@@ -25,8 +25,7 @@ static unsigned long long iRandSeed;
  * Returns the angle of the point (x, y) in radians, in the range [-pi, pi].
  * The angle is computed from a single-precision polynomial in y / x.
  */
-float xglAtan2(float y, float x)
-{
+float xglAtan2(float y, float x) {
     int reciprocal = 0;
     int quadrant = 0;
     const float coefficient1 = 0.0161657371f;
@@ -41,22 +40,29 @@ float xglAtan2(float y, float x)
     float square;
 
     if (y == 0.0f) {
-        if (x >= 0.0f) return 0.0f;
+        if (x >= 0.0f)
+            return 0.0f;
         __builtin_memcpy(&reciprocal, &y, sizeof reciprocal);
-        if (reciprocal < 0) return -XGL_ATAN2_PI;
+        if (reciprocal < 0)
+            return -XGL_ATAN2_PI;
         return XGL_ATAN2_PI;
     }
     if (x == 0.0f) {
-        if (y < 0.0f) return -XGL_ATAN2_HALF_PI;
+        if (y < 0.0f)
+            return -XGL_ATAN2_HALF_PI;
         return XGL_ATAN2_HALF_PI;
     }
     if (y >= 0.0f) {
-        if (x >= 0.0f) quadrant = 0;
-        else quadrant = 1;
+        if (x >= 0.0f)
+            quadrant = 0;
+        else
+            quadrant = 1;
     } else {
         quadrant = 2;
-        if (x >= 0.0f) quadrant = 2;
-        else quadrant = 3;
+        if (x >= 0.0f)
+            quadrant = 2;
+        else
+            quadrant = 3;
     }
     y = __builtin_fabsf(y);
     x = __builtin_fabsf(x);
@@ -84,311 +90,265 @@ float xglAtan2(float y, float x)
     polynomial *= square;
     polynomial += unitCoefficient;
     polynomial *= y;
-    if (reciprocal) polynomial = XGL_ATAN2_HALF_PI - polynomial;
-    if (quadrant == 1) polynomial = XGL_ATAN2_PI - polynomial;
-    if (quadrant == 2) polynomial = -polynomial;
-    if (quadrant == 3) polynomial = polynomial - XGL_ATAN2_PI;
+    if (reciprocal)
+        polynomial = XGL_ATAN2_HALF_PI - polynomial;
+    if (quadrant == 1)
+        polynomial = XGL_ATAN2_PI - polynomial;
+    if (quadrant == 2)
+        polynomial = -polynomial;
+    if (quadrant == 3)
+        polynomial = polynomial - XGL_ATAN2_PI;
     return polynomial;
 }
 
-void xglMemCopy64(void *destination, const void *source, int count)
-{
+void xglMemCopy64(void *destination, const void *source, int count) {
     QuadwordCopyMatrixArray(destination, source, count);
 }
 
 /* Copies count 64-byte blocks, moving both pointers backward by 64 bytes per block. */
-void xglMemCopy64b(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "lq $2,0(%1)\n\t"
-        "sq $2,0(%0)\n\t"
-        "lq $2,-16(%1)\n\t"
-        "sq $2,-16(%0)\n\t"
-        "lq $2,-32(%1)\n\t"
-        "sq $2,-32(%0)\n\t"
-        "lq $2,-48(%1)\n\t"
-        "sq $2,-48(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,-64\n\t"
-        "addi %1,%1,-64\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy64b(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "lq $2,0(%1)\n\t"
+                         "sq $2,0(%0)\n\t"
+                         "lq $2,-16(%1)\n\t"
+                         "sq $2,-16(%0)\n\t"
+                         "lq $2,-32(%1)\n\t"
+                         "sq $2,-32(%0)\n\t"
+                         "lq $2,-48(%1)\n\t"
+                         "sq $2,-48(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,-64\n\t"
+                         "addi %1,%1,-64\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
-void xglMemCopy16(void *destination, const void *source, int count)
-{
+void xglMemCopy16(void *destination, const void *source, int count) {
     QuadwordCopyArray(destination, source, count);
 }
 
 /* Copies count 16-byte quadwords, moving both pointers backward. */
-void xglMemCopy16b(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "lq $2,0(%1)\n\t"
-        "sq $2,0(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,-16\n\t"
-        "addi %1,%1,-16\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy16b(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "lq $2,0(%1)\n\t"
+                         "sq $2,0(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,-16\n\t"
+                         "addi %1,%1,-16\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
 /* Copies count 8-byte units, moving both pointers forward. */
-void xglMemCopy8(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "ld $2,0(%1)\n\t"
-        "sd $2,0(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,8\n\t"
-        "addi %1,%1,8\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy8(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "ld $2,0(%1)\n\t"
+                         "sd $2,0(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,8\n\t"
+                         "addi %1,%1,8\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
 /* Copies count 8-byte units, moving both pointers backward. */
-void xglMemCopy8b(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "ld $2,0(%1)\n\t"
-        "sd $2,0(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,-8\n\t"
-        "addi %1,%1,-8\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy8b(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "ld $2,0(%1)\n\t"
+                         "sd $2,0(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,-8\n\t"
+                         "addi %1,%1,-8\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
 /* Copies count 4-byte units, moving both pointers forward. */
-void xglMemCopy4(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "lw $2,0(%1)\n\t"
-        "sw $2,0(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,4\n\t"
-        "addi %1,%1,4\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy4(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "lw $2,0(%1)\n\t"
+                         "sw $2,0(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,4\n\t"
+                         "addi %1,%1,4\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
 /* Copies count 4-byte units, moving both pointers backward. */
-void xglMemCopy4b(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "lw $2,0(%1)\n\t"
-        "sw $2,0(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,-4\n\t"
-        "addi %1,%1,-4\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy4b(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "lw $2,0(%1)\n\t"
+                         "sw $2,0(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,-4\n\t"
+                         "addi %1,%1,-4\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
 /* Copies count 2-byte units, moving both pointers forward. */
-void xglMemCopy2(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "lh $2,0(%1)\n\t"
-        "sh $2,0(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,2\n\t"
-        "addi %1,%1,2\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy2(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "lh $2,0(%1)\n\t"
+                         "sh $2,0(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,2\n\t"
+                         "addi %1,%1,2\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
 /* Copies count 2-byte units, moving both pointers backward. */
-void xglMemCopy2b(void *destination, const void *source, int count)
-{
-    __asm__ __volatile__(
-        "1:\n\t"
-        "lh $2,0(%1)\n\t"
-        "sh $2,0(%0)\n\t"
-        "addi %2,%2,-1\n\t"
-        "addi %0,%0,-2\n\t"
-        "addi %1,%1,-2\n\t"
-        "bne $0,%2,1b"
-        : "+r"(destination), "+r"(source), "+r"(count)
-        :
-        : "$2", "memory");
+void xglMemCopy2b(void *destination, const void *source, int count) {
+    __asm__ __volatile__("1:\n\t"
+                         "lh $2,0(%1)\n\t"
+                         "sh $2,0(%0)\n\t"
+                         "addi %2,%2,-1\n\t"
+                         "addi %0,%0,-2\n\t"
+                         "addi %1,%1,-2\n\t"
+                         "bne $0,%2,1b"
+                         : "+r"(destination), "+r"(source), "+r"(count)
+                         :
+                         : "$2", "memory");
 }
 
-void xglVectorDiv(Vector4 *destination, const Vector4 *numerator,
-                  const Vector4 *divisor)
-{
+void xglVectorDiv(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
     destination->x = numerator->x / divisor->x;
     destination->y = numerator->y / divisor->y;
     destination->z = numerator->z / divisor->z;
     destination->w = numerator->w / divisor->w;
 }
 
-void xglVectorDivXYZ(Vector4 *destination, const Vector4 *numerator,
-                     const Vector4 *divisor)
-{
+void xglVectorDivXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor) {
     destination->x = numerator->x / divisor->x;
     destination->y = numerator->y / divisor->y;
     destination->z = numerator->z / divisor->z;
     destination->w = numerator->w;
 }
 
-void xglVectorMulAdd(Vector4 *destination, const Vector4 *left,
-                     const Vector4 *right, const Vector4 *addend)
-{
+void xglVectorMulAdd(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend) {
     destination->x = left->x * right->x + addend->x;
     destination->y = left->y * right->y + addend->y;
     destination->z = left->z * right->z + addend->z;
     destination->w = left->w * right->w + addend->w;
 }
 
-void xglVectorMulAddXYZ(Vector4 *destination, const Vector4 *left,
-                        const Vector4 *right, const Vector4 *addend)
-{
+void xglVectorMulAddXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *addend) {
     destination->x = left->x * right->x + addend->x;
     destination->y = left->y * right->y + addend->y;
     destination->z = left->z * right->z + addend->z;
     destination->w = left->w;
 }
 
-void xglVectorMulSub(Vector4 *destination, const Vector4 *left,
-                     const Vector4 *right, const Vector4 *subtrahend)
-{
+void xglVectorMulSub(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend) {
     destination->x = left->x * right->x - subtrahend->x;
     destination->y = left->y * right->y - subtrahend->y;
     destination->z = left->z * right->z - subtrahend->z;
     destination->w = left->w * right->w - subtrahend->w;
 }
 
-void xglVectorMulSubXYZ(Vector4 *destination, const Vector4 *left,
-                        const Vector4 *right, const Vector4 *subtrahend)
-{
+void xglVectorMulSubXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right, const Vector4 *subtrahend) {
     destination->x = left->x * right->x - subtrahend->x;
     destination->y = left->y * right->y - subtrahend->y;
     destination->z = left->z * right->z - subtrahend->z;
     destination->w = left->w;
 }
 
-void xglVectorDivAdd(Vector4 *destination, const Vector4 *numerator,
-                     const Vector4 *divisor, const Vector4 *addend)
-{
+void xglVectorDivAdd(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
     destination->x = numerator->x / divisor->x + addend->x;
     destination->y = numerator->y / divisor->y + addend->y;
     destination->z = numerator->z / divisor->z + addend->z;
     destination->w = numerator->w / divisor->w + addend->w;
 }
 
-void xglVectorDivAddXYZ(Vector4 *destination, const Vector4 *numerator,
-                        const Vector4 *divisor, const Vector4 *addend)
-{
+void xglVectorDivAddXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor, const Vector4 *addend) {
     destination->x = numerator->x / divisor->x + addend->x;
     destination->y = numerator->y / divisor->y + addend->y;
     destination->z = numerator->z / divisor->z + addend->z;
     destination->w = numerator->w;
 }
 
-void xglVectorDivSub(Vector4 *destination, const Vector4 *numerator,
-                     const Vector4 *divisor, const Vector4 *subtrahend)
-{
+void xglVectorDivSub(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
+                     const Vector4 *subtrahend) {
     destination->x = numerator->x / divisor->x - subtrahend->x;
     destination->y = numerator->y / divisor->y - subtrahend->y;
     destination->z = numerator->z / divisor->z - subtrahend->z;
     destination->w = numerator->w / divisor->w - subtrahend->w;
 }
 
-void xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator,
-                        const Vector4 *divisor, const Vector4 *subtrahend)
-{
+void xglVectorDivSubXYZ(Vector4 *destination, const Vector4 *numerator, const Vector4 *divisor,
+                        const Vector4 *subtrahend) {
     destination->x = numerator->x / divisor->x - subtrahend->x;
     destination->y = numerator->y / divisor->y - subtrahend->y;
     destination->z = numerator->z / divisor->z - subtrahend->z;
     destination->w = numerator->w;
 }
 
-void xglVectorScale(Vector4 *destination, const Vector4 *source, float scale)
-{
+void xglVectorScale(Vector4 *destination, const Vector4 *source, float scale) {
     destination->x = source->x * scale;
     destination->y = source->y * scale;
     destination->z = source->z * scale;
     destination->w = source->w * scale;
 }
 
-void xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale)
-{
+void xglVectorScaleXYZ(Vector4 *destination, const Vector4 *source, float scale) {
     destination->x = source->x * scale;
     destination->y = source->y * scale;
     destination->z = source->z * scale;
     destination->w = source->w;
 }
 
-void xglVectorScaleAdd(float scale, Vector4 *destination,
-                       const Vector4 *source, const Vector4 *other)
-{
+void xglVectorScaleAdd(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale + other->x;
     destination->y = source->y * scale + other->y;
     destination->z = source->z * scale + other->z;
     destination->w = source->w * scale + other->w;
 }
 
-void xglVectorScaleAddXYZ(float scale, Vector4 *destination,
-                          const Vector4 *source, const Vector4 *other)
-{
+void xglVectorScaleAddXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale + other->x;
     destination->y = source->y * scale + other->y;
     destination->z = source->z * scale + other->z;
     destination->w = source->w;
 }
 
-void xglVectorScaleSub(float scale, Vector4 *destination,
-                       const Vector4 *source, const Vector4 *other)
-{
+void xglVectorScaleSub(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale - other->x;
     destination->y = source->y * scale - other->y;
     destination->z = source->z * scale - other->z;
     destination->w = source->w * scale - other->w;
 }
 
-void xglVectorScaleSubXYZ(float scale, Vector4 *destination,
-                          const Vector4 *source, const Vector4 *other)
-{
+void xglVectorScaleSubXYZ(float scale, Vector4 *destination, const Vector4 *source, const Vector4 *other) {
     destination->x = source->x * scale - other->x;
     destination->y = source->y * scale - other->y;
     destination->z = source->z * scale - other->z;
     destination->w = source->w;
 }
 
-void xglVectorInter(float fraction, Vector4 *destination,
-                    const Vector4 *start, const Vector4 *end)
-{
+void xglVectorInter(float fraction, Vector4 *destination, const Vector4 *start, const Vector4 *end) {
     destination->x = (end->x - start->x) * fraction + start->x;
     destination->y = (end->y - start->y) * fraction + start->y;
     destination->z = (end->z - start->z) * fraction + start->z;
     destination->w = (end->w - start->w) * fraction + start->w;
 }
 
-void xglVectorInterXYZ(float fraction, Vector4 *destination,
-                       const Vector4 *start, const Vector4 *end)
-{
+void xglVectorInterXYZ(float fraction, Vector4 *destination, const Vector4 *start, const Vector4 *end) {
     destination->x = (end->x - start->x) * fraction + start->x;
     destination->y = (end->y - start->y) * fraction + start->y;
     destination->z = (end->z - start->z) * fraction + start->z;
@@ -396,8 +356,7 @@ void xglVectorInterXYZ(float fraction, Vector4 *destination,
 }
 
 /* Stores the x, y, z dot product in *result; each partial sum is stored as it is built. */
-void xglVectorInner(float *result, const Vector4 *left, const Vector4 *right)
-{
+void xglVectorInner(float *result, const Vector4 *left, const Vector4 *right) {
     float dot = left->x * right->x;
     *result = dot;
     dot += left->y * right->y;
@@ -406,16 +365,12 @@ void xglVectorInner(float *result, const Vector4 *left, const Vector4 *right)
     *result = dot;
 }
 
-float xglVectorInner4(const Vector4 *left, const Vector4 *right)
-{
-    return left->x * right->x + left->y * right->y
-         + left->z * right->z + left->w * right->w;
+float xglVectorInner4(const Vector4 *left, const Vector4 *right) {
+    return left->x * right->x + left->y * right->y + left->z * right->z + left->w * right->w;
 }
 
 /* Cross product of the xyz parts of left and right; w is copied from left. */
-void xglVectorOuter(Vector4 *destination, const Vector4 *left,
-                    const Vector4 *right)
-{
+void xglVectorOuter(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
     destination->x = left->y * right->z - left->z * right->y;
     destination->y = left->z * right->x - left->x * right->z;
     destination->z = left->x * right->y - left->y * right->x;
@@ -423,110 +378,88 @@ void xglVectorOuter(Vector4 *destination, const Vector4 *left,
 }
 
 /* Stores the length of the xyz part of vector in *destination. */
-void xglVectorLength(float *destination, const Vector4 *vector)
-{
-    __asm__ __volatile__(
-        "lqc2 vf3, 0(%1)\n"
-        "vmul.xyz vf3, vf3, vf3\n"
-        "vaddy.x vf3, vf3, vf3y\n"
-        "vaddz.x vf3, vf3, vf3z\n"
-        "vsqrt Q, vf3x\n"
-        "vwaitq\n"
-        "vaddq.x vf4, vf0, Q\n"
-        "qmfc2 $2, vf4\n"
-        "sw $2, 0(%0)\n"
-        :
-        : "r"(destination), "r"(vector)
-        : "$2", "memory");
+void xglVectorLength(float *destination, const Vector4 *vector) {
+    __asm__ __volatile__("lqc2 vf3, 0(%1)\n"
+                         "vmul.xyz vf3, vf3, vf3\n"
+                         "vaddy.x vf3, vf3, vf3y\n"
+                         "vaddz.x vf3, vf3, vf3z\n"
+                         "vsqrt Q, vf3x\n"
+                         "vwaitq\n"
+                         "vaddq.x vf4, vf0, Q\n"
+                         "qmfc2 $2, vf4\n"
+                         "sw $2, 0(%0)\n"
+                         :
+                         : "r"(destination), "r"(vector)
+                         : "$2", "memory");
 }
 
 /* Returns the distance between the xyz parts of point1 and point2. */
-float xglPointLength(const Vector4 *point1, const Vector4 *point2)
-{
+float xglPointLength(const Vector4 *point1, const Vector4 *point2) {
     float length;
 
-    __asm__ __volatile__(
-        "lqc2 vf2, 0(%1)\n\t"
-        "lqc2 vf3, 0(%2)\n\t"
-        "vsub.xyz vf2xyz, vf2xyz, vf3xyz\n\t"
-        "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
-        "vaddy.x vf3x, vf3x, vf3y\n\t"
-        "vaddz.x vf3x, vf3x, vf3z\n\t"
-        "vsqrt Q, vf3x\n\t"
-        "vwaitq\n\t"
-        "vaddq.x vf4x, vf0x, Q\n\t"
-        "qmfc2 %0, vf4"
-        : "=r"(length)
-        : "r"(point1), "r"(point2)
-        : "memory"
-    );
+    __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
+                         "lqc2 vf3, 0(%2)\n\t"
+                         "vsub.xyz vf2xyz, vf2xyz, vf3xyz\n\t"
+                         "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
+                         "vaddy.x vf3x, vf3x, vf3y\n\t"
+                         "vaddz.x vf3x, vf3x, vf3z\n\t"
+                         "vsqrt Q, vf3x\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.x vf4x, vf0x, Q\n\t"
+                         "qmfc2 %0, vf4"
+                         : "=r"(length)
+                         : "r"(point1), "r"(point2)
+                         : "memory");
     return length;
 }
 
 /* Returns the distance between point1 and point2 projected onto the XZ plane. */
-float xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2)
-{
+float xglPointLengthXZ(const Vector4 *point1, const Vector4 *point2) {
     float length;
 
-    __asm__ __volatile__(
-        "lqc2 vf2, 0(%1)\n\t"
-        "lqc2 vf3, 0(%2)\n\t"
-        "vsub.xyz vf2xyz, vf2xyz, vf3xyz\n\t"
-        "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
-        "vaddz.x vf3x, vf3x, vf3z\n\t"
-        "vsqrt Q, vf3x\n\t"
-        "vwaitq\n\t"
-        "vaddq.x vf4x, vf0x, Q\n\t"
-        "qmfc2 %0, vf4"
-        : "=r"(length)
-        : "r"(point1), "r"(point2)
-        : "memory"
-    );
+    __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
+                         "lqc2 vf3, 0(%2)\n\t"
+                         "vsub.xyz vf2xyz, vf2xyz, vf3xyz\n\t"
+                         "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
+                         "vaddz.x vf3x, vf3x, vf3z\n\t"
+                         "vsqrt Q, vf3x\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.x vf4x, vf0x, Q\n\t"
+                         "qmfc2 %0, vf4"
+                         : "=r"(length)
+                         : "r"(point1), "r"(point2)
+                         : "memory");
     return length;
 }
 
 /* Normalizes the xyz part of source into destination; w is copied unchanged. */
-void xglVectorNormal(Vector4 *destination, const Vector4 *source)
-{
-    __asm__ __volatile__(
-        "lqc2 vf2, 0(%1)\n\t"
-        "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
-        "vaddy.x vf3x, vf3x, vf3y\n\t"
-        "vaddz.x vf3x, vf3x, vf3z\n\t"
-        "vrsqrt Q, vf0w, vf3x\n\t"
-        "vwaitq\n\t"
-        "vmulq.xyz vf2xyz, vf2xyz, Q\n\t"
-        "sqc2 vf2, 0(%0)"
-        :
-        : "r"(destination), "r"(source)
-        : "memory"
-    );
+void xglVectorNormal(Vector4 *destination, const Vector4 *source) {
+    __asm__ __volatile__("lqc2 vf2, 0(%1)\n\t"
+                         "vmul.xyz vf3xyz, vf2xyz, vf2xyz\n\t"
+                         "vaddy.x vf3x, vf3x, vf3y\n\t"
+                         "vaddz.x vf3x, vf3x, vf3z\n\t"
+                         "vrsqrt Q, vf0w, vf3x\n\t"
+                         "vwaitq\n\t"
+                         "vmulq.xyz vf2xyz, vf2xyz, Q\n\t"
+                         "sqc2 vf2, 0(%0)"
+                         :
+                         : "r"(destination), "r"(source)
+                         : "memory");
 }
 
 /* Clamps each component of source to [minimum, maximum] into destination. */
-void xglVectorClamp(Vector4 *destination, const Vector4 *source,
-                    float minimum, float maximum)
-{
-    destination->x = source->x < minimum ? minimum
-                    : maximum < source->x ? maximum : source->x;
-    destination->y = source->y < minimum ? minimum
-                    : maximum < source->y ? maximum : source->y;
-    destination->z = source->z < minimum ? minimum
-                    : maximum < source->z ? maximum : source->z;
-    destination->w = source->w < minimum ? minimum
-                    : maximum < source->w ? maximum : source->w;
+void xglVectorClamp(Vector4 *destination, const Vector4 *source, float minimum, float maximum) {
+    destination->x = source->x < minimum ? minimum : maximum < source->x ? maximum : source->x;
+    destination->y = source->y < minimum ? minimum : maximum < source->y ? maximum : source->y;
+    destination->z = source->z < minimum ? minimum : maximum < source->z ? maximum : source->z;
+    destination->w = source->w < minimum ? minimum : maximum < source->w ? maximum : source->w;
 }
 
 /* Like xglVectorClamp, but copies the w component of source unchanged. */
-void xglVectorClampXYZ(Vector4 *destination, const Vector4 *source,
-                       float minimum, float maximum)
-{
-    destination->x = source->x < minimum ? minimum
-                    : maximum < source->x ? maximum : source->x;
-    destination->y = source->y < minimum ? minimum
-                    : maximum < source->y ? maximum : source->y;
-    destination->z = source->z < minimum ? minimum
-                    : maximum < source->z ? maximum : source->z;
+void xglVectorClampXYZ(Vector4 *destination, const Vector4 *source, float minimum, float maximum) {
+    destination->x = source->x < minimum ? minimum : maximum < source->x ? maximum : source->x;
+    destination->y = source->y < minimum ? minimum : maximum < source->y ? maximum : source->y;
+    destination->z = source->z < minimum ? minimum : maximum < source->z ? maximum : source->z;
     destination->w = source->w;
 }
 
@@ -534,9 +467,7 @@ void xglVectorClampXYZ(Vector4 *destination, const Vector4 *source,
  * Stores the plane through p0, p1 and p2: xyz is the unit normal of the
  * triangle and w is minus the dot product of that normal with p0.
  */
-void xglPlaneParameter(Vector4 *destination, const Vector4 *p0,
-                       const Vector4 *p1, const Vector4 *p2)
-{
+void xglPlaneParameter(Vector4 *destination, const Vector4 *p0, const Vector4 *p1, const Vector4 *p2) {
     Vector4 edge0;
     Vector4 edge1;
 
@@ -551,32 +482,27 @@ void xglPlaneParameter(Vector4 *destination, const Vector4 *p0,
 }
 
 /* Transforms vector by matrix into destination, all four components. */
-void xglVectorMulMat(Vector4 *destination, Matrix4 matrix,
-                     const Vector4 *vector)
-{
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%2)\n\t"
-        "lqc2 vf27, 0(%1)\n\t"
-        "lqc2 vf28, 16(%1)\n\t"
-        "lqc2 vf29, 32(%1)\n\t"
-        "lqc2 vf30, 48(%1)\n\t"
-        "vmulax.xyzw ACCxyzw, vf27xyzw, vf1x\n\t"
-        "vmadday.xyzw ACCxyzw, vf28xyzw, vf1y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf1z\n\t"
-        "vmaddw.xyzw vf31xyzw, vf30xyzw, vf1w\n\t"
-        "sqc2 vf31, 0(%0)"
-        :
-        : "r"(destination), "r"(matrix), "r"(vector)
-        : "memory"
-    );
+void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector) {
+    __asm__ __volatile__("lqc2 vf1, 0(%2)\n\t"
+                         "lqc2 vf27, 0(%1)\n\t"
+                         "lqc2 vf28, 16(%1)\n\t"
+                         "lqc2 vf29, 32(%1)\n\t"
+                         "lqc2 vf30, 48(%1)\n\t"
+                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf1x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf1y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf1z\n\t"
+                         "vmaddw.xyzw vf31xyzw, vf30xyzw, vf1w\n\t"
+                         "sqc2 vf31, 0(%0)"
+                         :
+                         : "r"(destination), "r"(matrix), "r"(vector)
+                         : "memory");
 }
 
 /*
  * Transforms point into screen space through camera cameraId, after the
  * optional matrix (0 for none). Returns the w component of the result.
  */
-float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int cameraId)
-{
+float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int cameraId) {
     StudioCamera *camera;
 
     xglMatrixStackPush();
@@ -591,9 +517,7 @@ float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int cameraId
 }
 
 /* Transforms count points into screen space, as xglRotTransPers does, into destination. */
-void xglRotTransPersN(Vector4 *destination, Matrix4 matrix,
-                      const Vector4 *points, int count, int cameraId)
-{
+void xglRotTransPersN(Vector4 *destination, Matrix4 matrix, const Vector4 *points, int count, int cameraId) {
     StudioCamera *camera;
 
     xglMatrixStackPush();
@@ -603,8 +527,7 @@ void xglRotTransPersN(Vector4 *destination, Matrix4 matrix,
         xglMatrixStackMul(matrix);
     }
     while (count > 0) {
-        xglMatrixStackRTPS(destination, points,
-                           &camera->screenScale, &camera->screenOffset);
+        xglMatrixStackRTPS(destination, points, &camera->screenScale, &camera->screenOffset);
         ++destination;
         ++points;
         --count;
@@ -612,73 +535,59 @@ void xglRotTransPersN(Vector4 *destination, Matrix4 matrix,
     xglMatrixStackPop(1);
 }
 
-void xglMatrixUnit(float matrix[4][4])
-{
+void xglMatrixUnit(float matrix[4][4]) {
     /* Original local unit matrix: four quadword loads consume all 64 bytes. */
     static Matrix4 unit = {
-        {1.0f, 0.0f, 0.0f, 0.0f},
-        {0.0f, 1.0f, 0.0f, 0.0f},
-        {0.0f, 0.0f, 1.0f, 0.0f},
-        {0.0f, 0.0f, 0.0f, 1.0f}
-    };
+        {1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
 
     QuadwordCopyMatrix(matrix, unit);
 }
 
-void xglMatrixUnit4s(Matrix4 destination)
-{
+void xglMatrixUnit4s(Matrix4 destination) {
     /* Original local unit matrix: four quadword loads consume all 64 bytes. */
     static Matrix4 unit = {
-        {1.0f, 0.0f, 0.0f, 1.0f},
-        {0.0f, 1.0f, 0.0f, 1.0f},
-        {0.0f, 0.0f, 1.0f, 1.0f},
-        {0.0f, 0.0f, 0.0f, 1.0f}
-    };
+        {1.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 1.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}};
 
     QuadwordCopyMatrix(destination, unit);
 }
 
 /* Writes the product left * right into destination. */
-void xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right)
-{
-    __asm__ __volatile__(
-        "lqc2 vf2, 0(%2)\n\t"
-        "lqc2 vf3, 16(%2)\n\t"
-        "lqc2 vf4, 32(%2)\n\t"
-        "lqc2 vf5, 48(%2)\n\t"
-        "lqc2 vf27, 0(%1)\n\t"
-        "lqc2 vf28, 16(%1)\n\t"
-        "lqc2 vf29, 32(%1)\n\t"
-        "lqc2 vf30, 48(%1)\n\t"
-        "vmulax.xyzw ACCxyzw, vf27xyzw, vf2x\n\t"
-        "vmadday.xyzw ACCxyzw, vf28xyzw, vf2y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf2z\n\t"
-        "vmaddw.xyzw vf2xyzw, vf30xyzw, vf2w\n\t"
-        "vmulax.xyzw ACCxyzw, vf27xyzw, vf3x\n\t"
-        "vmadday.xyzw ACCxyzw, vf28xyzw, vf3y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf3z\n\t"
-        "vmaddw.xyzw vf3xyzw, vf30xyzw, vf3w\n\t"
-        "vmulax.xyzw ACCxyzw, vf27xyzw, vf4x\n\t"
-        "vmadday.xyzw ACCxyzw, vf28xyzw, vf4y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf4z\n\t"
-        "vmaddw.xyzw vf4xyzw, vf30xyzw, vf4w\n\t"
-        "vmulax.xyzw ACCxyzw, vf27xyzw, vf5x\n\t"
-        "vmadday.xyzw ACCxyzw, vf28xyzw, vf5y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf5z\n\t"
-        "vmaddw.xyzw vf30xyzw, vf30xyzw, vf5w\n\t"
-        "sqc2 vf2, 0(%0)\n\t"
-        "sqc2 vf3, 16(%0)\n\t"
-        "sqc2 vf4, 32(%0)\n\t"
-        "sqc2 vf30, 48(%0)"
-        :
-        : "r"(destination), "r"(left), "r"(right)
-        : "memory"
-    );
+void xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right) {
+    __asm__ __volatile__("lqc2 vf2, 0(%2)\n\t"
+                         "lqc2 vf3, 16(%2)\n\t"
+                         "lqc2 vf4, 32(%2)\n\t"
+                         "lqc2 vf5, 48(%2)\n\t"
+                         "lqc2 vf27, 0(%1)\n\t"
+                         "lqc2 vf28, 16(%1)\n\t"
+                         "lqc2 vf29, 32(%1)\n\t"
+                         "lqc2 vf30, 48(%1)\n\t"
+                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf2x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf2y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf2z\n\t"
+                         "vmaddw.xyzw vf2xyzw, vf30xyzw, vf2w\n\t"
+                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf3x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf3y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf3z\n\t"
+                         "vmaddw.xyzw vf3xyzw, vf30xyzw, vf3w\n\t"
+                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf4x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf4y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf4z\n\t"
+                         "vmaddw.xyzw vf4xyzw, vf30xyzw, vf4w\n\t"
+                         "vmulax.xyzw ACCxyzw, vf27xyzw, vf5x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf28xyzw, vf5y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf29xyzw, vf5z\n\t"
+                         "vmaddw.xyzw vf30xyzw, vf30xyzw, vf5w\n\t"
+                         "sqc2 vf2, 0(%0)\n\t"
+                         "sqc2 vf3, 16(%0)\n\t"
+                         "sqc2 vf4, 32(%0)\n\t"
+                         "sqc2 vf30, 48(%0)"
+                         :
+                         : "r"(destination), "r"(left), "r"(right)
+                         : "memory");
 }
 
 /* Writes the transpose of source into destination. */
-void xglMatrixReverse(Matrix4 destination, Matrix4 source)
-{
+void xglMatrixReverse(Matrix4 destination, Matrix4 source) {
     Matrix4 transposed;
     int row;
     int column;
@@ -696,8 +605,7 @@ void xglMatrixReverse(Matrix4 destination, Matrix4 source)
  * Writes the inverse of source into destination. The 3x3 part is inverted
  * from its cofactors, and row 3 (the translation) is transformed to match.
  */
-void xglMatrixInverse(Matrix4 destination, Matrix4 source)
-{
+void xglMatrixInverse(Matrix4 destination, Matrix4 source) {
     Matrix4 inverseMatrix;
     float cofactor00 = source[1][1] * source[2][2] - source[1][2] * source[2][1];
     float cofactor10 = source[1][2] * source[2][0] - source[1][0] * source[2][2];
@@ -754,9 +662,7 @@ void xglMatrixInverse(Matrix4 destination, Matrix4 source)
 }
 
 /* Writes source into destination with row i multiplied by scale[i]. */
-void xglMatrixScale(Matrix4 destination, Matrix4 source,
-                    const float scale[4])
-{
+void xglMatrixScale(Matrix4 destination, Matrix4 source, const float scale[4]) {
     int column;
 
     for (column = 0; column < 4; ++column) {
@@ -768,25 +674,19 @@ void xglMatrixScale(Matrix4 destination, Matrix4 source,
 }
 
 /* Writes source into destination with row 3 replaced by source moved by translation. */
-void xglMatrixTrans(Matrix4 destination, const Matrix4 source,
-                    const float translation[4])
-{
+void xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]) {
     int column;
 
     for (column = 0; column < 4; ++column) {
         destination[0][column] = source[0][column];
         destination[1][column] = source[1][column];
         destination[2][column] = source[2][column];
-        destination[3][column] = source[0][column] * translation[0]
-                                + source[1][column] * translation[1]
-                                + source[2][column] * translation[2]
-                                + source[3][column] * translation[3];
+        destination[3][column] = source[0][column] * translation[0] + source[1][column] * translation[1] +
+                                 source[2][column] * translation[2] + source[3][column] * translation[3];
     }
 }
 
-void xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis,
-                   float angle)
-{
+void xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis, float angle) {
     Vector4 oneMinusCosAxis;
     Vector4 sinAxis;
     Matrix rotation;
@@ -848,8 +748,7 @@ void xglMatrixRotV(Matrix *destination, Matrix *source, Vector4 *axis,
 }
 
 /* Writes source rotated by angle about the X axis into destination. */
-void xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle)
-{
+void xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle) {
     float cosSin[4];
     float *pair = cosSin;
     float sine;
@@ -860,29 +759,26 @@ void xglMatrixRotX(Matrix4 destination, const Matrix4 source, float angle)
     Vu0CallMicroResult(cosine, (unsigned int)Vu0CallCos / 8, angle);
     cosSin[0] = cosine;
 
-    __asm__ __volatile__(
-        "lq $2,0(%1)\n\t"
-        "lqc2 vf28,16(%1)\n\t"
-        "lqc2 vf29,32(%1)\n\t"
-        "lqc2 vf1,0(%2)\n\t"
-        "sq $2,0(%0)\n\t"
-        "lq $2,48(%1)\n\t"
-        "sq $2,48(%0)\n\t"
-        "vmulax.xyzw ACCxyzw,vf28xyzw,vf1x\n\t"
-        "vmaddy.xyzw vf27xyzw,vf29xyzw,vf1y\n\t"
-        "vmulax.xyzw ACCxyzw,vf29xyzw,vf1x\n\t"
-        "vmsuby.xyzw vf30xyzw,vf28xyzw,vf1y\n\t"
-        "sqc2 vf27,16(%0)\n\t"
-        "sqc2 vf30,32(%0)"
-        :
-        : "r"(destination), "r"(source), "r"(pair)
-        : "$2", "memory"
-    );
+    __asm__ __volatile__("lq $2,0(%1)\n\t"
+                         "lqc2 vf28,16(%1)\n\t"
+                         "lqc2 vf29,32(%1)\n\t"
+                         "lqc2 vf1,0(%2)\n\t"
+                         "sq $2,0(%0)\n\t"
+                         "lq $2,48(%1)\n\t"
+                         "sq $2,48(%0)\n\t"
+                         "vmulax.xyzw ACCxyzw,vf28xyzw,vf1x\n\t"
+                         "vmaddy.xyzw vf27xyzw,vf29xyzw,vf1y\n\t"
+                         "vmulax.xyzw ACCxyzw,vf29xyzw,vf1x\n\t"
+                         "vmsuby.xyzw vf30xyzw,vf28xyzw,vf1y\n\t"
+                         "sqc2 vf27,16(%0)\n\t"
+                         "sqc2 vf30,32(%0)"
+                         :
+                         : "r"(destination), "r"(source), "r"(pair)
+                         : "$2", "memory");
 }
 
 /* Writes source rotated by angle about the Y axis into destination. */
-void xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle)
-{
+void xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle) {
     float cosSin[4];
     float *pair = cosSin;
     float sine;
@@ -893,29 +789,26 @@ void xglMatrixRotY(Matrix4 destination, const Matrix4 source, float angle)
     Vu0CallMicroResult(cosine, (unsigned int)Vu0CallCos / 8, angle);
     cosSin[0] = cosine;
 
-    __asm__ __volatile__(
-        "lq $2,16(%1)\n\t"
-        "lqc2 vf27,0(%1)\n\t"
-        "lqc2 vf29,32(%1)\n\t"
-        "lqc2 vf1,0(%2)\n\t"
-        "sq $2,16(%0)\n\t"
-        "lq $2,48(%1)\n\t"
-        "sq $2,48(%0)\n\t"
-        "vmulax.xyzw ACCxyzw,vf27xyzw,vf1x\n\t"
-        "vmsuby.xyzw vf28xyzw,vf29xyzw,vf1y\n\t"
-        "vmulax.xyzw ACCxyzw,vf29xyzw,vf1x\n\t"
-        "vmaddy.xyzw vf30xyzw,vf27xyzw,vf1y\n\t"
-        "sqc2 vf28,0(%0)\n\t"
-        "sqc2 vf30,32(%0)"
-        :
-        : "r"(destination), "r"(source), "r"(pair)
-        : "$2", "memory"
-    );
+    __asm__ __volatile__("lq $2,16(%1)\n\t"
+                         "lqc2 vf27,0(%1)\n\t"
+                         "lqc2 vf29,32(%1)\n\t"
+                         "lqc2 vf1,0(%2)\n\t"
+                         "sq $2,16(%0)\n\t"
+                         "lq $2,48(%1)\n\t"
+                         "sq $2,48(%0)\n\t"
+                         "vmulax.xyzw ACCxyzw,vf27xyzw,vf1x\n\t"
+                         "vmsuby.xyzw vf28xyzw,vf29xyzw,vf1y\n\t"
+                         "vmulax.xyzw ACCxyzw,vf29xyzw,vf1x\n\t"
+                         "vmaddy.xyzw vf30xyzw,vf27xyzw,vf1y\n\t"
+                         "sqc2 vf28,0(%0)\n\t"
+                         "sqc2 vf30,32(%0)"
+                         :
+                         : "r"(destination), "r"(source), "r"(pair)
+                         : "$2", "memory");
 }
 
 /* Writes source rotated by angle about the Z axis into destination. */
-void xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle)
-{
+void xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle) {
     float cosSin[4];
     float *pair = cosSin;
     float sine;
@@ -926,31 +819,27 @@ void xglMatrixRotZ(Matrix4 destination, const Matrix4 source, float angle)
     Vu0CallMicroResult(cosine, (unsigned int)Vu0CallCos / 8, angle);
     cosSin[0] = cosine;
 
-    __asm__ __volatile__(
-        "lq $2,32(%1)\n\t"
-        "lqc2 vf27,0(%1)\n\t"
-        "lqc2 vf28,16(%1)\n\t"
-        "lqc2 vf1,0(%2)\n\t"
-        "sq $2,32(%0)\n\t"
-        "lq $2,48(%1)\n\t"
-        "sq $2,48(%0)\n\t"
-        "vmulax.xyzw ACCxyzw,vf27xyzw,vf1x\n\t"
-        "vmaddy.xyzw vf29xyzw,vf28xyzw,vf1y\n\t"
-        "vmulax.xyzw ACCxyzw,vf28xyzw,vf1x\n\t"
-        "vmsuby.xyzw vf30xyzw,vf27xyzw,vf1y\n\t"
-        "sqc2 vf29,0(%0)\n\t"
-        "sqc2 vf30,16(%0)"
-        :
-        : "r"(destination), "r"(source), "r"(pair)
-        : "$2", "memory"
-    );
+    __asm__ __volatile__("lq $2,32(%1)\n\t"
+                         "lqc2 vf27,0(%1)\n\t"
+                         "lqc2 vf28,16(%1)\n\t"
+                         "lqc2 vf1,0(%2)\n\t"
+                         "sq $2,32(%0)\n\t"
+                         "lq $2,48(%1)\n\t"
+                         "sq $2,48(%0)\n\t"
+                         "vmulax.xyzw ACCxyzw,vf27xyzw,vf1x\n\t"
+                         "vmaddy.xyzw vf29xyzw,vf28xyzw,vf1y\n\t"
+                         "vmulax.xyzw ACCxyzw,vf28xyzw,vf1x\n\t"
+                         "vmsuby.xyzw vf30xyzw,vf27xyzw,vf1y\n\t"
+                         "sqc2 vf29,0(%0)\n\t"
+                         "sqc2 vf30,16(%0)"
+                         :
+                         : "r"(destination), "r"(source), "r"(pair)
+                         : "$2", "memory");
 }
 
 /* Writes source multiplied by the perspective projection of the given frustum into destination. */
-void xglMatrixFrustum(Matrix *destination, Matrix *source,
-                      float left, float right, float bottom, float top,
-                      float nearPlane, float farPlane)
-{
+void xglMatrixFrustum(Matrix *destination, Matrix *source, float left, float right, float bottom, float top,
+                      float nearPlane, float farPlane) {
     Matrix projection;
 
     projection.elements[0] = (2.0f * nearPlane) / (right - left);
@@ -972,99 +861,83 @@ void xglMatrixFrustum(Matrix *destination, Matrix *source,
     xglMatrixMul(destination, source, &projection);
 }
 
-void xglMatrixStackUnit(void)
-{
+void xglMatrixStackUnit(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackUnit >> 3;
 
     Vu0CallMicro(entry);
 }
 
 /* Calls the VU0 micro routine that multiplies the matrix stack by matrix. */
-void xglMatrixStackMul(Matrix4 matrix)
-{
+void xglMatrixStackMul(Matrix4 matrix) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackMul >> 3;
 
-    __asm__ __volatile__(
-        "ctc2.i %0,$vi27\n\t"
-        "lqc2 $vf4,0(%1)\n\t"
-        "lqc2 $vf5,16(%1)\n\t"
-        "lqc2 $vf6,32(%1)\n\t"
-        "lqc2 $vf7,48(%1)\n\t"
-        "vcallmsr $vi27"
-        :
-        : "r"(entry), "r"(matrix)
-        : "memory"
-    );
+    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
+                         "lqc2 $vf4,0(%1)\n\t"
+                         "lqc2 $vf5,16(%1)\n\t"
+                         "lqc2 $vf6,32(%1)\n\t"
+                         "lqc2 $vf7,48(%1)\n\t"
+                         "vcallmsr $vi27"
+                         :
+                         : "r"(entry), "r"(matrix)
+                         : "memory");
 }
 
-void xglMatrixStackReverse(void)
-{
+void xglMatrixStackReverse(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackReverse >> 3;
 
     Vu0CallMicro(entry);
 }
 
-void xglMatrixStackInverse(void)
-{
+void xglMatrixStackInverse(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackInverse >> 3;
 
     Vu0CallMicro(entry);
 }
 
-void xglMatrixStackScale(const float scale[4])
-{
+void xglMatrixStackScale(const float scale[4]) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackScale >> 3;
 
     Vu0CallMicroVector(entry, scale);
 }
 
-void xglMatrixStackTrans(const float translation[4])
-{
+void xglMatrixStackTrans(const float translation[4]) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackTrans >> 3;
 
     Vu0CallMicroVector(entry, translation);
 }
 
 /* Calls the VU0 micro routine that rotates the matrix stack by angle about axis. */
-void xglMatrixStackRotV(const float axis[4], float angle)
-{
+void xglMatrixStackRotV(const float axis[4], float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotV >> 3;
 
-    __asm__ __volatile__(
-        "ctc2.i %0,$vi27\n\t"
-        "lqc2 $vf5,0(%1)\n\t"
-        "qmtc2 %2,$vf4\n\t"
-        "vcallmsr $vi27"
-        :
-        : "r"(entry), "r"(axis), "r"(angle)
-        : "memory"
-    );
+    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
+                         "lqc2 $vf5,0(%1)\n\t"
+                         "qmtc2 %2,$vf4\n\t"
+                         "vcallmsr $vi27"
+                         :
+                         : "r"(entry), "r"(axis), "r"(angle)
+                         : "memory");
 }
 
-void xglMatrixStackRotX(float angle)
-{
+void xglMatrixStackRotX(float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotX >> 3;
 
     Vu0CallMicroArgument(entry, angle);
 }
 
-void xglMatrixStackRotY(float angle)
-{
+void xglMatrixStackRotY(float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotY >> 3;
 
     Vu0CallMicroArgument(entry, angle);
 }
 
-void xglMatrixStackRotZ(float angle)
-{
+void xglMatrixStackRotZ(float angle) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRotZ >> 3;
 
     Vu0CallMicroArgument(entry, angle);
 }
 
-void xglMatrixStackFrustum(float left, float right, float bottom, float top,
-                           float nearPlane, float farPlane)
-{
+void xglMatrixStackFrustum(float left, float right, float bottom, float top, float nearPlane, float farPlane) {
     /* the quadword pair in VU0 data memory the microprogram reads */
     volatile float *window = (volatile float *)(VU0_DATA_MEMORY + VU0_FRUSTUM_WINDOW_OFFSET);
     unsigned int entry = (unsigned int)Vu0CallMatrixStackFrustum >> 3;
@@ -1079,111 +952,91 @@ void xglMatrixStackFrustum(float left, float right, float bottom, float top,
     window[7] = 0;
     window[3] = 0;
     __asm__ __volatile__("sync" : : : "memory");
-    __asm__ __volatile__("vcallmsr $vi27"
-                         : : : "memory");
+    __asm__ __volatile__("vcallmsr $vi27" : : : "memory");
 }
 
 /* Stores the VU0 current matrix (vf28-vf31) into matrix. */
-void xglMatrixStackSave(float matrix[4][4])
-{
-    __asm__ __volatile__(
-        "ctc2.i %0,$vi0\n\t"
-        "sqc2 $vf28,0(%0)\n\t"
-        "sqc2 $vf29,16(%0)\n\t"
-        "sqc2 $vf30,32(%0)\n\t"
-        "sqc2 $vf31,48(%0)"
-        :
-        : "r"(matrix)
-        : "memory"
-    );
+void xglMatrixStackSave(float matrix[4][4]) {
+    __asm__ __volatile__("ctc2.i %0,$vi0\n\t"
+                         "sqc2 $vf28,0(%0)\n\t"
+                         "sqc2 $vf29,16(%0)\n\t"
+                         "sqc2 $vf30,32(%0)\n\t"
+                         "sqc2 $vf31,48(%0)"
+                         :
+                         : "r"(matrix)
+                         : "memory");
 }
 
 /* Loads matrix into the VU0 current matrix (vf28-vf31). */
-void xglMatrixStackLoad(float matrix[4][4])
-{
-    __asm__ __volatile__(
-        "ctc2.i %0,$vi0\n\t"
-        "lqc2 $vf28,0(%0)\n\t"
-        "lqc2 $vf29,16(%0)\n\t"
-        "lqc2 $vf30,32(%0)\n\t"
-        "lqc2 $vf31,48(%0)"
-        :
-        : "r"(matrix)
-        : "memory"
-    );
+void xglMatrixStackLoad(float matrix[4][4]) {
+    __asm__ __volatile__("ctc2.i %0,$vi0\n\t"
+                         "lqc2 $vf28,0(%0)\n\t"
+                         "lqc2 $vf29,16(%0)\n\t"
+                         "lqc2 $vf30,32(%0)\n\t"
+                         "lqc2 $vf31,48(%0)"
+                         :
+                         : "r"(matrix)
+                         : "memory");
 }
 
-void xglMatrixStackPushUnit(void)
-{
+void xglMatrixStackPushUnit(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackPushUnit >> 3;
 
     Vu0CallMicro(entry);
 }
 
-void xglMatrixStackPush(void)
-{
+void xglMatrixStackPush(void) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackPush >> 3;
 
     Vu0CallMicro(entry);
 }
 
 /* Calls the VU0 micro routine that pops count entries off the matrix stack. */
-void xglMatrixStackPop(int count)
-{
+void xglMatrixStackPop(int count) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackPop >> 3;
 
-    __asm__ __volatile__(
-        "ctc2.i %0,$vi27\n\t"
-        "vnop\n\t"
-        "ctc2 %1,$vi1\n\t"
-        "vcallmsr $vi27"
-        :
-        : "r"(entry), "r"(count)
-        : "memory"
-    );
+    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
+                         "vnop\n\t"
+                         "ctc2 %1,$vi1\n\t"
+                         "vcallmsr $vi27"
+                         :
+                         : "r"(entry), "r"(count)
+                         : "memory");
 }
 
 /* Transforms vector by the VU0 matrix stack into out. */
-void xglMatrixStackMulVector(Vector4 *out, const Vector4 *vector)
-{
+void xglMatrixStackMulVector(Vector4 *out, const Vector4 *vector) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackMulVector >> 3;
 
-    __asm__ __volatile__(
-        "ctc2.i %0,$vi27\n\t"
-        "vnop\n\t"
-        "lqc2 $vf4,0(%2)\n\t"
-        "vcallmsr $vi27\n\t"
-        "cfc2.i $0,$vi0\n\t"
-        "sqc2 $vf5,0(%1)"
-        :
-        : "r"(entry), "r"(out), "r"(vector)
-        : "memory"
-    );
+    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
+                         "vnop\n\t"
+                         "lqc2 $vf4,0(%2)\n\t"
+                         "vcallmsr $vi27\n\t"
+                         "cfc2.i $0,$vi0\n\t"
+                         "sqc2 $vf5,0(%1)"
+                         :
+                         : "r"(entry), "r"(out), "r"(vector)
+                         : "memory");
 }
 
 /* Transforms point into screen space with the VU0 RTPS micro routine, using scale and offset. */
-void xglMatrixStackRTPS(Vector4 *out, const Vector4 *point,
-                        const Vector4 *scale, const Vector4 *offset)
-{
+void xglMatrixStackRTPS(Vector4 *out, const Vector4 *point, const Vector4 *scale, const Vector4 *offset) {
     unsigned int entry = (unsigned int)Vu0CallMatrixStackRTPS >> 3;
 
-    __asm__ __volatile__(
-        "ctc2.i %0,$vi27\n\t"
-        "lqc2 $vf4,0(%2)\n\t"
-        "lqc2 $vf5,0(%3)\n\t"
-        "lqc2 $vf6,0(%4)\n\t"
-        "vcallmsr $vi27\n\t"
-        "cfc2.i $0,$vi0\n\t"
-        "sqc2 $vf7,0(%1)"
-        :
-        : "r"(entry), "r"(out), "r"(point), "r"(scale), "r"(offset)
-        : "memory"
-    );
+    __asm__ __volatile__("ctc2.i %0,$vi27\n\t"
+                         "lqc2 $vf4,0(%2)\n\t"
+                         "lqc2 $vf5,0(%3)\n\t"
+                         "lqc2 $vf6,0(%4)\n\t"
+                         "vcallmsr $vi27\n\t"
+                         "cfc2.i $0,$vi0\n\t"
+                         "sqc2 $vf7,0(%1)"
+                         :
+                         : "r"(entry), "r"(out), "r"(point), "r"(scale), "r"(offset)
+                         : "memory");
 }
 
 /* Converts the rotation part of matrix into quaternion (x, y, z, w). */
-void xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix)
-{
+void xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix) {
     float diagonalX = matrix->elements[0];
     float diagonalY = matrix->elements[5];
     float diagonalZ = matrix->elements[10];
@@ -1208,59 +1061,61 @@ void xglMatrix2Quaternion(float quaternion[4], const Matrix *matrix)
     } else {
         __builtin_memcpy(nextAxes, nextAxisTable, sizeof(nextAxes));
         largestAxis = 0;
-        if (diagonalX < diagonalY) largestAxis = 1;
-        if (matrix->elements[5 * largestAxis] < diagonalZ) largestAxis = 2;
+        if (diagonalX < diagonalY)
+            largestAxis = 1;
+        if (matrix->elements[5 * largestAxis] < diagonalZ)
+            largestAxis = 2;
         nextAxis = nextAxes[largestAxis];
         lastAxis = nextAxes[nextAxis];
         largestComponent = &quaternion[largestAxis];
-        root = 0.5f * __builtin_sqrtf(matrix->elements[5 * largestAxis] - (matrix->elements[5 * nextAxis] + matrix->elements[5 * lastAxis]) + 1.0f);
+        root = 0.5f * __builtin_sqrtf(matrix->elements[5 * largestAxis] -
+                                      (matrix->elements[5 * nextAxis] + matrix->elements[5 * lastAxis]) + 1.0f);
         *largestComponent = root;
         nextComponent = &quaternion[nextAxis];
         lastComponent = &quaternion[lastAxis];
         scale = 0.5f / (root + root);
         quaternion[3] = (matrix->elements[4 * nextAxis + lastAxis] - matrix->elements[4 * lastAxis + nextAxis]) * scale;
-        *nextComponent = (matrix->elements[4 * largestAxis + nextAxis] + matrix->elements[4 * nextAxis + largestAxis]) * scale;
-        *lastComponent = (matrix->elements[4 * largestAxis + lastAxis] + matrix->elements[4 * lastAxis + largestAxis]) * scale;
+        *nextComponent =
+            (matrix->elements[4 * largestAxis + nextAxis] + matrix->elements[4 * nextAxis + largestAxis]) * scale;
+        *lastComponent =
+            (matrix->elements[4 * largestAxis + lastAxis] + matrix->elements[4 * lastAxis + largestAxis]) * scale;
     }
 }
 
-void xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion)
-{
-    __asm__ __volatile__(
-        "lqc2 vf31, 0(%1)\n\t"
-        "vaddw.x vf27x, vf0x, vf0w\n\t"
-        "vaddw.y vf28y, vf0y, vf0w\n\t"
-        "vaddw.z vf29z, vf0z, vf0w\n\t"
-        "vadd.xyzw vf14xyzw, vf31xyzw, vf31xyzw\n\t"
-        "vsub.w vf27w, vf27w, vf27w\n\t"
-        "vsub.w vf28w, vf28w, vf28w\n\t"
-        "vsub.w vf29w, vf29w, vf29w\n\t"
-        "vmulx.xyzw vf15xyzw, vf31xyzw, vf14x\n\t"
-        "vmuly.xyzw vf16xyzw, vf31xyzw, vf14y\n\t"
-        "vmulz.xyzw vf17xyzw, vf31xyzw, vf14z\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vaddy.x vf20x, vf15x, vf16y\n\t"
-        "vaddz.y vf20y, vf16y, vf17z\n\t"
-        "vaddx.z vf20z, vf17z, vf15x\n\t"
-        "vnop\n\t"
-        "vsubw.z vf27z, vf15z, vf16w\n\t"
-        "vaddw.y vf27y, vf15y, vf17w\n\t"
-        "vsuby.x vf27x, vf27x, vf20y\n\t"
-        "vsubw.x vf28x, vf16x, vf17w\n\t"
-        "vaddw.z vf28z, vf16z, vf15w\n\t"
-        "vsubz.y vf28y, vf28y, vf20z\n\t"
-        "vsubw.y vf29y, vf17y, vf15w\n\t"
-        "vaddw.x vf29x, vf17x, vf16w\n\t"
-        "vsubx.z vf29z, vf29z, vf20x\n\t"
-        "sqc2 vf0, 48(%0)\n\t"
-        "sqc2 vf27, 0(%0)\n\t"
-        "sqc2 vf28, 16(%0)\n\t"
-        "sqc2 vf29, 32(%0)"
-        :
-        : "r"(destination), "r"(quaternion)
-        : "memory"
-    );
+void xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion) {
+    __asm__ __volatile__("lqc2 vf31, 0(%1)\n\t"
+                         "vaddw.x vf27x, vf0x, vf0w\n\t"
+                         "vaddw.y vf28y, vf0y, vf0w\n\t"
+                         "vaddw.z vf29z, vf0z, vf0w\n\t"
+                         "vadd.xyzw vf14xyzw, vf31xyzw, vf31xyzw\n\t"
+                         "vsub.w vf27w, vf27w, vf27w\n\t"
+                         "vsub.w vf28w, vf28w, vf28w\n\t"
+                         "vsub.w vf29w, vf29w, vf29w\n\t"
+                         "vmulx.xyzw vf15xyzw, vf31xyzw, vf14x\n\t"
+                         "vmuly.xyzw vf16xyzw, vf31xyzw, vf14y\n\t"
+                         "vmulz.xyzw vf17xyzw, vf31xyzw, vf14z\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vaddy.x vf20x, vf15x, vf16y\n\t"
+                         "vaddz.y vf20y, vf16y, vf17z\n\t"
+                         "vaddx.z vf20z, vf17z, vf15x\n\t"
+                         "vnop\n\t"
+                         "vsubw.z vf27z, vf15z, vf16w\n\t"
+                         "vaddw.y vf27y, vf15y, vf17w\n\t"
+                         "vsuby.x vf27x, vf27x, vf20y\n\t"
+                         "vsubw.x vf28x, vf16x, vf17w\n\t"
+                         "vaddw.z vf28z, vf16z, vf15w\n\t"
+                         "vsubz.y vf28y, vf28y, vf20z\n\t"
+                         "vsubw.y vf29y, vf17y, vf15w\n\t"
+                         "vaddw.x vf29x, vf17x, vf16w\n\t"
+                         "vsubx.z vf29z, vf29z, vf20x\n\t"
+                         "sqc2 vf0, 48(%0)\n\t"
+                         "sqc2 vf27, 0(%0)\n\t"
+                         "sqc2 vf28, 16(%0)\n\t"
+                         "sqc2 vf29, 32(%0)"
+                         :
+                         : "r"(destination), "r"(quaternion)
+                         : "memory");
 }
 
 /*
@@ -1268,54 +1123,51 @@ void xglQuaternion2Matrix(Matrix4 destination, const Vector4 *quaternion)
  * normalizes the result. right is negated first when the dot product of the
  * two is not positive, so the blend takes the shorter arc.
  */
-void xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, const Vector4 *right,
-                                    float left_weight, float right_weight)
-{
-    __asm__ __volatile__(
-        "mfc1 $3, %3\n\t"
-        "mfc1 $7, %4\n\t"
-        "qmtc2 $3, vf10\n\t"
-        "qmtc2 $7, vf11\n\t"
-        "lqc2 vf20, 0(%1)\n\t"
-        "lqc2 vf21, 0(%2)\n\t"
-        "vmul.xyzw vf18, vf20, vf21\n\t"
-        "li.s $f0, 0.0\n\t"
-        "vsubw.x vf1, vf0, vf0w\n\t"
-        "vaddy.x vf23, vf0, vf18y\n\t"
-        "vaddz.x vf24, vf0, vf18z\n\t"
-        "vaddw.x vf25, vf0, vf18w\n\t"
-        "vmulaw.x ACC, vf18, vf0w\n\t"
-        "vmaddaw.x ACC, vf23, vf0w\n\t"
-        "vmaddaw.x ACC, vf24, vf0w\n\t"
-        "vmaddw.x vf26, vf25, vf0w\n\t"
-        "qmfc2 $2, vf26\n\t"
-        "mtc1 $2, $f1\n\t"
-        "c.lt.s $f0, $f1\n\t"
-        "bc1t 1f\n\t"
-        "vmulx.xyzw vf21, vf21, vf1x\n"
-        "1:\n\t"
-        "vmulx.xyzw vf20, vf20, vf10x\n\t"
-        "vmulx.xyzw vf21, vf21, vf11x\n\t"
-        "vadd.xyzw vf22, vf20, vf21\n\t"
-        "vmul.xyzw vf19, vf22, vf22\n\t"
-        "vaddy.x vf23, vf0, vf19y\n\t"
-        "vaddz.x vf24, vf0, vf19z\n\t"
-        "vaddw.x vf25, vf0, vf19w\n\t"
-        "vmulaw.x ACC, vf19, vf0w\n\t"
-        "vmaddaw.x ACC, vf23, vf0w\n\t"
-        "vmaddaw.x ACC, vf24, vf0w\n\t"
-        "vmaddw.x vf26, vf25, vf0w\n\t"
-        "vrsqrt Q, vf0w, vf26x\n\t"
-        "vwaitq\n\t"
-        "vmulq.xyzw vf22, vf22, Q\n\t"
-        "sqc2 vf22, 0(%0)"
-        :
-        : "r"(destination), "r"(left), "r"(right), "f"(left_weight), "f"(right_weight)
-        : "$2", "$3", "$7", "$f0", "$f1", "memory");
+void xglQuaternionInterpolateLinear(Vector4 *destination, const Vector4 *left, const Vector4 *right, float left_weight,
+                                    float right_weight) {
+    __asm__ __volatile__("mfc1 $3, %3\n\t"
+                         "mfc1 $7, %4\n\t"
+                         "qmtc2 $3, vf10\n\t"
+                         "qmtc2 $7, vf11\n\t"
+                         "lqc2 vf20, 0(%1)\n\t"
+                         "lqc2 vf21, 0(%2)\n\t"
+                         "vmul.xyzw vf18, vf20, vf21\n\t"
+                         "li.s $f0, 0.0\n\t"
+                         "vsubw.x vf1, vf0, vf0w\n\t"
+                         "vaddy.x vf23, vf0, vf18y\n\t"
+                         "vaddz.x vf24, vf0, vf18z\n\t"
+                         "vaddw.x vf25, vf0, vf18w\n\t"
+                         "vmulaw.x ACC, vf18, vf0w\n\t"
+                         "vmaddaw.x ACC, vf23, vf0w\n\t"
+                         "vmaddaw.x ACC, vf24, vf0w\n\t"
+                         "vmaddw.x vf26, vf25, vf0w\n\t"
+                         "qmfc2 $2, vf26\n\t"
+                         "mtc1 $2, $f1\n\t"
+                         "c.lt.s $f0, $f1\n\t"
+                         "bc1t 1f\n\t"
+                         "vmulx.xyzw vf21, vf21, vf1x\n"
+                         "1:\n\t"
+                         "vmulx.xyzw vf20, vf20, vf10x\n\t"
+                         "vmulx.xyzw vf21, vf21, vf11x\n\t"
+                         "vadd.xyzw vf22, vf20, vf21\n\t"
+                         "vmul.xyzw vf19, vf22, vf22\n\t"
+                         "vaddy.x vf23, vf0, vf19y\n\t"
+                         "vaddz.x vf24, vf0, vf19z\n\t"
+                         "vaddw.x vf25, vf0, vf19w\n\t"
+                         "vmulaw.x ACC, vf19, vf0w\n\t"
+                         "vmaddaw.x ACC, vf23, vf0w\n\t"
+                         "vmaddaw.x ACC, vf24, vf0w\n\t"
+                         "vmaddw.x vf26, vf25, vf0w\n\t"
+                         "vrsqrt Q, vf0w, vf26x\n\t"
+                         "vwaitq\n\t"
+                         "vmulq.xyzw vf22, vf22, Q\n\t"
+                         "sqc2 vf22, 0(%0)"
+                         :
+                         : "r"(destination), "r"(left), "r"(right), "f"(left_weight), "f"(right_weight)
+                         : "$2", "$3", "$7", "$f0", "$f1", "memory");
 }
 
-void xglRandSeedInit(void)
-{
+void xglRandSeedInit(void) {
     iRandSeed = 0x12345678ULL;
 }
 
@@ -1323,31 +1175,26 @@ void xglRandSeedInit(void)
  * Seeds the VU0 random generator, resets the seed, and starts the DMA
  * direct source chain at D_004ADE80.
  */
-void xglGeometryInit(void)
-{
+void xglGeometryInit(void) {
     float random_seed = 0.1f;
 
-    __asm__ __volatile__(
-        "qmtc2 %0,vf1\n\t"
-        "vrinit R,vf1x"
-        :
-        : "r"(random_seed)
-        : "memory"
-    );
+    __asm__ __volatile__("qmtc2 %0,vf1\n\t"
+                         "vrinit R,vf1x"
+                         :
+                         : "r"(random_seed)
+                         : "memory");
     iRandSeed = 0x12345678ULL;
     xglDmaDirectSrcChain(0, (unsigned int)D_004ADE80);
 }
 
 /* Advances the random seed and returns its next 15-bit value. */
-unsigned short xglSRand(void)
-{
+unsigned short xglSRand(void) {
     iRandSeed = iRandSeed * 1103515245ULL + 12345ULL;
     return (iRandSeed >> 16) & 0x7fff;
 }
 
 /* Advances the random seed and returns a 32-bit value built from it. */
-unsigned int xglLRand(void)
-{
+unsigned int xglLRand(void) {
     int first = iRandSeed * 1103515245LL + 12345LL;
     unsigned long long next = (unsigned int)(first * 1103515245 + 12345);
 
@@ -1356,55 +1203,45 @@ unsigned int xglLRand(void)
 }
 
 /* Returns the next value of the VU0 random generator. */
-float xglFRand(void)
-{
+float xglFRand(void) {
     float value;
 
-    __asm__ __volatile__(
-        "vrnext.x vf1, R\n\t"
-        "qmfc2.ni %0, vf1"
-        : "=r"(value)
-        :
-        : "memory"
-    );
+    __asm__ __volatile__("vrnext.x vf1, R\n\t"
+                         "qmfc2.ni %0, vf1"
+                         : "=r"(value)
+                         :
+                         : "memory");
     return value;
 }
 
 /* Seeds the VU0 random generator with seed. */
-void xglFSrand(float seed)
-{
-    __asm__ __volatile__(
-        "qmtc2.ni %0, vf1\n\t"
-        "vrinit R, vf1x"
-        :
-        : "r"(seed)
-        : "memory"
-    );
+void xglFSrand(float seed) {
+    __asm__ __volatile__("qmtc2.ni %0, vf1\n\t"
+                         "vrinit R, vf1x"
+                         :
+                         : "r"(seed)
+                         : "memory");
 }
 
 /* Converts value to an int with the FPU's float-to-word conversion. */
-int F2I(float value)
-{
+int F2I(float value) {
     int result;
 
-    __asm__ __volatile__(
-        "mtc1 %1,$f0\n\t"
-        "cvt.w.s $f0,$f0\n\t"
-        "mfc1 %0,$f0"
-        : "=r"(result)
-        : "r"(value)
-        : "$f0");
+    __asm__ __volatile__("mtc1 %1,$f0\n\t"
+                         "cvt.w.s $f0,$f0\n\t"
+                         "mfc1 %0,$f0"
+                         : "=r"(result)
+                         : "r"(value)
+                         : "$f0");
     return result;
 }
 
-float I2F(int value)
-{
-    return (float) value;
+float I2F(int value) {
+    return (float)value;
 }
 
 /* Returns the sine of angle, computed by the VU0 sine micro routine. */
-float xglSin(float angle)
-{
+float xglSin(float angle) {
     unsigned int entry = (unsigned int)Vu0CallSin >> 3;
     float result;
 
@@ -1413,8 +1250,7 @@ float xglSin(float angle)
 }
 
 /* Returns the cosine of angle, computed by the VU0 cosine micro routine. */
-float xglCos(float angle)
-{
+float xglCos(float angle) {
     unsigned int entry = (unsigned int)Vu0CallCos >> 3;
     float result;
 
@@ -1422,6 +1258,7 @@ float xglCos(float angle)
     return result;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 /* Defined after its consumer to retain the original runtime table copy. */
 const int nextAxisTable[3] = {1, 2, 0};

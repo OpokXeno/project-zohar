@@ -34,9 +34,9 @@
 #define RUNTIME_UMN_BOX_SLOTS 128
 
 /* GameLoopState.flags */
-#define RUNTIME_GAME_FLAG_PLAYER_CONTROL_OFF 0x8000  /* set by setPlayerControl(false) */
-#define RUNTIME_GAME_FLAG_MINIGAME 0x4000000         /* set while minigameExec runs */
-#define RUNTIME_PLAYER_FLAG_CONTROLLABLE 0x20        /* GameLoopState.player_flags */
+#define RUNTIME_GAME_FLAG_PLAYER_CONTROL_OFF 0x8000 /* set by setPlayerControl(false) */
+#define RUNTIME_GAME_FLAG_MINIGAME 0x4000000        /* set while minigameExec runs */
+#define RUNTIME_PLAYER_FLAG_CONTROLLABLE 0x20       /* GameLoopState.player_flags */
 
 /* GameLoopState.shoot_control (Runtime.setShoot*) */
 #define RUNTIME_SHOOT_ENABLED 0x01
@@ -59,12 +59,12 @@
 #define RUNTIME_PARTY_WIDTH_HALFWORD 1
 #define RUNTIME_PARTY_WIDTH_WORD 2
 #define RUNTIME_PARTY_WIDTH_DOUBLEWORD 3
-#define RUNTIME_PARTY_SELECTOR_IN_USE_ID 0x0100002C  /* halfword at +0x2C: the player's in-use id */
+#define RUNTIME_PARTY_SELECTOR_IN_USE_ID 0x0100002C /* halfword at +0x2C: the player's in-use id */
 
 /* Runtime.mailFlag: mail[0] bits. */
 #define RUNTIME_MAIL_RECEIVED 0x01
 #define RUNTIME_MAIL_READ 0x02
-#define RUNTIME_MAIL_RECEIVED_SE 36   /* sound effect when a mail arrives */
+#define RUNTIME_MAIL_RECEIVED_SE 36 /* sound effect when a mail arrives */
 #define RUNTIME_MAIL_RECEIVED_VIBRATION 30
 
 #define RUNTIME_MENU_LOCK_FRAMES 62
@@ -97,17 +97,17 @@ typedef struct {
  */
 typedef struct {
     unsigned char unmodeled_00[4];
-    Actor *player;                        /* +0x04, used by scriptReset_evsExit */
-    XglTaskScheduler *task_scheduler;     /* +0x08, used by setLocation */
+    Actor *player;                    /* +0x04, used by scriptReset_evsExit */
+    XglTaskScheduler *task_scheduler; /* +0x08, used by setLocation */
     unsigned short scene_kind;
     unsigned short deferred_jump_pending; /* +0x0E */
     unsigned int flags;                   /* +0x10, RUNTIME_GAME_FLAG_* */
     unsigned char unmodeled_14[4];
     int current_event_id;
     unsigned char unmodeled_1c[4];
-    unsigned int shoot_control;           /* +0x20, RUNTIME_SHOOT_* bits */
+    unsigned int shoot_control; /* +0x20, RUNTIME_SHOOT_* bits */
     unsigned char unmodeled_24[0x52 - 0x24];
-    short entrance;                       /* +0x52 */
+    short entrance; /* +0x52 */
     int scene_reset_counter;
     unsigned char unmodeled_58[0xA0 - 0x58];
     float fade_red;
@@ -115,13 +115,13 @@ typedef struct {
     float fade_blue;
     float fade_frames;
     unsigned char unmodeled_b0[0xC1 - 0xB0];
-    unsigned char player_flags;           /* +0xC1, RUNTIME_PLAYER_FLAG_* */
+    unsigned char player_flags; /* +0xC1, RUNTIME_PLAYER_FLAG_* */
     unsigned char unmodeled_c2[0x29F44 - 0xC2];
-    float shoot_range;                    /* +0x29F44 */
+    float shoot_range; /* +0x29F44 */
     unsigned char unmodeled_29f48[0x2A018 - 0x29F48];
-    int active_event_id;                  /* +0x2A018 */
+    int active_event_id; /* +0x2A018 */
     unsigned char unmodeled_2a01c[0x2A020 - 0x2A01C];
-    AlignedVector4 saved_position;        /* +0x2A020, used by scriptReset_evsExit */
+    AlignedVector4 saved_position; /* +0x2A020, used by scriptReset_evsExit */
 } GameLoopStateRuntimeView;
 
 /*
@@ -130,10 +130,10 @@ typedef struct {
  */
 typedef struct {
     unsigned char unmodeled_00[0x24];
-    unsigned int flags;              /* +0x24 */
+    unsigned int flags; /* +0x24 */
     unsigned char unmodeled_28[0x3C - 0x24 - 4];
-    unsigned short resume_frames;    /* +0x3C */
-    unsigned short frame_depth;      /* +0x3E */
+    unsigned short resume_frames; /* +0x3C */
+    unsigned short frame_depth;   /* +0x3E */
 } RuntimeThreadState;
 
 /* The call block of a native taking two plain ints (java signature "(II)"). */
@@ -183,7 +183,7 @@ typedef struct {
  */
 typedef struct {
     unsigned char unmodeled_00[8];
-    int *data;                            /* +0x08 */
+    int *data; /* +0x08 */
 } RuntimeIntArray;
 
 /* The call block of setDefocus (java signature "(II[I)"): two plain ints and
@@ -637,8 +637,7 @@ extern void CharactorAllRecovery(void);
 extern void AgwsAllRecovery(void);
 extern int xglFlagsGet(int group, int bit);
 extern void LoadMapOnly(int map_id);
-extern void GameCfPlayerMoveParamSet(float walk_threshold, float run_threshold,
-                                      float vector_rate);
+extern void GameCfPlayerMoveParamSet(float walk_threshold, float run_threshold, float vector_rate);
 
 extern void SCRIPT_talkIgnoreSet(void);
 extern void GameDefocusQuickSet(int first, int second, int third, int fourth);
@@ -676,11 +675,9 @@ extern void func_00A00070(void);
 extern void xglRenderClearDepth(void);
 extern void xglLightIntensityAmbient(void *light, const void *intensity);
 
-extern void xglLightIntensityParallel(void *light, unsigned int index,
-                                      const void *intensity);
+extern void xglLightIntensityParallel(void *light, unsigned int index, const void *intensity);
 
-extern void xglLightDirection(void *light, unsigned int index,
-                              const Vector4 *direction);
+extern void xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
 
 const char javaSystemArraycopyName[80] = "Java_xeno_vm_System_arraycopy__Ljava_lang_Object_ILjava_lang_Object_II";
 
@@ -926,7 +923,8 @@ const char toolkitLoadResourceObjectIntName[64] = "Java_xeno_util_Toolkit_loadRe
 
 const char toolkitLoadResourceStringName[56] = "Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_";
 
-const char toolkitLoadResourceObjectObjectIntName[80] = "Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I";
+const char toolkitLoadResourceObjectObjectIntName[80] =
+    "Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I";
 
 const char toolkitLoadResourceObjectIntIntName[64] = "Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II";
 
@@ -972,9 +970,11 @@ const char playControlStartName[32] = "Java_xeno_PlayControl_start__";
 
 const char playControlStopName[32] = "Java_xeno_PlayControl_stop__";
 
-const char playControlSetObserverIIObjStrName[80] = "Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_";
+const char playControlSetObserverIIObjStrName[80] =
+    "Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_";
 
-const char playControlSetObserverIStrObjStrName[96] = "Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Ljava_lang_String_";
+const char playControlSetObserverIStrObjStrName[96] =
+    "Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Ljava_lang_String_";
 
 const char playControlGetParamsName[40] = "Java_xeno_PlayControl_getParams__";
 
@@ -1486,408 +1486,411 @@ const char stageClrBackBufferName[32] = "Java_xeno_Stage_clrBackBuffer__";
 
 /* Native bindings: each entry pairs a method signature with its entry point. */
 RuntimeNativeBinding default_native[] = {
-    { javaSystemArraycopyName, (void (*)())Java_xeno_vm_System_arraycopy__Ljava_lang_Object_ILjava_lang_Object_II },
-    { javaSystemSleepName, (void (*)())Java_xeno_vm_System_sleep__I },
-    { javaSystemPrintlnName, (void (*)())Java_xeno_vm_System_println__Ljava_lang_String_ },
-    { javaSystemWaitForName, (void (*)())Java_xeno_vm_System_waitFor__Ljava_lang_Object_ },
-    { javaSystemMethodSignalName, (void (*)())Java_xeno_vm_System_methodSignal__I },
-    { javaThreadCreateName, (void (*)())Java_xeno_vm_Thread_create__ },
-    { javaThreadSetTargetName, (void (*)())Java_xeno_vm_Thread_setTarget__Ljava_lang_Object_Ljava_lang_String_ },
-    { javaThreadStartName, (void (*)())Java_xeno_vm_Thread_start__ },
-    { javaThreadStopName, (void (*)())Java_xeno_vm_Thread_stop__ },
-    { javaMathRandomName, (void (*)())Java_xeno_vm_Math_random__ },
-    { javaMathAtan2Name, (void (*)())Java_xeno_vm_Math_atan2__FF },
-    { vmMathCosName, (void (*)())Java_xeno_vm_Math_cos__F },
-    { vmMathSinName, (void (*)())Java_xeno_vm_Math_sin__F },
-    { splineCreateName, (void (*)())Java_xeno_util_Spline_create__ },
-    { splineSetCtrlVertexName, (void (*)())Java_xeno_util_Spline_setCtrlVertex__aFIII },
-    { splineGetValueName, (void (*)())Java_xeno_util_Spline_getValue__I },
-    { formatFloatToIntBitsName, (void (*)())Java_xeno_util_Format_floatToIntBits__F },
-    { formatIntBitsToFloatName, (void (*)())Java_xeno_util_Format_intBitsToFloat__I },
-    { formatToIntName, (void (*)())Java_xeno_util_Format_toInt__Ljava_lang_String_ },
-    { formatToStringCharName, (void (*)())Java_xeno_util_Format_toString__C },
-    { formatToStringFloatName, (void (*)())Java_xeno_util_Format_toString__F },
-    { formatToStringIntName, (void (*)())Java_xeno_util_Format_toString__I },
-    { formatToStringBoolName, (void (*)())Java_xeno_util_Format_toString__Z },
-    { inputCreateName, (void (*)())Java_xeno_util_Input_create__I },
-    { inputGetButtonName, (void (*)())Java_xeno_util_Input_getButton__ },
-    { inputGetEdgeName, (void (*)())Java_xeno_util_Input_getEdge__ },
-    { inputGetRepeatName, (void (*)())Java_xeno_util_Input_getRepeat__ },
-    { layoutSetName, (void (*)())Java_xeno_util_Layout_set__Ljava_lang_Object_I },
-    { layoutGetManagerName, (void (*)())Java_xeno_util_Layout_getManager__I },
-    { runtimeExecBattleName, (void (*)())Java_xeno_util_Runtime_execBattle__II },
-    { runtimeGetFlagsName, (void (*)())Java_xeno_util_Runtime_getFlags__II },
-    { runtimeSetFlagsName, (void (*)())Java_xeno_util_Runtime_setFlags__III },
-    { runtimeSetLocationName, (void (*)())Java_xeno_util_Runtime_setLocation__III },
-    { runtimeGetLocationName, (void (*)())Java_xeno_util_Runtime_getLocation__ },
-    { runtimeSetRegisterName, (void (*)())Java_xeno_util_Runtime_setRegister__II },
-    { runtimeGetRegisterName, (void (*)())Java_xeno_util_Runtime_getRegister__I },
-    { runtimeGetEntranceName, (void (*)())Java_xeno_util_Runtime_getEntrance__ },
-    { runtimeSetPlayerControlName, (void (*)())Java_xeno_util_Runtime_setPlayerControl__Z },
-    { runtimeSetPlayerMoveParamName, (void (*)())Java_xeno_util_Runtime_setPlayerMoveParam__FFF },
-    { runtimeDisableName, (void (*)())Java_xeno_util_Runtime_disable__I },
-    { runtimeEnableName, (void (*)())Java_xeno_util_Runtime_enable__I },
-    { runtimeGetGameStateName, (void (*)())Java_xeno_util_Runtime_getGameState__ },
-    { runtimeCaptureEndName, (void (*)())Java_xeno_util_Runtime_CaptureEnd__ },
-    { runtimeCaptureStartName, (void (*)())Java_xeno_util_Runtime_CaptureStart__Ljava_lang_String_I },
-    { runtimeJumpCFName, (void (*)())Java_xeno_util_Runtime_jumpCF__II },
-    { runtimeJumpEventName, (void (*)())Java_xeno_util_Runtime_jumpEvent__I },
-    { runtimeSetDefocusQuickName, (void (*)())Java_xeno_util_Runtime_setDefocusQuick__IIII },
-    { runtimeSetDefocusName, (void (*)())Java_xeno_util_Runtime_setDefocus__IIaI },
-    { runtimeSetDefocusParamName, (void (*)())Java_xeno_util_Runtime_setDefocusParam__III },
-    { runtimeSetEventTimerName, (void (*)())Java_xeno_util_Runtime_setEventTimer__Ljava_lang_String_I },
-    { runtimeSetMapName, (void (*)())Java_xeno_util_Runtime_setMap__II },
-    { runtimeSetShootFlagName, (void (*)())Java_xeno_util_Runtime_setShootFlag__Z },
-    { runtimeSetShootHeightCheckName, (void (*)())Java_xeno_util_Runtime_setShootHeightCheck__Z },
-    { runtimeSetShootIDCheckName, (void (*)())Java_xeno_util_Runtime_setShootIDCheck__Z },
-    { runtimeSetShootUwaCheckName, (void (*)())Java_xeno_util_Runtime_setShootUwaCheck__Z },
-    { runtimeSetShootRangeName, (void (*)())Java_xeno_util_Runtime_setShootRange__F },
-    { runtimeAddItemName, (void (*)())Java_xeno_util_Runtime_addItem__II },
-    { runtimeAddItemWinName, (void (*)())Java_xeno_util_Runtime_addItemWin__II },
-    { runtimeRemoveItemName, (void (*)())Java_xeno_util_Runtime_removeItem__II },
-    { runtimeCheckItemName, (void (*)())Java_xeno_util_Runtime_checkItem__II },
-    { runtimeGetItemNameName, (void (*)())Java_xeno_util_Runtime_getItemName__II },
-    { runtimeAddGoldName, (void (*)())Java_xeno_util_Runtime_addGold__I },
-    { runtimeRemoveGoldName, (void (*)())Java_xeno_util_Runtime_removeGold__I },
-    { runtimeCheckGoldName, (void (*)())Java_xeno_util_Runtime_checkGold__ },
-    { runtimeProgressEffectName, (void (*)())Java_xeno_util_Runtime_progressEffect__I },
-    { runtimeEnterShopName, (void (*)())Java_xeno_util_Runtime_enterShop__I },
-    { runtimeGetLeaderName, (void (*)())Java_xeno_util_Runtime_getLeader__ },
-    { runtimeGetPartyDataName, (void (*)())Java_xeno_util_Runtime_getPartyData__I },
-    { runtimeSetPartyDataName, (void (*)())Java_xeno_util_Runtime_setPartyData__II },
-    { runtimeSetFriendName, (void (*)())Java_xeno_util_Runtime_setFriend__I },
-    { runtimeResetFriendName, (void (*)())Java_xeno_util_Runtime_resetFriend__I },
-    { runtimeCheckFriendName, (void (*)())Java_xeno_util_Runtime_checkFriend__I },
-    { runtimeSetLockPartyName, (void (*)())Java_xeno_util_Runtime_setLockParty__I },
-    { runtimeResetLockPartyName, (void (*)())Java_xeno_util_Runtime_resetLockParty__I },
-    { runtimeCheckLockPartyName, (void (*)())Java_xeno_util_Runtime_checkLockParty__I },
-    { runtimeSetOutFriendName, (void (*)())Java_xeno_util_Runtime_setOutFriend__I },
-    { runtimeResetOutFriendName, (void (*)())Java_xeno_util_Runtime_resetOutFriend__I },
-    { runtimeCheckOutFriendName, (void (*)())Java_xeno_util_Runtime_checkOutFriend__I },
-    { runtimeSetTakeAgwsName, (void (*)())Java_xeno_util_Runtime_setTakeAgws__I },
-    { runtimeResetTakeAgwsName, (void (*)())Java_xeno_util_Runtime_resetTakeAgws__I },
-    { runtimeCheckTakeAgwsName, (void (*)())Java_xeno_util_Runtime_checkTakeAgws__I },
-    { runtimeBattleChangePartyName, (void (*)())Java_xeno_util_Runtime_battleChangeParty__I },
-    { runtimeSetIdLightColName, (void (*)())Java_xeno_util_Runtime_setIdLightCol__IIFFF },
-    { runtimeSetIdLightDirName, (void (*)())Java_xeno_util_Runtime_setIdLightDir__IIFFF },
-    { runtimeSetIdLightVecName, (void (*)())Java_xeno_util_Runtime_setIdLightVec__IIFFF },
-    { runtimeSetWindParamName, (void (*)())Java_xeno_util_Runtime_setWindParam__IFFFF },
-    { runtimeMpeg2Name, (void (*)())Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_ },
-    { runtimeMpeg2AfterCrossFadeName, (void (*)())Java_xeno_util_Runtime_mpeg2AfterCrossFade__I },
-    { runtimeMailFlagName, (void (*)())Java_xeno_util_Runtime_mailFlag__I },
-    { runtimeMailExecName, (void (*)())Java_xeno_util_Runtime_mailExec__I },
-    { runtimeMinigameExecName, (void (*)())Java_xeno_util_Runtime_minigameExec__I },
-    { runtimeSetMenuLockName, (void (*)())Java_xeno_util_Runtime_setMenuLock__ },
-    { runtimeEvsSetRetPointName, (void (*)())Java_xeno_util_Runtime_evsSetRetPoint__ },
-    { runtimeEvsExitName, (void (*)())Java_xeno_util_Runtime_evsExit__ },
-    { runtimeEtherTecSetName, (void (*)())Java_xeno_util_Runtime_etherTecSet__I },
-    { runtimeCharAllRecoveryName, (void (*)())Java_xeno_util_Runtime_charAllRecovery__ },
-    { runtimeAGWSAllRecoveryName, (void (*)())Java_xeno_util_Runtime_AGWSAllRecovery__ },
-    { windowGetSignalName, (void (*)())Java_xeno_util_Window_getSignal__ },
-    { windowSignalName, (void (*)())Java_xeno_util_Window_signal__I },
-    { windowClearName, (void (*)())Java_xeno_util_Window_clear__ },
-    { windowCloseName, (void (*)())Java_xeno_util_Window_close__ },
-    { windowWaitkeyName, (void (*)())Java_xeno_util_Window_waitkey__I },
-    { windowWaitName, (void (*)())Java_xeno_util_Window_wait__I },
-    { windowCreateName, (void (*)())Java_xeno_util_Window_create__I },
-    { windowSetSizeName, (void (*)())Java_xeno_util_Window_setSize__II },
-    { windowSetLocationName, (void (*)())Java_xeno_util_Window_setLocation__II },
-    { windowPrintStringName, (void (*)())Java_xeno_util_Window_print__Ljava_lang_String_ },
-    { windowPrintStringArrayIntName, (void (*)())Java_xeno_util_Window_print__aLjava_lang_String_I },
-    { windowSetNameName, (void (*)())Java_xeno_util_Window_setName__Ljava_lang_String_ },
-    { windowCloseWaitKeyName, (void (*)())Java_xeno_util_Window_closeWaitKey__ },
-    { menuAddQueryStringName, (void (*)())Java_xeno_util_Menu_addQuery__Ljava_lang_String_ },
-    { menuAddQueryStringArrayIntName, (void (*)())Java_xeno_util_Menu_addQuery__aLjava_lang_String_I },
-    { menuAddItemName, (void (*)())Java_xeno_util_Menu_addItem__Ljava_lang_String_ },
-    { menuCreateName, (void (*)())Java_xeno_util_Menu_create__ },
-    { menuGetSelectedName, (void (*)())Java_xeno_util_Menu_getSelected__ },
-    { menuSetLocationName, (void (*)())Java_xeno_util_Menu_setLocation__II },
-    { menuSetVisibleName, (void (*)())Java_xeno_util_Menu_setVisible__Z },
-    { menuSetCursorName, (void (*)())Java_xeno_util_Menu_setCursor__I },
-    { toolkitGetPeerName, (void (*)())Java_xeno_util_Toolkit_getPeer__Ljava_lang_Object_ },
-    { toolkitCallName, (void (*)())Java_xeno_util_Toolkit_call__Ljava_lang_Object_Ljava_lang_String_ },
-    { toolkitLoadResourceObjectIntName, (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I },
-    { toolkitLoadResourceStringName, (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_ },
-    { toolkitLoadResourceObjectObjectIntName, (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I },
-    { toolkitLoadResourceObjectIntIntName, (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II },
-    { toolkitPeerSetGroupName, (void (*)())Java_xeno_util_Toolkit_peerSetGroup__II },
-    { soundSequencePlayIntName, (void (*)())Java_xeno_Sound_sequencePlay__I },
-    { soundSequencePlayIntIntName, (void (*)())Java_xeno_Sound_sequencePlay__II },
-    { soundSequenceStopIntName, (void (*)())Java_xeno_Sound_sequenceStop__I },
-    { soundSequenceStopIntIntName, (void (*)())Java_xeno_Sound_sequenceStop__II },
-    { soundEffectPlayName, (void (*)())Java_xeno_Sound_effectPlay__III },
-    { soundEffectStopName, (void (*)())Java_xeno_Sound_effectStop__I },
-    { soundStreamPlayName, (void (*)())Java_xeno_Sound_streamPlay__IIII },
-    { movieInitName, (void (*)())Java_xeno_Movie_init__I },
-    { movieStartName, (void (*)())Java_xeno_Movie_start__I },
-    { movieStopName, (void (*)())Java_xeno_Movie_stop__ },
-    { movieUpdateName, (void (*)())Java_xeno_Movie_update__ },
-    { playControlCreateName, (void (*)())Java_xeno_PlayControl_create__ },
-    { playControlGetSignalName, (void (*)())Java_xeno_PlayControl_getSignal__ },
-    { playControlSignalName, (void (*)())Java_xeno_PlayControl_signal__I },
-    { playControlInitIntIntName, (void (*)())Java_xeno_PlayControl_init__II },
-    { playControlInitIntIntIntIntFloatName, (void (*)())Java_xeno_PlayControl_init__IIIIF },
-    { playControlLoadCameraObjName, (void (*)())Java_xeno_PlayControl_loadCamera__Ljava_lang_Object_ },
-    { playControlLoadTimeChartObjName, (void (*)())Java_xeno_PlayControl_loadTimeChart__Ljava_lang_Object_ },
-    { playControlStartName, (void (*)())Java_xeno_PlayControl_start__ },
-    { playControlStopName, (void (*)())Java_xeno_PlayControl_stop__ },
-    { playControlSetObserverIIObjStrName, (void (*)())Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_ },
-    { playControlSetObserverIStrObjStrName, (void (*)())Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Ljava_lang_String_ },
-    { playControlGetParamsName, (void (*)())Java_xeno_PlayControl_getParams__ },
-    { effectCallIName, (void (*)())Java_xeno_Effect_call__I },
-    { effectDispZName, (void (*)())Java_xeno_Effect_disp__Z },
-    { effectSetScaleFFFName, (void (*)())Java_xeno_Effect_setScale__FFF },
-    { effectGetScaleName, (void (*)())Java_xeno_Effect_getScale__ },
-    { effectGetTranslateName, (void (*)())Java_xeno_Effect_getTranslate__ },
-    { effectSetTranslateName, (void (*)())Java_xeno_Effect_setTranslate__ },
-    { effectGetRotateName, (void (*)())Java_xeno_Effect_getRotate__ },
-    { effectSetRotateName, (void (*)())Java_xeno_Effect_setRotate__ },
-    { effectSetCasterChrName, (void (*)())Java_xeno_Effect_setCaster__Lxeno_Chr_ },
-    { effectSetTargetChrName, (void (*)())Java_xeno_Effect_setTarget__Lxeno_Chr_ },
-    { effectSetCasterUnitName, (void (*)())Java_xeno_Effect_setCaster__Lxeno_Unit_ },
-    { effectSetTargetUnitName, (void (*)())Java_xeno_Effect_setTarget__Lxeno_Unit_ },
-    { effectSetTransOffsetFFFName, (void (*)())Java_xeno_Effect_setTransOffset__FFF },
-    { effectGetForceLoopName, (void (*)())Java_xeno_Effect_getForceLoop__ },
-    { effectSetForceLoopZName, (void (*)())Java_xeno_Effect_setForceLoop__Z },
-    { effectGetClipName, (void (*)())Java_xeno_Effect_getClip__ },
-    { effectSetClipZName, (void (*)())Java_xeno_Effect_setClip__Z },
-    { effectClearEffectName, (void (*)())Java_xeno_Effect_clearEffect__ },
-    { effectSetMotionZName, (void (*)())Java_xeno_Effect_setMotion__Z },
-    { effectNoAttachZName, (void (*)())Java_xeno_Effect_noAttach__Z },
-    { cameraGetRotateXName, (void (*)())Java_xeno_Camera_getRotateX__ },
-    { cameraGetRotateYName, (void (*)())Java_xeno_Camera_getRotateY__ },
-    { cameraGetRotateZName, (void (*)())Java_xeno_Camera_getRotateZ__ },
-    { cameraGetTranslateXName, (void (*)())Java_xeno_Camera_getTranslateX__ },
-    { cameraGetTranslateYName, (void (*)())Java_xeno_Camera_getTranslateY__ },
-    { cameraGetTranslateZName, (void (*)())Java_xeno_Camera_getTranslateZ__ },
-    { cameraFovSPLArrFIName, (void (*)())Java_xeno_Camera_fovSPL__aFI },
-    { cameraChangeName, (void (*)())Java_xeno_Camera_change__ },
-    { cameraRotateSPLArrFIName, (void (*)())Java_xeno_Camera_rotateSPL__aFI },
-    { cameraRotateSPLArrFIIIName, (void (*)())Java_xeno_Camera_rotateSPL__aFIII },
-    { cameraSetActiveZName, (void (*)())Java_xeno_Camera_setActive__Z },
-    { cameraCreateIName, (void (*)())Java_xeno_Camera_create__I },
-    { cameraTransCNSObjFFFName, (void (*)())Java_xeno_Camera_transCNS__Ljava_lang_Object_FFF },
-    { cameraTransSPLArrFIName, (void (*)())Java_xeno_Camera_transSPL__aFI },
-    { cameraTransSPLArrFIIIName, (void (*)())Java_xeno_Camera_transSPL__aFIII },
-    { cameraViewCNSObjFFFName, (void (*)())Java_xeno_Camera_viewCNS__Ljava_lang_Object_FFF },
-    { cameraViewSPLArrFIName, (void (*)())Java_xeno_Camera_viewSPL__aFI },
-    { cameraViewSPLArrFIIIName, (void (*)())Java_xeno_Camera_viewSPL__aFIII },
-    { cameraRollSPLArrFIName, (void (*)())Java_xeno_Camera_rollSPL__aFI },
-    { cameraSetRotateFFFName, (void (*)())Java_xeno_Camera_setRotate__FFF },
-    { cameraSetRollFName, (void (*)())Java_xeno_Camera_setRoll__F },
-    { cameraSetTranslateFFFName, (void (*)())Java_xeno_Camera_setTranslate__FFF },
-    { cameraSetFovFName, (void (*)())Java_xeno_Camera_setFov__F },
-    { cameraGetFovName, (void (*)())Java_xeno_Camera_getFov__ },
-    { cameraSetViewFFFName, (void (*)())Java_xeno_Camera_setView__FFF },
-    { cameraStartIObjName, (void (*)())Java_xeno_Camera_start__ILjava_lang_Object_ },
-    { cameraSetCFAngleIFFFFName, (void (*)())Java_xeno_Camera_setCFAngle__IFFFF },
-    { cameraSetCFAnglePersIFFFFFName, (void (*)())Java_xeno_Camera_setCFAnglePers__IFFFFF },
-    { cameraSetCFHokanIFFName, (void (*)())Java_xeno_Camera_setCFHokan__IFF },
-    { cameraSetCFLockIIFFFName, (void (*)())Java_xeno_Camera_setCFLock__IIFFF },
-    { cameraSetCFOffsetIFFFIFIFName, (void (*)())Java_xeno_Camera_setCFOffset__IFFFIFIF },
-    { cameraSetModeIName, (void (*)())Java_xeno_Camera_setMode__I },
-    { cameraGetModeName, (void (*)())Java_xeno_Camera_getMode__ },
-    { cameraSetCFPedestalIFFFFFFFFName, (void (*)())Java_xeno_Camera_setCFPedestal__IFFFFFFFF },
-    { cameraSetCFPedestalHokanIIName, (void (*)())Java_xeno_Camera_setCFPedestalHokan__II },
-    { cameraChangeIDIIIName, (void (*)())Java_xeno_Camera_changeID__III },
-    { cameraSetFogIFFFFIIIIName, (void (*)())Java_xeno_Camera_setFog__IFFFFIIII },
-    { cameraResetFogIName, (void (*)())Java_xeno_Camera_resetFog__I },
-    { cameraSetClipRangeFFName, (void (*)())Java_xeno_Camera_setClipRange__FF },
-    { lightSetColorFFFName, (void (*)())Java_xeno_Light_setColor__FFF },
-    { lightSetDirectionFFFName, (void (*)())Java_xeno_Light_setDirection__FFF },
-    { lightSetDirection2FFFName, (void (*)())Java_xeno_Light_setDirection2__FFF },
-    { lightSetGlobalPointLightColIFFFName, (void (*)())Java_xeno_Light_setGlobalPointLightCol__IFFF },
-    { lightSetGlobalPointLightPosIFFFName, (void (*)())Java_xeno_Light_setGlobalPointLightPos__IFFF },
-    { lightSetGlobalPointLightResetName, (void (*)())Java_xeno_Light_setGlobalPointLightReset__ },
-    { chrGetPlayerName, (void (*)())Java_xeno_Chr_getPlayer__ },
-    { chrSetPlayerName, (void (*)())Java_xeno_Chr_setPlayer__ },
-    { chrMoveIFFZName, (void (*)())Java_xeno_Chr_move__IFFZ },
-    { chrMoveFFFZName, (void (*)())Java_xeno_Chr_move__FFFZ },
-    { chrMoveIObjZName, (void (*)())Java_xeno_Chr_move__ILjava_lang_Object_Z },
-    { chrMoveObjFZName, (void (*)())Java_xeno_Chr_move__Ljava_lang_Object_FZ },
-    { chrMoveSplineIZName, (void (*)())Java_xeno_Chr_move__Lxeno_util_Spline_IZ },
-    { chrRotateSplineIZName, (void (*)())Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ },
-    { chrRotXFFZName, (void (*)())Java_xeno_Chr_rotX__FFZ },
-    { chrRotXIFZName, (void (*)())Java_xeno_Chr_rotX__IFZ },
-    { chrRotXIObjZName, (void (*)())Java_xeno_Chr_rotX__ILjava_lang_Object_Z },
-    { chrRotXObjFZName, (void (*)())Java_xeno_Chr_rotX__Ljava_lang_Object_FZ },
-    { chrRotYFFZName, (void (*)())Java_xeno_Chr_rotY__FFZ },
-    { chrRotYIFZName, (void (*)())Java_xeno_Chr_rotY__IFZ },
-    { chrRotYIObjZName, (void (*)())Java_xeno_Chr_rotY__ILjava_lang_Object_Z },
-    { chrRotYObjFZName, (void (*)())Java_xeno_Chr_rotY__Ljava_lang_Object_FZ },
-    { chrRotZFFZName, (void (*)())Java_xeno_Chr_rotZ__FFZ },
-    { chrRotZIFZName, (void (*)())Java_xeno_Chr_rotZ__IFZ },
-    { chrRotZIObjZName, (void (*)())Java_xeno_Chr_rotZ__ILjava_lang_Object_Z },
-    { chrRotZObjFZName, (void (*)())Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ },
-    { chrStartIObjName, (void (*)())Java_xeno_Chr_start__ILjava_lang_Object_ },
-    { chrStopName, (void (*)())Java_xeno_Chr_stop__ },
-    { chrMtnIIIIIFZName, (void (*)())Java_xeno_Chr_mtn__IIIIIFZ },
-    { chrMtnIIFZName, (void (*)())Java_xeno_Chr_mtn__IIFZ },
-    { chrSignalIName, (void (*)())Java_xeno_Chr_signal__I },
-    { chrGetSignalName, (void (*)())Java_xeno_Chr_getSignal__ },
-    { chrSetRotateName, (void (*)())Java_xeno_Chr_setRotate__ },
-    { chrSetTranslateName, (void (*)())Java_xeno_Chr_setTranslate__ },
-    { chrGetRotateName, (void (*)())Java_xeno_Chr_getRotate__ },
-    { chrGetTranslateName, (void (*)())Java_xeno_Chr_getTranslate__ },
-    { chrSetVisibleZName, (void (*)())Java_xeno_Chr_setVisible__Z },
-    { chrSetVisibleIZName, (void (*)())Java_xeno_Chr_setVisible__IZ },
-    { chrSetCollisionZName, (void (*)())Java_xeno_Chr_setCollision__Z },
-    { chrSetHandIName, (void (*)())Java_xeno_Chr_setHand__I },
-    { chrSetArgsIIIName, (void (*)())Java_xeno_Chr_setArgs__III },
-    { chrGetArgsIIName, (void (*)())Java_xeno_Chr_getArgs__II },
-    { chrSetArgsIObjIName, (void (*)())Java_xeno_Chr_setArgs__ILjava_lang_Object_I },
-    { chrGetSerialName, (void (*)())Java_xeno_Chr_getSerial__ },
-    { chrGetStateName, (void (*)())Java_xeno_Chr_getState__ },
-    { chrMtnGetRootIVec4fName, (void (*)())Java_xeno_Chr_mtnGetRoot__ILxeno_util_Vector4f_ },
-    { chrSetScaleFFFName, (void (*)())Java_xeno_Chr_setScale__FFF },
-    { chrGetScaleName, (void (*)())Java_xeno_Chr_getScale__ },
-    { chrScaleSplineIZName, (void (*)())Java_xeno_Chr_scale__Lxeno_util_Spline_IZ },
-    { chrSclXFFZName, (void (*)())Java_xeno_Chr_sclX__FFZ },
-    { chrSclXIFZName, (void (*)())Java_xeno_Chr_sclX__IFZ },
-    { chrSclYFFZName, (void (*)())Java_xeno_Chr_sclY__FFZ },
-    { chrSclYIFZName, (void (*)())Java_xeno_Chr_sclY__IFZ },
-    { chrSclZFFZName, (void (*)())Java_xeno_Chr_sclZ__FFZ },
-    { chrSclZIFZName, (void (*)())Java_xeno_Chr_sclZ__IFZ },
-    { chrRotCNSIObjName, (void (*)())Java_xeno_Chr_rotCNS__ILjava_lang_Object_ },
-    { chrRotCNSIFFFName, (void (*)())Java_xeno_Chr_rotCNS__IFFF },
-    { chrSetRotCNSParamIFFFFFName, (void (*)())Java_xeno_Chr_setRotCNSParam__IFFFFF },
-    { chrRelaxIIName, (void (*)())Java_xeno_Chr_relax__II },
-    { chrGetFlagsName, (void (*)())Java_xeno_Chr_getFlags__ },
-    { chrSetFlagsIName, (void (*)())Java_xeno_Chr_setFlags__I },
-    { chrSetEdgeFallIName, (void (*)())Java_xeno_Chr_setEdgeFall__I },
-    { chrSetShadowIIName, (void (*)())Java_xeno_Chr_setShadow__II },
-    { chrSetShadowArrBName, (void (*)())Java_xeno_Chr_setShadow__aB },
-    { chrSetIDName, (void (*)())Java_xeno_Chr_setID__I },
-    { chrSetElevatorModeName, (void (*)())Java_xeno_Chr_setElevatorMode__I },
-    { chrSetParentName, (void (*)())Java_xeno_Chr_setParent__Lxeno_Chr_III },
-    { chrSetMotionFlagsName, (void (*)())Java_xeno_Chr_setMotionFlags__IZ },
-    { chrSetFilterName, (void (*)())Java_xeno_Chr_setFilter__I },
-    { chrSetFilterParamName, (void (*)())Java_xeno_Chr_setFilterParam__aF },
-    { chrSetClipName, (void (*)())Java_xeno_Chr_setClip__I },
-    { chrSetSymmetryYName, (void (*)())Java_xeno_Chr_setSymmetryY__I },
-    { chrSetSortOffsetName, (void (*)())Java_xeno_Chr_setSortOffset__F },
-    { chrSetPointLightColName, (void (*)())Java_xeno_Chr_setPointLightCol__IFFF },
-    { chrSetPointLightPosName, (void (*)())Java_xeno_Chr_setPointLightPos__IFFF },
-    { chrSetPointLightResetName, (void (*)())Java_xeno_Chr_setPointLightReset__ },
-    { chrTalktoName, (void (*)())Java_xeno_Chr_talkto__Ljava_lang_String_ },
-    { chrTouchtoName, (void (*)())Java_xeno_Chr_touchto__Ljava_lang_String_ },
-    { chrChildGetPeerName, (void (*)())Java_xeno_Chr_childGetPeer__II },
-    { chrSetPeerName, (void (*)())Java_xeno_Chr_setPeer__Ljava_lang_Object_ },
-    { chrDispRadarName, (void (*)())Java_xeno_Chr_dispRadar__Z },
-    { chrLookCameraName, (void (*)())Java_xeno_Chr_look_camera__ },
-    { chrLookCharName, (void (*)())Java_xeno_Chr_look_char__Ljava_lang_Object_ },
-    { chrLookUnitName, (void (*)())Java_xeno_Chr_look_unit__Ljava_lang_Object_ },
-    { chrLookDefaultName, (void (*)())Java_xeno_Chr_look_default__ },
-    { chrLookPointName, (void (*)())Java_xeno_Chr_look_point__FFF },
-    { chrLookEyeSetName, (void (*)())Java_xeno_Chr_look_eye_set__FF },
-    { chrLookEyeControlName, (void (*)())Java_xeno_Chr_look_eye_control__I },
-    { chrLookSpeedName, (void (*)())Java_xeno_Chr_look_speed__F },
-    { chrLookEyeSpeedName, (void (*)())Java_xeno_Chr_look_eye_speed__F },
-    { chrRenderCommandName, (void (*)())Java_xeno_Chr_renderCommand__I },
-    { chrShadowClipScaleName, (void (*)())Java_xeno_Chr_shadow_clip_scale__F },
-    { chrShadowMapIdName, (void (*)())Java_xeno_Chr_shadow_map_id__I },
-    { chrShadowMapResetName, (void (*)())Java_xeno_Chr_shadow_map_reset__ },
-    { chrHairStopName, (void (*)())Java_xeno_Chr_hairStop__II },
-    { chrPixelAlphaName, (void (*)())Java_xeno_Chr_pixelAlpha__I },
-    { chrPixelAlphaPartsName, (void (*)())Java_xeno_Chr_pixelAlphaParts__II },
-    { chrPixelAlphaPartsResetName, (void (*)())Java_xeno_Chr_pixelAlphaPartsReset__ },
-    { chrSetMotNoUpdateName, (void (*)())Java_xeno_Chr_setMotNoUpdate__I },
-    { chrSetWeaponRName, (void (*)())Java_xeno_Chr_setWeaponR__Lxeno_Chr_ },
-    { chrResetWeaponRName, (void (*)())Java_xeno_Chr_resetWeaponR__Lxeno_Chr_ },
-    { chrResetHandName, (void (*)())Java_xeno_Chr_resetHand__ },
-    { chrResetEnvName, (void (*)())Java_xeno_Chr_resetEnv__ },
-    { chrIgnoreShapeName, (void (*)())Java_xeno_Chr_ignoreShape__I },
-    { unitRotYCNSObjIntFloatFloatFloatName, (void (*)())Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF },
-    { unitTransCNSObjIntFloatFloatFloatName, (void (*)())Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF },
-    { unitGetRotateName, (void (*)())Java_xeno_Unit_getRotate__ },
-    { unitGetSignalName, (void (*)())Java_xeno_Unit_getSignal__ },
-    { unitGetTranslateName, (void (*)())Java_xeno_Unit_getTranslate__ },
-    { unitInvalidateName, (void (*)())Java_xeno_Unit_invalidate__ },
-    { unitMoveFloatFloatFloatBoolName, (void (*)())Java_xeno_Unit_move__FFFZ },
-    { unitMoveIntFloatFloatBoolName, (void (*)())Java_xeno_Unit_move__IFFZ },
-    { unitMoveSplineIntBoolName, (void (*)())Java_xeno_Unit_move__Lxeno_util_Spline_IZ },
-    { unitRotateSplineIntBoolName, (void (*)())Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ },
-    { unitMoveIntObjBoolName, (void (*)())Java_xeno_Unit_move__ILjava_lang_Object_Z },
-    { unitMoveObjFloatBoolName, (void (*)())Java_xeno_Unit_move__Ljava_lang_Object_FZ },
-    { unitMtnIntIntFloatBoolName, (void (*)())Java_xeno_Unit_mtn__IIFZ },
-    { unitMtnIntIntIntIntIntFloatBoolName, (void (*)())Java_xeno_Unit_mtn__IIIIIFZ },
-    { unitRotXFloatFloatBoolName, (void (*)())Java_xeno_Unit_rotX__FFZ },
-    { unitRotXIntFloatBoolName, (void (*)())Java_xeno_Unit_rotX__IFZ },
-    { unitRotXIntObjBoolName, (void (*)())Java_xeno_Unit_rotX__ILjava_lang_Object_Z },
-    { unitRotXObjFloatBoolName, (void (*)())Java_xeno_Unit_rotX__Ljava_lang_Object_FZ },
-    { unitRotYFloatFloatBoolName, (void (*)())Java_xeno_Unit_rotY__FFZ },
-    { unitRotYIntFloatBoolName, (void (*)())Java_xeno_Unit_rotY__IFZ },
-    { unitRotYIntObjBoolName, (void (*)())Java_xeno_Unit_rotY__ILjava_lang_Object_Z },
-    { unitRotYObjFloatBoolName, (void (*)())Java_xeno_Unit_rotY__Ljava_lang_Object_FZ },
-    { unitRotZFloatFloatBoolName, (void (*)())Java_xeno_Unit_rotZ__FFZ },
-    { unitRotZIntFloatBoolName, (void (*)())Java_xeno_Unit_rotZ__IFZ },
-    { unitRotZIntObjBoolName, (void (*)())Java_xeno_Unit_rotZ__ILjava_lang_Object_Z },
-    { unitRotZObjFloatBoolName, (void (*)())Java_xeno_Unit_rotZ__Ljava_lang_Object_FZ },
-    { unitScaleSplineIntBoolName, (void (*)())Java_xeno_Unit_scale__Lxeno_util_Spline_IZ },
-    { unitSclXFloatFloatBoolName, (void (*)())Java_xeno_Unit_sclX__FFZ },
-    { unitSclXIntFloatBoolName, (void (*)())Java_xeno_Unit_sclX__IFZ },
-    { unitSclYFloatFloatBoolName, (void (*)())Java_xeno_Unit_sclY__FFZ },
-    { unitSclYIntFloatBoolName, (void (*)())Java_xeno_Unit_sclY__IFZ },
-    { unitSclZFloatFloatBoolName, (void (*)())Java_xeno_Unit_sclZ__FFZ },
-    { unitSclZIntFloatBoolName, (void (*)())Java_xeno_Unit_sclZ__IFZ },
-    { unitSetCollisionName, (void (*)())Java_xeno_Unit_setCollision__Z },
-    { unitSetRotateName, (void (*)())Java_xeno_Unit_setRotate__ },
-    { unitSetTranslateName, (void (*)())Java_xeno_Unit_setTranslate__ },
-    { unitSetVisibleIntBoolName, (void (*)())Java_xeno_Unit_setVisible__IZ },
-    { unitSetVisibleBoolName, (void (*)())Java_xeno_Unit_setVisible__Z },
-    { unitSignalName, (void (*)())Java_xeno_Unit_signal__I },
-    { unitStartName, (void (*)())Java_xeno_Unit_start__ILjava_lang_Object_ },
-    { unitStopName, (void (*)())Java_xeno_Unit_stop__ },
-    { unitValidateName, (void (*)())Java_xeno_Unit_validate__ },
-    { unitSetParentName, (void (*)())Java_xeno_Unit_setParent__Ljava_lang_Object_I },
-    { unitSetArgsIntIntIntName, (void (*)())Java_xeno_Unit_setArgs__III },
-    { unitGetArgsName, (void (*)())Java_xeno_Unit_getArgs__II },
-    { unitSetArgsIntObjIntName, (void (*)())Java_xeno_Unit_setArgs__ILjava_lang_Object_I },
-    { unitSetArgsIntIntIntIntIntName, (void (*)())Java_xeno_Unit_setArgs__IIIII },
-    { unitGetScaleName, (void (*)())Java_xeno_Unit_getScale__ },
-    { unitSetScaleName, (void (*)())Java_xeno_Unit_setScale__FFF },
-    { unitGetSerialName, (void (*)())Java_xeno_Unit_getSerial__ },
-    { unitMtnSetMaskName, (void (*)())Java_xeno_Unit_mtnSetMask__I },
-    { unitMtnGetRootName, (void (*)())Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_ },
-    { unitGetStateName, (void (*)())Java_xeno_Unit_getState__ },
-    { unitGetPivotName, (void (*)())Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_ },
-    { unitSetPivotName, (void (*)())Java_xeno_Unit_setPivot__FFF },
-    { unitGetAxisName, (void (*)())Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_ },
-    { unitSetAxisName, (void (*)())Java_xeno_Unit_setAxis__FFFF },
-    { unitSuspendName, (void (*)())Java_xeno_Unit_suspend__I },
-    { unitResumeName, (void (*)())Java_xeno_Unit_resume__I },
-    { unitInitElevatorFuncName, (void (*)())Java_xeno_Unit_initElevatorFunc__ },
-    { unitMapShadowName, (void (*)())Java_xeno_Unit_map_shadow__I },
-    { unitRenderCommandName, (void (*)())Java_xeno_Unit_renderCommand__I },
-    { unitSetFilterName, (void (*)())Java_xeno_Unit_setFilter__I },
-    { unitSetFilterParamName, (void (*)())Java_xeno_Unit_setFilterParam__aF },
-    { unitSetShadowName, (void (*)())Java_xeno_Unit_setShadow__II },
-    { unitShadowClipScaleName, (void (*)())Java_xeno_Unit_shadow_clip_scale__F },
-    { unitShadowMapIdName, (void (*)())Java_xeno_Unit_shadow_map_id__I },
-    { unitShadowMapResetName, (void (*)())Java_xeno_Unit_shadow_map_reset__ },
-    { unitSetSortOffsetName, (void (*)())Java_xeno_Unit_setSortOffset__F },
-    { unitSetClipName, (void (*)())Java_xeno_Unit_setClip__I },
-    { unitSetMonitorPrioName, (void (*)())Java_xeno_Unit_setMonitorPrio__I },
-    { sceneStartName, (void (*)())Java_xeno_Scene_start__ILjava_lang_Object_ },
-    { sceneStopName, (void (*)())Java_xeno_Scene_stop__ },
-    { stageStartName, (void (*)())Java_xeno_Stage_start__ILjava_lang_Object_ },
-    { stageStopName, (void (*)())Java_xeno_Stage_stop__ },
-    { stagePlayName, (void (*)())Java_xeno_Stage_play__Ljava_lang_String_ },
-    { stageSetPartsLastName, (void (*)())Java_xeno_Stage_setPartsLast__I },
-    { stageSetPartsLastResetName, (void (*)())Java_xeno_Stage_setPartsLastReset__ },
-    { stageSetColorName, (void (*)())Java_xeno_Stage_setColor__FFF },
-    { stageSetFadeName, (void (*)())Java_xeno_Stage_setFade__IIFFF },
-    { stageSetEventFadeName, (void (*)())Java_xeno_Stage_setEventFade__IFFFIFFF },
-    { stageSetFrameRenderName, (void (*)())Java_xeno_Stage_setFrameRender__II },
-    { stageSetFadeCancelName, (void (*)())Java_xeno_Stage_setFadeCancel__I },
-    { stageSetVisibleName, (void (*)())Java_xeno_Stage_setVisible__IZ },
-    { stageSetCfbgName, (void (*)())Java_xeno_Stage_setCFBG__II_F },
-    { stageSetEffectRenderName, (void (*)())Java_xeno_Stage_setEffectRender__I },
-    { stageRenderCommandName, (void (*)())Java_xeno_Stage_renderCommand__I },
-    { stageSetBgColorName, (void (*)())Java_xeno_Stage_setBgColor__FFF },
-    { stageSetBgClipName, (void (*)())Java_xeno_Stage_setBgClip__I },
-    { stageClrBackBufferName, (void (*)())Java_xeno_Stage_clrBackBuffer__ },
-    { 0x00000000, (void (*)())0x00000000 },
+    {javaSystemArraycopyName, (void (*)())Java_xeno_vm_System_arraycopy__Ljava_lang_Object_ILjava_lang_Object_II},
+    {javaSystemSleepName, (void (*)())Java_xeno_vm_System_sleep__I},
+    {javaSystemPrintlnName, (void (*)())Java_xeno_vm_System_println__Ljava_lang_String_},
+    {javaSystemWaitForName, (void (*)())Java_xeno_vm_System_waitFor__Ljava_lang_Object_},
+    {javaSystemMethodSignalName, (void (*)())Java_xeno_vm_System_methodSignal__I},
+    {javaThreadCreateName, (void (*)())Java_xeno_vm_Thread_create__},
+    {javaThreadSetTargetName, (void (*)())Java_xeno_vm_Thread_setTarget__Ljava_lang_Object_Ljava_lang_String_},
+    {javaThreadStartName, (void (*)())Java_xeno_vm_Thread_start__},
+    {javaThreadStopName, (void (*)())Java_xeno_vm_Thread_stop__},
+    {javaMathRandomName, (void (*)())Java_xeno_vm_Math_random__},
+    {javaMathAtan2Name, (void (*)())Java_xeno_vm_Math_atan2__FF},
+    {vmMathCosName, (void (*)())Java_xeno_vm_Math_cos__F},
+    {vmMathSinName, (void (*)())Java_xeno_vm_Math_sin__F},
+    {splineCreateName, (void (*)())Java_xeno_util_Spline_create__},
+    {splineSetCtrlVertexName, (void (*)())Java_xeno_util_Spline_setCtrlVertex__aFIII},
+    {splineGetValueName, (void (*)())Java_xeno_util_Spline_getValue__I},
+    {formatFloatToIntBitsName, (void (*)())Java_xeno_util_Format_floatToIntBits__F},
+    {formatIntBitsToFloatName, (void (*)())Java_xeno_util_Format_intBitsToFloat__I},
+    {formatToIntName, (void (*)())Java_xeno_util_Format_toInt__Ljava_lang_String_},
+    {formatToStringCharName, (void (*)())Java_xeno_util_Format_toString__C},
+    {formatToStringFloatName, (void (*)())Java_xeno_util_Format_toString__F},
+    {formatToStringIntName, (void (*)())Java_xeno_util_Format_toString__I},
+    {formatToStringBoolName, (void (*)())Java_xeno_util_Format_toString__Z},
+    {inputCreateName, (void (*)())Java_xeno_util_Input_create__I},
+    {inputGetButtonName, (void (*)())Java_xeno_util_Input_getButton__},
+    {inputGetEdgeName, (void (*)())Java_xeno_util_Input_getEdge__},
+    {inputGetRepeatName, (void (*)())Java_xeno_util_Input_getRepeat__},
+    {layoutSetName, (void (*)())Java_xeno_util_Layout_set__Ljava_lang_Object_I},
+    {layoutGetManagerName, (void (*)())Java_xeno_util_Layout_getManager__I},
+    {runtimeExecBattleName, (void (*)())Java_xeno_util_Runtime_execBattle__II},
+    {runtimeGetFlagsName, (void (*)())Java_xeno_util_Runtime_getFlags__II},
+    {runtimeSetFlagsName, (void (*)())Java_xeno_util_Runtime_setFlags__III},
+    {runtimeSetLocationName, (void (*)())Java_xeno_util_Runtime_setLocation__III},
+    {runtimeGetLocationName, (void (*)())Java_xeno_util_Runtime_getLocation__},
+    {runtimeSetRegisterName, (void (*)())Java_xeno_util_Runtime_setRegister__II},
+    {runtimeGetRegisterName, (void (*)())Java_xeno_util_Runtime_getRegister__I},
+    {runtimeGetEntranceName, (void (*)())Java_xeno_util_Runtime_getEntrance__},
+    {runtimeSetPlayerControlName, (void (*)())Java_xeno_util_Runtime_setPlayerControl__Z},
+    {runtimeSetPlayerMoveParamName, (void (*)())Java_xeno_util_Runtime_setPlayerMoveParam__FFF},
+    {runtimeDisableName, (void (*)())Java_xeno_util_Runtime_disable__I},
+    {runtimeEnableName, (void (*)())Java_xeno_util_Runtime_enable__I},
+    {runtimeGetGameStateName, (void (*)())Java_xeno_util_Runtime_getGameState__},
+    {runtimeCaptureEndName, (void (*)())Java_xeno_util_Runtime_CaptureEnd__},
+    {runtimeCaptureStartName, (void (*)())Java_xeno_util_Runtime_CaptureStart__Ljava_lang_String_I},
+    {runtimeJumpCFName, (void (*)())Java_xeno_util_Runtime_jumpCF__II},
+    {runtimeJumpEventName, (void (*)())Java_xeno_util_Runtime_jumpEvent__I},
+    {runtimeSetDefocusQuickName, (void (*)())Java_xeno_util_Runtime_setDefocusQuick__IIII},
+    {runtimeSetDefocusName, (void (*)())Java_xeno_util_Runtime_setDefocus__IIaI},
+    {runtimeSetDefocusParamName, (void (*)())Java_xeno_util_Runtime_setDefocusParam__III},
+    {runtimeSetEventTimerName, (void (*)())Java_xeno_util_Runtime_setEventTimer__Ljava_lang_String_I},
+    {runtimeSetMapName, (void (*)())Java_xeno_util_Runtime_setMap__II},
+    {runtimeSetShootFlagName, (void (*)())Java_xeno_util_Runtime_setShootFlag__Z},
+    {runtimeSetShootHeightCheckName, (void (*)())Java_xeno_util_Runtime_setShootHeightCheck__Z},
+    {runtimeSetShootIDCheckName, (void (*)())Java_xeno_util_Runtime_setShootIDCheck__Z},
+    {runtimeSetShootUwaCheckName, (void (*)())Java_xeno_util_Runtime_setShootUwaCheck__Z},
+    {runtimeSetShootRangeName, (void (*)())Java_xeno_util_Runtime_setShootRange__F},
+    {runtimeAddItemName, (void (*)())Java_xeno_util_Runtime_addItem__II},
+    {runtimeAddItemWinName, (void (*)())Java_xeno_util_Runtime_addItemWin__II},
+    {runtimeRemoveItemName, (void (*)())Java_xeno_util_Runtime_removeItem__II},
+    {runtimeCheckItemName, (void (*)())Java_xeno_util_Runtime_checkItem__II},
+    {runtimeGetItemNameName, (void (*)())Java_xeno_util_Runtime_getItemName__II},
+    {runtimeAddGoldName, (void (*)())Java_xeno_util_Runtime_addGold__I},
+    {runtimeRemoveGoldName, (void (*)())Java_xeno_util_Runtime_removeGold__I},
+    {runtimeCheckGoldName, (void (*)())Java_xeno_util_Runtime_checkGold__},
+    {runtimeProgressEffectName, (void (*)())Java_xeno_util_Runtime_progressEffect__I},
+    {runtimeEnterShopName, (void (*)())Java_xeno_util_Runtime_enterShop__I},
+    {runtimeGetLeaderName, (void (*)())Java_xeno_util_Runtime_getLeader__},
+    {runtimeGetPartyDataName, (void (*)())Java_xeno_util_Runtime_getPartyData__I},
+    {runtimeSetPartyDataName, (void (*)())Java_xeno_util_Runtime_setPartyData__II},
+    {runtimeSetFriendName, (void (*)())Java_xeno_util_Runtime_setFriend__I},
+    {runtimeResetFriendName, (void (*)())Java_xeno_util_Runtime_resetFriend__I},
+    {runtimeCheckFriendName, (void (*)())Java_xeno_util_Runtime_checkFriend__I},
+    {runtimeSetLockPartyName, (void (*)())Java_xeno_util_Runtime_setLockParty__I},
+    {runtimeResetLockPartyName, (void (*)())Java_xeno_util_Runtime_resetLockParty__I},
+    {runtimeCheckLockPartyName, (void (*)())Java_xeno_util_Runtime_checkLockParty__I},
+    {runtimeSetOutFriendName, (void (*)())Java_xeno_util_Runtime_setOutFriend__I},
+    {runtimeResetOutFriendName, (void (*)())Java_xeno_util_Runtime_resetOutFriend__I},
+    {runtimeCheckOutFriendName, (void (*)())Java_xeno_util_Runtime_checkOutFriend__I},
+    {runtimeSetTakeAgwsName, (void (*)())Java_xeno_util_Runtime_setTakeAgws__I},
+    {runtimeResetTakeAgwsName, (void (*)())Java_xeno_util_Runtime_resetTakeAgws__I},
+    {runtimeCheckTakeAgwsName, (void (*)())Java_xeno_util_Runtime_checkTakeAgws__I},
+    {runtimeBattleChangePartyName, (void (*)())Java_xeno_util_Runtime_battleChangeParty__I},
+    {runtimeSetIdLightColName, (void (*)())Java_xeno_util_Runtime_setIdLightCol__IIFFF},
+    {runtimeSetIdLightDirName, (void (*)())Java_xeno_util_Runtime_setIdLightDir__IIFFF},
+    {runtimeSetIdLightVecName, (void (*)())Java_xeno_util_Runtime_setIdLightVec__IIFFF},
+    {runtimeSetWindParamName, (void (*)())Java_xeno_util_Runtime_setWindParam__IFFFF},
+    {runtimeMpeg2Name, (void (*)())Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_},
+    {runtimeMpeg2AfterCrossFadeName, (void (*)())Java_xeno_util_Runtime_mpeg2AfterCrossFade__I},
+    {runtimeMailFlagName, (void (*)())Java_xeno_util_Runtime_mailFlag__I},
+    {runtimeMailExecName, (void (*)())Java_xeno_util_Runtime_mailExec__I},
+    {runtimeMinigameExecName, (void (*)())Java_xeno_util_Runtime_minigameExec__I},
+    {runtimeSetMenuLockName, (void (*)())Java_xeno_util_Runtime_setMenuLock__},
+    {runtimeEvsSetRetPointName, (void (*)())Java_xeno_util_Runtime_evsSetRetPoint__},
+    {runtimeEvsExitName, (void (*)())Java_xeno_util_Runtime_evsExit__},
+    {runtimeEtherTecSetName, (void (*)())Java_xeno_util_Runtime_etherTecSet__I},
+    {runtimeCharAllRecoveryName, (void (*)())Java_xeno_util_Runtime_charAllRecovery__},
+    {runtimeAGWSAllRecoveryName, (void (*)())Java_xeno_util_Runtime_AGWSAllRecovery__},
+    {windowGetSignalName, (void (*)())Java_xeno_util_Window_getSignal__},
+    {windowSignalName, (void (*)())Java_xeno_util_Window_signal__I},
+    {windowClearName, (void (*)())Java_xeno_util_Window_clear__},
+    {windowCloseName, (void (*)())Java_xeno_util_Window_close__},
+    {windowWaitkeyName, (void (*)())Java_xeno_util_Window_waitkey__I},
+    {windowWaitName, (void (*)())Java_xeno_util_Window_wait__I},
+    {windowCreateName, (void (*)())Java_xeno_util_Window_create__I},
+    {windowSetSizeName, (void (*)())Java_xeno_util_Window_setSize__II},
+    {windowSetLocationName, (void (*)())Java_xeno_util_Window_setLocation__II},
+    {windowPrintStringName, (void (*)())Java_xeno_util_Window_print__Ljava_lang_String_},
+    {windowPrintStringArrayIntName, (void (*)())Java_xeno_util_Window_print__aLjava_lang_String_I},
+    {windowSetNameName, (void (*)())Java_xeno_util_Window_setName__Ljava_lang_String_},
+    {windowCloseWaitKeyName, (void (*)())Java_xeno_util_Window_closeWaitKey__},
+    {menuAddQueryStringName, (void (*)())Java_xeno_util_Menu_addQuery__Ljava_lang_String_},
+    {menuAddQueryStringArrayIntName, (void (*)())Java_xeno_util_Menu_addQuery__aLjava_lang_String_I},
+    {menuAddItemName, (void (*)())Java_xeno_util_Menu_addItem__Ljava_lang_String_},
+    {menuCreateName, (void (*)())Java_xeno_util_Menu_create__},
+    {menuGetSelectedName, (void (*)())Java_xeno_util_Menu_getSelected__},
+    {menuSetLocationName, (void (*)())Java_xeno_util_Menu_setLocation__II},
+    {menuSetVisibleName, (void (*)())Java_xeno_util_Menu_setVisible__Z},
+    {menuSetCursorName, (void (*)())Java_xeno_util_Menu_setCursor__I},
+    {toolkitGetPeerName, (void (*)())Java_xeno_util_Toolkit_getPeer__Ljava_lang_Object_},
+    {toolkitCallName, (void (*)())Java_xeno_util_Toolkit_call__Ljava_lang_Object_Ljava_lang_String_},
+    {toolkitLoadResourceObjectIntName, (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I},
+    {toolkitLoadResourceStringName, (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_},
+    {toolkitLoadResourceObjectObjectIntName,
+     (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_Ljava_lang_Object_I},
+    {toolkitLoadResourceObjectIntIntName, (void (*)())Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II},
+    {toolkitPeerSetGroupName, (void (*)())Java_xeno_util_Toolkit_peerSetGroup__II},
+    {soundSequencePlayIntName, (void (*)())Java_xeno_Sound_sequencePlay__I},
+    {soundSequencePlayIntIntName, (void (*)())Java_xeno_Sound_sequencePlay__II},
+    {soundSequenceStopIntName, (void (*)())Java_xeno_Sound_sequenceStop__I},
+    {soundSequenceStopIntIntName, (void (*)())Java_xeno_Sound_sequenceStop__II},
+    {soundEffectPlayName, (void (*)())Java_xeno_Sound_effectPlay__III},
+    {soundEffectStopName, (void (*)())Java_xeno_Sound_effectStop__I},
+    {soundStreamPlayName, (void (*)())Java_xeno_Sound_streamPlay__IIII},
+    {movieInitName, (void (*)())Java_xeno_Movie_init__I},
+    {movieStartName, (void (*)())Java_xeno_Movie_start__I},
+    {movieStopName, (void (*)())Java_xeno_Movie_stop__},
+    {movieUpdateName, (void (*)())Java_xeno_Movie_update__},
+    {playControlCreateName, (void (*)())Java_xeno_PlayControl_create__},
+    {playControlGetSignalName, (void (*)())Java_xeno_PlayControl_getSignal__},
+    {playControlSignalName, (void (*)())Java_xeno_PlayControl_signal__I},
+    {playControlInitIntIntName, (void (*)())Java_xeno_PlayControl_init__II},
+    {playControlInitIntIntIntIntFloatName, (void (*)())Java_xeno_PlayControl_init__IIIIF},
+    {playControlLoadCameraObjName, (void (*)())Java_xeno_PlayControl_loadCamera__Ljava_lang_Object_},
+    {playControlLoadTimeChartObjName, (void (*)())Java_xeno_PlayControl_loadTimeChart__Ljava_lang_Object_},
+    {playControlStartName, (void (*)())Java_xeno_PlayControl_start__},
+    {playControlStopName, (void (*)())Java_xeno_PlayControl_stop__},
+    {playControlSetObserverIIObjStrName,
+     (void (*)())Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_},
+    {playControlSetObserverIStrObjStrName,
+     (void (*)())Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Ljava_lang_String_},
+    {playControlGetParamsName, (void (*)())Java_xeno_PlayControl_getParams__},
+    {effectCallIName, (void (*)())Java_xeno_Effect_call__I},
+    {effectDispZName, (void (*)())Java_xeno_Effect_disp__Z},
+    {effectSetScaleFFFName, (void (*)())Java_xeno_Effect_setScale__FFF},
+    {effectGetScaleName, (void (*)())Java_xeno_Effect_getScale__},
+    {effectGetTranslateName, (void (*)())Java_xeno_Effect_getTranslate__},
+    {effectSetTranslateName, (void (*)())Java_xeno_Effect_setTranslate__},
+    {effectGetRotateName, (void (*)())Java_xeno_Effect_getRotate__},
+    {effectSetRotateName, (void (*)())Java_xeno_Effect_setRotate__},
+    {effectSetCasterChrName, (void (*)())Java_xeno_Effect_setCaster__Lxeno_Chr_},
+    {effectSetTargetChrName, (void (*)())Java_xeno_Effect_setTarget__Lxeno_Chr_},
+    {effectSetCasterUnitName, (void (*)())Java_xeno_Effect_setCaster__Lxeno_Unit_},
+    {effectSetTargetUnitName, (void (*)())Java_xeno_Effect_setTarget__Lxeno_Unit_},
+    {effectSetTransOffsetFFFName, (void (*)())Java_xeno_Effect_setTransOffset__FFF},
+    {effectGetForceLoopName, (void (*)())Java_xeno_Effect_getForceLoop__},
+    {effectSetForceLoopZName, (void (*)())Java_xeno_Effect_setForceLoop__Z},
+    {effectGetClipName, (void (*)())Java_xeno_Effect_getClip__},
+    {effectSetClipZName, (void (*)())Java_xeno_Effect_setClip__Z},
+    {effectClearEffectName, (void (*)())Java_xeno_Effect_clearEffect__},
+    {effectSetMotionZName, (void (*)())Java_xeno_Effect_setMotion__Z},
+    {effectNoAttachZName, (void (*)())Java_xeno_Effect_noAttach__Z},
+    {cameraGetRotateXName, (void (*)())Java_xeno_Camera_getRotateX__},
+    {cameraGetRotateYName, (void (*)())Java_xeno_Camera_getRotateY__},
+    {cameraGetRotateZName, (void (*)())Java_xeno_Camera_getRotateZ__},
+    {cameraGetTranslateXName, (void (*)())Java_xeno_Camera_getTranslateX__},
+    {cameraGetTranslateYName, (void (*)())Java_xeno_Camera_getTranslateY__},
+    {cameraGetTranslateZName, (void (*)())Java_xeno_Camera_getTranslateZ__},
+    {cameraFovSPLArrFIName, (void (*)())Java_xeno_Camera_fovSPL__aFI},
+    {cameraChangeName, (void (*)())Java_xeno_Camera_change__},
+    {cameraRotateSPLArrFIName, (void (*)())Java_xeno_Camera_rotateSPL__aFI},
+    {cameraRotateSPLArrFIIIName, (void (*)())Java_xeno_Camera_rotateSPL__aFIII},
+    {cameraSetActiveZName, (void (*)())Java_xeno_Camera_setActive__Z},
+    {cameraCreateIName, (void (*)())Java_xeno_Camera_create__I},
+    {cameraTransCNSObjFFFName, (void (*)())Java_xeno_Camera_transCNS__Ljava_lang_Object_FFF},
+    {cameraTransSPLArrFIName, (void (*)())Java_xeno_Camera_transSPL__aFI},
+    {cameraTransSPLArrFIIIName, (void (*)())Java_xeno_Camera_transSPL__aFIII},
+    {cameraViewCNSObjFFFName, (void (*)())Java_xeno_Camera_viewCNS__Ljava_lang_Object_FFF},
+    {cameraViewSPLArrFIName, (void (*)())Java_xeno_Camera_viewSPL__aFI},
+    {cameraViewSPLArrFIIIName, (void (*)())Java_xeno_Camera_viewSPL__aFIII},
+    {cameraRollSPLArrFIName, (void (*)())Java_xeno_Camera_rollSPL__aFI},
+    {cameraSetRotateFFFName, (void (*)())Java_xeno_Camera_setRotate__FFF},
+    {cameraSetRollFName, (void (*)())Java_xeno_Camera_setRoll__F},
+    {cameraSetTranslateFFFName, (void (*)())Java_xeno_Camera_setTranslate__FFF},
+    {cameraSetFovFName, (void (*)())Java_xeno_Camera_setFov__F},
+    {cameraGetFovName, (void (*)())Java_xeno_Camera_getFov__},
+    {cameraSetViewFFFName, (void (*)())Java_xeno_Camera_setView__FFF},
+    {cameraStartIObjName, (void (*)())Java_xeno_Camera_start__ILjava_lang_Object_},
+    {cameraSetCFAngleIFFFFName, (void (*)())Java_xeno_Camera_setCFAngle__IFFFF},
+    {cameraSetCFAnglePersIFFFFFName, (void (*)())Java_xeno_Camera_setCFAnglePers__IFFFFF},
+    {cameraSetCFHokanIFFName, (void (*)())Java_xeno_Camera_setCFHokan__IFF},
+    {cameraSetCFLockIIFFFName, (void (*)())Java_xeno_Camera_setCFLock__IIFFF},
+    {cameraSetCFOffsetIFFFIFIFName, (void (*)())Java_xeno_Camera_setCFOffset__IFFFIFIF},
+    {cameraSetModeIName, (void (*)())Java_xeno_Camera_setMode__I},
+    {cameraGetModeName, (void (*)())Java_xeno_Camera_getMode__},
+    {cameraSetCFPedestalIFFFFFFFFName, (void (*)())Java_xeno_Camera_setCFPedestal__IFFFFFFFF},
+    {cameraSetCFPedestalHokanIIName, (void (*)())Java_xeno_Camera_setCFPedestalHokan__II},
+    {cameraChangeIDIIIName, (void (*)())Java_xeno_Camera_changeID__III},
+    {cameraSetFogIFFFFIIIIName, (void (*)())Java_xeno_Camera_setFog__IFFFFIIII},
+    {cameraResetFogIName, (void (*)())Java_xeno_Camera_resetFog__I},
+    {cameraSetClipRangeFFName, (void (*)())Java_xeno_Camera_setClipRange__FF},
+    {lightSetColorFFFName, (void (*)())Java_xeno_Light_setColor__FFF},
+    {lightSetDirectionFFFName, (void (*)())Java_xeno_Light_setDirection__FFF},
+    {lightSetDirection2FFFName, (void (*)())Java_xeno_Light_setDirection2__FFF},
+    {lightSetGlobalPointLightColIFFFName, (void (*)())Java_xeno_Light_setGlobalPointLightCol__IFFF},
+    {lightSetGlobalPointLightPosIFFFName, (void (*)())Java_xeno_Light_setGlobalPointLightPos__IFFF},
+    {lightSetGlobalPointLightResetName, (void (*)())Java_xeno_Light_setGlobalPointLightReset__},
+    {chrGetPlayerName, (void (*)())Java_xeno_Chr_getPlayer__},
+    {chrSetPlayerName, (void (*)())Java_xeno_Chr_setPlayer__},
+    {chrMoveIFFZName, (void (*)())Java_xeno_Chr_move__IFFZ},
+    {chrMoveFFFZName, (void (*)())Java_xeno_Chr_move__FFFZ},
+    {chrMoveIObjZName, (void (*)())Java_xeno_Chr_move__ILjava_lang_Object_Z},
+    {chrMoveObjFZName, (void (*)())Java_xeno_Chr_move__Ljava_lang_Object_FZ},
+    {chrMoveSplineIZName, (void (*)())Java_xeno_Chr_move__Lxeno_util_Spline_IZ},
+    {chrRotateSplineIZName, (void (*)())Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ},
+    {chrRotXFFZName, (void (*)())Java_xeno_Chr_rotX__FFZ},
+    {chrRotXIFZName, (void (*)())Java_xeno_Chr_rotX__IFZ},
+    {chrRotXIObjZName, (void (*)())Java_xeno_Chr_rotX__ILjava_lang_Object_Z},
+    {chrRotXObjFZName, (void (*)())Java_xeno_Chr_rotX__Ljava_lang_Object_FZ},
+    {chrRotYFFZName, (void (*)())Java_xeno_Chr_rotY__FFZ},
+    {chrRotYIFZName, (void (*)())Java_xeno_Chr_rotY__IFZ},
+    {chrRotYIObjZName, (void (*)())Java_xeno_Chr_rotY__ILjava_lang_Object_Z},
+    {chrRotYObjFZName, (void (*)())Java_xeno_Chr_rotY__Ljava_lang_Object_FZ},
+    {chrRotZFFZName, (void (*)())Java_xeno_Chr_rotZ__FFZ},
+    {chrRotZIFZName, (void (*)())Java_xeno_Chr_rotZ__IFZ},
+    {chrRotZIObjZName, (void (*)())Java_xeno_Chr_rotZ__ILjava_lang_Object_Z},
+    {chrRotZObjFZName, (void (*)())Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ},
+    {chrStartIObjName, (void (*)())Java_xeno_Chr_start__ILjava_lang_Object_},
+    {chrStopName, (void (*)())Java_xeno_Chr_stop__},
+    {chrMtnIIIIIFZName, (void (*)())Java_xeno_Chr_mtn__IIIIIFZ},
+    {chrMtnIIFZName, (void (*)())Java_xeno_Chr_mtn__IIFZ},
+    {chrSignalIName, (void (*)())Java_xeno_Chr_signal__I},
+    {chrGetSignalName, (void (*)())Java_xeno_Chr_getSignal__},
+    {chrSetRotateName, (void (*)())Java_xeno_Chr_setRotate__},
+    {chrSetTranslateName, (void (*)())Java_xeno_Chr_setTranslate__},
+    {chrGetRotateName, (void (*)())Java_xeno_Chr_getRotate__},
+    {chrGetTranslateName, (void (*)())Java_xeno_Chr_getTranslate__},
+    {chrSetVisibleZName, (void (*)())Java_xeno_Chr_setVisible__Z},
+    {chrSetVisibleIZName, (void (*)())Java_xeno_Chr_setVisible__IZ},
+    {chrSetCollisionZName, (void (*)())Java_xeno_Chr_setCollision__Z},
+    {chrSetHandIName, (void (*)())Java_xeno_Chr_setHand__I},
+    {chrSetArgsIIIName, (void (*)())Java_xeno_Chr_setArgs__III},
+    {chrGetArgsIIName, (void (*)())Java_xeno_Chr_getArgs__II},
+    {chrSetArgsIObjIName, (void (*)())Java_xeno_Chr_setArgs__ILjava_lang_Object_I},
+    {chrGetSerialName, (void (*)())Java_xeno_Chr_getSerial__},
+    {chrGetStateName, (void (*)())Java_xeno_Chr_getState__},
+    {chrMtnGetRootIVec4fName, (void (*)())Java_xeno_Chr_mtnGetRoot__ILxeno_util_Vector4f_},
+    {chrSetScaleFFFName, (void (*)())Java_xeno_Chr_setScale__FFF},
+    {chrGetScaleName, (void (*)())Java_xeno_Chr_getScale__},
+    {chrScaleSplineIZName, (void (*)())Java_xeno_Chr_scale__Lxeno_util_Spline_IZ},
+    {chrSclXFFZName, (void (*)())Java_xeno_Chr_sclX__FFZ},
+    {chrSclXIFZName, (void (*)())Java_xeno_Chr_sclX__IFZ},
+    {chrSclYFFZName, (void (*)())Java_xeno_Chr_sclY__FFZ},
+    {chrSclYIFZName, (void (*)())Java_xeno_Chr_sclY__IFZ},
+    {chrSclZFFZName, (void (*)())Java_xeno_Chr_sclZ__FFZ},
+    {chrSclZIFZName, (void (*)())Java_xeno_Chr_sclZ__IFZ},
+    {chrRotCNSIObjName, (void (*)())Java_xeno_Chr_rotCNS__ILjava_lang_Object_},
+    {chrRotCNSIFFFName, (void (*)())Java_xeno_Chr_rotCNS__IFFF},
+    {chrSetRotCNSParamIFFFFFName, (void (*)())Java_xeno_Chr_setRotCNSParam__IFFFFF},
+    {chrRelaxIIName, (void (*)())Java_xeno_Chr_relax__II},
+    {chrGetFlagsName, (void (*)())Java_xeno_Chr_getFlags__},
+    {chrSetFlagsIName, (void (*)())Java_xeno_Chr_setFlags__I},
+    {chrSetEdgeFallIName, (void (*)())Java_xeno_Chr_setEdgeFall__I},
+    {chrSetShadowIIName, (void (*)())Java_xeno_Chr_setShadow__II},
+    {chrSetShadowArrBName, (void (*)())Java_xeno_Chr_setShadow__aB},
+    {chrSetIDName, (void (*)())Java_xeno_Chr_setID__I},
+    {chrSetElevatorModeName, (void (*)())Java_xeno_Chr_setElevatorMode__I},
+    {chrSetParentName, (void (*)())Java_xeno_Chr_setParent__Lxeno_Chr_III},
+    {chrSetMotionFlagsName, (void (*)())Java_xeno_Chr_setMotionFlags__IZ},
+    {chrSetFilterName, (void (*)())Java_xeno_Chr_setFilter__I},
+    {chrSetFilterParamName, (void (*)())Java_xeno_Chr_setFilterParam__aF},
+    {chrSetClipName, (void (*)())Java_xeno_Chr_setClip__I},
+    {chrSetSymmetryYName, (void (*)())Java_xeno_Chr_setSymmetryY__I},
+    {chrSetSortOffsetName, (void (*)())Java_xeno_Chr_setSortOffset__F},
+    {chrSetPointLightColName, (void (*)())Java_xeno_Chr_setPointLightCol__IFFF},
+    {chrSetPointLightPosName, (void (*)())Java_xeno_Chr_setPointLightPos__IFFF},
+    {chrSetPointLightResetName, (void (*)())Java_xeno_Chr_setPointLightReset__},
+    {chrTalktoName, (void (*)())Java_xeno_Chr_talkto__Ljava_lang_String_},
+    {chrTouchtoName, (void (*)())Java_xeno_Chr_touchto__Ljava_lang_String_},
+    {chrChildGetPeerName, (void (*)())Java_xeno_Chr_childGetPeer__II},
+    {chrSetPeerName, (void (*)())Java_xeno_Chr_setPeer__Ljava_lang_Object_},
+    {chrDispRadarName, (void (*)())Java_xeno_Chr_dispRadar__Z},
+    {chrLookCameraName, (void (*)())Java_xeno_Chr_look_camera__},
+    {chrLookCharName, (void (*)())Java_xeno_Chr_look_char__Ljava_lang_Object_},
+    {chrLookUnitName, (void (*)())Java_xeno_Chr_look_unit__Ljava_lang_Object_},
+    {chrLookDefaultName, (void (*)())Java_xeno_Chr_look_default__},
+    {chrLookPointName, (void (*)())Java_xeno_Chr_look_point__FFF},
+    {chrLookEyeSetName, (void (*)())Java_xeno_Chr_look_eye_set__FF},
+    {chrLookEyeControlName, (void (*)())Java_xeno_Chr_look_eye_control__I},
+    {chrLookSpeedName, (void (*)())Java_xeno_Chr_look_speed__F},
+    {chrLookEyeSpeedName, (void (*)())Java_xeno_Chr_look_eye_speed__F},
+    {chrRenderCommandName, (void (*)())Java_xeno_Chr_renderCommand__I},
+    {chrShadowClipScaleName, (void (*)())Java_xeno_Chr_shadow_clip_scale__F},
+    {chrShadowMapIdName, (void (*)())Java_xeno_Chr_shadow_map_id__I},
+    {chrShadowMapResetName, (void (*)())Java_xeno_Chr_shadow_map_reset__},
+    {chrHairStopName, (void (*)())Java_xeno_Chr_hairStop__II},
+    {chrPixelAlphaName, (void (*)())Java_xeno_Chr_pixelAlpha__I},
+    {chrPixelAlphaPartsName, (void (*)())Java_xeno_Chr_pixelAlphaParts__II},
+    {chrPixelAlphaPartsResetName, (void (*)())Java_xeno_Chr_pixelAlphaPartsReset__},
+    {chrSetMotNoUpdateName, (void (*)())Java_xeno_Chr_setMotNoUpdate__I},
+    {chrSetWeaponRName, (void (*)())Java_xeno_Chr_setWeaponR__Lxeno_Chr_},
+    {chrResetWeaponRName, (void (*)())Java_xeno_Chr_resetWeaponR__Lxeno_Chr_},
+    {chrResetHandName, (void (*)())Java_xeno_Chr_resetHand__},
+    {chrResetEnvName, (void (*)())Java_xeno_Chr_resetEnv__},
+    {chrIgnoreShapeName, (void (*)())Java_xeno_Chr_ignoreShape__I},
+    {unitRotYCNSObjIntFloatFloatFloatName, (void (*)())Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF},
+    {unitTransCNSObjIntFloatFloatFloatName, (void (*)())Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF},
+    {unitGetRotateName, (void (*)())Java_xeno_Unit_getRotate__},
+    {unitGetSignalName, (void (*)())Java_xeno_Unit_getSignal__},
+    {unitGetTranslateName, (void (*)())Java_xeno_Unit_getTranslate__},
+    {unitInvalidateName, (void (*)())Java_xeno_Unit_invalidate__},
+    {unitMoveFloatFloatFloatBoolName, (void (*)())Java_xeno_Unit_move__FFFZ},
+    {unitMoveIntFloatFloatBoolName, (void (*)())Java_xeno_Unit_move__IFFZ},
+    {unitMoveSplineIntBoolName, (void (*)())Java_xeno_Unit_move__Lxeno_util_Spline_IZ},
+    {unitRotateSplineIntBoolName, (void (*)())Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ},
+    {unitMoveIntObjBoolName, (void (*)())Java_xeno_Unit_move__ILjava_lang_Object_Z},
+    {unitMoveObjFloatBoolName, (void (*)())Java_xeno_Unit_move__Ljava_lang_Object_FZ},
+    {unitMtnIntIntFloatBoolName, (void (*)())Java_xeno_Unit_mtn__IIFZ},
+    {unitMtnIntIntIntIntIntFloatBoolName, (void (*)())Java_xeno_Unit_mtn__IIIIIFZ},
+    {unitRotXFloatFloatBoolName, (void (*)())Java_xeno_Unit_rotX__FFZ},
+    {unitRotXIntFloatBoolName, (void (*)())Java_xeno_Unit_rotX__IFZ},
+    {unitRotXIntObjBoolName, (void (*)())Java_xeno_Unit_rotX__ILjava_lang_Object_Z},
+    {unitRotXObjFloatBoolName, (void (*)())Java_xeno_Unit_rotX__Ljava_lang_Object_FZ},
+    {unitRotYFloatFloatBoolName, (void (*)())Java_xeno_Unit_rotY__FFZ},
+    {unitRotYIntFloatBoolName, (void (*)())Java_xeno_Unit_rotY__IFZ},
+    {unitRotYIntObjBoolName, (void (*)())Java_xeno_Unit_rotY__ILjava_lang_Object_Z},
+    {unitRotYObjFloatBoolName, (void (*)())Java_xeno_Unit_rotY__Ljava_lang_Object_FZ},
+    {unitRotZFloatFloatBoolName, (void (*)())Java_xeno_Unit_rotZ__FFZ},
+    {unitRotZIntFloatBoolName, (void (*)())Java_xeno_Unit_rotZ__IFZ},
+    {unitRotZIntObjBoolName, (void (*)())Java_xeno_Unit_rotZ__ILjava_lang_Object_Z},
+    {unitRotZObjFloatBoolName, (void (*)())Java_xeno_Unit_rotZ__Ljava_lang_Object_FZ},
+    {unitScaleSplineIntBoolName, (void (*)())Java_xeno_Unit_scale__Lxeno_util_Spline_IZ},
+    {unitSclXFloatFloatBoolName, (void (*)())Java_xeno_Unit_sclX__FFZ},
+    {unitSclXIntFloatBoolName, (void (*)())Java_xeno_Unit_sclX__IFZ},
+    {unitSclYFloatFloatBoolName, (void (*)())Java_xeno_Unit_sclY__FFZ},
+    {unitSclYIntFloatBoolName, (void (*)())Java_xeno_Unit_sclY__IFZ},
+    {unitSclZFloatFloatBoolName, (void (*)())Java_xeno_Unit_sclZ__FFZ},
+    {unitSclZIntFloatBoolName, (void (*)())Java_xeno_Unit_sclZ__IFZ},
+    {unitSetCollisionName, (void (*)())Java_xeno_Unit_setCollision__Z},
+    {unitSetRotateName, (void (*)())Java_xeno_Unit_setRotate__},
+    {unitSetTranslateName, (void (*)())Java_xeno_Unit_setTranslate__},
+    {unitSetVisibleIntBoolName, (void (*)())Java_xeno_Unit_setVisible__IZ},
+    {unitSetVisibleBoolName, (void (*)())Java_xeno_Unit_setVisible__Z},
+    {unitSignalName, (void (*)())Java_xeno_Unit_signal__I},
+    {unitStartName, (void (*)())Java_xeno_Unit_start__ILjava_lang_Object_},
+    {unitStopName, (void (*)())Java_xeno_Unit_stop__},
+    {unitValidateName, (void (*)())Java_xeno_Unit_validate__},
+    {unitSetParentName, (void (*)())Java_xeno_Unit_setParent__Ljava_lang_Object_I},
+    {unitSetArgsIntIntIntName, (void (*)())Java_xeno_Unit_setArgs__III},
+    {unitGetArgsName, (void (*)())Java_xeno_Unit_getArgs__II},
+    {unitSetArgsIntObjIntName, (void (*)())Java_xeno_Unit_setArgs__ILjava_lang_Object_I},
+    {unitSetArgsIntIntIntIntIntName, (void (*)())Java_xeno_Unit_setArgs__IIIII},
+    {unitGetScaleName, (void (*)())Java_xeno_Unit_getScale__},
+    {unitSetScaleName, (void (*)())Java_xeno_Unit_setScale__FFF},
+    {unitGetSerialName, (void (*)())Java_xeno_Unit_getSerial__},
+    {unitMtnSetMaskName, (void (*)())Java_xeno_Unit_mtnSetMask__I},
+    {unitMtnGetRootName, (void (*)())Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_},
+    {unitGetStateName, (void (*)())Java_xeno_Unit_getState__},
+    {unitGetPivotName, (void (*)())Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_},
+    {unitSetPivotName, (void (*)())Java_xeno_Unit_setPivot__FFF},
+    {unitGetAxisName, (void (*)())Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_},
+    {unitSetAxisName, (void (*)())Java_xeno_Unit_setAxis__FFFF},
+    {unitSuspendName, (void (*)())Java_xeno_Unit_suspend__I},
+    {unitResumeName, (void (*)())Java_xeno_Unit_resume__I},
+    {unitInitElevatorFuncName, (void (*)())Java_xeno_Unit_initElevatorFunc__},
+    {unitMapShadowName, (void (*)())Java_xeno_Unit_map_shadow__I},
+    {unitRenderCommandName, (void (*)())Java_xeno_Unit_renderCommand__I},
+    {unitSetFilterName, (void (*)())Java_xeno_Unit_setFilter__I},
+    {unitSetFilterParamName, (void (*)())Java_xeno_Unit_setFilterParam__aF},
+    {unitSetShadowName, (void (*)())Java_xeno_Unit_setShadow__II},
+    {unitShadowClipScaleName, (void (*)())Java_xeno_Unit_shadow_clip_scale__F},
+    {unitShadowMapIdName, (void (*)())Java_xeno_Unit_shadow_map_id__I},
+    {unitShadowMapResetName, (void (*)())Java_xeno_Unit_shadow_map_reset__},
+    {unitSetSortOffsetName, (void (*)())Java_xeno_Unit_setSortOffset__F},
+    {unitSetClipName, (void (*)())Java_xeno_Unit_setClip__I},
+    {unitSetMonitorPrioName, (void (*)())Java_xeno_Unit_setMonitorPrio__I},
+    {sceneStartName, (void (*)())Java_xeno_Scene_start__ILjava_lang_Object_},
+    {sceneStopName, (void (*)())Java_xeno_Scene_stop__},
+    {stageStartName, (void (*)())Java_xeno_Stage_start__ILjava_lang_Object_},
+    {stageStopName, (void (*)())Java_xeno_Stage_stop__},
+    {stagePlayName, (void (*)())Java_xeno_Stage_play__Ljava_lang_String_},
+    {stageSetPartsLastName, (void (*)())Java_xeno_Stage_setPartsLast__I},
+    {stageSetPartsLastResetName, (void (*)())Java_xeno_Stage_setPartsLastReset__},
+    {stageSetColorName, (void (*)())Java_xeno_Stage_setColor__FFF},
+    {stageSetFadeName, (void (*)())Java_xeno_Stage_setFade__IIFFF},
+    {stageSetEventFadeName, (void (*)())Java_xeno_Stage_setEventFade__IFFFIFFF},
+    {stageSetFrameRenderName, (void (*)())Java_xeno_Stage_setFrameRender__II},
+    {stageSetFadeCancelName, (void (*)())Java_xeno_Stage_setFadeCancel__I},
+    {stageSetVisibleName, (void (*)())Java_xeno_Stage_setVisible__IZ},
+    {stageSetCfbgName, (void (*)())Java_xeno_Stage_setCFBG__II_F},
+    {stageSetEffectRenderName, (void (*)())Java_xeno_Stage_setEffectRender__I},
+    {stageRenderCommandName, (void (*)())Java_xeno_Stage_renderCommand__I},
+    {stageSetBgColorName, (void (*)())Java_xeno_Stage_setBgColor__FFF},
+    {stageSetBgClipName, (void (*)())Java_xeno_Stage_setBgClip__I},
+    {stageClrBackBufferName, (void (*)())Java_xeno_Stage_clrBackBuffer__},
+    {0x00000000, (void (*)())0x00000000},
 };
 
 static int s_nMpeg2ReserveCrossFade = 0;
@@ -1902,16 +1905,11 @@ int VMRegister[32];
 
 static DeferredJumpCall args_jump;
 
-static __inline__ unsigned short *runtime_party_id_table(void)
-{
-    static unsigned short tbl[] = {
-        0x0003, 0x0002, 0x0001, 0x0007, 0x0006, 0x0004, 0x0005,
-        0x0127, 0x0128, 0x010C, 0x0120, 0x0121,
-        0xF013, 0xF014, 0xF015, 0xF016,
-        0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006,
-        0x2101, 0x2102, 0x2103, 0x2104, 0x2105, 0x210A,
-        0x2201, 0xF014, 0xF015, 0xF016, 0
-    };
+static __inline__ unsigned short *runtime_party_id_table(void) {
+    static unsigned short tbl[] = {0x0003, 0x0002, 0x0001, 0x0007, 0x0006, 0x0004, 0x0005, 0x0127, 0x0128,
+                                   0x010C, 0x0120, 0x0121, 0xF013, 0xF014, 0xF015, 0xF016, 0x2001, 0x2002,
+                                   0x2003, 0x2004, 0x2005, 0x2006, 0x2101, 0x2102, 0x2103, 0x2104, 0x2105,
+                                   0x210A, 0x2201, 0xF014, 0xF015, 0xF016, 0};
     return tbl;
 }
 
@@ -1920,8 +1918,7 @@ static __inline__ unsigned short *runtime_party_id_table(void)
  * argument to func_00A0B728 and the second to func_00A0B708, re-initializes the
  * scene and actors, applies the fade mask, then restores the game state.
  */
-void Java_xeno_util_Runtime_execBattle__II(JThread *thread, int *arguments)
-{
+void Java_xeno_util_Runtime_execBattle__II(JThread *thread, int *arguments) {
     xglFontLoad(1, 0);
     GameStateSave();
     func_00A0B728(arguments[0]);
@@ -1931,22 +1928,18 @@ void Java_xeno_util_Runtime_execBattle__II(JThread *thread, int *arguments)
     ACT_initScene();
     ACT_initMTNResource();
     nmlModelSetFadeIn((int)GameLoopState.fade_frames, 0);
-    FX_ScreenMask(0, 0x7F000000 + ((int)(GameLoopState.fade_red * 127.0f) << 16)
-                            + ((int)(GameLoopState.fade_green * 127.0f) << 8)
-                            + (int)(GameLoopState.fade_blue * 127.0f),
+    FX_ScreenMask(0,
+                  0x7F000000 + ((int)(GameLoopState.fade_red * 127.0f) << 16) +
+                      ((int)(GameLoopState.fade_green * 127.0f) << 8) + (int)(GameLoopState.fade_blue * 127.0f),
                   (int)GameLoopState.fade_frames, 3);
     GameStateRestore();
 }
 
-void Java_xeno_util_Runtime_getFlags__II(JThread *thread, IntPairCall *arguments,
-                                         int *result)
-{
+void Java_xeno_util_Runtime_getFlags__II(JThread *thread, IntPairCall *arguments, int *result) {
     *result = xglFlagsGet(arguments->first, arguments->second);
 }
 
-void Java_xeno_util_Runtime_setFlags__III(JThread *thread, FlagsSetCall *arguments,
-                                          unsigned int *result)
-{
+void Java_xeno_util_Runtime_setFlags__III(JThread *thread, FlagsSetCall *arguments, unsigned int *result) {
     xglFlagsSet(arguments->bit_offset, arguments->bit_count, arguments->value);
 }
 
@@ -1955,10 +1948,8 @@ void Java_xeno_util_Runtime_setFlags__III(JThread *thread, FlagsSetCall *argumen
  * and a task scheduler present, loads the map and blocks the thread: resume_frames
  * takes frame_depth and RUNTIME_THREAD_BLOCK_FLAGS are set. Otherwise changes the map at once.
  */
-void Java_xeno_util_Runtime_setLocation__III(RuntimeThreadState *thread,
-                                             IntTripleCall *arguments,
-                                             unsigned int *result)
-{
+void Java_xeno_util_Runtime_setLocation__III(RuntimeThreadState *thread, IntTripleCall *arguments,
+                                             unsigned int *result) {
     int destination = arguments->first;
 
     if (arguments->third == 0 || GameLoopState.task_scheduler == 0) {
@@ -1970,24 +1961,19 @@ void Java_xeno_util_Runtime_setLocation__III(RuntimeThreadState *thread,
     thread->flags |= RUNTIME_THREAD_BLOCK_FLAGS;
 }
 
-void Java_xeno_util_Runtime_getLocation__(JThread *thread, void *arguments, int *result)
-{
+void Java_xeno_util_Runtime_getLocation__(JThread *thread, void *arguments, int *result) {
     *result = MapGetNo();
 }
 
-void Java_xeno_util_Runtime_setRegister__II(JThread *thread, IntPairCall *arguments,
-                                            unsigned int *result)
-{
+void Java_xeno_util_Runtime_setRegister__II(JThread *thread, IntPairCall *arguments, unsigned int *result) {
     VMRegister[arguments->first & VM_REGISTER_MASK] = arguments->second;
 }
 
-void Java_xeno_util_Runtime_getRegister__I(JThread *thread, int *arguments, int *result)
-{
+void Java_xeno_util_Runtime_getRegister__I(JThread *thread, int *arguments, int *result) {
     *result = VMRegister[*arguments & VM_REGISTER_MASK];
 }
 
-void Java_xeno_util_Runtime_getEntrance__(JThread *thread, void *arguments, int *result)
-{
+void Java_xeno_util_Runtime_getEntrance__(JThread *thread, void *arguments, int *result) {
     *result = GameLoopState.entrance;
 }
 
@@ -1995,9 +1981,7 @@ void Java_xeno_util_Runtime_getEntrance__(JThread *thread, void *arguments, int 
  * Native for Runtime.setPlayerControl(boolean). True clears the control-off game
  * flag and sets the controllable player flag; false sets the control-off game flag.
  */
-void Java_xeno_util_Runtime_setPlayerControl__Z(JThread *thread, unsigned char *arguments,
-                                                unsigned int *result)
-{
+void Java_xeno_util_Runtime_setPlayerControl__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
     if (*arguments != 0) {
         GameLoopState.flags &= ~RUNTIME_GAME_FLAG_PLAYER_CONTROL_OFF;
         GameLoopState.player_flags |= RUNTIME_PLAYER_FLAG_CONTROLLABLE;
@@ -2006,41 +1990,29 @@ void Java_xeno_util_Runtime_setPlayerControl__Z(JThread *thread, unsigned char *
     }
 }
 
-void Java_xeno_util_Runtime_setPlayerMoveParam__FFF(JThread *thread,
-                                                     PlayerMoveParamCall *arguments,
-                                                     unsigned int *result)
-{
-    GameCfPlayerMoveParamSet(arguments->walk_threshold, arguments->run_threshold,
-                             arguments->vector_rate);
+void Java_xeno_util_Runtime_setPlayerMoveParam__FFF(JThread *thread, PlayerMoveParamCall *arguments,
+                                                    unsigned int *result) {
+    GameCfPlayerMoveParamSet(arguments->walk_threshold, arguments->run_threshold, arguments->vector_rate);
 }
 
-void Java_xeno_util_Runtime_disable__I(JThread *thread, unsigned int *arguments,
-                                       unsigned int *result)
-{
+void Java_xeno_util_Runtime_disable__I(JThread *thread, unsigned int *arguments, unsigned int *result) {
     GameLoopState.flags &= ~*arguments;
 }
 
-void Java_xeno_util_Runtime_enable__I(JThread *thread, unsigned int *arguments,
-                                      unsigned int *result)
-{
+void Java_xeno_util_Runtime_enable__I(JThread *thread, unsigned int *arguments, unsigned int *result) {
     GameLoopState.flags |= *arguments;
 }
 
-void Java_xeno_util_Runtime_getGameState__(JThread *thread, void *arguments, int *result)
-{
+void Java_xeno_util_Runtime_getGameState__(JThread *thread, void *arguments, int *result) {
     *result = GameLoopState.flags;
 }
 
-void Java_xeno_util_Runtime_CaptureEnd__(JThread *thread, void *arguments,
-                                         unsigned int *result)
-{
+void Java_xeno_util_Runtime_CaptureEnd__(JThread *thread, void *arguments, unsigned int *result) {
     tyaCaptureEnd();
 }
 
-void Java_xeno_util_Runtime_CaptureStart__Ljava_lang_String_I(JThread *thread,
-                                                               StringArgCall *arguments,
-                                                               unsigned int *result)
-{
+void Java_xeno_util_Runtime_CaptureStart__Ljava_lang_String_I(JThread *thread, StringArgCall *arguments,
+                                                              unsigned int *result) {
     tyaCaptureStart(arguments->string->value->bytes, arguments->value);
 }
 
@@ -2049,8 +2021,7 @@ void Java_xeno_util_Runtime_CaptureStart__Ljava_lang_String_I(JThread *thread,
  * the sound sequences unless RUNTIME_JUMP_KEEP_SEQUENCES is set, stores the
  * entrance when it is non-negative, then loads the event named by destination.
  */
-void Java_xeno_util_Runtime_jump_sub(int destination, int entrance)
-{
+void Java_xeno_util_Runtime_jump_sub(int destination, int entrance) {
     int sequence;
     tyaCaptureEnd();
     xglSoundStreamStop(0);
@@ -2079,15 +2050,13 @@ void Java_xeno_util_Runtime_jump_sub(int destination, int entrance)
     }
 }
 
-static void scriptReset_jump(void)
-{
+static void scriptReset_jump(void) {
     GameLoopState.deferred_jump_pending = 0;
     Java_xeno_util_Runtime_jump_sub(args_jump.destination, args_jump.argument);
 }
 
 /* Reset hook for the event exit: performs the saved jump, then places the player at the saved position. */
-static void scriptReset_evsExit(void)
-{
+static void scriptReset_evsExit(void) {
     GameLoopState.deferred_jump_pending = 0;
     Java_xeno_util_Runtime_jump_sub(args_jump.destination, args_jump.argument);
     GameLoopState.player->position = GameLoopState.saved_position;
@@ -2098,9 +2067,7 @@ static void scriptReset_evsExit(void)
  * Native for Runtime.jumpCF(int, int): schedules scriptReset_jump with the two
  * arguments as destination and argument, then blocks the thread.
  */
-void Java_xeno_util_Runtime_jumpCF__II(RuntimeThreadState *thread, VMSlot *arguments,
-                                       unsigned int *result)
-{
+void Java_xeno_util_Runtime_jumpCF__II(RuntimeThreadState *thread, VMSlot *arguments, unsigned int *result) {
     void (**reset_slot)(void) = &jthreadResetFunc;
 
     args_jump.destination = arguments[0].i;
@@ -2116,9 +2083,7 @@ void Java_xeno_util_Runtime_jumpCF__II(RuntimeThreadState *thread, VMSlot *argum
  * (first argument plus RUNTIME_JUMP_EVENT_BASE) with the second argument as the
  * entrance, then blocks the thread.
  */
-void Java_xeno_util_Runtime_jumpEvent__I(RuntimeThreadState *thread, IntPairCall *arguments,
-                                         unsigned int *result)
-{
+void Java_xeno_util_Runtime_jumpEvent__I(RuntimeThreadState *thread, IntPairCall *arguments, unsigned int *result) {
     int entrance;
     unsigned int flags;
 
@@ -2132,17 +2097,12 @@ void Java_xeno_util_Runtime_jumpEvent__I(RuntimeThreadState *thread, IntPairCall
     thread->flags = flags;
 }
 
-void Java_xeno_util_Runtime_setDefocusQuick__IIII(JThread *thread, IntQuadCall *arguments,
-                                                  unsigned int *result)
-{
-    GameDefocusQuickSet(arguments->first, arguments->second, arguments->third,
-                        arguments->fourth);
+void Java_xeno_util_Runtime_setDefocusQuick__IIII(JThread *thread, IntQuadCall *arguments, unsigned int *result) {
+    GameDefocusQuickSet(arguments->first, arguments->second, arguments->third, arguments->fourth);
 }
 
 /* Native for Runtime.setDefocus(int, int, int[]): the table's data pointer, or null when no table is given. */
-void Java_xeno_util_Runtime_setDefocus__IIaI(JThread *thread, DefocusCall *arguments,
-                                             unsigned int *result)
-{
+void Java_xeno_util_Runtime_setDefocus__IIaI(JThread *thread, DefocusCall *arguments, unsigned int *result) {
     if (arguments->table == 0) {
         GameDefocusSet(arguments->mode, arguments->strength, 0);
     } else {
@@ -2150,28 +2110,20 @@ void Java_xeno_util_Runtime_setDefocus__IIaI(JThread *thread, DefocusCall *argum
     }
 }
 
-void Java_xeno_util_Runtime_setDefocusParam__III(JThread *thread, IntTripleCall *arguments,
-                                                 unsigned int *result)
-{
+void Java_xeno_util_Runtime_setDefocusParam__III(JThread *thread, IntTripleCall *arguments, unsigned int *result) {
     GameDefocusParam[1 + arguments->first * RUNTIME_DEFOCUS_PARAM_STRIDE + arguments->second] = arguments->third;
 }
 
-void Java_xeno_util_Runtime_setEventTimer__Ljava_lang_String_I(JThread *thread,
-                                                                StringArgCall *arguments,
-                                                                unsigned int *result)
-{
+void Java_xeno_util_Runtime_setEventTimer__Ljava_lang_String_I(JThread *thread, StringArgCall *arguments,
+                                                               unsigned int *result) {
     setEventTimerTaskEntry(arguments->string->value->bytes, arguments->value);
 }
 
-void Java_xeno_util_Runtime_setMap__II(JThread *thread, IntPairCall *arguments,
-                                       unsigned int *result)
-{
+void Java_xeno_util_Runtime_setMap__II(JThread *thread, IntPairCall *arguments, unsigned int *result) {
     MapChangeResource(arguments->first, arguments->second);
 }
 
-void Java_xeno_util_Runtime_setShootFlag__Z(JThread *thread, unsigned char *arguments,
-                                            unsigned int *result)
-{
+void Java_xeno_util_Runtime_setShootFlag__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
     if (*arguments != 0) {
         GameLoopState.shoot_control |= RUNTIME_SHOOT_ENABLED;
     } else {
@@ -2179,9 +2131,7 @@ void Java_xeno_util_Runtime_setShootFlag__Z(JThread *thread, unsigned char *argu
     }
 }
 
-void Java_xeno_util_Runtime_setShootHeightCheck__Z(JThread *thread, unsigned char *arguments,
-                                                    unsigned int *result)
-{
+void Java_xeno_util_Runtime_setShootHeightCheck__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
     if (*arguments != 0) {
         GameLoopState.shoot_control |= RUNTIME_SHOOT_HEIGHT_CHECK;
     } else {
@@ -2189,9 +2139,7 @@ void Java_xeno_util_Runtime_setShootHeightCheck__Z(JThread *thread, unsigned cha
     }
 }
 
-void Java_xeno_util_Runtime_setShootIDCheck__Z(JThread *thread, unsigned char *arguments,
-                                               unsigned int *result)
-{
+void Java_xeno_util_Runtime_setShootIDCheck__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
     if (*arguments != 0) {
         GameLoopState.shoot_control |= RUNTIME_SHOOT_ID_CHECK;
     } else {
@@ -2199,9 +2147,7 @@ void Java_xeno_util_Runtime_setShootIDCheck__Z(JThread *thread, unsigned char *a
     }
 }
 
-void Java_xeno_util_Runtime_setShootUwaCheck__Z(JThread *thread, unsigned char *arguments,
-                                                unsigned int *result)
-{
+void Java_xeno_util_Runtime_setShootUwaCheck__Z(JThread *thread, unsigned char *arguments, unsigned int *result) {
     if (*arguments != 0) {
         GameLoopState.shoot_control |= RUNTIME_SHOOT_UWA_CHECK;
     } else {
@@ -2209,40 +2155,28 @@ void Java_xeno_util_Runtime_setShootUwaCheck__Z(JThread *thread, unsigned char *
     }
 }
 
-void Java_xeno_util_Runtime_setShootRange__F(JThread *thread, float *arguments,
-                                             unsigned int *result)
-{
+void Java_xeno_util_Runtime_setShootRange__F(JThread *thread, float *arguments, unsigned int *result) {
     GameLoopState.shoot_range = *arguments;
 }
 
-void Java_xeno_util_Runtime_addItem__II(JThread *thread, IntPairCall *arguments,
-                                        signed char *result)
-{
-    *result = (signed char) dataBoxInc(arguments->first, arguments->second);
+void Java_xeno_util_Runtime_addItem__II(JThread *thread, IntPairCall *arguments, signed char *result) {
+    *result = (signed char)dataBoxInc(arguments->first, arguments->second);
 }
 
-void Java_xeno_util_Runtime_addItemWin__II(JThread *thread, IntPairCall *arguments,
-                                           signed char *result)
-{
-    *result = (signed char) CreateEvtItemGetTask(arguments->first, arguments->second);
+void Java_xeno_util_Runtime_addItemWin__II(JThread *thread, IntPairCall *arguments, signed char *result) {
+    *result = (signed char)CreateEvtItemGetTask(arguments->first, arguments->second);
 }
 
-void Java_xeno_util_Runtime_removeItem__II(JThread *thread, IntPairCall *arguments,
-                                           signed char *result)
-{
-    *result = (signed char) dataBoxDec(arguments->first, arguments->second);
+void Java_xeno_util_Runtime_removeItem__II(JThread *thread, IntPairCall *arguments, signed char *result) {
+    *result = (signed char)dataBoxDec(arguments->first, arguments->second);
 }
 
-void Java_xeno_util_Runtime_checkItem__II(JThread *thread, IntPairCall *arguments,
-                                          int *result)
-{
+void Java_xeno_util_Runtime_checkItem__II(JThread *thread, IntPairCall *arguments, int *result) {
     *result = dataBoxChk(arguments->first, arguments->second);
 }
 
 /* Native for Runtime.getItemName(int, int): returns a new String holding the item's name. */
-void Java_xeno_util_Runtime_getItemName__II(JThread *thread, int *arguments,
-                                          int *result)
-{
+void Java_xeno_util_Runtime_getItemName__II(JThread *thread, int *arguments, int *result) {
     StringRef *string;
     struct InternedString *bytes;
     char *name = GetItemName(arguments[0], arguments[1]);
@@ -2254,38 +2188,30 @@ void Java_xeno_util_Runtime_getItemName__II(JThread *thread, int *arguments,
     *result = (int)string;
 }
 
-void Java_xeno_util_Runtime_addGold__I(JThread *thread, int *arguments, signed char *result)
-{
-    *result = (signed char) dataMoneyBoxInc(*arguments);
+void Java_xeno_util_Runtime_addGold__I(JThread *thread, int *arguments, signed char *result) {
+    *result = (signed char)dataMoneyBoxInc(*arguments);
 }
 
-void Java_xeno_util_Runtime_removeGold__I(JThread *thread, int *arguments, signed char *result)
-{
-    *result = (signed char) dataMoneyBoxDec(*arguments);
+void Java_xeno_util_Runtime_removeGold__I(JThread *thread, int *arguments, signed char *result) {
+    *result = (signed char)dataMoneyBoxDec(*arguments);
 }
 
-void Java_xeno_util_Runtime_checkGold__(JThread *thread, void *arguments, int *result)
-{
+void Java_xeno_util_Runtime_checkGold__(JThread *thread, void *arguments, int *result) {
     *result = dataMoneyBoxChk();
 }
 
-void Java_xeno_util_Runtime_progressEffect__I(JThread *thread, int *arguments,
-                                              unsigned int *result)
-{
+void Java_xeno_util_Runtime_progressEffect__I(JThread *thread, int *arguments, unsigned int *result) {
     sefProgressEffect(*arguments);
 }
 
 /* Native for Runtime.enterShop(int): runs the shop menu with the camera and light state saved around it. */
-void Java_xeno_util_Runtime_enterShop__I(JThread *thread, int *arguments,
-                                         unsigned int *result)
-{
+void Java_xeno_util_Runtime_enterShop__I(JThread *thread, int *arguments, unsigned int *result) {
     GameStateSaveCameraLight();
     MenuShopMain(*arguments);
     GameStateRestoreCameraLight();
 }
 
-void Java_xeno_util_Runtime_getLeader__(JThread *thread, void *arguments, int *result)
-{
+void Java_xeno_util_Runtime_getLeader__(JThread *thread, void *arguments, int *result) {
     *result = ((const RuntimeSavedPartyPrefix *)SaveData)->leader_battle_id;
 }
 
@@ -2293,8 +2219,7 @@ void Java_xeno_util_Runtime_getLeader__(JThread *thread, void *arguments, int *r
  * Returns the address of a party field. The selector's bits 16..23 pick the base
  * (0: party data, 1: +0x30, 2: +0x3C, 3: +0x140) and its low 16 bits the offset.
  */
-static char *getPartyDataOfs(unsigned int selector)
-{
+static char *getPartyDataOfs(unsigned int selector) {
     int type = (selector >> 16) & 0xff;
     unsigned int offset = selector & 0xffff;
     char *party_data = (char *)PartyDataGet();
@@ -2312,8 +2237,7 @@ static char *getPartyDataOfs(unsigned int selector)
 }
 
 /* Native for Runtime.getPartyData(int): reads the selected party field at the width in selector bits 24..31. */
-void Java_xeno_util_Runtime_getPartyData__I(JThread *thread, int *arguments, int *result)
-{
+void Java_xeno_util_Runtime_getPartyData__I(JThread *thread, int *arguments, int *result) {
     int width = (unsigned int)*arguments >> 24;
     void *data = getPartyDataOfs(*arguments);
     unsigned char *bytes = data;
@@ -2323,18 +2247,10 @@ void Java_xeno_util_Runtime_getPartyData__I(JThread *thread, int *arguments, int
 
     switch (width) {
     case RUNTIME_PARTY_WIDTH_BYTE:
-    default:
-        *result = *bytes;
-        break;
-    case RUNTIME_PARTY_WIDTH_HALFWORD:
-        *result = *halfwords;
-        break;
-    case RUNTIME_PARTY_WIDTH_WORD:
-        *result = *words;
-        break;
-    case RUNTIME_PARTY_WIDTH_DOUBLEWORD:
-        *result = *wide_words;
-        break;
+    default: *result = *bytes; break;
+    case RUNTIME_PARTY_WIDTH_HALFWORD: *result = *halfwords; break;
+    case RUNTIME_PARTY_WIDTH_WORD: *result = *words; break;
+    case RUNTIME_PARTY_WIDTH_DOUBLEWORD: *result = *wide_words; break;
     }
 }
 
@@ -2343,9 +2259,7 @@ void Java_xeno_util_Runtime_getPartyData__I(JThread *thread, int *arguments, int
  * field at the selector's width. Setting the player's in-use id reloads the model
  * when the id differs.
  */
-void Java_xeno_util_Runtime_setPartyData__II(JThread *thread,
-                                           IntPairCall *arguments)
-{
+void Java_xeno_util_Runtime_setPartyData__II(JThread *thread, IntPairCall *arguments) {
     int width = (unsigned int)arguments->first >> 24;
     void *data = getPartyDataOfs(arguments->first);
     unsigned char *bytes = data;
@@ -2354,18 +2268,10 @@ void Java_xeno_util_Runtime_setPartyData__II(JThread *thread,
     long long *wide_words = data;
     switch (width) {
     case RUNTIME_PARTY_WIDTH_BYTE:
-    default:
-        *bytes = arguments->second;
-        break;
-    case RUNTIME_PARTY_WIDTH_HALFWORD:
-        *halfwords = arguments->second;
-        break;
-    case RUNTIME_PARTY_WIDTH_WORD:
-        *words = arguments->second;
-        break;
-    case RUNTIME_PARTY_WIDTH_DOUBLEWORD:
-        *wide_words = arguments->second;
-        break;
+    default: *bytes = arguments->second; break;
+    case RUNTIME_PARTY_WIDTH_HALFWORD: *halfwords = arguments->second; break;
+    case RUNTIME_PARTY_WIDTH_WORD: *words = arguments->second; break;
+    case RUNTIME_PARTY_WIDTH_DOUBLEWORD: *wide_words = arguments->second; break;
     }
     if (arguments->first == RUNTIME_PARTY_SELECTOR_IN_USE_ID) {
         Actor *player = GameLoopState.player;
@@ -2381,8 +2287,7 @@ void Java_xeno_util_Runtime_setPartyData__II(JThread *thread,
 }
 
 /* Maps a character id to its 1-based index in the party id table; returns 0 when it is not listed. */
-static int cid2bic(int character_id)
-{
+static int cid2bic(int character_id) {
     unsigned short *tbl = runtime_party_id_table();
     int index;
 
@@ -2394,82 +2299,59 @@ static int cid2bic(int character_id)
     return 0;
 }
 
-void Java_xeno_util_Runtime_setFriend__I(JThread *thread, int *arguments,
-                                         unsigned int *result)
-{
+void Java_xeno_util_Runtime_setFriend__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyFriendOn(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_resetFriend__I(JThread *thread, int *arguments,
-                                           unsigned int *result)
-{
+void Java_xeno_util_Runtime_resetFriend__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyFriendOff(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_checkFriend__I(JThread *thread, int *arguments, int *result)
-{
+void Java_xeno_util_Runtime_checkFriend__I(JThread *thread, int *arguments, int *result) {
     *result = PartyFriendCheck(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_setLockParty__I(JThread *thread, int *arguments,
-                                            unsigned int *result)
-{
+void Java_xeno_util_Runtime_setLockParty__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyLockPartyOn(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_resetLockParty__I(JThread *thread, int *arguments,
-                                              unsigned int *result)
-{
+void Java_xeno_util_Runtime_resetLockParty__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyLockPartyOff(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_checkLockParty__I(JThread *thread, int *arguments, int *result)
-{
+void Java_xeno_util_Runtime_checkLockParty__I(JThread *thread, int *arguments, int *result) {
     *result = PartyLockPartyCheck(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_setOutFriend__I(JThread *thread, int *arguments,
-                                            unsigned int *result)
-{
+void Java_xeno_util_Runtime_setOutFriend__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyOutFriendOn(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_resetOutFriend__I(JThread *thread, int *arguments,
-                                              unsigned int *result)
-{
+void Java_xeno_util_Runtime_resetOutFriend__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyOutFriendOff(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_checkOutFriend__I(JThread *thread, int *arguments, int *result)
-{
+void Java_xeno_util_Runtime_checkOutFriend__I(JThread *thread, int *arguments, int *result) {
     *result = PartyOutFriendCheck(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_setTakeAgws__I(JThread *thread, int *arguments,
-                                           unsigned int *result)
-{
+void Java_xeno_util_Runtime_setTakeAgws__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyTakeAgwsOn(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_resetTakeAgws__I(JThread *thread, int *arguments,
-                                             unsigned int *result)
-{
+void Java_xeno_util_Runtime_resetTakeAgws__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyTakeAgwsOff(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_checkTakeAgws__I(JThread *thread, int *arguments, int *result)
-{
+void Java_xeno_util_Runtime_checkTakeAgws__I(JThread *thread, int *arguments, int *result) {
     *result = PartyTakeAgwsCheck(cid2bic(*arguments));
 }
 
-void Java_xeno_util_Runtime_battleChangeParty__I(JThread *thread, int *arguments,
-                                                  unsigned int *result)
-{
+void Java_xeno_util_Runtime_battleChangeParty__I(JThread *thread, int *arguments, unsigned int *result) {
     PartyBattleChange(cid2bic(*arguments));
 }
 
-static inline void runtimeLightVector(Vector4 *value, float x, float y, float z)
-{
+static inline void runtimeLightVector(Vector4 *value, float x, float y, float z) {
     value->x = x;
     value->y = y;
     value->z = z;
@@ -2480,10 +2362,7 @@ static inline void runtimeLightVector(Vector4 *value, float x, float y, float z)
  * Native for Runtime.setIdLightCol(int, int, float, float, float). The slot is
  * 1-based. Light 0 sets the ambient colour; otherwise light - 1 is the parallel light.
  */
-void Java_xeno_util_Runtime_setIdLightCol__IIFFF(JThread *thread,
-                                               VMSlot *arguments,
-                                               VMSlot *result)
-{
+void Java_xeno_util_Runtime_setIdLightCol__IIFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     Vector4 color;
     int slot = arguments[0].i;
     int light = arguments[1].i;
@@ -2503,10 +2382,7 @@ void Java_xeno_util_Runtime_setIdLightCol__IIFFF(JThread *thread,
  * Native for Runtime.setIdLightDir(int, int, float, float, float): sets the angle of
  * parallel light light - 1 of the id light slot (1-based) when light is non-zero.
  */
-void Java_xeno_util_Runtime_setIdLightDir__IIFFF(JThread *thread,
-                                               VMSlot *arguments,
-                                               VMSlot *result)
-{
+void Java_xeno_util_Runtime_setIdLightDir__IIFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     Vector4 angle;
     int slot = arguments[0].i;
     int light = arguments[1].i;
@@ -2524,10 +2400,7 @@ void Java_xeno_util_Runtime_setIdLightDir__IIFFF(JThread *thread,
  * Native for Runtime.setIdLightVec(int, int, float, float, float): as setIdLightDir,
  * but sets the direction vector of parallel light light - 1.
  */
-void Java_xeno_util_Runtime_setIdLightVec__IIFFF(JThread *thread,
-                                               VMSlot *arguments,
-                                               VMSlot *result)
-{
+void Java_xeno_util_Runtime_setIdLightVec__IIFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     Vector4 direction;
     int slot = arguments[0].i;
     int light = arguments[1].i;
@@ -2546,28 +2419,20 @@ void Java_xeno_util_Runtime_setIdLightVec__IIFFF(JThread *thread,
  * Mode 0 stops the wind, 1 sets the shake power and time, 2 a directional wind and
  * 3 a point wind.
  */
-void Java_xeno_util_Runtime_setWindParam__IFFFF(JThread *thread,
-                                              RuntimeWindCall *arguments)
-{
+void Java_xeno_util_Runtime_setWindParam__IFFFF(JThread *thread, RuntimeWindCall *arguments) {
     Vector4 wind;
     wind.x = arguments->power;
     wind.y = arguments->time;
     wind.z = arguments->z;
     wind.w = arguments->w;
     switch (arguments->mode) {
-    case 0:
-        EXM_StopWind();
-        break;
+    case 0: EXM_StopWind(); break;
     case 1:
         EXM_SetShakePower(wind.x);
         EXM_SetShakeTime(wind.y);
         break;
-    case 2:
-        EXM_SetDirectionalWind(&wind);
-        break;
-    case 3:
-        EXM_SetPointWind(&wind);
-        break;
+    case 2: EXM_SetDirectionalWind(&wind); break;
+    case 3: EXM_SetPointWind(&wind); break;
     }
 }
 
@@ -2576,9 +2441,7 @@ void Java_xeno_util_Runtime_setWindParam__IFFFF(JThread *thread,
  * movie folder. The mode is 4 when a cross-fade was reserved, 2 while a fade is
  * active, and 3 otherwise.
  */
-void Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_(JThread *thread,
-                                                   StringRef **arguments)
-{
+void Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_(JThread *thread, StringRef **arguments) {
     char path[64];
     int mode;
 
@@ -2610,9 +2473,7 @@ void Java_xeno_util_Runtime_mpeg2__Ljava_lang_String_(JThread *thread,
 }
 
 /* Native for Runtime.mpeg2AfterCrossFade(int): reserves a cross-fade for the next mpeg2 call and sets its time. */
-void Java_xeno_util_Runtime_mpeg2AfterCrossFade__I(JThread *thread, int *arguments,
-                                                    unsigned int *result)
-{
+void Java_xeno_util_Runtime_mpeg2AfterCrossFade__I(JThread *thread, int *arguments, unsigned int *result) {
     int time = *arguments;
 
     s_nMpeg2ReserveCrossFade = 1;
@@ -2624,27 +2485,20 @@ void Java_xeno_util_Runtime_mpeg2AfterCrossFade__I(JThread *thread, int *argumen
  * an action on the mail whose id is in the low 24 bits. Action 4 marks the mail as
  * received, plays its sound and vibrates.
  */
-void Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int *result)
-{
+void Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int *result) {
     int value = 0;
     unsigned char *mail = UmnMailDataGet(*arguments & 0xFFFFFF);
 
     switch (*arguments >> 24) {
-    case 0:
-        value = mail[0] & RUNTIME_MAIL_RECEIVED;
-        break;
+    case 0: value = mail[0] & RUNTIME_MAIL_RECEIVED; break;
     case 1: {
         unsigned int flags = mail[0];
 
         value = (flags >> 1) & 1;
         break;
     }
-    case 2:
-        value = mail[1] == 0 ? 0 : (mail[1] & 0x80) ? 2 : 1;
-        break;
-    case 3:
-        value = (mail[0] & 0x30) >> 4;
-        break;
+    case 2: value = mail[1] == 0 ? 0 : (mail[1] & 0x80) ? 2 : 1; break;
+    case 3: value = (mail[0] & 0x30) >> 4; break;
     case 4:
         mail[0] |= RUNTIME_MAIL_RECEIVED;
         UmnMailBoxSet(*arguments & 0xFFFFFF);
@@ -2664,9 +2518,7 @@ void Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int *re
             }
         }
         switch (*arguments & 0xFFFFFF) {
-        case 0:
-            value = count;
-            break;
+        case 0: value = count; break;
         case 1:
             boxes = (signed char *)(SaveData + RUNTIME_UMN_BOX_OFFSET);
             value = 0;
@@ -2685,9 +2537,7 @@ void Java_xeno_util_Runtime_mailFlag__I(JThread *thread, int *arguments, int *re
 }
 
 /* Native for Runtime.mailExec(int): runs the mail screen with culling ignored and the camera and light state saved. */
-void Java_xeno_util_Runtime_mailExec__I(JThread *thread, int *arguments,
-                                        unsigned int *result)
-{
+void Java_xeno_util_Runtime_mailExec__I(JThread *thread, int *arguments, unsigned int *result) {
     GameStateSaveCameraLight();
     xglCullingIgnore();
     UmnMailMain(*arguments);
@@ -2700,8 +2550,7 @@ void Java_xeno_util_Runtime_mailExec__I(JThread *thread, int *arguments,
  * (12, 13 or 14) between the game data push and pop. Sets RUNTIME_GAME_FLAG_MINIGAME
  * while it runs.
  */
-void Java_xeno_util_Runtime_minigameExec__I(JThread *thread, int *arguments)
-{
+void Java_xeno_util_Runtime_minigameExec__I(JThread *thread, int *arguments) {
     GameLoopState.flags |= RUNTIME_GAME_FLAG_MINIGAME;
     Vibration_Stop();
     xglPadRead();
@@ -2733,16 +2582,12 @@ void Java_xeno_util_Runtime_minigameExec__I(JThread *thread, int *arguments)
  * Native for Runtime.setMenuLock(): arms the script scene-change timer with 62
  * frames. SCRIPT_sceneChangeTimeDec counts it down once per game frame.
  */
-void Java_xeno_util_Runtime_setMenuLock__(JThread *thread, void *arguments,
-                                          unsigned int *result)
-{
+void Java_xeno_util_Runtime_setMenuLock__(JThread *thread, void *arguments, unsigned int *result) {
     SCRIPT_sceneChangeTimeSet(RUNTIME_MENU_LOCK_FRAMES);
 }
 
 /* Native for Runtime.evsSetRetPoint(): records the active event id and the player's position for evsExit. */
-void Java_xeno_util_Runtime_evsSetRetPoint__(RuntimeThreadState *thread, void *arguments,
-                                             unsigned int *result)
-{
+void Java_xeno_util_Runtime_evsSetRetPoint__(RuntimeThreadState *thread, void *arguments, unsigned int *result) {
     Actor *player = GameLoopState.player;
 
     GameLoopState.active_event_id = GameLoopState.current_event_id;
@@ -2756,9 +2601,7 @@ void Java_xeno_util_Runtime_evsSetRetPoint__(RuntimeThreadState *thread, void *a
  * is staged before the resume_frames store and written back after it, matching the
  * original instruction order.
  */
-void Java_xeno_util_Runtime_evsExit__(RuntimeThreadState *thread, void *arguments,
-                                      unsigned int *result)
-{
+void Java_xeno_util_Runtime_evsExit__(RuntimeThreadState *thread, void *arguments, unsigned int *result) {
     unsigned int flags;
 
     args_jump.destination = GameLoopState.active_event_id;
@@ -2769,25 +2612,20 @@ void Java_xeno_util_Runtime_evsExit__(RuntimeThreadState *thread, void *argument
     thread->flags = flags;
 }
 
-void Java_xeno_util_Runtime_etherTecSet__I(JThread *thread, int *arguments,
-                                           unsigned int *result)
-{
+void Java_xeno_util_Runtime_etherTecSet__I(JThread *thread, int *arguments, unsigned int *result) {
     dataEtherTecSet(*arguments);
 }
 
-void Java_xeno_util_Runtime_charAllRecovery__(JThread *thread, void *arguments,
-                                              unsigned int *result)
-{
+void Java_xeno_util_Runtime_charAllRecovery__(JThread *thread, void *arguments, unsigned int *result) {
     CharactorAllRecovery();
 }
 
-void Java_xeno_util_Runtime_AGWSAllRecovery__(JThread *thread, void *arguments,
-                                              unsigned int *result)
-{
+void Java_xeno_util_Runtime_AGWSAllRecovery__(JThread *thread, void *arguments, unsigned int *result) {
     AgwsAllRecovery();
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char jthreadDefaultName[16] = "JTHREAD_default";
 
 const char jthreadDefaultStageName[24] = "JTHREAD_defaultStage";
@@ -2798,6 +2636,18 @@ const char jthreadDefaultChrName[24] = "JTHREAD_defaultChr";
 
 const char jthreadDefaultUnitName[24] = "JTHREAD_defaultUnit";
 
-const char * tiAlgName[6] = { JTHREADAlgSystemName, JTHREADAlgChrName, JTHREADAlgStageName, JTHREADAlgSceneName, JTHREADAlgDefaultName, JTHREADAlgUnitName };
+const char *tiAlgName[6] = {JTHREADAlgSystemName, JTHREADAlgChrName,     JTHREADAlgStageName,
+                            JTHREADAlgSceneName,  JTHREADAlgDefaultName, JTHREADAlgUnitName};
 
-void *tiSymbol[12] = { (void *)JTHREAD_defaultUnit, (void *)jthreadDefaultUnitName, (void *)JTHREAD_defaultChr, (void *)jthreadDefaultChrName, (void *)JTHREAD_defaultScene, (void *)jthreadDefaultSceneName, (void *)JTHREAD_defaultStage, (void *)jthreadDefaultStageName, (void *)JTHREAD_default, (void *)jthreadDefaultName, 0, 0 };
+void *tiSymbol[12] = {(void *)JTHREAD_defaultUnit,
+                      (void *)jthreadDefaultUnitName,
+                      (void *)JTHREAD_defaultChr,
+                      (void *)jthreadDefaultChrName,
+                      (void *)JTHREAD_defaultScene,
+                      (void *)jthreadDefaultSceneName,
+                      (void *)JTHREAD_defaultStage,
+                      (void *)jthreadDefaultStageName,
+                      (void *)JTHREAD_default,
+                      (void *)jthreadDefaultName,
+                      0,
+                      0};

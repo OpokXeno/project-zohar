@@ -16,72 +16,62 @@ extern float MMathMakeRandom(void);
 extern Vector4 *MMathDivVectorS(Vector4 *destination, const Vector4 *source, float scale);
 
 /* destination.xyz = left.xyz + right.xyz on VU0 macro mode; w is kept. */
-static __inline__ void bp00AddVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right)
-{
-    __asm__ __volatile__(
-        "lqc2 $vf1,0(%1)\n\t"
-        "lqc2 $vf2,0(%2)\n\t"
-        "vadd.xyz $vf1xyz,$vf1xyz,$vf2xyz\n\t"
-        "sqc2 $vf1,0(%0)\n\t"
-        :
-        : "r"(destination), "r"(left), "r"(right)
-        : "memory");
+static __inline__ void bp00AddVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
+    __asm__ __volatile__("lqc2 $vf1,0(%1)\n\t"
+                         "lqc2 $vf2,0(%2)\n\t"
+                         "vadd.xyz $vf1xyz,$vf1xyz,$vf2xyz\n\t"
+                         "sqc2 $vf1,0(%0)\n\t"
+                         :
+                         : "r"(destination), "r"(left), "r"(right)
+                         : "memory");
 }
 
 /* destination.xyz = left.xyz - right.xyz on VU0 macro mode. */
-static __inline__ void bp00SubVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right)
-{
-    __asm__ __volatile__(
-        "lqc2 $vf1,0(%1)\n\t"
-        "lqc2 $vf2,0(%2)\n\t"
-        "vsub.xyz $vf1xyz,$vf1xyz,$vf2xyz\n\t"
-        "sqc2 $vf1,0(%0)\n\t"
-        :
-        : "r"(destination), "r"(left), "r"(right)
-        : "memory");
+static __inline__ void bp00SubVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
+    __asm__ __volatile__("lqc2 $vf1,0(%1)\n\t"
+                         "lqc2 $vf2,0(%2)\n\t"
+                         "vsub.xyz $vf1xyz,$vf1xyz,$vf2xyz\n\t"
+                         "sqc2 $vf1,0(%0)\n\t"
+                         :
+                         : "r"(destination), "r"(left), "r"(right)
+                         : "memory");
 }
 
 /* Quadword copy of a whole vector. */
-static __inline__ void bp00CopyVector(Vector4 *destination, const Vector4 *source)
-{
-    __asm__ __volatile__(
-        "lq $8,0(%1)\n\t"
-        "sq $8,0(%0)\n\t"
-        :
-        : "r"(destination), "r"(source)
-        : "$8", "memory");
+static __inline__ void bp00CopyVector(Vector4 *destination, const Vector4 *source) {
+    __asm__ __volatile__("lq $8,0(%1)\n\t"
+                         "sq $8,0(%0)\n\t"
+                         :
+                         : "r"(destination), "r"(source)
+                         : "$8", "memory");
 }
 
 /* cos/sin through the VU0 microsubroutines at 0xe8 and 0x20. */
-static __inline__ float bp00Cos(float angle)
-{
+static __inline__ float bp00Cos(float angle) {
     float cosine;
 
-    __asm__ __volatile__(
-        "mfc1 $8,%1\n\t"
-        "qmtc2.ni $8,$vf4\n\t"
-        "vcallms 0xe8\n\t"
-        "qmfc2.i $8,$vf1\n\t"
-        "mtc1 $8,%0\n\t"
-        : "=f"(cosine)
-        : "f"(angle)
-        : "$8", "memory");
+    __asm__ __volatile__("mfc1 $8,%1\n\t"
+                         "qmtc2.ni $8,$vf4\n\t"
+                         "vcallms 0xe8\n\t"
+                         "qmfc2.i $8,$vf1\n\t"
+                         "mtc1 $8,%0\n\t"
+                         : "=f"(cosine)
+                         : "f"(angle)
+                         : "$8", "memory");
     return cosine;
 }
 
-static __inline__ float bp00Sin(float angle)
-{
+static __inline__ float bp00Sin(float angle) {
     float sine;
 
-    __asm__ __volatile__(
-        "mfc1 $8,%1\n\t"
-        "qmtc2.ni $8,$vf4\n\t"
-        "vcallms 0x20\n\t"
-        "qmfc2.i $8,$vf1\n\t"
-        "mtc1 $8,%0\n\t"
-        : "=f"(sine)
-        : "f"(angle)
-        : "$8", "memory");
+    __asm__ __volatile__("mfc1 $8,%1\n\t"
+                         "qmtc2.ni $8,$vf4\n\t"
+                         "vcallms 0x20\n\t"
+                         "qmfc2.i $8,$vf1\n\t"
+                         "mtc1 $8,%0\n\t"
+                         : "=f"(sine)
+                         : "f"(angle)
+                         : "$8", "memory");
     return sine;
 }
 
@@ -95,8 +85,7 @@ static void fnBP00_PO000(void *self, BP00Work *work);
  * clears the trail and visibility flags, and sets the first strand's step back along
  * the actor's facing. Returns 1.
  */
-int MEfCreate_BP00(MEfObjRecord *self)
-{
+int MEfCreate_BP00(MEfObjRecord *self) {
     /* This constructor interprets its own variant of the pooled work. */
     BP00Object *object = (BP00Object *)self;
     BP00Work *work = &object->work;
@@ -113,24 +102,22 @@ int MEfCreate_BP00(MEfObjRecord *self)
     memset(work->trail, 0, sizeof(work->trail));
     work->visibility[0].flag[0] = 1;
     /* Quadword copy: the first trail point starts at the current position. */
-    __asm__ __volatile__(
-        "lq $8,0(%1)\n\t"
-        "sq $8,0(%0)\n\t"
-        :
-        : "r"(work->trail[0].point), "r"(&work->position)
-        : "$8", "memory");
+    __asm__ __volatile__("lq $8,0(%1)\n\t"
+                         "sq $8,0(%0)\n\t"
+                         :
+                         : "r"(work->trail[0].point), "r"(&work->position)
+                         : "$8", "memory");
     MMathCalcVectorMatrix(&direction, &actorMatrix);
     /* vectorOrigin[0].xyz = direction.xyz * -0.65, the first strand's
        per-frame step back along the actor's facing. */
-    __asm__ __volatile__(
-        "lqc2 $vf1,0(%1)\n\t"
-        "mfc1 $8,%2\n\t"
-        "qmtc2 $8,$vf2\n\t"
-        "vmulx.xyz $vf1xyz,$vf1xyz,$vf2x\n\t"
-        "sqc2 $vf1,0(%0)\n\t"
-        :
-        : "r"(&work->vectorOrigin[0]), "r"(&direction), "f"(-0.65f)
-        : "$8", "memory");
+    __asm__ __volatile__("lqc2 $vf1,0(%1)\n\t"
+                         "mfc1 $8,%2\n\t"
+                         "qmtc2 $8,$vf2\n\t"
+                         "vmulx.xyz $vf1xyz,$vf1xyz,$vf2x\n\t"
+                         "sqc2 $vf1,0(%0)\n\t"
+                         :
+                         : "r"(&work->vectorOrigin[0]), "r"(&direction), "f"(-0.65f)
+                         : "$8", "memory");
     MGsGPInit(&work->packet, 0, 0);
 
     object->processCallback = fnBP00_PR000;
@@ -144,8 +131,7 @@ int MEfCreate_BP00(MEfObjRecord *self)
  * counter is below 18. At counter 24 it restarts all five strands and switches the
  * object to fnBP00_PR010.
  */
-static void fnBP00_PR000(void *self, BP00Work *work)
-{
+static void fnBP00_PR000(void *self, BP00Work *work) {
     BP00Object *object = self;
     Vector4 origin;
     Vector4 target;
@@ -191,8 +177,7 @@ static void fnBP00_PR000(void *self, BP00Work *work)
  * Per-frame update of the strands after the restart: each started strand shifts its
  * history, and the strands are extended while the counter is below 16.
  */
-static void fnBP00_PR010(void *self, BP00Work *work)
-{
+static void fnBP00_PR010(void *self, BP00Work *work) {
     int strand;
     int point;
 
@@ -216,8 +201,8 @@ static void fnBP00_PR010(void *self, BP00Work *work)
 }
 
 extern void MGsGPTerm(void *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera,
-                                 Matrix4 *matrix, const Vector4 *point);
+extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+                                 const Vector4 *point);
 extern MEfObjCamParams mefCamParams;
 static const Quadword coltbl_0_00A51460[2];
 
@@ -231,27 +216,24 @@ static const Quadword coltbl_0_00A51460[2];
 /* Writes the GIF tag that opens the packet's next primitive and returns
  * the first data quadword after it. */
 static __inline__ MEfGsQword *bp00OpenTag(MEfGsPacket *packet, int pre, int prim, int regCount,
-                                          unsigned long registers)
-{
+                                          unsigned long registers) {
     MEfGsQword *qword = packet->current;
 
-    qword->gif.tag = GIF_TAG_EOP | ((unsigned long)pre << 46) | ((unsigned long)prim << 47) |
-                     ((unsigned long)regCount << 60);
+    qword->gif.tag =
+        GIF_TAG_EOP | ((unsigned long)pre << 46) | ((unsigned long)prim << 47) | ((unsigned long)regCount << 60);
     qword->gif.registers = registers;
     packet->reg_count = regCount;
     return qword + 1;
 }
 
 /* Writes one A+D register setting. */
-static __inline__ void bp00SetRegister(MEfGsQword *qword, unsigned char address, unsigned long data)
-{
+static __inline__ void bp00SetRegister(MEfGsQword *qword, unsigned char address, unsigned long data) {
     qword->ad.data = data;
     qword->ad.address = address;
 }
 
 /* Stores NLOOP into the open GIF tag and moves past its data. */
-static __inline__ void bp00CloseTag(MEfGsPacket *packet, int nloop)
-{
+static __inline__ void bp00CloseTag(MEfGsPacket *packet, int nloop) {
     int size;
 
     size = packet->reg_count * nloop + 1;
@@ -260,8 +242,7 @@ static __inline__ void bp00CloseTag(MEfGsPacket *packet, int nloop)
     packet->count += size;
 }
 
-static __inline__ int bp00Floor(int value)
-{
+static __inline__ int bp00Floor(int value) {
     return value < 0 ? 0 : value;
 }
 
@@ -269,8 +250,7 @@ static __inline__ int bp00Floor(int value)
  * Draws the strands into the effect's packet: one strip per strand, skipping invisible
  * points and fading the colour along the trail.
  */
-static void fnBP00_DP000(void *self, BP00Work *work)
-{
+static void fnBP00_DP000(void *self, BP00Work *work) {
     MEfGsPacket *packet = &work->packet;
     StudioCamera *screen;
     Matrix4 *view;
@@ -349,14 +329,13 @@ static void fnBP00_DP000(void *self, BP00Work *work)
 extern void sefHitEffect(void);
 
 #define BP00_HIT_FRAME 0x21
-#define BP00_LIFETIME  0x2D
+#define BP00_LIFETIME 0x2D
 
 /*
  * The post callback advances frame (+0x70) and counter (+0x74) once per call, fires
  * sefHitEffect at BP00_HIT_FRAME and expires through MEfObjDestroy at BP00_LIFETIME.
  */
-static void fnBP00_PO000(void *self, BP00Work *work)
-{
+static void fnBP00_PO000(void *self, BP00Work *work) {
     work->frame++;
     work->counter++;
     if (work->frame == BP00_HIT_FRAME) {
@@ -367,9 +346,4 @@ static void fnBP00_PO000(void *self, BP00Work *work)
     }
 }
 
-
-
-static const Quadword coltbl_0_00A51460[2] = {
-    0xff000000ff0000002000000000,
-    0xff0000008000000080000000ff
-};
+static const Quadword coltbl_0_00A51460[2] = {0xff000000ff0000002000000000, 0xff0000008000000080000000ff};

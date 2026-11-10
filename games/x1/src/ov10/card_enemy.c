@@ -15,13 +15,13 @@
 #define CARD_ENEMY_WAIT_FRAMES 15
 
 /* aiPhase values of CardEnemyMove. */
-#define CARD_ENEMY_MOVE_START 0     /* shunt the positions, then fall into the search */
-#define CARD_ENEMY_MOVE_SEARCH 1    /* run CC_Kara_MoveFase until it finishes */
-#define CARD_ENEMY_MOVE_WAIT 2      /* count the wait down, then end the turn */
+#define CARD_ENEMY_MOVE_START 0  /* shunt the positions, then fall into the search */
+#define CARD_ENEMY_MOVE_SEARCH 1 /* run CC_Kara_MoveFase until it finishes */
+#define CARD_ENEMY_MOVE_WAIT 2   /* count the wait down, then end the turn */
 
 /* aiPhase values of CardEnemySet. */
-#define CARD_ENEMY_SET_CHOOSE 0     /* run CC_Kara_SetFase until it finishes */
-#define CARD_ENEMY_SET_WAIT 1       /* count the wait down, then clear the flags and end the turn */
+#define CARD_ENEMY_SET_CHOOSE 0 /* run CC_Kara_SetFase until it finishes */
+#define CARD_ENEMY_SET_WAIT 1   /* count the wait down, then clear the flags and end the turn */
 
 /* Cards in hand from which CardEnemyEnd runs CC_Kara_EndFase. */
 #define CARD_ENEMY_END_HAND_COUNT 7
@@ -31,9 +31,9 @@
  * Miyuki's Email and Song neutralize the other side's event card (CardEnemyAnswer plays them); Lv 10 Shion is the card
  * CardEnemyAnswerSionSearch draws from the deck (the same id CCU038ExecSub step 4.3 looks for);
  * the situation cards CardEnemyOperationPlay and CGPEnemyExecOperation act on, with what each one does:
- * So Weak! takes life off one battle slot of the opponent, Phenomenon Change discards one situation card of the opponent,
- * Rhine Maiden makes the opponent pay four cost cards and Unknown Armament takes life off every card of both boards
- * (CheckXDamageCommand decides). The situation cards sit in CardPlaySide.operations.
+ * So Weak! takes life off one battle slot of the opponent, Phenomenon Change discards one situation card of the
+ * opponent, Rhine Maiden makes the opponent pay four cost cards and Unknown Armament takes life off every card of both
+ * boards (CheckXDamageCommand decides). The situation cards sit in CardPlaySide.operations.
  */
 
 /* Life CARD_ID_SO_WEAK takes off, and the threshold CheckDamageCommand is asked about. */
@@ -44,8 +44,8 @@
 #define RHINE_MAIDEN_DAMAGE 4
 
 /*
- * The characters CardEnemyAnswerCardxx answers for the AI, with the effect each one has when its E mark is removed and the
- * handler it runs: VX-9000 destroys a card of the opponent's standby area (CCU038ExecSub, the AI picks from its own
+ * The characters CardEnemyAnswerCardxx answers for the AI, with the effect each one has when its E mark is removed and
+ * the handler it runs: VX-9000 destroys a card of the opponent's standby area (CCU038ExecSub, the AI picks from its own
  * disposal row), Margulis a situation card (CCU055ExecSub), Testament downs a battlefield card (CCU058ExecSub), Tony a
  * standby card (CCU061ExecSub) and Allen moves a battlefield card back to the standby area (CCC07ExecSub).
  */
@@ -59,15 +59,14 @@
 #define CARD_LV10_ID_OFFSET 7
 
 /* Results. The callers (CC_Kara_*) only test for zero. */
-#define LV10_SET_OK 0               /* the `result = 0` initializer at function entry */
-#define LV10_SET_NO_BASE_CARD (-1)  /* not an Lv10 card, or its base card is not on the board */
-#define LV10_SET_NO_POINTS 12       /* same code as CGPDispoSub0's "needs more play points" */
-#define LV10_SET_BASE_WAITING 9     /* the base card (id - 7) sits in a disposal slot */
-#define LV10_SET_ALREADY_WAITING 5  /* the Lv10 card itself sits in a disposal slot */
+#define LV10_SET_OK 0              /* the `result = 0` initializer at function entry */
+#define LV10_SET_NO_BASE_CARD (-1) /* not an Lv10 card, or its base card is not on the board */
+#define LV10_SET_NO_POINTS 12      /* same code as CGPDispoSub0's "needs more play points" */
+#define LV10_SET_BASE_WAITING 9    /* the base card (id - 7) sits in a disposal slot */
+#define LV10_SET_ALREADY_WAITING 5 /* the Lv10 card itself sits in a disposal slot */
 
 /* Functions of this TU called before their definition. */
-int CGPEnemyExecOperation(int side, CardGameWork *work, int operationIndex,
-                          CGPBoardArea *arg);
+int CGPEnemyExecOperation(int side, CardGameWork *work, int operationIndex, CGPBoardArea *arg);
 
 /* Loads deckdata.dat and copies its CPU deck entries into the enemy deck tables. */
 void InitCpuDeck(void) {
@@ -161,9 +160,7 @@ void CardEnemySet(int side, CardGameWork *work) {
 }
 
 s32 CardEnemyCommandRequest(int side, CardGameWork *work) {
-    CardPlayHandCnt(side == 0
-        ? &work->player.hand
-        : &work->enemy.hand);
+    CardPlayHandCnt(side == 0 ? &work->player.hand : &work->enemy.hand);
     return CC_Kara_CommRequest(side, work);
 }
 
@@ -218,9 +215,7 @@ int CardEnemyOperationPlay(int side, CardGameWork *work) {
                 break;
             }
             break;
-        case CARD_ID_RHINE_MAIDEN:
-            CGPEnemyExecOperation(side, work, i, 0);
-            break;
+        case CARD_ID_RHINE_MAIDEN: CGPEnemyExecOperation(side, work, i, 0); break;
         case CARD_ID_UNKNOWN_ARMAMENT:
             if (CheckXDamageCommand(side, work, UNKNOWN_ARMAMENT_DAMAGE) == 1) {
                 CGPEnemyExecOperation(side, work, i, 0);
@@ -236,9 +231,7 @@ s32 CardEnemyCommandPlay(int side, CardGameWork *work) {
 }
 
 s32 CardEnemy1stAnswer(int side, CardGameWork *work) {
-    CardPlayHandCnt(side == 0
-        ? &work->player.hand
-        : &work->enemy.hand);
+    CardPlayHandCnt(side == 0 ? &work->player.hand : &work->enemy.hand);
     return CC_Kara_1stAnswer(side, work);
 }
 
@@ -267,8 +260,7 @@ int CardEnemyAnswer(int side, CardGameWork *work) {
             if (CardPlayYamaCnt(ownSide) < 2) {
                 return 0;
             }
-            if (CardPlayChkCondition(work->definitions, ownSide,
-                                     hand->cards[i], work) == 0) {
+            if (CardPlayChkCondition(work->definitions, ownSide, hand->cards[i], work) == 0) {
                 CGPAnswerSub(work, ownSide, i);
                 return 1;
             }
@@ -387,8 +379,8 @@ int CardEnemyAnswerCardxx(int side, CardGameWork *work, s16 cardId) {
         case 0:
             foundBattle = 0;
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (oppSide->battle[i].battle.layers[0].cardId >= 0
-                    && (oppSide->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
+                if (oppSide->battle[i].battle.layers[0].cardId >= 0 &&
+                    (oppSide->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
                     foundBattle = 1;
                     break;
                 }
@@ -404,9 +396,8 @@ int CardEnemyAnswerCardxx(int side, CardGameWork *work, s16 cardId) {
             result = 0;
             best = 0;
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (oppSide->battle[i].battle.layers[0].cardId >= 0
-                    && best < GetPrice(&oppSide->battle[i].battle)
-                    && (oppSide->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
+                if (oppSide->battle[i].battle.layers[0].cardId >= 0 && best < GetPrice(&oppSide->battle[i].battle) &&
+                    (oppSide->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
                     result = i;
                     best = GetPrice(&oppSide->battle[i].battle);
                 }
@@ -429,8 +420,8 @@ int CardEnemyAnswerCardxx(int side, CardGameWork *work, s16 cardId) {
         case 0:
             foundDisposal = 0;
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (oppSide->disposal[i].battle.layers[0].cardId >= 0
-                    && (oppSide->disposal[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
+                if (oppSide->disposal[i].battle.layers[0].cardId >= 0 &&
+                    (oppSide->disposal[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
                     foundDisposal = 1;
                     break;
                 }
@@ -446,9 +437,9 @@ int CardEnemyAnswerCardxx(int side, CardGameWork *work, s16 cardId) {
             result = 0;
             best = 0;
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (oppSide->disposal[i].battle.layers[0].cardId >= 0
-                    && best < GetPrice(&oppSide->disposal[i].battle)
-                    && (oppSide->disposal[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
+                if (oppSide->disposal[i].battle.layers[0].cardId >= 0 &&
+                    best < GetPrice(&oppSide->disposal[i].battle) &&
+                    (oppSide->disposal[i].battle.flags & CARD_STACK_FLAG_FROZEN) == 0) {
                     result = i;
                     best = GetPrice(&oppSide->disposal[i].battle);
                 }
@@ -575,9 +566,7 @@ int CGPEnemyExecCommand(int side, CardGameWork *work, CardCursorPosition *target
         result = 1;
         break;
     case CARD_ID_RECYCLER:
-    case CARD_ID_DESTINY:
-        result = 1;
-        break;
+    case CARD_ID_DESTINY: result = 1; break;
     case CARD_ID_SUPPLY_FLEET:
         CCC06ExecSub(side, work, ownSide);
         result = 1;
@@ -772,9 +761,7 @@ int CGPEnemyExecCommand(int side, CardGameWork *work, CardCursorPosition *target
         break;
     }
     default:
-        result = CardPlayCommandPlay(side,
-                                     work->commandIds[ownSide->battle[0].cmdView.playedCard],
-                                     work, 0, 0);
+        result = CardPlayCommandPlay(side, work->commandIds[ownSide->battle[0].cmdView.playedCard], work, 0, 0);
         break;
     }
     return result;
@@ -785,8 +772,7 @@ int CGPEnemyExecCommand(int side, CardGameWork *work, CardCursorPosition *target
  * names its target. A card that took effect is discarded. Returns -1 when the
  * card took effect, 0 otherwise.
  */
-int CGPEnemyExecOperation(int side, CardGameWork *work, int operationIndex,
-                          CGPBoardArea *arg) {
+int CGPEnemyExecOperation(int side, CardGameWork *work, int operationIndex, CGPBoardArea *arg) {
     CardPlaySide *ownSide;
     CardPlaySide *oppSide;
     int result;
@@ -800,7 +786,7 @@ int CGPEnemyExecOperation(int side, CardGameWork *work, int operationIndex,
         ownSide = &work->enemy;
         oppSide = &work->player;
     }
-    CGPSetErrorMessPlus(-1, work, CGP_ERR_USE_CARD_EFFECT,ownSide->operations[operationIndex]);
+    CGPSetErrorMessPlus(-1, work, CGP_ERR_USE_CARD_EFFECT, ownSide->operations[operationIndex]);
     switch (ownSide->operations[operationIndex]) {
     case CARD_ID_SO_WEAK:
         if (arg == 0) {
@@ -811,21 +797,15 @@ int CGPEnemyExecOperation(int side, CardGameWork *work, int operationIndex,
             oppSide->battle[arg->slot].battle.layers[0].life = 0;
         }
         switch (arg->area) {
-        case CARD_ZONE_SIDE0_BATTLE:
-            effectSide = 0;
-            break;
+        case CARD_ZONE_SIDE0_BATTLE: effectSide = 0; break;
         case CARD_ZONE_SIDE1_BATTLE:
-        default:
-            effectSide = 1;
-            break;
+        default: effectSide = 1; break;
         }
         result = -1;
         CardSetEffect(effectSide, work, CARD_EFFECT_DECK_BURST, 0, CARD_SE_HIT,
-                      oppSide->battle[arg->slot].battle.position,
-                      &oppSide->battle[arg->slot].battle);
+                      oppSide->battle[arg->slot].battle.position, &oppSide->battle[arg->slot].battle);
         CardSetEffect(effectSide, work, CARD_EFFECT_DAMAGE_NUMBER, SO_WEAK_DAMAGE, 0,
-                      oppSide->battle[arg->slot].battle.position,
-                      &oppSide->battle[arg->slot].battle);
+                      oppSide->battle[arg->slot].battle.position, &oppSide->battle[arg->slot].battle);
         break;
     case CARD_ID_PHENOMENON_CHANGE:
         CardPlayDesertOperation(oppSide, arg->slot);
@@ -860,7 +840,7 @@ int CGPEnemyExecOperation(int side, CardGameWork *work, int operationIndex,
  */
 int CGPEnemyLv10SetSub(int side, CardGameWork *work, int index) {
     CardPlaySide *ownSide;
-    CardCursorPosition position;  /* zone, hand index and card id of the card being played */
+    CardCursorPosition position; /* zone, hand index and card id of the card being played */
     int result = 0;
     int i;
 
@@ -893,8 +873,7 @@ int CGPEnemyLv10SetSub(int side, CardGameWork *work, int index) {
         case CARD_ID_LV_10_SHION:
         case CARD_ID_LV_10_ZIGGY:
             if (result == 0) {
-                if (ownSide->hand.playPoints[0]
-                    < work->definitions[ownSide->hand.cards[index]].playCost) {
+                if (ownSide->hand.playPoints[0] < work->definitions[ownSide->hand.cards[index]].playCost) {
                     result = LV10_SET_NO_POINTS;
                 } else {
                     result = LV10_SET_NO_BASE_CARD;
@@ -907,46 +886,35 @@ int CGPEnemyLv10SetSub(int side, CardGameWork *work, int index) {
                             result = LV10_SET_BASE_WAITING;
                             break;
                         }
-                        if (ownSide->hand.cards[index]
-                            == ownSide->disposal[i].battle.layers[0].cardId) {
+                        if (ownSide->hand.cards[index] == ownSide->disposal[i].battle.layers[0].cardId) {
                             result = LV10_SET_ALREADY_WAITING;
                             break;
                         }
                     }
                     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                        if (ownSide->hand.cards[index] - CARD_LV10_ID_OFFSET
-                            == ownSide->battle[i].battle.layers[0].cardId) {
+                        if (ownSide->hand.cards[index] - CARD_LV10_ID_OFFSET ==
+                            ownSide->battle[i].battle.layers[0].cardId) {
                             CardLayerStack *stack = &ownSide->battle[i].battle;
-                            int lifeLost = stack->layers[0].life
-                                - work->definitions[stack->layers[0].cardId].operationDuration;
+                            int lifeLost =
+                                stack->layers[0].life - work->definitions[stack->layers[0].cardId].operationDuration;
 
                             CardPlayDesertBattle(ownSide, &ownSide->battle[i].battle);
                             stack->power = work->definitions[position.cardId].basePower;
                             stack->powerLimit = work->definitions[position.cardId].basePower;
                             stack->layers[0].cardId = position.cardId;
-                            stack->layers[0].life
-                                = work->definitions[position.cardId].operationDuration + lifeLost;
-                            stack->position[0]
-                                = ownSide->handMove[position.index].position[0];
-                            stack->position[1]
-                                = ownSide->handMove[position.index].position[1];
-                            stack->position[2]
-                                = ownSide->handMove[position.index].position[2];
-                            stack->step[0]
-                                = (BattlePos1P[i][0]
-                                   - ownSide->handMove[position.index].position[0])
-                                  / 10.0f;
-                            stack->step[1]
-                                = (BattlePos1P[i][1]
-                                   - ownSide->handMove[position.index].position[1])
-                                  / 10.0f;
-                            stack->step[2]
-                                = (BattlePos1P[i][2]
-                                   - ownSide->handMove[position.index].position[2])
-                                  / 10.0f;
+                            stack->layers[0].life = work->definitions[position.cardId].operationDuration + lifeLost;
+                            stack->position[0] = ownSide->handMove[position.index].position[0];
+                            stack->position[1] = ownSide->handMove[position.index].position[1];
+                            stack->position[2] = ownSide->handMove[position.index].position[2];
+                            stack->step[0] =
+                                (BattlePos1P[i][0] - ownSide->handMove[position.index].position[0]) / 10.0f;
+                            stack->step[1] =
+                                (BattlePos1P[i][1] - ownSide->handMove[position.index].position[1]) / 10.0f;
+                            stack->step[2] =
+                                (BattlePos1P[i][2] - ownSide->handMove[position.index].position[2]) / 10.0f;
                             stack->moveFrames = CARD_SLIDE_FRAMES;
-                            ownSide->hand.playPoints[0]
-                                -= work->definitions[ownSide->hand.cards[position.index]].playCost;
+                            ownSide->hand.playPoints[0] -=
+                                work->definitions[ownSide->hand.cards[position.index]].playCost;
                             ownSide->hand.cards[position.index] = -1;
                             CardPlayCleanHand(&ownSide->hand);
                             result = LV10_SET_OK;
@@ -958,9 +926,7 @@ int CGPEnemyLv10SetSub(int side, CardGameWork *work, int index) {
             break;
         }
         break;
-    default:
-        result = LV10_SET_NO_BASE_CARD;
-        break;
+    default: result = LV10_SET_NO_BASE_CARD; break;
     }
     return result;
 }
@@ -999,9 +965,7 @@ void CardEnemyAnswerSionSearch(int side, CardGameWork *work) {
 void CardEnemyEnd(int side, CardGameWork *work) {
     int endFaseResult = 1;
 
-    if (CardPlayHandCnt(side == 0
-            ? &work->player.hand
-            : &work->enemy.hand) >= CARD_ENEMY_END_HAND_COUNT) {
+    if (CardPlayHandCnt(side == 0 ? &work->player.hand : &work->enemy.hand) >= CARD_ENEMY_END_HAND_COUNT) {
         endFaseResult = CC_Kara_EndFase(side, work);
     }
     if (endFaseResult == 0) {

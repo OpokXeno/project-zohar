@@ -93,9 +93,9 @@ enum CalcTechniqueCount { CALC_NORMAL_TECHNIQUE_COUNT = 6 };
 typedef struct CalcUnitParam CalcUnitParam;
 
 struct CalcUnitParam {
-    short maxHp;                /* +0x00: calcIdol2Chk's threshold base */
-    short maxEp;                /* +0x02: calcEp's clamp ceiling */
-    short baseAtk;              /* +0x04: calcWpnAtkGet override term */
+    short maxHp;   /* +0x00: calcIdol2Chk's threshold base */
+    short maxEp;   /* +0x02: calcEp's clamp ceiling */
+    short baseAtk; /* +0x04: calcWpnAtkGet override term */
     /*
      * +0x06/+0x08/+0x0A: three halfwords calcSkillInitSub (ov01/tu004) raises
      * and clamps to 999 (`lhu $2,0x6($6)`, `lhu $2,0x8($6)`, `lhu $2,0xA($6)`,
@@ -106,14 +106,14 @@ struct CalcUnitParam {
     short phyDefense;
     short magAttack;
     short magDefense;
-    signed char hitStat;        /* +0x0C: calcHitParaGet's own signed view */
+    signed char hitStat; /* +0x0C: calcHitParaGet's own signed view */
     /*
      * +0x0D: calcHitRate (0x00a13010) reads the target's byte as the evasion
      * term it subtracts from the hit rate (signed view, same bytes as lbu+sll/sra).
      */
     signed char evadeStat;
-    signed char agility;       /* +0x0E: calcWct's wait-count formula */
-    signed char moveKindId;    /* +0x0F: unitCmdMove compares it with 4 */
+    signed char agility;    /* +0x0E: calcWct's wait-count formula */
+    signed char moveKindId; /* +0x0F: unitCmdMove compares it with 4 */
     /*
      * +0x10/+0x12: the two halfwords unitColiGet (ov01/tu002, 0x00a07488)
      * adds into the gap unitCmdDstSet keeps between a moving unit and the
@@ -122,63 +122,63 @@ struct CalcUnitParam {
      * approached unit's block, adds them and divides the sum by 100.0f;
      * unitCmdDstSet subtracts that distance from the target position.
      */
-    short coliMove;             /* +0x10: term used when this unit moves */
-    short coliTarget;           /* +0x12: term used when it is approached */
-    signed char level;          /* +0x14: "LV=%d" in debugParaDisp/debugStatDisp */
-    signed char sizeClass;     /* +0x15: cmdPartySizeGet size byte */
-    signed char counterRate;    /* +0x16: calcCounter's base counter chance */
+    short coliMove;          /* +0x10: term used when this unit moves */
+    short coliTarget;        /* +0x12: term used when it is approached */
+    signed char level;       /* +0x14: "LV=%d" in debugParaDisp/debugStatDisp */
+    signed char sizeClass;   /* +0x15: cmdPartySizeGet size byte */
+    signed char counterRate; /* +0x16: calcCounter's base counter chance */
     unsigned char unmodeled_17[0x18 - 0x17];
-    u16 conditions;             /* +0x18: status conditions word */
-    u16 specDef;                /* +0x1A: calcSpec's defence bits (read as up1a) */
-    u16 flags;                  /* +0x1C: enum CalcUnitFlag bits */
+    u16 conditions; /* +0x18: status conditions word */
+    u16 specDef;    /* +0x1A: calcSpec's defence bits (read as up1a) */
+    u16 flags;      /* +0x1C: enum CalcUnitFlag bits */
     unsigned char unmodeled_1e[0x24 - 0x1E];
-    u16 statProtect[8];         /* +0x24: calcStatProtectGet/Set's group words (debugStatDisp prints all eight) */
-    short currentHp;            /* +0x34: calcPara2OrgSub's copy source */
-    short currentEp;            /* +0x36: calcPara2OrgSub's copy source */
-    short charaId;              /* +0x38 */
-    signed char dblActKind;     /* +0x3A: calcDblActChk */
-    signed char bcLimit;        /* +0x3B: calcBc's own clamp ceiling */
-    signed char bcValue;        /* +0x3C: calcBc's own running counter */
-    signed char bpGauge;        /* +0x3D: calcBp's `lbu $2,0x3D($16)`/`sb`; the
-                                 * promoted sum is compared as signed against
-                                 * 50 (`slti`) and reduced with a signed modulo,
-                                 * which is what the field's signed type
-                                 * reproduces. */
-    short turnBias;             /* +0x3E: calcWct/calcTurnEnd */
-    short waitCount;            /* +0x40: calcTurnEnd/calcWctDec */
-    short waitCountBase;        /* +0x42: calcTurnEnd */
-    short posId;                /* +0x44: calcLineChk/calcMoveChk/calcA2Chk's
-                                 * `lh $x,0x44($2)`, fed to dataPosLineGet
-                                 * (src/ov01/data_unit_org_get.c). */
+    u16 statProtect[8];     /* +0x24: calcStatProtectGet/Set's group words (debugStatDisp prints all eight) */
+    short currentHp;        /* +0x34: calcPara2OrgSub's copy source */
+    short currentEp;        /* +0x36: calcPara2OrgSub's copy source */
+    short charaId;          /* +0x38 */
+    signed char dblActKind; /* +0x3A: calcDblActChk */
+    signed char bcLimit;    /* +0x3B: calcBc's own clamp ceiling */
+    signed char bcValue;    /* +0x3C: calcBc's own running counter */
+    signed char bpGauge;    /* +0x3D: calcBp's `lbu $2,0x3D($16)`/`sb`; the
+                             * promoted sum is compared as signed against
+                             * 50 (`slti`) and reduced with a signed modulo,
+                             * which is what the field's signed type
+                             * reproduces. */
+    short turnBias;         /* +0x3E: calcWct/calcTurnEnd */
+    short waitCount;        /* +0x40: calcTurnEnd/calcWctDec */
+    short waitCountBase;    /* +0x42: calcTurnEnd */
+    short posId;            /* +0x44: calcLineChk/calcMoveChk/calcA2Chk's
+                             * `lh $x,0x44($2)`, fed to dataPosLineGet
+                             * (src/ov01/data_unit_org_get.c). */
     unsigned char unmodeled_46[0x50 - 0x46];
-    CalcUnitParam *linkedUnit;  /* +0x50: menuStatChrIdGet reads its charaId */
-    short baseCharaId;          /* +0x54: unit character id when flags&0x40 clear */
+    CalcUnitParam *linkedUnit; /* +0x50: menuStatChrIdGet reads its charaId */
+    short baseCharaId;         /* +0x54: unit character id when flags&0x40 clear */
     unsigned char unmodeled_56[0x5E - 0x56];
-    short weaponId[3];          /* +0x5E: per-slot weapon ids */
-    short accessoryId[3];       /* +0x64: calcMagDefGet's per-slot item ids */
-    short attachmentId[3];      /* +0x6A: calcWpnEnableChk's `lh $3,0x6A($3)`,
-                                 * mirroring CalcCharParaData's attachmentId */
-    short wpnSlotValue[3];      /* +0x70: calcDblActChk, per weapon slot */
+    short weaponId[3];                                    /* +0x5E: per-slot weapon ids */
+    short accessoryId[3];                                 /* +0x64: calcMagDefGet's per-slot item ids */
+    short attachmentId[3];                                /* +0x6A: calcWpnEnableChk's `lh $3,0x6A($3)`,
+                                                           * mirroring CalcCharParaData's attachmentId */
+    short wpnSlotValue[3];                                /* +0x70: calcDblActChk, per weapon slot */
     short normalTechniqueId[CALC_NORMAL_TECHNIQUE_COUNT]; /* +0x76 */
-    short slotTechniqueId[2];   /* +0x82: calcSlotAChk's own pair, right
-                                 * after normalTechniqueId. */
+    short slotTechniqueId[2];                             /* +0x82: calcSlotAChk's own pair, right
+                                                           * after normalTechniqueId. */
     unsigned char unmodeled_86[0x8E - 0x86];
-    short etherId[12];          /* +0x8E: calcEthEnableChk's `lh $3,0xE($2)`
-                                 * from calcUPGet(unit) + 0x80 + 2 * slot,
-                                 * mirroring CalcCharParaData's etherId */
-    short skillId[3];           /* +0xA6: calcSkillEquChk's `lh $3,0x6($2)`,
-                                 * mirroring CalcCharParaData's skillId at
-                                 * the same offset. */
-    u16 statActiveMask[8];      /* +0xAC: calcStatTurn's per-category bit set */
+    short etherId[12];     /* +0x8E: calcEthEnableChk's `lh $3,0xE($2)`
+                            * from calcUPGet(unit) + 0x80 + 2 * slot,
+                            * mirroring CalcCharParaData's etherId */
+    short skillId[3];      /* +0xA6: calcSkillEquChk's `lh $3,0x6($2)`,
+                            * mirroring CalcCharParaData's skillId at
+                            * the same offset. */
+    u16 statActiveMask[8]; /* +0xAC: calcStatTurn's per-category bit set */
     /*
      * +0xBC: calcStatReset (0x00a17918) clears this per-category word
      * (AND ~mask) instead of statActiveMask when its fourth argument is
      * nonzero; every known caller passes 0 there, so only the clear itself is
      * evidenced.
      */
-    u16 statAltMask[8];         /* +0xBC */
+    u16 statAltMask[8];                 /* +0xBC */
     unsigned char statTurnCount[8][16]; /* +0xCC: calcStatTurn's countdown grid */
-    u16 etherDisableFlags;      /* +0x14C: calcEtherDisableGet/Set's bit set */
+    u16 etherDisableFlags;              /* +0x14C: calcEtherDisableGet/Set's bit set */
     unsigned char unmodeled_14e[0x158 - 0x14E];
     struct UnitWork *effectUnit;      /* +0x158: effect object, same kind as statEffUnits */
     struct UnitWork *statEffUnits[8]; /* +0x15C: statEffOn/statEffOff */

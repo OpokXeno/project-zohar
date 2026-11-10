@@ -20,7 +20,6 @@ typedef struct MapPosition {
     float z;
 } MapPosition;
 
-
 /* MAP_drawUnitAt reads the matrix array at +0x824 in a parent record. */
 struct MapUnitParent {
     unsigned char unmodeled_00[0x824];

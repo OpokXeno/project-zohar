@@ -35,7 +35,8 @@
 #define SSD_VOICE_EVENT_VOLUME 0x20
 #define SSD_VOICE_EVENT_PARAMETERS 0xfff0
 
-/* Pitch register value that plays a sample at its recorded rate, and the ADSR words of raw (stream, sampling) voices. */
+/* Pitch register value that plays a sample at its recorded rate, and the ADSR words of raw (stream, sampling) voices.
+ */
 #define SSD_VOICE_PITCH_NORMAL 0x1000
 #define SSD_VOICE_PITCH_MAX 0x3fff
 #define SSD_VOICE_ADSR1_RAW 0x20ff

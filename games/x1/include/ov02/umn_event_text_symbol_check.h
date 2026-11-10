@@ -24,14 +24,14 @@
  * of them, 0x4800 bytes, and fills them from the header.lst records).
  */
 typedef struct UmnMailHeader {
-    char sender[0x40];                  /* +0x00: the Sender line of header.lst */
-    char subject[0x40];                 /* +0x40 */
-    unsigned char reply_ids[UMN_MAIL_REPLY_COUNT];        /* +0x80: the mails the player can send as a reply, 0 = unused */
+    char sender[0x40];                             /* +0x00: the Sender line of header.lst */
+    char subject[0x40];                            /* +0x40 */
+    unsigned char reply_ids[UMN_MAIL_REPLY_COUNT]; /* +0x80: the mails the player can send as a reply, 0 = unused */
     unsigned char unmodeled_83;
-    unsigned short scenario_limit;      /* +0x84 */
-    unsigned char attach;               /* +0x86: attachment id, 0 = none */
-    unsigned char kosmos_items[UMN_MAIL_KOSMOS_ITEMS];      /* +0x87 */
-    int cost;                           /* +0x8C */
+    unsigned short scenario_limit;                     /* +0x84 */
+    unsigned char attach;                              /* +0x86: attachment id, 0 = none */
+    unsigned char kosmos_items[UMN_MAIL_KOSMOS_ITEMS]; /* +0x87 */
+    int cost;                                          /* +0x8C */
 } UmnMailHeader;
 
 /* One 8-byte speech record after the record-count header of uet_text_buf. */

@@ -9,20 +9,17 @@
 #include "ov12/rg_dispmodel.h"
 #include "ov12/xrg_paint2d.h"
 
-
 const char shotEffectAssertEffNotNil[] = "pEff != NIL";
 
 const char shotEffectSourcePath[] = "../rg_shot_effect.euc.c";
 
 const char shotEffectAssertShotEffNotNil[] = "pShotEff != NIL";
 
-
 /* RgDispModelSetMode mode that RgShotEffectSetAddAlpha selects. */
 #define RG_DISP_MODEL_MODE_ADD_ALPHA 4
 
 /* Sets a shot effect to its defaults: identity matrix, zero points, no models or effects, mid-grey line. */
-static void _InitEffect(RgShotEffect *pEff)
-{
+static void _InitEffect(RgShotEffect *pEff) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 47);
     }
@@ -44,8 +41,7 @@ static void _InitEffect(RgShotEffect *pEff)
     pEff->texLineModelColor.r = 0x7F;
 }
 
-static void _DestructEffect(RgShotEffect *pEff)
-{
+static void _DestructEffect(RgShotEffect *pEff) {
     if (pEff->dispModel != 0) {
         DisposeRgDispModel(pEff->dispModel);
     }
@@ -54,8 +50,7 @@ static void _DestructEffect(RgShotEffect *pEff)
     }
 }
 
-RgShotEffect *CreateRgShotEffect(void)
-{
+RgShotEffect *CreateRgShotEffect(void) {
     RgShotEffect *pEff;
 
     pEff = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgShotEffect), shotEffectSourcePath, 75);
@@ -66,8 +61,7 @@ RgShotEffect *CreateRgShotEffect(void)
     return pEff;
 }
 
-void DisposeRgShotEffect(RgShotEffect *pShotEff)
-{
+void DisposeRgShotEffect(RgShotEffect *pShotEff) {
     if (pShotEff == 0) {
         assert_prog(shotEffectAssertShotEffNotNil, shotEffectSourcePath, 83);
     }
@@ -75,8 +69,7 @@ void DisposeRgShotEffect(RgShotEffect *pShotEff)
     RgHeapFree(InstanceOfRgHeap(), pShotEff, shotEffectSourcePath, 85);
 }
 
-void RgShotEffectStopAlive(RgShotEffect *pEff, float time)
-{
+void RgShotEffectStopAlive(RgShotEffect *pEff, float time) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 96);
     }
@@ -86,8 +79,7 @@ void RgShotEffectStopAlive(RgShotEffect *pEff, float time)
 }
 
 /* Replaces the effect's display model with one built from the shot model data and variant. */
-void RgShotEffectSetModel(RgShotEffect *pEff, const char *variant)
-{
+void RgShotEffectSetModel(RgShotEffect *pEff, const char *variant) {
     RgFileSysData *shotMdl;
 
     if (pEff == 0) {
@@ -104,31 +96,27 @@ void RgShotEffectSetModel(RgShotEffect *pEff, const char *variant)
 }
 
 /* Creates the particle effect for the named particle data, when the environment has any. */
-void RgShotEffectSetParticle(RgShotEffect *pEff, char *name)
-{
+void RgShotEffectSetParticle(RgShotEffect *pEff, char *name) {
     RgParticleEffectEssence essences[RG_PARTICLE_SHOT_MAX];
     int shotCount;
 
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 127);
     }
-    shotCount = RgEffectEnvGetParticleData(InstanceOfRgEffectEnv(), name,
-                                           essences);
+    shotCount = RgEffectEnvGetParticleData(InstanceOfRgEffectEnv(), name, essences);
     if (shotCount != 0) {
         pEff->particleEffect = CreateRgParticleEffect(essences, shotCount);
     }
 }
 
-void RgShotEffectSetParticleShootReverse(RgShotEffect *pEff)
-{
+void RgShotEffectSetParticleShootReverse(RgShotEffect *pEff) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 139);
     }
     pEff->particleShootReverse = 0;
 }
 
-RgParticleEffect *RgShotEffectGetPtclEffect(RgShotEffect *pEff)
-{
+RgParticleEffect *RgShotEffectGetPtclEffect(RgShotEffect *pEff) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 147);
     }
@@ -136,8 +124,7 @@ RgParticleEffect *RgShotEffectGetPtclEffect(RgShotEffect *pEff)
 }
 
 /* Sets the line texture from the environment's picture set, unless name is empty. */
-void RgShotEffectSetTexLine(RgShotEffect *pEff, const char *name)
-{
+void RgShotEffectSetTexLine(RgShotEffect *pEff, const char *name) {
     RgBxx *bxx;
 
     bxx = RgEffectEnvGetBxx(InstanceOfRgEffectEnv());
@@ -149,8 +136,7 @@ void RgShotEffectSetTexLine(RgShotEffect *pEff, const char *name)
     }
 }
 
-void RgShotEffectSetTexLineModelSize(RgShotEffect *pEff, float width, float height)
-{
+void RgShotEffectSetTexLineModelSize(RgShotEffect *pEff, float width, float height) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 168);
     }
@@ -158,13 +144,14 @@ void RgShotEffectSetTexLineModelSize(RgShotEffect *pEff, float width, float heig
     pEff->texLineModelHeight = height;
 }
 
-void RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGBA *color)
-{
+void RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGBA *color) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 177);
     }
     __asm__ __volatile__("lqc2 vf31, 0(%0)\n\tsqc2 vf31, 0(%1)"
-                         : : "r"(color), "r"(&pEff->texLineModelColor) : "memory");
+                         :
+                         : "r"(color), "r"(&pEff->texLineModelColor)
+                         : "memory");
 }
 
 /*
@@ -172,8 +159,7 @@ void RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGBA *
  * direction (+X when the points coincide). The particle emitter sits at the end
  * point with its Y and Z axes flipped when shoot-reverse is set, else at the start point.
  */
-void RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPos)
-{
+void RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPos) {
     RgVector direction;
     RgMatrix localMatrix;
 
@@ -197,8 +183,7 @@ void RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPos)
                          :
                          : "r"(direction), "r"(endPos), "r"(startPos)
                          : "memory");
-    if (direction[0] * direction[0] + direction[1] * direction[1] +
-            direction[2] * direction[2] < 0.005f) {
+    if (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2] < 0.005f) {
         XrgSetVectorXYZ(direction, 1.0f, 0.0f, 0.0f);
     }
     XrgCalcMatrixZtoY(localMatrix, direction, XrgVectorY());
@@ -217,32 +202,28 @@ void RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPos)
     }
 }
 
-void RgShotEffectSetScale(RgShotEffect *pEff, float scale)
-{
+void RgShotEffectSetScale(RgShotEffect *pEff, float scale) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 229);
     }
     pEff->scale = scale;
 }
 
-void RgShotEffectSetYRot(RgShotEffect *pEff, float yRotation)
-{
+void RgShotEffectSetYRot(RgShotEffect *pEff, float yRotation) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 237);
     }
     pEff->yRotation = yRotation;
 }
 
-void RgShotEffectSetTransparent(RgShotEffect *pEff, float transparent)
-{
+void RgShotEffectSetTransparent(RgShotEffect *pEff, float transparent) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 245);
     }
     pEff->transparent = transparent;
 }
 
-void RgShotEffectSetAddAlpha(RgShotEffect *pEff)
-{
+void RgShotEffectSetAddAlpha(RgShotEffect *pEff) {
     if (pEff == 0) {
         assert_prog(shotEffectAssertEffNotNil, shotEffectSourcePath, 253);
     }
@@ -252,8 +233,7 @@ void RgShotEffectSetAddAlpha(RgShotEffect *pEff)
 }
 
 /* Advances the particle effect and releases it once it is no longer alive. */
-void RgShotEffectPassTime(RgShotEffect *pEff, float time)
-{
+void RgShotEffectPassTime(RgShotEffect *pEff, float time) {
     RgParticleEffect *ptclEffect;
 
     if (pEff == 0) {
@@ -270,8 +250,7 @@ void RgShotEffectPassTime(RgShotEffect *pEff, float time)
 }
 
 /* Draws the shot: its display model, its particle effect and the line texture from start to end. */
-void RgShotEffectDisp(RgShotEffect *pEff)
-{
+void RgShotEffectDisp(RgShotEffect *pEff) {
     RgMatrix matrix;
     XrgPaint2DLine3D line;
     RgVector diff;

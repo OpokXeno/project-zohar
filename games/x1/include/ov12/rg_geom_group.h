@@ -18,8 +18,7 @@ RgGeom *RgGeomGroupCreatePoint(RgGeomGroup *pGroup, void *parent);
 RgGeomBall *RgGeomGroupCreateBall(RgGeomGroup *pGroup, void *parent);
 /* RgGeomGroupCreateRobot is defined void but its caller rg_player.c uses the
  * returned geometry, so rg_player.c declares the pointer return itself. */
-RgGeom *RgGeomGroupCreatePoly(RgGeomGroup *pGroup, void *parent,
-                              RgColiData *coliData);
+RgGeom *RgGeomGroupCreatePoly(RgGeomGroup *pGroup, void *parent, RgColiData *coliData);
 RgGeom *RgGeomGroupCreateTray(RgGeomGroup *pGroup, void *parent);
 RgGeom *RgGeomGroupCreatePiller(RgGeomGroup *pGroup, void *parent);
 void RgGeomGroupDisposeElm(RgGeomGroup *pGroup, RgGeom *pElm);

@@ -20,19 +20,16 @@
 
 static void _InitDisp(RgDispWpn1P *pDisp);
 static void _DestructDisp(RgDispWpn1P *pDisp);
-static void _SetWepDisp(WepDisp *pWepDisp, RgWeapon *weapon,
-                        unsigned int index);
+static void _SetWepDisp(WepDisp *pWepDisp, RgWeapon *weapon, unsigned int index);
 static void _UpdateWepDisp(WepDisp *pWepDisp, RgStatus *pRobot);
-static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint,
-                         RgFont *bulletFont, RgFont *weaponFont);
+static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint, RgFont *bulletFont, RgFont *weaponFont);
 
 /* Assert messages and the source path for the assert_prog calls in this file. */
 const char dispWpn1pAssertDispNotNil[] = "pDisp != NIL";
 const char dispWpn1pSourcePath[] = "../rg_disp_wpn1p.euc.c";
 const char dispWpn1pAssertBxxNotNil[] = "pBxx != NIL";
 
-static void _InitWepDisp(WepDisp *pWepDisp, RgBxx *pBxx)
-{
+static void _InitWepDisp(WepDisp *pWepDisp, RgBxx *pBxx) {
     if (pWepDisp == 0) {
         assert_prog(dispWpn1pAssertDispNotNil, dispWpn1pSourcePath, 41);
     }
@@ -43,8 +40,7 @@ static void _InitWepDisp(WepDisp *pWepDisp, RgBxx *pBxx)
     pWepDisp->bxx = pBxx;
 }
 
-static void _DestructWepDisp(WepDisp *pWepDisp)
-{
+static void _DestructWepDisp(WepDisp *pWepDisp) {
     DisposeRgGauge(pWepDisp->gauge);
 }
 
@@ -58,9 +54,7 @@ const char dispWpn1pBarBothPictureName[] = "bar_wepb.bmp";
  * Binds a weapon to a weapon display slot and sets the gauge's bar picture, position
  * and activity for it. A null weapon clears the slot and deactivates its gauge.
  */
-static void _SetWepDisp(WepDisp *pWepDisp, RgWeapon *weapon,
-                        unsigned int index)
-{
+static void _SetWepDisp(WepDisp *pWepDisp, RgWeapon *weapon, unsigned int index) {
     RgBxx *archive;
     RgGaugeDisp *gaugeDisp;
     RgBxxPic *restPic;
@@ -77,8 +71,7 @@ static void _SetWepDisp(WepDisp *pWepDisp, RgWeapon *weapon,
     }
     RgWeaponGetEss(weapon);
     gaugeDisp = RgGaugeGetDisp(pWepDisp->gauge);
-    if (pWepDisp->weapon != weapon || pWepDisp->index != index ||
-        !RgGaugeDispIsDrawable(gaugeDisp)) {
+    if (pWepDisp->weapon != weapon || pWepDisp->index != index || !RgGaugeDispIsDrawable(gaugeDisp)) {
         pWepDisp->weapon = weapon;
         pWepDisp->index = index;
         archive = pWepDisp->bxx;
@@ -114,9 +107,7 @@ static void _SetWepDisp(WepDisp *pWepDisp, RgWeapon *weapon,
                 assert_prog(dispWpn1pAssertBarTexNotNil, dispWpn1pSourcePath, 117);
             }
             break;
-        default:
-            barPic = 0;
-            break;
+        default: barPic = 0; break;
         }
         RgGaugeDispSetTex(gaugeDisp, barPic, restPic);
         RgGaugeDispSetRestUVWH(gaugeDisp, 0, 0, 0, 11);
@@ -125,8 +116,7 @@ static void _SetWepDisp(WepDisp *pWepDisp, RgWeapon *weapon,
 }
 
 /* Re-reads the weapon of this slot from the robot and rebinds the slot when it changed. */
-static void _UpdateWepDisp(WepDisp *pWepDisp, RgStatus *pRobot)
-{
+static void _UpdateWepDisp(WepDisp *pWepDisp, RgStatus *pRobot) {
     RgWeapon *weapon;
 
     if (pWepDisp == 0) {
@@ -142,8 +132,7 @@ static void _UpdateWepDisp(WepDisp *pWepDisp, RgStatus *pRobot)
     }
 }
 
-static void _PassTimeWepDisp(WepDisp *pWepDisp, float deltaTime)
-{
+static void _PassTimeWepDisp(WepDisp *pWepDisp, float deltaTime) {
     RgWeapon *weapon;
 
     weapon = pWepDisp->weapon;
@@ -160,9 +149,7 @@ const WepTextPositions dispWpn1pTextPositionTable = {{{8, 365}, {452, 366}, {416
 const char dispWpn1pUnarmedText[] = "UNARMED";
 
 /* Draws the remaining shot count and the weapon name of a slot, or UNARMED when it has no weapon. */
-static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint,
-                         RgFont *bulletFont, RgFont *weaponFont)
-{
+static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint, RgFont *bulletFont, RgFont *weaponFont) {
     static int s_anTextPos[3][2] = {{183, 359}, {392, 351}, {243, 383}};
     static int s_abOrder[3] = {1, 1, 0};
     WepTextPositions textPositions = dispWpn1pTextPositionTable;
@@ -177,23 +164,18 @@ static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint,
     if (pWepDisp->weapon != 0) {
         RgGaugeDraw(pWepDisp->gauge, paint);
         RgDispWpnDat_CreateRestNumStr(pWepDisp->weapon, restNumber);
-        RgFontStr(paint, bulletFont, restNumber,
-                  s_anTextPos[index][0], s_anTextPos[index][1],
-                  s_abOrder[index]);
+        RgFontStr(paint, bulletFont, restNumber, s_anTextPos[index][0], s_anTextPos[index][1], s_abOrder[index]);
         if (weaponFont != 0) {
             essence = RgWeaponGetEss(pWepDisp->weapon);
             if (essence != 0) {
-                RgFontStr(paint, weaponFont,
-                          essence->databaseName,
-                          textPositions.xy[index][0], textPositions.xy[index][1], 0);
+                RgFontStr(paint, weaponFont, essence->databaseName, textPositions.xy[index][0],
+                          textPositions.xy[index][1], 0);
             }
         }
     } else if (weaponFont != 0) {
-        RgFontStr(paint, weaponFont, dispWpn1pUnarmedText,
-                  textPositions.xy[index][0], textPositions.xy[index][1], 0);
+        RgFontStr(paint, weaponFont, dispWpn1pUnarmedText, textPositions.xy[index][0], textPositions.xy[index][1], 0);
     }
 }
-
 
 const char dispWpn1pBoardSaPictureName[] = "board_sa.bmp";
 const char dispWpn1pBoardSbPictureName[] = "board_sb.bmp";
@@ -205,8 +187,7 @@ const char dispWpn1pBarDashPictureName[] = "bar_dash.bmp";
  * Creates the paint, fonts, pictures and dash gauge from the battle common data, then
  * initializes the four weapon slots.
  */
-static void _InitDisp(RgDispWpn1P *pDisp)
-{
+static void _InitDisp(RgDispWpn1P *pDisp) {
     RgBattleCommonDataEnv *env;
     RgBxx *dispTexArchive;
     RgGaugeDisp *gaugeDisp;
@@ -243,10 +224,7 @@ static void _InitDisp(RgDispWpn1P *pDisp)
     }
 }
 
-
-
-static void _DestructDisp(RgDispWpn1P *pDisp)
-{
+static void _DestructDisp(RgDispWpn1P *pDisp) {
     unsigned int i;
 
     if (pDisp == 0) {
@@ -259,8 +237,7 @@ static void _DestructDisp(RgDispWpn1P *pDisp)
     }
 }
 
-RgDispWpn1P *CreateRgDispWpn1P(RgBxx *dispTex)
-{
+RgDispWpn1P *CreateRgDispWpn1P(RgBxx *dispTex) {
     RgDispWpn1P *pDisp;
 
     pDisp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgDispWpn1P), dispWpn1pSourcePath, 417);
@@ -268,8 +245,7 @@ RgDispWpn1P *CreateRgDispWpn1P(RgBxx *dispTex)
     return pDisp;
 }
 
-void DisposeRgDispWpn1P(RgDispWpn1P *pDisp)
-{
+void DisposeRgDispWpn1P(RgDispWpn1P *pDisp) {
     if (pDisp == 0) {
         assert_prog(dispWpn1pAssertDispNotNil, dispWpn1pSourcePath, 425);
     }
@@ -277,10 +253,8 @@ void DisposeRgDispWpn1P(RgDispWpn1P *pDisp)
     RgHeapFree(InstanceOfRgHeap(), pDisp, dispWpn1pSourcePath, 427);
 }
 
-
 /* Attaches the robot to the display and binds each of its weapons to a slot. */
-void RgDispWpn1PSetRobot(RgDispWpn1P *pDisp, RgStatus *pRobot)
-{
+void RgDispWpn1PSetRobot(RgDispWpn1P *pDisp, RgStatus *pRobot) {
     unsigned int i;
 
     if (pDisp == 0) {
@@ -294,10 +268,8 @@ void RgDispWpn1PSetRobot(RgDispWpn1P *pDisp, RgStatus *pRobot)
     }
 }
 
-
 /* Advances the dash gauge and each weapon slot by deltaTime. */
-void RgDispWpn1PPassTime(RgDispWpn1P *pDisp, float deltaTime)
-{
+void RgDispWpn1PPassTime(RgDispWpn1P *pDisp, float deltaTime) {
     unsigned int i;
 
     if (pDisp == 0) {
@@ -313,13 +285,11 @@ void RgDispWpn1PPassTime(RgDispWpn1P *pDisp, float deltaTime)
     }
 }
 
-
 /*
  * Draws the HUD for the attached robot: the board pictures, the dash gauge, the speed
  * text and each weapon slot, then flushes the paint.
  */
-void RgDispWpn1PDisp(RgDispWpn1P *pDisp)
-{
+void RgDispWpn1PDisp(RgDispWpn1P *pDisp) {
     unsigned int i;
     XrgPaint2D *paint;
     WepDisp *wep;

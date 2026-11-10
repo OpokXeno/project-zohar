@@ -38,8 +38,7 @@ typedef struct RgBattleInit {
 /* Functions and data used by other translation units. */
 void InitRgBattleInit(RgBattleInit *pInfo);
 void RgBattleInitCopy(RgBattleInit *pDst, RgBattleInit *pSrc);
-int RgBattleInitCreatePlayers(RgBattleInit *pInfo, struct RgPlayer **ppPlayers,
-                              int maxPlayers);
+int RgBattleInitCreatePlayers(RgBattleInit *pInfo, struct RgPlayer **ppPlayers, int maxPlayers);
 RgFileSysData *RgBattleInitCreateBg(RgBattleInit *pInfo, struct RgGeomGroup *pGroup);
 void RgBattleInitDump(RgBattleInit *pDst);
 

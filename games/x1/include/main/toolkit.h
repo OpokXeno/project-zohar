@@ -5,10 +5,10 @@
 #include "main/jni.h"
 
 typedef struct JavaThread {
-    unsigned int : 32; /* +0 */
-    unsigned int : 32; /* +4 */
-    unsigned int : 32; /* +8 */
-    unsigned int : 32; /* +12 */
+    unsigned int : 32;       /* +0 */
+    unsigned int : 32;       /* +4 */
+    unsigned int : 32;       /* +8 */
+    unsigned int : 32;       /* +12 */
     SceneObject java_object; /* +16: written at 0x2f9480 (sw s1,16(v0)) */
 } JavaThread;
 

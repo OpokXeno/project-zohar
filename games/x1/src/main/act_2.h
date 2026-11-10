@@ -15,7 +15,6 @@ typedef struct ActorMoveHeader {
     unsigned short extraJointCount;
 } ActorMoveHeader;
 
-
 static void ACT_updateMotionSub(Actor *actor, int pause);
 int ACT_jointGetMoveElementID(Actor *actor);
 void *ACT_animGetUserData(Actor *actor);

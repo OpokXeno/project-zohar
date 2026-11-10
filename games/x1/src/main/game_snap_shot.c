@@ -96,13 +96,11 @@ static char *snapnameno = snapname + 31;
 static char snapname[40] = "host0:/home/xeno/work/snap/game0000.jpg";
 
 /* Luma, Cb and Cr quality presets, selected by ~quality when the quality argument is negative. */
-static GameSnapShotQuality quality_table[5] = {
-    { { { 100, { 0 } }, { 100, { 0 } }, { 0, { 0 } } }, { 0 } },
-    { { { 90, { 0 } }, { 90, { 0 } }, { 0, { 0 } } }, { 0 } },
-    { { { 75, { 0 } }, { 75, { 0 } }, { 0, { 0 } } }, { 0 } },
-    { { { 50, { 0 } }, { 50, { 0 } }, { 0, { 0 } } }, { 0 } },
-    { { { 30, { 0 } }, { 30, { 0 } }, { 0, { 0 } } }, { 0 } }
-};
+static GameSnapShotQuality quality_table[5] = {{{{100, {0}}, {100, {0}}, {0, {0}}}, {0}},
+                                               {{{90, {0}}, {90, {0}}, {0, {0}}}, {0}},
+                                               {{{75, {0}}, {75, {0}}, {0, {0}}}, {0}},
+                                               {{{50, {0}}, {50, {0}}, {0, {0}}}, {0}},
+                                               {{{30, {0}}, {30, {0}}, {0, {0}}}, {0}}};
 
 /* Points at the file name extension (snapname + 36). */
 static char *snapnamext = snapname + 36;
@@ -116,9 +114,16 @@ short GameMovieFrame = 0;
 static SnapshotDmaPacket TestPrim_0_00366EA0;
 
 /* DMA packet that GameSnapShotSaveThumbnail sends with xglDmaDirectNormal. */
-static SnapshotDmaPacket TestPrim_0_00366EA0 = { .words = { 0x0000000000000000ULL, 0x5100000b00000000ULL, 0xa08b400000008001ULL, 0x000000e53531eeeeULL, 0x0000000000071001ULL, 0x0000000000000047ULL, 0x0000000000000060ULL, 0x0000000000000014ULL, 0x0000000000000000ULL, 0x000000000000004cULL, 0x0000000000000000ULL, 0x0000000000000006ULL, 0x0000008000000080ULL, 0x0000000000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x000071f700006ff8ULL, 0x00000000ffffffffULL, 0x00001c0000002000ULL, 0x0000000000000000ULL, 0x000078f7000077f8ULL, 0x00000000ffffffffULL, 0x0000000000000000ULL, 0x000000000000003fULL } };
+static SnapshotDmaPacket TestPrim_0_00366EA0 = {
+    .words = {0x0000000000000000ULL, 0x5100000b00000000ULL, 0xa08b400000008001ULL, 0x000000e53531eeeeULL,
+              0x0000000000071001ULL, 0x0000000000000047ULL, 0x0000000000000060ULL, 0x0000000000000014ULL,
+              0x0000000000000000ULL, 0x000000000000004cULL, 0x0000000000000000ULL, 0x0000000000000006ULL,
+              0x0000008000000080ULL, 0x0000000000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
+              0x000071f700006ff8ULL, 0x00000000ffffffffULL, 0x00001c0000002000ULL, 0x0000000000000000ULL,
+              0x000078f7000077f8ULL, 0x00000000ffffffffULL, 0x0000000000000000ULL, 0x000000000000003fULL}};
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char snapShotLogFormat[] = "*** SnapShot:%s,%08x ***\n";
 
 const char snapShotQualityFormat[24] = "%d,%d,%d\n";
@@ -131,8 +136,7 @@ int GameSnapShotNumber(int number) {
     return *snapnameno - '0';
 }
 
-void GameSnapShotCheck(void) {
-}
+void GameSnapShotCheck(void) {}
 
 /*
  * Encodes the displayed frame as a JPEG and writes it to snapname. A negative quality selects a
@@ -146,8 +150,7 @@ void GameSnapShotExecute(int quality, int flags) {
     unsigned int source_x;
 
     memset(&params, 0, sizeof(params));
-    buffer_address = ((unsigned int) WorkEnd + SNAPSHOT_CACHE_LINE_SIZE - 1) &
-                     ~(SNAPSHOT_CACHE_LINE_SIZE - 1);
+    buffer_address = ((unsigned int)WorkEnd + SNAPSHOT_CACHE_LINE_SIZE - 1) & ~(SNAPSHOT_CACHE_LINE_SIZE - 1);
     params.output_buffer = buffer_address;
     printf(snapShotLogFormat, snapname, buffer_address);
 
@@ -170,13 +173,12 @@ void GameSnapShotExecute(int quality, int flags) {
         params.quality.cr_quality = 0;
     }
 
-    printf(snapShotQualityFormat, params.quality.luma_quality,
-           params.quality.cb_quality, params.quality.cr_quality);
+    printf(snapShotQualityFormat, params.quality.luma_quality, params.quality.cb_quality, params.quality.cr_quality);
     xglJpegEncode(&params);
 
     {
         int image_descriptor = sceOpen(snapname, SNAPSHOT_OPEN_FLAGS);
-        sceWrite(image_descriptor, (const void *) params.output_buffer, params.output_size);
+        sceWrite(image_descriptor, (const void *)params.output_buffer, params.output_size);
         sceClose(image_descriptor);
     }
 
@@ -277,7 +279,7 @@ int GameSnapShotSave(int quality, unsigned char *image) {
     *(GameSnapShotMetadata *)image = metadata;
     image += SNAPSHOT_METADATA_SIZE;
 
-    thumbnail_size = GameSnapShotSaveThumbnail(SNAPSHOT_THUMBNAIL_QUALITY, (unsigned int) image);
+    thumbnail_size = GameSnapShotSaveThumbnail(SNAPSHOT_THUMBNAIL_QUALITY, (unsigned int)image);
     segment_length = thumbnail_size + SNAPSHOT_METADATA_SIZE + SNAPSHOT_SEGMENT_OVERHEAD;
     header[4] = segment_length >> 8;
     header[5] = segment_length;
@@ -286,7 +288,7 @@ int GameSnapShotSave(int quality, unsigned char *image) {
 
     /* The full frame starts right after the thumbnail, with the same quality rules as GameSnapShotExecute. */
     memset(&params, 0, sizeof(params));
-    params.output_buffer = (unsigned int) image;
+    params.output_buffer = (unsigned int)image;
     display_origin = DrawEnv.display_origin;
     source_x = display_origin & 0x1ff;
     params.source_x = source_x << 5;
@@ -330,8 +332,8 @@ int GameSnapShotSaveFile(int number, const void *data, int size) {
     sceWrite(image_descriptor, data, size);
     sceClose(image_descriptor);
 
-    number = (snapnameno[3] - '0') * 1000 + (snapnameno[2] - '0') * 100 +
-             (snapnameno[1] - '0') * 10 + (snapnameno[0] - '0');
+    number =
+        (snapnameno[3] - '0') * 1000 + (snapnameno[2] - '0') * 100 + (snapnameno[1] - '0') * 10 + (snapnameno[0] - '0');
     if (snapnameno[3] == '9') {
         if (snapnameno[2] == snapnameno[3]) {
             snapnameno[1]++;

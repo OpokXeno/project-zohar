@@ -755,8 +755,7 @@ const char MapModelUdo02Name[16] = "MC_UDO02";
 const char MapModelUdo01Name[24] = "MC_UDO01";
 
 /* Returns the map file directory: the test, check or default path, chosen by UseTestPath. */
-const char *MAP_getPath(void)
-{
+const char *MAP_getPath(void) {
     int test_path = UseTestPath;
 
     if (test_path != MAP_PATH_TEST) {
@@ -772,9 +771,19 @@ const char *MAP_getPath(void)
 }
 
 /* Fade task: sends the fade packet, steps tsk.state down, and clears the callback when the fade ends. */
-static void taskMapChange(void *task)
-{
-    static MapTestPrimData TestPrim = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 0, 0, 81, 1, 128, 0, 0, 0, 64, 171, 144, 238, 238, 49, 53, 5, 0, 0, 0 }, .task_state_word = 274877907044ULL, .unmodeled_28 = { 66, 0, 0, 0, 0, 0, 0, 0, 5, 192, 127, 0, 252, 6, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 1, 48, 7, 0, 0, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0 }, .vif_command_word = 0ULL, .unmodeled_58 = { 6, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 111, 0, 0, 247, 113, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0, 0, 32, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 143, 0, 0, 247, 141, 0, 0, 255, 255, 255, 255, 0, 0, 0, 0 } };
+static void taskMapChange(void *task) {
+    static MapTestPrimData TestPrim = {
+        .unmodeled_00 = {0, 0,   0, 0, 0, 0,  0,   0,   0,   0,   0,  0,  10, 0, 0, 81,
+                         1, 128, 0, 0, 0, 64, 171, 144, 238, 238, 49, 53, 5,  0, 0, 0},
+        .task_state_word = 274877907044ULL,
+        .unmodeled_28 = {66, 0, 0, 0, 0, 0,  0, 0, 5, 192, 127, 0, 252, 6, 0, 0, 8, 0, 0, 0,
+                         0,  0, 0, 0, 1, 48, 7, 0, 0, 0,   0,   0, 71,  0, 0, 0, 0, 0, 0, 0},
+        .vif_command_word = 0ULL,
+        .unmodeled_58 = {6,   0,   0,   0,  0,   0,   0, 0,  128, 0,   0,   0,   128, 0,   0,   0,   128, 0,
+                         0,   0,   128, 0,  0,   0,   0, 0,  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                         0,   0,   0,   0,  248, 111, 0, 0,  247, 113, 0,   0,   255, 255, 255, 255, 0,   0,
+                         0,   0,   0,   32, 0,   0,   0, 28, 0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                         248, 143, 0,   0,  247, 141, 0, 0,  255, 255, 255, 255, 0,   0,   0,   0}};
 
     int command_low = 0x24120000 | ((u32)sRender.packet_offset_units << 5);
 
@@ -790,8 +799,7 @@ static void taskMapChange(void *task)
 }
 
 /* Starts the map change fade, unless the fade countdown is still running. */
-void MapChangeFadeSet(void)
-{
+void MapChangeFadeSet(void) {
     if (GameLoopState.fade_countdown <= 0) {
         xglRenderDrawFlipPk(xglPacketGetCurrent());
         tsk.state = MAP_FADE_START;
@@ -801,9 +809,9 @@ void MapChangeFadeSet(void)
     }
 }
 
-/* Resets the current map: initializes its Undu state and think data, sets its culling map, and makes the render colour white. */
-void MapReset(void)
-{
+/* Resets the current map: initializes its Undu state and think data, sets its culling map, and makes the render colour
+ * white. */
+void MapReset(void) {
     UnduInit(GameLoopState.map_resource->undu_state);
     GameLoopState.map_flags |= 0x80;
     GameLoopState.render_flags |= 0x30;
@@ -822,8 +830,7 @@ void MapReset(void)
  * Switches to the loaded map resource map_id and places the player at the
  * locator of entrance_id. Ids below 1000 start the change fade first.
  */
-void MapChangeResource(int map_id, int entrance_id)
-{
+void MapChangeResource(int map_id, int entrance_id) {
     if (GameResource[map_id].state == RES_TYPE_MAP) {
         GameLoopState.map_no = GameResource[map_id].handle;
         GameLoopState.map_resource = (MapResource *)GameResource[map_id].address;
@@ -850,15 +857,13 @@ void MapChangeResource(int map_id, int entrance_id)
 }
 
 /* Starts the change fade, then loads map_id. */
-void MapChange(int map_id)
-{
+void MapChange(int map_id) {
     MapChangeFadeSet();
     MapChange2(map_id);
 }
 
 /* Loads map_id through the resource table and resets the map. Ids at or above MAP_ID_LIMIT are ignored. */
-void MapChange2(int map_id)
-{
+void MapChange2(int map_id) {
     if ((unsigned int)map_id < MAP_ID_LIMIT) {
         GameLoopState.map_resource = RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MAP, map_id, 0);
         GameLoopState.map_no = map_id;
@@ -866,9 +871,9 @@ void MapChange2(int map_id)
     }
 }
 
-/* Returns the name of map_no, or of the current map when map_no is negative. Returns null when the table has no entry. */
-char *MapGetName(int map_no)
-{
+/* Returns the name of map_no, or of the current map when map_no is negative. Returns null when the table has no entry.
+ */
+char *MapGetName(int map_no) {
     int table_index;
     int entry_count;
     char *map_name;
@@ -887,9 +892,9 @@ char *MapGetName(int map_no)
     return map_name;
 }
 
-/* Draws the current map: in draw mode 2 clears one render flag, then sets light, colour and texture and submits its culling model. */
-void MapDraw(void)
-{
+/* Draws the current map: in draw mode 2 clears one render flag, then sets light, colour and texture and submits its
+ * culling model. */
+void MapDraw(void) {
     MapResource *resource = GameLoopState.map_resource;
 
     if (GameLoopState.map_draw_mode == 2 && (GameLoopState.render_flags & 0x20) != 0) {
@@ -921,15 +926,14 @@ void MapDraw(void)
     }
 }
 
-int MapGetNo(void)
-{
+int MapGetNo(void) {
     return GameLoopState.map_no;
 }
 
-void MapInit(void)
-{
+void MapInit(void) {
     UseTestPath = 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-MapTaskState tsk = { { 0 }, 0, { 0, 0, 0 } };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+MapTaskState tsk = {{0}, 0, {0, 0, 0}};

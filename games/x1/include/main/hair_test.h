@@ -4,5 +4,4 @@
 #include "shared.h"
 #include "main/xgl_2.h"
 
-
 #endif /* INCLUDE_MAIN_HAIR_TEST_H */

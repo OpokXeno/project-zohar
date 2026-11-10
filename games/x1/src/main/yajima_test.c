@@ -219,15 +219,15 @@ enum YajimaMenuAction {
 
 /* JP: ロード　ファイル確認中
  * EN: Load: Checking file */
-#define MC_TEXT_LOAD_CHECKING \
-    "\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB" \
+#define MC_TEXT_LOAD_CHECKING                                                                                          \
+    "\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB"                                                 \
     "\xB3\xCE\xC7\xA7\xC3\xE6"
 
 /* JP: ロード　ファイルがありません\n\nＯ：戻る
  * EN: Load: No file found\n\nO: Return */
-#define MC_TEXT_LOAD_NO_FILE \
-    "\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB" \
-    "\xA4\xAC\xA4\xA2\xA4\xEA\xA4\xDE\xA4\xBB\xA4\xF3\n\n\xA3\xCF\xA1" \
+#define MC_TEXT_LOAD_NO_FILE                                                                                           \
+    "\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB"                                                 \
+    "\xA4\xAC\xA4\xA2\xA4\xEA\xA4\xDE\xA4\xBB\xA4\xF3\n\n\xA3\xCF\xA1"                                                 \
     "\xA7\xCC\xE1\xA4\xEB"
 
 /* JP: ファイル番号 %2d/99
@@ -244,20 +244,20 @@ enum YajimaMenuAction {
 
 /* JP: ロード　ファイル%d読み込み中
  * EN: Load: Reading file %d */
-#define MC_TEXT_LOAD_READING \
-    "\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB" \
+#define MC_TEXT_LOAD_READING                                                                                           \
+    "\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB"                                                 \
     "%d\xC6\xC9\xA4\xDF\xB9\xFE\xA4\xDF\xC3\xE6"
 
 /* JP: セーブ　空き容量：確認中
  * EN: Save: Checking free space */
-#define MC_TEXT_SAVE_CHECKING_FREE \
-    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xB6\xF5\xA4\xAD\xCD\xC6\xCE\xCC" \
+#define MC_TEXT_SAVE_CHECKING_FREE                                                                                     \
+    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xB6\xF5\xA4\xAD\xCD\xC6\xCE\xCC"                                                 \
     "\xA1\xA7\xB3\xCE\xC7\xA7\xC3\xE6"
 
 /* JP: セーブ　空き容量：%5dKbyte
  * EN: Save: Free space: %5dKbyte */
-#define MC_TEXT_SAVE_FREE \
-    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xB6\xF5\xA4\xAD\xCD\xC6\xCE\xCC" \
+#define MC_TEXT_SAVE_FREE                                                                                              \
+    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xB6\xF5\xA4\xAD\xCD\xC6\xCE\xCC"                                                 \
     "\xA1\xA7%5dKbyte"
 
 /* JP: ファイル番号 %2d
@@ -266,21 +266,21 @@ enum YajimaMenuAction {
 
 /* JP: 新規作成します\n\nＯ：はい　　Ｘ：いいえ
  * EN: Create a new file\n\nO: Yes    X: No */
-#define MC_TEXT_CREATE_CONFIRM \
-    "\xBF\xB7\xB5\xAC\xBA\xEE\xC0\xAE\xA4\xB7\xA4\xDE\xA4\xB9\n\n\xA3" \
-    "\xCF\xA1\xA7\xA4\xCF\xA4\xA4\xA1\xA1\xA1\xA1\xA3\xD8\xA1\xA7\xA4" \
+#define MC_TEXT_CREATE_CONFIRM                                                                                         \
+    "\xBF\xB7\xB5\xAC\xBA\xEE\xC0\xAE\xA4\xB7\xA4\xDE\xA4\xB9\n\n\xA3"                                                 \
+    "\xCF\xA1\xA7\xA4\xCF\xA4\xA4\xA1\xA1\xA1\xA1\xA3\xD8\xA1\xA7\xA4"                                                 \
     "\xA4\xA4\xA4\xA4\xA8"
 
 /* JP: セーブ　新規作成中
  * EN: Save: Creating a new file */
-#define MC_TEXT_SAVE_CREATING \
-    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xBF\xB7\xB5\xAC\xBA\xEE\xC0\xAE" \
+#define MC_TEXT_SAVE_CREATING                                                                                          \
+    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xBF\xB7\xB5\xAC\xBA\xEE\xC0\xAE"                                                 \
     "\xC3\xE6"
 
 /* JP: セーブ　ファイル%d確認中
  * EN: Save: Checking file %d */
-#define MC_TEXT_SAVE_CHECKING_FILE \
-    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB" \
+#define MC_TEXT_SAVE_CHECKING_FILE                                                                                     \
+    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB"                                                 \
     "%d\xB3\xCE\xC7\xA7\xC3\xE6"
 
 /* JP: セーブ　ファイル%d
@@ -289,65 +289,65 @@ enum YajimaMenuAction {
 
 /* JP: 上書きしてよろしいですか？\n\nＯ：はい　　Ｘ：いいえ
  * EN: Overwrite the file?\n\nO: Yes    X: No */
-#define MC_TEXT_OVERWRITE_CONFIRM \
-    "\xBE\xE5\xBD\xF1\xA4\xAD\xA4\xB7\xA4\xC6\xA4\xE8\xA4\xED\xA4\xB7" \
-    "\xA4\xA4\xA4\xC7\xA4\xB9\xA4\xAB\xA1\xA9\n\n\xA3\xCF\xA1\xA7\xA4" \
-    "\xCF\xA4\xA4\xA1\xA1\xA1\xA1\xA3\xD8\xA1\xA7\xA4\xA4\xA4\xA4\xA4" \
+#define MC_TEXT_OVERWRITE_CONFIRM                                                                                      \
+    "\xBE\xE5\xBD\xF1\xA4\xAD\xA4\xB7\xA4\xC6\xA4\xE8\xA4\xED\xA4\xB7"                                                 \
+    "\xA4\xA4\xA4\xC7\xA4\xB9\xA4\xAB\xA1\xA9\n\n\xA3\xCF\xA1\xA7\xA4"                                                 \
+    "\xCF\xA4\xA4\xA1\xA1\xA1\xA1\xA3\xD8\xA1\xA7\xA4\xA4\xA4\xA4\xA4"                                                 \
     "\xA8"
 
 /* JP: セーブ　ファイル%d書き込み中
  * EN: Save: Writing file %d */
-#define MC_TEXT_SAVE_WRITING \
-    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB" \
+#define MC_TEXT_SAVE_WRITING                                                                                           \
+    "\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB"                                                 \
     "%d\xBD\xF1\xA4\xAD\xB9\xFE\xA4\xDF\xC3\xE6"
 
 /* JP: フォーマットしてよろしいですか？\n\nＯ：はい　　×：いいえ
  * EN: Format?\n\nO: Yes    Cross: No */
-#define MC_TEXT_FORMAT_CONFIRM \
-    "\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8\xA4\xB7\xA4\xC6" \
-    "\xA4\xE8\xA4\xED\xA4\xB7\xA4\xA4\xA4\xC7\xA4\xB9\xA4\xAB\xA1\xA9" \
-    "\n\n\xA3\xCF\xA1\xA7\xA4\xCF\xA4\xA4\xA1\xA1\xA1\xA1\xA1\xDF\xA1" \
+#define MC_TEXT_FORMAT_CONFIRM                                                                                         \
+    "\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8\xA4\xB7\xA4\xC6"                                                 \
+    "\xA4\xE8\xA4\xED\xA4\xB7\xA4\xA4\xA4\xC7\xA4\xB9\xA4\xAB\xA1\xA9"                                                 \
+    "\n\n\xA3\xCF\xA1\xA7\xA4\xCF\xA4\xA4\xA1\xA1\xA1\xA1\xA1\xDF\xA1"                                                 \
     "\xA7\xA4\xA4\xA4\xA4\xA4\xA8"
 
 /* JP: フォーマット中・・・
  * EN: Formatting... */
-#define MC_TEXT_FORMATTING \
-    "\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8\xC3\xE6\xA1\xA6" \
+#define MC_TEXT_FORMATTING                                                                                             \
+    "\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8\xC3\xE6\xA1\xA6"                                                 \
     "\xA1\xA6\xA1\xA6"
 
 /* JP: フォーマットが終了しました\n\nＯ：戻る
  * EN: Formatting complete\n\nO: Return */
-#define MC_TEXT_FORMAT_DONE \
-    "\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8\xA4\xAC\xBD\xAA" \
-    "\xCE\xBB\xA4\xB7\xA4\xDE\xA4\xB7\xA4\xBF\n\n\xA3\xCF\xA1\xA7\xCC" \
+#define MC_TEXT_FORMAT_DONE                                                                                            \
+    "\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8\xA4\xAC\xBD\xAA"                                                 \
+    "\xCE\xBB\xA4\xB7\xA4\xDE\xA4\xB7\xA4\xBF\n\n\xA3\xCF\xA1\xA7\xCC"                                                 \
     "\xE1\xA4\xEB"
 
 /* JP: アンフォーマットしてよろしいですか？\n\nＯ：はい　　×：いいえ
  * EN: Unformat?\n\nO: Yes    Cross: No */
-#define MC_TEXT_UNFORMAT_CONFIRM \
-    "\xA5\xA2\xA5\xF3\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8" \
-    "\xA4\xB7\xA4\xC6\xA4\xE8\xA4\xED\xA4\xB7\xA4\xA4\xA4\xC7\xA4\xB9" \
-    "\xA4\xAB\xA1\xA9\n\n\xA3\xCF\xA1\xA7\xA4\xCF\xA4\xA4\xA1\xA1\xA1" \
+#define MC_TEXT_UNFORMAT_CONFIRM                                                                                       \
+    "\xA5\xA2\xA5\xF3\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8"                                                 \
+    "\xA4\xB7\xA4\xC6\xA4\xE8\xA4\xED\xA4\xB7\xA4\xA4\xA4\xC7\xA4\xB9"                                                 \
+    "\xA4\xAB\xA1\xA9\n\n\xA3\xCF\xA1\xA7\xA4\xCF\xA4\xA4\xA1\xA1\xA1"                                                 \
     "\xA1\xA1\xDF\xA1\xA7\xA4\xA4\xA4\xA4\xA4\xA8"
 
 /* JP: アンフォーマット中・・・
  * EN: Unformatting... */
-#define MC_TEXT_UNFORMATTING \
-    "\xA5\xA2\xA5\xF3\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8" \
+#define MC_TEXT_UNFORMATTING                                                                                           \
+    "\xA5\xA2\xA5\xF3\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8"                                                 \
     "\xC3\xE6\xA1\xA6\xA1\xA6\xA1\xA6"
 
 /* JP: アンフォーマットが終了しました\n\nＯ：戻る
  * EN: Unformatting complete\n\nO: Return */
-#define MC_TEXT_UNFORMAT_DONE \
-    "\xA5\xA2\xA5\xF3\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8" \
-    "\xA4\xAC\xBD\xAA\xCE\xBB\xA4\xB7\xA4\xDE\xA4\xB7\xA4\xBF\n\n\xA3" \
+#define MC_TEXT_UNFORMAT_DONE                                                                                          \
+    "\xA5\xA2\xA5\xF3\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8"                                                 \
+    "\xA4\xAC\xBD\xAA\xCE\xBB\xA4\xB7\xA4\xDE\xA4\xB7\xA4\xBF\n\n\xA3"                                                 \
     "\xCF\xA1\xA7\xCC\xE1\xA4\xEB"
 
 /* JP: ＨＤＤロード　ファイルがありません\n\nＯ：戻る
  * EN: HDD load: No file found\n\nO: Return */
-#define MC_TEXT_HDD_LOAD_NO_FILE \
-    "\xA3\xC8\xA3\xC4\xA3\xC4\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5" \
-    "\xA5\xA1\xA5\xA4\xA5\xEB\xA4\xAC\xA4\xA2\xA4\xEA\xA4\xDE\xA4\xBB" \
+#define MC_TEXT_HDD_LOAD_NO_FILE                                                                                       \
+    "\xA3\xC8\xA3\xC4\xA3\xC4\xA5\xED\xA1\xBC\xA5\xC9\xA1\xA1\xA5\xD5"                                                 \
+    "\xA5\xA1\xA5\xA4\xA5\xEB\xA4\xAC\xA4\xA2\xA4\xEA\xA4\xDE\xA4\xBB"                                                 \
     "\xA4\xF3\n\n\xA3\xCF\xA1\xA7\xCC\xE1\xA4\xEB"
 
 /* JP: ＨＤＤロード
@@ -356,8 +356,8 @@ enum YajimaMenuAction {
 
 /* JP: ＨＤＤセーブ　空き容量：%5dKbyte
  * EN: HDD save: Free space: %5dKbyte */
-#define MC_TEXT_HDD_SAVE_FREE \
-    "\xA3\xC8\xA3\xC4\xA3\xC4\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xB6\xF5" \
+#define MC_TEXT_HDD_SAVE_FREE                                                                                          \
+    "\xA3\xC8\xA3\xC4\xA3\xC4\xA5\xBB\xA1\xBC\xA5\xD6\xA1\xA1\xB6\xF5"                                                 \
     "\xA4\xAD\xCD\xC6\xCE\xCC\xA1\xA7%5dKbyte"
 
 /* JP: ロード
@@ -689,17 +689,16 @@ extern const char resource10OpName[8];
 extern int printf(const char *format, ...);
 extern int sceFormat(char *device, const char *block_device, void *argument, int argument_size);
 
-extern int sceDevctl(const char *device, int command, const void *input,
-                     unsigned int input_size, void *output, unsigned int output_size);
+extern int sceDevctl(const char *device, int command, const void *input, unsigned int input_size, void *output,
+                     unsigned int output_size);
 
 extern int sceOpen(const char *path, int flags, ...);
 extern int sceClose(int descriptor);
 
-extern int sceIoctl2(int handle, int command, const void *input, unsigned int input_size,
-                     void *output, unsigned int output_size);
+extern int sceIoctl2(int handle, int command, const void *input, unsigned int input_size, void *output,
+                     unsigned int output_size);
 
-extern int sceMount(char *mount_point, const char *device, int flags,
-                    void *payload, unsigned int payload_length);
+extern int sceMount(char *mount_point, const char *device, int flags, void *payload, unsigned int payload_length);
 
 extern int sceUmount(const char *path);
 extern int sceMkdir(const char *path, int mode);
@@ -726,13 +725,13 @@ extern int sceRead(int descriptor, void *buffer, int bytes);
 extern void *memcpy(void *destination, const void *source, unsigned int size);
 extern int sceGsSyncPath(int mode, unsigned int timeout);
 
-extern void sceGsSetDefLoadImage(void *image, short address, short width, short psm, short x,
-                                 short y, short w, short h);
+extern void sceGsSetDefLoadImage(void *image, short address, short width, short psm, short x, short y, short w,
+                                 short h);
 
 extern int sceGsExecLoadImage(void *image, void *source);
 
-extern int sceGsSetDefStoreImage(void *image, short address, short width, short psm, short x,
-                                 short y, short w, short h);
+extern int sceGsSetDefStoreImage(void *image, short address, short width, short psm, short x, short y, short w,
+                                 short h);
 
 extern int sceGsExecStoreImage(void *image, void *destination);
 extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
@@ -775,8 +774,12 @@ const char scenarioTextPath[32] = "data\\yajima\\scenario.txt";
 const char nisuiHostPath[16] = "host0:nisui.txt";
 
 /* JP: 縮小文字のテストっす拡大菩薩魔法嵐闘\n\n菩薩魔法嵐闘\n改行テスト
- * EN: Small character test; enlarge; bodhisattva, magic, storm, battle\n\nbodhisattva, magic, storm, battle\nLine break test */
-const char smallCharacterTestText[80] = "\r\003\022\014\014\275\314\276\256\312\270\273\372\244\316\245\306\245\271\245\310\244\303\244\271\022  \263\310\302\347\022\014\014\312\356\273\247\313\342\313\241\315\362\306\256\022\n\n\312\356\273\247\313\342\313\241\315\362\306\256\n\262\376\271\324\245\306\245\271\245\310";
+ * EN: Small character test; enlarge; bodhisattva, magic, storm, battle\n\nbodhisattva, magic, storm, battle\nLine break
+ * test */
+const char smallCharacterTestText[80] =
+    "\r\003\022\014\014\275\314\276\256\312\270\273\372\244\316\245\306\245\271\245\310\244\303\244\271\022  "
+    "\263\310\302\347\022\014\014\312\356\273\247\313\342\313\241\315\362\306\256\022\n\n\312\356\273\247\313\342\313"
+    "\241\315\362\306\256\n\262\376\271\324\245\306\245\271\245\310";
 
 /* JP: テスト（０）
  * EN: Test (0) */
@@ -788,7 +791,8 @@ const char test001Text[16] = "\r\001\245\306\245\271\245\310\241\312\243\261\241
 
 /* JP: ええと──　ああ　マークⅡ㌢
  * EN: Um... ah... mark II, centi */
-const char hesitationText[32] = "\244\250\244\250\244\310\250\241\250\241\241\241\244\242\244\242\241\241\245\336\241\274\245\257\255\266\255\302";
+const char hesitationText[32] =
+    "\244\250\244\250\244\310\250\241\250\241\241\241\244\242\244\242\241\241\245\336\241\274\245\257\255\266\255\302";
 
 /* Text: {reset}{effect 2}{line height 12}{char width 8} */
 const char fontTestEffectControl[16] = "\013\r\002\025\002\001\014\025\002\002\010";
@@ -811,9 +815,21 @@ const char movie3050C1_9Name[16] = "3050C1_9";
 
 const char prologueMovieName[16] = "prologue";
 
-/* JP: ムービープレーヤー\n\n\n%s\n\n上下で選択。\n\n○ボタンを押すと黒画面で待機します。\n\nその状態でさらに○ボタンで再生開始。\n\n再生中はゲーム中と同じ操作が可能。\n\n再生が終了するとまた黒画面で待機。\n\nそこで○ボタンを押すとこの画面に戻ります。
- * EN: Movie player\n\n\n%s\n\nUse up/down to select.\n\nPress the circle button to wait on a black screen.\n\nPress the circle button again to start playback.\n\nThe usual in-game controls are available during playback.\n\nAfter playback ends, wait on a black screen again.\n\nPress the circle button there to return to this screen. */
-const char moviePlaybackHelpText[240] = "\013\025\002\001\010\245\340\241\274\245\323\241\274\245\327\245\354\241\274\245\344\241\274\n\n\n%s\n\n\276\345\262\274\244\307\301\252\302\362\241\243\n\n\241\373\245\334\245\277\245\363\244\362\262\241\244\271\244\310\271\365\262\350\314\314\244\307\302\324\265\241\244\267\244\336\244\271\241\243\n\n\244\275\244\316\276\365\302\326\244\307\244\265\244\351\244\313\241\373\245\334\245\277\245\363\244\307\272\306\300\270\263\253\273\317\241\243\n\n\272\306\300\270\303\346\244\317\245\262\241\274\245\340\303\346\244\310\306\261\244\270\301\340\272\356\244\254\262\304\307\275\241\243\n\n\272\306\300\270\244\254\275\252\316\273\244\271\244\353\244\310\244\336\244\277\271\365\262\350\314\314\244\307\302\324\265\241\241\243\n\n\244\275\244\263\244\307\241\373\245\334\245\277\245\363\244\362\262\241\244\271\244\310\244\263\244\316\262\350\314\314\244\313\314\341\244\352\244\336\244\271\241\243";
+/* JP:
+ * ムービープレーヤー\n\n\n%s\n\n上下で選択。\n\n○ボタンを押すと黒画面で待機します。\n\nその状態でさらに○ボタンで再生開始。\n\n再生中はゲーム中と同じ操作が可能。\n\n再生が終了するとまた黒画面で待機。\n\nそこで○ボタンを押すとこの画面に戻ります。
+ * EN: Movie player\n\n\n%s\n\nUse up/down to select.\n\nPress the circle button to wait on a black screen.\n\nPress the
+ * circle button again to start playback.\n\nThe usual in-game controls are available during playback.\n\nAfter playback
+ * ends, wait on a black screen again.\n\nPress the circle button there to return to this screen. */
+const char moviePlaybackHelpText[240] =
+    "\013\025\002\001\010\245\340\241\274\245\323\241\274\245\327\245\354\241\274\245\344\241\274\n\n\n%"
+    "s\n\n\276\345\262\274\244\307\301\252\302\362\241\243\n\n\241\373\245\334\245\277\245\363\244\362\262\241\244\271"
+    "\244\310\271\365\262\350\314\314\244\307\302\324\265\241\244\267\244\336\244\271\241\243\n\n\244\275\244\316\276"
+    "\365\302\326\244\307\244\265\244\351\244\313\241\373\245\334\245\277\245\363\244\307\272\306\300\270\263\253\273"
+    "\317\241\243\n\n\272\306\300\270\303\346\244\317\245\262\241\274\245\340\303\346\244\310\306\261\244\270\301\340"
+    "\272\356\244\254\262\304\307\275\241\243\n\n\272\306\300\270\244\254\275\252\316\273\244\271\244\353\244\310\244"
+    "\336\244\277\271\365\262\350\314\314\244\307\302\324\265\241\241\243\n\n\244\275\244\263\244\307\241\373\245\334"
+    "\245\277\245\363\244\362\262\241\244\271\244\310\244\263\244\316\262\350\314\314\244\313\314\341\244\352\244\336"
+    "\244\271\241\243";
 
 const char movieFilePathFormat[24] = "data\\movie\\mpeg2\\%s.pss";
 
@@ -984,11 +1000,17 @@ static char test_25[26];
 
 static UmlDispVertex TestEnv_42[6];
 
-static char * name_43[MOVIE_NAME_COUNT];
+static char *name_43[MOVIE_NAME_COUNT];
 
 static unsigned char TestEnv_0_0036A030[0x90] = {
-    0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x8B, 0x80, 0xEE, 0x1E, 0x53, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0xB8, 0x42, 0xA9, 0x06, 0x00, 0x07, 0x20, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7A, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x8A, 0x00, 0x00, 0x00, 0x88, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00
-};
+    0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x8B, 0x80, 0xEE, 0x1E, 0x53, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0xB8, 0x42, 0xA9, 0x06, 0x00,
+    0x07, 0x20, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
+    0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7A, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x8A, 0x00, 0x00, 0x00, 0x88, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00};
 
 /* JP: アルファ
  * EN: Alpha */
@@ -1004,7 +1026,8 @@ static char test_5[16] = "\r\003\016\001\001\000\000\000\261\357\244\311\244\352
 
 /* JP: ルビのテストヴＡＢＣ０１２
  * EN: Ruby annotation test: vu ABC012 */
-static char test1_6[33] = "\r\003\030\001\245\353\245\323\244\316\245\306\245\271\245\310\245\364\243\301\243\302\243\303\243\260\243\261\243\262\030";
+static char test1_6[33] = "\r\003\030\001\245\353\245\323\244\316\245\306\245\271\245\310\245\364\243\301\243\302\243"
+                          "\303\243\260\243\261\243\262\030";
 
 /* JP: 漢字との対比
  * EN: Comparison with kanji */
@@ -1017,29 +1040,36 @@ static char test_10[13] = "\r\000\016\000\000\000\000\000\017D\000\200";
  * EN: Character test */
 static unsigned char txt_11[15] = "\001\200\005\000\312\270\273\372\245\306\245\271\245\310";
 
-static unsigned char xy3_12[12] = { 5, 0, 1, 0, 0, 1, 1, 1, 2, 1, 1, 2 };
+static unsigned char xy3_12[12] = {5, 0, 1, 0, 0, 1, 1, 1, 2, 1, 1, 2};
 
-static unsigned char xy5_13[28] = { 13, 0, 2, 0, 1, 1, 2, 1, 3, 1, 0, 2, 1, 2, 2, 2, 3, 2, 4, 2, 1, 3, 2, 3, 3, 3, 2, 4 };
+static unsigned char xy5_13[28] = {13, 0, 2, 0, 1, 1, 2, 1, 3, 1, 0, 2, 1, 2, 2, 2, 3, 2, 4, 2, 1, 3, 2, 3, 3, 3, 2, 4};
 
-static unsigned char xy7_14[52] = { 25, 0, 3, 0, 2, 1, 3, 1, 4, 1, 1, 2, 2, 2, 3, 2, 4, 2, 5, 2, 0, 3, 1, 3, 2, 3, 3, 3, 4, 3, 5, 3, 6, 3, 1, 4, 2, 4, 3, 4, 4, 4, 5, 4, 2, 5, 3, 5, 4, 5, 3, 6 };
+static unsigned char xy7_14[52] = {25, 0, 3, 0, 2, 1, 3, 1, 4, 1, 1, 2, 2, 2, 3, 2, 4, 2, 5, 2, 0, 3, 1, 3, 2, 3,
+                                   3,  3, 4, 3, 5, 3, 6, 3, 1, 4, 2, 4, 3, 4, 4, 4, 5, 4, 2, 5, 3, 5, 4, 5, 3, 6};
 
-static unsigned char xy9_15[84] = { 41, 0, 4, 0, 3, 1, 4, 1, 5, 1, 2, 2, 3, 2, 4, 2, 5, 2, 6, 2, 1, 3, 2, 3, 3, 3, 4, 3, 5, 3, 6, 3, 7, 3, 0, 4, 1, 4, 2, 4, 3, 4, 4, 4, 5, 4, 6, 4, 7, 4, 8, 4, 1, 5, 2, 5, 3, 5, 4, 5, 5, 5, 6, 5, 7, 5, 2, 6, 3, 6, 4, 6, 5, 6, 6, 6, 3, 7, 4, 7, 5, 7, 4, 8 };
+static unsigned char xy9_15[84] = {41, 0, 4, 0, 3, 1, 4, 1, 5, 1, 2, 2, 3, 2, 4, 2, 5, 2, 6, 2, 1, 3, 2, 3, 3, 3, 4, 3,
+                                   5,  3, 6, 3, 7, 3, 0, 4, 1, 4, 2, 4, 3, 4, 4, 4, 5, 4, 6, 4, 7, 4, 8, 4, 1, 5, 2, 5,
+                                   3,  5, 4, 5, 5, 5, 6, 5, 7, 5, 2, 6, 3, 6, 4, 6, 5, 6, 6, 6, 3, 7, 4, 7, 5, 7, 4, 8};
 
 /* JP: Ｎｏｒｍａｌ．０１２３
  * EN: Normal.0123 */
-static char test_16[25] = "\031\000\243\316\243\357\243\362\243\355\243\341\243\354\241\245\243\260\243\261\243\262\243\263";
+static char test_16[25] =
+    "\031\000\243\316\243\357\243\362\243\355\243\341\243\354\241\245\243\260\243\261\243\262\243\263";
 
 /* JP: Ｐｒｏｐｏｒｔｉｏｎａｌ．０１２３АВЕ
  * EN: Proportional.0123ABE */
-static char test_17[43] = "\031\001\243\320\243\362\243\357\243\360\243\357\243\362\243\364\243\351\243\357\243\356\243\341\243\354\241\245\243\260\243\261\243\262\243\263\247\241\247\243\247\246";
+static char test_17[43] = "\031\001\243\320\243\362\243\357\243\360\243\357\243\362\243\364\243\351\243\357\243\356\243"
+                          "\341\243\354\241\245\243\260\243\261\243\262\243\263\247\241\247\243\247\246";
 
 /* JP: テストテスト漢字テスト漢字
  * EN: Test; test kanji; test kanji */
-static char test_18[40] = "\r\000\245\306\245\271\245\310\r\004\245\306\245\271\245\310\264\301\273\372\r\003\016\001\001\200\200\200\245\306\245\271\245\310\264\301\273\372\013";
+static char test_18[40] = "\r\000\245\306\245\271\245\310\r\004\245\306\245\271\245\310\264\301\273\372\r\003\016\001"
+                          "\001\200\200\200\245\306\245\271\245\310\264\301\273\372\013";
 
 /* JP: ωАБВЯабвя─│┌╂\xAD\xA1\xAD\xA2
  * EN: Glyph test: Greek, Cyrillic and box-drawing characters */
-static char test_19[31] = "\246\330\247\241\247\242\247\243\247\301\247\321\247\322\247\323\247\361\250\241\250\242\250\243\250\300\255\241\255\242";
+static char test_19[31] = "\246\330\247\241\247\242\247\243\247\301\247\321\247\322\247\323\247\361\250\241\250\242\250"
+                          "\243\250\300\255\241\255\242";
 
 /* Text: {effect 3}{effect params}{color #808080} */
 static char init_20[13] = "\r\003\016\002\002\030\030\030\014\200\200\200";
@@ -1084,14 +1114,12 @@ static char test06_32[51] = "\031\002#60#61#62#63#64#65#66#67#68#69#6a#6b#6c#6d#
 /* Text: {style 2}#70#71#72#73#74#75#76#77#78#79#7a#7b#7c#7d#7e#7f###00 */
 static char test07_33[56] = "\031\002#70#71#72#73#74#75#76#77#78#79#7a#7b#7c#7d#7e#7f###00";
 
-static TestLineVertex TestEnv_34[6] = {
-    { 0, 0, { 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x51 } },
-    { 32769, 1073823744, { 0x1E, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
-    { 458752, 0, { 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
-    { 192, 128, { 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00 } },
-    { 0, 0, { 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00 } },
-    { 0, 0, { 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00 } }
-};
+static TestLineVertex TestEnv_34[6] = {{0, 0, {0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x51}},
+                                       {32769, 1073823744, {0x1E, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+                                       {458752, 0, {0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
+                                       {192, 128, {0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00}},
+                                       {0, 0, {0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00}},
+                                       {0, 0, {0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00}}};
 
 /* Text: {style 3}Proportional font auto linefeed test\n */
 static char test0_37[40] = "\031\003Proportional font auto linefeed test\n";
@@ -1108,49 +1136,70 @@ static char test3_40[36] = "\031\003@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_\n";
 /* Text: {style 3}`abcdefghijklmnopqrstuvwxyz{|}~\n */
 static char test4_41[35] = "\031\003`abcdefghijklmnopqrstuvwxyz{|}~\n";
 
-static UmlDispVertex TestEnv_42[6] __attribute__((aligned(16))) = { { .x = 32769, .y = 1342390272, .z = 348654, .w = 0 }, { .x = 458752, .y = 0, .z = 71, .w = 0 }, { .x = 68, .y = 0, .z = 66, .w = 0 }, { .x = 0, .y = 0, .z = 0, .w = 0 }, { .x = 0, .y = 0, .z = 0, .w = 0 }, { .x = 0, .y = 0, .z = 0, .w = 0 } };
+static UmlDispVertex TestEnv_42[6] __attribute__((aligned(16))) = {{.x = 32769, .y = 1342390272, .z = 348654, .w = 0},
+                                                                   {.x = 458752, .y = 0, .z = 71, .w = 0},
+                                                                   {.x = 68, .y = 0, .z = 66, .w = 0},
+                                                                   {.x = 0, .y = 0, .z = 0, .w = 0},
+                                                                   {.x = 0, .y = 0, .z = 0, .w = 0},
+                                                                   {.x = 0, .y = 0, .z = 0, .w = 0}};
 
-static char * name_43[MOVIE_NAME_COUNT] = { (char *)prologueMovieName, (char *)resource10OpName, (char *)resource1001AltName, (char *)resource10B01AltName, (char *)resource1003B2Name, (char *)resource1004AltName, (char *)resource1005Name, (char *)resource1006Name, (char *)resource1008AltName, (char *)resource1010AltName, (char *)resource1011AltName, (char *)resource1017Name, (char *)resource1019AltName, (char *)resource1020AltName, (char *)resource1022Name, (char *)resource1028Name, (char *)resource1032Name, (char *)resource1033Name, (char *)resource1035Name, (char *)resource1038BName, (char *)movie1039Name, (char *)movie1039BName, (char *)movie1040Name, (char *)movie1041_1Name, (char *)movie1043_1Name, (char *)movie1044BName, (char *)movie2000_1Name, (char *)movie2001A_1Name, (char *)movie2002B_1Name, (char *)movie2004C_1Name, (char *)movie2004D_2Name, (char *)movie2006_1Name, (char *)movie2007Name, (char *)movie2007BName, (char *)movie2007C_1Name, (char *)movie2007C_2Name, (char *)movie2010Name, (char *)movie2012BName, (char *)movie2015Name, (char *)movie2017Name, (char *)movie2018Name, (char *)movie2031_1Name, (char *)movie2031_2Name, (char *)movie2032Name, (char *)movie2033AName, (char *)movie2033BName, (char *)movie2034Name, (char *)movie2044AName, (char *)movie2046Name, (char *)movie2048Name, (char *)movie2051Name, (char *)movie2053Name, (char *)movie2055Name, (char *)movie2056AName, (char *)movie2057Name, (char *)movie2058AName, (char *)movie2064_1Name, (char *)movie2064_2Name, (char *)movie3000Name, (char *)movie3003AName, (char *)movie3003EName, (char *)movie3007Name, (char *)movie3008AName, (char *)movie3008BName, (char *)movie3009DName, (char *)movie3010Name, (char *)movie3011Name, (char *)movie3014_1Name, (char *)movie3015Name, (char *)movie3016_1Name, (char *)movie3017_1Name, (char *)movie3020Name, (char *)movie3021_1Name, (char *)movie3022Name, (char *)movie3026AName, (char *)movie3027_1Name, (char *)movie3028BName, (char *)movie3035Name, (char *)movie3036IName, (char *)movie3037Name, (char *)movie3039AName, (char *)movie3039B_1Name, (char *)movie3039CName, (char *)movie3040Name, (char *)movie3042Name, (char *)movie3045Name, (char *)movie3046AName, (char *)movie3046BName, (char *)movie3047BName, (char *)movie3047CName, (char *)movie3047DName, (char *)movie3048Name, (char *)movie3050C1_9Name, (char *)movie3050C2Name, (char *)movie3052Name, (char *)movie3054B2Name, (char *)movie3055_1Name, (char *)movie3056AName, (char *)movie3056BName, (char *)movie3056CName, (char *)movie3058AName, (char *)movie3058BName, (char *)movie3058DName };
+static char *name_43[MOVIE_NAME_COUNT] = {
+    (char *)prologueMovieName,   (char *)resource10OpName,    (char *)resource1001AltName, (char *)resource10B01AltName,
+    (char *)resource1003B2Name,  (char *)resource1004AltName, (char *)resource1005Name,    (char *)resource1006Name,
+    (char *)resource1008AltName, (char *)resource1010AltName, (char *)resource1011AltName, (char *)resource1017Name,
+    (char *)resource1019AltName, (char *)resource1020AltName, (char *)resource1022Name,    (char *)resource1028Name,
+    (char *)resource1032Name,    (char *)resource1033Name,    (char *)resource1035Name,    (char *)resource1038BName,
+    (char *)movie1039Name,       (char *)movie1039BName,      (char *)movie1040Name,       (char *)movie1041_1Name,
+    (char *)movie1043_1Name,     (char *)movie1044BName,      (char *)movie2000_1Name,     (char *)movie2001A_1Name,
+    (char *)movie2002B_1Name,    (char *)movie2004C_1Name,    (char *)movie2004D_2Name,    (char *)movie2006_1Name,
+    (char *)movie2007Name,       (char *)movie2007BName,      (char *)movie2007C_1Name,    (char *)movie2007C_2Name,
+    (char *)movie2010Name,       (char *)movie2012BName,      (char *)movie2015Name,       (char *)movie2017Name,
+    (char *)movie2018Name,       (char *)movie2031_1Name,     (char *)movie2031_2Name,     (char *)movie2032Name,
+    (char *)movie2033AName,      (char *)movie2033BName,      (char *)movie2034Name,       (char *)movie2044AName,
+    (char *)movie2046Name,       (char *)movie2048Name,       (char *)movie2051Name,       (char *)movie2053Name,
+    (char *)movie2055Name,       (char *)movie2056AName,      (char *)movie2057Name,       (char *)movie2058AName,
+    (char *)movie2064_1Name,     (char *)movie2064_2Name,     (char *)movie3000Name,       (char *)movie3003AName,
+    (char *)movie3003EName,      (char *)movie3007Name,       (char *)movie3008AName,      (char *)movie3008BName,
+    (char *)movie3009DName,      (char *)movie3010Name,       (char *)movie3011Name,       (char *)movie3014_1Name,
+    (char *)movie3015Name,       (char *)movie3016_1Name,     (char *)movie3017_1Name,     (char *)movie3020Name,
+    (char *)movie3021_1Name,     (char *)movie3022Name,       (char *)movie3026AName,      (char *)movie3027_1Name,
+    (char *)movie3028BName,      (char *)movie3035Name,       (char *)movie3036IName,      (char *)movie3037Name,
+    (char *)movie3039AName,      (char *)movie3039B_1Name,    (char *)movie3039CName,      (char *)movie3040Name,
+    (char *)movie3042Name,       (char *)movie3045Name,       (char *)movie3046AName,      (char *)movie3046BName,
+    (char *)movie3047BName,      (char *)movie3047CName,      (char *)movie3047DName,      (char *)movie3048Name,
+    (char *)movie3050C1_9Name,   (char *)movie3050C2Name,     (char *)movie3052Name,       (char *)movie3054B2Name,
+    (char *)movie3055_1Name,     (char *)movie3056AName,      (char *)movie3056BName,      (char *)movie3056CName,
+    (char *)movie3058AName,      (char *)movie3058BName,      (char *)movie3058DName};
 
 static char hdd_1024_directory_name[22] = "pfs1:/Your Saves/0000";
 
 static char hdd_dummy_folder_name[10] = "pfs1:/000";
 
 static HddTestMenuEntry hdd_test_menu[8] = {
-    { hddFormatLabel, HddTestFormat },
-    { shutdownLabel, HddTestShutdown },
-    { hddFullLabel, HddTestHddFull },
-    { save1024Label, HddTest1024Save },
-    { dummyFolderLabel, HddTestDummyFolder },
-    { commonFullLabel, HddTestDummySave },
-    { makeYourSavesLabel, HddTestMakeYS },
-    { 0, 0 },
+    {hddFormatLabel, HddTestFormat},        {shutdownLabel, HddTestShutdown},
+    {hddFullLabel, HddTestHddFull},         {save1024Label, HddTest1024Save},
+    {dummyFolderLabel, HddTestDummyFolder}, {commonFullLabel, HddTestDummySave},
+    {makeYourSavesLabel, HddTestMakeYS},    {0, 0},
 };
 
-static const char *name_47[3] = { port1Label, port2Label, hddText };
+static const char *name_47[3] = {port1Label, port2Label, hddText};
 
 static void (*func_51[YAJIMA_MENU_COUNT])(void) = {
-    FontTest, UmlDispTest, HddTest, MemcardTest,
-    DatabaseTest, XenoMovieCheck, XtxDecode,
+    FontTest, UmlDispTest, HddTest, MemcardTest, DatabaseTest, XenoMovieCheck, XtxDecode,
 };
 
-static XglMenuRow i1_52[YAJIMA_MENU_COUNT] = {
-    { fontLabel, XGL_MENU_ACTION(YAJIMA_MENU_FONT) },
-    { umlDispLabel, XGL_MENU_ACTION(YAJIMA_MENU_UMLDISP) },
-    { hddLabel, XGL_MENU_ACTION(YAJIMA_MENU_HDD) },
-    { memcardLabel, XGL_MENU_ACTION(YAJIMA_MENU_MEMCARD) },
-    { databaseLabel, XGL_MENU_ACTION(YAJIMA_MENU_DATABASE) },
-    { movieLabel, XGL_MENU_ACTION(YAJIMA_MENU_MOVIE) },
-    { xtxDecodeLabel, XGL_MENU_ACTION(YAJIMA_MENU_XTXDECODE) }
-};
+static XglMenuRow i1_52[YAJIMA_MENU_COUNT] = {{fontLabel, XGL_MENU_ACTION(YAJIMA_MENU_FONT)},
+                                              {umlDispLabel, XGL_MENU_ACTION(YAJIMA_MENU_UMLDISP)},
+                                              {hddLabel, XGL_MENU_ACTION(YAJIMA_MENU_HDD)},
+                                              {memcardLabel, XGL_MENU_ACTION(YAJIMA_MENU_MEMCARD)},
+                                              {databaseLabel, XGL_MENU_ACTION(YAJIMA_MENU_DATABASE)},
+                                              {movieLabel, XGL_MENU_ACTION(YAJIMA_MENU_MOVIE)},
+                                              {xtxDecodeLabel, XGL_MENU_ACTION(YAJIMA_MENU_XTXDECODE)}};
 
-static XglMenuNode l1_53 = { YAJIMA_MENU_COUNT, { 255, 1, 8 }, 0, { 0, 0, 0 }, 0, 0, { 0, 0, 0, 0, 0, 0, 0, 0 }, i1_52 };
+static XglMenuNode l1_53 = {YAJIMA_MENU_COUNT, {255, 1, 8}, 0, {0, 0, 0}, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, i1_52};
 
 static YajimaMenuState m_54 = {
-    { 0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF },
-    &l1_53,
-    0
-};
+    {0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF}, &l1_53, 0};
 
 static int rate_2_004D9F60 = 128;
 
@@ -1402,7 +1451,8 @@ static char menu_cursor[8] = ">";
  * EN: HDD */
 char hddText[8] = "\243\310\243\304\243\304";
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static char h_50[7];
 
 static unsigned char tbl_49[4];
@@ -1413,8 +1463,7 @@ static void testfunc(XglPacket **packet) {
 
 /* Adds the two-byte characters of the scenario text that the nisui font table lacks,
  * then writes the table to nisuiHostPath. */
-static void FontTestSub(void)
-{
+static void FontTestSub(void) {
     unsigned char *table = (unsigned char *)DEBUG_BUFFER_BASE;
     unsigned char *text;
     unsigned char *entry;
@@ -1457,8 +1506,7 @@ static void FontTestSub(void)
 }
 
 /* First font test page: sample strings, animated values and character grids. */
-static void FontTestP0(void)
-{
+static void FontTestP0(void) {
     int i;
     int offset;
     unsigned char *table;
@@ -1493,38 +1541,38 @@ static void FontTestP0(void)
     xglFontDebugPrintf(16, 80, test_5);
     xglFontDebugPrintf(20, 96, test1_6);
     xglFontDebugPrintf(16, 99, test2_7);
-    xglFontPrint(0, 0, FONT_COLOR_WHITE,test_10);
+    xglFontPrint(0, 0, FONT_COLOR_WHITE, test_10);
     txt_11[1] = 32;
     txt_11[3] = 0;
-    xglFontPrint(0, 0, FONT_COLOR_WHITE,(char *)txt_11);
+    xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     /* Print each character of the four grid tables at its own offset. */
     table = xy3_12;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 32;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE,(char *)txt_11);
+        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy5_13;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 64;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE,(char *)txt_11);
+        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy7_14;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 96;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE,(char *)txt_11);
+        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy9_15;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 128;
         FlushCache(0);
-        xglFontPrint(0, 0, FONT_COLOR_WHITE,(char *)txt_11);
+        xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     /* Bounce rate_8 between 2 and 127. */
     rate_8 += dir_9;
@@ -1549,8 +1597,7 @@ static void FontTestP0(void)
 }
 
 /* Second font test page: the test strings test00_26 to test07_33. */
-static void FontTestP1(void)
-{
+static void FontTestP1(void) {
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
         xglFontLoad(0, 0);
     }
@@ -1571,24 +1618,23 @@ static void FontTestP1(void)
 }
 
 /* Sends a horizontal line of TestEnv_34 from x0 to x0 + width * 16, on a row set by yIndex. */
-static void FontTestLine(int xIndex, int yIndex, int width)
-{
-  int x0;
-  int y;
-  int x1;
-  x0 = (xIndex * 0x10) + 0x6FF8;
-  y = (yIndex * 0x10) + 0x71F7;
-  x1 = x0 + (width * 0x10);
-  TestEnv_34[5].x = x1;
-  TestEnv_34[4].y = y;
-  TestEnv_34[5].y = y;
-  TestEnv_34[4].x = x0;
-  nmlModelDirectSend(1, TestEnv_34, 6);
+static void FontTestLine(int xIndex, int yIndex, int width) {
+    int x0;
+    int y;
+    int x1;
+    x0 = (xIndex * 0x10) + 0x6FF8;
+    y = (yIndex * 0x10) + 0x71F7;
+    x1 = x0 + (width * 0x10);
+    TestEnv_34[5].x = x1;
+    TestEnv_34[4].y = y;
+    TestEnv_34[5].y = y;
+    TestEnv_34[4].x = x0;
+    nmlModelDirectSend(1, TestEnv_34, 6);
 }
 
-/* Third font test page: left and right change width_35; test lines are drawn at that width and at each string's width. */
-static void FontTestP2(void)
-{
+/* Third font test page: left and right change width_35; test lines are drawn at that width and at each string's width.
+ */
+static void FontTestP2(void) {
     int character;
 
     xglFontDebugPrintf(8, 8, fontTestWidthFormat, width_35);
@@ -1598,12 +1644,12 @@ static void FontTestP2(void)
     if (PAD_U16_AT(PAD2_OFS_REPEATED) & PAD_LEFT) {
         width_35--;
     }
-    xglFontPrint(64, 96, FONT_COLOR_WHITE,fontTestEffectControl);
+    xglFontPrint(64, 96, FONT_COLOR_WHITE, fontTestEffectControl);
     test_36[3] = width_35 >> 8;
     test_36[4] = width_35;
     xglFontPrintDirect(test_36);
     FontTestLine(64, 94, width_35);
-    xglFontPrint(64, 96, FONT_COLOR_WHITE,test0_37);
+    xglFontPrint(64, 96, FONT_COLOR_WHITE, test0_37);
     FontTestLine(64, 96, xglFontGetStringWidth(test0_37));
     xglFontPrint(64, 256, FONT_COLOR_WHITE, test1_38);
     FontTestLine(64, 256, xglFontGetStringWidth(test1_38));
@@ -1613,7 +1659,7 @@ static void FontTestP2(void)
     FontTestLine(64, 320, xglFontGetStringWidth(test3_40));
     xglFontPrint(64, 352, FONT_COLOR_WHITE, test4_41);
     FontTestLine(64, 352, xglFontGetStringWidth(test4_41));
-    xglFontPrint(64, 96, FONT_COLOR_WHITE,fontTestSpacingControl);
+    xglFontPrint(64, 96, FONT_COLOR_WHITE, fontTestSpacingControl);
     if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
         for (character = 0; character < 64; character++) {
             printf(characterSizeFormat, character, xglFontGetProportionalSize(character));
@@ -1622,8 +1668,7 @@ static void FontTestP2(void)
 }
 
 /* Font test loop: left and right on the pad switch the page until the exit combo is held. */
-static void FontTest(void)
-{
+static void FontTest(void) {
     int page = 0;
 
     GameSnapShotNumber(1);
@@ -1635,19 +1680,11 @@ static void FontTest(void)
             --page;
         }
         switch (page) {
-        default:
-            page = 0;
-        case 0:
-            FontTestP0();
-            break;
-        case 1:
-            FontTestP1();
-            break;
-        case -1:
-            page = 2;
-        case 2:
-            FontTestP2();
-            break;
+        default: page = 0;
+        case 0: FontTestP0(); break;
+        case 1: FontTestP1(); break;
+        case -1: page = 2;
+        case 2: FontTestP2(); break;
         }
         GameSnapShotCheck();
         xglSleep();
@@ -1655,8 +1692,7 @@ static void FontTest(void)
 }
 
 /* Appends six vertices: a fixed one, then the two corners of rect at depth rect->depth - 1. */
-static void UmlDispTestSub(XglPacket **packet, UmlDispRect *rect)
-{
+static void UmlDispTestSub(XglPacket **packet, UmlDispRect *rect) {
     int x0 = rect->x * 0x10;
     int y0 = rect->y * 0x10;
     int x1 = (rect->x + rect->width) * 0x10;
@@ -1680,8 +1716,7 @@ static void UmlDispTestSub(XglPacket **packet, UmlDispRect *rect)
  * UML display test. The file list selects a number (triangle dumps the UMN header
  * records); circle opens the selected file's detail view, which scrolls and draws it.
  */
-static void UmlDispTest(void)
-{
+static void UmlDispTest(void) {
     TyaUmlDispParamTestView param;
     SaveDataDebug *save;
     SaveDataDebug *first;
@@ -1738,8 +1773,7 @@ static void UmlDispTest(void)
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_R2) {
                 save->umn_flags ^= 0x20;
             }
-            xglFontDebugPrintf(16, 40, umlBitsFormat, (save->umn_flags >> 4) & 1,
-                               (save->umn_flags >> 5) & 1);
+            xglFontDebugPrintf(16, 40, umlBitsFormat, (save->umn_flags >> 4) & 1, (save->umn_flags >> 5) & 1);
             xglFontDebugPrintf(16, 16, fileSelectFormat, number);
             delta = 0;
             if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
@@ -1797,8 +1831,8 @@ static void UmlDispTest(void)
                     }
                 }
             }
-            xglFontDebugPrintf(0, 8, scrollPositionFormat, param.scroll_x, param.scroll_y,
-                               param.file_number, param.flags);
+            xglFontDebugPrintf(0, 8, scrollPositionFormat, param.scroll_x, param.scroll_y, param.file_number,
+                               param.flags);
             tyaUmlDispMain(&param);
         }
         xglSleep();
@@ -1806,8 +1840,7 @@ static void UmlDispTest(void)
 }
 
 /* Database browser test: runs tyaUmlDatabaseMain until the exit combo is held or it returns nonzero. */
-static void DatabaseTest(void)
-{
+static void DatabaseTest(void) {
     unsigned char work0[416];
     unsigned char work1[1536];
     unsigned char work2[48];
@@ -1855,8 +1888,7 @@ static void DatabaseTest(void)
 }
 
 /* Movie player test: up and down select a movie from name_43, and circle plays it. */
-static void XenoMovieCheck(void)
-{
+static void XenoMovieCheck(void) {
     char path[256];
     int index = 0;
 
@@ -1895,8 +1927,7 @@ static void XenoMovieCheck(void)
 }
 
 /* Formats the hdd device, then the pfs common partition. */
-static void HddTestFormat(void)
-{
+static void HddTestFormat(void) {
     int format_size;
     int status;
 
@@ -1909,16 +1940,14 @@ static void HddTestFormat(void)
 }
 
 /* Closes all pfs partitions, then turns the HDD device off. */
-static void HddTestShutdown(void)
-{
+static void HddTestShutdown(void) {
     printf(hdd_shutdown_message);
     sceDevctl(pfs_device_name, PDIOC_CLOSEALL, 0, 0, 0, 0);
     sceDevctl(hdd_device_name, HDIOC_DEV9OFF, 0, 0, 0, 0);
 }
 
 /* Opens hdd_full_path and adds sub-partitions until sceIoctl2 reports an error. */
-static void HddTestHddFull(void)
-{
+static void HddTestHddFull(void) {
     int handle;
     int status;
     int subcommand;
@@ -1937,8 +1966,7 @@ static void HddTestHddFull(void)
 }
 
 /* Mounts the common partition at hdd_mount_point. */
-static void HddTestMountCommon(void)
-{
+static void HddTestMountCommon(void) {
     int status;
 
     status = sceMount(hdd_mount_point, hdd_common_device, 4, 0, 0);
@@ -1946,8 +1974,7 @@ static void HddTestMountCommon(void)
 }
 
 /* Unmounts hdd_mount_point. */
-static void HddTestUnmountCommon(void)
-{
+static void HddTestUnmountCommon(void) {
     int status;
 
     status = sceUmount(hdd_mount_point);
@@ -1955,8 +1982,7 @@ static void HddTestUnmountCommon(void)
 }
 
 /* Creates the Your Saves directory, then prints the zone size and free zones of the mount point. */
-static void HddTestMakeYourSaves(void)
-{
+static void HddTestMakeYourSaves(void) {
     int zone_size;
     int zone_free;
 
@@ -1969,8 +1995,7 @@ static void HddTestMakeYourSaves(void)
 }
 
 /* Mounts, creates 1024 numbered folders with their attribute set, then unmounts. Stops at the first failure. */
-static void HddTest1024Save(void)
-{
+static void HddTest1024Save(void) {
     int status;
     int folder_number;
     int tens;
@@ -2008,8 +2033,7 @@ static void HddTest1024Save(void)
 }
 
 /* Mounts, creates 256 numbered folders (stopping at the first failure), then unmounts. */
-static void HddTestDummyFolder(void)
-{
+static void HddTestDummyFolder(void) {
     int folder_number;
     int tens;
     int hundreds;
@@ -2032,8 +2056,7 @@ static void HddTestDummyFolder(void)
 }
 
 /* Fills the free zones of the mount point with a dummy file, written in chunks from the debug buffer. */
-static void HddTestDummySave(void)
-{
+static void HddTestDummySave(void) {
     int zone_size;
     int chunk_size;
     int remaining;
@@ -2067,7 +2090,7 @@ static void HddTestDummySave(void)
             write_size = remaining * zone_size;
             remaining = 0;
         }
-        wrote = sceWrite(handle, (void *) DEBUG_BUFFER_BASE, write_size);
+        wrote = sceWrite(handle, (void *)DEBUG_BUFFER_BASE, write_size);
         printf(counterWroteFormat, counter, wrote);
         counter++;
         if (wrote < 0) {
@@ -2080,16 +2103,14 @@ static void HddTestDummySave(void)
     HddTestUnmountCommon();
 }
 
-static void HddTestMakeYS(void)
-{
+static void HddTestMakeYS(void) {
     HddTestMountCommon();
     HddTestMakeYourSaves();
     HddTestUnmountCommon();
 }
 
 /* HDD test menu: checks the HDD status, then runs the selected hdd_test_menu action until the exit combo. */
-static void HddTest(void)
-{
+static void HddTest(void) {
     int status;
     int menu_count;
     int selection;
@@ -2124,8 +2145,7 @@ static void HddTest(void)
         if (selection >= menu_count) {
             selection = 0;
         }
-        if ((PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) &&
-            hdd_test_menu[selection].action != 0) {
+        if ((PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) && hdd_test_menu[selection].action != 0) {
             hdd_test_menu[selection].action();
         }
 
@@ -2148,8 +2168,7 @@ static void HddTest(void)
     }
 }
 
-static const char *mt_GetPortName(int port)
-{
+static const char *mt_GetPortName(int port) {
     return name_47[port];
 }
 
@@ -2158,8 +2177,7 @@ static const char *mt_GetPortName(int port)
  * Each state draws its screen and handles the pad; the states are listed in
  * MemcardTestState.
  */
-static void MemcardTest(void)
-{
+static void MemcardTest(void) {
     unsigned short port_status[2];
     MemcardTestWork work;
     McRequestParam list_request;
@@ -2244,8 +2262,7 @@ static void MemcardTest(void)
                 /* Text: {color #202020}%s */
                 xglFontDebugPrintf(16, 80, "\x0C   %s", name);
             }
-            if (port_status[0] == MC_PORT_READY || port_status[1] == MC_PORT_READY ||
-                hdd == 0) {
+            if (port_status[0] == MC_PORT_READY || port_status[1] == MC_PORT_READY || hdd == 0) {
                 dir = 0;
                 if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_UP) {
                     dir = -1;
@@ -2302,17 +2319,14 @@ static void MemcardTest(void)
             }
             xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-                static unsigned char tbl_48[4] = {
-                    MCTEST_STATE_LOAD_LIST, MCTEST_STATE_SAVE_QUERY_FREE,
-                    MCTEST_STATE_FORMAT_INIT, MCTEST_STATE_UNFORMAT_INIT
-                };
+                static unsigned char tbl_48[4] = {MCTEST_STATE_LOAD_LIST, MCTEST_STATE_SAVE_QUERY_FREE,
+                                                  MCTEST_STATE_FORMAT_INIT, MCTEST_STATE_UNFORMAT_INIT};
 
                 if (PAD_U16_AT(PAD_OFS_HELD) & PAD_R1) {
                     state = MCTEST_STATE_INIT;
                     sceMcSync(0, &sync_command, &sync_result);
                     printf("%d %d\n", sync_command, sync_result);
-                    xglMcEasySave("/BISLPS-99999Dummy", (void *)DEBUG_BUFFER_BASE,
-                                  MC_EASY_SAVE_DUMMY_SIZE);
+                    xglMcEasySave("/BISLPS-99999Dummy", (void *)DEBUG_BUFFER_BASE, MC_EASY_SAVE_DUMMY_SIZE);
                 } else {
                     state = tbl_48[work.result];
                 }
@@ -2407,8 +2421,7 @@ static void MemcardTest(void)
                 save_file_step = 1;
             }
             if (save_file_step != 0) {
-                work.file = (work.file + save_file_step + MC_SAVE_FILE_COUNT) %
-                            MC_SAVE_FILE_COUNT;
+                work.file = (work.file + save_file_step + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
             xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
@@ -2554,8 +2567,7 @@ static void MemcardTest(void)
                 hdd_menu_step = 1;
             }
             if (hdd_menu_step != 0) {
-                work.result = (work.result + hdd_menu_step + MC_HDD_MENU_ITEM_COUNT) %
-                              MC_HDD_MENU_ITEM_COUNT;
+                work.result = (work.result + hdd_menu_step + MC_HDD_MENU_ITEM_COUNT) % MC_HDD_MENU_ITEM_COUNT;
             }
             xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
@@ -2627,8 +2639,7 @@ static void MemcardTest(void)
                 hdd_file_step = 1;
             }
             if (hdd_file_step != 0) {
-                work.file = (work.file + hdd_file_step + MC_SAVE_FILE_COUNT) %
-                            MC_SAVE_FILE_COUNT;
+                work.file = (work.file + hdd_file_step + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
             xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
             if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
@@ -2690,14 +2701,14 @@ static void MemcardTest(void)
             }
         }
         shown_flags = SAVE_FLAGS;
-        xglFontDebugPrintf(16, 128, "%2x %2x %2x %2x %2x %2x %2x %2x", shown_flags[0], shown_flags[1],
-                           shown_flags[2], shown_flags[3], shown_flags[4], shown_flags[5], shown_flags[6],
-                           shown_flags[7]);
+        xglFontDebugPrintf(16, 128, "%2x %2x %2x %2x %2x %2x %2x %2x", shown_flags[0], shown_flags[1], shown_flags[2],
+                           shown_flags[3], shown_flags[4], shown_flags[5], shown_flags[6], shown_flags[7]);
         xglSleep();
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char xtxListPathFormat[16] = "host0:%s.lst";
 
 const char xtxReadFormat[16] = "%d[%s]%d\n";
@@ -2708,7 +2719,7 @@ const char xtxTbwFormat[16] = "tbw:%d:%08x\n";
 
 const char xtxEntryFormat[40] = "[%s],%d,(%d,%d)-(%d,%d),(%d,%d)\n";
 
-static unsigned char tbl_49[4] = { MCTEST_STATE_HDD_LOAD_LIST, MCTEST_STATE_HDD_SAVE_INIT, 0, 0 };
+static unsigned char tbl_49[4] = {MCTEST_STATE_HDD_LOAD_LIST, MCTEST_STATE_HDD_SAVE_INIT, 0, 0};
 
 static char h_50[7] = "host0:";
 
@@ -2725,8 +2736,7 @@ const char fontLabel[8] = "FONT";
 static char selectText[8] = "SELECT";
 
 /* Returns the start of the line after the next newline, or 0 at the end of the text. */
-static char *xtxdec_nextline(char *text)
-{
+static char *xtxdec_nextline(char *text) {
     while (*text != '\n') {
         if ((unsigned char)*text == 0)
             return 0;
@@ -2736,9 +2746,9 @@ static char *xtxdec_nextline(char *text)
     return (unsigned char)*text ? text : 0;
 }
 
-/* Parses the decimal number at text into *value (when value is not null), then returns the position after the next comma. */
-static char *xtxdec_getdec(char *text, int *value)
-{
+/* Parses the decimal number at text into *value (when value is not null), then returns the position after the next
+ * comma. */
+static char *xtxdec_getdec(char *text, int *value) {
     int number = 0;
 
     while (*text == ' ' || *text == '\t') {
@@ -2758,8 +2768,7 @@ static char *xtxdec_getdec(char *text, int *value)
 }
 
 /* Stores value as four little-endian bytes. */
-static void xtxdec_put4byte(LittleEndianWord *destination, int value)
-{
+static void xtxdec_put4byte(LittleEndianWord *destination, int value) {
     (*destination)[0] = value;
     (*destination)[1] = value >> 8;
     (*destination)[2] = value >> 16;
@@ -2771,8 +2780,7 @@ static void xtxdec_put4byte(LittleEndianWord *destination, int value)
  * writes each entry of the list file as a BMP file on host0. Returns -1 when the
  * list or image file is missing or malformed.
  */
-static int xtxdec_sub(char *filename)
-{
+static int xtxdec_sub(char *filename) {
     char path[256];
     unsigned char load_image[96];
     unsigned char store_image[112];
@@ -2839,11 +2847,10 @@ static int xtxdec_sub(char *filename)
         else
             tbw = dimensions >> 16;
         printf(xtxTbwFormat, tbw, entry->vram_address);
-        sceGsSetDefLoadImage(load_image, (entry->vram_address + XTX_GS_VRAM_OFFSET) >> 6, tbw,
-                             SCE_GS_PSMCT32, 0, 0, pixel_width, entry->height);
+        sceGsSetDefLoadImage(load_image, (entry->vram_address + XTX_GS_VRAM_OFFSET) >> 6, tbw, SCE_GS_PSMCT32, 0, 0,
+                             pixel_width, entry->height);
         FlushCache(0);
-        sceGsExecLoadImage(load_image,
-                           (void *)(XTX_IMAGE_BUFFER + XTX_IMAGE_DATA_OFFSET + entry->data_offset));
+        sceGsExecLoadImage(load_image, (void *)(XTX_IMAGE_BUFFER + XTX_IMAGE_DATA_OFFSET + entry->data_offset));
         entry++;
     }
     /* One BMP file per list line. */
@@ -2877,12 +2884,9 @@ static int xtxdec_sub(char *filename)
         printf(xtxEntryFormat, path, bits_per_pixel, left, top, width, height, origin_x, origin_y);
         /* Read the palette from VRAM: 16 entries at 4 bpp, 256 at 8 bpp. */
         switch (bits_per_pixel) {
-        default:
-            palette_size = 0;
-            break;
+        default: palette_size = 0; break;
         case 4:
-            sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw, SCE_GS_PSMCT32, origin_x,
-                                  origin_y, 8, 2);
+            sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw, SCE_GS_PSMCT32, origin_x, origin_y, 8, 2);
             FlushCache(0);
             sceGsExecStoreImage(store_image, (void *)XTX_SCRATCH_BUFFER);
             palette_size = 64;
@@ -2891,8 +2895,8 @@ static int xtxdec_sub(char *filename)
             vram_dst = (unsigned char *)XTX_SCRATCH_BUFFER;
             for (i = 0; i < 16; i += 2) {
                 for (j = 0; j < 16; j += 8) {
-                    sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw, SCE_GS_PSMCT32,
-                                          origin_x + j, origin_y + i, 8, 2);
+                    sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw, SCE_GS_PSMCT32, origin_x + j,
+                                          origin_y + i, 8, 2);
                     FlushCache(0);
                     sceGsExecStoreImage(store_image, vram_dst);
                     vram_dst += 64;
@@ -2916,11 +2920,12 @@ static int xtxdec_sub(char *filename)
             switch (bits_per_pixel) {
             case 4: break;
             case 8:
-                sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw * 2, SCE_GS_PSMT8, left,
-                                      top + i, width, 1);
+                sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw * 2, SCE_GS_PSMT8, left, top + i, width, 1);
                 j = width;
                 break;
-            case 16: case 24: case 32: break;
+            case 16:
+            case 24:
+            case 32: break;
             }
             if (out != 0) {
                 FlushCache(0);
@@ -2937,8 +2942,7 @@ static int xtxdec_sub(char *filename)
         *vram_dst++ = 'M';
         xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_FILE_SIZE), i);
         xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_RESERVED), 0);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_PIXEL_OFFSET),
-                        palette_size + BMP_HEADERS_SIZE);
+        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_PIXEL_OFFSET), palette_size + BMP_HEADERS_SIZE);
         xtxdec_put4byte((LittleEndianWord *)out, BMP_INFO_HEADER_SIZE);
         xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_WIDTH), width);
         xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_HEIGHT), height);
@@ -2961,8 +2965,7 @@ static int xtxdec_sub(char *filename)
 }
 
 /* Draws the XTX status line; returns 1 when the exit combo is held. */
-static int xtxdec_sleep(void)
-{
+static int xtxdec_sleep(void) {
     if ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) == PAD_EXIT_COMBO) {
         return 1;
     }
@@ -2972,8 +2975,7 @@ static int xtxdec_sleep(void)
 }
 
 /* Shows message at row y until circle is pressed or the exit combo is held. */
-static void xtxdec_error(int y, const char *message)
-{
+static void xtxdec_error(int y, const char *message) {
     while (xtxdec_sleep() == 0) {
         xglFontDebugPrintf(0, y, message);
         if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
@@ -2983,8 +2985,7 @@ static void xtxdec_error(int y, const char *message)
 }
 
 /* Decodes the files named on the command line one after another, then shows the finished message. */
-static void XtxDecode(void)
-{
+static void XtxDecode(void) {
     int i;
     int index;
     int y;
@@ -3020,8 +3021,7 @@ static void XtxDecode(void)
 }
 
 /* Calls a list of tya functions with zero arguments. */
-static void Dummy(void)
-{
+static void Dummy(void) {
     tyaCaptureStart(0, 0);
     tyaCaptureEnd();
     tyaElevatorTask(0);
@@ -3031,8 +3031,7 @@ static void Dummy(void)
 }
 
 /* Test menu entry point: shows the menu and runs the chosen test until the menu returns -1. */
-void YajimaTest(void)
-{
+void YajimaTest(void) {
     int selection;
     XglClock clock;
 
@@ -3050,8 +3049,8 @@ void YajimaTest(void)
             xglFontDebugPrintf(0, 0, selectText);
             xglMenuDraw();
             xglClockRead(&clock);
-            xglFontDebugPrintf(0x80, 0x10, clockDateTimeFormat, clock.year, clock.month,
-                                clock.day, clock.hour, clock.minute, clock.second);
+            xglFontDebugPrintf(0x80, 0x10, clockDateTimeFormat, clock.year, clock.month, clock.day, clock.hour,
+                               clock.minute, clock.second);
             xglFRand();
             xglSleep();
         }
@@ -3064,14 +3063,17 @@ void YajimaTest(void)
     xglRenderClearDepth();
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: ＸＴＸデコード
  * EN: XTX decode */
 static const char xtxDecodeText[16] = "\x0B\xA3\xD8\xA3\xD4\xA3\xD8\xA5\xC7\xA5\xB3\xA1\xBC\xA5\xC9";
 
 /* JP: 起動時オプションでファイル名を指定してください
  * EN: Please specify a filename in the startup options. */
-static const char specifyFileNameText[48] = "\x0B\xB5\xAF\xC6\xB0\xBB\xFE\xA5\xAA\xA5\xD7\xA5\xB7\xA5\xE7\xA5\xF3\xA4\xC7\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB\xCC\xBE\xA4\xF2\xBB\xD8\xC4\xEA\xA4\xB7\xA4\xC6\xA4\xAF\xA4\xC0\xA4\xB5\xA4\xA4";
+static const char specifyFileNameText[48] =
+    "\x0B\xB5\xAF\xC6\xB0\xBB\xFE\xA5\xAA\xA5\xD7\xA5\xB7\xA5\xE7\xA5\xF3\xA4\xC7\xA5\xD5\xA5\xA1\xA5\xA4\xA5\xEB\xCC"
+    "\xBE\xA4\xF2\xBB\xD8\xC4\xEA\xA4\xB7\xA4\xC6\xA4\xAF\xA4\xC0\xA4\xB5\xA4\xA4";
 
 /* JP: 終了しました
  * EN: Finished */

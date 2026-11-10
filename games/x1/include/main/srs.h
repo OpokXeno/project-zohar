@@ -2,10 +2,10 @@
 #define INCLUDE_MAIN_SRS_H
 
 /* Battle slots of the resource state. */
-#define SRS_CHARACTER_SLOTS 3        /* party members that own weapon data */
-#define SRS_WEAPONS_PER_CHARACTER 3  /* weapon effects loaded per party member */
-#define SRS_COMBO_SLOTS 3            /* enemy combo data slots */
-#define SRS_EFFECT_SLOTS 24          /* loaded cf effect slots */
+#define SRS_CHARACTER_SLOTS 3       /* party members that own weapon data */
+#define SRS_WEAPONS_PER_CHARACTER 3 /* weapon effects loaded per party member */
+#define SRS_COMBO_SLOTS 3           /* enemy combo data slots */
+#define SRS_EFFECT_SLOTS 24         /* loaded cf effect slots */
 
 /* Image-mapper resource types: every slot of the resource state is indexed by
  * the type it registers with svAddImageMapper. srsAnalyzeEftNo reports the
@@ -13,11 +13,11 @@
 typedef enum {
     SRS_RES_IMAGE = 0,
     SRS_RES_EFFECT_IMAGE = 1,
-    SRS_RES_WEAPON = 2,         /* 3 characters x 3 weapon effects */
-    SRS_RES_COMBO = 11,         /* 3 enemy combo slots */
+    SRS_RES_WEAPON = 2, /* 3 characters x 3 weapon effects */
+    SRS_RES_COMBO = 11, /* 3 enemy combo slots */
     SRS_RES_BATTLE_IMAGE = 14,
     SRS_RES_CF_IMAGE = 15,
-    SRS_RES_EFFECT = 16,        /* 24 loaded effect slots */
+    SRS_RES_EFFECT = 16, /* 24 loaded effect slots */
     SRS_RES_COUNT = 40
 } SrsResourceType;
 

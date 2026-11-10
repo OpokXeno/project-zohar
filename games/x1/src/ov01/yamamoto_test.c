@@ -27,8 +27,7 @@ extern void testScreen(void);
 extern void battleProc(void);
 
 /* Test entry point: sets the clear colour, initializes the party data and then runs the battle test loop. */
-void YamamotoTest(void)
-{
+void YamamotoTest(void) {
     unsigned int clearGreen = 0x40;
     unsigned int clearAlpha = 0x80;
 
@@ -53,8 +52,7 @@ void YamamotoTest(void)
 }
 
 /* Draws a debug grid of horizontal and vertical lines, tinting the outer lines, and sends it as one packet. */
-void testScreen(void)
-{
+void testScreen(void) {
     GrPacket packet;
     GrF2Vertices line;
     int y;

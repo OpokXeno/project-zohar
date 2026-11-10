@@ -15,8 +15,7 @@ extern int sceGsResetGraph(int interlace, int omode, int ffmode, int errorjump);
  * (include/shared.h). This links every element into the scheduler's free
  * list and returns the address right after the pool.
  */
-void *xglTaskInitial(void *manager, int capacity, int flags)
-{
+void *xglTaskInitial(void *manager, int capacity, int flags) {
     XglTaskScheduler *scheduler;
     XglTaskPrefix *task;
     XglTaskPrefix *next;
@@ -24,29 +23,24 @@ void *xglTaskInitial(void *manager, int capacity, int flags)
     int remaining;
 
     afterPool = 0;
-    scheduler = (XglTaskScheduler *) manager;
-    task = (XglTaskPrefix *)((char *) manager + sizeof(XglTaskScheduler));
-    if (capacity != 0)
-    {
-        if (flags != 0)
-        {
+    scheduler = (XglTaskScheduler *)manager;
+    task = (XglTaskPrefix *)((char *)manager + sizeof(XglTaskScheduler));
+    if (capacity != 0) {
+        if (flags != 0) {
             sceGsResetGraph(1, 0, 0, 0);
         }
         remaining = capacity - 1;
         scheduler->free_tasks = task;
-        if (remaining > 0)
-        {
-            do
-            {
-                next = (XglTaskPrefix *)((char *) task + XGL_TASK_SLOT_SIZE);
+        if (remaining > 0) {
+            do {
+                next = (XglTaskPrefix *)((char *)task + XGL_TASK_SLOT_SIZE);
                 remaining -= 1;
                 task->next = next;
                 task = next;
-            }
-            while (remaining != 0);
+            } while (remaining != 0);
         }
         task->next = 0;
-        afterPool = (char *) task + XGL_TASK_SLOT_SIZE;
+        afterPool = (char *)task + XGL_TASK_SLOT_SIZE;
         scheduler->active_head = 0;
         scheduler->active_tail = 0;
     }
@@ -57,10 +51,8 @@ void *xglTaskInitial(void *manager, int capacity, int flags)
  * Takes a task from the free list and links it before `entry`, or makes it the only
  * active task when `entry` is 0.  Returns the task, or 0 when none is free.
  */
-XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler,
-                                int (*callback)(XglTaskPrefix *task),
-                                XglTaskPrefix *entry)
-{
+XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+                                XglTaskPrefix *entry) {
     XglTaskPrefix *task;
     XglTaskPrefix *previous;
 
@@ -93,10 +85,8 @@ XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler,
  * Takes a task from the free list and links it after `entry`, or makes it the only
  * active task when `entry` is 0.  Returns the task, or 0 when none is free.
  */
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler,
-                                int (*callback)(XglTaskPrefix *task),
-                                XglTaskPrefix *entry)
-{
+XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
+                                XglTaskPrefix *entry) {
     XglTaskPrefix *task;
     XglTaskPrefix *next;
 
@@ -126,8 +116,7 @@ XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler,
 }
 
 /* Unlinks `task` from its scheduler's active list and returns it to the free list. */
-int xglTaskRemove(XglTaskPrefix *task)
-{
+int xglTaskRemove(XglTaskPrefix *task) {
     XglTaskScheduler *scheduler = task->scheduler;
     XglTaskPrefix *free_task;
 
@@ -157,8 +146,7 @@ int xglTaskRemove(XglTaskPrefix *task)
  * task is visited on the next execution pass.  A different task that has not
  * yet been visited can be removed later in the same pass.
  */
-int xglTaskWaitRemove(XglTaskPrefix *task)
-{
+int xglTaskWaitRemove(XglTaskPrefix *task) {
     task->callback = xglTaskRemove;
     return 0;
 }
@@ -167,8 +155,7 @@ int xglTaskWaitRemove(XglTaskPrefix *task)
  * next_to_visit is the cursor the scheduler advances during callbacks, rather
  * than the task whose callback is currently running.
  */
-void xglTaskExecute(XglTaskScheduler *scheduler)
-{
+void xglTaskExecute(XglTaskScheduler *scheduler) {
     XglTaskPrefix *task;
 
     if (scheduler != 0) {

@@ -224,8 +224,7 @@ extern const char agwsSelectWepTopPicListFileName[];
 extern const char agwsSelectWepPicListFileName[];
 extern const char agwsSelectAssertCollectsNotNil[];
 
-static void _disp_pic(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y)
-{
+static void _disp_pic(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y) {
     XrgPaint2DUseTexture(paint, pic);
     XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
     XrgPaint2DDrawXYWH(paint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
@@ -234,9 +233,7 @@ static void _disp_pic(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y)
 /* The paint tint of each player. */
 static XrgPaint2DRGBA s_aPlayerCol[2] = {{51, 124, 62, 127}, {123, 90, 64, 127}};
 
-static void _disp_pic_pl(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y,
-                         int playerIndex)
-{
+static void _disp_pic_pl(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y, int playerIndex) {
     XrgPaint2DUseTexture(paint, pic);
     XrgPaint2DAlpha(paint, XRG_PAINT2D_BLEND_LINEAR);
     XrgPaint2DColor(paint, &s_aPlayerCol[playerIndex]);
@@ -244,65 +241,34 @@ static void _disp_pic_pl(XrgPaint2D *paint, struct RgBxxPic *pic, int x, int y,
 }
 
 static RgFontGlyph s_aFontTbl_0[WEP_FONT_GLYPH_COUNT] = {
-    {' ', 0, 0, 0, {0, 0}, 0, 4},
-    {'A', 0, 1, 1, {13, 14}, 0, -3},
-    {'B', 0, 15, 1, {12, 14}, 0, -3},
-    {'C', 0, 28, 1, {12, 14}, 0, -3},
-    {'D', 0, 41, 1, {13, 14}, 0, -3},
-    {'E', 0, 55, 1, {12, 14}, 0, -3},
-    {'F', 0, 68, 1, {11, 14}, 0, -3},
-    {'G', 0, 80, 1, {13, 14}, 0, -3},
-    {'H', 0, 94, 1, {13, 14}, 0, -3},
-    {'I', 0, 108, 1, {10, 14}, 0, -3},
-    {'J', 0, 119, 1, {10, 14}, 0, -3},
-    {'K', 0, 130, 1, {13, 14}, 0, -3},
-    {'L', 0, 144, 1, {11, 14}, 0, -3},
-    {'M', 0, 156, 1, {15, 14}, 0, -3},
-    {'N', 0, 172, 1, {13, 14}, 0, -3},
-    {'O', 0, 186, 1, {14, 14}, 0, -3},
-    {'P', 0, 201, 1, {12, 14}, 0, -3},
-    {'Q', 0, 214, 1, {14, 14}, 0, -3},
-    {'R', 0, 229, 1, {13, 14}, 0, -3},
-    {'S', 0, 243, 1, {12, 14}, 0, -3},
-    {'T', 0, 256, 1, {12, 14}, 0, -3},
-    {'U', 0, 269, 1, {13, 14}, 0, -3},
-    {'V', 0, 283, 1, {12, 14}, 0, -3},
-    {'W', 0, 296, 1, {17, 14}, 0, -3},
-    {'X', 0, 314, 1, {12, 14}, 0, -3},
-    {'Y', 0, 327, 1, {12, 14}, 0, -3},
-    {'Z', 0, 340, 1, {12, 14}, 0, -3},
-    {'0', 0, 1, 17, {12, 14}, 0, -3},
-    {'1', 0, 14, 17, {12, 14}, 0, -3},
-    {'2', 0, 27, 17, {12, 14}, 0, -3},
-    {'3', 0, 40, 17, {12, 14}, 0, -3},
-    {'4', 0, 53, 17, {12, 14}, 0, -3},
-    {'5', 0, 66, 17, {12, 14}, 0, -3},
-    {'6', 0, 79, 17, {12, 14}, 0, -3},
-    {'7', 0, 92, 17, {12, 14}, 0, -3},
-    {'8', 0, 105, 17, {12, 14}, 0, -3},
-    {'9', 0, 118, 17, {12, 14}, 0, -3},
-    {'-', 0, 131, 17, {9, 14}, 0, -3},
-    {'?', 0, 141, 17, {11, 14}, 0, -3},
-    {'!', 0, 153, 17, {16, 14}, 0, -3},
-    {'@', 0, 170, 17, {16, 14}, 0, -3},
+    {' ', 0, 0, 0, {0, 0}, 0, 4},       {'A', 0, 1, 1, {13, 14}, 0, -3},    {'B', 0, 15, 1, {12, 14}, 0, -3},
+    {'C', 0, 28, 1, {12, 14}, 0, -3},   {'D', 0, 41, 1, {13, 14}, 0, -3},   {'E', 0, 55, 1, {12, 14}, 0, -3},
+    {'F', 0, 68, 1, {11, 14}, 0, -3},   {'G', 0, 80, 1, {13, 14}, 0, -3},   {'H', 0, 94, 1, {13, 14}, 0, -3},
+    {'I', 0, 108, 1, {10, 14}, 0, -3},  {'J', 0, 119, 1, {10, 14}, 0, -3},  {'K', 0, 130, 1, {13, 14}, 0, -3},
+    {'L', 0, 144, 1, {11, 14}, 0, -3},  {'M', 0, 156, 1, {15, 14}, 0, -3},  {'N', 0, 172, 1, {13, 14}, 0, -3},
+    {'O', 0, 186, 1, {14, 14}, 0, -3},  {'P', 0, 201, 1, {12, 14}, 0, -3},  {'Q', 0, 214, 1, {14, 14}, 0, -3},
+    {'R', 0, 229, 1, {13, 14}, 0, -3},  {'S', 0, 243, 1, {12, 14}, 0, -3},  {'T', 0, 256, 1, {12, 14}, 0, -3},
+    {'U', 0, 269, 1, {13, 14}, 0, -3},  {'V', 0, 283, 1, {12, 14}, 0, -3},  {'W', 0, 296, 1, {17, 14}, 0, -3},
+    {'X', 0, 314, 1, {12, 14}, 0, -3},  {'Y', 0, 327, 1, {12, 14}, 0, -3},  {'Z', 0, 340, 1, {12, 14}, 0, -3},
+    {'0', 0, 1, 17, {12, 14}, 0, -3},   {'1', 0, 14, 17, {12, 14}, 0, -3},  {'2', 0, 27, 17, {12, 14}, 0, -3},
+    {'3', 0, 40, 17, {12, 14}, 0, -3},  {'4', 0, 53, 17, {12, 14}, 0, -3},  {'5', 0, 66, 17, {12, 14}, 0, -3},
+    {'6', 0, 79, 17, {12, 14}, 0, -3},  {'7', 0, 92, 17, {12, 14}, 0, -3},  {'8', 0, 105, 17, {12, 14}, 0, -3},
+    {'9', 0, 118, 17, {12, 14}, 0, -3}, {'-', 0, 131, 17, {9, 14}, 0, -3},  {'?', 0, 141, 17, {11, 14}, 0, -3},
+    {'!', 0, 153, 17, {16, 14}, 0, -3}, {'@', 0, 170, 17, {16, 14}, 0, -3},
 };
 
-
-static RgFont *_CreateSelectWepFont(struct RgBxxPic *pic)
-{
+static RgFont *_CreateSelectWepFont(struct RgBxxPic *pic) {
     return CreateRgFont(s_aFontTbl_0, WEP_FONT_GLYPH_COUNT, pic);
 }
 
 static float s_fSinRad = 0.0f;
 
-static void _SinInit(void)
-{
+static void _SinInit(void) {
     s_fSinRad = 0.0f;
 }
 
 /* Advances the arrow bobbing phase by SEL_SIN_STEP, wrapped into -SEL_PI..SEL_PI. */
-static void _SinPassTime(void)
-{
+static void _SinPassTime(void) {
     float phase = s_fSinRad + SEL_SIN_STEP;
     while (phase > SEL_PI)
         phase -= SEL_TWO_PI;
@@ -311,15 +277,12 @@ static void _SinPassTime(void)
     s_fSinRad = phase;
 }
 
-static int _SinGet(int amplitude)
-{
+static int _SinGet(int amplitude) {
     return (int)(sinf(s_fSinRad) * (float)amplitude);
 }
 
 /* Returns the equip conflict result of the weapon essences, one per equip type, at slot. */
-static int _CheckEquipWeps(RgWeaponEssence **essences,
-                           int slot)
-{
+static int _CheckEquipWeps(RgWeaponEssence **essences, int slot) {
     RgEquip *equipData[RG_EQUIP_TYPE_NUM];
     unsigned int i;
 
@@ -332,16 +295,14 @@ static int _CheckEquipWeps(RgWeaponEssence **essences,
 /* Character id of each character-select cursor position. */
 static int s_aeCharTbl[RG_ACTOR_CHAR_NUM] = {0, 4, 2, 5, 3, 1};
 
-static int _CharCursorToCharID(int charCursor)
-{
-    if ((unsigned int) charCursor >= RG_ACTOR_CHAR_NUM) {
+static int _CharCursorToCharID(int charCursor) {
+    if ((unsigned int)charCursor >= RG_ACTOR_CHAR_NUM) {
         return RG_ACTOR_CHAR_NOP;
     }
     return s_aeCharTbl[charCursor];
 }
 
-static int _CharIDToCharCursor(int charID)
-{
+static int _CharIDToCharCursor(int charID) {
     unsigned int i;
 
     for (i = 0; i < RG_ACTOR_CHAR_NUM; i++) {
@@ -352,9 +313,7 @@ static int _CharIDToCharCursor(int charID)
     return SEL_CHAR_CURSOR_NOP;
 }
 
-
-static void _InitSelectChar(SelChar *pSelChar)
-{
+static void _InitSelectChar(SelChar *pSelChar) {
     if (pSelChar == 0) {
         assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xD0);
     }
@@ -362,24 +321,21 @@ static void _InitSelectChar(SelChar *pSelChar)
     pSelChar->selectableMask = SEL_CHAR_CURSOR_NOP_BIT;
 }
 
-static int _GetSelectChar(SelChar *pSelChar)
-{
+static int _GetSelectChar(SelChar *pSelChar) {
     if (pSelChar == 0) {
         assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xD8);
     }
     return _CharCursorToCharID(pSelChar->cursor);
 }
 
-static int _GetSelectCursor(SelChar *pSelChar)
-{
+static int _GetSelectCursor(SelChar *pSelChar) {
     if (pSelChar == 0) {
         assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0xDE);
     }
     return pSelChar->cursor;
 }
 
-static void _SetSelectableSelectChar(SelChar *pSelChar, unsigned int charIDMask)
-{
+static void _SetSelectableSelectChar(SelChar *pSelChar, unsigned int charIDMask) {
     unsigned int i;
 
     if (pSelChar == 0) {
@@ -402,13 +358,11 @@ static void _SetSelectableSelectChar(SelChar *pSelChar, unsigned int charIDMask)
     }
 }
 
-
 /*
  * Moves the cursor to charID's position when that position is selectable;
  * otherwise it falls back to the highest selectable position.
  */
-static void _SetCharSelectChar(SelChar *pSelChar, int charID)
-{
+static void _SetCharSelectChar(SelChar *pSelChar, int charID) {
     int cursor;
     unsigned int i;
 
@@ -430,16 +384,14 @@ static void _SetCharSelectChar(SelChar *pSelChar, int charID)
     }
 }
 
-static int _IsExistItemUpper(SelChar *pSelChar)
-{
+static int _IsExistItemUpper(SelChar *pSelChar) {
     if (pSelChar == 0) {
         assert_prog(agwsSelectAssertSelCharNotNil, agwsSelectSourcePath, 0x10F);
     }
     return (pSelChar->selectableMask & ((1 << pSelChar->cursor) - 1)) != 0;
 }
 
-static int _IsExistItemLower(SelChar *pSelChar)
-{
+static int _IsExistItemLower(SelChar *pSelChar) {
     int cursorBit;
 
     if (pSelChar == 0) {
@@ -449,8 +401,7 @@ static int _IsExistItemLower(SelChar *pSelChar)
     return (pSelChar->selectableMask & ~((cursorBit - 1) | cursorBit)) != 0;
 }
 
-static int _GetSelectableSelectChar(SelChar *pSelChar)
-{
+static int _GetSelectableSelectChar(SelChar *pSelChar) {
     int charMask;
     unsigned int charID;
 
@@ -466,13 +417,11 @@ static int _GetSelectableSelectChar(SelChar *pSelChar)
     return charMask;
 }
 
-
 /*
  * Moves the cursor up or down to the next selectable position and plays the
  * cursor sound when it moves.
  */
-static void _PassTimeSelectChar(SelChar *pSelChar, float deltaTime)
-{
+static void _PassTimeSelectChar(SelChar *pSelChar, float deltaTime) {
     int cursor;
     int oldCursor;
     int step;
@@ -490,7 +439,7 @@ static void _PassTimeSelectChar(SelChar *pSelChar, float deltaTime)
     if (step != 0) {
         do {
             cursor += step;
-            if ((unsigned int) cursor >= SEL_CHAR_CURSOR_NUM) {
+            if ((unsigned int)cursor >= SEL_CHAR_CURSOR_NUM) {
                 cursor = pSelChar->cursor;
                 break;
             }
@@ -502,9 +451,7 @@ static void _PassTimeSelectChar(SelChar *pSelChar, float deltaTime)
     }
 }
 
-
-static void _InitSelWep(SelWep *pSelWep)
-{
+static void _InitSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
         assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x157);
     }
@@ -517,9 +464,7 @@ static void _InitSelWep(SelWep *pSelWep)
  * first call passes no list and its count is checked against WEP_MAX before
  * the second fills pSelWep->list.
  */
-static void _InitCharTypeSelWep(SelWep *pSelWep, int characterID,
-                                int weaponType)
-{
+static void _InitCharTypeSelWep(SelWep *pSelWep, int characterID, int weaponType) {
     unsigned int uSize;
 
     uSize = RgSelectWeapons(0, characterID, weaponType);
@@ -537,9 +482,7 @@ static void _InitCharTypeSelWep(SelWep *pSelWep, int characterID,
     pSelWep->m_uSize = uSize;
 }
 
-
-static RgWeaponEssence *_GetEssSelWep(SelWep *pSelWep)
-{
+static RgWeaponEssence *_GetEssSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
         assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x16A);
     }
@@ -549,49 +492,42 @@ static RgWeaponEssence *_GetEssSelWep(SelWep *pSelWep)
     return pSelWep->list[pSelWep->cursor];
 }
 
-static RgWeaponEssence **_GetEssListSelWep(SelWep *pSelWep)
-{
+static RgWeaponEssence **_GetEssListSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
         assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x172);
     }
     return pSelWep->list;
 }
 
-static unsigned int _GetEssListSizeSelWep(SelWep *pSelWep)
-{
+static unsigned int _GetEssListSizeSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
         assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x179);
     }
     return pSelWep->m_uSize;
 }
 
-static int _GetCursorSelWep(SelWep *pSelWep)
-{
+static int _GetCursorSelWep(SelWep *pSelWep) {
     if (pSelWep == 0) {
         assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x180);
     }
     return pSelWep->cursor;
 }
 
-
-static void _SetCursorSelWep(SelWep *pSelWep, int nCur)
-{
+static void _SetCursorSelWep(SelWep *pSelWep, int nCur) {
     if (pSelWep == 0) {
         assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x187);
     }
-    if (nCur < 0 || (unsigned int) nCur >= pSelWep->m_uSize) {
+    if (nCur < 0 || (unsigned int)nCur >= pSelWep->m_uSize) {
         assert_prog(agwsSelectAssertCursorWithinSelWepSize, agwsSelectSourcePath, 0x188);
     }
     pSelWep->cursor = nCur;
 }
 
-
 /*
  * Selects the first list entry whose name equals pszName and returns 1; the
  * cursor is 0 while nothing matches, and the result is 0.
  */
-static int _SetCursorByNameSelWep(SelWep *pSelWep, char *pszName)
-{
+static int _SetCursorByNameSelWep(SelWep *pSelWep, char *pszName) {
     unsigned int i;
 
     if (pSelWep == 0) {
@@ -610,9 +546,7 @@ static int _SetCursorByNameSelWep(SelWep *pSelWep, char *pszName)
     return 0;
 }
 
-
-static void _GetNameOnCursorSelWep(SelWep *pSelWep, char *name)
-{
+static void _GetNameOnCursorSelWep(SelWep *pSelWep, char *name) {
     if (pSelWep == 0) {
         assert_prog(agwsSelectAssertSelWepNotNil, agwsSelectSourcePath, 0x1A1);
     }
@@ -627,8 +561,7 @@ static void _GetNameOnCursorSelWep(SelWep *pSelWep, char *name)
  * deltaTime is unused here, but the caller _PassTimeSelType still passes its
  * deltaTime in $f12 to this call.
  */
-static void _PassTimeSelWep(SelWep *pSelWep, float deltaTime)
-{
+static void _PassTimeSelWep(SelWep *pSelWep, float deltaTime) {
     int cursor;
     int previousCursor;
 
@@ -643,7 +576,7 @@ static void _PassTimeSelWep(SelWep *pSelWep, float deltaTime)
     if (XrgPadIsUp() != 0 && cursor > 0) {
         cursor--;
     }
-    if (XrgPadIsDown() != 0 && (unsigned int) cursor < pSelWep->m_uSize - 1) {
+    if (XrgPadIsDown() != 0 && (unsigned int)cursor < pSelWep->m_uSize - 1) {
         cursor++;
     }
     pSelWep->cursor = cursor;
@@ -652,32 +585,21 @@ static void _PassTimeSelWep(SelWep *pSelWep, float deltaTime)
     }
 }
 
-
 /*
  * Maps a cursor position to its equip type, or RG_EQUIP_TYPE_INVALID for a
  * position that is no type.
  */
-static int _EquipCurIDToEquipType(int curID)
-{
+static int _EquipCurIDToEquipType(int curID) {
     int eType;
 
     eType = RG_EQUIP_TYPE_INVALID;
     switch (curID) {
-    case 0:
-        eType = 0;
-        break;
-    case 1:
-        eType = 1;
-        break;
-    case 2:
-        eType = 2;
-        break;
+    case 0: eType = 0; break;
+    case 1: eType = 1; break;
+    case 2: eType = 2; break;
     case 3:
-    case 4:
-        break;
-    default:
-        RgError(agwsSelectUnknownTypeSelectIdFormat, agwsSelectSourcePath, 0x1EC, curID);
-        break;
+    case 4: break;
+    default: RgError(agwsSelectUnknownTypeSelectIdFormat, agwsSelectSourcePath, 0x1EC, curID); break;
     }
     return eType;
 }
@@ -746,9 +668,7 @@ const char agwsSelectAssertArrowPicLeftNotNil[24] = "pDat->m_apPic[0] != NIL";
 
 const char agwsSelectAssertArrowPicRightNotNil[24] = "pDat->m_apPic[1] != NIL";
 
-
-static void _SetSelTypeCursor(SelType *pSelType, int mode)
-{
+static void _SetSelTypeCursor(SelType *pSelType, int mode) {
     int cursor;
 
     if (pSelType == 0) {
@@ -761,21 +681,18 @@ static void _SetSelTypeCursor(SelType *pSelType, int mode)
     }
 }
 
-static void _ResumeSelTypeOldCursor(SelType *pSelType)
-{
+static void _ResumeSelTypeOldCursor(SelType *pSelType) {
     pSelType->cursor = pSelType->oldCursor;
 }
 
-static int _GetCursorSelType(SelType *pSelType)
-{
+static int _GetCursorSelType(SelType *pSelType) {
     if (pSelType == 0) {
         assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 517);
     }
     return pSelType->cursor;
 }
 
-static int _GetTypeSelType(SelType *pSelType)
-{
+static int _GetTypeSelType(SelType *pSelType) {
     if (pSelType == 0) {
         assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 524);
     }
@@ -783,8 +700,7 @@ static int _GetTypeSelType(SelType *pSelType)
 }
 
 /* Null when the cursor is not on an equip type. */
-static SelWep *_GetCurSelType(SelType *pSelType)
-{
+static SelWep *_GetCurSelType(SelType *pSelType) {
     int eType;
 
     if (pSelType == 0) {
@@ -797,40 +713,35 @@ static SelWep *_GetCurSelType(SelType *pSelType)
     return &pSelType->wepList[eType];
 }
 
-static SelWep *_GetSelWepSelType(SelType *pSelType, int equipType)
-{
+static SelWep *_GetSelWepSelType(SelType *pSelType, int equipType) {
     if (pSelType == 0) {
         assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 544);
     }
     return &pSelType->wepList[equipType];
 }
 
-static int _GetConfrictSelType(SelType *pSelType, int charIndex)
-{
+static int _GetConfrictSelType(SelType *pSelType, int charIndex) {
     if (pSelType == 0) {
         assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 551);
     }
     return pSelType->confrict[charIndex];
 }
 
-static void _SetDetermModeSelType(SelType *pSelType)
-{
+static void _SetDetermModeSelType(SelType *pSelType) {
     if (pSelType == 0) {
         assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 558);
     }
     _SetSelTypeCursor(pSelType, SEL_TYPE_CURSOR_DETERM);
 }
 
-static void _SetSpecModeSelType(SelType *pSelType, int mode)
-{
+static void _SetSpecModeSelType(SelType *pSelType, int mode) {
     if (pSelType == 0) {
         assert_prog(agwsSelectAssertSelTypeNotNil, agwsSelectSourcePath, 566);
     }
     _SetSelTypeCursor(pSelType, mode);
 }
 
-static int _GetCurrentConfrictSelType(SelType *pSelType)
-{
+static int _GetCurrentConfrictSelType(SelType *pSelType) {
     int eType;
 
     if (pSelType == 0) {
@@ -843,8 +754,7 @@ static int _GetCurrentConfrictSelType(SelType *pSelType)
     return pSelType->confrict[eType];
 }
 
-static RgWeaponEssence *_GetCurrentWeaponSelType(SelType *pSelType)
-{
+static RgWeaponEssence *_GetCurrentWeaponSelType(SelType *pSelType) {
     int eType;
 
     if (pSelType == 0) {
@@ -857,9 +767,7 @@ static RgWeaponEssence *_GetCurrentWeaponSelType(SelType *pSelType)
     return _GetEssSelWep(&pSelType->wepList[eType]);
 }
 
-static void _GetAllSelType(SelType *pSelType,
-                           RgWeaponEssence **out)
-{
+static void _GetAllSelType(SelType *pSelType, RgWeaponEssence **out) {
     unsigned int i;
 
     for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
@@ -867,10 +775,8 @@ static void _GetAllSelType(SelType *pSelType,
     }
 }
 
-
 /* Writes the name under each equip type's cursor into aszName, WEP_NAME_SIZE bytes apiece. */
-static void _GetAllNameOnCursorSelType(SelType *pSelType, char *aszName)
-{
+static void _GetAllNameOnCursorSelType(SelType *pSelType, char *aszName) {
     unsigned int i;
 
     if (pSelType == 0) {
@@ -885,8 +791,7 @@ static void _GetAllNameOnCursorSelType(SelType *pSelType, char *aszName)
 }
 
 /* Recomputes the conflict result of each equip type from the weapons under its cursor. */
-static void _CheckConfrictSelType(SelType *pSelType)
-{
+static void _CheckConfrictSelType(SelType *pSelType) {
     RgWeaponEssence *essences[RG_EQUIP_TYPE_NUM];
     unsigned int i;
 
@@ -898,10 +803,8 @@ static void _CheckConfrictSelType(SelType *pSelType)
     }
 }
 
-
 /* Moves each equip type's cursor to the weapon named in aszName, then rechecks conflicts. */
-static void _SetAllCursorByNameSelType(SelType *pSelType, char *aszName)
-{
+static void _SetAllCursorByNameSelType(SelType *pSelType, char *aszName) {
     unsigned int i;
 
     if (pSelType == 0) {
@@ -917,8 +820,7 @@ static void _SetAllCursorByNameSelType(SelType *pSelType, char *aszName)
 }
 
 /* Clears the cursors, conflict results and weapon lists, and sets the character to none. */
-static void _InitSelType(SelType *pSelType)
-{
+static void _InitSelType(SelType *pSelType) {
     unsigned int i;
 
     if (pSelType == 0) {
@@ -934,8 +836,7 @@ static void _InitSelType(SelType *pSelType)
 }
 
 /* Resets the selector and loads the weapon list of each equip type for charID. */
-static void _InitByCharSelType(SelType *pSelType, int charID)
-{
+static void _InitByCharSelType(SelType *pSelType, int charID) {
     unsigned int i;
 
     if (pSelType == 0) {
@@ -949,13 +850,11 @@ static void _InitByCharSelType(SelType *pSelType, int charID)
     _CheckConfrictSelType(pSelType);
 }
 
-
 /*
  * Moves the equip type cursor left or right on pad input, skipping the
  * determination position.
  */
-static void _PassTimeSelType(SelType *pSelType, float deltaTime)
-{
+static void _PassTimeSelType(SelType *pSelType, float deltaTime) {
     int cursor;
     int newCursor;
     int eType;
@@ -976,7 +875,7 @@ static void _PassTimeSelType(SelType *pSelType, float deltaTime)
                 newCursor = SEL_TYPE_CURSOR_DETERM - 1;
             }
         }
-        if (XrgPadIsRight() != 0 && (unsigned int) newCursor < SEL_TYPE_CURSOR_LAST) {
+        if (XrgPadIsRight() != 0 && (unsigned int)newCursor < SEL_TYPE_CURSOR_LAST) {
             newCursor++;
             if (newCursor == SEL_TYPE_CURSOR_DETERM) {
                 newCursor = SEL_TYPE_CURSOR_DETERM + 1;
@@ -994,8 +893,7 @@ static void _PassTimeSelType(SelType *pSelType, float deltaTime)
  * If the current equip type conflicts, resets the cursor of each conflicting
  * list and returns 1.
  */
-static int _DetachWeaponIfConfrictSelType(SelType *pSelType)
-{
+static int _DetachWeaponIfConfrictSelType(SelType *pSelType) {
     int eType;
     unsigned int confrict;
     int i;
@@ -1019,13 +917,11 @@ static int _DetachWeaponIfConfrictSelType(SelType *pSelType)
     return 0;
 }
 
-
 /*
  * Sets up a weapon list display: its font, frame and arrow pictures from pBxx,
  * and its default origin.
  */
-static void _InitWepListDisp(WepListDisp *pDisp, RgBxx *pBxx)
-{
+static void _InitWepListDisp(WepListDisp *pDisp, RgBxx *pBxx) {
     struct RgBxxPic *pTex;
 
     if (pDisp == 0) {
@@ -1046,21 +942,16 @@ static void _InitWepListDisp(WepListDisp *pDisp, RgBxx *pBxx)
     pDisp->pSelWep = 0;
 }
 
-
 /* Allocates a weapon list display and initializes it from pBxx. */
-static WepListDisp *_CreateWepListDisp(RgBxx *pBxx)
-{
+static WepListDisp *_CreateWepListDisp(RgBxx *pBxx) {
     WepListDisp *pDisp;
 
-    pDisp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(WepListDisp), agwsSelectSourcePath,
-                        767);
+    pDisp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(WepListDisp), agwsSelectSourcePath, 767);
     _InitWepListDisp(pDisp, pBxx);
     return pDisp;
 }
 
-
-static void _DestructWepListDisp(WepListDisp *pDisp)
-{
+static void _DestructWepListDisp(WepListDisp *pDisp) {
     if (pDisp == 0) {
         assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 775);
     }
@@ -1069,9 +960,7 @@ static void _DestructWepListDisp(WepListDisp *pDisp)
     }
 }
 
-
-static void _DisposeWepListDisp(WepListDisp *pDisp)
-{
+static void _DisposeWepListDisp(WepListDisp *pDisp) {
     if (pDisp == 0) {
         assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 0x30F);
     }
@@ -1079,8 +968,7 @@ static void _DisposeWepListDisp(WepListDisp *pDisp)
     RgHeapFree(InstanceOfRgHeap(), pDisp, agwsSelectSourcePath, 0x311);
 }
 
-static void _SetSelectorWepListDisp(WepListDisp *pDisp, SelType *pSelType)
-{
+static void _SetSelectorWepListDisp(WepListDisp *pDisp, SelType *pSelType) {
     if (pDisp == 0) {
         assert_prog(agwsSelectAssertWepListDispNotNil, agwsSelectSourcePath, 791);
     }
@@ -1089,15 +977,12 @@ static void _SetSelectorWepListDisp(WepListDisp *pDisp, SelType *pSelType)
     pDisp->topIndex = 0;
 }
 
-
 /*
  * Draws the visible rows of the selected equip type's weapon list with the
  * cursor frame, the scroll arrows and the name or conflict message of the
  * current weapon.
  */
-static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX,
-                             int ofsY)
-{
+static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX, int ofsY) {
     int equipType;
     int xBase;
     int yBase;
@@ -1227,8 +1112,7 @@ static void _DrawWepListDisp(WepListDisp *pDisp, XrgPaint2D *paint, int ofsX,
  * Initializes a selector to character selection, with no character and the
  * weapon lists cleared.
  */
-static void _InitSelectData(SelDat *pSelDat)
-{
+static void _InitSelectData(SelDat *pSelDat) {
     SelChar *pSelChar;
     SelType *pSelType;
 
@@ -1246,13 +1130,13 @@ static void _InitSelectData(SelDat *pSelDat)
 }
 
 /* Logs the selected and available characters and the weapon name table of pData. */
-static void _DumpSelect__(struct RgSelectAGWSData *pData, const char *pszTitle, int nValue)
-{
+static void _DumpSelect__(struct RgSelectAGWSData *pData, const char *pszTitle, int nValue) {
     unsigned int i;
     unsigned int j;
 
     XrgLog(agwsSelectDumpTitleFormat, agwsSelectSourcePath, 0x3DD, pszTitle, nValue);
-    XrgLog(agwsSelectDumpCharacterFormat, agwsSelectSourcePath, 0x3DE, pData->selectedCharacter, pData->availableCharacters);
+    XrgLog(agwsSelectDumpCharacterFormat, agwsSelectSourcePath, 0x3DE, pData->selectedCharacter,
+           pData->availableCharacters);
     for (i = 0; i < RG_ACTOR_CHAR_NUM; i++) {
         for (j = 0; j < RG_EQUIP_TYPE_NUM; j++) {
             XrgLog(agwsSelectDumpWeaponNameFormat, agwsSelectSourcePath, 0x3E1, i, j, pData->weaponName[i][j]);
@@ -1261,9 +1145,7 @@ static void _DumpSelect__(struct RgSelectAGWSData *pData, const char *pszTitle, 
 }
 
 /* Saves the selected and the selectable characters of pSelDat into pData. */
-static void _SaveCharSelectData(SelDat *pSelDat,
-                                struct RgSelectAGWSData *pData)
-{
+static void _SaveCharSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 0x3E9);
     }
@@ -1281,9 +1163,7 @@ static void _SaveCharSelectData(SelDat *pSelDat,
  * own epilogue, instead of releasing the frame and jumping to it as a void
  * result would allow.
  */
-static int _SaveWepSelectData(SelDat *pSelDat,
-                              struct RgSelectAGWSData *pData)
-{
+static int _SaveWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     SelType *pSelType;
     int charID;
     int nameIndex;
@@ -1297,16 +1177,14 @@ static int _SaveWepSelectData(SelDat *pSelDat,
     charID = _GetSelectChar(&pSelDat->selChar);
     pSelType = &pSelDat->selType;
     nameIndex = charID * RG_EQUIP_TYPE_NUM;
-    if ((unsigned int) charID < RG_ACTOR_CHAR_NUM) {
+    if ((unsigned int)charID < RG_ACTOR_CHAR_NUM) {
         /* nameIndex counts name rows: character * equip types. */
         _GetAllNameOnCursorSelType(pSelType, pData->weaponName[0][nameIndex]);
     }
 }
 
 /* Restores the selected and the selectable characters of pSelDat from pData. */
-static void _LoadCharSelectData(SelDat *pSelDat,
-                                struct RgSelectAGWSData *pData)
-{
+static void _LoadCharSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1027);
     }
@@ -1322,9 +1200,7 @@ static void _LoadCharSelectData(SelDat *pSelDat,
  * enters _SetAllCursorByNameSelType with jal and returns through its own
  * epilogue instead of tail-jumping to it.
  */
-static int _LoadWepSelectData(SelDat *pSelDat,
-                              struct RgSelectAGWSData *pData)
-{
+static int _LoadWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     SelType *pSelType;
     int charID;
 
@@ -1337,62 +1213,53 @@ static int _LoadWepSelectData(SelDat *pSelDat,
     }
     charID = _GetSelectChar(&pSelDat->selChar);
     _InitByCharSelType(pSelType, charID);
-    if ((unsigned int) charID < RG_ACTOR_CHAR_NUM) {
+    if ((unsigned int)charID < RG_ACTOR_CHAR_NUM) {
         _SetAllCursorByNameSelType(pSelType, pData->weaponName[charID][0]);
     }
 }
 
-
-static void _GetBaseSelectData(SelDat *pSelDat,
-                               struct RgSelectAGWSData *pResult)
-{
+static void _GetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pResult) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1058);
     }
     if (pResult == 0) {
         assert_prog(agwsSelectAssertResultNotNil, agwsSelectSourcePath, 1059);
     }
-    *(RgSelectAGWSDataWords *) pResult = *(RgSelectAGWSDataWords *) &pSelDat->base;
+    *(RgSelectAGWSDataWords *)pResult = *(RgSelectAGWSDataWords *)&pSelDat->base;
 }
 
 /*
  * Loads pData into pSelDat: copies the base record, then restores the
  * character and weapon selections.
  */
-static void _SetBaseSelectData(SelDat *pSelDat,
-                               struct RgSelectAGWSData *pData)
-{
+static void _SetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1068);
     }
     if (pData == 0) {
         assert_prog(agwsSelectAssertDataNotNil, agwsSelectSourcePath, 1069);
     }
-    *(RgSelectAGWSDataWords *) &pSelDat->base = *(RgSelectAGWSDataWords *) pData;
+    *(RgSelectAGWSDataWords *)&pSelDat->base = *(RgSelectAGWSDataWords *)pData;
     _LoadCharSelectData(pSelDat, pData);
     _LoadWepSelectData(pSelDat, pData);
 }
 
-static int _GetModeSelectData(SelDat *pSelDat)
-{
+static int _GetModeSelectData(SelDat *pSelDat) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1084);
     }
     return pSelDat->mode;
 }
 
-static SelDat *_CreateSelectData(void)
-{
+static SelDat *_CreateSelectData(void) {
     SelDat *pSelDat;
 
-    pSelDat = RgHeapAlloc(InstanceOfRgHeap(), sizeof(SelDat), agwsSelectSourcePath,
-                          1091);
+    pSelDat = RgHeapAlloc(InstanceOfRgHeap(), sizeof(SelDat), agwsSelectSourcePath, 1091);
     _InitSelectData(pSelDat);
     return pSelDat;
 }
 
-static void _DisposeSelectData(SelDat *pSelDat)
-{
+static void _DisposeSelectData(SelDat *pSelDat) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelDataNotNil, agwsSelectSourcePath, 1099);
     }
@@ -1400,8 +1267,7 @@ static void _DisposeSelectData(SelDat *pSelDat)
 }
 
 /* Switches from character selection to weapon selection, saving the character choice first. */
-static void _TransitToWeaponSelect(SelDat *pSel)
-{
+static void _TransitToWeaponSelect(SelDat *pSel) {
     struct RgSelectAGWSData *pData;
 
     pData = &pSel->base;
@@ -1420,8 +1286,7 @@ static void _TransitToWeaponSelect(SelDat *pSel)
  * Switches from weapon selection back to character selection, saving the
  * weapon choices first.
  */
-static void _TransitToCharSelect(SelDat *pSel)
-{
+static void _TransitToCharSelect(SelDat *pSel) {
     struct RgSelectAGWSData *pData;
 
     pData = &pSel->base;
@@ -1434,8 +1299,7 @@ static void _TransitToCharSelect(SelDat *pSel)
 }
 
 /* Writes the current weapon and character selections into the base record. */
-static void _SaveToBaseData(SelDat *pSel)
-{
+static void _SaveToBaseData(SelDat *pSel) {
     struct RgSelectAGWSData *pData;
 
     pData = &pSel->base;
@@ -1443,34 +1307,29 @@ static void _SaveToBaseData(SelDat *pSel)
     _SaveCharSelectData(pSel, pData);
 }
 
-static void _TransitToOffSelect(SelDat *pSel)
-{
+static void _TransitToOffSelect(SelDat *pSel) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1143);
     }
     pSel->mode = SEL_MODE_OFF;
 }
 
-static void _SetPlayerModeSelectData(SelDat *pSelDat, int mode)
-{
+static void _SetPlayerModeSelectData(SelDat *pSelDat, int mode) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1150);
     }
     pSelDat->playerMode = mode;
 }
 
-static int _GetPlayerModeSelectData(SelDat *pSel)
-{
+static int _GetPlayerModeSelectData(SelDat *pSel) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1157);
     }
     return pSel->playerMode;
 }
 
-
 /* Passes the time to the active selector and sets the pad to the player of playerMode. */
-static void _PassTimeSelectData(SelDat *pSel, float deltaTime)
-{
+static void _PassTimeSelectData(SelDat *pSel, float deltaTime) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1164);
     }
@@ -1483,16 +1342,13 @@ static void _PassTimeSelectData(SelDat *pSel, float deltaTime)
     case SEL_MODE_WEAPON:
         _PassTimeSelType(&pSel->selType, deltaTime);
         return;
-    do {
-    case SEL_MODE_CHAR:
-        _PassTimeSelectChar(&pSel->selChar, deltaTime);
-        return;
-    } while (0);
+        do {
+        case SEL_MODE_CHAR: _PassTimeSelectChar(&pSel->selChar, deltaTime); return;
+        } while (0);
     }
 }
 
-static int _GetSelectCharID(SelDat *pSelDat)
-{
+static int _GetSelectCharID(SelDat *pSelDat) {
     if (pSelDat == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 1187);
     }
@@ -1503,10 +1359,7 @@ static int _GetSelectCharID(SelDat *pSelDat)
  * Fills essences with the current weapon of each equip type and confricts with
  * its conflict result.
  */
-static void _GetSelectWeps(SelDat *pSel,
-                           RgWeaponEssence **essences,
-                           int *confricts)
-{
+static void _GetSelectWeps(SelDat *pSel, RgWeaponEssence **essences, int *confricts) {
     SelType *pSelType;
     unsigned int i;
 
@@ -1524,9 +1377,7 @@ static void _GetSelectWeps(SelDat *pSel,
  * Stores the weapon of each equip type in apCollects, taking the first entry of
  * a list that conflicts. Returns the mask of the equip types that conflict.
  */
-static int _GetWepSelection(SelDat *pSelDat,
-                            RgWeaponEssence **apCollects)
-{
+static int _GetWepSelection(SelDat *pSelDat, RgWeaponEssence **apCollects) {
     SelWep *pSelWep;
     RgWeaponEssence **essList;
     unsigned int i;
@@ -1550,10 +1401,8 @@ static int _GetWepSelection(SelDat *pSelDat,
     return confrictMask;
 }
 
-
 /* Draws the frame of the player selected by playerMode (0 or 1). */
-static void _DrawPlayerMode(XrgPaint2D *paint, RgBxx *pBxx, int playerMode)
-{
+static void _DrawPlayerMode(XrgPaint2D *paint, RgBxx *pBxx, int playerMode) {
     struct RgBxxPic *pic;
 
     pic = 0;
@@ -1561,25 +1410,19 @@ static void _DrawPlayerMode(XrgPaint2D *paint, RgBxx *pBxx, int playerMode)
         assert_prog(agwsSelectAssertBxxNotNil, agwsSelectSourcePath, 0x4D4);
     }
     switch (playerMode) {
-    case 0:
-        pic = RgBxxGetPic(pBxx, agwsSelectPlayer1FrameTextureName);
-        break;
-    case 1:
-        pic = RgBxxGetPic(pBxx, agwsSelectPlayer2FrameTextureName);
-        break;
+    case 0: pic = RgBxxGetPic(pBxx, agwsSelectPlayer1FrameTextureName); break;
+    case 1: pic = RgBxxGetPic(pBxx, agwsSelectPlayer2FrameTextureName); break;
     }
     if (pic != 0) {
         _disp_pic_pl(paint, pic, 4, 0x2C, playerMode);
     }
 }
 
-
 /*
  * Updates the character-select picture list: the state of each character cell
  * from the selectable mask and the cursor, and the scroll arrows.
  */
-static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
-{
+static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode) {
     int i;
     unsigned int cursor;
     int flag;
@@ -1589,7 +1432,7 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
     void *pA;
     void *pB;
     RgPic *pUp;
-    const char *table = (const char *) s_ainPics_3;
+    const char *table = (const char *)s_ainPics_3;
     RgPic *pDown;
 
     if (pList == 0) {
@@ -1605,25 +1448,25 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
     selectable = _GetSelectableSelectChar(pSelChar);
 
     for (; i < RG_ACTOR_CHAR_NUM; i++, off += 24) {
-        if ((unsigned int) i < RG_ACTOR_CHAR_NUM) {
+        if ((unsigned int)i < RG_ACTOR_CHAR_NUM) {
             RgPic *pC;
             RgPic *pD;
             RgPic *pE;
-            pA = RgPicListGetPic(pList, ((const RgSelCharPicEntry *) (table + off))->m_idx[2]);
+            pA = RgPicListGetPic(pList, ((const RgSelCharPicEntry *)(table + off))->m_idx[2]);
             table = pA;
             if (pA != 0) {
-                table = (const char *) s_ainPics_3;
+                table = (const char *)s_ainPics_3;
             } else if (selChar != 0) {
-                table = (const char *) s_ainPics_3;
+                table = (const char *)s_ainPics_3;
             } else {
-                table = (const char *) s_ainPics_3;
+                table = (const char *)s_ainPics_3;
             }
-            pB = RgPicListGetPic(pList, ((const RgSelCharPicEntry *) (off + table))->m_idx[3]);
+            pB = RgPicListGetPic(pList, ((const RgSelCharPicEntry *)(off + table))->m_idx[3]);
             table = pB;
             pC = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[4]);
             pD = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[5]);
             pE = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[1]);
-            table = (const char *) s_ainPics_3;
+            table = (const char *)s_ainPics_3;
             if ((selectable & (1 << i)) != 0) {
                 if (pA) {
                     RgPicSetAlpha(pA, 3);
@@ -1678,7 +1521,7 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
     RgPicSetDark(RgPicListGetPic(pList, 57), flag);
 
     for (i = 0; RG_ACTOR_CHAR_NUM > i; i++) {
-        if ((unsigned int) i < RG_ACTOR_CHAR_NUM) {
+        if ((unsigned int)i < RG_ACTOR_CHAR_NUM) {
             pA = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[0]);
             pB = RgPicListGetPic(pList, s_ainPics_3[i].m_idx[1]);
             if (pA != 0) {
@@ -1725,10 +1568,8 @@ static void _SetCharSelDisp(RgPicList *pList, SelChar *pSelChar, int playerMode)
     }
 }
 
-
 /* Loads the pictures of the determination window into pWinInfo and checks each one. */
-static void _InitDetermWin(WinInfo *pWinInfo, RgBxx *pBxx, int value0, int value1)
-{
+static void _InitDetermWin(WinInfo *pWinInfo, RgBxx *pBxx, int value0, int value1) {
     struct RgBxxPic *pBatu;
 
     pWinInfo->m_pTop[0] = RgBxxGetPic(pBxx, agwsSelectDetermFrameTopLeftTextureName);
@@ -1780,15 +1621,11 @@ static void _InitDetermWin(WinInfo *pWinInfo, RgBxx *pBxx, int value0, int value
     }
 }
 
-
-
 /*
  * Draws the determination window: its frame, the weapon name of each equip
  * type and the confirm and cancel texts.
  */
-static void _DispDetermWindow(XrgPaint2D *paint, WinInfo *pWinInfo,
-                              SelDat *pSelDat)
-{
+static void _DispDetermWindow(XrgPaint2D *paint, WinInfo *pWinInfo, SelDat *pSelDat) {
     unsigned int charID;
     int innerX;
     unsigned int i;
@@ -1812,8 +1649,7 @@ static void _DispDetermWindow(XrgPaint2D *paint, WinInfo *pWinInfo,
     _disp_pic(paint, pWinInfo->m_pTop[0], x, y);
     originX = x;
     baseY = y;
-    _disp_pic(paint, pWinInfo->m_pTop[1],
-              x + pWinInfo->m_pTop[0]->width, y);
+    _disp_pic(paint, pWinInfo->m_pTop[1], x + pWinInfo->m_pTop[0]->width, y);
     coord = y + pWinInfo->m_pTop[1]->height;
     y = coord;
     for (i = 0; i < DETERM_WINDOW_ROWS; i++) {
@@ -1838,19 +1674,11 @@ static void _DispDetermWindow(XrgPaint2D *paint, WinInfo *pWinInfo,
     _GetSelectCharID(selData);
     for (j = 0; j < RG_EQUIP_TYPE_NUM; j++) {
         switch (j) {
-        case 0:
-            XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthL, 0);
-            break;
-        case 1:
-            XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthR, 0);
-            break;
-        case 2:
-            XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthLR, 0);
-            break;
+        case 0: XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthL, 0); break;
+        case 1: XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthR, 0); break;
+        case 2: XrgDispMainFont(DETERM_LABEL_X, y, agwsSelectDetermLabelFullWidthLR, 0); break;
         }
-        XrgDispMainFont(DETERM_NAME_X, y,
-                        apCollects[j]->displayName,
-                        charID & (1u << j));
+        XrgDispMainFont(DETERM_NAME_X, y, apCollects[j]->displayName, charID & (1u << j));
         y += DETERM_ROW_HEIGHT;
     }
     XrgDispMainFont(372, y + 12, agwsSelectDetermConfirmText, 0);
@@ -1858,8 +1686,7 @@ static void _DispDetermWindow(XrgPaint2D *paint, WinInfo *pWinInfo,
 }
 
 /* Loads the left and right arrow pictures and clears the arrow positions and visibility. */
-static void _InitFloatArrowHori(FloatArrow *pDat, RgBxx *pBxx)
-{
+static void _InitFloatArrowHori(FloatArrow *pDat, RgBxx *pBxx) {
     pDat->m_apPic[0] = RgBxxGetPic(pBxx, agwsSelectLeftArrowTextureName);
     pDat->m_apPic[1] = RgBxxGetPic(pBxx, agwsSelectRightArrowTextureName);
     if (pDat->m_apPic[0] == 0) {
@@ -1883,20 +1710,16 @@ static void _InitFloatArrowHori(FloatArrow *pDat, RgBxx *pBxx)
 }
 
 /* Sets the positions of both arrows from two points, each shifted by the offset. */
-static void _SetFloatArrowPos(FloatArrow *arrow, int first_x, int first_y,
-                              int second_x, int second_y, int offset_x,
-                              int offset_y)
-{
+static void _SetFloatArrowPos(FloatArrow *arrow, int first_x, int first_y, int second_x, int second_y, int offset_x,
+                              int offset_y) {
     arrow->m_aiX[0] = first_x + offset_x;
     arrow->m_aiY[0] = first_y + offset_y;
     arrow->m_aiX[1] = second_x + offset_x;
     arrow->m_aiY[1] = second_y + offset_y;
 }
 
-
 /* Draws each visible arrow, bobbing it horizontally by SEL_ARROW_BOB. */
-static void _DispFloatArrow(XrgPaint2D *paint, FloatArrow *pDat)
-{
+static void _DispFloatArrow(XrgPaint2D *paint, FloatArrow *pDat) {
     int aOfs[2] = {-1, 1};
     unsigned int i;
     struct RgBxxPic *pic;
@@ -1905,21 +1728,17 @@ static void _DispFloatArrow(XrgPaint2D *paint, FloatArrow *pDat)
         if (pDat->visibility_mask & (1 << i)) {
             pic = pDat->m_apPic[i];
             if (pic != 0) {
-                _disp_pic(paint, pic,
-                          pDat->m_aiX[i] + aOfs[i] * _SinGet(SEL_ARROW_BOB),
-                          pDat->m_aiY[i]);
+                _disp_pic(paint, pic, pDat->m_aiX[i] + aOfs[i] * _SinGet(SEL_ARROW_BOB), pDat->m_aiY[i]);
             }
         }
     }
 }
 
-
 /*
  * Updates the weapon-select picture list while the weapon selector is active:
  * the conflict color of each equip type and the state of the cursor pictures.
  */
-static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat)
-{
+static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat) {
     unsigned int slot;
     unsigned int cursor;
     SelWepPicIdx picIdx;
@@ -1971,27 +1790,21 @@ static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat)
         switch (cursor) {
         case RG_EQUIP_TYPE_LEFT:
         case RG_EQUIP_TYPE_RIGHT:
-        case RG_EQUIP_TYPE_BACK:
-            RgPicSetDark(RgPicListGetPic(pList, picIdx.m_idx[equipType]), 0);
-            break;
+        case RG_EQUIP_TYPE_BACK: RgPicSetDark(RgPicListGetPic(pList, picIdx.m_idx[equipType]), 0); break;
         case SEL_TYPE_CURSOR_LAST:
             RgPicSetDark(RgPicListGetPic(pList, 16), 0);
             RgPicSetDark(RgPicListGetPic(pList, 15), 0);
             break;
-        default:
-            break;
+        default: break;
         }
     }
 }
-
 
 /*
  * Draws the overlays of the weapon selector: the arrows beside the equip types,
  * or the determination window at its position.
  */
-static void _DispWepSelOverlaps(XrgPaint2D *paint, RgBxx *pBxx, SelDat *pSelDat,
-                                int ofsX, int ofsY)
-{
+static void _DispWepSelOverlaps(XrgPaint2D *paint, RgBxx *pBxx, SelDat *pSelDat, int ofsX, int ofsY) {
     WinInfo win;
     FloatArrow arrow;
     int cursor;
@@ -2010,15 +1823,9 @@ static void _DispWepSelOverlaps(XrgPaint2D *paint, RgBxx *pBxx, SelDat *pSelDat,
         cursor = _GetCursorSelType(&pSelDat->selType);
         _SetFloatArrowPos(&arrow, 256, 103, 463, 104, 256, 0);
         switch (cursor) {
-        case RG_EQUIP_TYPE_LEFT:
-            arrow.visibility_mask = FLOAT_ARROW_BOTH;
-            break;
-        case RG_EQUIP_TYPE_RIGHT:
-            arrow.visibility_mask = FLOAT_ARROW_BOTH;
-            break;
-        case RG_EQUIP_TYPE_BACK:
-            arrow.visibility_mask = FLOAT_ARROW_BOTH;
-            break;
+        case RG_EQUIP_TYPE_LEFT: arrow.visibility_mask = FLOAT_ARROW_BOTH; break;
+        case RG_EQUIP_TYPE_RIGHT: arrow.visibility_mask = FLOAT_ARROW_BOTH; break;
+        case RG_EQUIP_TYPE_BACK: arrow.visibility_mask = FLOAT_ARROW_BOTH; break;
         case SEL_TYPE_CURSOR_DETERM:
             _InitDetermWin(&win, pBxx, 167 - ofsX, 144 - ofsY);
             _DispDetermWindow(paint, &win, pSelDat);
@@ -2035,19 +1842,15 @@ static void _DispWepSelOverlaps(XrgPaint2D *paint, RgBxx *pBxx, SelDat *pSelDat,
 
 const char agwsSelectAssertViewNotNil[16] = "pView != NIL";
 
-
-static void _init_camera(RgDrawView *pView)
-{
+static void _init_camera(RgDrawView *pView) {
     if (pView == 0) {
         assert_prog(agwsSelectAssertViewNotNil, agwsSelectSourcePath, 1751);
     }
     RgDrawViewInit(pView);
 }
 
-
 /* Places the view at (0, 1, 4) with no rotation. */
-static void _set_camera(RgDrawView *pView)
-{
+static void _set_camera(RgDrawView *pView) {
     RgVector position;
 
     XrgClearVector(position);
@@ -2058,7 +1861,6 @@ static void _set_camera(RgDrawView *pView)
     RgDrawViewSetRotateY(pView, 0.0f);
     RgDrawViewSetRotateZ(pView, 0.0f);
 }
-
 
 /*
  * Releases the paint, the picture lists, the selector data and the weapon list
@@ -2079,13 +1881,11 @@ void _Destruct(RgSelectAGWS *pSel) {
     DisposeRgBxx_sub(pSel->pBxx, agwsSelectSourcePath, 0x6FA);
 }
 
-
 /*
  * Advances the select screen state machine by one frame and updates the robot
  * and the selection record.
  */
-static void _PassTime(RgSelectAGWS *pSel, float deltaTime)
-{
+static void _PassTime(RgSelectAGWS *pSel, float deltaTime) {
     SelDat *pSelDat;
     SelType *pSelType;
     struct RgSelectAGWSData *pData;
@@ -2200,8 +2000,7 @@ static void _PassTime(RgSelectAGWS *pSel, float deltaTime)
         } else {
             pSel->state = AGWS_STATE_START_CHAR;
         }
-        RgSelectRobotScreenPos(pSel->pRobot,
-                               (float) -pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
+        RgSelectRobotScreenPos(pSel->pRobot, (float)-pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
         break;
     /* Slides the picture lists to the weapon side, then starts weapon selection. */
     case AGWS_STATE_SLIDE_TO_WEAPON:
@@ -2217,8 +2016,7 @@ static void _PassTime(RgSelectAGWS *pSel, float deltaTime)
             }
         }
         _TransitToWeaponSelect(pSelDat);
-        RgSelectRobotScreenPos(pSel->pRobot,
-                               (float) -pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
+        RgSelectRobotScreenPos(pSel->pRobot, (float)-pSel->ofsX * (1.0f / SEL_SLIDE_WIDTH));
         break;
     case AGWS_STATE_START_CHAR:
         pSel->state = AGWS_STATE_CHAR_SELECT;
@@ -2233,11 +2031,8 @@ static void _PassTime(RgSelectAGWS *pSel, float deltaTime)
         _SetSelectorWepListDisp(pSel->pWepListDisp, &pSelDat->selType);
         break;
     case AGWS_STATE_DONE:
-    case AGWS_STATE_CANCELLED:
-        break;
-    default:
-        RgError(agwsSelectUnknownSelectModeFormat, agwsSelectSourcePath, 1987, pSel->state);
-        break;
+    case AGWS_STATE_CANCELLED: break;
+    default: RgError(agwsSelectUnknownSelectModeFormat, agwsSelectSourcePath, 1987, pSel->state); break;
     }
     /*
      * Applies this frame's pad input to the selectors, then sends the
@@ -2267,7 +2062,6 @@ const char agwsSelectWepTopPicListFileName[16] = "wepseltop.r2d";
 const char agwsSelectWepPicListFileName[16] = "wepsel.r2d";
 
 const char agwsSelectAssertCollectsNotNil[24] = "apCollects != NIL";
-
 
 /*
  * Draws the select screen: the robot, the character and weapon picture lists,
@@ -2299,8 +2093,7 @@ void _Disp(RgSelectAGWS *pSel) {
 }
 
 /* Loads the picture list stored in the data file pszFileName, with the textures of pBxx. */
-static struct RgPicList *_LoadPicList(const char *pszFileName, struct RgBxx *pBxx)
-{
+static struct RgPicList *_LoadPicList(const char *pszFileName, struct RgBxx *pBxx) {
     RgFileSysData *pFile;
     struct RgPicList *pList;
 
@@ -2318,7 +2111,6 @@ static struct RgPicList *_LoadPicList(const char *pszFileName, struct RgBxx *pBx
     DisposeRgFileSysData_sub(pFile, agwsSelectSourcePath, 2058);
     return pList;
 }
-
 
 /*
  * Creates the select screen: its data, camera, BXX resource, picture lists,
@@ -2366,8 +2158,7 @@ void _InitSelect(RgSelectAGWS *pSel) {
  * Sets pData to the default record: character 0 selected, only character 0
  * available, no weapon names.
  */
-void InitRgSelectAGWSData(struct RgSelectAGWSData *pData)
-{
+void InitRgSelectAGWSData(struct RgSelectAGWSData *pData) {
     unsigned int charID;
     unsigned int i;
 
@@ -2383,9 +2174,7 @@ void InitRgSelectAGWSData(struct RgSelectAGWSData *pData)
     }
 }
 
-void RgSelectAGWSSetSelectData(RgSelectAGWS *pSel,
-                               struct RgSelectAGWSData *pData)
-{
+void RgSelectAGWSSetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2143);
     }
@@ -2395,9 +2184,7 @@ void RgSelectAGWSSetSelectData(RgSelectAGWS *pSel,
     _SetBaseSelectData(pSel->pSelDat, pData);
 }
 
-void RgSelectAGWSGetSelectData(RgSelectAGWS *pSel,
-                               struct RgSelectAGWSData *pData)
-{
+void RgSelectAGWSGetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2152);
     }
@@ -2409,9 +2196,7 @@ void RgSelectAGWSGetSelectData(RgSelectAGWS *pSel,
 }
 
 /* Stores the weapon of each equip type in apCollects and returns the selected character id. */
-int RgSelectAGWSGetCollectData(RgSelectAGWS *pSel,
-                               RgWeaponEssence **apCollects)
-{
+int RgSelectAGWSGetCollectData(RgSelectAGWS *pSel, RgWeaponEssence **apCollects) {
     SelDat *pSelDat;
 
     if (pSel == 0) {
@@ -2425,8 +2210,7 @@ int RgSelectAGWSGetCollectData(RgSelectAGWS *pSel,
     return _GetSelectCharID(pSelDat);
 }
 
-void RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode)
-{
+void RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode) {
     _SetPlayerModeSelectData(pSel->pSelDat, mode);
 }
 
@@ -2434,56 +2218,43 @@ void RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode)
  * Returns RG_SELECT_AGWS_END_DONE or RG_SELECT_AGWS_END_CANCELLED once the
  * screen has finished, else RG_SELECT_AGWS_END_NONE.
  */
-int RgSelectAGWSIsEnd(RgSelectAGWS *pSel)
-{
+int RgSelectAGWSIsEnd(RgSelectAGWS *pSel) {
     int result;
 
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2194);
     }
     switch (pSel->state) {
-    case AGWS_STATE_DONE:
-        result = RG_SELECT_AGWS_END_DONE;
-        break;
-    case AGWS_STATE_CANCELLED:
-        result = RG_SELECT_AGWS_END_CANCELLED;
-        break;
-    default:
-        result = RG_SELECT_AGWS_END_NONE;
-        break;
+    case AGWS_STATE_DONE: result = RG_SELECT_AGWS_END_DONE; break;
+    case AGWS_STATE_CANCELLED: result = RG_SELECT_AGWS_END_CANCELLED; break;
+    default: result = RG_SELECT_AGWS_END_NONE; break;
     }
     return result;
 }
 
-int RgSelectAGWSGetCharacter(RgSelectAGWS *pSel)
-{
+int RgSelectAGWSGetCharacter(RgSelectAGWS *pSel) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2213);
     }
     return _GetSelectCharID(pSel->pSelDat);
 }
 
-void RgSelectAGWSGetWeapon(RgSelectAGWS *pSel,
-                           RgWeaponEssence **apCollects)
-{
+void RgSelectAGWSGetWeapon(RgSelectAGWS *pSel, RgWeaponEssence **apCollects) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2221);
     }
     _GetWepSelection(pSel->pSelDat, apCollects);
 }
 
-RgSelectAGWS *CreateRgSelectAGWS(void)
-{
+RgSelectAGWS *CreateRgSelectAGWS(void) {
     RgSelectAGWS *pSel;
 
-    pSel = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgSelectAGWS), agwsSelectSourcePath,
-                       2231);
+    pSel = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgSelectAGWS), agwsSelectSourcePath, 2231);
     _InitSelect(pSel);
     return pSel;
 }
 
-void DisposeRgSelectAGWS(RgSelectAGWS *pSel)
-{
+void DisposeRgSelectAGWS(RgSelectAGWS *pSel) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2239);
     }
@@ -2491,40 +2262,32 @@ void DisposeRgSelectAGWS(RgSelectAGWS *pSel)
     RgHeapFree(InstanceOfRgHeap(), pSel, agwsSelectSourcePath, 2241);
 }
 
-void RgSelectAGWSPassTime(RgSelectAGWS *pSel, float deltaTime)
-{
+void RgSelectAGWSPassTime(RgSelectAGWS *pSel, float deltaTime) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2249);
     }
     _PassTime(pSel, deltaTime);
 }
 
-void RgSelectAGWSDisp(RgSelectAGWS *pSel)
-{
+void RgSelectAGWSDisp(RgSelectAGWS *pSel) {
     if (pSel == 0) {
         assert_prog(agwsSelectAssertSelNotNil, agwsSelectSourcePath, 2256);
     }
     _Disp(pSel);
 }
 
-
-
 /*
  * Weapon list text colors, indexed by the selected flag: red for a conflicting
  * weapon, white otherwise.
  */
-static RgFontColor s_aRed_1[2] = {
-    { 0x50, 0x10, 0x10, 0x7F },
-    { 0x80, 0x20, 0x20, 0x7F }
-};
+static RgFontColor s_aRed_1[2] = {{0x50, 0x10, 0x10, 0x7F}, {0x80, 0x20, 0x20, 0x7F}};
 
-static RgFontColor s_aWhite_2[2] = {
-    { 0x50, 0x50, 0x50, 0x7F },
-    { 0x80, 0x80, 0x80, 0x7F }
-};
+static RgFontColor s_aWhite_2[2] = {{0x50, 0x50, 0x50, 0x7F}, {0x80, 0x80, 0x80, 0x7F}};
 
 /* Picture indices of the six pictures of each character cell on the character-select list. */
-static RgSelCharPicEntry s_ainPics_3[6] = { { .m_idx = { 38, 45, 51, 60, 66, 72 } }, { .m_idx = { 43, 50, 56, 65, 71, 77 } }, { .m_idx = { 39, 47, 53, 62, 68, 74 } }, { .m_idx = { 41, 49, 55, 64, 70, 76 } }, { .m_idx = { 40, 46, 52, 61, 67, 73 } }, { .m_idx = { 42, 48, 54, 63, 69, 75 } } };
+static RgSelCharPicEntry s_ainPics_3[6] = {{.m_idx = {38, 45, 51, 60, 66, 72}}, {.m_idx = {43, 50, 56, 65, 71, 77}},
+                                           {.m_idx = {39, 47, 53, 62, 68, 74}}, {.m_idx = {41, 49, 55, 64, 70, 76}},
+                                           {.m_idx = {40, 46, 52, 61, 67, 73}}, {.m_idx = {42, 48, 54, 63, 69, 75}}};
 
 const char agwsSelectAssertCharIdNotNop[32] = "eCharID != RG_ACTOR_CHAR_NOP";
 
@@ -2570,11 +2333,11 @@ const char agwsSelectDetermConfirmText[8] = "Confirm";
 
 const char agwsSelectDetermCancelText[8] = "Cancel";
 
-const SelWepPicIdx agwsSelectWepPicIndexTable = { .m_idx = { 0, 1, 2 } };
+const SelWepPicIdx agwsSelectWepPicIndexTable = {.m_idx = {0, 1, 2}};
 
-const SelWepColor agwsSelectConflictColor = { .halves = { 137438953600LL, 545460846624LL } };
+const SelWepColor agwsSelectConflictColor = {.halves = {137438953600LL, 545460846624LL}};
 
-const SelWepColor agwsSelectNormalColor = { .halves = { 549755814016LL, 545460846720LL } };
+const SelWepColor agwsSelectNormalColor = {.halves = {549755814016LL, 545460846720LL}};
 
 const char agwsSelectAssertPaintNotNil[16] = "pPaint != NIL";
 

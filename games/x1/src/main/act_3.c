@@ -20,11 +20,9 @@
 #define GIF_REG_RGBAQ 0x1u
 #define GIF_REG_XYZ2 0x5u
 
-#define SHADOW_GIF_REGISTERS \
-    ((GIF_REG_A_D << 0) | (GIF_REG_A_D << 4) | \
-     (GIF_REG_A_D << 8) | (GIF_REG_A_D << 12) | \
-     (GIF_REG_RGBAQ << 16) | (GIF_REG_XYZ2 << 20) | \
-     (GIF_REG_XYZ2 << 24) | (GIF_REG_A_D << 28))
+#define SHADOW_GIF_REGISTERS                                                                                           \
+    ((GIF_REG_A_D << 0) | (GIF_REG_A_D << 4) | (GIF_REG_A_D << 8) | (GIF_REG_A_D << 12) | (GIF_REG_RGBAQ << 16) |      \
+     (GIF_REG_XYZ2 << 20) | (GIF_REG_XYZ2 << 24) | (GIF_REG_A_D << 28))
 
 #define GS_CLAMP_REGION_REPEAT 2u
 #define GS_CLAMP_MIN_U 0u
@@ -32,10 +30,9 @@
 #define GS_CLAMP_MIN_V 0u
 #define GS_CLAMP_MAX_V 447u
 
-#define GS_CLAMP_1_VALUE \
-    ((u64)GS_CLAMP_REGION_REPEAT | ((u64)GS_CLAMP_REGION_REPEAT << 2) | \
-     ((u64)GS_CLAMP_MIN_U << 4) | ((u64)GS_CLAMP_MAX_U << 14) | \
-     ((u64)GS_CLAMP_MIN_V << 24) | ((u64)GS_CLAMP_MAX_V << 34))
+#define GS_CLAMP_1_VALUE                                                                                               \
+    ((u64)GS_CLAMP_REGION_REPEAT | ((u64)GS_CLAMP_REGION_REPEAT << 2) | ((u64)GS_CLAMP_MIN_U << 4) |                   \
+     ((u64)GS_CLAMP_MAX_U << 14) | ((u64)GS_CLAMP_MIN_V << 24) | ((u64)GS_CLAMP_MAX_V << 34))
 
 /* Footstep gaits (the FOOT_STEP_* sound ids are in shared.h). */
 #define FOOT_MOTION_WALK 1
@@ -48,7 +45,7 @@
 #define SHADOW_DROP_CONTACT_DEPTH 0.5f
 #define SHADOW_CONTACT_END 255 /* matrix_index sentinel ending a contact list */
 #define SHADOW_VERTEX_COUNT 16
-#define SHADOW_CIRCLE_QUAD_COUNT 14 /* quads in dropCircleIndexTable */
+#define SHADOW_CIRCLE_QUAD_COUNT 14  /* quads in dropCircleIndexTable */
 #define SCREEN_CLIP_MASK 0xffff0000u /* coordinates outside the GS 16-bit window */
 #define GS_REG_TEST_1 71
 #define GS_REG_SHADOW_CONTEXT 76
@@ -473,7 +470,6 @@ typedef struct {
     CircleShadowPacket packet;
 } CircleShadowMatrixScratchpad;
 
-
 typedef struct {
     u16 kind_mask;
     u16 kind_value;
@@ -496,16 +492,15 @@ extern float zeldaShadowMinRadius;
 
 extern void xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
 
-extern void xglRotTransPersN(void *destination, const Matrix4 matrix,
-                             const void *vertices, int count, int camera_index);
+extern void xglRotTransPersN(void *destination, const Matrix4 matrix, const void *vertices, int count,
+                             int camera_index);
 
-static void DrawZeldaShadowSub(ActShadowScratchpad *scratchpad,
-                              ActShadowMatrix *matrix);
+static void DrawZeldaShadowSub(ActShadowScratchpad *scratchpad, ActShadowMatrix *matrix);
 
 extern void UnduParamInit(void *collision);
 extern void UnduCheck(const float *position, void *unused, void *collision);
-static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
-                            ActDropShadowWorkspace *work, DropShadowContactRecord *contacts);
+static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor, ActDropShadowWorkspace *work,
+                                                  DropShadowContactRecord *contacts);
 
 static void DrawCircleShadow(void *actor_pointer);
 static void DrawDropCircle(ActShadowActor *actor);
@@ -513,24 +508,30 @@ static void DrawDropShadow(void *actor_pointer);
 extern ActShadowLight *xglStudioGetLight2(void);
 extern void xglMatrixRotY(Matrix4 destination, Matrix4 source, float angle);
 
-extern void xglMatrixTrans(Matrix4 destination, const Matrix4 source,
-                            const float translation[4]);
+extern void xglMatrixTrans(Matrix4 destination, const Matrix4 source, const float translation[4]);
 
 extern float atan2f(float x, float z);
 
-static const DrawDropCircleIndexTable dropShadowIndexTable = {
-    {
-    0x04, 0x00, 0x01, 0x06, 0x01, 0x06, 0x07, 0x02,
-    0x07, 0x02, 0x03, 0x05, 0x0c, 0x09, 0x08, 0x0f,
-    0x08, 0x0f, 0x0e, 0x0b, 0x0e, 0x0b, 0x0a, 0x0d,
-    0x00, 0x04, 0x08, 0x0c, 0x04, 0x01, 0x0c, 0x09,
-    0x01, 0x07, 0x09, 0x0f, 0x07, 0x03, 0x0f, 0x0b,
-    0x03, 0x05, 0x0b, 0x0d, 0x05, 0x02, 0x0d, 0x0a,
-    0x02, 0x06, 0x0a, 0x0e, 0x06, 0x00, 0x0e, 0x08,
-    }
-};
+static const DrawDropCircleIndexTable dropShadowIndexTable = {{
+    0x04, 0x00, 0x01, 0x06, 0x01, 0x06, 0x07, 0x02, 0x07, 0x02, 0x03, 0x05, 0x0c, 0x09, 0x08, 0x0f, 0x08, 0x0f, 0x0e,
+    0x0b, 0x0e, 0x0b, 0x0a, 0x0d, 0x00, 0x04, 0x08, 0x0c, 0x04, 0x01, 0x0c, 0x09, 0x01, 0x07, 0x09, 0x0f, 0x07, 0x03,
+    0x0f, 0x0b, 0x03, 0x05, 0x0b, 0x0d, 0x05, 0x02, 0x0d, 0x0a, 0x02, 0x06, 0x0a, 0x0e, 0x06, 0x00, 0x0e, 0x08,
+}};
 
-const DrawDropCircleIndexTable dropCircleIndexTable = { .quad_indices = { { 4, 0, 1, 6 }, { 1, 6, 7, 2 }, { 7, 2, 3, 5 }, { 12, 9, 8, 15 }, { 8, 15, 14, 11 }, { 14, 11, 10, 13 }, { 0, 4, 8, 12 }, { 4, 1, 12, 9 }, { 1, 7, 9, 15 }, { 7, 3, 15, 11 }, { 3, 5, 11, 13 }, { 5, 2, 13, 10 }, { 2, 6, 10, 14 }, { 6, 0, 14, 8 } } };
+const DrawDropCircleIndexTable dropCircleIndexTable = {.quad_indices = {{4, 0, 1, 6},
+                                                                        {1, 6, 7, 2},
+                                                                        {7, 2, 3, 5},
+                                                                        {12, 9, 8, 15},
+                                                                        {8, 15, 14, 11},
+                                                                        {14, 11, 10, 13},
+                                                                        {0, 4, 8, 12},
+                                                                        {4, 1, 12, 9},
+                                                                        {1, 7, 9, 15},
+                                                                        {7, 3, 15, 11},
+                                                                        {3, 5, 11, 13},
+                                                                        {5, 2, 13, 10},
+                                                                        {2, 6, 10, 14},
+                                                                        {6, 0, 14, 8}}};
 
 static u8 *foot_tbl[6];
 
@@ -551,92 +552,105 @@ static u32 TestEnv_7[12];
 static ActShadowEndPacket Tail_8;
 
 /* Per-character foot tables, referenced by foot_tbl. */
-static u8 foot_sion[] = { 2, 16, 1, 12 };
+static u8 foot_sion[] = {2, 16, 1, 12};
 
-static u8 foot_kosmos[] = { 2, 16, 1, 12 };
+static u8 foot_kosmos[] = {2, 16, 1, 12};
 
-static u8 foot_chaos[] = { 2, 16, 1, 12 };
+static u8 foot_chaos[] = {2, 16, 1, 12};
 
-static u8 foot_momo[] = { 2, 15, 1, 12 };
+static u8 foot_momo[] = {2, 15, 1, 12};
 
-static u8 foot_ziggy[] = { 2, 16, 1, 12 };
+static u8 foot_ziggy[] = {2, 16, 1, 12};
 
-static u8 foot_jr[] = { 2, 16, 1, 12 };
+static u8 foot_jr[] = {2, 16, 1, 12};
 
-static u8 * foot_tbl[6] = { foot_sion, foot_kosmos, foot_chaos, foot_momo, foot_ziggy, foot_jr };
+static u8 *foot_tbl[6] = {foot_sion, foot_kosmos, foot_chaos, foot_momo, foot_ziggy, foot_jr};
 
-static u8 rgbaw_0[16] = { 2, 3, 1, 1, 1, 1, 1, 0, 2, 3, 1, 1, 1, 1, 1, 0 };
+static u8 rgbaw_0[16] = {2, 3, 1, 1, 1, 1, 1, 0, 2, 3, 1, 1, 1, 1, 1, 0};
 
 static ActShadowPacketQuadword Head_1[5] = {
-    { .words = { 0x00000000U, 0x00000000U, 0x00000000U, 0x51000004U } },
-    { .words = { 0x00008001U, 0x30000000U, 0x00000eeeU, 0x00000000U } },
-    { .words = { 0x31000000U, 0x00000001U, 0x0000004eU, 0x00000000U } },
-    { .words = { 0x00053001U, 0x00000000U, 0x00000047U, 0x00000000U } },
-    { .words = { 0x00000044U, 0x00000000U, 0x00000042U, 0x00000000U } },
+    {.words = {0x00000000U, 0x00000000U, 0x00000000U, 0x51000004U}},
+    {.words = {0x00008001U, 0x30000000U, 0x00000eeeU, 0x00000000U}},
+    {.words = {0x31000000U, 0x00000001U, 0x0000004eU, 0x00000000U}},
+    {.words = {0x00053001U, 0x00000000U, 0x00000047U, 0x00000000U}},
+    {.words = {0x00000044U, 0x00000000U, 0x00000042U, 0x00000000U}},
 };
 
-static u32 Tail_2[12] = { 0x00000000U, 0x00000000U, 0x00000000U, 0x51000002U, 0x00008001U, 0x10000000U, 0x0000000eU, 0x00000000U, 0x31000000U, 0x00000000U, 0x0000004eU, 0x00000000U };
+static u32 Tail_2[12] = {0x00000000U, 0x00000000U, 0x00000000U, 0x51000002U, 0x00008001U, 0x10000000U,
+                         0x0000000eU, 0x00000000U, 0x31000000U, 0x00000000U, 0x0000004eU, 0x00000000U};
 
 static u8 TestEnv_3_00478D80[0x30] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x51,
-    0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
-    0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x51,
+    0x01, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
-static DropShadowHeadPacket Head_4_00478DB0 = { .dma_tag = 0ULL, .vif_nop = 0U, .vif_direct = 1358954500U, .gif_tag = { .control_low = 32769U, .control_high = 805306368U, .registers_low = 3822U, .registers_high = 0U }, .set_shadow_alpha = { .data = { .value = 0ULL }, .register_address = 66U, .unused = 0U }, .set_render_state = { .data = { .value = 0ULL }, .register_address = 6U, .unused = 0U }, .unused_command = { .data = { .value = 0ULL }, .register_address = 20U, .unused = 0U } };
+static DropShadowHeadPacket Head_4_00478DB0 = {
+    .dma_tag = 0ULL,
+    .vif_nop = 0U,
+    .vif_direct = 1358954500U,
+    .gif_tag = {.control_low = 32769U, .control_high = 805306368U, .registers_low = 3822U, .registers_high = 0U},
+    .set_shadow_alpha = {.data = {.value = 0ULL}, .register_address = 66U, .unused = 0U},
+    .set_render_state = {.data = {.value = 0ULL}, .register_address = 6U, .unused = 0U},
+    .unused_command = {.data = {.value = 0ULL}, .register_address = 20U, .unused = 0U}};
 
-static ActShadowEndPacket Tail_5 = { .dma_tag = 0ULL, .vif_nop = 0U, .vif_direct = 1358954498U, .gif_tag = { .control_low = 32769U, .control_high = 268435456U, .registers_low = 14U, .registers_high = 0U }, .set_shadow_register = { .data = { .value = 0ULL }, .register_address = 76U, .unused = 0U } };
+static ActShadowEndPacket Tail_5 = {
+    .dma_tag = 0ULL,
+    .vif_nop = 0U,
+    .vif_direct = 1358954498U,
+    .gif_tag = {.control_low = 32769U, .control_high = 268435456U, .registers_low = 14U, .registers_high = 0U},
+    .set_shadow_register = {.data = {.value = 0ULL}, .register_address = 76U, .unused = 0U}};
 
-static DropShadowHeadPacket Head_6_00478E30 = { .dma_tag = 0ULL, .vif_nop = 0U, .vif_direct = 1358954500U, .gif_tag = { .control_low = 32769U, .control_high = 805306368U, .registers_low = 3822U, .registers_high = 0U }, .set_shadow_alpha = { .data = { .value = 0ULL }, .register_address = 66U, .unused = 0U }, .set_render_state = { .data = { .value = 0ULL }, .register_address = 6U, .unused = 0U }, .unused_command = { .data = { .value = 0ULL }, .register_address = 20U, .unused = 0U } };
+static DropShadowHeadPacket Head_6_00478E30 = {
+    .dma_tag = 0ULL,
+    .vif_nop = 0U,
+    .vif_direct = 1358954500U,
+    .gif_tag = {.control_low = 32769U, .control_high = 805306368U, .registers_low = 3822U, .registers_high = 0U},
+    .set_shadow_alpha = {.data = {.value = 0ULL}, .register_address = 66U, .unused = 0U},
+    .set_render_state = {.data = {.value = 0ULL}, .register_address = 6U, .unused = 0U},
+    .unused_command = {.data = {.value = 0ULL}, .register_address = 20U, .unused = 0U}};
 
-static u32 TestEnv_7[12] = { 0x00000000U, 0x00000000U, 0x00000000U, 0x51000002U, 0x00008001U, 0x10000000U, 0x0000000eU, 0x00000000U, 0x00000000U, 0x00000000U, 0x0000003fU, 0x00000000U };
+static u32 TestEnv_7[12] = {0x00000000U, 0x00000000U, 0x00000000U, 0x51000002U, 0x00008001U, 0x10000000U,
+                            0x0000000eU, 0x00000000U, 0x00000000U, 0x00000000U, 0x0000003fU, 0x00000000U};
 
-static ActShadowEndPacket Tail_8 = { .dma_tag = 0ULL, .vif_nop = 0U, .vif_direct = 1358954498U, .gif_tag = { .control_low = 32769U, .control_high = 268435456U, .registers_low = 14U, .registers_high = 0U }, .set_shadow_register = { .data = { .value = 0ULL }, .register_address = 76U, .unused = 0U } };
+static ActShadowEndPacket Tail_8 = {
+    .dma_tag = 0ULL,
+    .vif_nop = 0U,
+    .vif_direct = 1358954498U,
+    .gif_tag = {.control_low = 32769U, .control_high = 268435456U, .registers_low = 14U, .registers_high = 0U},
+    .set_shadow_register = {.data = {.value = 0ULL}, .register_address = 76U, .unused = 0U}};
 
 static ActShadowCommand Head_9 = {
-        .dma_tag = 0,
-        .vif_nop = 0,
-        .vif_direct = 0x51000009,
-        .gif_tag = {
-            GIF_TAG_NLOOP_1 | GIF_TAG_WORD0_EOP,
-            GIF_TAG_NREG_8 | GIF_TAG_WORD1_PRE | GIF_TAG_PRIM_SPRITE,
-            SHADOW_GIF_REGISTERS,
-            0
-        },
-        .set_gs_mode = { { .words = { 0x31000000, 1 } }, 0x4E, 0 },
-        .set_draw_environment = { { .value = 0x00071001 }, 0x47, 0 },
-        .set_clamp_1 = { { .value = GS_CLAMP_1_VALUE }, 0x08, 0 },
-        .set_color_control = { { .value = 0 }, 0x4C, 0 },
-        .base_color = { { .value = 0 }, 0, 0x80 },
-        .top_left = { 0x6FF8, 0, 0x71F7, 0, 0x00F00000, 0 },
-        .bottom_right = { 0x8FF8, 0, 0x8DF7, 0, 0x00F00000, 0 },
-        .set_shadow_context = { { .value = 0 }, 0x4C, 0 },
+    .dma_tag = 0,
+    .vif_nop = 0,
+    .vif_direct = 0x51000009,
+    .gif_tag = {GIF_TAG_NLOOP_1 | GIF_TAG_WORD0_EOP, GIF_TAG_NREG_8 | GIF_TAG_WORD1_PRE | GIF_TAG_PRIM_SPRITE,
+                SHADOW_GIF_REGISTERS, 0},
+    .set_gs_mode = {{.words = {0x31000000, 1}}, 0x4E, 0},
+    .set_draw_environment = {{.value = 0x00071001}, 0x47, 0},
+    .set_clamp_1 = {{.value = GS_CLAMP_1_VALUE}, 0x08, 0},
+    .set_color_control = {{.value = 0}, 0x4C, 0},
+    .base_color = {{.value = 0}, 0, 0x80},
+    .top_left = {0x6FF8, 0, 0x71F7, 0, 0x00F00000, 0},
+    .bottom_right = {0x8FF8, 0, 0x8DF7, 0, 0x00F00000, 0},
+    .set_shadow_context = {{.value = 0}, 0x4C, 0},
 };
 
 static ActShadowEndPacket Tail_10 = {
     .dma_tag = 0,
     .vif_nop = 0,
     .vif_direct = 0x51000002,
-    .gif_tag = {
-        GIF_TAG_NLOOP_1 | GIF_TAG_WORD0_EOP,
-        GIF_TAG_WORD1_NREG_1,
-        GIF_REG_A_D,
-        0
-    },
-    .set_shadow_register = { { .value = 0x31000000 }, 0x4E, 0 },
+    .gif_tag = {GIF_TAG_NLOOP_1 | GIF_TAG_WORD0_EOP, GIF_TAG_WORD1_NREG_1, GIF_REG_A_D, 0},
+    .set_shadow_register = {{.value = 0x31000000}, 0x4E, 0},
 };
 
-u8 * actNullPointerTable[] = { 0 };
+u8 *actNullPointerTable[] = {0};
 
 /*
  * Plays a footstep sound when a walking or running actor reaches one of the two
  * contact frames of its gait.
  */
-static void Footstep(ActShadowActor *actor)
-{
+static void Footstep(ActShadowActor *actor) {
     ActFootstepCollision collision;
     float position[3];
     short previous = actor->previous_frame;
@@ -652,28 +666,29 @@ static void Footstep(ActShadowActor *actor)
     u8 contact_frame;
 
     if (kind_index < FOOT_ACTOR_KIND_COUNT &&
-        (actor == GameLoopState.controlled_actor ||
-         enepc[actor->slot].footstep_enabled)) {
+        (actor == GameLoopState.controlled_actor || enepc[actor->slot].footstep_enabled)) {
         motion = actor->motion;
         actor->previous_frame = FOOT_PREVIOUS_FRAME_NONE;
-        if ((motion == FOOT_MOTION_WALK || motion == FOOT_MOTION_RUN) && !(actor->motion_flags & FOOT_MOTION_FLAG_NO_STEP)) {
+        if ((motion == FOOT_MOTION_WALK || motion == FOOT_MOTION_RUN) &&
+            !(actor->motion_flags & FOOT_MOTION_FLAG_NO_STEP)) {
             sound = 0;
             contacts = foot_tbl[((ActFootstepSaveData *)SaveData)->language - 1];
-            if (motion == FOOT_MOTION_RUN) contacts += 2;
+            if (motion == FOOT_MOTION_RUN)
+                contacts += 2;
             frame = F2I(actor->motion_frame / footstepFrameTime);
             contact_frame = contacts[0];
             before_first = previous < contact_frame;
-            if ((before_first != 0 && frame >= contact_frame) ||
-                (frame < previous && before_first != 0)) {
+            if ((before_first != 0 && frame >= contact_frame) || (frame < previous && before_first != 0)) {
                 sound = FOOT_STEP_WALK_A;
-                if (actor->motion == FOOT_MOTION_RUN) sound = FOOT_STEP_RUN_A;
+                if (actor->motion == FOOT_MOTION_RUN)
+                    sound = FOOT_STEP_RUN_A;
             }
             contact_frame = contacts[1];
             before_second = previous < contact_frame;
-            if ((before_second != 0 && frame >= contact_frame) ||
-                (frame < previous && before_second != 0)) {
+            if ((before_second != 0 && frame >= contact_frame) || (frame < previous && before_second != 0)) {
                 sound = FOOT_STEP_WALK_B;
-                if (actor->motion == FOOT_MOTION_RUN) sound = FOOT_STEP_RUN_B;
+                if (actor->motion == FOOT_MOTION_RUN)
+                    sound = FOOT_STEP_RUN_B;
             }
             actor->previous_frame = frame;
             if (sound != 0) {
@@ -687,25 +702,27 @@ static void Footstep(ActShadowActor *actor)
                     position[2] = actor->position[2];
                     UnduCheck(position, 0, &collision);
                     material = (u32)(collision.material & 0xff00) - 0x2300;
-                    if (material < 0x301) sound += material >> 6;
+                    if (material < 0x301)
+                        sound += material >> 6;
                 } else {
                     bank = RES_GetEnemySeBank((short)actor->kind);
-                    if (bank != -1) sound = bank + (sound & 0xffff);
-                    else sound = 0;
+                    if (bank != -1)
+                        sound = bank + (sound & 0xffff);
+                    else
+                        sound = 0;
                 }
-                if (sound != 0) xglSoundEffectNormalID(sound, 0);
+                if (sound != 0)
+                    xglSoundEffectNormalID(sound, 0);
             }
         }
     }
 }
 
-static inline ActShadowMatrixRow *ActShadowMatrixRows(ActShadowMatrix *matrix)
-{
+static inline ActShadowMatrixRow *ActShadowMatrixRows(ActShadowMatrix *matrix) {
     return matrix->elements;
 }
 
-static inline const ActShadowMatrixRow *ActShadowMatrixConstRows(const ActShadowMatrix *matrix)
-{
+static inline const ActShadowMatrixRow *ActShadowMatrixConstRows(const ActShadowMatrix *matrix) {
     return matrix->elements;
 }
 
@@ -714,8 +731,7 @@ static inline const ActShadowMatrixRow *ActShadowMatrixConstRows(const ActShadow
  * projects the 16 circle vertices and sends one packet, unless a vertex falls
  * outside the GS window or behind the camera.
  */
-static void DrawCircleShadow(void *actor_pointer)
-{
+static void DrawCircleShadow(void *actor_pointer) {
     float zero_coordinate;
     ActShadowActor *actor = actor_pointer;
     CircleShadowMatrixScratchpad *scratchpad = (CircleShadowMatrixScratchpad *)SCRATCHPAD_BASE;
@@ -736,8 +752,7 @@ static void DrawCircleShadow(void *actor_pointer)
     } else {
         scratchpad->model.elements[3][1] = actor->height_override + SHADOW_GROUND_LIFT;
     }
-    xglMatrixRotY(ActShadowMatrixRows(&scratchpad->transform),
-                  ActShadowMatrixRows(&scratchpad->model), actor->yaw);
+    xglMatrixRotY(ActShadowMatrixRows(&scratchpad->transform), ActShadowMatrixRows(&scratchpad->model), actor->yaw);
     for (camera_index = 0; camera_index < 8; camera_index++) {
         if (xglStudioGetCamera2(camera_index)->active == 1) {
             break;
@@ -745,57 +760,42 @@ static void DrawCircleShadow(void *actor_pointer)
     }
     radius = actor->shadow_radius;
     corner = radius * 0.7f;
-    scratchpad->vertices[0].x = scratchpad->vertices[1].x =
-        scratchpad->vertices[5].x = scratchpad->vertices[14].x =
+    scratchpad->vertices[0].x = scratchpad->vertices[1].x = scratchpad->vertices[5].x = scratchpad->vertices[14].x =
         scratchpad->vertices[15].x = 0.0f;
-    scratchpad->vertices[6].x = scratchpad->vertices[7].x =
-        scratchpad->vertices[8].x = scratchpad->vertices[9].x =
+    scratchpad->vertices[6].x = scratchpad->vertices[7].x = scratchpad->vertices[8].x = scratchpad->vertices[9].x =
         scratchpad->vertices[13].x = -scratchpad->vertices[0].x;
-    scratchpad->vertices[2].x = scratchpad->vertices[4].x =
-        radius - (radius - corner);
-    scratchpad->vertices[10].x = scratchpad->vertices[12].x =
-        -scratchpad->vertices[2].x;
+    scratchpad->vertices[2].x = scratchpad->vertices[4].x = radius - (radius - corner);
+    scratchpad->vertices[10].x = scratchpad->vertices[12].x = -scratchpad->vertices[2].x;
     scratchpad->vertices[3].x = radius;
     scratchpad->vertices[11].x = -radius;
-    scratchpad->vertices[1].y =
-        scratchpad->vertices[2].y = scratchpad->vertices[3].y =
-        scratchpad->vertices[4].y = scratchpad->vertices[5].y =
-        scratchpad->vertices[6].y = scratchpad->vertices[7].y =
-        scratchpad->vertices[8].y = scratchpad->vertices[9].y =
-        scratchpad->vertices[10].y = scratchpad->vertices[11].y =
-        scratchpad->vertices[12].y = scratchpad->vertices[13].y =
-        scratchpad->vertices[14].y = scratchpad->vertices[15].y =
-        scratchpad->vertices[0].x;
+    scratchpad->vertices[1].y = scratchpad->vertices[2].y = scratchpad->vertices[3].y = scratchpad->vertices[4].y =
+        scratchpad->vertices[5].y = scratchpad->vertices[6].y = scratchpad->vertices[7].y = scratchpad->vertices[8].y =
+            scratchpad->vertices[9].y = scratchpad->vertices[10].y = scratchpad->vertices[11].y =
+                scratchpad->vertices[12].y = scratchpad->vertices[13].y = scratchpad->vertices[14].y =
+                    scratchpad->vertices[15].y = scratchpad->vertices[0].x;
     scratchpad->camera_index = camera_index;
     zero_coordinate = scratchpad->vertices[0].x;
     scratchpad->vertices[0].y = zero_coordinate;
-    scratchpad->vertices[3].z = scratchpad->vertices[7].z =
-        scratchpad->vertices[8].z = scratchpad->vertices[11].z =
+    scratchpad->vertices[3].z = scratchpad->vertices[7].z = scratchpad->vertices[8].z = scratchpad->vertices[11].z =
         scratchpad->vertices[15].z = zero_coordinate;
     scratchpad->vertices[0].z = zero_coordinate;
     scratchpad->vertices[2].z = scratchpad->vertices[12].z = corner;
     scratchpad->vertices[4].z = scratchpad->vertices[10].z = -corner;
-    scratchpad->vertices[1].z = scratchpad->vertices[13].z =
-        scratchpad->vertices[14].z = radius;
-    scratchpad->vertices[5].z = scratchpad->vertices[6].z =
-        scratchpad->vertices[9].z = -radius;
-    scratchpad->vertices[0].w = scratchpad->vertices[1].w = scratchpad->vertices[2].w =
-        scratchpad->vertices[3].w = scratchpad->vertices[4].w =
-        scratchpad->vertices[5].w = scratchpad->vertices[6].w =
-        scratchpad->vertices[7].w = scratchpad->vertices[8].w =
-        scratchpad->vertices[9].w = scratchpad->vertices[10].w =
-        scratchpad->vertices[11].w = scratchpad->vertices[12].w =
-        scratchpad->vertices[13].w = scratchpad->vertices[14].w =
-        scratchpad->vertices[15].w = 1.0f;
-    xglRotTransPersN(scratchpad->projected, ActShadowMatrixConstRows(&scratchpad->transform),
-                    scratchpad->vertices, 16, camera_index);
+    scratchpad->vertices[1].z = scratchpad->vertices[13].z = scratchpad->vertices[14].z = radius;
+    scratchpad->vertices[5].z = scratchpad->vertices[6].z = scratchpad->vertices[9].z = -radius;
+    scratchpad->vertices[0].w = scratchpad->vertices[1].w = scratchpad->vertices[2].w = scratchpad->vertices[3].w =
+        scratchpad->vertices[4].w = scratchpad->vertices[5].w = scratchpad->vertices[6].w = scratchpad->vertices[7].w =
+            scratchpad->vertices[8].w = scratchpad->vertices[9].w = scratchpad->vertices[10].w =
+                scratchpad->vertices[11].w = scratchpad->vertices[12].w = scratchpad->vertices[13].w =
+                    scratchpad->vertices[14].w = scratchpad->vertices[15].w = 1.0f;
+    xglRotTransPersN(scratchpad->projected, ActShadowMatrixConstRows(&scratchpad->transform), scratchpad->vertices, 16,
+                     camera_index);
     /* Skip the shadow when any projected vertex is outside the GS window or behind the camera. */
     {
         DropShadowPacketPoint *clip = scratchpad->projected;
         int clip_index;
         for (clip_index = 0; clip_index < 16; clip_index++, clip++) {
-            if ((clip->x & SCREEN_CLIP_MASK) ||
-                (clip->y & SCREEN_CLIP_MASK) || clip->z < 0) {
+            if ((clip->x & SCREEN_CLIP_MASK) || (clip->y & SCREEN_CLIP_MASK) || clip->z < 0) {
                 return;
             }
         }
@@ -833,15 +833,12 @@ static void DrawCircleShadow(void *actor_pointer)
  * packet. The shadow is skipped when a point is outside the GS window or behind
  * the camera.
  */
-static void DrawZeldaShadowSub(ActShadowScratchpad *scratchpad,
-                              ActShadowMatrix *matrix)
-{
+static void DrawZeldaShadowSub(ActShadowScratchpad *scratchpad, ActShadowMatrix *matrix) {
     float alpha;
     int i;
     ActZeldaShadowPoint *point;
 
-    xglMatrixMul(scratchpad->transform.elements, scratchpad->matrix.elements,
-                 matrix->elements);
+    xglMatrixMul(scratchpad->transform.elements, scratchpad->matrix.elements, matrix->elements);
     scratchpad->translation.x = scratchpad->transform.elements[3][0];
     scratchpad->translation.y = scratchpad->transform.elements[3][1];
     scratchpad->translation.z = scratchpad->transform.elements[3][2];
@@ -864,8 +861,7 @@ static void DrawZeldaShadowSub(ActShadowScratchpad *scratchpad,
     scratchpad->translation.z = scratchpad->radius;
     xglMatrixStackMulVector(&scratchpad->vertices[4], &scratchpad->translation);
 
-    xglRotTransPersN(scratchpad->projected, 0, scratchpad->vertices, 5,
-                     scratchpad->camera_index);
+    xglRotTransPersN(scratchpad->projected, 0, scratchpad->vertices, 5, scratchpad->camera_index);
     for (point = scratchpad->projected, i = 0; i < 5; i++, point++) {
         if (point->value.x & SCREEN_CLIP_MASK) {
             return;
@@ -890,9 +886,7 @@ static void DrawZeldaShadowSub(ActShadowScratchpad *scratchpad,
     scratchpad->packet.command_words[8] = 0x44;
     scratchpad->packet.command_words[9] = 0x42;
     /* Alpha falls off with the matrix height above the shadow height, clamped to 0..1. */
-    alpha = (0.05f -
-             ((matrix->elements[3][1] - scratchpad->height) -
-              0.13f)) * 20.0f;
+    alpha = (0.05f - ((matrix->elements[3][1] - scratchpad->height) - 0.13f)) * 20.0f;
     if (alpha < 0.0f) {
         alpha = 0.0f;
     }
@@ -913,35 +907,32 @@ static void DrawZeldaShadowSub(ActShadowScratchpad *scratchpad,
      * vertices 2..5 and the remaining points (in $3) from projected[1..4].
      * Plain 128-bit C copies emit the same lq/sq but cannot reproduce the
      * original $2/$3 allocation around the packet trailer. */
-    __asm__ __volatile__(
-        "lq $2, 0(%1)\n\t"
-        "lq $3, 16(%1)\n\t"
-        "sq $2, 16(%0)\n\t"
-        "sq $3, 48(%0)\n\t"
-        "lq $2, 32(%0)\n\t"
-        "sq $2, 160(%0)\n\t"
-        "sq $3, 176(%0)\n\t"
-        "lq $3, 32(%1)\n\t"
-        "sq $2, 64(%0)\n\t"
-        "sq $3, 80(%0)\n\t"
-        "lq $3, 48(%1)\n\t"
-        "sq $2, 96(%0)\n\t"
-        "sq $3, 112(%0)\n\t"
-        "lq $3, 64(%1)\n\t"
-        "sq $2, 128(%0)\n\t"
-        "sq $3, 144(%0)\n\t"
-        :
-        : "r"(&scratchpad->packet.vertices[0].color),
-          "r"(scratchpad->projected)
-        : "$2", "$3", "memory");
+    __asm__ __volatile__("lq $2, 0(%1)\n\t"
+                         "lq $3, 16(%1)\n\t"
+                         "sq $2, 16(%0)\n\t"
+                         "sq $3, 48(%0)\n\t"
+                         "lq $2, 32(%0)\n\t"
+                         "sq $2, 160(%0)\n\t"
+                         "sq $3, 176(%0)\n\t"
+                         "lq $3, 32(%1)\n\t"
+                         "sq $2, 64(%0)\n\t"
+                         "sq $3, 80(%0)\n\t"
+                         "lq $3, 48(%1)\n\t"
+                         "sq $2, 96(%0)\n\t"
+                         "sq $3, 112(%0)\n\t"
+                         "lq $3, 64(%1)\n\t"
+                         "sq $2, 128(%0)\n\t"
+                         "sq $3, 144(%0)\n\t"
+                         :
+                         : "r"(&scratchpad->packet.vertices[0].color), "r"(scratchpad->projected)
+                         : "$2", "$3", "memory");
     scratchpad->packet.trailer[0] = 0x31000000;
     scratchpad->packet.trailer[1] = 0x4e;
     nmlModelDirectSend(1, &scratchpad->packet, 0x12);
 }
 
 /* Draws the round shadow of a Zelda-style actor from its ground direction. */
-static void DrawZeldaShadow(void *actor_pointer)
-{
+static void DrawZeldaShadow(void *actor_pointer) {
     ActZeldaShadowActor *actor = actor_pointer;
     ActShadowScratchpad *scratchpad = (ActShadowScratchpad *)SCRATCHPAD_BASE;
     int camera_index;
@@ -979,9 +970,7 @@ static void DrawZeldaShadow(void *actor_pointer)
  * status (1 or 2) in back_shadow_status. Returns the sum of the statuses, or 0
  * when any source vertex is invalid.
  */
-static int DrawDropShadowSubChk(ActDropShadowWorkspace *shadow, u8 *quad_indices,
-                               int source_index, int quad_count)
-{
+static int DrawDropShadowSubChk(ActDropShadowWorkspace *shadow, u8 *quad_indices, int source_index, int quad_count) {
     int processed = 0;
     int status_sum = 0;
     u8 *status = shadow->back_shadow_status;
@@ -1003,8 +992,7 @@ static int DrawDropShadowSubChk(ActDropShadowWorkspace *shadow, u8 *quad_indices
             int y2;
             int orientation_word;
 
-            if (point0->valid == 0 || point1->valid == 0 ||
-                point2->valid == 0 || point3->valid == 0) {
+            if (point0->valid == 0 || point1->valid == 0 || point2->valid == 0 || point3->valid == 0) {
                 return 0;
             }
             x0 = point0->point.x;
@@ -1019,8 +1007,7 @@ static int DrawDropShadowSubChk(ActDropShadowWorkspace *shadow, u8 *quad_indices
             entry->points[2] = &point2->point;
             entry++;
 
-            orientation_word = x2 * y0 + x0 * y1 + x1 * y2 - x2 * y1 -
-                               x0 * y2 - x1 * y0;
+            orientation_word = x2 * y0 + x0 * y1 + x1 * y2 - x2 * y1 - x0 * y2 - x1 * y0;
             if ((float)orientation_word >= 0.0f) {
                 *status = 1;
             } else {
@@ -1036,9 +1023,7 @@ static int DrawDropShadowSubChk(ActDropShadowWorkspace *shadow, u8 *quad_indices
 }
 
 /* Sends each back-facing shadow quad (status 1) as one packet. */
-static void DrawDropShadowSubBack(ActDropShadowWorkspace *shadow, int vertex_count,
-                                  int draw_mode)
-{
+static void DrawDropShadowSubBack(ActDropShadowWorkspace *shadow, int vertex_count, int draw_mode) {
     int remaining;
     u8 *status;
     DropShadowBackEntry *entry;
@@ -1093,8 +1078,7 @@ static void DrawDropShadowSubBack(ActDropShadowWorkspace *shadow, int vertex_cou
 }
 
 /* Sends each front-facing shadow quad (status 2) as one textured packet. */
-static void DrawDropShadowSubFront(ActDropShadowWorkspace *shadow, int count)
-{
+static void DrawDropShadowSubFront(ActDropShadowWorkspace *shadow, int count) {
     float coordinate_scale = DROP_SHADOW_TEXTURE_COORDINATE_SCALE;
     DropShadowTexturedPoint *points = shadow->packet.textured_points;
     DropShadowBackEntry *entry = shadow->back_shadow_entries;
@@ -1103,13 +1087,13 @@ static void DrawDropShadowSubFront(ActDropShadowWorkspace *shadow, int count)
 
     shadow->packet.vif_direct = 0x5100000c;
     {
-    u64 primitive = ((u64)shadow->alpha << 4) | 0x70009;
-    u32 alpha = shadow->alpha;
-    shadow->packet.gif_tag.control_high = 0xb02a4000;
-    shadow->packet.gif_tag.registers_low = 0x252521ee;
-    shadow->packet.gif_tag.registers_high = 0x525;
-    shadow->packet.packet_header_20 = primitive;
-    shadow->packet.color[3] = alpha;
+        u64 primitive = ((u64)shadow->alpha << 4) | 0x70009;
+        u32 alpha = shadow->alpha;
+        shadow->packet.gif_tag.control_high = 0xb02a4000;
+        shadow->packet.gif_tag.registers_low = 0x252521ee;
+        shadow->packet.gif_tag.registers_high = 0x525;
+        shadow->packet.packet_header_20 = primitive;
+        shadow->packet.color[3] = alpha;
     }
     shadow->packet.packet_header_34 = 0;
     shadow->packet.color[0] = 0;
@@ -1157,9 +1141,8 @@ static void DrawDropShadowSubFront(ActDropShadowWorkspace *shadow, int count)
  * Builds the drop shadow outline for a run of contact records, projects its
  * vertices, and draws the visible quads. Returns the contact record after the run.
  */
-static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
-                            ActDropShadowWorkspace *work, DropShadowContactRecord *contacts)
-{
+static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor, ActDropShadowWorkspace *work,
+                                                  DropShadowContactRecord *contacts) {
     float ground_height;
     float length;
     int segments;
@@ -1212,8 +1195,8 @@ static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
                 work->temporary.values[next_contact->payload.terminal.axis] =
                     I2F(next_contact->payload.terminal.offset) * contactCoordScale;
                 work->temporary.values[3] = 1.0f;
-                xglMatrixTrans(ActShadowMatrixRows(translated_end),
-                                ActShadowMatrixConstRows(first), work->temporary.values);
+                xglMatrixTrans(ActShadowMatrixRows(translated_end), ActShadowMatrixConstRows(first),
+                               work->temporary.values);
                 second = translated_end;
             }
             xglMatrixMul(*first_world, ActShadowMatrixRows(model), ActShadowMatrixRows(first));
@@ -1222,16 +1205,15 @@ static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
             /* Each VU block loads both complete vectors, changes XYZ, and retains
                the VF2 input's W. VF2/VF3 and arithmetic flags are scratch here. */
             Vu0SubVectorXYZ(work->temporary.values, second_position, first_position);
-            xglVectorOuter(perpendicular, &work->temporary.vector,
-                             light_direction);
+            xglVectorOuter(perpendicular, &work->temporary.vector, light_direction);
             xglVectorLength(&length, perpendicular);
             xglVectorScaleXYZ(&work->outer_offset, perpendicular,
-                                I2F(contact->payload.segment.end_width) * contactCoordScale / length);
+                              I2F(contact->payload.segment.end_width) * contactCoordScale / length);
             xglVectorScaleXYZ(inner_offset, perpendicular,
-                                I2F(contact->payload.segment.midpoint_width) * contactCoordScale / length);
+                              I2F(contact->payload.segment.midpoint_width) * contactCoordScale / length);
             xglVectorLength(&length, &work->temporary.vector);
             xglVectorScaleXYZ(axial_offset, &work->temporary.vector,
-                                I2F(contact->payload.segment.end_width) * contactCoordScale / length);
+                              I2F(contact->payload.segment.end_width) * contactCoordScale / length);
 
             work->temporary.values[3] = ground_height;
             work->temporary.values[0] = first_position[0];
@@ -1266,12 +1248,9 @@ static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
             points[5].w = 1.0f;
             points[13].w = 1.0f;
 
-            work->temporary.values[0] =
-                (first_position[0] + second_position[0]) * 0.5f;
-            work->temporary.values[1] =
-                (first_position[1] + second_position[1]) * 0.5f;
-            work->temporary.values[2] =
-                (first_position[2] + second_position[2]) * 0.5f;
+            work->temporary.values[0] = (first_position[0] + second_position[0]) * 0.5f;
+            work->temporary.values[1] = (first_position[1] + second_position[1]) * 0.5f;
+            work->temporary.values[2] = (first_position[2] + second_position[2]) * 0.5f;
             Vu0AddVectorXYZ(&points[6], work->temporary.values, inner_offset);
             xglVectorMulMat(&points[14], work->flatten.elements, &points[6]);
             points[6].w = 1.0f;
@@ -1286,15 +1265,14 @@ static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
     }
     /* Project all segment vertices, then mark the ones outside the GS window as invalid. */
     vertex_count = segments * SHADOW_VERTEX_COUNT;
-    xglRotTransPersN(work->source_vertices, 0, work->vertices,
-                      vertex_count, work->camera_index);
+    xglRotTransPersN(work->source_vertices, 0, work->vertices, vertex_count, work->camera_index);
     visible = 0;
     projected = work->source_vertices;
     if (vertex_count > 0) {
         int remaining = vertex_count;
         do {
-            if ((projected->point.x & SCREEN_CLIP_MASK) ||
-                (projected->point.y & SCREEN_CLIP_MASK) || projected->point.z < 0) {
+            if ((projected->point.x & SCREEN_CLIP_MASK) || (projected->point.y & SCREEN_CLIP_MASK) ||
+                projected->point.z < 0) {
                 projected->valid = 0;
             } else {
                 visible = 1;
@@ -1316,7 +1294,8 @@ static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
     /* Each segment draws its back quads, a test-environment packet, its front quads, then its back quads again. */
     for (i = 0; i < segments; i++) {
         DrawDropCircleIndexTable indices = dropShadowIndexTable;
-        if (DrawDropShadowSubChk(work, &indices.quad_indices[0][0], i * SHADOW_VERTEX_COUNT, SHADOW_CIRCLE_QUAD_COUNT)) {
+        if (DrawDropShadowSubChk(work, &indices.quad_indices[0][0], i * SHADOW_VERTEX_COUNT,
+                                 SHADOW_CIRCLE_QUAD_COUNT)) {
             DrawDropShadowSubBack(work, SHADOW_CIRCLE_QUAD_COUNT, 0);
             nmlModelDirectSend(2, TestEnv_3_00478D80, 3);
             DrawDropShadowSubFront(work, SHADOW_CIRCLE_QUAD_COUNT);
@@ -1330,8 +1309,7 @@ static DropShadowContactRecord *DrawDropShadowSub(ActShadowActor *actor,
  * Draws the drop shadow of an actor. Builds the flatten matrix from the light
  * direction, then draws the contact runs of the first matching definition.
  */
-static void DrawDropShadow(void *actor_pointer)
-{
+static void DrawDropShadow(void *actor_pointer) {
     ActShadowActor *actor = actor_pointer;
     ActDropShadowWorkspace *work = (ActDropShadowWorkspace *)SCRATCHPAD_BASE;
     DropShadowContactDefinition *entry;
@@ -1345,8 +1323,7 @@ static void DrawDropShadow(void *actor_pointer)
     }
     {
         int render_state_bits = 0x24020000 | (sRender.shadow_state << 5);
-        Head_4_00478DB0.set_render_state.data.value =
-            ((u64)0xc800 << 19) | render_state_bits;
+        Head_4_00478DB0.set_render_state.data.value = ((u64)0xc800 << 19) | render_state_bits;
     }
     nmlModelDirectSend(1, &Head_4_00478DB0, 5);
     for (camera_index = 0; camera_index < 8; camera_index++) {
@@ -1404,8 +1381,7 @@ static void DrawDropShadow(void *actor_pointer)
  * Draws a circular drop shadow on the ground under an actor, built from 16
  * vertices in two rings (8 at the ground height, 8 below it).
  */
-static void DrawDropCircle(ActShadowActor *actor)
-{
+static void DrawDropCircle(ActShadowActor *actor) {
     ActDropShadowWorkspace *work = (ActDropShadowWorkspace *)SCRATCHPAD_BASE;
     const float *center = work->temporary.values;
     Vector4 *vertices = work->vertices;
@@ -1449,17 +1425,15 @@ static void DrawDropCircle(ActShadowActor *actor)
     vertices[1].x = vertices[3].x = center[0] - corner;
     vertices[6].x = center[0] + radius;
     vertices[7].x = center[0] - radius;
-    vertices[0].y = vertices[1].y = vertices[2].y =
-        vertices[3].y = vertices[4].y = vertices[5].y =
-        vertices[6].y = vertices[7].y = work->temporary.values[1] + dropCircleHeightOffset;
+    vertices[0].y = vertices[1].y = vertices[2].y = vertices[3].y = vertices[4].y = vertices[5].y = vertices[6].y =
+        vertices[7].y = work->temporary.values[1] + dropCircleHeightOffset;
     vertices[6].z = vertices[7].z = center[2];
     vertices[0].z = vertices[1].z = center[2] + corner;
     vertices[2].z = vertices[3].z = center[2] - corner;
     vertices[4].z = center[2] + radius;
     vertices[5].z = center[2] - radius;
-    vertices[0].w = vertices[1].w = vertices[2].w =
-        vertices[3].w = vertices[4].w = vertices[5].w =
-        vertices[6].w = vertices[7].w = 1.0f;
+    vertices[0].w = vertices[1].w = vertices[2].w = vertices[3].w = vertices[4].w = vertices[5].w = vertices[6].w =
+        vertices[7].w = 1.0f;
     vertices[8].x = vertices[0].x;
     vertices[8].z = vertices[0].z;
     vertices[9].x = vertices[1].x;
@@ -1476,20 +1450,17 @@ static void DrawDropCircle(ActShadowActor *actor)
     vertices[14].z = vertices[6].z;
     vertices[15].x = vertices[7].x;
     vertices[15].z = vertices[7].z;
-    vertices[8].y = vertices[9].y = vertices[10].y =
-        vertices[11].y = vertices[12].y = vertices[13].y =
-        vertices[14].y = vertices[15].y = center[1] - SHADOW_DROP_CONTACT_DEPTH;
-    vertices[8].w = vertices[9].w = vertices[10].w =
-        vertices[11].w = vertices[12].w = vertices[13].w =
-        vertices[14].w = vertices[15].w = 1.0f;
+    vertices[8].y = vertices[9].y = vertices[10].y = vertices[11].y = vertices[12].y = vertices[13].y = vertices[14].y =
+        vertices[15].y = center[1] - SHADOW_DROP_CONTACT_DEPTH;
+    vertices[8].w = vertices[9].w = vertices[10].w = vertices[11].w = vertices[12].w = vertices[13].w = vertices[14].w =
+        vertices[15].w = 1.0f;
     xglRotTransPersN(work->source_vertices, 0, vertices, 16, work->camera_index);
     /* Mark vertices outside the GS window or behind the camera as invalid. */
     projected = work->source_vertices;
     visible = 0;
     clip_mask = SCREEN_CLIP_MASK;
     for (i = 15; i >= 0; i--, projected++) {
-        if ((projected->point.x & clip_mask) ||
-            (projected->point.y & clip_mask) || projected->point.z < 0) {
+        if ((projected->point.x & clip_mask) || (projected->point.y & clip_mask) || projected->point.z < 0) {
             projected->valid = 0;
         } else {
             visible = 1;
@@ -1517,8 +1488,7 @@ static void DrawDropCircle(ActShadowActor *actor)
     }
 }
 
-void ACT_DrawShadowBegin(void)
-{
+void ACT_DrawShadowBegin(void) {
     u16 shadow_state = sRender.shadow_state;
 
     Head_9.set_color_control.data.value = shadow_state | 0xFFFFFF00080000ULL;
@@ -1528,8 +1498,7 @@ void ACT_DrawShadowBegin(void)
     nmlModelDirectSend(1, &Head_9, 10);
 }
 
-void ACT_DrawShadowEnd(void)
-{
+void ACT_DrawShadowEnd(void) {
     nmlModelDirectSend(1, &Tail_10, 3);
 }
 
@@ -1537,12 +1506,13 @@ void ACT_DrawShadowEnd(void)
  * Draws the shadow selected by shadow_type, then copies the light direction used
  * for it into the actor and plays its footstep sound when applicable.
  */
-void ACT_DrawShadow(ActDrawShadowActor *actor)
-{
+void ACT_DrawShadow(ActDrawShadowActor *actor) {
     ActShadowLight *light;
 
-    if (actor->flags & 0x1000) return;
-    if (actor->shadow_matrices == 0) return;
+    if (actor->flags & 0x1000)
+        return;
+    if (actor->shadow_matrices == 0)
+        return;
 
     switch (actor->shadow_type) {
     case 0:
@@ -1551,21 +1521,12 @@ void ACT_DrawShadow(ActDrawShadowActor *actor)
     case 7:
     case 8:
     case 9:
-    case 10:
-        break;
+    case 10: break;
     default:
-    case 1:
-        DrawCircleShadow(actor);
-        break;
-    case 2:
-        DrawZeldaShadow(actor);
-        break;
-    case 3:
-        DrawDropCircle((ActShadowActor *)actor);
-        break;
-    case 4:
-        DrawDropShadow((ActShadowActor *)actor);
-        break;
+    case 1: DrawCircleShadow(actor); break;
+    case 2: DrawZeldaShadow(actor); break;
+    case 3: DrawDropCircle((ActShadowActor *)actor); break;
+    case 4: DrawDropShadow((ActShadowActor *)actor); break;
     }
     if (actor->flags & 0x8000) {
         light = &actor->local_light;
@@ -1579,11 +1540,10 @@ void ACT_DrawShadow(ActDrawShadowActor *actor)
     }
 }
 
-void ACT_DrawShadowInit(void)
-{
-}
+void ACT_DrawShadowInit(void) {}
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 /* Explicit scalar literals retained at the original compiler-mapped locations. */
 float footstepFrameTime = 0.033333335071802139f;
 

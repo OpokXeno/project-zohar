@@ -8,9 +8,8 @@
 #include "main/xgl_font.h"
 
 /* Steps back over the register save area in SoundArgumentSlot (8-byte) units. */
-#define SOUND_ARGUMENT_START(ap, last) \
-    ((ap) = (SoundArgumentList) __builtin_next_arg(last) - \
-            (8 - __builtin_args_info(2)))
+#define SOUND_ARGUMENT_START(ap, last)                                                                                 \
+    ((ap) = (SoundArgumentList)__builtin_next_arg(last) - (8 - __builtin_args_info(2)))
 
 #define SOUND_PAN_HALF_TURN 3.1415927f
 
@@ -40,7 +39,6 @@ typedef struct SoundArgumentSlot {
 } SoundArgumentSlot;
 
 typedef SoundArgumentSlot *SoundArgumentList;
-
 
 /*
  * The sound listener is the player actor held in GameLoopState's second
@@ -96,20 +94,20 @@ int SsdGetResultParam(int *parameters);
 void SsdSetVagStreamDataMono(int channel, int address, int size);
 static char SoundDataPath[12] = "data\\sound\\";
 
-static unsigned char ext_0[5] = { '.', 'S', 'W', 'D', '\0' };
+static unsigned char ext_0[5] = {'.', 'S', 'W', 'D', '\0'};
 
 /* The original linker places this all-zero, 0x8a4-byte object in .data. */
-struct SoundWork SoundWork = { 0 };
+struct SoundWork SoundWork = {0};
 
 static char SoundEffectPath[5] = "sed\\";
 
 static char SoundSequencePath[5] = "smd\\";
 
-static unsigned char ext_1[5] = { '.', 'S', 'E', 'D', '\0' };
+static unsigned char ext_1[5] = {'.', 'S', 'E', 'D', '\0'};
 
-static unsigned char ext_2_004DC350[5] = { '.', 'S', 'M', 'D', '\0' };
+static unsigned char ext_2_004DC350[5] = {'.', 'S', 'M', 'D', '\0'};
 
-static char anim_4_004DC358[4] = { '-', 0x7F, '|', '/' };
+static char anim_4_004DC358[4] = {'-', 0x7F, '|', '/'};
 
 const char animationCharFormat[8] = "%c";
 
@@ -117,8 +115,7 @@ static unsigned char StreamBuffer[SOUND_STREAM_BUFFER_BYTES];
 
 static unsigned char count_3;
 
-void xglSoundWaitDma(void)
-{
+void xglSoundWaitDma(void) {
     SsdSpuDmaCompleted(0);
 }
 
@@ -127,8 +124,7 @@ void xglSoundWaitDma(void)
  * old wave bank and loads swd. A negative bank selects a sequence channel.
  * Returns the new handle.
  */
-int xglSoundSendSwd(void *swd, int bank)
-{
+int xglSoundSendSwd(void *swd, int bank) {
     SoundChannelEntry *entry;
     int result;
     int returned;
@@ -142,7 +138,7 @@ int xglSoundSendSwd(void *swd, int bank)
             } while (SsdGetResultValue(&result) < 0);
         }
     } else {
-        entry = (SoundChannelEntry *) &SoundWork.effect_banks[bank];
+        entry = (SoundChannelEntry *)&SoundWork.effect_banks[bank];
         if (entry->sequence != SOUND_HANDLE_NONE) {
             SsdStopEffectFileID(entry->sequence);
             do {
@@ -172,8 +168,7 @@ int xglSoundSendSwd(void *swd, int bank)
 }
 
 /* Replaces the sequence in channel `bank` with smd, stopping and disposing the old one. Returns the new handle. */
-int xglSoundSendSmd2(void *smd, int bank)
-{
+int xglSoundSendSmd2(void *smd, int bank) {
     SoundChannelEntry *entry = &SoundWork.channels[bank];
     int result;
 
@@ -201,14 +196,12 @@ int xglSoundSendSmd2(void *smd, int bank)
     return result;
 }
 
-void xglSoundSendSmd(void *smd)
-{
+void xglSoundSendSmd(void *smd) {
     xglSoundSendSmd2(smd, 0);
 }
 
 /* Replaces the effect data of effect bank `bank` with sed, disposing the old one. Returns the new handle. */
-int xglSoundSendSed(void *sed, int bank)
-{
+int xglSoundSendSed(void *sed, int bank) {
     SoundEffectBankEntry *entry = &SoundWork.effect_banks[bank];
     int result;
 
@@ -237,8 +230,7 @@ int xglSoundSendSed(void *sed, int bank)
 }
 
 /* Reads the wave file `file_name` from the sound data directory into buffer. Returns the read result. */
-int xglSoundLoadSwd(const char *file_name, void *buffer)
-{
+int xglSoundLoadSwd(const char *file_name, void *buffer) {
     char path[256];
     char *destination = path;
     const char *source = SoundDataPath;
@@ -254,10 +246,10 @@ int xglSoundLoadSwd(const char *file_name, void *buffer)
         destination++;
         source++;
     }
-    source = (const char *) ext_0;
+    source = (const char *)ext_0;
     for (;;) {
-        *destination = (unsigned char) *source;
-        if (((int) (signed char) *destination << 24) == 0) {
+        *destination = (unsigned char)*source;
+        if (((int)(signed char)*destination << 24) == 0) {
             break;
         }
         source++;
@@ -267,8 +259,7 @@ int xglSoundLoadSwd(const char *file_name, void *buffer)
 }
 
 /* Sends wave and effect data to an effect bank, waiting for the SPU DMA between the two. */
-void xglSoundSendEffect(void *swd, void *sed, int bank)
-{
+void xglSoundSendEffect(void *swd, void *sed, int bank) {
     xglSoundSendSwd(swd, bank);
     do {
 
@@ -280,8 +271,7 @@ void xglSoundSendEffect(void *swd, void *sed, int bank)
  * Loads the wave and effect files named file_name from the effect directory into
  * effect bank `bank`. Null arguments clear the bank.
  */
-void xglSoundLoadEffect(const char *file_name, void *buffer, int bank)
-{
+void xglSoundLoadEffect(const char *file_name, void *buffer, int bank) {
     char path[256];
     char *destination;
     char *request_destination;
@@ -304,7 +294,7 @@ void xglSoundLoadEffect(const char *file_name, void *buffer, int bank)
     name_source = file_name;
     for (;;) {
         *destination = *name_source;
-        if (((int) (signed char) *destination << 24) == 0) {
+        if (((int)(signed char)*destination << 24) == 0) {
             break;
         }
         name_source++;
@@ -336,10 +326,10 @@ void xglSoundLoadEffect(const char *file_name, void *buffer, int bank)
         request_destination++;
         request_source++;
     }
-    request_source = (const char *) ext_1;
+    request_source = (const char *)ext_1;
     for (;;) {
-        *request_destination = (unsigned char) *request_source;
-        if (((int) (signed char) *request_destination << 24) == 0) {
+        *request_destination = (unsigned char)*request_source;
+        if (((int)(signed char)*request_destination << 24) == 0) {
             break;
         }
         request_source++;
@@ -350,9 +340,9 @@ void xglSoundLoadEffect(const char *file_name, void *buffer, int bank)
     }
 }
 
-/* Loads the sequence file named file_name from the sequence directory and makes it channel 0's sequence. Null arguments clear it. */
-void xglSoundLoadRequestSmd(const char *file_name, void *buffer)
-{
+/* Loads the sequence file named file_name from the sequence directory and makes it channel 0's sequence. Null arguments
+ * clear it. */
+void xglSoundLoadRequestSmd(const char *file_name, void *buffer) {
     char path[256];
     char *destination;
     char *request_destination;
@@ -375,7 +365,7 @@ void xglSoundLoadRequestSmd(const char *file_name, void *buffer)
     name_source = file_name;
     for (;;) {
         *destination = *name_source;
-        if (((int) (signed char) *destination << 24) == 0) {
+        if (((int)(signed char)*destination << 24) == 0) {
             break;
         }
         name_source++;
@@ -407,10 +397,10 @@ void xglSoundLoadRequestSmd(const char *file_name, void *buffer)
         request_destination++;
         request_source++;
     }
-    request_source = (const char *) ext_2_004DC350;
+    request_source = (const char *)ext_2_004DC350;
     for (;;) {
-        *request_destination = (unsigned char) *request_source;
-        if (((int) (signed char) *request_destination << 24) == 0) {
+        *request_destination = (unsigned char)*request_source;
+        if (((int)(signed char)*request_destination << 24) == 0) {
             break;
         }
         request_source++;
@@ -423,52 +413,45 @@ void xglSoundLoadRequestSmd(const char *file_name, void *buffer)
 }
 
 /* Starts the sequence on `channel` with the clamped volume and the halved time. */
-void xglSoundSequenceNormal3(int channel, int volume, int time)
-{
+void xglSoundSequenceNormal3(int channel, int volume, int time) {
     int result;
 
-    SsdStartSequence(SoundWork.channels[channel].sequence,
-                      (volume < SOUND_VOLUME_RANGE) ? volume : SOUND_VOLUME_MAX,
-                      (int) (((unsigned int) time >> 31) + time) >> 1);
+    SsdStartSequence(SoundWork.channels[channel].sequence, (volume < SOUND_VOLUME_RANGE) ? volume : SOUND_VOLUME_MAX,
+                     (int)(((unsigned int)time >> 31) + time) >> 1);
     do {
 
     } while (SsdGetResultValue(&result) < 0);
 }
 
-void xglSoundSequenceNormal2(int channel, int volume)
-{
+void xglSoundSequenceNormal2(int channel, int volume) {
     xglSoundSequenceNormal3(channel, volume, 0);
 }
 
-void xglSoundSequenceNormal(int volume)
-{
+void xglSoundSequenceNormal(int volume) {
     xglSoundSequenceNormal3(0, volume, 0);
 }
 
 /* Pauses the sequence on `channel` with the halved time, if one is playing. */
-void xglSoundSequenceFadeOut2(int channel, int time)
-{
+void xglSoundSequenceFadeOut2(int channel, int time) {
     int result;
     unsigned short handle;
 
     handle = SoundWork.channels[channel].sequence;
     result = handle;
     if (handle != SOUND_HANDLE_NONE) {
-        SsdPauseSequence(handle, (int) (time + ((unsigned int) time >> 31)) >> 1);
+        SsdPauseSequence(handle, (int)(time + ((unsigned int)time >> 31)) >> 1);
         do {
 
         } while (SsdGetResultValue(&result) < 0);
     }
 }
 
-void xglSoundSequenceFadeOut(int time)
-{
+void xglSoundSequenceFadeOut(int time) {
     xglSoundSequenceFadeOut2(0, time);
 }
 
 /* Stops the sequence on `channel`, if one is playing. */
-void xglSoundSequenceStop2(int channel)
-{
+void xglSoundSequenceStop2(int channel) {
     int result;
     unsigned short handle;
 
@@ -482,8 +465,7 @@ void xglSoundSequenceStop2(int channel)
     }
 }
 
-void xglSoundSequenceStop(void)
-{
+void xglSoundSequenceStop(void) {
     xglSoundSequenceStop2(0);
 }
 
@@ -491,8 +473,7 @@ void xglSoundSequenceStop(void)
  * Plays the effect directly, with a random source offset for ids 1-3 and 5.
  * Does nothing when its bank is not loaded.
  */
-void xglSoundEffectNormalDirect(int effect_id)
-{
+void xglSoundEffectNormalDirect(int effect_id) {
     unsigned short handle = SoundWork.effect_banks[effect_id >> 16].handle;
     int source_id;
 
@@ -505,14 +486,11 @@ void xglSoundEffectNormalDirect(int effect_id)
         source_id = xglSRand() & 0x7FFF;
     }
 
-    SsdPlayEffectNormal(((unsigned int) handle << 16)
-                            + (effect_id & 0xFFFF),
-                        source_id);
+    SsdPlayEffectNormal(((unsigned int)handle << 16) + (effect_id & 0xFFFF), source_id);
 }
 
 /* Queues a normal play packet for the effect; a zero pitch is randomized for ids 1-3 and 5. */
-void xglSoundEffectNormalID(int soundEffectId, int pitch)
-{
+void xglSoundEffectNormalID(int soundEffectId, int pitch) {
     int bank = soundEffectId >> 16;
     unsigned short handle = SoundWork.effect_banks[bank].handle;
 
@@ -520,38 +498,31 @@ void xglSoundEffectNormalID(int soundEffectId, int pitch)
         return;
     }
 
-    if ((pitch == 0) && (soundEffectId > 0)
-     && ((soundEffectId < 4) || (soundEffectId == 5))) {
+    if ((pitch == 0) && (soundEffectId > 0) && ((soundEffectId < 4) || (soundEffectId == 5))) {
         pitch = xglSRand() & 0x7FFF;
     }
 
-    xglMakeSePacket(SOUND_SE_PLAY_NORMAL,
-                    (handle << 16) + (soundEffectId & 0xFFFF),
-                    pitch);
+    xglMakeSePacket(SOUND_SE_PLAY_NORMAL, (handle << 16) + (soundEffectId & 0xFFFF), pitch);
 }
 
-void xglSoundEffectParamDirect(int soundEffectId, int volume, int pan)
-{
+void xglSoundEffectParamDirect(int soundEffectId, int volume, int pan) {
     int bank = soundEffectId >> 16;
     unsigned short handle = SoundWork.effect_banks[bank].handle;
 
     if (handle != SOUND_HANDLE_NONE) {
-        int effect_id = (int) ((unsigned int) handle << 16)
-                      + (soundEffectId & 0xFFFF);
+        int effect_id = (int)((unsigned int)handle << 16) + (soundEffectId & 0xFFFF);
         int clamped_volume = volume < SOUND_VOLUME_RANGE ? volume : SOUND_VOLUME_MAX;
 
         SsdPlayEffectParam(effect_id, clamped_volume, pan, 0);
     }
 }
 
-void xglSoundEffectParamID(int soundEffectId, int volume, int pan, int pitch)
-{
+void xglSoundEffectParamID(int soundEffectId, int volume, int pan, int pitch) {
     int bank = soundEffectId >> 16;
     unsigned short handle = SoundWork.effect_banks[bank].handle;
 
     if (handle != SOUND_HANDLE_NONE) {
-        int effect_id = (int) ((unsigned int) handle << 16)
-                      + (soundEffectId & 0xFFFF);
+        int effect_id = (int)((unsigned int)handle << 16) + (soundEffectId & 0xFFFF);
         int clamped_volume = volume < SOUND_VOLUME_RANGE ? volume : SOUND_VOLUME_MAX;
 
         xglMakeSePacket(SOUND_SE_PLAY_PARAM, effect_id, clamped_volume, pan, pitch);
@@ -563,9 +534,8 @@ void xglSoundEffectParamID(int soundEffectId, int volume, int pan, int pitch)
  * actor), with pan and volume taken from its angle and distance. The effect
  * stops when the distance exceeds 6 units.
  */
-void xglSoundEffectPosID(int soundEffectId, const float *position, int use_update_packet, int source)
-{
-    SoundListener *listener = (SoundListener *) GameLoopState[1];
+void xglSoundEffectPosID(int soundEffectId, const float *position, int use_update_packet, int source) {
+    SoundListener *listener = (SoundListener *)GameLoopState[1];
     float offset[3];
     float attenuation;
     float angle;
@@ -575,8 +545,7 @@ void xglSoundEffectPosID(int soundEffectId, const float *position, int use_updat
     offset[0] = position[0] - listener->x;
     offset[1] = position[1] - listener->y;
     offset[2] = position[2] - listener->z;
-    attenuation = __builtin_sqrtf(offset[0] * offset[0] + offset[1] * offset[1]
-                              + offset[2] * offset[2]);
+    attenuation = __builtin_sqrtf(offset[0] * offset[0] + offset[1] * offset[1] + offset[2] * offset[2]);
     if (attenuation > 6.0f) {
         xglSoundEffectStopID(soundEffectId, source);
         return;
@@ -599,13 +568,11 @@ void xglSoundEffectPosID(int soundEffectId, const float *position, int use_updat
         return;
     }
     xglMakeSePacket(SOUND_SE_PLAY_POSITION,
-                    (SoundWork.effect_banks[soundEffectId >> 16].handle << 16)
-                        + (soundEffectId & 0xFFFF),
-                    volume, pan, source);
+                    (SoundWork.effect_banks[soundEffectId >> 16].handle << 16) + (soundEffectId & 0xFFFF), volume, pan,
+                    source);
 }
 
-void xglSoundEffectStopDirect(int soundEffectId)
-{
+void xglSoundEffectStopDirect(int soundEffectId) {
     int bank = soundEffectId >> 16;
     unsigned short handle = SoundWork.effect_banks[bank].handle;
     int source = soundEffectId & 0xFFFF;
@@ -615,8 +582,7 @@ void xglSoundEffectStopDirect(int soundEffectId)
     }
 }
 
-void xglSoundEffectStopBank(int bank)
-{
+void xglSoundEffectStopBank(int bank) {
     unsigned short handle = SoundWork.effect_banks[bank].file_handle;
 
     if (handle != SOUND_HANDLE_NONE) {
@@ -624,21 +590,17 @@ void xglSoundEffectStopBank(int bank)
     }
 }
 
-void xglSoundEffectStopID(int soundEffectId, int source)
-{
+void xglSoundEffectStopID(int soundEffectId, int source) {
     int bank = soundEffectId >> 16;
     unsigned short handle = SoundWork.effect_banks[bank].handle;
 
     if (handle != SOUND_HANDLE_NONE) {
-        xglMakeSePacket(SOUND_SE_STOP,
-                        ((int) handle << 16) + (soundEffectId & 0xFFFF),
-                        source);
+        xglMakeSePacket(SOUND_SE_STOP, ((int)handle << 16) + (soundEffectId & 0xFFFF), source);
     }
 }
 
 /* Returns the playback check result for the effect, or for all effects when the id is negative. */
-int xglSoundEffectCheckID(int soundEffectId)
-{
+int xglSoundEffectCheckID(int soundEffectId) {
     int result;
     int bank;
     unsigned short handle;
@@ -660,8 +622,7 @@ int xglSoundEffectCheckID(int soundEffectId)
 }
 
 /* Opens a PCM stream from the CD file `source` on stream 0, prefilling its ring before playback. */
-void xglSoundStreamOpenPcm(int stream, const char *source)
-{
+void xglSoundStreamOpenPcm(int stream, const char *source) {
     SoundStream *state;
     int result;
 
@@ -686,8 +647,7 @@ void xglSoundStreamOpenPcm(int stream, const char *source)
 }
 
 /* Opens a stereo VAG stream from the CD file `source` on stream 0, with the given pitch and volume. */
-void xglSoundStreamOpenVagStereoParam(int stream, const char *source, int pitch, int volume)
-{
+void xglSoundStreamOpenVagStereoParam(int stream, const char *source, int pitch, int volume) {
     SoundStream *state;
     int result;
 
@@ -711,14 +671,12 @@ void xglSoundStreamOpenVagStereoParam(int stream, const char *source, int pitch,
     }
 }
 
-void xglSoundStreamOpenVagStereo(int stream, const char *source)
-{
+void xglSoundStreamOpenVagStereo(int stream, const char *source) {
     xglSoundStreamOpenVagStereoParam(stream, source, SOUND_PITCH_NORMAL, SOUND_VOLUME_MAX);
 }
 
 /* Opens a mono VAG stream from the CD file `source` on stream 0, with the given pitch, volume and pan. */
-void xglSoundStreamOpenVagMultiParam(int stream, const char *source, int pitch, int volume, int pan)
-{
+void xglSoundStreamOpenVagMultiParam(int stream, const char *source, int pitch, int volume, int pan) {
     SoundStream *state;
     int result;
 
@@ -746,14 +704,12 @@ void xglSoundStreamOpenVagMultiParam(int stream, const char *source, int pitch, 
     }
 }
 
-void xglSoundStreamOpenVagMulti(int stream, const char *source)
-{
+void xglSoundStreamOpenVagMulti(int stream, const char *source) {
     xglSoundStreamOpenVagMultiParam(stream, source, SOUND_PITCH_NORMAL, SOUND_VOLUME_MAX, SOUND_PAN_CENTER);
 }
 
 /* Stops stream 0: closes its CD source and releases the driver stream of its type. */
-void xglSoundStreamStop(int stream)
-{
+void xglSoundStreamStop(int stream) {
     SoundStream *state;
     int result;
     unsigned char type;
@@ -766,29 +722,22 @@ void xglSoundStreamStop(int stream)
     xglCdStreamClose(&state->cd);
     type = state->playback.type;
     switch (type) {
-    case SOUND_STREAM_NONE:
-        break;
-    case SOUND_STREAM_PCM:
-        SsdGetPcmStreamStatus();
-        do {
+    case SOUND_STREAM_NONE: break;
+    case SOUND_STREAM_PCM: SsdGetPcmStreamStatus(); do {
         } while (SsdGetResultValue(&result) < 0);
-        if ((unsigned char) result != 0) {
+        if ((unsigned char)result != 0) {
             SsdStopPcmStream(0);
             SsdDisposePcmStream();
         }
         break;
-    case SOUND_STREAM_VAG_STEREO:
-        SsdGetVagStreamStatusStereo();
-        do {
+    case SOUND_STREAM_VAG_STEREO: SsdGetVagStreamStatusStereo(); do {
         } while (SsdGetResultValue(&result) < 0);
-        if ((unsigned char) result != 0) {
+        if ((unsigned char)result != 0) {
             SsdStopVagStream(0);
             SsdDisposeVagStream();
         }
         break;
-    case SOUND_STREAM_VAG_MULTI:
-        SsdStopVagStream(0);
-        do {
+    case SOUND_STREAM_VAG_MULTI: SsdStopVagStream(0); do {
         } while (SsdGetResultValue(&result) < 0);
         SsdDisposeVagStream();
         do {
@@ -799,17 +748,16 @@ void xglSoundStreamStop(int stream)
 }
 
 /* Sends silent chunks to the stereo VAG stream while the driver reports free space. */
-void xglSoundStreamMute(void)
-{
+void xglSoundStreamMute(void) {
     int result;
     int base;
     unsigned char *position;
     int remaining;
 
-    base = (int) WorkEnd;
+    base = (int)WorkEnd;
     SsdGetVagStreamStatusStereo();
     remaining = SOUND_STREAM_CHUNK - 1;
-    position = (unsigned char *) base + SOUND_STREAM_CHUNK - 1;
+    position = (unsigned char *)base + SOUND_STREAM_CHUNK - 1;
     do {
         remaining -= 1;
         *position = 0;
@@ -830,8 +778,7 @@ void xglSoundStreamMute(void)
  * Decides whether the driver needs another chunk: returns 1 to feed one, 0 to
  * wait, and -1 when the stream has ended. Writes silence while it is priming.
  */
-static int stream_check(int stream_flags, CdStreamParam *stream)
-{
+static int stream_check(int stream_flags, CdStreamParam *stream) {
     int request = stream_flags >> 8;
     int remaining;
     unsigned char *destination;
@@ -863,8 +810,7 @@ static int stream_check(int stream_flags, CdStreamParam *stream)
  * Shows the stream activity indicator and feeds the driver the next chunk of the
  * active stream. Stops the stream when it ends.
  */
-int xglSoundStreamMain(void)
-{
+int xglSoundStreamMain(void) {
     SoundStream *state = &SoundWork.stream;
     int parameters[8];
     int result;
@@ -876,39 +822,36 @@ int xglSoundStreamMain(void)
     }
     status = -1;
     switch (state->playback.type) {
-    case SOUND_STREAM_NONE:
-        break;
-    case SOUND_STREAM_PCM:
-        SsdGetPcmStreamStatus();
-        do {
+    case SOUND_STREAM_NONE: break;
+    case SOUND_STREAM_PCM: SsdGetPcmStreamStatus(); do {
 
         } while (SsdGetResultValue(&result) < 0);
         status = stream_check(result, &state->cd);
         if (status == -1) {
             xglSoundStreamStop(0);
         } else if (status == 1) {
-            SsdSetPcmStreamData(state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT), SOUND_STREAM_CHUNK);
+            SsdSetPcmStreamData(state->playback.playback_buffer +
+                                    (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT),
+                                SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
         }
         break;
-    case SOUND_STREAM_VAG_STEREO:
-        SsdGetVagStreamStatusStereo();
-        do {
+    case SOUND_STREAM_VAG_STEREO: SsdGetVagStreamStatusStereo(); do {
 
         } while (SsdGetResultValue(&result) < 0);
         status = stream_check(result, &state->cd);
         if (status == -1) {
             xglSoundStreamStop(0);
         } else if (status == 1) {
-            SsdSetVagStreamDataStereo(0, (int) (state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT)), SOUND_STREAM_CHUNK);
+            SsdSetVagStreamDataStereo(
+                0, (int)(state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT)),
+                SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
         }
         break;
-    case SOUND_STREAM_VAG_MULTI:
-        SsdGetVagStreamStatusAll();
-        do {
+    case SOUND_STREAM_VAG_MULTI: SsdGetVagStreamStatusAll(); do {
 
         } while (SsdGetResultParam(parameters) < 0);
         result = parameters[4];
@@ -916,7 +859,9 @@ int xglSoundStreamMain(void)
         if (status == -1) {
             xglSoundStreamStop(0);
         } else if (status == 1) {
-            SsdSetVagStreamDataMono(0, (int) (state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT)), SOUND_STREAM_CHUNK);
+            SsdSetVagStreamDataMono(
+                0, (int)(state->playback.playback_buffer + (state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT)),
+                SOUND_STREAM_CHUNK);
             state->cd.ring.read_position = state->playback.segment_index << SOUND_STREAM_CHUNK_SHIFT;
             state->playback.segment_index = (state->playback.segment_index + 1) & SOUND_STREAM_CHUNK_MASK;
         }
@@ -926,8 +871,7 @@ int xglSoundStreamMain(void)
 }
 
 /* Appends one SE packet, the command with four argument words from the variadic list, if the queue has room. */
-void xglMakeSePacket(short command, ...)
-{
+void xglMakeSePacket(short command, ...) {
     SoundArgumentList args;
     struct SoundWork *work = &SoundWork;
     SePacket *packet;
@@ -952,16 +896,14 @@ void xglMakeSePacket(short command, ...)
 }
 
 /* Sends the queued SE packets to the sound driver and empties the queue. */
-void xglSendSePacket(void)
-{
+void xglSendSePacket(void) {
     SsdSendFuncPacket(SoundWork.packets, SoundWork.packet_count);
     SoundWork.packet_count = 0;
     memset(SoundWork.packets, 0, SOUND_SE_QUEUE_BYTES);
 }
 
 /* Clears every sound bank, the stream state and the SE queue. */
-void xglSoundReset(void)
-{
+void xglSoundReset(void) {
     SoundStream *state;
     int bank;
 
@@ -982,8 +924,7 @@ void xglSoundReset(void)
 }
 
 /* Initializes the sound driver and resets the channel and effect bank handles. */
-void xglSoundInitial(void)
-{
+void xglSoundInitial(void) {
     SoundChannelEntry *channel;
     SoundStream *state;
     int result;

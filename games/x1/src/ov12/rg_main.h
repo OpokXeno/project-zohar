@@ -35,10 +35,10 @@
 
 typedef struct RgGameInfo {
     int playerResult[RG_BATTLE_PLAYER_MAX]; /* 0x00: win tally per player; 2 ends the game */
-    int stage;           /* 0x08: current stage index */
-    int activePlayer;    /* 0x0c: which player's turn is active */
-    int playTime[RG_STAGE_COUNT];     /* 0x10: accumulated play time, indexed by stage */
-    float damage[RG_STAGE_COUNT];     /* 0x20: accumulated damage, indexed by stage */
+    int stage;                              /* 0x08: current stage index */
+    int activePlayer;                       /* 0x0c: which player's turn is active */
+    int playTime[RG_STAGE_COUNT];           /* 0x10: accumulated play time, indexed by stage */
+    float damage[RG_STAGE_COUNT];           /* 0x20: accumulated damage, indexed by stage */
 } RgGameInfo;
 
 #endif /* SRC_OV12_RG_MAIN_H */

@@ -65,7 +65,6 @@ typedef struct RgColiEntry {
 /* Hardness used when a keyword's "*" suffix is empty. */
 #define RG_BG_BUILDER_DEFAULT_HARDNESS 10
 
-
 const char bgBuilderAssertDbNotNil[16] = "pDB != NIL";
 const char bgBuilderSourcePath[24] = "../rg_bg_builder.euc.c";
 const char bgBuilderAssertNameNotNil[16] = "pszName != NIL";
@@ -105,19 +104,14 @@ const char bgBuilderUnknownKeyWordFormat[24] = "unknown key word '%s'";
 const char bgBuilderCompleteFormat[16] = "complete BG %s\n";
 const char bgBuilderAssertGetBufNotNil[16] = "pGetBuf != NIL";
 
-
 static int _GetTailParameter(const char *pszStr, int cDelim, int nBase);
-
-
 
 /*
  * Creates the tray or pillar geometry for the collision box named pszVariant
  * and adds it to pGroup, placed at the box's x/z position. Returns 0 when no
  * such box is registered.
  */
-static RgGeom *_CreateColi(RgSimpleDB *pDB, const char *pszVariant,
-                           RgGeomGroup *pGroup)
-{
+static RgGeom *_CreateColi(RgSimpleDB *pDB, const char *pszVariant, RgGeomGroup *pGroup) {
     RgColiEntry *pEntry;
     RgGeom *pGeom;
     RgMatrix local;
@@ -150,19 +144,12 @@ static RgGeom *_CreateColi(RgSimpleDB *pDB, const char *pszVariant,
     return pGeom;
 }
 
-
-
-
-
-
 /*
  * Allocates a collision-box entry with the given kind and size and registers
  * it under pszName. Returns 0 and reports an error when the name is taken.
  */
-static RgColiEntry *_EntryColi(RgSimpleDB *pDB, const char *pszName, int kind,
-                               float width, float height, float value1,
-                               float value2)
-{
+static RgColiEntry *_EntryColi(RgSimpleDB *pDB, const char *pszName, int kind, float width, float height, float value1,
+                               float value2) {
     RgColiEntry *pEntry;
 
     pEntry = 0;
@@ -173,8 +160,7 @@ static RgColiEntry *_EntryColi(RgSimpleDB *pDB, const char *pszName, int kind,
         assert_prog(bgBuilderAssertNameNotNil, bgBuilderSourcePath, 0x50);
     }
     if (RgSimpleDBFind(pDB, pszName) < 0) {
-        pEntry = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgColiEntry),
-                             bgBuilderSourcePath, 0x55);
+        pEntry = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgColiEntry), bgBuilderSourcePath, 0x55);
         pEntry->kind = kind;
         pEntry->halfWidth = width * 0.5f;
         pEntry->halfHeight = height * 0.5f;
@@ -188,12 +174,10 @@ static RgColiEntry *_EntryColi(RgSimpleDB *pDB, const char *pszName, int kind,
 }
 
 /* Allocates a builder that adds its objects to pGroup, with an empty collision-box database. */
-RgBgBuilder *CreateRgBgBuilder(RgGeomGroup *pGroup)
-{
+RgBgBuilder *CreateRgBgBuilder(RgGeomGroup *pGroup) {
     RgBgBuilder *pBuilder;
 
-    pBuilder = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgBgBuilder), bgBuilderSourcePath,
-                           129);
+    pBuilder = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgBgBuilder), bgBuilderSourcePath, 129);
     if (pBuilder == 0) {
         assert_prog(bgBuilderAssertBuilderNotNil, bgBuilderSourcePath, 130);
     }
@@ -202,14 +186,12 @@ RgBgBuilder *CreateRgBgBuilder(RgGeomGroup *pGroup)
     }
     pBuilder->group = pGroup;
     pBuilder->loadData = 0;
-    pBuilder->database = CreateRgSimpleDB(RG_BG_BUILDER_DB_CAPACITY,
-                                         RG_BG_BUILDER_DB_ENTRY_SIZE);
+    pBuilder->database = CreateRgSimpleDB(RG_BG_BUILDER_DB_CAPACITY, RG_BG_BUILDER_DB_ENTRY_SIZE);
     InitRgLight(&pBuilder->light);
     return pBuilder;
 }
 
-void DisposeRgBgBuilder(RgBgBuilder *pBuilder)
-{
+void DisposeRgBgBuilder(RgBgBuilder *pBuilder) {
     if (pBuilder == 0) {
         assert_prog(bgBuilderAssertBuilderNotNil, bgBuilderSourcePath, 146);
     }
@@ -217,14 +199,12 @@ void DisposeRgBgBuilder(RgBgBuilder *pBuilder)
     RgHeapFree(InstanceOfRgHeap(), pBuilder, bgBuilderSourcePath, 148);
 }
 
-
 /*
  * Reads the DATA paragraph until EOF. The "file" keyword loads a data file,
  * and tray, box and posbox register collision boxes in pDB. Returns the
  * loaded data file.
  */
-static RgFileSysData *_ReadBgData(RgReadText *pReader, RgSimpleDB *pDB)
-{
+static RgFileSysData *_ReadBgData(RgReadText *pReader, RgSimpleDB *pDB) {
     char token[RG_BG_BUILDER_TOKEN_SIZE];
     RgFileSysData *pDataFile;
     float width;
@@ -240,8 +220,7 @@ static RgFileSysData *_ReadBgData(RgReadText *pReader, RgSimpleDB *pDB)
                 RgError(bgBuilderDuplicateFileFormat, bgBuilderSourcePath, 168, token);
             }
             RgReadTextGetString(pReader, token);
-            pDataFile = RgFileSysRead(InstanceOfRgFileSys(), token,
-                                      bgBuilderDataDirectory);
+            pDataFile = RgFileSysRead(InstanceOfRgFileSys(), token, bgBuilderDataDirectory);
             if (pDataFile == 0) {
                 RgError(bgBuilderCannotLoadFileFormat, bgBuilderSourcePath, 174, token);
             }
@@ -267,8 +246,7 @@ static RgFileSysData *_ReadBgData(RgReadText *pReader, RgSimpleDB *pDB)
             width = RgReadTextGetFloat(pReader);
             height = RgReadTextGetFloat(pReader);
             RgReadTextGetString(pReader, token);
-            _EntryColi(pDB, token, RG_COLI_KIND_PILLAR, width, height, positionX,
-                   positionZ);
+            _EntryColi(pDB, token, RG_COLI_KIND_PILLAR, width, height, positionX, positionZ);
         } else {
             RgError(bgBuilderUnknownKeywordFormat, bgBuilderSourcePath, 204, token);
         }
@@ -276,16 +254,12 @@ static RgFileSysData *_ReadBgData(RgReadText *pReader, RgSimpleDB *pDB)
     return pDataFile;
 }
 
-
-
 /*
  * Creates a background object from the model named variant. Its collision
  * geometry, if the database has one, is moved by the x and z of offset.
  */
-static RgBgObj *_NewBgObj(RgSimpleDB *pDB, RgFileSysData *pData,
-                          RgGeomGroup *pGroup, RgVector offset,
-                          const char *variant)
-{
+static RgBgObj *_NewBgObj(RgSimpleDB *pDB, RgFileSysData *pData, RgGeomGroup *pGroup, RgVector offset,
+                          const char *variant) {
     RgDispModel *dispModel;
     RgGeom *geomTray;
     RgMatrix local;
@@ -311,8 +285,7 @@ static RgBgObj *_NewBgObj(RgSimpleDB *pDB, RgFileSysData *pData,
  * Returns the integer after the first cDelim in pszStr, or nBase when nothing
  * follows the delimiter. Returns -1 when the delimiter is absent.
  */
-static int _GetTailParameter(const char *pszStr, int cDelim, int nBase)
-{
+static int _GetTailParameter(const char *pszStr, int cDelim, int nBase) {
     char delimiter;
 
     delimiter = cDelim;
@@ -328,24 +301,19 @@ static int _GetTailParameter(const char *pszStr, int cDelim, int nBase)
     return nBase;
 }
 
-static void _SetBgObjAttr(RgBgObj *pObj, const char *pszKeyWord)
-{
+static void _SetBgObjAttr(RgBgObj *pObj, const char *pszKeyWord) {
     if (pObj == 0 || pszKeyWord == 0) {
         assert_prog(bgBuilderAssertObjAndKeywordNotNil, bgBuilderSourcePath, 382);
     }
-    RgBgObjSetHardness(pObj, (float)_GetTailParameter(pszKeyWord, '*',
-                                                   RG_BG_BUILDER_DEFAULT_HARDNESS));
+    RgBgObjSetHardness(pObj, (float)_GetTailParameter(pszKeyWord, '*', RG_BG_BUILDER_DEFAULT_HARDNESS));
 }
-
 
 /*
  * Builds the objects of stage pszStageName from its BG paragraph: loads the
  * stage's data file, then handles one keyword at a time until the reader
  * reaches EOF.
  */
-void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader,
-                              const char *pszStageName)
-{
+void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader, const char *pszStageName) {
     char bgDataName[RG_BG_BUILDER_TOKEN_SIZE];
     RgVector position;
     char keyword[RG_BG_BUILDER_TOKEN_SIZE];
@@ -430,16 +398,14 @@ void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader,
         XrgClearVector(position);
         if (strncmp(keyword, bgBuilderKeywordPut, 3) == 0) {
             RgReadTextGetString(pReader, variant);
-            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData,
-                             pGroup, position, variant);
+            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData, pGroup, position, variant);
             RgBgObjNotUseGeomLocal(pObj);
             pDispModel = RgBgObjGetDispModel(pObj);
         } else if (strncmp(keyword, bgBuilderKeywordPos, 3) == 0) {
             position[0] = RgReadTextGetFloat(pReader);
             position[2] = RgReadTextGetFloat(pReader);
             RgReadTextGetString(pReader, variant);
-            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData,
-                             pGroup, position, variant);
+            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData, pGroup, position, variant);
             _SetBgObjAttr(pObj, keyword);
             pDispModel = RgBgObjGetDispModel(pObj);
         } else if (strncmp(keyword, bgBuilderKeywordGrid, 4) == 0) {
@@ -448,8 +414,7 @@ void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader,
             RgReadTextGetString(pReader, variant);
             position[0] = (float)x * gridScale;
             position[2] = (float)z * gridScale;
-            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData,
-                             pGroup, position, variant);
+            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData, pGroup, position, variant);
             _SetBgObjAttr(pObj, keyword);
             pDispModel = RgBgObjGetDispModel(pObj);
         } else if (strncmp(keyword, bgBuilderKeywordRand, 4) == 0) {
@@ -458,43 +423,32 @@ void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader,
             secondX = RgReadTextGetInt(pReader);
             firstZ = RgReadTextGetInt(pReader);
             secondZ = RgReadTextGetInt(pReader);
-            x = XrgRandIntRange(firstX < secondX ? firstX : secondX,
-                                firstX < secondX ? secondX : firstX);
-            z = XrgRandIntRange(firstZ < secondZ ? firstZ : secondZ,
-                                firstZ < secondZ ? secondZ : firstZ);
+            x = XrgRandIntRange(firstX < secondX ? firstX : secondX, firstX < secondX ? secondX : firstX);
+            z = XrgRandIntRange(firstZ < secondZ ? firstZ : secondZ, firstZ < secondZ ? secondZ : firstZ);
             RgReadTextGetString(pReader, variant);
             position[0] = (float)x * gridScale;
             position[2] = (float)z * gridScale;
-            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData,
-                             pGroup, position, variant);
+            pObj = _NewBgObj(pBuilder->database, pBuilder->loadData, pGroup, position, variant);
             _SetBgObjAttr(pObj, keyword);
             pDispModel = RgBgObjGetDispModel(pObj);
         } else if (strncmp(keyword, bgBuilderKeywordLight, 5) == 0) {
             /* lightN reads three direction values, then three color values. */
             lightCode = keyword[5];
-            errorCode = (unsigned char) keyword[5];
+            errorCode = (unsigned char)keyword[5];
             if (lightCode < '0' + RG_BG_BUILDER_LIGHT_COUNT) {
                 if (lightCode >= '0') {
                     lightIndex = lightCode - '0';
-                    pBuilder->light.direction[lightIndex][0] =
-                        RgReadTextGetFloat(pReader);
-                    pBuilder->light.direction[lightIndex][1] =
-                        RgReadTextGetFloat(pReader);
-                    pBuilder->light.direction[lightIndex][2] =
-                        RgReadTextGetFloat(pReader);
-                    pBuilder->light.color[lightIndex][0] =
-                        RgReadTextGetFloat(pReader);
-                    pBuilder->light.color[lightIndex][1] =
-                        RgReadTextGetFloat(pReader);
-                    pBuilder->light.color[lightIndex][2] =
-                        RgReadTextGetFloat(pReader);
+                    pBuilder->light.direction[lightIndex][0] = RgReadTextGetFloat(pReader);
+                    pBuilder->light.direction[lightIndex][1] = RgReadTextGetFloat(pReader);
+                    pBuilder->light.direction[lightIndex][2] = RgReadTextGetFloat(pReader);
+                    pBuilder->light.color[lightIndex][0] = RgReadTextGetFloat(pReader);
+                    pBuilder->light.color[lightIndex][1] = RgReadTextGetFloat(pReader);
+                    pBuilder->light.color[lightIndex][2] = RgReadTextGetFloat(pReader);
                 } else {
-                    RgError(bgBuilderUnknownLightCodeFormat, bgBuilderSourcePath, 555,
-                            (char) errorCode);
+                    RgError(bgBuilderUnknownLightCodeFormat, bgBuilderSourcePath, 555, (char)errorCode);
                 }
             } else {
-                RgError(bgBuilderUnknownLightCodeFormat, bgBuilderSourcePath, 555,
-                        (char) errorCode);
+                RgError(bgBuilderUnknownLightCodeFormat, bgBuilderSourcePath, 555, (char)errorCode);
             }
         } else if (strcasecmp(keyword, bgBuilderKeywordAmbient) == 0) {
             pBuilder->light.ambient_color[0] = RgReadTextGetFloat(pReader);
@@ -534,16 +488,14 @@ void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader,
     XrgLog(bgBuilderCompleteFormat, bgBuilderSourcePath, 598, pszStageName);
 }
 
-RgFileSysData *RgBgBuilderGetLoadData(RgBgBuilder *pBuilder)
-{
+RgFileSysData *RgBgBuilderGetLoadData(RgBgBuilder *pBuilder) {
     if (pBuilder == 0) {
         assert_prog(bgBuilderAssertBuilderNotNil, bgBuilderSourcePath, 609);
     }
     return pBuilder->loadData;
 }
 
-void RgBgBuilderGetLight(RgBgBuilder *pBuilder, RgLight *pGetBuf)
-{
+void RgBgBuilderGetLight(RgBgBuilder *pBuilder, RgLight *pGetBuf) {
     if (pBuilder == 0) {
         assert_prog(bgBuilderAssertBuilderNotNil, bgBuilderSourcePath, 617);
     }

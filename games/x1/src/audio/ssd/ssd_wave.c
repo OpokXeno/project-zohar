@@ -37,8 +37,7 @@ void SsdSetWaveToVoiceControl(SsdVoice *voice, SsdWaveBank *bank, short sample_i
  * the bank is not loaded yet, reserves SPU memory, starts the body transfer, then
  * copies the sample and program metadata into a new bank linked at the tail of the list.
  */
-int SsdAddWaveData(void *data, int size, int spu_address)
-{
+int SsdAddWaveData(void *data, int size, int spu_address) {
     SsdWaveFileHeader *header;
     void *sample_data;
     void *program_data;
@@ -55,13 +54,13 @@ int SsdAddWaveData(void *data, int size, int spu_address)
     SsdWork.wave_transfer.next_spu_address = 0;
     header = data;
     if (header->signature != SSD_WAVE_FILE_SIGNATURE) {
-        SsdErrorProc(SSD_ERROR_BAD_SIGNATURE,(unsigned int)header);
+        SsdErrorProc(SSD_ERROR_BAD_SIGNATURE, (unsigned int)header);
         if (SsdWork.wave_transfer.callback != 0)
             SsdWork.wave_transfer.callback(SSD_WAVE_RESULT_FAILED, SsdWork.wave_transfer.argument);
         return -1;
     }
     if (SsdGetWSPtrBank(header->bank_id) != 0) {
-        SsdWarringProc(SSD_WARNING_WAVE_BANK_LOADED,header->bank_id);
+        SsdWarringProc(SSD_WARNING_WAVE_BANK_LOADED, header->bank_id);
         if (SsdWork.wave_transfer.callback != 0)
             SsdWork.wave_transfer.callback(SSD_WAVE_RESULT_FAILED, SsdWork.wave_transfer.argument);
         return header->bank_id;
@@ -84,9 +83,7 @@ int SsdAddWaveData(void *data, int size, int spu_address)
             program_data = chunk + 1;
             program_size = chunk_size - sizeof(SsdWaveChunk);
             break;
-        case SSD_WAVE_CHUNK_END:
-            scanning = 0;
-            break;
+        case SSD_WAVE_CHUNK_END: scanning = 0; break;
         }
         /* Variable-size on-disk records advance by their declared byte length. */
         chunk = (SsdWaveChunk *)((char *)chunk + chunk_size);
@@ -101,8 +98,7 @@ int SsdAddWaveData(void *data, int size, int spu_address)
     }
     /* Send the body bytes already in this buffer; SsdNextWaveData continues after them. */
     transfer_size = size - header->body_offset;
-    SsdSpuDmaWrite(spu_address, chunk, transfer_size,
-                   SsdWork.wave_transfer.callback, SsdWork.wave_transfer.argument);
+    SsdSpuDmaWrite(spu_address, chunk, transfer_size, SsdWork.wave_transfer.callback, SsdWork.wave_transfer.argument);
     SsdWork.wave_transfer.next_spu_address = spu_address + transfer_size;
     wave = SsdNewPtr2(sample_size + program_size + sizeof(SsdWaveBank));
     if (wave == 0) {
@@ -135,8 +131,7 @@ int SsdAddWaveData(void *data, int size, int spu_address)
 }
 
 /* Sends the next block of wave body data to the SPU, at the address after the previous transfer. */
-int SsdNextWaveData(void *data, int size)
-{
+int SsdNextWaveData(void *data, int size) {
     SsdWaveTransferState *state = &SsdWork.wave_transfer;
     unsigned int address = state->next_spu_address;
     if (address == 0) {
@@ -156,8 +151,7 @@ int SsdNextWaveData(void *data, int size)
  * in a registered segment when it matches a segment mode, else as a dynamic address when
  * the header's dynamic-address flag is set, else as a fixed address.
  */
-unsigned int SsdSpuWaveMalloc(const SsdWaveFileHeader *header, unsigned int address)
-{
+unsigned int SsdSpuWaveMalloc(const SsdWaveFileHeader *header, unsigned int address) {
     unsigned int size;
     unsigned int result;
     unsigned int segment;
@@ -190,8 +184,7 @@ unsigned int SsdSpuWaveMalloc(const SsdWaveFileHeader *header, unsigned int addr
 }
 
 /* Frees the loaded wave bank with the given id, or reports it as not found. */
-int SsdDisposeWaveBank(unsigned short bank)
-{
+int SsdDisposeWaveBank(unsigned short bank) {
     int result;
     SsdWaveBank *wave = SsdGetWSPtrBank(bank);
     if (wave != 0) {
@@ -205,8 +198,7 @@ int SsdDisposeWaveBank(unsigned short bank)
 }
 
 /* Unlinks a wave bank from the list, frees its SPU memory, then frees the bank itself. */
-int SsdDisposeWaveData(SsdWaveBank *wave)
-{
+int SsdDisposeWaveData(SsdWaveBank *wave) {
     SsdWaveBank *cursor = SsdWork.wave_banks;
     SsdWaveBank *previous = 0;
     while (cursor != 0) {
@@ -226,14 +218,13 @@ int SsdDisposeWaveData(SsdWaveBank *wave)
         SsdWork.wave_banks = wave->next;
     CpuEnableIntr();
     if (wave->spu_address != SsdSpuMFree(wave->spu_address))
-        SsdErrorProc(SSD_ERROR_WAVE_SPU_FREE,(unsigned int)wave);
+        SsdErrorProc(SSD_ERROR_WAVE_SPU_FREE, (unsigned int)wave);
     SsdDisposePtr(wave);
     return 0;
 }
 
 /* Returns the bank id when a wave bank with that id is loaded, else -1. */
-int SsdCheckWaveData(int bank)
-{
+int SsdCheckWaveData(int bank) {
     SsdWaveBank *wave;
     for (wave = SsdWork.wave_banks; wave != 0; wave = wave->next) {
         if (wave->bank_id == bank)
@@ -242,8 +233,7 @@ int SsdCheckWaveData(int bank)
     return -1;
 }
 
-SsdWaveBank *SsdGetWSPtrSpuAdrs(unsigned int address)
-{
+SsdWaveBank *SsdGetWSPtrSpuAdrs(unsigned int address) {
     SsdWaveBank *wave;
     for (wave = SsdWork.wave_banks; wave != 0; wave = wave->next) {
         if (wave->spu_address == address)
@@ -252,8 +242,7 @@ SsdWaveBank *SsdGetWSPtrSpuAdrs(unsigned int address)
     return wave;
 }
 
-SsdWaveBank *SsdGetWSPtrBank(int bank)
-{
+SsdWaveBank *SsdGetWSPtrBank(int bank) {
     SsdWaveBank *wave;
     for (wave = SsdWork.wave_banks; wave != 0; wave = wave->next) {
         if (wave->bank_id == bank)
@@ -266,8 +255,7 @@ SsdWaveBank *SsdGetWSPtrBank(int bank)
  * Copies a sample's start and loop addresses, envelope, volume, pan and base pitch
  * into the voice, and clears its transpose. Does nothing when bank is null.
  */
-void SsdSetWaveToVoiceControl(SsdVoice *voice, SsdWaveBank *bank, short sample_index)
-{
+void SsdSetWaveToVoiceControl(SsdVoice *voice, SsdWaveBank *bank, short sample_index) {
     SsdWaveSample *sample;
     unsigned int body_offset;
     unsigned short adsr1;
@@ -291,8 +279,7 @@ void SsdSetWaveToVoiceControl(SsdVoice *voice, SsdWaveBank *bank, short sample_i
 }
 
 /* Stores the callback and its argument for wave transfers. */
-void SsdSetWaveTransCallback(SsdWaveTransferCallback callback, void *argument)
-{
+void SsdSetWaveTransCallback(SsdWaveTransferCallback callback, void *argument) {
     SsdWork.wave_transfer.callback = callback;
     SsdWork.wave_transfer.argument = argument;
 }

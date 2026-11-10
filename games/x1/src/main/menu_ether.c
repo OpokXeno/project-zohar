@@ -12,17 +12,17 @@
 #include "main/xgl_cd.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
-#define ETHER_DATA_SIZE    0x800
-#define ETHER_PAS_SIZE     0x3B0
-#define ETHER_INFO_SIZE    0x450
-#define ETHER_STATUS_SIZE  0x4EF4
+#define ETHER_DATA_SIZE 0x800
+#define ETHER_PAS_SIZE 0x3B0
+#define ETHER_INFO_SIZE 0x450
+#define ETHER_STATUS_SIZE 0x4EF4
 #define ETHER_STATUS2_SIZE 0x4F64
-#define ETHER_MENU_SIZE    0xF20
-#define ETHER_LIST_SIZE    0x343C
-#define ETHER_LIST2_SIZE   0x43C
-#define ETHER_EX_SIZE      0x28C
-#define ETHER_L1R1_SIZE    0x58
-#define ETHER_ALIGN        0x800 /* alignment of the etree data block */
+#define ETHER_MENU_SIZE 0xF20
+#define ETHER_LIST_SIZE 0x343C
+#define ETHER_LIST2_SIZE 0x43C
+#define ETHER_EX_SIZE 0x28C
+#define ETHER_L1R1_SIZE 0x58
+#define ETHER_ALIGN 0x800 /* alignment of the etree data block */
 
 /* MenuWork.state of the ether menu (E.Pts: spend ether points to evolve an
  * ether or transfer it to another character). */
@@ -46,21 +46,10 @@ enum {
 };
 
 /* Command menu rows (commandCursor): "Use / Set / Use E.Pts / Cancel". */
-enum {
-    ETHER_COMMAND_USE,
-    ETHER_COMMAND_SET,
-    ETHER_COMMAND_EPTS,
-    ETHER_COMMAND_CANCEL,
-    ETHER_COMMAND_COUNT
-};
+enum { ETHER_COMMAND_USE, ETHER_COMMAND_SET, ETHER_COMMAND_EPTS, ETHER_COMMAND_CANCEL, ETHER_COMMAND_COUNT };
 
 /* E.Pts menu rows (menuCursor): "Evolve / Transfer / Cancel". */
-enum {
-    ETHER_ACTION_EVOLVE,
-    ETHER_ACTION_TRANSFER,
-    ETHER_ACTION_CANCEL,
-    ETHER_ACTION_COUNT
-};
+enum { ETHER_ACTION_EVOLVE, ETHER_ACTION_TRANSFER, ETHER_ACTION_CANCEL, ETHER_ACTION_COUNT };
 
 /* MenuWork.useType, from MenuEtherUseCheck. */
 enum {
@@ -71,30 +60,26 @@ enum {
 };
 
 /* Row status of the "Use" list (MenuEtherListMake00). */
-enum {
-    ETHER_USE_ROW_OK,
-    ETHER_USE_ROW_EP_SHORT,
-    ETHER_USE_ROW_BATTLE_ONLY
-};
+enum { ETHER_USE_ROW_OK, ETHER_USE_ROW_EP_SHORT, ETHER_USE_ROW_BATTLE_ONLY };
 
-#define ETHER_COUNT 80          /* ether ids are 1..80 */
-#define ETHER_SLOT_COUNT 12     /* ethers a character can have set */
-#define ETHER_CAP_MAX 12        /* total cap cost of the set ethers */
+#define ETHER_COUNT 80                /* ether ids are 1..80 */
+#define ETHER_SLOT_COUNT 12           /* ethers a character can have set */
+#define ETHER_CAP_MAX 12              /* total cap cost of the set ethers */
 #define ETHER_FLAG_NO_TRANSFER 0x4000 /* EtherStatus.flags: cannot be transferred */
 #define ETHER_ROW_HEIGHT 24
 #define ETHER_CONFIRM_CHOICE_COUNT 2 /* yes, no */
 
 /* MenuWork.wait frames. */
-#define ETHER_WAIT_BACK 4        /* back to the E.Pts list */
+#define ETHER_WAIT_BACK 4 /* back to the E.Pts list */
 #define ETHER_WAIT_CHOICE 8
-#define ETHER_WAIT_OPEN 12       /* a screen opens or the menu steps back */
+#define ETHER_WAIT_OPEN 12 /* a screen opens or the menu steps back */
 #define ETHER_WAIT_LEAVE 16
-#define ETHER_WAIT_COMMAND 24    /* character picked: command window slides in */
-#define ETHER_WAIT_SCROLL 32     /* target list scrolls one row */
+#define ETHER_WAIT_COMMAND 24       /* character picked: command window slides in */
+#define ETHER_WAIT_SCROLL 32        /* target list scrolls one row */
 #define ETHER_STATUS_FLAG_SLID 0x01 /* header.collapsed: the selected panel finished sliding */
-#define ETHER_ARROW_KICK 6      /* slide offset set when L1 or R1 is pressed */
-#define ETHER_SORT_KIND 0x80    /* MenuSortSet kind that lists ethers */
-#define ETHER_KEEP_SLOT_SIZE 5  /* bytes of MenuKeepSelect per list */
+#define ETHER_ARROW_KICK 6          /* slide offset set when L1 or R1 is pressed */
+#define ETHER_SORT_KIND 0x80        /* MenuSortSet kind that lists ethers */
+#define ETHER_KEEP_SLOT_SIZE 5      /* bytes of MenuKeepSelect per list */
 #define ETHER_STYLE_WINDOW 0x00FFFFF0
 #define ETHER_STYLE_LIST 0x00FFFFF8
 #define ETHER_STYLE_STATUS 0x00F00000
@@ -103,12 +88,11 @@ enum {
 #define ETHER_STYLE_TARGET 0x00FFF000
 #define ETHER_STYLE_SPRITE 0x00FFFFFF
 #define ETHER_STYLE_NUMBER 0x00FFFFFA
-#define ETHER_OFFSCREEN_RIGHT 528 /* slide target that hides a window at the right */
+#define ETHER_OFFSCREEN_RIGHT 528  /* slide target that hides a window at the right */
 #define ETHER_OFFSCREEN_BOTTOM 512 /* slide target that hides the info window */
 #define ETHER_TINT_DIM 64
-#define ETHER_TINT_BRIGHT (-128) /* 0x80 stored in a signed char */
+#define ETHER_TINT_BRIGHT (-128)         /* 0x80 stored in a signed char */
 #define MENU_TEXT_TYPE_CHARACTER 0x60000 /* text id: type in the high halfword */
-
 
 /* Block states shared by every ether-menu part. */
 #define ETHER_BLOCK_INIT 0
@@ -116,17 +100,17 @@ enum {
 
 typedef struct EtherStatus {
     unsigned char unmodeled_00[2];
-    short flags; /* +2; bit 0x4000 is ETHER_FLAG_NO_TRANSFER */
-    short capCost;        /* +4 */
-    short tecId;          /* +6 */
-    short pointCost;      /* +8 */
+    short flags;     /* +2; bit 0x4000 is ETHER_FLAG_NO_TRANSFER */
+    short capCost;   /* +4 */
+    short tecId;     /* +6 */
+    short pointCost; /* +8 */
 } EtherStatus;
 
 typedef struct TecStatus {
     unsigned char unmodeled_00;
-    signed char epCost;   /* +1 */
+    signed char epCost; /* +1 */
     unsigned char unmodeled_02[2];
-    signed char type;     /* +4 */
+    signed char type; /* +4 */
 } TecStatus;
 
 typedef struct EtherUnitRecord {
@@ -147,44 +131,44 @@ typedef struct EtherCharRecord {
 
 typedef struct MenuEtherWork {
     unsigned char unmodeled_00[0x03];
-    unsigned char state;            /* +0x03 */
+    unsigned char state; /* +0x03 */
     unsigned char unmodeled_04[0x10 - 0x04];
-    signed char charDenied;         /* +0x10 */
+    signed char charDenied; /* +0x10 */
     unsigned char unmodeled_11[0x20 - 0x11];
-    unsigned char flags;            /* +0x20; bit 0 rebuilds ether windows */
-    unsigned char nextState;        /* +0x21 */
+    unsigned char flags;     /* +0x20; bit 0 rebuilds ether windows */
+    unsigned char nextState; /* +0x21 */
     unsigned char unmodeled_22[0x2A - 0x22];
-    unsigned char wait;             /* +0x2A */
+    unsigned char wait; /* +0x2A */
     unsigned char unmodeled_2b[0x30 - 0x2B];
-    signed char commandCursor;      /* +0x30 */
-    signed char menuCursor;         /* +0x31 */
-    signed char slotCursor;         /* +0x32 */
-    signed char slotCount;          /* +0x33 */
-    signed char confirmCursor;      /* +0x34 */
+    signed char commandCursor; /* +0x30 */
+    signed char menuCursor;    /* +0x31 */
+    signed char slotCursor;    /* +0x32 */
+    signed char slotCount;     /* +0x33 */
+    signed char confirmCursor; /* +0x34 */
     unsigned char unmodeled_35[0x40 - 0x35];
-    signed char chrNo;              /* +0x40 */
-    signed char partyCount;         /* +0x41 */
-    signed char partyCursor;        /* +0x42 */
-    signed char targetCursor;       /* +0x43 */
-    signed char etherId;            /* +0x44 */
-    signed char slotEther;          /* +0x45 */
-    signed char targetChrNo;        /* +0x46 */
-    signed char useType;            /* +0x47 */
-    signed char targetCount;        /* +0x48 */
+    signed char chrNo;        /* +0x40 */
+    signed char partyCount;   /* +0x41 */
+    signed char partyCursor;  /* +0x42 */
+    signed char targetCursor; /* +0x43 */
+    signed char etherId;      /* +0x44 */
+    signed char slotEther;    /* +0x45 */
+    signed char targetChrNo;  /* +0x46 */
+    signed char useType;      /* +0x47 */
+    signed char targetCount;  /* +0x48 */
     unsigned char unmodeled_49[0x50 - 0x49];
     union {
-        int listSelect;             /* +0x50 */
+        int listSelect; /* +0x50 */
         unsigned char listSelectBytes[4];
     };
     unsigned char unmodeled_54[0x60 - 0x54];
-    unsigned char targetList[8];    /* +0x60 */
+    unsigned char targetList[8]; /* +0x60 */
 } MenuEtherWork;
 
 typedef struct MenuEtherPadData {
     unsigned char unmodeled_00[0x2A];
     unsigned short pressed; /* +0x2A */
     unsigned char unmodeled_2c[0x34 - 0x2C];
-    unsigned short repeat;  /* +0x34 */
+    unsigned short repeat; /* +0x34 */
 } MenuEtherPadData;
 
 typedef MenuTextEntry EtherTextEntry;
@@ -197,48 +181,49 @@ typedef struct EtherL1R1SlideStep {
     signed char side[2];
 } EtherL1R1SlideStep;
 
-typedef struct EtherInfoCharacterHelp { const char *text[2]; } EtherInfoCharacterHelp;
+typedef struct EtherInfoCharacterHelp {
+    const char *text[2];
+} EtherInfoCharacterHelp;
 
 typedef struct EtherPasBox {
-    short x; /* +0x00 */
+    short x;          /* +0x00 */
     unsigned short y; /* +0x02 */
-    int kind; /* +0x04 */
-    short width; /* +0x08 */
-    short height; /* +0x0A */
+    int kind;         /* +0x04 */
+    short width;      /* +0x08 */
+    short height;     /* +0x0A */
 } EtherPasBox;
 
 typedef struct EtherPasWork {
     unsigned char state; /* +0x000 */
     unsigned char unmodeled_01[3];
-    int kind; /* +0x004 */
-    WindowDX window; /* +0x008 */
-    EMessageParam messages[6]; /* +0x19C */
-    EtherPasBox box; /* +0x334 */
+    int kind;                      /* +0x004 */
+    WindowDX window;               /* +0x008 */
+    EMessageParam messages[6];     /* +0x19C */
+    EtherPasBox box;               /* +0x334 */
     unsigned char callbackWork[1]; /* +0x340 */
 } EtherPasWork;
-
 
 typedef struct EtherMenuList {
     unsigned char unmodeled_00[0x02];
     unsigned short hasPrompt; /* +0x02 */
-    int cursor; /* +0x04 */
-    const char *items; /* +0x08 */
-    const char *prompt; /* +0x0C */
+    int cursor;               /* +0x04 */
+    const char *items;        /* +0x08 */
+    const char *prompt;       /* +0x0C */
     unsigned char unmodeled_10[0x5F8 - 0x10];
 } EtherMenuList;
 
 typedef struct EtherMenuScreen {
     unsigned char state; /* +0x000 */
     unsigned char unmodeled_01[3];
-    int color; /* +0x004 */
-    WindowDX window[2]; /* +0x008 */
+    int color;             /* +0x004 */
+    WindowDX window[2];    /* +0x008 */
     EtherMenuList list[2]; /* +0x330 */
 } EtherMenuScreen;
 
 typedef struct EtherL1R1Sprite {
     unsigned char unmodeled_00[0x04];
-    short x; /* +0x04 */
-    short y; /* +0x06 */
+    short x;  /* +0x04 */
+    short y;  /* +0x06 */
     int work; /* +0x08 */
     unsigned char unmodeled_0c[0x28 - 0x0c];
 } EtherL1R1Sprite;
@@ -247,8 +232,8 @@ typedef struct EtherL1R1Work {
     unsigned char state; /* +0x00 */
     unsigned char unmodeled_01;
     signed char slideOffset[2]; /* +0x02: added into sprite[i].x while non-zero */
-    int spriteWork; /* +0x04: initial work value of both sprites */
-    EtherL1R1Sprite sprite[2]; /* +0x08: L1, then R1 */
+    int spriteWork;             /* +0x04: initial work value of both sprites */
+    EtherL1R1Sprite sprite[2];  /* +0x08: L1, then R1 */
 } EtherL1R1Work;
 
 typedef struct EtherInfoCommandHelp {
@@ -275,7 +260,6 @@ typedef struct EtherInfoMessage {
     char *text;
     unsigned char unmodeled_10[0x1B0 - 0x10];
 } EtherInfoMessage;
-
 
 typedef struct EtherInfoWork {
     unsigned char state;
@@ -324,7 +308,6 @@ typedef struct EtherStatusWindowEarly {
     unsigned char unmodeled_a0[0x194 - 0xA0];
 } EtherStatusWindowEarly;
 
-
 typedef struct EtherStatusRecordHeaderEarly {
     unsigned char state;
     signed char active;
@@ -371,7 +354,6 @@ typedef struct EtherStatusWindow {
     unsigned char unmodeled_a0[0x194 - 0xA0];
 } EtherStatusWindow;
 
-
 typedef struct EtherTargetStatusWork {
     unsigned char state;
     unsigned char active;
@@ -404,12 +386,10 @@ typedef struct EtherMenuListsWork {
     unsigned char showNumbers;
     unsigned char unmodeled_05[3];
     int work;
-    WindowSPCursor window[2];       /* +0x0C */
+    WindowSPCursor window[2]; /* +0x0C */
     EtherL1R1Sprite sprite[8];
     ENumberMainData number[8];
 } EtherMenuListsWork;
-
-
 
 typedef struct EtherResultWork {
     unsigned char state;
@@ -422,7 +402,6 @@ typedef struct EtherResultWork {
     ENumberMainData numbers[3];
     ECursolMainData cursor;
 } EtherResultWork;
-
 
 typedef struct EtherDetailRow {
     ERibbonMainData ribbon;
@@ -540,34 +519,26 @@ int MenuSortGet(int listIndex, int index);
 void ChangeTopLevel(int level);
 extern const char *MenuCharNameGet(unsigned int charId);
 extern const char *MenuTagTextGet(int index);
-static const char *msg_0_0036DC00[6] = {
-    "Ether",
-    "/Use",
-    "/Set",
-    "/Use E.Pts",
-    "/Evolve",
-    "/Transfer"
-};
+static const char *msg_0_0036DC00[6] = {"Ether", "/Use", "/Set", "/Use E.Pts", "/Evolve", "/Transfer"};
 
-static const char * msg00_1_0036DC18[] = { etherUseMenuText, etherEvolveMenuText };
+static const char *msg00_1_0036DC18[] = {etherUseMenuText, etherEvolveMenuText};
 
-static const char * msg01_2_0036DC20[] = { etherYesNoText, etherConfirmText };
+static const char *msg01_2_0036DC20[] = {etherYesNoText, etherConfirmText};
 
-static const char * msg00_3_0036DC28[] = { etherPointsText, etherWtText };
+static const char *msg00_3_0036DC28[] = {etherPointsText, etherWtText};
 
 /* The colour bytes of this text are rewritten at run time (MenuEtherExMain),
  * so the element type is not const. */
-static char * msg01_4_0036DC30[] = { (char *)etherSetSearchText };
+static char *msg01_4_0036DC30[] = {(char *)etherSetSearchText};
 
-short MenuEtherParty[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+short MenuEtherParty[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 static inline EtherInfoWork *EtherInfoWorkGet(EtherInfoWork **slot) {
     return *slot;
 }
 
 /* Returns the four-byte record of an ether id, or 0 when the id is outside 1..80. */
-unsigned char *MenuEtherDataGet(int etherId)
-{
+unsigned char *MenuEtherDataGet(int etherId) {
     unsigned char (*records)[4] = MenuEtherDataBuf;
 
     etherId &= 0xFFFF;
@@ -649,15 +620,11 @@ int MenuEtherUseCheck(short etherId) {
     switch ((unsigned short)etherId) {
     case 1:
     case 8:
-    case 0x25:
-        return ETHER_USE_SINGLE;
+    case 0x25: return ETHER_USE_SINGLE;
     case 4:
-    case 0x1C:
-        return ETHER_USE_PARTY;
-    case 0x4A:
-        return ETHER_USE_SELF;
-    default:
-        return ETHER_USE_NONE;
+    case 0x1C: return ETHER_USE_PARTY;
+    case 0x4A: return ETHER_USE_SELF;
+    default: return ETHER_USE_NONE;
     }
 }
 
@@ -672,8 +639,7 @@ void MenuEtherCapSet(void) {
         for (slot = 0; slot < ETHER_SLOT_COUNT; slot++) {
             int etherId = *equippedEther++;
             if (etherId != 0) {
-                unit->capUsed = unit->capUsed +
-                    (unsigned char)func_A1A488(etherId)->capCost;
+                unit->capUsed = unit->capUsed + (unsigned char)func_A1A488(etherId)->capCost;
             } else {
                 break;
             }
@@ -717,10 +683,8 @@ void MenuEtherPasMain(void) {
         }
         pas->state = ETHER_BLOCK_RUN;
         break;
-    case ETHER_BLOCK_RUN:
-        break;
-    default:
-        return;
+    case ETHER_BLOCK_RUN: break;
+    default: return;
     }
 
     slideTarget = -16;
@@ -731,9 +695,7 @@ void MenuEtherPasMain(void) {
     /* Slide targets for the header window and the tabs, by menu state. */
     switch (MenuWork.state) {
     case ETHER_STATE_CHARACTER:
-    case ETHER_STATE_COMMAND:
-        tabTarget[0] = 16;
-        break;
+    case ETHER_STATE_COMMAND: tabTarget[0] = 16; break;
     case ETHER_STATE_USE_LIST:
     case ETHER_STATE_USE_TARGET:
     case ETHER_STATE_EQUIP:
@@ -753,9 +715,7 @@ void MenuEtherPasMain(void) {
         tabTarget[MenuWork.commandCursor + 1] = 16;
         tabTarget[MenuWork.menuCursor + 4] = tabLength[MenuWork.commandCursor + 1] + 16;
         break;
-    default:
-        slideTarget = -288;
-        break;
+    default: slideTarget = -288; break;
     }
 
     MoveSlide(&pas->window.x, &slideTarget, 3.0f);
@@ -766,39 +726,39 @@ void MenuEtherPasMain(void) {
         pas->box.kind = pas->kind;
         pas->box.width = pas->window.width - 6;
         pas->box.height = pas->window.height - 6;
-        endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&pas->box);
+        endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &pas->box);
         for (i = 0; i < 6; i++) {
             MoveSlide(&pas->messages[i].x, &tabTarget[i], 5.0f);
             if (pas->messages[i].x < 256) {
                 eMessageMain(&pas->messages[i]);
             }
         }
-        endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET,0);
+        endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char etherChooseCharacterText[48] =
     /* Text: Choose a character. |  cannot be chosen. */
     "Choose a character.\0\0\0\0\0 cannot be chosen.\0\0\0\0\0";
 
 const char etherUtilizeLeadText[28] = "Utilize Ether available to ";
 
-const char etherSetHelpText[85] = "Set Ether. Caution: You must complete this step in order to utilize any Ether skill.";
+const char etherSetHelpText[85] =
+    "Set Ether. Caution: You must complete this step in order to utilize any Ether skill.";
 
-const char etherUsePointsHelpText[79] = "Use E.Pts to obtain new Ether skills and/or transfer them to other characters.";
+const char etherUsePointsHelpText[79] =
+    "Use E.Pts to obtain new Ether skills and/or transfer them to other characters.";
 
 const EtherInfoCommandHelp etherCommandHelp = {
-    { etherUtilizeLeadText, etherSetHelpText, etherUsePointsHelpText, etherCancelText, etherPeriodText }
-};
+    {etherUtilizeLeadText, etherSetHelpText, etherUsePointsHelpText, etherCancelText, etherPeriodText}};
 
 const char etherObtainHelpText[38] = "Use E.Pts to obtain new Ether skills.";
 
 const char etherTransferHelpText[72] = "Use E.Pts to transfer Ether skills to other characters.\n(Uses 1/2 E.Pt)";
 
-const EtherInfoActionHelp etherActionHelp = {
-    { etherObtainHelpText, etherTransferHelpText, etherCancelText }
-};
+const EtherInfoActionHelp etherActionHelp = {{etherObtainHelpText, etherTransferHelpText, etherCancelText}};
 
 const char etherAcquireLeadText[26] = "Acquire new Ether skill, ";
 
@@ -816,10 +776,9 @@ const char etherBattleOnlyText[50] = "This Ether skill is only available during 
 
 const char etherNoTransferText[40] = "This Ether skill cannot be transferred.";
 
-const EtherInfoAcquireHelp etherAcquireHelp = {
-    { etherAcquireLeadText, etherAcquiredText, etherNotEnoughPointsText, etherMaxLevelText, etherAlreadyAcquiredText,
-      etherNotEnoughPointsText, etherTransferredLockedText, etherBattleOnlyText, etherNoTransferText }
-};
+const EtherInfoAcquireHelp etherAcquireHelp = {{etherAcquireLeadText, etherAcquiredText, etherNotEnoughPointsText,
+                                                etherMaxLevelText, etherAlreadyAcquiredText, etherNotEnoughPointsText,
+                                                etherTransferredLockedText, etherBattleOnlyText, etherNoTransferText}};
 
 const char etherTransferLeadText[10] = "Transfer ";
 
@@ -829,19 +788,16 @@ const char etherCharAlreadyAcquiredText[37] = "This character has already acquir
 
 const char etherSelectRecipientText[43] = ".\nSelect a recipient for this Ether skill.";
 
-const EtherInfoTransferHelp etherTransferHelp = {
-    { etherTransferLeadText, etherTransferLeadText, etherToText, etherToText, etherCannotTransferText,
-      etherCharAlreadyAcquiredText, etherSelectRecipientText }
-};
+const EtherInfoTransferHelp etherTransferHelp = {{etherTransferLeadText, etherTransferLeadText, etherToText,
+                                                  etherToText, etherCannotTransferText, etherCharAlreadyAcquiredText,
+                                                  etherSelectRecipientText}};
 
 const char etherCapLimitText[58] = "The maximum allotment \nfor Ether skills has been reached.";
 
 /* Text:  complete. \x1F */
 const char etherCompleteText[13] = " complete. \037";
 
-EtherInfoCharacterHelp etherCharacterHelp[1] = {
-    {{etherChooseCharacterText, etherChooseCharacterText + 24}}
-};
+EtherInfoCharacterHelp etherCharacterHelp[1] = {{{etherChooseCharacterText, etherChooseCharacterText + 24}}};
 
 char etherCancelText[8] = "Cancel.";
 
@@ -849,7 +805,7 @@ char etherPeriodText[8] = ".";
 
 char etherToText[8] = " to ";
 
-char etherEmptyText[8] = { 0 };
+char etherEmptyText[8] = {0};
 
 char etherPeriodNewlineText[8] = ".\n";
 
@@ -886,8 +842,7 @@ void MenuEtherInfoMain(void) {
         screen->window.style = screen->work;
         screen->window.width = 544;
         screen->window.height = 54;
-        screen->window.close_callback =
-            (void (*)(struct WindowDX *, void *))MenuInfoWindow;
+        screen->window.close_callback = (void (*)(struct WindowDX *, void *))MenuInfoWindow;
         {
             EtherInfoMessage *message = &screen->message;
             message->x = 0;
@@ -908,8 +863,7 @@ void MenuEtherInfoMain(void) {
         window = &screen->window;
         text = screen->text;
         break;
-    default:
-        return;
+    default: return;
     }
 
     targetY = 386;
@@ -971,8 +925,7 @@ void MenuEtherInfoMain(void) {
             eMessageCpy(text, MenuTextGet(MenuSortGet(0, MenuWork.listSelect))->auxiliary);
             if (screen->helpHeld == 1) {
                 MenuListEntry *rows = MenuListGet(0);
-                if (rows[MenuWork.listSelect].flag == 1 &&
-                    rows[MenuWork.listSelect].status == 0) {
+                if (rows[MenuWork.listSelect].flag == 1 && rows[MenuWork.listSelect].status == 0) {
                     eMessageCpy(text, capHelp);
                 }
             }
@@ -981,8 +934,7 @@ void MenuEtherInfoMain(void) {
     case ETHER_STATE_EPTS_LIST:
         if (MenuWork.listSelect >= 0) {
             eMessageCpy(text, MenuTextGet(MenuSortGet(0, MenuWork.listSelect))->auxiliary);
-            if (screen->helpHeld == 1 &&
-                MenuWork.chrNo != MenuEtherWhoCheck(MenuWork.etherId) &&
+            if (screen->helpHeld == 1 && MenuWork.chrNo != MenuEtherWhoCheck(MenuWork.etherId) &&
                 MenuListGet(0)[MenuWork.listSelect].flag == 1) {
                 eMessageCpy(text, acquireHelp.text[6]);
             }
@@ -1053,39 +1005,36 @@ void MenuEtherInfoMain(void) {
         }
         break;
     case ETHER_STATE_TRANSFER_CONFIRM:
-    case ETHER_STATE_TRANSFER_DONE:
-        {
-            short chrNo = MenuEtherParty[MenuWork.targetList[MenuWork.targetCursor]];
-            eMessageCpy(text, transferHelp.text[1]);
-            if (MenuWork.state == ETHER_STATE_TRANSFER_CONFIRM) {
-                eMessageCat(etherEmptyText);
-            } else {
-                eMessageCat(etherOfText);
-            }
-            eMessageCat(func_A2C5A8(MenuWork.etherId)->name);
-            if (MenuWork.state == ETHER_STATE_TRANSFER_CONFIRM) {
-                eMessageCat(transferHelp.text[2]);
-            } else {
-                eMessageCat(transferHelp.text[3]);
-            }
-            eMessageCat(MenuCharNameGet(chrNo));
-            if (MenuWork.state == ETHER_STATE_TRANSFER_CONFIRM) {
-                eMessageCat(etherQuestionText);
-            } else {
-                eMessageCat(etherCompleteText);
-            }
+    case ETHER_STATE_TRANSFER_DONE: {
+        short chrNo = MenuEtherParty[MenuWork.targetList[MenuWork.targetCursor]];
+        eMessageCpy(text, transferHelp.text[1]);
+        if (MenuWork.state == ETHER_STATE_TRANSFER_CONFIRM) {
+            eMessageCat(etherEmptyText);
+        } else {
+            eMessageCat(etherOfText);
         }
-        break;
-    default:
-        targetY = ETHER_OFFSCREEN_BOTTOM;
-        break;
+        eMessageCat(func_A2C5A8(MenuWork.etherId)->name);
+        if (MenuWork.state == ETHER_STATE_TRANSFER_CONFIRM) {
+            eMessageCat(transferHelp.text[2]);
+        } else {
+            eMessageCat(transferHelp.text[3]);
+        }
+        eMessageCat(MenuCharNameGet(chrNo));
+        if (MenuWork.state == ETHER_STATE_TRANSFER_CONFIRM) {
+            eMessageCat(etherQuestionText);
+        } else {
+            eMessageCat(etherCompleteText);
+        }
+    } break;
+    default: targetY = ETHER_OFFSCREEN_BOTTOM; break;
     }
     screen->message.text = text;
     MoveSlide(&screen->window.y, &targetY, 3.0f);
     WindowDXMain(window);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char etherEvolveMenuText[] = "Evolve\nTransfer\nCancel";
 
 const char etherUseMenuText[] = "Use\nSet\nUse E.Pts\nCancel";
@@ -1140,7 +1089,7 @@ void MenuEtherMenuMain(void) {
         WindowDXMain(&work->window[1]);
         work->window[1].state = WINDOWDX_STATE_READY;
         work->state = ETHER_BLOCK_RUN;
-	    /* fallthrough */
+        /* fallthrough */
     case ETHER_BLOCK_RUN:
         target[1] = ETHER_OFFSCREEN_RIGHT;
         target[0] = ETHER_OFFSCREEN_RIGHT;
@@ -1193,7 +1142,8 @@ void MenuEtherMenuMain(void) {
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* Text: a full-width colon (\241\247) followed by Set Search. */
 const char etherSetSearchText[20] = "\014\200\200\200\036\000\241\247 Set Search";
 
@@ -1201,61 +1151,55 @@ const char etherSetSearchText[20] = "\014\200\200\200\036\000\241\247 Set Search
 char etherWtText[8] = "\x01Wt";
 
 /* Text: \x01E.Pts */
-char etherPointsText[8] = "\x01" "E.Pts";
+char etherPointsText[8] = "\x01"
+                          "E.Pts";
 
 /* Runs the two detail rows (E.Pts, and cap used of cap max) and the message
  * line. The message is dimmed while no ether is set. */
-void MenuEtherExMain(void)
-{
-  EtherDetailWork *screen = MenuEtherEx;
-  short rowTargets[2];
-  short messageTarget;
-  int i;
-  int equippedSum;
-  EtherUnitRecord *unit;
-  char *messageColor;
-  switch (screen->state)
-  {
+void MenuEtherExMain(void) {
+    EtherDetailWork *screen = MenuEtherEx;
+    short rowTargets[2];
+    short messageTarget;
+    int i;
+    int equippedSum;
+    EtherUnitRecord *unit;
+    char *messageColor;
+    switch (screen->state) {
     case ETHER_BLOCK_INIT:
-      screen->work = ETHER_STYLE_WINDOW;
-      for (i = 0; i < 2; i++)
-    {
-      eRibbonSet(&screen->rows[i].ribbon, 3);
-      screen->rows[i].ribbon.x = -256;
-      screen->rows[i].ribbon.work = screen->work;
-      screen->rows[i].ribbon.y = 48;
-      screen->rows[i].ribbon.width = 256;
-      screen->rows[i].ribbon.height = 24;
-      eTagFontSet(&screen->rows[i].font, msg00_3_0036DC28[i]);
-      screen->rows[i].font.work = screen->work + 2;
-      eNumberSet(&screen->rows[i].number, 0);
-      screen->rows[i].number.work = screen->work + 2;
+        screen->work = ETHER_STYLE_WINDOW;
+        for (i = 0; i < 2; i++) {
+            eRibbonSet(&screen->rows[i].ribbon, 3);
+            screen->rows[i].ribbon.x = -256;
+            screen->rows[i].ribbon.work = screen->work;
+            screen->rows[i].ribbon.y = 48;
+            screen->rows[i].ribbon.width = 256;
+            screen->rows[i].ribbon.height = 24;
+            eTagFontSet(&screen->rows[i].font, msg00_3_0036DC28[i]);
+            screen->rows[i].font.work = screen->work + 2;
+            eNumberSet(&screen->rows[i].number, 0);
+            screen->rows[i].number.work = screen->work + 2;
+        }
+
+        eMessageSet(&screen->message, msg01_4_0036DC30[0]);
+        screen->message.mode = E_MODE_SHOW_START;
+        screen->message.x = ETHER_OFFSCREEN_RIGHT;
+        screen->message.y = 120;
+        screen->message.draw_parameter = screen->work;
+        screen->state = ETHER_BLOCK_RUN;
+
+    case ETHER_BLOCK_RUN: break;
+
+    default: return;
     }
 
-      eMessageSet(&screen->message, msg01_4_0036DC30[0]);
-      screen->message.mode = E_MODE_SHOW_START;
-      screen->message.x = ETHER_OFFSCREEN_RIGHT;
-      screen->message.y = 120;
-      screen->message.draw_parameter = screen->work;
-      screen->state = ETHER_BLOCK_RUN;
-
-    case ETHER_BLOCK_RUN:
-      break;
-
-    default:
-      return;
-
-  }
-
-  messageTarget = ETHER_OFFSCREEN_RIGHT;
-  rowTargets[1] = -256;
-  rowTargets[0] = -256;
-  switch (MenuWork.state)
-  {
+    messageTarget = ETHER_OFFSCREEN_RIGHT;
+    rowTargets[1] = -256;
+    rowTargets[0] = -256;
+    switch (MenuWork.state) {
     case ETHER_STATE_EQUIP:
-      rowTargets[1] = 0;
-      messageTarget = 48;
-      break;
+        rowTargets[1] = 0;
+        messageTarget = 48;
+        break;
 
     case ETHER_STATE_COMMAND:
 
@@ -1275,77 +1219,64 @@ void MenuEtherExMain(void)
 
     case ETHER_STATE_TRANSFER_CONFIRM:
 
-    case ETHER_STATE_TRANSFER_DONE:
-      rowTargets[0] = 0;
-      break;
-
-  }
-
-  /* Slide, draw and fill in the two rows: row 0 shows the points, row 1 the cap used out of ETHER_CAP_MAX. */
-  for (i = 0; i < 2; i++)
-  {
-    /* The row's widget updates use the initialized screen work. */
-    EtherDetailWork *renderWork = screen;
-    MoveSlide(&screen->rows[i].ribbon.x, &rowTargets[i], 3.0f);
-    eRibbonMain(&renderWork->rows[i].ribbon);
-    if (i == 0)
-    {
-      renderWork->rows[i].font.x = (screen->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 68;
+    case ETHER_STATE_TRANSFER_DONE: rowTargets[0] = 0; break;
     }
-    else
-    {
-      screen->rows[i].font.x = (renderWork->rows[i].ribbon.x + screen->rows[i].ribbon.width) - 78;
-    }
-    renderWork->rows[i].font.y = renderWork->rows[i].ribbon.y + 4;
-    eTagFontMain(&screen->rows[i].font);
-    screen->rows[i].number.y = screen->rows[i].ribbon.y + 4;
-    if (i == 0)
-    {
-      EtherCharRecord *character = func_A19210(MenuWork.chrNo);
-      renderWork->rows[i].number.x = (renderWork->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 60;
-      screen->rows[i].number.digits = 4;
-      renderWork->rows[i].number.format = 0;
-      screen->rows[i].number.value = character->points;
-    }
-    else
-    {
-      unit = func_A191C0(MenuWork.chrNo);
-      renderWork->rows[i].number.x = (screen->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 48;
-      screen->rows[i].number.digits = 2;
-      screen->rows[i].number.format = 3;
-      screen->rows[i].number.value = (ETHER_CAP_MAX << 16) + unit->capUsed;
-    }
-    eNumberMain(&renderWork->rows[i].number);
-  }
 
-  equippedSum = 0;
-  messageColor = &msg01_4_0036DC30[0][1];
-  unit = func_A191C0(MenuWork.chrNo);
-  for (i = 0; i < ETHER_SLOT_COUNT; i++)
-  {
-    equippedSum += unit->etherId[i];
-  }
+    /* Slide, draw and fill in the two rows: row 0 shows the points, row 1 the cap used out of ETHER_CAP_MAX. */
+    for (i = 0; i < 2; i++) {
+        /* The row's widget updates use the initialized screen work. */
+        EtherDetailWork *renderWork = screen;
+        MoveSlide(&screen->rows[i].ribbon.x, &rowTargets[i], 3.0f);
+        eRibbonMain(&renderWork->rows[i].ribbon);
+        if (i == 0) {
+            renderWork->rows[i].font.x = (screen->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 68;
+        } else {
+            screen->rows[i].font.x = (renderWork->rows[i].ribbon.x + screen->rows[i].ribbon.width) - 78;
+        }
+        renderWork->rows[i].font.y = renderWork->rows[i].ribbon.y + 4;
+        eTagFontMain(&screen->rows[i].font);
+        screen->rows[i].number.y = screen->rows[i].ribbon.y + 4;
+        if (i == 0) {
+            EtherCharRecord *character = func_A19210(MenuWork.chrNo);
+            renderWork->rows[i].number.x = (renderWork->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 60;
+            screen->rows[i].number.digits = 4;
+            renderWork->rows[i].number.format = 0;
+            screen->rows[i].number.value = character->points;
+        } else {
+            unit = func_A191C0(MenuWork.chrNo);
+            renderWork->rows[i].number.x = (screen->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 48;
+            screen->rows[i].number.digits = 2;
+            screen->rows[i].number.format = 3;
+            screen->rows[i].number.value = (ETHER_CAP_MAX << 16) + unit->capUsed;
+        }
+        eNumberMain(&renderWork->rows[i].number);
+    }
 
-  if (equippedSum == 0)
-  {
-    messageColor[2] = ETHER_TINT_DIM;
-    messageColor[1] = ETHER_TINT_DIM;
-    messageColor[0] = ETHER_TINT_DIM;
-  }
-  else
-  {
-    messageColor[2] = ETHER_TINT_BRIGHT;
-    messageColor[1] = ETHER_TINT_BRIGHT;
-    messageColor[0] = ETHER_TINT_BRIGHT;
-  }
-  MoveSlide(&screen->message.x, &messageTarget, 3.0f);
-  eMessageMain(&screen->message);
+    equippedSum = 0;
+    messageColor = &msg01_4_0036DC30[0][1];
+    unit = func_A191C0(MenuWork.chrNo);
+    for (i = 0; i < ETHER_SLOT_COUNT; i++) {
+        equippedSum += unit->etherId[i];
+    }
+
+    if (equippedSum == 0) {
+        messageColor[2] = ETHER_TINT_DIM;
+        messageColor[1] = ETHER_TINT_DIM;
+        messageColor[0] = ETHER_TINT_DIM;
+    } else {
+        messageColor[2] = ETHER_TINT_BRIGHT;
+        messageColor[1] = ETHER_TINT_BRIGHT;
+        messageColor[0] = ETHER_TINT_BRIGHT;
+    }
+    MoveSlide(&screen->message.x, &messageTarget, 3.0f);
+    eMessageMain(&screen->message);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const EtherL1R1SpriteIdPair etherL1R1SpriteTable[1] = { { .id = { 274, 272 } } };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const EtherL1R1SpriteIdPair etherL1R1SpriteTable[1] = {{.id = {274, 272}}};
 
-const EtherL1R1SlideStep etherL1R1SlideTable[1] = { { .side = { 1, -1 } } };
+const EtherL1R1SlideStep etherL1R1SlideTable[1] = {{.side = {1, -1}}};
 
 /* Runs the L1 and R1 sprites of the command menu. L1 or R1 kicks the matching
  * sprite's slide offset, which then eases back to zero. */
@@ -1372,11 +1303,8 @@ void MenuEtherL1R1Main(void) {
         i = ETHER_BLOCK_RUN;
         self->state = i;
         break;
-    case ETHER_BLOCK_RUN:
-        slideOffset = self->slideOffset;
-        break;
-    default:
-        return;
+    case ETHER_BLOCK_RUN: slideOffset = self->slideOffset; break;
+    default: return;
     }
 
     {
@@ -1429,32 +1357,32 @@ void MenuEtherStatusMain(void) {
     case ETHER_BLOCK_INIT:
         screen->header.color = ETHER_STYLE_STATUS;
         {
-        for (i = 0; i < MenuWork.partyCount; i++) {
-            short chrNo = MenuEtherParty[i];
-            int windowX;
-            WindowDXSet((WindowDX *)(void *)(screen->window + i));
-            windowX = (i & 1) * 816 - 272;
-            screen->window[i].x = windowX;
-            screen->window[i].y = (i / 2) * 104 + 64;
-            screen->window[i].color = screen->header.color;
-            screen->window[i].width = 240;
-            screen->window[i].height = 82;
-            screen->window[i].enabled = 1;
-            if (PartyAttackerCheck(chrNo)) {
-                screen->window[i].title = MenuTagTextGet(MENU_TAG_COMBATANT);
-            } else {
-                screen->window[i].title = MenuTagTextGet(MENU_TAG_RESERVE);
+            for (i = 0; i < MenuWork.partyCount; i++) {
+                short chrNo = MenuEtherParty[i];
+                int windowX;
+                WindowDXSet((WindowDX *)(void *)(screen->window + i));
+                windowX = (i & 1) * 816 - 272;
+                screen->window[i].x = windowX;
+                screen->window[i].y = (i / 2) * 104 + 64;
+                screen->window[i].color = screen->header.color;
+                screen->window[i].width = 240;
+                screen->window[i].height = 82;
+                screen->window[i].enabled = 1;
+                if (PartyAttackerCheck(chrNo)) {
+                    screen->window[i].title = MenuTagTextGet(MENU_TAG_COMBATANT);
+                } else {
+                    screen->window[i].title = MenuTagTextGet(MENU_TAG_RESERVE);
+                }
+                screen->window[i].callback = (void *)MenuStatusDisp;
+                screen->window[i].callbackArg = screen->panel + i;
+                screen->panel[i].offsetX = 0;
+                screen->panel[i].chrNo = chrNo;
+                screen->panel[i].enabled = 0;
+                screen->panel[i].offsetY = 0;
+                screen->window[i].state = WINDOWDX_STATE_OPEN;
+                WindowDXMain((WindowDX *)&screen->window[i]);
+                screen->window[i].state = WINDOWDX_STATE_READY;
             }
-            screen->window[i].callback = (void *)MenuStatusDisp;
-            screen->window[i].callbackArg = screen->panel + i;
-            screen->panel[i].offsetX = 0;
-            screen->panel[i].chrNo = chrNo;
-            screen->panel[i].enabled = 0;
-            screen->panel[i].offsetY = 0;
-            screen->window[i].state = WINDOWDX_STATE_OPEN;
-            WindowDXMain((WindowDX *)&screen->window[i]);
-            screen->window[i].state = WINDOWDX_STATE_READY;
-        }
         }
         for (i = 0; i < 1; i++) {
             eCursolSet(&screen->cursor[i], 0);
@@ -1473,148 +1401,147 @@ void MenuEtherStatusMain(void) {
         }
         /* fall through */
     case ETHER_BLOCK_RUN:
-    for (i = 0; i < MenuWork.partyCount; i++) {
-        targetX[i] = (i & 1) * 816 - 272;
-        targetY[i] = (i / 2) * 104 + 64;
-        targetWidth[i] = 240;
-        targetHeight[i] = 82;
-        targetPanelX[i] = 0;
-    }
-
-    /* Slide targets for the windows, by menu state. */
-    switch (MenuWork.state) {
-    case ETHER_STATE_CHARACTER:
-        if ((unsigned char)(MenuWork.flags & MENU_FLAG_ENTER)) {
-            screen->header.active = 1;
-            screen->cursor[0].state = E_MODE_SHOW_START;
-            screen->header.verticalFirst = 1;
-            if ((unsigned char)(screen->header.collapsed & ETHER_STATUS_FLAG_SLID)) {
-                if (i != MenuWork.partyCursor) {
-                    screen->window[i].y = 24;
-                    screen->window[i].x = (i & 1) * 816 - 272;
-                }
-                screen->header.collapsed &= ~ETHER_STATUS_FLAG_SLID;
-            }
-        }
         for (i = 0; i < MenuWork.partyCount; i++) {
-            targetX[i] = (i & 1) * 240 + 16;
+            targetX[i] = (i & 1) * 816 - 272;
+            targetY[i] = (i / 2) * 104 + 64;
+            targetWidth[i] = 240;
+            targetHeight[i] = 82;
+            targetPanelX[i] = 0;
         }
-        break;
-    case ETHER_STATE_COMMAND:
-    case ETHER_STATE_USE_LIST:
-    case ETHER_STATE_USE_TARGET:
-    case ETHER_STATE_EQUIP:
-    case ETHER_STATE_EPTS_LIST:
-    case ETHER_STATE_EPTS_ACTION:
-    case ETHER_STATE_EVOLVE_SLOT:
-    case ETHER_STATE_EVOLVE_CONFIRM:
-    case ETHER_STATE_EVOLVE_DONE:
-    case ETHER_STATE_TRANSFER_ENTRY:
-    case ETHER_STATE_TRANSFER_TARGET:
-    case ETHER_STATE_TRANSFER_CONFIRM:
-    case ETHER_STATE_TRANSFER_DONE:
-        if ((unsigned char)(MenuWork.flags & MENU_FLAG_ENTER)) {
-            switch (MenuWork.state) {
-            case ETHER_STATE_COMMAND:
-                screen->cursor[0].state = 0;
+
+        /* Slide targets for the windows, by menu state. */
+        switch (MenuWork.state) {
+        case ETHER_STATE_CHARACTER:
+            if ((unsigned char)(MenuWork.flags & MENU_FLAG_ENTER)) {
+                screen->header.active = 1;
+                screen->cursor[0].state = E_MODE_SHOW_START;
+                screen->header.verticalFirst = 1;
+                if ((unsigned char)(screen->header.collapsed & ETHER_STATUS_FLAG_SLID)) {
+                    if (i != MenuWork.partyCursor) {
+                        screen->window[i].y = 24;
+                        screen->window[i].x = (i & 1) * 816 - 272;
+                    }
+                    screen->header.collapsed &= ~ETHER_STATUS_FLAG_SLID;
+                }
+            }
+            for (i = 0; i < MenuWork.partyCount; i++) {
+                targetX[i] = (i & 1) * 240 + 16;
+            }
+            break;
+        case ETHER_STATE_COMMAND:
+        case ETHER_STATE_USE_LIST:
+        case ETHER_STATE_USE_TARGET:
+        case ETHER_STATE_EQUIP:
+        case ETHER_STATE_EPTS_LIST:
+        case ETHER_STATE_EPTS_ACTION:
+        case ETHER_STATE_EVOLVE_SLOT:
+        case ETHER_STATE_EVOLVE_CONFIRM:
+        case ETHER_STATE_EVOLVE_DONE:
+        case ETHER_STATE_TRANSFER_ENTRY:
+        case ETHER_STATE_TRANSFER_TARGET:
+        case ETHER_STATE_TRANSFER_CONFIRM:
+        case ETHER_STATE_TRANSFER_DONE:
+            if ((unsigned char)(MenuWork.flags & MENU_FLAG_ENTER)) {
+                switch (MenuWork.state) {
+                case ETHER_STATE_COMMAND:
+                    screen->cursor[0].state = 0;
+                    screen->header.previousParty = MenuWork.partyCursor;
+                    /* The character selection also refreshes the attacker tags. */
+                case ETHER_STATE_EPTS_LIST:
+                case ETHER_STATE_EPTS_ACTION:
+                    for (i = 0; i < MenuWork.partyCount; i++) {
+                        short chrNo = MenuEtherParty[i];
+                        PartyAttackerCheck(chrNo);
+                        if (PartyAttackerCheck(chrNo) != 0) {
+                            screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_COMBATANT);
+                        } else {
+                            screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_RESERVE);
+                        }
+                    }
+                    break;
+                case ETHER_STATE_USE_LIST:
+                    for (i = 0; i < MenuWork.partyCount; i++) {
+                        screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_USER);
+                    }
+                    break;
+                case ETHER_STATE_TRANSFER_TARGET:
+                    for (i = 0; i < MenuWork.partyCount; i++) {
+                        screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_FROM);
+                    }
+                    break;
+                }
+            }
+            if (screen->header.previousParty != MenuWork.partyCursor) {
+                screen->window[MenuWork.partyCursor].x = 264;
+                screen->window[MenuWork.partyCursor].y = 32;
                 screen->header.previousParty = MenuWork.partyCursor;
-                /* The character selection also refreshes the attacker tags. */
-            case ETHER_STATE_EPTS_LIST:
-            case ETHER_STATE_EPTS_ACTION:
+            }
+            if ((unsigned char)(screen->header.collapsed & ETHER_STATUS_FLAG_SLID)) {
                 for (i = 0; i < MenuWork.partyCount; i++) {
-                    short chrNo = MenuEtherParty[i];
-                    PartyAttackerCheck(chrNo);
-                    if (PartyAttackerCheck(chrNo) != 0) {
-                        screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_COMBATANT);
+                    if (i == MenuWork.partyCursor) {
+                        targetX[i] = 264;
+                        targetY[i] = 32;
                     } else {
-                        screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_RESERVE);
+                        targetX[i] = (i & 1) * 816 - 272;
+                        screen->window[i].x = targetX[i];
                     }
                 }
-                break;
-            case ETHER_STATE_USE_LIST:
+            } else {
                 for (i = 0; i < MenuWork.partyCount; i++) {
-                    screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_USER);
+                    if (i == MenuWork.partyCursor) {
+                        targetX[i] = 264;
+                        targetY[i] = 32;
+                    }
                 }
-                break;
-            case ETHER_STATE_TRANSFER_TARGET:
-                for (i = 0; i < MenuWork.partyCount; i++) {
-                    screen->window[i].renderTitle = MenuTagTextGet(MENU_TAG_FROM);
+                if (targetY[MenuWork.partyCursor] == screen->window[MenuWork.partyCursor].y) {
+                    screen->header.collapsed |= ETHER_STATUS_FLAG_SLID;
                 }
-                break;
             }
+            screen->header.active = 0;
+            screen->header.verticalFirst = 0;
+            break;
         }
-        if (screen->header.previousParty != MenuWork.partyCursor) {
-            screen->window[MenuWork.partyCursor].x = 264;
-            screen->window[MenuWork.partyCursor].y = 32;
-            screen->header.previousParty = MenuWork.partyCursor;
-        }
-        if ((unsigned char)(screen->header.collapsed & ETHER_STATUS_FLAG_SLID)) {
-            for (i = 0; i < MenuWork.partyCount; i++) {
-                if (i == MenuWork.partyCursor) {
-                    targetX[i] = 264;
-                    targetY[i] = 32;
-                } else {
-                    targetX[i] = (i & 1) * 816 - 272;
-                    screen->window[i].x = targetX[i];
-                }
-            }
-        } else {
-            for (i = 0; i < MenuWork.partyCount; i++) {
-                if (i == MenuWork.partyCursor) {
-                    targetX[i] = 264;
-                    targetY[i] = 32;
-                }
-            }
-            if (targetY[MenuWork.partyCursor] == screen->window[MenuWork.partyCursor].y) {
-                screen->header.collapsed |= ETHER_STATUS_FLAG_SLID;
-            }
-        }
-        screen->header.active = 0;
-        screen->header.verticalFirst = 0;
-        break;
-    }
 
-    /* Move each window toward its target, then draw it. */
-    for (i = 0; i < MenuWork.partyCount; i++) {
-        if (screen->header.verticalFirst == 0) {
-            MoveSlide(&screen->window[i].width, &targetWidth[i], 3.0f);
-            MoveSlide(&screen->window[i].height, &targetHeight[i], 3.0f);
-            MoveSlide(&screen->panel[i].offsetX, &targetPanelX[i], 3.0f);
-            MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
-            if (screen->window[i].x == targetX[i]) {
-                MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
-            }
-        } else {
-            MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
-            if (screen->window[i].y == targetY[i]) {
+        /* Move each window toward its target, then draw it. */
+        for (i = 0; i < MenuWork.partyCount; i++) {
+            if (screen->header.verticalFirst == 0) {
                 MoveSlide(&screen->window[i].width, &targetWidth[i], 3.0f);
+                MoveSlide(&screen->window[i].height, &targetHeight[i], 3.0f);
                 MoveSlide(&screen->panel[i].offsetX, &targetPanelX[i], 3.0f);
                 MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
+                if (screen->window[i].x == targetX[i]) {
+                    MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
+                }
+            } else {
+                MoveSlide(&screen->window[i].y, &targetY[i], 3.0f);
+                if (screen->window[i].y == targetY[i]) {
+                    MoveSlide(&screen->window[i].width, &targetWidth[i], 3.0f);
+                    MoveSlide(&screen->panel[i].offsetX, &targetPanelX[i], 3.0f);
+                    MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
+                }
             }
+            if (i == MenuWork.partyCursor) {
+                screen->window[i].color = ETHER_STYLE_STATUS_SELECTED;
+            } else {
+                screen->window[i].color = ETHER_STYLE_STATUS_IDLE;
+            }
+            WindowDXMain((WindowDX *)&screen->window[i]);
         }
-        if (i == MenuWork.partyCursor) {
-            screen->window[i].color = ETHER_STYLE_STATUS_SELECTED;
-        } else {
-            screen->window[i].color = ETHER_STYLE_STATUS_IDLE;
-        }
-        WindowDXMain((WindowDX *)&screen->window[i]);
-    }
-    screen->cursor[0].x = screen->window[MenuWork.partyCursor].x + 3;
-    {
-        signed char yParty = MenuWork.partyCursor;
+        screen->cursor[0].x = screen->window[MenuWork.partyCursor].x + 3;
+        {
+            signed char yParty = MenuWork.partyCursor;
 
-        screen->cursor[0].work = ETHER_STYLE_SPRITE;
-        screen->cursor[0].y = screen->window[yParty].y + screen->window[yParty].height / 2 - 4;
-    }
-    eCursolMain(&screen->cursor[0]);
+            screen->cursor[0].work = ETHER_STYLE_SPRITE;
+            screen->cursor[0].y = screen->window[yParty].y + screen->window[yParty].height / 2 - 4;
+        }
+        eCursolMain(&screen->cursor[0]);
         break;
     }
 }
 
 /* Runs the target status windows used by item use and transfer: lays out the
  * party windows, scrolls the target list, and draws the frames and cursors. */
-void MenuEtherStatusMain2(void)
-{
+void MenuEtherStatusMain2(void) {
     EtherTargetStatusWork *screen = MenuEtherStatus2;
     int i;
 
@@ -1633,8 +1560,7 @@ void MenuEtherStatusMain2(void)
             screen->window[i].y = i * 104 + 64;
             screen->window[i].enabled = 1;
             screen->window[i].title = MenuTagTextGet(MENU_TAG_TARGET);
-            screen->window[i].callback =
-                MenuStatusDisp;
+            screen->window[i].callback = MenuStatusDisp;
             screen->window[i].callbackArg = &screen->panel[i];
             screen->panel[i].chrNo = MenuEtherParty[i];
             screen->panel[i].x = 0;
@@ -1668,10 +1594,8 @@ void MenuEtherStatusMain2(void)
         screen->visibleCount = 0;
         screen->active = 0;
         break;
-    case ETHER_BLOCK_RUN:
-        break;
-    default:
-        return;
+    case ETHER_BLOCK_RUN: break;
+    default: return;
     }
 
     {
@@ -1837,7 +1761,7 @@ void MenuEtherStatusMain2(void)
         /* Draw the scroll frame, the target windows and the cursors. */
         if (screen->drawFrame != 0) {
             for (i = 0; i < 2; i++) {
-                endPrintExtFunc(screen->color, END_PRINT_CMD_Z_SCISSOR,&screen->frame[0][i]);
+                endPrintExtFunc(screen->color, END_PRINT_CMD_Z_SCISSOR, &screen->frame[0][i]);
             }
             screen->scrollBar.width = 256;
             screen->scrollBar.y = 48;
@@ -1846,7 +1770,7 @@ void MenuEtherStatusMain2(void)
                 screen->scrollBar.y = 80;
             }
             screen->scrollBar.height = 354 - screen->scrollBar.y;
-            endPrintExtFunc(screen->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&screen->scrollBar);
+            endPrintExtFunc(screen->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &screen->scrollBar);
         }
         for (i = 0; i < screen->visibleCount; i++) {
             short *xTarget = &targetX[i];
@@ -1863,10 +1787,11 @@ void MenuEtherStatusMain2(void)
                 }
             }
         }
-        if (MenuWork.useType == ETHER_USE_SINGLE || MenuWork.useType == ETHER_USE_SELF || MenuWork.state == ETHER_STATE_TRANSFER_TARGET) {
+        if (MenuWork.useType == ETHER_USE_SINGLE || MenuWork.useType == ETHER_USE_SELF ||
+            MenuWork.state == ETHER_STATE_TRANSFER_TARGET) {
             screen->cursor[0].x = screen->window[MenuWork.targetCursor].x + 3;
-            screen->cursor[0].y = screen->window[MenuWork.targetCursor].y +
-                                screen->window[MenuWork.targetCursor].height / 2 - 4;
+            screen->cursor[0].y =
+                screen->window[MenuWork.targetCursor].y + screen->window[MenuWork.targetCursor].height / 2 - 4;
             eCursolMain(&screen->cursor[0]);
             if (screen->scrollLimit > 0 && screen->cursor[0].state != 0 && screen->listMode != 0) {
                 if (screen->scrollOffset != 0) {
@@ -1914,14 +1839,15 @@ void MenuEtherStatusMain2(void)
                 screen->frame[1][i].y = screen->frame[0][i].y;
                 screen->frame[1][i].height = screen->frame[0][i].height;
                 nextFrame++;
-                endPrintExtFunc(screen->color, END_PRINT_CMD_Z_SCISSOR,callFrame);
+                endPrintExtFunc(screen->color, END_PRINT_CMD_Z_SCISSOR, callFrame);
             }
-            endPrintExtFunc(screen->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET,0);
+            endPrintExtFunc(screen->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         }
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* Text: List{x 668}Ep */
 const char etherListEpTitleText[9] = "List\003\234Ep";
 
@@ -1936,8 +1862,7 @@ const char etherListSubTitleText[12] = "List\003\232E.Pts";
 
 /* Runs the two ether list windows: configures them on first entry and sets
  * their positions for the current menu state. */
-void MenuEtherListMain(void)
-{
+void MenuEtherListMain(void) {
     short targetX[2];
     EtherMenuListsWork *screen = MenuEtherList;
     int i;
@@ -1965,10 +1890,8 @@ void MenuEtherListMain(void)
         screen->acquireLayout = 0;
         screen->showNumbers = 0;
         break;
-    case ETHER_BLOCK_RUN:
-        break;
-    default:
-        return;
+    case ETHER_BLOCK_RUN: break;
+    default: return;
     }
 
     if (screen->acquireLayout == 0) {
@@ -2001,9 +1924,7 @@ void MenuEtherListMain(void)
             screen->showNumbers = 0;
         }
         /* fall through */
-    case ETHER_STATE_USE_TARGET:
-        targetX[0] = 272;
-        break;
+    case ETHER_STATE_USE_TARGET: targetX[0] = 272; break;
     case ETHER_STATE_EQUIP:
         if (MenuWork.flags & MENU_FLAG_ENTER) {
             WindowSPCursor *window = &screen->window[0];
@@ -2053,9 +1974,7 @@ void MenuEtherListMain(void)
     case ETHER_STATE_EVOLVE_SLOT:
     case ETHER_STATE_EVOLVE_CONFIRM:
     case ETHER_STATE_EVOLVE_DONE:
-    case ETHER_STATE_TRANSFER_ENTRY:
-        targetX[0] = 10;
-        break;
+    case ETHER_STATE_TRANSFER_ENTRY: targetX[0] = 10; break;
     case ETHER_STATE_TRANSFER_CONFIRM: {
         unsigned char initializeList = MenuWork.flags & MENU_FLAG_ENTER;
 
@@ -2095,12 +2014,8 @@ void MenuEtherListMain(void)
         }
     }
         /* fall through */
-    case ETHER_STATE_TRANSFER_DONE:
-        targetX[1] = 10;
-        break;
-    default:
-        screen->configured = 0;
-        break;
+    case ETHER_STATE_TRANSFER_DONE: targetX[1] = 10; break;
+    default: screen->configured = 0; break;
     }
     for (i = 0; i < 2; i++) {
         MoveSlide(&screen->window[i].x, &targetX[i], 3.0f);
@@ -2116,15 +2031,12 @@ void MenuEtherListMain(void)
 
             if (row < screen->window[0].item_count) {
                 if (screen->window[0].items[row].status != 0) {
-                    screen->sprite[iconIndex].x =
-                        (screen->window[0].x + screen->window[0].width) - 39;
-                    screen->sprite[iconIndex].y =
-                        (screen->window[0].y + displayRow * ETHER_ROW_HEIGHT) + 3;
+                    screen->sprite[iconIndex].x = (screen->window[0].x + screen->window[0].width) - 39;
+                    screen->sprite[iconIndex].y = (screen->window[0].y + displayRow * ETHER_ROW_HEIGHT) + 3;
                     eSpriteMain(&screen->sprite[iconIndex]);
                     iconIndex++;
                 }
-                screen->number[displayRow].x =
-                    (screen->window[0].x + screen->window[0].width) - 63;
+                screen->number[displayRow].x = (screen->window[0].x + screen->window[0].width) - 63;
                 {
                     unsigned short numberWindowY = screen->window[0].y;
 
@@ -2139,7 +2051,8 @@ void MenuEtherListMain(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char etherTransferRenderTitle[14] = "TransferEther";
 
 char etherResultTitleText[8] = "Result";
@@ -2185,11 +2098,8 @@ void MenuEtherListMain2(void) {
         screen->state = ETHER_BLOCK_RUN;
         screen->cursor.work = screen->work + 2;
         break;
-    case ETHER_BLOCK_RUN:
-        window = &screen->window;
-        break;
-    default:
-        return;
+    case ETHER_BLOCK_RUN: window = &screen->window; break;
+    default: return;
     }
 
     if (screen->rightPanel == 0) {
@@ -2208,7 +2118,7 @@ void MenuEtherListMain2(void) {
             screen->window.x = -240;
             screen->window.y = 288;
             screen->window.height = 78;
-            screen->window.title_font.render.text =etherResultTitleText;
+            screen->window.title_font.render.text = etherResultTitleText;
             screen->rightPanel = 0;
             slotEthers = MenuEtherDataGet(MenuSortGet(0, MenuWork.listSelect));
             for (i = 0; i < 3; i++) {
@@ -2230,16 +2140,14 @@ void MenuEtherListMain2(void) {
                 }
             }
         }
-    case ETHER_STATE_EVOLVE_CONFIRM:
-        targetX = 71;
-        break;
+    case ETHER_STATE_EVOLVE_CONFIRM: targetX = 71; break;
     case ETHER_STATE_TRANSFER_TARGET:
         if ((unsigned char)(MenuWork.flags & MENU_FLAG_ENTER)) {
             screen->rightPanel = 1;
             screen->window.x = ETHER_OFFSCREEN_RIGHT;
             screen->window.y = 144;
             screen->window.height = 30;
-            screen->window.title_font.render.text =etherTransferRenderTitle;
+            screen->window.title_font.render.text = etherTransferRenderTitle;
             {
                 EtherTextEntry *entry;
                 int next;
@@ -2265,9 +2173,7 @@ void MenuEtherListMain2(void) {
         targetX = 272;
         targetY = 144;
         break;
-    default:
-        screen->cursor.state = 0;
-        break;
+    default: screen->cursor.state = 0; break;
     }
 
     MoveSlide(&window->x, &targetX, 3.0f);
@@ -2416,8 +2322,7 @@ int MenuEtherEquip(void) {
         for (slot = 0; slot < ETHER_SLOT_COUNT; slot++) {
             if (unit->etherId[slot] == (short)sortRow[MenuWork.listSelect]) {
                 unit->etherId[slot] = 0;
-                unit->capUsed = unit->capUsed -
-                    (unsigned char)rows[MenuWork.listSelect].amount;
+                unit->capUsed = unit->capUsed - (unsigned char)rows[MenuWork.listSelect].amount;
                 break;
             }
         }
@@ -2430,10 +2335,8 @@ int MenuEtherEquip(void) {
             slotId = unit->etherId;
             for (slot = 0; slot < ETHER_SLOT_COUNT; slot++, slotId++) {
                 if (unit->etherId[slot] == 0) {
-                    __builtin_memcpy(slotId, &sortRow[MenuWork.listSelect],
-                                     sizeof(unit->etherId[slot]));
-                    unit->capUsed = unit->capUsed +
-                        (unsigned char)rows[MenuWork.listSelect].amount;
+                    __builtin_memcpy(slotId, &sortRow[MenuWork.listSelect], sizeof(unit->etherId[slot]));
+                    unit->capUsed = unit->capUsed + (unsigned char)rows[MenuWork.listSelect].amount;
                     break;
                 }
             }
@@ -2457,7 +2360,8 @@ int MenuEtherEquip(void) {
     return 1;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char etherTreePath[32] = "data\\endou\\ether\\etree.bin";
 
 /*
@@ -2465,8 +2369,7 @@ const char etherTreePath[32] = "data\\endou\\ether\\etree.bin";
  * work blocks after it and builds the party list; every later call advances
  * the MenuWork.state machine and runs the sub-screens.
  */
-void MenuEther(void)
-{
+void MenuEther(void) {
     if (MenuWork.state == 0) {
         int heap;
         PartyAttackPosition *slot;
@@ -2552,18 +2455,10 @@ void MenuEther(void)
                 break;
             }
             switch (PadData.repeat) {
-            case PAD_UP:
-                MenuWork.partyCursor -= 2;
-                break;
-            case PAD_DOWN:
-                MenuWork.partyCursor += 2;
-                break;
-            case PAD_LEFT:
-                MenuWork.partyCursor -= 1;
-                break;
-            case PAD_RIGHT:
-                MenuWork.partyCursor += 1;
-                break;
+            case PAD_UP: MenuWork.partyCursor -= 2; break;
+            case PAD_DOWN: MenuWork.partyCursor += 2; break;
+            case PAD_LEFT: MenuWork.partyCursor -= 1; break;
+            case PAD_RIGHT: MenuWork.partyCursor += 1; break;
             }
             if (MenuWork.partyCursor < 0) {
                 MenuWork.partyCursor += MenuWork.partyCount;
@@ -2638,9 +2533,8 @@ void MenuEther(void)
                 break;
             }
             if (PadData.pressed & PAD_CIRCLE) {
-                unsigned char commandState[ETHER_COMMAND_COUNT] = {
-                    ETHER_STATE_USE_LIST, ETHER_STATE_EQUIP, ETHER_STATE_EPTS_LIST, ETHER_STATE_CHARACTER
-                };
+                unsigned char commandState[ETHER_COMMAND_COUNT] = {ETHER_STATE_USE_LIST, ETHER_STATE_EQUIP,
+                                                                   ETHER_STATE_EPTS_LIST, ETHER_STATE_CHARACTER};
 
                 MenuWork.nextState = commandState[cursor];
                 MenuWork.targetChrNo = MenuEtherParty[0];
@@ -2897,8 +2791,8 @@ void MenuEther(void)
                         }
                         break;
                     case ETHER_ACTION_TRANSFER:
-                        if (points >= cost / 2 && MenuEtherJoutoCheck(MenuWork.etherId) != 0
-                            && MenuWork.partyCount >= 2) {
+                        if (points >= cost / 2 && MenuEtherJoutoCheck(MenuWork.etherId) != 0 &&
+                            MenuWork.partyCount >= 2) {
                             MenuWork.nextState = ETHER_STATE_TRANSFER_TARGET;
                             MenuWork.targetCursor = 0;
                             MenuWork.wait = ETHER_WAIT_OPEN;
@@ -3100,9 +2994,7 @@ void MenuEther(void)
         }
         break;
 
-    case ETHER_STATE_EXIT:
-        ChangeTopLevel(0);
-        break;
+    case ETHER_STATE_EXIT: ChangeTopLevel(0); break;
     }
     /* Run the sub-screens for this frame. */
     EtherTreeMain();
@@ -3135,7 +3027,8 @@ void MenuEther(void)
     xglFontDebugPrintf(0, 0x88, "\vumm%2d", MenuWork.slotCount);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 unsigned char (*MenuEtherDataBuf)[4] = 0;
 
 EtherPasWork *MenuEtherPas = 0;

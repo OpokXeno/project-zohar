@@ -20,18 +20,18 @@ typedef struct TSliderPadData {
  * .text (GCC 2.96 alias sets), so it stays a separate view. */
 typedef struct MenuNativeQueryView {
     unsigned char unmodeled_00[0x0c];
-    short width;                   /* +0x0c */
-    unsigned short height;         /* +0x0e */
+    short width;           /* +0x0c */
+    unsigned short height; /* +0x0e */
     unsigned char unmodeled_10[0x57 - 0x10];
-    unsigned char rowWidth;        /* +0x57 */
+    unsigned char rowWidth; /* +0x57 */
     unsigned char unmodeled_58[0x141 - 0x58];
-    unsigned char rowCount;        /* +0x141 */
-    unsigned char selectedRow;     /* +0x142 */
-    unsigned char scroll;          /* +0x143 */
-    unsigned char **rows;          /* +0x144 */
-    unsigned char *textStart;      /* +0x148 */
+    unsigned char rowCount;    /* +0x141 */
+    unsigned char selectedRow; /* +0x142 */
+    unsigned char scroll;      /* +0x143 */
+    unsigned char **rows;      /* +0x144 */
+    unsigned char *textStart;  /* +0x148 */
     unsigned char unmodeled_14c[0x154 - 0x14c];
-    unsigned char *textEnd;        /* +0x154 */
+    unsigned char *textEnd; /* +0x154 */
 } MenuNativeQueryView;
 
 extern TSliderPadData PadData;

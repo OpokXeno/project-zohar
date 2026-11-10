@@ -10,7 +10,6 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
 
-
 /* Assert message and source path for the assert_prog calls in this file. */
 const char geomBallAssertBallNotNil[16] = "pBall != NIL";
 
@@ -22,21 +21,18 @@ const char geomBallSourcePath[24] = "../rg_geom_ball.euc.c";
 
 /* Initializes the point part, sets the ball geom type and pass-time method,
  * and stores the radius. */
-void InitRgGeomBall(RgGeomBall *pBall, float radius, float weight)
-{
+void InitRgGeomBall(RgGeomBall *pBall, float radius, float weight) {
     if (pBall == 0) {
         assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 20);
     }
     InitRgGeomPoint(&pBall->point, weight);
     RgGeomSetType(&pBall->point.geom, RG_GEOM_TYPE_BALL);
-    RgGeomSetPassTimeMeshod(&pBall->point.geom,
-                            (RgGeomPassTimeMethod)RgGeomBallPassTime);
+    RgGeomSetPassTimeMeshod(&pBall->point.geom, (RgGeomPassTimeMethod)RgGeomBallPassTime);
     pBall->radius = radius;
 }
 
 /* Allocates a ball from the heap and initializes it. */
-RgGeomBall *CreateRgGeomBall(float radius, float weight)
-{
+RgGeomBall *CreateRgGeomBall(float radius, float weight) {
     RgGeomBall *pBall;
 
     pBall = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomBall), geomBallSourcePath, 32);
@@ -47,24 +43,21 @@ RgGeomBall *CreateRgGeomBall(float radius, float weight)
     return pBall;
 }
 
-void RgGeomBallSetRadius(RgGeomBall *pBall, float radius)
-{
+void RgGeomBallSetRadius(RgGeomBall *pBall, float radius) {
     if (pBall == 0) {
         assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 44);
     }
     pBall->radius = radius;
 }
 
-float RgGeomBallGetRadius(RgGeomBall *pBall)
-{
+float RgGeomBallGetRadius(RgGeomBall *pBall) {
     if (pBall == 0) {
         assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 53);
     }
     return pBall->radius;
 }
 
-void RgGeomBallPassTime(RgGeomBall *pBall, float deltaTime)
-{
+void RgGeomBallPassTime(RgGeomBall *pBall, float deltaTime) {
     if (pBall == 0) {
         assert_prog(geomBallAssertBallNotNil, geomBallSourcePath, 61);
     }
@@ -73,9 +66,7 @@ void RgGeomBallPassTime(RgGeomBall *pBall, float deltaTime)
 
 /* Swept test for two moving balls over this frame. Fills the contact points
  * and penetration vector and returns 1 when the balls overlap. */
-int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
-                        RgGeomBallContact *contact)
-{
+int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact) {
     RgVector motionNormal;
     RgVector motion1;
     RgVector motion2;
@@ -90,25 +81,35 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
 
     __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                          "sqc2 $vf31, 0(%0)\n\t"
-                         : : "r"(oldPosition1), "r"(ball1->point.oldPosition) : "memory");
+                         :
+                         : "r"(oldPosition1), "r"(ball1->point.oldPosition)
+                         : "memory");
     __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                          "sqc2 $vf31, 0(%0)\n\t"
-                         : : "r"(oldPosition2), "r"(ball2->point.oldPosition) : "memory");
+                         :
+                         : "r"(oldPosition2), "r"(ball2->point.oldPosition)
+                         : "memory");
     __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
                          "lqc2 $vf31, 0(%2)\n\t"
                          "vsub.xyzw $vf30, $vf30, $vf31\n\t"
                          "sqc2 $vf30, 0(%0)\n\t"
-                         : : "r"(motion1), "r"(ball1->point.position), "r"(oldPosition1) : "memory");
+                         :
+                         : "r"(motion1), "r"(ball1->point.position), "r"(oldPosition1)
+                         : "memory");
     __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
                          "lqc2 $vf31, 0(%2)\n\t"
                          "vsub.xyzw $vf30, $vf30, $vf31\n\t"
                          "sqc2 $vf30, 0(%0)\n\t"
-                         : : "r"(motion2), "r"(ball2->point.position), "r"(oldPosition2) : "memory", "$2");
+                         :
+                         : "r"(motion2), "r"(ball2->point.position), "r"(oldPosition2)
+                         : "memory", "$2");
     __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
                          "lqc2 $vf31, 0(%2)\n\t"
                          "vsub.xyzw $vf30, $vf30, $vf31\n\t"
                          "sqc2 $vf30, 0(%0)\n\t"
-                         : : "r"(startOffset), "r"(oldPosition1), "r"(oldPosition2) : "memory");
+                         :
+                         : "r"(startOffset), "r"(oldPosition1), "r"(oldPosition2)
+                         : "memory");
     /* The outer product of the two motions is computed and stored, and
        nothing reads it back. */
     __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
@@ -116,25 +117,20 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
                          "vopmula.xyz ACC, vf30, vf31\n\t"
                          "vopmsub.xyz vf30, vf31, vf30\n\t"
                          "sqc2 $vf30, 0(%0)\n\t"
-                         : : "r"(motionNormal), "r"(motion1), "r"(motion2) : "memory");
+                         :
+                         : "r"(motionNormal), "r"(motion1), "r"(motion2)
+                         : "memory");
 
-    speedSq1 = motion1[0] * motion1[0] + motion1[1] * motion1[1] +
-               motion1[2] * motion1[2];
-    speedSq2 = motion2[0] * motion2[0] + motion2[1] * motion2[1] +
-               motion2[2] * motion2[2];
+    speedSq1 = motion1[0] * motion1[0] + motion1[1] * motion1[1] + motion1[2] * motion1[2];
+    speedSq2 = motion2[0] * motion2[0] + motion2[1] * motion2[1] + motion2[2] * motion2[2];
 
     /* Both balls move: find the closest-approach parameters s and t along
        each motion, clamped to [0, 1]. */
     if (RG_GEOM_BALL_MIN_MOTION_SQ <= speedSq1 && RG_GEOM_BALL_MIN_MOTION_SQ <= speedSq2) {
         float one = 1.0f;
-        float offsetDot1 = startOffset[0] * motion1[0] +
-                           startOffset[1] * motion1[1] +
-                           startOffset[2] * motion1[2];
-        float offsetDot2 = startOffset[0] * motion2[0] +
-                           startOffset[1] * motion2[1] +
-                           startOffset[2] * motion2[2];
-        float dot12 = motion1[0] * motion2[0] + motion1[1] * motion2[1] +
-                      motion1[2] * motion2[2];
+        float offsetDot1 = startOffset[0] * motion1[0] + startOffset[1] * motion1[1] + startOffset[2] * motion1[2];
+        float offsetDot2 = startOffset[0] * motion2[0] + startOffset[1] * motion2[1] + startOffset[2] * motion2[2];
+        float dot12 = motion1[0] * motion2[0] + motion1[1] * motion2[1] + motion1[2] * motion2[2];
         float numerator = offsetDot2 * dot12 - speedSq2 * offsetDot1;
         s = numerator / (speedSq1 * speedSq2 - dot12 * dot12);
         t = (s * dot12 + offsetDot2) / speedSq2;
@@ -161,7 +157,9 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
                              "lqc2 $vf31, 0(%1)\n\t"
                              "vadd.xyzw $vf30, $vf30, $vf31\n\t"
                              "sqc2 $vf30, 0(%1)\n\t"
-                             : : "r"(motion1), "r"(oldPosition1) : "memory");
+                             :
+                             : "r"(motion1), "r"(oldPosition1)
+                             : "memory");
         motion2[0] *= t;
         motion2[1] *= t;
         motion2[2] *= t;
@@ -170,31 +168,39 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
                              "lqc2 $vf31, 0(%1)\n\t"
                              "vadd.xyzw $vf30, $vf30, $vf31\n\t"
                              "sqc2 $vf30, 0(%1)\n\t"
-                             : : "r"(motion2), "r"(oldPosition2) : "memory");
+                             :
+                             : "r"(motion2), "r"(oldPosition2)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf30, 0(%1)\n\t"
                              "lqc2 $vf31, 0(%2)\n\t"
                              "vsub.xyzw $vf30, $vf30, $vf31\n\t"
                              "sqc2 $vf30, 0(%0)\n\t"
-                             : : "r"(motion1), "r"(oldPosition1), "r"(oldPosition2) : "memory");
+                             :
+                             : "r"(motion1), "r"(oldPosition1), "r"(oldPosition2)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position1), "r"(oldPosition1) : "memory");
+                             :
+                             : "r"(contact->position1), "r"(oldPosition1)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position2), "r"(oldPosition2) : "memory");
+                             :
+                             : "r"(contact->position2), "r"(oldPosition2)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->penetration), "r"(motion1) : "memory");
+                             :
+                             : "r"(contact->penetration), "r"(motion1)
+                             : "memory");
         contact->distance = XrgLengthVector(motion1);
     } else if (RG_GEOM_BALL_MIN_MOTION_SQ <= speedSq1) {
         /* Only ball 1 moves: project ball 2's position onto its path. */
         RgVector closest;
         float one = 1.0f;
         float *position2 = ball2->point.position;
-        s = ((position2[0] * motion1[0] + position2[1] * motion1[1] +
-              position2[2] * motion1[2]) -
-             (oldPosition1[0] * motion1[0] + oldPosition1[1] * motion1[1] +
-              oldPosition1[2] * motion1[2])) /
+        s = ((position2[0] * motion1[0] + position2[1] * motion1[1] + position2[2] * motion1[2]) -
+             (oldPosition1[0] * motion1[0] + oldPosition1[1] * motion1[1] + oldPosition1[2] * motion1[2])) /
             speedSq1;
         if (s < 0.0f) {
             s = 0.0f;
@@ -210,31 +216,39 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
                              "lqc2 $vf31, 0(%1)\n\t"
                              "vadd.xyzw $vf30, $vf30, $vf31\n\t"
                              "sqc2 $vf30, 0(%0)\n\t"
-                             : : "r"(closest), "r"(oldPosition1) : "memory");
+                             :
+                             : "r"(closest), "r"(oldPosition1)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position1), "r"(closest) : "memory");
+                             :
+                             : "r"(contact->position1), "r"(closest)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position2), "r"(ball2->point.position) : "memory");
+                             :
+                             : "r"(contact->position2), "r"(ball2->point.position)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf30, 0(%0)\n\t"
                              "lqc2 $vf31, 0(%1)\n\t"
                              "vsub.xyzw $vf30, $vf30, $vf31\n\t"
                              "sqc2 $vf30, 0(%0)\n\t"
-                             : : "r"(closest), "r"(ball2->point.position) : "memory");
+                             :
+                             : "r"(closest), "r"(ball2->point.position)
+                             : "memory");
         contact->distance = XrgLengthVector(closest);
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->penetration), "r"(closest) : "memory");
+                             :
+                             : "r"(contact->penetration), "r"(closest)
+                             : "memory");
     } else if (RG_GEOM_BALL_MIN_MOTION_SQ <= speedSq2) {
         /* Only ball 2 moves: project ball 1's position onto its path. */
         RgVector closest;
         float one = 1.0f;
         float *position1 = ball1->point.position;
-        s = ((position1[0] * motion2[0] + position1[1] * motion2[1] +
-              position1[2] * motion2[2]) -
-             (oldPosition2[0] * motion2[0] + oldPosition2[1] * motion2[1] +
-              oldPosition2[2] * motion2[2])) /
+        s = ((position1[0] * motion2[0] + position1[1] * motion2[1] + position1[2] * motion2[2]) -
+             (oldPosition2[0] * motion2[0] + oldPosition2[1] * motion2[1] + oldPosition2[2] * motion2[2])) /
             speedSq2;
         if (s < 0.0f) {
             s = 0.0f;
@@ -250,30 +264,44 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
                              "lqc2 $vf31, 0(%1)\n\t"
                              "vadd.xyzw $vf30, $vf30, $vf31\n\t"
                              "sqc2 $vf30, 0(%0)\n\t"
-                             : : "r"(closest), "r"(oldPosition2) : "memory");
+                             :
+                             : "r"(closest), "r"(oldPosition2)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position1), "r"(ball1->point.position) : "memory");
+                             :
+                             : "r"(contact->position1), "r"(ball1->point.position)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position2), "r"(closest) : "memory");
+                             :
+                             : "r"(contact->position2), "r"(closest)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf30, 0(%0)\n\t"
                              "lqc2 $vf31, 0(%1)\n\t"
                              "vsub.xyzw $vf30, $vf30, $vf31\n\t"
                              "sqc2 $vf30, 0(%0)\n\t"
-                             : : "r"(closest), "r"(ball1->point.position) : "memory");
+                             :
+                             : "r"(closest), "r"(ball1->point.position)
+                             : "memory");
         contact->distance = XrgLengthVector(closest);
         XrgNegateVector(contact->penetration, closest);
     } else {
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position1), "r"(ball1->point.position) : "memory");
+                             :
+                             : "r"(contact->position1), "r"(ball1->point.position)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->position2), "r"(ball2->point.position) : "memory");
+                             :
+                             : "r"(contact->position2), "r"(ball2->point.position)
+                             : "memory");
         __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
                              "sqc2 $vf31, 0(%0)\n\t"
-                             : : "r"(contact->penetration), "r"(startOffset) : "memory");
+                             :
+                             : "r"(contact->penetration), "r"(startOffset)
+                             : "memory");
         contact->distance = XrgLengthVector(startOffset);
     }
 
@@ -294,9 +322,7 @@ int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
 
 /* Static distance test between two balls. On overlap, stores the penetration
  * vector and the contact positions and returns 1. */
-int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2,
-                            RgGeomBallContact *contact)
-{
+int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact) {
     RgVector direction;
     float radius_sum;
     float penetration;
@@ -309,8 +335,7 @@ int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2,
                          "vsub.xyzw $vf30, $vf30, $vf31\n\t"
                          "sqc2 $vf30, 0(%2)"
                          :
-                         : "r"(ball1->point.position), "r"(ball2->point.position),
-                           "r"(direction)
+                         : "r"(ball1->point.position), "r"(ball2->point.position), "r"(direction)
                          : "memory");
     {
         float distance = XrgNormalizeVector(direction, direction);
@@ -330,14 +355,12 @@ int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2,
             __asm__ __volatile__("lqc2 $vf31, 0(%0)\n\t"
                                  "sqc2 $vf31, 0(%1)"
                                  :
-                                 : "r"(ball1->point.position),
-                                   "r"(contact->position1)
+                                 : "r"(ball1->point.position), "r"(contact->position1)
                                  : "memory");
             __asm__ __volatile__("lqc2 $vf31, 0(%0)\n\t"
                                  "sqc2 $vf31, 0(%1)"
                                  :
-                                 : "r"(ball2->point.position),
-                                   "r"(contact->position2)
+                                 : "r"(ball2->point.position), "r"(contact->position2)
                                  : "memory");
             contact->distance = distance;
             return 1;

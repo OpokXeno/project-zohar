@@ -35,8 +35,7 @@ const char gaugeDispSourcePath[] = "../rg_gauge_disp.euc.c";
 const char gaugeDispAssertPaintNotNil[] = "pPaint != NIL";
 
 /* Sets validState from the bar and rest textures and their UV sizes. */
-static void _CheckDatas(RgGaugeDisp *disp)
-{
+static void _CheckDatas(RgGaugeDisp *disp) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 45);
     disp->validState = RG_GAUGE_DISP_DRAW_NOTHING;
@@ -50,8 +49,7 @@ static void _CheckDatas(RgGaugeDisp *disp)
 }
 
 /* Resets a gauge to its default values: full value, no textures, origin. */
-static void _InitDisp(RgGaugeDisp *disp)
-{
+static void _InitDisp(RgGaugeDisp *disp) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 61);
     disp->currentValue = RG_GAUGE_DISP_FULL_VALUE;
@@ -67,40 +65,33 @@ static void _InitDisp(RgGaugeDisp *disp)
     disp->posY = 0;
 }
 
-static void _DestructDisp(RgGaugeDisp *disp)
-{
+static void _DestructDisp(RgGaugeDisp *disp) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 88);
 }
 
-RgGaugeDisp *CreateRgGaugeDisp(void)
-{
+RgGaugeDisp *CreateRgGaugeDisp(void) {
     RgGaugeDisp *disp;
 
-    disp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGaugeDisp), gaugeDispSourcePath,
-                       95);
+    disp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGaugeDisp), gaugeDispSourcePath, 95);
     _InitDisp(disp);
     return disp;
 }
 
-void DisposeRgGaugeDisp(RgGaugeDisp *disp)
-{
+void DisposeRgGaugeDisp(RgGaugeDisp *disp) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 103);
     _DestructDisp(disp);
     RgHeapFree(InstanceOfRgHeap(), disp, gaugeDispSourcePath, 105);
 }
 
-int RgGaugeDispIsDrawable(RgGaugeDisp *disp)
-{
+int RgGaugeDispIsDrawable(RgGaugeDisp *disp) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 115);
     return disp->validState < RG_GAUGE_DISP_DRAW_NOTHING;
 }
 
-void RgGaugeDispSetValue(RgGaugeDisp *disp, float currentValue,
-                         float maxValue)
-{
+void RgGaugeDispSetValue(RgGaugeDisp *disp, float currentValue, float maxValue) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 131);
     disp->currentValue = currentValue;
@@ -108,8 +99,7 @@ void RgGaugeDispSetValue(RgGaugeDisp *disp, float currentValue,
     _CheckDatas(disp);
 }
 
-void RgGaugeDispSetTex(RgGaugeDisp *disp, RgBxxPic *barPic, RgBxxPic *restPic)
-{
+void RgGaugeDispSetTex(RgGaugeDisp *disp, RgBxxPic *barPic, RgBxxPic *restPic) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 144);
     disp->barPic = barPic;
@@ -117,26 +107,21 @@ void RgGaugeDispSetTex(RgGaugeDisp *disp, RgBxxPic *barPic, RgBxxPic *restPic)
     _CheckDatas(disp);
 }
 
-void RgGaugeDispSetBarUVWH(RgGaugeDisp *disp, int texU, int texV, int texW,
-                           int texH)
-{
+void RgGaugeDispSetBarUVWH(RgGaugeDisp *disp, int texU, int texV, int texW, int texH) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 157);
     XrgSetIVector(disp->barUVWH, texU, texV, texW, texH);
     _CheckDatas(disp);
 }
 
-void RgGaugeDispSetRestUVWH(RgGaugeDisp *disp, int texU, int texV, int texW,
-                            int texH)
-{
+void RgGaugeDispSetRestUVWH(RgGaugeDisp *disp, int texU, int texV, int texW, int texH) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 169);
     XrgSetIVector(disp->restUVWH, texU, texV, texW, texH);
     _CheckDatas(disp);
 }
 
-void RgGaugeDispSetPos(RgGaugeDisp *disp, int x, int y)
-{
+void RgGaugeDispSetPos(RgGaugeDisp *disp, int x, int y) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 180);
     disp->posX = x;
@@ -144,16 +129,14 @@ void RgGaugeDispSetPos(RgGaugeDisp *disp, int x, int y)
     _CheckDatas(disp);
 }
 
-void RgGaugeDispSetOrder(RgGaugeDisp *disp, int order)
-{
+void RgGaugeDispSetOrder(RgGaugeDisp *disp, int order) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 193);
     disp->order = order;
     _CheckDatas(disp);
 }
 
-void RgGaugeDispSetAlpha(RgGaugeDisp *disp, int alpha)
-{
+void RgGaugeDispSetAlpha(RgGaugeDisp *disp, int alpha) {
     if (disp == 0)
         assert_prog(gaugeDispAssertDispNotNil, gaugeDispSourcePath, 204);
     disp->alpha = alpha;
@@ -164,9 +147,7 @@ void RgGaugeDispSetAlpha(RgGaugeDisp *disp, int alpha)
  * Draws the filled part of the bar and stores the unfilled strip in rest.
  * With order set, the filled part is drawn from the right end.
  */
-static void _disp_bar(XrgPaint2D *paint, RgGaugeDisp *disp,
-                      RgGaugeDispRect *rest)
-{
+static void _disp_bar(XrgPaint2D *paint, RgGaugeDisp *disp, RgGaugeDispRect *rest) {
     int barWidth;
     int y;
     int barHeight;
@@ -183,7 +164,7 @@ static void _disp_bar(XrgPaint2D *paint, RgGaugeDisp *disp,
     y = disp->posY;
     barHeight = disp->barUVWH[3];
     x = disp->posX;
-    filledWidth = (int) ((float) barWidth * disp->currentValue / disp->maxValue);
+    filledWidth = (int)((float)barWidth * disp->currentValue / disp->maxValue);
     if (disp->order != 0) {
         remainingWidth = barWidth - filledWidth;
         x += remainingWidth;
@@ -200,9 +181,7 @@ static void _disp_bar(XrgPaint2D *paint, RgGaugeDisp *disp,
 }
 
 /* Draws the unfilled strip rest with the rest texture. */
-static void _disp_bar_rest(XrgPaint2D *paint, RgGaugeDisp *disp,
-                           const RgGaugeDispRect *rest)
-{
+static void _disp_bar_rest(XrgPaint2D *paint, RgGaugeDisp *disp, const RgGaugeDispRect *rest) {
     XrgPaint2DUseTexture(paint, disp->restPic);
     XrgPaint2DSetUVOffset(paint, disp->restUVWH[0], disp->restUVWH[1]);
     XrgPaint2DSetUVSize(paint, disp->restUVWH[2], disp->restUVWH[3]);
@@ -211,8 +190,7 @@ static void _disp_bar_rest(XrgPaint2D *paint, RgGaugeDisp *disp,
 }
 
 /* Draws the bar, plus the rest strip when a rest texture is set. */
-void RgGaugeDispDraw(RgGaugeDisp *disp, XrgPaint2D *paint)
-{
+void RgGaugeDispDraw(RgGaugeDisp *disp, XrgPaint2D *paint) {
     RgGaugeDispRect rest;
 
     if (paint == 0)

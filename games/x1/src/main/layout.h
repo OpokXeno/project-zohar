@@ -50,7 +50,7 @@ typedef struct LayoutMapIdObject {
 typedef struct LayoutSetArgs {
     LayoutMapIdObject *map; /* +0x0 */
     u8 *target;             /* +0x4 */
-    int unit_id;             /* +0x8 */
+    int unit_id;            /* +0x8 */
 } LayoutSetArgs;
 
 /* Java_xeno_util_Layout_getManager__I's own manager singleton (main VA

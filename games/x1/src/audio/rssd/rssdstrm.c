@@ -53,8 +53,7 @@ void SsdEEPcmStreamCallback(void *argument);
 RssdIopStreamWork RssdStrWork;
 
 /* Creates the PCM ring buffer and starts the IOP-side PCM stream, once. */
-void SsdInitEEPcmStream(int chunk_size, int format)
-{
+void SsdInitEEPcmStream(int chunk_size, int format) {
     RssdIopStreamWork *work = &RssdStrWork;
     if (!work->initialized) {
         work->pcm.ring = InitRingBuffer(chunk_size, format);
@@ -70,8 +69,7 @@ void SsdInitEEPcmStream(int chunk_size, int format)
 }
 
 /* Stops the PCM stream and frees its ring buffer. */
-void SsdDisposeEEPcmStream(void)
-{
+void SsdDisposeEEPcmStream(void) {
     RssdIopStreamWork *work = &RssdStrWork;
     if (work->initialized) {
         SsdDisposePcmStream();
@@ -82,8 +80,7 @@ void SsdDisposeEEPcmStream(void)
 }
 
 /* Queues as many whole chunks of the request data as the PCM ring accepts, and returns their count. */
-int SsdSetEEPcmStreamData(RssdRpcPacket *request)
-{
+int SsdSetEEPcmStreamData(RssdRpcPacket *request) {
     unsigned char *data = request->data;
     int left = request->arguments[1];
     int chunk_size = RssdStrWork.pcm.chunk_size;
@@ -103,22 +100,19 @@ int SsdSetEEPcmStreamData(RssdRpcPacket *request)
 }
 
 /* Returns the PCM stream status with the free ring slots from bit 8 up; -1 when not initialized. */
-int SsdGetEEPcmStreamStatus(void)
-{
+int SsdGetEEPcmStreamStatus(void) {
     if (!RssdStrWork.initialized) {
         return -1;
     }
     return SsdGetPcmStreamStatus() |
-        ((RssdStrWork.pcm.ring->capacity -
-          RssdStrWork.pcm.ring->count) << RSSD_STREAM_STATUS_FREE_SHIFT);
+           ((RssdStrWork.pcm.ring->capacity - RssdStrWork.pcm.ring->count) << RSSD_STREAM_STATUS_FREE_SHIFT);
 }
 
 /*
  * Feeds the next PCM block to the IOP stream. After the drain count of empty polls,
  * it reports the stream as finished.
  */
-void SsdEEPcmStreamCallback(void *argument)
-{
+void SsdEEPcmStreamCallback(void *argument) {
     StreamChannel *channel = argument;
     RssdRpcPacket request;
     int size;
@@ -138,8 +132,7 @@ void SsdEEPcmStreamCallback(void *argument)
 }
 
 /* Creates the ring buffer of channel 0 and starts the stereo VAG stream, once. */
-void SsdInitEEVagStreamStereo(int chunk_size, int format)
-{
+void SsdInitEEVagStreamStereo(int chunk_size, int format) {
     RssdIopStreamWork *work = &RssdStrWork;
     if (!work->initialized) {
         StreamChannel *channel = &work->vag[0];
@@ -157,8 +150,7 @@ void SsdInitEEVagStreamStereo(int chunk_size, int format)
 }
 
 /* Creates one ring buffer per channel and starts the mono VAG stream, once. */
-void SsdInitEEVagStreamMono(int chunk_size, int channels, int format)
-{
+void SsdInitEEVagStreamMono(int chunk_size, int channels, int format) {
     int i;
     if (!RssdStrWork.initialized) {
         RssdStrWork.channel_count = channels;
@@ -179,8 +171,7 @@ void SsdInitEEVagStreamMono(int chunk_size, int channels, int format)
 }
 
 /* Stops the VAG stream and frees the ring buffers of its channels. */
-void SsdDisposeEEVagStream(void)
-{
+void SsdDisposeEEVagStream(void) {
     int i;
     StreamChannel *channel = RssdStrWork.vag;
     if (RssdStrWork.initialized) {
@@ -195,8 +186,7 @@ void SsdDisposeEEVagStream(void)
 }
 
 /* Starts a VAG stream from the request arguments and clears the state of each channel. */
-void SsdPlayEEVagStream(RssdRpcPacket *request)
-{
+void SsdPlayEEVagStream(RssdRpcPacket *request) {
     int i;
     StreamChannel *channel;
     SsdPlayVagStream(request->arguments[0], request->arguments[1], request->arguments[2]);
@@ -209,8 +199,7 @@ void SsdPlayEEVagStream(RssdRpcPacket *request)
 }
 
 /* Stops the VAG channel named by argument 0. Channel 0 also clears every ring buffer. */
-void SsdStopEEVagStream(RssdRpcPacket *request)
-{
+void SsdStopEEVagStream(RssdRpcPacket *request) {
     SsdStopVagStream(request->arguments[0]);
     if (!request->arguments[0])
         SsdEEClearRingBuffer(-1);
@@ -220,8 +209,7 @@ void SsdStopEEVagStream(RssdRpcPacket *request)
  * Queues stereo VAG data. In stereo mode the data goes to channel 0. Otherwise the
  * interleaved data is split into two mono channels starting at channel_index.
  */
-int SsdSetEEVagStreamDataStereo(const RssdRpcPacket *request)
-{
+int SsdSetEEVagStreamDataStereo(const RssdRpcPacket *request) {
     int channel_index = request->arguments[0];
     const int *chunk_size_field = &RssdStrWork.chunk_size;
     unsigned int mode = RssdStrWork.mode;
@@ -293,8 +281,7 @@ int SsdSetEEVagStreamDataStereo(const RssdRpcPacket *request)
 }
 
 /* Returns the status of the stereo stream (channel 0), stores it in argument 0; -1 when not initialized. */
-int SsdGetEEVagStreamStatusStereo(RssdRpcPacket *request)
-{
+int SsdGetEEVagStreamStatusStereo(RssdRpcPacket *request) {
     StreamChannel *channel;
     int status;
     RingBuffer *ring;
@@ -314,8 +301,7 @@ int SsdGetEEVagStreamStatusStereo(RssdRpcPacket *request)
  * Feeds the next stereo block to the IOP stream. After the drain count of empty polls,
  * it reports the stream as finished.
  */
-void SsdEEVagStreamCallbackStereo(void *argument)
-{
+void SsdEEVagStreamCallbackStereo(void *argument) {
     RssdIopStreamWork *work = argument;
     RssdRpcPacket request;
     int size;
@@ -334,8 +320,7 @@ void SsdEEVagStreamCallbackStereo(void *argument)
 }
 
 /* Queues as many chunks of mono data as the ring of the channel named by argument 0 accepts. Returns 0. */
-int SsdSetEEVagStreamDataMono(RssdRpcPacket *request)
-{
+int SsdSetEEVagStreamDataMono(RssdRpcPacket *request) {
     unsigned char *data = request->data;
     int count = 0;
     int left = request->arguments[2];
@@ -358,8 +343,7 @@ int SsdSetEEVagStreamDataMono(RssdRpcPacket *request)
 }
 
 /* Returns the status of the channel named by argument 0, and stores its volume, pan and pitch in arguments 1 to 3. */
-int SsdGetEEVagStreamStatusMono(RssdRpcPacket *request)
-{
+int SsdGetEEVagStreamStatusMono(RssdRpcPacket *request) {
     int volume;
     int pan;
     int pitch;
@@ -380,8 +364,7 @@ int SsdGetEEVagStreamStatusMono(RssdRpcPacket *request)
 }
 
 /* Stores the status of every channel in the request arguments and returns 0; -1 when not initialized. */
-int SsdGetEEVagStreamStatusAll(RssdRpcPacket *request)
-{
+int SsdGetEEVagStreamStatusAll(RssdRpcPacket *request) {
     int i;
     if (!RssdStrWork.initialized)
         return -1;
@@ -397,8 +380,7 @@ int SsdGetEEVagStreamStatusAll(RssdRpcPacket *request)
 }
 
 /* Clears the ring buffer and state of one channel, or of all channels when index is negative. */
-void SsdEEClearRingBuffer(int index)
-{
+void SsdEEClearRingBuffer(int index) {
     int channels;
     StreamChannel *channel;
     if (index >= 0) {
@@ -416,8 +398,7 @@ void SsdEEClearRingBuffer(int index)
 }
 
 /* Feeds the next block to each mono channel and reports the channels that finished as a bit mask. */
-void SsdEEVagStreamCallbackMono(void *argument)
-{
+void SsdEEVagStreamCallbackMono(void *argument) {
     RssdRpcPacket request;
     int size;
     int i = 0;

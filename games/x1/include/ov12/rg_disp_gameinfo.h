@@ -17,18 +17,18 @@
  * direction vector.
  */
 typedef struct RgDispGameInfo {
-    RgStatus *hostRobot;                   /* +0x00 */
-    RgStatus *subRobot;                    /* +0x04 */
-    XrgPaint2D *paint;                     /* +0x08 */
-    RgBxx *dispTex;                        /* +0x0c: picture archive */
-    float value1;                          /* +0x10: seeded to 1.0f, never read */
+    RgStatus *hostRobot; /* +0x00 */
+    RgStatus *subRobot;  /* +0x04 */
+    XrgPaint2D *paint;   /* +0x08 */
+    RgBxx *dispTex;      /* +0x0c: picture archive */
+    float value1;        /* +0x10: seeded to 1.0f, never read */
     unsigned char unmodeled_14[0x20 - 0x14];
-    XrgPaint2DOffsetOverride offset;       /* +0x20..0x4f: filled by XrgPaint2DOffsetResult */
-    float alpha;                           /* +0x50 */
-    int state;                             /* +0x54 */
-    int studio;                            /* +0x58: draw id of the paint */
-    float swayPhase;                       /* +0x5c */
-    float pulsePhase;                      /* +0x60 */
+    XrgPaint2DOffsetOverride offset; /* +0x20..0x4f: filled by XrgPaint2DOffsetResult */
+    float alpha;                     /* +0x50 */
+    int state;                       /* +0x54 */
+    int studio;                      /* +0x58: draw id of the paint */
+    float swayPhase;                 /* +0x5c */
+    float pulsePhase;                /* +0x60 */
     unsigned char unmodeled_64[0x70 - 0x64];
 } RgDispGameInfo;
 

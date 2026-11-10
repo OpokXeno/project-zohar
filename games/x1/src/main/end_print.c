@@ -9,7 +9,7 @@
 
 #define NULL ((void *)0)
 
-#define SPRITE_UV(u, v, width, height) { (u), (v), (width), (height) }
+#define SPRITE_UV(u, v, width, height) {(u), (v), (width), (height)}
 
 /* EE scratchpad RAM base, used for VIF1 direct-mode packets. */
 #define END_PRINT_SCRATCHPAD ((void *)SCRATCHPAD_BASE)
@@ -44,11 +44,11 @@
 #define GIF_HI_SPRITE_TEX_NREG4 0x40AB4000
 #define GIF_HI_SPRITE_PLAIN_NREG4 0x40834000 /* sprite, FST */
 #define GIF_HI_TRISTRIP_TEX_NREG3 0x30AE4000 /* tristrip, IIP, TME, ABE, FST */
-#define GIF_HI_TRISTRIP_ST_NREG3 0x302A4000 /* tristrip, TME, ABE (ST coordinates) */
-#define GIF_HI_TRISTRIP_RIBBON 0x20A64000 /* tristrip, IIP, ABE, FST */
-#define GIF_HI_LINESTRIP 0x20654000 /* linestrip, IIP, ABE, AA */
-#define GIF_HI_POINT 0x20204000 /* point, ABE */
-#define GIF_HI_TRIFAN 0x2026C000 /* trifan, IIP, ABE */
+#define GIF_HI_TRISTRIP_ST_NREG3 0x302A4000  /* tristrip, TME, ABE (ST coordinates) */
+#define GIF_HI_TRISTRIP_RIBBON 0x20A64000    /* tristrip, IIP, ABE, FST */
+#define GIF_HI_LINESTRIP 0x20654000          /* linestrip, IIP, ABE, AA */
+#define GIF_HI_POINT 0x20204000              /* point, ABE */
+#define GIF_HI_TRIFAN 0x2026C000             /* trifan, IIP, ABE */
 #define GIF_REGS_RGBAQ_XYZ2 0x51
 #define GIF_REGS_RGBAQ_UV_XYZ2 0x531
 #define GIF_REGS_RGBAQ_ST_XYZ2 0x521
@@ -64,12 +64,12 @@
 /* SCE_GS_ALPHA_1 value:(Cs - Cd) * As + Cd. */
 #define GS_ALPHA_BLEND 0x44
 /* SCE_GS_TEST_1 values. */
-#define GS_TEST_ANEQ_ZGEQUAL 0x5000D /* alpha test NOTEQUAL, Z test GEQUAL */
+#define GS_TEST_ANEQ_ZGEQUAL 0x5000D          /* alpha test NOTEQUAL, Z test GEQUAL */
 #define GS_TEST_ANEQ_ZGEQUAL_AFAIL_ZB 0x5200D /* same, failed pixels still write Z */
-#define GS_TEST_ANEQ_ZALWAYS 0x3000D /* alpha test NOTEQUAL, Z test ALWAYS */
-#define GS_TEST_ZALWAYS 0x30000 /* alpha test off, Z test ALWAYS */
-#define GS_TEST_COLOR_ONLY 0x31001 /* ATST NEVER, failed pixels write color only */
-#define GS_TEST_Z_ONLY 0x32001 /* ATST NEVER, failed pixels write Z only */
+#define GS_TEST_ANEQ_ZALWAYS 0x3000D          /* alpha test NOTEQUAL, Z test ALWAYS */
+#define GS_TEST_ZALWAYS 0x30000               /* alpha test off, Z test ALWAYS */
+#define GS_TEST_COLOR_ONLY 0x31001            /* ATST NEVER, failed pixels write color only */
+#define GS_TEST_Z_ONLY 0x32001                /* ATST NEVER, failed pixels write Z only */
 #define GS_CLAMP_PRINT 0x3FFFF0
 #define GS_CLAMP_PRINT_BACK 0x7FDFF0
 
@@ -102,10 +102,10 @@
 
 typedef struct EndPrintRenderState {
     unsigned char unmodeled_00[4];
-    short scissor_width;                 /* +0x04 */
-    short scissor_height;                /* +0x06 */
+    short scissor_width;  /* +0x04 */
+    short scissor_height; /* +0x06 */
     unsigned char unmodeled_08[0x0c];
-    unsigned short draw_back_value;      /* +0x14 */
+    unsigned short draw_back_value; /* +0x14 */
     unsigned char unmodeled_16[0x0a];
     unsigned short draw_back_reset_value; /* +0x20 */
 } EndPrintRenderState;
@@ -122,8 +122,8 @@ typedef struct SpriteUv {
  * each 8-byte entry is read here.
  */
 typedef struct UvClutEntry {
-    const SpriteUv *uv;            /* +0x00 */
-    int clut;                      /* +0x04 */
+    const SpriteUv *uv; /* +0x00 */
+    int clut;           /* +0x04 */
 } UvClutEntry;
 
 typedef struct PrintPointInfo {
@@ -134,13 +134,13 @@ typedef struct PrintPointInfo {
 } PrintPointInfo;
 
 typedef struct PrintCircleInfo {
-    short x;                      /* +0x00 */
-    short y;                      /* +0x02 */
-    int depth;                    /* +0x04 */
-    unsigned char color[4];       /* +0x08..+0x0b */
-    int radius;                   /* +0x0c */
-    int pointCount;               /* +0x10 */
-    unsigned char pointColor[4];  /* +0x14..+0x17 */
+    short x;                     /* +0x00 */
+    short y;                     /* +0x02 */
+    int depth;                   /* +0x04 */
+    unsigned char color[4];      /* +0x08..+0x0b */
+    int radius;                  /* +0x0c */
+    int pointCount;              /* +0x10 */
+    unsigned char pointColor[4]; /* +0x14..+0x17 */
 } PrintCircleInfo;
 
 /*
@@ -165,11 +165,11 @@ typedef struct EndDecodeJpegContext {
 } EndDecodeJpegContext;
 
 typedef struct PrintTagFontInfo {
-    short x;                  /* +0x00 */
-    unsigned short y;         /* +0x02 */
-    int depth;                /* +0x04 */
-    unsigned char color[4];   /* +0x08..+0x0b */
-    unsigned char *text;      /* +0x0c */
+    short x;                /* +0x00 */
+    unsigned short y;       /* +0x02 */
+    int depth;              /* +0x04 */
+    unsigned char color[4]; /* +0x08..+0x0b */
+    unsigned char *text;    /* +0x0c */
 } PrintTagFontInfo;
 
 typedef struct PrintNumberInfo {
@@ -187,10 +187,10 @@ typedef struct WindowTexEntry {
     /* +0x00: low half the width in pixels (TRXREG RRW), high half the
      * buffer width and pixel format (BITBLTBUF DBW | DPSM << 8). */
     unsigned int widthAndBufferFormat;
-    unsigned int height;               /* +0x04: TRXREG RRH */
-    unsigned int vramAddress;          /* +0x08 */
-    int size;                          /* +0x0c */
-    int dataOffset;                    /* +0x10 */
+    unsigned int height;      /* +0x04: TRXREG RRH */
+    unsigned int vramAddress; /* +0x08 */
+    int size;                 /* +0x0c */
+    int dataOffset;           /* +0x10 */
 } WindowTexEntry;
 
 typedef struct WindowTexDirectory {
@@ -200,11 +200,11 @@ typedef struct WindowTexDirectory {
 } WindowTexDirectory;
 
 typedef struct PrintLinePoint {
-    int x;                    /* +0x00 */
-    int y;                    /* +0x04 */
-    int z;                    /* +0x08 */
-    int terminator;           /* +0x0c */
-    unsigned char color[4];   /* +0x10..+0x13 */
+    int x;                          /* +0x00 */
+    int y;                          /* +0x04 */
+    int z;                          /* +0x08 */
+    int terminator;                 /* +0x0c */
+    unsigned char color[4];         /* +0x10..+0x13 */
     unsigned char unmodeled_14[12]; /* +0x14..+0x1f */
 } PrintLinePoint;
 
@@ -248,15 +248,15 @@ typedef struct PrintBackSpriteInfo {
 } PrintBackSpriteInfo;
 
 typedef struct PrintJpegInfo {
-    short x;                        /* +0x00 */
-    short y;                        /* +0x02 */
-    int depth;                      /* +0x04 */
-    short width;                    /* +0x08 */
-    short height;                   /* +0x0a */
-    short offsetX;                  /* +0x0c */
-    short offsetY;                  /* +0x0e */
+    short x;                          /* +0x00 */
+    short y;                          /* +0x02 */
+    int depth;                        /* +0x04 */
+    short width;                      /* +0x08 */
+    short height;                     /* +0x0a */
+    short offsetX;                    /* +0x0c */
+    short offsetY;                    /* +0x0e */
     unsigned char unmodeled_10[0x24]; /* +0x10..+0x33 */
-    const unsigned char *image;     /* +0x34 */
+    const unsigned char *image;       /* +0x34 */
 } PrintJpegInfo;
 
 enum { QUAD_X, QUAD_Y, QUAD_DEPTH };
@@ -329,416 +329,143 @@ extern void endSpriteSet(PrintSpriteInfo *sprite, int flags);
 extern WindowTexDirectory *WindowTexAddrGet(int index);
 extern void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
 
-static const SpriteUv cur_uv[4] = {
-    SPRITE_UV(0, 192, 16, 16),
-    SPRITE_UV(64, 160, 16, 16),
-    SPRITE_UV(0, 176, 16, 16),
-    SPRITE_UV(64, 176, 16, 16)
-};
+static const SpriteUv cur_uv[4] = {SPRITE_UV(0, 192, 16, 16), SPRITE_UV(64, 160, 16, 16), SPRITE_UV(0, 176, 16, 16),
+                                   SPRITE_UV(64, 176, 16, 16)};
 
 static const SpriteUv others_uv[25] = {
-    SPRITE_UV(199, 227, 8, 16),
-    SPRITE_UV(200, 243, 7, 13),
-    SPRITE_UV(16, 192, 18, 12),
-    SPRITE_UV(34, 192, 18, 12),
-    SPRITE_UV(88, 192, 18, 12),
-    SPRITE_UV(70, 192, 18, 12),
-    SPRITE_UV(143, 217, 47, 10),
-    SPRITE_UV(122, 192, 11, 16),
-    SPRITE_UV(188, 243, 10, 13),
-    SPRITE_UV(218, 0, 29, 20),
-    SPRITE_UV(218, 20, 29, 20),
-    SPRITE_UV(209, 194, 43, 62),
-    SPRITE_UV(160, 80, 16, 16),
-    SPRITE_UV(218, 40, 22, 22),
-    SPRITE_UV(218, 62, 22, 22),
-    SPRITE_UV(160, 0, 29, 20),
-    SPRITE_UV(160, 20, 29, 20),
-    SPRITE_UV(160, 40, 29, 20),
-    SPRITE_UV(160, 60, 29, 20),
-    SPRITE_UV(189, 0, 29, 20),
-    SPRITE_UV(189, 20, 29, 20),
-    SPRITE_UV(189, 40, 29, 20),
-    SPRITE_UV(189, 60, 29, 20),
-    SPRITE_UV(0, 192, 16, 16),
-    SPRITE_UV(176, 80, 8, 8)
-};
+    SPRITE_UV(199, 227, 8, 16),  SPRITE_UV(200, 243, 7, 13), SPRITE_UV(16, 192, 18, 12),  SPRITE_UV(34, 192, 18, 12),
+    SPRITE_UV(88, 192, 18, 12),  SPRITE_UV(70, 192, 18, 12), SPRITE_UV(143, 217, 47, 10), SPRITE_UV(122, 192, 11, 16),
+    SPRITE_UV(188, 243, 10, 13), SPRITE_UV(218, 0, 29, 20),  SPRITE_UV(218, 20, 29, 20),  SPRITE_UV(209, 194, 43, 62),
+    SPRITE_UV(160, 80, 16, 16),  SPRITE_UV(218, 40, 22, 22), SPRITE_UV(218, 62, 22, 22),  SPRITE_UV(160, 0, 29, 20),
+    SPRITE_UV(160, 20, 29, 20),  SPRITE_UV(160, 40, 29, 20), SPRITE_UV(160, 60, 29, 20),  SPRITE_UV(189, 0, 29, 20),
+    SPRITE_UV(189, 20, 29, 20),  SPRITE_UV(189, 40, 29, 20), SPRITE_UV(189, 60, 29, 20),  SPRITE_UV(0, 192, 16, 16),
+    SPRITE_UV(176, 80, 8, 8)};
 
-static const SpriteUv pad_uv[8] = {
-    SPRITE_UV(0, 208, 22, 24),
-    SPRITE_UV(22, 208, 22, 24),
-    SPRITE_UV(44, 208, 22, 24),
-    SPRITE_UV(66, 208, 22, 24),
-    SPRITE_UV(198, 132, 29, 20),
-    SPRITE_UV(198, 92, 29, 20),
-    SPRITE_UV(227, 132, 29, 20),
-    SPRITE_UV(227, 92, 29, 20)
-};
+static const SpriteUv pad_uv[8] = {SPRITE_UV(0, 208, 22, 24),   SPRITE_UV(22, 208, 22, 24),  SPRITE_UV(44, 208, 22, 24),
+                                   SPRITE_UV(66, 208, 22, 24),  SPRITE_UV(198, 132, 29, 20), SPRITE_UV(198, 92, 29, 20),
+                                   SPRITE_UV(227, 132, 29, 20), SPRITE_UV(227, 92, 29, 20)};
 
 static const SpriteUv icom_uv[47] = {
-    SPRITE_UV(388, 67, 20, 24),
-    SPRITE_UV(408, 67, 20, 24),
-    SPRITE_UV(428, 67, 20, 24),
-    SPRITE_UV(448, 67, 20, 24),
-    SPRITE_UV(468, 67, 20, 24),
-    SPRITE_UV(488, 67, 20, 24),
-    SPRITE_UV(388, 91, 20, 24),
-    SPRITE_UV(408, 91, 20, 24),
-    SPRITE_UV(428, 91, 20, 24),
-    SPRITE_UV(448, 91, 20, 24),
-    SPRITE_UV(468, 91, 20, 24),
-    SPRITE_UV(488, 91, 20, 24),
-    SPRITE_UV(388, 115, 20, 24),
-    SPRITE_UV(408, 115, 20, 24),
-    SPRITE_UV(428, 115, 20, 24),
-    SPRITE_UV(388, 139, 20, 24),
-    SPRITE_UV(408, 139, 20, 24),
-    SPRITE_UV(428, 139, 20, 24),
-    SPRITE_UV(448, 139, 20, 24),
-    SPRITE_UV(468, 139, 20, 24),
-    SPRITE_UV(488, 139, 20, 24),
-    SPRITE_UV(388, 163, 20, 24),
-    SPRITE_UV(408, 163, 20, 24),
-    SPRITE_UV(428, 163, 20, 24),
-    SPRITE_UV(448, 163, 20, 24),
-    SPRITE_UV(468, 163, 20, 24),
-    SPRITE_UV(488, 163, 20, 24),
-    SPRITE_UV(388, 187, 20, 24),
-    SPRITE_UV(428, 187, 20, 24),
-    SPRITE_UV(408, 187, 20, 24),
-    SPRITE_UV(448, 187, 20, 24),
-    SPRITE_UV(484, 187, 16, 16),
-    SPRITE_UV(468, 187, 16, 16),
-    SPRITE_UV(388, 211, 20, 24),
-    SPRITE_UV(256, 162, 20, 24),
-    SPRITE_UV(276, 162, 20, 24),
-    SPRITE_UV(296, 162, 20, 24),
-    SPRITE_UV(316, 162, 20, 24),
-    SPRITE_UV(336, 162, 20, 24),
-    SPRITE_UV(356, 162, 20, 24),
-    SPRITE_UV(276, 186, 20, 24),
-    SPRITE_UV(296, 186, 20, 24),
-    SPRITE_UV(256, 186, 20, 24),
-    SPRITE_UV(209, 232, 32, 24),
-    SPRITE_UV(448, 115, 20, 24),
-    SPRITE_UV(388, 67, 20, 24),
-    SPRITE_UV(408, 67, 20, 24)
-};
+    SPRITE_UV(388, 67, 20, 24),  SPRITE_UV(408, 67, 20, 24),  SPRITE_UV(428, 67, 20, 24),  SPRITE_UV(448, 67, 20, 24),
+    SPRITE_UV(468, 67, 20, 24),  SPRITE_UV(488, 67, 20, 24),  SPRITE_UV(388, 91, 20, 24),  SPRITE_UV(408, 91, 20, 24),
+    SPRITE_UV(428, 91, 20, 24),  SPRITE_UV(448, 91, 20, 24),  SPRITE_UV(468, 91, 20, 24),  SPRITE_UV(488, 91, 20, 24),
+    SPRITE_UV(388, 115, 20, 24), SPRITE_UV(408, 115, 20, 24), SPRITE_UV(428, 115, 20, 24), SPRITE_UV(388, 139, 20, 24),
+    SPRITE_UV(408, 139, 20, 24), SPRITE_UV(428, 139, 20, 24), SPRITE_UV(448, 139, 20, 24), SPRITE_UV(468, 139, 20, 24),
+    SPRITE_UV(488, 139, 20, 24), SPRITE_UV(388, 163, 20, 24), SPRITE_UV(408, 163, 20, 24), SPRITE_UV(428, 163, 20, 24),
+    SPRITE_UV(448, 163, 20, 24), SPRITE_UV(468, 163, 20, 24), SPRITE_UV(488, 163, 20, 24), SPRITE_UV(388, 187, 20, 24),
+    SPRITE_UV(428, 187, 20, 24), SPRITE_UV(408, 187, 20, 24), SPRITE_UV(448, 187, 20, 24), SPRITE_UV(484, 187, 16, 16),
+    SPRITE_UV(468, 187, 16, 16), SPRITE_UV(388, 211, 20, 24), SPRITE_UV(256, 162, 20, 24), SPRITE_UV(276, 162, 20, 24),
+    SPRITE_UV(296, 162, 20, 24), SPRITE_UV(316, 162, 20, 24), SPRITE_UV(336, 162, 20, 24), SPRITE_UV(356, 162, 20, 24),
+    SPRITE_UV(276, 186, 20, 24), SPRITE_UV(296, 186, 20, 24), SPRITE_UV(256, 186, 20, 24), SPRITE_UV(209, 232, 32, 24),
+    SPRITE_UV(448, 115, 20, 24), SPRITE_UV(388, 67, 20, 24),  SPRITE_UV(408, 67, 20, 24)};
 
 static const SpriteUv face_puti_uv[10] = {
-    SPRITE_UV(896, 0, 20, 24),
-    SPRITE_UV(916, 0, 20, 24),
-    SPRITE_UV(936, 0, 20, 24),
-    SPRITE_UV(956, 0, 20, 24),
-    SPRITE_UV(896, 24, 20, 24),
-    SPRITE_UV(916, 24, 20, 24),
-    SPRITE_UV(936, 24, 20, 24),
-    SPRITE_UV(976, 24, 20, 24),
-    SPRITE_UV(976, 0, 20, 24),
-    SPRITE_UV(996, 0, 20, 24)
-};
+    SPRITE_UV(896, 0, 20, 24),  SPRITE_UV(916, 0, 20, 24),  SPRITE_UV(936, 0, 20, 24),  SPRITE_UV(956, 0, 20, 24),
+    SPRITE_UV(896, 24, 20, 24), SPRITE_UV(916, 24, 20, 24), SPRITE_UV(936, 24, 20, 24), SPRITE_UV(976, 24, 20, 24),
+    SPRITE_UV(976, 0, 20, 24),  SPRITE_UV(996, 0, 20, 24)};
 
 static const SpriteUv tag_uv[52] = {
-    SPRITE_UV(253, 0, 10, 16),
-    SPRITE_UV(263, 0, 10, 16),
-    SPRITE_UV(273, 0, 10, 16),
-    SPRITE_UV(283, 0, 10, 16),
-    SPRITE_UV(293, 0, 9, 16),
-    SPRITE_UV(302, 0, 9, 16),
-    SPRITE_UV(311, 0, 10, 16),
-    SPRITE_UV(321, 0, 10, 16),
-    SPRITE_UV(331, 0, 6, 16),
-    SPRITE_UV(337, 0, 8, 16),
-    SPRITE_UV(345, 0, 10, 16),
-    SPRITE_UV(355, 0, 9, 16),
-    SPRITE_UV(364, 0, 13, 16),
-    SPRITE_UV(377, 0, 12, 16),
-    SPRITE_UV(389, 0, 10, 16),
-    SPRITE_UV(399, 0, 9, 16),
-    SPRITE_UV(408, 0, 10, 16),
-    SPRITE_UV(418, 0, 10, 16),
-    SPRITE_UV(428, 0, 10, 16),
-    SPRITE_UV(438, 0, 10, 16),
-    SPRITE_UV(448, 0, 10, 16),
-    SPRITE_UV(458, 0, 10, 16),
-    SPRITE_UV(468, 0, 13, 16),
-    SPRITE_UV(481, 0, 10, 16),
-    SPRITE_UV(491, 0, 10, 16),
-    SPRITE_UV(501, 0, 11, 16),
-    SPRITE_UV(253, 16, 8, 11),
-    SPRITE_UV(261, 16, 8, 11),
-    SPRITE_UV(269, 16, 8, 11),
-    SPRITE_UV(277, 16, 8, 11),
-    SPRITE_UV(285, 16, 7, 11),
-    SPRITE_UV(292, 16, 7, 11),
-    SPRITE_UV(299, 16, 8, 11),
-    SPRITE_UV(307, 16, 8, 11),
-    SPRITE_UV(315, 16, 5, 11),
-    SPRITE_UV(320, 16, 6, 11),
-    SPRITE_UV(326, 16, 8, 11),
-    SPRITE_UV(334, 16, 7, 11),
-    SPRITE_UV(341, 16, 10, 11),
-    SPRITE_UV(351, 16, 9, 11),
-    SPRITE_UV(360, 16, 8, 11),
-    SPRITE_UV(368, 16, 8, 11),
-    SPRITE_UV(376, 16, 8, 11),
-    SPRITE_UV(384, 16, 8, 11),
-    SPRITE_UV(392, 16, 8, 11),
-    SPRITE_UV(400, 16, 7, 11),
-    SPRITE_UV(407, 16, 8, 11),
-    SPRITE_UV(415, 16, 9, 11),
-    SPRITE_UV(424, 16, 11, 11),
-    SPRITE_UV(435, 16, 9, 11),
-    SPRITE_UV(444, 16, 8, 11),
-    SPRITE_UV(452, 16, 8, 11)
-};
+    SPRITE_UV(253, 0, 10, 16),  SPRITE_UV(263, 0, 10, 16), SPRITE_UV(273, 0, 10, 16),  SPRITE_UV(283, 0, 10, 16),
+    SPRITE_UV(293, 0, 9, 16),   SPRITE_UV(302, 0, 9, 16),  SPRITE_UV(311, 0, 10, 16),  SPRITE_UV(321, 0, 10, 16),
+    SPRITE_UV(331, 0, 6, 16),   SPRITE_UV(337, 0, 8, 16),  SPRITE_UV(345, 0, 10, 16),  SPRITE_UV(355, 0, 9, 16),
+    SPRITE_UV(364, 0, 13, 16),  SPRITE_UV(377, 0, 12, 16), SPRITE_UV(389, 0, 10, 16),  SPRITE_UV(399, 0, 9, 16),
+    SPRITE_UV(408, 0, 10, 16),  SPRITE_UV(418, 0, 10, 16), SPRITE_UV(428, 0, 10, 16),  SPRITE_UV(438, 0, 10, 16),
+    SPRITE_UV(448, 0, 10, 16),  SPRITE_UV(458, 0, 10, 16), SPRITE_UV(468, 0, 13, 16),  SPRITE_UV(481, 0, 10, 16),
+    SPRITE_UV(491, 0, 10, 16),  SPRITE_UV(501, 0, 11, 16), SPRITE_UV(253, 16, 8, 11),  SPRITE_UV(261, 16, 8, 11),
+    SPRITE_UV(269, 16, 8, 11),  SPRITE_UV(277, 16, 8, 11), SPRITE_UV(285, 16, 7, 11),  SPRITE_UV(292, 16, 7, 11),
+    SPRITE_UV(299, 16, 8, 11),  SPRITE_UV(307, 16, 8, 11), SPRITE_UV(315, 16, 5, 11),  SPRITE_UV(320, 16, 6, 11),
+    SPRITE_UV(326, 16, 8, 11),  SPRITE_UV(334, 16, 7, 11), SPRITE_UV(341, 16, 10, 11), SPRITE_UV(351, 16, 9, 11),
+    SPRITE_UV(360, 16, 8, 11),  SPRITE_UV(368, 16, 8, 11), SPRITE_UV(376, 16, 8, 11),  SPRITE_UV(384, 16, 8, 11),
+    SPRITE_UV(392, 16, 8, 11),  SPRITE_UV(400, 16, 7, 11), SPRITE_UV(407, 16, 8, 11),  SPRITE_UV(415, 16, 9, 11),
+    SPRITE_UV(424, 16, 11, 11), SPRITE_UV(435, 16, 9, 11), SPRITE_UV(444, 16, 8, 11),  SPRITE_UV(452, 16, 8, 11)};
 
 static const SpriteUv win_uv[12] = {
-    SPRITE_UV(141, 141, 3, 3),
-    SPRITE_UV(0, 141, 128, 3),
-    SPRITE_UV(144, 141, 3, 3),
-    SPRITE_UV(141, 0, 3, 128),
-    SPRITE_UV(144, 0, 3, 128),
-    SPRITE_UV(141, 144, 3, 3),
-    SPRITE_UV(0, 144, 128, 3),
-    SPRITE_UV(144, 144, 3, 3),
-    SPRITE_UV(0, 0, 128, 128),
-    SPRITE_UV(154, 208, 44, 19),
-    SPRITE_UV(316, 187, 20, 24),
-    SPRITE_UV(512, 186, 165, 24)
-};
+    SPRITE_UV(141, 141, 3, 3), SPRITE_UV(0, 141, 128, 3),   SPRITE_UV(144, 141, 3, 3),   SPRITE_UV(141, 0, 3, 128),
+    SPRITE_UV(144, 0, 3, 128), SPRITE_UV(141, 144, 3, 3),   SPRITE_UV(0, 144, 128, 3),   SPRITE_UV(144, 144, 3, 3),
+    SPRITE_UV(0, 0, 128, 128), SPRITE_UV(154, 208, 44, 19), SPRITE_UV(316, 187, 20, 24), SPRITE_UV(512, 186, 165, 24)};
 
 static const SpriteUv num_uv[10] = {
-    SPRITE_UV(88, 227, 11, 16),
-    SPRITE_UV(88, 243, 10, 13),
-    SPRITE_UV(199, 227, 8, 16),
-    SPRITE_UV(200, 243, 7, 13),
-    SPRITE_UV(188, 243, 10, 13),
-    SPRITE_UV(88, 211, 11, 16),
-    SPRITE_UV(99, 211, 11, 16),
-    SPRITE_UV(121, 211, 11, 16),
-    SPRITE_UV(132, 211, 11, 16),
-    SPRITE_UV(143, 211, 4, 4)
-};
+    SPRITE_UV(88, 227, 11, 16),  SPRITE_UV(88, 243, 10, 13), SPRITE_UV(199, 227, 8, 16), SPRITE_UV(200, 243, 7, 13),
+    SPRITE_UV(188, 243, 10, 13), SPRITE_UV(88, 211, 11, 16), SPRITE_UV(99, 211, 11, 16), SPRITE_UV(121, 211, 11, 16),
+    SPRITE_UV(132, 211, 11, 16), SPRITE_UV(143, 211, 4, 4)};
 
 static const SpriteUv pad2_uv[22] = {
-    SPRITE_UV(256, 67, 22, 24),
-    SPRITE_UV(278, 67, 22, 24),
-    SPRITE_UV(300, 67, 22, 24),
-    SPRITE_UV(322, 67, 22, 24),
-    SPRITE_UV(344, 67, 22, 24),
-    SPRITE_UV(366, 67, 22, 24),
-    SPRITE_UV(256, 91, 22, 24),
-    SPRITE_UV(278, 91, 22, 24),
-    SPRITE_UV(300, 91, 22, 24),
-    SPRITE_UV(322, 91, 22, 24),
-    SPRITE_UV(344, 91, 22, 24),
-    SPRITE_UV(366, 91, 22, 24),
-    SPRITE_UV(256, 115, 22, 24),
-    SPRITE_UV(278, 115, 22, 24),
-    SPRITE_UV(300, 115, 22, 24),
-    SPRITE_UV(322, 115, 22, 24),
-    SPRITE_UV(344, 115, 22, 24),
-    SPRITE_UV(366, 115, 22, 24),
-    SPRITE_UV(256, 139, 22, 24),
-    SPRITE_UV(278, 139, 22, 24),
-    SPRITE_UV(300, 139, 22, 24),
-    SPRITE_UV(322, 139, 22, 24)
-};
+    SPRITE_UV(256, 67, 22, 24),  SPRITE_UV(278, 67, 22, 24),  SPRITE_UV(300, 67, 22, 24),  SPRITE_UV(322, 67, 22, 24),
+    SPRITE_UV(344, 67, 22, 24),  SPRITE_UV(366, 67, 22, 24),  SPRITE_UV(256, 91, 22, 24),  SPRITE_UV(278, 91, 22, 24),
+    SPRITE_UV(300, 91, 22, 24),  SPRITE_UV(322, 91, 22, 24),  SPRITE_UV(344, 91, 22, 24),  SPRITE_UV(366, 91, 22, 24),
+    SPRITE_UV(256, 115, 22, 24), SPRITE_UV(278, 115, 22, 24), SPRITE_UV(300, 115, 22, 24), SPRITE_UV(322, 115, 22, 24),
+    SPRITE_UV(344, 115, 22, 24), SPRITE_UV(366, 115, 22, 24), SPRITE_UV(256, 139, 22, 24), SPRITE_UV(278, 139, 22, 24),
+    SPRITE_UV(300, 139, 22, 24), SPRITE_UV(322, 139, 22, 24)};
 
 static const SpriteUv face_agws_uv[14] = {
-    SPRITE_UV(768, 93, 63, 48),
-    SPRITE_UV(832, 93, 63, 48),
-    SPRITE_UV(896, 93, 63, 48),
-    SPRITE_UV(960, 93, 63, 48),
-    SPRITE_UV(768, 141, 63, 48),
-    SPRITE_UV(832, 141, 63, 48),
-    SPRITE_UV(896, 141, 63, 48),
-    SPRITE_UV(960, 141, 63, 48),
-    SPRITE_UV(768, 93, 63, 32),
-    SPRITE_UV(832, 93, 63, 32),
-    SPRITE_UV(896, 93, 63, 32),
-    SPRITE_UV(960, 93, 63, 32),
-    SPRITE_UV(768, 141, 63, 32),
-    SPRITE_UV(832, 141, 63, 32)
-};
+    SPRITE_UV(768, 93, 63, 48),  SPRITE_UV(832, 93, 63, 48),  SPRITE_UV(896, 93, 63, 48),  SPRITE_UV(960, 93, 63, 48),
+    SPRITE_UV(768, 141, 63, 48), SPRITE_UV(832, 141, 63, 48), SPRITE_UV(896, 141, 63, 48), SPRITE_UV(960, 141, 63, 48),
+    SPRITE_UV(768, 93, 63, 32),  SPRITE_UV(832, 93, 63, 32),  SPRITE_UV(896, 93, 63, 32),  SPRITE_UV(960, 93, 63, 32),
+    SPRITE_UV(768, 141, 63, 32), SPRITE_UV(832, 141, 63, 32)};
 
-static const SpriteUv others2_uv[3] = {
-    SPRITE_UV(0, 208, 384, 48),
-    SPRITE_UV(0, 201, 500, 7),
-    SPRITE_UV(230, 56, 10, 72)
-};
+static const SpriteUv others2_uv[3] = {SPRITE_UV(0, 208, 384, 48), SPRITE_UV(0, 201, 500, 7),
+                                       SPRITE_UV(230, 56, 10, 72)};
 
-static const SpriteUv face00_uv[2] = {
-    SPRITE_UV(512, 0, 64, 93),
-    SPRITE_UV(576, 0, 64, 93)
-};
+static const SpriteUv face00_uv[2] = {SPRITE_UV(512, 0, 64, 93), SPRITE_UV(576, 0, 64, 93)};
 
-static const SpriteUv face01_uv[2] = {
-    SPRITE_UV(640, 0, 64, 93),
-    SPRITE_UV(704, 0, 64, 93)
-};
+static const SpriteUv face01_uv[2] = {SPRITE_UV(640, 0, 64, 93), SPRITE_UV(704, 0, 64, 93)};
 
-static const SpriteUv face02_uv[2] = {
-    SPRITE_UV(512, 93, 64, 93),
-    SPRITE_UV(576, 93, 64, 93)
-};
+static const SpriteUv face02_uv[2] = {SPRITE_UV(512, 93, 64, 93), SPRITE_UV(576, 93, 64, 93)};
 
-static const SpriteUv face03_uv[2] = {
-    SPRITE_UV(640, 93, 64, 93),
-    SPRITE_UV(704, 93, 64, 93)
-};
+static const SpriteUv face03_uv[2] = {SPRITE_UV(640, 93, 64, 93), SPRITE_UV(704, 93, 64, 93)};
 
-static const SpriteUv face04_uv[2] = {
-    SPRITE_UV(768, 0, 64, 93),
-    SPRITE_UV(832, 0, 64, 93)
-};
+static const SpriteUv face04_uv[2] = {SPRITE_UV(768, 0, 64, 93), SPRITE_UV(832, 0, 64, 93)};
 
-static const SpriteUv ether_uv[5] = {
-    SPRITE_UV(0, 0, 38, 48),
-    SPRITE_UV(38, 0, 38, 48),
-    SPRITE_UV(76, 0, 38, 48),
-    SPRITE_UV(160, 0, 13, 16),
-    SPRITE_UV(114, 0, 46, 56)
-};
+static const SpriteUv ether_uv[5] = {SPRITE_UV(0, 0, 38, 48), SPRITE_UV(38, 0, 38, 48), SPRITE_UV(76, 0, 38, 48),
+                                     SPRITE_UV(160, 0, 13, 16), SPRITE_UV(114, 0, 46, 56)};
 
 static const SpriteUv seg_uv[24] = {
-    SPRITE_UV(0, 48, 72, 58),
-    SPRITE_UV(0, 106, 72, 58),
-    SPRITE_UV(72, 56, 46, 57),
-    SPRITE_UV(160, 16, 10, 22),
-    SPRITE_UV(173, 0, 28, 25),
-    SPRITE_UV(221, 0, 20, 24),
-    SPRITE_UV(201, 0, 20, 24),
-    SPRITE_UV(72, 56, 46, 57),
-    SPRITE_UV(118, 56, 42, 53),
-    SPRITE_UV(160, 56, 18, 61),
-    SPRITE_UV(178, 56, 14, 57),
-    SPRITE_UV(192, 56, 21, 72),
-    SPRITE_UV(213, 56, 17, 68),
-    SPRITE_UV(72, 113, 34, 34),
-    SPRITE_UV(106, 113, 30, 30),
-    SPRITE_UV(0, 183, 47, 9),
-    SPRITE_UV(47, 183, 47, 9),
-    SPRITE_UV(94, 183, 43, 9),
-    SPRITE_UV(0, 192, 47, 9),
-    SPRITE_UV(47, 192, 47, 9),
-    SPRITE_UV(94, 192, 43, 9),
-    SPRITE_UV(256, 0, 88, 169),
-    SPRITE_UV(512, 0, 240, 48),
-    SPRITE_UV(512, 48, 240, 24)
-};
+    SPRITE_UV(0, 48, 72, 58),   SPRITE_UV(0, 106, 72, 58),  SPRITE_UV(72, 56, 46, 57),   SPRITE_UV(160, 16, 10, 22),
+    SPRITE_UV(173, 0, 28, 25),  SPRITE_UV(221, 0, 20, 24),  SPRITE_UV(201, 0, 20, 24),   SPRITE_UV(72, 56, 46, 57),
+    SPRITE_UV(118, 56, 42, 53), SPRITE_UV(160, 56, 18, 61), SPRITE_UV(178, 56, 14, 57),  SPRITE_UV(192, 56, 21, 72),
+    SPRITE_UV(213, 56, 17, 68), SPRITE_UV(72, 113, 34, 34), SPRITE_UV(106, 113, 30, 30), SPRITE_UV(0, 183, 47, 9),
+    SPRITE_UV(47, 183, 47, 9),  SPRITE_UV(94, 183, 43, 9),  SPRITE_UV(0, 192, 47, 9),    SPRITE_UV(47, 192, 47, 9),
+    SPRITE_UV(94, 192, 43, 9),  SPRITE_UV(256, 0, 88, 169), SPRITE_UV(512, 0, 240, 48),  SPRITE_UV(512, 48, 240, 24)};
 
 static const SpriteUv umn_uv[12] = {
-    SPRITE_UV(0, 0, 102, 128),
-    SPRITE_UV(102, 0, 102, 128),
-    SPRITE_UV(0, 128, 102, 128),
-    SPRITE_UV(102, 128, 102, 128),
-    SPRITE_UV(256, 48, 20, 24),
-    SPRITE_UV(276, 48, 20, 24),
-    SPRITE_UV(296, 48, 20, 24),
-    SPRITE_UV(316, 48, 20, 24),
-    SPRITE_UV(256, 0, 38, 48),
-    SPRITE_UV(294, 0, 38, 48),
-    SPRITE_UV(332, 0, 38, 48),
-    SPRITE_UV(512, 0, 511, 96)
-};
+    SPRITE_UV(0, 0, 102, 128),  SPRITE_UV(102, 0, 102, 128), SPRITE_UV(0, 128, 102, 128), SPRITE_UV(102, 128, 102, 128),
+    SPRITE_UV(256, 48, 20, 24), SPRITE_UV(276, 48, 20, 24),  SPRITE_UV(296, 48, 20, 24),  SPRITE_UV(316, 48, 20, 24),
+    SPRITE_UV(256, 0, 38, 48),  SPRITE_UV(294, 0, 38, 48),   SPRITE_UV(332, 0, 38, 48),   SPRITE_UV(512, 0, 511, 96)};
 
 static const SpriteUv btl_msg_uv[23] = {
-    SPRITE_UV(256, 47, 22, 24),
-    SPRITE_UV(278, 47, 22, 24),
-    SPRITE_UV(300, 47, 22, 24),
-    SPRITE_UV(322, 47, 22, 24),
-    SPRITE_UV(344, 47, 22, 24),
-    SPRITE_UV(256, 71, 22, 24),
-    SPRITE_UV(278, 71, 22, 24),
-    SPRITE_UV(300, 71, 22, 24),
-    SPRITE_UV(322, 71, 22, 24),
-    SPRITE_UV(344, 71, 22, 24),
-    SPRITE_UV(366, 71, 22, 24),
-    SPRITE_UV(256, 95, 22, 24),
-    SPRITE_UV(278, 95, 22, 24),
-    SPRITE_UV(300, 95, 22, 24),
-    SPRITE_UV(322, 95, 22, 24),
-    SPRITE_UV(344, 95, 22, 24),
-    SPRITE_UV(366, 95, 22, 24),
-    SPRITE_UV(256, 119, 22, 24),
-    SPRITE_UV(278, 119, 22, 24),
-    SPRITE_UV(300, 119, 22, 24),
-    SPRITE_UV(322, 119, 22, 24),
-    SPRITE_UV(344, 119, 22, 24),
-    SPRITE_UV(366, 119, 22, 24)
-};
+    SPRITE_UV(256, 47, 22, 24),  SPRITE_UV(278, 47, 22, 24),  SPRITE_UV(300, 47, 22, 24),  SPRITE_UV(322, 47, 22, 24),
+    SPRITE_UV(344, 47, 22, 24),  SPRITE_UV(256, 71, 22, 24),  SPRITE_UV(278, 71, 22, 24),  SPRITE_UV(300, 71, 22, 24),
+    SPRITE_UV(322, 71, 22, 24),  SPRITE_UV(344, 71, 22, 24),  SPRITE_UV(366, 71, 22, 24),  SPRITE_UV(256, 95, 22, 24),
+    SPRITE_UV(278, 95, 22, 24),  SPRITE_UV(300, 95, 22, 24),  SPRITE_UV(322, 95, 22, 24),  SPRITE_UV(344, 95, 22, 24),
+    SPRITE_UV(366, 95, 22, 24),  SPRITE_UV(256, 119, 22, 24), SPRITE_UV(278, 119, 22, 24), SPRITE_UV(300, 119, 22, 24),
+    SPRITE_UV(322, 119, 22, 24), SPRITE_UV(344, 119, 22, 24), SPRITE_UV(366, 119, 22, 24)};
 
 static const SpriteUv btl_msg_uv2[8] = {
-    SPRITE_UV(353, 143, 22, 24),
-    SPRITE_UV(375, 143, 22, 24),
-    SPRITE_UV(397, 143, 22, 24),
-    SPRITE_UV(419, 143, 22, 24),
-    SPRITE_UV(281, 143, 18, 46),
-    SPRITE_UV(299, 143, 18, 46),
-    SPRITE_UV(317, 143, 18, 46),
-    SPRITE_UV(335, 143, 18, 46)
-};
+    SPRITE_UV(353, 143, 22, 24), SPRITE_UV(375, 143, 22, 24), SPRITE_UV(397, 143, 22, 24), SPRITE_UV(419, 143, 22, 24),
+    SPRITE_UV(281, 143, 18, 46), SPRITE_UV(299, 143, 18, 46), SPRITE_UV(317, 143, 18, 46), SPRITE_UV(335, 143, 18, 46)};
 
-static const SpriteUv btl_msg_uv3[6] = {
-    SPRITE_UV(160, 0, 20, 24),
-    SPRITE_UV(180, 0, 20, 24),
-    SPRITE_UV(200, 0, 20, 24),
-    SPRITE_UV(160, 24, 9, 10),
-    SPRITE_UV(169, 24, 13, 10),
-    SPRITE_UV(182, 24, 11, 10)
-};
+static const SpriteUv btl_msg_uv3[6] = {SPRITE_UV(160, 0, 20, 24),  SPRITE_UV(180, 0, 20, 24),
+                                        SPRITE_UV(200, 0, 20, 24),  SPRITE_UV(160, 24, 9, 10),
+                                        SPRITE_UV(169, 24, 13, 10), SPRITE_UV(182, 24, 11, 10)};
 
-static const SpriteUv umn2_uv[4] = {
-    SPRITE_UV(370, 0, 38, 40),
-    SPRITE_UV(408, 0, 40, 40),
-    SPRITE_UV(370, 40, 38, 40),
-    SPRITE_UV(408, 40, 38, 40)
-};
+static const SpriteUv umn2_uv[4] = {SPRITE_UV(370, 0, 38, 40), SPRITE_UV(408, 0, 40, 40), SPRITE_UV(370, 40, 38, 40),
+                                    SPRITE_UV(408, 40, 38, 40)};
 
-static const SpriteUv umn3_uv[4] = {
-    SPRITE_UV(448, 0, 22, 26),
-    SPRITE_UV(470, 0, 22, 26),
-    SPRITE_UV(448, 26, 22, 26),
-    SPRITE_UV(470, 26, 22, 26)
-};
+static const SpriteUv umn3_uv[4] = {SPRITE_UV(448, 0, 22, 26), SPRITE_UV(470, 0, 22, 26), SPRITE_UV(448, 26, 22, 26),
+                                    SPRITE_UV(470, 26, 22, 26)};
 
-static const SpriteUv name_uv[1] = {
-    SPRITE_UV(256, 210, 105, 24)
-};
+static const SpriteUv name_uv[1] = {SPRITE_UV(256, 210, 105, 24)};
 
-static const SpriteUv thumnail_uv[1] = {
-    SPRITE_UV(0, 0, 128, 112)
-};
+static const SpriteUv thumnail_uv[1] = {SPRITE_UV(0, 0, 128, 112)};
 
 static UvClutEntry uv_clut[26] = {
-    { cur_uv, 0x000FDE00 },
-    { others_uv, 0x000FDE00 },
-    { pad_uv, 0x000FDE00 },
-    { icom_uv, 0x000FDF00 },
-    { face_puti_uv, 0x000FEF00 },
-    { tag_uv, 0x000FDB00 },
-    { win_uv, 0x000FDE00 },
-    { num_uv, 0x000FDB00 },
-    { pad2_uv, 0x000FDF00 },
-    { face_agws_uv, 0x000FEE00 },
-    { name_uv, 0x000FDB00 },
-    { others2_uv, 0x000FDF00 },
-    { face00_uv, 0x000FE300 },
-    { face01_uv, 0x000FE600 },
-    { face02_uv, 0x000FE700 },
-    { face03_uv, 0x000FEA00 },
-    { face04_uv, 0x000FEB00 },
-    { thumnail_uv, 0 },
-    { ether_uv, 0x000FDE00 },
-    { seg_uv, 0x000FDB00 },
-    { umn_uv, 0x000FDE00 },
-    { btl_msg_uv, 0x000FDA00 },
-    { btl_msg_uv2, 0x000FD700 },
-    { btl_msg_uv3, 0x000FD600 },
-    { umn2_uv, 0x000FDF00 },
-    { umn3_uv, 0x000FDB00 },
+    {cur_uv, 0x000FDE00},       {others_uv, 0x000FDE00},    {pad_uv, 0x000FDE00},      {icom_uv, 0x000FDF00},
+    {face_puti_uv, 0x000FEF00}, {tag_uv, 0x000FDB00},       {win_uv, 0x000FDE00},      {num_uv, 0x000FDB00},
+    {pad2_uv, 0x000FDF00},      {face_agws_uv, 0x000FEE00}, {name_uv, 0x000FDB00},     {others2_uv, 0x000FDF00},
+    {face00_uv, 0x000FE300},    {face01_uv, 0x000FE600},    {face02_uv, 0x000FE700},   {face03_uv, 0x000FEA00},
+    {face04_uv, 0x000FEB00},    {thumnail_uv, 0},           {ether_uv, 0x000FDE00},    {seg_uv, 0x000FDB00},
+    {umn_uv, 0x000FDE00},       {btl_msg_uv, 0x000FDA00},   {btl_msg_uv2, 0x000FD700}, {btl_msg_uv3, 0x000FD600},
+    {umn2_uv, 0x000FDF00},      {umn3_uv, 0x000FDB00},
 };
 
 /* 511 callback entries plus one terminal entry. */
@@ -747,7 +474,8 @@ static PrintFuncEntry PrintFunc[PRINT_FUNC_MAX + 1];
 
 static PrintFuncEntry *pPrintFuncTop;
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static u64 ePrintEnv_0[12];
 
 static u64 ThumImageEnv_1[12];
@@ -769,21 +497,18 @@ static u64 JpegEnv11_10[20];
 
 #endif
 
-int ePrintWHGet(void)
-{
+int ePrintWHGet(void) {
     return 0;
 }
 
-void endPrintInit(void)
-{
+void endPrintInit(void) {
     pPrintFuncTop = PrintFunc;
     PrintFunc[0].func = NULL;
     eMessageSpriteReset();
 }
 
 /* Sends each window texture of the directory at WindowTexAddrGet(0) to packet: a GS state block, then the data. */
-void endPrintWinTexLoad(XglPacket *packet)
-{
+void endPrintWinTexLoad(XglPacket *packet) {
     int i;
     WindowTexDirectory *directory;
     WindowTexEntry *entry;
@@ -796,8 +521,7 @@ void endPrintWinTexLoad(XglPacket *packet)
     for (; i < directory->entryCount; i++, entry++) {
         image = entry->widthAndBufferFormat;
         width = image & 0xFFFF;
-        ePrintEnv_0[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) |
-                         ((u64)(image >> 16) << 48);
+        ePrintEnv_0[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(image >> 16) << 48);
         ePrintEnv_0[8] = width | ((u64)entry->height << 32);
         sceVif1PkCnt(packet, 0);
         sceVif1PkAddDataN(packet, ePrintEnv_0, 24);
@@ -806,8 +530,7 @@ void endPrintWinTexLoad(XglPacket *packet)
 }
 
 /* Runs every queued print callback, then resets the queue and the message sprites. */
-static void PrintFlush(FontDrawCursor *context)
-{
+static void PrintFlush(FontDrawCursor *context) {
     PrintFuncEntry *cursor;
     void (*func)(FontDrawCursor *context, int param);
     int param;
@@ -828,8 +551,7 @@ static void PrintFlush(FontDrawCursor *context)
 }
 
 /* Appends a deferred print callback and its parameter to the queue; resets the queue when it overflows. */
-void endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), int param)
-{
+void endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), int param) {
     PrintFuncEntry *entry;
 
     entry = pPrintFuncTop;
@@ -845,8 +567,7 @@ void endPrintExtFuncPack(void (*func)(FontDrawCursor *context, int param), int p
 }
 
 /* Emits the GS state packet (texture, alpha, clamp and test) for a print; bit 0 of flag selects the CLUT texture. */
-static void endPrintInfoSet(FontDrawCursor *context, int clut, int flag)
-{
+static void endPrintInfoSet(FontDrawCursor *context, int clut, int flag) {
     u64 *command;
     int count;
     unsigned short useClut;
@@ -883,8 +604,7 @@ static void endPrintInfoSet(FontDrawCursor *context, int clut, int flag)
 }
 
 /* Fills the size, color and/or cell fields of a sprite, as selected by flags. */
-void endSpriteSet(PrintSpriteInfo *sprite, int flags)
-{
+void endSpriteSet(PrintSpriteInfo *sprite, int flags) {
     unsigned int entry;
     const SpriteUv *table;
 
@@ -903,8 +623,7 @@ void endSpriteSet(PrintSpriteInfo *sprite, int flags)
 }
 
 /* Emits one textured sprite's GIF packet from its uv cell, position, size and depth. */
-static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite)
-{
+static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite) {
     int *words;
     const SpriteUv *table;
     int uvLeft;
@@ -952,8 +671,7 @@ static void subPrintSprite(FontDrawCursor *context, PrintSpriteInfo *sprite)
 }
 
 /* The high byte of the packed UV word selects the CLUT on little-endian EE. */
-static void PrintSprite00(FontDrawCursor *context, PrintSpriteInfo *sprite)
-{
+static void PrintSprite00(FontDrawCursor *context, PrintSpriteInfo *sprite) {
     endPrintInfoSet(context, uv_clut[((const unsigned char *)&sprite->uv)[1]].clut, 1);
     subPrintSprite(context, sprite);
 }
@@ -962,8 +680,7 @@ static void PrintSprite00(FontDrawCursor *context, PrintSpriteInfo *sprite)
  * Emits a textured quad from four vertices. In origin-and-size mode the far
  * corners are derived first; both modes then convert positions to GS coordinates.
  */
-static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite)
-{
+static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite) {
     int cornerU[4];
     int cornerV[4];
     const SpriteUv *table;
@@ -994,8 +711,8 @@ static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite)
         useDefaultColor = sprite->flags & QUAD_FLAG_DEFAULT_COLOR;
         if (useDefaultColor) {
             for (i = 0; i < 4; i++) {
-                sprite->colors[i].red = sprite->colors[i].green =
-                    sprite->colors[i].blue = sprite->colors[i].alpha = END_PRINT_COLOR_NEUTRAL;
+                sprite->colors[i].red = sprite->colors[i].green = sprite->colors[i].blue = sprite->colors[i].alpha =
+                    END_PRINT_COLOR_NEUTRAL;
             }
         }
         for (i = 0; i < 4; i++) {
@@ -1040,8 +757,7 @@ static void PrintSprite01(FontDrawCursor *context, PrintSpriteQuad *sprite)
 }
 
 /* Draws one point primitive at the point's position, with its color and depth. */
-static void PrintPoint(FontDrawCursor *context, PrintPointInfo *point)
-{
+static void PrintPoint(FontDrawCursor *context, PrintPointInfo *point) {
     int *words;
     int tagHigh;
     int tagLow;
@@ -1068,8 +784,7 @@ static void PrintPoint(FontDrawCursor *context, PrintPointInfo *point)
 }
 
 /* Emits a line strip starting at line and ending at the first point whose depth is 0. */
-static void subPrintLine(FontDrawCursor *context, PrintPointInfo *line)
-{
+static void subPrintLine(FontDrawCursor *context, PrintPointInfo *line) {
     int *words;
     PrintPointInfo *point;
     PrintPointInfo *scan;
@@ -1110,15 +825,13 @@ static void subPrintLine(FontDrawCursor *context, PrintPointInfo *line)
 }
 
 /* Deferred print callbacks receive their descriptor address in an int slot. */
-static void PrintLine(FontDrawCursor *context, int lineAddress)
-{
+static void PrintLine(FontDrawCursor *context, int lineAddress) {
     endPrintInfoSet(context, 0, 0);
     subPrintLine(context, (PrintPointInfo *)lineAddress);
 }
 
 /* Emits a line strip through the points from line while their terminator is nonzero. */
-static void PrintLine2(FontDrawCursor *context, PrintLinePoint *line)
-{
+static void PrintLine2(FontDrawCursor *context, PrintLinePoint *line) {
     int *words;
     PrintLinePoint *point;
     PrintLinePoint *scan;
@@ -1160,8 +873,7 @@ static void PrintLine2(FontDrawCursor *context, PrintLinePoint *line)
 }
 
 /* Sends a tristrip ribbon through the scratchpad packet; the points run until the first with depth 0. */
-void endPrintDirectRibbon(PrintPointInfo *ribbon)
-{
+void endPrintDirectRibbon(PrintPointInfo *ribbon) {
     XglPacket *packet;
     u64 *header;
     int *words;
@@ -1216,8 +928,7 @@ void endPrintDirectRibbon(PrintPointInfo *ribbon)
 }
 
 /* Emits a tristrip ribbon GIF packet from ribbon through the first point whose depth is 0. */
-static void subPrintRibbon(FontDrawCursor *context, PrintPointInfo *ribbon)
-{
+static void subPrintRibbon(FontDrawCursor *context, PrintPointInfo *ribbon) {
     int *words;
     PrintPointInfo *point;
     PrintPointInfo *scan;
@@ -1257,8 +968,7 @@ static void subPrintRibbon(FontDrawCursor *context, PrintPointInfo *ribbon)
     sceVif1PkAddDirectDataN(context->packet, context->work.qwords, qwords);
 }
 
-static void PrintRibbon(FontDrawCursor *context, int ribbonAddress)
-{
+static void PrintRibbon(FontDrawCursor *context, int ribbonAddress) {
     endPrintInfoSet(context, 0, 0);
     subPrintRibbon(context, (PrintPointInfo *)ribbonAddress);
 }
@@ -1267,8 +977,7 @@ static void PrintRibbon(FontDrawCursor *context, int ribbonAddress)
  * Draws a text tag one character sprite at a time. A leading TAG_TEXT_RIGHT_ALIGN
  * byte right-aligns the string.
  */
-static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag)
-{
+static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag) {
     PrintSpriteInfo sprite;
     unsigned char *text;
     unsigned char *start;
@@ -1374,9 +1083,9 @@ static void PrintTagFont(FontDrawCursor *context, PrintTagFontInfo *tag)
     }
 }
 
-/* Sets the GS scissor to rect clipped to the print screen; draws nothing when rect starts past the right or bottom edge. */
-static void ScissorSet(FontDrawCursor *context, PrintRect *rect)
-{
+/* Sets the GS scissor to rect clipped to the print screen; draws nothing when rect starts past the right or bottom
+ * edge. */
+static void ScissorSet(FontDrawCursor *context, PrintRect *rect) {
     u64 *scratch;
     int x;
     int y;
@@ -1414,22 +1123,19 @@ static void ScissorSet(FontDrawCursor *context, PrintRect *rect)
         }
         height -= y + height - END_PRINT_SCREEN_HEIGHT;
     }
-    scratch[2] = x | ((u64)(x + width - 1) << 16) | ((u64)y << 32) |
-                 ((u64)(y + height - 1) << 48);
+    scratch[2] = x | ((u64)(x + width - 1) << 16) | ((u64)y << 32) | ((u64)(y + height - 1) << 48);
     scratch[3] = SCE_GS_SCISSOR_1;
     sceVif1PkAddDirectDataN(context->packet, scratch, 2);
 }
 
 /* Restores the scissor to the render state's full size. */
-static void ScissorReset(FontDrawCursor *context)
-{
+static void ScissorReset(FontDrawCursor *context) {
     u64 *scratch;
 
     scratch = context->work.qwords;
     scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP | 1;
     scratch[1] = GIF_REG_AD;
-    scratch[2] = ((u64)(sRender.scissor_width - 1) << 16) |
-                 ((u64)(sRender.scissor_height - 1) << 48);
+    scratch[2] = ((u64)(sRender.scissor_width - 1) << 16) | ((u64)(sRender.scissor_height - 1) << 48);
     scratch[3] = SCE_GS_SCISSOR_1;
     sceVif1PkAddDirectDataN(context->packet, scratch, 2);
 }
@@ -1438,8 +1144,7 @@ static void ScissorReset(FontDrawCursor *context)
  * Draws a number with the digit sprites, or a leading minus sign for negative
  * values. flags pick the digit style (low nibble) and right alignment (bit 4).
  */
-static void PrintNumber(FontDrawCursor *context, PrintNumberInfo *number)
-{
+static void PrintNumber(FontDrawCursor *context, PrintNumberInfo *number) {
     PrintSpriteInfo sprite;
     int offset;
     int x;
@@ -1503,8 +1208,7 @@ static void PrintNumber(FontDrawCursor *context, PrintNumberInfo *number)
  * Draws a window frame: tiled interior strips when the frame is tall enough,
  * then the eight border pieces.
  */
-static void PrintWindow(FontDrawCursor *context, PrintFrameInfo *frame)
-{
+static void PrintWindow(FontDrawCursor *context, PrintFrameInfo *frame) {
     short left[8];
     short top[8];
     short width[8];
@@ -1647,8 +1351,7 @@ static void PrintWindow(FontDrawCursor *context, PrintFrameInfo *frame)
 }
 
 /* Draws the eight border pieces of a PrintUnsignedFrameInfo window frame. */
-static void PrintFrame(FontDrawCursor *context, int param)
-{
+static void PrintFrame(FontDrawCursor *context, int param) {
     const PrintUnsignedFrameInfo *frame;
     short left[8];
     short top[8];
@@ -1738,8 +1441,7 @@ static void PrintFrame(FontDrawCursor *context, int param)
 }
 
 /* Sends the thumbnail image reference and draws its quad at the thumbnail's position and depth. */
-static void PrintThumbnail(FontDrawCursor *context, PrintThumbnailInfo *thumbnail)
-{
+static void PrintThumbnail(FontDrawCursor *context, PrintThumbnailInfo *thumbnail) {
     int *words;
 
     sceVif1PkCloseDirectHLCode(context->packet);
@@ -1761,8 +1463,7 @@ static void PrintThumbnail(FontDrawCursor *context, PrintThumbnailInfo *thumbnai
  * Writes the GIF packet for a circle (a trifan of pointCount rim points) into
  * buffer and sends it on packet.
  */
-static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *circle)
-{
+static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *circle) {
     u64 *header;
     int *words;
     int count;
@@ -1797,8 +1498,12 @@ static void PrintCircleCore(XglPacket *packet, void *buffer, PrintCircleInfo *ci
         words[3] = circle->pointColor[3];
         words += 4;
         count++;
-        words[0] = (unsigned int)(((float)(circle->x + END_PRINT_GS_ORIGIN_X) + xglSin(angle) * (float)circle->radius) * 16.0f - 8.0f);
-        words[1] = (unsigned int)(((float)(circle->y + END_PRINT_GS_ORIGIN_Y) + xglCos(angle) * (float)circle->radius) * 16.0f - 8.0f);
+        words[0] = (unsigned int)(((float)(circle->x + END_PRINT_GS_ORIGIN_X) + xglSin(angle) * (float)circle->radius) *
+                                      16.0f -
+                                  8.0f);
+        words[1] = (unsigned int)(((float)(circle->y + END_PRINT_GS_ORIGIN_Y) + xglCos(angle) * (float)circle->radius) *
+                                      16.0f -
+                                  8.0f);
         words[2] = circle->depth;
         words[3] = 0;
         words += 4;
@@ -1822,17 +1527,15 @@ void endPrintDirectCircle(int circleAddress) {
     sceVif1PkCloseDirectHLCode(vif1Packet);
 }
 
-static void PrintCircle(FontDrawCursor *context, int circleAddress)
-{
+static void PrintCircle(FontDrawCursor *context, int circleAddress) {
     PrintCircleCore(context->packet, context->work.qwords, (PrintCircleInfo *)circleAddress);
 }
 
-static void FontTexReload(FontDrawCursor *context)
-{
+static void FontTexReload(FontDrawCursor *context) {
     u64 *scratch;
 
     scratch = context->work.qwords;
-    scratch[0] = ((u64) GIF_NREG_1 << 32) | GIF_TAG_EOP;
+    scratch[0] = ((u64)GIF_NREG_1 << 32) | GIF_TAG_EOP;
     scratch[1] = GIF_REG_AD;
     scratch[3] = SCE_GS_TEXFLUSH;
     scratch[2] = 0;
@@ -1841,8 +1544,7 @@ static void FontTexReload(FontDrawCursor *context)
 }
 
 /* Flushes the texture cache, then sends each window texture of *window to the packet. */
-static void FontTexChange(FontDrawCursor *context, WindowTexDirectory **window)
-{
+static void FontTexChange(FontDrawCursor *context, WindowTexDirectory **window) {
     u64 *scratch;
     int i;
     WindowTexDirectory *directory;
@@ -1863,8 +1565,7 @@ static void FontTexChange(FontDrawCursor *context, WindowTexDirectory **window)
     for (; i < directory->entryCount; i++, entry++) {
         image = entry->widthAndBufferFormat;
         width = image & 0xFFFF;
-        Env_3[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) |
-                   ((u64)(image >> 16) << 48);
+        Env_3[4] = ((u64)((entry->vramAddress + WINDOW_TEX_VRAM_BASE) >> 6) << 32) | ((u64)(image >> 16) << 48);
         Env_3[8] = width | ((u64)entry->height << 32);
         sceVif1PkCnt(context->packet, 0);
         sceVif1PkAddDataN(context->packet, Env_3, 24);
@@ -1875,8 +1576,7 @@ static void FontTexChange(FontDrawCursor *context, WindowTexDirectory **window)
 }
 
 /* Sets the back-buffer frame and Z state from the render state's draw_back_value. */
-static void DrawBackSet(FontDrawCursor *context)
-{
+static void DrawBackSet(FontDrawCursor *context) {
     u64 *scratch;
     unsigned int draw_back_control;
 
@@ -1895,8 +1595,7 @@ static void DrawBackSet(FontDrawCursor *context)
 }
 
 /* Restores the back-buffer frame and Z state from the render state's draw_back_reset_value. */
-static void DrawBackReset(FontDrawCursor *context)
-{
+static void DrawBackReset(FontDrawCursor *context) {
     u64 *scratch;
     unsigned int draw_back_control;
 
@@ -1915,8 +1614,7 @@ static void DrawBackReset(FontDrawCursor *context)
 }
 
 /* Draws a full-screen sprite over the 512x448 print area with the color-only test. */
-static void ScreenClear(FontDrawCursor *context)
-{
+static void ScreenClear(FontDrawCursor *context) {
     u64 *scratch;
 
     scratch = context->work.qwords;
@@ -1939,8 +1637,7 @@ static void ScreenClear(FontDrawCursor *context)
 }
 
 /* Writes the Z buffer over rect without touching color. */
-static void ZScissor(FontDrawCursor *context, PrintRect *rect)
-{
+static void ZScissor(FontDrawCursor *context, PrintRect *rect) {
     u64 *scratch;
 
     scratch = context->work.qwords;
@@ -1963,8 +1660,7 @@ static void ZScissor(FontDrawCursor *context, PrintRect *rect)
 }
 
 /* Draws a back-buffer quad as a textured tristrip; each vertex takes its UV pair from quad->uv in a fixed order. */
-static void PrintBackSprite(FontDrawCursor *context, PrintBackQuad *quad)
-{
+static void PrintBackSprite(FontDrawCursor *context, PrintBackQuad *quad) {
     u64 *scratch;
 
     scratch = context->work.qwords;
@@ -1982,7 +1678,7 @@ static void PrintBackSprite(FontDrawCursor *context, PrintBackQuad *quad)
     scratch[11] = SCE_GS_TEST_1;
     sceVif1PkAddDirectDataN(context->packet, scratch, 6);
     {
-        short order[8] = { 0, 1, 0, 3, 2, 1, 2, 3 };
+        short order[8] = {0, 1, 0, 3, 2, 1, 2, 3};
         int *words;
         float *texture;
         PrintBackQuadVertex *vertex;
@@ -2020,8 +1716,7 @@ static void PrintBackSprite(FontDrawCursor *context, PrintBackQuad *quad)
 }
 
 /* Draws a textured back-buffer sprite from its position, size and uv origin. */
-static void PrintBackSprite2(FontDrawCursor *context, PrintBackSpriteInfo *sprite)
-{
+static void PrintBackSprite2(FontDrawCursor *context, PrintBackSpriteInfo *sprite) {
     u64 *scratch;
     int *words;
 
@@ -2078,8 +1773,7 @@ static void PrintBackSprite2(FontDrawCursor *context, PrintBackSpriteInfo *sprit
  * Draws an ether line from two endpoints: a line strip, then the glow ribbons
  * around it.
  */
-static void PrintEtherLine(FontDrawCursor *context, int param)
-{
+static void PrintEtherLine(FontDrawCursor *context, int param) {
     const EtherLineEndpoint *endpoints;
     PrintPointInfo line[3];
     PrintPointInfo ribbon[5];
@@ -2172,17 +1866,16 @@ static void PrintEtherLine(FontDrawCursor *context, int param)
  * Dispatches a print command: standard commands are queued through func_tbl_4,
  * extended commands run through xglFontPrintExtFunc.
  */
-void endPrintExtFunc(int order, int command, void *param)
-{
+void endPrintExtFunc(int order, int command, void *param) {
     if (command < END_PRINT_CMD_EXT_BASE)
         goto standard_command;
     goto extended_command;
     do {
-standard_command:
+    standard_command:
         if (command < END_PRINT_CMD_STANDARD_COUNT)
             endPrintExtFuncPack(func_tbl_4[command], (int)param);
         break;
-extended_command:
+    extended_command:
         command -= END_PRINT_CMD_EXT_BASE;
         if (command < END_PRINT_EXT_CMD_LIMIT)
             xglFontPrintExtFunc(order, func_tbl2_5[command], param);
@@ -2190,36 +1883,24 @@ extended_command:
 }
 
 /* Sends the frame-copy template to packet, with element 4 set from tagLow and tagHigh. */
-void endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh)
-{
+void endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh) {
     /* This 12-qword VIF/GIF template is retained across calls; element 4 is
      * patched with the per-copy tag below. */
     static u64 FrameCopyEnv[12] = {
-        0x0000000000000000ULL,
-        0x5100000511000000ULL,
-        0x1000000000008004ULL,
-        0x000000000000000EULL,
-        0x0000000000000000ULL,
-        0x0000000000000050ULL,
-        0x0000000000000000ULL,
-        0x0000000000000051ULL,
-        0x000001C000000200ULL,
-        0x0000000000000052ULL,
-        0x0000000000000002ULL,
-        0x0000000000000053ULL,
+        0x0000000000000000ULL, 0x5100000511000000ULL, 0x1000000000008004ULL, 0x000000000000000EULL,
+        0x0000000000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL,
+        0x000001C000000200ULL, 0x0000000000000052ULL, 0x0000000000000002ULL, 0x0000000000000053ULL,
     };
 
     if (packet != NULL) {
-        FrameCopyEnv[4] = (u64) (u32) (tagLow | GS_BUFFER_WIDTH_512) |
-                          ((u64) tagHigh << 0x20) |
-                          ((u64) GS_BUFFER_WIDTH_512 << 32);
+        FrameCopyEnv[4] =
+            (u64)(u32)(tagLow | GS_BUFFER_WIDTH_512) | ((u64)tagHigh << 0x20) | ((u64)GS_BUFFER_WIDTH_512 << 32);
         sceVif1PkRef(packet, FrameCopyEnv, 6, 0, 0, 0);
     }
 }
 
 /* Sends a line strip through the scratchpad packet; the points run until the first with z 0. */
-void endPrintDirectLine(PrintLinePoint *line)
-{
+void endPrintDirectLine(PrintLinePoint *line) {
     XglPacket *packet;
     u64 *header;
     int *words;
@@ -2295,8 +1976,7 @@ void endDecodeJpeg(EndDecodeJpegContext *context) {
 #define JPEG_HALF_QWORDS 28672
 
 /* Sends a JPEG image as two halves, each with its own GS position block. */
-void endPrintJpeg(PrintJpegInfo *jpeg)
-{
+void endPrintJpeg(PrintJpegInfo *jpeg) {
     XglPacket *packet;
     int *topWords;
     int *bottomWords;
@@ -2330,23 +2010,106 @@ void endPrintJpeg(PrintJpegInfo *jpeg)
     sceVif1PkCloseDirectHLCode(packet);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-static u64 ThumImageEnv_1[12] = { 0ULL, 5836665138832211968ULL, 1152921504606879748ULL, 14ULL, 624522604576768ULL, 80ULL, 0ULL, 81ULL, 481036337280ULL, 82ULL, 0ULL, 83ULL };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+static u64 ThumImageEnv_1[12] = {0ULL,
+                                 5836665138832211968ULL,
+                                 1152921504606879748ULL,
+                                 14ULL,
+                                 624522604576768ULL,
+                                 80ULL,
+                                 0ULL,
+                                 81ULL,
+                                 481036337280ULL,
+                                 82ULL,
+                                 0ULL,
+                                 83ULL};
 
-static u64 sJpegEnv00_7[16] = { 0ULL, 5836665138546999296ULL, 1152921504606846980ULL, 14ULL, 2313372464840704ULL, 80ULL, 0ULL, 81ULL, 962072674816ULL, 82ULL, 0ULL, 83ULL, 0ULL, 5836788266669441024ULL, 576460752303484928ULL, 0ULL };
+static u64 sJpegEnv00_7[16] = {0ULL,
+                               5836665138546999296ULL,
+                               1152921504606846980ULL,
+                               14ULL,
+                               2313372464840704ULL,
+                               80ULL,
+                               0ULL,
+                               81ULL,
+                               962072674816ULL,
+                               82ULL,
+                               0ULL,
+                               83ULL,
+                               0ULL,
+                               5836788266669441024ULL,
+                               576460752303484928ULL,
+                               0ULL};
 
-static u64 JpegEnv10_9[16] = { 0ULL, 5836665138546999296ULL, 1152921504606846980ULL, 14ULL, 2313372464840704ULL, 80ULL, 0ULL, 81ULL, 962072674816ULL, 82ULL, 0ULL, 83ULL, 0ULL, 5836788266669441024ULL, 576460752303452160ULL, 0ULL };
+static u64 JpegEnv10_9[16] = {0ULL,
+                              5836665138546999296ULL,
+                              1152921504606846980ULL,
+                              14ULL,
+                              2313372464840704ULL,
+                              80ULL,
+                              0ULL,
+                              81ULL,
+                              962072674816ULL,
+                              82ULL,
+                              0ULL,
+                              83ULL,
+                              0ULL,
+                              5836788266669441024ULL,
+                              576460752303452160ULL,
+                              0ULL};
 
-static u64 ePrintEnv_0[12] = { 0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL, 0x000000000000000eULL, 0x00083c0000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL, 0x0000000000000000ULL, 0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL };
+static u64 ePrintEnv_0[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL,
+                              0x000000000000000eULL, 0x00083c0000000000ULL, 0x0000000000000050ULL,
+                              0x0000000000000000ULL, 0x0000000000000051ULL, 0x0000000000000000ULL,
+                              0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
 
-static u64 ThumDrawEnv_2[24] = { 0x1000000000000005ULL, 0x000000000000000eULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL, 0x0000000000000008ULL, 0x0000000000000000ULL, 0x0000000000000014ULL, 0x00000005dc00b800ULL, 0x0000000000000006ULL, 0x0000000000050003ULL, 0x0000000000000047ULL, 0x508b400000008001ULL, 0x0000000000053531ULL, 0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000008000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000066000000800ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL };
+static u64 ThumDrawEnv_2[24] = {
+    0x1000000000000005ULL, 0x000000000000000eULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL,
+    0x0000000000000008ULL, 0x0000000000000000ULL, 0x0000000000000014ULL, 0x00000005dc00b800ULL, 0x0000000000000006ULL,
+    0x0000000000050003ULL, 0x0000000000000047ULL, 0x508b400000008001ULL, 0x0000000000053531ULL, 0x0000008000000080ULL,
+    0x0000008000000080ULL, 0x0000008000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL,
+    0x0000066000000800ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x0000000000000000ULL};
 
-static u64 Env_3[12] = { 0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL, 0x000000000000000eULL, 0x0000000000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL, 0x0000000000000000ULL, 0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL };
+static u64 Env_3[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL, 0x000000000000000eULL,
+                        0x0000000000000000ULL, 0x0000000000000050ULL, 0x0000000000000000ULL, 0x0000000000000051ULL,
+                        0x0000000000000000ULL, 0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
 
-static void (*func_tbl_4[])(FontDrawCursor *context, int param) = { PrintLine, (void (*)(FontDrawCursor *, int))PrintWindow, (void (*)(FontDrawCursor *, int))PrintSprite00, PrintRibbon, (void (*)(FontDrawCursor *, int))PrintPoint, (void (*)(FontDrawCursor *, int))ScissorSet, (void (*)(FontDrawCursor *, int))ScissorReset, (void (*)(FontDrawCursor *, int))PrintTagFont, (void (*)(FontDrawCursor *, int))PrintSprite01, PrintFrame, (void (*)(FontDrawCursor *, int))PrintNumber, (void (*)(FontDrawCursor *, int))PrintLine2, (void (*)(FontDrawCursor *, int))ZScissor, (void (*)(FontDrawCursor *, int))PrintThumbnail, (void (*)(FontDrawCursor *, int))FontTexChange, (void (*)(FontDrawCursor *, int))FontTexReload, PrintEtherLine, PrintCircle, (void (*)(FontDrawCursor *, int))DrawBackSet, (void (*)(FontDrawCursor *, int))DrawBackReset, (void (*)(FontDrawCursor *, int))ScreenClear, (void (*)(FontDrawCursor *, int))PrintBackSprite, (void (*)(FontDrawCursor *, int))PrintBackSprite2 };
+static void (*func_tbl_4[])(FontDrawCursor *context, int param) = {PrintLine,
+                                                                   (void (*)(FontDrawCursor *, int))PrintWindow,
+                                                                   (void (*)(FontDrawCursor *, int))PrintSprite00,
+                                                                   PrintRibbon,
+                                                                   (void (*)(FontDrawCursor *, int))PrintPoint,
+                                                                   (void (*)(FontDrawCursor *, int))ScissorSet,
+                                                                   (void (*)(FontDrawCursor *, int))ScissorReset,
+                                                                   (void (*)(FontDrawCursor *, int))PrintTagFont,
+                                                                   (void (*)(FontDrawCursor *, int))PrintSprite01,
+                                                                   PrintFrame,
+                                                                   (void (*)(FontDrawCursor *, int))PrintNumber,
+                                                                   (void (*)(FontDrawCursor *, int))PrintLine2,
+                                                                   (void (*)(FontDrawCursor *, int))ZScissor,
+                                                                   (void (*)(FontDrawCursor *, int))PrintThumbnail,
+                                                                   (void (*)(FontDrawCursor *, int))FontTexChange,
+                                                                   (void (*)(FontDrawCursor *, int))FontTexReload,
+                                                                   PrintEtherLine,
+                                                                   PrintCircle,
+                                                                   (void (*)(FontDrawCursor *, int))DrawBackSet,
+                                                                   (void (*)(FontDrawCursor *, int))DrawBackReset,
+                                                                   (void (*)(FontDrawCursor *, int))ScreenClear,
+                                                                   (void (*)(FontDrawCursor *, int))PrintBackSprite,
+                                                                   (void (*)(FontDrawCursor *, int))PrintBackSprite2};
 
-static FontExtFunc func_tbl2_5[] = { (FontExtFunc)PrintFlush, (FontExtFunc)ScissorSet, (FontExtFunc)ScissorReset, (FontExtFunc)FontTexChange, (FontExtFunc)FontTexReload, (FontExtFunc)ZScissor };
+static FontExtFunc func_tbl2_5[] = {(FontExtFunc)PrintFlush,    (FontExtFunc)ScissorSet,    (FontExtFunc)ScissorReset,
+                                    (FontExtFunc)FontTexChange, (FontExtFunc)FontTexReload, (FontExtFunc)ZScissor};
 
-static u64 JpegEnv01_8[20] = { 0x908b400000008001ULL, 0x000000053531eeeeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL, 0x0000000000000014ULL, 0x0000000664023800ULL, 0x0000000000000006ULL, 0x0000000000000005ULL, 0x0000000000000008ULL, 0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x00007bf800007c00ULL, 0x0000000010000000ULL, 0x00000e0000002000ULL, 0x0000000000000000ULL, 0x000083f800008400ULL, 0x0000000010000000ULL };
+static u64 JpegEnv01_8[20] = {
+    0x908b400000008001ULL, 0x000000053531eeeeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL,
+    0x0000000000000014ULL, 0x0000000664023800ULL, 0x0000000000000006ULL, 0x0000000000000005ULL, 0x0000000000000008ULL,
+    0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x00007bf800007c00ULL,
+    0x0000000010000000ULL, 0x00000e0000002000ULL, 0x0000000000000000ULL, 0x000083f800008400ULL, 0x0000000010000000ULL};
 
-static u64 JpegEnv11_10[20] = { 0x908b400000008001ULL, 0x000000053531eeeeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL, 0x0000000000000014ULL, 0x0000000664023800ULL, 0x0000000000000006ULL, 0x0000000000000005ULL, 0x0000000000000008ULL, 0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x00007bf800007c00ULL, 0x0000000010000000ULL, 0x00000e0000002000ULL, 0x0000000000000000ULL, 0x000083f800008400ULL, 0x0000000010000000ULL };
+static u64 JpegEnv11_10[20] = {
+    0x908b400000008001ULL, 0x000000053531eeeeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000000000000ULL,
+    0x0000000000000014ULL, 0x0000000664023800ULL, 0x0000000000000006ULL, 0x0000000000000005ULL, 0x0000000000000008ULL,
+    0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000000000ULL, 0x0000000000000000ULL, 0x00007bf800007c00ULL,
+    0x0000000010000000ULL, 0x00000e0000002000ULL, 0x0000000000000000ULL, 0x000083f800008400ULL, 0x0000000010000000ULL};

@@ -16,10 +16,8 @@ const char bxxPs2Log2ErrorFormat[16] = "log2 error %d";
 
 const char bxxPs2SourcePath[24] = "../xrg_bxx_ps2.euc.c";
 
-
 /* Returns ceil(log2(bucket_count)), at least 1; reports an error for counts above 4096. */
-static int _Log2(u32 bucket_count)
-{
+static int _Log2(u32 bucket_count) {
     if (bucket_count < 3U) {
         return 1;
     }
@@ -70,8 +68,7 @@ const char bxxPs2ImpossibleText[8] = "muri";
 const char bxxPs2UnknownBppFormat[32] = "unknown BPP type %d";
 
 /* Builds the GS TEX0 value of a texture from its bit depth, its header sizes and its palette base. */
-long long XrgBxxPs2Tex0(RgBxxPic *texture)
-{
+long long XrgBxxPs2Tex0(RgBxxPic *texture) {
     long long tex0;
     long long pixelBits;
     u64 paletteBits;
@@ -114,12 +111,8 @@ long long XrgBxxPs2Tex0(RgBxxPic *texture)
         psm = SCE_GS_PSMCT32;
         width = header->width24;
         break;
-    case -8:
-        RgError(bxxPs2ImpossibleText, bxxPs2SourcePath, 95, texture->bpp);
-        break;
-    default:
-        RgError(bxxPs2UnknownBppFormat, bxxPs2SourcePath, 98, texture->bpp);
-        break;
+    case -8: RgError(bxxPs2ImpossibleText, bxxPs2SourcePath, 95, texture->bpp); break;
+    default: RgError(bxxPs2UnknownBppFormat, bxxPs2SourcePath, 98, texture->bpp); break;
     }
     widthLog2 = _Log2(width << 6);
     heightLog2 = _Log2(height);

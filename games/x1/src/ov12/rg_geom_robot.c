@@ -11,23 +11,20 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
 
-
 /* Collision radius of a robot's ball. */
 #define RG_GEOM_ROBOT_RADIUS 1.5f
 
 /* A robot starts with gravity, move resistance, rotation damping and
  * push-out. */
-#define RG_GEOM_ROBOT_STATUS \
-    (RG_GEOM_STATUS_GRAVITY | RG_GEOM_STATUS_MOVE_RESIST | \
-     RG_GEOM_STATUS_ROT_DAMPING | RG_GEOM_STATUS_PUSH_OUT)
+#define RG_GEOM_ROBOT_STATUS                                                                                           \
+    (RG_GEOM_STATUS_GRAVITY | RG_GEOM_STATUS_MOVE_RESIST | RG_GEOM_STATUS_ROT_DAMPING | RG_GEOM_STATUS_PUSH_OUT)
 
 const char geomRobotAssertGeomNotNil[] = "pGeom != NIL";
 const char geomRobotSourcePath[] = "../rg_geom_robot.euc.c";
 const char geomRobotAssertRobotNotNil[] = "pRobot != NIL";
 
 /* Sets up a robot geometry: its ball, type, status and rotation fields. */
-static void _InitRgGeomRobot(RgGeom *geom)
-{
+static void _InitRgGeomRobot(RgGeom *geom) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
 
     if (geom == 0) {
@@ -45,8 +42,7 @@ static void _InitRgGeomRobot(RgGeom *geom)
 }
 
 /* Allocates a robot geometry and initializes it. */
-RgGeom *CreateRgGeomRobot(void)
-{
+RgGeom *CreateRgGeomRobot(void) {
     RgGeom *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), 0xA0, geomRobotSourcePath, 51);
@@ -58,16 +54,14 @@ RgGeom *CreateRgGeomRobot(void)
 }
 
 /* Initializes an existing robot geometry. */
-void InitRgGeomRobot(RgGeom *geom)
-{
+void InitRgGeomRobot(RgGeom *geom) {
     if (geom == 0) {
         assert_prog(geomRobotAssertRobotNotNil, geomRobotSourcePath, 59);
     }
     _InitRgGeomRobot(geom);
 }
 
-void RgGeomRobotSetRotate(RgGeom *geom, float rotate)
-{
+void RgGeomRobotSetRotate(RgGeom *geom, float rotate) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 68);
@@ -76,13 +70,11 @@ void RgGeomRobotSetRotate(RgGeom *geom, float rotate)
 }
 
 /* Sets the rotation from the X and Z components of direction. */
-void RgGeomRobotSetDir(RgGeom *geom, RgVector direction)
-{
+void RgGeomRobotSetDir(RgGeom *geom, RgVector direction) {
     RgGeomRobotSetRotate(geom, atan2(direction[0], direction[2]));
 }
 
-void RgGeomRobotSetRotVel(RgGeom *geom, float rotVel)
-{
+void RgGeomRobotSetRotVel(RgGeom *geom, float rotVel) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 80);
@@ -90,8 +82,7 @@ void RgGeomRobotSetRotVel(RgGeom *geom, float rotVel)
     robot->rotVel = rotVel;
 }
 
-void RgGeomRobotAddRotForce(RgGeom *geom, float force)
-{
+void RgGeomRobotAddRotForce(RgGeom *geom, float force) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 86);
@@ -99,8 +90,7 @@ void RgGeomRobotAddRotForce(RgGeom *geom, float force)
     robot->rotForce += force;
 }
 
-void RgGeomRobotSetRotResist(RgGeom *geom, float resist)
-{
+void RgGeomRobotSetRotResist(RgGeom *geom, float resist) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 94);
@@ -108,8 +98,7 @@ void RgGeomRobotSetRotResist(RgGeom *geom, float resist)
     robot->rotResist = resist;
 }
 
-void RgGeomRobotSetMaxRotVel(RgGeom *geom, float maxRotVel)
-{
+void RgGeomRobotSetMaxRotVel(RgGeom *geom, float maxRotVel) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 101);
@@ -117,8 +106,7 @@ void RgGeomRobotSetMaxRotVel(RgGeom *geom, float maxRotVel)
     robot->maxRotVel = maxRotVel;
 }
 
-float RgGeomRobotGetRotate(const RgGeom *geom)
-{
+float RgGeomRobotGetRotate(const RgGeom *geom) {
     const RgGeomRobot *robot = (const RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 111);
@@ -126,8 +114,7 @@ float RgGeomRobotGetRotate(const RgGeom *geom)
     return robot->rotate;
 }
 
-float RgGeomRobotGetRotVel(const RgGeom *geom)
-{
+float RgGeomRobotGetRotVel(const RgGeom *geom) {
     const RgGeomRobot *robot = (const RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 117);
@@ -135,8 +122,7 @@ float RgGeomRobotGetRotVel(const RgGeom *geom)
     return robot->rotVel;
 }
 
-float RgGeomRobotGetRotForce(const RgGeom *geom)
-{
+float RgGeomRobotGetRotForce(const RgGeom *geom) {
     const RgGeomRobot *robot = (const RgGeomRobot *)geom;
     if (geom == 0) {
         assert_prog(geomRobotAssertGeomNotNil, geomRobotSourcePath, 123);
@@ -145,8 +131,7 @@ float RgGeomRobotGetRotForce(const RgGeom *geom)
 }
 
 /* Builds the local matrix from the rotation, with the position in its translation row. */
-void RgGeomRobotCalcLocal(RgGeom *geom, RgMatrix matrix)
-{
+void RgGeomRobotCalcLocal(RgGeom *geom, RgMatrix matrix) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
     RgVector position;
     RgVector direction;
@@ -172,8 +157,7 @@ void RgGeomRobotCalcLocal(RgGeom *geom, RgMatrix matrix)
  * point weight, clamps the angular velocity, wraps the angle into [-PI, PI],
  * and damps the velocity when the damping status is set.
  */
-void RgGeomRobotPassTime(RgGeom *geom, float deltaTime)
-{
+void RgGeomRobotPassTime(RgGeom *geom, float deltaTime) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
     float resistance;
     float angle;
@@ -184,17 +168,12 @@ void RgGeomRobotPassTime(RgGeom *geom, float deltaTime)
     }
     RgGeomBallPassTime(&robot->ball, deltaTime);
 
-    angularIncrement = robot->rotForce * deltaTime /
-                       RgGeomPointGetWeight(&robot->ball.point);
+    angularIncrement = robot->rotForce * deltaTime / RgGeomPointGetWeight(&robot->ball.point);
     robot->rotVel += angularIncrement;
-    if (robot->rotVel <
-        -robot->maxRotVel) {
-        robot->rotVel =
-            -robot->maxRotVel;
-    } else if (robot->maxRotVel <
-               robot->rotVel) {
-        robot->rotVel =
-            robot->maxRotVel;
+    if (robot->rotVel < -robot->maxRotVel) {
+        robot->rotVel = -robot->maxRotVel;
+    } else if (robot->maxRotVel < robot->rotVel) {
+        robot->rotVel = robot->maxRotVel;
     }
 
     angularIncrement = robot->rotVel * deltaTime;
@@ -209,9 +188,7 @@ void RgGeomRobotPassTime(RgGeom *geom, float deltaTime)
 
     if ((RgGeomGetStatus(geom) & RG_GEOM_STATUS_ROT_DAMPING) != 0) {
         resistance = robot->rotResist;
-        robot->rotVel -=
-            robot->rotVel *
-            (resistance * deltaTime);
+        robot->rotVel -= robot->rotVel * (resistance * deltaTime);
     }
     robot->rotForce = 0.0f;
 }

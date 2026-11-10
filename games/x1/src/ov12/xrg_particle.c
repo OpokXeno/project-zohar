@@ -13,7 +13,6 @@
 #include "main/nml_model_set.h"
 #include "ov12/xrg_bxx_ps2.h"
 
-
 /* The GS register _Disp resets; not in main/xgl_packet.h. */
 #define SCE_GS_PABE 0x49
 
@@ -28,8 +27,7 @@
 /* The GS primitive coordinate range, 4096 pixels in 12.4 fixed point. */
 #define XRG_PARTICLE_GS_COORD_LIMIT 0x10000
 /* One sprite is a textured, alpha-blended triangle strip of eight vertices. */
-#define XRG_PARTICLE_SPRITE_PRIM \
-    (GS_PRIM_TRISTRIP | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST)
+#define XRG_PARTICLE_SPRITE_PRIM (GS_PRIM_TRISTRIP | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST)
 /* Its register list: RGBAQ, then (UV, XYZF2) four times. */
 #define XRG_PARTICLE_SPRITE_NREG 9
 #define XRG_PARTICLE_SPRITE_REGS 0x434343431ULL
@@ -48,14 +46,10 @@ typedef union XrgParticleGifTag {
     Quadword quad;
 } XrgParticleGifTag;
 
-
-static void _openVifGif(XglPacket *packet, unsigned int prim,
-                        unsigned int nreg, u64 regs)
-{
+static void _openVifGif(XglPacket *packet, unsigned int prim, unsigned int nreg, u64 regs) {
     XrgParticleGifTag tag;
 
-    tag.part.lo = (1u << 15) | (1ULL << 46) | ((u64)prim << 47) |
-                  ((u64)nreg << 60);
+    tag.part.lo = (1u << 15) | (1ULL << 46) | ((u64)prim << 47) | ((u64)nreg << 60);
     tag.part.hi = regs;
     sceVif1PkAlign(packet, 2, 3);
     sceVif1PkCnt(packet, 0);
@@ -64,9 +58,7 @@ static void _openVifGif(XglPacket *packet, unsigned int prim,
 }
 
 /* Fixed GIF tag for the A+D path: EOP set, NREG 1 and REGS 0xE (the A+D register code). */
-const XrgParticleGifTag particleGifTag = {
-    .part = { 0x1000000000008000ULL, 0x000000000000000EULL }
-};
+const XrgParticleGifTag particleGifTag = {.part = {0x1000000000008000ULL, 0x000000000000000EULL}};
 
 const char particleAssertDriverNotNil[] = "pDrv != NIL";
 
@@ -84,8 +76,7 @@ const char particleAssertPNotNil[] = "p != NIL";
 
 const char particleAssertArrayNotNil[24] = "pArray != NIL";
 
-static void _openVifGifAD(XglPacket *packet)
-{
+static void _openVifGifAD(XglPacket *packet) {
     XrgParticleGifTag tag;
 
     tag = particleGifTag;
@@ -96,14 +87,12 @@ static void _openVifGifAD(XglPacket *packet)
 }
 
 /* Closes the GIF tag and the direct-HL code section of the packet. */
-static void _closeVifGif(XglPacket *packet)
-{
+static void _closeVifGif(XglPacket *packet) {
     sceVif1PkCloseGifTag(packet);
     sceVif1PkCloseDirectHLCode(packet);
 }
 
-static void _InitDriver(XrgParticleDriver *driver)
-{
+static void _InitDriver(XrgParticleDriver *driver) {
     if (driver == 0) {
         assert_prog(particleAssertDriverNotNil, particleSourcePath, 128);
     }
@@ -113,25 +102,21 @@ static void _InitDriver(XrgParticleDriver *driver)
     driver->m_uReqDispNum = 0;
 }
 
-static void _DisposeDriver(XrgParticleDriver *driver)
-{
+static void _DisposeDriver(XrgParticleDriver *driver) {
     if (driver == 0) {
         assert_prog(particleAssertDriverNotNil, particleSourcePath, 138);
     }
 }
 
-
 /* Multiplies the four lanes of v by factor in place. */
-static inline void _Damp(float *v, float factor)
-{
+static inline void _Damp(float *v, float factor) {
     v[0] *= factor;
     v[1] *= factor;
     v[2] *= factor;
     v[3] *= factor;
 }
 /* Stores src * elapsed in tmp and returns dst, which the caller then adds into. */
-static inline float *_ScaleFor(float *dst, float *tmp, float *src, float elapsed)
-{
+static inline float *_ScaleFor(float *dst, float *tmp, float *src, float elapsed) {
     tmp[0] = src[0] * elapsed;
     tmp[1] = src[1] * elapsed;
     tmp[2] = src[2] * elapsed;
@@ -140,8 +125,7 @@ static inline float *_ScaleFor(float *dst, float *tmp, float *src, float elapsed
 }
 
 /* Wraps an angle into [-pi, pi] by steps of 2*pi. */
-static inline float _WrapAngle(float angle)
-{
+static inline float _WrapAngle(float angle) {
     while (XRG_PI < angle) {
         angle -= XRG_TWO_PI;
     }
@@ -151,12 +135,12 @@ static inline float _WrapAngle(float angle)
     return angle;
 }
 
-static inline void _ClampState(XrgParticle *e, float zero, float sizeMax, float one)
-{
+static inline void _ClampState(XrgParticle *e, float zero, float sizeMax, float one) {
     e->appearance.vec[0] = (e->appearance.vec[0] < zero)
-        ? 0.0f : ((sizeMax < e->appearance.vec[0]) ? XRG_PARTICLE_SIZE_MAX : e->appearance.vec[0]);
-    e->appearance.vec[1] = (e->appearance.vec[1] < zero)
-        ? 0.0f : ((one < e->appearance.vec[1]) ? 1.0f : e->appearance.vec[1]);
+                               ? 0.0f
+                               : ((sizeMax < e->appearance.vec[0]) ? XRG_PARTICLE_SIZE_MAX : e->appearance.vec[0]);
+    e->appearance.vec[1] =
+        (e->appearance.vec[1] < zero) ? 0.0f : ((one < e->appearance.vec[1]) ? 1.0f : e->appearance.vec[1]);
     e->appearance.vec[2] = _WrapAngle(e->appearance.vec[2]);
     e->appearance.vec[3] = _WrapAngle(e->appearance.vec[3]);
 }
@@ -165,9 +149,7 @@ static inline void _ClampState(XrgParticle *e, float zero, float sizeMax, float 
  * Advances count particles by elapsed. Without a positive rate they move freely;
  * with one, velocity is damped each step.
  */
-static void _Calc(XrgParticle *particle, int count, float rate,
-                  float elapsed)
-{
+static void _Calc(XrgParticle *particle, int count, float rate, float elapsed) {
     float tmp[4];
     float factor;
     float *scratch;
@@ -189,17 +171,35 @@ static void _Calc(XrgParticle *particle, int count, float rate,
             {
                 float *dst = _ScaleFor(e->velocity.vec, tmp, e->acceleration.vec, elapsed);
 
-                __asm__ __volatile__("lqc2 vf30, 0(%1)\n" "lqc2 vf31, 0(%2)\n" "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n" "sqc2 vf30, 0(%0)\n" : : "r" (dst), "r" (dst), "r" (scratch) : "memory");
+                __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
+                                     "lqc2 vf31, 0(%2)\n"
+                                     "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
+                                     "sqc2 vf30, 0(%0)\n"
+                                     :
+                                     : "r"(dst), "r"(dst), "r"(scratch)
+                                     : "memory");
             }
             {
                 float *dst = _ScaleFor(e->position.vec, tmp, e->velocity.vec, elapsed);
 
-                __asm__ __volatile__("lqc2 vf30, 0(%1)\n" "lqc2 vf31, 0(%2)\n" "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n" "sqc2 vf30, 0(%0)\n" : : "r" (dst), "r" (dst), "r" (scratch) : "memory");
+                __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
+                                     "lqc2 vf31, 0(%2)\n"
+                                     "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
+                                     "sqc2 vf30, 0(%0)\n"
+                                     :
+                                     : "r"(dst), "r"(dst), "r"(scratch)
+                                     : "memory");
             }
             {
                 float *dst = _ScaleFor(e->appearance.vec, tmp, e->appearanceRate.vec, elapsed);
 
-                __asm__ __volatile__("lqc2 vf30, 0(%1)\n" "lqc2 vf31, 0(%2)\n" "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n" "sqc2 vf30, 0(%0)\n" : : "r" (dst), "r" (dst), "r" (scratch) : "memory");
+                __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
+                                     "lqc2 vf31, 0(%2)\n"
+                                     "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
+                                     "sqc2 vf30, 0(%0)\n"
+                                     :
+                                     : "r"(dst), "r"(dst), "r"(scratch)
+                                     : "memory");
             }
             _ClampState(e, zero, sizeMax, one);
             e++;
@@ -207,21 +207,39 @@ static void _Calc(XrgParticle *particle, int count, float rate,
         return;
     }
     factor = one - rate * elapsed;
-    for (; (unsigned int) count-- != 0;) {
+    for (; (unsigned int)count-- != 0;) {
         {
             float *dst = _ScaleFor(e->velocity.vec, tmp, e->acceleration.vec, elapsed);
 
-            __asm__ __volatile__("lqc2 vf30, 0(%1)\n" "lqc2 vf31, 0(%2)\n" "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n" "sqc2 vf30, 0(%0)\n" : : "r" (dst), "r" (dst), "r" (tmp) : "memory");
+            __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
+                                 "lqc2 vf31, 0(%2)\n"
+                                 "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
+                                 "sqc2 vf30, 0(%0)\n"
+                                 :
+                                 : "r"(dst), "r"(dst), "r"(tmp)
+                                 : "memory");
         }
         {
             float *dst = _ScaleFor(e->position.vec, tmp, e->velocity.vec, elapsed);
 
-            __asm__ __volatile__("lqc2 vf30, 0(%1)\n" "lqc2 vf31, 0(%2)\n" "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n" "sqc2 vf30, 0(%0)\n" : : "r" (dst), "r" (dst), "r" (tmp) : "memory");
+            __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
+                                 "lqc2 vf31, 0(%2)\n"
+                                 "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
+                                 "sqc2 vf30, 0(%0)\n"
+                                 :
+                                 : "r"(dst), "r"(dst), "r"(tmp)
+                                 : "memory");
         }
         {
             float *dst = _ScaleFor(e->appearance.vec, tmp, e->appearanceRate.vec, elapsed);
 
-            __asm__ __volatile__("lqc2 vf30, 0(%1)\n" "lqc2 vf31, 0(%2)\n" "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n" "sqc2 vf30, 0(%0)\n" : : "r" (dst), "r" (dst), "r" (tmp) : "memory");
+            __asm__ __volatile__("lqc2 vf30, 0(%1)\n"
+                                 "lqc2 vf31, 0(%2)\n"
+                                 "vadd.xyzw vf30xyzw, vf30xyzw, vf31xyzw\n"
+                                 "sqc2 vf30, 0(%0)\n"
+                                 :
+                                 : "r"(dst), "r"(dst), "r"(tmp)
+                                 : "memory");
         }
         _Damp(e->velocity.vec, factor);
         _ClampState(e, zero, sizeMax, one);
@@ -235,8 +253,7 @@ static RgDrawView *s_pCurView_00A511F4;
  * Projects the particles and sends the visible ones as GS sprite packets. Particles
  * are handled in batches of XRG_PARTICLE_DISP_BATCH.
  */
-static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgParticleRow *rows)
-{
+static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgParticleRow *rows) {
     float depthLimit = XRG_PARTICLE_DEPTH_LIMIT;
     XrgParticleRow work[13];
     unsigned char *packet = (unsigned char *)work;
@@ -248,7 +265,7 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
     int mask;
     XrgParticleRow *pStore;
 
-    *(DoublewordAlignedVector4 *)&work[2] = (DoublewordAlignedVector4){ 128.0f, 128.0f, 128.0f, 128.0f };
+    *(DoublewordAlignedVector4 *)&work[2] = (DoublewordAlignedVector4){128.0f, 128.0f, 128.0f, 128.0f};
     pView = s_pCurView_00A511F4;
     sceVif1PkInit((XglPacket *)packet, SCRATCHPAD_BASE);
     _openVifGifAD((XglPacket *)packet);
@@ -261,26 +278,23 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
     _closeVifGif((XglPacket *)packet);
 
     /* Load the view matrix (vf27-vf30) and the axis vectors (vf25, vf26). */
-    __asm__ __volatile__(
-        "lqc2 vf27, 0(%0)\n"
-        "lqc2 vf28, 16(%0)\n"
-        "lqc2 vf29, 32(%0)\n"
-        "lqc2 vf30, 48(%0)\n"
-        :
-        : "r"(pView->viewMatrix)
-        : "memory");
-    __asm__ __volatile__(
-        "lqc2 vf25, 0(%0)\n"
-        "lqc2 vf26, 0(%1)\n"
-        :
-        : "r"(pView->axisX), "r"(pView->axisY)
-        : "memory");
-    __asm__ __volatile__(
-        "lqc2 vf31, 0(%0)\n"
-        "sqc2 vf31, 0(%1)\n"
-        :
-        : "r"(pView->axisX), "r"(&work[4])
-        : "memory");
+    __asm__ __volatile__("lqc2 vf27, 0(%0)\n"
+                         "lqc2 vf28, 16(%0)\n"
+                         "lqc2 vf29, 32(%0)\n"
+                         "lqc2 vf30, 48(%0)\n"
+                         :
+                         : "r"(pView->viewMatrix)
+                         : "memory");
+    __asm__ __volatile__("lqc2 vf25, 0(%0)\n"
+                         "lqc2 vf26, 0(%1)\n"
+                         :
+                         : "r"(pView->axisX), "r"(pView->axisY)
+                         : "memory");
+    __asm__ __volatile__("lqc2 vf31, 0(%0)\n"
+                         "sqc2 vf31, 0(%1)\n"
+                         :
+                         : "r"(pView->axisX), "r"(&work[4])
+                         : "memory");
     work[4].vec[0] *= 0.375f;
     work[4].vec[1] *= 0.375f;
     XrgUnitVector(work[3].vec);
@@ -298,33 +312,32 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
             XrgParticleRow *pSprite = &work[12];
             XrgParticleRow *pConst = &work[2];
 
-            __asm__ __volatile__(
-                "ctc2 $0,$vi18\n"
-                "lqc2 vf31, 0(%1)\n"
-                "vmulax.xyzw ACC, vf27, vf31x\n"
-                "vmadday.xyzw ACC, vf28, vf31y\n"
-                "vmaddaz.xyzw ACC, vf29, vf31z\n"
-                "vmaddw.xyzw vf31, vf30, vf0w\n"
-                "nop\n"
-                "nop\n"
-                "nop\n"
-                "vclipw.xyz vf31, vf31w\n"
-                "vdiv Q, vf0w, vf31w\n"
-                "vwaitq\n"
-                "vmulq.xyzw vf31, vf31, Q\n"
-                "vmulaw.xyzw ACC, vf26, vf0w\n"
-                "vmadd.xyzw vf31, vf31, vf25\n"
-                "vsub.w vf31, vf31, vf31\n"
-                "sqc2 vf31, 0(%2)\n"
-                "vftoi4.xyzw vf20, vf31\n"
-                "sqc2 vf20, 0(%3)\n"
-                "cfc2 $2, $vi18\n"
-                "nop\n"
-                "andi $2, $2, 0x3f\n"
-                "move %0, $2\n"
-                : "=r"(mask)
-                : "r"(pPoints), "r"(pScratch), "r"(pStore)
-                : "$2", "memory");
+            __asm__ __volatile__("ctc2 $0,$vi18\n"
+                                 "lqc2 vf31, 0(%1)\n"
+                                 "vmulax.xyzw ACC, vf27, vf31x\n"
+                                 "vmadday.xyzw ACC, vf28, vf31y\n"
+                                 "vmaddaz.xyzw ACC, vf29, vf31z\n"
+                                 "vmaddw.xyzw vf31, vf30, vf0w\n"
+                                 "nop\n"
+                                 "nop\n"
+                                 "nop\n"
+                                 "vclipw.xyz vf31, vf31w\n"
+                                 "vdiv Q, vf0w, vf31w\n"
+                                 "vwaitq\n"
+                                 "vmulq.xyzw vf31, vf31, Q\n"
+                                 "vmulaw.xyzw ACC, vf26, vf0w\n"
+                                 "vmadd.xyzw vf31, vf31, vf25\n"
+                                 "vsub.w vf31, vf31, vf31\n"
+                                 "sqc2 vf31, 0(%2)\n"
+                                 "vftoi4.xyzw vf20, vf31\n"
+                                 "sqc2 vf20, 0(%3)\n"
+                                 "cfc2 $2, $vi18\n"
+                                 "nop\n"
+                                 "andi $2, $2, 0x3f\n"
+                                 "move %0, $2\n"
+                                 : "=r"(mask)
+                                 : "r"(pPoints), "r"(pScratch), "r"(pStore)
+                                 : "$2", "memory");
             /* The clip flags from the VU0 block reject particles outside the view. */
             if (mask != 0) {
                 continue;
@@ -338,17 +351,12 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
                 Quadword corner;
 
                 work[3].vec[1] = work[3].vec[0] = pPoints->appearance.vec[0] * 0.5f;
-                __asm__ __volatile__(
-                    "lqc2 vf11, 0(%0)\n"
-                    "vmulq.xyzw vf11, vf11, Q\n"
-                    :
-                    : "r"(pDir)
-                    : "memory");
-                __asm__ __volatile__(
-                    "sqc2 vf11, 0(%0)\n"
-                    :
-                    : "r"(pDir)
-                    : "memory");
+                __asm__ __volatile__("lqc2 vf11, 0(%0)\n"
+                                     "vmulq.xyzw vf11, vf11, Q\n"
+                                     :
+                                     : "r"(pDir)
+                                     : "memory");
+                __asm__ __volatile__("sqc2 vf11, 0(%0)\n" : : "r"(pDir) : "memory");
                 work[7].vec[0] = work[3].vec[0] * work[4].vec[0];
                 work[7].vec[1] = work[3].vec[1] * work[4].vec[1];
                 work[7].vec[2] = work[3].vec[2] * work[4].vec[2];
@@ -359,27 +367,25 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
                 if (pPoints->appearance.word[3] != 0) {
                     work[7].vec[1] *= cosf(pPoints->appearance.vec[3]);
                 }
-                __asm__ __volatile__(
-                    "lqc2 vf11, 0(%0)\n"
-                    "vftoi4.xyzw vf11, vf11\n"
-                    "sqc2 vf11, 0(%1)\n"
-                    :
-                    : "r"(pScale), "r"(pScale)
-                    : "memory");
+                __asm__ __volatile__("lqc2 vf11, 0(%0)\n"
+                                     "vftoi4.xyzw vf11, vf11\n"
+                                     "sqc2 vf11, 0(%1)\n"
+                                     :
+                                     : "r"(pScale), "r"(pScale)
+                                     : "memory");
                 ix = work[7].word[0];
                 if ((unsigned int)(ix - 1) >= XRG_PARTICLE_SPRITE_HALF_MAX) {
                     continue;
                 }
                 work[12].vec[0] = pPoints->appearance.vec[1];
-                __asm__ __volatile__(
-                    "lqc2 vf10, 0(%0)\n"
-                    "lqc2 vf11, 0(%1)\n"
-                    "vmulx.xyzw vf10, vf10, vf11x\n"
-                    "vftoi0.xyzw vf10, vf10\n"
-                    "sqc2 vf10, 0(%2)\n"
-                    :
-                    : "r"(pConst), "r"(pSprite), "r"(pSprite)
-                    : "memory");
+                __asm__ __volatile__("lqc2 vf10, 0(%0)\n"
+                                     "lqc2 vf11, 0(%1)\n"
+                                     "vmulx.xyzw vf10, vf10, vf11x\n"
+                                     "vftoi0.xyzw vf10, vf10\n"
+                                     "sqc2 vf10, 0(%2)\n"
+                                     :
+                                     : "r"(pConst), "r"(pSprite), "r"(pSprite)
+                                     : "memory");
                 corner = work[5].quad;
                 work[8].quad = corner;
                 work[9].quad = corner;
@@ -399,8 +405,7 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
                         work[11].word[0] += ix;
                         work[10].word[1] += iy;
                         work[11].word[1] += iy;
-                        _openVifGif((XglPacket *)packet, XRG_PARTICLE_SPRITE_PRIM,
-                                    XRG_PARTICLE_SPRITE_NREG,
+                        _openVifGif((XglPacket *)packet, XRG_PARTICLE_SPRITE_PRIM, XRG_PARTICLE_SPRITE_NREG,
                                     XRG_PARTICLE_SPRITE_REGS);
                         sceVif1PkAddGsPacked((XglPacket *)packet, work[12].quad);
                         sceVif1PkAddGsPacked((XglPacket *)packet, rows[0].quad);
@@ -424,18 +429,15 @@ static void _Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgP
     }
 }
 
-static XrgParticleDriver *CreateXrgParticleDriver(void)
-{
+static XrgParticleDriver *CreateXrgParticleDriver(void) {
     XrgParticleDriver *driver;
 
-    driver = RgHeapAlloc(InstanceOfRgHeap(), sizeof(XrgParticleDriver),
-                         particleSourcePath, 340);
+    driver = RgHeapAlloc(InstanceOfRgHeap(), sizeof(XrgParticleDriver), particleSourcePath, 340);
     _InitDriver(driver);
     return driver;
 }
 
-void DisposeXrgParticleDriver(XrgParticleDriver *pDrv)
-{
+void DisposeXrgParticleDriver(XrgParticleDriver *pDrv) {
     if (pDrv == 0) {
         assert_prog(particleAssertDriverNotNil, particleSourcePath, 347);
     }
@@ -444,14 +446,12 @@ void DisposeXrgParticleDriver(XrgParticleDriver *pDrv)
 }
 
 /* The singleton destructor. */
-static void _WrapperDestruct(void *driver)
-{
+static void _WrapperDestruct(void *driver) {
     DisposeXrgParticleDriver(driver);
 }
 
 /* Returns the singleton particle driver, creating and registering it on first use. */
-XrgParticleDriver *InstanceOfXrgParticleDriver(void)
-{
+XrgParticleDriver *InstanceOfXrgParticleDriver(void) {
     XrgParticleDriver *driver;
 
     driver = RgSingletonIDGet(RG_SINGLETON_PARTICLE_DRIVER);
@@ -462,8 +462,7 @@ XrgParticleDriver *InstanceOfXrgParticleDriver(void)
     return driver;
 }
 
-void XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1)
-{
+void XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1) {
     if (driver == 0) {
         assert_prog(particleAssertDriverNotNil, particleSourcePath, 373);
     }
@@ -472,9 +471,7 @@ void XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1)
 }
 
 /* Queues a calc request for pPoints; XrgParticleDriverPassTime runs it. */
-void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoints,
-                                  int count, float rate)
-{
+void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, float rate) {
     unsigned int idx;
 
     if (driver == 0) {
@@ -493,9 +490,7 @@ void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoint
 }
 
 /* Queues a display request that draws pPoints with the picture pPic. */
-void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints,
-                              int count, RgBxxPic *pPic)
-{
+void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, RgBxxPic *pPic) {
     unsigned int idx;
 
     if (driver == 0) {
@@ -517,8 +512,7 @@ void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints,
 }
 
 /* Runs every queued calc request for elapsed time, then clears the queue. */
-void XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed)
-{
+void XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed) {
     unsigned int i;
     XrgParticleCalcReq *req;
 
@@ -537,8 +531,7 @@ extern const char particleAssertEnvNotNil[];
 extern const char particleAssertViewNotNil[];
 
 /* Draw callback: sends each display request's texture and draws its particles through _Disp. */
-void _DrawDriver(void *pObject, RgDrawStudio *pStudio)
-{
+void _DrawDriver(void *pObject, RgDrawStudio *pStudio) {
     XrgParticleDriver *driver = pObject;
     RgDrawView *pView;
     RgBxx *pOwner = 0;
@@ -586,8 +579,7 @@ void _DrawDriver(void *pObject, RgDrawStudio *pStudio)
     }
 }
 
-static void _ClearReqDisp(void *pObject)
-{
+static void _ClearReqDisp(void *pObject) {
     XrgParticleDriver *driver = pObject;
 
     if (driver == 0) {
@@ -597,8 +589,7 @@ static void _ClearReqDisp(void *pObject)
 }
 
 /* Queues the driver's draw callback in the draw list. */
-void XrgParticleDriverDisp(XrgParticleDriver *driver)
-{
+void XrgParticleDriverDisp(XrgParticleDriver *driver) {
     if (driver == 0) {
         assert_prog(particleAssertPNotNil, particleSourcePath, 511);
     }
@@ -610,14 +601,12 @@ void XrgParticleDriverDisp(XrgParticleDriver *driver)
  * vector cleared and position's w lane set to 1.0f. The array is
  * asserted non-null before it is initialised.
  */
-XrgParticle *CreateArrayOfXrgParticle(int count)
-{
+XrgParticle *CreateArrayOfXrgParticle(int count) {
     XrgParticle *pArray;
     XrgParticle *pElement;
     unsigned int i;
 
-    pArray = RgHeapAlloc(InstanceOfRgHeapData(), count * sizeof(XrgParticle),
-                         particleSourcePath, 524);
+    pArray = RgHeapAlloc(InstanceOfRgHeapData(), count * sizeof(XrgParticle), particleSourcePath, 524);
     if (pArray == 0) {
         assert_prog(particleAssertPointsNotNil, particleSourcePath, 526);
     }
@@ -634,18 +623,14 @@ XrgParticle *CreateArrayOfXrgParticle(int count)
     return pArray;
 }
 
-void DisposeArrayOfXrgParticle(XrgParticle *array)
-{
+void DisposeArrayOfXrgParticle(XrgParticle *array) {
     if (array == 0) {
         assert_prog(particleAssertArrayNotNil, particleSourcePath, 543);
     }
     RgHeapFree(InstanceOfRgHeapData(), array, particleSourcePath, 544);
 }
 
-
-
-static RgDrawView * s_pCurView_00A511F4 = 0;
-
+static RgDrawView *s_pCurView_00A511F4 = 0;
 
 const char particleAssertD128Size[] = "sizeof(D128) == 16";
 

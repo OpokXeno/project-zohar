@@ -35,7 +35,6 @@ float RgReadTextGetFloat(RgReadText *pReader);
 int RgReadTextGetInt(RgReadText *pReader);
 int RgReadTextGetBool(RgReadText *pReader);
 void RgReadTextNextParagraph(RgReadText *pReader);
-int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag,
-                            const char *pszSubTag);
+int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag, const char *pszSubTag);
 
 #endif /* INCLUDE_OV12_RG_READ_TEXT_H */

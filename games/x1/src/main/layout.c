@@ -2,7 +2,8 @@
 #include "layout.h"
 #include "main/jni.h"
 
-/* UnduDataGetHeader keys: locator group n of the map's .id data is list 0x200 + n, and the flag looks the locator up by index. */
+/* UnduDataGetHeader keys: locator group n of the map's .id data is list 0x200 + n, and the flag looks the locator up by
+ * index. */
 #define LAYOUT_UNDU_LOCATOR_GROUP_BASE 0x200
 #define LAYOUT_UNDU_BY_INDEX 0x8000
 
@@ -19,8 +20,7 @@ int layoutManagerId;
  * Copies the layout entry for unit_id into a Unit object: the peer's position
  * and yaw, then the px/py/pz/ry fields (ry in degrees).
  */
-void LAYOUT_mapID_setUnit(u8 *layout, int locator_group, int unit_id)
-{
+void LAYOUT_mapID_setUnit(u8 *layout, int locator_group, int unit_id) {
     LayoutHeader *header;
     JavaField *field;
     u8 *peer;
@@ -31,8 +31,7 @@ void LAYOUT_mapID_setUnit(u8 *layout, int locator_group, int unit_id)
     if (header == 0)
         return;
 
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString("peer", -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString("peer", -1), 0);
     peer = *(u8 **)(layout + field->offset);
     position = (float *)(peer + LAYOUT_PEER_POSITION_OFFSET);
     rotation = (float *)(peer + LAYOUT_UNIT_PEER_ROTATION_OFFSET);
@@ -41,19 +40,14 @@ void LAYOUT_mapID_setUnit(u8 *layout, int locator_group, int unit_id)
     position[2] = header->locator.z;
     rotation[1] = header->locator.w;
 
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString("px", -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString("px", -1), 0);
     *(float *)(layout + field->offset) = position[0];
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString("py", -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString("py", -1), 0);
     *(float *)(layout + field->offset) = position[1];
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString("pz", -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString("pz", -1), 0);
     *(float *)(layout + field->offset) = position[2];
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString("ry", -1), 0);
-    *(float *)(layout + field->offset) =
-        rotation[1] / 3.1415927f * 180.0f;
+    field = lookupClassField(classJava_xeno_Unit, loadConstString("ry", -1), 0);
+    *(float *)(layout + field->offset) = rotation[1] / 3.1415927f * 180.0f;
 }
 
 /*
@@ -61,8 +55,7 @@ void LAYOUT_mapID_setUnit(u8 *layout, int locator_group, int unit_id)
  * and yaw (also set at peer+2532), then the px/py/pz/ry fields (ry in degrees).
  * Sets flag 0x1000 in the peer at +1232.
  */
-void LAYOUT_mapID_setChr(u8 *layout, int locator_group, int unit_id)
-{
+void LAYOUT_mapID_setChr(u8 *layout, int locator_group, int unit_id) {
     LayoutHeader *header;
     JavaField *field;
     u8 *peer;
@@ -74,8 +67,7 @@ void LAYOUT_mapID_setChr(u8 *layout, int locator_group, int unit_id)
     if (header == 0)
         return;
 
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString("peer", -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString("peer", -1), 0);
     peer = *(u8 **)(layout + field->offset);
     position = (float *)(peer + LAYOUT_PEER_POSITION_OFFSET);
     rotation = (float *)(peer + LAYOUT_CHR_PEER_ROTATION_OFFSET);
@@ -87,27 +79,21 @@ void LAYOUT_mapID_setChr(u8 *layout, int locator_group, int unit_id)
     rotation[1] = angle;
     *(float *)(peer + 2532) = angle;
 
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString("px", -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString("px", -1), 0);
     *(float *)(layout + field->offset) = position[0];
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString("py", -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString("py", -1), 0);
     *(float *)(layout + field->offset) = position[1];
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString("pz", -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString("pz", -1), 0);
     *(float *)(layout + field->offset) = position[2];
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString("ry", -1), 0);
-    *(float *)(layout + field->offset) =
-        rotation[1] / 3.1415927f * 180.0f;
+    field = lookupClassField(classJava_xeno_Chr, loadConstString("ry", -1), 0);
+    *(float *)(layout + field->offset) = rotation[1] / 3.1415927f * 180.0f;
 }
 
 /*
  * Copies the layout entry for unit_id into an Effect object: the peer's position
  * and yaw when the peer exists, then the px/py/pz/ry fields (ry in degrees).
  */
-void LAYOUT_mapID_setEffect(u8 *layout, int locator_group, int unit_id)
-{
+void LAYOUT_mapID_setEffect(u8 *layout, int locator_group, int unit_id) {
     LayoutHeader *header;
     JavaField *field;
     LayoutEffectPeer *peer;
@@ -116,8 +102,7 @@ void LAYOUT_mapID_setEffect(u8 *layout, int locator_group, int unit_id)
     if (header == 0)
         return;
 
-    field = lookupClassField(classJava_xeno_Effect,
-                             loadConstString("peer", -1), 0);
+    field = lookupClassField(classJava_xeno_Effect, loadConstString("peer", -1), 0);
     peer = *(LayoutEffectPeer **)(layout + field->offset);
     if (peer != 0) {
         peer->position[0] = header->locator.x;
@@ -126,28 +111,21 @@ void LAYOUT_mapID_setEffect(u8 *layout, int locator_group, int unit_id)
         peer->rotation_y = header->locator.w;
     }
 
-    field = lookupClassField(classJava_xeno_Effect,
-                             loadConstString("px", -1), 0);
+    field = lookupClassField(classJava_xeno_Effect, loadConstString("px", -1), 0);
     *(float *)(layout + field->offset) = header->locator.x;
-    field = lookupClassField(classJava_xeno_Effect,
-                             loadConstString("py", -1), 0);
+    field = lookupClassField(classJava_xeno_Effect, loadConstString("py", -1), 0);
     *(float *)(layout + field->offset) = header->locator.y;
-    field = lookupClassField(classJava_xeno_Effect,
-                             loadConstString("pz", -1), 0);
+    field = lookupClassField(classJava_xeno_Effect, loadConstString("pz", -1), 0);
     *(float *)(layout + field->offset) = header->locator.z;
-    field = lookupClassField(classJava_xeno_Effect,
-                             loadConstString("ry", -1), 0);
-    *(float *)(layout + field->offset) =
-        header->locator.w / 3.1415927f * 180.0f;
+    field = lookupClassField(classJava_xeno_Effect, loadConstString("ry", -1), 0);
+    *(float *)(layout + field->offset) = header->locator.w / 3.1415927f * 180.0f;
 }
 
 /*
  * Native for Layout.set(Object, int): applies the layout entry for unit_id to
  * the target when it is a Chr, Unit or Effect; other classes are ignored.
  */
-void Java_xeno_util_Layout_set__Ljava_lang_Object_I(JThread *thread,
-                                                     LayoutSetArgs *arguments)
-{
+void Java_xeno_util_Layout_set__Ljava_lang_Object_I(JThread *thread, LayoutSetArgs *arguments) {
     int unit_id;
     LayoutMapIdObject *map;
     u8 *target;
@@ -171,9 +149,7 @@ void Java_xeno_util_Layout_set__Ljava_lang_Object_I(JThread *thread,
 }
 
 /* Native for Layout.getManager(int): stores the id and returns the static defaultLayout object. */
-void Java_xeno_util_Layout_getManager__I(JThread *thread, int *id,
-                                         void **result)
-{
+void Java_xeno_util_Layout_getManager__I(JThread *thread, int *id, void **result) {
     int *manager = &defaultLayout;
 
     *manager = (int)classJava_xeno_util_Layout->classPointer;

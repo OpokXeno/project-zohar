@@ -26,8 +26,7 @@ extern void MMv2Stop(void);
 void MBattlePause(short pause);
 
 /* Initializes the effect objects, camera and movie players once; returns 0 when already initialized. */
-int MBattleInit(void)
-{
+int MBattleInit(void) {
     if (batFlags & MBATTLE_FLAG_INITIALIZED) {
         MOutputDebugStringWarn(battleMBattleInitCalledToDoubleText);
         return 0;
@@ -42,8 +41,7 @@ int MBattleInit(void)
 }
 
 /* Initializes the battle if needed, then enables the effect objects. */
-void MBattleCreate(void)
-{
+void MBattleCreate(void) {
     if (!(batFlags & MBATTLE_FLAG_INITIALIZED)) {
         MBattleInit();
     }
@@ -52,8 +50,7 @@ void MBattleCreate(void)
 }
 
 /* Disables the effect objects, stops both movie players and clears the pause state. */
-void MBattleDestroy(void)
-{
+void MBattleDestroy(void) {
     MEfObjEnabled(0);
     if (MMvIsPlaying() != 0) {
         MMvStop();
@@ -62,15 +59,13 @@ void MBattleDestroy(void)
     MBattlePause(0);
 }
 
-void MBattleExec(void)
-{
+void MBattleExec(void) {
     MCamExec();
     MMvExec();
     MMv2Exec();
 }
 
-void MBattlePause(short pause)
-{
+void MBattlePause(short pause) {
     if (pause != 0) {
         batFlags |= MBATTLE_FLAG_PAUSED;
         return;
@@ -79,7 +74,6 @@ void MBattlePause(short pause)
     batFlags &= ~6;
 }
 
-int MBattleIsInPause(void)
-{
+int MBattleIsInPause(void) {
     return (batFlags & MBATTLE_FLAG_PAUSED) != 0;
 }

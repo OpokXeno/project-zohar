@@ -14,9 +14,13 @@ typedef struct SifRpcClientData {
     void *server;
 } SifRpcClientData;
 
-typedef struct SifRpcQueueData { unsigned int opaque[6]; } SifRpcQueueData;
+typedef struct SifRpcQueueData {
+    unsigned int opaque[6];
+} SifRpcQueueData;
 
-typedef struct SifRpcServerData { unsigned int opaque[17]; } SifRpcServerData;
+typedef struct SifRpcServerData {
+    unsigned int opaque[17];
+} SifRpcServerData;
 
 typedef void *(*SifRpcFunction)(int function, void *buffer, int size);
 
@@ -42,9 +46,8 @@ extern int sceSifBindRpc(SifRpcClientData *client, unsigned int id, int mode);
 
 extern int sceSifCheckStatRpc(SifRpcClientData *client);
 
-extern int sceSifCallRpc(SifRpcClientData *client, int command, int mode,
-    void *send, int sendSize, void *receive, int receiveSize,
-    void (*callback)(void *argument), void *argument);
+extern int sceSifCallRpc(SifRpcClientData *client, int command, int mode, void *send, int sendSize, void *receive,
+                         int receiveSize, void (*callback)(void *argument), void *argument);
 
 extern int sceSifCheckInit(void);
 
@@ -54,9 +57,8 @@ extern void sceSifInitRpc(int mode);
 
 extern void sceSifSetRpcQueue(SifRpcQueueData *queue, int thread);
 
-extern void sceSifRegisterRpc(SifRpcServerData *server, int id,
-    SifRpcFunction function, void *buffer, SifRpcFunction callback,
-    void *callbackBuffer, SifRpcQueueData *queue);
+extern void sceSifRegisterRpc(SifRpcServerData *server, int id, SifRpcFunction function, void *buffer,
+                              SifRpcFunction callback, void *callbackBuffer, SifRpcQueueData *queue);
 
 extern void sceSifRpcLoop(SifRpcQueueData *queue);
 

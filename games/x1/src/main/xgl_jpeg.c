@@ -16,17 +16,9 @@
 #define JPEG_IDCT_SCALE 0.125f
 
 /* Chroma subsampling mode; each mode's SOF sampling factors (H << 4 | V) are JPEG_SAMPLING_FACTORS_*. */
-typedef enum JpegSamplingMode {
-    JPEG_SAMPLING_444,
-    JPEG_SAMPLING_422,
-    JPEG_SAMPLING_420
-} JpegSamplingMode;
+typedef enum JpegSamplingMode { JPEG_SAMPLING_444, JPEG_SAMPLING_422, JPEG_SAMPLING_420 } JpegSamplingMode;
 /* Component order in the scan and in the DC predictor array. */
-typedef enum JpegComponent {
-    JPEG_COMPONENT_Y,
-    JPEG_COMPONENT_CB,
-    JPEG_COMPONENT_CR
-} JpegComponent;
+typedef enum JpegComponent { JPEG_COMPONENT_Y, JPEG_COMPONENT_CB, JPEG_COMPONENT_CR } JpegComponent;
 #define JPEG_SAMPLING_FACTORS_444 0x11
 #define JPEG_SAMPLING_FACTORS_422 0x21
 #define JPEG_SAMPLING_FACTORS_420 0x22
@@ -189,8 +181,8 @@ typedef struct JpegEncodeRequest {
  * spans. */
 typedef struct JpegWork {
     u8 unmodeled_0000[0xD0];
-    float luminanceQuantization[JPEG_BLOCK_COEFFS];    /* +0xD0 */
-    float chrominanceQuantization[JPEG_BLOCK_COEFFS];  /* +0x1D0 */
+    float luminanceQuantization[JPEG_BLOCK_COEFFS];   /* +0xD0 */
+    float chrominanceQuantization[JPEG_BLOCK_COEFFS]; /* +0x1D0 */
     u8 unmodeled_02d0[0x350 - 0x2D0];
     u8 *buffer;
     int outputPosition;
@@ -203,25 +195,25 @@ typedef struct JpegWork {
     short maximumX; /* +0x368 */
     short maximumY; /* +0x36a */
     int rowBytes;
-    JpegHuffDcTable luminanceDcCodes; /* +0x370 */
+    JpegHuffDcTable luminanceDcCodes;   /* +0x370 */
     JpegHuffDcTable chrominanceDcCodes; /* +0x3f0 */
-    JpegHuffAcTable luminanceAcCodes; /* +0x470 */
+    JpegHuffAcTable luminanceAcCodes;   /* +0x470 */
     JpegHuffAcTable chrominanceAcCodes; /* +0xc70 */
     float idct_block[JPEG_BLOCK_DIM][JPEG_BLOCK_DIM];
     float idct_stage[JPEG_BLOCK_DIM];
     int dcPredictors[3]; /* +0x1590 */
     unsigned char unmodeled_159c[0x15a0 - 0x159c];
     JpegDecodedYuv decodedYuvPixels; /* +0x15a0 */
-    JpegMcuPlanes decodedMcuPlanes; /* +0x25a0 */
+    JpegMcuPlanes decodedMcuPlanes;  /* +0x25a0 */
     u32 restart_interval;
     u32 restart_interval_plus_one;
-    int colorScaleMode; /* +0x2ba8 */
-    float luminanceScale; /* +0x2bac */
-    float firstChromaScale; /* +0x2bb0 */
+    int colorScaleMode;      /* +0x2ba8 */
+    float luminanceScale;    /* +0x2bac */
+    float firstChromaScale;  /* +0x2bb0 */
     float secondChromaScale; /* +0x2bb4 */
-    float redScale; /* +0x2bb8 */
-    float greenScale; /* +0x2bbc */
-    float blueScale; /* +0x2bc0 */
+    float redScale;          /* +0x2bb8 */
+    float greenScale;        /* +0x2bbc */
+    float blueScale;         /* +0x2bc0 */
 } JpegWork;
 
 extern const float dctOddWeight1;
@@ -239,9 +231,8 @@ extern const float dctNegativeEvenWeight2;
 
 static u8 *StartOfScan(u8 *segment, void *requestAddress);
 
-extern int sceGsSetDefStoreImage(void *image, short sourceX, short sourceY, short psm,
-                                 short destinationX, short destinationY, unsigned int width,
-                                 unsigned int height);
+extern int sceGsSetDefStoreImage(void *image, short sourceX, short sourceY, short psm, short destinationX,
+                                 short destinationY, unsigned int width, unsigned int height);
 
 extern int sceGsExecStoreImage(void *image, void *buffer);
 extern void sceGsSetDefLoadImage(void *image, short fbp, short fbw, short psm, short x, short y, short w, short h);
@@ -266,67 +257,114 @@ static JpegWork *sw = (JpegWork *)JPEG_WORK_ADDRESS;
 
 static u8 ZigZag[JPEG_BLOCK_COEFFS];
 
-static u8 ZigZag[JPEG_BLOCK_COEFFS] = { 0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63 };
+static u8 ZigZag[JPEG_BLOCK_COEFFS] = {0,  1,  8,  16, 9,  2,  3,  10, 17, 24, 32, 25, 18, 11, 4,  5,
+                                       12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6,  7,  14, 21, 28,
+                                       35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+                                       58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63};
 
-static float ffdct_0[8][8] = { { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f }, { 1.3870400190353394f, 1.175879955291748f, 0.78569501638412476f, 0.27589899301528931f, -0.27589899301528931f, -0.78569501638412476f, -1.175879955291748f, -1.3870400190353394f }, { 1.3065600395202637f, 0.54119598865509033f, -0.54119598865509033f, -1.3065600395202637f, -1.3065600395202637f, -0.54119598865509033f, 0.54119598865509033f, 1.3065600395202637f }, { 1.175879955291748f, -0.27589899301528931f, -1.3870400190353394f, -0.78569501638412476f, 0.78569501638412476f, 1.3870400190353394f, 0.27589899301528931f, -1.175879955291748f }, { 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f }, { 0.78569501638412476f, -1.3870400190353394f, 0.27589899301528931f, 1.175879955291748f, -1.175879955291748f, -0.27590000629425049f, 1.3870400190353394f, -0.78569400310516357f }, { 0.54119598865509033f, -1.3065600395202637f, 1.3065600395202637f, -0.54119598865509033f, -0.54119598865509033f, 1.3065600395202637f, -1.3065600395202637f, 0.54119598865509033f }, { 0.27589899301528931f, -0.78569501638412476f, 1.175879955291748f, -1.3870400190353394f, 1.3870400190353394f, -1.175879955291748f, 0.78569400310516357f, -0.27589800953865051f } };
+static float ffdct_0[8][8] = {{1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f},
+                              {1.3870400190353394f, 1.175879955291748f, 0.78569501638412476f, 0.27589899301528931f,
+                               -0.27589899301528931f, -0.78569501638412476f, -1.175879955291748f, -1.3870400190353394f},
+                              {1.3065600395202637f, 0.54119598865509033f, -0.54119598865509033f, -1.3065600395202637f,
+                               -1.3065600395202637f, -0.54119598865509033f, 0.54119598865509033f, 1.3065600395202637f},
+                              {1.175879955291748f, -0.27589899301528931f, -1.3870400190353394f, -0.78569501638412476f,
+                               0.78569501638412476f, 1.3870400190353394f, 0.27589899301528931f, -1.175879955291748f},
+                              {1.0f, -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f},
+                              {0.78569501638412476f, -1.3870400190353394f, 0.27589899301528931f, 1.175879955291748f,
+                               -1.175879955291748f, -0.27590000629425049f, 1.3870400190353394f, -0.78569400310516357f},
+                              {0.54119598865509033f, -1.3065600395202637f, 1.3065600395202637f, -0.54119598865509033f,
+                               -0.54119598865509033f, 1.3065600395202637f, -1.3065600395202637f, 0.54119598865509033f},
+                              {0.27589899301528931f, -0.78569501638412476f, 1.175879955291748f, -1.3870400190353394f,
+                               1.3870400190353394f, -1.175879955291748f, 0.78569400310516357f, -0.27589800953865051f}};
 
-static float imm0_3[32] = { 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.3065600395202637f, 0.54119598865509033f, 1.0f, -1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.54119598865509033f, -1.3065600395202637f, 1.3870400190353394f, 1.175879955291748f, 0.78569501638412476f, 0.27589899301528931f, 1.175879955291748f, -0.27589899301528931f, -1.3870400190353394f, -0.78569501638412476f, 0.78569501638412476f, -1.3870400190353394f, 0.27589899301528931f, 1.175879955291748f, 0.27589899301528931f, -0.78569501638412476f, 1.175879955291748f, -1.3870400190353394f };
+static float imm0_3[32] = {1.0f,
+                           1.0f,
+                           0.0f,
+                           0.0f,
+                           0.0f,
+                           0.0f,
+                           1.3065600395202637f,
+                           0.54119598865509033f,
+                           1.0f,
+                           -1.0f,
+                           0.0f,
+                           0.0f,
+                           0.0f,
+                           0.0f,
+                           0.54119598865509033f,
+                           -1.3065600395202637f,
+                           1.3870400190353394f,
+                           1.175879955291748f,
+                           0.78569501638412476f,
+                           0.27589899301528931f,
+                           1.175879955291748f,
+                           -0.27589899301528931f,
+                           -1.3870400190353394f,
+                           -0.78569501638412476f,
+                           0.78569501638412476f,
+                           -1.3870400190353394f,
+                           0.27589899301528931f,
+                           1.175879955291748f,
+                           0.27589899301528931f,
+                           -0.78569501638412476f,
+                           1.175879955291748f,
+                           -1.3870400190353394f};
 
-static u32 imm1_4[24] = { 1065353216U, 1065353216U, 1065353216U, 0U, 0U, 3199218462U, 1071829221U, 0U, 1068725436U, 3208040929U, 0U, 0U, 1124073472U, 1124073472U, 1124073472U, 0U, 0U, 0U, 0U, 0U, 255U, 255U, 255U, 255U };
+static u32 imm1_4[24] = {1065353216U, 1065353216U, 1065353216U, 0U, 0U,          3199218462U, 1071829221U, 0U,
+                         1068725436U, 3208040929U, 0U,          0U, 1124073472U, 1124073472U, 1124073472U, 0U,
+                         0U,          0U,          0U,          0U, 255U,        255U,        255U,        255U};
 
-static u8 LQTableOrg_1[JPEG_BLOCK_COEFFS] = { 16, 11, 10, 16, 24, 40, 51, 61, 12, 12, 14, 19, 26, 58, 60, 55, 14, 13, 16, 24, 40, 57, 69, 56, 14, 17, 22, 29, 51, 87, 80, 62, 18, 22, 37, 56, 68, 109, 103, 77, 24, 35, 55, 64, 81, 104, 113, 92, 49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99 };
+static u8 LQTableOrg_1[JPEG_BLOCK_COEFFS] = {16, 11, 10, 16, 24,  40,  51,  61,  12, 12, 14, 19, 26,  58,  60,  55,
+                                             14, 13, 16, 24, 40,  57,  69,  56,  14, 17, 22, 29, 51,  87,  80,  62,
+                                             18, 22, 37, 56, 68,  109, 103, 77,  24, 35, 55, 64, 81,  104, 113, 92,
+                                             49, 64, 78, 87, 103, 121, 120, 101, 72, 92, 95, 98, 112, 100, 103, 99};
 
-static u8 CQTableOrg_2[JPEG_BLOCK_COEFFS] = { 17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99, 24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99 };
+static u8 CQTableOrg_2[JPEG_BLOCK_COEFFS] = {17, 18, 24, 47, 99, 99, 99, 99, 18, 21, 26, 66, 99, 99, 99, 99,
+                                             24, 26, 56, 99, 99, 99, 99, 99, 47, 66, 99, 99, 99, 99, 99, 99,
+                                             99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99,
+                                             99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99};
 
 static u8 headerALL[JPEG_HEADER_SIZE] = {
-    0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x64,
-    0x00, 0x7D, 0x00, 0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xDB, 0x00, 0x43, 0x01, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xC0,
-    0x00, 0x11, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0x03, 0x01, 0xFF, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11,
-    0x01, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
-    0x0A, 0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x10, 0x00, 0x02, 0x01, 0x03, 0x03, 0x02, 0x04, 0x03, 0x05,
-    0x05, 0x04, 0x04, 0x00, 0x00, 0x01, 0x7D, 0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21,
-    0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xA1, 0x08, 0x23,
-    0x42, 0xB1, 0xC1, 0x15, 0x52, 0xD1, 0xF0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0A, 0x16, 0x17,
-    0x18, 0x19, 0x1A, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A,
-    0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A,
-    0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A,
-    0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99,
-    0x9A, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7,
-    0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5,
-    0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF1,
-    0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFF, 0xC4, 0x00, 0x1F, 0x01, 0x00, 0x03,
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-    0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x11, 0x00,
-    0x02, 0x01, 0x02, 0x04, 0x04, 0x03, 0x04, 0x07, 0x05, 0x04, 0x04, 0x00, 0x01, 0x02, 0x77, 0x00,
-    0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13,
-    0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xA1, 0xB1, 0xC1, 0x09, 0x23, 0x33, 0x52, 0xF0, 0x15,
-    0x62, 0x72, 0xD1, 0x0A, 0x16, 0x24, 0x34, 0xE1, 0x25, 0xF1, 0x17, 0x18, 0x19, 0x1A, 0x26, 0x27,
-    0x28, 0x29, 0x2A, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49,
-    0x4A, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69,
-    0x6A, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88,
-    0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6,
-    0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4,
-    0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xE2,
-    0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9,
-    0xFA, 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00
-};
+    0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01, 0x01, 0x00, 0x00, 0x64, 0x00, 0x7D, 0x00,
+    0x00, 0xFF, 0xDB, 0x00, 0x43, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xDB, 0x00, 0x43, 0x01, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
+    0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xC0, 0x00, 0x11, 0x08, 0xFF, 0xFF, 0xFF, 0xFF, 0x03, 0x01, 0xFF, 0x00,
+    0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xFF, 0xC4, 0x00, 0x1F, 0x00, 0x00, 0x01, 0x05, 0x01, 0x01, 0x01, 0x01, 0x01,
+    0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A,
+    0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x10, 0x00, 0x02, 0x01, 0x03, 0x03, 0x02, 0x04, 0x03, 0x05, 0x05, 0x04, 0x04, 0x00,
+    0x00, 0x01, 0x7D, 0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07,
+    0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xA1, 0x08, 0x23, 0x42, 0xB1, 0xC1, 0x15, 0x52, 0xD1, 0xF0, 0x24, 0x33, 0x62,
+    0x72, 0x82, 0x09, 0x0A, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x34, 0x35, 0x36, 0x37,
+    0x38, 0x39, 0x3A, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A,
+    0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7A, 0x83, 0x84, 0x85,
+    0x86, 0x87, 0x88, 0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9A, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6,
+    0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7,
+    0xC8, 0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8, 0xD9, 0xDA, 0xE1, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7,
+    0xE8, 0xE9, 0xEA, 0xF1, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFF, 0xC4, 0x00, 0x1F, 0x01, 0x00,
+    0x03, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x03,
+    0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0A, 0x0B, 0xFF, 0xC4, 0x00, 0xB5, 0x11, 0x00, 0x02, 0x01, 0x02, 0x04, 0x04,
+    0x03, 0x04, 0x07, 0x05, 0x04, 0x04, 0x00, 0x01, 0x02, 0x77, 0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31,
+    0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91, 0xA1, 0xB1, 0xC1, 0x09,
+    0x23, 0x33, 0x52, 0xF0, 0x15, 0x62, 0x72, 0xD1, 0x0A, 0x16, 0x24, 0x34, 0xE1, 0x25, 0xF1, 0x17, 0x18, 0x19, 0x1A,
+    0x26, 0x27, 0x28, 0x29, 0x2A, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4A,
+    0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59, 0x5A, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6A, 0x73, 0x74, 0x75,
+    0x76, 0x77, 0x78, 0x79, 0x7A, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89, 0x8A, 0x92, 0x93, 0x94, 0x95, 0x96,
+    0x97, 0x98, 0x99, 0x9A, 0xA2, 0xA3, 0xA4, 0xA5, 0xA6, 0xA7, 0xA8, 0xA9, 0xAA, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7,
+    0xB8, 0xB9, 0xBA, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xC9, 0xCA, 0xD2, 0xD3, 0xD4, 0xD5, 0xD6, 0xD7, 0xD8,
+    0xD9, 0xDA, 0xE2, 0xE3, 0xE4, 0xE5, 0xE6, 0xE7, 0xE8, 0xE9, 0xEA, 0xF2, 0xF3, 0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9,
+    0xFA, 0xFF, 0xDA, 0x00, 0x0C, 0x03, 0x01, 0x00, 0x02, 0x11, 0x03, 0x11, 0x00, 0x3F, 0x00};
 
 /*
  * Splits YUV float pixels into the 8x8 planes of one MCU for the given sampling
  * mode. Input rows hold sixteen consecutive Y/U/V float triples. Luma planes are
  * level-shifted by 128; subsampled chroma planes are averaged over their pixels.
  */
-static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode)
-{
+static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode) {
     int row;
     int column;
 
@@ -334,23 +372,30 @@ static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode)
     case JPEG_SAMPLING_444:
         for (row = 0; row < JPEG_BLOCK_DIM; row++) {
             for (column = 0; column < JPEG_BLOCK_DIM; column++) {
-                planes[row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3] - JPEG_LEVEL_SHIFT;
-                planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3 + 1];
-                planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3 + 2];
+                planes[row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3] - JPEG_LEVEL_SHIFT;
+                planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3 + 1];
+                planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3 + 2];
             }
         }
         return;
     case JPEG_SAMPLING_422:
         for (row = 0; row < JPEG_BLOCK_DIM; row++) {
             for (column = 0; column < JPEG_BLOCK_DIM; column++) {
-                planes[row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3] - JPEG_LEVEL_SHIFT;
-                planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3 + 24] - JPEG_LEVEL_SHIFT;
-                planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] =
-                    (pixels[row * JPEG_YUV_ROW_FLOATS+ column * 6 + 1] +
-                     pixels[row * JPEG_YUV_ROW_FLOATS+ column * 6 + 4]) * 0.5f;
-                planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] =
-                    (pixels[row * JPEG_YUV_ROW_FLOATS+ column * 6 + 2] +
-                     pixels[row * JPEG_YUV_ROW_FLOATS+ column * 6 + 5]) * 0.5f;
+                planes[row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3] - JPEG_LEVEL_SHIFT;
+                planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3 + 24] - JPEG_LEVEL_SHIFT;
+                planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    (pixels[row * JPEG_YUV_ROW_FLOATS + column * 6 + 1] +
+                     pixels[row * JPEG_YUV_ROW_FLOATS + column * 6 + 4]) *
+                    0.5f;
+                planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    (pixels[row * JPEG_YUV_ROW_FLOATS + column * 6 + 2] +
+                     pixels[row * JPEG_YUV_ROW_FLOATS + column * 6 + 5]) *
+                    0.5f;
             }
         }
         return;
@@ -358,20 +403,22 @@ static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode)
     default:
         for (row = 0; row < JPEG_BLOCK_DIM; row++) {
             for (column = 0; column < JPEG_BLOCK_DIM; column++) {
-                planes[row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3] - JPEG_LEVEL_SHIFT;
-                planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3 + 24] - JPEG_LEVEL_SHIFT;
-                planes[2 * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3 + 384] - JPEG_LEVEL_SHIFT;
-                planes[3 * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] = pixels[row * JPEG_YUV_ROW_FLOATS+ column * 3 + 408] - JPEG_LEVEL_SHIFT;
-                planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] =
-                    (pixels[row * 96 + column * 6 + 1] +
-                     pixels[row * 96 + column * 6 + 4] +
-                     pixels[row * 96 + column * 6 + 49] +
-                     pixels[row * 96 + column * 6 + 52]) * 0.25f;
-                planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column] =
-                    (pixels[row * 96 + column * 6 + 2] +
-                     pixels[row * 96 + column * 6 + 5] +
-                     pixels[row * 96 + column * 6 + 50] +
-                     pixels[row * 96 + column * 6 + 53]) * 0.25f;
+                planes[row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3] - JPEG_LEVEL_SHIFT;
+                planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3 + 24] - JPEG_LEVEL_SHIFT;
+                planes[2 * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3 + 384] - JPEG_LEVEL_SHIFT;
+                planes[3 * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    pixels[row * JPEG_YUV_ROW_FLOATS + column * 3 + 408] - JPEG_LEVEL_SHIFT;
+                planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    (pixels[row * 96 + column * 6 + 1] + pixels[row * 96 + column * 6 + 4] +
+                     pixels[row * 96 + column * 6 + 49] + pixels[row * 96 + column * 6 + 52]) *
+                    0.25f;
+                planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column] =
+                    (pixels[row * 96 + column * 6 + 2] + pixels[row * 96 + column * 6 + 5] +
+                     pixels[row * 96 + column * 6 + 50] + pixels[row * 96 + column * 6 + 53]) *
+                    0.25f;
             }
         }
         break;
@@ -382,8 +429,7 @@ static void ConvertYUV2MCU(float *planes, const float *pixels, int samplingMode)
  * Forward 8x8 DCT of a float block, in place. The first pass transforms each
  * row into work->idct_block; the second transforms each column back into block.
  */
-static void FFDCT(float *block)
-{
+static void FFDCT(float *block) {
     JpegWork *work = sw;
     float oddWeight1 = dctOddWeight1;
     float oddWeight3 = dctOddWeight3;
@@ -406,60 +452,54 @@ static void FFDCT(float *block)
     for (coordinate = 0; coordinate < 8; coordinate++) {
         samples = block + coordinate * 8;
         lastCoefficient = &work->idct_block[coordinate][7];
-        lastCoefficient[-7] = samples[0] + samples[1] + samples[2] + samples[3] +
-                        samples[4] + samples[5] + samples[6] + samples[7];
-        lastCoefficient[-6] = samples[0] * oddWeight1 + samples[1] * oddWeight3 +
-                        samples[2] * oddWeight5 + samples[3] * oddWeight7 +
-                        samples[4] * negativeOddWeight7 + samples[5] * negativeOddWeight5 +
-                        samples[6] * negativeOddWeight3 + samples[7] * negativeOddWeight1;
-        lastCoefficient[-5] = samples[0] * evenWeight2 + samples[1] * evenWeight6 +
-                        samples[2] * negativeEvenWeight6 + samples[3] * negativeEvenWeight2 +
-                        samples[4] * negativeEvenWeight2 + samples[5] * negativeEvenWeight6 +
-                        samples[6] * evenWeight6 + samples[7] * evenWeight2;
+        lastCoefficient[-7] =
+            samples[0] + samples[1] + samples[2] + samples[3] + samples[4] + samples[5] + samples[6] + samples[7];
+        lastCoefficient[-6] = samples[0] * oddWeight1 + samples[1] * oddWeight3 + samples[2] * oddWeight5 +
+                              samples[3] * oddWeight7 + samples[4] * negativeOddWeight7 +
+                              samples[5] * negativeOddWeight5 + samples[6] * negativeOddWeight3 +
+                              samples[7] * negativeOddWeight1;
+        lastCoefficient[-5] = samples[0] * evenWeight2 + samples[1] * evenWeight6 + samples[2] * negativeEvenWeight6 +
+                              samples[3] * negativeEvenWeight2 + samples[4] * negativeEvenWeight2 +
+                              samples[5] * negativeEvenWeight6 + samples[6] * evenWeight6 + samples[7] * evenWeight2;
         lastCoefficient[-4] = samples[0] * oddWeight3 + samples[1] * negativeOddWeight7 +
-                        samples[2] * negativeOddWeight1 + samples[3] * negativeOddWeight5 +
-                        samples[4] * oddWeight5 + samples[5] * oddWeight1 +
-                        samples[6] * oddWeight7 + samples[7] * negativeOddWeight3;
-        lastCoefficient[-3] = samples[0] - samples[1] - samples[2] + samples[3] +
-                        samples[4] - samples[5] - samples[6] + samples[7];
-        lastCoefficient[-2] = samples[0] * oddWeight5 + samples[1] * negativeOddWeight1 +
-                        samples[2] * oddWeight7 + samples[3] * oddWeight3 +
-                        samples[4] * negativeOddWeight3 + samples[5] * negativeOddWeight7 +
-                        samples[6] * oddWeight1 + samples[7] * negativeOddWeight5;
-        lastCoefficient[-1] = samples[0] * evenWeight6 + samples[1] * negativeEvenWeight2 +
-                        samples[2] * evenWeight2 + samples[3] * negativeEvenWeight6 +
-                        samples[4] * negativeEvenWeight6 + samples[5] * evenWeight2 +
-                        samples[6] * negativeEvenWeight2 + samples[7] * evenWeight6;
-        lastCoefficient[0] = samples[0] * oddWeight7 + samples[1] * negativeOddWeight5 +
-                        samples[2] * oddWeight3 + samples[3] * negativeOddWeight1 +
-                        samples[4] * oddWeight1 + samples[5] * negativeOddWeight3 +
-                        samples[6] * oddWeight5 + samples[7] * negativeOddWeight7;
+                              samples[2] * negativeOddWeight1 + samples[3] * negativeOddWeight5 +
+                              samples[4] * oddWeight5 + samples[5] * oddWeight1 + samples[6] * oddWeight7 +
+                              samples[7] * negativeOddWeight3;
+        lastCoefficient[-3] =
+            samples[0] - samples[1] - samples[2] + samples[3] + samples[4] - samples[5] - samples[6] + samples[7];
+        lastCoefficient[-2] = samples[0] * oddWeight5 + samples[1] * negativeOddWeight1 + samples[2] * oddWeight7 +
+                              samples[3] * oddWeight3 + samples[4] * negativeOddWeight3 +
+                              samples[5] * negativeOddWeight7 + samples[6] * oddWeight1 +
+                              samples[7] * negativeOddWeight5;
+        lastCoefficient[-1] = samples[0] * evenWeight6 + samples[1] * negativeEvenWeight2 + samples[2] * evenWeight2 +
+                              samples[3] * negativeEvenWeight6 + samples[4] * negativeEvenWeight6 +
+                              samples[5] * evenWeight2 + samples[6] * negativeEvenWeight2 + samples[7] * evenWeight6;
+        lastCoefficient[0] = samples[0] * oddWeight7 + samples[1] * negativeOddWeight5 + samples[2] * oddWeight3 +
+                             samples[3] * negativeOddWeight1 + samples[4] * oddWeight1 +
+                             samples[5] * negativeOddWeight3 + samples[6] * oddWeight5 +
+                             samples[7] * negativeOddWeight7;
     }
 
     /* Second pass: transform each column of the intermediate block into block. */
     bottomRow = &work->idct_block[7];
     for (coordinate = 0; coordinate < 8; coordinate++) {
-        block[coordinate] = (bottomRow[-7][coordinate] + bottomRow[-6][coordinate] +
-                         bottomRow[-5][coordinate] + bottomRow[-4][coordinate] +
-                         bottomRow[-3][coordinate] + bottomRow[-2][coordinate] +
-                         bottomRow[-1][coordinate] + bottomRow[0][coordinate]) * 0.125f;
+        block[coordinate] = (bottomRow[-7][coordinate] + bottomRow[-6][coordinate] + bottomRow[-5][coordinate] +
+                             bottomRow[-4][coordinate] + bottomRow[-3][coordinate] + bottomRow[-2][coordinate] +
+                             bottomRow[-1][coordinate] + bottomRow[0][coordinate]) *
+                            0.125f;
         for (frequency = 1; frequency < 8; frequency++) {
             block[frequency * 8 + coordinate] =
-                (bottomRow[-7][coordinate] * ffdct_0[frequency][0] +
-                 bottomRow[-6][coordinate] * ffdct_0[frequency][1] +
-                 bottomRow[-5][coordinate] * ffdct_0[frequency][2] +
-                 bottomRow[-4][coordinate] * ffdct_0[frequency][3] +
-                 bottomRow[-3][coordinate] * ffdct_0[frequency][4] +
-                 bottomRow[-2][coordinate] * ffdct_0[frequency][5] +
-                 bottomRow[-1][coordinate] * ffdct_0[frequency][6] +
-                 bottomRow[0][coordinate] * ffdct_0[frequency][7]) * 0.125f;
+                (bottomRow[-7][coordinate] * ffdct_0[frequency][0] + bottomRow[-6][coordinate] * ffdct_0[frequency][1] +
+                 bottomRow[-5][coordinate] * ffdct_0[frequency][2] + bottomRow[-4][coordinate] * ffdct_0[frequency][3] +
+                 bottomRow[-3][coordinate] * ffdct_0[frequency][4] + bottomRow[-2][coordinate] * ffdct_0[frequency][5] +
+                 bottomRow[-1][coordinate] * ffdct_0[frequency][6] + bottomRow[0][coordinate] * ffdct_0[frequency][7]) *
+                0.125f;
         }
     }
 }
 
 /* Quantizes 64 coefficients: each is scaled by its reciprocal and rounded away from zero. */
-static void Quantize(int *quantized, const float *coefficients, const float *reciprocals)
-{
+static void Quantize(int *quantized, const float *coefficients, const float *reciprocals) {
     float coefficient;
     float reciprocal;
     float scaled;
@@ -486,9 +526,7 @@ static void Quantize(int *quantized, const float *coefficients, const float *rec
  * 1..100), scaling the luminance or chrominance base table. Stores the quantizers
  * as bytes and their reciprocals as floats.
  */
-static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals,
-                                 int chrominance, int quality)
-{
+static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals, int chrominance, int quality) {
     const u8 *original;
     float *reciprocalDest;
     float scale;
@@ -500,7 +538,7 @@ static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals,
     } else {
         original = CQTableOrg_2;
     }
-    scale = (float) quality;
+    scale = (float)quality;
     if (scale <= 0.0f) {
         scale = 1.0f;
     }
@@ -514,7 +552,7 @@ static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals,
     }
     reciprocalDest = reciprocals;
     for (index = 0; index < JPEG_BLOCK_COEFFS; index++) {
-        value = F2I(((float) original[index] * scale + JPEG_QUANT_ROUNDING) * JPEG_PERCENT_SCALE);
+        value = F2I(((float)original[index] * scale + JPEG_QUANT_ROUNDING) * JPEG_PERCENT_SCALE);
         if (value <= 0) {
             value = 1;
         }
@@ -527,8 +565,7 @@ static void RebuildQuantizeTable(u8 *quantizers, float *reciprocals,
 }
 
 /* Appends the low length bits of code to the output, stuffing a 0x00 after each 0xFF byte. */
-static void PutBits(u16 code, int length)
-{
+static void PutBits(u16 code, int length) {
     u8 *output = sw->buffer;
     int bits = code;
     int bufferedBits;
@@ -561,8 +598,7 @@ static void PutBits(u16 code, int length)
  * Encodes one DC difference: its size category through the Huffman table, then
  * the magnitude bits (one's complement for negative values).
  */
-static void EncodeDc(int value, JpegHuffCode *table)
-{
+static void EncodeDc(int value, JpegHuffCode *table) {
     int magnitude;
     int negative;
     int remaining;
@@ -598,8 +634,7 @@ static void EncodeDc(int value, JpegHuffCode *table)
  * Encodes one AC coefficient; runIndex is the zero-run times 16. A zero value
  * emits the table entry at runIndex instead (EOB or ZRL, as used by HuffmanEncode).
  */
-static void EncodeAc(int value, int runIndex, JpegHuffCode *table)
-{
+static void EncodeAc(int value, int runIndex, JpegHuffCode *table) {
     int magnitude;
     int negative;
     int remaining;
@@ -636,9 +671,7 @@ static void EncodeAc(int value, int runIndex, JpegHuffCode *table)
 }
 
 /* Huffman-encodes one quantized 8x8 block in zigzag order: the DC difference, then the AC runs. */
-static void HuffmanEncode(int *coefficients, JpegHuffCode *dcCodes,
-                         JpegHuffCode *acCodes, int *previousDc)
-{
+static void HuffmanEncode(int *coefficients, JpegHuffCode *dcCodes, JpegHuffCode *acCodes, int *previousDc) {
     short difference;
     short value;
     short zeroRun;
@@ -646,12 +679,12 @@ static void HuffmanEncode(int *coefficients, JpegHuffCode *dcCodes,
 
     zeroRun = 0;
     index = 1;
-    difference = (short) (coefficients[0] - *previousDc);
+    difference = (short)(coefficients[0] - *previousDc);
     *previousDc += difference;
     EncodeDc(difference, dcCodes);
 
     for (;;) {
-        value = (short) coefficients[ZigZag[index]];
+        value = (short)coefficients[ZigZag[index]];
         index++;
         if (value == 0) {
             if (index >= JPEG_BLOCK_COEFFS) {
@@ -677,8 +710,7 @@ static void HuffmanEncode(int *coefficients, JpegHuffCode *dcCodes,
  * Builds canonical Huffman codes into table from a DHT segment body: 16 code-length
  * counts followed by the symbols.
  */
-static void ExtractHuffmanTableSub(JpegHuffCode *table, const u8 *symbols, int tableSize)
-{
+static void ExtractHuffmanTableSub(JpegHuffCode *table, const u8 *symbols, int tableSize) {
     const u8 *counts;
     int code;
     s16 length;
@@ -709,8 +741,7 @@ static void ExtractHuffmanTableSub(JpegHuffCode *table, const u8 *symbols, int t
  * request->outputBuffer and stores the byte count in request->outputSize.
  * The image is read one MCU at a time and converted from RGB to YCbCr.
  */
-int xglJpegEncode(JpegEncodeRequest *request)
-{
+int xglJpegEncode(JpegEncodeRequest *request) {
     u8 *header;
     u8 *outputBuffer;
     int y;
@@ -725,11 +756,16 @@ int xglJpegEncode(JpegEncodeRequest *request)
     /* Quantizer and Huffman tables, then the canned header with the image size. */
     sw->rowBytes = request->width * 3;
     RebuildQuantizeTable(sw->unmodeled_02d0, sw->luminanceQuantization, 0, request->luminanceQuality);
-    RebuildQuantizeTable(&sw->unmodeled_02d0[JPEG_BLOCK_COEFFS], sw->chrominanceQuantization, 1, request->chrominanceQuality);
-    ExtractHuffmanTableSub(sw->luminanceDcCodes.encode, headerALL + JPEG_HEADER_DHT_DC_LUMA_OFFSET, JPEG_HUFF_DC_SYMBOLS);
-    ExtractHuffmanTableSub(sw->chrominanceDcCodes.encode, headerALL + JPEG_HEADER_DHT_DC_CHROMA_OFFSET, JPEG_HUFF_DC_SYMBOLS);
-    ExtractHuffmanTableSub(sw->luminanceAcCodes.encode, headerALL + JPEG_HEADER_DHT_AC_LUMA_OFFSET, JPEG_HUFF_AC_SYMBOLS);
-    ExtractHuffmanTableSub(sw->chrominanceAcCodes.encode, headerALL + JPEG_HEADER_DHT_AC_CHROMA_OFFSET, JPEG_HUFF_AC_SYMBOLS);
+    RebuildQuantizeTable(&sw->unmodeled_02d0[JPEG_BLOCK_COEFFS], sw->chrominanceQuantization, 1,
+                         request->chrominanceQuality);
+    ExtractHuffmanTableSub(sw->luminanceDcCodes.encode, headerALL + JPEG_HEADER_DHT_DC_LUMA_OFFSET,
+                           JPEG_HUFF_DC_SYMBOLS);
+    ExtractHuffmanTableSub(sw->chrominanceDcCodes.encode, headerALL + JPEG_HEADER_DHT_DC_CHROMA_OFFSET,
+                           JPEG_HUFF_DC_SYMBOLS);
+    ExtractHuffmanTableSub(sw->luminanceAcCodes.encode, headerALL + JPEG_HEADER_DHT_AC_LUMA_OFFSET,
+                           JPEG_HUFF_AC_SYMBOLS);
+    ExtractHuffmanTableSub(sw->chrominanceAcCodes.encode, headerALL + JPEG_HEADER_DHT_AC_CHROMA_OFFSET,
+                           JPEG_HUFF_AC_SYMBOLS);
 
     sw->buffer = request->outputBuffer;
     sw->bitsRemaining = 0;
@@ -757,16 +793,10 @@ int xglJpegEncode(JpegEncodeRequest *request)
     }
 
     switch (request->samplingMode) {
-    case JPEG_SAMPLING_444:
-        i = JPEG_SAMPLING_FACTORS_444;
-        break;
-    case JPEG_SAMPLING_422:
-        i = JPEG_SAMPLING_FACTORS_422;
-        break;
+    case JPEG_SAMPLING_444: i = JPEG_SAMPLING_FACTORS_444; break;
+    case JPEG_SAMPLING_422: i = JPEG_SAMPLING_FACTORS_422; break;
     case JPEG_SAMPLING_420:
-    default:
-        i = JPEG_SAMPLING_FACTORS_420;
-        break;
+    default: i = JPEG_SAMPLING_FACTORS_420; break;
     }
     header = sw->buffer + JPEG_HEADER_SOF_SIZE_OFFSET;
     header[0] = request->height >> 8;
@@ -798,13 +828,13 @@ int xglJpegEncode(JpegEncodeRequest *request)
     /* Per MCU: store the frame buffer rectangle, convert to YUV, transform, quantize and encode. */
     for (y = 0; y < request->height; y += mcuHeight) {
         for (x = 0; x < request->width; x += mcuWidth) {
-            sceGsSetDefStoreImage(&sw->unmodeled_0000[JPEG_STORE_IMAGE_OFFSET], request->sourceX, request->sourceY, SCE_GS_PSMCT24,
-                                  request->destinationX + x, request->destinationY + y,
-                                  ((unsigned) mcuWidth << 16) >> 16, ((unsigned) mcuHeight << 16) >> 16);
-            sceGsExecStoreImage(&sw->unmodeled_0000[JPEG_STORE_IMAGE_OFFSET], (void *) JPEG_STAGING_ADDRESS);
+            sceGsSetDefStoreImage(&sw->unmodeled_0000[JPEG_STORE_IMAGE_OFFSET], request->sourceX, request->sourceY,
+                                  SCE_GS_PSMCT24, request->destinationX + x, request->destinationY + y,
+                                  ((unsigned)mcuWidth << 16) >> 16, ((unsigned)mcuHeight << 16) >> 16);
+            sceGsExecStoreImage(&sw->unmodeled_0000[JPEG_STORE_IMAGE_OFFSET], (void *)JPEG_STAGING_ADDRESS);
 
             for (row = 0; row < mcuHeight; row++) {
-                u8 *rgb = (u8 *) JPEG_STAGING_ADDRESS + row * mcuWidth * 3;
+                u8 *rgb = (u8 *)JPEG_STAGING_ADDRESS + row * mcuWidth * 3;
                 float *pixel = sw->decodedYuvPixels.floats + row * JPEG_YUV_ROW_FLOATS;
                 for (column = 0; column < mcuWidth; column++) {
                     float red = I2F(rgb[0]);
@@ -822,65 +852,75 @@ int xglJpegEncode(JpegEncodeRequest *request)
             ConvertYUV2MCU(sw->decodedMcuPlanes.planes, sw->decodedYuvPixels.floats, request->samplingMode);
 
             switch (request->samplingMode) {
-        case JPEG_SAMPLING_444:
-            FFDCT(sw->decodedMcuPlanes.planes + 0);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS);
-            Quantize(sw->decodedYuvPixels.blocks[0], sw->decodedMcuPlanes.planes + 0, sw->luminanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[0], sw->luminanceDcCodes.encode,
-                          sw->luminanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_Y]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->chrominanceDcCodes.encode,
-                          sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CB]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->chrominanceDcCodes.encode,
-                          sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CR]);
-            break;
-        case JPEG_SAMPLING_422:
-            FFDCT(sw->decodedMcuPlanes.planes + 0);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS);
-            Quantize(sw->decodedYuvPixels.blocks[0], sw->decodedMcuPlanes.planes + 0, sw->luminanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[1], sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS, sw->luminanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[0], sw->luminanceDcCodes.encode,
-                          sw->luminanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_Y]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[1], sw->luminanceDcCodes.encode,
-                          sw->luminanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_Y]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->chrominanceDcCodes.encode,
-                          sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CB]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->chrominanceDcCodes.encode,
-                          sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CR]);
-            break;
-        case JPEG_SAMPLING_420:
-        default:
-            FFDCT(sw->decodedMcuPlanes.planes + 0);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS);
-            FFDCT(sw->decodedMcuPlanes.planes + 2 * JPEG_BLOCK_COEFFS);
-            FFDCT(sw->decodedMcuPlanes.planes + 3 * JPEG_BLOCK_COEFFS);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS);
-            FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS);
-            Quantize(sw->decodedYuvPixels.blocks[0], sw->decodedMcuPlanes.planes + 0, sw->luminanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[1], sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS, sw->luminanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[2], sw->decodedMcuPlanes.planes + 2 * JPEG_BLOCK_COEFFS, sw->luminanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[3], sw->decodedMcuPlanes.planes + 3 * JPEG_BLOCK_COEFFS, sw->luminanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
-            Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[0], sw->luminanceDcCodes.encode,
-                          sw->luminanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_Y]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[1], sw->luminanceDcCodes.encode,
-                          sw->luminanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_Y]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[2], sw->luminanceDcCodes.encode,
-                          sw->luminanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_Y]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[3], sw->luminanceDcCodes.encode,
-                          sw->luminanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_Y]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->chrominanceDcCodes.encode,
-                          sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CB]);
-            HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->chrominanceDcCodes.encode,
-                          sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CR]);
-            break;
+            case JPEG_SAMPLING_444:
+                FFDCT(sw->decodedMcuPlanes.planes + 0);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS);
+                Quantize(sw->decodedYuvPixels.blocks[0], sw->decodedMcuPlanes.planes + 0, sw->luminanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB],
+                         sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR],
+                         sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[0], sw->luminanceDcCodes.encode, sw->luminanceAcCodes.encode,
+                              &sw->dcPredictors[JPEG_COMPONENT_Y]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->chrominanceDcCodes.encode,
+                              sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CB]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->chrominanceDcCodes.encode,
+                              sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CR]);
+                break;
+            case JPEG_SAMPLING_422:
+                FFDCT(sw->decodedMcuPlanes.planes + 0);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS);
+                Quantize(sw->decodedYuvPixels.blocks[0], sw->decodedMcuPlanes.planes + 0, sw->luminanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[1], sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS,
+                         sw->luminanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB],
+                         sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR],
+                         sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[0], sw->luminanceDcCodes.encode, sw->luminanceAcCodes.encode,
+                              &sw->dcPredictors[JPEG_COMPONENT_Y]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[1], sw->luminanceDcCodes.encode, sw->luminanceAcCodes.encode,
+                              &sw->dcPredictors[JPEG_COMPONENT_Y]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->chrominanceDcCodes.encode,
+                              sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CB]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->chrominanceDcCodes.encode,
+                              sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CR]);
+                break;
+            case JPEG_SAMPLING_420:
+            default:
+                FFDCT(sw->decodedMcuPlanes.planes + 0);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS);
+                FFDCT(sw->decodedMcuPlanes.planes + 2 * JPEG_BLOCK_COEFFS);
+                FFDCT(sw->decodedMcuPlanes.planes + 3 * JPEG_BLOCK_COEFFS);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS);
+                FFDCT(sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS);
+                Quantize(sw->decodedYuvPixels.blocks[0], sw->decodedMcuPlanes.planes + 0, sw->luminanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[1], sw->decodedMcuPlanes.planes + JPEG_BLOCK_COEFFS,
+                         sw->luminanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[2], sw->decodedMcuPlanes.planes + 2 * JPEG_BLOCK_COEFFS,
+                         sw->luminanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[3], sw->decodedMcuPlanes.planes + 3 * JPEG_BLOCK_COEFFS,
+                         sw->luminanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB],
+                         sw->decodedMcuPlanes.planes + JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
+                Quantize(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR],
+                         sw->decodedMcuPlanes.planes + JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS, sw->chrominanceQuantization);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[0], sw->luminanceDcCodes.encode, sw->luminanceAcCodes.encode,
+                              &sw->dcPredictors[JPEG_COMPONENT_Y]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[1], sw->luminanceDcCodes.encode, sw->luminanceAcCodes.encode,
+                              &sw->dcPredictors[JPEG_COMPONENT_Y]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[2], sw->luminanceDcCodes.encode, sw->luminanceAcCodes.encode,
+                              &sw->dcPredictors[JPEG_COMPONENT_Y]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[3], sw->luminanceDcCodes.encode, sw->luminanceAcCodes.encode,
+                              &sw->dcPredictors[JPEG_COMPONENT_Y]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CB], sw->chrominanceDcCodes.encode,
+                              sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CB]);
+                HuffmanEncode(sw->decodedYuvPixels.blocks[JPEG_BLOCK_CR], sw->chrominanceDcCodes.encode,
+                              sw->chrominanceAcCodes.encode, &sw->dcPredictors[JPEG_COMPONENT_CR]);
+                break;
             }
         }
     }
@@ -900,8 +940,7 @@ int xglJpegEncode(JpegEncodeRequest *request)
 /* A DRI marker carries a big-endian restart interval in bytes 2 and 3.
  * The parser stores that value and its successor at +0x2BA0/+0x2BA4,
  * then returns the pointer 4 bytes past the marker. */
-static void *DefineRestartInterval(void *marker)
-{
+static void *DefineRestartInterval(void *marker) {
     u8 *segment = marker;
     JpegWork *work = sw;
     u32 interval;
@@ -914,8 +953,7 @@ static void *DefineRestartInterval(void *marker)
 
 /* Reads a DQT segment into the luminance (table ID 0) or chrominance quantizer
  * array as 64 floats. Returns the position after the segment. */
-static u8 *DefineQuantizeTable(u8 *marker)
-{
+static u8 *DefineQuantizeTable(u8 *marker) {
     u8 *segment;
     u16 count;
     float *dest;
@@ -944,26 +982,19 @@ static u8 *DefineQuantizeTable(u8 *marker)
  * Reads an SOF0 segment: image height and width, and the first component's
  * sampling factors, which select the sampling mode. Returns the position after the segment.
  */
-static u8 *StartOfFrame(u8 *segment)
-{
+static u8 *StartOfFrame(u8 *segment) {
     JpegWork *work = sw;
     int width;
 
     work->imageHeight = segment[4] + (segment[3] << 8);
     width = segment[6] + (segment[5] << 8);
     work->imageWidth = width;
-    work->rowBytes = (short) width * 3;
+    work->rowBytes = (short)width * 3;
     switch (segment[9]) {
-    case JPEG_SAMPLING_FACTORS_444:
-        work->samplingMode = JPEG_SAMPLING_444;
-        break;
-    case JPEG_SAMPLING_FACTORS_422:
-        work->samplingMode = JPEG_SAMPLING_422;
-        break;
+    case JPEG_SAMPLING_FACTORS_444: work->samplingMode = JPEG_SAMPLING_444; break;
+    case JPEG_SAMPLING_FACTORS_422: work->samplingMode = JPEG_SAMPLING_422; break;
     case JPEG_SAMPLING_FACTORS_420:
-    default:
-        work->samplingMode = JPEG_SAMPLING_420;
-        break;
+    default: work->samplingMode = JPEG_SAMPLING_420; break;
     }
     return segment + ((segment[0] << 8) + segment[1]);
 }
@@ -972,8 +1003,7 @@ static u8 *StartOfFrame(u8 *segment)
  * Reads a DHT segment into the decode tables as code/symbol pairs, each length
  * group closed by 0xFE and the table by 0xFF. Returns the position after the segment.
  */
-static u8 *DefineHuffmanTable(u8 *segment)
-{
+static u8 *DefineHuffmanTable(u8 *segment) {
     JpegWork *work;
     u8 *cursor = segment;
     u8 *end = cursor + ((cursor[0] << 8) + cursor[1]);
@@ -988,18 +1018,10 @@ static u8 *DefineHuffmanTable(u8 *segment)
         work = sw;
         do {
             switch (*cursor) {
-            case JPEG_DHT_DC_LUMA:
-                entry = work->luminanceDcCodes.decode;
-                break;
-            case JPEG_DHT_DC_CHROMA:
-                entry = work->chrominanceDcCodes.decode;
-                break;
-            case JPEG_DHT_AC_LUMA:
-                entry = work->luminanceAcCodes.decode;
-                break;
-            default:
-                entry = work->chrominanceAcCodes.decode;
-                break;
+            case JPEG_DHT_DC_LUMA: entry = work->luminanceDcCodes.decode; break;
+            case JPEG_DHT_DC_CHROMA: entry = work->chrominanceDcCodes.decode; break;
+            case JPEG_DHT_AC_LUMA: entry = work->luminanceAcCodes.decode; break;
+            default: entry = work->chrominanceAcCodes.decode; break;
             }
             cursor++;
             code = 0;
@@ -1028,8 +1050,7 @@ static u8 *DefineHuffmanTable(u8 *segment)
  * Returns the next entropy-coded bit, most significant first. A new byte is read
  * when the current one is used up; the 0x00 after each 0xFF is skipped.
  */
-static int GetBit(void)
-{
+static int GetBit(void) {
     u8 *buffer;
     JpegWork *work;
     u8 value;
@@ -1051,8 +1072,7 @@ static int GetBit(void)
 }
 
 /* Reads bits, one code length at a time, until the code matches a table entry; returns its symbol. */
-static s16 decode_sub(s16 *codes)
-{
+static s16 decode_sub(s16 *codes) {
     u32 code = 0;
     s16 terminator = JPEG_HUFF_LENGTH_END;
 
@@ -1060,7 +1080,7 @@ static s16 decode_sub(s16 *codes)
         code = code * 2 + GetBit();
         if (codes[1] != terminator) {
             do {
-                if ((u16) codes[0] == code) {
+                if ((u16)codes[0] == code) {
                     return codes[1];
                 }
                 codes += 2;
@@ -1075,8 +1095,7 @@ static s16 decode_sub(s16 *codes)
  * zigzag order. The DC value is coded as a difference from the component's
  * predictor, which is updated.
  */
-static void HuffmanDecode(float *coefficients, int component)
-{
+static void HuffmanDecode(float *coefficients, int component) {
     JpegWork *work;
     s16 *dcCodes;
     s16 *acCodes;
@@ -1179,8 +1198,7 @@ static void HuffmanDecode(float *coefficients, int component)
  * the decoder's intermediate block; the second pass reads the columns of that
  * intermediate block and writes the rows of the caller's block back.
  */
-static void FFIDCT(float block[8][8])
-{
+static void FFIDCT(float block[8][8]) {
     float *column;
     float *stage;
     float *line;
@@ -1198,22 +1216,21 @@ static void FFIDCT(float block[8][8])
         stage[5] = block[3][i];
         stage[6] = block[5][i];
         stage[7] = block[7][i];
-        __asm__ __volatile__(
-            "lqc2 vf9,0(%0)\n"
-            "lqc2 vf10,16(%0)\n"
-            "vmulax.xyzw ACCxyzw,vf1xyzw,vf9x\n"
-            "vmadday.xyzw ACCxyzw,vf2xyzw,vf9y\n"
-            "vmaddaz.xyzw ACCxyzw,vf3xyzw,vf9z\n"
-            "vmaddw.xyzw vf19xyzw,vf4xyzw,vf9w\n"
-            "vmulax.xyzw ACCxyzw,vf5xyzw,vf10x\n"
-            "vmadday.xyzw ACCxyzw,vf6xyzw,vf10y\n"
-            "vmaddaz.xyzw ACCxyzw,vf7xyzw,vf10z\n"
-            "vmaddw.xyzw vf20xyzw,vf8xyzw,vf10w\n"
-            "sqc2 vf19,0(%0)\n"
-            "sqc2 vf20,16(%0)\n"
-            :
-            : "r"(stage)
-            : "memory");
+        __asm__ __volatile__("lqc2 vf9,0(%0)\n"
+                             "lqc2 vf10,16(%0)\n"
+                             "vmulax.xyzw ACCxyzw,vf1xyzw,vf9x\n"
+                             "vmadday.xyzw ACCxyzw,vf2xyzw,vf9y\n"
+                             "vmaddaz.xyzw ACCxyzw,vf3xyzw,vf9z\n"
+                             "vmaddw.xyzw vf19xyzw,vf4xyzw,vf9w\n"
+                             "vmulax.xyzw ACCxyzw,vf5xyzw,vf10x\n"
+                             "vmadday.xyzw ACCxyzw,vf6xyzw,vf10y\n"
+                             "vmaddaz.xyzw ACCxyzw,vf7xyzw,vf10z\n"
+                             "vmaddw.xyzw vf20xyzw,vf8xyzw,vf10w\n"
+                             "sqc2 vf19,0(%0)\n"
+                             "sqc2 vf20,16(%0)\n"
+                             :
+                             : "r"(stage)
+                             : "memory");
         line = sw->idct_block[i];
         line[0] = stage[0] + stage[2] + stage[4];
         line[1] = stage[1] + stage[3] + stage[5];
@@ -1235,22 +1252,21 @@ static void FFIDCT(float block[8][8])
         stage[5] = column[3 * 8];
         stage[6] = column[5 * 8];
         stage[7] = column[7 * 8];
-        __asm__ __volatile__(
-            "lqc2 vf9,0(%0)\n"
-            "lqc2 vf10,16(%0)\n"
-            "vmulax.xyzw ACCxyzw,vf11xyzw,vf9x\n"
-            "vmadday.xyzw ACCxyzw,vf12xyzw,vf9y\n"
-            "vmaddaz.xyzw ACCxyzw,vf13xyzw,vf9z\n"
-            "vmaddw.xyzw vf19xyzw,vf14xyzw,vf9w\n"
-            "vmulax.xyzw ACCxyzw,vf15xyzw,vf10x\n"
-            "vmadday.xyzw ACCxyzw,vf16xyzw,vf10y\n"
-            "vmaddaz.xyzw ACCxyzw,vf17xyzw,vf10z\n"
-            "vmaddw.xyzw vf20xyzw,vf18xyzw,vf10w\n"
-            "sqc2 vf19,0(%0)\n"
-            "sqc2 vf20,16(%0)\n"
-            :
-            : "r"(stage)
-            : "memory");
+        __asm__ __volatile__("lqc2 vf9,0(%0)\n"
+                             "lqc2 vf10,16(%0)\n"
+                             "vmulax.xyzw ACCxyzw,vf11xyzw,vf9x\n"
+                             "vmadday.xyzw ACCxyzw,vf12xyzw,vf9y\n"
+                             "vmaddaz.xyzw ACCxyzw,vf13xyzw,vf9z\n"
+                             "vmaddw.xyzw vf19xyzw,vf14xyzw,vf9w\n"
+                             "vmulax.xyzw ACCxyzw,vf15xyzw,vf10x\n"
+                             "vmadday.xyzw ACCxyzw,vf16xyzw,vf10y\n"
+                             "vmaddaz.xyzw ACCxyzw,vf17xyzw,vf10z\n"
+                             "vmaddw.xyzw vf20xyzw,vf18xyzw,vf10w\n"
+                             "sqc2 vf19,0(%0)\n"
+                             "sqc2 vf20,16(%0)\n"
+                             :
+                             : "r"(stage)
+                             : "memory");
         out = block[i];
         out[0] = stage[0] + stage[2] + stage[4];
         out[1] = stage[1] + stage[3] + stage[5];
@@ -1267,8 +1283,7 @@ static void FFIDCT(float block[8][8])
  * Expands the decoded MCU planes into YUV pixels for the current sampling mode,
  * replicating each subsampled chroma sample over the pixels it covers.
  */
-static void ConvertMCU2YUV(void)
-{
+static void ConvertMCU2YUV(void) {
     JpegWork *work = sw;
     float *planes = work->decodedMcuPlanes.planes;
     JpegYuvPixel *pixels = work->decodedYuvPixels.pixels;
@@ -1279,23 +1294,26 @@ static void ConvertMCU2YUV(void)
     case JPEG_SAMPLING_444:
         for (row = 0; row < JPEG_BLOCK_DIM; row++) {
             for (column = 0; column < JPEG_BLOCK_DIM; column++) {
-                pixels[row * JPEG_MCU_PIXELS +column].luminance = planes[row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column].firstChroma = planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column].secondChroma = planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column].luminance = planes[row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column].firstChroma =
+                    planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column].secondChroma =
+                    planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
             }
         }
         return;
     case JPEG_SAMPLING_422:
         for (row = 0; row < JPEG_BLOCK_DIM; row++) {
             for (column = 0; column < JPEG_BLOCK_DIM; column++) {
-                pixels[row * JPEG_MCU_PIXELS +column].luminance = planes[row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column + 8].luminance = planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column * 2].firstChroma =
-                    pixels[row * JPEG_MCU_PIXELS +column * 2 + 1].firstChroma =
-                    planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column * 2].secondChroma =
-                    pixels[row * JPEG_MCU_PIXELS +column * 2 + 1].secondChroma =
-                    planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column].luminance = planes[row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column + 8].luminance =
+                    planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column * 2].firstChroma =
+                    pixels[row * JPEG_MCU_PIXELS + column * 2 + 1].firstChroma =
+                        planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column * 2].secondChroma =
+                    pixels[row * JPEG_MCU_PIXELS + column * 2 + 1].secondChroma =
+                        planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
             }
         }
         return;
@@ -1303,20 +1321,19 @@ static void ConvertMCU2YUV(void)
     default:
         for (row = 0; row < JPEG_BLOCK_DIM; row++) {
             for (column = 0; column < JPEG_BLOCK_DIM; column++) {
-                pixels[row * JPEG_MCU_PIXELS +column].luminance = planes[row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column + 8].luminance = planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column + 128].luminance = planes[2 * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
-                pixels[row * JPEG_MCU_PIXELS +column + 136].luminance = planes[3 * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
-                pixels[row * 32 + column * 2].firstChroma =
-                    pixels[row * 32 + column * 2 + 1].firstChroma =
-                    pixels[row * 32 + column * 2 + 16].firstChroma =
-                    pixels[row * 32 + column * 2 + 17].firstChroma =
-                    planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
-                pixels[row * 32 + column * 2].secondChroma =
-                    pixels[row * 32 + column * 2 + 1].secondChroma =
-                    pixels[row * 32 + column * 2 + 16].secondChroma =
-                    pixels[row * 32 + column * 2 + 17].secondChroma =
-                    planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS +row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column].luminance = planes[row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column + 8].luminance =
+                    planes[JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column + 128].luminance =
+                    planes[2 * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
+                pixels[row * JPEG_MCU_PIXELS + column + 136].luminance =
+                    planes[3 * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
+                pixels[row * 32 + column * 2].firstChroma = pixels[row * 32 + column * 2 + 1].firstChroma =
+                    pixels[row * 32 + column * 2 + 16].firstChroma = pixels[row * 32 + column * 2 + 17].firstChroma =
+                        planes[JPEG_BLOCK_CB * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
+                pixels[row * 32 + column * 2].secondChroma = pixels[row * 32 + column * 2 + 1].secondChroma =
+                    pixels[row * 32 + column * 2 + 16].secondChroma = pixels[row * 32 + column * 2 + 17].secondChroma =
+                        planes[JPEG_BLOCK_CR * JPEG_BLOCK_COEFFS + row * JPEG_BLOCK_DIM + column];
             }
         }
         break;
@@ -1327,8 +1344,7 @@ static void ConvertMCU2YUV(void)
  * Converts a width x height block of YUV pixels into 32-bit words at the staging
  * address, clamping each channel to 0..255 on VU0.
  */
-static void ConvertYUV2RGB(int width, int height)
-{
+static void ConvertYUV2RGB(int width, int height) {
     int row = 0;
     u32 *rgb = (u32 *)JPEG_STAGING_ADDRESS;
 
@@ -1342,24 +1358,23 @@ static void ConvertYUV2RGB(int width, int height)
 
                 do {
                     /* StartOfScan installs VF21-VF26; FFIDCT leaves them live. */
-                    __asm__ __volatile__(
-                        "lqc2 vf10, 0(%0)\n\t"
-                        "vmulax.xyzw ACCxyzw,vf21xyzw,vf10x\n\t"
-                        "vmadday.xyzw ACCxyzw,vf22xyzw,vf10y\n\t"
-                        "vmaddaz.xyzw ACCxyzw,vf23xyzw,vf10z\n\t"
-                        "vmaddw.xyzw vf9xyzw,vf24xyzw,vf0w\n\t"
-                        "qmfc2 $8,vf25\n\t"
-                        "vftoi0.xyzw vf10xyzw,vf9xyzw\n\t"
-                        "qmfc2 $9,vf26\n\t"
-                        "qmfc2 $2,vf10\n\t"
-                        "pmaxw $3,$2,$8\n\t"
-                        "pminw $2,$3,$9\n\t"
-                        "ppach $3,$0,$2\n\t"
-                        "ppacb $2,$0,$3\n\t"
-                        "sw $2,0(%1)"
-                        :
-                        : "r"(pixel), "r"(rgb)
-                        : "$2", "$3", "$8", "$9", "memory");
+                    __asm__ __volatile__("lqc2 vf10, 0(%0)\n\t"
+                                         "vmulax.xyzw ACCxyzw,vf21xyzw,vf10x\n\t"
+                                         "vmadday.xyzw ACCxyzw,vf22xyzw,vf10y\n\t"
+                                         "vmaddaz.xyzw ACCxyzw,vf23xyzw,vf10z\n\t"
+                                         "vmaddw.xyzw vf9xyzw,vf24xyzw,vf0w\n\t"
+                                         "qmfc2 $8,vf25\n\t"
+                                         "vftoi0.xyzw vf10xyzw,vf9xyzw\n\t"
+                                         "qmfc2 $9,vf26\n\t"
+                                         "qmfc2 $2,vf10\n\t"
+                                         "pmaxw $3,$2,$8\n\t"
+                                         "pminw $2,$3,$9\n\t"
+                                         "ppach $3,$0,$2\n\t"
+                                         "ppacb $2,$0,$3\n\t"
+                                         "sw $2,0(%1)"
+                                         :
+                                         : "r"(pixel), "r"(rgb)
+                                         : "$2", "$3", "$8", "$9", "memory");
                     remaining--;
                     pixel++;
                     rgb++;
@@ -1375,8 +1390,7 @@ static void ConvertYUV2RGB(int width, int height)
  * into the request's destination or the GS frame buffer. Returns the address of
  * the next marker.
  */
-static u8 *StartOfScan(u8 *segment, void *requestAddress)
-{
+static u8 *StartOfScan(u8 *segment, void *requestAddress) {
     JpegDecodeControl *request = requestAddress;
     int mcuWidth;
     int mcuHeight;
@@ -1388,44 +1402,42 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress)
 
     /* VU0 setup: the I register is loaded with 0.125f through $2 (hence the clobber),
      * vf1-vf8 are scaled into vf11-vf18 and vf21-vf26 are loaded. */
-    __asm__ __volatile__(
-        "lui $2,0x3e00\n\t"
-        "ctc2 $2,$vi21\n\t"
-        "lqc2 vf1,0(%0)\n\t"
-        "lqc2 vf2,16(%0)\n\t"
-        "lqc2 vf3,32(%0)\n\t"
-        "lqc2 vf4,48(%0)\n\t"
-        "lqc2 vf5,64(%0)\n\t"
-        "lqc2 vf6,80(%0)\n\t"
-        "lqc2 vf7,96(%0)\n\t"
-        "lqc2 vf8,112(%0)\n\t"
-        "vmuli.xyzw vf11xyzw,vf1xyzw,I\n\t"
-        "vmuli.xyzw vf12xyzw,vf2xyzw,I\n\t"
-        "vmuli.xyzw vf13xyzw,vf3xyzw,I\n\t"
-        "vmuli.xyzw vf14xyzw,vf4xyzw,I\n\t"
-        "vmuli.xyzw vf15xyzw,vf5xyzw,I\n\t"
-        "vmuli.xyzw vf16xyzw,vf6xyzw,I\n\t"
-        "vmuli.xyzw vf17xyzw,vf7xyzw,I\n\t"
-        "vmuli.xyzw vf18xyzw,vf8xyzw,I\n\t"
-        :
-        : "r"(imm0_3)
-        : "$2", "memory");
-    __asm__ __volatile__(
-        "lqc2 vf21,0(%0)\n\t"
-        "lqc2 vf22,16(%0)\n\t"
-        "lqc2 vf23,32(%0)\n\t"
-        "lqc2 vf24,48(%0)\n\t"
-        "lqc2 vf25,64(%0)\n\t"
-        "lqc2 vf26,80(%0)\n\t"
-        :
-        : "r"(imm1_4)
-        : "memory");
+    __asm__ __volatile__("lui $2,0x3e00\n\t"
+                         "ctc2 $2,$vi21\n\t"
+                         "lqc2 vf1,0(%0)\n\t"
+                         "lqc2 vf2,16(%0)\n\t"
+                         "lqc2 vf3,32(%0)\n\t"
+                         "lqc2 vf4,48(%0)\n\t"
+                         "lqc2 vf5,64(%0)\n\t"
+                         "lqc2 vf6,80(%0)\n\t"
+                         "lqc2 vf7,96(%0)\n\t"
+                         "lqc2 vf8,112(%0)\n\t"
+                         "vmuli.xyzw vf11xyzw,vf1xyzw,I\n\t"
+                         "vmuli.xyzw vf12xyzw,vf2xyzw,I\n\t"
+                         "vmuli.xyzw vf13xyzw,vf3xyzw,I\n\t"
+                         "vmuli.xyzw vf14xyzw,vf4xyzw,I\n\t"
+                         "vmuli.xyzw vf15xyzw,vf5xyzw,I\n\t"
+                         "vmuli.xyzw vf16xyzw,vf6xyzw,I\n\t"
+                         "vmuli.xyzw vf17xyzw,vf7xyzw,I\n\t"
+                         "vmuli.xyzw vf18xyzw,vf8xyzw,I\n\t"
+                         :
+                         : "r"(imm0_3)
+                         : "$2", "memory");
+    __asm__ __volatile__("lqc2 vf21,0(%0)\n\t"
+                         "lqc2 vf22,16(%0)\n\t"
+                         "lqc2 vf23,32(%0)\n\t"
+                         "lqc2 vf24,48(%0)\n\t"
+                         "lqc2 vf25,64(%0)\n\t"
+                         "lqc2 vf26,80(%0)\n\t"
+                         :
+                         : "r"(imm1_4)
+                         : "memory");
 
     /* Skip the scan header (length, component count, selectors, spectral range). */
     segment += 12;
-    sw->buffer = segment; /* cursor into the entropy-coded data */
+    sw->buffer = segment;  /* cursor into the entropy-coded data */
     sw->bitsRemaining = 0; /* bit reader starts byte-aligned */
-    sw->bufferedByte = 0; /* nothing buffered from the stream yet */
+    sw->bufferedByte = 0;  /* nothing buffered from the stream yet */
     sw->dcPredictors[JPEG_COMPONENT_CR] = 0;
     sw->dcPredictors[JPEG_COMPONENT_CB] = 0;
     sw->dcPredictors[JPEG_COMPONENT_Y] = 0;
@@ -1454,7 +1466,7 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress)
             /* A restart interval resets the bit reader and the DC predictors. */
             if (restartPeriod != 0 && --sw->restart_interval_plus_one == 0) {
                 sw->restart_interval_plus_one = restartPeriod;
-                sw->buffer += 2; /* step over the RSTn marker */
+                sw->buffer += 2;       /* step over the RSTn marker */
                 sw->bitsRemaining = 0; /* no bits left in the current byte */
                 sw->dcPredictors[JPEG_COMPONENT_CR] = 0;
                 sw->dcPredictors[JPEG_COMPONENT_CB] = 0;
@@ -1490,12 +1502,12 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress)
                 ConvertMCU2YUV();
                 ConvertYUV2RGB(mcuWidth, mcuHeight);
 
-                /* No destination buffer: upload the MCU to the GS (frame buffer base and width come from the request). */
+                /* No destination buffer: upload the MCU to the GS (frame buffer base and width come from the request).
+                 */
                 if (request->destination == 0) {
                     /* The load-image packet lives in the work area; the MCU is read from 0x70003000. */
                     sceGsSetDefLoadImage(sw, request->frameBufferBase, request->frameBufferWidth, SCE_GS_PSMCT32,
-                                         (short)(request->originX + mcuX),
-                                         (short)(request->originY + mcuY),
+                                         (short)(request->originX + mcuX), (short)(request->originY + mcuY),
                                          (short)mcuWidth, (short)mcuHeight); /* upload size: one MCU */
                     sceGsExecLoadImage(sw, (void *)JPEG_STAGING_ADDRESS);
                 } else if (request->pixelFormat & JPEG_PIXEL_FORMAT_RGB555) {
@@ -1504,7 +1516,8 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress)
                         int texelsLeft;
 
                         stagedRgba = (u8 *)JPEG_STAGING_ADDRESS + texelRow * (mcuWidth * JPEG_RGBA_BYTES);
-                        destCursor = request->destination + ((mcuY + texelRow) * sw->imageWidth + mcuX) * JPEG_RGB555_BYTES;
+                        destCursor =
+                            request->destination + ((mcuY + texelRow) * sw->imageWidth + mcuX) * JPEG_RGB555_BYTES;
                         texelsLeft = sw->imageWidth < mcuX + mcuWidth ? sw->imageWidth - mcuX : mcuWidth;
                         for (; texelsLeft > 0; texelsLeft--) {
                             int green555 = (stagedRgba[1] >> 3) << 5;
@@ -1527,7 +1540,8 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress)
                         } else {
                             memcpy(destCursor, stagedRgba, mcuWidth * JPEG_RGBA_BYTES);
                         }
-                        destCursor += sw->imageWidth * JPEG_RGBA_BYTES; /* advance one destination row (imageWidth texels) */
+                        destCursor +=
+                            sw->imageWidth * JPEG_RGBA_BYTES;     /* advance one destination row (imageWidth texels) */
                         stagedRgba += mcuWidth * JPEG_RGBA_BYTES; /* advance one staged row (mcuWidth texels) */
                     }
                 }
@@ -1551,8 +1565,7 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress)
  * walks the markers up to EOI or the first RST marker, and writes the image
  * size back to request->imageLimits.
  */
-int xglJpegDecode(void *requestAddress)
-{
+int xglJpegDecode(void *requestAddress) {
     JpegDecodeControl *request = requestAddress;
     JpegWork *work;
     u32 extentBits;
@@ -1574,8 +1587,7 @@ int xglJpegDecode(void *requestAddress)
     }
     work->restart_interval = 0;
     work->colorScaleMode = request->scaleMode;
-    work->blueScale = work->greenScale = work->redScale =
-        work->secondChromaScale = work->firstChromaScale =
+    work->blueScale = work->greenScale = work->redScale = work->secondChromaScale = work->firstChromaScale =
         work->luminanceScale = 1.0f;
 
     switch (request->scaleMode) {
@@ -1591,8 +1603,7 @@ int xglJpegDecode(void *requestAddress)
         sw->greenScale = I2F(request->greenPercent) * rgbPercentScale;
         sw->blueScale = I2F(request->bluePercent) * rgbPercentScale;
         break;
-    default:
-        break;
+    default: break;
     }
     /* Each segment handler returns the position where parsing continues. */
     cursor = request->source;
@@ -1604,26 +1615,13 @@ int xglJpegDecode(void *requestAddress)
             break;
         cursor++;
         switch (marker) {
-        case JPEG_MARKER_SOI:
-            break;
-        case JPEG_MARKER_DRI:
-            cursor = DefineRestartInterval(cursor);
-            break;
-        case JPEG_MARKER_DQT:
-            cursor = DefineQuantizeTable(cursor);
-            break;
-        case JPEG_MARKER_SOF0:
-            cursor = StartOfFrame(cursor);
-            break;
-        case JPEG_MARKER_DHT:
-            cursor = DefineHuffmanTable(cursor);
-            break;
-        case JPEG_MARKER_SOS:
-            cursor = StartOfScan(cursor, requestAddress);
-            break;
-        default:
-            cursor += (cursor[0] << 8) + cursor[1];
-            break;
+        case JPEG_MARKER_SOI: break;
+        case JPEG_MARKER_DRI: cursor = DefineRestartInterval(cursor); break;
+        case JPEG_MARKER_DQT: cursor = DefineQuantizeTable(cursor); break;
+        case JPEG_MARKER_SOF0: cursor = StartOfFrame(cursor); break;
+        case JPEG_MARKER_DHT: cursor = DefineHuffmanTable(cursor); break;
+        case JPEG_MARKER_SOS: cursor = StartOfScan(cursor, requestAddress); break;
+        default: cursor += (cursor[0] << 8) + cursor[1]; break;
         }
     }
     request->imageLimits.width = sw->imageWidth;
@@ -1631,7 +1629,8 @@ int xglJpegDecode(void *requestAddress)
     return 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const float dctOddWeight1 = 1.3870400190353394f;
 
 const float dctOddWeight3 = 1.175879955291748f;

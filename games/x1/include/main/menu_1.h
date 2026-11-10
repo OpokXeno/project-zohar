@@ -39,10 +39,10 @@ typedef struct MenuTextEntry {
  * battle command window. `flag` is read with lb there (a signed char).
  */
 typedef struct MenuListEntry {
-    const char *name;               /* +0x00 */
-    int amount;                     /* +0x04 */
-    signed char flag;               /* +0x08 */
-    signed char status;             /* +0x09 */
+    const char *name;   /* +0x00 */
+    int amount;         /* +0x04 */
+    signed char flag;   /* +0x08 */
+    signed char status; /* +0x09 */
     unsigned char unmodeled_0a[2];
 } MenuListEntry;
 

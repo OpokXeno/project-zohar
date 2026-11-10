@@ -15,15 +15,13 @@ extern const char cameraInstanceName[];
 extern const char initMethodName[];
 extern const char initMethodSignature[];
 
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name,
-                               void *signature_or_type);
+extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
 extern void JNI_initThread(SceneVm *vm);
 
 extern JavaField *lookupClassField(void *class_object, void *name, int flags);
 extern JavaClass *loadClass(SceneString *name, int initialize);
 
-extern JavaClass *getClassFromSignature(const char *signature,
-                                         void *class_loader);
+extern JavaClass *getClassFromSignature(const char *signature, void *class_loader);
 
 #endif

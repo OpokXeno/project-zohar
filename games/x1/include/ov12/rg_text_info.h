@@ -32,7 +32,6 @@ struct RgTextInfoEntry {
 
 /* Functions and data used by other translation units. */
 struct RgReadText;
-extern void RgTextInfoRead(struct RgReadText *pReadText,
-                           struct RgTextInfoEntry *pParaList, char *pData);
+extern void RgTextInfoRead(struct RgReadText *pReadText, struct RgTextInfoEntry *pParaList, char *pData);
 
 #endif

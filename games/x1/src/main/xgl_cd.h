@@ -22,8 +22,7 @@ extern int sceCdInit(int mode);
 extern int sceCdMmode(int media);
 extern int sceCdStStat(void);
 
-extern int sceCdStInit(unsigned int buffer_count, unsigned int bank_count,
-                       int buffer);
+extern int sceCdStInit(unsigned int buffer_count, unsigned int bank_count, int buffer);
 
 extern int sceCdStStart(unsigned int lbn, CdReadMode *read_mode);
 extern int sceOpen(const char *path, int flags, ...);
@@ -34,8 +33,7 @@ extern void FlushCache(int mode);
 
 /* Defined later in this file (INCLUDE_ASM); declared here, so its LOCAL
  * definition does not follow a non-static declaration. */
-static int xglCdGetFilePos(CdFilePosition *file_position, const char *path,
-                           void (*callback)(int event, int value));
+static int xglCdGetFilePos(CdFilePosition *file_position, const char *path, void (*callback)(int event, int value));
 
 extern int sceCdReadClock(unsigned char *clock);
 int sceCdStSeek(int descriptor);

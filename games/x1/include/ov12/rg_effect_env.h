@@ -22,9 +22,9 @@ typedef struct RgEffectEnv RgEffectEnv;
  * particleData is read by RgEffectEnvGetParticleData.
  */
 struct RgEffectEnv {
-    RgBxx *bxx;                    /* +0x00 */
-    RgFileSysData *shotMdl;        /* +0x04 */
-    RgFileSysData *particleData;   /* +0x08 */
+    RgBxx *bxx;                  /* +0x00 */
+    RgFileSysData *shotMdl;      /* +0x04 */
+    RgFileSysData *particleData; /* +0x08 */
 };
 
 /* Functions and data used by other translation units. */

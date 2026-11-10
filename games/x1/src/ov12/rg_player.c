@@ -49,7 +49,6 @@ typedef struct RgWeaponCreateInfoPlayerView {
     RgGeomGroup *atkGeoms;
 } RgWeaponCreateInfoPlayerView;
 
-
 /*
  * RgGeomGroupCreateRobot is defined void (its body ends in a tail jump), but
  * the result register still holds the geometry it created and this caller
@@ -66,8 +65,7 @@ const char playerAssertPlayerAndDatNotNil[32] = "pPlayer != NIL && pDat != NIL";
 const char playerAssertPlayerNotNil[16] = "pPlayer != NIL";
 
 /* Resets a player essence: zero position, direction -Z, no spec, actor id -1 and no weapons. */
-void InitRgPlayerEssence(RgPlayerEssence *pDat)
-{
+void InitRgPlayerEssence(RgPlayerEssence *pDat) {
     int i;
 
     if (pDat == 0) {
@@ -88,8 +86,7 @@ void InitRgPlayerEssence(RgPlayerEssence *pDat)
  * Applies the essence to the player's robot: its position and direction, a fresh null
  * control, and the main and spare weapon of each equip side.
  */
-static void _PlayerSetFromEssence(RgPlayer *pPlayer, RgPlayerEssence *pDat)
-{
+static void _PlayerSetFromEssence(RgPlayer *pPlayer, RgPlayerEssence *pDat) {
     RgWeaponCreateInfoPlayerView weaponInfo;
     void *geometry;
     RgWeaponEssence *weaponEssence;
@@ -114,22 +111,14 @@ static void _PlayerSetFromEssence(RgPlayer *pPlayer, RgPlayerEssence *pDat)
         weaponInfo.atkGeoms = pPlayer->atkGeoms;
         weaponEssence = pDat->weaponEssence[side];
         weaponInfo.side = side;
-        if (weaponEssence != 0 &&
-            (side != RG_EQUIP_TYPE_BACK ||
-             RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
+        if (weaponEssence != 0 && (side != RG_EQUIP_TYPE_BACK || RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
             RgRobotSetWeapon(pPlayer->robot, side,
-                            CreateRgWeaponFromEssence(
-                                weaponEssence,
-                                (RgWeaponCreateInfo *)&weaponInfo));
+                             CreateRgWeaponFromEssence(weaponEssence, (RgWeaponCreateInfo *)&weaponInfo));
         }
         weaponEssence = pDat->spareWeaponEssence[side];
-        if (weaponEssence != 0 &&
-            (side != RG_EQUIP_TYPE_BACK ||
-             RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
+        if (weaponEssence != 0 && (side != RG_EQUIP_TYPE_BACK || RgWeaponEssCastToUnArmed(weaponEssence) == 0)) {
             RgRobotSetSpareWeapon(pPlayer->robot, side,
-                                  CreateRgWeaponFromEssence(
-                                      weaponEssence,
-                                      (RgWeaponCreateInfo *)&weaponInfo));
+                                  CreateRgWeaponFromEssence(weaponEssence, (RgWeaponCreateInfo *)&weaponInfo));
         }
         side++;
     } while (side < RG_EQUIP_TYPE_NUM);
@@ -139,8 +128,7 @@ static void _PlayerSetFromEssence(RgPlayer *pPlayer, RgPlayerEssence *pDat)
  * Creates the robot and its geometry groups, applies the spec, actor and sound, then
  * sets the player from the essence.
  */
-static void _InitRgPlayer(RgPlayer *pPlayer, RgPlayerEssence *pDat)
-{
+static void _InitRgPlayer(RgPlayer *pPlayer, RgPlayerEssence *pDat) {
     XrgActorEssence actorEssence;
     RgStatus *pRobot;
     RgGeomGroup *bodyGeoms;
@@ -188,12 +176,10 @@ static void _InitRgPlayer(RgPlayer *pPlayer, RgPlayerEssence *pDat)
     _PlayerSetFromEssence(pPlayer, pDat);
 }
 
-RgPlayer *CreateRgPlayer(RgPlayerEssence *pDat)
-{
+RgPlayer *CreateRgPlayer(RgPlayerEssence *pDat) {
     RgPlayer *pPlayer;
 
-    pPlayer = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPlayer),
-                          playerSourcePath, 173);
+    pPlayer = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPlayer), playerSourcePath, 173);
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 174);
     }
@@ -201,8 +187,7 @@ RgPlayer *CreateRgPlayer(RgPlayerEssence *pDat)
     return pPlayer;
 }
 
-void DisposeRgPlayer(RgPlayer *pPlayer)
-{
+void DisposeRgPlayer(RgPlayer *pPlayer) {
     RgRobotControl *pControl;
 
     if (pPlayer == 0) {
@@ -225,8 +210,7 @@ void DisposeRgPlayer(RgPlayer *pPlayer)
     RgHeapFree(InstanceOfRgHeap(), pPlayer, playerSourcePath, 200);
 }
 
-void RgPlayerSetControl(RgPlayer *pPlayer, RgRobotControl *pControl)
-{
+void RgPlayerSetControl(RgPlayer *pPlayer, RgRobotControl *pControl) {
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 211);
     }
@@ -236,8 +220,7 @@ void RgPlayerSetControl(RgPlayer *pPlayer, RgRobotControl *pControl)
     pPlayer->control = pControl;
 }
 
-void RgPlayerSetTraceCamera(RgPlayer *pPlayer, RgCamera *pCamera)
-{
+void RgPlayerSetTraceCamera(RgPlayer *pPlayer, RgCamera *pCamera) {
     void *sound;
 
     if (pPlayer == 0) {
@@ -249,8 +232,7 @@ void RgPlayerSetTraceCamera(RgPlayer *pPlayer, RgCamera *pCamera)
     RgRobotSetSoundDriver(pPlayer->robot, sound);
 }
 
-void RgPlayerSetLightCost(RgPlayer *pPlayer)
-{
+void RgPlayerSetLightCost(RgPlayer *pPlayer) {
     RgStatus *pRobot;
     XrgActor *pActor;
 
@@ -266,48 +248,42 @@ void RgPlayerSetLightCost(RgPlayer *pPlayer)
     }
 }
 
-RgStatus *RgPlayerGetRobot(RgPlayer *pPlayer)
-{
+RgStatus *RgPlayerGetRobot(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 249);
     }
     return pPlayer->robot;
 }
 
-RgGeomGroup *RgPlayerGetBodyGeoms(RgPlayer *pPlayer)
-{
+RgGeomGroup *RgPlayerGetBodyGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 256);
     }
     return pPlayer->bodyGeoms;
 }
 
-RgGeomGroup *RgPlayerGetShotGeoms(RgPlayer *pPlayer)
-{
+RgGeomGroup *RgPlayerGetShotGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 263);
     }
     return pPlayer->shotGeoms;
 }
 
-RgGeomGroup *RgPlayerGetAtkGeoms(RgPlayer *pPlayer)
-{
+RgGeomGroup *RgPlayerGetAtkGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 270);
     }
     return pPlayer->atkGeoms;
 }
 
-RgGeomGroup *RgPlayerGetEyeGeoms(RgPlayer *pPlayer)
-{
+RgGeomGroup *RgPlayerGetEyeGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 277);
     }
     return pPlayer->eyeGeoms;
 }
 
-RgGeomGroup *RgPlayerGetAdvGeoms(RgPlayer *pPlayer)
-{
+RgGeomGroup *RgPlayerGetAdvGeoms(RgPlayer *pPlayer) {
     if (pPlayer == 0) {
         assert_prog(playerAssertPlayerNotNil, playerSourcePath, 284);
     }
@@ -318,8 +294,7 @@ RgGeomGroup *RgPlayerGetAdvGeoms(RgPlayer *pPlayer)
  * Runs the robot's control job, then, while a trace camera is attached, forwards the
  * robot's accepted commands and status flags to the camera as its actions.
  */
-void RgPlayerControl(RgPlayer *pPlayer)
-{
+void RgPlayerControl(RgPlayer *pPlayer) {
     RgStatus *pRobot;
     RgCamera *pCamera;
     unsigned int statusFlags;
@@ -353,15 +328,13 @@ void RgPlayerControl(RgPlayer *pPlayer)
     }
 }
 
-void RgPlayerDisp(RgPlayer *pPlayer)
-{
+void RgPlayerDisp(RgPlayer *pPlayer) {
     if (pPlayer->robot != 0) {
         RgRobotDisp(pPlayer->robot);
     }
 }
 
-void RgPlayerPassTime(RgPlayer *pPlayer, float deltaTime)
-{
+void RgPlayerPassTime(RgPlayer *pPlayer, float deltaTime) {
     if (pPlayer->robot != 0) {
         RgRobotPassTime(pPlayer->robot, deltaTime);
     }

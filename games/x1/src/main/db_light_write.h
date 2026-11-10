@@ -34,8 +34,7 @@ extern void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
  * candidate is eligible only when its xyz distance is below radius; the
  * distance is returned for nearest-candidate selection, otherwise -1.0f.
  */
-float ball2point(const Vector4 *cursor_position,
-                 const Vector4 *actor_position, float radius);
+float ball2point(const Vector4 *cursor_position, const Vector4 *actor_position, float radius);
 
 void VW_setCursor(const Vector4 *position);
 void VW_setCursorFunc(CursorCallback callback, void *argument);

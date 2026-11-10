@@ -40,8 +40,8 @@ const char helpBxxNotLoadedWarningFormat[] = "'%s' bxx is not loaded";
 #define RG_HELP_PIC_COUNT 62
 #define RG_HELP_MODE_COUNT 16
 
-static int s_aColor[4] = {RG_HELP_BRIGHTNESS_MAX, RG_HELP_BRIGHTNESS_MAX,
-                          RG_HELP_BRIGHTNESS_MAX, RG_HELP_BRIGHTNESS_MAX};
+static int s_aColor[4] = {RG_HELP_BRIGHTNESS_MAX, RG_HELP_BRIGHTNESS_MAX, RG_HELP_BRIGHTNESS_MAX,
+                          RG_HELP_BRIGHTNESS_MAX};
 
 /* Archive and picture name strings, defined outside this file. */
 extern const char helpBgPadArchiveName[];
@@ -138,7 +138,6 @@ typedef struct RgHelpMoveEntry {
     int right;
 } RgHelpMoveEntry;
 
-
 /*
  * XrgPaint2DDrawXYWH's mode word: bit 0x20 takes the drawn extent from the
  * bound picture instead of the width/height arguments (_paint).
@@ -167,7 +166,6 @@ typedef union RgHelpAlignedUvRect {
     long long halves[2];
 } RgHelpAlignedUvRect;
 
-
 static void _InitHelp(RgHelp *pHelp);
 static void _DestructHelp(RgHelp *pHelp);
 static void _init_mode_left(RgHelp *pHelp);
@@ -175,16 +173,14 @@ static void _set_global_blight(float blight);
 static void _control_mode_left(RgHelp *pHelp);
 static void _color(XrgPaint2D *paintContext, const XrgPaint2DRGBA *overrideColor);
 static void _paint(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x, int y);
-static void _paint_b(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x,
-                     int y, int factor);
+static void _paint_b(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x, int y, int factor);
 static void _paint_lin(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y);
 static void _paint_bg_lower(RgHelp *pHelp);
 static void _paint_bg_higher(RgHelp *pHelp);
 static void _paint_mode_left(RgHelp *pHelp);
 
 /* Sets all four colour channels to blight scaled to 0..RG_HELP_BRIGHTNESS_MAX, clamped at the top. */
-static void _set_global_blight(float blight)
-{
+static void _set_global_blight(float blight) {
     int scaled_brightness;
     int brightness;
     int upper_bound;
@@ -205,47 +201,47 @@ static void _set_global_blight(float blight)
 }
 
 /* Creates the paint context, loads every help archive, then looks up each picture in its archive. */
-static void _InitHelp(RgHelp *pHelp)
-{
+static void _InitHelp(RgHelp *pHelp) {
     static const char *s_apszFileTbl[RG_HELP_ARCHIVE_COUNT] = {
-        helpPage0101ArchiveName, helpPage0102ArchiveName, helpPage0103High2ArchiveName, helpPage0103HighArchiveName, helpPage0103LowArchiveName,
-        helpPage0103MidArchiveName, helpPage0203HighArchiveName, helpPage0203LowArchiveName, helpPage0203Low2ArchiveName, helpPage020309ArchiveName,
-        helpPage0203MidArchiveName, helpPage0203Mid2ArchiveName, helpPage0301ArchiveName, helpPage0302ArchiveName, helpPage0303HighArchiveName,
-        helpPage0303High2ArchiveName, helpPage0303LowArchiveName, helpBgGradArchiveName, helpBgPadArchiveName
-    };
+        helpPage0101ArchiveName,      helpPage0102ArchiveName,    helpPage0103High2ArchiveName,
+        helpPage0103HighArchiveName,  helpPage0103LowArchiveName, helpPage0103MidArchiveName,
+        helpPage0203HighArchiveName,  helpPage0203LowArchiveName, helpPage0203Low2ArchiveName,
+        helpPage020309ArchiveName,    helpPage0203MidArchiveName, helpPage0203Mid2ArchiveName,
+        helpPage0301ArchiveName,      helpPage0302ArchiveName,    helpPage0303HighArchiveName,
+        helpPage0303High2ArchiveName, helpPage0303LowArchiveName, helpBgGradArchiveName,
+        helpBgPadArchiveName};
     static const char *s_ainPicNameTbl[RG_HELP_PIC_COUNT][2] = {
-        {helpPage0101ArchiveName, helpPic010101Name}, {helpPage0101ArchiveName, helpPic010102Name},
-        {helpPage0102ArchiveName, helpPic010201Name}, {helpPage0102ArchiveName, helpPic010202Name},
-        {helpPage0103HighArchiveName, helpPic010311Name}, {helpPage0103HighArchiveName, helpPic010312Name},
-        {helpPage0103HighArchiveName, helpPic010314Name}, {helpPage0103HighArchiveName, helpPic010316Name},
-        {helpPage0103HighArchiveName, helpPic010318Name}, {helpPage0103High2ArchiveName, helpPic010319Name},
+        {helpPage0101ArchiveName, helpPic010101Name},      {helpPage0101ArchiveName, helpPic010102Name},
+        {helpPage0102ArchiveName, helpPic010201Name},      {helpPage0102ArchiveName, helpPic010202Name},
+        {helpPage0103HighArchiveName, helpPic010311Name},  {helpPage0103HighArchiveName, helpPic010312Name},
+        {helpPage0103HighArchiveName, helpPic010314Name},  {helpPage0103HighArchiveName, helpPic010316Name},
+        {helpPage0103HighArchiveName, helpPic010318Name},  {helpPage0103High2ArchiveName, helpPic010319Name},
         {helpPage0103High2ArchiveName, helpPic010320Name}, {helpPage0103High2ArchiveName, helpPic010321Name},
         {helpPage0103High2ArchiveName, helpPic010322Name}, {helpPage0103LowArchiveName, helpPic010301Name},
-        {helpPage0103LowArchiveName, helpPic010302Name}, {helpPage0103LowArchiveName, helpPic010303Name},
-        {helpPage0103LowArchiveName, helpPic010304Name}, {helpPage0103MidArchiveName, helpPic010305Name},
-        {helpPage0103MidArchiveName, helpPic010306Name}, {helpPage0103MidArchiveName, helpPic010307Name},
-        {helpPage0103MidArchiveName, helpPic010308Name}, {helpPage0103MidArchiveName, helpPic010309Name},
-        {helpPage0203HighArchiveName, helpPic020320Name}, {helpPage0203HighArchiveName, helpPic020321Name},
-        {helpPage0203HighArchiveName, helpPic020322Name}, {helpPage0203LowArchiveName, helpPic020301Name},
-        {helpPage0203LowArchiveName, helpPic020302Name}, {helpPage0203LowArchiveName, helpPic020303Name},
-        {helpPage0203LowArchiveName, helpPic020304Name}, {helpPage0203Low2ArchiveName, helpPic020305Name},
-        {helpPage0203Low2ArchiveName, helpPic020306Name}, {helpPage0203Low2ArchiveName, helpPic020307Name},
-        {helpPage0203Low2ArchiveName, helpPic020308Name}, {helpPage020309ArchiveName, helpPic020309UnderscoreName},
-        {helpPage0203MidArchiveName, helpPic020310Name}, {helpPage0203MidArchiveName, helpPic020311Name},
-        {helpPage0203MidArchiveName, helpPic020312Name}, {helpPage0203MidArchiveName, helpPic020313Name},
-        {helpPage0203MidArchiveName, helpPic020314Name}, {helpPage0203MidArchiveName, helpPic020315Name},
-        {helpPage0203Mid2ArchiveName, helpPic020316Name}, {helpPage0203Mid2ArchiveName, helpPic020317Name},
-        {helpPage0301ArchiveName, helpPic030101Name}, {helpPage0301ArchiveName, helpPic030102Name},
-        {helpPage0301ArchiveName, helpPic030103Name}, {helpPage0301ArchiveName, helpPic030104Name},
-        {helpPage0302ArchiveName, helpPic030201Name}, {helpPage0303HighArchiveName, helpPic030310Name},
-        {helpPage0303HighArchiveName, helpPic030311Name}, {helpPage0303HighArchiveName, helpPic030312Name},
-        {helpPage0303HighArchiveName, helpPic030313Name}, {helpPage0303HighArchiveName, helpPic030314Name},
-        {helpPage0303HighArchiveName, helpPic030315Name}, {helpPage0303HighArchiveName, helpPic030316Name},
-        {helpPage0303HighArchiveName, helpPic030317Name}, {helpPage0303High2ArchiveName, helpPic030320Name},
+        {helpPage0103LowArchiveName, helpPic010302Name},   {helpPage0103LowArchiveName, helpPic010303Name},
+        {helpPage0103LowArchiveName, helpPic010304Name},   {helpPage0103MidArchiveName, helpPic010305Name},
+        {helpPage0103MidArchiveName, helpPic010306Name},   {helpPage0103MidArchiveName, helpPic010307Name},
+        {helpPage0103MidArchiveName, helpPic010308Name},   {helpPage0103MidArchiveName, helpPic010309Name},
+        {helpPage0203HighArchiveName, helpPic020320Name},  {helpPage0203HighArchiveName, helpPic020321Name},
+        {helpPage0203HighArchiveName, helpPic020322Name},  {helpPage0203LowArchiveName, helpPic020301Name},
+        {helpPage0203LowArchiveName, helpPic020302Name},   {helpPage0203LowArchiveName, helpPic020303Name},
+        {helpPage0203LowArchiveName, helpPic020304Name},   {helpPage0203Low2ArchiveName, helpPic020305Name},
+        {helpPage0203Low2ArchiveName, helpPic020306Name},  {helpPage0203Low2ArchiveName, helpPic020307Name},
+        {helpPage0203Low2ArchiveName, helpPic020308Name},  {helpPage020309ArchiveName, helpPic020309UnderscoreName},
+        {helpPage0203MidArchiveName, helpPic020310Name},   {helpPage0203MidArchiveName, helpPic020311Name},
+        {helpPage0203MidArchiveName, helpPic020312Name},   {helpPage0203MidArchiveName, helpPic020313Name},
+        {helpPage0203MidArchiveName, helpPic020314Name},   {helpPage0203MidArchiveName, helpPic020315Name},
+        {helpPage0203Mid2ArchiveName, helpPic020316Name},  {helpPage0203Mid2ArchiveName, helpPic020317Name},
+        {helpPage0301ArchiveName, helpPic030101Name},      {helpPage0301ArchiveName, helpPic030102Name},
+        {helpPage0301ArchiveName, helpPic030103Name},      {helpPage0301ArchiveName, helpPic030104Name},
+        {helpPage0302ArchiveName, helpPic030201Name},      {helpPage0303HighArchiveName, helpPic030310Name},
+        {helpPage0303HighArchiveName, helpPic030311Name},  {helpPage0303HighArchiveName, helpPic030312Name},
+        {helpPage0303HighArchiveName, helpPic030313Name},  {helpPage0303HighArchiveName, helpPic030314Name},
+        {helpPage0303HighArchiveName, helpPic030315Name},  {helpPage0303HighArchiveName, helpPic030316Name},
+        {helpPage0303HighArchiveName, helpPic030317Name},  {helpPage0303High2ArchiveName, helpPic030320Name},
         {helpPage0303High2ArchiveName, helpPic030321Name}, {helpPage0303High2ArchiveName, helpPic030322Name},
-        {helpPage0303LowArchiveName, helpPic030301Name}, {helpPage0303LowArchiveName, helpPic030309Name},
-        {helpBgGradArchiveName, helpBgGradPicName}, {helpBgPadArchiveName, helpBgControllerPicName}
-    };
+        {helpPage0303LowArchiveName, helpPic030301Name},   {helpPage0303LowArchiveName, helpPic030309Name},
+        {helpBgGradArchiveName, helpBgGradPicName},        {helpBgPadArchiveName, helpBgControllerPicName}};
     unsigned int archive_index;
     unsigned int entry_index;
     const char *archive_name;
@@ -264,29 +260,25 @@ static void _InitHelp(RgHelp *pHelp)
     pHelp->bxxCount = 0;
 
     /* Load the archives in table order. */
-    for (archive_index = 0; archive_index < RG_HELP_ARCHIVE_COUNT;
-         archive_index++) {
+    for (archive_index = 0; archive_index < RG_HELP_ARCHIVE_COUNT; archive_index++) {
         file_name = s_apszFileTbl[archive_index];
         if (archive_index >= RG_HELP_LOAD_CAPA) {
             assert_prog(helpAssertIndexBelowLoadCapacity, helpSourcePath, 121);
         }
 
         strcpy(pHelp->archives[archive_index].archiveName, file_name);
-        pHelp->archives[archive_index].archive =
-            LoadRgBxx_sub(file_name, helpSourcePath, 123);
+        pHelp->archives[archive_index].archive = LoadRgBxx_sub(file_name, helpSourcePath, 123);
         pHelp->bxxCount++;
     }
 
     /* Resolve each picture in the loaded archive that holds it. */
-    for (archive_index = 0; archive_index < RG_HELP_PIC_COUNT;
-         archive_index++) {
+    for (archive_index = 0; archive_index < RG_HELP_PIC_COUNT; archive_index++) {
         archive_name = s_ainPicNameTbl[archive_index][0];
         picture_name = s_ainPicNameTbl[archive_index][1];
         archive = 0;
         picture = 0;
 
-        for (entry_index = 0; entry_index < (unsigned int)pHelp->bxxCount;
-             entry_index++) {
+        for (entry_index = 0; entry_index < (unsigned int)pHelp->bxxCount; entry_index++) {
             if (strcmp(pHelp->archives[entry_index].archiveName, archive_name) == 0) {
                 archive = pHelp->archives[entry_index].archive;
                 break;
@@ -296,8 +288,7 @@ static void _InitHelp(RgHelp *pHelp)
         if (archive != 0) {
             picture = RgBxxGetPic(archive, picture_name);
             if (picture == 0) {
-                RgWarn(helpPicMissingWarningFormat, helpSourcePath, 148, picture_name,
-                       archive_name);
+                RgWarn(helpPicMissingWarningFormat, helpSourcePath, 148, picture_name, archive_name);
             }
         } else {
             RgWarn(helpBxxNotLoadedWarningFormat, helpSourcePath, 151, archive_name);
@@ -307,8 +298,7 @@ static void _InitHelp(RgHelp *pHelp)
 }
 
 /* Releases the paint context and every archive loaded by _InitHelp. */
-static void _DestructHelp(RgHelp *pHelp)
-{
+static void _DestructHelp(RgHelp *pHelp) {
     unsigned int archive_index;
 
     if (pHelp == 0) {
@@ -316,15 +306,12 @@ static void _DestructHelp(RgHelp *pHelp)
     }
 
     DisposeXrgPaint2D_sub(pHelp->paintContext, helpSourcePath, 162);
-    for (archive_index = 0; archive_index < (unsigned int)pHelp->bxxCount;
-         archive_index++) {
-        DisposeRgBxx_sub(pHelp->archives[archive_index].archive, helpSourcePath,
-                         165);
+    for (archive_index = 0; archive_index < (unsigned int)pHelp->bxxCount; archive_index++) {
+        DisposeRgBxx_sub(pHelp->archives[archive_index].archive, helpSourcePath, 165);
     }
 }
 
-RgHelp *CreateRgHelp(void)
-{
+RgHelp *CreateRgHelp(void) {
     RgHelp *pHelp;
 
     pHelp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgHelp), helpSourcePath, 172);
@@ -332,8 +319,7 @@ RgHelp *CreateRgHelp(void)
     return pHelp;
 }
 
-void DisposeRgHelp(RgHelp *pHelp)
-{
+void DisposeRgHelp(RgHelp *pHelp) {
     if (pHelp == 0) {
         assert_prog(helpAssertHelpNotNil, helpSourcePath, 179);
     }
@@ -341,8 +327,7 @@ void DisposeRgHelp(RgHelp *pHelp)
     RgHeapFree(InstanceOfRgHeap(), pHelp, helpSourcePath, 181);
 }
 
-int RgHelpIsEnd(RgHelp *pHelp)
-{
+int RgHelpIsEnd(RgHelp *pHelp) {
     if (pHelp == 0) {
         assert_prog(helpAssertHelpNotNil, helpSourcePath, 191);
     }
@@ -353,8 +338,7 @@ int RgHelpIsEnd(RgHelp *pHelp)
  * Advances the help: in the wait phase a cancel or start press begins the fade,
  * and the fade ends the help once its countdown runs out.
  */
-void RgHelpPassTime(RgHelp *pHelp, float deltaTime)
-{
+void RgHelpPassTime(RgHelp *pHelp, float deltaTime) {
     unsigned int phase;
 
     if (pHelp == 0) {
@@ -365,9 +349,7 @@ void RgHelpPassTime(RgHelp *pHelp, float deltaTime)
     pHelp->blinkTimer += deltaTime;
 
     switch (phase) {
-    case RG_HELP_PHASE_CLOSED:
-        pHelp->ended = 1;
-        return;
+    case RG_HELP_PHASE_CLOSED: pHelp->ended = 1; return;
 
     case RG_HELP_PHASE_WAIT:
         _set_global_blight(1.0f);
@@ -391,8 +373,7 @@ void RgHelpPassTime(RgHelp *pHelp, float deltaTime)
 }
 
 /* Draws the help background and mode screen in the wait and fade phases, then flushes. */
-void RgHelpDisp(RgHelp *pHelp)
-{
+void RgHelpDisp(RgHelp *pHelp) {
     if (pHelp == 0) {
         assert_prog(helpAssertHelpNotNil, helpSourcePath, 257);
     }
@@ -412,27 +393,21 @@ void RgHelpDisp(RgHelp *pHelp)
     XrgPaint2DFlush(pHelp->paintContext);
 }
 
-static void _init_mode_left(RgHelp *pHelp)
-{
+static void _init_mode_left(RgHelp *pHelp) {
     pHelp->phase = RG_HELP_PHASE_WAIT;
     pHelp->cursor = 0;
     pHelp->blinkTimer = 0.0f;
 }
 
-
 /*
  * Moves the cursor by the pad direction pressed, playing the cursor sound when
  * it changes, and wraps the blink timer at RG_HELP_BLINK_PERIOD.
  */
-static void _control_mode_left(RgHelp *pHelp)
-{
+static void _control_mode_left(RgHelp *pHelp) {
     static RgHelpMoveEntry s_anMoveTbl[RG_HELP_MODE_COUNT] = {
-        {-1, 4, -1, 1}, {-1, 5, 0, 2}, {-1, 6, 1, 3}, {-1, 7, 2, 4},
-        {0, 8, 3, 5}, {1, 8, 4, 6}, {2, 9, 5, 7}, {3, 9, 6, 8},
-        {4, 10, 7, 9}, {7, 12, 8, 10}, {8, 13, 9, 11}, {8, 14, 10, 12},
-        {9, 15, 11, 13}, {10, -1, 12, 14}, {11, -1, 13, 15},
-        {12, -1, 14, -1}
-    };
+        {-1, 4, -1, 1},  {-1, 5, 0, 2},    {-1, 6, 1, 3},    {-1, 7, 2, 4},   {0, 8, 3, 5},   {1, 8, 4, 6},
+        {2, 9, 5, 7},    {3, 9, 6, 8},     {4, 10, 7, 9},    {7, 12, 8, 10},  {8, 13, 9, 11}, {8, 14, 10, 12},
+        {9, 15, 11, 13}, {10, -1, 12, 14}, {11, -1, 13, 15}, {12, -1, 14, -1}};
     int cursor;
     int next;
 
@@ -452,7 +427,7 @@ static void _control_mode_left(RgHelp *pHelp)
         next = s_anMoveTbl[cursor].right;
     }
     if (next >= 0) {
-        if ((unsigned int) next >= RG_HELP_MODE_COUNT) {
+        if ((unsigned int)next >= RG_HELP_MODE_COUNT) {
             next = 0;
         }
         if (pHelp->cursor != next) {
@@ -466,8 +441,7 @@ static void _control_mode_left(RgHelp *pHelp)
 }
 
 /* Sets the paint colour from the global brightness; an override colour is scaled by it. */
-static void _color(XrgPaint2D *paintContext, const XrgPaint2DRGBA *overrideColor)
-{
+static void _color(XrgPaint2D *paintContext, const XrgPaint2DRGBA *overrideColor) {
     XrgPaint2DRGBA color;
 
     if (overrideColor != 0) {
@@ -485,9 +459,7 @@ static void _color(XrgPaint2D *paintContext, const XrgPaint2DRGBA *overrideColor
     XrgPaint2DColor(paintContext, &color);
 }
 
-
-static void _paint(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x, int y)
-{
+static void _paint(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x, int y) {
     if (pic != 0) {
         XrgPaint2DUseTexture(paintContext, pic);
         XrgPaint2DAlpha(paintContext, blendMode);
@@ -496,13 +468,10 @@ static void _paint(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x
     }
 }
 
-
 const RgHelpColor helpNeutralTintColor = {.rgba = {128, 128, 128, 127}};
 
 /* Draws a picture tinted by the neutral colour scaled by factor (0 to 128). */
-static void _paint_b(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x,
-                     int y, int factor)
-{
+static void _paint_b(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int x, int y, int factor) {
     RgHelpColor color;
     int upper_bound;
 
@@ -522,44 +491,35 @@ static void _paint_b(XrgPaint2D *paintContext, RgBxxPic *pic, int blendMode, int
         XrgPaint2DUseTexture(paintContext, pic);
         _color(paintContext, &color.rgba);
         XrgPaint2DAlpha(paintContext, blendMode);
-        XrgPaint2DDrawXYWH(paintContext, XRG_PAINT2D_MODE_USE_PIC_SIZE,
-                           x, y, 0, 0);
+        XrgPaint2DDrawXYWH(paintContext, XRG_PAINT2D_MODE_USE_PIC_SIZE, x, y, 0, 0);
     }
 }
 
-static void _paint_lin(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y)
-{
+static void _paint_lin(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y) {
     _paint(paintContext, pic, XRG_PAINT2D_BLEND_LINEAR, x, y);
 }
 
-
 /* Draws the part of a picture given by rect, placed at x + u and y + v. */
-static void _paint_lin_uvwh(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y,
-                            const RgHelpUvRect *rect)
-{
+static void _paint_lin_uvwh(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y, const RgHelpUvRect *rect) {
     XrgPaint2DSetUVOffset(paintContext, rect->u, rect->v);
     XrgPaint2DSetUVSize(paintContext, rect->w, rect->h);
     if (pic != 0) {
         XrgPaint2DUseTexture(paintContext, pic);
         XrgPaint2DAlpha(paintContext, XRG_PAINT2D_BLEND_LINEAR);
         _color(paintContext, 0);
-        XrgPaint2DDrawXYWH(paintContext, 0, x + rect->u, y + rect->v, rect->w,
-                           rect->h);
+        XrgPaint2DDrawXYWH(paintContext, 0, x + rect->u, y + rect->v, rect->w, rect->h);
     }
 }
 
-static void _paint_add(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y)
-{
+static void _paint_add(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y) {
     _paint(paintContext, pic, XRG_PAINT2D_BLEND_ADD, x, y);
 }
 
-static void _paint_sub(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y)
-{
+static void _paint_sub(XrgPaint2D *paintContext, RgBxxPic *pic, int x, int y) {
     _paint(paintContext, pic, XRG_PAINT2D_BLEND_SUB, x, y);
 }
 
-static void _paint_bg_lower(RgHelp *pHelp)
-{
+static void _paint_bg_lower(RgHelp *pHelp) {
     XrgPaint2D *paintContext;
     RgBxxPic *pic;
 
@@ -569,18 +529,15 @@ static void _paint_bg_lower(RgHelp *pHelp)
     _paint(paintContext, pic, 0, 0, RG_HELP_SCREEN_BOTTOM - pic->height);
 }
 
-static void _paint_bg_higher(RgHelp *pHelp)
-{
+static void _paint_bg_higher(RgHelp *pHelp) {
     _paint_lin(pHelp->paintContext, pHelp->pics[46], 0, RG_HELP_FOOTER_Y);
 }
-
 
 const RgHelpAlignedUvRect helpUpperCropUvRect = {{0, 0, 432, 160}};
 const RgHelpAlignedUvRect helpSideCropUvRect = {{80, 0, 432, 160}};
 
 /* Draws the left panel for the current cursor position, then the cropped edge pictures. */
-static void _paint_mode_left(RgHelp *pHelp)
-{
+static void _paint_mode_left(RgHelp *pHelp) {
     RgHelpAlignedUvRect upper_crop;
     RgHelpAlignedUvRect side_crop;
     RgBxxPic **pictures;
@@ -719,15 +676,12 @@ static void _paint_mode_left(RgHelp *pHelp)
 }
 
 /* Draws the right-hand panel for the current cursor position. */
-static void _paint_mode_right(RgHelp *pHelp)
-{
+static void _paint_mode_right(RgHelp *pHelp) {
     RgBxxPic **pictures = pHelp->pics;
     XrgPaint2D *paintContext = pHelp->paintContext;
 
     switch ((unsigned int)pHelp->cursor) {
-    case 0:
-        _paint_b(paintContext, pictures[9], 0, 0, 0, 100);
-        break;
+    case 0: _paint_b(paintContext, pictures[9], 0, 0, 0, 100); break;
     case 1:
         _paint_b(paintContext, pictures[10], 0, 0, 0, 100);
         _paint_lin(paintContext, pictures[22], 0, RG_HELP_BODY_Y);
@@ -749,8 +703,6 @@ static void _paint_mode_right(RgHelp *pHelp)
     _paint_lin(paintContext, pictures[1], 0, 0);
     _paint_lin(paintContext, pictures[45], 0, RG_HELP_FOOTER_Y);
 }
-
-
 
 const char helpBgPadArchiveName[16] = "help_bg_pad.bxx";
 

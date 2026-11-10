@@ -10,7 +10,6 @@
 #include "main/scene_1.h"
 #include "main/find_native_method.h"
 
-
 #include "main/twsys_init.h"
 #include "main/init_vm.h"
 #include "main/jthread.h"
@@ -20,7 +19,6 @@ typedef struct SceneType SceneType;
 
 typedef struct SceneStringStorage SceneStringStorage;
 
-
 extern const char scene_constructor_format[];
 extern const char scene_message_field_name[];
 extern const char scene_init_name[];
@@ -29,8 +27,7 @@ extern const char scene_cleanup_name[];
 extern const char scene_void_signature[];
 
 extern JavaField *lookupClassField(void *class_object, void *name, int flags);
-extern JavaClass *getClassFromSignature(const char *signature,
-                                         void *class_loader);
+extern JavaClass *getClassFromSignature(const char *signature, void *class_loader);
 
 extern JavaClass *loadClass(SceneString *name, int initialize);
 extern void TWIN_initScene(TComponent *window);
@@ -50,8 +47,7 @@ extern void TWIN_initScene(TComponent *window);
 long SCENE_dispose(SceneObject scene_object);
 
 /* The observed third argument is either a loaded signature string or a cached type. */
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name,
-                               void *signature_or_type);
+extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
 /* canon: config/header-canon.json chose src/core/main-0025a6d8/private.h over 1 other accepted spelling */
 extern void JNI_initThread(SceneVm *vm);

@@ -143,12 +143,10 @@
  * reaching +0x24 could only be built by inventing them. The expression below
  * is the one the accepted body already had.
  */
-#define SEQUENCE_SCALE_HANDLER(entry) \
-    (*(void (**)(void))((u8 *)(entry) + 0x30))
+#define SEQUENCE_SCALE_HANDLER(entry) (*(void (**)(void))((u8 *)(entry) + 0x30))
 
 /* Rotation is the second slot in the same handler quartet. */
-#define SEQUENCE_ROTATION_HANDLER(entry) \
-    (*(void (**)(void))((u8 *)(entry) + 0x28))
+#define SEQUENCE_ROTATION_HANDLER(entry) (*(void (**)(void))((u8 *)(entry) + 0x28))
 
 typedef unsigned char u8;
 
@@ -470,7 +468,10 @@ typedef struct ChrTalkCall {
  * the peer Actor itself for Java_xeno_Chr_setPeer. */
 typedef struct ChrWeaponCall {
     SceneObject object;
-    union { SceneObject object; Actor *peer; } other;
+    union {
+        SceneObject object;
+        Actor *peer;
+    } other;
 } ChrWeaponCall;
 
 /* Call block shape shared by every native below that reads only the object:
@@ -525,10 +526,22 @@ typedef struct ChrVector3Call {
 /* Point-light setters read an index word followed by three float components. */
 typedef struct ChrPointLightCall {
     SceneObject object;
-    union { int integer; float floating; } index;
-    union { int integer; float floating; } x;
-    union { int integer; float floating; } y;
-    union { int integer; float floating; } z;
+    union {
+        int integer;
+        float floating;
+    } index;
+    union {
+        int integer;
+        float floating;
+    } x;
+    union {
+        int integer;
+        float floating;
+    } y;
+    union {
+        int integer;
+        float floating;
+    } z;
 } ChrPointLightCall;
 
 typedef struct ChrParentCall {
@@ -590,7 +603,7 @@ typedef struct ChrFilterParamValue {
 
 typedef struct ChrFilterParamArray {
     unsigned char unmodeled_0[8];
-    struct ChrFilterParamValue *value;                 /* +0x8 */
+    struct ChrFilterParamValue *value; /* +0x8 */
 } ChrFilterParamArray;
 
 /* Call block of Java_xeno_Chr_setFilterParam__aF: object +0x0, the array

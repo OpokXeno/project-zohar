@@ -38,9 +38,9 @@ typedef struct EffectCommandCall {
  */
 typedef struct EffectVectorCall {
     unsigned char *object; /* +0x0 */
-    float x;                /* +0x4 */
-    float y;                /* +0x8 */
-    float z;                /* +0xC */
+    float x;               /* +0x4 */
+    float y;               /* +0x8 */
+    float z;               /* +0xC */
 } EffectVectorCall;
 
 /*

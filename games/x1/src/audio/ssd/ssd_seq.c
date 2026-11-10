@@ -21,9 +21,9 @@ void SsdGetPlayMeasure(int sequence_id);
 void SsdSetSeqNoteFader(int id, int track, short fader);
 int SsdGetSeqCuePoint(void);
 
-/* Resets a sequence to its defaults, taking the settings from its music data when present, and resets the device and its channels. */
-void SsdInitSequence(SsdSequence *sequence)
-{
+/* Resets a sequence to its defaults, taking the settings from its music data when present, and resets the device and
+ * its channels. */
+void SsdInitSequence(SsdSequence *sequence) {
     SsdMusicData *data = sequence->data;
     sequence->active_tracks = 0;
     sequence->flags = 0;
@@ -79,17 +79,16 @@ void SsdInitSequence(SsdSequence *sequence)
 }
 
 /* Adds the sequence to the front of the sequence list with interrupts disabled. */
-void SsdLinkSequence(SsdSequence *sequence)
-{
+void SsdLinkSequence(SsdSequence *sequence) {
     CpuDisableIntr();
     sequence->next = SsdWork.sequences;
     SsdWork.sequences = sequence;
     CpuEnableIntr();
 }
 
-/* Removes the sequence from the list and returns 0. Reports and returns SSD_ERROR_SEQUENCE_NOT_FOUND when it is not listed. */
-int SsdUnlinkSequence(SsdSequence *sequence)
-{
+/* Removes the sequence from the list and returns 0. Reports and returns SSD_ERROR_SEQUENCE_NOT_FOUND when it is not
+ * listed. */
+int SsdUnlinkSequence(SsdSequence *sequence) {
     SsdSequence *current;
     SsdSequence *previous;
 
@@ -118,8 +117,7 @@ int SsdUnlinkSequence(SsdSequence *sequence)
 }
 
 /* Frees the sequence's track, data and device buffers, then the sequence itself. */
-void SsdDisposeSequenceBuffer(SsdSequence *sequence)
-{
+void SsdDisposeSequenceBuffer(SsdSequence *sequence) {
     if (sequence->tracks != 0)
         SsdDisposePtr(sequence->tracks);
     if (sequence->data != 0)
@@ -130,8 +128,7 @@ void SsdDisposeSequenceBuffer(SsdSequence *sequence)
 }
 
 /* Returns the SSD_SEQ_STATUS flags of a sequence, or SSD_ERROR_SEQUENCE_NOT_FOUND. */
-int SsdGetSeqPlayStatus(int sequenceId)
-{
+int SsdGetSeqPlayStatus(int sequenceId) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     int flags = 0;
     if (sequence == 0) {
@@ -157,9 +154,9 @@ int SsdGetSeqPlayStatus(int sequenceId)
     return flags;
 }
 
-/* Sets the master tempo to bpm: at once when ticks is 0, otherwise as a ramp over ticks. bpm 0 means the normal tempo. */
-void SsdSetSeqMasterTempo(int id, int bpm, int ticks)
-{
+/* Sets the master tempo to bpm: at once when ticks is 0, otherwise as a ramp over ticks. bpm 0 means the normal tempo.
+ */
+void SsdSetSeqMasterTempo(int id, int bpm, int ticks) {
     SsdSequence *sequence = SsdGetSequencePtr(id);
     int difference;
     if (sequence == 0)
@@ -170,11 +167,12 @@ void SsdSetSeqMasterTempo(int id, int bpm, int ticks)
     sequence->master_tempo.target = bpm;
     if (ticks == 0) {
         sequence->master_tempo.current.value = bpm << 16;
-        sequence->clock_step = (((sequence->tempo.parts.integer * SSD_TEMPO_CLOCK_SCALE) >> 8)
-                                * sequence->master_tempo.current.parts.integer) >> 8;
+        sequence->clock_step = (((sequence->tempo.parts.integer * SSD_TEMPO_CLOCK_SCALE) >> 8) *
+                                sequence->master_tempo.current.parts.integer) >>
+                               8;
         sequence->master_tempo.remaining = 0;
     } else {
-        difference = (bpm << 16) -sequence->master_tempo.current.value;
+        difference = (bpm << 16) - sequence->master_tempo.current.value;
         if (difference != 0) {
             sequence->master_tempo.remaining = ticks;
             sequence->master_tempo.step = difference / ticks;
@@ -184,8 +182,7 @@ void SsdSetSeqMasterTempo(int id, int bpm, int ticks)
 }
 
 /* Sets the master note at once when duration is 0, otherwise as a ramp over duration ticks. */
-void SsdSetSeqMasterNote(int sequenceId, int note, int duration)
-{
+void SsdSetSeqMasterNote(int sequenceId, int note, int duration) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     int target = note << 16;
     if (sequence != 0) {
@@ -205,8 +202,7 @@ void SsdSetSeqMasterNote(int sequenceId, int note, int duration)
 }
 
 /* Sets the master volume at once or as a ramp over ticks. A volume of 0 marks the sequence to stop. */
-void SsdSetSeqMasterVolume(int id, int volume, int ticks)
-{
+void SsdSetSeqMasterVolume(int id, int volume, int ticks) {
     SsdSequence *sequence = SsdGetSequencePtr(id);
     int target;
     int difference;
@@ -237,8 +233,7 @@ void SsdSetSeqMasterVolume(int id, int volume, int ticks)
 }
 
 /* Sets the master pan at once when duration is 0, otherwise as a ramp over duration ticks. */
-void SsdSetSeqMasterPanpot(int sequenceId, int pan, int duration)
-{
+void SsdSetSeqMasterPanpot(int sequenceId, int pan, int duration) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     int target = pan << 16;
     if (sequence != 0) {
@@ -258,20 +253,19 @@ void SsdSetSeqMasterPanpot(int sequenceId, int pan, int duration)
 }
 
 /* Programs the reverb of each core that the sequence's options select, then enables it. */
-void SsdSetSeqReverb(SsdSequence *sequence)
-{
+void SsdSetSeqReverb(SsdSequence *sequence) {
     int first;
     int second;
     SsdSpuDmaCompleted(1);
     second = 0;
     first = 0;
     if (sequence->options & SSD_SEQUENCE_REVERB_CORE0) {
-        first = SsdSetReverbParameter(sequence->reverb_mode, sequence->reverb_depth,
-                                     sequence->reverb_delay, sequence->reverb_feedback);
+        first = SsdSetReverbParameter(sequence->reverb_mode, sequence->reverb_depth, sequence->reverb_delay,
+                                      sequence->reverb_feedback);
     }
     if (sequence->options & SSD_SEQUENCE_REVERB_CORE1) {
         second = SsdSetReverbParameter(sequence->reverb_mode + SSD_REVERB_MODE_CORE1, sequence->reverb_depth,
-                                      sequence->reverb_delay, sequence->reverb_feedback);
+                                       sequence->reverb_delay, sequence->reverb_feedback);
     }
     if (first != 0) {
         SsdReverbClearCompleted(0, 1);
@@ -284,8 +278,7 @@ void SsdSetSeqReverb(SsdSequence *sequence)
 }
 
 /* Applies muteMask to the tracks after the first, muting or unmuting each one. */
-void SsdSetSeqMute(int sequenceId, int muteMask)
-{
+void SsdSetSeqMute(int sequenceId, int muteMask) {
     SsdSequence *sequence;
     sequence = SsdGetSequencePtr(sequenceId);
     if (sequence != 0) {
@@ -323,8 +316,7 @@ void SsdSetSeqMute(int sequenceId, int muteMask)
     }
 }
 
-void SsdSetSeqNoteFader(int id, int track, short fader)
-{
+void SsdSetSeqNoteFader(int id, int track, short fader) {
     SsdSequence *sequence = SsdGetSequencePtr(id);
     SsdTrack *record;
     SsdChannel *channel;
@@ -337,22 +329,19 @@ void SsdSetSeqNoteFader(int id, int track, short fader)
 }
 
 /* Sets a track's volume fader and recomputes its channel volume from the channel volume and expression. */
-void SsdSetSeqVolumeFader(int sequenceId, int trackIndex, int volume)
-{
+void SsdSetSeqVolumeFader(int sequenceId, int trackIndex, int volume) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     if (sequence != 0) {
         SsdTrack *track = sequence->tracks + trackIndex;
         SsdChannel *channel = track->channel;
-        int output = channel->channel_volume * channel->expression * volume /
-            (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+        int output = channel->channel_volume * channel->expression * volume / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
         channel->fader_volume = volume;
         channel->volume = output;
         SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
     }
 }
 
-void SsdSetSeqPanpotFader(int id, int track, signed char fader)
-{
+void SsdSetSeqPanpotFader(int id, int track, signed char fader) {
     SsdSequence *sequence = SsdGetSequencePtr(id);
     SsdTrack *record;
     SsdChannel *channel;
@@ -365,8 +354,7 @@ void SsdSetSeqPanpotFader(int id, int track, signed char fader)
 }
 
 /* Applies patch set patchNumber of the sequence's patch chunk to its tracks. A negative number applies none. */
-void SsdSetSeqPatchNumber(int sequenceId, int patchNumber)
-{
+void SsdSetSeqPatchNumber(int sequenceId, int patchNumber) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     if (sequence != 0) {
         SsdMusicChunk *chunk = sequence->patch_chunk;
@@ -393,8 +381,7 @@ void SsdSetSeqPatchNumber(int sequenceId, int patchNumber)
 }
 
 /* Resets the track faders, then applies the note, volume and panpot of each entry of patches when it is not null. */
-void SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches)
-{
+void SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches) {
     SsdSequence *sequence = SsdGetSequencePtr(id);
     const SsdTrackPatch *entry;
     int index;
@@ -425,14 +412,12 @@ void SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches)
     }
 }
 
-struct SsdSequence *SsdSetSeqABRepeat(int sequenceId)
-{
+struct SsdSequence *SsdSetSeqABRepeat(int sequenceId) {
     return SsdGetSequencePtr(sequenceId);
 }
 
 /* Writes the sequence's play time to out as a time code. */
-void SsdGetSeqPlayTime(int sequence_id, SsdTimeCode *out)
-{
+void SsdGetSeqPlayTime(int sequence_id, SsdTimeCode *out) {
     SsdSequence *sequence = SsdGetSequencePtr(sequence_id);
     if (sequence != 0) {
         SsdGetTimeCode(sequence->play_time >> 8, out);
@@ -441,8 +426,7 @@ void SsdGetSeqPlayTime(int sequence_id, SsdTimeCode *out)
 }
 
 /* Converts ticks to hours, minutes, seconds and SMPTE frames. */
-void SsdGetTimeCode(unsigned int ticks, SsdTimeCode *timeCode)
-{
+void SsdGetTimeCode(unsigned int ticks, SsdTimeCode *timeCode) {
     unsigned int seconds = ticks / SSD_TICKS_PER_SECOND;
     unsigned int frameUnits;
     unsigned int minutes;
@@ -460,31 +444,26 @@ void SsdGetTimeCode(unsigned int ticks, SsdTimeCode *timeCode)
     timeCode->minutes = minutes - hours * 60;
 }
 
-void SsdGetPlayMeasure(int sequence_id)
-{
+void SsdGetPlayMeasure(int sequence_id) {
     SsdGetSequencePtr(sequence_id);
 }
 
-struct SsdSequence *SsdGetSeqLyric(int sequenceId)
-{
+struct SsdSequence *SsdGetSeqLyric(int sequenceId) {
     return SsdGetSequencePtr(sequenceId);
 }
 
-int SsdGetSeqCuePoint(void)
-{
+int SsdGetSeqCuePoint(void) {
     return 0;
 }
 
-void SsdSetSeqSignal(int sequenceId, int signal)
-{
+void SsdSetSeqSignal(int sequenceId, int signal) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     if (sequence != 0) {
         sequence->signal = signal;
     }
 }
 
-void SsdSetSeqStopCallback(int sequence_id, SsdSequenceStopCallback callback)
-{
+void SsdSetSeqStopCallback(int sequence_id, SsdSequenceStopCallback callback) {
     SsdSequence *sequence = SsdGetSequencePtr(sequence_id);
     if (sequence != 0) {
         sequence->stop_callback = callback;
@@ -492,8 +471,7 @@ void SsdSetSeqStopCallback(int sequence_id, SsdSequenceStopCallback callback)
 }
 
 /* Returns the listed sequence with sequenceId, or 0 when there is none. */
-SsdSequence *SsdGetSequencePtr(int sequenceId)
-{
+SsdSequence *SsdGetSequencePtr(int sequenceId) {
     SsdSequence *sequence = SsdWork.sequences;
     while (sequence != 0) {
         if (sequence->sequence_id == sequenceId) {
@@ -505,18 +483,16 @@ SsdSequence *SsdGetSequencePtr(int sequenceId)
 }
 
 /* Starts a sequence that is not playing: sets up its reverb and marks it playing. */
-void SsdStartingSequence(SsdSequence *sequence)
-{
+void SsdStartingSequence(SsdSequence *sequence) {
     if ((sequence->flags & SSD_SEQUENCE_PLAYING) == 0) {
         SsdSetSeqReverb(sequence);
-        sequence->flags = (sequence->flags & ~(SSD_SEQUENCE_STOPPED | SSD_SEQUENCE_STOP_PENDING)) |
-                          SSD_SEQUENCE_PLAYING;
+        sequence->flags =
+            (sequence->flags & ~(SSD_SEQUENCE_STOPPED | SSD_SEQUENCE_STOP_PENDING)) | SSD_SEQUENCE_PLAYING;
     }
 }
 
 /* Cuts off the device of a playing sequence and marks it stopped. */
-void SsdStoppingSequence(SsdSequence *sequence)
-{
+void SsdStoppingSequence(SsdSequence *sequence) {
     if (sequence->flags & SSD_SEQUENCE_PLAYING) {
         CpuDisableIntr();
         SsdCutoffDevive(sequence->device);

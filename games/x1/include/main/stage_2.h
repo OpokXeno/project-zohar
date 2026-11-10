@@ -6,7 +6,7 @@
 
 typedef struct StageBackground {
     u8 unmodeled_00[8];
-    int draw_parameter;          /* +0x08 */
+    int draw_parameter; /* +0x08 */
 } StageBackground;
 
 #endif /* INCLUDE_MAIN_STAGE_2_H */

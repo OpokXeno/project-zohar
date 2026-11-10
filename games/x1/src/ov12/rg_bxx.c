@@ -10,11 +10,6 @@
 #include "ov12/rg_heap.h"
 #include "ov12/rg_linkdata.h"
 
-
-
-
-
-
 /* Size of one picture record (sizeof(RgBxxPic)). */
 #define RG_BXX_PIC_SIZE 0x60
 #define RG_BXX_LINK_DATA_COUNT 2
@@ -57,8 +52,7 @@ extern const char bxxUnknownTextureNameFormat[];
 #define RG_BXX_NAME_REQUIRED bxxAssertNameNotNil
 #define RG_BXX_UNKNOWN_TEXTURE bxxUnknownTextureNameFormat
 
-static void _InitBxx(RgBxx *pBxx, const char *pszName, int nMode)
-{
+static void _InitBxx(RgBxx *pBxx, const char *pszName, int nMode) {
     if (pBxx == 0) {
         assert_prog(RG_BXX_NOT_NULL, RG_BXX_SOURCE_FILE, 34);
     }
@@ -69,8 +63,7 @@ static void _InitBxx(RgBxx *pBxx, const char *pszName, int nMode)
 }
 
 /* Frees the link and load data of a bxx, reporting memory the heap no longer holds. */
-static void _DestructBxx(RgBxx *pBxx, const char *pszFile, int nLine)
-{
+static void _DestructBxx(RgBxx *pBxx, const char *pszFile, int nLine) {
     RgHeap *heap;
 
     if (pBxx == 0) {
@@ -78,13 +71,11 @@ static void _DestructBxx(RgBxx *pBxx, const char *pszFile, int nLine)
     }
     heap = InstanceOfRgHeap();
     if (RgHeapIsInvalidMemory(heap, pBxx->m_pLink)) {
-        RgError(RG_BXX_INVALID_LINK_MEMORY, RG_BXX_SOURCE_FILE, 46, pszFile, nLine, pBxx->m_szName,
-                pBxx->m_nMode);
+        RgError(RG_BXX_INVALID_LINK_MEMORY, RG_BXX_SOURCE_FILE, 46, pszFile, nLine, pBxx->m_szName, pBxx->m_nMode);
     }
     heap = InstanceOfRgHeap();
     if (RgHeapIsInvalidMemory(heap, pBxx->m_pLoad)) {
-        RgError(RG_BXX_INVALID_LOAD_MEMORY, RG_BXX_SOURCE_FILE, 49, pszFile, nLine, pBxx->m_szName,
-                pBxx->m_nMode);
+        RgError(RG_BXX_INVALID_LOAD_MEMORY, RG_BXX_SOURCE_FILE, 49, pszFile, nLine, pBxx->m_szName, pBxx->m_nMode);
     }
     if (pBxx->m_pLink != 0) {
         RgHeapFree(InstanceOfRgHeap(), pBxx->m_pLink, RG_BXX_SOURCE_FILE, 53);
@@ -95,8 +86,7 @@ static void _DestructBxx(RgBxx *pBxx, const char *pszFile, int nLine)
 }
 
 /* Allocates a bxx, stores its name and mode, and returns it. */
-RgBxx *CreateRgBxx_sub(const char *pszName, int nMode)
-{
+RgBxx *CreateRgBxx_sub(const char *pszName, int nMode) {
     RgHeap *heap;
     RgBxx *pBxx;
 
@@ -109,9 +99,7 @@ RgBxx *CreateRgBxx_sub(const char *pszName, int nMode)
 /*
  * Creates a bxx named pszArchiveName and attaches the data of the file pszName to it.
  */
-RgBxx *LoadRgBxx_sub(const char *pszName, const char *pszArchiveName,
-                     int nMode)
-{
+RgBxx *LoadRgBxx_sub(const char *pszName, const char *pszArchiveName, int nMode) {
     struct RgFileSysData *pFile;
     RgBxx *pBxx;
 
@@ -129,8 +117,7 @@ RgBxx *LoadRgBxx_sub(const char *pszName, const char *pszArchiveName,
 }
 
 /* Frees a bxx together with its data. */
-void DisposeRgBxx_sub(RgBxx *pBxx, const char *pszFile, int nLine)
-{
+void DisposeRgBxx_sub(RgBxx *pBxx, const char *pszFile, int nLine) {
     if (pBxx == 0) {
         assert_prog(RG_BXX_NOT_NULL, RG_BXX_SOURCE_FILE, 81);
     }
@@ -141,8 +128,7 @@ void DisposeRgBxx_sub(RgBxx *pBxx, const char *pszFile, int nLine)
 /*
  * Replaces the link data of a bxx with pData and sets the owner of each picture record.
  */
-void RgBxxSetData(RgBxx *pBxx, void *pData)
-{
+void RgBxxSetData(RgBxx *pBxx, void *pData) {
     RgHeap *heap;
     RgLinkData *pLink;
     RgBxxPic *pic;
@@ -166,8 +152,7 @@ void RgBxxSetData(RgBxx *pBxx, void *pData)
         pBxx->m_pLink = pLink;
         InitRgLinkData(pLink, pData);
         if (RgLinkDataNumOfData(pBxx->m_pLink) != RG_BXX_LINK_DATA_COUNT) {
-            RgError(RG_BXX_DATA_FORMAT_ERROR, RG_BXX_SOURCE_FILE, 103,
-                    RgLinkDataNumOfData(pBxx->m_pLink));
+            RgError(RG_BXX_DATA_FORMAT_ERROR, RG_BXX_SOURCE_FILE, 103, RgLinkDataNumOfData(pBxx->m_pLink));
         }
         count = RgBxxGetTexNum(pBxx);
         pic = _GetPicTop(pBxx);
@@ -183,8 +168,7 @@ void RgBxxSetData(RgBxx *pBxx, void *pData)
 }
 
 /* Returns the header stored at index 0 of the link data. */
-static RgBxxHeader *_GetHeader(RgBxx *pBxx)
-{
+static RgBxxHeader *_GetHeader(RgBxx *pBxx) {
     if (pBxx == 0) {
         assert_prog(RG_BXX_NOT_NULL, RG_BXX_SOURCE_FILE, 124);
     }
@@ -195,8 +179,7 @@ static RgBxxHeader *_GetHeader(RgBxx *pBxx)
 }
 
 /* Returns the first picture record, which follows the header. */
-static RgBxxPic *_GetPicTop(RgBxx *pBxx)
-{
+static RgBxxPic *_GetPicTop(RgBxx *pBxx) {
     RgBxxHeader *header;
 
     if (pBxx == 0) {
@@ -209,19 +192,16 @@ static RgBxxPic *_GetPicTop(RgBxx *pBxx)
     return (RgBxxPic *)(header + 1);
 }
 
-RgBxxHeader *RgBxxGetHeader(RgBxx *pBxx)
-{
+RgBxxHeader *RgBxxGetHeader(RgBxx *pBxx) {
     return _GetHeader(pBxx);
 }
 
-int RgBxxGetTexNum(RgBxx *pBxx)
-{
+int RgBxxGetTexNum(RgBxx *pBxx) {
     return _GetHeader(pBxx)->numTex;
 }
 
 /* Returns the picture record at index id; reports an error when id is out of range. */
-RgBxxPic *RgBxxGetPicID(RgBxx *pBxx, unsigned int id)
-{
+RgBxxPic *RgBxxGetPicID(RgBxx *pBxx, unsigned int id) {
     RgBxxHeader *header;
     RgBxxPic *picTop;
     unsigned int count;
@@ -236,8 +216,7 @@ RgBxxPic *RgBxxGetPicID(RgBxx *pBxx, unsigned int id)
 }
 
 /* Returns the index of the first picture whose name begins with pszName, or -1. */
-static int _FindPicByName(RgBxx *pBxx, const char *pszName)
-{
+static int _FindPicByName(RgBxx *pBxx, const char *pszName) {
     RgBxxHeader *header;
     RgBxxPic *picTop;
     unsigned int nameLength;
@@ -252,9 +231,7 @@ static int _FindPicByName(RgBxx *pBxx, const char *pszName)
     picIndex = 0;
     if (header->numTex != 0) {
         do {
-            if (strncmp(pszName,
-                        picTop[picIndex].name,
-                        nameLength) == 0) {
+            if (strncmp(pszName, picTop[picIndex].name, nameLength) == 0) {
                 return picIndex;
             }
             picIndex++;
@@ -264,8 +241,7 @@ static int _FindPicByName(RgBxx *pBxx, const char *pszName)
 }
 
 /* Returns the index of the named picture; reports an error when no picture has that name. */
-int RgBxxGetFindPic(RgBxx *pBxx, const char *pszName)
-{
+int RgBxxGetFindPic(RgBxx *pBxx, const char *pszName) {
     int index;
 
     index = _FindPicByName(pBxx, pszName);
@@ -276,8 +252,7 @@ int RgBxxGetFindPic(RgBxx *pBxx, const char *pszName)
 }
 
 /* Returns the named picture record, or 0 when no picture has that name. */
-RgBxxPic *RgBxxGetPic(RgBxx *pBxx, const char *pszName)
-{
+RgBxxPic *RgBxxGetPic(RgBxx *pBxx, const char *pszName) {
     RgBxxPic *picTop;
     int index;
 
@@ -290,8 +265,7 @@ RgBxxPic *RgBxxGetPic(RgBxx *pBxx, const char *pszName)
 }
 
 /* Returns link data entry 1 of the bxx. */
-void *RgBxxGetXtx(RgBxx *pBxx)
-{
+void *RgBxxGetXtx(RgBxx *pBxx) {
     if (pBxx == 0) {
         assert_prog(RG_BXX_NOT_NULL, RG_BXX_SOURCE_FILE, 212);
     }
@@ -310,12 +284,8 @@ const char bxxDataDirectory[16] = "data\\nisimori\\";
 const char bxxAssertDataNotNil[16] = "pData != NIL";
 const char bxxAssertLoadNil[24] = "pBxx->m_pLoad == NIL";
 const char bxxDataFormatErrorFormat[40] = "bxx data format error (link num %d)";
-const RgBxxMessageBlock bxxAssertMessageBlock = {
-    "pBxx->m_pLink != NIL",
-    "sizeof(RgBxxPic) == 96",
-    "sizeof(RgBxxHeader) == 48",
-    ""
-};
+const RgBxxMessageBlock bxxAssertMessageBlock = {"pBxx->m_pLink != NIL", "sizeof(RgBxxPic) == 96",
+                                                 "sizeof(RgBxxHeader) == 48", ""};
 const char bxxTextureIdErrorFormat[40] = "texture ID error (id=%d count=%d)";
 const char bxxAssertNameNotNil[16] = "pszName != NIL";
 const char bxxUnknownTextureNameFormat[24] = "unknown texture name %s";

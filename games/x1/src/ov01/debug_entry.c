@@ -14,8 +14,7 @@
  */
 extern void debugBattle(int page);
 
-void debugEntry(int page)
-{
+void debugEntry(int page) {
     debugBattle(page);
 }
 
@@ -50,8 +49,7 @@ extern const char debugEntryAPPosIdText[];
 extern const char debugEntryAPERRORText[];
 
 /* Prints one command-trace line for unit, with the format selected by cmd. */
-void debugCmdPrint(BattleUnit *unit, int cmd)
-{
+void debugCmdPrint(BattleUnit *unit, int cmd) {
     int *cmdRec;
     int tid;
     BattleUnit *tgt;
@@ -69,13 +67,31 @@ void debugCmdPrint(BattleUnit *unit, int cmd)
         printf(debugEntryAPTidParaText, frameCntGet(), unitNoGet(unit), debugNameGet(calcUPGet(unit)->charaId),
                calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid, para);
         break;
-    case 15: case 17: case 19: case 21: case 23:
-    case 25: case 27: case 29: case 31: case 33:
+    case 15:
+    case 17:
+    case 19:
+    case 21:
+    case 23:
+    case 25:
+    case 27:
+    case 29:
+    case 31:
+    case 33:
         printf(debugEntryAPText, frameCntGet(), unitNoGet(unit), debugNameGet(calcUPGet(unit)->charaId),
                calcUPGet(unit)->dblActKind, cmdStrTbl[cmd]);
         break;
-    case 5: case 6: case 16: case 18: case 20: case 22:
-    case 24: case 26: case 28: case 30: case 32: case 34:
+    case 5:
+    case 6:
+    case 16:
+    case 18:
+    case 20:
+    case 22:
+    case 24:
+    case 26:
+    case 28:
+    case 30:
+    case 32:
+    case 34:
         printf(debugEntryAPPosText, frameCntGet(), unitNoGet(unit), debugNameGet(calcUPGet(unit)->charaId),
                calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid);
         break;
@@ -83,9 +99,23 @@ void debugCmdPrint(BattleUnit *unit, int cmd)
         printf(debugEntryAPMotText, frameCntGet(), unitNoGet(unit), debugNameGet(calcUPGet(unit)->charaId),
                calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid);
         break;
-    case 4: case 8: case 9: case 10: case 11: case 12:
-    case 37: case 38: case 39: case 40: case 41: case 42:
-    case 44: case 45: case 46: case 47: case 48:
+    case 4:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
+    case 37:
+    case 38:
+    case 39:
+    case 40:
+    case 41:
+    case 42:
+    case 44:
+    case 45:
+    case 46:
+    case 47:
+    case 48:
         printf(debugEntryAPText, frameCntGet(), unitNoGet(unit), debugNameGet(calcUPGet(unit)->charaId),
                calcUPGet(unit)->dblActKind, cmdStrTbl[cmd]);
         break;
@@ -96,8 +126,8 @@ void debugCmdPrint(BattleUnit *unit, int cmd)
             flag = *(unsigned char *)dataTecGet(tid);
         }
         printf(debugEntryAPTidTgtText, frameCntGet(), unitNoGet(unit), debugNameGet(calcUPGet(unit)->charaId),
-               calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid, unitNoGet(tgt),
-               debugNameGet(calcUPGet(tgt)->charaId), (flag & 0x10) ? debugEntryALLText : debugEntryJpText);
+               calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid, unitNoGet(tgt), debugNameGet(calcUPGet(tgt)->charaId),
+               (flag & 0x10) ? debugEntryALLText : debugEntryJpText);
         break;
     case 43:
         printf(debugEntryAPPosIdText, frameCntGet(), unitNoGet(unit), debugNameGet(calcUPGet(unit)->charaId),
@@ -122,8 +152,7 @@ void debugCmdPrint(BattleUnit *unit, int cmd)
  * Returns the printable name of a think register code, or an empty string
  * when the code is not valid.
  */
-char *debugThinkRegName(int reg_code)
-{
+char *debugThinkRegName(int reg_code) {
     int reg_index;
 
     reg_index = reg_code & DEBUG_THINK_REG_INDEX_MASK;
@@ -165,17 +194,14 @@ extern const char debugEntryJpText7[];
 extern const char debugEntryJpText8[];
 
 /* Prints one think command at pc, selected by cmd, with its register and operand values. */
-void debugThinkPrint(int cmd, short pc, short jmp)
-{
+void debugThinkPrint(int cmd, short pc, short jmp) {
     int regCode, a, b, c;
     char *name;
 
     printf(debugEntryJpText2, pc, thinkStrTbl[cmd]);
     switch (cmd) {
     case 1:
-    case 2:
-        printf(debugEntryHText, jmp);
-        break;
+    case 2: printf(debugEntryHText, jmp); break;
     case 4:
         pc += 2;
         regCode = cmdNum(pc);
@@ -252,8 +278,7 @@ extern int debugStatDisp(void);
 extern int debugSpecDisp(void);
 extern int debugParaDisp(void);
 
-void debugBattle(int page)
-{
+void debugBattle(int page) {
     if (page == 0) {
         debugStatDisp();
     } else if (page == 1) {
@@ -272,8 +297,7 @@ extern const char debugEntrySTTText[];
 extern const char debugEntryJpText10[];
 
 /* Prints a status dump for every non-null battle unit. */
-int debugStatDisp(void)
-{
+int debugStatDisp(void) {
     BattleUnit **units;
     CalcUnitParam *up;
     unsigned char *base;
@@ -289,8 +313,8 @@ int debugStatDisp(void)
         if (units[i] != 0) {
             up = calcUPGet(units[i]);
             base = (unsigned char *)up + 0xC;
-            printf(debugEntryLVHPEPText, unitNoGet(units[i]), debugNameGet(up->charaId),
-                   up->level, (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
+            printf(debugEntryLVHPEPText, unitNoGet(units[i]), debugNameGet(up->charaId), up->level,
+                   (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
             printf(debugEntrySTText);
             for (j = 0; j < 8; j++) {
                 printf(debugEntryJpText9, up->statActiveMask[j]);
@@ -323,8 +347,7 @@ int debugStatDisp(void)
 }
 
 /* Prints a parameter dump for every non-null battle unit. */
-int debugParaDisp(void)
-{
+int debugParaDisp(void) {
     BattleUnit **units;
     CalcUnitParam *up;
     int count;
@@ -335,11 +358,12 @@ int debugParaDisp(void)
     for (i = 0; i < count; i++) {
         if (units[i] != 0) {
             up = calcUPGet(units[i]);
-            printf(debugEntryLVHPEPText, unitNoGet(units[i]), debugNameGet(up->charaId),
-                   up->level, (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
+            printf(debugEntryLVHPEPText, unitNoGet(units[i]), debugNameGet(up->charaId), up->level,
+                   (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
             printf(debugEntrySTRVITEATKEDEFHITEVAText, up->baseAtk, up->phyDefense, up->magAttack, up->magDefense,
                    (signed char)up->hitStat, (signed char)up->evadeStat);
-            printf(debugEntryAGLBCBPMVTYPECRATEText, up->agility, up->bcValue, up->bpGauge, up->moveKindId, up->counterRate);
+            printf(debugEntryAGLBCBPMVTYPECRATEText, up->agility, up->bcValue, up->bpGauge, up->moveKindId,
+                   up->counterRate);
             printf(debugEntryWEAKSPECINFOOBJSTATText, up->conditions, up->specDef, up->flags, units[i]->work->flags);
             printf(debugEntryWCTAGLPLUSETHERDISWPNATKADJText, up->waitCount, up->waitCountBase, up->turnBias,
                    up->etherDisableFlags, up->wpnAtkAdj);
@@ -362,8 +386,7 @@ extern const char debugEntrySPECPARAText[];
 extern const char debugEntryTidSpdPowAglUseKillText[];
 
 /* Prints the special-slot table of every non-null battle unit whose work flags lack 0x40. */
-int debugSpecDisp(void)
-{
+int debugSpecDisp(void) {
     BattleUnit **units;
     CalcUnitParam *up;
     DebugSpecSlot *sp;
@@ -377,8 +400,8 @@ int debugSpecDisp(void)
         if (units[i] != 0 && !(units[i]->work->flags & 0x40)) {
             up = calcUPGet(units[i]);
             sp = (DebugSpecSlot *)(dataPlChaGet(up->charaId) + 0x48);
-            printf(debugEntryLVHPEPText, unitNoGet(units[i]), debugNameGet(up->charaId),
-                   up->level, (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
+            printf(debugEntryLVHPEPText, unitNoGet(units[i]), debugNameGet(up->charaId), up->level,
+                   (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
             for (j = 0; j < 8; j++) {
                 printf(debugEntryTidSpdPowAglUseKillText, j, sp->id, sp->spd, sp->pow, sp->agl, sp->use, sp->kill);
                 sp++;
@@ -388,25 +411,21 @@ int debugSpecDisp(void)
     return 1;
 }
 
-int plMutekiGet(void)
-{
+int plMutekiGet(void) {
     return plMuteki;
 }
 
-int enMutekiGet(void)
-{
+int enMutekiGet(void) {
     return enMuteki;
 }
 
-int plIchigekiGet(void)
-{
+int plIchigekiGet(void) {
     return plIchigeki;
 }
 
 extern int dataItmBoxInc(int id);
 
-void debugItemSet(void)
-{
+void debugItemSet(void) {
     int pass;
     int item_id;
 
@@ -419,8 +438,7 @@ void debugItemSet(void)
 
 extern int calcEtherEquipOrg(int charaId, int slot, int etherId);
 
-void debugEtherSet(void)
-{
+void debugEtherSet(void) {
     int slot;
 
     for (slot = 0; slot < 12; slot++) {
@@ -443,9 +461,7 @@ void debugEtherSet(void)
     }
 }
 
-void debugSkillSet(void) {
-
-}
+void debugSkillSet(void) {}
 
 extern int calcAgwsEquipOrg(int agwsId, int charaId);
 extern int calcAttEquipOrg(int charaId, int slot, int attId);
@@ -454,8 +470,7 @@ extern int calcWpnEquipOrg(int charaId, int slot, int wpnId, int variant);
 /* Debug menu: forces a fixed test loadout onto DEBUG_EQU_TEST_CHARA. */
 #define DEBUG_EQU_TEST_CHARA 0x1A
 
-int debugEquSet(void)
-{
+int debugEquSet(void) {
     calcAgwsEquipOrg(6, DEBUG_EQU_TEST_CHARA);
     calcWpnEquipOrg(DEBUG_EQU_TEST_CHARA, 0, 0x4E, 0x19);
     calcWpnEquipOrg(DEBUG_EQU_TEST_CHARA, 1, 0x4E, 0x21);
@@ -485,47 +500,47 @@ extern int valLR(int *value, int min, int max, int step);
  * special/ether/skill ids by the character calcXxxEquipOrg is told to refit.
  */
 typedef struct UnitOrgData {
-    short maxHp;               /* +0x00 */
-    short maxEp;                /* +0x02 */
-    short str;                  /* +0x04 */
-    short vit;                  /* +0x06 */
-    short eatk;                 /* +0x08 */
-    short edef;                 /* +0x0A */
-    signed char hit;            /* +0x0C */
-    signed char eva;            /* +0x0D */
-    signed char agility;        /* +0x0E */
-    signed char moveKindId;     /* +0x0F */
-    short atkRange;             /* +0x10 */
-    short defRange;             /* +0x12 */
-    signed char level;          /* +0x14 */
-    signed char size;           /* +0x15 */
-    signed char cRate;          /* +0x16 */
-    signed char ecap;           /* +0x17 */
-    unsigned short weak;        /* +0x18 */
-    unsigned short spec;        /* +0x1A */
-    unsigned short flags;       /* +0x1C */
-    short weight;               /* +0x1E */
-    signed char bRate;          /* +0x20 */
-    signed char bNum;           /* +0x21 */
+    short maxHp;            /* +0x00 */
+    short maxEp;            /* +0x02 */
+    short str;              /* +0x04 */
+    short vit;              /* +0x06 */
+    short eatk;             /* +0x08 */
+    short edef;             /* +0x0A */
+    signed char hit;        /* +0x0C */
+    signed char eva;        /* +0x0D */
+    signed char agility;    /* +0x0E */
+    signed char moveKindId; /* +0x0F */
+    short atkRange;         /* +0x10 */
+    short defRange;         /* +0x12 */
+    signed char level;      /* +0x14 */
+    signed char size;       /* +0x15 */
+    signed char cRate;      /* +0x16 */
+    signed char ecap;       /* +0x17 */
+    unsigned short weak;    /* +0x18 */
+    unsigned short spec;    /* +0x1A */
+    unsigned short flags;   /* +0x1C */
+    short weight;           /* +0x1E */
+    signed char bRate;      /* +0x20 */
+    signed char bNum;       /* +0x21 */
     unsigned char unmodeled_22[0x24 - 0x22];
-    unsigned short protect[8];  /* +0x24 */
-    short hp;                   /* +0x34 */
-    short ep;                   /* +0x36 */
-    short charaId;               /* +0x38 */
+    unsigned short protect[8]; /* +0x24 */
+    short hp;                  /* +0x34 */
+    short ep;                  /* +0x36 */
+    short charaId;             /* +0x38 */
     unsigned char unmodeled_3a[0x54 - 0x3A];
-    short agwsId;                /* +0x54 */
+    short agwsId;                 /* +0x54 */
     short engineId;               /* +0x56 */
     short frameId;                /* +0x58 */
     signed char weaponVariant[3]; /* +0x5A */
     unsigned char unmodeled_5d;
-    short weaponId[3];            /* +0x5E */
-    short accessory[3];           /* +0x64 */
-    short attachment[3];          /* +0x6A */
+    short weaponId[3];   /* +0x5E */
+    short accessory[3];  /* +0x64 */
+    short attachment[3]; /* +0x6A */
     unsigned char unmodeled_70[0x76 - 0x70];
-    short norm[6];                /* +0x76 */
-    short special[6];             /* +0x82 */
-    short ether[12];              /* +0x8E */
-    short skill[3];                /* +0xA6 */
+    short norm[6];    /* +0x76 */
+    short special[6]; /* +0x82 */
+    short ether[12];  /* +0x8E */
+    short skill[3];   /* +0xA6 */
 } UnitOrgData;
 
 extern UnitOrgData *calcTotalParaMenu(int chrNo, int *attack, int *defense);
@@ -537,26 +552,26 @@ extern PadPrefix PadData;
  * and the layer, group and item counts.
  */
 typedef struct DebugGainRecord {
-    int exp;                      /* +0x00: "EXP   =%8d" */
-    unsigned short money;         /* +0x04: "MONEY =%8d" */
-    unsigned char tp;             /* +0x06: "TP    =%4d" */
-    unsigned char ep;             /* +0x07: "EP    =%4d" */
-    unsigned char sp;             /* +0x08: "SP    =%4d" */
+    int exp;              /* +0x00: "EXP   =%8d" */
+    unsigned short money; /* +0x04: "MONEY =%8d" */
+    unsigned char tp;     /* +0x06: "TP    =%4d" */
+    unsigned char ep;     /* +0x07: "EP    =%4d" */
+    unsigned char sp;     /* +0x08: "SP    =%4d" */
     unsigned char unmodeled_09;
-    unsigned char layer[3];       /* +0x0A: "LAY =%3d" */
-    unsigned char group[3];       /* +0x0D: "GRP =%3d" */
-    unsigned char item[3];        /* +0x10: "ITEM =%3d" */
+    unsigned char layer[3]; /* +0x0A: "LAY =%3d" */
+    unsigned char group[3]; /* +0x0D: "GRP =%3d" */
+    unsigned char item[3];  /* +0x10: "ITEM =%3d" */
 } DebugGainRecord;
 
 typedef struct DebugGrowRecord {
-    int exp;                      /* +0x00: "EXP      =%8d" */
-    int nextExp;                  /* +0x04: "NEXT EXP =%8d" */
-    short weaponOffset;           /* +0x08: "W OFS    =%4d" */
-    short weaponCount;            /* +0x0A: "W CNT    =%4d" */
-    int tp;                       /* +0x0C: "TP       =%4d" */
-    int ep;                       /* +0x10: "EP       =%4d" */
-    int sp;                       /* +0x14: "SP       =%4d" */
-    short grow[8];                /* +0x18: "GROW PARA=%4d %4d %4d %4d" x2 */
+    int exp;            /* +0x00: "EXP      =%8d" */
+    int nextExp;        /* +0x04: "NEXT EXP =%8d" */
+    short weaponOffset; /* +0x08: "W OFS    =%4d" */
+    short weaponCount;  /* +0x0A: "W CNT    =%4d" */
+    int tp;             /* +0x0C: "TP       =%4d" */
+    int ep;             /* +0x10: "EP       =%4d" */
+    int sp;             /* +0x14: "SP       =%4d" */
+    short grow[8];      /* +0x18: "GROW PARA=%4d %4d %4d %4d" x2 */
 } DebugGrowRecord;
 
 extern void xglFontDebugPrintf(int x, int y, const char *format, ...);
@@ -671,8 +686,7 @@ extern const char debugEntryJpText15[];
  * the list; Cross on the list, or Circle on an entry whose command returns 1,
  * leaves the screen.
  */
-void debugBattleConfig(void)
-{
+void debugBattleConfig(void) {
     DebugPartyUnit *party;
     UnitOrgData *rec;
     DebugGainRecord *gain;
@@ -720,7 +734,14 @@ void debugBattleConfig(void)
                 *(float *)party = word;
                 xglFontDebugPrintf(12, cursorY, debugEntryJpText11);
             }
-            { union { int i; float f; } *view = (void *)configCmdTbl; float f = view->f; view->f = f; }
+            {
+                union {
+                    int i;
+                    float f;
+                } *view = (void *)configCmdTbl;
+                float f = view->f;
+                view->f = f;
+            }
             pos = &configPos;
             cmdResult = configCmdTbl[*pos](pos);
             pos = 0;
@@ -779,7 +800,10 @@ void debugBattleConfig(void)
             xglFontDebugPrintf(12, h * row++ + 12, debugEntryHITEVAText, rec->hit, rec->eva);
             xglFontDebugPrintf(12, h * row++ + 12, debugEntryAGLMVTYPEText, rec->agility, rec->moveKindId);
             xglFontDebugPrintf(12, h * row++ + 12, debugEntryAAREADAREAText, rec->atkRange, rec->defRange);
-            { const char *sz = szName[rec->size]; xglFontDebugPrintf(12, h * row++ + 12, debugEntryLVSIZEText, rec->level, sz); }
+            {
+                const char *sz = szName[rec->size];
+                xglFontDebugPrintf(12, h * row++ + 12, debugEntryLVSIZEText, rec->level, sz);
+            }
             xglFontDebugPrintf(12, h * row++ + 12, debugEntryCOUNTECAPText, rec->cRate, rec->ecap);
             xglFontDebugPrintf(12, h * row++ + 12, debugEntryWEAKSPECText, rec->weak, rec->spec);
             xglFontDebugPrintf(12, h * row++ + 12, debugEntryINFOWEIGHTText, rec->flags, rec->weight);
@@ -828,14 +852,13 @@ void debugBattleConfig(void)
             xglFontDebugPrintf(12, h * row++ + 12, debugEntryACC2Text, rec->accessory[2]);
             xglFontDebugPrintf(12, h * row++ + 12, debugEntrySPECText, rec->special[0], rec->special[1],
                                rec->special[2], rec->special[3], rec->special[4], rec->special[5]);
-            xglFontDebugPrintf(12, h * row++ + 12, debugEntryETH0Text, rec->ether[0], rec->ether[1],
-                               rec->ether[2], rec->ether[3]);
-            xglFontDebugPrintf(12, h * row++ + 12, debugEntryETH4Text, rec->ether[4], rec->ether[5],
-                               rec->ether[6], rec->ether[7]);
-            xglFontDebugPrintf(12, h * row++ + 12, debugEntryETH8Text, rec->ether[8], rec->ether[9],
-                               rec->ether[10], rec->ether[11]);
-            xglFontDebugPrintf(12, h * row++ + 12, debugEntrySKILLText, rec->skill[0], rec->skill[1],
-                               rec->skill[2]);
+            xglFontDebugPrintf(12, h * row++ + 12, debugEntryETH0Text, rec->ether[0], rec->ether[1], rec->ether[2],
+                               rec->ether[3]);
+            xglFontDebugPrintf(12, h * row++ + 12, debugEntryETH4Text, rec->ether[4], rec->ether[5], rec->ether[6],
+                               rec->ether[7]);
+            xglFontDebugPrintf(12, h * row++ + 12, debugEntryETH8Text, rec->ether[8], rec->ether[9], rec->ether[10],
+                               rec->ether[11]);
+            xglFontDebugPrintf(12, h * row++ + 12, debugEntrySKILLText, rec->skill[0], rec->skill[1], rec->skill[2]);
             if (PadData.half_2a & PAD_CROSS) {
                 configSeq = 0;
             }
@@ -853,8 +876,8 @@ void debugBattleConfig(void)
                 xglFontDebugPrintf(12, h * row++ + 12, debugEntryEPText, gain->ep);
                 xglFontDebugPrintf(12, h * row++ + 12, debugEntrySPText, gain->sp);
                 for (i = 0; i < 3; i++) {
-                    xglFontDebugPrintf(12, h * row++ + 12, debugEntryLAYGRPITEMText, gain->layer[i],
-                                       gain->group[i], gain->item[i]);
+                    xglFontDebugPrintf(12, h * row++ + 12, debugEntryLAYGRPITEMText, gain->layer[i], gain->group[i],
+                                       gain->item[i]);
                 }
             } else {
                 if (gainId < 0x11) {
@@ -901,8 +924,7 @@ int configPlayer3(int *pos) {
     return configPlayer(2);
 }
 
-int configPlayer(int slot)
-{
+int configPlayer(int slot) {
     DebugPartyUnit *units;
     int player;
 
@@ -928,8 +950,7 @@ int configPlPos3(int *pos) {
     return configPlPos(2);
 }
 
-int configPlPos(int slot)
-{
+int configPlPos(int slot) {
     DebugPartyUnit *units;
     int position;
 
@@ -966,8 +987,7 @@ int configCamera(int *pos) {
     return 0;
 }
 
-int configStat(int *pos)
-{
+int configStat(int *pos) {
     extern PadPrefix PadData;
 
     valLR(&statId, 1, DEBUG_CHARA_ID_MAX, 1);
@@ -988,8 +1008,7 @@ int configEqu(int *pos) {
     return 0;
 }
 
-int configGain(int *pos)
-{
+int configGain(int *pos) {
     extern PadPrefix PadData;
 
     valLR(&gainId, 1, DEBUG_CHARA_ID_MAX, 1);
@@ -1078,8 +1097,7 @@ typedef struct DebugPadView {
  * Debug menu up/down adjuster: steps *value by step, wrapping at both ends.
  * Returns nonzero when *value changed.
  */
-int valUD(int *value, int min, int max, int step)
-{
+int valUD(int *value, int min, int max, int step) {
     int old = *value;
     unsigned short buttons = ((DebugPadView *)&PadData)->buttons;
 
@@ -1102,8 +1120,7 @@ int valUD(int *value, int min, int max, int step)
  * 10 * step (L1/R1), wrapping from past max to min and from below min to max.
  * Returns nonzero when *value changed.
  */
-int valLR(int *value, int min, int max, int step)
-{
+int valLR(int *value, int min, int max, int step) {
     int old = *value;
 
     if (((DebugPadView *)&PadData)->buttons & PAD_R1) {
@@ -1190,8 +1207,7 @@ int equipWpn2(void) {
     return equipWpn(2);
 }
 
-int equipWpn(int slot)
-{
+int equipWpn(int slot) {
     UnitOrgData *unit;
     int weapon_id;
     int weapon_variant;
@@ -1268,7 +1284,7 @@ int equipAcc(int slot) {
 }
 
 extern int calcSpecEquipOrg(int charaId, int slot, int specId);
-extern int slot; /* shared debug cursor for the spec/ether/skill equip screens */
+extern int slot;       /* shared debug cursor for the spec/ether/skill equip screens */
 extern int specPos[6]; /* screen cursor column per spec slot */
 
 /*
@@ -1306,7 +1322,6 @@ int equipEther1(void) {
 int equipEther2(void) {
     return equipEther(8, 0xB);
 }
-
 
 extern int etherPos[4]; /* screen cursor column per ether sub-slot */
 
@@ -1506,35 +1521,132 @@ extern int equipSpec(void);
 extern int equipEther2(void);
 extern int equipAcc2(void);
 
-static const char *thinkExpTbl[6] = { debugEntryEQText, debugEntryNEText, debugEntryGTText, debugEntryGEText, debugEntryLTText, debugEntryLEText };
+static const char *thinkExpTbl[6] = {debugEntryEQText, debugEntryNEText, debugEntryGTText,
+                                     debugEntryGEText, debugEntryLTText, debugEntryLEText};
 
-static const char *regName[12] = {
-    debugEntryUNITText, debugEntryCMDText, debugEntryIDText, debugEntryTGTText,
-    debugEntryUNITATKText, debugEntryCMDATKText, debugEntryTIDATKText, debugEntryPARAATKText,
-    debugEntryRRTText, debugEntryPLNUMText, debugEntryENNUMText, debugEntryCAMMODEText
-};
+static const char *regName[12] = {debugEntryUNITText,   debugEntryCMDText,     debugEntryIDText,
+                                  debugEntryTGTText,    debugEntryUNITATKText, debugEntryCMDATKText,
+                                  debugEntryTIDATKText, debugEntryPARAATKText, debugEntryRRTText,
+                                  debugEntryPLNUMText,  debugEntryENNUMText,   debugEntryCAMMODEText};
 
-static const char *thinkStrTbl[99] = { debugEntryEXITText, debugEntryGOText, debugEntryGOSUBText, debugEntryRETURNText, debugEntryBRAText, debugEntryONGOText, debugEntryONGOSUBText, debugEntryRSETText, debugEntryRINCText, debugEntryRDECText, debugEntryRADDText, debugEntryRSUBText, debugEntryRMULText, debugEntryRDIVText, debugEntryRMODText, debugEntryRANDText, debugEntryRORText, debugEntryRXORText, debugEntryRNOTText, debugEntryRNEGText, debugEntryRRRNDText, debugEntryRPUSHText, debugEntryRPOPText, debugEntryTBLGETText, debugEntryTBLSETText, debugEntryRPUTText, debugEntryPRINTText, debugEntryMEMDUMPText, debugEntryCMDPUTONText, debugEntryCMDPUTOFFText, debugEntryNULLText, debugEntryNULLText, debugEntryMSGPOSText, debugEntryMSGText, debugEntryTHINKSETText, debugEntryTHINKSET2Text, debugEntryBOOSTText, debugEntrySTATCHKText, debugEntryLINECHKText, debugEntryUNITPARAGETText, debugEntryUNITPARASETText, debugEntryUNITTBLText, debugEntryUNITCREATEText, debugEntryUNITCHANGEText, debugEntryATKTBLText, debugEntryATKSETText, debugEntryATKTBLSORTText, debugEntryATKTBLSORTREVText, debugEntryATKTBLSEARCHText, debugEntryTECPARAGETText, debugEntryMONSSETNOGETText, debugEntryPARTYSIZEGETText, debugEntryLIGHTAMBText, debugEntryLIGHTCOLText, debugEntryLIGHTDIRText, debugEntryCAMREFMODEText, debugEntryCAMCAMMODEText, debugEntryCAMPERSMODEText, debugEntryCAMBANKMODEText, debugEntryCAMREFMOVEMODEText, debugEntryCAMCAMMOVEMODEText, debugEntryCAMPERSMOVEMODEText, debugEntryCAMBANKMOVEMODEText, debugEntryCAMLOCKText, debugEntryCAMCOPYText, debugEntryCAMSETPOSText, debugEntryCAMSETACTText, debugEntryCAMSETACT2Text, debugEntryCAMSETACT3Text, debugEntryCAMOFFSPOSText, debugEntryCAMOFFSANGText, debugEntryCAMMOVEText, debugEntryCAMSHAKEText, debugEntryCAMCENTERLENGTHText, debugEntryCAMUNITHEIGHTText, debugEntryCAMCOORDGETText, debugEntryCAMBANKText, debugEntryCAMPERSText, debugEntryCAMTBLSETText, debugEntryCAMMOVESTOPText, debugEntryEVENTText, debugEntryWAITEVENTText, debugEntryWAITCNTText, debugEntryWAITCAMMOVEText, debugEntryWAITMSGText, debugEntryVPADENEBLEText, debugEntryVPADDISABLEText, debugEntryVPADSETText, debugEntryMAPMULSETText, debugEntryHPPERGETText, debugEntryEVENTSLOTGETText, debugEntryTHINKCAMEVENTText, debugEntryCFENCOUNTGETText, debugEntryCFEVENTGETText, debugEntryTHINKNOGETText, debugEntrySTATGETText, debugEntrySTATSETText, debugEntrySTATRESETText, debugEntryDEADTIMEText };
+static const char *thinkStrTbl[99] = {debugEntryEXITText,
+                                      debugEntryGOText,
+                                      debugEntryGOSUBText,
+                                      debugEntryRETURNText,
+                                      debugEntryBRAText,
+                                      debugEntryONGOText,
+                                      debugEntryONGOSUBText,
+                                      debugEntryRSETText,
+                                      debugEntryRINCText,
+                                      debugEntryRDECText,
+                                      debugEntryRADDText,
+                                      debugEntryRSUBText,
+                                      debugEntryRMULText,
+                                      debugEntryRDIVText,
+                                      debugEntryRMODText,
+                                      debugEntryRANDText,
+                                      debugEntryRORText,
+                                      debugEntryRXORText,
+                                      debugEntryRNOTText,
+                                      debugEntryRNEGText,
+                                      debugEntryRRRNDText,
+                                      debugEntryRPUSHText,
+                                      debugEntryRPOPText,
+                                      debugEntryTBLGETText,
+                                      debugEntryTBLSETText,
+                                      debugEntryRPUTText,
+                                      debugEntryPRINTText,
+                                      debugEntryMEMDUMPText,
+                                      debugEntryCMDPUTONText,
+                                      debugEntryCMDPUTOFFText,
+                                      debugEntryNULLText,
+                                      debugEntryNULLText,
+                                      debugEntryMSGPOSText,
+                                      debugEntryMSGText,
+                                      debugEntryTHINKSETText,
+                                      debugEntryTHINKSET2Text,
+                                      debugEntryBOOSTText,
+                                      debugEntrySTATCHKText,
+                                      debugEntryLINECHKText,
+                                      debugEntryUNITPARAGETText,
+                                      debugEntryUNITPARASETText,
+                                      debugEntryUNITTBLText,
+                                      debugEntryUNITCREATEText,
+                                      debugEntryUNITCHANGEText,
+                                      debugEntryATKTBLText,
+                                      debugEntryATKSETText,
+                                      debugEntryATKTBLSORTText,
+                                      debugEntryATKTBLSORTREVText,
+                                      debugEntryATKTBLSEARCHText,
+                                      debugEntryTECPARAGETText,
+                                      debugEntryMONSSETNOGETText,
+                                      debugEntryPARTYSIZEGETText,
+                                      debugEntryLIGHTAMBText,
+                                      debugEntryLIGHTCOLText,
+                                      debugEntryLIGHTDIRText,
+                                      debugEntryCAMREFMODEText,
+                                      debugEntryCAMCAMMODEText,
+                                      debugEntryCAMPERSMODEText,
+                                      debugEntryCAMBANKMODEText,
+                                      debugEntryCAMREFMOVEMODEText,
+                                      debugEntryCAMCAMMOVEMODEText,
+                                      debugEntryCAMPERSMOVEMODEText,
+                                      debugEntryCAMBANKMOVEMODEText,
+                                      debugEntryCAMLOCKText,
+                                      debugEntryCAMCOPYText,
+                                      debugEntryCAMSETPOSText,
+                                      debugEntryCAMSETACTText,
+                                      debugEntryCAMSETACT2Text,
+                                      debugEntryCAMSETACT3Text,
+                                      debugEntryCAMOFFSPOSText,
+                                      debugEntryCAMOFFSANGText,
+                                      debugEntryCAMMOVEText,
+                                      debugEntryCAMSHAKEText,
+                                      debugEntryCAMCENTERLENGTHText,
+                                      debugEntryCAMUNITHEIGHTText,
+                                      debugEntryCAMCOORDGETText,
+                                      debugEntryCAMBANKText,
+                                      debugEntryCAMPERSText,
+                                      debugEntryCAMTBLSETText,
+                                      debugEntryCAMMOVESTOPText,
+                                      debugEntryEVENTText,
+                                      debugEntryWAITEVENTText,
+                                      debugEntryWAITCNTText,
+                                      debugEntryWAITCAMMOVEText,
+                                      debugEntryWAITMSGText,
+                                      debugEntryVPADENEBLEText,
+                                      debugEntryVPADDISABLEText,
+                                      debugEntryVPADSETText,
+                                      debugEntryMAPMULSETText,
+                                      debugEntryHPPERGETText,
+                                      debugEntryEVENTSLOTGETText,
+                                      debugEntryTHINKCAMEVENTText,
+                                      debugEntryCFENCOUNTGETText,
+                                      debugEntryCFEVENTGETText,
+                                      debugEntryTHINKNOGETText,
+                                      debugEntrySTATGETText,
+                                      debugEntrySTATSETText,
+                                      debugEntrySTATRESETText,
+                                      debugEntryDEADTIMEText};
 
 static int configPos = 0;
 
 static int equipPos = 0;
 
-static const char *posName[10] = { debugEntryNULLText, debugEntryP1Text, debugEntryP2Text, debugEntryP3Text, debugEntryP4Text, debugEntryP5Text, debugEntryP6Text, debugEntryA1Text, debugEntryA2Text, debugEntryA3Text };
+static const char *posName[10] = {debugEntryNULLText, debugEntryP1Text, debugEntryP2Text, debugEntryP3Text,
+                                  debugEntryP4Text,   debugEntryP5Text, debugEntryP6Text, debugEntryA1Text,
+                                  debugEntryA2Text,   debugEntryA3Text};
 
-static const char *szName[5] = { debugEntrySSText, debugEntrySText, debugEntryMText, debugEntryLText, debugEntryLLText };
+static const char *szName[5] = {debugEntrySSText, debugEntrySText, debugEntryMText, debugEntryLText, debugEntryLLText};
 
 static int (*configCmdTbl[21])(int *) = {
-    configStart, configThink, configMonsSet,
-    configMap, configPlayer1, configPlayer2,
-    configPlayer3, configPlPos1, configPlPos2,
-    configPlPos3, configCamera, configPlMuteki,
-    configEnMuteki, configPlIchigeki, configCFEncount,
-    configCFEvent, configStat, configEqu,
-    configGain, configYadoya, 0
-};
+    configStart,     configThink,   configMonsSet, configMap,    configPlayer1,  configPlayer2,  configPlayer3,
+    configPlPos1,    configPlPos2,  configPlPos3,  configCamera, configPlMuteki, configEnMuteki, configPlIchigeki,
+    configCFEncount, configCFEvent, configStat,    configEqu,    configGain,     configYadoya,   0};
 
-static int (*equipCmdTbl[19])() = { equipChar, equipAgws, equipEngine, equipFrame, equipWpn0, equipWpn1, equipWpn2, equipAtt0, equipAtt1, equipAtt2, equipAcc0, equipAcc1, equipAcc2, equipSpec, equipEther0, equipEther1, equipEther2, equipSkill, 0 };
+static int (*equipCmdTbl[19])() = {equipChar,   equipAgws,   equipEngine, equipFrame, equipWpn0, equipWpn1, equipWpn2,
+                                   equipAtt0,   equipAtt1,   equipAtt2,   equipAcc0,  equipAcc1, equipAcc2, equipSpec,
+                                   equipEther0, equipEther1, equipEther2, equipSkill, 0};
 
 const char debugEntryLEText[8] = "LE";
 

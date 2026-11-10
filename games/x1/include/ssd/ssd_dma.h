@@ -35,10 +35,8 @@ void SsdInitDmaManager(void);
 void SsdSetPcmStreamCallback(SsdDmaCallback callback);
 void SsdSetVagStreamCallback(SsdDmaCallback callback);
 void SsdSetIrqCallback(SsdDmaCallback callback);
-void SsdSpuDmaWrite(unsigned int spu_address, void *memory, unsigned int size,
-                    SsdDmaCallback callback, void *argument);
-void SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size,
-                   SsdDmaCallback callback, void *argument);
+void SsdSpuDmaWrite(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
+void SsdSpuDmaRead(unsigned int spu_address, void *memory, unsigned int size, SsdDmaCallback callback, void *argument);
 int SsdSpuDmaCompleted(int wait);
 int SsdWaveTransferInterruptProcess(int channel, void *argument);
 int SsdStreamInterruptProcess(int channel, void *argument);

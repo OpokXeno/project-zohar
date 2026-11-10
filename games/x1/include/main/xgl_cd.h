@@ -100,8 +100,8 @@ extern int xglCdReadFile(const char *name, void *buffer, int mode, int flags);
 void xglClockRead(XglClock *clock);
 extern int xglCdGetFileSize(const char *name);
 
-extern int xglCdReadFilePart(const char *name, void *buffer, int mode,
-                             CdCompletionCallback *callback, int offset, int length);
+extern int xglCdReadFilePart(const char *name, void *buffer, int mode, CdCompletionCallback *callback, int offset,
+                             int length);
 
 /* Events passed to a completion callback (int event, int value). */
 #define CD_EVENT_LOOKUP 0 /* value: the path being looked up */

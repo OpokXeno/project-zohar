@@ -11,15 +11,11 @@ const char shotThreadAssertThreadNotNil[] = "pThread != NIL";
 const char shotThreadSourcePath[] = "../rg_shot_thread.euc.c";
 const char shotThreadUnknownStatusFormat[] = "unknown shot thread status %d";
 
-
-
 /*
  * Attaches weapon to the thread and creates its shot motion controller, unless the
  * arm type is the back arm. Without a weapon or parent actor the thread is disabled.
  */
-static void _SetShotThread(RgShotThread *thread, RgWeapon *weapon,
-                           int armType, XrgActor *parentActor)
-{
+static void _SetShotThread(RgShotThread *thread, RgWeapon *weapon, int armType, XrgActor *parentActor) {
     RgShotMotCont *motCont;
 
     if (thread == 0) {
@@ -33,11 +29,8 @@ static void _SetShotThread(RgShotThread *thread, RgWeapon *weapon,
     if (weapon != 0 && parentActor != 0 && RgWeaponGetActor(weapon) != 0) {
         thread->weapon = weapon;
         thread->status = RG_SHOT_THREAD_IDLE;
-        if (armType != RG_EQUIP_TYPE_BACK &&
-            !(RgWeaponGetControlFlag(weapon) & 0x20)) {
-            thread->motCont = CreateRgShotMotCont(parentActor,
-                                                  RgWeaponGetActor(weapon),
-                                                  armType);
+        if (armType != RG_EQUIP_TYPE_BACK && !(RgWeaponGetControlFlag(weapon) & 0x20)) {
+            thread->motCont = CreateRgShotMotCont(parentActor, RgWeaponGetActor(weapon), armType);
         }
     } else {
         motCont = thread->motCont;
@@ -53,8 +46,7 @@ static void _SetShotThread(RgShotThread *thread, RgWeapon *weapon,
 }
 
 /* Clears a shot thread to the disabled state with no weapon or motion. */
-static void _InitShotThread(RgShotThread *thread)
-{
+static void _InitShotThread(RgShotThread *thread) {
     if (thread == 0) {
         assert_prog(shotThreadAssertThreadNotNil, shotThreadSourcePath, 0x59);
     }
@@ -67,8 +59,7 @@ static void _InitShotThread(RgShotThread *thread)
 }
 
 /* Allocates a shot thread and clears it. */
-RgShotThread *CreateRgShotThread(void)
-{
+RgShotThread *CreateRgShotThread(void) {
     RgShotThread *thread;
 
     thread = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgShotThread), shotThreadSourcePath, 0x69);
@@ -77,8 +68,7 @@ RgShotThread *CreateRgShotThread(void)
 }
 
 /* Detaches the weapon and frees the thread. */
-void DisposeRgShotThread(RgShotThread *thread)
-{
+void DisposeRgShotThread(RgShotThread *thread) {
     if (thread == 0) {
         assert_prog(shotThreadAssertThreadNotNil, shotThreadSourcePath, 0x71);
     }
@@ -86,8 +76,7 @@ void DisposeRgShotThread(RgShotThread *thread)
     RgHeapFree(InstanceOfRgHeap(), thread, shotThreadSourcePath, 0x73);
 }
 
-int RgShotThreadGetStatus(RgShotThread *thread)
-{
+int RgShotThreadGetStatus(RgShotThread *thread) {
     if (thread == 0) {
         assert_prog(shotThreadAssertThreadNotNil, shotThreadSourcePath, 0x7D);
     }
@@ -95,15 +84,12 @@ int RgShotThreadGetStatus(RgShotThread *thread)
 }
 
 /* Attaches weapon to the thread for the given arm type and parent actor. */
-void RgShotThreadInit(RgShotThread *thread, RgWeapon *weapon, int armType,
-                      XrgActor *parentActor)
-{
+void RgShotThreadInit(RgShotThread *thread, RgWeapon *weapon, int armType, XrgActor *parentActor) {
     _SetShotThread(thread, weapon, armType, parentActor);
 }
 
 /* Stops the motion and any attached shot and returns an enabled thread to idle. */
-void RgShotThreadSleep(RgShotThread *thread)
-{
+void RgShotThreadSleep(RgShotThread *thread) {
     if (thread == 0) {
         assert_prog(shotThreadAssertThreadNotNil, shotThreadSourcePath, 0x90);
     }
@@ -120,8 +106,7 @@ void RgShotThreadSleep(RgShotThread *thread)
     }
 }
 
-void RgShotThreadMotOff(RgShotThread *thread)
-{
+void RgShotThreadMotOff(RgShotThread *thread) {
     if (thread == 0) {
         assert_prog(shotThreadAssertThreadNotNil, shotThreadSourcePath, 0xA7);
     }
@@ -135,16 +120,14 @@ void RgShotThreadMotOff(RgShotThread *thread)
  * Starts the motion described by info on an enabled thread and marks it active.
  * The motion restarts only when its id changes or the thread is idle.
  */
-void RgShotThreadStart(RgShotThread *thread, RgShotMotStartInfo *info)
-{
+void RgShotThreadStart(RgShotThread *thread, RgShotMotStartInfo *info) {
     int motion;
 
     if (thread == 0) {
         assert_prog(shotThreadAssertThreadNotNil, shotThreadSourcePath, 0xB6);
     }
     if (thread->status != RG_SHOT_THREAD_DISABLED) {
-        if (thread->status == RG_SHOT_THREAD_IDLE ||
-            thread->motionId != info->motion) {
+        if (thread->status == RG_SHOT_THREAD_IDLE || thread->motionId != info->motion) {
             thread->motionId = info->motion;
             thread->frame = info->frame;
             motion = info->motion;
@@ -160,8 +143,7 @@ void RgShotThreadStart(RgShotThread *thread, RgShotMotStartInfo *info)
 }
 
 /* Advances the thread's state machine (setup, shoot, stop) and its motion controller by deltaTime. */
-void RgShotThreadPassTime(RgShotThread *thread, float deltaTime)
-{
+void RgShotThreadPassTime(RgShotThread *thread, float deltaTime) {
     int status;
     int hasAttachedShot;
 
@@ -182,8 +164,7 @@ void RgShotThreadPassTime(RgShotThread *thread, float deltaTime)
     do {
         thread->status = status;
         switch ((unsigned int)status) {
-        case RG_SHOT_THREAD_IDLE:
-            break;
+        case RG_SHOT_THREAD_IDLE: break;
         case RG_SHOT_THREAD_SETUP:
             RgWeaponSetup(thread->weapon);
             if (thread->elapsedTime >= thread->frame) {
@@ -195,17 +176,14 @@ void RgShotThreadPassTime(RgShotThread *thread, float deltaTime)
             RgWeaponShot(thread->weapon);
             thread->shotCount++;
             hasAttachedShot = RgWeaponIsAttachedShot(thread->weapon);
-            if (thread->active == 0 &&
-                hasAttachedShot == 0 &&
-                thread->shotCount >= 2U) {
+            if (thread->active == 0 && hasAttachedShot == 0 && thread->shotCount >= 2U) {
                 status = RG_SHOT_THREAD_STOP;
                 if (thread->motCont != 0) {
                     RgShotMotContStop(thread->motCont);
                 }
             } else if (thread->elapsedTime >= thread->duration) {
                 thread->elapsedTime = thread->frame;
-                if (thread->motionId != RG_SHOT_THREAD_NO_MOTION &&
-                    thread->motCont != 0) {
+                if (thread->motionId != RG_SHOT_THREAD_NO_MOTION && thread->motCont != 0) {
                     RgShotMotContSetFrame(thread->motCont, thread->frame);
                 }
             }
@@ -215,9 +193,7 @@ void RgShotThreadPassTime(RgShotThread *thread, float deltaTime)
             status = RG_SHOT_THREAD_IDLE;
             RgWeaponSetdown(thread->weapon);
             break;
-        default:
-            RgError(shotThreadUnknownStatusFormat, shotThreadSourcePath, 296, status);
-            break;
+        default: RgError(shotThreadUnknownStatusFormat, shotThreadSourcePath, 296, status); break;
         }
     } while (status != thread->status);
 

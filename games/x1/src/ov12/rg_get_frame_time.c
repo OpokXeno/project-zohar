@@ -4,7 +4,6 @@
 #include "common.h"
 #include "ov12/rg_get_frame_time.h"
 
-float RgGetFrameTime(void)
-{
+float RgGetFrameTime(void) {
     return RG_FRAME_TIME;
 }

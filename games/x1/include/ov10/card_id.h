@@ -1,4 +1,5 @@
-/* Card ids: the index of a card in the card master file `data\\carddata\\card.dat`, named after its English in-game name. */
+/* Card ids: the index of a card in the card master file `data\\carddata\\card.dat`, named after its English in-game
+ * name. */
 #ifndef OV10_CARD_ID_H
 #define OV10_CARD_ID_H
 

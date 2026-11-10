@@ -22,13 +22,13 @@
 
 /* A battle's participant list, at RgBattleMgr+0x0c: the player count and the two player slots. */
 typedef struct PlayerList {
-    int count;                  /* +0x00, _GetNumOfPlayerList */
+    int count; /* +0x00, _GetNumOfPlayerList */
     union {
         struct {
             RgPlayer *player1P; /* +0x04 */
             RgPlayer *player2P; /* +0x08 */
         };
-        RgPlayer *players[2];   /* +0x04 */
+        RgPlayer *players[2]; /* +0x04 */
     };
 } PlayerList;
 
@@ -41,11 +41,11 @@ typedef struct PlayerList {
 #define BTL_STUDIO_MAX 2
 
 typedef struct BattleField {
-    int count;                /* +0x00, bound for the studio/camera indices */
-    RgGeomGroup *geomGroup;   /* +0x04 */
-    RgDrawStudio *studio[BTL_STUDIO_MAX];  /* +0x08 */
-    RgGeomBall *screenBall[BTL_STUDIO_MAX];    /* +0x10 */
-    RgCamera *camera[BTL_STUDIO_MAX];      /* +0x18 */
+    int count;                              /* +0x00, bound for the studio/camera indices */
+    RgGeomGroup *geomGroup;                 /* +0x04 */
+    RgDrawStudio *studio[BTL_STUDIO_MAX];   /* +0x08 */
+    RgGeomBall *screenBall[BTL_STUDIO_MAX]; /* +0x10 */
+    RgCamera *camera[BTL_STUDIO_MAX];       /* +0x18 */
 } BattleField;
 
 /*
@@ -53,14 +53,14 @@ typedef struct BattleField {
  * per player and the two players it shows.
  */
 typedef struct DispInfo {
-    int mode;                       /* +0x00 */
-    RgDispGameInfo *gameInfo[2];     /* +0x04 */
+    int mode;                    /* +0x00 */
+    RgDispGameInfo *gameInfo[2]; /* +0x04 */
     union {
         struct {
-            RgPlayer *player1P;     /* +0x0c */
-            RgPlayer *player2P;     /* +0x10 */
+            RgPlayer *player1P; /* +0x0c */
+            RgPlayer *player2P; /* +0x10 */
         };
-        RgPlayer *players[2];       /* +0x0c */
+        RgPlayer *players[2]; /* +0x0c */
     };
 } DispInfo;
 

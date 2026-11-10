@@ -36,8 +36,7 @@ const char readTextDelimiterNotFoundError[0x18] = "not find delimiter";
 const char readTextQuestionMarkString[8] = "?";
 
 /* Opens the named file from the data directory into the reader. Returns 0 when it cannot be read. */
-static int _InitReader(RgReadText *pReader, const char *pszName)
-{
+static int _InitReader(RgReadText *pReader, const char *pszName) {
     RgFileSysData *pFile;
     unsigned int nSize;
     char *pBuf;
@@ -62,8 +61,7 @@ static int _InitReader(RgReadText *pReader, const char *pszName)
     return 1;
 }
 
-static void _DisposeReader(RgReadText *pReader)
-{
+static void _DisposeReader(RgReadText *pReader) {
     RgFileSysData *pFile;
 
     if (pReader == 0) {
@@ -75,13 +73,11 @@ static void _DisposeReader(RgReadText *pReader)
     }
 }
 
-static int _IsCurOnEOF(RgReadText *pReader, char *pCur)
-{
-    return (unsigned int) (pCur - pReader->m_pszBuf) >= pReader->m_nSize;
+static int _IsCurOnEOF(RgReadText *pReader, char *pCur) {
+    return (unsigned int)(pCur - pReader->m_pszBuf) >= pReader->m_nSize;
 }
 
-static int _IsWhiteSpace(unsigned char ch)
-{
+static int _IsWhiteSpace(unsigned char ch) {
     int isWhiteSpace;
 
     isWhiteSpace = 0;
@@ -95,8 +91,7 @@ static int _IsWhiteSpace(unsigned char ch)
  * Skips white space and '#' comment lines from the cursor. Returns the start of the next
  * token, or 0 at the end of the buffer or at a '%' paragraph delimiter, which is recorded.
  */
-static char *_SkipWhiteSpace(RgReadText *pReader)
-{
+static char *_SkipWhiteSpace(RgReadText *pReader) {
     char *pCur;
 
     pCur = pReader->m_pszCur;
@@ -104,20 +99,20 @@ static char *_SkipWhiteSpace(RgReadText *pReader)
         return 0;
     }
     for (;;) {
-        if ((unsigned char) pCur[0] == '#') {
-            while (!_IsCurOnEOF(pReader, pCur) && (unsigned char) pCur[0] != '\n') {
+        if ((unsigned char)pCur[0] == '#') {
+            while (!_IsCurOnEOF(pReader, pCur) && (unsigned char)pCur[0] != '\n') {
                 ++pCur;
             }
         }
-        while (!_IsCurOnEOF(pReader, pCur) && _IsWhiteSpace((unsigned char) pCur[0])) {
+        while (!_IsCurOnEOF(pReader, pCur) && _IsWhiteSpace((unsigned char)pCur[0])) {
             ++pCur;
         }
-        if ((unsigned char) pCur[0] != '#') {
+        if ((unsigned char)pCur[0] != '#') {
             break;
         }
     }
-    if (_IsCurOnEOF(pReader, pCur) || (unsigned char) pCur[0] == '%') {
-        if ((unsigned char) pCur[0] == '%') {
+    if (_IsCurOnEOF(pReader, pCur) || (unsigned char)pCur[0] == '%') {
+        if ((unsigned char)pCur[0] == '%') {
             pReader->m_pszDelim = pCur;
         }
         pCur = 0;
@@ -126,8 +121,7 @@ static char *_SkipWhiteSpace(RgReadText *pReader)
     return pCur;
 }
 
-static void _SetCurrent(RgReadText *pReader, char *pCur)
-{
+static void _SetCurrent(RgReadText *pReader, char *pCur) {
     unsigned int nSize;
     unsigned int nOffset;
 
@@ -139,8 +133,7 @@ static void _SetCurrent(RgReadText *pReader, char *pCur)
     pReader->m_pszCur = pCur;
 }
 
-static int _IsEOF(RgReadText *pReader)
-{
+static int _IsEOF(RgReadText *pReader) {
     if (pReader->m_bUngetPending != 0) {
         return 0;
     }
@@ -151,8 +144,7 @@ static int _IsEOF(RgReadText *pReader)
  * Copies the next white-space-delimited token into pszOut, turning '@' into a space.
  * A pending ungotten token is returned first.
  */
-static void _GetString(RgReadText *pReader, char *pszOut, unsigned int nCapacity)
-{
+static void _GetString(RgReadText *pReader, char *pszOut, unsigned int nCapacity) {
     unsigned char *pCur;
 
     if (pReader->m_bUngetPending != 0) {
@@ -183,8 +175,7 @@ static void _GetString(RgReadText *pReader, char *pszOut, unsigned int nCapacity
     }
 }
 
-static float _GetFloat(RgReadText *pReader)
-{
+static float _GetFloat(RgReadText *pReader) {
     char szToken[RG_READ_TEXT_TOKEN_MAX];
     char *pCur;
 
@@ -193,11 +184,10 @@ static float _GetFloat(RgReadText *pReader)
         assert_prog(readTextAssertCursorNotNil, readTextSourcePath, 198);
     }
     _GetString(pReader, szToken, RG_READ_TEXT_TOKEN_MAX - 1);
-    return (float) atof(szToken);
+    return (float)atof(szToken);
 }
 
-int _GetInt(RgReadText *pReader)
-{
+int _GetInt(RgReadText *pReader) {
     char szToken[RG_READ_TEXT_TOKEN_MAX];
     char *pCur;
 
@@ -210,8 +200,7 @@ int _GetInt(RgReadText *pReader)
 }
 
 /* Reads a token as a flag: "true" and "on" give 1, any other token gives 0. */
-static int _GetBool(RgReadText *pReader)
-{
+static int _GetBool(RgReadText *pReader) {
     char szToken[RG_READ_TEXT_TOKEN_MAX];
     char *pCur;
 
@@ -220,16 +209,14 @@ static int _GetBool(RgReadText *pReader)
         assert_prog(readTextAssertCursorNotNil, readTextSourcePath, 218);
     }
     _GetString(pReader, szToken, RG_READ_TEXT_TOKEN_MAX - 1);
-    if (strcmp(szToken, readTextTrueToken) == 0 ||
-        strcmp(szToken, readTextOnToken) == 0) {
+    if (strcmp(szToken, readTextTrueToken) == 0 || strcmp(szToken, readTextOnToken) == 0) {
         return 1;
     }
     return 0;
 }
 
 /* Creates a reader over the named file. Returns 0 when the file cannot be opened. */
-RgReadText *CreateRgReadText(const char *pszName)
-{
+RgReadText *CreateRgReadText(const char *pszName) {
     RgReadText *pReader;
 
     pReader = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgReadText), readTextSourcePath, 233);
@@ -243,8 +230,7 @@ RgReadText *CreateRgReadText(const char *pszName)
     return pReader;
 }
 
-void DisposeRgReadText(RgReadText *pReader)
-{
+void DisposeRgReadText(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 244);
     }
@@ -252,16 +238,14 @@ void DisposeRgReadText(RgReadText *pReader)
     RgHeapFree(InstanceOfRgHeap(), pReader, readTextSourcePath, 246);
 }
 
-int RgReadTextIsEOF(RgReadText *pReader)
-{
+int RgReadTextIsEOF(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 256);
     }
     return _IsEOF(pReader);
 }
 
-int RgReadTextIsOnDelimitor(RgReadText *pReader)
-{
+int RgReadTextIsOnDelimitor(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 264);
     }
@@ -269,8 +253,7 @@ int RgReadTextIsOnDelimitor(RgReadText *pReader)
 }
 
 /* Stores a token to be returned by the next get call instead of reading the file. */
-void RgReadTextUnget(RgReadText *pReader, char *pszUngetToken)
-{
+void RgReadTextUnget(RgReadText *pReader, char *pszUngetToken) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 279);
     }
@@ -284,8 +267,7 @@ void RgReadTextUnget(RgReadText *pReader, char *pszUngetToken)
     }
 }
 
-void RgReadTextRewind(RgReadText *pReader)
-{
+void RgReadTextRewind(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 294);
     }
@@ -294,32 +276,28 @@ void RgReadTextRewind(RgReadText *pReader)
     pReader->m_pszCur = pReader->m_pszBuf;
 }
 
-void RgReadTextGetString(RgReadText *pReader, char *pszOut)
-{
+void RgReadTextGetString(RgReadText *pReader, char *pszOut) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 306);
     }
     _GetString(pReader, pszOut, RG_READ_TEXT_TOKEN_MAX);
 }
 
-float RgReadTextGetFloat(RgReadText *pReader)
-{
+float RgReadTextGetFloat(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 313);
     }
     return _GetFloat(pReader);
 }
 
-int RgReadTextGetInt(RgReadText *pReader)
-{
+int RgReadTextGetInt(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 320);
     }
     return _GetInt(pReader);
 }
 
-int RgReadTextGetBool(RgReadText *pReader)
-{
+int RgReadTextGetBool(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 327);
     }
@@ -327,8 +305,7 @@ int RgReadTextGetBool(RgReadText *pReader)
 }
 
 /* Moves the cursor past the current '%' paragraph delimiter. Raises an error when there is none. */
-void RgReadTextNextParagraph(RgReadText *pReader)
-{
+void RgReadTextNextParagraph(RgReadText *pReader) {
     if (pReader == 0) {
         assert_prog(readTextAssertReaderNotNil, readTextSourcePath, 340);
     }
@@ -344,9 +321,7 @@ void RgReadTextNextParagraph(RgReadText *pReader)
  * A paragraph delimiter reached on the way is stepped over. Returns 1 when found, 0 at
  * the end of the file.
  */
-int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag,
-                            const char *pszSubTag)
-{
+int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag, const char *pszSubTag) {
     char szToken[256];
 
     if (pReader == 0) {
@@ -371,8 +346,6 @@ int RgReadTextFindParagraph(RgReadText *pReader, const char *pszTag,
         }
     }
 }
-
-
 
 const char readTextDirectory[16] = "data\\nisimori\\";
 

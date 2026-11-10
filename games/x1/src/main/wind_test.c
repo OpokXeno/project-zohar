@@ -62,9 +62,9 @@ static void MoveWind(void);
 extern void GameResourceInit(int, int);
 extern void xglStudioGetCamera(StudioCamera **camera, int index);
 extern void ACT_init(void);
-const AlignedVector4 windRotationAndScaleVector = { 0.0f, 1.5707963705062866f, 0.0f, 1.0f };
+const AlignedVector4 windRotationAndScaleVector = {0.0f, 1.5707963705062866f, 0.0f, 1.0f};
 
-const AlignedVector4 unitScaleVector = { 1.0f, 1.0f, 1.0f, 1.0f };
+const AlignedVector4 unitScaleVector = {1.0f, 1.0f, 1.0f, 1.0f};
 
 static const u64 directionalRecordPayloadTable[2] = {
     0x000000ff000000ffULL,
@@ -72,10 +72,7 @@ static const u64 directionalRecordPayloadTable[2] = {
 };
 
 /* wtype: which wind the test places and edits. */
-enum {
-    WIND_TYPE_DIRECTIONAL = 1,
-    WIND_TYPE_POINT = 2
-};
+enum { WIND_TYPE_DIRECTIONAL = 1, WIND_TYPE_POINT = 2 };
 
 /* PadData[0].buttons.packed: SELECT held with START pressed ends the test. */
 #define WIND_TEST_EXIT_PADS 0x08000100ULL
@@ -106,8 +103,7 @@ static float shake;
 static WindParticle wvec;
 
 /* Sets up the test scene: the camera, the particles, the test actor and the point wind. Returns 1. */
-static int InitTest(void)
-{
+static int InitTest(void) {
     DoublewordVector4 local;
     AlignedVector4 rotation;
     AlignedVector4 scale;
@@ -174,9 +170,9 @@ static int InitTest(void)
     return 1;
 }
 
-/* Moves the camera from the pad: R1/R2 and the analog axes change the view angles, and the camera particle follows the sticks. */
-static void MoveCamera(void)
-{
+/* Moves the camera from the pad: R1/R2 and the analog axes change the view angles, and the camera particle follows the
+ * sticks. */
+static void MoveCamera(void) {
     float lookX;
     float lookZ;
     float lookHeight;
@@ -210,8 +206,7 @@ static void MoveCamera(void)
     crvy *= 0.8f;
     crvx *= 0.8f;
     if ((PadData[0].buttons.input.pressed & PAD_R3) != 0 ||
-        ((PadData[0].buttons.input.held & PAD_L2) != 0 &&
-         (PadData[0].buttons.input.held & PAD_R2) != 0)) {
+        ((PadData[0].buttons.input.held & PAD_L2) != 0 && (PadData[0].buttons.input.held & PAD_R2) != 0)) {
         crx = crvx = 0.0f;
     }
     /* CROSS aims the camera at the point (0, 1, 0). */
@@ -249,8 +244,7 @@ static void MoveCamera(void)
 }
 
 /* Moves the point wind wpos: L1/L2 change its height and the analog sticks move it, rotated by the camera yaw. */
-static void MoveWind(void)
-{
+static void MoveWind(void) {
     float movementX;
     float movementZ;
     float movementScale;
@@ -287,8 +281,7 @@ static void MoveWind(void)
 }
 
 /* Moves the directional wind's position wvec the same way as MoveWind, with smaller steps. */
-static void MoveWind2(void)
-{
+static void MoveWind2(void) {
     float movementX;
     float movementZ;
     float movementScale;
@@ -325,8 +318,7 @@ static void MoveWind2(void)
 }
 
 /* Draws the test labels: the wind type, the wind power and the shake power. */
-static void PrintDisp(void)
-{
+static void PrintDisp(void) {
     const char *position_format;
 
     /* Text: {reset}WindTest */
@@ -343,13 +335,11 @@ static void PrintDisp(void)
     xglFontDebugPrintf(0x64, 0xC8, position_format, fptodp(wpos.particle.position.w));
     xglFontDebugPrintf(0x64, 0xD0,
                        /* Text: {reset}{glyph 24}{glyph 29}{glyph 28}RandPow:%f */
-                       "\013\033\030\033\035\033\034RandPow:%f",
-                       fptodp(shake));
+                       "\013\033\030\033\035\033\034RandPow:%f", fptodp(shake));
 }
 
 /* Runs the wind test until SELECT is held with START pressed, then resets the wind. */
-void WindTest(void)
-{
+void WindTest(void) {
     const float minimum = 0.0f;
     const float step = 0.005f;
     const float wind_scale = 10.0f;
@@ -414,12 +404,9 @@ void WindTest(void)
                     directional_record.y_bias_14 = directional_y_bias;
                     directional_record.zero_18 = 0;
                     directional_record.scalar_1c = 0.1f;
-                    directional_record.direction_20[0] =
-                        wvec.particle.position.x * wind_scale + minimum;
-                    directional_record.direction_20[1] =
-                        wvec.particle.position.y * wind_scale + directional_y_bias;
-                    directional_record.direction_20[2] =
-                        wvec.particle.position.z * wind_scale + minimum;
+                    directional_record.direction_20[0] = wvec.particle.position.x * wind_scale + minimum;
+                    directional_record.direction_20[1] = wvec.particle.position.y * wind_scale + directional_y_bias;
+                    directional_record.direction_20[2] = wvec.particle.position.z * wind_scale + minimum;
                 }
 
                 EXM_SetShakePower(shake);

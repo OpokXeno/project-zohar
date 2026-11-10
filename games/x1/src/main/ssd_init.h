@@ -17,22 +17,22 @@ struct SsdMemoryBlock;
  * completed here.
  */
 typedef struct SsdSemaCreateInfo {
-    int _unmodeled_00;                    /* +0x00 */
-    int max_count;                        /* +0x04 */
-    int init_count;                       /* +0x08 */
-    unsigned char _unmodeled_0c[0x08];    /* +0x0c..0x13 */
-    unsigned int option;                  /* +0x14 */
+    int _unmodeled_00;                 /* +0x00 */
+    int max_count;                     /* +0x04 */
+    int init_count;                    /* +0x08 */
+    unsigned char _unmodeled_0c[0x08]; /* +0x0c..0x13 */
+    unsigned int option;               /* +0x14 */
 } SsdSemaCreateInfo;
 
 typedef struct SsdThreadCreateInfo {
-    int _unmodeled_00;                    /* +0x00 */
-    void (*func)(void);                   /* +0x04 */
-    void *stack;                          /* +0x08 */
-    int stack_size;                       /* +0x0c */
-    void *gp_reg;                         /* +0x10 */
-    int initial_priority;                 /* +0x14 */
-    unsigned char _unmodeled_18[0x08];    /* +0x18..0x1f */
-    unsigned int option;                  /* +0x20 */
+    int _unmodeled_00;                 /* +0x00 */
+    void (*func)(void);                /* +0x04 */
+    void *stack;                       /* +0x08 */
+    int stack_size;                    /* +0x0c */
+    void *gp_reg;                      /* +0x10 */
+    int initial_priority;              /* +0x14 */
+    unsigned char _unmodeled_18[0x08]; /* +0x18..0x1f */
+    unsigned int option;               /* +0x20 */
 } SsdThreadCreateInfo;
 
 void RssdBackgroundNextWave(const int *request);

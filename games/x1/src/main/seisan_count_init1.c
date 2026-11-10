@@ -9,10 +9,10 @@
 
 /* SeisanWork->state values, one per settlement results page. */
 #define SEISAN_STATE_RESULTS 0x20 /* experience / level-up counters */
-#define SEISAN_STATE_SKILLS 0x50 /* newly learned skills */
-#define SEISAN_STATE_ETHERS 0x58 /* newly learned ethers */
-#define SEISAN_STATE_ITEMS 0x60 /* acquired items */
-#define SEISAN_STATE_HINT 0x80 /* closing hint page */
+#define SEISAN_STATE_SKILLS 0x50  /* newly learned skills */
+#define SEISAN_STATE_ETHERS 0x58  /* newly learned ethers */
+#define SEISAN_STATE_ITEMS 0x60   /* acquired items */
+#define SEISAN_STATE_HINT 0x80    /* closing hint page */
 #define SEISAN_FLAG_CLOSE_REQUESTED 4
 
 #define SEISAN_CHARACTER_COUNT 12
@@ -30,7 +30,9 @@
 #define SEISAN_FRAMES_PER_SECOND 30
 
 typedef union SeisanNumberCoordinates {
-    struct { short x, y; } axes;
+    struct {
+        short x, y;
+    } axes;
     unsigned int packed;
 } SeisanNumberCoordinates;
 
@@ -67,79 +69,53 @@ static void tskSeisanStatus(TskObject *task, void *data);
 
 const char combatantTitleText[10] = "Combatant";
 
-const SeisanRibbonData seisanRibbonTable = {
-    { 0x00000000, 0x0000FFFF, 0x80000000, 0x01C00000,
-      0x0000FFFF, 0x80000000, 0x00000200, 0x0000FFFF,
-      0x80000000, 0x01C00200, 0x0000FFFF, 0x80000000,
-      0x00000000, 0x00000000, 0x00000000 }
-};
+const SeisanRibbonData seisanRibbonTable = {{0x00000000, 0x0000FFFF, 0x80000000, 0x01C00000, 0x0000FFFF, 0x80000000,
+                                             0x00000200, 0x0000FFFF, 0x80000000, 0x01C00200, 0x0000FFFF, 0x80000000,
+                                             0x00000000, 0x00000000, 0x00000000}};
 
 static const unsigned short *msg_number[10] = {
-    (const unsigned short *)SeisanDigit0Text,
-    (const unsigned short *)SeisanDigit1Text,
-    (const unsigned short *)SeisanDigit2Text,
-    (const unsigned short *)SeisanDigit3Text,
-    (const unsigned short *)SeisanDigit4Text,
-    (const unsigned short *)SeisanDigit5Text,
-    (const unsigned short *)SeisanDigit6Text,
-    (const unsigned short *)SeisanDigit7Text,
-    (const unsigned short *)SeisanDigit8Text,
-    (const unsigned short *)SeisanDigit9Text
-};
+    (const unsigned short *)SeisanDigit0Text, (const unsigned short *)SeisanDigit1Text,
+    (const unsigned short *)SeisanDigit2Text, (const unsigned short *)SeisanDigit3Text,
+    (const unsigned short *)SeisanDigit4Text, (const unsigned short *)SeisanDigit5Text,
+    (const unsigned short *)SeisanDigit6Text, (const unsigned short *)SeisanDigit7Text,
+    (const unsigned short *)SeisanDigit8Text, (const unsigned short *)SeisanDigit9Text};
 
-static const char *msg00_0_0036DAB8[3] = {
-    SeisanPartyText, SeisanClearTimeText, SeisanMoneyText
-};
+static const char *msg00_0_0036DAB8[3] = {SeisanPartyText, SeisanClearTimeText, SeisanMoneyText};
 
-static const char *msg00_1_0036DAC8[] = {
-    SeisanNextHintText, SeisanEndHintText
-};
+static const char *msg00_1_0036DAC8[] = {SeisanNextHintText, SeisanEndHintText};
 
-static const char *msg00_2_0036DAD0[] = {
-    SeisanItemAcquiredText, SeisanNoItemsText
-};
+static const char *msg00_2_0036DAD0[] = {SeisanItemAcquiredText, SeisanNoItemsText};
 
-static const char *msg00_3_0036DAD8[4] = {
-    seisanTotalPointsText, seisanEndPointsText, seisanStartPointsText, SeisanLevelUpText
-};
+static const char *msg00_3_0036DAD8[4] = {seisanTotalPointsText, seisanEndPointsText, seisanStartPointsText,
+                                          SeisanLevelUpText};
 
-static const char *msg01_4_0036DAE8[] = {
-    SeisanNewAttackText, SeisanNewEtherText
-};
+static const char *msg01_4_0036DAE8[] = {SeisanNewAttackText, SeisanNewEtherText};
 
 static SeisanCountData SeisanCN;
 
-static inline int SeisanLearnedCount(int partySlot)
-{
+static inline int SeisanLearnedCount(int partySlot) {
     const SeisanHissatuEntry *results = SeisanResult->entries;
     return results[partySlot].count;
 }
 
-static inline int SeisanLearnedId(const SeisanHissatuEntry *results,
-                                  int partySlot, int learnedIndex)
-{
+static inline int SeisanLearnedId(const SeisanHissatuEntry *results, int partySlot, int learnedIndex) {
     return results[partySlot].learnedIds[learnedIndex];
 }
 
-static inline int SeisanRewardCharacter(int partySlot)
-{
+static inline int SeisanRewardCharacter(int partySlot) {
     const SeisanHissatuEntry *results = SeisanResult->entries;
     return results[partySlot].characterNo;
 }
 
-static inline SeisanHissatuEntry *SeisanRewardRow(int partySlot,
-                                                SeisanResultData *results)
-{
+static inline SeisanHissatuEntry *SeisanRewardRow(int partySlot, SeisanResultData *results) {
     return &results->entries[partySlot];
 }
 
-static inline SeisanControlState *SeisanControlGet(void)
-{
+static inline SeisanControlState *SeisanControlGet(void) {
     return SeisanWork;
 }
 
-static inline void SeisanItemBoxClear(SeisanItemEntry *item)
-{
+static inline void SeisanItemBoxClear(SeisanItemEntry *item) {
     int itemSlot;
     for (itemSlot = 0; itemSlot < 8; itemSlot++) {
         item->itemId = 0;
@@ -149,21 +125,17 @@ static inline void SeisanItemBoxClear(SeisanItemEntry *item)
 }
 
 /* Clears the settlement counter block and caches each character's nextExp. */
-void SeisanCountInit1(void)
-{
+void SeisanCountInit1(void) {
     int chrNo;
 
     memset(&SeisanCN, 0, sizeof(SeisanCN));
-    for (chrNo = 1; chrNo < SEISAN_CHARACTER_COUNT + 1; chrNo++)
-    {
+    for (chrNo = 1; chrNo < SEISAN_CHARACTER_COUNT + 1; chrNo++) {
         SeisanCN.nextExp[chrNo - 1] = func_A19210(chrNo)->nextExp;
     }
 }
 
-static inline void SeisanRollbackStats(SeisanUnitRecord *unit,
-                                      SeisanCharRecord *character,
-                                      const SeisanHissatuEntry *row)
-{
+static inline void SeisanRollbackStats(SeisanUnitRecord *unit, SeisanCharRecord *character,
+                                       const SeisanHissatuEntry *row) {
     unit->hp -= row->hp;
     unit->ep -= row->ep;
     character->techPoints -= row->techPoints;
@@ -177,8 +149,7 @@ static inline void SeisanRollbackStats(SeisanUnitRecord *unit,
  * SeisanCN.targets, then subtracts this battle's gains from the live stats
  * and restores each character's cached nextExp.
  */
-void SeisanCountInit2(void)
-{
+void SeisanCountInit2(void) {
     int i;
     SeisanHissatuEntry *result = SeisanResult->entries;
 
@@ -215,38 +186,29 @@ void SeisanCountInit2(void)
  * Steps current toward target by step, clamping at target. Sets *moving to 1
  * when a step was taken without overshooting. Returns the new value.
  */
-int SeisanNumberCount(int current, int target, int step, int *moving)
-{
-  int overshot;
-  int next;
-  next = current;
-  if (next != target)
-  {
-    if (next < target)
-    {
-      next += step;
-      overshot = target < next;
+int SeisanNumberCount(int current, int target, int step, int *moving) {
+    int overshot;
+    int next;
+    next = current;
+    if (next != target) {
+        if (next < target) {
+            next += step;
+            overshot = target < next;
+        } else {
+            next -= step;
+            overshot = next < target;
+        }
+        if (overshot) {
+            next = target;
+        } else {
+            *moving = 1;
+        }
     }
-    else
-    {
-      next -= step;
-      overshot = next < target;
-    }
-    if (overshot)
-    {
-      next = target;
-    }
-    else
-    {
-      *moving = 1;
-    }
-  }
-  return next;
+    return next;
 }
 
 /* Advances the settlement count-up by one frame for the current SeisanCN.state. */
-void SeisanCountMain(int mode)
-{
+void SeisanCountMain(int mode) {
     const BattleExperienceAndParameters *levelData = func_A19338(0);
     int moving = 0;
     int i;
@@ -257,9 +219,7 @@ void SeisanCountMain(int mode)
 
     switch (SeisanCN.state) {
     case 0:
-    case 3:
-        xglSoundEffectStopID(SEISAN_SE_COUNT_UP, 0);
-        return;
+    case 3: xglSoundEffectStopID(SEISAN_SE_COUNT_UP, 0); return;
     case 1:
         /* Count each result value toward its snapshot target. */
         for (i = 0; i < 3; i++) {
@@ -271,18 +231,21 @@ void SeisanCountMain(int mode)
 
                 unit->hp = SeisanNumberCount(unit->hp, SeisanCN.targets[i].hp, 1, &moving);
                 unit->ep = SeisanNumberCount(unit->ep, SeisanCN.targets[i].ep, 1, &moving);
-                character->techPoints = SeisanNumberCount(character->techPoints, SeisanCN.targets[i].techPoints, 1, &moving);
-                character->skillPoints = SeisanNumberCount(character->skillPoints, SeisanCN.targets[i].skillPoints, 1, &moving);
-                character->specialPoints = SeisanNumberCount(character->specialPoints, SeisanCN.targets[i].specialPoints, 1, &moving);
-                character->experience = SeisanNumberCount(character->experience, SeisanCN.targets[i].experience, 2, &moving);
+                character->techPoints =
+                    SeisanNumberCount(character->techPoints, SeisanCN.targets[i].techPoints, 1, &moving);
+                character->skillPoints =
+                    SeisanNumberCount(character->skillPoints, SeisanCN.targets[i].skillPoints, 1, &moving);
+                character->specialPoints =
+                    SeisanNumberCount(character->specialPoints, SeisanCN.targets[i].specialPoints, 1, &moving);
+                character->experience =
+                    SeisanNumberCount(character->experience, SeisanCN.targets[i].experience, 2, &moving);
                 if (unit->level != SeisanCN.targets[i].level) {
                     character->nextExp -= 2;
                     if (character->nextExp <= 0) {
                         unit->level = SeisanNumberCount(unit->level, SeisanCN.targets[i].level, 1, &moving);
                         /* At level 99 the original reads the first parameter pair,
                          * immediately after the 99 real experience entries. */
-                        character->nextExp = (&levelData->experience[unit->level])->value +
-                            character->nextExp;
+                        character->nextExp = (&levelData->experience[unit->level])->value + character->nextExp;
                         xglSoundEffectNormalID(4, 0);
                     }
                 } else {
@@ -340,8 +303,7 @@ void SeisanCountMain(int mode)
     }
 }
 
-void TskObjectSet2(TskObject *task, TskObjectWorker worker, void *data)
-{
+void TskObjectSet2(TskObject *task, TskObjectWorker worker, void *data) {
     task->data = data;
     task->worker = worker;
     task->state = 0;
@@ -351,8 +313,7 @@ void TskObjectSet2(TskObject *task, TskObjectWorker worker, void *data)
  * Runs the task worker and removes the task once the settlement state is
  * finished.
  */
-void tskTskMain2(TskObject *task)
-{
+void tskTskMain2(TskObject *task) {
     TskObjectWorker worker = task->worker;
 
     if (SeisanWork->state == SEISAN_STATE_FINISHED) {
@@ -375,8 +336,7 @@ void tskTskMain2(TskObject *task)
  * Time-and-money panel task: state 0 builds its window, tags, numbers and
  * sprites; state 2 slides the panel in or out and redraws it.
  */
-static void SeisanTimeEx(TskObject *task, SeisanTimePanel *panel)
-{
+static void SeisanTimeEx(TskObject *task, SeisanTimePanel *panel) {
     XglClock elapsed;
     short targetY;
     int i;
@@ -459,8 +419,7 @@ static void SeisanTimeEx(TskObject *task, SeisanTimePanel *panel)
 }
 
 /* Button task: state 0 sets up the sprite and message; state 2 slides them toward their target. */
-static void tskSeisanButton(TskObject *task, void *data)
-{
+static void tskSeisanButton(TskObject *task, void *data) {
     SeisanButtonWork *button = data;
     short targetY;
 
@@ -500,8 +459,7 @@ static void tskSeisanButton(TskObject *task, void *data)
  * Item-list panel task: state 0 counts the held items and sets up the two
  * windows and their rows; state 2 slides the panel and draws the list.
  */
-static void tskSeisanItem(TskObject *task, void *data)
-{
+static void tskSeisanItem(TskObject *task, void *data) {
     SeisanItemPanel *panel = data;
     SeisanGlyphText ordinalText;
     SeisanGlyphText quantityText;
@@ -551,15 +509,9 @@ static void tskSeisanItem(TskObject *task, void *data)
         case 0x30:
         case SEISAN_STATE_SKILLS:
         case SEISAN_STATE_ETHERS:
-        case SEISAN_STATE_ITEMS:
-            targetX = 832;
-            break;
-        case SEISAN_STATE_HINT:
-            panel->active = 1;
-            break;
-        case SEISAN_STATE_CLOSING:
-            targetX = -320;
-            break;
+        case SEISAN_STATE_ITEMS: targetX = 832; break;
+        case SEISAN_STATE_HINT: panel->active = 1; break;
+        case SEISAN_STATE_CLOSING: targetX = -320; break;
         }
         if (panel->active) {
             MoveSlide(&panel->windows[0].x, &targetX, SEISAN_SLIDE_SPEED);
@@ -611,8 +563,7 @@ static void tskSeisanItem(TskObject *task, void *data)
  * widgets; state 2 slides the panel, refreshes the stat readouts and draws
  * the learned-skill or item list when one is shown.
  */
-static void tskSeisanStatus(TskObject *task, void *data)
-{
+static void tskSeisanStatus(TskObject *task, void *data) {
     SeisanStatusPanel *panel = data;
     short targetX;
     int i;
@@ -719,8 +670,8 @@ static void tskSeisanStatus(TskObject *task, void *data)
                 panel->displayFlags = 16;
                 panel->learnedTitle.text = learnedTitle;
                 for (i = 0; i < SeisanLearnedCount(panel->partySlot); i++) {
-                    panel->learned[i].text = func_A2C7D8(
-                        SeisanLearnedId(SeisanResult->entries, panel->partySlot, i))->name;
+                    panel->learned[i].text =
+                        func_A2C7D8(SeisanLearnedId(SeisanResult->entries, panel->partySlot, i))->name;
                 }
                 for (; i < 6; i++)
                     panel->learned[i].text = 0;
@@ -736,9 +687,7 @@ static void tskSeisanStatus(TskObject *task, void *data)
             panel->profile.mode = 0;
             break;
         case SEISAN_STATE_HINT:
-        case SEISAN_STATE_CLOSING:
-            targetX = -512;
-            break;
+        case SEISAN_STATE_CLOSING: targetX = -512; break;
         }
         window = &panel->window;
         MoveSlide(&window->x, &targetX, SEISAN_SLIDE_SPEED);
@@ -755,8 +704,8 @@ static void tskSeisanStatus(TskObject *task, void *data)
                 panel->numbers[0].x = columnX;
                 ((SeisanNumberCoordinates *)(void *)&panel->numbers[0])->axes.y = baselineY + 1;
                 entries = SeisanResult->entries;
-                panel->numbers[0].value = entries[panel->partySlot].hp -
-                    (SeisanCN.targets[panel->partySlot].hp - unit->hp);
+                panel->numbers[0].value =
+                    entries[panel->partySlot].hp - (SeisanCN.targets[panel->partySlot].hp - unit->hp);
                 if (panel->numbers[0].value != 0) {
                     panel->numbers[0].digits = 4;
                     panel->numbers[0].format = 8;
@@ -779,8 +728,8 @@ static void tskSeisanStatus(TskObject *task, void *data)
                 panel->numbers[1].x = columnX;
                 panel->numbers[1].y = baselineY + 1;
                 entries = SeisanResult->entries;
-                panel->numbers[1].value = entries[panel->partySlot].ep -
-                    (SeisanCN.targets[panel->partySlot].ep - unit->ep);
+                panel->numbers[1].value =
+                    entries[panel->partySlot].ep - (SeisanCN.targets[panel->partySlot].ep - unit->ep);
                 if (panel->numbers[1].value != 0) {
                     panel->numbers[1].digits = 2;
                     panel->numbers[1].format = 8;
@@ -832,7 +781,7 @@ static void tskSeisanStatus(TskObject *task, void *data)
                 panel->numbers[5].y = baselineY + 1;
                 entries = SeisanResult->entries;
                 panel->numbers[5].value = entries[panel->partySlot].techPoints -
-                    (SeisanCN.targets[panel->partySlot].techPoints - character->techPoints);
+                                          (SeisanCN.targets[panel->partySlot].techPoints - character->techPoints);
                 if (panel->numbers[5].value != 0) {
                     panel->numbers[5].digits = 4;
                     panel->numbers[5].format = 8;
@@ -856,7 +805,7 @@ static void tskSeisanStatus(TskObject *task, void *data)
                 panel->numbers[6].y = baselineY + 1;
                 entries = SeisanResult->entries;
                 panel->numbers[6].value = entries[panel->partySlot].skillPoints -
-                    (SeisanCN.targets[panel->partySlot].skillPoints - character->skillPoints);
+                                          (SeisanCN.targets[panel->partySlot].skillPoints - character->skillPoints);
                 if (panel->numbers[6].value != 0) {
                     panel->numbers[6].digits = 4;
                     panel->numbers[6].format = 8;
@@ -880,7 +829,7 @@ static void tskSeisanStatus(TskObject *task, void *data)
                 panel->numbers[7].y = baselineY + 1;
                 entries = SeisanResult->entries;
                 panel->numbers[7].value = entries[panel->partySlot].specialPoints -
-                    (SeisanCN.targets[panel->partySlot].specialPoints - character->specialPoints);
+                                          (SeisanCN.targets[panel->partySlot].specialPoints - character->specialPoints);
                 if (panel->numbers[7].value != 0) {
                     panel->numbers[7].digits = 4;
                     panel->numbers[7].format = 8;
@@ -909,8 +858,8 @@ static void tskSeisanStatus(TskObject *task, void *data)
                     panel->numbers[8].digits = 6;
                 } else {
                     entries = SeisanResult->entries;
-                    panel->numbers[8].value = (SeisanCN.targets[panel->partySlot].experience -
-                        character->experience) - entries[panel->partySlot].experience;
+                    panel->numbers[8].value = (SeisanCN.targets[panel->partySlot].experience - character->experience) -
+                                              entries[panel->partySlot].experience;
                     panel->numbers[8].format = 8;
                     panel->numbers[8].digits = 5;
                 }
@@ -928,7 +877,7 @@ static void tskSeisanStatus(TskObject *task, void *data)
             panel->numbers[9].y = baselineY + 1;
             entries = SeisanResult->entries;
             panel->numbers[9].value = entries[panel->partySlot].experience -
-                (SeisanCN.targets[panel->partySlot].experience - character->experience);
+                                      (SeisanCN.targets[panel->partySlot].experience - character->experience);
             panel->numbers[9].digits = 5;
             panel->numbers[9].format = 8;
             eNumberMain(&panel->numbers[9]);
@@ -1026,14 +975,12 @@ static void tskSeisanStatus(TskObject *task, void *data)
     }
 }
 
-static inline void SeisanDrawFade(SeisanFadeData *fade)
-{
-    endPrintExtFunc(0x02ffffff, END_PRINT_CMD_RIBBON,fade->vertices);
+static inline void SeisanDrawFade(SeisanFadeData *fade) {
+    endPrintExtFunc(0x02ffffff, END_PRINT_CMD_RIBBON, fade->vertices);
 }
 
 /* Full-screen fade task: state 0 sets up the quad; state 2 draws it, darkening while closing. */
-void SeisanFadeMain(void)
-{
+void SeisanFadeMain(void) {
     SeisanFadeData *fade = SeisanFade;
     int i;
 
@@ -1071,14 +1018,11 @@ void SeisanFadeMain(void)
 }
 
 /* Returns SEISAN_STATE_SKILLS when a party member learned a skill, otherwise 0. */
-int subSeisanHissatuCheck00(SeisanControlState *seisanWork)
-{
+int subSeisanHissatuCheck00(SeisanControlState *seisanWork) {
     int i;
 
-    for (i = 0; i < SeisanWork->partySize; i++)
-    {
-        if (SeisanResult->entries[i].count != 0)
-        {
+    for (i = 0; i < SeisanWork->partySize; i++) {
+        if (SeisanResult->entries[i].count != 0) {
             return SEISAN_STATE_SKILLS;
         }
     }
@@ -1086,27 +1030,22 @@ int subSeisanHissatuCheck00(SeisanControlState *seisanWork)
 }
 
 /* Returns SEISAN_STATE_ETHERS when a party member learned five or more skills, otherwise 0. */
-int subSeisanHissatuCheck01(void)
-{
+int subSeisanHissatuCheck01(void) {
     int i;
 
-    for (i = 0; i < SeisanWork->partySize; i++)
-    {
-        if (SeisanResult->entries[i].count >= 5)
-        {
+    for (i = 0; i < SeisanWork->partySize; i++) {
+        if (SeisanResult->entries[i].count >= 5) {
             return SEISAN_STATE_ETHERS;
         }
     }
     return 0;
 }
 
-int subSeisanEtherCheck(void)
-{
+int subSeisanEtherCheck(void) {
     return 0;
 }
 
-int subSeisanItemCheck(void)
-{
+int subSeisanItemCheck(void) {
     return SEISAN_STATE_HINT;
 }
 
@@ -1114,12 +1053,10 @@ int subSeisanItemCheck(void)
  * Picks the next settlement state. Each page falls through to the following
  * check until one returns a page; otherwise the settlement closes.
  */
-void subSeisanCheck(void)
-{
+void subSeisanCheck(void) {
     switch (SeisanWork->state) {
     case SEISAN_STATE_RESULTS:
-        SeisanWork->nextState =
-            subSeisanHissatuCheck00(SeisanWork);
+        SeisanWork->nextState = subSeisanHissatuCheck00(SeisanWork);
         if (SeisanWork->nextState != 0)
             break;
         /* fallthrough */
@@ -1146,8 +1083,7 @@ void subSeisanCheck(void)
 }
 
 /* Applies a requested state change, then runs the handler for the current state. */
-void subSeisanMain(void)
-{
+void subSeisanMain(void) {
     if (SeisanWork->state != SeisanWork->requestedState) {
         SeisanWork->state = SeisanWork->requestedState;
         SeisanWork->flags |= 1;
@@ -1173,8 +1109,7 @@ void subSeisanMain(void)
         }
         SeisanCountMain(0);
         break;
-    case 0x30:
-        break;
+    case 0x30: break;
     case SEISAN_STATE_SKILLS:
         if ((unsigned char)(SeisanWork->flags & 1)) {
             SeisanWork->transitionTicks = SEISAN_TRANSITION_TICKS;
@@ -1225,26 +1160,21 @@ void subSeisanMain(void)
 }
 
 /* Runs one frame of the settlement. Returns 0 once it has finished. */
-int SeisanMain(void)
-{
+int SeisanMain(void) {
     subSeisanMain();
     return SeisanWork->state != SEISAN_STATE_FINISHED;
 }
 
 /* Draws one frame. While menu data is loading, only the background task runs. */
-void SeisanDisp(void)
-{
+void SeisanDisp(void) {
     SeisanRibbonData ribbon;
 
     ribbon = seisanRibbonTable;
     endPrintDirectRibbon(&ribbon);
     endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
-    if (MenuLoadSync())
-    {
+    if (MenuLoadSync()) {
         xglTaskExecute(SeisanBgTask);
-    }
-    else
-    {
+    } else {
         MenuBgTaskMain();
         xglTaskExecute(SeisanBgTask);
         xglTaskExecute(SeisanTask);
@@ -1257,8 +1187,7 @@ void SeisanDisp(void)
  * (points, experience and money, capped to their limits) and merges the
  * acquired items into the item box.
  */
-void SeisanInit(void)
-{
+void SeisanInit(void) {
     SeisanRewardSnapshot before[16];
     SeisanItemCategoryTable itemGroups;
     int itemCodes[8];
@@ -1280,26 +1209,22 @@ void SeisanInit(void)
     xglStudioGetCamera2(3)->active = 1;
     SeisanTask = (void *)work;
     work = xglTaskInitial(work, 16, 0);
-    object = (TskObject *)xglTaskEntryNext(SeisanTask,
-                    (int (*)(XglTaskPrefix *))tskTskMain2,
-                    SeisanTask ? SeisanTask->active_tail : 0);
+    object = (TskObject *)xglTaskEntryNext(SeisanTask, (int (*)(XglTaskPrefix *))tskTskMain2,
+                                           SeisanTask ? SeisanTask->active_tail : 0);
     TskObjectSet2(object, (TskObjectWorker)SeisanTimeEx, work);
     work += sizeof(SeisanTimePanel);
-    object = (TskObject *)xglTaskEntryNext(SeisanTask,
-                    (int (*)(XglTaskPrefix *))tskTskMain2,
-                    SeisanTask ? SeisanTask->active_tail : 0);
+    object = (TskObject *)xglTaskEntryNext(SeisanTask, (int (*)(XglTaskPrefix *))tskTskMain2,
+                                           SeisanTask ? SeisanTask->active_tail : 0);
     TskObjectSet2(object, tskSeisanButton, work);
     work += sizeof(SeisanButtonWork);
-    object = (TskObject *)xglTaskEntryNext(SeisanTask,
-                    (int (*)(XglTaskPrefix *))tskTskMain2,
-                    SeisanTask ? SeisanTask->active_tail : 0);
+    object = (TskObject *)xglTaskEntryNext(SeisanTask, (int (*)(XglTaskPrefix *))tskTskMain2,
+                                           SeisanTask ? SeisanTask->active_tail : 0);
     TskObjectSet2(object, tskSeisanItem, work);
     work += sizeof(SeisanItemPanel);
     for (partySlot = 0; partySlot < 3; partySlot++) {
         status = (void *)work;
-        object = (TskObject *)xglTaskEntryNext(SeisanTask,
-                        (int (*)(XglTaskPrefix *))tskTskMain2,
-                        SeisanTask ? SeisanTask->active_tail : 0);
+        object = (TskObject *)xglTaskEntryNext(SeisanTask, (int (*)(XglTaskPrefix *))tskTskMain2,
+                                               SeisanTask ? SeisanTask->active_tail : 0);
         TskObjectSet2(object, tskSeisanStatus, status);
         status->partySlot = partySlot;
         work += sizeof(*status);
@@ -1348,31 +1273,31 @@ void SeisanInit(void)
         if (withinCap) {
             func_A19210(characterNo);
             {
-            int rewardCharacter = SeisanRewardCharacter(i);
-            SeisanHissatuEntry *reward = SeisanRewardRow(i, SeisanResult);
-            {
-                rewardTotal = before[rewardCharacter - 1].techPoints + reward->techPoints;
-                if (rewardTotal >= SEISAN_POINTS_MAX + 1)
-                    reward->techPoints = reward->techPoints - rewardTotal + SEISAN_POINTS_MAX;
-            }
-            {
-                int total = before[SeisanRewardCharacter(i) - 1].skillPoints + reward->skillPoints;
-                withinCap = total < SEISAN_POINTS_MAX + 1;
-                if (!withinCap)
-                    reward->skillPoints = reward->skillPoints - total + SEISAN_POINTS_MAX;
-            }
-            {
-                int total = before[SeisanRewardCharacter(i) - 1].specialPoints + reward->specialPoints;
-                withinCap = total < SEISAN_POINTS_MAX + 1;
-                if (!withinCap)
-                    reward->specialPoints = reward->specialPoints - total + SEISAN_POINTS_MAX;
-            }
-            {
-                int total = before[SeisanRewardCharacter(i) - 1].experience + reward->experience;
-                withinCap = total > SEISAN_EXPERIENCE_MAX;
-                if (withinCap)
-                    reward->experience = reward->experience - total + SEISAN_EXPERIENCE_MAX;
-            }
+                int rewardCharacter = SeisanRewardCharacter(i);
+                SeisanHissatuEntry *reward = SeisanRewardRow(i, SeisanResult);
+                {
+                    rewardTotal = before[rewardCharacter - 1].techPoints + reward->techPoints;
+                    if (rewardTotal >= SEISAN_POINTS_MAX + 1)
+                        reward->techPoints = reward->techPoints - rewardTotal + SEISAN_POINTS_MAX;
+                }
+                {
+                    int total = before[SeisanRewardCharacter(i) - 1].skillPoints + reward->skillPoints;
+                    withinCap = total < SEISAN_POINTS_MAX + 1;
+                    if (!withinCap)
+                        reward->skillPoints = reward->skillPoints - total + SEISAN_POINTS_MAX;
+                }
+                {
+                    int total = before[SeisanRewardCharacter(i) - 1].specialPoints + reward->specialPoints;
+                    withinCap = total < SEISAN_POINTS_MAX + 1;
+                    if (!withinCap)
+                        reward->specialPoints = reward->specialPoints - total + SEISAN_POINTS_MAX;
+                }
+                {
+                    int total = before[SeisanRewardCharacter(i) - 1].experience + reward->experience;
+                    withinCap = total > SEISAN_EXPERIENCE_MAX;
+                    if (withinCap)
+                        reward->experience = reward->experience - total + SEISAN_EXPERIENCE_MAX;
+                }
             }
         }
     }
@@ -1382,50 +1307,50 @@ void SeisanInit(void)
     SeisanCountInit2();
     itemGroups = seisanItemCategoryTable[0];
     {
-    int itemIndex;
-    /* Build each item code from its id and its category group. */
-    for (itemIndex = 0; itemIndex < SeisanMg->itemCount; itemIndex++) {
-        int type = SeisanMg->itemTypes[itemIndex];
-        if (type != 10)
-            itemCodes[itemIndex] = (unsigned short)SeisanMg->itemIds[itemIndex] + (itemGroups.entries[type] << 16);
-    }
-    /* Count into a matching box entry, or take the first empty slot. */
-    for (itemIndex = 0; itemIndex < SeisanMg->itemCount; itemIndex++) {
-        entrySlot = 0;
-        if (SeisanMg->itemCount > 0) {
-            do {
-                if (itemCodes[itemIndex] == SeisanItemBox[entrySlot].itemId) {
-                    SeisanItemBox[entrySlot].itemId = itemCodes[itemIndex];
-                    SeisanItemBox[entrySlot].count++;
-                    break;
-                }
-                entrySlot++;
-            } while (entrySlot < SeisanMg->itemCount);
+        int itemIndex;
+        /* Build each item code from its id and its category group. */
+        for (itemIndex = 0; itemIndex < SeisanMg->itemCount; itemIndex++) {
+            int type = SeisanMg->itemTypes[itemIndex];
+            if (type != 10)
+                itemCodes[itemIndex] = (unsigned short)SeisanMg->itemIds[itemIndex] + (itemGroups.entries[type] << 16);
         }
-        if (SeisanMg->itemCount == entrySlot) {
+        /* Count into a matching box entry, or take the first empty slot. */
+        for (itemIndex = 0; itemIndex < SeisanMg->itemCount; itemIndex++) {
             entrySlot = 0;
             if (SeisanMg->itemCount > 0) {
-                SeisanItemEntry *empty = SeisanItemBox;
                 do {
-                    if (empty->count == 0) {
-                        int itemCode = itemCodes[itemIndex];
-                        empty->count = 1;
-                        empty->itemId = itemCode;
+                    if (itemCodes[itemIndex] == SeisanItemBox[entrySlot].itemId) {
+                        SeisanItemBox[entrySlot].itemId = itemCodes[itemIndex];
+                        SeisanItemBox[entrySlot].count++;
                         break;
                     }
                     entrySlot++;
-                    empty++;
                 } while (entrySlot < SeisanMg->itemCount);
+            }
+            if (SeisanMg->itemCount == entrySlot) {
+                entrySlot = 0;
+                if (SeisanMg->itemCount > 0) {
+                    SeisanItemEntry *empty = SeisanItemBox;
+                    do {
+                        if (empty->count == 0) {
+                            int itemCode = itemCodes[itemIndex];
+                            empty->count = 1;
+                            empty->itemId = itemCode;
+                            break;
+                        }
+                        entrySlot++;
+                        empty++;
+                    } while (entrySlot < SeisanMg->itemCount);
+                }
             }
         }
     }
-    }
     {
-    int partyIndex;
-    for (partyIndex = 0; partyIndex < 3; partyIndex++) {
-        if (SeisanRewardCharacter(partyIndex) != 0)
-            SeisanWork->partySize++;
-    }
+        int partyIndex;
+        for (partyIndex = 0; partyIndex < 3; partyIndex++) {
+            if (SeisanRewardCharacter(partyIndex) != 0)
+                SeisanWork->partySize++;
+        }
     }
     endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.height << 5, sRender.flipBase << 5);
     memset(&background, 0, sizeof(background));
@@ -1437,14 +1362,15 @@ void SeisanInit(void)
     MenuWorkEndCheck(work);
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 /* JP: ・
  * EN: . */
-const SeisanLabelBytes seisanOrdinalPrefixText[1] = { { "\241\241\241\246" } };
+const SeisanLabelBytes seisanOrdinalPrefixText[1] = {{"\241\241\241\246"}};
 
 /* JP: ×
  * EN: X */
-const SeisanLabelBytes seisanQuantityMarkText[1] = { { "\241\337\241\241" } };
+const SeisanLabelBytes seisanQuantityMarkText[1] = {{"\241\337\241\241"}};
 
 /* Text: \x01S.Pts */
 const char seisanStartPointsText[7] = "\001S.Pts";
@@ -1455,7 +1381,7 @@ const char seisanEndPointsText[7] = "\001E.Pts";
 /* Text: \x01T.Pts */
 const char seisanTotalPointsText[7] = "\001T.Pts";
 
-const SeisanItemCategoryTable seisanItemCategoryTable[1] = { { .entries = { 1, 3, 4, 5 } } };
+const SeisanItemCategoryTable seisanItemCategoryTable[1] = {{.entries = {1, 3, 4, 5}}};
 
 SeisanControlState *SeisanWork = 0;
 

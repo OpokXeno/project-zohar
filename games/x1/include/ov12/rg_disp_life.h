@@ -15,20 +15,20 @@
  * winCount[] their win tallies.
  */
 typedef struct RgDispLife {
-    RgBxx *dispBxx;                  /* +0x00 */
-    RgFont *timeFont;                /* +0x04 */
-    RgBxxPic *primaryBoardPic;       /* +0x08: switched by RgDispLifeSetVsMode */
-    RgBxxPic *secondaryBoardPic;     /* +0x0c */
-    RgBxxPic *agwsNamePic;           /* +0x10 */
-    RgStatus *robots[2];             /* +0x14 */
-    RgGauge *gauge[2];               /* +0x1c */
-    RgBxxPic *lifePic[8];            /* +0x24 */
-    float timer;                     /* +0x44: stored only when not negative */
-    XrgPaint2D *paint;               /* +0x48 */
-    int vsMode;                      /* +0x4c */
-    int winCount[2];                 /* +0x50: clamped to 0..2 by RgDispLifeSetWin */
-    int winnerMask;                  /* +0x58: bit i set when player i won */
-    float elapsedTime;               /* +0x5c: blink phase, wraps past 1.0 */
+    RgBxx *dispBxx;              /* +0x00 */
+    RgFont *timeFont;            /* +0x04 */
+    RgBxxPic *primaryBoardPic;   /* +0x08: switched by RgDispLifeSetVsMode */
+    RgBxxPic *secondaryBoardPic; /* +0x0c */
+    RgBxxPic *agwsNamePic;       /* +0x10 */
+    RgStatus *robots[2];         /* +0x14 */
+    RgGauge *gauge[2];           /* +0x1c */
+    RgBxxPic *lifePic[8];        /* +0x24 */
+    float timer;                 /* +0x44: stored only when not negative */
+    XrgPaint2D *paint;           /* +0x48 */
+    int vsMode;                  /* +0x4c */
+    int winCount[2];             /* +0x50: clamped to 0..2 by RgDispLifeSetWin */
+    int winnerMask;              /* +0x58: bit i set when player i won */
+    float elapsedTime;           /* +0x5c: blink phase, wraps past 1.0 */
 } RgDispLife;
 
 /* Functions and data used by other translation units. */

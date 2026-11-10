@@ -39,14 +39,11 @@ typedef struct RgFont {
 } RgFont;
 
 /* Functions and data used by other translation units. */
-RgFont *CreateRgFont(RgFontGlyph *glyph_table, int glyph_count,
-                     struct RgBxxPic *picture);
+RgFont *CreateRgFont(RgFontGlyph *glyph_table, int glyph_count, struct RgBxxPic *picture);
 void DisposeRgFont(RgFont *pFont);
 void RgFontSetColor(RgFont *pFont, const RgFontColor *color);
 void RgFontSetDefaultColor(RgFont *pFont);
-int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x,
-              int y, int draw);
-int RgFontStr(XrgPaint2D *paint, RgFont *font, const char *text, int x, int y,
-              int right_align);
+int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x, int y, int draw);
+int RgFontStr(XrgPaint2D *paint, RgFont *font, const char *text, int x, int y, int right_align);
 
 #endif /* INCLUDE_OV12_RG_FONT_H */

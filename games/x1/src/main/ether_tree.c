@@ -29,7 +29,6 @@
 #define ETHER_TREE_MODE_CLOSE 3
 #define ETHER_TREE_FADE_MAX 80
 
-
 /* MenuWork.state values the tree reacts to (same as the ether menu's). */
 #define ETHER_TREE_STATE_EQUIP 0x50
 #define ETHER_TREE_STATE_EPTS_LIST 0x70
@@ -144,12 +143,12 @@ typedef struct EtherTreeRightData {
     unsigned char unmodeled_002[0x10 - 0x2];
     AlignedVector4 position; /* +0x10 */
     EtherTreeObjectData *object;
-    short screenX; /* +0x24 */
-    short screenY; /* +0x26 */
-    unsigned int depth; /* +0x28 */
+    short screenX;          /* +0x24 */
+    short screenY;          /* +0x26 */
+    unsigned int depth;     /* +0x28 */
     unsigned char color[4]; /* +0x2c */
     int counter;
-    int height; /* +0x34 */
+    int height;                   /* +0x34 */
     unsigned char borderColor[4]; /* +0x38 */
     unsigned char unmodeled_3c[4];
 } EtherTreeRightData;
@@ -269,15 +268,9 @@ EtherTreeObjectData *EtherTreeObjectP = 0;
 
 EtherTreeSystemData *EtherTreeSystem = 0;
 
-static EtherTreeFirstDataEntry EtherTreeFirstData[7] = {
-    { { 27, 0, 0 }, 0 },
-    { { 17, 0, 0 }, 0 },
-    { { 1, 0, 0 }, 0 },
-    { { 59, 0, 0 }, 0 },
-    { { 72, 0, 0 }, 0 },
-    { { 37, 43, 46 }, 0 },
-    { { 49, 57, 0 }, 0 }
-};
+static EtherTreeFirstDataEntry EtherTreeFirstData[7] = {{{27, 0, 0}, 0}, {{17, 0, 0}, 0}, {{1, 0, 0}, 0},
+                                                        {{59, 0, 0}, 0}, {{72, 0, 0}, 0}, {{37, 43, 46}, 0},
+                                                        {{49, 57, 0}, 0}};
 
 EtherTreeLineData *EtherTreeLine = 0;
 
@@ -287,34 +280,26 @@ struct EtherTreeRightData *EtherTreeRight = 0;
 
 EtherTreeBlackData *EtherTreeBlack = 0;
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const struct EtherTreeColorTable etherTreeLineColorTable __attribute__((aligned(16))) = {
-    { { 0x00, 0x00, 0x00, 0x00 },
-      { 0x40, 0x40, 0x40, 0x60 },
-      { 0x80, 0x80, 0x80, 0x80 },
-      { 0xa0, 0xa0, 0x40, 0x80 } }
-};
+    {{0x00, 0x00, 0x00, 0x00}, {0x40, 0x40, 0x40, 0x60}, {0x80, 0x80, 0x80, 0x80}, {0xa0, 0xa0, 0x40, 0x80}}};
 
 /* Resets the border and fill colours to grey (border alpha 0) and returns the fill colour. */
-static inline unsigned char *subRightPalettePrepare(EtherTreeRightData *record)
-{
+static inline unsigned char *subRightPalettePrepare(EtherTreeRightData *record) {
     record->borderColor[3] = 0;
-    record->borderColor[0] = record->borderColor[1] = record->borderColor[2] =
-        record->color[0] = record->color[1] = record->color[2] = 128;
+    record->borderColor[0] = record->borderColor[1] = record->borderColor[2] = record->color[0] = record->color[1] =
+        record->color[2] = 128;
     return record->color;
 }
 
-static inline EtherTreeObjectData *subLine2ChildAtIndex(
-    unsigned int selectedIndex, EtherTreeObjectData **children)
-{
+static inline EtherTreeObjectData *subLine2ChildAtIndex(unsigned int selectedIndex, EtherTreeObjectData **children) {
     EtherTreeObjectData **selectedChild = children + selectedIndex;
 
     return *selectedChild;
 }
 
-static inline int subLine2SelectForY(EtherTreeLine2Data *line2,
-                                   unsigned int *selection)
-{
+static inline int subLine2SelectForY(EtherTreeLine2Data *line2, unsigned int *selection) {
     return *selection = line2->selectedIndex;
 }
 
@@ -322,27 +307,23 @@ static inline int subLine2SelectForY(EtherTreeLine2Data *line2,
  * Moves line2's second target height to the child and its third segment to the
  * child's position, shifted 28.5 units left, and sets counter to 3.
  */
-static inline void subLine2SettleYAtChild(EtherTreeLine2Data *line2,
-                                         int selectedIndex,
-                                         EtherTreeObjectData **children)
-{
+static inline void subLine2SettleYAtChild(EtherTreeLine2Data *line2, int selectedIndex,
+                                          EtherTreeObjectData **children) {
     EtherTreeObjectData *child = subLine2ChildAtIndex(selectedIndex, children);
 
     line2->to[1].y = child->position.y;
     line2->to[2] = child->position;
-    line2->from[2] =line2->to[2];
+    line2->from[2] = line2->to[2];
     line2->from[2].x -= 28.5f;
     line2->to[2].x -= 28.5f;
     line2->counter = 3;
 }
 
-void EtherTreeObjectGetClear(void)
-{
+void EtherTreeObjectGetClear(void) {
     EtherTreeObjectP = EtherTreeObject;
 }
 
-EtherTreeObjectData *EtherTreeObjectWorkGet(void)
-{
+EtherTreeObjectData *EtherTreeObjectWorkGet(void) {
     EtherTreeObjectData *object = EtherTreeObjectP;
 
     EtherTreeObjectP++;
@@ -353,13 +334,11 @@ EtherTreeObjectData *EtherTreeObjectWorkGet(void)
  * Returns the EtherTreeFirstData entry selected by firstDataIndex (offset
  * 0x02, u16), which is 1-based.
  */
-void *EtherTreeFirstDataGet(void)
-{
+void *EtherTreeFirstDataGet(void) {
     return &EtherTreeFirstData[EtherTreeSystem->firstDataIndex - 1];
 }
 
-EtherTreeObjectData *EtherTreeObjectGet(int id)
-{
+EtherTreeObjectData *EtherTreeObjectGet(int id) {
     int i;
 
     for (i = 0; i < ETHER_TREE_OBJECT_COUNT; i++) {
@@ -369,8 +348,7 @@ EtherTreeObjectData *EtherTreeObjectGet(int id)
     return 0;
 }
 
-void EtherTreeLineColorGet(unsigned char *color, int colorIndex)
-{
+void EtherTreeLineColorGet(unsigned char *color, int colorIndex) {
     struct EtherTreeColorTable colors = etherTreeLineColorTable;
     int i;
 
@@ -387,8 +365,7 @@ void EtherTreeLineColorGet(unsigned char *color, int colorIndex)
  * sub2ParentChildSet also sets each child's parent back to itself; the root
  * built by subParentChildSet leaves its own children's parent unset.
  */
-void sub2ParentChildSet(EtherTreeObjectData *object)
-{
+void sub2ParentChildSet(EtherTreeObjectData *object) {
     int i;
 
     object->childCount = 0;
@@ -411,8 +388,7 @@ void sub2ParentChildSet(EtherTreeObjectData *object)
     }
 }
 
-void subParentChildSet(void)
-{
+void subParentChildSet(void) {
     unsigned char *ids = EtherTreeFirstDataGet();
     EtherTreeObjectData *root = EtherTreeObjectWorkGet();
     int i;
@@ -441,8 +417,7 @@ void subParentChildSet(void)
  * units right of their parent and one unit deeper; each node's y is pushed away
  * from 0 by 36 units per extra leaf below it.
  */
-int subPosSet(EtherTreeObjectData *object)
-{
+int subPosSet(EtherTreeObjectData *object) {
     int total;
     int i;
 
@@ -486,9 +461,9 @@ int subPosSet(EtherTreeObjectData *object)
     }
 
     if (object->position.y < 0.0f)
-        object->position.y -= (float) (total - 1) * 36.0f;
+        object->position.y -= (float)(total - 1) * 36.0f;
     else if (object->position.y > 0.0f)
-        object->position.y += (float) (total - 1) * 36.0f;
+        object->position.y += (float)(total - 1) * 36.0f;
 
     if (EtherTreeSystem->firstDataIndex == 6 && (object->flags & ETHER_TREE_OBJECT_ROOT))
         object->children[2]->position.y += 36.0f;
@@ -497,8 +472,7 @@ int subPosSet(EtherTreeObjectData *object)
 }
 
 /* Makes each position absolute by adding the parent's x and y, recursively. */
-void subPosSet2(EtherTreeObjectData *object, Vector4 *parentPosition)
-{
+void subPosSet2(EtherTreeObjectData *object, Vector4 *parentPosition) {
     AlignedVector4 position;
     int i;
 
@@ -518,8 +492,7 @@ void subPosSet2(EtherTreeObjectData *object, Vector4 *parentPosition)
 }
 
 /* Sets each node with two or three children to the midpoint of its first and last child's y. */
-void subPosSet3(void)
-{
+void subPosSet3(void) {
     float midpointScale = 0.5f;
     EtherTreeObjectData *object = EtherTreeObject;
     int index;
@@ -546,8 +519,7 @@ void subPosSet3(void)
 }
 
 /* Stores in *y the y of the last node reached by following last children. */
-void sub2JoutoYGet(EtherTreeObjectData *object, float *y)
-{
+void sub2JoutoYGet(EtherTreeObjectData *object, float *y) {
     if (object->childCount != 0)
         sub2JoutoYGet(object->children[object->childCount - 1], y);
     else
@@ -558,8 +530,7 @@ void sub2JoutoYGet(EtherTreeObjectData *object, float *y)
  * Lays out the jouto objects in a grid of four columns, starting 72 units below
  * the bottom of the tree, and stores the grid's root in joutoObjects.
  */
-void subJoutoPosSet(void)
-{
+void subJoutoPosSet(void) {
     unsigned short firstDataIndex = EtherTreeSystem->firstDataIndex;
     EtherTreeNodeTransform *node = &EtherTreeSystem->node;
     float baseX = 57.0f;
@@ -595,8 +566,7 @@ void subJoutoPosSet(void)
 }
 
 /* Refreshes an object's set, dimmed and display-type flags from the menu data. Id 0 is skipped. */
-void EtherTreeParaSet(EtherTreeObjectData *object)
-{
+void EtherTreeParaSet(EtherTreeObjectData *object) {
     unsigned short firstDataIndex = EtherTreeSystem->firstDataIndex;
     signed char type;
 
@@ -622,22 +592,15 @@ void EtherTreeParaSet(EtherTreeObjectData *object)
 
     type = MenuEtherTypeGet(object->id);
     switch (type) {
-    case 0:
-        object->displayType = 0;
-        break;
+    case 0: object->displayType = 0; break;
     case 1:
-    case 2:
-        object->displayType = 1;
-        break;
-    default:
-        object->displayType = 2;
-        break;
+    case 2: object->displayType = 1; break;
+    default: object->displayType = 2; break;
     }
 }
 
 /* Collect the active non-root object records into the line table. */
-void EtherTreeLineSet(void)
-{
+void EtherTreeLineSet(void) {
     EtherTreeLineData *line = EtherTreeLine;
     EtherTreeObjectData *object;
     int count;
@@ -660,8 +623,7 @@ void EtherTreeLineSet(void)
  * Points the tree target at the object with the given id. targetNode takes the
  * object's negated x and y; with mode 1, node takes them too.
  */
-void EtherTreeTargetChange(int id, int mode)
-{
+void EtherTreeTargetChange(int id, int mode) {
     EtherTreeObjectData *object = EtherTreeObjectGet(id);
     float nodeX;
     float nodeY;
@@ -682,8 +644,7 @@ void EtherTreeTargetChange(int id, int mode)
     }
 }
 
-void EtherTreeWorkClear(void)
-{
+void EtherTreeWorkClear(void) {
     memset(EtherTreeSystem, 0, ETHER_TREE_SYSTEM_SIZE);
     memset(EtherTreeObject, 0, ETHER_TREE_OBJECT_TABLE_SIZE);
     memset(EtherTreeLine, 0, ETHER_TREE_LINE_TABLE_SIZE);
@@ -697,8 +658,7 @@ void EtherTreeWorkClear(void)
  * the clears, without laying out, when all 16 learned-ether bytes of the
  * character record are zero.
  */
-void EtherTreeObjectSet(int firstDataIndex)
-{
+void EtherTreeObjectSet(int firstDataIndex) {
     EtherTreeCharacterRecord *etherData;
     signed char *zeroRun;
     unsigned char *firstDataIds;
@@ -722,7 +682,7 @@ void EtherTreeObjectSet(int firstDataIndex)
         return;
 
     EtherTreeSystem->flags |= 1;
-    EtherTreeSystem->firstDataIndex = (unsigned short) firstDataIndex;
+    EtherTreeSystem->firstDataIndex = (unsigned short)firstDataIndex;
     EtherTreeObjectGetClear();
     subParentChildSet();
     subPosSet(EtherTreeObject);
@@ -742,12 +702,10 @@ void EtherTreeObjectSet(int firstDataIndex)
  * Moves the centre to (x, y) when the tree is active and every axis in axisMask
  * (bit 0 x, bit 1 y) is not yet at its target. Sets flags bit 1 on success.
  */
-void EtherTreeCenterSet(float x, float y, int axisMask)
-{
+void EtherTreeCenterSet(float x, float y, int axisMask) {
     EtherTreeSystemData *system = EtherTreeSystem;
 
-    if ((system->flags & 1) &&
-        (!(axisMask & 1) || system->center.x != system->targetCenter.x) &&
+    if ((system->flags & 1) && (!(axisMask & 1) || system->center.x != system->targetCenter.x) &&
         (!(axisMask & 2) || system->center.y != system->targetCenter.y)) {
         system->center.x = x;
         system->center.y = y;
@@ -755,15 +713,13 @@ void EtherTreeCenterSet(float x, float y, int axisMask)
     }
 }
 
-void EtherTreeToCenterSet(float targetX, float targetY, int unused)
-{
+void EtherTreeToCenterSet(float targetX, float targetY, int unused) {
     EtherTreeSystem->targetCenter.x = targetX;
     EtherTreeSystem->targetCenter.y = targetY;
 }
 
 /* Move a floating-point position toward its target without crossing it. */
-void subMoveSlide(float *position, float *target, float rate)
-{
+void subMoveSlide(float *position, float *target, float rate) {
     float difference = *position - *target;
 
     if (difference == 0.0f)
@@ -784,8 +740,7 @@ void subMoveSlide(float *position, float *target, float rate)
  * Slides the centre and the node toward their targets at rate 0.4 per call,
  * once the tree is active and the centre has been set (flags bits 0 and 1).
  */
-void EtherTreeCenterMove(void)
-{
+void EtherTreeCenterMove(void) {
     EtherTreeSystemData *system = EtherTreeSystem;
     float *centerX = &system->center.x;
     float *targetCenterX = &system->targetCenter.x;
@@ -807,8 +762,7 @@ void EtherTreeCenterMove(void)
 }
 
 /* Activates right-panel slot index on the object with the given id and resets its colours. */
-void EtherTreeRightSet(int id, int index)
-{
+void EtherTreeRightSet(int id, int index) {
     EtherTreeRightData *record = &EtherTreeRight[index];
     EtherTreeObjectData *object;
     unsigned char initialAlpha;
@@ -834,8 +788,7 @@ void EtherTreeRightSet(int id, int index)
  * requests 1 and 2 are ignored; while closing, requests 3 and 0 are ignored.
  * An idle slot accepts any mode.
  */
-void EtherTreeRightModeChange(int mode, int index)
-{
+void EtherTreeRightModeChange(int mode, int index) {
     EtherTreeRightData *record = &EtherTreeRight[index];
     unsigned char currentMode;
 
@@ -865,8 +818,7 @@ void EtherTreeRightModeChange(int mode, int index)
     }
 }
 
-void EtherTreeRightTargetChange(int id, int index)
-{
+void EtherTreeRightTargetChange(int id, int index) {
     EtherTreeRightData *record = &EtherTreeRight[index];
 
     if (!(EtherTreeSystem->flags & 1))
@@ -877,22 +829,18 @@ void EtherTreeRightTargetChange(int id, int index)
 }
 
 /* Advances one right-panel slot's open/close animation by a frame. */
-void subEtherTreeRightMain(EtherTreeRightData *record)
-{
+void subEtherTreeRightMain(EtherTreeRightData *record) {
     if (EtherTreeSystem->flags & 1) {
         if (record->flags & 1) {
             switch (record->mode) {
-            case 0:
-                break;
+            case 0: break;
             case 1:
                 record->counter += 8;
                 if (record->counter < 48)
                     break;
                 record->mode = 2;
                 /* fall through */
-            case 2:
-                record->counter = 48;
-                break;
+            case 2: record->counter = 48; break;
             case 3:
                 record->counter -= 8;
                 if (record->counter <= 0) {
@@ -906,8 +854,7 @@ void subEtherTreeRightMain(EtherTreeRightData *record)
     }
 }
 
-void EtherTreeRightMain(void)
-{
+void EtherTreeRightMain(void) {
     int i;
 
     if (!(EtherTreeSystem->flags & 1))
@@ -919,8 +866,7 @@ void EtherTreeRightMain(void)
 }
 
 /* Eases the slot toward its object and draws it as a circle at the resulting screen position. */
-void subRightDraw(EtherTreeRightData *record)
-{
+void subRightDraw(EtherTreeRightData *record) {
     EtherTreeSystemData *system = EtherTreeSystem;
     float *positionX = &record->position.x;
     float *positionY = &record->position.y;
@@ -940,11 +886,10 @@ void subRightDraw(EtherTreeRightData *record)
     record->screenX = screenX;
     record->screenY = screenY;
     record->depth = depth;
-    endPrintExtFunc(0, END_PRINT_CMD_CIRCLE,&record->screenX);
+    endPrintExtFunc(0, END_PRINT_CMD_CIRCLE, &record->screenX);
 }
 
-void EtherTreeRightDraw(void)
-{
+void EtherTreeRightDraw(void) {
     int i;
 
     if (!(EtherTreeSystem->flags & 1))
@@ -959,14 +904,12 @@ void EtherTreeRightDraw(void)
     }
 }
 
-void EtherTreeBlackSet(void)
-{
+void EtherTreeBlackSet(void) {
     EtherTreeBlack->counter = (EtherTreeBlack->mode = 0);
 }
 
 /* Requests an animation mode for the black fade, with the rules of EtherTreeRightModeChange. */
-void EtherTreeBlackModeChange(int mode)
-{
+void EtherTreeBlackModeChange(int mode) {
     EtherTreeBlackData *record = EtherTreeBlack;
     unsigned char currentMode;
 
@@ -999,8 +942,7 @@ void EtherTreeBlackModeChange(int mode)
  * Draws the fade as a full-screen ribbon of four corners (512 x 448) at the node
  * depth plus 2, with alpha set to counter and black colour.
  */
-void EtherTreeBlackDraw(void)
-{
+void EtherTreeBlackDraw(void) {
     EtherTreeSystemData *system = EtherTreeSystem;
     EtherTreeBlackData *record = EtherTreeBlack;
     EtherTreeRibbonPoint *points = record->points;
@@ -1035,23 +977,19 @@ void EtherTreeBlackDraw(void)
  * Steps the fade counter: mode 1 counts up by 8 to ETHER_TREE_FADE_MAX and holds
  * there, mode 3 counts down by 8 to 0 and then goes idle.
  */
-void EtherTreeBlackMain(void)
-{
+void EtherTreeBlackMain(void) {
     EtherTreeBlackData *record = EtherTreeBlack;
 
     if (EtherTreeSystem->flags & 1) {
         switch (record->mode) {
-        case 0:
-            break;
+        case 0: break;
         case 1:
             record->counter += 8;
             if (record->counter < ETHER_TREE_FADE_MAX)
                 break;
             record->mode = 2;
             /* fall through */
-        case 2:
-            record->counter = ETHER_TREE_FADE_MAX;
-            break;
+        case 2: record->counter = ETHER_TREE_FADE_MAX; break;
         case 3:
             record->counter -= 8;
             if (record->counter <= 0) {
@@ -1067,8 +1005,7 @@ void EtherTreeBlackMain(void)
  * Makes object id the source of the second line block and stores selectionType.
  * Each child slot's to and from corners take the object's position.
  */
-void EtherTreeLine2Set(int id, int selectionType)
-{
+void EtherTreeLine2Set(int id, int selectionType) {
     EtherTreeLine2Data *record = EtherTreeLine2;
     EtherTreeObjectData *object;
     EtherTreeObjectData *nextObject;
@@ -1078,9 +1015,9 @@ void EtherTreeLine2Set(int id, int selectionType)
         object = EtherTreeObjectGet(id);
         record->object = object;
         for (i = 0; i < object->childCount; i++, object = nextObject) {
-            record->to[i] =object->position;
+            record->to[i] = object->position;
             nextObject = record->object;
-            record->from[i] =record->to[i];
+            record->from[i] = record->to[i];
         }
         record->selectionType = selectionType;
         record->mode = 0;
@@ -1094,8 +1031,7 @@ void EtherTreeLine2Set(int id, int selectionType)
  * and snaps the corners to the object's position. Requests 1 and 2 are ignored
  * while already open; request 3 is ignored while closing or idle.
  */
-void EtherTreeLine2ModeChange(int mode)
-{
+void EtherTreeLine2ModeChange(int mode) {
     EtherTreeLine2Data *record = EtherTreeLine2;
     int i;
 
@@ -1110,8 +1046,8 @@ void EtherTreeLine2ModeChange(int mode)
                 if (record->mode == 1) {
                     record->counter = 0;
                     for (i = 0; i < 3; i++) {
-                        record->to[i] =record->object->position;
-                        record->from[i] =record->to[i];
+                        record->to[i] = record->object->position;
+                        record->from[i] = record->to[i];
                     }
                 }
                 break;
@@ -1120,16 +1056,13 @@ void EtherTreeLine2ModeChange(int mode)
                     break;
                 record->mode = mode;
                 break;
-            case 0:
-                record->mode = mode;
-                break;
+            case 0: record->mode = mode; break;
             }
         }
     }
 }
 
-void EtherTreeLine2SelectChange(int index)
-{
+void EtherTreeLine2SelectChange(int index) {
     EtherTreeLine2Data *record = EtherTreeLine2;
 
     if (EtherTreeSystem->flags & 1) {
@@ -1143,8 +1076,7 @@ void EtherTreeLine2SelectChange(int index)
     }
 }
 
-static inline float *line2EndpointY(EtherTreeLine2Data *line2, unsigned int index)
-{
+static inline float *line2EndpointY(EtherTreeLine2Data *line2, unsigned int index) {
     return &line2->to[index].y;
 }
 
@@ -1154,8 +1086,7 @@ static inline float *line2EndpointY(EtherTreeLine2Data *line2, unsigned int inde
  * and scaled by the node scale; both vertices sit at the node z minus 1. Both
  * vertices of a pair take line colour 3 before the pair goes to endPrintExtFunc.
  */
-void subLine2_DrawType_1(EtherTreeLine2Data *line2)
-{
+void subLine2_DrawType_1(EtherTreeLine2Data *line2) {
     float *node = &EtherTreeSystem->node.x;
     float *center = &EtherTreeSystem->center.x;
     float *corner = &line2->to[0].y;
@@ -1178,8 +1109,7 @@ void subLine2_DrawType_1(EtherTreeLine2Data *line2)
     } while (index < 3);
 }
 
-void EtherTreeLine2Draw(void)
-{
+void EtherTreeLine2Draw(void) {
     EtherTreeLine2Data *line2 = EtherTreeLine2;
 
     if (!(EtherTreeSystem->flags & 1))
@@ -1194,8 +1124,7 @@ void EtherTreeLine2Draw(void)
  * One open step for a line2 with a single child: moves to[0].x right by 4 per
  * call and returns 1 once it reaches the child's x.
  */
-int subLine2_OpenType_0(EtherTreeLine2Data *line2)
-{
+int subLine2_OpenType_0(EtherTreeLine2Data *line2) {
     unsigned char counter = line2->counter;
     EtherTreeObjectData *object = line2->object;
     EtherTreeObjectData *firstChild;
@@ -1203,7 +1132,7 @@ int subLine2_OpenType_0(EtherTreeLine2Data *line2)
     switch (counter) {
     case 0:
         line2->to[0] = object->position;
-        line2->from[0] =line2->to[0];
+        line2->from[0] = line2->to[0];
         line2->counter = 1;
         /* fall through */
     case 1:
@@ -1215,8 +1144,7 @@ int subLine2_OpenType_0(EtherTreeLine2Data *line2)
         line2->to[0].x = firstChild->position.x;
         return 1;
 
-    default:
-        return 0;
+    default: return 0;
     }
 }
 
@@ -1224,8 +1152,7 @@ int subLine2_OpenType_0(EtherTreeLine2Data *line2)
  * One open step for a line2 with two or three children. Returns 1 once the
  * last segment reaches the selected child, and 0 while the step is still running.
  */
-int subLine2_OpenType_1(EtherTreeLine2Data *line2)
-{
+int subLine2_OpenType_1(EtherTreeLine2Data *line2) {
     EtherTreeObjectData *object = line2->object;
     EtherTreeObjectData **children;
     EtherTreeObjectData *child;
@@ -1236,7 +1163,7 @@ int subLine2_OpenType_1(EtherTreeLine2Data *line2)
     case 0:
         line2->counter = 1;
         line2->to[0] = object->position;
-        line2->from[0] =line2->to[0];
+        line2->from[0] = line2->to[0];
         /* fall through */
     case 1:
         line2->to[0].x += 4.0f;
@@ -1245,7 +1172,7 @@ int subLine2_OpenType_1(EtherTreeLine2Data *line2)
             return 0;
         line2->to[0].x = cornerX;
         line2->to[1] = object->position;
-        line2->from[1] =line2->to[1];
+        line2->from[1] = line2->to[1];
         line2->from[1].x += 28.5f;
         line2->to[1].x += 28.5f;
         line2->counter = 2;
@@ -1278,8 +1205,7 @@ int subLine2_OpenType_1(EtherTreeLine2Data *line2)
         selectedIndex = line2->selectedIndex;
         children = object->children;
         break;
-    default:
-        goto pending;
+    default: goto pending;
     }
     child = subLine2ChildAtIndex(selectedIndex, children);
     line2->to[2].x += 4.0f;
@@ -1292,8 +1218,7 @@ pending:
 }
 
 /* Advances the second line block's open and close state machine by one frame. */
-void EtherTreeLine2Main(void)
-{
+void EtherTreeLine2Main(void) {
     EtherTreeLine2Data *record = EtherTreeLine2;
     unsigned char flags;
     unsigned char mode;
@@ -1304,14 +1229,11 @@ void EtherTreeLine2Main(void)
         if (flags & 1) {
             mode = record->mode;
             switch (mode) {
-            case 0:
-                break;
+            case 0: break;
             case 1:
                 childCount = record->object->childCount;
                 switch (childCount) {
-                case 0:
-                    record->mode = 2;
-                    break;
+                case 0: record->mode = 2; break;
                 case 1:
                     if (!subLine2_OpenType_0(record))
                         break;
@@ -1321,13 +1243,10 @@ void EtherTreeLine2Main(void)
                     if (subLine2_OpenType_1(record))
                         record->mode = 2;
                     break;
-                default:
-                    record->mode = 2;
-                    break;
+                default: record->mode = 2; break;
                 }
                 break;
-            case 2:
-                break;
+            case 2: break;
             case 3:
                 record->mode = 0;
                 record->flags = flags & ~1;
@@ -1338,8 +1257,7 @@ void EtherTreeLine2Main(void)
 }
 
 /* Pulses the lamp brightness between 0 and 128, then draws the lamp beside the object's sprite. */
-void sub2ObjectLampDraw(EtherTreeObjectData *object)
-{
+void sub2ObjectLampDraw(EtherTreeObjectData *object) {
     EtherTreeSprite *lamp = &object->lamp;
     EtherTreeNodeTransform *node = &EtherTreeSystem->node;
     float sizeScale;
@@ -1369,15 +1287,14 @@ void sub2ObjectLampDraw(EtherTreeObjectData *object)
     object->lamp.depth = object->sprite.depth + 1;
     lamp->x = (originX + positionScale * 27.0f) - 2.0f;
     object->lamp.y = (object->sprite.y + positionScale) - 3.0f;
-    endPrintExtFunc(0, END_PRINT_CMD_SPRITE,lamp);
+    endPrintExtFunc(0, END_PRINT_CMD_SPRITE, lamp);
 }
 
 /*
  * Draws every object flagged 0x08: its sprite is placed from the node and centre,
  * dimmed when flagged 0x10, and its lamp is drawn when flagged 0x02.
  */
-void EtherTreeObjectDraw(void)
-{
+void EtherTreeObjectDraw(void) {
     EtherTreeObjectData *objects = EtherTreeObject;
     EtherTreeObjectData *object;
     EtherTreeSprite *sprite;
@@ -1396,7 +1313,7 @@ void EtherTreeObjectDraw(void)
             EtherTreeNodeTransform *node = &system->node;
             EtherTreeCoordinates *center = &system->center;
             float translatedX = objectPosition->x + node->x;
-            const unsigned short uvs[3] = { 0x1200, 0x1201, 0x1202 };
+            const unsigned short uvs[3] = {0x1200, 0x1201, 0x1202};
             Vector4 position;
 
             position.x = ((translatedX + center->x) - 19.0f) * node->scale;
@@ -1418,7 +1335,7 @@ void EtherTreeObjectDraw(void)
                     objects[i].sprite.color[2] = (unsigned int)(object->sprite.color[2] * fade);
                 }
             }
-            endPrintExtFunc(0, END_PRINT_CMD_SPRITE,&objects[i].sprite.x);
+            endPrintExtFunc(0, END_PRINT_CMD_SPRITE, &objects[i].sprite.x);
             if (object->flags & 2)
                 sub2ObjectLampDraw(&objects[i]);
         }
@@ -1431,12 +1348,11 @@ void EtherTreeObjectDraw(void)
  * count depends on the object's child count: none for 0, one for 1, five for 2
  * and six for 3.
  */
-void subTreeLineDraw(EtherTreeLineData *line, const int *colorIndices)
-{
+void subTreeLineDraw(EtherTreeLineData *line, const int *colorIndices) {
     EtherTreeSystemData *system = EtherTreeSystem;
     EtherTreeCoordinates *center = &system->center;
     EtherTreeNodeTransform *node = &system->node;
-    int segmentsByChildCount[4] = { 0, 1, 5, 6 };
+    int segmentsByChildCount[4] = {0, 1, 5, 6};
     int segmentIndex = 0;
 
     if (segmentsByChildCount[line->object->childCount] > 0) {
@@ -1459,13 +1375,10 @@ void subTreeLineDraw(EtherTreeLineData *line, const int *colorIndices)
 }
 
 /* Draw handler for line type 0, which draws nothing. */
-void subTreeLineDraw_type_0(void)
-{
-}
+void subTreeLineDraw_type_0(void) {}
 
 /* Draw handler for a one-child line: object to its child, coloured by the child's active flag. */
-void subTreeLineDraw_type_1(void *context)
-{
+void subTreeLineDraw_type_1(void *context) {
     EtherTreeLineGeometry *line = context;
     EtherTreeObjectData *object = line->object;
     EtherTreeObjectData *child = object->children[0];
@@ -1482,8 +1395,7 @@ void subTreeLineDraw_type_1(void *context)
  * then a vertical junction and a horizontal branch to each child. Colours follow
  * each child's active flag.
  */
-void subTreeLineDraw_type_2(void *context)
-{
+void subTreeLineDraw_type_2(void *context) {
     EtherTreeLineGeometry *line = context;
     EtherTreeObjectData *object = line->object;
     int colorIndices[5];
@@ -1524,12 +1436,10 @@ void subTreeLineDraw_type_2(void *context)
         int verticalSegment = childCount * 2 + 1;
         float junctionX;
 
-        line->segments[verticalSegment].from =
-            line->segments[verticalSegment].to = line->segments[0].to;
+        line->segments[verticalSegment].from = line->segments[verticalSegment].to = line->segments[0].to;
         junctionX = line->segments[verticalSegment].to.x;
         line->segments[verticalSegment].to.y = child->position.y;
-        line->segments[verticalSegment + 1].from =
-            line->segments[verticalSegment + 1].to = child->position;
+        line->segments[verticalSegment + 1].from = line->segments[verticalSegment + 1].to = child->position;
         line->segments[verticalSegment + 1].from.x = junctionX;
         geometryChild++;
     }
@@ -1540,8 +1450,7 @@ void subTreeLineDraw_type_2(void *context)
  * Draws the branching line for an object with three children: the stub and two
  * branches reach children 0 and 2, and a straight segment reaches child 1.
  */
-void subTreeLineDraw_type_3(void *context)
-{
+void subTreeLineDraw_type_3(void *context) {
     EtherTreeLineGeometry *line = context;
     EtherTreeObjectData *object;
     int colorIndices[7];
@@ -1584,12 +1493,10 @@ void subTreeLineDraw_type_3(void *context)
         int verticalSegment = childCount * 2 + 1;
         float branchX;
 
-        line->segments[verticalSegment].from =
-            line->segments[verticalSegment].to = line->segments[0].to;
+        line->segments[verticalSegment].from = line->segments[verticalSegment].to = line->segments[0].to;
         branchX = line->segments[verticalSegment].to.x;
         line->segments[verticalSegment].to.y = child->position.y;
-        line->segments[verticalSegment + 1].from =
-            line->segments[verticalSegment + 1].to = child->position;
+        line->segments[verticalSegment + 1].from = line->segments[verticalSegment + 1].to = child->position;
         line->segments[verticalSegment + 1].from.x = branchX;
     }
 
@@ -1601,8 +1508,7 @@ void subTreeLineDraw_type_3(void *context)
 }
 
 /* Draws each line record that has an object, through the handler for its child count. */
-void EtherTreeLineDraw(void)
-{
+void EtherTreeLineDraw(void) {
     EtherTreeLineData *records = EtherTreeLine;
     EtherTreeLineDrawMethods methods = lineDrawHandlers;
     int remaining = 15;
@@ -1616,8 +1522,7 @@ void EtherTreeLineDraw(void)
 }
 
 /* Draws the cursor sprite on the target object, scaled by the node. */
-void EtherTreeCursolDraw(void)
-{
+void EtherTreeCursolDraw(void) {
     EtherTreeSystemData *system = EtherTreeSystem;
     EtherTreeSprite *cursor = &system->cursor;
     EtherTreeObjectData *target = system->targetObject;
@@ -1636,15 +1541,14 @@ void EtherTreeCursolDraw(void)
     cursor->x = cursor->x * node->scale;
     cursor->y = cursor->y * node->scale;
     cursor->depth = (unsigned int)(node->z + 2.0f);
-    endPrintExtFunc(0, END_PRINT_CMD_SPRITE,cursor);
+    endPrintExtFunc(0, END_PRINT_CMD_SPRITE, cursor);
 }
 
 /*
  * Draws the whole tree when it is active: stores the window texture address,
  * draws the objects, lines, cursor and panels, then reloads the font texture.
  */
-void EtherTreeDraw(void)
-{
+void EtherTreeDraw(void) {
     if (!(EtherTreeSystem->flags & 1))
         return;
 
@@ -1663,21 +1567,20 @@ void EtherTreeDraw(void)
  * Carves the tree's tables out of the arena at arenaBase, aligned to 16 bytes,
  * clears them and returns the first address past them.
  */
-unsigned char *EtherTreeInit(int arenaBase)
-{
+unsigned char *EtherTreeInit(int arenaBase) {
     unsigned char *addr = (unsigned char *)((arenaBase + 0xf) & ~0xf);
 
-    EtherTreeSystem = (EtherTreeSystemData *) addr;
+    EtherTreeSystem = (EtherTreeSystemData *)addr;
     addr += ETHER_TREE_SYSTEM_SIZE;
-    EtherTreeObject = (EtherTreeObjectData *) addr;
+    EtherTreeObject = (EtherTreeObjectData *)addr;
     addr += ETHER_TREE_OBJECT_TABLE_SIZE;
-    EtherTreeLine = (EtherTreeLineData *) addr;
+    EtherTreeLine = (EtherTreeLineData *)addr;
     addr += ETHER_TREE_LINE_TABLE_SIZE;
-    EtherTreeLine2 = (EtherTreeLine2Data *) addr;
+    EtherTreeLine2 = (EtherTreeLine2Data *)addr;
     addr += ETHER_TREE_LINE2_TABLE_SIZE;
-    EtherTreeRight = (EtherTreeRightData *) addr;
+    EtherTreeRight = (EtherTreeRightData *)addr;
     addr += ETHER_TREE_RIGHT_TABLE_SIZE;
-    EtherTreeBlack = (EtherTreeBlackData *) addr;
+    EtherTreeBlack = (EtherTreeBlackData *)addr;
     addr += ETHER_TREE_BLACK_SIZE;
     EtherTreeWorkClear();
     EtherTreeBlackSet();
@@ -1685,9 +1588,8 @@ unsigned char *EtherTreeInit(int arenaBase)
 }
 
 /* Non-zero for ether indices 13 to 16. */
-static int RoboEtherCheck(int etherIndex)
-{
-    return (unsigned int) (etherIndex - 13) < 4U;
+static int RoboEtherCheck(int etherIndex) {
+    return (unsigned int)(etherIndex - 13) < 4U;
 }
 
 /*
@@ -1695,15 +1597,13 @@ static int RoboEtherCheck(int etherIndex)
  * and transfer steps, then runs the centre, line, right-panel and fade
  * animations and draws the tree.
  */
-void EtherTreeMain(void)
-{
+void EtherTreeMain(void) {
     unsigned char *modeFlag = &EtherTreeSystem->unmodeled_01;
 
     switch (MenuWork.state) {
     /* Equip opens the tree panels on enter; the ether list closes them. */
     case ETHER_TREE_STATE_EQUIP:
-    case ETHER_TREE_STATE_EPTS_LIST:
-    {
+    case ETHER_TREE_STATE_EPTS_LIST: {
         if (MenuWork.flags & MENU_FLAG_ENTER) {
             int centerYPixels = 224;
             float centerY = centerYPixels;
@@ -1716,11 +1616,11 @@ void EtherTreeMain(void)
             if (MenuWork.state == ETHER_TREE_STATE_EQUIP) {
                 EtherTreeBlackModeChange(ETHER_TREE_MODE_OPEN);
                 EtherTreeRightSet(MenuWork.etherId, 0);
-                EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN,0);
+                EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN, 0);
             } else {
                 EtherTreeBlackModeChange(ETHER_TREE_MODE_CLOSE);
-                EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE,0);
-                EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE,1);
+                EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE, 0);
+                EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE, 1);
             }
         }
         {
@@ -1749,9 +1649,9 @@ void EtherTreeMain(void)
             EtherTreeLine2Set(MenuWork.etherId, 0);
             EtherTreeLine2SelectChange(MenuWork.slotCursor);
             EtherTreeRightSet(MenuWork.etherId, 0);
-            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN,0);
+            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN, 0);
             EtherTreeRightSet(MenuWork.slotEther, 1);
-            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN,1);
+            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN, 1);
             EtherTreeBlackModeChange(ETHER_TREE_MODE_OPEN);
         }
         EtherTreeLine2SelectChange(MenuWork.slotCursor);
@@ -1767,8 +1667,8 @@ void EtherTreeMain(void)
         if (MenuWork.flags & MENU_FLAG_ENTER) {
             *modeFlag |= 1;
             EtherTreeBlackModeChange(ETHER_TREE_MODE_CLOSE);
-            EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE,0);
-            EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE,1);
+            EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE, 0);
+            EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE, 1);
             EtherTreeLine2ModeChange(ETHER_TREE_MODE_CLOSE);
             if (MenuWork.state == ETHER_TREE_STATE_EVOLVE_DONE) {
                 int i;
@@ -1789,7 +1689,7 @@ void EtherTreeMain(void)
             }
             EtherTreeBlackModeChange(ETHER_TREE_MODE_OPEN);
             EtherTreeRightSet(MenuWork.etherId, 0);
-            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN,0);
+            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN, 0);
         }
         break;
     /* Calls func_A194E0, rebuilds the target character's tree, then clears the ether's bit in its learnedEther. */
@@ -1807,26 +1707,24 @@ void EtherTreeMain(void)
             if (bitIndex < 0)
                 byteIndex = MenuWork.etherId + 6;
             byteIndex >>= 3;
-            character->learnedEther[byteIndex] &=
-                (unsigned char)~(1U << (bitIndex - byteIndex * 8));
+            character->learnedEther[byteIndex] &= (unsigned char)~(1U << (bitIndex - byteIndex * 8));
             EtherTreeCenterSet(768.0f, 224.0f, 0);
             EtherTreeToCenterSet(384.0f, 224.0f, 0);
             EtherTreeTargetChange(MenuWork.etherId, 1);
             EtherTreeRightSet(MenuWork.etherId, 0);
-            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN,0);
+            EtherTreeRightModeChange(ETHER_TREE_MODE_OPEN, 0);
         }
         break;
     case ETHER_TREE_STATE_TRANSFER_DONE:
         if (MenuWork.flags & MENU_FLAG_ENTER) {
             EtherTreeBlackModeChange(ETHER_TREE_MODE_CLOSE);
-            EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE,0);
+            EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE, 0);
         }
         break;
-    case ETHER_TREE_STATE_EVOLVE_CONFIRM:
-        break;
+    case ETHER_TREE_STATE_EVOLVE_CONFIRM: break;
     default:
-        EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE,0);
-        EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE,1);
+        EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE, 0);
+        EtherTreeRightModeChange(ETHER_TREE_MODE_CLOSE, 1);
         EtherTreeBlackModeChange(ETHER_TREE_MODE_CLOSE);
         EtherTreeToCenterSet(768.0f, 224.0f, 0);
         break;
@@ -1839,5 +1737,8 @@ void EtherTreeMain(void)
     EtherTreeDraw();
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const EtherTreeLineDrawMethods lineDrawHandlers = { { (void (*)(EtherTreeLineData *))subTreeLineDraw_type_0, (void (*)(EtherTreeLineData *))subTreeLineDraw_type_1, (void (*)(EtherTreeLineData *))subTreeLineDraw_type_2, (void (*)(EtherTreeLineData *))subTreeLineDraw_type_3 } };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const EtherTreeLineDrawMethods lineDrawHandlers = {
+    {(void (*)(EtherTreeLineData *))subTreeLineDraw_type_0, (void (*)(EtherTreeLineData *))subTreeLineDraw_type_1,
+     (void (*)(EtherTreeLineData *))subTreeLineDraw_type_2, (void (*)(EtherTreeLineData *))subTreeLineDraw_type_3}};

@@ -124,42 +124,37 @@ extern HddInstallCBParam *HddInstallCBparam;
 extern char pfs1RootPath[];
 extern char currentDirEntryName[];
 extern char parentDirEntryName[];
-static unsigned char tbl_1_004A8AE0[] ;
+static unsigned char tbl_1_004A8AE0[];
 
 extern int strcmp(const char *left, const char *right);
 
 /* EUC-JP warning text: the HDD application data cannot be read, so loading
  * continues from the DVD. The embedded font controls and line breaks are kept
  * as they are in the data. */
-/* JP: ハードディスクドライブにあるゼノサーガの\n\nアプリケーションデータが読み込めません。\n\nこれ以降はＤＶＤから読み込みを行います。\n\n\n\n○ボタン：続行
- * EN: Cannot load the Xenosaga\n\napplication data on the hard disk drive.\n\nData will be loaded from the DVD from now on.\n\n\n\nCircle button: Continue */
-const char hddLoadErrorText[] =
-    "\x0b\x0e\x01\x01\x00\x00\x00\x0d\x03\xa5\xcf\xa1\xbc\xa5\xc9\xa5\xc7\xa5\xa3\xa5"
-    "\xb9\xa5\xaf\xa5\xc9\xa5\xe9\xa5\xa4\xa5\xd6\xa4\xcb\xa4\xa2\xa4\xeb\xa5\xbc\xa5"
-    "\xce\xa5\xb5\xa1\xbc\xa5\xac\xa4\xce\x0a\x0a\xa5\xa2\xa5\xd7\xa5\xea\xa5\xb1\xa1"
-    "\xbc\xa5\xb7\xa5\xe7\xa5\xf3\xa5\xc7\xa1\xbc\xa5\xbf\xa4\xac\xc6\xc9\xa4\xdf\xb9"
-    "\xfe\xa4\xe1\xa4\xde\xa4\xbb\xa4\xf3\xa1\xa3\x0a\x0a\xa4\xb3\xa4\xec\xb0\xca\xb9"
-    "\xdf\xa4\xcf\xa3\xc4\xa3\xd6\xa3\xc4\xa4\xab\xa4\xe9\xc6\xc9\xa4\xdf\xb9\xfe\xa4"
-    "\xdf\xa4\xf2\xb9\xd4\xa4\xa4\xa4\xde\xa4\xb9\xa1\xa3\x0a\x0a\x0a\x0a\x0c\x80\x20"
-    "\x20\xa1\xfb\x0c\x80\x80\x80\xa5\xdc\xa5\xbf\xa5\xf3\xa1\xa7\xc2\xb3\xb9\xd4";
+/* JP:
+ * ハードディスクドライブにあるゼノサーガの\n\nアプリケーションデータが読み込めません。\n\nこれ以降はＤＶＤから読み込みを行います。\n\n\n\n○ボタン：続行
+ * EN: Cannot load the Xenosaga\n\napplication data on the hard disk drive.\n\nData will be loaded from the DVD from now
+ * on.\n\n\n\nCircle button: Continue */
+const char hddLoadErrorText[] = "\x0b\x0e\x01\x01\x00\x00\x00\x0d\x03\xa5\xcf\xa1\xbc\xa5\xc9\xa5\xc7\xa5\xa3\xa5"
+                                "\xb9\xa5\xaf\xa5\xc9\xa5\xe9\xa5\xa4\xa5\xd6\xa4\xcb\xa4\xa2\xa4\xeb\xa5\xbc\xa5"
+                                "\xce\xa5\xb5\xa1\xbc\xa5\xac\xa4\xce\x0a\x0a\xa5\xa2\xa5\xd7\xa5\xea\xa5\xb1\xa1"
+                                "\xbc\xa5\xb7\xa5\xe7\xa5\xf3\xa5\xc7\xa1\xbc\xa5\xbf\xa4\xac\xc6\xc9\xa4\xdf\xb9"
+                                "\xfe\xa4\xe1\xa4\xde\xa4\xbb\xa4\xf3\xa1\xa3\x0a\x0a\xa4\xb3\xa4\xec\xb0\xca\xb9"
+                                "\xdf\xa4\xcf\xa3\xc4\xa3\xd6\xa3\xc4\xa4\xab\xa4\xe9\xc6\xc9\xa4\xdf\xb9\xfe\xa4"
+                                "\xdf\xa4\xf2\xb9\xd4\xa4\xa4\xa4\xde\xa4\xb9\xa1\xa3\x0a\x0a\x0a\x0a\x0c\x80\x20"
+                                "\x20\xa1\xfb\x0c\x80\x80\x80\xa5\xdc\xa5\xbf\xa5\xf3\xa1\xa7\xc2\xb3\xb9\xd4";
 
 static HddErrorPacket TestEnv_0_004A8A80[1];
 
 static char dvdname_2[12];
 
 static char partitionname[] = {
-    'h' ^ 0x80, 'd' ^ 0x80, 'd' ^ 0x80, '0' ^ 0x80, ':' ^ 0x80,
-    'P' ^ 0x80, 'P' ^ 0x80, '.' ^ 0x80, 'S' ^ 0x80, 'L' ^ 0x80,
-    'P' ^ 0x80, 'S' ^ 0x80, '-' ^ 0x80, '2' ^ 0x80, '9' ^ 0x80,
-    '0' ^ 0x80, '0' ^ 0x80, '2' ^ 0x80, '.' ^ 0x80, 'X' ^ 0x80,
-    'E' ^ 0x80, 'N' ^ 0x80, 'O' ^ 0x80, 'S' ^ 0x80, 'A' ^ 0x80,
-    'G' ^ 0x80, 'A' ^ 0x80, '1' ^ 0x80, '.' ^ 0x80, 'D' ^ 0x80,
-    'I' ^ 0x80, 'S' ^ 0x80, 'C' ^ 0x80, '1' ^ 0x80, ',' ^ 0x80,
-    'x' ^ 0x80, 'e' ^ 0x80, 'n' ^ 0x80, 'o' ^ 0x80, '1' ^ 0x80,
-    'd' ^ 0x80, '1' ^ 0x80, ',' ^ 0x80, 'x' ^ 0x80, 'e' ^ 0x80,
-    'n' ^ 0x80, 'o' ^ 0x80, '1' ^ 0x80, 'd' ^ 0x80, '1' ^ 0x80,
-    0
-};
+    'h' ^ 0x80, 'd' ^ 0x80, 'd' ^ 0x80, '0' ^ 0x80, ':' ^ 0x80, 'P' ^ 0x80, 'P' ^ 0x80, '.' ^ 0x80, 'S' ^ 0x80,
+    'L' ^ 0x80, 'P' ^ 0x80, 'S' ^ 0x80, '-' ^ 0x80, '2' ^ 0x80, '9' ^ 0x80, '0' ^ 0x80, '0' ^ 0x80, '2' ^ 0x80,
+    '.' ^ 0x80, 'X' ^ 0x80, 'E' ^ 0x80, 'N' ^ 0x80, 'O' ^ 0x80, 'S' ^ 0x80, 'A' ^ 0x80, 'G' ^ 0x80, 'A' ^ 0x80,
+    '1' ^ 0x80, '.' ^ 0x80, 'D' ^ 0x80, 'I' ^ 0x80, 'S' ^ 0x80, 'C' ^ 0x80, '1' ^ 0x80, ',' ^ 0x80, 'x' ^ 0x80,
+    'e' ^ 0x80, 'n' ^ 0x80, 'o' ^ 0x80, '1' ^ 0x80, 'd' ^ 0x80, '1' ^ 0x80, ',' ^ 0x80, 'x' ^ 0x80, 'e' ^ 0x80,
+    'n' ^ 0x80, 'o' ^ 0x80, '1' ^ 0x80, 'd' ^ 0x80, '1' ^ 0x80, 0};
 
 static char hddname[] = "pfs0:/xenosaga.00";
 
@@ -172,7 +167,10 @@ static char yoursaves[] = "pfs1:/Your Saves";
 /* VIF DIRECT hands five quadwords to GIF. The GIF tag selects one A+D
  * register write, one RGBAQ value and two XYZ2 corner records. */
 static HddErrorPacket TestEnv_0_004A8A80[1] = {{
-    0, 0, 0, 0x50000005,
+    0,
+    0,
+    0,
+    0x50000005,
     {0x00008001, 0x40034000, 0x551e},
     {0x30000, 0x47},
     {0, 0x40, 0, 0x80},
@@ -182,7 +180,7 @@ static HddErrorPacket TestEnv_0_004A8A80[1] = {{
     },
 }};
 
-static unsigned char tbl_1_004A8AE0[] = { 14, 9, 13, 15 };
+static unsigned char tbl_1_004A8AE0[] = {14, 9, 13, 15};
 
 static char dvdname_2[12] = "xenosaga.00";
 
@@ -198,8 +196,7 @@ char parentDirEntryName[8] = "..";
 
 static u8 HddActive;
 
-static int xglHddDummyCB(int event, int value)
-{
+static int xglHddDummyCB(int event, int value) {
     return 0;
 }
 
@@ -207,8 +204,7 @@ static int xglHddDummyCB(int event, int value)
  * Polls the HDD device status and flushes it. Returns 0 when ready, HDD_RESET_REQUIRED
  * or HDD_NOT_READY, or another negative status.
  */
-static int xglHddCheckCore(void)
-{
+static int xglHddCheckCore(void) {
     long status;
     int expectedStatus;
     int result;
@@ -241,8 +237,7 @@ static int xglHddCheckCore(void)
 }
 
 /* Runs xglHddCheckCore. A required reset starts activation 0x103 and reports HDD_NOT_READY. */
-int xglHddCheck2(void)
-{
+int xglHddCheck2(void) {
     int result = xglHddCheckCore();
 
     if (result == HDD_RESET_REQUIRED) {
@@ -256,8 +251,7 @@ int xglHddCheck2(void)
  * Checks the HDD. A state of 3 shows the error screen first, and a required reset
  * shows it and reactivates the HDD.
  */
-int xglHddCheck(void)
-{
+int xglHddCheck(void) {
     int result;
 
     if (HddActive == 3) {
@@ -277,8 +271,7 @@ int xglHddCheck(void)
 }
 
 /* Shows the HDD load error text, and returns once Circle is pressed after the wait frames. */
-void xglHddErrorScreen(void)
-{
+void xglHddErrorScreen(void) {
     int waitFrames = HDD_ERROR_WAIT_FRAMES;
 
     sRender.errorScreenActive = 1;
@@ -300,8 +293,7 @@ void xglHddErrorScreen(void)
  * Checks the HDD and mounts the common area read-only. Returns 0 on success (a busy
  * mount counts), or -1 on failure.
  */
-int xglHddMcLoadMount(void)
-{
+int xglHddMcLoadMount(void) {
     int result;
 
     if (xglHddCheck2() != 0)
@@ -313,15 +305,13 @@ int xglHddMcLoadMount(void)
     return 0;
 }
 
-int xglHddMcUmount(void)
-{
+int xglHddMcUmount(void) {
     int result = sceUmount(hdd_mc_path);
     return result < 0 ? -2 : 0;
 }
 
 /* Writes the save-area path and the save path for card and slot to destination. Returns the end of the string. */
-static char *make_fullpath(char *destination, int card, int slot)
-{
+static char *make_fullpath(char *destination, int card, int slot) {
     const char *source = yoursaves;
 
     while ((*destination = *source) != 0) {
@@ -342,8 +332,7 @@ static char *make_fullpath(char *destination, int card, int slot)
  * With card < 0, marks each matching save in found[], stores the newest slot in found[100]
  * and returns the number of matches.
  */
-int xglHddMcExist(struct HddExistRequest *request)
-{
+int xglHddMcExist(struct HddExistRequest *request) {
     char filePath[HDD_PATH_MAX];
     char name[HDD_PATH_MAX];
     struct HddDirectoryEntry entry;
@@ -438,8 +427,7 @@ int xglHddMcExist(struct HddExistRequest *request)
  * Reads request->size bytes of the save file for request->card into request->data.
  * Returns 0, 1 when the file does not exist, or an HDD_LOAD_ERR_* code.
  */
-int xglHddMcLoadCore(void *save)
-{
+int xglHddMcLoadCore(void *save) {
     struct HddLoadRequest *request = save;
     char path[HDD_PATH_MAX];
     int descriptor;
@@ -460,8 +448,7 @@ int xglHddMcLoadCore(void *save)
 }
 
 /* Mounts the common area, loads the save with xglHddMcLoadCore and unmounts. Returns the first failure. */
-int xglHddMcLoad(void *save)
-{
+int xglHddMcLoad(void *save) {
     int result;
 
     result = xglHddMcLoadMount();
@@ -474,8 +461,7 @@ int xglHddMcLoad(void *save)
 }
 
 /* Counts the save folders in the root. Returns 1 while the count is below HDD_MAX_FOLDERS, or a negative error. */
-static int Judge_MakeNewFolder(void)
-{
+static int Judge_MakeNewFolder(void) {
     struct HddDirectoryEntry entry;
     int directoryCount;
     int entriesRead;
@@ -496,10 +482,8 @@ static int Judge_MakeNewFolder(void)
             break;
 
         entryName = entry.name;
-        if (strcmp(entryName, currentDirEntryName) != 0 &&
-            strcmp(entryName, parentDirEntryName) != 0 &&
-            (entry.stat.mode & 0xF000) == 0x1000 &&
-            entry.stat.privateData[0] == 0xFFFF &&
+        if (strcmp(entryName, currentDirEntryName) != 0 && strcmp(entryName, parentDirEntryName) != 0 &&
+            (entry.stat.mode & 0xF000) == 0x1000 && entry.stat.privateData[0] == 0xFFFF &&
             entry.stat.privateData[1] == 0xFFFF) {
             directoryCount++;
             if (directoryCount >= HDD_MAX_FOLDERS)
@@ -516,9 +500,9 @@ static int Judge_MakeNewFolder(void)
     return directoryCount < HDD_MAX_FOLDERS;
 }
 
-/* Counts the save files in the directory, skipping folders and other entries. Returns 1 while the count is below HDD_FOLDER_ENTRY_LIMIT. */
-int Judge_MakeNewSavedata(int descriptor, int card)
-{
+/* Counts the save files in the directory, skipping folders and other entries. Returns 1 while the count is below
+ * HDD_FOLDER_ENTRY_LIMIT. */
+int Judge_MakeNewSavedata(int descriptor, int card) {
     extern unsigned int strlen(const char *string);
     extern char *strchr(const char *string, int character);
     struct HddDirectoryEntry entry;
@@ -551,17 +535,14 @@ int Judge_MakeNewSavedata(int descriptor, int card)
             break;
 
         entryName = entry.name;
-        if (strcmp(entryName, currentDirEntryName) == 0 ||
-            strcmp(entryName, parentDirEntryName) == 0 ||
+        if (strcmp(entryName, currentDirEntryName) == 0 || strcmp(entryName, parentDirEntryName) == 0 ||
             strncmp(entryName, path, pathLength) == 0)
             continue;
 
-        if ((entry.stat.mode & 0xF000) == 0x1000 &&
-            (entry.stat.flags & 0x4000) == 0)
+        if ((entry.stat.mode & 0xF000) == 0x1000 && (entry.stat.flags & 0x4000) == 0)
             continue;
 
-        if (strchr(entryName, ':') != 0 &&
-            (entry.stat.mode & 0xF000) == 0x2000)
+        if (strchr(entryName, ':') != 0 && (entry.stat.mode & 0xF000) == 0x2000)
             continue;
 
         if ((entry.stat.mode & 0xF000) == 0x4000)
@@ -585,8 +566,7 @@ int Judge_MakeNewSavedata(int descriptor, int card)
  * Returns 0 when the save area can take a save, 1 when its folder must be created,
  * or an HDD_CHECK_TOO_MANY_* code.
  */
-static int xglHddMcCheckYourSaves(int card)
-{
+static int xglHddMcCheckYourSaves(int card) {
     int descriptor = sceDopen(yoursaves);
 
     if (descriptor < 0)
@@ -599,8 +579,7 @@ static int xglHddMcCheckYourSaves(int card)
  * transfer. Returns 0 when they fit, HDD_CHECK_NO_SPACE on a small disk or 1 on a large one
  * when they do not, or a negative error.
  */
-static int xglHddMcCheckCore(struct HddCheckState *state)
-{
+static int xglHddMcCheckCore(struct HddCheckState *state) {
     int result = xglHddMcCheckYourSaves(state->status);
 
     if (result < 0)
@@ -611,8 +590,8 @@ static int xglHddMcCheckCore(struct HddCheckState *state)
         int dataClusters = (state->dataSize + clusterSize - 1) / clusterSize;
         int reserveClusters = ((unsigned int)clusterSize + MC_ICON_SYS_SIZE - 1) / (unsigned int)clusterSize;
         int transferClusters =
-            ((unsigned int)(state->transfer.info->end - state->transfer.info->begin) + clusterSize - 1)
-            / (unsigned int)clusterSize;
+            ((unsigned int)(state->transfer.info->end - state->transfer.info->begin) + clusterSize - 1) /
+            (unsigned int)clusterSize;
 
         dataClusters += reserveClusters;
         if (freeClusters < dataClusters + transferClusters + HDD_SLACK_ZONES) {
@@ -630,8 +609,7 @@ static int xglHddMcCheckCore(struct HddCheckState *state)
  * Checks the save area on a read-write mount of the common area, with state->status set
  * to -1 during the check. Returns the check result, or -1 when the HDD or mount is not ready.
  */
-int xglHddMcCheck(struct HddCheckState *state)
-{
+int xglHddMcCheck(struct HddCheckState *state) {
     int previous;
     int result;
 
@@ -654,8 +632,7 @@ int xglHddMcCheck(struct HddCheckState *state)
  * Returns the free save space in KB, or the fixed HDD_LARGE_DISK_FREE_KB on a large disk.
  * Returns a negative code when the HDD or the save area is not ready.
  */
-int xglHddMcGetFree(void)
-{
+int xglHddMcGetFree(void) {
     int result;
     int freeSpace;
     int clusterSize;
@@ -666,8 +643,8 @@ int xglHddMcGetFree(void)
     if (result >= 0) {
         freeSpace = xglHddMcCheckYourSaves(-1);
         if (freeSpace >= 0) {
-            if (sceDevctl(xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4) == 0
-                && capacity > HDD_LARGE_DISK_SECTORS) {
+            if (sceDevctl(xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4) == 0 &&
+                capacity > HDD_LARGE_DISK_SECTORS) {
                 freeSpace = HDD_LARGE_DISK_FREE_KB;
             } else {
                 clusterSize = sceDevctl(hdd_mc_path, HDD_DEVCTL_ZONE_SIZE, 0, 0, 0, 0);
@@ -682,8 +659,7 @@ int xglHddMcGetFree(void)
 }
 
 /* Writes size bytes of data to the save file for card and slot, then sets its attributes. Returns 0 or -1. */
-static int create_file(int card, int slot, const void *data, int size)
-{
+static int create_file(int card, int slot, const void *data, int size) {
     char path[HDD_PATH_MAX];
     struct HddIoStat stat;
     int descriptor;
@@ -709,10 +685,8 @@ static int create_file(int card, int slot, const void *data, int size)
  * Creates the save folder for state->status and writes its icon and payload files.
  * Returns 0 or a negative failure code.
  */
-int xglHddMcCreate(struct HddCheckState *state)
-{
-    extern int sceIoctl2(int descriptor, int command, const void *input,
-                         unsigned int input_size, void *output,
+int xglHddMcCreate(struct HddCheckState *state) {
+    extern int sceIoctl2(int descriptor, int command, const void *input, unsigned int input_size, void *output,
                          unsigned int output_size);
     extern int sceMkdir(const char *path, int mode);
     extern void xglMcWriteMapName(char *icon_system, int card);
@@ -812,8 +786,7 @@ int xglHddMcCreate(struct HddCheckState *state)
     xglMcWriteMapName(transfer->iconSystem, state->status);
     if (create_file(state->status, 1, transfer->iconSystem, MC_ICON_SYS_SIZE) >= 0) {
         result = HDD_CREATE_ERR_WRITE_PAYLOAD;
-        if (create_file(state->status, 2, &transfer->payloadStart,
-                        transfer->header.end - transfer->header.begin) >= 0)
+        if (create_file(state->status, 2, &transfer->payloadStart, transfer->header.end - transfer->header.begin) >= 0)
             result = 0;
     }
 
@@ -823,8 +796,7 @@ unmount_card:
 }
 
 /* Writes save->data to slot 0 of save->card. Returns 0 or HDD_SAVE_ERR_WRITE. */
-int xglHddMcSave(const struct HddSaveRequest *save)
-{
+int xglHddMcSave(const struct HddSaveRequest *save) {
     int result;
 
     if (xglHddCheck2() != 0)
@@ -838,8 +810,7 @@ int xglHddMcSave(const struct HddSaveRequest *save)
 }
 
 /* Deactivates the HDD, unmounts it and removes the partition named by partitionname. Returns 0 or a negative code. */
-int xglHddUninstall(void)
-{
+int xglHddUninstall(void) {
     int result;
 
     xglHddActivate(0);
@@ -854,8 +825,7 @@ int xglHddUninstall(void)
  * Read callback for the install copy. Event 1 records the part count. Event 2 reports copy
  * progress to the install callback and cancels the read when that callback returns nonzero.
  */
-static int xglHddInstallReadCB(int event, int value)
-{
+static int xglHddInstallReadCB(int event, int value) {
     HddInstallCBParam *cb;
     int result;
     int total;
@@ -886,12 +856,9 @@ static int xglHddInstallReadCB(int event, int value)
  * Installs the game data to the HDD and reports each stage and failure through callback.
  * Returns 0 on success and -1 on failure.
  */
-int xglHddInstall(int (*callback)(), int param)
-{
-    extern int sceFormat(char *mount_point, char *device, void *payload,
-                         int payload_length);
-    extern int sceIoctl2(int descriptor, int command, const void *input,
-                         unsigned int input_size, void *output,
+int xglHddInstall(int (*callback)(), int param) {
+    extern int sceFormat(char *mount_point, char *device, void *payload, int payload_length);
+    extern int sceIoctl2(int descriptor, int command, const void *input, unsigned int input_size, void *output,
                          unsigned int output_size);
     extern char hddResourcePath[];
     extern char partitionSpecFormat[];
@@ -946,7 +913,8 @@ int xglHddInstall(int (*callback)(), int param)
         return -1;
     }
 
-    for (size = HDD_INSTALL_PARTITION_STEP, chunk = 1; size <= HDD_INSTALL_MIN_SECTORS; size += HDD_INSTALL_PARTITION_STEP) {
+    for (size = HDD_INSTALL_PARTITION_STEP, chunk = 1; size <= HDD_INSTALL_MIN_SECTORS;
+         size += HDD_INSTALL_PARTITION_STEP) {
         callback(HDD_INSTALL_STAGE_EXTEND, chunk++, param);
         result = sceIoctl2(partition, HDD_IOCTL2_ADD_SUBPARTITION, hddPartitionSize256M, 5, 0, 0);
         if (result < 0) {
@@ -1002,9 +970,7 @@ int xglHddInstall(int (*callback)(), int param)
             /* The CD layer types completion callbacks as void; this one
              * returns a status (the original does too), so the pointer type
              * is converted. */
-            xglCdReadFilePart(dvdname_2, image, 2,
-                              (CdCompletionCallback *)xglHddInstallReadCB,
-                              offset, length);
+            xglCdReadFilePart(dvdname_2, image, 2, (CdCompletionCallback *)xglHddInstallReadCB, offset, length);
             offset += length;
             if (context.status != 0) {
                 sceClose(descriptor);
@@ -1075,8 +1041,7 @@ int xglHddInstall(int (*callback)(), int param)
  * Sets HddActive to state (0 to 3) unless it is already 2. A state of -1 only queries.
  * Returns the previous state, or 0 when it was 2 or more.
  */
-int xglHddActivate(int state)
-{
+int xglHddActivate(int state) {
     int previous = HddActive;
 
     if (state != -1) {
@@ -1093,8 +1058,7 @@ int xglHddActivate(int state)
  * Decodes partitionname in place (XOR 0x80) unless it is already decoded, then copies
  * SYSTEM.CNF byte 0x1a into byte 17.
  */
-static void decrypt(void)
-{
+static void decrypt(void) {
     u8 *source = partitionname;
     int value = *source;
     register int masked = value & 0xff;
@@ -1117,8 +1081,7 @@ static void decrypt(void)
  * Checks the HDD and mounts the game partition read-only, comparing its check file with
  * the disc. Returns 1 when ready, 0 when the partition is missing, or a negative code.
  */
-int xglHddMount(void)
-{
+int xglHddMount(void) {
     int mount_result;
     register int readiness;
     int device_result;
@@ -1144,8 +1107,7 @@ int xglHddMount(void)
         return mount_result;
     if (mount_result < 0 && mount_result != HDD_ERR_BUSY) {
         if (mount_result == HDD_ERR_NOENT) {
-            device_result = sceDevctl(xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0,
-                                      &capacity, 4);
+            device_result = sceDevctl(xgl_hdd_device, HDD_DEVCTL_FREE_SECTORS_TOTAL, 0, 0, &capacity, 4);
             if (device_result < 0)
                 return -2;
             if (capacity <= HDD_INSTALL_MIN_SECTORS)

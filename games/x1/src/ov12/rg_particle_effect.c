@@ -13,8 +13,6 @@
 /* Size of the buffer that RgParticleEffectEssenceSerialize clears before it copies an essence. */
 #define RG_PARTICLE_ESSENCE_SLOT_SIZE 0x100
 
-
-
 /* Assertion expressions, source file and error formats used below. */
 const char particleEffectAssertEffectNotNil[16] = "pEff != NIL";
 
@@ -31,8 +29,7 @@ const char particleEffectAssertSourceNotNil[16] = "pSrc != NIL";
 const char particleEffectAssertCharNotNil[16] = "pChar != NIL";
 
 /* Copies an essence's timing, life and appearance into a shoot and resets its emission state. */
-static void _InitShoot(RgParticleShoot *shoot, RgParticleEffectEssence *essence)
-{
+static void _InitShoot(RgParticleShoot *shoot, RgParticleEffectEssence *essence) {
     shoot->interval = essence->interval;
     shoot->duration = essence->duration;
     shoot->speed = essence->speed;
@@ -47,8 +44,7 @@ static void _InitShoot(RgParticleShoot *shoot, RgParticleEffectEssence *essence)
     XrgClearVector(shoot->inertia);
 }
 
-static inline int _MaxInt(int a, int b)
-{
+static inline int _MaxInt(int a, int b) {
     return (a >= b) ? a : b;
 }
 
@@ -57,8 +53,7 @@ static inline int _MaxInt(int a, int b)
  * has run out; a running shot emits from duration * deltaTime plus the carried remainder.
  * Particles are spread along the segment between the previous and the current origin.
  */
-static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening)
-{
+static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening) {
     RgParticleShoot *shoot;
     XrgParticle *end;
     unsigned int count;
@@ -149,18 +144,19 @@ static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening)
             interval = shoot->interval;
             scale = XrgRand(interval * 0.5f, interval);
             XrgScaleVectorXYZ(dir, dir, scale);
-            __asm__ __volatile__(
-                "lqc2 $vf2, 0(%2)\n\t"
-                "lqc2 $vf3, 0(%1)\n\t"
-                "lqc2 $vf4, 16(%1)\n\t"
-                "lqc2 $vf5, 32(%1)\n\t"
-                "lqc2 $vf6, 48(%1)\n\t"
-                "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                "sqc2 $vf2, 0(%0)\n\t"
-                : : "r"(dir), "r"(matrix), "r"(dir) : "memory");
+            __asm__ __volatile__("lqc2 $vf2, 0(%2)\n\t"
+                                 "lqc2 $vf3, 0(%1)\n\t"
+                                 "lqc2 $vf4, 16(%1)\n\t"
+                                 "lqc2 $vf5, 32(%1)\n\t"
+                                 "lqc2 $vf6, 48(%1)\n\t"
+                                 "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
+                                 "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
+                                 "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
+                                 "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
+                                 "sqc2 $vf2, 0(%0)\n\t"
+                                 :
+                                 : "r"(dir), "r"(matrix), "r"(dir)
+                                 : "memory");
             XrgAddVectorXYZ(dir, dir, inertia);
             XrgClearVector(zero);
             XrgCopyVector(appearance, shoot->appearance);
@@ -187,8 +183,7 @@ static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening)
     shoot->cursor = cursor;
 }
 
-static void _ReInitShoot(RgParticleShoot *shoot)
-{
+static void _ReInitShoot(RgParticleShoot *shoot) {
     shoot->hasPrevious = 0;
     shoot->life = shoot->lifeMax;
     XrgClearVector(shoot->inertia);
@@ -204,9 +199,7 @@ const char particleEffectMissingTextureFormat[48] = "there is not texture named 
  * Sets up an effect from an essence array: one particle array shared by all shots, and
  * one shot per essence bound to its texture.
  */
-static void _InitEffect(RgParticleEffect *effect, RgParticleEffectEssence *essence,
-                        int essenceCount)
-{
+static void _InitEffect(RgParticleEffect *effect, RgParticleEffectEssence *essence, int essenceCount) {
     RgBxx *bxx;
     unsigned int particleTotal;
     unsigned int i;
@@ -266,8 +259,7 @@ static void _InitEffect(RgParticleEffect *effect, RgParticleEffectEssence *essen
     }
 }
 
-static void _DestructEffect(RgParticleEffect *effect)
-{
+static void _DestructEffect(RgParticleEffect *effect) {
     if (effect == 0) {
         assert_prog(particleEffectAssertEffectNotNil, particleEffectSourcePath, 308);
     }
@@ -277,13 +269,10 @@ static void _DestructEffect(RgParticleEffect *effect)
 }
 
 /* Allocates an effect and initializes it from the essence array. */
-RgParticleEffect *CreateRgParticleEffect(RgParticleEffectEssence *essence,
-                                         int essenceCount)
-{
+RgParticleEffect *CreateRgParticleEffect(RgParticleEffectEssence *essence, int essenceCount) {
     RgParticleEffect *effect;
 
-    effect = RgHeapAlloc(InstanceOfRgHeap(), RG_PARTICLE_EFFECT_SIZE, particleEffectSourcePath,
-                         322);
+    effect = RgHeapAlloc(InstanceOfRgHeap(), RG_PARTICLE_EFFECT_SIZE, particleEffectSourcePath, 322);
     if (effect == 0) {
         assert_prog(particleEffectAssertEffectNotNil, particleEffectSourcePath, 323);
     }
@@ -294,8 +283,7 @@ RgParticleEffect *CreateRgParticleEffect(RgParticleEffectEssence *essence,
     return effect;
 }
 
-void DisposeRgParticleEffect(RgParticleEffect *effect)
-{
+void DisposeRgParticleEffect(RgParticleEffect *effect) {
     if (effect == 0) {
         assert_prog(particleEffectAssertEffectNotNil, particleEffectSourcePath, 331);
     }
@@ -304,8 +292,7 @@ void DisposeRgParticleEffect(RgParticleEffect *effect)
 }
 
 /* Fills an essence with the default emission values. */
-void InitRgParticleEffectEssence(RgParticleEffectEssence *essence)
-{
+void InitRgParticleEffectEssence(RgParticleEffectEssence *essence) {
     if (essence == 0) {
         assert_prog(particleEffectAssertEssenceNotNil, particleEffectSourcePath, 339);
     }
@@ -328,9 +315,7 @@ void InitRgParticleEffectEssence(RgParticleEffectEssence *essence)
 }
 
 /* Copies an essence into a slot-sized buffer, clearing the rest of the slot first. */
-void RgParticleEffectEssenceSerialize(RgParticleEffectEssence *essence,
-                                      RgParticleEffectEssence *destination)
-{
+void RgParticleEffectEssenceSerialize(RgParticleEffectEssence *essence, RgParticleEffectEssence *destination) {
 
     if (essence == 0) {
         assert_prog(particleEffectAssertEssenceNotNil, particleEffectSourcePath, 365);
@@ -339,17 +324,14 @@ void RgParticleEffectEssenceSerialize(RgParticleEffectEssence *essence,
     *destination = *essence;
 }
 
-void RgParticleEffectEssenceResume(RgParticleEffectEssence *essence,
-                                   RgParticleEffectEssence *source)
-{
+void RgParticleEffectEssenceResume(RgParticleEffectEssence *essence, RgParticleEffectEssence *source) {
     if (essence == 0) {
         assert_prog(particleEffectAssertEssenceNotNil, particleEffectSourcePath, 375);
     }
     *essence = *source;
 }
 
-void RgParticleEffectSetShootLocal(RgParticleEffect *effect, RgMatrix local)
-{
+void RgParticleEffectSetShootLocal(RgParticleEffect *effect, RgMatrix local) {
     unsigned int i;
 
     if (effect == 0) {
@@ -360,8 +342,7 @@ void RgParticleEffectSetShootLocal(RgParticleEffect *effect, RgMatrix local)
     }
 }
 
-void RgParticleEffectSetShootInertia(RgParticleEffect *effect, RgVector inertia)
-{
+void RgParticleEffectSetShootInertia(RgParticleEffect *effect, RgVector inertia) {
     unsigned int i;
 
     if (effect == 0) {
@@ -372,16 +353,14 @@ void RgParticleEffectSetShootInertia(RgParticleEffect *effect, RgVector inertia)
     }
 }
 
-void RgParticleEffectStopShoot(RgParticleEffect *effect)
-{
+void RgParticleEffectStopShoot(RgParticleEffect *effect) {
     if (effect == 0) {
         assert_prog(particleEffectAssertEffectNotNil, particleEffectSourcePath, 432);
     }
     effect->shootActive = 0;
 }
 
-void RgParticleEffectStopAlive(RgParticleEffect *effect, float time)
-{
+void RgParticleEffectStopAlive(RgParticleEffect *effect, float time) {
     unsigned int count;
     unsigned int i;
 
@@ -395,8 +374,7 @@ void RgParticleEffectStopAlive(RgParticleEffect *effect, float time)
     }
 }
 
-void RgParticleEffectSetActive(RgParticleEffect *effect, int active)
-{
+void RgParticleEffectSetActive(RgParticleEffect *effect, int active) {
     if (effect == 0) {
         assert_prog(particleEffectAssertEffectNotNil, particleEffectSourcePath, 453);
     }
@@ -409,8 +387,7 @@ void RgParticleEffectSetActive(RgParticleEffect *effect, int active)
     }
 }
 
-void InitRgParticleEffectControlData(RgParticleEffectControlData *pData)
-{
+void InitRgParticleEffectControlData(RgParticleEffectControlData *pData) {
     if (pData == 0) {
         assert_prog(particleEffectAssertDataNotNil, particleEffectSourcePath, 466);
     }
@@ -421,8 +398,7 @@ void InitRgParticleEffectControlData(RgParticleEffectControlData *pData)
     pData->counter = 0;
 }
 
-void RgParticleEffectSetControlData(RgParticleEffect *effect, RgParticleEffectControlData *pSrc)
-{
+void RgParticleEffectSetControlData(RgParticleEffect *effect, RgParticleEffectControlData *pSrc) {
     float value0;
     RgParticleEffectControlData *dst;
     int counter;
@@ -450,8 +426,7 @@ void RgParticleEffectSetControlData(RgParticleEffect *effect, RgParticleEffectCo
 }
 
 /* Returns nonzero when the effect is not locked and every shot still has life left. */
-int RgParticleEffectIsAlive(RgParticleEffect *effect)
-{
+int RgParticleEffectIsAlive(RgParticleEffect *effect) {
     unsigned int alive;
     unsigned int i;
     RgParticleShot *shot;
@@ -469,18 +444,16 @@ int RgParticleEffectIsAlive(RgParticleEffect *effect)
     return alive >= effect->shootCount;
 }
 
-int RgParticleEffectIsActive(RgParticleEffect *effect)
-{
+int RgParticleEffectIsActive(RgParticleEffect *effect) {
     if (effect == 0) {
         assert_prog(particleEffectAssertEffectNotNil, particleEffectSourcePath, 515);
     }
-    return (effect->state & (RG_PARTICLE_EFFECT_STATE_ACTIVE | RG_PARTICLE_EFFECT_STATE_LOCKED))
-           == RG_PARTICLE_EFFECT_STATE_ACTIVE;
+    return (effect->state & (RG_PARTICLE_EFFECT_STATE_ACTIVE | RG_PARTICLE_EFFECT_STATE_LOCKED)) ==
+           RG_PARTICLE_EFFECT_STATE_ACTIVE;
 }
 
 /* Counts a running timer down by dt. Returns 0 when it expires, 1 while it runs, 2 when it is not running. */
-static int _decr_timer(float *timer, float dt)
-{
+static int _decr_timer(float *timer, float dt) {
     float updated;
     int status;
 
@@ -501,8 +474,7 @@ static int _decr_timer(float *timer, float dt)
  * Applies the timers, then advances every shot by deltaTime. Shots emit while they are
  * alive, and repeating shots restart when their life ends.
  */
-void RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime)
-{
+void RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime) {
     XrgParticleDriver *driver;
     RgParticleShot *shot;
     unsigned int i;
@@ -524,8 +496,7 @@ void RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime)
         RgParticleEffectStopShoot(effect);
     }
     if (aliveTimer == 0) {
-        effect->state = (effect->state | RG_PARTICLE_EFFECT_STATE_LOCKED)
-                        & ~RG_PARTICLE_EFFECT_STATE_ACTIVE;
+        effect->state = (effect->state | RG_PARTICLE_EFFECT_STATE_LOCKED) & ~RG_PARTICLE_EFFECT_STATE_ACTIVE;
     }
     if (effect->particles == 0) {
         return;
@@ -545,8 +516,7 @@ void RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime)
             if (effect->shootActive != 0) {
                 _ShootParticles(shot, deltaTime, 0);
             }
-            XrgParticleDriverPassTimeReq(driver, shot->particles,
-                                         shot->particleCount, shot->resist);
+            XrgParticleDriverPassTimeReq(driver, shot->particles, shot->particleCount, shot->resist);
         } else if (shot->flags & RG_PARTICLE_SHOT_REPEAT) {
             shot->life = shot->lifeMax;
             _ReInitShoot(&shot->shoot);
@@ -557,8 +527,7 @@ void RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime)
 }
 
 /* Queues the display request of every living shot while the effect is active. */
-void RgParticleEffectDisp(RgParticleEffect *effect)
-{
+void RgParticleEffectDisp(RgParticleEffect *effect) {
     XrgParticleDriver *driver;
     unsigned int i;
     RgParticleShot *shot;
@@ -571,15 +540,13 @@ void RgParticleEffectDisp(RgParticleEffect *effect)
         for (i = 0; i < effect->shootCount; i++) {
             shot = &effect->shots[i];
             if (shot->life >= 0.0f) {
-                XrgParticleDriverDispReq(driver, shot->particles,
-                                         shot->particleCount, shot->pic);
+                XrgParticleDriverDispReq(driver, shot->particles, shot->particleCount, shot->pic);
             }
         }
     }
 }
 
-static void _DestructPtclChar(RgParticleChar *pChar)
-{
+static void _DestructPtclChar(RgParticleChar *pChar) {
     if (pChar == 0) {
         assert_prog(particleEffectAssertCharNotNil, particleEffectSourcePath, 652);
     }
@@ -590,8 +557,7 @@ static void _DestructPtclChar(RgParticleChar *pChar)
 }
 
 /* Advances the effect and frees the character unless the effect is still alive and active. */
-static void _PassTimePtclChar(RgParticleChar *pChar, float deltaTime)
-{
+static void _PassTimePtclChar(RgParticleChar *pChar, float deltaTime) {
     int alive;
 
     alive = 0;
@@ -612,8 +578,7 @@ static void _PassTimePtclChar(RgParticleChar *pChar, float deltaTime)
 
 static void _InitPtclChar(RgParticleChar *pChar, RgParticleEffect *effect);
 
-static void _DispPtclChar(RgParticleChar *pChar)
-{
+static void _DispPtclChar(RgParticleChar *pChar) {
     if (pChar == 0) {
         assert_prog(particleEffectAssertCharNotNil, particleEffectSourcePath, 677);
     }
@@ -622,8 +587,7 @@ static void _DispPtclChar(RgParticleChar *pChar)
     }
 }
 
-static void _InitPtclChar(RgParticleChar *pChar, RgParticleEffect *effect)
-{
+static void _InitPtclChar(RgParticleChar *pChar, RgParticleEffect *effect) {
     if (pChar == 0) {
         assert_prog(particleEffectAssertCharNotNil, particleEffectSourcePath, 687);
     }
@@ -634,7 +598,6 @@ static void _InitPtclChar(RgParticleChar *pChar, RgParticleEffect *effect)
 }
 
 /* Wraps effect in a new particle character, which then owns it. */
-void CreateRgParticleEffectChar(RgParticleEffect *effect)
-{
+void CreateRgParticleEffectChar(RgParticleEffect *effect) {
     _InitPtclChar((RgParticleChar *)RgCharAlloc(sizeof(RgParticleChar), 4), effect);
 }

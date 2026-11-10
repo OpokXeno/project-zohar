@@ -52,9 +52,7 @@ RgColiData *CreateRgColiDataQuadPrism(float width, float height);
 void DisposeRgColiData(RgColiData *pData);
 void RgColiDataInitTriangles(RgColiData *pData, int nCapa);
 void RgColiDataAddTriangle(RgColiData *pData, void *pV0, void *pV1, void *pV2);
-int RgColiDataVsBall(RgColiData *pPoly, RgColiBall *pBall,
-                     RgColiBallResult *pResult);
-int RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment,
-                    RgColiSegmentHit *pResult);
+int RgColiDataVsBall(RgColiData *pPoly, RgColiBall *pBall, RgColiBallResult *pResult);
+int RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegmentHit *pResult);
 
 #endif /* INCLUDE_OV12_RG_COLIDATA_H */

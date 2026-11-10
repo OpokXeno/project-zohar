@@ -20,7 +20,6 @@
 #define SPECIAL_MODEL_CHARACTER_ID_BEGIN 0xBB
 #define SPECIAL_MODEL_CHARACTER_ID_END 0xC3
 
-
 #define PL_CHARACTER_ID_END 0x21
 #define PL_LEARNING_CHARACTER_ID_END 0x11
 #define PL_SPECIAL_SLOT_COUNT 8
@@ -71,8 +70,8 @@ typedef struct PlSpecialSlot {
  */
 typedef struct PlCharacter {
     unsigned char unmodeled_0[0x28];
-    signed char learnedEther[0x10]; /* +0x28 */
-    signed char learnedSkill[0x10]; /* +0x38 */
+    signed char learnedEther[0x10];               /* +0x28 */
+    signed char learnedSkill[0x10];               /* +0x38 */
     PlSpecialSlot special[PL_SPECIAL_SLOT_COUNT]; /* +0x48 */
 } PlCharacter;
 
@@ -97,14 +96,14 @@ extern const char unitOrgDataSpecLearnSetErrText[];
 typedef struct UnitMotionFile {
     int motionId;
     void *adr; /* +0x04 */
-    int size; /* +0x08 */
+    int size;  /* +0x08 */
     unsigned char unmodeled_0c[12];
 } UnitMotionFile;
 
 typedef struct UnitFileEnt {
     int id;
     void *adr; /* +0x04 */
-    int size; /* +0x08 */
+    int size;  /* +0x08 */
 } UnitFileEnt;
 
 typedef struct UnitWpnFile {
@@ -114,24 +113,23 @@ typedef struct UnitWpnFile {
 typedef struct UnitFileInfo {
     int charaId;
     int modelCharaId; /* +0x04 */
-    void *modelAdr; /* +0x08 */
-    int modelSize; /* +0x0C */
+    void *modelAdr;   /* +0x08 */
+    int modelSize;    /* +0x0C */
     unsigned char unmodeled_10[4];
     void *animationAdr; /* +0x14 */
-    int animationSize; /* +0x18 */
+    int animationSize;  /* +0x18 */
     unsigned char unmodeled_1c[4];
-    void *textureAdr; /* +0x20 */
-    int textureSize; /* +0x24 */
+    void *textureAdr;         /* +0x20 */
+    int textureSize;          /* +0x24 */
     UnitMotionFile motion[5]; /* +0x28 */
-    UnitWpnFile wpn[3]; /* +0xA0, 0x24-byte records selected by weapon slot */
-    int faceCharaId; /* +0x10C */
-    void *faceModelAdr; /* +0x110: dataUnitFileLoadFaceMdl's cached face model buffer */
+    UnitWpnFile wpn[3];       /* +0xA0, 0x24-byte records selected by weapon slot */
+    int faceCharaId;          /* +0x10C */
+    void *faceModelAdr;       /* +0x110: dataUnitFileLoadFaceMdl's cached face model buffer */
     unsigned char unmodeled_114[0x128 - 0x114];
-    void *faceTextureAdr; /* +0x128: dataUnitFileLoadFaceMdl's cached face texture buffer (stored to actor->textureAdr) */
+    void *
+        faceTextureAdr; /* +0x128: dataUnitFileLoadFaceMdl's cached face texture buffer (stored to actor->textureAdr) */
     unsigned char unmodeled_12c[0x130 - 0x12C];
 } UnitFileInfo;
-
-
 
 /* The same task layout with the actor slots read as 32-bit words, as
  * dataUnitFileLoadWep stores and reloads them. */

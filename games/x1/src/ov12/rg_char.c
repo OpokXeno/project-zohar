@@ -9,23 +9,16 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
 
-
 /* Defined here: the source file name and the assertion text of this file. */
 const char charSourcePath[] = "../rg_char.euc.c";
 const char charAssertCharNotNil[] = "pChar != NIL";
 
-static void _nonControlMethod(RgChar *pChar)
-{
-}
+static void _nonControlMethod(RgChar *pChar) {}
 
-static void _nonDispMethod(RgChar *pChar)
-{
-}
+static void _nonDispMethod(RgChar *pChar) {}
 
 /* Builds the local matrix from the negated facing, the up reference and the position. */
-void RgCalcLocalForChar(RgMatrix dest_matrix, RgVector position,
-                        RgVector facing, RgVector up_ref)
-{
+void RgCalcLocalForChar(RgMatrix dest_matrix, RgVector position, RgVector facing, RgVector up_ref) {
     RgVector neg_facing;
 
     XrgCopyVector(neg_facing, facing);
@@ -35,8 +28,7 @@ void RgCalcLocalForChar(RgMatrix dest_matrix, RgVector position,
 }
 
 /* Allocates a character of the given size, initializes it as type and registers it with the manager. */
-RgChar *RgCharAlloc(unsigned int size, int type)
-{
+RgChar *RgCharAlloc(unsigned int size, int type) {
     RgChar *pChar;
 
     pChar = RgHeapAlloc(InstanceOfRgHeap(), size, charSourcePath, 49);
@@ -47,8 +39,7 @@ RgChar *RgCharAlloc(unsigned int size, int type)
 }
 
 /* Frees a character; a manager-owned character is only marked deleted for the manager to release. */
-void RgCharFree(RgChar *pChar)
-{
+void RgCharFree(RgChar *pChar) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 59);
     }
@@ -70,8 +61,7 @@ void RgCharFree(RgChar *pChar)
 }
 
 /* Sets the type and the default methods of a character and clears its manager. */
-void InitRgChar(RgChar *pChar, int type)
-{
+void InitRgChar(RgChar *pChar, int type) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 86);
     }
@@ -83,48 +73,42 @@ void InitRgChar(RgChar *pChar, int type)
     pChar->mgr = 0;
 }
 
-int RgCharGetType(RgChar *pChar)
-{
+int RgCharGetType(RgChar *pChar) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 104);
     }
     return pChar->type;
 }
 
-void RgCharSetType(RgChar *pChar, int type)
-{
+void RgCharSetType(RgChar *pChar, int type) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 114);
     }
     pChar->type = type;
 }
 
-void RgCharControlMethod(RgChar *pChar, RgCharControlFunc controlMethod)
-{
+void RgCharControlMethod(RgChar *pChar, RgCharControlFunc controlMethod) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 125);
     }
     pChar->controlMethod = controlMethod;
 }
 
-void RgCharDispMethod(RgChar *pChar, RgCharDispFunc dispMethod)
-{
+void RgCharDispMethod(RgChar *pChar, RgCharDispFunc dispMethod) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 133);
     }
     pChar->dispMethod = dispMethod;
 }
 
-void RgCharDestructMethod(RgChar *pChar, RgCharDestructFunc destructMethod)
-{
+void RgCharDestructMethod(RgChar *pChar, RgCharDestructFunc destructMethod) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 141);
     }
     pChar->destructMethod = destructMethod;
 }
 
-void RgCharPassTimeMethod(RgChar *pChar, RgCharPassTimeFunc passTimeMethod)
-{
+void RgCharPassTimeMethod(RgChar *pChar, RgCharPassTimeFunc passTimeMethod) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 149);
     }
@@ -132,8 +116,7 @@ void RgCharPassTimeMethod(RgChar *pChar, RgCharPassTimeFunc passTimeMethod)
 }
 
 /* Calls the control method of a character that is not deleted. */
-void RgCharControl(RgChar *pChar)
-{
+void RgCharControl(RgChar *pChar) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 158);
     }
@@ -145,8 +128,7 @@ void RgCharControl(RgChar *pChar)
 }
 
 /* Calls the pass-time method of a character that is not deleted. */
-void RgCharPassTime(RgChar *pChar, float deltaTime)
-{
+void RgCharPassTime(RgChar *pChar, float deltaTime) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 168);
     }
@@ -158,8 +140,7 @@ void RgCharPassTime(RgChar *pChar, float deltaTime)
 }
 
 /* Calls the display method of a character that is not deleted. */
-void RgCharDisp(RgChar *pChar)
-{
+void RgCharDisp(RgChar *pChar) {
     if (pChar == 0) {
         assert_prog(charAssertCharNotNil, charSourcePath, 184);
     }

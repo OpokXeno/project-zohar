@@ -211,13 +211,11 @@ typedef struct GameTestEnvironment {
     GamePackedXyz2 vertices[2];
 } GameTestEnvironment;
 
-
 /* Only the data pointer at +4 is modeled. */
 typedef struct GameResourceModelPrefix {
     unsigned char unmodeled_00[4];
     struct NmlModel *data;
 } GameResourceModelPrefix;
-
 
 typedef struct EnemyWorkPostTalk {
     u8 unmodeled_00[0x4e];
@@ -230,9 +228,6 @@ typedef struct EnemyWorkPostTalk {
     short encount_lock;
     u8 unmodeled_3832[0x38b0 - 0x3832];
 } EnemyWorkPostTalk;
-
-
-
 
 /* GameRadarDraw reads x/y, RGB and four unsigned RGBA bytes at +12..15. */
 typedef struct GameRadarParams {
@@ -341,19 +336,18 @@ static char str_0[12] = "\014\000\000\000%4x\n%6x";
 /* Text: {color #000000}%4x\n%6x */
 static char str_1[12] = "\014\000\000\000%4x\n%6x";
 
-static GameTestEnvironment TestEnv_2_00338620 = {
-    .vif_nop = { 0, 0, 0 },
-    .vif_directhl = 0x51000005U,
-    .gif_tag = 0x4003400000008001ULL,
-    .gif_registers = 0x551eULL,
-    .test = 0x00071001ULL,
-    .test_register = 0x47ULL,
-    .red = 0, .green = 0, .blue = 0, .alpha = 0,
-    .vertices = {
-        { .x = 0x6ff8, .y = 0x71f7, .z = 0x40000000U, .adc = 0 },
-        { .x = 0x8ff8, .y = 0x8df7, .z = 0x40000000U, .adc = 0 }
-    }
-};
+static GameTestEnvironment TestEnv_2_00338620 = {.vif_nop = {0, 0, 0},
+                                                 .vif_directhl = 0x51000005U,
+                                                 .gif_tag = 0x4003400000008001ULL,
+                                                 .gif_registers = 0x551eULL,
+                                                 .test = 0x00071001ULL,
+                                                 .test_register = 0x47ULL,
+                                                 .red = 0,
+                                                 .green = 0,
+                                                 .blue = 0,
+                                                 .alpha = 0,
+                                                 .vertices = {{.x = 0x6ff8, .y = 0x71f7, .z = 0x40000000U, .adc = 0},
+                                                              {.x = 0x8ff8, .y = 0x8df7, .z = 0x40000000U, .adc = 0}}};
 
 static SchedulerState *saveEffe = 0;
 
@@ -424,12 +418,12 @@ typedef struct GameLoopStateLayout {
     u32 shoot_control;
     u8 _unmodeled_24[4];
     GameModeCameraCallback camera_callback;
-    void (*clear_callback)(void); /* +0x2c */
-    void (*map_draw_callback)(void); /* +0x30 */
-    void (*actor_draw_callback)(void); /* +0x34 */
+    void (*clear_callback)(void);       /* +0x2c */
+    void (*map_draw_callback)(void);    /* +0x30 */
+    void (*actor_draw_callback)(void);  /* +0x34 */
     void (*shadow_draw_callback)(void); /* +0x38 */
-    void (*unit_draw_callback)(void); /* +0x3c */
-    void (*frame_hook)(int stage); /* +0x40 */
+    void (*unit_draw_callback)(void);   /* +0x3c */
+    void (*frame_hook)(int stage);      /* +0x40 */
     unsigned char unmodeled_044[0x50 - 0x44];
     u16 map_number; /* +0x50 */
     unsigned char unmodeled_052[0x54 - 0x52];
@@ -455,14 +449,14 @@ typedef struct GameLoopStateLayout {
     u8 _unmodeled_e4[0x164 - 0xe4];
     u32 hidden_parts[32];
     unsigned char unmodeled_1e4[0x1f0 - 0x1e4];
-    u32 saved_actor_flags; /* +0x1f0 */
-    short saved_actor_state84; /* +0x1f4 */
-    short saved_actor_in_use_id; /* +0x1f6 */
+    u32 saved_actor_flags;                    /* +0x1f0 */
+    short saved_actor_state84;                /* +0x1f4 */
+    short saved_actor_in_use_id;              /* +0x1f6 */
     void (*saved_actor_update)(Actor *actor); /* +0x1f8 */
     unsigned char unmodeled_1fc[0x200 - 0x1fc];
     Vector4 saved_actor_position; /* +0x200 */
     Vector4 saved_actor_rotation; /* +0x210 */
-    u16 saved_map_number; /* +0x220 */
+    u16 saved_map_number;         /* +0x220 */
     unsigned char unmodeled_222[0x250 - 0x222];
     Actor saved_actors[64];
     StudioLight saved_light; /* +0x29e50, 0xf0-byte camera light snapshot */
@@ -495,19 +489,16 @@ extern PadDataDebugLayout PadData;
 
 extern StudioLight GameIdLight[16];
 
-static inline Vector4 *GameSymbolPosition(int index)
-{
+static inline Vector4 *GameSymbolPosition(int index) {
     MapUnitRecord *unit = &MapUnit[index];
     return &unit->position;
 }
 
-static inline s16 *GameSymbolKindAddress(int index)
-{
+static inline s16 *GameSymbolKindAddress(int index) {
     return &MapUnit[index].symbol_kind;
 }
 
-static void GameCFSoundPurgeSub(void)
-{
+static void GameCFSoundPurgeSub(void) {
     int index = 0;
 
     xglSoundSendEffect(0, 0, 2);
@@ -518,8 +509,7 @@ static void GameCFSoundPurgeSub(void)
 }
 
 /* Purges the sound banks and effects, then resets the sound segment allocation. */
-static void GameCFSoundPurge(void)
-{
+static void GameCFSoundPurge(void) {
     int bank;
 
     for (bank = 0; bank < GAME_SOUND_BANK_COUNT; bank++) {
@@ -533,12 +523,11 @@ static void GameCFSoundPurge(void)
 }
 
 /* Reloads the CF sound effect and restores the sound segment allocation. */
-static void GameCFSoundReload(void)
-{
+static void GameCFSoundReload(void) {
     int bank;
     u8 *segment;
 
-    segment = (u8 *) ((u32) (WorkEnd + 0x3F) & ~0x3F);
+    segment = (u8 *)((u32)(WorkEnd + 0x3F) & ~0x3F);
     for (bank = 0; bank < GAME_SOUND_BANK_COUNT; bank++) {
         xglSoundSendSwd(0, -1 - bank);
         xglSoundSendSmd2(0, bank);
@@ -553,8 +542,7 @@ static void GameCFSoundReload(void)
  * Purges the menu sound effect banks. With mode 1 it also stops the playing
  * sequences and remembers which channels it stopped.
  */
-void GameCFSoundMenuPurge(int mode)
-{
+void GameCFSoundMenuPurge(int mode) {
     int bank;
     int result[4];
     unsigned short sequence;
@@ -583,8 +571,7 @@ void GameCFSoundMenuPurge(int mode)
 }
 
 /* Reloads the map and enemy sound effects, and resumes the sequences that GameCFSoundMenuPurge stopped. */
-void GameCFSoundMenuReload(void)
-{
+void GameCFSoundMenuReload(void) {
     char environment_name[64];
     const char *enemy_name;
     void *free_address;
@@ -598,13 +585,12 @@ void GameCFSoundMenuReload(void)
     xglSoundLoadEffect(environment_name, free_address, 3);
 
     for (channel = 0; channel < GAME_SOUND_CHANNEL_COUNT; channel++) {
-        if (((GameCFSoundMenuPurgeFlag >> channel) & 1) != 0 &&
-            UmnSimulationNo == 0 && MenuDrillCall == 0) {
+        if (((GameCFSoundMenuPurgeFlag >> channel) & 1) != 0 && UmnSimulationNo == 0 && MenuDrillCall == 0) {
             xglSoundSequenceNormal2(channel, GAME_SOUND_VOLUME_MAX);
         }
     }
 
-    for (enemy_index = 4; ; enemy_index++) {
+    for (enemy_index = 4;; enemy_index++) {
         enemy_name = RES_GetEnemySeName(enemy_index);
         if (enemy_name == 0 || enemy_name[0] == 0) {
             break;
@@ -617,8 +603,7 @@ void GameCFSoundMenuReload(void)
  * Saves the actor array, the game state and the hidden model parts, and purges
  * the CF sound. Game_Data_Pop restores them.
  */
-void Game_Data_Push(void)
-{
+void Game_Data_Push(void) {
     short actor_index;
     short index;
     NmlModel *model;
@@ -650,8 +635,7 @@ void Game_Data_Push(void)
  * Restores the field state saved by Game_Data_Push: reloads the CF sound and
  * resources, restores the actors and their motion, and hides the saved parts.
  */
-void Game_Data_Pop(void)
-{
+void Game_Data_Pop(void) {
     unsigned short serials[64];
     short index;
     Actor *backup;
@@ -741,8 +725,7 @@ void Game_Data_Pop(void)
     }
 }
 
-void MenuGameDataPush(void)
-{
+void MenuGameDataPush(void) {
     short i;
 
     for (i = 0; i < ACTOR_COUNT; i++) {
@@ -755,8 +738,7 @@ void MenuGameDataPush(void)
  * Restores the actors and game state saved by MenuGameDataPush. An actor whose
  * battle id changed to the party leader's gets its model and motion reset.
  */
-void MenuGameDataPop(void)
-{
+void MenuGameDataPop(void) {
     short i;
     int id_changed;
     PartyDataPrefix *party;
@@ -806,16 +788,14 @@ void MenuGameDataPop(void)
     }
 }
 
-void GameStateSaveCameraLight(void)
-{
+void GameStateSaveCameraLight(void) {
     StudioLight *saved_light = &GameLoopState.saved_light;
 
     GameCameraStateSave();
     *saved_light = *xglStudioGetLight2();
 }
 
-void GameStateRestoreCameraLight(void)
-{
+void GameStateRestoreCameraLight(void) {
     StudioLight *light;
     StudioLight *saved_light;
 
@@ -826,8 +806,7 @@ void GameStateRestoreCameraLight(void)
 }
 
 /* Saves the kind, the controlled actor's state and the map number into GameLoopState. */
-void GameStateSave(void)
-{
+void GameStateSave(void) {
     Actor *controlled_actor;
 
     GameLoopState.restoreKind = GameLoopState.kind;
@@ -843,8 +822,7 @@ void GameStateSave(void)
     GameStateSaveCameraLight();
 }
 
-void GameStateRestore(void)
-{
+void GameStateRestore(void) {
     GameLoopState.kind = GameLoopState.restoreKind;
     GameLoopState.kindDetail = GameLoopState.restoreKindDetail;
     GameStateRestoreCameraLight();
@@ -855,8 +833,7 @@ void GameStateRestore(void)
  * Copies the game state (event, parameters, actor position, organization and
  * player records, item boxes and money) into the user save area.
  */
-void GamePushSaveDataUser(void)
-{
+void GamePushSaveDataUser(void) {
     GameUserSave *save;
     GameOrgRecord *org;
     GamePlayerRecord *players;
@@ -892,8 +869,7 @@ void GamePushSaveDataUser(void)
 }
 
 /* Restores the game state from the user save area, then applies the saved sound, vibration and HDD options. */
-void GamePopSaveDataUser(void)
-{
+void GamePopSaveDataUser(void) {
     GameUserSave *save;
     GameOrgRecord *org;
     GamePlayerRecord *players;
@@ -934,8 +910,7 @@ void GamePopSaveDataUser(void)
 }
 
 /* Resets the per-scene state: font, sound, actors, map units, camera, flags, lights and hidden parts. */
-void InitCfSystem(void)
-{
+void InitCfSystem(void) {
     u32 flags;
     int *vm_flag;
     int i;
@@ -995,8 +970,7 @@ void InitCfSystem(void)
 }
 
 /* Returns the attribute id of the actor, or 0 when its block bits are set. Also stores it in attrPrev. */
-static int checkAttr(Actor *actor)
-{
+static int checkAttr(Actor *actor) {
     u64 attributes;
     u64 selected_attributes;
 
@@ -1013,8 +987,7 @@ static int checkAttr(Actor *actor)
     return selected_attributes;
 }
 
-int getScriptFlag(SceneObject object)
-{
+int getScriptFlag(SceneObject object) {
     return ((Actor *)object)->args.locator_flags;
 }
 
@@ -1022,8 +995,7 @@ int getScriptFlag(SceneObject object)
  * Returns the nearest actor the player can talk to: within reach, in front of
  * the player and with a talk message. Returns 0 while talking is blocked.
  */
-static Actor *checkTalk(Actor *player)
-{
+static Actor *checkTalk(Actor *player) {
     int index;
     float best_distance;
     Actor *best_actor;
@@ -1059,17 +1031,16 @@ static Actor *checkTalk(Actor *player)
     for (index = 0; index < ACTOR_COUNT; index++) {
         target = &actor[index];
         reach_margin = 1.0f;
-        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f)
-            && target->talk_message != 0 && (getScriptFlag(target) & SCRIPT_FLAG_TALK)
-            && target->inUseId != 0 && target->number != player->number) {
+        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f) && target->talk_message != 0 &&
+            (getScriptFlag(target) & SCRIPT_FLAG_TALK) && target->inUseId != 0 && target->number != player->number) {
             delta_x = target->position.x - origin.x;
             delta_z = target->position.z - origin.z;
             distance = delta_x * delta_x + delta_z * delta_z;
             limit = __builtin_fabsf(origin.w + reach_margin);
             distance = __builtin_fabsf(distance);
-            if (distance < limit
-                && __builtin_fabsf(nearDir(atan2f(delta_x, delta_z), player->rotation.y)) < GAME_TALK_FACING_LIMIT
-                && distance < best_distance) {
+            if (distance < limit &&
+                __builtin_fabsf(nearDir(atan2f(delta_x, delta_z), player->rotation.y)) < GAME_TALK_FACING_LIMIT &&
+                distance < best_distance) {
                 best_distance = distance;
                 best_actor = target;
             }
@@ -1079,8 +1050,7 @@ static Actor *checkTalk(Actor *player)
 }
 
 /* Returns the nearest actor with a touch message that the player is in reach of, or 0 while touch is blocked. */
-static Actor *checkTouch(Actor *player)
-{
+static Actor *checkTouch(Actor *player) {
     int index;
     float best_distance;
     float limit;
@@ -1107,9 +1077,8 @@ static Actor *checkTouch(Actor *player)
     }
     for (index = 0; index < ACTOR_COUNT; index++) {
         target = actor + index;
-        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f)
-            && target->touch_message != 0 && (getScriptFlag(target) & SCRIPT_FLAG_TOUCH)
-            && target->inUseId != 0 && target->number != player->number) {
+        if (!(__builtin_fabsf(target->position.y - player->position.y) > 2.0f) && target->touch_message != 0 &&
+            (getScriptFlag(target) & SCRIPT_FLAG_TOUCH) && target->inUseId != 0 && target->number != player->number) {
             float delta_x;
             float delta_z;
             float distance;
@@ -1131,9 +1100,9 @@ static Actor *checkTouch(Actor *player)
     return best_actor;
 }
 
-/* Returns nonzero when CheckPointLine returns 2 for the actor's position against the line built from the item box's extent. */
-int checkItemBoxDir(Actor *actor, GameMapUnit *unit)
-{
+/* Returns nonzero when CheckPointLine returns 2 for the actor's position against the line built from the item box's
+ * extent. */
+int checkItemBoxDir(Actor *actor, GameMapUnit *unit) {
     Vector4 start;
     Vector4 end;
     DoublewordAlignedVector4 extent;
@@ -1153,8 +1122,7 @@ int checkItemBoxDir(Actor *actor, GameMapUnit *unit)
 }
 
 /* Returns the nearest item box in reach of the actor, in front of it and facing it, or 0. */
-static GameMapUnit *checkItemBox(Actor *actor)
-{
+static GameMapUnit *checkItemBox(Actor *actor) {
     int index;
     float best_distance;
     GameMapUnit *best_unit;
@@ -1174,8 +1142,8 @@ static GameMapUnit *checkItemBox(Actor *actor)
     origin.z = actor->position.z;
     for (index = 0; index < MAP_UNIT_COUNT; index++) {
         unit = (GameMapUnit *)&MapUnit[index];
-        if (!(__builtin_fabsf(actor->position.y - unit->position.y) > 1.8f) && unit->serial != -1
-            && (unit->flags & MAPUNIT_FLAG_ITEM_BOX) && unit->action_sub == 0) {
+        if (!(__builtin_fabsf(actor->position.y - unit->position.y) > 1.8f) && unit->serial != -1 &&
+            (unit->flags & MAPUNIT_FLAG_ITEM_BOX) && unit->action_sub == 0) {
             reach_margin = 1.0f;
             delta_x = unit->position.x - origin.x;
             delta_z = unit->position.z - origin.z;
@@ -1188,9 +1156,9 @@ static GameMapUnit *checkItemBox(Actor *actor)
                 origin.w = extent_z * extent_z;
             }
             distance = __builtin_fabsf(distance);
-            if (distance < __builtin_fabsf(origin.w + reach_margin)
-                && __builtin_fabsf(nearDir(atan2f(delta_x, delta_z), actor->rotation.y)) < GAME_TALK_FACING_LIMIT
-                && distance < best_distance && checkItemBoxDir(actor, unit) != 0) {
+            if (distance < __builtin_fabsf(origin.w + reach_margin) &&
+                __builtin_fabsf(nearDir(atan2f(delta_x, delta_z), actor->rotation.y)) < GAME_TALK_FACING_LIMIT &&
+                distance < best_distance && checkItemBoxDir(actor, unit) != 0) {
                 best_distance = distance;
                 best_unit = unit;
             }
@@ -1203,8 +1171,7 @@ static GameMapUnit *checkItemBox(Actor *actor)
  * Finds the save, shop, event and return symbols the player is within reach of.
  * Starts or stops each symbol's flag and effect.
  */
-void CheckGameSymbol(Actor *player)
-{
+void CheckGameSymbol(Actor *player) {
     int save_unit;
     int shop_unit;
     int event_unit;
@@ -1306,8 +1273,7 @@ void CheckGameSymbol(Actor *player)
 }
 
 /* Draws debug name tags over the on-screen actors and map units. */
-static void GameDispTag(void)
-{
+static void GameDispTag(void) {
     Matrix4 matrix;
     GameProjectedPoint projected;
     Vector4 origin;
@@ -1355,9 +1321,8 @@ static void GameDispTag(void)
         }
         screen_x = projected.x;
         /* Unsigned subtraction keeps the original SLTIU range test without signed overflow. */
-        if ((unsigned int)screen_x - GAME_GS_X_MIN >= GAME_GS_X_RANGE ||
-            projected.y < GAME_GS_Y_MIN || projected.y > GAME_GS_Y_MAX ||
-            projected.z <= 0)
+        if ((unsigned int)screen_x - GAME_GS_X_MIN >= GAME_GS_X_RANGE || projected.y < GAME_GS_Y_MIN ||
+            projected.y > GAME_GS_Y_MAX || projected.z <= 0)
             continue;
         screen_y = projected.y;
         depth = projected.z;
@@ -1374,9 +1339,8 @@ static void GameDispTag(void)
         format[1] = color >> 16;
         format[2] = color >> 8;
         format[3] = color;
-        xglFontDebugPrintf(((screen_x >> 4) - GAME_GS_ORIGIN_X) >> 1,
-                           ((screen_y >> 4) - GAME_GS_ORIGIN_Y) >> 1,
-                           format, index + 0x200, depth);
+        xglFontDebugPrintf(((screen_x >> 4) - GAME_GS_ORIGIN_X) >> 1, ((screen_y >> 4) - GAME_GS_ORIGIN_Y) >> 1, format,
+                           index + 0x200, depth);
     }
     /* Map units: the same projection test, colored by the class bits of serial. */
     map_format = str_1;
@@ -1393,9 +1357,8 @@ static void GameDispTag(void)
         xglMatrixStackSave(matrix);
         xglRotTransPers((Vector4 *)&projected, matrix, &origin, camera_id);
         screen_x = projected.x;
-        if ((unsigned int)screen_x - GAME_GS_X_MIN >= GAME_GS_X_RANGE ||
-            projected.y < GAME_GS_Y_MIN || projected.y > GAME_GS_Y_MAX ||
-            projected.z <= 0)
+        if ((unsigned int)screen_x - GAME_GS_X_MIN >= GAME_GS_X_RANGE || projected.y < GAME_GS_Y_MIN ||
+            projected.y > GAME_GS_Y_MAX || projected.z <= 0)
             continue;
         screen_y = projected.y;
         depth = projected.z;
@@ -1408,14 +1371,12 @@ static void GameDispTag(void)
         map_format[1] = color >> 16;
         map_format[2] = color >> 8;
         map_format[3] = color;
-        xglFontDebugPrintf(((screen_x >> 4) - GAME_GS_ORIGIN_X) >> 1,
-                           ((screen_y >> 4) - GAME_GS_ORIGIN_Y) >> 1,
+        xglFontDebugPrintf(((screen_x >> 4) - GAME_GS_ORIGIN_X) >> 1, ((screen_y >> 4) - GAME_GS_ORIGIN_Y) >> 1,
                            dispTagFormat, index + 0x300, depth);
     }
 }
 
-void GameDrawShadow(void)
-{
+void GameDrawShadow(void) {
     Actor *unit;
     int i;
 
@@ -1437,8 +1398,7 @@ void GameDrawShadow(void)
  * Draws one frame: camera and studio updates, the frame hooks, the scene draw
  * passes (each one replaceable by a callback) and the frame countdown.
  */
-void GameDrawSync(void)
-{
+void GameDrawSync(void) {
     VibrationEngine();
     xglStudioMainCameraMove();
     xglStudioMove();
@@ -1506,8 +1466,7 @@ void GameDrawSync(void)
  * Per-frame update for the event tools mode. START with the debug combo quits
  * (returns 1); plain START leaves the paused state.
  */
-static int GameModeEvtTools(void)
-{
+static int GameModeEvtTools(void) {
     if (game_mode_status == 0) {
         if ((PadData.pressed & PAD_START) != 0) {
             u16 buttons = PadData.held;
@@ -1541,8 +1500,7 @@ static int GameModeEvtTools(void)
  * Per-frame update while paused. START resumes, or quits with the debug combo
  * (returns 1). Otherwise the pause menu runs.
  */
-static int GameModePause(void)
-{
+static int GameModePause(void) {
     if (game_mode_status == 0) {
         if ((PadData.pressed & PAD_START) != 0) {
             u16 buttons = PadData.held;
@@ -1577,8 +1535,7 @@ static int GameModePause(void)
 }
 
 /* Per-frame update for the event debug mode, with the same START handling as GameModeEvtTools. */
-static int GameModeEvtDebug(void)
-{
+static int GameModeEvtDebug(void) {
     if (game_mode_status == 0) {
         if ((PadData.pressed & PAD_START) != 0) {
             u16 buttons = PadData.held;
@@ -1611,8 +1568,7 @@ static int GameModeEvtDebug(void)
  * Per-frame update of the field mode: pause and menu buttons, battle starts,
  * then the player, actor and map updates. Returns 1 to quit, 0 otherwise.
  */
-int GameModeCfMain(void)
-{
+int GameModeCfMain(void) {
     VMSlot umn_arguments[2];
     VMSlot drill_arguments[2];
     Actor *player;
@@ -1642,11 +1598,12 @@ int GameModeCfMain(void)
             GameLoopState.flags |= GAME_FLAG_QUIT;
             return 1;
         }
-        if (!(GameLoopState.flags_wide & (GAME_FLAG_NO_TALK_POINT | GAME_FLAG_ACTOR_LOOK_AT | GAME_FLAG_ACTOR_HOLD | GAME_FLAG_SCRIPT_END)) && WIN_checkActiveWindow() == 0
-            && SCRIPT_sceneChangeTimeGet() == 0 && !(GameLoopState.flags & GAME_FLAG_ENTERED_SCRIPT)
-            && GameLoopState.controlled_actor != 0
-            && (encounter_enemy = &enepc[GameLoopState.controlled_actor->number])->encount_lock == 0
-            && xglCdSync() == 0 && SCRIPT_talkIgnoreGet() == 0 && GameLoopState.status == 0) {
+        if (!(GameLoopState.flags_wide &
+              (GAME_FLAG_NO_TALK_POINT | GAME_FLAG_ACTOR_LOOK_AT | GAME_FLAG_ACTOR_HOLD | GAME_FLAG_SCRIPT_END)) &&
+            WIN_checkActiveWindow() == 0 && SCRIPT_sceneChangeTimeGet() == 0 &&
+            !(GameLoopState.flags & GAME_FLAG_ENTERED_SCRIPT) && GameLoopState.controlled_actor != 0 &&
+            (encounter_enemy = &enepc[GameLoopState.controlled_actor->number])->encount_lock == 0 && xglCdSync() == 0 &&
+            SCRIPT_talkIgnoreGet() == 0 && GameLoopState.status == 0) {
             if (PadData.pressed & PAD_START) {
                 GameLoopState.status = GAME_STATUS_LOCK_SHORT;
                 xglSoundEffectNormalDirect(GAME_SE_PAUSE);
@@ -1657,8 +1614,7 @@ int GameModeCfMain(void)
                 GameLoopState.debug_menu.storage = 0;
                 PartyTimePauseStart();
                 return 0;
-            }
-            else if (PadData.pressed & PAD_TRIANGLE) {
+            } else if (PadData.pressed & PAD_TRIANGLE) {
                 GameLoopState.status = GAME_STATUS_LOCK_LONG;
                 GameStateSaveCameraLight();
                 nmlModelSendMenuStart();
@@ -1679,8 +1635,7 @@ int GameModeCfMain(void)
                     GameLoopState.user_word = event_id;
                     position_words = (const u64 *)&GameLoopState.controlled_actor->position;
                     GameLoopState.user_longs[0] = *position_words;
-                    position_tail = (const u64 *)
-                        ((const unsigned char *)position_words + sizeof(u64));
+                    position_tail = (const u64 *)((const unsigned char *)position_words + sizeof(u64));
                     GameLoopState.user_longs[1] = *position_tail;
                     umn_arguments[0].i = UmnSimulationNo & 0xFFFF;
                     umn_arguments[1].i = (u32)UmnSimulationNo >> 16;
@@ -1696,8 +1651,7 @@ int GameModeCfMain(void)
                     GameLoopState.user_word = event_id;
                     position_words = (const u64 *)&GameLoopState.controlled_actor->position;
                     GameLoopState.user_longs[0] = *position_words;
-                    position_tail = (const u64 *)
-                        ((const unsigned char *)position_words + sizeof(u64));
+                    position_tail = (const u64 *)((const unsigned char *)position_words + sizeof(u64));
                     GameLoopState.user_longs[1] = *position_tail;
                     drill_arguments[0].i = 0xA0;
                     drill_arguments[1].i = 1;
@@ -1742,22 +1696,17 @@ int GameModeCfMain(void)
         WindowTexLoad(0, 0);
         always_method = eobAlwaysMethodName;
         battle_enemies = enepc;
-        CallMethod_I(always_method,
-            battle_enemies[GameLoopState.battle_enemy->number].enemy_id);
+        CallMethod_I(always_method, battle_enemies[GameLoopState.battle_enemy->number].enemy_id);
         switch (battle_result) {
         case BATTLE_RESULT_WIN:
             Enemy_After_Battle(BATTLE_RESULT_WIN);
-            CallMethod_I(eobMethodName,
-                battle_enemies[GameLoopState.battle_enemy->number].enemy_id);
+            CallMethod_I(eobMethodName, battle_enemies[GameLoopState.battle_enemy->number].enemy_id);
             break;
         case BATTLE_RESULT_ESCAPE:
             Enemy_After_Battle(BATTLE_RESULT_ESCAPE);
-            CallMethod_I(eobEscapeMethodName,
-                battle_enemies[GameLoopState.battle_enemy->number].enemy_id);
+            CallMethod_I(eobEscapeMethodName, battle_enemies[GameLoopState.battle_enemy->number].enemy_id);
             break;
-        default:
-            Enemy_After_Battle(BATTLE_RESULT_WIN);
-            break;
+        default: Enemy_After_Battle(BATTLE_RESULT_WIN); break;
         }
         if (GameLoopState.kind == GAME_MODE_CF_EVENT) {
             return 0;
@@ -1781,7 +1730,8 @@ int GameModeCfMain(void)
         }
     }
     /* base_flags (the high word) still has LOOK_AT but flags no longer does. */
-    if ((GameLoopState.flags_wide & (((u64)GAME_FLAG_ACTOR_LOOK_AT << 32) | GAME_FLAG_ACTOR_LOOK_AT)) == ((u64)GAME_FLAG_ACTOR_LOOK_AT << 32)) {
+    if ((GameLoopState.flags_wide & (((u64)GAME_FLAG_ACTOR_LOOK_AT << 32) | GAME_FLAG_ACTOR_LOOK_AT)) ==
+        ((u64)GAME_FLAG_ACTOR_LOOK_AT << 32)) {
         u32 previous_flags;
         u16 previous_status;
         float restored_facing;
@@ -1795,7 +1745,8 @@ int GameModeCfMain(void)
         player->status_flags = previous_status | 0x1000;
         player->target_angle = restored_facing;
     }
-    if ((GameLoopState.flags_wide & (((u64)GAME_FLAG_ACTOR_LOOK_AT << 32) | GAME_FLAG_ACTOR_LOOK_AT)) == GAME_FLAG_ACTOR_LOOK_AT) {
+    if ((GameLoopState.flags_wide & (((u64)GAME_FLAG_ACTOR_LOOK_AT << 32) | GAME_FLAG_ACTOR_LOOK_AT)) ==
+        GAME_FLAG_ACTOR_LOOK_AT) {
         Actor *motion_player;
 
         motion_player = GameLoopState.controlled_actor;
@@ -1832,7 +1783,8 @@ int GameModeCfMain(void)
     if (window_owner != 0) {
         if (getScriptFlag(window_owner) & SCRIPT_FLAG_FACE_PLAYER) {
             window_owner->target_angle = Get_Angle(&window_owner->position, &GameLoopState.controlled_actor->position);
-            window_owner->rotation.y = Get_Cursol_by_Reduce_Speed_Angle_Loop(window_owner->rotation.y, window_owner->target_angle, 6.0f);
+            window_owner->rotation.y =
+                Get_Cursol_by_Reduce_Speed_Angle_Loop(window_owner->rotation.y, window_owner->target_angle, 6.0f);
         }
     }
     touch = checkTouch(GameLoopState.controlled_actor);
@@ -1848,7 +1800,7 @@ int GameModeCfMain(void)
     TWSYS_update();
     JTHREAD_cntl();
     TCAMERA_update();
-    if (xglStudioGetCamera2(0)->state == STUDIO_CAMERA_STATE_GAME &&GameLoopState.camera_callback != 0) {
+    if (xglStudioGetCamera2(0)->state == STUDIO_CAMERA_STATE_GAME && GameLoopState.camera_callback != 0) {
         GameLoopState.camera_callback();
     }
     /* Actors update normally; while held or paused, only the enemy stiff and effect timers count down. */
@@ -1872,26 +1824,26 @@ int GameModeCfMain(void)
     }
     MAP_updateUnit();
     {
-    GameRadarParams radar;
-    radar.x = GAME_RADAR_X;
-    radar.color = GAME_RADAR_COLOR;
-    radar.y = GAME_RADAR_Y;
-    radar.red = radar.green = radar.blue = GAME_RADAR_RGB;
-    radar.alpha = GAME_RADAR_ALPHA;
-    GameRadarDraw(&radar);
+        GameRadarParams radar;
+        radar.x = GAME_RADAR_X;
+        radar.color = GAME_RADAR_COLOR;
+        radar.y = GAME_RADAR_Y;
+        radar.red = radar.green = radar.blue = GAME_RADAR_RGB;
+        radar.alpha = GAME_RADAR_ALPHA;
+        GameRadarDraw(&radar);
     }
     return 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char eobMethodName[4] = "EOB";
 
 /*
  * Handles CIRCLE at the player's position: opens the save, event, return or shop
  * symbol under the player, or else starts a talk or an item box action.
  */
-void checkTalkPoint(void)
-{
+void checkTalkPoint(void) {
     Actor *talker;
     GameMapUnit *unit;
 
@@ -1934,8 +1886,7 @@ void checkTalkPoint(void)
 }
 
 /* Clears the actor's action sequence state and resets its animation speed and flags. */
-void actSequenceClear(Actor *actor)
-{
+void actSequenceClear(Actor *actor) {
     ActSequenceEntry *sequence = &actSequence[actor->number];
 
     actor->flags &= ~2;
@@ -1954,8 +1905,7 @@ void actSequenceClear(Actor *actor)
     actor->animation.slot.flags = 8;
 }
 
-void actTalkAfter(SceneObject object)
-{
+void actTalkAfter(SceneObject object) {
     EnemyWorkPostTalk *enemy = &enepc[((Actor *)object)->number];
 
     After_Talk(object);
@@ -1963,14 +1913,12 @@ void actTalkAfter(SceneObject object)
 }
 
 /* Per-frame update for the event mode. START with the debug combo quits (returns 1); otherwise the scene updates. */
-static int GameModeCfEvent(void)
-{
+static int GameModeCfEvent(void) {
     int cleared = GameLoopState.flags & -2;
     u8 event_active = GameLoopState.status;
 
     GameLoopState.flags = cleared;
-    if (event_active == 0 && (PadData.pressed & PAD_START) != 0 &&
-        (PadData.held & GAME_PAD_COMBO) == GAME_PAD_COMBO) {
+    if (event_active == 0 && (PadData.pressed & PAD_START) != 0 && (PadData.held & GAME_PAD_COMBO) == GAME_PAD_COMBO) {
         GameLoopState.flags = cleared | GAME_FLAG_QUIT;
         return 1;
     }
@@ -1985,8 +1933,7 @@ static int GameModeCfEvent(void)
 }
 
 /* Per-frame update for the debug menu mode. SELECT clears the menu storage and returns to the saved mode. */
-int GameModeDebugMenu(void)
-{
+int GameModeDebugMenu(void) {
     if ((PadData.debug_buttons & PAD_SELECT) != 0) {
         GameLoopState.debug_menu.storage = 0;
         GameLoopState.flags &= ~GAME_FLAG_PAUSE;
@@ -2009,8 +1956,7 @@ int GameModeDebugMenu(void)
  * Runs the field game: sets up the scene and actors, runs the mode handlers and
  * draws each frame until the loop is left, then tears the scene down.
  */
-void Game(void)
-{
+void Game(void) {
     int i;
     Actor *player;
     float zero = 0.0f;
@@ -2107,27 +2053,13 @@ void Game(void)
             GameLoopState.status--;
         }
         switch (GameLoopState.kind) {
-        case GAME_MODE_INIT:
-            GameLoopState.kind = GAME_MODE_CF_MAIN;
-            break;
-        case GAME_MODE_PAUSE:
-            GameModePause();
-            break;
-        case GAME_MODE_CF_MAIN:
-            GameModeCfMain();
-            break;
-        case GAME_MODE_CF_EVENT:
-            GameModeCfEvent();
-            break;
-        case GAME_MODE_EVT_DEBUG:
-            GameModeEvtDebug();
-            break;
-        case GAME_MODE_EVT_TOOLS:
-            GameModeEvtTools();
-            break;
-        case GAME_MODE_DEBUG_MENU:
-            GameModeDebugMenu();
-            break;
+        case GAME_MODE_INIT: GameLoopState.kind = GAME_MODE_CF_MAIN; break;
+        case GAME_MODE_PAUSE: GameModePause(); break;
+        case GAME_MODE_CF_MAIN: GameModeCfMain(); break;
+        case GAME_MODE_CF_EVENT: GameModeCfEvent(); break;
+        case GAME_MODE_EVT_DEBUG: GameModeEvtDebug(); break;
+        case GAME_MODE_EVT_TOOLS: GameModeEvtTools(); break;
+        case GAME_MODE_DEBUG_MENU: GameModeDebugMenu(); break;
         }
         if (GameLoopState.flags & GAME_FLAG_LEAVE_LOOP) {
             break;
@@ -2159,7 +2091,8 @@ void Game(void)
     xglSleep();
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* Small initialized flags follow the existing evsExit literal above. */
 unsigned char SnapDrawCreditFlag = 0;
 

@@ -10,14 +10,15 @@
 #include "main/xgl_task.h"
 
 /* GameLoopState.flags bits (the game loop owner; other TUs share them). */
-#define GAME_FLAG_PAUSE 0x1                 /* paused: passed to nmlModelSendPauseSignal */
-#define GAME_FLAG_DRAW 0x2                  /* GameDrawSync draws the frame only with this set */
-#define GAME_FLAG_DISP_TAG 0x4              /* GameDispTag debug overlay */
-#define GAME_FLAG_BATTLE 0x40               /* set while a battle runs, cleared on return */
-#define GAME_FLAG_NO_TALK 0x400             /* talk/touch/entered-script checks are skipped */
-#define GAME_FLAG_TALKING 0x1000            /* set at talk start; also blocks talk/touch */
-#define GAME_FLAG_NO_TALK_POINT 0x8000      /* set at talk start; skips checkTalkPoint, blocks menu */
-#define GAME_LOOP_FLAG_PLAYER_LOCK 0x8000   /* the same bit, as the script command command_player_lock sets it: player input is locked */
+#define GAME_FLAG_PAUSE 0x1            /* paused: passed to nmlModelSendPauseSignal */
+#define GAME_FLAG_DRAW 0x2             /* GameDrawSync draws the frame only with this set */
+#define GAME_FLAG_DISP_TAG 0x4         /* GameDispTag debug overlay */
+#define GAME_FLAG_BATTLE 0x40          /* set while a battle runs, cleared on return */
+#define GAME_FLAG_NO_TALK 0x400        /* talk/touch/entered-script checks are skipped */
+#define GAME_FLAG_TALKING 0x1000       /* set at talk start; also blocks talk/touch */
+#define GAME_FLAG_NO_TALK_POINT 0x8000 /* set at talk start; skips checkTalkPoint, blocks menu */
+#define GAME_LOOP_FLAG_PLAYER_LOCK                                                                                     \
+    0x8000 /* the same bit, as the script command command_player_lock sets it: player input is locked */
 #define GAME_FLAG_ACTOR_LOOK_AT 0x10000     /* player is turned by Actor_LookAt, no movement input */
 #define GAME_FLAG_ACTOR_HOLD 0x20000        /* player frozen (item get): no movement; the actors run ACT_pauseUpdate */
 #define GAME_FLAG_ACTOR_PAUSE 0x40000       /* actors run ACT_pauseUpdate instead of ACT_update */
@@ -47,12 +48,7 @@ enum {
 };
 
 /* Stages passed to GameLoopState.frame_hook. */
-enum {
-    GAME_HOOK_FRAME_START = 2,
-    GAME_HOOK_DRAW_BEGIN,
-    GAME_HOOK_DRAW_END,
-    GAME_HOOK_FRAME_END
-};
+enum { GAME_HOOK_FRAME_START = 2, GAME_HOOK_DRAW_BEGIN, GAME_HOOK_DRAW_END, GAME_HOOK_FRAME_END };
 
 /* Frames GameLoopState.status counts down to ignore pad edges after a mode change. */
 #define GAME_STATUS_LOCK_SHORT 0x10

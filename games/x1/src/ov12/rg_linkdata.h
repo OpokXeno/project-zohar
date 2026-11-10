@@ -36,8 +36,8 @@ typedef struct RgLinkDataHeader {
     unsigned char unmodeled_000[4];
     unsigned char nameTableOffset[4];   /* +0x04: RgLinkDataGetName */
     unsigned char offsetTableOffset[4]; /* +0x08: RgLinkDataGetSize,
-                                          * RgLinkDataGet, RgLinkDataFindExt,
-                                          * RgLinkDataGetIndex */
+                                         * RgLinkDataGet, RgLinkDataFindExt,
+                                         * RgLinkDataGetIndex */
     unsigned char unmodeled_00C[4];
     unsigned char version[4];   /* +0x10: RgLinkDataVersion */
     unsigned char numOfData[4]; /* +0x14: RgLinkDataNumOfData */

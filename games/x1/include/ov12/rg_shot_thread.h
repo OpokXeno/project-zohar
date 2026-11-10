@@ -23,11 +23,11 @@ typedef struct RgShotThread {
     RgWeapon *weapon;
     RgShotMotCont *motCont;
     int motionId;
-    int status;           /* RG_SHOT_THREAD_* */
+    int status; /* RG_SHOT_THREAD_* */
     float elapsedTime;
     int active;
-    float frame;          /* the time at which the weapon fires */
-    float duration;       /* the time at which the motion loops back to frame */
+    float frame;    /* the time at which the weapon fires */
+    float duration; /* the time at which the motion loops back to frame */
     unsigned int shotCount;
 } RgShotThread;
 
@@ -45,8 +45,7 @@ typedef struct RgShotMotStartInfo {
 RgShotThread *CreateRgShotThread(void);
 void DisposeRgShotThread(RgShotThread *thread);
 int RgShotThreadGetStatus(RgShotThread *thread);
-void RgShotThreadInit(RgShotThread *thread, RgWeapon *weapon, int armType,
-                      struct XrgActor *parentActor);
+void RgShotThreadInit(RgShotThread *thread, RgWeapon *weapon, int armType, struct XrgActor *parentActor);
 void RgShotThreadSleep(RgShotThread *thread);
 void RgShotThreadMotOff(RgShotThread *thread);
 void RgShotThreadStart(RgShotThread *thread, RgShotMotStartInfo *info);

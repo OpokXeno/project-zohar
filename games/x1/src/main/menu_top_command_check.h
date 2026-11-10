@@ -39,20 +39,20 @@ typedef struct MenuStatusPanelWindow {
 } MenuStatusPanelWindow;
 
 typedef struct MenuStatusPara {
-    short maxHp;                /* +0x00 */
-    short maxEp;                /* +0x02 */
+    short maxHp; /* +0x00 */
+    short maxEp; /* +0x02 */
     unsigned char unmodeled_04[0x14 - 0x04];
-    signed char level;          /* +0x14 */
+    signed char level; /* +0x14 */
     unsigned char unmodeled_15[0x34 - 0x15];
-    short hp;                   /* +0x34 */
-    short ep;                   /* +0x36 */
+    short hp; /* +0x34 */
+    short ep; /* +0x36 */
     unsigned char unmodeled_38[0x3C - 0x38];
-    signed char boost;          /* +0x3C: the boost stock calcBoostChk and calcBp read */
+    signed char boost; /* +0x3C: the boost stock calcBoostChk and calcBp read */
 } MenuStatusPara;
 
 typedef struct MenuStatusExp {
-    int exp;                    /* +0x00 */
-    int nextExp;                /* +0x04 */
+    int exp;     /* +0x00 */
+    int nextExp; /* +0x04 */
 } MenuStatusExp;
 
 typedef struct MenuStatusTagInit {
@@ -68,7 +68,6 @@ typedef struct MenuTopESprite {
     int color;
     unsigned char unmodeled_0c[0x1C];
 } MenuTopESprite;
-
 
 /*
  * Partial view of XglClock (include/shared.h): the play time read as one
@@ -211,7 +210,6 @@ typedef struct MenuTopInfo {
     unsigned char unmodeled_198[8];
     MenuTopInfoPanel panel;
 } MenuTopInfo;
-
 
 typedef struct MenuTopMenuWin {
     int color;

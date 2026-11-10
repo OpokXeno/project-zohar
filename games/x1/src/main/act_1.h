@@ -26,7 +26,7 @@ typedef union ActMatrixArena {
  */
 typedef struct ActMove {
     unsigned char unmodeled_0[6];
-    unsigned short matrixCount;              /* +0x06 */
+    unsigned short matrixCount; /* +0x06 */
 } ActMove;
 
 /*
@@ -37,13 +37,13 @@ typedef struct ActMove {
  */
 typedef struct ActModel {
     unsigned char unmodeled_0[0x40];
-    int numParts;                            /* +0x40 */
+    int numParts; /* +0x40 */
     unsigned char unmodeled_44[0x70 - 0x44];
-    float boxMax[3];                         /* +0x70 */
+    float boxMax[3]; /* +0x70 */
     unsigned char unmodeled_7c[0x80 - 0x7c];
-    float boxMin[3];                         /* +0x80 */
+    float boxMin[3]; /* +0x80 */
     unsigned char unmodeled_8c[0x90 - 0x8c];
-    float center[4];                         /* +0x90 */
+    float center[4]; /* +0x90 */
 } ActModel;
 
 /*

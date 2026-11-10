@@ -10,19 +10,19 @@
 extern int dataFileLoadNB(const char *filename, void *destination);
 
 #define SND_MU_VOLUME_MAX 0x7F
-#define SND_MU_FADE_TIME  2000
-#define SND_MU_SET_COUNT  3
+#define SND_MU_FADE_TIME 2000
+#define SND_MU_SET_COUNT 3
 
 /* CD reads come in whole 2048-byte sectors. */
-#define SND_SECTOR_SIZE         0x800
-#define SND_SECTOR_SHIFT        11
-#define SND_SECTOR_ROUND_BIAS   (SND_SECTOR_SIZE - 1)
+#define SND_SECTOR_SIZE 0x800
+#define SND_SECTOR_SHIFT 11
+#define SND_SECTOR_ROUND_BIAS (SND_SECTOR_SIZE - 1)
 #define SND_SECTOR_ROUND_NEG_BIAS (SND_SECTOR_SIZE * 2 - 2)
 
 /* The tags a sound-effect bank's "sed" and "swd" blocks start with (the
  * little-endian words of the ASCII tags) and the largest "sed" block. */
-#define SND_SED_TAG      0x73646573
-#define SND_SWD_TAG      0x6D647773
+#define SND_SED_TAG 0x73646573
+#define SND_SWD_TAG 0x6D647773
 #define SND_SED_MAX_SIZE 0x10000
 
 /* Sound-effect id of the damage sound, which plays once per damage bank. */
@@ -35,7 +35,7 @@ extern int dataFileLoadNB(const char *filename, void *destination);
 /* Sound ids sndConvSe and sndConvHitSe return for the two heavier reaction
  * categories (normal indices 3 and 5). */
 #define SND_SE_REACT_HEAVY 0x21
-#define SND_SE_HIT_HEAVY   0x22
+#define SND_SE_HIT_HEAVY 0x22
 
 /* Character id ranges: the boss range is CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN
  * up to CALC_SPECIAL_MODEL_CHARACTER_ID_END (exclusive, include/ov01/calc.h);
@@ -56,8 +56,7 @@ extern SndSeRegDat sndSeDat;
 extern SndSeRegDat sndSeRegDat[SND_SE_REG_COUNT];
 
 /* Clears the sound-effect bank records and sets their load addresses. */
-void sndInit(void)
-{
+void sndInit(void) {
     int i;
 
     for (i = 0; i < SND_SE_REG_COUNT; i++) {
@@ -78,8 +77,7 @@ extern int dmgBankOffs[SND_DMG_BANK_COUNT];
 extern int dmgBankStat[SND_DMG_BANK_COUNT];
 extern int ctrlId;
 
-void sndInit2(void)
-{
+void sndInit2(void) {
     int i;
 
     for (i = 0; i < SND_DMG_BANK_COUNT; i++) {
@@ -123,8 +121,7 @@ extern int rnd(int maximum);
  * unconditional condition 1, so at least one candidate is always written.
  * dataSndStEdNameGet passes its type argument as a third word; this body never
  * reads it. */
-int dataSndStEdNum(SndStEdData *data, BattleUnit *unit, int type)
-{
+int dataSndStEdNum(SndStEdData *data, BattleUnit *unit, int type) {
     int candidate[8];
     int index;
     int count;
@@ -170,8 +167,7 @@ typedef struct {
  * a monster-set entry with init flag 0x2000. Code 8 tests flag 0x80 on side-0
  * units; codes 9 to 12 scan the monster set for their ids.
  */
-int dataSndStEdNumSub(BattleUnit *unit, int condition)
-{
+int dataSndStEdNumSub(BattleUnit *unit, int condition) {
     int ret;
     SndMonsEnt *m;
     BattleUnit **tbl;
@@ -186,14 +182,9 @@ int dataSndStEdNumSub(BattleUnit *unit, int condition)
     ret = 0;
     m = thinkMonsTblGet(monsSetNoGet());
     switch (condition) {
-    case SND_STED_COND_NEVER:
-        break;
-    case SND_STED_COND_UNIT_ID_2:
-        x = unitIdChk(0, 2);
-        goto chk;
-    case SND_STED_COND_UNIT_ID_3:
-        x = unitIdChk(0, 3);
-        goto chk;
+    case SND_STED_COND_NEVER: break;
+    case SND_STED_COND_UNIT_ID_2: x = unitIdChk(0, 2); goto chk;
+    case SND_STED_COND_UNIT_ID_3: x = unitIdChk(0, 3); goto chk;
     case SND_STED_COND_ETHER:
         if (dataEtherLearnGet(6, 0x2B)) {
             ret = 1;
@@ -209,20 +200,22 @@ int dataSndStEdNumSub(BattleUnit *unit, int condition)
         x = calcStatGet(unit, 7, 1);
         goto chk;
     case SND_STED_COND_MONS_FLAG:
-        if (!unitIdChk(0, 2)) break;
-        if (MenuScenarioNoGet() < 10) break;
+        if (!unitIdChk(0, 2))
+            break;
+        if (MenuScenarioNoGet() < 10)
+            break;
         for (i = 0; m[i].id != 0; i++) {
             d = dataUnitInitGet(m[i].id);
-            if (d->flags & 0x2000) ret = 1;
+            if (d->flags & 0x2000)
+                ret = 1;
         }
         return ret;
     case SND_STED_COND_IDOL2:
         x = calcIdol2Chk(unit);
     chk:
-        if (!x) break;
-    case SND_STED_COND_ALWAYS:
-        ret = 1;
-        break;
+        if (!x)
+            break;
+    case SND_STED_COND_ALWAYS: ret = 1; break;
     /* Holds when any non-null unit of side 0 has flag 0x80 in its work flags. */
     case SND_STED_COND_UNIT_TBL_FLAG:
         n = unitTblGet(0, &tbl);
@@ -233,7 +226,8 @@ int dataSndStEdNumSub(BattleUnit *unit, int condition)
             do {
                 if (*t != 0) {
                     one = 1;
-                    if ((*t)->work->flags & 0x80) ret = one;
+                    if ((*t)->work->flags & 0x80)
+                        ret = one;
                 }
                 i++;
                 t++;
@@ -244,26 +238,29 @@ int dataSndStEdNumSub(BattleUnit *unit, int condition)
     /* Monster-set scans: each returns whether the set holds a matching id. */
     case SND_STED_COND_MONS_RANGE:
         for (i = 0; m[i].id != 0; i++) {
-            if ((unsigned short)m[i].id - SND_CHARA_ID_ENEMY_FIRST < SND_MONS_ID_RANGE_LEN) ret = 1;
+            if ((unsigned short)m[i].id - SND_CHARA_ID_ENEMY_FIRST < SND_MONS_ID_RANGE_LEN)
+                ret = 1;
         }
         return ret;
     case SND_STED_COND_MONS_A2:
         for (i = 0; m[i].id != 0; i++) {
-            if (m[i].id == 0xA2) ret = 1;
+            if (m[i].id == 0xA2)
+                ret = 1;
         }
         return ret;
     case SND_STED_COND_MONS_AA:
         for (i = 0; m[i].id != 0; i++) {
-            if (m[i].id == 0xAA) ret = 1;
+            if (m[i].id == 0xAA)
+                ret = 1;
         }
         return ret;
     case SND_STED_COND_MONS_AC:
         for (i = 0; m[i].id != 0; i++) {
-            if (m[i].id == 0xAC) ret = 1;
+            if (m[i].id == 0xAC)
+                ret = 1;
         }
         return ret;
-    default:
-        break;
+    default: break;
     }
     return ret;
 }
@@ -279,8 +276,7 @@ extern char *strcat(char *destination, const char *source);
  * charaId copies its name and appends one digit: '0' plus the sum of the
  * dataSndStEdNum picks so far.
  */
-char *dataSndStEdNameGet(char *name, BattleUnit *unit, int type)
-{
+char *dataSndStEdNameGet(char *name, BattleUnit *unit, int type) {
     SndStEdData *data;
     SndStEdData *table;
     char num[2];
@@ -334,8 +330,7 @@ static const char *enemyMidSeName[3];
  * the matching weapon or technique. Types 0x1A and up name the effect
  * seType - 0x1A directly.
  */
-char *dataSndSeNameGet(char *name, BattleUnit *unit, int seType)
-{
+char *dataSndSeNameGet(char *name, BattleUnit *unit, int seType) {
     short charaId;
     char *base;
     short id;
@@ -344,10 +339,9 @@ char *dataSndSeNameGet(char *name, BattleUnit *unit, int seType)
     charaId = calcUPGet(unit)->charaId;
     *name = 0;
     if (seType < SND_SE_TYPE_EFFECT_FIRST) {
-        if (!(unit->work->flags & ACTOR_FLAG_ENEMY)
-            && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS)
-            && (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN
-                || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+            (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+             calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
             if ((unsigned int)(seType - SND_SE_TYPE_STED_BTST) < 2) {
                 dataSndStEdNameGet(name, unit, seType);
             } else {
@@ -397,13 +391,11 @@ char *dataSndSeNameGet(char *name, BattleUnit *unit, int seType)
  * in this TU: dataSndSeLoad2 and dataSndSeLoad evaluate and pass the owning
  * unit's charaId here even though the body below ignores every argument.
  */
-SndSeRegDat *sndSeAdrGet()
-{
+SndSeRegDat *sndSeAdrGet() {
     return &sndSeDat;
 }
 
-SndSeRegDat *sndSeRegAdrChk(int id)
-{
+SndSeRegDat *sndSeRegAdrChk(int id) {
     int i;
 
     for (i = 0; i < SND_SE_REG_COUNT; i++) {
@@ -419,8 +411,7 @@ SndSeRegDat *sndSeRegAdrChk(int id)
  * claims the first free slot in the id's half of sndSeRegDat (0..2 below 0x21,
  * 3..5 otherwise). Returns 0 when no slot is free or id is 0xBB or above.
  */
-SndSeRegDat *sndSeRegAdrGet(int id)
-{
+SndSeRegDat *sndSeRegAdrGet(int id) {
     SndSeRegDat *found;
     int i;
     int start;
@@ -450,8 +441,7 @@ SndSeRegDat *sndSeRegAdrGet(int id)
 }
 
 /* Clears the registration for id and resets its bank types. Returns 1 when found. */
-int sndSeRegRemove(int id)
-{
+int sndSeRegRemove(int id) {
     int i;
     int j;
 
@@ -473,19 +463,17 @@ int sndSeRegRemove(int id)
  * the 0x97..0xBA charaId range registers 1 and 2, and every other enemy
  * registers 1..5.
  */
-int sndSeRegChk(BattleUnit *unit, int seType)
-{
+int sndSeRegChk(BattleUnit *unit, int seType) {
     int registered = 0;
 
-    if (!(unit->work->flags & ACTOR_FLAG_ENEMY)
-        && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS)
-        && (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN
-            || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+    if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         if (seType > SND_SE_TYPE_NONE && (seType <= SND_SE_TYPE_AT2 || seType == SND_SE_TYPE_CV)) {
             registered = 1;
         }
-    } else if (calcUPGet(unit)->charaId >= SND_CHARA_ID_ENEMY_FIRST
-               && calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN) {
+    } else if (calcUPGet(unit)->charaId >= SND_CHARA_ID_ENEMY_FIRST &&
+               calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN) {
         if (seType < SND_SE_TYPE_SLOT_FIRST) {
             if (seType > SND_SE_TYPE_NONE) {
                 registered = 1;
@@ -506,8 +494,8 @@ static char *sndSeNameExt = ".bin";
 static char *sndMuNameBase = "data\\yamamoto\\snd\\smd\\";
 static char *sndMuNameExt1 = ".SMD";
 static char *sndMuNameExt2 = ".SWD";
-static char *muName[3] = { "BATTLE1", "BATTLE2", "BATTLE3" };
-static char *mu2Name[3] = { "JINGLE1", "JINGLE2", 0 };
+static char *muName[3] = {"BATTLE1", "BATTLE2", "BATTLE3"};
+static char *mu2Name[3] = {"JINGLE1", "JINGLE2", 0};
 
 /* Format strings printed by the functions below. */
 #define SND_SE_LOAD_SUB_ERROR_FORMAT "** dataSndSeLoadSub: err -> (%d) %d\n"
@@ -524,8 +512,7 @@ typedef struct {
     SndConvRegPair pair[7];
 } SndConvRegTable;
 #define SND_MU_PLAY_FORMAT "<< MU Play no=%d >>\n"
-#define SND_CONV_REG_TABLE \
-    ((SndConvRegTable){{{1, 0}, {2, 1}, {3, 2}, {4, 3}, {5, 4}, {0x17, 4}, {0, 0}}})
+#define SND_CONV_REG_TABLE ((SndConvRegTable){{{1, 0}, {2, 1}, {3, 2}, {4, 3}, {5, 4}, {0x17, 4}, {0, 0}}})
 
 #define SND_SE_LOAD_SKIP_FORMAT "** dataSndSeLoad: skip %d %d\n"
 
@@ -533,8 +520,7 @@ typedef struct {
  * Loads the sound-effect file of seType for unit into work->dest and stores its
  * size rounded up to whole sectors. Returns 0 when the unit has no file name.
  */
-int dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work)
-{
+int dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work) {
     char name[16];
     int fileSize;
     int withSlack;
@@ -569,8 +555,7 @@ int dataSndSeLoadSub(BattleUnit *unit, int seType, SndSeLoadWork *work)
  * with a message; otherwise the record's sed and swd addresses are cleared
  * before the file is loaded, and the character id is stored only on success.
  */
-int dataSndSeLoad(BattleUnit *unit, int seType)
-{
+int dataSndSeLoad(BattleUnit *unit, int seType) {
     short charaId;
     SndSeRegDat *dat;
     SndSeRegBank *bank;
@@ -595,8 +580,7 @@ int dataSndSeLoad(BattleUnit *unit, int seType)
  * Derives the sed and swd block pointers of the unit's base sound-effect bank
  * from its loaded file header, unless either is already set.
  */
-void dataSndSeLoad2(BattleUnit *unit)
-{
+void dataSndSeLoad2(BattleUnit *unit) {
     SndSeRegDat *record;
     SndSeRegBank *bank;
     SndSeBankHeader *header;
@@ -621,8 +605,7 @@ void dataSndSeLoad2(BattleUnit *unit)
  * Claims a sound registration for unit, loads its base bank, then loads the
  * three AGWS-specific banks when the unit is AGWS.
  */
-int dataSndSeRegLoad(BattleUnit *unit)
-{
+int dataSndSeRegLoad(BattleUnit *unit) {
     short charaId;
     SndSeRegDat *record;
     SndSeRegBank *bank;
@@ -664,8 +647,7 @@ int dataSndSeRegLoad(BattleUnit *unit)
  * record after record i). An AGWS unit also resolves the three bank files
  * loaded after it, from their own headers.
  */
-void dataSndSeRegLoad2(BattleUnit *unit)
-{
+void dataSndSeRegLoad2(BattleUnit *unit) {
     char name[16];
     SndSeRegDat *record;
     SndSeRegBank *bank;
@@ -721,8 +703,7 @@ extern int SsdCheckSpuMemory(int verbose);
  * file is loaded, the damage bank is already marked, or a "sed" or "swd" block
  * has a bad tag or an oversized "sed"; otherwise sends both and returns 1.
  */
-int sndSeTrans(BattleUnit *unit, int seId)
-{
+int sndSeTrans(BattleUnit *unit, int seId) {
     short charaId;
     SndSeRegBank *bank;
     int *sed;
@@ -776,8 +757,7 @@ extern void xglSoundEffectNormalID(int sound_id, int variant);
 
 /* Plays a system sound identifier below SND_SYS_SE_COUNT on variant 0 and
  * reports whether the identifier was valid. */
-int sndSysSePlay(int soundId)
-{
+int sndSysSePlay(int soundId) {
     if (soundId >= SND_SYS_SE_COUNT) {
         return 0;
     }
@@ -790,8 +770,7 @@ int sndSysSePlay(int soundId)
  * plays once per bank: the first one marks the bank in dmgBankOffs and later
  * ones on that bank are dropped. Only the other sounds advance ctrlId.
  */
-int sndSePlay(BattleUnit *unit, int id, int no)
-{
+int sndSePlay(BattleUnit *unit, int id, int no) {
     int bank;
 
     if (id == 0) {
@@ -814,8 +793,7 @@ int sndSePlay(BattleUnit *unit, int id, int no)
 
 extern void xglSoundEffectStopID(int sound_id, int flags);
 
-int sndSeStop(int unused, int pack)
-{
+int sndSeStop(int unused, int pack) {
     int stopped = 0;
 
     if (pack != 0) {
@@ -830,8 +808,7 @@ int sndSeStop(int unused, int pack)
  * Searches the sentinel-terminated conversion pair table for id and returns its
  * mapped register number, or -1.
  */
-int sndConvRegNo(int id)
-{
+int sndConvRegNo(int id) {
     SndConvRegTable table;
     int i;
 
@@ -851,20 +828,16 @@ int sndConvRegNo(int id)
  * The damage sound (id 2) takes one of banks 4..6: the one dmgBankOffs holds for
  * its charaId, else the first free one (claimed here), else bank 4.
  */
-int sndBankGet(BattleUnit *unit, int id)
-{
+int sndBankGet(BattleUnit *unit, int id) {
     int bank;
     int i;
 
-    if (id >= 5 && id < 23
-        && !(unit->work->flags & ACTOR_FLAG_ENEMY)
-        && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS)
-        && (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN
-            || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+    if (id >= 5 && id < 23 && !(unit->work->flags & ACTOR_FLAG_ENEMY) &&
+        !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         bank = 2;
-    } else if (id >= 26 || id == 24 || id == 25
-               || (id >= 3 && id < 8
-                   && (unit->work->flags & ACTOR_FLAG_ENEMY))) {
+    } else if (id >= 26 || id == 24 || id == 25 || (id >= 3 && id < 8 && (unit->work->flags & ACTOR_FLAG_ENEMY))) {
         bank = 2;
     } else if (id == 1) {
         bank = 3;
@@ -898,10 +871,10 @@ typedef struct {
 extern ItmData *dataItmGet(int itmId);
 extern int dataSpecBaseGet(int charaId);
 extern int dataBakpBaseGet(int charaId);
-#define SND_SPID_NORMAL  3
+#define SND_SPID_NORMAL 3
 #define SND_SPID_SPECIAL 9
-#define SND_SPID_BREAK   17
-#define SND_SPID_EVENT   26
+#define SND_SPID_BREAK 17
+#define SND_SPID_EVENT 26
 /* sndConvSpid modes: a technique, a technique's own index, an item's own index,
  * and the fixed sound. */
 #define SND_SPID_MODE_TECHNIQUE 1
@@ -915,8 +888,7 @@ extern int dataBakpBaseGet(int charaId);
  * recorded index (modes 2 and 3) and a fixed one for mode 9; every other mode
  * has none.
  */
-int sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId)
-{
+int sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId) {
     short charaId;
     int spid = 0;
     int category;
@@ -926,30 +898,16 @@ int sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId)
     case SND_SPID_MODE_TECHNIQUE:
         category = dataTecGet(tecId)->category;
         switch (category) {
-        case 6:
-            spid = (tecId - dataBakpBaseGet(charaId)) + SND_SPID_BREAK;
-            break;
-        case 2:
-            spid = (tecId - dataSpecBaseGet(charaId)) + SND_SPID_SPECIAL;
-            break;
+        case 6: spid = (tecId - dataBakpBaseGet(charaId)) + SND_SPID_BREAK; break;
+        case 2: spid = (tecId - dataSpecBaseGet(charaId)) + SND_SPID_SPECIAL; break;
         case 4:
-        case 5:
-            spid = itmId + SND_SPID_NORMAL;
-            break;
-        default:
-            spid = dataNormIdxGet(unit, tecId) + SND_SPID_NORMAL;
-            break;
+        case 5: spid = itmId + SND_SPID_NORMAL; break;
+        default: spid = dataNormIdxGet(unit, tecId) + SND_SPID_NORMAL; break;
         }
         break;
-    case SND_SPID_MODE_FIXED:
-        spid = 2;
-        break;
-    case SND_SPID_MODE_TECH_EVENT:
-        spid = dataTecGet(tecId)->spid + SND_SPID_EVENT;
-        break;
-    case SND_SPID_MODE_ITEM_EVENT:
-        spid = dataItmGet(itmId)->spid + SND_SPID_EVENT;
-        break;
+    case SND_SPID_MODE_FIXED: spid = 2; break;
+    case SND_SPID_MODE_TECH_EVENT: spid = dataTecGet(tecId)->spid + SND_SPID_EVENT; break;
+    case SND_SPID_MODE_ITEM_EVENT: spid = dataItmGet(itmId)->spid + SND_SPID_EVENT; break;
     }
     return spid;
 }
@@ -958,16 +916,13 @@ int sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId)
  * Returns SND_SE_REACT_HEAVY (0x21) for mode 1 on a non-enemy unit outside the
  * boss charaId range (0xBB..0xC2) when its normal index is 3 or 5; otherwise 1.
  */
-int sndConvSe(BattleUnit *unit, int mode, int seType)
-{
+int sndConvSe(BattleUnit *unit, int mode, int seType) {
     int idx;
     int result = 1;
 
-    if (mode == 1
-        && !(unit->work->flags & ACTOR_FLAG_ENEMY)
-        && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS)
-        && (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN
-            || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+    if (mode == 1 && !(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & SND_SE_UNIT_FLAG_AGWS) &&
+        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         idx = dataNormIdxGet(unit, seType);
         if (idx != -1) {
             if (idx == 3 || idx == 5) {
@@ -980,8 +935,7 @@ int sndConvSe(BattleUnit *unit, int mode, int seType)
 
 /* Returns hit sound 0x22 for normal indices three or five under mode one;
  * otherwise returns two. */
-int sndConvHitSe(BattleUnit *unit, int mode, int seType)
-{
+int sndConvHitSe(BattleUnit *unit, int mode, int seType) {
     int idx;
     int result = 2;
 
@@ -1001,8 +955,7 @@ void sndSeTransPlayObj(SndSePlayTask *task);
 
 /* Sends the bank for seId and, if that succeeds, queues a task that plays it
  * with pan once the SPU DMA has completed. */
-void sndSeTransPlay(BattleUnit *unit, int seId, int pan)
-{
+void sndSeTransPlay(BattleUnit *unit, int seId, int pan) {
     SndSePlayTask *task;
 
     if (sndSeTrans(unit, seId) != 0) {
@@ -1013,8 +966,7 @@ void sndSeTransPlay(BattleUnit *unit, int seId, int pan)
     }
 }
 
-void sndSeTransPlayObj(SndSePlayTask *task)
-{
+void sndSeTransPlayObj(SndSePlayTask *task) {
     if (SsdSpuDmaCompleted(0) != 0) {
         return;
     }
@@ -1028,8 +980,7 @@ void sndSeTransPlayObj(SndSePlayTask *task)
  * right behind the previous one and its size rounded up to a 2048-byte CD
  * sector. Returns whether the set exists.
  */
-int dataSndMuLoad(int mode)
-{
+int dataSndMuLoad(int mode) {
     SndMuData *mu;
     int smdFileSize;
     int altFileSize;
@@ -1096,18 +1047,16 @@ int dataSndMuLoad(int mode)
 /* These initialized data objects occupy .data in the overlay even though
  * their original file bytes are all zero. Their types and extents follow the
  * existing field accesses and exact original symbol sizes. */
-SndSeRegDat sndSeRegDat[SND_SE_REG_COUNT] = { 0 };
-SndSeRegDat sndSeDat = { 0 };
-SndMuData sndMuDat = { 0 };
+SndSeRegDat sndSeRegDat[SND_SE_REG_COUNT] = {0};
+SndSeRegDat sndSeDat = {0};
+SndMuData sndMuDat = {0};
 int ctrlId = 0;
-int dmgBankOffs[SND_DMG_BANK_COUNT] = { 0 };
-int dmgBankStat[SND_DMG_BANK_COUNT] = { 0 };
-
+int dmgBankOffs[SND_DMG_BANK_COUNT] = {0};
+int dmgBankStat[SND_DMG_BANK_COUNT] = {0};
 
 /* Sends the normal sequence and wave table for mode 0, else the alternate
  * sequence. Returns 1. */
-int sndMuTrans(int mode)
-{
+int sndMuTrans(int mode) {
     if (mode == 0) {
         xglSoundSendSmd(sndMuDat.smdNormal);
         xglSoundSendSwd(sndMuDat.swd, -1);
@@ -1117,36 +1066,31 @@ int sndMuTrans(int mode)
     return 1;
 }
 
-int sndMuPlay(void)
-{
+int sndMuPlay(void) {
     xglSoundSequenceNormal(SND_MU_VOLUME_MAX);
     return 1;
 }
 
-int sndMuStop(void)
-{
+int sndMuStop(void) {
     xglSoundSequenceFadeOut(SND_MU_FADE_TIME);
     return 1;
 }
 
-void sndMuFadeIn(void)
-{
+void sndMuFadeIn(void) {
     xglSoundSequenceNormal3(0, SND_MU_VOLUME_MAX, SND_MU_FADE_TIME);
 }
 
 void sndMuTransPlayObj(ObjectTask *task);
 
 /* Sends music set mode and queues sndMuPlay once the SPU DMA has completed. */
-void sndMuTransPlay(int mode)
-{
+void sndMuTransPlay(int mode) {
     if (sndMuTrans(mode) != 0) {
         printf(SND_MU_PLAY_FORMAT, mode);
         objEntryPure(sndMuTransPlayObj);
     }
 }
 
-void sndMuTransPlayObj(ObjectTask *task)
-{
+void sndMuTransPlayObj(ObjectTask *task) {
     if (SsdSpuDmaCompleted(0) != 0) {
         return;
     }
@@ -1308,96 +1252,201 @@ extern const char sndZ8BedText[];
 extern const char sndMoBedText[];
 extern const char sndJrBedText[];
 
-char * sndUnitSeBaseName[1] = { 0 };
+char *sndUnitSeBaseName[1] = {0};
 
-static const char *plChaBaseSeName[16] = {
-    sndCSText, sndKMText, sndSOText, 0,
-    sndZ8Text, sndMOText, sndJRText, 0,
-    0, sndBGText, 0, 0,
-    0, 0, 0, 0
-};
+static const char *plChaBaseSeName[16] = {sndCSText, sndKMText, sndSOText, 0, sndZ8Text, sndMOText, sndJRText, 0,
+                                          0,         sndBGText, 0,         0, 0,         0,         0,         0};
 
 static const char *plAgwsBaseSeName[16] = {
-    sndVX01Text, sndVX02Text, sndVX03Text, sndVX04Text,
-    0, sndVX06Text, 0, sndAG02Text,
-    0, sndAG04Text, sndAG05Text, 0,
-    0, 0, 0, 0
-};
+    sndVX01Text, sndVX02Text, sndVX03Text, sndVX04Text, 0, sndVX06Text, 0, sndAG02Text,
+    0,           sndAG04Text, sndAG05Text, 0,           0, 0,           0, 0};
 
-static const char *enemyBaseSeName[161] = {
-    0, sndGUNO001Text, sndGUNO002Text, sndGUNO003Text,
-    sndGUNO004Text, sndGUNO005Text, sndGUNO006Text, sndGUNO007Text,
-    sndGUNO008Text, sndGUNO009Text, sndGUNO010Text, sndGUNO011Text,
-    sndGUNO012Text, sndGUNO013Text, sndGUNO014Text, sndGUNO015Text,
-    sndGUNO016Text, sndGUNO017Text, sndGUNO018Text, sndGUNO019Text,
-    sndGUNO020Text, sndGUNO021Text, sndGUNO022Text, sndGUNO023Text,
-    sndGUNO024Text, sndGUNO025Text, sndGUNO101Text, sndGUNO102Text,
-    sndGUNO103Text, sndGUNO114Text, sndFEMA001Text, sndFEMA002Text,
-    0, 0, sndFEMA005Text, 0,
-    sndFERE001Text, sndFERE002Text, 0, sndFERO001Text,
-    sndFESO001Text, sndFESO002Text, sndFESO003Text, sndFESO004Text,
-    sndUTMA001Text, sndUTMA002Text, sndUTMA003Text, sndUTMA004Text,
-    sndUTMA005Text, sndUTMA006Text, sndUTMA007Text, sndUTMA008Text,
-    sndUTMA009Text, 0, sndUTMA011Text, sndUTMA012Text,
-    sndUTMA013Text, 0, 0, sndUTRE002Text,
-    sndUTRE003Text, sndUTRE004Text, sndUTRE005Text, 0,
-    sndUTRO001Text, sndUTRO002Text, sndUTRO003Text, sndUTRO004Text,
-    sndUTRO005Text, sndUTRO006Text, sndUTRO007Text, sndUTSO001Text,
-    sndUTSO002Text, sndUTSO003Text, sndUTSO004Text, sndUTSO005Text,
-    sndUTSO006Text, sndUTSO007Text, sndMONS001Text, sndMONS002Text,
-    sndMONS003Text, sndMONS004Text, sndMONS005Text, sndMONS006Text,
-    sndMONS007Text, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, 0, 0,
-    0, 0, sndBOSS001Text, sndBOSS002Text,
-    sndBOSS003Text, sndBOSS004Text, sndBOSS005Text, 0,
-    sndBOSS007Text, 0, sndBOSS009Text, sndBOSS010Text,
-    sndBOSS011Text, sndBOSS012Text, sndBOSS013Text, sndBOSS014Text,
-    0, sndBOSS016Text, sndBOSS017Text, sndBOSS018Text,
-    sndBOSS019Text, sndBOSS020Text, sndBOSS021Text, 0,
-    0, sndBOSS024Text, sndBOSS025Text, sndBOSS026Text,
-    0, 0, sndBOSS029Text, sndBOSS030Text,
-    0, 0, sndBOSS033Text, sndBOSS103Text,
-    sndBOSS104Text, 0, 0, 0,
-    0, 0, 0, 0,
-    0
-};
+static const char *enemyBaseSeName[161] = {0,
+                                           sndGUNO001Text,
+                                           sndGUNO002Text,
+                                           sndGUNO003Text,
+                                           sndGUNO004Text,
+                                           sndGUNO005Text,
+                                           sndGUNO006Text,
+                                           sndGUNO007Text,
+                                           sndGUNO008Text,
+                                           sndGUNO009Text,
+                                           sndGUNO010Text,
+                                           sndGUNO011Text,
+                                           sndGUNO012Text,
+                                           sndGUNO013Text,
+                                           sndGUNO014Text,
+                                           sndGUNO015Text,
+                                           sndGUNO016Text,
+                                           sndGUNO017Text,
+                                           sndGUNO018Text,
+                                           sndGUNO019Text,
+                                           sndGUNO020Text,
+                                           sndGUNO021Text,
+                                           sndGUNO022Text,
+                                           sndGUNO023Text,
+                                           sndGUNO024Text,
+                                           sndGUNO025Text,
+                                           sndGUNO101Text,
+                                           sndGUNO102Text,
+                                           sndGUNO103Text,
+                                           sndGUNO114Text,
+                                           sndFEMA001Text,
+                                           sndFEMA002Text,
+                                           0,
+                                           0,
+                                           sndFEMA005Text,
+                                           0,
+                                           sndFERE001Text,
+                                           sndFERE002Text,
+                                           0,
+                                           sndFERO001Text,
+                                           sndFESO001Text,
+                                           sndFESO002Text,
+                                           sndFESO003Text,
+                                           sndFESO004Text,
+                                           sndUTMA001Text,
+                                           sndUTMA002Text,
+                                           sndUTMA003Text,
+                                           sndUTMA004Text,
+                                           sndUTMA005Text,
+                                           sndUTMA006Text,
+                                           sndUTMA007Text,
+                                           sndUTMA008Text,
+                                           sndUTMA009Text,
+                                           0,
+                                           sndUTMA011Text,
+                                           sndUTMA012Text,
+                                           sndUTMA013Text,
+                                           0,
+                                           0,
+                                           sndUTRE002Text,
+                                           sndUTRE003Text,
+                                           sndUTRE004Text,
+                                           sndUTRE005Text,
+                                           0,
+                                           sndUTRO001Text,
+                                           sndUTRO002Text,
+                                           sndUTRO003Text,
+                                           sndUTRO004Text,
+                                           sndUTRO005Text,
+                                           sndUTRO006Text,
+                                           sndUTRO007Text,
+                                           sndUTSO001Text,
+                                           sndUTSO002Text,
+                                           sndUTSO003Text,
+                                           sndUTSO004Text,
+                                           sndUTSO005Text,
+                                           sndUTSO006Text,
+                                           sndUTSO007Text,
+                                           sndMONS001Text,
+                                           sndMONS002Text,
+                                           sndMONS003Text,
+                                           sndMONS004Text,
+                                           sndMONS005Text,
+                                           sndMONS006Text,
+                                           sndMONS007Text,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           sndBOSS001Text,
+                                           sndBOSS002Text,
+                                           sndBOSS003Text,
+                                           sndBOSS004Text,
+                                           sndBOSS005Text,
+                                           0,
+                                           sndBOSS007Text,
+                                           0,
+                                           sndBOSS009Text,
+                                           sndBOSS010Text,
+                                           sndBOSS011Text,
+                                           sndBOSS012Text,
+                                           sndBOSS013Text,
+                                           sndBOSS014Text,
+                                           0,
+                                           sndBOSS016Text,
+                                           sndBOSS017Text,
+                                           sndBOSS018Text,
+                                           sndBOSS019Text,
+                                           sndBOSS020Text,
+                                           sndBOSS021Text,
+                                           0,
+                                           0,
+                                           sndBOSS024Text,
+                                           sndBOSS025Text,
+                                           sndBOSS026Text,
+                                           0,
+                                           0,
+                                           sndBOSS029Text,
+                                           sndBOSS030Text,
+                                           0,
+                                           0,
+                                           sndBOSS033Text,
+                                           sndBOSS103Text,
+                                           sndBOSS104Text,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0,
+                                           0};
 
-static const char *plChaMidSeName[24] = {
-    sndJpText, sndMVText, sndDMText, sndAT1Text, sndAT2Text, sndAT34Text,
-    sndAT34Text, sndAT56Text, sndAT56Text, sndSP1Text, sndSP2Text, sndSP3Text,
-    sndSP4Text, sndSP5Text, sndSP6Text, sndSP7Text, sndSP8Text, sndWP1Text,
-    sndWP2Text, sndWP3Text, sndWP4Text, sndWP5Text, sndWP6Text, sndCVText
-};
+static const char *plChaMidSeName[24] = {sndJpText,   sndMVText,   sndDMText,   sndAT1Text, sndAT2Text, sndAT34Text,
+                                         sndAT34Text, sndAT56Text, sndAT56Text, sndSP1Text, sndSP2Text, sndSP3Text,
+                                         sndSP4Text,  sndSP5Text,  sndSP6Text,  sndSP7Text, sndSP8Text, sndWP1Text,
+                                         sndWP2Text,  sndWP3Text,  sndWP4Text,  sndWP5Text, sndWP6Text, sndCVText};
 
-static const char *plAgwsMidSeName[3] = { sndJpText, sndMText, sndDText };
+static const char *plAgwsMidSeName[3] = {sndJpText, sndMText, sndDText};
 
-static const char *enemyMidSeName[3] = { sndJpText, sndMText, sndDText };
+static const char *enemyMidSeName[3] = {sndJpText, sndMText, sndDText};
 
-static SndStEdData btst[7] = {
-    { .unitId = 1, .name = sndCsBstText, .condition = { 1, 1, 1, 1, 9, 0, 0, 0 } },
-    { .unitId = 2, .name = sndKmBstText, .condition = { 1, 1, 3, 6, 9, 0, 0, 0 } },
-    { .unitId = 3, .name = sndSoBstText, .condition = { 1, 1, 1, 2, 6, 10, 12, 9 } },
-    { .unitId = 5, .name = sndZ8BstText, .condition = { 1, 1, 1, 11, 9, 0, 0, 0 } },
-    { .unitId = 6, .name = sndMoBstText, .condition = { 1, 1, 1, 5, 11, 9, 0, 0 } },
-    { .unitId = 7, .name = sndJrBstText, .condition = { 1, 1, 1, 12, 10, 9, 0, 0 } },
-    { .unitId = 0, .name = 0, .condition = { 0, 0, 0, 0, 0, 0, 0, 0 } }
-};
+static SndStEdData btst[7] = {{.unitId = 1, .name = sndCsBstText, .condition = {1, 1, 1, 1, 9, 0, 0, 0}},
+                              {.unitId = 2, .name = sndKmBstText, .condition = {1, 1, 3, 6, 9, 0, 0, 0}},
+                              {.unitId = 3, .name = sndSoBstText, .condition = {1, 1, 1, 2, 6, 10, 12, 9}},
+                              {.unitId = 5, .name = sndZ8BstText, .condition = {1, 1, 1, 11, 9, 0, 0, 0}},
+                              {.unitId = 6, .name = sndMoBstText, .condition = {1, 1, 1, 5, 11, 9, 0, 0}},
+                              {.unitId = 7, .name = sndJrBstText, .condition = {1, 1, 1, 12, 10, 9, 0, 0}},
+                              {.unitId = 0, .name = 0, .condition = {0, 0, 0, 0, 0, 0, 0, 0}}};
 
-static SndStEdData bted[7] = {
-    { .unitId = 1, .name = sndCsBedText, .condition = { 1, 1, 1, 7, 0, 0, 0, 0 } },
-    { .unitId = 2, .name = sndKmBedText, .condition = { 1, 1, 3, 7, 8, 0, 0, 0 } },
-    { .unitId = 3, .name = sndSoBedText, .condition = { 1, 1, 1, 7, 8, 0, 0, 0 } },
-    { .unitId = 5, .name = sndZ8BedText, .condition = { 1, 1, 1, 7, 0, 0, 0, 0 } },
-    { .unitId = 6, .name = sndMoBedText, .condition = { 1, 1, 1, 4, 7, 0, 0, 0 } },
-    { .unitId = 7, .name = sndJrBedText, .condition = { 1, 1, 1, 7, 0, 0, 0, 0 } },
-    { .unitId = 0, .name = 0, .condition = { 0, 0, 0, 0, 0, 0, 0, 0 } }
-};
+static SndStEdData bted[7] = {{.unitId = 1, .name = sndCsBedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
+                              {.unitId = 2, .name = sndKmBedText, .condition = {1, 1, 3, 7, 8, 0, 0, 0}},
+                              {.unitId = 3, .name = sndSoBedText, .condition = {1, 1, 1, 7, 8, 0, 0, 0}},
+                              {.unitId = 5, .name = sndZ8BedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
+                              {.unitId = 6, .name = sndMoBedText, .condition = {1, 1, 1, 4, 7, 0, 0, 0}},
+                              {.unitId = 7, .name = sndJrBedText, .condition = {1, 1, 1, 7, 0, 0, 0, 0}},
+                              {.unitId = 0, .name = 0, .condition = {0, 0, 0, 0, 0, 0, 0, 0}}};
 
 const char sndBGText[8] = "BG";
 

@@ -21,26 +21,19 @@ const char integerFormat[4] = "%d";
 
 const char floatFormat[8] = "%f";
 
-void Java_xeno_util_Format_floatToIntBits__F(JThread *thread, int *arguments, unsigned int *result)
-{
+void Java_xeno_util_Format_floatToIntBits__F(JThread *thread, int *arguments, unsigned int *result) {
     result[0] = arguments[0];
 }
 
-void Java_xeno_util_Format_intBitsToFloat__I(JThread *thread, int *arguments, float *result)
-{
-    result[0] = (float) arguments[0];
+void Java_xeno_util_Format_intBitsToFloat__I(JThread *thread, int *arguments, float *result) {
+    result[0] = (float)arguments[0];
 }
 
 /* Empty native: it neither computes nor stores a result. */
-void Java_xeno_util_Format_toInt__Ljava_lang_String_(JThread *thread, void *arguments,
-                                                      unsigned int *result)
-{
-}
+void Java_xeno_util_Format_toInt__Ljava_lang_String_(JThread *thread, void *arguments, unsigned int *result) {}
 
 /* Formats the char argument as a decimal number into a new String. */
-void Java_xeno_util_Format_toString__C(JThread *thread, VMSlot *arguments,
-                                       VMSlot *result)
-{
+void Java_xeno_util_Format_toString__C(JThread *thread, VMSlot *arguments, VMSlot *result) {
     FormatString *string;
     FormatByteArray *allocated_array;
     FormatByteArray *stored_array;
@@ -57,9 +50,7 @@ void Java_xeno_util_Format_toString__C(JThread *thread, VMSlot *arguments,
 }
 
 /* Formats the float argument into the shared temporary String and returns it. */
-void Java_xeno_util_Format_toString__F(JThread *thread, float *arguments,
-                                       int *result)
-{
+void Java_xeno_util_Format_toString__F(JThread *thread, float *arguments, int *result) {
     FormatByteArray *array;
     FormatString **string_slot;
 
@@ -76,9 +67,7 @@ void Java_xeno_util_Format_toString__F(JThread *thread, float *arguments,
 }
 
 /* Formats the int argument into the shared temporary String and returns it. */
-void Java_xeno_util_Format_toString__I(JThread *thread, int *arguments,
-                                       int *result)
-{
+void Java_xeno_util_Format_toString__I(JThread *thread, int *arguments, int *result) {
     unsigned char *end;
     FormatByteArray *source_array;
     FormatByteArray *stored_array;
@@ -97,10 +86,7 @@ void Java_xeno_util_Format_toString__I(JThread *thread, int *arguments,
 }
 
 /* Formats the argument as a decimal integer into the shared temporary String and returns it. */
-void Java_xeno_util_Format_toString__Z(JThread *thread,
-                                       unsigned char *arguments,
-                                       int *result)
-{
+void Java_xeno_util_Format_toString__Z(JThread *thread, unsigned char *arguments, int *result) {
     FormatString *string;
     FormatString **string_slot;
     FormatByteArray *array;

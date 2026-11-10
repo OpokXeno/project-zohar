@@ -165,16 +165,14 @@ extern void xglCdReadCancel(void);
  * All four are unsigned bytes (MenuBibrationMain reads them with lbu, and
  * subMenuSystemMain passes speed 0x80).
  */
-void MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed,
-                      unsigned char count);
+void MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed, unsigned char count);
 
 void MenuBibrationInit(void);
 void UmnkosmosSpecialInit(void);
 extern int xglFontLoad(int font, void (*callback)(int));
 extern void *xglTaskInitial(void *pool, int capacity, int flags);
 extern StudioCamera *xglStudioGetActiveCamera(void);
-extern void tyaMenuBgEntry(XglTaskScheduler *scheduler,
-                           MenuBgTaskParameters *work);
+extern void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgTaskParameters *work);
 
 extern void GameCFSoundMenuPurge(int);
 extern void *xglStudioGetLight2(void);

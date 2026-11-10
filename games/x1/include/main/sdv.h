@@ -88,7 +88,7 @@ typedef struct BattleFramePriceRecord {
     short frameHp;
     short physicalArmor;
     short etherArmor;
-    short agility;              /* always 0 on the disc */
+    short agility; /* always 0 on the disc */
 } BattleFramePriceRecord;
 
 typedef struct BattleEnginePriceRecord {
@@ -132,8 +132,7 @@ typedef struct BattleDataStorage {
 
 typedef char BattleDataHeaderSizeCheck[sizeof(BattleDataHeader) == 0x50 ? 1 : -1];
 
-typedef char BattleDataS32SizeCheck[
-    sizeof(BattleDataS32) == 4 && __alignof__(BattleDataS32) == 2 ? 1 : -1];
+typedef char BattleDataS32SizeCheck[sizeof(BattleDataS32) == 4 && __alignof__(BattleDataS32) == 2 ? 1 : -1];
 
 typedef char BattleWeaponPriceRecordSizeCheck[sizeof(BattleWeaponPriceRecord) == 0x20 ? 1 : -1];
 

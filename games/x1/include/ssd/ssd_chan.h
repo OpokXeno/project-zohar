@@ -143,8 +143,7 @@ struct SsdMidiDevice {
  * Functions and data used by other translation units. SsdSetMidiDevicePriority
  * is declared by its callers: ssd_seq.c passes it two more arguments than it takes.
  */
-SsdMidiDevice *SsdNewMidiDevice(int channel_count, int allocation_mode,
-                                const SsdVoiceRange *voice_range);
+SsdMidiDevice *SsdNewMidiDevice(int channel_count, int allocation_mode, const SsdVoiceRange *voice_range);
 void SsdDisposeMidiDevice(SsdMidiDevice *device);
 void SsdResumeDeviceAll(void);
 void SsdSuspendDeviceAll(void);
@@ -162,10 +161,8 @@ void SsdUnlinkChannelVoice(SsdVoice *voice);
 void SsdSetChannelAllVoiceEvent(SsdMidiDevice *device, unsigned short events);
 void SsdSetChannelVoiceEvent(SsdChannel *channel, unsigned short events);
 void SsdSetChannelVoiceVelocity(SsdChannel *channel, int velocity);
-void SsdSetChannelHWEffectOn(SsdChannel *channel, unsigned char effects,
-                             unsigned short flags);
-void SsdSetChannelHWEffectOff(SsdChannel *channel, unsigned char effects,
-                              unsigned short flags);
+void SsdSetChannelHWEffectOn(SsdChannel *channel, unsigned char effects, unsigned short flags);
+void SsdSetChannelHWEffectOff(SsdChannel *channel, unsigned char effects, unsigned short flags);
 void SsdKeyonChannel(SsdChannel *channel, SsdMidiEvent *event);
 void SsdKeyonChannelVoice(SsdChannel *channel, SsdVoice *voice);
 void SsdSendChannelKeyoffEvent(SsdChannel *channel);

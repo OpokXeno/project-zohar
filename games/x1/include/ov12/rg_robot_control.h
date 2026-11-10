@@ -21,7 +21,7 @@ typedef void (*RgRobotControlJobFunc)(RgRobotControl *pControl);
  * 8($16), ov12:0x00a09b7c).
  */
 struct RgRobotControl {
-    RgStatus *robot;                            /* +0x00 */
+    RgStatus *robot;                           /* +0x00 */
     RgRobotControlDestructFunc destructMethod; /* +0x04 */
     RgRobotControlJobFunc jobMethod;           /* +0x08 */
 };
@@ -40,8 +40,8 @@ struct RgRobotControl {
  * CreateRgRobotControlInput allocates; no function here touches +0x14..+0x1F.
  */
 typedef struct RgControlInput {
-    RgRobotControl control; /* +0x00 */
-    void *buffer;           /* +0x0C, freed by _DestructControlInput */
+    RgRobotControl control;  /* +0x00 */
+    void *buffer;            /* +0x0C, freed by _DestructControlInput */
     struct RgCamera *camera; /* +0x10, the camera the control moves relative to */
     unsigned char unmodeled_14[0x20 - 0x14];
 } RgControlInput;
@@ -50,9 +50,7 @@ typedef struct RgControlInput {
 void RgRobotControlSetRobot(RgRobotControl *pControl, RgStatus *pRobot);
 void InitRgRobotControlCommon(RgRobotControl *pControl, RgStatus *pRobot);
 RgRobotControl *CreateRgRobotControlNul(RgStatus *pRobot);
-RgRobotControl *CreateRgRobotControlInput(RgStatus *pRobot,
-                                          struct RgCamera *pCamera,
-                                          int padId);
+RgRobotControl *CreateRgRobotControlInput(RgStatus *pRobot, struct RgCamera *pCamera, int padId);
 void DisposeRgRobotControl(RgRobotControl *pControl);
 void RgRobotControlJob(RgRobotControl *pControl);
 

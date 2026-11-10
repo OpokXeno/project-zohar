@@ -51,18 +51,18 @@ typedef struct ScriptGameLoopState {
     unsigned short kindDetail;
     unsigned int flags;
     unsigned char unmodeled_14[0x54 - 0x14];
-    int scene_reset_counter;           /* +0x54: cleared when a scene change starts */
+    int scene_reset_counter; /* +0x54: cleared when a scene change starts */
     unsigned char unmodeled_58[0x90 - 0x58];
-    float fade_out_red;                /* +0x90: fade-out colour, 0.0 to 1.0 per channel */
+    float fade_out_red; /* +0x90: fade-out colour, 0.0 to 1.0 per channel */
     float fade_out_green;
     float fade_out_blue;
-    float fade_out_frames;             /* +0x9c: fade-out length in frames */
-    float fade_red;                    /* +0xa0: fade-in colour */
+    float fade_out_frames; /* +0x9c: fade-out length in frames */
+    float fade_red;        /* +0xa0: fade-in colour */
     float fade_green;
     float fade_blue;
-    float fade_frames;                 /* +0xac: fade-in length in frames */
+    float fade_frames; /* +0xac: fade-in length in frames */
     unsigned char unmodeled_b0[8];
-    int frame_lock_wait;               /* +0xb8: frame-lock scenes store the scene fade time plus 4 here */
+    int frame_lock_wait; /* +0xb8: frame-lock scenes store the scene fade time plus 4 here */
     unsigned char unmodeled_bc[0x29f40 - 0xbc];
     unsigned char input_delay; /* +0x29f40: frames before the pause button is read again */
     unsigned char unmodeled_29f41[0x29f50 - 0x29f41];
@@ -74,11 +74,10 @@ typedef struct ScriptGameLoopState {
  * pause screen copies the frame. */
 typedef struct ScriptRenderState {
     unsigned char unmodeled_00[0x22];
-    unsigned short owner_index;     /* +0x22: passed to nmlModelSetBackBufferToBattle */
+    unsigned short owner_index; /* +0x22: passed to nmlModelSetBackBufferToBattle */
     unsigned char unmodeled_24[0x58 - 0x24];
     unsigned char scene_disabled;
 } ScriptRenderState;
-
 
 /* JNI argument slots are references or integers according to the method
  * signature, matching the VM's four-byte reference/integer value slots. */
@@ -122,7 +121,6 @@ typedef struct ScriptObserverTask ScriptObserverTask;
  *
  * JThread (include/main/jni.h) is the record; this unit uses it directly.
  */
-
 
 /*
  * The observer task of the script system, behind the scheduler's 0x80-byte
@@ -183,33 +181,33 @@ typedef struct ScriptObserverTask ScriptObserverTask;
  * the node runs to 0x80 bytes.
  */
 struct ScriptObserverTask {
-    XglTaskPrefix task;              /* +0x00 */
-    u32 state_flags;                 /* +0x10 */
-    void *object;                   /* +0x14: Stage or native actor by callback */
+    XglTaskPrefix task; /* +0x00 */
+    u32 state_flags;    /* +0x10 */
+    void *object;       /* +0x14: Stage or native actor by callback */
 
-    SceneObject receiver;            /* +0x18 */
-    struct ScriptGameLoopState *owner;      /* +0x1c */
-    int argument1;                   /* +0x20 */
-    int argument2;                   /* +0x24: an int, or the struct TComponent * talk window */
-    u8 unmodeled_28[8];              /* +0x28 */
-    const char *method_name;         /* +0x30 */
-    const char *method_signature;    /* +0x34 */
-    signed char vm_slot;             /* +0x38 */
-    u8 invocation_state;            /* +0x39: cleared before the initial call */
-    u8 unmodeled_3a[2];              /* +0x3a */
-    JavaMethod *method;              /* +0x3c */
+    SceneObject receiver;              /* +0x18 */
+    struct ScriptGameLoopState *owner; /* +0x1c */
+    int argument1;                     /* +0x20 */
+    int argument2;                     /* +0x24: an int, or the struct TComponent * talk window */
+    u8 unmodeled_28[8];                /* +0x28 */
+    const char *method_name;           /* +0x30 */
+    const char *method_signature;      /* +0x34 */
+    signed char vm_slot;               /* +0x38 */
+    u8 invocation_state;               /* +0x39: cleared before the initial call */
+    u8 unmodeled_3a[2];                /* +0x3a */
+    JavaMethod *method;                /* +0x3c */
 };
 
 /* Task node of sceneObserver and sceneObserver2, which wait for a script
  * thread to finish and then fade the scene out and back in. */
 typedef struct ScriptSceneTask {
-    XglTaskPrefix task;              /* +0x00 */
-    u32 state_flags;                 /* +0x10: bit 0 set once the task has initialised itself */
-    SceneVm *thread;     /* +0x14: the JNI-created thread being watched */
+    XglTaskPrefix task; /* +0x00 */
+    u32 state_flags;    /* +0x10: bit 0 set once the task has initialised itself */
+    SceneVm *thread;    /* +0x14: the JNI-created thread being watched */
     unsigned char unmodeled_18[4];
-    struct ScriptGameLoopState *owner;      /* +0x1c */
-    int fade_started;                /* +0x20: set once the fade-out has begun */
-    int elapsed_frames;              /* +0x24: frames since the fade-out began */
+    struct ScriptGameLoopState *owner; /* +0x1c */
+    int fade_started;                  /* +0x20: set once the fade-out has begun */
+    int elapsed_frames;                /* +0x24: frames since the fade-out began */
 } ScriptSceneTask;
 
 /* Partial view of MenuNative (src/main/menu_2.c): the debug-menu window that
@@ -217,43 +215,43 @@ typedef struct ScriptSceneTask {
  * other names, so it stays a separate view. */
 typedef struct MenuNativeScriptView {
     unsigned char unmodeled_00[0x10];
-    unsigned int flags;           /* +0x10 */
-    unsigned short state;         /* +0x14: 0 while open, 2 once the choice is made */
-    unsigned short mode;          /* +0x16 */
+    unsigned int flags;   /* +0x10 */
+    unsigned short state; /* +0x14: 0 while open, 2 once the choice is made */
+    unsigned short mode;  /* +0x16 */
     unsigned char unmodeled_18[8];
-    float x;                      /* +0x20 */
-    float y;                      /* +0x24 */
+    float x; /* +0x20 */
+    float y; /* +0x24 */
     unsigned char unmodeled_28[0x50 - 0x28];
-    unsigned int options;         /* +0x50 */
-    signed char selected_item;    /* +0x54 */
-    signed char cancel_item;      /* +0x55: negative when the menu was cancelled */
+    unsigned int options;      /* +0x50 */
+    signed char selected_item; /* +0x54 */
+    signed char cancel_item;   /* +0x55: negative when the menu was cancelled */
     unsigned char unmodeled_56[2];
-    int value;                    /* +0x58 */
+    int value; /* +0x58 */
     unsigned char unmodeled_5c[4];
-    int max_value;                /* +0x60 */
+    int max_value; /* +0x60 */
 } MenuNativeScriptView;
 
 /* The file browser state xglCdFileSelect drives; 0x268 bytes in its owner
  * (src/main/set_path.c). */
 typedef struct ScriptFileSelect {
     unsigned char unmodeled_00[0xc];
-    int selection;                /* +0xc: cleared when the browser opens */
-    char directory[1];            /* +0x10 */
+    int selection;     /* +0xc: cleared when the browser opens */
+    char directory[1]; /* +0x10 */
     unsigned char unmodeled_11[0x11c - 0x11];
-    char file_path[1];            /* +0x11c */
+    char file_path[1]; /* +0x11c */
     unsigned char unmodeled_11d[0x268 - 0x11d];
 } ScriptFileSelect;
 
 /* Task node of the debug menu tasks (SCRIPT_debugMenu and the DB_ tasks). */
 typedef struct ScriptMenuTask {
-    XglTaskPrefix task;              /* +0x00 */
-    u32 state_flags;                 /* +0x10: bit 0 set once the task has set itself up */
-    void *window;                    /* +0x14 */
+    XglTaskPrefix task; /* +0x00 */
+    u32 state_flags;    /* +0x10: bit 0 set once the task has set itself up */
+    void *window;       /* +0x14 */
     unsigned char unmodeled_18[4];
-    struct ScriptGameLoopState *owner;      /* +0x1c */
-    int phase;                       /* +0x20 */
-    int map_no;                      /* +0x24 */
-    int loaded_map;                  /* +0x28 */
+    struct ScriptGameLoopState *owner; /* +0x1c */
+    int phase;                         /* +0x20 */
+    int map_no;                        /* +0x24 */
+    int loaded_map;                    /* +0x28 */
 } ScriptMenuTask;
 
 /* Wind debug parameter block, shared with the engine's wind module; only its

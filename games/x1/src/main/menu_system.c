@@ -41,24 +41,13 @@ enum {
 };
 
 /* MenuWork.menuState steps of MenuSystem. */
-enum {
-    MENU_SYSTEM_TASK_INIT = 0,
-    MENU_SYSTEM_TASK_RUN = 2,
-    MENU_SYSTEM_TASK_EXIT = 4
-};
+enum { MENU_SYSTEM_TASK_INIT = 0, MENU_SYSTEM_TASK_RUN = 2, MENU_SYSTEM_TASK_EXIT = 4 };
 
 /* MenuWork.inputDelay frames. */
-enum {
-    MENU_SYSTEM_DELAY_CHOICE = 8,
-    MENU_SYSTEM_DELAY_OPEN = 12,
-    MENU_SYSTEM_DELAY_CLOSE = 16
-};
+enum { MENU_SYSTEM_DELAY_CHOICE = 8, MENU_SYSTEM_DELAY_OPEN = 12, MENU_SYSTEM_DELAY_CLOSE = 16 };
 
 /* State of the panel, info and menu blocks drawn by the options screen. */
-enum {
-    MENU_SYSTEM_BLOCK_INIT = 0,
-    MENU_SYSTEM_BLOCK_RUN = 2
-};
+enum { MENU_SYSTEM_BLOCK_INIT = 0, MENU_SYSTEM_BLOCK_RUN = 2 };
 
 #define MENU_SYSTEM_WINDOW_STYLE 0xfffff0
 #define MENU_SYSTEM_CHOICE_COUNT 2 /* entries of every choice window */
@@ -102,7 +91,6 @@ typedef struct MenuSystemPad {
     unsigned char vibrationStatus;
 } MenuSystemPad;
 
-
 typedef struct MenuSystemInfoBlock {
     unsigned char state;
     unsigned char active;
@@ -127,7 +115,6 @@ typedef union MenuSystemMessageStorage {
     MenuSystemMessageTable table;
     unsigned int words[8];
 } MenuSystemMessageStorage;
-
 
 typedef struct MenuSystemPanelBox {
     short x;
@@ -199,9 +186,9 @@ extern const char MenuSystemOptionHelpText[];
 extern MenuSystemMenuBlock *MenuSystemMenu;
 extern const char configurationText[];
 extern const char selectionText[];
-static const char * msg01_2_0036DD20[] ;
-static const char * msg02_3_0036DD28[] ;
-static const char * msg03_4_0036DD30[] ;
+static const char *msg01_2_0036DD20[];
+static const char *msg02_3_0036DD28[];
+static const char *msg03_4_0036DD30[];
 extern MenuSystemOptionNames *const settingLabelNames[];
 extern unsigned char *MenuModelWorkTop;
 extern unsigned char optionStateTable[];
@@ -223,14 +210,11 @@ extern void subMenuSystemInit(int workEnd);
 extern void subMenuSystemMain(void);
 void tyaDisplaySetting(int mode);
 extern void *memset(void *destination, int value, unsigned int count);
-extern void MenuBibrationSet(unsigned char pad, unsigned char mode,
-                             unsigned char strength, unsigned char duration);
+extern void MenuBibrationSet(unsigned char pad, unsigned char mode, unsigned char strength, unsigned char duration);
 
 extern void MenuSystemMenuMain(void);
 const MenuSystemMessageStorage messageTexts = {
-    .words = {0x004C9338, 0x004C9380, 0x004C93A8, 0x004C93D0,
-              0x004C93F8, 0x004C9428, 0x004C9460, 0}
-};
+    .words = {0x004C9338, 0x004C9380, 0x004C93A8, 0x004C93D0, 0x004C93F8, 0x004C9428, 0x004C9460, 0}};
 
 const char monitorSettingsText[24] = "Monitor Settings";
 
@@ -250,23 +234,24 @@ const char selectionText[16] = "Selection";
 
 static const char *msg00_0_0036DCF8[] = {MenuSystemOptionHelpText};
 
-static const char * msg00_1_0036DD00[MENU_SYSTEM_OPTION_COUNT];
+static const char *msg00_1_0036DD00[MENU_SYSTEM_OPTION_COUNT];
 
-static const char * msg00_1_0036DD00[MENU_SYSTEM_OPTION_COUNT] = { soundOutputText, cursorLocationMemoryText, vibrationText, radarDisplayText, monitorSettingsText, MenuSystemHddText, MenuSystemDefaultText };
+static const char *msg00_1_0036DD00[MENU_SYSTEM_OPTION_COUNT] = {
+    soundOutputText,     cursorLocationMemoryText, vibrationText,        radarDisplayText,
+    monitorSettingsText, MenuSystemHddText,        MenuSystemDefaultText};
 
-static const char * msg01_2_0036DD20[] = { MenuSystemStereoText, MenuSystemMonoText };
+static const char *msg01_2_0036DD20[] = {MenuSystemStereoText, MenuSystemMonoText};
 
-static const char * msg02_3_0036DD28[] = { MenuSystemOnText, MenuSystemOffText };
+static const char *msg02_3_0036DD28[] = {MenuSystemOnText, MenuSystemOffText};
 
-static const char * msg03_4_0036DD30[] = { proceedQuestionText, MenuSystemYesNoText };
+static const char *msg03_4_0036DD30[] = {proceedQuestionText, MenuSystemYesNoText};
 
 /*
  * Draws the help-text panel of the system-options screen for one frame. The
  * panel slides in while MenuWork.state shows a list or option row, and out
  * otherwise.
  */
-void MenuSystemPasMain(void)
-{
+void MenuSystemPasMain(void) {
     MenuSystemPasBlock *panel = MenuSystemPas;
     short messageTarget[8];
     short windowTarget[8];
@@ -304,12 +289,8 @@ void MenuSystemPasMain(void)
     case MENU_SYSTEM_STATE_VIBRATION:
     case MENU_SYSTEM_STATE_CURSOR_MEMORY:
     case MENU_SYSTEM_STATE_DEFAULT:
-    case MENU_SYSTEM_STATE_HDD:
-        messageTarget[0] = 16;
-        break;
-    default:
-        windowTarget[0] = -288;
-        break;
+    case MENU_SYSTEM_STATE_HDD: messageTarget[0] = 16; break;
+    default: windowTarget[0] = -288; break;
     }
     MoveSlide(&panel->window.x, windowTarget, 3.0f);
     WindowDXMain(&panel->window);
@@ -319,7 +300,7 @@ void MenuSystemPasMain(void)
         panel->box.width = panel->window.width - 6;
         panel->box.height = panel->window.height - 6;
         panel->box.color = panel->color;
-        endPrintExtFunc(panel->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&panel->box);
+        endPrintExtFunc(panel->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &panel->box);
         MoveSlide(&panel->message[0].x, messageTarget, 5.0f);
         if (panel->message[0].x < 256)
             eMessageMain(&panel->message[0]);
@@ -331,8 +312,7 @@ void MenuSystemPasMain(void)
  * Draws the message bar: it slides up in the list and option states, copying
  * the selected row's message into it, and slides away otherwise.
  */
-void MenuSystemInfoMain(void)
-{
+void MenuSystemInfoMain(void) {
     MenuSystemInfoBlock *info = MenuSystemInfo;
     MenuSystemMessageTable messageTable = messageTexts.table;
     short targetY;
@@ -370,12 +350,8 @@ void MenuSystemInfoMain(void)
     case MENU_SYSTEM_STATE_VIBRATION:
     case MENU_SYSTEM_STATE_CURSOR_MEMORY:
     case MENU_SYSTEM_STATE_DEFAULT:
-    case MENU_SYSTEM_STATE_HDD:
-        eMessageCpy(info->text, messageTable.messages[MenuWork.messageIndex]);
-        break;
-    default:
-        targetY = 512;
-        break;
+    case MENU_SYSTEM_STATE_HDD: eMessageCpy(info->text, messageTable.messages[MenuWork.messageIndex]); break;
+    default: targetY = 512; break;
     }
     MoveSlide(&info->window.y, &targetY, 3.0f);
     info->message = info->text;
@@ -387,8 +363,7 @@ void MenuSystemInfoMain(void)
  * values, plus the choice and confirm windows that slide in for the current
  * MenuWork.state.
  */
-void MenuSystemMenuMain(void)
-{
+void MenuSystemMenuMain(void) {
     MenuSystemMenuBlock *menu = MenuSystemMenu;
     short titleTarget;
     short choiceTarget;
@@ -477,8 +452,7 @@ void MenuSystemMenuMain(void)
         choiceCursor = &menu->choiceCursor;
         confirmWindow = &menu->confirmWindow;
         break;
-    default:
-        return;
+    default: return;
     }
 
     /* Target x of each window for the current MenuWork.state. */
@@ -486,9 +460,7 @@ void MenuSystemMenuMain(void)
     choiceTarget = 528;
     confirmTarget = 528;
     switch (MenuWork.state) {
-    case MENU_SYSTEM_STATE_LIST:
-        titleTarget = 48;
-        break;
+    case MENU_SYSTEM_STATE_LIST: titleTarget = 48; break;
     case MENU_SYSTEM_STATE_SOUND_OUTPUT:
         if ((unsigned char)(MenuWork.flags & MENU_FLAG_ENTER)) {
             menu->choiceWindow.height = 54;
@@ -563,8 +535,7 @@ void MenuSystemMenuMain(void)
 
 /* Resets the system options to their defaults and applies them to the sound,
  * radar, vibration and HDD settings. */
-void MenuSystemInitSet(void)
-{
+void MenuSystemInitSet(void) {
     PartyDataPrefix *party;
 
     SsdSetOutputMode(1);
@@ -592,8 +563,7 @@ void MenuSystemInitSet(void)
  * handles the pad input of the current state, then draws the panel, info and
  * menu blocks.
  */
-void subMenuSystemMain(void)
-{
+void subMenuSystemMain(void) {
     unsigned char optionStates[7];
     int outputModes[2];
     int displayModes[2];
@@ -701,8 +671,7 @@ void subMenuSystemMain(void)
                 PadData.vibrationStatus = vibrationModes[MenuWork.choiceIndex];
                 MenuWork.radarMode = vibrationModes[MenuWork.choiceIndex];
                 if (vibrationModes[MenuWork.choiceIndex] == 0)
-                    MenuBibrationSet(0, 1, MENU_SYSTEM_VIBRATION_TEST_STRENGTH,
-                                     MENU_SYSTEM_VIBRATION_TEST_DURATION);
+                    MenuBibrationSet(0, 1, MENU_SYSTEM_VIBRATION_TEST_STRENGTH, MENU_SYSTEM_VIBRATION_TEST_DURATION);
                 MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                 MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -802,8 +771,7 @@ void subMenuSystemMain(void)
 
 /* Places the option blocks after workEnd, loads the saved option values and
  * checks for a mounted HDD. */
-void subMenuSystemInit(int workEnd)
-{
+void subMenuSystemInit(int workEnd) {
     PartyDataPrefix *party;
     void *cursor = (void *)((workEnd + 127) & -128);
 
@@ -836,8 +804,7 @@ void subMenuSystemInit(int workEnd)
 
 /* Runs the options menu task: init, one main step per frame, then leaves to
  * the top level. */
-void MenuSystem(void)
-{
+void MenuSystem(void) {
     switch (MenuWork.menuState) {
         /* Both completion paths share this do { } while (0) scope. */
         do {
@@ -851,9 +818,7 @@ void MenuSystem(void)
                 break;
             MenuWork.menuState = MENU_SYSTEM_TASK_EXIT;
             /* fall through */
-        case MENU_SYSTEM_TASK_EXIT:
-            ChangeTopLevel(0);
-            break;
+        case MENU_SYSTEM_TASK_EXIT: ChangeTopLevel(0); break;
         } while (0);
     }
 }
@@ -865,27 +830,29 @@ void MenuSystem2Init(void) {
 
 /* Runs one frame of the options screen for a caller that polls it; returns
  * nonzero while the screen is open. */
-int MenuSystem2(void)
-{
+int MenuSystem2(void) {
     subMenuSystemMain();
     endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
     return MenuWork.state != MENU_SYSTEM_STATE_DONE;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
-MenuSystemOptionNames *const settingLabelNames[MENU_SYSTEM_OPTION_COUNT] = { &msg01_2_0036DD20, &msg02_3_0036DD28, &msg02_3_0036DD28, &msg02_3_0036DD28, &msg02_3_0036DD28, &msg02_3_0036DD28, &msg02_3_0036DD28 };
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
+MenuSystemOptionNames *const settingLabelNames[MENU_SYSTEM_OPTION_COUNT] = {
+    &msg01_2_0036DD20, &msg02_3_0036DD28, &msg02_3_0036DD28, &msg02_3_0036DD28,
+    &msg02_3_0036DD28, &msg02_3_0036DD28, &msg02_3_0036DD28};
 
-unsigned char optionStateTable[8] = { 0x20, 0x50, 0x40, 0x30, 0x00, 0x70, 0x60, 0x00 };
+unsigned char optionStateTable[8] = {0x20, 0x50, 0x40, 0x30, 0x00, 0x70, 0x60, 0x00};
 
-int outputModeTable[2] = { 1, 0 };
+int outputModeTable[2] = {1, 0};
 
-int displayModeTable[2] = { 1, 0 };
+int displayModeTable[2] = {1, 0};
 
-int vibrationModeTable[2] = { 0, 1 };
+int vibrationModeTable[2] = {0, 1};
 
-int padModeTable[2] = { 0, 1 };
+int padModeTable[2] = {0, 1};
 
-int hddModeTable[2] = { 1, 0 };
+int hddModeTable[2] = {1, 0};
 
 /* Text: {reset}system */
 char systemText[8] = "\013system";

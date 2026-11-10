@@ -7,7 +7,8 @@
 
 #include "ov10/cgp.h"
 
-/* War Casualty: cards the deck recovers for each discarded battle card (the four CardPlayRecavery calls per target of CGPEnemyExecCommand), and the deck size at which SensiEvent stops discarding. */
+/* War Casualty: cards the deck recovers for each discarded battle card (the four CardPlayRecavery calls per target of
+ * CGPEnemyExecCommand), and the deck size at which SensiEvent stops discarding. */
 #define CARD_WAR_CASUALTY_RECOVERY 4
 #define WAR_CASUALTY_DECK_LIMIT 20
 

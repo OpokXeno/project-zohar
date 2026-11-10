@@ -71,12 +71,7 @@
 #define UMN_MAIL_STEP_EVENT 0x80
 
 /* UmnWork.cursor on the mail menu. */
-enum {
-    UMN_MAIL_MENU_READ,
-    UMN_MAIL_MENU_HISTORY,
-    UMN_MAIL_MENU_ATTACH,
-    UMN_MAIL_MENU_BACK
-};
+enum { UMN_MAIL_MENU_READ, UMN_MAIL_MENU_HISTORY, UMN_MAIL_MENU_ATTACH, UMN_MAIL_MENU_BACK };
 
 /* tskUmnMailFolder states (UmnMailFolderWork.state). */
 enum {
@@ -375,19 +370,14 @@ int dataMoneyBoxChk(void);
 void dataMoneyBoxDec(int money);
 
 static const char *msg00_0_00A10618[UMN_MAIL_CAPTIONS] = {
-    mailPathRootText,
-    mailPathFolderText,
-    mailPathReadText,
-    mailPathReplyText,
-    mailPathHistoryText,
+    mailPathRootText, mailPathFolderText, mailPathReadText, mailPathReplyText, mailPathHistoryText,
 };
 
 /*
  * Mail title bar task: INIT builds the caption window and its messages. RUN slides the
  * window and the captions in for the mail steps that show them, and out otherwise.
  */
-void tskUmnMailPas(UmnObjectTask *task, void *data)
-{
+void tskUmnMailPas(UmnObjectTask *task, void *data) {
     UmnMailPasWork *work = data;
     int caption_widths[UMN_MAIL_CAPTIONS];
     int i;
@@ -445,8 +435,7 @@ void tskUmnMailPas(UmnObjectTask *task, void *data)
             case UMN_MAIL_STEP_ATTACH_OPEN - UMN_STEP_OPEN:
             case UMN_MAIL_STEP_ATTACH_DONE - UMN_STEP_OPEN:
                 slide_targets[0] = 16;
-                slide_targets[UmnWork.mail_selection_state * 3 + 1] =
-                    (short)(caption_widths[0] + 16);
+                slide_targets[UmnWork.mail_selection_state * 3 + 1] = (short)(caption_widths[0] + 16);
                 break;
             case UMN_MAIL_STEP_READ_OPEN - UMN_STEP_OPEN:
             case UMN_MAIL_STEP_READ - UMN_STEP_OPEN:
@@ -462,9 +451,7 @@ void tskUmnMailPas(UmnObjectTask *task, void *data)
                 slide_targets[0] = 16;
                 slide_targets[3] = (short)(caption_widths[0] + 16);
                 break;
-            default:
-                window_target = -272;
-                break;
+            default: window_target = -272; break;
             }
 
             if (work->state != 0) {
@@ -495,8 +482,7 @@ void tskUmnMailPas(UmnObjectTask *task, void *data)
  * Info line task: fills the text buffer for the current mail step (mail summary, menu
  * help or reply price) and slides the line into view, or out for the other steps.
  */
-void tskUmnMailInfo(UmnObjectTask *task, void *argument)
-{
+void tskUmnMailInfo(UmnObjectTask *task, void *argument) {
     struct UmnMailInfoWork *work = argument;
     struct UmnMailCaptionA caption_a = mailInfoCaptionTexts;
     struct UmnMailCaptionB caption_b = mailMenuHelpTexts;
@@ -621,17 +607,11 @@ void tskUmnMailInfo(UmnObjectTask *task, void *argument)
                 }
                 break;
             case UMN_MAIL_STEP_REPLY_CONFIRM_OPEN - UMN_STEP_OPEN:
-            case UMN_MAIL_STEP_REPLY_CONFIRM - UMN_STEP_OPEN:
-                eMessageCpy(work->text_buffer, caption_c.text[1]);
-                break;
+            case UMN_MAIL_STEP_REPLY_CONFIRM - UMN_STEP_OPEN: eMessageCpy(work->text_buffer, caption_c.text[1]); break;
             case UMN_MAIL_STEP_REPLY_SEND - UMN_STEP_OPEN:
-            case UMN_MAIL_STEP_REPLY_DONE - UMN_STEP_OPEN:
-                eMessageCpy(work->text_buffer, caption_c.text[2]);
-                break;
+            case UMN_MAIL_STEP_REPLY_DONE - UMN_STEP_OPEN: eMessageCpy(work->text_buffer, caption_c.text[2]); break;
             case UMN_MAIL_STEP_ATTACH_OPEN - UMN_STEP_OPEN:
-            case UMN_MAIL_STEP_ATTACH_DONE - UMN_STEP_OPEN:
-                eMessageCpy(work->text_buffer, caption_c.text[3]);
-                break;
+            case UMN_MAIL_STEP_ATTACH_DONE - UMN_STEP_OPEN: eMessageCpy(work->text_buffer, caption_c.text[3]); break;
             default:
                 eMessageCpy(work->text_buffer, mailEmptyText);
                 slide_target = 512;
@@ -651,8 +631,7 @@ void tskUmnMailInfo(UmnObjectTask *task, void *argument)
  * by one row when the cursor moves past the visible rows, and focuses the selected row
  * for reading.
  */
-void tskUmnMailFolder(UmnObjectTask *task, void *data)
-{
+void tskUmnMailFolder(UmnObjectTask *task, void *data) {
     UmnMailFolderWork *work = data;
     short tx;
     short ty;
@@ -735,35 +714,33 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
             }
             break;
 
-        case UMN_MAIL_FOLDER_SLIDE_IN:
-            {
-                int moved;
-                short ty_arg;
-                moved = 0;
-                for (i = 0; i < work->count; i++) {
-                    tx = 32;
-                    MoveSlide(&work->records[i].x, &tx, 3.0f);
-                    if (work->records[i].x == tx) {
-                        if (i == UmnWork.row) {
-                            ty_arg = UMN_MAIL_FOLDER_TOP + UMN_MAIL_FOLDER_PITCH * i;
-                            MoveSlide(&work->records[i].y, &ty_arg, 3.0f);
-                            if (work->records[i].y == ty_arg) {
-                                moved++;
-                            }
-                        } else {
+        case UMN_MAIL_FOLDER_SLIDE_IN: {
+            int moved;
+            short ty_arg;
+            moved = 0;
+            for (i = 0; i < work->count; i++) {
+                tx = 32;
+                MoveSlide(&work->records[i].x, &tx, 3.0f);
+                if (work->records[i].x == tx) {
+                    if (i == UmnWork.row) {
+                        ty_arg = UMN_MAIL_FOLDER_TOP + UMN_MAIL_FOLDER_PITCH * i;
+                        MoveSlide(&work->records[i].y, &ty_arg, 3.0f);
+                        if (work->records[i].y == ty_arg) {
                             moved++;
                         }
+                    } else {
+                        moved++;
                     }
                 }
-                if (moved != work->count) {
-                    break;
-                }
-                work->state = UMN_MAIL_FOLDER_LIST;
-                work->box_visible = 1;
-                UmnWork.moving = 0;
-                work->cursor_visible = 1;
             }
-            break;
+            if (moved != work->count) {
+                break;
+            }
+            work->state = UMN_MAIL_FOLDER_LIST;
+            work->box_visible = 1;
+            UmnWork.moving = 0;
+            work->cursor_visible = 1;
+        } break;
 
         case UMN_MAIL_FOLDER_LIST:
             tab = UmnWork.tab_state;
@@ -807,83 +784,65 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
             work->state = UMN_MAIL_FOLDER_SCROLL;
             /* fall through */
 
-        case UMN_MAIL_FOLDER_SCROLL:
-            {
-                short ty;
-                UmnWorkData *state;
-                for (i = 0; i < work->count; i++) {
-                    work->records[i].y -= UmnWork.direction * UMN_MAIL_FOLDER_SCROLL_SPEED;
+        case UMN_MAIL_FOLDER_SCROLL: {
+            short ty;
+            UmnWorkData *state;
+            for (i = 0; i < work->count; i++) {
+                work->records[i].y -= UmnWork.direction * UMN_MAIL_FOLDER_SCROLL_SPEED;
+            }
+            state = &UmnWork;
+            if (state->direction == 1) {
+                ty = work->records[UMN_MAIL_FOLDER_VISIBLE].y = work->records[0].y - UMN_MAIL_FOLDER_PITCH;
+                if (ty == 32) {
+                    work->state = UMN_MAIL_FOLDER_LIST;
+                    state->direction = 0;
+                    state->moving = 0;
                 }
-                state = &UmnWork;
-                if (state->direction == 1) {
-                    ty = work->records[UMN_MAIL_FOLDER_VISIBLE].y = work->records[0].y - UMN_MAIL_FOLDER_PITCH;
-                    if (ty == 32) {
-                        work->state = UMN_MAIL_FOLDER_LIST;
-                        state->direction = 0;
-                        state->moving = 0;
-                    }
-                } else {
-                    ty = work->records[UMN_MAIL_FOLDER_VISIBLE].y = work->records[UMN_MAIL_FOLDER_VISIBLE - 1].y + UMN_MAIL_FOLDER_PITCH;
-                    if (ty == 352) {
-                        work->state = UMN_MAIL_FOLDER_LIST;
-                        state->direction = 0;
-                        state->moving = 0;
-                    }
+            } else {
+                ty = work->records[UMN_MAIL_FOLDER_VISIBLE].y =
+                    work->records[UMN_MAIL_FOLDER_VISIBLE - 1].y + UMN_MAIL_FOLDER_PITCH;
+                if (ty == 352) {
+                    work->state = UMN_MAIL_FOLDER_LIST;
+                    state->direction = 0;
+                    state->moving = 0;
                 }
             }
-            break;
+        } break;
 
         case UMN_MAIL_FOLDER_SLIDE_MENU:
-        case UMN_MAIL_FOLDER_SLIDE_OUT:
-            {
-                short tx;
+        case UMN_MAIL_FOLDER_SLIDE_OUT: {
+            short tx;
+            switch (work->state) {
+            case UMN_MAIL_FOLDER_SLIDE_MENU: tx = 144; break;
+            case UMN_MAIL_FOLDER_SLIDE_OUT: tx = 528; break;
+            }
+            for (i = 0; i < work->count; i++) {
+                MoveSlide(&work->records[i].x, &tx, 3.0f);
+            }
+            if (work->records[UmnWork.row].x == tx) {
                 switch (work->state) {
-                case UMN_MAIL_FOLDER_SLIDE_MENU:
-                    tx = 144;
-                    break;
+                case UMN_MAIL_FOLDER_SLIDE_MENU: work->state = UMN_MAIL_FOLDER_MENU; break;
                 case UMN_MAIL_FOLDER_SLIDE_OUT:
-                    tx = 528;
+                    work->state = UMN_MAIL_FOLDER_WAIT;
+                    UmnWork.moving = 0;
                     break;
-                }
-                for (i = 0; i < work->count; i++) {
-                    MoveSlide(&work->records[i].x, &tx, 3.0f);
-                }
-                if (work->records[UmnWork.row].x == tx) {
-                    switch (work->state) {
-                    case UMN_MAIL_FOLDER_SLIDE_MENU:
-                        work->state = UMN_MAIL_FOLDER_MENU;
-                        break;
-                    case UMN_MAIL_FOLDER_SLIDE_OUT:
-                        work->state = UMN_MAIL_FOLDER_WAIT;
-                        UmnWork.moving = 0;
-                        break;
-                    }
                 }
             }
-            break;
+        } break;
 
         case UMN_MAIL_FOLDER_MENU:
             switch (UmnWork.tab_state) {
-            case UMN_MAIL_STEP_SWITCH:
-                work->state = UMN_MAIL_FOLDER_SLIDE_OUT;
-                break;
-            case UMN_MAIL_STEP_READ:
-                work->state = UMN_MAIL_FOLDER_FOCUS;
-                break;
+            case UMN_MAIL_STEP_SWITCH: work->state = UMN_MAIL_FOLDER_SLIDE_OUT; break;
+            case UMN_MAIL_STEP_READ: work->state = UMN_MAIL_FOLDER_FOCUS; break;
             case UMN_MAIL_STEP_ATTACH_DONE:
-            case UMN_MAIL_STEP_FOLDER:
-                work->state = UMN_MAIL_FOLDER_SLIDE_IN;
-                break;
-            default:
-                UmnWork.moving = 0;
-                break;
+            case UMN_MAIL_STEP_FOLDER: work->state = UMN_MAIL_FOLDER_SLIDE_IN; break;
+            default: UmnWork.moving = 0; break;
             }
             break;
 
         /* The selected row moves to the top-left; the other rows slide off to the side. */
-        case UMN_MAIL_FOLDER_FOCUS:
-            {
-                cnt = 0;
+        case UMN_MAIL_FOLDER_FOCUS: {
+            cnt = 0;
             for (i = 0; i < work->count; i++) {
                 if (i == UmnWork.row) {
                     short ty;
@@ -909,40 +868,29 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
             if (cnt == work->count) {
                 work->state = UMN_MAIL_FOLDER_FOCUSED;
             }
-            }
-            break;
+        } break;
 
         case UMN_MAIL_FOLDER_FOCUSED:
             switch (UmnWork.tab_state) {
-            case UMN_MAIL_STEP_FOLDER:
-                work->state = UMN_MAIL_FOLDER_SLIDE_IN;
-                break;
+            case UMN_MAIL_STEP_FOLDER: work->state = UMN_MAIL_FOLDER_SLIDE_IN; break;
             case UMN_MAIL_STEP_REPLY_SELECT:
-            case UMN_MAIL_STEP_EVENT:
-                work->state = UMN_MAIL_FOLDER_HIDE_FOCUSED;
-                break;
-            default:
-                UmnWork.moving = 0;
-                break;
+            case UMN_MAIL_STEP_EVENT: work->state = UMN_MAIL_FOLDER_HIDE_FOCUSED; break;
+            default: UmnWork.moving = 0; break;
             }
             break;
 
-        case UMN_MAIL_FOLDER_HIDE_FOCUSED:
-            {
-                short tx;
-                tx = UMN_MAIL_FOLDER_HIDDEN_X;
-                MoveSlide(&work->records[UmnWork.row].x, &tx, 3.0f);
-                if (work->records[UmnWork.row].x == tx) {
-                    work->state = UMN_MAIL_FOLDER_HIDDEN;
-                }
+        case UMN_MAIL_FOLDER_HIDE_FOCUSED: {
+            short tx;
+            tx = UMN_MAIL_FOLDER_HIDDEN_X;
+            MoveSlide(&work->records[UmnWork.row].x, &tx, 3.0f);
+            if (work->records[UmnWork.row].x == tx) {
+                work->state = UMN_MAIL_FOLDER_HIDDEN;
             }
-            break;
+        } break;
 
         case UMN_MAIL_FOLDER_HIDDEN:
             switch (UmnWork.tab_state) {
-            case UMN_MAIL_STEP_READ:
-                work->state = UMN_MAIL_FOLDER_FOCUS;
-                break;
+            case UMN_MAIL_STEP_READ: work->state = UMN_MAIL_FOLDER_FOCUS; break;
             case UMN_MAIL_STEP_FOLDER:
                 work->state = UMN_MAIL_FOLDER_SLIDE_IN;
                 for (i = 0; i < UMN_MAIL_FOLDER_VISIBLE; i++) {
@@ -950,32 +898,28 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
                     work->records[i].y = UMN_MAIL_FOLDER_TOP + UMN_MAIL_FOLDER_PITCH * i;
                 }
                 break;
-            default:
-                break;
+            default: break;
             }
             break;
 
-        case UMN_MAIL_FOLDER_CLEAR:
-            {
-                short tx;
-                unsigned int moved2;
-                moved2 = 0;
-                for (i = 0; i < work->count; i++) {
-                    tx = UMN_MAIL_FOLDER_HIDDEN_X;
-                    MoveSlide(&work->records[i].x, &tx, 3.0f);
-                    if (work->records[i].x == tx) {
-                        moved2++;
-                    }
-                }
-                if (moved2 == work->count) {
-                    work->state = UMN_MAIL_FOLDER_IDLE;
-                    UmnWork.moving = 0;
+        case UMN_MAIL_FOLDER_CLEAR: {
+            short tx;
+            unsigned int moved2;
+            moved2 = 0;
+            for (i = 0; i < work->count; i++) {
+                tx = UMN_MAIL_FOLDER_HIDDEN_X;
+                MoveSlide(&work->records[i].x, &tx, 3.0f);
+                if (work->records[i].x == tx) {
+                    moved2++;
                 }
             }
-            break;
+            if (moved2 == work->count) {
+                work->state = UMN_MAIL_FOLDER_IDLE;
+                UmnWork.moving = 0;
+            }
+        } break;
 
-        default:
-            break;
+        default: break;
         }
 
         /* Copies the header of each row's mail, starting at the list cursor. */
@@ -1022,7 +966,8 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
                     work->records[i].window.style = work->color - 16;
                 }
                 WindowDXMain(&work->records[i].window);
-                xglFontDebugPrintf(work->records[i].x / 2, work->records[i].y / 2, "MailId = %2d", work->records[i].folder_id);
+                xglFontDebugPrintf(work->records[i].x / 2, work->records[i].y / 2, "MailId = %2d",
+                                   work->records[i].folder_id);
             }
 
             sel = UmnWork.row;
@@ -1096,7 +1041,8 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
                 if (hdr->attach != 0) {
                     eSpriteSet(&work->records[i].sprites[3], UMN_MAIL_SPRITE_ATTACH);
                     if (work->records[i].head.tex_flags & UMN_MAIL_ATTACH_TAKEN) {
-                        work->records[i].sprites[3].rgb[0] = work->records[i].sprites[3].rgb[1] = work->records[i].sprites[3].rgb[2] = UMN_MAIL_TEXT_DIM;
+                        work->records[i].sprites[3].rgb[0] = work->records[i].sprites[3].rgb[1] =
+                            work->records[i].sprites[3].rgb[2] = UMN_MAIL_TEXT_DIM;
                     }
                 } else {
                     eSpriteSet(&work->records[i].sprites[3], UMN_MAIL_SPRITE_NO_ATTACH);
@@ -1115,8 +1061,7 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
         }
         break;
 
-    default:
-        break;
+    default: break;
     }
 
     xglFontDebugPrintf(0, 16, "Folder : %2d", work->state);
@@ -1127,8 +1072,7 @@ void tskUmnMailFolder(UmnObjectTask *task, void *data)
  * pad (line, page, top, bottom and column steps) while it is read, and closes it again.
  * The name-lookup step reuses the same window with a shorter target height.
  */
-void tskUmnMailDisp(UmnObjectTask *task, void *data)
-{
+void tskUmnMailDisp(UmnObjectTask *task, void *data) {
     UmnMailDispWork *work = data;
     UmnMailSpriteIds sprite_ids;
     short goal30_x;
@@ -1334,19 +1278,14 @@ void tskUmnMailDisp(UmnObjectTask *task, void *data)
                             target = work->scroll_end - work->cursor_pitch;
                         }
                         break;
-                    case UMN_MAIL_SCROLL_TOP:
-                        target = 48;
-                        break;
-                    case UMN_MAIL_SCROLL_BOTTOM:
-                        target = work->scroll_end - work->cursor_pitch;
-                        break;
+                    case UMN_MAIL_SCROLL_TOP: target = 48; break;
+                    case UMN_MAIL_SCROLL_BOTTOM: target = work->scroll_end - work->cursor_pitch; break;
                     case UMN_MAIL_SCROLL_NEXT_COLUMN:
                         if (work->column_index != 0) {
                             target = work->column_x[(signed char)work->column_index];
                         }
                         break;
-                    default:
-                        break;
+                    default: break;
                     }
                     MoveSlide(&cur, &target, 3.0f);
                     work->scroll_x = cur;
@@ -1358,23 +1297,16 @@ void tskUmnMailDisp(UmnObjectTask *task, void *data)
                         work->scrol_type = UMN_MAIL_SCROLL_NONE;
                     }
                     break;
-                default:
-                    break;
+                default: break;
                 }
                 break;
-            case UMN_MAIL_STEP_FOLDER:
-                work->step = UMN_MAIL_DISP_CLOSE;
-                break;
+            case UMN_MAIL_STEP_FOLDER: work->step = UMN_MAIL_DISP_CLOSE; break;
             case UMN_MAIL_STEP_REPLY_SELECT:
                 work->state = 0;
                 work->step = UMN_MAIL_DISP_NAME_PREPARE;
                 break;
-            case UMN_MAIL_STEP_EVENT:
-                work->step = UMN_MAIL_DISP_CLOSE;
-                break;
-            default:
-                UmnWork.moving = 0;
-                break;
+            case UMN_MAIL_STEP_EVENT: work->step = UMN_MAIL_DISP_CLOSE; break;
+            default: UmnWork.moving = 0; break;
             }
             break;
         case UMN_MAIL_DISP_CLOSE:
@@ -1433,9 +1365,7 @@ void tskUmnMailDisp(UmnObjectTask *task, void *data)
             break;
         case UMN_MAIL_DISP_NAME_SHOWN:
             switch (UmnWork.tab_state) {
-            case UMN_MAIL_STEP_FOLDER:
-                work->step = UMN_MAIL_DISP_CLOSE;
-                break;
+            case UMN_MAIL_STEP_FOLDER: work->step = UMN_MAIL_DISP_CLOSE; break;
             case UMN_MAIL_STEP_READ:
                 work->state = 0;
                 work->step = UMN_MAIL_DISP_WAIT_MODEL;
@@ -1448,8 +1378,7 @@ void tskUmnMailDisp(UmnObjectTask *task, void *data)
                 break;
             }
             break;
-        default:
-            break;
+        default: break;
         }
 
         if (work->state != 0) {
@@ -1501,8 +1430,7 @@ void tskUmnMailDisp(UmnObjectTask *task, void *data)
             endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
         }
         break;
-    default:
-        break;
+    default: break;
     }
 
     xglFontDebugPrintf(16, 128, mailScrollTypeDebugFormat, work->scrol_type);
@@ -1513,8 +1441,7 @@ void tskUmnMailDisp(UmnObjectTask *task, void *data)
  * Reply name window task: slides the window in when the reply selection starts and out
  * when it ends, and draws one line per UmnWork.reply_ids entry, showing the subject of that mail.
  */
-void tskUmnMailHensin(UmnObjectTask *task, void *data)
-{
+void tskUmnMailHensin(UmnObjectTask *task, void *data) {
     UmnMailHensinWork *work = data;
     short goal[2];
     unsigned char mail_mode;
@@ -1577,12 +1504,10 @@ void tskUmnMailHensin(UmnObjectTask *task, void *data)
                 work->step = UMN_MAIL_HENSIN_IDLE;
             }
             break;
-        default:
-            break;
+        default: break;
         }
         break;
-    default:
-        break;
+    default: break;
     }
     if (work->state == 0) {
         return;
@@ -1617,8 +1542,7 @@ void tskUmnMailHensin(UmnObjectTask *task, void *data)
  * entries that cannot be used locked) and the reply confirmation window, and slides them
  * in and out.
  */
-void tskUmnMailMenu(UmnObjectTask *task, void *data)
-{
+void tskUmnMailMenu(UmnObjectTask *task, void *data) {
     UmnMailMenuWork *work = data;
     int i;
 
@@ -1767,8 +1691,7 @@ void tskUmnMailMenu(UmnObjectTask *task, void *data)
  * Extra window task: slides three message slots and two numbered ribbon rows in and out for
  * the mail step, and shades the text_5 bars for the read and reply steps.
  */
-void tskUmnMailExWin(UmnObjectTask *task, void *data)
-{
+void tskUmnMailExWin(UmnObjectTask *task, void *data) {
     UmnMailExWork *work = data;
     int i;
 
@@ -1814,9 +1737,7 @@ void tskUmnMailExWin(UmnObjectTask *task, void *data)
         case UMN_MAIL_STEP_MENU_OPEN:
         case UMN_MAIL_STEP_MENU:
         case UMN_MAIL_STEP_ATTACH_OPEN:
-        case UMN_MAIL_STEP_ATTACH_DONE:
-            targets[0] = 0;
-            break;
+        case UMN_MAIL_STEP_ATTACH_DONE: targets[0] = 0; break;
         case UMN_MAIL_STEP_READ_OPEN:
         case UMN_MAIL_STEP_READ: {
             unsigned char *text = text_5[1];
@@ -1832,8 +1753,8 @@ void tskUmnMailExWin(UmnObjectTask *task, void *data)
                 shade_bars[1] = UMN_MAIL_TEXT_DIM;
                 shade_bars[0] = UMN_MAIL_TEXT_DIM;
             }
-            if (UmnWork.entry == UMN_MAIL_ID_REPLY_REQUIRED
-                && !(UmnMailDataGet(UMN_MAIL_ID_REPLY_REQUIRED)[0] & UMN_MAIL_REPLY_MASK)) {
+            if (UmnWork.entry == UMN_MAIL_ID_REPLY_REQUIRED &&
+                !(UmnMailDataGet(UMN_MAIL_ID_REPLY_REQUIRED)[0] & UMN_MAIL_REPLY_MASK)) {
                 cell[2] = UMN_MAIL_TEXT_DIM;
                 cell[1] = UMN_MAIL_TEXT_DIM;
                 cell[0] = UMN_MAIL_TEXT_DIM;
@@ -1861,8 +1782,7 @@ void tskUmnMailExWin(UmnObjectTask *task, void *data)
             slots[2] = 272;
             break;
         }
-        default:
-            break;
+        default: break;
         }
 
         for (i = 0; i < 3; i++) {
@@ -1886,8 +1806,7 @@ void tskUmnMailExWin(UmnObjectTask *task, void *data)
             work->rows[i].number.y = work->rows[i].tag.y;
             work->rows[i].number.work = work->rows[i].tag.work;
             work->rows[i].number.format = 3;
-            work->rows[i].number.value = UmnWork.count * 65536
-                                          + UmnWork.list_cursor + 1;
+            work->rows[i].number.value = UmnWork.count * 65536 + UmnWork.list_cursor + 1;
             work->rows[i].number.digits = 2;
             eNumberMain(&work->rows[i].number);
         }
@@ -1901,11 +1820,9 @@ void tskUmnMailExWin(UmnObjectTask *task, void *data)
  * the selected mail; otherwise it holds the saved mail list, oldest first. Sets the list
  * cursor, row and scroll to match.
  */
-void UmnMailFolderSet(void)
-{
+void UmnMailFolderSet(void) {
     /* Returns 1 when the history below mail_id contains the selected mail. */
-    int SisoSiso(int mail_id)
-    {
+    int SisoSiso(int mail_id) {
         int child_index = 0;
         UmnHistoryNode *children = UmnHistoryTreeGet(mail_id);
 
@@ -2004,8 +1921,7 @@ void UmnMailFolderSet(void)
  * Mail screen state machine. INIT creates the mail tasks and the folder list; later steps
  * move the tab state through the folder, menu, read, reply and attachment steps.
  */
-void UmnMail(int menu_id)
-{
+void UmnMail(int menu_id) {
     int i;
 
     switch (UmnWork.tab_state) {
@@ -2063,85 +1979,85 @@ void UmnMail(int menu_id)
     /* Folder list: the pad moves the cursor and scrolls the list at its edges. */
     case UMN_MAIL_STEP_FOLDER: {
         if (UmnWork.moving == 0) {
-        if (UmnWork.wait == 0) {
-            signed char scroll_dir = 0;
+            if (UmnWork.wait == 0) {
+                signed char scroll_dir = 0;
 
-            if ((PadData.half_30 & PAD_UP) != 0) {
-                if (UmnWork.list_cursor == 0) {
-                    if ((PadData.mappedPressed & PAD_UP) != 0) {
+                if ((PadData.half_30 & PAD_UP) != 0) {
+                    if (UmnWork.list_cursor == 0) {
+                        if ((PadData.mappedPressed & PAD_UP) != 0) {
+                            scroll_dir = -1;
+                        }
+                    } else if (UmnWork.row == 0) {
+                        scroll_dir = -1;
+                    } else if ((PadData.mappedRepeat & PAD_UP) != 0) {
                         scroll_dir = -1;
                     }
-                } else if (UmnWork.row == 0) {
-                    scroll_dir = -1;
-                } else if ((PadData.mappedRepeat & PAD_UP) != 0) {
-                    scroll_dir = -1;
-                }
-            } else if ((PadData.half_30 & PAD_DOWN) != 0) {
-                if (UmnWork.list_cursor == UmnWork.count - 1) {
-                    if ((PadData.mappedPressed & PAD_DOWN) != 0) {
+                } else if ((PadData.half_30 & PAD_DOWN) != 0) {
+                    if (UmnWork.list_cursor == UmnWork.count - 1) {
+                        if ((PadData.mappedPressed & PAD_DOWN) != 0) {
+                            scroll_dir = 1;
+                        }
+                    } else if (UmnWork.row == UMN_MAIL_FOLDER_VISIBLE - 1) {
                         scroll_dir = 1;
-                    }
-                } else if (UmnWork.row == UMN_MAIL_FOLDER_VISIBLE - 1) {
-                    scroll_dir = 1;
-                } else {
-                    {
-                        int right_bits = PadData.mappedRepeat & PAD_DOWN;
-
-                        scroll_dir = right_bits != 0;
-                    }
-                }
-            }
-
-            if (scroll_dir != 0) {
-                int last_index = (unsigned char)UmnWork.count - 1;
-                struct UmnMailEdgePair sel_edges;
-                struct UmnMailEdgePair sel_init = { { 0, last_index } };
-                struct UmnMailEdgePair vis_edges;
-                struct UmnMailEdgePair vis_init;
-                int idx;
-
-                sel_edges = sel_init;
-                vis_init.edge[1] = last_index;
-                vis_init.edge[0] = 0;
-                vis_edges = vis_init;
-                idx = ((-scroll_dir) >> 1) & 1;
-                if (vis_edges.edge[1] >= UMN_MAIL_FOLDER_VISIBLE) {
-                    vis_edges.edge[1] = UMN_MAIL_FOLDER_VISIBLE - 1;
-                }
-                UmnWork.wait = 4;
-                if (UmnWork.list_cursor == sel_edges.edge[idx]) {
-                    UmnWork.list_cursor = sel_edges.edge[idx ^ 1];
-                } else {
-                    UmnWork.list_cursor += scroll_dir;
-                }
-                if (UmnWork.row == vis_edges.edge[idx]) {
-                    if (UmnWork.count >= UMN_MAIL_FOLDER_VISIBLE + 1) {
-                        UmnWork.direction = scroll_dir;
-                        UmnWork.scroll += scroll_dir;
                     } else {
-                        UmnWork.row = sel_edges.edge[idx ^ 1];
+                        {
+                            int right_bits = PadData.mappedRepeat & PAD_DOWN;
+
+                            scroll_dir = right_bits != 0;
+                        }
                     }
+                }
+
+                if (scroll_dir != 0) {
+                    int last_index = (unsigned char)UmnWork.count - 1;
+                    struct UmnMailEdgePair sel_edges;
+                    struct UmnMailEdgePair sel_init = {{0, last_index}};
+                    struct UmnMailEdgePair vis_edges;
+                    struct UmnMailEdgePair vis_init;
+                    int idx;
+
+                    sel_edges = sel_init;
+                    vis_init.edge[1] = last_index;
+                    vis_init.edge[0] = 0;
+                    vis_edges = vis_init;
+                    idx = ((-scroll_dir) >> 1) & 1;
+                    if (vis_edges.edge[1] >= UMN_MAIL_FOLDER_VISIBLE) {
+                        vis_edges.edge[1] = UMN_MAIL_FOLDER_VISIBLE - 1;
+                    }
+                    UmnWork.wait = 4;
+                    if (UmnWork.list_cursor == sel_edges.edge[idx]) {
+                        UmnWork.list_cursor = sel_edges.edge[idx ^ 1];
+                    } else {
+                        UmnWork.list_cursor += scroll_dir;
+                    }
+                    if (UmnWork.row == vis_edges.edge[idx]) {
+                        if (UmnWork.count >= UMN_MAIL_FOLDER_VISIBLE + 1) {
+                            UmnWork.direction = scroll_dir;
+                            UmnWork.scroll += scroll_dir;
+                        } else {
+                            UmnWork.row = sel_edges.edge[idx ^ 1];
+                        }
+                    } else {
+                        UmnWork.row += scroll_dir;
+                    }
+                    xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
-                    UmnWork.row += scroll_dir;
-                }
-                xglSoundEffectNormalID(SE_CURSOR, 0);
-            } else {
-                if (PadData.half_2a == PAD_CIRCLE) {
-                    UmnWork.tab_state = UMN_MAIL_STEP_MENU_OPEN;
-                    UmnWork.cursor = 0;
-                    xglSoundEffectNormalID(SE_DECIDE, 0);
-                }
-                if (PadData.half_2a == PAD_CROSS) {
-                    if (UmnWork.mail_selection_state != 0) {
-                        UmnWork.tab_state = UMN_MAIL_STEP_SWITCH_OPEN;
+                    if (PadData.half_2a == PAD_CIRCLE) {
+                        UmnWork.tab_state = UMN_MAIL_STEP_MENU_OPEN;
+                        UmnWork.cursor = 0;
                         xglSoundEffectNormalID(SE_DECIDE, 0);
-                    } else {
-                        UmnWork.tab_state = UMN_STEP_LEAVE;
-                        xglSoundEffectNormalID(SE_CANCEL, 0);
+                    }
+                    if (PadData.half_2a == PAD_CROSS) {
+                        if (UmnWork.mail_selection_state != 0) {
+                            UmnWork.tab_state = UMN_MAIL_STEP_SWITCH_OPEN;
+                            xglSoundEffectNormalID(SE_DECIDE, 0);
+                        } else {
+                            UmnWork.tab_state = UMN_STEP_LEAVE;
+                            xglSoundEffectNormalID(SE_CANCEL, 0);
+                        }
                     }
                 }
             }
-        }
         }
 
         /* Selects the mail under the cursor and flags its attachment state. */
@@ -2206,8 +2122,7 @@ void UmnMail(int menu_id)
                         xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                     break;
-                default:
-                    break;
+                default: break;
                 }
             }
             if (PadData.mappedRepeat == PAD_CROSS) {
@@ -2275,7 +2190,8 @@ void UmnMail(int menu_id)
             header = UmnMailHeaderGet(UmnWork.entry);
             data[0] |= UMN_MAIL_FLAG_READ;
             UmnWork.header_gate_flag = 0;
-            if ((data[0] & UMN_MAIL_FLAG_REPLY) == 0 && UmnWork.reply_count != 0 && (data[0] & UMN_MAIL_REPLY_MASK) == 0) {
+            if ((data[0] & UMN_MAIL_FLAG_REPLY) == 0 && UmnWork.reply_count != 0 &&
+                (data[0] & UMN_MAIL_REPLY_MASK) == 0) {
                 unsigned short limit = header->scenario_limit;
 
                 if (MenuScenarioNoGet() < limit) {
@@ -2507,11 +2423,12 @@ static char sikaku_1[16] = "\036\000:Topic Search";
 
 static char text_2[9] = "1:\n2:\n3:";
 
-static const char * text_3_00A10650[2] = { mailConfirmPrompt, mailYesNoChoices };
+static const char *text_3_00A10650[2] = {mailConfirmPrompt, mailYesNoChoices};
 
-static const char * text2_4[4] = { mailReadLabel, mailHistoryLabel, mailDownloadLabel, mailCancelLabel };
+static const char *text2_4[4] = {mailReadLabel, mailHistoryLabel, mailDownloadLabel, mailCancelLabel};
 
-static unsigned char * text_5[3] = { (unsigned char *)mailHistoryCaption, (unsigned char *)mailReplyBackCaption, (unsigned char *)mailSetCancelCaption };
+static unsigned char *text_5[3] = {(unsigned char *)mailHistoryCaption, (unsigned char *)mailReplyBackCaption,
+                                   (unsigned char *)mailSetCancelCaption};
 
 unsigned char mail_folder[128] = "";
 
@@ -2527,7 +2444,9 @@ const char mailFromText[16] = "Mail from ";
 
 const char mailReplyToText[16] = "Reply to ";
 
-const struct UmnMailCaptionA mailInfoCaptionTexts = { .text = { mailOldPrefixText, mailNewPrefixText, mailFileAttachedText, mailNoAttachmentsText, mailFromText, mailReplyToText } };
+const struct UmnMailCaptionA mailInfoCaptionTexts = {.text = {mailOldPrefixText, mailNewPrefixText,
+                                                              mailFileAttachedText, mailNoAttachmentsText, mailFromText,
+                                                              mailReplyToText}};
 
 const char mailViewMailHelpText[24] = "View selected mail.";
 
@@ -2537,7 +2456,8 @@ const char mailDownloadAttachmentHelpText[24] = "Download attachment.";
 
 const char mailCancelHelpText[8] = "Cancel.";
 
-const struct UmnMailCaptionB mailMenuHelpTexts = { .text = { mailViewMailHelpText, mailViewHistoryHelpText, mailDownloadAttachmentHelpText, mailCancelHelpText } };
+const struct UmnMailCaptionB mailMenuHelpTexts = {
+    .text = {mailViewMailHelpText, mailViewHistoryHelpText, mailDownloadAttachmentHelpText, mailCancelHelpText}};
 
 const char mailSelectReplyPromptText[32] = "Select the reply mail to ";
 
@@ -2554,8 +2474,8 @@ const char mailAmountNeededText[16] = "Amount needed: ";
 const char mailMoneyUnitText[8] = "G";
 
 const struct UmnMailCaptionC mailReplyCaptionTexts = {
-    { mailSelectReplyPromptText, mailReplyConfirmText, mailReplySentText, mailAttachmentSavedText, mailInvestmentAmountText, mailAmountNeededText, mailMoneyUnitText }
-};
+    {mailSelectReplyPromptText, mailReplyConfirmText, mailReplySentText, mailAttachmentSavedText,
+     mailInvestmentAmountText, mailAmountNeededText, mailMoneyUnitText}};
 
 const char mailSentenceEndText[8] = ".\n";
 
@@ -2563,7 +2483,7 @@ const char mailEmptyText[8] = "";
 
 const char mailNewlineText[8] = "\n";
 
-const short mailSpriteIdTable[4] = { 6401, 6400, 6402, 6403 };
+const short mailSpriteIdTable[4] = {6401, 6400, 6402, 6403};
 
 const char mailScrollTypeDebugFormat[24] = "scrol_type : %2d";
 

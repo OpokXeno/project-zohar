@@ -39,14 +39,13 @@ static int csr = 0;
 /* Text: {reset}{glyph 28} */
 const char yosikawaTestCursorControl[8] = "\013\033\034";
 
-static void (*funclist[YOSIKAWA_TEST_COUNT])(void) = { HairTest, WindTest, ColliTest };
+static void (*funclist[YOSIKAWA_TEST_COUNT])(void) = {HairTest, WindTest, ColliTest};
 
 /*
  * Debug menu loop: draws the test list, moves the cursor with the shoulder buttons, and runs the
  * selected test when Circle is pressed. Returns after that test or when the exit combo is held.
  */
-void YosikawaTest(void)
-{
+void YosikawaTest(void) {
     int selection;
     int wrapped_selection;
     int loop_cursor;

@@ -13,7 +13,8 @@ extern ConstString **constStringTable;
 #define VM_CLASS_DB_SLOTS 8
 extern int classDB[VM_CLASS_DB_SLOTS];
 
-/* JNI_loadClassDB: ids at or above this read slot (id & VM_CLASS_DB_SLOT_MASK); below it they store; negative ids pick a free slot. */
+/* JNI_loadClassDB: ids at or above this read slot (id & VM_CLASS_DB_SLOT_MASK); below it they store; negative ids pick
+ * a free slot. */
 #define VM_CLASS_DB_READ 0x100
 #define VM_CLASS_DB_SLOT_MASK 0xFF
 void initClassDB(void);

@@ -38,12 +38,12 @@ enum ActorFlag {
  * *unitHandle. Bytes between the evidenced members are untouched here.
  */
 struct BattleUnit {
-    XglTaskPrefix task;   /* +0x00: the scheduler header (include/shared.h) */
-    Actor *work;          /* +0x10: the unit's battle actor (ObjectTask.work) */
-    Actor *actor;         /* +0x14: the motion actor */
+    XglTaskPrefix task; /* +0x00: the scheduler header (include/shared.h) */
+    Actor *work;        /* +0x10: the unit's battle actor (ObjectTask.work) */
+    Actor *actor;       /* +0x14: the motion actor */
     unsigned char unmodeled_18[0x1C - 0x18];
-    Actor *weapon[4];     /* +0x1C: one actor per weapon slot (slot & 3) */
-    Actor *subActor;      /* +0x2C: unitRemoveActor disposes it first when set */
+    Actor *weapon[4]; /* +0x1C: one actor per weapon slot (slot & 3) */
+    Actor *subActor;  /* +0x2C: unitRemoveActor disposes it first when set */
 };
 
 /*
@@ -61,12 +61,12 @@ void transWepOut(BattleUnit *unit, int slot);
  * address (data still asm-owned; original ELF symbol name).
  */
 typedef struct ManWork {
-    int tgtSelect;        /* +0x0: picks pTgtUnit2 (values 6, 7, 9, 10, 11) or
-                           * pTgtUnit in tgtUnitAdrGet */
-    int field04;          /* +0x4: cleared by battleInit */
-    int selection;        /* +0x8 */
-    int controlPhase;     /* +0xc */
-    BattleUnit *unitTask; /* +0x10 */
+    int tgtSelect;                 /* +0x0: picks pTgtUnit2 (values 6, 7, 9, 10, 11) or
+                                    * pTgtUnit in tgtUnitAdrGet */
+    int field04;                   /* +0x4: cleared by battleInit */
+    int selection;                 /* +0x8 */
+    int controlPhase;              /* +0xc */
+    BattleUnit *unitTask;          /* +0x10 */
     unsigned char unmodeled_14[4]; /* original named span continues to +0x18 */
 } ManWork;
 
@@ -77,7 +77,7 @@ typedef struct ManWork {
 typedef struct UnitWork {
     unsigned char unmodeled_00[0xA8C];
     unsigned int flags; /* +0xA8C: UNIT_WORK_STATUS_BLOCKED suppresses
-                          * status-effect ticks for this unit */
+                         * status-effect ticks for this unit */
 } UnitWork;
 
 ManWork *manWorkGet(void);

@@ -25,11 +25,7 @@
 #define UWAMONO_GAME_SHOOTING_FLAG 0x1
 
 /* Field-object page (PauseMenuPageUwamono): submode shown instead of the menu. */
-enum {
-    UWAMONO_DEBUG_MENU,
-    UWAMONO_DEBUG_EVENT_ITEMS,
-    UWAMONO_DEBUG_TREASURE
-};
+enum { UWAMONO_DEBUG_MENU, UWAMONO_DEBUG_EVENT_ITEMS, UWAMONO_DEBUG_TREASURE };
 
 /* Rows of the field-object page, in display order. */
 enum {
@@ -61,7 +57,6 @@ enum {
 #define UWAMONO_SCREEN_Y_MAX 0x8DFF
 #define UWAMONO_SCREEN_ORIGIN_X 0x700
 #define UWAMONO_SCREEN_ORIGIN_Y 0x720
-
 
 typedef struct ItemBoxEntry {
     signed char category;
@@ -161,40 +156,49 @@ static int debmode;
 
 static int debmode = 0;
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static int page_2;
 
 /* JP: 射撃軌跡表示　　オン
  * EN: Shot trajectory display: On */
-const char shotTrajectoryOnText[24] = "\xBC\xCD\xB7\xE2\xB5\xB0\xC0\xD7\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xF3";
+const char shotTrajectoryOnText[24] =
+    "\xBC\xCD\xB7\xE2\xB5\xB0\xC0\xD7\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xF3";
 
 /* JP: 射撃軌跡表示　　オフ
  * EN: Shot trajectory display: Off */
-const char shotTrajectoryOffText[24] = "\xBC\xCD\xB7\xE2\xB5\xB0\xC0\xD7\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xD5";
+const char shotTrajectoryOffText[24] =
+    "\xBC\xCD\xB7\xE2\xB5\xB0\xC0\xD7\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xD5";
 
 /* JP: 上物情報表示　　オン
  * EN: Field object information display: On */
-const char fieldObjectInfoOnText[24] = "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xF3";
+const char fieldObjectInfoOnText[24] =
+    "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xF3";
 
 /* JP: 上物情報表示　　オフ
  * EN: Field object information display: Off */
-const char fieldObjectInfoOffText[24] = "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xD5";
+const char fieldObjectInfoOffText[24] =
+    "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xD5";
 
 /* JP: 上物情報出力　　オン
  * EN: Field object information output: On */
-const char fieldObjectOutputOnText[24] = "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xBD\xD0\xCE\xCF\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xF3";
+const char fieldObjectOutputOnText[24] =
+    "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xBD\xD0\xCE\xCF\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xF3";
 
 /* JP: 上物情報出力　　オフ
  * EN: Field object information output: Off */
-const char fieldObjectOutputOffText[24] = "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xBD\xD0\xCE\xCF\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xD5";
+const char fieldObjectOutputOffText[24] =
+    "\xBE\xE5\xCA\xAA\xBE\xF0\xCA\xF3\xBD\xD0\xCE\xCF\xA1\xA1\xA1\xA1\xA5\xAA\xA5\xD5";
 
 /* JP: コリジョン表示　オン
  * EN: Collision display: On */
-const char collisionDisplayOnText[24] = "\xA5\xB3\xA5\xEA\xA5\xB8\xA5\xE7\xA5\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA5\xAA\xA5\xF3";
+const char collisionDisplayOnText[24] =
+    "\xA5\xB3\xA5\xEA\xA5\xB8\xA5\xE7\xA5\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA5\xAA\xA5\xF3";
 
 /* JP: コリジョン表示　オフ
  * EN: Collision display: Off */
-const char collisionDisplayOffText[24] = "\xA5\xB3\xA5\xEA\xA5\xB8\xA5\xE7\xA5\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA5\xAA\xA5\xD5";
+const char collisionDisplayOffText[24] =
+    "\xA5\xB3\xA5\xEA\xA5\xB8\xA5\xE7\xA5\xF3\xC9\xBD\xBC\xA8\xA1\xA1\xA5\xAA\xA5\xD5";
 
 /* JP: 射撃フラグ　　　オン
  * EN: Shooting flag: On */
@@ -217,8 +221,7 @@ const char treasureChestListText[16] = "\xCA\xF5\xC8\xA2\xC3\xE6\xBF\xC8\xB0\xEC
  * cursor, Right sets and Left clears the flag of the highlighted row, and Circle
  * opens the event item or treasure list.
  */
-void PauseMenuPageUwamono(void)
-{
+void PauseMenuPageUwamono(void) {
     static int cursol = 0;
     if (debmode == UWAMONO_DEBUG_EVENT_ITEMS) {
         DebDispEvtItem();
@@ -230,28 +233,41 @@ void PauseMenuPageUwamono(void)
     }
     xglFontDebugPrintf(16, 16, PauseMenuFieldObjectLabel);
     xglFontDebugPrintf(48, cursol * 16 + 32, pauseMenuPageUwamonoCursorMarkerText);
-    if (lineflg != 0) xglFontDebugPrintf(64, 32, shotTrajectoryOnText);
-    else xglFontDebugPrintf(64, 32, shotTrajectoryOffText);
-    if (dispflg != 0) xglFontDebugPrintf(64, 48, fieldObjectInfoOnText);
-    else xglFontDebugPrintf(64, 48, fieldObjectInfoOffText);
-    if (printflg != 0) xglFontDebugPrintf(64, 64, fieldObjectOutputOnText);
-    else xglFontDebugPrintf(64, 64, fieldObjectOutputOffText);
-    if (collflg != 0) xglFontDebugPrintf(64, 80, collisionDisplayOnText);
-    else xglFontDebugPrintf(64, 80, collisionDisplayOffText);
-    if (GameLoopState.flags & UWAMONO_GAME_SHOOTING_FLAG) xglFontDebugPrintf(64, 96, shootingFlagOnText);
-    else xglFontDebugPrintf(64, 96, shootingFlagOffText);
+    if (lineflg != 0)
+        xglFontDebugPrintf(64, 32, shotTrajectoryOnText);
+    else
+        xglFontDebugPrintf(64, 32, shotTrajectoryOffText);
+    if (dispflg != 0)
+        xglFontDebugPrintf(64, 48, fieldObjectInfoOnText);
+    else
+        xglFontDebugPrintf(64, 48, fieldObjectInfoOffText);
+    if (printflg != 0)
+        xglFontDebugPrintf(64, 64, fieldObjectOutputOnText);
+    else
+        xglFontDebugPrintf(64, 64, fieldObjectOutputOffText);
+    if (collflg != 0)
+        xglFontDebugPrintf(64, 80, collisionDisplayOnText);
+    else
+        xglFontDebugPrintf(64, 80, collisionDisplayOffText);
+    if (GameLoopState.flags & UWAMONO_GAME_SHOOTING_FLAG)
+        xglFontDebugPrintf(64, 96, shootingFlagOnText);
+    else
+        xglFontDebugPrintf(64, 96, shootingFlagOffText);
     xglFontDebugPrintf(64, 112, eventItemListText);
     xglFontDebugPrintf(64, 128, treasureChestListText);
     if (PadData[0].pressed & PAD_UP) {
         cursol--;
-        if (cursol < 0) cursol = UWAMONO_ROW_COUNT - 1;
+        if (cursol < 0)
+            cursol = UWAMONO_ROW_COUNT - 1;
     }
     if (PadData[0].pressed & PAD_DOWN) {
         cursol++;
         cursol %= UWAMONO_ROW_COUNT;
     }
-    if ((cursol == UWAMONO_ROW_EVENT_ITEM_LIST) && (PadData[0].pressed & PAD_CIRCLE)) debmode = UWAMONO_DEBUG_EVENT_ITEMS;
-    if ((cursol == UWAMONO_ROW_TREASURE_LIST) && (PadData[0].pressed & PAD_CIRCLE)) debmode = UWAMONO_DEBUG_TREASURE;
+    if ((cursol == UWAMONO_ROW_EVENT_ITEM_LIST) && (PadData[0].pressed & PAD_CIRCLE))
+        debmode = UWAMONO_DEBUG_EVENT_ITEMS;
+    if ((cursol == UWAMONO_ROW_TREASURE_LIST) && (PadData[0].pressed & PAD_CIRCLE))
+        debmode = UWAMONO_DEBUG_TREASURE;
     if (PadData[0].pressed & PAD_RIGHT) {
         switch (cursol) {
         case UWAMONO_ROW_SHOT_TRAJECTORY: lineflg = 1; break;
@@ -275,7 +291,8 @@ void PauseMenuPageUwamono(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: ＞
  * EN: > */
 char pauseMenuPageUwamonoCursorMarkerText[4] = "\xA1\xE4";
@@ -290,8 +307,7 @@ const char eventItemRowFormat[16] = "%3d %s %c";
  * Draws one page of the event item list, four rows at a time. Up and Down
  * page through the list, and Cross returns to the field-object page.
  */
-void DebDispEvtItem(void)
-{
+void DebDispEvtItem(void) {
     static int page = 0;
     int row;
     int item_index;
@@ -305,8 +321,7 @@ void DebDispEvtItem(void)
             break;
         }
         event_item = &EvtItemTbl[item_index * EVENT_ITEM_ENTRY_SIZE];
-        xglFontDebugPrintf(4, 60 + row * 34, eventItemRowFormat,
-                           item_index + 1, event_item, event_item[0]);
+        xglFontDebugPrintf(4, 60 + row * 34, eventItemRowFormat, item_index + 1, event_item, event_item[0]);
         while (*event_item++ != 0) {
         }
         xglFontDebugPrintf(16, 72 + row * 34, eventItemNameFormat, event_item);
@@ -323,7 +338,8 @@ void DebDispEvtItem(void)
     debmode = (PadData[0].pressed & PAD_CROSS) ? UWAMONO_DEBUG_MENU : debmode;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char eventItemNameFormat[4] = "%s";
 
 static int page_2 = 0;
@@ -332,8 +348,7 @@ static int page_2 = 0;
  * Draws one page of the item box list, eight rows at a time. Up and Down page
  * through the list, and Cross returns to the field-object page.
  */
-void DebDispItemBox(void)
-{
+void DebDispItemBox(void) {
     int row;
     int y = 60;
 
@@ -401,8 +416,7 @@ void DebDispItemBox(void)
  * Draws the label of each loaded map unit that projects into the marker window:
  * its part or model number, then one line per detail for its kind.
  */
-void DispDebugUwamono(void)
-{
+void DispDebugUwamono(void) {
     int screen[3];
     Vector4 offset;
     int i;
@@ -528,8 +542,7 @@ void DispDebugUwamono(void)
             else
                 /* JP: %s %3d個
                  * EN: %s %3d items */
-                xglFontDebugPrintf(x, y + 24, "\015\000%s %3d\270\304",
-                                   GetItemName(category, index), count);
+                xglFontDebugPrintf(x, y + 24, "\015\000%s %3d\270\304", GetItemName(category, index), count);
             break;
         case UWAMONO_ITEM:
             /* JP: アイテム
@@ -550,8 +563,7 @@ void DispDebugUwamono(void)
             else
                 /* JP: %s %3d個
                  * EN: %s %3d items */
-                xglFontDebugPrintf(x, y + 24, "\015\000%s %3d\270\304",
-                                   GetItemName(category, index), count);
+                xglFontDebugPrintf(x, y + 24, "\015\000%s %3d\270\304", GetItemName(category, index), count);
             break;
         case UWAMONO_SAVE:
             /* JP: セーブ
@@ -575,8 +587,7 @@ void DispDebugUwamono(void)
  * Computes the collision outline of each visible map unit: the corners of a box
  * shape, or a DispPillar call for a circle shape.
  */
-void DispCollUwamono(void)
-{
+void DispCollUwamono(void) {
     DoublewordVector4 bottom[4];
     DoublewordVector4 top[4];
     AlignedVector4 position;
@@ -605,7 +616,8 @@ void DispCollUwamono(void)
             continue;
         if (MapUnit[i].flags & UWAMONO_UNIT_HIDDEN)
             continue;
-        /* Sound units set the w of their position when bounds_shown is 0, or compute two bottom corners when it is set. */
+        /* Sound units set the w of their position when bounds_shown is 0, or compute two bottom corners when it is set.
+         */
         if (MapUnit[i].serial == MAP_UNIT_SOUND) {
             unit = &MapUnit[i];
             position = unit->position;
@@ -671,8 +683,7 @@ void DispCollUwamono(void)
  * supplies its eight color words in a2; this helper does not consume them in
  * the original implementation.
  */
-void DispPillar(Vector4 *base, Vector4 *step, const int *colors)
-{
+void DispPillar(Vector4 *base, Vector4 *step, const int *colors) {
     DoublewordVector4 corners[4];
     int segment = 0;
     float angle;
@@ -698,7 +709,8 @@ void DispPillar(Vector4 *base, Vector4 *step, const int *colors)
     } while (segment < 17);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: 宝箱
  * EN: Treasure chest */
 char treasureChestText[8] = "\015\000\312\365\310\242";

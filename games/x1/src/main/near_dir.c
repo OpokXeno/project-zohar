@@ -73,7 +73,6 @@ typedef struct PlayerPad {
     u16 stick_in_use;
 } PlayerPad;
 
-
 /* Raw bytes of the actor table: ACTOR_COUNT records of ACTOR_RECORD_STRIDE bytes. */
 extern u8 actor[ACTOR_COUNT * 0xa70];
 
@@ -115,11 +114,10 @@ static StudioCamera *getCurrentCamera(void);
 extern void ACT_updateDefault(Actor *actor);
 extern void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 
-ActSequenceEntry actSequence[64] = { 0 };
+ActSequenceEntry actSequence[64] = {0};
 
 /* Returns the signed shortest turn from `from` to `to`, in radians. */
-float nearDir(float from, float to)
-{
+float nearDir(float from, float to) {
     float difference = to - from;
     float scaled = difference * invPi;
     float magnitude = __builtin_fabsf(scaled);
@@ -140,8 +138,7 @@ float nearDir(float from, float to)
 }
 
 /* Sets the actor's scale from its scale spline, one frame per call. */
-void SEQ_scaleSPL(Actor *actor)
-{
+void SEQ_scaleSPL(Actor *actor) {
     /* Same walk as SEQ_rotateSPL below, over the scale track at +0x1b8. */
     u8 *actor_bytes = (u8 *)actor;
     ActSequenceEntry *entry = &actSequence[actor_bytes[ACTOR_SLOT_NUMBER_OFFSET]];
@@ -167,8 +164,7 @@ void SEQ_scaleSPL(Actor *actor)
 }
 
 /* Moves the actor's scale toward its goal on each axis, one step per call. */
-void SEQ_scale(Actor *actor)
-{
+void SEQ_scale(Actor *actor) {
     ActSequenceEntry *sequence = &actSequence[actor->number];
     ScaleTrack *track = &sequence->scale_channel.scale;
     float *start = track->start;
@@ -247,8 +243,7 @@ void SEQ_scale(Actor *actor)
  * Turns the actor's rotation toward its goals, one step per axis per call.
  * Axes flagged in face_flags aim at the target actor instead of the stored goal.
  */
-void SEQ_rotate(Actor *actor)
-{
+void SEQ_rotate(Actor *actor) {
     Vector4 *rotation = &actor->rotation;
     Vector4 *position = &actor->position;
     ActSequenceEntry *sequence = &actSequence[actor->number];
@@ -355,8 +350,7 @@ void SEQ_rotate(Actor *actor)
 }
 
 /* Sets the actor's rotation from its rotation spline, converting degrees to radians. */
-void SEQ_rotateSPL(Actor *actor)
-{
+void SEQ_rotateSPL(Actor *actor) {
     /* Byte +0x80 is the actor's slot number; it selects this actor's 0x260-byte
      * actSequence entry. It is past the recovered head of Actor, so it keeps the
      * byte view. */
@@ -387,8 +381,7 @@ void SEQ_rotateSPL(Actor *actor)
 }
 
 /* Sets the actor's position from its movement spline, one frame per call. */
-void SEQ_moveSPL(Actor *actor)
-{
+void SEQ_moveSPL(Actor *actor) {
     /* Byte +0x80 is the actor's slot number; the movement track at +0x38 of the
      * entry is the one Java_xeno_Chr_move fills in before it installs this
      * routine. */
@@ -444,8 +437,7 @@ void SEQ_moveSPL(Actor *actor)
 }
 
 /* Walks the actor toward its move target, turning to face it, until it is within one step. */
-void SEQ_moveChr(Actor *actor)
-{
+void SEQ_moveChr(Actor *actor) {
     Vector4 *rotation = &actor->rotation;
     Vector4 *position = &actor->position;
     ActSequenceEntry *sequence = &actSequence[actor->number];
@@ -504,13 +496,12 @@ void SEQ_moveChr(Actor *actor)
 }
 
 /* Starts one of four idle motions, chosen at random, on the actor. */
-void SEQ_setMotion(Actor *actor)
-{
+void SEQ_setMotion(Actor *actor) {
     ActSequenceEntry *entry = &actSequence[actor->number];
     SequenceState *sequence = &entry->state;
     MotionTrack *track = &entry->motion;
     /* The four idle motion ids SEQ_setMotion picks from. */
-    static u32 mtnIDLE[4] = { 1, 6, 11, 9 };
+    static u32 mtnIDLE[4] = {1, 6, 11, 9};
     unsigned int variant;
 
     sequence->state_flags |= SEQ_CHANNEL_MOTION;
@@ -524,8 +515,7 @@ void SEQ_setMotion(Actor *actor)
 }
 
 /* Sets a short random move target that keeps one axis at the actor's current position. */
-void SEQ_setPositionRAND(Actor *actor)
-{
+void SEQ_setPositionRAND(Actor *actor) {
     ActSequenceEntry *sequence = &actSequence[actor->number];
     MoveTrack *track = &sequence->move_channel.move;
     Vector4 *target = &track->target;
@@ -544,8 +534,7 @@ void SEQ_setPositionRAND(Actor *actor)
     }
 }
 
-void SEQ_setRotY2Player(Actor *actor)
-{
+void SEQ_setRotY2Player(Actor *actor) {
     ActSequenceEntry *entry = &actSequence[actor->number];
     SequenceState *sequence = &entry->state;
     RotationTrack *track = &entry->rotation_channel.rotation;
@@ -559,8 +548,7 @@ void SEQ_setRotY2Player(Actor *actor)
 }
 
 /* Walks the NPC toward its target on the XZ plane, turning toward it, one step per call. */
-void SEQ_moveNPC_XZ(Actor *actor)
-{
+void SEQ_moveNPC_XZ(Actor *actor) {
     Vector4 *rotation = &actor->rotation;
     Vector4 *position = &actor->position;
     ActSequenceEntry *sequence = &actSequence[actor->number];
@@ -618,8 +606,7 @@ void SEQ_moveNPC_XZ(Actor *actor)
 }
 
 /* Walks the actor toward its target on the XZ plane, one step per call. */
-void SEQ_moveXZ(Actor *actor)
-{
+void SEQ_moveXZ(Actor *actor) {
     Vector4 *rotation = &actor->rotation;
     Vector4 *position = &actor->position;
     ActSequenceEntry *sequence = &actSequence[actor->number];
@@ -673,8 +660,7 @@ void SEQ_moveXZ(Actor *actor)
 }
 
 /* Starts the actor's motion channel on first use, then advances its playback time. */
-void SEQ_motion(Actor *actor)
-{
+void SEQ_motion(Actor *actor) {
     ActSequenceEntry *sequence = &actSequence[actor->number];
     MotionTrack *track = &sequence->motion;
     ActorAnimationState *animation = &actor->animation;
@@ -717,8 +703,7 @@ void SEQ_motion(Actor *actor)
  * Runs the actor's sequence handlers, clears the handlers of finished channels,
  * and follows the ground while ACTOR_FLAG_FOLLOW_GROUND is set.
  */
-void ACT_updateSequence(Actor *actor)
-{
+void ACT_updateSequence(Actor *actor) {
     ActSequenceEntry *sequence = &actSequence[actor->number];
     void **handler = sequence->state.handler;
     int remaining = SEQ_HANDLER_COUNT - 1;
@@ -763,8 +748,7 @@ void ACT_updateSequence(Actor *actor)
  * Runs the NPC's sequence handlers, picks its next idle behavior once no channel
  * is active, and derives its velocity from the position change.
  */
-void ACT_updateNPC(Actor *actor)
-{
+void ACT_updateNPC(Actor *actor) {
     ActSequenceEntry *sequence = &actSequence[actor->number];
     int remaining;
     Vector4 moved;
@@ -813,8 +797,7 @@ void ACT_updateNPC(Actor *actor)
     {
         NearActorSequenceFields *sequence_fields = (void *)actor;
 
-        sequence_fields->undulation_attr_mask =
-            (sequence_fields->undulation_attr_mask & ~0x7) | 0x2;
+        sequence_fields->undulation_attr_mask = (sequence_fields->undulation_attr_mask & ~0x7) | 0x2;
     }
     value = UnduCheck(&actor->position, &actor->velocity, &actor->undulation);
     if (value != GROUND_HEIGHT_NONE)
@@ -831,15 +814,13 @@ void ACT_updateNPC(Actor *actor)
     ACT_updateMotion(actor);
 }
 
-void ACT_updateDefault(Actor *actor)
-{
+void ACT_updateDefault(Actor *actor) {
     if (actor->flags & ACTOR_FLAG_FOLLOW_GROUND)
         actor->position.y = UnduGet(actor->position.x, actor->position.z);
     ACT_updateMotion(actor);
 }
 
-void ACT_updateRECTRand(Actor *actor)
-{
+void ACT_updateRECTRand(Actor *actor) {
     ACT_updateMotion(actor);
 }
 
@@ -847,8 +828,7 @@ void ACT_updateRECTRand(Actor *actor)
  * Moves the player actor from the pad stick or the d-pad, turns it toward the
  * movement direction, and places it on the undulated ground.
  */
-void ACT_updatePlayer(Actor *actor)
-{
+void ACT_updatePlayer(Actor *actor) {
     PlayerPad *pad = &PadData;
     Vector4 *position = &actor->position;
     int moved = 0;
@@ -951,10 +931,8 @@ void ACT_updatePlayer(Actor *actor)
 }
 
 /* Clears the flags, the handlers and the cleared-on-init fields of one actor's sequence entry. */
-void ACT_initSequenceAt(Actor *actor)
-{
-    SequenceState *sequence =
-        &actSequence[actor->number].state;
+void ACT_initSequenceAt(Actor *actor) {
+    SequenceState *sequence = &actSequence[actor->number].state;
 
     sequence->flags = 0;
     sequence->state_flags = 0;
@@ -970,8 +948,7 @@ void ACT_initSequenceAt(Actor *actor)
 }
 
 /* Resets every sequence entry, then every actor record, to its initial state. */
-void ACT_initSequence(void)
-{
+void ACT_initSequence(void) {
     ActSequenceEntry *sequence;
     Actor *entry;
     int i;
@@ -1014,8 +991,7 @@ void ACT_initSequence(void)
 }
 
 /* Clears the java object of `entry`; when it is null, resets the default flags and shadow size of every actor. */
-void ACT_initVMObject(Actor *entry)
-{
+void ACT_initVMObject(Actor *entry) {
     int i;
 
     if (entry == 0) {
@@ -1032,8 +1008,7 @@ void ACT_initVMObject(Actor *entry)
 }
 
 /* Creates an actor and initializes it as a sequence-driven character. */
-Actor *ACT_createChr(int type, int id)
-{
+Actor *ACT_createChr(int type, int id) {
     Actor *actor = ACT_create(type, id);
 
     if (actor != 0) {
@@ -1066,8 +1041,7 @@ Actor *ACT_createChr(int type, int id)
 }
 
 /* Creates an actor and initializes it as an NPC that uses ACT_updateNPC. */
-Actor *ACT_createNPC(int type, int id)
-{
+Actor *ACT_createNPC(int type, int id) {
     Actor *actor = ACT_create(type, id);
 
     if (actor != 0) {
@@ -1094,8 +1068,7 @@ Actor *ACT_createNPC(int type, int id)
     return actor;
 }
 
-void ACT_info(void)
-{
+void ACT_info(void) {
     int i;
 
     for (i = 0; i < ACTOR_COUNT; i++) {
@@ -1103,8 +1076,7 @@ void ACT_info(void)
 }
 
 /* Returns the first active studio camera, or null if none is active. */
-static StudioCamera *getCurrentCamera(void)
-{
+static StudioCamera *getCurrentCamera(void) {
     StudioCamera *camera;
     int camera_index;
 
@@ -1121,8 +1093,7 @@ static StudioCamera *getCurrentCamera(void)
  * Updates a motion-pack actor: its frame follows the play time, and its
  * undulation is re-sampled from the linked actor's velocity.
  */
-void ACT_updateMPack(Actor *actor)
-{
+void ACT_updateMPack(Actor *actor) {
     Play *play = PLAY_getCurrent();
     Actor *linked_actor;
 
@@ -1136,13 +1107,11 @@ void ACT_updateMPack(Actor *actor)
     *(u32 *)&actor->undulation = 0;
 
     linked_actor = actor->jointMatrices;
-    UnduGet2(&actor->undulation, linked_actor->velocity.x,
-             linked_actor->velocity.z);
+    UnduGet2(&actor->undulation, linked_actor->velocity.x, linked_actor->velocity.z);
 }
 
 /* Resets the state of every actor record for a new scene. */
-void ACT_initScene(void)
-{
+void ACT_initScene(void) {
     Actor *entry;
     int remaining;
 
@@ -1169,8 +1138,7 @@ void ACT_initScene(void)
  * Converts the hand code into the form ACT_setHumanHand takes. Does nothing when
  * any bit of 0xf000 is set in the actor's inUseId.
  */
-void ACT_setHand(Actor *actor, int hand)
-{
+void ACT_setHand(Actor *actor, int hand) {
     int category;
     int code;
 
@@ -1181,40 +1149,33 @@ void ACT_setHand(Actor *actor, int hand)
     category = hand & 0xf0;
     code = hand & 0xf;
     switch (category) {
-    case 0x00:
-        code |= code << 8;
-        break;
-    case 0x10:
-        code |= 0x8000;
-        break;
-    case 0x20:
-        code = (code << 8) | 0x80;
-        break;
+    case 0x00: code |= code << 8; break;
+    case 0x10: code |= 0x8000; break;
+    case 0x20: code = (code << 8) | 0x80; break;
     }
     ACT_setHumanHand(actor, code);
 }
 
-void ACT_filterGuno(Actor *actor)
-{
+void ACT_filterGuno(Actor *actor) {
     nmlModelSetToumei(1);
     nmlModelSetZwrite(1);
     nmlModelSetStencil(1);
-    nmlModelSetFilter(NML_FILTER_GUNO,actor->drawEnv.filter_param[2], actor->drawEnv.filter_param[1]);
+    nmlModelSetFilter(NML_FILTER_GUNO, actor->drawEnv.filter_param[2], actor->drawEnv.filter_param[1]);
     nmlModelSetTransparency(actor->drawEnv.transparency);
     nmlModelSetReflTransparency(actor->drawEnv.filter_param[0]);
 }
 
-void ACT_filterStealth(Actor *actor)
-{
+void ACT_filterStealth(Actor *actor) {
     nmlModelSetToumei(1);
     nmlModelSetZwrite(1);
     nmlModelSetStencil(1);
-    nmlModelSetFilter(NML_FILTER_STEALTH,actor->drawEnv.filter_param[2], actor->drawEnv.filter_param[1]);
+    nmlModelSetFilter(NML_FILTER_STEALTH, actor->drawEnv.filter_param[2], actor->drawEnv.filter_param[1]);
     nmlModelSetTransparency(actor->drawEnv.transparency);
     nmlModelSetReflTransparency(actor->drawEnv.filter_param[0]);
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 float invPi = 0.31830987334251404f;
 
 float nearDirPi = 3.1415927410125732f;

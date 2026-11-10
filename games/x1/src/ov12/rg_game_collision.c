@@ -23,8 +23,7 @@ const char gameCollisionAssertArgNotNil[16] = "pArg != NIL";
 const char gameCollisionAssertGameColiNotNil[24] = "pGameColi != NIL";
 
 /* Copies the group pair and callbacks of pSrc into a new heap-allocated check argument. */
-static RgGameColiArg *_CreateColiArg(RgGameColiArg *pSrc)
-{
+static RgGameColiArg *_CreateColiArg(RgGameColiArg *pSrc) {
     RgGameColiArg *pArg;
 
     pArg = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGameColiArg), gameCollisionSourcePath, 31);
@@ -44,16 +43,14 @@ static RgGameColiArg *_CreateColiArg(RgGameColiArg *pSrc)
     return pArg;
 }
 
-static void _DisposeColiArg(RgGameColiArg *pArg)
-{
+static void _DisposeColiArg(RgGameColiArg *pArg) {
     if (pArg == 0) {
         assert_prog(gameCollisionAssertArgNotNil, gameCollisionSourcePath, 48);
     }
     RgHeapFree(InstanceOfRgHeap(), pArg, gameCollisionSourcePath, 49);
 }
 
-static void _InitGameCollision(RgGameCollision *pGameColi)
-{
+static void _InitGameCollision(RgGameCollision *pGameColi) {
     if (pGameColi == 0) {
         assert_prog(gameCollisionAssertGameColiNotNil, gameCollisionSourcePath, 56);
     }
@@ -61,8 +58,7 @@ static void _InitGameCollision(RgGameCollision *pGameColi)
 }
 
 /* Disposes every queued check argument, then the check list itself. */
-static void _DisposeGameCollision(RgGameCollision *pGameColi)
-{
+static void _DisposeGameCollision(RgGameCollision *pGameColi) {
     unsigned int i;
     unsigned int size;
     RgGameColiArg *pArg;
@@ -80,8 +76,7 @@ static void _DisposeGameCollision(RgGameCollision *pGameColi)
 }
 
 /* Queues a copy of pArg in the check list. */
-static void _AddCheck(RgGameCollision *pGameColi, RgGameColiArg *pArg)
-{
+static void _AddCheck(RgGameCollision *pGameColi, RgGameColiArg *pArg) {
     RgGameColiArg *pNewArg;
 
     if (pGameColi == 0) {
@@ -95,8 +90,7 @@ static void _AddCheck(RgGameCollision *pGameColi, RgGameColiArg *pArg)
 }
 
 /* Disposes the queued check arguments and empties the check list. */
-static void _ClearCheck(RgGameCollision *pGameColi)
-{
+static void _ClearCheck(RgGameCollision *pGameColi) {
     RgPtrVector *pCheckList;
     unsigned int i;
     unsigned int size;
@@ -115,8 +109,7 @@ static void _ClearCheck(RgGameCollision *pGameColi)
 }
 
 /* Runs the group collision check for every queued argument. */
-static void _JobCheck(RgGameCollision *pGameColi)
-{
+static void _JobCheck(RgGameCollision *pGameColi) {
     unsigned int i;
     unsigned int size;
     RgGameColiArg *pArg;
@@ -132,8 +125,7 @@ static void _JobCheck(RgGameCollision *pGameColi)
 }
 
 /* Allocates a collision checker with an empty check list. */
-RgGameCollision *CreateRgGameCollision(void)
-{
+RgGameCollision *CreateRgGameCollision(void) {
     RgGameCollision *pGameColi;
 
     pGameColi = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGameCollision), gameCollisionSourcePath, 123);
@@ -144,8 +136,7 @@ RgGameCollision *CreateRgGameCollision(void)
     return pGameColi;
 }
 
-void DisposeRgGameCollision(RgGameCollision *pGameColi)
-{
+void DisposeRgGameCollision(RgGameCollision *pGameColi) {
     if (pGameColi == 0) {
         assert_prog(gameCollisionAssertGameColiNotNil, gameCollisionSourcePath, 131);
     }
@@ -154,8 +145,7 @@ void DisposeRgGameCollision(RgGameCollision *pGameColi)
 }
 
 /* Queues a check for pArg when both of its groups are set. */
-void RgGameCollisionAdd(RgGameCollision *pGameColi, RgGameColiArg *pArg)
-{
+void RgGameCollisionAdd(RgGameCollision *pGameColi, RgGameColiArg *pArg) {
     if (pGameColi == 0) {
         assert_prog(gameCollisionAssertGameColiNotNil, gameCollisionSourcePath, 140);
     }
@@ -167,16 +157,14 @@ void RgGameCollisionAdd(RgGameCollision *pGameColi, RgGameColiArg *pArg)
     }
 }
 
-void RgGameCollisionClear(RgGameCollision *pGameColi)
-{
+void RgGameCollisionClear(RgGameCollision *pGameColi) {
     if (pGameColi == 0) {
         assert_prog(gameCollisionAssertGameColiNotNil, gameCollisionSourcePath, 150);
     }
     _ClearCheck(pGameColi);
 }
 
-void RgGameCollisionJob(RgGameCollision *pGameColi)
-{
+void RgGameCollisionJob(RgGameCollision *pGameColi) {
     if (pGameColi == 0) {
         assert_prog(gameCollisionAssertGameColiNotNil, gameCollisionSourcePath, 158);
     }

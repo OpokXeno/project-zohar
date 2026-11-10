@@ -13,9 +13,9 @@ const char dropWeaponSourcePath[] = "../rg_drop_weapon.euc.c";
 static void _InitDrop(RgDropWeapon *pDrop, XrgActor *actor);
 static void _PassTime(RgChar *pChar, float deltaTime);
 
-/* Fades the dropped weapon actor by one step per tick. A drop without an actor is marked hidden, and a hidden drop is freed. */
-static void _PassTime(RgChar *pChar, float deltaTime)
-{
+/* Fades the dropped weapon actor by one step per tick. A drop without an actor is marked hidden, and a hidden drop is
+ * freed. */
+static void _PassTime(RgChar *pChar, float deltaTime) {
     RgDropWeapon *pDrop;
     XrgActor *actor;
     int hidden;
@@ -60,8 +60,7 @@ static void _PassTime(RgChar *pChar, float deltaTime)
 }
 
 /* Draws the actor of a drop weapon unless the drop is hidden. */
-static void _Disp(RgDropWeapon *pDrop)
-{
+static void _Disp(RgDropWeapon *pDrop) {
     XrgActor *actor;
 
     if (pDrop == 0) {
@@ -83,8 +82,7 @@ static void _Disp(RgDropWeapon *pDrop)
     }
 }
 
-static void _Destruct(RgChar *pChar)
-{
+static void _Destruct(RgChar *pChar) {
     RgDropWeapon *pDrop = (RgDropWeapon *)pChar;
 
     if (pDrop == 0) {
@@ -96,21 +94,19 @@ static void _Destruct(RgChar *pChar)
 }
 
 /* Installs the destruct, pass-time and display methods, and sets the actor, hidden flag and transparency. */
-static void _InitDrop(RgDropWeapon *pDrop, XrgActor *actor)
-{
+static void _InitDrop(RgDropWeapon *pDrop, XrgActor *actor) {
     if (pDrop == 0) {
         assert_prog(dropWeaponAssertDropNotNil, dropWeaponSourcePath, 86);
     }
     RgCharDestructMethod(&pDrop->rgChar, _Destruct);
     RgCharPassTimeMethod(&pDrop->rgChar, _PassTime);
-    RgCharDispMethod(&pDrop->rgChar, (void (*)(RgChar *)) _Disp);
+    RgCharDispMethod(&pDrop->rgChar, (void (*)(RgChar *))_Disp);
     pDrop->hidden = 0;
     pDrop->actor = actor;
     pDrop->transparency = 1.0f;
 }
 
-RgDropWeapon *CreateRgDropWeapon(XrgActor *actor)
-{
+RgDropWeapon *CreateRgDropWeapon(XrgActor *actor) {
     RgDropWeapon *pDrop;
 
     pDrop = (RgDropWeapon *)RgCharAlloc(sizeof(RgDropWeapon), RG_CHAR_TYPE_DROP_WEAPON);

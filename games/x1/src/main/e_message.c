@@ -33,7 +33,9 @@ typedef struct EMessageSprite {
     unsigned char colorize;
 } EMessageSprite;
 
-struct EMessageColor { unsigned char channel[4]; };
+struct EMessageColor {
+    unsigned char channel[4];
+};
 
 union EMessageWrapSlot {
     const char *position;
@@ -47,10 +49,7 @@ struct GlyphWidthText {
     char terminator;
 };
 
-enum EMessageFontWidthMode {
-    EMESSAGE_FONT_WIDTH_FIXED = 0,
-    EMESSAGE_FONT_WIDTH_PROPORTIONAL = 3
-};
+enum EMessageFontWidthMode { EMESSAGE_FONT_WIDTH_FIXED = 0, EMESSAGE_FONT_WIDTH_PROPORTIONAL = 3 };
 
 const char *eMessageNextWaitKeySearch(const char *text);
 
@@ -61,17 +60,11 @@ void endSpriteSet(void *sprite, int attributes);
 static int msg_spr_count = 0;
 
 /* Font command defaults copied by eMessageDrawType01. */
-static unsigned char otb[28] = {
-    11,
-    12, 128, 128, 128,      /* RGB channels, scaled by message color. */
-    13, 2,
-    14, 2, 2, 0, 0, 0,
-    15, 68, 0, 127,        /* The last parameter is scaled by message alpha. */
-    24, 0,
-    25, 3,                /* Proportional font width mode. */
-    21, 2, 1, 12,
-    0, 0, 0
-};
+static unsigned char otb[28] = {11, 12, 128, 128, 128, /* RGB channels, scaled by message color. */
+                                13, 2,  14,  2,   2,   0, 0,
+                                0,  15, 68,  0,   127, /* The last parameter is scaled by message alpha. */
+                                24, 0,  25,  3,        /* Proportional font width mode. */
+                                21, 2,  1,   12,  0,   0, 0};
 
 /* Current write position of the message text being built. */
 static char *MessageCpyEnd;
@@ -81,29 +74,22 @@ static unsigned char moji[EMESSAGE_TEXT_BUFFER_SIZE];
 
 static EMessageSprite msg_spr[EMESSAGE_SPRITE_COUNT];
 
-static inline int eMessageScaleChannel(unsigned char component,
-                                      unsigned char strength)
-{
+static inline int eMessageScaleChannel(unsigned char component, unsigned char strength) {
     return (int)((float)component * ((float)strength * 0.0078125f));
 }
 
-static inline int eMessageIsFontCommand(unsigned int code)
-{
+static inline int eMessageIsFontCommand(unsigned int code) {
     return code >= 1 && code <= EMESSAGE_FONT_CMD_LAST;
 }
 
-void eMessageSpriteReset(void)
-{
+void eMessageSpriteReset(void) {
     msg_spr_count = 0;
 }
 
-void eMessageDrawType00(void)
-{
-}
+void eMessageDrawType00(void) {}
 
 /* Returns the number of leading space bytes in text. */
-int eMessageHalfSpaseCheck(const unsigned char *text)
-{
+int eMessageHalfSpaseCheck(const unsigned char *text) {
     unsigned char character = *text++;
     int half_spaces = 0;
 
@@ -118,23 +104,18 @@ int eMessageHalfSpaseCheck(const unsigned char *text)
  * Returns the end of the line that starts at text: the next newline or the
  * terminator. Font command bytes and icon codes are stepped over whole.
  */
-const char *eMessageNextGyou(const char *text)
-{
+const char *eMessageNextGyou(const char *text) {
     int character = (unsigned char)*text;
     int half_spaces;
 
     while (*text != 0 && *text != '\n') {
         if ((unsigned int)(character - 1) < EMESSAGE_FONT_CMD_LAST) {
-            text += xglFontGetSPcodeSize((unsigned char)*text,
-                                        (const unsigned char *)text) + 1;
+            text += xglFontGetSPcodeSize((unsigned char)*text, (const unsigned char *)text) + 1;
         } else {
             switch ((signed char)character) {
-            case EMESSAGE_CODE_ICON:
-                text += 2;
-                break;
+            case EMESSAGE_CODE_ICON: text += 2; break;
             default:
-                if ((signed char)character == EMESSAGE_CODE_WAITKEY ||
-                    (character >= 32 && character < 127)) {
+                if ((signed char)character == EMESSAGE_CODE_WAITKEY || (character >= 32 && character < 127)) {
                     text++;
                 } else {
                     half_spaces = eMessageHalfSpaseCheck((const unsigned char *)text);
@@ -149,8 +130,7 @@ const char *eMessageNextGyou(const char *text)
 }
 
 /* Returns the number of lines in text, counting up to a wait-key code or the terminator. */
-int eMessageNextGyouMaxGet(const char *text)
-{
+int eMessageNextGyouMaxGet(const char *text) {
     int line_count = 0;
     const char *cursor = text;
 
@@ -174,8 +154,7 @@ int eMessageNextGyouMaxGet(const char *text)
 }
 
 /* Returns the position just after the next wait-key code in text, or the terminator when there is none. */
-const char *eMessageNextWaitKeySearch(const char *text)
-{
+const char *eMessageNextWaitKeySearch(const char *text) {
     signed char sentinel = *text;
     int character = sentinel == 0 ? 0 : (*text & 255);
     int half_spaces;
@@ -189,13 +168,10 @@ const char *eMessageNextWaitKeySearch(const char *text)
         }
         if (eMessageIsFontCommand(character)) {
             unsigned char command_byte = (unsigned char)*command;
-            text = command + xglFontGetSPcodeSize(command_byte,
-                                                  (const unsigned char *)command) + 1;
+            text = command + xglFontGetSPcodeSize(command_byte, (const unsigned char *)command) + 1;
         } else {
             switch ((signed char)character) {
-            case EMESSAGE_CODE_ICON:
-                text = command + 2;
-                break;
+            case EMESSAGE_CODE_ICON: text = command + 2; break;
             default:
                 if (character >= 32 && character < 127) {
                     text = command + 1;
@@ -221,8 +197,7 @@ const char *eMessageNextWaitKeySearch(const char *text)
  * then prints it. In typewriter mode the output stops when the frame budget
  * in remaining runs out.
  */
-void eMessageDrawType01(EMessageParam *message)
-{
+void eMessageDrawType01(EMessageParam *message) {
     struct EMessageColor color;
     struct EMessageColor initial_color;
     union EMessageWrapSlot wraps[EMESSAGE_MAX_WRAPS];
@@ -319,8 +294,7 @@ void eMessageDrawType01(EMessageParam *message)
             if ((signed char)code == EMESSAGE_FONT_CMD_NEWLINE) {
                 line_width = 0;
             }
-            scan += xglFontGetSPcodeSize((unsigned char)*scan,
-                                       (const unsigned char *)scan) + 1;
+            scan += xglFontGetSPcodeSize((unsigned char)*scan, (const unsigned char *)scan) + 1;
         } else if ((signed char)code == EMESSAGE_CODE_ICON) {
             scan += 2;
         } else if ((signed char)code == EMESSAGE_CODE_WAITKEY) {
@@ -342,8 +316,7 @@ void eMessageDrawType01(EMessageParam *message)
             glyph.command = EMESSAGE_FONT_CMD_WIDTH;
             glyph.style = EMESSAGE_FONT_WIDTH_PROPORTIONAL;
             glyph.character[0] = *scan;
-            if ((unsigned int)((unsigned char)scan[1] - 1) < 32 ||
-                (unsigned int)((unsigned char)*scan - 32) < 96) {
+            if ((unsigned int)((unsigned char)scan[1] - 1) < 32 || (unsigned int)((unsigned char)*scan - 32) < 96) {
                 glyph.character[1] = 0;
                 scan++;
             } else {
@@ -372,17 +345,13 @@ void eMessageDrawType01(EMessageParam *message)
             }
             if (eMessageIsFontCommand(code)) {
                 int special_code = (signed char)code;
-                size = xglFontGetSPcodeSize((unsigned char)*text,
-                                          (const unsigned char *)text) + 1;
+                size = xglFontGetSPcodeSize((unsigned char)*text, (const unsigned char *)text) + 1;
                 switch (special_code) {
                 case EMESSAGE_FONT_CMD_COLOR:
                     *output++ = *text++;
-                    output[0] = eMessageScaleChannel((unsigned char)*text++,
-                                                    message->color_r);
-                    output[1] = eMessageScaleChannel((unsigned char)*text++,
-                                                    message->color_g);
-                    output[2] = eMessageScaleChannel((unsigned char)*text++,
-                                                    message->color_b);
+                    output[0] = eMessageScaleChannel((unsigned char)*text++, message->color_r);
+                    output[1] = eMessageScaleChannel((unsigned char)*text++, message->color_g);
+                    output[2] = eMessageScaleChannel((unsigned char)*text++, message->color_b);
                     color.channel[0] = *output++;
                     color.channel[1] = *output++;
                     color.channel[2] = *output++;
@@ -391,8 +360,7 @@ void eMessageDrawType01(EMessageParam *message)
                     *output++ = *text++;
                     *output++ = *text++;
                     *output++ = *text++;
-                    color.channel[3] = *output++ =
-                        eMessageScaleChannel((unsigned char)*text++, message->color_a);
+                    color.channel[3] = *output++ = eMessageScaleChannel((unsigned char)*text++, message->color_a);
                     break;
                 case EMESSAGE_FONT_CMD_NEWLINE:
                     if (line_timing) {
@@ -408,8 +376,7 @@ void eMessageDrawType01(EMessageParam *message)
                     code = (unsigned char)*text;
                     style_code = code;
                     code = (signed char)code;
-                    font_style = code == 0 || code == 2 ?
-                        EMESSAGE_FONT_WIDTH_FIXED : EMESSAGE_FONT_WIDTH_PROPORTIONAL;
+                    font_style = code == 0 || code == 2 ? EMESSAGE_FONT_WIDTH_FIXED : EMESSAGE_FONT_WIDTH_PROPORTIONAL;
                     *output++ = style_code;
                     text++;
                     break;
@@ -449,7 +416,7 @@ void eMessageDrawType01(EMessageParam *message)
                     sprite->y = message->y + (message->text_y_offset + y_offset) - sprite->height / 2 + 12;
                     sprite->draw_parameter = message->draw_parameter;
                     if (*text < 4) {
-                        if (color.channel[0] != EMESSAGE_COLOR_NEUTRAL ||color.channel[1] != color.channel[0] ||
+                        if (color.channel[0] != EMESSAGE_COLOR_NEUTRAL || color.channel[1] != color.channel[0] ||
                             color.channel[2] != color.channel[1]) {
                             sprite->colorize = 1;
                         }
@@ -521,9 +488,8 @@ void eMessageDrawType01(EMessageParam *message)
             waiting = 1;
         }
     }
-    xglFontPrint(message->x + message->text_x_offset,
-                 message->y + message->text_y_offset - 1,
-                 message->draw_parameter, (char *)moji);
+    xglFontPrint(message->x + message->text_x_offset, message->y + message->text_y_offset - 1, message->draw_parameter,
+                 (char *)moji);
     if (message->page_available != 0) {
         if (waiting != 0) {
             message->cursor.x = message->x + (message->text_x_offset + x_offset) + 2;
@@ -548,25 +514,20 @@ void eMessageDrawType01(EMessageParam *message)
  * reproduces that: GCC 2.96 makes no sibling call in a function using
  * ADDRESSOF.
  */
-void eMessageMain(EMessageParam *message)
-{
+void eMessageMain(EMessageParam *message) {
     /* Each *_START case sets visibility and mode, then falls into its *_STEP case. */
     switch (message->mode) {
     case E_MODE_INIT:
         message->visible = 0;
         message->mode = E_MODE_IDLE;
         /* fall through */
-    case E_MODE_IDLE:
-        message->mode = E_MODE_END_START;
-        break;
+    case E_MODE_IDLE: message->mode = E_MODE_END_START; break;
     case E_MODE_SHOW_START:
         message->visible = 1;
         message->mode = E_MODE_SHOW_STEP;
         message->flags &= EMESSAGE_FLAG_KEEP_MASK;
         /* fall through */
-    case E_MODE_SHOW_STEP:
-        message->mode = E_MODE_RUN_START;
-        break;
+    case E_MODE_SHOW_STEP: message->mode = E_MODE_RUN_START; break;
     case E_MODE_OPEN_START:
         message->visible = 1;
         message->mode = E_MODE_OPEN_STEP;
@@ -586,8 +547,8 @@ void eMessageMain(EMessageParam *message)
         message->visible = 1;
         message->mode = EMESSAGE_MODE_LINE_STEP;
         message->text_timer = 0;
-        message->flags = (message->flags & EMESSAGE_FLAG_KEEP_MASK) |
-                         (EMESSAGE_FLAG_TYPEWRITER | EMESSAGE_FLAG_LINE_TIMING);
+        message->flags =
+            (message->flags & EMESSAGE_FLAG_KEEP_MASK) | (EMESSAGE_FLAG_TYPEWRITER | EMESSAGE_FLAG_LINE_TIMING);
         message->frame = 0;
         /* fall through */
     case EMESSAGE_MODE_LINE_STEP:
@@ -598,24 +559,18 @@ void eMessageMain(EMessageParam *message)
             message->text_timer++;
         }
         break;
-    case E_MODE_RUN_START:
-        message->mode = E_MODE_RUN_STEP;
-        break;
-    case E_MODE_RUN_STEP:
-        break;
+    case E_MODE_RUN_START: message->mode = E_MODE_RUN_STEP; break;
+    case E_MODE_RUN_STEP: break;
     case E_MODE_HIDE_START:
         message->visible = 0;
         message->mode = E_MODE_HIDE_STEP;
         /* fall through */
-    case E_MODE_HIDE_STEP:
-        message->mode = E_MODE_END_START;
-        break;
+    case E_MODE_HIDE_STEP: message->mode = E_MODE_END_START; break;
     case E_MODE_END_START:
         message->visible = 0;
         message->mode = E_MODE_END_STEP;
         break;
-    case E_MODE_END_STEP:
-        break;
+    case E_MODE_END_STEP: break;
     }
     if (message->text != 0 && message->visible != 0) {
         EMessageParam **drawn = &message;
@@ -624,14 +579,12 @@ void eMessageMain(EMessageParam *message)
     }
 }
 
-void eMessageModeChange(EMessageParam *message, unsigned char mode)
-{
+void eMessageModeChange(EMessageParam *message, unsigned char mode) {
     message->mode = mode;
 }
 
 /* Resets message to its defaults (neutral colour, header on, default wrap width) and sets its text. */
-void eMessageSet(EMessageParam *message, const char *text)
-{
+void eMessageSet(EMessageParam *message, const char *text) {
     message->x = 0;
     message->y = 0;
     message->draw_parameter = 0;
@@ -651,8 +604,7 @@ void eMessageSet(EMessageParam *message, const char *text)
 }
 
 /* Replaces the message text. When the message is paged, restarts at page 0 and counts the pages in text. */
-void eMessageTextChange(EMessageParam *message, const char *text)
-{
+void eMessageTextChange(EMessageParam *message, const char *text) {
     message->text = text;
     if (message->page_available != 0) {
         message->page_index = 0;
@@ -668,8 +620,7 @@ void eMessageTextChange(EMessageParam *message, const char *text)
  * typed, or else opens the next page. Returns 1 when a page is started and 0 past
  * the last page. A non-zero reset_page returns to page 0 and returns 0.
  */
-int eMessageNextPage(EMessageParam *message, int reset_page)
-{
+int eMessageNextPage(EMessageParam *message, int reset_page) {
     int next_page;
     unsigned char wrapped_page;
     unsigned char next_mode;
@@ -697,20 +648,17 @@ int eMessageNextPage(EMessageParam *message, int reset_page)
     return 0;
 }
 
-void eMessageDraw(EMessageParam *message)
-{
+void eMessageDraw(EMessageParam *message) {
     eMessageMain(message);
 }
 
-void eMessageCpy(char *dst, const char *src)
-{
+void eMessageCpy(char *dst, const char *src) {
     MessageCpyEnd = dst;
     eMessageCat(src);
 }
 
 /* Appends src to the buffer that eMessageCpy set, copying font commands and icon codes whole, and terminates it. */
-void eMessageCat(const char *src)
-{
+void eMessageCat(const char *src) {
     char *dst = MessageCpyEnd;
     int count;
     int copied;
@@ -721,8 +669,7 @@ void eMessageCat(const char *src)
         while (*src != 0) {
             if ((unsigned int)(encoded_byte - 1) < EMESSAGE_FONT_CMD_LAST) {
                 char command_byte = *src;
-                count = xglFontGetSPcodeSize((unsigned char)command_byte,
-                                           (const unsigned char *)src) + 1;
+                count = xglFontGetSPcodeSize((unsigned char)command_byte, (const unsigned char *)src) + 1;
                 for (copied = 0; copied < count; copied++) {
                     *dst++ = *src++;
                 }
@@ -732,8 +679,7 @@ void eMessageCat(const char *src)
                 if (control == EMESSAGE_CODE_ICON) {
                     *dst++ = *src++;
                     *dst++ = *src++;
-                } else if (control == EMESSAGE_CODE_WAITKEY ||
-                           (unsigned char)(*src - 32) < 95) {
+                } else if (control == EMESSAGE_CODE_WAITKEY || (unsigned char)(*src - 32) < 95) {
                     *dst++ = *src;
                     src++;
                 } else {

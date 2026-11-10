@@ -3,8 +3,7 @@
 #include "jc_face.h"
 #include "quadword.h"
 
-static inline void copyMatrix(void *destination, const void *source)
-{
+static inline void copyMatrix(void *destination, const void *source) {
     QuadwordCopyMatrix(destination, source);
 }
 
@@ -14,8 +13,7 @@ static inline void copyMatrix(void *destination, const void *source)
  * is a union of the float and quadword views (alias set 0), which fixes the
  * original store/load order of the w-column stores against the quadword copies.
  */
-JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *chain)
-{
+JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *chain) {
     JntStaticChannel *element_array;
     JntStaticChannel *cursor;
     JntMatrix *destination;
@@ -79,8 +77,7 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
             copyMatrix(root_destination, &matrix_table[0]);
             copyMatrix(destination, &matrix_table[chain->static_index]);
         }
-        destination->flat[3] = destination->flat[7] =
-            destination->flat[11] = 1.0f;
+        destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
 
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
@@ -104,7 +101,8 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
                 root_destination += chain->index;
                 previous_destination = root_destination - 1;
                 {
-                    QuadwordCopyMatrix(previous_destination, chain->static_index * sizeof(*matrix_table) + (unsigned int)matrix_table);
+                    QuadwordCopyMatrix(previous_destination,
+                                       chain->static_index * sizeof(*matrix_table) + (unsigned int)matrix_table);
                 }
             }
             slot = 0;
@@ -113,7 +111,8 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
                 do {
                     int destination_index = chain->index + slot;
                     int source_index = chain->static_index + slot;
-                    unsigned int destination = destination_index * sizeof(JntMatrix) + (unsigned int)work->matrix_buffer;
+                    unsigned int destination =
+                        destination_index * sizeof(JntMatrix) + (unsigned int)work->matrix_buffer;
                     unsigned int source = source_index * sizeof(*matrix_table) + (unsigned int)matrix_table;
                     {
                         QuadwordCopyMatrix(destination, source);
@@ -146,8 +145,7 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
             copyMatrix(root_destination, &matrix_table[0]);
             copyMatrix(destination, &matrix_table[chain->static_index]);
         }
-        destination->flat[3] = destination->flat[7] =
-            destination->flat[11] = 1.0f;
+        destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
 
         bound = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
         if (work->attribute_key == work->requested_attribute_key) {
@@ -211,8 +209,7 @@ JntStaticChannel *JC_face(JntWork *work, JntStaticChannel *elements, JcChain *ch
  * Builds the joint matrices of one chain into work->matrix_buffer, like JC_face,
  * and returns the element cursor (0 for a null element array or source).
  */
-void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *chain)
-{
+void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *chain) {
     JntStaticChannel *element_array;
     JntStaticChannel *cursor;
     const JntMatrix *records;
@@ -285,8 +282,7 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
         {
             QuadwordCopyMatrix(destination, source_byte_offset + (unsigned int)records);
         }
-        destination->flat[3] = destination->flat[7] =
-            destination->flat[11] = 1.0f;
+        destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
 
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
@@ -300,7 +296,8 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
                 root_destination += chain->index;
                 previous_destination = root_destination - 1;
                 {
-                    QuadwordCopyMatrix(previous_destination, (chain->static_index * sizeof(*records)) + (unsigned int)records);
+                    QuadwordCopyMatrix(previous_destination,
+                                       (chain->static_index * sizeof(*records)) + (unsigned int)records);
                 }
             }
             slot = 0;
@@ -308,7 +305,9 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
             if (work->current_index < bound && cursor->type != 4) {
                 do {
                     {
-                        QuadwordCopyMatrix(((chain->index + slot) * sizeof(JntMatrix)) + (unsigned int)work->matrix_buffer, ((chain->static_index + slot) * sizeof(*records)) + (unsigned int)records);
+                        QuadwordCopyMatrix(((chain->index + slot) * sizeof(JntMatrix)) +
+                                               (unsigned int)work->matrix_buffer,
+                                           ((chain->static_index + slot) * sizeof(*records)) + (unsigned int)records);
                     }
                     cursor = JNT_nextElement(cursor);
                     work->current_index++;
@@ -345,8 +344,7 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
         {
             QuadwordCopyMatrix(destination, source_byte_offset + (unsigned int)records);
         }
-        destination->flat[3] = destination->flat[7] =
-            destination->flat[11] = 1.0f;
+        destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
 
         bound = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
         if (work->attribute_key == work->requested_attribute_key) {
@@ -379,7 +377,8 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
                 root_destination += chain->index;
                 previous_destination = root_destination - 1;
                 {
-                    QuadwordCopyMatrix(previous_destination, (chain->static_index * sizeof(*records)) + (unsigned int)records);
+                    QuadwordCopyMatrix(previous_destination,
+                                       (chain->static_index * sizeof(*records)) + (unsigned int)records);
                 }
             }
             slot = 0;
@@ -387,7 +386,9 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
             if (work->current_index < bound && cursor->type != 4) {
                 do {
                     {
-                        QuadwordCopyMatrix(((chain->index + slot) * sizeof(JntMatrix)) + (unsigned int)work->matrix_buffer, ((chain->static_index + slot) * sizeof(*records)) + (unsigned int)records);
+                        QuadwordCopyMatrix(((chain->index + slot) * sizeof(JntMatrix)) +
+                                               (unsigned int)work->matrix_buffer,
+                                           ((chain->static_index + slot) * sizeof(*records)) + (unsigned int)records);
                     }
                     slot++;
                     cursor = JNT_nextElement(cursor);
@@ -412,8 +413,7 @@ void *JC_setParent(JntWork *work, JntStaticChannel *elements, const JcChain *cha
  * Variant of JC_setParent that copies each matrix through copyMatrix. Returns
  * the element cursor (0 for a null element array or source).
  */
-JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcChain *chain)
-{
+JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcChain *chain) {
     JntStaticChannel *element_array;
     JntStaticChannel *cursor;
     JntMatrix *matrix_buffer;
@@ -469,16 +469,14 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
 
             destination = &row_base[chain->index];
             copyMatrix(destination, &records[chain->static_index]);
-            destination->flat[3] = destination->flat[7] =
-                destination->flat[11] = 1.0f;
+            destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
         } else {
             JntMatrix *root_matrix = work->matrix_buffer;
 
             destination = &root_matrix[chain->index];
             copyMatrix(root_matrix, &records[0]);
             copyMatrix(destination, &records[chain->static_index]);
-            destination->flat[3] = destination->flat[7] =
-                destination->flat[11] = 1.0f;
+            destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
         }
         bound = work->hair_id_source->channel_limit;
         while (work->current_index < bound) {
@@ -490,15 +488,13 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
                 JntMatrix *previous_destination;
                 records = *chain->source;
                 previous_destination = &work->matrix_buffer[chain->index - 1];
-                copyMatrix(previous_destination,
-                           &records[chain->static_index]);
+                copyMatrix(previous_destination, &records[chain->static_index]);
             }
             cursor = &element_array[work->current_index];
             slot = 0;
             if (work->current_index < bound && cursor->type != 4) {
                 do {
-                    copyMatrix(&work->matrix_buffer[chain->index + slot],
-                               &records[chain->static_index + slot]);
+                    copyMatrix(&work->matrix_buffer[chain->index + slot], &records[chain->static_index + slot]);
                     cursor = JNT_nextElement(cursor);
                     slot++;
                     work->current_index++;
@@ -521,19 +517,16 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
 
             destination = &row_base[chain->index];
             copyMatrix(destination, &records[chain->static_index]);
-            destination->flat[3] = destination->flat[7] =
-                destination->flat[11] = 1.0f;
+            destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
         } else {
             JntMatrix *root_matrix = work->matrix_buffer;
 
             destination = &root_matrix[chain->index];
             copyMatrix(root_matrix, &records[0]);
             copyMatrix(destination, &records[chain->static_index]);
-            destination->flat[3] = destination->flat[7] =
-                destination->flat[11] = 1.0f;
+            destination->flat[3] = destination->flat[7] = destination->flat[11] = 1.0f;
         }
-        bound = work->hair_id_source->primary_id +
-                work->hair_id_source->secondary_id;
+        bound = work->hair_id_source->primary_id + work->hair_id_source->secondary_id;
         if (work->attribute_key == work->requested_attribute_key) {
             while (work->current_index < bound) {
                 cursor = JNT_getVal2(work, cursor, frame);
@@ -562,15 +555,13 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
                 JntMatrix *previous_destination;
                 records = *chain->source;
                 previous_destination = &work->matrix_buffer[chain->index - 1];
-                copyMatrix(previous_destination,
-                           &records[chain->static_index]);
+                copyMatrix(previous_destination, &records[chain->static_index]);
             }
             cursor = &element_array[work->current_index];
             slot = 0;
             if (work->current_index < bound && cursor->type != 4) {
                 do {
-                    copyMatrix(&work->matrix_buffer[chain->index + slot],
-                               &records[chain->static_index + slot]);
+                    copyMatrix(&work->matrix_buffer[chain->index + slot], &records[chain->static_index + slot]);
                     slot++;
                     cursor = JNT_nextElement(cursor);
                     work->current_index++;
@@ -589,25 +580,19 @@ JntStaticChannel *JC_setParent2(JntWork *work, JntStaticChannel *elements, JcCha
     return cursor;
 }
 
-static inline void copyJointMatrix(JntMatrix *destination,
-                                   const JntMatrix *source)
-{
+static inline void copyJointMatrix(JntMatrix *destination, const JntMatrix *source) {
     QuadwordCopyMatrix(destination, source);
 }
 
-static inline void copyChainSlot(JntWork *work, const JcChain *chain,
-                                 const JntMatrix *records, unsigned int slot)
-{
-    copyJointMatrix(&work->matrix_buffer[chain->index + slot],
-                    &records[chain->static_index + slot]);
+static inline void copyChainSlot(JntWork *work, const JcChain *chain, const JntMatrix *records, unsigned int slot) {
+    copyJointMatrix(&work->matrix_buffer[chain->index + slot], &records[chain->static_index + slot]);
 }
 
 /*
  * Copies the static joint matrices of one chain into work->matrix_buffer and
  * returns the element cursor (0 for a null element).
  */
-void *JC_copyChain(JntWork *work, void *element, JcChain *chain)
-{
+void *JC_copyChain(JntWork *work, void *element, JcChain *chain) {
     const JntMatrix *records = *chain->source;
     void *cursor;
     unsigned int flags_after_element;
@@ -615,8 +600,7 @@ void *JC_copyChain(JntWork *work, void *element, JcChain *chain)
     unsigned int slot;
 
     if (element == 0) {
-        copyJointMatrix(&work->matrix_buffer[chain->index],
-                        &records[chain->static_index]);
+        copyJointMatrix(&work->matrix_buffer[chain->index], &records[chain->static_index]);
         work->flags |= 8;
         return 0;
     }

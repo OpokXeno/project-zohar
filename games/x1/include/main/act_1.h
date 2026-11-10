@@ -96,13 +96,13 @@ typedef struct ActorAnimationState {
     void *animData;
     void *animUserData;
     union {
-        void *animPack;                    /* +0x34: act_2.c clears it */
-        struct FpkFcvHeader *fcvHeader;    /* +0x34: the FPK pack hair_test.c counts */
+        void *animPack;                 /* +0x34: act_2.c clears it */
+        struct FpkFcvHeader *fcvHeader; /* +0x34: the FPK pack hair_test.c counts */
     };
     unsigned char unmodeled_38[0x48 - 0x38]; /* +0x38 */
-    float blendWork[4]; /* +0x48 */
+    float blendWork[4];                      /* +0x48 */
     unsigned char unmodeled_58[0x60 - 0x58]; /* +0x58 */
-    unsigned short previousDataId; /* +0x60 */
+    unsigned short previousDataId;           /* +0x60 */
 } ActorAnimationState;
 
 /* The payload of a skeleton's type-4 attribute record (196 bytes with its
@@ -128,8 +128,8 @@ typedef struct ActorDrawEnv {
      * element moves the field offset out of the store displacements).
      */
     short partAlpha[4][2];
-    float transparency;                                /* +0xa0: Chr peers' first filter float */
-    float filter_param[3];                             /* +0xa4: the other three filter floats */
+    float transparency;    /* +0xa0: Chr peers' first filter float */
+    float filter_param[3]; /* +0xa4: the other three filter floats */
     float cameraCullDistance;
     unsigned char unmodeled_b4[4];
     unsigned long long alpha;
@@ -157,20 +157,20 @@ typedef struct ActorModelState {
  * Start_Enemy_Command keep &actor->args in a base register. */
 typedef struct ActorJavaArgs {
     unsigned char unmodeled_00[0x18];
-    u16 idle_motion_id;                  /* +0xd8: Enemy_ActionReady reads it as the idle motion */
-    short action_frame;                  /* +0xda: Enemy_Command_Action clears it */
-    u16 reaction_motion_id;              /* +0xdc: Enemy_ActionReady reads it as the reaction motion */
-    short action_duration;               /* +0xde */
+    u16 idle_motion_id;     /* +0xd8: Enemy_ActionReady reads it as the idle motion */
+    short action_frame;     /* +0xda: Enemy_Command_Action clears it */
+    u16 reaction_motion_id; /* +0xdc: Enemy_ActionReady reads it as the reaction motion */
+    short action_duration;  /* +0xde */
     unsigned char unmodeled_20[0x2c - 0x20];
-    int command_code;                    /* +0xec: Enemy_Command_Code stores it before Enemy_Init */
+    int command_code; /* +0xec: Enemy_Command_Code stores it before Enemy_Init */
     unsigned char unmodeled_30[0x4c - 0x30];
-    int methodArg;                       /* +0x10c: DrillHitActor's enemy-broken method argument */
+    int methodArg; /* +0x10c: DrillHitActor's enemy-broken method argument */
     unsigned char unmodeled_50[0x60 - 0x50];
-    int command_count;                   /* +0x120: queued enemy commands */
-    u32 locator_flags;                   /* +0x124 */
+    int command_count; /* +0x120: queued enemy commands */
+    u32 locator_flags; /* +0x124 */
     unsigned char unmodeled_68[0x80 - 0x68];
-    unsigned int command_type[16];       /* +0x140 */
-    int command_parameter[5][16];        /* +0x180: five parameter rows */
+    unsigned int command_type[16]; /* +0x140 */
+    int command_parameter[5][16];  /* +0x180: five parameter rows */
     unsigned char unmodeled_200[0x400 - 0x200];
 } ActorJavaArgs;
 
@@ -185,158 +185,158 @@ typedef struct ActorJavaArgs {
 struct Actor;
 
 typedef struct ActorMenuControl {
-    AlignedVector4 offset;                             /* +0xc0 */
-    AlignedVector4 rotation;                           /* +0xd0 */
-    AlignedVector4 scale;                              /* +0xe0 */
-    int enabled;                                       /* +0xf0 */
+    AlignedVector4 offset;   /* +0xc0 */
+    AlignedVector4 rotation; /* +0xd0 */
+    AlignedVector4 scale;    /* +0xe0 */
+    int enabled;             /* +0xf0 */
     unsigned char unmodeled_34[0xC];
-    AlignedVector4 position;                           /* +0x100 */
+    AlignedVector4 position; /* +0x100 */
     unsigned char unmodeled_50[0x10];
-    float transparency;                                /* +0x120: menu draw progress */
-    void (*drawTypeFunction)(struct Actor *actor);     /* +0x124 */
-    int initialMotionId;                               /* +0x128: selected before opening the unit actor */
+    float transparency;                            /* +0x120: menu draw progress */
+    void (*drawTypeFunction)(struct Actor *actor); /* +0x124 */
+    int initialMotionId;                           /* +0x128: selected before opening the unit actor */
     unsigned char unmodeled_6C[4];
 } ActorMenuControl;
 
 typedef struct Actor {
-    u32 flags;                                         /* +0x00 */
-    void (*update)(struct Actor *actor);               /* +0x04 */
-    void (*draw)(struct Actor *actor);                 /* +0x08 */
-    u32 quadword_alignment_gap;                        /* +0x0c */
-    AlignedVector4 position;                           /* +0x10 */
-    Vector4 previous_position;                         /* +0x20 */
-    Vector4 velocity;                                  /* +0x30 */
-    Vector4 acceleration;                              /* +0x40 */
-    AlignedVector4 rotation;                           /* +0x50 */
-    AlignedVector4 scale;                              /* +0x60 */
-    AlignedVector4 globalPosition;                     /* +0x70 */
-    u8 number;                                         /* +0x80 */
-    u8 signal;                                         /* +0x81 */
-    u8 kind;                                           /* +0x82 */
-    u8 humanKind;                                      /* +0x83 */
-    short state84;                                     /* +0x84 */
-    short inUseId;                                     /* +0x86 */
-    short frame_counter;                              /* +0x88 */
+    u32 flags;                           /* +0x00 */
+    void (*update)(struct Actor *actor); /* +0x04 */
+    void (*draw)(struct Actor *actor);   /* +0x08 */
+    u32 quadword_alignment_gap;          /* +0x0c */
+    AlignedVector4 position;             /* +0x10 */
+    Vector4 previous_position;           /* +0x20 */
+    Vector4 velocity;                    /* +0x30 */
+    Vector4 acceleration;                /* +0x40 */
+    AlignedVector4 rotation;             /* +0x50 */
+    AlignedVector4 scale;                /* +0x60 */
+    AlignedVector4 globalPosition;       /* +0x70 */
+    u8 number;                           /* +0x80 */
+    u8 signal;                           /* +0x81 */
+    u8 kind;                             /* +0x82 */
+    u8 humanKind;                        /* +0x83 */
+    short state84;                       /* +0x84 */
+    short inUseId;                       /* +0x86 */
+    short frame_counter;                 /* +0x88 */
     unsigned char unmodeled_8a[0x90 - 0x8a];
-    u8 shadow_kind;                                    /* +0x90 */
-    u8 shadowSize;                                     /* +0x91 */
+    u8 shadow_kind; /* +0x90 */
+    u8 shadowSize;  /* +0x91 */
     unsigned char unmodeled_92[0xa0 - 0x92];
-    Vector4 shadow_offset;                             /* +0xa0: set_motion's Set_Shadow reads it */
-    short last_step_distance;                          /* +0xb0: Sound_FootStep keeps the previous step here */
+    Vector4 shadow_offset;    /* +0xa0: set_motion's Set_Shadow reads it */
+    short last_step_distance; /* +0xb0: Sound_FootStep keeps the previous step here */
     unsigned char unmodeled_b2[0xc0 - 0xb2];
     /* The +0xc0 block is kind-specific: Chr peers keep their Java argument
      * copy here, the menu's model actors keep their transform control, and
      * enemies keep their parameter record. */
     union {
-        ActorMenuControl menu;                         /* +0xc0 */
-        ActorJavaArgs args;                            /* +0xc0 */
-        EnemyParams enemy;                             /* +0xc0 */
+        ActorMenuControl menu; /* +0xc0 */
+        ActorJavaArgs args;    /* +0xc0 */
+        EnemyParams enemy;     /* +0xc0 */
     };
-    SceneObject java_object;                           /* +0x4c0 */
+    SceneObject java_object; /* +0x4c0 */
     unsigned char unmodeled_4c4[0x4c8 - 0x4c4];
     /* +0x4c8 is the UnduParam record UnduParamInit fills; its attr_mask word
      * at +0x4d0 is status_flags, so the record is a plain byte array here. */
-    unsigned char undulation[8];                       /* +0x4c8 */
-    u16 status_flags;                                  /* +0x4d0 */
+    unsigned char undulation[8]; /* +0x4c8 */
+    u16 status_flags;            /* +0x4d0 */
     unsigned char unmodeled_4d2[0x4dc - 0x4d2];
-    float translate_y;                                 /* +0x4dc */
-    struct LayoutHeader *data_header;                  /* +0x4e0 */
+    float translate_y;                /* +0x4dc */
+    struct LayoutHeader *data_header; /* +0x4e0 */
     unsigned char unmodeled_4e4[0x4e8 - 0x4e4];
     union {
-        u64 attribute_flags;                           /* +0x4e8 */
-        u32 collision_bits;                            /* +0x4e8: karakama_test.c reads the low word */
+        u64 attribute_flags; /* +0x4e8 */
+        u32 collision_bits;  /* +0x4e8: karakama_test.c reads the low word */
     };
     unsigned char unmodeled_4f0[0x510 - 0x4f0];
-    StudioLight light;                                 /* +0x510 */
+    StudioLight light; /* +0x510 */
     union {
-        Vector4 cleared600[2];                         /* +0x600 */
-        u32 look_clear_600[8];                         /* +0x600: the same cleared block as u32s */
+        Vector4 cleared600[2]; /* +0x600 */
+        u32 look_clear_600[8]; /* +0x600: the same cleared block as u32s */
     };
-    float look_point[3];                               /* +0x620 */
-    float look_eye_speed;                              /* +0x62c */
+    float look_point[3];  /* +0x620 */
+    float look_eye_speed; /* +0x62c */
     unsigned char unmodeled_630[0x640 - 0x630];
     union {
-        float lookState[11];                           /* +0x640 */
+        float lookState[11]; /* +0x640 */
         struct {
-            u32 look_clear_640[8];                     /* +0x640 */
-            float look_eye_angle[2];                   /* +0x660: lookState[8..9] */
+            u32 look_clear_640[8];   /* +0x640 */
+            float look_eye_angle[2]; /* +0x660: lookState[8..9] */
             unsigned char unmodeled_668[4];
         };
     };
-    float look_speed;                                  /* +0x66c */
-    float shadowClipScale;                             /* +0x670 */
-    short look_mode;                                   /* +0x674 */
-    u16 windowId;                                      /* +0x676 */
-    int look_eye_control;                              /* +0x678 */
-    void *look_target;                                 /* +0x67c */
-    u16 mapShadowPartIds[8];                           /* +0x680 */
-    int mapShadowPartCount;                            /* +0x690 */
-    signed char stick_x;                               /* +0x694 */
-    signed char stick_y;                               /* +0x695 */
-    short pauseCounter;                                /* +0x696 */
-    int attachmentCount;                               /* +0x698 */
-    int attachmentIndex;                               /* +0x69c */
-    ActorAttachment attachments[8];                    /* +0x6a0 */
-    signed char attachmentUsed[8];                     /* +0x6e0 */
+    float look_speed;               /* +0x66c */
+    float shadowClipScale;          /* +0x670 */
+    short look_mode;                /* +0x674 */
+    u16 windowId;                   /* +0x676 */
+    int look_eye_control;           /* +0x678 */
+    void *look_target;              /* +0x67c */
+    u16 mapShadowPartIds[8];        /* +0x680 */
+    int mapShadowPartCount;         /* +0x690 */
+    signed char stick_x;            /* +0x694 */
+    signed char stick_y;            /* +0x695 */
+    short pauseCounter;             /* +0x696 */
+    int attachmentCount;            /* +0x698 */
+    int attachmentIndex;            /* +0x69c */
+    ActorAttachment attachments[8]; /* +0x6a0 */
+    signed char attachmentUsed[8];  /* +0x6e0 */
     unsigned char unmodeled_6e8[0x6f0 - 0x6e8];
-    ActorAnimationState animation;                     /* +0x6f0 */
-    int transitionFrames;                              /* +0x754 */
-    int holdFrames;                                    /* +0x758 */
+    ActorAnimationState animation; /* +0x6f0 */
+    int transitionFrames;          /* +0x754 */
+    int holdFrames;                /* +0x758 */
     unsigned char unmodeled_75c[4];
-    Vector4 rootTranslation;                           /* +0x760 */
+    Vector4 rootTranslation; /* +0x760 */
     unsigned char unmodeled_770[0x790 - 0x770];
-    JntProducer jointProducer;                         /* +0x790..+0x823 */
-    void *jointMatrices;                               /* +0x824: ACT_updateMPack reads the same word as its linked actor */
-    void *previousJointMatrices;                       /* +0x828 */
-    void *staticValueRecords;                          /* +0x82c */
-    void *valueRecords;                                /* +0x830 */
+    JntProducer jointProducer;   /* +0x790..+0x823 */
+    void *jointMatrices;         /* +0x824: ACT_updateMPack reads the same word as its linked actor */
+    void *previousJointMatrices; /* +0x828 */
+    void *staticValueRecords;    /* +0x82c */
+    void *valueRecords;          /* +0x830 */
     unsigned char unmodeled_834[0x840 - 0x834];
-    ActorModelState model[1];                          /* +0x840 */
+    ActorModelState model[1]; /* +0x840 */
     unsigned char unmodeled_89c[0x8d0 - 0x89c];
-    void *modelResource;                               /* +0x8d0 */
-    void *matrixResource;                              /* +0x8d4 */
-    void *move;                                        /* +0x8d8 */
-    void *animPackTables[8];                           /* +0x8dc */
-    struct Actor *parent;                              /* +0x8fc */
-    int childCount;                                    /* +0x900 */
-    struct Actor *children[7];                         /* +0x904 */
+    void *modelResource;       /* +0x8d0 */
+    void *matrixResource;      /* +0x8d4 */
+    void *move;                /* +0x8d8 */
+    void *animPackTables[8];   /* +0x8dc */
+    struct Actor *parent;      /* +0x8fc */
+    int childCount;            /* +0x900 */
+    struct Actor *children[7]; /* +0x904 */
     /* children[7..14] (Chr peers keep fifteen, and ACT_setParent does not cap
      * childCount at seven) would be the words that open drawEnv. A union here
      * was measured to reorder the scheduling of drawEnv's stores (chr.c), so the
      * record keeps drawEnv plain and the Chr loops index children as the original
      * does. */
-    ActorDrawEnv drawEnv;                              /* +0x920 */
-    float sortOffset;                                  /* +0x9e0 */
-    float target_angle;                                /* +0x9e4 */
-    float body_radius;                                 /* +0x9e8: 0.35f from ACT_init; collision radius and interaction range */
-    short look_at_timer;                               /* +0x9ec */
-    short look_at_target;                              /* +0x9ee */
-    short flash_timer;                                 /* +0x9f0 */
+    ActorDrawEnv drawEnv; /* +0x920 */
+    float sortOffset;     /* +0x9e0 */
+    float target_angle;   /* +0x9e4 */
+    float body_radius;    /* +0x9e8: 0.35f from ACT_init; collision radius and interaction range */
+    short look_at_timer;  /* +0x9ec */
+    short look_at_target; /* +0x9ee */
+    short flash_timer;    /* +0x9f0 */
     unsigned char unmodeled_9f2[0x9f4 - 0x9f2];
     /* script.c reads the same words as the JNI method names of the talk and
      * touch scripts (null when the actor has none). */
     union {
-        int talk_message;                              /* +0x9f4 */
+        int talk_message; /* +0x9f4 */
         const char *talk_method_name;
     };
     union {
-        int touch_message;                             /* +0x9f8 */
+        int touch_message; /* +0x9f8 */
         const char *touch_method_name;
     };
     unsigned char unmodeled_9fc[0xa00 - 0x9fc];
-    AlignedVector4 saved_position;                     /* +0xa00: enemy_1.c's ACT_updateEnemy */
-    SchedulerState *effects[8];                       /* +0xa10 */
-    short effect_timer;                                /* +0xa30 */
-    short effect_slot;                                 /* +0xa32 */
+    AlignedVector4 saved_position; /* +0xa00: enemy_1.c's ACT_updateEnemy */
+    SchedulerState *effects[8];    /* +0xa10 */
+    short effect_timer;            /* +0xa30 */
+    short effect_slot;             /* +0xa32 */
     unsigned char unmodeled_a34[0xa40 - 0xa34];
-    u8 moved_hair_mode;                                /* +0xa40 */
+    u8 moved_hair_mode; /* +0xa40 */
     unsigned char unmodeled_a41[3];
-    float moved_hair_delay;                            /* +0xa44 */
+    float moved_hair_delay; /* +0xa44 */
     unsigned char unmodeled_a48[8];
-    Vector4 moved_hair_sway;                           /* +0xa50 */
+    Vector4 moved_hair_sway; /* +0xa50 */
     union {
-        int statea60;                                  /* +0xa60 */
-        union Matrix *previous_joint_matrices;         /* +0xa60: EXM reads it as the owner's previous motion matrices */
+        int statea60;                          /* +0xa60 */
+        union Matrix *previous_joint_matrices; /* +0xa60: EXM reads it as the owner's previous motion matrices */
     };
     unsigned char unmodeled_a64[0xa70 - 0xa64];
 } Actor;
@@ -371,12 +371,12 @@ void ACT_draw(void);
 #define ACTOR_EFFECT_SLOT_COUNT 8
 
 /* Actor.flags bits. */
-#define ACTOR_FLAG_HIDDEN 0x8 /* skipped by target selection */
+#define ACTOR_FLAG_HIDDEN 0x8        /* skipped by target selection */
 #define ACTOR_FLAG_TRANSLUCENT 0x800 /* drawn with the translucent draw environment */
 #define ACTOR_FLAG_COLLIDABLE 0x00010000
 #define ACTOR_FLAG_FACE_PLAYER 0x00400000
 #define ACTOR_FLAG_AILMENT_ACTIVE 0x00800000 /* one of the ailment flags below is set */
-#define ACTOR_FLAG_STIFF_ACTIVE 0x01000000 /* explosion damage / stiff */
+#define ACTOR_FLAG_STIFF_ACTIVE 0x01000000   /* explosion damage / stiff */
 #define ACTOR_FLAG_ELECTRIC_ACTIVE 0x02000000
 #define ACTOR_FLAG_SEAL_ACTIVE 0x08000000
 #define ACTOR_FLAG_HOMING 0x80000000 /* the enemy follows the homing graph */

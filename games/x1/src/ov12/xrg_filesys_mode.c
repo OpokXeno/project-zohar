@@ -22,45 +22,37 @@ const char unknown_filesys_mode[32] = "unknown filesys mode %d\n";
 const char allocate_error[16] = "allocate error";
 const char fileSysModeAssertBufNotNil[16] = "pBuf != NIL";
 
-
-static void _PushMode(int eMode)
-{
+static void _PushMode(int eMode) {
     if (s_uStackTop >= MODE_STACK_DEPTH)
         assert_prog(mode_stack_depth_check, mode_source_file, 23);
     s_aeModeStack[s_uStackTop] = eMode;
     ++s_uStackTop;
 }
 
-static void _PopMode(void)
-{
+static void _PopMode(void) {
     if (s_uStackTop <= MODE_STACK_BOTTOM)
         assert_prog(mode_stack_top_check, mode_source_file, 29);
     --s_uStackTop;
 }
 
-static int _CurMode(void)
-{
+static int _CurMode(void) {
     return s_aeModeStack[s_uStackTop - 1];
 }
 
-void XrgFileSysPushMode(int eMode)
-{
+void XrgFileSysPushMode(int eMode) {
     _PushMode(eMode);
 }
 
-void XrgFileSysPopMode(void)
-{
+void XrgFileSysPopMode(void) {
     _PopMode();
 }
 
-int XrgFileSysModeGet(void)
-{
+int XrgFileSysModeGet(void) {
     return _CurMode();
 }
 
 /* Allocates uSize bytes from the heap selected by the current filesys mode. */
-void *XrgFileSysAlloc(unsigned int uSize, const char *pszFile, int iLine)
-{
+void *XrgFileSysAlloc(unsigned int uSize, const char *pszFile, int iLine) {
     void *pBuf = 0;
     int eMode;
 
@@ -69,15 +61,9 @@ void *XrgFileSysAlloc(unsigned int uSize, const char *pszFile, int iLine)
 
     eMode = _CurMode();
     switch (eMode) {
-    case XRG_FILESYS_MODE_DATA_HEAP:
-        pBuf = RgHeapAlloc(InstanceOfRgHeapData(), uSize, pszFile, iLine);
-        break;
-    case XRG_FILESYS_MODE_CODE_HEAP:
-        pBuf = RgHeapAlloc(InstanceOfRgHeap(), uSize, pszFile, iLine);
-        break;
-    default:
-        RgError(unknown_filesys_mode, mode_source_file, 73, _CurMode());
-        break;
+    case XRG_FILESYS_MODE_DATA_HEAP: pBuf = RgHeapAlloc(InstanceOfRgHeapData(), uSize, pszFile, iLine); break;
+    case XRG_FILESYS_MODE_CODE_HEAP: pBuf = RgHeapAlloc(InstanceOfRgHeap(), uSize, pszFile, iLine); break;
+    default: RgError(unknown_filesys_mode, mode_source_file, 73, _CurMode()); break;
     }
     if (pBuf == 0)
         RgError(allocate_error, mode_source_file, 77);
@@ -85,8 +71,7 @@ void *XrgFileSysAlloc(unsigned int uSize, const char *pszFile, int iLine)
 }
 
 /* Frees pBuf from the code heap if it lies in that heap, otherwise from the data heap. */
-void XrgFileSysFree(void *pBuf, const char *pszFile, int iLine)
-{
+void XrgFileSysFree(void *pBuf, const char *pszFile, int iLine) {
     if (pBuf == 0)
         assert_prog(fileSysModeAssertBufNotNil, mode_source_file, 84);
 

@@ -35,11 +35,7 @@ extern const char nmlEmptyName[4];
 #define NML_GIF_REG_AD 0xE
 
 /* GS pixel storage formats (PSM). */
-enum NmlGsPsm {
-    NML_GS_PSMCT32 = 0,
-    NML_GS_PSMT8 = 0x13,
-    NML_GS_PSMT4 = 0x14
-};
+enum NmlGsPsm { NML_GS_PSMCT32 = 0, NML_GS_PSMT8 = 0x13, NML_GS_PSMT4 = 0x14 };
 
 /* GS privileged-register addresses used as the A+D address of a GIF packet. */
 enum NmlGsRegister {
@@ -83,19 +79,15 @@ enum NmlGsTest {
     NML_GS_TEST_ZTST_ALWAYS = 0x20000,
     NML_GS_TEST_ZTST_GEQUAL = 0x40000,
     NML_GS_TEST_ZTST_GREATER = 0x60000,
-    NML_GS_TEST_ZGEQUAL = 0x50000,      /* depth test on, GEQUAL */
-    NML_GS_TEST_ZALWAYS = 0x30000,      /* depth test on, ALWAYS (no depth reject) */
+    NML_GS_TEST_ZGEQUAL = 0x50000, /* depth test on, GEQUAL */
+    NML_GS_TEST_ZALWAYS = 0x30000, /* depth test on, ALWAYS (no depth reject) */
     /* alpha test NEVER with failure writing the frame buffer only: colour
      * is drawn, depth is not written. */
     NML_GS_TEST_COLOR_ONLY = 0x31001
 };
 
 /* Field values passed to nmlPacketMakeGsTest. */
-enum NmlGsTestMode {
-    NML_GS_ATST_LEQUAL = 3,
-    NML_GS_ATST_GEQUAL = 5,
-    NML_GS_ZTST_GEQUAL = 2
-};
+enum NmlGsTestMode { NML_GS_ATST_LEQUAL = 3, NML_GS_ATST_GEQUAL = 5, NML_GS_ZTST_GEQUAL = 2 };
 
 /* RGBAQ colour 0x80 per channel: unmodulated (1.0) vertex colour. */
 #define NML_GS_RGBA_NEUTRAL 0x80808080
@@ -122,12 +114,12 @@ enum NmlGsTestMode {
 
 /* GS ALPHA register settings (A,B,C,D selectors in bits 0-7, FIX in 32-39). */
 enum NmlGsAlpha {
-    NML_GS_ALPHA_SUBTRACT = 0x42,       /* (0 - Cs) * As + Cd */
-    NML_GS_ALPHA_BLEND_FIXED = 0x64,    /* (Cs - Cd) * FIX + Cd */
-    NML_GS_ALPHA_BLEND = 0x44,          /* (Cs - Cd) * As + Cd */
-    NML_GS_ALPHA_ADD = 0x48,            /* Cs * As + Cd */
-    NML_GS_ALPHA_FIXED = 0x68,          /* Cs * FIX + Cd, FIX in the high word */
-    NML_GS_ALPHA_DEST_BY_SRC = 0x89     /* Cd * As */
+    NML_GS_ALPHA_SUBTRACT = 0x42,    /* (0 - Cs) * As + Cd */
+    NML_GS_ALPHA_BLEND_FIXED = 0x64, /* (Cs - Cd) * FIX + Cd */
+    NML_GS_ALPHA_BLEND = 0x44,       /* (Cs - Cd) * As + Cd */
+    NML_GS_ALPHA_ADD = 0x48,         /* Cs * As + Cd */
+    NML_GS_ALPHA_FIXED = 0x68,       /* Cs * FIX + Cd, FIX in the high word */
+    NML_GS_ALPHA_DEST_BY_SRC = 0x89  /* Cd * As */
 };
 
 /* Display size of the 512x448 frame. */
@@ -141,13 +133,13 @@ enum NmlGsAlpha {
 
 /* Render-kind microcode families (VU1 programs) selected for a block. */
 enum NmlMicrocode {
-    NML_UCODE_ENV = 1,        /* NewVu1EnvGsKick */
-    NML_UCODE_PLAIN = 2,      /* NewVu1GsKick */
-    NML_UCODE_PROREAL = 3,    /* NewVu1ProGsKick */
-    NML_UCODE_ADD_ENV = 4,    /* NewVu1AddEnvGsKick */
-    NML_UCODE_ADD = 5,        /* NewVu1AddGsKick */
-    NML_UCODE_TEX_ENV = 6,    /* NewVu1TexEnvGsKick */
-    NML_UCODE_DROP = 7        /* NewVu1DropGsKick */
+    NML_UCODE_ENV = 1,     /* NewVu1EnvGsKick */
+    NML_UCODE_PLAIN = 2,   /* NewVu1GsKick */
+    NML_UCODE_PROREAL = 3, /* NewVu1ProGsKick */
+    NML_UCODE_ADD_ENV = 4, /* NewVu1AddEnvGsKick */
+    NML_UCODE_ADD = 5,     /* NewVu1AddGsKick */
+    NML_UCODE_TEX_ENV = 6, /* NewVu1TexEnvGsKick */
+    NML_UCODE_DROP = 7     /* NewVu1DropGsKick */
 };
 
 void nmlPacketAddGsScissor(u64 scissor);

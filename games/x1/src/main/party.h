@@ -38,16 +38,16 @@
  *   UMN_MAIL_DATA    0x10304  UmnMailDataGet(id) returns entry id (2 bytes)
  *   INIT_BLOCKS      0x15090  three 256-byte blocks only cleared here
  */
-#define SAVE_PARTY_STATE      0x10078
+#define SAVE_PARTY_STATE 0x10078
 
-#define SAVE_UMN_WORK         0x1025C
-#define SAVE_INIT_BLOCKS      0x15090
-#define UMN_MAIL_BOX_SLOTS    128
-#define UMN_MAIL_DATA_COUNT   128
-#define UMN_WORK_SIZE         168
+#define SAVE_UMN_WORK 0x1025C
+#define SAVE_INIT_BLOCKS 0x15090
+#define UMN_MAIL_BOX_SLOTS 128
+#define UMN_MAIL_DATA_COUNT 128
+#define UMN_WORK_SIZE 168
 
 /* Halfword flag inside the UMN work (tyaUmlDispLoad reads SaveData+0x102e2). */
-#define UMN_WORK_FLAGS        0x86
+#define UMN_WORK_FLAGS 0x86
 
 /* Party state offsets, as used by the accepted readers:
  * +0x3c  eight technique records (getPartyDataOfs() type 2),
@@ -55,11 +55,11 @@
  *        per character (SkillCharSkillLvGet(), SkillCharPointPlus()).
  * Skill data +0x17e is the u16 next-level table SkillNextLvGet(level)
  * indexes (lhu 382(level * 2 + table)). */
-#define PARTY_STATE_SIZE      0x188
+#define PARTY_STATE_SIZE 0x188
 
-#define PARTY_TEC_RECORDS     0x3C
-#define PARTY_SKILL_LEVELS    0x140
-#define PARTY_SKILL_POINTS    0x148
+#define PARTY_TEC_RECORDS 0x3C
+#define PARTY_SKILL_LEVELS 0x140
+#define PARTY_SKILL_POINTS 0x148
 #define SKILL_NEXT_LEVEL_TABLE 0x17E
 
 /* Inventory quantity tables: 255 u16 counters each (nm size 0x1fe),

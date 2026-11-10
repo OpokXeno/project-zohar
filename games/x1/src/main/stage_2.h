@@ -62,8 +62,8 @@ struct StageJavaString {
 
 struct StageStringStorage {
     u32 unmodeled_00;
-    int length;               /* +0x04 */
-    const char *text;            /* +0x08 */
+    int length;       /* +0x04 */
+    const char *text; /* +0x08 */
 };
 
 typedef struct StagePeer {
@@ -118,7 +118,7 @@ typedef union StageNativeSlot {
  */
 typedef struct StageModel {
     u8 unmodeled_00[4];
-    int id;                  /* +0x04 */
+    int id; /* +0x04 */
 } StageModel;
 
 /*
@@ -136,21 +136,21 @@ typedef struct StageModel {
  */
 typedef struct StageGameLoopState {
     u8 unmodeled_00[0x2c];
-    int background_mode;     /* +0x2c */
-    int background_parameter;/* +0x30 */
+    int background_mode;      /* +0x2c */
+    int background_parameter; /* +0x30 */
     u8 unmodeled_34[0x54 - 0x34];
-    StageModel *model;       /* +0x54 */
-    int fade_mode;           /* +0x58 */
-    int previous_fade_mode;  /* +0x5c */
+    StageModel *model;      /* +0x54 */
+    int fade_mode;          /* +0x58 */
+    int previous_fade_mode; /* +0x5c */
     u8 unmodeled_60[0x80 - 0x60];
-    float color_r;           /* +0x80 */
-    float color_g;           /* +0x84 */
-    float color_b;           /* +0x88 */
+    float color_r; /* +0x80 */
+    float color_g; /* +0x84 */
+    float color_b; /* +0x88 */
     u8 unmodeled_8c[0x90 - 0x8c];
     StageFadeValues fade;          /* +0x90 */
     StageFadeValues previous_fade; /* +0xa0 */
-    int render_command;      /* +0xb0 */
-    int bg_clip;              /* +0xb4 */
+    int render_command;            /* +0xb0 */
+    int bg_clip;                   /* +0xb4 */
 } StageGameLoopState;
 
 /*
@@ -166,8 +166,7 @@ extern const char stagePeerFieldName[];
 
 extern StageGameLoopState GameLoopState;
 extern JavaField *lookupClassField(void *class_object, void *name, int flags);
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name,
-                               void *signature_or_type);
+extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
 extern void EnemySound_StopAll(int clear);
 extern void nmlModelSetFadeInInterrupt(int frames, float red, float green, float blue);
@@ -180,7 +179,7 @@ extern void GameBgDrawType2Entry(int parameter, StageBackground *background);
  * below read only part_count. */
 typedef struct NmlModelPartListView {
     u8 unmodeled_00[0x40];
-    int part_count;              /* +0x40 */
+    int part_count; /* +0x40 */
 } NmlModelPartListView;
 
 extern void nmlModelSetPartsVisible(NmlModelPartListView *parts, int part_index, int visible);

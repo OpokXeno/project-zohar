@@ -10,10 +10,10 @@
  * space), and their count at +0x50.
  */
 typedef struct RgGeomTrayContact {
-    RgVector last_contact;      /* +0x00 */
-    RgVector clipped_position;  /* +0x10 */
-    RgVector normals[3];        /* +0x20 */
-    unsigned int hit_count;     /* +0x50 */
+    RgVector last_contact;     /* +0x00 */
+    RgVector clipped_position; /* +0x10 */
+    RgVector normals[3];       /* +0x20 */
+    unsigned int hit_count;    /* +0x50 */
 } RgGeomTrayContact;
 
 /* Functions and data used by other translation units. */
@@ -22,7 +22,6 @@ RgGeom *CreateRgGeomTray(void);
 void RgGeomTraySetSize(void *tray, float width, float height);
 void RgGeomTraySetLocal(void *tray, RgMatrix source);
 void RgGeomTrayGetLocal(void *tray, RgMatrix destination);
-int RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball,
-                        RgGeomTrayContact *contact);
+int RgGeomTrayCheckBall(RgGeomTray *tray, RgGeomBall *ball, RgGeomTrayContact *contact);
 
 #endif /* INCLUDE_OV12_RG_GEOM_TRAY_H */

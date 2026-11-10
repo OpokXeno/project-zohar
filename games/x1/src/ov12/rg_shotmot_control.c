@@ -8,8 +8,6 @@
 #include "ov12/rg_matrices_effector.h"
 #include "ov12/xrg_actor.h"
 
-
-
 /* Assertion expressions, source file and error format used below. */
 const char shotMotControlAssertParentActorNotNil[24] = "pParentActor != NIL";
 const char shotMotControlSourcePath[32] = "../rg_shotmot_control.euc.c";
@@ -27,12 +25,8 @@ static void _DestructCont(RgShotMotCont *pCont);
  * Creates the matrix effector that combines the shadow and attached actors.
  * The right arm uses combine selector 1, the left arm selector 0.
  */
-static MatrixEffector *_CreateMatEffector(XrgActor *pParentActor,
-                                          XrgActor *shadowActor,
-                                          XrgActor *attachActor,
-                                          XrgActor *attachedActor,
-                                          unsigned int eArmType)
-{
+static MatrixEffector *_CreateMatEffector(XrgActor *pParentActor, XrgActor *shadowActor, XrgActor *attachActor,
+                                          XrgActor *attachedActor, unsigned int eArmType) {
     int combineSelector;
 
     combineSelector = 0;
@@ -52,17 +46,14 @@ static MatrixEffector *_CreateMatEffector(XrgActor *pParentActor,
             RgError(shotMotControlInvalidArmTypeFormat, shotMotControlSourcePath, 59, eArmType);
         }
     }
-    return XrgActorCreateEffArmCombine(pParentActor, shadowActor, attachActor,
-                                       attachedActor, combineSelector);
+    return XrgActorCreateEffArmCombine(pParentActor, shadowActor, attachActor, attachedActor, combineSelector);
 }
 
 /*
  * Sets up a controller: duplicates the parent as the shadow actor, attaches a copy
  * of attachActor, creates the effector and leaves the controller inactive.
  */
-static void _InitCont(RgShotMotCont *pCont, XrgActor *pParentActor,
-                      XrgActor *attachActor, unsigned int eArmType)
-{
+static void _InitCont(RgShotMotCont *pCont, XrgActor *pParentActor, XrgActor *attachActor, unsigned int eArmType) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 71);
     }
@@ -73,8 +64,7 @@ static void _InitCont(RgShotMotCont *pCont, XrgActor *pParentActor,
     pCont->m_pParent = pParentActor;
     pCont->shadowActor = DuplicateXrgActor(pParentActor, 0);
     pCont->attachedActor = DuplicateXrgActor(attachActor, pCont->shadowActor);
-    pCont->effector = _CreateMatEffector(pParentActor, pCont->shadowActor, attachActor,
-                                         pCont->attachedActor, eArmType);
+    pCont->effector = _CreateMatEffector(pParentActor, pCont->shadowActor, attachActor, pCont->attachedActor, eArmType);
     if (pCont->effector == 0) {
         assert_prog(shotMotControlAssertMatEffectorNotNil, shotMotControlSourcePath, 83);
     }
@@ -85,8 +75,7 @@ static void _InitCont(RgShotMotCont *pCont, XrgActor *pParentActor,
 }
 
 /* Disposes the actors of a controller and removes its effector from the parent. */
-static void _DestructCont(RgShotMotCont *pCont)
-{
+static void _DestructCont(RgShotMotCont *pCont) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 96);
     }
@@ -102,13 +91,10 @@ static void _DestructCont(RgShotMotCont *pCont)
 }
 
 /* Allocates and initializes a shot motion controller for the arm eArmType. */
-RgShotMotCont *CreateRgShotMotCont(XrgActor *pParentActor, XrgActor *attachActor,
-                                   unsigned int eArmType)
-{
+RgShotMotCont *CreateRgShotMotCont(XrgActor *pParentActor, XrgActor *attachActor, unsigned int eArmType) {
     RgShotMotCont *pCont;
 
-    pCont = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgShotMotCont), shotMotControlSourcePath,
-                       110);
+    pCont = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgShotMotCont), shotMotControlSourcePath, 110);
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 111);
     }
@@ -117,8 +103,7 @@ RgShotMotCont *CreateRgShotMotCont(XrgActor *pParentActor, XrgActor *attachActor
     return pCont;
 }
 
-void DisposeRgShotMotCont(RgShotMotCont *pCont)
-{
+void DisposeRgShotMotCont(RgShotMotCont *pCont) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 120);
     }
@@ -126,8 +111,7 @@ void DisposeRgShotMotCont(RgShotMotCont *pCont)
     RgHeapFree(InstanceOfRgHeap(), pCont, shotMotControlSourcePath, 122);
 }
 
-void RgShotMotContPlay(RgShotMotCont *pCont, int motion)
-{
+void RgShotMotContPlay(RgShotMotCont *pCont, int motion) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 133);
     }
@@ -137,8 +121,7 @@ void RgShotMotContPlay(RgShotMotCont *pCont, int motion)
     pCont->motion = motion;
 }
 
-void RgShotMotContSetFrame(RgShotMotCont *pCont, float frame)
-{
+void RgShotMotContSetFrame(RgShotMotCont *pCont, float frame) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 165);
     }
@@ -148,8 +131,7 @@ void RgShotMotContSetFrame(RgShotMotCont *pCont, float frame)
     }
 }
 
-void RgShotMotContStop(RgShotMotCont *pCont)
-{
+void RgShotMotContStop(RgShotMotCont *pCont) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 182);
     }
@@ -157,16 +139,14 @@ void RgShotMotContStop(RgShotMotCont *pCont)
     RgMatricesEffectorSetActivity(pCont->effector, 0);
 }
 
-int RgShotMotContIsActive(RgShotMotCont *pCont)
-{
+int RgShotMotContIsActive(RgShotMotCont *pCont) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 195);
     }
     return pCont->active;
 }
 
-int RgShotMotContIsEndOfShadowMotion(RgShotMotCont *pCont)
-{
+int RgShotMotContIsEndOfShadowMotion(RgShotMotCont *pCont) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 203);
     }
@@ -177,8 +157,7 @@ int RgShotMotContIsEndOfShadowMotion(RgShotMotCont *pCont)
  * Advances both actors while the controller is active. Deactivates it once the
  * shadow actor reaches the end of its motion.
  */
-void RgShotMotContPassTime(RgShotMotCont *pCont, float deltaTime)
-{
+void RgShotMotContPassTime(RgShotMotCont *pCont, float deltaTime) {
     if (pCont == 0) {
         assert_prog(shotMotControlAssertContNotNil, shotMotControlSourcePath, 214);
     }

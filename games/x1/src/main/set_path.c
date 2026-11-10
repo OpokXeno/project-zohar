@@ -40,14 +40,14 @@
 #define EFFECT_SELECT_STEP_COARSE 50
 
 /* Effect id ranges. */
-#define DB_EFFECT_BASE 3041       /* debug "db" effects are numbered from here */
+#define DB_EFFECT_BASE 3041 /* debug "db" effects are numbered from here */
 #define DB_EFFECT_MIN 1
 #define DB_EFFECT_MAX 30
-#define CF_EFFECT_FIRST 601       /* CF effect numbers: 601 .. CF_EFFECT_END - 1 */
+#define CF_EFFECT_FIRST 601 /* CF effect numbers: 601 .. CF_EFFECT_END - 1 */
 #define CF_EFFECT_END 2000
-#define EFFECT_WEAPON_BASE 2800   /* weapon effects: 200 ids from here */
+#define EFFECT_WEAPON_BASE 2800 /* weapon effects: 200 ids from here */
 #define EFFECT_WEAPON_COUNT 200
-#define PLAYER_CHARA_COUNT 32     /* effect charaId 1..32 are player characters */
+#define PLAYER_CHARA_COUNT 32 /* effect charaId 1..32 are player characters */
 
 /* Menu entries returned by debugEffectConfig, in menu_3 order (the
  * ColliTest*Label strings). */
@@ -89,13 +89,13 @@ typedef struct SetPathEffectVector {
 } SetPathEffectVector;
 
 typedef struct CfSelectState {
-    int horizontalOrigin; /* +0x0 */
-    int verticalOrigin; /* +0x4 */
-    int visibleRows; /* +0x8 */
-    int phase; /* +0xc */
-    char basePath[256]; /* +0x10 */
-    char *listBuffer; /* +0x110 */
-    int listSize; /* +0x114 */
+    int horizontalOrigin;                                     /* +0x0 */
+    int verticalOrigin;                                       /* +0x4 */
+    int visibleRows;                                          /* +0x8 */
+    int phase;                                                /* +0xc */
+    char basePath[256];                                       /* +0x10 */
+    char *listBuffer;                                         /* +0x110 */
+    int listSize;                                             /* +0x114 */
     void (*printFunc)(int x, int y, const char *format, ...); /* +0x118 */
     /* +0x11c: the selected entry's path, filled by xglCdFileSelect and
      * handed to setPath() by execFileSelect; its extent past this offset
@@ -212,7 +212,7 @@ extern void sefSetupPlayer(int charaId, int weaponId, int setupParam1, int setup
 extern void sefSetupEnemy(int charaId);
 extern void sefHitEffect(void);
 
-static char * cfScript;
+static char *cfScript;
 
 static char basepath[23];
 
@@ -259,7 +259,7 @@ static int cur_2;
 
 static int menumax_4;
 
-static char * menu_3[5];
+static char *menu_3[5];
 
 static int sftMode;
 
@@ -267,11 +267,12 @@ static int cur_5;
 
 static char basepath[23] = "host0:/home/xeno/work/";
 
-static char * menu_3[5] = { ColliTestBattleLabel, ColliTestBattleDebugLabel, ColliTestCfDebugLabel, ColliTestDebugLabel, ColliTestTitleLabel };
+static char *menu_3[5] = {ColliTestBattleLabel, ColliTestBattleDebugLabel, ColliTestCfDebugLabel, ColliTestDebugLabel,
+                          ColliTestTitleLabel};
 
-static Vector4 point_10 = { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f };
+static Vector4 point_10 = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f};
 
-static Vector4 angle_11 = { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f };
+static Vector4 angle_11 = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 0.0f};
 
 static Vector4 pos_14 = {0.0f, 0.0f, 0.0f, 1.0f};
 
@@ -297,8 +298,7 @@ static CfSelectState cfs;
  * Splits filename at its last '/': the directory part, including the slash,
  * goes to path and the remaining file name goes to name.
  */
-static void splitName(char *filename, char *path, char *name)
-{
+static void splitName(char *filename, char *path, char *name) {
     int len;
     int slash;
     int i;
@@ -326,15 +326,13 @@ static void splitName(char *filename, char *path, char *name)
     name[nameLen] = 0;
 }
 
-void setPath(char *filename)
-{
+void setPath(char *filename) {
     splitName(filename, path_0, name_1);
     srsSetViewPath(path_0);
 }
 
 /* Sets up the file selector state and the EE RAM buffers of the viewer. Does nothing once the file list is set. */
-void initFileSelect(void)
-{
+void initFileSelect(void) {
     char **directorySlot = &filelist;
 
     if (*directorySlot != 0)
@@ -342,22 +340,22 @@ void initFileSelect(void)
     {
         CfSelectState *selector = &cfs;
         int *visibleRowLimit = &selector->visibleRows;
-        char *gridxtxStart = (char *) EFFECT_VIEWER_GRIDXTX_ADDR;
+        char *gridxtxStart = (char *)EFFECT_VIEWER_GRIDXTX_ADDR;
         unsigned int gridlexAddress = EFFECT_VIEWER_GRIDLEX_ADDR;
         char **resourceSlot = &gridlexTop;
 
         selector->verticalOrigin = EFFECT_VIEWER_FILE_TOP;
         selector->phase = 0;
-        *resourceSlot = (char *) gridlexAddress;
+        *resourceSlot = (char *)gridlexAddress;
         resourceSlot = &gridxtxTop;
         *resourceSlot = gridxtxStart;
         resourceSlot = &hamalexTop;
-        *resourceSlot = (char *) EFFECT_VIEWER_HAMALEX_ADDR;
+        *resourceSlot = (char *)EFFECT_VIEWER_HAMALEX_ADDR;
         resourceSlot = &hamaxtxTop;
-        *resourceSlot = (char *) EFFECT_VIEWER_HAMAXTX_ADDR;
+        *resourceSlot = (char *)EFFECT_VIEWER_HAMAXTX_ADDR;
         resourceSlot = &cfScript;
-        *resourceSlot = (char *) EFFECT_VIEWER_CF_SCRIPT_ADDR;
-        *directorySlot = (char *) EFFECT_VIEWER_FILE_LIST_ADDR;
+        *resourceSlot = (char *)EFFECT_VIEWER_CF_SCRIPT_ADDR;
+        *directorySlot = (char *)EFFECT_VIEWER_FILE_LIST_ADDR;
         selector->horizontalOrigin = EFFECT_VIEWER_FILE_LEFT;
         *visibleRowLimit = EFFECT_VIEWER_FILE_ROWS;
         strcpy(selector->basePath, basepath);
@@ -368,30 +366,23 @@ void initFileSelect(void)
 }
 
 /* Runs the file selector until a file is chosen. Stores the path with setPath and returns 1 or 2. */
-int execFileSelect(void)
-{
+int execFileSelect(void) {
     int result;
 
     for (;;) {
         xglRenderClearFrame();
         result = xglCdFileSelect(&cfs);
         switch (result) {
-        case 0:
-            break;
-        case 1:
-            setPath(cfs.selectedPath);
-            return 1;
-        case 2:
-            setPath(cfs.selectedPath);
-            return 2;
+        case 0: break;
+        case 1: setPath(cfs.selectedPath); return 1;
+        case 2: setPath(cfs.selectedPath); return 2;
         }
         xglSleep();
     }
 }
 
 /* Runs one effect frame. START toggles the debug pause; while paused, the effect runs only with SELECT held. */
-static void sdbExecEffect(void)
-{
+static void sdbExecEffect(void) {
     PadDataMenuLayout *pad = &PadData[0];
     u16 toggled;
     u16 debugPaused;
@@ -414,13 +405,10 @@ static void sdbExecEffect(void)
     xglSoundStreamMain();
 }
 
-void sdbDebugCamera(void) {
-
-}
+void sdbDebugCamera(void) {}
 
 /* Prints count labels from list at x + 8, one line every dy pixels from y. */
-static void sdebufPrintMenu(int x, int y, int dy, char **list, int count)
-{
+static void sdebufPrintMenu(int x, int y, int dy, char **list, int count) {
     char **cursor;
     char *label;
     int printY;
@@ -447,8 +435,7 @@ static void sdebufPrintMenu(int x, int y, int dy, char **list, int count)
 }
 
 /* Shows the debug mode menu. Returns the chosen index, or -1 when the exit chord is pressed. */
-static int debugEffectConfig(void)
-{
+static int debugEffectConfig(void) {
     PadDataMenuLayout *pad = &PadData[0];
     char versionText[0x100];
     int lineSpacing = 0x10;
@@ -491,8 +478,7 @@ static int debugEffectConfig(void)
 }
 
 /* Shows the db effect selector. Returns the chosen number (1..30), or -1 on exit. */
-static int debugEffectSelect(void)
-{
+static int debugEffectSelect(void) {
     char text[0x100];
     u16 repeat;
 
@@ -506,15 +492,24 @@ static int debugEffectSelect(void)
             break;
         }
         repeat = PadData[0].buttons.halfwords.repeat;
-        if (repeat & PAD_L1) cur_5 -= EFFECT_SELECT_STEP_MEDIUM;
-        if (repeat & PAD_L2) cur_5 -= EFFECT_SELECT_STEP_COARSE;
-        if (repeat & PAD_LEFT) cur_5--;
-        if (repeat & PAD_R2) cur_5 += EFFECT_SELECT_STEP_COARSE;
-        if (repeat & PAD_R1) cur_5 += EFFECT_SELECT_STEP_MEDIUM;
-        if (repeat & PAD_RIGHT) cur_5++;
-        if (cur_5 < DB_EFFECT_MIN) cur_5 = DB_EFFECT_MAX;
-        if (cur_5 >= DB_EFFECT_MAX + 1) cur_5 = DB_EFFECT_MIN;
-        if (PadData[0].buttons.halfwords.pressed & PAD_CIRCLE) break;
+        if (repeat & PAD_L1)
+            cur_5 -= EFFECT_SELECT_STEP_MEDIUM;
+        if (repeat & PAD_L2)
+            cur_5 -= EFFECT_SELECT_STEP_COARSE;
+        if (repeat & PAD_LEFT)
+            cur_5--;
+        if (repeat & PAD_R2)
+            cur_5 += EFFECT_SELECT_STEP_COARSE;
+        if (repeat & PAD_R1)
+            cur_5 += EFFECT_SELECT_STEP_MEDIUM;
+        if (repeat & PAD_RIGHT)
+            cur_5++;
+        if (cur_5 < DB_EFFECT_MIN)
+            cur_5 = DB_EFFECT_MAX;
+        if (cur_5 >= DB_EFFECT_MAX + 1)
+            cur_5 = DB_EFFECT_MIN;
+        if (PadData[0].buttons.halfwords.pressed & PAD_CIRCLE)
+            break;
         xglSleep();
     }
     xglSleep();
@@ -523,8 +518,7 @@ static int debugEffectSelect(void)
 }
 
 /* Shows the combo and enemy effect selector. Returns the chosen number, or -1 on exit. */
-static int debugEnemySelect(void)
-{
+static int debugEnemySelect(void) {
     char text[0x100];
     char *esd;
     int previous;
@@ -532,7 +526,7 @@ static int debugEnemySelect(void)
 
     while (1) {
         xglRenderClearFrame();
-        if ((unsigned int) (cur_6 - 2900) < 99) {
+        if ((unsigned int)(cur_6 - 2900) < 99) {
             esd = srsGetEsdData2(cur_6 - 100);
             if (esd != 0 && *esd != 0) {
                 sprintf(text, enemyZSelectFormat, esd, cur_6);
@@ -551,12 +545,18 @@ static int debugEnemySelect(void)
         }
         previous = cur_6;
         repeat = PadData[0].buttons.halfwords.repeat;
-        if (repeat & PAD_L1) cur_6 -= EFFECT_SELECT_STEP_MEDIUM;
-        if (repeat & PAD_L2) cur_6 -= EFFECT_SELECT_STEP_COARSE;
-        if (repeat & PAD_LEFT) cur_6--;
-        if (repeat & PAD_R2) cur_6 += EFFECT_SELECT_STEP_COARSE;
-        if (repeat & PAD_R1) cur_6 += EFFECT_SELECT_STEP_MEDIUM;
-        if (repeat & PAD_RIGHT) cur_6++;
+        if (repeat & PAD_L1)
+            cur_6 -= EFFECT_SELECT_STEP_MEDIUM;
+        if (repeat & PAD_L2)
+            cur_6 -= EFFECT_SELECT_STEP_COARSE;
+        if (repeat & PAD_LEFT)
+            cur_6--;
+        if (repeat & PAD_R2)
+            cur_6 += EFFECT_SELECT_STEP_COARSE;
+        if (repeat & PAD_R1)
+            cur_6 += EFFECT_SELECT_STEP_MEDIUM;
+        if (repeat & PAD_RIGHT)
+            cur_6++;
         if (cur_6 <= 0) {
             cur_6 = 2998;
         } else if (cur_6 >= 600 && cur_6 <= 2000) {
@@ -568,7 +568,8 @@ static int debugEnemySelect(void)
         } else if (cur_6 >= 2999) {
             cur_6 = 1;
         }
-        if (PadData[0].buttons.halfwords.pressed & PAD_CIRCLE) break;
+        if (PadData[0].buttons.halfwords.pressed & PAD_CIRCLE)
+            break;
         xglSleep();
     }
     xglSleep();
@@ -577,8 +578,7 @@ static int debugEnemySelect(void)
 }
 
 /* Shows the CF effect selector. Returns the chosen effect number, or -1 on exit. */
-static int debugCfSelect(void)
-{
+static int debugCfSelect(void) {
     char text[0x100];
     u16 repeat;
     char *esd;
@@ -594,15 +594,24 @@ static int debugCfSelect(void)
             break;
         }
         repeat = PadData[0].buttons.halfwords.repeat;
-        if (repeat & PAD_L1) cur_7 -= EFFECT_SELECT_STEP_MEDIUM;
-        if (repeat & PAD_L2) cur_7 -= EFFECT_SELECT_STEP_COARSE;
-        if (repeat & PAD_LEFT) cur_7--;
-        if (repeat & PAD_R2) cur_7 += EFFECT_SELECT_STEP_COARSE;
-        if (repeat & PAD_R1) cur_7 += EFFECT_SELECT_STEP_MEDIUM;
-        if (repeat & PAD_RIGHT) cur_7++;
-        if (cur_7 < CF_EFFECT_FIRST) cur_7 = CF_EFFECT_END - 1;
-        if (cur_7 >= CF_EFFECT_END) cur_7 = CF_EFFECT_FIRST;
-        if (PadData[0].buttons.halfwords.pressed & PAD_CIRCLE) break;
+        if (repeat & PAD_L1)
+            cur_7 -= EFFECT_SELECT_STEP_MEDIUM;
+        if (repeat & PAD_L2)
+            cur_7 -= EFFECT_SELECT_STEP_COARSE;
+        if (repeat & PAD_LEFT)
+            cur_7--;
+        if (repeat & PAD_R2)
+            cur_7 += EFFECT_SELECT_STEP_COARSE;
+        if (repeat & PAD_R1)
+            cur_7 += EFFECT_SELECT_STEP_MEDIUM;
+        if (repeat & PAD_RIGHT)
+            cur_7++;
+        if (cur_7 < CF_EFFECT_FIRST)
+            cur_7 = CF_EFFECT_END - 1;
+        if (cur_7 >= CF_EFFECT_END)
+            cur_7 = CF_EFFECT_FIRST;
+        if (PadData[0].buttons.halfwords.pressed & PAD_CIRCLE)
+            break;
         xglSleep();
     }
     xglSleep();
@@ -611,8 +620,7 @@ static int debugCfSelect(void)
 }
 
 /* Fills three camera take parameter blocks and runs each through func_A31920. */
-static void SCamTake(void)
-{
+static void SCamTake(void) {
     float params[44];
 
     func_A31688();
@@ -637,8 +645,7 @@ static void SCamTake(void)
 }
 
 /* Resets the studio camera position, target and up vector, and the default studio light. */
-void SinitCamera(void)
-{
+void SinitCamera(void) {
     SetPathCamera *camera;
     SetPathCamera *view;
     StudioLight *light;
@@ -663,8 +670,7 @@ void SinitCamera(void)
 }
 
 /* Battle debug loop. Each frame tops up item box 0x15 to 99 and runs the battle debug helpers. Does not return. */
-static void sbattleDebug(void)
-{
+static void sbattleDebug(void) {
     int i;
 
     filelist = 0;
@@ -687,8 +693,7 @@ static void sbattleDebug(void)
 }
 
 /* Runs the db effect viewer for the selected number until the exit chord. */
-static void seffectDebugDb(void)
-{
+static void seffectDebugDb(void) {
     int effect;
 
     SinitCamera();
@@ -735,8 +740,7 @@ static void seffectDebugDb(void)
 }
 
 /* Runs the CF effect viewer for the selected effect until the exit chord. */
-static void seffectDebugCf(void)
-{
+static void seffectDebugCf(void) {
     int effect;
 
     SinitCamera();
@@ -769,8 +773,7 @@ static void seffectDebugCf(void)
         if (sefCheckLoad() == 0) {
             xglFontDebugPrintf(8, 8, pressConfirmToStartText);
             if (PadData[0].buttons.halfwords.pressed & PAD_CIRCLE) {
-                handle_9 = sefCreateEffectCf(
-                    effect, &point_10, &angle_11);
+                handle_9 = sefCreateEffectCf(effect, &point_10, &angle_11);
             }
             if (PadData[0].buttons.halfwords.pressed & PAD_SQUARE) {
                 sefKillEffect(effect);
@@ -803,8 +806,7 @@ static void seffectDebugCf(void)
 }
 
 /* Runs the battle effect viewer for the selected number until the exit chord. */
-static void seffectDebugBattle(void)
-{
+static void seffectDebugBattle(void) {
     int effect;
     struct {
         int kind;
@@ -830,11 +832,11 @@ static void seffectDebugBattle(void)
     /* Set up the player or enemy model for the selected kind, then wait for loading. */
     if (eftInfo.kind > 0) {
         weapon = 0;
-        if ((unsigned int) (effect - EFFECT_WEAPON_BASE) < EFFECT_WEAPON_COUNT) {
+        if ((unsigned int)(effect - EFFECT_WEAPON_BASE) < EFFECT_WEAPON_COUNT) {
             weapon = srsEftNo2WeaponID(effect);
             eftInfo.kind = 17;
         }
-        if ((unsigned int) (eftInfo.kind - 1) < PLAYER_CHARA_COUNT) {
+        if ((unsigned int)(eftInfo.kind - 1) < PLAYER_CHARA_COUNT) {
             sefSetupPlayer(eftInfo.kind, weapon, 0, 0);
         } else if (eftInfo.kind > PLAYER_CHARA_COUNT) {
             sefSetupEnemy(eftInfo.kind);
@@ -850,15 +852,15 @@ static void seffectDebugBattle(void)
     /* Fill the effect request block for the selected effect. */
     memset(&prm_13, 0, sizeof(prm_13));
     prm_13.actor = 0;
-    prm_13.charaId = (u16) eftInfo.kind;
+    prm_13.charaId = (u16)eftInfo.kind;
     prm_13.target = 0;
     prm_13.effectId = effect;
     prm_13.source = 0;
     prm_13.variant = 1;
-    if ((u16) (effect - 2027) < 3) {
+    if ((u16)(effect - 2027) < 3) {
         prm_13.charaId = 2;
     }
-    if ((u16) (prm_13.effectId - 2040) < 2) {
+    if ((u16)(prm_13.effectId - 2040) < 2) {
         prm_13.charaId = 1;
     }
     sefLoadEffect(effect, prm_13.charaId);
@@ -903,8 +905,7 @@ static void seffectDebugBattle(void)
 }
 
 /* Loads the dummy map resources once. */
-static void dummyMapLoad(void)
-{
+static void dummyMapLoad(void) {
     if (loaded == 0) {
         func_A2C3A0(10);
         func_A1D1C0(10);
@@ -917,8 +918,7 @@ static void dummyMapLoad(void)
 }
 
 /* Draws the dummy map models whose display flags are set. Does nothing until the map is loaded. */
-static void dummyMapDraw(void)
-{
+static void dummyMapDraw(void) {
     Matrix4 sp0;
     StudioLight *light;
 
@@ -948,7 +948,7 @@ static void dummyMapDraw(void)
         nmlModelSetTexture(gridxtxTop);
         nmlModelSetPlace(&sp0);
         nmlModelSetLight(_defMatLcMod, _defMatLn);
-        nmlModelEntry((int) gridlexTop);
+        nmlModelEntry((int)gridlexTop);
     }
     if (casdisp != 0) {
         xglMatrixStackUnit();
@@ -958,7 +958,7 @@ static void dummyMapDraw(void)
         nmlModelSetTexture(hamaxtxTop);
         nmlModelSetPlace(&sp0);
         nmlModelSetLight(_defMatLcMod, _defMatLn);
-        nmlModelEntry((int) hamalexTop);
+        nmlModelEntry((int)hamalexTop);
     }
     if (tgtdisp != 0) {
         xglMatrixStackUnit();
@@ -967,13 +967,12 @@ static void dummyMapDraw(void)
         xglMatrixStackSave(sp0);
         nmlModelSetTexture(hamaxtxTop);
         nmlModelSetPlace(&sp0);
-        nmlModelEntry((int) hamalexTop);
+        nmlModelEntry((int)hamalexTop);
     }
 }
 
 /* Effect viewer entry point. Runs the file selector, mode menu and chosen viewer until the title mode is picked. */
-void SimajiriTest(void)
-{
+void SimajiriTest(void) {
     _debugPause = 0;
     filelist = 0;
     loaded = 0;
@@ -1013,11 +1012,13 @@ void SimajiriTest(void)
         func_A31840();
         sefDestroyEffect();
         xglRenderClearFrame();
-        if (sftMode == EFFECT_VIEWER_TITLE) return;
+        if (sftMode == EFFECT_VIEWER_TITLE)
+            return;
     }
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char debugVersionFormat[16] = "ver: %s %s";
 
 const char buildDateText[16] = "Sep  5 2002";
@@ -1034,17 +1035,19 @@ const char enemyZSelectFormat[16] = "%sz : %d";
 
 /* JP: コンボ＆雑魚敵領域テスト用のエフェクト選択
  * EN: Effect selection for combo and regular enemy region tests */
-const char comboEnemyEffectSelectText[48] = "\245\263\245\363\245\334\241\365\273\250\265\373\305\250\316\316\260\350\245\306\245\271\245\310\315\321\244\316\245\250\245\325\245\247\245\257\245\310\301\252\302\362";
+const char comboEnemyEffectSelectText[48] =
+    "\245\263\245\363\245\334\241\365\273\250\265\373\305\250\316\316\260\350\245\306\245\271\245\310\315\321\244\316"
+    "\245\250\245\325\245\247\245\257\245\310\301\252\302\362";
 
 /* JP: ＣＦ領域テスト用のエフェクト選択
  * EN: Effect selection for CF region tests */
-const char cfEffectSelectText[40] =
-    "\xA3\xC3\xA3\xC6\xCE\xCE\xB0\xE8\xA5\xC6\xA5\xB9\xA5\xC8\xCD\xD1"
-    "\xA4\xCE\xA5\xA8\xA5\xD5\xA5\xA7\xA5\xAF\xA5\xC8\xC1\xAA\xC2\xF2";
+const char cfEffectSelectText[40] = "\xA3\xC3\xA3\xC6\xCE\xCE\xB0\xE8\xA5\xC6\xA5\xB9\xA5\xC8\xCD\xD1"
+                                    "\xA4\xCE\xA5\xA8\xA5\xD5\xA5\xA7\xA5\xAF\xA5\xC8\xC1\xAA\xC2\xF2";
 
 /* JP: 決定ボタンを押すとエフェクト起動\n
  * EN: Press the confirm button to start the effect.\n */
-const char pressConfirmToStartText[40] = "\267\350\304\352\245\334\245\277\245\363\244\362\262\241\244\271\244\310\245\250\245\325\245\247\245\257\245\310\265\257\306\260\n";
+const char pressConfirmToStartText[40] = "\267\350\304\352\245\334\245\277\245\363\244\362\262\241\244\271\244\310\245"
+                                         "\250\245\325\245\247\245\257\245\310\265\257\306\260\n";
 
 /* JP: Now Loading…\n
  * EN: Now Loading...\n */
@@ -1068,7 +1071,7 @@ static char *hamalexTop = 0;
 
 static char *hamaxtxTop = 0;
 
-static char * cfScript = 0;
+static char *cfScript = 0;
 
 static s16 loaded = 0;
 

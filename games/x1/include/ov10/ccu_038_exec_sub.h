@@ -8,7 +8,8 @@
 
 #include "ov10/cgp.h"
 
-/* CardDefinition.flags of weapon cards: the attribute that may equip them ("Only M can equip", "Only H and R can equip"). */
+/* CardDefinition.flags of weapon cards: the attribute that may equip them ("Only M can equip", "Only H and R can
+ * equip"). */
 #define CARD_ATTR_MECH_WEAPON 0x0020
 #define CARD_ATTR_HUMAN_WEAPON 0x0040
 
@@ -21,10 +22,10 @@
  * card (CGP_ERR_USE_CARD_EFFECT) and applies its effect.
  */
 enum CardCommand {
-    CARD_COMMAND_DRAW_CARD = 1,                 /* shows the card id in the operand, then draws */
+    CARD_COMMAND_DRAW_CARD = 1, /* shows the card id in the operand, then draws */
     CARD_COMMAND_REALIAN_MALE = 2,
     CARD_COMMAND_LV_1_SHION_TRIGGER = 3,
-    CARD_COMMAND_LV_1_SHION = 4,                /* fetch a Lv 10 Shion from the deck */
+    CARD_COMMAND_LV_1_SHION = 4, /* fetch a Lv 10 Shion from the deck */
     CARD_COMMAND_VX_9000_TRIGGER = 7,
     CARD_COMMAND_VX_9000 = 8,
     CARD_COMMAND_CHERENKOV_TRIGGER = 9,
@@ -57,7 +58,7 @@ enum CardCommand {
     CARD_COMMAND_EXPULSION_ORDER = 36,
     CARD_COMMAND_IMPREGNABLE_GUARD = 37,
     CARD_COMMAND_ARTICLE_4_13 = 38,
-    CARD_COMMAND_ARTICLE_4_13_ADJUST = 39,      /* queued by 38 for the enemy's adjust phase */
+    CARD_COMMAND_ARTICLE_4_13_ADJUST = 39, /* queued by 38 for the enemy's adjust phase */
     CARD_COMMAND_PHASE_CANNON = 40,
     CARD_COMMAND_NOTICE = 41,
     CARD_COMMAND_RESOLUTION = 42,
@@ -77,7 +78,7 @@ enum CardCommand {
     CARD_COMMAND_DESTINY = 56,
     CARD_COMMAND_BREAK_THROUGH = 57,
     CARD_COMMAND_REALIAN_FEMALE = 58,
-    CARD_COMMAND_DESTROY_OWN_BOARD = 59,        /* drops the life of every own battle and disposal card to 0 */
+    CARD_COMMAND_DESTROY_OWN_BOARD = 59, /* drops the life of every own battle and disposal card to 0 */
     CARD_COMMAND_TONY_TRIGGER = 60,
     CARD_COMMAND_TONY = 61,
     CARD_COMMAND_BUNNIE_TRIGGER = 62,
@@ -105,13 +106,7 @@ enum CardCommand {
 #define CARD_QUEUE_SLOTS 40
 
 /* Words of one command queue entry. */
-enum CardQueueWord {
-    CARD_QUEUE_PHASE,
-    CARD_QUEUE_COMMAND,
-    CARD_QUEUE_OPERAND,
-    CARD_QUEUE_TARGET,
-    CARD_QUEUE_WORDS
-};
+enum CardQueueWord { CARD_QUEUE_PHASE, CARD_QUEUE_COMMAND, CARD_QUEUE_OPERAND, CARD_QUEUE_TARGET, CARD_QUEUE_WORDS };
 
 /* Effect handlers of the board cards. */
 void CCU038ExecSub(CardPlaySide *owner, CardCursorPosition *position);

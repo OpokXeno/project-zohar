@@ -168,7 +168,7 @@ typedef struct WeaponStatus WeaponStatus;
  */
 struct WeaponStatus {
     unsigned char unmodeled_00[6];
-    unsigned short flags; /* +0x6: bit 0x100 - weapon needs bullets */
+    unsigned short flags;              /* +0x6: bit 0x100 - weapon needs bullets */
     unsigned short characterEquipMask; /* +0x8 */
     unsigned char unmodeled_0a[2];
     short weaponClassMask; /* +0xc */
@@ -195,7 +195,7 @@ typedef struct {
     unsigned char unmodeled_056[0x5a - 0x56];
     signed char weaponMount[MENU_WEAPON_SLOT_COUNT]; /* +0x5a */
     unsigned char unmodeled_05d[0x5e - 0x5d];
-    short weapon[MENU_WEAPON_SLOT_COUNT]; /* +0x5E */
+    short weapon[MENU_WEAPON_SLOT_COUNT];         /* +0x5E */
     short accessoryId[MENU_ACCESSORY_SLOT_COUNT]; /* +0x64 */
     unsigned char unmodeled_06a[0x8e - 0x6a];
     short etherId[MENU_ETHER_SLOT_COUNT]; /* +0x8e */
@@ -363,11 +363,11 @@ static void MenuSortSubType05(int *first, int *second);
 extern struct MenuCharParameters *func_00A11108(int charId, int *attack, int *defense);
 
 const struct MenuScenarioTable scenarioRangeTable[1] = {
-    {{{{500, 500, 500}, {400, 400, 399}, {399, 399, 300},
-       {197, 197, 100}, {56, 56, 1}}}, 0}
-};
+    {{{{500, 500, 500}, {400, 400, 399}, {399, 399, 300}, {197, 197, 100}, {56, 56, 1}}}, 0}};
 
-const MenuNumberDigits numberDigitTexts = {{ MenuDigit0Text, MenuDigit1Text, MenuDigit2Text, MenuDigit3Text, MenuDigit4Text, MenuDigit5Text, MenuDigit6Text, MenuDigit7Text, MenuDigit8Text, MenuDigit9Text }};
+const MenuNumberDigits numberDigitTexts = {{MenuDigit0Text, MenuDigit1Text, MenuDigit2Text, MenuDigit3Text,
+                                            MenuDigit4Text, MenuDigit5Text, MenuDigit6Text, MenuDigit7Text,
+                                            MenuDigit8Text, MenuDigit9Text}};
 
 const char registeredReserveText[19] = "Registered Reserve";
 
@@ -380,61 +380,49 @@ static char f_name_0_0036D6C8[21] = "data\\endou\\mapex.bin";
 static char f_name_1[23] = "data\\endou\\savemap.bin";
 
 static const char *tag_name_3[MENU_TAG_COUNT] = {
-    0, combatantText, menu1ReserveText, registeredCombatantText, registeredReserveText,
-    userText, fromText, targetText, toText
-};
+    0,          combatantText, menu1ReserveText, registeredCombatantText, registeredReserveText, userText, fromText,
+    targetText, toText};
 
-static const char *para_name_4[MENU_PARA_COUNT] = {
-    menu1HpText, epText, strengthText, vitalityText,
-    etherAttackText, etherDefenseText, dexterityText, evasionText
-};
+static const char *para_name_4[MENU_PARA_COUNT] = {menu1HpText,     epText,           strengthText,  vitalityText,
+                                                   etherAttackText, etherDefenseText, dexterityText, evasionText};
 
-static const char *para_name2_5[MENU_PARA_COUNT] = {
-    menu1HpText, epText, strText, vitText,
-    eatkText, edefText, dexText, evaText
-};
+static const char *para_name2_5[MENU_PARA_COUNT] = {menu1HpText, epText,   strText, vitText,
+                                                    eatkText,    edefText, dexText, evaText};
 
-static const char *char_name_6[MENU_CHAR_NAME_COUNT] = { noneName, chaosName, kosMosName, shionName, blankNameText, menu1ZiggyName, momoName, jrName, cassiriaText, catalinaText, virgilName, maryName, soldierName, bic13Name, bic14Name, bic15Name, bic16Name, vx10000Name, vx7000Name, vx9000Name, vx20000Name, vx05Name, vx4000Name, ag01Name, ag02Name, ag03Name, ag04Name, ag05Name, ag06Name, bunnieName };
+static const char *char_name_6[MENU_CHAR_NAME_COUNT] = {
+    noneName,     chaosName,    kosMosName, shionName,  blankNameText, menu1ZiggyName, momoName,   jrName,
+    cassiriaText, catalinaText, virgilName, maryName,   soldierName,   bic13Name,      bic14Name,  bic15Name,
+    bic16Name,    vx10000Name,  vx7000Name, vx9000Name, vx20000Name,   vx05Name,       vx4000Name, ag01Name,
+    ag02Name,     ag03Name,     ag04Name,   ag05Name,   ag06Name,      bunnieName};
 
-static const char *char_name2_7[] = { ziggurat8Name };
+static const char *char_name2_7[] = {ziggurat8Name};
 
-static MenuTextEntry dumm_msg_8 = {
-    noneName,
-    (const char *)blankText,
-    blankText
-};
+static MenuTextEntry dumm_msg_8 = {noneName, (const char *)blankText, blankText};
 
-static MenuTextEntry dumm_9 = {
-    0,
-    (const char *)blankText,
-    blankText
-};
+static MenuTextEntry dumm_9 = {0, (const char *)blankText, blankText};
 
 static MenuTextEntry dumm2_10 = {0, 0, 0};
 
-static unsigned short opt_mnt_tbl[8] = {
-    0x20, 0x21, 0x22, 0x23, 0x18, 0x19, 0x1A, 0x1B
-};
+static unsigned short opt_mnt_tbl[8] = {0x20, 0x21, 0x22, 0x23, 0x18, 0x19, 0x1A, 0x1B};
 
 /* Sort comparators. The type has no parameter list because the entries take
  * both int * and unsigned int * arguments. */
-static void (*f_11[6])()  = { MenuSortSubType00, MenuSortSubType01, MenuSortSubType02, MenuSortSubType03, MenuSortSubType04, MenuSortSubType05 };
+static void (*f_11[6])() = {MenuSortSubType00, MenuSortSubType01, MenuSortSubType02,
+                            MenuSortSubType03, MenuSortSubType04, MenuSortSubType05};
 
 static char msg_12[9] = "No data.";
 
-static const char * f_base_14[3] = { motionPath, yamamotoMotPath, roboEtcPath };
+static const char *f_base_14[3] = {motionPath, yamamotoMotPath, roboEtcPath};
 
-static const char * f_exten_15[5] = { lexExtension, xtxExtension, jntExtension, menu1FpkExtension, binExtension };
+static const char *f_exten_15[5] = {lexExtension, xtxExtension, jntExtension, menu1FpkExtension, binExtension};
 
-static const char * f_ukn_name_16[] = { ukunSName, ukunBName };
+static const char *f_ukn_name_16[] = {ukunSName, ukunBName};
 
-static const char * f_char_mot_17[3] = { mtnMeqpName, uknGName, menuAgwsName };
+static const char *f_char_mot_17[3] = {mtnMeqpName, uknGName, menuAgwsName};
 
-static char *f_mons_mot_18[] = { (char *)gunoMotionName };
+static char *f_mons_mot_18[] = {(char *)gunoMotionName};
 
-unsigned char ParaDataChangeTbl[] = {
-    6, 7, 0, 1, 2, 3, 4, 5
-};
+unsigned char ParaDataChangeTbl[] = {6, 7, 0, 1, 2, 3, 4, 5};
 
 /* Text buffer returned by MenuNumberTextGet. */
 static char msg_2_00532A78[MENU_NUMBER_TEXT_SIZE];
@@ -446,13 +434,11 @@ static int sort[MENU_LIST_COUNT][MENU_LIST_CAPACITY];
 
 static MenuListEntry mw_list[MENU_LIST_COUNT][MENU_LIST_CAPACITY];
 
-unsigned char *MenuSaveDataGet(void)
-{
+unsigned char *MenuSaveDataGet(void) {
     return SaveData + SAVE_MENU_SAVE_DATA;
 }
 
-int MenuShionMwsCheck(void)
-{
+int MenuShionMwsCheck(void) {
     if (MenuScenarioNoGet() < MENU_SCENARIO_MWS_GATE) {
         return 1;
     }
@@ -462,8 +448,7 @@ int MenuShionMwsCheck(void)
     return dataEvtBoxChk(MENU_EVENT_ITEM_SHION_MWS) != 0;
 }
 
-int MenuEquipStealMaskCheck(void)
-{
+int MenuEquipStealMaskCheck(void) {
     return xglFlagsGet(MENU_FLAG_EQUIP_STEAL_MASK, 1) != 0;
 }
 
@@ -471,8 +456,7 @@ int MenuEquipStealMaskCheck(void)
  * Returns the scenario number of the first set event flag found while walking
  * the range table, or the last scanned scenario when none is set.
  */
-int MenuScenarioNoGet(void)
-{
+int MenuScenarioNoGet(void) {
     struct MenuScenarioRangeSet ranges = scenarioRangeTable[0].rangeSet;
     int scenario = 0;
     int group = 0;
@@ -495,14 +479,13 @@ int MenuScenarioNoGet(void)
     return scenario;
 }
 
-int MenuCursorKeepCheck(void)
-{
+int MenuCursorKeepCheck(void) {
     return SaveData[SAVE_MENU_CURSOR_KEEP] == 0;
 }
 
-/* Returns the mapex info text of a segment; segments 0 and 1 share the first string, each higher one skips one more NUL-terminated string. */
-char *MenuSegmentInfoTextGet(int segment)
-{
+/* Returns the mapex info text of a segment; segments 0 and 1 share the first string, each higher one skips one more
+ * NUL-terminated string. */
+char *MenuSegmentInfoTextGet(int segment) {
     unsigned char *text = map_ex_text;
 
     while (segment >= 2) {
@@ -514,8 +497,7 @@ char *MenuSegmentInfoTextGet(int segment)
 }
 
 /* Returns the map name of a segment, found the same way in the mapex map-name block. */
-char *MenuSegmentMapNameGet(int segment)
-{
+char *MenuSegmentMapNameGet(int segment) {
     unsigned char *text = map_ex_text + MAPEX_MAP_NAME_OFFSET;
 
     while (segment >= 2) {
@@ -528,8 +510,7 @@ char *MenuSegmentMapNameGet(int segment)
 }
 
 /* Returns the item name of a segment, found the same way in the mapex item-name block. */
-char *MenuSegmentItemNameGet(int segment)
-{
+char *MenuSegmentItemNameGet(int segment) {
     unsigned char *text = map_ex_text + MAPEX_ITEM_NAME_OFFSET;
 
     while (segment >= 2) {
@@ -545,8 +526,7 @@ char *MenuSegmentItemNameGet(int segment)
  * Loads mapex.bin into a 16-byte-aligned buffer at `work`. Mode 0 reads it
  * from the CD, any other mode uses MenuLoadFile. Returns the end of the buffer.
  */
-unsigned char *MenuMapExTextLoad(unsigned char *work, int mode)
-{
+unsigned char *MenuMapExTextLoad(unsigned char *work, int mode) {
     unsigned char *aligned = (unsigned char *)(((u32)work + 0xF) & ~0xF);
     unsigned char *next = aligned + MAPEX_BUFFER_SIZE;
 
@@ -560,8 +540,7 @@ unsigned char *MenuMapExTextLoad(unsigned char *work, int mode)
 }
 
 /* Returns the name of the save-map entry for mapId, or the first entry's name when none matches. */
-const unsigned char *MenuSaveMapNameGet(int mapId)
-{
+const unsigned char *MenuSaveMapNameGet(int mapId) {
     SaveMapNameEntry *entry = save_map_text;
     int count = 0;
     SaveMapNameEntry *first = entry;
@@ -581,8 +560,7 @@ const unsigned char *MenuSaveMapNameGet(int mapId)
  * Loads savemap.bin into a 16-byte-aligned buffer at `work`. Mode 0 reads it
  * from the CD, any other mode uses MenuLoadFile. Returns the end of the buffer.
  */
-void *MenuSaveMapTextLoad(void *work, int mode)
-{
+void *MenuSaveMapTextLoad(void *work, int mode) {
     unsigned char *aligned = (unsigned char *)(((u32)work + 0xF) & ~0xF);
     unsigned char *next = aligned + SAVEMAP_BUFFER_SIZE;
 
@@ -599,8 +577,7 @@ void *MenuSaveMapTextLoad(void *work, int mode)
  * Returns 1 when the character has full HP, or when every party member does
  * for a negative charId. Returns 0 for MENU_CHAR_NONE.
  */
-int MenuCharHpCheck(int charId)
-{
+int MenuCharHpCheck(int charId) {
     int attack[4];
     int defense[4];
     int party[16];
@@ -636,8 +613,7 @@ int MenuCharHpCheck(int charId)
  * Returns 1 when the character has full EP, or when every party member does
  * for a negative charId. Returns 0 for MENU_CHAR_NONE.
  */
-int MenuCharEpCheck(int charId)
-{
+int MenuCharEpCheck(int charId) {
     int attack[4];
     int defense[4];
     int party[16];
@@ -672,8 +648,7 @@ int MenuCharEpCheck(int charId)
  * Maps the VX-20000 and VX-9000 AGWS ids to their main characters and other
  * AGWS ids to Shion. Other ids are returned unchanged.
  */
-int MenuMaryIdChange(int characterId)
-{
+int MenuMaryIdChange(int characterId) {
     if (characterId == MENU_CHAR_VX_20000) {
         return MENU_CHAR_MARY;
     }
@@ -686,13 +661,11 @@ int MenuMaryIdChange(int characterId)
     return MENU_CHAR_SHION;
 }
 
-int MenuMainCharCheck(int charId)
-{
+int MenuMainCharCheck(int charId) {
     return (unsigned int)(charId - MENU_CHAR_CHAOS) < 7U;
 }
 
-int MenuMainAgwsCheck(int charId)
-{
+int MenuMainAgwsCheck(int charId) {
     unsigned int isMainAgws;
 
     isMainAgws = (unsigned int)(charId - MENU_CHAR_VX_9000) < 2U;
@@ -707,8 +680,7 @@ int MenuMainAgwsCheck(int charId)
  * is the digit count (negative for the natural width, at most ten digits);
  * leadingZeroes == 1 pads the start with zero digits.
  */
-char *MenuNumberTextGet(long long number, int digitsBeforeUnits, int leadingZeroes)
-{
+char *MenuNumberTextGet(long long number, int digitsBeforeUnits, int leadingZeroes) {
     MenuNumberDigits digits = numberDigitTexts;
     long long divisor;
     long long remaining;
@@ -750,7 +722,8 @@ char *MenuNumberTextGet(long long number, int digitsBeforeUnits, int leadingZero
     return msg_2_00532A78;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char numberEmptyText[1] = "";
 
 char toText[8] = "To";
@@ -853,8 +826,7 @@ unsigned char *map_ex_text = 0;
 
 SaveMapNameEntry *save_map_text = 0;
 
-const char *MenuTagTextGet(int index)
-{
+const char *MenuTagTextGet(int index) {
     return tag_name_3[index];
 }
 
@@ -863,8 +835,7 @@ const char *MenuTagTextGet(int index)
  * small portrait. KOS-MOS has fixed ids; Chaos to Shion and the AGWS ids use
  * the face tables.
  */
-unsigned short MenuFaceEpidGet(int charId, int smallPortrait)
-{
+unsigned short MenuFaceEpidGet(int charId, int smallPortrait) {
     unsigned short largeFaces[MENU_FACE_CHAR_COUNT];
     unsigned short largeAgwsFaces[MENU_FACE_CHAR_COUNT];
     unsigned short smallFaces[MENU_FACE_SMALL_COUNT];
@@ -897,14 +868,16 @@ unsigned short MenuFaceEpidGet(int charId, int smallPortrait)
     return 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
-const unsigned short largeFaceTable[12] = { 3328, 3073, 3072, 3840, 3585, 3329, 3584, 3328, 3328, 3841, 4096, 3840 };
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
+const unsigned short largeFaceTable[12] = {3328, 3073, 3072, 3840, 3585, 3329, 3584, 3328, 3328, 3841, 4096, 3840};
 
-const unsigned short largeAgwsFaceTable[12] = { 2306, 2305, 2310, 2311, 2306, 2304, 2307, 2307, 2307, 2308, 2309, 2307 };
+const unsigned short largeAgwsFaceTable[12] = {2306, 2305, 2310, 2311, 2306, 2304, 2307, 2307, 2307, 2308, 2309, 2307};
 
-const unsigned short smallFaceTable[16] = { 1026, 1025, 1024, 1030, 1029, 1027, 1028, 1026, 1026, 1031, 1032, 1030, 1033, 1033, 1033, 1033 };
+const unsigned short smallFaceTable[16] = {1026, 1025, 1024, 1030, 1029, 1027, 1028, 1026,
+                                           1026, 1031, 1032, 1030, 1033, 1033, 1033, 1033};
 
-const unsigned short smallAgwsFaceTable[12] = { 2314, 2313, 2310, 2311, 2314, 2312, 2315, 2315, 2315, 2316, 2317, 2315 };
+const unsigned short smallAgwsFaceTable[12] = {2314, 2313, 2310, 2311, 2314, 2312, 2315, 2315, 2315, 2316, 2317, 2315};
 
 const char dexterityText[10] = "Dexterity";
 
@@ -931,19 +904,16 @@ const char blankNameText[11] = "\241\274\241\274\241\274\241\274\241\274";
 
 const char ziggurat8Name[11] = "Ziggurat 8";
 
-const char *MenuParaNameGet(int index)
-{
+const char *MenuParaNameGet(int index) {
     return para_name_4[index];
 }
 
-const char *MenuParaNameGet2(int index)
-{
+const char *MenuParaNameGet2(int index) {
     return para_name2_5[index];
 }
 
 /* Returns the name of a character id. Ziggy shows the Ziggurat 8 name before scenario MENU_SCENARIO_ZIGGY_NAMED. */
-const char *MenuCharNameGet(unsigned int charId)
-{
+const char *MenuCharNameGet(unsigned int charId) {
     const char *name = char_name_6[charId];
 
     if (charId == MENU_CHAR_ZIGGY) {
@@ -955,8 +925,7 @@ const char *MenuCharNameGet(unsigned int charId)
 }
 
 /* Returns the text entry for an encoded index: the category is in the high bits, the item id in the low bits. */
-MenuTextEntry *MenuTextGet(int index)
-{
+MenuTextEntry *MenuTextGet(int index) {
     unsigned int encodedIndex = (unsigned int)index;
     unsigned int itemId = encodedIndex & MENU_ENTRY_ID_MASK;
     unsigned int highIndex = encodedIndex >> MENU_ENTRY_CATEGORY_SHIFT;
@@ -968,9 +937,7 @@ MenuTextEntry *MenuTextGet(int index)
         unsigned int textType = highIndex - 1;
 
         switch (textType) {
-        case MENU_CATEGORY_ITEM - 1:
-            result = func_A2C5F8(itemId);
-            break;
+        case MENU_CATEGORY_ITEM - 1: result = func_A2C5F8(itemId); break;
         case MENU_CATEGORY_EVENT_ITEM - 1: {
             const char *itemName = dataEvtItmNameGet(itemId);
             const char *end = itemName;
@@ -1014,54 +981,30 @@ MenuTextEntry *MenuTextGet(int index)
             dumm_9.name = MenuCharNameGet(itemId);
             result = &dumm_9;
             break;
-        case MENU_CATEGORY_SKILL - 1:
-            result = func_A2C648(itemId);
-            break;
-        case MENU_CATEGORY_ETHER - 1:
-            result = func_A2C5A8(itemId);
-            break;
-        case MENU_CATEGORY_ABILITY - 1:
-            result = func_A2C7D8(itemId);
-            break;
-        case MENU_CATEGORY_FRAME - 1:
-            result = func_A2C968(itemId);
-            break;
-        case MENU_CATEGORY_ENGINE - 1:
-            result = func_A2C918(itemId);
-            break;
-        default:
-            break;
+        case MENU_CATEGORY_SKILL - 1: result = func_A2C648(itemId); break;
+        case MENU_CATEGORY_ETHER - 1: result = func_A2C5A8(itemId); break;
+        case MENU_CATEGORY_ABILITY - 1: result = func_A2C7D8(itemId); break;
+        case MENU_CATEGORY_FRAME - 1: result = func_A2C968(itemId); break;
+        case MENU_CATEGORY_ENGINE - 1: result = func_A2C918(itemId); break;
+        default: break;
         }
     }
     return result;
 }
 
 /* Returns the box flag of an encoded index, or 0 for characters. */
-int MenuBoxChk(int index)
-{
+int MenuBoxChk(int index) {
     unsigned int category = (unsigned int)index >> MENU_ENTRY_CATEGORY_SHIFT;
     int id = index & MENU_ENTRY_ID_MASK;
     int result = 0;
 
     switch (category) {
-    case MENU_CATEGORY_ITEM:
-        result = dataItmBoxChk(id);
-        break;
-    case MENU_CATEGORY_EVENT_ITEM:
-        result = dataEvtBoxChk(id);
-        break;
-    case MENU_CATEGORY_WEAPON:
-        result = dataWpnBoxChk(id);
-        break;
-    case MENU_CATEGORY_BULLET:
-        result = dataBltBoxChk(id);
-        break;
-    case MENU_CATEGORY_ACCESSORY:
-        result = dataAccBoxChk(id);
-        break;
-    case MENU_CATEGORY_CHARACTER:
-        result = 0;
-        break;
+    case MENU_CATEGORY_ITEM: result = dataItmBoxChk(id); break;
+    case MENU_CATEGORY_EVENT_ITEM: result = dataEvtBoxChk(id); break;
+    case MENU_CATEGORY_WEAPON: result = dataWpnBoxChk(id); break;
+    case MENU_CATEGORY_BULLET: result = dataBltBoxChk(id); break;
+    case MENU_CATEGORY_ACCESSORY: result = dataAccBoxChk(id); break;
+    case MENU_CATEGORY_CHARACTER: result = 0; break;
     }
     return result;
 }
@@ -1070,64 +1013,36 @@ int MenuBoxChk(int index)
  * Increments the box count of an encoded index, or takes the AGWS on for AGWS
  * entries. Returns -1 for character entries, otherwise 0.
  */
-int MenuBoxInc(unsigned int index)
-{
+int MenuBoxInc(unsigned int index) {
     unsigned int category = index >> MENU_ENTRY_CATEGORY_SHIFT;
     int id = index & MENU_ENTRY_ID_MASK;
     int result = 0;
 
     switch (category) {
-    case MENU_CATEGORY_ITEM:
-        dataItmBoxInc(id);
-        break;
-    case MENU_CATEGORY_EVENT_ITEM:
-        dataEvtBoxInc(id);
-        break;
-    case MENU_CATEGORY_WEAPON:
-        dataWpnBoxInc(id);
-        break;
-    case MENU_CATEGORY_BULLET:
-        dataBltBoxInc(id);
-        break;
-    case MENU_CATEGORY_ACCESSORY:
-        dataAccBoxInc(id);
-        break;
-    case MENU_CATEGORY_CHARACTER:
-        result = -1;
-        break;
-    case MENU_CATEGORY_AGWS:
-        PartyTakeAgwsOn(id);
-        break;
+    case MENU_CATEGORY_ITEM: dataItmBoxInc(id); break;
+    case MENU_CATEGORY_EVENT_ITEM: dataEvtBoxInc(id); break;
+    case MENU_CATEGORY_WEAPON: dataWpnBoxInc(id); break;
+    case MENU_CATEGORY_BULLET: dataBltBoxInc(id); break;
+    case MENU_CATEGORY_ACCESSORY: dataAccBoxInc(id); break;
+    case MENU_CATEGORY_CHARACTER: result = -1; break;
+    case MENU_CATEGORY_AGWS: PartyTakeAgwsOn(id); break;
     }
     return result;
 }
 
 /* Decrements the box count of an encoded index. Returns -1 for character entries, otherwise 0. */
-int MenuBoxDec(unsigned int index)
-{
+int MenuBoxDec(unsigned int index) {
     unsigned int category = index >> MENU_ENTRY_CATEGORY_SHIFT;
     int id = index & MENU_ENTRY_ID_MASK;
     int result = 0;
 
     switch (category) {
-    case MENU_CATEGORY_ITEM:
-        dataItmBoxDec(id);
-        break;
-    case MENU_CATEGORY_EVENT_ITEM:
-        dataEvtBoxDec(id);
-        break;
-    case MENU_CATEGORY_WEAPON:
-        dataWpnBoxDec(id);
-        break;
-    case MENU_CATEGORY_BULLET:
-        dataBltBoxDec(id);
-        break;
-    case MENU_CATEGORY_ACCESSORY:
-        dataAccBoxDec(id);
-        break;
-    case MENU_CATEGORY_CHARACTER:
-        result = -1;
-        break;
+    case MENU_CATEGORY_ITEM: dataItmBoxDec(id); break;
+    case MENU_CATEGORY_EVENT_ITEM: dataEvtBoxDec(id); break;
+    case MENU_CATEGORY_WEAPON: dataWpnBoxDec(id); break;
+    case MENU_CATEGORY_BULLET: dataBltBoxDec(id); break;
+    case MENU_CATEGORY_ACCESSORY: dataAccBoxDec(id); break;
+    case MENU_CATEGORY_CHARACTER: result = -1; break;
     }
     return result;
 }
@@ -1136,8 +1051,7 @@ int MenuBoxDec(unsigned int index)
  * Returns the price of an encoded entry with its category rate applied. Mode 0
  * uses the save's discount levels; mode 1 uses full rates and halves the price.
  */
-int MenuBoxMoneyGet(int index, int priceMode)
-{
+int MenuBoxMoneyGet(int index, int priceMode) {
     float rate[MENU_PRICE_RATE_COUNT];
     int priceValues[MENU_EVENT_ITEM_SHOP_COUNT];
     int agwsPrices[12];
@@ -1165,60 +1079,54 @@ int MenuBoxMoneyGet(int index, int priceMode)
     }
     /* Base price of the entry, scaled by the rate of its category. */
     if ((unsigned int)(category - 1) < 12U) {
-    switch (category) {
-    case MENU_CATEGORY_ITEM:
-        {
+        switch (category) {
+        case MENU_CATEGORY_ITEM: {
             int rawPrice = func_A1A4E8(itemId)->price.value;
             price = (int)(rawPrice * rate[MENU_RATE_ITEM]);
-        }
-        break;
-    case MENU_CATEGORY_EVENT_ITEM:
-        if ((unsigned int)(itemId - MENU_EVENT_ITEM_SHOP_FIRST) < MENU_EVENT_ITEM_SHOP_COUNT) {
-            __builtin_memcpy(priceValues, boxPriceTable, sizeof(priceValues));
-            price = priceValues[itemId - MENU_EVENT_ITEM_SHOP_FIRST];
-        }
-        break;
-    case MENU_CATEGORY_WEAPON:
-        price = func_A1A3D8(itemId)->price.value;
-        if (func_A1A3D8(itemId)->categoryMask & MENU_EQUIP_CLASS_CHARACTER) {
-            price = (int)(price * rate[MENU_RATE_CHARACTER_GEAR]);
-        } else {
-            price = (int)(price * rate[MENU_RATE_AGWS_WEAPON]);
-        }
-        break;
-    case MENU_CATEGORY_BULLET:
-        price = func_A1A428(itemId)->price.value;
-        weaponId = func_A1A428(itemId)->weaponId;
-        if (weaponId != 0) {
-            if (func_A1A3D8(weaponId)->categoryMask & MENU_EQUIP_CLASS_CHARACTER) {
+        } break;
+        case MENU_CATEGORY_EVENT_ITEM:
+            if ((unsigned int)(itemId - MENU_EVENT_ITEM_SHOP_FIRST) < MENU_EVENT_ITEM_SHOP_COUNT) {
+                __builtin_memcpy(priceValues, boxPriceTable, sizeof(priceValues));
+                price = priceValues[itemId - MENU_EVENT_ITEM_SHOP_FIRST];
+            }
+            break;
+        case MENU_CATEGORY_WEAPON:
+            price = func_A1A3D8(itemId)->price.value;
+            if (func_A1A3D8(itemId)->categoryMask & MENU_EQUIP_CLASS_CHARACTER) {
                 price = (int)(price * rate[MENU_RATE_CHARACTER_GEAR]);
             } else {
                 price = (int)(price * rate[MENU_RATE_AGWS_WEAPON]);
             }
+            break;
+        case MENU_CATEGORY_BULLET:
+            price = func_A1A428(itemId)->price.value;
+            weaponId = func_A1A428(itemId)->weaponId;
+            if (weaponId != 0) {
+                if (func_A1A3D8(weaponId)->categoryMask & MENU_EQUIP_CLASS_CHARACTER) {
+                    price = (int)(price * rate[MENU_RATE_CHARACTER_GEAR]);
+                } else {
+                    price = (int)(price * rate[MENU_RATE_AGWS_WEAPON]);
+                }
+            }
+            break;
+        case MENU_CATEGORY_ACCESSORY:
+            price = func_A1A548(itemId)->price.value;
+            if (itemId < MENU_ACCESSORY_AGWS_FIRST) {
+                price = (int)(price * rate[MENU_RATE_CHARACTER_GEAR]);
+            } else {
+                price = (int)(price * rate[MENU_RATE_AGWS_ACCESSORY]);
+            }
+            break;
+        case MENU_CATEGORY_FRAME: price = func_A1A598(itemId)->price.value; break;
+        case MENU_CATEGORY_ENGINE: price = func_A1A5E8(itemId)->price.value; break;
+        case MENU_CATEGORY_AGWS:
+            memset(agwsPrices, 0, sizeof(agwsPrices));
+            agwsPrices[5] = 50000;
+            agwsPrices[9] = 80000;
+            agwsPrices[10] = 300000;
+            price = (int)(agwsPrices[itemId - MENU_CHAR_AGWS_FIRST] * rate[MENU_RATE_AGWS]);
+            break;
         }
-        break;
-    case MENU_CATEGORY_ACCESSORY:
-        price = func_A1A548(itemId)->price.value;
-        if (itemId < MENU_ACCESSORY_AGWS_FIRST) {
-            price = (int)(price * rate[MENU_RATE_CHARACTER_GEAR]);
-        } else {
-            price = (int)(price * rate[MENU_RATE_AGWS_ACCESSORY]);
-        }
-        break;
-    case MENU_CATEGORY_FRAME:
-        price = func_A1A598(itemId)->price.value;
-        break;
-    case MENU_CATEGORY_ENGINE:
-        price = func_A1A5E8(itemId)->price.value;
-        break;
-    case MENU_CATEGORY_AGWS:
-        memset(agwsPrices, 0, sizeof(agwsPrices));
-        agwsPrices[5] = 50000;
-        agwsPrices[9] = 80000;
-        agwsPrices[10] = 300000;
-        price = (int)(agwsPrices[itemId - MENU_CHAR_AGWS_FIRST] * rate[MENU_RATE_AGWS]);
-        break;
-    }
     }
     if (priceMode == 1) {
         price = (int)(price * 0.5f);
@@ -1226,12 +1134,12 @@ int MenuBoxMoneyGet(int index, int priceMode)
     return price;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const int boxPriceTable[MENU_EVENT_ITEM_SHOP_COUNT] = { 400, 100, 100 };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const int boxPriceTable[MENU_EVENT_ITEM_SHOP_COUNT] = {400, 100, 100};
 
 /* Returns the 1-based slot that holds skillId for the character, or 0 when none does. */
-int MenuSkillEquipCheck(short charId, short skillId)
-{
+int MenuSkillEquipCheck(short charId, short skillId) {
     UnitOrgWeapons *unitWeapons = func_A191C0(charId);
     int slot;
 
@@ -1244,8 +1152,7 @@ int MenuSkillEquipCheck(short charId, short skillId)
 }
 
 /* Sets skillId in the given slot, or in the first empty slot when slot is negative. */
-void MenuSkillEquip(short charId, short skillId, int slot)
-{
+void MenuSkillEquip(short charId, short skillId, int slot) {
     UnitOrgWeapons *unitWeapons = func_A191C0(charId);
 
     if (slot >= 0) {
@@ -1263,28 +1170,20 @@ void MenuSkillEquip(short charId, short skillId, int slot)
     }
 }
 
-int MenuRWeaponCheck(int weaponId, long equipType)
-{
+int MenuRWeaponCheck(int weaponId, long equipType) {
     if (equipType < 0x24) {
         if (0x1F < equipType) {
             switch (weaponId) {
-            case 0x5B:
-                weaponId = 0x70;
-                break;
-            case 0x5C:
-                weaponId = 0x71;
-                break;
-            case 0x5E:
-                weaponId = 0x72;
-                break;
+            case 0x5B: weaponId = 0x70; break;
+            case 0x5C: weaponId = 0x71; break;
+            case 0x5E: weaponId = 0x72; break;
             }
         }
     }
     return weaponId;
 }
 
-int MenuRWeaponCheck2(int weaponId)
-{
+int MenuRWeaponCheck2(int weaponId) {
     if (weaponId != 0x71) {
         if (weaponId < 0x72) {
             if (weaponId == 0x70) {
@@ -1300,8 +1199,7 @@ int MenuRWeaponCheck2(int weaponId)
 }
 
 /* Returns the mount code of the lowest set bit of the position mask, or 0. */
-unsigned char PosEquipToOptMnt(int posEquip)
-{
+unsigned char PosEquipToOptMnt(int posEquip) {
     int bit;
 
     for (bit = 0; bit < MENU_MOUNT_BIT_COUNT; bit++) {
@@ -1316,8 +1214,7 @@ unsigned char PosEquipToOptMnt(int posEquip)
  * Returns the position bit (1 << index in opt_mnt_tbl) for a mount code, 1 for
  * the first entry, or 0 when the code is not in the table.
  */
-int OptMntToPosEquip(int mountCode)
-{
+int OptMntToPosEquip(int mountCode) {
     int position = 0;
     int equipmentPosition;
 
@@ -1326,7 +1223,7 @@ int OptMntToPosEquip(int mountCode)
         return 1;
     goto advance_position;
     do {
-advance_position:
+    advance_position:
         position++;
         if (position >= MENU_MOUNT_BIT_COUNT)
             break;
@@ -1339,52 +1236,32 @@ advance_position:
 }
 
 /* OptMntToPosEquip with the single-bit results of the paired positions widened to their pair masks. */
-int OptMntToPosEquip2(int mountCode)
-{
+int OptMntToPosEquip2(int mountCode) {
     int posEquip = OptMntToPosEquip(mountCode & 0xFF);
 
     switch (posEquip) {
-    case 1:
-        posEquip = 3;
-        break;
-    case 2:
-        posEquip = 3;
-        break;
+    case 1: posEquip = 3; break;
+    case 2: posEquip = 3; break;
     case 16:
-    case 32:
-        posEquip = 0x30;
-        break;
+    case 32: posEquip = 0x30; break;
     }
 
     return posEquip;
 }
 
 /* Returns the weapon position number (1-6) of a mount code, or 0 for other codes. */
-int OptMntToWpnPos(int mountCode)
-{
+int OptMntToWpnPos(int mountCode) {
     int weaponPos = 0;
 
     switch (mountCode) {
     case MENU_MOUNT_CODE_BIT0:
-    case MENU_MOUNT_CODE_BIT1:
-        weaponPos = 1;
-        break;
+    case MENU_MOUNT_CODE_BIT1: weaponPos = 1; break;
     case MENU_MOUNT_CODE_BIT4:
-    case MENU_MOUNT_CODE_BIT5:
-        weaponPos = 2;
-        break;
-    case MENU_MOUNT_CODE_BIT2:
-        weaponPos = 3;
-        break;
-    case MENU_MOUNT_CODE_BIT6:
-        weaponPos = 4;
-        break;
-    case MENU_MOUNT_CODE_BIT3:
-        weaponPos = 5;
-        break;
-    case MENU_MOUNT_CODE_BIT7:
-        weaponPos = 6;
-        break;
+    case MENU_MOUNT_CODE_BIT5: weaponPos = 2; break;
+    case MENU_MOUNT_CODE_BIT2: weaponPos = 3; break;
+    case MENU_MOUNT_CODE_BIT6: weaponPos = 4; break;
+    case MENU_MOUNT_CODE_BIT3: weaponPos = 5; break;
+    case MENU_MOUNT_CODE_BIT7: weaponPos = 6; break;
     }
     return weaponPos;
 }
@@ -1393,8 +1270,7 @@ int OptMntToWpnPos(int mountCode)
  * Returns the mount code for a mount id (1-6). Ids 1 and 2 pick one code of
  * each pair from the weapon's mount mask.
  */
-int WpnPosToOptMnt(int mountId, int weaponId)
-{
+int WpnPosToOptMnt(int mountId, int weaponId) {
     BattleWeaponPriceRecord *weapon = 0;
     int result = 0;
 
@@ -1413,25 +1289,16 @@ int WpnPosToOptMnt(int mountId, int weaponId)
             result = (weapon->mountMask & MENU_MOUNT_MASK_BIT4) != 0 ? MENU_MOUNT_CODE_BIT4 : MENU_MOUNT_CODE_BIT5;
         }
         break;
-    case 3:
-        result = MENU_MOUNT_CODE_BIT2;
-        break;
-    case 4:
-        result = MENU_MOUNT_CODE_BIT6;
-        break;
-    case 5:
-        result = MENU_MOUNT_CODE_BIT3;
-        break;
-    case 6:
-        result = MENU_MOUNT_CODE_BIT7;
-        break;
+    case 3: result = MENU_MOUNT_CODE_BIT2; break;
+    case 4: result = MENU_MOUNT_CODE_BIT6; break;
+    case 5: result = MENU_MOUNT_CODE_BIT3; break;
+    case 6: result = MENU_MOUNT_CODE_BIT7; break;
     }
 
     return result;
 }
 
-int MenuWpnMountIdChange(int unused, int mountIndex)
-{
+int MenuWpnMountIdChange(int unused, int mountIndex) {
     int mountIds[MENU_MOUNT_BIT_COUNT];
 
     __builtin_memcpy(mountIds, wpnMountIdTable, sizeof(mountIds));
@@ -1442,30 +1309,27 @@ int MenuWpnMountIdChange(int unused, int mountIndex)
     return mountIds[mountIndex - 1];
 }
 
-int PosEquipToMntPos(void)
-{
+int PosEquipToMntPos(void) {
     return 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const int wpnMountIdTable[8] = {32, 24, 34, 26, 35, 27, 33, 25};
 
-static unsigned short chrEquipGet(int charId)
-{
+static unsigned short chrEquipGet(int charId) {
     if (charId < MENU_CHAR_AGWS_FIRST) {
         return 0x8000 >> (charId - 1);
     }
     return 0x8000 >> (charId - MENU_CHAR_AGWS_FIRST);
 }
 
-static int wpnInfoGet(int weaponType)
-{
+static int wpnInfoGet(int weaponType) {
     return (weaponType < MENU_CHAR_AGWS_FIRST) ? MENU_EQUIP_CLASS_CHARACTER : MENU_EQUIP_CLASS_AGWS;
 }
 
 /* Returns 1 when the character can equip the weapon, by its class and character masks. */
-int MenuWeaponEquipCheck(int charId, int weaponId)
-{
+int MenuWeaponEquipCheck(int charId, int weaponId) {
     unsigned short characterMask;
     int weaponClassMask;
     WeaponStatus *weapon;
@@ -1491,8 +1355,7 @@ int MenuWeaponEquipCheck(int charId, int weaponId)
  * weight limit, its mount masks or the positions taken by the character's other
  * weapons block it. The weapon in replacementSlot is not counted.
  */
-int MenuWeaponEquipPosCheck(int charId, int weaponId, int weaponPosition, int replacementSlot)
-{
+int MenuWeaponEquipPosCheck(int charId, int weaponId, int weaponPosition, int replacementSlot) {
     UnitOrgWeapons *character;
     BattleWeaponPriceRecord *weapon;
     unsigned char occupiedPositions = 0;
@@ -1538,7 +1401,8 @@ int MenuWeaponEquipPosCheck(int charId, int weaponId, int weaponPosition, int re
     OptMntToPosEquip2(WpnPosToOptMnt(weaponPosition, weaponId) & 0xff);
     for (equipmentIndex = 0; equipmentIndex < MENU_WEAPON_SLOT_COUNT; equipmentIndex++) {
         if (equipmentIndex != replacementSlot) {
-            occupiedPositions = (occupiedPositions | OptMntToPosEquip(character->weaponMount[equipmentIndex] & 0xff)) & 0xff;
+            occupiedPositions =
+                (occupiedPositions | OptMntToPosEquip(character->weaponMount[equipmentIndex] & 0xff)) & 0xff;
         }
     }
     for (equipmentIndex = 0; equipmentIndex < MENU_MOUNT_BIT_COUNT; equipmentIndex++) {
@@ -1636,8 +1500,7 @@ int MenuWeaponEquipPosCheck(int charId, int weaponId, int weaponPosition, int re
  * negative). Returns 0 when the character cannot use it or it conflicts with
  * the accessories already equipped.
  */
-int MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex)
-{
+int MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex) {
     unsigned short characterMask;
     UnitOrgWeapons *characterWeapons;
     BattleAccessoryPriceRecord *accessory;
@@ -1665,8 +1528,7 @@ int MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex)
     }
 
     if (characterWeapons->accessoryId[slotIndex] != 0) {
-        BattleAccessoryPriceRecord *equipped =
-            func_A1A548(characterWeapons->accessoryId[slotIndex]);
+        BattleAccessoryPriceRecord *equipped = func_A1A548(characterWeapons->accessoryId[slotIndex]);
 
         if (equipped->category == accessory->category) {
             if (equipped->category != 2) {
@@ -1678,8 +1540,7 @@ int MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex)
         }
     }
 
-    categoryToScan =
-        charId < MENU_CHAR_AGWS_FIRST ? accessory->category : 2;
+    categoryToScan = charId < MENU_CHAR_AGWS_FIRST ? accessory->category : 2;
 
     if (categoryToScan == 2) {
         for (index = 0; index < MENU_ACCESSORY_SLOT_COUNT; index++) {
@@ -1708,8 +1569,7 @@ int MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex)
  * Returns 0 when the weapon takes no bullets or ammoId is 0. Returns 1 for
  * ammoId -1, otherwise ammoId when that ammunition belongs to the weapon.
  */
-int MenuBulletCheck(int weaponId, int ammoId)
-{
+int MenuBulletCheck(int weaponId, int ammoId) {
     if (weaponId == 0) {
         return 0;
     }
@@ -1729,29 +1589,23 @@ int MenuBulletCheck(int weaponId, int ammoId)
  * Returns whether the weapon's bullets apply to charNo: never for Chaos and
  * Momo, func_A197E8(MENU_CHAR_SHION, 0x3E) for Shion, and the weapon-only check for the others.
  */
-int MenuBulletCheck2(int weaponId, int charNo)
-{
+int MenuBulletCheck2(int weaponId, int charNo) {
     switch (charNo) {
     case MENU_CHAR_CHAOS:
-    case MENU_CHAR_MOMO:
-        return 0;
-    case MENU_CHAR_SHION:
-        return func_A197E8(MENU_CHAR_SHION, 0x3E) != 0;
-    default:
-        return MenuBulletCheck(weaponId, -1);
+    case MENU_CHAR_MOMO: return 0;
+    case MENU_CHAR_SHION: return func_A197E8(MENU_CHAR_SHION, 0x3E) != 0;
+    default: return MenuBulletCheck(weaponId, -1);
     }
 }
 
-int MenuFrameEquipCheck(int charId, int frameId)
-{
+int MenuFrameEquipCheck(int charId, int frameId) {
     if (frameId == 0) {
         return 0;
     }
     return (dataFrmGet(frameId)->equipMask & chrEquipGet(charId)) != 0;
 }
 
-int MenuEngineEquipCheck(int charId, int engineId)
-{
+int MenuEngineEquipCheck(int charId, int engineId) {
     if (engineId == 0) {
         return 0;
     }
@@ -1759,8 +1613,7 @@ int MenuEngineEquipCheck(int charId, int engineId)
 }
 
 /* Returns the character id whose AGWS id is agwsId, searching ids below MENU_CHAR_BIC_13, or 0. */
-int MenuAgwsPilotCheck(int agwsId)
-{
+int MenuAgwsPilotCheck(int agwsId) {
     int charId = 1;
 
     do {
@@ -1773,8 +1626,7 @@ int MenuAgwsPilotCheck(int agwsId)
 }
 
 /* Returns the summed wagl value of the character's equipped weapons, or 0 when chrNo is 0. */
-int MenuAgwsWaglGet(int chrNo)
-{
+int MenuAgwsWaglGet(int chrNo) {
     UnitOrgWeapons *org;
     short weaponId;
     int result;
@@ -1797,8 +1649,7 @@ int MenuAgwsWaglGet(int chrNo)
 }
 
 /* Comparator: puts the entry with the greater sort name first. */
-static void MenuSortSubType05(int *first, int *second)
-{
+static void MenuSortSubType05(int *first, int *second) {
     const unsigned char *firstName = MenuTextGet(*first)->sortName;
     const unsigned char *secondName = MenuTextGet(*second)->sortName;
     unsigned char firstChar = *firstName++;
@@ -1821,8 +1672,7 @@ static void MenuSortSubType05(int *first, int *second)
 }
 
 /* Comparator: puts the entry with the smaller sort name first. */
-static void MenuSortSubType04(int *first, int *second)
-{
+static void MenuSortSubType04(int *first, int *second) {
     const unsigned char *firstName = MenuTextGet(*first)->sortName;
     const unsigned char *secondName = MenuTextGet(*second)->sortName;
     unsigned char firstChar;
@@ -1844,8 +1694,7 @@ static void MenuSortSubType04(int *first, int *second)
 }
 
 /* Comparator: orders two entries by box count, ascending. */
-static void MenuSortSubType03(int *first, int *second)
-{
+static void MenuSortSubType03(int *first, int *second) {
     int firstCount = MenuBoxChk(*first);
 
     if (MenuBoxChk(*second) < firstCount) {
@@ -1856,8 +1705,7 @@ static void MenuSortSubType03(int *first, int *second)
 }
 
 /* Comparator: orders two entries by box count, descending. */
-static void MenuSortSubType02(int *first, int *second)
-{
+static void MenuSortSubType02(int *first, int *second) {
     int firstCount = MenuBoxChk(*first);
 
     if (firstCount < MenuBoxChk(*second)) {
@@ -1868,8 +1716,7 @@ static void MenuSortSubType02(int *first, int *second)
 }
 
 /* Comparator: orders two values descending. */
-static void MenuSortSubType01(unsigned int *first, unsigned int *second)
-{
+static void MenuSortSubType01(unsigned int *first, unsigned int *second) {
     unsigned int firstValue = *first;
     unsigned int secondValue = *second;
 
@@ -1880,8 +1727,7 @@ static void MenuSortSubType01(unsigned int *first, unsigned int *second)
 }
 
 /* Comparator: orders two values ascending. */
-static void MenuSortSubType00(unsigned int *first, unsigned int *second)
-{
+static void MenuSortSubType00(unsigned int *first, unsigned int *second) {
     unsigned int firstValue = *first;
     unsigned int secondValue = *second;
 
@@ -1892,8 +1738,7 @@ static void MenuSortSubType00(unsigned int *first, unsigned int *second)
 }
 
 /* Sorts a buffer's entries in place with the comparator selected by sortMode. */
-void MenuSortChange(int bufferIndex, int sortMode)
-{
+void MenuSortChange(int bufferIndex, int sortMode) {
     int *entries = sort[bufferIndex];
     int count = 0;
     void (*compare)(int *, int *) = f_11[sortMode];
@@ -1918,8 +1763,7 @@ void MenuSortChange(int bufferIndex, int sortMode)
 }
 
 /* Returns the number of entries in a sort buffer. */
-int MenuSortCheck(int listIndex)
-{
+int MenuSortCheck(int listIndex) {
     int *row = sort[listIndex];
     int *entry = row + 1;
     int value;
@@ -1939,8 +1783,7 @@ int MenuSortCheck(int listIndex)
  * Fills sort buffer bufferIndex with the encoded ids of the categories in
  * categoryMask, narrowed by filter, and ends the list with 0.
  */
-void MenuSortSet(int bufferIndex, int categoryMask, int filter)
-{
+void MenuSortSet(int bufferIndex, int categoryMask, int filter) {
     struct MenuWeaponRangePair {
         unsigned char first;
         unsigned char last;
@@ -1983,8 +1826,7 @@ void MenuSortSet(int bufferIndex, int categoryMask, int filter)
                     *entry++ = MenuIdChange((short)id, MENU_CATEGORY_ITEM);
                 }
                 id++;
-inventory_bound:
-                ;
+            inventory_bound:;
             } while (id < MENU_ITEM_ID_END);
         }
     }
@@ -2005,10 +1847,10 @@ inventory_bound:
     }
     /* Weapons: the id range of the filter, then the mount check when a position is given. */
     if ((categoryMask & MENU_SORT_WEAPON) && MenuEquipStealMaskCheck() == 0) {
-        __builtin_memcpy(weaponRanges, (const struct MenuWeaponRangePair[9]) {
-            { 1, 11 }, { 12, 23 }, { 69, 69 }, { 0, 0 }, { 41, 45 },
-            { 24, 40 }, { 46, 56 }, { 70, 114 }, { 1, 69 }
-        }, sizeof(weaponRanges));
+        __builtin_memcpy(weaponRanges,
+                         (const struct MenuWeaponRangePair[9]){
+                             {1, 11}, {12, 23}, {69, 69}, {0, 0}, {41, 45}, {24, 40}, {46, 56}, {70, 114}, {1, 69}},
+                         sizeof(weaponRanges));
         weaponPosition = 0;
         switch (filter) {
         case MENU_SORT_FILTER_AGWS:
@@ -2060,13 +1902,34 @@ inventory_bound:
         last = 0;
         if (MenuEquipStealMaskCheck() == 0) {
             switch (filter) {
-            case MENU_CHAR_SHION: id = 1; last = 15; break;
-            case MENU_CHAR_KOSMOS: id = 16; last = 30; break;
-            case MENU_CHAR_ZIGGY: id = 31; last = 45; break;
-            case MENU_CHAR_JR: id = 46; last = MENU_BULLET_ID_CHARACTER_LAST; break;
-            case MENU_SORT_FILTER_CHARACTER: id = 1; last = MENU_BULLET_ID_CHARACTER_LAST; break;
-            case MENU_SORT_FILTER_AGWS: id = MENU_BULLET_ID_AGWS_FIRST; last = MENU_BULLET_ID_LAST; break;
-            case MENU_SORT_FILTER_BOTH: id = 1; last = MENU_BULLET_ID_LAST; break;
+            case MENU_CHAR_SHION:
+                id = 1;
+                last = 15;
+                break;
+            case MENU_CHAR_KOSMOS:
+                id = 16;
+                last = 30;
+                break;
+            case MENU_CHAR_ZIGGY:
+                id = 31;
+                last = 45;
+                break;
+            case MENU_CHAR_JR:
+                id = 46;
+                last = MENU_BULLET_ID_CHARACTER_LAST;
+                break;
+            case MENU_SORT_FILTER_CHARACTER:
+                id = 1;
+                last = MENU_BULLET_ID_CHARACTER_LAST;
+                break;
+            case MENU_SORT_FILTER_AGWS:
+                id = MENU_BULLET_ID_AGWS_FIRST;
+                last = MENU_BULLET_ID_LAST;
+                break;
+            case MENU_SORT_FILTER_BOTH:
+                id = 1;
+                last = MENU_BULLET_ID_LAST;
+                break;
             }
             for (; id <= last; id++) {
                 if (dataBltBoxChk(id) > 0) {
@@ -2194,39 +2057,33 @@ inventory_bound:
     *entry = 0;
 }
 
-void *MenuSortAddrGet(int listIndex)
-{
+void *MenuSortAddrGet(int listIndex) {
     return sort[listIndex];
 }
 
-int MenuSortGet(int listIndex, int entryIndex)
-{
+int MenuSortGet(int listIndex, int entryIndex) {
     return sort[listIndex][entryIndex];
 }
 
 /* Encodes a 16-bit id with a category in the high bits. */
-int MenuIdChange(short id, int highPart)
-{
+int MenuIdChange(short id, int highPart) {
     return id + (highPart << MENU_ENTRY_CATEGORY_SHIFT);
 }
 
-void subListMake00(MenuListEntry *entry, int index)
-{
+void subListMake00(MenuListEntry *entry, int index) {
     entry->name = MenuTextGet(index)->name;
     entry->amount = MenuBoxChk(index);
     entry->flag = 0;
 }
 
-void subListMake01(MenuListEntry *entry, int index)
-{
+void subListMake01(MenuListEntry *entry, int index) {
     entry->name = MenuTextGet(index)->name;
     entry->amount = MenuBoxMoneyGet(index, 0);
     entry->flag = 0;
 }
 
 /* Builds the display list of a sort buffer and ends it with a "No data." row. */
-MenuListEntry *MenuListMake(int listIndex, int mode)
-{
+MenuListEntry *MenuListMake(int listIndex, int mode) {
     MenuListEntry *list = mw_list[listIndex];
     MenuListEntry *entry = list;
     int *row = sort[listIndex];
@@ -2253,12 +2110,12 @@ MenuListEntry *MenuListMake(int listIndex, int mode)
     return list;
 }
 
-MenuListEntry *MenuListGet(int listIndex)
-{
+MenuListEntry *MenuListGet(int listIndex) {
     return mw_list[listIndex];
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char roboEtcPath[15] = "data\\robo\\etc\\";
 
 const char yamamotoMotPath[19] = "data\\yamamoto\\mot\\";
@@ -2272,8 +2129,7 @@ const char mtnMeqpName[9] = "mtn_meqp";
 const char gunoMotionName[9] = "guno_000";
 
 /* Builds the file name for a resource kind and model or motion id in a shared buffer, and returns it. */
-char *MenuFileNameGet(int id, unsigned int resourceKind)
-{
+char *MenuFileNameGet(int id, unsigned int resourceKind) {
     short modelId = id;
 
     switch (resourceKind) {
@@ -2306,21 +2162,20 @@ char *MenuFileNameGet(int id, unsigned int resourceKind)
                 strcat(fname_13, f_exten_15[MENU_EXT_FPK]);
             }
             break;
-        case MENU_MODEL_KIND_MONSTER:
-            {
-                int monsterId = modelId == MENU_MODEL_ID_MONSTER_ALIAS ? MENU_MONSTER_ALIAS_MOTION_ID : modelId - MENU_MODEL_ID_MONSTER_BASE;
-                char *motionName = f_mons_mot_18[0];
+        case MENU_MODEL_KIND_MONSTER: {
+            int monsterId = modelId == MENU_MODEL_ID_MONSTER_ALIAS ? MENU_MONSTER_ALIAS_MOTION_ID
+                                                                   : modelId - MENU_MODEL_ID_MONSTER_BASE;
+            char *motionName = f_mons_mot_18[0];
 
-                strcpy(fname_13, f_base_14[MENU_PATH_YAMAMOTO_MOT]);
-                motionName[7] = monsterId % 10 + '0';
-                monsterId /= 10;
-                motionName[6] = monsterId % 10 + '0';
-                monsterId /= 10;
-                motionName[5] = monsterId % 10 + '0';
-                strcat(fname_13, motionName);
-                strcat(fname_13, f_exten_15[MENU_EXT_BIN]);
-            }
-            break;
+            strcpy(fname_13, f_base_14[MENU_PATH_YAMAMOTO_MOT]);
+            motionName[7] = monsterId % 10 + '0';
+            monsterId /= 10;
+            motionName[6] = monsterId % 10 + '0';
+            monsterId /= 10;
+            motionName[5] = monsterId % 10 + '0';
+            strcat(fname_13, motionName);
+            strcat(fname_13, f_exten_15[MENU_EXT_BIN]);
+        } break;
         }
         break;
     case MENU_FILE_MODEL2_LEX:

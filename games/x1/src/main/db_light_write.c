@@ -78,7 +78,8 @@ typedef struct WindRecord {
 } WindRecord;
 
 typedef struct WindMarker {
-    DoublewordVector4 from; /* copied whole from camera->chasePosition (a DoublewordVector4 in shared.h): ld/sd needs the union-to-union copy */
+    DoublewordVector4 from; /* copied whole from camera->chasePosition (a DoublewordVector4 in shared.h): ld/sd needs
+                               the union-to-union copy */
     Vector4 to;
     int color[4];
 } WindMarker;
@@ -187,17 +188,13 @@ extern const char DBCursorModeYzLabel[8];
 extern const char DBCursorModeXyLabel[8];
 extern const char DBCursorModeFcvLabel[8];
 
-extern void nmlModelSetPartsVisible(MapPartListView *parts,
-                                    int part_index, int visible);
+extern void nmlModelSetPartsVisible(MapPartListView *parts, int part_index, int visible);
 
-extern void xglLightIntensityParallel(void *light, int index,
-                                      const Vector4 *intensity);
+extern void xglLightIntensityParallel(void *light, int index, const Vector4 *intensity);
 
-extern void xglLightIntensityAmbient(void *light,
-                                     const Vector4 *intensity);
+extern void xglLightIntensityAmbient(void *light, const Vector4 *intensity);
 
-extern void xglLightDirection(void *light, unsigned int index,
-                              const Vector4 *direction);
+extern void xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
 
 extern float atan2f(float y, float x);
 extern int sceWrite(int descriptor, const void *buffer, int size);
@@ -222,7 +219,7 @@ static LightColour lightCol[6];
 
 static float cursorSpeed[9];
 
-static const char * cursorModeName[5];
+static const char *cursorModeName[5];
 
 static int dispy_2;
 
@@ -230,13 +227,13 @@ static int csr_1;
 
 static unsigned char col[56];
 
-static Vector4 vRect[4] ;
+static Vector4 vRect[4];
 
-static Vector4 vBox[5] ;
+static Vector4 vBox[5];
 
-static Vector4 vGridXZ[5] ;
+static Vector4 vGridXZ[5];
 
-static Vector4 vCursor[6] ;
+static Vector4 vCursor[6];
 
 static int lightColIndex;
 
@@ -244,27 +241,56 @@ static int lightSpeed;
 
 static int lightStateOffset;
 
-static float cursorSpeed[9] = { 0.010000000707805157f, 0.01666666753590107f, 0.066666670143604279f, 0.13333334028720856f, 0.26666668057441711f, 0.3333333432674408f, 0.53333336114883423f, 1.0666667222976685f, 4.2666668891906738f };
+static float cursorSpeed[9] = {0.010000000707805157f, 0.01666666753590107f, 0.066666670143604279f,
+                               0.13333334028720856f,  0.26666668057441711f, 0.3333333432674408f,
+                               0.53333336114883423f,  1.0666667222976685f,  4.2666668891906738f};
 
-static Vector4 vGridXZ[5] = { { .x = -0.5f, .y = 0.0f, .z = -0.5f, .w = 1.0f }, { .x = 0.5f, .y = 0.0f, .z = -0.5f, .w = 1.0f }, { .x = 0.5f, .y = 0.0f, .z = 0.5f, .w = 1.0f }, { .x = -0.5f, .y = 0.0f, .z = 0.5f, .w = 1.0f }, { .x = -0.5f, .y = 0.0f, .z = -0.5f, .w = 1.0f } };
+static Vector4 vGridXZ[5] = {{.x = -0.5f, .y = 0.0f, .z = -0.5f, .w = 1.0f},
+                             {.x = 0.5f, .y = 0.0f, .z = -0.5f, .w = 1.0f},
+                             {.x = 0.5f, .y = 0.0f, .z = 0.5f, .w = 1.0f},
+                             {.x = -0.5f, .y = 0.0f, .z = 0.5f, .w = 1.0f},
+                             {.x = -0.5f, .y = 0.0f, .z = -0.5f, .w = 1.0f}};
 
-static Vector4 vCursor[6] = { { .x = -0.5f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 0.5f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 0.0f, .y = -0.5f, .z = 0.0f, .w = 1.0f }, { .x = 0.0f, .y = 0.5f, .z = 0.0f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = -0.5f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = 0.5f, .w = 1.0f } };
+static Vector4 vCursor[6] = {
+    {.x = -0.5f, .y = 0.0f, .z = 0.0f, .w = 1.0f}, {.x = 0.5f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+    {.x = 0.0f, .y = -0.5f, .z = 0.0f, .w = 1.0f}, {.x = 0.0f, .y = 0.5f, .z = 0.0f, .w = 1.0f},
+    {.x = 0.0f, .y = 0.0f, .z = -0.5f, .w = 1.0f}, {.x = 0.0f, .y = 0.0f, .z = 0.5f, .w = 1.0f}};
 
-DebugCursorColour cCursor[6] = { { .red = 192, .green = 192, .blue = 192, .alpha = 128 }, { .red = 192, .green = 0, .blue = 0, .alpha = 128 }, { .red = 192, .green = 192, .blue = 192, .alpha = 128 }, { .red = 0, .green = 192, .blue = 0, .alpha = 128 }, { .red = 192, .green = 192, .blue = 192, .alpha = 128 }, { .red = 0, .green = 0, .blue = 192, .alpha = 128 } };
+DebugCursorColour cCursor[6] = {
+    {.red = 192, .green = 192, .blue = 192, .alpha = 128}, {.red = 192, .green = 0, .blue = 0, .alpha = 128},
+    {.red = 192, .green = 192, .blue = 192, .alpha = 128}, {.red = 0, .green = 192, .blue = 0, .alpha = 128},
+    {.red = 192, .green = 192, .blue = 192, .alpha = 128}, {.red = 0, .green = 0, .blue = 192, .alpha = 128}};
 
-static Vector4 vRect[4] = { { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 1.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 0.0f, .y = -1.0f, .z = 0.0f, .w = 1.0f }, { .x = 1.0f, .y = -1.0f, .z = 0.0f, .w = 1.0f } };
+static Vector4 vRect[4] = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+                           {.x = 1.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+                           {.x = 0.0f, .y = -1.0f, .z = 0.0f, .w = 1.0f},
+                           {.x = 1.0f, .y = -1.0f, .z = 0.0f, .w = 1.0f}};
 
-static Vector4 vBox[5] = { { .x = -0.5f, .y = 0.5f, .z = 0.0f, .w = 1.0f }, { .x = 0.5f, .y = 0.5f, .z = 0.0f, .w = 1.0f }, { .x = 0.5f, .y = -0.5f, .z = 0.0f, .w = 1.0f }, { .x = -0.5f, .y = -0.5f, .z = 0.0f, .w = 1.0f }, { .x = -0.5f, .y = 0.5f, .z = 0.0f, .w = 1.0f } };
+static Vector4 vBox[5] = {{.x = -0.5f, .y = 0.5f, .z = 0.0f, .w = 1.0f},
+                          {.x = 0.5f, .y = 0.5f, .z = 0.0f, .w = 1.0f},
+                          {.x = 0.5f, .y = -0.5f, .z = 0.0f, .w = 1.0f},
+                          {.x = -0.5f, .y = -0.5f, .z = 0.0f, .w = 1.0f},
+                          {.x = -0.5f, .y = 0.5f, .z = 0.0f, .w = 1.0f}};
 
-static Vector4 lightDir[6] = { { .x = 0.0f, .y = 1.0f, .z = 0.77999997138977051f, .w = 1.0f }, { .x = 0.77999997138977051f, .y = 1.0f, .z = 0.0f, .w = 1.0f }, { .x = -0.61500000953674316f, .y = -1.0f, .z = -0.61500000953674316f, .w = 1.0f }, { .x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 0.0f }, { .x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 0.0f }, { .x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 0.0f } };
+static Vector4 lightDir[6] = {{.x = 0.0f, .y = 1.0f, .z = 0.77999997138977051f, .w = 1.0f},
+                              {.x = 0.77999997138977051f, .y = 1.0f, .z = 0.0f, .w = 1.0f},
+                              {.x = -0.61500000953674316f, .y = -1.0f, .z = -0.61500000953674316f, .w = 1.0f},
+                              {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 0.0f},
+                              {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 0.0f},
+                              {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 0.0f}};
 
-float lightSpeedTbl[4] = { 0.004999999888241291f, 0.0099999997764825821f, 0.019999999552965164f, 0.029999999329447746f };
+float lightSpeedTbl[4] = {0.004999999888241291f, 0.0099999997764825821f, 0.019999999552965164f, 0.029999999329447746f};
 
-static const char * cursorModeName[5] = { DBCursorModeFreeLabel, DBCursorModeYzLabel, DBCursorModeXzLabel, DBCursorModeXyLabel, DBCursorModeFcvLabel };
+static const char *cursorModeName[5] = {DBCursorModeFreeLabel, DBCursorModeYzLabel, DBCursorModeXzLabel,
+                                        DBCursorModeXyLabel, DBCursorModeFcvLabel};
 
-static unsigned char col[56] = { 192, 192, 192, 128, 192, 0, 0, 128, 192, 192, 192, 128, 0, 192, 0, 128, 192, 192, 192, 128, 0, 0, 192, 128, 192, 192, 192, 128, 192, 192, 0, 128, 192, 192, 192, 128, 0, 192, 192, 128, 192, 192, 192, 128, 192, 0, 192, 128, 16, 16, 16, 128, 192, 192, 192, 128 };
+static unsigned char col[56] = {192, 192, 192, 128, 192, 0,   0,   128, 192, 192, 192, 128, 0,   192,
+                                0,   128, 192, 192, 192, 128, 0,   0,   192, 128, 192, 192, 192, 128,
+                                192, 192, 0,   128, 192, 192, 192, 128, 0,   192, 192, 128, 192, 192,
+                                192, 128, 192, 0,   192, 128, 16,  16,  16,  128, 192, 192, 192, 128};
 
-static LightColour lightCol[6] = { { { 0.6f, 0.6f, 0.6f, 1.0f } }, { { 0.6f, 0.6f, 0.6f, 1.0f } }, { { 0.6f, 0.6f, 0.6f, 1.0f } }, { { 0.2f, 0.2f, 0.2f, 1.0f } }, { { 0.0f, 0.0f, 0.0f, 1.0f } }, { { 1.0f, 1.0f, 1.0f, 1.0f } } };
+static LightColour lightCol[6] = {{{0.6f, 0.6f, 0.6f, 1.0f}}, {{0.6f, 0.6f, 0.6f, 1.0f}}, {{0.6f, 0.6f, 0.6f, 1.0f}},
+                                  {{0.2f, 0.2f, 0.2f, 1.0f}}, {{0.0f, 0.0f, 0.0f, 1.0f}}, {{1.0f, 1.0f, 1.0f, 1.0f}}};
 
 static int mode_004DC5A8;
 
@@ -284,8 +310,7 @@ static int lightIndex;
  * Writes the light setup to descriptor as script lines: the ambient colour, the
  * colour and direction of lights 1 to 3, and the stage colour.
  */
-void DB_lightWrite(int descriptor)
-{
+void DB_lightWrite(int descriptor) {
     char buffer[128];
     StudioLight *light;
     int lightNumber;
@@ -293,24 +318,18 @@ void DB_lightWrite(int descriptor)
 
     xglStudioGetLight(&light);
     sceWrite(descriptor, buffer,
-             sprintf(buffer,
-                     lightSetColorFormat,
-                     0, light->ambient_color.x, light->ambient_color.y,
+             sprintf(buffer, lightSetColorFormat, 0, light->ambient_color.x, light->ambient_color.y,
                      light->ambient_color.z));
 
     lightIndex = 0;
     do {
         lightNumber = lightIndex + 1;
         sceWrite(descriptor, buffer,
-                 sprintf(buffer, lightSetColorFormat, lightNumber,
-                         light->lights[lightIndex].color_row[0],
-                         light->lights[lightIndex].color_row[1],
-                         light->lights[lightIndex].color_row[2]));
+                 sprintf(buffer, lightSetColorFormat, lightNumber, light->lights[lightIndex].color_row[0],
+                         light->lights[lightIndex].color_row[1], light->lights[lightIndex].color_row[2]));
         sceWrite(descriptor, buffer,
-                 sprintf(buffer, lightSetDirection2Format, lightNumber,
-                         light->lights[lightIndex].direction_row[0],
-                         light->lights[lightIndex].direction_row[1],
-                         light->lights[lightIndex].direction_row[2]));
+                 sprintf(buffer, lightSetDirection2Format, lightNumber, light->lights[lightIndex].direction_row[0],
+                         light->lights[lightIndex].direction_row[1], light->lights[lightIndex].direction_row[2]));
         lightIndex = lightNumber;
     } while (lightIndex < 3);
 
@@ -323,8 +342,7 @@ void DB_lightWrite(int descriptor)
         stage_red = fptodp(GameLoopState.stage_color.x);
         stage_green = fptodp(GameLoopState.stage_color.y);
         stage_blue = fptodp(GameLoopState.stage_color.z);
-        sceWrite(descriptor, buffer,
-                 sprintf(buffer, stage_format, stage_red, stage_green, stage_blue));
+        sceWrite(descriptor, buffer, sprintf(buffer, stage_format, stage_red, stage_green, stage_blue));
     }
 }
 
@@ -332,8 +350,7 @@ void DB_lightWrite(int descriptor)
  * Draws the unit rectangle vRect transformed by matrix, in the colour from the
  * col table selected by color_index, as a GIF packet in the scratchpad.
  */
-void drawRect2(Matrix4 *matrix, int color_index)
-{
+void drawRect2(Matrix4 *matrix, int color_index) {
     StudioCamera *camera;
     DebugRectScratch *scratch = (DebugRectScratch *)SCRATCHPAD_BASE;
     Vector4 *position;
@@ -388,8 +405,7 @@ void drawRect2(Matrix4 *matrix, int color_index)
 }
 
 /* Draws the box vBox transformed by matrix, in the colour from the col table at color_index. */
-void drawBox2(Matrix4 *matrix, int color_index)
-{
+void drawBox2(Matrix4 *matrix, int color_index) {
     StudioCamera *camera;
     DebugRectScratch *scratch = (DebugRectScratch *)SCRATCHPAD_BASE;
     int vertex_count = 5;
@@ -443,8 +459,7 @@ void drawBox2(Matrix4 *matrix, int color_index)
  * Draws a circle of the given radius around the origin of matrix, as a closed
  * line loop of 16 segments in the colour selected by color_index.
  */
-void drawCircle2(Matrix4 *matrix, float radius, int color_index)
-{
+void drawCircle2(Matrix4 *matrix, float radius, int color_index) {
     int segment;
     int colour;
     const unsigned char *alpha;
@@ -499,10 +514,8 @@ void drawCircle2(Matrix4 *matrix, float radius, int color_index)
         write[2] = *blue;
         write[3] = *alpha;
         write += 4;
-        write[0] = (unsigned int)((scratch->output[0].x +
-                                   xglSin(angle) * radius) * scale);
-        write[1] = (unsigned int)((scratch->output[0].y +
-                                   xglCos(angle) * radius) * scale);
+        write[0] = (unsigned int)((scratch->output[0].x + xglSin(angle) * radius) * scale);
+        write[1] = (unsigned int)((scratch->output[0].y + xglCos(angle) * radius) * scale);
         angle += 0.39269908f;
         write[2] = 0xffffffffU;
         write[3] = 0;
@@ -512,8 +525,7 @@ void drawCircle2(Matrix4 *matrix, float radius, int color_index)
 }
 
 /* Draws a line from the origin to vector, transformed by matrix, in the colour selected by color_index. */
-void drawVector2(const Vector3 *vector, Matrix4 *matrix, int color_index)
-{
+void drawVector2(const Vector3 *vector, Matrix4 *matrix, int color_index) {
     StudioCamera *camera;
     DebugLineScratch *scratch = (DebugLineScratch *)SCRATCHPAD_BASE;
     Vector4 *position;
@@ -546,8 +558,7 @@ void drawVector2(const Vector3 *vector, Matrix4 *matrix, int color_index)
     (*write)[3] = 0;
     write++;
     position = scratch->output;
-    for (vertex_index = 0; vertex_index < 2;
-         vertex_index++, position++, color_index++) {
+    for (vertex_index = 0; vertex_index < 2; vertex_index++, position++, color_index++) {
         (*write)[0] = col[color_index * 4];
         (*write)[1] = col[color_index * 4 + 1];
         (*write)[2] = col[color_index * 4 + 2];
@@ -566,9 +577,7 @@ void drawVector2(const Vector3 *vector, Matrix4 *matrix, int color_index)
  * Draws the same line as drawVector2, with the view taken from camera slot 0 and
  * the scratch area the caller supplies.
  */
-void drawVector4S(const Vector3 *vector, Matrix4 *matrix, int color_index,
-                  DebugLineScratch *scratch)
-{
+void drawVector4S(const Vector3 *vector, Matrix4 *matrix, int color_index, DebugLineScratch *scratch) {
     StudioCamera *camera;
     StudioCamera *camera_slot;
     StudioCamera **slot_ptr = &camera_slot;
@@ -621,8 +630,7 @@ void drawVector4S(const Vector3 *vector, Matrix4 *matrix, int color_index,
  * Draws the ground grid vGridXZ, scaled by scale and transformed by matrix, in
  * the cCursor[0] colour. Draws nothing when a corner is outside the visible range.
  */
-void drawGrid(Matrix4 matrix, float scale)
-{
+void drawGrid(Matrix4 matrix, float scale) {
     Vector4 scale_vector;
     Matrix4 local_matrix;
     Matrix4 *local_matrix_pointer;
@@ -639,8 +647,7 @@ void drawGrid(Matrix4 matrix, float scale)
     __builtin_memcpy(params->world, source_camera->viewMatrix, sizeof(Matrix4));
     params->screenScale = source_camera->screenScale;
     local_matrix_pointer = &local_matrix;
-    __builtin_memcpy(&params->local, &local_matrix_pointer,
-                     sizeof(local_matrix_pointer));
+    __builtin_memcpy(&params->local, &local_matrix_pointer, sizeof(local_matrix_pointer));
     scale_vector.x = scale;
     scale_vector.y = scale;
     scale_vector.z = scale;
@@ -684,8 +691,7 @@ void drawGrid(Matrix4 matrix, float scale)
 }
 
 /* Returns the first active studio camera among the first eight, or 0 when none is active. */
-static StudioCamera *getCurrentCamera(void)
-{
+static StudioCamera *getCurrentCamera(void) {
     int camera_index;
     StudioCamera *camera;
 
@@ -704,8 +710,7 @@ static StudioCamera *getCurrentCamera(void)
  * Draws the axis markers vCursor around matrix, scaled by scale, using the
  * current camera. Draws nothing when the first point is outside the visible range.
  */
-void drawAxis(Matrix4 matrix, float scale)
-{
+void drawAxis(Matrix4 matrix, float scale) {
     Vector4 scale_vector;
     Matrix4 local_matrix;
     Matrix4 *local_matrix_pointer;
@@ -720,8 +725,7 @@ void drawAxis(Matrix4 matrix, float scale)
     __builtin_memcpy(params->world, camera->viewMatrix, sizeof(Matrix4));
     params->screenScale = camera->screenScale;
     local_matrix_pointer = &local_matrix;
-    __builtin_memcpy(&params->local, &local_matrix_pointer,
-                     sizeof(local_matrix_pointer));
+    __builtin_memcpy(&params->local, &local_matrix_pointer, sizeof(local_matrix_pointer));
     scale_vector.x = scale;
     scale_vector.y = scale;
     scale_vector.z = scale;
@@ -765,8 +769,7 @@ void drawAxis(Matrix4 matrix, float scale)
  * Draws a circle around position, turned to face the camera, in the colour from
  * color_index. The radius is the absolute x offset from 2048 of the transformed point (position->w, 0, 0).
  */
-void drawCircle3(const Vector4 *position, Matrix4 *matrix, int color_index)
-{
+void drawCircle3(const Vector4 *position, Matrix4 *matrix, int color_index) {
     StudioCamera *camera_slot;
     StudioCamera **camera = &camera_slot;
     Matrix rotation;
@@ -798,7 +801,8 @@ void drawCircle3(const Vector4 *position, Matrix4 *matrix, int color_index)
     ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].y = position->y;
     ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].z = position->z;
     ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].w = 1.0f;
-    transformVector(((DebugLineScratch *)SCRATCHPAD_BASE)->output, ((DebugLineScratch *)SCRATCHPAD_BASE)->input, 1, &((DebugLineScratch *)SCRATCHPAD_BASE)->transform);
+    transformVector(((DebugLineScratch *)SCRATCHPAD_BASE)->output, ((DebugLineScratch *)SCRATCHPAD_BASE)->input, 1,
+                    &((DebugLineScratch *)SCRATCHPAD_BASE)->transform);
     /* Build the camera rotation (translation cleared, transposed) and apply it to matrix. */
     QuadwordCopyMatrix(&rotation, (*camera)->cameraToWorldMatrix);
     rotation.elements[12] = 0.0f;
@@ -813,7 +817,8 @@ void drawCircle3(const Vector4 *position, Matrix4 *matrix, int color_index)
     ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].w = 1.0f;
     write = (unsigned int *)SCRATCHPAD_BASE;
     zero = 0.0;
-    transformVector(&((DebugLineScratch *)SCRATCHPAD_BASE)->output[1], ((DebugLineScratch *)SCRATCHPAD_BASE)->input, 1, &((DebugLineScratch *)SCRATCHPAD_BASE)->transform);
+    transformVector(&((DebugLineScratch *)SCRATCHPAD_BASE)->output[1], ((DebugLineScratch *)SCRATCHPAD_BASE)->input, 1,
+                    &((DebugLineScratch *)SCRATCHPAD_BASE)->transform);
     write[0] = 0x8011;
     write[1] = 0x20054000;
     write[2] = 0xffffff51;
@@ -851,8 +856,7 @@ void drawCircle3(const Vector4 *position, Matrix4 *matrix, int color_index)
 }
 
 /* Prints label at the screen position of position, when that position is inside the visible range. */
-void drawTags(const Vector3 *position, Matrix4 *matrix, const char *label)
-{
+void drawTags(const Vector3 *position, Matrix4 *matrix, const char *label) {
     Vector4 *output;
     StudioCamera *camera;
     StudioCamera *camera_slot;
@@ -880,13 +884,12 @@ void drawTags(const Vector3 *position, Matrix4 *matrix, const char *label)
         return;
     if (output->z < 0.0f)
         return;
-    xglFontDebugPrintf((int)((output->x - 2048.0f + 256.0f) * 0.5f),
-                       (int)((output->y - 2048.0f + 224.0f) * 0.5f), label);
+    xglFontDebugPrintf((int)((output->x - 2048.0f + 256.0f) * 0.5f), (int)((output->y - 2048.0f + 224.0f) * 0.5f),
+                       label);
 }
 
 /* Draws a line from the origin to vector, transformed by matrix, with the active camera's view. */
-void drawVector4(const Vector3 *vector, Matrix4 *matrix, int color_index)
-{
+void drawVector4(const Vector3 *vector, Matrix4 *matrix, int color_index) {
     StudioCamera *camera;
     DebugLineScratch *scratch = (DebugLineScratch *)SCRATCHPAD_BASE;
     Vector4 *position;
@@ -935,9 +938,7 @@ void drawVector4(const Vector3 *vector, Matrix4 *matrix, int color_index)
 }
 
 /* Returns the distance between the two positions when it is below radius, otherwise -1. */
-float ball2point(const Vector4 *cursor_position,
-                 const Vector4 *actor_position, float radius)
-{
+float ball2point(const Vector4 *cursor_position, const Vector4 *actor_position, float radius) {
     Vector4 difference;
     float distance;
 
@@ -951,8 +952,7 @@ float ball2point(const Vector4 *cursor_position,
 }
 
 /* Returns the first actor in use and not flagged 8 at or below startIndex, or 0. */
-void *prevActor(int startIndex)
-{
+void *prevActor(int startIndex) {
     int i;
 
     for (i = startIndex; i >= 0; i--) {
@@ -964,8 +964,7 @@ void *prevActor(int startIndex)
 }
 
 /* Returns the first actor in use and not flagged 8 at or above startIndex, or 0. */
-Actor *nextActor(int startIndex)
-{
+Actor *nextActor(int startIndex) {
     Actor *entry;
     int i;
 
@@ -983,8 +982,7 @@ Actor *nextActor(int startIndex)
  * cycles the stick submode (0 to 2). The cursor moves only when the stick is
  * past 40 units.
  */
-void updateCursorMode1(void)
-{
+void updateCursorMode1(void) {
     const struct CursorPadKeyResult *keys = &keyData;
     StudioCamera *camera;
     HomogeneousVector *cursor_position;
@@ -1046,8 +1044,7 @@ void updateCursorMode1(void)
  * the selected actor, and the attached actor follows the cursor. Triangle
  * attaches an actor within 0.5 units of the cursor, or releases the attached one.
  */
-void updateCursorMode2(void)
-{
+void updateCursorMode2(void) {
     DbLightWritePad *pad;
     unsigned short keys;
     CursorState *state;
@@ -1156,8 +1153,7 @@ void updateCursorMode2(void)
  * buttons turn the camera or change the height, and while Cross is held the
  * cursor snaps to the ground height from UnduGet when there is one.
  */
-void updateCursorModePlane(void)
-{
+void updateCursorModePlane(void) {
     const struct CursorPadKeyResult *keys;
     Vector4 stick;
     Vector4 direction;
@@ -1298,8 +1294,7 @@ void updateCursorModePlane(void)
  * Cursor mode 0: moves the cursor and camera from both sticks, like
  * updateCursorModePlane with the stick pairs swapped. Left and Right turn the camera.
  */
-void updateCursorMode0(void)
-{
+void updateCursorMode0(void) {
     const struct CursorPadKeyResult *keys;
     Vector4 stick;
     Vector4 direction;
@@ -1446,8 +1441,7 @@ void updateCursorMode0(void)
  * Sets up the camera for the current cursor mode: its view is locked to the
  * cursor, and the tcamera translation is set for modes 1 to 3.
  */
-void changeCameraMode(void)
-{
+void changeCameraMode(void) {
     StudioCamera *camera;
     Vector4 difference;
     Vector4 *camera_position;
@@ -1524,8 +1518,7 @@ void changeCameraMode(void)
  * with Up and Down cycles the cursor mode; otherwise Up and Down change the step.
  * L3 zeroes the cursor, R3 resets the camera, and R1 and R2 cycle flag_04.
  */
-void updateCursor(int mode)
-{
+void updateCursor(int mode) {
     struct CursorPadKeyResult *keys;
     int plane;
     int selected;
@@ -1617,19 +1610,14 @@ void updateCursor(int mode)
         switch (cursor.mode) {
         case 0:
         case 1:
-        case 3:
-            updateCursorMode0();
-            break;
-        case 2:
-            updateCursorModePlane();
-            break;
+        case 3: updateCursorMode0(); break;
+        case 2: updateCursorModePlane(); break;
         }
         updateCursorMode2();
         if (toolFlags == 0) {
             camera_position = &camera->position.vector;
             position_format = cursorPositionFormat;
-            sprintf(text, position_format, fptodp(position->x), fptodp(position->y),
-                    fptodp(position->z));
+            sprintf(text, position_format, fptodp(position->x), fptodp(position->y), fptodp(position->z));
             xglFontDebugPrintf(0xAA, 0xAA, text);
             camera_format = cameraPositionFormat;
             sprintf(text, camera_format, fptodp(camera_position->x), fptodp(camera_position->y),
@@ -1646,13 +1634,11 @@ void updateCursor(int mode)
         selected = cursor.mode;
     }
     if (toolFlags == 0) {
-        xglFontDebugPrintf(4, 0xB4, cursorModeSpeedFormat, cursorModeName[selected], cursor.flag_04,
-                           cursor.step + 1);
+        xglFontDebugPrintf(4, 0xB4, cursorModeSpeedFormat, cursorModeName[selected], cursor.flag_04, cursor.step + 1);
     }
 }
 
-void drawCursor(void)
-{
+void drawCursor(void) {
     Matrix4 matrix;
     HomogeneousVector *position;
 
@@ -1668,8 +1654,7 @@ void drawCursor(void)
  * Resets the cameras (camera 0 active), points the tcamera view at the cursor and
  * puts the cursor at the origin in mode 0.
  */
-void initCursor(void)
-{
+void initCursor(void) {
     int camera_index;
     StudioCamera *camera;
     StudioCamera *current;
@@ -1706,8 +1691,7 @@ void initCursor(void)
 }
 
 /* Prints a 4x4 matrix as four text rows starting at (x, y), 8 pixels apart. */
-static void printM(int x, int y, const float *matrix)
-{
+static void printM(int x, int y, const float *matrix) {
     char buffer[256];
     const float *rowEnd;
     int rowIndex;
@@ -1716,8 +1700,7 @@ static void printM(int x, int y, const float *matrix)
     rowIndex = 0;
     do {
         rowIndex++;
-        sprintf(buffer, matrixRowFormat,
-                rowEnd[-3], rowEnd[-2], rowEnd[-1], rowEnd[0]);
+        sprintf(buffer, matrixRowFormat, rowEnd[-3], rowEnd[-2], rowEnd[-1], rowEnd[0]);
         xglFontDebugPrintf(x, y, buffer);
         if (rowIndex > 3)
             break;
@@ -1730,8 +1713,7 @@ static void printM(int x, int y, const float *matrix)
  * Debug view of the map model's parts. Up and Down step the selected part index,
  * which is shown with its matrix; the selected part's visibility toggles every 16 calls.
  */
-void MAP_serach(void)
-{
+void MAP_serach(void) {
     MapStageModelView *model;
     MapPartListView *parts;
     DbLightWritePad *mapPad;
@@ -1745,8 +1727,7 @@ void MAP_serach(void)
     if (model != 0) {
         parts = model->parts;
         if (parts != 0) {
-            matrix_base = (unsigned char *)parts +
-                          parts->matrix_data_offset;
+            matrix_base = (unsigned char *)parts + parts->matrix_data_offset;
             if (mapPad->repeat & PAD_DOWN) {
                 nmlModelSetPartsVisible(parts, partsIndex, 1);
                 visible_0 = 0;
@@ -1754,8 +1735,7 @@ void MAP_serach(void)
             }
 
             if (mapPad->repeat & PAD_UP) {
-                nmlModelSetPartsVisible(model->parts,
-                                        partsIndex, 1);
+                nmlModelSetPartsVisible(model->parts, partsIndex, 1);
                 visible_0 = 0;
                 partsIndex++;
             }
@@ -1766,8 +1746,7 @@ void MAP_serach(void)
             printM(0x20, 0x40, matrix_data);
             sprintf(buffer, partsIndexFormat, partsIndex);
             xglFontDebugPrintf(8, 0x20, buffer);
-            nmlModelSetPartsVisible(model->parts, partsIndex,
-                                    (visible_0 >> 4) & 1);
+            nmlModelSetPartsVisible(model->parts, partsIndex, (visible_0 >> 4) & 1);
         }
     }
 }
@@ -1776,8 +1755,7 @@ void MAP_serach(void)
  * Per-frame debug update. Triangle with Select toggles mode_004DC5A8; in mode 1
  * the game update runs too. The cursor is then updated and drawn.
  */
-void EvtTools(void)
-{
+void EvtTools(void) {
     if ((PadData[0].pressed & PAD_TRIANGLE) && (PadData[0].held & PAD_SELECT)) {
         mode_004DC5A8 = (mode_004DC5A8 + 1) & 1;
     }
@@ -1800,8 +1778,7 @@ void EvtTools(void)
  * light 0, entry 3 from the ambient colour and entry 4 from the clear colour.
  * Directions in lightDir come from light 0.
  */
-void initLight3(void)
-{
+void initLight3(void) {
     StudioLight *light;
     StudioLight *l;
     StudioLight *source;
@@ -1859,8 +1836,7 @@ void initLight3(void)
  * Loads the same light table as initLight3, reading the colours and directions
  * of lights 0 to 2 in turn.
  */
-void initLight2(void)
-{
+void initLight2(void) {
     StudioLight *light;
     StudioLight *source;
     Vector4 *destination;
@@ -1925,8 +1901,7 @@ void initLight2(void)
  * Normalises the three directions in lightDir, derives their z from the unit
  * length, and sends the light colours and directions to the studio light.
  */
-void initLight(void)
-{
+void initLight(void) {
     StudioLight *light;
     Vector4 direction;
     int lightIndex;
@@ -1936,8 +1911,7 @@ void initLight(void)
     do {
         Vector4 *source = &lightDir[lightIndex];
 
-        if (__builtin_sqrtf((source->x * source->x) +
-                            (source->y * source->y)) > 1.0f) {
+        if (__builtin_sqrtf((source->x * source->x) + (source->y * source->y)) > 1.0f) {
             float angle = atan2f(source->x, source->y);
             source->x = xglSin(angle);
             source->y = xglCos(angle);
@@ -1945,9 +1919,7 @@ void initLight(void)
 
         direction.x = source->x;
         direction.y = source->y;
-        direction.z = __builtin_sqrtf(
-            1.0f - ((direction.x * direction.x) +
-                    (direction.y * direction.y)));
+        direction.z = __builtin_sqrtf(1.0f - ((direction.x * direction.x) + (direction.y * direction.y)));
         if (source->z < 0.0f)
             direction.z = -direction.z;
 
@@ -1965,8 +1937,7 @@ void initLight(void)
  * colour or the stage colour. The light table and direction widget are drawn
  * every call.
  */
-void updateLight(int mode)
-{
+void updateLight(int mode) {
     const struct CursorPadKeyResult *keys = &keyData;
     Matrix4 matrix;
     Matrix4 cameraMatrix;
@@ -1992,12 +1963,8 @@ void updateLight(int mode)
     int k;
 
     switch (mode) {
-    case 0:
-        PAD_getKey(&keyData, 0, 0xf7ff);
-        break;
-    case 1:
-        PAD_getKey(&keyData, 0, 0xf6ff);
-        break;
+    case 0: PAD_getKey(&keyData, 0, 0xf7ff); break;
+    case 1: PAD_getKey(&keyData, 0, 0xf6ff); break;
     }
 
     /* Without Circle or Square, the pad selects a light and edits its colour. */
@@ -2103,8 +2070,7 @@ void updateLight(int mode)
     if (stickLength > 40.0f && source->w != 0.0f) {
         source->x += stick.x * lightSpeedTbl[lightSpeed];
         source->z += stick.z * lightSpeedTbl[lightSpeed];
-        if (__builtin_sqrtf(source->x * source->x +
-                            source->z * source->z) > 1.0f) {
+        if (__builtin_sqrtf(source->x * source->x + source->z * source->z) > 1.0f) {
             float angle = atan2f(source->x, source->z);
             source->x = xglSin(angle);
             source->z = xglCos(angle);
@@ -2119,7 +2085,8 @@ void updateLight(int mode)
         direction.y = -direction.y;
     xglVectorLength(&stickLength, &direction);
 
-    /* Draws the light direction through the camera matrix translated 5 units along z, with its rotation reset to identity. */
+    /* Draws the light direction through the camera matrix translated 5 units along z, with its rotation reset to
+     * identity. */
     xglStudioFlushActiveCamera();
     camera = xglStudioGetActiveCamera();
     translation.x = 0.0f;
@@ -2205,8 +2172,7 @@ void updateLight(int mode)
     stick.z = 1.0f;
     stick.w = 1.0f;
     direction.x = (float)lightStateOffset + 196.0f;
-    direction.y = 192.0f - (float)lightIndex * 51.0f + 12.0f -
-                  (float)lightColIndex * 12.0f;
+    direction.y = 192.0f - (float)lightIndex * 51.0f + 12.0f - (float)lightColIndex * 12.0f;
     direction.z = 0.0f;
     direction.w = 1.0f;
     xglMatrixStackUnit();
@@ -2271,19 +2237,15 @@ void updateLight(int mode)
 
         i = 0;
         xglStudioGetLight(&dumpLight);
-        sprintf(dumpText, lightSetColorFormat, i, dumpLight->ambient_color_row[0],
-                dumpLight->ambient_color_row[1], dumpLight->ambient_color_row[2]);
+        sprintf(dumpText, lightSetColorFormat, i, dumpLight->ambient_color_row[0], dumpLight->ambient_color_row[1],
+                dumpLight->ambient_color_row[2]);
         state = &GameLoopState;
         do {
             sprintf(dumpText, lightSetColorFormat, i + 1, dumpLight->lights[i].color_row[0],
-                    dumpLight->lights[i].color_row[1],
-                    dumpLight->lights[i].color_row[2]);
+                    dumpLight->lights[i].color_row[1], dumpLight->lights[i].color_row[2]);
             sprintf(dumpText, lightSetDirection2Format, i + 1, dumpLight->lights[i].direction_row[0],
-                    dumpLight->lights[i].direction_row[1],
-                    dumpLight->lights[i].direction_row[2]);
-            sprintf(dumpText, stageSetColorFormat, state->stage_color.x,
-                    state->stage_color.y,
-                    state->stage_color.z);
+                    dumpLight->lights[i].direction_row[1], dumpLight->lights[i].direction_row[2]);
+            sprintf(dumpText, stageSetColorFormat, state->stage_color.x, state->stage_color.y, state->stage_color.z);
         } while (++i < 3);
     }
 }
@@ -2294,8 +2256,7 @@ void updateLight(int mode)
  * and the pad stick moves the wind's x and z. Triangle resets the wind and keeps
  * its mode. The settings text is drawn every call.
  */
-void updateWind(WindRecord *wind)
-{
+void updateWind(WindRecord *wind) {
     StudioCamera *camera;
     DbLightWritePad *pad;
     char text[256];
@@ -2478,38 +2439,35 @@ void updateWind(WindRecord *wind)
     }
 }
 
-void VW_setCursorMode(int mode)
-{
+void VW_setCursorMode(int mode) {
     CursorState *state = &cursor;
 
     state->mode = mode;
     changeCameraMode();
 }
 
-void VW_setCursorFunc(CursorCallback callback, void *argument)
-{
+void VW_setCursorFunc(CursorCallback callback, void *argument) {
     CursorState *state = &cursor;
 
     state->callback = callback;
     state->callback_argument = argument;
 }
 
-void VW_setCursor(const Vector4 *position)
-{
+void VW_setCursor(const Vector4 *position) {
     cursor.position.x = position->x;
     cursor.position.y = position->y;
     cursor.position.z = position->z;
 }
 
-void VW_getCursor(HomogeneousVector *destination)
-{
+void VW_getCursor(HomogeneousVector *destination) {
     destination->x = cursor.position.x;
     destination->y = cursor.position.y;
     destination->z = cursor.position.z;
     destination->w = 1.0f;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char lightSetColorFormat[48] = "light.setColor(%2d, %7.3ff, %7.3ff, %7.3ff);\n";
 
 const char lightSetDirection2Format[56] = "light.setDirection2(%2d, %7.3ff, %7.3ff, %7.3ff);\n";

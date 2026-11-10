@@ -1260,13 +1260,13 @@ extern const char ethNamePilotConfusionText[];
 extern const char ethNamePilotSleepText[];
 extern const char ethNameEtherShieldText[];
 
-static const char * aa1[13];
-static const char * aa2[3];
-static const char * ab[4];
-static const char * ba[14];
-static const char * bb[12];
-static const char * ma[11];
-static const char * mb[8];
+static const char *aa1[13];
+static const char *aa2[3];
+static const char *ab[4];
+static const char *ba[14];
+static const char *bb[12];
+static const char *ma[11];
+static const char *mb[8];
 
 extern int printf(const char *format, ...);
 extern int MenuScenarioNoGet(void);
@@ -1351,83 +1351,80 @@ static EthName ethNameTbl[79] = {
     {ethNameEtherShiftBText, {ethNameSelfFocusEtherAtkText, ethNameEText}},
     {ethNameChargeXText, {ethNameSelf1xOnlyHPEPRecoveryText, ethNameCText}},
     {ethNameRedMarkText, {ethNameOneEnemy1xOnly80RiticalText, ethNameRText}},
-    {ethNameSpeedBoostText, {ethNameSelfIncreaseSpeed50Format, ethNameBText}}
-};
+    {ethNameSpeedBoostText, {ethNameSelfIncreaseSpeed50Format, ethNameBText}}};
 
-static EthName itmNameTbl[72] = {
-    {ethNameMedKitText, {ethNameOneEnemyAllyWPressAtText4, ethNameMText}},
-    {ethNameMedKitSText, {ethNameOneEnemyAllyWPressAtText3, ethNameMText}},
-    {ethNameMedKitDXText, {ethNameOneEnemyAllyWPressAtText2, ethNameMText}},
-    {ethNameMedKitMAXText, {ethNameOneEnemyAllyWPressAtText, ethNameMText}},
-    {ethNameEtherPackText, {ethNameOneAllyWPressAtAP6Text11, ethNameEText}},
-    {ethNameEtherPackSText, {ethNameOneAllyWPressAtAP6Text10, ethNameEText}},
-    {ethNameEtherPackDXText, {ethNameOneAllyWPressAtAP6Text9, ethNameEText}},
-    {ethNameEtherPackMAXText, {ethNameOneAllyWPressAtAP6Text8, ethNameEText}},
-    {ethNameRejuvenatorText, {ethNameOneAllyWPressAtAP6Text7, ethNameRText}},
-    {ethNameReviveText, {ethNameOneAllyWPressAtAP6Text6, ethNameRText}},
-    {ethNameReviveDXText, {ethNameOneAllyWPressAtAP6Text5, ethNameRText}},
-    {ethNameCureAllText, {ethNameOneAllyWPressAtAP6Text4, ethNameCText}},
-    {ethNameAntidoteText, {ethNameOneAllyWPressAtAP6Text3, ethNameAText}},
-    {ethNameNeuroStimText, {ethNameOneAllyWPressAtAP6Text2, ethNameNText}},
-    {ethNameBoosterPackText, {ethNameOneAllyBoost1Text, ethNameBText}},
-    {ethNameEscapePackText, {ethNameOneAllyEscapeFromBattleText, ethNameEText}},
-    {ethNameStimText, {ethNameOneAllyWPressAtAP6Format4, ethNameSText}},
-    {ethNameStimDXText, {ethNameOneAllyWPressAtAP6Format3, ethNameSText}},
-    {ethNameHemlockText, {ethNameOneAllyHP1Text, ethNameHText}},
-    {ethNameSpeedStimText, {ethNameOneAllyWPressAtAP6Format2, ethNameSText}},
-    {ethNameSpeedStimSXText, {ethNameOneAllyIncreasesSpeed50Format, ethNameSText}},
-    {ethNameDefenseShieldText, {ethNameOneAllyWPressAtAP6Text, ethNameDText}},
-    {ethNameSpeedStimDXText, {ethNameOneAllyWPressAtAP6Format, ethNameSText}},
-    {ethNameVeilText, {ethNameOneEnemyAllyWPressAtFormat, ethNameVText}},
-    {ethNameAntiVeilText, {ethNameOneEnemyAllyWPressAtFormat, ethNameAText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameBioSphereText, {ethNameAllAlliesSavePointsOnlyHPText, ethNameBText}},
-    {ethNameFrameRepairAText, {ethNameAGWSFHPRecoveryText2, ethNameFText}},
-    {ethNameFrameRepairZText, {ethNameAGWSFHPRecoveryText, ethNameFText}},
-    {ethNameScrapIronText, {ethNameBarterItemText, ethNameSText}},
-    {ethNameJunkedCircuitAText, {ethNameBarterItemText, ethNameJText}},
-    {ethNameSkillUpgradeText, {ethNameOneAllySkillLevel1Text, ethNameSText}},
-    {ethNameTechUpgradeAText, {ethNameOneAllyTPts10Text, ethNameTText}},
-    {ethNameTechUpgradeSText, {ethNameOneAllyTPts50Text, ethNameTText}},
-    {ethNameTechUpgradeZText, {ethNameOneAllyTPts100Text, ethNameTText}},
-    {ethNameEtherUpgradeAText, {ethNameOneAllyEPts10Text, ethNameEText}},
-    {ethNameEtherUpgradeSText, {ethNameOneAllyEPts50Text, ethNameEText}},
-    {ethNameEtherUpgradeZText, {ethNameOneAllyEPts100Text, ethNameEText}},
-    {ethNameSkillUpgradeAText, {ethNameOneAllySPts10Text, ethNameSText}},
-    {ethNameSkillUpgradeSText, {ethNameOneAllySPts50Text, ethNameSText}},
-    {ethNameSkillUpgradeZText, {ethNameOneAllySPts100Text, ethNameSText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameUnicornHornText, {ethNameBarterItemText, ethNameUText}},
-    {ethNameKoboldBladeText, {ethNameBarterItemText, ethNameKText}},
-    {ethNamePreciousStoneText, {ethNameBarterItemText, ethNamePText}},
-    {ethNameJunkedCircuitBText, {ethNameBarterItemText, ethNameJText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameGarnetText, {ethNameBarterItemText, ethNameGText}},
-    {ethNameSapphireText, {ethNameBarterItemText, ethNameSText}},
-    {ethNameRubyText, {ethNameBarterItemText, ethNameRText}},
-    {ethNameEmeraldText, {ethNameBarterItemText, ethNameEText}},
-    {ethNameDiamondText, {ethNameBarterItemText, ethNameDText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}},
-    {ethNameReserveText, {ethNameReserveText, ethNameRText}}
-};
+static EthName itmNameTbl[72] = {{ethNameMedKitText, {ethNameOneEnemyAllyWPressAtText4, ethNameMText}},
+                                 {ethNameMedKitSText, {ethNameOneEnemyAllyWPressAtText3, ethNameMText}},
+                                 {ethNameMedKitDXText, {ethNameOneEnemyAllyWPressAtText2, ethNameMText}},
+                                 {ethNameMedKitMAXText, {ethNameOneEnemyAllyWPressAtText, ethNameMText}},
+                                 {ethNameEtherPackText, {ethNameOneAllyWPressAtAP6Text11, ethNameEText}},
+                                 {ethNameEtherPackSText, {ethNameOneAllyWPressAtAP6Text10, ethNameEText}},
+                                 {ethNameEtherPackDXText, {ethNameOneAllyWPressAtAP6Text9, ethNameEText}},
+                                 {ethNameEtherPackMAXText, {ethNameOneAllyWPressAtAP6Text8, ethNameEText}},
+                                 {ethNameRejuvenatorText, {ethNameOneAllyWPressAtAP6Text7, ethNameRText}},
+                                 {ethNameReviveText, {ethNameOneAllyWPressAtAP6Text6, ethNameRText}},
+                                 {ethNameReviveDXText, {ethNameOneAllyWPressAtAP6Text5, ethNameRText}},
+                                 {ethNameCureAllText, {ethNameOneAllyWPressAtAP6Text4, ethNameCText}},
+                                 {ethNameAntidoteText, {ethNameOneAllyWPressAtAP6Text3, ethNameAText}},
+                                 {ethNameNeuroStimText, {ethNameOneAllyWPressAtAP6Text2, ethNameNText}},
+                                 {ethNameBoosterPackText, {ethNameOneAllyBoost1Text, ethNameBText}},
+                                 {ethNameEscapePackText, {ethNameOneAllyEscapeFromBattleText, ethNameEText}},
+                                 {ethNameStimText, {ethNameOneAllyWPressAtAP6Format4, ethNameSText}},
+                                 {ethNameStimDXText, {ethNameOneAllyWPressAtAP6Format3, ethNameSText}},
+                                 {ethNameHemlockText, {ethNameOneAllyHP1Text, ethNameHText}},
+                                 {ethNameSpeedStimText, {ethNameOneAllyWPressAtAP6Format2, ethNameSText}},
+                                 {ethNameSpeedStimSXText, {ethNameOneAllyIncreasesSpeed50Format, ethNameSText}},
+                                 {ethNameDefenseShieldText, {ethNameOneAllyWPressAtAP6Text, ethNameDText}},
+                                 {ethNameSpeedStimDXText, {ethNameOneAllyWPressAtAP6Format, ethNameSText}},
+                                 {ethNameVeilText, {ethNameOneEnemyAllyWPressAtFormat, ethNameVText}},
+                                 {ethNameAntiVeilText, {ethNameOneEnemyAllyWPressAtFormat, ethNameAText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameBioSphereText, {ethNameAllAlliesSavePointsOnlyHPText, ethNameBText}},
+                                 {ethNameFrameRepairAText, {ethNameAGWSFHPRecoveryText2, ethNameFText}},
+                                 {ethNameFrameRepairZText, {ethNameAGWSFHPRecoveryText, ethNameFText}},
+                                 {ethNameScrapIronText, {ethNameBarterItemText, ethNameSText}},
+                                 {ethNameJunkedCircuitAText, {ethNameBarterItemText, ethNameJText}},
+                                 {ethNameSkillUpgradeText, {ethNameOneAllySkillLevel1Text, ethNameSText}},
+                                 {ethNameTechUpgradeAText, {ethNameOneAllyTPts10Text, ethNameTText}},
+                                 {ethNameTechUpgradeSText, {ethNameOneAllyTPts50Text, ethNameTText}},
+                                 {ethNameTechUpgradeZText, {ethNameOneAllyTPts100Text, ethNameTText}},
+                                 {ethNameEtherUpgradeAText, {ethNameOneAllyEPts10Text, ethNameEText}},
+                                 {ethNameEtherUpgradeSText, {ethNameOneAllyEPts50Text, ethNameEText}},
+                                 {ethNameEtherUpgradeZText, {ethNameOneAllyEPts100Text, ethNameEText}},
+                                 {ethNameSkillUpgradeAText, {ethNameOneAllySPts10Text, ethNameSText}},
+                                 {ethNameSkillUpgradeSText, {ethNameOneAllySPts50Text, ethNameSText}},
+                                 {ethNameSkillUpgradeZText, {ethNameOneAllySPts100Text, ethNameSText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameUnicornHornText, {ethNameBarterItemText, ethNameUText}},
+                                 {ethNameKoboldBladeText, {ethNameBarterItemText, ethNameKText}},
+                                 {ethNamePreciousStoneText, {ethNameBarterItemText, ethNamePText}},
+                                 {ethNameJunkedCircuitBText, {ethNameBarterItemText, ethNameJText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameGarnetText, {ethNameBarterItemText, ethNameGText}},
+                                 {ethNameSapphireText, {ethNameBarterItemText, ethNameSText}},
+                                 {ethNameRubyText, {ethNameBarterItemText, ethNameRText}},
+                                 {ethNameEmeraldText, {ethNameBarterItemText, ethNameEText}},
+                                 {ethNameDiamondText, {ethNameBarterItemText, ethNameDText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameReserveText, ethNameRText}}};
 
 static EthName sklNameTbl[67] = {
     {ethNameCRTCGuardText, {ethNamePreventsCriticalHitText, ethNameCText}},
@@ -1496,8 +1493,7 @@ static EthName sklNameTbl[67] = {
     {ethNameCBOnText, {ethNameAutoBoostWhenAttackedCounter10Text, ethNameCText}},
     {ethNameSearchEyesText, {ethNameDisplaysEnemyHPInformationText, ethNameSText}},
     {ethNameConfusionGuardText, {ethNamePreventsConfusionText, ethNameCText}},
-    {ethNameStopGuardText, {ethNamePreventsStopText, ethNameSText}}
-};
+    {ethNameStopGuardText, {ethNamePreventsStopText, ethNameSText}}};
 
 static EthName accNameTbl[180] = {
     {ethNameUniformText, {ethNameUniformForFemaleVectorEmployeesPhysText, ethNameUText}},
@@ -1679,8 +1675,7 @@ static EthName accNameTbl[180] = {
     {ethNameReserveText, {ethNameJpText, ethNameRText}},
     {ethNameReserveText, {ethNameJpText, ethNameRText}},
     {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}}
-};
+    {ethNameReserveText, {ethNameJpText, ethNameRText}}};
 
 static EthName wepNameTbl[114] = {
     {ethNameSpaceGlovesText, {ethNameChaosGlovesUsedWhenWorkingInText, ethNameSText}},
@@ -1796,8 +1791,7 @@ static EthName wepNameTbl[114] = {
     {ethNameDEFVXText, {ethNameAllAlliesEtherShieldDefensiveShieldText, ethNameDText}},
     {ethNameGLG76AGText, {ethNameSingleLinePierceWACTFederationText, ethNameGText}},
     {ethNameHGGAG5Text, {ethNameSingleLinePierceWACTFederationText, ethNameHText}},
-    {ethNameHMPAG5Text, {ethNameAllAirPierceFederationArmyHandText, ethNameHText}}
-};
+    {ethNameHMPAG5Text, {ethNameAllAirPierceFederationArmyHandText, ethNameHText}}};
 
 static EthName bltNameTbl[178] = {
     {ethNameBXS001VText, {ethNameShionTechAttackShockBladeSlowText, ethNameBText}},
@@ -1977,55 +1971,52 @@ static EthName bltNameTbl[178] = {
     {ethNameReserve7Text, {ethNameJpText, ethNameJpText}},
     {ethNameReserve8Text, {ethNameJpText, ethNameJpText}},
     {ethNameReserve9Text, {ethNameJpText, ethNameJpText}},
-    {ethNameReserve10Text, {ethNameJpText, ethNameJpText}}
-};
+    {ethNameReserve10Text, {ethNameJpText, ethNameJpText}}};
 
-static EthName nrmNameTbl[44] = {
-    {ethNameTornadoSlashText, {ethNameJpText, ethNameJpText}},
-    {ethNameArrowText, {ethNameJpText, ethNameJpText}},
-    {ethNameSeraphimRushText, {ethNameJpText, ethNameJpText}},
-    {ethNameElectroUpperText, {ethNameJpText, ethNameJpText}},
-    {ethNameAngelShotText, {ethNameJpText, ethNameJpText}},
-    {ethNameStarThrustText, {ethNameJpText, ethNameJpText}},
-    {ethNamePUNCHText, {ethNameJpText, ethNameJpText}},
-    {ethNameBLASTERText, {ethNameJpText, ethNameJpText}},
-    {ethNameSSAULTText, {ethNameJpText, ethNameJpText}},
-    {ethNameSWORDText, {ethNameJpText, ethNameJpText}},
-    {ethNameBLASTERText, {ethNameJpText, ethNameJpText}},
-    {ethNameNEEDLEText, {ethNameJpText, ethNameJpText}},
-    {ethNameKnuckleText, {ethNameJpText, ethNameJpText}},
-    {ethNameFirecrackerText, {ethNameJpText, ethNameJpText}},
-    {ethNamePowerKickText, {ethNameJpText, ethNameJpText}},
-    {ethNameStunShockText, {ethNameJpText, ethNameJpText}},
-    {ethNameCherryBombText, {ethNameJpText, ethNameJpText}},
-    {ethNameSpinKickText, {ethNameJpText, ethNameJpText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameHighKickText, {ethNameJpText, ethNameJpText}},
-    {ethNameLaserBladeText, {ethNameJpText, ethNameJpText}},
-    {ethNameJackKnifeText, {ethNameJpText, ethNameJpText}},
-    {ethNameIgnitionText, {ethNameJpText, ethNameJpText}},
-    {ethNameLaserSwingText, {ethNameJpText, ethNameJpText}},
-    {ethNameJackBladeText, {ethNameJpText, ethNameJpText}},
-    {ethNameStardustText, {ethNameJpText, ethNameJpText}},
-    {ethNameMelodyRayText, {ethNameJpText, ethNameJpText}},
-    {ethNameTwinStarsText, {ethNameJpText, ethNameJpText}},
-    {ethNameDreamWhirlText, {ethNameJpText, ethNameJpText}},
-    {ethNameFlowerStormText, {ethNameJpText, ethNameJpText}},
-    {ethNameCosmicFlipText, {ethNameJpText, ethNameJpText}},
-    {ethNameCrossShotText, {ethNameJpText, ethNameJpText}},
-    {ethNameSouthpawText, {ethNameJpText, ethNameJpText}},
-    {ethNameTrickShotText, {ethNameJpText, ethNameJpText}},
-    {ethNameCoinSnapText, {ethNameJpText, ethNameJpText}},
-    {ethNameCrossfireText, {ethNameJpText, ethNameJpText}},
-    {ethNameHipShotText, {ethNameJpText, ethNameJpText}},
-    {ethNameRifleShotText, {ethNameJpText, ethNameJpText}},
-    {ethNameRushText, {ethNameJpText, ethNameJpText}}
-};
+static EthName nrmNameTbl[44] = {{ethNameTornadoSlashText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameArrowText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameSeraphimRushText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameElectroUpperText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameAngelShotText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameStarThrustText, {ethNameJpText, ethNameJpText}},
+                                 {ethNamePUNCHText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameBLASTERText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameSSAULTText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameSWORDText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameBLASTERText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameNEEDLEText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameKnuckleText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameFirecrackerText, {ethNameJpText, ethNameJpText}},
+                                 {ethNamePowerKickText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameStunShockText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameCherryBombText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameSpinKickText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameReserveText, {ethNameJpText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameJpText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameJpText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameJpText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameJpText, ethNameRText}},
+                                 {ethNameReserveText, {ethNameJpText, ethNameRText}},
+                                 {ethNameHighKickText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameLaserBladeText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameJackKnifeText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameIgnitionText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameLaserSwingText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameJackBladeText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameStardustText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameMelodyRayText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameTwinStarsText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameDreamWhirlText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameFlowerStormText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameCosmicFlipText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameCrossShotText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameSouthpawText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameTrickShotText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameCoinSnapText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameCrossfireText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameHipShotText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameRifleShotText, {ethNameJpText, ethNameJpText}},
+                                 {ethNameRushText, {ethNameJpText, ethNameJpText}}};
 
 static EthName spcNameTbl[53] = {
     {ethNameAngelWingsText, {ethNameOneEnemyNearHitSpiritImpactText, ethNameAText}},
@@ -2080,118 +2071,111 @@ static EthName spcNameTbl[53] = {
     {ethNameLastSymphonyText, {ethNameOneEnemyLinePierceConcentratedHeavyText, ethNameLText}},
     {ethNameMysticNocturneText, {ethNameAllEnemiesAirSpiritAttackWithText, ethNameMText}},
     {ethNameAngelicRequiemText, {ethNameAllEnemiesAirPierceSnipeFromText, ethNameAText}},
-    {ethNameSoulRhapsodyText, {ethNameOneEnemyLineSpiritAGunText, ethNameSText}}
-};
+    {ethNameSoulRhapsodyText, {ethNameOneEnemyLineSpiritAGunText, ethNameSText}}};
 
 static const char *enemyNameTbl[154] = {
-    ethNameDebugsterText, ethNameGoblinText, ethNameManticoreText, ethNameSkyFishText, ethNameKoboldText, ethNameOgreText, ethNameTrollText, ethNameFairyText, ethNameLarvaDollText, ethNameLarvaFaceText, ethNameCerberusText, ethNameGelFishText, ethNameDemonText, ethNameHydraText, ethNameLizardmanText, ethNameUnicornText, ethNameWyrmText, ethNameBugbearText, ethNameBasiliskText, ethNameDelphyneText, ethNameAzazelText, ethNameArmarosText, ethNameBaraqijalText, ethNameDroneG1Text, ethNameDroneG2Text, ethNameDroneG3Text, ethNameGoblinText, ethNameManticoreText, ethNameSkyFishText, ethNameOudogogueText, ethNameAttackDroneText, ethNameGertzogFEText, ethNameFEMA003Text, ethNameFEMA004Text, ethNameMeldGarethText, ethNameFEMA006Text, ethNameCalxText, ethNameViveText, ethNameFERE003Text, ethNameDroneSPXText, ethNameDroneMText, ethNameDroneFText, ethNameFedSoldierText, ethNameFedSoldierText, ethNameDOMOAText, ethNameDOMOBText, ethNameCyberCrabText, ethNameShotCrabText, ethNameGardisM1Text, ethNameGardisF10Text, ethNameWorkDroidText, ethNameCaptoMortumText, ethNameGertzogUTText, ethNameUTMA010Text, ethNameKubelText, ethNameSchutzText, ethNameDinGarethText, ethNameUTMA014Text, ethNameUTRE001Text, ethNameByproduct103Text, ethNameByproduct145Text, ethNameByproduct172Text, ethNameAthra26SeriesText, ethNameUTRE006Text, ethNameMercurioText, ethNameZolfoText, ethNameMercurioText, ethNameZolfoText, ethNameAmbixText, ethNameIosysText, ethNameXanthosisText, ethNameUTICSoldierText, ethNameUTICSoldierText, ethNameDirlewangerText, ethNameUTICSoldierText, ethNameEinzatsText, ethNameUTICSoldierXText, ethNameAcePilotText, ethNameDOMOText, ethNameDOMOText, ethNameGardisF10Text, ethNameTrollText, ethNameAttackDroneText, ethNameDroneMText, ethNameDroneFText, ethNameMONS008Text, ethNameMONS009Text, ethNameMONS010Text, ethNameMONS011Text, ethNameMONS012Text, ethNameMONS013Text, ethNameMONS014Text, ethNameMONS015Text, ethNameMONS016Text, ethNameMONS017Text, ethNameMONS018Text, ethNameMONS019Text, ethNameMONS020Text, ethNameMONS021Text, ethNameMONS022Text, ethNameMONS023Text, ethNameMONS024Text, ethNameMONS025Text, ethNameMONS026Text, ethNameMONS027Text, ethNameMONS028Text, ethNameMONS029Text, ethNameMONS030Text, ethNameMONS031Text, ethNameMONS032Text, ethNameMONS033Text, ethNameMONS034Text, ethNameMONS035Text, ethNameMr100PointsText, ethNameMr1000PointsText, ethNameMr10000PointsText, ethNameMr100000PointsText, ethNameMr300000PointsText, ethNameCyclopsText, ethNameMinotaurText, ethNameGremlinText, ethNameGolemText, ethNameDOMOCarrierText, ethNameBOSS006Text, ethNameDroneGXText, ethNameBOSS008Text, ethNameSvarozicText, ethNamePerunText, ethNameStribogText, ethNameGargoyleText, ethNameTiamatText, ethNameEinRugelText, ethNameDragonText, ethNameGigasText, ethNameRianonSeText, ethNameProtoDoraText, ethNameDoppelwogelText, ethNameMargulisText, ethNameSimeonText, ethNameBOSS022Text, ethNameBOSS023Text, ethNameJaldabaothText, ethNameRatatoskText, ethNameSophiePeithosText, ethNameBOSS027Text, ethNameBOSS028Text, ethNameGreatJoeText, ethNameMintiaText, ethNameBOSS031Text, ethNameBOSS032Text, ethNameAlbedoText, ethNameGremlinText, ethNameGolemText, ethNameBOSS120Text
-};
+    ethNameDebugsterText,      ethNameGoblinText,         ethNameManticoreText,     ethNameSkyFishText,
+    ethNameKoboldText,         ethNameOgreText,           ethNameTrollText,         ethNameFairyText,
+    ethNameLarvaDollText,      ethNameLarvaFaceText,      ethNameCerberusText,      ethNameGelFishText,
+    ethNameDemonText,          ethNameHydraText,          ethNameLizardmanText,     ethNameUnicornText,
+    ethNameWyrmText,           ethNameBugbearText,        ethNameBasiliskText,      ethNameDelphyneText,
+    ethNameAzazelText,         ethNameArmarosText,        ethNameBaraqijalText,     ethNameDroneG1Text,
+    ethNameDroneG2Text,        ethNameDroneG3Text,        ethNameGoblinText,        ethNameManticoreText,
+    ethNameSkyFishText,        ethNameOudogogueText,      ethNameAttackDroneText,   ethNameGertzogFEText,
+    ethNameFEMA003Text,        ethNameFEMA004Text,        ethNameMeldGarethText,    ethNameFEMA006Text,
+    ethNameCalxText,           ethNameViveText,           ethNameFERE003Text,       ethNameDroneSPXText,
+    ethNameDroneMText,         ethNameDroneFText,         ethNameFedSoldierText,    ethNameFedSoldierText,
+    ethNameDOMOAText,          ethNameDOMOBText,          ethNameCyberCrabText,     ethNameShotCrabText,
+    ethNameGardisM1Text,       ethNameGardisF10Text,      ethNameWorkDroidText,     ethNameCaptoMortumText,
+    ethNameGertzogUTText,      ethNameUTMA010Text,        ethNameKubelText,         ethNameSchutzText,
+    ethNameDinGarethText,      ethNameUTMA014Text,        ethNameUTRE001Text,       ethNameByproduct103Text,
+    ethNameByproduct145Text,   ethNameByproduct172Text,   ethNameAthra26SeriesText, ethNameUTRE006Text,
+    ethNameMercurioText,       ethNameZolfoText,          ethNameMercurioText,      ethNameZolfoText,
+    ethNameAmbixText,          ethNameIosysText,          ethNameXanthosisText,     ethNameUTICSoldierText,
+    ethNameUTICSoldierText,    ethNameDirlewangerText,    ethNameUTICSoldierText,   ethNameEinzatsText,
+    ethNameUTICSoldierXText,   ethNameAcePilotText,       ethNameDOMOText,          ethNameDOMOText,
+    ethNameGardisF10Text,      ethNameTrollText,          ethNameAttackDroneText,   ethNameDroneMText,
+    ethNameDroneFText,         ethNameMONS008Text,        ethNameMONS009Text,       ethNameMONS010Text,
+    ethNameMONS011Text,        ethNameMONS012Text,        ethNameMONS013Text,       ethNameMONS014Text,
+    ethNameMONS015Text,        ethNameMONS016Text,        ethNameMONS017Text,       ethNameMONS018Text,
+    ethNameMONS019Text,        ethNameMONS020Text,        ethNameMONS021Text,       ethNameMONS022Text,
+    ethNameMONS023Text,        ethNameMONS024Text,        ethNameMONS025Text,       ethNameMONS026Text,
+    ethNameMONS027Text,        ethNameMONS028Text,        ethNameMONS029Text,       ethNameMONS030Text,
+    ethNameMONS031Text,        ethNameMONS032Text,        ethNameMONS033Text,       ethNameMONS034Text,
+    ethNameMONS035Text,        ethNameMr100PointsText,    ethNameMr1000PointsText,  ethNameMr10000PointsText,
+    ethNameMr100000PointsText, ethNameMr300000PointsText, ethNameCyclopsText,       ethNameMinotaurText,
+    ethNameGremlinText,        ethNameGolemText,          ethNameDOMOCarrierText,   ethNameBOSS006Text,
+    ethNameDroneGXText,        ethNameBOSS008Text,        ethNameSvarozicText,      ethNamePerunText,
+    ethNameStribogText,        ethNameGargoyleText,       ethNameTiamatText,        ethNameEinRugelText,
+    ethNameDragonText,         ethNameGigasText,          ethNameRianonSeText,      ethNameProtoDoraText,
+    ethNameDoppelwogelText,    ethNameMargulisText,       ethNameSimeonText,        ethNameBOSS022Text,
+    ethNameBOSS023Text,        ethNameJaldabaothText,     ethNameRatatoskText,      ethNameSophiePeithosText,
+    ethNameBOSS027Text,        ethNameBOSS028Text,        ethNameGreatJoeText,      ethNameMintiaText,
+    ethNameBOSS031Text,        ethNameBOSS032Text,        ethNameAlbedoText,        ethNameGremlinText,
+    ethNameGolemText,          ethNameBOSS120Text};
 
-static const char **statNameTbl[8] = {
-    ba, ma, bb, mb, aa1, aa2, ab, 0
-};
+static const char **statNameTbl[8] = {ba, ma, bb, mb, aa1, aa2, ab, 0};
 
 static const char *playerNameTbl[PLAYER_NAME_COUNT] = {
-    ethNameChaosText, ethNameKOSMOSText, ethNameShionText, ethNameJpText, ethNameZiggurat8Text, ethNameMOMOText, ethNameJrText, ethNameJpText, ethNameJpText, ethNameVirgilText, ethNameMaryText, ethNameJpText, ethNameJpText, ethNameJpText, ethNameJpText, ethNameJpText, ethNameVX01Text, ethNameVX02Text, ethNameVX03Text, ethNameVX04Text, ethNameVX05Text, ethNameVX06Text, ethNameAG01Text, ethNameAG02Text, ethNameAG03Text, ethNameAG04Text, ethNameAG05Text, ethNameAG06Text, ethNameBunnieText, ethNameJpText, ethNameJpText, ethNameJpText
-};
+    ethNameChaosText, ethNameKOSMOSText, ethNameShionText, ethNameJpText,     ethNameZiggurat8Text, ethNameMOMOText,
+    ethNameJrText,    ethNameJpText,     ethNameJpText,    ethNameVirgilText, ethNameMaryText,      ethNameJpText,
+    ethNameJpText,    ethNameJpText,     ethNameJpText,    ethNameJpText,     ethNameVX01Text,      ethNameVX02Text,
+    ethNameVX03Text,  ethNameVX04Text,   ethNameVX05Text,  ethNameVX06Text,   ethNameAG01Text,      ethNameAG02Text,
+    ethNameAG03Text,  ethNameAG04Text,   ethNameAG05Text,  ethNameAG06Text,   ethNameBunnieText,    ethNameJpText,
+    ethNameJpText,    ethNameJpText};
 
 static const char *ziggyName = ethNameZiggyText;
 
 static EthName engNameTbl[40] = {
-    {ethNameVX01G01Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01G02Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01G03Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01G04Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01G04Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01G05Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01G06Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX02G03Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02G04Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02G04Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02G05Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02G06Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX06G04Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameVX06G04Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameVX06G05Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameVX06G06Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameAGO2G02Text, {ethNameAG02Text, ethNameAText}},
-    {ethNameAG02G03Text, {ethNameAG02Text, ethNameAText}},
-    {ethNameAG02G04Text, {ethNameAG02Text, ethNameAText}},
-    {ethNameAG02G04Text, {ethNameAG02Text, ethNameAText}},
-    {ethNameAG02G05Text, {ethNameAG02Text, ethNameAText}},
-    {ethNameAG02G06Text, {ethNameAG02Text, ethNameAText}},
-    {ethNameAG04G05Text, {ethNameAG04Text, ethNameAText}},
-    {ethNameAG04G06Text, {ethNameAG04Text, ethNameAText}},
-    {ethNameAG05G06Text, {ethNameAG05Text, ethNameAText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}}
-};
+    {ethNameVX01G01Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX01G02Text, {ethNameVX10000Text, ethNameVText}},
+    {ethNameVX01G03Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX01G04Text, {ethNameVX10000Text, ethNameVText}},
+    {ethNameVX01G04Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX01G05Text, {ethNameVX10000Text, ethNameVText}},
+    {ethNameVX01G06Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX02G03Text, {ethNameVX7000Text, ethNameVText}},
+    {ethNameVX02G04Text, {ethNameVX7000Text, ethNameVText}},  {ethNameVX02G04Text, {ethNameVX7000Text, ethNameVText}},
+    {ethNameVX02G05Text, {ethNameVX7000Text, ethNameVText}},  {ethNameVX02G06Text, {ethNameVX7000Text, ethNameVText}},
+    {ethNameVX06G04Text, {ethNameVX4000Text, ethNameVText}},  {ethNameVX06G04Text, {ethNameVX4000Text, ethNameVText}},
+    {ethNameVX06G05Text, {ethNameVX4000Text, ethNameVText}},  {ethNameVX06G06Text, {ethNameVX4000Text, ethNameVText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameAGO2G02Text, {ethNameAG02Text, ethNameAText}},
+    {ethNameAG02G03Text, {ethNameAG02Text, ethNameAText}},    {ethNameAG02G04Text, {ethNameAG02Text, ethNameAText}},
+    {ethNameAG02G04Text, {ethNameAG02Text, ethNameAText}},    {ethNameAG02G05Text, {ethNameAG02Text, ethNameAText}},
+    {ethNameAG02G06Text, {ethNameAG02Text, ethNameAText}},    {ethNameAG04G05Text, {ethNameAG04Text, ethNameAText}},
+    {ethNameAG04G06Text, {ethNameAG04Text, ethNameAText}},    {ethNameAG05G06Text, {ethNameAG05Text, ethNameAText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}}};
 
 static EthName frmNameTbl[40] = {
-    {ethNameVX01F01Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01F02Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01F03Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01F04Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01F04Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01F05Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX01F06Text, {ethNameVX10000Text, ethNameVText}},
-    {ethNameVX02F03Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02F04Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02F04Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02F05Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX02F06Text, {ethNameVX7000Text, ethNameVText}},
-    {ethNameVX06F04Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameVX06F04Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameVX06F05Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameVX06F06Text, {ethNameVX4000Text, ethNameVText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameAG02F02Text, {ethNameAG02Text, ethNameVText}},
-    {ethNameAG02F03Text, {ethNameAG02Text, ethNameVText}},
-    {ethNameAG02F04Text, {ethNameAG02Text, ethNameVText}},
-    {ethNameAG02F04Text, {ethNameAG02Text, ethNameVText}},
-    {ethNameAG02F05Text, {ethNameAG02Text, ethNameVText}},
-    {ethNameAG02F06Text, {ethNameAG02Text, ethNameVText}},
-    {ethNameAG04F05Text, {ethNameAG04Text, ethNameVText}},
-    {ethNameAG04F06Text, {ethNameAG04Text, ethNameVText}},
-    {ethNameAG05F06Text, {ethNameAG05Text, ethNameVText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}},
-    {ethNameReserveText, {ethNameJpText, ethNameRText}}
-};
-
+    {ethNameVX01F01Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX01F02Text, {ethNameVX10000Text, ethNameVText}},
+    {ethNameVX01F03Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX01F04Text, {ethNameVX10000Text, ethNameVText}},
+    {ethNameVX01F04Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX01F05Text, {ethNameVX10000Text, ethNameVText}},
+    {ethNameVX01F06Text, {ethNameVX10000Text, ethNameVText}}, {ethNameVX02F03Text, {ethNameVX7000Text, ethNameVText}},
+    {ethNameVX02F04Text, {ethNameVX7000Text, ethNameVText}},  {ethNameVX02F04Text, {ethNameVX7000Text, ethNameVText}},
+    {ethNameVX02F05Text, {ethNameVX7000Text, ethNameVText}},  {ethNameVX02F06Text, {ethNameVX7000Text, ethNameVText}},
+    {ethNameVX06F04Text, {ethNameVX4000Text, ethNameVText}},  {ethNameVX06F04Text, {ethNameVX4000Text, ethNameVText}},
+    {ethNameVX06F05Text, {ethNameVX4000Text, ethNameVText}},  {ethNameVX06F06Text, {ethNameVX4000Text, ethNameVText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameAG02F02Text, {ethNameAG02Text, ethNameVText}},
+    {ethNameAG02F03Text, {ethNameAG02Text, ethNameVText}},    {ethNameAG02F04Text, {ethNameAG02Text, ethNameVText}},
+    {ethNameAG02F04Text, {ethNameAG02Text, ethNameVText}},    {ethNameAG02F05Text, {ethNameAG02Text, ethNameVText}},
+    {ethNameAG02F06Text, {ethNameAG02Text, ethNameVText}},    {ethNameAG04F05Text, {ethNameAG04Text, ethNameVText}},
+    {ethNameAG04F06Text, {ethNameAG04Text, ethNameVText}},    {ethNameAG05F06Text, {ethNameAG05Text, ethNameVText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}},
+    {ethNameReserveText, {ethNameJpText, ethNameRText}},      {ethNameReserveText, {ethNameJpText, ethNameRText}}};
 
 /*
  * Returns the address of the name pointer for a 1-based ethId in ethNameTbl,
  * or 0 after printing an error when ethId <= 0.
  */
-const char **dataEthNameGet(int ethId)
-{
-    if (ethId <= 0)
-    {
+const char **dataEthNameGet(int ethId) {
+    if (ethId <= 0) {
         printf(ethNameDataEthnameGetErrText, ethId);
         return 0;
     }
@@ -2204,10 +2188,8 @@ const char ethNameDataItmNameGetErrText[] = "** dataItmNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in itmNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataItmNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataItmNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataItmNameGetErrText, index);
         return 0;
     }
@@ -2220,10 +2202,8 @@ const char ethNameDataSklNameGetErrText[] = "** dataSklNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in sklNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataSklNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataSklNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataSklNameGetErrText, index);
         return 0;
     }
@@ -2236,10 +2216,8 @@ const char ethNameDataAccNameGetErrText[] = "** dataAccNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in accNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataAccNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataAccNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataAccNameGetErrText, index);
         return 0;
     }
@@ -2252,10 +2230,8 @@ const char ethNameDataWepNameGetErrText[] = "** dataWepNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in wepNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataWepNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataWepNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataWepNameGetErrText, index);
         return 0;
     }
@@ -2268,10 +2244,8 @@ const char ethNameDataBltNameGetErrText[] = "** dataBltNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in bltNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataBltNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataBltNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataBltNameGetErrText, index);
         return 0;
     }
@@ -2284,10 +2258,8 @@ const char ethNameDataNrmNameGetErrText[] = "** dataNrmNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in nrmNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataNrmNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataNrmNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataNrmNameGetErrText, index);
         return 0;
     }
@@ -2300,10 +2272,8 @@ const char ethNameDataSpcNameGetErrText[] = "** dataSpcNameGet: err %d\n";
  * message when index <= 0. Special ids continue after the normal item ids
  * (nrmNameTbl), so the table index is (index - SPC_NAME_FIRST_ID).
  */
-const char **dataSpcNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataSpcNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataSpcNameGetErrText, index);
         return 0;
     }
@@ -2316,10 +2286,8 @@ const char ethNameDataEnemyNameGetErrText[] = "** dataEnemyNameGet: err %d\n";
  * one pointer per enemy id, starting at ENEMY_NAME_FIRST_ID; ids below it print
  * an error and return 0.
  */
-const char **dataEnemyNameGet(int index)
-{
-    if (index < ENEMY_NAME_FIRST_ID)
-    {
+const char **dataEnemyNameGet(int index) {
+    if (index < ENEMY_NAME_FIRST_ID) {
         printf(ethNameDataEnemyNameGetErrText, index);
         return 0;
     }
@@ -2331,13 +2299,11 @@ const char **dataEnemyNameGet(int index)
  * is 9 or more. The bound is 9 although statNameTbl has eight entries, so
  * statType 8 reads one entry past the end, as the original does (kept as is).
  */
-const char **dataStatNameGet(int statType, int index)
-{
+const char **dataStatNameGet(int statType, int index) {
     const char **name;
 
     name = 0;
-    if (statType < 9)
-    {
+    if (statType < 9) {
         name = statNameTbl[statType] + index;
     }
     return name;
@@ -2350,20 +2316,16 @@ const char ethNameDataPlayerNameGetErrText[] = "** dataPlayerNameGet: err %d\n";
  * message when id is above PLAYER_NAME_COUNT. Ziggurat 8 returns &ziggyName
  * instead once the scenario number reaches ZIGGURAT8_NAME_SCENARIO_FIRST.
  */
-const char **dataPlayerNameGet(int id)
-{
+const char **dataPlayerNameGet(int id) {
     int no;
 
-    if (id > PLAYER_NAME_COUNT)
-    {
+    if (id > PLAYER_NAME_COUNT) {
         printf(ethNameDataPlayerNameGetErrText, id);
         return 0;
     }
-    if (id == PLAYER_ID_ZIGGURAT8)
-    {
+    if (id == PLAYER_ID_ZIGGURAT8) {
         no = MenuScenarioNoGet();
-        if (no >= ZIGGURAT8_NAME_SCENARIO_FIRST)
-        {
+        if (no >= ZIGGURAT8_NAME_SCENARIO_FIRST) {
             return &ziggyName;
         }
     }
@@ -2376,10 +2338,8 @@ const char ethNameDataEngNameGetErrText[] = "** dataEngNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in engNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataEngNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataEngNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataEngNameGetErrText, index);
         return 0;
     }
@@ -2392,29 +2352,43 @@ const char ethNameDataFrmNameGetErrText[40] = "** dataFrmNameGet: err %d\n";
  * Returns the address of the name pointer for a 1-based index in frmNameTbl,
  * or 0 after printing an error when index <= 0.
  */
-const char **dataFrmNameGet(int index)
-{
-    if (index <= 0)
-    {
+const char **dataFrmNameGet(int index) {
+    if (index <= 0) {
         printf(ethNameDataFrmNameGetErrText, index);
         return 0;
     }
     return &frmNameTbl[index - 1].name;
 }
 
-static const char * ba[14] = { ethNameStopText, ethNameSlowText, ethNamePoisonText, ethNameDexterityDownText, ethNameEvadeDownText, ethNamePhysAtkDownText, ethNamePhysDefDownText, ethNameAPHalfText, ethNameEtherBombText, ethNameReverseText, ethNameHPHalfText, ethNameAttackDisabledText, ethNameAttackDisabledText, ethNameAttackDisabledText };
+static const char *ba[14] = {ethNameStopText,           ethNameSlowText,          ethNamePoisonText,
+                             ethNameDexterityDownText,  ethNameEvadeDownText,     ethNamePhysAtkDownText,
+                             ethNamePhysDefDownText,    ethNameAPHalfText,        ethNameEtherBombText,
+                             ethNameReverseText,        ethNameHPHalfText,        ethNameAttackDisabledText,
+                             ethNameAttackDisabledText, ethNameAttackDisabledText};
 
-static const char * ma[11] = { ethNameConfusionText, ethNameSleepText, ethNameLostText, ethNameEtherAtkDownText, ethNameAttackPoisonText, ethNameCurseText, ethNameEPHalfText, ethNameEtherPoisonText, ethNameEPOverconsumptionText, ethNameSTDoubleText, ethNameBlockBoostText };
+static const char *ma[11] = {ethNameConfusionText,    ethNameSleepText,        ethNameLostText,
+                             ethNameEtherAtkDownText, ethNameAttackPoisonText, ethNameCurseText,
+                             ethNameEPHalfText,       ethNameEtherPoisonText,  ethNameEPOverconsumptionText,
+                             ethNameSTDoubleText,     ethNameBlockBoostText};
 
-static const char * bb[12] = { ethNameAutoReviveText, ethNameSTLockText, ethNamePhysAtkUpText, ethNamePhysDefUpText, ethNameFocusPhysAtkText, ethNameFocusPhysDefText, ethNameSpeed25Text2, ethNameSpeed50Text, ethNameDexterityUpText, ethNameEvadeUpText, ethNameAPMAXText, ethNameSafetyText };
+static const char *bb[12] = {ethNameAutoReviveText, ethNameSTLockText,       ethNamePhysAtkUpText,
+                             ethNamePhysDefUpText,  ethNameFocusPhysAtkText, ethNameFocusPhysDefText,
+                             ethNameSpeed25Text2,   ethNameSpeed50Text,      ethNameDexterityUpText,
+                             ethNameEvadeUpText,    ethNameAPMAXText,        ethNameSafetyText};
 
-static const char * mb[8] = { ethNameChivalryText, ethNameMOMOGuardText, ethNameRecoveryX2Text, ethNameEPX2Text, ethNameFocusEtherAtkText, ethNameFocusEtherDefText, ethNameVeilText, ethNameAntiVeilText };
+static const char *mb[8] = {ethNameChivalryText, ethNameMOMOGuardText,     ethNameRecoveryX2Text,
+                            ethNameEPX2Text,     ethNameFocusEtherAtkText, ethNameFocusEtherDefText,
+                            ethNameVeilText,     ethNameAntiVeilText};
 
-static const char * aa1[13] = { ethNameEngineStopText, ethNamePowerLossText, ethNameSlowText, ethNameArmorFailureText, ethNameDexterityDownText, ethNameEvadeDownText, ethNameEtherCrashText, ethNameWearText, ethNameAPHalfText, ethNameCRTCMarkText, ethNameAttackDisabledText, ethNameAttackDisabledText, ethNameAttackDisabledText };
+static const char *aa1[13] = {ethNameEngineStopText,    ethNamePowerLossText,      ethNameSlowText,
+                              ethNameArmorFailureText,  ethNameDexterityDownText,  ethNameEvadeDownText,
+                              ethNameEtherCrashText,    ethNameWearText,           ethNameAPHalfText,
+                              ethNameCRTCMarkText,      ethNameAttackDisabledText, ethNameAttackDisabledText,
+                              ethNameAttackDisabledText};
 
-static const char * aa2[3] = { ethNamePilotKOText, ethNamePilotSleepText, ethNamePilotConfusionText };
+static const char *aa2[3] = {ethNamePilotKOText, ethNamePilotSleepText, ethNamePilotConfusionText};
 
-static const char * ab[4] = { ethNameSpeed25Text2, ethNameSpeed50Text, ethNameAPMAXText, ethNameEtherShieldText };
+static const char *ab[4] = {ethNameSpeed25Text2, ethNameSpeed50Text, ethNameAPMAXText, ethNameEtherShieldText};
 
 const char ethNameSelfIncreaseSpeed50Format[24] = "Self\nIncrease Speed 50%";
 
@@ -2608,7 +2582,8 @@ const char ethNameSelfEtherAtkDamageAndCostText[40] = "Self\nEther Atk damage an
 
 const char ethNameEtherLimitText[16] = "Ether Limit";
 
-const char ethNameOneEnemyOccasionallyInstantKOHPText[72] = "One enemy/Occasionally \"Instant KO\"\nHP/4 damage on B & G enemies";
+const char ethNameOneEnemyOccasionallyInstantKOHPText[72] =
+    "One enemy/Occasionally \"Instant KO\"\nHP/4 damage on B & G enemies";
 
 const char ethNameGateText[8] = "Gate";
 
@@ -2630,7 +2605,8 @@ const char ethNameModeA7Text[8] = "Mode A7";
 
 const char ethNameEText[8] = "E";
 
-const char ethNameAllEnemiesSlash1xPerBattleText[72] = "All enemies/Slash/1x per battle\nUltimate attack using combined form";
+const char ethNameAllEnemiesSlash1xPerBattleText[72] =
+    "All enemies/Slash/1x per battle\nUltimate attack using combined form";
 
 const char ethNameErdeKaiserText[16] = "Erde Kaiser";
 
@@ -2852,11 +2828,13 @@ const char ethNameOneAllyWPressAtAP6Text4[48] = "One ally/W (Press \242\244 at A
 
 const char ethNameCureAllText[16] = "Cure-All";
 
-const char ethNameOneAllyWPressAtAP6Text5[72] = "One ally/W (Press \242\244 at AP6) \nRevives a KO'd ally & HP recovery/Max";
+const char ethNameOneAllyWPressAtAP6Text5[72] =
+    "One ally/W (Press \242\244 at AP6) \nRevives a KO'd ally & HP recovery/Max";
 
 const char ethNameReviveDXText[16] = "Revive DX";
 
-const char ethNameOneAllyWPressAtAP6Text6[72] = "One ally/W (Press \242\244 at AP6) \nRevives a KO'd ally & HP recovery/Low";
+const char ethNameOneAllyWPressAtAP6Text6[72] =
+    "One ally/W (Press \242\244 at AP6) \nRevives a KO'd ally & HP recovery/Low";
 
 const char ethNameReviveText[8] = "Revive";
 
@@ -2928,23 +2906,28 @@ const char ethNamePhysDef42xEffectWhenText[56] = "Phys Def +4\n2x effect when co
 
 const char ethNamePDEF4Text[8] = "PDEF+4";
 
-const char ethNameReducesSlshPrceTypeDamage20Format[80] = "Reduces Slsh/Prce-type damage 20%\n2x effect when combined with an accessory";
+const char ethNameReducesSlshPrceTypeDamage20Format[80] =
+    "Reduces Slsh/Prce-type damage 20%\n2x effect when combined with an accessory";
 
 const char ethNameSword20Text[16] = "Sword-20";
 
-const char ethNameReducesBTypeDamage202xFormat[72] = "Reduces B-type damage 20%\n2x effect when combined with an accessory";
+const char ethNameReducesBTypeDamage202xFormat[72] =
+    "Reduces B-type damage 20%\n2x effect when combined with an accessory";
 
 const char ethNameBeam20Text[8] = "Beam-20";
 
-const char ethNameReducesITypeDamage202xFormat[72] = "Reduces I-type damage 20%\n2x effect when combined with an accessory";
+const char ethNameReducesITypeDamage202xFormat[72] =
+    "Reduces I-type damage 20%\n2x effect when combined with an accessory";
 
 const char ethNameIce20Text[8] = "Ice-20";
 
-const char ethNameReducesLTypeDamage202xFormat[72] = "Reduces L-type damage 20%\n2x effect when combined with an accessory";
+const char ethNameReducesLTypeDamage202xFormat[72] =
+    "Reduces L-type damage 20%\n2x effect when combined with an accessory";
 
 const char ethNameLightning20Text[16] = "Lightning-20";
 
-const char ethNameReducesFTypeDamage202xFormat[72] = "Reduces F-type damage 20%\n2x effect when combined with an accessory";
+const char ethNameReducesFTypeDamage202xFormat[72] =
+    "Reduces F-type damage 20%\n2x effect when combined with an accessory";
 
 const char ethNameFire20Text[8] = "Fire-20";
 
@@ -2956,19 +2939,23 @@ const char ethNameStrIncreasesAsHPDecreasesText[32] = "Str increases as HP decre
 
 const char ethNameHPStrongText[16] = "HP Strong";
 
-const char ethNameIncreaseSPtsEarned252xFormat[72] = "Increase S.Pts earned 25%\n2x effect when combined with an accessory";
+const char ethNameIncreaseSPtsEarned252xFormat[72] =
+    "Increase S.Pts earned 25%\n2x effect when combined with an accessory";
 
 const char ethNameSkillP25Text[16] = "Skill P+25";
 
-const char ethNameIncreasesEPtsEarned252xFormat[72] = "Increases E.Pts earned 25%\n2x effect when combined with an accessory";
+const char ethNameIncreasesEPtsEarned252xFormat[72] =
+    "Increases E.Pts earned 25%\n2x effect when combined with an accessory";
 
 const char ethNameEtherP25Text[16] = "Ether P+25";
 
-const char ethNameIncreasesTPtsEarned252xFormat[72] = "Increases T.Pts earned 25%\n2x effect when combined with an accessory";
+const char ethNameIncreasesTPtsEarned252xFormat[72] =
+    "Increases T.Pts earned 25%\n2x effect when combined with an accessory";
 
 const char ethNameTechP25Text[16] = "Tech P+25";
 
-const char ethNameIncreasesExperiencePoints252xEffectFormat[80] = "Increases experience points 25%\n2x effect when combined with an accessory";
+const char ethNameIncreasesExperiencePoints252xEffectFormat[80] =
+    "Increases experience points 25%\n2x effect when combined with an accessory";
 
 const char ethNameExperienceP25Text[16] = "Experience P+25";
 
@@ -2982,7 +2969,8 @@ const char ethNameTechAttackAEText[16] = "Tech Attack AE";
 
 const char ethNameWText[8] = "W";
 
-const char ethName2xTechAttackPossibleText[40] = "\242\242\241\373\241\373, \242\244\241\373\241\373 2x Tech Attack possible";
+const char ethName2xTechAttackPossibleText[40] =
+    "\242\242\241\373\241\373, \242\244\241\373\241\373 2x Tech Attack possible";
 
 const char ethNameWSpecialText[16] = "W Special";
 
@@ -2994,31 +2982,38 @@ const char ethNameEachTurnAP1CharacterOnlyText[40] = "Each turn AP +1\n (Charact
 
 const char ethNameAP1Text[8] = "AP+1";
 
-const char ethNameIncreasesRareItemAcquisitionRate30Format[88] = "Increases rare item acquisition rate 30%\n2x effect when combined with an accessory";
+const char ethNameIncreasesRareItemAcquisitionRate30Format[88] =
+    "Increases rare item acquisition rate 30%\n2x effect when combined with an accessory";
 
 const char ethNameRare30Text[8] = "Rare+30";
 
-const char ethNameIncreasesRareItemAcquisitionRate10Format[88] = "Increases rare item acquisition rate 10%\n2x effect when combined with an accessory";
+const char ethNameIncreasesRareItemAcquisitionRate10Format[88] =
+    "Increases rare item acquisition rate 10%\n2x effect when combined with an accessory";
 
 const char ethNameRare10Text[8] = "Rare+10";
 
-const char ethNameIncreasesMaxEP152xEffectFormat[64] = "Increases Max EP 15%\n2x effect when combined with an accessory";
+const char ethNameIncreasesMaxEP152xEffectFormat[64] =
+    "Increases Max EP 15%\n2x effect when combined with an accessory";
 
 const char ethNameEPMAX15Text[16] = "EPMAX+15";
 
-const char ethNameIncreasesMaxHP152xEffectFormat[64] = "Increases Max HP 15%\n2x effect when combined with an accessory";
+const char ethNameIncreasesMaxHP152xEffectFormat[64] =
+    "Increases Max HP 15%\n2x effect when combined with an accessory";
 
 const char ethNameHPMAX15Text[16] = "HPMAX+15";
 
-const char ethNameReducesDamage102xEffectWhenFormat[64] = "Reduces damage 10%\n2x effect when combined with an accessory";
+const char ethNameReducesDamage102xEffectWhenFormat[64] =
+    "Reduces damage 10%\n2x effect when combined with an accessory";
 
 const char ethNameDamage10Text[16] = "Damage-10";
 
-const char ethNameIncreasesCounterRate102xEffectFormat[72] = "Increases counter rate 10%\n2x effect when combined with an accessory";
+const char ethNameIncreasesCounterRate102xEffectFormat[72] =
+    "Increases counter rate 10%\n2x effect when combined with an accessory";
 
 const char ethNameCounter10Text[16] = "Counter+10";
 
-const char ethNameIncreasesCriticalHitRate52xFormat[80] = "Increases Critical Hit rate 5%\n2x effect when combined with an accessory";
+const char ethNameIncreasesCriticalHitRate52xFormat[80] =
+    "Increases Critical Hit rate 5%\n2x effect when combined with an accessory";
 
 const char ethNameCRTC5Text[8] = "CRTC+5";
 
@@ -3070,7 +3065,8 @@ const char ethNameEPConsumption12Text[24] = "EP consumption 1/2";
 
 const char ethNameEPHalfText[8] = "EP Half";
 
-const char ethNameIncreasesSpeed252xEffectWhenFormat[64] = "Increases speed 25%\n2x effect when combined with an accessory";
+const char ethNameIncreasesSpeed252xEffectWhenFormat[64] =
+    "Increases speed 25%\n2x effect when combined with an accessory";
 
 const char ethNameSpeed25Text[16] = "Speed +25";
 
@@ -3078,7 +3074,8 @@ const char ethNamePreventsEPDamageText[24] = "Prevents EP damage";
 
 const char ethNameEPGuardText[16] = "EP Guard";
 
-const char ethNamePreventsAllStatusAbnormalitiesSupportEffectsText[56] = "Prevents all status abnormalities & support effects";
+const char ethNamePreventsAllStatusAbnormalitiesSupportEffectsText[56] =
+    "Prevents all status abnormalities & support effects";
 
 const char ethNameAllGuardText[16] = "All Guard";
 
@@ -3500,7 +3497,8 @@ const char ethNameIncreasesSPtsEarned25PhysFormat[40] = "Increases S.Pts earned 
 
 const char ethNameCraftApronText[16] = "Craft Apron";
 
-const char ethNamePreventsAllStatusEffectsAbnormalitiesPhysText[56] = "Prevents all status effects/abnormalities\nPhys Def +36";
+const char ethNamePreventsAllStatusEffectsAbnormalitiesPhysText[56] =
+    "Prevents all status effects/abnormalities\nPhys Def +36";
 
 const char ethNameShieldArmorText[16] = "Shield Armor";
 
@@ -3524,7 +3522,8 @@ const char ethNameCyborgArmorUnitPhysDef3Text[32] = "Cyborg Armor Unit\nPhys Def
 
 const char ethNameVOLG10Text[8] = "VOLG10";
 
-const char ethNameClothingMadeForAdventureEnthusiastsPhysText[56] = "Clothing made for adventure enthusiasts\nPhys Def +12";
+const char ethNameClothingMadeForAdventureEnthusiastsPhysText[56] =
+    "Clothing made for adventure enthusiasts\nPhys Def +12";
 
 const char ethNameSurvivalWearText[16] = "Survival Wear";
 
@@ -3558,7 +3557,8 @@ const char ethNameTheLatestTopOfTheLineText[56] = "The latest top-of-the-line co
 
 const char ethNameTechtronClothesText[24] = "Techtron Clothes";
 
-const char ethNameReinforcedClothingThatGeneratesADefensiveText[72] = "Reinforced clothing that generates a defensive force-field\nPhys Def +30";
+const char ethNameReinforcedClothingThatGeneratesADefensiveText[72] =
+    "Reinforced clothing that generates a defensive force-field\nPhys Def +30";
 
 const char ethNameRubySuitText[16] = "Ruby Suit";
 
@@ -3570,11 +3570,13 @@ const char ethNameHasPDEF4SkillPhysDefText[32] = "Has \"PDEF+4\" skill\nPhys Def
 
 const char ethNameNeoArmorText2[16] = "Neo Armor \246\301";
 
-const char ethNameReinforcedClothingMadeForBattlesInText[64] = "Reinforced clothing made for battles in the arctic\nPhys Def +24";
+const char ethNameReinforcedClothingMadeForBattlesInText[64] =
+    "Reinforced clothing made for battles in the arctic\nPhys Def +24";
 
 const char ethNameBattleGearText[16] = "Battle Gear";
 
-const char ethNameReinforcedClothingThatAutoAdjustsToText[80] = "Reinforced clothing that auto-adjusts to people's body shape\nPhys Def +18";
+const char ethNameReinforcedClothingThatAutoAdjustsToText[80] =
+    "Reinforced clothing that auto-adjusts to people's body shape\nPhys Def +18";
 
 const char ethNameStylishArmorText[16] = "Stylish Armor";
 
@@ -3582,7 +3584,8 @@ const char ethNameClothingWovenOutOfHighStrengthText[56] = "Clothing woven out o
 
 const char ethNameFiberSuitText[16] = "Fiber Suit";
 
-const char ethNameClothingWovenWithSpecialAlloyThreadsText[56] = "Clothing woven with special alloy threads\nPhys Def +8";
+const char ethNameClothingWovenWithSpecialAlloyThreadsText[56] =
+    "Clothing woven with special alloy threads\nPhys Def +8";
 
 const char ethNameMetalWearText[16] = "Metal Wear";
 
@@ -3592,7 +3595,8 @@ const char ethNameUniformText[8] = "Uniform";
 
 const char ethNameAllAirPierceFederationArmyHandText[48] = "All/Air/Pierce\nFederation Army hand missile pod";
 
-const char ethNameAllAlliesEtherShieldDefensiveShieldText[64] = "All Allies/Ether Shield\nDefensive shield manufactured by Vector";
+const char ethNameAllAlliesEtherShieldDefensiveShieldText[64] =
+    "All Allies/Ether Shield\nDefensive shield manufactured by Vector";
 
 const char ethNameDEFVXText[8] = "DEF-VX";
 
@@ -3600,7 +3604,8 @@ const char ethNameAllAirBeamEA300LanceManufacturedFormat[56] = "All/Air/Beam EA3
 
 const char ethNameLWVX2Text[8] = "LW-VX2";
 
-const char ethNameSingleNearSlashWACTElectroText[64] = "Single/Near/Slash/W-ACT\nElectro shooter manufactured by Vector";
+const char ethNameSingleNearSlashWACTElectroText[64] =
+    "Single/Near/Slash/W-ACT\nElectro shooter manufactured by Vector";
 
 const char ethNameERVXText[8] = "ER-VX";
 
@@ -3620,7 +3625,8 @@ const char ethNameAllAirBeamEA250FederationArmyFormat[48] = "All/Air/Beam EA250%
 
 const char ethNameAIRDAG2Text[16] = "AIRD-AG2";
 
-const char ethNameSingleLineBeamEA600FederationArmyFormat[64] = "Single/Line/Beam EA600%\nFederation Army large beam cannon";
+const char ethNameSingleLineBeamEA600FederationArmyFormat[64] =
+    "Single/Line/Beam EA600%\nFederation Army large beam cannon";
 
 const char ethNameBBCAG5Text[8] = "BBC-AG5";
 
@@ -3632,7 +3638,8 @@ const char ethNameDefenseFederationArmyShieldText[32] = "Defense\nFederation Arm
 
 const char ethNameSHD02AGText[8] = "SHD02AG";
 
-const char ethNameSingleAirBeamEA130DefenseFederationFormat[72] = "Single/Air/Beam EA130%/Defense\nFederation Army shield beam rifle";
+const char ethNameSingleAirBeamEA130DefenseFederationFormat[72] =
+    "Single/Air/Beam EA130%/Defense\nFederation Army shield beam rifle";
 
 const char ethNameSHB67AGText[8] = "SHB67AG";
 
@@ -3654,7 +3661,8 @@ const char ethNameEnemiesAllAlliesAirSChaffText[64] = "Enemies & All Allies/Air/
 
 const char ethNameCB85VXText[8] = "CB85VX";
 
-const char ethNameSingleLineBeamEA200FederationArmyFormat[56] = "Single/Line/Beam EA200%\nFederation Army beam launcher";
+const char ethNameSingleLineBeamEA200FederationArmyFormat[56] =
+    "Single/Line/Beam EA200%\nFederation Army beam launcher";
 
 const char ethNameBL24AGText[8] = "BL24AG";
 
@@ -3694,11 +3702,13 @@ const char ethNameSingleLineBeamEA185WACTFormat[64] = "Single/Line/Beam EA185%/W
 
 const char ethNameBA15VXText[8] = "BA15VX";
 
-const char ethNameSingleLineBeamEA300LongBeamFormat[64] = "Single/Line/Beam EA300%\nLong beam rifle manufactured by Vector";
+const char ethNameSingleLineBeamEA300LongBeamFormat[64] =
+    "Single/Line/Beam EA300%\nLong beam rifle manufactured by Vector";
 
 const char ethNameLG100VXText[8] = "LG100VX";
 
-const char ethNameSingleLineBeamEA120WACTFormat[64] = "Single/Line/Beam EA120%/W-ACT\nBeam rifle manufactured by Vector";
+const char ethNameSingleLineBeamEA120WACTFormat[64] =
+    "Single/Line/Beam EA120%/W-ACT\nBeam rifle manufactured by Vector";
 
 const char ethNameLG24VXText[8] = "LG24VX";
 
@@ -3706,7 +3716,8 @@ const char ethNameSingleLinePierceWACTFederationText2[48] = "Single/Line/Pierce/
 
 const char ethNameLG10AGText[8] = "LG10AG";
 
-const char ethNameSingleLinePierceWACTSubmachineText[64] = "Single/Line/Pierce/W-ACT\nSubmachine gun manufactured by Vector";
+const char ethNameSingleLinePierceWACTSubmachineText[64] =
+    "Single/Line/Pierce/W-ACT\nSubmachine gun manufactured by Vector";
 
 const char ethNameSMG32VXText[8] = "SMG32VX";
 
@@ -3788,7 +3799,8 @@ const char ethNameMOMOSlowAgainstBGTypesText[48] = "MOMO: \"Slow\" against B, G 
 
 const char ethNamePenguinRodText[16] = "Penguin Rod";
 
-const char ethNameMOMOScepterWithConcentratedEnergyWithinText[64] = "MOMO: Scepter with concentrated energy within\nPhys Atk +20";
+const char ethNameMOMOScepterWithConcentratedEnergyWithinText[64] =
+    "MOMO: Scepter with concentrated energy within\nPhys Atk +20";
 
 const char ethNameDragonRodText[16] = "Dragon Rod";
 
@@ -3844,11 +3856,13 @@ const char ethNameChaosGlovesForDoItYourselfersText[48] = "chaos: Gloves for do-
 
 const char ethNameWorkGlovesText[16] = "Work Gloves";
 
-const char ethNameChaosTypicalRidingGlovesForWinterText[64] = "chaos: Typical riding gloves (for winter use)\nPhys Atk +7";
+const char ethNameChaosTypicalRidingGlovesForWinterText[64] =
+    "chaos: Typical riding gloves (for winter use)\nPhys Atk +7";
 
 const char ethNameRiderGlovesText[16] = "Rider Gloves";
 
-const char ethNameChaosMilitaryIssueGlovesMadeOfText[72] = "chaos: Military-issue gloves made of special materials\nPhys Atk +5";
+const char ethNameChaosMilitaryIssueGlovesMadeOfText[72] =
+    "chaos: Military-issue gloves made of special materials\nPhys Atk +5";
 
 const char ethNameNavyGlovesText[16] = "Navy Gloves";
 
@@ -3950,19 +3964,23 @@ const char ethNameECM1B1Text[8] = "ECM1B1";
 
 const char ethNameCB85B5Text[8] = "CB85B5";
 
-const char ethNameCB85VXChaffBoxBulletsPhysDefText[64] = "CB85VX/Chaff box bullets\n\"Phys Def Down\" against B, G types";
+const char ethNameCB85VXChaffBoxBulletsPhysDefText[64] =
+    "CB85VX/Chaff box bullets\n\"Phys Def Down\" against B, G types";
 
 const char ethNameCB85B4Text[8] = "CB85B4";
 
-const char ethNameCB85VXChaffBoxBulletsPhysAtkText[64] = "CB85VX/Chaff box bullets\n\"Phys Atk Down\" against B, G types";
+const char ethNameCB85VXChaffBoxBulletsPhysAtkText[64] =
+    "CB85VX/Chaff box bullets\n\"Phys Atk Down\" against B, G types";
 
 const char ethNameCB85B3Text[8] = "CB85B3";
 
-const char ethNameCB85VXChaffBoxBulletsEtherAtkText[64] = "CB85VX/Chaff box bullets\n\"Ether Atk Down\" against B, G types";
+const char ethNameCB85VXChaffBoxBulletsEtherAtkText[64] =
+    "CB85VX/Chaff box bullets\n\"Ether Atk Down\" against B, G types";
 
 const char ethNameCB85B2Text[8] = "CB85B2";
 
-const char ethNameCB85VXChaffBoxBulletsDexterityDownText[64] = "CB85VX/Chaff box bullets\n\"Dexterity Down\" against M types";
+const char ethNameCB85VXChaffBoxBulletsDexterityDownText[64] =
+    "CB85VX/Chaff box bullets\n\"Dexterity Down\" against M types";
 
 const char ethNameCB85B1Text[8] = "CB85B1";
 
@@ -3990,7 +4008,8 @@ const char ethNameHG45VXHandgunBulletsText[24] = "HG45VX/Handgun bullets";
 
 const char ethNameHG45B1Text[8] = "HG45B1";
 
-const char ethNameJrBulletsForCROSSEtherAtkText[64] = "Jr.: Bullets for \"CROSS\"\n\"Ether Atk Down\" against B, G types";
+const char ethNameJrBulletsForCROSSEtherAtkText[64] =
+    "Jr.: Bullets for \"CROSS\"\n\"Ether Atk Down\" against B, G types";
 
 const char ethNameCS700UVLText[16] = "CS700UVL";
 
@@ -4094,23 +4113,28 @@ const char ethNameBXS007VText[8] = "BXS007V";
 
 const char ethNameBXS006VText[8] = "BXS006V";
 
-const char ethNameShionTechAttackShockBladePhysText[72] = "Shion: Tech Attack \"Shock Blade\"\n\"Phys Def Down\" against B, G types";
+const char ethNameShionTechAttackShockBladePhysText[72] =
+    "Shion: Tech Attack \"Shock Blade\"\n\"Phys Def Down\" against B, G types";
 
 const char ethNameBXS005VText[8] = "BXS005V";
 
-const char ethNameShionTechAttackShockBladePhysText2[72] = "Shion: Tech Attack \"Shock Blade\"\n\"Phys Atk Down\" against B, G types";
+const char ethNameShionTechAttackShockBladePhysText2[72] =
+    "Shion: Tech Attack \"Shock Blade\"\n\"Phys Atk Down\" against B, G types";
 
 const char ethNameBXS004VText[8] = "BXS004V";
 
-const char ethNameShionTechAttackShockBladeArmorText[72] = "Shion: Tech Attack \"Shock Blade\"\n\"Armor Failure\" against M types";
+const char ethNameShionTechAttackShockBladeArmorText[72] =
+    "Shion: Tech Attack \"Shock Blade\"\n\"Armor Failure\" against M types";
 
 const char ethNameBXS003VText[8] = "BXS003V";
 
-const char ethNameShionTechAttackShockBladePowerText[64] = "Shion: Tech Attack \"Shock Blade\"\n\"Power Loss\" against M types";
+const char ethNameShionTechAttackShockBladePowerText[64] =
+    "Shion: Tech Attack \"Shock Blade\"\n\"Power Loss\" against M types";
 
 const char ethNameBXS002VText[8] = "BXS002V";
 
-const char ethNameShionTechAttackShockBladeSlowText[56] = "Shion: Tech Attack \"Shock Blade\"\n\"Slow\" against M types";
+const char ethNameShionTechAttackShockBladeSlowText[56] =
+    "Shion: Tech Attack \"Shock Blade\"\n\"Slow\" against M types";
 
 const char ethNameBXS001VText[8] = "BXS001V";
 
@@ -4192,7 +4216,8 @@ const char ethNameOneEnemyLineSpiritAGunText[56] = "One enemy/Line/Spirit\nA gun
 
 const char ethNameSoulRhapsodyText[16] = "Soul Rhapsody";
 
-const char ethNameAllEnemiesAirPierceSnipeFromText[72] = "All enemies/Air/Pierce\nSnipe from above surrounded by angel wings";
+const char ethNameAllEnemiesAirPierceSnipeFromText[72] =
+    "All enemies/Air/Pierce\nSnipe from above surrounded by angel wings";
 
 const char ethNameAngelicRequiemText[16] = "Angelic Requiem";
 
@@ -4216,7 +4241,8 @@ const char ethNameOneEnemyLinePierceCrossShotText[40] = "One enemy/Line/Pierce\n
 
 const char ethNamePreludeToBattleText[24] = "Prelude to Battle";
 
-const char ethNameOneEnemyLineCanBeUsedText[72] = "One enemy/Line   Can be used only when transformed\nSteal rare items";
+const char ethNameOneEnemyLineCanBeUsedText[72] =
+    "One enemy/Line   Can be used only when transformed\nSteal rare items";
 
 const char ethNameMagicCasterText[16] = "Magic Caster";
 
@@ -4252,7 +4278,8 @@ const char ethNameOneEnemyNearSlashFireFireText[64] = "One enemy/Near/Slash/Fire
 
 const char ethNameHellFireText[16] = "Hell Fire";
 
-const char ethNameAllEnemiesAirLightningLightningAttackText[56] = "All enemies/Air/Lightning\nLightning attack from the sky";
+const char ethNameAllEnemiesAirLightningLightningAttackText[56] =
+    "All enemies/Air/Lightning\nLightning attack from the sky";
 
 const char ethNameExecutionerText[16] = "Executioner";
 
@@ -4268,7 +4295,8 @@ const char ethNameAllEnemiesAirFireFireAttackText[48] = "All enemies/Air/Fire\nF
 
 const char ethNameMeteorShotText[16] = "Meteor Shot";
 
-const char ethNameOneEnemyLineLightningLightningAttackText[64] = "One enemy/Line/Lightning\nLightning attack from the ground";
+const char ethNameOneEnemyLineLightningLightningAttackText[64] =
+    "One enemy/Line/Lightning\nLightning attack from the ground";
 
 const char ethNameLightningFistText[16] = "Lightning Fist";
 
@@ -4288,7 +4316,8 @@ const char ethNameOneEnemyNearHitSSlowText[56] = "One enemy/Near/Hit/S\n\"Slow\"
 
 const char ethNameGravityWellText[16] = "Gravity Well";
 
-const char ethNameOneEnemyNearS1TimeText[80] = "One enemy/Near/S/1 time effect\nSets Ether damage 2x bombs against B and G-types";
+const char ethNameOneEnemyNearS1TimeText[80] =
+    "One enemy/Near/S/1 time effect\nSets Ether damage 2x bombs against B and G-types";
 
 const char ethNameEtherAmpText[16] = "Ether Amp";
 
@@ -4296,7 +4325,8 @@ const char ethNameOneEnemyNearHitFireViciousText[48] = "One enemy/Near/Hit/Fire\
 
 const char ethNameThermalBlastText[16] = "Thermal Blast";
 
-const char ethNameOneEnemyNearPierceSDifferentText[72] = "One enemy/Near/Pierce/S\nDifferent ST effects by equipping Cartridges";
+const char ethNameOneEnemyNearPierceSDifferentText[72] =
+    "One enemy/Near/Pierce/S\nDifferent ST effects by equipping Cartridges";
 
 const char ethNameShockBladeText[16] = "Shock Blade";
 
@@ -4316,7 +4346,8 @@ const char ethNameOneEnemyNearHitAttackWithText2[48] = "One enemy/Near/Hit\nAtta
 
 const char ethNameRHAMMERText[16] = "R\241\246HAMMER";
 
-const char ethNameOneEnemyLineSMultipleStatusText[64] = "One enemy/Line/S\nMultiple status effects on B, G, and M-types";
+const char ethNameOneEnemyLineSMultipleStatusText[64] =
+    "One enemy/Line/S\nMultiple status effects on B, G, and M-types";
 
 const char ethNameSCHAINText[16] = "S\241\246CHAIN";
 
@@ -4338,7 +4369,8 @@ const char ethNameOneEnemyNearSlashAttackWithText[48] = "One enemy/Near/Slash\nA
 
 const char ethNameRBLADEText[16] = "R\241\246BLADE";
 
-const char ethNameOneEnemyNearPierceSpiritOnlyText[64] = "One enemy/Near/Pierce/Spirit\nOnly available when ally is KO'd";
+const char ethNameOneEnemyNearPierceSpiritOnlyText[64] =
+    "One enemy/Near/Pierce/Spirit\nOnly available when ally is KO'd";
 
 const char ethNameDivineSpearText[16] = "Divine Spear";
 
@@ -4358,7 +4390,8 @@ const char ethNameAllEnemiesAirSpiritGiantChiText[48] = "All enemies/Air/Spirit\
 
 const char ethNameAngelBlowText[16] = "Angel Blow";
 
-const char ethNameOneEnemyNearSlashLightningSlashText[80] = "One enemy/Near/Slash/Lightning\nSlash enemies by changing chi into lightning";
+const char ethNameOneEnemyNearSlashLightningSlashText[80] =
+    "One enemy/Near/Slash/Lightning\nSlash enemies by changing chi into lightning";
 
 const char ethNameHeavenSWrathText[16] = "Heaven's Wrath";
 
@@ -4366,7 +4399,8 @@ const char ethNameOneEnemyLineSpiritAChiText[40] = "One enemy/Line/Spirit\nA chi
 
 const char ethNameLunarSealText[16] = "Lunar Seal";
 
-const char ethNameOneEnemyNearHitSpiritImpactText[80] = "One enemy/Near/Hit/Spirit\nImpact created by focusing chi into one's fist";
+const char ethNameOneEnemyNearHitSpiritImpactText[80] =
+    "One enemy/Near/Hit/Spirit\nImpact created by focusing chi into one's fist";
 
 const char ethNameAngelWingsText[16] = "Angel Wings";
 
@@ -4877,7 +4911,5 @@ const char ethNameVX01F03Text[16] = "VX01-F03";
 const char ethNameVX01F02Text[16] = "VX01-F02";
 
 const char ethNameVX01F01Text[16] = "VX01-F01";
-
-
 
 const char ethNameJpText[8] = "";

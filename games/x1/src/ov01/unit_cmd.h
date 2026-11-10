@@ -39,7 +39,6 @@ extern void ACT_setMotion2(Actor *actor, int motionId, unsigned int flags);
  * it before its definition with a motion number. */
 extern void unitFaceMotSet(BattleUnit *unit, int motion);
 
-
 /*
  * Bit 0x1000 of the motion actor's moveFlags (Actor.moveFlags, +0x6F0): the
  * move command has reached its target; the move handlers test it (see the
@@ -129,7 +128,6 @@ extern void *objCmdPush(ObjectTask *task);
 
 extern int unitCmdStand(BattleUnit *unit);
 
-
 /*
  * unitCmdMove's own siblings, still asm in this TU; forward-declared for the
  * calls unitCmdMove makes before their definitions appear later in the file.
@@ -181,10 +179,10 @@ extern int dataDefWpnGet(BattleUnit *unit);
  * technique id dataTecGet resolves.
  */
 typedef struct UnitActRequest {
-    int id;              /* +0x00: technique id, copied from CmdEntry.argument */
-    BattleUnit *target;  /* +0x04: the work actor's target unit */
-    int itmId;           /* +0x08: copied from CmdEntry.itmId */
-    int mode;            /* +0x0C: 1 = attack request */
+    int id;             /* +0x00: technique id, copied from CmdEntry.argument */
+    BattleUnit *target; /* +0x04: the work actor's target unit */
+    int itmId;          /* +0x08: copied from CmdEntry.itmId */
+    int mode;           /* +0x0C: 1 = attack request */
 } UnitActRequest;
 
 /* Defined in src/ov01/calc.c (ov01/tu004). */
@@ -205,8 +203,6 @@ extern void sefDeleteEffect2(SchedulerState *scheduler);
 extern void sefDeleteEffectWait(int characterId);
 extern int sndSeRegRemove(int id);
 extern void objRemove(ObjectTask *task);
-
-
 
 /* Defined in src/ov01/data_unit_org_get.c (ov01/tu005), still asm there. */
 extern void dataUnitInitSet(BattleUnit *unit, int charaId);

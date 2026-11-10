@@ -63,8 +63,7 @@ extern EnemyActionGameLoopState GameLoopState;
 extern short Get_DefaultMotion(Actor *actor, short motion_number);
 extern void Set_Motion(Actor *actor, short motion_id, short blend);
 
-extern void EnemySound(Actor *actor, short sound_index,
-                       signed char play, signed char ignore_type);
+extern void EnemySound(Actor *actor, short sound_index, signed char play, signed char ignore_type);
 
 extern void EnemySoundEnd(Actor *actor, short sound_offset);
 
@@ -78,8 +77,7 @@ extern void sefDeleteEffectCf(SchedulerState *effect);
  * enemy's work area, then sets the action's motion and sound and, for some
  * actions, creates or replaces its effects.
  */
-void Enemy_ActionReady(Actor *actor, signed char action)
-{
+void Enemy_ActionReady(Actor *actor, signed char action) {
     EnemyReadyWork *work;
     ActorJavaArgs *motion;
     SchedulerState *effect;
@@ -96,25 +94,19 @@ void Enemy_ActionReady(Actor *actor, signed char action)
         if ((unsigned int)action_index < ENEMY_ACTION_COUNT) {
             switch (action_index) {
             case ENEMY_ACTION_DEFAULT_MOTION_ALT:
-                Set_Motion(actor,
-                           Get_DefaultMotion(actor, 1),
-                           ENEMY_MOTION_BLEND);
+                Set_Motion(actor, Get_DefaultMotion(actor, 1), ENEMY_MOTION_BLEND);
                 EnemySound(actor, ENEMY_SOUND_HIT, 1, 0);
                 break;
 
             case ENEMY_ACTION_DEFAULT_MOTION:
                 work->motion_id = motion->idle_motion_id;
-                Set_Motion(actor,
-                           Get_DefaultMotion(actor, ENEMY_ACTION_DEFAULT_MOTION),
-                           ENEMY_MOTION_BLEND);
+                Set_Motion(actor, Get_DefaultMotion(actor, ENEMY_ACTION_DEFAULT_MOTION), ENEMY_MOTION_BLEND);
                 EnemySound(actor, ENEMY_SOUND_DEFAULT, 1, 0);
                 break;
 
             case ENEMY_ACTION_PLAY_MOTION_10:
                 work->motion_id = motion->idle_motion_id;
-                Set_Motion(actor,
-                           Get_DefaultMotion(actor, 0),
-                           8);
+                Set_Motion(actor, Get_DefaultMotion(actor, 0), 8);
                 EnemySound(actor, ENEMY_SOUND_DEFAULT, 1, 0);
                 work->action = 1;
                 break;
@@ -131,14 +123,11 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                 short available_count;
                 int random_direction;
 
-                Check_Wall(1.0f, actor->body_radius,
-                           &actor->position.x, wall_directions,
-                           ENEMY_RANDOM_DIRECTION_COUNT, 772, actor->number, 0);
+                Check_Wall(1.0f, actor->body_radius, &actor->position.x, wall_directions, ENEMY_RANDOM_DIRECTION_COUNT,
+                           772, actor->number, 0);
 
                 available_count = 0;
-                for (direction = 0;
-                     direction < ENEMY_RANDOM_DIRECTION_COUNT;
-                     direction++) {
+                for (direction = 0; direction < ENEMY_RANDOM_DIRECTION_COUNT; direction++) {
                     if (wall_directions[direction] == 0) {
                         wall_directions[available_count++] = (signed char)direction;
                     }
@@ -149,8 +138,8 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                 }
                 random_direction = xglSRand() % available_count;
                 work->motion_id = work->action_motion_id;
-                actor->target_angle = wall_directions[random_direction] *
-                                      ENEMY_FULL_TURN * ENEMY_RANDOM_DIRECTION_SCALE;
+                actor->target_angle =
+                    wall_directions[random_direction] * ENEMY_FULL_TURN * ENEMY_RANDOM_DIRECTION_SCALE;
                 Set_Motion(actor, 11, ENEMY_MOTION_BLEND);
                 break;
             }
@@ -159,15 +148,12 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                 work->motion_id = 14;
                 Set_Motion(actor, 10, 1);
                 EnemySound(actor, ENEMY_SOUND_SPECIAL, 1, 1);
-                if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 &&
-                    GameLoopState.shared_effect == 0) {
-                    GameLoopState.shared_effect =
-                        sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
+                if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 && GameLoopState.shared_effect == 0) {
+                    GameLoopState.shared_effect = sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
                     Vibration_Set_Weak(30);
                 }
                 if (actor->inUseId == ENEMY_ACTION_SPECIAL_SOUND_ID) {
-                    work->effect = sefCreateEffectCf(
-                        ENEMY_EFFECT_SPECIAL_REACTION, 0, 0);
+                    work->effect = sefCreateEffectCf(ENEMY_EFFECT_SPECIAL_REACTION, 0, 0);
                     if (work->effect != 0) {
                         effect = work->effect;
                         effect->caster = actor;
@@ -177,8 +163,7 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                 break;
 
             case ENEMY_ACTION_RANDOM_MOTION:
-                actor->flags = (actor->flags | ENEMY_ACTOR_RANDOM_MOTION_FLAG) &
-                               0x7fffffff;
+                actor->flags = (actor->flags | ENEMY_ACTOR_RANDOM_MOTION_FLAG) & 0x7fffffff;
                 work->motion_id = 30;
                 work->random_turn_x = (2.0f * xglFRand()) - 1.0f;
                 work->random_turn_z = (2.0f * xglFRand()) - 1.0f;
@@ -189,13 +174,8 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                 break;
 
             case ENEMY_ACTION_TABLE_MOTION:
-                work->motion_id = work->motion_id_table
-                                  [work->motion_table_row]
-                                  [work->motion_table_column];
-                Set_Motion(actor,
-                           work->action_motion_table
-                           [work->motion_table_row]
-                           [work->motion_table_column],
+                work->motion_id = work->motion_id_table[work->motion_table_row][work->motion_table_column];
+                Set_Motion(actor, work->action_motion_table[work->motion_table_row][work->motion_table_column],
                            ENEMY_MOTION_BLEND);
                 break;
 
@@ -216,8 +196,7 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                     replacement_effect->flags &= ~ENEMY_EFFECT_DETACHED_FLAG;
                     if ((work->reaction_flags & ENEMY_REACTION_CREATE_EFFECT) != 0 &&
                         GameLoopState.shared_effect == 0) {
-                        GameLoopState.shared_effect =
-                            sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
+                        GameLoopState.shared_effect = sefCreateEffectCf(ENEMY_EFFECT_WALL_REACTION, 0, 0);
                         Vibration_Set_Weak(30);
                     }
                 }
@@ -237,10 +216,8 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                     sefDeleteEffectCf(prior_effect);
                 }
 
-                work->effect = sefCreateEffectCf(
-                    ENEMY_EFFECT_SEQUENCE_A_FIRST, 0, 0);
-                work->effect = sefCreateEffectCf(
-                    ENEMY_EFFECT_SEQUENCE_A_SECOND, 0, 0);
+                work->effect = sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_A_FIRST, 0, 0);
+                work->effect = sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_A_SECOND, 0, 0);
                 if (work->effect != 0) {
                     effect = work->effect;
                     effect->caster = actor;
@@ -262,10 +239,8 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                     sefDeleteEffectCf(prior_effect);
                 }
 
-                work->effect = sefCreateEffectCf(
-                    ENEMY_EFFECT_SEQUENCE_B_FIRST, 0, 0);
-                work->effect = sefCreateEffectCf(
-                    ENEMY_EFFECT_SEQUENCE_B_SECOND, 0, 0);
+                work->effect = sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_B_FIRST, 0, 0);
+                work->effect = sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_B_SECOND, 0, 0);
                 if (work->effect != 0) {
                     effect = work->effect;
                     effect->caster = actor;
@@ -287,10 +262,8 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                     sefDeleteEffectCf(prior_effect);
                 }
 
-                work->effect = sefCreateEffectCf(
-                    ENEMY_EFFECT_SEQUENCE_C_FIRST, 0, 0);
-                work->effect = sefCreateEffectCf(
-                    ENEMY_EFFECT_SEQUENCE_C_FINAL, 0, 0);
+                work->effect = sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_C_FIRST, 0, 0);
+                work->effect = sefCreateEffectCf(ENEMY_EFFECT_SEQUENCE_C_FINAL, 0, 0);
                 if (work->effect != 0) {
                     effect = work->effect;
                     effect->caster = actor;
@@ -303,7 +276,6 @@ void Enemy_ActionReady(Actor *actor, signed char action)
                 work->saved_actor_speed = actor->animation.slot.speed;
                 actor->animation.slot.speed = 0.0f;
                 break;
-
             }
         }
     }

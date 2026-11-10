@@ -41,9 +41,9 @@ typedef struct InputObjectCall {
  */
 typedef struct InputPadEntry {
     unsigned char unmodeled_00[0x28];
-    u16 held;                       /* +0x28 */
-    u16 pressed;                    /* +0x2a */
-    u16 repeat;                     /* +0x2c */
+    u16 held;    /* +0x28 */
+    u16 pressed; /* +0x2a */
+    u16 repeat;  /* +0x2c */
     unsigned char unmodeled_2e[0x68 - 0x2e];
 } InputPadEntry;
 
@@ -66,57 +66,45 @@ const char inputIdFieldName[] = "id";
  * store stays ahead of the result store only while both are accesses of
  * one type.
  */
-void Java_xeno_util_Input_create__I(JThread *thread, InputCreateCall *arguments,
-                                    int *result)
-{
+void Java_xeno_util_Input_create__I(JThread *thread, InputCreateCall *arguments, int *result) {
     SceneObject object;
     JavaField *id_field;
 
     object = newObject(classJava_xeno_util_Input);
-    id_field = lookupClassField(classJava_xeno_util_Input,
-                                loadConstString(inputIdFieldName, -1), 0);
+    id_field = lookupClassField(classJava_xeno_util_Input, loadConstString(inputIdFieldName, -1), 0);
     *(int *)(object + id_field->offset) = arguments->id;
     *result = (int)object;
 }
 
-void Java_xeno_util_Input_getButton__(JThread *thread, InputObjectCall *arguments,
-                                      unsigned int *result)
-{
+void Java_xeno_util_Input_getButton__(JThread *thread, InputObjectCall *arguments, unsigned int *result) {
     SceneObject object;
     JavaField *id_field;
     int id;
 
     object = arguments->object;
-    id_field = lookupClassField(classJava_xeno_util_Input,
-                                loadConstString(inputIdFieldName, -1), 0);
+    id_field = lookupClassField(classJava_xeno_util_Input, loadConstString(inputIdFieldName, -1), 0);
     id = *(int *)(object + id_field->offset);
     *result = PadData[id].held;
 }
 
-void Java_xeno_util_Input_getEdge__(JThread *thread, InputObjectCall *arguments,
-                                    unsigned int *result)
-{
+void Java_xeno_util_Input_getEdge__(JThread *thread, InputObjectCall *arguments, unsigned int *result) {
     SceneObject object;
     JavaField *id_field;
     int id;
 
     object = arguments->object;
-    id_field = lookupClassField(classJava_xeno_util_Input,
-                                loadConstString(inputIdFieldName, -1), 0);
+    id_field = lookupClassField(classJava_xeno_util_Input, loadConstString(inputIdFieldName, -1), 0);
     id = *(int *)(object + id_field->offset);
     *result = PadData[id].pressed;
 }
 
-void Java_xeno_util_Input_getRepeat__(JThread *thread, InputObjectCall *arguments,
-                                      unsigned int *result)
-{
+void Java_xeno_util_Input_getRepeat__(JThread *thread, InputObjectCall *arguments, unsigned int *result) {
     SceneObject object;
     JavaField *id_field;
     int id;
 
     object = arguments->object;
-    id_field = lookupClassField(classJava_xeno_util_Input,
-                                loadConstString(inputIdFieldName, -1), 0);
+    id_field = lookupClassField(classJava_xeno_util_Input, loadConstString(inputIdFieldName, -1), 0);
     id = *(int *)(object + id_field->offset);
     *result = PadData[id].repeat;
 }

@@ -38,8 +38,8 @@ struct RgParticleEffectEssence {
     char textureName[0x40];
     int particleCount;
     u8 unmodeled_44[0x50 - 0x44];
-    RgVector appearance;        /* a new particle's size, intensity and angles */
-    RgVector appearanceRate;    /* their change per second */
+    RgVector appearance;     /* a new particle's size, intensity and angles */
+    RgVector appearanceRate; /* their change per second */
     float interval;
     float duration;
     u8 unmodeled_78[0x80 - 0x78];
@@ -65,12 +65,12 @@ struct RgParticleShoot {
     u8 unmodeled_14[0x20 - 0x14];
     RgVector appearance;
     RgVector appearanceRate;
-    float emitRemainder;        /* fraction of a particle carried to the next frame */
-    XrgParticle *cursor;        /* the next particle slot to overwrite */
+    float emitRemainder; /* fraction of a particle carried to the next frame */
+    XrgParticle *cursor; /* the next particle slot to overwrite */
     u8 unmodeled_48[0x50 - 0x48];
-    RgMatrix localMatrix;       /* the emitter's matrix */
-    RgMatrix previousMatrix;    /* the emitter's matrix at the last emission */
-    int hasPrevious;            /* previousMatrix holds a valid matrix */
+    RgMatrix localMatrix;    /* the emitter's matrix */
+    RgMatrix previousMatrix; /* the emitter's matrix at the last emission */
+    int hasPrevious;         /* previousMatrix holds a valid matrix */
     u8 unmodeled_d4[0xE0 - 0xD4];
     RgVector inertia;
 };
@@ -86,21 +86,21 @@ struct RgParticleShot {
     struct RgBxxPic *pic;
     float life;
     RgParticleShoot shoot;
-    float lifeMax;              /* the life the countdown restarts from */
-    int flags;                  /* RG_PARTICLE_SHOT_REPEAT */
-    float resist;               /* passed to the driver as the velocity damping */
-    int started;                /* the opening burst has been emitted */
+    float lifeMax; /* the life the countdown restarts from */
+    int flags;     /* RG_PARTICLE_SHOT_REPEAT */
+    float resist;  /* passed to the driver as the velocity damping */
+    int started;   /* the opening burst has been emitted */
 };
 
 /* Three countdown timers and the words around them. */
 struct RgParticleEffectControlData {
-    float timer[3];     /* start delay, time until shooting stops, time until the effect locks */
+    float timer[3]; /* start delay, time until shooting stops, time until the effect locks */
     int flags;
     int counter;
 };
 
 struct RgParticleEffect {
-    int state;                  /* RG_PARTICLE_EFFECT_STATE_* */
+    int state; /* RG_PARTICLE_EFFECT_STATE_* */
     XrgParticle *particles;
     int particleTotal;
     int shootCount;
@@ -116,23 +116,18 @@ struct RgParticleChar {
 };
 
 /* Functions and data used by other translation units. */
-RgParticleEffect *CreateRgParticleEffect(RgParticleEffectEssence *essence,
-                                         int essenceCount);
+RgParticleEffect *CreateRgParticleEffect(RgParticleEffectEssence *essence, int essenceCount);
 void DisposeRgParticleEffect(RgParticleEffect *effect);
 void InitRgParticleEffectEssence(RgParticleEffectEssence *essence);
-void RgParticleEffectEssenceSerialize(RgParticleEffectEssence *essence,
-                                      RgParticleEffectEssence *destination);
-void RgParticleEffectEssenceResume(RgParticleEffectEssence *essence,
-                                   RgParticleEffectEssence *source);
+void RgParticleEffectEssenceSerialize(RgParticleEffectEssence *essence, RgParticleEffectEssence *destination);
+void RgParticleEffectEssenceResume(RgParticleEffectEssence *essence, RgParticleEffectEssence *source);
 void RgParticleEffectSetShootLocal(RgParticleEffect *effect, RgMatrix local);
-void RgParticleEffectSetShootInertia(RgParticleEffect *effect,
-                                     RgVector inertia);
+void RgParticleEffectSetShootInertia(RgParticleEffect *effect, RgVector inertia);
 void RgParticleEffectStopShoot(RgParticleEffect *effect);
 void RgParticleEffectStopAlive(RgParticleEffect *effect, float time);
 void RgParticleEffectSetActive(RgParticleEffect *effect, int active);
 void InitRgParticleEffectControlData(RgParticleEffectControlData *pData);
-void RgParticleEffectSetControlData(RgParticleEffect *effect,
-                                    RgParticleEffectControlData *pSrc);
+void RgParticleEffectSetControlData(RgParticleEffect *effect, RgParticleEffectControlData *pSrc);
 int RgParticleEffectIsAlive(RgParticleEffect *effect);
 int RgParticleEffectIsActive(RgParticleEffect *effect);
 void RgParticleEffectPassTime(RgParticleEffect *effect, float deltaTime);

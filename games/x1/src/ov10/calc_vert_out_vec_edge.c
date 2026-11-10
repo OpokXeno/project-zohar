@@ -10,11 +10,11 @@
 #include "main/xgl_thread.h"
 #include "main/xgl_light.h"
 
-#define CARD_SOUND_EFFECT_BANK 2                /* effect bank the card game loads its sounds into */
-#define CARD_SOUND_EFFECT_BANK_COMMON 1         /* the other effect bank, unloaded together with the card game's own */
-#define CARD_SOUND_EFFECT_BUFFER 0x01B00000     /* load address of the card game's effect bank */
-#define CARD_CLEAR_COLOR_ALPHA 0x80             /* alpha word of the clear colour yNewRenderInit sets */
-#define CARD_MODEL_RECORD_COUNT 10              /* entries of the model table s_aModel */
+#define CARD_SOUND_EFFECT_BANK 2            /* effect bank the card game loads its sounds into */
+#define CARD_SOUND_EFFECT_BANK_COMMON 1     /* the other effect bank, unloaded together with the card game's own */
+#define CARD_SOUND_EFFECT_BUFFER 0x01B00000 /* load address of the card game's effect bank */
+#define CARD_CLEAR_COLOR_ALPHA 0x80         /* alpha word of the clear colour yNewRenderInit sets */
+#define CARD_MODEL_RECORD_COUNT 10          /* entries of the model table s_aModel */
 
 typedef struct EdgeVertex {
     Vector4 position;
@@ -68,8 +68,7 @@ static ModelRecord s_aModel[CARD_MODEL_RECORD_COUNT];
  * vertex indices. The outward vector of a vertex is the sum of the unit
  * vectors from each neighbour towards it, normalised at the end.
  */
-void CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned short *edgeList)
-{
+void CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned short *edgeList) {
     int i;
     int j;
     int edgeCount;
@@ -93,9 +92,8 @@ void CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned sh
             vertex->outVec.y += diff.y / length;
             vertex->outVec.z += diff.z / length;
         }
-        length = __builtin_sqrtf(vertex->outVec.x * vertex->outVec.x
-                                 + vertex->outVec.y * vertex->outVec.y
-                                 + vertex->outVec.z * vertex->outVec.z);
+        length = __builtin_sqrtf(vertex->outVec.x * vertex->outVec.x + vertex->outVec.y * vertex->outVec.y +
+                                 vertex->outVec.z * vertex->outVec.z);
         vertex->outVec.x /= length;
         vertex->outVec.y /= length;
         vertex->outVec.z /= length;
@@ -104,8 +102,7 @@ void CalcVertOutVecEdge(EdgeVertex *vertices, int vertexCount, const unsigned sh
 }
 
 /* Resets the clear colour, the render state, the lighting, the camera and the model table. */
-void yNewRenderInit(void)
-{
+void yNewRenderInit(void) {
     StudioLight *light;
     int i;
 
@@ -147,8 +144,7 @@ void yNewRenderInit(void)
 }
 
 /* Runs the card game: loads its effect bank, runs the main loop until it returns, then unloads the banks. */
-void CardGameRoot(void)
-{
+void CardGameRoot(void) {
     xglRenderClearFrame();
     s_nMode = 1;
     yNewRenderInit();

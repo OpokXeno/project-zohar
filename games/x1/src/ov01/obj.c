@@ -87,9 +87,9 @@ ObjectTask *objEntry2(ObjectSchedulerCallback schedulerCallback, ObjectTaskCallb
     return task;
 }
 
-/* Allocates a task at the tail of manager, or at the head when reverse is set, and gives it a work slot. Returns 0 on failure. */
-ObjectTask *objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback schedulerCallback, int reverse)
-{
+/* Allocates a task at the tail of manager, or at the head when reverse is set, and gives it a work slot. Returns 0 on
+ * failure. */
+ObjectTask *objEntrySub(XglTaskScheduler *manager, ObjectSchedulerCallback schedulerCallback, int reverse) {
     XglTaskPrefix *entry;
     XglTaskPrefix *allocated;
     ObjectWork *work;
@@ -126,8 +126,7 @@ ObjectTask *objEntry2Rev(ObjectSchedulerCallback schedulerCallback, ObjectTaskCa
 }
 
 /* Frees the task's work slot and removes the task from its scheduler. */
-void objRemove(ObjectTask *task)
-{
+void objRemove(ObjectTask *task) {
     if (task == 0) {
         printf(objRemoveError);
         return;
@@ -139,8 +138,7 @@ void objRemove(ObjectTask *task)
 }
 
 /* Allocates a task in the default scheduler without a work slot. Returns 0 on failure. */
-ObjectTask *objEntryPure(ObjectSchedulerCallback callback)
-{
+ObjectTask *objEntryPure(ObjectSchedulerCallback callback) {
     XglTaskScheduler *scheduler;
     XglTaskPrefix *entry;
     XglTaskPrefix *allocated;
@@ -162,8 +160,7 @@ ObjectTask *objEntryPure(ObjectSchedulerCallback callback)
     return 0;
 }
 
-void objRemovePure(ObjectTask *task)
-{
+void objRemovePure(ObjectTask *task) {
     if (task == 0) {
         printf(objRemovePureError);
         return;
@@ -171,8 +168,7 @@ void objRemovePure(ObjectTask *task)
     xglTaskRemove(&task->task);
 }
 
-void objWorkInit(void)
-{
+void objWorkInit(void) {
     int index;
 
     for (index = OBJ_WORK_COUNT - 1; index >= 0; index--) {
@@ -181,8 +177,7 @@ void objWorkInit(void)
 }
 
 /* Returns the first free work slot and marks it in use, or 0 when all are in use. */
-ObjectWork *objWorkGet(void)
-{
+ObjectWork *objWorkGet(void) {
     ObjectWork *slot;
     int count;
 
@@ -210,8 +205,7 @@ void objWorkFree(ObjectWork *work) {
 }
 
 /* Resets the task's transform to unit scale and zero translation, then clears its command queue. */
-void objStdInit(ObjectTask *task)
-{
+void objStdInit(ObjectTask *task) {
     ObjectWork *work;
     ObjectWorkTransform *transform;
 
@@ -233,8 +227,7 @@ void objStdInit(ObjectTask *task)
  * magnitude is |distance|; each side of the sign test compares its own copy,
  * which is the shape the original's duplicated compare comes from.
  */
-int objStdMove(ObjectTask *task)
-{
+int objStdMove(ObjectTask *task) {
     ObjectWork *work;
     ObjectWorkTransform *transform;
     int arrived;
@@ -256,11 +249,10 @@ int objStdMove(ObjectTask *task)
         transform->homogeneousVector.x = position;
         if (position == transform->target.x) {
             arrived++;
-        } else if ((velocity > 0.0f && transform->target.x < position)
-                   || (velocity < 0.0f && position < transform->target.x)
-                   || ((distance = transform->target.x - position) < 0.0f
-                           ? (magnitude = -distance, magnitude <= 1e-6f)
-                           : (magnitude = distance, magnitude <= 1e-6f))) {
+        } else if ((velocity > 0.0f && transform->target.x < position) ||
+                   (velocity < 0.0f && position < transform->target.x) ||
+                   ((distance = transform->target.x - position) < 0.0f ? (magnitude = -distance, magnitude <= 1e-6f)
+                                                                       : (magnitude = distance, magnitude <= 1e-6f))) {
             transform->homogeneousVector.x = transform->target.x;
             arrived++;
         }
@@ -278,11 +270,10 @@ int objStdMove(ObjectTask *task)
         transform->homogeneousVector.y = position;
         if (position == transform->target.y) {
             arrived++;
-        } else if ((velocity > 0.0f && transform->target.y < position)
-                   || (velocity < 0.0f && position < transform->target.y)
-                   || ((distance = transform->target.y - position) < 0.0f
-                           ? (magnitude = -distance, magnitude <= 1e-6f)
-                           : (magnitude = distance, magnitude <= 1e-6f))) {
+        } else if ((velocity > 0.0f && transform->target.y < position) ||
+                   (velocity < 0.0f && position < transform->target.y) ||
+                   ((distance = transform->target.y - position) < 0.0f ? (magnitude = -distance, magnitude <= 1e-6f)
+                                                                       : (magnitude = distance, magnitude <= 1e-6f))) {
             transform->homogeneousVector.y = transform->target.y;
             arrived++;
         }
@@ -300,11 +291,10 @@ int objStdMove(ObjectTask *task)
         transform->homogeneousVector.z = position;
         if (position == transform->target.z) {
             arrived++;
-        } else if ((velocity > 0.0f && transform->target.z < position)
-                   || (velocity < 0.0f && position < transform->target.z)
-                   || ((distance = transform->target.z - position) < 0.0f
-                           ? (magnitude = -distance, magnitude <= 1e-6f)
-                           : (magnitude = distance, magnitude <= 1e-6f))) {
+        } else if ((velocity > 0.0f && transform->target.z < position) ||
+                   (velocity < 0.0f && position < transform->target.z) ||
+                   ((distance = transform->target.z - position) < 0.0f ? (magnitude = -distance, magnitude <= 1e-6f)
+                                                                       : (magnitude = distance, magnitude <= 1e-6f))) {
             transform->homogeneousVector.z = transform->target.z;
             arrived++;
         }
@@ -321,8 +311,7 @@ int objStdMove(ObjectTask *task)
  * which the two sides of the sign test reach by different values: the negative
  * side negates the distance, the positive side compares it as it stands.
  */
-void objHatoVec(ObjectTask *task, int steps)
-{
+void objHatoVec(ObjectTask *task, int steps) {
     ObjectWork *work;
     ObjectWorkTransform *transform;
     float deltaX;
@@ -343,13 +332,13 @@ void objHatoVec(ObjectTask *task, int steps)
         transform->homogeneousVector.x = transform->target.x;
     }
 
-    if (((deltaY = transform->target.y - transform->homogeneousVector.y) < 0.0f
-             ? (magnitudeY = -deltaY) : deltaY) < 0.5f) {
+    if (((deltaY = transform->target.y - transform->homogeneousVector.y) < 0.0f ? (magnitudeY = -deltaY) : deltaY) <
+        0.5f) {
         transform->homogeneousVector.y = transform->target.y;
     }
 
-    if (((deltaZ = transform->target.z - transform->homogeneousVector.z) < 0.0f
-             ? (magnitudeZ = -deltaZ) : deltaZ) < 0.5f) {
+    if (((deltaZ = transform->target.z - transform->homogeneousVector.z) < 0.0f ? (magnitudeZ = -deltaZ) : deltaZ) <
+        0.5f) {
         transform->homogeneousVector.z = transform->target.z;
     }
 }
@@ -397,7 +386,10 @@ ObjectCommandEntry *objCmdPush(ObjectTask *task) {
     return &queue->entries[index];
 }
 
-#define OBJ_DEBUG_PRINT(args) do { printf args; } while (0)
+#define OBJ_DEBUG_PRINT(args)                                                                                          \
+    do {                                                                                                               \
+        printf args;                                                                                                   \
+    } while (0)
 
 /* Steps the read index back and returns the entry it passes. Returns 0 with an error at the bottom of the queue. */
 ObjectCommandEntry *objCmdPop(ObjectTask *task) {
@@ -415,9 +407,9 @@ ObjectCommandEntry *objCmdPop(ObjectTask *task) {
     return &queue->entries[index];
 }
 
-/* Advances the write index and returns 1. Clears the queue and returns 0 when the write index reaches the read index. */
-int objCmdNext(ObjectTask *task)
-{
+/* Advances the write index and returns 1. Clears the queue and returns 0 when the write index reaches the read index.
+ */
+int objCmdNext(ObjectTask *task) {
     ObjectCommandQueue *queue;
     int index;
 
@@ -495,7 +487,5 @@ int fifoStGet(Fifo *fifo) {
 int fifoNumGet(Fifo *fifo) {
     return fifo->count;
 }
-
-
 
 const char objEntryErrorText[24] = "** objEntry: Error\n";

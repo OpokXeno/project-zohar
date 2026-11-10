@@ -68,9 +68,9 @@ struct HddSaveImage;
 struct HddCheckState {
     int status;
     union {
-        unsigned char *bytes; /* file.c: the card data buffer it hands in */
+        unsigned char *bytes;         /* file.c: the card data buffer it hands in */
         struct HddTransferInfo *info; /* xgl_hdd: the begin/end transfer header */
-        struct HddSaveImage *image; /* xgl_hdd: the whole saved image, header first */
+        struct HddSaveImage *image;   /* xgl_hdd: the whole saved image, header first */
     } transfer;
     int dataSize;
 };

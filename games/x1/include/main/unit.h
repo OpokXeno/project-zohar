@@ -17,11 +17,11 @@
  * read or written here.
  */
 typedef struct UnitScaleVector {
-    DispatchTable *class_ref;       /* +0x00 */
-    float z;                        /* +0x04 */
-    float y;                        /* +0x08 */
-    float x;                        /* +0x0c */
-    float w;                        /* +0x10 */
+    DispatchTable *class_ref; /* +0x00 */
+    float z;                  /* +0x04 */
+    float y;                  /* +0x08 */
+    float x;                  /* +0x0c */
+    float w;                  /* +0x10 */
     unsigned char unmodeled_14[0x18 - 0x14];
 } UnitScaleVector;
 

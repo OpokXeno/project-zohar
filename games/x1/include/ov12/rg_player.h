@@ -15,12 +15,12 @@ typedef struct RgCamera RgCamera;
  * _InitRgPlayer asserts "pDat != NIL" on it.
  */
 typedef struct RgPlayerEssence {
-    RgVector position;                                   /* +0x00 */
-    RgVector direction;                                  /* +0x10 */
-    RgRobotSpec *spec;                                   /* +0x20: the robot spec RgRobotSetSpec receives when non-NULL */
-    RgWeaponEssence *weaponEssence[RG_EQUIP_TYPE_NUM];      /* +0x24 */
+    RgVector position;                                 /* +0x00 */
+    RgVector direction;                                /* +0x10 */
+    RgRobotSpec *spec;                                 /* +0x20: the robot spec RgRobotSetSpec receives when non-NULL */
+    RgWeaponEssence *weaponEssence[RG_EQUIP_TYPE_NUM]; /* +0x24 */
     RgWeaponEssence *spareWeaponEssence[RG_EQUIP_TYPE_NUM]; /* +0x30 */
-    int actorID;                                         /* +0x3C: the actor ID InitXrgActorEssence receives */
+    int actorID;                                            /* +0x3C: the actor ID InitXrgActorEssence receives */
 } RgPlayerEssence;
 
 /*

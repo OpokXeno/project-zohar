@@ -85,8 +85,7 @@ extern float cosf(float angle);
 
 extern float atan2f(float y, float x);
 
-void Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *second,
-                              int current, int total, float height,
+void Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *second, int current, int total, float height,
                               ParabolaVec *destination);
 
 /*
@@ -97,7 +96,6 @@ void Get_MiddlePoint_Parabora(const ParabolaVec *first, const ParabolaVec *secon
  */
 extern void UnduParamInit(UnduParam *param);
 
-float Get_HeightAttr(const Vector4 *position, int mapIndex, int attrMask,
-                    UnduParam *param);
+float Get_HeightAttr(const Vector4 *position, int mapIndex, int attrMask, UnduParam *param);
 
 #endif /* SRC_MAIN_GET_H */

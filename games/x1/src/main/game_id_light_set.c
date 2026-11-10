@@ -41,8 +41,8 @@ extern void *xglStudioGetLight2(void);
 extern void UnduCheck(void *position, void *exclude, void *param);
 extern float I2F(int value);
 
-extern void xglVectorInter(IdLightQuadword *destination, IdLightQuadword *start,
-                           const IdLightQuadword *end, float fraction);
+extern void xglVectorInter(IdLightQuadword *destination, IdLightQuadword *start, const IdLightQuadword *end,
+                           float fraction);
 
 /*
  * Updates an actor's light from the light id in the terrain attribute: either copies the preset
@@ -93,14 +93,13 @@ void GameIdLightSet(IdLightActor *actor, IdLightQuery *query) {
         }
         actor->blendSteps--;
         fraction = 1.0f / I2F(actor->blendSteps + 1);
-        xglVectorInter(&actor->light.ambientColor, &actor->light.ambientColor,
-                       &target->ambientColor, fraction);
-        xglVectorInter(&actor->light.lights[0].color, &actor->light.lights[0].color,
-                       &target->lights[0].color, fraction);
-        xglVectorInter(&actor->light.lights[1].color, &actor->light.lights[1].color,
-                       &target->lights[1].color, fraction);
-        xglVectorInter(&actor->light.lights[2].color, &actor->light.lights[2].color,
-                       &target->lights[2].color, fraction);
+        xglVectorInter(&actor->light.ambientColor, &actor->light.ambientColor, &target->ambientColor, fraction);
+        xglVectorInter(&actor->light.lights[0].color, &actor->light.lights[0].color, &target->lights[0].color,
+                       fraction);
+        xglVectorInter(&actor->light.lights[1].color, &actor->light.lights[1].color, &target->lights[1].color,
+                       fraction);
+        xglVectorInter(&actor->light.lights[2].color, &actor->light.lights[2].color, &target->lights[2].color,
+                       fraction);
         QuadwordCopy(&actor->light.lights[0].direction, &target->lights[0].direction);
         QuadwordCopy(&actor->light.lights[1].direction, &target->lights[1].direction);
         QuadwordCopy(&actor->light.lights[2].direction, &target->lights[2].direction);

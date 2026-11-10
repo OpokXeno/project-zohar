@@ -16,8 +16,7 @@ void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
 short Get_DefaultMotion(struct Actor *actor, short motion_number);
 extern void Set_Motion(struct Actor *actor, int motion, unsigned int mode);
 void Homing_Search(ActorEnemyDetectView *enemy);
-extern void Homing_Add(int actor_index, float x, float y, float z,
-                       short target_index);
+extern void Homing_Add(int actor_index, float x, float y, float z, short target_index);
 void Actor_LookAt(struct Actor *viewer);
 extern void Check_Discovery(struct Actor *enemy);
 int Actor_LookAt_Set(struct Actor *actor, signed char duration, const Vector4 *target_position);
@@ -30,8 +29,7 @@ int Actor_LookAt_Release(struct Actor *actor, signed char duration);
  * 0x002d06d8, 0x002d0710, 0x002d0744); when it is 0 and sound_index is 2 or
  * 4, a bank whose RES_GetEnemySeType is 1 is skipped entirely.
  */
-extern void EnemySound(struct Actor *actor, short sound_index, signed char play,
-                       signed char ignore_se_type);
+extern void EnemySound(struct Actor *actor, short sound_index, signed char play, signed char ignore_se_type);
 void Actor_LookAt_Init(struct Actor *actor);
 void EnemySound_StopAll(signed char which);
 void Enemy_FindByEar(ActorEnemyDetectView *enemy, const Vector4 *sound_position);

@@ -5,16 +5,18 @@
 
 char hexIdFormat[];
 
-static const char * tbl_0_00367A50[7] = { cfCameraSwitchLabel, modelNumberTagLabel, snapCreditLabel, snapQualityLabel, modelNumberCheckLabel, alphaOnCaptureLabel, discCheckLabel };
+static const char *tbl_0_00367A50[7] = {cfCameraSwitchLabel,   modelNumberTagLabel, snapCreditLabel, snapQualityLabel,
+                                        modelNumberCheckLabel, alphaOnCaptureLabel, discCheckLabel};
 
-static const char * tbl_1_00367A70[10] = { changeMapLabel, changeLeaderLabel, runBattleLabel, snapLabel, modelFolderLabel, mapFolderLabel, sceneFolderLabel, runCfLabel, runEventLabel, scanlineInterpolationLabel };
+static const char *tbl_1_00367A70[10] = {
+    changeMapLabel, changeLeaderLabel, runBattleLabel, snapLabel,     modelFolderLabel,
+    mapFolderLabel, sceneFolderLabel,  runCfLabel,     runEventLabel, scanlineInterpolationLabel};
 
 /*
  * Debug resource page: Cross dumps the resources, and the page shows the
  * work-area end and the in-use id of the first 16 actors.
  */
-static void PauseMenuPage0(void)
-{
+static void PauseMenuPage0(void) {
     int y;
     int i;
 
@@ -33,7 +35,8 @@ static void PauseMenuPage0(void)
     GameResourceDump(1);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: ディスクチェック
  * EN: Disc check */
 const char discCheckLabel[17] = "\245\307\245\243\245\271\245\257\245\301\245\247\245\303\245\257";
@@ -64,15 +67,15 @@ const char cfCameraSwitchLabel[19] = "\243\303\243\306\245\253\245\341\245\351\3
 
 /* JP: ＝＝　デバッグフラグ　＝＝
  * EN: == Debug flags == */
-const char debugFlagsHeaderLabel[27] = "\241\341\241\341\241\241\245\307\245\320\245\303\245\260\245\325\245\351\245\260\241\241\241\341\241\341";
+const char debugFlagsHeaderLabel[27] =
+    "\241\341\241\341\241\241\245\307\245\320\245\303\245\260\245\325\245\351\245\260\241\241\241\341\241\341";
 
 /*
  * Debug flag page. The first call sets each actor's and map unit's bit in the
  * saved masks to 1 when the unit is not hidden. Up and Down move the cursor,
  * and Left, Right or Circle toggles the highlighted flag.
  */
-static void PauseMenuPage2(void)
-{
+static void PauseMenuPage2(void) {
     int i;
     int y;
     int step;
@@ -186,12 +189,8 @@ static void PauseMenuPage2(void)
             kind = GameLoopState.target.modelNumberCheck & MODEL_CHECK_KIND_MASK;
             slot = GameLoopState.target.modelNumberCheck & MODEL_CHECK_INDEX_MASK;
             switch (kind) {
-            case MODEL_CHECK_ACTOR:
-                actor[slot].flags &= ~ACTOR_CHECK_HIDDEN;
-                break;
-            case MODEL_CHECK_MAP_UNIT:
-                MapUnit[slot].flags &= ~MAP_UNIT_CHECK_HIDDEN;
-                break;
+            case MODEL_CHECK_ACTOR: actor[slot].flags &= ~ACTOR_CHECK_HIDDEN; break;
+            case MODEL_CHECK_MAP_UNIT: MapUnit[slot].flags &= ~MAP_UNIT_CHECK_HIDDEN; break;
             }
         }
         /* The second Circle input restores each unit's visibility from the saved masks. */
@@ -244,16 +243,12 @@ static void PauseMenuPage2(void)
         xglFontDebugPrintf(32, y, tbl_0_00367A50[i]);
         switch (i) {
         case DEBUG_FLAG_ROW_CF_CAMERA_SWITCH:
-            xglFontDebugPrintf(128, y + 3, hexDigitFormat,
-                               (GameLoopState.cfCameraFlags >> 1) & 1);
+            xglFontDebugPrintf(128, y + 3, hexDigitFormat, (GameLoopState.cfCameraFlags >> 1) & 1);
             break;
         case DEBUG_FLAG_ROW_MODEL_NUMBER_TAG:
-            xglFontDebugPrintf(128, y + 3, hexDigitFormat,
-                               (GameLoopState.runtimeFlags >> 2) & 1);
+            xglFontDebugPrintf(128, y + 3, hexDigitFormat, (GameLoopState.runtimeFlags >> 2) & 1);
             break;
-        case DEBUG_FLAG_ROW_SNAP_CREDIT:
-            xglFontDebugPrintf(128, y + 3, hexDigitFormat, SnapDrawCreditFlag);
-            break;
+        case DEBUG_FLAG_ROW_SNAP_CREDIT: xglFontDebugPrintf(128, y + 3, hexDigitFormat, SnapDrawCreditFlag); break;
         case DEBUG_FLAG_ROW_SNAP_QUALITY:
             xglFontDebugPrintf(128, y + 3, snapQualityFormat, GameLoopState.snapQuality);
             break;
@@ -261,18 +256,16 @@ static void PauseMenuPage2(void)
             xglFontDebugPrintf(128, y + 3, hexIdFormat, GameLoopState.target.modelNumberCheck);
             break;
         case DEBUG_FLAG_ROW_ALPHA_ON_CAPTURE:
-            xglFontDebugPrintf(128, y + 3, hexDigitFormat,
-                               (GameLoopState.runtimeFlags >> 25) & 1);
+            xglFontDebugPrintf(128, y + 3, hexDigitFormat, (GameLoopState.runtimeFlags >> 25) & 1);
             break;
-        case DEBUG_FLAG_ROW_DISC_CHECK:
-            xglFontDebugPrintf(128, y + 3, hexDigitFormat, GameDiskChangeT10K);
-            break;
+        case DEBUG_FLAG_ROW_DISC_CHECK: xglFontDebugPrintf(128, y + 3, hexDigitFormat, GameDiskChangeT10K); break;
         }
         y += 12;
     }
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 char hexIdFormat[8] = "%4x";
 
 /* JP: 走査線補完
@@ -317,7 +310,8 @@ const char changeMapLabel[11] = "\245\336\245\303\245\327\312\321\271\271";
 
 /* JP: ＝　デバッグメニュー　＝
  * EN: = Debug menu = */
-const char debugMenuHeaderLabel[25] = "\241\341\241\241\245\307\245\320\245\303\245\260\245\341\245\313\245\345\241\274\241\241\241\341";
+const char debugMenuHeaderLabel[25] =
+    "\241\341\241\241\245\307\245\320\245\303\245\260\245\341\245\313\245\345\241\274\241\241\241\341";
 
 const char memoryUsedFormat[16] = "USED  :%9d";
 
@@ -365,8 +359,7 @@ char scriptJumpIdFormat[4] = "%4d";
  * Right change the highlighted value (Cross multiplies the step), and Circle runs
  * the highlighted action. Each row shows its current value.
  */
-static void PauseMenuPage3(void)
-{
+static void PauseMenuPage3(void) {
     int i;
     int y;
     int dir;
@@ -429,9 +422,7 @@ static void PauseMenuPage3(void)
                 break;
             }
             break;
-        case DEBUG_ROW_CHANGE_LEADER:
-            GameLoopState.leaderBattleId += dir;
-            break;
+        case DEBUG_ROW_CHANGE_LEADER: GameLoopState.leaderBattleId += dir; break;
         case DEBUG_ROW_SNAP:
             number = GameSnapShotNumber(-1) + dir;
             if (number < 0) {
@@ -439,9 +430,7 @@ static void PauseMenuPage3(void)
             }
             GameSnapShotNumber(number < SNAPSHOT_NUMBER_COUNT ? number : SNAPSHOT_NUMBER_COUNT - 1);
             break;
-        case DEBUG_ROW_MODEL_FOLDER:
-            ModelPath = (ModelPath + dir) & 1;
-            break;
+        case DEBUG_ROW_MODEL_FOLDER: ModelPath = (ModelPath + dir) & 1; break;
         case DEBUG_ROW_MAP_FOLDER:
             UseTestPath = (UseTestPath + dir + DEBUG_MAP_PATH_COUNT) % DEBUG_MAP_PATH_COUNT;
             break;
@@ -450,17 +439,14 @@ static void PauseMenuPage3(void)
             break;
         case DEBUG_ROW_RUN_CF:
             GameLoopState.scratch.scriptJump.cfId =
-                (GameLoopState.scratch.scriptJump.cfId + dir + SCRIPT_JUMP_ID_COUNT) %
-                SCRIPT_JUMP_ID_COUNT;
+                (GameLoopState.scratch.scriptJump.cfId + dir + SCRIPT_JUMP_ID_COUNT) % SCRIPT_JUMP_ID_COUNT;
             break;
         case DEBUG_ROW_RUN_EVENT:
             GameLoopState.scratch.scriptJump.eventId =
-                (GameLoopState.scratch.scriptJump.eventId + dir + SCRIPT_JUMP_ID_COUNT) %
-                SCRIPT_JUMP_ID_COUNT;
+                (GameLoopState.scratch.scriptJump.eventId + dir + SCRIPT_JUMP_ID_COUNT) % SCRIPT_JUMP_ID_COUNT;
             break;
         case DEBUG_ROW_SCANLINE_INTERPOLATION:
-            ScanLineInterpolate = (ScanLineInterpolate + dir + SCANLINE_MODE_COUNT) %
-                                  SCANLINE_MODE_COUNT;
+            ScanLineInterpolate = (ScanLineInterpolate + dir + SCANLINE_MODE_COUNT) % SCANLINE_MODE_COUNT;
             break;
         }
     }
@@ -497,12 +483,9 @@ static void PauseMenuPage3(void)
             GameStateRestore();
             GameLoopState.debugPageInitialized = 0;
             break;
-        case DEBUG_ROW_RUN_CF:
-            Java_xeno_util_Runtime_jump_sub(GameLoopState.scratch.scriptJump.cfId, -1);
-            break;
+        case DEBUG_ROW_RUN_CF: Java_xeno_util_Runtime_jump_sub(GameLoopState.scratch.scriptJump.cfId, -1); break;
         case DEBUG_ROW_RUN_EVENT:
-            Java_xeno_util_Runtime_jump_sub(
-                SCRIPT_ID_EVENT_BASE + GameLoopState.scratch.scriptJump.eventId, -1);
+            Java_xeno_util_Runtime_jump_sub(SCRIPT_ID_EVENT_BASE + GameLoopState.scratch.scriptJump.eventId, -1);
             GameLoopState.runtimeFlags &= ~1;
             break;
         }
@@ -537,12 +520,8 @@ static void PauseMenuPage3(void)
             xglFontDebugPrintf(80, y + 3, mapChangeIdNameFormat, GameLoopState.target.mapChangeId,
                                MapGetName(GameLoopState.target.mapChangeId));
             break;
-        case DEBUG_ROW_CHANGE_LEADER:
-            xglFontDebugPrintf(80, y + 3, hexIdFormat, GameLoopState.leaderBattleId);
-            break;
-        case DEBUG_ROW_SNAP:
-            xglFontDebugPrintf(72, y + 3, snapShotFileNameFormat, GameSnapShotNumber(-1) + '0');
-            break;
+        case DEBUG_ROW_CHANGE_LEADER: xglFontDebugPrintf(80, y + 3, hexIdFormat, GameLoopState.leaderBattleId); break;
+        case DEBUG_ROW_SNAP: xglFontDebugPrintf(72, y + 3, snapShotFileNameFormat, GameSnapShotNumber(-1) + '0'); break;
         case DEBUG_ROW_MODEL_FOLDER:
             if (ModelPath == 0) {
                 xglFontDebugPrintf(92, y + 3, dataDirectoryPath);
@@ -550,12 +529,8 @@ static void PauseMenuPage3(void)
                 xglFontDebugPrintf(92, y + 3, dataTestDirectoryPath);
             }
             break;
-        case DEBUG_ROW_MAP_FOLDER:
-            xglFontDebugPrintf(92, y + 3, debugPathFormat, MAP_getPath());
-            break;
-        case DEBUG_ROW_SCENE_FOLDER:
-            xglFontDebugPrintf(92, y + 3, debugPathFormat, RES_getPath());
-            break;
+        case DEBUG_ROW_MAP_FOLDER: xglFontDebugPrintf(92, y + 3, debugPathFormat, MAP_getPath()); break;
+        case DEBUG_ROW_SCENE_FOLDER: xglFontDebugPrintf(92, y + 3, debugPathFormat, RES_getPath()); break;
         case DEBUG_ROW_RUN_CF:
             xglFontDebugPrintf(88, y + 3, scriptJumpIdFormat, GameLoopState.scratch.scriptJump.cfId);
             break;
@@ -587,15 +562,9 @@ static void PauseMenuPage3(void)
         case DEBUG_ROW_SCANLINE_INTERPOLATION:
             switch (ScanLineInterpolate) {
             case 0:
-            default:
-                text = noText;
-                break;
-            case 1:
-                text = yesDisp1Text;
-                break;
-            case 2:
-                text = yesSoftText;
-                break;
+            default: text = noText; break;
+            case 1: text = yesDisp1Text; break;
+            case 2: text = yesSoftText; break;
             }
             xglFontDebugPrintf(80, y, text);
             break;
@@ -608,7 +577,8 @@ static void PauseMenuPage3(void)
     xglFontDebugPrintf(176, 172, "%f\n%f\n%f", player->x, player->y, player->z);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: なし
  * EN: No */
 char noText[5] = "\244\312\244\267";
@@ -616,8 +586,7 @@ char noText[5] = "\244\312\244\267";
 int DebugMenuResourceSizeAdd = 0;
 
 /* Per-frame entry point of the debug menu: L1 and R1 change the page, then the current page runs. */
-void GameDebugMenu(void)
-{
+void GameDebugMenu(void) {
     int pageStep;
 
     pageStep = 0;
@@ -628,29 +597,16 @@ void GameDebugMenu(void)
         pageStep = 1;
     }
     if (pageStep) {
-        unsigned int nextPage =
-            (GameLoopState.debugPage + pageStep + DEBUG_PAGE_COUNT) % DEBUG_PAGE_COUNT;
+        unsigned int nextPage = (GameLoopState.debugPage + pageStep + DEBUG_PAGE_COUNT) % DEBUG_PAGE_COUNT;
         GameLoopState.debugPageInitialized = 0;
         GameLoopState.debugPage = nextPage;
     }
     switch (GameLoopState.debugPage) {
-    case DEBUG_PAGE_MENU:
-        PauseMenuPage3();
-        return;
-    case DEBUG_PAGE_RESOURCES:
-        PauseMenuPage0();
-        return;
-    case DEBUG_PAGE_FLAGS:
-        PauseMenuPage2();
-        return;
-    case DEBUG_PAGE_UWAMONO:
-        PauseMenuPageUwamono();
-        return;
-    case DEBUG_PAGE_ENEMY:
-        PauseMenuPageEnemy();
-        return;
-    case DEBUG_PAGE_PARTY:
-        PauseMenuPagePartyDebug();
-        break;
+    case DEBUG_PAGE_MENU: PauseMenuPage3(); return;
+    case DEBUG_PAGE_RESOURCES: PauseMenuPage0(); return;
+    case DEBUG_PAGE_FLAGS: PauseMenuPage2(); return;
+    case DEBUG_PAGE_UWAMONO: PauseMenuPageUwamono(); return;
+    case DEBUG_PAGE_ENEMY: PauseMenuPageEnemy(); return;
+    case DEBUG_PAGE_PARTY: PauseMenuPagePartyDebug(); break;
     }
 }

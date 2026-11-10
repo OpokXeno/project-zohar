@@ -21,10 +21,10 @@ typedef struct PlaySource PlaySource;
  * TU, are not modeled here.
  */
 typedef struct PlayObserver {
-    SceneObject argument;          /* +0x00 */
-    JavaMethod *method;            /* +0x04 */
-    unsigned short chartIndex;     /* +0x08 */
-    unsigned short keyIndex;       /* +0x0a */
+    SceneObject argument;      /* +0x00 */
+    JavaMethod *method;        /* +0x04 */
+    unsigned short chartIndex; /* +0x08 */
+    unsigned short keyIndex;   /* +0x0a */
 } PlayObserver;
 
 /*
@@ -36,10 +36,10 @@ typedef struct PlayObserver {
  * is touched only by PLAY_checkTCH, still assembly in this TU.
  */
 typedef struct TCHParams {
-    DispatchTable *class_ref;       /* +0x00 */
-    float value;                    /* +0x04 */
-    int frame;                      /* +0x08 */
-    int curveIndex;                 /* +0x0c */
+    DispatchTable *class_ref; /* +0x00 */
+    float value;              /* +0x04 */
+    int frame;                /* +0x08 */
+    int curveIndex;           /* +0x0c */
 } TCHParams;
 
 typedef struct PlayTCHCurveSet {
@@ -71,22 +71,22 @@ typedef struct PlayTCHCurveSet {
 #define PLAY_FLAG_LOOP 0x04
 
 typedef struct Play {
-    int class_ref;                   /* +0x00, copied as a VM object-header word (playcontrol.c) */
-    unsigned int signal;             /* +0x04, getSignal__/signal__I (playcontrol.c); play.c's PLAY_setup reset writes it */
-    void *timeChart;                 /* +0x08, read by setObserver (playcontrol.c) */
-    PlaySource *source;              /* +0x0c */
-    unsigned char unmodeled_10[28];  /* +0x10 */
-    unsigned int flags;              /* +0x2c */
-    short cameraIndex;                /* +0x30 */
-    unsigned char unmodeled_32[2];   /* +0x32 */
-    float startTime;                 /* +0x34 */
-    float endTime;                   /* +0x38 */
-    float frameStep;                 /* +0x3c */
-    unsigned char unmodeled_40[4];   /* +0x40 */
-    float currentTime;               /* +0x44 */
-    unsigned char unmodeled_48[4];   /* +0x48 */
-    PlayObserver observers[PLAY_OBSERVER_COUNT];      /* +0x4c */
-    TCHParams callbackParams;        /* +0x1cc */
+    int class_ref;       /* +0x00, copied as a VM object-header word (playcontrol.c) */
+    unsigned int signal; /* +0x04, getSignal__/signal__I (playcontrol.c); play.c's PLAY_setup reset writes it */
+    void *timeChart;     /* +0x08, read by setObserver (playcontrol.c) */
+    PlaySource *source;  /* +0x0c */
+    unsigned char unmodeled_10[28];              /* +0x10 */
+    unsigned int flags;                          /* +0x2c */
+    short cameraIndex;                           /* +0x30 */
+    unsigned char unmodeled_32[2];               /* +0x32 */
+    float startTime;                             /* +0x34 */
+    float endTime;                               /* +0x38 */
+    float frameStep;                             /* +0x3c */
+    unsigned char unmodeled_40[4];               /* +0x40 */
+    float currentTime;                           /* +0x44 */
+    unsigned char unmodeled_48[4];               /* +0x48 */
+    PlayObserver observers[PLAY_OBSERVER_COUNT]; /* +0x4c */
+    TCHParams callbackParams;                    /* +0x1cc */
 } Play;
 
 /* Functions and data used by other translation units. */

@@ -7,135 +7,115 @@
 
 /* rand() and libm come from the newlib runtime; this file only calls them. */
 
-int XrgRandInt(void)
-{
+int XrgRandInt(void) {
     return rand();
 }
 
 /* Returns a random float scaled to the range from lower to upper. */
-float XrgRand(float lower, float upper)
-{
-    return (float) rand() * XRG_RAND_UNIT * (upper - lower) + lower;
+float XrgRand(float lower, float upper) {
+    return (float)rand() * XRG_RAND_UNIT * (upper - lower) + lower;
 }
 
 /* Returns a random int from lower to upper - 1. */
-int XrgRandIntRange(int lower, int upper)
-{
+int XrgRandIntRange(int lower, int upper) {
     return (rand() % (upper - lower)) + lower;
 }
 
-static RgVector s_aRes_0 = { 0.0f, 0.0f, 0.0f, 0.0f };
+static RgVector s_aRes_0 = {0.0f, 0.0f, 0.0f, 0.0f};
 
-float *XrgVectorZero(void)
-{
+float *XrgVectorZero(void) {
     return s_aRes_0;
 }
 
-void XrgUnitVector(RgVector vector)
-{
+void XrgUnitVector(RgVector vector) {
     XrgClearVector(vector);
     vector[3] = 1.0f;
 }
 
-static RgVector s_aRes_1 = { 1.0f, 0.0f, 0.0f, 0.0f };
+static RgVector s_aRes_1 = {1.0f, 0.0f, 0.0f, 0.0f};
 
-float *XrgVectorX(void)
-{
+float *XrgVectorX(void) {
     return s_aRes_1;
 }
 
-static RgVector s_aRes_2 = { 0.0f, 1.0f, 0.0f, 0.0f };
+static RgVector s_aRes_2 = {0.0f, 1.0f, 0.0f, 0.0f};
 
-float *XrgVectorY(void)
-{
+float *XrgVectorY(void) {
     return s_aRes_2;
 }
 
-static RgVector s_aRes_3 = { 0.0f, 0.0f, 1.0f, 0.0f };
+static RgVector s_aRes_3 = {0.0f, 0.0f, 1.0f, 0.0f};
 
-float *XrgVectorZ(void)
-{
+float *XrgVectorZ(void) {
     return s_aRes_3;
 }
 
-void XrgSetVector(RgVector destination, float x, float y, float z, float w)
-{
+void XrgSetVector(RgVector destination, float x, float y, float z, float w) {
     destination[0] = x;
     destination[1] = y;
     destination[2] = z;
     destination[3] = w;
 }
 
-void XrgSetIVector(int destination[4], int x, int y, int z, int w)
-{
+void XrgSetIVector(int destination[4], int x, int y, int z, int w) {
     destination[0] = x;
     destination[1] = y;
     destination[2] = z;
     destination[3] = w;
 }
 
-void XrgSetIVectorXYZ(int destination[4], int x, int y, int z)
-{
+void XrgSetIVectorXYZ(int destination[4], int x, int y, int z) {
     destination[0] = x;
     destination[1] = y;
     destination[2] = z;
     destination[3] = 0;
 }
 
-void XrgSetVectorXYZ(RgVector destination, float x, float y, float z)
-{
+void XrgSetVectorXYZ(RgVector destination, float x, float y, float z) {
     destination[0] = x;
     destination[1] = y;
     destination[2] = z;
     destination[3] = 1.0f;
 }
 
-void XrgClearVector(RgVector destination)
-{
+void XrgClearVector(RgVector destination) {
     destination[0] = destination[1] = destination[2] = destination[3] = 0.0f;
 }
 
-void XrgAddVector(RgVector destination, RgVector first, RgVector second)
-{
+void XrgAddVector(RgVector destination, RgVector first, RgVector second) {
     destination[0] = first[0] + second[0];
     destination[1] = first[1] + second[1];
     destination[2] = first[2] + second[2];
     destination[3] = first[3] + second[3];
 }
 
-void XrgAddVectorXYZ(RgVector destination, RgVector first, RgVector second)
-{
+void XrgAddVectorXYZ(RgVector destination, RgVector first, RgVector second) {
     destination[0] = first[0] + second[0];
     destination[1] = first[1] + second[1];
     destination[2] = first[2] + second[2];
 }
 
-void XrgScaleVector(RgVector destination, RgVector source, float scale)
-{
+void XrgScaleVector(RgVector destination, RgVector source, float scale) {
     destination[0] = source[0] * scale;
     destination[1] = source[1] * scale;
     destination[2] = source[2] * scale;
     destination[3] = source[3] * scale;
 }
 
-void XrgScaleVectorXYZ(RgVector destination, RgVector source, float scale)
-{
+void XrgScaleVectorXYZ(RgVector destination, RgVector source, float scale) {
     destination[0] = source[0] * scale;
     destination[1] = source[1] * scale;
     destination[2] = source[2] * scale;
     destination[3] = source[3];
 }
 
-void XrgCopyVectorXYZ(RgVector destination, RgVector source)
-{
+void XrgCopyVectorXYZ(RgVector destination, RgVector source) {
     destination[0] = source[0];
     destination[1] = source[1];
     destination[2] = source[2];
 }
 
-void XrgLinearIntpVector(RgVector destination, RgVector first,
-                         RgVector second, float weight)
-{
+void XrgLinearIntpVector(RgVector destination, RgVector first, RgVector second, float weight) {
     float complement = 1.0f - weight;
 
     destination[0] = first[0] * weight + second[0] * complement;
@@ -144,16 +124,14 @@ void XrgLinearIntpVector(RgVector destination, RgVector first,
     destination[3] = 1.0f;
 }
 
-void XrgCopyVector(RgVector destination, RgVector source)
-{
+void XrgCopyVector(RgVector destination, RgVector source) {
     destination[0] = source[0];
     destination[1] = source[1];
     destination[2] = source[2];
     destination[3] = source[3];
 }
 
-float XrgLengthVector(RgVector source)
-{
+float XrgLengthVector(RgVector source) {
     float z_squared = source[2] * source[2];
     float y_squared = source[1] * source[1];
     float x_squared = source[0] * source[0];
@@ -162,11 +140,8 @@ float XrgLengthVector(RgVector source)
 }
 
 /* Normalizes source into destination and returns its length; a zero-length source gives a zero destination. */
-float XrgNormalizeVector(RgVector destination, RgVector source)
-{
-    float length = __builtin_sqrtf(source[0] * source[0]
-                                   + source[1] * source[1]
-                                   + source[2] * source[2]);
+float XrgNormalizeVector(RgVector destination, RgVector source) {
+    float length = __builtin_sqrtf(source[0] * source[0] + source[1] * source[1] + source[2] * source[2]);
 
     if (length <= 0.0f) {
         destination[0] = 0.0f;
@@ -181,34 +156,28 @@ float XrgNormalizeVector(RgVector destination, RgVector source)
 }
 
 /* Writes the cross product of the xyz parts of first and second to destination; destination[3] is left unchanged. */
-void XrgOuterVector(RgVector destination, RgVector first, RgVector second)
-{
+void XrgOuterVector(RgVector destination, RgVector first, RgVector second) {
     destination[0] = first[1] * second[2] - first[2] * second[1];
     destination[1] = first[2] * second[0] - first[0] * second[2];
     destination[2] = first[0] * second[1] - first[1] * second[0];
 }
 
-float XrgInnerVector(RgVector first, RgVector second)
-{
+float XrgInnerVector(RgVector first, RgVector second) {
     return first[0] * second[0] + first[1] * second[1] + first[2] * second[2];
 }
 
-float XrgInnerVectorXYZW(RgVector first, RgVector second)
-{
-    return first[0] * second[0] + first[1] * second[1] +
-           first[2] * second[2] + first[3] * second[3];
+float XrgInnerVectorXYZW(RgVector first, RgVector second) {
+    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2] + first[3] * second[3];
 }
 
-void clearRgMatrix(RgMatrix matrix)
-{
+void clearRgMatrix(RgMatrix matrix) {
     XrgClearVector(matrix);
     XrgClearVector(matrix + 4);
     XrgClearVector(matrix + 8);
     XrgClearVector(matrix + 12);
 }
 
-void XrgCopyMatrix(RgMatrix destination, const RgMatrix source)
-{
+void XrgCopyMatrix(RgMatrix destination, const RgMatrix source) {
     int row = 0;
 
     do {
@@ -217,8 +186,7 @@ void XrgCopyMatrix(RgMatrix destination, const RgMatrix source)
     } while (row < 4);
 }
 
-void XrgUnitMatrix(RgMatrix destination)
-{
+void XrgUnitMatrix(RgMatrix destination) {
     float *diagonal;
     int row;
 
@@ -233,32 +201,29 @@ void XrgUnitMatrix(RgMatrix destination)
 }
 
 /* Multiplies left and right on VU0 into destination, one row of right per pass. */
-void XrgMulMatrix(RgMatrix destination, RgMatrix left, RgMatrix right)
-{
-    __asm__ __volatile__(
-        "lqc2 vf4,0(%2)\n\t"
-        "lqc2 vf5,16(%2)\n\t"
-        "lqc2 vf6,32(%2)\n\t"
-        "lqc2 vf7,48(%2)\n\t"
-        "addiu $7,$0,4\n"
-        "1:\n\t"
-        "lqc2 vf8,0(%1)\n\t"
-        "vmulax.xyzw ACCxyzw,vf4xyzw,vf8x\n\t"
-        "vmadday.xyzw ACCxyzw,vf5xyzw,vf8y\n\t"
-        "vmaddaz.xyzw ACCxyzw,vf6xyzw,vf8z\n\t"
-        "vmaddw.xyzw vf9xyzw,vf7xyzw,vf8w\n\t"
-        "sqc2 vf9,0(%0)\n\t"
-        "addi $7,$7,-1\n\t"
-        "addi %1,%1,16\n\t"
-        "addi %0,%0,16\n\t"
-        "bne $0,$7,1b"
-        : "+r"(destination), "+r"(right)
-        : "r"(left)
-        : "$7", "memory");
+void XrgMulMatrix(RgMatrix destination, RgMatrix left, RgMatrix right) {
+    __asm__ __volatile__("lqc2 vf4,0(%2)\n\t"
+                         "lqc2 vf5,16(%2)\n\t"
+                         "lqc2 vf6,32(%2)\n\t"
+                         "lqc2 vf7,48(%2)\n\t"
+                         "addiu $7,$0,4\n"
+                         "1:\n\t"
+                         "lqc2 vf8,0(%1)\n\t"
+                         "vmulax.xyzw ACCxyzw,vf4xyzw,vf8x\n\t"
+                         "vmadday.xyzw ACCxyzw,vf5xyzw,vf8y\n\t"
+                         "vmaddaz.xyzw ACCxyzw,vf6xyzw,vf8z\n\t"
+                         "vmaddw.xyzw vf9xyzw,vf7xyzw,vf8w\n\t"
+                         "sqc2 vf9,0(%0)\n\t"
+                         "addi $7,$7,-1\n\t"
+                         "addi %1,%1,16\n\t"
+                         "addi %0,%0,16\n\t"
+                         "bne $0,$7,1b"
+                         : "+r"(destination), "+r"(right)
+                         : "r"(left)
+                         : "$7", "memory");
 }
 
-void XrgTransMatrix(RgMatrix destination, RgMatrix source, RgVector translation)
-{
+void XrgTransMatrix(RgMatrix destination, RgMatrix source, RgVector translation) {
     RgVector translated;
 
     XrgCopyVector(translated, translation);
@@ -268,22 +233,19 @@ void XrgTransMatrix(RgMatrix destination, RgMatrix source, RgVector translation)
     XrgAddVectorXYZ(destination + 12, destination + 12, translated);
 }
 
-void XrgSubVector(RgVector destination, RgVector first, RgVector second)
-{
+void XrgSubVector(RgVector destination, RgVector first, RgVector second) {
     destination[0] = first[0] - second[0];
     destination[1] = first[1] - second[1];
     destination[2] = first[2] - second[2];
 }
 
-void XrgSubVectorXYZ(RgVector destination, RgVector first, RgVector second)
-{
+void XrgSubVectorXYZ(RgVector destination, RgVector first, RgVector second) {
     destination[0] = first[0] - second[0];
     destination[1] = first[1] - second[1];
     destination[2] = first[2] - second[2];
 }
 
-void XrgNegateVector(RgVector destination, RgVector source)
-{
+void XrgNegateVector(RgVector destination, RgVector source) {
     destination[0] = -source[0];
     destination[1] = -source[1];
     destination[2] = -source[2];
@@ -291,14 +253,13 @@ void XrgNegateVector(RgVector destination, RgVector source)
 }
 
 /* Writes a random direction, +Z rotated by a random yaw and pitch, into destination. */
-void XrgRandVector(RgVector destination)
-{
+void XrgRandVector(RgVector destination) {
     float pitch;
     float yaw;
     RgMatrix rotation;
 
-    pitch = (float) rand() * XRG_RAND_UNIT;
-    yaw = (float) rand() * XRG_RAND_UNIT;
+    pitch = (float)rand() * XRG_RAND_UNIT;
+    yaw = (float)rand() * XRG_RAND_UNIT;
     yaw = yaw * XRG_TWO_PI - XRG_PI;
     pitch = pitch * XRG_PI - XRG_HALF_PI;
     XrgUnitMatrix(rotation);
@@ -311,14 +272,13 @@ void XrgRandVector(RgVector destination)
  * Writes a direction from +Z tilted by a random pitch within pitchRange and
  * a random yaw within yawRange, both centred on zero.
  */
-void XrgRandVectorRange(RgVector destination, float pitchRange, float yawRange)
-{
+void XrgRandVectorRange(RgVector destination, float pitchRange, float yawRange) {
     float pitch;
     float yaw;
     RgMatrix rotation;
 
-    pitch = (float) rand() * XRG_RAND_UNIT;
-    yaw = (float) rand() * XRG_RAND_UNIT;
+    pitch = (float)rand() * XRG_RAND_UNIT;
+    yaw = (float)rand() * XRG_RAND_UNIT;
     pitch = pitch * pitchRange - 0.5f * pitchRange;
     yaw = yaw * yawRange - 0.5f * yawRange;
     XrgUnitMatrix(rotation);
@@ -330,44 +290,38 @@ void XrgRandVectorRange(RgVector destination, float pitchRange, float yawRange)
 /* ACC accumulates the transformed vector one row at a time: row 0 times x,
  * then rows 1-3 times y, z and the source vector's own w, the same shape as
  * xglVectorMulMat (src/main/xgl_2.c). */
-void XrgApplyVector(RgVector destination, RgMatrix matrix, RgVector vector)
-{
-    __asm__ __volatile__(
-        "lqc2 vf31, 0(%0)\n\t"
-        "lqc2 vf27, 0(%1)\n\t"
-        "lqc2 vf28, 16(%1)\n\t"
-        "lqc2 vf29, 32(%1)\n\t"
-        "lqc2 vf30, 48(%1)\n\t"
-        "vmulax.xyzw ACC, vf27, vf31x\n\t"
-        "vmadday.xyzw ACC, vf28, vf31y\n\t"
-        "vmaddaz.xyzw ACC, vf29, vf31z\n\t"
-        "vmaddw.xyzw vf31, vf30, vf31w\n\t"
-        "sqc2 vf31, 0(%2)"
-        :
-        : "r"(vector), "r"(matrix), "r"(destination)
-        : "memory"
-    );
+void XrgApplyVector(RgVector destination, RgMatrix matrix, RgVector vector) {
+    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
+                         "lqc2 vf27, 0(%1)\n\t"
+                         "lqc2 vf28, 16(%1)\n\t"
+                         "lqc2 vf29, 32(%1)\n\t"
+                         "lqc2 vf30, 48(%1)\n\t"
+                         "vmulax.xyzw ACC, vf27, vf31x\n\t"
+                         "vmadday.xyzw ACC, vf28, vf31y\n\t"
+                         "vmaddaz.xyzw ACC, vf29, vf31z\n\t"
+                         "vmaddw.xyzw vf31, vf30, vf31w\n\t"
+                         "sqc2 vf31, 0(%2)"
+                         :
+                         : "r"(vector), "r"(matrix), "r"(destination)
+                         : "memory");
 }
 
 /* Unlike XrgApplyVector, the final vmaddw writes only vf31's xyz lanes, so
  * the result keeps the source vector's own w component unchanged. */
-void XrgRotVector(RgVector destination, RgMatrix matrix, RgVector vector)
-{
-    __asm__ __volatile__(
-        "lqc2 vf31, 0(%0)\n\t"
-        "lqc2 vf27, 0(%1)\n\t"
-        "lqc2 vf28, 16(%1)\n\t"
-        "lqc2 vf29, 32(%1)\n\t"
-        "lqc2 vf30, 48(%1)\n\t"
-        "vmulax.xyz ACC, vf27, vf31x\n\t"
-        "vmadday.xyz ACC, vf28, vf31y\n\t"
-        "vmaddaz.xyz ACC, vf29, vf31z\n\t"
-        "vmaddw.xyz vf31, vf30, vf0w\n\t"
-        "sqc2 vf31, 0(%2)"
-        :
-        : "r"(vector), "r"(matrix), "r"(destination)
-        : "memory"
-    );
+void XrgRotVector(RgVector destination, RgMatrix matrix, RgVector vector) {
+    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
+                         "lqc2 vf27, 0(%1)\n\t"
+                         "lqc2 vf28, 16(%1)\n\t"
+                         "lqc2 vf29, 32(%1)\n\t"
+                         "lqc2 vf30, 48(%1)\n\t"
+                         "vmulax.xyz ACC, vf27, vf31x\n\t"
+                         "vmadday.xyz ACC, vf28, vf31y\n\t"
+                         "vmaddaz.xyz ACC, vf29, vf31z\n\t"
+                         "vmaddw.xyz vf31, vf30, vf0w\n\t"
+                         "sqc2 vf31, 0(%2)"
+                         :
+                         : "r"(vector), "r"(matrix), "r"(destination)
+                         : "memory");
 }
 
 /*
@@ -375,8 +329,7 @@ void XrgRotVector(RgVector destination, RgMatrix matrix, RgVector vector)
  * (X/Y/Z axes). One axis is normalized from its input vector, the next is the cross
  * product of that axis with the other input, and the last closes the frame.
  */
-void XrgCalcMatrixYtoZ(RgMatrix matrix, RgVector zAxis, RgVector yAxis)
-{
+void XrgCalcMatrixYtoZ(RgMatrix matrix, RgVector zAxis, RgVector yAxis) {
     float *rowZ;
 
     rowZ = matrix + 8;
@@ -387,8 +340,7 @@ void XrgCalcMatrixYtoZ(RgMatrix matrix, RgVector zAxis, RgVector yAxis)
     XrgOuterVector(matrix + 4, rowZ, matrix);
 }
 
-void XrgCalcMatrixZtoY(RgMatrix matrix, RgVector zAxis, RgVector yAxis)
-{
+void XrgCalcMatrixZtoY(RgMatrix matrix, RgVector zAxis, RgVector yAxis) {
     float *rowY;
 
     rowY = matrix + 4;
@@ -399,8 +351,7 @@ void XrgCalcMatrixZtoY(RgMatrix matrix, RgVector zAxis, RgVector yAxis)
     XrgOuterVector(matrix + 8, matrix, rowY);
 }
 
-void XrgCalcMatrixXtoY(RgMatrix matrix, RgVector xAxis, RgVector yAxis)
-{
+void XrgCalcMatrixXtoY(RgMatrix matrix, RgVector xAxis, RgVector yAxis) {
     float *rowZ;
 
     XrgUnitMatrix(matrix);
@@ -411,8 +362,7 @@ void XrgCalcMatrixXtoY(RgMatrix matrix, RgVector xAxis, RgVector yAxis)
     XrgOuterVector(matrix + 4, rowZ, matrix);
 }
 
-void XrgCalcMatrixXtoZ(RgMatrix matrix, RgVector xAxis, RgVector zAxis)
-{
+void XrgCalcMatrixXtoZ(RgMatrix matrix, RgVector xAxis, RgVector zAxis) {
     float *rowY;
 
     XrgUnitMatrix(matrix);
@@ -429,8 +379,7 @@ void XrgCalcMatrixXtoZ(RgMatrix matrix, RgVector xAxis, RgVector zAxis)
  * then XrgMulMatrix(destination, source, rotation). The store order is the
  * original's.
  */
-void XrgRotMatrixX(RgMatrix destination, RgMatrix source, float angle)
-{
+void XrgRotMatrixX(RgMatrix destination, RgMatrix source, float angle) {
     RgMatrix rotation;
     float sine;
     float cosine;
@@ -445,8 +394,7 @@ void XrgRotMatrixX(RgMatrix destination, RgMatrix source, float angle)
     XrgMulMatrix(destination, source, rotation);
 }
 
-void XrgRotMatrixY(RgMatrix destination, RgMatrix source, float angle)
-{
+void XrgRotMatrixY(RgMatrix destination, RgMatrix source, float angle) {
     RgMatrix rotation;
     float sine;
     float cosine;
@@ -461,8 +409,7 @@ void XrgRotMatrixY(RgMatrix destination, RgMatrix source, float angle)
     XrgMulMatrix(destination, source, rotation);
 }
 
-void XrgRotMatrixZ(RgMatrix destination, RgMatrix source, float angle)
-{
+void XrgRotMatrixZ(RgMatrix destination, RgMatrix source, float angle) {
     RgMatrix rotation;
     float sine;
     float cosine;
@@ -481,8 +428,7 @@ void XrgRotMatrixZ(RgMatrix destination, RgMatrix source, float angle)
  * Inverts a rigid transform: the transposed 3x3 rotation times a
  * translation by the negated source position.
  */
-void XrgInvMatrix(RgMatrix destination, const RgMatrix source)
-{
+void XrgInvMatrix(RgMatrix destination, const RgMatrix source) {
     RgMatrix rotation;
     RgMatrix translation;
     int row;
@@ -496,14 +442,13 @@ void XrgInvMatrix(RgMatrix destination, const RgMatrix source)
     }
     XrgUnitMatrix(translation);
     /* XrgNegateVector only reads its source; its prototype is not const. */
-    XrgNegateVector(translation + 12, (float *) source + 12);
+    XrgNegateVector(translation + 12, (float *)source + 12);
     XrgMulMatrix(destination, rotation, translation);
 }
 
 /* Returns the angle of the vector's xz direction from +Z, as atan2(x, z). */
-float XrgCalcRotY(RgVector vector)
-{
-    return (float) atan2((double) vector[0], (double) vector[2]);
+float XrgCalcRotY(RgVector vector) {
+    return (float)atan2((double)vector[0], (double)vector[2]);
 }
 
 #define XRG_MAT_STACK_DEPTH 16
@@ -512,39 +457,33 @@ static float s_aStack[XRG_MAT_STACK_DEPTH * XRG_MATRIX_FLOATS];
 static float *s_paTop;
 
 /* Resets the matrix stack to a single identity matrix. */
-void XrgClearMatStack(void)
-{
-    s_paTop = (float *) s_aStack;
-    XrgUnitMatrix((float *) s_aStack);
+void XrgClearMatStack(void) {
+    s_paTop = (float *)s_aStack;
+    XrgUnitMatrix((float *)s_aStack);
 }
 
 /* Pushes a copy of the top matrix. */
-void XrgPushMatStack(void)
-{
+void XrgPushMatStack(void) {
     float *previous_top = s_paTop;
 
     s_paTop = previous_top + XRG_MATRIX_FLOATS;
     XrgCopyMatrix(s_paTop, previous_top);
 }
 
-void XrgSetTopMatStack(const RgMatrix source)
-{
+void XrgSetTopMatStack(const RgMatrix source) {
     XrgCopyMatrix(s_paTop, source);
 }
 
-void XrgPopMatStack(void)
-{
+void XrgPopMatStack(void) {
     s_paTop -= XRG_MATRIX_FLOATS;
 }
 
-void XrgMulMatStack(RgMatrix matrix)
-{
+void XrgMulMatStack(RgMatrix matrix) {
     XrgMulMatrix(s_paTop, s_paTop, matrix);
 }
 
 /* Sets the top matrix's translation to its transform of (x, y, z). */
-void XrgTransMatStack(float x, float y, float z)
-{
+void XrgTransMatStack(float x, float y, float z) {
     RgVector translation;
 
     XrgSetVectorXYZ(translation, x, y, z);
@@ -553,26 +492,22 @@ void XrgTransMatStack(float x, float y, float z)
 }
 
 /* Rotates the top matrix about Y, then X, then Z. */
-void XrgRotMatStack(float angle_x, float angle_y, float angle_z)
-{
+void XrgRotMatStack(float angle_x, float angle_y, float angle_z) {
     XrgRotMatrixY(s_paTop, s_paTop, angle_y);
     XrgRotMatrixX(s_paTop, s_paTop, angle_x);
     XrgRotMatrixZ(s_paTop, s_paTop, angle_z);
 }
 
-float *XrgTopMatStack(void)
-{
+float *XrgTopMatStack(void) {
     return s_paTop;
 }
 
-void XrgCopyMatStack(RgMatrix destination)
-{
+void XrgCopyMatStack(RgMatrix destination) {
     XrgCopyMatrix(destination, s_paTop);
 }
 
 /* normal = (p1 - p0) x (p2 - p1), via XrgSubVector and XrgOuterVector. */
-void XrgCalcPlaneNorm(RgVector normal, RgVector p0, RgVector p1, RgVector p2)
-{
+void XrgCalcPlaneNorm(RgVector normal, RgVector p0, RgVector p1, RgVector p2) {
     RgVector edge0;
     RgVector edge1;
 
@@ -587,8 +522,7 @@ void XrgCalcPlaneNorm(RgVector normal, RgVector p0, RgVector p1, RgVector p2)
  * XrgCalcPlaneNorm fills the first three floats with the plane normal, and
  * this function stores the negated dot product of that normal with the first
  * point in the fourth float (offset 0xC), the plane distance. */
-void XrgCalcPlane(RgVector plane, RgVector p0, RgVector p1, RgVector p2)
-{
+void XrgCalcPlane(RgVector plane, RgVector p0, RgVector p1, RgVector p2) {
     XrgCalcPlaneNorm(plane, p0, p1, p2);
     plane[3] = -XrgInnerVector(plane, p0);
 }
@@ -597,8 +531,7 @@ void XrgCalcPlane(RgVector plane, RgVector p0, RgVector p1, RgVector p2)
  * Returns 1 when the ray from origin along direction hits the triangle, with *distance
  * set to the hit parameter t. Hits need 0 <= t < 1.
  */
-int XrgIsTriIntersectedByRay(RgVector origin, RgVector direction, RgVector triangle[3], float *distance)
-{
+int XrgIsTriIntersectedByRay(RgVector origin, RgVector direction, RgVector triangle[3], float *distance) {
     RgVector edge0;
     RgVector edge1;
     RgVector edge2;
@@ -641,9 +574,9 @@ int XrgIsTriIntersectedByRay(RgVector origin, RgVector direction, RgVector trian
     return 0;
 }
 
-/* Wraps angle into [-pi, pi] and returns its eighth-turn sector, 0 to 7; sector 0 is centred on angle 0 and sector 4 on pi. */
-int XrgQuantAngle(float angle)
-{
+/* Wraps angle into [-pi, pi] and returns its eighth-turn sector, 0 to 7; sector 0 is centred on angle 0 and sector 4 on
+ * pi. */
+int XrgQuantAngle(float angle) {
     if (XRG_PI < angle) {
         do {
             angle -= XRG_TWO_PI;
@@ -683,8 +616,7 @@ int XrgQuantAngle(float angle)
  * direction: 0 for [-pi/4, pi/4), 1 for [pi/4, 3pi/4), 2 behind (|angle| >= 3pi/4),
  * 3 for [-3pi/4, -pi/4); -1 is unreachable after the wrap.
  */
-int XrgQuantAngle4(float angle)
-{
+int XrgQuantAngle4(float angle) {
     while (angle > XRG_PI) {
         angle -= XRG_TWO_PI;
     }

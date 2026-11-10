@@ -22,7 +22,6 @@ typedef union EnemyPresetPathStorage {
     char bytes[256];
 } EnemyPresetPathStorage;
 
-
 extern const char enemyDatSuffix[];
 
 /* GetBSplineLoop in main/tu201 indexes DataSpline from its .sdata slot. */
@@ -46,11 +45,12 @@ const char enemyMaruLexPath[24] = "data\\matumoto\\maru.lex";
 
 const char enemySikakuLexPath[32] = "data\\matumoto\\sikaku.lex";
 
-const EnemyPresetPathPrefix enemyPresetPathPrefix = { "data\\matumoto\\" };
+const EnemyPresetPathPrefix enemyPresetPathPrefix = {"data\\matumoto\\"};
 
 /* JP: 初期化していない
  * EN: Not initialized */
-const char PauseMenuPageEnemyNotInitializedText[17] = "\275\351\264\374\262\275\244\267\244\306\244\244\244\312\244\244";
+const char PauseMenuPageEnemyNotInitializedText[17] =
+    "\275\351\264\374\262\275\244\267\244\306\244\244\244\312\244\244";
 
 /* JP: 警戒中：ポーズ
  * EN: On alert: pose */
@@ -66,7 +66,8 @@ const char PauseMenuPageEnemyAlertTurningText[13] = "\267\331\262\374\303\346\24
 
 /* JP: 警戒中：ルート移動
  * EN: On alert: moving along route */
-const char PauseMenuPageEnemyAlertPatrolText[19] = "\267\331\262\374\303\346\241\247\245\353\241\274\245\310\260\334\306\260";
+const char PauseMenuPageEnemyAlertPatrolText[19] =
+    "\267\331\262\374\303\346\241\247\245\353\241\274\245\310\260\334\306\260";
 
 /* JP: ユニーク動作
  * EN: Unique action */
@@ -115,8 +116,7 @@ void Enemy_SystemInit(void) {
 }
 
 /* Reads the preset file data\matumoto\<preset_name>.dat into `buffer`; returns the read result. */
-int Enemy_LoadPreset(void *buffer, const char *preset_name)
-{
+int Enemy_LoadPreset(void *buffer, const char *preset_name) {
     EnemyPresetPathStorage path;
 
     path.parts.prefix = enemyPresetPathPrefix;
@@ -127,8 +127,7 @@ int Enemy_LoadPreset(void *buffer, const char *preset_name)
     return xglCdReadFile(path.bytes, buffer, 0, 0);
 }
 
-void TM_Script_Spline_Add(int number, float x, float y, float z)
-{
+void TM_Script_Spline_Add(int number, float x, float y, float z) {
     short point = enepc[number].spline_point_count;
 
     enepc[number].spline_point_count++;
@@ -142,8 +141,7 @@ void TM_Script_Spline_Add(int number, float x, float y, float z)
  * Initializes the enemy actor for `number` with its default parameters and returns it.
  * A negative `number` takes the first free actor slot; returns 0 when none is free.
  */
-ActorEnemyInitView *ACT_createEnemy(int number, int id)
-{
+ActorEnemyInitView *ACT_createEnemy(int number, int id) {
     ActorEnemyInitView *enemy;
     EnemyParamsInitView *params;
     EnemyInitWork *work;
@@ -277,5 +275,6 @@ ActorEnemyInitView *ACT_createEnemy(int number, int id)
     return enemy;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char enemyDatSuffix[8] = ".dat";

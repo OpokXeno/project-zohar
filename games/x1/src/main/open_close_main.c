@@ -19,11 +19,12 @@
 #define OPEN_CLOSE_SEGMENTS 3
 
 /* The transition primitives in this TU set red, blue, then green. */
-#define E_WIDGET_SET_RGB(widget_value, red_value, green_value, blue_value) do { \
-    (widget_value)->color.red = (red_value); \
-    (widget_value)->color.blue = (blue_value); \
-    (widget_value)->color.green = (green_value); \
-} while (0)
+#define E_WIDGET_SET_RGB(widget_value, red_value, green_value, blue_value)                                             \
+    do {                                                                                                               \
+        (widget_value)->color.red = (red_value);                                                                       \
+        (widget_value)->color.blue = (blue_value);                                                                     \
+        (widget_value)->color.green = (green_value);                                                                   \
+    } while (0)
 
 typedef struct OpenCloseDrawPrimitive {
     short x;
@@ -70,14 +71,14 @@ typedef struct EWidgetColor {
  */
 typedef struct EWindow {
     int x;               /* +0x00 */
-    int y;                /* +0x04 */
-    int work;             /* +0x08 */
-    int width;             /* +0x0c */
-    int height;             /* +0x10 */
-    EWidgetColor color;   /* +0x14..0x17 */
-    signed char mode;        /* +0x18 */
-    signed char flag;         /* +0x19 */
-    signed char visible;       /* +0x1a */
+    int y;               /* +0x04 */
+    int work;            /* +0x08 */
+    int width;           /* +0x0c */
+    int height;          /* +0x10 */
+    EWidgetColor color;  /* +0x14..0x17 */
+    signed char mode;    /* +0x18 */
+    signed char flag;    /* +0x19 */
+    signed char visible; /* +0x1a */
 } EWindow;
 
 typedef struct EWindowRenderPacket {
@@ -111,9 +112,7 @@ static void CloseSubType00(OpenCloseController *);
 extern void endSpriteSet(void *, int);
 
 /* Four original function pointers: open subtype 00/01, close 00/00. */
-const OpenCloseCallbacks openCloseHandlers = {
-    { OpenSubType00, OpenSubType01, CloseSubType00, CloseSubType00 }
-};
+const OpenCloseCallbacks openCloseHandlers = {{OpenSubType00, OpenSubType01, CloseSubType00, CloseSubType00}};
 
 const char OpenCloseMenu02Path[24] = "data\\endou\\menu02.xtx";
 
@@ -126,8 +125,7 @@ const char OpenCloseCfwinPath[32] = "data\\endou\\cfwin.xtx";
  * rectangles around the controller's rectangle, with the outer edges scaled
  * by cos. Advances the frame, or sets the phase to done on the last frame.
  */
-static void OpenSubType00(OpenCloseController *controller)
-{
+static void OpenSubType00(OpenCloseController *controller) {
     int frames_remaining = OPEN_CLOSE_FRAMES - controller->frame;
     int segment_parameter = frames_remaining * 5 + 10;
     int segment;
@@ -150,13 +148,11 @@ static void OpenSubType00(OpenCloseController *controller)
         cosine = xglCos(angle);
         origin_x = controller->x;
         half_width = (short)controller->width / 2;
-        left_x = (int)((float)(origin_x + half_width) -
-                       (float)half_width * cosine);
+        left_x = (int)((float)(origin_x + half_width) - (float)half_width * cosine);
 
         cosine = xglCos(angle);
         half_width = (short)controller->width / 2;
-        right_x = (int)((float)(controller->x + half_width) +
-                        (float)half_width * cosine);
+        right_x = (int)((float)(controller->x + half_width) + (float)half_width * cosine);
 
         /* The edges are then offset by a sine wave that depends on the segment. */
         angle = (float)frames_remaining * 0.2617994f;
@@ -172,13 +168,11 @@ static void OpenSubType00(OpenCloseController *controller)
         angle = (float)frames_remaining * 0.1308997f;
         cosine = xglCos(angle);
         half_height = (short)controller->height / 2;
-        top_y = (int)((float)(controller->y + half_height) -
-                      (float)half_height * cosine);
+        top_y = (int)((float)(controller->y + half_height) - (float)half_height * cosine);
 
         cosine = xglCos(angle);
         half_height = (short)controller->height / 2;
-        bottom_y = (int)((float)(controller->y + half_height) +
-                         (float)half_height * cosine);
+        bottom_y = (int)((float)(controller->y + half_height) + (float)half_height * cosine);
 
         angle = (float)frames_remaining * 0.2617994f;
         sine = xglSin(angle);
@@ -218,8 +212,7 @@ static void OpenSubType00(OpenCloseController *controller)
  * layout as OpenSubType00 with sin and cos swapped. Advances the frame, or
  * sets the phase to done on the last frame.
  */
-static void CloseSubType00(OpenCloseController *controller)
-{
+static void CloseSubType00(OpenCloseController *controller) {
     int frames_remaining = OPEN_CLOSE_FRAMES - controller->frame;
     int segment_parameter = frames_remaining * 5 + 10;
     int segment;
@@ -241,47 +234,39 @@ static void CloseSubType00(OpenCloseController *controller)
         sine = xglSin(angle);
         origin_x = controller->x;
         half_width = (short)controller->width / 2;
-        left_x = (int)((float)(origin_x + half_width) -
-                       (float)half_width * sine);
+        left_x = (int)((float)(origin_x + half_width) - (float)half_width * sine);
 
         sine = xglSin(angle);
         half_width = (short)controller->width / 2;
-        right_x = (int)((float)(controller->x + half_width) +
-                        (float)half_width * sine);
+        right_x = (int)((float)(controller->x + half_width) + (float)half_width * sine);
 
         angle = (float)frames_remaining * 0.2617994f;
         cosine = xglCos(angle);
         wave = (float)segment * 0.4f;
         half_width = (short)controller->width / 2;
-        left_x = (int)((float)left_x -
-                       (float)half_width * wave * cosine);
+        left_x = (int)((float)left_x - (float)half_width * wave * cosine);
 
         cosine = xglCos(angle);
         half_width = (short)controller->width / 2;
-        right_x = (int)((float)right_x +
-                        (float)half_width * wave * cosine);
+        right_x = (int)((float)right_x + (float)half_width * wave * cosine);
 
         angle = (float)frames_remaining * 0.1308997f;
         sine = xglSin(angle);
         half_height = (short)controller->height / 2;
-        top_y = (int)((float)(controller->y + half_height) -
-                      (float)half_height * sine);
+        top_y = (int)((float)(controller->y + half_height) - (float)half_height * sine);
 
         sine = xglSin(angle);
         half_height = (short)controller->height / 2;
-        bottom_y = (int)((float)(controller->y + half_height) +
-                         (float)half_height * sine);
+        bottom_y = (int)((float)(controller->y + half_height) + (float)half_height * sine);
 
         angle = (float)frames_remaining * 0.2617994f;
         cosine = xglCos(angle);
         half_height = (short)controller->height / 2;
-        top_y = (int)((float)top_y -
-                      (float)half_height * wave * cosine);
+        top_y = (int)((float)top_y - (float)half_height * wave * cosine);
 
         cosine = xglCos(angle);
         half_height = (short)controller->height / 2;
-        bottom_y = (int)((float)bottom_y +
-                         (float)half_height * wave * cosine);
+        bottom_y = (int)((float)bottom_y + (float)half_height * wave * cosine);
 
         angle = (float)frames_remaining * 0.1308997f;
         primitive->width = right_x - left_x;
@@ -311,8 +296,7 @@ static void CloseSubType00(OpenCloseController *controller)
  * grows vertically from the centre of the controller's rectangle. Sets the
  * phase to done once the frame reaches OPEN_CLOSE_FADE_FRAMES.
  */
-static void OpenSubType01(OpenCloseController *controller)
-{
+static void OpenSubType01(OpenCloseController *controller) {
     int draw_count;
     int dark_channel = -128;
     OpenCloseDrawPrimitive *primitive = controller->primitive;
@@ -334,8 +318,7 @@ static void OpenSubType01(OpenCloseController *controller)
         half_height = (short)controller->height / 2;
         final_duration = total_frames;
         center_y = controller->y + half_height;
-        displacement = half_height *
-                       ((double)(int)controller->frame / final_duration);
+        displacement = half_height * ((double)(int)controller->frame / final_duration);
         top = (int)(center_y - displacement);
         bottom = (int)(center_y + displacement);
         draw_height = bottom - top;
@@ -357,8 +340,7 @@ static void OpenSubType01(OpenCloseController *controller)
 }
 
 /* Starts the transition on its first call, then runs the handler for the subtype. */
-void OpenCloseMain(OpenCloseController *controller)
-{
+void OpenCloseMain(OpenCloseController *controller) {
     OpenCloseCallbacks callbacks;
 
     if (controller->phase != OPEN_CLOSE_PHASE_START) {
@@ -372,13 +354,11 @@ void OpenCloseMain(OpenCloseController *controller)
     }
 
     callbacks = openCloseHandlers;
-    callbacks.entry[(controller->subtype >> 4) * 2 +
-                    (controller->subtype & 15)](controller);
+    callbacks.entry[(controller->subtype >> 4) * 2 + (controller->subtype & 15)](controller);
 }
 
 /* Runs one step of the window state machine and draws the window while it is visible. */
-void eWindowMain(EWindowMainData *window)
-{
+void eWindowMain(EWindowMainData *window) {
     unsigned char mode = window->mode;
 
     switch (mode) {
@@ -386,8 +366,7 @@ void eWindowMain(EWindowMainData *window)
         window->mode = E_MODE_IDLE;
         window->visible = 0;
         break;
-    case E_MODE_IDLE:
-        break;
+    case E_MODE_IDLE: break;
     case E_MODE_SHOW_START:
         window->primitive.x = (unsigned short)window->x;
         window->primitive.y = (unsigned short)window->y;
@@ -401,9 +380,7 @@ void eWindowMain(EWindowMainData *window)
         window->visible = 1;
         window->mode = mode;
         /* fall through */
-    case E_MODE_SHOW_STEP:
-        window->mode = E_MODE_RUN_START;
-        break;
+    case E_MODE_SHOW_STEP: window->mode = E_MODE_RUN_START; break;
     /* Open: run the open transition, then switch to showing. */
     case E_MODE_OPEN_START:
         window->controller.x = (unsigned short)window->x;
@@ -436,19 +413,15 @@ void eWindowMain(EWindowMainData *window)
         window->primitive.color.green = -128;
         window->primitive.color.alpha = OPEN_CLOSE_ALPHA;
         break;
-    case 0xa0:
-        window->mode = -95;
-        break;
-    case 0xa1:
-        break;
+    case 0xa0: window->mode = -95; break;
+    case 0xa1: break;
     }
     if (window->visible)
-        endPrintExtFunc(window->primitive.work, END_PRINT_CMD_WINDOW,&window->primitive);
+        endPrintExtFunc(window->primitive.work, END_PRINT_CMD_WINDOW, &window->primitive);
 }
 
 /* Resets the window to hidden, at the origin, 16x16, with the default grey colour. */
-void eWindowSet(EWindow *window)
-{
+void eWindowSet(EWindow *window) {
     window->color.alpha = -128;
     window->height = 0x10;
     window->flag = 0;
@@ -462,8 +435,7 @@ void eWindowSet(EWindow *window)
 }
 
 /* Advances the cursor state machine one frame and draws its sprite while active. */
-void eCursolMain(ECursolMainData *cursol)
-{
+void eCursolMain(ECursolMainData *cursol) {
     switch (cursol->state) {
     case E_MODE_INIT:
         cursol->active = 0;
@@ -473,8 +445,7 @@ void eCursolMain(ECursolMainData *cursol)
     case 0x10:
     case 0x30:
     case 0x40:
-    case 0x60:
-        break;
+    case 0x60: break;
     case E_MODE_SHOW_START:
         cursol->active = 1;
         cursol->state = E_MODE_SHOW_STEP;
@@ -515,8 +486,7 @@ void eCursolMain(ECursolMainData *cursol)
         cursol->active = 0;
         cursol->state = E_MODE_HIDE_STEP;
         break;
-    case E_MODE_HIDE_STEP:
-        break;
+    case E_MODE_HIDE_STEP: break;
     }
     /* While active, advance the frame counter and draw the sprite with a cycling frame. */
     if (cursol->active) {
@@ -539,7 +509,7 @@ void eCursolMain(ECursolMainData *cursol)
         }
         cursol->sprite.work = cursol->work;
         endSpriteSet(&cursol->sprite, 1);
-        endPrintExtFunc(cursol->sprite.work, END_PRINT_CMD_SPRITE,&cursol->sprite);
+        endPrintExtFunc(cursol->sprite.work, END_PRINT_CMD_SPRITE, &cursol->sprite);
     }
 }
 
@@ -547,31 +517,35 @@ void eCursolMain(ECursolMainData *cursol)
  * Sets the cursor state to mode. A show or run mode is refused while the
  * cursor is already showing or running; modes below 32 are always accepted.
  */
-void eCursolModeChange(ECursolMainData *cursol, unsigned int mode)
-{
+void eCursolModeChange(ECursolMainData *cursol, unsigned int mode) {
     switch (mode) {
     case 0 ... 31:
         /* Modes below 32 are always accepted. */
         break;
     case E_MODE_SHOW_START:
     case E_MODE_SHOW_STEP:
-        if (cursol->state == E_MODE_RUN_START) return;
-        if (cursol->state == E_MODE_RUN_STEP) return;
-        if (cursol->state == E_MODE_SHOW_START) return;
-        if (cursol->state == E_MODE_SHOW_STEP) return;
+        if (cursol->state == E_MODE_RUN_START)
+            return;
+        if (cursol->state == E_MODE_RUN_STEP)
+            return;
+        if (cursol->state == E_MODE_SHOW_START)
+            return;
+        if (cursol->state == E_MODE_SHOW_STEP)
+            return;
         break;
     case E_MODE_RUN_START:
     case E_MODE_RUN_STEP:
-        if (cursol->state == E_MODE_RUN_START) return;
-        if (cursol->state == E_MODE_RUN_STEP) return;
+        if (cursol->state == E_MODE_RUN_START)
+            return;
+        if (cursol->state == E_MODE_RUN_STEP)
+            return;
         break;
     }
     cursol->state = mode;
 }
 
 /* Resets the cursor to the origin, the default grey colour and state 0, inactive. */
-void eCursolSet(ECursolMainData *cursol, int width)
-{
+void eCursolSet(ECursolMainData *cursol, int width) {
     cursol->x = 0;
     cursol->y = 0;
     cursol->work = 0;

@@ -33,7 +33,7 @@ typedef struct ModuleInfo {
 /* Bytes of timing fields (measure, beat, ticks, time signature) sent by RssdGetSeqPlayInfo. */
 #define RSSD_SEQ_PLAY_INFO_SIZE 16
 
-ModuleInfo Module = { "PS2_SSDRemote", 0x0205 };
+ModuleInfo Module = {"PS2_SSDRemote", 0x0205};
 
 /* The SSD definitions in src/audio/ssd declare fewer or narrower parameters than the
  * original RSSD call sites use (an extra argument, or int / unsigned char / unsigned
@@ -57,8 +57,7 @@ void RssdGetVoiceEnvX(void);
 void RssdGetSeqPlayInfo(RssdRpcPacket *packet);
 
 /* Creates the RPC buffers, the completion semaphore and the server and client threads, then starts them. */
-int start(void)
-{
+int start(void) {
     IopThreadParameter thread;
     IopSemaphoreParameter semaphore;
     CpuDisableIntr();
@@ -89,23 +88,20 @@ int start(void)
 }
 
 /* Initializes SIF RPC, registers the RSSD RPC server and runs its RPC loop. */
-int RssdSifServerThread(void *argument)
-{
+int RssdSifServerThread(void *argument) {
     SifRpcQueueData queue;
     SifRpcServerData server;
     if (!sceSifCheckInit())
         sceSifInit();
     sceSifInitRpc(0);
     sceSifSetRpcQueue(&queue, GetThreadId());
-    sceSifRegisterRpc(&server, RSSD_RPC_SERVER_ID, RssdSifRpcServer,
-        RssdWork.serverBuffer, 0, 0, &queue);
+    sceSifRegisterRpc(&server, RSSD_RPC_SERVER_ID, RssdSifRpcServer, RssdWork.serverBuffer, 0, 0, &queue);
     sceSifRpcLoop(&queue);
     return 0;
 }
 
 /* RPC handler: runs one RSSD packet, or each packet of a batch, and returns the buffer. */
-void *RssdSifRpcServer(int command, void *bufferData, int size)
-{
+void *RssdSifRpcServer(int command, void *bufferData, int size) {
     RssdRpcPacket *buffer = bufferData;
     if (command == RSSD_RPC_BATCH) {
         int remaining = buffer->arguments[1];
@@ -125,84 +121,41 @@ void *RssdSifRpcServer(int command, void *bufferData, int size)
 }
 
 /* Dispatches one RSSD RPC packet to the SSD function for its command and stores the error code in it. */
-void RssdExecFunc(RssdRpcPacket *packet)
-{
+void RssdExecFunc(RssdRpcPacket *packet) {
     SsdResetFuncErrorCode();
     switch (packet->command) {
-    case RSSD_CMD_INIT:
-        RssdInit(packet);
-        break;
-    case RSSD_CMD_RESUME:
-        SsdResume();
-        break;
-    case RSSD_CMD_SUSPEND:
-        SsdSuspend();
-        break;
-    case RSSD_CMD_SET_OUTPUT_MODE:
-        SsdSetOutputMode(packet->arguments[0]);
-        break;
-    case RSSD_CMD_SET_SPU_VOLUME:
-        SsdSetSpuVolume(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_SET_CD_VOLUME:
-        SsdSetCDVolume(packet->arguments[0], packet->arguments[1]);
-        break;
+    case RSSD_CMD_INIT: RssdInit(packet); break;
+    case RSSD_CMD_RESUME: SsdResume(); break;
+    case RSSD_CMD_SUSPEND: SsdSuspend(); break;
+    case RSSD_CMD_SET_OUTPUT_MODE: SsdSetOutputMode(packet->arguments[0]); break;
+    case RSSD_CMD_SET_SPU_VOLUME: SsdSetSpuVolume(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_SET_CD_VOLUME: SsdSetCDVolume(packet->arguments[0], packet->arguments[1]); break;
     case RSSD_CMD_SET_REVERB_PARAMETER:
         SsdSetReverbParameter(packet->arguments[0], packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         SsdReverbClearCompleted(packet->arguments[0] >> 8, 1);
         SsdEnableReverbParam(packet->arguments[0] >> 8);
         break;
-    case RSSD_CMD_SPU_DIRECT_READ:
-        RssdSpuDirectRead(packet);
-        break;
-    case RSSD_CMD_ADD_WAVE_DATA:
-        RssdAddWaveData(packet);
-        break;
-    case RSSD_CMD_NEXT_WAVE_DATA:
-        RssdNextWaveData(packet);
-        break;
-    case RSSD_CMD_DISPOSE_WAVE_BANK:
-        SsdDisposeWaveBank(packet->arguments[0]);
-        break;
-    case RSSD_CMD_CHECK_WAVE_DATA:
-        packet->value = SsdCheckWaveData(packet->arguments[0]);
-        break;
-    case RSSD_CMD_SET_SEGMENT_ALLOC_MODE:
-        SsdSetSegmentAllocMode(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_RESET_SEGMENT_ALLOC_MODE:
-        SsdResetSegmentAllocMode(packet->arguments[0]);
-        break;
-    case RSSD_CMD_PLAY_SEQUENCE_DATA:
-        RssdPlaySequenceData(packet);
-        break;
-    case RSSD_CMD_ADD_SEQUENCE_DATA:
-        RssdAddSequenceData(packet);
-        break;
-    case RSSD_CMD_ADD_SEQ_EFFECT_DATA:
-        RssdAddSeqEffectData(packet);
-        break;
-    case RSSD_CMD_DISPOSE_SEQUENCE:
-        SsdDisposeSequence(packet->arguments[0]);
-        break;
-    case RSSD_CMD_CHECK_SEQUENCE:
-        packet->value = SsdCheckSequence(packet->arguments[0]);
-        break;
+    case RSSD_CMD_SPU_DIRECT_READ: RssdSpuDirectRead(packet); break;
+    case RSSD_CMD_ADD_WAVE_DATA: RssdAddWaveData(packet); break;
+    case RSSD_CMD_NEXT_WAVE_DATA: RssdNextWaveData(packet); break;
+    case RSSD_CMD_DISPOSE_WAVE_BANK: SsdDisposeWaveBank(packet->arguments[0]); break;
+    case RSSD_CMD_CHECK_WAVE_DATA: packet->value = SsdCheckWaveData(packet->arguments[0]); break;
+    case RSSD_CMD_SET_SEGMENT_ALLOC_MODE: SsdSetSegmentAllocMode(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_RESET_SEGMENT_ALLOC_MODE: SsdResetSegmentAllocMode(packet->arguments[0]); break;
+    case RSSD_CMD_PLAY_SEQUENCE_DATA: RssdPlaySequenceData(packet); break;
+    case RSSD_CMD_ADD_SEQUENCE_DATA: RssdAddSequenceData(packet); break;
+    case RSSD_CMD_ADD_SEQ_EFFECT_DATA: RssdAddSeqEffectData(packet); break;
+    case RSSD_CMD_DISPOSE_SEQUENCE: SsdDisposeSequence(packet->arguments[0]); break;
+    case RSSD_CMD_CHECK_SEQUENCE: packet->value = SsdCheckSequence(packet->arguments[0]); break;
     case RSSD_CMD_START_SEQUENCE:
         SsdStartSequence(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
     case RSSD_CMD_RESUME_SEQUENCE:
         SsdResumeSequence(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
-    case RSSD_CMD_STOP_SEQUENCE:
-        SsdStopSequence(packet->arguments[0]);
-        break;
-    case RSSD_CMD_PAUSE_SEQUENCE:
-        SsdPauseSequence(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_GET_SEQ_PLAY_STATUS:
-        packet->value = SsdGetSeqPlayStatus(packet->arguments[0]);
-        break;
+    case RSSD_CMD_STOP_SEQUENCE: SsdStopSequence(packet->arguments[0]); break;
+    case RSSD_CMD_PAUSE_SEQUENCE: SsdPauseSequence(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_GET_SEQ_PLAY_STATUS: packet->value = SsdGetSeqPlayStatus(packet->arguments[0]); break;
     case RSSD_CMD_SET_SEQ_MASTER_TEMPO:
         SsdSetSeqMasterTempo(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
@@ -215,9 +168,7 @@ void RssdExecFunc(RssdRpcPacket *packet)
     case RSSD_CMD_SET_SEQ_MASTER_PANPOT:
         SsdSetSeqMasterPanpot(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
-    case RSSD_CMD_SET_SEQ_MUTE:
-        SsdSetSeqMute(packet->arguments[0], packet->arguments[1]);
-        break;
+    case RSSD_CMD_SET_SEQ_MUTE: SsdSetSeqMute(packet->arguments[0], packet->arguments[1]); break;
     case RSSD_CMD_SET_SEQ_NOTE_FADER:
         SsdSetSeqNoteFader(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
@@ -230,30 +181,16 @@ void RssdExecFunc(RssdRpcPacket *packet)
     case RSSD_CMD_SET_SEQUENCE_OUTPUT_VOLUME:
         SsdSetSequenceOutputVolume(packet->arguments[0], packet->arguments[1]);
         break;
-    case RSSD_CMD_SET_EFFECT_OUTPUT_VOLUME:
-        SsdSetEffectOutputVolume(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_SET_SEQ_PATCH_NUMBER:
-        SsdSetSeqPatchNumber(packet->arguments[0], packet->arguments[1]);
-        break;
+    case RSSD_CMD_SET_EFFECT_OUTPUT_VOLUME: SsdSetEffectOutputVolume(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_SET_SEQ_PATCH_NUMBER: SsdSetSeqPatchNumber(packet->arguments[0], packet->arguments[1]); break;
     case RSSD_CMD_SET_TRACK_PATCH_SET:
         SsdSetTrackPatchSet(packet->arguments[0], (SsdTrackPatchSet *)packet->data);
         break;
-    case RSSD_CMD_SET_SEQ_SIGNAL:
-        SsdSetSeqSignal(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_ADD_EFFECT_DATA:
-        RssdAddEffectData(packet);
-        break;
-    case RSSD_CMD_DISPOSE_EFFECT_DATA:
-        SsdDisposeEffectData(packet->arguments[0]);
-        break;
-    case RSSD_CMD_CHECK_EFFECT_DATA:
-        packet->value = SsdCheckEffectData(packet->arguments[0]);
-        break;
-    case RSSD_CMD_PLAY_EFFECT_NORMAL:
-        SsdPlayEffectNormal(packet->arguments[0], packet->arguments[1]);
-        break;
+    case RSSD_CMD_SET_SEQ_SIGNAL: SsdSetSeqSignal(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_ADD_EFFECT_DATA: RssdAddEffectData(packet); break;
+    case RSSD_CMD_DISPOSE_EFFECT_DATA: SsdDisposeEffectData(packet->arguments[0]); break;
+    case RSSD_CMD_CHECK_EFFECT_DATA: packet->value = SsdCheckEffectData(packet->arguments[0]); break;
+    case RSSD_CMD_PLAY_EFFECT_NORMAL: SsdPlayEffectNormal(packet->arguments[0], packet->arguments[1]); break;
     case RSSD_CMD_PLAY_EFFECT_PARAM:
         SsdPlayEffectParam(packet->arguments[0], packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         break;
@@ -263,15 +200,9 @@ void RssdExecFunc(RssdRpcPacket *packet)
     case RSSD_CMD_SET_PLAY_EFFECT_PARAM:
         SsdSetPlayEffectParam(packet->arguments[0], packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         break;
-    case RSSD_CMD_STOP_ALL_EFFECT:
-        SsdStopAllEffect();
-        break;
-    case RSSD_CMD_FADEOUT_EFFECT:
-        SsdFadeoutEffect(packet->arguments[0], 0, packet->arguments[1]);
-        break;
-    case RSSD_CMD_FADEOUT_EFFECT_FILE_ID:
-        SsdFadeoutEffectFileID(packet->arguments[0], 0);
-        break;
+    case RSSD_CMD_STOP_ALL_EFFECT: SsdStopAllEffect(); break;
+    case RSSD_CMD_FADEOUT_EFFECT: SsdFadeoutEffect(packet->arguments[0], 0, packet->arguments[1]); break;
+    case RSSD_CMD_FADEOUT_EFFECT_FILE_ID: SsdFadeoutEffectFileID(packet->arguments[0], 0); break;
     case RSSD_CMD_CONTINUE_ONE_EFFECT:
         SsdContinueOneEffect(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
@@ -281,78 +212,36 @@ void RssdExecFunc(RssdRpcPacket *packet)
     case RSSD_CMD_FADEOUT_EFFECT_FILE_ID_FROM:
         SsdFadeoutEffectFileID(packet->arguments[0], packet->arguments[1]);
         break;
-    case RSSD_CMD_CHECK_PLAY_EFFECT_ALL:
-        packet->value = SsdCheckPlayEffectAll();
-        break;
+    case RSSD_CMD_CHECK_PLAY_EFFECT_ALL: packet->value = SsdCheckPlayEffectAll(); break;
     case RSSD_CMD_CHECK_PLAY_EFFECT:
         packet->value = SsdCheckPlayEffect(packet->arguments[0], packet->arguments[1]);
         break;
-    case RSSD_CMD_CHECK_PLAY_EFFECT_FILE_ID:
-        packet->value = SsdCheckPlayEffectFileID(packet->arguments[0]);
-        break;
-    case RSSD_CMD_PLAY_WAVE_NORMAL:
-        SsdPlayWaveNormal(packet->arguments[0], packet->arguments[1]);
-        break;
+    case RSSD_CMD_CHECK_PLAY_EFFECT_FILE_ID: packet->value = SsdCheckPlayEffectFileID(packet->arguments[0]); break;
+    case RSSD_CMD_PLAY_WAVE_NORMAL: SsdPlayWaveNormal(packet->arguments[0], packet->arguments[1]); break;
     case RSSD_CMD_PLAY_WAVE_PARAM:
         SsdPlayWaveParam(packet->arguments[0], packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         break;
-    case RSSD_CMD_STOP_WAVE:
-        SsdStopWave(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_INIT_PCM_STREAM:
-        SsdInitEEPcmStream(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_DISPOSE_PCM_STREAM:
-        SsdDisposeEEPcmStream();
-        break;
-    case RSSD_CMD_PLAY_PCM_STREAM:
-        SsdPlayPcmStream(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_STOP_PCM_STREAM:
-        SsdStopPcmStream(packet->arguments[0]);
-        break;
-    case RSSD_CMD_SET_PCM_STREAM_DATA:
-        SsdSetEEPcmStreamData(packet);
-        break;
-    case RSSD_CMD_GET_PCM_STREAM_STATUS:
-        packet->value = SsdGetEEPcmStreamStatus();
-        break;
-    case RSSD_CMD_SET_PCM_STREAM_VOLUME:
-        SsdSetPcmStreamVolume(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_CLEAR_RING_BUFFER:
-        SsdEEClearRingBuffer(packet->arguments[0]);
-        break;
-    case RSSD_CMD_INIT_VAG_STREAM_STEREO:
-        SsdInitEEVagStreamStereo(packet->arguments[0], packet->arguments[1]);
-        break;
+    case RSSD_CMD_STOP_WAVE: SsdStopWave(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_INIT_PCM_STREAM: SsdInitEEPcmStream(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_DISPOSE_PCM_STREAM: SsdDisposeEEPcmStream(); break;
+    case RSSD_CMD_PLAY_PCM_STREAM: SsdPlayPcmStream(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_STOP_PCM_STREAM: SsdStopPcmStream(packet->arguments[0]); break;
+    case RSSD_CMD_SET_PCM_STREAM_DATA: SsdSetEEPcmStreamData(packet); break;
+    case RSSD_CMD_GET_PCM_STREAM_STATUS: packet->value = SsdGetEEPcmStreamStatus(); break;
+    case RSSD_CMD_SET_PCM_STREAM_VOLUME: SsdSetPcmStreamVolume(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_CLEAR_RING_BUFFER: SsdEEClearRingBuffer(packet->arguments[0]); break;
+    case RSSD_CMD_INIT_VAG_STREAM_STEREO: SsdInitEEVagStreamStereo(packet->arguments[0], packet->arguments[1]); break;
     case RSSD_CMD_INIT_VAG_STREAM_MONO:
         SsdInitEEVagStreamMono(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
-    case RSSD_CMD_DISPOSE_VAG_STREAM:
-        SsdDisposeEEVagStream();
-        break;
-    case RSSD_CMD_PLAY_VAG_STREAM:
-        SsdPlayEEVagStream(packet);
-        break;
-    case RSSD_CMD_STOP_VAG_STREAM:
-        SsdStopEEVagStream(packet);
-        break;
-    case RSSD_CMD_SET_VAG_STREAM_DATA_STEREO:
-        SsdSetEEVagStreamDataStereo(packet);
-        break;
-    case RSSD_CMD_SET_VAG_STREAM_DATA_MONO:
-        SsdSetEEVagStreamDataMono(packet);
-        break;
-    case RSSD_CMD_GET_VAG_STREAM_STATUS_STEREO:
-        packet->value = SsdGetEEVagStreamStatusStereo(packet);
-        break;
-    case RSSD_CMD_GET_VAG_STREAM_STATUS_MONO:
-        packet->value = SsdGetEEVagStreamStatusMono(packet);
-        break;
-    case RSSD_CMD_GET_VAG_STREAM_STATUS_ALL:
-        packet->value = SsdGetEEVagStreamStatusAll(packet);
-        break;
+    case RSSD_CMD_DISPOSE_VAG_STREAM: SsdDisposeEEVagStream(); break;
+    case RSSD_CMD_PLAY_VAG_STREAM: SsdPlayEEVagStream(packet); break;
+    case RSSD_CMD_STOP_VAG_STREAM: SsdStopEEVagStream(packet); break;
+    case RSSD_CMD_SET_VAG_STREAM_DATA_STEREO: SsdSetEEVagStreamDataStereo(packet); break;
+    case RSSD_CMD_SET_VAG_STREAM_DATA_MONO: SsdSetEEVagStreamDataMono(packet); break;
+    case RSSD_CMD_GET_VAG_STREAM_STATUS_STEREO: packet->value = SsdGetEEVagStreamStatusStereo(packet); break;
+    case RSSD_CMD_GET_VAG_STREAM_STATUS_MONO: packet->value = SsdGetEEVagStreamStatusMono(packet); break;
+    case RSSD_CMD_GET_VAG_STREAM_STATUS_ALL: packet->value = SsdGetEEVagStreamStatusAll(packet); break;
     case RSSD_CMD_SET_VAG_STREAM_PITCH:
         SsdSetVagStreamPitch(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
@@ -365,66 +254,36 @@ void RssdExecFunc(RssdRpcPacket *packet)
     case RSSD_CMD_SET_VAG_STREAM_PARAM:
         SsdSetVagStreamParam(packet->arguments[0], packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         break;
-    case RSSD_CMD_INIT_SAMPLING:
-        RssdInitSampling(packet);
-        break;
-    case RSSD_CMD_DISPOSE_SAMPLING:
-        SsdDisposeSampling();
-        break;
-    case RSSD_CMD_TRANSFER_SAMPLING:
-        RssdTransferSampling(packet);
-        break;
-    case RSSD_CMD_TRANSFER_SAMPLING_NEXT:
-        RssdTransferSamplingNext(packet);
-        break;
+    case RSSD_CMD_INIT_SAMPLING: RssdInitSampling(packet); break;
+    case RSSD_CMD_DISPOSE_SAMPLING: SsdDisposeSampling(); break;
+    case RSSD_CMD_TRANSFER_SAMPLING: RssdTransferSampling(packet); break;
+    case RSSD_CMD_TRANSFER_SAMPLING_NEXT: RssdTransferSamplingNext(packet); break;
     case RSSD_CMD_PLAY_SAMPLING:
         SsdPlaySampling(packet->arguments[0], packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         break;
-    case RSSD_CMD_STOP_SAMPLING:
-        SsdStopSampling(packet->arguments[0]);
-        break;
+    case RSSD_CMD_STOP_SAMPLING: SsdStopSampling(packet->arguments[0]); break;
     case RSSD_CMD_SET_SAMPLING_PARAM:
         SsdSetSamplingParam(packet->arguments[0], packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         break;
     case RSSD_CMD_SET_SAMPLING_EFFECT:
         SsdSetSamplingEffect(packet->arguments[0], packet->arguments[1], packet->arguments[2]);
         break;
-    case RSSD_CMD_CHECK_SPU_MEMORY:
-        packet->value = SsdCheckSpuMemory(packet->arguments[0]);
-        break;
-    case RSSD_CMD_GET_VOICE_ENV:
-        RssdGetVoiceEnvX();
-        break;
-    case RSSD_CMD_GET_SEQ_PLAY_INFO:
-        RssdGetSeqPlayInfo(packet);
-        break;
-    case RSSD_CMD_DEB_OPEN_DEVICE:
-        SsdDebOpenDevice();
-        break;
-    case RSSD_CMD_DEB_CLOSE_DEVICE:
-        SsdDebCloseDevice();
-        break;
+    case RSSD_CMD_CHECK_SPU_MEMORY: packet->value = SsdCheckSpuMemory(packet->arguments[0]); break;
+    case RSSD_CMD_GET_VOICE_ENV: RssdGetVoiceEnvX(); break;
+    case RSSD_CMD_GET_SEQ_PLAY_INFO: RssdGetSeqPlayInfo(packet); break;
+    case RSSD_CMD_DEB_OPEN_DEVICE: SsdDebOpenDevice(); break;
+    case RSSD_CMD_DEB_CLOSE_DEVICE: SsdDebCloseDevice(); break;
     case RSSD_CMD_DEB_WAVE_KEYON:
         SsdDebWaveKeyon((struct SsdWavePatch *)packet->data, packet->arguments[1], packet->arguments[2]);
         break;
-    case RSSD_CMD_DEB_WAVE_KEYOFF:
-        SsdDebWaveKeyoff(packet->arguments[0]);
-        break;
-    case RSSD_CMD_MIDI_DEV_SET_MIDI_EVENT:
-        SsdMidiDevSetMidiEvent(packet->arguments[0], packet->arguments[1]);
-        break;
-    case RSSD_CMD_MIDI_DEV_SET_HW_EFFECT:
-        SsdMidiDevSetHWEffect(packet->arguments[0], packet->arguments[1]);
-        break;
+    case RSSD_CMD_DEB_WAVE_KEYOFF: SsdDebWaveKeyoff(packet->arguments[0]); break;
+    case RSSD_CMD_MIDI_DEV_SET_MIDI_EVENT: SsdMidiDevSetMidiEvent(packet->arguments[0], packet->arguments[1]); break;
+    case RSSD_CMD_MIDI_DEV_SET_HW_EFFECT: SsdMidiDevSetHWEffect(packet->arguments[0], packet->arguments[1]); break;
     case RSSD_CMD_DEB_ADD_EFFECT:
         SsdDebAddEffect(packet->data, packet->arguments[1], packet->arguments[2], packet->arguments[3]);
         break;
-    case RSSD_CMD_DEB_PLAY_EFFECT:
-        SsdDebPlayEffect();
-        break;
-    case RSSD_CMD_COMPELLING_KEYOFF:
-        SsdCompellingKeyoff();
-        break;
+    case RSSD_CMD_DEB_PLAY_EFFECT: SsdDebPlayEffect(); break;
+    case RSSD_CMD_COMPELLING_KEYOFF: SsdCompellingKeyoff(); break;
     default:
         printf("Rssd illegal function No.0x%04x\n", packet->command);
         packet->error = -1;
@@ -439,8 +298,7 @@ void RssdExecFunc(RssdRpcPacket *packet)
  * Sends the voice envelope values together with the timing measurement. The
  * measurement is cached and reused for RSSD_ENVELOPE_CACHE_FRAMES polls.
  */
-void RssdGetVoiceEnvX(void)
-{
+void RssdGetVoiceEnvX(void) {
     int envelopes[SSD_VOICE_COUNT];
     RssdRpcPacket request;
     SsdGlobalWork *work = SsdGetGlobalWorkPtr();
@@ -463,8 +321,7 @@ void RssdGetVoiceEnvX(void)
 }
 
 /* Fills the play ticks, play time, tempo and time signature of sequence arguments[0] and sends them back. */
-void RssdGetSeqPlayInfo(RssdRpcPacket *packet)
-{
+void RssdGetSeqPlayInfo(RssdRpcPacket *packet) {
     SsdSequence *sequence = SsdGetSequencePtr(packet->arguments[0]);
     packet->arguments[1] = sequence->play_ticks;
     packet->arguments[2] = sequence->play_time >> 8;
@@ -474,8 +331,7 @@ void RssdGetSeqPlayInfo(RssdRpcPacket *packet)
 }
 
 /* Client thread: sends the queued RPC requests one at a time and frees each one after it is sent. */
-int RssdSifClientThread(void *argument)
-{
+int RssdSifClientThread(void *argument) {
     for (;;) {
         RssdRequestNode *request;
         RssdRpcPacket *packet;
@@ -498,8 +354,8 @@ int RssdSifClientThread(void *argument)
             receiveSize = sizeof(RssdRpcPacket);
             callback = RssdSifRpcCallback;
             sendSize = packet->dataSize + sizeof(RssdRpcPacket);
-            if (sceSifCallRpc(&RssdWork.client, packet->command, 0, packet,
-                sendSize, packet, receiveSize, callback, context) < 0) {
+            if (sceSifCallRpc(&RssdWork.client, packet->command, 0, packet, sendSize, packet, receiveSize, callback,
+                              context) < 0) {
                 RssdWork.flags &= ~RSSD_FLAG_RPC_BUSY;
                 SignalSema(RssdWork.completionSemaphore);
             }
@@ -511,8 +367,7 @@ int RssdSifClientThread(void *argument)
 }
 
 /* RPC completion: clears the busy flag, releases the completion semaphore and runs the request callback. */
-void RssdSifRpcCallback(void *argument)
-{
+void RssdSifRpcCallback(void *argument) {
     RssdWork.flags &= ~RSSD_FLAG_RPC_BUSY;
     iSignalSema(RssdWork.completionSemaphore);
     if (RssdWork.completionCallback)
@@ -520,8 +375,7 @@ void RssdSifRpcCallback(void *argument)
 }
 
 /* Queues an RPC request with a copy of data, then wakes the client thread. */
-void RssdCallFunc(int command, const void *requestData, const void *data, int size)
-{
+void RssdCallFunc(int command, const void *requestData, const void *data, int size) {
     const RssdRpcPacket *request = requestData;
     RssdRequestNode *node;
     RssdRequestNode *tail;
@@ -559,8 +413,7 @@ void RssdCallFunc(int command, const void *requestData, const void *data, int si
 }
 
 /* Interrupt-context version of RssdCallFunc: queues the request without disabling interrupts. */
-void iRssdCallFunc(int command, const void *requestData, const void *data, int size)
-{
+void iRssdCallFunc(int command, const void *requestData, const void *data, int size) {
     const RssdRpcPacket *request = requestData;
     RssdRequestNode *node;
     RssdRequestNode *tail;
@@ -591,8 +444,7 @@ void iRssdCallFunc(int command, const void *requestData, const void *data, int s
     iWakeupThread(RssdWork.clientThread);
 }
 
-void RssdSetFuncCallback(RssdFunctionCallback callback, void *argument)
-{
+void RssdSetFuncCallback(RssdFunctionCallback callback, void *argument) {
     RssdWork.nextCallback = callback;
     RssdWork.nextCallbackArgument = argument;
 }

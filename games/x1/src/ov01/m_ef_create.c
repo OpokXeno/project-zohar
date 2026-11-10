@@ -16,27 +16,16 @@
 
 /* Constructor callbacks and instance counts for each effect type. */
 static MEfObjCtor func_0[MEF_TYPE_COUNT] = {
-    MEfCreate_MSP00,
-    MEfCreate_BP00,
-    MEfCreate_SMP01,
-    MEfCreate_EAC00,
-    MEfCreate_AMP02,
-    MEfCreate_MSP02,
-    MEfCreate_SOLB,
-    MEfCreate_ECM01,
-    MEfCreate_ECM02,
-    MEfCreate_GAMERA,
-    MEfCreate_EAD00,
-    MEfCreate_SO14,
-    MEfCreate_DORA,
-    MEfCreate_KOSBW02,
+    MEfCreate_MSP00, MEfCreate_BP00, MEfCreate_SMP01, MEfCreate_EAC00,   MEfCreate_AMP02,
+    MEfCreate_MSP02, MEfCreate_SOLB, MEfCreate_ECM01, MEfCreate_ECM02,   MEfCreate_GAMERA,
+    MEfCreate_EAD00, MEfCreate_SO14, MEfCreate_DORA,  MEfCreate_KOSBW02,
 };
 
-static short ntbl_1[MEF_TYPE_COUNT] = { 1, 2, 1, 1, 1, 1, 1, 1, 4, 6, 1, 1, 6, 1 };
+static short ntbl_1[MEF_TYPE_COUNT] = {1, 2, 1, 1, 1, 1, 1, 1, 4, 6, 1, 1, 6, 1};
 
-/* Creates the objects of an effect type, destroying any whose constructor fails. Returns 0 for an invalid type or when allocation fails. */
-int MEfCreate(MEfCreateParam *param)
-{
+/* Creates the objects of an effect type, destroying any whose constructor fails. Returns 0 for an invalid type or when
+ * allocation fails. */
+int MEfCreate(MEfCreateParam *param) {
     int i;
     MEfObjRecord *object;
 
@@ -62,11 +51,5 @@ int MEfCreate(MEfCreateParam *param)
     return 1;
 }
 
-
-
 const float McEfSTQtbl[4][4] = {
-    { 0.0f, 0.0f, 1.0f, 0.0f },
-    { 0.0f, 1.0f, 1.0f, 0.0f },
-    { 1.0f, 0.0f, 1.0f, 0.0f },
-    { 1.0f, 1.0f, 1.0f, 0.0f }
-};
+    {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.0f}};

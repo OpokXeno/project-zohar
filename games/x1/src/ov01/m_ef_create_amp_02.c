@@ -81,9 +81,9 @@ static void fnAMP02_DP000(void *self, Amp02InitState *work);
 static void fnAMP02_DM000(void *self, Amp02DrawView *work);
 static void fnAMP02_PO000(void *self, Amp02InitState *work);
 
-/* Starts the flight from the source actor's matrix, sets the facing and the trail packet, and installs the callbacks. */
-int MEfCreate_AMP02(MEfObjRecord *self)
-{
+/* Starts the flight from the source actor's matrix, sets the facing and the trail packet, and installs the callbacks.
+ */
+int MEfCreate_AMP02(MEfObjRecord *self) {
     /* The pooled record is viewed as this effect's own object type. */
     Amp02Object *object = (Amp02Object *)self;
     Amp02InitState *work = &object->work;
@@ -97,13 +97,14 @@ int MEfCreate_AMP02(MEfObjRecord *self)
     MEfGetActorCoord(actor_coordinate, work->coordinate_actor, work->coordinate_part);
     MEfCalcCircumXZ(&work->circumference_position, actor_coordinate, 1.0f);
     __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)"
-                         : : "r"(&work->position), "r"(&work->spawn_position)
+                         :
+                         : "r"(&work->position), "r"(&work->spawn_position)
                          : "$8", "memory");
     __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)"
-                         : : "r"(&work->previous_position), "r"(&work->spawn_position)
+                         :
+                         : "r"(&work->previous_position), "r"(&work->spawn_position)
                          : "$8", "memory");
-    MMathSubVectorDivS(&work->velocity, &work->circumference_position,
-                       &work->spawn_position, 30.0f);
+    MMathSubVectorDivS(&work->velocity, &work->circumference_position, &work->spawn_position, 30.0f);
 
     MEfGetActorMatrix(&actor_matrix, work->source_actor, work->source_part);
     MEfCalcAngleMatrix(&work->facing, &actor_matrix);
@@ -127,31 +128,29 @@ int MEfCreate_AMP02(MEfObjRecord *self)
     return 1;
 }
 
-
 extern Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
 extern void MMathRotateMatrixYX(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
 extern void MMathScaleMatrix(Vector4 *out, const Vector4 *matrix, const Vector4 *scale);
 extern void MEfDrawModel(const Vector4 *place, int entry, const char *texture);
 
 #define AMP02_FLIGHT_FRAMES 30
-#define AMP02_TRAIL_SLOTS   10
-#define AMP02_TRAIL_POINTS  1
-#define AMP02_POINT_BYTES   16
+#define AMP02_TRAIL_SLOTS 10
+#define AMP02_TRAIL_POINTS 1
+#define AMP02_POINT_BYTES 16
 #define AMP02_POINTS_OFFSET 0x120
 
 extern float MMathCalcLengthXZ(const Vector4 *vector);
 extern float tanf(float angle);
 extern float MMathMakeRandom(void);
 extern float MMathMakeRandom2PI(void);
-extern void MMathVectorInterpolation(Vector4 *destination, const Vector4 *first,
-                                     const Vector4 *second, float parameter);
+extern void MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
+                                     float parameter);
 
 /*
  * Advances the flight: moves the head position, steps the facing angle x each frame,
  * and shifts the ten-slot trail of points and their twist values (target_packet).
  */
-static void fnAMP02_PR000(void *self, Amp02InitState *work)
-{
+static void fnAMP02_PR000(void *self, Amp02InitState *work) {
     Vector4 angles;
     Vector4 spray;
     Matrix4 matrix;
@@ -169,7 +168,8 @@ static void fnAMP02_PR000(void *self, Amp02InitState *work)
         work->target_packet.active[slot + 1] = work->target_packet.active[slot];
         for (point = 0; point < AMP02_TRAIL_POINTS; point++) {
             QuadwordCopyT0(
-                (Vector4 *)((slot + 1) * AMP02_POINT_BYTES + (int)work + AMP02_POINTS_OFFSET + point * AMP02_POINT_BYTES),
+                (Vector4 *)((slot + 1) * AMP02_POINT_BYTES + (int)work + AMP02_POINTS_OFFSET +
+                            point * AMP02_POINT_BYTES),
                 (Vector4 *)(slot * AMP02_POINT_BYTES + (int)work + AMP02_POINTS_OFFSET + point * AMP02_POINT_BYTES));
             work->target_packet.twist[slot + 1][point] = work->target_packet.twist[slot][point];
         }
@@ -183,16 +183,14 @@ static void fnAMP02_PR000(void *self, Amp02InitState *work)
         MEfCalcAngle(&angles, &work->previous_position, &work->position);
         work->target_packet.active[0] = 1;
         for (point = 0; point < AMP02_TRAIL_POINTS; point++) {
-            MMathVectorInterpolation(&spray, &work->position, &work->previous_position,
-                                     (float)point);
+            MMathVectorInterpolation(&spray, &work->position, &work->previous_position, (float)point);
             MMathRotateMatrixYX((Vector4 *)matrix, 0, &work->facing);
-            __asm__ __volatile__(
-                "lqc2 $vf1, 0(%1)\n"
-                "vmove.w $vf1, $vf0\n"
-                "sqc2 $vf1, 48(%0)\n"
-                :
-                : "r"(matrix), "r"(&spray)
-                : "memory");
+            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                                 "vmove.w $vf1, $vf0\n"
+                                 "sqc2 $vf1, 48(%0)\n"
+                                 :
+                                 : "r"(matrix), "r"(&spray)
+                                 : "memory");
             __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&spray) : "memory");
             spray.x = MMathMakeRandom() * 0.06f - 0.03f;
             spray.y = MMathMakeRandom() * 0.06f - 0.03f;
@@ -216,14 +214,14 @@ static void fnAMP02_PR000(void *self, Amp02InitState *work)
  * previous_position for fnAMP02_PR000, so the draw role keeps its own type. */
 typedef struct Amp02DrawView {
     unsigned char unmodeled_00[0x40];
-    int entry;             /* +0x40 */
-    const char *texture;   /* +0x44 */
+    int entry;           /* +0x40 */
+    const char *texture; /* +0x44 */
     unsigned char unmodeled_48[0x70 - 0x48];
-    int frame;              /* +0x70 */
+    int frame; /* +0x70 */
     unsigned char unmodeled_74[0xA0 - 0x74];
-    Vector4 position;      /* +0xA0 */
+    Vector4 position; /* +0xA0 */
     unsigned char unmodeled_B0[0xC0 - 0xB0];
-    Vector4 target;         /* +0xC0 */
+    Vector4 target; /* +0xC0 */
 } Amp02DrawView;
 
 /*
@@ -233,7 +231,7 @@ typedef struct Amp02DrawView {
  * draws the model.
  */
 static void fnAMP02_DM000(void *self, Amp02DrawView *work) {
-    static const Vector4 scale = { 0.08f, 0.08f, 0.25f, 1.0f };
+    static const Vector4 scale = {0.08f, 0.08f, 0.25f, 1.0f};
     Vector4 angles;
     Vector4 matrix[4];
 
@@ -258,8 +256,7 @@ static const float sztbl_2_00A51650[10];
  * Builds the GS packet for the trail: a setup block, then one textured strip of four
  * vertices for each active slot.
  */
-static void fnAMP02_DP000(void *self, Amp02InitState *work)
-{
+static void fnAMP02_DP000(void *self, Amp02InitState *work) {
     int i;
     long regs;
     int nreg;
@@ -324,8 +321,8 @@ static void fnAMP02_DP000(void *self, Amp02InitState *work)
             }
             tex = (unsigned long *)(p + off);
             for (j = 0; j < 1; j++) {
-                if (MEfMake4Vertex2(verts, &work->target_packet.points[i][j], *szp,
-                                    work->target_packet.twist[i][j]) == 0) {
+                if (MEfMake4Vertex2(verts, &work->target_packet.points[i][j], *szp, work->target_packet.twist[i][j]) ==
+                    0) {
                     MEfGsQword *t;
                     MEfGsQword *g;
                     unsigned long texVal;
@@ -382,8 +379,7 @@ extern void sefHitEffect(void);
  * Advances the frame counter (the work's frame at +0x70) once per call. It fires
  * sefHitEffect at frame 30 and calls MEfObjDestroy at frame 40.
  */
-static void fnAMP02_PO000(void *self, Amp02InitState *work)
-{
+static void fnAMP02_PO000(void *self, Amp02InitState *work) {
     work->frame++;
     if (work->frame == 30) {
         sefHitEffect();
@@ -393,19 +389,12 @@ static void fnAMP02_PO000(void *self, Amp02InitState *work)
     }
 }
 
+static const Quadword coltbl_1_00A515B0[10] = {0x28000000800000008000000080, 0x30000000800000008000000080,
+                                               0x30000000800000008000000080, 0x30000000800000008000000080,
+                                               0x30000000800000008000000080, 0x28000000800000008000000080,
+                                               0x28000000800000008000000080, 0x20000000800000008000000080,
+                                               0x18000000800000008000000080, 0x10000000800000008000000080};
 
-
-static const Quadword coltbl_1_00A515B0[10] = {
-    0x28000000800000008000000080,
-    0x30000000800000008000000080,
-    0x30000000800000008000000080,
-    0x30000000800000008000000080,
-    0x30000000800000008000000080,
-    0x28000000800000008000000080,
-    0x28000000800000008000000080,
-    0x20000000800000008000000080,
-    0x18000000800000008000000080,
-    0x10000000800000008000000080
-};
-
-static const float sztbl_2_00A51650[10] = { 0.15000000596046448f, 0.20000000298023224f, 0.23999999463558197f, 0.27000001072883606f, 0.30000001192092896f, 0.31999999284744263f, 0.34000000357627869f, 0.36000001430511475f, 0.34999999403953552f, 0.31999999284744263f };
+static const float sztbl_2_00A51650[10] = {
+    0.15000000596046448f, 0.20000000298023224f, 0.23999999463558197f, 0.27000001072883606f, 0.30000001192092896f,
+    0.31999999284744263f, 0.34000000357627869f, 0.36000001430511475f, 0.34999999403953552f, 0.31999999284744263f};

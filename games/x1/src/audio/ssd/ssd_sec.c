@@ -16,8 +16,7 @@ void SsdLinkEffectSet(SsdEffectData *effect);
 void SsdSetMidiDevicePriority(SsdMidiDevice *device, unsigned char priority);
 
 /* Creates the effect sequence: track_count tracks, each on its own fixed voice from first_voice. */
-SsdSequence *SsdMakeEffectSequenceRec(int track_count, int first_voice)
-{
+SsdSequence *SsdMakeEffectSequenceRec(int track_count, int first_voice) {
     SsdSequence *sequence = SsdNewPtr(sizeof(*sequence));
     SsdTrack *track = SsdNewPtr(track_count * sizeof(*track));
     int index;
@@ -59,8 +58,7 @@ SsdSequence *SsdMakeEffectSequenceRec(int track_count, int first_voice)
  * Registers an effect data set and returns its file ID, or -1 on failure.
  * A set whose file ID is already registered is not added again.
  */
-int SsdAddEffectData(SsdEffectData *effect)
-{
+int SsdAddEffectData(SsdEffectData *effect) {
     int error = (short)SsdCheckData(effect, SSD_EFFECT_DATA_SIGNATURE);
     const SsdEffectData *source;
     unsigned int size;
@@ -83,8 +81,7 @@ int SsdAddEffectData(SsdEffectData *effect)
 }
 
 /* Stops the effects of a registered data set, unlinks it and frees its memory. */
-void SsdDisposeEffectData(int file_id)
-{
+void SsdDisposeEffectData(int file_id) {
     SsdEffectData *effect = SsdGetFileIDToEffectData(file_id);
 
     if (effect != 0) {
@@ -98,8 +95,7 @@ void SsdDisposeEffectData(int file_id)
     }
 }
 
-void SsdLinkEffectSet(SsdEffectData *effect)
-{
+void SsdLinkEffectSet(SsdEffectData *effect) {
     CpuDisableIntr();
     effect->next = SsdWork.effect_sets;
     SsdWork.effect_sets = effect;
@@ -107,8 +103,7 @@ void SsdLinkEffectSet(SsdEffectData *effect)
 }
 
 /* Removes an effect data set from the linked list; reports an error when it is not listed. */
-int SsdUnlinkEffectSet(SsdEffectData *effect)
-{
+int SsdUnlinkEffectSet(SsdEffectData *effect) {
     SsdEffectData *current;
     SsdEffectData *previous;
 
@@ -135,8 +130,7 @@ int SsdUnlinkEffectSet(SsdEffectData *effect)
 }
 
 /* Returns file_id when an effect data set with that ID is registered, otherwise -1. */
-int SsdCheckEffectData(int file_id)
-{
+int SsdCheckEffectData(int file_id) {
     SsdEffectData *effect = SsdWork.effect_sets;
 
     while (effect != 0) {
@@ -147,14 +141,12 @@ int SsdCheckEffectData(int file_id)
     return -1;
 }
 
-void SsdPlayEffectNormal(unsigned int effect, int mode)
-{
+void SsdPlayEffectNormal(unsigned int effect, int mode) {
     SsdPlayEffectParam(effect, SSD_MIDI_VALUE_MAX, SSD_PANPOT_CENTER, mode);
 }
 
 /* Updates the matching playing effects; starts the effect when none of them changed. */
-void SsdSetPlayEffectParam(unsigned int effect, int volume, int pan, int mode)
-{
+void SsdSetPlayEffectParam(unsigned int effect, int volume, int pan, int mode) {
     int result = SsdSetEffectParam(effect, volume, pan, mode);
 
     if (result == 0)
@@ -165,8 +157,7 @@ void SsdSetPlayEffectParam(unsigned int effect, int volume, int pan, int mode)
  * Starts an effect. effect_id holds the file ID in its high 16 bits and the
  * effect index in its low 16 bits.
  */
-void SsdPlayEffectParam(unsigned int effect_id, int volume, int pan, int mode)
-{
+void SsdPlayEffectParam(unsigned int effect_id, int volume, int pan, int mode) {
     SsdEffectData *effect = SsdWork.effect_sets;
     unsigned short file_id = effect_id >> 16;
     unsigned short index;
@@ -221,8 +212,7 @@ void SsdPlayEffectParam(unsigned int effect_id, int volume, int pan, int mode)
  * Initializes the tracks of an effect from first_track and activates them.
  * Returns first_track.
  */
-int SsdPlaySeqEffectNormal(SsdEffectPlayParam *play)
-{
+int SsdPlaySeqEffectNormal(SsdEffectPlayParam *play) {
     SsdSequence *sequence;
     SsdTrack *track;
     SsdEffectEntry *entry;
@@ -247,8 +237,8 @@ int SsdPlaySeqEffectNormal(SsdEffectPlayParam *play)
     timestamp = SsdWork.interrupt_count;
     mapped_volume = SsdVolumeTable[play->volume];
     CpuDisableIntr();
-    output_volume = mapped_volume * SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX /
-        (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+    output_volume =
+        mapped_volume * SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     offsets = entry->track_offsets;
     /* One pass per track; an offset of 0 leaves that track deactivated. */
     do {
@@ -309,13 +299,11 @@ int SsdPlaySeqEffectNormal(SsdEffectPlayParam *play)
     return play->first_track;
 }
 
-void SsdPlayWaveNormal(unsigned int wave, int mode)
-{
+void SsdPlayWaveNormal(unsigned int wave, int mode) {
     SsdPlayWaveParam(wave, SSD_MIDI_VALUE_MAX, SSD_PANPOT_CENTER, mode);
 }
 
-void SsdPlayWaveParam(unsigned int wave, int volume, int pan, int mode)
-{
+void SsdPlayWaveParam(unsigned int wave, int volume, int pan, int mode) {
     SsdEffectPlayParam play;
     int result;
 
@@ -334,14 +322,12 @@ void SsdPlayWaveParam(unsigned int wave, int volume, int pan, int mode)
         SsdPlayWaveEffectNormal(&play);
 }
 
-void SsdStopWave(int effect, int mode)
-{
+void SsdStopWave(int effect, int mode) {
     SsdStopEffect(effect, mode);
 }
 
 /* Starts one track on sample start_track of the bank and returns it, or 0 on error. */
-SsdTrack *SsdPlayWaveEffectNormal(SsdEffectPlayParam *play)
-{
+SsdTrack *SsdPlayWaveEffectNormal(SsdEffectPlayParam *play) {
     SsdWaveBank *bank = SsdGetWSPtrBank(play->bank_id);
     SsdSequence *sequence;
     SsdTrack *track;
@@ -410,8 +396,8 @@ SsdTrack *SsdPlayWaveEffectNormal(SsdEffectPlayParam *play)
     track->bank_id = bank_id;
     SsdResetChannel(channel, play->bank_id);
     SsdSetChannelWave(channel, sample_index);
-    output_volume = mapped_volume * SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX /
-        (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+    output_volume =
+        mapped_volume * SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     channel->fader_note = 0;
     channel->fader_volume = mapped_volume;
     channel->fader_panpot = play->pan;
@@ -423,8 +409,7 @@ SsdTrack *SsdPlayWaveEffectNormal(SsdEffectPlayParam *play)
 }
 
 /* Updates volume and pan on the active tracks of effect_id (and mode, when nonzero). Returns 1 if any changed. */
-int SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode)
-{
+int SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     int changed = 0;
     SsdTrack *track = sequence->tracks;
@@ -441,8 +426,7 @@ int SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode)
                 changed = 1;
                 channel->fader_volume = mapped_volume;
                 channel->fader_panpot = pan;
-                channel->volume = channel->channel_volume * channel->expression *
-                                  mapped_volume /
+                channel->volume = channel->channel_volume * channel->expression * mapped_volume /
                                   (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
                 SsdSetChannelVoiceEvent(channel, update_events);
             }
@@ -450,15 +434,13 @@ int SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode)
         } while (--remaining != 0);
     } else {
         do {
-            if ((track->flags & SSD_TRACK_ACTIVE) && track->effect_id == effect_id &&
-                track->mode == mode) {
+            if ((track->flags & SSD_TRACK_ACTIVE) && track->effect_id == effect_id && track->mode == mode) {
                 int update_events = SSD_VOICE_EVENT_PITCH | SSD_VOICE_EVENT_VOLUME;
                 channel = track->channel;
                 changed = 1;
                 channel->fader_volume = mapped_volume;
                 channel->fader_panpot = pan;
-                channel->volume = channel->channel_volume * channel->expression *
-                                  mapped_volume /
+                channel->volume = channel->channel_volume * channel->expression * mapped_volume /
                                   (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
                 SsdSetChannelVoiceEvent(channel, update_events);
             }
@@ -474,8 +456,7 @@ int SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode)
  * Stops the same effect first. When no run is free, stops the oldest track
  * whose priority does not exceed the request. Returns -1 if none can be stopped.
  */
-int SsdSaechSeqFreeTrack(SsdEffectPlayParam *play)
-{
+int SsdSaechSeqFreeTrack(SsdEffectPlayParam *play) {
     SsdSequence *sequence;
     int needed;
     int search_limit;
@@ -529,8 +510,7 @@ int SsdSaechSeqFreeTrack(SsdEffectPlayParam *play)
         position = sequence->track_count;
         victim = &sequence->tracks[position - 1];
         while (position != 0) {
-            if (victim->flags != 0 && victim->timestamp < oldest_time &&
-                victim->priority <= play->priority) {
+            if (victim->flags != 0 && victim->timestamp < oldest_time && victim->priority <= play->priority) {
                 oldest_time = victim->timestamp;
                 track = victim;
             }
@@ -543,8 +523,7 @@ int SsdSaechSeqFreeTrack(SsdEffectPlayParam *play)
     }
 }
 
-void SsdStopAllEffect(void)
-{
+void SsdStopAllEffect(void) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
@@ -561,14 +540,12 @@ void SsdStopAllEffect(void)
     CpuEnableIntr();
 }
 
-void SsdStopEffect(int effect, int mode)
-{
+void SsdStopEffect(int effect, int mode) {
     SsdFadeoutEffect(effect, 0, mode);
 }
 
 /* Fades out every active track that is not playing effect_id (and mode, when nonzero). */
-void SsdContinueOneEffect(unsigned int effect_id, int duration, int mode)
-{
+void SsdContinueOneEffect(unsigned int effect_id, int duration, int mode) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
@@ -584,8 +561,7 @@ void SsdContinueOneEffect(unsigned int effect_id, int duration, int mode)
     } else {
         while (remaining != 0) {
             --remaining;
-            if ((track->flags & SSD_TRACK_ACTIVE) &&
-                (track->effect_id != effect_id || track->mode != mode))
+            if ((track->flags & SSD_TRACK_ACTIVE) && (track->effect_id != effect_id || track->mode != mode))
                 SsdFadeoutStopEffectTrack(track, duration);
             ++track;
         }
@@ -593,14 +569,12 @@ void SsdContinueOneEffect(unsigned int effect_id, int duration, int mode)
     CpuEnableIntr();
 }
 
-void SsdStopEffectFileID(int file_id)
-{
+void SsdStopEffectFileID(int file_id) {
     SsdFadeoutEffectFileID(file_id, 0);
 }
 
 /* Fades out the active tracks of effect_id (and mode, when nonzero). */
-void SsdFadeoutEffect(unsigned int effect_id, int duration, int mode)
-{
+void SsdFadeoutEffect(unsigned int effect_id, int duration, int mode) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
@@ -616,8 +590,7 @@ void SsdFadeoutEffect(unsigned int effect_id, int duration, int mode)
     } else {
         while (remaining != 0) {
             --remaining;
-            if ((track->flags & SSD_TRACK_ACTIVE) && track->effect_id == effect_id &&
-                track->mode == mode)
+            if ((track->flags & SSD_TRACK_ACTIVE) && track->effect_id == effect_id && track->mode == mode)
                 SsdFadeoutStopEffectTrack(track, duration);
             ++track;
         }
@@ -626,8 +599,7 @@ void SsdFadeoutEffect(unsigned int effect_id, int duration, int mode)
 }
 
 /* Fades out the active tracks that belong to file_id. */
-void SsdFadeoutEffectFileID(int file_id, int duration)
-{
+void SsdFadeoutEffectFileID(int file_id, int duration) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
@@ -643,8 +615,7 @@ void SsdFadeoutEffectFileID(int file_id, int duration)
 }
 
 /* Fades a track out over duration, or cuts it off at once when duration is 0. */
-void SsdFadeoutStopEffectTrack(SsdTrack *track, int duration)
-{
+void SsdFadeoutStopEffectTrack(SsdTrack *track, int duration) {
     if (duration != 0) {
         int step = track->velocity.current.value / duration;
 
@@ -658,8 +629,7 @@ void SsdFadeoutStopEffectTrack(SsdTrack *track, int duration)
     }
 }
 
-int SsdCheckPlayEffectAll(void)
-{
+int SsdCheckPlayEffectAll(void) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
@@ -674,8 +644,7 @@ int SsdCheckPlayEffectAll(void)
 }
 
 /* Returns 1 when effect_id is playing (and mode matches, when nonzero), otherwise 0. */
-int SsdCheckPlayEffect(unsigned int effect_id, int mode)
-{
+int SsdCheckPlayEffect(unsigned int effect_id, int mode) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
@@ -689,27 +658,24 @@ int SsdCheckPlayEffect(unsigned int effect_id, int mode)
         } while (remaining != 0);
         break;
     default:
-    do {
-        if ((track->flags & SSD_TRACK_ACTIVE) &&
-            track->effect_id == effect_id && track->mode == mode)
-            return 1;
-        ++track;
-        --remaining;
-    } while (remaining != 0);
-    break;
+        do {
+            if ((track->flags & SSD_TRACK_ACTIVE) && track->effect_id == effect_id && track->mode == mode)
+                return 1;
+            ++track;
+            --remaining;
+        } while (remaining != 0);
+        break;
     }
     return 0;
 }
 
-int SsdCheckPlayEffectFileID(int file_id)
-{
+int SsdCheckPlayEffectFileID(int file_id) {
     SsdSequence *sequence = SsdWork.effect_sequence;
     SsdTrack *track = sequence->tracks;
     int remaining = sequence->track_count;
 
     do {
-        if ((track->flags & SSD_TRACK_ACTIVE) &&
-            (track->effect_id >> 16) == file_id)
+        if ((track->flags & SSD_TRACK_ACTIVE) && (track->effect_id >> 16) == file_id)
             return 1;
         --remaining;
         ++track;
@@ -717,8 +683,7 @@ int SsdCheckPlayEffectFileID(int file_id)
     return 0;
 }
 
-SsdEffectData *SsdGetFileIDToEffectData(int file_id)
-{
+SsdEffectData *SsdGetFileIDToEffectData(int file_id) {
     SsdEffectData *effect = SsdWork.effect_sets;
 
     while (effect != 0) {

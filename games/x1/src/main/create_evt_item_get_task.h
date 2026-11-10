@@ -39,20 +39,20 @@ struct MapUnitRecordItemView;
  * unmodeled storage.
  */
 struct EventItemTask {
-    XglTaskPrefix task;              /* +0x00 */
-    unsigned int zero_word_10;       /* +0x10: cleared by CreateEvtItemGetTask */
-    unsigned int zero_word_14;       /* +0x14: cleared by CreateEvtItemGetTask */
-    const char *item_name;           /* +0x18 */
-    struct MapUnitRecordItemView *owner_unit;  /* +0x1c */
-    ItemGetWindow *window;           /* +0x20 */
-    signed char category;            /* +0x24 */
-    unsigned char unmodeled_25;      /* +0x25 */
-    short item_no;                   /* +0x26 */
-    signed char count;               /* +0x28 */
-    unsigned char option;            /* +0x29 */
-    unsigned char unmodeled_2a[2];   /* +0x2a */
-    int money;                       /* +0x2c */
-    signed char window_created;      /* +0x30 */
+    XglTaskPrefix task;                       /* +0x00 */
+    unsigned int zero_word_10;                /* +0x10: cleared by CreateEvtItemGetTask */
+    unsigned int zero_word_14;                /* +0x14: cleared by CreateEvtItemGetTask */
+    const char *item_name;                    /* +0x18 */
+    struct MapUnitRecordItemView *owner_unit; /* +0x1c */
+    ItemGetWindow *window;                    /* +0x20 */
+    signed char category;                     /* +0x24 */
+    unsigned char unmodeled_25;               /* +0x25 */
+    short item_no;                            /* +0x26 */
+    signed char count;                        /* +0x28 */
+    unsigned char option;                     /* +0x29 */
+    unsigned char unmodeled_2a[2];            /* +0x2a */
+    int money;                                /* +0x2c */
+    signed char window_created;               /* +0x30 */
 };
 
 extern const char evt_item_format_special[];
@@ -67,12 +67,12 @@ extern char EvtItemTbl[];
  */
 typedef struct GameLoopStateItemView {
     unsigned char unmodeled_00[4];
-    struct MapUnitRecordItemView *player;  /* +0x04 */
-    XglTaskScheduler *scheduler;           /* +0x08 */
+    struct MapUnitRecordItemView *player; /* +0x04 */
+    XglTaskScheduler *scheduler;          /* +0x08 */
     unsigned char unmodeled_0c[4];
-    unsigned int flags;                    /* +0x10 */
+    unsigned int flags; /* +0x10 */
     unsigned char unmodeled_14[8];
-    unsigned int cleared_1c;               /* +0x1c */
+    unsigned int cleared_1c; /* +0x1c */
     unsigned char unmodeled_20[0x54 - 0x20];
     struct MapDisplayRecord *model_record; /* +0x54 */
 } GameLoopStateItemView;

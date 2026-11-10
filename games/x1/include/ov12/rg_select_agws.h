@@ -19,8 +19,7 @@
 struct RgSelectAGWSData {
     int selectedCharacter;
     unsigned int availableCharacters;
-    char weaponName[RG_SELECT_AGWS_CHAR_NUM][RG_SELECT_WEAPON_SLOTS]
-                   [RG_SELECT_AGWS_WEAPON_NAME_SIZE];
+    char weaponName[RG_SELECT_AGWS_CHAR_NUM][RG_SELECT_WEAPON_SLOTS][RG_SELECT_AGWS_WEAPON_NAME_SIZE];
 };
 
 /* The selection screen's working data, defined by rg_select_agws.c. */
@@ -49,27 +48,19 @@ struct RgSelectAGWS {
 };
 
 /* Values returned by RgSelectAGWSIsEnd. */
-enum {
-    RG_SELECT_AGWS_END_NONE,
-    RG_SELECT_AGWS_END_DONE,
-    RG_SELECT_AGWS_END_CANCELLED
-};
+enum { RG_SELECT_AGWS_END_NONE, RG_SELECT_AGWS_END_DONE, RG_SELECT_AGWS_END_CANCELLED };
 
 /* Functions and data used by other translation units. */
 extern void InitRgSelectAGWSData(struct RgSelectAGWSData *pData);
-extern void RgSelectAGWSSetSelectData(RgSelectAGWS *pSel,
-                                      struct RgSelectAGWSData *pData);
-extern void RgSelectAGWSGetSelectData(RgSelectAGWS *pSel,
-                                      struct RgSelectAGWSData *pData);
-extern int RgSelectAGWSGetCollectData(RgSelectAGWS *pSel,
-                                      RgWeaponEssence **apCollects);
+extern void RgSelectAGWSSetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData);
+extern void RgSelectAGWSGetSelectData(RgSelectAGWS *pSel, struct RgSelectAGWSData *pData);
+extern int RgSelectAGWSGetCollectData(RgSelectAGWS *pSel, RgWeaponEssence **apCollects);
 extern RgSelectAGWS *CreateRgSelectAGWS(void);
 extern void DisposeRgSelectAGWS(RgSelectAGWS *pSel);
 extern void RgSelectAGWSSetMode(RgSelectAGWS *pSel, int mode);
 extern int RgSelectAGWSIsEnd(RgSelectAGWS *pSel);
 extern int RgSelectAGWSGetCharacter(RgSelectAGWS *pSel);
-extern void RgSelectAGWSGetWeapon(
-    RgSelectAGWS *pSel, RgWeaponEssence **apCollects);
+extern void RgSelectAGWSGetWeapon(RgSelectAGWS *pSel, RgWeaponEssence **apCollects);
 extern void RgSelectAGWSPassTime(RgSelectAGWS *pSel, float deltaTime);
 extern void RgSelectAGWSDisp(RgSelectAGWS *pSel);
 

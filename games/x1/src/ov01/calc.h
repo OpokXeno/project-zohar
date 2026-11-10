@@ -50,36 +50,36 @@
 typedef struct CalcCharParaData CalcCharParaData;
 
 struct CalcCharParaData {
-    short maxHp;                /* +0x00: calcTotalParaMenuSub's clamp ceiling */
-    short maxEp;                 /* +0x02: calcTotalParaMenuSub's clamp ceiling */
+    short maxHp; /* +0x00: calcTotalParaMenuSub's clamp ceiling */
+    short maxEp; /* +0x02: calcTotalParaMenuSub's clamp ceiling */
     /*
      * +0x04..+0x0D: calcLvUp adds each level's gain to these, clamped (4
      * halfwords at 999, 2 bytes at 99); the names are guesses from that use.
      * +0x14: the level, the calcLvUp loop index into dataExpTblGet's table
      * and its cap of 99.
      */
-    u16 statSum[4];             /* +0x04 */
-    signed char gainSum[2];     /* +0x0C */
+    u16 statSum[4];         /* +0x04 */
+    signed char gainSum[2]; /* +0x0C */
     unsigned char unmodeled_0e[0x14 - 0x0E];
-    signed char level;          /* +0x14 */
+    signed char level; /* +0x14 */
     unsigned char unmodeled_15[0x1C - 0x15];
-    u16 flags;                /* +0x1C: calcEngineEquipOrg/calcFrameEquipOrg's gate bit */
+    u16 flags; /* +0x1C: calcEngineEquipOrg/calcFrameEquipOrg's gate bit */
     unsigned char unmodeled_1e[0x34 - 0x1E];
-    short hp;                  /* +0x34 */
-    short ep;                  /* +0x36 */
+    short hp; /* +0x34 */
+    short ep; /* +0x36 */
     unsigned char unmodeled_38[0x54 - 0x38];
-    short agwsId;               /* +0x54 */
-    short engineId;              /* +0x56: calcEngineEquipOrg's equipped slot */
-    short frameId;               /* +0x58: calcFrameEquipOrg's equipped slot */
-    signed char hand[3];         /* +0x5A */
+    short agwsId;        /* +0x54 */
+    short engineId;      /* +0x56: calcEngineEquipOrg's equipped slot */
+    short frameId;       /* +0x58: calcFrameEquipOrg's equipped slot */
+    signed char hand[3]; /* +0x5A */
     unsigned char unmodeled_5d[0x5E - 0x5D];
-    short weaponId[3];          /* +0x5E */
-    short accessoryId[3];       /* +0x64 */
-    short attachmentId[3];      /* +0x6A */
+    short weaponId[3];     /* +0x5E */
+    short accessoryId[3];  /* +0x64 */
+    short attachmentId[3]; /* +0x6A */
     unsigned char unmodeled_70[0x82 - 0x70];
-    short specialId[6];         /* +0x82 */
-    short etherId[12];          /* +0x8E */
-    short skillId[3];            /* +0xA6 */
+    short specialId[6]; /* +0x82 */
+    short etherId[12];  /* +0x8E */
+    short skillId[3];   /* +0xA6 */
     unsigned char unmodeled_ac[0xBC - 0xAC];
     /*
      * +0xBC: CalcUnitParam.statAltMask's counterpart. calcUseItemMenu (this
@@ -111,7 +111,7 @@ typedef struct AccessoryData {
     unsigned char unmodeled_00[0xC];
     unsigned char phyDefense;   /* +0xC: calcPhyDefGet's accumulated term */
     unsigned char magicDefense; /* +0xD: calcMagDefGet's accumulated term */
-    u16 skillId;                 /* +0xE: calcSkillEquChk's `lhu $3,0xE($2)` */
+    u16 skillId;                /* +0xE: calcSkillEquChk's `lhu $3,0xE($2)` */
 } AccessoryData;
 
 /*

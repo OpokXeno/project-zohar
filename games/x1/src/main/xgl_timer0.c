@@ -9,7 +9,7 @@
  */
 #define T0_COUNT ((volatile u32 *)0x10000000)
 
-#define T0_MODE  ((volatile u32 *)0x10000010)
+#define T0_MODE ((volatile u32 *)0x10000010)
 #define T0_MODE_CUE 128
 #define T0_COUNT_MASK 0xffff
 
@@ -37,20 +37,20 @@
  * flag bit is followed by a unary length prefix that selects a table entry
  * together with `length` further bits.
  */
-#define ARX_DECODE_WORD(value) \
-    do { \
-        if (getbit1(&reader) == 0) { \
-            value = *reader.data++; \
-        } else { \
-            length = 1; \
-            index = 0; \
-            unit = 1; \
-            while (getbit1(&reader) != 0) { \
-                index += unit << length; \
-                length++; \
-            } \
-            value = table[index + getbits(&reader, length)]; \
-        } \
+#define ARX_DECODE_WORD(value)                                                                                         \
+    do {                                                                                                               \
+        if (getbit1(&reader) == 0) {                                                                                   \
+            value = *reader.data++;                                                                                    \
+        } else {                                                                                                       \
+            length = 1;                                                                                                \
+            index = 0;                                                                                                 \
+            unit = 1;                                                                                                  \
+            while (getbit1(&reader) != 0) {                                                                            \
+                index += unit << length;                                                                               \
+                length++;                                                                                              \
+            }                                                                                                          \
+            value = table[index + getbits(&reader, length)];                                                           \
+        }                                                                                                              \
     } while (0)
 
 typedef struct ArxBitReader {
@@ -60,21 +60,18 @@ typedef struct ArxBitReader {
 } ArxBitReader;
 
 /* Clears the counter and starts it with `mode` plus the CUE bit. */
-void xglTimer0Reset(int mode)
-{
+void xglTimer0Reset(int mode) {
     *T0_COUNT = 0;
     *T0_MODE = mode + T0_MODE_CUE;
 }
 
 /* Returns the 16-bit timer count. */
-int xglTimer0Get(void)
-{
+int xglTimer0Get(void) {
     return *T0_COUNT & T0_COUNT_MASK;
 }
 
 /* Returns the next stream bit, most significant bit first, loading a new word when the current one is used up. */
-static u32 getbit1(ArxBitReader *reader)
-{
+static u32 getbit1(ArxBitReader *reader) {
     u32 bit;
 
     if (reader->bit_count == 0) {
@@ -87,8 +84,7 @@ static u32 getbit1(ArxBitReader *reader)
 }
 
 /* Returns the next `count` stream bits. */
-static u32 getbits(ArxBitReader *reader, u32 count)
-{
+static u32 getbits(ArxBitReader *reader, u32 count) {
     u32 high = 0;
     u32 bits = reader->bit_count;
     u32 result;
@@ -110,8 +106,7 @@ static u32 getbits(ArxBitReader *reader, u32 count)
  * Decompresses the ARX stream at `src` into `dest`, writing the decoded size in bytes.
  * Returns that size, or -1 when the header is not a valid ARX stream.
  */
-int xglArxExtract(u32 *dest, u32 *src)
-{
+int xglArxExtract(u32 *dest, u32 *src) {
     ArxBitReader reader;
     u32 *table;
     u32 *cursor = dest;
@@ -137,8 +132,7 @@ int xglArxExtract(u32 *dest, u32 *src)
     reader.data = src + ARX_DATA_WORD;
     /* Overlapping source and destination take the tail-relocation path below. */
     if (!((reader.data < dest || dest + size / 4 < reader.data) &&
-          (reader.data + payloadSize / 4 < dest ||
-           dest + size / 4 < reader.data + payloadSize / 4))) {
+          (reader.data + payloadSize / 4 < dest || dest + size / 4 < reader.data + payloadSize / 4))) {
         if (cursor < (u32 *)((u8 *)dest + size)) {
             u32 *payloadEnd = src + payloadSize / 4;
 

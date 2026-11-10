@@ -37,12 +37,7 @@ struct NmlFilterGsPair {
 /* Four integers in GS units (x, y, u, v), 16-byte aligned. */
 typedef int NmlFilterGridVector[4] __attribute__((aligned(16)));
 
-enum {
-    NML_GRID_X,
-    NML_GRID_Y,
-    NML_GRID_U,
-    NML_GRID_V
-};
+enum { NML_GRID_X, NML_GRID_Y, NML_GRID_U, NML_GRID_V };
 
 struct NmlFilterGridPoint {
     NmlFilterGridVector original;
@@ -68,8 +63,7 @@ extern void packet_gs_entry64(u32 registerId, const u64 *value);
 extern void nmlPacketAddGsFBA(int value);
 extern void nmlPacketAddGsZbuf(int zBuffer);
 extern void *nmlPacketSetAttributeAlloc16N(int records);
-static void _WeightToGlobalPlaceVec(Vector4 *destination,
-    const Matrix4 *jointMatrix, const Matrix4 *jointAuxMatrix);
+static void _WeightToGlobalPlaceVec(Vector4 *destination, const Matrix4 *jointMatrix, const Matrix4 *jointAuxMatrix);
 
 extern StudioCamera *xglStudioGetActiveCamera(void);
 
@@ -78,41 +72,38 @@ struct NmlStealthTint {
     float channels[4];
 } __attribute__((aligned(16)));
 
-static void _CurSetMatrix(float matrix[4][4])
-{
+static void _CurSetMatrix(float matrix[4][4]) {
     Vu0SetCurrentMatrix(matrix);
 }
 
-static void _CurSetViewScaleTrans(const float viewScale[4], const float viewTrans[4])
-{
+static void _CurSetViewScaleTrans(const float viewScale[4], const float viewTrans[4]) {
     Vu0SetViewScaleTranslation(viewScale, viewTrans);
 }
 
-static int _CurRotTransPersClip(Vector4 *destination, const Vector4 *vector)
-{
+static int _CurRotTransPersClip(Vector4 *destination, const Vector4 *vector) {
     int clipFlags;
 
     Vu0CurrentRotTransPersClip(clipFlags, destination, vector);
     return clipFlags;
 }
 
-#define NML_FILTER_EMIT(id, payload) do { \
-    packet[entryCount * 2].value = (payload); \
-    packet[entryCount * 2 + 1].value = (id); \
-    ++entryCount; \
-} while (0)
+#define NML_FILTER_EMIT(id, payload)                                                                                   \
+    do {                                                                                                               \
+        packet[entryCount * 2].value = (payload);                                                                      \
+        packet[entryCount * 2 + 1].value = (id);                                                                       \
+        ++entryCount;                                                                                                  \
+    } while (0)
 
-#define NML_FILTER_VERTEX(point) do { \
-    NML_FILTER_EMIT(NML_GS_REG_UV, (u64)(point)->displaced.u | \
-        ((u64)(point)->displaced.v << 16)); \
-    NML_FILTER_EMIT(NML_GS_REG_XYZF2, (u64)(point)->displaced.x | \
-        ((u64)(point)->displaced.y << 16) | NML_GS_XYZF_FAR_Z); \
-} while (0)
+#define NML_FILTER_VERTEX(point)                                                                                       \
+    do {                                                                                                               \
+        NML_FILTER_EMIT(NML_GS_REG_UV, (u64)(point)->displaced.u | ((u64)(point)->displaced.v << 16));                 \
+        NML_FILTER_EMIT(NML_GS_REG_XYZF2,                                                                              \
+                        (u64)(point)->displaced.x | ((u64)(point)->displaced.y << 16) | NML_GS_XYZF_FAR_Z);            \
+    } while (0)
 
 /* Builds the GS packet for the displaced 4x5 grid: the grid points move on circles
  * whose phase depends on count, and the grid is drawn as triangle strips. */
-static void nmlModelSetFilterGunosys(const LayoutStore *modelArg, int flags, int count)
-{
+static void nmlModelSetFilterGunosys(const LayoutStore *modelArg, int flags, int count) {
     int entryCount = 0;
     const LayoutStore *model = modelArg;
     struct NmlFilterGridPoint grid[4][5];
@@ -129,11 +120,9 @@ static void nmlModelSetFilterGunosys(const LayoutStore *modelArg, int flags, int
     packet[0].payload.value = 0;
     entryCount = 1;
     if (model->fields.packetFilterFlags & 4) {
-        packet[entryCount].payload.value = (u64)(0x24020000 | (sRender.framebufferPage << 5)) |
-            0x2000000640000000ULL;
+        packet[entryCount].payload.value = (u64)(0x24020000 | (sRender.framebufferPage << 5)) | 0x2000000640000000ULL;
     } else {
-        packet[entryCount].payload.value = (u64)(0x24020000 | (sRender.opaqueTexturePage << 5)) |
-            0x2000000640000000ULL;
+        packet[entryCount].payload.value = (u64)(0x24020000 | (sRender.opaqueTexturePage << 5)) | 0x2000000640000000ULL;
     }
     packet[entryCount].registerSlot.value = NML_GS_REG_TEX0_1;
     ++entryCount;
@@ -145,9 +134,11 @@ static void nmlModelSetFilterGunosys(const LayoutStore *modelArg, int flags, int
     clampEntry->registerSlot.value = NML_GS_REG_CLAMP_1;
     clampEntry->payload.value = 0;
     if (flags) {
-        packet[entryCount].payload.value = NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_RGB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
+        packet[entryCount].payload.value =
+            NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_RGB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
     } else {
-        packet[entryCount].payload.value = NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
+        packet[entryCount].payload.value =
+            NML_GS_TEST_ZGEQUAL | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
     }
     packet[entryCount++].registerSlot.value = NML_GS_REG_TEST_1;
     packet[entryCount].payload.value = NML_GS_RGBAQ_Q_ONE | 0x808080;
@@ -189,37 +180,37 @@ static void nmlModelSetFilterGunosys(const LayoutStore *modelArg, int flags, int
         packet[entryCount].payload.value = NML_GS_PRIM_TRISTRIP | NML_GS_PRIM_TME | NML_GS_PRIM_ABE | NML_GS_PRIM_FST;
         packet[entryCount].registerSlot.value = NML_GS_REG_PRIM;
         ++entryCount;
-        packet[entryCount].payload.value = (u64)grid[row][0].displaced[NML_GRID_U] |
-            ((u64)grid[row][0].displaced[NML_GRID_V] << 16);
+        packet[entryCount].payload.value =
+            (u64)grid[row][0].displaced[NML_GRID_U] | ((u64)grid[row][0].displaced[NML_GRID_V] << 16);
         packet[entryCount].registerSlot.value = NML_GS_REG_UV;
         ++entryCount;
         packet[entryCount].payload.value = NML_GS_XYZF_FAR_Z | (u64)grid[row][0].displaced[NML_GRID_X] |
-            ((u64)grid[row][0].displaced[NML_GRID_Y] << 16);
+                                           ((u64)grid[row][0].displaced[NML_GRID_Y] << 16);
         packet[entryCount].registerSlot.value = NML_GS_REG_XYZF2;
         ++entryCount;
-        packet[entryCount].payload.value = (u64)grid[row + 1][0].displaced[NML_GRID_U] |
-            ((u64)grid[row + 1][0].displaced[NML_GRID_V] << 16);
+        packet[entryCount].payload.value =
+            (u64)grid[row + 1][0].displaced[NML_GRID_U] | ((u64)grid[row + 1][0].displaced[NML_GRID_V] << 16);
         packet[entryCount].registerSlot.value = NML_GS_REG_UV;
         ++entryCount;
-        packet[entryCount].payload.value = (u64)grid[row + 1][0].displaced[NML_GRID_X] |
-            NML_GS_XYZF_FAR_Z | ((u64)grid[row + 1][0].displaced[NML_GRID_Y] << 16);
+        packet[entryCount].payload.value = (u64)grid[row + 1][0].displaced[NML_GRID_X] | NML_GS_XYZF_FAR_Z |
+                                           ((u64)grid[row + 1][0].displaced[NML_GRID_Y] << 16);
         packet[entryCount].registerSlot.value = NML_GS_REG_XYZF2;
         ++entryCount;
         for (column = 1; column < 5; ++column) {
-            packet[entryCount].payload.value = (u64)grid[row][column].displaced[NML_GRID_U] |
-                ((u64)grid[row][column].displaced[NML_GRID_V] << 16);
+            packet[entryCount].payload.value =
+                (u64)grid[row][column].displaced[NML_GRID_U] | ((u64)grid[row][column].displaced[NML_GRID_V] << 16);
             packet[entryCount].registerSlot.value = NML_GS_REG_UV;
             ++entryCount;
             packet[entryCount].payload.value = NML_GS_XYZF_FAR_Z | (u64)grid[row][column].displaced[NML_GRID_X] |
-                ((u64)grid[row][column].displaced[NML_GRID_Y] << 16);
+                                               ((u64)grid[row][column].displaced[NML_GRID_Y] << 16);
             packet[entryCount].registerSlot.value = NML_GS_REG_XYZF2;
             ++entryCount;
             packet[entryCount].payload.value = (u64)grid[row + 1][column].displaced[NML_GRID_U] |
-                ((u64)grid[row + 1][column].displaced[NML_GRID_V] << 16);
+                                               ((u64)grid[row + 1][column].displaced[NML_GRID_V] << 16);
             packet[entryCount].registerSlot.value = NML_GS_REG_UV;
             ++entryCount;
-            packet[entryCount].payload.value = (u64)grid[row + 1][column].displaced[NML_GRID_X] |
-                NML_GS_XYZF_FAR_Z | ((u64)grid[row + 1][column].displaced[NML_GRID_Y] << 16);
+            packet[entryCount].payload.value = (u64)grid[row + 1][column].displaced[NML_GRID_X] | NML_GS_XYZF_FAR_Z |
+                                               ((u64)grid[row + 1][column].displaced[NML_GRID_Y] << 16);
             packet[entryCount].registerSlot.value = NML_GS_REG_XYZF2;
             ++entryCount;
         }
@@ -244,27 +235,25 @@ static void nmlModelSetFilterGunosys(const LayoutStore *modelArg, int flags, int
 
 /* One strip vertex: its UV entry, then its XYZ entry whose register slot holds
  * the clip flags of the vertex and of the two before it in the strip. */
-#define NML_STEALTH_VERTEX(vertex, entryIndex, clipFlags) { \
-    struct NmlFilterGsPair *uvEntry = &packet[entryIndex]; \
-    uvEntry->payload.value = (u64)geometry->uv[vertex].u | \
-        ((u64)geometry->uv[vertex].v << 16); \
-    uvEntry->registerSlot.value = NML_GS_REG_UV; \
-    { \
-        u64 positionX = geometry->xyz[vertex].x; \
-        u64 positionY = geometry->xyz[vertex].y; \
-        struct NmlFilterGsPair *xyzEntry = &packet[(entryIndex) + 1]; \
-        xyzEntry->payload.value = positionX | (positionY << 16) | \
-            ((u64)geometry->xyz[vertex].z << 32); \
-        xyzEntry->registerSlot.value = (clipFlags); \
-    } \
-}
+#define NML_STEALTH_VERTEX(vertex, entryIndex, clipFlags)                                                              \
+    {                                                                                                                  \
+        struct NmlFilterGsPair *uvEntry = &packet[entryIndex];                                                         \
+        uvEntry->payload.value = (u64)geometry->uv[vertex].u | ((u64)geometry->uv[vertex].v << 16);                    \
+        uvEntry->registerSlot.value = NML_GS_REG_UV;                                                                   \
+        {                                                                                                              \
+            u64 positionX = geometry->xyz[vertex].x;                                                                   \
+            u64 positionY = geometry->xyz[vertex].y;                                                                   \
+            struct NmlFilterGsPair *xyzEntry = &packet[(entryIndex) + 1];                                              \
+            xyzEntry->payload.value = positionX | (positionY << 16) | ((u64)geometry->xyz[vertex].z << 32);            \
+            xyzEntry->registerSlot.value = (clipFlags);                                                                \
+        }                                                                                                              \
+    }
 
 #define NML_STEALTH_CLIP(vertex) (geometry->uv[vertex].clipFlags)
 
 /* Sends the GS packets for the stealth parts, one strip per part, then the outline sprite. */
-static void nmlModelSetFilterStealth(const LayoutStore *model, int flags)
-{
-    struct NmlStealthTint baseTint = { { 0.5f, 1.0f, 0.8f, 1.0f } };
+static void nmlModelSetFilterStealth(const LayoutStore *model, int flags) {
+    struct NmlStealthTint baseTint = {{0.5f, 1.0f, 0.8f, 1.0f}};
     float outlineColor[3];
     struct NmlFilterGsPair *packet = (struct NmlFilterGsPair *)SCRATCHPAD_BASE;
     struct NmlFilterGsPair *entry;
@@ -276,8 +265,7 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags)
     packet[0].registerSlot.value = NML_GS_REG_TEXFLUSH;
     {
         struct NmlFilterGsPair *textureEntry = &packet[1];
-        textureEntry->payload.value = (u64)(0x24020000 | (sRender.framebufferPage << 5)) |
-            0x2000000640000000ULL;
+        textureEntry->payload.value = (u64)(0x24020000 | (sRender.framebufferPage << 5)) | 0x2000000640000000ULL;
         textureEntry->registerSlot.value = NML_GS_REG_TEX0_1;
     }
     {
@@ -292,7 +280,8 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags)
     }
     {
         struct NmlFilterGsPair *testEntry = &packet[4];
-        testEntry->payload.value = NML_GS_TEST_ZALWAYS | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_RGB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
+        testEntry->payload.value =
+            NML_GS_TEST_ZALWAYS | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_RGB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
         testEntry->registerSlot.value = NML_GS_REG_TEST_1;
     }
     {
@@ -314,32 +303,19 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags)
         packet[0].payload.value = NML_GS_PRIM_TRISTRIP | NML_GS_PRIM_TME | NML_GS_PRIM_ABE | NML_GS_PRIM_FST;
         packet[0].registerSlot.value = NML_GS_REG_PRIM;
         NML_STEALTH_VERTEX(13, 1, NML_STEALTH_CLIP(13));
-        NML_STEALTH_VERTEX(12, 3,
-            NML_STEALTH_CLIP(12) | NML_STEALTH_CLIP(13));
-        NML_STEALTH_VERTEX(9, 5,
-            NML_STEALTH_CLIP(9) | NML_STEALTH_CLIP(12) | NML_STEALTH_CLIP(13));
-        NML_STEALTH_VERTEX(8, 7,
-            NML_STEALTH_CLIP(8) | NML_STEALTH_CLIP(9) | NML_STEALTH_CLIP(12));
-        NML_STEALTH_VERTEX(11, 9,
-            NML_STEALTH_CLIP(11) | NML_STEALTH_CLIP(8) | NML_STEALTH_CLIP(9));
-        NML_STEALTH_VERTEX(10, 11,
-            NML_STEALTH_CLIP(10) | NML_STEALTH_CLIP(11) | NML_STEALTH_CLIP(8));
-        NML_STEALTH_VERTEX(1, 13,
-            NML_STEALTH_CLIP(1) | NML_STEALTH_CLIP(10) | NML_STEALTH_CLIP(11));
-        NML_STEALTH_VERTEX(0, 15,
-            NML_STEALTH_CLIP(0) | NML_STEALTH_CLIP(1) | NML_STEALTH_CLIP(10));
-        NML_STEALTH_VERTEX(5, 17,
-            NML_STEALTH_CLIP(5) | NML_STEALTH_CLIP(0) | NML_STEALTH_CLIP(1));
-        NML_STEALTH_VERTEX(4, 19,
-            NML_STEALTH_CLIP(4) | NML_STEALTH_CLIP(5) | NML_STEALTH_CLIP(0));
-        NML_STEALTH_VERTEX(3, 21,
-            NML_STEALTH_CLIP(3) | NML_STEALTH_CLIP(4) | NML_STEALTH_CLIP(5));
-        NML_STEALTH_VERTEX(2, 23,
-            NML_STEALTH_CLIP(2) | NML_STEALTH_CLIP(3) | NML_STEALTH_CLIP(4));
-        NML_STEALTH_VERTEX(7, 25,
-            NML_STEALTH_CLIP(7) | NML_STEALTH_CLIP(4) | NML_STEALTH_CLIP(5));
-        NML_STEALTH_VERTEX(6, 27,
-            NML_STEALTH_CLIP(6) | NML_STEALTH_CLIP(7) | NML_STEALTH_CLIP(4));
+        NML_STEALTH_VERTEX(12, 3, NML_STEALTH_CLIP(12) | NML_STEALTH_CLIP(13));
+        NML_STEALTH_VERTEX(9, 5, NML_STEALTH_CLIP(9) | NML_STEALTH_CLIP(12) | NML_STEALTH_CLIP(13));
+        NML_STEALTH_VERTEX(8, 7, NML_STEALTH_CLIP(8) | NML_STEALTH_CLIP(9) | NML_STEALTH_CLIP(12));
+        NML_STEALTH_VERTEX(11, 9, NML_STEALTH_CLIP(11) | NML_STEALTH_CLIP(8) | NML_STEALTH_CLIP(9));
+        NML_STEALTH_VERTEX(10, 11, NML_STEALTH_CLIP(10) | NML_STEALTH_CLIP(11) | NML_STEALTH_CLIP(8));
+        NML_STEALTH_VERTEX(1, 13, NML_STEALTH_CLIP(1) | NML_STEALTH_CLIP(10) | NML_STEALTH_CLIP(11));
+        NML_STEALTH_VERTEX(0, 15, NML_STEALTH_CLIP(0) | NML_STEALTH_CLIP(1) | NML_STEALTH_CLIP(10));
+        NML_STEALTH_VERTEX(5, 17, NML_STEALTH_CLIP(5) | NML_STEALTH_CLIP(0) | NML_STEALTH_CLIP(1));
+        NML_STEALTH_VERTEX(4, 19, NML_STEALTH_CLIP(4) | NML_STEALTH_CLIP(5) | NML_STEALTH_CLIP(0));
+        NML_STEALTH_VERTEX(3, 21, NML_STEALTH_CLIP(3) | NML_STEALTH_CLIP(4) | NML_STEALTH_CLIP(5));
+        NML_STEALTH_VERTEX(2, 23, NML_STEALTH_CLIP(2) | NML_STEALTH_CLIP(3) | NML_STEALTH_CLIP(4));
+        NML_STEALTH_VERTEX(7, 25, NML_STEALTH_CLIP(7) | NML_STEALTH_CLIP(4) | NML_STEALTH_CLIP(5));
+        NML_STEALTH_VERTEX(6, 27, NML_STEALTH_CLIP(6) | NML_STEALTH_CLIP(7) | NML_STEALTH_CLIP(4));
         nmlPacketGsInit();
         entry = packet;
         for (remaining = 28; remaining >= 0; remaining--, entry++) {
@@ -352,7 +328,8 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags)
     outlineColor[0] = baseTint.channels[0] * 128.0f;
     outlineColor[1] = baseTint.channels[1] * 128.0f;
     outlineColor[2] = baseTint.channels[2] * 128.0f;
-    packet[0].payload.value = NML_GS_TEST_ZALWAYS | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
+    packet[0].payload.value =
+        NML_GS_TEST_ZALWAYS | NML_GS_TEST_ATE | NML_GS_TEST_AFAIL_FB_ONLY | NML_GS_TEST_DATE | NML_GS_TEST_DATM;
     packet[0].registerSlot.value = NML_GS_REG_TEST_1;
     {
         struct NmlFilterGsPair *alphaEntry = &packet[1];
@@ -361,8 +338,8 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags)
     }
     {
         struct NmlFilterGsPair *colorEntry = &packet[2];
-        colorEntry->payload.value = (u64)(int)outlineColor[0] |
-            ((u64)(int)outlineColor[1] << 8) | ((u64)(int)outlineColor[2] << 16) | NML_GS_RGBAQ_Q_ONE;
+        colorEntry->payload.value = (u64)(int)outlineColor[0] | ((u64)(int)outlineColor[1] << 8) |
+                                    ((u64)(int)outlineColor[2] << 16) | NML_GS_RGBAQ_Q_ONE;
         colorEntry->registerSlot.value = NML_GS_REG_RGBAQ;
     }
     {
@@ -391,66 +368,57 @@ static void nmlModelSetFilterStealth(const LayoutStore *model, int flags)
 #undef NML_STEALTH_VERTEX
 
 /* Loads the four rows of a 4x4 matrix into VU0 registers vf10 to vf13. */
-static void _WeightToGlobalPlaceInit(float matrix[4][4])
-{
-    __asm__ __volatile__(
-        "lqc2 $vf10,0(%0)\n\t"
-        "lqc2 $vf11,16(%0)\n\t"
-        "lqc2 $vf12,32(%0)\n\t"
-        "lqc2 $vf13,48(%0)"
-        :
-        : "r"(matrix)
-        : "memory"
-    );
+static void _WeightToGlobalPlaceInit(float matrix[4][4]) {
+    __asm__ __volatile__("lqc2 $vf10,0(%0)\n\t"
+                         "lqc2 $vf11,16(%0)\n\t"
+                         "lqc2 $vf12,32(%0)\n\t"
+                         "lqc2 $vf13,48(%0)"
+                         :
+                         : "r"(matrix)
+                         : "memory");
 }
 
 /* Computes a joint's global position from its two matrices and stores it in destination. */
-static void _WeightToGlobalPlaceVec(Vector4 *destination,
-    const Matrix4 *jointMatrix, const Matrix4 *jointAuxMatrix)
-{
-    __asm__ __volatile__(
-        "lq $2,0(%2)\n\t"
-        "lq $3,16(%2)\n\t"
-        "lq $4,32(%2)\n\t"
-        "lqc2 $vf3,48(%2)\n\t"
-        "qmfc2.ni $5,$vf0\n\t"
-        "pextlw $6,$3,$2\n\t"
-        "pextuw $7,$3,$2\n\t"
-        "pextlw $8,$5,$4\n\t"
-        "pextuw $9,$5,$4\n\t"
-        "pcpyld $2,$8,$6\n\t"
-        "pcpyud $3,$6,$8\n\t"
-        "pcpyld $4,$9,$7\n\t"
-        "qmtc2.ni $2,$vf5\n\t"
-        "qmtc2.ni $3,$vf6\n\t"
-        "qmtc2.ni $4,$vf7\n\t"
-        "vmulax.xyz ACC,$vf5,$vf3x\n\t"
-        "vmadday.xyz ACC,$vf6,$vf3y\n\t"
-        "vmaddz.xyz $vf2,$vf7,$vf3z\n\t"
-        "vmove.w $vf2,$vf0\n\t"
-        "lqc2 $vf27,0(%1)\n\t"
-        "lqc2 $vf28,16(%1)\n\t"
-        "lqc2 $vf29,32(%1)\n\t"
-        "lqc2 $vf30,48(%1)\n\t"
-        "vsub.xyz $vf2,$vf0,$vf2\n\t"
-        "vmulax.xyzw ACC,$vf27,$vf2x\n\t"
-        "vmadday.xyzw ACC,$vf28,$vf2y\n\t"
-        "vmaddaz.xyzw ACC,$vf29,$vf2z\n\t"
-        "vmaddw.xyzw $vf31,$vf30,$vf2w\n\t"
-        "vmulax.xyzw ACC,$vf10,$vf31x\n\t"
-        "vmadday.xyzw ACC,$vf11,$vf31y\n\t"
-        "vmaddaz.xyzw ACC,$vf12,$vf31z\n\t"
-        "vmaddw.xyzw $vf31,$vf13,$vf0w\n\t"
-        "sqc2 $vf31,0(%0)"
-        :
-        : "r"(destination), "r"(jointMatrix), "r"(jointAuxMatrix)
-        : "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9",
-          "memory"
-    );
+static void _WeightToGlobalPlaceVec(Vector4 *destination, const Matrix4 *jointMatrix, const Matrix4 *jointAuxMatrix) {
+    __asm__ __volatile__("lq $2,0(%2)\n\t"
+                         "lq $3,16(%2)\n\t"
+                         "lq $4,32(%2)\n\t"
+                         "lqc2 $vf3,48(%2)\n\t"
+                         "qmfc2.ni $5,$vf0\n\t"
+                         "pextlw $6,$3,$2\n\t"
+                         "pextuw $7,$3,$2\n\t"
+                         "pextlw $8,$5,$4\n\t"
+                         "pextuw $9,$5,$4\n\t"
+                         "pcpyld $2,$8,$6\n\t"
+                         "pcpyud $3,$6,$8\n\t"
+                         "pcpyld $4,$9,$7\n\t"
+                         "qmtc2.ni $2,$vf5\n\t"
+                         "qmtc2.ni $3,$vf6\n\t"
+                         "qmtc2.ni $4,$vf7\n\t"
+                         "vmulax.xyz ACC,$vf5,$vf3x\n\t"
+                         "vmadday.xyz ACC,$vf6,$vf3y\n\t"
+                         "vmaddz.xyz $vf2,$vf7,$vf3z\n\t"
+                         "vmove.w $vf2,$vf0\n\t"
+                         "lqc2 $vf27,0(%1)\n\t"
+                         "lqc2 $vf28,16(%1)\n\t"
+                         "lqc2 $vf29,32(%1)\n\t"
+                         "lqc2 $vf30,48(%1)\n\t"
+                         "vsub.xyz $vf2,$vf0,$vf2\n\t"
+                         "vmulax.xyzw ACC,$vf27,$vf2x\n\t"
+                         "vmadday.xyzw ACC,$vf28,$vf2y\n\t"
+                         "vmaddaz.xyzw ACC,$vf29,$vf2z\n\t"
+                         "vmaddw.xyzw $vf31,$vf30,$vf2w\n\t"
+                         "vmulax.xyzw ACC,$vf10,$vf31x\n\t"
+                         "vmadday.xyzw ACC,$vf11,$vf31y\n\t"
+                         "vmaddaz.xyzw ACC,$vf12,$vf31z\n\t"
+                         "vmaddw.xyzw $vf31,$vf13,$vf0w\n\t"
+                         "sqc2 $vf31,0(%0)"
+                         :
+                         : "r"(destination), "r"(jointMatrix), "r"(jointAuxMatrix)
+                         : "$2", "$3", "$4", "$5", "$6", "$7", "$8", "$9", "memory");
 }
 
-static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second)
-{
+static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
     float lengthSq;
 
     Vu0DistanceSquaredXYZ(lengthSq, first, second);
@@ -458,60 +426,63 @@ static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second)
 }
 
 /* Offset one outline vertex across the bone by a signed width. */
-#define NML_STEALTH_EDGE(vertex, center, centerY, depth, sign, width) { \
-    geometry->xyz[vertex].x = (int)((float)geometry->xyz[center].x sign side.y * (width)); \
-    geometry->xyz[vertex].y = (int)((centerY) sign side.x * (width)); \
-    geometry->xyz[vertex].z = (depth); \
-}
+#define NML_STEALTH_EDGE(vertex, center, centerY, depth, sign, width)                                                  \
+    {                                                                                                                  \
+        geometry->xyz[vertex].x = (int)((float)geometry->xyz[center].x sign side.y * (width));                         \
+        geometry->xyz[vertex].y = (int)((centerY)sign side.x * (width));                                               \
+        geometry->xyz[vertex].z = (depth);                                                                             \
+    }
 
-#define NML_STEALTH_EDGE_UV(vertex, center, centerY, sign, width) { \
-    geometry->uv[vertex].u = (int)((float)geometry->xyz[center].x sign side.y * (width)); \
-    geometry->uv[vertex].v = (int)((centerY) sign side.x * (width)); \
-}
+#define NML_STEALTH_EDGE_UV(vertex, center, centerY, sign, width)                                                      \
+    {                                                                                                                  \
+        geometry->uv[vertex].u = (int)((float)geometry->xyz[center].x sign side.y * (width));                          \
+        geometry->uv[vertex].v = (int)((centerY)sign side.x * (width));                                                \
+    }
 
 /* Blend a centre vertex with an outline vertex. */
-#define NML_STEALTH_BAND(vertex, center, centerY, depth, edge) { \
-    geometry->xyz[vertex].x = (int)((float)geometry->xyz[center].x * weight + \
-        (float)geometry->xyz[edge].x * (1.0f - weight)); \
-    geometry->xyz[vertex].y = (int)((centerY) * weight + \
-        (float)geometry->xyz[edge].y * (1.0f - weight)); \
-    geometry->xyz[vertex].z = (depth); \
-}
+#define NML_STEALTH_BAND(vertex, center, centerY, depth, edge)                                                         \
+    {                                                                                                                  \
+        geometry->xyz[vertex].x =                                                                                      \
+            (int)((float)geometry->xyz[center].x * weight + (float)geometry->xyz[edge].x * (1.0f - weight));           \
+        geometry->xyz[vertex].y = (int)((centerY) * weight + (float)geometry->xyz[edge].y * (1.0f - weight));          \
+        geometry->xyz[vertex].z = (depth);                                                                             \
+    }
 
-#define NML_STEALTH_BAND_UV(vertex, center, centerY, edge) { \
-    geometry->uv[vertex].u = (int)((float)geometry->xyz[center].x * weight + \
-        (float)geometry->xyz[edge].x * (1.0f - weight)); \
-    geometry->uv[vertex].v = (int)((centerY) * weight + \
-        (float)geometry->xyz[edge].y * (1.0f - weight)); \
-}
+#define NML_STEALTH_BAND_UV(vertex, center, centerY, edge)                                                             \
+    {                                                                                                                  \
+        geometry->uv[vertex].u =                                                                                       \
+            (int)((float)geometry->xyz[center].x * weight + (float)geometry->xyz[edge].x * (1.0f - weight));           \
+        geometry->uv[vertex].v = (int)((centerY) * weight + (float)geometry->xyz[edge].y * (1.0f - weight));           \
+    }
 
 /* Push a vertex along the bone by the ring's longitudinal stretch. */
-#define NML_STEALTH_EXTEND_XYZ(vertex, sign, amount) { \
-    geometry->xyz[vertex].x += (int)(sign longitudinal.x * (amount)); \
-    geometry->xyz[vertex].y += (int)(sign longitudinal.y * (amount)); \
-}
+#define NML_STEALTH_EXTEND_XYZ(vertex, sign, amount)                                                                   \
+    {                                                                                                                  \
+        geometry->xyz[vertex].x += (int)(sign longitudinal.x * (amount));                                              \
+        geometry->xyz[vertex].y += (int)(sign longitudinal.y * (amount));                                              \
+    }
 
-#define NML_STEALTH_EXTEND_UV(vertex, sign, amount) { \
-    geometry->uv[vertex].u += (int)(sign longitudinal.x * (amount)); \
-    geometry->uv[vertex].v += (int)(sign longitudinal.y * (amount)); \
-}
+#define NML_STEALTH_EXTEND_UV(vertex, sign, amount)                                                                    \
+    {                                                                                                                  \
+        geometry->uv[vertex].u += (int)(sign longitudinal.x * (amount));                                               \
+        geometry->uv[vertex].v += (int)(sign longitudinal.y * (amount));                                               \
+    }
 
 /* Interpolate the endpoint outside a screen edge in both texture and screen
  * coordinates. */
-#define NML_STEALTH_CLIP_ENDPOINT(numerator, denominator) { \
-    float fraction = __builtin_fabsf((float)(numerator) / (float)(denominator)); \
-    float complement = 1.0f - fraction; \
-    uv[outside].u = (int)(fraction * (float)uv[1 - outside].u + complement * (float)uv[outside].u); \
-    uv[outside].v = (int)(fraction * (float)uv[1 - outside].v + complement * (float)uv[outside].v); \
-    xyz[outside].x = (int)(fraction * (float)xyz[1 - outside].x + complement * (float)xyz[outside].x); \
-    xyz[outside].y = (int)(fraction * (float)xyz[1 - outside].y + complement * (float)xyz[outside].y); \
-}
+#define NML_STEALTH_CLIP_ENDPOINT(numerator, denominator)                                                              \
+    {                                                                                                                  \
+        float fraction = __builtin_fabsf((float)(numerator) / (float)(denominator));                                   \
+        float complement = 1.0f - fraction;                                                                            \
+        uv[outside].u = (int)(fraction * (float)uv[1 - outside].u + complement * (float)uv[outside].u);                \
+        uv[outside].v = (int)(fraction * (float)uv[1 - outside].v + complement * (float)uv[outside].v);                \
+        xyz[outside].x = (int)(fraction * (float)xyz[1 - outside].x + complement * (float)xyz[outside].x);             \
+        xyz[outside].y = (int)(fraction * (float)xyz[1 - outside].y + complement * (float)xyz[outside].y);             \
+    }
 
 /* Builds the stealth outline geometry for one part from its two joints (or a fallback
  * segment), then projects it and clips it against the frame edges. */
-void nmlFilterStealthMake(int partIndex, StudioCamera *camera,
-    LayoutStore *model, float widthScale)
-{
+void nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *model, float widthScale) {
     Vector4 direction;
     Vector4 side;
     struct {
@@ -545,19 +516,18 @@ void nmlFilterStealthMake(int partIndex, StudioCamera *camera,
     firstEndpoint = &geometry->endpoints[0];
     jointCount = model->fields.model->sampleCount;
     descriptor = &s_aStealthDat[partIndex];
-    if (descriptor->firstJoint < jointCount &&
-        descriptor->secondJoint < jointCount) {
+    if (descriptor->firstJoint < jointCount && descriptor->secondJoint < jointCount) {
         _WeightToGlobalPlaceInit(model->fields.place);
         _WeightToGlobalPlaceVec(firstEndpoint,
-            &((const Matrix4 *)((const unsigned char *)jointModel +
-                jointModel->skinMatrixOffset))[descriptor->firstJoint],
-            &((const Matrix4 *)((const unsigned char *)jointModel +
-                jointModel->jointMatrixOffset))[descriptor->firstJoint]);
+                                &((const Matrix4 *)((const unsigned char *)jointModel +
+                                                    jointModel->skinMatrixOffset))[descriptor->firstJoint],
+                                &((const Matrix4 *)((const unsigned char *)jointModel +
+                                                    jointModel->jointMatrixOffset))[descriptor->firstJoint]);
         _WeightToGlobalPlaceVec(&geometry->endpoints[1],
-            &((const Matrix4 *)((const unsigned char *)jointModel +
-                jointModel->skinMatrixOffset))[descriptor->secondJoint],
-            &((const Matrix4 *)((const unsigned char *)jointModel +
-                jointModel->jointMatrixOffset))[descriptor->secondJoint]);
+                                &((const Matrix4 *)((const unsigned char *)jointModel +
+                                                    jointModel->skinMatrixOffset))[descriptor->secondJoint],
+                                &((const Matrix4 *)((const unsigned char *)jointModel +
+                                                    jointModel->jointMatrixOffset))[descriptor->secondJoint]);
     } else {
         descriptor = &s_inStealthUnitDat;
         QuadwordCopy(&fallback, &model->fields.center);
@@ -709,31 +679,23 @@ void nmlFilterStealthMake(int partIndex, StudioCamera *camera,
 
             outside = 0;
             if ((uv[0].u < clipBounds.left && uv[1].u > clipBounds.left) ||
-                (outside = (uv[1].u < clipBounds.left &&
-                    uv[0].u > clipBounds.left)) != 0) {
-                NML_STEALTH_CLIP_ENDPOINT(uv[outside].u,
-                    uv[1 - outside].u - uv[outside].u);
+                (outside = (uv[1].u < clipBounds.left && uv[0].u > clipBounds.left)) != 0) {
+                NML_STEALTH_CLIP_ENDPOINT(uv[outside].u, uv[1 - outside].u - uv[outside].u);
             }
             outside = 0;
             if ((uv[0].v < clipBounds.top && uv[1].v > clipBounds.top) ||
-                (outside = (uv[1].v < clipBounds.top &&
-                    uv[0].v > clipBounds.top)) != 0) {
-                NML_STEALTH_CLIP_ENDPOINT(uv[outside].v,
-                    uv[1 - outside].v - uv[outside].v);
+                (outside = (uv[1].v < clipBounds.top && uv[0].v > clipBounds.top)) != 0) {
+                NML_STEALTH_CLIP_ENDPOINT(uv[outside].v, uv[1 - outside].v - uv[outside].v);
             }
             outside = 0;
             if ((uv[0].u > clipBounds.right && uv[1].u < clipBounds.right) ||
-                (outside = (uv[1].u > clipBounds.right &&
-                    uv[0].u < clipBounds.right)) != 0) {
-                NML_STEALTH_CLIP_ENDPOINT(uv[outside].u - clipBounds.right,
-                    uv[outside].u - uv[1 - outside].u);
+                (outside = (uv[1].u > clipBounds.right && uv[0].u < clipBounds.right)) != 0) {
+                NML_STEALTH_CLIP_ENDPOINT(uv[outside].u - clipBounds.right, uv[outside].u - uv[1 - outside].u);
             }
             outside = 0;
             if ((uv[0].v > clipBounds.bottom && uv[1].v < clipBounds.bottom) ||
-                (outside = (uv[1].v > clipBounds.bottom &&
-                    uv[0].v < clipBounds.bottom)) != 0) {
-                NML_STEALTH_CLIP_ENDPOINT(uv[outside].v - clipBounds.bottom,
-                    uv[outside].v - uv[1 - outside].v);
+                (outside = (uv[1].v > clipBounds.bottom && uv[0].v < clipBounds.bottom)) != 0) {
+                NML_STEALTH_CLIP_ENDPOINT(uv[outside].v - clipBounds.bottom, uv[outside].v - uv[1 - outside].v);
             }
             uv[0].u &= 0x1fff;
             uv[0].v &= 0x1fff;
@@ -752,8 +714,7 @@ void nmlFilterStealthMake(int partIndex, StudioCamera *camera,
 #undef NML_STEALTH_CLIP_ENDPOINT
 
 /* Sends the packet of each filter bit set in model->fields.packetFilterFlags, clearing the bit first. */
-void nmlFilterSetPacket(LayoutStore *model, int count)
-{
+void nmlFilterSetPacket(LayoutStore *model, int count) {
     int flags;
     int i;
 
@@ -773,8 +734,7 @@ void nmlFilterSetPacket(LayoutStore *model, int count)
 }
 
 /* Block-transfers the display buffer at displayBufferBase into the framebuffer page. */
-void nmlFilterSetFrameToBuffer(int displayBufferBase)
-{
+void nmlFilterSetFrameToBuffer(int displayBufferBase) {
     struct NmlFilterGsRegisterEntry *gsEntry3f;
     struct NmlFilterGsRegisterEntry *gsEntry50;
     struct NmlFilterGsRegisterEntry *gsEntry51;
@@ -789,8 +749,8 @@ void nmlFilterSetFrameToBuffer(int displayBufferBase)
     remaining = 4;
     pixelStorageMode = sRender.pixelStorageMode;
     sourceBuffer = ((u64)sRender.framebufferPage << 37) | ((u64)0x8000 << 36);
-    bitbltBuffer = 0x80000 | ((displayBufferBase & 0xffff) << 5) |
-        (pixelStorageMode << 56) | sourceBuffer | (pixelStorageMode << 24);
+    bitbltBuffer = 0x80000 | ((displayBufferBase & 0xffff) << 5) | (pixelStorageMode << 56) | sourceBuffer |
+                   (pixelStorageMode << 24);
     gsEntry50 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x10);
     gsEntry51 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x20);
     gsEntry52 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x30);
@@ -815,8 +775,7 @@ void nmlFilterSetFrameToBuffer(int displayBufferBase)
 }
 
 /* Block-transfers the framebuffer page into the frame buffer at frameBufferBase. */
-void nmlFilterSetBufferToFrame(int frameBufferBase)
-{
+void nmlFilterSetBufferToFrame(int frameBufferBase) {
     struct NmlFilterGsRegisterEntry *gsEntry3f;
     struct NmlFilterGsRegisterEntry *gsEntry50;
     struct NmlFilterGsRegisterEntry *gsEntry51;
@@ -831,8 +790,8 @@ void nmlFilterSetBufferToFrame(int frameBufferBase)
     remaining = 4;
     pixelStorageMode = sRender.pixelStorageMode;
     sourceBuffer = ((u64)(frameBufferBase & 0xffff) << 37) | ((u64)0x8000 << 36);
-    bitbltBuffer = 0x80000 | (sRender.framebufferPage << 5) |
-        (pixelStorageMode << 56) | sourceBuffer | (pixelStorageMode << 24);
+    bitbltBuffer =
+        0x80000 | (sRender.framebufferPage << 5) | (pixelStorageMode << 56) | sourceBuffer | (pixelStorageMode << 24);
     gsEntry50 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x10);
     gsEntry51 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x20);
     gsEntry52 = (struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x30);
@@ -857,16 +816,14 @@ void nmlFilterSetBufferToFrame(int frameBufferBase)
 }
 
 /* Draws the framebuffer page as a full-screen textured sprite; opacity scales its alpha. */
-void nmlFilterSetBufferRender(float opacity)
-{
+void nmlFilterSetBufferRender(float opacity) {
     struct NmlFilterGsRegisterEntry *entry;
     int remaining;
 
     ((struct NmlFilterGsRegisterEntry *)SCRATCHPAD_BASE)->registerId = NML_GS_REG_TEXFLUSH;
     ((struct NmlFilterGsRegisterEntry *)SCRATCHPAD_BASE)->value = 0;
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x10))->value =
-        0x24020000 | ((u64)(sRender.framebufferPage << 5)) |
-        ((u64)0x20000006 << 32) | ((u64)0x4000 << 16);
+        0x24020000 | ((u64)(sRender.framebufferPage << 5)) | ((u64)0x20000006 << 32) | ((u64)0x4000 << 16);
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x10))->registerId = NML_GS_REG_TEX0_1;
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x20))->value = 0;
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x20))->registerId = NML_GS_REG_TEX1_1;
@@ -877,12 +834,13 @@ void nmlFilterSetBufferRender(float opacity)
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x50))->value =
         ((u64)(int)(opacity * 128.0f) << 32) | NML_GS_ALPHA_BLEND_FIXED;
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x50))->registerId = NML_GS_REG_ALPHA_1;
-    ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x60))->value =
-        NML_GS_RGBAQ_Q_ONE | NML_GS_RGBA_NEUTRAL;
+    ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x60))->value = NML_GS_RGBAQ_Q_ONE | NML_GS_RGBA_NEUTRAL;
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x60))->registerId = NML_GS_REG_RGBAQ;
-    ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x70))->value = NML_GS_PRIM_SPRITE | NML_GS_PRIM_TME | NML_GS_PRIM_FST;
+    ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x70))->value =
+        NML_GS_PRIM_SPRITE | NML_GS_PRIM_TME | NML_GS_PRIM_FST;
     if (opacity < 1.0f) {
-        ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x70))->value = NML_GS_PRIM_SPRITE | NML_GS_PRIM_TME | NML_GS_PRIM_ABE | NML_GS_PRIM_FST;
+        ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x70))->value =
+            NML_GS_PRIM_SPRITE | NML_GS_PRIM_TME | NML_GS_PRIM_ABE | NML_GS_PRIM_FST;
     }
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x70))->registerId = NML_GS_REG_PRIM;
     ((struct NmlFilterGsRegisterEntry *)(SCRATCHPAD_BASE + 0x80))->value = 0;
@@ -903,8 +861,7 @@ void nmlFilterSetBufferRender(float opacity)
 }
 
 /* Draws a full-screen sprite with fixed alpha into the frame. */
-void nmlFilterSetFrameAlphaClear(void)
-{
+void nmlFilterSetFrameAlphaClear(void) {
     struct NmlFilterGsRegisterEntry *gsEntry42;
     struct NmlFilterGsRegisterEntry *gsEntry47;
     struct NmlFilterGsRegisterEntry *gsEntry1;
@@ -944,8 +901,7 @@ void nmlFilterSetFrameAlphaClear(void)
 }
 
 /* Draws a full-screen sprite with fixed alpha. frameBase is not used. */
-void nmlFilterSetTexClear(int frameBase)
-{
+void nmlFilterSetTexClear(int frameBase) {
     struct NmlFilterGsRegisterEntry *gsEntry42;
     struct NmlFilterGsRegisterEntry *gsEntry47;
     struct NmlFilterGsRegisterEntry *gsEntry1;
@@ -983,8 +939,7 @@ void nmlFilterSetTexClear(int frameBase)
 }
 
 /* Sets up the Z buffer and frame buffer packets, then draws a full-screen sprite with Z test always. */
-void nmlFilterBackClear(void)
-{
+void nmlFilterBackClear(void) {
     struct NmlFilterGsRegisterEntry *gsEntry47;
     struct NmlFilterGsRegisterEntry *gsEntry1;
     struct NmlFilterGsRegisterEntry *gsEntry0;
@@ -1021,8 +976,7 @@ void nmlFilterBackClear(void)
 
 /* Draws the flat circle shadow as a full-screen sprite whose alpha comes from
  * model->fields.circleShadowScale. Does nothing when model is null. */
-void nmlFilterSetFlatRender(LayoutStore *model)
-{
+void nmlFilterSetFlatRender(LayoutStore *model) {
     struct NmlFilterRenderView *render;
     GsTag *gsEntry3f;
     GsTag *gsEntry6;
@@ -1048,8 +1002,7 @@ void nmlFilterSetFlatRender(LayoutStore *model)
     } else {
         clampRegisterId = 8;
         render = &sRender;
-        texture = (u64)(0x24020000 | (render->framebufferPage << 5)) |
-            0x2000000640000000ULL;
+        texture = (u64)(0x24020000 | (render->framebufferPage << 5)) | 0x2000000640000000ULL;
         gsEntry6 = (GsTag *)(SCRATCHPAD_BASE + 0x10);
         gsEntry14 = (GsTag *)(SCRATCHPAD_BASE + 0x20);
         gsEntry8 = (GsTag *)(SCRATCHPAD_BASE + 0x30);
@@ -1106,8 +1059,7 @@ void nmlFilterSetFlatRender(LayoutStore *model)
 
 /* Fills a sprite with an alpha computed from model->fields.texMapSize and textureTransparency,
  * then draws textured sprites and a final line strip. frameBase is the texture page of the frame. */
-void nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model)
-{
+void nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model) {
     struct NmlFilterGsPair *packet = (struct NmlFilterGsPair *)SCRATCHPAD_BASE;
     unsigned short frame = frameBase;
     int remaining;
@@ -1311,8 +1263,7 @@ void nmlFilterSetTexFillDraw(int frameBase, LayoutStore *model)
 
 /* Draws each face of the box between minimum and maximum that needs no clipping.
  * Faces that need clipping are skipped; the return value is 1 when any was skipped. */
-int nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum)
-{
+int nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum) {
     int facingCamera[6];
     Vector4 corners[8];
     Vector4 *cornerBase;
@@ -1333,7 +1284,8 @@ int nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum)
     memset(facingCamera, 0, sizeof(facingCamera));
     cameraPosition = &camera->position;
     memset(faceClip, 0, sizeof(faceClip));
-    faces = (struct NmlFilterCubeFaces){ .vertices = { { 1, 0, 5, 4 }, { 3, 2, 7, 6 }, { 0, 3, 4, 7 }, { 2, 1, 6, 5 }, { 0, 1, 3, 2 }, { 6, 5, 7, 4 } } };
+    faces = (struct NmlFilterCubeFaces){
+        .vertices = {{1, 0, 5, 4}, {3, 2, 7, 6}, {0, 3, 4, 7}, {2, 1, 6, 5}, {0, 1, 3, 2}, {6, 5, 7, 4}}};
 
     corners[0].z = corners[3].z = corners[4].z = corners[7].z = minimum->z;
     corners[1].z = corners[2].z = corners[5].z = corners[6].z = maximum->z;
@@ -1366,16 +1318,14 @@ int nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum)
         int *clipEntry = faceClip;
         int (*faceVertices)[4] = faces.vertices;
         for (iteration = 5; iteration >= 0; iteration--, faceVertices++, clipEntry++) {
-            *clipEntry = vertexClip[(*faceVertices)[0]] +
-                         vertexClip[(*faceVertices)[1]] +
-                         vertexClip[(*faceVertices)[2]] +
-                         vertexClip[(*faceVertices)[3]];
+            *clipEntry = vertexClip[(*faceVertices)[0]] + vertexClip[(*faceVertices)[1]] +
+                         vertexClip[(*faceVertices)[2]] + vertexClip[(*faceVertices)[3]];
         }
     }
 
     packet->payload.value = ((u64)sRender.displayBufferBase |
-        ((u64)sRender.pixelStorageMode << 24 |
-         (u64)(sRender.frameWidth / 64) << 16)) | 0x00ffffff00000000ULL;
+                             ((u64)sRender.pixelStorageMode << 24 | (u64)(sRender.frameWidth / 64) << 16)) |
+                            0x00ffffff00000000ULL;
     packet->registerSlot.value = NML_GS_REG_FRAME_1;
     {
         struct NmlFilterGsPair *alphaCorrection = &packet[1];
@@ -1432,32 +1382,33 @@ int nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum)
     }
     nmlPacketAddGsFlush();
 
-#define NML_CUBE_CORNER(indices, index) { \
-    struct NmlFilterGsPair *corner = &packet[1 + (index)]; \
-    int vertexIndex = (indices)[index]; \
-    u64 coordinates = (u64)projected[vertexIndex].coords[0] | \
-        ((u64)projected[vertexIndex].coords[1] << 16) | \
-        ((u64)projected[vertexIndex].coords[2] << 32); \
-    corner->registerSlot.value = NML_GS_REG_XYZF2; \
-    corner->payload.value = coordinates; \
-}
-#define NML_CUBE_FACE(indices) { \
-    packet->payload.value = 4; \
-    packet->registerSlot.value = NML_GS_REG_PRIM; \
-    NML_CUBE_CORNER(indices, 0); \
-    NML_CUBE_CORNER(indices, 1); \
-    NML_CUBE_CORNER(indices, 2); \
-    NML_CUBE_CORNER(indices, 3); \
-    { \
-        struct NmlFilterGsPair *entry = packet; \
-        int remaining; \
-        for (remaining = 4; remaining >= 0; remaining--) { \
-            packet_gs_entry64(entry->registerSlot.words[0], &entry->payload.value); \
-            entry += 1; \
-        } \
-    } \
-    nmlPacketAddGsFlush(); \
-}
+#define NML_CUBE_CORNER(indices, index)                                                                                \
+    {                                                                                                                  \
+        struct NmlFilterGsPair *corner = &packet[1 + (index)];                                                         \
+        int vertexIndex = (indices)[index];                                                                            \
+        u64 coordinates = (u64)projected[vertexIndex].coords[0] | ((u64)projected[vertexIndex].coords[1] << 16) |      \
+                          ((u64)projected[vertexIndex].coords[2] << 32);                                               \
+        corner->registerSlot.value = NML_GS_REG_XYZF2;                                                                 \
+        corner->payload.value = coordinates;                                                                           \
+    }
+#define NML_CUBE_FACE(indices)                                                                                         \
+    {                                                                                                                  \
+        packet->payload.value = 4;                                                                                     \
+        packet->registerSlot.value = NML_GS_REG_PRIM;                                                                  \
+        NML_CUBE_CORNER(indices, 0);                                                                                   \
+        NML_CUBE_CORNER(indices, 1);                                                                                   \
+        NML_CUBE_CORNER(indices, 2);                                                                                   \
+        NML_CUBE_CORNER(indices, 3);                                                                                   \
+        {                                                                                                              \
+            struct NmlFilterGsPair *entry = packet;                                                                    \
+            int remaining;                                                                                             \
+            for (remaining = 4; remaining >= 0; remaining--) {                                                         \
+                packet_gs_entry64(entry->registerSlot.words[0], &entry->payload.value);                                \
+                entry += 1;                                                                                            \
+            }                                                                                                          \
+        }                                                                                                              \
+        nmlPacketAddGsFlush();                                                                                         \
+    }
     /* Faces with facingCamera 0 are drawn first, with FBA 1; the rest follow with FBA 0. */
     for (iteration = 0; iteration < 6; iteration++) {
         if (facingCamera[iteration] == 0) {

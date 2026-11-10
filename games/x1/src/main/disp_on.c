@@ -18,8 +18,7 @@ extern void CallMethod(const char *method_name);
 const char event_suffix[8] = ".evt";
 
 /* Counts down a display on/off request; then sets or clears the display flag (bit 1) and removes itself. */
-static int disptest(XglTaskPrefix *task)
-{
+static int disptest(XglTaskPrefix *task) {
     DispSwitchTask *display_task = (DispSwitchTask *)task;
     GameLoopStateRecord *state = display_task->header.state;
 
@@ -39,11 +38,10 @@ static int disptest(XglTaskPrefix *task)
 }
 
 /* Queues a task that sets the display flag after `countdown` ticks. */
-void DISP_on(int countdown)
-{
+void DISP_on(int countdown) {
     XglTaskScheduler *scheduler = GameLoopState.task_scheduler;
-    DispSwitchTask *task = (DispSwitchTask *)xglTaskEntryNext(
-        scheduler, disptest, scheduler != 0 ? scheduler->active_tail : 0);
+    DispSwitchTask *task =
+        (DispSwitchTask *)xglTaskEntryNext(scheduler, disptest, scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &GameLoopState;
         task->header.flags = 0;
@@ -54,11 +52,10 @@ void DISP_on(int countdown)
 }
 
 /* Queues a task that clears the display flag after `countdown` ticks. */
-void DISP_off(int countdown)
-{
+void DISP_off(int countdown) {
     XglTaskScheduler *scheduler = GameLoopState.task_scheduler;
-    DispSwitchTask *task = (DispSwitchTask *)xglTaskEntryNext(
-        scheduler, disptest, scheduler != 0 ? scheduler->active_tail : 0);
+    DispSwitchTask *task =
+        (DispSwitchTask *)xglTaskEntryNext(scheduler, disptest, scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &GameLoopState;
         task->header.flags = 0;
@@ -69,8 +66,7 @@ void DISP_off(int countdown)
 }
 
 /* Map-load task: performs the requested load (map, map with event script, or script only) once, then removes itself. */
-static void loader(MapLoadTask *task)
-{
+static void loader(MapLoadTask *task) {
     char path[256];
     unsigned int runtime_flags = task->header.state->runtime_flags;
 
@@ -114,17 +110,15 @@ static void loader(MapLoadTask *task)
 }
 
 /* Queues a load of map `map_id` together with its event script. */
-void LoadMap(int map_id)
-{
+void LoadMap(int map_id) {
     XglTaskScheduler *scheduler;
     MapLoadTask *task;
 
     GameResourceReset(0);
     ACT_init();
     scheduler = GameLoopState.task_scheduler;
-    task = (MapLoadTask *)xglTaskEntryNext(
-        scheduler, (int (*)(XglTaskPrefix *))loader,
-        scheduler != 0 ? scheduler->active_tail : 0);
+    task = (MapLoadTask *)xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))loader,
+                                           scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &GameLoopState;
         task->header.flags = 0;
@@ -136,17 +130,15 @@ void LoadMap(int map_id)
 }
 
 /* Queues a load of map `map_id` with its event script, starting at `event_index`. */
-void LoadMap2(int map_id, int event_index)
-{
+void LoadMap2(int map_id, int event_index) {
     XglTaskScheduler *scheduler;
     MapLoadTask *task;
 
     GameResourceReset(0);
     ACT_init();
     scheduler = GameLoopState.task_scheduler;
-    task = (MapLoadTask *)xglTaskEntryNext(
-        scheduler, (int (*)(XglTaskPrefix *))loader,
-        scheduler != 0 ? scheduler->active_tail : 0);
+    task = (MapLoadTask *)xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))loader,
+                                           scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &GameLoopState;
         task->header.flags = 0;
@@ -158,15 +150,13 @@ void LoadMap2(int map_id, int event_index)
 }
 
 /* Queues a load of map `map_id` without its event script. */
-void LoadMapOnly(int map_id)
-{
+void LoadMapOnly(int map_id) {
     XglTaskScheduler *scheduler;
     MapLoadTask *task;
 
     scheduler = GameLoopState.task_scheduler;
-    task = (MapLoadTask *)xglTaskEntryNext(
-        scheduler, (int (*)(XglTaskPrefix *))loader,
-        scheduler != 0 ? scheduler->active_tail : 0);
+    task = (MapLoadTask *)xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))loader,
+                                           scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &GameLoopState;
         task->header.flags = 0;
@@ -181,8 +171,7 @@ void LoadMapOnly(int map_id)
  * The countdown pauses while runtime flag bit 0 is set; the task removes itself
  * when flags 0x80000030 are set.
  */
-int EventTimerTask(XglTaskPrefix *task)
-{
+int EventTimerTask(XglTaskPrefix *task) {
     EventTimerWork *timer_task = (EventTimerWork *)task;
     unsigned int runtime_flags = GameLoopState.runtime_flags;
 
@@ -199,11 +188,10 @@ int EventTimerTask(XglTaskPrefix *task)
 }
 
 /* Queues an event timer task that calls `method_reference` after `countdown` ticks. */
-void setEventTimerTaskEntry(const char *method_reference, int countdown)
-{
+void setEventTimerTaskEntry(const char *method_reference, int countdown) {
     XglTaskScheduler *scheduler = GameLoopState.task_scheduler;
-    EventTimerWork *task = (EventTimerWork *)xglTaskEntryNext(
-        scheduler, EventTimerTask, scheduler != 0 ? scheduler->active_tail : 0);
+    EventTimerWork *task =
+        (EventTimerWork *)xglTaskEntryNext(scheduler, EventTimerTask, scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &GameLoopState;
         task->header.flags = 0;

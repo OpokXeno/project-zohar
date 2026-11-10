@@ -6,13 +6,11 @@
 #include "ov12/assert_prog.h"
 #include "ov12/xrg_main_font.h"
 
-
 const char mainFontAssertStringNotNil[24] = "pszString != NIL";
 const char mainFontSourcePath[32] = "../xrg_main_font.euc.c";
 
 /* Prints pszString at (x, y) behind a fixed font command prefix; bright selects the prefix colour bytes. */
-void XrgDispMainFont(int x, int y, const char *pszString, int bright)
-{
+void XrgDispMainFont(int x, int y, const char *pszString, int bright) {
     char font_text[128];
     char *font_cursor;
 

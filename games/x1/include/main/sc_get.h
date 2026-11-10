@@ -34,9 +34,9 @@ typedef struct ScriptTaskParameters {
     unsigned char unmodeled_00[4];
     int scheduler_word;
     unsigned char unmodeled_08[4];
-    short missile_subtype;               /* +0x0C: selects the 527/528 command kind */
+    short missile_subtype; /* +0x0C: selects the 527/528 command kind */
     unsigned char unmodeled_0e[6];
-    short effect_no;                     /* +0x14: ambient effect index (ScriptTask +0x44) */
+    short effect_no; /* +0x14: ambient effect index (ScriptTask +0x44) */
     short scheduler_halfword;
     unsigned char unmodeled_18[0x0C];
 } ScriptTaskParameters;
@@ -115,33 +115,33 @@ typedef struct ScriptTaskParameters {
 typedef struct ScriptTask ScriptTask;
 
 struct ScriptTask {
-    unsigned short flags;             /* +0x00 */
-    unsigned char unmodeled_02[2];    /* +0x02 */
-    short task_no;                    /* +0x04 */
-    short script_no;                  /* +0x06 */
-    int script_pc[SCRIPT_BRANCH_STACK_SIZE]; /* +0x08 */
+    unsigned short flags;                      /* +0x00 */
+    unsigned char unmodeled_02[2];             /* +0x02 */
+    short task_no;                             /* +0x04 */
+    short script_no;                           /* +0x06 */
+    int script_pc[SCRIPT_BRANCH_STACK_SIZE];   /* +0x08 */
     DoublewordAlignedVector4 initial_position; /* +0x20..+0x2F */
     union {
-        ScriptTaskParameters parameters;  /* +0x30..+0x53, copied as one call block */
-        int missile_spawn_context[3];     /* +0x30, copied into missile parameters */
+        ScriptTaskParameters parameters; /* +0x30..+0x53, copied as one call block */
+        int missile_spawn_context[3];    /* +0x30, copied into missile parameters */
     };
-    short branch_depth;               /* +0x54 */
-    unsigned short effect_scheduler;  /* +0x56 */
-    short slot_no;                    /* +0x58, scCreateTask stores its slot index */
-    unsigned short wait_mode;         /* +0x5A */
+    short branch_depth;              /* +0x54 */
+    unsigned short effect_scheduler; /* +0x56 */
+    short slot_no;                   /* +0x58, scCreateTask stores its slot index */
+    unsigned short wait_mode;        /* +0x5A */
     union {
-        short missile_active;         /* +0x5C */
-        unsigned short move_kind;     /* +0x5C */
+        short missile_active;     /* +0x5C */
+        unsigned short move_kind; /* +0x5C */
     };
-    short wait_frames;                /* +0x5E */
-    short wait_operand;               /* +0x60 */
-    unsigned char unmodeled_62[4];    /* +0x62 */
-    short missile_wait_frames;        /* +0x66 */
-    short missile_record_index;       /* +0x68 */
-    unsigned char unmodeled_6A[6];    /* +0x6A */
+    short wait_frames;             /* +0x5E */
+    short wait_operand;            /* +0x60 */
+    unsigned char unmodeled_62[4]; /* +0x62 */
+    short missile_wait_frames;     /* +0x66 */
+    short missile_record_index;    /* +0x68 */
+    unsigned char unmodeled_6A[6]; /* +0x6A */
     union {
-        int missile_adr;              /* +0x70 */
-        struct MissileCommandData *missile_data;  /* +0x70 */
+        int missile_adr;                         /* +0x70 */
+        struct MissileCommandData *missile_data; /* +0x70 */
     };
     unsigned char unmodeled_74[0x0C]; /* +0x74..+0x7F */
 };

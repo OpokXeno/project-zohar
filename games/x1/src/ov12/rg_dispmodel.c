@@ -8,13 +8,11 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
 
-
 const char dispModelAssertNotNil[] = "pDispModel != NIL";
 const char dispModelSourcePath[] = "../rg_dispmodel.euc.c";
 
 /* Sets the default methods, mode, transparency and blight, and resets the local matrix to identity. */
-void InitRgDispModel(RgDispModel *pDispModel)
-{
+void InitRgDispModel(RgDispModel *pDispModel) {
     if (pDispModel == 0) {
         assert_prog(dispModelAssertNotNil, dispModelSourcePath, 18);
     }
@@ -28,8 +26,7 @@ void InitRgDispModel(RgDispModel *pDispModel)
 }
 
 /* Runs the destruct method if one is set, then frees the model from the RG heap. */
-void DisposeRgDispModel(RgDispModel *pDispModel)
-{
+void DisposeRgDispModel(RgDispModel *pDispModel) {
     if (pDispModel == 0) {
         assert_prog(dispModelAssertNotNil, dispModelSourcePath, 30);
     }
@@ -41,8 +38,7 @@ void DisposeRgDispModel(RgDispModel *pDispModel)
 }
 
 /* Calls the display method unless the model has the hidden mode bit set. */
-void RgDispModelDisplay(RgDispModel *pDispModel)
-{
+void RgDispModelDisplay(RgDispModel *pDispModel) {
     if (pDispModel == 0) {
         assert_prog(dispModelAssertNotNil, dispModelSourcePath, 41);
     }
@@ -52,49 +48,42 @@ void RgDispModelDisplay(RgDispModel *pDispModel)
     }
 }
 
-void RgDispModelSetMode(RgDispModel *pDispModel, int mode)
-{
+void RgDispModelSetMode(RgDispModel *pDispModel, int mode) {
     if (pDispModel != 0) {
         pDispModel->mode |= mode;
     }
 }
 
-void RgDispModelResetMode(RgDispModel *pDispModel, int mode)
-{
+void RgDispModelResetMode(RgDispModel *pDispModel, int mode) {
     if (pDispModel != 0) {
         pDispModel->mode &= ~mode;
     }
 }
 
-void RgDispModelSetLocal(RgDispModel *pDispModel, const RgMatrix source)
-{
+void RgDispModelSetLocal(RgDispModel *pDispModel, const RgMatrix source) {
     if (pDispModel != 0) {
         XrgCopyMatrix(pDispModel->local, source);
     }
 }
 
-void RgDispModelGetLocal(RgDispModel *pDispModel, RgMatrix destination)
-{
+void RgDispModelGetLocal(RgDispModel *pDispModel, RgMatrix destination) {
     if (pDispModel != 0)
         XrgCopyMatrix(destination, pDispModel->local);
 }
 
-void RgDispModelSetTransparent(RgDispModel *pDispModel, float transparent)
-{
+void RgDispModelSetTransparent(RgDispModel *pDispModel, float transparent) {
     if (pDispModel != 0) {
         pDispModel->transparent = transparent;
     }
 }
 
-void RgDispModelSetBlight(RgDispModel *pDispModel, float blight)
-{
+void RgDispModelSetBlight(RgDispModel *pDispModel, float blight) {
     if (pDispModel != 0) {
         pDispModel->blight = blight;
     }
 }
 
-float RgDispModelGetTransparent(RgDispModel *pDispModel)
-{
+float RgDispModelGetTransparent(RgDispModel *pDispModel) {
     float transparent;
 
     transparent = 0.0f;

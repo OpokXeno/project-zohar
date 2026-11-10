@@ -20,29 +20,29 @@
  * for an enemy (lh $17,0x70($3), ov01:0x00a2d178).
  */
 typedef enum SndSeType {
-    SND_SE_TYPE_NONE = 0,       /* no bank loaded: rejected by sndSeRegChk */
-    SND_SE_TYPE_BASE = 0,       /* the name request for the base bank file */
-    SND_SE_TYPE_SLOT_FIRST = 3, /* first per-slot bank */
-    SND_SE_TYPE_AT2 = 4,        /* player character "_AT2" */
-    SND_SE_TYPE_SLOT_LAST = 5,  /* last per-slot bank */
-    SND_SE_TYPE_CV = 23,        /* player character "_CV" */
-    SND_SE_TYPE_STED_BTST = 0x18, /* battle-start voice, btst table (entryPhase31) */
-    SND_SE_TYPE_STED_BTED = 0x19, /* battle-end voice, bted table (entryPhase51) */
+    SND_SE_TYPE_NONE = 0,           /* no bank loaded: rejected by sndSeRegChk */
+    SND_SE_TYPE_BASE = 0,           /* the name request for the base bank file */
+    SND_SE_TYPE_SLOT_FIRST = 3,     /* first per-slot bank */
+    SND_SE_TYPE_AT2 = 4,            /* player character "_AT2" */
+    SND_SE_TYPE_SLOT_LAST = 5,      /* last per-slot bank */
+    SND_SE_TYPE_CV = 23,            /* player character "_CV" */
+    SND_SE_TYPE_STED_BTST = 0x18,   /* battle-start voice, btst table (entryPhase31) */
+    SND_SE_TYPE_STED_BTED = 0x19,   /* battle-end voice, bted table (entryPhase51) */
     SND_SE_TYPE_EFFECT_FIRST = 0x1A /* from here up, seType - this names an effect */
 } SndSeType;
 
 /* Sound-effect registration layout: SND_SE_REG_COUNT slots, the first
  * SND_SE_REG_HALF serving character ids below SND_SE_REG_SPLIT_ID and the rest
  * the others; each slot holds SND_SE_BANK_COUNT banks. */
-#define SND_SE_REG_COUNT    6
-#define SND_SE_REG_HALF     3
+#define SND_SE_REG_COUNT 6
+#define SND_SE_REG_HALF 3
 #define SND_SE_REG_SPLIT_ID 0x21
-#define SND_SE_BANK_COUNT   5
+#define SND_SE_BANK_COUNT 5
 
 typedef struct {
     SndSeType seType; /* +0x00: the resolved type; SND_SE_TYPE_NONE on lookup failure */
-    void *dest; /* +0x04: destination address dataFileLoadNB loads into */
-    int size;   /* +0x08: file size rounded up to a whole CD sector */
+    void *dest;       /* +0x04: destination address dataFileLoadNB loads into */
+    int size;         /* +0x08: file size rounded up to a whole CD sector */
 } SndSeLoadWork;
 
 /*
@@ -64,7 +64,7 @@ typedef struct {
 
 /* One sound registration: the character id it serves, then its five banks. */
 typedef struct {
-    int id;               /* +0x00 */
+    int id;                               /* +0x00 */
     SndSeRegBank bank[SND_SE_BANK_COUNT]; /* +0x04 */
 } SndSeRegDat;
 
@@ -117,13 +117,13 @@ typedef struct {
  * it and passes it to SsdAddSequenceData.
  */
 typedef struct {
-    int mode;                       /* +0x00 */
-    void *smdNormal;                /* +0x04 */
-    void *smdAlt;                   /* +0x08 */
-    void *swd;                      /* +0x0c */
-    int smdSize;                    /* +0x10 */
-    int smdAltSize;                 /* +0x14 */
-    int swdSize;                    /* +0x18 */
+    int mode;        /* +0x00 */
+    void *smdNormal; /* +0x04 */
+    void *smdAlt;    /* +0x08 */
+    void *swd;       /* +0x0c */
+    int smdSize;     /* +0x10 */
+    int smdAltSize;  /* +0x14 */
+    int swdSize;     /* +0x18 */
 } SndMuData;
 
 extern SndMuData sndMuDat;

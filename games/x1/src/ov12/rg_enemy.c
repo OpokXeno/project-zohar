@@ -30,13 +30,11 @@
 /* Any flag above the shot bits: attack, shield or no weapon. */
 #define RG_ENEMY_WEAPON_NOT_SHOT (RG_ENEMY_WEAPON_EMPTY | RG_ENEMY_WEAPON_SHIELD | RG_ENEMY_WEAPON_ATTACK)
 
-static int _GetPadEdge(void)
-{
+static int _GetPadEdge(void) {
     return 0;
 }
 
-static int _GetPadRelease(void)
-{
+static int _GetPadRelease(void) {
     return 0;
 }
 
@@ -67,8 +65,7 @@ extern const char enemyDebugCursorText[];
  * Debug menu that edits the enemy type flags. Row 0 picks the level, rows 1-11 toggle
  * one switch each and row 12 covers all of them. It returns when Select is released.
  */
-static void _dbgThinkTool(unsigned int *pEnemyType)
-{
+static void _dbgThinkTool(unsigned int *pEnemyType) {
     unsigned int startPressed;
     int armed;
     unsigned int startEdge;
@@ -144,20 +141,11 @@ static void _dbgThinkTool(unsigned int *pEnemyType)
         }
 
         switch ((int)(*pEnemyType & 3)) {
-        case 0:
-            xglFontDebugPrintf(96, 12, enemyDebugLevelMonkeyText);
-            break;
-        case 1:
-            xglFontDebugPrintf(96, 12, enemyDebugLevelAverageText);
-            break;
-        case 2:
-            xglFontDebugPrintf(96, 12, enemyDebugLevelMechanicalText);
-            break;
-        case 3:
-            xglFontDebugPrintf(96, 12, enemyDebugLevelGodText);
-            break;
-        default:
-            break;
+        case 0: xglFontDebugPrintf(96, 12, enemyDebugLevelMonkeyText); break;
+        case 1: xglFontDebugPrintf(96, 12, enemyDebugLevelAverageText); break;
+        case 2: xglFontDebugPrintf(96, 12, enemyDebugLevelMechanicalText); break;
+        case 3: xglFontDebugPrintf(96, 12, enemyDebugLevelGodText); break;
+        default: break;
         }
         xglFontDebugPrintf(40, 12, enemyDebugThinkLevelLabelText);
         xglFontDebugPrintf(80, 24, enemyDebugTurnWhileMovingText);
@@ -182,8 +170,7 @@ static void _dbgThinkTool(unsigned int *pEnemyType)
  * and an attack weapon in the other slots. A shot weapon also gets bit 0 when its busy
  * time fits within wait frames.
  */
-static unsigned int _GetWeaponTypeFlag(RgWeapon *weapon, int side, int wait)
-{
+static unsigned int _GetWeaponTypeFlag(RgWeapon *weapon, int side, int wait) {
     RgWeaponEssence *essence;
     struct RgWeaponShotEssence *shotEssence;
     unsigned int essenceFlags;
@@ -212,8 +199,7 @@ static unsigned int _GetWeaponTypeFlag(RgWeapon *weapon, int side, int wait)
     }
 
     if ((shotEssence = RgWeaponEssCastToShot(essence)) != 0) {
-        if (!(shotEssence->busyTime + shotEssence->busyTime <
-              wait * RG_FRAME_TIME)) {
+        if (!(shotEssence->busyTime + shotEssence->busyTime < wait * RG_FRAME_TIME)) {
             return typeFlags;
         }
         return typeFlags | 1;
@@ -226,10 +212,8 @@ static unsigned int _GetWeaponTypeFlag(RgWeapon *weapon, int side, int wait)
  * With param bit 4 set, a weapon fires only when aimed closely (bit 8) or when there is
  * no weapon.
  */
-static int _CheckShootWeapon(RgWeapon *weapon, unsigned int param, float angle)
-{
-    if (weapon != 0 && RgWeaponIsTargetting(weapon) != 0 &&
-        RgWeaponIsLockedOn(weapon) != 0) {
+static int _CheckShootWeapon(RgWeapon *weapon, unsigned int param, float angle) {
+    if (weapon != 0 && RgWeaponIsTargetting(weapon) != 0 && RgWeaponIsLockedOn(weapon) != 0) {
         return 1;
     }
 
@@ -254,30 +238,27 @@ static int _CheckShootWeapon(RgWeapon *weapon, unsigned int param, float angle);
 /* Move job states (RgEnemyJob.state of RgEnemyControl.move). */
 enum {
     RG_ENEMY_MOVE_IDLE,
-    RG_ENEMY_MOVE_APPROACH,  /* toward the enemy */
-    RG_ENEMY_MOVE_RETREAT,   /* away from the enemy */
-    RG_ENEMY_MOVE_FORWARD,   /* along our own facing */
+    RG_ENEMY_MOVE_APPROACH, /* toward the enemy */
+    RG_ENEMY_MOVE_RETREAT,  /* away from the enemy */
+    RG_ENEMY_MOVE_FORWARD,  /* along our own facing */
     RG_ENEMY_MOVE_BACKWARD,
-    RG_ENEMY_MOVE_STRAFE,    /* diagonal around the enemy */
-    RG_ENEMY_MOVE_HOLD,      /* wait without moving */
-    RG_ENEMY_MOVE_UNSTICK,   /* leave a spot where velocity stalled */
-    RG_ENEMY_MOVE_STOP       /* the enemy is dead */
+    RG_ENEMY_MOVE_STRAFE,  /* diagonal around the enemy */
+    RG_ENEMY_MOVE_HOLD,    /* wait without moving */
+    RG_ENEMY_MOVE_UNSTICK, /* leave a spot where velocity stalled */
+    RG_ENEMY_MOVE_STOP     /* the enemy is dead */
 };
 
-static inline float _Abs(float x)
-{
+static inline float _Abs(float x) {
     return (x < 0.0f) ? -x : x;
 }
 
 /* 1, -1 or 0 by the sign of x. */
-static inline int _Sign(float x)
-{
+static inline int _Sign(float x) {
     return (x > 0.0f) ? 1 : ((x < 0.0f) ? -1 : 0);
 }
 
 /* Keeps an angle within -pi..pi. */
-static inline float _RoundAngle(float angle)
-{
+static inline float _RoundAngle(float angle) {
     while (angle > RG_PI) {
         angle -= RG_PI * 2;
     }
@@ -291,8 +272,7 @@ static inline float _RoundAngle(float angle)
  * A random frame count in base..base+range, shortened by the enemy level
  * (enemyType bits 0-1).
  */
-static inline int _EnemyTime(RgEnemyControl *pCtrl, int range, int base)
-{
+static inline int _EnemyTime(RgEnemyControl *pCtrl, int range, int base) {
     int level = pCtrl->enemyType & RG_ENEMY_TYPE_LEVEL_MASK;
     int time = (XrgRandInt() & range) + base;
 
@@ -304,14 +284,12 @@ static inline int _EnemyTime(RgEnemyControl *pCtrl, int range, int base)
 }
 
 /* The cosine of the angle between two vectors, 0 for a null vector. */
-static inline float _GetCosine(RgVector first, RgVector second)
-{
+static inline float _GetCosine(RgVector first, RgVector second) {
     float length = XrgLengthVector(first);
 
     length *= XrgLengthVector(second);
     if (length > 0.0f) {
-        return (first[0] * second[0] + first[1] * second[1] +
-                first[2] * second[2]) / length;
+        return (first[0] * second[0] + first[1] * second[1] + first[2] * second[2]) / length;
     }
     return 0.0f;
 }
@@ -321,8 +299,7 @@ static inline float _GetCosine(RgVector first, RgVector second)
  * enemy's position, speed and status, and applies them to the robot. Select opens the
  * debug think tool.
  */
-static void _JobEnemy(RgEnemyControl *pCtrl)
-{
+static void _JobEnemy(RgEnemyControl *pCtrl) {
     RgVector position;
     RgVector enemyPosition;
     RgVector direction;
@@ -437,15 +414,13 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
     wait = pCtrl->turn.wait;
     pJob = &pCtrl->turn;
     if (state == 0) {
-        if (pCtrl->idleTime < 500 - _EnemyTime(pCtrl, 0x190, 0xC8) || landing ||
-            distance < 50.0f) {
+        if (pCtrl->idleTime < 500 - _EnemyTime(pCtrl, 0x190, 0xC8) || landing || distance < 50.0f) {
             if (absAngle > RG_PI / 8) {
                 /* The enemy's facing relative to ours. */
                 diff = RgGeomRobotGetRotate(&pEnemyGeom->geom);
                 diff = _RoundAngle(_RoundAngle(diff) - _RoundAngle(rotate));
                 if (position[1] <= 1.51f &&
-                    ((!(status & 0x100) && absAngle > RG_PI * 3 / 4 &&
-                      _EnemyTime(pCtrl, 0x50, 0x28) < pJob->count) ||
+                    ((!(status & 0x100) && absAngle > RG_PI * 3 / 4 && _EnemyTime(pCtrl, 0x50, 0x28) < pJob->count) ||
                      ((pCtrl->enemyType & RG_ENEMY_TYPE_HOMING_OFTEN) && absAngle > RG_PI / 2 &&
                       pCtrl->move.state != RG_ENEMY_MOVE_STRAFE && diff > RG_PI / 2))) {
                     wait = _EnemyTime(pCtrl, 0x1E, 0xF);
@@ -531,8 +506,8 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
     state = pCtrl->move.state;
     wait = pCtrl->move.wait;
     pJob = &pCtrl->move;
-    if ((pCtrl->enemyType & RG_ENEMY_TYPE_AVOID_OBSTACLES) && state != RG_ENEMY_MOVE_HOLD && state != RG_ENEMY_MOVE_IDLE &&
-        state != RG_ENEMY_MOVE_STOP) {
+    if ((pCtrl->enemyType & RG_ENEMY_TYPE_AVOID_OBSTACLES) && state != RG_ENEMY_MOVE_HOLD &&
+        state != RG_ENEMY_MOVE_IDLE && state != RG_ENEMY_MOVE_STOP) {
         cosine = _GetCosine(pCtrl->lastVelocity, velocity);
         if (state != RG_ENEMY_MOVE_UNSTICK && _Abs(cosine) < 0.5f && speed < 0.2f) {
             state = RG_ENEMY_MOVE_UNSTICK;
@@ -553,16 +528,14 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
     }
     if (state == 0) {
         if (absAngle < RG_PI * 3 / 8) {
-            if (!(enemyStatus & 0x62) && enemySpeed < 0.05f && landing &&
-                pCtrl->boostTime == 0) {
+            if (!(enemyStatus & 0x62) && enemySpeed < 0.05f && landing && pCtrl->boostTime == 0) {
                 if (distance > 5.0f) {
                     pJob->flags &= ~1;
                     state = 3;
                     wait = _EnemyTime(pCtrl, 0xA, 5);
                 }
             } else if (distance < range + 70.0f) {
-                if (pCtrl->restTime == 0 &&
-                    ((pCtrl->enemyType & RG_ENEMY_TYPE_SATELLITE_OFTEN) || (enemyStatus & 2))) {
+                if (pCtrl->restTime == 0 && ((pCtrl->enemyType & RG_ENEMY_TYPE_SATELLITE_OFTEN) || (enemyStatus & 2))) {
                     if ((pCtrl->enemyType & RG_ENEMY_TYPE_AVOID_LOCKON) && (enemyStatus & 2)) {
                         if (pCtrl->shot.state == 0 && absAngle < RG_PI / 8) {
                             pJob->param ^= 1;
@@ -717,8 +690,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
         move[0] = xglSin(pJob->angle);
         move[2] = xglCos(pJob->angle);
         if (wait <= 0) {
-            if (_Abs(_GetCosine(pCtrl->lastVelocity, velocity)) > 0.5f &&
-                _Abs(pJob->angle - RG_PI / 2) < RG_PI * 2) {
+            if (_Abs(_GetCosine(pCtrl->lastVelocity, velocity)) > 0.5f && _Abs(pJob->angle - RG_PI / 2) < RG_PI * 2) {
                 if (pJob->param) {
                     pJob->angle += RG_PI / 4;
                 } else {
@@ -764,8 +736,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
             RgRobotDash(pRobot, move);
             pJob->flags &= ~1;
         } else if ((status & 0x100) &&
-                   ((absAngle < RG_PI / 4 && !(enemyStatus & 2)) || !(enemyStatus & 1) ||
-                    distance > 150.0f) &&
+                   ((absAngle < RG_PI / 4 && !(enemyStatus & 2)) || !(enemyStatus & 1) || distance > 150.0f) &&
                    state != RG_ENEMY_MOVE_UNSTICK) {
             RgRobotBreak(pRobot);
             pJob->flags &= ~3;
@@ -773,12 +744,11 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
             RgRobotAccelarate(pRobot, move);
         }
     }
-    __asm__ __volatile__(
-        "lqc2 $vf31, 0(%1)\n"
-        "sqc2 $vf31, 0(%0)\n"
-        :
-        : "r" (pCtrl->lastVelocity), "r" (velocity)
-        : "memory");
+    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n"
+                         "sqc2 $vf31, 0(%0)\n"
+                         :
+                         : "r"(pCtrl->lastVelocity), "r"(velocity)
+                         : "memory");
     if (wait > 0) {
         wait--;
     }
@@ -794,8 +764,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
     pJob = &pCtrl->shot;
     switch (state) {
     case 1:
-        if ((pJob->param & 1) &&
-            _CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
+        if ((pJob->param & 1) && _CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
             RgRobotShot(pRobot, pJob->flags);
         }
         if (wait <= 0) {
@@ -811,8 +780,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
         }
         break;
     case 2:
-        if (!(pJob->param & 1) &&
-            _CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
+        if (!(pJob->param & 1) && _CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
             RgRobotShot(pRobot, pJob->flags);
             if (!(pJob->param & 2)) {
                 pJob->param |= 1;
@@ -834,8 +802,8 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
         if (_CheckShootWeapon(weapons[pJob->flags], pJob->param, absAngle)) {
             RgRobotShot(pRobot, pJob->flags);
         }
-        if ((enemyStatus & 0xC2) != 0x42 || !landing || distance < 14.0f ||
-            absAngle > RG_PI / 4 || weapons[pJob->flags] == 0 || wait <= 0) {
+        if ((enemyStatus & 0xC2) != 0x42 || !landing || distance < 14.0f || absAngle > RG_PI / 4 ||
+            weapons[pJob->flags] == 0 || wait <= 0) {
             pJob->param++;
         } else if (pJob->param >= 4) {
             pJob->param -= 4;
@@ -849,12 +817,10 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
     /* Pick a shot state and a weapon when no shot is pending. */
     if (state == 0 && !(status & 0x100)) {
         if (pCtrl->move.state != RG_ENEMY_MOVE_UNSTICK &&
-            ((status & 2) ||
-             ((absAngle < RG_PI / 8 || !(pCtrl->enemyType & RG_ENEMY_TYPE_ACCURATE_SHOT)) &&
-              absAngle < RG_PI * 3 / 8)) &&
+            ((status & 2) || ((absAngle < RG_PI / 8 || !(pCtrl->enemyType & RG_ENEMY_TYPE_ACCURATE_SHOT)) &&
+                              absAngle < RG_PI * 3 / 8)) &&
             (landing || (pCtrl->enemyType & RG_ENEMY_TYPE_BREAK_OBSTACLES))) {
-            if ((enemyStatus & 0x10) || enemyVelocity[1] > 0.01f ||
-                (enemySpeed < 0.1f && distance < 20.0f)) {
+            if ((enemyStatus & 0x10) || enemyVelocity[1] > 0.01f || (enemySpeed < 0.1f && distance < 20.0f)) {
                 state = 3;
                 if (distance > 35.0f) {
                     wait = _EnemyTime(pCtrl, 0x23, 0x11);
@@ -881,16 +847,12 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
             weaponFlags[1] = _GetWeaponTypeFlag(weapons[1], 1, wait);
             weaponFlags[2] = _GetWeaponTypeFlag(weapons[2], 2, wait);
             allFlags = weaponFlags[0] | weaponFlags[1] | weaponFlags[2];
-            if (!(pCtrl->enemyType & RG_ENEMY_TYPE_CLOSE_COMBAT) &&
-                (weaponFlags[0] & RG_ENEMY_WEAPON_NOT_SHOT) &&
-                (weaponFlags[1] & RG_ENEMY_WEAPON_NOT_SHOT) &&
-                (weaponFlags[2] & RG_ENEMY_WEAPON_NOT_SHOT)) {
+            if (!(pCtrl->enemyType & RG_ENEMY_TYPE_CLOSE_COMBAT) && (weaponFlags[0] & RG_ENEMY_WEAPON_NOT_SHOT) &&
+                (weaponFlags[1] & RG_ENEMY_WEAPON_NOT_SHOT) && (weaponFlags[2] & RG_ENEMY_WEAPON_NOT_SHOT)) {
                 pCtrl->enemyType |= RG_ENEMY_TYPE_CLOSE_COMBAT;
             }
-            if ((allFlags & RG_ENEMY_WEAPON_SHIELD) && (enemyStatus & 0x42) && landing &&
-                distance > 16.0f &&
-                distance < 70.0f && !(enemyStatus & 0x80) &&
-                RgRobotGetLife(pRobot) > RgRobotGetLife(pEnemy) + 10.0f &&
+            if ((allFlags & RG_ENEMY_WEAPON_SHIELD) && (enemyStatus & 0x42) && landing && distance > 16.0f &&
+                distance < 70.0f && !(enemyStatus & 0x80) && RgRobotGetLife(pRobot) > RgRobotGetLife(pEnemy) + 10.0f &&
                 absAngle < RG_PI / 8) {
                 if ((weaponFlags[0] & RG_ENEMY_WEAPON_SHIELD) && relAngle > 0.0f) {
                     pJob->flags = 0;
@@ -906,8 +868,8 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
                 wait += _EnemyTime(pCtrl, 0x320, 0x190) + 200;
                 state = 4;
                 pJob->param = 0;
-            } else if ((allFlags & RG_ENEMY_WEAPON_ATTACK) && distance < 15.0f &&
-                       absAngle < RG_PI / 4 && !(enemyStatus & 0x40)) {
+            } else if ((allFlags & RG_ENEMY_WEAPON_ATTACK) && distance < 15.0f && absAngle < RG_PI / 4 &&
+                       !(enemyStatus & 0x40)) {
                 if ((weaponFlags[0] & RG_ENEMY_WEAPON_ATTACK) && relAngle > 0.0f) {
                     pJob->flags = 0;
                 } else if ((weaponFlags[1] & RG_ENEMY_WEAPON_ATTACK) && relAngle < 0.0f) {
@@ -936,8 +898,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
                     float lastBusyTime = 0.0f;
                     float time;
 
-                    if (weapons[lastWeapon] != 0 &&
-                        (essence = RgWeaponGetEss(weapons[lastWeapon])) != 0 &&
+                    if (weapons[lastWeapon] != 0 && (essence = RgWeaponGetEss(weapons[lastWeapon])) != 0 &&
                         (shotEssence = RgWeaponEssCastToShot(essence)) != 0) {
                         lastBusyTime = shotEssence->busyTime;
                     }
@@ -945,8 +906,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
                     if (pJob->flags >= 2) {
                         pJob->flags = 0;
                     }
-                    if (weapons[pJob->flags] != 0 &&
-                        (essence = RgWeaponGetEss(weapons[pJob->flags])) != 0 &&
+                    if (weapons[pJob->flags] != 0 && (essence = RgWeaponGetEss(weapons[pJob->flags])) != 0 &&
                         (shotEssence = RgWeaponEssCastToShot(essence)) != 0) {
                         time = RgGetFrameTime();
                         if (!(lastBusyTime + lastBusyTime < shotEssence->busyTime) &&
@@ -1008,8 +968,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
                         chance = _Abs(_GetCosine(direction, enemyVelocity));
 
                         if (essence != 0 && essence->capacity > 0.0f) {
-                            chance += RgWeaponGetShotNum(weapons[pJob->flags]) /
-                                      essence->capacity;
+                            chance += RgWeaponGetShotNum(weapons[pJob->flags]) / essence->capacity;
                         } else {
                             chance += 1.0f;
                         }
@@ -1022,8 +981,8 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
                      * shot kind keeps its speed at the normal shot's offset.
                      */
                     if (essence != 0 &&
-                        ((RgNormalShotEssence *)essence->shotEssence)->speed *
-                                (essence->shotEssence->life * 0.9f) + 3.0f <
+                        ((RgNormalShotEssence *)essence->shotEssence)->speed * (essence->shotEssence->life * 0.9f) +
+                                3.0f <
                             distance) {
                         state = 0;
                     }
@@ -1048,9 +1007,7 @@ static void _JobEnemy(RgEnemyControl *pCtrl)
     }
 }
 
-
-static void _DestructEnemy(RgEnemyControl *pBaka)
-{
+static void _DestructEnemy(RgEnemyControl *pBaka) {
     if (pBaka == 0) {
         assert_prog("pBaka != NIL", "../rg_enemy.euc.c", 1562);
     }
@@ -1060,9 +1017,7 @@ static void _DestructEnemy(RgEnemyControl *pBaka)
  * Sets the enemy's job and destruct methods, its enemy robot and type, and clears its
  * turn, move and shot state.
  */
-static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot,
-                       RgStatus *pEnemyRobot, int enemyType)
-{
+static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType) {
     float zeroVelocity;
 
     if (pControl == 0) {
@@ -1100,16 +1055,13 @@ static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot,
  * Declared again here, after its definition above. CreateRgEnemyControl
  * passes enemyType through without checking it.
  */
-static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot,
-                       RgStatus *pEnemyRobot, int enemyType);
+static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType);
 
 /*
  * Allocates an enemy control from the heap and initializes it for pRobot against
  * pEnemyRobot. Returns the new control.
  */
-RgEnemyControl *CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot,
-                                     int enemyType)
-{
+RgEnemyControl *CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType) {
     RgEnemyControl *pControl;
 
     if (pRobot == 0) {
@@ -1118,13 +1070,10 @@ RgEnemyControl *CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot,
     if (pEnemyRobot == 0) {
         assert_prog("pEnemyRobot != NIL", "../rg_enemy.euc.c", 1613);
     }
-    pControl = RgHeapAlloc(InstanceOfRgHeap(), RG_ENEMY_CONTROL_SIZE,
-                           "../rg_enemy.euc.c", 1615);
+    pControl = RgHeapAlloc(InstanceOfRgHeap(), RG_ENEMY_CONTROL_SIZE, "../rg_enemy.euc.c", 1615);
     _InitEnemy(pControl, pRobot, pEnemyRobot, enemyType);
     return pControl;
 }
-
-
 
 static int csr_0 = 0;
 
@@ -1162,7 +1111,9 @@ const char enemyDebugPreciseShotText[16] = "\013\300\265\263\316\274\315\267\342
 
 const char enemyDebugDualGunText[16] = "\013\306\363\304\362\267\375\275\306";
 
-const char enemyDebugMeleeLoverAutoOnText[40] = "\013\300\334\266\341\300\357\271\245\244\255\241\312\301\264\311\360\264\357\303\306\300\332\244\354\274\253\306\260\243\317\243\316\241\313";
+const char enemyDebugMeleeLoverAutoOnText[40] =
+    "\013\300\334\266\341\300\357\271\245\244\255\241\312\301\264\311\360\264\357\303\306\300\332\244\354\274\253\306"
+    "\260\243\317\243\316\241\313";
 
 const char enemyDebugAllOnOffText[24] = "\013\260\354\263\347\243\317\243\316\241\277\243\317\243\306\243\306";
 

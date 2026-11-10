@@ -12,8 +12,7 @@ int SsdCheckMidiChannel(SsdSequence *sequence);
 void SsdSetDataAddress(SsdSequence *sequence);
 
 /* Adds a sequence from data and starts it at volume over fade. Returns the sequence id or an error code. */
-int SsdPlaySequence(void *data, int volume, int fade)
-{
+int SsdPlaySequence(void *data, int volume, int fade) {
     int sequenceId = SsdAddSequenceData(data);
     if (sequenceId >= 0) {
         SsdStartSequence(sequenceId, volume, fade);
@@ -22,8 +21,7 @@ int SsdPlaySequence(void *data, int volume, int fade)
 }
 
 /* Adds a sequence as a sound effect, at the effect volume. Returns the sequence id or an error code. */
-int SsdAddSeqEffectData(struct SsdMusicData *data)
-{
+int SsdAddSeqEffectData(struct SsdMusicData *data) {
     int sequenceId = SsdAddSequenceData(data);
     if (sequenceId >= 0) {
         SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
@@ -39,8 +37,7 @@ int SsdAddSeqEffectData(struct SsdMusicData *data)
  * track table and MIDI device, then links the sequence in. Returns the sequence id
  * or an error code.
  */
-int SsdAddSequenceData(SsdMusicData *data)
-{
+int SsdAddSequenceData(SsdMusicData *data) {
     SsdMusicData *source;
     SsdSequence *sequence;
     int sequenceId;
@@ -108,8 +105,7 @@ int SsdAddSequenceData(SsdMusicData *data)
 }
 
 /* Stops the sequence if it is playing, unlinks it and frees its buffers. */
-int SsdDisposeSequence(int sequenceId)
-{
+int SsdDisposeSequence(int sequenceId) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     short error;
 
@@ -131,8 +127,7 @@ int SsdDisposeSequence(int sequenceId)
 }
 
 /* Returns sequenceId when that sequence is in the list, else the not-found error code. */
-int SsdCheckSequence(int sequenceId)
-{
+int SsdCheckSequence(int sequenceId) {
     SsdSequence *sequence = SsdWork.sequences;
     while (sequence != 0) {
         if (sequence->sequence_id == sequenceId) {
@@ -144,8 +139,7 @@ int SsdCheckSequence(int sequenceId)
 }
 
 /* Resets a sequence's tracks, then ramps its master volume to volume over fade. */
-void SsdStartSequence(int sequenceId, int volume, int fade)
-{
+void SsdStartSequence(int sequenceId, int volume, int fade) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     short error;
 
@@ -169,8 +163,7 @@ void SsdStartSequence(int sequenceId, int volume, int fade)
 }
 
 /* Ramps a sequence's master volume to volume over fade. */
-void SsdResumeSequence(int sequenceId, int volume, int fade)
-{
+void SsdResumeSequence(int sequenceId, int volume, int fade) {
     if (SsdGetSequencePtr(sequenceId) == 0) {
         SsdErrorProc(SSD_ERROR_NO_SEQUENCE, 0);
     } else {
@@ -178,8 +171,7 @@ void SsdResumeSequence(int sequenceId, int volume, int fade)
     }
 }
 
-void SsdStopSequence(int sequenceId)
-{
+void SsdStopSequence(int sequenceId) {
     struct SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     if (sequence == 0) {
         SsdErrorProc(SSD_ERROR_NO_SEQUENCE, 0);
@@ -189,8 +181,7 @@ void SsdStopSequence(int sequenceId)
 }
 
 /* Fades a running sequence's master volume to zero over fade. */
-void SsdPauseSequence(int sequenceId, int fade)
-{
+void SsdPauseSequence(int sequenceId, int fade) {
     SsdSequence *sequence = SsdGetSequencePtr(sequenceId);
     if (sequence == 0) {
         SsdErrorProc(SSD_ERROR_NO_SEQUENCE, 0);
@@ -200,8 +191,7 @@ void SsdPauseSequence(int sequenceId, int fade)
 }
 
 /* Resets every track of a sequence to its initial state: timing, gate, note, velocity, volume and pan. */
-void SsdInitMusicTrackRec(SsdSequence *sequence)
-{
+void SsdInitMusicTrackRec(SsdSequence *sequence) {
     SsdTrack *track = sequence->tracks;
     int index;
     int *timestamp;
@@ -257,8 +247,7 @@ void SsdInitMusicTrackRec(SsdSequence *sequence)
 }
 
 /* Returns one more than the highest MIDI channel that a track chunk uses. */
-int SsdCheckMidiChannel(SsdSequence *sequence)
-{
+int SsdCheckMidiChannel(SsdSequence *sequence) {
     int scanning = 1;
     int highestChannel = 0;
     SsdMusicChunk *chunk = sequence->data->chunks;
@@ -279,8 +268,7 @@ int SsdCheckMidiChannel(SsdSequence *sequence)
 }
 
 /* Walks the chunks of a sequence's data and records its metadata, patch chunk, and each track's events and channel. */
-void SsdSetDataAddress(SsdSequence *sequence)
-{
+void SsdSetDataAddress(SsdSequence *sequence) {
     int scanning = 1;
     int trackIndex = 0;
     SsdMusicChunk *chunk = sequence->data->chunks;
@@ -288,9 +276,7 @@ void SsdSetDataAddress(SsdSequence *sequence)
 
     do {
         switch (chunk->type) {
-        case SSD_CHUNK_METADATA:
-            sequence->metadata = (char *)chunk->body.track.parameters;
-            break;
+        case SSD_CHUNK_METADATA: sequence->metadata = (char *)chunk->body.track.parameters; break;
         case SSD_CHUNK_TRACK:
             track->index = trackIndex;
             track->begin = chunk->body.track.events;
@@ -301,20 +287,15 @@ void SsdSetDataAddress(SsdSequence *sequence)
             track->flags = 0;
             track++;
             break;
-        case SSD_CHUNK_PATCH:
-            sequence->patch_chunk = chunk;
-            break;
-        case SSD_CHUNK_END:
-            scanning = 0;
-            break;
+        case SSD_CHUNK_PATCH: sequence->patch_chunk = chunk; break;
+        case SSD_CHUNK_END: scanning = 0; break;
         }
         chunk = (SsdMusicChunk *)((unsigned char *)chunk + chunk->size);
     } while (scanning);
 }
 
 /* Returns the work memory a sequence needs: its track table plus a fixed part, or -1 for a bad signature. */
-int SsdGetSeqWorkSize(SsdMusicData *data)
-{
+int SsdGetSeqWorkSize(SsdMusicData *data) {
     if (data->signature != SSD_MUSIC_DATA_SIGNATURE) {
         return -1;
     }

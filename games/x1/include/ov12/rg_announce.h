@@ -32,7 +32,6 @@ void RgAnnounceDispInit(RgAnnounce *pAnn, int kind);
 void RgAnnounceDispInitTime(RgAnnounce *pAnn, int kind, float duration);
 void RgAnnounceDispOff(RgAnnounce *pAnn);
 void RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage);
-void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime,
-                            const float *afDamage, unsigned int uStage);
+void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime, const float *afDamage, unsigned int uStage);
 
 #endif /* INCLUDE_OV12_RG_ANNOUNCE_H */

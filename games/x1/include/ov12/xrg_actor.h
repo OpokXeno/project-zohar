@@ -26,45 +26,45 @@ typedef struct Actor Actor;
 #define XRG_ACTOR_SIZE 0x170
 
 typedef struct XrgActor {
-    Actor *pXenoAct;                  /* 0x000 */
+    Actor *pXenoAct; /* 0x000 */
     unsigned char unmodeled_004[0x010 - 0x004];
-    RgMatrix local;                     /* 0x010 */
-    int smoothPlay;                      /* 0x050 */
-    int loopPlay;                         /* 0x054 */
-    int motionID;                          /* 0x058: -1 when no motion is set */
-    int motionComaStep;                     /* 0x05C */
-    float motionComaStepAccum;               /* 0x060: float, as _PassTime reads and
-                                                writes it with lwc1/swc1 */
-    void *children;                            /* 0x064: the RgVector of attached child XrgActor
-                                                   records XrgActorAttachChild pushes to and
-                                                   XrgActorDettachChild removes from
-                                                   (RgVectorPush/RgVectorRemove, ov12/tu050); its
-                                                   element type belongs to that TU */
-    struct XrgActor *parent;                  /* 0x068 */
-    int attachID;                              /* 0x06C: -1 when not attached to a parent */
-    int charID;                                /* 0x070: set by _LoadXenoActor; a parent's
-                                                   charID is what XrgActorCheckPakaPaka passes
-                                                   to _GetPakaPakaBaseJnt and
-                                                   RgActorCharIDToName */
+    RgMatrix local;            /* 0x010 */
+    int smoothPlay;            /* 0x050 */
+    int loopPlay;              /* 0x054 */
+    int motionID;              /* 0x058: -1 when no motion is set */
+    int motionComaStep;        /* 0x05C */
+    float motionComaStepAccum; /* 0x060: float, as _PassTime reads and
+                                  writes it with lwc1/swc1 */
+    void *children;            /* 0x064: the RgVector of attached child XrgActor
+                                   records XrgActorAttachChild pushes to and
+                                   XrgActorDettachChild removes from
+                                   (RgVectorPush/RgVectorRemove, ov12/tu050); its
+                                   element type belongs to that TU */
+    struct XrgActor *parent;   /* 0x068 */
+    int attachID;              /* 0x06C: -1 when not attached to a parent */
+    int charID;                /* 0x070: set by _LoadXenoActor; a parent's
+                                   charID is what XrgActorCheckPakaPaka passes
+                                   to _GetPakaPakaBaseJnt and
+                                   RgActorCharIDToName */
     MatrixEffector *effector[XRG_ACTOR_EFFECT_BANKS][XRG_ACTOR_EFFECT_MAX]; /* 0x074: two effector banks
                                                    (32 bytes each); _DisposeUseXenoActor
                                                    disposes every live entry of both banks */
     unsigned char unmodeled_0b4[0x0F4 - 0x0B4];
-    int effectorCount[XRG_ACTOR_EFFECT_BANKS];   /* 0x0F4: live entries per bank */
+    int effectorCount[XRG_ACTOR_EFFECT_BANKS]; /* 0x0F4: live entries per bank */
     unsigned char unmodeled_0fc[0x104 - 0x0FC];
-    RgFileSysData *resourceFiles[4];            /* 0x104: per-index roles beyond the load/cache
-                                                   bookkeeping _DupLoadXenoActor performs are not
-                                                   evidenced; index 3 is the joint/skeleton file
-                                                   _InitSkeMani reads back through pXenoAct */
-    int weaponMotionActive;                     /* 0x114 */
-    int pakaPaka;                               /* 0x118: set to 1 by XrgActorCheckPakaPaka
-                                                   once a paka base joint is found; cleared by
-                                                   _InitXenoActor and _DupXenoActor */
-    int pakaBaseJnt;                            /* 0x11C: _GetPakaPakaBaseJnt's result for
-                                                   the parent's charID and this attachID */
-    RgMatrix pakaBaseMatrix;                    /* 0x120 */
-    int pakaBaseMatrixSet;                      /* 0x160: _LoadXenoActor clears it; _PassTime sets it
-                                                   once pakaBaseMatrix is computed */
+    RgFileSysData *resourceFiles[4]; /* 0x104: per-index roles beyond the load/cache
+                                        bookkeeping _DupLoadXenoActor performs are not
+                                        evidenced; index 3 is the joint/skeleton file
+                                        _InitSkeMani reads back through pXenoAct */
+    int weaponMotionActive;          /* 0x114 */
+    int pakaPaka;                    /* 0x118: set to 1 by XrgActorCheckPakaPaka
+                                        once a paka base joint is found; cleared by
+                                        _InitXenoActor and _DupXenoActor */
+    int pakaBaseJnt;                 /* 0x11C: _GetPakaPakaBaseJnt's result for
+                                        the parent's charID and this attachID */
+    RgMatrix pakaBaseMatrix;         /* 0x120 */
+    int pakaBaseMatrixSet;           /* 0x160: _LoadXenoActor clears it; _PassTime sets it
+                                        once pakaBaseMatrix is computed */
 } XrgActor;
 
 /*
@@ -73,10 +73,10 @@ typedef struct XrgActor {
  * names the parameter).
  */
 typedef struct XrgActorEssence {
-    int actorID;                /* 0x000 */
+    int actorID;                 /* 0x000 */
     char fileName[0x84 - 0x004]; /* 0x004: InitXrgActorEssence empties it by clearing byte 0 */
-    RgLight *light;               /* 0x084: the light _LoadXenoActor hands XrgActorSetLight;
-                                     InitXrgActorEssence clears it to 0 (the default light) */
+    RgLight *light;              /* 0x084: the light _LoadXenoActor hands XrgActorSetLight;
+                                    InitXrgActorEssence clears it to 0 (the default light) */
 } XrgActorEssence;
 
 /* Functions and data used by other translation units. */
@@ -110,12 +110,8 @@ void XrgActorDraw(XrgActor *pActor);
 void XrgActorPassTime(XrgActor *pActor, float dt);
 void InitXrgActorEssence(XrgActorEssence *pEss, int actorID);
 int XrgActorEssenceGetFileName(XrgActorEssence *pEss, char *pFileName);
-MatrixEffector *XrgActorCreateEffConstraint(XrgActor *pActor,
-                                            unsigned int eEffID,
-                                            XrgActor *pWep);
-MatrixEffector *XrgActorCreateEffArmCombine(XrgActor *pActor,
-                                            XrgActor *pSrcActor,
-                                            XrgActor *pWpn, XrgActor *pSubWpn,
+MatrixEffector *XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffID, XrgActor *pWep);
+MatrixEffector *XrgActorCreateEffArmCombine(XrgActor *pActor, XrgActor *pSrcActor, XrgActor *pWpn, XrgActor *pSubWpn,
                                             unsigned int eEffID);
 void XrgActorDisposeEffector(XrgActor *pActor, MatrixEffector *pEffector);
 void XrgActorDebugDisp(XrgActor *pActor);

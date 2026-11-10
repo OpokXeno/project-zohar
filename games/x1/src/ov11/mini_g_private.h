@@ -92,7 +92,7 @@ struct SpriteTex {
 #define SLOT_STATE_PAYOUT 2   /* result shown, paid_action runs */
 #define SLOT_REEL_STOPPED 0
 #define SLOT_REEL_SPINNING 1
-#define SLOT_REEL_STOPPING 2  /* stop pressed, sliding to the next cell */
+#define SLOT_REEL_STOPPING 2 /* stop pressed, sliding to the next cell */
 
 /* Sound effect ids of RES_SoundEffect (indexes of the CASINO.res table),
  * named for the action they accompany in the menu, slot and shop code. */
@@ -203,24 +203,24 @@ struct PokerCards {
 /* Poker sequence states (Gwork.poker_deal.seq), as PokerMain handles them.
  * Nothing in OV11 sets 8 or 10. */
 enum PokerSeq {
-    POKER_SEQ_READY = 0,         /* stake check, "Play N coins" dialog */
-    POKER_SEQ_NO_COINS = 1,      /* "There are no more coins." */
-    POKER_SEQ_BET = 2,           /* move the stake into the pot */
-    POKER_SEQ_DEAL = 3,          /* deal animation (PoCardDrawAnime) */
-    POKER_SEQ_DRAW_HAND = 4,     /* fill the hand (PoShuffleCard) */
-    POKER_SEQ_SELECT = 5,        /* choose the cards to replace (PoKey) */
-    POKER_SEQ_REPLACE = 6,       /* replace them (PoShuffleCard) */
-    POKER_SEQ_SCORE = 7,         /* score the hand (PoCardCheck) */
-    POKER_SEQ_CONTINUE = 8,      /* "Continue game?" */
-    POKER_SEQ_WIN = 9,           /* goes straight on to 11 */
-    POKER_SEQ_DOUBLE_UP = 11,    /* "Double or nothing?" */
-    POKER_SEQ_BONUS_START = 12,  /* reset the hand (every card set to 0x36) */
-    POKER_SEQ_BONUS_DEAL = 13,   /* slide in the next card (PoBonusCardAnime) */
-    POKER_SEQ_BONUS_DRAW = 14,   /* give it a value (PoShuffleCard) */
-    POKER_SEQ_BONUS_JUDGE = 15,  /* compare it with the previous card */
-    POKER_SEQ_BONUS_LOST = 16,   /* wrong guess: wait for circle */
-    POKER_SEQ_BONUS_GUESS = 17,  /* three-choice dialog: guess or collect */
-    POKER_SEQ_PAYOUT = 18        /* pay the pot out */
+    POKER_SEQ_READY = 0,        /* stake check, "Play N coins" dialog */
+    POKER_SEQ_NO_COINS = 1,     /* "There are no more coins." */
+    POKER_SEQ_BET = 2,          /* move the stake into the pot */
+    POKER_SEQ_DEAL = 3,         /* deal animation (PoCardDrawAnime) */
+    POKER_SEQ_DRAW_HAND = 4,    /* fill the hand (PoShuffleCard) */
+    POKER_SEQ_SELECT = 5,       /* choose the cards to replace (PoKey) */
+    POKER_SEQ_REPLACE = 6,      /* replace them (PoShuffleCard) */
+    POKER_SEQ_SCORE = 7,        /* score the hand (PoCardCheck) */
+    POKER_SEQ_CONTINUE = 8,     /* "Continue game?" */
+    POKER_SEQ_WIN = 9,          /* goes straight on to 11 */
+    POKER_SEQ_DOUBLE_UP = 11,   /* "Double or nothing?" */
+    POKER_SEQ_BONUS_START = 12, /* reset the hand (every card set to 0x36) */
+    POKER_SEQ_BONUS_DEAL = 13,  /* slide in the next card (PoBonusCardAnime) */
+    POKER_SEQ_BONUS_DRAW = 14,  /* give it a value (PoShuffleCard) */
+    POKER_SEQ_BONUS_JUDGE = 15, /* compare it with the previous card */
+    POKER_SEQ_BONUS_LOST = 16,  /* wrong guess: wait for circle */
+    POKER_SEQ_BONUS_GUESS = 17, /* three-choice dialog: guess or collect */
+    POKER_SEQ_PAYOUT = 18       /* pay the pot out */
 };
 
 struct PokerDealWork {

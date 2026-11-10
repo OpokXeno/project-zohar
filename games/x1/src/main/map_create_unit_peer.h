@@ -17,13 +17,13 @@
 
 typedef struct MapUnitAnmState {
     unsigned int flags; /* +0x00: SEQ_motionUnit loads the motion track's flags */
-    float motionTime; /* +0x04: MAP_updateUnitMPack mirrors PLAY_getCurrent's
-                          own +0x44 float here every update. */
-    float speed;     /* +0x08 */
-    float loopStart; /* +0x0c */
-    float loopEnd;   /* +0x10 */
-    short motionId;   /* +0x14: MAP_setUnitMotion sets this from its own
-                          argument before calling ANM_resetDefault. */
+    float motionTime;   /* +0x04: MAP_updateUnitMPack mirrors PLAY_getCurrent's
+                            own +0x44 float here every update. */
+    float speed;        /* +0x08 */
+    float loopStart;    /* +0x0c */
+    float loopEnd;      /* +0x10 */
+    short motionId;     /* +0x14: MAP_setUnitMotion sets this from its own
+                            argument before calling ANM_resetDefault. */
 } MapUnitAnmState;
 
 /*
@@ -55,10 +55,10 @@ typedef struct MapUnitMotionRecord {
 /* A spline sampled once per frame: SEQ_moveUnitSPL, SEQ_rotateUnitSPL and
  * SEQ_scaleUnitSPL each keep one in their sequence channel. */
 typedef struct MapUnitSplineTrack {
-    void *spline;            /* +0x00 */
-    short frame;             /* +0x04 */
-    short lastFrame;         /* +0x06 */
-    unsigned short flags;    /* +0x08 */
+    void *spline;         /* +0x00 */
+    short frame;          /* +0x04 */
+    short lastFrame;      /* +0x06 */
+    unsigned short flags; /* +0x08 */
 } MapUnitSplineTrack;
 
 typedef struct MapUnitBoneOwner {
@@ -93,13 +93,13 @@ typedef union MapUnitMoveTrack {
 typedef struct MapUnitTurnTrack {
     struct MapUnitRecord *target; /* +0x00 */
     unsigned char unmodeled_04[0x10 - 0x04];
-    int duration[3];            /* +0x10 */
-    unsigned int faceFlags;     /* +0x1c */
-    float start[3];             /* +0x20 */
+    int duration[3];        /* +0x10 */
+    unsigned int faceFlags; /* +0x1c */
+    float start[3];         /* +0x20 */
     unsigned char unmodeled_2c[0x04];
-    float goal[3];              /* +0x30 */
+    float goal[3]; /* +0x30 */
     unsigned char unmodeled_3c[0x04];
-    float step[3];              /* +0x40 */
+    float step[3]; /* +0x40 */
 } MapUnitTurnTrack;
 
 typedef struct MapUnitBoneAimTrack {
@@ -140,11 +140,11 @@ typedef struct MapUnitScaleTrack {
     unsigned char unmodeled_08[0x10 - 0x08];
     int duration[3]; /* +0x10 */
     unsigned char unmodeled_1c[0x04];
-    float start[3];  /* +0x20 */
+    float start[3]; /* +0x20 */
     unsigned char unmodeled_2c[0x04];
-    float goal[3];   /* +0x30 */
+    float goal[3]; /* +0x30 */
     unsigned char unmodeled_3c[0x04];
-    float step[3];   /* +0x40 */
+    float step[3]; /* +0x40 */
 } MapUnitScaleTrack;
 
 /*
@@ -156,12 +156,12 @@ typedef struct MapUnitGroupSequenceEntry {
     int state;          /* +0x04 */
     unsigned char unmodeled_08[0x04];
     int sequenceMode; /* +0x0c */
-    short group; /* +0x10 */
+    short group;      /* +0x10 */
     unsigned char unmodeled_12[0x02];
-    unsigned int sequenceParameters[4]; /* +0x14..+0x20 */
+    unsigned int sequenceParameters[4];               /* +0x14..+0x20 */
     void (*update_callbacks[4])(MapUnitRecord *unit); /* +0x24 */
-    unsigned int frameCounter; /* +0x34 */
-    MapUnitMoveTrack move; /* +0x38 */
+    unsigned int frameCounter;                        /* +0x34 */
+    MapUnitMoveTrack move;                            /* +0x38 */
     unsigned char unmodeled_68[0x78 - 0x68];
     int boneIndex; /* +0x78 */
     unsigned char unmodeled_7c[0xb8 - 0x7c];
@@ -175,22 +175,22 @@ typedef struct MapUnitGroupSequenceEntry {
     float pivot_y; /* +0x244 */
     float pivot_z; /* +0x248 */
     float pivot_w; /* +0x24c */
-    float axis_x; /* +0x250 */
-    float axis_y; /* +0x254 */
-    float axis_z; /* +0x258 */
-    float axis_w; /* +0x25c */
+    float axis_x;  /* +0x250 */
+    float axis_y;  /* +0x254 */
+    float axis_z;  /* +0x258 */
+    float axis_w;  /* +0x25c */
 } MapUnitGroupSequenceEntry;
 
 typedef struct MapUnitGroupEntry {
-    int flags; /* +0x00; callback argument used by Unit suspend/resume */
+    int flags;                           /* +0x00; callback argument used by Unit suspend/resume */
     void (*update)(MapUnitRecord *unit); /* +0x04 */
     unsigned char unmodeled_08[0x08];
     Vector4 position; /* +0x10 */
     Vector4 rotation; /* +0x20 */
-    Vector4 scale; /* +0x30 */
-    Matrix4 matrix; /* +0x40 */
+    Vector4 scale;    /* +0x30 */
+    Matrix4 matrix;   /* +0x40 */
     unsigned char unmodeled_80[0x20];
-    unsigned char serial; /* +0xa0 */
+    unsigned char serial;      /* +0xa0 */
     unsigned char serialFlags; /* +0xa1 */
     unsigned char unmodeled_a2[0x06];
     short animationIndex; /* +0xa8 */
@@ -198,7 +198,7 @@ typedef struct MapUnitGroupEntry {
     int peer; /* +0xd0: EE 32-bit sequence address carrier; this TU only clears it. */
     unsigned char unmodeled_d4[0x100 - 0xd4];
     MapUnitAnmState anim; /* +0x100 */
-    short animationMask; /* +0x118: MAP_createUnitPeer stores 0x1ff */
+    short animationMask;  /* +0x118: MAP_createUnitPeer stores 0x1ff */
     unsigned char unmodeled_11a[0x300 - 0x11a];
 } MapUnitGroupEntry;
 

@@ -5,13 +5,10 @@
 #include "main/outer_product.h"
 #include "vu0_macro.h"
 
-extern void CalcVerticalVector(const Vector4 *first, const Vector4 *second,
-                               const Vector4 *third, Vector4 *vertical);
+extern void CalcVerticalVector(const Vector4 *first, const Vector4 *second, const Vector4 *third, Vector4 *vertical);
 
 /* Stores the cross product of `left` and `right` (x, y, z) in `destination`. */
-void OuterProduct(const Vector4 *left, const Vector4 *right,
-                  AlignedVector4 *destination)
-{
+void OuterProduct(const Vector4 *left, const Vector4 *right, AlignedVector4 *destination) {
     AlignedVector4 result;
 
     result.x = left->y * right->z - left->z * right->y;
@@ -24,9 +21,7 @@ void OuterProduct(const Vector4 *left, const Vector4 *right,
  * Stores in `vertical` the cross product of the first edge (first to second) with the
  * plane normal of the three points.  It lies in the plane and is perpendicular to that edge.
  */
-void CalcVerticalVector(const Vector4 *first, const Vector4 *second,
-                        const Vector4 *third, Vector4 *vertical)
-{
+void CalcVerticalVector(const Vector4 *first, const Vector4 *second, const Vector4 *third, Vector4 *vertical) {
     Vector4 first_edge;
     Vector4 second_edge;
     Vector4 normal;
@@ -38,8 +33,7 @@ void CalcVerticalVector(const Vector4 *first, const Vector4 *second,
 }
 
 /* Returns the length of (first - third) projected onto the unit vertical vector of the three points. */
-float CalcLength(const Vector4 *first, const Vector4 *second, const Vector4 *third)
-{
+float CalcLength(const Vector4 *first, const Vector4 *second, const Vector4 *third) {
     Vector4 vertical;
     Vector4 delta;
     float length;
@@ -55,10 +49,8 @@ float CalcLength(const Vector4 *first, const Vector4 *second, const Vector4 *thi
  * Stores in `cross_point` where the line through `third` and `fourth` meets the
  * plane of the first three points.
  */
-void CalcCrossPoint(const Vector4 *first, const Vector4 *second,
-                    const Vector4 *third, const Vector4 *fourth,
-                    Vector4 *cross_point)
-{
+void CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector4 *third, const Vector4 *fourth,
+                    Vector4 *cross_point) {
     Vector4 normal;
     float intersection_values[2];
 
@@ -73,23 +65,20 @@ void CalcCrossPoint(const Vector4 *first, const Vector4 *second,
     cross_point->x *= intersection_values[0] * intersection_values[1];
     cross_point->y *= intersection_values[0] * intersection_values[1];
     cross_point->z *= intersection_values[0] * intersection_values[1];
-    __asm__ __volatile__(
-        "lqc2 vf20, 0(%0)\n\t"
-        "lqc2 vf21, 0(%1)\n\t"
-        "vadd.xyzw vf20, vf20, vf21\n\t"
-        "sqc2 vf20, 0(%0)"
-        :
-        : "r"(cross_point), "r"(third)
-        : "memory");
+    __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
+                         "lqc2 vf21, 0(%1)\n\t"
+                         "vadd.xyzw vf20, vf20, vf21\n\t"
+                         "sqc2 vf20, 0(%0)"
+                         :
+                         : "r"(cross_point), "r"(third)
+                         : "memory");
 }
 
 /*
  * Classifies `point` against the line from `first` to `second` in the XZ plane:
  * 1 or 2 for the two sides, 0 when it is on the line.
  */
-int CheckPointLine(const Vector4 *first, const Vector4 *second,
-                   const Vector4 *point)
-{
+int CheckPointLine(const Vector4 *first, const Vector4 *second, const Vector4 *point) {
     Vector4 first_delta;
     Vector4 second_delta;
     float cross;
@@ -100,8 +89,7 @@ int CheckPointLine(const Vector4 *first, const Vector4 *second,
     second_delta.x = point->x - first_x;
     first_delta.z = second->z - first->z;
     second_delta.z = point->z - first->z;
-    cross = first_delta.x * second_delta.z
-          - first_delta.z * second_delta.x;
+    cross = first_delta.x * second_delta.z - first_delta.z * second_delta.x;
 
     if (!(0.0f < cross)) {
         if (cross < 0.0f) {
@@ -114,9 +102,8 @@ int CheckPointLine(const Vector4 *first, const Vector4 *second,
 }
 
 /* Returns 1 when the two segments cross in the XZ plane, otherwise 0. */
-int CheckCrossLine(const Vector4 *first_start, const Vector4 *first_end,
-                   const Vector4 *second_start, const Vector4 *second_end)
-{
+int CheckCrossLine(const Vector4 *first_start, const Vector4 *first_end, const Vector4 *second_start,
+                   const Vector4 *second_end) {
     int first_start_side = CheckPointLine(first_start, first_end, second_start);
     int first_end_side = CheckPointLine(first_start, first_end, second_end);
 
@@ -132,9 +119,7 @@ int CheckCrossLine(const Vector4 *first_start, const Vector4 *first_end,
 }
 
 /* Returns 1 when the segment from start to end passes within `radius` of `center` in the XZ plane, otherwise 0. */
-int CheckCrossCircle(const Vector4 *start, const Vector4 *end,
-                     const Vector4 *center, float radius)
-{
+int CheckCrossCircle(const Vector4 *start, const Vector4 *end, const Vector4 *center, float radius) {
     Vector4 middle;
     Vector4 direction;
     float projection_x;
@@ -148,8 +133,7 @@ int CheckCrossCircle(const Vector4 *start, const Vector4 *end,
     direction.y = 0.0f;
     direction.z = end->z - start->z;
     direction.w = 1.0f;
-    half_length = __builtin_sqrtf(direction.x * direction.x
-                                  + direction.z * direction.z) * 0.5f;
+    half_length = __builtin_sqrtf(direction.x * direction.x + direction.z * direction.z) * 0.5f;
     xglVectorNormal(&direction, &direction);
     half_length += radius;
     result = 0;
@@ -168,16 +152,14 @@ int CheckCrossCircle(const Vector4 *start, const Vector4 *end,
 }
 
 /* Returns the distance between two points in 3D. */
-float CheckDist3D(const Vector4 *first, const Vector4 *second)
-{
-    return __builtin_sqrtf((first->x - second->x) * (first->x - second->x)
-                           + (first->y - second->y) * (first->y - second->y)
-                           + (first->z - second->z) * (first->z - second->z));
+float CheckDist3D(const Vector4 *first, const Vector4 *second) {
+    return __builtin_sqrtf((first->x - second->x) * (first->x - second->x) +
+                           (first->y - second->y) * (first->y - second->y) +
+                           (first->z - second->z) * (first->z - second->z));
 }
 
 /* Returns the distance between two points in the XZ plane. */
-float CheckDist2D(const Vector4 *first, const Vector4 *second)
-{
-    return __builtin_sqrtf((first->x - second->x) * (first->x - second->x)
-                           + (first->z - second->z) * (first->z - second->z));
+float CheckDist2D(const Vector4 *first, const Vector4 *second) {
+    return __builtin_sqrtf((first->x - second->x) * (first->x - second->x) +
+                           (first->z - second->z) * (first->z - second->z));
 }

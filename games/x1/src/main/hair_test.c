@@ -93,9 +93,7 @@ extern void xglMatrixUnit4s(Matrix4 destination);
 extern void xglMatrixMul(Matrix *, Matrix *, Matrix *);
 /* Only 8-aligned in .rodata (the section is 2**3), so the ld/sd copy type
  * is DoublewordAlignedVector4, not AlignedVector4. */
-const DoublewordAlignedVector4 hairTestScaleVector = {
-    1.0f, 1.0f, 1.0f, 1.0f
-};
+const DoublewordAlignedVector4 hairTestScaleVector = {1.0f, 1.0f, 1.0f, 1.0f};
 
 /* Text: {reset}HairTest */
 const char hairTestLabel[] = "\x0bHairTest";
@@ -109,44 +107,113 @@ const char hairTestMotionFormat[] = "\x0bmotion:%3d/%3d";
 /* Text: {reset}* PUASE * */
 const char hairTestPauseLabel[16] = "\x0b* PUASE *";
 
-static HairResourceEntry list[] = {
-    { 1, "shion" }, { 9, "shion1" }, { 10, "shion2" },
-    { 11, "shion3" }, { 12, "shion4" }, { 13, "shion5" },
-    { 30, "shion_h" }, { 43, "shion1_h" }, { 45, "shion2_h" },
-    { 46, "shion3_h" }, { 8, "shion_ch" }, { 2, "kosmos" },
-    { 14, "kosmos1" }, { 15, "kosmos2" }, { 16, "kosmos3" },
-    { 16, "kosmos5" }, { 31, "kosmos_h" }, { 37, "kosmos_h1" },
-    { 38, "kosmos_h2" }, { 39, "kosmos_h3" }, { 40, "kosmos_h4" },
-    { 41, "kosmos_h5" }, { 42, "kosmos_h6" }, { 3, "chaos" },
-    { 18, "chaos1" }, { 32, "chaos_h" }, { 4, "momo" },
-    { 20, "momo1" }, { 21, "momo2" }, { 22, "momo3" },
-    { 23, "momo4" }, { 50, "momo5" }, { 33, "momo_h" },
-    { 51, "momo5_h" }, { 5, "jr" }, { 24, "jr1" },
-    { 25, "jr2" }, { 26, "jr3" }, { 34, "jr_h" },
-    { 44, "jr1_h" }, { 47, "jr4" }, { 6, "ziggy" },
-    { 27, "ziggy1" }, { 35, "ziggy_h" }, { 7, "shitan" },
-    { 28, "shitan1" }, { 29, "shitan2" }, { 36, "shitan_h" },
-    { 259, "gaignun" }, { 339, "gaignun_h" }, { 261, "albelt" },
-    { 315, "albelt_h" }, { 329, "albelt2_h" }, { 316, "allen_h" },
-    { 265, "kebin" }, { 266, "kebin1" }, { 267, "kebin2" },
-    { 322, "kebin1_h" }, { 268, "virgil" }, { 273, "fried" },
-    { 274, "elly" }, { 275, "matehws" }, { 276, "matehws1" },
-    { 277, "tonny" }, { 278, "hammer" }, { 284, "feb" },
-    { 285, "yuri" }, { 286, "joachim" }, { 313, "joachim1" },
-    { 287, "sellers" }, { 288, "mary" }, { 289, "shelley" },
-    { 290, "abel" }, { 291, "helmer" }, { 292, "voyager" },
-    { 293, "miyuki" }, { 294, "lapis" }, { 295, "cecilia" },
-    { 311, "cecilia1" }, { 296, "cath" }, { 312, "cath1" },
-    { 297, "shi_dad" }, { 298, "shi_mam" }, { 299, "step_mam" },
-    { 300, "pelegri" }, { 306, "and_wife" }, { 307, "and_daug" },
-    { 1028, "hyaku" }, { 1029, "ass_m" }, { 1030, "ass_m1" },
-    { 1031, "ass_m2" }, { 1039, "ass_m3" }, { 1040, "ass_m4" },
-    { 1285, "utic_w" }, { 1597, "bread" }, { 1598, "bar_oji" },
-    { 1606, "bread_ch" }, { 1607, "inn_girl" }, { 1567, "wman_a" },
-    { 1573, "oba_a" }, { 1594, "girl_b" }, { 1595, "girl_b1" },
-    { 523, "off_w" }, { 1603, "robot" }, { 1608, "mouth" },
-    { 1605, "cle_oba" }, { 0, "" }
-};
+static HairResourceEntry list[] = {{1, "shion"},
+                                   {9, "shion1"},
+                                   {10, "shion2"},
+                                   {11, "shion3"},
+                                   {12, "shion4"},
+                                   {13, "shion5"},
+                                   {30, "shion_h"},
+                                   {43, "shion1_h"},
+                                   {45, "shion2_h"},
+                                   {46, "shion3_h"},
+                                   {8, "shion_ch"},
+                                   {2, "kosmos"},
+                                   {14, "kosmos1"},
+                                   {15, "kosmos2"},
+                                   {16, "kosmos3"},
+                                   {16, "kosmos5"},
+                                   {31, "kosmos_h"},
+                                   {37, "kosmos_h1"},
+                                   {38, "kosmos_h2"},
+                                   {39, "kosmos_h3"},
+                                   {40, "kosmos_h4"},
+                                   {41, "kosmos_h5"},
+                                   {42, "kosmos_h6"},
+                                   {3, "chaos"},
+                                   {18, "chaos1"},
+                                   {32, "chaos_h"},
+                                   {4, "momo"},
+                                   {20, "momo1"},
+                                   {21, "momo2"},
+                                   {22, "momo3"},
+                                   {23, "momo4"},
+                                   {50, "momo5"},
+                                   {33, "momo_h"},
+                                   {51, "momo5_h"},
+                                   {5, "jr"},
+                                   {24, "jr1"},
+                                   {25, "jr2"},
+                                   {26, "jr3"},
+                                   {34, "jr_h"},
+                                   {44, "jr1_h"},
+                                   {47, "jr4"},
+                                   {6, "ziggy"},
+                                   {27, "ziggy1"},
+                                   {35, "ziggy_h"},
+                                   {7, "shitan"},
+                                   {28, "shitan1"},
+                                   {29, "shitan2"},
+                                   {36, "shitan_h"},
+                                   {259, "gaignun"},
+                                   {339, "gaignun_h"},
+                                   {261, "albelt"},
+                                   {315, "albelt_h"},
+                                   {329, "albelt2_h"},
+                                   {316, "allen_h"},
+                                   {265, "kebin"},
+                                   {266, "kebin1"},
+                                   {267, "kebin2"},
+                                   {322, "kebin1_h"},
+                                   {268, "virgil"},
+                                   {273, "fried"},
+                                   {274, "elly"},
+                                   {275, "matehws"},
+                                   {276, "matehws1"},
+                                   {277, "tonny"},
+                                   {278, "hammer"},
+                                   {284, "feb"},
+                                   {285, "yuri"},
+                                   {286, "joachim"},
+                                   {313, "joachim1"},
+                                   {287, "sellers"},
+                                   {288, "mary"},
+                                   {289, "shelley"},
+                                   {290, "abel"},
+                                   {291, "helmer"},
+                                   {292, "voyager"},
+                                   {293, "miyuki"},
+                                   {294, "lapis"},
+                                   {295, "cecilia"},
+                                   {311, "cecilia1"},
+                                   {296, "cath"},
+                                   {312, "cath1"},
+                                   {297, "shi_dad"},
+                                   {298, "shi_mam"},
+                                   {299, "step_mam"},
+                                   {300, "pelegri"},
+                                   {306, "and_wife"},
+                                   {307, "and_daug"},
+                                   {1028, "hyaku"},
+                                   {1029, "ass_m"},
+                                   {1030, "ass_m1"},
+                                   {1031, "ass_m2"},
+                                   {1039, "ass_m3"},
+                                   {1040, "ass_m4"},
+                                   {1285, "utic_w"},
+                                   {1597, "bread"},
+                                   {1598, "bar_oji"},
+                                   {1606, "bread_ch"},
+                                   {1607, "inn_girl"},
+                                   {1567, "wman_a"},
+                                   {1573, "oba_a"},
+                                   {1594, "girl_b"},
+                                   {1595, "girl_b1"},
+                                   {523, "off_w"},
+                                   {1603, "robot"},
+                                   {1608, "mouth"},
+                                   {1605, "cle_oba"},
+                                   {0, ""}};
 
 static StudioCamera *pCamera_004DC634;
 
@@ -171,8 +238,7 @@ static int pause;
 static PpParticle cpos_00585200;
 
 /* Sets up the test scene: resources, the camera at the test position, the list count and the first actor. */
-static void InitTest(void)
-{
+static void InitTest(void) {
     AlignedVector4 initialPosition;
     AlignedVector4 initialRotation;
     DoublewordAlignedVector4 initialScale;
@@ -224,14 +290,12 @@ static void InitTest(void)
     /* The scale comes from the 8-aligned .rodata block and is copied as its
      * two doublewords. */
     *(DoublewordAlignedVector4 *)&pAct_004DC638->scale = initialScale;
-    JNT_addConsumer(&pAct_004DC638->jointProducer,
-                    0, (JntProductionConsumer)__JNT_computeMatrix, 0);
+    JNT_addConsumer(&pAct_004DC638->jointProducer, 0, (JntProductionConsumer)__JNT_computeMatrix, 0);
     mot = 0;
     pause = 0;
 }
 
-static void PrintDisp(void)
-{
+static void PrintDisp(void) {
     xglFontDebugPrintf(0, 0, hairTestLabel);
     xglFontDebugPrintf(0x64, 0xC, hairTestModelFormat, listpos, list[listpos].name);
     xglFontDebugPrintf(0x5C, 0x14, hairTestMotionFormat, mot, getNumFCV(pAct_004DC638->animation.fcvHeader) - 1);
@@ -244,8 +308,7 @@ static void PrintDisp(void)
  * Hair test main loop. Pad input moves the camera, selects the actor and motion,
  * and START toggles pause. SELECT held with START pressed exits.
  */
-void HairTest(void)
-{
+void HairTest(void) {
     float moveX;
     float moveZ;
     float lookX;
@@ -260,18 +323,17 @@ void HairTest(void)
     xglRenderClearFrame();
     xglSleep();
     InitTest();
-    if ((PadData[0].held & PAD_SELECT) == PAD_SELECT &&
-        (PadData[0].pressed & PAD_START) == PAD_START) {
+    if ((PadData[0].held & PAD_SELECT) == PAD_SELECT && (PadData[0].pressed & PAD_START) == PAD_START) {
         return;
     }
     do {
         ppNextStart(&cpos_00585200);
         /* R1 and R2 move the camera height; the right stick moves it across the ground, turned by the yaw. */
         if (PadData[0].held & PAD_R1) {
-        cpos_00585200.position.y += 0.01f;
+            cpos_00585200.position.y += 0.01f;
         }
         if (PadData[0].held & PAD_R2) {
-        cpos_00585200.position.y -= 0.01f;
+            cpos_00585200.position.y -= 0.01f;
         }
         if (PadData[0].held & PAD_L2) {
             lookY -= 0.02f;
@@ -285,20 +347,17 @@ void HairTest(void)
         horizontalMove = moveX;
         rotatedMove = horizontalMove * cos(-cry_004DC654);
         verticalMove = moveZ;
-        cpos_00585200.position.x = position +
-            (rotatedMove - verticalMove * sin(-cry_004DC654));
+        cpos_00585200.position.x = position + (rotatedMove - verticalMove * sin(-cry_004DC654));
         position = cpos_00585200.position.z;
         rotatedMove = verticalMove * cos(-cry_004DC654);
-        cpos_00585200.position.z = position +
-            (rotatedMove + horizontalMove * sin(-cry_004DC654));
+        cpos_00585200.position.z = position + (rotatedMove + horizontalMove * sin(-cry_004DC654));
         ppNextEnd(&cpos_00585200);
         /* Yaw and pitch that point the camera from its position toward the look target. */
         lookX = -cpos_00585200.position.x;
         lookZ = -cpos_00585200.position.z;
         lookHeight = lookY - cpos_00585200.position.y;
         cry_004DC654 = -atan2f(lookX, cpos_00585200.position.z);
-        crx_004DC650 = atan2f(
-            lookHeight, __builtin_sqrtf(lookX * lookX + lookZ * lookZ));
+        crx_004DC650 = atan2f(lookHeight, __builtin_sqrtf(lookX * lookX + lookZ * lookZ));
         pCamera_004DC634->position.vector = cpos_00585200.position;
         pCamera_004DC634->rotation.vector.x = crx_004DC650;
         pCamera_004DC634->rotation.vector.y = cry_004DC654;
@@ -313,8 +372,9 @@ void HairTest(void)
         } else if (PadData[0].pressed & PAD_START) {
             pause = 1;
         } else {
-unpaused:
-            /* Unpaused: up and down pick the list entry, which reloads the actor unless SQUARE is held; left and right change the motion. */
+        unpaused:
+            /* Unpaused: up and down pick the list entry, which reloads the actor unless SQUARE is held; left and right
+             * change the motion. */
             if (PadData[0].repeat & PAD_DOWN) {
                 listpos++;
                 if (list[listpos].resourceId == 0) {
@@ -354,12 +414,10 @@ unpaused:
         ACT_modelDraw(pAct_004DC638);
         PrintDisp();
         xglSleep();
-    } while ((PadData[0].held & PAD_SELECT) != PAD_SELECT ||
-             (PadData[0].pressed & PAD_START) != PAD_START);
+    } while ((PadData[0].held & PAD_SELECT) != PAD_SELECT || (PadData[0].pressed & PAD_START) != PAD_START);
 }
 
-static u16 JNT_hairID(ExMotionJointWork *joint)
-{
+static u16 JNT_hairID(ExMotionJointWork *joint) {
     return joint->hair_id_source->primary_id;
 }
 
@@ -368,8 +426,7 @@ static u16 JNT_hairID(ExMotionJointWork *joint)
  * evaluation and the owner's sway update. Returns the advanced channel cursor,
  * or 0 when the joint is skipped or clipped away.
  */
-JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first, int consumerArgument)
-{
+JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first, int consumerArgument) {
     Matrix savedRoot;
     Matrix rootBasis;
     Matrix clipJoint;
@@ -421,14 +478,12 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
         owner->moved_hair_sway.y -= owner->position.y;
         owner->moved_hair_sway.z -= owner->position.z;
         xglVectorLength(&movementLength, &owner->moved_hair_sway);
-        movementFacing = -xglCos(owner->rotation.y -
-                         atan2f(owner->moved_hair_sway.x, owner->moved_hair_sway.z));
+        movementFacing = -xglCos(owner->rotation.y - atan2f(owner->moved_hair_sway.x, owner->moved_hair_sway.z));
         if (movementFacing < 0.0f) {
             movementFacing = 0.0f;
         }
-        owner->moved_hair_sway.w = movementLength * movementFacing *
-                               owner->moved_hair_delay * 0.3f +
-                               owner->moved_hair_sway.w * 0.7f;
+        owner->moved_hair_sway.w =
+            movementLength * movementFacing * owner->moved_hair_delay * 0.3f + owner->moved_hair_sway.w * 0.7f;
     }
 
     joint->channel_start_index = -1;
@@ -516,7 +571,8 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
             QuadwordCopyMatrix(rootRestore, &savedRoot);
         }
         animationState = joint->animation_flags;
-        /* A negative animation state evaluates the second hair section with JNT_getVal2; otherwise EXM_PresetHair and EXM_CalcExMotion run. */
+        /* A negative animation state evaluates the second hair section with JNT_getVal2; otherwise EXM_PresetHair and
+         * EXM_CalcExMotion run. */
         if (animationState < 0) {
             limit = joint->hair_id_source->primary_id + joint->hair_id_source->secondary_id;
             while (joint->current_index < limit) {
@@ -738,8 +794,7 @@ JointChannel *__JNT_computeMatrix(ExMotionJointWork *joint, JointChannel *first,
 }
 
 /* Returns the FCV count of an FPK header, or 1 when the header is null or its magic does not match. */
-static int getNumFCV(FpkFcvHeader *header)
-{
+static int getNumFCV(FpkFcvHeader *header) {
     int count = 1;
     int result = 1;
 

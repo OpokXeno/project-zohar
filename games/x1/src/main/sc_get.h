@@ -22,13 +22,13 @@ typedef struct ScriptRecord ScriptRecord;
  * only that field is evidenced here.
  */
 struct ScriptRecord {
-    ScriptTask tasks[SCRIPT_TASK_COUNT]; /* eight 0x80-byte task slots */
-    short *dataTable; /* +0x400 */
+    ScriptTask tasks[SCRIPT_TASK_COUNT];  /* eight 0x80-byte task slots */
+    short *dataTable;                     /* +0x400 */
     int registers[SCRIPT_REGISTER_COUNT]; /* +0x404, register selectors 0..15 */
-    short dataIndex; /* +0x444: scCreateScript's mapper result */
-    short eventValue; /* +0x446: returned by scREVEScript */
-    short activeTasks; /* +0x448: number of active task slots */
-    short event; /* +0x44A: event number matched by scCreateScript */
+    short dataIndex;                      /* +0x444: scCreateScript's mapper result */
+    short eventValue;                     /* +0x446: returned by scREVEScript */
+    short activeTasks;                    /* +0x448: number of active task slots */
+    short event;                          /* +0x44A: event number matched by scCreateScript */
     unsigned char unmodeled_44C[4];
 };
 

@@ -14,14 +14,12 @@ const char playFrameFormat[24] = "FRAME %6d (%6d, %6d)\n";
 
 Play playControl;
 
-Play *PLAY_getCurrent(void)
-{
+Play *PLAY_getCurrent(void) {
     return &playControl;
 }
 
 /* Resets `play` to its defaults: no camera, the default end time and frame step, and empty observers. */
-void PLAY_setupDefault(Play *play)
-{
+void PLAY_setupDefault(Play *play) {
     int i;
 
     play->cameraIndex = -1;
@@ -44,8 +42,7 @@ void PLAY_setupDefault(Play *play)
  * deactivated except the selected one, whose mode is set. With a source, the
  * start and end times are taken from its first and last frames.
  */
-void PLAY_setup(Play *play)
-{
+void PLAY_setup(Play *play) {
     StudioCamera *studio_camera;
     TCamera *camera;
     float end_time;
@@ -77,8 +74,7 @@ void PLAY_setup(Play *play)
     }
 }
 
-void PLAY_setTimeChart(Play *play, void *timeChart)
-{
+void PLAY_setTimeChart(Play *play, void *timeChart) {
     play->timeChart = timeChart;
 }
 
@@ -86,9 +82,7 @@ void PLAY_setTimeChart(Play *play, void *timeChart)
  * Stores an observer (argument, method, key index and chart index) in the first
  * free observer slot. Does nothing when every slot is in use.
  */
-void PLAY_setObserver(Play *play, int chart_index, int key_index,
-                      SceneObject argument, JavaMethod *method)
-{
+void PLAY_setObserver(Play *play, int chart_index, int key_index, SceneObject argument, JavaMethod *method) {
     PlayObserver *observer;
     int i;
 
@@ -109,9 +103,7 @@ void PLAY_setObserver(Play *play, int chart_index, int key_index,
 }
 
 /* Empty. */
-void PLAY_loadCamera(void)
-{
-}
+void PLAY_loadCamera(void) {}
 
 /*
  * Advances the current play while it is enabled: moves the camera along its
@@ -119,8 +111,7 @@ void PLAY_loadCamera(void)
  * wraps or clamps the time at the ends, and calls the observers for each curve
  * that reports a key at the current time (curves of chart 1 always call).
  */
-void PLAY_ctrl(void)
-{
+void PLAY_ctrl(void) {
     Play *play;
     PlayPadData *pad_data;
     TCHParams *callback_params;
@@ -151,16 +142,15 @@ void PLAY_ctrl(void)
             if (camera->state != 2 && play->source != 0) {
                 if (play->source->formatTag == PLAY_SOURCE_FORMAT_MAC) {
                     FCV2_setStep(play->frameStep);
-                    TCAMERA_transMPack2(camera, play->source,
-                                        play->currentTime);
+                    TCAMERA_transMPack2(camera, play->source, play->currentTime);
                 } else {
-                    TCAMERA_transMPack(camera, play->source,
-                                       play->currentTime);
+                    TCAMERA_transMPack(camera, play->source, play->currentTime);
                 }
             }
         }
 
-        /* Manual time: the stick scrubs the time, and the frame readout is printed while it is pushed or the show-frame button is held. */
+        /* Manual time: the stick scrubs the time, and the frame readout is printed while it is pushed or the show-frame
+         * button is held. */
         if (play->flags & PLAY_FLAG_MANUAL_TIME) {
             frame_step = play->frameStep;
             if (pad_data->buttons.half_28 & PLAY_PAD_FAST) {
@@ -182,8 +172,7 @@ void PLAY_ctrl(void)
                 }
             }
 
-            if (stick.w > PLAY_STICK_THRESHOLD ||
-                (pad_data->buttons.half_28 & PLAY_PAD_SHOW_FRAME)) {
+            if (stick.w > PLAY_STICK_THRESHOLD || (pad_data->buttons.half_28 & PLAY_PAD_SHOW_FRAME)) {
                 debug_frame_step = PLAY_SECONDS_PER_FRAME;
                 current_frame = (int)(play->currentTime / debug_frame_step);
                 start_frame = (int)(play->startTime / debug_frame_step);
@@ -220,18 +209,15 @@ void PLAY_ctrl(void)
 
         /* Sample each observer's curves at the current time. */
         observer_frame_step = PLAY_SECONDS_PER_FRAME;
-        for (observer = play->observers, observer_index = 31;
-             observer_index >= 0; observer_index--, observer++) {
+        for (observer = play->observers, observer_index = 31; observer_index >= 0; observer_index--, observer++) {
             if (observer->argument != 0) {
                 callback_params = &play->callbackParams;
-                play->callbackParams.frame =
-                    (int)(play->currentTime / observer_frame_step);
+                play->callbackParams.frame = (int)(play->currentTime / observer_frame_step);
                 curve_index = 0;
                 curve_set = TCH_getInfo(play->timeChart, observer->keyIndex);
                 if (curve_set->count != 0) {
                     do {
-                        sampled_value = FCV2_getValueAndKey(
-                            &key, curve_set->curves[curve_index], play->currentTime);
+                        sampled_value = FCV2_getValueAndKey(&key, curve_set->curves[curve_index], play->currentTime);
                         callback_params->curveIndex = curve_index;
                         curve_index++;
                         callback_params->value = sampled_value;
@@ -246,8 +232,7 @@ void PLAY_ctrl(void)
 }
 
 /* Returns the play's callback parameter block, with its class reference set to xeno.util.TCHParams. */
-TCHParams *PLAY_getCallBackParams(Play *play)
-{
+TCHParams *PLAY_getCallBackParams(Play *play) {
     play->callbackParams.class_ref = classJava_xeno_util_TCHParams->classPointer;
     return &play->callbackParams;
 }
@@ -257,9 +242,7 @@ TCHParams *PLAY_getCallBackParams(Play *play)
  * value in `result`. Returns 1 at the first curve that reports a key (or at the
  * first curve when stop_after_first is 1), otherwise 0.
  */
-int PLAY_checkTCH(TCHParams *result, PlayTCHCurveSet *curve_set,
-                  int stop_after_first, float frame)
-{
+int PLAY_checkTCH(TCHParams *result, PlayTCHCurveSet *curve_set, int stop_after_first, float frame) {
     int curve_index;
     int key;
     float sampled_value;
@@ -267,9 +250,7 @@ int PLAY_checkTCH(TCHParams *result, PlayTCHCurveSet *curve_set,
     curve_index = 0;
     if (curve_set->count != 0) {
         do {
-            sampled_value = FCV2_getValueAndKey(&key,
-                                                 curve_set->curves[curve_index],
-                                                 frame);
+            sampled_value = FCV2_getValueAndKey(&key, curve_set->curves[curve_index], frame);
             result->curveIndex = curve_index;
             result->value = sampled_value;
 

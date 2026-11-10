@@ -26,7 +26,7 @@
 /* The enepc entries are the canonical EnemyWorkEntry (include/main/enemy_1.h).
  * Its spline walk parameter (+0x40) counts this many units per spline point:
  * Enemy_Route wraps it at (point count << 7) (0x002cc5d0). */
-#define ENEMY_SPLINE_UNITS_PER_POINT     0x80
+#define ENEMY_SPLINE_UNITS_PER_POINT 0x80
 
 /* The per-actor table Get_DefaultMotion below indexes by a motion number.
  * Its callers pass the actor pointer itself as the first argument: main/
@@ -44,8 +44,7 @@
  * (docs/style.md rule 2) instead of a member of Actor. */
 #define ACTOR_DEFAULT_MOTION_TABLE_OFFSET 0x130
 
-#define ACTOR_DEFAULT_MOTION_TABLE(actor) \
-    ((short *)((unsigned char *)(actor) + ACTOR_DEFAULT_MOTION_TABLE_OFFSET))
+#define ACTOR_DEFAULT_MOTION_TABLE(actor) ((short *)((unsigned char *)(actor) + ACTOR_DEFAULT_MOTION_TABLE_OFFSET))
 
 /* The actor's enepc slot number, set by ACT_create when it hands the record
  * out (see the Actor struct comment above). EnemySoundEnd reads it right
@@ -56,8 +55,7 @@
  * documented fallback. */
 #define ACTOR_NUMBER_OFFSET 0x80
 
-#define ACTOR_NUMBER(actor) \
-    (((unsigned char *)(actor))[ACTOR_NUMBER_OFFSET])
+#define ACTOR_NUMBER(actor) (((unsigned char *)(actor))[ACTOR_NUMBER_OFFSET])
 
 /* The actor's active sound-effect id, matched against RES_GetEnemySeBank's and
  * RES_GetEnemySeType's own EnemySeBank[].id table entries. EnemySoundEnd reads
@@ -68,8 +66,7 @@
  * docs/style.md rule 2's documented fallback. */
 #define ACTOR_SOUND_EFFECT_ID_OFFSET 0x86
 
-#define ACTOR_SOUND_EFFECT_ID(actor) \
-    ((short *)((unsigned char *)(actor) + ACTOR_SOUND_EFFECT_ID_OFFSET))
+#define ACTOR_SOUND_EFFECT_ID(actor) ((short *)((unsigned char *)(actor) + ACTOR_SOUND_EFFECT_ID_OFFSET))
 
 /* The actor's look-at countdown, in frames. Actor_LookAt_Init clears it to 0
  * (`sh $0,0x9EC($4)` at main:0x002d2d2c); Actor_LookAt treats a value below 2
@@ -81,8 +78,7 @@
  * docs/style.md rule 2's documented fallback. */
 #define ACTOR_LOOKAT_TIMER_OFFSET 0x9ec
 
-#define ACTOR_LOOKAT_TIMER(actor) \
-    ((short *)((unsigned char *)(actor) + ACTOR_LOOKAT_TIMER_OFFSET))
+#define ACTOR_LOOKAT_TIMER(actor) ((short *)((unsigned char *)(actor) + ACTOR_LOOKAT_TIMER_OFFSET))
 
 /* The actor's look-at target: another `actor` slot index, or -1 for none.
  * Actor_LookAt_Init sets it to -1 (`addiu $2,$0,-1` / `sh $2,0x9EE($4)` at
@@ -92,8 +88,7 @@
  * array's own 0xa70 stride to reach the target's record. */
 #define ACTOR_LOOKAT_TARGET_OFFSET 0x9ee
 
-#define ACTOR_LOOKAT_TARGET(actor) \
-    ((short *)((unsigned char *)(actor) + ACTOR_LOOKAT_TARGET_OFFSET))
+#define ACTOR_LOOKAT_TARGET(actor) ((short *)((unsigned char *)(actor) + ACTOR_LOOKAT_TARGET_OFFSET))
 
 struct Actor;
 

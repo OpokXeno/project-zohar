@@ -29,18 +29,17 @@
  *             access is evidenced in this TU.
  */
 typedef struct MGsPacket {
-    void *data;      /* +0x00 */
-    int capacity;    /* +0x04 */
-    void *current;   /* +0x08 */
-    int count;       /* +0x0C */
-    int auxCount;    /* +0x10 */
+    void *data;    /* +0x00 */
+    int capacity;  /* +0x04 */
+    void *current; /* +0x08 */
+    int count;     /* +0x0C */
+    int auxCount;  /* +0x10 */
 } MGsPacket;
 
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 extern void sceVif1PkAddCode(XglPacket *packet, unsigned int code);
 extern void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
-extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data,
-                                    int count);
+extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
 extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 /*
  * Pads the packet to a quadword boundary, closes the open DMA tag and
@@ -50,8 +49,7 @@ extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 extern void *sceVif1PkTerminate(XglPacket *packet);
 
 /* Sets up the packet on the caller's buffer, or on the scratchpad when address is 0. */
-void MGsGPInit(MGsPacket *packet, void *address, int size)
-{
+void MGsGPInit(MGsPacket *packet, void *address, int size) {
     void *base = (address != 0) ? address : (void *)SCRATCHPAD_BASE;
 
     packet->data = base;
@@ -62,8 +60,7 @@ void MGsGPInit(MGsPacket *packet, void *address, int size)
 }
 
 /* Sends the queued direct data to VIF1 as a flush and resets the packet if anything is queued. */
-void MGsGPTerm(MGsPacket *packet)
-{
+void MGsGPTerm(MGsPacket *packet) {
     if (packet->count != 0) {
         XglPacket *vif1Packet = xglPacketGetCurrent();
 

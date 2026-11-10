@@ -14,7 +14,8 @@ void SsdSetGroupOutputVolume(int volume, int unused, int group);
 void SsdReverbClear(void);
 void SsdReverbClearCallback(void);
 
-/* Sets the default output state: stereo, default SPU and CD volume, CD reverb, SPDIF mode and cleared mix bits on each core. */
+/* Sets the default output state: stereo, default SPU and CD volume, CD reverb, SPDIF mode and cleared mix bits on each
+ * core. */
 void SsdInitOutputControl(void) {
     int core;
     unsigned short parameter;
@@ -34,7 +35,8 @@ void SsdInitOutputControl(void) {
     }
 }
 
-/* Switches to the output mode (stereo or surround), then refreshes the reverb depths, voice volumes and core 1 output levels. */
+/* Switches to the output mode (stereo or surround), then refreshes the reverb depths, voice volumes and core 1 output
+ * levels. */
 void SsdSetOutputMode(int mode) {
     SsdSequence *sequence;
     int left;
@@ -137,7 +139,8 @@ int SsdSetReverbParameter(int mode, int depth, int delay, int feedback) {
     int core;
     int changed;
     SsdReverbState *reverb;
-    if (mode == SSD_REVERB_MODE_SKIP) return 0;
+    if (mode == SSD_REVERB_MODE_SKIP)
+        return 0;
     changed = 0;
     core = mode >> 8;
     mode &= 0xff;
@@ -152,7 +155,7 @@ int SsdSetReverbParameter(int mode, int depth, int delay, int feedback) {
     sceSdGetEffectAttr(core, &attributes);
     if (attributes.mode != mode || mode == SSD_REVERB_MODE_OFF) {
         changed = 1;
-        sceSdSetAddr(core | SD_A_EEA,reverb->work_end - 1);
+        sceSdSetAddr(core | SD_A_EEA, reverb->work_end - 1);
     }
     reverb->mode = mode;
     reverb->delay = delay;
@@ -171,7 +174,8 @@ int SsdSetReverbParameter(int mode, int depth, int delay, int feedback) {
         attributes.depth_right = reverb->volume.right;
     }
     sceSdSetEffectAttr(core, &attributes);
-    if (changed) sceSdClearEffectWorkArea(core, core, mode);
+    if (changed)
+        sceSdClearEffectWorkArea(core, core, mode);
     return changed;
 }
 

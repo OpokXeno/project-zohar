@@ -28,7 +28,6 @@
 
 extern float dptofp(double value);
 
-
 /* Declared here: the read-only strings defined between the functions below. */
 extern const char weaponDbAssertDbNotNil[];
 extern const char weaponDbSourcePath[];
@@ -51,76 +50,73 @@ extern const char weaponDbEnergyTypeKeyword[];
 extern const char weaponDbUnarmedTypeKeyword[];
 extern const char weaponDbUnknownKeywordFormat[];
 /* Declared here: the strings and tables of this TU's read-only data window. */
-extern const char weaponDbContinueKeyword[];  /* "cont" */
-extern const char weaponDbEndMarkerKeyword[];  /* "." */
-extern const char weaponDbNotLockKeyword[];  /* "notlock" */
-extern const char weaponDbFullMotionKeyword[];  /* "full-mot" */
-extern const char weaponDbFullMotionAttackErrorText[];  /* "'full-mot' cannot spec to AttackWeapon" */
-extern const char weaponDbFullMotionShieldErrorText[];  /* "'full-mot' cannot spec to ShieldWeapon" */
+extern const char weaponDbContinueKeyword[];             /* "cont" */
+extern const char weaponDbEndMarkerKeyword[];            /* "." */
+extern const char weaponDbNotLockKeyword[];              /* "notlock" */
+extern const char weaponDbFullMotionKeyword[];           /* "full-mot" */
+extern const char weaponDbFullMotionAttackErrorText[];   /* "'full-mot' cannot spec to AttackWeapon" */
+extern const char weaponDbFullMotionShieldErrorText[];   /* "'full-mot' cannot spec to ShieldWeapon" */
 extern const char weaponDbFullMotionUnarmedErrorText[];  /* "'full-mot' cannot spec to UnArmedWeapon" */
-extern const char weaponDbNotAdvanceKeyword[];  /* "not-adv" */
-extern const char weaponDbAdvanceKeyword[];  /* "adv" */
-extern const char weaponDbNoRobotMotionKeyword[];  /* "no-robmot" */
-extern const char weaponDbTargetSuffixKeyword[];  /* "target" */
-extern const char weaponDbNotPrefixKeyword[];  /* "not" */
-extern const char weaponDbAfterKeyword[];  /* "aft" */
-extern const char weaponDbWithKeyword[];  /* "wth" */
+extern const char weaponDbNotAdvanceKeyword[];           /* "not-adv" */
+extern const char weaponDbAdvanceKeyword[];              /* "adv" */
+extern const char weaponDbNoRobotMotionKeyword[];        /* "no-robmot" */
+extern const char weaponDbTargetSuffixKeyword[];         /* "target" */
+extern const char weaponDbNotPrefixKeyword[];            /* "not" */
+extern const char weaponDbAfterKeyword[];                /* "aft" */
+extern const char weaponDbWithKeyword[];                 /* "wth" */
 extern const char weaponDbUnknownTargetKeywordFormat[];  /* "unknown keyword '%s-target'..." */
-extern const char weaponDbContinueErrorFormat[];  /* "'%s' is error in 'cont'" */
-extern const char weaponDbNumKeyword[];  /* "num" */
-extern const char weaponDbEnergyKeyword[];  /* "energy" */
-extern const char weaponDbHardnessKeyword[];  /* "hardness" */
-extern const char weaponDbInfiniteKeyword[];  /* "inf" */
-extern const char weaponDbLockRangeKeyword[];  /* "lock-range" */
-extern const char weaponDbIgnoredLockRangeText[];  /* "ignored 'lock-range'" */
-extern const char weaponDbLockKeyword[];  /* "lock" */
-extern const char weaponDbShotKeyword[];  /* "shot" */
-extern const char weaponDbUnknownShotFormat[];  /* "unknown shot '%s'" */
-extern const char weaponDbMotionKeyword[];  /* "mot" */
-extern const char weaponDbMotionAllKeyword[];  /* "mot-all" */
-extern const char weaponDbAssertOpenParen[];  /* "szStr[0] == '('" */
-extern const char weaponDbDefaultKeyword[];  /* "def" */
-extern const char weaponDbSelfMotionKeyword[];  /* "selfmot" */
-extern const char weaponDbSelfMotionAllKeyword[];  /* "selfmot-all" */
-extern const char weaponDbBaseMotionKeyword[];  /* "basemot" */
-extern const char weaponDbBaseMotionAllKeyword[];  /* "basemot-all" */
-extern const char weaponDbModelKeyword[];  /* "model" */
-extern const short weaponDbRobotModelDirectory[]; /* "data\weapon\robo\" */
-extern const char weaponDbModelAllKeyword[];  /* "modelall" */
-extern const char weaponDbUseKeyword[];  /* "use" */
-extern const char weaponDbUnknownCharNameFormat[];  /* "unknown char name '%s'" */
-extern const char weaponDbEquipKeyword[];  /* "equip" */
-extern const char weaponDbOccupyKeyword[];  /* "occupy" */
-extern const char weaponDbFakeKeyword[];  /* "fake" */
-extern const char weaponDbMassKeyword[];  /* "mass" */
-extern const char weaponDbWeightKeyword[];  /* "weight" */
-extern const char weaponDbNameKeyword[];  /* "name" */
-extern const char weaponDbVerticalDirectionKeyword[];  /* "v-dir" */
+extern const char weaponDbContinueErrorFormat[];         /* "'%s' is error in 'cont'" */
+extern const char weaponDbNumKeyword[];                  /* "num" */
+extern const char weaponDbEnergyKeyword[];               /* "energy" */
+extern const char weaponDbHardnessKeyword[];             /* "hardness" */
+extern const char weaponDbInfiniteKeyword[];             /* "inf" */
+extern const char weaponDbLockRangeKeyword[];            /* "lock-range" */
+extern const char weaponDbIgnoredLockRangeText[];        /* "ignored 'lock-range'" */
+extern const char weaponDbLockKeyword[];                 /* "lock" */
+extern const char weaponDbShotKeyword[];                 /* "shot" */
+extern const char weaponDbUnknownShotFormat[];           /* "unknown shot '%s'" */
+extern const char weaponDbMotionKeyword[];               /* "mot" */
+extern const char weaponDbMotionAllKeyword[];            /* "mot-all" */
+extern const char weaponDbAssertOpenParen[];             /* "szStr[0] == '('" */
+extern const char weaponDbDefaultKeyword[];              /* "def" */
+extern const char weaponDbSelfMotionKeyword[];           /* "selfmot" */
+extern const char weaponDbSelfMotionAllKeyword[];        /* "selfmot-all" */
+extern const char weaponDbBaseMotionKeyword[];           /* "basemot" */
+extern const char weaponDbBaseMotionAllKeyword[];        /* "basemot-all" */
+extern const char weaponDbModelKeyword[];                /* "model" */
+extern const short weaponDbRobotModelDirectory[];        /* "data\weapon\robo\" */
+extern const char weaponDbModelAllKeyword[];             /* "modelall" */
+extern const char weaponDbUseKeyword[];                  /* "use" */
+extern const char weaponDbUnknownCharNameFormat[];       /* "unknown char name '%s'" */
+extern const char weaponDbEquipKeyword[];                /* "equip" */
+extern const char weaponDbOccupyKeyword[];               /* "occupy" */
+extern const char weaponDbFakeKeyword[];                 /* "fake" */
+extern const char weaponDbMassKeyword[];                 /* "mass" */
+extern const char weaponDbWeightKeyword[];               /* "weight" */
+extern const char weaponDbNameKeyword[];                 /* "name" */
+extern const char weaponDbVerticalDirectionKeyword[];    /* "v-dir" */
 extern const char weaponDbHorizontalDirectionKeyword[];  /* "h-dir" */
-extern const char weaponDbHitSoundKeyword[];  /* "hitsnd" */
-extern const char weaponDbShotSoundKeyword[];  /* "shotsnd" */
-extern const char weaponDbBackgroundSoundKeyword[];  /* "bgsnd" */
-extern const char weaponDbLifeSoundKeyword[];  /* "lifesnd" */
-extern const char weaponDbVoiceHitSoundKeyword[];  /* "vhitsnd" */
-extern const char weaponDbVoiceShotSoundKeyword[];  /* "vshotsnd" */
-extern const char weaponDbVoiceBackgroundSoundKeyword[];  /* "vbgsnd" */
-extern const char weaponDbVoiceLifeSoundKeyword[];  /* "vlifesnd" */
-extern const char weaponDbFirstWeaponArmKeyword[];  /* "1wa" */
-extern const char weaponDbSecondWeaponArmKeyword[];  /* "2wa" */
-extern const char weaponDbThirdWeaponArmKeyword[];  /* "3wa" */
-extern const char weaponDbDefaultArmKeyword[];  /* "default" */
-extern const char weaponDbShotPointKeyword[];  /* "shot-pnt" */
-extern const char weaponDbAssertShotPointCountInRange[];  /* "pEss->m_uShotPntNum <= RG_WEAPON_SHOTPNT_MAX" */
-extern const char weaponDbAssertDataIndexInRange[];  /* "0 <= uDatIdx && uDatIdx < 8" */
+extern const char weaponDbHitSoundKeyword[];             /* "hitsnd" */
+extern const char weaponDbShotSoundKeyword[];            /* "shotsnd" */
+extern const char weaponDbBackgroundSoundKeyword[];      /* "bgsnd" */
+extern const char weaponDbLifeSoundKeyword[];            /* "lifesnd" */
+extern const char weaponDbVoiceHitSoundKeyword[];        /* "vhitsnd" */
+extern const char weaponDbVoiceShotSoundKeyword[];       /* "vshotsnd" */
+extern const char weaponDbVoiceBackgroundSoundKeyword[]; /* "vbgsnd" */
+extern const char weaponDbVoiceLifeSoundKeyword[];       /* "vlifesnd" */
+extern const char weaponDbFirstWeaponArmKeyword[];       /* "1wa" */
+extern const char weaponDbSecondWeaponArmKeyword[];      /* "2wa" */
+extern const char weaponDbThirdWeaponArmKeyword[];       /* "3wa" */
+extern const char weaponDbDefaultArmKeyword[];           /* "default" */
+extern const char weaponDbShotPointKeyword[];            /* "shot-pnt" */
+extern const char weaponDbAssertShotPointCountInRange[]; /* "pEss->m_uShotPntNum <= RG_WEAPON_SHOTPNT_MAX" */
+extern const char weaponDbAssertDataIndexInRange[];      /* "0 <= uDatIdx && uDatIdx < 8" */
 static int s_aeJntTbl_0[8];
-
 
 static void _EntryTemporaries(RgSimpleDB *database);
 static int _ReadCommon(void *pEss, RgReadText *pReader, char *pszToken);
 
-static void _EntryTemporaries(RgSimpleDB *database) {
-
-}
+static void _EntryTemporaries(RgSimpleDB *database) {}
 
 /*
  * Copies at most nSize bytes from pszSrc into pszDest, then always writes a
@@ -128,20 +124,17 @@ static void _EntryTemporaries(RgSimpleDB *database) {
  * the destination is terminated even when the source is not, unlike a plain
  * memcpy.
  */
-static void _copy_str_n(char *pszDest, const char *pszSrc, u32 nSize)
-{
+static void _copy_str_n(char *pszDest, const char *pszSrc, u32 nSize) {
     memcpy(pszDest, pszSrc, nSize);
     pszDest[nSize - 1] = 0;
 }
 
-static void _WrapperDestruct(void *database)
-{
+static void _WrapperDestruct(void *database) {
     DisposeRgSimpleDB(database);
 }
 
 /* Returns the weapon database singleton, creating and registering it on first use. */
-RgSimpleDB *InstanceOfRgWeaponDB(void)
-{
+RgSimpleDB *InstanceOfRgWeaponDB(void) {
     RgSimpleDB *database = RgSingletonIDGet(2);
 
     if (database == 0) {
@@ -170,8 +163,7 @@ const char weaponDbBadEquipMaskFormat[] = "'%s' is not '???-??-???'";
 
 const char weaponDbBadEquipMaskLayoutFormat[] = "'%s' is not '???-??-???' format";
 
-void RgWeaponDBClear(RgSimpleDB *pDB)
-{
+void RgWeaponDBClear(RgSimpleDB *pDB) {
     if (pDB == 0) {
         assert_prog(weaponDbAssertDbNotNil, weaponDbSourcePath, 85);
     }
@@ -180,8 +172,7 @@ void RgWeaponDBClear(RgSimpleDB *pDB)
 }
 
 /* Returns the essence stored under pszName, or 0 when the name is empty or unknown. */
-void *RgWeaponDBGetEssence(RgSimpleDB *pDB, const char *pszName)
-{
+void *RgWeaponDBGetEssence(RgSimpleDB *pDB, const char *pszName) {
     int nDataID;
 
     if ((pszName == 0) || (strlen(pszName) == 0)) {
@@ -194,16 +185,14 @@ void *RgWeaponDBGetEssence(RgSimpleDB *pDB, const char *pszName)
     return 0;
 }
 
-int RgWeaponDBGetSize(RgSimpleDB *pDB)
-{
+int RgWeaponDBGetSize(RgSimpleDB *pDB) {
     if (pDB == 0) {
         assert_prog(weaponDbAssertDbNotNil, weaponDbSourcePath, 113);
     }
     return RgSimpleDBSize(pDB);
 }
 
-void *RgWeaponDBGetIndex(RgSimpleDB *pDB, int nDataID)
-{
+void *RgWeaponDBGetIndex(RgSimpleDB *pDB, int nDataID) {
     if (pDB == 0) {
         assert_prog(weaponDbAssertDbNotNil, weaponDbSourcePath, 121);
     }
@@ -211,8 +200,7 @@ void *RgWeaponDBGetIndex(RgSimpleDB *pDB, int nDataID)
 }
 
 /* Reads a left, right or back equip type. An unknown name raises an error and gives -1. */
-static int _ReadEquipType(RgReadText *pReader)
-{
+static int _ReadEquipType(RgReadText *pReader) {
     char szToken[0x80];
     int result;
 
@@ -236,8 +224,7 @@ static int _ReadEquipType(RgReadText *pReader)
  * Maps an equip mark character: 'o' gives 1, 'm' gives 2 and 'x' gives 0. Any other
  * character raises an error and gives 0.
  */
-static int _IsOnChar(char marker)
-{
+static int _IsOnChar(char marker) {
     if (marker == 'o') {
         return 1;
     }
@@ -255,8 +242,7 @@ static int _IsOnChar(char marker)
  * Reads a 10-character equip mark string in the form ???-??-??? into a bit mask and
  * returns the index of its 'm' mark, or -1 when there is none.
  */
-static int _ReadEquipBitMask(RgReadText *pReader, unsigned int *pMask)
-{
+static int _ReadEquipBitMask(RgReadText *pReader, unsigned int *pMask) {
     char szToken[0x80];
     unsigned int mask;
     int equipmentType = -1;
@@ -273,23 +259,39 @@ static int _ReadEquipBitMask(RgReadText *pReader, unsigned int *pMask)
     }
 
     mask = 0;
-    if (_IsOnChar(szToken[0]) != 0) mask |= 0x01;
-    if (_IsOnChar(szToken[1]) != 0) mask |= 0x02;
-    if (_IsOnChar(szToken[2]) != 0) mask |= 0x04;
-    if (_IsOnChar(szToken[9]) != 0) mask |= 0x08;
-    if (_IsOnChar(szToken[8]) != 0) mask |= 0x10;
-    if (_IsOnChar(szToken[7]) != 0) mask |= 0x20;
-    if (_IsOnChar(szToken[4]) != 0) mask |= 0x40;
-    if (_IsOnChar(szToken[5]) != 0) mask |= 0x80;
+    if (_IsOnChar(szToken[0]) != 0)
+        mask |= 0x01;
+    if (_IsOnChar(szToken[1]) != 0)
+        mask |= 0x02;
+    if (_IsOnChar(szToken[2]) != 0)
+        mask |= 0x04;
+    if (_IsOnChar(szToken[9]) != 0)
+        mask |= 0x08;
+    if (_IsOnChar(szToken[8]) != 0)
+        mask |= 0x10;
+    if (_IsOnChar(szToken[7]) != 0)
+        mask |= 0x20;
+    if (_IsOnChar(szToken[4]) != 0)
+        mask |= 0x40;
+    if (_IsOnChar(szToken[5]) != 0)
+        mask |= 0x80;
 
-    if (_IsOnChar(szToken[0]) == 2) equipmentType = 0;
-    if (_IsOnChar(szToken[1]) == 2) equipmentType = 1;
-    if (_IsOnChar(szToken[2]) == 2) equipmentType = 2;
-    if (_IsOnChar(szToken[9]) == 2) equipmentType = 3;
-    if (_IsOnChar(szToken[8]) == 2) equipmentType = 4;
-    if (_IsOnChar(szToken[7]) == 2) equipmentType = 5;
-    if (_IsOnChar(szToken[4]) == 2) equipmentType = 6;
-    if (_IsOnChar(szToken[5]) == 2) equipmentType = 7;
+    if (_IsOnChar(szToken[0]) == 2)
+        equipmentType = 0;
+    if (_IsOnChar(szToken[1]) == 2)
+        equipmentType = 1;
+    if (_IsOnChar(szToken[2]) == 2)
+        equipmentType = 2;
+    if (_IsOnChar(szToken[9]) == 2)
+        equipmentType = 3;
+    if (_IsOnChar(szToken[8]) == 2)
+        equipmentType = 4;
+    if (_IsOnChar(szToken[7]) == 2)
+        equipmentType = 5;
+    if (_IsOnChar(szToken[4]) == 2)
+        equipmentType = 6;
+    if (_IsOnChar(szToken[5]) == 2)
+        equipmentType = 7;
 
     if (equipmentType != -1) {
         mask |= 1u << equipmentType;
@@ -299,9 +301,7 @@ static int _ReadEquipBitMask(RgReadText *pReader, unsigned int *pMask)
 }
 
 /* Sets the three motion IDs of every character in motionTable. */
-static void _SetAllCharMotion(int motionTable[][RG_EQUIP_TYPE_NUM], int motion0, int motion1,
-                               int motion2)
-{
+static void _SetAllCharMotion(int motionTable[][RG_EQUIP_TYPE_NUM], int motion0, int motion1, int motion2) {
     unsigned int i;
 
     for (i = 0; i < RG_ACTOR_CHAR_ROBNUM; i++) {
@@ -311,8 +311,7 @@ static void _SetAllCharMotion(int motionTable[][RG_EQUIP_TYPE_NUM], int motion0,
     }
 }
 
-static inline int _Clamp(int value, int low, int high)
-{
+static inline int _Clamp(int value, int low, int high) {
     if (value < low) {
         return low;
     }
@@ -323,8 +322,7 @@ static inline int _Clamp(int value, int low, int high)
  * Applies a keyword shared by all weapon kinds to pWeapon, reading its arguments from
  * pReader. Returns 1 when the keyword was handled and 0 otherwise.
  */
-static int _ReadCommon(void *pEss, RgReadText *pReader, char *pszToken)
-{
+static int _ReadCommon(void *pEss, RgReadText *pReader, char *pszToken) {
     RgWeaponEssence *pWeapon;
     char szToken[0x80];
     char szName[0x40];
@@ -354,7 +352,8 @@ static int _ReadCommon(void *pEss, RgReadText *pReader, char *pszToken)
                 } else if ((pWeapon->controlFlags & RG_WEAPON_CONTROL_KIND_MASK) == RG_WEAPON_CONTROL_KIND_UNARMED) {
                     RgError(weaponDbFullMotionUnarmedErrorText, weaponDbSourcePath, 228);
                 } else {
-                    pWeapon->controlFlags = (pWeapon->controlFlags & ~RG_WEAPON_CONTROL_KIND_MASK) | RG_WEAPON_CONTROL_KIND_FULL_MOT;
+                    pWeapon->controlFlags =
+                        (pWeapon->controlFlags & ~RG_WEAPON_CONTROL_KIND_MASK) | RG_WEAPON_CONTROL_KIND_FULL_MOT;
                 }
             } else if (strcasecmp(szToken, weaponDbNotAdvanceKeyword) == 0) {
                 pWeapon->controlFlags &= ~RG_WEAPON_CONTROL_ADV;
@@ -771,16 +770,14 @@ const char weaponDbBusyKeyword[] = "busy";
  * Allocates a shot-type essence and reads its keywords, including busy time, until the
  * input ends or an unknown keyword is reached.
  */
-static RgWeaponShotEssence *_ReadShotType(RgReadText *pReader)
-{
+static RgWeaponShotEssence *_ReadShotType(RgReadText *pReader) {
     char szToken[0x80];
     RgWeaponShotEssence *pEss;
 
     if (pReader == 0) {
         assert_prog(weaponDbAssertReaderNotNil, weaponDbSourcePath, 0x238);
     }
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponShotEssence),
-                       weaponDbSourcePath, 0x23A);
+    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponShotEssence), weaponDbSourcePath, 0x23A);
     InitRgWeaponShotEssence(pEss);
     for (;;) {
         if (RgReadTextIsEOF(pReader) == 0) {
@@ -810,16 +807,14 @@ const char weaponDbHitEffectKeyword[] = "hiteff";
  * Allocates an attack-type essence and reads its keywords, including damage and hit
  * effect, until the input ends or an unknown keyword is reached.
  */
-static RgWeaponAttackEssence *_ReadAttackType(RgReadText *pReader)
-{
+static RgWeaponAttackEssence *_ReadAttackType(RgReadText *pReader) {
     char szToken[0x80];
     RgWeaponAttackEssence *pEss;
 
     if (pReader == 0) {
         assert_prog(weaponDbAssertReaderNotNil, weaponDbSourcePath, 0x252);
     }
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponAttackEssence),
-                       weaponDbSourcePath, 0x254);
+    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponAttackEssence), weaponDbSourcePath, 0x254);
     InitRgWeaponAttackEssence(pEss);
     while (RgReadTextIsEOF(pReader) == 0) {
         RgReadTextGetString(pReader, szToken);
@@ -845,16 +840,14 @@ static RgWeaponAttackEssence *_ReadAttackType(RgReadText *pReader)
  * Allocates an unarmed-type essence and reads its keywords, including damage and hit
  * effect, until the input ends or an unknown keyword is reached.
  */
-static RgWeaponUnArmedEssence *_ReadUnArmedType(RgReadText *pReader)
-{
+static RgWeaponUnArmedEssence *_ReadUnArmedType(RgReadText *pReader) {
     char szToken[0x80];
     RgWeaponUnArmedEssence *pEss;
 
     if (pReader == 0) {
         assert_prog(weaponDbAssertReaderNotNil, weaponDbSourcePath, 0x26F);
     }
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponUnArmedEssence),
-                       weaponDbSourcePath, 0x271);
+    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponUnArmedEssence), weaponDbSourcePath, 0x271);
     InitRgWeaponUnArmedEssence(pEss);
     while (RgReadTextIsEOF(pReader) == 0) {
         RgReadTextGetString(pReader, szToken);
@@ -880,8 +873,7 @@ static RgWeaponUnArmedEssence *_ReadUnArmedType(RgReadText *pReader)
  * Allocates a shield-type essence and reads its keywords until the input ends or an
  * unknown keyword is reached.
  */
-static RgWeaponShieldEssence *_ReadShieldType(RgReadText *pReader)
-{
+static RgWeaponShieldEssence *_ReadShieldType(RgReadText *pReader) {
     char szToken[0x80];
     RgWeaponShieldEssence *pEss;
 
@@ -909,16 +901,14 @@ static RgWeaponShieldEssence *_ReadShieldType(RgReadText *pReader)
  * Allocates an energy-type essence and reads its keywords, including shot energy and
  * temperature limits, until the input ends or an unknown keyword is reached.
  */
-static RgWeaponEnergyEssence *_ReadEnergyType(RgReadText *pReader)
-{
+static RgWeaponEnergyEssence *_ReadEnergyType(RgReadText *pReader) {
     char szToken[0x80];
     RgWeaponEnergyEssence *pEss;
 
     if (pReader == 0) {
         assert_prog(weaponDbAssertReaderNotNil, weaponDbSourcePath, 676);
     }
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponEnergyEssence),
-                       weaponDbSourcePath, 678);
+    pEss = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgWeaponEnergyEssence), weaponDbSourcePath, 678);
     InitRgWeaponEnergyEssence(pEss);
     while (RgReadTextIsEOF(pReader) == 0) {
         RgReadTextGetString(pReader, szToken);
@@ -968,8 +958,7 @@ const char weaponDbUnknownKeywordFormat[32] = "%s : unknown keyword : %s";
  * Reads the weapon data file pszDataBase and adds one essence per typed entry to pDB
  * under its name. An unknown keyword raises an error.
  */
-void RgWeaponDBRead(RgSimpleDB *pDB, const char *pszDataBase)
-{
+void RgWeaponDBRead(RgSimpleDB *pDB, const char *pszDataBase) {
     char szToken[0x100];
     RgReadText *pReader;
     RgWeaponEssence *pEntry;
@@ -1018,14 +1007,11 @@ void RgWeaponDBRead(RgSimpleDB *pDB, const char *pszDataBase)
     }
 }
 
-void RgWeaponDBDump(RgSimpleDB *pDB)
-{
+void RgWeaponDBDump(RgSimpleDB *pDB) {
     RgSimpleDBDump(pDB);
 }
 
-
-
-static int s_aeJntTbl_0[8] = { 8, 9, 10, 11, 12, 13, 14, 15 };
+static int s_aeJntTbl_0[8] = {8, 9, 10, 11, 12, 13, 14, 15};
 
 const char weaponDbContinueKeyword[8] = "cont";
 
@@ -1095,7 +1081,7 @@ const char weaponDbBaseMotionAllKeyword[16] = "basemot-all";
 
 const char weaponDbModelKeyword[8] = "model";
 
-const short weaponDbRobotModelDirectory[12] = { 24932, 24948, 30556, 24933, 28528, 23662, 28530, 28514, 92, 0, 0, 0 };
+const short weaponDbRobotModelDirectory[12] = {24932, 24948, 30556, 24933, 28528, 23662, 28530, 28514, 92, 0, 0, 0};
 
 const char weaponDbModelAllKeyword[16] = "modelall";
 

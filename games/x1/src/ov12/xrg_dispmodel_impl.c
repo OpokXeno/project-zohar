@@ -49,8 +49,7 @@ typedef struct XrgDispModelImpl {
 } XrgDispModelImpl;
 
 /* Draws the model texture and lex data, applying its transparency, fog and map clip settings. */
-static void _Disp(void *pObject, RgDrawStudio *pStudio)
-{
+static void _Disp(void *pObject, RgDrawStudio *pStudio) {
     RgDispModel *pDisp = pObject;
     XrgDispModelImpl *pImpl;
     RgFog *pFog;
@@ -94,8 +93,7 @@ static void _Disp(void *pObject, RgDrawStudio *pStudio)
         color.y = pFog->color[1];
         color.z = pFog->color[2];
         nmlModelSetFogCol(&color);
-        nmlModelSetFogDist(pFog->dist[0], pFog->dist[1], pFog->dist[2],
-                           pFog->dist[3]);
+        nmlModelSetFogDist(pFog->dist[0], pFog->dist[1], pFog->dist[2], pFog->dist[3]);
     }
 
     if (pDisp->mode & RG_DISP_MODEL_MODE_MAPCLIP) {
@@ -107,22 +105,18 @@ static void _Disp(void *pObject, RgDrawStudio *pStudio)
     nmlModelEntry(pImpl->pLexData);
 }
 
-static void _DispRgDispModelImpl(RgDispModel *pDisp)
-{
+static void _DispRgDispModelImpl(RgDispModel *pDisp) {
     RgDrawReq(InstanceOfRgDraw(), pDisp, &_Disp, 0, 0, -1);
 }
 
-static void _DestructRgDispModelImpl(RgDispModel *pDisp)
-{
+static void _DestructRgDispModelImpl(RgDispModel *pDisp) {
     if (pDisp == 0) {
         assert_prog(dispModelImplAssertDispNotNil, dispModelImplSourcePath, 119);
     }
 }
 
 /* Initializes the base model, sets its dispatch methods and stores the two link-data pointers. */
-static void _InitRgDispModelImpl(XrgDispModelImpl *pDisp, const char *pXtxData,
-                                 const char *pLexData)
-{
+static void _InitRgDispModelImpl(XrgDispModelImpl *pDisp, const char *pXtxData, const char *pLexData) {
     if (pDisp == 0) {
         assert_prog(dispModelImplAssertDispNotNil, dispModelImplSourcePath, 126);
     }
@@ -144,8 +138,7 @@ static void _InitRgDispModelImpl(XrgDispModelImpl *pDisp, const char *pXtxData,
  * Creates a dispmodel from the variant.lex and variant.xtx entries of archive,
  * falling back to any .xtx entry. Returns 0 when either entry is missing.
  */
-RgDispModel *CreateXrgDispModelImpl(void *archive, const char *variant)
-{
+RgDispModel *CreateXrgDispModelImpl(void *archive, const char *variant) {
     char szLexName[128];
     char szXtxName[128];
     RgLinkData linkData;
@@ -174,8 +167,6 @@ RgDispModel *CreateXrgDispModelImpl(void *archive, const char *variant)
     return (RgDispModel *)pDisp;
 }
 
+static RgVector aAmbVec[4] = {{0.0f}};
 
-
-static RgVector aAmbVec[4] = { { 0.0f } };
-
-static RgVector aAmbCol[4] = { { 0.0f } };
+static RgVector aAmbCol[4] = {{0.0f}};

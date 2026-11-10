@@ -5,7 +5,6 @@
 #include "ov12/assert_prog.h"
 #include "ov12/rg_actor_charid.h"
 
-
 static const char actorCharIdAssertNameNotNil[16] = "pszName != NIL";
 static const char actorCharIdSourcePath[32] = "../rg_actor_charid.euc.c";
 static const char actorCharIdNameVx01[8] = "vx01";

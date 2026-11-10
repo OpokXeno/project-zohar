@@ -2,10 +2,7 @@
 #include "pdb.h"
 #include "main/pdb.h"
 
-enum {
-    PDB_MAGIC = 0x30304C46,
-    PDB_VERSION_RELOCATED = 1
-};
+enum { PDB_MAGIC = 0x30304C46, PDB_VERSION_RELOCATED = 1 };
 
 static char *getStrIndex(const char *string, int length, int character);
 unsigned int strlen(const char *string);
@@ -17,8 +14,7 @@ int strncmp(const char *left, const char *right, unsigned int count);
  * groups when the magic does not match. The first call rebases the name and data offsets into
  * pointers and marks the header relocated.
  */
-void PDB_getEntry(int class_id, void **groups, int *group_count)
-{
+void PDB_getEntry(int class_id, void **groups, int *group_count) {
     PDBHeader *header;
     PDBGroup *group;
 
@@ -61,8 +57,7 @@ void PDB_getEntry(int class_id, void **groups, int *group_count)
  * Finds the file at path in the PDB at class_id. A path without a slash is looked up in the "."
  * directory. Returns the file's entry, or 0 when it is not found.
  */
-PDBEntryRecord *PDB_findFile(int class_id, char *path)
-{
+PDBEntryRecord *PDB_findFile(int class_id, char *path) {
     char directory[256];
     char filename[256];
     char *filename_buffer;
@@ -126,8 +121,7 @@ PDBEntryRecord *PDB_findFile(int class_id, char *path)
 }
 
 /* Returns a pointer to the last occurrence of character in the first length bytes of string, or 0. */
-static char *getStrIndex(const char *string, int length, int character)
-{
+static char *getStrIndex(const char *string, int length, int character) {
     while (--length >= 0) {
         long current = string[length];
 

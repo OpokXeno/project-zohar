@@ -14,7 +14,7 @@ typedef struct UnitInitData {
     short atkRange;
     short defRange;
     unsigned char unmodeled_14[0x1C - 0x14];
-    unsigned short flags;  /* +0x1C: bit 0x2000 is tested by dataSndStEdNumSub (ov01/tu013) */
+    unsigned short flags; /* +0x1C: bit 0x2000 is tested by dataSndStEdNumSub (ov01/tu013) */
     unsigned char unmodeled_1e[0x34 - 0x1E];
 } UnitInitData;
 
@@ -30,9 +30,9 @@ int dataDefWpnGet(BattleUnit *unit);
  * at +0x04 and +0x08.
  */
 typedef struct WepSpEntry {
-    int tecId;                       /* +0x00 */
-    int weaponId;                    /* +0x04: stored to the unit's weaponId[2] */
-    int unk8;                        /* +0x08: its low byte goes to CalcUnitParam +0x5C */
+    int tecId;    /* +0x00 */
+    int weaponId; /* +0x04: stored to the unit's weaponId[2] */
+    int unk8;     /* +0x08: its low byte goes to CalcUnitParam +0x5C */
 } WepSpEntry;
 
 #endif /* INCLUDE_OV01_DATA_UNIT_ORG_GET_H */

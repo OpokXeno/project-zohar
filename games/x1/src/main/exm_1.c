@@ -24,19 +24,19 @@
 #define EX_COLLISION_SPHERE_FLAG16 7 /* sphere active only with EX_HAIR_FLAG_KIND7_ONLY */
 
 /* Per-type flags (ExHairTypeSelection.flags / ExCollisionRequest.flags). */
-#define EX_HAIR_FLAG_ALT_SHAPES 0x1  /* collide against kind-4 shapes only; also bends the chain */
+#define EX_HAIR_FLAG_ALT_SHAPES 0x1 /* collide against kind-4 shapes only; also bends the chain */
 #define EX_HAIR_FLAG_KIND5 0x2
-#define EX_HAIR_FLAG_KIND6_ONLY 0x8  /* only kind-6 shapes collide */
-#define EX_HAIR_FLAG_KIND7_ONLY 0x10 /* only kind-7 shapes collide */
-#define EX_HAIR_FLAG_COAT_WIDTH 0x20 /* AdjustJrCoatWidth on every joint */
+#define EX_HAIR_FLAG_KIND6_ONLY 0x8      /* only kind-6 shapes collide */
+#define EX_HAIR_FLAG_KIND7_ONLY 0x10     /* only kind-7 shapes collide */
+#define EX_HAIR_FLAG_COAT_WIDTH 0x20     /* AdjustJrCoatWidth on every joint */
 #define EX_HAIR_FLAG_SKIRT_SPLIT_A 0x80  /* skirt checked in two halves, joints 16/29 */
 #define EX_HAIR_FLAG_SKIRT_SPLIT_B 0x100 /* skirt checked in two halves from the rear basis */
-#define EX_HAIR_FLAG_SKIRT 0x400     /* skirt collision instead of primitive tables */
-#define EX_SKIRT_FLAG_ANGLE_180 0x800 /* profile angle selectors: 180 deg alone, */
-#define EX_SKIRT_FLAG_ANGLE_90 0x1000 /* 90 deg alone, 270 deg alone, 0 deg alone, */
-#define EX_SKIRT_FLAG_ANGLE_270 0x2000 /* with a pair giving the diagonal between */
+#define EX_HAIR_FLAG_SKIRT 0x400         /* skirt collision instead of primitive tables */
+#define EX_SKIRT_FLAG_ANGLE_180 0x800    /* profile angle selectors: 180 deg alone, */
+#define EX_SKIRT_FLAG_ANGLE_90 0x1000    /* 90 deg alone, 270 deg alone, 0 deg alone, */
+#define EX_SKIRT_FLAG_ANGLE_270 0x2000   /* with a pair giving the diagonal between */
 #define EX_SKIRT_FLAG_ANGLE_0 0x4000
-#define EX_SKIRT_FLAG_LONG 0x8000    /* two more sections (joints 54..72) */
+#define EX_SKIRT_FLAG_LONG 0x8000        /* two more sections (joints 54..72) */
 #define EX_SKIRT_FLAG_HEM_LIFT_A 0x10000 /* keep the hem above the leg ends (sections 0 and 6) */
 #define EX_SKIRT_FLAG_HEM_LIFT_B 0x20000 /* same for section 1 */
 
@@ -63,48 +63,37 @@
 
 #define EX_START_JOINT_DEFAULT 74 /* startjnt value unless a joint name overrides it */
 
-#define EXM_SET_JOINT_POSITION(joint, pos)    do {         (joint)->elements[12] = (pos)[0];         (joint)->elements[13] = (pos)[1];         (joint)->elements[14] = (pos)[2];     } while (0)
-
+#define EXM_SET_JOINT_POSITION(joint, pos)                                                                             \
+    do {                                                                                                               \
+        (joint)->elements[12] = (pos)[0];                                                                              \
+        (joint)->elements[13] = (pos)[1];                                                                              \
+        (joint)->elements[14] = (pos)[2];                                                                              \
+    } while (0)
 
 typedef float ExMatrixRow[4];
 
 float atan2f(float y, float x);
 
-static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
-                                   float referencePosition[4], u32 flags);
+static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], float referencePosition[4], u32 flags);
 
 static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joint_position);
 
 /* Palette records are 0x150-byte tables; only their base addresses are used here. */
 static u32 kosmoscol[84] = {
-    [0] = 0x00010030, [4] = 0x3CCCCCCD, [5] = 0xBD8F5C29,
-    [7] = 0x3E000000, [12] = 0x00050030, [16] = 0xBD0F5C29,
-    [17] = 0xBDCCCCCD, [19] = 0x3E051EB8, [24] = 0x00020033,
-    [31] = 0x3DB851EC, [32] = 0x3DCCCCCD, [35] = 0x3D8F5C29,
-    [36] = 0x0002003F, [43] = 0x3DB851EC, [44] = 0x3DCCCCCD,
-    [47] = 0x3D8F5C29, [48] = 0x00040027, [52] = 0x3DCCCCCD,
-    [53] = 0x3EE66666, [55] = 0x3F0CCCCD, [60] = 0x0004000D,
-    [64] = 0x3DCCCCCD, [65] = 0xBEBD70A4, [67] = 0x3F000000
-};
+    [0] = 0x00010030,  [4] = 0x3CCCCCCD,  [5] = 0xBD8F5C29,  [7] = 0x3E000000,  [12] = 0x00050030, [16] = 0xBD0F5C29,
+    [17] = 0xBDCCCCCD, [19] = 0x3E051EB8, [24] = 0x00020033, [31] = 0x3DB851EC, [32] = 0x3DCCCCCD, [35] = 0x3D8F5C29,
+    [36] = 0x0002003F, [43] = 0x3DB851EC, [44] = 0x3DCCCCCD, [47] = 0x3D8F5C29, [48] = 0x00040027, [52] = 0x3DCCCCCD,
+    [53] = 0x3EE66666, [55] = 0x3F0CCCCD, [60] = 0x0004000D, [64] = 0x3DCCCCCD, [65] = 0xBEBD70A4, [67] = 0x3F000000};
 
 static u32 shelleycol[84] = {
-    [0] = 0x00010030, [4] = 0x3CF5C28F, [5] = 0xBDA3D70A,
-    [7] = 0x3DA3D70A, [12] = 0x00020033, [16] = 0xBCA3D70A,
-    [19] = 0x3DCCCCCD, [20] = 0x3DCCCCCD, [23] = 0x3D99999A,
-    [24] = 0x0002003F, [28] = 0xBCA3D70A, [31] = 0x3DCCCCCD,
-    [32] = 0x3DCCCCCD, [35] = 0x3D99999A, [36] = 0x00010027,
-    [40] = 0x3DCCCCCD, [41] = 0x3C23D70A, [42] = 0x3D4CCCCD,
-    [43] = 0x3DA3D70A, [48] = 0x00010027, [52] = 0x3DCCCCCD,
-    [53] = 0x3C23D70A, [54] = 0xBD4CCCCD, [55] = 0x3DA3D70A,
-    [60] = 0x00040027, [64] = 0x3DCCCCCD, [65] = 0x3F051EB8,
-    [67] = 0x3F266666
-};
+    [0] = 0x00010030,  [4] = 0x3CF5C28F,  [5] = 0xBDA3D70A,  [7] = 0x3DA3D70A,  [12] = 0x00020033, [16] = 0xBCA3D70A,
+    [19] = 0x3DCCCCCD, [20] = 0x3DCCCCCD, [23] = 0x3D99999A, [24] = 0x0002003F, [28] = 0xBCA3D70A, [31] = 0x3DCCCCCD,
+    [32] = 0x3DCCCCCD, [35] = 0x3D99999A, [36] = 0x00010027, [40] = 0x3DCCCCCD, [41] = 0x3C23D70A, [42] = 0x3D4CCCCD,
+    [43] = 0x3DA3D70A, [48] = 0x00010027, [52] = 0x3DCCCCCD, [53] = 0x3C23D70A, [54] = 0xBD4CCCCD, [55] = 0x3DA3D70A,
+    [60] = 0x00040027, [64] = 0x3DCCCCCD, [65] = 0x3F051EB8, [67] = 0x3F266666};
 
-static u32 humancol[36] = {
-    [0] = 0x00010030, [4] = 0x3C23D70A, [5] = 0xBD8F5C29,
-    [7] = 0x3DCCCCCD, [12] = 0x0004002A, [16] = 0x3D4CCCCD,
-    [17] = 0x3E19999A, [19] = 0x3E99999A
-};
+static u32 humancol[36] = {[0] = 0x00010030,  [4] = 0x3C23D70A,  [5] = 0xBD8F5C29,  [7] = 0x3DCCCCCD,
+                           [12] = 0x0004002A, [16] = 0x3D4CCCCD, [17] = 0x3E19999A, [19] = 0x3E99999A};
 
 static float skirtColliSize = 1.0f;
 
@@ -117,180 +106,419 @@ static float skirtColliFootRad = 0.05f;
 static int rootBorn = 0;
 
 static ExCollisionPrimitive shioncol[5] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.029999999329447746f, -0.10000000149011612f, 0.0f, 0.10999999940395355f } },
-    { .joint = 51, .kind = EX_COLLISION_CAPSULE, .start = { -0.05000000074505806f, 0.0099999997764825821f, 0.0099999997764825821f, 0.075000002980232239f }, .end = { 0.14000000059604645f, -0.0099999997764825821f, -0.0099999997764825821f, 0.059999998658895493f } },
-    { .joint = 45, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { 0.0f, 0.47999998927116394f, 0.0f, 0.60000002384185791f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG8, .start = { 0.0f, 0.25999999046325684f, 0.0f, 0.40000000596046448f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.029999999329447746f, -0.10000000149011612f, 0.0f, 0.10999999940395355f}},
+    {.joint = 51,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {-0.05000000074505806f, 0.0099999997764825821f, 0.0099999997764825821f, 0.075000002980232239f},
+     .end = {0.14000000059604645f, -0.0099999997764825821f, -0.0099999997764825821f, 0.059999998658895493f}},
+    {.joint = 45, .kind = EX_COLLISION_SPHERE_FLAG1, .start = {0.0f, 0.47999998927116394f, 0.0f, 0.60000002384185791f}},
+    {.joint = 42, .kind = EX_COLLISION_SPHERE_FLAG8, .start = {0.0f, 0.25999999046325684f, 0.0f, 0.40000000596046448f}},
+    {0}};
 
 static ExCollisionPrimitive chaoscol[2] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.0099999997764825821f, -0.090000003576278687f, 0.0f, 0.11500000208616257f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.0099999997764825821f, -0.090000003576278687f, 0.0f, 0.11500000208616257f}},
+    {0}};
 
 static ExCollisionPrimitive momocol[4] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f } },
-    { .joint = 51, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.090000003576278687f }, .end = { 0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f } },
-    { .joint = 63, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.090000003576278687f }, .end = { 0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+    {.joint = 51,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
+    {.joint = 63,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
+    {0}};
 
 static ExCollisionPrimitive momo1col[8] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f } },
-    { .joint = 51, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.090000003576278687f }, .end = { 0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f } },
-    { .joint = 63, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.090000003576278687f }, .end = { 0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f } },
-    { .joint = 16, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, -0.0f, 0.12999999523162842f }, .end = { 0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f } },
-    { .joint = 26, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.12999999523162842f }, .end = { 0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f } },
-    { .joint = 17, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, -0.0f, 0.10000000149011612f }, .end = { 0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f } },
-    { .joint = 27, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.10000000149011612f }, .end = { 0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+    {.joint = 51,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
+    {.joint = 63,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
+    {.joint = 16,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, -0.0f, 0.12999999523162842f},
+     .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
+    {.joint = 26,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.12999999523162842f},
+     .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
+    {.joint = 17,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, -0.0f, 0.10000000149011612f},
+     .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
+    {.joint = 27,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.10000000149011612f},
+     .end = {0.40000000596046448f, 0.0f, 0.0f, 0.12999999523162842f}},
+    {0}};
 
 static ExCollisionPrimitive momo4col[5] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f } },
-    { .joint = 51, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.090000003576278687f }, .end = { 0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f } },
-    { .joint = 63, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.090000003576278687f }, .end = { 0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f } },
-    { .joint = 39, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { 0.11999999731779099f, 0.40000000596046448f, 0.0f, 0.55000001192092896f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+    {.joint = 51,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
+    {.joint = 63,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.090000003576278687f},
+     .end = {0.10000000149011612f, 0.0f, 0.0f, 0.070000000298023224f}},
+    {.joint = 39,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {0.11999999731779099f, 0.40000000596046448f, 0.0f, 0.55000001192092896f}},
+    {0}};
 
 static ExCollisionPrimitive hyakucol[4] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f } },
-    { .joint = 51, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.079999998211860657f }, .end = { 0.05000000074505806f, 0.0f, 0.0f, 0.059999998658895493f } },
-    { .joint = 63, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.079999998211860657f }, .end = { 0.05000000074505806f, 0.0f, 0.0f, 0.059999998658895493f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+    {.joint = 51,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .end = {0.05000000074505806f, 0.0f, 0.0f, 0.059999998658895493f}},
+    {.joint = 63,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .end = {0.05000000074505806f, 0.0f, 0.0f, 0.059999998658895493f}},
+    {0}};
 
 static ExCollisionPrimitive shitancol[4] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.05000000074505806f, 0.0f, 0.070000000298023224f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { -0.10000000149011612f, 0.62999999523162842f, 0.0f, 0.80000001192092896f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE, .start = { 0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.30000001192092896f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.05000000074505806f, 0.0f, 0.070000000298023224f}},
+    {.joint = 42,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {-0.10000000149011612f, 0.62999999523162842f, 0.0f, 0.80000001192092896f}},
+    {.joint = 42,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.30000001192092896f}},
+    {0}};
 
 static ExCollisionPrimitive ellycol[5] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f } },
-    { .joint = 51, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.079999998211860657f }, .end = { 0.079999998211860657f, 0.0f, 0.0f, 0.059999998658895493f } },
-    { .joint = 63, .kind = EX_COLLISION_CAPSULE, .start = { 0.0f, 0.0f, 0.0f, 0.079999998211860657f }, .end = { 0.079999998211860657f, 0.0f, 0.0f, 0.059999998658895493f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { -0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f}},
+    {.joint = 51,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .end = {0.079999998211860657f, 0.0f, 0.0f, 0.059999998658895493f}},
+    {.joint = 63,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {0.0f, 0.0f, 0.0f, 0.079999998211860657f},
+     .end = {0.079999998211860657f, 0.0f, 0.0f, 0.059999998658895493f}},
+    {.joint = 42,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {-0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
+    {0}};
 
 static ExCollisionPrimitive tonnycol[4] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f } },
-    { .joint = 16, .kind = EX_COLLISION_CAPSULE, .start = { -0.10000000149011612f, 0.0f, -0.019999999552965164f, 0.15000000596046448f }, .end = { 0.40000000596046448f, 0.0f, 0.0f, 0.14000000059604645f } },
-    { .joint = 26, .kind = EX_COLLISION_CAPSULE, .start = { -0.10000000149011612f, 0.0f, 0.019999999552965164f, 0.15000000596046448f }, .end = { 0.40000000596046448f, 0.0f, 0.0f, 0.14000000059604645f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+    {.joint = 16,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {-0.10000000149011612f, 0.0f, -0.019999999552965164f, 0.15000000596046448f},
+     .end = {0.40000000596046448f, 0.0f, 0.0f, 0.14000000059604645f}},
+    {.joint = 26,
+     .kind = EX_COLLISION_CAPSULE,
+     .start = {-0.10000000149011612f, 0.0f, 0.019999999552965164f, 0.15000000596046448f},
+     .end = {0.40000000596046448f, 0.0f, 0.0f, 0.14000000059604645f}},
+    {0}};
 
 static ExCollisionPrimitive albeltcol[3] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.05000000074505806f, -0.079999998211860657f, 0.0f, 0.079999998211860657f } },
-    { .joint = 36, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { -0.05000000074505806f, 0.20000000298023224f, 0.0f, 0.40000000596046448f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.05000000074505806f, -0.079999998211860657f, 0.0f, 0.079999998211860657f}},
+    {.joint = 36,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {-0.05000000074505806f, 0.20000000298023224f, 0.0f, 0.40000000596046448f}},
+    {0}};
 
 static ExCollisionPrimitive kebincol[3] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.059999998658895493f, 0.0f, 0.10000000149011612f } },
-    { .joint = 48, .kind = EX_COLLISION_SPHERE_INSIDE, .start = { 0.041999999433755875f, -0.059999998658895493f, 0.0f, 0.10999999940395355f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.059999998658895493f, 0.0f, 0.10000000149011612f}},
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE_INSIDE,
+     .start = {0.041999999433755875f, -0.059999998658895493f, 0.0f, 0.10999999940395355f}},
+    {0}};
 
 static ExCollisionPrimitive kebinhcol[2] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.014999999664723873f, -0.070000000298023224f, 0.0f, 0.10000000149011612f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.014999999664723873f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+    {0}};
 
 static ExCollisionPrimitive shionchcol[3] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { -0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.0099999997764825821f, -0.079999998211860657f, 0.0f, 0.10000000149011612f}},
+    {.joint = 42,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {-0.079999998211860657f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
+    {0}};
 
 static ExCollisionPrimitive helmercol[3] = {
-    { .joint = 55, .kind = EX_COLLISION_SPHERE_FLAG8, .start = { 0.34999999403953552f, 0.0f, -0.2199999988079071f, 0.30000001192092896f } },
-    { .joint = 67, .kind = EX_COLLISION_SPHERE_FLAG16, .start = { 0.34999999403953552f, 0.0f, 0.2199999988079071f, 0.30000001192092896f } },
-    { 0 }
-};
+    {.joint = 55,
+     .kind = EX_COLLISION_SPHERE_FLAG8,
+     .start = {0.34999999403953552f, 0.0f, -0.2199999988079071f, 0.30000001192092896f}},
+    {.joint = 67,
+     .kind = EX_COLLISION_SPHERE_FLAG16,
+     .start = {0.34999999403953552f, 0.0f, 0.2199999988079071f, 0.30000001192092896f}},
+    {0}};
 
 static ExCollisionPrimitive allencol[2] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.029999999329447746f, -0.090000003576278687f, 0.0f, 0.090000003576278687f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.029999999329447746f, -0.090000003576278687f, 0.0f, 0.090000003576278687f}},
+    {0}};
 
 static ExCollisionPrimitive abelcol[3] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { 0.0f, 0.20000000298023224f, 0.0f, 0.30000001192092896f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+    {.joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = {0.0f, 0.20000000298023224f, 0.0f, 0.30000001192092896f}},
+    {0}};
 
 static ExCollisionPrimitive mamcol[4] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { 0.05000000074505806f, 0.15000000596046448f, 0.0f, 0.2800000011920929f } },
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG8, .start = { 0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.2800000011920929f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+    {.joint = 42,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {0.05000000074505806f, 0.15000000596046448f, 0.0f, 0.2800000011920929f}},
+    {.joint = 42,
+     .kind = EX_COLLISION_SPHERE_FLAG8,
+     .start = {0.05000000074505806f, -0.15000000596046448f, 0.0f, 0.2800000011920929f}},
+    {0}};
 
 static ExCollisionPrimitive gaignuncol[2] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE_FLAG8, .start = { 0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE_FLAG8,
+     .start = {0.0099999997764825821f, -0.070000000298023224f, 0.0f, 0.10000000149011612f}},
+    {0}};
 
 static ExCollisionPrimitive offcol[2] = {
-    { .joint = 42, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { 0.05000000074505806f, 0.18000000715255737f, 0.0f, 0.30000001192092896f } },
-    { 0 }
-};
+    {.joint = 42,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {0.05000000074505806f, 0.18000000715255737f, 0.0f, 0.30000001192092896f}},
+    {0}};
 
 static ExCollisionPrimitive miyukicol[3] = {
-    { .joint = 48, .kind = EX_COLLISION_SPHERE, .start = { 0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f } },
-    { .joint = 39, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { 0.11999999731779099f, 0.30000001192092896f, 0.0f, 0.40000000596046448f } },
-    { 0 }
-};
+    {.joint = 48,
+     .kind = EX_COLLISION_SPHERE,
+     .start = {0.039999999105930328f, -0.10000000149011612f, 0.0f, 0.090000003576278687f}},
+    {.joint = 39,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {0.11999999731779099f, 0.30000001192092896f, 0.0f, 0.40000000596046448f}},
+    {0}};
 
 static ExCollisionPrimitive robotcol[2] = {
-    { .joint = 39, .kind = EX_COLLISION_SPHERE_FLAG1, .start = { 0.079999998211860657f, -0.20000000298023224f, 0.0f, 0.40000000596046448f } },
-    { 0 }
-};
+    {.joint = 39,
+     .kind = EX_COLLISION_SPHERE_FLAG1,
+     .start = {0.079999998211860657f, -0.20000000298023224f, 0.0f, 0.40000000596046448f}},
+    {0}};
 
-static ExHairParameters hairpara[22] = { { .gravity = 0.019999999552965164f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.5f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 1.0f, 1.0f, 1.0f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 100.0f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.019999999552965164f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.5f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.029999999329447746f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.69999998807907104f, 0.69999998807907104f, 0.69999998807907104f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.60000002384185791f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.019999999552965164f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.30000001192092896f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0099999997764825821f, .length_response = 0.89999997615814209f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 1.0f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.69999998807907104f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0099999997764825821f, .length_response = 0.89999997615814209f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 1.0f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 1.2000000476837158f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0099999997764825821f, .length_response = 0.89999997615814209f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.5f, 0.5f, 0.5f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 2.0f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0f, .length_response = 0.80000001192092896f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.5f, 0.5f, 0.5f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 1.0f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.80000001192092896f, 0.80000001192092896f, 0.80000001192092896f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 1.7000000476837158f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.029999999329447746f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 2.0f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.05000000074505806f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.0f, 0.0f, 0.0f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.5f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.05000000074505806f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.20000000298023224f, 0.20000000298023224f, 0.20000000298023224f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.5f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.039999999105930328f, .length_response = 0.89999997615814209f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.69999998807907104f, 0.69999998807907104f, 0.69999998807907104f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.20000000298023224f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.05000000074505806f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.5f, 0.5f, 0.5f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.10000000149011612f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.5f, .length_response = 1.0f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 1.0f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0099999997764825821f, .length_response = 0.80000001192092896f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.20000000298023224f, 0.20000000298023224f, 0.20000000298023224f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 1.0f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0f, .length_response = 0.89999997615814209f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.30000001192092896f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.05000000074505806f, .length_response = 0.80000001192092896f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.75f, 0.75f, 0.75f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.5f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0f, .length_response = 0.80000001192092896f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.94999998807907104f, 0.94999998807907104f, 0.94999998807907104f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 2.0f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.05000000074505806f, .length_response = 0.10000000149011612f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.0f, 0.0f, 0.0f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.5f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .gravity = 0.0f, .length_response = 0.0099999997764825821f, .unmodeled_008 = { 0, 0, 0, 0, 0, 0, 0, 0 }, .response = { 0.0f, 0.0f, 0.0f }, .unmodeled_01c = { 0, 0, 0, 0 }, .chain_response = 0.5f, .unmodeled_024 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } } };
+static ExHairParameters hairpara[22] = {{.gravity = 0.019999999552965164f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.5f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {1.0f, 1.0f, 1.0f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 100.0f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.019999999552965164f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.5f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.029999999329447746f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.69999998807907104f, 0.69999998807907104f, 0.69999998807907104f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.60000002384185791f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.019999999552965164f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.30000001192092896f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0099999997764825821f,
+                                         .length_response = 0.89999997615814209f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 1.0f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.69999998807907104f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0099999997764825821f,
+                                         .length_response = 0.89999997615814209f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 1.0f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 1.2000000476837158f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0099999997764825821f,
+                                         .length_response = 0.89999997615814209f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.5f, 0.5f, 0.5f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 2.0f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0f,
+                                         .length_response = 0.80000001192092896f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.5f, 0.5f, 0.5f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 1.0f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.80000001192092896f, 0.80000001192092896f, 0.80000001192092896f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 1.7000000476837158f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.029999999329447746f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 2.0f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.05000000074505806f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.0f, 0.0f, 0.0f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.5f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.05000000074505806f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.20000000298023224f, 0.20000000298023224f, 0.20000000298023224f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.5f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.039999999105930328f,
+                                         .length_response = 0.89999997615814209f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.69999998807907104f, 0.69999998807907104f, 0.69999998807907104f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.20000000298023224f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.05000000074505806f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.5f, 0.5f, 0.5f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.10000000149011612f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.5f,
+                                         .length_response = 1.0f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 1.0f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0099999997764825821f,
+                                         .length_response = 0.80000001192092896f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.20000000298023224f, 0.20000000298023224f, 0.20000000298023224f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 1.0f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0f,
+                                         .length_response = 0.89999997615814209f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.89999997615814209f, 0.89999997615814209f, 0.89999997615814209f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.30000001192092896f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.05000000074505806f,
+                                         .length_response = 0.80000001192092896f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.75f, 0.75f, 0.75f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.5f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0f,
+                                         .length_response = 0.80000001192092896f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.94999998807907104f, 0.94999998807907104f, 0.94999998807907104f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 2.0f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.05000000074505806f,
+                                         .length_response = 0.10000000149011612f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.0f, 0.0f, 0.0f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.5f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+                                        {.gravity = 0.0f,
+                                         .length_response = 0.0099999997764825821f,
+                                         .unmodeled_008 = {0, 0, 0, 0, 0, 0, 0, 0},
+                                         .response = {0.0f, 0.0f, 0.0f},
+                                         .unmodeled_01c = {0, 0, 0, 0},
+                                         .chain_response = 0.5f,
+                                         .unmodeled_024 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
 
-static float JR_coatAdjust[3] = { 0.098499998450279236f, 0.12849999964237213f, 0.19850000739097595f };
+static float JR_coatAdjust[3] = {0.098499998450279236f, 0.12849999964237213f, 0.19850000739097595f};
 
 static float vel_0[4];
 
 static ExHairTypeSelection htypebuf[24];
 
-static inline Matrix *CopyExMatrix(float *destination, const float *source)
-{
+static inline Matrix *CopyExMatrix(float *destination, const float *source) {
     return __builtin_memcpy(destination, source, sizeof(Matrix));
 }
 
-static inline float *ExMatrixData(Matrix *matrix)
-{
+static inline float *ExMatrixData(Matrix *matrix) {
     return matrix->elements;
 }
 
-static inline ExMatrixRow *ExMatrixRows(Matrix *matrix)
-{
+static inline ExMatrixRow *ExMatrixRows(Matrix *matrix) {
     return matrix->rows;
 }
 
-static inline const ExMatrixRow *ExMatrixConstRows(const Matrix *matrix)
-{
+static inline const ExMatrixRow *ExMatrixConstRows(const Matrix *matrix) {
     return matrix->rows;
 }
 
-static inline Matrix *CopyExMatrixObject(Matrix *destination, const Matrix *source)
-{
+static inline Matrix *CopyExMatrixObject(Matrix *destination, const Matrix *source) {
     *destination = *source;
     return destination;
 }
 
 /* Applies the rotation part of matrix to a direction vector. */
-static inline Vector4 *TransformExDirection(const Matrix *matrix,
-                                        const Vector4 *source,
-                                        Vector4 *destination)
-{
+static inline Vector4 *TransformExDirection(const Matrix *matrix, const Vector4 *source, Vector4 *destination) {
     float x = source->x;
     float y = source->y;
     float z = source->z;
@@ -300,8 +528,7 @@ static inline Vector4 *TransformExDirection(const Matrix *matrix,
     return destination;
 }
 
-static inline Matrix *ExMotionMatrices(ExMotionJointWork *work)
-{
+static inline Matrix *ExMotionMatrices(ExMotionJointWork *work) {
     return (Matrix *)work->matrix_buffer;
 }
 
@@ -309,9 +536,7 @@ static inline Matrix *ExMotionMatrices(ExMotionJointWork *work)
  * Turns the joint's matrix to point along direction. The direction is first
  * transformed in place by the joint's current matrix.
  */
-static inline void OrientExMotionJoint(ExMotionJointWork *work, int index,
-                                      Vector4 *direction)
-{
+static inline void OrientExMotionJoint(ExMotionJointWork *work, int index, Vector4 *direction) {
     Matrix *current = ExMotionMatrices(work) + work->saved_index + index;
     Vector4 *transformed;
     float horizontalLength;
@@ -324,7 +549,8 @@ static inline void OrientExMotionJoint(ExMotionJointWork *work, int index,
 
     transformed = TransformExDirection(current, direction, direction);
     horizontalLength = __builtin_sqrtf(transformed->x * transformed->x + transformed->y * transformed->y);
-    length = __builtin_sqrtf(transformed->x * transformed->x + transformed->y * transformed->y + transformed->z * transformed->z);
+    length = __builtin_sqrtf(transformed->x * transformed->x + transformed->y * transformed->y +
+                             transformed->z * transformed->z);
     yawSin = -transformed->y / horizontalLength;
     yawCos = transformed->x / horizontalLength;
     pitchAngle = -atan2f(transformed->z / length, horizontalLength / length);
@@ -338,8 +564,7 @@ static inline void OrientExMotionJoint(ExMotionJointWork *work, int index,
  * Returns the last character of a joint name before its terminator or first
  * non-ASCII byte, or 0 when there is none.
  */
-static signed char GetLastWord(signed char *text)
-{
+static signed char GetLastWord(signed char *text) {
     int index;
 
     index = 0;
@@ -361,8 +586,7 @@ static signed char GetLastWord(signed char *text)
  * Sets the collision palette, skirt sizes and per-joint hair types for the
  * hair joint named by work->hair_joint_name. A null name leaves no palette.
  */
-void EXM_PresetHair(ExMotionJointWork *work)
-{
+void EXM_PresetHair(ExMotionJointWork *work) {
     int lastLetter = GetLastWord(work->hair_joint_name);
     signed char *name;
 
@@ -383,12 +607,10 @@ void EXM_PresetHair(ExMotionJointWork *work)
             case 'B':
                 collibuf[0] = albeltcol;
                 if (lastLetter == 'H') {
-                    htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags =
-                        htypebuf[3].flags = htypebuf[4].flags = htypebuf[5].flags =
-                        htypebuf[6].flags = EX_HAIR_FLAG_ALT_SHAPES;
-                    htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind =
-                        htypebuf[3].kind = htypebuf[4].kind = htypebuf[5].kind =
-                        htypebuf[6].kind = 18;
+                    htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags = htypebuf[3].flags = htypebuf[4].flags =
+                        htypebuf[5].flags = htypebuf[6].flags = EX_HAIR_FLAG_ALT_SHAPES;
+                    htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind = htypebuf[3].kind = htypebuf[4].kind =
+                        htypebuf[5].kind = htypebuf[6].kind = 18;
                     htypebuf[7].flags = 0;
                     htypebuf[7].kind = 6;
                     htypebuf[8].flags = htypebuf[9].flags = 0;
@@ -398,10 +620,9 @@ void EXM_PresetHair(ExMotionJointWork *work)
                     htypebuf[11].flags = htypebuf[12].flags = htypebuf[13].flags = 0;
                     htypebuf[11].kind = htypebuf[12].kind = htypebuf[13].kind = 8;
                 } else {
-                    htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags =
-                        htypebuf[3].flags = htypebuf[4].flags = EX_HAIR_FLAG_ALT_SHAPES;
-                    htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind =
-                        htypebuf[3].kind = htypebuf[4].kind = 18;
+                    htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags = htypebuf[3].flags = htypebuf[4].flags =
+                        EX_HAIR_FLAG_ALT_SHAPES;
+                    htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind = htypebuf[3].kind = htypebuf[4].kind = 18;
                 }
                 break;
             case 'L':
@@ -514,12 +735,9 @@ void EXM_PresetHair(ExMotionJointWork *work)
                 htypebuf[2].flags = EX_HAIR_SKIRT_0 | EX_HAIR_FLAG_SKIRT_SPLIT_A;
                 htypebuf[3].flags = EX_HAIR_SKIRT_45 | EX_HAIR_FLAG_SKIRT_SPLIT_A;
                 htypebuf[4].flags = EX_HAIR_SKIRT_315 | EX_HAIR_FLAG_SKIRT_SPLIT_A;
-                htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind =
-                    htypebuf[1].kind = htypebuf[0].kind = 13;
+                htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind = htypebuf[1].kind = htypebuf[0].kind = 13;
                 break;
-            case '3':
-                htypebuf[0].kind = EX_HAIR_TYPE_AUTO;
-                break;
+            case '3': htypebuf[0].kind = EX_HAIR_TYPE_AUTO; break;
             }
             break;
         }
@@ -529,18 +747,12 @@ void EXM_PresetHair(ExMotionJointWork *work)
         case 'H':
             collibuf[0] = chaoscol;
             if (lastLetter == 'H') {
-                htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags =
-                    htypebuf[3].flags = htypebuf[4].flags = 0;
-                htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind =
-                    htypebuf[3].kind = htypebuf[4].kind = 5;
-                htypebuf[5].flags = htypebuf[6].flags = htypebuf[7].flags =
-                    htypebuf[8].flags = htypebuf[9].flags = 0;
-                htypebuf[5].kind = htypebuf[6].kind = htypebuf[7].kind =
-                    htypebuf[8].kind = htypebuf[9].kind = 5;
-                htypebuf[10].flags = htypebuf[11].flags = htypebuf[12].flags =
-                    htypebuf[13].flags = 0;
-                htypebuf[10].kind = htypebuf[11].kind = htypebuf[12].kind =
-                    htypebuf[13].kind = 9;
+                htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags = htypebuf[3].flags = htypebuf[4].flags = 0;
+                htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind = htypebuf[3].kind = htypebuf[4].kind = 5;
+                htypebuf[5].flags = htypebuf[6].flags = htypebuf[7].flags = htypebuf[8].flags = htypebuf[9].flags = 0;
+                htypebuf[5].kind = htypebuf[6].kind = htypebuf[7].kind = htypebuf[8].kind = htypebuf[9].kind = 5;
+                htypebuf[10].flags = htypebuf[11].flags = htypebuf[12].flags = htypebuf[13].flags = 0;
+                htypebuf[10].kind = htypebuf[11].kind = htypebuf[12].kind = htypebuf[13].kind = 9;
             } else {
                 htypebuf[0].flags = htypebuf[1].flags = 0;
                 htypebuf[0].kind = htypebuf[1].kind = 6;
@@ -551,10 +763,8 @@ void EXM_PresetHair(ExMotionJointWork *work)
         case 'A':
             collibuf[0] = humancol;
             if (lastLetter == '1') {
-                htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags =
-                    htypebuf[3].flags = htypebuf[4].flags = 0;
-                htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind =
-                    htypebuf[3].kind = htypebuf[4].kind = 6;
+                htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags = htypebuf[3].flags = htypebuf[4].flags = 0;
+                htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind = htypebuf[3].kind = htypebuf[4].kind = 6;
                 htypebuf[5].flags = htypebuf[6].flags = 0;
                 htypebuf[5].kind = htypebuf[6].kind = 1;
             } else {
@@ -666,8 +876,8 @@ void EXM_PresetHair(ExMotionJointWork *work)
             htypebuf[3].flags = EX_HAIR_SKIRT_225 | EX_SKIRT_FLAG_HEM_LIFT_A;
             htypebuf[4].flags = EX_HAIR_SKIRT_90;
             htypebuf[5].flags = EX_HAIR_SKIRT_270;
-            htypebuf[5].kind = htypebuf[4].kind = htypebuf[3].kind =
-                htypebuf[2].kind = htypebuf[1].kind = htypebuf[0].kind = EX_HAIR_PARAM_SKIRT;
+            htypebuf[5].kind = htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind = htypebuf[1].kind =
+                htypebuf[0].kind = EX_HAIR_PARAM_SKIRT;
             htypebuf[6].flags = EX_SKIRT_FLAG_ANGLE_90 | EX_HAIR_FLAG_KIND6_ONLY;
             htypebuf[7].flags = EX_SKIRT_FLAG_ANGLE_270 | EX_HAIR_FLAG_KIND7_ONLY;
             htypebuf[7].kind = htypebuf[6].kind = 18;
@@ -710,8 +920,7 @@ void EXM_PresetHair(ExMotionJointWork *work)
             htypebuf[2].flags = EX_HAIR_SKIRT_270;
             htypebuf[3].flags = EX_HAIR_SKIRT_45 | EX_HAIR_FLAG_COAT_WIDTH;
             htypebuf[4].flags = EX_HAIR_SKIRT_315 | EX_HAIR_FLAG_COAT_WIDTH;
-            htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind =
-                    htypebuf[1].kind = htypebuf[0].kind = 13;
+            htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind = htypebuf[1].kind = htypebuf[0].kind = 13;
             htypebuf[5].flags = 0;
             htypebuf[5].kind = 11;
             break;
@@ -756,10 +965,10 @@ void EXM_PresetHair(ExMotionJointWork *work)
                 collibuf[0] = kebinhcol;
                 htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags = 0;
                 htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind = 6;
-                htypebuf[3].flags = htypebuf[4].flags = htypebuf[5].flags =
-                    htypebuf[6].flags = htypebuf[7].flags = htypebuf[8].flags = 0;
-                htypebuf[3].kind = htypebuf[4].kind = htypebuf[5].kind =
-                    htypebuf[6].kind = htypebuf[7].kind = htypebuf[8].kind = 6;
+                htypebuf[3].flags = htypebuf[4].flags = htypebuf[5].flags = htypebuf[6].flags = htypebuf[7].flags =
+                    htypebuf[8].flags = 0;
+                htypebuf[3].kind = htypebuf[4].kind = htypebuf[5].kind = htypebuf[6].kind = htypebuf[7].kind =
+                    htypebuf[8].kind = 6;
             } else {
                 collibuf[0] = defaultPalette;
                 if (lastLetter == 'N') {
@@ -772,8 +981,7 @@ void EXM_PresetHair(ExMotionJointWork *work)
                     htypebuf[2].flags = EX_HAIR_SKIRT_270 | EX_SKIRT_FLAG_LONG;
                     htypebuf[3].flags = EX_HAIR_SKIRT_45 | EX_SKIRT_FLAG_LONG;
                     htypebuf[4].flags = EX_HAIR_SKIRT_315 | EX_SKIRT_FLAG_LONG;
-                    htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind =
-                    htypebuf[1].kind = htypebuf[0].kind = 13;
+                    htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind = htypebuf[1].kind = htypebuf[0].kind = 13;
                     htypebuf[5].flags = htypebuf[6].flags = 0;
                     htypebuf[5].kind = htypebuf[6].kind = 7;
                 } else {
@@ -798,10 +1006,9 @@ void EXM_PresetHair(ExMotionJointWork *work)
             if (lastLetter == 'H') {
                 if (name[2] == 'M') {
                     collibuf[0] = momocol;
-                    htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags =
-                        htypebuf[3].flags = htypebuf[4].flags = 0;
-                    htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind =
-                        htypebuf[3].kind = htypebuf[4].kind = 5;
+                    htypebuf[0].flags = htypebuf[1].flags = htypebuf[2].flags = htypebuf[3].flags = htypebuf[4].flags =
+                        0;
+                    htypebuf[0].kind = htypebuf[1].kind = htypebuf[2].kind = htypebuf[3].kind = htypebuf[4].kind = 5;
                     htypebuf[5].flags = htypebuf[6].flags = htypebuf[7].flags = 0;
                     htypebuf[5].kind = htypebuf[6].kind = htypebuf[7].kind = 10;
                     htypebuf[8].flags = htypebuf[9].flags = 0;
@@ -907,9 +1114,7 @@ void EXM_PresetHair(ExMotionJointWork *work)
         }
         }
         break;
-    case 'P':
-        htypebuf[0].kind = EX_HAIR_TYPE_AUTO;
-        break;
+    case 'P': htypebuf[0].kind = EX_HAIR_TYPE_AUTO; break;
     case 'R': {
         float unitSize = 1.0f;
         float size = 1.3f;
@@ -1013,9 +1218,7 @@ void EXM_PresetHair(ExMotionJointWork *work)
                     break;
                 }
                 break;
-            case 'E':
-                htypebuf[0].kind = EX_HAIR_TYPE_AUTO;
-                break;
+            case 'E': htypebuf[0].kind = EX_HAIR_TYPE_AUTO; break;
             }
             break;
         case 'E':
@@ -1063,8 +1266,7 @@ void EXM_PresetHair(ExMotionJointWork *work)
         htypebuf[2].flags = EX_HAIR_SKIRT_270 | EX_SKIRT_FLAG_LONG;
         htypebuf[3].flags = EX_HAIR_SKIRT_45 | EX_SKIRT_FLAG_LONG;
         htypebuf[4].flags = EX_HAIR_SKIRT_315 | EX_SKIRT_FLAG_LONG;
-        htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind =
-                    htypebuf[1].kind = htypebuf[0].kind = 13;
+        htypebuf[4].kind = htypebuf[3].kind = htypebuf[2].kind = htypebuf[1].kind = htypebuf[0].kind = 13;
         break;
     case 'W':
         skirtColliSize = 1.5f;
@@ -1099,8 +1301,7 @@ void EXM_PresetHair(ExMotionJointWork *work)
  * Returns the hairpara index for an AUTO joint, or 0 when the hair type code
  * matches nothing. Sets *flags and *palette from the joint name and type code.
  */
-static u32 GetHairTypeSelection(u32 *flags, void **palette, ExMotionJointWork *work)
-{
+static u32 GetHairTypeSelection(u32 *flags, void **palette, ExMotionJointWork *work) {
     u32 result;
     signed char *jointName;
     signed char kind;
@@ -1112,159 +1313,126 @@ static u32 GetHairTypeSelection(u32 *flags, void **palette, ExMotionJointWork *w
         kind = jointName[0];
         /* The first letter of the joint name selects the palette; hair_type_code selects the type. */
         switch (kind) {
-        case 'P':
-            {
-                s16 hairTypeCode = work->hair_type_code;
-                float unitSize = 1.0f;
-                float sizeValue = 0.8f;
-                float footRadius = 0.05f;
+        case 'P': {
+            s16 hairTypeCode = work->hair_type_code;
+            float unitSize = 1.0f;
+            float sizeValue = 0.8f;
+            float footRadius = 0.05f;
 
-                *palette = humancol;
-                skirtColliSize = sizeValue;
-                skirtColliSizeS = (skirtColliSizeB = unitSize);
-                skirtColliFootRad = footRadius;
-                switch (hairTypeCode) {
-                case 'J':
-                    *flags = EX_HAIR_SKIRT_0;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 'O':
-                    *flags = EX_HAIR_SKIRT_180;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 'T':
-                    result = 8;
-                    break;
-                case 'W':
-                case '[':
-                    result = 5;
-                    break;
-                case '_':
-                case 'd':
-                    result = 7;
-                    break;
-                default:
-                    break;
-                }
+            *palette = humancol;
+            skirtColliSize = sizeValue;
+            skirtColliSizeS = (skirtColliSizeB = unitSize);
+            skirtColliFootRad = footRadius;
+            switch (hairTypeCode) {
+            case 'J':
+                *flags = EX_HAIR_SKIRT_0;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 'O':
+                *flags = EX_HAIR_SKIRT_180;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 'T': result = 8; break;
+            case 'W':
+            case '[': result = 5; break;
+            case '_':
+            case 'd': result = 7; break;
+            default: break;
             }
-            break;
-        case 'S':
-            {
-                s16 hairTypeCode = work->hair_type_code;
-                float unitSize = 1.0f;
+        } break;
+        case 'S': {
+            s16 hairTypeCode = work->hair_type_code;
+            float unitSize = 1.0f;
 
-                *palette = shelleycol;
-                skirtColliSize = unitSize;
-                skirtColliSizeB = unitSize;
-                skirtColliSizeS = unitSize;
-                skirtColliFootRad = 0.05f;
-                switch (hairTypeCode) {
-                case 'J':
-                    *flags = EX_HAIR_SKIRT_0;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 'M':
-                    *flags = EX_HAIR_SKIRT_180;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 'P':
-                    *flags = EX_HAIR_FLAG_ALT_SHAPES;
-                    result = 2;
-                    break;
-                case 'V':
-                case 'Z':
-                    result = 5;
-                    break;
-                case '^':
-                case 'e':
-                    result = 4;
-                    break;
-                default:
-                    break;
-                }
+            *palette = shelleycol;
+            skirtColliSize = unitSize;
+            skirtColliSizeB = unitSize;
+            skirtColliSizeS = unitSize;
+            skirtColliFootRad = 0.05f;
+            switch (hairTypeCode) {
+            case 'J':
+                *flags = EX_HAIR_SKIRT_0;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 'M':
+                *flags = EX_HAIR_SKIRT_180;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 'P':
+                *flags = EX_HAIR_FLAG_ALT_SHAPES;
+                result = 2;
+                break;
+            case 'V':
+            case 'Z': result = 5; break;
+            case '^':
+            case 'e': result = 4; break;
+            default: break;
             }
-            break;
-        case 'B':
-            {
-                s16 hairTypeCode = work->hair_type_code;
-                float unitSize = 1.0f;
+        } break;
+        case 'B': {
+            s16 hairTypeCode = work->hair_type_code;
+            float unitSize = 1.0f;
 
-                skirtColliFootRad = 0.15f;
-                skirtColliSize = unitSize;
-                skirtColliSizeB = unitSize;
-                skirtColliSizeS = unitSize;
-                switch (hairTypeCode) {
-                case 'q':
-                    *flags = EX_HAIR_SKIRT_45 | EX_HAIR_FLAG_SKIRT_SPLIT_B;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 'u':
-                    *flags = EX_HAIR_SKIRT_0 | EX_HAIR_FLAG_SKIRT_SPLIT_B;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 'y':
-                    *flags = EX_HAIR_SKIRT_315 | EX_HAIR_FLAG_SKIRT_SPLIT_B;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 0x7d:
-                    *flags = EX_HAIR_SKIRT_135 | EX_HAIR_FLAG_SKIRT_SPLIT_B | EX_SKIRT_FLAG_HEM_LIFT_A;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 0x80:
-                    *flags = EX_HAIR_SKIRT_225 | EX_HAIR_FLAG_SKIRT_SPLIT_B | EX_SKIRT_FLAG_HEM_LIFT_A;
-                    result = EX_HAIR_PARAM_SKIRT;
-                    break;
-                case 0x83:
-                case 0x87:
-                case 0x8b:
-                case 0x96:
-                case 0x9b:
-                    result = 4;
-                    break;
-                case 0x8e:
-                case 0x92:
-                    result = 5;
-                    break;
-                default:
-                    break;
-                }
+            skirtColliFootRad = 0.15f;
+            skirtColliSize = unitSize;
+            skirtColliSizeB = unitSize;
+            skirtColliSizeS = unitSize;
+            switch (hairTypeCode) {
+            case 'q':
+                *flags = EX_HAIR_SKIRT_45 | EX_HAIR_FLAG_SKIRT_SPLIT_B;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 'u':
+                *flags = EX_HAIR_SKIRT_0 | EX_HAIR_FLAG_SKIRT_SPLIT_B;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 'y':
+                *flags = EX_HAIR_SKIRT_315 | EX_HAIR_FLAG_SKIRT_SPLIT_B;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 0x7d:
+                *flags = EX_HAIR_SKIRT_135 | EX_HAIR_FLAG_SKIRT_SPLIT_B | EX_SKIRT_FLAG_HEM_LIFT_A;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 0x80:
+                *flags = EX_HAIR_SKIRT_225 | EX_HAIR_FLAG_SKIRT_SPLIT_B | EX_SKIRT_FLAG_HEM_LIFT_A;
+                result = EX_HAIR_PARAM_SKIRT;
+                break;
+            case 0x83:
+            case 0x87:
+            case 0x8b:
+            case 0x96:
+            case 0x9b: result = 4; break;
+            case 0x8e:
+            case 0x92: result = 5; break;
+            default: break;
             }
-            break;
-        case 'K':
-            {
-                s16 hairTypeCode = work->hair_type_code;
+        } break;
+        case 'K': {
+            s16 hairTypeCode = work->hair_type_code;
 
-                *palette = kosmoscol;
-                switch (hairTypeCode) {
-                case 'J':
-                case 'M':
-                case 'P':
-                case 'S':
-                    result = 12;
-                    break;
-                case 'V':
-                    *flags |= EX_HAIR_FLAG_ALT_SHAPES;
-                    result = 3;
-                    break;
-                case 0x5c:
-                case '_':
-                    result = 5;
-                    break;
-                case 'b':
-                case 'g':
-                    *flags |= EX_HAIR_FLAG_KIND5;
-                    result = 4;
-                    break;
-                case 'l':
-                    result = 8;
-                    break;
-                default:
-                    break;
-                }
+            *palette = kosmoscol;
+            switch (hairTypeCode) {
+            case 'J':
+            case 'M':
+            case 'P':
+            case 'S': result = 12; break;
+            case 'V':
+                *flags |= EX_HAIR_FLAG_ALT_SHAPES;
+                result = 3;
+                break;
+            case 0x5c:
+            case '_': result = 5; break;
+            case 'b':
+            case 'g':
+                *flags |= EX_HAIR_FLAG_KIND5;
+                result = 4;
+                break;
+            case 'l': result = 8; break;
+            default: break;
             }
-            break;
-        default:
-            break;
+        } break;
+        default: break;
         }
     }
     return result;
@@ -1274,9 +1442,8 @@ static u32 GetHairTypeSelection(u32 *flags, void **palette, ExMotionJointWork *w
  * Pushes the point out of the primitives in request->primitives. Returns the
  * number of primitives that pushed it; request->correction gets the averaged push.
  */
-static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3],
-                               const Matrix4 jointMatrix, ExCollisionRequest *request)
-{
+static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3], const Matrix4 jointMatrix,
+                                ExCollisionRequest *request) {
     JntMatrix startMatrix;
     Vector4 difference;
     float correctionScale;
@@ -1299,8 +1466,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
         }
         __builtin_memcpy(startMatrix.elements, work->matrix_buffer[primitive->joint].elements,
                          sizeof(startMatrix.elements));
-        MATRIX_translate4s(startMatrix.elements, primitive->start.x,
-                           primitive->start.y, primitive->start.z);
+        MATRIX_translate4s(startMatrix.elements, primitive->start.x, primitive->start.y, primitive->start.z);
         /* Sphere kinds share one check; capsules first project the point onto their axis. */
         switch (primitive->kind) {
         case EX_COLLISION_SPHERE_FLAG2:
@@ -1319,8 +1485,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
             }
         case EX_COLLISION_SPHERE:
         case EX_COLLISION_SPHERE_INSIDE:
-        check_sphere:
-        {
+        check_sphere: {
             float radiusSquared;
             float separationMeasure;
             if (request->flags & EX_HAIR_FLAG_ALT_SHAPES) {
@@ -1329,9 +1494,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
             difference.x = position[0] - startMatrix.elements[3][0];
             difference.y = position[1] - startMatrix.elements[3][1];
             difference.z = position[2] - startMatrix.elements[3][2];
-            separationMeasure = difference.x * difference.x +
-                              difference.y * difference.y +
-                              difference.z * difference.z;
+            separationMeasure = difference.x * difference.x + difference.y * difference.y + difference.z * difference.z;
             correctionScale = primitive->start.w * jointMatrix[0][3];
             if (separationMeasure == 0.0f) {
                 break;
@@ -1375,9 +1538,8 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                 difference.x = position[0] - startMatrix.elements[3][0];
                 difference.y = position[1] - startMatrix.elements[3][1];
                 difference.z = position[2] - startMatrix.elements[3][2];
-                separationMeasure = difference.x * difference.x +
-                                  difference.y * difference.y +
-                                  difference.z * difference.z;
+                separationMeasure =
+                    difference.x * difference.x + difference.y * difference.y + difference.z * difference.z;
                 correctionScale = primitive->start.w * jointMatrix[0][3];
                 if (separationMeasure == 0.0f) {
                     break;
@@ -1410,8 +1572,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                 float originY;
                 float originZ;
                 __builtin_memcpy(endMatrix.elements, startMatrix.elements, sizeof(endMatrix.elements));
-                MATRIX_translate4s(endMatrix.elements, primitive->end.x,
-                                   primitive->end.y, primitive->end.z);
+                MATRIX_translate4s(endMatrix.elements, primitive->end.x, primitive->end.y, primitive->end.z);
                 originX = startMatrix.elements[3][0];
                 originY = startMatrix.elements[3][1];
                 axis.x = endMatrix.elements[3][0] - originX;
@@ -1450,10 +1611,8 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
                         capsuleRadius = startRadius + (endRadius - startRadius) * projection;
                     }
                 }
-                capsuleRadius = projection <= 0.0f ?
-                    capsuleRadius * ((projection + 0.1f) * 10.0f) : capsuleRadius;
-                capsuleRadius = projection >= 1.0f ?
-                    capsuleRadius * ((1.1f - projection) * 10.0f) : capsuleRadius;
+                capsuleRadius = projection <= 0.0f ? capsuleRadius * ((projection + 0.1f) * 10.0f) : capsuleRadius;
+                capsuleRadius = projection >= 1.0f ? capsuleRadius * ((1.1f - projection) * 10.0f) : capsuleRadius;
                 capsuleRadius *= jointMatrix[0][3];
                 if (separationMeasure < capsuleRadius * capsuleRadius) {
                     if (separationMeasure != 0.0f) {
@@ -1494,9 +1653,7 @@ static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3]
  * Moves one skirt point out of the skirt section selected by rootBorn, using
  * that section's joints from work->matrix_buffer. flags are the hair type flags.
  */
-static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
-                                   float referencePosition[4], u32 flags)
-{
+static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4], float referencePosition[4], u32 flags) {
     float orientationSin;
     float orientationCos;
     float responseX;
@@ -1620,8 +1777,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
                 firstEnd = &joints[20].elements[3];
                 secondEnd = &joints[30].elements[3];
                 break;
-            default:
-                return;
+            default: return;
             }
             {
                 if (reverseSide) {
@@ -1645,7 +1801,8 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
                     float sine;
                     responseZ = xglCos(profileAngle);
                     sine = xglSin(profileAngle);
-                    __builtin_memcpy(basis.elements, work->matrix_buffer[EX_JOINT_HIP].elements, sizeof(basis.elements));
+                    __builtin_memcpy(basis.elements, work->matrix_buffer[EX_JOINT_HIP].elements,
+                                     sizeof(basis.elements));
                     MATRIX_translate4s(basis.elements, 0.0f, responseZ, sine);
                     {
                         float (*translatedOrigin)[4] = &basis.elements[3];
@@ -1788,12 +1945,14 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
                             }
                             if (responseX > 0.0f) {
                                 if (lengthMeasure < firstZ) {
-                                    float localZDisplacement = (firstZ - lengthMeasure) * responseX * horizontalResponse;
+                                    float localZDisplacement =
+                                        (firstZ - lengthMeasure) * responseX * horizontalResponse;
                                     lengthMeasure += localZDisplacement;
                                 }
                             } else if (responseX < 0.0f) {
                                 if (secondZ < lengthMeasure) {
-                                    float localZDisplacement = (lengthMeasure - secondZ) * responseX * horizontalResponse;
+                                    float localZDisplacement =
+                                        (lengthMeasure - secondZ) * responseX * horizontalResponse;
                                     lengthMeasure += localZDisplacement;
                                 }
                             }
@@ -1828,7 +1987,8 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
                 {
                     float referenceRadius;
                     lengthMeasure = __builtin_sqrtf((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
-                    referenceRadius = __builtin_sqrtf(referencePosition[0] * referencePosition[0] + referencePosition[2] * referencePosition[2]);
+                    referenceRadius = __builtin_sqrtf(referencePosition[0] * referencePosition[0] +
+                                                      referencePosition[2] * referencePosition[2]);
                     if (!(referenceRadius < lengthMeasure)) {
                         continue;
                     }
@@ -1875,17 +2035,17 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
                 } else {
                     distanceScale = 1.0f;
                 }
-                    {
-                        const float pointHeight = position[1];
-                        lengthMeasure = pointHeight * distanceScale;
-                        if (distanceScale != 0.0f) {
-                            float minimumHeight;
-                            minimumHeight = (*endpoint)[1] + skirtColliFootRad + skirtColliFootRad;
-                            if (lengthMeasure < minimumHeight) {
-                                position[1] = minimumHeight / distanceScale;
-                            }
+                {
+                    const float pointHeight = position[1];
+                    lengthMeasure = pointHeight * distanceScale;
+                    if (distanceScale != 0.0f) {
+                        float minimumHeight;
+                        minimumHeight = (*endpoint)[1] + skirtColliFootRad + skirtColliFootRad;
+                        if (lengthMeasure < minimumHeight) {
+                            position[1] = minimumHeight / distanceScale;
                         }
                     }
+                }
             }
             position[1] += work->matrix_buffer[EX_JOINT_HIP].elements[3][1];
             (*firstEnd)[1] += work->matrix_buffer[EX_JOINT_HIP].elements[3][1];
@@ -1913,7 +2073,8 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
             {
                 float referenceRadius;
                 lengthMeasure = __builtin_sqrtf((*endpoint)[0] * (*endpoint)[0] + (*endpoint)[2] * (*endpoint)[2]);
-                referenceRadius = __builtin_sqrtf(referencePosition[0] * referencePosition[0] + referencePosition[2] * referencePosition[2]);
+                referenceRadius = __builtin_sqrtf(referencePosition[0] * referencePosition[0] +
+                                                  referencePosition[2] * referencePosition[2]);
                 if (!(referenceRadius < lengthMeasure)) {
                     continue;
                 }
@@ -1959,8 +2120,7 @@ static void CheckSkirtCollisionSub(ExMotionJointWork *work, float position[4],
 }
 
 /* Runs CheckSkirtCollisionSub for each skirt section the flags select. */
-static void EXM_CheckSkirtCollision(ExMotionJointWork *work, float *position, float *matrix, u32 flags)
-{
+static void EXM_CheckSkirtCollision(ExMotionJointWork *work, float *position, float *matrix, u32 flags) {
     if (flags & EX_HAIR_FLAG_SKIRT_SPLIT_A) {
         rootBorn = 4;
         CheckSkirtCollisionSub(work, position, matrix, flags);
@@ -1992,8 +2152,7 @@ static void EXM_CheckSkirtCollision(ExMotionJointWork *work, float *position, fl
  * Moves position halfway toward the point width away from joint_position, along
  * the joint-to-position direction.
  */
-static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joint_position)
-{
+static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joint_position) {
     Vector4 difference;
     float adjusted_x;
     float adjusted_y;
@@ -2008,12 +2167,9 @@ static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joi
         difference.w = 1.0f;
     }
     adjusted_width = width / difference.w;
-    adjusted_x = ((joint_position->x + difference.x * adjusted_width) * 0.5f) +
-                 (position->x * 0.5f);
-    adjusted_y = ((joint_position->y + difference.y * adjusted_width) * 0.5f) +
-                 (position->y * 0.5f);
-    adjusted_z = ((joint_position->z + difference.z * adjusted_width) * 0.5f) +
-                 (position->z * 0.5f);
+    adjusted_x = ((joint_position->x + difference.x * adjusted_width) * 0.5f) + (position->x * 0.5f);
+    adjusted_y = ((joint_position->y + difference.y * adjusted_width) * 0.5f) + (position->y * 0.5f);
+    adjusted_z = ((joint_position->z + difference.z * adjusted_width) * 0.5f) + (position->z * 0.5f);
     position->x = adjusted_x;
     position->y = adjusted_y;
     position->z = adjusted_z;
@@ -2024,8 +2180,7 @@ static void AdjustJrCoatWidth(float width, Vector4 *position, const Vector4 *joi
  * queues one joint's transform, and SOLVE simulates the queued joints and
  * orients them. Returns the next channel.
  */
-ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *channel)
-{
+ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *channel) {
     Matrix matrix;
     const Vector4 *translation = &channel->translation;
     const Vector4 *rotation = &channel->rotation;
@@ -2062,8 +2217,9 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         baseMatrixIndex = channel->matrix_index;
         work->saved_index = groupStart;
         work->matrix_index = 0;
-        MATRIX_translate4s(ExMatrixRows(CopyExMatrix(matrix.elements, ExMotionMatrices(work)[baseMatrixIndex].elements)),
-                           translation->x, translation->y, translation->z);
+        MATRIX_translate4s(
+            ExMatrixRows(CopyExMatrix(matrix.elements, ExMotionMatrices(work)[baseMatrixIndex].elements)),
+            translation->x, translation->y, translation->z);
         MATRIX_rotZ4s(matrix.rows, rotation->x);
         MATRIX_rotY4s(matrix.rows, rotation->y);
         MATRIX_rotX4s(matrix.rows, rotation->z);
@@ -2084,10 +2240,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
             flags = 0;
             collisionTable = 0;
             break;
-        case EX_HAIR_TYPE_AUTO:
-            kind = GetHairTypeSelection(&flags, &collisionTable,
-                                        work);
-            break;
+        case EX_HAIR_TYPE_AUTO: kind = GetHairTypeSelection(&flags, &collisionTable, work); break;
         default:
             flags = htypebuf[ibuf].flags;
             kind = htypebuf[ibuf].kind;
@@ -2100,9 +2253,12 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         if (owner != 0 && (owner->moved_hair_mode & 1) && owner->moved_hair_sway.w > 0.0f) {
             CopyExMatrix(matrix.elements, ExMotionMatrices(work)[EX_JOINT_HIP].elements);
             MATRIX_translate4s(ExMatrixRows(&matrix), 0.0f, 1.0f, 0.0f);
-            sway.x = (matrix.elements[12] - ExMotionMatrices(work)[EX_JOINT_HIP].elements[12]) * owner->moved_hair_sway.w;
-            sway.y = (matrix.elements[13] - ExMotionMatrices(work)[EX_JOINT_HIP].elements[13]) * owner->moved_hair_sway.w;
-            sway.z = (matrix.elements[14] - ExMotionMatrices(work)[EX_JOINT_HIP].elements[14]) * owner->moved_hair_sway.w;
+            sway.x =
+                (matrix.elements[12] - ExMotionMatrices(work)[EX_JOINT_HIP].elements[12]) * owner->moved_hair_sway.w;
+            sway.y =
+                (matrix.elements[13] - ExMotionMatrices(work)[EX_JOINT_HIP].elements[13]) * owner->moved_hair_sway.w;
+            sway.z =
+                (matrix.elements[14] - ExMotionMatrices(work)[EX_JOINT_HIP].elements[14]) * owner->moved_hair_sway.w;
         } else {
             sway.x = 0.0f;
             sway.y = 0.0f;
@@ -2110,8 +2266,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         }
         state = &work->channels[0];
         matrix = work->saved_matrix;
-        MATRIX_translate4s(ExMatrixRows(&matrix), state->translation.x,
-                           state->translation.y, state->translation.z);
+        MATRIX_translate4s(ExMatrixRows(&matrix), state->translation.x, state->translation.y, state->translation.z);
         MATRIX_rotZ4s(matrix.rows, state->rotation.x);
         MATRIX_rotY4s(matrix.rows, state->rotation.y);
         MATRIX_rotX4s(matrix.rows, state->rotation.z);
@@ -2127,7 +2282,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         index = 1;
         EXM_ResetWave();
         jointCount = work->matrix_index;
-        for (; index < jointCount; ) {
+        for (; index < jointCount;) {
             Matrix *current = &ExMotionMatrices(work)[work->saved_index + index + 1];
             Matrix *parent;
             float amount;
@@ -2136,8 +2291,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
             if (work->animation_flags & EX_ANIM_FLAG_RELATIVE_PREVIOUS) {
                 int matrixIndex = work->saved_index;
                 Matrix *previousGroup = &previousMatrices[matrixIndex];
-                xglMatrixInverse(ExMatrixRows(&inverse),
-                                 ExMatrixRows(&previousGroup[1]));
+                xglMatrixInverse(ExMatrixRows(&inverse), ExMatrixRows(&previousGroup[1]));
                 xglMatrixMul(&relative, &inverse, &previousMatrices[work->saved_index + index + 1]);
                 matrixIndex = work->saved_index;
                 xglMatrixMul(&inverse, &ExMotionMatrices(work)[matrixIndex + 1], &relative);
@@ -2150,12 +2304,12 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                 position[2] = previousPosition[2] = previousMatrices[work->saved_index + index + 1].elements[14];
             }
             if (work->animation_flags & EX_ANIM_FLAG_HOLD_PREVIOUS) {
-                CopyExMatrix(ExMatrixData(current),
-                    ExMatrixData(&previousMatrices[work->saved_index + index]));
+                CopyExMatrix(ExMatrixData(current), ExMatrixData(&previousMatrices[work->saved_index + index]));
             } else {
                 parent = current - 1;
                 CopyExMatrix(ExMatrixData(current), ExMatrixData(parent));
-                MATRIX_translate4s(ExMatrixRows(current), state->translation.x, state->translation.y, state->translation.z);
+                MATRIX_translate4s(ExMatrixRows(current), state->translation.x, state->translation.y,
+                                   state->translation.z);
                 MATRIX_rotZ4s(current->rows, state->rotation.x);
                 MATRIX_rotY4s(current->rows, state->rotation.y);
                 MATRIX_rotX4s(current->rows, state->rotation.z);
@@ -2179,19 +2333,14 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                                       (Vector4 *)&ExMotionMatrices(work)[index + 74].elements[12]);
                     coatIndex = 0;
                     switch (work->saved_index) {
-                    case 91:
-                        coatIndex = index + 80;
-                        break;
-                    case 96:
-                        coatIndex = index + 86;
-                        break;
+                    case 91: coatIndex = index + 80; break;
+                    case 96: coatIndex = index + 86; break;
                     }
                     if (index < 4) {
                         Vector4 *coatJoint = (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12];
                         AdjustJrCoatWidth(JR_coatAdjust[index - 1], coatJoint, (Vector4 *)position);
                     } else {
-                        AdjustJrCoatWidth(JR_coatAdjust[2],
-                                          (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12],
+                        AdjustJrCoatWidth(JR_coatAdjust[2], (Vector4 *)&ExMotionMatrices(work)[coatIndex].elements[12],
                                           (Vector4 *)position);
                         AdjustJrCoatWidth(JR_coatAdjust[2],
                                           (Vector4 *)&ExMotionMatrices(work)[coatIndex + 1].elements[12],
@@ -2204,7 +2353,8 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                     } else {
                         UnduParamInit(&ground);
                         ground.attribute_mask = 0x800;
-                        response = UnduCheck(&work->root_matrix.elements[12], 0, &ground) - work->root_matrix.elements[13] + 0.07f;
+                        response = UnduCheck(&work->root_matrix.elements[12], 0, &ground) -
+                                   work->root_matrix.elements[13] + 0.07f;
                     }
                     if (position[1] < response) {
                         position[1] = response;
@@ -2213,7 +2363,8 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                 difference.x = position[0] - parent->elements[12];
                 difference.y = position[1] - parent->elements[13];
                 difference.z = position[2] - parent->elements[14];
-                distance = __builtin_sqrtf(difference.x * difference.x + difference.y * difference.y + difference.z * difference.z);
+                distance = __builtin_sqrtf(difference.x * difference.x + difference.y * difference.y +
+                                           difference.z * difference.z);
                 if (distance != 0.0f) {
                     float weightedX;
                     float weightedY;
@@ -2235,9 +2386,11 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                     collision.primitives = collisionTable;
                     collision.flags = flags;
                     if (EXM_CheckExCollision(work, position, ExMatrixConstRows(current), &collision)) {
-                        position[0] = (position[0] - previousPosition[0]) * 0.9f + collision.correction[0] + previousPosition[0];
+                        position[0] =
+                            (position[0] - previousPosition[0]) * 0.9f + collision.correction[0] + previousPosition[0];
                         position[1] += collision.correction[1];
-                        position[2] = (position[2] - previousPosition[2]) * 0.9f + collision.correction[2] + previousPosition[2];
+                        position[2] =
+                            (position[2] - previousPosition[2]) * 0.9f + collision.correction[2] + previousPosition[2];
                     }
                 }
             }
@@ -2272,8 +2425,7 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
                 Vu0SubVector(&direction, &current[1].elements[12], &current->elements[12]);
                 OrientExMotionJoint(work, index, &direction);
                 if (flags & 1) {
-                    MATRIX_rotX4s(ExMotionMatrices(work)[work->saved_index + index].rows,
-                                   (float)index * response);
+                    MATRIX_rotX4s(ExMotionMatrices(work)[work->saved_index + index].rows, (float)index * response);
                 }
                 index++;
             } while (index < work->matrix_index);
@@ -2289,19 +2441,14 @@ ExMotionChannel *EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *chan
         break;
     case 0:
     case 1:
-    case 5:
-        jointIndex = work->current_index;
-        break;
-    default:
-        jointIndex = work->current_index;
-        break;
+    case 5: jointIndex = work->current_index; break;
+    default: jointIndex = work->current_index; break;
     }
     work->current_index = jointIndex + 1;
     return next;
 }
 
-void EXM_InitMovedHair(Actor *actor)
-{
+void EXM_InitMovedHair(Actor *actor) {
     if (actor != 0) {
         actor->moved_hair_mode = 2;
         actor->moved_hair_delay = 0.5f;
@@ -2312,28 +2459,26 @@ void EXM_InitMovedHair(Actor *actor)
     }
 }
 
-void EXM_OnMovedHair(Actor *actor)
-{
+void EXM_OnMovedHair(Actor *actor) {
     if (actor != 0) {
         actor->moved_hair_mode = 2;
     }
 }
 
-void EXM_OffMovedHair(Actor *actor)
-{
+void EXM_OffMovedHair(Actor *actor) {
     if (actor != 0) {
         actor->moved_hair_mode = 0;
     }
 }
 
-void EXM_SetDelayMovedHair(Actor *actor, float delay)
-{
+void EXM_SetDelayMovedHair(Actor *actor, float delay) {
     if (actor != 0) {
         actor->moved_hair_delay = delay;
     }
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const float exmHairAnDSize = 1.1000000238418579f;
 
 const float exmHairAnDFootRadius = 0.05000000074505806f;
@@ -2420,7 +2565,7 @@ const float exmHairWSkirtColliFootRad = 0.05000000074505806f;
 
 const float exmHairYSkirtColliFootRad = 0.05000000074505806f;
 
-static void * collibuf[1] = { 0 };
+static void *collibuf[1] = {0};
 
 static int ibuf = 0;
 

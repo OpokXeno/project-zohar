@@ -47,7 +47,7 @@ typedef struct MenuStatusSprite {
     short y;
     int color;
     unsigned char unmodeled_08[0x10 - 0x08];
-    short spriteId;             /* +0x10 */
+    short spriteId; /* +0x10 */
     unsigned char unmodeled_12[2];
 } MenuStatusSprite;
 
@@ -83,14 +83,14 @@ typedef struct MenuStatusVertex {
 typedef struct MenuStatusQuad {
     MenuStatusVertex vertex[4];
     unsigned char unmodeled_30[4];
-    int flags;                  /* +0x34 */
+    int flags; /* +0x34 */
     unsigned char unmodeled_38[4];
 } MenuStatusQuad;
 
 typedef struct MenuStatusLine {
     MenuStatusVertex vertex[2];
     unsigned char unmodeled_18[4];
-    int flags;                  /* +0x1C */
+    int flags; /* +0x1C */
     unsigned char unmodeled_20[4];
 } MenuStatusLine;
 
@@ -118,35 +118,35 @@ typedef struct MenuStatusPanel {
     short offsetX;
     short offsetY;
     unsigned char unmodeled_08[4];
-    unsigned short maxHp;           /* +0x0C: with the pending point spend */
-    unsigned char hpMark;           /* +0x0E: 2 marks the row with the ribbon */
+    unsigned short maxHp; /* +0x0C: with the pending point spend */
+    unsigned char hpMark; /* +0x0E: 2 marks the row with the ribbon */
     unsigned char unmodeled_0f;
-    unsigned short maxEp;           /* +0x10: with the pending point spend */
-    unsigned char epMark;           /* +0x12 */
+    unsigned short maxEp; /* +0x10: with the pending point spend */
+    unsigned char epMark; /* +0x12 */
     unsigned char unmodeled_13;
-    ENumberMainData number[6];      /* +0x14 */
-    EMessageParam name;             /* +0x374 */
+    ENumberMainData number[6];       /* +0x14 */
+    EMessageParam name;              /* +0x374 */
     MenuStatusCorner shadeCorner[4]; /* +0x3B8 */
-    unsigned char shadeRgba[4][4];  /* +0x3D8 */
-    int shadeTexture;               /* +0x3E8 */
-    MenuStatusLabel label[6];       /* +0x3EC */
-    MenuStatusBox box;              /* +0x44C */
+    unsigned char shadeRgba[4][4];   /* +0x3D8 */
+    int shadeTexture;                /* +0x3E8 */
+    MenuStatusLabel label[6];        /* +0x3EC */
+    MenuStatusBox box;               /* +0x44C */
     unsigned char unmodeled_458[0x46C - 0x458];
-    MenuStatusSprite leader;        /* +0x46C */
+    MenuStatusSprite leader; /* +0x46C */
     unsigned char unmodeled_480[0x4F8 - 0x480];
-    MenuStatusSprite face;          /* +0x4F8 */
+    MenuStatusSprite face; /* +0x4F8 */
     unsigned char unmodeled_50c[0x548 - 0x50C];
-    MenuStatusTag tag[8];           /* +0x548 */
+    MenuStatusTag tag[8]; /* +0x548 */
     unsigned char unmodeled_5e8[0x638 - 0x5E8];
-    MenuStatusQuad nameShade;       /* +0x638 */
-    MenuStatusQuad headerBand;      /* +0x674 */
-    MenuStatusQuad statsBand;       /* +0x6B0 */
-    MenuStatusQuad headerFill;      /* +0x6EC */
-    MenuStatusQuad statsFill;       /* +0x728 */
-    MenuStatusLine headerLine;      /* +0x764 */
-    MenuStatusLine statsLine;       /* +0x788 */
-    MenuStatusLine divider;         /* +0x7AC */
-    ERibbonMainData ribbon;         /* +0x7D0 */
+    MenuStatusQuad nameShade;  /* +0x638 */
+    MenuStatusQuad headerBand; /* +0x674 */
+    MenuStatusQuad statsBand;  /* +0x6B0 */
+    MenuStatusQuad headerFill; /* +0x6EC */
+    MenuStatusQuad statsFill;  /* +0x728 */
+    MenuStatusLine headerLine; /* +0x764 */
+    MenuStatusLine statsLine;  /* +0x788 */
+    MenuStatusLine divider;    /* +0x7AC */
+    ERibbonMainData ribbon;    /* +0x7D0 */
 } MenuStatusPanel;
 
 /* WindowDX close callbacks: WindowDXMain calls them as callback(window, arg)

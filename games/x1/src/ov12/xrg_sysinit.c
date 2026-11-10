@@ -28,8 +28,7 @@ extern StudioLight *xglStudioGetLight2(void);
 static const char xrg_system_init_log_1[16] = "sys init 1\n";
 const char xrg_system_init_source_file[24] = "../xrg_sysinit.euc.c";
 static const char xrg_system_init_log_2[16] = "sys init 2\n";
-static const char xrg_system_init_log_3[48] =
-    "sys init 3\n\0\0\0\0\0over 32 M (tail %x %x,%x)\n";
+static const char xrg_system_init_log_3[48] = "sys init 3\n\0\0\0\0\0over 32 M (tail %x %x,%x)\n";
 static const char xrg_system_init_log_4[16] = "sys init 4\n";
 static const char xrg_system_init_log_5[16] = "sys init 5\n";
 static const char xrg_system_init_log_6[16] = "sys init 6\n";

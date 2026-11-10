@@ -9,20 +9,17 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
 
-
 const char rg_point_assert_expression[16] = "pPoint != NIL";
 const char geomPointSourcePath[24] = "../rg_geom_point.euc.c";
 const char geomPointAssertWeightPositive[32] = "fWeight > RG_FCONST(0.0)";
 const char geomPointAssertGeomNotNil[16] = "pGeom != NIL";
 
-float RgGetGeomGravity(void)
-{
+float RgGetGeomGravity(void) {
     return RG_GEOM_GRAVITY;
 }
 
 /* Initializes a point geometry with the given weight, cleared vectors and no horizontal speed limit. */
-void InitRgGeomPoint(RgGeomPoint *point, float weight)
-{
+void InitRgGeomPoint(RgGeomPoint *point, float weight) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 32);
     }
@@ -31,8 +28,7 @@ void InitRgGeomPoint(RgGeomPoint *point, float weight)
     }
     RgGeomInit(&point->geom);
     RgGeomSetType(&point->geom, RG_GEOM_TYPE_POINT);
-    RgGeomSetPassTimeMeshod(&point->geom,
-                            (RgGeomPassTimeMethod)RgGeomPointPassTime);
+    RgGeomSetPassTimeMeshod(&point->geom, (RgGeomPassTimeMethod)RgGeomPointPassTime);
     XrgClearVector(point->position);
     XrgClearVector(point->velocity);
     XrgClearVector(point->force);
@@ -42,12 +38,10 @@ void InitRgGeomPoint(RgGeomPoint *point, float weight)
 }
 
 /* Allocates and initializes a point geometry with the given weight. */
-RgGeomPoint *CreateRgGeomPoint(float weight)
-{
+RgGeomPoint *CreateRgGeomPoint(float weight) {
     RgGeomPoint *point;
 
-    point = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomPoint), geomPointSourcePath,
-                        50);
+    point = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomPoint), geomPointSourcePath, 50);
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 51);
     }
@@ -56,8 +50,7 @@ RgGeomPoint *CreateRgGeomPoint(float weight)
 }
 
 /* Sets the position and the old position to the same value. */
-void RgGeomPointSetPos(RgGeomPoint *point, RgVector position)
-{
+void RgGeomPointSetPos(RgGeomPoint *point, RgVector position) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 64);
     }
@@ -66,8 +59,7 @@ void RgGeomPointSetPos(RgGeomPoint *point, RgVector position)
 }
 
 /* Moves the position and leaves the old position unchanged. */
-void RgGeomPointMovePos(RgGeomPoint *point, RgVector position)
-{
+void RgGeomPointMovePos(RgGeomPoint *point, RgVector position) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 71);
     }
@@ -75,16 +67,14 @@ void RgGeomPointMovePos(RgGeomPoint *point, RgVector position)
 }
 
 /* Sets the old position to the current position. */
-void RgGeomPointResetPos(RgGeomPoint *point)
-{
+void RgGeomPointResetPos(RgGeomPoint *point) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 77);
     }
     XrgCopyVector(point->oldPosition, point->position);
 }
 
-void RgGeomPointSetVel(RgGeomPoint *point, RgVector velocity)
-{
+void RgGeomPointSetVel(RgGeomPoint *point, RgVector velocity) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 84);
     }
@@ -92,8 +82,7 @@ void RgGeomPointSetVel(RgGeomPoint *point, RgVector velocity)
 }
 
 /* Adds force to the force accumulated for the next time step. */
-void RgGeomPointAddForce(RgGeomPoint *point, RgVector force)
-{
+void RgGeomPointAddForce(RgGeomPoint *point, RgVector force) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 92);
     }
@@ -101,8 +90,7 @@ void RgGeomPointAddForce(RgGeomPoint *point, RgVector force)
 }
 
 /* Sets the weight, which must be positive. */
-void RgGeomPointSetWeight(RgGeomPoint *point, float weight)
-{
+void RgGeomPointSetWeight(RgGeomPoint *point, float weight) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 99);
     }
@@ -112,8 +100,7 @@ void RgGeomPointSetWeight(RgGeomPoint *point, float weight)
     point->weight = weight;
 }
 
-void RgGeomPointSetMoveResist(RgGeomPoint *point, float moveResist)
-{
+void RgGeomPointSetMoveResist(RgGeomPoint *point, float moveResist) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 107);
     }
@@ -125,8 +112,7 @@ void RgGeomPointSetMoveResist(RgGeomPoint *point, float moveResist)
  * "pPoint != NIL"; the parameter stays an RgGeomPoint, the object every
  * other setter here validates.
  */
-void RgGeomPointSetMaxXYSpd(RgGeomPoint *point, float maxXYSpd)
-{
+void RgGeomPointSetMaxXYSpd(RgGeomPoint *point, float maxXYSpd) {
     if (point == 0) {
         assert_prog(geomPointAssertGeomNotNil, geomPointSourcePath, 114);
     }
@@ -137,9 +123,7 @@ void RgGeomPointSetMaxXYSpd(RgGeomPoint *point, float maxXYSpd)
 }
 
 /* Copies the position into destination. source_file and source_line give the caller's location for the assert. */
-void __RgGeomPointGetPos(RgGeomPoint *point, RgVector destination,
-                         const char *source_file, int source_line)
-{
+void __RgGeomPointGetPos(RgGeomPoint *point, RgVector destination, const char *source_file, int source_line) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, source_file, source_line);
     }
@@ -147,41 +131,35 @@ void __RgGeomPointGetPos(RgGeomPoint *point, RgVector destination,
 }
 
 /* Copies the old position into destination. source_file and source_line give the caller's location for the assert. */
-void __RgGeomPointGetOldPos(RgGeomPoint *point, RgVector destination,
-                            const char *source_file, int source_line)
-{
+void __RgGeomPointGetOldPos(RgGeomPoint *point, RgVector destination, const char *source_file, int source_line) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, source_file, source_line);
     }
     XrgCopyVector(destination, point->oldPosition);
 }
 
-void RgGeomPointGetVel(RgGeomPoint *point, RgVector velocity)
-{
+void RgGeomPointGetVel(RgGeomPoint *point, RgVector velocity) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 139);
     }
     XrgCopyVector(velocity, point->velocity);
 }
 
-float RgGeomPointGetSpeed(RgGeomPoint *point)
-{
+float RgGeomPointGetSpeed(RgGeomPoint *point) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 145);
     }
     return XrgLengthVector(point->velocity);
 }
 
-float RgGeomPointGetWeight(RgGeomPoint *point)
-{
+float RgGeomPointGetWeight(RgGeomPoint *point) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 152);
     }
     return point->weight;
 }
 
-float RgGeomPointGetMoveResist(RgGeomPoint *point)
-{
+float RgGeomPointGetMoveResist(RgGeomPoint *point) {
     if (point == 0) {
         assert_prog(rg_point_assert_expression, geomPointSourcePath, 159);
     }
@@ -193,8 +171,7 @@ float RgGeomPointGetMoveResist(RgGeomPoint *point)
  * horizontal speed, applies gravity, moves the position and applies move
  * resistance.
  */
-void RgGeomPointPassTime(RgGeomPoint *pPoint, float deltaTime)
-{
+void RgGeomPointPassTime(RgGeomPoint *pPoint, float deltaTime) {
     RgVector delta;
 
     if (pPoint == 0) {
@@ -202,24 +179,25 @@ void RgGeomPointPassTime(RgGeomPoint *pPoint, float deltaTime)
     }
 
     /* Copies position to oldPosition through vf31 before the position is integrated. */
-    __asm__ __volatile__(
-        "lqc2 $vf31, 0(%1)\n\t"
-        "sqc2 $vf31, 0(%0)\n\t"
-        : : "r"(pPoint->oldPosition), "r"(pPoint->position) : "memory");
+    __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
+                         "sqc2 $vf31, 0(%0)\n\t"
+                         :
+                         : "r"(pPoint->oldPosition), "r"(pPoint->position)
+                         : "memory");
 
     XrgScaleVector(delta, pPoint->force, deltaTime / pPoint->weight);
     XrgAddVectorXYZ(pPoint->velocity, pPoint->velocity, delta);
 
-    if (pPoint->velocity[0] * pPoint->velocity[0] +
-        pPoint->velocity[2] * pPoint->velocity[2] >
+    if (pPoint->velocity[0] * pPoint->velocity[0] + pPoint->velocity[2] * pPoint->velocity[2] >
         pPoint->maxXYSpd * pPoint->maxXYSpd) {
         RgVector horizontal;
 
         /* Copies the velocity to horizontal through vf31 so its horizontal part can be clamped. */
-        __asm__ __volatile__(
-            "lqc2 $vf31, 0(%1)\n\t"
-            "sqc2 $vf31, 0(%0)\n\t"
-            : : "r"(horizontal), "r"(pPoint->velocity) : "memory");
+        __asm__ __volatile__("lqc2 $vf31, 0(%1)\n\t"
+                             "sqc2 $vf31, 0(%0)\n\t"
+                             :
+                             : "r"(horizontal), "r"(pPoint->velocity)
+                             : "memory");
         horizontal[1] = 0.0f;
         XrgNormalizeVector(horizontal, horizontal);
         horizontal[0] *= pPoint->maxXYSpd;

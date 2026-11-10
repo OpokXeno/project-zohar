@@ -16,14 +16,14 @@
 
 /* UnduParam.attrMask (the query flags UnduCheck reads) */
 enum {
-    UNDU_QUERY_MODE_MASK = 0x7,         /* what to do on a wall hit */
-    UNDU_QUERY_MODE_BLOCK = 1,          /* stop the move */
-    UNDU_QUERY_MODE_SLIDE = 2,          /* slide along the wall edge */
-    UNDU_QUERY_MODE_CLIP = 3,           /* clip the move to where it meets the edge */
-    UNDU_QUERY_SAME_LEVEL = 0x10,       /* only accept ground within the height tolerance of the sample */
-    UNDU_QUERY_HEIGHT_TABLE = 0x20,     /* surfaces of the height-table kind take GameLoopState.attributeHeights */
-    UNDU_QUERY_VERTEX_RANGE = 0x400,    /* reject ground outside the triangle's vertical extent */
-    UNDU_QUERY_FLOOR_BELOW = 0x800      /* only accept ground at or below the sample */
+    UNDU_QUERY_MODE_MASK = 0x7,      /* what to do on a wall hit */
+    UNDU_QUERY_MODE_BLOCK = 1,       /* stop the move */
+    UNDU_QUERY_MODE_SLIDE = 2,       /* slide along the wall edge */
+    UNDU_QUERY_MODE_CLIP = 3,        /* clip the move to where it meets the edge */
+    UNDU_QUERY_SAME_LEVEL = 0x10,    /* only accept ground within the height tolerance of the sample */
+    UNDU_QUERY_HEIGHT_TABLE = 0x20,  /* surfaces of the height-table kind take GameLoopState.attributeHeights */
+    UNDU_QUERY_VERTEX_RANGE = 0x400, /* reject ground outside the triangle's vertical extent */
+    UNDU_QUERY_FLOOR_BELOW = 0x800   /* only accept ground at or below the sample */
 };
 
 /*
@@ -45,19 +45,19 @@ typedef struct LayoutHeader {
  * limit, height, exclude). Offsets are the ones each view used.
  */
 typedef struct UnduParam {
-    int queryFlags;                       /* +0x00 */
-    int queryCursor;                      /* +0x04 */
-    short attrMask;                       /* +0x08 */
-    unsigned short resultFlags;           /* +0x0a */
+    int queryFlags;             /* +0x00 */
+    int queryCursor;            /* +0x04 */
+    short attrMask;             /* +0x08 */
+    unsigned short resultFlags; /* +0x0a */
     unsigned char unmodeled_0c[4];
-    float limit;                          /* +0x10 */
-    float height;                         /* +0x14 */
-    LayoutHeader *header;                 /* +0x18 */
-    void *exclude;                        /* +0x1c */
-    unsigned long long attribute;         /* +0x20 */
+    float limit;                  /* +0x10 */
+    float height;                 /* +0x14 */
+    LayoutHeader *header;         /* +0x18 */
+    void *exclude;                /* +0x1c */
+    unsigned long long attribute; /* +0x20 */
     unsigned char unmodeled_28[8];
-    long long excluded_units;             /* +0x30: Check_Undu stores the excluded mask. */
-    long long query_mode;                 /* +0x38: Check_Undu stores the included mask. */
+    long long excluded_units; /* +0x30: Check_Undu stores the excluded mask. */
+    long long query_mode;     /* +0x38: Check_Undu stores the included mask. */
 } UnduParam;
 
 /* Functions and data used by other translation units. */

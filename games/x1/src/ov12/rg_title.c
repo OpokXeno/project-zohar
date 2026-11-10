@@ -26,21 +26,10 @@
 #define TITLE_BRIGHTNESS_SHIFT 7
 
 /* Values of RgTitle.menu_state. */
-enum {
-    TITLE_STATE_SELECT,
-    TITLE_STATE_DECIDED,
-    TITLE_STATE_FADE_OUT,
-    TITLE_STATE_DONE
-};
+enum { TITLE_STATE_SELECT, TITLE_STATE_DECIDED, TITLE_STATE_FADE_OUT, TITLE_STATE_DONE };
 
 /* Values of RgTitle.cursor_id, in menu order. */
-enum {
-    TITLE_CURSOR_ONE_PLAYER,
-    TITLE_CURSOR_VERSUS,
-    TITLE_CURSOR_HELP,
-    TITLE_CURSOR_EXIT,
-    TITLE_CURSOR_COUNT
-};
+enum { TITLE_CURSOR_ONE_PLAYER, TITLE_CURSOR_VERSUS, TITLE_CURSOR_HELP, TITLE_CURSOR_EXIT, TITLE_CURSOR_COUNT };
 
 /* Seconds the decided and fade-out states last. */
 #define TITLE_DECIDED_TIME 1.0f
@@ -77,12 +66,10 @@ enum {
     TITLE_PIC_RED_VS
 };
 
-
 static void _InitTitle(RgTitle *pTitle, int count);
 static void _DestructTitle(RgTitle *pTitle);
 static void _disp_blight(float brightness);
-static void _disp_add_blight(XrgPaint2D *paint, RgBxxPic *picture, int x, int y,
-                             int brightness);
+static void _disp_add_blight(XrgPaint2D *paint, RgBxxPic *picture, int x, int y, int brightness);
 
 const char titleAssertPaintNotNil[] = "pPaint != NIL";
 const char titleSourcePath[] = "../rg_title.euc.c";
@@ -118,8 +105,7 @@ const char titleCannotFindPicFormat[] = "cannot find %d pic";
 static XrgPaint2DRGBA s_aCol = {128, 128, 128, 127};
 
 /* Sets the red, green and blue blend components to brightness (0.0 to 1.0) in the GS 0-0x80 scale. */
-static void _disp_blight(float brightness)
-{
+static void _disp_blight(float brightness) {
     float clamped_brightness;
     int component;
 
@@ -132,14 +118,13 @@ static void _disp_blight(float brightness)
         }
     }
 
-    component = (int) (clamped_brightness * 128.0f);
+    component = (int)(clamped_brightness * 128.0f);
     s_aCol.b = component;
     s_aCol.g = component;
     s_aCol.r = component;
 }
 
-static void _disp_normal(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y)
-{
+static void _disp_normal(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y) {
     if (pPaint == 0) {
         assert_prog(titleAssertPaintNotNil, titleSourcePath, 101);
     }
@@ -151,8 +136,7 @@ static void _disp_normal(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y)
     XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
-static void _disp_linear(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y)
-{
+static void _disp_linear(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y) {
     if (pPaint == 0) {
         assert_prog(titleAssertPaintNotNil, titleSourcePath, 110);
     }
@@ -165,8 +149,7 @@ static void _disp_linear(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y)
     XrgPaint2DDrawXYWH(pPaint, XRG_PAINT2D_MODE_PIC_SIZE, x, y, 0, 0);
 }
 
-static void _disp_add(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y)
-{
+static void _disp_add(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y) {
     if (pPaint == 0) {
         assert_prog(titleAssertPaintNotNil, titleSourcePath, 119);
     }
@@ -180,9 +163,7 @@ static void _disp_add(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y)
 }
 
 /* Draws a picture in additive blend with the blend colour scaled by brightness (0 to TITLE_BRIGHTNESS_MAX). */
-static void _disp_add_blight(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y,
-                             int brightness)
-{
+static void _disp_add_blight(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y, int brightness) {
     XrgPaint2DRGBA color;
     int maximum_brightness;
 
@@ -217,8 +198,7 @@ static void _disp_add_blight(XrgPaint2D *pPaint, RgBxxPic *pPic, int x, int y,
  * Creates the paint object, loads the title's bxx files and looks up every picture.
  * Reports an error when a picture is missing.
  */
-static void _InitTitle(RgTitle *pTitle, int count)
-{
+static void _InitTitle(RgTitle *pTitle, int count) {
     unsigned int picture_index;
 
     if (pTitle == 0) {
@@ -261,8 +241,7 @@ static void _InitTitle(RgTitle *pTitle, int count)
 }
 
 /* Releases the paint object and the bxx files of a title. */
-static void _DestructTitle(RgTitle *pTitle)
-{
+static void _DestructTitle(RgTitle *pTitle) {
     if (pTitle == 0) {
         assert_prog(titleAssertTitleNotNil, titleSourcePath, 218);
     }
@@ -278,8 +257,7 @@ static void _DestructTitle(RgTitle *pTitle)
     DisposeRgBxx_sub(pTitle->bxx[TITLE_BXX_CUR_VH], titleSourcePath, 229);
 }
 
-RgTitle *CreateRgTitle(int count)
-{
+RgTitle *CreateRgTitle(int count) {
     RgTitle *pTitle;
 
     pTitle = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgTitle), titleSourcePath, 236);
@@ -287,8 +265,7 @@ RgTitle *CreateRgTitle(int count)
     return pTitle;
 }
 
-void DisposeRgTitle(RgTitle *pTitle)
-{
+void DisposeRgTitle(RgTitle *pTitle) {
     if (pTitle == 0) {
         assert_prog(titleAssertTitleNotNil, titleSourcePath, 244);
     }
@@ -304,8 +281,7 @@ static int s_nID_1 = 0;
  * Returns the result (RG_TITLE_RESULT_*) of the chosen menu item once the menu is done,
  * or RG_TITLE_RESULT_NONE while it is still running.
  */
-int RgTitleGetResult(RgTitle *pTitle)
-{
+int RgTitleGetResult(RgTitle *pTitle) {
     int cursor_id;
 
     if (pTitle == 0) {
@@ -315,20 +291,15 @@ int RgTitleGetResult(RgTitle *pTitle)
     if (pTitle->menu_state == TITLE_STATE_DONE) {
         cursor_id = pTitle->cursor_id;
         switch ((unsigned int)cursor_id) {
-        case TITLE_CURSOR_VERSUS:
-            return RG_TITLE_RESULT_VERSUS;
+        case TITLE_CURSOR_VERSUS: return RG_TITLE_RESULT_VERSUS;
         case TITLE_CURSOR_ONE_PLAYER:
             if (!XrgPadIsSelectLevelLR() || XrgEventGetLevel() < 2) {
                 return RG_TITLE_RESULT_ONE_PLAYER;
             }
             return RG_TITLE_RESULT_ONE_PLAYER_LEVEL_SELECT;
-        case TITLE_CURSOR_HELP:
-            return RG_TITLE_RESULT_HELP;
-        case TITLE_CURSOR_EXIT:
-            return RG_TITLE_RESULT_EXIT;
-        default:
-            RgError(titleUnknownCursorIdFormat, titleSourcePath, 274, cursor_id);
-            break;
+        case TITLE_CURSOR_HELP: return RG_TITLE_RESULT_HELP;
+        case TITLE_CURSOR_EXIT: return RG_TITLE_RESULT_EXIT;
+        default: RgError(titleUnknownCursorIdFormat, titleSourcePath, 274, cursor_id); break;
         }
     }
     return RG_TITLE_RESULT_NONE;
@@ -338,8 +309,7 @@ int RgTitleGetResult(RgTitle *pTitle)
  * Advances the title menu by delta seconds: pad input moves the cursor while the menu
  * is selecting, then the decided and fade-out states run their timers.
  */
-void RgTitlePassTime(RgTitle *pTitle, float delta)
-{
+void RgTitlePassTime(RgTitle *pTitle, float delta) {
     if (pTitle == 0) {
         assert_prog(titleAssertTitleNotNil, titleSourcePath, 287);
     }
@@ -356,7 +326,7 @@ void RgTitlePassTime(RgTitle *pTitle, float delta)
                 pTitle->cursor_id--;
                 XrgSoundSystemCursor();
             }
-            if (XrgPadIsDown() != 0 && (unsigned int) pTitle->cursor_id < TITLE_CURSOR_EXIT) {
+            if (XrgPadIsDown() != 0 && (unsigned int)pTitle->cursor_id < TITLE_CURSOR_EXIT) {
                 pTitle->cursor_id++;
                 XrgSoundSystemCursor();
             }
@@ -388,8 +358,7 @@ void RgTitlePassTime(RgTitle *pTitle, float delta)
 }
 
 /* Draws the title screen: background, glowing picture, and the menu items with their cursor highlight. */
-void RgTitleDisp(RgTitle *pTitle)
-{
+void RgTitleDisp(RgTitle *pTitle) {
     float rotation;
     int glow;
     int highlight = 1;
@@ -407,12 +376,8 @@ void RgTitleDisp(RgTitle *pTitle)
     }
 
     switch (pTitle->count % TITLE_BACKGROUND_COUNT) {
-    case 0:
-        _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG_VX10], 0, 0);
-        break;
-    case 1:
-        _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG_AG02], 0, 0);
-        break;
+    case 0: _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG_VX10], 0, 0); break;
+    case 1: _disp_normal(pTitle->paint, pTitle->pictures[TITLE_PIC_BG_AG02], 0, 0); break;
     }
 
     glow = (int)(sinf(s_fRot_0) * TITLE_GLOW_AMPLITUDE) + TITLE_GLOW_MIDPOINT;
@@ -462,9 +427,7 @@ void RgTitleDisp(RgTitle *pTitle)
             _disp_add(pTitle->paint, pTitle->pictures[TITLE_PIC_RED_EXIT], 0, TITLE_CURSOR_Y);
         }
         break;
-    default:
-        RgError(titleUnknownCursorIdFormat, titleSourcePath, 403, pTitle->cursor_id);
-        break;
+    default: RgError(titleUnknownCursorIdFormat, titleSourcePath, 403, pTitle->cursor_id); break;
     }
     XrgPaint2DFlush(pTitle->paint);
 }

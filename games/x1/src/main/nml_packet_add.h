@@ -37,9 +37,7 @@ typedef struct NmlTextureResourceEntry {
 extern const char lenz_name[];
 extern const char eye_name[];
 
-void nmlPacketAddExecProg(NmlModelBlock *material,
-                          LayoutStore *model,
-                          int allow_extended_programs,
+void nmlPacketAddExecProg(NmlModelBlock *material, LayoutStore *model, int allow_extended_programs,
                           int add_transform_data);
 
 extern char *strstr(const char *haystack, const char *needle);
@@ -48,19 +46,15 @@ void nmlPacketAddTransData(NmlModelBlock *material);
 void nmlPacketAddWaitMicrocode(void);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
 
-extern void sceVif1PkOpenUpkCode(XglPacket *packet, int code, int size,
-                                 int flag, int mode);
+extern void sceVif1PkOpenUpkCode(XglPacket *packet, int code, int size, int flag, int mode);
 
-extern void sceVif1PkAddUpkData128N(XglPacket *packet, const void *data,
-                                    int count);
+extern void sceVif1PkAddUpkData128N(XglPacket *packet, const void *data, int count);
 
 extern void sceVif1PkCloseUpkCode(XglPacket *packet);
 
-void nmlPacketAddReflRot(const NmlModelBlock *material,
-                         const LayoutStore *model);
+void nmlPacketAddReflRot(const NmlModelBlock *material, const LayoutStore *model);
 
-void nmlPacketAddTransMicrocode(const NmlModelBlock *material,
-                                const LayoutStore *model);
+void nmlPacketAddTransMicrocode(const NmlModelBlock *material, const LayoutStore *model);
 
 void nmlPacketAddFog(LayoutStore *model, int viewport_index);
 

@@ -15,7 +15,8 @@ struct SsdMemoryBlock;
 /* Sound memory blocks start on 64-byte boundaries and their header is one such unit. */
 #define SSD_MEMORY_ALIGN 64
 #define SSD_MEMORY_ALIGN_MASK 0x3f
-/* SsdMemoryBlock.state: 0x81 marks the arena's first node, 2 a block allocated at the low end of a gap, 18 one allocated at its high end. */
+/* SsdMemoryBlock.state: 0x81 marks the arena's first node, 2 a block allocated at the low end of a gap, 18 one
+ * allocated at its high end. */
 #define SSD_MEMORY_STATE_HEAD 0x81
 #define SSD_MEMORY_STATE_ALLOC 2
 #define SSD_MEMORY_STATE_ALLOC_HIGH 18
@@ -28,13 +29,13 @@ struct SsdMemoryBlock;
  * the node.
  */
 typedef struct SsdMemoryNode {
-    int next;                           /* +0x00 */
-    struct SsdMemoryBlock *end;         /* +0x04 */
-    unsigned char state;                /* +0x08 */
-    unsigned char flags;                /* +0x09 */
-    unsigned char _unmodeled_0a[2];     /* +0x0a..0x0b */
-    int tag;                            /* +0x0c */
-    unsigned char _unmodeled_10[0x30];  /* +0x10..0x3f */
+    int next;                          /* +0x00 */
+    struct SsdMemoryBlock *end;        /* +0x04 */
+    unsigned char state;               /* +0x08 */
+    unsigned char flags;               /* +0x09 */
+    unsigned char _unmodeled_0a[2];    /* +0x0a..0x0b */
+    int tag;                           /* +0x0c */
+    unsigned char _unmodeled_10[0x30]; /* +0x10..0x3f */
 } SsdMemoryNode;
 
 /* libkernel: DIntr disables interrupts and EIntr re-enables them. */
@@ -51,8 +52,7 @@ extern void iSsdDisposeMemoryPtr(void *ptr);
 void SsdClearMemory(void *buffer, int size);
 
 /* Sets up the sound-memory arena at `address`, aligned up to 64 bytes, and writes its head sentinel node. */
-void SsdInitMemoryManager(int address, int size)
-{
+void SsdInitMemoryManager(int address, int size) {
     SsdMemoryNode *head;
     int start;
 
@@ -73,8 +73,7 @@ void SsdInitMemoryManager(int address, int size)
     head->next = 0;
 }
 
-void *SsdNewMemoryPtr(int size, int tag)
-{
+void *SsdNewMemoryPtr(int size, int tag) {
     void *ptr;
 
     DIntr();
@@ -88,8 +87,7 @@ void *SsdNewMemoryPtr(int size, int tag)
  * (first fit from the head). `tag` is stored at +0xc of the block header;
  * nothing in this file reads it back.
  */
-void *iSsdNewMemoryPtr(int size, int tag)
-{
+void *iSsdNewMemoryPtr(int size, int tag) {
     SsdMemoryBlock *previous;
     SsdMemoryBlock *next;
     SsdMemoryBlock *block;
@@ -133,8 +131,7 @@ void *iSsdNewMemoryPtr(int size, int tag)
     return payload;
 }
 
-void *SsdNewMemoryPtr2(int size, int tag)
-{
+void *SsdNewMemoryPtr2(int size, int tag) {
     void *ptr;
 
     DIntr();
@@ -147,8 +144,7 @@ void *SsdNewMemoryPtr2(int size, int tag)
  * Allocates `size` bytes from the highest-address gap that fits, placed at
  * the upper end of that gap. The `tag` convention matches iSsdNewMemoryPtr.
  */
-void *iSsdNewMemoryPtr2(int size, int tag)
-{
+void *iSsdNewMemoryPtr2(int size, int tag) {
     SsdMemoryBlock *current;
     SsdMemoryBlock *next;
     SsdMemoryBlock *bestPrevious;
@@ -201,8 +197,7 @@ void *iSsdNewMemoryPtr2(int size, int tag)
     return payload;
 }
 
-void SsdDisposeMemoryPtr(void *ptr)
-{
+void SsdDisposeMemoryPtr(void *ptr) {
     DIntr();
     iSsdDisposeMemoryPtr(ptr);
     EIntr();
@@ -213,8 +208,7 @@ void SsdDisposeMemoryPtr(void *ptr)
  * SsdMemoryBlock (0x40 bytes) is the block header; nothing happens when the
  * block is not linked.
  */
-void iSsdDisposeMemoryPtr(void *ptr)
-{
+void iSsdDisposeMemoryPtr(void *ptr) {
     SsdMemoryBlock *block;
     SsdMemoryBlock *previous;
     SsdMemoryBlock *next;
@@ -237,8 +231,7 @@ void iSsdDisposeMemoryPtr(void *ptr)
  * payload: `ptr` minus one SsdMemoryBlock is the header and `end` is the
  * address just past the payload, so the result includes the 0x40-byte header.
  */
-int SsdGetBlockMemorySize(void *ptr)
-{
+int SsdGetBlockMemorySize(void *ptr) {
     SsdMemoryBlock *block;
 
     block = (SsdMemoryBlock *)ptr - 1;
@@ -246,8 +239,7 @@ int SsdGetBlockMemorySize(void *ptr)
 }
 
 /* Returns the largest free gap between arena blocks, in bytes, rounded down to 64-byte units. */
-int SsdGetMemoryFreeSize(void)
-{
+int SsdGetMemoryFreeSize(void) {
     SsdMemoryBlock *block;
     SsdMemoryBlock *nextBlock;
     SsdMemoryBlock *following;
@@ -278,8 +270,7 @@ int SsdGetMemoryFreeSize(void)
 }
 
 /* Counts the blocks linked after the arena head. */
-int SsdGetMemoryBlocks(void)
-{
+int SsdGetMemoryBlocks(void) {
     SsdMemoryBlock *block;
     SsdMemoryBlock *nextBlock;
     int count;
@@ -299,8 +290,7 @@ int SsdGetMemoryBlocks(void)
 }
 
 /* Copies byte_count bytes in 16-byte chunks, then whole words, then single bytes. */
-void SsdCopyMemory(void *destination, void *source, int byte_count)
-{
+void SsdCopyMemory(void *destination, void *source, int byte_count) {
     int *destination_words = destination;
     const unsigned int *source_words = source;
     unsigned char *destination_bytes;
@@ -344,8 +334,7 @@ void SsdCopyMemory(void *destination, void *source, int byte_count)
 }
 
 /* Zeroes size bytes in 32-byte steps, then one 16-byte step, then single bytes. */
-void SsdClearMemory(void *buffer, int size)
-{
+void SsdClearMemory(void *buffer, int size) {
     unsigned long long *destination64 = buffer;
     unsigned int *destination32;
     unsigned char *destination_bytes;

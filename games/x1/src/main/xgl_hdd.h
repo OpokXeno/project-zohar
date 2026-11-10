@@ -114,11 +114,10 @@ int xglHddUninstall(void);
 extern int sceRemove(const char *path);
 extern void xglCdArcCheck(void);
 
-extern int sceMount(char *mount_point, char *device, int flags,
-                    void *payload, unsigned int payload_length);
+extern int sceMount(char *mount_point, char *device, int flags, void *payload, unsigned int payload_length);
 
-extern int sceDevctl(const char *device, int command, const void *input,
-                     unsigned int input_size, void *output, unsigned int output_size);
+extern int sceDevctl(const char *device, int command, const void *input, unsigned int input_size, void *output,
+                     unsigned int output_size);
 
 /*
  * SCE fileio: the third argument is the creation mode, supplied only when

@@ -50,7 +50,8 @@ static RsrcItem matrixHeapBlock[ACT_MATRIX_HEAP_MAX];
 
 static ActInfoState actInfo;
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 /*
  * ACT_info's text. actorEffectControl is the 16-byte control string ACT_info hands to
  * DB_params before any line (its first five bytes are 13, 2, 14, 2, 2, the
@@ -93,8 +94,7 @@ const char actorChildFormat[] = "CHILD[%d] %d";
  * matrixCount (1 without a move). Returns the count, or -1 when the matrix
  * heap is not set up.
  */
-int ACT_allocMatrix(Actor *self, int count)
-{
+int ACT_allocMatrix(Actor *self, int count) {
     unsigned char *block;
     int extra;
     ActMove *move;
@@ -131,8 +131,7 @@ int ACT_allocMatrix(Actor *self, int count)
 }
 
 /* Allocates blockCount 64-byte blocks from the actor matrix heap under tag. */
-void *ACT_allocBlock(int tag, int blockCount)
-{
+void *ACT_allocBlock(int tag, int blockCount) {
     return RSRC_alloc(actMatrixHeap, blockCount << 6, tag);
 }
 
@@ -141,8 +140,7 @@ void *ACT_allocBlock(int tag, int blockCount)
  * use through actMatrixHeap: a resource arena over actMatrix with its own
  * table of ACT_MATRIX_HEAP_MAX items, which it clears.
  */
-void ACT_matrixInit(void)
-{
+void ACT_matrixInit(void) {
     matrixHeap.heap_bound = ACT_MATRIX_HEAP_BOUND;
     matrixHeap.item_capacity = ACT_MATRIX_HEAP_MAX;
     matrixHeap.item_count = 0;
@@ -157,8 +155,7 @@ void ACT_matrixInit(void)
  * Sets up the matrix heap, then resets every actor entry to its initial state
  * and initializes the wind.
  */
-void ACT_init(void)
-{
+void ACT_init(void) {
     Actor *self;
     int index;
     int count;
@@ -250,8 +247,7 @@ void ACT_init(void)
  * first free entry and -2 the last free one. Returns the entry, or 0 when no
  * entry is available.
  */
-Actor *ACT_create(int slot, int id)
-{
+Actor *ACT_create(int slot, int id) {
     Actor *self;
     int index;
 
@@ -309,8 +305,7 @@ Actor *ACT_create(int slot, int id)
  * Full teardown of one actor entry (ACT_dispose2 with quick set to 0).
  * ActorAndResourceDispose tail-calls this.
  */
-void ACT_dispose(Actor *self)
-{
+void ACT_dispose(Actor *self) {
     ACT_dispose2(self, 0);
 }
 
@@ -319,8 +314,7 @@ void ACT_dispose(Actor *self)
  * parent link and clears the in-use id, hooks and flags. A nonzero quick
  * leaves the ten resource slots at +0x8d4..+0x8f8 as they are.
  */
-void ACT_dispose2(Actor *self, int quick)
-{
+void ACT_dispose2(Actor *self, int quick) {
     Actor *parent;
     void **resource;
     int count;
@@ -349,8 +343,7 @@ void ACT_dispose2(Actor *self, int quick)
  * Steps the shake/wind simulation, runs the debug actor printer, then draws
  * every in-use actor.
  */
-void ACT_draw(void)
-{
+void ACT_draw(void) {
     Actor *cursor;
     int remaining;
 
@@ -372,8 +365,7 @@ void ACT_draw(void)
  * runs each in-use actor's update hook when it is set, then drives the look-at
  * target.
  */
-void ACT_update(void)
-{
+void ACT_update(void) {
     Actor *cursor;
     int remaining;
 
@@ -397,8 +389,7 @@ void ACT_update(void)
  * Runs the motion-pause update for each in-use, visible actor while every
  * animation slot carries the paused flag.
  */
-void ACT_pauseUpdate(void)
-{
+void ACT_pauseUpdate(void) {
     int index;
 
     xglStudioFlushActiveCamera();
@@ -421,8 +412,7 @@ void ACT_pauseUpdate(void)
  * page 0 shows position, rotation, scale and animation, page 1 the non-null
  * resource pointers and model bounds, page 2 the parent and children.
  */
-static void ACT_info(void)
-{
+static void ACT_info(void) {
     ActInfoPad *pad = &PadData;
     ActInfoState *info = &actInfo;
     Actor *self;

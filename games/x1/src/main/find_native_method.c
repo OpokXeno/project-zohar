@@ -23,8 +23,8 @@ typedef struct NativeMethodEntry {
  */
 typedef struct StringConstant {
     u8 unmodeled_00[6];
-    u16 length;     /* +0x6: the constant's UTF-8 byte count */
-    char *bytes;    /* +0x8: interned UTF-8 character buffer */
+    u16 length;  /* +0x6: the constant's UTF-8 byte count */
+    char *bytes; /* +0x8: interned UTF-8 character buffer */
 } StringConstant;
 
 /*
@@ -35,8 +35,8 @@ typedef struct StringConstant {
  */
 typedef struct StringValue {
     u8 unmodeled_00[4];
-    int length;     /* +0x4: the constant's length, widened to a word */
-    char *bytes;    /* +0x8: the constant's UTF-8 character buffer */
+    int length;  /* +0x4: the constant's length, widened to a word */
+    char *bytes; /* +0x8: the constant's UTF-8 character buffer */
 } StringValue;
 
 /*
@@ -45,9 +45,8 @@ typedef struct StringValue {
  */
 typedef struct StringInstance {
     ObjectHeader header;
-    StringValue *value;  /* +0x4 */
+    StringValue *value; /* +0x4 */
 } StringInstance;
-
 
 struct ClassCacheEntry {
     SceneString *name;
@@ -84,8 +83,7 @@ static JavaClass _dummyClass;
  * and returns the matching native implementation, or NULL if the table is
  * empty or no entry's name matches.
  */
-void *findNativeMethod(const char *name)
-{
+void *findNativeMethod(const char *name) {
     NativeMethodEntry *entry = default_native;
 
     if (entry->name != 0) {
@@ -104,8 +102,7 @@ void *findNativeMethod(const char *name)
  * in default_native[]. When that fails and the descriptor has array arguments, it
  * retries with the array marks replaced by '_'. Sets method->native when found.
  */
-void resolveNativeMethod(JavaMethod *method)
-{
+void resolveNativeMethod(JavaMethod *method) {
     char name[512];
     char *arrays[8];
     char *cursor;
@@ -172,8 +169,7 @@ void resolveNativeMethod(JavaMethod *method)
 }
 
 /* Returns a java.lang.String instance that refers to the constant's length and UTF-8 buffer. */
-StringInstance *Const2JavaString(StringConstant *constant)
-{
+StringInstance *Const2JavaString(StringConstant *constant) {
     StringInstance *string;
     StringValue *value;
     int length;
@@ -190,8 +186,7 @@ StringInstance *Const2JavaString(StringConstant *constant)
 }
 
 /* Allocates an instance of clazz's instance size and sets its class pointer. */
-void *newObject(JavaClass *clazz)
-{
+void *newObject(JavaClass *clazz) {
     ObjectHeader *instance = xmalloc(clazz->instanceSize, VM_HEAP_OBJECT);
 
     instance->classPointer = clazz->classPointer;
@@ -199,8 +194,7 @@ void *newObject(JavaClass *clazz)
 }
 
 /* Allocates an empty JavaClass record. */
-void *newClass(void)
-{
+void *newClass(void) {
     JavaClass *clazz;
 
     clazz = xmalloc(sizeof(JavaClass), VM_HEAP_OBJECT);
@@ -211,8 +205,7 @@ void *newClass(void)
 }
 
 /* Allocates an array of length elements: primitive elements use their size, references 4 bytes. */
-void *newArray(JavaClass *elementType, int length)
-{
+void *newArray(JavaClass *elementType, int length) {
     ArrayHeader *array;
     void *classPointer;
 
@@ -232,8 +225,7 @@ void *newArray(JavaClass *elementType, int length)
  * Advances clazz through the loading states up to targetState: members, constants,
  * prepared, and finally initialized, which runs the class's <init> method.
  */
-int processClass(JavaClass *clazz, int targetState)
-{
+int processClass(JavaClass *clazz, int targetState) {
     JavaClass *super;
     u16 interfaceCount;
     int i;
@@ -246,8 +238,7 @@ int processClass(JavaClass *clazz, int targetState)
         return 1;
     }
     /* Members: resolve the superclass, interfaces, fields and dispatch table. */
-    if (clazz->state < CLASS_STATE_MEMBERS_RESOLVED &&
-        targetState >= CLASS_STATE_MEMBERS_RESOLVED) {
+    if (clazz->state < CLASS_STATE_MEMBERS_RESOLVED && targetState >= CLASS_STATE_MEMBERS_RESOLVED) {
         allocStaticField(clazz);
         if (clazz->superClass != 0) {
             clazz->superClass = getClass(clazz->superClass, clazz);
@@ -281,12 +272,10 @@ int processClass(JavaClass *clazz, int targetState)
         clazz->state = CLASS_STATE_MEMBERS_RESOLVED;
     }
     /* Constants: move through the pre-constants state, then resolve the pool. */
-    if (clazz->state < CLASS_STATE_BEFORE_CONSTANTS &&
-        targetState >= CLASS_STATE_BEFORE_CONSTANTS) {
+    if (clazz->state < CLASS_STATE_BEFORE_CONSTANTS && targetState >= CLASS_STATE_BEFORE_CONSTANTS) {
         clazz->state = CLASS_STATE_BEFORE_CONSTANTS;
     }
-    if (clazz->state < CLASS_STATE_CONSTANTS_RESOLVED &&
-        targetState >= CLASS_STATE_CONSTANTS_RESOLVED) {
+    if (clazz->state < CLASS_STATE_CONSTANTS_RESOLVED && targetState >= CLASS_STATE_CONSTANTS_RESOLVED) {
         resolveConstants(clazz);
         clazz->state = CLASS_STATE_CONSTANTS_RESOLVED;
     }
@@ -307,8 +296,7 @@ int processClass(JavaClass *clazz, int targetState)
 }
 
 /* Returns the superclass method with the same name and descriptor as method, searching up the chain, or 0. */
-static JavaMethod *findSuperMethod(JavaMethod *method, JavaClass *classEntry)
-{
+static JavaMethod *findSuperMethod(JavaMethod *method, JavaClass *classEntry) {
     JavaClass *superClass = classEntry->superClass;
 
     if (superClass != 0) {
@@ -319,8 +307,7 @@ static JavaMethod *findSuperMethod(JavaMethod *method, JavaClass *classEntry)
             remaining--;
             if (remaining >= 0) {
                 do {
-                    if (candidate->name == method->name &&
-                        candidate->descriptor == method->descriptor) {
+                    if (candidate->name == method->name && candidate->descriptor == method->descriptor) {
                         return candidate;
                     }
                     remaining--;
@@ -336,8 +323,7 @@ static JavaMethod *findSuperMethod(JavaMethod *method, JavaClass *classEntry)
  * Assigns dispatch indices to clazz's methods: an override reuses the superclass
  * index, static methods and constructors get -1. Then builds the dispatch table.
  */
-static void buildDispatchMethodTable(JavaClass *clazz)
-{
+static void buildDispatchMethodTable(JavaClass *clazz) {
     int i;
     JavaMethod *method;
     JavaMethod *overridden;
@@ -355,8 +341,7 @@ static void buildDispatchMethodTable(JavaClass *clazz)
     }
     method = clazz->methods;
     for (i = clazz->methodCount; --i >= 0;) {
-        if ((method->accessFlags & JVM_ACC_STATIC) ||
-            method->name == *constructorName) {
+        if ((method->accessFlags & JVM_ACC_STATIC) || method->name == *constructorName) {
             method->dispatchIndex = -1;
         } else {
             overridden = findSuperMethod(method, clazz);
@@ -387,8 +372,7 @@ static void buildDispatchMethodTable(JavaClass *clazz)
 }
 
 /* Stores the constant values of static fields into their storage; string constants are interned first. */
-static void resolveStaticField(JavaClass *clazz)
-{
+static void resolveStaticField(JavaClass *clazz) {
     SceneField *field;
     ConstantPoolEntry *address;
     ConstantPoolEntry *constants;
@@ -445,8 +429,7 @@ static void resolveStaticField(JavaClass *clazz)
 }
 
 /* Lays out the instance fields after the superclass's size, each aligned to its rounded size. */
-static void resolveInstanceField(JavaClass *classEntry)
-{
+static void resolveInstanceField(JavaClass *classEntry) {
     int instanceSize = classEntry->instanceSize;
     int remaining = classEntry->fieldCount - classEntry->staticFieldCount;
     SceneField *field = classEntry->fields + classEntry->staticFieldCount;
@@ -466,8 +449,7 @@ static void resolveInstanceField(JavaClass *classEntry)
 }
 
 /* Replaces each string constant of the pool with a java.lang.String instance and retags it as resolved. */
-static int resolveConstants(JavaClass *classEntry)
-{
+static int resolveConstants(JavaClass *classEntry) {
     int index = 0;
     int constantCount = classEntry->constantCount;
     ConstantPoolEntry *constantPool = classEntry->constants;
@@ -497,8 +479,7 @@ static int resolveConstants(JavaClass *classEntry)
 }
 
 /* Returns the array class whose element type is named by name, a descriptor without its leading '['. */
-JavaClass *loadArray(SceneString *name, void *classLoader)
-{
+JavaClass *loadArray(SceneString *name, void *classLoader) {
     void *elementClass = getClassFromSignature(name->bytes + 1, classLoader);
 
     if (elementClass != 0) {
@@ -508,8 +489,7 @@ JavaClass *loadArray(SceneString *name, void *classLoader)
 }
 
 /* Returns the class for classKey, loading it through the class cache when needed, or 0 when it cannot be found. */
-JavaClass *loadClass(SceneString *classKey, void *classLoader)
-{
+JavaClass *loadClass(SceneString *classKey, void *classLoader) {
     ClassCacheEntry *entry;
     void *resolved;
     JavaClass *result;
@@ -533,8 +513,7 @@ JavaClass *loadClass(SceneString *classKey, void *classLoader)
 }
 
 /* Loads the class named name into *class_slot and initializes it; the slot is set to 0 when the class is not found. */
-void loadStaticClass(void *class_slot, const char *name)
-{
+void loadStaticClass(void *class_slot, const char *name) {
     JavaClass **slot = class_slot;
     ClassCacheEntry *entry = lookupClassEntry(loadConstString(name, -1), 0);
 
@@ -552,8 +531,7 @@ void loadStaticClass(void *class_slot, const char *name)
 }
 
 /* Unlinks the leading cache entries of each bucket that lie at or above heapBoundary. */
-void reloadClassEntry(void *heapBoundary)
-{
+void reloadClassEntry(void *heapBoundary) {
     ClassCacheEntry **bucket = classEntryPool;
     int bucketsRemaining = VM_HASH_LAST_BUCKET;
 
@@ -566,8 +544,7 @@ void reloadClassEntry(void *heapBoundary)
             if ((unsigned int)current >= (unsigned int)heapBoundary) {
                 do {
                     current = current->next;
-                } while (current != 0 &&
-                         (unsigned int)current >= (unsigned int)heapBoundary);
+                } while (current != 0 && (unsigned int)current >= (unsigned int)heapBoundary);
             }
             *bucket = current;
         }
@@ -577,8 +554,7 @@ void reloadClassEntry(void *heapBoundary)
 }
 
 /* Returns the cache entry for name and classLoader, creating the lookup table and the entry when missing. */
-ClassCacheEntry *lookupClassEntry(SceneString *name, void *classLoader)
-{
+ClassCacheEntry *lookupClassEntry(SceneString *name, void *classLoader) {
     ClassCacheEntry **pool = classEntryPool;
     ClassCacheEntry **slot;
     ClassCacheEntry *entry;
@@ -614,8 +590,7 @@ ClassCacheEntry *lookupClassEntry(SceneString *name, void *classLoader)
 }
 
 /* Returns the array class for elementType, creating and caching it on first use. */
-JavaClass *lookupArray(JavaClass *elementType)
-{
+JavaClass *lookupArray(JavaClass *elementType) {
     extern const char primitiveArrayDescriptorFormat[];
     extern const char nestedArrayDescriptorFormat[];
     extern const char objectArrayDescriptorFormat[];
@@ -654,32 +629,21 @@ JavaClass *lookupArray(JavaClass *elementType)
 }
 
 /* Reads one type from *cursor, advances past it and returns its class. */
-void *classFromSig(const char **cursor, void *classLoader)
-{
+void *classFromSig(const char **cursor, void *classLoader) {
     const char *start;
     const char *end;
 
     switch (*(*cursor)++) {
-    case 'V':
-        return classVoid;
-    case 'Z':
-        return classBoolean;
-    case 'B':
-        return classByte;
-    case 'C':
-        return classChar;
-    case 'S':
-        return classShort;
-    case 'I':
-        return classInt;
-    case 'J':
-        return classLong;
-    case 'F':
-        return classFloat;
-    case 'D':
-        return classDouble;
-    case '[':
-        return lookupArray(classFromSig(cursor, classLoader));
+    case 'V': return classVoid;
+    case 'Z': return classBoolean;
+    case 'B': return classByte;
+    case 'C': return classChar;
+    case 'S': return classShort;
+    case 'I': return classInt;
+    case 'J': return classLong;
+    case 'F': return classFloat;
+    case 'D': return classDouble;
+    case '[': return lookupArray(classFromSig(cursor, classLoader));
     case 'L':
         start = *cursor;
         end = start;
@@ -695,16 +659,14 @@ void *classFromSig(const char **cursor, void *classLoader)
     return 0;
 }
 
-JavaClass *getClassFromSignature(const char *signature, void *classLoader)
-{
+JavaClass *getClassFromSignature(const char *signature, void *classLoader) {
     const char *cursor = signature;
 
     return classFromSig(&cursor, classLoader);
 }
 
 /* Lays out the static fields in one allocated block and copies each field's initial value into it. */
-static void allocStaticField(JavaClass *classEntry)
-{
+static void allocStaticField(JavaClass *classEntry) {
     int remaining = classEntry->staticFieldCount;
 
     if (remaining != 0) {
@@ -736,8 +698,7 @@ static void allocStaticField(JavaClass *classEntry)
 }
 
 /* Computes the parameter size, return type and return size of a method descriptor. */
-void methodDescripter(u8 *descriptor, s16 *paramSize, s16 *returnSize, s8 *returnType)
-{
+void methodDescripter(u8 *descriptor, s16 *paramSize, s16 *returnSize, s8 *returnType) {
     u8 *cursor = descriptor;
 
     *paramSize = sizeofDescripter(&cursor);
@@ -746,8 +707,7 @@ void methodDescripter(u8 *descriptor, s16 *paramSize, s16 *returnSize, s8 *retur
 }
 
 /* Sums the slot sizes of consecutive types from cursor, stopping at ')' or the end of the descriptor. */
-static int sizeofDescripter(u8 **cursor)
-{
+static int sizeofDescripter(u8 **cursor) {
     int size = 0;
     int typeSize;
 
@@ -764,8 +724,7 @@ static int sizeofDescripter(u8 **cursor)
  * Array assignability: strips matching array dimensions, then compares the
  * element types. The recursive instanceOf call handles object element types.
  */
-static inline u8 arrayInstanceOf(JavaClass *source, JavaClass *target)
-{
+static inline u8 arrayInstanceOf(JavaClass *source, JavaClass *target) {
     while (source->name->bytes[0] == '[' && target->name->bytes[0] == '[') {
         source = source->elementClass;
         target = target->elementClass;
@@ -785,8 +744,7 @@ static inline u8 arrayInstanceOf(JavaClass *source, JavaClass *target)
     return instanceOf(source, target);
 }
 
-static inline int implementsInterface(JavaClass *from, JavaClass *to)
-{
+static inline int implementsInterface(JavaClass *from, JavaClass *to) {
     int i;
     int interfaceCount = from->interfaceCount;
 
@@ -798,8 +756,7 @@ static inline int implementsInterface(JavaClass *from, JavaClass *to)
     return 0;
 }
 
-static inline int inheritsFrom(JavaClass *from, JavaClass *to)
-{
+static inline int inheritsFrom(JavaClass *from, JavaClass *to) {
     JavaClass *superClass;
 
     for (superClass = from->superClass; superClass != 0; superClass = superClass->superClass) {
@@ -811,8 +768,7 @@ static inline int inheritsFrom(JavaClass *from, JavaClass *to)
 }
 
 /* Returns 1 when an instance of from can be used as to: same class, array assignable, interface or superclass. */
-int instanceOf(JavaClass *from, JavaClass *to)
-{
+int instanceOf(JavaClass *from, JavaClass *to) {
     if (from == to) {
         return 1;
     }
@@ -829,16 +785,13 @@ int instanceOf(JavaClass *from, JavaClass *to)
  * Returns the slot size of the type at *cursor: 0 for '(' and void, 2 for J and D,
  * 1 for other types, or -1 at the end of the descriptor. Advances past the type.
  */
-static int sizeofDescripterType(u8 **cursor)
-{
+static int sizeofDescripterType(u8 **cursor) {
     u8 *descriptorByte = *cursor;
     int size;
 
     switch ((char)*descriptorByte) {
     case '(':
-    case 'V':
-        size = 0;
-        break;
+    case 'V': size = 0; break;
     case '[':
         size = 1;
         if ((char)*descriptorByte == '[') {
@@ -859,27 +812,22 @@ static int sizeofDescripterType(u8 **cursor)
         }
         break;
     case 'D':
-    case 'J':
-        size = 2;
-        break;
+    case 'J': size = 2; break;
     case 'B':
     case 'C':
     case 'F':
     case 'I':
     case 'S':
-    case 'Z':
-        size = 1;
-        break;
+    case 'Z': size = 1; break;
     case 0:
-    default:
-        size = -1;
-        break;
+    default: size = -1; break;
     }
     *cursor = descriptorByte + 1;
     return size;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char primitiveArrayDescriptorFormat[8] = "[%c";
 
 const char nestedArrayDescriptorFormat[8] = "[%s";

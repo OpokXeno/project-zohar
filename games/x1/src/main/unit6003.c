@@ -11,13 +11,11 @@
 
 /* JP: fm%04d を読み込みます\n
  * EN: Loading fm%04d\n */
-#define UNIT6003_LOADING_FM_FORMAT \
-    "fm%04d \244\362\306\311\244\337\271\376\244\337\244\336\244\271\n"
+#define UNIT6003_LOADING_FM_FORMAT "fm%04d \244\362\306\311\244\337\271\376\244\337\244\336\244\271\n"
 
 /* JP: mvs%04d を読み込みます\n
  * EN: Loading mvs%04d\n */
-#define UNIT6003_LOADING_MVS_FORMAT \
-    "mvs%04d \244\362\306\311\244\337\271\376\244\337\244\336\244\271\n"
+#define UNIT6003_LOADING_MVS_FORMAT "mvs%04d \244\362\306\311\244\337\271\376\244\337\244\336\244\271\n"
 
 #define UNIT6003_MOVIE_WORK_BROKEN_MESSAGE "movie work broken!\n"
 #define UNIT6003_MOVIE_WORK_ADDRESS_FORMAT "%08x->%08x\n"
@@ -159,46 +157,33 @@ extern int xglMovieOpen(XglMovieWorkXtxView *info, int mode);
 extern MovieXtxHeader *xglMovieMakeXtxHeader(XglMovieWorkXtxView *info, MovieXtxHeader *header);
 extern int GameResourceGetIndex(int address);
 
-extern int RES_loadFile(int command, int callback, int resource_id,
-                        int flags);
+extern int RES_loadFile(int command, int callback, int resource_id, int flags);
 
 extern int printf(const char *format, ...);
 extern void MAP_updateUnitDefault(MapUnitRecord *unit);
 extern int xglMoviePlay(void *info);
-extern float xglRotTransPers(int *result, float matrix[4][4],
-                             float *position, int camera);
+extern float xglRotTransPers(int *result, float matrix[4][4], float *position, int camera);
 
 static Unit6003DrawEnvironment TestEnv_0_00490520 = {
     {
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x51,
-        0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
-        0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x51,
+        0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x60, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     },
     0,
     {
-        0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x2e, 0xc0,
-        0x12, 0x25, 0x51, 0x12, 0x25, 0x51, 0x00, 0x00,
+        0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x2e, 0xc0, 0x12, 0x25, 0x51, 0x12, 0x25, 0x51, 0x00, 0x00,
     },
     {{0}},
 };
 
 static unsigned char clut_1[32] = {
-    0x00, 0x04, 0x10, 0x14, 0x20, 0x24, 0x30, 0x34,
-    0x40, 0x44, 0x50, 0x54, 0x60, 0x64, 0x70, 0x74,
-    0x08, 0x0c, 0x18, 0x1c, 0x28, 0x2c, 0x38, 0x3c,
-    0x48, 0x4c, 0x58, 0x5c, 0x68, 0x6c, 0x78, 0x7c,
+    0x00, 0x04, 0x10, 0x14, 0x20, 0x24, 0x30, 0x34, 0x40, 0x44, 0x50, 0x54, 0x60, 0x64, 0x70, 0x74,
+    0x08, 0x0c, 0x18, 0x1c, 0x28, 0x2c, 0x38, 0x3c, 0x48, 0x4c, 0x58, 0x5c, 0x68, 0x6c, 0x78, 0x7c,
 };
 
 /*
@@ -206,8 +191,7 @@ static unsigned char clut_1[32] = {
  * a sheet cell or the current movie frame. The corners are placed in world
  * or screen space, and the draw is skipped when a world corner is clipped.
  */
-static void unit6003_draw(MapUnitRecord *unit)
-{
+static void unit6003_draw(MapUnitRecord *unit) {
     Unit6003Scratch *scratch = (Unit6003Scratch *)SCRATCHPAD_BASE;
     Unit6003DrawVertex *vertex;
     int draw_mode = unit->monitor_priority == 0 ? UNIT6003_DRAW_MODE_MONITOR : UNIT6003_DRAW_MODE_DEFAULT;
@@ -218,33 +202,25 @@ static void unit6003_draw(MapUnitRecord *unit)
 
     /* Send the sheet or the current movie frame's XTX data. */
     switch (unit->unit6003.frame_type) {
-    case UNIT6003_FRAME_SHEET:
-        nmlModelDirectSendXtx(draw_mode, unit->unit6003.movie_work.resource);
-        break;
+    case UNIT6003_FRAME_SHEET: nmlModelDirectSendXtx(draw_mode, unit->unit6003.movie_work.resource); break;
     case UNIT6003_FRAME_MOVIE: {
         XglMovieWorkXtxView *movie = unit->unit6003.movie_work.movie;
-        nmlModelDirectSendXtx(draw_mode,
-                              movie->headers[movie->header_index]);
+        nmlModelDirectSendXtx(draw_mode, movie->headers[movie->header_index]);
         break;
     }
-    default:
-        printf(UNIT6003_FRAME_TYPE_ERROR_FORMAT, unit->unit6003.frame_type);
-        break;
+    default: printf(UNIT6003_FRAME_TYPE_ERROR_FORMAT, unit->unit6003.frame_type); break;
     }
 
     /* Texture register word of the draw environment for this frame type. */
     switch (unit->unit6003.frame_type) {
     case UNIT6003_FRAME_SHEET:
         texture_page = sRender.texture_page << 5;
-        TestEnv_0_00490520.texture =
-            (0x25320000 | texture_page) |
-            ((u64)(texture_page + clut_1[unit->unit6003.frame_index] + 0x380) << 37) |
-            0x2000000640000000ULL;
+        TestEnv_0_00490520.texture = (0x25320000 | texture_page) |
+                                     ((u64)(texture_page + clut_1[unit->unit6003.frame_index] + 0x380) << 37) |
+                                     0x2000000640000000ULL;
         break;
     case UNIT6003_FRAME_MOVIE:
-        TestEnv_0_00490520.texture =
-            (0x20010000 | (sRender.texture_page << 5)) |
-            0x2000000600000000ULL;
+        TestEnv_0_00490520.texture = (0x20010000 | (sRender.texture_page << 5)) | 0x2000000600000000ULL;
         break;
     }
     vertex = TestEnv_0_00490520.vertices;
@@ -257,12 +233,10 @@ static void unit6003_draw(MapUnitRecord *unit)
     switch (unit->unit6003.frame_type) {
     case UNIT6003_FRAME_SHEET:
         texture_scale = 1.0f / 512.0f;
-        scratch->texture_left = I2F(
-            (unit->unit6003.frame_index % unit->unit6003.frames_per_row) *
-            unit->unit6003.texture_width) / 512.0f;
-        scratch->texture_top = I2F(
-            (unit->unit6003.frame_index / unit->unit6003.frames_per_row) *
-            unit->unit6003.texture_height) / 512.0f;
+        scratch->texture_left =
+            I2F((unit->unit6003.frame_index % unit->unit6003.frames_per_row) * unit->unit6003.texture_width) / 512.0f;
+        scratch->texture_top =
+            I2F((unit->unit6003.frame_index / unit->unit6003.frames_per_row) * unit->unit6003.texture_height) / 512.0f;
         scratch->texture_width = I2F(unit->unit6003.texture_width) * texture_scale;
         scratch->texture_height = I2F(unit->unit6003.texture_height) * texture_scale;
         break;
@@ -304,32 +278,25 @@ static void unit6003_draw(MapUnitRecord *unit)
         float perspective;
 
         if (scratch->screen_coordinates == 0) {
-            scratch->position[0] = scratch->world_left +
-                (right != 0 ? scratch->world_width : 0.0f);
+            scratch->position[0] = scratch->world_left + (right != 0 ? scratch->world_width : 0.0f);
             bottom = corner & 2;
-            scratch->position[1] = scratch->world_top -
-                (bottom != 0 ? scratch->world_height : 0.0f);
+            scratch->position[1] = scratch->world_top - (bottom != 0 ? scratch->world_height : 0.0f);
             scratch->position[2] = scratch->depth[bottom >> 1];
             scratch->position[3] = 1.0f;
-            perspective = xglRotTransPers(&vertex->x, scratch->matrix,
-                                           scratch->position, camera_index);
+            perspective = xglRotTransPers(&vertex->x, scratch->matrix, scratch->position, camera_index);
             vertex->flags = 0;
-            if ((vertex->x & UNIT6003_SCREEN_CLIP_MASK) != 0 ||
-                (vertex->y & UNIT6003_SCREEN_CLIP_MASK) != 0 || vertex->z < 0)
+            if ((vertex->x & UNIT6003_SCREEN_CLIP_MASK) != 0 || (vertex->y & UNIT6003_SCREEN_CLIP_MASK) != 0 ||
+                vertex->z < 0)
                 return;
         } else {
-            vertex->x = scratch->screen_left +
-                (right != 0 ? scratch->screen_width : 0);
-            vertex->y = scratch->screen_top +
-                ((corner & 2) != 0 ? scratch->screen_height : 0);
+            vertex->x = scratch->screen_left + (right != 0 ? scratch->screen_width : 0);
+            vertex->y = scratch->screen_top + ((corner & 2) != 0 ? scratch->screen_height : 0);
             perspective = 1.0f;
             vertex->z = scratch->screen_depth;
             vertex->flags = 0;
         }
-        vertex->texture_s = (scratch->texture_left +
-            (right != 0 ? scratch->texture_width : 0.0f)) * perspective;
-        vertex->texture_t = (scratch->texture_top +
-            ((corner & 2) != 0 ? scratch->texture_height : 0.0f)) * perspective;
+        vertex->texture_s = (scratch->texture_left + (right != 0 ? scratch->texture_width : 0.0f)) * perspective;
+        vertex->texture_t = (scratch->texture_top + ((corner & 2) != 0 ? scratch->texture_height : 0.0f)) * perspective;
         vertex->red = UNIT6003_COLOR_NEUTRAL;
         vertex->green = UNIT6003_COLOR_NEUTRAL;
         vertex->blue = UNIT6003_COLOR_NEUTRAL;
@@ -340,8 +307,7 @@ static void unit6003_draw(MapUnitRecord *unit)
 }
 
 /* Allocates a movie work over source_data, opens it and builds its two XTX header arrays. */
-static XglMovieWorkXtxView *movie_work_setup(void *source_data, int source_size)
-{
+static XglMovieWorkXtxView *movie_work_setup(void *source_data, int source_size) {
     XglMovieWorkXtxView *info;
     MovieXtxHeader *header_cursor;
     int allocation_size;
@@ -360,8 +326,7 @@ static XglMovieWorkXtxView *movie_work_setup(void *source_data, int source_size)
     header_cursor = xglMovieMakeXtxHeader(info, header_cursor);
     info->second_header = header_cursor;
     header_cursor += info->xtx_header_count;
-    allocation_size = sizeof(XglMovieWorkXtxView) +
-        (header_cursor - info->xtx_headers) * sizeof(MovieXtxHeader);
+    allocation_size = sizeof(XglMovieWorkXtxView) + (header_cursor - info->xtx_headers) * sizeof(MovieXtxHeader);
     GameResourceRealloc(info, allocation_size);
     return info;
 }
@@ -371,28 +336,21 @@ static XglMovieWorkXtxView *movie_work_setup(void *source_data, int source_size)
  * resource and sets its frame type (sheet or movie). Then the unit fades in
  * and out with its signal, and the frame index advances after frame_delay ticks.
  */
-void unit6003_update(MapUnitRecord *unit)
-{
+void unit6003_update(MapUnitRecord *unit) {
     switch (unit->actionSub) {
     case 0: {
         u32 resource_index = unit->unit6003.resource_id;
         Unit6003MovieSource source;
 
-        if (resource_index - UNIT6003_RESOURCE_GROUP_FM <
-            UNIT6003_RESOURCE_GROUP_SIZE) {
-            unsigned int resource_file_id =
-                resource_index % UNIT6003_RESOURCE_GROUP_SIZE;
+        if (resource_index - UNIT6003_RESOURCE_GROUP_FM < UNIT6003_RESOURCE_GROUP_SIZE) {
+            unsigned int resource_file_id = resource_index % UNIT6003_RESOURCE_GROUP_SIZE;
             printf(UNIT6003_LOADING_FM_FORMAT, resource_file_id);
-            resource_index = GameResourceGetIndex(
-                RES_loadFile(-1, UNIT6003_RES_TYPE_FM, resource_file_id, 0));
+            resource_index = GameResourceGetIndex(RES_loadFile(-1, UNIT6003_RES_TYPE_FM, resource_file_id, 0));
             unit->unit6003.resource_id = resource_index;
-        } else if (resource_index - UNIT6003_RESOURCE_GROUP_MVS <
-                   UNIT6003_RESOURCE_GROUP_SIZE) {
-            unsigned int resource_file_id =
-                resource_index % UNIT6003_RESOURCE_GROUP_SIZE;
+        } else if (resource_index - UNIT6003_RESOURCE_GROUP_MVS < UNIT6003_RESOURCE_GROUP_SIZE) {
+            unsigned int resource_file_id = resource_index % UNIT6003_RESOURCE_GROUP_SIZE;
             printf(UNIT6003_LOADING_MVS_FORMAT, resource_file_id);
-            resource_index = GameResourceGetIndex(
-                RES_loadFile(-1, UNIT6003_RES_TYPE_MVS, resource_file_id, 0));
+            resource_index = GameResourceGetIndex(RES_loadFile(-1, UNIT6003_RES_TYPE_MVS, resource_file_id, 0));
             unit->unit6003.resource_id = resource_index;
         }
 
@@ -421,8 +379,7 @@ void unit6003_update(MapUnitRecord *unit)
                 u32 played;
                 XglMovieWorkXtxView *movie_work;
 
-                movie_work = movie_work_setup(
-                    source.resource, GameResource[unit->unit6003.resource_id].size);
+                movie_work = movie_work_setup(source.resource, GameResource[unit->unit6003.resource_id].size);
                 played = 0;
                 unit->unit6003.texture_width = movie_work->image_width;
                 unit->unit6003.texture_height = movie_work->image_height;
@@ -430,8 +387,7 @@ void unit6003_update(MapUnitRecord *unit)
                     played += 1;
                     xglMoviePlay(movie_work);
                 } while (played <= unit->unit6003.movie_advance_count);
-                __builtin_memset(&unit->unit6003.movie_advance_count, 0,
-                                 sizeof(unit->unit6003.movie_advance_count));
+                __builtin_memset(&unit->unit6003.movie_advance_count, 0, sizeof(unit->unit6003.movie_advance_count));
                 {
                     const short *movie_frame_count_source = &movie_work->frame_count;
                     short movie_frame_count = *movie_frame_count_source;
@@ -451,17 +407,16 @@ void unit6003_update(MapUnitRecord *unit)
             unit->actionSub = 2;
             unit->sequenceNo = UNIT6003_FADE_FRAMES;
             unit->draw = unit6003_draw;
-    case 2:
+        case 2:
             if (unit->sequenceNo == 0) {
                 unit->actionSub = 3;
-    case 3:
+            case 3:
                 if (unit->signal == 0) {
                     unit->actionSub = 4;
                     unit->sequenceNo = UNIT6003_FADE_FRAMES;
                 }
             } else {
-                unit->sequenceNo =
-                    unit->sequenceNo - 1;
+                unit->sequenceNo = unit->sequenceNo - 1;
             }
         }
         break;
@@ -481,20 +436,15 @@ void unit6003_update(MapUnitRecord *unit)
         XglMovieWorkXtxView *movie_work = unit->unit6003.movie_work.movie;
 
         if (GameResourceGetIndex((int)movie_work) == -1 ||
-            movie_work->source_data !=
-                GameResource[unit->unit6003.resource_id].address ||
-            movie_work->headers[MOVIE_NEXT_HEADER]->signature !=
-                UNIT6003_XTX_SIGNATURE ||
-            movie_work->headers[MOVIE_XTX_DATA]->signature !=
-                UNIT6003_XTX_SIGNATURE) {
+            movie_work->source_data != GameResource[unit->unit6003.resource_id].address ||
+            movie_work->headers[MOVIE_NEXT_HEADER]->signature != UNIT6003_XTX_SIGNATURE ||
+            movie_work->headers[MOVIE_XTX_DATA]->signature != UNIT6003_XTX_SIGNATURE) {
             XglMovieWorkXtxView *repaired_work;
 
             printf(UNIT6003_MOVIE_WORK_BROKEN_MESSAGE);
-            repaired_work = movie_work_setup(
-                GameResource[unit->unit6003.resource_id].address,
-                GameResource[unit->unit6003.resource_id].size);
-            printf(UNIT6003_MOVIE_WORK_ADDRESS_FORMAT,
-                   (u32)unit->unit6003.movie_work.movie, (u32)repaired_work);
+            repaired_work = movie_work_setup(GameResource[unit->unit6003.resource_id].address,
+                                             GameResource[unit->unit6003.resource_id].size);
+            printf(UNIT6003_MOVIE_WORK_ADDRESS_FORMAT, (u32)unit->unit6003.movie_work.movie, (u32)repaired_work);
             unit->unit6003.movie_work.movie = repaired_work;
         }
     }

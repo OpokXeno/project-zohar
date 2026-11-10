@@ -42,14 +42,12 @@ void mapDispOff(int mapId) {
     }
 }
 
-void mapDispOnAll(void)
-{
+void mapDispOnAll(void) {
     mapDispWork[1] = MAP_DISP_SHOWN;
     mapDispWork[0] = MAP_DISP_SHOWN;
 }
 
-void mapDispOffAll(void)
-{
+void mapDispOffAll(void) {
     mapDispWork[1] = MAP_DISP_HIDDEN;
     mapDispWork[0] = MAP_DISP_HIDDEN;
 }
@@ -58,8 +56,7 @@ void mapDispOffAll(void)
  * Draws the map model for mapNo. Each part's name visibility follows
  * mapDispWork; nothing is drawn when both parts are hidden.
  */
-void mapDisp(int mapNo)
-{
+void mapDisp(int mapNo) {
     MapDispData *mapData;
     NmlModel *model;
     float matrix[4][4];
@@ -89,5 +86,4 @@ void mapDisp(int mapNo)
     nmlModelEntry(model);
 }
 
-void mapDispTest(void) {
-}
+void mapDispTest(void) {}

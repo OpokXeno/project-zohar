@@ -14,7 +14,6 @@
 /* Directions a velocity is quantized to (eight around the robot). */
 #define RG_ROBOT_DIR8_NUM 8
 
-
 /* Text: assertion expression "pGeom != NIL". */
 static const char robotSubconAssertGeomNotNil[16] = "pGeom != NIL";
 /* Text: source file name "../rg_robot_subcon.euc.c". */
@@ -26,8 +25,7 @@ static const char robotSubconAssertDir8InRange[24] = "0 <= nDir8 && nDir8 < 8";
 static const char robotSubconUnknownDamageDirFormat[24] = "unknown damage dir %d";
 
 /* Adds a force along the normalized direction, scaled by scale, to a geometry point. */
-void RgRobSubAcceralate(RgGeomPoint *geometry, RgVector direction, float scale)
-{
+void RgRobSubAcceralate(RgGeomPoint *geometry, RgVector direction, float scale) {
     RgVector force;
 
     if (geometry == 0) {
@@ -39,9 +37,7 @@ void RgRobSubAcceralate(RgGeomPoint *geometry, RgVector direction, float scale)
 }
 
 /* Scales the linear velocity and the rotational velocity of a geometry point. */
-void RgRobSubBreak(RgGeomPoint *geometry, float linear_scale,
-                   float rotational_scale)
-{
+void RgRobSubBreak(RgGeomPoint *geometry, float linear_scale, float rotational_scale) {
     RgVector velocity;
 
     if (geometry == 0) {
@@ -50,18 +46,14 @@ void RgRobSubBreak(RgGeomPoint *geometry, float linear_scale,
     RgGeomPointGetVel(geometry, velocity);
     XrgScaleVector(velocity, velocity, linear_scale);
     RgGeomPointSetVel(geometry, velocity);
-    RgGeomRobotSetRotVel(&geometry->geom,
-                         RgGeomRobotGetRotVel(&geometry->geom) * rotational_scale);
+    RgGeomRobotSetRotVel(&geometry->geom, RgGeomRobotGetRotVel(&geometry->geom) * rotational_scale);
 }
 
 /*
  * Sets the rotational velocity toward a target position, clamped to speed.
  * Returns the signed angle to the target, wrapped to [-pi, pi].
  */
-float RgRobSubTargetting(RgGeomPoint *geometry,
-                         RgVector targetPosition, float speed,
-                         float turnRate)
-{
+float RgRobSubTargetting(RgGeomPoint *geometry, RgVector targetPosition, float speed, float turnRate) {
     RgVector position;
     RgVector direction;
     float angle;
@@ -85,13 +77,9 @@ float RgRobSubTargetting(RgGeomPoint *geometry,
 
     RgGeomRobotSetRotVel(&geometry->geom, 0.0f);
     if (angle < 0.0f) {
-        RgGeomRobotSetRotVel(&geometry->geom,
-            (-speed < angle / turnRate)
-                ? angle / turnRate : -speed);
+        RgGeomRobotSetRotVel(&geometry->geom, (-speed < angle / turnRate) ? angle / turnRate : -speed);
     } else if (angle > 0.0f) {
-        RgGeomRobotSetRotVel(&geometry->geom,
-            speed < angle / turnRate
-                ? speed : angle / turnRate);
+        RgGeomRobotSetRotVel(&geometry->geom, speed < angle / turnRate ? speed : angle / turnRate);
     }
     return angle;
 }
@@ -100,23 +88,18 @@ float RgRobSubTargetting(RgGeomPoint *geometry,
  * Steers toward targetGeometry (see RgRobSubTargetting), passing deltaTime on as
  * the turn rate. Returns 0 when targetGeometry is null.
  */
-float RgRobSubHoming(RgGeomPoint *geometry, RgGeomPoint *targetGeometry,
-                     float speed, float deltaTime)
-{
+float RgRobSubHoming(RgGeomPoint *geometry, RgGeomPoint *targetGeometry, float speed, float deltaTime) {
     RgVector targetPosition;
 
     if (targetGeometry != 0) {
-        __RgGeomPointGetPos(targetGeometry, targetPosition,
-                            robotSubconSourcePath, 70);
-        return RgRobSubTargetting(geometry, targetPosition,
-                                  speed, deltaTime);
+        __RgGeomPointGetPos(targetGeometry, targetPosition, robotSubconSourcePath, 70);
+        return RgRobSubTargetting(geometry, targetPosition, speed, deltaTime);
     }
     return 0.0f;
 }
 
 /* Faces the geometry point toward direction on the XZ plane; a zero vector leaves it unchanged. */
-void RgRobSubDirTo(RgGeomPoint *geometry, RgVector direction)
-{
+void RgRobSubDirTo(RgGeomPoint *geometry, RgVector direction) {
     if (geometry == 0) {
         assert_prog(robotSubconAssertGeomNotNil, robotSubconSourcePath, 81);
     }
@@ -127,12 +110,11 @@ void RgRobSubDirTo(RgGeomPoint *geometry, RgVector direction)
 }
 
 /* Returns the advance or dash motion ID for the velocity direction, quantized to eight directions. */
-int RgRobSubGetAdvanceMot(RgGeomPoint *geometry, int dash)
-{
-    static int s_aeAdvMotID[RG_ROBOT_DIR8_NUM] = { RG_MOT_ADV_F, RG_MOT_ADV_FL, RG_MOT_ADV_L, RG_MOT_ADV_BL, RG_MOT_ADV_B,
-                                    RG_MOT_ADV_BR, RG_MOT_ADV_R, RG_MOT_ADV_FR };
-    static int s_aeDashMotID[RG_ROBOT_DIR8_NUM] = { RG_MOT_DASH_F, RG_MOT_DASH_FL, RG_MOT_DASH_L, RG_MOT_DASH_BL, RG_MOT_DASH_B,
-                                     RG_MOT_DASH_BR, RG_MOT_DASH_R, RG_MOT_DASH_FR };
+int RgRobSubGetAdvanceMot(RgGeomPoint *geometry, int dash) {
+    static int s_aeAdvMotID[RG_ROBOT_DIR8_NUM] = {RG_MOT_ADV_F, RG_MOT_ADV_FL, RG_MOT_ADV_L, RG_MOT_ADV_BL,
+                                                  RG_MOT_ADV_B, RG_MOT_ADV_BR, RG_MOT_ADV_R, RG_MOT_ADV_FR};
+    static int s_aeDashMotID[RG_ROBOT_DIR8_NUM] = {RG_MOT_DASH_F, RG_MOT_DASH_FL, RG_MOT_DASH_L, RG_MOT_DASH_BL,
+                                                   RG_MOT_DASH_B, RG_MOT_DASH_BR, RG_MOT_DASH_R, RG_MOT_DASH_FR};
     RgVector velocity;
     float rotate;
     int direction;
@@ -150,8 +132,7 @@ int RgRobSubGetAdvanceMot(RgGeomPoint *geometry, int dash)
 }
 
 /* Returns the roll motion for the rotational force: right when negative, left when positive, none at zero. */
-int RgRobSubGetRollMotion(RgGeomPoint *geometry)
-{
+int RgRobSubGetRollMotion(RgGeomPoint *geometry) {
     float rotForce;
 
     rotForce = RgGeomRobotGetRotForce(&geometry->geom);
@@ -165,8 +146,7 @@ int RgRobSubGetRollMotion(RgGeomPoint *geometry)
 }
 
 /* Returns the damage motion for a hit direction, quantized to four directions. */
-int RgRobSubGetDamageMotion(RgGeomPoint *geometry, RgVector direction)
-{
+int RgRobSubGetDamageMotion(RgGeomPoint *geometry, RgVector direction) {
     float angle;
     int damageDirection;
 
@@ -175,14 +155,10 @@ int RgRobSubGetDamageMotion(RgGeomPoint *geometry, RgVector direction)
     angle -= 0.7853982f;
     damageDirection = XrgQuantAngle4(angle);
     switch (damageDirection) {
-    case 0:
-        return RG_MOT_DAMAGE_FL;
-    case 1:
-        return RG_MOT_DAMAGE_FR;
-    case 2:
-        return RG_MOT_DAMAGE_BR;
-    case 3:
-        return RG_MOT_DAMAGE_BL;
+    case 0: return RG_MOT_DAMAGE_FL;
+    case 1: return RG_MOT_DAMAGE_FR;
+    case 2: return RG_MOT_DAMAGE_BR;
+    case 3: return RG_MOT_DAMAGE_BL;
     default:
         RgError(robotSubconUnknownDamageDirFormat, robotSubconSourcePath, 155, XrgQuantAngle4(angle));
         return RG_MOT_NONE;

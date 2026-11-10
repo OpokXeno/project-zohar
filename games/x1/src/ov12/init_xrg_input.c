@@ -32,8 +32,7 @@ typedef struct XglPadRecordView {
 extern XglPadRecordView PadData[2];
 
 /* Resets the input state for the pad padId. */
-void InitXrgInput(XrgInput *pInput, int padId)
-{
+void InitXrgInput(XrgInput *pInput, int padId) {
     int i;
 
     pInput->padId = padId;
@@ -58,8 +57,7 @@ void InitXrgInput(XrgInput *pInput, int padId)
  * shoulder, stick-click and pair flags from the buttons and button timers.
  * frameTime is added to every button timer.
  */
-void XrgInputDeviceCheck(XrgInput *pInput, float frameTime)
-{
+void XrgInputDeviceCheck(XrgInput *pInput, float frameTime) {
     float stickX[2];
     float stickY[2];
     float magnitude[2];
@@ -141,8 +139,10 @@ void XrgInputDeviceCheck(XrgInput *pInput, float frameTime)
         pInput->latchedFlags |= XRG_INPUT_FLAG_RIGHT_SHOULDER;
     }
 
-    minShoulderTimer[0] = (pInput->buttonTimer[0] < pInput->buttonTimer[1]) ? pInput->buttonTimer[0] : pInput->buttonTimer[1];
-    minShoulderTimer[1] = (pInput->buttonTimer[2] < pInput->buttonTimer[3]) ? pInput->buttonTimer[2] : pInput->buttonTimer[3];
+    minShoulderTimer[0] =
+        (pInput->buttonTimer[0] < pInput->buttonTimer[1]) ? pInput->buttonTimer[0] : pInput->buttonTimer[1];
+    minShoulderTimer[1] =
+        (pInput->buttonTimer[2] < pInput->buttonTimer[3]) ? pInput->buttonTimer[2] : pInput->buttonTimer[3];
     if (minShoulderTimer[0] < XRG_INPUT_BOTH_SIDES_WINDOW) {
         if (minShoulderTimer[1] < XRG_INPUT_BOTH_SIDES_WINDOW) {
             pInput->latchedFlags |= XRG_INPUT_FLAG_BOTH_SHOULDERS;
@@ -168,8 +168,7 @@ void XrgInputDeviceCheck(XrgInput *pInput, float frameTime)
         pInput->latchedFlags &= ~XRG_INPUT_FLAG_RIGHT_SHOULDER;
     }
 
-    if ((buttons & XRG_INPUT_RIGHT_SHOULDER_BUTTONS) &&
-        (buttons & XRG_INPUT_LEFT_SHOULDER_BUTTONS)) {
+    if ((buttons & XRG_INPUT_RIGHT_SHOULDER_BUTTONS) && (buttons & XRG_INPUT_LEFT_SHOULDER_BUTTONS)) {
         if (pInput->latchedFlags & XRG_INPUT_FLAG_BOTH_SHOULDERS) {
             pInput->flags |= XRG_INPUT_FLAG_BOTH_SHOULDERS;
         }
@@ -206,11 +205,12 @@ void XrgInputDeviceCheck(XrgInput *pInput, float frameTime)
 
     if ((pInput->flags & (XRG_INPUT_FLAG_LEFT_PAIR | XRG_INPUT_FLAG_RIGHT_PAIR)) ==
         (XRG_INPUT_FLAG_LEFT_PAIR | XRG_INPUT_FLAG_RIGHT_PAIR)) {
-        pInput->flags = (pInput->flags & ~(XRG_INPUT_FLAG_LEFT_PAIR | XRG_INPUT_FLAG_RIGHT_PAIR)) |
-                        XRG_INPUT_FLAG_BOTH_PAIRS;
+        pInput->flags =
+            (pInput->flags & ~(XRG_INPUT_FLAG_LEFT_PAIR | XRG_INPUT_FLAG_RIGHT_PAIR)) | XRG_INPUT_FLAG_BOTH_PAIRS;
     }
 
-    pInput->pressFlags |= pInput->flags & (XRG_INPUT_FLAG_LEFT_PAIR | XRG_INPUT_FLAG_RIGHT_PAIR | XRG_INPUT_FLAG_BOTH_PAIRS);
+    pInput->pressFlags |=
+        pInput->flags & (XRG_INPUT_FLAG_LEFT_PAIR | XRG_INPUT_FLAG_RIGHT_PAIR | XRG_INPUT_FLAG_BOTH_PAIRS);
     if (!(buttons & XRG_INPUT_LEFT_SHOULDER_BUTTONS)) {
         pInput->pressFlags &= ~XRG_INPUT_FLAG_LEFT_PAIR;
     }

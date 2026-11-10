@@ -28,12 +28,12 @@ struct RgBgObj;
  * shot reads the muzzle position and aim point through getPos.
  */
 struct RgShotRequest {
-    void *posOwner;                   /* +0x00: first argument to getPos */
+    void *posOwner; /* +0x00: first argument to getPos */
     int (*getPos)(void *posOwner, RgVector position, RgVector aimPoint);
-                                      /* +0x04 */
-    RgGeomPoint *target;              /* +0x08: the geometry a homing shot chases */
-    struct RgGeomGroup *shotGroup;    /* +0x0c: the group the shot's ball joins */
-    int targetConfused;               /* +0x10 */
+    /* +0x04 */
+    RgGeomPoint *target;           /* +0x08: the geometry a homing shot chases */
+    struct RgGeomGroup *shotGroup; /* +0x0c: the group the shot's ball joins */
+    int targetConfused;            /* +0x10 */
 };
 
 /*
@@ -43,112 +43,112 @@ struct RgShotRequest {
  */
 struct RgShotEssence {
     RgShot *(*createFunc)(RgShotEssence *essence, RgShotRequest *info);
-                                         /* +0x00 */
-    float damage;                        /* +0x04: copied onto the shot */
-    float life;                          /* +0x08: copied onto the shot */
-    char modelVariant[0x40];             /* +0x0c */
-    char particleFile[0x40];             /* +0x4c */
-    char texLineFile[0x20];              /* +0x8c */
-    float texLineWidth;                  /* +0xac */
-    float texLineHeight;                 /* +0xb0 */
-    unsigned char unmodeled_0b4[0x0C];   /* +0xb4 */
-    XrgPaint2DRGBA texLineColor;         /* +0xc0 */
-    char hitEffectFile[0x20];            /* +0xd0 */
-    char damageParticleFile[0x20];       /* +0xf0 */
-    float notDamLimit;                   /* +0x110 */
-    float notDamTime;                    /* +0x114 */
-    float slowTime;                      /* +0x118 */
-    float slowRate;                      /* +0x11c */
+    /* +0x00 */
+    float damage;                      /* +0x04: copied onto the shot */
+    float life;                        /* +0x08: copied onto the shot */
+    char modelVariant[0x40];           /* +0x0c */
+    char particleFile[0x40];           /* +0x4c */
+    char texLineFile[0x20];            /* +0x8c */
+    float texLineWidth;                /* +0xac */
+    float texLineHeight;               /* +0xb0 */
+    unsigned char unmodeled_0b4[0x0C]; /* +0xb4 */
+    XrgPaint2DRGBA texLineColor;       /* +0xc0 */
+    char hitEffectFile[0x20];          /* +0xd0 */
+    char damageParticleFile[0x20];     /* +0xf0 */
+    float notDamLimit;                 /* +0x110 */
+    float notDamTime;                  /* +0x114 */
+    float slowTime;                    /* +0x118 */
+    float slowRate;                    /* +0x11c */
 };
 
 typedef struct RgNormalShotEssence {
-    RgShotEssence common;                /* +0x00 */
-    float speed;                         /* +0x120 */
+    RgShotEssence common; /* +0x00 */
+    float speed;          /* +0x120 */
 } RgNormalShotEssence;
 
 typedef struct RgHomingShotEssence {
-    RgShotEssence common;                /* +0x00 */
-    float speed;                         /* +0x120: "spd" */
-    float turnRate;                      /* +0x124: "aim" */
-    float cosThreshold;                  /* +0x128: "accuracy" */
-    float delay;                         /* +0x12c: "wait" */
+    RgShotEssence common; /* +0x00 */
+    float speed;          /* +0x120: "spd" */
+    float turnRate;       /* +0x124: "aim" */
+    float cosThreshold;   /* +0x128: "accuracy" */
+    float delay;          /* +0x12c: "wait" */
 } RgHomingShotEssence;
 
 typedef struct RgGrenadeEssence {
-    RgHomingShotEssence homing;          /* +0x00 */
-    float explosionRadius;               /* +0x130: "bom-size" */
-    float duration;                      /* +0x134: "bom-time" */
-    float proximity;                     /* +0x138: "bom-dist" */
-    float confuseTime;                   /* +0x13c: "chaff" */
+    RgHomingShotEssence homing; /* +0x00 */
+    float explosionRadius;      /* +0x130: "bom-size" */
+    float duration;             /* +0x134: "bom-time" */
+    float proximity;            /* +0x138: "bom-dist" */
+    float confuseTime;          /* +0x13c: "chaff" */
 } RgGrenadeEssence;
 
 typedef struct RgFireEssence {
-    RgShotEssence common;                /* +0x00 */
-    float length;                        /* +0x120: "length" */
-    float attachTime;                    /* +0x124: "attach-time" */
-    int immDead;                         /* +0x128: "imm-dead" */
-    int onceHit;                         /* +0x12c: "once-hit" */
+    RgShotEssence common; /* +0x00 */
+    float length;         /* +0x120: "length" */
+    float attachTime;     /* +0x124: "attach-time" */
+    int immDead;          /* +0x128: "imm-dead" */
+    int onceHit;          /* +0x12c: "once-hit" */
 } RgFireEssence;
 
 typedef struct RgBeamEssence {
-    RgShotEssence common;                /* +0x00 */
-    float speed;                         /* +0x120: "spd" */
-    float attachTime;                    /* +0x124: "attach-time" */
+    RgShotEssence common; /* +0x00 */
+    float speed;          /* +0x120: "spd" */
+    float attachTime;     /* +0x124: "attach-time" */
 } RgBeamEssence;
 
 /* The shot every kind of projectile starts with. */
 struct RgShot {
-    RgChar base;                              /* +0x00 */
-    int (*isReleased)(RgShot *shot);          /* +0x1c */
-    void (*expire)(RgShot *shot);             /* +0x20: called when life runs out */
-    void (*release)(RgShot *shot);            /* +0x24 */
+    RgChar base;                     /* +0x00 */
+    int (*isReleased)(RgShot *shot); /* +0x1c */
+    void (*expire)(RgShot *shot);    /* +0x20: called when life runs out */
+    void (*release)(RgShot *shot);   /* +0x24 */
     void (*hitRobot)(RgShot *shot, RgStatus *robot, RgVector position);
-                                              /* +0x28 */
+    /* +0x28 */
     void (*hitBg)(RgShot *shot, struct RgBgObj *bgObject, RgVector position);
-                                              /* +0x2c */
+    /* +0x2c */
     void (*notifyHit)(RgShot *shot, RgVector position);
-                                              /* +0x30 */
-    RgGeomBall *geomTray;                     /* +0x34 */
-    RgShotEffect *effect;                     /* +0x38 */
-    RgShotEssence *essence;                   /* +0x3c */
-    float life;                               /* +0x40 */
-    float damage;                             /* +0x44 */
-    int hitRobotCount;                        /* +0x48 */
-    XrgSound *soundDriver;                    /* +0x4c */
-    int hitSoundId;                           /* +0x50 */
-    int bgHitSoundId;                         /* +0x54 */
-    int noLifeSoundId;                        /* +0x58 */
-    int hitSoundVolume;                       /* +0x5c */
-    int bgHitSoundVolume;                     /* +0x60 */
-    int noLifeSoundVolume;                    /* +0x64 */
-    int hideSoundId;                          /* +0x68 */
+    /* +0x30 */
+    RgGeomBall *geomTray;   /* +0x34 */
+    RgShotEffect *effect;   /* +0x38 */
+    RgShotEssence *essence; /* +0x3c */
+    float life;             /* +0x40 */
+    float damage;           /* +0x44 */
+    int hitRobotCount;      /* +0x48 */
+    XrgSound *soundDriver;  /* +0x4c */
+    int hitSoundId;         /* +0x50 */
+    int bgHitSoundId;       /* +0x54 */
+    int noLifeSoundId;      /* +0x58 */
+    int hitSoundVolume;     /* +0x5c */
+    int bgHitSoundVolume;   /* +0x60 */
+    int noLifeSoundVolume;  /* +0x64 */
+    int hideSoundId;        /* +0x68 */
 };
 
 typedef struct RgHomingShot {
-    RgShot common;                     /* +0x00 */
-    unsigned char unmodeled_06c[4];    /* +0x6c */
-    float turnRate;                    /* +0x70 */
-    float cosThreshold;                /* +0x74 */
-    float speed;                       /* +0x78 */
-    float delay;                       /* +0x7c: counts down toward zero */
-    RgGeomPoint *target;               /* +0x80 */
-    int randomTargeting;               /* +0x84 */
+    RgShot common;                  /* +0x00 */
+    unsigned char unmodeled_06c[4]; /* +0x6c */
+    float turnRate;                 /* +0x70 */
+    float cosThreshold;             /* +0x74 */
+    float speed;                    /* +0x78 */
+    float delay;                    /* +0x7c: counts down toward zero */
+    RgGeomPoint *target;            /* +0x80 */
+    int randomTargeting;            /* +0x84 */
 } RgHomingShot;
 
 #define RG_GRENADE_HISTORY_MAX 8
 
 typedef struct RgGrenadeShot {
-    RgHomingShot common;                /* +0x00 */
-    unsigned char unmodeled_088[8];     /* +0x88 */
-    float explosionRadius;              /* +0x90 */
-    float duration;                     /* +0x94 */
-    float elapsedTime;                  /* +0x98: the bomb is released once it exceeds duration */
-    float proximity;                    /* +0x9c */
-    float spinAngle;                    /* +0xa0 */
+    RgHomingShot common;            /* +0x00 */
+    unsigned char unmodeled_088[8]; /* +0x88 */
+    float explosionRadius;          /* +0x90 */
+    float duration;                 /* +0x94 */
+    float elapsedTime;              /* +0x98: the bomb is released once it exceeds duration */
+    float proximity;                /* +0x9c */
+    float spinAngle;                /* +0xa0 */
     void *hitHistory[RG_GRENADE_HISTORY_MAX];
-                                        /* +0xa4: the robots and background objects already hit */
-    unsigned int historyCount;          /* +0xc4 */
-    unsigned int confuseTime;          /* +0xc8: robots it hits are confused this long instead of damaged */
+    /* +0xa4: the robots and background objects already hit */
+    unsigned int historyCount; /* +0xc4 */
+    unsigned int confuseTime;  /* +0xc8: robots it hits are confused this long instead of damaged */
 } RgGrenadeShot;
 
 /* RgFireShot.status values. */

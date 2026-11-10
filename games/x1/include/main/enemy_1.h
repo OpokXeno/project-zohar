@@ -44,15 +44,15 @@
 #define ENEMY_MOVE_STAND_A 5
 #define ENEMY_MOVE_STAND_B 6 /* both stand and may face the player */
 #define ENEMY_MOVE_ROUTE_B 8
-#define ENEMY_MOVE_ROUTE_BACK_AND_FORTH_B 9 /* becomes ENEMY_MOVE_ROUTE_B */
-#define ENEMY_MOVE_ROUTE_THEN_ESCAPE 12     /* pause ends in ENEMY_ACT_ESCAPE */
+#define ENEMY_MOVE_ROUTE_BACK_AND_FORTH_B 9  /* becomes ENEMY_MOVE_ROUTE_B */
+#define ENEMY_MOVE_ROUTE_THEN_ESCAPE 12      /* pause ends in ENEMY_ACT_ESCAPE */
 #define ENEMY_MOVE_ROUTE_THEN_ROUTE_CHASE 13 /* pause ends in ENEMY_ACT_ROUTE_CHASE */
 
 /* EnemyWorkEntry.freeze_state (Enemy_Command_Freeze). */
-#define ENEMY_FREEZE_RELEASE 0 /* normal behaviour */
+#define ENEMY_FREEZE_RELEASE 0  /* normal behaviour */
 #define ENEMY_FREEZE_SCRIPTED 1 /* script drives the enemy, animation keeps its speed */
-#define ENEMY_FREEZE_STOP 2    /* animation halted */
-#define ENEMY_FREEZE_SLOW 3    /* animation at a fixed slow speed, sequence only */
+#define ENEMY_FREEZE_STOP 2     /* animation halted */
+#define ENEMY_FREEZE_SLOW 3     /* animation at a fixed slow speed, sequence only */
 
 /* EnemyWorkEntry.move_result: why TM_Check_Move refused a step. Values below
  * ACTOR_COUNT are the number of the actor in the way. */
@@ -80,12 +80,12 @@
 #define ENEMY_STIFF_SEAL 0x4
 
 /* EnemyWorkEntry.state_flags bits. */
-#define ENEMY_STATE_FLAG_ENCOUNTER 0x1 /* touching the enemy can start a battle */
-#define ENEMY_STATE_FLAG_BELT 0x4      /* carried by belt conveyors */
-#define ENEMY_STATE_FLAG_TERRITORY_LOCK 0x8 /* chasing is the only way out of wall_attribute's territory */
-#define ENEMY_STATE_FLAG_ALERT_RAISE 0x10   /* walks the route faster while alerted */
-#define ENEMY_STATE_FLAG_AIRBORNE 0x20      /* follows the route's height instead of the ground */
-#define ENEMY_STATE_FLAG_CUSTOM_BLEND 0x100 /* Set_Motion applies value_3858 as blend work */
+#define ENEMY_STATE_FLAG_ENCOUNTER 0x1         /* touching the enemy can start a battle */
+#define ENEMY_STATE_FLAG_BELT 0x4              /* carried by belt conveyors */
+#define ENEMY_STATE_FLAG_TERRITORY_LOCK 0x8    /* chasing is the only way out of wall_attribute's territory */
+#define ENEMY_STATE_FLAG_ALERT_RAISE 0x10      /* walks the route faster while alerted */
+#define ENEMY_STATE_FLAG_AIRBORNE 0x20         /* follows the route's height instead of the ground */
+#define ENEMY_STATE_FLAG_CUSTOM_BLEND 0x100    /* Set_Motion applies value_3858 as blend work */
 #define ENEMY_STATE_FLAG_SCRIPT_ACTIVE 0x10000 /* a scripted move or turn is running */
 
 /* Offsets added to RES_GetEnemySeBank(): the enemy's own sound effects. The
@@ -149,8 +149,8 @@ typedef struct EnemyTurn {
  * the entry's lookat_position. */
 typedef struct EnemyLookTarget {
     unsigned char unmodeled_00[8];
-    float control;                          /* +0x08 */
-    float *lookat_point;                    /* +0x0c */
+    float control;       /* +0x08 */
+    float *lookat_point; /* +0x0c */
 } EnemyLookTarget;
 
 /* The current head-turn angles at +0x3870 (one per axis, bounded by the
@@ -218,8 +218,8 @@ typedef struct EnemyWorkEntry {
     short status_4_timer;
     signed char route_marks[2][8];
     short route_cursor[2];
-    signed char encounter_side;     /* +0x68: Check_Encount's side, set_motion.c */
-    signed char encounter_value;    /* +0x69 */
+    signed char encounter_side;  /* +0x68: Check_Encount's side, set_motion.c */
+    signed char encounter_value; /* +0x69 */
     unsigned char stiff_flag;
     unsigned char unmodeled_06b;
     short chase_frame_limit;
@@ -243,16 +243,16 @@ typedef struct EnemyWorkEntry {
     unsigned char unmodeled_3096[0xa];
     /* The homing graph Homing_Search walks (set_motion.c): positions,
      * up to four neighbours per position, their count and a linked target. */
-    HomingPosition homing_positions[ENEMY_HOMING_MAX];    /* +0x30a0 */
+    HomingPosition homing_positions[ENEMY_HOMING_MAX];                  /* +0x30a0 */
     short homing_neighbours[ENEMY_HOMING_MAX][ENEMY_HOMING_NEIGHBOURS]; /* +0x34a0 */
-    short homing_neighbour_count[ENEMY_HOMING_MAX];       /* +0x36a0 */
-    short homing_linked_target[ENEMY_HOMING_MAX];         /* +0x3720 */
+    short homing_neighbour_count[ENEMY_HOMING_MAX];                     /* +0x36a0 */
+    short homing_linked_target[ENEMY_HOMING_MAX];                       /* +0x3720 */
     short homing_count;
     signed char freeze_state;
     signed char turn_lock;
     short target_number;
     unsigned char unmodeled_37a6[2];
-    int saved_motion;                       /* +0x37a8: Before_Talk keeps the talk motion here */
+    int saved_motion; /* +0x37a8: Before_Talk keeps the talk motion here */
     unsigned char unmodeled_37ac[0xc];
     int event_type;
     unsigned char unmodeled_37bc[4];
@@ -260,23 +260,23 @@ typedef struct EnemyWorkEntry {
     u32 state_flags;
     unsigned char unmodeled_37e4[0xc];
     DoublewordVector4 last_player_position;
-    EnemySacMove sac_move;                  /* +0x3800 */
-    EnemyTurn turn;                         /* +0x3824 */
+    EnemySacMove sac_move; /* +0x3800 */
+    EnemyTurn turn;        /* +0x3824 */
     short encount_lock;
     unsigned char unmodeled_3832[0x22];
     float stiff_saved_speed;
     float value_3858;
     unsigned char unmodeled_385c[4];
-    EnemyLookTarget look_target;            /* +0x3860 */
-    EnemyLookAngles look_angles;            /* +0x3870 */
+    EnemyLookTarget look_target; /* +0x3860 */
+    EnemyLookAngles look_angles; /* +0x3870 */
     unsigned char unmodeled_387c[4];
-    EnemyLookLimits look_limits;            /* +0x3880 */
+    EnemyLookLimits look_limits; /* +0x3880 */
     unsigned char unmodeled_3888[8];
-    Vector4 lookat_position;                /* +0x3890 */
+    Vector4 lookat_position; /* +0x3890 */
     void *stiff_effect;
     unsigned char unmodeled_38a4[4];
     short applied_light_level;
-    short casts_shadow;                     /* +0x38aa: Set_Shadow's test, set_motion.c */
+    short casts_shadow; /* +0x38aa: Set_Shadow's test, set_motion.c */
     short sense_block_timer;
     unsigned char unmodeled_38ae[2];
 } EnemyWorkEntry;
@@ -293,43 +293,43 @@ typedef struct EnemyWorkEntry {
  * GCC 2.96 schedules union-member accesses differently (measured on enemy_1.c),
  * so the TU keeps its own EnemyParams*View declaration instead. */
 typedef struct EnemyParams {
-    float route_step_length;                /* +0x00 */
-    float chase_distance;                   /* +0x04 */
-    float move_speed;                       /* +0x08: pause menu label "movement speed" */
-    float chase_speed;                      /* +0x0c */
-    float sight_angle;                      /* +0x10 */
-    float sight_distance;                   /* +0x14 */
-    short stiff_duration;                   /* +0x18: pause menu stiffness row */
-    short pause_interval;                   /* +0x1a */
-    short threat_duration;                  /* +0x1c: pause menu threat row */
-    short threat_interval;                  /* +0x1e */
-    short turn_duration;                    /* +0x20 */
-    short gravity_mode;                     /* +0x22 */
-    float locator_distance;                 /* +0x24 */
-    short wall_attribute;                   /* +0x28 */
-    unsigned char move_kind;                /* +0x2a: Enemy_Init loads one byte */
+    float route_step_length; /* +0x00 */
+    float chase_distance;    /* +0x04 */
+    float move_speed;        /* +0x08: pause menu label "movement speed" */
+    float chase_speed;       /* +0x0c */
+    float sight_angle;       /* +0x10 */
+    float sight_distance;    /* +0x14 */
+    short stiff_duration;    /* +0x18: pause menu stiffness row */
+    short pause_interval;    /* +0x1a */
+    short threat_duration;   /* +0x1c: pause menu threat row */
+    short threat_interval;   /* +0x1e */
+    short turn_duration;     /* +0x20 */
+    short gravity_mode;      /* +0x22 */
+    float locator_distance;  /* +0x24 */
+    short wall_attribute;    /* +0x28 */
+    unsigned char move_kind; /* +0x2a: Enemy_Init loads one byte */
     unsigned char unmodeled_2b;
-    int preset_index;                       /* +0x2c: -1 when no AdrsEnemy preset */
-    float *route_values;                    /* +0x30 */
-    int route_value_count;                  /* +0x34 */
-    Vector4 *homing_values;                 /* +0x38 */
-    int homing_value_count;                 /* +0x3c */
-    float body_radius;                      /* +0x40 */
-    int ex_motion_resource;                 /* +0x44: -1 means no ACT_initExMotion */
-    float value_108;                        /* +0x48 */
-    int event_type;                         /* +0x4c */
-    short monster_set_numbers[8];           /* +0x50: Check_Encount picks one, -1 is empty */
-    int value_120;                          /* +0x60 */
-    int locator_flags;                      /* +0x64 */
-    float hearing_distance;                 /* +0x68: Enemy_FindByEar radius */
-    short encounter_event_flags;            /* +0x6c: low byte copied to cfEvent */
-    short light_level;                      /* +0x6e */
-    short default_motion_table[7];          /* +0x70: Get_DefaultMotion */
+    int preset_index;              /* +0x2c: -1 when no AdrsEnemy preset */
+    float *route_values;           /* +0x30 */
+    int route_value_count;         /* +0x34 */
+    Vector4 *homing_values;        /* +0x38 */
+    int homing_value_count;        /* +0x3c */
+    float body_radius;             /* +0x40 */
+    int ex_motion_resource;        /* +0x44: -1 means no ACT_initExMotion */
+    float value_108;               /* +0x48 */
+    int event_type;                /* +0x4c */
+    short monster_set_numbers[8];  /* +0x50: Check_Encount picks one, -1 is empty */
+    int value_120;                 /* +0x60 */
+    int locator_flags;             /* +0x64 */
+    float hearing_distance;        /* +0x68: Enemy_FindByEar radius */
+    short encounter_event_flags;   /* +0x6c: low byte copied to cfEvent */
+    short light_level;             /* +0x6e */
+    short default_motion_table[7]; /* +0x70: Get_DefaultMotion */
     unsigned char unmodeled_7e[0x182];
-    int value_2c0;                          /* +0x200 */
-    int value_2c4;                          /* +0x204 */
+    int value_2c0; /* +0x200 */
+    int value_2c4; /* +0x204 */
     unsigned char unmodeled_208[0x18];
-    short linked_actors[4];                 /* +0x220: Enemy_After_Battle */
+    short linked_actors[4]; /* +0x220: Enemy_After_Battle */
 } EnemyParams;
 
 /* Functions and data used by other translation units. */

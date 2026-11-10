@@ -18,9 +18,7 @@
 #define RG_CONTROL_INPUT_BREAK 0x20
 #define RG_CONTROL_INPUT_TARGETTING 0x40
 
-
-static void _InitControlInput(RgControlInput *pInput, RgStatus *pRobot,
-                              struct RgCamera *pCamera, int padId);
+static void _InitControlInput(RgControlInput *pInput, RgStatus *pRobot, struct RgCamera *pCamera, int padId);
 static void _jobControlInput(RgRobotControl *pControl);
 
 const char robotControlAssertControlNotNil[] = "pControl != NIL";
@@ -31,8 +29,7 @@ const char robotControlAssertCameraNotNil[] = "pCam != NIL";
  * Per-frame job of an input control: reads the pad, then turns the sticks into
  * acceleration, rotation, dashes, shots, breaks, targeting and weapon drops.
  */
-static void _jobControlInput(RgRobotControl *pControl)
-{
+static void _jobControlInput(RgRobotControl *pControl) {
     RgControlInput *controlInput;
     XrgInput *input;
     RgStatus *robot;
@@ -81,10 +78,8 @@ static void _jobControlInput(RgRobotControl *pControl)
     firstMagnitude = input->magnitude[0];
     secondMagnitude = input->magnitude[1];
     XrgClearVector(movement);
-    movement[0] = (firstStick[0] * firstMagnitude) +
-                   (secondStick[0] * secondMagnitude);
-    movement[2] = (firstStick[2] * firstMagnitude) +
-                   (secondStick[2] * secondMagnitude);
+    movement[0] = (firstStick[0] * firstMagnitude) + (secondStick[0] * secondMagnitude);
+    movement[2] = (firstStick[2] * firstMagnitude) + (secondStick[2] * secondMagnitude);
 
     /* Combines both sticks into one movement vector and rotates it by the camera matrix. */
     if (XrgNormalizeVector(movement, movement) > 0.5f) {
@@ -104,8 +99,7 @@ static void _jobControlInput(RgRobotControl *pControl)
         } else {
             geometry = RgRobotGetGeom(robot);
             heading = RgGeomRobotGetRotate(&geometry->geom);
-            XrgSetVectorXYZ(dashDirection, sinf(heading), 0.0f,
-                            cosf(heading));
+            XrgSetVectorXYZ(dashDirection, sinf(heading), 0.0f, cosf(heading));
             RgRobotDash(robot, dashDirection);
         }
     }
@@ -159,8 +153,7 @@ static void _jobControlInput(RgRobotControl *pControl)
     }
 }
 
-void RgRobotControlSetRobot(RgRobotControl *pControl, RgStatus *pRobot)
-{
+void RgRobotControlSetRobot(RgRobotControl *pControl, RgStatus *pRobot) {
     if (pControl == 0) {
         assert_prog(robotControlAssertControlNotNil, robotControlSourcePath, 175);
     }
@@ -168,8 +161,7 @@ void RgRobotControlSetRobot(RgRobotControl *pControl, RgStatus *pRobot)
 }
 
 /* Frees the XrgInput buffer owned by an input control. */
-static void _DestructControlInput(RgRobotControl *pControl)
-{
+static void _DestructControlInput(RgRobotControl *pControl) {
     RgControlInput *pInput;
 
     if (pControl == 0) {
@@ -180,8 +172,7 @@ static void _DestructControlInput(RgRobotControl *pControl)
 }
 
 /* Sets the robot and clears the job and destruct methods. */
-void InitRgRobotControlCommon(RgRobotControl *pControl, RgStatus *pRobot)
-{
+void InitRgRobotControlCommon(RgRobotControl *pControl, RgStatus *pRobot) {
     if (pControl == 0) {
         assert_prog(robotControlAssertControlNotNil, robotControlSourcePath, 195);
     }
@@ -191,9 +182,7 @@ void InitRgRobotControlCommon(RgRobotControl *pControl, RgStatus *pRobot)
 }
 
 /* Initializes an input control: its methods, the XrgInput buffer for padId, and the camera. */
-static void _InitControlInput(RgControlInput *pInput, RgStatus *pRobot,
-                              struct RgCamera *pCamera, int padId)
-{
+static void _InitControlInput(RgControlInput *pInput, RgStatus *pRobot, struct RgCamera *pCamera, int padId) {
     void *pBuffer;
 
     if (pInput == 0) {
@@ -212,8 +201,7 @@ static void _InitControlInput(RgControlInput *pInput, RgStatus *pRobot,
 }
 
 /* Allocates a control that reads no input. */
-RgRobotControl *CreateRgRobotControlNul(RgStatus *pRobot)
-{
+RgRobotControl *CreateRgRobotControlNul(RgStatus *pRobot) {
     RgRobotControl *pControl;
 
     pControl = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgRobotControl), robotControlSourcePath, 224);
@@ -225,13 +213,10 @@ RgRobotControl *CreateRgRobotControlNul(RgStatus *pRobot)
 }
 
 /* Allocates an input-driven control for padId that uses pCamera. */
-RgRobotControl *CreateRgRobotControlInput(RgStatus *pRobot, struct RgCamera *pCamera,
-                                          int padId)
-{
+RgRobotControl *CreateRgRobotControlInput(RgStatus *pRobot, struct RgCamera *pCamera, int padId) {
     RgControlInput *pInput;
 
-    pInput = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgControlInput), robotControlSourcePath,
-                         233);
+    pInput = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgControlInput), robotControlSourcePath, 233);
     if (pInput == 0) {
         assert_prog(robotControlAssertControlNotNil, robotControlSourcePath, 234);
     }
@@ -240,8 +225,7 @@ RgRobotControl *CreateRgRobotControlInput(RgStatus *pRobot, struct RgCamera *pCa
 }
 
 /* Runs the destruct method, if set, and frees the control. */
-void DisposeRgRobotControl(RgRobotControl *pControl)
-{
+void DisposeRgRobotControl(RgRobotControl *pControl) {
     if (pControl == 0) {
         assert_prog(robotControlAssertControlNotNil, robotControlSourcePath, 242);
     }
@@ -252,8 +236,7 @@ void DisposeRgRobotControl(RgRobotControl *pControl)
 }
 
 /* Runs the job method, if set. */
-void RgRobotControlJob(RgRobotControl *pControl)
-{
+void RgRobotControlJob(RgRobotControl *pControl) {
     if (pControl == 0) {
         assert_prog(robotControlAssertControlNotNil, robotControlSourcePath, 253);
     }

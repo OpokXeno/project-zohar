@@ -24,15 +24,15 @@ typedef struct ThinkMonsEntry ThinkMonsEntry; /* defined by src/ov01/entry_first
  * register operand in a script word (cmdNum tests it).
  */
 #define THINK_OPERAND_IS_REG 0x8000
-#define THINK_REG_UNIT 0x8010       /* acting unit number (thinkUnitPtrGetReg) */
-#define THINK_REG_COMMAND 0x8011    /* thinksetSub command */
-#define THINK_REG_ARG 0x8012        /* thinksetSub argument, atkset/unit slot */
-#define THINK_REG_TARGET 0x8013     /* thinksetSub target unit */
-#define THINK_REG_ATTACKER 0x8014   /* attacking unit number (info->attacker) */
-#define THINK_REG_CAMERA_FLAG 0x801B /* cameraFlagGet result */
+#define THINK_REG_UNIT 0x8010           /* acting unit number (thinkUnitPtrGetReg) */
+#define THINK_REG_COMMAND 0x8011        /* thinksetSub command */
+#define THINK_REG_ARG 0x8012            /* thinksetSub argument, atkset/unit slot */
+#define THINK_REG_TARGET 0x8013         /* thinksetSub target unit */
+#define THINK_REG_ATTACKER 0x8014       /* attacking unit number (info->attacker) */
+#define THINK_REG_CAMERA_FLAG 0x801B    /* cameraFlagGet result */
 #define THINK_REG_LIVE_NUM_SIDE0 0x8019 /* unitLiveNumGet(0) result */
 #define THINK_REG_LIVE_NUM_SIDE1 0x801A /* unitLiveNumGet(1) result */
-#define THINK_REG_ACCEPT 0x8018     /* nonzero when the script accepts an atktbl pair (cmdAtktblSearch) */
+#define THINK_REG_ACCEPT 0x8018         /* nonzero when the script accepts an atktbl pair (cmdAtktblSearch) */
 
 /* The process table saves each script base, program counter and context. */
 typedef struct ThinkProcess {
@@ -80,10 +80,10 @@ static ThinkContext *pContext;
  */
 typedef struct ThinkContext {
     unsigned char unmodeled_0[0x80];
-    short returnStack[THINK_RETURN_STACK_SIZE];  /* +0x80: cmdGosub/cmdReturn */
-    int returnDepth;                /* +0xA0 */
-    short valueStack[THINK_VALUE_STACK_SIZE];    /* +0xA4: cmdRpush/cmdRpop */
-    int valueDepth;                 /* +0xE4 */
+    short returnStack[THINK_RETURN_STACK_SIZE]; /* +0x80: cmdGosub/cmdReturn */
+    int returnDepth;                            /* +0xA0 */
+    short valueStack[THINK_VALUE_STACK_SIZE];   /* +0xA4: cmdRpush/cmdRpop */
+    int valueDepth;                             /* +0xE4 */
 } ThinkContext;
 
 static ThinkContext context[2];
@@ -115,11 +115,11 @@ static int pThinkTop;
  * script offset.
  */
 typedef struct MonsTblEntry {
-    short script_offset;          /* +0x00 */
-    short mapNo;                  /* +0x02: thinkInit */
-    short initScript;             /* +0x04: thinkInitExec */
-    short turnStartScript;        /* +0x06: thinkTurnStartExec */
-    short turnEndScript;          /* +0x08: thinkTurnEndExec */
+    short script_offset;   /* +0x00 */
+    short mapNo;           /* +0x02: thinkInit */
+    short initScript;      /* +0x04: thinkInitExec */
+    short turnStartScript; /* +0x06: thinkTurnStartExec */
+    short turnEndScript;   /* +0x08: thinkTurnEndExec */
 } MonsTblEntry;
 
 /*
@@ -136,8 +136,9 @@ extern ThinkMonsEntry *thinkMonsTblGet(int monsSetNo);
  * reads the initialization script offset (lh $2,2($2) at 0x00a1d82c).
  */
 typedef struct CamTopEntry {
-    short camTblOffset;            /* +0x00: camInit (0x00a1d6e8, this TU) is the only claimed reader (lh $4,0x0($2) at 0x00a1d728), passing it to thinkAdrGet to install pCamSetTop */
-    short initScript;              /* +0x02: camInitExec */
+    short camTblOffset; /* +0x00: camInit (0x00a1d6e8, this TU) is the only claimed reader (lh $4,0x0($2) at
+                           0x00a1d728), passing it to thinkAdrGet to install pCamSetTop */
+    short initScript;   /* +0x02: camInitExec */
 } CamTopEntry;
 
 /*
@@ -162,9 +163,9 @@ typedef struct MessageTask MessageTask;
  * node either -- and they stay a byte range.
  */
 struct MessageTask {
-    ObjectTask task;                 /* +0x00: the object task prefix (work at +0x10 unestablished) */
+    ObjectTask task; /* +0x00: the object task prefix (work at +0x10 unestablished) */
     unsigned char unmodeled_14[0x28 - 0x14];
-    int remaining_frames;            /* +0x28 */
+    int remaining_frames; /* +0x28 */
 };
 
 void msgObj(MessageTask *task);
@@ -272,8 +273,8 @@ extern void sefGetNullPosition(Vector4 *position, void *actor, int part, int fla
  */
 typedef struct AtkTblEntry {
     unsigned char unmodeled_0[4];
-    short script_offset;   /* +0x4: thinkUnitAtkExec */
-    short dmgScript;        /* +0x6: thinkUnitDmgExec */
+    short script_offset; /* +0x4: thinkUnitAtkExec */
+    short dmgScript;     /* +0x6: thinkUnitDmgExec */
 } AtkTblEntry;
 
 /*
@@ -284,12 +285,12 @@ typedef struct AtkTblEntry {
  * further evidenced role (scenarioBatEnd is the only claimed caller).
  */
 typedef struct UnitDmgInfo {
-    BattleUnit *attacker;         /* +0x0 */
-    unsigned short reg8015;       /* +0x4 */
+    BattleUnit *attacker;   /* +0x0 */
+    unsigned short reg8015; /* +0x4 */
     unsigned char unmodeled_6[2];
-    unsigned short reg8016;       /* +0x8 */
+    unsigned short reg8016; /* +0x8 */
     unsigned char unmodeled_A[2];
-    unsigned short reg8017;       /* +0xC */
+    unsigned short reg8017; /* +0xC */
 } UnitDmgInfo;
 
 /*
@@ -402,13 +403,13 @@ extern int menuTimeGet(void);
  * too (pThinkUnit).
  */
 typedef struct ThinkCamEvent {
-    int type;            /* +0x00 */
+    int type; /* +0x00 */
     union {
-        int param;           /* +0x04: cmdThinkCamEvent stores the script operand word */
-        unsigned short arg;  /* +0x04: camEventExec reads its low halfword (lhu) */
+        int param;          /* +0x04: cmdThinkCamEvent stores the script operand word */
+        unsigned short arg; /* +0x04: camEventExec reads its low halfword (lhu) */
     } operand;
-    BattleUnit *unit;    /* +0x08 */
-    BattleUnit *target;  /* +0x0C */
+    BattleUnit *unit;   /* +0x08 */
+    BattleUnit *target; /* +0x0C */
 } ThinkCamEvent;
 #define CAM_EVENT_THINK 0x19
 /*
@@ -540,7 +541,7 @@ extern int cmdUnitpara(BattleUnit *unit, int category, int value, int mode);
  * forward the pointer.
  */
 typedef struct CmdTecRecord {
-    unsigned char attr;    /* +0x00 */
+    unsigned char attr; /* +0x00 */
 } CmdTecRecord;
 
 extern int cmdTecpara(CmdTecRecord *tecRecord, int category);
@@ -568,9 +569,9 @@ extern void mapMulSet(Vector4 *value);
  * and z convert their operand from degrees to radians before storing it.
  */
 typedef struct McamAngleOffset {
-    float x;   /* +0x00: scaled by 0.01 */
-    float y;   /* +0x04: degrees converted to radians */
-    float z;   /* +0x08: degrees converted to radians */
+    float x; /* +0x00: scaled by 0.01 */
+    float y; /* +0x04: degrees converted to radians */
+    float z; /* +0x08: degrees converted to radians */
 } McamAngleOffset;
 
 /*
@@ -583,7 +584,7 @@ typedef struct McamAngleOffset {
  */
 typedef struct UnitDeadTimeBlock {
     unsigned char unmodeled_0[0xD0];
-    float value;    /* +0xD0: cmdDeadTime, reciprocal-scaled duration */
+    float value; /* +0xD0: cmdDeadTime, reciprocal-scaled duration */
 } UnitDeadTimeBlock;
 
 /*
@@ -594,9 +595,9 @@ typedef struct UnitDeadTimeBlock {
  * (sw $3,0x2C($18) at 0x00a212e8 / sw $3,0x38($18) at 0x00a21350).
  */
 typedef struct McamActorTarget {
-    Actor *targetBlock;                /* +0x0: the unit's motion actor (BattleUnit.actor) */
-    int charaId;                       /* +0x4: CalcUnitParam.charaId, widened to a word */
-    int actId;                         /* +0x8: raw script operand */
+    Actor *targetBlock; /* +0x0: the unit's motion actor (BattleUnit.actor) */
+    int charaId;        /* +0x4: CalcUnitParam.charaId, widened to a word */
+    int actId;          /* +0x8: raw script operand */
 } McamActorTarget;
 
 /*
@@ -610,19 +611,23 @@ typedef struct McamActorTarget {
  * cmdCamSetAct3 (0x00a21288) reaches the two-unit form at +0x2C/+0x38.
  */
 typedef struct McamParams {
-    int unitTrackMode;                 /* +0x00: mode selector, written 0 by cmdCamCopy (sw $0,0x0($2) at 0x00a20e00) and cmdCamSetPos (sw $0,0x0($17) at 0x00a20e6c), 1 by cmdCamSetAct (sw $19,0x0($18) at 0x00a20f70), 2 by cmdCamSetAct2 (sw $2,0x0($18) at 0x00a210d8) and 3 by cmdCamSetAct3 (sw $19,0x0($18) at 0x00a212b0); none of this TU's other C functions rely on further values */
+    int unitTrackMode; /* +0x00: mode selector, written 0 by cmdCamCopy (sw $0,0x0($2) at 0x00a20e00) and cmdCamSetPos
+                          (sw $0,0x0($17) at 0x00a20e6c), 1 by cmdCamSetAct (sw $19,0x0($18) at 0x00a20f70), 2 by
+                          cmdCamSetAct2 (sw $2,0x0($18) at 0x00a210d8) and 3 by cmdCamSetAct3 (sw $19,0x0($18) at
+                          0x00a212b0); none of this TU's other C functions rely on further values */
     unsigned char unmodeled_4[0x10 - 0x4];
-    Vector4 lockPosition;              /* +0x10: cmdCamCopy (swc1 0x10/0x14/0x18, w 1.0f at 0x1C) */
-    Actor *targetBlock;                /* +0x20: cmdCamSetAct (sw $3,0x20($18) at 0x00a20f8c) */
-    int charaId;                       /* +0x24: cmdCamSetAct (sw $4,0x24($18) at 0x00a20fa4) */
-    int actId;                         /* +0x28: cmdCamSetAct (sw $2,0x28($18) at 0x00a20fc4) */
-    McamActorTarget pairTarget[2];     /* +0x2C/+0x38: cmdCamSetAct3 */
+    Vector4 lockPosition;          /* +0x10: cmdCamCopy (swc1 0x10/0x14/0x18, w 1.0f at 0x1C) */
+    Actor *targetBlock;            /* +0x20: cmdCamSetAct (sw $3,0x20($18) at 0x00a20f8c) */
+    int charaId;                   /* +0x24: cmdCamSetAct (sw $4,0x24($18) at 0x00a20fa4) */
+    int actId;                     /* +0x28: cmdCamSetAct (sw $2,0x28($18) at 0x00a20fc4) */
+    McamActorTarget pairTarget[2]; /* +0x2C/+0x38: cmdCamSetAct3 */
     unsigned char unmodeled_44[0x6C - 0x44];
-    float ratio;                       /* +0x6C: cmdCamSetAct2 (swc1 $f0,0x6C($18) at 0x00a21264), the same offset src/ov01/m_cam.c's MCamPointParams names ratio */
-    int offsEnabled;                  /* +0x70 */
+    float ratio;     /* +0x6C: cmdCamSetAct2 (swc1 $f0,0x6C($18) at 0x00a21264), the same offset src/ov01/m_cam.c's
+                        MCamPointParams names ratio */
+    int offsEnabled; /* +0x70 */
     unsigned char unmodeled_74[0x80 - 0x74];
-    Vector4 offset;                   /* +0x80: x/y/z scaled by 0.01, w fixed at 1.0 */
-    McamAngleOffset angleOffset;      /* +0x90: cmdCamOffsAng */
+    Vector4 offset;              /* +0x80: x/y/z scaled by 0.01, w fixed at 1.0 */
+    McamAngleOffset angleOffset; /* +0x90: cmdCamOffsAng */
     unsigned char unmodeled_9C[0xB0 - 0x9C];
 } McamParams;
 

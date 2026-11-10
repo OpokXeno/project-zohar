@@ -25,9 +25,7 @@ const char fontAssertPaintNotNil[] = "pPaint != NIL";
 const char fontAssertStringNotNil[] = "pszStr != NIL";
 
 /* Creates a font over a glyph table and its picture, with the default color. */
-RgFont *CreateRgFont(RgFontGlyph *glyph_table, int glyph_count,
-                     RgBxxPic *picture)
-{
+RgFont *CreateRgFont(RgFontGlyph *glyph_table, int glyph_count, RgBxxPic *picture) {
     RgFont *font;
 
     font = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFont), fontSourcePath, 24);
@@ -47,15 +45,13 @@ RgFont *CreateRgFont(RgFontGlyph *glyph_table, int glyph_count,
     return font;
 }
 
-void DisposeRgFont(RgFont *pFont)
-{
+void DisposeRgFont(RgFont *pFont) {
     if (pFont == 0)
         assert_prog(fontAssertFontNotNil, fontSourcePath, 39);
     RgHeapFree(InstanceOfRgHeap(), pFont, fontSourcePath, 40);
 }
 
-void RgFontSetColor(RgFont *pFont, const RgFontColor *color)
-{
+void RgFontSetColor(RgFont *pFont, const RgFontColor *color) {
     if (pFont == 0)
         assert_prog(fontAssertFontNotNil, fontSourcePath, 50);
     pFont->color.r = color->r;
@@ -64,8 +60,7 @@ void RgFontSetColor(RgFont *pFont, const RgFontColor *color)
     pFont->color.a = color->a;
 }
 
-void RgFontSetDefaultColor(RgFont *pFont)
-{
+void RgFontSetDefaultColor(RgFont *pFont) {
     if (pFont == 0)
         assert_prog(fontAssertFontNotNil, fontSourcePath, 61);
     pFont->color.r = RG_FONT_DEFAULT_RGB;
@@ -78,9 +73,7 @@ void RgFontSetDefaultColor(RgFont *pFont)
  * Draws the glyph of character at (x, y) when draw is set, except for spaces, and
  * returns its advance. Returns 0 for a character the font does not have.
  */
-int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x,
-              int y, int draw)
-{
+int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x, int y, int draw) {
     RgFontGlyph *glyph;
     unsigned int glyph_count;
     unsigned int glyph_index;
@@ -134,9 +127,7 @@ int RgFontPut(XrgPaint2D *paint, RgFont *font, signed char character, int x,
  * Draws text starting at (x, y). With right_align set, the text is measured first
  * and placed so that it ends at x. Returns the x position after the last character.
  */
-int RgFontStr(XrgPaint2D *paint, RgFont *font, const char *text, int x, int y,
-              int right_align)
-{
+int RgFontStr(XrgPaint2D *paint, RgFont *font, const char *text, int x, int y, int right_align) {
     const char *string_start;
     int text_width;
 

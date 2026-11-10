@@ -19,7 +19,11 @@ typedef struct XglMenuRow {
 
 struct XglMenuNode {
     unsigned char item_count;
-    struct { signed char initial_selected_item; unsigned char flags; unsigned char row_spacing; } initial;
+    struct {
+        signed char initial_selected_item;
+        unsigned char flags;
+        unsigned char row_spacing;
+    } initial;
     signed char selected_item;
     unsigned char unmodeled_05[3];
     int enter_result;
@@ -77,11 +81,11 @@ typedef struct XglMenuParams {
  * entry when it is zero.
  */
 typedef struct {
-    XglMenuNode *root;                  /* +0x00 */
-    unsigned char type;                 /* +0x04 */
-    unsigned char select_flags;         /* +0x05 */
+    XglMenuNode *root;          /* +0x00 */
+    unsigned char type;         /* +0x04 */
+    unsigned char select_flags; /* +0x05 */
     unsigned char unmodeled_06;
-    unsigned char active;               /* +0x07 */
+    unsigned char active; /* +0x07 */
     /*
      * xglMenuInitial (main 0x0021ce98) indexes menutbl by this stride to
      * clear the active flag of every record; the rest of the record is not

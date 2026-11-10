@@ -25,10 +25,10 @@ typedef struct CfCameraDefinition {
     unsigned char pedestal_mode;          /* +0x00 */
     unsigned char pedestal_interpolation; /* +0x01 */
     unsigned char unmodeled_02[6];
-    float current_yaw;                    /* +0x08 */
+    float current_yaw; /* +0x08 */
     unsigned char unmodeled_0c[4];
-    float offset[3];                      /* +0x10 */
-    float perspective;                    /* +0x1c */
+    float offset[3];   /* +0x10 */
+    float perspective; /* +0x1c */
     union {
         struct {
             int first_mode;     /* +0x20 */
@@ -37,25 +37,25 @@ typedef struct CfCameraDefinition {
             float second_value; /* +0x2c */
         } offset;
         float pedestal[4];
-    } parameters;                         /* +0x20 */
+    } parameters; /* +0x20 */
     /* GameCamera reloads scratchpad->definition after storing angles[1]:
      * the original stores the angles through this union (alias set 0). */
     union {
         float values[4];
         unsigned int words[4];
-    } angles;                             /* +0x30 */
-    float lock_position[3];               /* +0x40 */
-    int lock_mode;                        /* +0x4c */
-    float interpolation[2];               /* +0x50 */
+    } angles;               /* +0x30 */
+    float lock_position[3]; /* +0x40 */
+    int lock_mode;          /* +0x4c */
+    float interpolation[2]; /* +0x50 */
     unsigned char unmodeled_58[8];
-    float fog_parameters[4];              /* +0x60 */
-    Vector4 fog_color;                    /* +0x70 */
+    float fog_parameters[4]; /* +0x60 */
+    Vector4 fog_color;       /* +0x70 */
     unsigned char unmodeled_80[8];
     struct {
-        float depth;        /* +0x88, +0x90, +0x98 */
-        short width;        /* +0x8c, +0x94, +0x9c */
-        short height;       /* +0x8e, +0x96, +0x9e */
-    } defocus[3];                         /* +0x88 */
+        float depth;  /* +0x88, +0x90, +0x98 */
+        short width;  /* +0x8c, +0x94, +0x9c */
+        short height; /* +0x8e, +0x96, +0x9e */
+    } defocus[3];     /* +0x88 */
 } CfCameraDefinition;
 
 extern MapNameGroup maptbl[MAP_GROUP_COUNT];

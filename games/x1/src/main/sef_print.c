@@ -303,10 +303,6 @@ void tracePrint(const char *format, ...) {
  * Exported debug entry points with empty bodies. Their argument lists are not
  * recovered, so they keep unspecified parameter lists.
  */
-void sefPrintVector()
-{
-}
+void sefPrintVector() {}
 
-void sefPrintMatrix()
-{
-}
+void sefPrintMatrix() {}

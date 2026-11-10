@@ -45,7 +45,6 @@
 /* Actor.flags: the actor is hidden (inactive). */
 #define UWAMONO_ACTOR_HIDDEN 0x8
 
-
 /* A breakable part is hidden and flagged broken on its third frame after the hit. */
 #define UWAMONO_KOWARE_HIDE_COUNT 3
 
@@ -54,28 +53,28 @@ enum {
     UWAMONO_SE_CURSOR_MOVE = 3,
     UWAMONO_SE_AIM_LOCK = 0x10001,
     UWAMONO_SE_SHOOT = 0x10002,
-    UWAMONO_SE_BREAK_MATERIAL0 = 0x10003,   /* also the fallback */
+    UWAMONO_SE_BREAK_MATERIAL0 = 0x10003, /* also the fallback */
     UWAMONO_SE_BREAK_MATERIAL1 = 0x10006,
     UWAMONO_SE_BREAK_MATERIAL2 = 0x10007
 };
 
 enum {
     UWAMONO_EFFECT_SHOT = 0x2de,
-    UWAMONO_EFFECT_CURSOR = 0x2e2,          /* aim cursor on a unit that is not the current target */
-    UWAMONO_EFFECT_CURSOR_AIMED = 0x2e3     /* aim cursor on the current target */
+    UWAMONO_EFFECT_CURSOR = 0x2e2,      /* aim cursor on a unit that is not the current target */
+    UWAMONO_EFFECT_CURSOR_AIMED = 0x2e3 /* aim cursor on the current target */
 };
 
 /* GameLoopState.aimHeightFlags */
 enum {
-    UWAMONO_AIM_HEIGHT_CHECK = 0x2,         /* require the unit within UWAMONO_AIM_HEIGHT_RANGE of the actor's height */
-    UWAMONO_AIM_LOOK_GROUND = 0x4,          /* test the line of sight against the ground (undulation) */
-    UWAMONO_AIM_LOOK_UNITS = 0x8            /* test the line of sight against other map units */
+    UWAMONO_AIM_HEIGHT_CHECK = 0x2, /* require the unit within UWAMONO_AIM_HEIGHT_RANGE of the actor's height */
+    UWAMONO_AIM_LOOK_GROUND = 0x4,  /* test the line of sight against the ground (undulation) */
+    UWAMONO_AIM_LOOK_UNITS = 0x8    /* test the line of sight against other map units */
 };
 
 /* GameLoopState.systemFlags while the shoot motion plays. */
 enum {
     UWAMONO_SYSTEM_SHOOT_MOTION = 0x4000,
-    UWAMONO_SYSTEM_SHOOT_BUSY = 0x8000      /* blocks AimMapUnit */
+    UWAMONO_SYSTEM_SHOOT_BUSY = 0x8000 /* blocks AimMapUnit */
 };
 #define UWAMONO_SHOOT_MOTION 14
 
@@ -149,32 +148,32 @@ typedef struct UwamonoCrossBasis {
  */
 typedef struct MapPartsResource {
     unsigned char unmodeled_00[0x40];
-    int partCount;                /* +0x40 */
+    int partCount; /* +0x40 */
     unsigned char unmodeled_44[0x0c];
-    int arrayOffset;              /* +0x50, added to this pointer to form the entry array base */
+    int arrayOffset; /* +0x50, added to this pointer to form the entry array base */
 } MapPartsResource;
 
 typedef struct MapPartsRoot {
     unsigned char unmodeled_00[4];
-    struct MapPartsResource *resource;   /* +0x04 */
+    struct MapPartsResource *resource; /* +0x04 */
 } MapPartsRoot;
 
 typedef struct UwamonoGameLoopState {
     unsigned char unmodeled_00[4];
     Actor *actor; /* +0x04 */
     unsigned char unmodeled_08[8];
-    unsigned int systemFlags;             /* +0x10 */
+    unsigned int systemFlags; /* +0x10 */
     unsigned char unmodeled_14[8];
-    int enemyUpdateState;             /* +0x1C */
-    unsigned int aimHeightFlags;      /* +0x20 */
+    int enemyUpdateState;        /* +0x1C */
+    unsigned int aimHeightFlags; /* +0x20 */
     unsigned char unmodeled_24[0x30];
-    struct MapPartsRoot *partsRoot;          /* +0x54 */
+    struct MapPartsRoot *partsRoot; /* +0x54 */
     unsigned char unmodeled_58[0x8c];
-    short shootUnit[64];              /* +0xE4 */
+    short shootUnit[64]; /* +0xE4 */
     unsigned char unmodeled_164[0x29ddd];
     signed char aimMapUnitIndex;
     unsigned char unmodeled_29f42[2];
-    float selectionDistance;      /* +0x29F41 */
+    float selectionDistance; /* +0x29F41 */
 } UwamonoGameLoopState;
 
 /*
@@ -185,11 +184,11 @@ typedef struct UwamonoEffectUnit {
     unsigned char unmodeled_00[0xa0];
     /* Read once, plus one, as the channel argument to
      * xglSoundEffectStopID; no other role is evidenced here. */
-    unsigned char seChannel;           /* +0xA0 */
+    unsigned char seChannel; /* +0xA0 */
     unsigned char unmodeled_a1[0x47];
     /* Walked in order, deleting and zeroing each non-zero effect handle
      * with sefDeleteEffectCf. */
-    int effectCf[3];                   /* +0xE8 */
+    int effectCf[3]; /* +0xE8 */
     unsigned char unmodeled_f4[0xac];
     /*
      * The sub-pointer is computed once, ahead of the effect loop, and
@@ -198,17 +197,17 @@ typedef struct UwamonoEffectUnit {
      */
     struct UwamonoEffectTimers {
         unsigned char unmodeled_00[0x48];
-        int bgmTimer;                   /* +0x48 (record +0x1E8) */
-    } timers;                           /* +0x1A0 */
+        int bgmTimer; /* +0x48 (record +0x1E8) */
+    } timers;         /* +0x1A0 */
 } UwamonoEffectUnit;
 
 typedef struct InitMapPartsUnit {
     unsigned int flags;
     void (*update)(struct InitMapPartsUnit *);
     unsigned char unmodeled_08[0x98];
-    unsigned char hideMode;          /* +0xa0 */
+    unsigned char hideMode; /* +0xa0 */
     unsigned char unmodeled_a1[3];
-    short serial;                    /* +0xa4 */
+    short serial; /* +0xa4 */
     unsigned char unmodeled_a6[0x3a];
     int uwaresId;
     unsigned char unmodeled_e4[0xbc];
@@ -221,40 +220,39 @@ typedef struct InitMapPartsUnit {
  * named.
  */
 typedef struct UwamonoLinkedUnit {
-    float direction[3];               /* +0x00 */
+    float direction[3]; /* +0x00 */
     unsigned char unmodeled_0c[0x24];
     Vector4 position; /* +0x30, set from the owning unit's position */
 } UwamonoLinkedUnit;
 
 typedef struct UwamonoTimers {
     unsigned char unmodeled_00[0xa];
-    signed char projectSound;         /* +0x0A (record +0x1AA) */
+    signed char projectSound; /* +0x0A (record +0x1AA) */
     unsigned char unmodeled_0b[0x23];
     signed char heightCheckFlag; /* +0x2E (record +0x1CE) */
     signed char heightBounce;    /* +0x2F (record +0x1CF) */
     unsigned char unmodeled_30[0x18];
-    int bgmTimer;                /* +0x48 (record +0x1E8) */
+    int bgmTimer; /* +0x48 (record +0x1E8) */
 } UwamonoTimers;
 
 typedef struct UwamonoCommonUnit {
     unsigned int flags;
     unsigned char unmodeled_04[0x0c];
-    AlignedVector4 position;                 /* +0x10 */
+    AlignedVector4 position; /* +0x10 */
     float rotationX;
     float rotationY;
     float rotationZ;
     unsigned char unmodeled_2c[0x54];
-    struct UwamonoLinkedUnit *linkedUnit;     /* +0x80 */
+    struct UwamonoLinkedUnit *linkedUnit; /* +0x80 */
     unsigned char unmodeled_84[0x1c];
     unsigned char seChannel;
     unsigned char unmodeled_a1[3];
-    short serial;                     /* +0xA4 */
+    short serial; /* +0xA4 */
     unsigned char unmodeled_a6[0xfa];
-    UwamonoTimers timers;              /* +0x1A0 */
+    UwamonoTimers timers; /* +0x1A0 */
     unsigned char unmodeled_1ec[0x38];
     float heightVelocity; /* +0x224 */
 } UwamonoCommonUnit;
-
 
 typedef struct UwamonoMapSlot UwamonoMapSlot;
 
@@ -300,7 +298,7 @@ struct UwamonoMapSlot {
 typedef struct UwamonoSoundWorkView {
     unsigned char unmodeled_00[0x20];
     struct {
-        unsigned short handle;        /* +0x20 + bank * 4 */
+        unsigned short handle; /* +0x20 + bank * 4 */
         unsigned char unmodeled_02[2];
     } effectBanks[16];
 } UwamonoSoundWorkView;
@@ -311,7 +309,7 @@ typedef struct UwamonoKowareKind {
     DoublewordAlignedVector4 dimensions; /* +0x10 */
     signed char target;
     unsigned char unmodeled_21[3];
-    int kindParameter;                 /* +0x24 */
+    int kindParameter; /* +0x24 */
     unsigned long long unmodeled_28;
 } UwamonoKowareKind;
 
@@ -319,20 +317,20 @@ typedef struct UwamonoKowareUnit {
     unsigned int flags;
     void (*updateFunction)(void *unit);
     unsigned char unmodeled_08[8];
-    Vector4 position;                  /* +0x10 */
-    Vector4 rotation;                  /* +0x20 */
+    Vector4 position; /* +0x10 */
+    Vector4 rotation; /* +0x20 */
     unsigned char unmodeled_30[0x70];
-    unsigned char sequenceIndex;       /* +0xA0 */
-    unsigned char actionNo;            /* +0xA1 */
-    unsigned char actionSub;           /* +0xA2 */
+    unsigned char sequenceIndex; /* +0xA0 */
+    unsigned char actionNo;      /* +0xA1 */
+    unsigned char actionSub;     /* +0xA2 */
     unsigned char unmodeled_a3;
-    short serial;                      /* +0xA4 */
+    short serial; /* +0xA4 */
     unsigned char unmodeled_a6[2];
-    short breakCount;                  /* +0xA8 */
+    short breakCount; /* +0xA8 */
     unsigned char unmodeled_aa[6];
     DoublewordAlignedVector4 dimensions;
     unsigned char unmodeled_c0[0xe0];
-    UwamonoMapUnitState state;         /* +0x1a0 */
+    UwamonoMapUnitState state; /* +0x1a0 */
 } UwamonoKowareUnit;
 
 /*
@@ -342,11 +340,11 @@ typedef struct UwamonoKowareUnit {
 typedef struct UwamonoCollisionUnit {
     unsigned char unmodeled_00[0x10];
     DoublewordVector4 position; /* copied word by word (words[1] first) in HitCheckBoxCorner */
-    float rotationX;                  /* +0x20 */
-    float rotationY;                  /* +0x24 */
-    float rotationZ;                  /* +0x28 */
+    float rotationX;            /* +0x20 */
+    float rotationY;            /* +0x24 */
+    float rotationZ;            /* +0x28 */
     unsigned char unmodeled_2c[0x14];
-    Matrix4 matrix;                   /* +0x40 */
+    Matrix4 matrix; /* +0x40 */
     struct UwamonoCrossBasis *basis;
     unsigned char unmodeled_84[0x2c];
     AlignedVector4 dimensions;
@@ -367,7 +365,7 @@ typedef struct UwamonoCollisionActor {
     unsigned char unmodeled_00[0x10];
     AlignedVector4 position;
     unsigned char unmodeled_20[0x10];
-    AlignedVector4 displacement;       /* +0x30 */
+    AlignedVector4 displacement; /* +0x30 */
     unsigned char unmodeled_40[0x488];
     UwamonoAimQuery undulation; /* +0x4c8 */
     unsigned char unmodeled_508[0x4e0];
@@ -376,11 +374,11 @@ typedef struct UwamonoCollisionActor {
 } UwamonoCollisionActor;
 
 typedef struct UwamonoScanFields {
-    unsigned char channel;            /* +0x00 */
+    unsigned char channel; /* +0x00 */
     unsigned char unmodeled_01[3];
-    short resourceId;                 /* +0x04 */
+    short resourceId; /* +0x04 */
     unsigned char unmodeled_06[0xfa];
-    UwamonoMapUnitState state;         /* +0x100; state byte at +0x12D */
+    UwamonoMapUnitState state; /* +0x100; state byte at +0x12D */
 } UwamonoScanFields;
 
 typedef struct UwamonoScanUnit {
@@ -388,7 +386,7 @@ typedef struct UwamonoScanUnit {
     unsigned char unmodeled_04[0x0c];
     Vector4 position;
     unsigned char unmodeled_20[0x80];
-    UwamonoScanFields scan;            /* +0xA0 */
+    UwamonoScanFields scan; /* +0xA0 */
     unsigned char unmodeled_1e8[0x118];
 } UwamonoScanUnit;
 
@@ -399,13 +397,13 @@ typedef struct UwamonoBoxCollisionState {
 
 typedef struct UwamonoBoxUnit {
     unsigned char unmodeled_00[0x10];
-    Vector4 position;                 /* +0x10 */
+    Vector4 position; /* +0x10 */
     unsigned char unmodeled_20[0x60];
-    struct UwamonoBoxBasis *basis;           /* +0x80 */
+    struct UwamonoBoxBasis *basis; /* +0x80 */
     unsigned char unmodeled_84[0x2c];
-    Vector4 dimensions;               /* +0xB0 */
+    Vector4 dimensions; /* +0xB0 */
     unsigned char unmodeled_c0[0xe0];
-    UwamonoBoxCollisionState state;   /* +0x1A0 */
+    UwamonoBoxCollisionState state; /* +0x1A0 */
 } UwamonoBoxUnit;
 
 struct UwamonoBoxUnit;
@@ -469,18 +467,18 @@ struct UwamonoEnemyUnit {
     unsigned char unmodeled_08[8];
     AlignedVector4 position;
     unsigned char unmodeled_20[0x30];
-    float rotationX;                   /* +0x50 */
-    float heading;                     /* +0x54 */
-    float rotationZ;                   /* +0x58 */
+    float rotationX; /* +0x50 */
+    float heading;   /* +0x54 */
+    float rotationZ; /* +0x58 */
     unsigned char unmodeled_5c[0x24];
-    unsigned char actorIndex;          /* +0x80: this actor's actor[] index */
+    unsigned char actorIndex; /* +0x80: this actor's actor[] index */
     unsigned char unmodeled_81[5];
-    short resourceId;                  /* +0x86: negative for a free actor */
+    short resourceId; /* +0x86: negative for a free actor */
     unsigned char unmodeled_88[0x848];
-    void *collisionObject;             /* +0x8d0 */
+    void *collisionObject; /* +0x8d0 */
     unsigned char unmodeled_8d4[0x110];
-    float actorHeading;                /* +0x9e4 */
-    float radius;                      /* +0x9e8 */
+    float actorHeading; /* +0x9e4 */
+    float radius;       /* +0x9e8 */
     unsigned char unmodeled_9ec[0x84];
 };
 
@@ -548,9 +546,9 @@ typedef struct UwamonoKowareSizeUnit {
 
 typedef struct UwamonoProbeParameters {
     unsigned char unmodeled_00[8];
-    unsigned short flags;              /* +0x08 */
+    unsigned short flags; /* +0x08 */
     unsigned char unmodeled_0a[0x0e];
-    void *dataHeader;                   /* +0x18 */
+    void *dataHeader; /* +0x18 */
     unsigned char unmodeled_1c[0x24];
 } UwamonoProbeParameters;
 
@@ -613,7 +611,6 @@ typedef struct KowareInitUnit {
     KowareInitState state;
 } KowareInitUnit;
 
-
 typedef struct UwamonoHideEffect {
     unsigned char unmodeled_00[0xa9a];
     signed char enabled;
@@ -654,7 +651,6 @@ typedef union UwamonoAlignedBoxDims {
     UwamonoBoxDimensions value;
     long long words[2];
 } UwamonoAlignedBoxDims;
-
 
 typedef struct UwamonoShotEffect {
     unsigned char unmodeled_000[0x6bc];
@@ -784,8 +780,7 @@ static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit,
  * Reads only `from` and `to`, plus the unit's position and radius
  * (+0x10/+0x18, +0xB0), so it takes the collision view.
  */
-int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to,
-                            UwamonoCollisionUnit *unit);
+int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit);
 
 int AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius);
 int CrossCheckMapUnitAt(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit);
@@ -809,14 +804,11 @@ extern void nmlModelSetPartsVisible(void *resource, int partsId, int visible);
  */
 int HitCheckMapUnitAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
 
-void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to,
-                              UwamonoCollisionUnit *unit, Vector4 *out);
+void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit, Vector4 *out);
 
-void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second,
-                           MapUnitRecord *unit, AlignedVector4 *result);
+void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, AlignedVector4 *result);
 
-int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second,
-                         UwamonoCrossUnit *unit);
+int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit);
 
 extern char *strcpy(char *destination, const char *source);
 void InitUwamono(MapUnitRecord *unit);
@@ -841,35 +833,30 @@ extern void DispCollUwamono(void);
 extern void Enemy_FindByEar(Actor *actor, Vector4 *position);
 int UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius);
 
-extern int CheckCrossLine(const Vector4 *first, const Vector4 *second,
-                          const Vector4 *edgeStart, const Vector4 *edgeEnd);
+extern int CheckCrossLine(const Vector4 *first, const Vector4 *second, const Vector4 *edgeStart,
+                          const Vector4 *edgeEnd);
 
-extern void CalcCrossPoint(const Vector4 *first, const Vector4 *second,
-                           const Vector4 *edgeStart, const Vector4 *edgeEnd, Vector4 *out);
+extern void CalcCrossPoint(const Vector4 *first, const Vector4 *second, const Vector4 *edgeStart,
+                           const Vector4 *edgeEnd, Vector4 *out);
 
-float xglRotTransPers(Vector4 *out, Matrix4 matrix,
-                      Vector4 *point, int camera_id);
+float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int camera_id);
 
 void InitMapParts(InitMapPartsUnit *unit);
 int HitCheckNyuru(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
 void MAP_updateUnitEnemy(UwamonoEnemyUnit *unit);
 void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit);
 
-void DrawSprite(const UwamonoAlignedScreenPoint *position,
-                const UwamonoScreenPoint *color, int width, int height);
+void DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPoint *color, int width, int height);
 
 static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit);
 
-void CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second,
-                         MapUnitRecord *unit, void *result);
+void CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, void *result);
 
-void CheckNearPoint(const Vector4 *origin, const Vector4 *candA,
-                    const Vector4 *candB, Vector4 *out);
+void CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out);
 
 int AimMapUnitLookCheck(UwamonoScanUnit *target);
 
-void SortLine(const UwamonoAlignedScreenPoint *from,
-              const UwamonoAlignedScreenPoint *to, int mode);
+void SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenPoint *to, int mode);
 
 int HitCheckUwamono(UwamonoScanUnit *actor);
 extern const signed char printflgReadOnly __asm__("printflg");
@@ -889,46 +876,932 @@ static UwamonoSpritePacket sPoint_0;
 
 static UwamonoLinePacket sSortLine_1;
 
-int uwares_tbl[UWAMONO_RESIDENT_COUNT] = { 0 };
+int uwares_tbl[UWAMONO_RESIDENT_COUNT] = {0};
 
-int xtxres_tbl[UWAMONO_RESIDENT_COUNT] = { 0 };
+int xtxres_tbl[UWAMONO_RESIDENT_COUNT] = {0};
 
-UwamonoWind uwaWind = { 0 };
+UwamonoWind uwaWind = {0};
 
-static UwamonoSpritePacket sPoint_0 = { .unmodeled_00 = { 1, 128, 0, 0, 0, 64, 35, 96, 238, 81, 81, 0, 0, 0, 0, 0, 3, 16, 3, 0, 0, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 68, 0, 0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0 }, .color0 = { .x = 0, .y = 0, .z = 255, .w = 0 }, .position0 = { .x = 0, .y = 0, .z = 0, .w = 0 }, .color1 = { .x = 0, .y = 0, .z = 255, .w = 0 }, .position1 = { .x = 0, .y = 0, .z = 0, .w = 0 } };
+static UwamonoSpritePacket sPoint_0 = {.unmodeled_00 = {1,  128, 0, 0, 0, 64, 35, 96, 238, 81, 81, 0, 0, 0, 0, 0,
+                                                        3,  16,  3, 0, 0, 0,  0,  0,  71,  0,  0,  0, 0, 0, 0, 0,
+                                                        68, 0,   0, 0, 0, 0,  0,  0,  66,  0,  0,  0, 0, 0, 0, 0},
+                                       .color0 = {.x = 0, .y = 0, .z = 255, .w = 0},
+                                       .position0 = {.x = 0, .y = 0, .z = 0, .w = 0},
+                                       .color1 = {.x = 0, .y = 0, .z = 255, .w = 0},
+                                       .position1 = {.x = 0, .y = 0, .z = 0, .w = 0}};
 
-static UwamonoLinePacket sSortLine_1 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 81, 1, 128, 0, 0, 0, 64, 1, 64, 81, 81, 0, 0, 0, 0, 0, 0 }, .color0 = { .x = 0, .y = 0, .z = 255, .w = 0 }, .position0 = { .x = 0, .y = 0, .z = 0, .w = 0 }, .color1 = { .x = 0, .y = 0, .z = 255, .w = 0 }, .position1 = { .x = 0, .y = 0, .z = 0, .w = 0 } };
+static UwamonoLinePacket sSortLine_1 = {.unmodeled_00 = {0, 0,   0, 0, 0, 0,  0, 0,  0,  0,  0, 0, 5, 0, 0, 81,
+                                                         1, 128, 0, 0, 0, 64, 1, 64, 81, 81, 0, 0, 0, 0, 0, 0},
+                                        .color0 = {.x = 0, .y = 0, .z = 255, .w = 0},
+                                        .position0 = {.x = 0, .y = 0, .z = 0, .w = 0},
+                                        .color1 = {.x = 0, .y = 0, .z = 255, .w = 0},
+                                        .position1 = {.x = 0, .y = 0, .z = 0, .w = 0}};
 
-UwamonoKowareKind KowareKind_t[KOWARE_KIND_COUNT] = { { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 602, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 603, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 604, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 605, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 606, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 607, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 608, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 3.0f, 3.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 609, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 628, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 629, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 630, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 631, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 632, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 633, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 634, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 635, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 3.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 636, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 2.5f, 2.0f, 2.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 637, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 1.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 658, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 2.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 659, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 3.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 660, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 661, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 662, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 1.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 663, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 1.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 664, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 2.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 665, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 3.0f, 1.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 666, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.25f, 2.0f, 2.0f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 667, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 0.25f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 688, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 0.25f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 689, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 0.25f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 690, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 691, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 692, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 693, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 0.75f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 694, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 0.75f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 695, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 3.0f, 0.75f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 696, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 2.0f, 2.0f, 1.25f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 697, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.125f, 2.25f, 0.75f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 718, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 2.25f, 0.125f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 719, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 4.0f, 0.5f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.875f, 4.0f, 0.3f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.375f, 2.25f, 0.125f, 0.0f }, .target = 0, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 610, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 611, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 612, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 613, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 614, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 615, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 616, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 617, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 3.0f, 3.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 618, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 638, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 639, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 640, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 641, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 642, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 643, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 644, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 645, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 3.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 646, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 2.5f, 2.0f, 2.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 647, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 1.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 668, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 2.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 669, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 3.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 670, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 671, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 672, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 1.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 673, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 1.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 674, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 2.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 675, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 3.0f, 1.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 676, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.25f, 2.0f, 2.0f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 677, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 0.25f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 698, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 0.25f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 699, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 0.25f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 700, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 701, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 702, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 0.5f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 703, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 0.75f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 704, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 0.75f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 705, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 3.0f, 0.75f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 706, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 2.0f, 2.0f, 1.25f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 707, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 619, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 620, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 621, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 622, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 623, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 624, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 625, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 626, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 3.0f, 3.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 627, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 648, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 649, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 650, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 651, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 652, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 653, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 654, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 655, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 3.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 656, .unmodeled_28 = 0ULL }, { .shape = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 2.5f, 2.0f, 2.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 657, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 1.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 678, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 2.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 679, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 3.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 680, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 681, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 2.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 682, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 3.0f, 1.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 683, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 1.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 684, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 2.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 685, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 3.0f, 1.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 686, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.25f, 2.0f, 2.0f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 687, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 0.25f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 708, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 0.25f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 709, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 0.25f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 710, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 1.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 711, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 2.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 712, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.0f, 3.0f, 0.5f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 713, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 1.0f, 0.75f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 714, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 2.0f, 0.75f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 715, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 1.5f, 3.0f, 0.75f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 716, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 2.0f, 2.0f, 1.25f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 717, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.125f, 2.25f, 0.75f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 2.25f, 0.125f, 0.0f }, .target = 1, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.125f, 2.25f, 0.75f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.75f, 2.25f, 0.125f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL }, { .shape = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 2.866f, 2.859f, 0.025f, 0.0f }, .target = 2, .unmodeled_21 = { 0, 0, 0 }, .kindParameter = 601, .unmodeled_28 = 0ULL } };
+UwamonoKowareKind KowareKind_t[KOWARE_KIND_COUNT] = {{.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 602,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 603,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 604,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 605,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 606,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 607,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 608,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {3.0f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 609,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 628,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 629,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 630,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 631,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 632,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 633,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 634,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 635,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 636,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {2.5f, 2.0f, 2.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 637,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 658,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 659,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 660,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 661,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 662,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 663,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 664,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 665,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 666,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.25f, 2.0f, 2.0f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 667,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 0.25f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 688,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 0.25f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 689,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 0.25f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 690,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 691,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 692,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 693,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 0.75f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 694,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 0.75f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 695,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 3.0f, 0.75f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 696,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {2.0f, 2.0f, 1.25f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 697,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.125f, 2.25f, 0.75f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 718,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 2.25f, 0.125f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 719,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 4.0f, 0.5f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.875f, 4.0f, 0.3f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.375f, 2.25f, 0.125f, 0.0f},
+                                                      .target = 0,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 610,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 611,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 612,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 613,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 614,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 615,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 616,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 617,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {3.0f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 618,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 638,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 639,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 640,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 641,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 642,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 643,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 644,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 645,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 646,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {2.5f, 2.0f, 2.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 647,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 668,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 669,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 670,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 671,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 672,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 673,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 674,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 675,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 676,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.25f, 2.0f, 2.0f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 677,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 0.25f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 698,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 0.25f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 699,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 0.25f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 700,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 701,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 702,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 703,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 0.75f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 704,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 0.75f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 705,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 3.0f, 0.75f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 706,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {2.0f, 2.0f, 1.25f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 707,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 619,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 620,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 621,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 622,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 623,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 624,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 625,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 626,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {3.0f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 627,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 648,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 649,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 650,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 651,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 652,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 653,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 654,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 655,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 656,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 1,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {2.5f, 2.0f, 2.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 657,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 678,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 679,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.25f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 680,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 1.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 681,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 2.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 682,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.5f, 3.0f, 1.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 683,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 1.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 684,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 2.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 685,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 3.0f, 1.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 686,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.25f, 2.0f, 2.0f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 687,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 0.25f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 708,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 0.25f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 709,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 0.25f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 710,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 1.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 711,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 2.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 712,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.0f, 3.0f, 0.5f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 713,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 1.0f, 0.75f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 714,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 2.0f, 0.75f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 715,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {1.5f, 3.0f, 0.75f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 716,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {2.0f, 2.0f, 1.25f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 717,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.125f, 2.25f, 0.75f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 2.25f, 0.125f, 0.0f},
+                                                      .target = 1,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.125f, 2.25f, 0.75f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {0.75f, 2.25f, 0.125f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL},
+                                                     {.shape = 2,
+                                                      .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                                      .dimensions = {2.866f, 2.859f, 0.025f, 0.0f},
+                                                      .target = 2,
+                                                      .unmodeled_21 = {0, 0, 0},
+                                                      .kindParameter = 601,
+                                                      .unmodeled_28 = 0ULL}};
 
 static unsigned char uwamono_dat[UWAMONO_DAT_SIZE];
 
-static inline float UwamonoProjectBoxBasisXZ(float x, float z,
-                                           const struct UwamonoBoxBasis *basis)
-{
+static inline float UwamonoProjectBoxBasisXZ(float x, float z, const struct UwamonoBoxBasis *basis) {
     return x * basis->x + z * basis->z;
 }
 
 /* Reads the resident model and texture pairs into uwamono_dat, then the karakama item tables. */
-void InitUwamonoSys(void)
-{
+void InitUwamonoSys(void) {
     char path[128];
     const char *paths[UWAMONO_RESIDENT_COUNT] = {
-        "data\\obj\\muobj\\MU_001",
-        "data\\obj\\muobj\\MU_002",
-        "data\\obj\\muobj\\MU_003",
-        "data\\obj\\muobj\\MU_004",
-        "data\\obj\\muobj\\Tre_001",
-        "data\\obj\\muobj\\Save_P",
-        "data\\obj\\muobj\\Shop_P",
-        "data\\obj\\muobj\\Tre_002",
-        "data\\obj\\muobj\\MU_009",
-        "data\\obj\\muobj\\MU_010",
-        "data\\obj\\muobj\\MU_011",
-        "data\\obj\\muobj\\MU_012",
-        "data\\obj\\muobj\\MU_013",
-        "data\\obj\\muobj\\MU_014"
-    };
+        "data\\obj\\muobj\\MU_001", "data\\obj\\muobj\\MU_002",  "data\\obj\\muobj\\MU_003",
+        "data\\obj\\muobj\\MU_004", "data\\obj\\muobj\\Tre_001", "data\\obj\\muobj\\Save_P",
+        "data\\obj\\muobj\\Shop_P", "data\\obj\\muobj\\Tre_002", "data\\obj\\muobj\\MU_009",
+        "data\\obj\\muobj\\MU_010", "data\\obj\\muobj\\MU_011",  "data\\obj\\muobj\\MU_012",
+        "data\\obj\\muobj\\MU_013", "data\\obj\\muobj\\MU_014"};
     unsigned char *dataEnd = uwamono_dat;
     int index;
     int size;
@@ -939,17 +1812,17 @@ void InitUwamonoSys(void)
         strcat(path, lexFileExtension);
         uwares_tbl[index] = (int)dataEnd;
         dataEnd += xglCdReadFile(path, dataEnd, 0, 1);
-        dataEnd = (unsigned char *) (((unsigned int) dataEnd + 15) & ~15);
+        dataEnd = (unsigned char *)(((unsigned int)dataEnd + 15) & ~15);
 
         memset(path, 0, sizeof(path));
         strcpy(path, paths[index]);
         strcat(path, xtxFileExtension);
         xtxres_tbl[index] = (int)dataEnd;
         dataEnd += xglCdReadFile(path, dataEnd, 0, 1);
-        dataEnd = (unsigned char *) (((unsigned int) dataEnd + 15) & ~15);
+        dataEnd = (unsigned char *)(((unsigned int)dataEnd + 15) & ~15);
     }
 
-    size = (int) (dataEnd - uwamono_dat);
+    size = (int)(dataEnd - uwamono_dat);
     if (size > UWAMONO_DAT_SIZE) {
         printf(fieldResidentOverflowFormat, size / 1024);
     } else {
@@ -976,8 +1849,7 @@ void InitUwamonoSys(void)
  * reuse an active unit with the same serial; otherwise a new unit is created.
  * The uwamono state is reset to its defaults.
  */
-MapUnitRecord *Unit_CreateUwamono(int index, int resourceId)
-{
+MapUnitRecord *Unit_CreateUwamono(int index, int resourceId) {
     int slot;
     float identityScale;
     MapUnitRecord *unit = 0;
@@ -1010,8 +1882,7 @@ MapUnitRecord *Unit_CreateUwamono(int index, int resourceId)
     /* Load the resource unless the id is in the special or symbol ranges, or is 0x7013. */
     if (resourceId >= UWAMONO_SERIAL_RESOURCE_BASE + 1 &&
         ((unsigned int)(resourceId - UWAMONO_ID_SPECIAL_FIRST) >= UWAMONO_ID_SPECIAL_COUNT) &&
-        ((unsigned int)(resourceId - UWAMONO_ID_SYMBOL_FIRST) >= UWAMONO_ID_SYMBOL_COUNT) &&
-        (resourceId != 0x7013)) {
+        ((unsigned int)(resourceId - UWAMONO_ID_SYMBOL_FIRST) >= UWAMONO_ID_SYMBOL_COUNT) && (resourceId != 0x7013)) {
         MAP_loadUnitResource(unit, resourceId);
     }
 
@@ -1074,8 +1945,7 @@ MapUnitRecord *Unit_CreateUwamono(int index, int resourceId)
  * uwares_tbl and xtxres_tbl); 0x7012 is excluded explicitly ahead of the
  * broader >= 0x1000 range check.
  */
-void MAP_LoadUwamonoResource(MapUnitRecord *unit, int resourceId)
-{
+void MAP_LoadUwamonoResource(MapUnitRecord *unit, int resourceId) {
     int index;
     int uwaresId;
     int xtxresId;
@@ -1090,9 +1960,9 @@ void MAP_LoadUwamonoResource(MapUnitRecord *unit, int resourceId)
     }
 }
 
-/* Copies the parts matrix for unit->serial from the map-parts resource into the unit's basis, position and Y rotation. */
-void GetPartsPos(MapUnitRecord *unit)
-{
+/* Copies the parts matrix for unit->serial from the map-parts resource into the unit's basis, position and Y rotation.
+ */
+void GetPartsPos(MapUnitRecord *unit) {
     MapPartsRoot *root;
     MapPartsResource *resource;
     Matrix4 *table;
@@ -1100,7 +1970,7 @@ void GetPartsPos(MapUnitRecord *unit)
 
     root = GameLoopState.partsRoot;
     resource = root->resource;
-    table = (Matrix4 *) ((char *) resource + resource->arrayOffset);
+    table = (Matrix4 *)((char *)resource + resource->arrayOffset);
     entry = table[unit->serial];
 
     unit->basis = entry;
@@ -1113,8 +1983,7 @@ void GetPartsPos(MapUnitRecord *unit)
     unit->rotation.z = 0.0f;
 }
 
-void SendBrokenSignal(MapUnitRecord *unit)
-{
+void SendBrokenSignal(MapUnitRecord *unit) {
     unit->trap.state = 2;
 }
 
@@ -1122,8 +1991,7 @@ void SendBrokenSignal(MapUnitRecord *unit)
  * Sets a breakable part's dimensions from its base size, or from its kind
  * table entry when no base size is set, then applies the size offsets.
  */
-void GetPartsSize(UwamonoKowareSizeUnit *unit)
-{
+void GetPartsSize(UwamonoKowareSizeUnit *unit) {
     UwamonoMapUnitState *state;
     short kindIndex;
 
@@ -1139,8 +2007,7 @@ void GetPartsSize(UwamonoKowareSizeUnit *unit)
         if (printflg != 0) {
             const char *format = xyzVectorFormat;
             printf(setSizeFormat);
-            printf(format, fptodp(state->baseSizeX),
-                   fptodp(state->baseSizeY), fptodp(state->baseSizeZ));
+            printf(format, fptodp(state->baseSizeX), fptodp(state->baseSizeY), fptodp(state->baseSizeZ));
         }
     } else {
         unit->dimensions = KowareKind_t[kindIndex].dimensions;
@@ -1157,8 +2024,7 @@ void GetPartsSize(UwamonoKowareSizeUnit *unit)
 }
 
 /* Deletes the unit's effect handles, and stops its BGM sound when a BGM timer is running. */
-void ClearUwamonoEffect(UwamonoEffectUnit *unit)
-{
+void ClearUwamonoEffect(UwamonoEffectUnit *unit) {
     int i;
     int effectId;
     struct UwamonoEffectTimers *timers = &unit->timers;
@@ -1176,14 +2042,12 @@ void ClearUwamonoEffect(UwamonoEffectUnit *unit)
     }
 }
 
-signed char GetUwamonoSignal(MapUnitRecord *unit)
-{
+signed char GetUwamonoSignal(MapUnitRecord *unit) {
     return unit->trap.state;
 }
 
 /* Initializes a map unit: probes its ground height, then dispatches to the parts or symbol init for its map type. */
-void InitUwamono(MapUnitRecord *unit)
-{
+void InitUwamono(MapUnitRecord *unit) {
     UwamonoCreatedState *map = &unit->uwamono;
     UwamonoProbeParameters parameters;
 
@@ -1213,30 +2077,14 @@ void InitUwamono(MapUnitRecord *unit)
     }
 
     switch (map->mapType) {
-    case UWAMONO_TYPE_ITEM_BOX:
-        InitItemBox(unit);
-        return;
-    case UWAMONO_TYPE_ITEM_SYMBOL:
-        InitItemSymbol(unit);
-        return;
-    case UWAMONO_TYPE_TRAP:
-        InitMapTrap(unit);
-        return;
-    case UWAMONO_TYPE_SAVE_SYMBOL:
-        InitSaveSymbol(unit);
-        return;
-    case UWAMONO_TYPE_SHOP_SYMBOL:
-        InitShopSymbol(unit);
-        return;
-    case UWAMONO_TYPE_EVS_SYMBOL:
-        InitEvsSymbol(unit);
-        return;
-    case UWAMONO_TYPE_RET_SYMBOL:
-        InitRetSymbol(unit);
-        return;
-    case UWAMONO_TYPE_SPECIAL_SYMBOL:
-        InitSpecialSymbol(unit);
-        return;
+    case UWAMONO_TYPE_ITEM_BOX: InitItemBox(unit); return;
+    case UWAMONO_TYPE_ITEM_SYMBOL: InitItemSymbol(unit); return;
+    case UWAMONO_TYPE_TRAP: InitMapTrap(unit); return;
+    case UWAMONO_TYPE_SAVE_SYMBOL: InitSaveSymbol(unit); return;
+    case UWAMONO_TYPE_SHOP_SYMBOL: InitShopSymbol(unit); return;
+    case UWAMONO_TYPE_EVS_SYMBOL: InitEvsSymbol(unit); return;
+    case UWAMONO_TYPE_RET_SYMBOL: InitRetSymbol(unit); return;
+    case UWAMONO_TYPE_SPECIAL_SYMBOL: InitSpecialSymbol(unit); return;
     default:
         printf(illegalUwamonoTypeFormat, map->mapType);
         unit->update = 0;
@@ -1245,19 +2093,12 @@ void InitUwamono(MapUnitRecord *unit)
 }
 
 /* Dispatches a map parts unit to its init by map type; an unknown type disables the unit. */
-void InitMapParts(InitMapPartsUnit *unit)
-{
+void InitMapParts(InitMapPartsUnit *unit) {
     unit->uwaresId = 0;
     switch (unit->mapType) {
-    case UWAMONO_TYPE_KOWARE:
-        InitMapKoware(unit);
-        break;
-    case UWAMONO_TYPE_DOOR:
-        InitMapDoor(unit);
-        break;
-    case UWAMONO_TYPE_DRILL:
-        InitDrill(unit);
-        break;
+    case UWAMONO_TYPE_KOWARE: InitMapKoware(unit); break;
+    case UWAMONO_TYPE_DOOR: InitMapDoor(unit); break;
+    case UWAMONO_TYPE_DRILL: InitDrill(unit); break;
     default:
         printf(illegalPartsTypeFormat, unit->mapType);
         unit->update = 0;
@@ -1270,8 +2111,7 @@ void InitMapParts(InitMapPartsUnit *unit)
  * and makes its model part visible. An out-of-range serial is reported and
  * disables the part.
  */
-void InitMapKoware(InitMapPartsUnit *mapUnit)
-{
+void InitMapKoware(InitMapPartsUnit *mapUnit) {
     KowareInitUnit *unit = (KowareInitUnit *)mapUnit;
     MapPartsResource *resource = GameLoopState.partsRoot->resource;
     MapPartsResource *resourceCount = (MapPartsResource *)resource;
@@ -1297,15 +2137,13 @@ void InitMapKoware(InitMapPartsUnit *mapUnit)
         unit->updateFunction = 0;
     }
     if (printflg != 0) {
-        printf(createKowaremonoFormat, unit->serial, kindIndex,
-               fptodp(unit->position.x), fptodp(unit->position.y),
+        printf(createKowaremonoFormat, unit->serial, kindIndex, fptodp(unit->position.x), fptodp(unit->position.y),
                fptodp(unit->position.z));
     }
 }
 
 /* Initializes a save point symbol: sets its resource ids and transform, then its update function. */
-void InitSaveSymbol(MapUnitRecord *unit)
-{
+void InitSaveSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
     float (*matrix)[4] = unit->matrix;
     Vector4 *position = &unit->position;
@@ -1333,16 +2171,12 @@ void InitSaveSymbol(MapUnitRecord *unit)
     unit->flags |= MAP_UNIT_SAVE_SYMBOL;
 
     if (printflg != 0) {
-        printf(createSaveSymbolFormat,
-                      fptodp(position->x),
-                      fptodp(unit->position.y),
-                      fptodp(unit->position.z));
+        printf(createSaveSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
     }
 }
 
 /* Initializes a shop symbol with the shop resource ids and transform, then its update function. */
-void InitShopSymbol(MapUnitRecord *unit)
-{
+void InitShopSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
     float (*matrix)[4] = unit->matrix;
     Vector4 *position = &unit->position;
@@ -1369,16 +2203,12 @@ void InitShopSymbol(MapUnitRecord *unit)
     unit->flags |= MAP_UNIT_SHOP_SYMBOL;
 
     if (printflg != 0) {
-        printf(createShopSymbolFormat,
-                      fptodp(position->x),
-                      fptodp(unit->position.y),
-                      fptodp(unit->position.z));
+        printf(createShopSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
     }
 }
 
 /* Initializes an EVS symbol: builds its transform and sets its update function. */
-void InitEvsSymbol(MapUnitRecord *unit)
-{
+void InitEvsSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
 
     xglMatrixStackUnit();
@@ -1395,16 +2225,13 @@ void InitEvsSymbol(MapUnitRecord *unit)
     timerState->timer = 0;
     unit->update = MAP_updateUnitSymbol;
     unit->flags = unit->flags | MAP_UNIT_ACTIVE;
-    if (printflgReadOnly == 0) return;
-    printf(createShopSymbolFormat,
-           fptodp(unit->position.x),
-           fptodp(unit->position.y),
-           fptodp(unit->position.z));
+    if (printflgReadOnly == 0)
+        return;
+    printf(createShopSymbolFormat, fptodp(unit->position.x), fptodp(unit->position.y), fptodp(unit->position.z));
 }
 
 /* Initializes a return symbol: builds its transform and sets its update function. */
-void InitRetSymbol(MapUnitRecord *unit)
-{
+void InitRetSymbol(MapUnitRecord *unit) {
     UwamonoInitSymbolState *timerState = &unit->symbol;
     float (*matrix)[4] = unit->matrix;
     Vector4 *position = &unit->position;
@@ -1425,10 +2252,7 @@ void InitRetSymbol(MapUnitRecord *unit)
     unit->flags |= MAP_UNIT_ACTIVE;
 
     if (printflgReadOnly != 0) {
-        printf(createShopSymbolFormat,
-               fptodp(position->x),
-               fptodp(unit->position.y),
-               fptodp(unit->position.z));
+        printf(createShopSymbolFormat, fptodp(position->x), fptodp(unit->position.y), fptodp(unit->position.z));
     }
 }
 
@@ -1436,8 +2260,7 @@ void InitRetSymbol(MapUnitRecord *unit)
  * Links a new breakable part to its enemy actor and hidden map unit at the same
  * position, and hides the part's model.
  */
-void SetHideObject(void *argument)
-{
+void SetHideObject(void *argument) {
     MapUnitRecord *created = argument;
     UwamonoCreatedPosition *createdPosition = argument;
     UwamonoCreatedState *state = &created->uwamono;
@@ -1488,8 +2311,7 @@ void SetHideObject(void *argument)
 }
 
 /* Hides the model of every breakable part recorded in the shoot list. */
-void GameStateRestoreKoware(void)
-{
+void GameStateRestoreKoware(void) {
     UwamonoGameLoopState *state;
     int index;
     index = 0;
@@ -1501,8 +2323,7 @@ void GameStateRestoreKoware(void)
 }
 
 /* Clears the shoot list, runs the update of each active map unit, then unlocks the units. */
-void SetMapUwamono(void)
-{
+void SetMapUwamono(void) {
     UwamonoGameLoopState *state = &GameLoopState;
     UwamonoMapSlot *unit = MapUnit;
     short *shootUnit = state->shootUnit;
@@ -1521,8 +2342,7 @@ void SetMapUwamono(void)
 }
 
 /* Fills the shoot list with -1 and unlocks the map units. */
-void ResetShootSys(void)
-{
+void ResetShootSys(void) {
     UwamonoGameLoopState *state = &GameLoopState;
     short emptyShootUnitId = -1;
     int index = MAP_UNIT_COUNT - 1;
@@ -1538,10 +2358,8 @@ void ResetShootSys(void)
 }
 
 /* Creates a map unit at a position and Y rotation with a cleared uwamono state, then sets up its trap. */
-MapUnitRecord *CreateUwamono(float x, float y, float z, float rotationY, int resourceId)
-{
-    MapUnitRecord *unit =
-        MAP_createUnit(-1, resourceId);
+MapUnitRecord *CreateUwamono(float x, float y, float z, float rotationY, int resourceId) {
+    MapUnitRecord *unit = MAP_createUnit(-1, resourceId);
     UwamonoCreatedState *state;
     int inactiveValue;
 
@@ -1570,9 +2388,9 @@ MapUnitRecord *CreateUwamono(float x, float y, float z, float rotationY, int res
     return unit;
 }
 
-/* Creates a breakable map part at its parts-table position, taking its shape, dimensions and target from the kind table entry. */
-UwamonoKowareUnit *CreateKowaremono(short resourceId, short kindIndex)
-{
+/* Creates a breakable map part at its parts-table position, taking its shape, dimensions and target from the kind table
+ * entry. */
+UwamonoKowareUnit *CreateKowaremono(short resourceId, short kindIndex) {
     UwamonoKowareUnit *unit = (UwamonoKowareUnit *)MAP_createUnit(-1, resourceId);
     UwamonoMapUnitState *state;
     if (unit == 0) {
@@ -1594,8 +2412,7 @@ UwamonoKowareUnit *CreateKowaremono(short resourceId, short kindIndex)
     return unit;
 }
 
-void CreateUwamonoCommon(MapUnitRecord *unit)
-{
+void CreateUwamonoCommon(MapUnitRecord *unit) {
     unit->actionNo = 0;
     unit->flags |= MAP_UNIT_ACTIVE;
     unit->sequenceNo = 0;
@@ -1608,8 +2425,7 @@ void CreateUwamonoCommon(MapUnitRecord *unit)
  * shoot list and plays the break effects and sound. Its model is hidden after
  * UWAMONO_KOWARE_HIDE_COUNT frames, and the part is removed after its frame limit.
  */
-void MAP_updateUnitKoware(void *argument)
-{
+void MAP_updateUnitKoware(void *argument) {
     UwamonoKowareUnit *unit = argument;
     UwamonoMapUnitState *state = &unit->state;
     int slot;
@@ -1642,10 +2458,8 @@ void MAP_updateUnitKoware(void *argument)
             CallMethod_I(brokenMethodName, state->initialPartId);
         }
         return;
-    case 1:
-        break;
-    default:
-        return;
+    case 1: break;
+    default: return;
     }
     unit->breakCount++;
     if (unit->breakCount >= UWAMONO_KOWARE_HIDE_COUNT) {
@@ -1663,9 +2477,9 @@ void MAP_updateUnitKoware(void *argument)
     }
 }
 
-/* Hides the linked enemy actor while its map unit is inactive; otherwise moves it to the unit and hands it to ACT_updateEnemy. */
-void MAP_updateUnitEnemy(UwamonoEnemyUnit *unit)
-{
+/* Hides the linked enemy actor while its map unit is inactive; otherwise moves it to the unit and hands it to
+ * ACT_updateEnemy. */
+void MAP_updateUnitEnemy(UwamonoEnemyUnit *unit) {
     unsigned char linkedUnitId = enepc[unit->actorIndex].unitId;
     UwamonoGameLoopState *state;
 
@@ -1685,8 +2499,7 @@ void MAP_updateUnitEnemy(UwamonoEnemyUnit *unit)
  * Per-frame update of a hidden map unit: follows its linked unit while that unit
  * is active, then sets the update and draw functions for its kind.
  */
-void MAP_updateUnitHide(void *argument)
-{
+void MAP_updateUnitHide(void *argument) {
     UwamonoMapSlot *unit = argument;
     UwamonoHideEffect *effect;
     struct UwamonoMapCollisionState *state = &unit->state;
@@ -1740,39 +2553,33 @@ void MAP_updateUnitHide(void *argument)
         unit->flags &= ~MAP_UNIT_NO_DRAW;
         unit->update = MAP_updateUnitTrap;
         break;
-    default:
-        break;
+    default: break;
     }
 }
 
-void MAP_updateUnitSaveSymbol(MapUnitRecord *unit)
-{
+void MAP_updateUnitSaveSymbol(MapUnitRecord *unit) {
     unit->rotation.y += SAVE_SYMBOL_PHASE_STEP;
     if (CheckDist3D(&GameLoopState.actor->position, &unit->position) < 0.0f)
         return;
 }
 
-void MAP_updateUnitShopSymbol(MapUnitRecord *unit)
-{
+void MAP_updateUnitShopSymbol(MapUnitRecord *unit) {
     unit->rotation.y += SHOP_SYMBOL_PHASE_STEP;
     if (CheckDist3D(&GameLoopState.actor->position, &unit->position) < 0.0f)
         return;
 }
 
-void MAP_updateUnitSymbol(MapUnitRecord *unit)
-{
+void MAP_updateUnitSymbol(MapUnitRecord *unit) {
     unit->rotation.y = unit->rotation.y + UWAMONO_SYMBOL_PHASE_STEP;
 }
 
 /* Sets the global wind from the unit's position and height and passes it to EXM_SetWindStruct. */
-void SetUwaWind(UwamonoWindUnit *unit)
-{
+void SetUwaWind(UwamonoWindUnit *unit) {
     UwamonoWind *wind = &uwaWind;
     float heightDelta;
 
     wind->mode = 2;
-    __builtin_memcpy(&wind->position,
-                     &unit->position, sizeof(Vector4));
+    __builtin_memcpy(&wind->position, &unit->position, sizeof(Vector4));
     heightDelta = unit->height * 0.5f;
     wind->position.w = WIND_POSITION_W;
     wind->decay = WIND_DECAY;
@@ -1783,8 +2590,7 @@ void SetUwaWind(UwamonoWindUnit *unit)
 }
 
 /* Plays the break sound: the unit's own sound id when set, otherwise the one for its material. */
-void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit)
-{
+void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit) {
     UwamonoBrokenSoundState *state = &unit->state;
     int soundId = state->soundId;
     int channel = unit->seChannel + 1;
@@ -1794,18 +2600,10 @@ void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit)
         return;
     }
     switch (state->material) {
-    case 0:
-        xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel);
-        break;
-    case 1:
-        xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL1, channel);
-        break;
-    case 2:
-        xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL2, channel);
-        break;
-    default:
-        xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel);
-        break;
+    case 0: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel); break;
+    case 1: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL1, channel); break;
+    case 2: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL2, channel); break;
+    default: xglSoundEffectNormalID(UWAMONO_SE_BREAK_MATERIAL0, channel); break;
     }
 }
 
@@ -1814,8 +2612,7 @@ void UwamonoBrokenSe(UwamonoBrokenSoundUnit *unit)
  * unit, the plain cursor on the others, and none when the unit is signalled or
  * not selectable.
  */
-void DrawActiveCursol(MapUnitRecord *argument)
-{
+void DrawActiveCursol(MapUnitRecord *argument) {
     DrawActiveCursorUnit *unit = (DrawActiveCursorUnit *)argument;
     UwamonoEffectUnit *effects = (UwamonoEffectUnit *)argument;
     SchedulerState *effect;
@@ -1839,8 +2636,7 @@ void DrawActiveCursol(MapUnitRecord *argument)
         if (effects->effectCf[2] == 0) {
             effect = sefCreateEffectCf(UWAMONO_EFFECT_CURSOR_AIMED, 0, 0);
             if (effect != 0) {
-                scale = (unit->cursorScale[0] + unit->cursorScale[1] +
-                                unit->cursorScale[2]) / 3.0f;
+                scale = (unit->cursorScale[0] + unit->cursorScale[1] + unit->cursorScale[2]) / 3.0f;
                 scale = scale * activeCursolMinScale;
 
                 effect->casterUnit = argument;
@@ -1864,8 +2660,7 @@ void DrawActiveCursol(MapUnitRecord *argument)
         if (effects->effectCf[1] == 0) {
             effect = sefCreateEffectCf(UWAMONO_EFFECT_CURSOR, 0, 0);
             if (effect != 0) {
-                scale = (unit->cursorScale[0] + unit->cursorScale[1] +
-                                unit->cursorScale[2]) / 3.0f;
+                scale = (unit->cursorScale[0] + unit->cursorScale[1] + unit->cursorScale[2]) / 3.0f;
                 scale = scale * activeCursolScaleFloor;
 
                 effect->casterUnit = argument;
@@ -1888,8 +2683,7 @@ void DrawActiveCursol(MapUnitRecord *argument)
 }
 
 /* Returns the index of the first active, visible map unit whose collision test hits the actor, or -1. */
-int HitCheckMapUnit(void *actor)
-{
+int HitCheckMapUnit(void *actor) {
     int index = 0;
 
     do {
@@ -1897,8 +2691,7 @@ int HitCheckMapUnit(void *actor)
         UwamonoMapSlot *unit = &MapUnit[index];
         if (unit->serial != -1) {
             unsigned int flags = unit->flags;
-            if (!(flags & MAP_UNIT_HIDDEN) && state->crossType &&
-                (flags & MAP_UNIT_ACTIVE) &&
+            if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
                 HitCheckMapUnitAt(actor, (UwamonoCollisionUnit *)unit)) {
                 return index;
             }
@@ -1912,8 +2705,7 @@ int HitCheckMapUnit(void *actor)
  * Collision test that pushes the actor out of the map units it hits. Returns 1
  * when the actor was pushed clear of every hit unit, otherwise 0.
  */
-int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor)
-{
+int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor) {
     int candidates[MAP_UNIT_COUNT];
     int count;
     int index;
@@ -1930,10 +2722,8 @@ int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor)
     for (; index < MAP_UNIT_COUNT; index++) {
         struct UwamonoMapCollisionState *state = &MapUnit[index].state;
         UwamonoMapSlot *unit = &MapUnit[index];
-        if (unit->serial != -1 && !(unit->flags & MAP_UNIT_HIDDEN) &&
-            state->crossType != 0 && (unit->flags & MAP_UNIT_ACTIVE) &&
-            HitCheckMapUnitAt(actor,
-                              (UwamonoCollisionUnit *)unit)) {
+        if (unit->serial != -1 && !(unit->flags & MAP_UNIT_HIDDEN) && state->crossType != 0 &&
+            (unit->flags & MAP_UNIT_ACTIVE) && HitCheckMapUnitAt(actor, (UwamonoCollisionUnit *)unit)) {
             candidates[count] = index;
             count++;
         }
@@ -1946,7 +2736,8 @@ int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor)
         return HitCheckNyuru(actor, (UwamonoCollisionUnit *)&MapUnit[candidates[0]]);
     }
 
-    /* Try each candidate in turn: keep the first push that clears every unit, otherwise restore the position and cancel the move. */
+    /* Try each candidate in turn: keep the first push that clears every unit, otherwise restore the position and cancel
+     * the move. */
     if (candidates[0] != -1) {
         candidate = 0;
         while (candidates[candidate] != -1) {
@@ -1955,13 +2746,8 @@ int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor)
             position = actor->position;
             displacement = actor->displacement;
             switch (unit->state.crossType) {
-            case UWAMONO_SHAPE_CIRCLE:
-                NyuruCircle(actor,
-                            (UwamonoCollisionUnit *)unit);
-                break;
-            case UWAMONO_SHAPE_BOX:
-                NyuruMatrix(actor, (UwamonoCollisionUnit *)unit, 1);
-                break;
+            case UWAMONO_SHAPE_CIRCLE: NyuruCircle(actor, (UwamonoCollisionUnit *)unit); break;
+            case UWAMONO_SHAPE_BOX: NyuruMatrix(actor, (UwamonoCollisionUnit *)unit, 1); break;
             }
 
             if (HitCheckMapUnit(actor) == -1) {
@@ -1982,8 +2768,7 @@ int HitCheckMapUnitWithNyuru(UwamonoCollisionActor *actor)
 }
 
 /* Like HitCheckMapUnit, but scans downward from MAP_UNIT_COUNT and stops before index 0. */
-int HitCheckMapUnitReverse(void *actor)
-{
+int HitCheckMapUnitReverse(void *actor) {
     int index = MAP_UNIT_COUNT;
 
     do {
@@ -1991,8 +2776,7 @@ int HitCheckMapUnitReverse(void *actor)
         UwamonoMapSlot *unit = &MapUnit[index];
         if (unit->serial != -1) {
             unsigned int flags = unit->flags;
-            if (!(flags & MAP_UNIT_HIDDEN) && state->crossType &&
-                (flags & MAP_UNIT_ACTIVE) &&
+            if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
                 HitCheckMapUnitAt(actor, (UwamonoCollisionUnit *)unit))
                 return index;
         }
@@ -2010,8 +2794,7 @@ int HitCheckMapUnitPos(const Vector4 *position) {
 }
 
 /* Returns the index of the first active map unit that a point with the given radius hits, or -1. */
-int HitCheckMapUnitPosSize(const Vector4 *position, float radius)
-{
+int HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
     UwamonoCollisionActor probe;
     int index = 0;
 
@@ -2020,8 +2803,7 @@ int HitCheckMapUnitPosSize(const Vector4 *position, float radius)
     do {
         struct UwamonoMapCollisionState *state = &MapUnit[index].state;
         UwamonoMapSlot *unit = &MapUnit[index];
-        if (unit->serial != -1 && state->crossType &&
-            (unit->flags & MAP_UNIT_ACTIVE) &&
+        if (unit->serial != -1 && state->crossType && (unit->flags & MAP_UNIT_ACTIVE) &&
             HitCheckMapUnitPosAt(&probe, (UwamonoCollisionUnit *)unit)) {
             return index;
         }
@@ -2031,8 +2813,7 @@ int HitCheckMapUnitPosSize(const Vector4 *position, float radius)
 }
 
 /* Like HitCheckMapUnitPosSize with a zero radius, but scans downward from MAP_UNIT_COUNT and stops before index 0. */
-int HitCheckMapUnitPosReverse(Vector4 *position)
-{
+int HitCheckMapUnitPosReverse(Vector4 *position) {
     UwamonoCollisionActor probe;
     int index = MAP_UNIT_COUNT;
 
@@ -2041,8 +2822,7 @@ int HitCheckMapUnitPosReverse(Vector4 *position)
     do {
         struct UwamonoMapCollisionState *state = &MapUnit[index].state;
         UwamonoMapSlot *unit = &MapUnit[index];
-        if (unit->serial != -1 && state->crossType &&
-            (unit->flags & MAP_UNIT_ACTIVE) &&
+        if (unit->serial != -1 && state->crossType && (unit->flags & MAP_UNIT_ACTIVE) &&
             HitCheckMapUnitAt(&probe, (UwamonoCollisionUnit *)unit))
             return index;
         --index;
@@ -2051,8 +2831,7 @@ int HitCheckMapUnitPosReverse(Vector4 *position)
 }
 
 /* Tests the actor against one map unit by height, then by its circle or box shape. Returns 1 on a hit. */
-int HitCheckMapUnitAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+int HitCheckMapUnitAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     UwamonoMapUnitState *state;
 
     if (unit->position.vector.y + unit->dimensions.y * mapUnitHitHeightScale < actor->position.y) {
@@ -2073,15 +2852,13 @@ int HitCheckMapUnitAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
         }
         return 1;
     }
-    case UWAMONO_SHAPE_BOX:
-        return HitCheckBox(actor, (struct UwamonoBoxUnit *)unit);
+    case UWAMONO_SHAPE_BOX: return HitCheckBox(actor, (struct UwamonoBoxUnit *)unit);
     }
     return 0;
 }
 
 /* Tests a point against one map unit by height, then by its shape. Returns nonzero on a hit. */
-unsigned int HitCheckMapUnitPosAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+unsigned int HitCheckMapUnitPosAt(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     UwamonoMapUnitState *state = &unit->state;
     float unitY = unit->position.vector.y;
     float actorY = actor->position.y;
@@ -2096,21 +2873,17 @@ unsigned int HitCheckMapUnitPosAt(UwamonoCollisionActor *actor, UwamonoCollision
     shape = state->state;
     switch (shape) {
     case UWAMONO_SHAPE_CIRCLE:
-        if (CheckDist2D(&actor->position, &unit->position.vector) <
-            actor->radius + unit->dimensions.x) {
+        if (CheckDist2D(&actor->position, &unit->position.vector) < actor->radius + unit->dimensions.x) {
             return 1;
         }
         return 0;
-    case UWAMONO_SHAPE_BOX:
-        return HitCheckBoxCorner(actor, unit);
-    default:
-        return 0;
+    case UWAMONO_SHAPE_BOX: return HitCheckBoxCorner(actor, unit);
+    default: return 0;
     }
 }
 
 /* Tests a circle actor against a box unit in the box's own X and Z axes. Returns nonzero when they overlap. */
-int HitCheckBox(UwamonoCollisionActor *actor, struct UwamonoBoxUnit *boxUnit)
-{
+int HitCheckBox(UwamonoCollisionActor *actor, struct UwamonoBoxUnit *boxUnit) {
     const float (*basis)[4];
     UwamonoCornerCollisionUnit *unit = (UwamonoCornerCollisionUnit *)boxUnit;
     AlignedVector4 dimensions = unit->halfSize;
@@ -2160,8 +2933,7 @@ int HitCheckBox(UwamonoCollisionActor *actor, struct UwamonoBoxUnit *boxUnit)
 }
 
 /* Tests an actor against a box unit, falling back to HitCheckCorner when the actor is beyond the box's width. */
-int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     UwamonoMapSlot *box = (UwamonoMapSlot *)unit;
     int outsideWidth = 0;
     AlignedVector4 dimensions = box->dimensions;
@@ -2203,8 +2975,7 @@ int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
     depth = dimensions.z + actor->radius * UWAMONO_RADIUS_SCALE;
     testDistance = differenceX * differenceX + differenceZ * differenceZ;
     if (testDistance < depth * depth) {
-        if (dimensions.z * dimensions.z < testDistance &&
-            outsideWidth == 1) {
+        if (dimensions.z * dimensions.z < testDistance && outsideWidth == 1) {
             return HitCheckCorner(actor, unit) != 0;
         }
         return 1;
@@ -2213,8 +2984,7 @@ int HitCheckBoxCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
 }
 
 /* Tests the actor against the four corners of a box unit; returns 1 when any corner is within the actor's radius. */
-int HitCheckCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+int HitCheckCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     UwamonoCornerCollisionUnit *box = (UwamonoCornerCollisionUnit *)unit;
     const float (*basis)[4] = box->basis;
     Vector4 corners[4];
@@ -2252,8 +3022,7 @@ int HitCheckCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
  * Debug probe for a box unit: holding circle or cross turns the unit about Y, and
  * the box matrix and distances are printed to the debug font. Always returns 0.
  */
-int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     UwamonoCrossBasis basisCopy;
     float (*basis)[4];
     AlignedVector4 dimensions;
@@ -2290,31 +3059,15 @@ int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
     }
 
     /* Print the four matrix rows to the debug font. */
-    xglFontDebugPrintf(8, 0x80, hitCheckMatrixFormat,
-                       basis[0][0],
-                       basis[0][1],
-                       basis[0][2]);
-    xglFontDebugPrintf(8, 0x88, hitCheckMatrixFormat,
-                       basis[1][0],
-                       basis[1][1],
-                       basis[1][2]);
-    xglFontDebugPrintf(8, 0x90, hitCheckMatrixFormat,
-                       basis[2][0],
-                       basis[2][1],
-                       basis[2][2]);
-    xglFontDebugPrintf(8, 0x98, hitCheckPosFormat,
-                       basis[3][0],
-                       basis[3][1],
-                       basis[3][2]);
+    xglFontDebugPrintf(8, 0x80, hitCheckMatrixFormat, basis[0][0], basis[0][1], basis[0][2]);
+    xglFontDebugPrintf(8, 0x88, hitCheckMatrixFormat, basis[1][0], basis[1][1], basis[1][2]);
+    xglFontDebugPrintf(8, 0x90, hitCheckMatrixFormat, basis[2][0], basis[2][1], basis[2][2]);
+    xglFontDebugPrintf(8, 0x98, hitCheckPosFormat, basis[3][0], basis[3][1], basis[3][2]);
 
     center = unit->position;
-    center.vector.x = unit->position.vector.x -
-               ((dimensions.x * basis[0][0] +
-                 dimensions.z * basis[2][0]) * 0.5f);
+    center.vector.x = unit->position.vector.x - ((dimensions.x * basis[0][0] + dimensions.z * basis[2][0]) * 0.5f);
     center.vector.y = unit->position.vector.y;
-    center.vector.z = unit->position.vector.z -
-               ((dimensions.x * basis[0][2] +
-                 dimensions.z * basis[2][2]) * 0.5f);
+    center.vector.z = unit->position.vector.z - ((dimensions.x * basis[0][2] + dimensions.z * basis[2][2]) * 0.5f);
     basisCopy.anchor[0] = center.vector.x;
     basisCopy.anchor[1] = center.vector.y + 2.0f;
     basisCopy.anchor[2] = center.vector.z;
@@ -2351,8 +3104,7 @@ int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
     xglFontDebugPrintf(8, 0x54, hitCheckUFormat, dx);
     xglFontDebugPrintf(8, 0x5C, hitCheckVFormat, dy);
     xglFontDebugPrintf(8, 0x64, hitCheckWFormat, dz);
-    xglFontDebugPrintf(8, 0x6C, hitCheckLenRadiusFormat,
-                       distance, radiusSquared);
+    xglFontDebugPrintf(8, 0x6C, hitCheckLenRadiusFormat, distance, radiusSquared);
     if (distance < radiusSquared) {
         xglFontDebugPrintf(8, 8, matrixHitLabel);
     }
@@ -2360,9 +3112,9 @@ int HitCheckBoxTest(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
     return 0;
 }
 
-/* Pushes the actor out of one unit (circle or box). Returns 1 when the push leaves it clear of every map unit, otherwise 0. */
-int HitCheckNyuru(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+/* Pushes the actor out of one unit (circle or box). Returns 1 when the push leaves it clear of every map unit,
+ * otherwise 0. */
+int HitCheckNyuru(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     AlignedVector4 position = actor->position;
     AlignedVector4 displacement = actor->displacement;
     int mapIndex = -1;
@@ -2397,8 +3149,7 @@ int HitCheckNyuru(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
  * Slides the actor around a circular unit along its displacement, then checks the
  * ground height there. Returns 0 and undoes the move when no ground height is found.
  */
-static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     float gapZ;
     float gapX;
     float displacementLength;
@@ -2412,7 +3163,8 @@ static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
     float height;
     Vector4 direction;
 
-    displacementLength = __builtin_sqrtf(actor->displacement.x * actor->displacement.x + actor->displacement.z * actor->displacement.z);
+    displacementLength =
+        __builtin_sqrtf(actor->displacement.x * actor->displacement.x + actor->displacement.z * actor->displacement.z);
     scale = displacementLength;
     direction.x = actor->displacement.x / scale;
     direction.z = actor->displacement.z / scale;
@@ -2442,8 +3194,7 @@ static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
     target.z = unit->position.vector.z - combinedRadius * xglCos(displacementAngle);
     actor->displacement.x = target.x - actor->position.x;
     actor->displacement.z = target.z - actor->position.z;
-    height = UnduCheck(&actor->position, &actor->displacement,
-                       &actor->undulation);
+    height = UnduCheck(&actor->position, &actor->displacement, &actor->undulation);
     if (height == UNDU_NO_HEIGHT) {
         actor->position.x -= actor->displacement.x;
         actor->position.z -= actor->displacement.z;
@@ -2457,8 +3208,7 @@ static int NyuruCircle(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
  * Slides the actor along the box unit's X or Z axis, whichever side it is on.
  * Returns 0 when no ground height is found; mode 0 also halves stalled moves.
  */
-static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode)
-{
+static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode) {
     UwamonoCrossBasis *basis;
     AlignedVector4 dims;
     float dx = actor->displacement.x;
@@ -2490,8 +3240,8 @@ static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit,
     direction.z = actor->displacement.z / distance;
     direction.y = 0.0f;
 
-        /* Inside the box's X extent the X axis is the wall to slide along, otherwise the Z axis. */
-        if (__builtin_fabsf(alongX) < dims.x + actor->radius * UWAMONO_RADIUS_SCALE) {
+    /* Inside the box's X extent the X axis is the wall to slide along, otherwise the Z axis. */
+    if (__builtin_fabsf(alongX) < dims.x + actor->radius * UWAMONO_RADIUS_SCALE) {
         projection = direction.x * basis->xAxisX + direction.z * basis->xAxisZ;
         actor->displacement.x = projection * basis->xAxisX * distance;
         actor->displacement.z = projection * basis->xAxisZ * distance;
@@ -2524,8 +3274,7 @@ static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit,
 
     actor->undulation.attributeMask |= 0x4000;
     {
-        float height = UnduCheck(&actor->position, &actor->displacement,
-                                 &actor->undulation);
+        float height = UnduCheck(&actor->position, &actor->displacement, &actor->undulation);
         if (height == UNDU_NO_HEIGHT) {
             actor->position.x -= actor->displacement.x;
             actor->position.z -= actor->displacement.z;
@@ -2540,8 +3289,7 @@ static int NyuruMatrix(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit,
  * Like NyuruMatrix for a box unit. For mode 0 it first tries NyuruCorner when the
  * actor is at a corner. Returns 0 when no ground height is found.
  */
-int NyuruBox(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode)
-{
+int NyuruBox(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode) {
     UwamonoCrossBasis *basis;
     AlignedVector4 dims;
     Vector4 normal;
@@ -2569,7 +3317,8 @@ int NyuruBox(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode)
     relativeX = actor->position.x - unit->position.vector.x;
     relativeZ = actor->position.z - unit->position.vector.z;
     alongX = relativeX * basis->xAxisX + relativeZ * basis->xAxisZ;
-    distance = __builtin_sqrtf(actor->displacement.x * actor->displacement.x + actor->displacement.z * actor->displacement.z);
+    distance =
+        __builtin_sqrtf(actor->displacement.x * actor->displacement.x + actor->displacement.z * actor->displacement.z);
     if (distance == 0.0f) {
         return 0;
     }
@@ -2589,8 +3338,7 @@ int NyuruBox(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode)
 
     actor->undulation.attributeMask |= 0x4000;
     {
-        float height = UnduCheck(&actor->position, &actor->displacement,
-                                 &actor->undulation);
+        float height = UnduCheck(&actor->position, &actor->displacement, &actor->undulation);
         if (height == UNDU_NO_HEIGHT) {
             actor->position.x -= actor->displacement.x;
             actor->position.z -= actor->displacement.z;
@@ -2601,9 +3349,9 @@ int NyuruBox(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit, int mode)
     return 1;
 }
 
-/* Pushes the actor away from the nearest corner of a box unit, treating that corner as a small circle of nyuruCornerRadius. */
-static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit)
-{
+/* Pushes the actor away from the nearest corner of a box unit, treating that corner as a small circle of
+ * nyuruCornerRadius. */
+static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit) {
     UwamonoCrossBasis *basis;
     DoublewordVector4 nearest;
     DoublewordVector4 candidate;
@@ -2619,46 +3367,30 @@ static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit
     center = unit->position;
     dimensions = unit->dimensions;
     /* Start from one corner and keep the nearest of the four. */
-    nearest.vector.x = center.vector.x +
-                      (dimensions.x * basis->xAxisX +
-                       dimensions.z * basis->zAxisX);
+    nearest.vector.x = center.vector.x + (dimensions.x * basis->xAxisX + dimensions.z * basis->zAxisX);
     nearest.vector.y = center.vector.y;
-    nearest.vector.z = center.vector.z +
-                      (dimensions.x * basis->xAxisZ +
-                       dimensions.z * basis->zAxisZ);
-    candidate.vector.x = center.vector.x -
-                        (dimensions.z * basis->xAxisZ +
-                         dimensions.x * basis->zAxisZ);
+    nearest.vector.z = center.vector.z + (dimensions.x * basis->xAxisZ + dimensions.z * basis->zAxisZ);
+    candidate.vector.x = center.vector.x - (dimensions.z * basis->xAxisZ + dimensions.x * basis->zAxisZ);
     candidate.vector.y = center.vector.y;
-    candidate.vector.z = center.vector.z +
-                        (dimensions.z * basis->xAxisX +
-                         dimensions.x * basis->zAxisX);
+    candidate.vector.z = center.vector.z + (dimensions.z * basis->xAxisX + dimensions.x * basis->zAxisX);
     nearestDistance = CheckDist2D(&actor->position, &nearest.vector);
     distance = CheckDist2D(&actor->position, &candidate.vector);
     if (nearestDistance > distance) {
         nearest = candidate;
     }
 
-    candidate.vector.x = center.vector.x -
-                        (dimensions.x * basis->xAxisX +
-                         dimensions.z * basis->zAxisX);
+    candidate.vector.x = center.vector.x - (dimensions.x * basis->xAxisX + dimensions.z * basis->zAxisX);
     candidate.vector.y = center.vector.y;
-    candidate.vector.z = center.vector.z -
-                        (dimensions.x * basis->xAxisZ +
-                         dimensions.z * basis->zAxisZ);
+    candidate.vector.z = center.vector.z - (dimensions.x * basis->xAxisZ + dimensions.z * basis->zAxisZ);
     nearestDistance = CheckDist2D(&actor->position, &nearest.vector);
     distance = CheckDist2D(&actor->position, &candidate.vector);
     if (nearestDistance > distance) {
         nearest = candidate;
     }
 
-    candidate.vector.x = center.vector.x +
-                        (dimensions.z * basis->xAxisZ +
-                         dimensions.x * basis->zAxisZ);
+    candidate.vector.x = center.vector.x + (dimensions.z * basis->xAxisZ + dimensions.x * basis->zAxisZ);
     candidate.vector.y = center.vector.y;
-    candidate.vector.z = center.vector.z -
-                        (dimensions.z * basis->xAxisX +
-                         dimensions.x * basis->zAxisX);
+    candidate.vector.z = center.vector.z - (dimensions.z * basis->xAxisX + dimensions.x * basis->zAxisX);
     nearestDistance = CheckDist2D(&actor->position, &nearest.vector);
     distance = CheckDist2D(&actor->position, &candidate.vector);
     if (nearestDistance > distance) {
@@ -2681,8 +3413,7 @@ static void NyuruCorner(UwamonoCollisionActor *actor, UwamonoCollisionUnit *unit
  * starts the shoot motion. During the motion it signals the aimed unit and releases
  * the aim and shoot flags after frame 0.5.
  */
-void ShootMapUnit(void)
-{
+void ShootMapUnit(void) {
     UwamonoGameLoopState *state = &GameLoopState;
     Actor *actor = state->actor;
     int unitIndex;
@@ -2703,14 +3434,12 @@ void ShootMapUnit(void)
     if (actor->animation.slot.currentDataId != UWAMONO_SHOOT_MOTION) {
         if (!(state->systemFlags & UWAMONO_SYSTEM_SHOOT_BUSY)) {
             AimMapUnit();
-            if ((PadData.half_2a & PAD_SQUARE) &&
-                state->aimMapUnitIndex != -1) {
+            if ((PadData.half_2a & PAD_SQUARE) && state->aimMapUnitIndex != -1) {
                 const Vector4 *targetPosition;
 
                 unitIndex = state->aimMapUnitIndex;
                 targetPosition = &MapUnit[unitIndex].position;
-                actor->target_angle = Get_Angle(&actor->position,
-                                               targetPosition);
+                actor->target_angle = Get_Angle(&actor->position, targetPosition);
                 {
                     UwamonoShotEffect *effect =
                         (UwamonoShotEffect *)(void *)sefCreateEffectCf(UWAMONO_EFFECT_SHOT, 0, 0);
@@ -2733,9 +3462,8 @@ void ShootMapUnit(void)
 
     unitIndex = GameLoopState.aimMapUnitIndex;
     unitState = &MapUnit[unitIndex].state;
-    if (actor->animation.slot.frame > shootProgressThreshold &&
-        actor->animation.slot.frame < 0.36f) {
-            Vibration_Set_Weak(4);
+    if (actor->animation.slot.frame > shootProgressThreshold && actor->animation.slot.frame < 0.36f) {
+        Vibration_Set_Weak(4);
     }
     /* Signal the aimed unit once the motion passes the threshold frame. */
     threshold = 0.36f;
@@ -2762,9 +3490,7 @@ void ShootMapUnit(void)
  * first hits a map unit, and writes the stop point to result. Returns 1 on a hit;
  * otherwise returns 0 with result set to previous.
  */
-int CrossPointUwamono(const Vector4 *position, const Vector4 *previous,
-                      float radius, Vector4 *result)
-{
+int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result) {
     int candidates[MAP_UNIT_COUNT];
     Vector4 nearStart;
     Vector4 nearEnd;
@@ -2794,9 +3520,8 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous,
         struct UwamonoMapCollisionState *state = &MapUnit[i].state;
         UwamonoMapSlot *unit = &MapUnit[i];
         if (unit->serial != -1 && !(unit->flags & MAP_UNIT_HIDDEN) &&
-            !(UWAMONO_CROSS_HEIGHT_RANGE < __builtin_fabsf(position->y - unit->position.y)) &&
-            state->crossType != 0 && (unit->flags & MAP_UNIT_ACTIVE) &&
-            UwamonoAreaCheck(position, unit, reach)) {
+            !(UWAMONO_CROSS_HEIGHT_RANGE < __builtin_fabsf(position->y - unit->position.y)) && state->crossType != 0 &&
+            (unit->flags & MAP_UNIT_ACTIVE) && UwamonoAreaCheck(position, unit, reach)) {
             candidates[count] = i;
             count++;
         }
@@ -2832,13 +3557,11 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous,
             break;
         }
         unit = &MapUnit[candidates[i]];
-        CrossPointUwamonoAt(&nearStart, &nearEnd,
-                            (MapUnitRecord *)unit, &candidate);
+        CrossPointUwamonoAt(&nearStart, &nearEnd, (MapUnitRecord *)unit, &candidate);
         if (candidate.y != CROSS_POINT_NONE) {
             CheckNearPoint(position, &candidate, result, result);
         }
-        CrossPointUwamonoAt(&farStart, &farEnd,
-                            (MapUnitRecord *)unit, &candidate);
+        CrossPointUwamonoAt(&farStart, &farEnd, (MapUnitRecord *)unit, &candidate);
         if (candidate.y != CROSS_POINT_NONE) {
             CheckNearPoint(position, &candidate, result, result);
         }
@@ -2847,8 +3570,7 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous,
         if ((normal.x * candidate.x + normal.z * candidate.z) > 0.0f &&
             CheckPointLine(&nearStart, &nearEnd, &unit->position) !=
                 CheckPointLine(&farStart, &farEnd, &unit->position)) {
-            CrossPointUwamonoAt(position, &unit->position,
-                                (MapUnitRecord *)unit, &candidate);
+            CrossPointUwamonoAt(position, &unit->position, (MapUnitRecord *)unit, &candidate);
             CheckNearPoint(position, &candidate, result, result);
         }
     }
@@ -2874,22 +3596,16 @@ int CrossPointUwamono(const Vector4 *position, const Vector4 *previous,
 }
 
 /* Intersects a segment with one map unit, using the circle or box test for its shape. */
-void CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, void *result)
-{
+void CrossPointUwamonoAt(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, void *result) {
     switch (unit->trap.windState) {
-    case UWAMONO_SHAPE_CIRCLE:
-        CalcNearCrossPointCircle(first, second, (UwamonoCollisionUnit *)unit, result);
-        return;
-    case UWAMONO_SHAPE_BOX:
-        CalcNearCrossPointBox(first, second, unit, result);
-        break;
+    case UWAMONO_SHAPE_CIRCLE: CalcNearCrossPointCircle(first, second, (UwamonoCollisionUnit *)unit, result); return;
+    case UWAMONO_SHAPE_BOX: CalcNearCrossPointBox(first, second, unit, result); break;
     }
 }
 
-/* Writes the point where a segment reaches a circular unit's edge; out->y is CROSS_POINT_NONE when the segment misses. */
-void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to,
-                              UwamonoCollisionUnit *unit, Vector4 *out)
-{
+/* Writes the point where a segment reaches a circular unit's edge; out->y is CROSS_POINT_NONE when the segment misses.
+ */
+void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit, Vector4 *out) {
     Vector4 delta;
     Vector4 direction;
     float distance;
@@ -2912,12 +3628,12 @@ void CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to,
     }
 }
 
-/* Writes the nearest crossing of a segment with a box unit's four edges to result; result->y is CROSS_POINT_NONE when there is none. */
-void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second,
-                           MapUnitRecord *unit, AlignedVector4 *result)
-{
+/* Writes the nearest crossing of a segment with a box unit's four edges to result; result->y is CROSS_POINT_NONE when
+ * there is none. */
+void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second, MapUnitRecord *unit, AlignedVector4 *result) {
     Vector4 corners[4];
-    DoublewordVector4 centerCopy; /* read through the pointer cast below: only the union keeps the 8-byte alignment (ld/sd) there */
+    DoublewordVector4
+        centerCopy; /* read through the pointer cast below: only the union keeps the 8-byte alignment (ld/sd) there */
     UwamonoAlignedBoxDims dims;
     AlignedVector4 candidate;
     float (*basis)[4] = unit->basis;
@@ -2970,8 +3686,7 @@ void CalcNearCrossPointBox(const Vector4 *first, const Vector4 *second,
 }
 
 /* Writes whichever of the two candidate points is nearer to origin into out. */
-void CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out)
-{
+void CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *candB, Vector4 *out) {
     Vector4 delta;
     float lenA;
     float lenB;
@@ -2989,8 +3704,7 @@ void CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector4 *
 }
 
 /* Returns 1 when a point with the given radius lies inside a unit's circle or box, within the unit's height range. */
-int UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius)
-{
+int UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius) {
     const struct UwamonoMapCollisionState *state = &unit->state;
     float positionY = position->y;
     float unitY = unit->position.y;
@@ -3015,21 +3729,17 @@ int UwamonoAreaCheck(const Vector4 *position, UwamonoMapSlot *unit, float radius
             return 1;
         break;
     }
-    default:
-        break;
+    default: break;
     }
     return 0;
 }
 
-static inline float UwamonoProjectBoxAxisXZ(float x, float z,
-                                           Matrix4 *matrix)
-{
+static inline float UwamonoProjectBoxAxisXZ(float x, float z, Matrix4 *matrix) {
     return x * (*matrix)[0][0] + z * (*matrix)[0][2];
 }
 
 /* Returns 1 when a point with the given radius lies inside a box unit's footprint along its X and Z axes. */
-int AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius)
-{
+int AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius) {
     AlignedVector4 dimensionsSnapshot;
     float pointX = position->x;
     float pointZ = position->z;
@@ -3070,9 +3780,9 @@ int AreaCheckBox(const Vector4 *position, UwamonoMapSlot *unit, float radius)
     return 0;
 }
 
-/* Returns the index of the first map unit, other than one on the aim's own channel, that the segment from `from` to the aim position crosses, or -1. */
-int CrossCheckMapUnitAim(Vector4 *from, UwamonoScanUnit *aim)
-{
+/* Returns the index of the first map unit, other than one on the aim's own channel, that the segment from `from` to the
+ * aim position crosses, or -1. */
+int CrossCheckMapUnitAim(Vector4 *from, UwamonoScanUnit *aim) {
     int index = 0;
     int unitOffset = 0;
 
@@ -3082,12 +3792,10 @@ int CrossCheckMapUnitAim(Vector4 *from, UwamonoScanUnit *aim)
         UwamonoScanFields *scan = &scanUnit->scan;
 
         if (scan->resourceId != -1 && scan->resourceId != 0x7000) {
-            UwamonoMapSlot *unit =
-                (UwamonoMapSlot *)&((unsigned char *)&MapUnit)[unitOffset];
+            UwamonoMapSlot *unit = (UwamonoMapSlot *)&((unsigned char *)&MapUnit)[unitOffset];
             unsigned int flags = scanUnit->flags;
-            if (!(flags & MAP_UNIT_HIDDEN) && scan->channel != aim->scan.channel &&
-                state->crossType && (flags & MAP_UNIT_ACTIVE) &&
-                CrossCheckMapUnitAt(from, &aim->position, (UwamonoCrossUnit *)unit)) {
+            if (!(flags & MAP_UNIT_HIDDEN) && scan->channel != aim->scan.channel && state->crossType &&
+                (flags & MAP_UNIT_ACTIVE) && CrossCheckMapUnitAt(from, &aim->position, (UwamonoCrossUnit *)unit)) {
                 return index;
             }
         }
@@ -3098,8 +3806,7 @@ int CrossCheckMapUnitAim(Vector4 *from, UwamonoScanUnit *aim)
 }
 
 /* Returns the index of the first active map unit that the segment from `from` to `to` crosses, or -1. */
-int CrossCheckMapUnit(Vector4 *from, Vector4 *to)
-{
+int CrossCheckMapUnit(Vector4 *from, Vector4 *to) {
     int index = 0;
 
     do {
@@ -3107,8 +3814,7 @@ int CrossCheckMapUnit(Vector4 *from, Vector4 *to)
         UwamonoMapSlot *unit = &MapUnit[index];
         if (unit->serial != -1) {
             unsigned int flags = unit->flags;
-            if (!(flags & MAP_UNIT_HIDDEN) && state->crossType &&
-                (flags & MAP_UNIT_ACTIVE) &&
+            if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
                 CrossCheckMapUnitAt(from, to, (UwamonoCrossUnit *)unit)) {
                 return index;
             }
@@ -3118,9 +3824,9 @@ int CrossCheckMapUnit(Vector4 *from, Vector4 *to)
     return -1;
 }
 
-/* Returns the index of the first visible actor, other than the source, whose circle the segment from the source to `to` crosses, or -1. */
-int CrossCheckActor(UwamonoEnemyUnit *source, const Vector4 *to)
-{
+/* Returns the index of the first visible actor, other than the source, whose circle the segment from the source to `to`
+ * crosses, or -1. */
+int CrossCheckActor(UwamonoEnemyUnit *source, const Vector4 *to) {
     int index;
     for (index = 0; index < ACTOR_COUNT; ++index) {
         if (!(crossActorHeightLimit < __builtin_fabsf(source->position.y - actor[index].position.y)) &&
@@ -3134,26 +3840,20 @@ int CrossCheckActor(UwamonoEnemyUnit *source, const Vector4 *to)
 }
 
 /* Tests a segment against one map unit by height, then by its circle or box shape. */
-int CrossCheckMapUnitAt(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit)
-{
+int CrossCheckMapUnitAt(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit) {
     UwamonoCrossState *state = &unit->state;
 
     if (CROSS_CHECK_MAP_UNIT_HEIGHT < __builtin_fabsf(first->y - unit->position.y))
         return 0;
     switch (state->crossType) {
-    case UWAMONO_SHAPE_CIRCLE:
-        return CrossCheckMapUnitCircle(first, second, (UwamonoCollisionUnit *)unit);
-    case UWAMONO_SHAPE_BOX:
-        return CrossCheckMapUnitBox(first, second, unit);
-    default:
-        return 0;
+    case UWAMONO_SHAPE_CIRCLE: return CrossCheckMapUnitCircle(first, second, (UwamonoCollisionUnit *)unit);
+    case UWAMONO_SHAPE_BOX: return CrossCheckMapUnitBox(first, second, unit);
+    default: return 0;
     }
 }
 
 /* Returns 1 when the segment from `from` to `to` passes within a circular unit. */
-int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to,
-                            UwamonoCollisionUnit *unit)
-{
+int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to, UwamonoCollisionUnit *unit) {
     Vector4 middle;
     Vector4 direction;
     float radius;
@@ -3168,8 +3868,7 @@ int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to,
     direction.y = 0.0f;
     direction.z = to->z - from->z;
     radius = unit->dimensions.x;
-    halfLength = __builtin_sqrtf(direction.x * direction.x +
-                                 direction.z * direction.z) * 0.5f;
+    halfLength = __builtin_sqrtf(direction.x * direction.x + direction.z * direction.z) * 0.5f;
     /* The normalizer's vector ABI uses w as storage, not an xyz input. */
     xglVectorNormal(&direction, &direction);
     halfLength += radius;
@@ -3191,10 +3890,9 @@ int CrossCheckMapUnitCircle(const Vector4 *from, const Vector4 *to,
     return hit;
 }
 
-/* Returns 1 when the segment from `first` to `second` crosses any edge of a box unit, widened by crossCheckMapUnitPadding. */
-int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second,
-                         UwamonoCrossUnit *unit)
-{
+/* Returns 1 when the segment from `first` to `second` crosses any edge of a box unit, widened by
+ * crossCheckMapUnitPadding. */
+int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second, UwamonoCrossUnit *unit) {
     Vector4 corners[4];
     AlignedVector4 center;
     DoublewordVector4 extents;
@@ -3234,8 +3932,7 @@ int CrossCheckMapUnitBox(Vector4 *first, Vector4 *second,
 }
 
 /* Clears the selectable flag on every map unit, deletes their cursor effects and clears the aim index. */
-void UnlockMapUnit(void)
-{
+void UnlockMapUnit(void) {
     int unitIndex = MAP_UNIT_COUNT - 1;
     int *effectCf = &MapUnit[0].effectCf[0];
 
@@ -3258,8 +3955,7 @@ void UnlockMapUnit(void)
 }
 
 /* Returns the index of the selectable map unit nearest the actor within the selection distance, or -1. */
-int CheckNearMapUnit(void)
-{
+int CheckNearMapUnit(void) {
     UwamonoScanUnit *unit = (UwamonoScanUnit *)MapUnit;
     Actor *actor = GameLoopState.actor;
     float nearest = GameLoopState.selectionDistance + 1000.0f;
@@ -3286,8 +3982,7 @@ int CheckNearMapUnit(void)
 }
 
 /* Returns the unit's broken id, or 0 when the unit is inactive, already signalled or has no id. */
-int CheckBrokenMapUnit(BrokenMapUnit *unit)
-{
+int CheckBrokenMapUnit(BrokenMapUnit *unit) {
     BrokenMapUnitState *state = &unit->brokenState;
     int flags;
     int brokenId;
@@ -3305,9 +4000,9 @@ int CheckBrokenMapUnit(BrokenMapUnit *unit)
     return brokenId == -1 ? 0 : brokenId;
 }
 
-/* Returns 1 when the aim height check is off, or when the unit is within UWAMONO_AIM_HEIGHT_RANGE of the actor's height. */
-int AimHeightCheck(MapUnitRecord *unit)
-{
+/* Returns 1 when the aim height check is off, or when the unit is within UWAMONO_AIM_HEIGHT_RANGE of the actor's
+ * height. */
+int AimHeightCheck(MapUnitRecord *unit) {
     UwamonoGameLoopState *state = &GameLoopState;
     Actor *heightReference = state->actor;
     if (!(state->aimHeightFlags & UWAMONO_AIM_HEIGHT_CHECK))
@@ -3319,8 +4014,7 @@ int AimHeightCheck(MapUnitRecord *unit)
  * Chooses the aim target among the units in range and steps it with R1 and L1.
  * Returns the selected unit index, or the first candidate's index when none is selected.
  */
-int AimMapUnit(void)
-{
+int AimMapUnit(void) {
     UwamonoAlignedScreenPoint actorScreen;
     UwamonoAimCandidate candidates[MAP_UNIT_COUNT];
     UwamonoAimCandidate savedCandidate;
@@ -3354,8 +4048,7 @@ int AimMapUnit(void)
             continue;
         }
 
-        distance = CheckCornerDist(&actor->position,
-                                   (UwamonoCollisionUnit *)&MapUnit[index]);
+        distance = CheckCornerDist(&actor->position, (UwamonoCollisionUnit *)&MapUnit[index]);
         if (GameLoopState.selectionDistance < distance) {
             continue;
         }
@@ -3374,8 +4067,7 @@ int AimMapUnit(void)
             selectedFound = 1;
         }
         candidate->unitIndex = index;
-        xglRotTransPers((Vector4 *)&candidate->screenPoint, 0,
-                        &unitPosition, 0);
+        xglRotTransPers((Vector4 *)&candidate->screenPoint, 0, &unitPosition, 0);
         ++candidateCount;
         ++candidate;
     }
@@ -3393,10 +4085,10 @@ int AimMapUnit(void)
     if (candidates[1].unitIndex != -1) {
         for (;;) {
             if (candidates[index - 1].screenPoint.value.x > candidates[index].screenPoint.value.x) {
-            savedCandidate = candidates[index];
-            candidates[index] = candidates[index - 1];
-            candidates[index - 1] = savedCandidate;
-            index = 0;
+                savedCandidate = candidates[index];
+                candidates[index] = candidates[index - 1];
+                candidates[index - 1] = savedCandidate;
+                index = 0;
             }
             ++index;
             if (!(index < MAP_UNIT_COUNT && candidates[index].unitIndex != -1)) {
@@ -3442,8 +4134,7 @@ int AimMapUnit(void)
         for (index = candidateCount - 1; index >= 0; --index) {
             if (GameLoopState.aimMapUnitIndex == candidates[index].unitIndex) {
                 if (index == 0) {
-                    GameLoopState.aimMapUnitIndex =
-                        candidates[candidateCount - 1].unitIndex;
+                    GameLoopState.aimMapUnitIndex = candidates[candidateCount - 1].unitIndex;
                 } else {
                     GameLoopState.aimMapUnitIndex = candidates[index - 1].unitIndex;
                 }
@@ -3460,8 +4151,7 @@ int AimMapUnit(void)
  * line (when UWAMONO_AIM_LOOK_UNITS is set), and the ground check reaches the
  * target (when UWAMONO_AIM_LOOK_GROUND is set).
  */
-int AimMapUnitLookCheck(UwamonoScanUnit *target)
-{
+int AimMapUnitLookCheck(UwamonoScanUnit *target) {
     Actor *listener = GameLoopState.actor;
     UwamonoAimQuery query;
     AlignedVector4 position;
@@ -3501,15 +4191,12 @@ int AimMapUnitLookCheck(UwamonoScanUnit *target)
 }
 
 /* Returns the distance from a point to a unit's outline: to the circle's edge, or for a box to its nearest corner. */
-static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit)
-{
+static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit) {
     AlignedVector4 corner;
     float distance;
 
     switch (unit->state.state) {
-    case UWAMONO_SHAPE_CIRCLE:
-        distance = CheckDist2D(position, &unit->position.vector) - unit->dimensions.x;
-        break;
+    case UWAMONO_SHAPE_CIRCLE: distance = CheckDist2D(position, &unit->position.vector) - unit->dimensions.x; break;
     case UWAMONO_SHAPE_BOX:
         corner = unit->dimensions;
         {
@@ -3525,12 +4212,9 @@ static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit
             }
         }
         distance = CheckDist2D(position, &unit->position.vector);
-        distance -= __builtin_sqrtf(corner.x * corner.x +
-                                    corner.z * corner.z);
+        distance -= __builtin_sqrtf(corner.x * corner.x + corner.z * corner.z);
         break;
-    default:
-        distance = CheckDist2D(position, &unit->position.vector);
-        break;
+    default: distance = CheckDist2D(position, &unit->position.vector); break;
     }
     return distance;
 }
@@ -3540,8 +4224,7 @@ static float CheckCornerDist(const Vector4 *position, UwamonoCollisionUnit *unit
  * the height check, copies the position to the linked unit and plays the BGM when
  * its timer runs.
  */
-void UwamonoCommonFunc(UwamonoCommonUnit *unit)
-{
+void UwamonoCommonFunc(UwamonoCommonUnit *unit) {
     UwamonoTimers *timers = &unit->timers;
 
     if (unit->serial < UWAMONO_SERIAL_RESOURCE_BASE) {
@@ -3563,9 +4246,9 @@ void UwamonoCommonFunc(UwamonoCommonUnit *unit)
     }
 }
 
-/* Plays the unit's BGM sound at its position, or, when projectSound is set, at the point of its direction line nearest the actor. */
-void UwamonoBgmFunc(UwamonoCommonUnit *unit)
-{
+/* Plays the unit's BGM sound at its position, or, when projectSound is set, at the point of its direction line nearest
+ * the actor. */
+void UwamonoBgmFunc(UwamonoCommonUnit *unit) {
     UwamonoTimers *timers = &unit->timers;
     AlignedVector4 soundPosition;
 
@@ -3576,10 +4259,9 @@ void UwamonoBgmFunc(UwamonoCommonUnit *unit)
         float y = unit->position.y;
         float z = unit->position.z;
         UwamonoLinkedUnit *linkedUnit = unit->linkedUnit;
-        float projection =
-            (GameLoopState.actor->position.x - x) * linkedUnit->direction[0] +
-            (GameLoopState.actor->position.y - y) * linkedUnit->direction[1] +
-            (GameLoopState.actor->position.z - z) * linkedUnit->direction[2];
+        float projection = (GameLoopState.actor->position.x - x) * linkedUnit->direction[0] +
+                           (GameLoopState.actor->position.y - y) * linkedUnit->direction[1] +
+                           (GameLoopState.actor->position.z - z) * linkedUnit->direction[2];
 
         soundPosition.x = x + projection * linkedUnit->direction[0];
         soundPosition.y = y + projection * linkedUnit->direction[1];
@@ -3590,15 +4272,14 @@ void UwamonoBgmFunc(UwamonoCommonUnit *unit)
 }
 
 /* Fades out the BGM of every active unit that has one. */
-void UwamonoBgmFadeOut(void)
-{
+void UwamonoBgmFadeOut(void) {
     MapUnitRecord *unit;
     int i;
     int bgmTimer;
     int bank;
     unsigned short handle;
 
-    unit = (MapUnitRecord *) MapUnit;
+    unit = (MapUnitRecord *)MapUnit;
     for (i = 0; i < MAP_UNIT_COUNT; i++, unit++) {
         if (!(unit->flags & MAP_UNIT_ACTIVE)) {
             continue;
@@ -3620,8 +4301,7 @@ void UwamonoBgmFadeOut(void)
 }
 
 /* Applies gravity to the unit, then bounces it off the ground or off a unit above it. */
-void CheckUwamonoHeight(UwamonoCommonUnit *unit)
-{
+void CheckUwamonoHeight(UwamonoCommonUnit *unit) {
     UwamonoTimers *timers = &unit->timers;
     float floorHeight;
     UwamonoAimQuery query;
@@ -3654,8 +4334,7 @@ void CheckUwamonoHeight(UwamonoCommonUnit *unit)
         if (hitIndex == -1) {
             return;
         }
-        hitHeight = MapUnit[hitIndex].position.y +
-                    MapUnit[hitIndex].dimensions.y + uwamonoHitHeightPadding;
+        hitHeight = MapUnit[hitIndex].position.y + MapUnit[hitIndex].dimensions.y + uwamonoHitHeightPadding;
         reboundVelocity = -unit->heightVelocity;
         unit->heightVelocity = UWAMONO_BOUNCE_DAMPING * reboundVelocity;
         unit->position.y = hitHeight;
@@ -3665,9 +4344,9 @@ void CheckUwamonoHeight(UwamonoCommonUnit *unit)
     }
 }
 
-/* Returns the index of the first unbroken, visible, active map unit on another channel that the actor's box hits, or -1. */
-int HitCheckUwamono(UwamonoScanUnit *actor)
-{
+/* Returns the index of the first unbroken, visible, active map unit on another channel that the actor's box hits, or
+ * -1. */
+int HitCheckUwamono(UwamonoScanUnit *actor) {
     int index = 0;
     unsigned int callByteOffset = 0;
 
@@ -3681,8 +4360,7 @@ int HitCheckUwamono(UwamonoScanUnit *actor)
             if (scan->channel != actor->scan.channel) {
                 unsigned int flags = MapUnit[index].flags;
                 if (!(flags & MAP_UNIT_BROKEN)) {
-                    if (!(flags & MAP_UNIT_HIDDEN) && state->crossType &&
-                        (flags & MAP_UNIT_ACTIVE) &&
+                    if (!(flags & MAP_UNIT_HIDDEN) && state->crossType && (flags & MAP_UNIT_ACTIVE) &&
                         HitCheckUwamonoAt((UwamonoBoxUnit *)actor, target)) {
                         return index;
                     }
@@ -3696,8 +4374,7 @@ int HitCheckUwamono(UwamonoScanUnit *actor)
 }
 
 /* Tests a box actor against one unit by height, then by its circle or box shape. Returns 1 on a hit. */
-int HitCheckUwamonoAt(UwamonoBoxUnit *actor, UwamonoBoxUnit *unit)
-{
+int HitCheckUwamonoAt(UwamonoBoxUnit *actor, UwamonoBoxUnit *unit) {
     UwamonoBoxCollisionState *state = &unit->state;
     float actorHeight = actor->position.y;
     float baseHeight = unit->position.y;
@@ -3708,18 +4385,16 @@ int HitCheckUwamonoAt(UwamonoBoxUnit *actor, UwamonoBoxUnit *unit)
             if (CheckDist2D(&actor->position, &unit->position) < unit->dimensions.x + UWAMONO_HIT_RADIUS_PADDING)
                 return 1;
             return 0;
-        case UWAMONO_SHAPE_BOX:
-            return HitCheckBoxUwamono(actor, (UwamonoMapSlot *)unit);
-        default:
-            return 0;
+        case UWAMONO_SHAPE_BOX: return HitCheckBoxUwamono(actor, (UwamonoMapSlot *)unit);
+        default: return 0;
         }
     }
     return 0;
 }
 
-/* Tests the actor against a box unit's footprint along its own axes, widened by UWAMONO_BOX_HIT_MARGIN. Returns nonzero on a hit. */
-int HitCheckBoxUwamono(UwamonoBoxUnit *actor, UwamonoMapSlot *unit)
-{
+/* Tests the actor against a box unit's footprint along its own axes, widened by UWAMONO_BOX_HIT_MARGIN. Returns nonzero
+ * on a hit. */
+int HitCheckBoxUwamono(UwamonoBoxUnit *actor, UwamonoMapSlot *unit) {
     AlignedVector4 dimensionsSnapshot;
     AlignedVector4 position;
     Matrix4 *matrix;
@@ -3764,8 +4439,7 @@ int HitCheckBoxUwamono(UwamonoBoxUnit *actor, UwamonoMapSlot *unit)
  * Draws the radar: a red dot at the centre for the player, and a yellow dot for each
  * visible enemy within RADAR_RANGE, offset by RADAR_SCALE.
  */
-void DrawRadar(void)
-{
+void DrawRadar(void) {
     UwamonoScreenPoint color;
     UwamonoAlignedScreenPoint position;
     const Actor *listener = GameLoopState.actor;
@@ -3797,8 +4471,7 @@ void DrawRadar(void)
     for (index = 0; index < ACTOR_COUNT; index++) {
         candidate = actor + index;
         if (candidate->resourceId < 0 || (candidate->flags & UWAMONO_ACTOR_HIDDEN) != 0 ||
-            !candidate->collisionObject ||
-            index == listener->number) {
+            !candidate->collisionObject || index == listener->number) {
             continue;
         }
 
@@ -3823,9 +4496,7 @@ void DrawRadar(void)
 }
 
 /* Adds one sprite to the draw list, centred on position, with the given colour and half sizes. */
-void DrawSprite(const UwamonoAlignedScreenPoint *position,
-                const UwamonoScreenPoint *color, int width, int height)
-{
+void DrawSprite(const UwamonoAlignedScreenPoint *position, const UwamonoScreenPoint *color, int width, int height) {
     UwamonoAlignedScreenPoint point = *position;
     UwamonoSpritePacket *packet = &sPoint_0;
 
@@ -3853,9 +4524,7 @@ void DrawSprite(const UwamonoAlignedScreenPoint *position,
  * red otherwise. It is drawn only when lineflg is set and both points have a
  * non-negative depth.
  */
-void SortLine(const UwamonoAlignedScreenPoint *from,
-              const UwamonoAlignedScreenPoint *to, int mode)
-{
+void SortLine(const UwamonoAlignedScreenPoint *from, const UwamonoAlignedScreenPoint *to, int mode) {
     UwamonoAlignedScreenPoint first;
     UwamonoAlignedScreenPoint second;
 
@@ -3898,10 +4567,13 @@ void SortLine(const UwamonoAlignedScreenPoint *from,
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: ■■■上物常駐物オーバーフロー %dK byte■■■
  * EN: === Field object resident overflow %dK bytes === */
-const char fieldResidentOverflowFormat[48] = "\242\243\242\243\242\243\276\345\312\252\276\357\303\363\312\252\245\252\241\274\245\320\241\274\245\325\245\355\241\274 %dK byte\242\243\242\243\242\243\n";
+const char fieldResidentOverflowFormat[48] =
+    "\242\243\242\243\242\243\276\345\312\252\276\357\303\363\312\252\245\252\241\274\245\320\241\274\245\325\245\355"
+    "\241\274 %dK byte\242\243\242\243\242\243\n";
 
 const char uwamonoDatUsageFormat[40] = "use uwamono dat=%dK byte obj count=%d\n";
 
@@ -3925,7 +4597,9 @@ const char illegalKowareKindFormat[32] = "Illegal Koware Kind = %d\n";
 
 /* JP: 壊れ物生成エラー パーツナンバーが不正です %d
  * EN: Breakable creation error: invalid part number %d */
-const char breakableCreateErrorFormat[48] = "\262\365\244\354\312\252\300\270\300\256\245\250\245\351\241\274 \245\321\241\274\245\304\245\312\245\363\245\320\241\274\244\254\311\324\300\265\244\307\244\271 %d\n";
+const char breakableCreateErrorFormat[48] =
+    "\262\365\244\354\312\252\300\270\300\256\245\250\245\351\241\274 "
+    "\245\321\241\274\245\304\245\312\245\363\245\320\241\274\244\254\311\324\300\265\244\307\244\271 %d\n";
 
 const char createKowaremonoFormat[56] = "Create Kowaremono id=%d kind=%d pos x=%f y=%f z=%f\n";
 

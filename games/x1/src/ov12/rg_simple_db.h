@@ -21,11 +21,11 @@
  * strncpy(..., m_nEntrySize - 1) and terminates it at m_nEntrySize - 1.
  */
 struct RgSimpleDB {
-    int m_nNumOfData;    /* 0x00 */
-    int m_nDataCapa;     /* 0x04 */
-    int m_nEntrySize;    /* 0x08 */
-    void **m_apData;     /* 0x0C */
-    char **m_apName;     /* 0x10 */
+    int m_nNumOfData; /* 0x00 */
+    int m_nDataCapa;  /* 0x04 */
+    int m_nEntrySize; /* 0x08 */
+    void **m_apData;  /* 0x0C */
+    char **m_apName;  /* 0x10 */
 };
 
 #endif /* SRC_OV12_RG_SIMPLE_DB_H */

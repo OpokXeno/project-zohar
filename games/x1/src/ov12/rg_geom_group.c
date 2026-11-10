@@ -68,8 +68,7 @@ const char geomGroupAssertElmNotYetInList[] = "RgVectorFind(pGroup->m_pList,pElm
 
 const char geomGroupAssertGeomNotNil[] = "pGeom != NIL";
 
-static void _InitGroup(RgGeomGroup *pGroup)
-{
+static void _InitGroup(RgGeomGroup *pGroup) {
     if (pGroup == 0) {
         assert_prog(geomGroupAssertGroupNotNil, geomGroupSourcePath, 36);
     }
@@ -77,8 +76,7 @@ static void _InitGroup(RgGeomGroup *pGroup)
 }
 
 /* Detaches the destructor of every element and disposes the group's element list. */
-static void _DisposeGroup(RgGeomGroup *group)
-{
+static void _DisposeGroup(RgGeomGroup *group) {
     unsigned int index;
     unsigned int size;
     RgGeom *geom;
@@ -100,8 +98,7 @@ static void _DisposeGroup(RgGeomGroup *group)
 }
 
 /* Allocates an empty geometry group. */
-RgGeomGroup *CreateRgGeomGroup(void)
-{
+RgGeomGroup *CreateRgGeomGroup(void) {
     RgGeomGroup *pGroup;
 
     pGroup = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomGroup), geomGroupSourcePath, 62);
@@ -113,8 +110,7 @@ RgGeomGroup *CreateRgGeomGroup(void)
 }
 
 /* Frees a group and its element list. The elements themselves are not freed. */
-void DisposeRgGeomGroup(RgGeomGroup *pGroup)
-{
+void DisposeRgGeomGroup(RgGeomGroup *pGroup) {
     if (pGroup == 0) {
         assert_prog(geomGroupAssertGroupNotNil, geomGroupSourcePath, 70);
     }
@@ -123,8 +119,7 @@ void DisposeRgGeomGroup(RgGeomGroup *pGroup)
 }
 
 /* Appends pElm to the group's list; asserts that it is not already there. */
-static void RgGeomGroupAddElm(RgGeomGroup *pGroup, void *pElm)
-{
+static void RgGeomGroupAddElm(RgGeomGroup *pGroup, void *pElm) {
     if ((pGroup == 0) || (pElm == 0)) {
         assert_prog(geomGroupAssertGroupAndElmNotNil, geomGroupSourcePath, 82);
     }
@@ -134,16 +129,14 @@ static void RgGeomGroupAddElm(RgGeomGroup *pGroup, void *pElm)
     RgVectorPush(pGroup->m_pList, pElm);
 }
 
-static void RgGeomGroupRemoveElm(RgGeomGroup *group, void *element)
-{
+static void RgGeomGroupRemoveElm(RgGeomGroup *group, void *element) {
     if ((group == 0) || (element == 0)) {
         assert_prog(geomGroupAssertGroupAndElmNotNil, geomGroupSourcePath, 91);
     }
     RgVectorRemove(group->m_pList, element, geomGroupSourcePath, 93);
 }
 
-static void _DestructPointMadeByGroup(void *pGeom)
-{
+static void _DestructPointMadeByGroup(void *pGeom) {
     RgGeomGroupPoint *geom = pGeom;
 
     if (pGeom == 0) {
@@ -152,8 +145,7 @@ static void _DestructPointMadeByGroup(void *pGeom)
     RgGeomGroupRemoveElm(geom->group, pGeom);
 }
 
-static void _DestructBallMadeByGroup(void *pGeom)
-{
+static void _DestructBallMadeByGroup(void *pGeom) {
     RgGeomGroupBall *geom = pGeom;
 
     if (pGeom == 0) {
@@ -162,8 +154,7 @@ static void _DestructBallMadeByGroup(void *pGeom)
     RgGeomGroupRemoveElm(geom->group, pGeom);
 }
 
-static void _DestructRobotMadeByGroup(void *pGeom)
-{
+static void _DestructRobotMadeByGroup(void *pGeom) {
     RgGeomGroupRobot *geom = pGeom;
 
     if (pGeom == 0) {
@@ -172,8 +163,7 @@ static void _DestructRobotMadeByGroup(void *pGeom)
     RgGeomGroupRemoveElm(geom->group, pGeom);
 }
 
-static void _DestructPolyMadeByGroup(void *pGeom)
-{
+static void _DestructPolyMadeByGroup(void *pGeom) {
     RgGeomGroupPoly *geom = pGeom;
 
     if (pGeom == 0) {
@@ -182,8 +172,7 @@ static void _DestructPolyMadeByGroup(void *pGeom)
     RgGeomGroupRemoveElm(geom->group, pGeom);
 }
 
-static void _DestructTrayMadeByGroup(void *pGeom)
-{
+static void _DestructTrayMadeByGroup(void *pGeom) {
     RgGeomGroupTray *geom = pGeom;
 
     if (pGeom == 0) {
@@ -192,8 +181,7 @@ static void _DestructTrayMadeByGroup(void *pGeom)
     RgGeomGroupRemoveElm(geom->group, pGeom);
 }
 
-static void _DestructPillarMadeByGroup(void *pGeom)
-{
+static void _DestructPillarMadeByGroup(void *pGeom) {
     RgGeomGroupTray *geom = pGeom;
 
     if (pGeom == 0) {
@@ -203,8 +191,7 @@ static void _DestructPillarMadeByGroup(void *pGeom)
 }
 
 /* Allocates a point geometry registered in group. */
-static RgGeom *_CreatePointWithGroup(RgGeomGroup *group)
-{
+static RgGeom *_CreatePointWithGroup(RgGeomGroup *group) {
     RgGeomGroupPoint *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomGroupPoint), geomGroupSourcePath, 170);
@@ -218,8 +205,7 @@ static RgGeom *_CreatePointWithGroup(RgGeomGroup *group)
     return &geom->point.geom;
 }
 
-static RgGeomBall *_CreateBallWithGroup(RgGeomGroup *group)
-{
+static RgGeomBall *_CreateBallWithGroup(RgGeomGroup *group) {
     RgGeomGroupBall *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomGroupBall), geomGroupSourcePath, 184);
@@ -233,8 +219,7 @@ static RgGeomBall *_CreateBallWithGroup(RgGeomGroup *group)
     return &geom->ball;
 }
 
-static RgGeom *_CreateRobotWithGroup(RgGeomGroup *group)
-{
+static RgGeom *_CreateRobotWithGroup(RgGeomGroup *group) {
     RgGeomGroupRobot *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomGroupRobot), geomGroupSourcePath, 199);
@@ -249,8 +234,7 @@ static RgGeom *_CreateRobotWithGroup(RgGeomGroup *group)
 }
 
 /* Allocates a polygon geometry registered in group. */
-static RgGeom *_CreatePolyWithGroup(RgGeomGroup *group)
-{
+static RgGeom *_CreatePolyWithGroup(RgGeomGroup *group) {
     RgGeomGroupPoly *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomGroupPoly), geomGroupSourcePath, 214);
@@ -265,8 +249,7 @@ static RgGeom *_CreatePolyWithGroup(RgGeomGroup *group)
 }
 
 /* Allocates a tray geometry registered in group. */
-static RgGeom *_CreateTrayWithGroup(RgGeomGroup *group)
-{
+static RgGeom *_CreateTrayWithGroup(RgGeomGroup *group) {
     RgGeomGroupTray *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomGroupTray), geomGroupSourcePath, 229);
@@ -281,8 +264,7 @@ static RgGeom *_CreateTrayWithGroup(RgGeomGroup *group)
 }
 
 /* Allocates a pillar geometry registered in group. */
-static RgGeom *_CreatePillarWithGroup(RgGeomGroup *group)
-{
+static RgGeom *_CreatePillarWithGroup(RgGeomGroup *group) {
     RgGeomGroupTray *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomGroupTray), geomGroupSourcePath, 244);
@@ -297,8 +279,7 @@ static RgGeom *_CreatePillarWithGroup(RgGeomGroup *group)
 }
 
 /* Creates a point in the group and sets its parent. */
-RgGeom *RgGeomGroupCreatePoint(RgGeomGroup *pGroup, void *parent)
-{
+RgGeom *RgGeomGroupCreatePoint(RgGeomGroup *pGroup, void *parent) {
     RgGeom *geom;
 
     if (pGroup == 0) {
@@ -310,8 +291,7 @@ RgGeom *RgGeomGroupCreatePoint(RgGeomGroup *pGroup, void *parent)
 }
 
 /* Creates a ball in the group and sets its parent. */
-RgGeomBall *RgGeomGroupCreateBall(RgGeomGroup *pGroup, void *parent)
-{
+RgGeomBall *RgGeomGroupCreateBall(RgGeomGroup *pGroup, void *parent) {
     RgGeomBall *ball;
 
     if (pGroup == 0) {
@@ -332,8 +312,7 @@ RgGeomBall *RgGeomGroupCreateBall(RgGeomGroup *pGroup, void *parent)
  * _CreateRobotWithGroup returned. The value is used, but the function never
  * returns it explicitly.
  */
-void RgGeomGroupCreateRobot(RgGeomGroup *pGroup, void *parent)
-{
+void RgGeomGroupCreateRobot(RgGeomGroup *pGroup, void *parent) {
     if (pGroup == 0) {
         assert_prog(geomGroupAssertGroupNotNil, geomGroupSourcePath, 281);
     }
@@ -341,9 +320,7 @@ void RgGeomGroupCreateRobot(RgGeomGroup *pGroup, void *parent)
 }
 
 /* Creates a polygon in the group, sets its parent and its collision data. */
-RgGeom *RgGeomGroupCreatePoly(RgGeomGroup *pGroup, void *parent,
-                              RgColiData *coliData)
-{
+RgGeom *RgGeomGroupCreatePoly(RgGeomGroup *pGroup, void *parent, RgColiData *coliData) {
     RgGeom *geom;
 
     if (pGroup == 0) {
@@ -356,8 +333,7 @@ RgGeom *RgGeomGroupCreatePoly(RgGeomGroup *pGroup, void *parent,
 }
 
 /* Creates a tray in the group and sets its parent. */
-RgGeom *RgGeomGroupCreateTray(RgGeomGroup *pGroup, void *parent)
-{
+RgGeom *RgGeomGroupCreateTray(RgGeomGroup *pGroup, void *parent) {
     RgGeom *geom;
 
     if (pGroup == 0) {
@@ -369,8 +345,7 @@ RgGeom *RgGeomGroupCreateTray(RgGeomGroup *pGroup, void *parent)
 }
 
 /* Creates a pillar in the group and sets its parent. */
-RgGeom *RgGeomGroupCreatePiller(RgGeomGroup *pGroup, void *parent)
-{
+RgGeom *RgGeomGroupCreatePiller(RgGeomGroup *pGroup, void *parent) {
     RgGeom *geom;
 
     if (pGroup == 0) {
@@ -382,8 +357,7 @@ RgGeom *RgGeomGroupCreatePiller(RgGeomGroup *pGroup, void *parent)
 }
 
 /* Removes pElm from the group and frees it. */
-void RgGeomGroupDisposeElm(RgGeomGroup *pGroup, RgGeom *pElm)
-{
+void RgGeomGroupDisposeElm(RgGeomGroup *pGroup, RgGeom *pElm) {
     if (pGroup == 0) {
         assert_prog(geomGroupAssertGroupNotNil, geomGroupSourcePath, 319);
     }
@@ -392,8 +366,7 @@ void RgGeomGroupDisposeElm(RgGeomGroup *pGroup, RgGeom *pElm)
 }
 
 /* Clears the groups and the callbacks of a collision argument. */
-void InitRgGeomGroupColiArg(RgGameColiArg *pArg)
-{
+void InitRgGeomGroupColiArg(RgGameColiArg *pArg) {
     pArg->missCallback2 = 0;
     /*
      * gcc 2.96 -O2 moves the last of an unbroken run of independent stores to the
@@ -415,8 +388,7 @@ const char geomGroupAssertArgNotNil[] = "pArg != NIL";
  * Tests every geometry of group 1 against every geometry of group 2. When no pair hits,
  * calls the miss callbacks for the geometries of both groups.
  */
-void RgGeomGroupCollision(RgGameColiArg *pArg)
-{
+void RgGeomGroupCollision(RgGameColiArg *pArg) {
     RgGeomCollisionPair pair;
     RgPtrVector *list1;
     RgPtrVector *list2;
@@ -450,14 +422,12 @@ void RgGeomGroupCollision(RgGameColiArg *pArg)
         if (hits <= 0) {
             if (pArg->missCallback1 != 0) {
                 for (i = 0; i < size1; i++) {
-                    pArg->missCallback1(
-                        RgVectorIndex(list1, i, geomGroupSourcePath, 378), 0);
+                    pArg->missCallback1(RgVectorIndex(list1, i, geomGroupSourcePath, 378), 0);
                 }
             }
             if (pArg->missCallback2 != 0) {
                 for (i = 0; i < size2; i++) {
-                    pArg->missCallback2(
-                        RgVectorIndex(list2, i, geomGroupSourcePath, 382), 0);
+                    pArg->missCallback2(RgVectorIndex(list2, i, geomGroupSourcePath, 382), 0);
                 }
             }
         }
@@ -465,8 +435,7 @@ void RgGeomGroupCollision(RgGameColiArg *pArg)
 }
 
 /* Debug display hook; only checks pGroup. */
-void RgGeomGroupDebugDisp(RgGeomGroup *pGroup)
-{
+void RgGeomGroupDebugDisp(RgGeomGroup *pGroup) {
     if (pGroup == 0) {
         assert_prog(geomGroupAssertGroupNotNil, geomGroupSourcePath, 396);
     }

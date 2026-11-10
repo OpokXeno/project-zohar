@@ -5,12 +5,12 @@
 
 /* SplineState.first_key: low nibble is the key kind, high nibble how SPL_init2 weights the samples. */
 #define SPL_KEY_KIND_MASK 0x0f
-#define SPL_KEY_KIND_WEIGHTED 8       /* samples already carry their weights */
+#define SPL_KEY_KIND_WEIGHTED 8 /* samples already carry their weights */
 #define SPL_KEY_SCHEME_MASK 0xf0
-#define SPL_KEY_SCHEME_LENGTH 0x00    /* cumulative sum of point vector lengths, setWeightLen */
-#define SPL_KEY_SCHEME_LENGTH2 0x20   /* cumulative chord length between points, setWeightLen2 */
-#define SPL_KEY_SCHEME_INDEX 0x30     /* sample index */
-#define SPL_KEY_SCHEME_TIME 0x40      /* last_key frame time */
+#define SPL_KEY_SCHEME_LENGTH 0x00  /* cumulative sum of point vector lengths, setWeightLen */
+#define SPL_KEY_SCHEME_LENGTH2 0x20 /* cumulative chord length between points, setWeightLen2 */
+#define SPL_KEY_SCHEME_INDEX 0x30   /* sample index */
+#define SPL_KEY_SCHEME_TIME 0x40    /* last_key frame time */
 
 float minCardinalInterval = 9.9999999747524271e-07f;
 
@@ -18,36 +18,27 @@ float minCardinalInterval = 9.9999999747524271e-07f;
  * Stores the samples and prepares the spline for weight_mode: 1 builds the cardinal
  * coefficients, 2 weights the points by accumulated length, 3 does both.
  */
-void SPL_init(SplineState *spline, unsigned int weight_mode,
-              const float *samples, unsigned int sample_count,
-              unsigned int component_count)
-{
+void SPL_init(SplineState *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
+              unsigned int component_count) {
     spline->component_count = component_count;
     spline->weight_mode = (unsigned short)weight_mode;
     spline->samples = samples;
     spline->sample_count = (unsigned short)sample_count;
 
     switch ((int)weight_mode) {
-    case 0:
-        return;
-    case 1:
-        SPL_cardinalInit(spline);
-        return;
-    case 2:
-        setWeightLen((SplinePoint *)samples, (int)sample_count);
-        return;
+    case 0: return;
+    case 1: SPL_cardinalInit(spline); return;
+    case 2: setWeightLen((SplinePoint *)samples, (int)sample_count); return;
     case 3:
         setWeightLen((SplinePoint *)samples, (int)sample_count);
         SPL_cardinalInit(spline);
         break;
-    default:
-        break;
+    default: break;
     }
 }
 
 /* Sets each point's weight to the sum of the chord lengths between consecutive points before it. */
-static void setWeightLen2(SplinePoint *points, int count)
-{
+static void setWeightLen2(SplinePoint *points, int count) {
     int index = 4;
     int limit = count << 2;
     float weight = 0.0f;
@@ -73,8 +64,7 @@ static void setWeightLen2(SplinePoint *points, int count)
 }
 
 /* Sets each point's weight to the sum of the vector lengths of the points before it. */
-static void setWeightLen(SplinePoint *points, int count)
-{
+static void setWeightLen(SplinePoint *points, int count) {
     int index = 0;
     int limit = count << 2;
     float weight = 0.0f;
@@ -84,24 +74,23 @@ static void setWeightLen(SplinePoint *points, int count)
         current = points;
 
         while (index < limit) {
-        Vector4 point;
-        float length;
+            Vector4 point;
+            float length;
 
-        current->weight = weight;
-        point.x = current->x;
-        point.y = current->y;
-        point.z = current->z;
-        xglVectorLength(&length, &point);
-        weight += length;
-        index += 4;
-        ++current;
+            current->weight = weight;
+            point.x = current->x;
+            point.y = current->y;
+            point.z = current->z;
+            xglVectorLength(&length, &point);
+            weight += length;
+            index += 4;
+            ++current;
         }
     }
 }
 
 /* Gives the points weights from 0 up to duration in equal steps. */
-static void setWeightTime(SplinePoint *points, int count, float duration)
-{
+static void setWeightTime(SplinePoint *points, int count, float duration) {
     int index = 0;
     int limit = count << 2;
     float weight = 0.0f;
@@ -116,8 +105,7 @@ static void setWeightTime(SplinePoint *points, int count, float duration)
 }
 
 /* Gives the points their index as weight: 0, 1, 2, ... */
-static void setWeightIndex(SplinePoint *points, int count)
-{
+static void setWeightIndex(SplinePoint *points, int count) {
     int index = 0;
     int limit = count << 2;
     float weight = 0.0f;
@@ -134,26 +122,18 @@ static void setWeightIndex(SplinePoint *points, int count)
  * Sets up a spline over samples: weights the points by the scheme in first_key unless they
  * already carry weights, then prepares the coefficients for interpolation_mode.
  */
-void SPL_init2(SplineState *spline, int interpolation_mode, float *samples,
-               int sample_count, unsigned int component_count)
-{
+void SPL_init2(SplineState *spline, int interpolation_mode, float *samples, int sample_count,
+               unsigned int component_count) {
     if ((spline->first_key & SPL_KEY_KIND_MASK) != SPL_KEY_KIND_WEIGHTED) {
         unsigned short weight_scheme = spline->first_key & SPL_KEY_SCHEME_MASK;
         interpolation_mode += 2;
         switch (weight_scheme) {
-        case SPL_KEY_SCHEME_LENGTH:
-            setWeightLen((SplinePoint *)samples, sample_count);
-            break;
-        case SPL_KEY_SCHEME_LENGTH2:
-            setWeightLen2((SplinePoint *)samples, sample_count);
-            break;
+        case SPL_KEY_SCHEME_LENGTH: setWeightLen((SplinePoint *)samples, sample_count); break;
+        case SPL_KEY_SCHEME_LENGTH2: setWeightLen2((SplinePoint *)samples, sample_count); break;
         case SPL_KEY_SCHEME_TIME:
-            setWeightTime((SplinePoint *)samples, sample_count,
-                          (float)(short)spline->last_key);
+            setWeightTime((SplinePoint *)samples, sample_count, (float)(short)spline->last_key);
             break;
-        case SPL_KEY_SCHEME_INDEX:
-            setWeightIndex((SplinePoint *)samples, sample_count);
-            break;
+        case SPL_KEY_SCHEME_INDEX: setWeightIndex((SplinePoint *)samples, sample_count); break;
         }
     }
     spline->first_key = spline->first_key & SPL_KEY_KIND_MASK;
@@ -163,18 +143,14 @@ void SPL_init2(SplineState *spline, int interpolation_mode, float *samples,
     spline->weight_mode = interpolation_mode;
     switch (interpolation_mode) {
     case 3:
-    case 1:
-        SPL_cardinalInit(spline);
-        break;
+    case 1: SPL_cardinalInit(spline); break;
     case 2:
-    case 0:
-        return;
+    case 0: return;
     }
 }
 
 /* Builds the cardinal spline terms (linear, quadratic, cubic) of every component from the samples. */
-static void SPL_cardinalInit(SplineState *spline)
-{
+static void SPL_cardinalInit(SplineState *spline) {
     struct SplineWorkspace *workspace = (struct SplineWorkspace *)SCRATCHPAD_BASE;
     float *next_curvature_cell;
     int component = 0;
@@ -209,27 +185,22 @@ static void SPL_cardinalInit(SplineState *spline)
                     workspace->interval[segment] = interval;
                     if (interval == 0.0f)
                         workspace->interval[segment] = minCardinalInterval;
-                    workspace->slope[segment] =
-                        (samples[next + component + 1] - samples[current + component + 1]) /
-                        workspace->interval[segment];
+                    workspace->slope[segment] = (samples[next + component + 1] - samples[current + component + 1]) /
+                                                workspace->interval[segment];
                 } while (++segment < last);
             }
 
-            workspace->diagonal[0] =
-                (workspace->interval[0] + workspace->interval[1]) * 2.0f;
-            workspace->right_hand_side[0] =
-                (workspace->slope[1] - workspace->slope[0]) * 6.0f;
+            workspace->diagonal[0] = (workspace->interval[0] + workspace->interval[1]) * 2.0f;
+            workspace->right_hand_side[0] = (workspace->slope[1] - workspace->slope[0]) * 6.0f;
             for (segment = 1; segment < last; ++segment) {
                 float previous_interval = workspace->interval[segment - 1];
                 float previous_diagonal = workspace->diagonal[segment - 1];
 
-                workspace->diagonal[segment] =
-                    (workspace->interval[segment] + previous_interval) * 2.0f -
-                    previous_interval * previous_interval / previous_diagonal;
+                workspace->diagonal[segment] = (workspace->interval[segment] + previous_interval) * 2.0f -
+                                               previous_interval * previous_interval / previous_diagonal;
                 workspace->right_hand_side[segment] =
                     (workspace->slope[segment] - workspace->slope[segment - 1]) * 6.0f -
-                    previous_interval * workspace->right_hand_side[segment - 1] /
-                    previous_diagonal;
+                    previous_interval * workspace->right_hand_side[segment - 1] / previous_diagonal;
             }
         }
 
@@ -257,20 +228,15 @@ static void SPL_cardinalInit(SplineState *spline)
                 quadratic[index] = second_derivative[0] * 0.5f;
                 next_curvature_cell = &second_derivative[1];
                 interval = workspace->interval[segment];
-                difference = samples[(segment + 1) * stride + component + 1] -
-                    samples[index + 1];
-                linear[index] =
-                    (-interval / 6.0f) * *next_curvature_cell -
-                    (interval / 3.0f) * second_derivative[0] +
-                    (1.0f / interval) * difference;
+                difference = samples[(segment + 1) * stride + component + 1] - samples[index + 1];
+                linear[index] = (-interval / 6.0f) * *next_curvature_cell - (interval / 3.0f) * second_derivative[0] +
+                                (1.0f / interval) * difference;
                 {
                     float next_curvature = *next_curvature_cell;
                     float current_curvature = (*curvatures)[segment];
                     float curvature_change = next_curvature - current_curvature;
 
-                    cubic[index] =
-                        (1.0f / (workspace->interval[segment] * 6.0f)) *
-                        curvature_change;
+                    cubic[index] = (1.0f / (workspace->interval[segment] * 6.0f)) * curvature_change;
                 }
             } while (++segment <= penultimate);
         }
@@ -279,8 +245,7 @@ static void SPL_cardinalInit(SplineState *spline)
 }
 
 /* Returns the value of component index (0-based) at frame. Returns 0 for weight modes other than 0 and 1. */
-float SPL_getValue(void *spline, int index, float frame)
-{
+float SPL_getValue(void *spline, int index, float frame) {
     SplineState *state = spline;
     const float *samples = state->samples;
     const float *time;
@@ -321,8 +286,7 @@ float SPL_getValue(void *spline, int index, float frame)
         }
         upper_offset = selection * (components + 1);
         sample_offset = (selection - 1) * (components + 1);
-        distance = (frame - row_base[sample_offset]) /
-                   (row_base[upper_offset] - row_base[sample_offset]);
+        distance = (frame - row_base[sample_offset]) / (row_base[upper_offset] - row_base[sample_offset]);
         value = row_base[sample_offset + index];
         difference = row_base[upper_offset + index] - value;
         return value + distance * difference;
@@ -353,18 +317,16 @@ float SPL_getValue(void *spline, int index, float frame)
         sample_offset = selection * (components + 1);
         component_offset = sample_offset + index;
         value = row_base[component_offset];
-        difference = linear[component_offset - 1] + distance *
-            (quadratic[component_offset - 1] + distance * cubic[component_offset - 1]);
+        difference = linear[component_offset - 1] +
+                     distance * (quadratic[component_offset - 1] + distance * cubic[component_offset - 1]);
         return value + distance * difference;
     }
-    default:
-        return 0.0f;
+    default: return 0.0f;
     }
 }
 
 /* Writes the x, y and z spline values at frame into destination, after easing frame by first_key. */
-void SPL_getValueXYZ(float *destination, void *state, float frame)
-{
+void SPL_getValueXYZ(float *destination, void *state, float frame) {
     const SplineState *spline = state;
     int components;
     unsigned int stride;
@@ -414,9 +376,7 @@ void SPL_getValueXYZ(float *destination, void *state, float frame)
         float square = frame * frame;
         float inverse = 1.0f / (float)(short)spline->last_key;
         float inverse_square = inverse * inverse;
-        frame = samples[end] *
-            (square * 3.0f * inverse_square -
-             2.0f * (square * frame * inverse_square) * inverse);
+        frame = samples[end] * (square * 3.0f * inverse_square - 2.0f * (square * frame * inverse_square) * inverse);
         break;
     }
     }
@@ -453,10 +413,8 @@ void SPL_getValueXYZ(float *destination, void *state, float frame)
         end = (segment - 1) * stride;
         elapsed = (frame - samples[end]) / (samples[row_index] - samples[end]);
         for (segment = 0; segment < components; ++segment) {
-            float difference =
-                samples[row_index + segment + 1] - samples[end + segment + 1];
-            destination[segment] =
-                samples[end + segment + 1] + difference * elapsed;
+            float difference = samples[row_index + segment + 1] - samples[end + segment + 1];
+            destination[segment] = samples[end + segment + 1] + difference * elapsed;
         }
         return;
     }
@@ -477,9 +435,9 @@ void SPL_getValueXYZ(float *destination, void *state, float frame)
         row_index = segment * stride;
         for (segment = 0; segment < components; ++segment) {
             int index = segment + row_index;
-            destination[segment] = samples[index + 1] + elapsed *
-                ((*linear)[index] + elapsed *
-                 ((*quadratic)[index] + elapsed * (*cubic)[index]));
+            destination[segment] =
+                samples[index + 1] +
+                elapsed * ((*linear)[index] + elapsed * ((*quadratic)[index] + elapsed * (*cubic)[index]));
         }
         return;
     }

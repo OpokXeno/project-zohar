@@ -45,9 +45,7 @@ typedef enum MovieTransparency {
     MOVIE_TRANSPARENCY_ON = 1
 } __attribute__((packed)) MovieTransparency;
 
-typedef enum MovieAlpha {
-    MOVIE_ALPHA_OPAQUE = 0x80
-} __attribute__((packed)) MovieAlpha;
+typedef enum MovieAlpha { MOVIE_ALPHA_OPAQUE = 0x80 } __attribute__((packed)) MovieAlpha;
 
 extern MovieGameLoopState GameLoopState;
 extern MovieRenderState sRender;
@@ -92,30 +90,24 @@ const char movieSeekErrorText[] =
     "\014\200  \241\373\014\200\200\200Button: Replay\n\n"
     "\014 \200 \242\244\014\200\200\200Button: Skip";
 
-static MovieOverlayPacket TestEnv_0_00367980 = {
-    { 0, 0x5100000C00000000ULL },
-    { 0xB0AB400000008001ULL, 0x0000053531EEEEEEULL },
-    {
-        { 0, 0x3f }, { 0x60, 0x14 }, { 0, 6 },
-        { 0, 8 }, { 0x7000d, 0x47 }, { 0, 0x42 }
-    },
-    { 0x80, 0x80, 0x80, 0x80 },
-    { 0, 0, 0, 0 },
-    { 0x6ff8, 0x71f7, 0x00f00000, 0 },
-    { 0x2000, 0x1c00, 0, 0 },
-    { 0x8ff8, 0x8df7, 0x00f00000, 0 }
-};
+static MovieOverlayPacket TestEnv_0_00367980 = {{0, 0x5100000C00000000ULL},
+                                                {0xB0AB400000008001ULL, 0x0000053531EEEEEEULL},
+                                                {{0, 0x3f}, {0x60, 0x14}, {0, 6}, {0, 8}, {0x7000d, 0x47}, {0, 0x42}},
+                                                {0x80, 0x80, 0x80, 0x80},
+                                                {0, 0, 0, 0},
+                                                {0x6ff8, 0x71f7, 0x00f00000, 0},
+                                                {0x2000, 0x1c00, 0, 0},
+                                                {0x8ff8, 0x8df7, 0x00f00000, 0}};
 
 static MovieInfo mi;
 
-static inline char caption_peek(char *cursor)
-{
+static inline char caption_peek(char *cursor) {
     return *cursor;
 }
 
-/* Per-frame update while a movie is active: plays the next frame unless flags bit 0 is set, then sends the overlay packet. */
-void GameMovieMain(void)
-{
+/* Per-frame update while a movie is active: plays the next frame unless flags bit 0 is set, then sends the overlay
+ * packet. */
+void GameMovieMain(void) {
     if (mi.state != 0) {
         if (!(GameLoopState.flags & 1)) {
             mi.transparent = GameMovieTransparent;
@@ -123,23 +115,19 @@ void GameMovieMain(void)
         }
 
         GameMovieFrame = mi.frame;
-        TestEnv_0_00367980.registers[5].value =
-            ((unsigned long long)GameMovieAlpha << 32) | 100;
-        TestEnv_0_00367980.registers[2].value =
-            0x24020000 | (sRender.flip_base << 5) | 0x2000000640000000ULL;
+        TestEnv_0_00367980.registers[5].value = ((unsigned long long)GameMovieAlpha << 32) | 100;
+        TestEnv_0_00367980.registers[2].value = 0x24020000 | (sRender.flip_base << 5) | 0x2000000640000000ULL;
         nmlModelDirectSend(5, &TestEnv_0_00367980, 13);
     }
 }
 
-void GameMovieStop(void)
-{
+void GameMovieStop(void) {
     xglMovieClose(&mi);
     mi.state = 0;
 }
 
 /* Closes the movie that is playing, if any, then opens name. Returns the xglMovieOpen result. */
-int GameMoviePlay(char *name)
-{
+int GameMoviePlay(char *name) {
     if (mi.state != 0) {
         xglMovieClose(&mi);
     }
@@ -147,9 +135,9 @@ int GameMoviePlay(char *name)
     return xglMovieOpen(&mi, name);
 }
 
-/* While a script event is active, marks the movie as skipped (mode 2 unless it is already 1), signals the script and cancels the fade-in. */
-static void movie_skip(int *mode)
-{
+/* While a script event is active, marks the movie as skipped (mode 2 unless it is already 1), signals the script and
+ * cancels the fade-in. */
+static void movie_skip(int *mode) {
     if (SCRIPT_getEventActiveFlag() != 0) {
         if (*mode != 1) {
             *mode = 2;
@@ -161,8 +149,7 @@ static void movie_skip(int *mode)
 }
 
 /* Skips line breaks and ';' markers after a caption entry and returns the start of the next line. */
-static char *caption_nextline(char *cursor)
-{
+static char *caption_nextline(char *cursor) {
     char character;
 
     do {
@@ -190,8 +177,7 @@ static char *caption_nextline(char *cursor)
  * The text goes to out after a two-byte header; *time gets the stamp in frames, or -1.
  * Returns the start of the next entry.
  */
-static char *caption_getparam(char *cursor, int *time, char *out)
-{
+static char *caption_getparam(char *cursor, int *time, char *out) {
     int frames;
     int colons;
     int value;
@@ -252,9 +238,9 @@ static char *caption_getparam(char *cursor, int *time, char *out)
     return caption_nextline(cursor);
 }
 
-/* Converts a caption file in place: each entry gets its time stamp before its text, and the list ends at the first entry without one. */
-static void caption_convert(char *text)
-{
+/* Converts a caption file in place: each entry gets its time stamp before its text, and the list ends at the first
+ * entry without one. */
+static void caption_convert(char *text) {
     char *src;
     int time;
 
@@ -275,8 +261,7 @@ static void caption_convert(char *text)
 }
 
 /* Plays the movie name with its caption track. Handles pause (START), skip and replay, and the skip-all combo. */
-void GameMpeg2Play(char *name, int mode)
-{
+void GameMpeg2Play(char *name, int mode) {
     MovieMpegContext mpeg;
     char *text;
     unsigned char *cursor;
@@ -338,7 +323,8 @@ void GameMpeg2Play(char *name, int mode)
             }
             if (xglMpeg2Open(&mpeg, name) >= 0) {
                 GameLoopState.input_delay = MOVIE_INPUT_DELAY;
-                /* Play frames and print the caption due at the current frame. A negative status is a seek error; a positive one ends the movie. */
+                /* Play frames and print the caption due at the current frame. A negative status is a seek error; a
+                 * positive one ends the movie. */
                 for (;;) {
                     status = xglMpeg2Play(&mpeg);
                     if (text != 0) {
@@ -349,15 +335,13 @@ void GameMpeg2Play(char *name, int mode)
                         if (time >= 0 && mpeg.frame >= time) {
                             text = (char *)(cursor + 2);
                         }
-                        xglFontPrint(MOVIE_CAPTION_X, MOVIE_CAPTION_Y, MOVIE_TEXT_WHITE,
-                                     movieCaptionControl);
+                        xglFontPrint(MOVIE_CAPTION_X, MOVIE_CAPTION_Y, MOVIE_TEXT_WHITE, movieCaptionControl);
                         xglFontPrintDirect(text);
                     }
                     if (status < 0) {
                         xglRenderCopyDisp2Draw();
                         for (pass = 0; pass < 2; pass++) {
-                            xglFontPrint(MOVIE_SEEK_ERROR_X, MOVIE_SEEK_ERROR_Y,
-                                         MOVIE_TEXT_WHITE, movieSeekErrorText);
+                            xglFontPrint(MOVIE_SEEK_ERROR_X, MOVIE_SEEK_ERROR_Y, MOVIE_TEXT_WHITE, movieSeekErrorText);
                             GamePauseDispBG();
                             xglSleep();
                         }
@@ -411,7 +395,7 @@ void GameMpeg2Play(char *name, int mode)
                             }
                             xglSleep();
                         }
-finish_movie_pause:
+                    finish_movie_pause:
                         PartyTimePauseEnd();
                         xglSoundEffectNormalDirect(MOVIE_SE_PAUSE);
                         sRender.scene_disabled = 0;
@@ -435,8 +419,7 @@ finish_movie_pause:
 }
 
 /* Allocates the movie buffers for size bytes of source data and resets the movie state. */
-void GameMovieInit(int size)
-{
+void GameMovieInit(int size) {
     unsigned int span;
     unsigned char *buffer;
     MovieAlpha *alpha = &GameMovieAlpha;

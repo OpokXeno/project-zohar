@@ -7,7 +7,6 @@
 #include "ov12/rg_hissatu.h"
 #include "ov12/rg_weapon_db.h"
 
-
 /* Declared here: the assert text of _IsSpecWep, defined at the end of this file. */
 extern const char hissatuAssertNameNotNil[];
 
@@ -27,8 +26,7 @@ const char hissatuWeaponNameHmr55ag[8] = "HMR55AG";
 static int _IsSpecWep(RgWeapon *weapon, const char *weaponName);
 
 /* Returns 1 when weapon is the weapon named weaponName, has shots left and is not busy. */
-static int _IsSpecWep(RgWeapon *weapon, const char *weaponName)
-{
+static int _IsSpecWep(RgWeapon *weapon, const char *weaponName) {
     RgWeaponEssence *essence;
 
     if (weaponName == 0) {
@@ -48,8 +46,7 @@ static int _IsSpecWep(RgWeapon *weapon, const char *weaponName)
 }
 
 /* Returns 1 when weapon is absent or has the unarmed control kind. */
-static int _IsUnarmed(RgWeapon *weapon)
-{
+static int _IsUnarmed(RgWeapon *weapon) {
     int isUnarmed;
 
     isUnarmed = 1;
@@ -63,8 +60,7 @@ static int _IsUnarmed(RgWeapon *weapon)
  * Returns 1 when the left and right weapons are ready and match the special move
  * attackType. The back weapon must be absent or unarmed.
  */
-int RgHissatuCheck(unsigned int attackType, RgWeapon *weapons[RG_EQUIP_TYPE_NUM])
-{
+int RgHissatuCheck(unsigned int attackType, RgWeapon *weapons[RG_EQUIP_TYPE_NUM]) {
     RgWeapon *weapon0;
     RgWeapon *weapon1;
     RgWeapon *weapon2;
@@ -104,8 +100,7 @@ int RgHissatuCheck(unsigned int attackType, RgWeapon *weapons[RG_EQUIP_TYPE_NUM]
         }
         break;
     case 2:
-        if (_IsSpecWep(weapon1, hissatuWeaponNameHg75vx) != 0 ||
-            _IsSpecWep(weapon1, hissatuWeaponNameHg45vx) != 0) {
+        if (_IsSpecWep(weapon1, hissatuWeaponNameHg75vx) != 0 || _IsSpecWep(weapon1, hissatuWeaponNameHg45vx) != 0) {
             if (_IsSpecWep(weapon0, hissatuWeaponNameHg75vx) != 0) {
                 return 1;
             }
@@ -125,8 +120,7 @@ int RgHissatuCheck(unsigned int attackType, RgWeapon *weapons[RG_EQUIP_TYPE_NUM]
         }
         break;
     case 5:
-        if (_IsSpecWep(weapon1, hissatuWeaponNameBsw13ag) != 0 &&
-            _IsSpecWep(weapon0, hissatuWeaponNameGrd20ag) != 0) {
+        if (_IsSpecWep(weapon1, hissatuWeaponNameBsw13ag) != 0 && _IsSpecWep(weapon0, hissatuWeaponNameGrd20ag) != 0) {
             return 1;
         }
         break;
@@ -138,17 +132,13 @@ int RgHissatuCheck(unsigned int attackType, RgWeapon *weapons[RG_EQUIP_TYPE_NUM]
         }
         break;
     case 1:
-        if (_IsSpecWep(weapon1, hissatuWeaponNameHmr55ag) != 0 &&
-            _IsSpecWep(weapon0, hissatuWeaponNameHmr55ag) != 0) {
+        if (_IsSpecWep(weapon1, hissatuWeaponNameHmr55ag) != 0 && _IsSpecWep(weapon0, hissatuWeaponNameHmr55ag) != 0) {
             return 1;
         }
         break;
-    default:
-        break;
+    default: break;
     }
     return 0;
 }
-
-
 
 const char hissatuAssertNameNotNil[16] = "pszName != NIL";

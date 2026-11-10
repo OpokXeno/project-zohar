@@ -23,7 +23,8 @@ struct RgGeomGroup;
 struct RgWeaponCreateInfo {
     int robot; /* an RgStatus * (measured: an int-typed member is needed in the record) */
     unsigned int equipType;
-    int id; /* really the shot geometry group pointer (measured: a pointer-typed member reorders the stores in _InitWeaponCommon) */
+    int id;         /* really the shot geometry group pointer (measured: a pointer-typed member reorders the stores in
+                       _InitWeaponCommon) */
     void *atkGeoms; /* the geometry group (struct RgGeomGroup) an attack weapon joins */
 };
 

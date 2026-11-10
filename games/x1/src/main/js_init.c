@@ -14,12 +14,7 @@ enum {
 };
 
 /* JSCallArguments.type[]: the kind of each argument handed to a native method. */
-enum {
-    JS_ARGUMENT_INTEGER = 3,
-    JS_ARGUMENT_FLOAT = 4,
-    JS_ARGUMENT_STRING = 5,
-    JS_ARGUMENT_OBJECT = 6
-};
+enum { JS_ARGUMENT_INTEGER = 3, JS_ARGUMENT_FLOAT = 4, JS_ARGUMENT_STRING = 5, JS_ARGUMENT_OBJECT = 6 };
 
 #define JS_PRIMITIVE_SIZE 0xC
 #define JS_CLASS_RECORD_SIZE 0x6C
@@ -109,8 +104,7 @@ static char *STR_trim2(char *text, int delimiter);
 extern double atof(const char *text);
 extern int atoi(const char *text);
 
-extern int JS_checkArgs(struct JSCallArguments *arguments,
-                        int argument_count, char **argument_names);
+extern int JS_checkArgs(struct JSCallArguments *arguments, int argument_count, char **argument_names);
 
 static JSPrimitive js_type_int = {JS_ENTRY_INTEGER, {0}, {0}};
 
@@ -164,7 +158,7 @@ JSClassRecord *JS_loadClass(const char *class_name) {
 
     class_record->name = class_name;
     primitive_entry->type = JS_ENTRY_CLASS;
-    primitive_entry->key = (JSLookupKey){ .name = class_name };
+    primitive_entry->key = (JSLookupKey){.name = class_name};
     primitive_entry->data.class_record = class_record;
     return class_record;
 }
@@ -184,8 +178,7 @@ void JS_classSetup(JSClass *js_class, JSNativeMethod get_peer) {
     js_class->method_count = 0;
 }
 
-void JS_classAddMethod(JSClassRecord *js_class, const char *method_name,
-                       JSMethodCallback callback) {
+void JS_classAddMethod(JSClassRecord *js_class, const char *method_name, JSMethodCallback callback) {
     JSMethodEntry *method_entry = &js_class->methods[js_class->method_count++];
 
     method_entry->type = JS_ENTRY_METHOD;
@@ -198,8 +191,7 @@ void JS_classAddMethod(JSClassRecord *js_class, const char *method_name,
  * to the float or integer entry (float when it contains a '.'), and a
  * leading quote to the string entry. Returns 0 when nothing matches.
  */
-JSLookupEntry *JS_findObject(const char *name, JSLookupEntry *entries,
-                             int entry_count) {
+JSLookupEntry *JS_findObject(const char *name, JSLookupEntry *entries, int entry_count) {
     int index;
     char first;
     char next;
@@ -212,8 +204,7 @@ JSLookupEntry *JS_findObject(const char *name, JSLookupEntry *entries,
 
     first = name[0];
     next = name[1];
-    if ((unsigned int)(first - '0') < 10u ||
-        (first == '-' && (unsigned int)(next - '0') < 10u)) {
+    if ((unsigned int)(first - '0') < 10u || (first == '-' && (unsigned int)(next - '0') < 10u)) {
         if (strchr(name, '.') != 0) {
             return &js_type_float;
         }
@@ -279,8 +270,7 @@ int JS_callMethod(JSClassRecord *class_record, int token_type) {
     strcpy(object_name, token);
     token = STR_trim(object_name);
     if (class_record != 0) {
-        entry = JS_findObject(token, class_record->methods,
-                              class_record->method_count);
+        entry = JS_findObject(token, class_record->methods, class_record->method_count);
     }
     /* Collect the comma-separated arguments inside the parentheses. */
     if (parsed_token_type == '(') {
@@ -309,8 +299,7 @@ int JS_callMethod(JSClassRecord *class_record, int token_type) {
  * primitive, a class with an optional index, or a plain string. Stores
  * argument_count in call_arguments->count.
  */
-int JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count,
-                 char **argument_names) {
+int JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count, char **argument_names) {
     int index;
     int *argument_types = call_arguments->type;
     union JSArgumentValue *argument_values = call_arguments->value;
@@ -376,8 +365,7 @@ int JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count,
                             token_type = STR_tokenGetType();
                             strcpy(object_name, argument);
                             argument = STR_trim(object_name);
-                            entry = JS_findObject(argument, primitive,
-                                                  numPrimitive);
+                            entry = JS_findObject(argument, primitive, numPrimitive);
                             if (entry != 0 && token_type == ']') {
                                 if (entry->type == JS_ENTRY_INTEGER) {
                                     peer_index = atoi(argument);
@@ -388,8 +376,7 @@ int JS_checkArgs(struct JSCallArguments *call_arguments, int argument_count,
                             }
                         }
                         argument_types[index] = JS_ARGUMENT_OBJECT;
-                        argument_values[index].object =
-                            class_record->get_peer(peer_index);
+                        argument_values[index].object = class_record->get_peer(peer_index);
                     }
                 } else {
                     argument_types[index] = 0;
@@ -427,10 +414,8 @@ void JS_exec(char *source, char *limit) {
         token_type = STR_tokenGetType();
         while (token != 0) {
             strcpy(object_name, token);
-            entry = JS_findObject(STR_trim(object_name), primitive,
-                                  numPrimitive);
-            if (entry != 0 && entry->type == JS_ENTRY_CLASS &&
-                entry->data.class_record != 0) {
+            entry = JS_findObject(STR_trim(object_name), primitive, numPrimitive);
+            if (entry != 0 && entry->type == JS_ENTRY_CLASS && entry->data.class_record != 0) {
                 JS_callMethod(entry->data.class_record, token_type);
             }
 
@@ -481,8 +466,7 @@ char *STR_tokenGetNext(char *text, const char *delimiters) {
             }
             continue;
         } else if ((unsigned int)(character - '0') < 10U ||
-                   (character == '-' &&
-                    (unsigned char)((unsigned char)cursor[1] + 208) < 10)) {
+                   (character == '-' && (unsigned char)((unsigned char)cursor[1] + 208) < 10)) {
             cursor++;
             if (character == '0' && (unsigned char)cursor[0] == 'x') {
                 cursor++;
@@ -490,10 +474,8 @@ char *STR_tokenGetNext(char *text, const char *delimiters) {
 
             do {
                 character = (unsigned char)*cursor++;
-            } while ((unsigned int)(character - 'A') < 6U ||
-                     (unsigned int)(character - 'a') < 6U ||
-                     (unsigned int)(character - '0') < 10U ||
-                     character == '-' || character == '.');
+            } while ((unsigned int)(character - 'A') < 6U || (unsigned int)(character - 'a') < 6U ||
+                     (unsigned int)(character - '0') < 10U || character == '-' || character == '.');
 
             cursor--;
         }
@@ -503,8 +485,7 @@ char *STR_tokenGetNext(char *text, const char *delimiters) {
         }
 
         matched_delimiter = -1;
-        for (delimiter_index = 0; delimiter_index < delimiter_count;
-             delimiter_index++) {
+        for (delimiter_index = 0; delimiter_index < delimiter_count; delimiter_index++) {
             if (character != (unsigned char)delimiters[delimiter_index]) {
                 continue;
             }

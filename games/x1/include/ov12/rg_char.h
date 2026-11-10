@@ -46,7 +46,6 @@ void RgCharPassTimeMethod(RgChar *pChar, RgCharPassTimeFunc passTimeMethod);
 void RgCharControl(RgChar *pChar);
 void RgCharPassTime(RgChar *pChar, float deltaTime);
 void RgCharDisp(RgChar *pChar);
-void RgCalcLocalForChar(RgMatrix dest_matrix, RgVector position,
-                        RgVector facing, RgVector up_ref);
+void RgCalcLocalForChar(RgMatrix dest_matrix, RgVector position, RgVector facing, RgVector up_ref);
 
 #endif /* INCLUDE_OV12_RG_CHAR_H */

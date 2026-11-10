@@ -15,8 +15,7 @@
 #define XGL_FLAGS_AREA_SIZE 0x10000
 
 /* Stores the low `bit_count` bits of `value` at bit `bit_offset` of the flag area; returns the previous field value. */
-int xglFlagsSet(int bit_offset, int bit_count, int value)
-{
+int xglFlagsSet(int bit_offset, int bit_count, int value) {
     union XglPackedFlagWindow flag_window;
     int bit_shift;
     int byte_count;
@@ -36,8 +35,7 @@ int xglFlagsSet(int bit_offset, int bit_count, int value)
     byte_offset = bit_offset >> 3;
 
     for (byte_index = 0; byte_index < byte_count; byte_index++) {
-        flag_window.bytes[byte_index] =
-            SaveData[XGL_FLAGS_OFFSET + byte_offset + byte_index];
+        flag_window.bytes[byte_index] = SaveData[XGL_FLAGS_OFFSET + byte_offset + byte_index];
     }
 
     /* Like xglFlagsGet, the word load observes the byte window after only
@@ -46,51 +44,42 @@ int xglFlagsSet(int bit_offset, int bit_count, int value)
     old_value = (int)((old_word >> bit_shift) & mask);
     shifted_mask = (signed long long)((unsigned long long)mask << bit_shift);
     replacement_word =
-        (old_word & ~shifted_mask) |
-        ((signed long long)((unsigned long long)(value & mask) << bit_shift));
+        (old_word & ~shifted_mask) | ((signed long long)((unsigned long long)(value & mask) << bit_shift));
     flag_window.signed_value = replacement_word;
 
     for (byte_index = 0; byte_index < byte_count; byte_index++) {
-        SaveData[XGL_FLAGS_OFFSET + byte_offset + byte_index] =
-            flag_window.bytes[byte_index];
+        SaveData[XGL_FLAGS_OFFSET + byte_offset + byte_index] = flag_window.bytes[byte_index];
     }
 
     return old_value;
 }
 
-int xglFlagsSet1(int bit_offset, int value)
-{
+int xglFlagsSet1(int bit_offset, int value) {
     return xglFlagsSet(bit_offset, 1, value);
 }
 
-int xglFlagsSet2(int bit_offset, int value)
-{
+int xglFlagsSet2(int bit_offset, int value) {
     return xglFlagsSet(bit_offset, 2, value);
 }
 
-int xglFlagsSet4(int bit_offset, int value)
-{
+int xglFlagsSet4(int bit_offset, int value) {
     return xglFlagsSet(bit_offset, 4, value);
 }
 
-int xglFlagsSet8(int bit_offset, int value)
-{
+int xglFlagsSet8(int bit_offset, int value) {
     return xglFlagsSet(bit_offset, 8, value);
 }
 
-int xglFlagsSet16(int bit_offset, int value)
-{
+int xglFlagsSet16(int bit_offset, int value) {
     return xglFlagsSet(bit_offset, 16, value);
 }
 
-int xglFlagsSet32(int bit_offset, int value)
-{
+int xglFlagsSet32(int bit_offset, int value) {
     return xglFlagsSet(bit_offset, 32, value);
 }
 
 /* Stores the 64-bit `value` as two 32-bit fields from `bit_offset`; returns the previous value. */
-long long xglFlagsSet64(int bit_offset, long long value)
-{
+long long xglFlagsSet64(int bit_offset, long long value) {
     unsigned long long low;
     unsigned long long high;
 
@@ -106,16 +95,12 @@ long long xglFlagsSet64(int bit_offset, long long value)
 }
 
 /* Returns the `bit_count`-bit field at bit `bit_offset` of the flag area. */
-int xglFlagsGet(int bit_offset, int bit_count)
-{
+int xglFlagsGet(int bit_offset, int bit_count) {
     union XglPackedFlagWindow value;
     int byte_index;
 
-    for (byte_index = 0;
-         byte_index < ((bit_count + (bit_offset & 7) + 7) >> 3);
-         byte_index++) {
-        value.bytes[byte_index] =
-            SaveData[XGL_FLAGS_OFFSET + (bit_offset >> 3) + byte_index];
+    for (byte_index = 0; byte_index < ((bit_count + (bit_offset & 7) + 7) >> 3); byte_index++) {
+        value.bytes[byte_index] = SaveData[XGL_FLAGS_OFFSET + (bit_offset >> 3) + byte_index];
     }
     /*
      * Preserve the original EE SLLV/ADDIU sequence.  SLLV uses only the low
@@ -129,39 +114,32 @@ int xglFlagsGet(int bit_offset, int bit_count)
     return (value.signed_value >> (bit_offset & 7)) & ((1u << bit_count) - 1u);
 }
 
-int xglFlagsGet1(int bit_offset)
-{
+int xglFlagsGet1(int bit_offset) {
     return xglFlagsGet(bit_offset, 1);
 }
 
-int xglFlagsGet2(int bit_offset)
-{
+int xglFlagsGet2(int bit_offset) {
     return xglFlagsGet(bit_offset, 2);
 }
 
-int xglFlagsGet4(int bit_offset)
-{
+int xglFlagsGet4(int bit_offset) {
     return xglFlagsGet(bit_offset, 4);
 }
 
-int xglFlagsGet8(int bit_offset)
-{
+int xglFlagsGet8(int bit_offset) {
     return xglFlagsGet(bit_offset, 8);
 }
 
-int xglFlagsGet16(int bit_offset)
-{
+int xglFlagsGet16(int bit_offset) {
     return xglFlagsGet(bit_offset, 16);
 }
 
-int xglFlagsGet32(int bit_offset)
-{
+int xglFlagsGet32(int bit_offset) {
     return xglFlagsGet(bit_offset, 32);
 }
 
 /* Returns the 64-bit field at `bit_offset`, composed of two 32-bit reads. */
-unsigned long long xglFlagsGet64(int bit_offset)
-{
+unsigned long long xglFlagsGet64(int bit_offset) {
     unsigned long long low;
     unsigned long long high;
 
@@ -176,8 +154,7 @@ unsigned long long xglFlagsGet64(int bit_offset)
     return (high << 32) + low;
 }
 
-void xglFlagsInitial(void)
-{
+void xglFlagsInitial(void) {
     unsigned int byte_index;
 
     /* Clears the 0x10000 bytes of the flag area that start at SaveData + 0x74. */

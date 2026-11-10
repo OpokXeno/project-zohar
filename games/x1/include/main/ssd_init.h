@@ -3,18 +3,18 @@
 
 /* Client commands of the RSSD RPC shared by the SSD wrapper TUs. */
 enum {
-    RSSD_CMD_INIT    = 0x01,
-    RSSD_CMD_QUIT    = 0x02,
-    RSSD_CMD_RESUME  = 0x05,
+    RSSD_CMD_INIT = 0x01,
+    RSSD_CMD_QUIT = 0x02,
+    RSSD_CMD_RESUME = 0x05,
     RSSD_CMD_SUSPEND = 0x06,
     RSSD_CMD_NEXT_WAVE_DATA = 0x21
 };
 
 /* RssdWork.flags bits. */
-#define RSSD_FLAG_SUCCESS 0x20 /* bit 5: set/cleared around an RssdCallFunc call to report the RPC's outcome */
-#define RSSD_FLAG_READY 0x1 /* the IOP side is bound and the RPC thread runs */
-#define RSSD_FLAG_BUSY 0x2 /* set by RssdBusy until SsdInit's wait finishes */
-#define RSSD_FLAG_SPU_DMA 0x4 /* a streamed SPU transfer is still in flight */
+#define RSSD_FLAG_SUCCESS 0x20     /* bit 5: set/cleared around an RssdCallFunc call to report the RPC's outcome */
+#define RSSD_FLAG_READY 0x1        /* the IOP side is bound and the RPC thread runs */
+#define RSSD_FLAG_BUSY 0x2         /* set by RssdBusy until SsdInit's wait finishes */
+#define RSSD_FLAG_SPU_DMA 0x4      /* a streamed SPU transfer is still in flight */
 #define RSSD_FLAG_CALL_PENDING 0x8 /* an RssdCallFunc RPC has not completed */
 #define RSSD_FLAG_SPU_DMA_SHIFT 2
 #define RSSD_FLAG_CALL_PENDING_SHIFT 3
@@ -59,12 +59,12 @@ typedef union RssdRequestWord {
  *   distinct from the RPC-level `result` at +0x02.
  */
 typedef struct RssdRpcResponse {
-    short error_code;              /* +0x00: negative -> per-command error */
-    short result;                  /* +0x02: nonzero -> error status (-1) */
-    int _unmodeled_04;             /* +0x04: 32-bit word, meaning not recovered */
-    int value;                     /* +0x08: command result value */
-    int data_size; /* +0xc */
-    unsigned char unmodeled_010[0x20 - 0x10];          /* +0x0c..0x1f: 32-bit words, not read here */
+    short error_code;                         /* +0x00: negative -> per-command error */
+    short result;                             /* +0x02: nonzero -> error status (-1) */
+    int _unmodeled_04;                        /* +0x04: 32-bit word, meaning not recovered */
+    int value;                                /* +0x08: command result value */
+    int data_size;                            /* +0xc */
+    unsigned char unmodeled_010[0x20 - 0x10]; /* +0x0c..0x1f: 32-bit words, not read here */
 } RssdRpcResponse;
 
 /*
@@ -73,15 +73,15 @@ typedef struct RssdRpcResponse {
  * bytes that no recovered function accesses stay explicit unmodeled spans.
  */
 typedef struct RssdWorkFlags {
-    int flags;                            /* +0x000: bit 3 cleared on RPC completion; bit 5 is the success status */
-    int rpc_buffer_size;                  /* +0x004: RPC buffer capacity */
-    int request_parameter;                /* +0x008: copied by RssdBusy from its request */
-    int init_parameter;                   /* +0x00c: SsdInit argument */
-    unsigned short sample_rate;           /* +0x010: samples per second used by SsdGetTimeCode */
-    short request_channel_count;          /* +0x012: copied by RssdBusy from its request */
-    int request_size;                     /* +0x014: copied by RssdBusy from its request */
-    unsigned char _unmodeled_018[0x04];   /* +0x018..0x01b */
-    int server_call_count;                /* +0x01c: server request count */
+    int flags;                          /* +0x000: bit 3 cleared on RPC completion; bit 5 is the success status */
+    int rpc_buffer_size;                /* +0x004: RPC buffer capacity */
+    int request_parameter;              /* +0x008: copied by RssdBusy from its request */
+    int init_parameter;                 /* +0x00c: SsdInit argument */
+    unsigned short sample_rate;         /* +0x010: samples per second used by SsdGetTimeCode */
+    short request_channel_count;        /* +0x012: copied by RssdBusy from its request */
+    int request_size;                   /* +0x014: copied by RssdBusy from its request */
+    unsigned char _unmodeled_018[0x04]; /* +0x018..0x01b */
+    int server_call_count;              /* +0x01c: server request count */
     /*
      * Stored verbatim by SsdSetServerCallback (main:0x002403b0)
      * `sw $5,36($2)` / `sw $4,32($2)`, $2 = &RssdWork. RssdSifRpcServer
@@ -89,9 +89,8 @@ typedef struct RssdWorkFlags {
      * command it does not handle itself, with the command in $a0, the
      * request record in $a1 and the stored argument (+0x24) in $a2.
      */
-    void (*server_callback)(unsigned int command, void *request,
-                            void *arg);   /* +0x020: SsdSetServerCallback arg0 */
-    void *server_callback_arg;            /* +0x024: SsdSetServerCallback arg1 */
+    void (*server_callback)(unsigned int command, void *request, void *arg); /* +0x020: SsdSetServerCallback arg0 */
+    void *server_callback_arg;                                               /* +0x024: SsdSetServerCallback arg1 */
     void (*complete_callback)(int status, RssdRpcResponse *response,
                               void *arg); /* +0x028: one-shot, cleared after use */
     void *callback_arg;                   /* +0x02c: third complete_callback argument */
@@ -102,9 +101,9 @@ typedef struct RssdWorkFlags {
     void *server_buffer_base;             /* +0x0a0: original server storage */
     void *server_buffer;                  /* +0x0a4: aligned server buffer */
     unsigned char unmodeled_0a8[0x100 - 0xa8];
-    RssdRpcResponse server_packet; /* +0x100 */
-    unsigned char rpc_client[0x24]; /* +0x120 */
-    void *rpc_client_serve; /* +0x144 */   /* +0x0a8..0x147 */
+    RssdRpcResponse server_packet;       /* +0x100 */
+    unsigned char rpc_client[0x24];      /* +0x120 */
+    void *rpc_client_serve; /* +0x144 */ /* +0x0a8..0x147 */
     /*
      * The SCE SDK RPC server registration record: RssdInitIop
      * (main:0x0023fbb8, still asm) passes its address as the `sd` argument of
@@ -113,7 +112,7 @@ typedef struct RssdWorkFlags {
      * out. Its internal layout belongs to the SIF RPC middleware, not this
      * TU, so the reserved extent runs to the next evidenced field at +0x18c.
      */
-    unsigned char rpc_server[0x44];       /* +0x148..0x18b: sceSifRpcServerData_t */
+    unsigned char rpc_server[0x44]; /* +0x148..0x18b: sceSifRpcServerData_t */
     /*
      * The SIF RPC receive queue RSsdSifRpcThread (main:0x0023fb90) hands to
      * sceSifRpcLoop after RssdInitIop returns (`addiu a0,v0,-24052` off
@@ -122,7 +121,7 @@ typedef struct RssdWorkFlags {
      * evidenced by any recovered function; the reserved extent runs to the
      * next evidenced field at +0x1a4.
      */
-    unsigned char rpc_queue[0x18];        /* +0x18c..0x1a3: sceSifRpcLoop queue */
+    unsigned char rpc_queue[0x18]; /* +0x18c..0x1a3: sceSifRpcLoop queue */
     /*
      * The two service threads SsdInit (main:0x0023f960) creates, each stored
      * as the (thread id, stack) pair the create/start idiom produces
@@ -140,28 +139,28 @@ typedef struct RssdWorkFlags {
      * (0x0023fb6c/0x0023fb74), next to its DeleteSema of +0x1b4.
      * RssdBackgroundNextWave wakes +0x1ac, which is that same thread.
      */
-    int rpc_thread_id;                    /* +0x1a4: RSsdSifRpcThread */
-    void *rpc_thread_stack;               /* +0x1a8: MYthreadStack */
-    int next_wave_thread_id;              /* +0x1ac: RssdBackNextWaveThread */
-    void *next_wave_thread_stack;         /* +0x1b0: MYwaveTransThStack */
-    int sema_id;                          /* +0x1b4: signalled when the RPC completes */
-    int busy_sema_id;                     /* +0x1b8: signalled by RssdBusy */
-    unsigned char _unmodeled_1bc[4];      /* +0x1bc..0x1bf */
-    struct SsdMemoryBlock *first_block;   /* +0x1c0: first allocator-list node */
-    int memory_end;                       /* +0x1c4: allocator arena end */
-    int memory_size;                      /* +0x1c8: aligned arena size */
-    int spu_bytes_remaining;              /* +0x1cc: drained by RssdBackNextWaveThread */
+    int rpc_thread_id;                  /* +0x1a4: RSsdSifRpcThread */
+    void *rpc_thread_stack;             /* +0x1a8: MYthreadStack */
+    int next_wave_thread_id;            /* +0x1ac: RssdBackNextWaveThread */
+    void *next_wave_thread_stack;       /* +0x1b0: MYwaveTransThStack */
+    int sema_id;                        /* +0x1b4: signalled when the RPC completes */
+    int busy_sema_id;                   /* +0x1b8: signalled by RssdBusy */
+    unsigned char _unmodeled_1bc[4];    /* +0x1bc..0x1bf */
+    struct SsdMemoryBlock *first_block; /* +0x1c0: first allocator-list node */
+    int memory_end;                     /* +0x1c4: allocator arena end */
+    int memory_size;                    /* +0x1c8: aligned arena size */
+    int spu_bytes_remaining;            /* +0x1cc: drained by RssdBackNextWaveThread */
     /*
      * Running destination pointer for streamed sample data. RssdSpuRead
      * (main:0x0023feb8) copies each request's payload here with
      * SsdCopyMemory and advances it by the copied byte count; SsdSpuDirectRead
      * (main:0x00240690, still asm) sets it from its own destination argument.
      */
-    unsigned char *spu_write_ptr;         /* +0x1d0: streamed sample write position */
-    int wave_id;                          /* +0x1d4: active wave id */
-    unsigned char _unmodeled_1d8[4];      /* +0x1d8..0x1db */
-    unsigned short wave_chunk_index;      /* +0x1dc: streamed chunk index */
-    unsigned char _unmodeled_1de[0x0a];   /* +0x1de..0x1e7 */
+    unsigned char *spu_write_ptr;       /* +0x1d0: streamed sample write position */
+    int wave_id;                        /* +0x1d4: active wave id */
+    unsigned char _unmodeled_1d8[4];    /* +0x1d8..0x1db */
+    unsigned short wave_chunk_index;    /* +0x1dc: streamed chunk index */
+    unsigned char _unmodeled_1de[0x0a]; /* +0x1de..0x1e7 */
     /*
      * Two (callback, argument) pairs stored verbatim by main/tu112:
      * SsdSetSampleDmaCallback (main:0x002410a0) `sw $4,488($2)` /
@@ -171,10 +170,10 @@ typedef struct RssdWorkFlags {
      * stored argument for command 218 and the key-off callback with
      * `$a0 = 0` and the stored argument in $a1 for command 219.
      */
-    void (*sample_dma_callback)(void *arg);          /* +0x1e8: SsdSetSampleDmaCallback arg0 */
-    void *sample_dma_callback_arg;        /* +0x1ec: SsdSetSampleDmaCallback arg1 */
-    void (*sample_keyoff_callback)(int channel, void *arg);       /* +0x1f0: SsdSetSampleKeyoffCallback arg0 */
-    void *sample_keyoff_callback_arg;     /* +0x1f4: SsdSetSampleKeyoffCallback arg1 */
+    void (*sample_dma_callback)(void *arg);                 /* +0x1e8: SsdSetSampleDmaCallback arg0 */
+    void *sample_dma_callback_arg;                          /* +0x1ec: SsdSetSampleDmaCallback arg1 */
+    void (*sample_keyoff_callback)(int channel, void *arg); /* +0x1f0: SsdSetSampleKeyoffCallback arg0 */
+    void *sample_keyoff_callback_arg;                       /* +0x1f4: SsdSetSampleKeyoffCallback arg1 */
     /*
      * Stored verbatim by SsdSetStreamEndCallback (main:0x002403e0)
      * `sw $5,508($2)` / `sw $4,504($2)`, $2 = &RssdWork. RssdSifRpcServer
@@ -182,8 +181,8 @@ typedef struct RssdWorkFlags {
      * 0..3 of the request word at +0x10, with the bit index in $a0 and the
      * stored argument in $a1.
      */
-    void (*stream_end_callback)(int channel, void *arg);          /* +0x1f8: SsdSetStreamEndCallback arg0 */
-    void *stream_end_callback_arg;        /* +0x1fc: SsdSetStreamEndCallback arg1 */
+    void (*stream_end_callback)(int channel, void *arg); /* +0x1f8: SsdSetStreamEndCallback arg0 */
+    void *stream_end_callback_arg;                       /* +0x1fc: SsdSetStreamEndCallback arg1 */
 } RssdWorkFlags;
 
 /*

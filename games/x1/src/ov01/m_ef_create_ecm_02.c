@@ -46,8 +46,7 @@ extern float MMathMakeRandom2PI(void);
  * Initializes an ECM02 effect: sets a random colour (three channels summing to at most
  * 128, alpha 255), a random starting angle for the head, and installs the callbacks.
  */
-int MEfCreate_ECM02(MEfObjRecord *self)
-{
+int MEfCreate_ECM02(MEfObjRecord *self) {
     ECM02Effect *effect = (ECM02Effect *)self;
     ECM02InitState *state = &effect->state;
     u32 *color_cursor;
@@ -56,13 +55,11 @@ int MEfCreate_ECM02(MEfObjRecord *self)
 
     state->frame = 0;
     /* Preserve the original four-word vector before replacing its second float. */
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n\t"
-        "sq $8, 0(%0)"
-        :
-        : "r"(&state->copied_vector), "r"(&state->source_vector)
-        : "$8", "memory"
-    );
+    __asm__ __volatile__("lq $8, 0(%1)\n\t"
+                         "sq $8, 0(%0)"
+                         :
+                         : "r"(&state->copied_vector), "r"(&state->source_vector)
+                         : "$8", "memory");
     state->copied_vector.y = 11.0f;
     memset(state->visible, 0, sizeof(state->visible));
     memset(state->radius, 0, sizeof(state->radius));
@@ -95,8 +92,7 @@ int MEfCreate_ECM02(MEfObjRecord *self)
  * Computes one trail point from radius and angle: the local offset is rotated about Y
  * by angle and added to the vector at effect offset 0x80.
  */
-static void makeCoord(void *destination, float radius, float angle, void *effect)
-{
+static void makeCoord(void *destination, float radius, float angle, void *effect) {
     unsigned char *base = (unsigned char *)effect;
     Vector4 local;
 
@@ -104,12 +100,7 @@ static void makeCoord(void *destination, float radius, float angle, void *effect
      * materializes that constant into "local" in one quadword store instead of
      * four scalar stores. Only z (0.0) and w (1.0) survive from this store: x
      * and y are overwritten immediately below. */
-    __asm__ __volatile__(
-        "sqc2 $vf0, 0(%1)"
-        : "=m"(local)
-        : "r"(&local)
-        : "memory"
-    );
+    __asm__ __volatile__("sqc2 $vf0, 0(%1)" : "=m"(local) : "r"(&local) : "memory");
 
     local.x = radius * 0.454545468f + 0.5f;
     local.y = -radius;
@@ -125,8 +116,7 @@ static void makeCoord(void *destination, float radius, float angle, void *effect
  * older, then, while the frame is below ECM02_HIT_FRAME, sets the head (entry 0) to
  * visible and advances its radius and angle. Entries 1..20 are the older history.
  */
-static void fnECM02_PR000(void *self, ECM02InitState *work)
-{
+static void fnECM02_PR000(void *self, ECM02InitState *work) {
     ECM02InitState *state = work;
     int i;
 
@@ -147,19 +137,16 @@ static void fnECM02_PR000(void *self, ECM02InitState *work)
 }
 
 extern void MGsGPTerm(MEfGsPacket *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera,
-                                 Matrix4 *matrix, const Vector4 *point);
+extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+                                 const Vector4 *point);
 extern MEfObjCamParams mefCamParams;
 
 #define ECM02_TRAIL_DRAWN 20
 #define ECM02_FADE_START 10
 
-
 /* Writes the GIF tag that opens the packet's next primitive and returns
  * the first data quadword after it. */
-static inline MEfGsQword *ecm02OpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count,
-                                         u64 registers)
-{
+static inline MEfGsQword *ecm02OpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count, u64 registers) {
     MEfGsQword *qword = packet->current;
 
     qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)reg_count << 60);
@@ -169,15 +156,13 @@ static inline MEfGsQword *ecm02OpenTag(MEfGsPacket *packet, int pre, int prim, i
 }
 
 /* Writes one A+D register setting. */
-static inline void ecm02SetRegister(MEfGsQword *qword, unsigned char address, u64 data)
-{
+static inline void ecm02SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
     qword->ad.data = data;
     qword->ad.address = address;
 }
 
 /* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void ecm02CloseTag(MEfGsPacket *packet, int nloop)
-{
+static inline void ecm02CloseTag(MEfGsPacket *packet, int nloop) {
     int size;
 
     size = packet->reg_count * nloop + 1;
@@ -190,8 +175,7 @@ static inline void ecm02CloseTag(MEfGsPacket *packet, int nloop)
  * Draw callback: writes the GS setup packet, then one strip per side along the trail.
  * Hidden entries are skipped, and the colour fades over the last ten entries.
  */
-static void fnECM02_DP000(void *self, ECM02InitState *work)
-{
+static void fnECM02_DP000(void *self, ECM02InitState *work) {
     ECM02InitState *state = work;
     MEfGsQword colour[2];
     Vector4 point[2];
@@ -278,8 +262,7 @@ extern void sefHitEffect(void);
  * Post callback: advances the frame counter, fires sefHitEffect at ECM02_HIT_FRAME
  * and destroys the effect from ECM02_LIFETIME on.
  */
-static void fnECM02_PO000(void *self, ECM02InitState *work)
-{
+static void fnECM02_PO000(void *self, ECM02InitState *work) {
     ECM02InitState *state = work;
 
     state->frame++;

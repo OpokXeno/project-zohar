@@ -79,8 +79,7 @@ typedef struct SsdVagPacket {
 
 SsdVagWork SsdVagStrWork;
 
-void SsdInitVagStream(int bytes_per_channel, int channels,
-                     void (*callback)(void *), void *arg);
+void SsdInitVagStream(int bytes_per_channel, int channels, void (*callback)(void *), void *arg);
 
 void SsdSetVagStreamDataStereo(const void *source);
 
@@ -119,8 +118,7 @@ void SsdAllocVoiceVagStream(void);
 void SsdFreeVoiceVagStream(void);
 
 /* Starts a stereo VAG stream and sets the default pitch, volume and pan of its two channels. */
-void SsdInitVagStreamStereo(int bytes, void (*callback)(void *), void *arg)
-{
+void SsdInitVagStreamStereo(int bytes, void (*callback)(void *), void *arg) {
     SsdInitVagStream(bytes / 2, 2, callback, arg);
     SsdVagStrWork.channels[0].pitch = SSD_VOICE_PITCH_NORMAL;
     SsdVagStrWork.channels[0].controls[0].current.value = SSD_MIDI_VALUE_MAX * 65536;
@@ -135,8 +133,7 @@ void SsdInitVagStreamStereo(int bytes, void (*callback)(void *), void *arg)
 }
 
 /* Starts a mono VAG stream of up to SSD_VAG_MAX_CHANNELS channels and resets their defaults. */
-void SsdInitVagStreamMono(int bytes, int channels, void (*callback)(void *), void *arg)
-{
+void SsdInitVagStreamMono(int bytes, int channels, void (*callback)(void *), void *arg) {
     int channel;
 
     if (channels > SSD_VAG_MAX_CHANNELS) {
@@ -154,9 +151,7 @@ void SsdInitVagStreamMono(int bytes, int channels, void (*callback)(void *), voi
 }
 
 /* Allocates the double buffer the stream DMAs from, then installs its callbacks and update proc. */
-void SsdInitVagStream(int bytes_per_channel, int channels,
-                     void (*callback)(void *), void *arg)
-{
+void SsdInitVagStream(int bytes_per_channel, int channels, void (*callback)(void *), void *arg) {
     int half_bytes = bytes_per_channel * channels;
     int total_bytes = half_bytes * 2;
 
@@ -191,8 +186,7 @@ void SsdInitVagStream(int bytes_per_channel, int channels,
 }
 
 /* Stops the stream if it plays, removes its callbacks and update proc, and frees its buffer. */
-void SsdDisposeVagStream(void)
-{
+void SsdDisposeVagStream(void) {
     if (SsdVagStrWork.status == SSD_STREAM_PLAYING)
         SsdStopVagStream(0);
     CpuDisableIntr();
@@ -207,8 +201,7 @@ void SsdDisposeVagStream(void)
     SsdVagStrWork.flags = 0;
 }
 
-void SsdResumeVagStream(void)
-{
+void SsdResumeVagStream(void) {
     if (SsdVagStrWork.status == SSD_STREAM_PLAYING) {
         SsdVagStrWork.flags &= ~SSD_STREAM_FLAG_SUSPENDED;
         CpuDisableIntr();
@@ -217,8 +210,7 @@ void SsdResumeVagStream(void)
     }
 }
 
-void SsdSuspendVagStream(void)
-{
+void SsdSuspendVagStream(void) {
     if (SsdVagStrWork.status == SSD_STREAM_PLAYING) {
         SsdVagStrWork.flags |= SSD_STREAM_FLAG_SUSPENDED;
         CpuDisableIntr();
@@ -231,8 +223,7 @@ void SsdSuspendVagStream(void)
  * Starts the stream with the given pitch and fades the master volume to volume over ticks.
  * When the stream already plays, only the master volume changes.
  */
-void SsdPlayVagStream(int volume, int ticks, int pitch)
-{
+void SsdPlayVagStream(int volume, int ticks, int pitch) {
     int channels = SsdVagStrWork.channel_count;
     int channel;
 
@@ -254,8 +245,7 @@ void SsdPlayVagStream(int volume, int ticks, int pitch)
 }
 
 /* Fades the master volume to 0 over ticks; with ticks 0 the stream stops at once and its buffer is cleared. */
-void SsdStopVagStream(int ticks)
-{
+void SsdStopVagStream(int ticks) {
     if (SsdVagStrWork.status) {
         SsdSetVagStreamMasterVolume(0, ticks);
         if (ticks == 0) {
@@ -268,13 +258,11 @@ void SsdStopVagStream(int ticks)
     }
 }
 
-int SsdGetVagStreamStatus(void)
-{
+int SsdGetVagStreamStatus(void) {
     return SsdVagStrWork.status;
 }
 
-int SsdGetVagStreamParam(int channel, int *pitch, int *volume, int *pan)
-{
+int SsdGetVagStreamParam(int channel, int *pitch, int *volume, int *pan) {
     SsdVagChannel *stream = &SsdVagStrWork.channels[channel];
 
     if (pitch)
@@ -287,8 +275,7 @@ int SsdGetVagStreamParam(int channel, int *pitch, int *volume, int *pan)
 }
 
 /* Copies the next half buffer of stereo data into the buffer not being played, or clears it when source is null. */
-void SsdSetVagStreamDataStereo(const void *source)
-{
+void SsdSetVagStreamDataStereo(const void *source) {
     unsigned char *buffer;
     int selector;
 
@@ -306,9 +293,9 @@ void SsdSetVagStreamDataStereo(const void *source)
     }
 }
 
-/* Copies mono data for one channel into the buffer not being played, one chunk per block; clears it when source is null. */
-void SsdSetVagStreamDataMono(int channel, const unsigned char *source, int bytes)
-{
+/* Copies mono data for one channel into the buffer not being played, one chunk per block; clears it when source is
+ * null. */
+void SsdSetVagStreamDataMono(int channel, const unsigned char *source, int bytes) {
     int block;
     unsigned char *buffer;
 
@@ -341,8 +328,7 @@ void SsdSetVagStreamDataMono(int channel, const unsigned char *source, int bytes
     }
 }
 
-void SsdVagStreamCallback(int result, void *argument)
-{
+void SsdVagStreamCallback(int result, void *argument) {
     if (SsdVagStrWork.flags & SSD_STREAM_FLAG_SUSPENDED)
         return;
     if (SsdVagStrWork.status != SSD_STREAM_PLAYING)
@@ -352,8 +338,7 @@ void SsdVagStreamCallback(int result, void *argument)
 }
 
 /* Fills bytes of buffer with silent VAG blocks, 16 bytes each. */
-void SsdVagStreamClearMemory(void *buffer, int bytes)
-{
+void SsdVagStreamClearMemory(void *buffer, int bytes) {
     SsdVagBlock *blocks = buffer;
     int index;
     int count = bytes >> 4;
@@ -365,8 +350,7 @@ void SsdVagStreamClearMemory(void *buffer, int bytes)
     }
 }
 
-void SsdVagStreamIrqCallback(int result, void *argument)
-{
+void SsdVagStreamIrqCallback(int result, void *argument) {
     SsdVagStreamSpuTransfer();
 }
 
@@ -374,8 +358,7 @@ void SsdVagStreamIrqCallback(int result, void *argument)
  * Continues the DMA chain with the next channel. After the last channel it arms the IRQ
  * and, when the chain started the stream, keys on the stream voices.
  */
-void SsdVagStreamDmaCallback(int first, void *context)
-{
+void SsdVagStreamDmaCallback(int first, void *context) {
     if (SsdVagStrWork.flags & SSD_VAG_FLAG_TRANSFERRING) {
         int channel;
         int start_voices;
@@ -398,8 +381,7 @@ void SsdVagStreamDmaCallback(int first, void *context)
     }
 }
 
-void SsdVagStreamInitTrans(void *source, int bytes)
-{
+void SsdVagStreamInitTrans(void *source, int bytes) {
     int blocks;
 
     SsdVagStrWork.transfer_source = source;
@@ -410,8 +392,7 @@ void SsdVagStreamInitTrans(void *source, int bytes)
 }
 
 /* Starts (start 1) or stops (start 0) the stream's DMA chain and its voice connections. */
-void SsdVagStreamBlockTrans(int channel, int start, void *buffer, int bytes)
-{
+void SsdVagStreamBlockTrans(int channel, int start, void *buffer, int bytes) {
     int voice;
     if (start == 1) {
         SsdVagStrWork.flags |= SSD_VAG_FLAG_TRANSFERRING | SSD_VAG_FLAG_START_PENDING;
@@ -436,8 +417,7 @@ void SsdVagStreamBlockTrans(int channel, int start, void *buffer, int bytes)
  * Advances the completed block count, calls the VAG callback at each half-buffer
  * boundary and starts the next DMA transfer.
  */
-void SsdVagStreamSpuTransfer(void)
-{
+void SsdVagStreamSpuTransfer(void) {
     int completedIndex;
     int nextIndex;
 
@@ -460,8 +440,7 @@ void SsdVagStreamSpuTransfer(void)
 }
 
 /* Transfers one VAG chunk of the current channel and buffer to SPU memory; first marks it as the loop start. */
-void SsdVagStreamDmaTransfer(int first)
-{
+void SsdVagStreamDmaTransfer(int first) {
     SsdVagPacket *packet;
     SsdVagPacket *last_packet;
     unsigned int destination;
@@ -493,28 +472,26 @@ void SsdVagStreamDmaTransfer(int first)
     status = sceSdVoiceTransStatus(SsdVagStrWork.dma_channel, 0);
     if (status < 0)
         Kprintf("sceSdVoiceTransStatus Error=%d", status);
-    status = sceSdVoiceTrans(SsdVagStrWork.dma_channel, SD_TRANS_MODE_WRITE, packet, destination,
-                             SSD_VAG_CHUNK_BYTES);
+    status = sceSdVoiceTrans(SsdVagStrWork.dma_channel, SD_TRANS_MODE_WRITE, packet, destination, SSD_VAG_CHUNK_BYTES);
     if (status < 0)
         Kprintf("sceSdVoiceTrans Error=%d", status);
 }
 
 /* Returns 1 << 24 once completed_blocks reaches half_blocks, otherwise 0. */
-int SsdVagStreamTransferStatus(int channel, int wait)
-{
+int SsdVagStreamTransferStatus(int channel, int wait) {
     return (SsdVagStrWork.completed_blocks >= SsdVagStrWork.half_blocks) << 24;
 }
 
 /* Copies a stream channel's pitch, volume, pan and effect settings into its voice. */
-void SsdInitVagStreamVoice(int channel)
-{
+void SsdInitVagStreamVoice(int channel) {
     SsdVagChannel *stream = &SsdVagStrWork.channels[channel];
     SsdVoice *voice = stream->voice;
 
     voice->pitch = stream->pitch;
     SsdCalcDirectVoiceVolume(&voice->left_volume,
-        (stream->controls[0].current.value >> 16) * (SsdVagStrWork.master_volume.current.value >> 16) / SSD_MIDI_VALUE_MAX,
-        stream->controls[1].current.value >> 16);
+                             (stream->controls[0].current.value >> 16) *
+                                 (SsdVagStrWork.master_volume.current.value >> 16) / SSD_MIDI_VALUE_MAX,
+                             stream->controls[1].current.value >> 16);
     voice->flags = 0;
     voice->effects = stream->effect;
     voice->attributes = stream->flags;
@@ -527,8 +504,7 @@ void SsdInitVagStreamVoice(int channel)
 }
 
 /* Sets a channel's pitch; applies only when the stream has fewer than two channels. */
-void SsdSetVagStreamPitch(int channel, int pitch)
-{
+void SsdSetVagStreamPitch(int channel, int pitch) {
     if (SsdVagStrWork.channel_count < 2) {
         SsdVagChannel *stream = &SsdVagStrWork.channels[channel];
         SsdVoice *voice = stream->voice;
@@ -543,8 +519,7 @@ void SsdSetVagStreamPitch(int channel, int pitch)
  * Sets the volume of one channel, or of all channels when channel is negative.
  * The change fades over ticks; with ticks 0 it applies at once.
  */
-void SsdSetVagStreamVolume(int channel, int volume, int ticks)
-{
+void SsdSetVagStreamVolume(int channel, int volume, int ticks) {
     int end;
     int fixed_volume;
     SsdVagChannel *stream;
@@ -576,8 +551,7 @@ void SsdSetVagStreamVolume(int channel, int volume, int ticks)
 }
 
 /* Sets the pan of one channel, or of all channels when channel is negative, and refreshes their voice volumes. */
-void SsdSetVagStreamPanpot(int channel, int pan)
-{
+void SsdSetVagStreamPanpot(int channel, int pan) {
     int end;
     int fixed_pan;
     int level;
@@ -610,8 +584,7 @@ void SsdSetVagStreamPanpot(int channel, int pan)
 }
 
 /* Sets the pitch, volume and pan of one channel at once and refreshes its voice. */
-void SsdSetVagStreamParam(int channel, int pitch, int volume, int pan)
-{
+void SsdSetVagStreamParam(int channel, int pitch, int volume, int pan) {
     SsdVagChannel *stream = &SsdVagStrWork.channels[channel];
     SsdVoice *voice = stream->voice;
 
@@ -620,13 +593,12 @@ void SsdSetVagStreamParam(int channel, int pitch, int volume, int pan)
     stream->controls[1].current.value = pan * 65536;
     voice->pitch = pitch;
     SsdCalcDirectVoiceVolume(&voice->left_volume,
-        volume * (SsdVagStrWork.master_volume.current.value >> 16) / SSD_MIDI_VALUE_MAX, pan);
+                             volume * (SsdVagStrWork.master_volume.current.value >> 16) / SSD_MIDI_VALUE_MAX, pan);
     voice->flags |= SSD_VOICE_FLAG_PITCH | SSD_VOICE_FLAG_VOLUME;
 }
 
 /* Refreshes a channel's voice effect setting and sets the voice flags in dirty. */
-void SsdSetVagStreamHWEffect(int channel, int control, int dirty)
-{
+void SsdSetVagStreamHWEffect(int channel, int control, int dirty) {
     SsdVagChannel *stream = &SsdVagStrWork.channels[channel];
     SsdVoice *voice = stream->voice;
 
@@ -638,8 +610,7 @@ void SsdSetVagStreamHWEffect(int channel, int control, int dirty)
  * Sets the master volume, fading it over ticks. With ticks 0 the channel voices
  * are updated at once.
  */
-void SsdSetVagStreamMasterVolume(int volume, int ticks)
-{
+void SsdSetVagStreamMasterVolume(int volume, int ticks) {
     int fixed_volume;
     int channel;
     SsdVagChannel *stream;
@@ -655,17 +626,14 @@ void SsdSetVagStreamMasterVolume(int volume, int ticks)
             do {
                 level = (stream->controls[0].current.value >> 16) * volume / SSD_MIDI_VALUE_MAX;
                 voice = stream->voice;
-                SsdCalcDirectVoiceVolume(&voice->left_volume,
-                    level,
-                    stream->controls[1].current.value >> 16);
+                SsdCalcDirectVoiceVolume(&voice->left_volume, level, stream->controls[1].current.value >> 16);
                 voice->flags |= SSD_VOICE_FLAG_VOLUME;
                 stream++;
                 channel++;
             } while (channel < SsdVagStrWork.channel_count);
         }
     } else {
-        SsdVagStrWork.master_volume.step =
-            (fixed_volume - SsdVagStrWork.master_volume.current.value) / ticks;
+        SsdVagStrWork.master_volume.step = (fixed_volume - SsdVagStrWork.master_volume.current.value) / ticks;
     }
     SsdVagStrWork.master_volume.remaining = ticks;
 }
@@ -674,57 +642,55 @@ void SsdSetVagStreamMasterVolume(int volume, int ticks)
  * Per-frame update: advances the master and channel volume ramps and refreshes the
  * voice volumes that changed. Stops the stream when the master volume reaches 0.
  */
-void SsdVagStreamVolumeFadeProc(SsdGlobalWork *global_work, void *context)
-{
+void SsdVagStreamVolumeFadeProc(SsdGlobalWork *global_work, void *context) {
     SsdVagWork *work = context;
     unsigned char changed[4];
     int channel;
     if (work->status == SSD_STREAM_PLAYING) {
-    if (work->master_volume.remaining != 0) {
-        SsdCalculateModulate(&work->master_volume);
-        if (work->master_volume.current.value == 0) {
-            SsdVagStreamBlockTrans(work->dma_channel, 0, 0, 0);
-            work->status = SSD_STREAM_STOPPED;
-            Kprintf("Stream stop !\n");
+        if (work->master_volume.remaining != 0) {
+            SsdCalculateModulate(&work->master_volume);
+            if (work->master_volume.current.value == 0) {
+                SsdVagStreamBlockTrans(work->dma_channel, 0, 0, 0);
+                work->status = SSD_STREAM_STOPPED;
+                Kprintf("Stream stop !\n");
+            }
+            changed[0] = changed[1] = changed[2] = changed[3] = 1;
+        } else {
+            changed[0] = changed[1] = changed[2] = changed[3] = 0;
         }
-        changed[0] = changed[1] = changed[2] = changed[3] = 1;
-    } else {
-        changed[0] = changed[1] = changed[2] = changed[3] = 0;
-    }
-    channel = 0;
-    if (channel < work->channel_count) {
-        unsigned char *modulated_channels = changed;
-        do {
-            SsdVagChannel *fading_channel = &work->channels[channel];
-            if (fading_channel->controls[0].remaining != 0) {
-                SsdCalculateModulate(&fading_channel->controls[0]);
-                modulated_channels[channel] = 1;
-            }
-            channel++;
-        } while (channel < work->channel_count);
-    }
-    channel = 0;
-    if (channel < work->channel_count) {
-        unsigned char *changed_channels = changed;
-        do {
-            if (changed_channels[channel]) {
-                SsdVagChannel *stream = &work->channels[channel];
-                SsdVoice *voice = stream->voice;
-                SsdCalcDirectVoiceVolume(&voice->left_volume,
-                    (stream->controls[0].current.value >> 16) *
-                        (work->master_volume.current.value >> 16) / SSD_MIDI_VALUE_MAX,
-                    stream->controls[1].current.value >> 16);
-                voice->flags |= SSD_VOICE_FLAG_VOLUME;
-            }
-            channel++;
-        } while (channel < work->channel_count);
-    }
+        channel = 0;
+        if (channel < work->channel_count) {
+            unsigned char *modulated_channels = changed;
+            do {
+                SsdVagChannel *fading_channel = &work->channels[channel];
+                if (fading_channel->controls[0].remaining != 0) {
+                    SsdCalculateModulate(&fading_channel->controls[0]);
+                    modulated_channels[channel] = 1;
+                }
+                channel++;
+            } while (channel < work->channel_count);
+        }
+        channel = 0;
+        if (channel < work->channel_count) {
+            unsigned char *changed_channels = changed;
+            do {
+                if (changed_channels[channel]) {
+                    SsdVagChannel *stream = &work->channels[channel];
+                    SsdVoice *voice = stream->voice;
+                    SsdCalcDirectVoiceVolume(&voice->left_volume,
+                                             (stream->controls[0].current.value >> 16) *
+                                                 (work->master_volume.current.value >> 16) / SSD_MIDI_VALUE_MAX,
+                                             stream->controls[1].current.value >> 16);
+                    voice->flags |= SSD_VOICE_FLAG_VOLUME;
+                }
+                channel++;
+            } while (channel < work->channel_count);
+        }
     }
 }
 
 /* Takes the top voices for the stream channels and marks them with the stream priority. */
-void SsdAllocVoiceVagStream(void)
-{
+void SsdAllocVoiceVagStream(void) {
     int channelIndex;
     int firstVoice;
 
@@ -744,8 +710,7 @@ void SsdAllocVoiceVagStream(void)
     CpuEnableIntr();
 }
 
-void SsdFreeVoiceVagStream(void)
-{
+void SsdFreeVoiceVagStream(void) {
     int channel;
 
     for (channel = 0; channel < SsdVagStrWork.channel_count; channel++) {

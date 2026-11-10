@@ -21,15 +21,12 @@ typedef struct RgPtrVector {
 RgPtrVector *CreateRgVector(unsigned int capacity, const char *file, int line);
 void DisposeRgVector(RgPtrVector *vector, const char *file, int line);
 void RgVectorPush(RgPtrVector *vector, void *element);
-void *RgVectorIndex(RgPtrVector *vector, unsigned int index,
-                    const char *file, int line);
+void *RgVectorIndex(RgPtrVector *vector, unsigned int index, const char *file, int line);
 unsigned int RgVectorSize(RgPtrVector *vector);
 unsigned int RgVectorCapacity(RgPtrVector *vector);
-int RgVectorRemove(RgPtrVector *vector, void *element, const char *file,
-                   int line);
+int RgVectorRemove(RgPtrVector *vector, void *element, const char *file, int line);
 void RgVectorClear(RgPtrVector *vector);
-int RgVectorFind_sub(RgPtrVector *vector, void *element, const char *file,
-                     int line);
+int RgVectorFind_sub(RgPtrVector *vector, void *element, const char *file, int line);
 void RgVectorResize(RgPtrVector *vector, unsigned int size);
 void RgVectorAssign(RgPtrVector *vector, unsigned int index, void *element);
 void RgVectorDup(RgPtrVector *vector, void **dest);

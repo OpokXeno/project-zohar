@@ -32,20 +32,20 @@ extern SceneString *ATTR_LocalVariableTable;
 
 /* Neither ever dereferenced here: initVM only resets both to empty. */
 extern void *classEntryPool;
-extern const char clinitName[]; /* "<clinit>" */
-extern const char sourceFileAttrName[]; /* "SourceFile" */
-extern const char innerClassesAttrName[]; /* "InnerClasses" */
-extern const char exceptionsAttrName[]; /* "Exceotions" */
-extern const char lineNumberTableAttrName[]; /* "LineNumberTable" */
-extern const char constantValueAttrName[]; /* "ConstantValue" */
+extern const char clinitName[];                 /* "<clinit>" */
+extern const char sourceFileAttrName[];         /* "SourceFile" */
+extern const char innerClassesAttrName[];       /* "InnerClasses" */
+extern const char exceptionsAttrName[];         /* "Exceotions" */
+extern const char lineNumberTableAttrName[];    /* "LineNumberTable" */
+extern const char constantValueAttrName[];      /* "ConstantValue" */
 extern const char localVariableTableAttrName[]; /* "LocalVariableTable" */
-extern const char initVmConstructorName[]; /* "<init>" */
-extern const char voidMethodDescriptor[]; /* "()V" */
-extern const char intVoidMethodDescriptor[]; /* "(I)V" */
-extern const char codeAttrName[]; /* "Code" */
-extern const char objectClassName[]; /* "java/lang/Object" */
-extern const char stringBufferClassName[]; /* "java/lang/StringBuffer" */
-extern const char stringClassName[]; /* "java/lang/String" */
+extern const char initVmConstructorName[];      /* "<init>" */
+extern const char voidMethodDescriptor[];       /* "()V" */
+extern const char intVoidMethodDescriptor[];    /* "(I)V" */
+extern const char codeAttrName[];               /* "Code" */
+extern const char objectClassName[];            /* "java/lang/Object" */
+extern const char stringBufferClassName[];      /* "java/lang/StringBuffer" */
+extern const char stringClassName[];            /* "java/lang/String" */
 
 extern void xheap_init(int keep_heap, xheap_block *heap, int size);
 

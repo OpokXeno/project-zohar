@@ -12,26 +12,17 @@
 extern JntProductionConsumer JNT_getFilter(void *work, JntProducer *producer);
 extern int JNT_setInterrupt(JntWork *work, JntProducer *producer);
 extern void xglMatrixUnit4s(Matrix4 destination);
-extern JntStaticChannel *JNT_getStaticVal(JntWork *work,
-                                          JntStaticChannel *channel);
-extern JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel,
-                                     float frame);
+extern JntStaticChannel *JNT_getStaticVal(JntWork *work, JntStaticChannel *channel);
+extern JntStaticChannel *JNT_getVal2(JntWork *work, JntStaticChannel *channel, float frame);
 
-extern JntStaticChannel *JNT_getVal_HOGE2(JntWork *work,
-                                          JntStaticChannel *channel,
-                                          float frame);
+extern JntStaticChannel *JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, float frame);
 
-extern JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel,
-                                    float frame);
+extern JntStaticChannel *JNT_getVal(JntWork *work, JntStaticChannel *channel, float frame);
 
-extern JntStaticChannel *JNT_getVal_staticChain(JntWork *work,
-                                                JntStaticChannel *channel,
-                                                float frame);
+extern JntStaticChannel *JNT_getVal_staticChain(JntWork *work, JntStaticChannel *channel, float frame);
 
-extern JntStaticChannel *JNT_constructMatrix(JntWork *work,
-                                             JntStaticChannel *channel);
-extern JntStaticChannel *JNT_interpolate(JntWork *work,
-                                         JntStaticChannel *channel);
+extern JntStaticChannel *JNT_constructMatrix(JntWork *work, JntStaticChannel *channel);
+extern JntStaticChannel *JNT_interpolate(JntWork *work, JntStaticChannel *channel);
 extern void *JNT_getStaticVal2(JntWork *work, JntStaticChannel *channel);
 
 #endif

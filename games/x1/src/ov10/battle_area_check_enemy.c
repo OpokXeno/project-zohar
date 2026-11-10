@@ -39,11 +39,13 @@ typedef struct CardStackSpan {
  * set-phase choices read it: the attack power in the low halfword plus flags.
  */
 #define ATTACK_POWER_MASK 0x0000FFFF
-#define ATTACK_DOWNS_TARGET 0x00010000 /* the attack downs the card it hits (Lv 1 and Lv 10 Ziggy, AG-02-M, AG-04, Goblin); worth half the target's reward on top of the damage share */
-#define ATTACK_HAND 0x00020000         /* CARD_ATTACK_HAND */
-#define ATTACK_SPREAD 0x00040000       /* CARD_ATTACK_SPREAD: hits every target */
-#define ATTACK_HOMING 0x00080000       /* CARD_ATTACK_HOMING: counts against the other side's deck */
-#define ATTACK_SPLASH 0x00100000       /* one more point of damage to every target */
+#define ATTACK_DOWNS_TARGET                                                                                            \
+    0x00010000 /* the attack downs the card it hits (Lv 1 and Lv 10 Ziggy, AG-02-M, AG-04, Goblin); worth half the     \
+                  target's reward on top of the damage share */
+#define ATTACK_HAND 0x00020000   /* CARD_ATTACK_HAND */
+#define ATTACK_SPREAD 0x00040000 /* CARD_ATTACK_SPREAD: hits every target */
+#define ATTACK_HOMING 0x00080000 /* CARD_ATTACK_HOMING: counts against the other side's deck */
+#define ATTACK_SPLASH 0x00100000 /* one more point of damage to every target */
 
 /*
  * TodomeHyouka scores. It adds TODOME_DECK_OUT_BONUS when the other side's draw
@@ -108,8 +110,7 @@ s32 CC_Kara_MoveFase_Type3(s32 side, CardGameWork *work, s32 slot);
 s32 CC_Kara_MoveFase_Type4(s32 side, CardGameWork *work, s32 slot);
 
 /* Occupied battle slots on the side opposite `side`. */
-s32 BattleAreaCheckEnemy(s32 side, CardGameWork *work)
-{
+s32 BattleAreaCheckEnemy(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = &work->enemy;
     s16 *cardId;
     s32 count = 0;
@@ -131,8 +132,7 @@ s32 BattleAreaCheckEnemy(s32 side, CardGameWork *work)
 }
 
 /* Occupied disposal slots on the side opposite `side`. */
-s32 DisposeAreaCheckEnemy(s32 side, CardGameWork *work)
-{
+s32 DisposeAreaCheckEnemy(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = &work->enemy;
     s16 *cardId;
     s32 count = 0;
@@ -154,8 +154,7 @@ s32 DisposeAreaCheckEnemy(s32 side, CardGameWork *work)
 }
 
 /* Occupied battle slots on the `side` side itself. */
-s32 BattleAreaCheckFriend(s32 side, CardGameWork *work)
-{
+s32 BattleAreaCheckFriend(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide = &work->player;
     s16 *cardId;
     s32 count = 0;
@@ -177,8 +176,7 @@ s32 BattleAreaCheckFriend(s32 side, CardGameWork *work)
 }
 
 /* Occupied disposal slots on the `side` side itself. */
-s32 DisposeAreaCheckFriend(s32 side, CardGameWork *work)
-{
+s32 DisposeAreaCheckFriend(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide = &work->player;
     s16 *cardId;
     s32 count = 0;
@@ -201,8 +199,7 @@ s32 DisposeAreaCheckFriend(s32 side, CardGameWork *work)
 
 /* Counts the cards on `side`'s disposal and battle slots whose deck metadata
  * classification (GetDeckData) is four. */
-s32 CheckFriendType4(s32 side, CardGameWork *work)
-{
+s32 CheckFriendType4(s32 side, CardGameWork *work) {
     CardPlaySide *sideData = &work->player;
     s16 *cardId;
     s32 count = 0;
@@ -239,8 +236,7 @@ s32 CheckFriendType4(s32 side, CardGameWork *work)
 
 /* Counts the battle-slot cards of `side` whose attack type (CardChkAttackType)
  * is CARD_ATTACK_HAND. */
-s32 CheckFriendKakutouCnt(s32 side, CardGameWork *work)
-{
+s32 CheckFriendKakutouCnt(s32 side, CardGameWork *work) {
     CardPlaySide *sideData = &work->player;
     s32 slotIndex = 0;
     s32 count = 0;
@@ -274,8 +270,7 @@ s32 CheckFriendKakutouCnt(s32 side, CardGameWork *work)
  * the first battle slot holding Albedo whose CheckNowPower value (tagged with
  * 0xF0000 as CheckShukumeiCommand tags its result) differs from that card's
  * attackPower. The returned index is untagged. */
-s32 AlbedoCheck(s32 side, CardGameWork *work)
-{
+s32 AlbedoCheck(s32 side, CardGameWork *work) {
     CardPlaySide *sideData = &work->player;
     s32 slotIndex;
 
@@ -303,8 +298,7 @@ s32 AlbedoCheck(s32 side, CardGameWork *work)
  * and disposal cards, then returns 1 when a move was made or the TodomeHyouka
  * score clears a junk-count threshold, 0 otherwise.
  */
-s32 GainanCheck(s32 side, CardGameWork *work)
-{
+s32 GainanCheck(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *otherSide;
     s32 index;
@@ -401,10 +395,10 @@ s32 GainanCheck(s32 side, CardGameWork *work)
         s32 emptyDisposal = 0;
 
         for (index = 0; index < handCount; index++) {
-            s32 cardId = (u16) ownSide->hand.cards[index];
+            s32 cardId = (u16)ownSide->hand.cards[index];
 
             if (cardId == CARD_ID_RETREAT || cardId == CARD_ID_WOGLINDE) {
-                if (CheckCommandPlay(side, work, (s16) cardId) == 1) {
+                if (CheckCommandPlay(side, work, (s16)cardId) == 1) {
                     playable++;
                 }
             }
@@ -417,8 +411,7 @@ s32 GainanCheck(s32 side, CardGameWork *work)
         /* Pick the destination by the number of playable Retreat/Woglinde commands. */
         switch (playable) {
         case 0:
-            if (otherSide->battle[0].battle.layers[0].cardId < 0 &&
-                otherSide->battle[2].battle.layers[0].cardId < 0) {
+            if (otherSide->battle[0].battle.layers[0].cardId < 0 && otherSide->battle[2].battle.layers[0].cardId < 0) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
             } else if (otherSide->battle[1].battle.layers[0].cardId < 0 &&
@@ -428,8 +421,7 @@ s32 GainanCheck(s32 side, CardGameWork *work)
             }
             break;
         case 1:
-            if (otherSide->battle[0].battle.layers[0].cardId < 0 &&
-                otherSide->battle[2].battle.layers[0].cardId < 0) {
+            if (otherSide->battle[0].battle.layers[0].cardId < 0 && otherSide->battle[2].battle.layers[0].cardId < 0) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
             } else if (otherSide->battle[1].battle.layers[0].cardId < 0 &&
@@ -449,22 +441,19 @@ s32 GainanCheck(s32 side, CardGameWork *work)
             }
             break;
         default:
-            if (otherSide->battle[0].battle.layers[0].cardId < 0 &&
-                otherSide->battle[2].battle.layers[0].cardId < 0) {
+            if (otherSide->battle[0].battle.layers[0].cardId < 0 && otherSide->battle[2].battle.layers[0].cardId < 0) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
             } else if (otherSide->battle[1].battle.layers[0].cardId < 0 &&
                        otherSide->battle[3].battle.layers[0].cardId < 0) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[slot].battle);
                 return 1;
-            } else if (emptyDisposal > 0 &&
-                       (otherSide->battle[0].battle.layers[0].cardId < 0 ||
-                        otherSide->battle[2].battle.layers[0].cardId < 0)) {
+            } else if (emptyDisposal > 0 && (otherSide->battle[0].battle.layers[0].cardId < 0 ||
+                                             otherSide->battle[2].battle.layers[0].cardId < 0)) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
-            } else if (emptyDisposal > 0 &&
-                       (otherSide->battle[1].battle.layers[0].cardId < 0 ||
-                        otherSide->battle[3].battle.layers[0].cardId < 0)) {
+            } else if (emptyDisposal > 0 && (otherSide->battle[1].battle.layers[0].cardId < 0 ||
+                                             otherSide->battle[3].battle.layers[0].cardId < 0)) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[slot].battle);
                 return 1;
             } else if (emptyDisposal >= 2 && CardPlayYamaCnt(ownSide) >= 3) {
@@ -513,8 +502,7 @@ s32 GainanCheck(s32 side, CardGameWork *work)
 
 /* 1 when a disposal or battle slot of `side` holds a card whose definition
  * has the CARD_ATTR_GNOSIS flag set, else 0. */
-s32 CheckGuno(s32 side, CardGameWork *work)
-{
+s32 CheckGuno(s32 side, CardGameWork *work) {
     s32 slotIndex;
     CardPlaySide *sideData;
     s16 *cardId;
@@ -552,8 +540,7 @@ s32 CheckGuno(s32 side, CardGameWork *work)
 
 /* 1 when a disposal or battle slot of `side` holds a card whose definition
  * has the CARD_ATTR_REALIAN flag set, else 0. */
-s32 CheckREAL(s32 side, CardGameWork *work)
-{
+s32 CheckREAL(s32 side, CardGameWork *work) {
     s32 slotIndex;
     CardPlaySide *ownSide;
     s16 *diskCardId;
@@ -598,8 +585,7 @@ s32 CheckREAL(s32 side, CardGameWork *work)
  * below four, the slot's base layer is empty, or VX10000Check finds the VX-10000
  * on a battle board while that card's attack type is 4.
  */
-s32 CheckNowPower(s32 side, CardGameWork *work, s32 slot, s32 cardId)
-{
+s32 CheckNowPower(s32 side, CardGameWork *work, s32 slot, s32 cardId) {
     CardPlaySide *ownSide = (side == 0) ? &work->player : &work->enemy;
     s32 power;
 
@@ -619,8 +605,7 @@ s32 CheckNowPower(s32 side, CardGameWork *work, s32 slot, s32 cardId)
         if (ownSide->disposal[slot].battle.layers[0].cardId < 0) {
             return 0;
         }
-        if (VX10000Check(side, work) == 1 &&
-            CardChkAttackType(work->definitions, card) == CARD_ATTACK_HOMING) {
+        if (VX10000Check(side, work) == 1 && CardChkAttackType(work->definitions, card) == CARD_ATTACK_HOMING) {
             return 0;
         }
         power = CGPCalcPowerEnv(side, work, power, cardId);
@@ -633,8 +618,7 @@ s32 CheckNowPower(s32 side, CardGameWork *work, s32 slot, s32 cardId)
         if (ownSide->battle[slot].battle.layers[0].cardId < 0) {
             return 0;
         }
-        if (VX10000Check(side, work) == 1 &&
-            CardChkAttackType(work->definitions, card) == CARD_ATTACK_HOMING) {
+        if (VX10000Check(side, work) == 1 && CardChkAttackType(work->definitions, card) == CARD_ATTACK_HOMING) {
             return 0;
         }
         power = CGPCalcPowerEnv(side, work, power, cardId);
@@ -652,8 +636,7 @@ static inline s8 CardLayerPower(CardLayerStack *card) {
  * four the disposal slots; a slot is eligible when its base card is on the
  * board, its layer power is below two and its attack type is 2 or 4.
  */
-s32 CheckEnemyAttack(s32 side, CardGameWork *work)
-{
+s32 CheckEnemyAttack(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 slotPower[8];
     s32 topPower[4];
@@ -669,9 +652,9 @@ s32 CheckEnemyAttack(s32 side, CardGameWork *work)
         slotPower[i] = 0;
         if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
             attackType = CardChkAttackType(work->definitions, &otherSide->battle[i].battle);
-            if (CardLayerPower(&otherSide->battle[i].battle) < 2 && (attackType == CARD_ATTACK_BALLISTIC || attackType == CARD_ATTACK_HOMING)) {
-                slotPower[i] = CGPCalcPowerEnv(side == 0, work,
-                                               CardPlayCntPower(work, &otherSide->battle[i].battle),
+            if (CardLayerPower(&otherSide->battle[i].battle) < 2 &&
+                (attackType == CARD_ATTACK_BALLISTIC || attackType == CARD_ATTACK_HOMING)) {
+                slotPower[i] = CGPCalcPowerEnv(side == 0, work, CardPlayCntPower(work, &otherSide->battle[i].battle),
                                                otherSide->battle[i].battle.layers[0].cardId);
             }
         }
@@ -682,10 +665,11 @@ s32 CheckEnemyAttack(s32 side, CardGameWork *work)
         slotPower[4 + i] = 0;
         if (otherSide->disposal[i].battle.layers[0].cardId >= 0) {
             attackType = CardChkAttackType(work->definitions, &otherSide->disposal[i].battle);
-            if (CardLayerPower(&otherSide->disposal[i].battle) < 2 && (attackType == CARD_ATTACK_BALLISTIC || attackType == CARD_ATTACK_HOMING)) {
-                slotPower[4 + i] = CGPCalcPowerEnv(side == 0, work,
-                                                   CardPlayCntPower(work, &otherSide->disposal[i].battle),
-                                                   otherSide->disposal[i].battle.layers[0].cardId);
+            if (CardLayerPower(&otherSide->disposal[i].battle) < 2 &&
+                (attackType == CARD_ATTACK_BALLISTIC || attackType == CARD_ATTACK_HOMING)) {
+                slotPower[4 + i] =
+                    CGPCalcPowerEnv(side == 0, work, CardPlayCntPower(work, &otherSide->disposal[i].battle),
+                                    otherSide->disposal[i].battle.layers[0].cardId);
             }
         }
     }
@@ -718,8 +702,7 @@ s32 CheckEnemyAttack(s32 side, CardGameWork *work)
  * attack type 2 or 3, power 0 or 1 in the battle pile with attack type 2),
  * summed.
  */
-s32 CheckEnemy12Attack(s32 side, CardGameWork *work)
-{
+s32 CheckEnemy12Attack(s32 side, CardGameWork *work) {
     struct {
         s32 highest;
         s32 second;
@@ -735,10 +718,8 @@ s32 CheckEnemy12Attack(s32 side, CardGameWork *work)
         if (card->layers[0].cardId >= 0) {
             s32 attackType = CardChkAttackType(work->definitions, card);
 
-            if (CardLayerPower(card) == 1 && (u32) (attackType - CARD_ATTACK_BALLISTIC) < 2) {
-                s32 power = CGPCalcPowerEnv(side == 0, work,
-                                             CardPlayCntPower(work, card),
-                                             card->layers[0].cardId);
+            if (CardLayerPower(card) == 1 && (u32)(attackType - CARD_ATTACK_BALLISTIC) < 2) {
+                s32 power = CGPCalcPowerEnv(side == 0, work, CardPlayCntPower(work, card), card->layers[0].cardId);
                 if (best.highest < power) {
                     best.second = best.highest;
                     best.highest = power;
@@ -755,9 +736,7 @@ s32 CheckEnemy12Attack(s32 side, CardGameWork *work)
             s32 attackType = CardChkAttackType(work->definitions, card);
 
             if (CardLayerPower(card) < 2 && attackType == CARD_ATTACK_BALLISTIC) {
-                s32 power = CGPCalcPowerEnv(side == 0, work,
-                                             CardPlayCntPower(work, card),
-                                             card->layers[0].cardId);
+                s32 power = CGPCalcPowerEnv(side == 0, work, CardPlayCntPower(work, card), card->layers[0].cardId);
                 if (best.highest < power) {
                     best.second = best.highest;
                     best.highest = power;
@@ -775,8 +754,7 @@ s32 CheckEnemy12Attack(s32 side, CardGameWork *work)
  * cards (power 0 or 1, attack type 1), checking the battle pile then the
  * disposal pile.
  */
-s32 CheckEnemyFight(s32 side, CardGameWork *work)
-{
+s32 CheckEnemyFight(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 best = 0;
     s32 power;
@@ -789,9 +767,7 @@ s32 CheckEnemyFight(s32 side, CardGameWork *work)
             s32 attackType = CardChkAttackType(work->definitions, card);
 
             if (CardLayerPower(card) < 2 && attackType == CARD_ATTACK_HAND) {
-                power = CGPCalcPowerEnv(side == 0, work,
-                                         CardPlayCntPower(work, card),
-                                         card->layers[0].cardId);
+                power = CGPCalcPowerEnv(side == 0, work, CardPlayCntPower(work, card), card->layers[0].cardId);
                 if (power > best) {
                     best = power;
                 }
@@ -805,9 +781,7 @@ s32 CheckEnemyFight(s32 side, CardGameWork *work)
             s32 attackType = CardChkAttackType(work->definitions, card);
 
             if (CardLayerPower(card) < 2 && attackType == CARD_ATTACK_HAND) {
-                power = CGPCalcPowerEnv(side == 0, work,
-                                         CardPlayCntPower(work, card),
-                                         card->layers[0].cardId);
+                power = CGPCalcPowerEnv(side == 0, work, CardPlayCntPower(work, card), card->layers[0].cardId);
                 if (power > best) {
                     best = power;
                 }
@@ -822,8 +796,7 @@ s32 CheckEnemyFight(s32 side, CardGameWork *work)
  * below the deck record's threshold at byte 5, requires every generation
  * count to reach the deck's per-generation minimum (bytes 0..4).
  */
-s32 CheckGeneration(s32 side, CardGameWork *work)
-{
+s32 CheckGeneration(s32 side, CardGameWork *work) {
     u8 counts[5];
     CardPlaySide *ownSide;
     u8 *gene;
@@ -859,8 +832,7 @@ s32 CheckGeneration(s32 side, CardGameWork *work)
  * parallel DeckDataLst byte for it, or 0 when cardId is negative or not in
  * the 40-card deck.
  */
-u32 GetDeckData(int side, CardGameWork *work, int cardId)
-{
+u32 GetDeckData(int side, CardGameWork *work, int cardId) {
     int deck;
     u8 *data;
     u8 *cards;
@@ -889,8 +861,7 @@ u32 GetDeckData(int side, CardGameWork *work, int cardId)
  * battle or disposal cards and CheckGeneration passes: a zero byte reads as 2
  * and a one byte as 3. Returns 3 when the side has no cards in play.
  */
-u32 GetDeckDataAdjust(s32 side, CardGameWork *work, s32 cardId)
-{
+u32 GetDeckDataAdjust(s32 side, CardGameWork *work, s32 cardId) {
     u8 *data;
     u8 *cards;
     s32 deck;
@@ -934,8 +905,7 @@ u32 GetDeckDataAdjust(s32 side, CardGameWork *work, s32 cardId)
  * there, and neither the card's own condition nor the command condition may
  * refuse it.
  */
-s32 CheckCommandPlay(s32 side, CardGameWork *work, s32 cardId)
-{
+s32 CheckCommandPlay(s32 side, CardGameWork *work, s32 cardId) {
     CardPlaySide *ownSide = (side == 0) ? &work->player : &work->enemy;
 
     if (work->definitions[cardId].reserveCost != 0 &&
@@ -950,8 +920,7 @@ s32 CheckCommandPlay(s32 side, CardGameWork *work, s32 cardId)
 }
 
 /* 1 when the hand holds Cure-All or Start Up that CheckCommandPlay accepts, else 0. */
-s32 CheckDownKaifukuCommand(s32 side, CardGameWork *work)
-{
+s32 CheckDownKaifukuCommand(s32 side, CardGameWork *work) {
     CardPlaySide *sideData = &work->player;
     s32 cardIndex = 0;
     s32 handCount;
@@ -979,8 +948,7 @@ s32 CheckDownKaifukuCommand(s32 side, CardGameWork *work)
 
 /* 1 when a disposal or battle slot of the other side holds a card with the
  * CARD_ATTR_GNOSIS flag set, else 0. */
-s32 CheckEnemyGuno(s32 side, CardGameWork *work)
-{
+s32 CheckEnemyGuno(s32 side, CardGameWork *work) {
     s32 slotIndex;
     CardPlaySide *otherSide;
     s16 *diskCardId;
@@ -1022,8 +990,7 @@ s32 CheckEnemyGuno(s32 side, CardGameWork *work)
  * Chooses an operation card from the side's hand and plays it through
  * CardPlayDisployment. Returns 1 when a card was played, 0 otherwise.
  */
-s32 CC_Kara_SetOpe(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_SetOpe(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     s32 index;
     s32 handCount;
@@ -1108,7 +1075,8 @@ flag_done:
                     if (ownSide->battle[scanSlot].battle.layers[0].cardId == CARD_ID_VIRGIL) {
                         hasSpecial = 1;
                     }
-                    if (work->definitions[ownSide->battle[scanSlot].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN) {
+                    if (work->definitions[ownSide->battle[scanSlot].battle.layers[0].cardId].flags &
+                        CARD_ATTR_REALIAN) {
                         flagCount++;
                     }
                 }
@@ -1174,8 +1142,7 @@ flag_done:
  * 1 when the side's hand holds Stim (a CARD_KIND_SITUATION card) that
  * CardPlayChkCondition accepts, checked only in the move phases (1 and 8).
  */
-s32 CheckTamasii(s32 side, CardGameWork *work)
-{
+s32 CheckTamasii(s32 side, CardGameWork *work) {
     CardPlaySide *sideData;
     CardHand *hand;
     s16 phase;
@@ -1208,8 +1175,7 @@ s32 CheckTamasii(s32 side, CardGameWork *work)
  * Plays the weapon card at hand `index` onto a battle or disposal slot of `side`
  * that it can equip. Returns 1 when a card was played, 0 otherwise.
  */
-s32 CC_Kara_SetWeapon(s32 side, CardGameWork *work, s32 index)
-{
+s32 CC_Kara_SetWeapon(s32 side, CardGameWork *work, s32 index) {
     CardPlaySide *otherSide;
     CardDefinition *definitions = work->definitions;
     CardPlaySide *ownSide;
@@ -1296,10 +1262,12 @@ s32 CC_Kara_SetWeapon(s32 side, CardGameWork *work, s32 index)
             battleTarget.cardId = ownSide->battle[i].battle.layers[0].cardId;
             if (battleTarget.cardId != CARD_ID_LV_1_JR && battleTarget.cardId != CARD_ID_LV_10_JR &&
                 CGPWeaponEquipChk(work, held.cardId, battleTarget.cardId) != 0) {
-                if (held.cardId == CARD_ID_SHIELD || held.cardId == CARD_ID_BATTLE_SUIT || held.cardId == CARD_ID_EYEGLASSES ||
+                if (held.cardId == CARD_ID_SHIELD || held.cardId == CARD_ID_BATTLE_SUIT ||
+                    held.cardId == CARD_ID_EYEGLASSES ||
                     definitions[held.cardId].attackType != definitions[battleTarget.cardId].attackType ||
                     definitions[held.cardId].attackPower > definitions[battleTarget.cardId].attackPower) {
-                    if (held.cardId != CARD_ID_AIRD || definitions[battleTarget.cardId].attackType != CARD_ATTACK_BALLISTIC) {
+                    if (held.cardId != CARD_ID_AIRD ||
+                        definitions[battleTarget.cardId].attackType != CARD_ATTACK_BALLISTIC) {
                         slotCard[i] = battleTarget.cardId;
                     }
                 }
@@ -1370,7 +1338,8 @@ s32 CC_Kara_SetWeapon(s32 side, CardGameWork *work, s32 index)
             status[bestSlot] = work->definitions[held.cardId].attackPower | ATTACK_HOMING;
         }
         if (held.cardId == CARD_ID_EYEGLASSES) {
-            status[bestSlot] = CheckNowPower(side, work, CARD_SLOT_BATTLE | bestSlot, slotCard[bestSlot]) | ATTACK_SPREAD;
+            status[bestSlot] =
+                CheckNowPower(side, work, CARD_SLOT_BATTLE | bestSlot, slotCard[bestSlot]) | ATTACK_SPREAD;
         }
         if (held.cardId == CARD_ID_CANNON || held.cardId == CARD_ID_AIRD || held.cardId == CARD_ID_BEAM) {
             if (slotCard[bestSlot] == CARD_ID_DRONE) {
@@ -1403,7 +1372,8 @@ s32 CC_Kara_SetWeapon(s32 side, CardGameWork *work, s32 index)
             disposalTarget.cardId = ownSide->disposal[i].battle.layers[0].cardId;
             if (disposalTarget.cardId != CARD_ID_LV_1_JR && disposalTarget.cardId != CARD_ID_LV_10_JR &&
                 CGPWeaponEquipChk(work, held.cardId, disposalTarget.cardId) != 0) {
-                if (held.cardId == CARD_ID_SHIELD || held.cardId == CARD_ID_BATTLE_SUIT || held.cardId == CARD_ID_EYEGLASSES ||
+                if (held.cardId == CARD_ID_SHIELD || held.cardId == CARD_ID_BATTLE_SUIT ||
+                    held.cardId == CARD_ID_EYEGLASSES ||
                     definitions[held.cardId].attackType != definitions[disposalTarget.cardId].attackType ||
                     definitions[held.cardId].attackPower > definitions[disposalTarget.cardId].attackPower) {
                     if (held.cardId != CARD_ID_SABER && held.cardId != CARD_ID_AIRD) {
@@ -1456,8 +1426,7 @@ s32 CC_Kara_SetWeapon(s32 side, CardGameWork *work, s32 index)
  * Starts the level-ten set phase when the side's hand card at handIndex is
  * Lv 10 Shion and one of its four battle slots holds Lv 1 Shion.
  */
-s32 CC_Kara_SetLv10(s32 side, CardGameWork *work, s32 handIndex)
-{
+s32 CC_Kara_SetLv10(s32 side, CardGameWork *work, s32 handIndex) {
     CardPlaySide *sideData;
     CardHand *hand;
     s32 i;
@@ -1486,8 +1455,7 @@ s32 CC_Kara_SetLv10(s32 side, CardGameWork *work, s32 handIndex)
  * cards the one TodomeHyouka scores best), or onto the first empty disposal
  * slot when no battle slot is free. Then pays the play and reserve costs.
  */
-s32 SetGunoFinish(s32 side, CardGameWork *work, s32 index)
-{
+s32 SetGunoFinish(s32 side, CardGameWork *work, s32 index) {
     CardPlaySide *ownSide;
     s32 attack[CARD_BOARD_SLOTS];
     s32 status[CARD_BOARD_SLOTS];
@@ -1505,7 +1473,7 @@ s32 SetGunoFinish(s32 side, CardGameWork *work, s32 index)
     }
     cardId = ownSide->hand.cards[index];
     bestSlot = bestValue = -1;
-    power =work->definitions[cardId].attackPower;
+    power = work->definitions[cardId].attackPower;
 
     /* Try each empty battle slot and keep the best TodomeHyouka value. */
     if (work->definitions[cardId].attackType == CARD_ATTACK_HAND) {
@@ -1553,9 +1521,12 @@ s32 SetGunoFinish(s32 side, CardGameWork *work, s32 index)
         ownSide->battle[bestSlot].battle.position[0] = ownSide->handMove[index].position[0];
         ownSide->battle[bestSlot].battle.position[1] = ownSide->handMove[index].position[1];
         ownSide->battle[bestSlot].battle.position[2] = ownSide->handMove[index].position[2];
-        ownSide->battle[bestSlot].battle.step[0] = (BattlePos1P[bestSlot][0] - ownSide->handMove[index].position[0]) / 10.0f;
-        ownSide->battle[bestSlot].battle.step[1] = (BattlePos1P[bestSlot][1] - ownSide->handMove[index].position[1]) / 10.0f;
-        ownSide->battle[bestSlot].battle.step[2] = (BattlePos1P[bestSlot][2] - ownSide->handMove[index].position[2]) / 10.0f;
+        ownSide->battle[bestSlot].battle.step[0] =
+            (BattlePos1P[bestSlot][0] - ownSide->handMove[index].position[0]) / 10.0f;
+        ownSide->battle[bestSlot].battle.step[1] =
+            (BattlePos1P[bestSlot][1] - ownSide->handMove[index].position[1]) / 10.0f;
+        ownSide->battle[bestSlot].battle.step[2] =
+            (BattlePos1P[bestSlot][2] - ownSide->handMove[index].position[2]) / 10.0f;
         ownSide->battle[bestSlot].battle.moveFrames = CARD_SLIDE_FRAMES;
     } else {
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -1568,9 +1539,12 @@ s32 SetGunoFinish(s32 side, CardGameWork *work, s32 index)
                 ownSide->disposal[i].battle.position[0] = ownSide->handMove[index].position[0];
                 ownSide->disposal[i].battle.position[1] = ownSide->handMove[index].position[1];
                 ownSide->disposal[i].battle.position[2] = ownSide->handMove[index].position[2];
-                ownSide->disposal[i].battle.step[0] = (BattlePos1P[bestSlot][0] - ownSide->handMove[index].position[0]) / 10.0f;
-                ownSide->disposal[i].battle.step[1] = (BattlePos1P[bestSlot][1] - ownSide->handMove[index].position[1]) / 10.0f;
-                ownSide->disposal[i].battle.step[2] = (BattlePos1P[bestSlot][2] - ownSide->handMove[index].position[2]) / 10.0f;
+                ownSide->disposal[i].battle.step[0] =
+                    (BattlePos1P[bestSlot][0] - ownSide->handMove[index].position[0]) / 10.0f;
+                ownSide->disposal[i].battle.step[1] =
+                    (BattlePos1P[bestSlot][1] - ownSide->handMove[index].position[1]) / 10.0f;
+                ownSide->disposal[i].battle.step[2] =
+                    (BattlePos1P[bestSlot][2] - ownSide->handMove[index].position[2]) / 10.0f;
                 ownSide->disposal[i].battle.moveFrames = CARD_SLIDE_FRAMES;
                 break;
             }
@@ -1598,8 +1572,7 @@ s32 SetGunoFinish(s32 side, CardGameWork *work, s32 index)
  * CardPlayDesertBattle up to the requirement, then calls SetGunoFinish.
  * Returns 1 when SetGunoFinish ran.
  */
-s32 CC_Kara_SetGuno(s32 side, CardGameWork *work, s32 handIndex)
-{
+s32 CC_Kara_SetGuno(s32 side, CardGameWork *work, s32 handIndex) {
     CardPlaySide *ownSide = (side == 0) ? &work->player : &work->enemy;
     u8 *requirement;
     s32 price = CardDat[ownSide->hand.cards[handIndex]];
@@ -1703,8 +1676,7 @@ s32 CC_Kara_SetGuno(s32 side, CardGameWork *work, s32 handIndex)
  * hand's battle cards by CGPDispoSub0 and plays one, directly or through Guno
  * or weapon placement. Returns 1 when a card was played.
  */
-s32 CC_Kara_SetFase_1(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_SetFase_1(s32 side, CardGameWork *work) {
     CardDefinition *definitions;
     CardPlaySide *ownSide;
     CardPlaySide *otherSide;
@@ -1826,8 +1798,7 @@ s32 CC_Kara_SetFase_1(s32 side, CardGameWork *work)
                 pickB = i;
             }
             if (ownSide->hand.cards[pickB] == CARD_ID_GOBLIN && handCount < 8 &&
-                otherSide->battle[0].battle.layers[0].cardId < 0 &&
-                otherSide->battle[1].battle.layers[0].cardId < 0) {
+                otherSide->battle[0].battle.layers[0].cardId < 0 && otherSide->battle[1].battle.layers[0].cardId < 0) {
                 pickB = -1;
             }
             break;
@@ -1916,8 +1887,7 @@ s32 CC_Kara_SetFase_1(s32 side, CardGameWork *work)
  * Shelley or Umn Invasion card from the hand, step 1 plays the picked card.
  * Returns 0 when a card was picked or played, 1 otherwise.
  */
-s32 CC_Kara_CommFase(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_CommFase(s32 side, CardGameWork *work) {
     /* The command card chosen from the hand and its hand index. */
     static s32 cardno = 0;
     static s32 no = 0;
@@ -2004,8 +1974,7 @@ s32 CC_Kara_CommFase(s32 side, CardGameWork *work)
  * CARD_SLOT_BATTLE), or -1. The threshold is first raised to the bonus from
  * playable Surprise Attack cards and SO_WEAK operations.
  */
-s32 CheckDamageCommand(s32 side, CardGameWork *work, s32 threshold)
-{
+s32 CheckDamageCommand(s32 side, CardGameWork *work, s32 threshold) {
     s32 attack[CARD_BOARD_SLOTS];
     s32 status[CARD_BOARD_SLOTS];
     s32 total;
@@ -2040,10 +2009,10 @@ s32 CheckDamageCommand(s32 side, CardGameWork *work, s32 threshold)
         cardCursor = ownSide->hand.cards;
         i = handCount;
         do {
-            cardId = (u16) *cardCursor;
+            cardId = (u16)*cardCursor;
             cardCursor++;
             if (cardId - CARD_ID_SURPRISE_ATTACK < 2U) {
-                if (CheckCommandPlay(side, work, (s16) cardId) == 1) {
+                if (CheckCommandPlay(side, work, (s16)cardId) == 1) {
                     bonus += 2;
                 }
             }
@@ -2121,8 +2090,7 @@ s32 CheckDamageCommand(s32 side, CardGameWork *work, s32 threshold)
  * is chosen from Albedo's position. Otherwise it is the slot whose TodomeHyouka
  * change is largest, if that change reaches TODOME_MARGIN.
  */
-s32 CheckTaikyakuCommand(s32 side, CardGameWork *work)
-{
+s32 CheckTaikyakuCommand(s32 side, CardGameWork *work) {
     s32 bonus;
     s32 albedo;
     s32 attack[CARD_BOARD_SLOTS];
@@ -2152,9 +2120,9 @@ s32 CheckTaikyakuCommand(s32 side, CardGameWork *work)
         bonus = 0;
         handCount = CardPlayHandCnt(&ownSide->hand);
         for (i = 0; i < handCount; i++) {
-            cardId = (u16) ownSide->hand.cards[i];
+            cardId = (u16)ownSide->hand.cards[i];
             if (cardId - CARD_ID_RETREAT < 2U) {
-                if (CheckCommandPlay(side, work, (s16) cardId) == 1) {
+                if (CheckCommandPlay(side, work, (s16)cardId) == 1) {
                     bonus += 1;
                 }
             }
@@ -2227,8 +2195,7 @@ s32 CheckTaikyakuCommand(s32 side, CardGameWork *work)
  * board is below its starting score by no more than TODOME_MARGIN, otherwise -1.
  * Returns -1 in the event phase.
  */
-s32 CheckTotugekiCommand(s32 side, CardGameWork *work)
-{
+s32 CheckTotugekiCommand(s32 side, CardGameWork *work) {
     s32 slotIndex;
     s32 bestSlot;
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
@@ -2271,8 +2238,7 @@ s32 CheckTotugekiCommand(s32 side, CardGameWork *work)
  * score by TODOME_MARGIN in the event phase, or lowers it by TODOME_MARGIN in
  * other phases, else 0.
  */
-s32 CheckKonranCommand(s32 side, CardGameWork *work)
-{
+s32 CheckKonranCommand(s32 side, CardGameWork *work) {
     CardPlaySide *target;
     s32 attackVec[CARD_BOARD_SLOTS];
     s32 statusVec[CARD_BOARD_SLOTS];
@@ -2346,8 +2312,7 @@ s32 CheckKonranCommand(s32 side, CardGameWork *work)
  * and cards whose only flag is CARD_ATTR_GNOSIS are skipped. The chosen slot must
  * lower the TodomeHyouka score by TODOME_MARGIN_SMALL.
  */
-s32 CheckCurryCommand(s32 side, CardGameWork *work)
-{
+s32 CheckCurryCommand(s32 side, CardGameWork *work) {
     s32 slotIndex;
     s32 bestSlot;
     CardPlaySide *ownSide = (side == 0) ? &work->player : &work->enemy;
@@ -2408,8 +2373,7 @@ s32 CheckCurryCommand(s32 side, CardGameWork *work)
  * battle slot's attack value by 3, capped at its card's operationDuration, lowers
  * the TodomeHyouka score by at least TODOME_MARGIN_SMALL. Returns 0 in the event phase.
  */
-s32 CheckTentCommand(s32 side, CardGameWork *work)
-{
+s32 CheckTentCommand(s32 side, CardGameWork *work) {
     s16 *cardIdPtr;
     CardPlaySide *ownSide;
     s32 durations[CARD_BOARD_SLOTS];
@@ -2459,8 +2423,7 @@ s32 CheckTentCommand(s32 side, CardGameWork *work)
 /* Compares the battle-board reward totals of the two sides, counting only cards
  * whose flags are exactly CARD_ATTR_GNOSIS or CARD_ATTR_MECH. Returns 1 when the
  * caller's total is lower. */
-s32 CheckSouteniHouCommand(s32 side, CardGameWork *work)
-{
+s32 CheckSouteniHouCommand(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *opponent;
     s16 cardId;
@@ -2477,11 +2440,13 @@ s32 CheckSouteniHouCommand(s32 side, CardGameWork *work)
     }
     for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
         cardId = ownSide->battle[slotIndex].battle.layers[0].cardId;
-        if (cardId >= 0 && (work->definitions[cardId].flags == CARD_ATTR_GNOSIS || work->definitions[cardId].flags == CARD_ATTR_MECH)) {
+        if (cardId >= 0 && (work->definitions[cardId].flags == CARD_ATTR_GNOSIS ||
+                            work->definitions[cardId].flags == CARD_ATTR_MECH)) {
             ownTotal += GetShoukin(&ownSide->battle[slotIndex].battle);
         }
         cardId = opponent->battle[slotIndex].battle.layers[0].cardId;
-        if (cardId >= 0 && (work->definitions[cardId].flags == CARD_ATTR_GNOSIS || work->definitions[cardId].flags == CARD_ATTR_MECH)) {
+        if (cardId >= 0 && (work->definitions[cardId].flags == CARD_ATTR_GNOSIS ||
+                            work->definitions[cardId].flags == CARD_ATTR_MECH)) {
             opponentTotal += GetShoukin(&opponent->battle[slotIndex].battle);
         }
     }
@@ -2490,8 +2455,7 @@ s32 CheckSouteniHouCommand(s32 side, CardGameWork *work)
 
 /* 1 when the caller's battle and disposal slots total less reward (GetShoukin on
  * battle slots, GetPrice on disposal slots) than the other side's. */
-s32 CheckHatudouCommand(s32 side, CardGameWork *work)
-{
+s32 CheckHatudouCommand(s32 side, CardGameWork *work) {
     s32 slotIndex;
     CardPlaySide *ownSide;
     CardPlaySide *opponent;
@@ -2527,8 +2491,7 @@ s32 CheckHatudouCommand(s32 side, CardGameWork *work)
  * damage counts in full, otherwise its reward is scaled by damage / 10. Returns 1
  * when the other side's total is higher.
  */
-s32 CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage)
-{
+s32 CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage) {
     s32 slotIndex;
     s32 otherTotal = 0;
     s32 ownTotal = 0;
@@ -2581,8 +2544,7 @@ s32 CheckXDamageCommand(s32 side, CardGameWork *work, s32 damage)
 
 /* Reward total of the other side's battle slots 2 and 3: a slot counts 90% of
  * its reward when its base card is set. Returns 1 when the total is above 80. */
-s32 CheckMilCommand(s32 side, CardGameWork *work)
-{
+s32 CheckMilCommand(s32 side, CardGameWork *work) {
     CardPlaySide *sideData = (side == 0) ? &work->enemy : &work->player;
     s32 reward = 0;
 
@@ -2600,8 +2562,7 @@ s32 CheckMilCommand(s32 side, CardGameWork *work)
 
 /* Requires an empty opposing front (battle slots 0 and 1), then checks whether
  * the friendly melee power totals at least four. */
-s32 CheckNazoCommand(s32 side, CardGameWork *work)
-{
+s32 CheckNazoCommand(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *opponent;
     s32 total = 0;
@@ -2614,8 +2575,7 @@ s32 CheckNazoCommand(s32 side, CardGameWork *work)
         ownSide = &work->enemy;
         opponent = &work->player;
     }
-    if (opponent->battle[0].battle.layers[0].cardId < 0 &&
-        opponent->battle[1].battle.layers[0].cardId < 0) {
+    if (opponent->battle[0].battle.layers[0].cardId < 0 && opponent->battle[1].battle.layers[0].cardId < 0) {
         for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
             if (ownSide->battle[slotIndex].battle.layers[0].cardId >= 0 &&
                 CardChkAttackType(work->definitions, &ownSide->battle[slotIndex].battle) == CARD_ATTACK_HAND) {
@@ -2636,8 +2596,7 @@ s32 CheckNazoCommand(s32 side, CardGameWork *work)
  * TodomeHyouka score beats the baseline score by at least TODOME_MARGIN_SMALL.
  * -1 when none does.
  */
-s32 CheckSeimitsuCommand(s32 side, CardGameWork *work)
-{
+s32 CheckSeimitsuCommand(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 friendAttack[CARD_BOARD_SLOTS];
     s32 friendStatus[CARD_BOARD_SLOTS];
@@ -2705,8 +2664,7 @@ s32 CheckSeimitsuCommand(s32 side, CardGameWork *work)
 
 /* Highest-price flagged card on the other side's disposal board (flag byte
  * equal to 1), encoded as a disposal slot index (-1 if none qualifies). */
-s32 CheckGunoYokanCommand(s32 side, CardGameWork *work)
-{
+s32 CheckGunoYokanCommand(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 bestPrice = 0;
     s32 bestSlot = -1;
@@ -2727,8 +2685,7 @@ s32 CheckGunoYokanCommand(s32 side, CardGameWork *work)
 /* Highest-reward frozen card (CARD_STACK_FLAG_FROZEN) on the caller's own side:
  * the battle board first (GetShoukin, battle slot index tagged 0xF0000), then the
  * disposal board (GetPrice, plain disposal slot index); -1 if none qualifies. */
-s32 CheckExtCommand(s32 side, CardGameWork *work)
-{
+s32 CheckExtCommand(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide = (side == 0) ? &work->player : &work->enemy;
     s32 bestReward = 0;
     s32 bestSlot = -1;
@@ -2762,8 +2719,7 @@ s32 CheckExtCommand(s32 side, CardGameWork *work)
  * other side's battle board (GetShoukin) then disposal board (GetPrice), encoded
  * as a slot index (battle slots carry the 0xF0000 tag; -1 if none qualifies).
  */
-s32 CheckDownGunoCommand(s32 side, CardGameWork *work)
-{
+s32 CheckDownGunoCommand(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 bestReward = 0;
     s32 bestSlot = -1;
@@ -2799,8 +2755,7 @@ s32 CheckDownGunoCommand(s32 side, CardGameWork *work)
 /* Highest-price card with exactly CARD_ATTR_HUMAN flags on the other side's
  * disposal board, whose stack has CARD_STACK_FLAG_END set, encoded as a disposal
  * slot index (-1 if none qualifies). */
-s32 CheckChudanCommand(s32 side, CardGameWork *work)
-{
+s32 CheckChudanCommand(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 bestPrice = 0;
     s32 bestSlot = -1;
@@ -2824,8 +2779,7 @@ s32 CheckChudanCommand(s32 side, CardGameWork *work)
 /* Command 413 is allowed when the caller's battle board holds two or more cards
  * with flags equal to CARD_ATTR_REALIAN, or exactly one and the opposing draw pile
  * has fewer than thirteen cards. Returns 0 once play413 is set. */
-s32 Check413Command(s32 side, CardGameWork *work)
-{
+s32 Check413Command(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *otherSide;
     s32 remaining;
@@ -2866,8 +2820,7 @@ s32 Check413Command(s32 side, CardGameWork *work)
 
 /* Highest-price frozen card (CARD_STACK_FLAG_FROZEN) on the other side's disposal
  * board, encoded as a disposal slot index (-1 if none qualifies). */
-s32 CheckKyoukouCommand(s32 side, CardGameWork *work)
-{
+s32 CheckKyoukouCommand(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 bestPrice = 0;
     s32 bestSlot = -1;
@@ -2889,8 +2842,7 @@ s32 CheckKyoukouCommand(s32 side, CardGameWork *work)
 /* Battle slot of the caller's board holding a card whose flags are exactly
  * CARD_ATTR_HUMAN and whose opposing-slot GetShoukin value is the lowest and below
  * 50. Returned tagged with 0xF0000; -1 if none qualifies. */
-s32 CheckShukumeiCommand(s32 side, CardGameWork *work)
-{
+s32 CheckShukumeiCommand(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *opponent;
     s32 bestReward = 0x32;
@@ -2927,8 +2879,7 @@ s32 CheckShukumeiCommand(s32 side, CardGameWork *work)
  * returned if it is at least 30 above the baseline. Battle slots carry the
  * 0xF0000 tag; -1 means none.
  */
-s32 CheckBujinCommand(s32 side, CardGameWork *work)
-{
+s32 CheckBujinCommand(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide = &work->enemy;
     s32 friendAttack[CARD_BOARD_SLOTS];
     s32 friendStatus[CARD_BOARD_SLOTS];
@@ -2963,8 +2914,8 @@ s32 CheckBujinCommand(s32 side, CardGameWork *work)
             continue;
         }
         GetFriendAttack(side, work, friendAttack, friendStatus);
-        friendStatus[slotIndex] = (friendStatus[slotIndex] & ~ATTACK_POWER_MASK) +
-                                  ((friendStatus[slotIndex] & ATTACK_POWER_MASK) * 2);
+        friendStatus[slotIndex] =
+            (friendStatus[slotIndex] & ~ATTACK_POWER_MASK) + ((friendStatus[slotIndex] & ATTACK_POWER_MASK) * 2);
         score = TodomeHyouka(side, work, 0, 0, friendAttack, friendStatus);
         if (threshold < score) {
             return slotIndex | CARD_SLOT_BATTLE;
@@ -2995,8 +2946,7 @@ s32 CheckBujinCommand(s32 side, CardGameWork *work)
 /* Greatest CardDat value of the card stacked on an occupied battle or
  * disposal slot of the other side: a battle slot index is tagged 0xF0000,
  * a disposal slot index is plain (-1 if none qualifies). */
-s32 CheckTuukokuCommand(s32 side, CardGameWork *work)
-{
+s32 CheckTuukokuCommand(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide = (side == 0) ? &work->enemy : &work->player;
     s32 bestSlot = -1;
     s32 bestValue = 0;
@@ -3030,8 +2980,7 @@ s32 CheckTuukokuCommand(s32 side, CardGameWork *work)
  * one, with layers zero present) of both sides' battle and disposal boards,
  * then reports whether the acting side's total is below the other side's.
  */
-s32 CheckKetugiCommand(s32 side, CardGameWork *work)
-{
+s32 CheckKetugiCommand(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *otherSide;
     s32 otherTotal = 0;
@@ -3079,8 +3028,7 @@ s32 CheckKetugiCommand(s32 side, CardGameWork *work)
  * battle card with power below two, when the TodomeHyouka score reaches
  * TODOME_DECK_OUT_SCORE, or when the draw pile is below CheckEnemyAttack's total.
  */
-s32 CheckTeppekiCommand(s32 side, CardGameWork *work)
-{
+s32 CheckTeppekiCommand(s32 side, CardGameWork *work) {
     CardPlaySide *otherSide;
     CardPlaySide *ownSide;
     s32 friendAttack[CARD_BOARD_SLOTS];
@@ -3129,8 +3077,7 @@ s32 CheckTeppekiCommand(s32 side, CardGameWork *work)
  * eleven or more, or the command phase is 2 or 9. The result is a disposal
  * slot index, or a battle slot index tagged with 0xF0000, or -1.
  */
-s32 CheckSensiCommand(s32 side, CardGameWork *work)
-{
+s32 CheckSensiCommand(s32 side, CardGameWork *work) {
     CardPlaySide *sideData = &work->player;
     s32 slotIndex = 0;
     s32 bestPrice;
@@ -3193,8 +3140,7 @@ s32 CheckSensiCommand(s32 side, CardGameWork *work)
  * life is below 5) while the draw pile stays under WAR_CASUALTY_DECK_LIMIT. Runs
  * CGPEnemyExecCommand on the picks.
  */
-s32 SensiEvent(s32 side, CardGameWork *work)
-{
+s32 SensiEvent(s32 side, CardGameWork *work) {
     s32 i;
     s32 flagBattle[CARD_BOARD_SLOTS];
     s32 flagDisposal[CARD_BOARD_SLOTS];
@@ -3255,12 +3201,14 @@ s32 SensiEvent(s32 side, CardGameWork *work)
         bestDisposal = -1;
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
             if (flagBattle[i] != -1) {
-                if (bestBattle == -1 || GetShoukin(&own->battle[i].battle) < GetShoukin(&own->battle[bestBattle].battle)) {
+                if (bestBattle == -1 ||
+                    GetShoukin(&own->battle[i].battle) < GetShoukin(&own->battle[bestBattle].battle)) {
                     bestBattle = i;
                 }
             }
             if (flagDisposal[i] != -1) {
-                if (bestDisposal == -1 || GetPrice(&own->disposal[i].battle) < GetPrice(&own->disposal[bestDisposal].battle)) {
+                if (bestDisposal == -1 ||
+                    GetPrice(&own->disposal[i].battle) < GetPrice(&own->disposal[bestDisposal].battle)) {
                     bestDisposal = i;
                 }
             }
@@ -3306,8 +3254,7 @@ s32 SensiEvent(s32 side, CardGameWork *work)
  * runs) when the TodomeHyouka score, recomputed with the status of the other cards
  * raised and this slot cleared, exceeds the current score by TODOME_DISPOSE_MARGIN.
  */
-int CC_Kara_DisposeEvent(s32 side, CardGameWork *work)
-{
+int CC_Kara_DisposeEvent(s32 side, CardGameWork *work) {
     CardPlaySide *own;
     s32 attackVec[CARD_BOARD_SLOTS];
     s32 statusVec[CARD_BOARD_SLOTS];
@@ -3336,7 +3283,8 @@ int CC_Kara_DisposeEvent(s32 side, CardGameWork *work)
     score = TodomeHyouka(side, work, 0, 0, attackVec, statusVec);
     if (idxJuli != -1) {
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0 && (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_HUMAN) != 0) {
+            if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_HUMAN) != 0) {
                 statusVec[i] += 1;
             }
             statusVec[idxJuli] = 0;
@@ -3349,7 +3297,8 @@ int CC_Kara_DisposeEvent(s32 side, CardGameWork *work)
     }
     if (idxPellegri != -1) {
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0 && (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_MECH) != 0) {
+            if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_MECH) != 0) {
                 statusVec[i] += 1;
             }
             statusVec[idxPellegri] = 0;
@@ -3362,7 +3311,8 @@ int CC_Kara_DisposeEvent(s32 side, CardGameWork *work)
     }
     if (idxZoharEmulator != -1) {
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0 && (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS) != 0) {
+            if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS) != 0) {
                 statusVec[i] += 2;
             }
             statusVec[idxZoharEmulator] = 0;
@@ -3381,8 +3331,7 @@ int CC_Kara_DisposeEvent(s32 side, CardGameWork *work)
  * CC_Kara_DisposeEvent in the event phase). Returns its hand index and sets
  * commplay to its target (0 when none), or -1 when no card qualifies.
  */
-s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_CommRequest(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     s16 *cards;
     s32 handCount;
@@ -3442,14 +3391,15 @@ s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
             }
             break;
         case CARD_ID_SUPPLY_SHIP:
-            if (work->command.phase != CARD_PHASE_EVENT && work->command.phase != CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE &&
-                CardPlaySuteCnt(ownSide) >= 5) {
+            if (work->command.phase != CARD_PHASE_EVENT &&
+                work->command.phase != CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE && CardPlaySuteCnt(ownSide) >= 5) {
                 commplay = 0;
                 return index;
             }
             break;
         case CARD_ID_SUPPLY_FLEET:
-            if (work->command.phase == CARD_PHASE_EVENT || work->command.phase == CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE) {
+            if (work->command.phase == CARD_PHASE_EVENT ||
+                work->command.phase == CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE) {
                 break;
             }
             sum = DisposeAreaCheckFriend(side, work);
@@ -3485,7 +3435,8 @@ s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
             }
             break;
         case CARD_ID_MARY_AND_SHELLEY:
-            if (work->command.phase == CARD_PHASE_EVENT || work->command.phase == CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE) {
+            if (work->command.phase == CARD_PHASE_EVENT ||
+                work->command.phase == CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE) {
                 if (CardPlayYamaCnt(ownSide) >= 11 && handCount < 7) {
                     commplay = 0;
                     return index;
@@ -3496,7 +3447,8 @@ s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
             }
             break;
         case CARD_ID_UMN_INVASION:
-            if (work->command.phase == CARD_PHASE_EVENT || work->command.phase == CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE) {
+            if (work->command.phase == CARD_PHASE_EVENT ||
+                work->command.phase == CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE) {
                 if (CardPlaySuteCnt(ownSide) >= 2 && handCount < 7) {
                     commplay = 0;
                     return index;
@@ -3509,17 +3461,10 @@ s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
         case CARD_ID_INVESTIGATION:
         case CARD_ID_LANDING_OPERATIONS:
         case CARD_ID_RECYCLER:
-        case CARD_ID_SIMULATION:
-            return index;
-        case CARD_ID_PREMONITION:
-            result = CheckGunoYokanCommand(side, work);
-            goto commit;
-        case CARD_ID_DRAGON_SKULL:
-            result = CheckDownGunoCommand(side, work);
-            goto commit;
-        case CARD_ID_EXPULSION_ORDER:
-            result = CheckChudanCommand(side, work);
-            goto commit;
+        case CARD_ID_SIMULATION: return index;
+        case CARD_ID_PREMONITION: result = CheckGunoYokanCommand(side, work); goto commit;
+        case CARD_ID_DRAGON_SKULL: result = CheckDownGunoCommand(side, work); goto commit;
+        case CARD_ID_EXPULSION_ORDER: result = CheckChudanCommand(side, work); goto commit;
         case CARD_ID_IMPREGNABLE_GUARD:
             if (CheckTeppekiCommand(side, work) == 1) {
                 commplay = 0;
@@ -3538,9 +3483,7 @@ s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
                 return index;
             }
             break;
-        case CARD_ID_NOTICE:
-            result = CheckTuukokuCommand(side, work);
-            goto commit;
+        case CARD_ID_NOTICE: result = CheckTuukokuCommand(side, work); goto commit;
         case CARD_ID_RESOLUTION:
             if (CheckKetugiCommand(side, work) != 0) {
                 commplay = 0;
@@ -3619,11 +3562,8 @@ s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
                 return index;
             }
             break;
-        case CARD_ID_BREAK_THROUGH:
-            result = CheckKyoukouCommand(side, work);
-            goto commit;
-        default:
-            break;
+        case CARD_ID_BREAK_THROUGH: result = CheckKyoukouCommand(side, work); goto commit;
+        default: break;
         }
     }
     return -1;
@@ -3634,8 +3574,7 @@ s32 CC_Kara_CommRequest(s32 side, CardGameWork *work)
  * and CARD_SLOT_BATTLE pick the zone). Records Teppeki and 413 as played, then runs
  * the War Casualty event (SensiEvent) or CGPEnemyExecCommand.
  */
-s32 CC_Kara_CommPlay(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_CommPlay(s32 side, CardGameWork *work) {
     u16 index;
     s16 ownBattleZone;
     s16 otherBattleZone;
@@ -3662,35 +3601,27 @@ s32 CC_Kara_CommPlay(s32 side, CardGameWork *work)
     if (!(*commPtr & CARD_SLOT_OTHER_SIDE)) {
         if (!(*commPtr & CARD_SLOT_BATTLE)) {
             cursor.zone = ownDisposalZone;
-            cursor.index = *(u16 *) commPtr;
+            cursor.index = *(u16 *)commPtr;
         } else {
             cursor.zone = ownBattleZone;
-            cursor.index = *(u16 *) commPtr;
+            cursor.index = *(u16 *)commPtr;
         }
     } else {
         if (!(*commPtr & CARD_SLOT_BATTLE)) {
             cursor.zone = otherDisposalZone;
-            cursor.index = *(u16 *) commPtr;
+            cursor.index = *(u16 *)commPtr;
         } else {
             cursor.zone = otherBattleZone;
-            cursor.index = *(u16 *) commPtr;
+            cursor.index = *(u16 *)commPtr;
         }
     }
     switch (ownSide->battle[0].cmdView.playedCard) {
-    case CARD_ID_CURE_ALL:
-        break;
-    case CARD_ID_IMPREGNABLE_GUARD:
-        playteppeki = 1;
-        break;
-    case CARD_ID_ARTICLE_4_13:
-        play413 = 1;
-        break;
-    case CARD_ID_WAR_CASUALTY:
-        return SensiEvent(side, work);
-    case CARD_ID_BREAK_THROUGH:
-        break;
-    default:
-        break;
+    case CARD_ID_CURE_ALL: break;
+    case CARD_ID_IMPREGNABLE_GUARD: playteppeki = 1; break;
+    case CARD_ID_ARTICLE_4_13: play413 = 1; break;
+    case CARD_ID_WAR_CASUALTY: return SensiEvent(side, work);
+    case CARD_ID_BREAK_THROUGH: break;
+    default: break;
     }
     return CGPEnemyExecCommand(side, work, &cursor, 0);
 }
@@ -3702,8 +3633,7 @@ s32 CC_Kara_CommPlay(s32 side, CardGameWork *work)
 /* Runs timed AI set attempts: the first call of a phase arms aiStep and the
  * wait counter, later calls count the wait down, then aiStep counts the
  * attempts and CC_Kara_SetFase_1 runs while fewer than 41 were made. */
-s32 CC_Kara_SetFase(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_SetFase(s32 side, CardGameWork *work) {
     /* Frames left before the next set attempt. */
     static s32 timer = 0;
     s32 attempts;
@@ -3728,8 +3658,7 @@ s32 CC_Kara_SetFase(s32 side, CardGameWork *work)
 /* Reward of the base card in the stack plus, if present, the card stacked on
  * it (CardDat[cardId], indexed directly by card id). Zero if the base layer
  * is empty. */
-s32 GetShoukin(CardLayerStack *stack)
-{
+s32 GetShoukin(CardLayerStack *stack) {
     s16 cardId0 = stack->layers[0].cardId;
     s32 reward;
     s16 cardId1;
@@ -3748,8 +3677,7 @@ s32 GetShoukin(CardLayerStack *stack)
 /* Price of the base card in the stack plus, if present, the card stacked on
  * it (CardDat[cardId], indexed directly by card id). Zero if the base layer
  * is empty. */
-s32 GetPrice(CardLayerStack *stack)
-{
+s32 GetPrice(CardLayerStack *stack) {
     s16 cardId0 = stack->layers[0].cardId;
     s32 price;
     s16 cardId1;
@@ -3831,7 +3759,8 @@ s32 TodomeHyouka(s32 side, CardGameWork *work, u32 slotA, u32 slotB, s32 *kinds,
         cardId = other->battle[i].battle.layers[0].cardId;
         bonus[i] = 0;
         if (cardId >= 0) {
-            if (other->battle[i].battle.layers[1].cardId == CARD_ID_SHIELD || other->battle[i].battle.layers[1].cardId == CARD_ID_BATTLE_SUIT) {
+            if (other->battle[i].battle.layers[1].cardId == CARD_ID_SHIELD ||
+                other->battle[i].battle.layers[1].cardId == CARD_ID_BATTLE_SUIT) {
                 bonus[i] = 1;
             }
             if (work->definitions[cardId].flags == CARD_ATTR_MECH) {
@@ -3844,7 +3773,8 @@ s32 TodomeHyouka(s32 side, CardGameWork *work, u32 slotA, u32 slotB, s32 *kinds,
         remain = flags[slotA];
         flags[slotA] = flags[slotB];
         flags[slotB] = remain;
-        if ((own->battle[slotB].battle.layers[0].cardId < 0 || own->battle[slotA].battle.layers[0].cardId < 0) && !(results[slotB] & ATTACK_HAND)) {
+        if ((own->battle[slotB].battle.layers[0].cardId < 0 || own->battle[slotA].battle.layers[0].cardId < 0) &&
+            !(results[slotB] & ATTACK_HAND)) {
             temp = CheckEnemyFight(side, work);
             if (temp != 0) {
                 if (slotB < 2U) {
@@ -4175,8 +4105,7 @@ s32 TodomeHyouka(s32 side, CardGameWork *work, u32 slotA, u32 slotB, s32 *kinds,
  * flags and power of the caller's battle slots (power from CheckNowPower or
  * LvUpCheck, ATTACK_* bits added). Frozen slots lose their power. Returns 1.
  */
-s32 GetFriendAttack(s32 side, CardGameWork *work, s32 *kinds, s32 *results)
-{
+s32 GetFriendAttack(s32 side, CardGameWork *work, s32 *kinds, s32 *results) {
     CardPlaySide *ownSide;
     CardPlaySide *otherSide;
     s32 friendIndex = -1;
@@ -4223,15 +4152,18 @@ s32 GetFriendAttack(s32 side, CardGameWork *work, s32 *kinds, s32 *results)
                     results[index] = LvUpCheck(side, work, kind);
                 }
                 results[index] |= ATTACK_HAND;
-                if (cardId == CARD_ID_LV_1_ZIGGY || cardId == CARD_ID_LV_10_ZIGGY || cardId == CARD_ID_AG_04 || cardId == CARD_ID_GOBLIN) {
+                if (cardId == CARD_ID_LV_1_ZIGGY || cardId == CARD_ID_LV_10_ZIGGY || cardId == CARD_ID_AG_04 ||
+                    cardId == CARD_ID_GOBLIN) {
                     results[index] |= ATTACK_DOWNS_TARGET;
                 }
             } else if (type == CARD_ATTACK_SPREAD) {
                 kind = index | CARD_SLOT_BATTLE;
-                results[index] = CheckNowPower(side, work, kind, ownSide->battle[index].battle.layers[0].cardId) | ATTACK_SPREAD;
+                results[index] =
+                    CheckNowPower(side, work, kind, ownSide->battle[index].battle.layers[0].cardId) | ATTACK_SPREAD;
             } else if (type == CARD_ATTACK_HOMING) {
                 kind = index | CARD_SLOT_BATTLE;
-                results[index] = CheckNowPower(side, work, kind, ownSide->battle[index].battle.layers[0].cardId) | ATTACK_HOMING;
+                results[index] =
+                    CheckNowPower(side, work, kind, ownSide->battle[index].battle.layers[0].cardId) | ATTACK_HOMING;
             }
         }
         if (type == CARD_ATTACK_SPREAD) {
@@ -4278,8 +4210,7 @@ s32 GetFriendAttack(s32 side, CardGameWork *work, s32 *kinds, s32 *results)
  * scores best, when that score beats the current one and the target is empty, has
  * a deck value below 4, or reaches TODOME_DECK_OUT_SCORE. Returns 1.
  */
-s32 CC_Kara_TodomeMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_TodomeMove(s32 side, CardGameWork *work, s32 slot) {
     s32 friendA[CARD_BOARD_SLOTS];
     s32 friendB[CARD_BOARD_SLOTS];
     s32 hyouka[CARD_BOARD_SLOTS];
@@ -4325,8 +4256,7 @@ s32 CC_Kara_TodomeMove(s32 side, CardGameWork *work, s32 slot)
     if (bestSlot == noSlot) {
         return 1;
     }
-    CGPMoveDSBATTLEwork(&sideData->battle[bestSlot].battle,
-                        &sideData->battle[slot].battle);
+    CGPMoveDSBATTLEwork(&sideData->battle[bestSlot].battle, &sideData->battle[slot].battle);
     return 1;
 }
 
@@ -4334,8 +4264,7 @@ s32 CC_Kara_TodomeMove(s32 side, CardGameWork *work, s32 slot)
  * Attack move for the battle card in `slot`. Every attack type calls
  * CC_Kara_TodomeMove on that slot, so the branches are identical.
  */
-s32 CC_Kara_AttackMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_AttackMove(s32 side, CardGameWork *work, s32 slot) {
     u16 index = slot;
     CardPlaySide *ownSide = (side == 0) ? &work->player : &work->enemy;
     s32 attackType = CardChkAttackType(work->definitions, &ownSide->battle[index].battle);
@@ -4353,8 +4282,7 @@ s32 CC_Kara_AttackMove(s32 side, CardGameWork *work, s32 slot)
  * slots to try. A swap is made when its TodomeHyouka score is higher and the
  * target slot is empty, has a deck value below 4, or scores as deck-out. Returns 1.
  */
-s32 CC_Kara_BackTodomeMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_BackTodomeMove(s32 side, CardGameWork *work, s32 slot) {
     s32 attack[CARD_BOARD_SLOTS];
     s32 status[CARD_BOARD_SLOTS];
     s32 score;
@@ -4368,101 +4296,84 @@ s32 CC_Kara_BackTodomeMove(s32 side, CardGameWork *work, s32 slot)
     }
     GetFriendAttack(side, work, attack, status);
     switch (slot) {
-    default:
-        return 1;
-    case 0:
-    {
+    default: return 1;
+    case 0: {
         score = TodomeHyouka(side, work, 0, 0, attack, status);
         if (score < TodomeHyouka(side, work, 2, 0, attack, status)) {
             cardId = ownSide->battle[2].battle.layers[0].cardId;
             if (0 > cardId || GetDeckDataAdjust(side, work, cardId) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle,
-                                    &ownSide->battle[0].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[0].battle);
                 return 1;
             }
             if (TODOME_DECK_OUT_BONUS < TodomeHyouka(side, work, 2, 0, attack, status)) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle,
-                                    &ownSide->battle[0].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[0].battle);
                 return 1;
             }
         }
         if (TodomeHyouka(side, work, 3, 0, attack, status) > score) {
             cardId = ownSide->battle[3].battle.layers[0].cardId;
             if (cardId < 0 || GetDeckDataAdjust(side, work, cardId) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle,
-                                    &ownSide->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
             if (TodomeHyouka(side, work, 3, 0, attack, status) >= TODOME_DECK_OUT_SCORE) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle,
-                                    &ownSide->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
         }
         return 1;
     }
-    case 1:
-    {
+    case 1: {
         score = TodomeHyouka(side, work, 1, 1, attack, status);
         if (score < TodomeHyouka(side, work, 2, 1, attack, status)) {
             cardId = ownSide->battle[2].battle.layers[0].cardId;
             if (cardId < 0 || GetDeckDataAdjust(side, work, cardId) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle,
-                                    &ownSide->battle[1].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[1].battle);
                 return 1;
             }
             if (TodomeHyouka(side, work, 2, 1, attack, status) >= TODOME_DECK_OUT_SCORE) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle,
-                                    &ownSide->battle[1].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[1].battle);
                 return 1;
             }
         }
         if (TodomeHyouka(side, work, 3, 1, attack, status) > score) {
             cardId = ownSide->battle[3].battle.layers[0].cardId;
             if (cardId < 0 || GetDeckDataAdjust(side, work, cardId) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle,
-                                    &ownSide->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
             if (TodomeHyouka(side, work, 3, 1, attack, status) >= TODOME_DECK_OUT_SCORE) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle,
-                                    &ownSide->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
         }
         return 1;
     }
-    case 2:
-    {
+    case 2: {
         score = TodomeHyouka(side, work, 2, 2, attack, status);
         if (TodomeHyouka(side, work, 3, 2, attack, status) > score) {
             if (ownSide->battle[3].battle.layers[0].cardId < 0 ||
                 GetDeckDataAdjust(side, work, ownSide->battle[3].battle.layers[0].cardId) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle,
-                                    &ownSide->battle[2].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[2].battle);
                 return 1;
             }
             if (TodomeHyouka(side, work, 3, 2, attack, status) >= TODOME_DECK_OUT_SCORE) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle,
-                                    &ownSide->battle[2].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[2].battle);
                 return 1;
             }
         }
         return 1;
     }
-    case 3:
-    {
+    case 3: {
         score = TodomeHyouka(side, work, 3, 3, attack, status);
         if (score < TodomeHyouka(side, work, 2, 3, attack, status)) {
             if (ownSide->battle[2].battle.layers[0].cardId < 0 ||
                 GetDeckDataAdjust(side, work, ownSide->battle[2].battle.layers[0].cardId) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle,
-                                    &ownSide->battle[3].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[3].battle);
                 return 1;
             }
             if (TodomeHyouka(side, work, 2, 3, attack, status) >= TODOME_DECK_OUT_SCORE) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle,
-                                    &ownSide->battle[3].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[3].battle);
                 return 1;
             }
         }
@@ -4476,8 +4387,7 @@ s32 CC_Kara_BackTodomeMove(s32 side, CardGameWork *work, s32 slot)
  * the other front slot through TodomeHyouka; slots 2 and 3 call CC_Kara_KabeMove.
  * Returns 1.
  */
-s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *mySide;
     CardPlaySide *otherSide;
     s32 friendA[CARD_BOARD_SLOTS];
@@ -4503,12 +4413,10 @@ s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot)
             if (first + 10 < second) {
                 cardId = mySide->battle[1].battle.layers[0].cardId;
                 if (cardId < 0 || GetDeckDataAdjust(side, work, cardId) < 3) {
-                    CGPMoveDSBATTLEwork(&mySide->battle[1].battle,
-                                        &mySide->battle[0].battle);
+                    CGPMoveDSBATTLEwork(&mySide->battle[1].battle, &mySide->battle[0].battle);
                     return 1;
                 } else if (second >= TODOME_DECK_OUT_SCORE) {
-                    CGPMoveDSBATTLEwork(&mySide->battle[1].battle,
-                                        &mySide->battle[0].battle);
+                    CGPMoveDSBATTLEwork(&mySide->battle[1].battle, &mySide->battle[0].battle);
                     return 1;
                 }
             } else if (second < first - 10) {
@@ -4519,10 +4427,8 @@ s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot)
                 CC_Kara_KabeMove(side, work, 0);
                 return 1;
             } else if (first < second) {
-                if (mySide->battle[1].battle.layers[0].cardId < 0 &&
-                    mySide->battle[3].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&mySide->battle[1].battle,
-                                        &mySide->battle[0].battle);
+                if (mySide->battle[1].battle.layers[0].cardId < 0 && mySide->battle[3].battle.layers[0].cardId < 0) {
+                    CGPMoveDSBATTLEwork(&mySide->battle[1].battle, &mySide->battle[0].battle);
                     return 1;
                 }
             }
@@ -4532,8 +4438,7 @@ s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot)
     case 3:
         CC_Kara_KabeMove(side, work, slot);
         /* fall through */
-    default:
-        return 1;
+    default: return 1;
     case 1:
         if (friendB[1] != 0) {
             first = TodomeHyouka(side, work, 1, 1, friendA, friendB);
@@ -4541,12 +4446,10 @@ s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot)
             if (first + 10 < second) {
                 cardId = mySide->battle[0].battle.layers[0].cardId;
                 if (cardId < 0 || GetDeckDataAdjust(side, work, cardId) < 3) {
-                    CGPMoveDSBATTLEwork(&mySide->battle[0].battle,
-                                        &mySide->battle[1].battle);
+                    CGPMoveDSBATTLEwork(&mySide->battle[0].battle, &mySide->battle[1].battle);
                     return 1;
                 } else if (second >= TODOME_DECK_OUT_SCORE) {
-                    CGPMoveDSBATTLEwork(&mySide->battle[0].battle,
-                                        &mySide->battle[1].battle);
+                    CGPMoveDSBATTLEwork(&mySide->battle[0].battle, &mySide->battle[1].battle);
                     return 1;
                 }
             } else if (second < first - 10) {
@@ -4557,10 +4460,8 @@ s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot)
                 CC_Kara_KabeMove(side, work, 1);
                 return 1;
             } else if (first < second) {
-                if (mySide->battle[0].battle.layers[0].cardId < 0 &&
-                    mySide->battle[2].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&mySide->battle[0].battle,
-                                        &mySide->battle[1].battle);
+                if (mySide->battle[0].battle.layers[0].cardId < 0 && mySide->battle[2].battle.layers[0].cardId < 0) {
+                    CGPMoveDSBATTLEwork(&mySide->battle[0].battle, &mySide->battle[1].battle);
                     return 1;
                 }
             }
@@ -4577,8 +4478,7 @@ s32 CC_Kara_FrontTodomeMove(s32 side, CardGameWork *work, s32 slot)
  * Otherwise, when that board is empty, a card in slot 0 or 1 moves to the first
  * empty back slot (2, then 3). Returns 1 when it moved, else 0.
  */
-s32 CC_Kara_BackAttackMove(s32 side, CardGameWork *work, s32 battleSlot)
-{
+s32 CC_Kara_BackAttackMove(s32 side, CardGameWork *work, s32 battleSlot) {
     u16 slot = battleSlot;
     CardPlaySide *sideData = &work->player;
     CardLayerStack *card;
@@ -4625,8 +4525,7 @@ s32 CC_Kara_BackAttackMove(s32 side, CardGameWork *work, s32 battleSlot)
 }
 
 /* Returns 1 when a VX-10000 card is on either side's battle board, else 0. */
-s32 VX10000Check(s32 side, CardGameWork *work)
-{
+s32 VX10000Check(s32 side, CardGameWork *work) {
     CardPlaySide *sideA;
     CardPlaySide *sideB;
     s32 slotIndex;
@@ -4651,8 +4550,7 @@ s32 VX10000Check(s32 side, CardGameWork *work)
 
 /* Whether `side`'s battle board has Joachim Mizrahi (Yoakimu) in some slot and
  * one of the MoMo cards (Lv 1, Swim Suit, Lv 10) in some slot. */
-s32 YoakimuMoMoCheck(s32 side, CardGameWork *work)
-{
+s32 YoakimuMoMoCheck(s32 side, CardGameWork *work) {
     CardPlaySide *sideData = &work->player;
     s16 *cardIdPtr;
     s32 yoakimuSlot = -1;
@@ -4684,8 +4582,7 @@ s32 YoakimuMoMoCheck(s32 side, CardGameWork *work)
 
 /* Index of the first MoMo card (Lv 1, Swim Suit or Lv 10) on `side`'s disposal board
  * (slot index), else on its battle board (slot index | 0xF0000), else -1. */
-s32 MoMoCheck(s32 side, CardGameWork *work)
-{
+s32 MoMoCheck(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide = (side == 0) ? &work->player : &work->enemy;
     s32 slotIndex;
     s16 cardId;
@@ -4712,8 +4609,7 @@ s32 MoMoCheck(s32 side, CardGameWork *work)
  * CheckNowPower is 0. A battle slot (tagged) moves the same way, else returns whether
  * CheckNowPower is nonzero.
  */
-s32 YoakimuMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 YoakimuMove(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *sideData = &work->player;
     s32 moMoResult;
     s32 battleSlot;
@@ -4725,64 +4621,52 @@ s32 YoakimuMove(s32 side, CardGameWork *work, s32 slot)
     }
     if ((slot & CARD_SLOT_BATTLE) == 0) {
         if (sideData->disposal[slot].battle.layers[0].cardId == CARD_ID_JOACHIM_MIZRAHI) {
-        moMoResult = MoMoCheck(side, work);
-        if (moMoResult != -1 && (moMoResult & CARD_SLOT_BATTLE) != 0) {
-            switch (moMoResult & CARD_SLOT_INDEX_MASK) {
-            case 0:
-                CGPMoveDSBATTLEwork(&sideData->battle[2].battle,
-                                    &sideData->disposal[slot].battle);
-                return 1;
-            case 1:
-                CGPMoveDSBATTLEwork(&sideData->battle[3].battle,
-                                    &sideData->disposal[slot].battle);
-                return 1;
-            case 2:
-                CGPMoveDSBATTLEwork(&sideData->battle[0].battle,
-                                    &sideData->battle[2].battle);
-                CGPMoveDSBATTLEwork(&sideData->battle[2].battle,
-                                    &sideData->disposal[slot].battle);
-                return 1;
-            case 3:
-                CGPMoveDSBATTLEwork(&sideData->battle[1].battle,
-                                    &sideData->battle[3].battle);
-                CGPMoveDSBATTLEwork(&sideData->battle[3].battle,
-                                    &sideData->disposal[slot].battle);
-                return 1;
+            moMoResult = MoMoCheck(side, work);
+            if (moMoResult != -1 && (moMoResult & CARD_SLOT_BATTLE) != 0) {
+                switch (moMoResult & CARD_SLOT_INDEX_MASK) {
+                case 0: CGPMoveDSBATTLEwork(&sideData->battle[2].battle, &sideData->disposal[slot].battle); return 1;
+                case 1: CGPMoveDSBATTLEwork(&sideData->battle[3].battle, &sideData->disposal[slot].battle); return 1;
+                case 2:
+                    CGPMoveDSBATTLEwork(&sideData->battle[0].battle, &sideData->battle[2].battle);
+                    CGPMoveDSBATTLEwork(&sideData->battle[2].battle, &sideData->disposal[slot].battle);
+                    return 1;
+                case 3:
+                    CGPMoveDSBATTLEwork(&sideData->battle[1].battle, &sideData->battle[3].battle);
+                    CGPMoveDSBATTLEwork(&sideData->battle[3].battle, &sideData->disposal[slot].battle);
+                    return 1;
+                }
             }
-        }
-        handCount = CardPlayHandCnt(&sideData->hand);
-        for (i = 0; i < handCount; i++) {
-            u16 cardId = (u16) sideData->hand.cards[i];
+            handCount = CardPlayHandCnt(&sideData->hand);
+            for (i = 0; i < handCount; i++) {
+                u16 cardId = (u16)sideData->hand.cards[i];
 
-            if ((u32) (cardId - CARD_ID_RIFLE) < 2U) {
-                return 0;
+                if ((u32)(cardId - CARD_ID_RIFLE) < 2U) {
+                    return 0;
+                }
             }
-        }
-        return CheckNowPower(side, work, slot, sideData->disposal[slot].battle.layers[0].cardId) == 0;
+            return CheckNowPower(side, work, slot, sideData->disposal[slot].battle.layers[0].cardId) == 0;
         }
         return 0;
     }
     battleSlot = slot & CARD_SLOT_INDEX_MASK;
     if (sideData->battle[battleSlot].battle.layers[0].cardId == CARD_ID_JOACHIM_MIZRAHI) {
-    moMoResult = MoMoCheck(side, work);
-    if (moMoResult != -1 && (moMoResult & CARD_SLOT_BATTLE) != 0) {
-        switch (moMoResult & CARD_SLOT_INDEX_MASK) {
-        case 0:
-            if (battleSlot != 2) {
-                CGPMoveDSBATTLEwork(&sideData->battle[2].battle,
-                                    &sideData->battle[battleSlot].battle);
+        moMoResult = MoMoCheck(side, work);
+        if (moMoResult != -1 && (moMoResult & CARD_SLOT_BATTLE) != 0) {
+            switch (moMoResult & CARD_SLOT_INDEX_MASK) {
+            case 0:
+                if (battleSlot != 2) {
+                    CGPMoveDSBATTLEwork(&sideData->battle[2].battle, &sideData->battle[battleSlot].battle);
+                }
+                return 1;
+            case 1:
+                if (battleSlot != 3) {
+                    CGPMoveDSBATTLEwork(&sideData->battle[3].battle, &sideData->battle[battleSlot].battle);
+                }
+                return 1;
             }
-            return 1;
-        case 1:
-            if (battleSlot != 3) {
-                CGPMoveDSBATTLEwork(&sideData->battle[3].battle,
-                                    &sideData->battle[battleSlot].battle);
-            }
-            return 1;
         }
-    }
-    return CheckNowPower(side, work, slot | CARD_SLOT_BATTLE,
-                         sideData->battle[battleSlot].battle.layers[0].cardId) != 0;
+        return CheckNowPower(side, work, slot | CARD_SLOT_BATTLE,
+                             sideData->battle[battleSlot].battle.layers[0].cardId) != 0;
     }
     return 0;
 }
@@ -4791,8 +4675,7 @@ s32 YoakimuMove(s32 side, CardGameWork *work, s32 slot)
  * MoMo move for `slot`. Returns 0 unless Joachim Mizrahi is on the caller's battle
  * board. Otherwise it rearranges the battle slots around him and returns 1.
  */
-s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 MoMoMove(s32 side, CardGameWork *work, s32 slot) {
     s32 attack[CARD_BOARD_SLOTS];
     s32 status[CARD_BOARD_SLOTS];
     CardPlaySide *ownSide;
@@ -4826,10 +4709,9 @@ s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
     }
 
     if ((slot & CARD_SLOT_BATTLE) == 0) {
-        if (CheckNowPower(side, work, idx | CARD_SLOT_BATTLE, ownSide->battle[idx].battle.layers[0].cardId) == 0
-            && (ownSide->disposal[slot].battle.flags & CARD_STACK_FLAG_FROZEN)
-            && CardPlayYamaCnt(ownSide) >= 11
-            && CheckDownKaifukuCommand(side, work) == 0) {
+        if (CheckNowPower(side, work, idx | CARD_SLOT_BATTLE, ownSide->battle[idx].battle.layers[0].cardId) == 0 &&
+            (ownSide->disposal[slot].battle.flags & CARD_STACK_FLAG_FROZEN) && CardPlayYamaCnt(ownSide) >= 11 &&
+            CheckDownKaifukuCommand(side, work) == 0) {
             return 1;
         }
         switch (idx) {
@@ -4841,26 +4723,19 @@ s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
             CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[1].battle);
             CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->battle[slot].battle);
             break;
-        case 2:
-            CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->disposal[slot].battle);
-            break;
-        case 3:
-            CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle);
-            break;
-        default:
-            return 1;
+        case 2: CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->disposal[slot].battle); break;
+        case 3: CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle); break;
+        default: return 1;
         }
         return 1;
     }
 
     slot &= CARD_SLOT_INDEX_MASK;
-    if (CheckNowPower(side, work, idx | CARD_SLOT_BATTLE, ownSide->battle[idx].battle.layers[0].cardId) == 0
-        && GetDeckDataAdjust(side, work, ownSide->battle[slot].battle.layers[0].cardId) != 2
-        && (ownSide->battle[slot].battle.flags & CARD_STACK_FLAG_FROZEN)
-        && CardPlayYamaCnt(ownSide) >= 11) {
+    if (CheckNowPower(side, work, idx | CARD_SLOT_BATTLE, ownSide->battle[idx].battle.layers[0].cardId) == 0 &&
+        GetDeckDataAdjust(side, work, ownSide->battle[slot].battle.layers[0].cardId) != 2 &&
+        (ownSide->battle[slot].battle.flags & CARD_STACK_FLAG_FROZEN) && CardPlayYamaCnt(ownSide) >= 11) {
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (ownSide->disposal[i].battle.layers[0].cardId < 0
-                && CheckDownKaifukuCommand(side, work) == 0) {
+            if (ownSide->disposal[i].battle.layers[0].cardId < 0 && CheckDownKaifukuCommand(side, work) == 0) {
                 CGPMoveDSBATTLEwork(&ownSide->disposal[i].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
@@ -4868,12 +4743,8 @@ s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
     }
 
     switch (idx) {
-    case 0:
-        CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[0].battle);
-        return 1;
-    case 1:
-        CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[1].battle);
-        return 1;
+    case 0: CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[0].battle); return 1;
+    case 1: CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[1].battle); return 1;
     /* Cases 2 and 3 score their swap with TodomeHyouka before moving. */
     case 2:
         if (slot != 0) {
@@ -4886,8 +4757,8 @@ s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
         status[2] = swapHi;
         scoreB = TodomeHyouka(side, work, 1, 0, attack, status);
         if (scoreA < scoreB) {
-            if (ownSide->battle[1].battle.layers[0].cardId < 0
-                || GetDeckDataAdjust(side, work, ownSide->battle[1].battle.layers[0].cardId) < 4) {
+            if (ownSide->battle[1].battle.layers[0].cardId < 0 ||
+                GetDeckDataAdjust(side, work, ownSide->battle[1].battle.layers[0].cardId) < 4) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->battle[0].battle);
                 CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->battle[2].battle);
                 return 1;
@@ -4910,8 +4781,8 @@ s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
         status[2] = swapHi;
         scoreB = TodomeHyouka(side, work, 0, 1, attack, status);
         if (scoreA < scoreB) {
-            if (ownSide->battle[0].battle.layers[0].cardId < 0
-                || GetDeckDataAdjust(side, work, ownSide->battle[0].battle.layers[0].cardId) < 4) {
+            if (ownSide->battle[0].battle.layers[0].cardId < 0 ||
+                GetDeckDataAdjust(side, work, ownSide->battle[0].battle.layers[0].cardId) < 4) {
                 CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->battle[1].battle);
                 CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->battle[3].battle);
                 return 1;
@@ -4923,8 +4794,7 @@ s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
             }
         }
         return 1;
-    default:
-        return 1;
+    default: return 1;
     }
 }
 
@@ -4932,8 +4802,7 @@ s32 MoMoMove(s32 side, CardGameWork *work, s32 slot)
  * Whether one of the side's own disposal or battle slots holds a card whose
  * GetDeckDataAdjust value is 2. Negative card ids are empty slots.
  */
-s32 CheckFriendKabe(s32 side, CardGameWork *work)
-{
+s32 CheckFriendKabe(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide = &work->enemy;
     s32 cardIndex;
 
@@ -4973,8 +4842,7 @@ s32 CheckFriendKabe(s32 side, CardGameWork *work)
  * Whether one of the side's own disposal slots holds a card whose
  * GetDeckDataAdjust value is at least 3. Negative card ids are empty slots.
  */
-s32 CheckFriendSensi(s32 side, CardGameWork *work)
-{
+s32 CheckFriendSensi(s32 side, CardGameWork *work) {
     s32 cardIndex;
     CardPlaySide *ownSide = &work->enemy;
 
@@ -5002,8 +4870,7 @@ s32 CheckFriendSensi(s32 side, CardGameWork *work)
  * goes to disposal slot 0 under the front hand-attack conditions, else to
  * CC_Kara_AttackMove.
  */
-s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *otherSide;
     CardPlaySide *ownSide;
     s32 i;
@@ -5037,30 +4904,26 @@ s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
         if (disposalAttack == 1) {
             if (otherSide->battle[1].battle.layers[0].cardId >= 0) {
                 if (ownSide->battle[0].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&ownSide->battle[0].battle,
-                                        &ownSide->disposal[slot].battle);
+                    CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->disposal[slot].battle);
                     return 1;
                 }
                 powerA = CheckNowPower(side, work, CARD_SLOT_BATTLE, ownSide->battle[0].battle.layers[0].cardId);
                 powerB = CheckNowPower(side, work, slot, ownSide->disposal[slot].battle.layers[0].cardId);
                 if (powerA < powerB && YoakimuMoMoCheck(side, work) == 0) {
-                    CGPMoveDSBATTLEwork(&ownSide->battle[0].battle,
-                                        &ownSide->disposal[slot].battle);
+                    CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->disposal[slot].battle);
                     return 1;
                 }
             }
             if (otherSide->battle[0].battle.layers[0].cardId >= 0) {
                 if (ownSide->battle[1].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&ownSide->battle[1].battle,
-                                        &ownSide->disposal[slot].battle);
+                    CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle);
                     return 1;
                 }
                 powerA = CheckNowPower(side, work, CARD_SLOT_BATTLE | 1, ownSide->battle[1].battle.layers[0].cardId);
                 powerB = CheckNowPower(side, work, slot, ownSide->disposal[slot].battle.layers[0].cardId);
                 if (powerA < powerB) {
                     if (YoakimuMoMoCheck(side, work) == 0) {
-                        CGPMoveDSBATTLEwork(&ownSide->battle[1].battle,
-                                            &ownSide->disposal[slot].battle);
+                        CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle);
                         return 1;
                     }
                 }
@@ -5074,8 +4937,7 @@ s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
 
         for (i = 3; i >= 0; i--) {
             if (ownSide->battle[i].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[i].battle,
-                                    &ownSide->disposal[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[i].battle, &ownSide->disposal[slot].battle);
                 return 1;
             }
             if (CardChkAttackType(work->definitions, &ownSide->battle[i].battle) == CARD_ATTACK_HAND) {
@@ -5087,7 +4949,8 @@ s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
                     }
                 }
                 if (i == 1 && otherSide->battle[0].battle.layers[0].cardId >= 0) {
-                    powerA = CheckNowPower(side, work, CARD_SLOT_BATTLE | 1, ownSide->battle[1].battle.layers[0].cardId);
+                    powerA =
+                        CheckNowPower(side, work, CARD_SLOT_BATTLE | 1, ownSide->battle[1].battle.layers[0].cardId);
                     powerB = CheckNowPower(side, work, slot, ownSide->disposal[slot].battle.layers[0].cardId);
                     if (powerA >= powerB && YoakimuMoMoCheck(side, work) == 0) {
                         continue;
@@ -5096,8 +4959,7 @@ s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
                 if (GetDeckDataAdjust(side, work, ownSide->battle[i].battle.layers[0].cardId) == 4) {
                     continue;
                 }
-                CGPMoveDSBATTLEwork(&ownSide->battle[i].battle,
-                                    &ownSide->disposal[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[i].battle, &ownSide->disposal[slot].battle);
                 return 1;
             }
         }
@@ -5132,8 +4994,7 @@ s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
             if (YoakimuMoMoCheck(side, work) != 0) {
                 continue;
             }
-            CGPMoveDSBATTLEwork(&ownSide->battle[i].battle,
-                                &ownSide->disposal[slot].battle);
+            CGPMoveDSBATTLEwork(&ownSide->battle[i].battle, &ownSide->disposal[slot].battle);
             return 1;
         }
         return 0;
@@ -5145,26 +5006,24 @@ s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (ownSide->disposal[i].battle.layers[0].cardId < 0) {
                     if (CheckDownKaifukuCommand(side, work) == 0) {
-                        CGPMoveDSBATTLEwork(&ownSide->disposal[i].battle,
-                                            &ownSide->battle[slot].battle);
+                        CGPMoveDSBATTLEwork(&ownSide->disposal[i].battle, &ownSide->battle[slot].battle);
                         return 1;
                     }
                 }
             }
         }
     }
-    if ((u32) slot < 2) {
+    if ((u32)slot < 2) {
         attack = CardChkAttackType(work->definitions, &ownSide->battle[slot].battle);
-        if (attack == 1 && otherSide->battle[0].battle.layers[0].cardId < 0
-            && otherSide->battle[1].battle.layers[0].cardId < 0) {
+        if (attack == 1 && otherSide->battle[0].battle.layers[0].cardId < 0 &&
+            otherSide->battle[1].battle.layers[0].cardId < 0) {
             if (CardPlayYamaCnt(ownSide) >= 11) {
                 s32 count = CardPlayYamaCnt(ownSide);
                 if (count > CheckEnemyAttack(side, work)) {
                     friendAttack = BattleAreaCheckFriend(side, work);
                     disposeResult = DisposeAreaCheckFriend(side, work);
                     if (friendAttack == attack && disposeResult == 0) {
-                        CGPMoveDSBATTLEwork(&ownSide->disposal[0].battle,
-                                            &ownSide->battle[slot].battle);
+                        CGPMoveDSBATTLEwork(&ownSide->disposal[0].battle, &ownSide->battle[slot].battle);
                         return 1;
                     }
                 }
@@ -5181,8 +5040,7 @@ s32 CC_Kara_SensiMove(s32 side, CardGameWork *work, s32 slot)
  * first empty one, or the one whose card has the lower life) when the deck
  * data and the battle board allow it. Always returns 1.
  */
-s32 CC_Kara_HaibiKabeMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_HaibiKabeMove(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *ownSide = &work->player;
 
     if (side) {
@@ -5192,12 +5050,10 @@ s32 CC_Kara_HaibiKabeMove(s32 side, CardGameWork *work, s32 slot)
         slot &= CARD_SLOT_INDEX_MASK;
         if (ownSide->battle[3].battle.layers[0].cardId >= 0) {
             if (ownSide->battle[1].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[1].battle,
-                                    &ownSide->disposal[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle);
                 return 1;
             } else if (ownSide->battle[0].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[0].battle,
-                                    &ownSide->disposal[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->disposal[slot].battle);
                 return 1;
             }
             if (YoakimuMoMoCheck(side, work) != 0) {
@@ -5205,21 +5061,18 @@ s32 CC_Kara_HaibiKabeMove(s32 side, CardGameWork *work, s32 slot)
             }
             if (GetDeckDataAdjust(side, work, ownSide->battle[1].battle.layers[0].cardId) == 2 &&
                 ownSide->battle[1].battle.layers[0].life < ownSide->disposal[slot].battle.layers[0].life) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[1].battle,
-                                    &ownSide->disposal[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle);
                 return 1;
             }
             return 1;
         } else {
             if (ownSide->battle[2].battle.layers[0].cardId >= 0) {
                 if (ownSide->battle[0].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&ownSide->battle[0].battle,
-                                        &ownSide->disposal[slot].battle);
+                    CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->disposal[slot].battle);
                     return 1;
                 }
                 if (ownSide->battle[1].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&ownSide->battle[1].battle,
-                                        &ownSide->disposal[slot].battle);
+                    CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle);
                     return 1;
                 }
                 if (YoakimuMoMoCheck(side, work) != 0) {
@@ -5227,8 +5080,7 @@ s32 CC_Kara_HaibiKabeMove(s32 side, CardGameWork *work, s32 slot)
                 }
                 if (GetDeckDataAdjust(side, work, ownSide->battle[0].battle.layers[0].cardId) == 2) {
                     if (ownSide->battle[0].battle.layers[0].life < ownSide->disposal[slot].battle.layers[0].life) {
-                        CGPMoveDSBATTLEwork(&ownSide->battle[0].battle,
-                                            &ownSide->disposal[slot].battle);
+                        CGPMoveDSBATTLEwork(&ownSide->battle[0].battle, &ownSide->disposal[slot].battle);
                         return 1;
                     }
                 }
@@ -5236,8 +5088,7 @@ s32 CC_Kara_HaibiKabeMove(s32 side, CardGameWork *work, s32 slot)
                     return 1;
                 }
                 if (ownSide->battle[1].battle.layers[0].life < ownSide->disposal[slot].battle.layers[0].life) {
-                    CGPMoveDSBATTLEwork(&ownSide->battle[1].battle,
-                                        &ownSide->disposal[slot].battle);
+                    CGPMoveDSBATTLEwork(&ownSide->battle[1].battle, &ownSide->disposal[slot].battle);
                     return 1;
                 }
             }
@@ -5251,8 +5102,7 @@ s32 CC_Kara_HaibiKabeMove(s32 side, CardGameWork *work, s32 slot)
  * the empty or weaker neighbouring battle slot, chosen from the deck data,
  * life and attack type of the cards around it. Returns 1 when a card moved.
  */
-s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *own;
     s32 count2;
     s32 count3;
@@ -5288,15 +5138,13 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
     case 0:
         if (count2 < count3) {
             if (own->battle[1].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&own->battle[1].battle,
-                                    &own->battle[0].battle);
+                CGPMoveDSBATTLEwork(&own->battle[1].battle, &own->battle[0].battle);
                 return 1;
             }
             if (GetDeckDataAdjust(side, work, own->battle[1].battle.layers[0].cardId) == 2 &&
                 own->battle[0].battle.layers[0].life > own->battle[1].battle.layers[0].life &&
                 YoakimuMoMoCheck(side, work) == 0) {
-                CGPMoveDSBATTLEwork(&own->battle[1].battle,
-                                    &own->battle[0].battle);
+                CGPMoveDSBATTLEwork(&own->battle[1].battle, &own->battle[0].battle);
                 return 1;
             }
         }
@@ -5305,8 +5153,7 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
             attackType2 = CardChkAttackType(work->definitions, &own->battle[2].battle);
             attackType0 = CardChkAttackType(work->definitions, &own->battle[0].battle);
             if (attackType0 != 1 && attackType2 == 1) {
-                CGPMoveDSBATTLEwork(&own->battle[2].battle,
-                                    &own->battle[0].battle);
+                CGPMoveDSBATTLEwork(&own->battle[2].battle, &own->battle[0].battle);
                 return 1;
             }
         }
@@ -5317,10 +5164,8 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
             break;
         }
         if (own->battle[2].battle.layers[0].cardId < 0) {
-            if (own->battle[1].battle.layers[0].cardId >= 0 &&
-                own->battle[3].battle.layers[0].cardId >= 0) {
-                CGPMoveDSBATTLEwork(&own->battle[2].battle,
-                                    &own->battle[0].battle);
+            if (own->battle[1].battle.layers[0].cardId >= 0 && own->battle[3].battle.layers[0].cardId >= 0) {
+                CGPMoveDSBATTLEwork(&own->battle[2].battle, &own->battle[0].battle);
                 return 1;
             }
         }
@@ -5328,15 +5173,13 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
     case 1:
         if (count3 < count2) {
             if (own->battle[0].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&own->battle[0].battle,
-                                    &own->battle[1].battle);
+                CGPMoveDSBATTLEwork(&own->battle[0].battle, &own->battle[1].battle);
                 return 1;
             }
             if (GetDeckDataAdjust(side, work, own->battle[0].battle.layers[0].cardId) == 2 &&
                 own->battle[1].battle.layers[0].life > own->battle[0].battle.layers[0].life &&
                 YoakimuMoMoCheck(side, work) == 0) {
-                CGPMoveDSBATTLEwork(&own->battle[0].battle,
-                                    slotStack);
+                CGPMoveDSBATTLEwork(&own->battle[0].battle, slotStack);
                 return 1;
             }
         }
@@ -5345,8 +5188,7 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
             attackType3 = CardChkAttackType(work->definitions, &own->battle[3].battle);
             attackType1 = CardChkAttackType(work->definitions, &own->battle[1].battle);
             if (attackType1 != 1 && attackType3 == 1) {
-                CGPMoveDSBATTLEwork(&own->battle[2].battle,
-                                    &own->battle[0].battle);
+                CGPMoveDSBATTLEwork(&own->battle[2].battle, &own->battle[0].battle);
                 return 1;
             }
         }
@@ -5356,11 +5198,9 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
         if (CheckFriendSensi(side, work) != 0) {
             break;
         }
-        if (own->battle[3].battle.layers[0].cardId < 0 &&
-            own->battle[0].battle.layers[0].cardId >= 0 &&
+        if (own->battle[3].battle.layers[0].cardId < 0 && own->battle[0].battle.layers[0].cardId >= 0 &&
             own->battle[2].battle.layers[0].cardId >= 0) {
-            CGPMoveDSBATTLEwork(&own->battle[3].battle,
-                                &own->battle[1].battle);
+            CGPMoveDSBATTLEwork(&own->battle[3].battle, &own->battle[1].battle);
             return 1;
         }
         break;
@@ -5368,13 +5208,11 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
     case 3:
         if (dispFriend > 0 && CheckFriendSensi(side, work) == 1) {
             if (own->battle[0].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&own->battle[0].battle,
-                                    &own->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&own->battle[0].battle, &own->battle[slot].battle);
                 return 1;
             }
             if (own->battle[1].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&own->battle[1].battle,
-                                    &own->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&own->battle[1].battle, &own->battle[slot].battle);
                 return 1;
             }
         }
@@ -5383,8 +5221,7 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
             own->battle[0].battle.layers[0].life < own->battle[slot].battle.layers[0].life) {
             if (CardChkAttackType(work->definitions, &own->battle[0].battle) != CARD_ATTACK_HAND &&
                 YoakimuMoMoCheck(side, work) == 0) {
-                CGPMoveDSBATTLEwork(&own->battle[0].battle,
-                                    &own->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&own->battle[0].battle, &own->battle[slot].battle);
                 return 1;
             }
         }
@@ -5393,21 +5230,16 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
             own->battle[1].battle.layers[0].life < own->battle[slot].battle.layers[0].life) {
             if (CardChkAttackType(work->definitions, &own->battle[1].battle) != CARD_ATTACK_HAND &&
                 YoakimuMoMoCheck(side, work) == 0) {
-                CGPMoveDSBATTLEwork(&own->battle[1].battle,
-                                    &own->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&own->battle[1].battle, &own->battle[slot].battle);
                 return 1;
             }
         }
-        if (slot == 3 && own->battle[0].battle.layers[0].cardId < 0 &&
-            own->battle[2].battle.layers[0].cardId >= 0) {
-            CGPMoveDSBATTLEwork(&own->battle[0].battle,
-                                &own->battle[3].battle);
+        if (slot == 3 && own->battle[0].battle.layers[0].cardId < 0 && own->battle[2].battle.layers[0].cardId >= 0) {
+            CGPMoveDSBATTLEwork(&own->battle[0].battle, &own->battle[3].battle);
             return 1;
         }
-        if (slot == 2 && own->battle[1].battle.layers[0].cardId < 0 &&
-            own->battle[3].battle.layers[0].cardId >= 0) {
-            CGPMoveDSBATTLEwork(&own->battle[1].battle,
-                                &own->battle[2].battle);
+        if (slot == 2 && own->battle[1].battle.layers[0].cardId < 0 && own->battle[3].battle.layers[0].cardId >= 0) {
+            CGPMoveDSBATTLEwork(&own->battle[1].battle, &own->battle[2].battle);
             return 1;
         }
         break;
@@ -5419,8 +5251,7 @@ s32 CC_Kara_KabeMove(s32 side, CardGameWork *work, s32 slot)
  * card whose life the enemy's attack (CheckEnemy12Attack) reaches moves to an
  * empty disposal slot (battle slot, single friend) or runs CC_Kara_MoveFase_Type4
  * (disposal slot). A slot with bits 0xF0000 set names a battle slot. */
-s32 EscapeMove(s32 side, CardGameWork *work, s32 slot)
-{
+s32 EscapeMove(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *sideData = &work->player;
     s32 disposeFriends;
     s32 battleFriends;
@@ -5470,8 +5301,7 @@ s32 EscapeMove(s32 side, CardGameWork *work, s32 slot)
                 if (enemyAttack >= sideData->battle[slot].battle.layers[0].life) {
                     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                         if (sideData->disposal[i].battle.layers[0].cardId < 0) {
-                            CGPMoveDSBATTLEwork(&sideData->disposal[i].battle,
-                                                &sideData->battle[slot].battle);
+                            CGPMoveDSBATTLEwork(&sideData->disposal[i].battle, &sideData->battle[slot].battle);
                             return 1;
                         }
                     }
@@ -5490,8 +5320,7 @@ s32 EscapeMove(s32 side, CardGameWork *work, s32 slot)
  * battle slot, otherwise a disposal slot. The card's id selects which hand
  * card is looked for; 3, 2 or -1 is returned.
  */
-s32 LvUpCheck(s32 side, CardGameWork *work, s32 slot)
-{
+s32 LvUpCheck(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *sideData = &work->player;
     s32 handCount;
     s32 i;
@@ -5599,8 +5428,7 @@ s32 LvUpCheck(s32 side, CardGameWork *work, s32 slot)
  * generation check that rejects the card passes the slot to
  * CC_Kara_MoveFase_Type2. Returns 1 when a battle slot moved to disposal.
  */
-s32 CC_Kara_MoveFase_Type0(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_MoveFase_Type0(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *sideData = &work->player;
     s32 attackType;
     s32 i;
@@ -5612,8 +5440,7 @@ s32 CC_Kara_MoveFase_Type0(s32 side, CardGameWork *work, s32 slot)
         return CC_Kara_MoveFase_Type2(side, work, slot);
     }
     CardPlayHandCnt(&sideData->hand);
-    if (CardPlayYamaCnt(sideData) < 10 ||
-        CardPlayYamaCnt(sideData) < CheckEnemyAttack(side, work)) {
+    if (CardPlayYamaCnt(sideData) < 10 || CardPlayYamaCnt(sideData) < CheckEnemyAttack(side, work)) {
         return CC_Kara_MoveFase_Type2(side, work, slot);
     }
     if (CheckGeneration(side, work) != 0) {
@@ -5636,8 +5463,7 @@ s32 CC_Kara_MoveFase_Type0(s32 side, CardGameWork *work, s32 slot)
         if (CheckGeneration(side, work) == 0) {
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (sideData->disposal[i].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&sideData->disposal[i].battle,
-                                        &sideData->battle[slot].battle);
+                    CGPMoveDSBATTLEwork(&sideData->disposal[i].battle, &sideData->battle[slot].battle);
                     return 1;
                 }
             }
@@ -5651,8 +5477,7 @@ s32 CC_Kara_MoveFase_Type0(s32 side, CardGameWork *work, s32 slot)
  * so does a generation check or a non-hand attack on a short draw pile (Type2 for
  * a hand attack). A battle slot with no generation moves to an empty disposal slot.
  */
-s32 CC_Kara_MoveFase_Type1(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_MoveFase_Type1(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *ownSide = &work->player;
     s32 attackType;
     s32 slotIndex;
@@ -5664,14 +5489,11 @@ s32 CC_Kara_MoveFase_Type1(s32 side, CardGameWork *work, s32 slot)
         return CC_Kara_MoveFase_Type3(side, work, slot);
     }
     CardPlayHandCnt(&ownSide->hand);
-    if (CardPlayYamaCnt(ownSide) < 10 ||
-        CardPlayYamaCnt(ownSide) < CheckEnemyAttack(side, work)) {
+    if (CardPlayYamaCnt(ownSide) < 10 || CardPlayYamaCnt(ownSide) < CheckEnemyAttack(side, work)) {
         if ((slot & CARD_SLOT_BATTLE) == 0) {
-            attackType = CardChkAttackType(work->definitions,
-                                           &ownSide->disposal[slot].battle);
+            attackType = CardChkAttackType(work->definitions, &ownSide->disposal[slot].battle);
         } else {
-            attackType = CardChkAttackType(work->definitions,
-                                           &ownSide->battle[slot & CARD_SLOT_INDEX_MASK].battle);
+            attackType = CardChkAttackType(work->definitions, &ownSide->battle[slot & CARD_SLOT_INDEX_MASK].battle);
         }
         if (attackType != CARD_ATTACK_HAND) {
             return CC_Kara_MoveFase_Type3(side, work, slot);
@@ -5686,8 +5508,7 @@ s32 CC_Kara_MoveFase_Type1(s32 side, CardGameWork *work, s32 slot)
         if (CheckGeneration(side, work) == 0) {
             for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
                 if (ownSide->disposal[slotIndex].battle.layers[0].cardId < 0) {
-                    CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle,
-                                        &ownSide->battle[slot].battle);
+                    CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle, &ownSide->battle[slot].battle);
                     return 1;
                 }
             }
@@ -5700,8 +5521,7 @@ s32 CC_Kara_MoveFase_Type1(s32 side, CardGameWork *work, s32 slot)
  * Move decision for one slot of the caller's board. `slot` is a disposal slot
  * index, or a battle slot index tagged with 0xF0000.
  */
-s32 CC_Kara_MoveFase_Type2(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_MoveFase_Type2(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *own;
     CardPlaySide *other;
     u16 index;
@@ -5811,13 +5631,11 @@ s32 CC_Kara_MoveFase_Type2(s32 side, CardGameWork *work, s32 slot)
             return 1;
         }
     } while (0);
-    if (other->battle[0].battle.layers[0].cardId >= 0 &&
-        own->battle[1].battle.layers[0].cardId < 0) {
+    if (other->battle[0].battle.layers[0].cardId >= 0 && own->battle[1].battle.layers[0].cardId < 0) {
         CGPMoveDSBATTLEwork(&own->battle[1].battle, &own->disposal[slot].battle);
         return 1;
     }
-    if (other->battle[1].battle.layers[0].cardId >= 0 &&
-        own->battle[0].battle.layers[0].cardId < 0) {
+    if (other->battle[1].battle.layers[0].cardId >= 0 && own->battle[0].battle.layers[0].cardId < 0) {
         CGPMoveDSBATTLEwork(&own->battle[0].battle, &own->disposal[slot].battle);
         return 1;
     }
@@ -5838,8 +5656,7 @@ tagged:
         CC_Kara_AttackMove(side, work, slot);
         return 1;
     }
-    if ((u32) slot < 2 && own->battle[0].battle.layers[0].cardId >= 0 &&
-        own->battle[1].battle.layers[0].cardId >= 0) {
+    if ((u32)slot < 2 && own->battle[0].battle.layers[0].cardId >= 0 && own->battle[1].battle.layers[0].cardId >= 0) {
         for (m = 0; m < CARD_BOARD_SLOTS; m++) {
             if (own->disposal[m].battle.layers[0].cardId >= 0 &&
                 GetDeckDataAdjust(side, work, own->disposal[m].battle.layers[0].cardId) == 2 &&
@@ -5849,8 +5666,7 @@ tagged:
             }
         }
     }
-    if ((other->battle[0].battle.layers[0].cardId >= 0 ||
-         other->battle[1].battle.layers[0].cardId >= 0) &&
+    if ((other->battle[0].battle.layers[0].cardId >= 0 || other->battle[1].battle.layers[0].cardId >= 0) &&
         YoakimuMoMoCheck(side, work) == 0) {
         CC_Kara_FrontTodomeMove(side, work, slot);
         return 1;
@@ -5864,8 +5680,7 @@ tagged:
  * A short draw pile checks the attack type for a Haibi-kabe or kabe move, else
  * EscapeMove runs. The Sensi move ends it.
  */
-s32 CC_Kara_MoveFase_Type3(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_MoveFase_Type3(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *ownSide;
     s32 cardId;
 
@@ -5890,16 +5705,13 @@ s32 CC_Kara_MoveFase_Type3(s32 side, CardGameWork *work, s32 slot)
             }
         }
     }
-    if (CardPlayYamaCnt(ownSide) < 10 ||
-        CardPlayYamaCnt(ownSide) < CheckEnemyAttack(side, work)) {
+    if (CardPlayYamaCnt(ownSide) < 10 || CardPlayYamaCnt(ownSide) < CheckEnemyAttack(side, work)) {
         s32 attackType;
 
         if ((slot & CARD_SLOT_BATTLE) == 0) {
-            attackType = CardChkAttackType(work->definitions,
-                                           &ownSide->disposal[slot].battle);
+            attackType = CardChkAttackType(work->definitions, &ownSide->disposal[slot].battle);
         } else {
-            attackType = CardChkAttackType(work->definitions,
-                                           &ownSide->battle[slot & CARD_SLOT_INDEX_MASK].battle);
+            attackType = CardChkAttackType(work->definitions, &ownSide->battle[slot & CARD_SLOT_INDEX_MASK].battle);
         }
         if (attackType == CARD_ATTACK_HAND) {
             if ((slot & CARD_SLOT_BATTLE) == 0) {
@@ -5920,8 +5732,7 @@ s32 CC_Kara_MoveFase_Type3(s32 side, CardGameWork *work, s32 slot)
  * or 3. A battle slot moves to an empty disposal slot, and BackAttackMove runs
  * when battle slots 0 and 1 are occupied.
  */
-s32 CC_Kara_MoveFase_Type4(s32 side, CardGameWork *work, s32 slot)
-{
+s32 CC_Kara_MoveFase_Type4(s32 side, CardGameWork *work, s32 slot) {
     CardPlaySide *ownSide = &work->player;
     s32 cardId2;
     s32 cardId3;
@@ -5943,16 +5754,14 @@ s32 CC_Kara_MoveFase_Type4(s32 side, CardGameWork *work, s32 slot)
         if (ownSide->battle[0].battle.layers[0].cardId >= 0) {
             cardId2 = ownSide->battle[2].battle.layers[0].cardId;
             if (cardId2 < 0 || GetDeckData(side, work, cardId2) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle,
-                                    &ownSide->disposal[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[2].battle, &ownSide->disposal[slot].battle);
                 return 1;
             }
         }
         if (ownSide->battle[1].battle.layers[0].cardId >= 0) {
             cardId3 = ownSide->battle[3].battle.layers[0].cardId;
             if (cardId3 < 0 || GetDeckData(side, work, cardId3) < 4) {
-                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle,
-                                    &ownSide->disposal[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[3].battle, &ownSide->disposal[slot].battle);
                 return 1;
             }
         }
@@ -5962,30 +5771,26 @@ s32 CC_Kara_MoveFase_Type4(s32 side, CardGameWork *work, s32 slot)
     if (slot < 2U) {
         for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
             if (ownSide->disposal[slotIndex].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle,
-                                    &ownSide->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
         }
     } else if (slot == 2 && ownSide->battle[0].battle.layers[0].cardId < 0) {
         for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
             if (ownSide->disposal[slotIndex].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle,
-                                    &ownSide->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
         }
     } else if (slot == 3 && ownSide->battle[1].battle.layers[0].cardId < 0) {
         for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
             if (ownSide->disposal[slotIndex].battle.layers[0].cardId < 0) {
-                CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle,
-                                    &ownSide->battle[slot].battle);
+                CGPMoveDSBATTLEwork(&ownSide->disposal[slotIndex].battle, &ownSide->battle[slot].battle);
                 return 1;
             }
         }
     }
-    if (ownSide->battle[0].battle.layers[0].cardId >= 0 &&
-        ownSide->battle[1].battle.layers[0].cardId >= 0) {
+    if (ownSide->battle[0].battle.layers[0].cardId >= 0 && ownSide->battle[1].battle.layers[0].cardId >= 0) {
         CC_Kara_BackAttackMove(side, work, slot);
         return 1;
     }
@@ -5998,8 +5803,7 @@ s32 CC_Kara_MoveFase_Type4(s32 side, CardGameWork *work, s32 slot)
  * draw pile has eleven or more, and its layer power is below 2 with Eyeglasses,
  * Missile Pod or Beam as the second card.
  */
-s32 CC_Kara_MoveFase_2(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_MoveFase_2(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     s32 otherBattle;
     s32 otherDisposal;
@@ -6015,8 +5819,8 @@ s32 CC_Kara_MoveFase_2(s32 side, CardGameWork *work)
     otherDisposal = DisposeAreaCheckEnemy(side, work);
 
     for (; i < CARD_BOARD_SLOTS; i++) {
-        s32 slotOffset = i * (s32) sizeof(CardBoardSlot) + 2176;
-        CardBoardSlot *slot = (CardBoardSlot *) ((u8 *) ownSide + slotOffset);
+        s32 slotOffset = i * (s32)sizeof(CardBoardSlot) + 2176;
+        CardBoardSlot *slot = (CardBoardSlot *)((u8 *)ownSide + slotOffset);
 
         if (slot->battle.layers[0].cardId >= 0) {
             if (otherBattle < 2 && CardPlayYamaCnt(ownSide) >= 11) {
@@ -6040,21 +5844,11 @@ s32 CC_Kara_MoveFase_2(s32 side, CardGameWork *work)
                 u32 deckKind = GetDeckData(side, work, ownSide->disposal[i].battle.layers[0].cardId);
 
                 switch (deckKind) {
-                case 0:
-                    CC_Kara_MoveFase_Type0(side, work, i);
-                    break;
-                case 1:
-                    CC_Kara_MoveFase_Type1(side, work, i);
-                    break;
-                case 2:
-                    CC_Kara_MoveFase_Type2(side, work, i);
-                    break;
-                case 3:
-                    CC_Kara_MoveFase_Type3(side, work, i);
-                    break;
-                case 4:
-                    CC_Kara_MoveFase_Type4(side, work, i);
-                    break;
+                case 0: CC_Kara_MoveFase_Type0(side, work, i); break;
+                case 1: CC_Kara_MoveFase_Type1(side, work, i); break;
+                case 2: CC_Kara_MoveFase_Type2(side, work, i); break;
+                case 3: CC_Kara_MoveFase_Type3(side, work, i); break;
+                case 4: CC_Kara_MoveFase_Type4(side, work, i); break;
                 }
             }
         }
@@ -6062,8 +5856,8 @@ s32 CC_Kara_MoveFase_2(s32 side, CardGameWork *work)
 
     /* Battle slots under the same conditions move into each empty disposal slot. */
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-        s32 slotOffset = i * (s32) sizeof(CardBoardSlot) + 400;
-        CardBoardSlot *slot = (CardBoardSlot *) ((u8 *) ownSide + slotOffset);
+        s32 slotOffset = i * (s32)sizeof(CardBoardSlot) + 400;
+        CardBoardSlot *slot = (CardBoardSlot *)((u8 *)ownSide + slotOffset);
 
         if (slot->battle.layers[0].cardId >= 0) {
             if (otherBattle + otherDisposal == 0) {
@@ -6075,32 +5869,22 @@ s32 CC_Kara_MoveFase_2(s32 side, CardGameWork *work)
                     s32 layer1Id = ownSide->battle[i].battle.layers[1].cardId;
 
                     if (CardLayerPower(&slot->battle) < 2 &&
-                        (layer1Id == CARD_ID_EYEGLASSES || layer1Id == CARD_ID_MISSILE_POD || layer1Id == CARD_ID_BEAM)) {
+                        (layer1Id == CARD_ID_EYEGLASSES || layer1Id == CARD_ID_MISSILE_POD ||
+                         layer1Id == CARD_ID_BEAM)) {
                         for (k = 0; k < CARD_BOARD_SLOTS; k++) {
                             if (ownSide->disposal[k].battle.layers[0].cardId < 0) {
-                                CGPMoveDSBATTLEwork(&ownSide->disposal[k].battle,
-                                                    &ownSide->battle[i].battle);
+                                CGPMoveDSBATTLEwork(&ownSide->disposal[k].battle, &ownSide->battle[i].battle);
                             }
                         }
                     }
                 }
                 deckKind = GetDeckData(side, work, ownSide->battle[i].battle.layers[0].cardId);
                 switch (deckKind) {
-                case 0:
-                    CC_Kara_MoveFase_Type0(side, work, i | CARD_SLOT_BATTLE);
-                    break;
-                case 1:
-                    CC_Kara_MoveFase_Type1(side, work, i | CARD_SLOT_BATTLE);
-                    break;
-                case 2:
-                    CC_Kara_MoveFase_Type2(side, work, i | CARD_SLOT_BATTLE);
-                    break;
-                case 3:
-                    CC_Kara_MoveFase_Type3(side, work, i | CARD_SLOT_BATTLE);
-                    break;
-                case 4:
-                    CC_Kara_MoveFase_Type4(side, work, i | CARD_SLOT_BATTLE);
-                    break;
+                case 0: CC_Kara_MoveFase_Type0(side, work, i | CARD_SLOT_BATTLE); break;
+                case 1: CC_Kara_MoveFase_Type1(side, work, i | CARD_SLOT_BATTLE); break;
+                case 2: CC_Kara_MoveFase_Type2(side, work, i | CARD_SLOT_BATTLE); break;
+                case 3: CC_Kara_MoveFase_Type3(side, work, i | CARD_SLOT_BATTLE); break;
+                case 4: CC_Kara_MoveFase_Type4(side, work, i | CARD_SLOT_BATTLE); break;
                 }
             }
         }
@@ -6113,8 +5897,7 @@ s32 CC_Kara_MoveFase_2(s32 side, CardGameWork *work)
  * occupied, unfrozen disposal stack moves into a free battle slot: slot 0 or 1
  * for a hand attack, otherwise the first free one of slots 2, 3, 0 and 1.
  */
-s32 CC_Kara_MoveFase_1(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_MoveFase_1(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *otherSide;
     s32 slotIndex;
@@ -6142,7 +5925,8 @@ s32 CC_Kara_MoveFase_1(s32 side, CardGameWork *work)
     }
 
     for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
-        if (ownSide->disposal[slotIndex].battle.layers[0].cardId >= 0 && !(ownSide->disposal[slotIndex].battle.flags & CARD_STACK_FLAG_FROZEN)) {
+        if (ownSide->disposal[slotIndex].battle.layers[0].cardId >= 0 &&
+            !(ownSide->disposal[slotIndex].battle.flags & CARD_STACK_FLAG_FROZEN)) {
             if (CardChkAttackType(work->definitions, &ownSide->disposal[slotIndex].battle) == CARD_ATTACK_HAND) {
                 if (ownSide->battle[0].battle.layers[0].cardId < 0) {
                     if (ownSide->battle[1].battle.layers[0].cardId < 0 &&
@@ -6180,8 +5964,7 @@ s32 CC_Kara_MoveFase_1(s32 side, CardGameWork *work)
  * Virgil. Resets the play413 and playteppeki flags, moves cards to set up the
  * combo, and returns 1 when a combo is set up, 0 otherwise.
  */
-s32 CheckComboMove(s32 side, CardGameWork *work)
-{
+s32 CheckComboMove(s32 side, CardGameWork *work) {
     CardPlaySide *own;
     CardPlaySide *other;
     s32 handCount;
@@ -6232,19 +6015,19 @@ s32 CheckComboMove(s32 side, CardGameWork *work)
             BattleAreaCheckEnemy(side, work) > 0) {
             for (k = 0; k < CARD_BOARD_SLOTS; k++) {
                 cardId = own->battle[k].battle.layers[0].cardId;
-                if (cardId >= 0 && (definitions[cardId].flags == CARD_ATTR_GNOSIS || definitions[cardId].flags == CARD_ATTR_MECH)) {
+                if (cardId >= 0 &&
+                    (definitions[cardId].flags == CARD_ATTR_GNOSIS || definitions[cardId].flags == CARD_ATTR_MECH)) {
                     for (m = 0; m < CARD_BOARD_SLOTS; m++) {
                         dispId = own->disposal[m].battle.layers[0].cardId;
                         if (dispId < 0) {
-                            CGPMoveDSBATTLEwork(&own->disposal[m].battle,
-                                                &own->battle[k].battle);
+                            CGPMoveDSBATTLEwork(&own->disposal[m].battle, &own->battle[k].battle);
                             break;
                         }
-                        if (definitions[dispId].flags == CARD_ATTR_GNOSIS || definitions[dispId].flags == CARD_ATTR_MECH) {
+                        if (definitions[dispId].flags == CARD_ATTR_GNOSIS ||
+                            definitions[dispId].flags == CARD_ATTR_MECH) {
                             continue;
                         }
-                        CGPMoveDSBATTLEwork(&own->disposal[m].battle,
-                                            &own->battle[k].battle);
+                        CGPMoveDSBATTLEwork(&own->disposal[m].battle, &own->battle[k].battle);
                         break;
                     }
                 }
@@ -6262,14 +6045,14 @@ s32 CheckComboMove(s32 side, CardGameWork *work)
     virgilOnBoard = 0;
     for (i = 0; i < handCount; i++) {
         if (ownYamaCount >= 2) {
-                if (own->hand.cards[i] == CARD_ID_ARTICLE_4_13 && CheckCommandPlay(side, work, CARD_ID_ARTICLE_4_13) == 1) {
-                    pick = 1;
-                }
-                if (own->hand.cards[i] == CARD_ID_ARMISTICE && CGPDispoSub0(side, work, i) == 0) {
-                    pick2 = 1;
-                }
+            if (own->hand.cards[i] == CARD_ID_ARTICLE_4_13 && CheckCommandPlay(side, work, CARD_ID_ARTICLE_4_13) == 1) {
+                pick = 1;
+            }
+            if (own->hand.cards[i] == CARD_ID_ARMISTICE && CGPDispoSub0(side, work, i) == 0) {
+                pick2 = 1;
             }
         }
+    }
 
     /* Article 4-13 with Armistice: Realian disposal stacks move into battle slots. */
     if (pick == 1 && pick2 == 1) {
@@ -6279,14 +6062,12 @@ s32 CheckComboMove(s32 side, CardGameWork *work)
             if (cardId >= 0 && definitions[cardId].flags == CARD_ATTR_REALIAN) {
                 for (m = 0; m < CARD_BOARD_SLOTS; m++) {
                     if (own->battle[m].battle.layers[0].cardId < 0) {
-                        CGPMoveDSBATTLEwork(&own->battle[m].battle,
-                                            &own->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&own->battle[m].battle, &own->disposal[i].battle);
                         n++;
                         break;
                     }
                     if (definitions[own->battle[m].battle.layers[0].cardId].flags != CARD_ATTR_REALIAN) {
-                        CGPMoveDSBATTLEwork(&own->battle[m].battle,
-                                            &own->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&own->battle[m].battle, &own->disposal[i].battle);
                         n++;
                         break;
                     }
@@ -6322,13 +6103,11 @@ s32 CheckComboMove(s32 side, CardGameWork *work)
             if (cardId >= 0 && definitions[cardId].flags == CARD_ATTR_REALIAN) {
                 for (m = 0; m < CARD_BOARD_SLOTS; m++) {
                     if (own->battle[m].battle.layers[0].cardId < 0) {
-                        CGPMoveDSBATTLEwork(&own->battle[m].battle,
-                                            &own->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&own->battle[m].battle, &own->disposal[i].battle);
                         break;
                     }
                     if (definitions[own->battle[m].battle.layers[0].cardId].flags != CARD_ATTR_REALIAN) {
-                        CGPMoveDSBATTLEwork(&own->battle[m].battle,
-                                            &own->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&own->battle[m].battle, &own->disposal[i].battle);
                         break;
                     }
                 }
@@ -6340,18 +6119,15 @@ s32 CheckComboMove(s32 side, CardGameWork *work)
                 for (m = 0; m < CARD_BOARD_SLOTS; m++) {
                     cardId = own->battle[m].battle.layers[0].cardId;
                     if (cardId < 0) {
-                        CGPMoveDSBATTLEwork(&own->battle[m].battle,
-                                            &own->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&own->battle[m].battle, &own->disposal[i].battle);
                         break;
                     }
                     if (definitions[cardId].flags != CARD_ATTR_REALIAN) {
-                        CGPMoveDSBATTLEwork(&own->battle[m].battle,
-                                            &own->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&own->battle[m].battle, &own->disposal[i].battle);
                         break;
                     }
                     if (m == 3) {
-                        CGPMoveDSBATTLEwork(&own->battle[3].battle,
-                                            &own->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&own->battle[3].battle, &own->disposal[i].battle);
                         break;
                     }
                 }
@@ -6385,8 +6161,7 @@ s32 CheckComboMove(s32 side, CardGameWork *work)
  * successful Guno, REAL or Gainan check ends the move with 0. Otherwise
  * CC_Kara_MoveFase_2 runs ten times.
  */
-s32 CC_Kara_MoveFase(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_MoveFase(s32 side, CardGameWork *work) {
     CardPlaySide *player;
     CardPlaySide *enemy;
     CardPlaySide *ownSide;
@@ -6420,8 +6195,7 @@ s32 CC_Kara_MoveFase(s32 side, CardGameWork *work)
                 }
                 for (k = 0; k < CARD_BOARD_SLOTS; k++) {
                     if (ownSide->battle[k].battle.layers[0].cardId < 0) {
-                        CGPMoveDSBATTLEwork(&ownSide->battle[k].battle,
-                                            &ownSide->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&ownSide->battle[k].battle, &ownSide->disposal[i].battle);
                         break;
                     }
                 }
@@ -6429,15 +6203,15 @@ s32 CC_Kara_MoveFase(s32 side, CardGameWork *work)
             return 0;
         }
     }
-    if (CardPlayCntOpe(player, CARD_ID_COMPULSORY_SORTIE) != 0 || CardPlayCntOpe(enemy, CARD_ID_COMPULSORY_SORTIE) != 0) {
+    if (CardPlayCntOpe(player, CARD_ID_COMPULSORY_SORTIE) != 0 ||
+        CardPlayCntOpe(enemy, CARD_ID_COMPULSORY_SORTIE) != 0) {
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
             s32 k;
 
             if (ownSide->disposal[i].battle.layers[0].cardId >= 0) {
                 for (k = 0; k < CARD_BOARD_SLOTS; k++) {
                     if (ownSide->battle[k].battle.layers[0].cardId < 0) {
-                        CGPMoveDSBATTLEwork(&ownSide->battle[k].battle,
-                                            &ownSide->disposal[i].battle);
+                        CGPMoveDSBATTLEwork(&ownSide->battle[k].battle, &ownSide->disposal[i].battle);
                         break;
                     }
                 }
@@ -6454,8 +6228,7 @@ s32 CC_Kara_MoveFase(s32 side, CardGameWork *work)
                     (work->definitions[ownSide->disposal[i].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
                     for (k = 0; k < CARD_BOARD_SLOTS; k++) {
                         if (ownSide->battle[k].battle.layers[0].cardId < 0) {
-                            CGPMoveDSBATTLEwork(&ownSide->battle[k].battle,
-                                                &ownSide->disposal[i].battle);
+                            CGPMoveDSBATTLEwork(&ownSide->battle[k].battle, &ownSide->disposal[i].battle);
                             break;
                         }
                     }
@@ -6485,8 +6258,7 @@ s32 CC_Kara_MoveFase(s32 side, CardGameWork *work)
                     if (ownSide->disposal[j].battle.layers[0].cardId >= 0) {
                         for (k = 0; k < CARD_BOARD_SLOTS; k++) {
                             if (ownSide->battle[k].battle.layers[0].cardId < 0) {
-                                CGPMoveDSBATTLEwork(&ownSide->battle[k].battle,
-                                                    &ownSide->disposal[j].battle);
+                                CGPMoveDSBATTLEwork(&ownSide->battle[k].battle, &ownSide->disposal[j].battle);
                                 break;
                             }
                         }
@@ -6510,8 +6282,7 @@ s32 CC_Kara_MoveFase(s32 side, CardGameWork *work)
  * Returns 1 when the side's hand holds Miyuki's Email or Song that
  * CardPlayChkCondition allows (it returns 0 for an allowed card).
  */
-s32 CC_Kara_1stAnswer(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_1stAnswer(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide = &work->enemy;
     CardHand *hand;
     s32 handCount;
@@ -6545,8 +6316,7 @@ s32 CC_Kara_1stAnswer(s32 side, CardGameWork *work)
  * or one (the search stops there); with no such card, the first hand slot is
  * deserted. Always returns 1.
  */
-s32 CC_Kara_EndFase(s32 side, CardGameWork *work)
-{
+s32 CC_Kara_EndFase(s32 side, CardGameWork *work) {
     s32 cardIndex;
     CardPlaySide *ownSide = &work->enemy;
     s32 handCount;

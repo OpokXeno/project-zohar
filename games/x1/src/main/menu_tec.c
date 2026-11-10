@@ -106,7 +106,6 @@ typedef struct MenuTecEquipRecord {
     short techniqueId[MENU_TEC_SLOT_COUNT]; /* +0x82 */
 } MenuTecEquipRecord;
 
-
 typedef struct MenuTecCharTechnique {
     short levelAdjustment;
     short waitAdjustment;
@@ -132,71 +131,69 @@ typedef struct MenuTecListWork MenuTecListWork;
 
 typedef struct MenuTecSetWinWork MenuTecSetWinWork;
 
-
 typedef struct MenuTecPasBox {
-    short x;                            /* +0x00 */
-    short y;                            /* +0x02 */
-    int color;                          /* +0x04 */
-    short width;                        /* +0x08 */
-    short height;                       /* +0x0A */
+    short x;      /* +0x00 */
+    short y;      /* +0x02 */
+    int color;    /* +0x04 */
+    short width;  /* +0x08 */
+    short height; /* +0x0A */
 } MenuTecPasBox;
 
 struct MenuTecPasWork {
-    unsigned char state;                /* +0x000 */
+    unsigned char state; /* +0x000 */
     unsigned char unmodeled_01[3];
-    int color;                          /* +0x004 */
-    WindowDX window;            /* +0x008 */
-    EMessageParam message[3];           /* +0x19C */
+    int color;                /* +0x004 */
+    WindowDX window;          /* +0x008 */
+    EMessageParam message[3]; /* +0x19C */
     unsigned char unmodeled_268[0x334 - 0x268];
-    MenuTecPasBox box;                  /* +0x334 */
-    unsigned char callbackWork[0x10];   /* +0x340 */
+    MenuTecPasBox box;                /* +0x334 */
+    unsigned char callbackWork[0x10]; /* +0x340 */
 };
 
-
 typedef struct MenuTecSetWinRow {
-    ETagFontMainData label[2];      /* +0x00: the row name, then its status text */
-    ENumberMainData number[2];      /* +0x40: the current level, then the next cost */
+    ETagFontMainData label[2]; /* +0x00: the row name, then its status text */
+    ENumberMainData number[2]; /* +0x40: the current level, then the next cost */
 } MenuTecSetWinRow;
 
 struct MenuTecSetWinWork {
-    unsigned char state;                /* +0x000 */
+    unsigned char state; /* +0x000 */
     unsigned char flags;
     unsigned char unmodeled_02[2];
-    int color;                          /* +0x004 */
-    WindowDX window;             /* +0x008 */
-    MenuTecSetWinRow row[MENU_TEC_UPGRADE_ROWS];            /* +0x19C */
-    ETagFontMainData footer;            /* +0x5BC */
+    int color;                                   /* +0x004 */
+    WindowDX window;                             /* +0x008 */
+    MenuTecSetWinRow row[MENU_TEC_UPGRADE_ROWS]; /* +0x19C */
+    ETagFontMainData footer;                     /* +0x5BC */
     unsigned char unmodeled_5dc[0x61C - 0x5DC];
-    ECursolMainData cursor;             /* +0x61C */
+    ECursolMainData cursor; /* +0x61C */
 };
 
 typedef struct MenuTecList {
     unsigned char unmodeled_00[0x02];
-    unsigned short hasPrompt;           /* +0x02 */
-    int cursor;                         /* +0x04 */
-    const char *items;                  /* +0x08 */
-    const char *prompt;                 /* +0x0C */
+    unsigned short hasPrompt; /* +0x02 */
+    int cursor;               /* +0x04 */
+    const char *items;        /* +0x08 */
+    const char *prompt;       /* +0x0C */
     unsigned char unmodeled_10[0x5F8 - 0x10];
 } MenuTecSelectList;
 
 struct MenuTecMenuWork {
-    unsigned char state;                /* +0x000 */
+    unsigned char state; /* +0x000 */
     unsigned char unmodeled_01[3];
-    int color;                          /* +0x004 */
-    WindowDX window[2];          /* +0x008 */
-    MenuTecSelectList list[2];          /* +0x330 */
+    int color;                 /* +0x004 */
+    WindowDX window[2];        /* +0x008 */
+    MenuTecSelectList list[2]; /* +0x330 */
 };
 
 typedef struct MenuTecL1R1Sprite {
     unsigned char unmodeled_00[0x04];
-    short x;    /* +0x04 */
-    short y;    /* +0x06 */
-    int work;   /* +0x08 */
+    short x;  /* +0x04 */
+    short y;  /* +0x06 */
+    int work; /* +0x08 */
     unsigned char unmodeled_0c[0x28 - 0x0c];
 } MenuTecL1R1Sprite;
 
 struct MenuTecL1R1Work {
-    unsigned char state;         /* +0x00 */
+    unsigned char state; /* +0x00 */
     unsigned char unmodeled_01;
     signed char slideOffset[2];  /* +0x02: added into sprite[i].x while non-zero */
     int spriteWork;              /* +0x04: shared initial value for both sprites' work */
@@ -204,12 +201,12 @@ struct MenuTecL1R1Work {
 };
 
 struct MenuTecListWork {
-    unsigned char state;                /* +0x00 */
+    unsigned char state; /* +0x00 */
     unsigned char unmodeled_01;
-    unsigned char valid;                /* +0x02 */
-    unsigned char side;                 /* +0x03 */
-    int color;                          /* +0x04 */
-    WindowSPCursor window;              /* +0x08 */
+    unsigned char valid;   /* +0x02 */
+    unsigned char side;    /* +0x03 */
+    int color;             /* +0x04 */
+    WindowSPCursor window; /* +0x08 */
 };
 
 typedef struct MenuTecL1R1SpriteIds {
@@ -341,15 +338,15 @@ extern MenuTecMenuWork *MenuTecMenu;
 extern MenuTecL1R1Work *MenuTecL1R1;
 extern MenuTecListWork *MenuTecList;
 extern MenuTecSetWinWork *MenuTecSetWin;
-static const char * msg00_1_0036DC78[] ;
-static const char * msg01_2_0036DC80[] ;
-static const char * msg02_9[] ;
-static unsigned char MenuTecTrgTbl00[] ;
-static unsigned char MenuTecTrgTbl01[] ;
+static const char *msg00_1_0036DC78[];
+static const char *msg01_2_0036DC80[];
+static const char *msg02_9[];
+static unsigned char MenuTecTrgTbl00[];
+static unsigned char MenuTecTrgTbl01[];
 extern char infoPeriodText[];
 extern char infoSentenceEndText[];
 extern MenuTecExWork *MenuTecEx;
-static const char * msg00_3_0036DC88[] ;
+static const char *msg00_3_0036DC88[];
 extern MenuTecStatusWork *MenuTecStatus;
 extern unsigned char MenuKeepSelect[];
 extern const char techListTitleText[];
@@ -359,7 +356,7 @@ extern const MenuTecList2SpriteIds list2SpriteIdTable;
 extern MenuTecList2Work *MenuTecList2;
 extern const char setListHiTitleText[];
 extern const char setListLwTitleText[];
-static const char * msg01_5[] ;
+static const char *msg01_5[];
 extern const char MenuTecAttacksText[13];
 extern const char MenuTecUseTpText[11];
 extern const char MenuTecSetText[5];
@@ -438,44 +435,44 @@ char *MenuNumberTextGet(long long value, int width, int mode);
 int PartyAttackerCheck(int characterNo);
 const char *MenuTagTextGet(int tag);
 
-static const char * msg_0_0036DC68[3];
+static const char *msg_0_0036DC68[3];
 
-static const char * msg00_7[3];
+static const char *msg00_7[3];
 
-static const char * msg01_8_0036DCB8[3];
+static const char *msg01_8_0036DCB8[3];
 
-static const char * msg03_10[10];
+static const char *msg03_10[10];
 
-static const char * msg00_4_0036DC90[3];
+static const char *msg00_4_0036DC90[3];
 
-static const char * msg_0_0036DC68[3] = { MenuTecAttacksText, MenuTecSetText, MenuTecUseTpText };
+static const char *msg_0_0036DC68[3] = {MenuTecAttacksText, MenuTecSetText, MenuTecUseTpText};
 
-static const char * msg00_1_0036DC78[] = { techSetMenuText };
+static const char *msg00_1_0036DC78[] = {techSetMenuText};
 
-static const char * msg01_2_0036DC80[] = { confirmYesNoText, techConfirmQuestionText };
+static const char *msg01_2_0036DC80[] = {confirmYesNoText, techConfirmQuestionText};
 
-static const char * msg00_3_0036DC88[] = { techPointsText };
+static const char *msg00_3_0036DC88[] = {techPointsText};
 
-static const char * msg00_4_0036DC90[3] = { timesUsedText, numberDefeatedText, spiritsAbsorbedText };
+static const char *msg00_4_0036DC90[3] = {timesUsedText, numberDefeatedText, spiritsAbsorbedText};
 
-static const char * msg01_5[] = { nearText, farText };
+static const char *msg01_5[] = {nearText, farText};
 
-static const char * msg00_7[3] = { techText, speedText, waitText };
+static const char *msg00_7[3] = {techText, speedText, waitText};
 
-static const char * msg01_8_0036DCB8[3] = { upOkText, completeText, dashLineText };
+static const char *msg01_8_0036DCB8[3] = {upOkText, completeText, dashLineText};
 
-static const char * msg03_10[10] = { waitLevelA0Text, waitLevelA1Text, waitLevelA2Text, waitLevelA3Text, waitLevelA4Text, waitLevelA5Text, waitLevelA6Text, waitLevelA7Text, waitLevelA8Text, waitLevelA9Text };
+static const char *msg03_10[10] = {waitLevelA0Text, waitLevelA1Text, waitLevelA2Text, waitLevelA3Text, waitLevelA4Text,
+                                   waitLevelA5Text, waitLevelA6Text, waitLevelA7Text, waitLevelA8Text, waitLevelA9Text};
 
-static const char * msg02_9[] = { speedLimitedValue, speedUnlimitedValue };
+static const char *msg02_9[] = {speedLimitedValue, speedUnlimitedValue};
 
-static unsigned char MenuTecTrgTbl00[] = { 0, 1, 0, 0, 1, 0 };
+static unsigned char MenuTecTrgTbl00[] = {0, 1, 0, 0, 1, 0};
 
-static unsigned char MenuTecTrgTbl01[] = { 1, 1, 1, 1, 1, 1 };
+static unsigned char MenuTecTrgTbl01[] = {1, 1, 1, 1, 1, 1};
 
 static short MenuTecParty[MENU_TEC_ROSTER_MAX];
 
-TecInitEntry *MenuTecSaveDataGet(int chrNo)
-{
+TecInitEntry *MenuTecSaveDataGet(int chrNo) {
     int characterIndex = chrNo & 0xffff;
     PartyDataPrefix *party = PartyDataGet();
     TecInitEntry *records = party->tech_records;
@@ -485,8 +482,7 @@ TecInitEntry *MenuTecSaveDataGet(int chrNo)
     return &records[characterIndex - 1];
 }
 
-void *MenuTecDataGet(int characterNo)
-{
+void *MenuTecDataGet(int characterNo) {
     unsigned int characterIndex = characterNo & 0xFFFF;
     MenuTecData *records = MenuTecDataBuf;
 
@@ -496,8 +492,7 @@ void *MenuTecDataGet(int characterNo)
     return &records[characterIndex - 1];
 }
 
-int BitToTecNo(int bit)
-{
+int BitToTecNo(int bit) {
     int techniqueBit = bit & 0xffff;
 
     if (techniqueBit >= 45 && techniqueBit <= 52)
@@ -517,19 +512,16 @@ int BitToTecNo(int bit)
     return -1;
 }
 
-int MenuTecNextTLevPointGet(int chrNo, int point)
-{
+int MenuTecNextTLevPointGet(int chrNo, int point) {
     MenuTecData *data = MenuTecDataGet(chrNo);
     TecInitEntry *saveData = MenuTecSaveDataGet(chrNo);
 
     if (point < 0)
         return 0;
-    return data->levelPointBase[point]
-         + data->levelPointIncrement[point] * (saveData->level[point] + 1);
+    return data->levelPointBase[point] + data->levelPointIncrement[point] * (saveData->level[point] + 1);
 }
 
-int MenuTecTLevLimitCheck(int chrNo, int point)
-{
+int MenuTecTLevLimitCheck(int chrNo, int point) {
     TecInitEntry *saveData = MenuTecSaveDataGet(chrNo);
 
     if (point < 0)
@@ -538,8 +530,7 @@ int MenuTecTLevLimitCheck(int chrNo, int point)
 }
 
 /* Raises a technique's level by one, sets its level adjustment and spends the points. */
-void MenuTecTLevUp(int chrNo, int point)
-{
+void MenuTecTLevUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xffff;
     TecInitEntry *saveData = MenuTecSaveDataGet(maskedChrNo);
     MenuTecCharacter *character = func_A19210(maskedChrNo);
@@ -553,8 +544,7 @@ void MenuTecTLevUp(int chrNo, int point)
     }
 }
 
-int MenuTecNextSpeedPointGet(int chrNo, int point)
-{
+int MenuTecNextSpeedPointGet(int chrNo, int point) {
     MenuTecData *data = MenuTecDataGet(chrNo);
 
     if (point < 0)
@@ -563,8 +553,7 @@ int MenuTecNextSpeedPointGet(int chrNo, int point)
     return data->speedPointCost[point];
 }
 
-int MenuTecSpeedLimitCheck(int chrNo, int point)
-{
+int MenuTecSpeedLimitCheck(int chrNo, int point) {
     TecInitEntry *saveData = MenuTecSaveDataGet(chrNo);
 
     if (point < 0)
@@ -573,8 +562,7 @@ int MenuTecSpeedLimitCheck(int chrNo, int point)
     return saveData->speed[point] != 1;
 }
 
-void MenuTecSpeedUp(int chrNo, int point)
-{
+void MenuTecSpeedUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xFFFF;
     TecInitEntry *saveData = MenuTecSaveDataGet(maskedChrNo);
     MenuTecCharacter *unit = func_A19210(maskedChrNo);
@@ -587,8 +575,7 @@ void MenuTecSpeedUp(int chrNo, int point)
     }
 }
 
-int MenuTecNextWaitPointGet(int chrNo, int point)
-{
+int MenuTecNextWaitPointGet(int chrNo, int point) {
     MenuTecData *data = MenuTecDataGet(chrNo);
 
     if (point < 0)
@@ -597,8 +584,7 @@ int MenuTecNextWaitPointGet(int chrNo, int point)
     return data->waitPointCost[point];
 }
 
-int MenuTecWaitLimitCheck(int chrNo, int point)
-{
+int MenuTecWaitLimitCheck(int chrNo, int point) {
     TecInitEntry *saveData = MenuTecSaveDataGet(chrNo);
 
     if (point < 0) {
@@ -607,8 +593,7 @@ int MenuTecWaitLimitCheck(int chrNo, int point)
     return saveData->wait[point] != 0;
 }
 
-void MenuTecWaitUp(int chrNo, int point)
-{
+void MenuTecWaitUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xffff;
     TecInitEntry *saveData = MenuTecSaveDataGet(chrNo);
     MenuTecCharacter *character = func_A19210(maskedChrNo);
@@ -622,8 +607,7 @@ void MenuTecWaitUp(int chrNo, int point)
     }
 }
 
-int MenuTecCharTLevUpCheck(void)
-{
+int MenuTecCharTLevUpCheck(void) {
     MenuTecCharacter *characterData;
     int nextPoint;
 
@@ -637,8 +621,7 @@ int MenuTecCharTLevUpCheck(void)
     return 0;
 }
 
-int MenuTecCharSpeedUpCheck(void)
-{
+int MenuTecCharSpeedUpCheck(void) {
     MenuTecCharacter *characterData;
     int nextPoint;
 
@@ -651,8 +634,7 @@ int MenuTecCharSpeedUpCheck(void)
     return 0;
 }
 
-int MenuTecCharWaitUpCheck(void)
-{
+int MenuTecCharWaitUpCheck(void) {
     MenuTecCharacter *characterData;
     int nextPoint;
 
@@ -669,8 +651,7 @@ int MenuTecCharWaitUpCheck(void)
  * Runs the technique side window: builds it on first call, then slides the
  * window and its three entries in or out according to the menu state.
  */
-void MenuTecPasMain(void)
-{
+void MenuTecPasMain(void) {
     MenuTecPasWork *pas = MenuTecPas;
     int tabLength[MENU_TEC_MENU_ENTRIES];
     short tabTarget[MENU_TEC_MENU_ENTRIES];
@@ -703,10 +684,8 @@ void MenuTecPasMain(void)
         }
         pas->state = MENU_TEC_WIDGET_RUN;
         /* fallthrough */
-    case MENU_TEC_WIDGET_RUN:
-        break;
-    default:
-        return;
+    case MENU_TEC_WIDGET_RUN: break;
+    default: return;
     }
 
     slideTarget = -16;
@@ -716,9 +695,7 @@ void MenuTecPasMain(void)
     /* The window slides in for the character, menu and list states, and out otherwise. */
     switch (MenuWork.menu_state[3]) {
     case MENU_TEC_STATE_CHARACTER:
-    case MENU_TEC_STATE_MENU:
-        tabTarget[0] = 16;
-        break;
+    case MENU_TEC_STATE_MENU: tabTarget[0] = 16; break;
     case MENU_TEC_STATE_SET_SLOT:
     case MENU_TEC_STATE_SET_LIST:
     case MENU_TEC_STATE_UPGRADE_LIST:
@@ -728,9 +705,7 @@ void MenuTecPasMain(void)
         tabTarget[0] = 16;
         tabTarget[MenuWork.listCursor + 1] = tabLength[0] + 16;
         break;
-    default:
-        slideTarget = -288;
-        break;
+    default: slideTarget = -288; break;
     }
 
     MoveSlide(&pas->window.x, &slideTarget, 3.0f);
@@ -741,13 +716,13 @@ void MenuTecPasMain(void)
         pas->box.color = pas->color;
         pas->box.width = pas->window.width - 6;
         pas->box.height = pas->window.height - 6;
-        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&pas->box);
+        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &pas->box);
         for (i = 0; i < 3; i++) {
             MoveSlide(&pas->message[i].x, &tabTarget[i], 5.0f);
             if (pas->message[i].x < 256)
                 eMessageMain(&pas->message[i]);
         }
-        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET,0);
+        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
     }
 }
 
@@ -755,85 +730,60 @@ void MenuTecPasMain(void)
  * Runs the help window at the bottom of the screen: builds it on first call,
  * then fills its message for the current menu state and slides it into place.
  */
-void MenuTecInfoMain(void)
-{
+void MenuTecInfoMain(void) {
     MenuTecInfoWork **workSlot = &MenuTecInfo;
-    const char *characterHelp[] = {
-        "Choose a character.",
-        " cannot be chosen."
-    };
-    const char *menuHelp[] = {
-        "Set Tech Attack. \nNote: Attacks must be set to use.",
-        "Use T.Pts to improve Tech Attacks.",
-        "Cancel."
-    };
-    const char *upgradeHelp[] = {
-        "TECH",
-        "SPEED",
-        "WAIT",
-        "XX's level",
-        /* Text: is now XX.\x1F */
-        "is now XX.\037"
-    };
-    const char *limitHelp[] = {
-        "Level can be increased.",
-        "\n(Increases attack power)",
-        "\n(Enables Tech Attack to be set in HI Slot)",
-        "\n(Recover faster after using Tech Attack)",
-        "You do not have enough T.Pts.",
-        " cannot be improved any further."
-    };
-    const char *pointHelp[] = {
-        "XX",
-        " will be changed to ",
-        "HI",
-        "LW",
-        " is now "
-    };
-    const char *waitHelp[] = {
-        /* JP: ０
-         * EN: 0 */
-        "\243\260",
-        /* JP: １
-         * EN: 1 */
-        "\243\261",
-        /* JP: ２
-         * EN: 2 */
-        "\243\262",
-        /* JP: ３
-         * EN: 3 */
-        "\243\263",
-        /* JP: ４
-         * EN: 4 */
-        "\243\264",
-        /* JP: ５
-         * EN: 5 */
-        "\243\265",
-        /* JP: ６
-         * EN: 6 */
-        "\243\266",
-        /* JP: ７
-         * EN: 7 */
-        "\243\267",
-        /* JP: ８
-         * EN: 8 */
-        "\243\270",
-        /* JP: ９
-         * EN: 9 */
-        "\243\271",
-        /* JP: Ａ
-         * EN: A */
-        "\243\301"
-    };
-    const char *listHelp[] = {
-        "Set a HI SPEED Tech Attack in the HI Slot.",
-        "Set a LW or HI SPEED Tech Attack in the LW Slot."
-    };
+    const char *characterHelp[] = {"Choose a character.", " cannot be chosen."};
+    const char *menuHelp[] = {"Set Tech Attack. \nNote: Attacks must be set to use.",
+                              "Use T.Pts to improve Tech Attacks.", "Cancel."};
+    const char *upgradeHelp[] = {"TECH", "SPEED", "WAIT", "XX's level",
+                                 /* Text: is now XX.\x1F */
+                                 "is now XX.\037"};
+    const char *limitHelp[] = {"Level can be increased.",
+                               "\n(Increases attack power)",
+                               "\n(Enables Tech Attack to be set in HI Slot)",
+                               "\n(Recover faster after using Tech Attack)",
+                               "You do not have enough T.Pts.",
+                               " cannot be improved any further."};
+    const char *pointHelp[] = {"XX", " will be changed to ", "HI", "LW", " is now "};
+    const char *waitHelp[] = {/* JP: ０
+                               * EN: 0 */
+                              "\243\260",
+                              /* JP: １
+                               * EN: 1 */
+                              "\243\261",
+                              /* JP: ２
+                               * EN: 2 */
+                              "\243\262",
+                              /* JP: ３
+                               * EN: 3 */
+                              "\243\263",
+                              /* JP: ４
+                               * EN: 4 */
+                              "\243\264",
+                              /* JP: ５
+                               * EN: 5 */
+                              "\243\265",
+                              /* JP: ６
+                               * EN: 6 */
+                              "\243\266",
+                              /* JP: ７
+                               * EN: 7 */
+                              "\243\267",
+                              /* JP: ８
+                               * EN: 8 */
+                              "\243\270",
+                              /* JP: ９
+                               * EN: 9 */
+                              "\243\271",
+                              /* JP: Ａ
+                               * EN: A */
+                              "\243\301"};
+    const char *listHelp[] = {"Set a HI SPEED Tech Attack in the HI Slot.",
+                              "Set a LW or HI SPEED Tech Attack in the LW Slot."};
     const char *equipmentHelp[] = {
         "Because this Tech Attack's SPEED is LW,\nit cannot be set in this slot.",
         "Because this Tech Attack's SPEED is LW\nand it conflicts with the slot range,\nit cannot be set in this slot.",
-        "Because this Tech Attack conflicts with the slot range, it cannot be set here."
-    };
+        "Because this Tech Attack conflicts with the slot range, it cannot be set here."};
     short targetY;
     unsigned char wait;
     MenuTecInfoWork *work = *workSlot;
@@ -875,9 +825,7 @@ void MenuTecInfoMain(void)
                 eMessageCat(characterHelp[1]);
             }
             break;
-        case MENU_TEC_STATE_MENU:
-            eMessageCpy(work->message, menuHelp[MenuWork.listCursor]);
-            break;
+        case MENU_TEC_STATE_MENU: eMessageCpy(work->message, menuHelp[MenuWork.listCursor]); break;
         case MENU_TEC_STATE_SET_SLOT:
             if (MenuWork.mode < 2)
                 eMessageCpy(work->message, listHelp[0]);
@@ -887,8 +835,7 @@ void MenuTecInfoMain(void)
         case MENU_TEC_STATE_SET_LIST:
             if (MenuWork.selectedTechnique >= 0) {
                 if (work->showActionHelp == 0) {
-                    eMessageCpy(work->message,
-                                MenuTextGet(MenuSortGet(0, MenuWork.selectedTechnique))->auxiliary);
+                    eMessageCpy(work->message, MenuTextGet(MenuSortGet(0, MenuWork.selectedTechnique))->auxiliary);
                     if (MenuWork.mode < 2) {
                         if (MenuWork.resetFlags & MENU_TEC_FLAG_SPEED_CONFLICT) {
                             if (MenuWork.resetFlags & MENU_TEC_FLAG_TARGET_CONFLICT)
@@ -913,8 +860,7 @@ void MenuTecInfoMain(void)
             if (MenuWork.selectedTechnique >= 0) {
                 if (work->showActionHelp == 0) {
                     if (PadData.half_2a & PAD_CIRCLE) {
-                        if (MenuTecCharTLevUpCheck() || MenuTecCharSpeedUpCheck() ||
-                            MenuTecCharWaitUpCheck()) {
+                        if (MenuTecCharTLevUpCheck() || MenuTecCharSpeedUpCheck() || MenuTecCharWaitUpCheck()) {
                             eMessageCpy(work->message,
                                         MenuTextGet(MenuSortGet(0, MenuWork.selectedTechnique))->auxiliary);
                         } else {
@@ -931,8 +877,7 @@ void MenuTecInfoMain(void)
                             }
                         }
                     } else {
-                        eMessageCpy(work->message,
-                                    MenuTextGet(MenuSortGet(0, MenuWork.selectedTechnique))->auxiliary);
+                        eMessageCpy(work->message, MenuTextGet(MenuSortGet(0, MenuWork.selectedTechnique))->auxiliary);
                     }
                 } else if (PadData.mappedRepeat & 0xfffd) {
                     work->showActionHelp = 0;
@@ -997,9 +942,7 @@ void MenuTecInfoMain(void)
                     level = (long long)improved + MenuTecSaveDataGet(MenuWork.characterNo)->level[MenuWork.point];
                     eMessageCat(MenuNumberTextGet(level, -1, 0));
                     break;
-                case 1:
-                    eMessageCat(pointHelp[2]);
-                    break;
+                case 1: eMessageCat(pointHelp[2]); break;
                 case 2:
                     wait = MenuTecSaveDataGet(MenuWork.characterNo)->wait[MenuWork.point];
                     eMessageCat(waitHelp[10]);
@@ -1012,9 +955,7 @@ void MenuTecInfoMain(void)
                     eMessageCat(infoSentenceEndText);
             }
             break;
-        default:
-            targetY = 512;
-            break;
+        default: targetY = 512; break;
         }
         work->detail.message = work->message;
         MoveSlide(&work->window.y, &targetY, 3.0f);
@@ -1024,8 +965,7 @@ void MenuTecInfoMain(void)
 }
 
 /* Builds the two selection windows on first call, then slides them in and out for the menu state. */
-void MenuTecMenuMain(void)
-{
+void MenuTecMenuMain(void) {
     MenuTecMenuWork *work = MenuTecMenu;
     short target[2];
     int i;
@@ -1099,8 +1039,7 @@ void MenuTecMenuMain(void)
  * Runs the points ribbon: builds it on first call, shows the running
  * character's points, and slides it in for the menu states.
  */
-void MenuTecExMain(void)
-{
+void MenuTecExMain(void) {
     MenuTecExWork *work = MenuTecEx;
     int i;
 
@@ -1131,10 +1070,8 @@ void MenuTecExMain(void)
         work->state = MENU_TEC_WIDGET_RUN;
         break;
     }
-    case MENU_TEC_WIDGET_RUN:
-        break;
-    default:
-        return;
+    case MENU_TEC_WIDGET_RUN: break;
+    default: return;
     }
 
     {
@@ -1173,15 +1110,14 @@ void MenuTecExMain(void)
  * Runs the L1 and R1 sprites: builds them on first call, slides them in for the
  * menu state, and offsets each one while its shoulder button is held.
  */
-void MenuTecL1R1Main(void)
-{
+void MenuTecL1R1Main(void) {
     MenuTecL1R1Work *self = MenuTecL1R1;
     signed char *slideOffset;
     int i;
 
     switch (self->state) {
     case MENU_TEC_WIDGET_INIT: {
-        MenuTecL1R1SpriteIds spriteIds = { { 0x112, 0x110 } };
+        MenuTecL1R1SpriteIds spriteIds = {{0x112, 0x110}};
 
         self->spriteWork = MENU_TEC_DRAW_KEY_TOP;
         for (i = 0; i < 2; i++) {
@@ -1198,11 +1134,8 @@ void MenuTecL1R1Main(void)
         self->state = i;
         break;
     }
-    case MENU_TEC_WIDGET_RUN:
-        slideOffset = self->slideOffset;
-        break;
-    default:
-        return;
+    case MENU_TEC_WIDGET_RUN: slideOffset = self->slideOffset; break;
+    default: return;
     }
 
     {
@@ -1221,7 +1154,7 @@ void MenuTecL1R1Main(void)
         }
 
         {
-            MenuTecL1R1SlideStep step = { { 1, -1 } };
+            MenuTecL1R1SlideStep step = {{1, -1}};
 
             for (i = 0; i < 2; i++) {
                 if (self->slideOffset[i] != 0) {
@@ -1243,8 +1176,7 @@ void MenuTecL1R1Main(void)
  * lays them out for the current menu state and moves the cursor to the
  * selected member.
  */
-void MenuTecStatusMain(void)
-{
+void MenuTecStatusMain(void) {
     MenuTecStatusWork *work = MenuTecStatus;
     short targetX[8];
     short targetY[8];
@@ -1353,8 +1285,7 @@ void MenuTecStatusMain(void)
                         targetY[i] = 32;
                     }
                 }
-                if (targetY[MenuWork.rosterCursor] ==
-                    work->window[MenuWork.rosterCursor].window.y)
+                if (targetY[MenuWork.rosterCursor] == work->window[MenuWork.rosterCursor].window.y)
                     work->window[0].header.compact |= 1;
             }
             work->window[0].header.mode = 0;
@@ -1385,8 +1316,8 @@ void MenuTecStatusMain(void)
             WindowDXMain((WindowDX *)(void *)(&work->window[i].window));
         }
         work->cursor[0].cursor.x = work->window[MenuWork.rosterCursor].window.x + 3;
-        work->cursor[0].cursor.y = work->window[MenuWork.rosterCursor].window.y +
-                         work->window[MenuWork.rosterCursor].window.height / 2 - 4;
+        work->cursor[0].cursor.y =
+            work->window[MenuWork.rosterCursor].window.y + work->window[MenuWork.rosterCursor].window.height / 2 - 4;
         work->cursor[0].cursor.work = MENU_TEC_DRAW_KEY_TOP;
         eCursolMain(&work->cursor[0].cursor);
         break;
@@ -1397,8 +1328,7 @@ void MenuTecStatusMain(void)
  * Runs the side list window: slides it in for the slot and upgrade states, and
  * rebuilds its items the first time each state opens.
  */
-void MenuTecListMain(void)
-{
+void MenuTecListMain(void) {
     short target[1];
     MenuTecListWork *work = MenuTecList;
     unsigned char state = work->state;
@@ -1482,19 +1412,14 @@ void MenuTecListMain(void)
             /* fallthrough */
         case MENU_TEC_STATE_UPGRADE_ROW:
         case MENU_TEC_STATE_UPGRADE_CONFIRM:
-        case MENU_TEC_STATE_UPGRADE_DONE:
-            target[0] = 32;
-            break;
-        default:
-            work->valid = 0;
-            break;
+        case MENU_TEC_STATE_UPGRADE_DONE: target[0] = 32; break;
+        default: work->valid = 0; break;
         }
         MoveSlide(&work->window.x, target, 3.0f);
         WindowSPMain(&work->window);
         break;
     }
-    default:
-        break;
+    default: break;
     }
 }
 
@@ -1502,15 +1427,13 @@ void MenuTecListMain(void)
  * Runs the two technique detail rows: builds them on first call and refreshes
  * their names for the current character.
  */
-void MenuTecListMain2(void)
-{
+void MenuTecListMain2(void) {
     int i;
     int j;
     MenuTecList2Work *work = MenuTecList2;
 
     /* Fills each row's equipment and technique names for the running character. */
-    void subMenuTecListChange(void)
-    {
+    void subMenuTecListChange(void) {
         MenuTecEquipRecord *equipment = func_A191C0(MenuWork.characterNo);
 
         if (MenuWork.characterNo == MENU_CHAR_JR) {
@@ -1524,8 +1447,7 @@ void MenuTecListMain2(void)
 
             for (i = 0; i < 2; i++) {
                 for (j = 0; j < i * 2 + 2; j++) {
-                    work->row[i].equipmentName[j].text =
-                        msg01_5[messageIds.id[j + i * 2]];
+                    work->row[i].equipmentName[j].text = msg01_5[messageIds.id[j + i * 2]];
                 }
             }
         }
@@ -1647,10 +1569,8 @@ void MenuTecListMain2(void)
             MenuTecCharacter *character = func_A19210(MenuWork.characterNo);
 
             if (MenuWork.point >= 0) {
-                work->detailNumber[0].value =
-                    character->technique[MenuWork.point].useCount;
-                work->detailNumber[1].value =
-                    character->technique[MenuWork.point].targetCount;
+                work->detailNumber[0].value = character->technique[MenuWork.point].useCount;
+                work->detailNumber[1].value = character->technique[MenuWork.point].targetCount;
             } else {
                 work->detailNumber[0].value = -1;
                 work->detailNumber[1].value = -1;
@@ -1663,9 +1583,7 @@ void MenuTecListMain2(void)
             subMenuTecListChange();
             break;
         }
-        default:
-            work->cursor.state = 0;
-            break;
+        default: work->cursor.state = 0; break;
         }
         /* Slide the rows, then place their markers, names and icons inside them. */
         for (i = 0; i < 2; i++) {
@@ -1741,16 +1659,14 @@ void MenuTecListMain2(void)
  * Runs the upgrade window for the selected technique: builds it on first call,
  * fills its level, speed and wait rows, and slides it in for the list states.
  */
-void MenuTecSetWinMain(void)
-{
+void MenuTecSetWinMain(void) {
     MenuTecSetWinWork *work = MenuTecSetWin;
     int i;
     short slide;
     int j;
 
     /* Fills the three rows from the technique under the cursor. */
-    void subListChange(void)
-    {
+    void subListChange(void) {
         work->row[0].number[0].value = MenuTecSaveDataGet(MenuWork.characterNo)->level[MenuWork.point];
         work->row[1].number[0].format = 10;
         if (MenuTecSpeedLimitCheck(MenuWork.characterNo, MenuWork.point) != 0) {
@@ -1866,9 +1782,7 @@ void MenuTecSetWinMain(void)
             subListChange();
             slide = 264;
             break;
-        default:
-            work->cursor.state = 0;
-            break;
+        default: work->cursor.state = 0; break;
         }
         MoveSlide(&work->window.x, &slide, 3.0f);
         WindowDXMain(&work->window);
@@ -1894,16 +1808,14 @@ void MenuTecSetWinMain(void)
 }
 
 /* Fills the sort row with the running character's techniques, terminated by 0. */
-void MenuTecSortSet00(void)
-{
+void MenuTecSortSet00(void) {
     int *sortRow = MenuSortAddrGet(0);
     int tecNo;
     struct {
         short first;
         short last;
     } range[7] = {
-        { 0x2D, 0x34 }, { 0x35, 0x3B }, { 0x3C, 0x43 }, { 0x44, 0x4B },
-        { 0x4C, 0x52 }, { 0x53, 0x5A }, { 0x5B, 0x62 },
+        {0x2D, 0x34}, {0x35, 0x3B}, {0x3C, 0x43}, {0x44, 0x4B}, {0x4C, 0x52}, {0x53, 0x5A}, {0x5B, 0x62},
     };
 
     for (tecNo = range[MenuWork.characterNo - 1].first; tecNo <= range[MenuWork.characterNo - 1].last; tecNo++) {
@@ -1913,8 +1825,7 @@ void MenuTecSortSet00(void)
     *sortRow = 0;
 }
 
-int MenuTecEquipCheck(int chrNo, int tecNo)
-{
+int MenuTecEquipCheck(int chrNo, int tecNo) {
     int maskedTecNo = tecNo & 0xFFFF;
     MenuTecEquipRecord *equip = func_A191C0(chrNo & 0xFFFF);
     int count = 0;
@@ -1929,13 +1840,11 @@ int MenuTecEquipCheck(int chrNo, int tecNo)
 }
 
 /* Returns nonzero when either of the low two bits of the technique's metadata byte is set. */
-int MenuTecTrgCheck(int tecBit)
-{
+int MenuTecTrgCheck(int tecBit) {
     return (func_A1A378(tecBit & 0xFFFF)[0] & 3) != 0;
 }
 
-int MenuTecTypeCheck(int chrNo, int bit)
-{
+int MenuTecTypeCheck(int chrNo, int bit) {
     int tecNo;
 
     chrNo = chrNo & 0xFFFF;
@@ -1944,8 +1853,7 @@ int MenuTecTypeCheck(int chrNo, int bit)
 }
 
 /* Rebuilds the technique list, storing the number of equipped slots for each entry. */
-void MenuTecListMake00(void)
-{
+void MenuTecListMake00(void) {
     short *techniqueIds;
     int sortCount;
     struct MenuListEntry *rows;
@@ -1972,8 +1880,7 @@ void MenuTecListMake00(void)
 }
 
 /* Sets each list row's flag from whether the technique is learned and matches the current mode's trigger. */
-void MenuTecListMake00_2(void)
-{
+void MenuTecListMake00_2(void) {
     MenuListEntry *rows = MenuListGet(0);
     int *sortRow = MenuSortAddrGet(0);
     int count = MenuSortCheck(0);
@@ -2001,8 +1908,7 @@ void MenuTecListMake00_2(void)
  * Rebuilds the upgrade list. Each entry's flag comes from the upgrade checks for
  * that technique; the saved technique bit and point are restored afterward.
  */
-void MenuTecListMake01(void)
-{
+void MenuTecListMake01(void) {
     MenuListEntry *rows = MenuListGet(0);
     int *sortRow = MenuSortAddrGet(0);
     int count = MenuSortCheck(0);
@@ -2031,8 +1937,7 @@ void MenuTecListMake01(void)
  * and carves the sub-window work buffers from the heap. Each frame then handles
  * the input of the current state, and the sub-windows are updated last.
  */
-void MenuTec(void)
-{
+void MenuTec(void) {
     unsigned char *heap;
     int dataSize;
     PartyDataPrefix *party;
@@ -2399,9 +2304,7 @@ void MenuTec(void)
         if (MenuWork.inputDelay == 0)
             MenuWork.nextState = MENU_TEC_STATE_DONE;
         break;
-    case MENU_TEC_STATE_DONE:
-        ChangeTopLevel(0);
-        break;
+    case MENU_TEC_STATE_DONE: ChangeTopLevel(0); break;
     }
     /* Update the sub-windows for this frame. */
     MenuTecPasMain();
@@ -2421,7 +2324,8 @@ void MenuTec(void)
     xglFontDebugPrintf(0, 104, sctFormat, MenuWork.rowCursor);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* Defined after MenuTec: the original .sdata places it after every string literal of the TU's functions. */
 MenuTecData *MenuTecDataBuf = 0;
 
@@ -2438,20 +2342,28 @@ const char numberDefeatedText[16] = "Number Defeated";
 
 const char timesUsedText[16] = "Times Used";
 
-const MenuTecList2MessageIds list2MessageIdTable = { .id = { 0, 1, 0, 0, 1, 0 } };
+const MenuTecList2MessageIds list2MessageIdTable = {.id = {0, 1, 0, 0, 1, 0}};
 
 const char setListHiTitleText[16] = "SetList/HI";
 
 const char setListLwTitleText[16] = "SetList/LW";
 
-const MenuTecList2SpriteIds list2SpriteIdTable = { .id = { 513, 514, 513, 513, 513, 514, 514, 514, 514, 513 } };
+const MenuTecList2SpriteIds list2SpriteIdTable = {.id = {513, 514, 513, 513, 513, 514, 514, 514, 514, 513}};
 
 const char completeText[16] = "Complete";
 
 const char tecDataPath[32] = "data\\endou\\tec\\tecdata.bin";
 
-/* Text: Game Options | Set all sound output during game to stereo or mono. \nDefault: Stereo | Remember cursor location.\nDefault: On | Set vibration On/Off.\nDefault: On | Set radar display On/Off.\nDefault: On | Adjust game display position on TV monitor. | Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM | Return to default settings. */
-const char MenuSystemOptionHelpText[344] = "Game Options\000\000\000\000Set all sound output during game to stereo or mono. \nDefault: Stereo\000\000\000\000Remember cursor location.\nDefault: On\000\000\000Set vibration On/Off.\nDefault: On\000\000\000\000\000\000\000Set radar display On/Off.\nDefault: On\000\000\000Adjust game display position on TV monitor.\000\000\000\000\000Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM\000\000\000\000\000Return to default settings.";
+/* Text: Game Options | Set all sound output during game to stereo or mono. \nDefault: Stereo | Remember cursor
+ * location.\nDefault: On | Set vibration On/Off.\nDefault: On | Set radar display On/Off.\nDefault: On | Adjust game
+ * display position on TV monitor. | Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM | Return to default settings.
+ */
+const char MenuSystemOptionHelpText[344] =
+    "Game Options\000\000\000\000Set all sound output during game to stereo or mono. \nDefault: "
+    "Stereo\000\000\000\000Remember cursor location.\nDefault: On\000\000\000Set vibration On/Off.\nDefault: "
+    "On\000\000\000\000\000\000\000Set radar display On/Off.\nDefault: On\000\000\000Adjust game display position on "
+    "TV monitor.\000\000\000\000\000Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM\000\000\000\000\000Return to "
+    "default settings.";
 
 char infoPeriodText[8] = ".";
 
@@ -2514,23 +2426,23 @@ char lstFormat[8] = "\013lst%2d";
 /* Text: {reset}sct%2d */
 char sctFormat[8] = "\013sct%2d";
 
-MenuTecPasWork * MenuTecPas = 0;
+MenuTecPasWork *MenuTecPas = 0;
 
-MenuTecInfoWork * MenuTecInfo = 0;
+MenuTecInfoWork *MenuTecInfo = 0;
 
-MenuTecMenuWork * MenuTecMenu = 0;
+MenuTecMenuWork *MenuTecMenu = 0;
 
-MenuTecExWork * MenuTecEx = 0;
+MenuTecExWork *MenuTecEx = 0;
 
-MenuTecL1R1Work * MenuTecL1R1 = 0;
+MenuTecL1R1Work *MenuTecL1R1 = 0;
 
-MenuTecStatusWork * MenuTecStatus = 0;
+MenuTecStatusWork *MenuTecStatus = 0;
 
-MenuTecListWork * MenuTecList = 0;
+MenuTecListWork *MenuTecList = 0;
 
-MenuTecList2Work * MenuTecList2 = 0;
+MenuTecList2Work *MenuTecList2 = 0;
 
-MenuTecSetWinWork * MenuTecSetWin = 0;
+MenuTecSetWinWork *MenuTecSetWin = 0;
 
 const char MenuSystemDefaultText[8] = "Default";
 
@@ -2549,4 +2461,4 @@ const char MenuSystemYesNoText[8] = "Yes\nNo";
 /* Text: . \x1F */
 char infoSentenceEndText[8] = ". \037";
 
-signed char nextMenuTable[8] = { 48, 80, 16, 0, 0, 0, 0, 0 };
+signed char nextMenuTable[8] = {48, 80, 16, 0, 0, 0, 0, 0};

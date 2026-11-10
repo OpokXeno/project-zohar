@@ -7,14 +7,7 @@ typedef struct Matrix4Block {
     Matrix4 value;
 } Matrix4Block;
 
-enum CursorMode {
-    CURSOR_MODE_NONE = -1,
-    CURSOR_MODE_0,
-    CURSOR_MODE_1,
-    CURSOR_MODE_2,
-    CURSOR_MODE_3,
-    CURSOR_MODE_4
-};
+enum CursorMode { CURSOR_MODE_NONE = -1, CURSOR_MODE_0, CURSOR_MODE_1, CURSOR_MODE_2, CURSOR_MODE_3, CURSOR_MODE_4 };
 
 /* Callback registered on the visualizer cursor by VW_setCursorFunc, invoked
  * with the caller argument stored alongside it. */
@@ -28,13 +21,19 @@ typedef void (*CursorCallback)(void *argument);
  */
 typedef struct CursorState {
     enum CursorMode mode;
-    union { int flag_04; int submode; };
+    union {
+        int flag_04;
+        int submode;
+    };
     int actor_index;
     int step;
     HomogeneousVector position;
     unsigned char unmodeled_20[0x10];
     int attach_state;
-    union { int flag_34; struct Actor *attached_actor; };
+    union {
+        int flag_34;
+        struct Actor *attached_actor;
+    };
     union {
         struct {
             unsigned char unmodeled_38[0x0c];

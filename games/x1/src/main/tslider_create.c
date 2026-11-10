@@ -31,16 +31,11 @@ typedef struct TsliderLiteralPool {
     char trailing_empty_string[4];
 } TsliderLiteralPool;
 
-const TsliderLiteralPool tsliderLiteralTable = {
-    "/[waitkey(0);close()]",
-    "host0:/home/xeno/script/",
-    ""
-};
+const TsliderLiteralPool tsliderLiteralTable = {"/[waitkey(0);close()]", "host0:/home/xeno/script/", ""};
 
 /* Creates a slider component in the requested slot and sets its default geometry,
  * value range and state. Returns 0 when no component could be created. */
-TComponent *TSLIDER_create(int requestedSlot)
-{
+TComponent *TSLIDER_create(int requestedSlot) {
     TComponent *window;
 
     window = TWSYS_createComponent(requestedSlot, TCOMP_KIND_SLIDER);
@@ -63,8 +58,7 @@ TComponent *TSLIDER_create(int requestedSlot)
 }
 
 /* Clamps the value to the slider's range and sets the pixel width from the digit count. */
-void TSLIDER_init(TComponent *slider)
-{
+void TSLIDER_init(TComponent *slider) {
     int value = slider->value;
     int digitWidth;
 
@@ -75,15 +69,13 @@ void TSLIDER_init(TComponent *slider)
     if (slider->max_value < value) {
         slider->value = slider->max_value;
     }
-    digitWidth = (slider->options & TSLIDER_OPTION_FULLWIDTH)
-        ? FULLWIDTH_CHAR_WIDTH : HALFWIDTH_CHAR_WIDTH;
+    digitWidth = (slider->options & TSLIDER_OPTION_FULLWIDTH) ? FULLWIDTH_CHAR_WIDTH : HALFWIDTH_CHAR_WIDTH;
     slider->pixelWidth = slider->max_digits * digitWidth + 0x10;
 }
 
 /* Advances the slider state machine once per frame: the open and close transitions
  * and the pad handling in the input state. */
-void TSLIDER_updateDefault(TComponent *slider)
-{
+void TSLIDER_updateDefault(TComponent *slider) {
     /* Entering a state arms its wait; the state logic runs on a later frame. */
     if ((slider->flags & TCOMP_FLAG_WAIT) == 0) {
         switch (slider->state) {
@@ -163,8 +155,7 @@ void TSLIDER_updateDefault(TComponent *slider)
 }
 
 /* Draws the current value as full-width digits, indented by the digit cells it does not use. */
-void TSLIDER_drawDefault(TComponent *window)
-{
+void TSLIDER_drawDefault(TComponent *window) {
     unsigned char digits[0x10];
     unsigned int fullWidthDigits[8];
     long long textArg;
@@ -174,10 +165,10 @@ void TSLIDER_drawDefault(TComponent *window)
     int brightness;
     int padding;
 
-    if ((unsigned short) (window->state - TCOMP_STATE_OPENING) >= 2) {
-        x = (int) window->x;
-        y = (int) window->y;
-        brightness = (int) window->brightness;
+    if ((unsigned short)(window->state - TCOMP_STATE_OPENING) >= 2) {
+        x = (int)window->x;
+        y = (int)window->y;
+        brightness = (int)window->brightness;
         digitsEnd = STRING_int(digits, window->value);
         *digitsEnd = 0;
         padding = (window->max_digits - (digitsEnd - digits)) * FULLWIDTH_CHAR_WIDTH;
@@ -185,7 +176,7 @@ void TSLIDER_drawDefault(TComponent *window)
             padding = 0;
         }
         STRING_h2zEUC(fullWidthDigits, digits);
-        textArg = (int) fullWidthDigits;
+        textArg = (int)fullWidthDigits;
         xglFontPrintf(x + padding + 0xA, y + 8, 0x01FFFFF0 - brightness, &textArg);
     }
 }
@@ -194,8 +185,7 @@ void TSLIDER_drawDefault(TComponent *window)
  * Appends the query texts to the menu's text block, one row per line, and records the
  * widest row. Items after an all-zero entry are added as menu items.
  */
-void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count)
-{
+void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
     unsigned char *out = menu->textEnd;
     int i;
     int row;
@@ -215,7 +205,7 @@ void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count)
     lines = 0;
     /* Copy each text, dropping [...] markup and splitting it at newlines. */
     for (i = 0; i < count; i++) {
-        unsigned char *src = (unsigned char *) texts[i];
+        unsigned char *src = (unsigned char *)texts[i];
 
         if (((src[0] << 16) | (src[1] << 8) | src[2]) == 0) {
             *out++ = 0;
@@ -291,8 +281,8 @@ void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count)
     if (menu->width < windowWidth) {
         menu->width = windowWidth;
     }
-    menu->rows = (unsigned char **) (((unsigned int) textBlockEnd + 3) >> 2 << 2);
-    menu->textEnd = (unsigned char *) (menu->rows + lines);
+    menu->rows = (unsigned char **)(((unsigned int)textBlockEnd + 3) >> 2 << 2);
+    menu->textEnd = (unsigned char *)(menu->rows + lines);
     for (row = 0; row < lines; row++) {
         menu->rows[row] = menu->textEnd;
         *menu->textEnd = 0;
@@ -309,16 +299,14 @@ void TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count)
     }
 }
 
-void TWIN_initCF(void *window)
-{
+void TWIN_initCF(void *window) {
     TComponent *textWindow = window;
 
     textWindow->kindAndGroup = (textWindow->kindAndGroup & TCOMP_SLOT_MASK) | TCOMP_KIND_TEXT_FIELD;
     TWIN_init2(window);
 }
 
-void TWIN_initScene(TComponent *window)
-{
+void TWIN_initScene(TComponent *window) {
     window->param = TWIN_SCENE_LAYOUT_OFFSET;
     window->kind = TWIN_LINE_COUNT;
     window->kindAndGroup = (window->kindAndGroup & TCOMP_SLOT_MASK) | TCOMP_KIND_TEXT_SCENE;
@@ -329,8 +317,7 @@ void TWIN_initScene(TComponent *window)
 
 /* Creates a text window holding the text followed by the close command, and returns
  * its state field. */
-void *createItemGetWin(const char *text)
-{
+void *createItemGetWin(const char *text) {
     TComponent *window;
     int length;
 

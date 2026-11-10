@@ -47,37 +47,30 @@ extern double fptodp(float value);
 #define DISP_INFO_NO_MODE 0xFFFF
 
 /* Assertion expressions and the source file name, in this TU's .rodata. */
-extern const char battleMgrSourcePath[]; /* "../rg_battlemgr.euc.c" */
-extern const char battleMgrCameraInfoFileName[]; /* "rg_camera.info": the battle camera's text file */
-extern const char battleMgrAssertStudioNotNil[]; /* "pStudio != NIL" */
-extern const char battleMgrCameraParagraphTag[]; /* "CAM": paragraph tag _CreateBattleCamera looks up */
+extern const char battleMgrSourcePath[];            /* "../rg_battlemgr.euc.c" */
+extern const char battleMgrCameraInfoFileName[];    /* "rg_camera.info": the battle camera's text file */
+extern const char battleMgrAssertStudioNotNil[];    /* "pStudio != NIL" */
+extern const char battleMgrCameraParagraphTag[];    /* "CAM": paragraph tag _CreateBattleCamera looks up */
 extern const char battleMgrCameraParagraphSubTag[]; /* "2": its sub-tag */
-extern const char battleMgrAssertListNotNil[]; /* "pList != NIL" */
-extern const char battleMgrAssertFieldNotNil[]; /* "pField != NIL" */
-extern const char battleMgrAssertDispNotNil[]; /* "pDisp != NIL" */
-extern const char battleMgrAssertInfoNotNil[]; /* "pInfo != NIL" */
-extern const char battleMgrAssertMgrNotNil[]; /* "pMgr != NIL" */
+extern const char battleMgrAssertListNotNil[];      /* "pList != NIL" */
+extern const char battleMgrAssertFieldNotNil[];     /* "pField != NIL" */
+extern const char battleMgrAssertDispNotNil[];      /* "pDisp != NIL" */
+extern const char battleMgrAssertInfoNotNil[];      /* "pInfo != NIL" */
+extern const char battleMgrAssertMgrNotNil[];       /* "pMgr != NIL" */
 extern const char battleMgrAssertIndexBelowFieldCount[];
 extern const char battleMgrAssertIndexBelowPlayerMax[];
 extern const char battleMgrAssertIndexBelowListCount[];
-extern const char battleMgrAssertPlayerNotNil[]; /* "pPlayer != NIL" */
+extern const char battleMgrAssertPlayerNotNil[];            /* "pPlayer != NIL" */
 extern const char battleMgrAssertListCountBelowPlayerMax[]; /* "pList->m_uNum < PLAYER_MAX" */
 extern const char battleMgrAssertFieldCountBelowStudioMax[];
 extern const char battleMgrAssertHostIndexInRange[];
 extern const char battleMgrAssertSubIndexInRange[];
 extern const char battleMgrPlayerDamageLogFormat[]; /* "*** max = %f life = %f ***\n" */
 
-
-
-
-
-
-
 static void _ClearPlayerList(PlayerList *pList);
 static void _InitBattleField(BattleField *pField);
 static void _InitDispInfo(DispInfo *pInfo);
 static void _DestructDispInfo(DispInfo *pInfo);
-
 
 static void _ControlPlayerList(PlayerList *pList);
 static void _DispPlayerList(PlayerList *pList);
@@ -133,8 +126,7 @@ const char battleMgrPlayerDamageLogFormat[32] = "*** max = %f life = %f ***\n";
  * Creates a battle camera on pStudio and loads its settings from the CAM paragraph of
  * rg_camera.info when that paragraph exists.
  */
-static RgCamera *_CreateBattleCamera(RgDrawStudio *pStudio)
-{
+static RgCamera *_CreateBattleCamera(RgDrawStudio *pStudio) {
     RgReadText *pReader = CreateRgReadText(battleMgrCameraInfoFileName);
     RgCamera *camera;
 
@@ -151,9 +143,8 @@ static RgCamera *_CreateBattleCamera(RgDrawStudio *pStudio)
 }
 
 /* Returns a bit mask with bit i set for each player slot whose robot is dead. */
-static int _GetDeadList(PlayerList *pList)
-{
-    extern RgStatus *RgPlayerGetRobot(RgPlayer *pPlayer);
+static int _GetDeadList(PlayerList *pList) {
+    extern RgStatus *RgPlayerGetRobot(RgPlayer * pPlayer);
     RgPlayer *pPlayer;
     int deadList;
     u32 i;
@@ -172,10 +163,9 @@ static int _GetDeadList(PlayerList *pList)
 }
 
 /* Returns 1 when slot 1 has more life, 0 when slot 0 has more, and -1 when they are equal. */
-static int _GetBigLifePlayer(PlayerList *pList)
-{
-    extern RgStatus *RgPlayerGetRobot(RgPlayer *pPlayer);
-    extern float RgRobotGetLife(RgStatus *pRobot);
+static int _GetBigLifePlayer(PlayerList *pList) {
+    extern RgStatus *RgPlayerGetRobot(RgPlayer * pPlayer);
+    extern float RgRobotGetLife(RgStatus * pRobot);
     float life[2];
     u32 i;
 
@@ -194,16 +184,14 @@ static int _GetBigLifePlayer(PlayerList *pList)
     return -1;
 }
 
-static int _GetNumOfPlayerList(PlayerList *pList)
-{
+static int _GetNumOfPlayerList(PlayerList *pList) {
     if (pList == 0) {
         assert_prog(battleMgrAssertListNotNil, battleMgrSourcePath, 0x79);
     }
     return pList->count;
 }
 
-static RgPlayer *_GetInPlayerList(PlayerList *pList, u32 slotIndex)
-{
+static RgPlayer *_GetInPlayerList(PlayerList *pList, u32 slotIndex) {
 
     if (slotIndex >= 2U) {
         assert_prog(battleMgrAssertIndexBelowPlayerMax, battleMgrSourcePath, 128);
@@ -215,8 +203,7 @@ static RgPlayer *_GetInPlayerList(PlayerList *pList, u32 slotIndex)
 }
 
 /* Adds pPlayer to the list unless it is already in it. */
-static void _AddPlayerList(PlayerList *pList, RgPlayer *pPlayer)
-{
+static void _AddPlayerList(PlayerList *pList, RgPlayer *pPlayer) {
     RgPlayer **players;
     RgPlayer **pSlot;
     RgPlayer **pNextSlot;
@@ -245,8 +232,7 @@ static void _AddPlayerList(PlayerList *pList, RgPlayer *pPlayer)
 }
 
 /* Disposes the players in both slots and empties the list. */
-static void _ClearPlayerList(PlayerList *pList)
-{
+static void _ClearPlayerList(PlayerList *pList) {
     RgPlayer **pSlot;
     RgPlayer *player;
     u32 slotIndex;
@@ -268,8 +254,7 @@ static void _ClearPlayerList(PlayerList *pList)
     pList->count = 0;
 }
 
-static void _ControlPlayerList(PlayerList *pList)
-{
+static void _ControlPlayerList(PlayerList *pList) {
     RgPlayer *pPlayer;
     u32 slotIndex;
 
@@ -284,8 +269,7 @@ static void _ControlPlayerList(PlayerList *pList)
     }
 }
 
-static void _PassTimePlayerList(PlayerList *pList, float deltaTime)
-{
+static void _PassTimePlayerList(PlayerList *pList, float deltaTime) {
     RgPlayer *pPlayer;
     u32 slotIndex;
 
@@ -300,8 +284,7 @@ static void _PassTimePlayerList(PlayerList *pList, float deltaTime)
     }
 }
 
-static void _DispPlayerList(PlayerList *pList)
-{
+static void _DispPlayerList(PlayerList *pList) {
     RgPlayer *pPlayer;
     u32 slotIndex;
 
@@ -316,8 +299,7 @@ static void _DispPlayerList(PlayerList *pList)
     }
 }
 
-static void _InitPlayerList(PlayerList *pList)
-{
+static void _InitPlayerList(PlayerList *pList) {
     if (pList == 0) {
         assert_prog(battleMgrAssertListNotNil, battleMgrSourcePath, 0xCC);
     }
@@ -326,22 +308,18 @@ static void _InitPlayerList(PlayerList *pList)
     pList->count = 0;
 }
 
-static void _DestructPlayerList(PlayerList *pList)
-{
+static void _DestructPlayerList(PlayerList *pList) {
     _ClearPlayerList(pList);
 }
 
-static PlayerList *_CreatePlayerList(void)
-{
-    PlayerList *pList = RgHeapAlloc(InstanceOfRgHeap(), sizeof(PlayerList),
-                                    battleMgrSourcePath, 0xDC);
+static PlayerList *_CreatePlayerList(void) {
+    PlayerList *pList = RgHeapAlloc(InstanceOfRgHeap(), sizeof(PlayerList), battleMgrSourcePath, 0xDC);
 
     _InitPlayerList(pList);
     return pList;
 }
 
-static void _DisposePlayerList(PlayerList *pList)
-{
+static void _DisposePlayerList(PlayerList *pList) {
     if (pList == 0) {
         assert_prog(battleMgrAssertListNotNil, battleMgrSourcePath, 0xE3);
     }
@@ -349,8 +327,7 @@ static void _DisposePlayerList(PlayerList *pList)
     RgHeapFree(InstanceOfRgHeap(), pList, battleMgrSourcePath, 0xE5);
 }
 
-static RgDrawStudio *_GetStudioBattleField(BattleField *pField, u32 index)
-{
+static RgDrawStudio *_GetStudioBattleField(BattleField *pField, u32 index) {
     if (pField == 0) {
         assert_prog(battleMgrAssertFieldNotNil, battleMgrSourcePath, 246);
     }
@@ -360,8 +337,7 @@ static RgDrawStudio *_GetStudioBattleField(BattleField *pField, u32 index)
     return pField->studio[index];
 }
 
-static RgCamera *_GetCameraBattleField(BattleField *pField, u32 index)
-{
+static RgCamera *_GetCameraBattleField(BattleField *pField, u32 index) {
     if (pField == 0) {
         assert_prog(battleMgrAssertFieldNotNil, battleMgrSourcePath, 254);
     }
@@ -375,8 +351,7 @@ static RgCamera *_GetCameraBattleField(BattleField *pField, u32 index)
  * Disposes the cameras and screen balls of the field and resets the draw studio to
  * full screen.
  */
-static void _ClearBattleField(BattleField *pField)
-{
+static void _ClearBattleField(BattleField *pField) {
     u32 i;
 
     if (pField == 0) {
@@ -397,8 +372,7 @@ static void _ClearBattleField(BattleField *pField)
 }
 
 /* Creates the field's geometry group and clears its camera and screen ball slots. */
-static void _InitBattleField(BattleField *pField)
-{
+static void _InitBattleField(BattleField *pField) {
     RgGeomGroup *pGroup;
     u32 i;
 
@@ -417,8 +391,7 @@ static void _InitBattleField(BattleField *pField)
     RgDrawCreateDrawStudioFullScreen(InstanceOfRgDraw());
 }
 
-static void _DestructBattleField(BattleField *pField)
-{
+static void _DestructBattleField(BattleField *pField) {
     if (pField == 0) {
         assert_prog(battleMgrAssertFieldNotNil, battleMgrSourcePath, 0x129);
     }
@@ -426,17 +399,14 @@ static void _DestructBattleField(BattleField *pField)
     DisposeRgGeomGroup(pField->geomGroup);
 }
 
-static BattleField *_CreateBattleField(void)
-{
-    BattleField *pField = RgHeapAlloc(InstanceOfRgHeap(), sizeof(BattleField),
-                                      battleMgrSourcePath, 0x131);
+static BattleField *_CreateBattleField(void) {
+    BattleField *pField = RgHeapAlloc(InstanceOfRgHeap(), sizeof(BattleField), battleMgrSourcePath, 0x131);
 
     _InitBattleField(pField);
     return pField;
 }
 
-static void _DisposeBattleField(BattleField *pField)
-{
+static void _DisposeBattleField(BattleField *pField) {
     if (pField == 0) {
         assert_prog(battleMgrAssertFieldNotNil, battleMgrSourcePath, 0x139);
     }
@@ -445,8 +415,7 @@ static void _DisposeBattleField(BattleField *pField)
 }
 
 /* Sets the field to one full-screen camera on the first studio. Returns 1. */
-static u32 _FullScreenBattleField(BattleField *pField)
-{
+static u32 _FullScreenBattleField(BattleField *pField) {
     RgCamera *camera;
 
     if (pField == 0) {
@@ -471,8 +440,7 @@ static u32 _FullScreenBattleField(BattleField *pField)
  * Sets the field to two studios, each with a camera selected for its player. Returns the
  * studio count.
  */
-static u32 _DoubleScreenBattleField(BattleField *pField)
-{
+static u32 _DoubleScreenBattleField(BattleField *pField) {
     u32 playerIndex;
     RgCamera *camera;
     RgGeomBall *screenBall;
@@ -500,8 +468,7 @@ static u32 _DoubleScreenBattleField(BattleField *pField)
     return pField->count;
 }
 
-static RgGeomGroup *_GetGeomGroupBattleField(BattleField *pField)
-{
+static RgGeomGroup *_GetGeomGroupBattleField(BattleField *pField) {
     if (pField == 0) {
         assert_prog(battleMgrAssertFieldNotNil, battleMgrSourcePath, 0x181);
     }
@@ -512,8 +479,7 @@ static RgGeomGroup *_GetGeomGroupBattleField(BattleField *pField)
  * Advances the field's cameras, then places each screen ball behind its camera and moves
  * it to a point just short of the camera target.
  */
-static void _PassTimeBattleField(BattleField *pField, float deltaTime)
-{
+static void _PassTimeBattleField(BattleField *pField, float deltaTime) {
     u32 cameraIndex;
     RgCamera *pCamera;
     RgGeomBall *pBall;
@@ -552,8 +518,7 @@ static void _PassTimeBattleField(BattleField *pField, float deltaTime)
 }
 
 /* Creates a game-info display for each player and clears the player slots and mode. */
-static void _InitDispInfo(DispInfo *pInfo)
-{
+static void _InitDispInfo(DispInfo *pInfo) {
     u32 playerIndex;
 
     if (pInfo == 0) {
@@ -561,15 +526,13 @@ static void _InitDispInfo(DispInfo *pInfo)
     }
     for (playerIndex = 0; playerIndex < 2; playerIndex++) {
         pInfo->gameInfo[playerIndex] =
-            CreateRgDispGameInfo(RgBattleCommonDataGetDispTex(
-                InstanceOfRgBattleCommonData()));
+            CreateRgDispGameInfo(RgBattleCommonDataGetDispTex(InstanceOfRgBattleCommonData()));
         pInfo->players[playerIndex] = 0;
     }
     pInfo->mode = DISP_INFO_NO_MODE;
 }
 
-static void _DestructDispInfo(DispInfo *pInfo)
-{
+static void _DestructDispInfo(DispInfo *pInfo) {
     u32 slot;
 
     if (pInfo == 0) {
@@ -582,16 +545,14 @@ static void _DestructDispInfo(DispInfo *pInfo)
     } while (slot < 2U);
 }
 
-static DispInfo *_CreateDispInfo(void)
-{
+static DispInfo *_CreateDispInfo(void) {
     DispInfo *pInfo = RgHeapAlloc(InstanceOfRgHeap(), sizeof(DispInfo), battleMgrSourcePath, 479);
 
     _InitDispInfo(pInfo);
     return pInfo;
 }
 
-static void _DisposeDispInfo(DispInfo *pInfo)
-{
+static void _DisposeDispInfo(DispInfo *pInfo) {
     if (pInfo == 0) {
         assert_prog(battleMgrAssertInfoNotNil, battleMgrSourcePath, 487);
     }
@@ -599,9 +560,7 @@ static void _DisposeDispInfo(DispInfo *pInfo)
     RgHeapFree(InstanceOfRgHeap(), pInfo, battleMgrSourcePath, 489);
 }
 
-static void _SetDispInfo(DispInfo *pDisp, int mode, RgPlayer *player1P,
-                         RgPlayer *player2P)
-{
+static void _SetDispInfo(DispInfo *pDisp, int mode, RgPlayer *player1P, RgPlayer *player2P) {
     if (pDisp == 0) {
         assert_prog(battleMgrAssertDispNotNil, battleMgrSourcePath, 495);
     }
@@ -611,9 +570,7 @@ static void _SetDispInfo(DispInfo *pDisp, int mode, RgPlayer *player1P,
 }
 
 /* Gives a game-info display its host and sub robots, then advances and draws it. */
-static void _DrawDispInfoOnePlayer(RgDispGameInfo *pInfo, RgPlayer **players,
-                                   u32 nHost, u32 nSub)
-{
+static void _DrawDispInfoOnePlayer(RgDispGameInfo *pInfo, RgPlayer **players, u32 nHost, u32 nSub) {
     RgPlayer *hostPlayer;
     RgPlayer *subPlayer;
 
@@ -639,8 +596,7 @@ static void _DrawDispInfoOnePlayer(RgDispGameInfo *pInfo, RgPlayer **players,
  * Draws the display info for the current mode: both panels in the two-human modes, or
  * the panel of the one human player otherwise.
  */
-static void _DrawDispInfo(DispInfo *pInfo)
-{
+static void _DrawDispInfo(DispInfo *pInfo) {
     u32 mode;
     u32 i;
 
@@ -672,8 +628,7 @@ static void _DrawDispInfo(DispInfo *pInfo)
  * Creates the player list, collision, geometry, field, display info and display widgets
  * of a new battle manager.
  */
-static void _InitBattleMgr(RgBattleMgr *pMgr)
-{
+static void _InitBattleMgr(RgBattleMgr *pMgr) {
     RgBattleCommonDataEnv *pData;
     RgBxx *dispTex;
 
@@ -698,8 +653,7 @@ static void _InitBattleMgr(RgBattleMgr *pMgr)
 }
 
 /* Disposes the parts of a battle manager and clears the character manager. */
-static void _DisposeBattleMgr(RgBattleMgr *pMgr)
-{
+static void _DisposeBattleMgr(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 611);
     }
@@ -723,16 +677,14 @@ static void _DisposeBattleMgr(RgBattleMgr *pMgr)
     InstanceOfRgCharMgrClear();
 }
 
-static void _BattleMgrPlayerControl(RgBattleMgr *pMgr, int enable)
-{
+static void _BattleMgrPlayerControl(RgBattleMgr *pMgr, int enable) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 640);
     }
     pMgr->playerControl = enable;
 }
 
-static void _BattleMgrActivateTime(RgBattleMgr *pMgr, int active)
-{
+static void _BattleMgrActivateTime(RgBattleMgr *pMgr, int active) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 647);
     }
@@ -743,8 +695,7 @@ static void _BattleMgrActivateTime(RgBattleMgr *pMgr, int active)
  * Sets up a battle from pInfo: the screens and cameras, the player and enemy controls,
  * the robot targets and the collision pairs.
  */
-static void _InitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo)
-{
+static void _InitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo) {
     RgPlayer *players[4];
     RgStatus *robots[4];
     RgGeomPoint *geoms[2];
@@ -766,7 +717,9 @@ static void _InitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo)
     pMgr->remainingTime = RG_BATTLE_TIME_LIMIT;
     mode = pInfo->mode;
     pMgr->mode = mode;
-    screenCount = (mode == RG_BATTLE_MODE_NO_HUMANS || mode == RG_BATTLE_MODE_BOTH_HUMANS) ? _DoubleScreenBattleField(pMgr->battleField) : _FullScreenBattleField(pMgr->battleField);
+    screenCount = (mode == RG_BATTLE_MODE_NO_HUMANS || mode == RG_BATTLE_MODE_BOTH_HUMANS)
+                      ? _DoubleScreenBattleField(pMgr->battleField)
+                      : _FullScreenBattleField(pMgr->battleField);
     pMgr->fileSysData = RgBattleInitCreateBg(pInfo, pMgr->geomGroup);
     playerCount = RgBattleInitCreatePlayers(pInfo, players, 4);
     for (i = 0; i < playerCount; i++) {
@@ -792,8 +745,7 @@ static void _InitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo)
         nextIndex = i + 1;
         camera = _GetCameraBattleField(pMgr->battleField, i);
         geoms[0] = RgRobotGetGeom(RgPlayerGetRobot(players[i]));
-        geoms[1] = RgRobotGetGeom(
-            RgPlayerGetRobot(players[nextIndex % playerCount]));
+        geoms[1] = RgRobotGetGeom(RgPlayerGetRobot(players[nextIndex % playerCount]));
         RgCameraSetting(camera, geoms);
         playerBit = 1U << i;
         /* Human players get an input control and trace the camera of their screen. */
@@ -802,8 +754,7 @@ static void _InitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo)
             RgPlayer *player;
 
             player = players[i];
-            control = CreateRgRobotControlInput(RgPlayerGetRobot(player),
-                                                camera, i);
+            control = CreateRgRobotControlInput(RgPlayerGetRobot(player), camera, i);
             RgPlayerSetTraceCamera(player, camera);
             RgPlayerSetControl(player, control);
         }
@@ -921,8 +872,7 @@ static void _InitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo)
  * Runs player control when it is enabled, then the character manager's control and
  * garbage collection.
  */
-static void _ControlBattle(RgBattleMgr *pMgr)
-{
+static void _ControlBattle(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 0x359);
     }
@@ -937,8 +887,7 @@ static void _ControlBattle(RgBattleMgr *pMgr)
  * Draws the battle: the split-screen divider in the two-human modes, then the players,
  * characters, display info and life and weapon displays.
  */
-static void _DispBattle(RgBattleMgr *pMgr)
-{
+static void _DispBattle(RgBattleMgr *pMgr) {
     XrgPaint2DRGBA color;
     XrgPaint2D *pPaint;
     int mode;
@@ -967,8 +916,7 @@ static void _DispBattle(RgBattleMgr *pMgr)
  * Advances the battle by deltaTime. Sets the result when a player is knocked out or the
  * time runs out.
  */
-static void _PassTimeBattle(RgBattleMgr *pMgr, float deltaTime)
-{
+static void _PassTimeBattle(RgBattleMgr *pMgr, float deltaTime) {
     int timeExpired;
 
     if (pMgr == 0) {
@@ -1014,8 +962,7 @@ static void _PassTimeBattle(RgBattleMgr *pMgr, float deltaTime)
     RgDispWpn2PPassTime(pMgr->dispWpn2P, deltaTime);
 }
 
-RgBattleMgr *CreateRgBattleMgr(void)
-{
+RgBattleMgr *CreateRgBattleMgr(void) {
     RgBattleMgr *pMgr = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgBattleMgr), battleMgrSourcePath, 1015);
 
     if (pMgr == 0) {
@@ -1025,8 +972,7 @@ RgBattleMgr *CreateRgBattleMgr(void)
     return pMgr;
 }
 
-void DisposeRgBattleMgr(RgBattleMgr *pMgr)
-{
+void DisposeRgBattleMgr(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1023);
     }
@@ -1034,48 +980,42 @@ void DisposeRgBattleMgr(RgBattleMgr *pMgr)
     RgHeapFree(InstanceOfRgHeap(), pMgr, battleMgrSourcePath, 1025);
 }
 
-void RgBattleMgrSetPlayerControl(RgBattleMgr *pMgr, int enable)
-{
+void RgBattleMgrSetPlayerControl(RgBattleMgr *pMgr, int enable) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 0x40A);
     }
     _BattleMgrPlayerControl(pMgr, enable);
 }
 
-void RgBattleMgrActivateTimer(RgBattleMgr *pMgr, int active)
-{
+void RgBattleMgrActivateTimer(RgBattleMgr *pMgr, int active) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 0x411);
     }
     _BattleMgrActivateTime(pMgr, active);
 }
 
-float RgBattleMgrGetPlayTime(RgBattleMgr *pMgr)
-{
+float RgBattleMgrGetPlayTime(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1052);
     }
     return RG_BATTLE_TIME_LIMIT - pMgr->remainingTime;
 }
 
-int RgBattleMgrGetResult(RgBattleMgr *pMgr)
-{
+int RgBattleMgrGetResult(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1059);
     }
     return pMgr->result;
 }
 
-int RgBattleMgrGetMode(RgBattleMgr *pMgr)
-{
+int RgBattleMgrGetMode(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1067);
     }
     return pMgr->mode;
 }
 
-RgDispLife *RgBattleMgrGetDispLife(RgBattleMgr *pMgr)
-{
+RgDispLife *RgBattleMgrGetDispLife(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1074);
     }
@@ -1086,8 +1026,7 @@ RgDispLife *RgBattleMgrGetDispLife(RgBattleMgr *pMgr)
  * Returns the damage taken by a player (maximum life minus life), logging it, or 0 when
  * the player has no robot.
  */
-float RgBattleMgrGetPlayerDamage(RgBattleMgr *pMgr, int playerIndex)
-{
+float RgBattleMgrGetPlayerDamage(RgBattleMgr *pMgr, int playerIndex) {
     RgPlayer *player;
     RgStatus *playerRobot;
 
@@ -1100,48 +1039,40 @@ float RgBattleMgrGetPlayerDamage(RgBattleMgr *pMgr, int playerIndex)
         playerRobot = RgPlayerGetRobot(player);
     }
     if (playerRobot != 0) {
-        XrgLog(battleMgrPlayerDamageLogFormat, battleMgrSourcePath, 1090,
-              fptodp(RgRobotGetLifeMax(playerRobot)),
-              fptodp(RgRobotGetLife(playerRobot)));
-        return RgRobotGetLifeMax(playerRobot) -
-               RgRobotGetLife(playerRobot);
+        XrgLog(battleMgrPlayerDamageLogFormat, battleMgrSourcePath, 1090, fptodp(RgRobotGetLifeMax(playerRobot)),
+               fptodp(RgRobotGetLife(playerRobot)));
+        return RgRobotGetLifeMax(playerRobot) - RgRobotGetLife(playerRobot);
     }
     return 0.0f;
 }
 
-void RgBattleMgrInitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo)
-{
+void RgBattleMgrInitBattle(RgBattleMgr *pMgr, RgBattleInit *pInfo) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1103);
     }
     _InitBattle(pMgr, pInfo);
 }
 
-void RgBattleMgrControl(RgBattleMgr *pMgr)
-{
+void RgBattleMgrControl(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1110);
     }
     _ControlBattle(pMgr);
 }
 
-void RgBattleMgrPassTime(RgBattleMgr *pMgr, float deltaTime)
-{
+void RgBattleMgrPassTime(RgBattleMgr *pMgr, float deltaTime) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1116);
     }
     _PassTimeBattle(pMgr, deltaTime);
 }
 
-void RgBattleMgrDisp(RgBattleMgr *pMgr)
-{
+void RgBattleMgrDisp(RgBattleMgr *pMgr) {
     if (pMgr == 0) {
         assert_prog(battleMgrAssertMgrNotNil, battleMgrSourcePath, 1122);
     }
     _DispBattle(pMgr);
 }
-
-
 
 const char battleMgrAssertPlayerNotNil[16] = "pPlayer != NIL";
 

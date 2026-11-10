@@ -377,68 +377,137 @@ static u8 rate_9[37];
 
 static void (*func_14[11])(DefocusLayer *layer, XglPacket *packet);
 
-static DefocusTexturedHeader Head_0 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 81, 1, 128, 0, 0, 0, 0, 0, 64, 238, 238, 0, 0, 0, 0, 0, 0, 96, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 68, 0, 0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0 }, .texture = 0ULL, .unmodeled_58 = { 6, 0, 0, 0, 0, 0, 0, 0 } };
+static DefocusTexturedHeader Head_0 = {
+    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,  0, 5, 0,  0, 81, 1, 128, 0,  0, 0, 0, 0, 64, 238, 238, 0,
+                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,  0, 0, 20, 0, 0,  0, 0,   0,  0, 0, 0, 0, 7,  0,   0,   0,
+                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 68, 0, 0, 0,  0, 0,  0, 0,   66, 0, 0, 0, 0, 0,  0,   0},
+    .texture = 0ULL,
+    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
 
-static DefocusCopyPacket TestPrim_1 = { .unmodeled_00 = { 0ULL, 5836665177201704960ULL, 15027174950396002305ULL, 4192666307718894ULL, 5117050880ULL, 78ULL, 462849ULL, 71ULL, 0ULL, 20ULL, 1ULL, 74ULL }, .framebuffer = 0ULL, .frame_register = 76ULL, .texture = 0ULL, .unmodeled_78 = { 6ULL, 549755814016ULL, 128ULL, 0ULL, 0ULL, 125305670889464ULL, 4294967295ULL, 30786325585920ULL, 0ULL, 156091996475384ULL, 4294967295ULL, 0ULL, 63ULL, 0ULL, 74ULL } };
+static DefocusCopyPacket TestPrim_1 = {
+    .unmodeled_00 = {0ULL, 5836665177201704960ULL, 15027174950396002305ULL, 4192666307718894ULL, 5117050880ULL, 78ULL,
+                     462849ULL, 71ULL, 0ULL, 20ULL, 1ULL, 74ULL},
+    .framebuffer = 0ULL,
+    .frame_register = 76ULL,
+    .texture = 0ULL,
+    .unmodeled_78 = {6ULL, 549755814016ULL, 128ULL, 0ULL, 0ULL, 125305670889464ULL, 4294967295ULL, 30786325585920ULL,
+                     0ULL, 156091996475384ULL, 4294967295ULL, 0ULL, 63ULL, 0ULL, 74ULL}};
 
-static DefocusTintPacket TestPrim_2 = { .unmodeled_00 = { 0ULL, 5836665151431901184ULL, 8071365325922271233ULL, 249909742ULL, 458752ULL, 71ULL }, .source_frame = 0ULL, .frame_register = 76ULL, .color = { 0ULL, 0ULL }, .top_left = 125305670889464ULL, .first_color = 49152, .first_flags = 0U, .bottom_right = 156091996475384ULL, .second_color = 49152, .second_flags = 0U, .unmodeled_70 = { 0ULL, 63ULL }, .destination_frame = 0ULL, .destination_register = 76ULL };
+static DefocusTintPacket TestPrim_2 = {
+    .unmodeled_00 = {0ULL, 5836665151431901184ULL, 8071365325922271233ULL, 249909742ULL, 458752ULL, 71ULL},
+    .source_frame = 0ULL,
+    .frame_register = 76ULL,
+    .color = {0ULL, 0ULL},
+    .top_left = 125305670889464ULL,
+    .first_color = 49152,
+    .first_flags = 0U,
+    .bottom_right = 156091996475384ULL,
+    .second_color = 49152,
+    .second_flags = 0U,
+    .unmodeled_70 = {0ULL, 63ULL},
+    .destination_frame = 0ULL,
+    .destination_register = 76ULL};
 
-static u64 TestPrim_3[6] = { 0x0000000000000000ULL, 0x5100000200000000ULL, 0x1000000000008001ULL, 0x000000000000000eULL, 0x0000000000000000ULL, 0x000000000000004cULL };
+static u64 TestPrim_3[6] = {0x0000000000000000ULL, 0x5100000200000000ULL, 0x1000000000008001ULL,
+                            0x000000000000000eULL, 0x0000000000000000ULL, 0x000000000000004cULL};
 
-static DefocusTexturedHeader Head_4_00367170 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 81, 1, 128, 0, 0, 0, 0, 0, 64, 238, 238, 0, 0, 0, 0, 0, 0, 96, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 13, 0, 7, 0, 0, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 100, 0, 0, 0, 64, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0 }, .texture = 0ULL, .unmodeled_58 = { 6, 0, 0, 0, 0, 0, 0, 0 } };
+static DefocusTexturedHeader Head_4_00367170 = {
+    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,   0, 5, 0,  0,  81, 1, 128, 0,  0, 0, 0,  0, 64, 238, 238, 0,
+                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,   0, 0, 20, 0,  0,  0, 0,   0,  0, 0, 13, 0, 7,  0,   0,   0,
+                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 100, 0, 0, 0,  64, 0,  0, 0,   66, 0, 0, 0,  0, 0,  0,   0},
+    .texture = 0ULL,
+    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
 
-static DefocusType05Header Head_5 = { .unmodeled_00 = { 0U, 0U, 0U, 1358954502U, 32769U, 1342177280U, 978670U, 0U, 0U, 0U, 20U, 0U, 462849U, 0U, 71U, 0U, 68U, 0U, 66U, 0U }, .texture = 0ULL, .unmodeled_58 = 6ULL, .texture_dimensions = 0ULL, .unmodeled_68 = 8ULL };
+static DefocusType05Header Head_5 = {.unmodeled_00 = {0U,  0U, 0U,  1358954502U, 32769U, 1342177280U, 978670U,
+                                                      0U,  0U, 0U,  20U,         0U,     462849U,     0U,
+                                                      71U, 0U, 68U, 0U,          66U,    0U},
+                                     .texture = 0ULL,
+                                     .unmodeled_58 = 6ULL,
+                                     .texture_dimensions = 0ULL,
+                                     .unmodeled_68 = 8ULL};
 
-static DefocusSolidPacketHeader Head_6_00367240 = {
-    {0}, 0x51000003, 0x8001U, 0x20000000,
-    0x000000EE, 0, 0x00071001, 0, 0x47, 0, 0x84, 0, 0x42, 0
-};
+static DefocusSolidPacketHeader Head_6_00367240 = {{0}, 0x51000003, 0x8001U, 0x20000000, 0x000000EE, 0,    0x00071001,
+                                                   0,   0x47,       0,       0x84,       0,          0x42, 0};
 
-static DefocusTexturedHeader Head_7 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 81, 1, 128, 0, 0, 0, 0, 0, 64, 238, 238, 0, 0, 0, 0, 0, 0, 96, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 68, 0, 0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0 }, .texture = 0ULL, .unmodeled_58 = { 6, 0, 0, 0, 0, 0, 0, 0 } };
+static DefocusTexturedHeader Head_7 = {
+    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,  0, 5, 0,  0, 81, 1, 128, 0,  0, 0, 0, 0, 64, 238, 238, 0,
+                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,  0, 0, 20, 0, 0,  0, 0,   0,  0, 0, 0, 0, 7,  0,   0,   0,
+                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 68, 0, 0, 0,  0, 0,  0, 0,   66, 0, 0, 0, 0, 0,  0,   0},
+    .texture = 0ULL,
+    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
 
-static DefocusSolidPacketHeader Head_8 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .packet_tag_0c = 1358954499U, .vu_memory_address_10 = 32769U, .packet_header_14 = 536870912U, .packet_header_18 = 238U, .unmodeled_1c = 0U, .packet_header_20 = 462849U, .unmodeled_24 = 0U, .packet_header_28 = 71U, .unmodeled_2c = 0U, .packet_header_30 = 68U, .unmodeled_34 = 0U, .packet_header_38 = 66U, .unmodeled_3c = 0U };
+static DefocusSolidPacketHeader Head_8 = {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                          .packet_tag_0c = 1358954499U,
+                                          .vu_memory_address_10 = 32769U,
+                                          .packet_header_14 = 536870912U,
+                                          .packet_header_18 = 238U,
+                                          .unmodeled_1c = 0U,
+                                          .packet_header_20 = 462849U,
+                                          .unmodeled_24 = 0U,
+                                          .packet_header_28 = 71U,
+                                          .unmodeled_2c = 0U,
+                                          .packet_header_30 = 68U,
+                                          .unmodeled_34 = 0U,
+                                          .packet_header_38 = 66U,
+                                          .unmodeled_3c = 0U};
 
-static u8 rate_9[37] = { 17, 9, 1, 0, 0, 0, 0, 8, 16, 24, 32, 48, 48, 48, 32, 24, 16, 8, 0, 0, 0, 0, 1, 9, 17, 25, 33, 49, 49, 49, 33, 25, 17, 9, 1, 0, 0 };
+static u8 rate_9[37] = {17, 9, 1, 0, 0, 0,  0,  8,  16, 24, 32, 48, 48, 48, 32, 24, 16, 8, 0,
+                        0,  0, 0, 1, 9, 17, 25, 33, 49, 49, 49, 33, 25, 17, 9,  1,  0,  0};
 
-static DefocusCopyTemplate Copy_10 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 81, 1, 128, 0, 0, 0, 0, 0, 80, 238, 238, 14, 0, 0, 0, 0, 0 }, .texture = 0ULL, .unmodeled_28 = { 80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 81, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 192, 1, 0, 0, 82, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 83, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0 } };
+static DefocusCopyTemplate Copy_10 = {.unmodeled_00 = {0, 0,   0, 0, 0, 0, 0, 0,  0,   0,   0,  0, 6, 0, 0, 81,
+                                                       1, 128, 0, 0, 0, 0, 0, 80, 238, 238, 14, 0, 0, 0, 0, 0},
+                                      .texture = 0ULL,
+                                      .unmodeled_28 = {80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,   0, 0,  0, 0,  0, 81, 0,
+                                                       0,  0, 0, 0, 0, 0, 0, 2, 0, 0, 192, 1, 0,  0, 82, 0, 0,  0,
+                                                       0,  0, 0, 0, 2, 0, 0, 0, 0, 0, 0,   0, 83, 0, 0,  0, 0,  0,
+                                                       0,  0, 0, 0, 0, 0, 0, 0, 0, 0, 63,  0, 0,  0, 0,  0, 0,  0}};
 
-static DefocusTexturedHeader Head_11 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 81, 1, 128, 0, 0, 0, 0, 0, 64, 238, 238, 0, 0, 0, 0, 0, 0, 96, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 13, 0, 7, 0, 0, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 68, 0, 0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0 }, .texture = 0ULL, .unmodeled_58 = { 6, 0, 0, 0, 0, 0, 0, 0 } };
+static DefocusTexturedHeader Head_11 = {
+    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,  0, 5, 0,  0, 81, 1, 128, 0,  0, 0, 0,  0, 64, 238, 238, 0,
+                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,  0, 0, 20, 0, 0,  0, 0,   0,  0, 0, 13, 0, 7,  0,   0,   0,
+                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 68, 0, 0, 0,  0, 0,  0, 0,   66, 0, 0, 0,  0, 0,  0,   0},
+    .texture = 0ULL,
+    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
 
-static DefocusTexturedHeader Head_12 = { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 81, 1, 128, 0, 0, 0, 0, 0, 64, 238, 238, 0, 0, 0, 0, 0, 0, 96, 0, 0, 0, 0, 0, 0, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 0, 0, 71, 0, 0, 0, 0, 0, 0, 0, 68, 0, 0, 0, 0, 0, 0, 0, 66, 0, 0, 0, 0, 0, 0, 0 }, .texture = 0ULL, .unmodeled_58 = { 6, 0, 0, 0, 0, 0, 0, 0 } };
+static DefocusTexturedHeader Head_12 = {
+    .unmodeled_00 = {0, 0, 0,  0, 0, 0,  0, 0, 0, 0, 0,  0, 5, 0,  0, 81, 1, 128, 0,  0, 0, 0, 0, 64, 238, 238, 0,
+                     0, 0, 0,  0, 0, 96, 0, 0, 0, 0, 0,  0, 0, 20, 0, 0,  0, 0,   0,  0, 0, 0, 0, 7,  0,   0,   0,
+                     0, 0, 71, 0, 0, 0,  0, 0, 0, 0, 68, 0, 0, 0,  0, 0,  0, 0,   66, 0, 0, 0, 0, 0,  0,   0},
+    .texture = 0ULL,
+    .unmodeled_58 = {6, 0, 0, 0, 0, 0, 0, 0}};
 
-static u64 Head_13[10] = { 0x0000000000000000ULL, 0x5100000400000000ULL, 0x3000000000008001ULL, 0x0000000000000eeeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000131000000ULL, 0x000000000000004eULL, 0x000006fc007fc005ULL, 0x0000000000000008ULL };
+static u64 Head_13[10] = {0x0000000000000000ULL, 0x5100000400000000ULL, 0x3000000000008001ULL, 0x0000000000000eeeULL,
+                          0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000131000000ULL, 0x000000000000004eULL,
+                          0x000006fc007fc005ULL, 0x0000000000000008ULL};
 
-static void (*func_14[11])(DefocusLayer *layer, XglPacket *packet) = { DefocusMainType01, DefocusMainType02, DefocusMainType03, DefocusMainType01, DefocusMainType05, DefocusMainType06, DefocusMainType07, DefocusMainType08, DefocusMainType09, DefocusMainType10, DefocusMainType11 };
+static void (*func_14[11])(DefocusLayer *layer, XglPacket *packet) = {
+    DefocusMainType01, DefocusMainType02, DefocusMainType03, DefocusMainType01, DefocusMainType05, DefocusMainType06,
+    DefocusMainType07, DefocusMainType08, DefocusMainType09, DefocusMainType10, DefocusMainType11};
 
-static u64 Tail_15[8] = { 0x0000000000000000ULL, 0x5100000300000000ULL, 0x2000000000008001ULL, 0x00000000000000eeULL, 0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000031000000ULL, 0x000000000000004eULL };
+static u64 Tail_15[8] = {0x0000000000000000ULL, 0x5100000300000000ULL, 0x2000000000008001ULL, 0x00000000000000eeULL,
+                         0x0000000000000000ULL, 0x000000000000003fULL, 0x0000000031000000ULL, 0x000000000000004eULL};
 
 /* Layer table written by GameDefocusSet and GameDefocusQuickSet; every
  * entry starts zeroed. */
-DefocusLayer GameDefocusParam[DEFOCUS_LAYER_COUNT] = { 0 };
+DefocusLayer GameDefocusParam[DEFOCUS_LAYER_COUNT] = {0};
 
 /* Builds a GS TEX0 value from the saved texture state selected by type (0, 1
  * or 2) and the colour-component mode tex_cc; other types give 0. */
-static u64 GetTex0(int type, int tex_cc)
-{
+static u64 GetTex0(int type, int tex_cc) {
     switch (type) {
     case 0:
-        return ((u64)0x24020000 | (u64)(sRender.tex0_state_20 << 5) |
-                ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
+        return ((u64)0x24020000 | (u64)(sRender.tex0_state_20 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
     case 1:
-        return ((u64)0x24020000 | (u64)(sRender.tex0_state_22 << 5) |
-                ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
+        return ((u64)0x24020000 | (u64)(sRender.tex0_state_22 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
     case 2:
-        return ((u64)0x24020000 | (u64)(sRender.tex0_state_14 << 5) |
-                ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
-    default:
-        return 0;
+        return ((u64)0x24020000 | (u64)(sRender.tex0_state_14 << 5) | ((u64)0x9000 << 18) | ((u64)(u32)tex_cc << 34));
+    default: return 0;
     }
 }
 
 /* Draws a textured rectangle over the layer rect (parameters[4..7]) with the
  * colour from parameters[3], repeated parameters[1] times. */
-static void DefocusMainType01(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType01(DefocusLayer *layer, XglPacket *packet) {
     DefocusTexturedPacket *draw = (DefocusTexturedPacket *)SCRATCHPAD_BASE;
     u8 *color;
     int right;
@@ -487,13 +556,11 @@ static void DefocusMainType01(DefocusLayer *layer, XglPacket *packet)
 
 /* Sends the frame copy TestPrim_1, then a tint copy (TestPrim_2) when
  * parameters[1] is nonzero or a plain copy (TestPrim_3) otherwise. */
-static void DefocusMainType02(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType02(DefocusLayer *layer, XglPacket *packet) {
     int tint_color;
 
     TestPrim_1.framebuffer = (u64)sRender.tex0_state_14 | 0x80000;
-    TestPrim_1.texture = (u64)0x24020000 | (sRender.tex0_state_20 << 5) |
-                        ((u64)0xc800 << 19);
+    TestPrim_1.texture = (u64)0x24020000 | (sRender.tex0_state_20 << 5) | ((u64)0xc800 << 19);
     sceVif1PkCnt(packet, 0);
     sceVif1PkAddDataN(packet, &TestPrim_1, 60);
     tint_color = layer->parameters[1];
@@ -513,8 +580,7 @@ static void DefocusMainType02(DefocusLayer *layer, XglPacket *packet)
 
 /* Draws a textured rectangle over parameters[2..5] with the colour from
  * parameters[1], repeated parameters[0] times. */
-static void DefocusMainType03(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType03(DefocusLayer *layer, XglPacket *packet) {
     DefocusTexturedPacket *draw = (DefocusTexturedPacket *)SCRATCHPAD_BASE;
     u8 *color;
     int right;
@@ -565,8 +631,7 @@ static void DefocusMainType03(DefocusLayer *layer, XglPacket *packet)
 
 /* Sends a textured rectangle over parameters[2..5] with the colour from
  * parameters[1]; the texture dimensions come from parameters[6..7]. */
-static void DefocusMainType05(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType05(DefocusLayer *layer, XglPacket *packet) {
     const u8 *color;
     int x;
     int y;
@@ -580,10 +645,8 @@ static void DefocusMainType05(DefocusLayer *layer, XglPacket *packet)
 
     texture = GetTex0(0, 0);
     Head_5.texture = texture;
-    width_dimensions =
-        (((long long)layer->parameters[6] ^ 0x3ffULL) << 4) | 15;
-    height_dimensions =
-        ((long long)layer->parameters[7] ^ 0x3ffULL) << 24;
+    width_dimensions = (((long long)layer->parameters[6] ^ 0x3ffULL) << 4) | 15;
+    height_dimensions = ((long long)layer->parameters[7] ^ 0x3ffULL) << 24;
     texture_dimensions = width_dimensions | height_dimensions;
     Head_5.texture_dimensions = texture_dimensions;
     DEFOCUS_TYPE05_PACKET->gif_tag = 0x51000006;
@@ -623,8 +686,7 @@ static void DefocusMainType05(DefocusLayer *layer, XglPacket *packet)
 
 /* Sends a flat-colour rectangle over parameters[2..5]; the colour comes from
  * parameters[1] and the vertex colour from parameters[0]. */
-static void DefocusMainType06(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType06(DefocusLayer *layer, XglPacket *packet) {
     DefocusSolidPacket *draw;
     unsigned char *color;
     u32 left;
@@ -663,8 +725,7 @@ static void DefocusMainType06(DefocusLayer *layer, XglPacket *packet)
 
 /* Draws a radial wave around (parameters[2], parameters[3]) in the colour
  * parameters[1], one sprite header plus 32 angular rings. */
-static void DefocusMainType07(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType07(DefocusLayer *layer, XglPacket *packet) {
     const u8 *color;
     float angle;
     float next_angle;
@@ -722,22 +783,18 @@ static void DefocusMainType07(DefocusLayer *layer, XglPacket *packet)
             }
             screen_radius_x = I2F(layer->parameters[4] * (8 - step)) * 0.125f;
             screen_radius_y = I2F(layer->parameters[5] * (8 - step)) * 0.125f;
-            uv_radius_x = I2F(layer->parameters[4]) -
-                          I2F(layer->parameters[4] * step * layer->parameters[6]) *
-                              0.00048828125f;
-            uv_radius_y = I2F(layer->parameters[5]) -
-                          I2F(layer->parameters[5] * step * layer->parameters[6]) *
-                              0.00048828125f;
+            uv_radius_x =
+                I2F(layer->parameters[4]) - I2F(layer->parameters[4] * step * layer->parameters[6]) * 0.00048828125f;
+            uv_radius_y =
+                I2F(layer->parameters[5]) - I2F(layer->parameters[5] * step * layer->parameters[6]) * 0.00048828125f;
             offset_u = F2I(cos_angle * uv_radius_x);
             offset_v = F2I(sin_angle * uv_radius_y);
             offset_x = F2I(cos_angle * screen_radius_x);
             offset_y = F2I(sin_angle * screen_radius_y);
             ((int *)SCRATCHPAD_BASE)[0] = (layer->parameters[2] + offset_u) << 4;
             ((int *)SCRATCHPAD_BASE)[1] = (layer->parameters[3] + offset_v) << 4;
-            ((int *)SCRATCHPAD_BASE)[4] =
-                ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
-            ((int *)SCRATCHPAD_BASE)[5] =
-                ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS;
+            ((int *)SCRATCHPAD_BASE)[4] = ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
+            ((int *)SCRATCHPAD_BASE)[5] = ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS;
             ((int *)SCRATCHPAD_BASE)[6] = layer->parameters[0];
             ((int *)SCRATCHPAD_BASE)[7] = flags;
             offset_u = F2I(cos_next * uv_radius_x);
@@ -746,10 +803,8 @@ static void DefocusMainType07(DefocusLayer *layer, XglPacket *packet)
             offset_y = F2I(sin_next * screen_radius_y);
             ((int *)SCRATCHPAD_BASE)[8] = (layer->parameters[2] + offset_u) << 4;
             ((int *)SCRATCHPAD_BASE)[9] = (layer->parameters[3] + offset_v) << 4;
-            ((int *)SCRATCHPAD_BASE)[12] =
-                ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
-            ((int *)SCRATCHPAD_BASE)[13] =
-                ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS;
+            ((int *)SCRATCHPAD_BASE)[12] = ((layer->parameters[2] + offset_x) << 4) + DEFOCUS_SCREEN_X_BIAS;
+            ((int *)SCRATCHPAD_BASE)[13] = ((layer->parameters[3] + offset_y) << 4) + DEFOCUS_SCREEN_Y_BIAS;
             ((int *)SCRATCHPAD_BASE)[14] = layer->parameters[0];
             ((int *)SCRATCHPAD_BASE)[15] = flags;
             sceVif1PkAddDataN(packet, DEFOCUS_RADIAL_VERTICES, 16);
@@ -767,8 +822,7 @@ static void DefocusMainType07(DefocusLayer *layer, XglPacket *packet)
 /* Draws sparks and a ring of strips. parameters[2] sparks are spawned at
  * random positions; parameters[5] rows of strips keep their lifetimes in
  * parameters[8..]. */
-static void DefocusMainType08(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType08(DefocusLayer *layer, XglPacket *packet) {
     DefocusStarHeader *header = DEFOCUS_STAR_HEADER;
     float base_angle;
     float spread;
@@ -987,8 +1041,7 @@ static void DefocusMainType08(DefocusLayer *layer, XglPacket *packet)
 /* Enables scan-line interpolation. The first call saves the current
  * interpolation and display-enable state in the layer; later calls set the
  * display and extended-buffer registers. */
-static void DefocusMainType09(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType09(DefocusLayer *layer, XglPacket *packet) {
     u64 *extbuf;
 
     if (layer->state == 0) {
@@ -1018,8 +1071,7 @@ static void DefocusMainType09(DefocusLayer *layer, XglPacket *packet)
 
 /* Restores the scan-line interpolation and display-enable state saved by
  * DefocusMainType09. */
-static void DefocusMainType09Final(DefocusLayer *layer)
-{
+static void DefocusMainType09Final(DefocusLayer *layer) {
     u64 enable = (u32)layer->parameters[1];
 
     ScanLineInterpolate = layer->parameters[0];
@@ -1030,8 +1082,7 @@ static void DefocusMainType09Final(DefocusLayer *layer)
 /* Fades a full-screen copy. State 0 copies the frame; state 1 subtracts the
  * per-channel decrement from the stored colour each frame and draws a quad
  * whose rect moves by parameters[1..4]. At zero alpha the layer is cleared. */
-static void DefocusMainType10(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType10(DefocusLayer *layer, XglPacket *packet) {
     extern void GameDefocusSet(int index, int type, const int *settings);
     DefocusTexturedPacket *draw = (DefocusTexturedPacket *)SCRATCHPAD_BASE;
     u8 red;
@@ -1048,9 +1099,8 @@ static void DefocusMainType10(DefocusLayer *layer, XglPacket *packet)
     switch (layer->state) {
     /* State 0: copy the frame and start the fade. */
     case 0:
-        Copy_10.texture = 0x80000 | (u64)(sRender.tex0_state_20 << 5) |
-                          ((u64)sRender.tex0_state_14 << 37) |
-                          (0x8000ULL << 36);
+        Copy_10.texture =
+            0x80000 | (u64)(sRender.tex0_state_20 << 5) | ((u64)sRender.tex0_state_14 << 37) | (0x8000ULL << 36);
         sceVif1PkCnt(packet, 0);
         sceVif1PkAddDataN(packet, &Copy_10, 28);
         layer->parameters[5] = DEFOCUS_COLOR_NEUTRAL;
@@ -1121,8 +1171,7 @@ static void DefocusMainType10(DefocusLayer *layer, XglPacket *packet)
 
 /* Draws a sine-warped sprite grid. The phase stored in parameters[8..9] is
  * advanced each frame, then 14 rows of 16 sprites are offset by the wave. */
-static void DefocusMainType11(DefocusLayer *layer, XglPacket *packet)
-{
+static void DefocusMainType11(DefocusLayer *layer, XglPacket *packet) {
     const u8 *color;
     float phase_x;
     float phase_y;
@@ -1166,11 +1215,9 @@ static void DefocusMainType11(DefocusLayer *layer, XglPacket *packet)
     phase_y = I2F(layer->parameters[9] & 0xfff) * 0.0015339808f;
     /* Sample 17 points of each sine wave, stepping the phases by parameters[3] and [6]. */
     for (index = 0; index <= 16; index++) {
-        DEFOCUS_WAVE_TABLE->x[index] =
-            F2I(xglSin(phase_x) * I2F(layer->parameters[2]));
+        DEFOCUS_WAVE_TABLE->x[index] = F2I(xglSin(phase_x) * I2F(layer->parameters[2]));
         phase_x += I2F(layer->parameters[3]) * (1.0f / 4096.0f);
-        DEFOCUS_WAVE_TABLE->y[index] =
-            F2I(xglSin(phase_y) * I2F(layer->parameters[5]));
+        DEFOCUS_WAVE_TABLE->y[index] = F2I(xglSin(phase_y) * I2F(layer->parameters[5]));
         phase_y += I2F(layer->parameters[6]) * (1.0f / 4096.0f);
     }
     ((int *)SCRATCHPAD_BASE)[16] = 0;
@@ -1206,8 +1253,7 @@ static void DefocusMainType11(DefocusLayer *layer, XglPacket *packet)
     }
 }
 
-static void DefocusMain(XglPacket *packet)
-{
+static void DefocusMain(XglPacket *packet) {
     DefocusLayer *layer = GameDefocusParam;
     int remaining;
     int type;
@@ -1218,12 +1264,18 @@ static void DefocusMain(XglPacket *packet)
     do {
         type = layer->type;
         switch (type) {
-        case 0:
-            break;
-        case 1: case 2: case 3: case 4: case 5: case 6:
-        case 7: case 8: case 9: case 10: case 11:
-            func_14[type - 1](layer, packet);
-            break;
+        case 0: break;
+        case 1:
+        case 2:
+        case 3:
+        case 4:
+        case 5:
+        case 6:
+        case 7:
+        case 8:
+        case 9:
+        case 10:
+        case 11: func_14[type - 1](layer, packet); break;
         }
         remaining--;
         layer++;
@@ -1234,8 +1286,7 @@ static void DefocusMain(XglPacket *packet)
 
 /* Points the render callback at DefocusMain while any layer has a type, and
  * clears it otherwise. */
-void GameDefocusCheck(void)
-{
+void GameDefocusCheck(void) {
     int layer_index;
     int active;
 
@@ -1257,8 +1308,7 @@ void GameDefocusCheck(void)
 
 /* Ends one layer: type 9 runs DefocusMainType09Final first, then the index
  * and state are reset and the type is cleared. */
-static void GameDefocusFinalize(int index)
-{
+static void GameDefocusFinalize(int index) {
     DefocusLayer *layer;
 
     layer = &GameDefocusParam[index];
@@ -1273,8 +1323,7 @@ static void GameDefocusFinalize(int index)
 /* Installs a layer of the given type at index with 16 settings words (zeros
  * when settings is NULL). A negative index finalizes every layer; an index of
  * 16 or more is rejected. */
-void GameDefocusSet(int index, int type, const int *settings)
-{
+void GameDefocusSet(int index, int type, const int *settings) {
     int clear_index;
     int parameter_index;
     DefocusLayer *layer;
@@ -1307,15 +1356,15 @@ void GameDefocusSet(int index, int type, const int *settings)
 
 /* Replaces the four layers of one group with a preset (preset 0 only clears
  * them). color and intensity are written into the preset parameters. */
-void GameDefocusQuickSet(int group_index, int preset, int color, int intensity)
-{
+void GameDefocusQuickSet(int group_index, int preset, int color, int intensity) {
     DefocusLayer *layers;
     u32 first_index;
 
     layers = &GameDefocusParam[group_index * DEFOCUS_GROUP_LAYERS];
     if (group_index >= DEFOCUS_GROUP_COUNT) {
         /* Text: Invalid argument to GameDefocusQuickSet() (%d). */
-        printf("GameDefocusQuickSet()\xA4\xCE\xB0\xFA\xBF\xF4\xA4\xAC\xB0\xDB\xBE\xEF\xA4\xC7\xA4\xB9(%d)\xA1\xA3\n", group_index);
+        printf("GameDefocusQuickSet()\xA4\xCE\xB0\xFA\xBF\xF4\xA4\xAC\xB0\xDB\xBE\xEF\xA4\xC7\xA4\xB9(%d)\xA1\xA3\n",
+               group_index);
         return;
     }
 
@@ -1327,8 +1376,7 @@ void GameDefocusQuickSet(int group_index, int preset, int color, int intensity)
 
     /* Presets 1 and 2 fill several layers; the others fill only layers[0]. */
     switch (preset) {
-    case 0:
-        break;
+    case 0: break;
     case 1:
         layers[0].type = 1;
         layers[0].parameters[0] = 0;
@@ -1406,9 +1454,7 @@ void GameDefocusQuickSet(int group_index, int preset, int color, int intensity)
         layers[0].parameters[4] = DEFOCUS_SCREEN_WIDTH;
         layers[0].parameters[5] = DEFOCUS_SCREEN_HEIGHT;
         break;
-    case 9:
-        layers[0].type = 9;
-        break;
+    case 9: layers[0].type = 9; break;
     case 10:
         layers[0].type = 10;
         layers[0].parameters[0] = (u32)intensity << 24;

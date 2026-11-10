@@ -10,8 +10,7 @@ typedef struct RingSlot {
 void CopyMemoryRingBuffer(void *destination, const void *source, int size);
 
 /* Allocates a ring of capacity slots of blockSize bytes each. Returns 0 when memory is short. */
-RingBuffer *InitRingBuffer(int blockSize, int capacity)
-{
+RingBuffer *InitRingBuffer(int blockSize, int capacity) {
     RingBuffer *ring = AllocSysMemory(SMEM_Low, capacity * (blockSize + RING_SLOT_HEADER_SIZE) + RING_HEADER_SIZE, 0);
     if (!ring) {
         printf("Rssd lack of memory  ring buffer !\n");
@@ -25,14 +24,12 @@ RingBuffer *InitRingBuffer(int blockSize, int capacity)
     return ring;
 }
 
-void DisposeRingBuffer(RingBuffer *ring)
-{
+void DisposeRingBuffer(RingBuffer *ring) {
     FreeSysMemory(ring);
 }
 
 /* Returns the data pointer of the next free slot, or 0 when the ring is full. */
-void *GetRingInBufferPtr(RingBuffer *ring)
-{
+void *GetRingInBufferPtr(RingBuffer *ring) {
     unsigned int offset;
     unsigned int baseAddress = (unsigned int)ring;
     if (ring->count == ring->capacity)
@@ -42,8 +39,7 @@ void *GetRingInBufferPtr(RingBuffer *ring)
 }
 
 /* Records size in the next free slot and advances the input index. */
-void IncRingInBufferPtr(RingBuffer *ring, int size)
-{
+void IncRingInBufferPtr(RingBuffer *ring, int size) {
     int input = ring->input;
     unsigned int offset = input * (ring->blockSize + RING_SLOT_HEADER_SIZE);
     unsigned int baseAddress = (unsigned int)ring;
@@ -56,8 +52,7 @@ void IncRingInBufferPtr(RingBuffer *ring, int size)
 }
 
 /* Copies size bytes from source into the next free slot. Returns 0 when the ring is full, else 1. */
-int InRingBuffer(RingBuffer *ring, const void *source, int size)
-{
+int InRingBuffer(RingBuffer *ring, const void *source, int size) {
     RingSlot *slot;
     int input;
     if (ring->count == ring->capacity)
@@ -74,8 +69,7 @@ int InRingBuffer(RingBuffer *ring, const void *source, int size)
 }
 
 /* Removes the oldest slot: returns its data and stores its size in *size, or returns 0 when the ring is empty. */
-void *OutRingBuffer(RingBuffer *ring, int *size)
-{
+void *OutRingBuffer(RingBuffer *ring, int *size) {
     RingSlot *slot;
     int output;
     void *data;
@@ -92,16 +86,14 @@ void *OutRingBuffer(RingBuffer *ring, int *size)
     return data;
 }
 
-void ClearRingBuffer(RingBuffer *ring)
-{
+void ClearRingBuffer(RingBuffer *ring) {
     ring->count = 0;
     ring->input = 0;
     ring->output = 0;
 }
 
 /* Copies in 16-byte units, so a size that is not a multiple of 16 still copies the rest of the last unit. */
-void CopyMemoryRingBuffer(void *destination, const void *source, int size)
-{
+void CopyMemoryRingBuffer(void *destination, const void *source, int size) {
     unsigned int *dst = destination;
     const unsigned int *src = source;
     while (size > 0) {

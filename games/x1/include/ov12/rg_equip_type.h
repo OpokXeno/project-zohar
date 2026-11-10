@@ -19,11 +19,7 @@
  * "(RG_EQUIP_POS_LEFT_HAND <= (ePos) && (ePos) <= RG_EQUIP_POS_BACK_RIGHT) ||
  * (ePos) == RG_EQUIP_POS_INVALID").
  */
-typedef enum RgEquipType {
-    RG_EQUIP_TYPE_MIN = 0,
-    RG_EQUIP_TYPE_LEFT = 0,
-    RG_EQUIP_TYPE_RIGHT = 1
-} RgEquipType;
+typedef enum RgEquipType { RG_EQUIP_TYPE_MIN = 0, RG_EQUIP_TYPE_LEFT = 0, RG_EQUIP_TYPE_RIGHT = 1 } RgEquipType;
 
 typedef enum RgEquipPos {
     RG_EQUIP_POS_INVALID = -1,
@@ -54,16 +50,13 @@ typedef struct RgEquip {
 /* Functions and data used by other translation units. */
 void InitRgEquip(RgEquip *pEquip);
 void CopyRgEquip(RgEquip *pDst, RgEquip *pSrc);
-void RgEquipAddMount(RgEquip *pEquip, unsigned int eType, int ePos,
-                     unsigned int posMask);
+void RgEquipAddMount(RgEquip *pEquip, unsigned int eType, int ePos, unsigned int posMask);
 void RgEquipSetDefault(RgEquip *pEquip, unsigned int posMask);
 int RgEquipIsEquipable(RgEquip *pEquip, int eType);
 int RgEquipCheckConfrict(RgEquip **ppEquip, unsigned int eType);
 const char *RgEquipTypeString(int eType);
-int RgEquipMountPos(RgEquip *pEquip, unsigned int eType, int charID,
-                    const char *pszWepName);
-const char *RgEquipMountPosString(RgEquip *pEquip, unsigned int eType,
-                                  int charID, const char *pszWepName);
+int RgEquipMountPos(RgEquip *pEquip, unsigned int eType, int charID, const char *pszWepName);
+const char *RgEquipMountPosString(RgEquip *pEquip, unsigned int eType, int charID, const char *pszWepName);
 int RgEquipPosToJntID(int ePos);
 
 #endif /* INCLUDE_OV12_RG_EQUIP_TYPE_H */

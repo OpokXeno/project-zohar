@@ -29,7 +29,6 @@
  *                        motion number.
  */
 
-
 /*
  * One entry of a thread's symbol chain: JTHREAD_getSymbol scans a flat
  * array of these, terminated by a zero `valid` word.
@@ -49,8 +48,7 @@ const char jthreadDottedNameFormat[8] = "%s.%s";
  * peer (peer->flags bit 0x2) or the thread itself (object == 0) says not
  * to.
  */
-void JTHREAD_defaultUnit(JThreadHandle *thread)
-{
+void JTHREAD_defaultUnit(JThreadHandle *thread) {
     SceneObject object;
     JavaField *field;
     JThreadUnitPeer **peer_slot;
@@ -84,8 +82,7 @@ void JTHREAD_defaultUnit(JThreadHandle *thread)
  * xeno.Chr instance; otherwise identical to JTHREAD_defaultUnit, reached
  * through xeno.Chr's own "peer" field instead.
  */
-void JTHREAD_defaultChr(JThreadHandle *thread)
-{
+void JTHREAD_defaultChr(JThreadHandle *thread) {
     SceneObject object;
     JavaField *field;
     JThreadChrPeer **peer_slot;
@@ -120,8 +117,7 @@ void JTHREAD_defaultChr(JThreadHandle *thread)
  * method to run, it invokes the method and, if the call left flag 0x8 set,
  * clears flag 0x10 the same way JTHREAD_defaultUnit/JTHREAD_defaultChr do.
  */
-void JTHREAD_default(JThreadHandle *thread)
-{
+void JTHREAD_default(JThreadHandle *thread) {
     SceneObject object;
     JavaMethod *method;
     SceneObject arguments[4];
@@ -146,8 +142,7 @@ void JTHREAD_default(JThreadHandle *thread)
  * Identical to JTHREAD_default; installed as the `entry` hook for a
  * xeno.Scene instance's default script method.
  */
-void JTHREAD_defaultScene(JThreadHandle *thread)
-{
+void JTHREAD_defaultScene(JThreadHandle *thread) {
     SceneObject object;
     JavaMethod *method;
     SceneObject arguments[4];
@@ -175,8 +170,7 @@ void JTHREAD_defaultScene(JThreadHandle *thread)
  * xglFontDebugPrintf, then forwards the stage object to JNI_callMethod as
  * the call's own object argument.
  */
-void JTHREAD_defaultStage(JThreadHandle *thread)
-{
+void JTHREAD_defaultStage(JThreadHandle *thread) {
     JThreadStageObject *object;
     SceneObject stage_object;
     JavaClass *scene_class;
@@ -190,18 +184,14 @@ void JTHREAD_defaultStage(JThreadHandle *thread)
         scene_class = ((ObjectHeader *)stage_object)->classPointer->clazz;
         method = thread->method;
         if (method != 0) {
-            xglFontDebugPrintf(0, 8, jthreadDottedNameFormat,
-                scene_class->name->bytes,
-                method->name->bytes);
+            xglFontDebugPrintf(0, 8, jthreadDottedNameFormat, scene_class->name->bytes, method->name->bytes);
             arguments[0] = stage_object;
             JNI_callMethod(thread, method, arguments, &output);
         }
     }
 }
 
-void JTHREAD_init(void)
-{
-}
+void JTHREAD_init(void) {}
 
 /*
  * Checks the wait that the thread's wait_kind names. Once the wait is
@@ -209,8 +199,7 @@ void JTHREAD_init(void)
  * waits, the busy flags (0x5), and sets the woken flag (0x2). Unknown
  * wait_kind values do nothing.
  */
-void JTHREAD_waitFor(JThread *thread)
-{
+void JTHREAD_waitFor(JThread *thread) {
     switch (thread->wait_kind & JTHREAD_WAIT_KIND_MASK) {
     case JTHREAD_WAIT_FRAMES:
         thread->wait_target.elapsed_frames = thread->wait_target.elapsed_frames + 1;
@@ -225,8 +214,7 @@ void JTHREAD_waitFor(JThread *thread)
         }
         break;
 
-    case JTHREAD_WAIT_THREAD:
-    {
+    case JTHREAD_WAIT_THREAD: {
         JThread *other = thread->wait_target.thread;
         if (other->flags & JTHREAD_FLAG_DONE) {
             other->flags &= ~JTHREAD_FLAG_DONE;
@@ -248,8 +236,7 @@ void JTHREAD_waitFor(JThread *thread)
         break;
 
     case JTHREAD_WAIT_SIGNAL:
-        if (((Actor *)thread->wait_target.object)->signal ==
-            thread->wait_parameter) {
+        if (((Actor *)thread->wait_target.object)->signal == thread->wait_parameter) {
             thread->flags = (thread->flags & ~JTHREAD_FLAG_CALL_RUNNING) | JTHREAD_FLAG_WOKEN;
         }
         break;
@@ -263,8 +250,7 @@ void JTHREAD_waitFor(JThread *thread)
 }
 
 /* Walks the thread list from jthreadTop without using the nodes. */
-void JTHREAD_info(void)
-{
+void JTHREAD_info(void) {
     JThread *thread = jthreadTop;
 
     if (thread != 0) {
@@ -279,8 +265,7 @@ void JTHREAD_info(void)
  * that entry or 0 once the chain's terminating zero `valid` word is
  * reached.
  */
-JThreadSymbol *JTHREAD_getSymbol(JThreadSymbol *symbols, int id)
-{
+JThreadSymbol *JTHREAD_getSymbol(JThreadSymbol *symbols, int id) {
     while (symbols->valid != 0) {
         if (id == symbols->id) {
             return symbols;
@@ -295,8 +280,7 @@ JThreadSymbol *JTHREAD_getSymbol(JThreadSymbol *symbols, int id)
  * jthreadResetFunc is set, the walk stops early, then that function is called
  * once and cleared.
  */
-void JTHREAD_cntl(void)
-{
+void JTHREAD_cntl(void) {
     JThread *node = jthreadTop;
 
     while (node != 0) {
@@ -320,8 +304,7 @@ void JTHREAD_cntl(void)
  * Searches the active thread list from jthreadTop for the node whose
  * object matches, returning it or 0 when none does.
  */
-JThread *JTHREAD_get(SceneObject object)
-{
+JThread *JTHREAD_get(SceneObject object) {
     JThread *node = jthreadTop;
 
     if (node != 0) {
@@ -335,7 +318,8 @@ JThread *JTHREAD_get(SceneObject object)
     return 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char JTHREADAlgUnitName[24] = "JTHREAD_ALG_UNIT";
 
 const char JTHREADAlgDefaultName[24] = "JTHREAD_ALG_DEFAULT";

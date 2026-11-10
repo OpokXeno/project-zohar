@@ -9,8 +9,7 @@ void SsdDisposeMemoryMap(void *map);
 void SsdSetSpuType(unsigned int address, int type);
 
 /* Sets up the main memory arena from address for size bytes and writes its head block. */
-void SsdInitMainMemoryManager(unsigned int address, int size)
-{
+void SsdInitMainMemoryManager(unsigned int address, int size) {
     SsdMainMemoryBlock *block;
     size &= 0x7ffffffc;
     if (address & 3) {
@@ -29,8 +28,7 @@ void SsdInitMainMemoryManager(unsigned int address, int size)
 }
 
 /* Allocates size bytes from the first gap that is large enough and zeroes them. Returns the payload, or 0. */
-void *SsdNewPtr(int size)
-{
+void *SsdNewPtr(int size) {
     SsdMainMemoryManager *manager = &SsdWork.main_memory;
     int required = ((size + 3) & ~3) + sizeof(SsdMainMemoryBlock);
     SsdMainMemoryBlock *block = manager->first;
@@ -49,25 +47,25 @@ void *SsdNewPtr(int size)
         next = (SsdMainMemoryBlock *)SsdWork.main_memory.end;
     }
     if ((unsigned char *)next - block->end >= required) {
-allocate:
-    header = (SsdMainMemoryBlock *)(((unsigned int)block->end + 3) & ~3);
-    payload = (unsigned char *)(header + 1);
-    header->end = payload + size;
-    header->next = 0;
-    header->cleared_word = 0;
-    header->flags = SSD_MEM_BLOCK_ALLOCATED;
-    header->type = 0;
-    header->next = block->next;
-    block->next = header;
-    SsdMemoryClear(payload, size);
-    return payload;
+    allocate:
+        header = (SsdMainMemoryBlock *)(((unsigned int)block->end + 3) & ~3);
+        payload = (unsigned char *)(header + 1);
+        header->end = payload + size;
+        header->next = 0;
+        header->cleared_word = 0;
+        header->flags = SSD_MEM_BLOCK_ALLOCATED;
+        header->type = 0;
+        header->next = block->next;
+        block->next = header;
+        SsdMemoryClear(payload, size);
+        return payload;
     }
     return 0;
 }
 
-/* Allocates size bytes at the upper end of the last gap that is large enough and zeroes them. Returns the payload, or 0. */
-void *SsdNewPtr2(int size)
-{
+/* Allocates size bytes at the upper end of the last gap that is large enough and zeroes them. Returns the payload, or
+ * 0. */
+void *SsdNewPtr2(int size) {
     int required = ((size + 3) & ~3) + sizeof(SsdMainMemoryBlock);
     SsdMainMemoryManager *manager = &SsdWork.main_memory;
     SsdMainMemoryBlock *block = manager->first;
@@ -110,9 +108,9 @@ void *SsdNewPtr2(int size)
     return payload;
 }
 
-/* Unlinks the block of memory from the main memory list. Returns the previous block's new next pointer, or the first block when the block has no previous one. */
-SsdMainMemoryBlock *SsdDisposePtr(void *memory)
-{
+/* Unlinks the block of memory from the main memory list. Returns the previous block's new next pointer, or the first
+ * block when the block has no previous one. */
+SsdMainMemoryBlock *SsdDisposePtr(void *memory) {
     SsdMainMemoryBlock *const first = SsdWork.main_memory.first;
     SsdMainMemoryBlock *previous = 0;
     SsdMainMemoryBlock *target = (SsdMainMemoryBlock *)memory - 1;
@@ -127,8 +125,7 @@ SsdMainMemoryBlock *SsdDisposePtr(void *memory)
 }
 
 /* Returns the largest free gap between main memory blocks, in bytes, rounded down to a multiple of four. */
-int SsdGetMemoryFreeSize(void)
-{
+int SsdGetMemoryFreeSize(void) {
     SsdMainMemoryBlock *block = SsdWork.main_memory.first;
     int largest = 0;
     int gap;
@@ -147,8 +144,7 @@ int SsdGetMemoryFreeSize(void)
     return largest & ~3;
 }
 
-int SsdGetMemoryBlockCount(void)
-{
+int SsdGetMemoryBlockCount(void) {
     SsdMainMemoryBlock *block = SsdWork.main_memory.first;
     int count = 0;
     while (block) {
@@ -159,8 +155,7 @@ int SsdGetMemoryBlockCount(void)
 }
 
 /* Copies size bytes, 16 bytes at a time, then the remaining words and bytes. */
-void SsdMemoryCopy(void *destination_memory, const void *source_memory, int size)
-{
+void SsdMemoryCopy(void *destination_memory, const void *source_memory, int size) {
     unsigned int *destination = destination_memory;
     const unsigned int *source = source_memory;
     int count = size >> 4;
@@ -195,8 +190,7 @@ void SsdMemoryCopy(void *destination_memory, const void *source_memory, int size
 }
 
 /* Zeroes size bytes, 16 bytes at a time, then the remaining words and bytes. */
-void SsdMemoryClear(void *memory, int size)
-{
+void SsdMemoryClear(void *memory, int size) {
     unsigned int *destination = memory;
     int count = size >> 4;
     int zero = 0;
@@ -225,8 +219,7 @@ void SsdMemoryClear(void *memory, int size)
 }
 
 /* Clears the SPU block table and the segment modes, and reserves the system area at address 0. */
-void SsdInitSpuMemoryManager(void)
-{
+void SsdInitSpuMemoryManager(void) {
     int remaining;
     SsdSpuMemoryBlock *sentinel;
     SsdWork.spu_memory.limit = SSD_SPU_RAM_SIZE;
@@ -244,8 +237,7 @@ void SsdInitSpuMemoryManager(void)
     sentinel->next_index = 0;
 }
 
-void SsdSetSegmentAllocMode(unsigned int address, int size)
-{
+void SsdSetSegmentAllocMode(unsigned int address, int size) {
     int index = 0;
     for (; index < SSD_SEGMENT_MODE_COUNT; ++index) {
         if (!SsdWork.segment_modes[index].address) {
@@ -256,8 +248,7 @@ void SsdSetSegmentAllocMode(unsigned int address, int size)
     }
 }
 
-void SsdResetSegmentAllocMode(unsigned int address)
-{
+void SsdResetSegmentAllocMode(unsigned int address) {
     int index = 0;
     SsdSegmentAllocMode *mode = SsdWork.segment_modes;
     for (; index < SSD_SEGMENT_MODE_COUNT; ++index, ++mode) {
@@ -269,8 +260,7 @@ void SsdResetSegmentAllocMode(unsigned int address)
 }
 
 /* Allocates size bytes of SPU RAM at the first gap that is large enough. Returns the address, or 0. */
-int SsdSpuMalloc(int size, int type)
-{
+int SsdSpuMalloc(int size, int type) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     int address = block->address + block->size;
     int allocation_size = size;
@@ -310,8 +300,7 @@ int SsdSpuMalloc(int size, int type)
 }
 
 /* Allocates size bytes of SPU RAM at the top of the last gap that is large enough. Returns the address, or 0. */
-int SsdSpuMalloc2(int size, unsigned short type)
-{
+int SsdSpuMalloc2(int size, unsigned short type) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     SsdSpuMemoryBlock *selected = 0;
     int address = 0;
@@ -354,8 +343,7 @@ int SsdSpuMalloc2(int size, unsigned short type)
 }
 
 /* Allocates size bytes of SPU RAM at the fixed address when that range is free. Returns the address, or 0. */
-int SsdSpuMallocAdrs(int size, int address, unsigned short type)
-{
+int SsdSpuMallocAdrs(int size, int address, unsigned short type) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     int gap = 0;
     unsigned short allocation_type = type;
@@ -381,21 +369,21 @@ int SsdSpuMallocAdrs(int size, int address, unsigned short type)
     }
     if (gap >= size) {
         if (address < end) {
-        return 0;
-        } else {
-        index = SsdGetSpuMemManagerBlock();
-        if (index >= 0) {
-            candidate = &SsdWork.spu_memory.blocks[index];
-            candidate->flags = SSD_SPU_BLOCK_USED;
-            candidate->type = allocation_type;
-            candidate->address = address;
-            candidate->size = size;
-            candidate->next_index = block->next_index;
-            block->next_index = index;
-            return address;
-        } else {
             return 0;
-        }
+        } else {
+            index = SsdGetSpuMemManagerBlock();
+            if (index >= 0) {
+                candidate = &SsdWork.spu_memory.blocks[index];
+                candidate->flags = SSD_SPU_BLOCK_USED;
+                candidate->type = allocation_type;
+                candidate->address = address;
+                candidate->size = size;
+                candidate->next_index = block->next_index;
+                block->next_index = index;
+                return address;
+            } else {
+                return 0;
+            }
         }
     } else {
         return 0;
@@ -403,8 +391,7 @@ int SsdSpuMallocAdrs(int size, int address, unsigned short type)
 }
 
 /* Allocates size bytes of SPU RAM at the first gap at or above minimum_address. Returns the address, or 0. */
-int SsdSpuMallocAdrsDynamic(int size, int minimum_address, int type)
-{
+int SsdSpuMallocAdrsDynamic(int size, int minimum_address, int type) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     int *limit = &SsdWork.spu_memory.limit;
     int address;
@@ -431,18 +418,18 @@ int SsdSpuMallocAdrsDynamic(int size, int minimum_address, int type)
         block = next;
     }
     if (gap >= size) {
-reserve_descriptor:
-    index = SsdGetSpuMemManagerBlock();
-    if (index >= 0) {
-        next = &SsdWork.spu_memory.blocks[index];
-        next->flags = SSD_SPU_BLOCK_USED;
-        next->type = type;
-        next->address = address;
-        next->size = size;
-        next->next_index = block->next_index;
-        block->next_index = index;
-        return address;
-    }
+    reserve_descriptor:
+        index = SsdGetSpuMemManagerBlock();
+        if (index >= 0) {
+            next = &SsdWork.spu_memory.blocks[index];
+            next->flags = SSD_SPU_BLOCK_USED;
+            next->type = type;
+            next->address = address;
+            next->size = size;
+            next->next_index = block->next_index;
+            block->next_index = index;
+            return address;
+        }
     }
     return 0;
 }
@@ -451,8 +438,7 @@ reserve_descriptor:
  * Like SsdSpuMallocAdrsDynamic, but minimum_address first advances in steps of
  * segment_size past the end of the current block.
  */
-int SsdSpuMallocAdrsSegment(int size, int minimum_address, int segment_size, int type)
-{
+int SsdSpuMallocAdrsSegment(int size, int minimum_address, int segment_size, int type) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     int *limit = &SsdWork.spu_memory.limit;
     int address;
@@ -482,25 +468,24 @@ int SsdSpuMallocAdrsSegment(int size, int minimum_address, int segment_size, int
         block = next;
     }
     if (gap >= size) {
-reserve_descriptor:
-    index = SsdGetSpuMemManagerBlock();
-    if (index >= 0) {
-        next = &SsdWork.spu_memory.blocks[index];
-        next->flags = SSD_SPU_BLOCK_USED;
-        next->type = type;
-        next->address = address;
-        next->size = size;
-        next->next_index = block->next_index;
-        block->next_index = index;
-        return address;
-    }
+    reserve_descriptor:
+        index = SsdGetSpuMemManagerBlock();
+        if (index >= 0) {
+            next = &SsdWork.spu_memory.blocks[index];
+            next->flags = SSD_SPU_BLOCK_USED;
+            next->type = type;
+            next->address = address;
+            next->size = size;
+            next->next_index = block->next_index;
+            block->next_index = index;
+            return address;
+        }
     }
     return 0;
 }
 
 /* Frees the SPU block that starts at address. Returns address, or 0 when no block starts there. */
-unsigned int SsdSpuMFree(unsigned int address)
-{
+unsigned int SsdSpuMFree(unsigned int address) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     SsdSpuMemoryBlock *previous = 0;
     for (;;) {
@@ -522,8 +507,7 @@ unsigned int SsdSpuMFree(unsigned int address)
     }
 }
 
-void SsdSetSpuType(unsigned int address, int type)
-{
+void SsdSetSpuType(unsigned int address, int type) {
     SsdSpuMemoryBlock *block = SsdGetSpuAddsBlock(address);
     if (block) {
         block->type = type;
@@ -531,8 +515,7 @@ void SsdSetSpuType(unsigned int address, int type)
 }
 
 /* Returns the largest free gap in SPU RAM, in bytes. */
-int SsdGetSpuMemoryFree(void)
-{
+int SsdGetSpuMemoryFree(void) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     int largest = 0;
     int end;
@@ -558,8 +541,7 @@ int SsdGetSpuMemoryFree(void)
 }
 
 /* Returns the index of the first unused SPU block descriptor, or -1. */
-int SsdGetSpuMemManagerBlock(void)
-{
+int SsdGetSpuMemManagerBlock(void) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     int index = 0;
     for (; index < SSD_SPU_BLOCK_COUNT; ++index, ++block) {
@@ -571,8 +553,7 @@ int SsdGetSpuMemManagerBlock(void)
 }
 
 /* Returns the SPU block that starts at address, or 0. */
-SsdSpuMemoryBlock *SsdGetSpuAddsBlock(int address)
-{
+SsdSpuMemoryBlock *SsdGetSpuAddsBlock(int address) {
     SsdSpuMemoryBlock *block = SsdWork.spu_memory.blocks;
     for (;;) {
         int next;
@@ -587,7 +568,6 @@ SsdSpuMemoryBlock *SsdGetSpuAddsBlock(int address)
     }
 }
 
-void SsdDisposeMemoryMap(void *map)
-{
+void SsdDisposeMemoryMap(void *map) {
     SsdDisposePtr(map);
 }

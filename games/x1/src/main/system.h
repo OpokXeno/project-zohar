@@ -8,7 +8,6 @@
 #include "main/jthread.h"
 #include "main/twsys_init.h"
 
-
 /* Native argument/result slots: main/tu226, src/main/init_vm.c. */
 
 extern char tmpString[];

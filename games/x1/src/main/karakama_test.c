@@ -38,7 +38,6 @@
 #define KARAKAMA_ENEPC_SIZE 0x38B0
 #define KARAKAMA_SEF_SCHEDULER_SIZE 0xAB0
 
-
 /* Actor flag set by InitCf. */
 #define KARAKAMA_ACTOR_FLAG_TEST 0x10000
 
@@ -56,12 +55,7 @@
 #define KARAKAMA_TEX_BASE_PAGE 0x3800
 
 /* TexTest modes: GS pixel format of the displayed texture. */
-enum {
-    TEXTEST_MODE_CLUT4,
-    TEXTEST_MODE_CLUT8,
-    TEXTEST_MODE_CT16,
-    TEXTEST_MODE_CT32
-};
+enum { TEXTEST_MODE_CLUT4, TEXTEST_MODE_CLUT8, TEXTEST_MODE_CT16, TEXTEST_MODE_CT32 };
 
 /* DMA channel 2 (GIF) and the qword sizes of the two test packets. */
 #define DMA_CHANNEL_GIF 2
@@ -70,7 +64,10 @@ enum {
 
 typedef struct CfCamera {
     u32 active;
-    union { u32 state; int state_i; };
+    union {
+        u32 state;
+        int state_i;
+    };
     u8 unmodeled_08[0xCC];
     float position_y;
     u8 unmodeled_d8[0x2C];
@@ -276,26 +273,18 @@ static TexTestSprite TestEnv_1_0036DDB0;
 static TexTestPacket TestEnv_2_0036DE40 = {
     0x4000000000008001ULL,
     0x000000000000EEEEULL,
-    {
-        {0x0004380000000000ULL, 0x50},
-        {0, 0x51},
-        {0x0000010000000100ULL, 0x52},
-        {0, 0x53}
-    }
-};
+    {{0x0004380000000000ULL, 0x50}, {0, 0x51}, {0x0000010000000100ULL, 0x52}, {0, 0x53}}};
 
-static TexTestSprite TestEnv_1_0036DDB0 = {
-    0x80AB400000008001ULL,
-    0x0000000053531EEEULL,
-    {0x44, 0x42},
-    {0x3FDFF0, 0x08},
-    {0, 0x06},
-    {0x80, 0x80, 0x80, 0x80},
-    {0, 0, {0, 0}},
-    {0x6FF8, 0x71F8, 0x40000000, 0},
-    {0x1000, 0x1000, {0, 0}},
-    {0x8FF8, 0x8DF8, 0x40000000, 0}
-};
+static TexTestSprite TestEnv_1_0036DDB0 = {0x80AB400000008001ULL,
+                                           0x0000000053531EEEULL,
+                                           {0x44, 0x42},
+                                           {0x3FDFF0, 0x08},
+                                           {0, 0x06},
+                                           {0x80, 0x80, 0x80, 0x80},
+                                           {0, 0, {0, 0}},
+                                           {0x6FF8, 0x71F8, 0x40000000, 0},
+                                           {0x1000, 0x1000, {0, 0}},
+                                           {0x8FF8, 0x8DF8, 0x40000000, 0}};
 
 static Actor *tActor;
 
@@ -303,8 +292,7 @@ static Actor *tActor;
  * Shows the test menu until exit: circle, triangle and square run their tests,
  * and cross or the exit button combination leaves the screen.
  */
-void KarakamaTest(void)
-{
+void KarakamaTest(void) {
     SePacketPad *pad;
     u64 exit_buttons = KARAKAMA_EXIT_BUTTONS;
 
@@ -358,8 +346,7 @@ void KarakamaTest(void)
  * Sets up the CF test scene on map KARAKAMA_CF_MAP_NO, then moves the test actor
  * and its camera with the pad until the exit buttons are held.
  */
-static void CfTest(void)
-{
+static void CfTest(void) {
     CfCamera *const camera;
     CfCamera *camera_after;
     Actor *actor;
@@ -502,8 +489,7 @@ static void CfTest(void)
  * Plays test sounds from the loaded effect banks; the pad picks the sound id,
  * pitch, volume and pan. Returns at once when the exit buttons are held.
  */
-void SePacketTest(void)
-{
+void SePacketTest(void) {
     int sound_id = 0;
     int pitch = 0;
     int volume = KARAKAMA_SE_VOLUME_DEFAULT;
@@ -528,15 +514,13 @@ void SePacketTest(void)
         /* Circle plays with the volume and pan; cross plays at volume 500. */
         pressed = PadData.input.buttons.pressed;
         if (pressed & PAD_CIRCLE) {
-            xglMakeSePacket(124,
-                            (SoundWork.effect_banks[sound_id >> 16].handle << 16) +
-                                (sound_id & 0xffff), volume, pan, pitch);
+            xglMakeSePacket(124, (SoundWork.effect_banks[sound_id >> 16].handle << 16) + (sound_id & 0xffff), volume,
+                            pan, pitch);
         }
         pressed = PadData.input.buttons.pressed;
         if (pressed & PAD_CROSS) {
-            xglMakeSePacket(126,
-                            (SoundWork.effect_banks[sound_id >> 16].handle << 16) +
-                                (sound_id & 0xffff), 500, pitch);
+            xglMakeSePacket(126, (SoundWork.effect_banks[sound_id >> 16].handle << 16) + (sound_id & 0xffff), 500,
+                            pitch);
         }
         /* Left/right and up/down step the id and pitch on repeat; triangle and square step the bank. */
         pressed = PadData.input.buttons.pressed;
@@ -577,9 +561,9 @@ void SePacketTest(void)
 }
 
 /* Draws a three-vertex Gouraud strip from scratchpad vertices, animated by FrameCount. */
-void PrimTest(void)
-{
-    ScratchpadPrimitiveVertex *vertices = (ScratchpadPrimitiveVertex *)(SCRATCHPAD_BASE + KARAKAMA_PRIM_VERTICES_OFFSET);
+void PrimTest(void) {
+    ScratchpadPrimitiveVertex *vertices =
+        (ScratchpadPrimitiveVertex *)(SCRATCHPAD_BASE + KARAKAMA_PRIM_VERTICES_OFFSET);
     ScratchpadPrimitiveBuffer *packet = (ScratchpadPrimitiveBuffer *)SCRATCHPAD_BASE;
     float frame_position;
     float second_frame_position;
@@ -608,8 +592,7 @@ void PrimTest(void)
 }
 
 /* Creates the fixed set of test map units. */
-void SetMapUnitTest(void)
-{
+void SetMapUnitTest(void) {
     float row_x;
 
     printf(setMapUnitTestFormat);
@@ -631,8 +614,7 @@ void SetMapUnitTest(void)
  * Initializes the lighting, CD, resources and subsystems, then creates the test
  * actor tActor at x -14 and z 18 with its motion loaded.
  */
-void InitCf(void)
-{
+void InitCf(void) {
     StudioLight *light;
 
     xglStudioGetLight(&light);
@@ -670,8 +652,7 @@ void InitCf(void)
  * Shows the test texture on a sprite and lets the pad cycle its GS pixel format,
  * CLUT offset, flip and scroll until exit. Returns when the file cannot be read.
  */
-static void TexTest(void)
-{
+static void TexTest(void) {
     int height;
     u8 *saved_work_end = WorkEnd;
     TextureTransferHeader *texture;
@@ -745,34 +726,28 @@ static void TexTest(void)
         case TEXTEST_MODE_CLUT4:
             TestEnv_1_0036DDB0.tex0.value =
                 (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64 * 2) << GS_TEX0_TBW_SHIFT) |
-                ((u64)SCE_GS_PSMT4 << GS_TEX0_PSM_SHIFT) |
-                ((u64)(tw + 1) << GS_TEX0_TW_SHIFT) | ((u64)9 << GS_TEX0_TH_SHIFT) |
-                ((u64)1 << GS_TEX0_TCC_SHIFT) |
-                ((u64)(clut_offset + KARAKAMA_TEX_BASE_PAGE) << GS_TEX0_CBP_SHIFT) |
-                ((u64)1 << GS_TEX0_CLD_SHIFT);
+                ((u64)SCE_GS_PSMT4 << GS_TEX0_PSM_SHIFT) | ((u64)(tw + 1) << GS_TEX0_TW_SHIFT) |
+                ((u64)9 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
+                ((u64)(clut_offset + KARAKAMA_TEX_BASE_PAGE) << GS_TEX0_CBP_SHIFT) | ((u64)1 << GS_TEX0_CLD_SHIFT);
             break;
         case TEXTEST_MODE_CLUT8:
             TestEnv_1_0036DDB0.tex0.value =
                 (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64 * 2) << GS_TEX0_TBW_SHIFT) |
-                ((u64)SCE_GS_PSMT8 << GS_TEX0_PSM_SHIFT) |
-                ((u64)(tw + 1) << GS_TEX0_TW_SHIFT) | ((u64)9 << GS_TEX0_TH_SHIFT) |
-                ((u64)1 << GS_TEX0_TCC_SHIFT) |
-                ((u64)(clut_offset + KARAKAMA_TEX_BASE_PAGE) << GS_TEX0_CBP_SHIFT) |
-                ((u64)1 << GS_TEX0_CLD_SHIFT);
+                ((u64)SCE_GS_PSMT8 << GS_TEX0_PSM_SHIFT) | ((u64)(tw + 1) << GS_TEX0_TW_SHIFT) |
+                ((u64)9 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
+                ((u64)(clut_offset + KARAKAMA_TEX_BASE_PAGE) << GS_TEX0_CBP_SHIFT) | ((u64)1 << GS_TEX0_CLD_SHIFT);
             break;
         case TEXTEST_MODE_CT16:
-            TestEnv_1_0036DDB0.tex0.value =
-                (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64) << GS_TEX0_TBW_SHIFT) |
-                ((u64)SCE_GS_PSMCT16 << GS_TEX0_PSM_SHIFT) |
-                ((u64)tw << GS_TEX0_TW_SHIFT) | ((u64)8 << GS_TEX0_TH_SHIFT) |
-                ((u64)1 << GS_TEX0_TCC_SHIFT) | ((u64)1 << GS_TEX0_CLD_SHIFT);
+            TestEnv_1_0036DDB0.tex0.value = (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64) << GS_TEX0_TBW_SHIFT) |
+                                            ((u64)SCE_GS_PSMCT16 << GS_TEX0_PSM_SHIFT) | ((u64)tw << GS_TEX0_TW_SHIFT) |
+                                            ((u64)8 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
+                                            ((u64)1 << GS_TEX0_CLD_SHIFT);
             break;
         case TEXTEST_MODE_CT32:
-            TestEnv_1_0036DDB0.tex0.value =
-                (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64) << GS_TEX0_TBW_SHIFT) |
-                ((u64)SCE_GS_PSMCT32 << GS_TEX0_PSM_SHIFT) |
-                ((u64)tw << GS_TEX0_TW_SHIFT) | ((u64)8 << GS_TEX0_TH_SHIFT) |
-                ((u64)1 << GS_TEX0_TCC_SHIFT) | ((u64)1 << GS_TEX0_CLD_SHIFT);
+            TestEnv_1_0036DDB0.tex0.value = (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64) << GS_TEX0_TBW_SHIFT) |
+                                            ((u64)SCE_GS_PSMCT32 << GS_TEX0_PSM_SHIFT) | ((u64)tw << GS_TEX0_TW_SHIFT) |
+                                            ((u64)8 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
+                                            ((u64)1 << GS_TEX0_CLD_SHIFT);
             break;
         }
         /* Set the sprite texture coordinates from the scroll; flip picks the other size. */
@@ -809,8 +784,7 @@ static void TexTest(void)
  * Uploads a texture through GIF DMA: first a setup packet with its size and block
  * width, then the pixel payload.
  */
-void TexTrans(TextureTransferHeader *texture)
-{
+void TexTrans(TextureTransferHeader *texture) {
     int width_in_blocks;
     int width;
     int height;
@@ -830,7 +804,8 @@ void TexTrans(TextureTransferHeader *texture)
     xglDmaDirectNormal(DMA_CHANNEL_GIF, (u32)texture->payload, width / 4 + 1);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char saveDataSizeFormat[] = "sizeof(sSaveData):%d\n";
 
 const char actorSizeFormat[] = "sizeof(sActor):%d\n";
@@ -865,7 +840,8 @@ const char soVok05EffectName[] = "SO_VOK05";
 
 /* JP: サウンドパケットテスト
  * EN: Sound packet test */
-const char soundPacketTestText[24] = "\x0B\xA5\xB5\xA5\xA6\xA5\xF3\xA5\xC9\xA5\xD1\xA5\xB1\xA5\xC3\xA5\xC8\xA5\xC6\xA5\xB9\xA5\xC8";
+const char soundPacketTestText[24] =
+    "\x0B\xA5\xB5\xA5\xA6\xA5\xF3\xA5\xC9\xA5\xD1\xA5\xB1\xA5\xC3\xA5\xC8\xA5\xC6\xA5\xB9\xA5\xC8";
 
 /* Text: {reset}SE=%8x\n */
 const char soundIdFormat[] = "\x0BSE=%8x\n";

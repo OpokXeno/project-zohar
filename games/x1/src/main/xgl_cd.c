@@ -16,13 +16,13 @@
  * xglCdStreamReadRing's own `& -2048` sector rounding later in this TU). */
 #define CD_SECTOR_BYTES 2048
 
-#define ARC_RECORD_EXTENDED        0x80
+#define ARC_RECORD_EXTENDED 0x80
 
-#define ARC_RECORD_TYPE_EXTENDED   0x40
-#define ARC_RECORD_LENGTH_MASK     0x3f
-#define ARC_RECORD_HEADER_BYTES    7
+#define ARC_RECORD_TYPE_EXTENDED 0x40
+#define ARC_RECORD_LENGTH_MASK 0x3f
+#define ARC_RECORD_HEADER_BYTES 7
 #define ARC_RECORD_TYPE_EXTRA_BYTES 3
-#define ARC_TABLE_ALIGN_BYTES      64
+#define ARC_TABLE_ALIGN_BYTES 64
 #define CD_PACKED_MAGIC 0x585241
 #define ARC_ENTRY_UNUSED 0xff
 
@@ -88,28 +88,28 @@ typedef struct CdRequestPartial {
  * members to complete the struct's size.
  */
 typedef struct CdReadControl {
-    int active_file_descriptor;                 /* +0x00 */
-    u8 *write_cursor;                            /* +0x04 */
-    int remaining_bytes;                         /* +0x08 */
-    int read_poll_mode;                          /* +0x0c */
-    CdCompletionCallback *completion_callback;   /* +0x10 */
-    u8 unmodeled_014[8];                         /* +0x14..0x1b */
-    u8 disk_state;                               /* +0x1c */
-    u8 disk_flags;                               /* +0x1d */
-    u8 unmodeled_01e[2];                         /* +0x1e..0x1f */
-    void *extract_source;                         /* +0x20 */
-    void *extract_destination;                    /* +0x24 */
-    int extract_byte_count;                      /* +0x28 */
-    u8 unmodeled_02c[0x4];                       /* +0x2c..0x2f */
-    signed char dispatch_state;                  /* +0x30 */
-    u8 spindle_control;                          /* +0x31 */
-    u8 search_layer;                             /* +0x32 */
-    u8 dual_layer_disc;                          /* +0x33 */
-    u8 power_off_pending;                        /* +0x34 */
-    u8 unmodeled_035[0x9];                       /* +0x35..0x3d */
-    u8 queue_cursor;                             /* +0x3e */
-    u8 queue_tail;                               /* +0x3f */
-    CdRequestPartial requests[32];               /* +0x40..0x103f */
+    int active_file_descriptor;                /* +0x00 */
+    u8 *write_cursor;                          /* +0x04 */
+    int remaining_bytes;                       /* +0x08 */
+    int read_poll_mode;                        /* +0x0c */
+    CdCompletionCallback *completion_callback; /* +0x10 */
+    u8 unmodeled_014[8];                       /* +0x14..0x1b */
+    u8 disk_state;                             /* +0x1c */
+    u8 disk_flags;                             /* +0x1d */
+    u8 unmodeled_01e[2];                       /* +0x1e..0x1f */
+    void *extract_source;                      /* +0x20 */
+    void *extract_destination;                 /* +0x24 */
+    int extract_byte_count;                    /* +0x28 */
+    u8 unmodeled_02c[0x4];                     /* +0x2c..0x2f */
+    signed char dispatch_state;                /* +0x30 */
+    u8 spindle_control;                        /* +0x31 */
+    u8 search_layer;                           /* +0x32 */
+    u8 dual_layer_disc;                        /* +0x33 */
+    u8 power_off_pending;                      /* +0x34 */
+    u8 unmodeled_035[0x9];                     /* +0x35..0x3d */
+    u8 queue_cursor;                           /* +0x3e */
+    u8 queue_tail;                             /* +0x3f */
+    CdRequestPartial requests[32];             /* +0x40..0x103f */
 } CdReadControl;
 
 /* Four 0x18-byte archive slots; the initialization helper models each prefix. */
@@ -119,22 +119,22 @@ typedef union CdArchiveStorage {
 } CdArchiveStorage;
 
 typedef struct CdFileSelect {
-    int x;                                         /* +0x000 */
-    int y;                                         /* +0x004 */
-    int rows;                                      /* +0x008 */
-    int state;                                     /* +0x00c */
-    char directory[0x100];                         /* +0x010 */
-    char *list;                                    /* +0x110 */
-    unsigned int list_size;                        /* +0x114 */
+    int x;                                                /* +0x000 */
+    int y;                                                /* +0x004 */
+    int rows;                                             /* +0x008 */
+    int state;                                            /* +0x00c */
+    char directory[0x100];                                /* +0x010 */
+    char *list;                                           /* +0x110 */
+    unsigned int list_size;                               /* +0x114 */
     void (*print)(int x, int y, const char *format, ...); /* +0x118 */
-    char path[0x100];                              /* +0x11c */
-    unsigned short entry_count;                    /* +0x21c */
-    short first_row;                               /* +0x21e */
-    short cursor;                                  /* +0x220 */
-    unsigned char unmodeled_222[2];                /* +0x222 */
-    int list_index;                                /* +0x224 */
-    char *list_position;                           /* +0x228 */
-    unsigned char unmodeled_22c[0x268 - 0x22c];    /* +0x22c */
+    char path[0x100];                                     /* +0x11c */
+    unsigned short entry_count;                           /* +0x21c */
+    short first_row;                                      /* +0x21e */
+    short cursor;                                         /* +0x220 */
+    unsigned char unmodeled_222[2];                       /* +0x222 */
+    int list_index;                                       /* +0x224 */
+    char *list_position;                                  /* +0x228 */
+    unsigned char unmodeled_22c[0x268 - 0x22c];           /* +0x22c */
 } CdFileSelect;
 
 typedef struct CdPackedHeader {
@@ -174,8 +174,7 @@ extern int sceCdInit(int mode);
 extern int sceCdMmode(int media);
 extern int sceCdStStat(void);
 
-extern int sceCdStInit(unsigned int buffer_count, unsigned int bank_count,
-                       int buffer);
+extern int sceCdStInit(unsigned int buffer_count, unsigned int bank_count, int buffer);
 
 extern int sceCdStStart(unsigned int lbn, CdReadMode *read_mode);
 extern int sceOpen(const char *path, int flags, ...);
@@ -187,7 +186,7 @@ extern void FlushCache(int mode);
 /* Defined later in this file; declared here, like BCD2INT below, so its
  * static definition does not follow a non-static declaration. */
 static CdFilePosition *xglCdGetFilePos(CdFilePosition *file_position, const char *path,
-                           void (*callback)(int event, int value));
+                                       void (*callback)(int event, int value));
 
 extern int sceCdReadClock(unsigned char *clock);
 int sceCdStSeek(int descriptor);
@@ -215,8 +214,8 @@ static int StreamReadRingCoreSub(CdStreamParam *stream, void *buffer, int sector
 static void StreamReadRingCoreNormal(CdStreamParam *stream);
 static void StreamReadRingCoreXss(CdStreamParam *stream);
 
-extern int sceDevctl(const char *device, int command, const void *input,
-                     unsigned int input_size, void *output, unsigned int output_size);
+extern int sceDevctl(const char *device, int command, const void *input, unsigned int input_size, void *output,
+                     unsigned int output_size);
 
 extern int sceCdPause(void);
 extern int sceCdPowerOff(u32 *result);
@@ -240,8 +239,7 @@ const char xenosagaArc00Name[16] = "xenosaga.00";
 
 /* Twelve month lengths followed by twelve cumulative month offsets. */
 static unsigned short monthday[24] = {
-    31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31,
-    0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334,
+    31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31, 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334,
 };
 
 unsigned char system_cnf[CD_SYSTEM_CNF_SIZE] = {0};
@@ -302,8 +300,7 @@ extern signed char ReadClockInterval;
 extern unsigned char PresentTime[8];
 extern CdStreamParam *StrList;
 
-static void hdd_error(void)
-{
+static void hdd_error(void) {
     int *descriptor = &LW.active_file_descriptor;
 
     sceClose(*descriptor);
@@ -311,8 +308,7 @@ static void hdd_error(void)
     xglHddErrorScreen();
 }
 
-void xglCdPowerOffCB(void)
-{
+void xglCdPowerOffCB(void) {
     LW.power_off_pending = 1;
 }
 
@@ -320,8 +316,7 @@ void xglCdPowerOffCB(void)
  * Copies byte_count bytes word by word from source to destination. A packed
  * archive record at source is expanded by xglArxExtract instead.
  */
-static void extract(u32 *destination, u32 *source, int byte_count)
-{
+static void extract(u32 *destination, u32 *source, int byte_count) {
     if (source[0] == CD_PACKED_MAGIC && source[3] == 0) {
         do {
             xglArxExtract(destination, source);
@@ -338,18 +333,15 @@ static void extract(u32 *destination, u32 *source, int byte_count)
  * Reports the finished request to the completion callback, then starts the
  * next queued request. Returns 1 when the queue is empty.
  */
-static int queue_next(void)
-{
+static int queue_next(void) {
     CdRequestPartial *request;
 
     CD_READ_CONTROL->completion_callback(CD_EVENT_DONE,
-                                         (CD_READ_CONTROL->queue_tail
-                                          - CD_READ_CONTROL->queue_cursor) & CD_QUEUE_MASK);
+                                         (CD_READ_CONTROL->queue_tail - CD_READ_CONTROL->queue_cursor) & CD_QUEUE_MASK);
     CD_READ_CONTROL->dispatch_state = CD_STATE_IDLE;
     if (CD_READ_CONTROL->queue_tail != CD_READ_CONTROL->queue_cursor) {
         request = &CD_READ_CONTROL->requests[CD_READ_CONTROL->queue_cursor];
-        xglCdReadFilePart(request->name, request->buffer, 1,
-                          request->completion_callback, request->offset,
+        xglCdReadFilePart(request->name, request->buffer, 1, request->completion_callback, request->offset,
                           request->length);
         CD_READ_CONTROL->queue_cursor = (CD_READ_CONTROL->queue_cursor + 1) & CD_QUEUE_MASK;
         return 0;
@@ -361,8 +353,7 @@ static int queue_next(void)
  * Control thread loop: services the active read according to dispatch_state
  * and read_poll_mode, and handles the power-off request.
  */
-void xglCdControlThread(void)
-{
+void xglCdControlThread(void) {
     u32 power_status;
 
     for (;;) {
@@ -387,8 +378,7 @@ void xglCdControlThread(void)
                 CD_READ_CONTROL->completion_callback(CD_EVENT_PROGRESS_ASYNC, sceCdGetReadPos());
                 if (sceCdSync(1) != 0)
                     continue;
-                extract(CD_READ_CONTROL->extract_destination,
-                        CD_READ_CONTROL->extract_source,
+                extract(CD_READ_CONTROL->extract_destination, CD_READ_CONTROL->extract_source,
                         CD_READ_CONTROL->extract_byte_count);
                 if (queue_next() == 0)
                     continue;
@@ -400,20 +390,18 @@ void xglCdControlThread(void)
                 requested_bytes = CD_READ_CONTROL->remaining_bytes;
                 if (requested_bytes > CD_FILE_CHUNK_BYTES)
                     requested_bytes = CD_FILE_CHUNK_BYTES;
-                transferred = sceRead(CD_READ_CONTROL->active_file_descriptor,
-                                      CD_READ_CONTROL->write_cursor,
-                                      requested_bytes);
+                transferred =
+                    sceRead(CD_READ_CONTROL->active_file_descriptor, CD_READ_CONTROL->write_cursor, requested_bytes);
                 if (transferred < 0) {
                     hdd_error();
-                    CD_READ_CONTROL->queue_cursor =
-                        (CD_READ_CONTROL->queue_cursor + CD_QUEUE_SIZE - 1) & CD_QUEUE_MASK;
+                    CD_READ_CONTROL->queue_cursor = (CD_READ_CONTROL->queue_cursor + CD_QUEUE_SIZE - 1) & CD_QUEUE_MASK;
                     continue;
                 }
 
                 CD_READ_CONTROL->write_cursor += transferred;
                 CD_READ_CONTROL->remaining_bytes -= transferred;
-                CD_READ_CONTROL->completion_callback(
-                    CD_EVENT_PROGRESS_ASYNC, sceLseek(CD_READ_CONTROL->active_file_descriptor, 0, 1));
+                CD_READ_CONTROL->completion_callback(CD_EVENT_PROGRESS_ASYNC,
+                                                     sceLseek(CD_READ_CONTROL->active_file_descriptor, 0, 1));
                 if (CD_READ_CONTROL->remaining_bytes > 0)
                     continue;
 
@@ -422,29 +410,25 @@ void xglCdControlThread(void)
                     if (partial_sector != 0) {
                         int remaining_padding = (-partial_sector) & CD_SECTOR_MASK;
                         while (remaining_padding > 0) {
-                            *CD_READ_CONTROL->write_cursor++ =
-                                (unsigned char)remaining_padding;
+                            *CD_READ_CONTROL->write_cursor++ = (unsigned char)remaining_padding;
                             remaining_padding--;
                         }
                     }
                 }
                 sceClose(CD_READ_CONTROL->active_file_descriptor);
                 CD_READ_CONTROL->active_file_descriptor = -1;
-                extract(CD_READ_CONTROL->extract_destination,
-                        CD_READ_CONTROL->extract_source,
+                extract(CD_READ_CONTROL->extract_destination, CD_READ_CONTROL->extract_source,
                         CD_READ_CONTROL->extract_byte_count);
                 queue_next();
                 break;
-            default:
-                continue;
+            default: continue;
             }
             break;
         /* Refill each registered stream. */
         case CD_STATE_STREAM: {
             CdStreamParam **stream_cursor;
             int stream_index;
-            for (stream_cursor = &StrList, stream_index = 0;
-                 stream_index <= STR_LIST_LAST_INDEX;
+            for (stream_cursor = &StrList, stream_index = 0; stream_index <= STR_LIST_LAST_INDEX;
                  stream_index++, stream_cursor++) {
                 if (*stream_cursor != 0)
                     xglCdStreamReadRingCore(*stream_cursor);
@@ -452,16 +436,13 @@ void xglCdControlThread(void)
             break;
         }
         case CD_STATE_IDLE:
-        case CD_STATE_SYNC_READ:
-            break;
-        default:
-            CD_READ_CONTROL->dispatch_state = CD_STATE_IDLE;
+        case CD_STATE_SYNC_READ: break;
+        default: CD_READ_CONTROL->dispatch_state = CD_STATE_IDLE;
         }
     }
 }
 
-static int BCD2INT(unsigned char x)
-{
+static int BCD2INT(unsigned char x) {
     return (x >> 4) * 10 + (x & 15);
 }
 
@@ -469,8 +450,7 @@ static int BCD2INT(unsigned char x)
  * Fills clock from the drive's BCD clock. The drive is queried again once
  * every CD_CLOCK_READ_INTERVAL calls.
  */
-void xglClockRead(XglClock *clock)
-{
+void xglClockRead(XglClock *clock) {
     if (ReadClockInterval == 0) {
         ReadClockInterval = CD_CLOCK_READ_INTERVAL;
         sceCdReadClock(PresentTime);
@@ -491,28 +471,25 @@ void xglClockRead(XglClock *clock)
  * each month; the leap day of the current year counts from March onwards,
  * and ((year - 1997) >> 2) counts the leap days of the whole years before it.
  */
-unsigned int xglClockDayTime2UInt(XglClock *clock_time)
-{
+unsigned int xglClockDayTime2UInt(XglClock *clock_time) {
     unsigned int seconds;
     unsigned int year;
     unsigned char month;
 
     month = clock_time->month;
-    seconds = (monthday[month + 11] + clock_time->day - 1) * CLOCK_SECONDS_PER_DAY
-        + clock_time->hour * CLOCK_SECONDS_PER_HOUR + clock_time->minute * CLOCK_SECONDS_PER_MINUTE
-        + clock_time->second;
+    seconds = (monthday[month + 11] + clock_time->day - 1) * CLOCK_SECONDS_PER_DAY +
+              clock_time->hour * CLOCK_SECONDS_PER_HOUR + clock_time->minute * CLOCK_SECONDS_PER_MINUTE +
+              clock_time->second;
     year = clock_time->year;
     if (((year - CLOCK_BASE_YEAR) & 3) == 0 && month >= 3) {
         seconds += CLOCK_SECONDS_PER_DAY;
     }
-    return seconds
-        + ((year - CLOCK_BASE_YEAR) * CLOCK_SECONDS_PER_COMMON_YEAR
-           + ((year - 1997) >> 2) * CLOCK_SECONDS_PER_DAY);
+    return seconds +
+           ((year - CLOCK_BASE_YEAR) * CLOCK_SECONDS_PER_COMMON_YEAR + ((year - 1997) >> 2) * CLOCK_SECONDS_PER_DAY);
 }
 
 /* Splits elapsed seconds since 2000-01-01 00:00:00 into clock_time's date and time. */
-void xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed)
-{
+void xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed) {
     XglClock *clock;
     unsigned int year_length = 366;
     unsigned int year = 0;
@@ -539,7 +516,7 @@ void xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed)
     }
     clock->year = year + CLOCK_BASE_YEAR;
 
-    for (month = 0; ; month += 1) {
+    for (month = 0;; month += 1) {
         month_length = monthday[month];
         if (month == 1 && (clock->year & 3) == 0)
             month_length += 1;
@@ -556,8 +533,7 @@ void xglClockUInt2DayTime(XglClock *clock_time, unsigned int elapsed)
  * when no disc is present, or the CD_DISC_FLAG_* bits for the archives found
  * on a PS2 DVD.
  */
-int xglCdDiskCheck(void)
-{
+int xglCdDiskCheck(void) {
     unsigned char state;
     int disk_type;
 
@@ -594,20 +570,17 @@ int xglCdDiskCheck(void)
     return CD_READ_CONTROL->disk_flags;
 }
 
-static void xglCdDefaultCallback(int event, int value)
-{
+static void xglCdDefaultCallback(int event, int value) {
     (void)event;
     (void)value;
 }
 
-static void xglCdDummyCallback(int event, int value)
-{
+static void xglCdDummyCallback(int event, int value) {
     (void)event;
     (void)value;
 }
 
-void xglCdReset(void)
-{
+void xglCdReset(void) {
     CdReadControl *control = CD_READ_CONTROL;
 
     callback = xglCdDefaultCallback;
@@ -619,22 +592,14 @@ void xglCdReset(void)
     sceCdSync(0);
 }
 
-CdCompletionCallback *xglCdSetCallback(int callback_address)
-{
+CdCompletionCallback *xglCdSetCallback(int callback_address) {
     CdCompletionCallback *old_callback = callback;
 
     switch (callback_address) {
-    case 0:
-        callback = xglCdDefaultCallback;
-        break;
-    case 1:
-        callback = xglCdDummyCallback;
-        break;
-    case -1:
-        break;
-    default:
-        callback = (CdCompletionCallback *)callback_address;
-        break;
+    case 0: callback = xglCdDefaultCallback; break;
+    case 1: callback = xglCdDummyCallback; break;
+    case -1: break;
+    default: callback = (CdCompletionCallback *)callback_address; break;
     }
     return old_callback;
 }
@@ -644,8 +609,7 @@ CdCompletionCallback *xglCdSetCallback(int callback_address)
  * entry's file location, stored and size byte counts, and packed flag, and
  * returns 1.
  */
-static int xglCdGetFilePosSub(CdArchiveEntry *entry, const char *path)
-{
+static int xglCdGetFilePosSub(CdArchiveEntry *entry, const char *path) {
     char name[CD_PATH_MAX];
     char *directory[16];
     const char *source;
@@ -707,14 +671,11 @@ static int xglCdGetFilePosSub(CdArchiveEntry *entry, const char *path)
                 left++;
             }
             if (found != 0) {
-                entry->file_lbn_offset =
-                    (record[2] << 16) + (record[1] << 8) + record[0];
-                entry->stored_bytes = (record[6] << 24) + (record[5] << 16)
-                    + (record[4] << 8) + record[3];
+                entry->file_lbn_offset = (record[2] << 16) + (record[1] << 8) + record[0];
+                entry->stored_bytes = (record[6] << 24) + (record[5] << 16) + (record[4] << 8) + record[3];
                 entry->packed = packed;
                 if (packed != 0) {
-                    entry->size_bytes =
-                        (record[9] << 16) + (record[8] << 8) + record[7];
+                    entry->size_bytes = (record[9] << 16) + (record[8] << 8) + record[7];
                 } else {
                     entry->size_bytes = entry->stored_bytes;
                 }
@@ -734,9 +695,7 @@ static int xglCdGetFilePosSub(CdArchiveEntry *entry, const char *path)
  * Archive entries are searched first. Returns position, or 0 when the file
  * cannot be found.
  */
-static CdFilePosition *xglCdGetFilePos(CdFilePosition *position, const char *name,
-                                       CdCompletionCallback *callback)
-{
+static CdFilePosition *xglCdGetFilePos(CdFilePosition *position, const char *name, CdCompletionCallback *callback) {
     char buffer[CD_PATH_MAX];
     const char *path = name;
     CdArchiveEntry *entry;
@@ -894,25 +853,20 @@ static CdFilePosition *xglCdGetFilePos(CdFilePosition *position, const char *nam
     return position;
 }
 
-int xglCdGetFileData(const char *path, CdFilePosition *file_position)
-{
+int xglCdGetFileData(const char *path, CdFilePosition *file_position) {
     return (xglCdGetFilePos(file_position, path, xglCdDummyCallback) != 0) ? 0 : -1;
 }
 
 /* Returns the size of path in bytes, or -1 when it cannot be found. */
-int xglCdGetFileSize(const char *path)
-{
+int xglCdGetFileSize(const char *path) {
     CdFilePosition position;
 
     if (xglCdGetFilePos(&position, path, xglCdDummyCallback) == 0)
         return -1;
     switch (position.source) {
-    case CD_SOURCE_DISC:
-        break;
+    case CD_SOURCE_DISC: break;
     case CD_SOURCE_HOST:
-    case CD_SOURCE_HDD:
-        sceClose(position.descriptor);
-        break;
+    case CD_SOURCE_HDD: sceClose(position.descriptor); break;
     }
     return position.size_bytes;
 }
@@ -923,9 +877,7 @@ int xglCdGetFileSize(const char *path)
  * active, asynchronous requests are queued. Returns 0 when queued, a negative
  * value when the read cannot start, or the file size otherwise.
  */
-int xglCdReadFilePart(const char *name, void *buffer, int mode,
-                      CdCompletionCallback *notify, int offset, int length)
-{
+int xglCdReadFilePart(const char *name, void *buffer, int mode, CdCompletionCallback *notify, int offset, int length) {
     CdFilePosition position;
     CdReadMode read_mode;
     CdRequestPartial *request;
@@ -937,15 +889,9 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
     int partial;
 
     switch ((int)notify) {
-    case 0:
-        notify = callback;
-        break;
-    case 1:
-        notify = xglCdDummyCallback;
-        break;
-    case 2:
-        notify = xglCdDefaultCallback;
-        break;
+    case 0: notify = callback; break;
+    case 1: notify = xglCdDummyCallback; break;
+    case 2: notify = xglCdDefaultCallback; break;
     }
     asynchronous = mode & 1;
     if (asynchronous != 0) {
@@ -979,8 +925,9 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
     if (position.packed == 0 || (mode & 2) != 0)
         CD_READ_CONTROL->extract_source = buffer;
     else
-        CD_READ_CONTROL->extract_source = (u8 *)buffer + ((position.size_bytes + CD_SECTOR_BYTES - 1) & -CD_SECTOR_BYTES)
-            - CD_READ_CONTROL->extract_byte_count;
+        CD_READ_CONTROL->extract_source = (u8 *)buffer +
+                                          ((position.size_bytes + CD_SECTOR_BYTES - 1) & -CD_SECTOR_BYTES) -
+                                          CD_READ_CONTROL->extract_byte_count;
     CD_READ_CONTROL->read_poll_mode = position.source;
     /* Start the transfer on the source the path resolved to. */
     switch (position.source) {
@@ -1020,11 +967,10 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
          * a failed read reports the HDD error and restarts the request. */
         do {
             if (CD_READ_CONTROL->remaining_bytes > CD_FILE_CHUNK_BYTES - 1)
-                result = sceRead(CD_READ_CONTROL->active_file_descriptor,
-                                 CD_READ_CONTROL->write_cursor, CD_FILE_CHUNK_BYTES);
+                result = sceRead(CD_READ_CONTROL->active_file_descriptor, CD_READ_CONTROL->write_cursor,
+                                 CD_FILE_CHUNK_BYTES);
             else
-                result = sceRead(CD_READ_CONTROL->active_file_descriptor,
-                                 CD_READ_CONTROL->write_cursor,
+                result = sceRead(CD_READ_CONTROL->active_file_descriptor, CD_READ_CONTROL->write_cursor,
                                  CD_READ_CONTROL->remaining_bytes);
             if (result < 0) {
                 hdd_error();
@@ -1056,14 +1002,12 @@ int xglCdReadFilePart(const char *name, void *buffer, int mode,
     return (position.size_bytes + CD_SECTOR_BYTES - 1) & -CD_SECTOR_BYTES;
 }
 
-int xglCdReadFile(const char *name, void *buffer, int mode, int flags)
-{
+int xglCdReadFile(const char *name, void *buffer, int mode, int flags) {
     return xglCdReadFilePart(name, buffer, mode, (CdCompletionCallback *)flags, 0, -1);
 }
 
 /* Cancels the active read and empties the request queue. */
-void xglCdReadCancel(void)
-{
+void xglCdReadCancel(void) {
     LW.queue_tail = LW.queue_cursor;
     if (LW.dispatch_state == CD_STATE_SYNC_READ) {
         switch (LW.read_poll_mode) {
@@ -1072,9 +1016,7 @@ void xglCdReadCancel(void)
             sceCdPause();
             break;
         case CD_SOURCE_HOST:
-        case CD_SOURCE_HDD:
-            LW.remaining_bytes = 0;
-            break;
+        case CD_SOURCE_HDD: LW.remaining_bytes = 0; break;
         }
     } else if (LW.dispatch_state == CD_STATE_ASYNC_READ) {
         switch (LW.read_poll_mode) {
@@ -1094,8 +1036,7 @@ void xglCdReadCancel(void)
     LW.dispatch_state = CD_STATE_IDLE;
 }
 
-int xglCdSync(void)
-{
+int xglCdSync(void) {
     return LW.dispatch_state != CD_STATE_IDLE;
 }
 
@@ -1104,8 +1045,7 @@ int xglCdSync(void)
  * drive's streaming API. The stream is registered in StrList when it has a
  * ring buffer. Returns 0, or -1 when the path cannot be found.
  */
-int xglCdStreamOpen(CdStreamParam *stream, const char *path)
-{
+int xglCdStreamOpen(CdStreamParam *stream, const char *path) {
     CdFilePosition position;
     CdReadMode read_mode;
     CdStreamParam **slot;
@@ -1134,9 +1074,7 @@ int xglCdStreamOpen(CdStreamParam *stream, const char *path)
         sceCdStStart(stream->descriptor, &read_mode);
         break;
     case CD_SOURCE_HOST:
-    case CD_SOURCE_HDD:
-        stream->descriptor = position.descriptor;
-        break;
+    case CD_SOURCE_HDD: stream->descriptor = position.descriptor; break;
     }
     stream->remaining = stream->file_byte_count;
     stream->ring_size = CD_SECTOR_BYTES;
@@ -1159,8 +1097,7 @@ int xglCdStreamOpen(CdStreamParam *stream, const char *path)
  * the next ring_size boundary are zero-filled. Returns the byte count,
  * including that padding.
  */
-int xglCdStreamRead(CdStreamParam *stream, unsigned char *buffer, int bytes)
-{
+int xglCdStreamRead(CdStreamParam *stream, unsigned char *buffer, int bytes) {
     int bytes_read;
     int remaining;
     int pad;
@@ -1188,8 +1125,7 @@ int xglCdStreamRead(CdStreamParam *stream, unsigned char *buffer, int bytes)
     return bytes_read;
 }
 
-static int StreamReadRingCoreSub(CdStreamParam *stream, void *buffer, int sectors)
-{
+static int StreamReadRingCoreSub(CdStreamParam *stream, void *buffer, int sectors) {
     /*
      * CD sectors are CD_SECTOR_BYTES bytes; CD_SECTOR_BYTE_SHIFT converts a
      * sector count to a byte count with a left shift.
@@ -1206,9 +1142,7 @@ static int StreamReadRingCoreSub(CdStreamParam *stream, void *buffer, int sector
         result <<= CD_SECTOR_BYTE_SHIFT;
         break;
     case CD_SOURCE_HOST:
-    case CD_SOURCE_HDD:
-        result = sceRead(stream->descriptor, buffer, sectors << CD_SECTOR_BYTE_SHIFT);
-        break;
+    case CD_SOURCE_HDD: result = sceRead(stream->descriptor, buffer, sectors << CD_SECTOR_BYTE_SHIFT); break;
     }
     return result;
 }
@@ -1218,8 +1152,7 @@ static int StreamReadRingCoreSub(CdStreamParam *stream, void *buffer, int sector
  * point. When the stream ends inside a sector, the rest of that ring block is
  * zero-filled.
  */
-static void StreamReadRingCoreNormal(CdStreamParam *stream)
-{
+static void StreamReadRingCoreNormal(CdStreamParam *stream) {
     /* Sectors to read: [0] up to the first boundary, [1] after the wrap. */
     int sectors[2];
     int available;
@@ -1243,13 +1176,9 @@ static void StreamReadRingCoreNormal(CdStreamParam *stream)
         available = 0;
         mode = stream->mode;
         switch (mode) {
-        case CD_SOURCE_DISC:
-            available = sceCdStStat();
-            break;
+        case CD_SOURCE_DISC: available = sceCdStStat(); break;
         case CD_SOURCE_HOST:
-        case CD_SOURCE_HDD:
-            available = CD_STREAM_FILE_SECTORS;
-            break;
+        case CD_SOURCE_HDD: available = CD_STREAM_FILE_SECTORS; break;
         }
         /* Clamp the sector counts to what the source can deliver now. */
         if (available < sectors[0]) {
@@ -1284,8 +1213,7 @@ static void StreamReadRingCoreNormal(CdStreamParam *stream)
             }
             stream->remaining = remaining;
             stream->ring.write_position =
-                (stream->ring.write_position + ((sectors[0] + sectors[1]) << 11))
-                % stream->ring.capacity;
+                (stream->ring.write_position + ((sectors[0] + sectors[1]) << 11)) % stream->ring.capacity;
         }
     }
 }
@@ -1294,8 +1222,7 @@ static void StreamReadRingCoreNormal(CdStreamParam *stream)
  * Moves XSS stream data into the main or alternate ring one sector at a time.
  * Each bit of the source flag bytes selects which ring receives the next sector.
  */
-static void StreamReadRingCoreXss(CdStreamParam *stream)
-{
+static void StreamReadRingCoreXss(CdStreamParam *stream) {
     StreamXssBuffer *xss;
     StreamRing *ring;
     int available;
@@ -1306,13 +1233,9 @@ static void StreamReadRingCoreXss(CdStreamParam *stream)
         mode = stream->mode;
         xss = stream->xss;
         switch (mode) {
-        case CD_SOURCE_DISC:
-            available = sceCdStStat();
-            break;
+        case CD_SOURCE_DISC: available = sceCdStStat(); break;
         case CD_SOURCE_HOST:
-        case CD_SOURCE_HDD:
-            available = CD_STREAM_FILE_SECTORS;
-            break;
+        case CD_SOURCE_HDD: available = CD_STREAM_FILE_SECTORS; break;
         }
         while (available > 0 && stream->remaining > 0) {
             if (xss->sectors <= 0) {
@@ -1327,8 +1250,7 @@ static void StreamReadRingCoreXss(CdStreamParam *stream)
                     xss->position += 1;
                     xss->mode = 8;
                 }
-                ring = ((xss->value >> (8 - xss->mode)) & 1) == 0
-                    ? &stream->ring : &stream->alternate_ring;
+                ring = ((xss->value >> (8 - xss->mode)) & 1) == 0 ? &stream->ring : &stream->alternate_ring;
                 if (ring->write_position == ring->read_position)
                     break;
                 xss->mode--;
@@ -1346,8 +1268,7 @@ static void StreamReadRingCoreXss(CdStreamParam *stream)
     }
 }
 
-void xglCdStreamReadRingCore(CdStreamParam *stream)
-{
+void xglCdStreamReadRingCore(CdStreamParam *stream) {
     if (stream->xss)
         StreamReadRingCoreXss(stream);
     else
@@ -1358,35 +1279,27 @@ void xglCdStreamReadRingCore(CdStreamParam *stream)
  * Advances the ring read position by bytes, rounded up to whole sectors, and
  * refills the ring until the stream ends or the ring is full.
  */
-int xglCdStreamReadRing(CdStreamParam *stream, int bytes)
-{
+int xglCdStreamReadRing(CdStreamParam *stream, int bytes) {
     int aligned;
 
     aligned = (bytes + CD_SECTOR_BYTES - 1) & -CD_SECTOR_BYTES;
-    stream->ring.read_position =
-        (stream->ring.read_position + aligned) % stream->ring.capacity;
+    stream->ring.read_position = (stream->ring.read_position + aligned) % stream->ring.capacity;
     do {
         xglCdStreamReadRingCore(stream);
-    } while (stream->remaining != 0 &&
-             stream->ring.write_position != stream->ring.read_position);
+    } while (stream->remaining != 0 && stream->ring.write_position != stream->ring.read_position);
     return 0;
 }
 
-int xglCdStreamRewind(CdStreamParam *stream)
-{
+int xglCdStreamRewind(CdStreamParam *stream) {
     int mode;
 
     stream->state = 0;
     stream->remaining = stream->file_byte_count;
     mode = stream->mode;
     switch (mode) {
-    case CD_SOURCE_DISC:
-        sceCdStSeek(stream->descriptor);
-        break;
+    case CD_SOURCE_DISC: sceCdStSeek(stream->descriptor); break;
     case CD_SOURCE_HOST:
-    case CD_SOURCE_HDD:
-        sceLseek(stream->descriptor, 0, 0);
-        break;
+    case CD_SOURCE_HDD: sceLseek(stream->descriptor, 0, 0); break;
     }
     return 0;
 }
@@ -1394,8 +1307,7 @@ int xglCdStreamRewind(CdStreamParam *stream)
 /*
  * Removes stream from StrList and releases its drive or host resources.
  */
-int xglCdStreamClose(CdStreamParam *stream)
-{
+int xglCdStreamClose(CdStreamParam *stream) {
     CdStreamParam **slot;
     int index;
     int mode;
@@ -1420,16 +1332,13 @@ int xglCdStreamClose(CdStreamParam *stream)
         stream->descriptor = -1;
         break;
     case CD_SOURCE_HOST:
-    case CD_SOURCE_HDD:
-        sceClose(stream->descriptor);
-        break;
+    case CD_SOURCE_HDD: sceClose(stream->descriptor); break;
     }
     LW.dispatch_state = CD_STATE_IDLE;
     return 0;
 }
 
-void xglCdStreamParamInit(CdStreamParam *param)
-{
+void xglCdStreamParamInit(CdStreamParam *param) {
     param->sector_count = CD_STREAM_DEFAULT_SECTORS;
     param->block_count = CD_STREAM_DEFAULT_BLOCKS;
     param->descriptor = -1;
@@ -1444,8 +1353,7 @@ void xglCdStreamParamInit(CdStreamParam *param)
  * Each newline in the file becomes a NUL terminator, so the list holds one
  * entry per string.
  */
-static void FileSelectListReload(CdFileSelect *select)
-{
+static void FileSelectListReload(CdFileSelect *select) {
     char path[CD_PATH_MAX];
     unsigned int index;
     char *list;
@@ -1484,8 +1392,7 @@ static void FileSelectListReload(CdFileSelect *select)
  * builds the prefix for the current path and counts the entries under it, and
  * state 3 steps back to the parent directory.
  */
-static void FileSelectSub(CdFileSelect *select)
-{
+static void FileSelectSub(CdFileSelect *select) {
     char prefix[CD_PATH_MAX];
     char *src;
     char *dst;
@@ -1588,8 +1495,7 @@ static void FileSelectSub(CdFileSelect *select)
         }
         select->state = 2;
         break;
-    case 2:
-        return;
+    case 2: return;
     case 3:
         last = select->path;
         for (cursor = last; *cursor != 0; cursor++) {
@@ -1611,8 +1517,7 @@ static void FileSelectSub(CdFileSelect *select)
  * Runs one frame of the file selector: applies pad input to the cursor and
  * visible rows, and draws the entries. Returns 2 when Cross is pressed.
  */
-int xglCdFileSelect(CdFileSelect *select)
-{
+int xglCdFileSelect(CdFileSelect *select) {
     int index;
     int skipped;
     int end_row;
@@ -1727,8 +1632,7 @@ int xglCdFileSelect(CdFileSelect *select)
  * path upper-cased. args is a double-NUL-terminated argument list; NULL passes
  * no arguments.
  */
-void xglCdSifLoadModule(const char *path, const char *args)
-{
+void xglCdSifLoadModule(const char *path, const char *args) {
     char name[CD_PATH_MAX];
     const char *src;
     char *dst;
@@ -1772,8 +1676,7 @@ void xglCdSifLoadModule(const char *path, const char *args)
  * Loads overlay number overlay (OVnn.OVL) from the disc as an ELF, unless it
  * is already loaded.
  */
-void xglCdLoadOverlay(int overlay)
-{
+void xglCdLoadOverlay(int overlay) {
     char exec_data[16];
     char name[CD_PATH_MAX];
     const char *src;
@@ -1810,8 +1713,7 @@ void xglCdLoadOverlay(int overlay)
  * sectors == 0 it reads the first sector at the entry LBN; otherwise it reads
  * sectors sectors starting after that first sector.
  */
-static void xglCdArcInitSub0(const int *archive_entry, void *destination, int sectors)
-{
+static void xglCdArcInitSub0(const int *archive_entry, void *destination, int sectors) {
     int lbn;
     CdReadMode read_mode;
 
@@ -1836,9 +1738,7 @@ static void xglCdArcInitSub0(const int *archive_entry, void *destination, int se
  * reads its header sectors into destination. Returns 0 when the file is not
  * found, otherwise the header sector count plus one.
  */
-static int xglCdArcInitSub1(CdArchiveEntry *archive_entry,
-                            const char *path, unsigned char *destination)
-{
+static int xglCdArcInitSub1(CdArchiveEntry *archive_entry, const char *path, unsigned char *destination) {
     CdFilePosition file_position;
     int header_count;
 
@@ -1859,8 +1759,7 @@ static int xglCdArcInitSub1(CdArchiveEntry *archive_entry,
     if (header_count >= 2) {
         /* The header spans more than one sector: read the remaining
          * header_count - 1 sectors right after the first. */
-        xglCdArcInitSub0(&file_position.lbn, destination + CD_SECTOR_BYTES,
-                         header_count - 1);
+        xglCdArcInitSub0(&file_position.lbn, destination + CD_SECTOR_BYTES, header_count - 1);
     }
     return header_count + 1;
 }
@@ -1879,8 +1778,7 @@ static int xglCdArcInitSub1(CdArchiveEntry *archive_entry,
  *     walked past after the fixed header, if any.
  * A zero length/flags byte ends the table.
  */
-static unsigned char *xglCdArcInitSub2(unsigned char *archive_data)
-{
+static unsigned char *xglCdArcInitSub2(unsigned char *archive_data) {
     unsigned char *cursor = archive_data + 1;
     unsigned char value = *cursor;
 
@@ -1899,8 +1797,7 @@ static unsigned char *xglCdArcInitSub2(unsigned char *archive_data)
 
     /* Round up to the next ARC_TABLE_ALIGN_BYTES-byte boundary and write a
      * two-byte zero terminator marking the end of the table. */
-    cursor = (unsigned char *)(((u32)cursor + ARC_TABLE_ALIGN_BYTES)
-        & (u32)-ARC_TABLE_ALIGN_BYTES);
+    cursor = (unsigned char *)(((u32)cursor + ARC_TABLE_ALIGN_BYTES) & (u32)-ARC_TABLE_ALIGN_BYTES);
     cursor[1] = 0;
     cursor[0] = 0;
     return cursor;
@@ -1910,8 +1807,7 @@ static unsigned char *xglCdArcInitSub2(unsigned char *archive_data)
  * Fills ArcHeader from the PFS0 archive header when present, otherwise from
  * the disc, and advances WorkEnd past the archive data it locates.
  */
-static void xglCdArcInit(void)
-{
+static void xglCdArcInit(void) {
     u8 *work = WorkEnd;
     unsigned char header_sectors = 0;
     int descriptor;
@@ -1922,8 +1818,7 @@ static void xglCdArcInit(void)
         ArcHeader[0].entry.lbn = 0;
         sceRead(descriptor, work, CD_SECTOR_BYTES);
         header_sectors = work[0];
-        sceRead(descriptor, work + CD_SECTOR_BYTES,
-                (header_sectors << 11) - CD_SECTOR_BYTES);
+        sceRead(descriptor, work + CD_SECTOR_BYTES, (header_sectors << 11) - CD_SECTOR_BYTES);
         sceClose(descriptor);
         break;
     }
@@ -1945,8 +1840,8 @@ static void xglCdArcInit(void)
             work += ((xglCdArcInitSub2(work) - work) + CD_SECTOR_BYTES - 1) & -CD_SECTOR_BYTES;
         } else {
             work += CD_ARC_LOOKAHEAD_BYTES;
-            while (xglCdArcInitSub1(&ArcHeader[1].entry, xenosagaArc10Name, work) <= 0
-                   && xglCdArcInitSub1(&ArcHeader[1].entry, xenosagaArc20Name, work) <= 0) {
+            while (xglCdArcInitSub1(&ArcHeader[1].entry, xenosagaArc10Name, work) <= 0 &&
+                   xglCdArcInitSub1(&ArcHeader[1].entry, xenosagaArc20Name, work) <= 0) {
                 if (xglCdArcInitSub1(&ArcHeader[1].entry, xenosagaArc30Name, work) <= 0) {
                     ArcHeader[1].entry.state = ARC_ENTRY_UNUSED;
                     work[0] = 0;
@@ -1960,8 +1855,7 @@ static void xglCdArcInit(void)
     WorkEnd = work;
 }
 
-void xglCdArcCheck(void)
-{
+void xglCdArcCheck(void) {
     u8 *saved_work_end = WorkEnd;
 
     WorkEnd = ArcHeader[0].entry.destination;
@@ -1973,8 +1867,7 @@ void xglCdArcCheck(void)
  * Resets the drive state, copies SYSTEM.CNF into system_cnf, and locates the
  * archives.
  */
-void xglCdInitial(void)
-{
+void xglCdInitial(void) {
     int on_dual;
     u8 *src;
     u8 *dst;

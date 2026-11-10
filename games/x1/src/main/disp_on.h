@@ -9,10 +9,10 @@
 #include "main/disp_on.h"
 #include "main/xgl_task.h"
 
-#define DISP_REQUEST_ON  0
+#define DISP_REQUEST_ON 0
 #define DISP_REQUEST_OFF 1
-#define MAP_LOAD_MAP_ONLY      0x100
-#define MAP_LOAD_SCRIPT_ONLY   0x101
+#define MAP_LOAD_MAP_ONLY 0x100
+#define MAP_LOAD_SCRIPT_ONLY 0x101
 #define MAP_LOAD_MAP_AND_EVENT 0x102
 
 /*
@@ -26,12 +26,12 @@
  * generated .sdata scaffolding and the rest of it is unrecovered.
  */
 typedef struct {
-    unsigned char unmodeled_00[8];      /* +0x00 */
-    XglTaskScheduler *task_scheduler;   /* +0x08 */
-    unsigned char unmodeled_0c[4];      /* +0x0c */
-    unsigned int runtime_flags;         /* +0x10 */
-    unsigned char unmodeled_14[62];     /* +0x14 */
-    unsigned short map_event_index;     /* +0x52 */
+    unsigned char unmodeled_00[8];    /* +0x00 */
+    XglTaskScheduler *task_scheduler; /* +0x08 */
+    unsigned char unmodeled_0c[4];    /* +0x0c */
+    unsigned int runtime_flags;       /* +0x10 */
+    unsigned char unmodeled_14[62];   /* +0x14 */
+    unsigned short map_event_index;   /* +0x52 */
 } GameLoopStateRecord;
 
 /*
@@ -64,11 +64,11 @@ typedef struct {
  * offsets, the widths and the roles are.
  */
 typedef struct {
-    XglTaskPrefix entry;                            /* +0x00 */
-    unsigned int flags;                             /* +0x10 */
-    int (*next_callback)(XglTaskPrefix *task);      /* +0x14 */
-    unsigned char unmodeled_18[4];                  /* +0x18 */
-    GameLoopStateRecord *state;                     /* +0x1c */
+    XglTaskPrefix entry;                       /* +0x00 */
+    unsigned int flags;                        /* +0x10 */
+    int (*next_callback)(XglTaskPrefix *task); /* +0x14 */
+    unsigned char unmodeled_18[4];             /* +0x18 */
+    GameLoopStateRecord *state;                /* +0x1c */
 } GameTaskHeader;
 
 /*
@@ -80,9 +80,9 @@ typedef struct {
  * task.
  */
 typedef struct {
-    GameTaskHeader header;  /* +0x00 */
-    int request;            /* +0x20 */
-    int delay;              /* +0x24 */
+    GameTaskHeader header; /* +0x00 */
+    int request;           /* +0x20 */
+    int delay;             /* +0x24 */
 } DispSwitchTask;
 
 /*
@@ -96,10 +96,10 @@ typedef struct {
  * (lhu 0x28 at 0x0025aadc) into the state record's own halfword at +0x52.
  */
 typedef struct {
-    GameTaskHeader header;  /* +0x00 */
-    int request;            /* +0x20 */
-    int map_id;             /* +0x24 */
-    int event_index;        /* +0x28 */
+    GameTaskHeader header; /* +0x00 */
+    int request;           /* +0x20 */
+    int map_id;            /* +0x24 */
+    int event_index;       /* +0x28 */
 } MapLoadTask;
 
 /*
@@ -109,8 +109,8 @@ typedef struct {
  * it reaches zero (lw 0x30 at 0x0025ad84).
  */
 typedef struct {
-    GameTaskHeader header;      /* +0x00 */
-    int countdown;              /* +0x20 */
+    GameTaskHeader header;          /* +0x00 */
+    int countdown;                  /* +0x20 */
     unsigned char unmodeled_24[12]; /* +0x24 */
     const char *method_reference;   /* +0x30 */
 } EventTimerWork;
@@ -118,8 +118,7 @@ typedef struct {
 extern GameLoopStateRecord GameLoopState;
 
 /* canon: config/header-canon.json chose src/core/main-0021c5c0/xglTaskEntryPrev.c over 0 other accepted spellings */
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler,
-                                int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
 void DISP_on(int countdown);

@@ -6,7 +6,6 @@
 #include "main/xgl_font.h"
 #include "main/xgl_pad.h"
 
-
 /*
  * NisimoriTest addresses the pad record through the array symbol and reads the
  * held and newly-pressed halfwords at +0x28/+0x2a together as button_state, the
@@ -21,8 +20,7 @@ extern XglPadRecord PadData[];
 const char nisimoriTestTitleText[16] = "\x0b\xc0\xbe\xbf\xb9";
 
 /* Waits for the SELECT + START exit combination, drawing the test text each frame. */
-void NisimoriTest(void)
-{
+void NisimoriTest(void) {
     if ((PadData[0].button_state & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         do {
             xglFontDebugPrintf(0, 0, nisimoriTestTitleText);

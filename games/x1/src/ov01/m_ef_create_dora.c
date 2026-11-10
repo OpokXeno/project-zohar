@@ -18,12 +18,12 @@
  * The earlier quadword arrays preserve its observed sixteen-byte alignment. */
 typedef struct DoraHermiteState {
     u32 unmodeled_00[2];
-    Actor *actor;       /* +0x08, the matrix source makePath reads */
-    u32 coordinate;         /* +0x0c, its coordinate selector */
-    Vector4 offset;         /* +0x10, translation applied to that matrix */
+    Actor *actor;   /* +0x08, the matrix source makePath reads */
+    u32 coordinate; /* +0x0c, its coordinate selector */
+    Vector4 offset; /* +0x10, translation applied to that matrix */
     unsigned char unmodeled_20[4];
-    Actor *target_actor; /* +0x24, the coordinate source MEfCreate_DORA reads */
-    u32 target_coordinate;   /* +0x28, its coordinate selector */
+    Actor *target_actor;   /* +0x24, the coordinate source MEfCreate_DORA reads */
+    u32 target_coordinate; /* +0x28, its coordinate selector */
     unsigned char unmodeled_2c[0x44];
     short frame;
     unsigned char unmodeled_72[0x0e];
@@ -55,14 +55,14 @@ typedef void (*DoraPostCallback)(void *self, struct DoraState *work);
  */
 typedef struct DoraObject {
     unsigned int : 32;
-    DoraCallback process;      /* +0x04 */
+    DoraCallback process; /* +0x04 */
     unsigned int : 32;
-    DoraCallback draw_packet;  /* +0x0c */
+    DoraCallback draw_packet;      /* +0x0c */
     DoraPostCallback post_process; /* +0x10 */
     unsigned int : 32;
     unsigned int : 32;
     unsigned int : 32;
-    DoraHermiteState work;     /* +0x20 */
+    DoraHermiteState work; /* +0x20 */
 } DoraObject;
 
 extern Vector4 *MEfCalcWeaponCoord(void *destination, void *weapon);
@@ -74,9 +74,9 @@ static void fnDORA_PR000(void *self, DoraHermiteState *work);
 static void fnDORA_DP000(void *self, DoraHermiteState *work);
 static void fnDORA_PO000(void *self, struct DoraState *work);
 
-/* Initializes a DORA effect object: clears the trail, builds the control points and the GS packet, and installs the callbacks. */
-int MEfCreate_DORA(MEfObjRecord *self)
-{
+/* Initializes a DORA effect object: clears the trail, builds the control points and the GS packet, and installs the
+ * callbacks. */
+int MEfCreate_DORA(MEfObjRecord *self) {
     DoraObject *object = (DoraObject *)self;
     DoraHermiteState *state = &object->work;
 
@@ -86,12 +86,11 @@ int MEfCreate_DORA(MEfObjRecord *self)
     memset(state->trail_active, 0, sizeof(state->trail_active));
     memset(state->trail_segment, 0, sizeof(state->trail_segment));
     memset(state->trail, 0, sizeof(state->trail));
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n"
-        "sq $8, 0(%0)\n"
-        :
-        : "r"(&state->trail[0]), "r"(&state->weapon_coord)
-        : "$8", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n"
+                         "sq $8, 0(%0)\n"
+                         :
+                         : "r"(&state->trail[0]), "r"(&state->weapon_coord)
+                         : "$8", "memory");
     state->segment = 0;
     state->segment_frame = 0;
     makePath(state);
@@ -115,8 +114,7 @@ extern unsigned short xglSRand(void);
 
 /* Lay out the four control points on a widening spiral in front of the
  * source actor, turning either way at random. */
-static void makePath(DoraHermiteState *state)
-{
+static void makePath(DoraHermiteState *state) {
     Matrix4 matrix;
     Vector4 offset;
     float angle;
@@ -137,25 +135,23 @@ static void makePath(DoraHermiteState *state)
     radius = MMathMakeRandom() + 0.05f;
     for (point = 0; point < 4; point++) {
         __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&offset) : "memory");
-        __asm__ __volatile__(
-            "mfc1 $8, %1\n"
-            "qmtc2 $8, $vf4\n"
-            "vcallms 0xe8\n" /* VU0 micro cosine routine. */
-            "qmfc2.i $8, $vf1\n"
-            "mtc1 $8, %0\n"
-            : "=f"(cosine)
-            : "f"(angle)
-            : "$8", "memory");
+        __asm__ __volatile__("mfc1 $8, %1\n"
+                             "qmtc2 $8, $vf4\n"
+                             "vcallms 0xe8\n" /* VU0 micro cosine routine. */
+                             "qmfc2.i $8, $vf1\n"
+                             "mtc1 $8, %0\n"
+                             : "=f"(cosine)
+                             : "f"(angle)
+                             : "$8", "memory");
         offset.x = cosine * *(rtbl_1_00A51830 + point) * radius;
-        __asm__ __volatile__(
-            "mfc1 $8, %1\n"
-            "qmtc2 $8, $vf4\n"
-            "vcallms 0x20\n" /* VU0 micro sine routine. */
-            "qmfc2.i $8, $vf1\n"
-            "mtc1 $8, %0\n"
-            : "=f"(sine)
-            : "f"(angle)
-            : "$8", "memory");
+        __asm__ __volatile__("mfc1 $8, %1\n"
+                             "qmtc2 $8, $vf4\n"
+                             "vcallms 0x20\n" /* VU0 micro sine routine. */
+                             "qmfc2.i $8, $vf1\n"
+                             "mtc1 $8, %0\n"
+                             : "=f"(sine)
+                             : "f"(angle)
+                             : "$8", "memory");
         offset.y = sine * *(rtbl_1_00A51830 + point) * radius;
         offset.z = *(disttbl_0_00A51820 + point);
         MMathApplyMatrix(&state->control_points[point], &matrix, &offset);
@@ -165,12 +161,9 @@ static void makePath(DoraHermiteState *state)
     }
 }
 
-extern void MMathCalcHermitePrm(HermiteVector *tangent_start,
-                                HermiteVector *tangent_end,
-                                const HermiteVector *point_previous,
-                                const HermiteVector *point_start,
-                                const HermiteVector *point_end,
-                                const HermiteVector *point_next);
+extern void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
+                                const HermiteVector *point_previous, const HermiteVector *point_start,
+                                const HermiteVector *point_end, const HermiteVector *point_next);
 
 /* The trail grows for the first fifteen frames; each Hermite segment
  * spans five frames (makeHermiteCoord scales the frame by 0.2). */
@@ -178,8 +171,7 @@ extern void MMathCalcHermitePrm(HermiteVector *tangent_start,
 #define DORA_SEGMENT_FRAMES 5
 
 /* Computes the tangents of the Hermite segment that starts at control point segment. */
-static void makeHermiteParams(int segment, DoraHermiteState *state)
-{
+static void makeHermiteParams(int segment, DoraHermiteState *state) {
     HermiteVector *point_previous;
     HermiteVector *point_start;
     HermiteVector *point_end;
@@ -198,27 +190,21 @@ static void makeHermiteParams(int segment, DoraHermiteState *state)
         point_next = point_end;
     }
 
-    MMathCalcHermitePrm(&state->tangent_start, &state->tangent_end,
-                        point_previous, point_start, point_end, point_next);
+    MMathCalcHermitePrm(&state->tangent_start, &state->tangent_end, point_previous, point_start, point_end, point_next);
 }
 
 /* Evaluates the current Hermite position, at the segment frame, into destination. */
-static void makeHermiteCoord(float *destination, DoraHermiteState *state)
-{
+static void makeHermiteCoord(float *destination, DoraHermiteState *state) {
     short segment = state->segment;
     short frame = state->segment_frame;
 
-    MMathCalcHermite(destination, (float)frame * 0.200000003f,
-                     &state->tangent_start,
-                     &state->tangent_end,
-                     &state->control_points[segment],
-                     &state->control_points[segment + 1]);
+    MMathCalcHermite(destination, (float)frame * 0.200000003f, &state->tangent_start, &state->tangent_end,
+                     &state->control_points[segment], &state->control_points[segment + 1]);
 }
 
 /* Shift the trail history back one slot, then while the effect is still
  * emitting append the current Hermite position and advance the segment. */
-static void fnDORA_PR000(void *self, DoraHermiteState *work)
-{
+static void fnDORA_PR000(void *self, DoraHermiteState *work) {
     DoraHermiteState *state = work;
     int slot;
 
@@ -227,12 +213,11 @@ static void fnDORA_PR000(void *self, DoraHermiteState *work)
     for (slot = DORA_TRAIL_SLOTS - 2; slot >= 0; slot--) {
         state->trail_active[slot + 1] = state->trail_active[slot];
         state->trail_segment[slot + 1] = state->trail_segment[slot];
-        __asm__ __volatile__(
-            "lq $8, 0(%1)\n"
-            "sq $8, 0(%0)\n"
-            :
-            : "r"(&state->trail[slot + 1]), "r"(&state->trail[slot])
-            : "$8", "memory");
+        __asm__ __volatile__("lq $8, 0(%1)\n"
+                             "sq $8, 0(%0)\n"
+                             :
+                             : "r"(&state->trail[slot + 1]), "r"(&state->trail[slot])
+                             : "$8", "memory");
     }
 
     state->trail_active[0] = 0;
@@ -254,23 +239,20 @@ static void fnDORA_PR000(void *self, DoraHermiteState *work)
 extern void MGsGPTerm(MEfGsPacket *packet);
 static const MEfGsQword coltbl_2_00A51840[4];
 extern MEfObjCamParams mefCamParams;
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera,
-                                 Matrix4 *matrix, const Vector4 *point);
+extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+                                 const Vector4 *point);
 
 #define DORA_STRIP_SEGMENTS 33
 
 /* Writes one A+D register setting. */
-static inline void doraSetRegister(MEfGsQword *qword, unsigned char address, u64 data)
-{
+static inline void doraSetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
     qword->ad.data = data;
     qword->ad.address = address;
 }
 
 /* Writes the GIF tag that opens the packet's next primitive and returns
  * the first data quadword after it. */
-static inline MEfGsQword *doraOpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count,
-                                       u64 registers)
-{
+static inline MEfGsQword *doraOpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count, u64 registers) {
     MEfGsQword *qword = packet->current;
 
     qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)reg_count << 60);
@@ -280,8 +262,7 @@ static inline MEfGsQword *doraOpenTag(MEfGsPacket *packet, int pre, int prim, in
 }
 
 /* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void doraCloseTag(MEfGsPacket *packet, int nloop)
-{
+static inline void doraCloseTag(MEfGsPacket *packet, int nloop) {
     int size;
 
     size = packet->reg_count * nloop + 1;
@@ -294,8 +275,7 @@ static inline void doraCloseTag(MEfGsPacket *packet, int nloop)
  * Draws the trail as strips, two sides per axis. Each vertex is offset across the trail,
  * transformed by its segment's rotation, and clipped against the screen.
  */
-static void fnDORA_DP000(void *self, DoraHermiteState *work)
-{
+static void fnDORA_DP000(void *self, DoraHermiteState *work) {
     DoraHermiteState *state = work;
     MEfGsQword colour[2];
     MEfGsQword matrix[4];
@@ -359,13 +339,12 @@ static void fnDORA_DP000(void *self, DoraHermiteState *work)
                 angle.z = state->path_progress[state->trail_segment[slot]];
                 MMathRotateMatrixYXZ((Matrix4 *)matrix, 0, &angle);
                 /* Use the trail point as the translation of the strip matrix. */
-                __asm__ __volatile__(
-                    "lqc2 vf1, 0(%1)\n"
-                    "vmove.w vf1, vf0\n"
-                    "sqc2 vf1, 48(%0)\n"
-                    :
-                    : "r"(matrix), "r"(&state->trail[slot])
-                    : "memory");
+                __asm__ __volatile__("lqc2 vf1, 0(%1)\n"
+                                     "vmove.w vf1, vf0\n"
+                                     "sqc2 vf1, 48(%0)\n"
+                                     :
+                                     : "r"(matrix), "r"(&state->trail[slot])
+                                     : "memory");
                 MMathApplyMatrix(&angle, matrix, &offset[0].vector);
                 if (MMathRotTransPersClip(&vertex[0].vector, screen, view, &angle)) {
                     clip = 2;
@@ -410,8 +389,7 @@ typedef struct DoraState {
     short frame; /* +0x70 */
 } DoraState;
 
-static void fnDORA_PO000(void *self, DoraState *work)
-{
+static void fnDORA_PO000(void *self, DoraState *work) {
     DoraState *state = work;
 
     state->frame++;
@@ -423,15 +401,11 @@ static void fnDORA_PO000(void *self, DoraState *work)
     }
 }
 
+static const float disttbl_0_00A51820[4] = {0.0f, 3.0f, 9.0f, 20.0f};
 
+static const float rtbl_1_00A51830[4] = {0.0f, 3.0f, 6.0f, 9.0f};
 
-static const float disttbl_0_00A51820[4] = { 0.0f, 3.0f, 9.0f, 20.0f };
-
-static const float rtbl_1_00A51830[4] = { 0.0f, 3.0f, 6.0f, 9.0f };
-
-static const MEfGsQword coltbl_2_00A51840[4] = {
-    { .channel = { 0x60, 0x18, 0x18, 0xff } },
-    { .channel = { 0x0, 0x0, 0x0, 0xff } },
-    { .channel = { 0x40, 0x40, 0x40, 0xff } },
-    { .channel = { 0xff, 0xff, 0x60, 0xff } }
-};
+static const MEfGsQword coltbl_2_00A51840[4] = {{.channel = {0x60, 0x18, 0x18, 0xff}},
+                                                {.channel = {0x0, 0x0, 0x0, 0xff}},
+                                                {.channel = {0x40, 0x40, 0x40, 0xff}},
+                                                {.channel = {0xff, 0xff, 0x60, 0xff}}};

@@ -10,11 +10,11 @@
 #include "main/xgl_sound.h"
 
 /* Tutorial viewer memory: layout files and textures are loaded back to back from here. */
-#define CARD_TUTORIAL_BUFFER ((char *) 0x01a00000)
-#define CARD_TUTORIAL_ALIGN 16            /* every file starts on a 16-byte boundary */
+#define CARD_TUTORIAL_BUFFER ((char *)0x01a00000)
+#define CARD_TUTORIAL_ALIGN 16 /* every file starts on a 16-byte boundary */
 #define CARD_TUTORIAL_PATH_SIZE 0x80
-#define CARD_TUTORIAL_SET_COUNT 2         /* layout/texture pairs loaded after the first file */
-#define CARD_TUTORIAL_TABLE_SIZE 64       /* tutoxtx_tbl entries; 47 are filled */
+#define CARD_TUTORIAL_SET_COUNT 2   /* layout/texture pairs loaded after the first file */
+#define CARD_TUTORIAL_TABLE_SIZE 64 /* tutoxtx_tbl entries; 47 are filled */
 
 /* Tutorial page count and the pad actions CardTutorialProc handles: pages run 0..46.
  * Next advances a page and ends the viewer past the last one, Prev goes back, and
@@ -29,15 +29,14 @@ typedef struct {
     const char *name[CARD_TUTORIAL_SET_COUNT];
 } TutorialNameList;
 
-/* Translation vector {1.2f, -1.82f, 0.0f, 1.0f}, read by xglMatrixTrans as four floats. The original copies the 16 bytes from
- * cardTutorialTranslationInit with two doubleword moves. A plain float[4] or struct of floats has only 4-byte alignment and
- * compiles to unaligned ldl/ldr/sdl/sdr pairs; the u64 member gives the aggregate the 8-byte alignment that yields the
- * doubleword copy. */
+/* Translation vector {1.2f, -1.82f, 0.0f, 1.0f}, read by xglMatrixTrans as four floats. The original copies the 16
+ * bytes from cardTutorialTranslationInit with two doubleword moves. A plain float[4] or struct of floats has only
+ * 4-byte alignment and compiles to unaligned ldl/ldr/sdl/sdr pairs; the u64 member gives the aggregate the 8-byte
+ * alignment that yields the doubleword copy. */
 typedef union CardTutorialTranslation {
     float v[4];
     u64 words[2];
 } CardTutorialTranslation;
-
 
 static int tutopage;
 static u32 tulex_tbl[CARD_TUTORIAL_SET_COUNT];
@@ -105,25 +104,22 @@ extern const char cardTutorialNameTu002[];
 extern const char cardTutorialNameTu001[];
 extern const char cardTutorialNameTu000[];
 static const char *tutoxtx_tbl[CARD_TUTORIAL_TABLE_SIZE] = {
-    cardTutorialNameTu000, cardTutorialNameTu001, cardTutorialNameTu002, cardTutorialNameTu003,
-    cardTutorialNameTu004, cardTutorialNameTu005, cardTutorialNameTu006, cardTutorialNameTu007,
-    cardTutorialNameTu008, cardTutorialNameTu009, cardTutorialNameTu010, cardTutorialNameTu011,
-    cardTutorialNameTu012, cardTutorialNameTu013, cardTutorialNameTu014, cardTutorialNameTu015,
-    cardTutorialNameTu016, cardTutorialNameTu017, cardTutorialNameTu018, cardTutorialNameTu019,
-    cardTutorialNameTu020, cardTutorialNameTu021, cardTutorialNameTu022, cardTutorialNameTu023,
-    cardTutorialNameTu024, cardTutorialNameTu025, cardTutorialNameTu026, cardTutorialNameTu027,
-    cardTutorialNameTu028, cardTutorialNameTu029, cardTutorialNameTu030, cardTutorialNameTu031,
-    cardTutorialNameTu032, cardTutorialNameTu033, cardTutorialNameTu034, cardTutorialNameTu035,
-    cardTutorialNameTu036, cardTutorialNameTu037, cardTutorialNameTu038, cardTutorialNameTu039,
-    cardTutorialNameTu040, cardTutorialNameTu041, cardTutorialNameTu042, cardTutorialNameTu043,
-    cardTutorialNameTu044, cardTutorialNameTu045, cardTutorialNameTu046,
+    cardTutorialNameTu000, cardTutorialNameTu001, cardTutorialNameTu002, cardTutorialNameTu003, cardTutorialNameTu004,
+    cardTutorialNameTu005, cardTutorialNameTu006, cardTutorialNameTu007, cardTutorialNameTu008, cardTutorialNameTu009,
+    cardTutorialNameTu010, cardTutorialNameTu011, cardTutorialNameTu012, cardTutorialNameTu013, cardTutorialNameTu014,
+    cardTutorialNameTu015, cardTutorialNameTu016, cardTutorialNameTu017, cardTutorialNameTu018, cardTutorialNameTu019,
+    cardTutorialNameTu020, cardTutorialNameTu021, cardTutorialNameTu022, cardTutorialNameTu023, cardTutorialNameTu024,
+    cardTutorialNameTu025, cardTutorialNameTu026, cardTutorialNameTu027, cardTutorialNameTu028, cardTutorialNameTu029,
+    cardTutorialNameTu030, cardTutorialNameTu031, cardTutorialNameTu032, cardTutorialNameTu033, cardTutorialNameTu034,
+    cardTutorialNameTu035, cardTutorialNameTu036, cardTutorialNameTu037, cardTutorialNameTu038, cardTutorialNameTu039,
+    cardTutorialNameTu040, cardTutorialNameTu041, cardTutorialNameTu042, cardTutorialNameTu043, cardTutorialNameTu044,
+    cardTutorialNameTu045, cardTutorialNameTu046,
 };
 const char cardTutorialXtxExtension[8] = ".xtx";
 static void *tuxtx;
 
 /* Reads the texture file of the tutorial page at tutorialIndex into tuxtx. Returns the xglCdReadFile result. */
-int CardTutorialFileLoad(int tutorialIndex)
-{
+int CardTutorialFileLoad(int tutorialIndex) {
     char path[CARD_TUTORIAL_PATH_SIZE];
 
     memset(path, 0, sizeof(path));
@@ -137,8 +133,7 @@ int CardTutorialFileLoad(int tutorialIndex)
  * Loads the first layout file, then a layout and a texture file for each set name, each
  * file starting on a 16-byte boundary in the tutorial buffer. Ends by loading page 0.
  */
-void CardTutorialInit(void)
-{
+void CardTutorialInit(void) {
     char path[CARD_TUTORIAL_PATH_SIZE];
     char *buffer;
     int count;
@@ -191,8 +186,7 @@ void CardTutorialInit(void)
  * Per-frame tutorial viewer: Next and Prev change the page, Close ends the viewer, and the
  * page model is drawn while it stays open. Returns 0 when the viewer ends, 1 otherwise.
  */
-int CardTutorialProc(CardGameWork *work)
-{
+int CardTutorialProc(CardGameWork *work) {
     Matrix4 source;
     Matrix4 placed;
     CardTutorialTranslation translation = cardTutorialTranslationInit;
@@ -240,8 +234,6 @@ int CardTutorialProc(CardGameWork *work)
     nmlModelEntry(lex);
     return 1;
 }
-
-
 
 const char cardTutorialNameTu046[8] = "Tu_046";
 
@@ -343,13 +335,14 @@ static int tutopage = 0;
 
 const char cardTutorialDirectoryName[16] = "Tutorial";
 
-const TutorialNameList cardTutorialNameListInit = { .name = { cardTutorialDirectoryName, 0 } };
+const TutorialNameList cardTutorialNameListInit = {.name = {cardTutorialDirectoryName, 0}};
 
 const char cardTutorialFirstLexName[16] = "Tu_000.lex";
 
 const char cardTutorialLexExtension[8] = ".lex";
 
-const CardTutorialTranslation cardTutorialTranslationInit = { .v = { 1.2000000476837158f, -1.8200000524520874f, 0.0f, 1.0f } };
+const CardTutorialTranslation cardTutorialTranslationInit = {
+    .v = {1.2000000476837158f, -1.8200000524520874f, 0.0f, 1.0f}};
 
 const char cardTutorialEndLog[16] = "tutoend\n";
 
@@ -357,4 +350,4 @@ static u32 lex;
 
 static u32 tulex_tbl[2];
 
-static void * tuxtx_tbl[2];
+static void *tuxtx_tbl[2];

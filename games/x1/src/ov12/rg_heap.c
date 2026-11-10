@@ -35,14 +35,12 @@ extern const char heapPtrNotInAreaFormat[];
 extern const char heapAllocListNodeFreeBlockMismatchFormat[];
 extern const unsigned char heapMagicString[];
 
-
 /*
  * _Error logs the tag, then the failed expression with its call site, and
  * when pHeap is not NIL dumps that heap ("heap = %p top = %p size = %d")
  * through RgHeapDump_sub; InitRgHeap has no heap to dump yet and passes NIL.
  */
-static void _Error(const char *expression, const char *tag, RgHeap *pHeap,
-                   const char *source_file, int line);
+static void _Error(const char *expression, const char *tag, RgHeap *pHeap, const char *source_file, int line);
 static struct RgHeapBlock *_SetHeapHead(void *pTop, u32 nBufSize);
 
 const char heapAssertHeaderFormat[40] = "-------- Heap Assert %s ---------\n";
@@ -66,11 +64,7 @@ const struct {
     char heapNotNil[16];
     char alignedHeaderSize[24];
     char initPhase[8];
-} heapErrorTexts = {
-    "pHeap != NIL",
-    "(HEAD_SIZE & 0xf) == 0",
-    "init-1"
-};
+} heapErrorTexts = {"pHeap != NIL", "(HEAD_SIZE & 0xf) == 0", "init-1"};
 
 const char heapAssertBufSizeAligned[24] = "(nBufSize & 0xf) == 0";
 
@@ -100,9 +94,7 @@ const char heapDumpBlockModuleFormat[24] = "module '%s' line %d\n";
 
 const char heapDumpBlockNotInHeapFormat[32] = "  this block is not in heap %p\n";
 
-static void _Error(const char *expression, const char *tag, RgHeap *pHeap,
-                   const char *source_file, int line)
-{
+static void _Error(const char *expression, const char *tag, RgHeap *pHeap, const char *source_file, int line) {
     XrgLog(heapAssertHeaderFormat, heapSourcePath, 19, tag);
     XrgLog(heapAssertExpressionFormat, heapSourcePath, 20, expression, source_file, line);
     if (pHeap != 0) {
@@ -115,45 +107,37 @@ static void _Error(const char *expression, const char *tag, RgHeap *pHeap,
     }
 }
 
-static void _Link(struct RgHeapBlock *pBlock, struct RgHeapBlock *pPre,
-                  struct RgHeapBlock *pNext)
-{
+static void _Link(struct RgHeapBlock *pBlock, struct RgHeapBlock *pPre, struct RgHeapBlock *pNext) {
     pBlock->pre = pPre;
     pBlock->next = pNext;
 }
 
-static void _InsertPre(struct RgHeapBlock *pBlock, struct RgHeapBlock *pNew)
-{
+static void _InsertPre(struct RgHeapBlock *pBlock, struct RgHeapBlock *pNew) {
     _Link(pNew, pBlock->pre, pBlock);
     pBlock->pre->next = pNew;
     pBlock->pre = pNew;
 }
 
-static void _InsertNext(struct RgHeapBlock *pBlock, struct RgHeapBlock *pNew)
-{
+static void _InsertNext(struct RgHeapBlock *pBlock, struct RgHeapBlock *pNew) {
     _Link(pNew, pBlock, pBlock->next);
     pBlock->next->pre = pNew;
     pBlock->next = pNew;
 }
 
-static void _Unlink(struct RgHeapBlock *pBlock)
-{
+static void _Unlink(struct RgHeapBlock *pBlock) {
     pBlock->next->pre = pBlock->pre;
     pBlock->pre->next = pBlock->next;
 }
 
-static void _MarkAlloc(struct RgHeapBlock *pBlock)
-{
+static void _MarkAlloc(struct RgHeapBlock *pBlock) {
     pBlock->mark = 1;
 }
 
-static void _UnmarkAlloc(struct RgHeapBlock *pBlock)
-{
+static void _UnmarkAlloc(struct RgHeapBlock *pBlock) {
     pBlock->mark = 0;
 }
 
-static int _IsAllocated(struct RgHeapBlock *pBlock)
-{
+static int _IsAllocated(struct RgHeapBlock *pBlock) {
     return pBlock->mark != 0;
 }
 
@@ -163,8 +147,7 @@ static int _IsAllocated(struct RgHeapBlock *pBlock)
  */
 static const unsigned char *s_szMagicString = heapMagicString;
 
-static void _SetMagicString(struct RgHeapBlock *pBlock)
-{
+static void _SetMagicString(struct RgHeapBlock *pBlock) {
     int i;
 
     for (i = 0; i < RG_HEAP_MAGIC_LENGTH; i++) {
@@ -172,8 +155,7 @@ static void _SetMagicString(struct RgHeapBlock *pBlock)
     }
 }
 
-static int _IsCollectMagicString(struct RgHeapBlock *pBlock)
-{
+static int _IsCollectMagicString(struct RgHeapBlock *pBlock) {
     const char *magic_string = (const char *)s_szMagicString;
     int i;
 
@@ -186,8 +168,7 @@ static int _IsCollectMagicString(struct RgHeapBlock *pBlock)
 }
 
 /* Makes pTop the only block of a heap of nBufSize bytes and returns it. */
-static struct RgHeapBlock *_SetHeapHead(void *pTop, u32 nBufSize)
-{
+static struct RgHeapBlock *_SetHeapHead(void *pTop, u32 nBufSize) {
     struct RgHeapBlock *pHead;
 
     pHead = (struct RgHeapBlock *)pTop;
@@ -203,8 +184,7 @@ static struct RgHeapBlock *_SetHeapHead(void *pTop, u32 nBufSize)
  * Walks the circular free list once and folds every block that ends exactly
  * where its successor starts into that block.
  */
-static void _MergeBlocks(struct RgHeapBlock *pHead)
-{
+static void _MergeBlocks(struct RgHeapBlock *pHead) {
     struct RgHeapBlock *pBlock = pHead;
     struct RgHeapBlock *pNext;
 
@@ -224,8 +204,7 @@ static void _MergeBlocks(struct RgHeapBlock *pHead)
 }
 
 /* Returns the normal heap, initializing it over its static arena on first use. */
-RgHeap *InstanceOfRgHeap(void)
-{
+RgHeap *InstanceOfRgHeap(void) {
     static int s_bInit1 = 0;
     static RgHeap s_inHeap;
     static u8 s_aTmp[RG_HEAP_ARENA_SIZE];
@@ -238,8 +217,7 @@ RgHeap *InstanceOfRgHeap(void)
 }
 
 /* Returns the data heap, initializing it over its static arena on first use. */
-RgHeap *InstanceOfRgHeapData(void)
-{
+RgHeap *InstanceOfRgHeapData(void) {
     static int s_bInit2 = 0;
     static RgHeap s_inHeap;
     static u8 s_aTmp[RG_HEAP_ARENA_SIZE];
@@ -251,8 +229,7 @@ RgHeap *InstanceOfRgHeapData(void)
     return &s_inHeap;
 }
 
-void ClearRgHeap(RgHeap *pHeap)
-{
+void ClearRgHeap(RgHeap *pHeap) {
     if (pHeap == 0) {
         assert_prog(heapErrorTexts.heapNotNil, heapSourcePath, 188);
     }
@@ -263,8 +240,7 @@ void ClearRgHeap(RgHeap *pHeap)
  * Attaches a heap to nBufSize bytes at pTop, zeroes them and makes them one free
  * block. nBufSize must be a multiple of 16.
  */
-void InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize)
-{
+void InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
     struct RgHeapBlock *pHead;
 
     if (pHeap == 0) {
@@ -286,8 +262,7 @@ void InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize)
  * unused tail. source_file and line are kept in the block for heap dumps. Returns 0
  * when no free block is large enough.
  */
-void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line)
-{
+void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line) {
     struct RgHeapBlock *pHead;
     struct RgHeapBlock *pCur;
     struct RgHeapBlock *pBest;
@@ -309,8 +284,7 @@ void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line)
         RgError(heapAllocNoHeapFormat, heapSourcePath, 223, source_file, line);
         return 0;
     }
-    nNeed = ((nSize + RG_HEAP_ALIGN_MASK) & ~RG_HEAP_ALIGN_MASK) +
-            sizeof(struct RgHeapBlock);
+    nNeed = ((nSize + RG_HEAP_ALIGN_MASK) & ~RG_HEAP_ALIGN_MASK) + sizeof(struct RgHeapBlock);
 
     /* Find the smallest free block that still holds the request. */
     pBest = 0;
@@ -389,8 +363,7 @@ void *RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line)
  * Returns a block to the heap. The block leaves the allocated list, goes back into
  * the address-ordered free list and is merged with adjacent free blocks.
  */
-void RgHeapFree(RgHeap *pHeap, void *pPtr, const char *source_file, int line)
-{
+void RgHeapFree(RgHeap *pHeap, void *pPtr, const char *source_file, int line) {
     struct RgHeapBlock *pHdr = (struct RgHeapBlock *)pPtr - 1;
     struct RgHeapBlock *pCur;
     struct RgHeapBlock *pAlloc;
@@ -405,8 +378,7 @@ void RgHeapFree(RgHeap *pHeap, void *pPtr, const char *source_file, int line)
     if (!_IsAllocated(pHdr)) {
         if (_IsCollectMagicString(pHdr)) {
             RgHeapDump_sub(pHeap, heapErrorComment, heapSourcePath, 329);
-            RgError(heapAlreadyFreeFormat, heapSourcePath, 335, pPtr, source_file, line,
-                    pHdr->module, pHdr->line);
+            RgError(heapAlreadyFreeFormat, heapSourcePath, 335, pPtr, source_file, line, pHdr->module, pHdr->line);
         } else {
             RgError(heapNotAllocatedFreeFormat, heapSourcePath, 339, pPtr, source_file, line);
         }
@@ -457,8 +429,7 @@ void RgHeapFree(RgHeap *pHeap, void *pPtr, const char *source_file, int line)
     _MergeBlocks(pHeap->pHead);
 }
 
-int RgHeapIsInSelf(RgHeap *pHeap, void *pPtr)
-{
+int RgHeapIsInSelf(RgHeap *pHeap, void *pPtr) {
     if (pHeap == 0) {
         assert_prog(heapErrorTexts.heapNotNil, heapSourcePath, 403);
     }
@@ -469,8 +440,7 @@ int RgHeapIsInSelf(RgHeap *pHeap, void *pPtr)
 }
 
 /* Returns nonzero when pPtr is NIL, not allocated, damaged or outside the heap. */
-int RgHeapIsInvalidMemory(RgHeap *pHeap, void *pPtr)
-{
+int RgHeapIsInvalidMemory(RgHeap *pHeap, void *pPtr) {
     struct RgHeapBlock *pBlock;
 
     if (pPtr == 0) {
@@ -487,9 +457,7 @@ int RgHeapIsInvalidMemory(RgHeap *pHeap, void *pPtr)
 }
 
 /* Logs the free and allocated block lists of a heap under the given comment tag. */
-void RgHeapDump_sub(RgHeap *pHeap, const char *comment, const char *source_file,
-                    int line)
-{
+void RgHeapDump_sub(RgHeap *pHeap, const char *comment, const char *source_file, int line) {
     struct RgHeapBlock *pBlock;
 
     pBlock = pHeap->pHead;
@@ -497,24 +465,22 @@ void RgHeapDump_sub(RgHeap *pHeap, const char *comment, const char *source_file,
     XrgLog(heapDumpHeadFormat, heapSourcePath, 440, pHeap, source_file, line);
     XrgLog(heapDumpFreeMapFormat, heapSourcePath, 441, pBlock, comment);
     do {
-        XrgLog(heapDumpFreeBlockFormat, heapSourcePath, 443, pBlock, pBlock->size, pBlock->size,
-              pBlock->next);
+        XrgLog(heapDumpFreeBlockFormat, heapSourcePath, 443, pBlock, pBlock->size, pBlock->size, pBlock->next);
         pBlock = pBlock->next;
     } while (pBlock != pHeap->pHead);
     pBlock = pHeap->pAlloc;
     XrgLog(heapDumpAllocMapFormat, heapSourcePath, 448, pBlock, comment);
     if (pBlock != 0) {
         do {
-            XrgLog(heapDumpAllocBlockFormat, heapSourcePath, 453, pBlock, pBlock->size,
-                  pBlock->size, pBlock->next, pBlock->module, pBlock->line);
+            XrgLog(heapDumpAllocBlockFormat, heapSourcePath, 453, pBlock, pBlock->size, pBlock->size, pBlock->next,
+                   pBlock->module, pBlock->line);
             pBlock = pBlock->next;
         } while (pBlock != pHeap->pAlloc);
     }
 }
 
 /* Logs the header fields of the block that holds pPtr, or a note when it is outside the heap. */
-void RgHeapDumpBlock(RgHeap *pHeap, void *pPtr)
-{
+void RgHeapDumpBlock(RgHeap *pHeap, void *pPtr) {
     struct RgHeapBlock *pBlock;
 
     pBlock = (struct RgHeapBlock *)pPtr - 1;
@@ -524,8 +490,7 @@ void RgHeapDumpBlock(RgHeap *pHeap, void *pPtr)
     XrgLog(heapDumpBlockHeaderFormat, heapSourcePath, 465, pPtr);
     if (RgHeapIsInSelf(pHeap, pPtr)) {
         XrgLog(heapDumpBlockLinksFormat, heapSourcePath, 467, pBlock->pre, pBlock->next);
-        XrgLog(heapDumpBlockSizeMarkFormat, heapSourcePath, 468, (void *)pBlock->size,
-              pBlock->mark);
+        XrgLog(heapDumpBlockSizeMarkFormat, heapSourcePath, 468, (void *)pBlock->size, pBlock->mark);
         XrgLog(heapDumpBlockModuleFormat, heapSourcePath, 469, pBlock->module, pBlock->line);
         return;
     }
@@ -533,8 +498,6 @@ void RgHeapDumpBlock(RgHeap *pHeap, void *pPtr)
 }
 
 const unsigned char heapMagicString[24] = "gAMe sHoW 2001.10.15";
-
-
 
 const char heapAllocZeroSizeFormat[40] = "size <= 0 error allocated at %s,%d";
 

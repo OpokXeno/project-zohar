@@ -118,11 +118,13 @@ UmnWorkData UmnWork = {0};
 
 /* DMA/VIF tags followed by the GS register data sent by HddInstallSync. */
 static u64 TestEnv_0_00A0FE10[12] = {
-    0, 0x5100000500000000ULL, 0x1000000000000004ULL, 14,
-    0, 0x50, 0, 0x51, 0x000001C000000200ULL, 0x52, 0, 0x53,
+    0, 0x5100000500000000ULL, 0x1000000000000004ULL, 14, 0, 0x50, 0, 0x51, 0x000001C000000200ULL, 0x52, 0, 0x53,
 };
 static u64 TransEnv_1_00A0FE70[4] = {
-    0, 0x5100000100000000ULL, 0x0800000000007000ULL, 0,
+    0,
+    0x5100000100000000ULL,
+    0x0800000000007000ULL,
+    0,
 };
 static u64 FlushEnv_2_00A0FE90[6] = {
     0, 0x5100000200000000ULL, 0x1000000000008001ULL, 14, 0, 0x3F,
@@ -146,8 +148,7 @@ static const char installScreenFontText[8] = "\x0f\x44\x00\x80\x0d\x03";
  * Sends the VIF packet with the render state and both transfer-buffer halves, then
  * draws the screen font.
  */
-static void HddInstallSync(void)
-{
+static void HddInstallSync(void) {
     XglPacket *packet;
     u8 *transfer_buffer;
 
@@ -170,8 +171,7 @@ static void HddInstallSync(void)
  * decodes the next progress image and handles the abort prompt. Returns nonzero to
  * stop the install.
  */
-static int HddInstallCB(int command, int offset, int *status)
-{
+static int HddInstallCB(int command, int offset, int *status) {
     struct HddInstallGauge gauge;
     u64 print_args[2];
     HddInstallJpegRequest jpeg_request;
@@ -186,24 +186,14 @@ static int HddInstallCB(int command, int offset, int *status)
     }
     xglFontPrint(HDD_MESSAGE_X, HDD_MESSAGE_Y, -1, installingText);
     switch (command) {
-    case HDD_INSTALL_STAGE_BEGIN:
-        xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, installStartLabel);
-        break;
-    case HDD_INSTALL_STAGE_RESOURCE_READ:
-        xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, createPartitionLabel);
-        break;
-    case HDD_INSTALL_STAGE_PARTITION_OPEN:
-        xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, writeResourceLabel);
-        break;
+    case HDD_INSTALL_STAGE_BEGIN: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, installStartLabel); break;
+    case HDD_INSTALL_STAGE_RESOURCE_READ: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, createPartitionLabel); break;
+    case HDD_INSTALL_STAGE_PARTITION_OPEN: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, writeResourceLabel); break;
     case HDD_INSTALL_STAGE_EXTEND:
         xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, createSubPartitionFormat, offset);
         break;
-    case HDD_INSTALL_STAGE_FORMAT:
-        xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, formatPartitionLabel);
-        break;
-    case HDD_INSTALL_STAGE_MOUNT:
-        xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, mountPartitionLabel);
-        break;
+    case HDD_INSTALL_STAGE_FORMAT: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, formatPartitionLabel); break;
+    case HDD_INSTALL_STAGE_MOUNT: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, mountPartitionLabel); break;
     case HDD_INSTALL_STAGE_COPY:
         if (offset == 0) {
             xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, startInstallLabel);
@@ -270,26 +260,14 @@ static int HddInstallCB(int command, int offset, int *status)
         break;
     case HDD_INSTALL_STAGE_FINISH:
         switch (offset) {
-        case 0:
-            xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileCreateLabel);
-            break;
-        case 1:
-            xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileWriteLabel);
-            break;
-        case 2:
-            xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileCloseLabel);
-            break;
-        case 3:
-            xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileUnmountLabel);
-            break;
-        case 4:
-            xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileMountLabel);
-            break;
+        case 0: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileCreateLabel); break;
+        case 1: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileWriteLabel); break;
+        case 2: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileCloseLabel); break;
+        case 3: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileUnmountLabel); break;
+        case 4: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, checkFileMountLabel); break;
         }
         break;
-    case HDD_INSTALL_STAGE_DONE:
-        xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, installCompleteLabel);
-        break;
+    case HDD_INSTALL_STAGE_DONE: xglFontDebugPrintf(HDD_STATUS_X, HDD_STATUS_Y, installCompleteLabel); break;
     case HDD_INSTALL_FAIL_REMOUNT:
     case HDD_INSTALL_FAIL_UNMOUNT:
     case HDD_INSTALL_FAIL_CHECK_CLOSE:
@@ -317,8 +295,7 @@ static int HddInstallCB(int command, int offset, int *status)
  * Runs the install screen: the start prompt, the install, then the completion or
  * failure prompt. Returns when the player leaves the screen.
  */
-static void TitleHddInstallSubInstall(void)
-{
+static void TitleHddInstallSubInstall(void) {
     int installStatus;
     int result;
     int frames;
@@ -399,8 +376,7 @@ static void TitleHddInstallSubInstall(void)
 }
 
 /* Runs the uninstall screen with the same prompt flow as the install screen. */
-static void TitleHddInstallSubUninstall(void)
-{
+static void TitleHddInstallSubUninstall(void) {
     int result;
     int frames;
     u16 pad;
@@ -471,8 +447,7 @@ static void TitleHddInstallSubUninstall(void)
  * Entry point of the HDD install screen. Reads the install archive, decodes its first
  * image, then shows the install, uninstall or message screen selected by command.
  */
-void TitleHddInstall(int command)
-{
+void TitleHddInstall(int command) {
     struct HddInstallParams params;
     HddInstallJpegRequest request;
     u8 *buffer;
@@ -508,12 +483,8 @@ void TitleHddInstall(int command)
     HddInstallSync();
     xglFontPrintDirectOT(-1, installScreenFontText);
     switch (command) {
-    case HDD_SCREEN_INSTALL:
-        TitleHddInstallSubInstall();
-        break;
-    case HDD_SCREEN_UNINSTALL:
-        TitleHddInstallSubUninstall();
-        break;
+    case HDD_SCREEN_INSTALL: TitleHddInstallSubInstall(); break;
+    case HDD_SCREEN_UNINSTALL: TitleHddInstallSubUninstall(); break;
     case HDD_SCREEN_MESSAGE_FIRST:
     case HDD_SCREEN_MESSAGE_FIRST + 1:
     case HDD_SCREEN_MESSAGE_LAST:
@@ -561,15 +532,19 @@ static char sztmp_5[3] = "%c";
 
 static char sztmp_6[6] = "%3d\033\022";
 
-static const char * mes_7[3] = { installAccessFailText, installUnformattedText, installNoSpaceText };
+static const char *mes_7[3] = {installAccessFailText, installUnformattedText, installNoSpaceText};
 
 int UmnVecMat = 0;
 
-int UmnModel[320] = { 0 };
+int UmnModel[320] = {0};
 
 u32 UmnBackRgba = 0;
 
-const char installingText[96] = "\031\001\245\244\245\363\245\271\245\310\241\274\245\353\303\346\244\307\244\271\241\243\241\310\243\320\243\354\243\341\243\371\243\323\243\364\243\341\243\364\243\351\243\357\243\356\010\210\000\010\243\262\241\311\313\334\302\316\244\316\n\n\305\305\270\273\244\362\300\332\244\351\244\312\244\244\244\307\244\257\244\300\244\265\244\244\241\243";
+const char installingText[96] =
+    "\031\001\245\244\245\363\245\271\245\310\241\274\245\353\303\346\244\307\244\271\241\243\241\310\243\320\243\354"
+    "\243\341\243\371\243\323\243\364\243\341\243\364\243\351\243\357\243\356\010\210\000\010\243\262\241\311\313\334"
+    "\302\316\244\316\n\n\305\305\270\273\244\362\300\332\244\351\244\312\244\244\244\307\244\257\244\300\244\265\244"
+    "\244\241\243";
 
 const char installStartLabel[16] = "Install Start";
 
@@ -585,9 +560,14 @@ const char mountPartitionLabel[16] = "Mount Partition";
 
 const char startInstallLabel[16] = "Start Install";
 
-const char installAbortButtonText[32] = "\031\000\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\303\346\303\307";
+const char installAbortButtonText[32] =
+    "\031\000\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\303\346\303\307";
 
-const char installAbortPromptText[104] = "\245\244\245\363\245\271\245\310\241\274\245\353\244\317\244\336\244\300\264\260\316\273\244\267\244\306\244\244\244\336\244\273\244\363\241\243\n\n\303\346\303\307\244\267\244\336\244\271\244\253\241\251\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\303\346\303\307\241\277\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\267\321\302\263";
+const char installAbortPromptText[104] =
+    "\245\244\245\363\245\271\245\310\241\274\245\353\244\317\244\336\244\300\264\260\316\273\244\267\244\306\244\244"
+    "\244\336\244\273\244\363\241\243\n\n\303\346\303\307\244\267\244\336\244\271\244\253\241\251\n\n\014\200  "
+    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\303\346\303\307\241\277\014  "
+    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\267\321\302\263";
 
 const char checkFileCreateLabel[24] = "CheckFile Create";
 
@@ -605,28 +585,70 @@ const char installCallbackFormat[16] = "%d:%d(%08x)\n";
 
 const char installErrorFormat[24] = "Error %2d/%8x";
 
-const char installStartPromptText[112] = "\245\274\245\316\245\265\241\274\245\254\244\316\245\244\245\363\245\271\245\310\241\274\245\353\244\362\263\253\273\317\244\267\244\336\244\271\241\243\n\n\244\350\244\355\244\267\244\244\244\307\244\271\244\253\241\251\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\263\253\273\317\241\277\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\245\255\245\343\245\363\245\273\245\353";
+const char installStartPromptText[112] =
+    "\245\274\245\316\245\265\241\274\245\254\244\316\245\244\245\363\245\271\245\310\241\274\245\353\244\362\263\253"
+    "\273\317\244\267\244\336\244\271\241\243\n\n\244\350\244\355\244\267\244\244\244\307\244\271\244\253\241\251\n\n"
+    "\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\263\253\273\317\241\277\014  "
+    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\245\255\245\343\245\363\245\273\245\353";
 
-const char installCompleteText[72] = "\245\244\245\363\245\271\245\310\241\274\245\353\244\254\300\265\276\357\244\313\275\252\316\273\244\267\244\336\244\267\244\277\241\243\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
+const char installCompleteText[72] =
+    "\245\244\245\363\245\271\245\310\241\274\245\353\244\254\300\265\276\357\244\313\275\252\316\273\244\267\244\336"
+    "\244\267\244\277\241\243\n\n\014\200  "
+    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
 
-const char installFailedText[112] = "\245\244\245\363\245\271\245\310\241\274\245\353\244\313\274\272\307\324\244\267\244\336\244\267\244\277\241\243\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\244\253\241\251\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\244\317\244\244\241\277\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\244\244\244\244\244\250";
+const char installFailedText[112] =
+    "\245\244\245\363\245\271\245\310\241\274\245\353\244\313\274\272\307\324\244\267\244\336\244\267\244\277\241\243\n"
+    "\n\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\244\253\241\251"
+    "\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\244\317\244\244\241\277\014  "
+    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\244\244\244\244\244\250";
 
-const char uninstallStartPromptText[120] = "\245\274\245\316\245\265\241\274\245\254\244\316\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\362\263\253\273\317\244\267\244\336\244\271\241\243\n\n\244\350\244\355\244\267\244\244\244\307\244\271\244\253\241\251\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\263\253\273\317\241\277\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\245\255\245\343\245\363\245\273\245\353";
+const char uninstallStartPromptText[120] =
+    "\245\274\245\316\245\265\241\274\245\254\244\316\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353"
+    "\244\362\263\253\273\317\244\267\244\336\244\271\241\243\n\n\244\350\244\355\244\267\244\244\244\307\244\271\244"
+    "\253\241\251\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\263\253\273\317\241\277\014  "
+    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\245\255\245\343\245\363\245\273\245\353";
 
-const char uninstallCompleteText[80] = "\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\254\300\265\276\357\244\313\275\252\316\273\244\267\244\336\244\267\244\277\241\243\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
+const char uninstallCompleteText[80] =
+    "\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\254\300\265\276\357\244\313\275\252\316\273"
+    "\244\267\244\336\244\267\244\277\241\243\n\n\014\200  "
+    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
 
-const char uninstallFailedText[120] = "\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\313\274\272\307\324\244\267\244\336\244\267\244\277\241\243\n\n\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\244\253\241\251\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\244\317\244\244\241\277\014  \200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\244\244\244\244\244\250";
+const char uninstallFailedText[120] =
+    "\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\313\274\272\307\324\244\267\244\336\244\267"
+    "\244\277\241\243\n\n\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244"
+    "\267\244\336\244\271\244\253\241\251\n\n\014\200  "
+    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\244\317\244\244\241\277\014  "
+    "\200\241\337\014\200\200\200\245\334\245\277\245\363\241\247\244\244\244\244\244\250";
 
 const char installArchivePath[24] = "data\\yajima\\hddi.bin";
 
-const char installNoSpaceText[240] = "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\313\241\242\245\274\245\316\245\265\241\274\245\254\244\316\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\313\311\254\315\327\244\312\266\365\244\255\315\306\316\314\244\254\302\255\244\352\244\336\244\273\244\363\241\243\n\n\010\210\377\370\241\312\266\365\244\255\315\306\316\314\244\310\244\267\244\306\031\001\243\261\243\267\243\271\243\262\243\315\243\302\031\000\260\312\276\345\311\254\315\327\244\307\244\271\241\243\010\210\377\370\241\313\n\n\n\n\302\276\244\316\245\242\245\327\245\352\245\261\241\274\245\267\245\347\245\363\244\362\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\271\244\353\244\310\241\242\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\307\244\255\244\353\244\350\244\246\244\313\244\312\244\353\262\304\307\275\300\255\244\254\244\242\244\352\244\336\244\271\241\243";
+const char installNoSpaceText[240] =
+    "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\313\241\242\245\274"
+    "\245\316\245\265\241\274\245\254\244\316\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\313\311\254\315"
+    "\327\244\312\266\365\244\255\315\306\316\314\244\254\302\255\244\352\244\336\244\273\244\363\241\243\n\n\010\210"
+    "\377\370\241\312\266\365\244\255\315\306\316\314\244\310\244\267\244\306\031\001\243\261\243\267\243\271\243\262"
+    "\243\315\243\302\031\000\260\312\276\345\311\254\315\327\244\307\244\271\241\243\010\210\377\370\241\313\n\n\n\n"
+    "\302\276\244\316\245\242\245\327\245\352\245\261\241\274\245\267\245\347\245\363\244\362\245\242\245\363\245\244"
+    "\245\363\245\271\245\310\241\274\245\353\244\271\244\353\244\310\241\242\n\n\245\244\245\363\245\271\245\310\241"
+    "\274\245\353\244\307\244\255\244\353\244\350\244\246\244\313\244\312\244\353\262\304\307\275\300\255\244\254\244"
+    "\242\244\352\244\336\244\271\241\243";
 
-const char installUnformattedText[56] = "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\254\245\325\245\251\241\274\245\336\245\303\245\310\244\265\244\354\244\306\n\n\244\244\244\336\244\273\244\363\241\243";
+const char installUnformattedText[56] =
+    "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\254\245\325\245\251"
+    "\241\274\245\336\245\303\245\310\244\265\244\354\244\306\n\n\244\244\244\336\244\273\244\363\241\243";
 
-const char installAccessFailText[48] = "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\313\245\242\245\257\245\273\245\271\244\307\244\255\244\336\244\273\244\363\241\243";
+const char installAccessFailText[48] =
+    "\245\317\241\274\245\311\245\307\245\243\245\271\245\257\245\311\245\351\245\244\245\326\244\313\245\242\245\257"
+    "\245\273\245\271\244\307\244\255\244\336\244\273\244\363\241\243";
 
-const char installCancelText[72] = "\n\n\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\241\243\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
+const char installCancelText[72] =
+    "\n\n\n\n\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\241\243\n"
+    "\n\014\200  "
+    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
 
-const char uninstallCancelText[72] = "\n\n\n\n\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336\244\271\241\243\n\n\014\200  \241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
+const char uninstallCancelText[72] =
+    "\n\n\n\n\245\242\245\363\245\244\245\363\245\271\245\310\241\274\245\353\244\362\303\346\273\337\244\267\244\336"
+    "\244\271\241\243\n\n\014\200  "
+    "\241\373\014\200\200\200\245\334\245\277\245\363\241\247\245\277\245\244\245\310\245\353\244\313\314\341\244\353";
 
 static unsigned char count_3;

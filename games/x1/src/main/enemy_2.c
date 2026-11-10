@@ -10,18 +10,20 @@
 
 /* A command changes the state selector before notifying the corresponding
  * enemy state machine. Capture the actor once for both operations. */
-#define ENEMY_SELECT_TYPE(actor_value, type_value) do { \
-    Actor *command_actor = (actor_value); \
-    EnemyWork *type_work = enepc + command_actor->number; \
-    ENEMY_TYPE(type_work) = (type_value); \
-    Enemy_Pause(command_actor); \
-} while (0)
+#define ENEMY_SELECT_TYPE(actor_value, type_value)                                                                     \
+    do {                                                                                                               \
+        Actor *command_actor = (actor_value);                                                                          \
+        EnemyWork *type_work = enepc + command_actor->number;                                                          \
+        ENEMY_TYPE(type_work) = (type_value);                                                                          \
+        Enemy_Pause(command_actor);                                                                                    \
+    } while (0)
 
-#define ENEMY_SELECT_CODE(actor_value, code_value) do { \
-    Actor *command_actor = (actor_value); \
-    command_actor->args.command_code = (code_value); \
-    Enemy_Init(command_actor); \
-} while (0)
+#define ENEMY_SELECT_CODE(actor_value, code_value)                                                                     \
+    do {                                                                                                               \
+        Actor *command_actor = (actor_value);                                                                          \
+        command_actor->args.command_code = (code_value);                                                               \
+        Enemy_Init(command_actor);                                                                                     \
+    } while (0)
 
 /* Enemy command queue in the actor's Java argument area (ActorJavaArgs):
  * count at +0x120, types at +0x140 and five sixteen-word parameter rows at
@@ -53,19 +55,13 @@ enum {
 };
 
 /* Argument of the turn-lock and light commands. */
-enum {
-    ENEMY_SWITCH_SET = 0,
-    ENEMY_SWITCH_CLEAR = 1,
-    ENEMY_SWITCH_TOGGLE = 2
-};
+enum { ENEMY_SWITCH_SET = 0, ENEMY_SWITCH_CLEAR = 1, ENEMY_SWITCH_TOGGLE = 2 };
 
 /* animation.slot.flags bits Enemy_Command_Stop_FreeFall sets / clears. */
 #define ANIM_SLOT_FLAG_STOP_FREE_FALL 0xc0000000u
 
-
 /* Returns the index of the enemy entry whose entry_id is target, or -1 when none matches. */
-int Get_ActorNumber(int target)
-{
+int Get_ActorNumber(int target) {
     EnemyWork *base;
     unsigned int *id;
     short i;
@@ -84,10 +80,8 @@ int Get_ActorNumber(int target)
  * Starts motion on actor, looping when mode is 1. speed_percent sets the playback
  * speed. motion_start and motion_end set the frame limits, where -1 keeps the current limit.
  */
-void Enemy_Command_Motion(Actor *actor, int motion, signed char mode,
-                          int motion_start, int motion_end,
-                          int update_flags, int speed_percent)
-{
+void Enemy_Command_Motion(Actor *actor, int motion, signed char mode, int motion_start, int motion_end,
+                          int update_flags, int speed_percent) {
     int flags;
     int selected_motion;
     int loop_mode;
@@ -115,16 +109,14 @@ void Enemy_Command_Motion(Actor *actor, int motion, signed char mode,
  * Sets the freeze state of the enemy. Release restores the saved speed, stop
  * saves it and sets speed to 0, and slow saves it and sets the slow speed.
  */
-void Enemy_Command_Freeze(Actor *actor, int command)
-{
+void Enemy_Command_Freeze(Actor *actor, int command) {
     EnemyWork *work;
 
     work = enepc + actor->number;
 
     if (ENEMY_FREEZE_STATE(work) == command)
         return;
-    if ((unsigned char)(ENEMY_FREEZE_STATE(work) - 1) < 3 &&
-        (unsigned int)(command - 1) < 3)
+    if ((unsigned char)(ENEMY_FREEZE_STATE(work) - 1) < 3 && (unsigned int)(command - 1) < 3)
         return;
 
     ENEMY_FREEZE_STATE(work) = command;
@@ -134,9 +126,7 @@ void Enemy_Command_Freeze(Actor *actor, int command)
             return;
         actor->animation.slot.speed = ENEMY_FREEZE_SAVED_SPEED(work);
         return;
-    case ENEMY_FREEZE_SCRIPTED:
-        ENEMY_FREEZE_SAVED_SPEED(work) = ENEMY_FREEZE_NO_SAVED_SPEED;
-        return;
+    case ENEMY_FREEZE_SCRIPTED: ENEMY_FREEZE_SAVED_SPEED(work) = ENEMY_FREEZE_NO_SAVED_SPEED; return;
     case ENEMY_FREEZE_STOP:
         ENEMY_FREEZE_SAVED_SPEED(work) = actor->animation.slot.speed;
         actor->animation.slot.speed = 0.0f;
@@ -149,21 +139,15 @@ void Enemy_Command_Freeze(Actor *actor, int command)
 }
 
 /* Sets, clears or toggles the turn lock of the enemy. */
-void Enemy_Command_Turn(Actor *actor, signed char command)
-{
+void Enemy_Command_Turn(Actor *actor, signed char command) {
     EnemyWork *work;
 
     work = enepc + actor->number;
 
     switch (command) {
-    case ENEMY_SWITCH_SET:
-        ENEMY_TURN_LOCK(work) = 1;
-        break;
-    case ENEMY_SWITCH_CLEAR:
-        ENEMY_TURN_LOCK(work) = 0;
-        break;
-    case ENEMY_SWITCH_TOGGLE:
-    {
+    case ENEMY_SWITCH_SET: ENEMY_TURN_LOCK(work) = 1; break;
+    case ENEMY_SWITCH_CLEAR: ENEMY_TURN_LOCK(work) = 0; break;
+    case ENEMY_SWITCH_TOGGLE: {
         int current_mode;
 
         current_mode = ENEMY_TURN_LOCK(work);
@@ -174,21 +158,15 @@ void Enemy_Command_Turn(Actor *actor, signed char command)
 }
 
 /* Sets, clears or toggles the light flag of the enemy. */
-void Enemy_Command_Light(Actor *actor, signed char light)
-{
+void Enemy_Command_Light(Actor *actor, signed char light) {
     EnemyWork *work;
 
     work = enepc + actor->number;
 
     switch (light) {
-    case ENEMY_SWITCH_SET:
-        ENEMY_LIGHT(work) = 1;
-        break;
-    case ENEMY_SWITCH_CLEAR:
-        ENEMY_LIGHT(work) = 0;
-        break;
-    case ENEMY_SWITCH_TOGGLE:
-    {
+    case ENEMY_SWITCH_SET: ENEMY_LIGHT(work) = 1; break;
+    case ENEMY_SWITCH_CLEAR: ENEMY_LIGHT(work) = 0; break;
+    case ENEMY_SWITCH_TOGGLE: {
         short current_light;
 
         current_light = ENEMY_LIGHT(work);
@@ -199,31 +177,23 @@ void Enemy_Command_Light(Actor *actor, signed char light)
 }
 
 /* Sets or clears the free-fall stop bits in the actor's animation slot flags. */
-void Enemy_Command_Stop_FreeFall(Actor *actor, signed char command)
-{
+void Enemy_Command_Stop_FreeFall(Actor *actor, signed char command) {
     switch (command) {
-    case ENEMY_SWITCH_SET:
-        actor->animation.slot.flags |= ANIM_SLOT_FLAG_STOP_FREE_FALL;
-        break;
-    case ENEMY_SWITCH_CLEAR:
-        actor->animation.slot.flags &= ~ANIM_SLOT_FLAG_STOP_FREE_FALL;
-        break;
+    case ENEMY_SWITCH_SET: actor->animation.slot.flags |= ANIM_SLOT_FLAG_STOP_FREE_FALL; break;
+    case ENEMY_SWITCH_CLEAR: actor->animation.slot.flags &= ~ANIM_SLOT_FLAG_STOP_FREE_FALL; break;
     }
 }
 
-void Enemy_Command_Type(Actor *actor, int type)
-{
+void Enemy_Command_Type(Actor *actor, int type) {
     ENEMY_SELECT_TYPE(actor, type);
 }
 
-void Enemy_Command_Code(Actor *actor, int code)
-{
+void Enemy_Command_Code(Actor *actor, int code) {
     ENEMY_SELECT_CODE(actor, code);
 }
 
 /* Sets the enemy's target to the player for ENEMY_TARGET_PLAYER, otherwise to the entry with id target. */
-void Enemy_Command_Target(Actor *actor, int target)
-{
+void Enemy_Command_Target(Actor *actor, int target) {
     EnemyWork *work;
 
     work = &enepc[actor->number];
@@ -239,17 +209,13 @@ void Enemy_Command_Target(Actor *actor, int target)
  * Points the enemy's look-at at the player, at the actor with entry id target,
  * or releases it for ENEMY_LOOK_AT_RELEASE. Returns the target's actor number.
  */
-int Enemy_Command_LookAt(Actor *enemy_actor, int target)
-{
+int Enemy_Command_LookAt(Actor *enemy_actor, int target) {
     int target_number;
 
     switch (target) {
-    case ENEMY_LOOK_AT_RELEASE:
-        target_number = Actor_LookAt_Release(enemy_actor, 2);
-        break;
+    case ENEMY_LOOK_AT_RELEASE: target_number = Actor_LookAt_Release(enemy_actor, 2); break;
     case ENEMY_TARGET_PLAYER:
-        Actor_LookAt_Set(enemy_actor, 2,
-                         &((Actor *)GameLoopState[1])->position);
+        Actor_LookAt_Set(enemy_actor, 2, &((Actor *)GameLoopState[1])->position);
         target_number = ((Actor *)GameLoopState[1])->number;
         enemy_actor->look_at_target = target_number;
         break;
@@ -267,8 +233,7 @@ int Enemy_Command_LookAt(Actor *enemy_actor, int target)
  * Scales the enemy to scale_percent. A duration of 0 applies the scale at once
  * and resets the motion; otherwise the scale is eased over duration frames.
  */
-void Enemy_Command_Scale(Actor *actor, int scale_percent, int duration)
-{
+void Enemy_Command_Scale(Actor *actor, int scale_percent, int duration) {
     EnemyWork *work;
 
     work = enepc + actor->number;
@@ -296,9 +261,7 @@ void Enemy_Command_Scale(Actor *actor, int scale_percent, int duration)
  * Stores value and argument in the first free slot of the enemy's action table
  * for action_id, and resets the action frame and duration.
  */
-void Enemy_Command_Action(Actor *actor, int action_id, int value,
-                          int argument)
-{
+void Enemy_Command_Action(Actor *actor, int action_id, int value, int argument) {
     EnemyWork *work;
     ActorJavaArgs *args;
     short *slot;
@@ -322,8 +285,7 @@ void Enemy_Command_Action(Actor *actor, int action_id, int value,
     }
 }
 
-void Enemy_Command_Encount(Actor *actor, int command)
-{
+void Enemy_Command_Encount(Actor *actor, int command) {
     Actor *self;
     int encount_command;
 
@@ -338,9 +300,7 @@ void Enemy_Command_Encount(Actor *actor, int command)
  * Moves the actor to (target_x, target_z) at once when duration is 0. Otherwise
  * it starts a timed move over duration frames and sets the turn-request flag.
  */
-void Enemy_Command_Sac_Move(Actor *actor, int duration, float target_x,
-                            float target_z)
-{
+void Enemy_Command_Sac_Move(Actor *actor, int duration, float target_x, float target_z) {
     EnemyWork *work;
 
     work = &enepc[actor->number];
@@ -368,10 +328,7 @@ void Enemy_Command_Sac_Move(Actor *actor, int duration, float target_x,
  * converted to radians. angle_mode at or below 0 picks the wrap direction for
  * the turn. A duration of 0 sets the angle at once; otherwise it starts a timed turn.
  */
-void Enemy_Command_Sac_Turn(Actor *actor, int duration,
-                            float angle_degrees, float angle_mode,
-                            short axis)
-{
+void Enemy_Command_Sac_Turn(Actor *actor, int duration, float angle_degrees, float angle_mode, short axis) {
     EnemyWork *work;
 
     work = enepc + actor->number;
@@ -410,9 +367,7 @@ void Enemy_Command_Sac_Turn(Actor *actor, int duration,
  * Stores the type, scale (percent) and mode of the ladder at state_index, which
  * is 1-based in the map state's ladder arrays.
  */
-void Map_Command_Ladder(int state_index, int ladder_type, int scale_percent,
-                        int ladder_mode)
-{
+void Map_Command_Ladder(int state_index, int ladder_type, int scale_percent, int ladder_mode) {
     GameLoopMapState *state;
 
     state = (GameLoopMapState *)GameLoopState;
@@ -422,8 +377,7 @@ void Map_Command_Ladder(int state_index, int ladder_type, int scale_percent,
 }
 
 /* Runs the actor's queued enemy commands in order, then empties the queue. */
-void Start_Enemy_Command(Actor *actor)
-{
+void Start_Enemy_Command(Actor *actor) {
     ActorJavaArgs *queue;
     unsigned int type;
     int first;
@@ -452,74 +406,40 @@ void Start_Enemy_Command(Actor *actor)
 
         /* Each type calls its Enemy_Command_* or Map_Command_* function. */
         switch (type) {
-        case ENEMY_COMMAND_MOTION:
-            Enemy_Command_Motion(actor, first, 0, -1, -1, 0, 100);
-            break;
-        case ENEMY_COMMAND_MOTION_LOOP:
-            Enemy_Command_Motion(actor, first, 1, -1, -1, 0, 100);
-            break;
-        case ENEMY_COMMAND_MOTION_RANGE:
-            Enemy_Command_Motion(actor, first, 0, second, third, fourth, fifth);
-            break;
+        case ENEMY_COMMAND_MOTION: Enemy_Command_Motion(actor, first, 0, -1, -1, 0, 100); break;
+        case ENEMY_COMMAND_MOTION_LOOP: Enemy_Command_Motion(actor, first, 1, -1, -1, 0, 100); break;
+        case ENEMY_COMMAND_MOTION_RANGE: Enemy_Command_Motion(actor, first, 0, second, third, fourth, fifth); break;
         case ENEMY_COMMAND_MOTION_LOOP_RANGE:
             Enemy_Command_Motion(actor, first, 1, second, third, fourth, fifth);
             break;
-        case ENEMY_COMMAND_FREEZE:
-            Enemy_Command_Freeze(actor, first);
-            break;
-        case ENEMY_COMMAND_TURN:
-            Enemy_Command_Turn(actor, first);
-            break;
-        case ENEMY_COMMAND_TYPE:
-            Enemy_Command_Type(actor, first);
-            break;
-        case ENEMY_COMMAND_CODE:
-            Enemy_Command_Code(actor, first);
-            break;
-        case ENEMY_COMMAND_TARGET:
-            Enemy_Command_Target(actor, first);
-            break;
-        case ENEMY_COMMAND_LOOK_AT:
-            Enemy_Command_LookAt(actor, first);
-            break;
-        case ENEMY_COMMAND_SCALE:
-            Enemy_Command_Scale(actor, first, second);
-            break;
-        case ENEMY_COMMAND_ACTION:
-            Enemy_Command_Action(actor, first, second, third);
-            break;
-        case ENEMY_COMMAND_LIGHT:
-            Enemy_Command_Light(actor, first);
-            break;
-        case ENEMY_COMMAND_STOP_FREE_FALL:
-            Enemy_Command_Stop_FreeFall(actor, first);
-            break;
-        case ENEMY_COMMAND_ENCOUNT:
-            Enemy_Command_Encount(actor, first);
-            break;
+        case ENEMY_COMMAND_FREEZE: Enemy_Command_Freeze(actor, first); break;
+        case ENEMY_COMMAND_TURN: Enemy_Command_Turn(actor, first); break;
+        case ENEMY_COMMAND_TYPE: Enemy_Command_Type(actor, first); break;
+        case ENEMY_COMMAND_CODE: Enemy_Command_Code(actor, first); break;
+        case ENEMY_COMMAND_TARGET: Enemy_Command_Target(actor, first); break;
+        case ENEMY_COMMAND_LOOK_AT: Enemy_Command_LookAt(actor, first); break;
+        case ENEMY_COMMAND_SCALE: Enemy_Command_Scale(actor, first, second); break;
+        case ENEMY_COMMAND_ACTION: Enemy_Command_Action(actor, first, second, third); break;
+        case ENEMY_COMMAND_LIGHT: Enemy_Command_Light(actor, first); break;
+        case ENEMY_COMMAND_STOP_FREE_FALL: Enemy_Command_Stop_FreeFall(actor, first); break;
+        case ENEMY_COMMAND_ENCOUNT: Enemy_Command_Encount(actor, first); break;
         case ENEMY_COMMAND_SAC_MOVE:
-            Enemy_Command_Sac_Move(actor, third,
-                                   *(float *)&queue->command_parameter[0][i],
+            Enemy_Command_Sac_Move(actor, third, *(float *)&queue->command_parameter[0][i],
                                    *(float *)&queue->command_parameter[1][i]);
             break;
         case ENEMY_COMMAND_SAC_TURN_X:
-            Enemy_Command_Sac_Turn(actor, third,
-                                   *(float *)&queue->command_parameter[0][i],
+            Enemy_Command_Sac_Turn(actor, third, *(float *)&queue->command_parameter[0][i],
                                    *(float *)&queue->command_parameter[1][i], 0);
             break;
         case ENEMY_COMMAND_SAC_TURN_Y:
-            Enemy_Command_Sac_Turn(actor, third,
-                                   *(float *)&queue->command_parameter[0][i],
+            Enemy_Command_Sac_Turn(actor, third, *(float *)&queue->command_parameter[0][i],
                                    *(float *)&queue->command_parameter[1][i], 1);
             break;
         case ENEMY_COMMAND_SAC_TURN_Z:
-            Enemy_Command_Sac_Turn(actor, third,
-                                   *(float *)&queue->command_parameter[0][i],
+            Enemy_Command_Sac_Turn(actor, third, *(float *)&queue->command_parameter[0][i],
                                    *(float *)&queue->command_parameter[1][i], 2);
             break;
-        case ENEMY_COMMAND_MAP_LADDER:
-            Map_Command_Ladder(first, second, third, fourth);
-            break;
+        case ENEMY_COMMAND_MAP_LADDER: Map_Command_Ladder(first, second, third, fourth); break;
         }
     }
     queue->command_count = 0;

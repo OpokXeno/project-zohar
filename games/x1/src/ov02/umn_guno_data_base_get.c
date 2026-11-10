@@ -17,7 +17,7 @@
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tya_uml.h"
 #include "ov02/umn_guno_data_base_get.h"
-#define PAD_MOVE   0x002C0000
+#define PAD_MOVE 0x002C0000
 #define UMN_KEYWORD_HIDDEN_X (-272)
 
 /* Database records: ids UMN_DB_FIRST_ID.. in a table of UmnGunoDataBase entries based at UmnGunoDataBaseTop. */
@@ -25,7 +25,8 @@
 #define UMN_DB_ENTRY_COUNT 0x1D
 /* Menu entries of the database top menu (list, keyword search, exit); the entry array adds a terminator. */
 #define UMN_DB_MENU_ENTRIES 3
-/* Rows of the name list: all of them exist, at most UMN_DB_NAME_SHOWN are filled; UmnWork.rows is capped at UMN_DB_LIST_ROWS_MAX. */
+/* Rows of the name list: all of them exist, at most UMN_DB_NAME_SHOWN are filled; UmnWork.rows is capped at
+ * UMN_DB_LIST_ROWS_MAX. */
 #define UMN_DB_NAME_ROWS 14
 #define UMN_DB_NAME_SHOWN 12
 #define UMN_DB_LIST_ROWS_MAX 5
@@ -42,11 +43,7 @@
 #define UMN_DB_STEP_KEYWORD 0x51
 
 /* UmnWork.cursor on the top menu. */
-enum {
-    UMN_DB_MENU_LIST,
-    UMN_DB_MENU_KEYWORD,
-    UMN_DB_MENU_EXIT
-};
+enum { UMN_DB_MENU_LIST, UMN_DB_MENU_KEYWORD, UMN_DB_MENU_EXIT };
 
 /* tskUmnDataBaseName steps (UmnDataBaseNameWork.step). */
 enum {
@@ -79,12 +76,7 @@ enum {
 };
 
 /* tskUmnDataBaseKeyWord steps (UmnDataBaseKeyWordWork.step). */
-enum {
-    UMN_DB_KEYWORD_IDLE = 0,
-    UMN_DB_KEYWORD_WAIT = 1,
-    UMN_DB_KEYWORD_OPEN = 10,
-    UMN_DB_KEYWORD_SHOWN = 11
-};
+enum { UMN_DB_KEYWORD_IDLE = 0, UMN_DB_KEYWORD_WAIT = 1, UMN_DB_KEYWORD_OPEN = 10, UMN_DB_KEYWORD_SHOWN = 11 };
 
 /* MenuModelUnit.extFuncFlag of the record model (UmnDataBaseModel). */
 enum {
@@ -97,64 +89,64 @@ enum {
 };
 
 typedef struct UmnDataBaseMenuEntry {
-    const char *text;                       /* +0x00 */
+    const char *text; /* +0x00 */
     unsigned char unmodeled_04[0x08 - 0x04];
-    unsigned char enabled;              /* +0x08 */
+    unsigned char enabled; /* +0x08 */
     unsigned char unmodeled_09[0x0C - 0x09];
 } UmnDataBaseMenuEntry;
 typedef struct UmnDataBaseInfoText {
-    short x;                            /* +0x00 */
-    short y;                            /* +0x02 */
-    int value;                          /* +0x04 */
+    short x;   /* +0x00 */
+    short y;   /* +0x02 */
+    int value; /* +0x04 */
     unsigned char unmodeled_08[0x0C - 0x08];
-    const char *text;                       /* +0x0C */
-    UmnDataBaseMenuEntry *entries;      /* +0x10 */
+    const char *text;              /* +0x0C */
+    UmnDataBaseMenuEntry *entries; /* +0x10 */
     unsigned char unmodeled_14[0x1B0 - 0x14];
 } UmnDataBaseInfoText;
 typedef struct UmnDataBaseInfoWork {
-    unsigned char state;                /* +0x00 */
-    unsigned char opened;               /* +0x01 */
+    unsigned char state;  /* +0x00 */
+    unsigned char opened; /* +0x01 */
     unsigned char unmodeled_02[0x08 - 0x02];
-    int color;                          /* +0x08 */
-    WindowDX window;       /* +0x0C */
-    UmnDataBaseInfoText info;           /* +0x1A0 */
+    int color;                /* +0x08 */
+    WindowDX window;          /* +0x0C */
+    UmnDataBaseInfoText info; /* +0x1A0 */
 } UmnDataBaseInfoWork;
 typedef struct UmnDataBasePasBox {
-    short x;                            /* +0x00 */
-    short y;                            /* +0x02 */
-    int kind;                           /* +0x04 */
-    short width;                        /* +0x08 */
-    short height;                       /* +0x0A */
+    short x;      /* +0x00 */
+    short y;      /* +0x02 */
+    int kind;     /* +0x04 */
+    short width;  /* +0x08 */
+    short height; /* +0x0A */
 } UmnDataBasePasBox;
 typedef struct UmnDataBasePasWork {
     unsigned char unmodeled_00;
-    unsigned char state;                /* +0x01 */
+    unsigned char state; /* +0x01 */
     unsigned char unmodeled_02[0x04 - 0x02];
-    int kind;                           /* +0x04 */
+    int kind;              /* +0x04 */
     WindowDX window;       /* +0x08 */
-    EMessageParam message;     /* +0x19C */
+    EMessageParam message; /* +0x19C */
     unsigned char unmodeled_1e0[0x3BC - 0x1E0];
-    UmnDataBasePasBox box;              /* +0x3BC */
+    UmnDataBasePasBox box; /* +0x3BC */
 } UmnDataBasePasWork;
 typedef struct UmnDataBasePasMessageView {
     unsigned char unmodeled_00[0x0C];
-    EMessageParam message;     /* +0x0C from the view base (work +0x190) */
+    EMessageParam message; /* +0x0C from the view base (work +0x190) */
 } UmnDataBasePasMessageView;
 typedef struct UmnDataBaseNameRow {
-    unsigned short id;                  /* +0x00 (row +0x08 from the work base) */
+    unsigned short id; /* +0x00 (row +0x08 from the work base) */
     unsigned char unmodeled_02[0x04 - 0x02];
-    WindowDX window;       /* +0x04 */
-    EMessageParam message;              /* +0x198 */
-    ENumberMainData number;            /* +0x1DC */
+    WindowDX window;        /* +0x04 */
+    EMessageParam message;  /* +0x198 */
+    ENumberMainData number; /* +0x1DC */
 } UmnDataBaseNameRow;
 typedef struct UmnDataBaseNameWork {
-    unsigned char step;                 /* +0x00: screen step */
-    unsigned char opened;               /* +0x01 */
-    unsigned char unmodeled_02;         /* +0x02 */
-    unsigned char count;                /* +0x03 */
-    unsigned int color;                 /* +0x04 */
+    unsigned char step;                        /* +0x00: screen step */
+    unsigned char opened;                      /* +0x01 */
+    unsigned char unmodeled_02;                /* +0x02 */
+    unsigned char count;                       /* +0x03 */
+    unsigned int color;                        /* +0x04 */
     UmnDataBaseNameRow rows[UMN_DB_NAME_ROWS]; /* +0x08, 620 bytes each */
-    ECursolMainData cursor;             /* +0x21F0 */
+    ECursolMainData cursor;                    /* +0x21F0 */
 } UmnDataBaseNameWork;
 /* Partial view of PadPrefix: tskUmnDataBaseAnalisis also reads a doubleword at
  * PadData + 0x28, which PadPrefix does not describe. */
@@ -174,75 +166,75 @@ typedef union UmnPadInputPrefix {
 } UmnPadInputPrefix;
 /* The enemy record UmnInterface fills in MAIN (UmnGunoRecord there). */
 struct UmnGunoDataBase {
-    char unit_name[0x20];                   /* +0x00 */
-    short current_hp;                       /* +0x20: the maximum HP */
-    short max_hp;                           /* +0x22 */
-    short weakness_flags;                   /* +0x24 */
+    char unit_name[0x20]; /* +0x00 */
+    short current_hp;     /* +0x20: the maximum HP */
+    short max_hp;         /* +0x22 */
+    short weakness_flags; /* +0x24 */
     unsigned char unmodeled_26[0x28 - 0x26];
-    int tech_points;                        /* +0x28 */
-    int ether_points;                       /* +0x2C */
-    int skill_points;                       /* +0x30 */
-    int experience;                         /* +0x34 */
-    long money;                             /* +0x38 */
-    char item_name[0x52 - 0x40];            /* +0x40 */
-    char rare_item_name[0x68 - 0x52];       /* +0x52 */
+    int tech_points;                  /* +0x28 */
+    int ether_points;                 /* +0x2C */
+    int skill_points;                 /* +0x30 */
+    int experience;                   /* +0x34 */
+    long money;                       /* +0x38 */
+    char item_name[0x52 - 0x40];      /* +0x40 */
+    char rare_item_name[0x68 - 0x52]; /* +0x52 */
 };
 /* The analysis window record eBattleWinOpen3 reads (BattleWinAnalysisParams in MAIN). */
 typedef struct UmnDataBaseWinParam {
-    int x;                                  /* +0x00 */
-    int y;                                  /* +0x04 */
-    int style;                              /* +0x08 */
-    UmnGunoDataBase *entry;                 /* +0x0C: read as the name, the record's first field */
-    short current_hp;                       /* +0x10 */
-    short max_hp;                           /* +0x12 */
-    short weakness_flags;                   /* +0x14 */
+    int x;                  /* +0x00 */
+    int y;                  /* +0x04 */
+    int style;              /* +0x08 */
+    UmnGunoDataBase *entry; /* +0x0C: read as the name, the record's first field */
+    short current_hp;       /* +0x10 */
+    short max_hp;           /* +0x12 */
+    short weakness_flags;   /* +0x14 */
     unsigned char unmodeled_16[0x18 - 0x16];
-    int tech_points;                        /* +0x18 */
-    int ether_points;                       /* +0x1C */
-    int skill_points;                       /* +0x20 */
-    int experience;                         /* +0x24 */
-    long money;                             /* +0x28 */
+    int tech_points;  /* +0x18 */
+    int ether_points; /* +0x1C */
+    int skill_points; /* +0x20 */
+    int experience;   /* +0x24 */
+    long money;       /* +0x28 */
     unsigned char unmodeled_30[0x34 - 0x30];
-    char *item_name;                        /* +0x34 */
-    char *rare_item_name;                   /* +0x38 */
+    char *item_name;      /* +0x34 */
+    char *rare_item_name; /* +0x38 */
 } UmnDataBaseWinParam;
 typedef struct UmnDataBaseAnalisisWork {
-    unsigned char step;                     /* +0x00 */
-    unsigned char opened;                   /* +0x01 */
+    unsigned char step;   /* +0x00 */
+    unsigned char opened; /* +0x01 */
 } UmnDataBaseAnalisisWork;
 typedef struct UmnDataBaseMenuWork {
-    unsigned char state;                /* +0x00 */
-    unsigned char opened;               /* +0x01 */
+    unsigned char state;  /* +0x00 */
+    unsigned char opened; /* +0x01 */
     unsigned char unmodeled_02[0x04 - 0x02];
-    short x;                            /* +0x04 */
-    short y;                            /* +0x06 */
-    int color;                          /* +0x08 */
-    int pending;                        /* +0x0C */
-    WindowDX window;       /* +0x10 */
-    UmnDataBaseInfoText info;           /* +0x1A4 */
+    short x;                  /* +0x04 */
+    short y;                  /* +0x06 */
+    int color;                /* +0x08 */
+    int pending;              /* +0x0C */
+    WindowDX window;          /* +0x10 */
+    UmnDataBaseInfoText info; /* +0x1A4 */
     unsigned char unmodeled_354[0x79C - 0x354];
     UmnDataBaseMenuEntry entries[UMN_DB_MENU_ENTRIES + 1]; /* +0x79C */
 } UmnDataBaseMenuWork;
 typedef struct UmnDataBaseExWinLine {
-    short x;                                /* +0x00 */
-    short y;                                /* +0x02 */
-    EMessageParam message;                  /* +0x04 */
+    short x;               /* +0x00 */
+    short y;               /* +0x02 */
+    EMessageParam message; /* +0x04 */
 } UmnDataBaseExWinLine;
 typedef struct UmnDataBaseExWinSprite {
     unsigned char unmodeled_00[0x04];
-    short x;                                /* +0x04 */
-    short y;                                /* +0x06 */
-    int color;                              /* +0x08 */
+    short x;   /* +0x04 */
+    short y;   /* +0x06 */
+    int color; /* +0x08 */
     unsigned char unmodeled_0c[0x28 - 0x0C];
 } UmnDataBaseExWinSprite;
 typedef struct UmnDataBaseExWinWork {
-    unsigned char step;                     /* +0x000 */
-    unsigned char opened;                   /* +0x001 */
-    unsigned char unmodeled_002;            /* +0x002 */
-    unsigned char textShown;                /* +0x003 */
-    int color;                              /* +0x004 */
-    UmnDataBaseExWinLine lines[UMN_DB_EXWIN_LINES]; /* +0x008 */
-    int drift[UMN_DB_EXWIN_ARROWS];         /* +0x170 */
+    unsigned char step;                                  /* +0x000 */
+    unsigned char opened;                                /* +0x001 */
+    unsigned char unmodeled_002;                         /* +0x002 */
+    unsigned char textShown;                             /* +0x003 */
+    int color;                                           /* +0x004 */
+    UmnDataBaseExWinLine lines[UMN_DB_EXWIN_LINES];      /* +0x008 */
+    int drift[UMN_DB_EXWIN_ARROWS];                      /* +0x170 */
     UmnDataBaseExWinSprite sprites[UMN_DB_EXWIN_ARROWS]; /* +0x178 */
 } UmnDataBaseExWinWork;
 typedef struct UmnDataBaseArrowSprites {
@@ -252,38 +244,38 @@ typedef struct UmnDataBaseArrowSteps {
     int step[UMN_DB_EXWIN_ARROWS];
 } UmnDataBaseArrowSteps;
 typedef struct UmnDataBaseKeyWordWork {
-    unsigned char step;                     /* +0x000 */
-    unsigned char active;                   /* +0x001 */
-    unsigned char visible;                  /* +0x002 */
-    unsigned char messageShown;             /* +0x003 */
-    unsigned int color;                     /* +0x004 */
-    WindowDX window;                        /* +0x008 */
-    MenuTopMenuPanel list;                  /* +0x19C */
-    ECursolMainData selectCursor;           /* +0x794 */
-    ECursolMainData indexCursor;            /* +0x7B8 */
+    unsigned char step;           /* +0x000 */
+    unsigned char active;         /* +0x001 */
+    unsigned char visible;        /* +0x002 */
+    unsigned char messageShown;   /* +0x003 */
+    unsigned int color;           /* +0x004 */
+    WindowDX window;              /* +0x008 */
+    MenuTopMenuPanel list;        /* +0x19C */
+    ECursolMainData selectCursor; /* +0x794 */
+    ECursolMainData indexCursor;  /* +0x7B8 */
     unsigned char unmodeled_7dc[4];
-    TyaUmlDatabase disp;              /* +0x7E0 */
-    short x;                                /* +0x840 */
-    short y;                                /* +0x842 */
-    int indexNo;                            /* +0x844 */
-    int selectNo;                           /* +0x848 */
-    ETagFontMainData tag;                  /* +0x84C */
-    ERibbonMainData ribbon;                /* +0x86C */
-    ENumberMainData number;                /* +0x8DC */
-    EMessageParam message;                  /* +0x96C */
+    TyaUmlDatabase disp;    /* +0x7E0 */
+    short x;                /* +0x840 */
+    short y;                /* +0x842 */
+    int indexNo;            /* +0x844 */
+    int selectNo;           /* +0x848 */
+    ETagFontMainData tag;   /* +0x84C */
+    ERibbonMainData ribbon; /* +0x86C */
+    ENumberMainData number; /* +0x8DC */
+    EMessageParam message;  /* +0x96C */
 } UmnDataBaseKeyWordWork;
 typedef struct UmnDataBaseModelXform {
-    float position[3];              /* +0x00 */
+    float position[3]; /* +0x00 */
     unsigned char unmodeled_0c[0x20 - 0x0C];
-    float scale[3];                  /* +0x20 */
+    float scale[3]; /* +0x20 */
     unsigned char unmodeled_2c[0x40 - 0x2C];
-    float baseRotation[3];           /* +0x40 */
+    float baseRotation[3]; /* +0x40 */
     unsigned char unmodeled_4c[0x60 - 0x4C];
-    float visible;                    /* +0x60 */
+    float visible; /* +0x60 */
 } UmnDataBaseModelXform;
 typedef struct UmnDataBaseModelData {
     unsigned char unmodeled_00[0xC0];
-    UmnDataBaseModelXform xform;     /* +0xC0 */
+    UmnDataBaseModelXform xform; /* +0xC0 */
 } UmnDataBaseModelData;
 
 extern void *UmnGunoDataBaseTop;
@@ -326,11 +318,10 @@ void xglFontDebugHex(int x, int y, int value, int digits);
  * Returns the database record for id, or the table base when id is outside
  * the record range.
  */
-UmnGunoDataBase *UmnGunoDataBaseGet(int id)
-{
+UmnGunoDataBase *UmnGunoDataBaseGet(int id) {
     UmnGunoDataBase *base = UmnGunoDataBaseTop;
 
-    if ((u32) (id - UMN_DB_FIRST_ID) < UMN_DB_ENTRY_COUNT) {
+    if ((u32)(id - UMN_DB_FIRST_ID) < UMN_DB_ENTRY_COUNT) {
         return base + id - UMN_DB_FIRST_ID;
     }
     return base;
@@ -342,8 +333,7 @@ static const char *msg00_1_00A10700[3];
  * The title window of the database screen with its message. The window and
  * the message slide in or out according to the terminal's current step.
  */
-void tskUmnDataBasePas(UmnObjectTask *task, void *data)
-{
+void tskUmnDataBasePas(UmnObjectTask *task, void *data) {
     UmnDataBasePasWork *work = data;
     short slideTargets[4];
     short windowTarget;
@@ -371,7 +361,7 @@ void tskUmnDataBasePas(UmnObjectTask *task, void *data)
         WindowDXMain(&work->window);
         work->window.state = WINDOWDX_STATE_READY;
         eMessageSet(&work->message, msg00_0_00A106F8);
-        view = (UmnDataBasePasMessageView *) ((unsigned char *) work + 0x190);
+        view = (UmnDataBasePasMessageView *)((unsigned char *)work + 0x190);
         view->message.mode = messageMode;
         view->message.x = messageX;
         view->message.y = messageY;
@@ -389,21 +379,73 @@ void tskUmnDataBasePas(UmnObjectTask *task, void *data)
         }
         /* The open, list, detail and keyword steps bring the message on screen; the others move it off. */
         switch (UmnWork.tab_state) {
-        case UMN_STEP_OPEN: case UMN_STEP_ACTIVE: case UMN_DB_STEP_LIST_OPEN: case UMN_DB_STEP_LIST:
-        case UMN_DB_STEP_DETAIL_OPEN: case UMN_DB_STEP_DETAIL: case UMN_DB_STEP_KEYWORD_OPEN: case UMN_DB_STEP_KEYWORD:
-            slideTargets[0] = 16;
-            break;
-        case 18: case 19: case 20: case 21: case 22: case 23: case 24: case 25:
-        case 26: case 27: case 28: case 29: case 30: case 31: case 34: case 35:
-        case 36: case 37: case 38: case 39: case 40: case 41: case 42: case 43:
-        case 44: case 45: case 46: case 47: case 50: case 51: case 52: case 53:
-        case 54: case 55: case 56: case 57: case 58: case 59: case 60: case 61:
-        case 62: case 63: case 64: case 65: case 66: case 67: case 68: case 69:
-        case 70: case 71: case 72: case 73: case 74: case 75: case 76: case 77:
-        case 78: case 79:
-        default:
-            windowTarget = -272;
-            break;
+        case UMN_STEP_OPEN:
+        case UMN_STEP_ACTIVE:
+        case UMN_DB_STEP_LIST_OPEN:
+        case UMN_DB_STEP_LIST:
+        case UMN_DB_STEP_DETAIL_OPEN:
+        case UMN_DB_STEP_DETAIL:
+        case UMN_DB_STEP_KEYWORD_OPEN:
+        case UMN_DB_STEP_KEYWORD: slideTargets[0] = 16; break;
+        case 18:
+        case 19:
+        case 20:
+        case 21:
+        case 22:
+        case 23:
+        case 24:
+        case 25:
+        case 26:
+        case 27:
+        case 28:
+        case 29:
+        case 30:
+        case 31:
+        case 34:
+        case 35:
+        case 36:
+        case 37:
+        case 38:
+        case 39:
+        case 40:
+        case 41:
+        case 42:
+        case 43:
+        case 44:
+        case 45:
+        case 46:
+        case 47:
+        case 50:
+        case 51:
+        case 52:
+        case 53:
+        case 54:
+        case 55:
+        case 56:
+        case 57:
+        case 58:
+        case 59:
+        case 60:
+        case 61:
+        case 62:
+        case 63:
+        case 64:
+        case 65:
+        case 66:
+        case 67:
+        case 68:
+        case 69:
+        case 70:
+        case 71:
+        case 72:
+        case 73:
+        case 74:
+        case 75:
+        case 76:
+        case 77:
+        case 78:
+        case 79:
+        default: windowTarget = -272; break;
         }
         if (work->state != 0) {
             MoveSlide(&work->window.x, &windowTarget, 3.0f);
@@ -431,8 +473,7 @@ void tskUmnDataBasePas(UmnObjectTask *task, void *data)
  * line at the help text of the entry the cursor is on and slides the window
  * to the height the terminal's current step asks for.
  */
-void tskUmnDataBaseInfo(UmnObjectTask *task, void *data)
-{
+void tskUmnDataBaseInfo(UmnObjectTask *task, void *data) {
     UmnDataBaseInfoWork *work = data;
     int state;
     short slideTarget;
@@ -485,8 +526,7 @@ void tskUmnDataBaseInfo(UmnObjectTask *task, void *data)
  * list is open it also draws each visible row with its text and its list
  * number, and the cursor.
  */
-void tskUmnDataBaseName(UmnObjectTask *task, void *data)
-{
+void tskUmnDataBaseName(UmnObjectTask *task, void *data) {
     UmnDataBaseNameWork *work = data;
     short xTarget;
     short yTarget;
@@ -533,8 +573,7 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data)
         work->opened = 0;
         break;
     }
-    case UMN_TASK_RUN:
-        {
+    case UMN_TASK_RUN: {
         /* Slides the rows into the list, then to the detail view or back out. */
         switch (work->step) {
         case UMN_DB_NAME_WAIT:
@@ -552,7 +591,8 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data)
             for (i = 0; i < work->count; i++) {
                 if (selected != i) {
                     work->rows[i].window.y = 80 + (i / 2) * 48;
-                    work->rows[i].window.x = (work->rows[i].window.width + 544) * (i % 2) - work->rows[i].window.width - 16;
+                    work->rows[i].window.x =
+                        (work->rows[i].window.width + 544) * (i % 2) - work->rows[i].window.width - 16;
                 }
             }
             work->step = UMN_DB_NAME_SLIDE_LIST;
@@ -650,8 +690,7 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data)
             break;
         }
         }
-        }
-        break;
+    } break;
     }
 
     /* Orders the rows with the selected one last, then draws them and the cursor. */
@@ -680,7 +719,7 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data)
                     work->rows[r].window.style += 16;
                 }
                 WindowDXMain(&work->rows[r].window);
-                eMessageSet(&work->rows[r].message, (const char *) UmnGunoDataBaseGet(work->rows[r].id));
+                eMessageSet(&work->rows[r].message, (const char *)UmnGunoDataBaseGet(work->rows[r].id));
                 work->rows[r].message.mode = E_MODE_SHOW_START;
                 work->rows[r].message.draw_parameter = work->rows[r].window.style + 2;
                 work->rows[r].message.x = work->rows[r].window.x + 19;
@@ -707,8 +746,7 @@ void tskUmnDataBaseName(UmnObjectTask *task, void *data)
  * circle button on an analysed record and closes it again, and the window is
  * driven every frame for as long as it is open.
  */
-void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data)
-{
+void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data) {
     UmnDataBaseAnalisisWork *work = (UmnDataBaseAnalisisWork *)task->zeroedOnCreate;
     UmnDataBaseWinParam param;
     UmnGunoDataBase *entry;
@@ -757,8 +795,8 @@ void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data)
         work->step = UMN_DB_ANALYSIS_SHOWN;
         /* fallthrough */
     case UMN_DB_ANALYSIS_SHOWN:
-        if (UmnWork.tab_state == UMN_DB_STEP_DETAIL && UmnWork.database.model_flag == 0
-            && !(((UmnPadInputPrefix *)&PadData)->wide.buttons.buttonRegister & PAD_MOVE)) {
+        if (UmnWork.tab_state == UMN_DB_STEP_DETAIL && UmnWork.database.model_flag == 0 &&
+            !(((UmnPadInputPrefix *)&PadData)->wide.buttons.buttonRegister & PAD_MOVE)) {
             break;
         }
         work->step = UMN_DB_ANALYSIS_CLOSE;
@@ -782,8 +820,7 @@ void tskUmnDataBaseAnalisis(UmnObjectTask *task, void *data)
  * the three entries, then the window slides in, the cursor follows the
  * terminal and the window slides out again when the menu closes.
  */
-void tskUmnDataBaseMenu(UmnObjectTask *task, void *data)
-{
+void tskUmnDataBaseMenu(UmnObjectTask *task, void *data) {
     UmnDataBaseMenuWork *work = data;
     short slideTarget;
     short closeTarget;
@@ -893,8 +930,7 @@ static const char *text_3_00A10720[5];
  * record, the square button hides and shows the text and each arrow runs off
  * its own side once the player pages that way.
  */
-void tskUmnDataBaseExWin(UmnObjectTask *task, void *data)
-{
+void tskUmnDataBaseExWin(UmnObjectTask *task, void *data) {
     UmnDataBaseExWinWork *work = data;
     UmnDataBaseArrowSprites arrowSprite;
     short lineTarget[UMN_DB_EXWIN_LINES];
@@ -930,8 +966,7 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data)
         work->textShown = 1;
         work->step = 0;
         break;
-    case UMN_TASK_RUN:
-    {
+    case UMN_TASK_RUN: {
         for (i = 0; i < UMN_DB_EXWIN_LINES; i++) {
             lineTarget[i] = -0xC4;
         }
@@ -987,8 +1022,7 @@ void tskUmnDataBaseExWin(UmnObjectTask *task, void *data)
             work->sprites[i].x += work->drift[i];
             eSpriteMain(&work->sprites[i]);
         }
-    }
-        break;
+    } break;
     }
 }
 
@@ -1001,8 +1035,7 @@ static char msg00_4[16];
  * waits for the terminal to reach the keyword step, drives the page while it
  * is there and slides the counter row in and out again.
  */
-void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data)
-{
+void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data) {
     UmnDataBaseKeyWordWork *work = data;
     short slideTarget;
 
@@ -1102,7 +1135,7 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data)
             work->number.x = work->tag.x + 41;
             work->number.y = work->tag.y;
             work->number.work = work->tag.work;
-            work->number.value = (work->selectNo << 16) + (unsigned short) work->indexNo;
+            work->number.value = (work->selectNo << 16) + (unsigned short)work->indexNo;
             work->number.format = 3;
             work->number.digits = 3;
             eNumberMain(&work->number);
@@ -1116,8 +1149,7 @@ void tskUmnDataBaseKeyWord(UmnObjectTask *task, void *data)
  * it while the detail step is shown and closes it when that step ends. Once it
  * is hidden, taskPhase is set to -1.
  */
-void UmnDataBaseModel(MenuModelUnit *work, void *context)
-{
+void UmnDataBaseModel(MenuModelUnit *work, void *context) {
     UmnDataBaseModelData *model = (UmnDataBaseModelData *)work->actor;
 
     if (model == 0) {
@@ -1157,8 +1189,7 @@ void UmnDataBaseModel(MenuModelUnit *work, void *context)
             MenuModelUnitOpen(work, 2);
             work->extFuncFlag = UMN_DB_MODEL_SHOWN;
             break;
-        case UMN_DB_MODEL_SHOWN:
-            break;
+        case UMN_DB_MODEL_SHOWN: break;
         case UMN_DB_MODEL_CLOSE:
             MenuModelUnitOpen(work, 1);
             work->extFuncFlag = UMN_DB_MODEL_CLOSING;
@@ -1166,8 +1197,7 @@ void UmnDataBaseModel(MenuModelUnit *work, void *context)
         case UMN_DB_MODEL_CLOSING:
             if (xform->visible == 0.0f) {
                 work->extFuncFlag = UMN_DB_MODEL_DONE;
-        case UMN_DB_MODEL_DONE:
-                work->taskPhase = -1;
+            case UMN_DB_MODEL_DONE: work->taskPhase = -1;
             }
             break;
         }
@@ -1179,8 +1209,7 @@ void UmnDataBaseModel(MenuModelUnit *work, void *context)
  * the first frame, keeps the folder of records the player may look up, and
  * drives the top menu, the name list and the record display from the pad.
  */
-void UmnDataBase(void)
-{
+void UmnDataBase(void) {
     int found;
     int id;
     int work;
@@ -1278,15 +1307,11 @@ void UmnDataBase(void)
                 repeats = 2;
                 moved = -1;
                 break;
-            case PAD_LEFT:
-                moved = -1;
-                break;
+            case PAD_LEFT: moved = -1; break;
             case PAD_DOWN:
                 repeats = 2;
                 /* fallthrough */
-            case PAD_RIGHT:
-                moved = 1;
-                break;
+            case PAD_RIGHT: moved = 1; break;
             }
             if (moved != 0) {
                 first = 1;
@@ -1451,10 +1476,13 @@ void UmnDataBase(void)
 }
 
 static const char *msg00_1_00A10700[3] = {
-    dataBaseGnosisHelpText, dataBaseKeywordHelpText, dataBaseCancelHelpText,
+    dataBaseGnosisHelpText,
+    dataBaseKeywordHelpText,
+    dataBaseCancelHelpText,
 };
 static const char *text_3_00A10720[5] = {
-    dataBaseZoomOutHintText, dataBaseZoomInHintText, dataBaseRotateHintText, dataBaseTurnMenuOffHintText, dataBaseAnalysisInfoHintText,
+    dataBaseZoomOutHintText,     dataBaseZoomInHintText,       dataBaseRotateHintText,
+    dataBaseTurnMenuOffHintText, dataBaseAnalysisInfoHintText,
 };
 static char msg00_4[16] = "\x1E\0Index Search:";
 
@@ -1481,9 +1509,13 @@ extern const char databaseGnosisLabel[8];
 
 static const char *msg00_0_00A106F8 = databaseTitleText;
 
-static const char *text2_2[3] = { databaseGnosisLabel, databaseKeywordsLabel, databaseCancelLabel };
+static const char *text2_2[3] = {databaseGnosisLabel, databaseKeywordsLabel, databaseCancelLabel};
 
-unsigned short monster_folder[128] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+unsigned short monster_folder[128] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 const char databaseTitleText[16] = "Database";
 

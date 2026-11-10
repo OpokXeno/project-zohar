@@ -12,7 +12,7 @@
 
 /* JThread.flags bits used by the Unit natives. */
 #define UNIT_THREAD_FLAG_CAN_WAIT 0x40 /* the native may block the Java thread */
-#define UNIT_THREAD_FLAG_WAITING 4 /* blocked on wait_target */
+#define UNIT_THREAD_FLAG_WAITING 4     /* blocked on wait_target */
 
 /* MapUnitRecord.flags bits set from the Unit setters. */
 #define UNIT_PEER_FLAG_MAP_SHADOW 0x20
@@ -40,18 +40,15 @@ typedef struct UnitVector3 {
     float z;
 } UnitVector3;
 
-
-
 typedef struct UnitMoveChannel {
-    void *source;                                     /* +0x00 */
-    int frames;                                       /* +0x04 */
+    void *source; /* +0x00 */
+    int frames;   /* +0x04 */
     unsigned char unmodeled_08[0x20 - 0x08];
-    float target_x;                                   /* +0x20 */
+    float target_x; /* +0x20 */
     unsigned char unmodeled_24[0x28 - 0x24];
-    float target_z;                                   /* +0x28 */
-    float step;                                       /* +0x2c */
+    float target_z; /* +0x28 */
+    float step;     /* +0x2c */
 } UnitMoveChannel;
-
 
 typedef union UnitJavaValue {
     int integer;
@@ -77,13 +74,13 @@ typedef struct UnitScaleCall {
     u8 *object;
     UnitJavaValue first;  /* +0x04 */
     UnitJavaValue second; /* +0x08 */
-    u8 wait;                  /* +0x0c */
+    u8 wait;              /* +0x0c */
 } UnitScaleCall;
 
 typedef struct UnitStringValue {
     unsigned char unmodeled_00[4];
-    int length;        /* +0x4 */
-    const char *data;  /* +0x8 */
+    int length;       /* +0x4 */
+    const char *data; /* +0x8 */
 } UnitStringValue;
 
 typedef struct UnitString {
@@ -128,16 +125,16 @@ typedef struct UnitRotCall {
  */
 typedef struct UnitRotFramesFollowCall {
     u8 *object;
-    int frames;  /* +0x04 */
-    u8 *target;  /* +0x08 */
-    u8 wait;     /* +0x0c */
+    int frames; /* +0x04 */
+    u8 *target; /* +0x08 */
+    u8 wait;    /* +0x0c */
 } UnitRotFramesFollowCall;
 
 typedef struct UnitRotRateFollowCall {
     u8 *object;
-    u8 *target;  /* +0x04 */
-    float rate;  /* +0x08 */
-    u8 wait;     /* +0x0c */
+    u8 *target; /* +0x04 */
+    float rate; /* +0x08 */
+    u8 wait;    /* +0x0c */
 } UnitRotRateFollowCall;
 
 typedef struct UnitMoveCall {
@@ -152,9 +149,9 @@ typedef struct UnitSpline {
 
 typedef struct UnitSplineCall {
     u8 *object;
-    UnitSpline *spline;   /* +0x04 */
-    UnitJavaValue flags;  /* +0x08 */
-    u8 wait;              /* +0x0c */
+    UnitSpline *spline;  /* +0x04 */
+    UnitJavaValue flags; /* +0x08 */
+    u8 wait;             /* +0x0c */
 } UnitSplineCall;
 
 typedef struct UnitMotionRootCall {
@@ -172,8 +169,7 @@ extern const char unitPositionXName[];
 extern const char unitPositionZName[];
 extern unsigned int GameLoopState[];
 
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name,
-                              void *signature_or_type);
+extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
 extern void JNI_initThread(SceneVm *vm);
 /*
@@ -181,33 +177,25 @@ extern void JNI_initThread(SceneVm *vm);
  * new first argument. The JNI trampolines below insert it and forward thread,
  * arguments and failure_result unchanged.
  */
-static void UNIT_rotY(int mode, JThread *thread, void *arguments,
-               u32 *failure_result);
+static void UNIT_rotY(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
-static void UNIT_rotZ(int mode, JThread *thread, void *arguments,
-               u32 *failure_result);
+static void UNIT_rotZ(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
-static void UNIT_sclX(int mode, JThread *thread, void *arguments,
-               u32 *failure_result);
+static void UNIT_sclX(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
-static void UNIT_sclY(int mode, JThread *thread, void *arguments,
-               u32 *failure_result);
+static void UNIT_sclY(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
-static void UNIT_sclZ(int mode, JThread *thread, void *arguments,
-               u32 *failure_result);
+static void UNIT_sclZ(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
 /*
  * UNIT_moveXZ, UNIT_rotX and UNIT_motion take the mode the same way. Their
  * JNI trampolines insert it ahead of thread, arguments and failure_result.
  */
-static void UNIT_moveXZ(int mode, JThread *thread, void *arguments,
-                 u32 *failure_result);
+static void UNIT_moveXZ(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
-static void UNIT_rotX(int mode, JThread *thread, void *arguments,
-               u32 *failure_result);
+static void UNIT_rotX(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
-void UNIT_motion(int mode, JThread *thread, void *arguments,
-                 u32 *failure_result);
+void UNIT_motion(int mode, JThread *thread, void *arguments, u32 *failure_result);
 
 /* Defined in src/main/map_create_unit_peer.c: applies `callback` to the flags of every unit in `group`. */
 extern void MAP_callUnitGroup(int group, void (*callback)(int *flags));
@@ -230,26 +218,22 @@ extern void SEQ_scaleUnitSPL(void *unit);
 
 const char algorithmFieldName[10] = "algorithm";
 
-UnitActorStorage actor[64] = { 0 };
+UnitActorStorage actor[64] = {0};
 
 static float defaultOffset_0043C1D0[4];
 
-static float defaultOffset_0043C1D0[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+static float defaultOffset_0043C1D0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
 /* Sets the peer's update callback from bits 8-11 of the unit's algorithm field. */
-static void UNIT_setUpdate(u8 *object, MapUnitRecord *unit)
-{
+static void UNIT_setUpdate(u8 *object, MapUnitRecord *unit) {
     JavaField *state_field;
     int *state;
     u32 frame;
 
-    state_field = lookupClassField(classJava_xeno_Unit,
-                                   loadConstString(algorithmFieldName, -1), 0);
+    state_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
     state = (int *)(object + state_field->offset);
     switch ((*state >> 8) & 0xf) {
-    case 0:
-        unit->update = MAP_updateUnitSequence;
-        break;
+    case 0: unit->update = MAP_updateUnitSequence; break;
     case 1:
         unit->update_stamp = 0;
         unit->update = MAP_updateUnitPartsSequence;
@@ -271,9 +255,7 @@ static void UNIT_setUpdate(u8 *object, MapUnitRecord *unit)
  * Native Unit.rotYCNS: starts a Y-rotation sequence on the unit's slot,
  * tracking the chr object and storing the int and three float arguments.
  */
-void Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF(
-    JThread *thread, UnitChrSequenceCall *arguments)
-{
+void Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF(JThread *thread, UnitChrSequenceCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -281,16 +263,14 @@ void Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF(
     UnitRotChannel *block;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     UNIT_setUpdate(object, peer);
     sequence = &unitSequence[peer->slot];
     block = &sequence->rotation;
     sequence->state |= 4;
     sequence->rotateSequence = SEQ_rotYCNSUnitChr;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(unitPeerName, -1), 0);
     block->track.source = *(void **)(arguments->chr + peer_field->offset);
     block->frames[1] = arguments->param.integer;
     block->target[0] = arguments->x.floating;
@@ -302,9 +282,7 @@ void Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF(
  * Native Unit.transCNS: starts a translation sequence on the unit's slot,
  * tracking the chr object and storing the int and three float arguments.
  */
-void Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF(
-    JThread *thread, UnitChrSequenceCall *arguments)
-{
+void Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF(JThread *thread, UnitChrSequenceCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -312,16 +290,14 @@ void Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF(
     UnitTransSequence *block;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     UNIT_setUpdate(object, peer);
     sequence = &unitSequence[peer->slot];
     block = &sequence->trans;
     sequence->state |= 1;
     sequence->transSequence = SEQ_transCNSUnitChr;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(unitPeerName, -1), 0);
     block->track.source = *(void **)(arguments->chr + peer_field->offset);
     block->param = arguments->param.integer;
     block->x = arguments->x.floating;
@@ -333,9 +309,7 @@ void Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF(
  * Helper for the Unit move natives: mode 0 takes an int frame count, mode 1 a
  * float speed per second, and modes 2 and 3 use a chr object as the track.
  */
-static void UNIT_moveXZ(int mode, JThread *thread, void *arguments,
-                u32 *failure_result)
-{
+static void UNIT_moveXZ(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitMoveCall *call = arguments;
     JavaField *peer_field;
     JavaField *algorithm_field;
@@ -354,14 +328,12 @@ static void UNIT_moveXZ(int mode, JThread *thread, void *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     sequence = &unitSequence[peer->slot];
     sequence->state |= 1;
     channel = (UnitMoveChannel *)&sequence->trans;
-    algorithm_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(algorithmFieldName, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
 
     if (*(u32 *)(object + algorithm_field->offset) & 1)
         source = &peer->position.x;
@@ -385,8 +357,7 @@ static void UNIT_moveXZ(int mode, JThread *thread, void *arguments,
         wait = call->slot[3].byte;
         break;
     case 2:
-        peer_field = lookupClassField(classJava_xeno_Chr,
-                                      loadConstString(unitPeerName, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(unitPeerName, -1), 0);
         chr_peer = *(void **)(call->slot[1].object + peer_field->offset);
         channel->frames = call->slot[0].integer;
         channel->source = chr_peer;
@@ -394,8 +365,7 @@ static void UNIT_moveXZ(int mode, JThread *thread, void *arguments,
         wait = call->slot[2].byte;
         break;
     case 3:
-        peer_field = lookupClassField(classJava_xeno_Chr,
-                                      loadConstString(unitPeerName, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(unitPeerName, -1), 0);
         chr_peer = *(void **)(call->slot[0].object + peer_field->offset);
         channel->source = chr_peer;
         channel->frames = -1;
@@ -427,9 +397,7 @@ static void UNIT_moveXZ(int mode, JThread *thread, void *arguments,
  * second, and modes 2 and 3 follow another object's track. Angles given in
  * degrees are stored as radians.
  */
-static void UNIT_rotX(int mode, JThread *thread, void *arguments,
-               u32 *failure_result)
-{
+static void UNIT_rotX(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitRotCall *call = arguments;
     JavaField *peer_field;
     JavaField *algorithm_field;
@@ -445,11 +413,9 @@ static void UNIT_rotX(int mode, JThread *thread, void *arguments,
 
     wait = 0;
     object = call->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(algorithmFieldName, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
 
     if (*(u32 *)(object + algorithm_field->offset) & 1)
         source = &peer->rotation.x;
@@ -509,9 +475,7 @@ static void UNIT_rotX(int mode, JThread *thread, void *arguments,
 }
 
 /* Y-axis variant of UNIT_rotX. */
-static void UNIT_rotY(int mode, JThread *thread, void *arguments,
-               u32 *failure_result)
-{
+static void UNIT_rotY(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitRotCall *call = arguments;
     JavaField *peer_field;
     JavaField *algorithm_field;
@@ -525,11 +489,9 @@ static void UNIT_rotY(int mode, JThread *thread, void *arguments,
 
     wait = 0;
     object = call->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(algorithmFieldName, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
 
     if (*(u32 *)(object + algorithm_field->offset) & 1)
         source = &peer->rotation.x;
@@ -556,8 +518,7 @@ static void UNIT_rotY(int mode, JThread *thread, void *arguments,
         wait = call->slot[2].byte;
         break;
     case 2:
-        peer_field = lookupClassField(classJava_xeno_Chr,
-                                      loadConstString(unitPeerName, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(unitPeerName, -1), 0);
         chr_peer = *(void **)(call->slot[1].object + peer_field->offset);
         channel->frames[1] = call->slot[0].integer;
         channel->flags |= 2;
@@ -565,8 +526,7 @@ static void UNIT_rotY(int mode, JThread *thread, void *arguments,
         wait = call->slot[2].byte;
         break;
     case 3:
-        peer_field = lookupClassField(classJava_xeno_Chr,
-                                      loadConstString(unitPeerName, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(unitPeerName, -1), 0);
         chr_peer = *(void **)(call->slot[0].object + peer_field->offset);
         channel->frames[1] = -1;
         channel->flags |= 2;
@@ -593,9 +553,7 @@ static void UNIT_rotY(int mode, JThread *thread, void *arguments,
 }
 
 /* Z-axis variant of UNIT_rotX. */
-static void UNIT_rotZ(int mode, JThread *thread, void *arguments,
-               u32 *failure_result)
-{
+static void UNIT_rotZ(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitRotCall *call = arguments;
     JavaField *peer_field;
     JavaField *algorithm_field;
@@ -615,11 +573,9 @@ static void UNIT_rotZ(int mode, JThread *thread, void *arguments,
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(algorithmFieldName, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
 
     if (*(u32 *)(object + algorithm_field->offset) & 1)
         source = &peer->rotation.x;
@@ -679,32 +635,25 @@ static void UNIT_rotZ(int mode, JThread *thread, void *arguments,
 }
 
 /* Native Unit.getRotate: copies the peer's rotation into the rotationX/Y/Z fields, in degrees. */
-void Java_xeno_Unit_getRotate__(JThread *thread, UnitObjectCall *arguments)
-{
+void Java_xeno_Unit_getRotate__(JThread *thread, UnitObjectCall *arguments) {
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
     Vector4 *vector;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     vector = &(*(MapUnitRecord **)(object + peer_field->offset))->rotation;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationXName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationXName, -1), 0);
     *(float *)(object + field->offset) = vector->x / UNIT_PI * UNIT_DEGREES_HALF_TURN;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationYName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationYName, -1), 0);
     *(float *)(object + field->offset) = vector->y / UNIT_PI * UNIT_DEGREES_HALF_TURN;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationZName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationZName, -1), 0);
     *(float *)(object + field->offset) = vector->z / UNIT_PI * UNIT_DEGREES_HALF_TURN;
 }
 
 /* Native Unit.getSignal: writes the peer's signal to the result, or 0 when the object is not a Unit. */
-void Java_xeno_Unit_getSignal__(JThread *thread, UnitObjectCall *arguments,
-                                u32 *failure_result)
-{
+void Java_xeno_Unit_getSignal__(JThread *thread, UnitObjectCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -714,49 +663,36 @@ void Java_xeno_Unit_getSignal__(JThread *thread, UnitObjectCall *arguments,
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     *failure_result = peer->signal;
 }
 
 /* Native Unit.getTranslate: copies the peer's position into the positionX/Y/Z fields. */
-void Java_xeno_Unit_getTranslate__(JThread *thread, UnitObjectCall *arguments)
-{
+void Java_xeno_Unit_getTranslate__(JThread *thread, UnitObjectCall *arguments) {
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
     Vector4 *vector;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     vector = &(*(MapUnitRecord **)(object + peer_field->offset))->position;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionXName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionXName, -1), 0);
     *(float *)(object + field->offset) = vector->x;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionYName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionYName, -1), 0);
     *(float *)(object + field->offset) = vector->y;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionZName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionZName, -1), 0);
     *(float *)(object + field->offset) = vector->z;
 }
 
-void Java_xeno_Unit_invalidate__(JThread *thread, void *arguments,
-                                 u32 *failure_result)
-{
-}
+void Java_xeno_Unit_invalidate__(JThread *thread, void *arguments, u32 *failure_result) {}
 
-void Java_xeno_Unit_move__FFFZ(JThread *thread, void *arguments,
-                               u32 *failure_result)
-{
+void Java_xeno_Unit_move__FFFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_moveXZ(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_move__IFFZ(JThread *thread, void *arguments,
-                               u32 *failure_result)
-{
+void Java_xeno_Unit_move__IFFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_moveXZ(0, thread, arguments, failure_result);
 }
 
@@ -764,10 +700,7 @@ void Java_xeno_Unit_move__IFFZ(JThread *thread, void *arguments,
  * Native Unit.move(Spline, int, boolean): starts a spline move on the
  * translation sequence and blocks when the wait flag is set.
  */
-void Java_xeno_Unit_move__Lxeno_util_Spline_IZ(JThread *thread,
-                                           UnitSplineCall *arguments,
-                                           u32 *failure_result)
-{
+void Java_xeno_Unit_move__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     MapUnitRecord *peer;
     UnitSequenceEntry *sequence;
@@ -783,8 +716,7 @@ void Java_xeno_Unit_move__Lxeno_util_Spline_IZ(JThread *thread,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     sequence = &unitSequence[peer->slot];
     track = &sequence->trans.track;
@@ -816,10 +748,7 @@ void Java_xeno_Unit_move__Lxeno_util_Spline_IZ(JThread *thread,
  * Native Unit.rotate(Spline, int, boolean): starts a spline rotation on the
  * rotation sequence and blocks when the wait flag is set.
  */
-void Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ(JThread *thread,
-                                           UnitSplineCall *arguments,
-                                           u32 *failure_result)
-{
+void Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     MapUnitRecord *peer;
     UnitSequenceEntry *sequence;
@@ -835,8 +764,7 @@ void Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ(JThread *thread,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     sequence = &unitSequence[peer->slot];
     track = &sequence->rotation.track;
@@ -864,26 +792,16 @@ void Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ(JThread *thread,
     }
 }
 
-void Java_xeno_Unit_move__ILjava_lang_Object_Z(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_move__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
 
-void Java_xeno_Unit_move__Ljava_lang_Object_FZ(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_move__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
 
 /*
  * Helper for Unit.mtn: mode 0 sets the motion, blend and speed; mode 1 also
  * sets the first and last frame and the option. Sets the motion sequence and
  * blocks the thread when the wait flag is set.
  */
-void UNIT_motion(int mode, JThread *thread, void *arguments,
-                 u32 *failure_result)
-{
+void UNIT_motion(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitMotionCall *call = arguments;
     JavaField *peer_field;
     MapUnitRecord *peer;
@@ -894,8 +812,7 @@ void UNIT_motion(int mode, JThread *thread, void *arguments,
 
     wait = 0;
     object = call->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     sequence = &unitSequence[peer->slot];
     sequence->motionSequence = SEQ_motionUnit;
@@ -937,98 +854,55 @@ void UNIT_motion(int mode, JThread *thread, void *arguments,
     }
 }
 
-void Java_xeno_Unit_mtn__IIFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_mtn__IIFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_motion(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_mtn__IIIIIFZ(JThread *thread, void *arguments,
-                                 u32 *failure_result)
-{
+void Java_xeno_Unit_mtn__IIIIIFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_motion(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_rotX__FFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_rotX__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_rotX(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_rotX__IFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_rotX__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_rotX(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_rotX__ILjava_lang_Object_Z(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_rotX__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
 
-void Java_xeno_Unit_rotX__Ljava_lang_Object_FZ(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_rotX__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
 
-void Java_xeno_Unit_rotY__FFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_rotY__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_rotY(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_rotY__IFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_rotY__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_rotY(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_rotY__ILjava_lang_Object_Z(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_rotY__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
 
-void Java_xeno_Unit_rotY__Ljava_lang_Object_FZ(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_rotY__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
 
-void Java_xeno_Unit_rotZ__FFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_rotZ__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_rotZ(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_rotZ__IFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_rotZ__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_rotZ(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_rotZ__ILjava_lang_Object_Z(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_rotZ__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
 
-void Java_xeno_Unit_rotZ__Ljava_lang_Object_FZ(JThread *thread,
-                                               void *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Unit_rotZ__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
 
 /*
  * Native Unit.scale: starts a spline scale on all three scale tracks and
  * blocks when the wait flag is set.
  */
-void Java_xeno_Unit_scale__Lxeno_util_Spline_IZ(JThread *thread,
-                                           UnitSplineCall *arguments,
-                                           u32 *failure_result)
-{
+void Java_xeno_Unit_scale__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     MapUnitRecord *peer;
     UnitSequenceEntry *sequence;
@@ -1043,8 +917,7 @@ void Java_xeno_Unit_scale__Lxeno_util_Spline_IZ(JThread *thread,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     sequence = &unitSequence[peer->slot];
     track = &sequence->scale.track;
@@ -1075,9 +948,7 @@ void Java_xeno_Unit_scale__Lxeno_util_Spline_IZ(JThread *thread,
  * same way for Y and Z. Mode 0 takes a frame count and mode 1 a rate per
  * second.
  */
-static void UNIT_sclX(int mode, JThread *thread, void *arguments,
-                  u32 *failure_result)
-{
+static void UNIT_sclX(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitScaleCall *call = arguments;
     JavaField *peer_field;
     JavaField *algorithm_field;
@@ -1095,11 +966,9 @@ static void UNIT_sclX(int mode, JThread *thread, void *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(algorithmFieldName, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
 
     scale_source = &peer->scale.x;
     if ((*(u32 *)(object + algorithm_field->offset) & 1) == 0)
@@ -1139,22 +1008,16 @@ static void UNIT_sclX(int mode, JThread *thread, void *arguments,
     }
 }
 
-void Java_xeno_Unit_sclX__FFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_sclX__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_sclX(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_sclX__IFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_sclX__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_sclX(0, thread, arguments, failure_result);
 }
 
 /* Y-axis variant of UNIT_sclX. */
-static void UNIT_sclY(int mode, JThread *thread, void *arguments,
-                  u32 *failure_result)
-{
+static void UNIT_sclY(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitScaleCall *call = arguments;
     JavaField *peer_field;
     JavaField *algorithm_field;
@@ -1172,11 +1035,9 @@ static void UNIT_sclY(int mode, JThread *thread, void *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(algorithmFieldName, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
 
     scale_source = &peer->scale.x;
     if ((*(u32 *)(object + algorithm_field->offset) & 1) == 0)
@@ -1216,22 +1077,16 @@ static void UNIT_sclY(int mode, JThread *thread, void *arguments,
     }
 }
 
-void Java_xeno_Unit_sclY__FFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_sclY__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_sclY(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_sclY__IFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_sclY__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_sclY(0, thread, arguments, failure_result);
 }
 
 /* Z-axis variant of UNIT_sclX. */
-static void UNIT_sclZ(int mode, JThread *thread, void *arguments,
-                  u32 *failure_result)
-{
+static void UNIT_sclZ(int mode, JThread *thread, void *arguments, u32 *failure_result) {
     UnitScaleCall *call = arguments;
     JavaField *peer_field;
     JavaField *algorithm_field;
@@ -1249,11 +1104,9 @@ static void UNIT_sclZ(int mode, JThread *thread, void *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(algorithmFieldName, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Unit, loadConstString(algorithmFieldName, -1), 0);
 
     scale_source = &peer->scale.x;
     if ((*(u32 *)(object + algorithm_field->offset) & 1) == 0)
@@ -1293,27 +1146,21 @@ static void UNIT_sclZ(int mode, JThread *thread, void *arguments,
     }
 }
 
-void Java_xeno_Unit_sclZ__FFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_sclZ__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_sclZ(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_sclZ__IFZ(JThread *thread, void *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_sclZ__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
     UNIT_sclZ(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Unit_setCollision__Z(JThread *thread, UnitBoolCall *arguments)
-{
+void Java_xeno_Unit_setCollision__Z(JThread *thread, UnitBoolCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     if (arguments->flag != 0) {
         peer->flags |= UNIT_PEER_FLAG_COLLISION;
@@ -1326,61 +1173,49 @@ void Java_xeno_Unit_setCollision__Z(JThread *thread, UnitBoolCall *arguments)
  * Native Unit.setRotate: stores the rotationX/Y/Z fields into the peer's
  * rotation, converting degrees to radians.
  */
-void Java_xeno_Unit_setRotate__(JThread *thread, UnitObjectCall *arguments)
-{
+void Java_xeno_Unit_setRotate__(JThread *thread, UnitObjectCall *arguments) {
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
     Vector4 *vector;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     vector = &(*(MapUnitRecord **)(object + peer_field->offset))->rotation;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationXName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationXName, -1), 0);
     vector->x = *(float *)(object + field->offset) / UNIT_DEGREES_HALF_TURN * UNIT_PI;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationYName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationYName, -1), 0);
     vector->y = *(float *)(object + field->offset) / UNIT_DEGREES_HALF_TURN * UNIT_PI;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationZName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationZName, -1), 0);
     vector->z = *(float *)(object + field->offset) / UNIT_DEGREES_HALF_TURN * UNIT_PI;
 }
 
 /* Native Unit.setTranslate: copies the positionX/Y/Z fields into the peer's position. */
-void Java_xeno_Unit_setTranslate__(JThread *thread, UnitObjectCall *arguments)
-{
+void Java_xeno_Unit_setTranslate__(JThread *thread, UnitObjectCall *arguments) {
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
     Vector4 *vector;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     vector = &(*(MapUnitRecord **)(object + peer_field->offset))->position;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionXName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionXName, -1), 0);
     vector->x = *(float *)(object + field->offset);
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionYName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionYName, -1), 0);
     vector->y = *(float *)(object + field->offset);
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionZName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionZName, -1), 0);
     vector->z = *(float *)(object + field->offset);
 }
 
 /* Native Unit.setVisible(int, boolean): passes the mode and visibility flag to MDL_setVisible for the unit's model. */
-void Java_xeno_Unit_setVisible__IZ(JThread *thread, UnitVisibleCall *arguments)
-{
+void Java_xeno_Unit_setVisible__IZ(JThread *thread, UnitVisibleCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     /* MDL_create builds the model record in place in the unit's byte block at
      * +0x240 (its 0x90 bytes are shorter than a full MdlHandle, so the block
@@ -1388,15 +1223,13 @@ void Java_xeno_Unit_setVisible__IZ(JThread *thread, UnitVisibleCall *arguments)
     MDL_setVisible((MdlHandle *)peer->modelBlock, arguments->mode, arguments->visible);
 }
 
-void Java_xeno_Unit_setVisible__Z(JThread *thread, UnitBoolCall *arguments)
-{
+void Java_xeno_Unit_setVisible__Z(JThread *thread, UnitBoolCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     if (arguments->flag != 0) {
         peer->flags &= ~4;
@@ -1405,9 +1238,7 @@ void Java_xeno_Unit_setVisible__Z(JThread *thread, UnitBoolCall *arguments)
     }
 }
 
-void Java_xeno_Unit_signal__I(JThread *thread, UnitSignalCall *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Unit_signal__I(JThread *thread, UnitSignalCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1417,8 +1248,7 @@ void Java_xeno_Unit_signal__I(JThread *thread, UnitSignalCall *arguments,
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     peer->signal = arguments->value;
 }
@@ -1427,9 +1257,7 @@ void Java_xeno_Unit_signal__I(JThread *thread, UnitSignalCall *arguments,
  * Native Unit.start(int, Object): sets the sequence mode. Mode 1 finds the
  * named method, attaches it to the unit's thread and clears the sequences.
  */
-void Java_xeno_Unit_start__ILjava_lang_Object_(JThread *thread,
-                                              UnitStartCall *arguments)
-{
+void Java_xeno_Unit_start__ILjava_lang_Object_(JThread *thread, UnitStartCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     int mode;
@@ -1443,16 +1271,13 @@ void Java_xeno_Unit_start__ILjava_lang_Object_(JThread *thread,
     JThread *unit_thread;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     mode = arguments->mode;
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     sequence = &unitSequence[peer->slot];
     sequence->mode = mode;
     switch (mode) {
-    case 0:
-        peer->update = MAP_updateUnitDefault;
-        break;
+    case 0: peer->update = MAP_updateUnitDefault; break;
     case 4:
         sequence->mode = mode;
         sequence->state = 0;
@@ -1492,8 +1317,7 @@ void Java_xeno_Unit_start__ILjava_lang_Object_(JThread *thread,
  * Native Unit.stop: clears the suspended flag on the unit's thread and copies
  * the peer's position and rotation into the Java fields.
  */
-void Java_xeno_Unit_stop__(JThread *thread, UnitObjectCall *arguments)
-{
+void Java_xeno_Unit_stop__(JThread *thread, UnitObjectCall *arguments) {
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
@@ -1501,45 +1325,34 @@ void Java_xeno_Unit_stop__(JThread *thread, UnitObjectCall *arguments)
     JThread *unit_thread;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     unit_thread = JTHREAD_get(object);
     if (unit_thread != 0) {
         unit_thread->flags &= ~UNIT_FLAG_SUSPENDED;
     }
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionXName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionXName, -1), 0);
     *(float *)(object + field->offset) = peer->position.x;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionYName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionYName, -1), 0);
     *(float *)(object + field->offset) = peer->position.y;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitPositionZName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionZName, -1), 0);
     *(float *)(object + field->offset) = peer->position.z;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationXName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationXName, -1), 0);
     *(float *)(object + field->offset) = peer->rotation.x;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationYName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationYName, -1), 0);
     *(float *)(object + field->offset) = peer->rotation.y;
-    field = lookupClassField(classJava_xeno_Unit,
-                             loadConstString(unitRotationZName, -1), 0);
+    field = lookupClassField(classJava_xeno_Unit, loadConstString(unitRotationZName, -1), 0);
     *(float *)(object + field->offset) = peer->rotation.z;
 }
 
-void Java_xeno_Unit_validate__(void)
-{
-}
+void Java_xeno_Unit_validate__(void) {}
 
 /*
  * Native Unit.setParent(Object, int): sets the peer's parent to the chr's peer.
  * When the accessory flag is set, the joint index is resolved with
  * ACT_jointGetAccessories first.
  */
-void Java_xeno_Unit_setParent__Ljava_lang_Object_I(
-    JThread *thread, UnitParentCall *arguments)
-{
+void Java_xeno_Unit_setParent__Ljava_lang_Object_I(JThread *thread, UnitParentCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     u8 *chr;
@@ -1550,16 +1363,14 @@ void Java_xeno_Unit_setParent__Ljava_lang_Object_I(
     object = arguments->object;
     chr = arguments->chr;
     flags = arguments->flags;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(unitPeerName, -1), 0);
     parent_peer = *(void **)(chr + peer_field->offset);
     peer->parent_peer = parent_peer;
     if ((flags & UNIT_JOINT_ACCESSORY_FLAG) != 0) {
-        peer->parent_flags = ACT_jointGetAccessories(parent_peer,
-                                                     flags & UNIT_JOINT_ACCESSORY_MASK) | UNIT_JOINT_ACCESSORY_FLAG;
+        peer->parent_flags =
+            ACT_jointGetAccessories(parent_peer, flags & UNIT_JOINT_ACCESSORY_MASK) | UNIT_JOINT_ACCESSORY_FLAG;
     } else {
         peer->parent_flags = flags;
     }
@@ -1567,8 +1378,7 @@ void Java_xeno_Unit_setParent__Ljava_lang_Object_I(
 }
 
 /* Copies `count` bytes from src to dst; does nothing when count is not positive. */
-static void copyArgs(u8 *dst, u8 *src, int count)
-{
+static void copyArgs(u8 *dst, u8 *src, int count) {
     u8 byte;
 
     if (count > 0) {
@@ -1589,8 +1399,7 @@ static void copyArgs(u8 *dst, u8 *src, int count)
  * Native Unit.setArgs(int, int, int): writes `value` into the peer's argument
  * bytes at `offset`, for sizes 1 to 4.
  */
-void Java_xeno_Unit_setArgs__III(JThread *thread, UnitArgsWordCall *arguments)
-{
+void Java_xeno_Unit_setArgs__III(JThread *thread, UnitArgsWordCall *arguments) {
     JavaField *peer_field;
     MapUnitRecord *peer;
     int value;
@@ -1602,8 +1411,7 @@ void Java_xeno_Unit_setArgs__III(JThread *thread, UnitArgsWordCall *arguments)
     object = arguments->object;
     offset = arguments->offset;
     size = arguments->size;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     if ((unsigned int)(size - 1) < 4U) {
         copyArgs(peer->args + offset, (u8 *)&value, size);
@@ -1614,9 +1422,7 @@ void Java_xeno_Unit_setArgs__III(JThread *thread, UnitArgsWordCall *arguments)
  * Native Unit.getArgs(int, int): returns `size` bytes (1 to 4) of the peer's
  * arguments at `offset`.
  */
-void Java_xeno_Unit_getArgs__II(JThread *thread, UnitArgsGetCall *arguments,
-                                u32 *failure_result)
-{
+void Java_xeno_Unit_getArgs__II(JThread *thread, UnitArgsGetCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1628,8 +1434,7 @@ void Java_xeno_Unit_getArgs__II(JThread *thread, UnitArgsGetCall *arguments,
     size = arguments->size;
     object = arguments->object;
     offset = arguments->offset;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     check = (unsigned int)(size - 1);
     if (check < 4U) {
@@ -1642,9 +1447,7 @@ void Java_xeno_Unit_getArgs__II(JThread *thread, UnitArgsGetCall *arguments,
  * Native Unit.setArgs(int, Object, int): copies `size` bytes from the source
  * buffer into the peer's arguments.
  */
-void Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread,
-                                                  UnitArgsSetCall *arguments)
-{
+void Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread, UnitArgsSetCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1654,8 +1457,7 @@ void Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread,
     object = arguments->object;
     source = arguments->source;
     size = arguments->size;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     if (size > 0) {
         copyArgs(peer->args, source->data, size);
@@ -1663,9 +1465,7 @@ void Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread,
 }
 
 /* Native Unit.setArgs (row form): stores the four words into argument row `row` of the peer. */
-void Java_xeno_Unit_setArgs__IIIII(JThread *thread,
-                                   UnitArgsRowCall *arguments)
-{
+void Java_xeno_Unit_setArgs__IIIII(JThread *thread, UnitArgsRowCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     int row;
@@ -1673,8 +1473,7 @@ void Java_xeno_Unit_setArgs__IIIII(JThread *thread,
 
     object = arguments->object;
     row = arguments->row;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(UnitArgsPeer **)(object + peer_field->offset);
     peer->rows[row].word[0] = arguments->word[0];
     peer->rows[row].word[1] = arguments->word[1];
@@ -1683,17 +1482,14 @@ void Java_xeno_Unit_setArgs__IIIII(JThread *thread,
 }
 
 /* Native Unit.getScale: returns the peer's scale as a Vector4f held in a static buffer. */
-void Java_xeno_Unit_getScale__(JThread *thread, UnitObjectCall *arguments,
-                               UnitResultValue *result)
-{
+void Java_xeno_Unit_getScale__(JThread *thread, UnitObjectCall *arguments, UnitResultValue *result) {
     static UnitScaleVector scale;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     scale.class_ref = classJava_xeno_util_Vector4f->classPointer;
     scale.x = peer->scale.x;
@@ -1703,37 +1499,31 @@ void Java_xeno_Unit_getScale__(JThread *thread, UnitObjectCall *arguments,
     result->object = &scale;
 }
 
-void Java_xeno_Unit_setScale__FFF(JThread *thread, UnitVector3Call *arguments)
-{
+void Java_xeno_Unit_setScale__FFF(JThread *thread, UnitVector3Call *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     peer->scale.x = arguments->x;
     peer->scale.y = arguments->y;
     peer->scale.z = arguments->z;
 }
 
-void Java_xeno_Unit_getSerial__(JThread *thread, UnitObjectCall *arguments,
-                                u32 *failure_result)
-{
+void Java_xeno_Unit_getSerial__(JThread *thread, UnitObjectCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     *failure_result = peer->slot;
 }
 
-void Java_xeno_Unit_mtnSetMask__I(JThread *thread, UnitIntCall *arguments)
-{
+void Java_xeno_Unit_mtnSetMask__I(JThread *thread, UnitIntCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1741,8 +1531,7 @@ void Java_xeno_Unit_mtnSetMask__I(JThread *thread, UnitIntCall *arguments)
 
     mask = arguments->value;
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     peer->motion_mask = mask;
 }
@@ -1752,9 +1541,7 @@ void Java_xeno_Unit_mtnSetMask__I(JThread *thread, UnitIntCall *arguments)
  * `type` into the vector, converting type 1 from radians to degrees.
  * Does nothing for a null vector.
  */
-void Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_(
-    JThread *thread, UnitMotionRootCall *arguments)
-{
+void Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread, UnitMotionRootCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1764,8 +1551,7 @@ void Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_(
     object = arguments->object;
     type = arguments->type;
     vector = arguments->vector;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     if (vector != 0) {
         switch (type) {
@@ -1788,26 +1574,21 @@ void Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_(
     }
 }
 
-void Java_xeno_Unit_getState__(JThread *thread, UnitObjectCall *arguments,
-                               u32 *failure_result)
-{
+void Java_xeno_Unit_getState__(JThread *thread, UnitObjectCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
     UnitSequenceEntry *entry;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     entry = &unitSequence[peer->slot];
     *failure_result = entry->state;
 }
 
 /* Native Unit.getPivot: copies the sequence pivot into the vector when it is not null. */
-void Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_(JThread *thread,
-                                                   UnitPivotOutCall *arguments)
-{
+void Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_(JThread *thread, UnitPivotOutCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1817,8 +1598,7 @@ void Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_(JThread *thread,
     vector = arguments->vector;
     object = arguments->object;
     if (vector != 0) {
-        peer_field = lookupClassField(classJava_xeno_Unit,
-                                      loadConstString(unitPeerName, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
         peer = *(MapUnitRecord **)(object + peer_field->offset);
         entry = &unitSequence[peer->slot];
         vector->x = entry->pivot_x;
@@ -1827,16 +1607,14 @@ void Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_(JThread *thread,
     }
 }
 
-void Java_xeno_Unit_setPivot__FFF(JThread *thread, UnitVector3Call *arguments)
-{
+void Java_xeno_Unit_setPivot__FFF(JThread *thread, UnitVector3Call *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
     UnitSequenceEntry *entry;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     entry = &unitSequence[peer->slot];
     entry->pivot_x = arguments->x;
@@ -1845,9 +1623,7 @@ void Java_xeno_Unit_setPivot__FFF(JThread *thread, UnitVector3Call *arguments)
 }
 
 /* Native Unit.getAxis: copies the sequence axis into the vector, with w set to 1, when it is not null. */
-void Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_(JThread *thread,
-                                                  UnitAxisOutCall *arguments)
-{
+void Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_(JThread *thread, UnitAxisOutCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1857,8 +1633,7 @@ void Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_(JThread *thread,
     vector = arguments->vector;
     object = arguments->object;
     if (vector != 0) {
-        peer_field = lookupClassField(classJava_xeno_Unit,
-                                      loadConstString(unitPeerName, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
         peer = *(MapUnitRecord **)(object + peer_field->offset);
         entry = &unitSequence[peer->slot];
         vector->x = entry->axis_x;
@@ -1868,16 +1643,14 @@ void Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_(JThread *thread,
     }
 }
 
-void Java_xeno_Unit_setAxis__FFFF(JThread *thread, UnitAxisCall *arguments)
-{
+void Java_xeno_Unit_setAxis__FFFF(JThread *thread, UnitAxisCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
     UnitSequenceEntry *entry;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     entry = &unitSequence[peer->slot];
     entry->axis_x = arguments->x;
@@ -1886,23 +1659,19 @@ void Java_xeno_Unit_setAxis__FFFF(JThread *thread, UnitAxisCall *arguments)
     entry->axis_w = arguments->w;
 }
 
-static void unit_suspend(int *flags)
-{
+static void unit_suspend(int *flags) {
     *flags |= UNIT_FLAG_SUSPENDED;
 }
 
-static void unit_resume(int *flags)
-{
+static void unit_resume(int *flags) {
     *flags &= ~UNIT_FLAG_SUSPENDED;
 }
 
-void Java_xeno_Unit_suspend__I(JThread *thread, UnitGroupCall *arguments)
-{
+void Java_xeno_Unit_suspend__I(JThread *thread, UnitGroupCall *arguments) {
     MAP_callUnitGroup(arguments->group, unit_suspend);
 }
 
-void Java_xeno_Unit_resume__I(JThread *thread, UnitGroupCall *arguments)
-{
+void Java_xeno_Unit_resume__I(JThread *thread, UnitGroupCall *arguments) {
     MAP_callUnitGroup(arguments->group, unit_resume);
 }
 
@@ -1910,9 +1679,7 @@ void Java_xeno_Unit_resume__I(JThread *thread, UnitGroupCall *arguments)
  * Native Unit.initElevatorFunc: sets the peer's elevator task to tyaElevatorTask
  * and runs it once with the positionY field's offset.
  */
-void Java_xeno_Unit_initElevatorFunc__(JThread *thread,
-                                       UnitObjectCall *arguments)
-{
+void Java_xeno_Unit_initElevatorFunc__(JThread *thread, UnitObjectCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     JavaField *py_field;
@@ -1920,11 +1687,9 @@ void Java_xeno_Unit_initElevatorFunc__(JThread *thread,
     int py_offset;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
-    py_field = lookupClassField(classJava_xeno_Unit,
-                                loadConstString(unitPositionYName, -1), 0);
+    py_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPositionYName, -1), 0);
     py_offset = py_field->offset;
     peer->elevator_task = tyaElevatorTask;
     peer->elevator_state = 0;
@@ -1932,15 +1697,13 @@ void Java_xeno_Unit_initElevatorFunc__(JThread *thread,
     tyaElevatorTask(peer, py_offset);
 }
 
-void Java_xeno_Unit_map_shadow__I(JThread *thread, UnitIntCall *arguments)
-{
+void Java_xeno_Unit_map_shadow__I(JThread *thread, UnitIntCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     if (arguments->value != 0) {
         peer->flags |= UNIT_PEER_FLAG_MAP_SHADOW;
@@ -1949,15 +1712,13 @@ void Java_xeno_Unit_map_shadow__I(JThread *thread, UnitIntCall *arguments)
     }
 }
 
-void Java_xeno_Unit_renderCommand__I(JThread *thread, UnitIntCall *arguments)
-{
+void Java_xeno_Unit_renderCommand__I(JThread *thread, UnitIntCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(object + peer_field->offset);
     peer->render_command = arguments->value;
 }
@@ -1966,9 +1727,7 @@ void Java_xeno_Unit_renderCommand__I(JThread *thread, UnitIntCall *arguments)
  * Native Unit.setFilter(int): the filter mode is 1 for value 2, 2 for value 3,
  * and 0 otherwise. Values 2 and 3 also set the result to 4.
  */
-void Java_xeno_Unit_setFilter__I(JThread *thread, UnitIntCall *arguments,
-                                 u32 *failure_result)
-{
+void Java_xeno_Unit_setFilter__I(JThread *thread, UnitIntCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1976,8 +1735,7 @@ void Java_xeno_Unit_setFilter__I(JThread *thread, UnitIntCall *arguments,
     int offset;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     offset = peer_field->offset;
     value = arguments->value;
     peer = *(MapUnitRecord **)(object + offset);
@@ -1995,9 +1753,7 @@ void Java_xeno_Unit_setFilter__I(JThread *thread, UnitIntCall *arguments,
 }
 
 /* Native Unit.setFilterParam(float[]): copies the array into the peer's filter parameters. */
-void Java_xeno_Unit_setFilterParam__aF(JThread *thread,
-                                       UnitFilterParamCall *arguments)
-{
+void Java_xeno_Unit_setFilterParam__aF(JThread *thread, UnitFilterParamCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -2007,8 +1763,7 @@ void Java_xeno_Unit_setFilterParam__aF(JThread *thread,
     unsigned int i;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     values = arguments->values;
     count = values->length;
     peer = *(MapUnitRecord **)(object + peer_field->offset);
@@ -2017,76 +1772,62 @@ void Java_xeno_Unit_setFilterParam__aF(JThread *thread,
         destination[i] = values->data[i];
 }
 
-void Java_xeno_Unit_setShadow__II(JThread *thread, UnitShadowCall *arguments)
-{
+void Java_xeno_Unit_setShadow__II(JThread *thread, UnitShadowCall *arguments) {
     JavaField *peer_field;
     MapUnitRecord *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(arguments->object + peer_field->offset);
     peer->shadow_x = arguments->x;
     peer->shadow_y = arguments->y;
 }
 
-void Java_xeno_Unit_shadow_clip_scale__F(JThread *thread,
-                                         UnitFloatCall *arguments)
-{
+void Java_xeno_Unit_shadow_clip_scale__F(JThread *thread, UnitFloatCall *arguments) {
     JavaField *peer_field;
     MapUnitRecord *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(arguments->object + peer_field->offset);
     peer->shadow_clip_scale = arguments->value;
 }
 
 /* Native Unit.shadow_map_id(int): appends the id to the peer's shadow map list, up to 8 entries. */
-void Java_xeno_Unit_shadow_map_id__I(JThread *thread, UnitIntCall *arguments)
-{
+void Java_xeno_Unit_shadow_map_id__I(JThread *thread, UnitIntCall *arguments) {
     JavaField *peer_field;
     MapUnitRecord *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(arguments->object + peer_field->offset);
     if (peer->shadow_map_count < 8) {
         peer->shadow_map_ids[peer->shadow_map_count++] = arguments->value;
     }
 }
 
-void Java_xeno_Unit_shadow_map_reset__(JThread *thread,
-                                       UnitObjectCall *arguments)
-{
+void Java_xeno_Unit_shadow_map_reset__(JThread *thread, UnitObjectCall *arguments) {
     JavaField *peer_field;
     MapUnitRecord *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(arguments->object + peer_field->offset);
     peer->shadow_map_count = 0;
 }
 
-void Java_xeno_Unit_setSortOffset__F(JThread *thread, UnitFloatCall *arguments)
-{
+void Java_xeno_Unit_setSortOffset__F(JThread *thread, UnitFloatCall *arguments) {
     JavaField *peer_field;
     MapUnitRecord *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     peer = *(MapUnitRecord **)(arguments->object + peer_field->offset);
-    peer->sort_offset = (int) arguments->value;
+    peer->sort_offset = (int)arguments->value;
 }
 
-void Java_xeno_Unit_setClip__I(JThread *thread, UnitIntCall *arguments)
-{
+void Java_xeno_Unit_setClip__I(JThread *thread, UnitIntCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
     int value;
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     value = arguments->value;
     object = arguments->object;
     peer = *(MapUnitRecord **)(object + peer_field->offset);
@@ -2097,16 +1838,14 @@ void Java_xeno_Unit_setClip__I(JThread *thread, UnitIntCall *arguments)
     }
 }
 
-void Java_xeno_Unit_setMonitorPrio__I(JThread *thread, UnitIntCall *arguments)
-{
+void Java_xeno_Unit_setMonitorPrio__I(JThread *thread, UnitIntCall *arguments) {
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
     int value;
     int offset;
 
-    peer_field = lookupClassField(classJava_xeno_Unit,
-                                  loadConstString(unitPeerName, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(unitPeerName, -1), 0);
     value = arguments->value;
     offset = peer_field->offset;
     object = arguments->object;
@@ -2118,7 +1857,8 @@ void Java_xeno_Unit_setMonitorPrio__I(JThread *thread, UnitIntCall *arguments)
     peer->monitor_priority = 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 /* The eight-byte name strings follow the function bodies, as in the original data order. */
 const char unitPeerName[8] = "peer";
 

@@ -16,11 +16,9 @@ extern float MMathCalcLengthXZ(Vector4 *vector);
 extern float MMathCalcLengthYZ(Vector4 *vector);
 /* Returns its destination. */
 extern Vector4 *MMathCalcAngle(Vector4 *angles, Vector4 *from, Vector4 *to);
-extern void MMathVectorInterpolation(Vector4 *destination, Vector4 *first,
-                                     Vector4 *second, float parameter);
+extern void MMathVectorInterpolation(Vector4 *destination, Vector4 *first, Vector4 *second, float parameter);
 extern void MMathRotateMatrixYX(Matrix4 matrix, int flags, Vector4 *angles);
-extern Vector4 *MMathScaleMatrix(Vector4 *destination, const Vector4 *matrix,
-                                 const Vector4 *scale);
+extern Vector4 *MMathScaleMatrix(Vector4 *destination, const Vector4 *matrix, const Vector4 *scale);
 extern void MMathApplyMatrix(Vector4 *destination, Matrix4 matrix, Vector4 *source);
 extern float tanf(float value);
 
@@ -56,12 +54,12 @@ extern float tanf(float value);
 
 struct MspCreationParameters {
     unsigned char unmodeled_000[0x08];
-    Actor *actor;                                              /* 0x008 */
-    u32 actorCoordinate;                                           /* 0x00c */
-    Vector4 creationOffset;                                        /* 0x010 */
+    Actor *actor;           /* 0x008 */
+    u32 actorCoordinate;    /* 0x00c */
+    Vector4 creationOffset; /* 0x010 */
     unsigned char unmodeled_020[0x04];
-    Actor *targetActor;                                        /* 0x024 */
-    u32 targetCoordinate;                                          /* 0x028 */
+    Actor *targetActor;   /* 0x024 */
+    u32 targetCoordinate; /* 0x028 */
     unsigned char unmodeled_02c[0x14];
     int model_entry;
     const char *texture_name;
@@ -69,28 +67,28 @@ struct MspCreationParameters {
 };
 
 typedef struct MspEffect {
-    struct MspCreationParameters creationParameters;               /* 0x000 */
-    int frame;                                                     /* 0x070 */
-    unsigned char alignmentBeforeSpawnPoint[0xc];                  /* 0x074 */
-    Vector4 spawnPoint;                                            /* 0x080 */
-    Vector4 circumPoint;                                           /* 0x090 */
-    Vector4 position;                                              /* 0x0a0 */
-    Vector4 previousPosition;                                      /* 0x0b0 */
-    Vector4 velocity;                                              /* 0x0c0 */
-    Vector4 rotation;                                              /* 0x0d0 */
-    Vector4 target;                                                /* 0x0e0 */
-    Vector4 previousTarget;                                        /* 0x0f0 */
-    Vector4 turn;                                                  /* 0x100 */
-    float spread;                                                  /* 0x110 */
-    float angle;                                                   /* 0x114 */
-    MEfGsPacket drawPacket;                                        /* 0x118 */
-    unsigned char unmodeled_12C[4];                                /* 0x12c */
+    struct MspCreationParameters creationParameters; /* 0x000 */
+    int frame;                                       /* 0x070 */
+    unsigned char alignmentBeforeSpawnPoint[0xc];    /* 0x074 */
+    Vector4 spawnPoint;                              /* 0x080 */
+    Vector4 circumPoint;                             /* 0x090 */
+    Vector4 position;                                /* 0x0a0 */
+    Vector4 previousPosition;                        /* 0x0b0 */
+    Vector4 velocity;                                /* 0x0c0 */
+    Vector4 rotation;                                /* 0x0d0 */
+    Vector4 target;                                  /* 0x0e0 */
+    Vector4 previousTarget;                          /* 0x0f0 */
+    Vector4 turn;                                    /* 0x100 */
+    float spread;                                    /* 0x110 */
+    float angle;                                     /* 0x114 */
+    MEfGsPacket drawPacket;                          /* 0x118 */
+    unsigned char unmodeled_12C[4];                  /* 0x12c */
     /* GS TEX0 of the de_cld01 / de_cld02 cloud textures. */
-    u64 cloudTexture[2];                                           /* 0x130 */
-    unsigned short active[MSP02_TRAIL_SLOTS];                      /* 0x140 */
-    unsigned char alignmentBeforePoints[0xc];                      /* 0x154 */
-    Vector4 points[MSP02_TRAIL_SLOTS][MSP02_TRAIL_POINTS];         /* 0x160 */
-    float twist[MSP02_TRAIL_SLOTS][MSP02_TRAIL_POINTS];            /* 0x2a0 */
+    u64 cloudTexture[2];                                   /* 0x130 */
+    unsigned short active[MSP02_TRAIL_SLOTS];              /* 0x140 */
+    unsigned char alignmentBeforePoints[0xc];              /* 0x154 */
+    Vector4 points[MSP02_TRAIL_SLOTS][MSP02_TRAIL_POINTS]; /* 0x160 */
+    float twist[MSP02_TRAIL_SLOTS][MSP02_TRAIL_POINTS];    /* 0x2a0 */
 } MspEffect;
 
 /* svGetPrmFromName's output (SvImageParameter, src/main/sv_get_image_item.c):
@@ -104,17 +102,16 @@ typedef struct Msp02ImageParameter {
 
 typedef struct MspObject {
     unsigned char unmodeled_00[4];
-    void (*processCallback)(void *self, MspEffect *effect);        /* 0x04 */
-    void (*drawModelCallback)(void *self, MspEffect *effect);      /* 0x08 */
-    void (*drawCallback)(void *self, MspEffect *effect);           /* 0x0c */
-    void (*postCallback)(void *self, MspEffect *effect);           /* 0x10 */
+    void (*processCallback)(void *self, MspEffect *effect);   /* 0x04 */
+    void (*drawModelCallback)(void *self, MspEffect *effect); /* 0x08 */
+    void (*drawCallback)(void *self, MspEffect *effect);      /* 0x0c */
+    void (*postCallback)(void *self, MspEffect *effect);      /* 0x10 */
     unsigned char unmodeled_14[0x0c];
-    MspEffect work;                                                /* 0x20 */
+    MspEffect work; /* 0x20 */
 } MspObject;
 
 extern Vector4 *MEfCalcCircumXZ(Vector4 *destination, const Vector4 *center, float radius);
-extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first,
-                                   const Vector4 *second, float divisor);
+extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float divisor);
 extern void MGsGPInit(void *packet, void *address, int size);
 extern Msp02ImageParameter *svGetPrmFromName(const char *name, Msp02ImageParameter *output);
 extern const char efMsp02DeCld01Text[]; /* "de_cld01" */
@@ -131,8 +128,7 @@ static void fnMSP02_PO000(void *self, MspEffect *effect);
  * Initializes an MSP02 effect: places it at its spawn point, aims its velocity at the
  * circum point, loads the two cloud textures and installs the four callbacks. Returns 1.
  */
-int MEfCreate_MSP02(MspObject *object)
-{
+int MEfCreate_MSP02(MspObject *object) {
     MspEffect *effect = &object->work;
     struct MspCreationParameters *parameters = &effect->creationParameters;
     Msp02ImageParameter parameter;
@@ -145,34 +141,29 @@ int MEfCreate_MSP02(MspObject *object)
     MEfGetActorCoord(&targetPoint, parameters->targetActor, parameters->targetCoordinate);
     MEfCalcCircumXZ(&effect->circumPoint, &targetPoint, 1.0f);
     /* Quadword copies: position = previousPosition = spawnPoint. */
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n"
-        "sq $8, 0(%0)\n"
-        :
-        : "r"(&effect->position), "r"(&effect->spawnPoint)
-        : "$8", "memory");
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n"
-        "sq $8, 0(%0)\n"
-        :
-        : "r"(&effect->previousPosition), "r"(&effect->spawnPoint)
-        : "$8", "memory");
-    MMathSubVectorDivS(&effect->velocity, &effect->circumPoint, &effect->spawnPoint,
-                       (float)MSP02_FLIGHT_FRAMES);
+    __asm__ __volatile__("lq $8, 0(%1)\n"
+                         "sq $8, 0(%0)\n"
+                         :
+                         : "r"(&effect->position), "r"(&effect->spawnPoint)
+                         : "$8", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n"
+                         "sq $8, 0(%0)\n"
+                         :
+                         : "r"(&effect->previousPosition), "r"(&effect->spawnPoint)
+                         : "$8", "memory");
+    MMathSubVectorDivS(&effect->velocity, &effect->circumPoint, &effect->spawnPoint, (float)MSP02_FLIGHT_FRAMES);
     MMathCalcAngle(&effect->rotation, 0, &effect->velocity);
     /* Quadword copies: target = previousTarget = spawnPoint. */
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n"
-        "sq $8, 0(%0)\n"
-        :
-        : "r"(&effect->target), "r"(&effect->spawnPoint)
-        : "$8", "memory");
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n"
-        "sq $8, 0(%0)\n"
-        :
-        : "r"(&effect->previousTarget), "r"(&effect->spawnPoint)
-        : "$8", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n"
+                         "sq $8, 0(%0)\n"
+                         :
+                         : "r"(&effect->target), "r"(&effect->spawnPoint)
+                         : "$8", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n"
+                         "sq $8, 0(%0)\n"
+                         :
+                         : "r"(&effect->previousTarget), "r"(&effect->spawnPoint)
+                         : "$8", "memory");
     MMathCalcAngle(&effect->turn, 0, &effect->velocity);
     effect->spread = 0.2f;
     effect->angle = MMathMakeRandom2PI();
@@ -199,8 +190,7 @@ int MEfCreate_MSP02(MspObject *object)
  * Only the second parameter is read; the first is the effect-task slot of the
  * shared MEf per-frame callback signature.
  */
-static void fnMSP02_PR000(void *task, MspEffect *effect)
-{
+static void fnMSP02_PR000(void *task, MspEffect *effect) {
     Vector4 work;
     Matrix4 matrix;
     Vector4 tip;
@@ -214,28 +204,25 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
 
     if (effect->frame < 20) {
         /* Quadword copy: previousPosition = position (VU0 library copy). */
-        __asm__ __volatile__(
-            "lq $8, 0(%1)\n"
-            "sq $8, 0(%0)\n"
-            :
-            : "r"(&effect->previousPosition), "r"(&effect->position)
-            : "$8", "memory");
+        __asm__ __volatile__("lq $8, 0(%1)\n"
+                             "sq $8, 0(%0)\n"
+                             :
+                             : "r"(&effect->previousPosition), "r"(&effect->position)
+                             : "$8", "memory");
         /* position.xyz += velocity.xyz, leaving position.w alone. */
-        __asm__ __volatile__(
-            "lqc2 $vf1, 0(%1)\n"
-            "lqc2 $vf2, 0(%2)\n"
-            "vadd.xyz $vf1, $vf1, $vf2\n"
-            "sqc2 $vf1, 0(%0)\n"
-            :
-            : "r"(&effect->position), "r"(&effect->position), "r"(&effect->velocity)
-            : "memory");
+        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                             "lqc2 $vf2, 0(%2)\n"
+                             "vadd.xyz $vf1, $vf1, $vf2\n"
+                             "sqc2 $vf1, 0(%0)\n"
+                             :
+                             : "r"(&effect->position), "r"(&effect->position), "r"(&effect->velocity)
+                             : "memory");
         /* Quadword copy: previousTarget = target. */
-        __asm__ __volatile__(
-            "lq $8, 0(%1)\n"
-            "sq $8, 0(%0)\n"
-            :
-            : "r"(&effect->previousTarget), "r"(&effect->target)
-            : "$8", "memory");
+        __asm__ __volatile__("lq $8, 0(%1)\n"
+                             "sq $8, 0(%0)\n"
+                             :
+                             : "r"(&effect->previousTarget), "r"(&effect->target)
+                             : "$8", "memory");
 
         /* Every seventh frame the emitter picks a new swing. */
         if (effect->frame % 7 == 0) {
@@ -250,13 +237,12 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
 
         MMathRotateMatrixYX(matrix, 0, &effect->rotation);
         /* matrix[3] = position, keeping the W lane of vf0. */
-        __asm__ __volatile__(
-            "lqc2 $vf1, 0(%1)\n"
-            "vmove.w $vf1, $vf0\n"
-            "sqc2 $vf1, 48(%0)\n"
-            :
-            : "r"(matrix), "r"(&effect->position)
-            : "memory");
+        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                             "vmove.w $vf1, $vf0\n"
+                             "sqc2 $vf1, 48(%0)\n"
+                             :
+                             : "r"(matrix), "r"(&effect->position)
+                             : "memory");
 
         /* work = vf0, the VU0 constant (0, 0, 0, 1). */
         __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&work) : "memory");
@@ -266,26 +252,24 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
             float cosine;
             float sine;
 
-            __asm__ __volatile__(
-                "mfc1 $8, %1\n"
-                "qmtc2.ni $8, $vf4\n"
-                "vcallms 0xe8\n"
-                "qmfc2.i $8, $vf1\n"
-                "mtc1 $8, %0\n"
-                : "=f"(cosine)
-                : "f"(effect->angle)
-                : "$8", "memory");
+            __asm__ __volatile__("mfc1 $8, %1\n"
+                                 "qmtc2.ni $8, $vf4\n"
+                                 "vcallms 0xe8\n"
+                                 "qmfc2.i $8, $vf1\n"
+                                 "mtc1 $8, %0\n"
+                                 : "=f"(cosine)
+                                 : "f"(effect->angle)
+                                 : "$8", "memory");
             work.x = cosine * effect->spread;
 
-            __asm__ __volatile__(
-                "mfc1 $8, %1\n"
-                "qmtc2.ni $8, $vf4\n"
-                "vcallms 0x20\n"
-                "qmfc2.i $8, $vf1\n"
-                "mtc1 $8, %0\n"
-                : "=f"(sine)
-                : "f"(effect->angle)
-                : "$8", "memory");
+            __asm__ __volatile__("mfc1 $8, %1\n"
+                                 "qmtc2.ni $8, $vf4\n"
+                                 "vcallms 0x20\n"
+                                 "qmfc2.i $8, $vf1\n"
+                                 "mtc1 $8, %0\n"
+                                 : "=f"(sine)
+                                 : "f"(effect->angle)
+                                 : "$8", "memory");
             work.y = sine * effect->spread;
         }
 
@@ -304,14 +288,13 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
 
         /* lead = vf0; work = tip - target (xyz). */
         __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&lead) : "memory");
-        __asm__ __volatile__(
-            "lqc2 $vf1, 0(%1)\n"
-            "lqc2 $vf2, 0(%2)\n"
-            "vsub.xyz $vf1, $vf1, $vf2\n"
-            "sqc2 $vf1, 0(%0)\n"
-            :
-            : "r"(&work), "r"(&tip), "r"(&effect->target)
-            : "memory");
+        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                             "lqc2 $vf2, 0(%2)\n"
+                             "vsub.xyz $vf1, $vf1, $vf2\n"
+                             "sqc2 $vf1, 0(%0)\n"
+                             :
+                             : "r"(&work), "r"(&tip), "r"(&effect->target)
+                             : "memory");
 
         /* How far the target has to travel sideways to reach the new heading:
          * the distance left to cover, times the tangent of the angle still to
@@ -323,21 +306,19 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
 
         /* work = target + velocity (xyz), and that becomes the translation the
          * lead offset is rotated about. */
-        __asm__ __volatile__(
-            "lqc2 $vf1, 0(%1)\n"
-            "lqc2 $vf2, 0(%2)\n"
-            "vadd.xyz $vf1, $vf1, $vf2\n"
-            "sqc2 $vf1, 0(%0)\n"
-            :
-            : "r"(&work), "r"(&effect->target), "r"(&effect->velocity)
-            : "memory");
-        __asm__ __volatile__(
-            "lqc2 $vf1, 0(%1)\n"
-            "vmove.w $vf1, $vf0\n"
-            "sqc2 $vf1, 48(%0)\n"
-            :
-            : "r"(matrix), "r"(&work)
-            : "memory");
+        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                             "lqc2 $vf2, 0(%2)\n"
+                             "vadd.xyz $vf1, $vf1, $vf2\n"
+                             "sqc2 $vf1, 0(%0)\n"
+                             :
+                             : "r"(&work), "r"(&effect->target), "r"(&effect->velocity)
+                             : "memory");
+        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                             "vmove.w $vf1, $vf0\n"
+                             "sqc2 $vf1, 48(%0)\n"
+                             :
+                             : "r"(matrix), "r"(&work)
+                             : "memory");
         MMathApplyMatrix(&effect->target, matrix, &lead);
     }
 
@@ -345,16 +326,15 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
      * Shift the trail history down one slot per step, from the second-to-last slot
      * to slot 0. The endpoints are copied at byte offsets from the record.
      */
-    for (trail = MSP02_TRAIL_SLOTS - 2, slotOffset = (MSP02_TRAIL_SLOTS - 2) * MSP02_SLOT_BYTES;
-         trail >= 0; slotOffset -= MSP02_SLOT_BYTES, trail--) {
+    for (trail = MSP02_TRAIL_SLOTS - 2, slotOffset = (MSP02_TRAIL_SLOTS - 2) * MSP02_SLOT_BYTES; trail >= 0;
+         slotOffset -= MSP02_SLOT_BYTES, trail--) {
         effect->active[trail + 1] = effect->active[trail];
         for (point = 0; point < MSP02_TRAIL_POINTS; point++) {
             __asm__ __volatile__(
                 "lq $8, 0(%1)\n"
                 "sq $8, 0(%0)\n"
                 :
-                : "r"(&record[slotOffset + MSP02_POINTS_OFFSET + MSP02_SLOT_BYTES
-                              + point * MSP02_POINT_BYTES]),
+                : "r"(&record[slotOffset + MSP02_POINTS_OFFSET + MSP02_SLOT_BYTES + point * MSP02_POINT_BYTES]),
                   "r"(&record[slotOffset + MSP02_POINTS_OFFSET + point * MSP02_POINT_BYTES])
                 : "$8", "memory");
             effect->twist[trail + 1][point] = effect->twist[trail][point];
@@ -369,16 +349,14 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
     if (effect->frame < 20) {
         effect->active[0] = 1;
         for (point = 0; point < MSP02_TRAIL_POINTS; point++) {
-            MMathVectorInterpolation(&work, &effect->target, &effect->previousTarget,
-                                     (float)point * 0.5f);
+            MMathVectorInterpolation(&work, &effect->target, &effect->previousTarget, (float)point * 0.5f);
             MMathRotateMatrixYX(matrix, 0, &effect->rotation);
-            __asm__ __volatile__(
-                "lqc2 $vf1, 0(%1)\n"
-                "vmove.w $vf1, $vf0\n"
-                "sqc2 $vf1, 48(%0)\n"
-                :
-                : "r"(matrix), "r"(&work)
-                : "memory");
+            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                                 "vmove.w $vf1, $vf0\n"
+                                 "sqc2 $vf1, 48(%0)\n"
+                                 :
+                                 : "r"(matrix), "r"(&work)
+                                 : "memory");
 
             /* A small random spray around the interpolated trail point. */
             __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&work) : "memory");
@@ -391,8 +369,7 @@ static void fnMSP02_PR000(void *task, MspEffect *effect)
 }
 
 /* Draws the model with the trail turn as orientation, scaled, while the effect is young. */
-static void fnMSP02_DM000(void *task, MspEffect *effect)
-{
+static void fnMSP02_DM000(void *task, MspEffect *effect) {
     static const Vector4 scale = {0.05f, 0.05f, 0.22f, 1.0f};
     Vector4 angles;
     Matrix4 matrix;
@@ -402,31 +379,25 @@ static void fnMSP02_DM000(void *task, MspEffect *effect)
     if (effect->frame < 20) {
         parameters = &effect->creationParameters;
         /* The draw orientation is the trail turn with a half-turn on Y. */
-        __asm__ __volatile__(
-            "lq $8, 0(%1)\n"
-            "sq $8, 0(%0)\n"
-            :
-            : "r"(&angles), "r"(&effect->turn)
-            : "$8", "memory");
+        __asm__ __volatile__("lq $8, 0(%1)\n"
+                             "sq $8, 0(%0)\n"
+                             :
+                             : "r"(&angles), "r"(&effect->turn)
+                             : "$8", "memory");
         angles.y += 3.14159274f;
 
         MMathRotateMatrixYX(matrix, 0, &angles);
         matrix_destination = &matrix;
-        MMathScaleMatrix((Vector4 *)matrix_destination,
-                         (const Vector4 *)matrix_destination,
-                         &scale);
+        MMathScaleMatrix((Vector4 *)matrix_destination, (const Vector4 *)matrix_destination, &scale);
 
-        __asm__ __volatile__(
-            "lqc2 $vf1, 0(%1)\n"
-            "vmove.w $vf1w, $vf0w\n"
-            "sqc2 $vf1, 48(%0)\n"
-            :
-            : "r"(matrix), "r"(&effect->target)
-            : "memory");
+        __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                             "vmove.w $vf1w, $vf0w\n"
+                             "sqc2 $vf1, 48(%0)\n"
+                             :
+                             : "r"(matrix), "r"(&effect->target)
+                             : "memory");
 
-        MEfDrawModel((const Vector4 *)matrix,
-                     parameters->model_entry,
-                     parameters->texture_name);
+        MEfDrawModel((const Vector4 *)matrix, parameters->model_entry, parameters->texture_name);
     }
 }
 
@@ -438,8 +409,7 @@ static const float sztbl_2_00A51750[10];
  * Builds the GS drawing packet for the trail: for each active slot, two textured strips
  * of four vertices, one per endpoint.
  */
-static void fnMSP02_DP000(void *task, MspEffect *effect)
-{
+static void fnMSP02_DP000(void *task, MspEffect *effect) {
     int i;
     long regs;
     int nreg;
@@ -558,11 +528,10 @@ extern void sefHitEffect(void);
 
 /* Frame at which the hit effect fires, and the frame at which the object is destroyed. */
 #define MSP02_HIT_FRAME 0x14
-#define MSP02_LIFETIME  0x1E
+#define MSP02_LIFETIME 0x1E
 
 /* Advances the frame counter, fires the hit effect at its frame and destroys the object at its lifetime. */
-static void fnMSP02_PO000(void *self, MspEffect *effect)
-{
+static void fnMSP02_PO000(void *self, MspEffect *effect) {
     effect->frame++;
     if (effect->frame == MSP02_HIT_FRAME) {
         sefHitEffect();
@@ -573,8 +542,7 @@ static void fnMSP02_PO000(void *self, MspEffect *effect)
 }
 
 /* Returns first plus the step toward second, limited to +/- bound. */
-static float adjAngle(float first, float second, float bound)
-{
+static float adjAngle(float first, float second, float bound) {
     float value = MMathCalcRotNear(first, second);
     float negative = -bound;
 
@@ -585,23 +553,16 @@ static float adjAngle(float first, float second, float bound)
     return first + value;
 }
 
-
-
 const char efMsp02DeCld01Text[16] = "de_cld01";
 
 const char efMsp02DeCld02Text[16] = "de_cld02";
 
-static const Quadword coltbl_1_00A516B0[10] = {
-    0x28000000800000008000000080,
-    0x30000000800000008000000080,
-    0x30000000800000008000000080,
-    0x30000000800000008000000080,
-    0x30000000800000008000000080,
-    0x28000000800000008000000080,
-    0x28000000800000008000000080,
-    0x20000000800000008000000080,
-    0x18000000800000008000000080,
-    0x10000000800000008000000080
-};
+static const Quadword coltbl_1_00A516B0[10] = {0x28000000800000008000000080, 0x30000000800000008000000080,
+                                               0x30000000800000008000000080, 0x30000000800000008000000080,
+                                               0x30000000800000008000000080, 0x28000000800000008000000080,
+                                               0x28000000800000008000000080, 0x20000000800000008000000080,
+                                               0x18000000800000008000000080, 0x10000000800000008000000080};
 
-static const float sztbl_2_00A51750[10] = { 0.11999999731779099f, 0.15000000596046448f, 0.18000000715255737f, 0.20000000298023224f, 0.2199999988079071f, 0.23999999463558197f, 0.25999999046325684f, 0.2800000011920929f, 0.30000001192092896f, 0.27000001072883606f };
+static const float sztbl_2_00A51750[10] = {
+    0.11999999731779099f, 0.15000000596046448f, 0.18000000715255737f, 0.20000000298023224f, 0.2199999988079071f,
+    0.23999999463558197f, 0.25999999046325684f, 0.2800000011920929f,  0.30000001192092896f, 0.27000001072883606f};

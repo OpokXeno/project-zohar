@@ -44,7 +44,7 @@ enum {
 
 /* SceneField.flags (above the class-file access flags). */
 #define VM_FIELD_FLAG_HAS_CONSTANT_VALUE 0x4000
-#define VM_FIELD_FLAG_UNRESOLVED_TYPE 0x8000  /* type.descriptor not yet a class */
+#define VM_FIELD_FLAG_UNRESOLVED_TYPE 0x8000 /* type.descriptor not yet a class */
 
 /* JavaClass.state, in the order processClass reaches them. */
 enum {

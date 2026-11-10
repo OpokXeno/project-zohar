@@ -23,9 +23,9 @@
  * and 0xBF), the only ones in which the spotlight fades in. */
 #define MENU_STATE_GROUP_FORMATION 11
 
-#define SPOTLIGHT_START    0
-#define SPOTLIGHT_HIDDEN   2
-#define SPOTLIGHT_SHOWN    10
+#define SPOTLIGHT_START 0
+#define SPOTLIGHT_HIDDEN 2
+#define SPOTLIGHT_SHOWN 10
 #define SPOTLIGHT_FADE_OUT 20
 
 /* Screen-centre origin of the 12.4 fixed-point coordinates
@@ -49,39 +49,39 @@
 /* MenuWork.character.state, the MenuCharactor state machine. Every screen
  * has an entry state that falls into its running state one higher (_RUN). */
 enum {
-    CHAR_STATE_STATUS = 0x10,           /* pick the character */
+    CHAR_STATE_STATUS = 0x10, /* pick the character */
     CHAR_STATE_STATUS_RUN = 0x11,
-    CHAR_STATE_COMMAND = 0x20,          /* the character's command menu */
+    CHAR_STATE_COMMAND = 0x20, /* the character's command menu */
     CHAR_STATE_COMMAND_RUN = 0x21,
-    CHAR_STATE_EQUIP = 0x40,            /* equipment: pick the slot */
+    CHAR_STATE_EQUIP = 0x40, /* equipment: pick the slot */
     CHAR_STATE_EQUIP_RUN = 0x41,
-    CHAR_STATE_EQUIP_LIST = 0x52,       /* equipment: weapon or accessory list */
+    CHAR_STATE_EQUIP_LIST = 0x52, /* equipment: weapon or accessory list */
     CHAR_STATE_EQUIP_LIST_RUN = 0x53,
-    CHAR_STATE_BULLET_LIST = 0x54,      /* equipment: bullet list */
+    CHAR_STATE_BULLET_LIST = 0x54, /* equipment: bullet list */
     CHAR_STATE_BULLET_LIST_RUN = 0x55,
-    CHAR_STATE_PARA = 0x80,             /* parameter points: pick the parameter */
+    CHAR_STATE_PARA = 0x80, /* parameter points: pick the parameter */
     CHAR_STATE_PARA_RUN = 0x81,
-    CHAR_STATE_PARA_AMOUNT = 0x82,      /* choose how many levels */
+    CHAR_STATE_PARA_AMOUNT = 0x82, /* choose how many levels */
     CHAR_STATE_PARA_AMOUNT_RUN = 0x83,
     CHAR_STATE_PARA_CONFIRM = 0x84,
     CHAR_STATE_PARA_CONFIRM_RUN = 0x85,
     CHAR_STATE_PARA_DONE = 0x86,
-    CHAR_STATE_PARA_DENIED = 0x87,      /* not enough points / at the maximum */
-    CHAR_STATE_FORMATION = 0xA0,        /* formation (from battle): pick the attacker */
+    CHAR_STATE_PARA_DENIED = 0x87, /* not enough points / at the maximum */
+    CHAR_STATE_FORMATION = 0xA0,   /* formation (from battle): pick the attacker */
     CHAR_STATE_FORMATION_RUN = 0xA1,
-    CHAR_STATE_FORMATION_MENU = 0xA2,   /* position / swap / back */
+    CHAR_STATE_FORMATION_MENU = 0xA2, /* position / swap / back */
     CHAR_STATE_FORMATION_MENU_RUN = 0xA3,
-    CHAR_STATE_FORMATION_MOVE = 0xB2,   /* move over the six positions */
+    CHAR_STATE_FORMATION_MOVE = 0xB2, /* move over the six positions */
     CHAR_STATE_FORMATION_MOVE_RUN = 0xB3,
-    CHAR_STATE_FORMATION_EXCHANGE = 0xB4,   /* exchange with the occupant */
+    CHAR_STATE_FORMATION_EXCHANGE = 0xB4, /* exchange with the occupant */
     CHAR_STATE_FORMATION_EXCHANGE_RUN = 0xB5,
-    CHAR_STATE_FORMATION_PLACE = 0xB6,  /* move to the empty position */
+    CHAR_STATE_FORMATION_PLACE = 0xB6, /* move to the empty position */
     CHAR_STATE_FORMATION_DONE = 0xBF,
-    CHAR_STATE_RESERVE_PICK = 0xC0,     /* only CharInfoMain handles these two */
+    CHAR_STATE_RESERVE_PICK = 0xC0, /* only CharInfoMain handles these two */
     CHAR_STATE_RESERVE_PICK_RUN = 0xC1,
-    CHAR_STATE_RESERVE = 0xC2,          /* swap with a reserve friend */
+    CHAR_STATE_RESERVE = 0xC2, /* swap with a reserve friend */
     CHAR_STATE_RESERVE_RUN = 0xC3,
-    CHAR_STATE_RESERVE_MODEL = 0xC4,    /* rebuild the swapped-in model */
+    CHAR_STATE_RESERVE_MODEL = 0xC4, /* rebuild the swapped-in model */
     CHAR_STATE_RESERVE_MODEL_RUN = 0xC5,
     CHAR_STATE_EXIT = 0xF0,
     CHAR_STATE_EXIT_RUN = 0xF1
@@ -92,14 +92,14 @@ enum {
 #define CHAR_STATE_GROUP_RESERVE 12
 
 #define CHAR_INFO_SETUP 0
-#define CHAR_INFO_MAIN  2
+#define CHAR_INFO_MAIN 2
 
 /* The frame colour of every command window: opaque white with the lowest
  * intensity bits cleared. */
 #define CHAR_MENU_COLOR 0x00FFFFF0
 
 /* The grey level of a row the player may pick and of one that is locked. */
-#define CHAR_MENU_ROW_ON  0x80
+#define CHAR_MENU_ROW_ON 0x80
 
 #define CHAR_MENU_ROW_OFF 0x40
 #define CHAR_EX_START 0
@@ -113,37 +113,37 @@ enum {
  * open, and back out again when it is not. */
 #define CHAR_EX_X_OUT 512
 
-#define CHAR_EX_X_IN  264
+#define CHAR_EX_X_IN 264
 
 /* The window's content colours: the party slot under the cursor is brighter. */
 #define CHAR_STATUS_COLOR_SELECTED 0x00F07F00
 
-#define CHAR_STATUS_COLOR_NORMAL   0x00F07E00
+#define CHAR_STATUS_COLOR_NORMAL 0x00F07E00
 
 /* The state the swap menu's reserve cursor runs with, and the work word both
  * status cursors are given after eCursolSet has cleared the record. */
 #define CHAR_STATUS_CURSOR_STATE 0x20
 
-#define CHAR_STATUS_CURSOR_WORK  0x00FFFFFF
+#define CHAR_STATUS_CURSOR_WORK 0x00FFFFFF
 #define CHAR_STATUS_BUILD 0
-#define CHAR_STATUS_RUN   2
+#define CHAR_STATUS_RUN 2
 
 /* The on-screen and off-screen window geometry of the party slots. */
-#define STATUS_WINDOW_WIDTH   240
+#define STATUS_WINDOW_WIDTH 240
 
-#define STATUS_WINDOW_HEIGHT  82
-#define STATUS_WINDOW_OPEN_H  99
-#define STATUS_ROW_HEIGHT     104
-#define STATUS_ROW_TOP        64
-#define STATUS_COLUMN_WIDTH   240
-#define STATUS_COLUMN_LEFT    16
-#define STATUS_OFF_LEFT       (-272)
-#define STATUS_OFF_RIGHT      816
+#define STATUS_WINDOW_HEIGHT 82
+#define STATUS_WINDOW_OPEN_H 99
+#define STATUS_ROW_HEIGHT 104
+#define STATUS_ROW_TOP 64
+#define STATUS_COLUMN_WIDTH 240
+#define STATUS_COLUMN_LEFT 16
+#define STATUS_OFF_LEFT (-272)
+#define STATUS_OFF_RIGHT 816
 
 /* The window slides in from x = -512 and rests at x = 16. */
 #define PARA_WINDOW_HIDDEN (-512)
 
-#define PARA_WINDOW_SHOWN  16
+#define PARA_WINDOW_SHOWN 16
 
 /* The display word of the equipment windows: opaque, farthest back. */
 #define MENU_WEAPON_COLOR 0x00FFFFF0
@@ -152,36 +152,36 @@ enum {
  * weapon line drops to when the weapon has no bullet row. */
 #define MENU_WEAPON_ROW_HEIGHT 24
 
-#define MENU_WEAPON_LINE_DROP  12
+#define MENU_WEAPON_LINE_DROP 12
 
 /* The sprite drawn for the bullet line and for an empty accessory row. */
-#define SPRITE_BULLET        780
+#define SPRITE_BULLET 780
 
-#define SPRITE_NO_ACCESSORY  781
+#define SPRITE_NO_ACCESSORY 781
 
 /*
  * The sizes of the work blocks MenuCharactor carves out of the menu heap
  * after MainMenuWorkEnd, one per sub-screen. Each sub-screen starts idle when
  * the first byte of its block is 0; CharEx keeps that byte at +0x10.
  */
-#define CHAR_PAS_SIZE       0x550
+#define CHAR_PAS_SIZE 0x550
 
-#define CHAR_CATEGORY_SIZE  0x244
-#define CHAR_MENU_SIZE      0x1E38
-#define CHAR_INFO_SIZE      0x450
-#define CHAR_STATUS_SIZE    0x4EF4
+#define CHAR_CATEGORY_SIZE 0x244
+#define CHAR_MENU_SIZE 0x1E38
+#define CHAR_INFO_SIZE 0x450
+#define CHAR_STATUS_SIZE 0x4EF4
 #define CHAR_PARAMETER_SIZE 0x8D0
-#define CHAR_EX_SIZE        0x378
-#define CHAR_WEAPON_SIZE    0x770
-#define CHAR_LIST_SIZE      0x3404
-#define CHAR_SWITCH_SIZE    0x74
-#define CHAR_L1R1_SIZE      0x58
-#define CHAR_POINT_SIZE     0x3D8
+#define CHAR_EX_SIZE 0x378
+#define CHAR_WEAPON_SIZE 0x770
+#define CHAR_LIST_SIZE 0x3404
+#define CHAR_SWITCH_SIZE 0x74
+#define CHAR_L1R1_SIZE 0x58
+#define CHAR_POINT_SIZE 0x3D8
 
 /* Sound effect ids. */
-#define SE_SLIDE  10
-#define SE_SWAP   23
-#define SE_PLACE  24
+#define SE_SLIDE 10
+#define SE_SWAP 23
+#define SE_PLACE 24
 
 /* The id of the character with two weapon slots (both are equipped). */
 #define CHR_DUAL_WEAPON 7
@@ -194,10 +194,10 @@ enum {
 
 /* MenuKeepSelect holds one 5-byte cursor snapshot per list: the three
  * accessory sort orders first (0..2), then these fixed lists. */
-#define KEEP_WEAPON     3
+#define KEEP_WEAPON 3
 
-#define KEEP_BULLET     4
-#define KEEP_PARAMETER  5
+#define KEEP_BULLET 4
+#define KEEP_PARAMETER 5
 #define CHAR_MODEL_DEFAULT_MOVE_RATE (0.20000000298023224f)
 #define CHAR_MODEL_RESET_MOVE_RATE (0.20000000298023224f)
 #define CHAR_CAMERA_POSITION_RATE (0.10000000149011612f)
@@ -219,7 +219,7 @@ enum {
  *   MenuCharactor(0) and MenuCharactor(1).
  * - formationSlot (+0x46): the 1-based party position the spotlight marks,
  *   indexing the six-entry position table.
-  * - weaponId/bulletId/accessoryId (+0x12/+0x14/+0x16): the item under the
+ * - weaponId/bulletId/accessoryId (+0x12/+0x14/+0x16): the item under the
  *   open list's cursor; bulletFits (+0x18) records that bulletId belongs to
  *   the equipped weapon.
  * - leaderLocked (+0x19): why the shown character cannot become the
@@ -247,52 +247,52 @@ enum {
  */
 typedef struct CharacterMenuWorkData {
     unsigned char unmodeled_00[0x03];
-    unsigned char state;            /* +0x03 */
+    unsigned char state; /* +0x03 */
     unsigned char unmodeled_04[0x12 - 0x04];
-    unsigned short weaponId;        /* +0x12 */
-    unsigned short bulletId;        /* +0x14 */
-    unsigned short accessoryId;     /* +0x16 */
-    unsigned char bulletFits;       /* +0x18 */
-    signed char leaderLocked;       /* +0x19 */
-    unsigned char guestDenied;      /* +0x1A */
+    unsigned short weaponId;    /* +0x12 */
+    unsigned short bulletId;    /* +0x14 */
+    unsigned short accessoryId; /* +0x16 */
+    unsigned char bulletFits;   /* +0x18 */
+    signed char leaderLocked;   /* +0x19 */
+    unsigned char guestDenied;  /* +0x1A */
     unsigned char unmodeled_1b[0x20 - 0x1B];
-    signed char swapOutId;          /* +0x20 */
-    signed char swapInId;           /* +0x21 */
-    signed char modelSlot;          /* +0x22 */
-    signed char weaponChanged;      /* +0x23 */
+    signed char swapOutId;     /* +0x20 */
+    signed char swapInId;      /* +0x21 */
+    signed char modelSlot;     /* +0x22 */
+    signed char weaponChanged; /* +0x23 */
     unsigned char unmodeled_24[0x30 - 0x24];
-    signed char partyCount;         /* +0x30 */
-    signed char partyMode;          /* +0x31 */
-    signed char menuCount;          /* +0x32 */
+    signed char partyCount; /* +0x30 */
+    signed char partyMode;  /* +0x31 */
+    signed char menuCount;  /* +0x32 */
     unsigned char unmodeled_33[0x35 - 0x33];
-    signed char equipSlot;          /* +0x35 */
+    signed char equipSlot; /* +0x35 */
     unsigned char unmodeled_36[0x40 - 0x36];
-    signed char partyCursor;        /* +0x40 */
-    signed char commandCursor;      /* +0x41 */
+    signed char partyCursor;   /* +0x40 */
+    signed char commandCursor; /* +0x41 */
     unsigned char unmodeled_42;
-    signed char listSelect;         /* +0x43 */
-    signed char formationColumn;    /* +0x44 */
-    signed char formationRow;       /* +0x45 */
-    signed char formationSlot;      /* +0x46 */
+    signed char listSelect;      /* +0x43 */
+    signed char formationColumn; /* +0x44 */
+    signed char formationRow;    /* +0x45 */
+    signed char formationSlot;   /* +0x46 */
     signed char unknown_47;
-    unsigned char wait;             /* +0x48 */
-    signed char menuCursor;         /* +0x49 */
-    signed char equipKind;          /* +0x4A */
+    unsigned char wait;     /* +0x48 */
+    signed char menuCursor; /* +0x49 */
+    signed char equipKind;  /* +0x4A */
     signed char unknown_4b[2];
     unsigned char unmodeled_4d[0x4F - 0x4D];
-    signed char accessoryList;      /* +0x4F */
-    signed char reserveCount;       /* +0x50 */
-    signed char reserveCursor;      /* +0x51 */
+    signed char accessoryList; /* +0x4F */
+    signed char reserveCount;  /* +0x50 */
+    signed char reserveCursor; /* +0x51 */
     signed char unknown_52[4];
     unsigned char unmodeled_56[0x60 - 0x56];
     short chrNo; /* +0x60: one-based character id */
     unsigned char unmodeled_62[0x79 - 0x62];
-    unsigned char flags;            /* +0x79 */
-    signed char paraIndex;          /* +0x7A */
-    signed char paraUpCount;        /* +0x7B */
-    signed char confirmCursor;      /* +0x7C */
+    unsigned char flags;       /* +0x79 */
+    signed char paraIndex;     /* +0x7A */
+    signed char paraUpCount;   /* +0x7B */
+    signed char confirmCursor; /* +0x7C */
     unsigned char unmodeled_7d;
-    unsigned short paraCost;        /* +0x7E */
+    unsigned short paraCost; /* +0x7E */
 } CharacterMenuWorkData;
 
 /* The 0x80-byte MenuWork storage as the character screens view it. */
@@ -305,15 +305,15 @@ typedef union MenuWorkData {
  * owns. MenuCharactor creates it with xglTaskEntryNext and clears mode.
  */
 typedef struct CharSpotLightTask {
-    XglTaskPrefix task;             /* +0x00 */
-    unsigned char mode;             /* +0x10 */
-    unsigned char visible;          /* +0x11 */
-    unsigned char counter;          /* +0x12: cleared with visible on start */
+    XglTaskPrefix task;    /* +0x00 */
+    unsigned char mode;    /* +0x10 */
+    unsigned char visible; /* +0x11 */
+    unsigned char counter; /* +0x12: cleared with visible on start */
     unsigned char unmodeled_13[0x20 - 0x13];
-    Vector4 position;               /* +0x20: eases toward the table entry */
-    float size;                     /* +0x30: 0..1 fade, radius weight 48 */
-    float pulse;                    /* +0x34: 0..1 swing, radius weight 16 */
-    float pulseStep;                /* +0x38: added to pulse every frame */
+    Vector4 position; /* +0x20: eases toward the table entry */
+    float size;       /* +0x30: 0..1 fade, radius weight 48 */
+    float pulse;      /* +0x34: 0..1 swing, radius weight 16 */
+    float pulseStep;  /* +0x38: added to pulse every frame */
 } CharSpotLightTask;
 
 /*
@@ -322,13 +322,13 @@ typedef struct CharSpotLightTask {
  * loop bound) and the rim RGBA.
  */
 typedef struct DirectCircle {
-    short x;                        /* +0x00 */
-    short y;                        /* +0x02 */
-    int z;                          /* +0x04 */
-    unsigned char innerColor[4];    /* +0x08 */
-    int radius;                     /* +0x0C */
-    int segments;                   /* +0x10 */
-    unsigned char outerColor[4];    /* +0x14 */
+    short x;                     /* +0x00 */
+    short y;                     /* +0x02 */
+    int z;                       /* +0x04 */
+    unsigned char innerColor[4]; /* +0x08 */
+    int radius;                  /* +0x0C */
+    int segments;                /* +0x10 */
+    unsigned char outerColor[4]; /* +0x14 */
 } DirectCircle;
 
 /*
@@ -357,24 +357,24 @@ typedef struct SpotLightTable {
  * accessories (+0x64), a zero id meaning an empty slot.
  */
 typedef struct CharParaData {
-    short maxHp;                /* +0x00 */
-    short maxEp;                /* +0x02 */
-    short attack;               /* +0x04: Str */
-    short phyDefense;           /* +0x06: Vit */
-    short magAttack;            /* +0x08: Eatk, statIndex 4 of MenuParaPtNowGet */
-    short magDefense;           /* +0x0A: Edef */
-    signed char hitStat;        /* +0x0C: Dex, statIndex 6 */
-    signed char evadeStat;      /* +0x0D: Eva, statIndex 7 */
-    signed char agility;        /* +0x0E: Agl */
+    short maxHp;           /* +0x00 */
+    short maxEp;           /* +0x02 */
+    short attack;          /* +0x04: Str */
+    short phyDefense;      /* +0x06: Vit */
+    short magAttack;       /* +0x08: Eatk, statIndex 4 of MenuParaPtNowGet */
+    short magDefense;      /* +0x0A: Edef */
+    signed char hitStat;   /* +0x0C: Dex, statIndex 6 */
+    signed char evadeStat; /* +0x0D: Eva, statIndex 7 */
+    signed char agility;   /* +0x0E: Agl */
     unsigned char unmodeled_0f[0x1E - 0x0F];
-    short weight;               /* +0x1E */
+    short weight; /* +0x1E */
     unsigned char unmodeled_20[0x34 - 0x20];
-    short hp;                   /* +0x34 */
-    short ep;                   /* +0x36 */
+    short hp; /* +0x34 */
+    short ep; /* +0x36 */
     unsigned char unmodeled_38[0x5E - 0x38];
-    short weapon[3];            /* +0x5E: indexed by setSlotTbl */
-    short accessory[3];         /* +0x64 */
-    unsigned short bullet[3];   /* +0x6A: indexed by setSlotTbl */
+    short weapon[3];          /* +0x5E: indexed by setSlotTbl */
+    short accessory[3];       /* +0x64 */
+    unsigned short bullet[3]; /* +0x6A: indexed by setSlotTbl */
     unsigned char unmodeled_70[0x180 - 0x70];
 } CharParaData;
 
@@ -388,11 +388,11 @@ typedef struct CharPointData {
 
 /* The inset frame endPrintExtFunc draws behind the tab strip. */
 typedef struct CharPasBox {
-    short x;                           /* +0x00 */
-    short y;                           /* +0x02 */
-    int kind;                          /* +0x04 */
-    short width;                       /* +0x08 */
-    short height;                      /* +0x0A */
+    short x;      /* +0x00 */
+    short y;      /* +0x02 */
+    int kind;     /* +0x04 */
+    short width;  /* +0x08 */
+    short height; /* +0x0A */
 } CharPasBox;
 
 /*
@@ -402,17 +402,17 @@ typedef struct CharPasBox {
  * CharPasMain itself reads or writes are modeled.
  */
 typedef struct CharPasWork {
-    unsigned char state;               /* +0x00 */
+    unsigned char state; /* +0x00 */
     unsigned char unmodeled_01[0x03 - 0x01];
-    unsigned char tabCount;            /* +0x03 */
-    int kind;                          /* +0x04 */
-    WindowDX window;                   /* +0x08: CharPasMain points its close
-                                        * callback at the empty MenuPasWindow
-                                        * stub and at callbackWork */
-    EMessageParam messages[12];        /* +0x19C: the category-tab captions */
-    CharPasBox box;                    /* +0x4CC */
+    unsigned char tabCount;     /* +0x03 */
+    int kind;                   /* +0x04 */
+    WindowDX window;            /* +0x08: CharPasMain points its close
+                                 * callback at the empty MenuPasWindow
+                                 * stub and at callbackWork */
+    EMessageParam messages[12]; /* +0x19C: the category-tab captions */
+    CharPasBox box;             /* +0x4CC */
     unsigned char unmodeled_4d8[0x4E0 - 0x4D8];
-    unsigned char callbackWork[0x550 - 0x4E0];  /* +0x4E0 */
+    unsigned char callbackWork[0x550 - 0x4E0]; /* +0x4E0 */
 } CharPasWork;
 
 /*
@@ -427,11 +427,11 @@ typedef struct CharPasWork {
  */
 typedef struct MenuPadData {
     unsigned char unmodeled_00[0x28];
-    unsigned short held;            /* +0x28 */
-    unsigned short pressed;         /* +0x2A */
+    unsigned short held;    /* +0x28 */
+    unsigned short pressed; /* +0x2A */
     unsigned char unmodeled_2c[0x32 - 0x2C];
-    unsigned short repeatFirst;     /* +0x32 */
-    unsigned short repeat;          /* +0x34 */
+    unsigned short repeatFirst; /* +0x32 */
+    unsigned short repeat;      /* +0x34 */
     unsigned char unmodeled_36[0xD0 - 0x36];
 } MenuPadData;
 
@@ -441,10 +441,10 @@ typedef struct MenuPadData {
  * eMessage block MenuInfoWindow fills itself.
  */
 typedef struct CharInfoText {
-    short x;                        /* +0x00 */
-    short y;                        /* +0x02 */
+    short x; /* +0x00 */
+    short y; /* +0x02 */
     unsigned char unmodeled_04[0x0C - 0x04];
-    char *text;                     /* +0x0C */
+    char *text; /* +0x0C */
     unsigned char unmodeled_10[0x1B0 - 0x10];
 } CharInfoText;
 
@@ -459,17 +459,17 @@ typedef struct CharInfoText {
  * buffer explains a locked character, which stays until the next pad input.
  */
 typedef struct CharInfoWork {
-    unsigned char state;            /* +0x00 */
-    unsigned char opened;           /* +0x01 */
-    signed char selected;           /* +0x02 */
-    unsigned char reasonShown;      /* +0x03 */
-    int color;                      /* +0x04 */
+    unsigned char state;       /* +0x00 */
+    unsigned char opened;      /* +0x01 */
+    signed char selected;      /* +0x02 */
+    unsigned char reasonShown; /* +0x03 */
+    int color;                 /* +0x04 */
     /* +0x08: WindowDXMain calls MenuInfoWindow(window, &info) every frame;
      * it switches on window->state and hands info.text to eMessageSet. */
     WindowDX window;
     unsigned char unmodeled_19c[0x1A0 - 0x19C];
-    CharInfoText info;              /* +0x1A0 */
-    char message[0x100];            /* +0x350 */
+    CharInfoText info;   /* +0x1A0 */
+    char message[0x100]; /* +0x350 */
 } CharInfoWork;
 
 /*
@@ -480,12 +480,12 @@ typedef struct CharInfoWork {
  * precede it), so the array stride is the record size.
  */
 typedef struct CharCategoryIcon {
-    unsigned char unmodeled_00[0x04]; /* eSpriteSet's own fields */
-    short x;                          /* +0x04 */
-    short y;                          /* +0x06 */
-    int work;                         /* +0x08 */
-    signed char color[3];             /* +0x0C: r,g,b tint */
-    unsigned char alpha;              /* +0x0F */
+    unsigned char unmodeled_00[0x04];        /* eSpriteSet's own fields */
+    short x;                                 /* +0x04 */
+    short y;                                 /* +0x06 */
+    int work;                                /* +0x08 */
+    signed char color[3];                    /* +0x0C: r,g,b tint */
+    unsigned char alpha;                     /* +0x0F */
     unsigned char unmodeled_10[0x28 - 0x10]; /* eSpriteMain's own fields */
 } CharCategoryIcon;
 
@@ -496,17 +496,17 @@ typedef struct CharCategoryIcon {
  * -0x80 to mark the entry that is in MenuWork.character.accessoryList.
  */
 typedef struct CharCategoryWork {
-    unsigned char state;          /* +0x00: 0 needs init, 2 active */
-    unsigned char phase;          /* +0x01: cleared with state on init */
-    unsigned char pulseCounter;   /* +0x02: 0..8, drives the icon nudge and fade */
-    unsigned char tickCounter;    /* +0x03: increments every call */
-    int pendingReset;             /* +0x04: nonzero selects the wide icon layout */
-    int iconResetWork;            /* +0x08: seeds every icon's work field */
-    unsigned short flashLevel;    /* +0x0C: 0..10 bounce, stepped every other tick */
-    unsigned short flashStep;     /* +0x0E: 1 while rising, 0xFFFF while falling */
-    signed char edgeDelta[2];     /* +0x10: icons[0]/icons[1] pad nudge */
+    unsigned char state;        /* +0x00: 0 needs init, 2 active */
+    unsigned char phase;        /* +0x01: cleared with state on init */
+    unsigned char pulseCounter; /* +0x02: 0..8, drives the icon nudge and fade */
+    unsigned char tickCounter;  /* +0x03: increments every call */
+    int pendingReset;           /* +0x04: nonzero selects the wide icon layout */
+    int iconResetWork;          /* +0x08: seeds every icon's work field */
+    unsigned short flashLevel;  /* +0x0C: 0..10 bounce, stepped every other tick */
+    unsigned short flashStep;   /* +0x0E: 1 while rising, 0xFFFF while falling */
+    signed char edgeDelta[2];   /* +0x10: icons[0]/icons[1] pad nudge */
     unsigned char unmodeled_12[0x14 - 0x12];
-    CharCategoryIcon icons[5];    /* +0x14 */
+    CharCategoryIcon icons[5]; /* +0x14 */
     unsigned char unmodeled_b4[0x244 - 0xB4];
 } CharCategoryWork;
 
@@ -531,10 +531,10 @@ typedef struct CharMenuList CharMenuList;
  */
 struct CharMenuList {
     unsigned char unmodeled_00[0x02];
-    unsigned short hasPrompt;           /* +0x02 */
-    int cursor;                         /* +0x04 */
-    const char *items;                  /* +0x08 */
-    const char *prompt;                 /* +0x0C */
+    unsigned short hasPrompt; /* +0x02 */
+    int cursor;               /* +0x04 */
+    const char *items;        /* +0x08 */
+    const char *prompt;       /* +0x0C */
     unsigned char unmodeled_10[0x5F8 - 0x10];
 };
 
@@ -545,14 +545,14 @@ struct CharMenuList {
  * sits in the 0xB2..0xB5 and 0xBF range.
  */
 typedef struct CharMenuWork {
-    unsigned char state;                /* +0x000 */
+    unsigned char state; /* +0x000 */
     unsigned char unmodeled_01[0x02 - 0x01];
-    unsigned char windowCount;          /* +0x002 */
-    unsigned char subState;             /* +0x003 */
-    int color;                          /* +0x004 */
-    WindowDX window[3];                 /* +0x008 */
+    unsigned char windowCount; /* +0x002 */
+    unsigned char subState;    /* +0x003 */
+    int color;                 /* +0x004 */
+    WindowDX window[3];        /* +0x008 */
     unsigned char unmodeled_4c4[0x658 - 0x4C4];
-    CharMenuList list[3];               /* +0x658 */
+    CharMenuList list[3]; /* +0x658 */
 } CharMenuWork;
 
 /*
@@ -565,12 +565,12 @@ typedef struct CharMenuWork {
  */
 typedef struct CharExWork {
     unsigned char unmodeled_00[0x10];
-    unsigned char state;            /* +0x10 */
+    unsigned char state; /* +0x10 */
     unsigned char unmodeled_11[0x14 - 0x11];
-    unsigned int drawOrder;         /* +0x14 */
-    ERibbonMainData ribbon[3];      /* +0x18 */
-    ETagFontMainData label[3];      /* +0x168 */
-    ENumberMainData number[3];      /* +0x1C8 */
+    unsigned int drawOrder;    /* +0x14 */
+    ERibbonMainData ribbon[3]; /* +0x18 */
+    ETagFontMainData label[3]; /* +0x168 */
+    ENumberMainData number[3]; /* +0x1C8 */
 } CharExWork;
 
 /*
@@ -580,9 +580,9 @@ typedef struct CharExWork {
  */
 typedef struct L1R1Sprite {
     unsigned char unmodeled_00[0x04];
-    short x;                 /* +0x04 */
-    short y;                 /* +0x06 */
-    int work;                /* +0x08 */
+    short x;  /* +0x04 */
+    short y;  /* +0x06 */
+    int work; /* +0x08 */
     unsigned char unmodeled_0c[0x28 - 0x0c];
 } L1R1Sprite;
 
@@ -594,11 +594,11 @@ typedef struct L1R1Sprite {
  * immediately.
  */
 typedef struct CharL1R1Work {
-    unsigned char state;         /* +0x00 */
+    unsigned char state; /* +0x00 */
     unsigned char unmodeled_01;
-    signed char slideOffset[2];  /* +0x02: added into sprite[i].x while non-zero */
-    int spriteWork;              /* +0x04: shared initial value for both sprites' work */
-    L1R1Sprite sprite[2];        /* +0x08: L1, then R1 */
+    signed char slideOffset[2]; /* +0x02: added into sprite[i].x while non-zero */
+    int spriteWork;             /* +0x04: shared initial value for both sprites' work */
+    L1R1Sprite sprite[2];       /* +0x08: L1, then R1 */
 } CharL1R1Work;
 
 /*
@@ -620,8 +620,8 @@ typedef struct L1R1SlideStep {
  * state byte is written through the node.
  */
 typedef struct CharStatusCursorNode {
-    unsigned char header[0x0C];         /* +0x00 */
-    unsigned char state;                /* +0x0C: the cursor's state */
+    unsigned char header[0x0C]; /* +0x00 */
+    unsigned char state;        /* +0x0C: the cursor's state */
     unsigned char unmodeled_0d[0x24 - 0x0D];
 } CharStatusCursorNode;
 
@@ -634,17 +634,17 @@ typedef struct CharStatusCursorNode {
  * layout as MenuSkillStatusWork.
  */
 typedef struct CharStatusWork {
-    unsigned char state;                /* +0x0000 */
-    unsigned char cursorOn;             /* +0x0001 */
+    unsigned char state;    /* +0x0000 */
+    unsigned char cursorOn; /* +0x0001 */
     unsigned char unmodeled_02[0x04 - 0x02];
-    unsigned char moveVert;             /* +0x0004: slide y before x */
-    unsigned char flags;                /* +0x0005: bit 0 = the slide finished */
-    unsigned char subState;             /* +0x0006 */
-    signed char lastCursor;             /* +0x0007 */
-    int color;                          /* +0x0008 */
-    WindowDX window[8];                 /* +0x000C */
-    MenuStatusPanel panel[8];           /* +0x0CAC */
-    ECursolMainData cursor[2];          /* +0x4EAC */
+    unsigned char moveVert;    /* +0x0004: slide y before x */
+    unsigned char flags;       /* +0x0005: bit 0 = the slide finished */
+    unsigned char subState;    /* +0x0006 */
+    signed char lastCursor;    /* +0x0007 */
+    int color;                 /* +0x0008 */
+    WindowDX window[8];        /* +0x000C */
+    MenuStatusPanel panel[8];  /* +0x0CAC */
+    ECursolMainData cursor[2]; /* +0x4EAC */
 } CharStatusWork;
 
 /*
@@ -657,12 +657,9 @@ typedef union CharStatusBlock {
     CharStatusWork work;
     struct {
         unsigned char unmodeled_00[0x4EC4];
-        CharStatusCursorNode swap;      /* +0x4EC4 */
+        CharStatusCursorNode swap; /* +0x4EC4 */
     } node;
 } CharStatusBlock;
-
-
-
 
 /*
  * CharListWork is the equip-list screen's work block.
@@ -673,19 +670,19 @@ typedef union CharStatusBlock {
  *   as the list window's own tint.
  */
 typedef struct CharListWork {
-    unsigned char state;        /* +0x00 */
-    unsigned char active;       /* +0x01 */
-    unsigned char cursorIndex;  /* +0x02 */
-    unsigned char scrollIndex;  /* +0x03 */
+    unsigned char state;       /* +0x00 */
+    unsigned char active;      /* +0x01 */
+    unsigned char cursorIndex; /* +0x02 */
+    unsigned char scrollIndex; /* +0x03 */
     unsigned char unmodeled_04[0x08 - 0x04];
-    int color;                  /* +0x08 */
-    ESprite icons[3];      /* +0x0C */
-    ENumberMainData rows[8];    /* +0x84 */
+    int color;               /* +0x08 */
+    ESprite icons[3];        /* +0x0C */
+    ENumberMainData rows[8]; /* +0x84 */
     /* +0x504: the list window CharListMake_Wpn/_Gun/_Acc/_Para fill for
      * their category; CharListMain keeps its state at 0 while building it
      * and sets 0x11 once a category is populated. */
     WindowSPCursor weapon;
-    WindowSPCursor paraWindow;   /* +0x1C3C: the parameter-up list window */
+    WindowSPCursor paraWindow; /* +0x1C3C: the parameter-up list window */
     /* +0x3374: the twelve twelve-byte list rows CharListMake_Para builds in
      * place and hands to the window as its item list; CharListMain clears them
      * when the screen opens. */
@@ -699,9 +696,8 @@ typedef struct CharListWork {
  */
 typedef struct MenuBulletData {
     unsigned char unmodeled_00[0x0C];
-    short weapon;                   /* +0x0C */
+    short weapon; /* +0x0C */
 } MenuBulletData;
-
 
 /*
  * CharParameter is the parameter window's work block. MenuCharactor carves it
@@ -714,19 +710,19 @@ typedef struct MenuBulletData {
  * below, 0 equal, and then no arrow at all).
  */
 typedef struct CharParameterWork {
-    unsigned char state;        /* +0x00 */
+    unsigned char state; /* +0x00 */
     /* +0x01: 1 while the window is built, then 7, or 15 once the equip list
      * reports state 3; +0x02 is reset to -1 with it. */
-    signed char mask;           /* +0x01 */
-    signed char selectNo;       /* +0x02 */
+    signed char mask;     /* +0x01 */
+    signed char selectNo; /* +0x02 */
     unsigned char unmodeled_03[1];
-    int color;                  /* +0x04 */
-    WindowDX window;          /* +0x08 */
-    ENumberMainData number[8];  /* +0x19C */
+    int color;                 /* +0x04 */
+    WindowDX window;           /* +0x08 */
+    ENumberMainData number[8]; /* +0x19C */
     unsigned char unmodeled_61c[0x75C - 0x61C];
-    ETagFontMainData tag[8];    /* +0x75C */
-    unsigned char ribbonShown;  /* +0x85C */
-    ERibbonMainData ribbon;     /* +0x860 */
+    ETagFontMainData tag[8];   /* +0x75C */
+    unsigned char ribbonShown; /* +0x85C */
+    ERibbonMainData ribbon;    /* +0x860 */
 } CharParameterWork;
 
 /* The digit count of each of the eight numbers (three digits for the halfword
@@ -734,8 +730,6 @@ typedef struct CharParameterWork {
 typedef struct ParaDigitCounts {
     unsigned char count[8];
 } ParaDigitCounts;
-
-
 
 /*
  * The weapon icon of every party character (chrNo 1..7), stored in .rodata;
@@ -763,7 +757,7 @@ typedef struct AccessoryIconTable {
  */
 typedef struct MenuAccessoryData {
     unsigned char unmodeled_00[0x0A];
-    unsigned short iconKind;            /* +0x0A */
+    unsigned short iconKind; /* +0x0A */
 } MenuAccessoryData;
 
 /*
@@ -776,14 +770,14 @@ typedef struct MenuAccessoryData {
  * added.
  */
 typedef struct CharWeaponWork {
-    unsigned char state;                /* +0x000 */
-    unsigned char subState;             /* +0x001: cleared with the move to state 2 */
+    unsigned char state;    /* +0x000 */
+    unsigned char subState; /* +0x001: cleared with the move to state 2 */
     unsigned char unmodeled_002[0x04 - 0x02];
-    int color;                          /* +0x004 */
-    WindowDX window[3];             /* +0x008 */
-    ECursolMainData cursor;                   /* +0x4C4 */
-    EMessageParam message[6];                 /* +0x4E8 */
-    ESprite sprite[6];               /* +0x680 */
+    int color;                /* +0x004 */
+    WindowDX window[3];       /* +0x008 */
+    ECursolMainData cursor;   /* +0x4C4 */
+    EMessageParam message[6]; /* +0x4E8 */
+    ESprite sprite[6];        /* +0x680 */
 } CharWeaponWork;
 
 /*
@@ -793,9 +787,9 @@ typedef struct CharWeaponWork {
  */
 typedef struct CharSwitchArrow {
     unsigned char unmodeled_00[0x04];
-    short x;                        /* +0x04 */
-    short y;                        /* +0x06 */
-    int work;                       /* +0x08 */
+    short x;  /* +0x04 */
+    short y;  /* +0x06 */
+    int work; /* +0x08 */
 } CharSwitchArrow;
 
 /*
@@ -803,12 +797,12 @@ typedef struct CharSwitchArrow {
  * heap; only the members CharSwitchMain touches are modelled.
  */
 typedef struct CharSwitchWork {
-    unsigned char state;            /* +0x00 */
+    unsigned char state; /* +0x00 */
     unsigned char unmodeled_01[0x04 - 0x01];
-    int color;                      /* +0x04 */
-    CharSwitchArrow arrow;          /* +0x08 */
+    int color;             /* +0x04 */
+    CharSwitchArrow arrow; /* +0x08 */
     unsigned char unmodeled_14[0x30 - 0x14];
-    EMessageParam message;          /* +0x30 */
+    EMessageParam message; /* +0x30 */
 } CharSwitchWork;
 
 /*
@@ -818,12 +812,12 @@ typedef struct CharSwitchWork {
  */
 typedef struct CharPointSprite {
     unsigned char unmodeled_00[0x04];
-    short x;                        /* +0x04 */
-    short y;                        /* +0x06 */
-    int id;                         /* +0x08 */
+    short x; /* +0x04 */
+    short y; /* +0x06 */
+    int id;  /* +0x08 */
     unsigned char unmodeled_0c[0x28 - 0x0C];
-    short printX;                   /* +0x28 */
-    short printY;                   /* +0x2A */
+    short printX; /* +0x28 */
+    short printY; /* +0x2A */
 } CharPointSprite;
 
 /*
@@ -833,13 +827,13 @@ typedef struct CharPointSprite {
  * are the second of the two points endPrintExtFunc's caption line reads.
  */
 typedef struct CharPointColorSlot {
-    int id;                         /* +0x00 */
-    signed char r;                  /* +0x04 */
-    signed char g;                  /* +0x05 */
-    signed char b;                  /* +0x06 */
-    signed char a;                  /* +0x07 */
-    short extraX;                   /* +0x08 */
-    short extraY;                   /* +0x0A */
+    int id;        /* +0x00 */
+    signed char r; /* +0x04 */
+    signed char g; /* +0x05 */
+    signed char b; /* +0x06 */
+    signed char a; /* +0x07 */
+    short extraX;  /* +0x08 */
+    short extraY;  /* +0x0A */
 } CharPointColorSlot;
 
 /*
@@ -851,27 +845,27 @@ typedef struct CharPointColorSlot {
  * slots the point values (format 0, four digits).
  */
 typedef struct CharPointPanel {
-    WindowDX window;                                /* +0x000 */
-    ETagFontMainData tagSlots[2];                   /* +0x194 */
-    ENumberMainData numberSlots[3];                 /* +0x1D4 */
-    CharPointSprite sprite;                         /* +0x384 */
-    CharPointColorSlot colors[2];                   /* +0x3B0 */
-    int frameStart;                                 /* +0x3C8 */
+    WindowDX window;                /* +0x000 */
+    ETagFontMainData tagSlots[2];   /* +0x194 */
+    ENumberMainData numberSlots[3]; /* +0x1D4 */
+    CharPointSprite sprite;         /* +0x384 */
+    CharPointColorSlot colors[2];   /* +0x3B0 */
+    int frameStart;                 /* +0x3C8 */
     unsigned char unmodeled_3cc[0x3D0 - 0x3CC];
 } CharPointPanel;
 
 typedef struct CharPointWork {
-    unsigned char state;                            /* +0x000 */
+    unsigned char state; /* +0x000 */
     unsigned char unmodeled_001[3];
-    int tagBase;                                    /* +0x004 */
-    CharPointPanel panel;                           /* +0x008 */
+    int tagBase;          /* +0x004 */
+    CharPointPanel panel; /* +0x008 */
 } CharPointWork;
 
 /* The weapon record, as far as this menu needs it: the bullet it is loaded
  * with by default (ov01's calc code owns the whole record). */
 typedef struct MenuWeaponData {
     unsigned char unmodeled_00[0x1A];
-    short bullet;                   /* +0x1A */
+    short bullet; /* +0x1A */
 } MenuWeaponData;
 
 /* The model task invokes callbacks with its model in a0 and the stored
@@ -1049,7 +1043,7 @@ extern CharSwitchWork *CharSwitch;
 
 /* The character-switch prompt's text pointer; its stored address is the string
  * "Set lead character". */
-static char * msg_6[];
+static char *msg_6[];
 
 /* The "T.Pts" panel title window_tex_load's string table holds. */
 extern const char tPtsTitleLabel[];
@@ -1165,8 +1159,7 @@ MenuWeaponData *func_A1A3D8(int weapon);
 
 void xglFontDebugHex(int x, int y, int value, int digits);
 
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler,
-                                int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
 void MenuWorkEndCheck(unsigned char *end);
@@ -1204,7 +1197,7 @@ static const char *msg01_1[3];
  * "Draw\nSet\nCancel". The three bytes after the escape of the first entry are
  * the grey level the Equip row is drawn in.
  */
-static char * msg00_2_0036D8E8[3];
+static char *msg00_2_0036D8E8[3];
 
 /* The three row-label text pointers. */
 static const char *msg00_4_0036D900[3];
@@ -1214,45 +1207,36 @@ static const char *msg00_4_0036D900[3];
 static const char *msg_5[8];
 
 /* Initialized data, kept in the section order of the original object. */
-static unsigned char setSlotTbl[] = {
-    0, 1, 0, 0, 1, 0, 0, 0
-};
+static unsigned char setSlotTbl[] = {0, 1, 0, 0, 1, 0, 0, 0};
 
-static signed char ParaPointTbl[] = {
-    10, 2, 1, 1, 1, 1, 1, 1
-};
+static signed char ParaPointTbl[] = {10, 2, 1, 1, 1, 1, 1, 1};
 
-static const char *msg_0_0036D8A8[12] = {
-    charactersLabel, equipCommandLabel, unequipCommandLabel, skillCommandLabel, listCommandLabel, weaponCommandLabel, accessoryCommandLabel, ammoCommandLabel, bodyCommandLabel, otherCommandLabel, drawCommandLabel, setCommandLabel
-};
+static const char *msg_0_0036D8A8[12] = {charactersLabel,  equipCommandLabel,  unequipCommandLabel,   skillCommandLabel,
+                                         listCommandLabel, weaponCommandLabel, accessoryCommandLabel, ammoCommandLabel,
+                                         bodyCommandLabel, otherCommandLabel,  drawCommandLabel,      setCommandLabel};
 
-static const char *msg01_1[3] = {
-    battleFormationLabel, formationCommandLabel, replaceCommandLabel
-};
+static const char *msg01_1[3] = {battleFormationLabel, formationCommandLabel, replaceCommandLabel};
 
-static char * msg00_2_0036D8E8[3] = {
-    (char *)equipUnequipUsePtsText, (char *)formationReplaceCancelText, (char *)drawSetCancelText
-};
+static char *msg00_2_0036D8E8[3] = {(char *)equipUnequipUsePtsText, (char *)formationReplaceCancelText,
+                                    (char *)drawSetCancelText};
 
-static const char * msg01_3[] = {
-    yesNoChoicesText, confirmPromptText
-};
+static const char *msg01_3[] = {yesNoChoicesText, confirmPromptText};
 
-static const char *msg00_4_0036D900[3] = {
-    menuParaPtRateGetTPtsText, menuParaPtRateGetEPtsText, menuParaPtRateGetSPtsText
-};
+static const char *msg00_4_0036D900[3] = {menuParaPtRateGetTPtsText, menuParaPtRateGetEPtsText,
+                                          menuParaPtRateGetSPtsText};
 
-static const char *msg_5[8] = {
-    menuParaPtRateGetStrengthText, menuParaPtRateGetVitalityText, menuParaPtRateGetEatkText, menuParaPtRateGetEdefText, menuParaPtRateGetDexterityText, menuParaPtRateGetEvasionText, agilityText, weightText
-};
+static const char *msg_5[8] = {menuParaPtRateGetStrengthText,
+                               menuParaPtRateGetVitalityText,
+                               menuParaPtRateGetEatkText,
+                               menuParaPtRateGetEdefText,
+                               menuParaPtRateGetDexterityText,
+                               menuParaPtRateGetEvasionText,
+                               agilityText,
+                               weightText};
 
-static char * msg_6[] = {
-    (char *)setLeadCharacterText
-};
+static char *msg_6[] = {(char *)setLeadCharacterText};
 
-static const char *msg_7_0036D938[] = {
-    currentText, totalText
-};
+static const char *msg_7_0036D938[] = {currentText, totalText};
 
 /* The step one improvement adds to each parameter, and the character ids of
  * the party positions and of the reserve list. */
@@ -1277,8 +1261,7 @@ static DoublewordAlignedVector4 TairetuRot;
 
 static DoublewordAlignedVector4 TairetuPos;
 
-static inline int MenuCharCameraViewGet(int state)
-{
+static inline int MenuCharCameraViewGet(int state) {
     int view = 0;
 
     switch (state) {
@@ -1287,9 +1270,7 @@ static inline int MenuCharCameraViewGet(int state)
     case 82:
     case 83:
     case 84:
-    case 85:
-        view = 1;
-        break;
+    case 85: view = 1; break;
     }
     return view;
 }
@@ -1299,14 +1280,12 @@ static inline int MenuCharCameraViewGet(int state)
  * character row (8 halfwords) before the row slot ParaDataBuf addresses, so
  * character chrNo reads row chrNo - 1.
  */
-unsigned short MenuParaPtRateGet(int chrNo, int statIndex)
-{
+unsigned short MenuParaPtRateGet(int chrNo, int statIndex) {
     unsigned short *entry = ParaDataBuf + chrNo * 8 + ParaDataChangeTbl[statIndex] - 8;
     return *entry;
 }
 
-unsigned short MenuParaPtBaseGet(int chrNo, int statIndex)
-{
+unsigned short MenuParaPtBaseGet(int chrNo, int statIndex) {
     unsigned short *table = ParaDataBuf + 56;
     int slot = chrNo * 8 + ParaDataChangeTbl[statIndex];
     return table[slot];
@@ -1317,27 +1296,18 @@ unsigned short MenuParaPtBaseGet(int chrNo, int statIndex)
  * maxHp, maxEp, attack, phyDefense, magAttack, magDefense, hitStat, evadeStat); 0 for
  * any other index.
  */
-unsigned short MenuParaPtNowGet(int chrNo, int statIndex)
-{
+unsigned short MenuParaPtNowGet(int chrNo, int statIndex) {
     CharParaData *org = func_A191C0(chrNo);
 
     switch (statIndex) {
-    case 2:
-        return org->attack;
-    case 3:
-        return org->phyDefense;
-    case 4:
-        return org->magAttack;
-    case 5:
-        return org->magDefense;
-    case 6:
-        return org->hitStat;
-    case 7:
-        return org->evadeStat;
-    case 0:
-        return org->maxHp;
-    case 1:
-        return org->maxEp;
+    case 2: return org->attack;
+    case 3: return org->phyDefense;
+    case 4: return org->magAttack;
+    case 5: return org->magDefense;
+    case 6: return org->hitStat;
+    case 7: return org->evadeStat;
+    case 0: return org->maxHp;
+    case 1: return org->maxEp;
     }
     return 0;
 }
@@ -1347,8 +1317,7 @@ unsigned short MenuParaPtNowGet(int chrNo, int statIndex)
  * party (ids 1..7), rounded down to a multiple of 10 for maxHp and of 2 for
  * maxEp.
  */
-unsigned short MenuParaUpMaxGet(int statIndex)
-{
+unsigned short MenuParaUpMaxGet(int statIndex) {
     unsigned short max = 0;
     int chrNo;
 
@@ -1362,12 +1331,8 @@ unsigned short MenuParaUpMaxGet(int statIndex)
         }
     }
     switch (statIndex) {
-    case 0:
-        max = max / 10 * 10;
-        break;
-    case 1:
-        max = max / 2 * 2;
-        break;
+    case 0: max = max / 10 * 10; break;
+    case 1: max = max / 2 * 2; break;
     }
     return max;
 }
@@ -1377,8 +1342,7 @@ unsigned short MenuParaUpMaxGet(int statIndex)
  * raised first (maxHp in steps of 10, maxEp in steps of 2), then the base and
  * the rate are applied.
  */
-int MenuParaNextPointGet(int chrNo, int statIndex, int count)
-{
+int MenuParaNextPointGet(int chrNo, int statIndex, int count) {
     unsigned short base;
     unsigned short rate;
     unsigned short now;
@@ -1388,15 +1352,9 @@ int MenuParaNextPointGet(int chrNo, int statIndex, int count)
     rate = MenuParaPtRateGet(chrNo, statIndex);
     now = MenuParaPtNowGet(chrNo, statIndex);
     switch (statIndex) {
-    case 0:
-        increment = count * 10;
-        break;
-    case 1:
-        increment = count * 2;
-        break;
-    default:
-        now += count;
-        goto calculateCost;
+    case 0: increment = count * 10; break;
+    case 1: increment = count * 2; break;
+    default: now += count; goto calculateCost;
     }
     now += increment;
 
@@ -1413,31 +1371,18 @@ calculateCost:
  * increment, while maxHp (+10) and maxEp (+2) are clamped back to the
  * party's current MenuParaUpMaxGet ceiling.
  */
-void MenuParaUp(int chrNo, int statIndex)
-{
+void MenuParaUp(int chrNo, int statIndex) {
     CharParaData *org = func_A191C0(chrNo);
     CharPointData *unit = func_A19210(chrNo);
     int next = MenuParaNextPointGet(chrNo, statIndex, 0);
 
     switch (statIndex) {
-    case 2:
-        org->attack++;
-        break;
-    case 3:
-        org->phyDefense++;
-        break;
-    case 4:
-        org->magAttack++;
-        break;
-    case 5:
-        org->magDefense++;
-        break;
-    case 6:
-        org->hitStat++;
-        break;
-    case 7:
-        org->evadeStat++;
-        break;
+    case 2: org->attack++; break;
+    case 3: org->phyDefense++; break;
+    case 4: org->magAttack++; break;
+    case 5: org->magDefense++; break;
+    case 6: org->hitStat++; break;
+    case 7: org->evadeStat++; break;
     case 0:
         org->maxHp += 10;
         if (org->maxHp > MenuParaUpMaxGet(statIndex)) {
@@ -1458,8 +1403,7 @@ void MenuParaUp(int chrNo, int statIndex)
  * Whether the parameter can be raised once more: -2 when it has reached the
  * party maximum, -1 when the character lacks the points, 0 otherwise.
  */
-int MenuParaUpCheck(int chrNo, int statIndex)
-{
+int MenuParaUpCheck(int chrNo, int statIndex) {
     CharPointData *unit;
 
     if (MenuParaPtNowGet(chrNo, statIndex) >= MenuParaUpMaxGet(statIndex)) {
@@ -1482,13 +1426,10 @@ int MenuCharWeaponAttCheck(void) {
  * attacker in the party, 3 otherwise. In most scenario ranges only character 3
  * may lead; 159-160 also allow 1 and 5, and other scenarios skip the check.
  */
-int MenuCharLeaderMask(unsigned short chrNo)
-{
+int MenuCharLeaderMask(unsigned short chrNo) {
     int scenario = MenuScenarioNo;
 
-    if ((unsigned int)(scenario - 1) < 34 ||
-        (unsigned int)(scenario - 46) < 3 ||
-        scenario == 126 ||
+    if ((unsigned int)(scenario - 1) < 34 || (unsigned int)(scenario - 46) < 3 || scenario == 126 ||
         (unsigned int)(scenario - 142) < 3) {
         if (chrNo != 3) {
             return 1;
@@ -1509,8 +1450,7 @@ int MenuCharLeaderMask(unsigned short chrNo)
 }
 
 /* Pixel width of the text as the category tabs draw it. */
-int MenuPasLengthGet(const char *text)
-{
+int MenuPasLengthGet(const char *text) {
     char message[64];
     /* Text: {style 3} */
     char label[3] = "\x19\x03";
@@ -1520,7 +1460,8 @@ int MenuPasLengthGet(const char *text)
     return xglFontGetStringWidth(message);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char accessoryCommandLabel[16] = "/Accessory";
 
 const char unequipCommandLabel[16] = "/Unequip";
@@ -1556,8 +1497,7 @@ const char equipCommandLabel[8] = "/Equip";
  * slides off-screen unless MenuWork.character.state is one of the states that
  * show it, and the tabs of the current category move to their targets.
  */
-void CharPasMain(void)
-{
+void CharPasMain(void) {
     CharPasWork *pas = CharPas;
     int tabLength[12];
     int formTabLength[3];
@@ -1614,10 +1554,8 @@ void CharPasMain(void)
         }
         pas->state = 2;
         /* fallthrough */
-    case 2:
-        break;
-    default:
-        return;
+    case 2: break;
+    default: return;
     }
 
     slideTarget = -0x10;
@@ -1625,14 +1563,16 @@ void CharPasMain(void)
         tabTarget[i] = 0x120;
 
     switch (MenuWork.character.state) {
-    case CHAR_STATE_EQUIP: case CHAR_STATE_EQUIP_RUN: {
+    case CHAR_STATE_EQUIP:
+    case CHAR_STATE_EQUIP_RUN: {
         int curTab = MenuWork.character.menuCursor;
 
         tabTarget[0] = 0x10;
         tabTarget[curTab + 1] = tabLength[0] + 0x10;
         break;
     }
-    case CHAR_STATE_EQUIP_LIST: case CHAR_STATE_EQUIP_LIST_RUN: {
+    case CHAR_STATE_EQUIP_LIST:
+    case CHAR_STATE_EQUIP_LIST_RUN: {
         int curTab = MenuWork.character.menuCursor;
 
         tabTarget[0] = -(tabLength[0] + 0x10);
@@ -1640,7 +1580,8 @@ void CharPasMain(void)
         tabTarget[MenuWork.character.equipKind + 5] = tabLength[curTab + 1] + 0x10;
         break;
     }
-    case CHAR_STATE_BULLET_LIST: case CHAR_STATE_BULLET_LIST_RUN: {
+    case CHAR_STATE_BULLET_LIST:
+    case CHAR_STATE_BULLET_LIST_RUN: {
         int curTab = MenuWork.character.menuCursor;
 
         tabTarget[0] = -(tabLength[0] + 0x10);
@@ -1648,23 +1589,39 @@ void CharPasMain(void)
         tabTarget[7] = tabLength[curTab + 1] + 0x10;
         break;
     }
-    case CHAR_STATE_STATUS: case CHAR_STATE_STATUS_RUN: case CHAR_STATE_COMMAND: case CHAR_STATE_COMMAND_RUN:
-    case CHAR_STATE_PARA: case CHAR_STATE_PARA_RUN: case CHAR_STATE_PARA_AMOUNT: case CHAR_STATE_PARA_AMOUNT_RUN:
-    case CHAR_STATE_PARA_CONFIRM: case CHAR_STATE_PARA_CONFIRM_RUN: case CHAR_STATE_PARA_DONE: case CHAR_STATE_PARA_DENIED:
-    case CHAR_STATE_FORMATION: case CHAR_STATE_FORMATION_RUN: case CHAR_STATE_FORMATION_MENU: case CHAR_STATE_FORMATION_MENU_RUN:
-        tabTarget[0] = 0x10;
-        break;
-    case CHAR_STATE_FORMATION_MOVE: case CHAR_STATE_FORMATION_MOVE_RUN: case CHAR_STATE_FORMATION_EXCHANGE: case CHAR_STATE_FORMATION_EXCHANGE_RUN: case CHAR_STATE_FORMATION_PLACE: case CHAR_STATE_FORMATION_DONE:
+    case CHAR_STATE_STATUS:
+    case CHAR_STATE_STATUS_RUN:
+    case CHAR_STATE_COMMAND:
+    case CHAR_STATE_COMMAND_RUN:
+    case CHAR_STATE_PARA:
+    case CHAR_STATE_PARA_RUN:
+    case CHAR_STATE_PARA_AMOUNT:
+    case CHAR_STATE_PARA_AMOUNT_RUN:
+    case CHAR_STATE_PARA_CONFIRM:
+    case CHAR_STATE_PARA_CONFIRM_RUN:
+    case CHAR_STATE_PARA_DONE:
+    case CHAR_STATE_PARA_DENIED:
+    case CHAR_STATE_FORMATION:
+    case CHAR_STATE_FORMATION_RUN:
+    case CHAR_STATE_FORMATION_MENU:
+    case CHAR_STATE_FORMATION_MENU_RUN: tabTarget[0] = 0x10; break;
+    case CHAR_STATE_FORMATION_MOVE:
+    case CHAR_STATE_FORMATION_MOVE_RUN:
+    case CHAR_STATE_FORMATION_EXCHANGE:
+    case CHAR_STATE_FORMATION_EXCHANGE_RUN:
+    case CHAR_STATE_FORMATION_PLACE:
+    case CHAR_STATE_FORMATION_DONE:
         tabTarget[0] = 0x10;
         tabTarget[1] = formTabLength[0] + 0x10;
         break;
-    case CHAR_STATE_RESERVE: case CHAR_STATE_RESERVE_RUN: case CHAR_STATE_RESERVE_MODEL: case CHAR_STATE_RESERVE_MODEL_RUN:
+    case CHAR_STATE_RESERVE:
+    case CHAR_STATE_RESERVE_RUN:
+    case CHAR_STATE_RESERVE_MODEL:
+    case CHAR_STATE_RESERVE_MODEL_RUN:
         tabTarget[0] = 0x10;
         tabTarget[2] = formTabLength[0] + 0x10;
         break;
-    default:
-        slideTarget = -0x120;
-        break;
+    default: slideTarget = -0x120; break;
     }
 
     MoveSlide(&pas->window.x, &slideTarget, 3.0f);
@@ -1674,13 +1631,13 @@ void CharPasMain(void)
     pas->box.kind = pas->kind;
     pas->box.width = pas->window.width - 6;
     pas->box.height = pas->window.height - 6;
-    endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&pas->box);
+    endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &pas->box);
     for (i = 0; i < pas->tabCount; i++) {
         MoveSlide(&pas->messages[i].x, &tabTarget[i], 5.0f);
         if (pas->messages[i].x < 0x100)
             eMessageMain(&pas->messages[i]);
     }
-    endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET,0);
+    endPrintExtFunc(pas->kind, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
 }
 
 /*
@@ -1689,8 +1646,7 @@ void CharPasMain(void)
  * signed), plus the weapon attack or defense word from calcTotalParaMenu. 0 for
  * no character and for any parameter outside the eight the window lists.
  */
-int MenuCharEquipCalcPointGet(int chrNo)
-{
+int MenuCharEquipCalcPointGet(int chrNo) {
     CharParaData *org;
     CharParaData *total;
     int attack[3];
@@ -1703,41 +1659,41 @@ int MenuCharEquipCalcPointGet(int chrNo)
     org = func_A191C0(chrNo);
     total = func_00A11108(chrNo, attack, defense);
     switch (MenuWork.character.paraIndex) {
-        case 0:
-            points = total->maxHp;
-            points -= org->maxHp;
-            break;
-        case 1:
-            points = total->maxEp;
-            points -= org->maxEp;
-            break;
-        case 2:
-            points = total->attack;
-            points -= org->attack;
-            points += attack[setSlotTbl[MenuWork.character.chrNo - 1]];
-            break;
-        case 3:
-            points = total->phyDefense;
-            points -= org->phyDefense;
-            points += defense[0];
-            break;
-        case 4:
-            points = total->magAttack;
-            points -= org->magAttack;
-            break;
-        case 5:
-            points = total->magDefense;
-            points -= org->magDefense;
-            points += defense[1];
-            break;
-        case 6:
-            points = total->hitStat;
-            points -= org->hitStat;
-            break;
-        case 7:
-            points = total->evadeStat;
-            points -= org->evadeStat;
-            break;
+    case 0:
+        points = total->maxHp;
+        points -= org->maxHp;
+        break;
+    case 1:
+        points = total->maxEp;
+        points -= org->maxEp;
+        break;
+    case 2:
+        points = total->attack;
+        points -= org->attack;
+        points += attack[setSlotTbl[MenuWork.character.chrNo - 1]];
+        break;
+    case 3:
+        points = total->phyDefense;
+        points -= org->phyDefense;
+        points += defense[0];
+        break;
+    case 4:
+        points = total->magAttack;
+        points -= org->magAttack;
+        break;
+    case 5:
+        points = total->magDefense;
+        points -= org->magDefense;
+        points += defense[1];
+        break;
+    case 6:
+        points = total->hitStat;
+        points -= org->hitStat;
+        break;
+    case 7:
+        points = total->evadeStat;
+        points -= org->evadeStat;
+        break;
     }
     return points;
 }
@@ -1747,40 +1703,22 @@ int MenuCharEquipCalcPointGet(int chrNo)
  * builds the info window, and every frame then writes the help text for the
  * current MenuWork.character.state into its message buffer.
  */
-void CharInfoMain(void)
-{
-    char *menuHelp[3] = {
-        "Equip weapons and accessories.",
-        "Unequip accessories.",
-        "Use T.Pts to improve character stats."
-    };
-    char *equipHelp[4] = {
-        "/",
-        "Empty slot. A weapon can be equipped.",
-        "Empty slot. An accessory can be equipped.",
-        "Accessory"
-    };
-    char *charHelp[2] = {
-        "Please select a character.",
-        " can't be chosen."
-    };
-    char *partyHelp[3] = {
-        "Change the battle formation of the combatant.",
-        "Replace the combatant with reserves.",
-        "Cancel."
-    };
-    char *formationHelp[6] = {
-        /* Text: Select a new location for your character and press \x1E\x01. */
-        "Select a new location for your character and press \x1E\x01.",
-        "Change places with ",
-        /* Text: Select a character to replace and press \x1E\x01. */
-        "Select a character to replace and press \x1E\x01.",
-        "Move ",
-        /* Text: ?\nPress \x1E\x01 to accept. */
-        "?\nPress \x1E\x01 to accept.",
-        /* Text:  here?\nPress \x1E\x01 to accept. */
-        " here?\nPress \x1E\x01 to accept."
-    };
+void CharInfoMain(void) {
+    char *menuHelp[3] = {"Equip weapons and accessories.", "Unequip accessories.",
+                         "Use T.Pts to improve character stats."};
+    char *equipHelp[4] = {"/", "Empty slot. A weapon can be equipped.", "Empty slot. An accessory can be equipped.",
+                          "Accessory"};
+    char *charHelp[2] = {"Please select a character.", " can't be chosen."};
+    char *partyHelp[3] = {"Change the battle formation of the combatant.", "Replace the combatant with reserves.",
+                          "Cancel."};
+    char *formationHelp[6] = {/* Text: Select a new location for your character and press \x1E\x01. */
+                              "Select a new location for your character and press \x1E\x01.", "Change places with ",
+                              /* Text: Select a character to replace and press \x1E\x01. */
+                              "Select a character to replace and press \x1E\x01.", "Move ",
+                              /* Text: ?\nPress \x1E\x01 to accept. */
+                              "?\nPress \x1E\x01 to accept.",
+                              /* Text:  here?\nPress \x1E\x01 to accept. */
+                              " here?\nPress \x1E\x01 to accept."};
     /*
      * The confirmation of a reserve swap names two characters, and the table
      * keeps the pieces that go around those names twice: entry 0 what precedes
@@ -1788,35 +1726,21 @@ void CharInfoMain(void)
      * because a name that already ends in a period needs none of its own.
      */
     struct ReserveHelp {
-        char *firstName;            /* the piece printed with the first name */
-        char *secondName;           /* the piece printed with the second name */
-        char *accept;               /* the line that asks for the button */
-    } reserveHelp[2] = {
-        /* Text: .\nPress \x1E\x01 to accept. */
-        { "Remove ", "and replace with ", ".\nPress \x1E\x01 to accept." },
-        /* Text: \nPress \x1E\x01 to accept. */
-        { " ",       ".",                 "\nPress \x1E\x01 to accept." }
-    };
-    char *improveHelp[10] = {
-        "Improve ",
-        "Please specify points. \n",
-        "The maximum for ",
-        " is ",
-        " will be increased from ",
-        " to ",
-        "",
-        /* Text:  has been increased. \x1F */
-        " has been increased. \x1F",
-        "You do not have enough T.Pts for further improvements.",
-        "This is the maximum for "
-    };
-    char *leaderHelp[5] = {
-        "Select a character.",
-        "A new on-screen character has been chosen.",
-        "Reserves cannot be chosen as on-screen characters.",
-        "This is the current on-screen character.",
-        " is not available as an on-screen character."
-    };
+        char *firstName;  /* the piece printed with the first name */
+        char *secondName; /* the piece printed with the second name */
+        char *accept;     /* the line that asks for the button */
+    } reserveHelp[2] = {  /* Text: .\nPress \x1E\x01 to accept. */
+                        {"Remove ", "and replace with ", ".\nPress \x1E\x01 to accept."},
+                        /* Text: \nPress \x1E\x01 to accept. */
+                        {" ", ".", "\nPress \x1E\x01 to accept."}};
+    char *improveHelp[10] = {"Improve ", "Please specify points. \n", "The maximum for ", " is ",
+                             " will be increased from ", " to ", "",
+                             /* Text:  has been increased. \x1F */
+                             " has been increased. \x1F", "You do not have enough T.Pts for further improvements.",
+                             "This is the maximum for "};
+    char *leaderHelp[5] = {"Select a character.", "A new on-screen character has been chosen.",
+                           "Reserves cannot be chosen as on-screen characters.",
+                           "This is the current on-screen character.", " is not available as an on-screen character."};
     CharInfoWork *work = CharInfo;
     int totals[3];
     short slideTarget;
@@ -1857,19 +1781,13 @@ void CharInfoMain(void)
                 eMessageCpy(work->message, leaderHelp[0]);
                 if (PadData.repeatFirst & PAD_SQUARE) {
                     switch (MenuWork.character.leaderLocked) {
-                    case 0:
-                        eMessageCpy(work->message, leaderHelp[1]);
-                        break;
+                    case 0: eMessageCpy(work->message, leaderHelp[1]); break;
                     case 1:
                         eMessageCpy(work->message, MenuCharNameGet(MenuWork.character.chrNo));
                         eMessageCat(leaderHelp[4]);
                         break;
-                    case 2:
-                        eMessageCpy(work->message, leaderHelp[2]);
-                        break;
-                    case 3:
-                        eMessageCpy(work->message, leaderHelp[3]);
-                        break;
+                    case 2: eMessageCpy(work->message, leaderHelp[2]); break;
+                    case 3: eMessageCpy(work->message, leaderHelp[3]); break;
                     }
                     work->reasonShown = 1;
                 }
@@ -1878,9 +1796,7 @@ void CharInfoMain(void)
             }
             break;
         case CHAR_STATE_COMMAND:
-        case CHAR_STATE_COMMAND_RUN:
-            eMessageCpy(work->message, menuHelp[MenuWork.character.menuCursor]);
-            break;
+        case CHAR_STATE_COMMAND_RUN: eMessageCpy(work->message, menuHelp[MenuWork.character.menuCursor]); break;
         case CHAR_STATE_EQUIP:
         case CHAR_STATE_EQUIP_RUN:
             if (MenuWork.character.equipKind == 0) {
@@ -1889,12 +1805,9 @@ void CharInfoMain(void)
 
                 if (weapon != 0) {
                     if (MenuWork.character.equipSlot == 0) {
-                        eMessageCpy(work->message,
-                                    MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weapon)->auxiliary);
+                        eMessageCpy(work->message, MenuTextGet(MENU_TEXT_WEAPON + (unsigned short)weapon)->auxiliary);
                     } else {
-                        eMessageCpy(work->message,
-                                    MenuTextGet(MENU_TEXT_BULLET
-                                                + para->bullet[slot])->auxiliary);
+                        eMessageCpy(work->message, MenuTextGet(MENU_TEXT_BULLET + para->bullet[slot])->auxiliary);
                     }
                 } else {
                     eMessageCpy(work->message, equipHelp[1]);
@@ -1903,8 +1816,7 @@ void CharInfoMain(void)
                 short accessory = para->accessory[MenuWork.character.equipSlot];
 
                 if (accessory != 0) {
-                    eMessageCpy(work->message,
-                                MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)accessory)->auxiliary);
+                    eMessageCpy(work->message, MenuTextGet(MENU_TEXT_ACCESSORY + (unsigned short)accessory)->auxiliary);
                 } else {
                     eMessageCpy(work->message, equipHelp[2]);
                 }
@@ -1915,8 +1827,7 @@ void CharInfoMain(void)
         case CHAR_STATE_BULLET_LIST:
         case CHAR_STATE_BULLET_LIST_RUN:
             if (MenuWork.character.listSelect >= 0) {
-                eMessageCpy(work->message,
-                            MenuTextGet(MenuSortGet(0, MenuWork.character.listSelect))->auxiliary);
+                eMessageCpy(work->message, MenuTextGet(MenuSortGet(0, MenuWork.character.listSelect))->auxiliary);
             } else {
                 eMessageCpy(work->message, "");
             }
@@ -1932,34 +1843,30 @@ void CharInfoMain(void)
             }
             break;
         case CHAR_STATE_PARA_AMOUNT:
-        case CHAR_STATE_PARA_AMOUNT_RUN:
-            {
-                int max = MenuCharEquipCalcPointGet(MenuWork.character.chrNo)
-                          + MenuParaUpMaxGet(MenuWork.character.paraIndex);
+        case CHAR_STATE_PARA_AMOUNT_RUN: {
+            int max =
+                MenuCharEquipCalcPointGet(MenuWork.character.chrNo) + MenuParaUpMaxGet(MenuWork.character.paraIndex);
 
-                eMessageCpy(work->message, improveHelp[1]);
-                eMessageCat(improveHelp[2]);
-                eMessageCat(MenuParaNameGet(MenuWork.character.listSelect));
-                eMessageCat(improveHelp[3]);
-                eMessageCat(MenuNumberTextGet(max, -1, 0));
-                eMessageCat(".");
-            }
-            break;
+            eMessageCpy(work->message, improveHelp[1]);
+            eMessageCat(improveHelp[2]);
+            eMessageCat(MenuParaNameGet(MenuWork.character.listSelect));
+            eMessageCat(improveHelp[3]);
+            eMessageCat(MenuNumberTextGet(max, -1, 0));
+            eMessageCat(".");
+        } break;
         case CHAR_STATE_PARA_CONFIRM:
-        case CHAR_STATE_PARA_CONFIRM_RUN:
-            {
-                int now = MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex)
-                          + MenuCharEquipCalcPointGet(MenuWork.character.chrNo);
-                int next = now + UpPara[MenuWork.character.paraIndex];
+        case CHAR_STATE_PARA_CONFIRM_RUN: {
+            int now = MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex) +
+                      MenuCharEquipCalcPointGet(MenuWork.character.chrNo);
+            int next = now + UpPara[MenuWork.character.paraIndex];
 
-                eMessageCpy(work->message, MenuParaNameGet(MenuWork.character.paraIndex));
-                eMessageCat(improveHelp[4]);
-                eMessageCat(MenuNumberTextGet(now, -1, 0));
-                eMessageCat(improveHelp[5]);
-                eMessageCat(MenuNumberTextGet(next, -1, 0));
-                eMessageCat(".");
-            }
-            break;
+            eMessageCpy(work->message, MenuParaNameGet(MenuWork.character.paraIndex));
+            eMessageCat(improveHelp[4]);
+            eMessageCat(MenuNumberTextGet(now, -1, 0));
+            eMessageCat(improveHelp[5]);
+            eMessageCat(MenuNumberTextGet(next, -1, 0));
+            eMessageCat(".");
+        } break;
         case CHAR_STATE_PARA_DONE:
             eMessageCpy(work->message, MenuParaNameGet(MenuWork.character.listSelect));
             eMessageCat(improveHelp[7]);
@@ -1977,17 +1884,13 @@ void CharInfoMain(void)
             eMessageCpy(work->message, charHelp[0]);
             WindowDXFlagChange(&work->window, 1);
             break;
-        case CHAR_STATE_FORMATION_RUN:
-            break;
+        case CHAR_STATE_FORMATION_RUN: break;
         case CHAR_STATE_FORMATION_MENU:
         case CHAR_STATE_FORMATION_MENU_RUN:
             eMessageCpy(work->message, partyHelp[MenuWork.character.commandCursor]);
             break;
-        case CHAR_STATE_FORMATION_MOVE:
-            eMessageCpy(work->message, formationHelp[0]);
-            break;
-        case CHAR_STATE_FORMATION_MOVE_RUN:
-            break;
+        case CHAR_STATE_FORMATION_MOVE: eMessageCpy(work->message, formationHelp[0]); break;
+        case CHAR_STATE_FORMATION_MOVE_RUN: break;
         case CHAR_STATE_FORMATION_EXCHANGE:
         case CHAR_STATE_FORMATION_EXCHANGE_RUN:
             eMessageCpy(work->message, formationHelp[1]);
@@ -1999,47 +1902,39 @@ void CharInfoMain(void)
             eMessageCat(MenuCharNameGet(MenuWork.character.chrNo));
             eMessageCat(formationHelp[5]);
             break;
-        case CHAR_STATE_FORMATION_DONE:
-            break;
-        case CHAR_STATE_RESERVE_PICK:
-            eMessageCpy(work->message, formationHelp[2]);
-            break;
-        case CHAR_STATE_RESERVE_PICK_RUN:
-            break;
+        case CHAR_STATE_FORMATION_DONE: break;
+        case CHAR_STATE_RESERVE_PICK: eMessageCpy(work->message, formationHelp[2]); break;
+        case CHAR_STATE_RESERVE_PICK_RUN: break;
         case CHAR_STATE_RESERVE:
-        case CHAR_STATE_RESERVE_RUN:
-            {
-                int partyText = MENU_TEXT_CHARACTER + MenuCharParty[MenuWork.character.partyCursor];
-                int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[MenuWork.character.reserveCursor];
+        case CHAR_STATE_RESERVE_RUN: {
+            int partyText = MENU_TEXT_CHARACTER + MenuCharParty[MenuWork.character.partyCursor];
+            int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[MenuWork.character.reserveCursor];
 
-                eMessageCpy(work->message, reserveHelp[0].firstName);
-                eMessageCat(MenuTextGet(partyText)->name);
-                eMessageCat(reserveHelp[1].firstName);
-                eMessageCat(reserveHelp[0].secondName);
-                eMessageCat(MenuTextGet(reserveText)->name);
-                if (strcmp(MenuTextGet(reserveText)->name, "Jr.") != 0) {
-                    eMessageCat(reserveHelp[0].accept);
-                } else {
-                    eMessageCat(reserveHelp[1].accept);
-                }
+            eMessageCpy(work->message, reserveHelp[0].firstName);
+            eMessageCat(MenuTextGet(partyText)->name);
+            eMessageCat(reserveHelp[1].firstName);
+            eMessageCat(reserveHelp[0].secondName);
+            eMessageCat(MenuTextGet(reserveText)->name);
+            if (strcmp(MenuTextGet(reserveText)->name, "Jr.") != 0) {
+                eMessageCat(reserveHelp[0].accept);
+            } else {
+                eMessageCat(reserveHelp[1].accept);
             }
-            break;
+        } break;
         case CHAR_STATE_RESERVE_MODEL:
-        case CHAR_STATE_RESERVE_MODEL_RUN:
-            {
-                int partyText = MENU_TEXT_CHARACTER + MenuCharParty[MenuWork.character.partyCursor];
-                int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[MenuWork.character.reserveCursor];
+        case CHAR_STATE_RESERVE_MODEL_RUN: {
+            int partyText = MENU_TEXT_CHARACTER + MenuCharParty[MenuWork.character.partyCursor];
+            int reserveText = MENU_TEXT_CHARACTER + MenuCharPartyReser[MenuWork.character.reserveCursor];
 
-                eMessageCpy(work->message, reserveHelp[0].firstName);
-                eMessageCat(MenuTextGet(reserveText)->name);
-                eMessageCat(reserveHelp[1].firstName);
-                eMessageCat(reserveHelp[0].secondName);
-                eMessageCat(MenuTextGet(partyText)->name);
-                if (strcmp(MenuTextGet(partyText)->name, "Jr.") != 0) {
-                    eMessageCat(reserveHelp[1].secondName);
-                }
+            eMessageCpy(work->message, reserveHelp[0].firstName);
+            eMessageCat(MenuTextGet(reserveText)->name);
+            eMessageCat(reserveHelp[1].firstName);
+            eMessageCat(reserveHelp[0].secondName);
+            eMessageCat(MenuTextGet(partyText)->name);
+            if (strcmp(MenuTextGet(partyText)->name, "Jr.") != 0) {
+                eMessageCat(reserveHelp[1].secondName);
             }
-            break;
+        } break;
         default:
             slideTarget = 512;
             eMessageCpy(work->message, "");
@@ -2052,7 +1947,8 @@ void CharInfoMain(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const CharCategoryIconIdTable charCategoryIconTable = {{0x0109, 0x010A, 0x0304, 0x0305, 0x0306}};
 
 const char drawSetCancelText[16] = "Draw\nSet\nCancel";
@@ -2069,8 +1965,7 @@ const char confirmPromptText[24] = " Is this okay\?";
  * sprites and resets the counters; state 2 advances the pulse and flash and
  * places the icons every frame.
  */
-void CharCategoryMain(void)
-{
+void CharCategoryMain(void) {
     CharCategoryWork *work = CharCategory;
     int i;
 
@@ -2205,8 +2100,7 @@ void CharCategoryMain(void)
         }
         break;
     }
-    default:
-        return;
+    default: return;
     }
 }
 
@@ -2214,8 +2108,7 @@ void CharCategoryMain(void)
  * Runs the character menu's command windows: state 0 builds them, and state 2
  * slides each one to the position the current menu state asks for.
  */
-static void CharMenuMain(void)
-{
+static void CharMenuMain(void) {
     CharMenuWork *work = CharMenu;
     short target[3];
     int i;
@@ -2268,19 +2161,17 @@ static void CharMenuMain(void)
         target[0] = target[1] = target[2] = 528;
         switch (MenuWork.character.state) {
         case 32:
-        case 33:
-            {
-                char *row = msg00_2_0036D8E8[0] + 1;
+        case 33: {
+            char *row = msg00_2_0036D8E8[0] + 1;
 
-                target[0] = 264;
-                work->list[0].cursor = MenuWork.character.menuCursor;
-                if (MenuMainCharCheck(MenuWork.character.chrNo) != 0) {
-                    row[0] = row[1] = row[2] = CHAR_MENU_ROW_ON;
-                } else {
-                    row[0] = row[1] = row[2] = CHAR_MENU_ROW_OFF;
-                }
+            target[0] = 264;
+            work->list[0].cursor = MenuWork.character.menuCursor;
+            if (MenuMainCharCheck(MenuWork.character.chrNo) != 0) {
+                row[0] = row[1] = row[2] = CHAR_MENU_ROW_ON;
+            } else {
+                row[0] = row[1] = row[2] = CHAR_MENU_ROW_OFF;
             }
-            break;
+        } break;
         case 132:
         case 133:
             target[2] = 330;
@@ -2295,9 +2186,7 @@ static void CharMenuMain(void)
         case 179:
         case 180:
         case 181:
-        case 191:
-            work->subState = 16;
-            break;
+        case 191: work->subState = 16; break;
         }
         for (i = 0; i < work->windowCount; i++) {
             MoveSlide(&work->window[i].x, &target[i], 3.0f);
@@ -2312,8 +2201,7 @@ static void CharMenuMain(void)
  * them, and SLIDE moves them in or out and shows the points of the character
  * MenuWork.character.chrNo.
  */
-void CharExMain(void)
-{
+void CharExMain(void) {
     CharExWork *ex = CharEx;
     short slide[3];
     int i;
@@ -2344,9 +2232,7 @@ void CharExMain(void)
         case CHAR_STATE_PARA:
         case CHAR_STATE_PARA_RUN:
         case CHAR_STATE_PARA_DONE:
-        case CHAR_STATE_PARA_DENIED:
-            slide[0] = slide[1] = slide[2] = CHAR_EX_X_IN;
-            break;
+        case CHAR_STATE_PARA_DENIED: slide[0] = slide[1] = slide[2] = CHAR_EX_X_IN; break;
         }
         for (i = 0; i < 3; i++) {
             CharPointData *unit;
@@ -2362,15 +2248,9 @@ void CharExMain(void)
             ex->number[i].digits = 4;
             ex->number[i].format = 0;
             switch (i) {
-            case 0:
-                ex->number[0].value = unit->points;
-                break;
-            case 1:
-                ex->number[1].value = unit->etherPoints;
-                break;
-            case 2:
-                ex->number[2].value = unit->skillPoints;
-                break;
+            case 0: ex->number[0].value = unit->points; break;
+            case 1: ex->number[1].value = unit->etherPoints; break;
+            case 2: ex->number[2].value = unit->skillPoints; break;
             }
             eNumberMain(&ex->number[i]);
         }
@@ -2383,8 +2263,7 @@ void CharExMain(void)
  * on the two pages that show the hints and steps a pressed side's offset back
  * to zero.
  */
-void CharL1R1Main(void)
-{
+void CharL1R1Main(void) {
     CharL1R1Work *self = CharL1R1;
     signed char *slideOffset;
     int i;
@@ -2408,11 +2287,8 @@ void CharL1R1Main(void)
         self->state = i;
         break;
     }
-    case 2:
-        slideOffset = self->slideOffset;
-        break;
-    default:
-        return;
+    case 2: slideOffset = self->slideOffset; break;
+    default: return;
     }
 
     {
@@ -2459,8 +2335,7 @@ void CharL1R1Main(void)
  * current menu state (party list, parameter or equipment columns, reserve swap)
  * and draws them.
  */
-void CharStatusMain(void)
-{
+void CharStatusMain(void) {
     CharStatusBlock *block = CharStatus;
     CharStatusWork *status = &block->work;
     short targetX[8];
@@ -2584,8 +2459,7 @@ void CharStatusMain(void)
                 targetOffset[3 + i] = 0;
             }
         }
-        status->panel[MenuWork.character.partyCursor].hpMark =
-            status->panel[MenuWork.character.partyCursor].epMark = 0;
+        status->panel[MenuWork.character.partyCursor].hpMark = status->panel[MenuWork.character.partyCursor].epMark = 0;
         switch (MenuWork.character.state) {
         case CHAR_STATE_STATUS:
             status->cursorOn = 1;
@@ -2635,12 +2509,8 @@ void CharStatusMain(void)
                 }
             }
             switch (MenuWork.character.paraIndex) {
-            case 0:
-                status->panel[MenuWork.character.partyCursor].hpMark = mark;
-                break;
-            case 1:
-                status->panel[MenuWork.character.partyCursor].epMark = mark;
-                break;
+            case 0: status->panel[MenuWork.character.partyCursor].hpMark = mark; break;
+            case 1: status->panel[MenuWork.character.partyCursor].epMark = mark; break;
             }
         }
             /* fall through */
@@ -2794,8 +2664,8 @@ void CharStatusMain(void)
                 }
                 if (open != 0) {
                     status->cursor[0].x = status->window[MenuWork.character.partyCursor].x + 3;
-                    status->cursor[0].y = status->window[MenuWork.character.partyCursor].y
-                                        + status->window[MenuWork.character.partyCursor].height / 2 - 4;
+                    status->cursor[0].y = status->window[MenuWork.character.partyCursor].y +
+                                          status->window[MenuWork.character.partyCursor].height / 2 - 4;
                     status->cursor[0].work = CHAR_STATUS_CURSOR_WORK;
                     eCursolMain(&status->cursor[0]);
                 }
@@ -2810,13 +2680,13 @@ void CharStatusMain(void)
                 WindowDXMain(&status->window[3 + i]);
             }
             status->cursor[0].x = status->window[MenuWork.character.partyCursor].x + 3;
-            status->cursor[0].y = status->window[MenuWork.character.partyCursor].y
-                                + status->window[MenuWork.character.partyCursor].height / 2 - 4;
+            status->cursor[0].y = status->window[MenuWork.character.partyCursor].y +
+                                  status->window[MenuWork.character.partyCursor].height / 2 - 4;
             eCursolMain(&status->cursor[0]);
             if (MenuWork.character.partyMode == 1 && MenuWork.character.reserveCount != 0) {
                 status->cursor[1].x = status->window[3 + MenuWork.character.reserveCursor].x + 3;
-                status->cursor[1].y = status->window[3 + MenuWork.character.reserveCursor].y
-                                    + status->window[3 + MenuWork.character.reserveCursor].height / 2 - 4;
+                status->cursor[1].y = status->window[3 + MenuWork.character.reserveCursor].y +
+                                      status->window[3 + MenuWork.character.reserveCursor].height / 2 - 4;
                 eCursolMain(&status->cursor[1]);
             }
         }
@@ -2829,210 +2699,191 @@ void CharStatusMain(void)
  * for the parameter screens, then shows each stat's current and recalculated
  * value.
  */
-void CharParameterMain(void)
-{
+void CharParameterMain(void) {
     CharParameterWork *work = CharParameter;
     int i;
 
     switch (work->state) {
-    case 0:
-        {
-            ParaDigitCounts digits;
-            int corner;
+    case 0: {
+        ParaDigitCounts digits;
+        int corner;
 
-            work->color = 0x00FFFFF0;
-            WindowDXSet(&work->window);
-            work->window.x = PARA_WINDOW_HIDDEN;
-            work->window.style = work->color;
-            work->window.y = 313;
-            work->window.width = 480;
-            work->window.height = 64;
-            work->window.state = 1;
-            WindowDXMain(&work->window);
-            work->window.state = 3;
-            digits = paraDigitCountTable[0];
-            for (i = 0; i < 8; i++) {
-                eNumberSet(&work->number[i], 0);
-                work->number[i].work = work->color + 2;
-                work->number[i].format = 5;
-                work->number[i].digits = digits.count[i];
-            }
-            for (i = 0; i < 8; i++) {
-                eTagFontSet(&work->tag[i], msg_5[i]);
-                work->tag[i].work = work->color + 2;
-                work->tag[i].color[0] = 112;
-            }
-            work->ribbonShown = 0;
-            eRibbonSet(&work->ribbon, 0);
-            for (corner = 0; corner < 6; corner++) {
-                ERibbonPoint *point = &work->ribbon.points[corner];
-
-                switch (corner) {
-                case 0:
-                case 1:
-                case 2:
-                case 3:
-                    point->red = 32;
-                    point->green = 52;
-                    point->blue = 52;
-                    break;
-                case 4:
-                case 5:
-                    point->blue = 0;
-                    point->green = 0;
-                    point->red = 0;
-                    break;
-                }
-                if (corner == 2 || corner == 3) {
-                    point->alpha = 32;
-                } else {
-                    point->alpha = 0;
-                }
-            }
-            work->mask = 1;
-            work->selectNo = -1;
-            work->state = 2;
+        work->color = 0x00FFFFF0;
+        WindowDXSet(&work->window);
+        work->window.x = PARA_WINDOW_HIDDEN;
+        work->window.style = work->color;
+        work->window.y = 313;
+        work->window.width = 480;
+        work->window.height = 64;
+        work->window.state = 1;
+        WindowDXMain(&work->window);
+        work->window.state = 3;
+        digits = paraDigitCountTable[0];
+        for (i = 0; i < 8; i++) {
+            eNumberSet(&work->number[i], 0);
+            work->number[i].work = work->color + 2;
+            work->number[i].format = 5;
+            work->number[i].digits = digits.count[i];
         }
+        for (i = 0; i < 8; i++) {
+            eTagFontSet(&work->tag[i], msg_5[i]);
+            work->tag[i].work = work->color + 2;
+            work->tag[i].color[0] = 112;
+        }
+        work->ribbonShown = 0;
+        eRibbonSet(&work->ribbon, 0);
+        for (corner = 0; corner < 6; corner++) {
+            ERibbonPoint *point = &work->ribbon.points[corner];
+
+            switch (corner) {
+            case 0:
+            case 1:
+            case 2:
+            case 3:
+                point->red = 32;
+                point->green = 52;
+                point->blue = 52;
+                break;
+            case 4:
+            case 5:
+                point->blue = 0;
+                point->green = 0;
+                point->red = 0;
+                break;
+            }
+            if (corner == 2 || corner == 3) {
+                point->alpha = 32;
+            } else {
+                point->alpha = 0;
+            }
+        }
+        work->mask = 1;
+        work->selectNo = -1;
+        work->state = 2;
+    }
         /* fallthrough */
 
-    case 2:
-        {
-            short targetX;
+    case 2: {
+        short targetX;
 
-            targetX = PARA_WINDOW_HIDDEN;
-            switch (MenuWork.character.state) {
-            case 82:
+        targetX = PARA_WINDOW_HIDDEN;
+        switch (MenuWork.character.state) {
+        case 82:
+            work->mask = 7;
+            /* fallthrough */
+        case 83:
+            if (CharWinSP[0]->state == 3) {
+                work->mask = 15;
+            } else {
                 work->mask = 7;
-                /* fallthrough */
-            case 83:
-                if (CharWinSP[0]->state == 3) {
-                    work->mask = 15;
-                } else {
-                    work->mask = 7;
-                }
-                targetX = PARA_WINDOW_SHOWN;
-                break;
-            case 32:
-                work->mask = 7;
-                /* fallthrough */
-            case 33:
-                targetX = PARA_WINDOW_SHOWN;
-                break;
-            case 64:
-            case 65:
-            case 84:
-            case 85:
-            case 128:
-            case 129:
-            case 130:
-            case 131:
-            case 132:
-            case 133:
-            case 134:
-            case 135:
-                targetX = PARA_WINDOW_SHOWN;
-                break;
             }
-            switch (MenuWork.character.state) {
-            case 130:
-            case 131:
-                if (MenuWork.character.paraIndex >= 2) {
-                    work->ribbonShown = 1;
-                } else {
-                    work->ribbonShown = 0;
-                }
-                break;
-            default:
+            targetX = PARA_WINDOW_SHOWN;
+            break;
+        case 32:
+            work->mask = 7;
+            /* fallthrough */
+        case 33: targetX = PARA_WINDOW_SHOWN; break;
+        case 64:
+        case 65:
+        case 84:
+        case 85:
+        case 128:
+        case 129:
+        case 130:
+        case 131:
+        case 132:
+        case 133:
+        case 134:
+        case 135: targetX = PARA_WINDOW_SHOWN; break;
+        }
+        switch (MenuWork.character.state) {
+        case 130:
+        case 131:
+            if (MenuWork.character.paraIndex >= 2) {
+                work->ribbonShown = 1;
+            } else {
                 work->ribbonShown = 0;
-                break;
             }
-            MoveSlide(&work->window.x, &targetX, 3.0f);
-            WindowDXMain(&work->window);
-            if (work->ribbonShown == 1) {
-                const int rows = 3;
-                ERibbonMainData *ribbon;
+            break;
+        default: work->ribbonShown = 0; break;
+        }
+        MoveSlide(&work->window.x, &targetX, 3.0f);
+        WindowDXMain(&work->window);
+        if (work->ribbonShown == 1) {
+            const int rows = 3;
+            ERibbonMainData *ribbon;
 
-                work->ribbon.x = (MenuWork.character.paraIndex - 2) / rows * 160 -
-                                 (rows - (MenuWork.character.paraIndex - 2) / 4) * 11 + 104;
-                work->ribbon.y = (MenuWork.character.paraIndex - 2) % rows * 20 + 316;
-                work->ribbon.width = (rows - (MenuWork.character.paraIndex - 2) / 4) * 22 + 23;
-                work->ribbon.height = 16;
-                work->ribbon.work = work->color;
-                ribbon = &work->ribbon;
-                for (i = 5; i >= 0; i--) {
-                    eRibbonMain(ribbon);
-                }
-            }
-            if (work->window.state == 3) {
-                const int rows = 3;
-
-                for (i = 0; i < 7; i++) {
-                    work->tag[i].x = work->window.x + i / rows * 160 + 48;
-                    work->tag[i].y = work->window.y + i % rows * 20 + 3;
-                    eTagFontMain(&work->tag[i]);
-                }
-                /* The stats are stored unsigned (MenuParaPtNowGet and MenuCharParaSet read
-                 * them that way), but eNumberMain reads each halfword pair
-                 * signed, so a value below its base shows as a negative
-                 * difference. */
-                work->number[0].value = paraUnit[0].attack +
-                                        ((paraUnit[1].attack + UpPara[2]) << 16);
-                work->number[1].value = paraUnit[0].phyDefense +
-                                        ((paraUnit[1].phyDefense + UpPara[3]) << 16);
-                work->number[2].value = paraUnit[0].magAttack +
-                                        ((paraUnit[1].magAttack + UpPara[4]) << 16);
-                work->number[3].value = paraUnit[0].magDefense +
-                                        ((paraUnit[1].magDefense + UpPara[5]) << 16);
-                work->number[4].value = paraUnit[0].hitStat +
-                                        ((paraUnit[1].hitStat + UpPara[6]) << 16);
-                work->number[5].value = paraUnit[0].evadeStat +
-                                        ((paraUnit[1].evadeStat + UpPara[7]) << 16);
-                work->number[6].value = paraUnit[0].agility + (paraUnit[1].agility << 16);
-                work->number[7].value = paraUnit[0].weight + (paraUnit[1].weight << 16);
-                /* Each arrow compares the current and the recalculated halfword. */
-                for (i = 0; i < 7; i++) {
-                    short shown[2];
-
-                    shown[0] = work->number[i].value;
-                    shown[1] = work->number[i].value >> 16;
-                    if (shown[0] < shown[1]) {
-                        work->number[i].firstOnly = 0;
-                        work->number[i].colorModeSecond = 2;
-                    } else if (shown[1] < shown[0]) {
-                        work->number[i].colorModeSecond = 1;
-                        work->number[i].firstOnly = 0;
-                    } else {
-                        work->number[i].colorModeSecond = 0;
-                        if (MenuWork.character.paraIndex - 2 == i) {
-                            switch (MenuWork.character.state) {
-                            case 128:
-                            case 129:
-                            case 130:
-                            case 131:
-                            case 132:
-                            case 133:
-                            case 135:
-                                work->number[i].firstOnly = 0;
-                                break;
-                            default:
-                                work->number[i].firstOnly = 1;
-                                break;
-                            }
-                        } else {
-                            work->number[i].firstOnly = 1;
-                        }
-                    }
-                    work->number[i].x = work->window.x + i / rows * 160 + 89;
-                    work->number[i].y = work->window.y + i % rows * 20 + 3;
-                    eNumberMain(&work->number[i]);
-                }
+            work->ribbon.x = (MenuWork.character.paraIndex - 2) / rows * 160 -
+                             (rows - (MenuWork.character.paraIndex - 2) / 4) * 11 + 104;
+            work->ribbon.y = (MenuWork.character.paraIndex - 2) % rows * 20 + 316;
+            work->ribbon.width = (rows - (MenuWork.character.paraIndex - 2) / 4) * 22 + 23;
+            work->ribbon.height = 16;
+            work->ribbon.work = work->color;
+            ribbon = &work->ribbon;
+            for (i = 5; i >= 0; i--) {
+                eRibbonMain(ribbon);
             }
         }
-        break;
+        if (work->window.state == 3) {
+            const int rows = 3;
+
+            for (i = 0; i < 7; i++) {
+                work->tag[i].x = work->window.x + i / rows * 160 + 48;
+                work->tag[i].y = work->window.y + i % rows * 20 + 3;
+                eTagFontMain(&work->tag[i]);
+            }
+            /* The stats are stored unsigned (MenuParaPtNowGet and MenuCharParaSet read
+             * them that way), but eNumberMain reads each halfword pair
+             * signed, so a value below its base shows as a negative
+             * difference. */
+            work->number[0].value = paraUnit[0].attack + ((paraUnit[1].attack + UpPara[2]) << 16);
+            work->number[1].value = paraUnit[0].phyDefense + ((paraUnit[1].phyDefense + UpPara[3]) << 16);
+            work->number[2].value = paraUnit[0].magAttack + ((paraUnit[1].magAttack + UpPara[4]) << 16);
+            work->number[3].value = paraUnit[0].magDefense + ((paraUnit[1].magDefense + UpPara[5]) << 16);
+            work->number[4].value = paraUnit[0].hitStat + ((paraUnit[1].hitStat + UpPara[6]) << 16);
+            work->number[5].value = paraUnit[0].evadeStat + ((paraUnit[1].evadeStat + UpPara[7]) << 16);
+            work->number[6].value = paraUnit[0].agility + (paraUnit[1].agility << 16);
+            work->number[7].value = paraUnit[0].weight + (paraUnit[1].weight << 16);
+            /* Each arrow compares the current and the recalculated halfword. */
+            for (i = 0; i < 7; i++) {
+                short shown[2];
+
+                shown[0] = work->number[i].value;
+                shown[1] = work->number[i].value >> 16;
+                if (shown[0] < shown[1]) {
+                    work->number[i].firstOnly = 0;
+                    work->number[i].colorModeSecond = 2;
+                } else if (shown[1] < shown[0]) {
+                    work->number[i].colorModeSecond = 1;
+                    work->number[i].firstOnly = 0;
+                } else {
+                    work->number[i].colorModeSecond = 0;
+                    if (MenuWork.character.paraIndex - 2 == i) {
+                        switch (MenuWork.character.state) {
+                        case 128:
+                        case 129:
+                        case 130:
+                        case 131:
+                        case 132:
+                        case 133:
+                        case 135: work->number[i].firstOnly = 0; break;
+                        default: work->number[i].firstOnly = 1; break;
+                        }
+                    } else {
+                        work->number[i].firstOnly = 1;
+                    }
+                }
+                work->number[i].x = work->window.x + i / rows * 160 + 89;
+                work->number[i].y = work->window.y + i % rows * 20 + 3;
+                eNumberMain(&work->number[i]);
+            }
+        }
+    } break;
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const WeaponIconTable charWeaponIconTable = {{0x0307, 0x0308, 0x032C, 0, 0x0308, 0x0309, 0x030A}};
 
 /*
@@ -3040,8 +2891,7 @@ const WeaponIconTable charWeaponIconTable = {{0x0307, 0x0308, 0x032C, 0, 0x0308,
  * and its accessory window with three rows. State 0 builds both windows and the
  * cursor; state 2 moves them and places the lines of the shown character.
  */
-void CharWeaponMain(void)
-{
+void CharWeaponMain(void) {
     CharWeaponWork *work = CharWeapon;
     CharParaData *total;
     int attack[3];
@@ -3099,9 +2949,7 @@ void CharWeaponMain(void)
         case CHAR_STATE_STATUS:
         case CHAR_STATE_STATUS_RUN:
         case CHAR_STATE_COMMAND:
-        case CHAR_STATE_COMMAND_RUN:
-            work->cursor.state = 0;
-            break;
+        case CHAR_STATE_COMMAND_RUN: work->cursor.state = 0; break;
         case CHAR_STATE_EQUIP:
             work->cursor.state = 32;
             /* fallthrough */
@@ -3177,8 +3025,8 @@ void CharWeaponMain(void)
             }
         }
         work->cursor.x = work->window[MenuWork.character.equipKind].x + 3;
-        work->cursor.y = work->window[MenuWork.character.equipKind].y +
-                         MenuWork.character.equipSlot * MENU_WEAPON_ROW_HEIGHT + 7;
+        work->cursor.y =
+            work->window[MenuWork.character.equipKind].y + MenuWork.character.equipSlot * MENU_WEAPON_ROW_HEIGHT + 7;
         if (MenuWork.character.equipKind == 0) {
             work->cursor.y += (bulletFits ^ 1) * MENU_WEAPON_LINE_DROP;
         }
@@ -3188,8 +3036,7 @@ void CharWeaponMain(void)
 }
 
 /* Fills the weapon list of the equipment screen for the shown character. */
-void CharListMake_Wpn(void)
-{
+void CharListMake_Wpn(void) {
     WindowSPCursor *window = &CharList->weapon;
 
     /* MenuSortSet's order argument is MenuWork.character.chrNo (+0x60), the character
@@ -3209,8 +3056,7 @@ void CharListMake_Wpn(void)
 
 /* The bullet list: the same window and geometry as the weapon list, with each
  * row flagged when its bullet does not fit the weapon under the cursor. */
-void CharListMake_Gun(void)
-{
+void CharListMake_Gun(void) {
     int *sortRow = MenuSortAddrGet(0);
     MenuListEntry *entries = MenuListGet(0);
     WindowSPCursor *window = &CharList->weapon;
@@ -3242,8 +3088,7 @@ void CharListMake_Gun(void)
  * with each row flagged when that accessory is not already equipped in the
  * slot under the cursor. The sort order and the saved selection both follow
  * MenuWork.character.accessoryList, the accessory sub-tab. */
-void CharListMake_Acc(void)
-{
+void CharListMake_Acc(void) {
     int *sortRow = MenuSortAddrGet(0);
     MenuListEntry *entries = MenuListGet(0);
     WindowSPCursor *window = &CharList->weapon;
@@ -3254,8 +3099,7 @@ void CharListMake_Acc(void)
     MenuListMake(0, 0);
     count = MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, (short)sortRow[i],
-                                    MenuWork.character.equipSlot) != 0) {
+        if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, (short)sortRow[i], MenuWork.character.equipSlot) != 0) {
             entries[i].flag = 0;
         } else {
             entries[i].flag = 1;
@@ -3276,8 +3120,7 @@ void CharListMake_Acc(void)
  * shown character can still raise it, then the cost row and a terminating
  * empty row. Its rows live in CharList itself, so the window takes them
  * directly instead of through MenuListMake. */
-void CharListMake_Para(void)
-{
+void CharListMake_Para(void) {
     MenuListEntry *row = CharList->paraItems;
     WindowSPCursor *window = &CharList->weapon;
     int i;
@@ -3309,8 +3152,7 @@ void CharListMake_Para(void)
  * the category MenuWork.character.state asks for, slides it in and out, and runs the
  * window while the list is up.
  */
-void CharListMain(void)
-{
+void CharListMain(void) {
     CharListWork *list = CharList;
     int i;
 
@@ -3344,15 +3186,9 @@ void CharListMain(void)
     case 2:
         list->active = 0;
         switch (MenuWork.character.state) {
-        case 85:
-            list->state = 20;
-            break;
-        case 83:
-            list->state = 10;
-            break;
-        case 129:
-            list->state = 30;
-            break;
+        case 85: list->state = 20; break;
+        case 83: list->state = 10; break;
+        case 129: list->state = 30; break;
         }
         break;
 
@@ -3383,8 +3219,7 @@ void CharListMain(void)
         /* fallthrough */
     case 11:
     case 13:
-    case 21:
-    {
+    case 21: {
         short target = 16;
 
         if (list->state == 13) {
@@ -3393,15 +3228,9 @@ void CharListMain(void)
         MoveSlide(&list->weapon.x, &target, 3.0f);
         if (list->weapon.x == target) {
             switch (list->state) {
-            case 13:
-                list->state = 2;
-                break;
-            case 11:
-                list->state = 12;
-                break;
-            case 21:
-                list->state = 22;
-                break;
+            case 13: list->state = 2; break;
+            case 11: list->state = 12; break;
+            case 21: list->state = 22; break;
             }
         }
         break;
@@ -3410,12 +3239,8 @@ void CharListMain(void)
     case 12:
         switch (MenuWork.character.state) {
         case 65:
-        case 33:
-            list->state = 13;
-            break;
-        case 85:
-            list->state = 20;
-            break;
+        case 33: list->state = 13; break;
+        case 85: list->state = 20; break;
         }
         break;
 
@@ -3437,8 +3262,7 @@ void CharListMain(void)
  * nearer one while MenuWork is on states 0x10/0x11); state 2 keeps
  * sliding it and tracks the prompt's position and colour off the arrow.
  */
-void CharSwitchMain(void)
-{
+void CharSwitchMain(void) {
     CharSwitchWork *csw = CharSwitch;
 
     switch (csw->state) {
@@ -3453,15 +3277,12 @@ void CharSwitchMain(void)
         csw->message.mode = 0x20;
         csw->state = 2;
         /* fallthrough */
-    case 2:
-    {
+    case 2: {
         short target = 0x210;
 
         switch (MenuWork.character.state) {
         case CHAR_STATE_STATUS:
-        case CHAR_STATE_STATUS_RUN:
-            target = 0x110;
-            break;
+        case CHAR_STATE_STATUS_RUN: target = 0x110; break;
         }
         MoveSlide(&csw->arrow.x, &target, 3.0f);
         eSpriteMain(&csw->arrow);
@@ -3479,13 +3300,11 @@ void CharSwitchMain(void)
  * the panel slides to the width of the menu state and shows the character's
  * points, the cost of the pending levels and the points left.
  */
-void CharPointMain(void)
-{
+void CharPointMain(void) {
     CharPointWork *work = CharPoint;
 
     switch (work->state) {
-    case 0:
-    {
+    case 0: {
         int i;
 
         work->tagBase = 0xF00000;
@@ -3525,10 +3344,8 @@ void CharPointMain(void)
         work->state = 1;
         break;
     }
-    case 1:
-        break;
-    default:
-        return;
+    case 1: break;
+    default: return;
     }
 
     {
@@ -3582,11 +3399,12 @@ void CharPointMain(void)
         work->panel.colors[0].extraX = work->panel.window.x + 115;
         work->panel.colors[0].extraY = work->panel.window.y + 48;
         work->panel.sprite.printY = work->panel.window.y + 48;
-        endPrintExtFunc(work->tagBase, END_PRINT_CMD_LINE,&work->panel.sprite.printX);
+        endPrintExtFunc(work->tagBase, END_PRINT_CMD_LINE, &work->panel.sprite.printX);
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: ：Set lead character
  * EN: : Set lead character */
 const char setLeadCharacterText[24] = "\241\247Set lead character";
@@ -3598,10 +3416,15 @@ const char currentText[24] = "\001Current";
  * Resets the menu camera to the view of the current party mode and seeds the
  * formation pose (TairetuRot and TairetuPos).
  */
-void MenuCharCameraSet(void)
-{
-    MenuCameraSetPair position = { .storage = { .representation = { .vector = { { .x = 0.44999998807907104f, .y = 0.89999997615814209f, .z = 2.2999999523162842f, .w = 1.0f }, { .x = -1.5f, .y = 0.80000001192092896f, .z = 6.5f, .w = 1.0f } } } } };
-    MenuCameraSetRotationPair rotation = { .storage = { .representation = { .vector = { { .x = -0.40000000596046448f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f } } } } };
+void MenuCharCameraSet(void) {
+    MenuCameraSetPair position = {
+        .storage = {
+            .representation = {
+                .vector = {{.x = 0.44999998807907104f, .y = 0.89999997615814209f, .z = 2.2999999523162842f, .w = 1.0f},
+                           {.x = -1.5f, .y = 0.80000001192092896f, .z = 6.5f, .w = 1.0f}}}}};
+    MenuCameraSetRotationPair rotation = {
+        .storage = {.representation = {.vector = {{.x = -0.40000000596046448f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+                                                  {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f}}}}};
     MenuCameraSetPair formationRotation;
     MenuCameraSetVector formationPosition;
     MenuCameraSetVector zeroRotation;
@@ -3619,31 +3442,42 @@ void MenuCharCameraSet(void)
     cameraPosition = &camera->position.vector;
     *cameraPosition = positionValues->vector[MenuWork.character.partyMode];
     camera->state = 1;
-    formationRotation.storage.representation = (MenuCameraPair){ .vector = { { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 0.52359879016876221f, .y = 0.0f, .z = 0.0f, .w = 1.0f } } };
+    formationRotation.storage.representation =
+        (MenuCameraPair){.vector = {{.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+                                    {.x = 0.52359879016876221f, .y = 0.0f, .z = 0.0f, .w = 1.0f}}};
     TairetuRot = formationRotation.storage.representation.vector[MenuWork.character.partyMode];
-    formationPosition = (MenuCameraSetVector){ .storage = { .x = -1.7000000476837158f, .y = -0.20000000298023224f, .z = 1.5f, .w = 0.0f } };
+    formationPosition =
+        (MenuCameraSetVector){.storage = {.x = -1.7000000476837158f, .y = -0.20000000298023224f, .z = 1.5f, .w = 0.0f}};
     memset(&zeroRotation, 0, sizeof(zeroRotation));
     zeroRotation.storage.x = NEG_QUARTER_PI;
     TairetuPos = formationPosition.storage;
     TairetuRot = zeroRotation.storage;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const MenuCameraPair singleCameraPositionTable = { .vector = { { .x = 0.44999998807907104f, .y = 0.89999997615814209f, .z = 2.2999999523162842f, .w = 1.0f }, { .x = -0.80000001192092896f, .y = 0.69999998807907104f, .z = 3.5999999046325684f, .w = 1.0f } } };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const MenuCameraPair singleCameraPositionTable = {
+    .vector = {{.x = 0.44999998807907104f, .y = 0.89999997615814209f, .z = 2.2999999523162842f, .w = 1.0f},
+               {.x = -0.80000001192092896f, .y = 0.69999998807907104f, .z = 3.5999999046325684f, .w = 1.0f}}};
 
-const MenuCameraPair singleCameraRotationTable = { .vector = { { .x = -0.40000000596046448f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f } } };
+const MenuCameraPair singleCameraRotationTable = {
+    .vector = {{.x = -0.40000000596046448f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+               {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f}}};
 
-const MenuCameraPair formationCameraRotationTable = { .vector = { { .x = -0.78539818525314331f, .y = 0.0f, .z = 0.0f, .w = 0.0f }, { .x = -1.5707963705062866f, .y = 0.0f, .z = 1.5707963705062866f, .w = 0.0f } } };
+const MenuCameraPair formationCameraRotationTable = {
+    .vector = {{.x = -0.78539818525314331f, .y = 0.0f, .z = 0.0f, .w = 0.0f},
+               {.x = -1.5707963705062866f, .y = 0.0f, .z = 1.5707963705062866f, .w = 0.0f}}};
 
-const MenuCameraPair formationCameraPositionTable = { .vector = { { .x = -1.7000000476837158f, .y = -0.20000000298023224f, .z = 1.5f, .w = 0.0f }, { .x = -1.7999999523162842f, .y = -0.30000001192092896f, .z = 1.0f, .w = 0.0f } } };
+const MenuCameraPair formationCameraPositionTable = {
+    .vector = {{.x = -1.7000000476837158f, .y = -0.20000000298023224f, .z = 1.5f, .w = 0.0f},
+               {.x = -1.7999999523162842f, .y = -0.30000001192092896f, .z = 1.0f, .w = 0.0f}}};
 
 /*
  * Moves the menu camera one frame toward the view of MenuWork.character.state:
  * the single-character view in party mode 0, otherwise the formation view. The
  * camera eases toward the table entries.
  */
-void MenuCharCameraMove(void)
-{
+void MenuCharCameraMove(void) {
     MenuCameraPair singlePositions;
     MenuCameraPair singleRotations;
     MenuCameraPair formationRotations;
@@ -3758,8 +3592,7 @@ void MenuCharCameraMove(void)
  * weaponChanged is set, fades the model out when the screen exits, and eases its
  * offset, rotation and scale toward the pose of the current menu state.
  */
-void MenuCharModelMain(MenuModelUnit *unit, void *argument)
-{
+void MenuCharModelMain(MenuModelUnit *unit, void *argument) {
     AlignedVector4 position;
     Vector4 rotation;
     AlignedVector4 scale;
@@ -3767,8 +3600,10 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument)
     ActorMenuControl *transform;
     unsigned char slot;
 
-    if (actor == 0 && (MenuWork.character.swapOutId != 0 || MenuWork.character.state == CHAR_STATE_STATUS ||
-        MenuWork.character.state == CHAR_STATE_STATUS_RUN || MenuWork.character.state == CHAR_STATE_EXIT || unit != MenuModelOut[MenuWork.character.modelSlot])) {
+    if (actor == 0 &&
+        (MenuWork.character.swapOutId != 0 || MenuWork.character.state == CHAR_STATE_STATUS ||
+         MenuWork.character.state == CHAR_STATE_STATUS_RUN || MenuWork.character.state == CHAR_STATE_EXIT ||
+         unit != MenuModelOut[MenuWork.character.modelSlot])) {
         MenuModelUnitBreak(unit);
         MenuWork.character.swapOutId = 0;
     }
@@ -3777,7 +3612,8 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument)
     }
     slot = setSlotTbl[MenuWork.character.chrNo - 1];
     transform = &actor->menu;
-    if (MenuWork.character.swapOutId != 0 || MenuWork.character.state == CHAR_STATE_STATUS || MenuWork.character.state == CHAR_STATE_STATUS_RUN || MenuWork.character.state == CHAR_STATE_EXIT) {
+    if (MenuWork.character.swapOutId != 0 || MenuWork.character.state == CHAR_STATE_STATUS ||
+        MenuWork.character.state == CHAR_STATE_STATUS_RUN || MenuWork.character.state == CHAR_STATE_EXIT) {
         unit->extFuncFlag = 30;
         MenuWork.character.swapOutId = 0;
     }
@@ -3814,7 +3650,8 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument)
         }
         break;
     }
-    if (MenuWork.character.state == CHAR_STATE_COMMAND_RUN || (MenuWork.character.state >> 4) == CHAR_STATE_GROUP_PARA) {
+    if (MenuWork.character.state == CHAR_STATE_COMMAND_RUN ||
+        (MenuWork.character.state >> 4) == CHAR_STATE_GROUP_PARA) {
         position = transform->position;
         position.y = -position.y;
         {
@@ -3834,7 +3671,7 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument)
         position.w = 1.0f;
         memset(&rotation, 0, 16);
         rotation.w = 1.0f;
-        scale = (AlignedVector4){ .x = 1.0f, .y = 1.0f, .z = 1.0f, .w = 1.0f };
+        scale = (AlignedVector4){.x = 1.0f, .y = 1.0f, .z = 1.0f, .w = 1.0f};
         {
             Vector4 *current = &transform->offset;
             float x = current->x;
@@ -3865,16 +3702,22 @@ void MenuCharModelMain(MenuModelUnit *unit, void *argument)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const MenuCharacterPositions battleModelPositionTable = { .vector = { { .x = 1.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f }, { .x = -1.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f }, { .x = 1.0f, .y = 0.0f, .z = -0.60000002384185791f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = -0.60000002384185791f, .w = 1.0f }, { .x = -1.0f, .y = 0.0f, .z = -0.60000002384185791f, .w = 1.0f } } };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const MenuCharacterPositions battleModelPositionTable = {
+    .vector = {{.x = 1.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f},
+               {.x = 0.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f},
+               {.x = -1.0f, .y = 0.0f, .z = 0.60000002384185791f, .w = 1.0f},
+               {.x = 1.0f, .y = 0.0f, .z = -0.60000002384185791f, .w = 1.0f},
+               {.x = 0.0f, .y = 0.0f, .z = -0.60000002384185791f, .w = 1.0f},
+               {.x = -1.0f, .y = 0.0f, .z = -0.60000002384185791f, .w = 1.0f}}};
 
 /*
  * Model task of a formation character: it eases the model toward its slot in the
  * battle position table, or toward the swapped position while a formation
  * exchange runs.
  */
-void MenuBattleModelMain(MenuModelUnit *unit, void *argument)
-{
+void MenuBattleModelMain(MenuModelUnit *unit, void *argument) {
     Actor *actor = unit->actor;
 
     if (actor == 0 && MenuWork.character.state == CHAR_STATE_EXIT) {
@@ -3908,7 +3751,8 @@ void MenuBattleModelMain(MenuModelUnit *unit, void *argument)
             unit->extFuncFlag = 20;
             /* fallthrough */
         case 20:
-            if ((MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION && unit->modelId != MenuWork.character.chrNo) {
+            if ((MenuWork.character.state >> 4) == MENU_STATE_GROUP_FORMATION &&
+                unit->modelId != MenuWork.character.chrNo) {
                 unit->extFuncFlag = 22;
                 MenuModelUnitOpen(unit, 4);
             }
@@ -3949,7 +3793,7 @@ void MenuBattleModelMain(MenuModelUnit *unit, void *argument)
         /* The target is the formation slot, or the slot a placing or exchanging character moves to. */
         target = &positions.vector[formationSlot - 1];
         if (MenuWork.character.state != CHAR_STATE_FORMATION_EXCHANGE_RUN) {
-            if (MenuWork.character.state == CHAR_STATE_FORMATION_PLACE&& unit->modelId == MenuWork.character.chrNo) {
+            if (MenuWork.character.state == CHAR_STATE_FORMATION_PLACE && unit->modelId == MenuWork.character.chrNo) {
                 target = &positions.vector[MenuWork.character.formationSlot - 1];
             }
         } else {
@@ -3972,8 +3816,9 @@ void MenuBattleModelMain(MenuModelUnit *unit, void *argument)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const AlignedVector4 lineFieldInitialScaleVector = { .x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 1.0f };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const AlignedVector4 lineFieldInitialScaleVector = {.x = 0.0f, .y = 1.0f, .z = 0.0f, .w = 1.0f};
 
 const SpotLightTable spotLightPositionTable = {{
     {1.0f, 0.0f, 0.6f, 1.0f},
@@ -3993,8 +3838,7 @@ const char charactorText[16] = "\013charactor";
  * The line-field task of the formation screen: it grows and fades its lines in
  * and out, and removes itself when the menu ends or in the single-character view.
  */
-static int tskCharLineField(XglTaskPrefix *task)
-{
+static int tskCharLineField(XglTaskPrefix *task) {
     CharLineFieldTask *line = (CharLineFieldTask *)task;
     AlignedVector4 initialScale;
     Vector4 vertices[6][5];
@@ -4028,28 +3872,26 @@ static int tskCharLineField(XglTaskPrefix *task)
             line->state = 10;
         }
         break;
-    case 10:
-        {
-            float step = LINE_FIELD_GROW_STEP;
-            float x = line->scale.x;
-            float deltaX = 1.0f - x;
-            float z = line->scale.z;
-            float deltaZ = 1.0f - z;
-            float alpha = line->alpha;
-            deltaX *= step;
-            alpha += LINE_FIELD_FADE_IN_STEP;
-            deltaZ *= step;
-            x += deltaX;
-            z += deltaZ;
-            line->alpha = alpha;
-            line->scale.x = x;
-            line->scale.z = z;
-            if (alpha >= 1.0f) {
-                line->alpha = 1.0f;
-                line->state = 20;
-            }
+    case 10: {
+        float step = LINE_FIELD_GROW_STEP;
+        float x = line->scale.x;
+        float deltaX = 1.0f - x;
+        float z = line->scale.z;
+        float deltaZ = 1.0f - z;
+        float alpha = line->alpha;
+        deltaX *= step;
+        alpha += LINE_FIELD_FADE_IN_STEP;
+        deltaZ *= step;
+        x += deltaX;
+        z += deltaZ;
+        line->alpha = alpha;
+        line->scale.x = x;
+        line->scale.z = z;
+        if (alpha >= 1.0f) {
+            line->alpha = 1.0f;
+            line->state = 20;
         }
-        break;
+    } break;
     case 20:
         if ((MenuWork.character.state >> 4) == CHAR_STATE_GROUP_RESERVE) {
             line->state = 30;
@@ -4152,8 +3994,7 @@ static int tskCharLineField(XglTaskPrefix *task)
  * formation slot of the chosen character, eases it toward that slot, and draws
  * it while visible.
  */
-static void tskCharSpotLight(CharSpotLightTask *light)
-{
+static void tskCharSpotLight(CharSpotLightTask *light) {
     SpotLightTable positions = spotLightPositionTable;
     DirectCircle circle;
     int screen[4];
@@ -4206,9 +4047,12 @@ static void tskCharSpotLight(CharSpotLightTask *light)
         light->pulseStep = -light->pulseStep;
     }
     if (light->visible) {
-        light->position.x += (positions.position[MenuWork.character.formationSlot - 1].x - light->position.x) * SPOT_LIGHT_EASE_RATE;
-        light->position.y += (positions.position[MenuWork.character.formationSlot - 1].y - light->position.y) * SPOT_LIGHT_EASE_RATE;
-        light->position.z += (positions.position[MenuWork.character.formationSlot - 1].z - light->position.z) * SPOT_LIGHT_EASE_RATE;
+        light->position.x +=
+            (positions.position[MenuWork.character.formationSlot - 1].x - light->position.x) * SPOT_LIGHT_EASE_RATE;
+        light->position.y +=
+            (positions.position[MenuWork.character.formationSlot - 1].y - light->position.y) * SPOT_LIGHT_EASE_RATE;
+        light->position.z +=
+            (positions.position[MenuWork.character.formationSlot - 1].z - light->position.z) * SPOT_LIGHT_EASE_RATE;
         xglRotTransPersN(screen, 0, &light->position, 1, 0);
         screen[0] = screen[0] / 16 - CIRCLE_ORIGIN_X;
         screen[1] = screen[1] / 16 - CIRCLE_ORIGIN_Y;
@@ -4235,8 +4079,7 @@ static void tskCharSpotLight(CharSpotLightTask *light)
  * is kept: the preview branch always, the stored one only when an accessory
  * keeps it (ACCESSORY_KEEP_HP, ACCESSORY_KEEP_EP).
  */
-void MenuCharParaSet(int chrNo, int previewOnly)
-{
+void MenuCharParaSet(int chrNo, int previewOnly) {
     CharParaData *org;
     CharParaData *total;
     int attack[3];
@@ -4291,8 +4134,7 @@ void MenuCharParaSet(int chrNo, int previewOnly)
  * list; every later call advances the MenuWork.character.state machine and runs the
  * sub-screens. partyMode is 0 from the main menu and 1 from battle.
  */
-void MenuCharactor(int partyMode)
-{
+void MenuCharactor(int partyMode) {
     if (MenuWork.character.state == 0) {
         void *heap = MainMenuWorkEnd;
         PartyAttackPosition *slot;
@@ -4345,15 +4187,13 @@ void MenuCharactor(int partyMode)
         {
             CharSpotLightTask *task;
 
-            task = (CharSpotLightTask *)xglTaskEntryNext(
-                MenuTask_XMX, tskCharLineField,
-                MenuTask_XMX != 0 ? MenuTask_XMX->active_tail : 0);
+            task = (CharSpotLightTask *)xglTaskEntryNext(MenuTask_XMX, tskCharLineField,
+                                                         MenuTask_XMX != 0 ? MenuTask_XMX->active_tail : 0);
             if (task != 0) {
                 task->mode = 0;
             }
-            task = (CharSpotLightTask *)xglTaskEntryNext(
-                MenuTask_XMX, (int (*)(XglTaskPrefix *))tskCharSpotLight,
-                MenuTask_XMX != 0 ? MenuTask_XMX->active_tail : 0);
+            task = (CharSpotLightTask *)xglTaskEntryNext(MenuTask_XMX, (int (*)(XglTaskPrefix *))tskCharSpotLight,
+                                                         MenuTask_XMX != 0 ? MenuTask_XMX->active_tail : 0);
             if (task != 0) {
                 task->mode = 0;
             }
@@ -4403,8 +4243,7 @@ void MenuCharactor(int partyMode)
         MenuCharCameraMove();
         switch (MenuWork.character.state) {
         /* The status screen: pick the character. */
-        case CHAR_STATE_STATUS:
-            MenuWork.character.state = CHAR_STATE_STATUS_RUN;
+        case CHAR_STATE_STATUS: MenuWork.character.state = CHAR_STATE_STATUS_RUN;
         case CHAR_STATE_STATUS_RUN:
             if (MenuWork.character.wait != 0) {
                 break;
@@ -4414,18 +4253,10 @@ void MenuCharactor(int partyMode)
                     break;
                 }
                 switch (PadData.repeat) {
-                case PAD_UP:
-                    MenuWork.character.partyCursor -= 2;
-                    break;
-                case PAD_DOWN:
-                    MenuWork.character.partyCursor += 2;
-                    break;
-                case PAD_LEFT:
-                    MenuWork.character.partyCursor -= 1;
-                    break;
-                case PAD_RIGHT:
-                    MenuWork.character.partyCursor += 1;
-                    break;
+                case PAD_UP: MenuWork.character.partyCursor -= 2; break;
+                case PAD_DOWN: MenuWork.character.partyCursor += 2; break;
+                case PAD_LEFT: MenuWork.character.partyCursor -= 1; break;
+                case PAD_RIGHT: MenuWork.character.partyCursor += 1; break;
                 }
                 if (MenuWork.character.partyCursor < 0) {
                     MenuWork.character.partyCursor += MenuWork.character.partyCount;
@@ -4473,7 +4304,8 @@ void MenuCharactor(int partyMode)
             if (MenuWork.character.wait != 0 || (PadData.held & (PAD_L2 | PAD_R2))) {
                 break;
             }
-            MenuWork.character.menuCursor = MenuSelectMove(MenuWork.character.menuCursor, MenuWork.character.menuCount, 0);
+            MenuWork.character.menuCursor =
+                MenuSelectMove(MenuWork.character.menuCursor, MenuWork.character.menuCount, 0);
             if (PadData.pressed & (PAD_L1 | PAD_R1)) {
                 /* L1/R1 step to the next party member, skipping the guest. The
                  * step is re-entered through its own head: written as a
@@ -4537,9 +4369,7 @@ void MenuCharactor(int partyMode)
             break;
 
         /* Equipment: pick the slot. */
-        case CHAR_STATE_EQUIP:
-            MenuWork.character.state = CHAR_STATE_EQUIP_RUN;
-            MenuWork.character.listSelect = -1;
+        case CHAR_STATE_EQUIP: MenuWork.character.state = CHAR_STATE_EQUIP_RUN; MenuWork.character.listSelect = -1;
         case CHAR_STATE_EQUIP_RUN: {
             CharParaData *org;
 
@@ -4562,7 +4392,8 @@ void MenuCharactor(int partyMode)
                 } else {
                     if (MenuWork.character.equipSlot == 0) {
                         MenuWork.character.equipKind = 0;
-                        if (MenuBulletCheck2(org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]], MenuWork.character.chrNo) == 0) {
+                        if (MenuBulletCheck2(org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]],
+                                             MenuWork.character.chrNo) == 0) {
                             MenuWork.character.equipSlot = 0;
                         } else {
                             MenuWork.character.equipSlot = 1;
@@ -4575,7 +4406,8 @@ void MenuCharactor(int partyMode)
             }
             if (PadData.repeat == PAD_DOWN) {
                 if (MenuWork.character.equipKind == 0) {
-                    if (MenuBulletCheck2(org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]], MenuWork.character.chrNo) != 0) {
+                    if (MenuBulletCheck2(org->weapon[setSlotTbl[MenuWork.character.chrNo - 1]],
+                                         MenuWork.character.chrNo) != 0) {
                         if (MenuWork.character.equipSlot == 0) {
                             MenuWork.character.equipSlot = 1;
                         } else {
@@ -4685,7 +4517,8 @@ void MenuCharactor(int partyMode)
                     }
                     xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
-                    if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, MenuWork.character.accessoryId, MenuWork.character.equipSlot) != 0) {
+                    if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, MenuWork.character.accessoryId,
+                                                MenuWork.character.equipSlot) != 0) {
                         short old = org->accessory[MenuWork.character.equipSlot];
 
                         org->accessory[MenuWork.character.equipSlot] = MenuWork.character.accessoryId;
@@ -4725,7 +4558,8 @@ void MenuCharactor(int partyMode)
                     WindowSPKeepSelect(&CharList->weapon, &MenuKeepSelect[KEEP_WEAPON * 5]);
                 } else {
                     MenuWork.character.accessoryId = MenuSortGet(0, selected);
-                    if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, MenuWork.character.accessoryId, MenuWork.character.equipSlot) != 0) {
+                    if (MenuAccessoryEquipCheck(MenuWork.character.chrNo, MenuWork.character.accessoryId,
+                                                MenuWork.character.equipSlot) != 0) {
                         short old = org->accessory[MenuWork.character.equipSlot];
 
                         org->accessory[MenuWork.character.equipSlot] = MenuWork.character.accessoryId;
@@ -4741,7 +4575,8 @@ void MenuCharactor(int partyMode)
             if (PadData.pressed == PAD_CROSS) {
                 MenuCharParaSet(MenuWork.character.chrNo, 0);
                 if (MenuWork.character.equipKind == 0 && MenuWork.character.equipSlot == 0) {
-                    MenuWork.character.weaponId = func_A191C0(MenuWork.character.chrNo)->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
+                    MenuWork.character.weaponId =
+                        func_A191C0(MenuWork.character.chrNo)->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
                     MenuWork.character.weaponChanged = 1;
                 }
                 xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -4786,7 +4621,8 @@ void MenuCharactor(int partyMode)
             MenuWork.character.listSelect = -1;
             MenuWork.character.bulletFits = 0;
             MenuWork.character.bulletId = 0;
-            MenuWork.character.weaponId = func_A191C0(MenuWork.character.chrNo)->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
+            MenuWork.character.weaponId =
+                func_A191C0(MenuWork.character.chrNo)->weapon[setSlotTbl[MenuWork.character.chrNo - 1]];
             MenuWork.character.state = CHAR_STATE_BULLET_LIST_RUN;
         case CHAR_STATE_BULLET_LIST_RUN: {
             CharParaData *org;
@@ -4865,8 +4701,7 @@ void MenuCharactor(int partyMode)
         }
 
         /* Parameter points: pick the parameter. */
-        case CHAR_STATE_PARA:
-            MenuWork.character.state = CHAR_STATE_PARA_RUN;
+        case CHAR_STATE_PARA: MenuWork.character.state = CHAR_STATE_PARA_RUN;
         case CHAR_STATE_PARA_RUN:
             if (MenuWork.character.wait == 0) {
                 MenuWork.character.listSelect = WindowSPSelect(CharWinSP[0], PadData.repeat);
@@ -4904,13 +4739,16 @@ void MenuCharactor(int partyMode)
         /* Parameter points: choose how many levels to add. */
         case CHAR_STATE_PARA_AMOUNT:
             memset(UpPara, 0, sizeof(UpPara));
-            MenuWork.character.paraCost = MenuParaNextPointGet(MenuWork.character.chrNo, MenuWork.character.paraIndex, 0);
+            MenuWork.character.paraCost =
+                MenuParaNextPointGet(MenuWork.character.chrNo, MenuWork.character.paraIndex, 0);
             MenuWork.character.paraUpCount = 1;
             UpPara[MenuWork.character.paraIndex] = ParaPointTbl[MenuWork.character.paraIndex];
-            if (UpPara[MenuWork.character.paraIndex] + MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex)
-                >= MenuParaUpMaxGet(MenuWork.character.paraIndex)) {
-                UpPara[MenuWork.character.paraIndex] = MenuParaUpMaxGet(MenuWork.character.paraIndex)
-                                           - MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
+            if (UpPara[MenuWork.character.paraIndex] +
+                    MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex) >=
+                MenuParaUpMaxGet(MenuWork.character.paraIndex)) {
+                UpPara[MenuWork.character.paraIndex] =
+                    MenuParaUpMaxGet(MenuWork.character.paraIndex) -
+                    MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
             }
             MenuWork.character.state = CHAR_STATE_PARA_AMOUNT_RUN;
         case CHAR_STATE_PARA_AMOUNT_RUN:
@@ -4920,8 +4758,10 @@ void MenuCharactor(int partyMode)
             if (PadData.repeat & PAD_DOWN) {
                 if (MenuWork.character.paraUpCount != 1) {
                     MenuWork.character.paraUpCount--;
-                    MenuWork.character.paraCost -= MenuParaNextPointGet(MenuWork.character.chrNo, MenuWork.character.paraIndex, MenuWork.character.paraUpCount);
-                    UpPara[MenuWork.character.paraIndex] = ParaPointTbl[MenuWork.character.paraIndex] * MenuWork.character.paraUpCount;
+                    MenuWork.character.paraCost -= MenuParaNextPointGet(
+                        MenuWork.character.chrNo, MenuWork.character.paraIndex, MenuWork.character.paraUpCount);
+                    UpPara[MenuWork.character.paraIndex] =
+                        ParaPointTbl[MenuWork.character.paraIndex] * MenuWork.character.paraUpCount;
                     xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
                     xglSoundEffectNormalID(SE_BUZZER, 0);
@@ -4930,24 +4770,28 @@ void MenuCharactor(int partyMode)
             if (PadData.repeat & PAD_UP) {
                 CharPointData *unit = func_A19210(MenuWork.character.chrNo);
                 int cost = MenuWork.character.paraCost;
-                int next = UpPara[MenuWork.character.paraIndex] + ParaPointTbl[MenuWork.character.paraIndex]
-                         + MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
+                int next = UpPara[MenuWork.character.paraIndex] + ParaPointTbl[MenuWork.character.paraIndex] +
+                           MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
                 int max = MenuParaUpMaxGet(MenuWork.character.paraIndex);
 
                 next = next / ParaPointTbl[MenuWork.character.paraIndex] * ParaPointTbl[MenuWork.character.paraIndex];
-                cost += MenuParaNextPointGet(MenuWork.character.chrNo, MenuWork.character.paraIndex, MenuWork.character.paraUpCount);
+                cost += MenuParaNextPointGet(MenuWork.character.chrNo, MenuWork.character.paraIndex,
+                                             MenuWork.character.paraUpCount);
                 if (max >= next && unit->points >= cost) {
                     MenuWork.character.paraCost = cost;
                     MenuWork.character.paraUpCount++;
-                    UpPara[MenuWork.character.paraIndex] = ParaPointTbl[MenuWork.character.paraIndex] * MenuWork.character.paraUpCount;
+                    UpPara[MenuWork.character.paraIndex] =
+                        ParaPointTbl[MenuWork.character.paraIndex] * MenuWork.character.paraUpCount;
                     xglSoundEffectNormalID(SE_CURSOR, 0);
                 } else {
                     xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
-                if (UpPara[MenuWork.character.paraIndex] + MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex)
-                    >= MenuParaUpMaxGet(MenuWork.character.paraIndex)) {
-                    UpPara[MenuWork.character.paraIndex] = MenuParaUpMaxGet(MenuWork.character.paraIndex)
-                                               - MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
+                if (UpPara[MenuWork.character.paraIndex] +
+                        MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex) >=
+                    MenuParaUpMaxGet(MenuWork.character.paraIndex)) {
+                    UpPara[MenuWork.character.paraIndex] =
+                        MenuParaUpMaxGet(MenuWork.character.paraIndex) -
+                        MenuParaPtNowGet(MenuWork.character.chrNo, MenuWork.character.paraIndex);
                 }
             }
             if (PadData.pressed & PAD_CIRCLE) {
@@ -5027,7 +4871,8 @@ void MenuCharactor(int partyMode)
                         xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 }
-                MenuWork.character.partyCursor = MenuSelectMove(MenuWork.character.partyCursor, MenuWork.character.partyCount, 1);
+                MenuWork.character.partyCursor =
+                    MenuSelectMove(MenuWork.character.partyCursor, MenuWork.character.partyCount, 1);
                 MenuWork.character.chrNo = MenuCharParty[MenuWork.character.partyCursor];
             }
             break;
@@ -5047,8 +4892,8 @@ void MenuCharactor(int partyMode)
                 if (PadData.pressed & PAD_CIRCLE) {
                     switch (MenuWork.character.commandCursor) {
                     case 0:
-                        MenuWork.character.formationSlot = (PartyDataGet())
-                                                     ->attack_slots[MenuWork.character.partyCursor].attack_position;
+                        MenuWork.character.formationSlot =
+                            (PartyDataGet())->attack_slots[MenuWork.character.partyCursor].attack_position;
                         MenuWork.character.formationColumn = (MenuWork.character.formationSlot - 1) % 3;
                         if (MenuWork.character.formationSlot < 4) {
                             MenuWork.character.formationRow = 0;
@@ -5060,8 +4905,8 @@ void MenuCharactor(int partyMode)
                         xglSoundEffectNormalID(SE_DECIDE, 0);
                         break;
                     case 1:
-                        if (MenuWork.character.reserveCount != 0
-                            && PartyFriendLockCheck(MenuWork.character.chrNo, 2) != 0) {
+                        if (MenuWork.character.reserveCount != 0 &&
+                            PartyFriendLockCheck(MenuWork.character.chrNo, 2) != 0) {
                             MenuWork.character.state = CHAR_STATE_RESERVE;
                             MenuWork.character.wait = 8;
                             xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -5080,8 +4925,7 @@ void MenuCharactor(int partyMode)
             break;
 
         /* Formation: move the cursor over the six positions. */
-        case CHAR_STATE_FORMATION_MOVE:
-            MenuWork.character.state = CHAR_STATE_FORMATION_MOVE_RUN;
+        case CHAR_STATE_FORMATION_MOVE: MenuWork.character.state = CHAR_STATE_FORMATION_MOVE_RUN;
         case CHAR_STATE_FORMATION_MOVE_RUN:
             if (MenuWork.character.wait == 0) {
                 if (PadData.repeat & PAD_DOWN) {
@@ -5104,7 +4948,8 @@ void MenuCharactor(int partyMode)
                     MenuWork.character.formationRow = (MenuWork.character.formationRow + 1) & 1;
                     xglSoundEffectNormalID(SE_SLIDE, 0);
                 }
-                MenuWork.character.formationSlot = MenuWork.character.formationColumn + MenuWork.character.formationRow * 3 + 1;
+                MenuWork.character.formationSlot =
+                    MenuWork.character.formationColumn + MenuWork.character.formationRow * 3 + 1;
                 if (PadData.repeat & PAD_CIRCLE) {
                     int occupant = PartyAttackPosCheck(MenuWork.character.formationSlot);
 
@@ -5132,12 +4977,12 @@ void MenuCharactor(int partyMode)
             break;
 
         /* Formation: exchange positions with the occupant. */
-        case CHAR_STATE_FORMATION_EXCHANGE:
-            MenuWork.character.state = CHAR_STATE_FORMATION_EXCHANGE_RUN;
+        case CHAR_STATE_FORMATION_EXCHANGE: MenuWork.character.state = CHAR_STATE_FORMATION_EXCHANGE_RUN;
         case CHAR_STATE_FORMATION_EXCHANGE_RUN:
             if (MenuWork.character.wait == 0) {
                 if (PadData.pressed & PAD_CIRCLE) {
-                    PartyAttackPosChange(MenuWork.character.chrNo, PartyAttackPosCheck(MenuWork.character.formationSlot));
+                    PartyAttackPosChange(MenuWork.character.chrNo,
+                                         PartyAttackPosCheck(MenuWork.character.formationSlot));
                     xglSoundEffectNormalID(SE_DECIDE, 0);
                     MenuWork.character.state = CHAR_STATE_FORMATION_DONE;
                     MenuWork.character.wait = 8;
@@ -5211,8 +5056,9 @@ void MenuCharactor(int partyMode)
                 /* The slot's byte offset in the party state (4-byte slots
                  * from +0x30) is computed as an unsigned integer before it
                  * is added to the pointer. */
-                PartyAttackPosition *slot = (PartyAttackPosition *)((unsigned char *)PartyDataGet()
-                    + (unsigned int)(MenuWork.character.partyCursor * 4 + 0x30));
+                PartyAttackPosition *slot =
+                    (PartyAttackPosition *)((unsigned char *)PartyDataGet() +
+                                            (unsigned int)(MenuWork.character.partyCursor * 4 + 0x30));
                 short inId = MenuCharPartyReser[MenuWork.character.reserveCursor];
                 unsigned short outId = slot->party_id;
                 unsigned short *attacker;
@@ -5259,9 +5105,7 @@ void MenuCharactor(int partyMode)
             }
             break;
 
-        case CHAR_STATE_EXIT:
-            MenuWork.character.state = CHAR_STATE_EXIT_RUN;
-            MenuWork.character.wait = 12;
+        case CHAR_STATE_EXIT: MenuWork.character.state = CHAR_STATE_EXIT_RUN; MenuWork.character.wait = 12;
         case CHAR_STATE_EXIT_RUN:
             if (MenuWork.character.wait == 0) {
                 MenuWork.character.state = MENU_WORK_END;
@@ -5311,7 +5155,8 @@ void MenuCharactor(int partyMode)
     xglFontDebugHex(0x20, 0xB0, MenuWork.character.weaponChanged, 8);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char MenuAgwsAssignPilotCommandLabel[16] = "/Assign Pilot";
 
 const char MenuAgwsEngineUnitCommandLabel[16] = "/Engine Unit";
@@ -5370,8 +5215,11 @@ const char MenuAgwsShoulderSlotChoicesText[24] = "R. Shoulder\nL. Shoulder";
 
 const char MenuAgwsArmSlotChoicesText[16] = "R. Arm\nLft. Arm";
 
-/* Text: {color #808080}R. Arm\n{color #808080}L. Arm\n{color #808080}R. Shoulder\n{color #808080}L. Shoulder\n{color #808080}R. Alt\n{color #808080}L. Alt */
-const char MenuAgwsGrayedSlotChoicesText[76] = "\014\200\200\200R. Arm\n\014\200\200\200L. Arm\n\014\200\200\200R. Shoulder\n\014\200\200\200L. Shoulder\n\014\200\200\200R. Alt\n\014\200\200\200L. Alt";
+/* Text: {color #808080}R. Arm\n{color #808080}L. Arm\n{color #808080}R. Shoulder\n{color #808080}L. Shoulder\n{color
+ * #808080}R. Alt\n{color #808080}L. Alt */
+const char MenuAgwsGrayedSlotChoicesText[76] =
+    "\014\200\200\200R. Arm\n\014\200\200\200L. Arm\n\014\200\200\200R. Shoulder\n\014\200\200\200L. "
+    "Shoulder\n\014\200\200\200R. Alt\n\014\200\200\200L. Alt";
 
 const char MenuAgwsConfirmPromptText[15] = " Is this okay\?";
 

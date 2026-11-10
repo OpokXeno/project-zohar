@@ -9,7 +9,6 @@
 
 struct UnduDataHeader;
 
-
 /* Each wall-attribute table entry consists of two words. */
 typedef union UnduWallAttributes {
     unsigned int words[2];
@@ -75,9 +74,6 @@ typedef struct UnduColiHead {
     UnduColiRecord *records;
 } UnduColiHead;
 
-
-
-
 typedef struct UnduGameLoopState {
     unsigned char unmodeled_00[0x5c];
     float attributeHeights[32];
@@ -87,10 +83,10 @@ typedef struct UnduGameLoopState {
 typedef struct UnduWork {
     unsigned char unmodeled_00[0x50];
     struct UnduQueryParameters *wallAttrHeader;
-    int subCount;           /* 0x54: number of collision sub-primitives to test */
+    int subCount; /* 0x54: number of collision sub-primitives to test */
     unsigned char *vertexData;
     unsigned char *normalData;
-    int subListOffset;      /* 0x60: byte offset of the first sub-primitive; entries are 0x18 bytes apart */
+    int subListOffset; /* 0x60: byte offset of the first sub-primitive; entries are 0x18 bytes apart */
     UnduWallAttributes *wallAttributeTable;
     unsigned char unmodeled_68[8];
     float collisionPoint[3];

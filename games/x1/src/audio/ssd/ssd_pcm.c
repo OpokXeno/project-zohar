@@ -33,8 +33,7 @@ void SsdStreamClearMemory(void *buffer, int bytes);
  * Sets up the PCM stream with two buffer halves of buffer_bytes each, from one
  * allocation. The fill callback runs on each DMA transfer completion while playing.
  */
-void SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *context)
-{
+void SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *context) {
     SsdPcmStrWork.flags = SSD_STREAM_FLAG_OPEN;
     SsdPcmStrWork.playing = SSD_STREAM_STOPPED;
     SsdPcmStrWork.transfer_busy = 0;
@@ -45,8 +44,8 @@ void SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *context)
     SsdPcmStrWork.buffers[0] = SsdNewPtr(buffer_bytes * 2);
     CpuEnableIntr();
     if (!SsdPcmStrWork.buffers[0]) {
-        printf("Ssd lack of memory  pcm stream dma buffer !  Alloc=%x  Free=%x\n",
-               buffer_bytes * 2, SsdGetMemoryFreeSize());
+        printf("Ssd lack of memory  pcm stream dma buffer !  Alloc=%x  Free=%x\n", buffer_bytes * 2,
+               SsdGetMemoryFreeSize());
     } else {
         unsigned char *buffer = SsdPcmStrWork.buffers[0];
         SsdPcmStrWork.buffers[1] = buffer + buffer_bytes;
@@ -56,16 +55,14 @@ void SsdInitPcmStream(int buffer_bytes, void (*callback)(void *), void *context)
         SsdSetPcmStreamVolume(0, 0);
         CpuDisableIntr();
         SsdSetPcmStreamCallback(SsdPcmStreamCallback);
-        sceSdSetTransIntrHandler(SsdPcmStrWork.dma_channel,
-                                SsdStreamInterruptProcess, &SsdWork);
+        sceSdSetTransIntrHandler(SsdPcmStrWork.dma_channel, SsdStreamInterruptProcess, &SsdWork);
         SsdLinkProc(&SsdPcmStrWork.process, SsdPcmStreamVolumeFadeProc, &SsdPcmStrWork);
         CpuEnableIntr();
     }
 }
 
 /* Stops playback, detaches the DMA and callback hooks, and frees the buffer. */
-void SsdDisposePcmStream(void)
-{
+void SsdDisposePcmStream(void) {
     if (SsdPcmStrWork.playing == SSD_STREAM_PLAYING)
         SsdStopPcmStream(0);
     sceSdSetParam(SsdPcmStrWork.dma_channel | SD_P_BVOLL, 0);
@@ -83,22 +80,20 @@ void SsdDisposePcmStream(void)
 }
 
 /* Clears the suspended flag and restarts the looped DMA transfer while playing. */
-void SsdResumePcmStream(void)
-{
+void SsdResumePcmStream(void) {
     if (SsdPcmStrWork.playing == SSD_STREAM_PLAYING) {
         SsdPcmStrWork.transfer_busy = 1;
         CpuDisableIntr();
         SsdPcmStrWork.flags &= ~SSD_STREAM_FLAG_SUSPENDED;
-        sceSdBlockTrans(SsdPcmStrWork.dma_channel, SD_BLOCK_LOOP,
-                        SsdPcmStrWork.buffers[0], SsdPcmStrWork.buffer_bytes * 2);
+        sceSdBlockTrans(SsdPcmStrWork.dma_channel, SD_BLOCK_LOOP, SsdPcmStrWork.buffers[0],
+                        SsdPcmStrWork.buffer_bytes * 2);
         CpuEnableIntr();
         SsdPcmStrWork.transfer_busy = 0;
     }
 }
 
 /* Stops the DMA transfer and marks the stream suspended while playing. */
-void SsdSuspendPcmStream(void)
-{
+void SsdSuspendPcmStream(void) {
     if (SsdPcmStrWork.playing == SSD_STREAM_PLAYING) {
         SsdPcmStrWork.transfer_busy = 1;
         CpuDisableIntr();
@@ -113,8 +108,7 @@ void SsdSuspendPcmStream(void)
  * Starts playback at volume, ramped over duration. When the stream was not
  * playing, its buffer is cleared and the looped DMA transfer is restarted.
  */
-void SsdPlayPcmStream(int volume, int duration)
-{
+void SsdPlayPcmStream(int volume, int duration) {
     SsdPcmStrWork.volume.remaining = 0;
     if (SsdPcmStrWork.playing != SSD_STREAM_PLAYING) {
         SsdStreamClearMemory(SsdPcmStrWork.buffers[0], SsdPcmStrWork.buffer_bytes * 2);
@@ -123,8 +117,8 @@ void SsdPlayPcmStream(int volume, int duration)
         sceSdSetParam(SsdPcmStrWork.dma_channel | SD_P_BVOLL, 0);
         sceSdSetParam(SsdPcmStrWork.dma_channel | SD_P_BVOLR, 0);
         CpuDisableIntr();
-        sceSdBlockTrans(SsdPcmStrWork.dma_channel, SD_BLOCK_LOOP,
-                        SsdPcmStrWork.buffers[0], SsdPcmStrWork.buffer_bytes * 2);
+        sceSdBlockTrans(SsdPcmStrWork.dma_channel, SD_BLOCK_LOOP, SsdPcmStrWork.buffers[0],
+                        SsdPcmStrWork.buffer_bytes * 2);
         CpuEnableIntr();
         SsdPcmStrWork.transfer_busy = 0;
     }
@@ -136,8 +130,7 @@ void SsdPlayPcmStream(int volume, int duration)
  * Ramps the volume to zero over duration. With duration 0 the DMA transfer is
  * also stopped when the stream is playing.
  */
-void SsdStopPcmStream(int duration)
-{
+void SsdStopPcmStream(int duration) {
     SsdSetPcmStreamVolume(0, duration);
     if (!duration) {
         CpuDisableIntr();
@@ -151,8 +144,7 @@ void SsdStopPcmStream(int duration)
     }
 }
 
-int SsdGetPcmStreamStatus(void)
-{
+int SsdGetPcmStreamStatus(void) {
     return SsdPcmStrWork.playing;
 }
 
@@ -160,8 +152,7 @@ int SsdGetPcmStreamStatus(void)
  * Copies source (silence when null) into the buffer half the DMA is not reading.
  * Mono expansion is used when output_mode is 0.
  */
-void SsdSetPcmStreamData(const void *source)
-{
+void SsdSetPcmStreamData(const void *source) {
     int active;
     void *destination;
     int bytes;
@@ -180,8 +171,7 @@ void SsdSetPcmStreamData(const void *source)
 }
 
 /* Sets the volume at once when duration is 0, otherwise ramps to it over duration. */
-void SsdSetPcmStreamVolume(int volume, int duration)
-{
+void SsdSetPcmStreamVolume(int volume, int duration) {
     int target = volume << 16;
     if (!duration) {
         int level;
@@ -201,8 +191,7 @@ void SsdSetPcmStreamVolume(int volume, int duration)
 }
 
 /* Per-frame proc: advances the volume ramp and writes its squared level to both channels. */
-void SsdPcmStreamVolumeFadeProc(SsdGlobalWork *work, void *context)
-{
+void SsdPcmStreamVolumeFadeProc(SsdGlobalWork *work, void *context) {
     SsdPcmStreamState *stream = context;
     int volume;
     int level;
@@ -228,8 +217,7 @@ void SsdPcmStreamVolumeFadeProc(SsdGlobalWork *work, void *context)
 }
 
 /* DMA completion callback: calls the fill callback while the stream plays and is not suspended. */
-void SsdPcmStreamCallback(int result, void *argument)
-{
+void SsdPcmStreamCallback(int result, void *argument) {
     if (SsdPcmStrWork.flags & SSD_STREAM_FLAG_SUSPENDED)
         return;
     if (SsdPcmStrWork.playing != SSD_STREAM_PLAYING)
@@ -239,8 +227,7 @@ void SsdPcmStreamCallback(int result, void *argument)
 }
 
 /* Writes each 1024-byte source block to destination as two copies of its first 512 bytes. */
-void SsdStreamMonoCopyMemory(unsigned char *destination, const void *source_buffer, int bytes)
-{
+void SsdStreamMonoCopyMemory(unsigned char *destination, const void *source_buffer, int bytes) {
     const unsigned char *source = source_buffer;
     int block;
     for (block = 0; block < bytes / SSD_PCM_BLOCK_BYTES; block++) {
@@ -253,8 +240,7 @@ void SsdStreamMonoCopyMemory(unsigned char *destination, const void *source_buff
 }
 
 /* Copies bytes from source to destination 16 bytes at a time. */
-void SsdStreamCopyMemory(void *destination_buffer, const void *source_buffer, int bytes)
-{
+void SsdStreamCopyMemory(void *destination_buffer, const void *source_buffer, int bytes) {
     unsigned int *destination = destination_buffer;
     const unsigned int *source = source_buffer;
     while (bytes > 0) {
@@ -277,8 +263,7 @@ void SsdStreamCopyMemory(void *destination_buffer, const void *source_buffer, in
 }
 
 /* Zeroes bytes of buffer 16 bytes at a time. */
-void SsdStreamClearMemory(void *buffer, int bytes)
-{
+void SsdStreamClearMemory(void *buffer, int bytes) {
     unsigned int *destination = buffer;
     while (bytes > 0) {
         bytes -= 16;

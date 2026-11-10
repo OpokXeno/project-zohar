@@ -51,46 +51,46 @@ typedef struct SolbActorAngle {
 } SolbActorAngle;
 
 struct SolbState {
-    unsigned int : 32;                  /* +0x000 */
-    SolbActorAngle *actorAngle;         /* +0x004 */
-    Actor *actor;                       /* +0x008 */
-    u32 coord;                          /* +0x00c */
-    Vector4 localOffset;                /* +0x010 */
-    short sweepDegrees;                 /* +0x020 */
-    unsigned short : 16;                /* +0x022 */
-    unsigned int : 32;                  /* +0x024 */
-    unsigned int : 32;                  /* +0x028 */
-    unsigned int : 32;                  /* +0x02c */
-    unsigned int : 32;                  /* +0x030 */
-    unsigned int : 32;                  /* +0x034 */
-    unsigned int : 32;                  /* +0x038 */
-    unsigned int : 32;                  /* +0x03c */
-    unsigned int : 32;                  /* +0x040 */
-    unsigned int : 32;                  /* +0x044 */
-    unsigned int : 32;                  /* +0x048 */
-    unsigned int : 32;                  /* +0x04c */
-    unsigned int : 32;                  /* +0x050 */
-    unsigned int : 32;                  /* +0x054 */
-    unsigned int : 32;                  /* +0x058 */
-    unsigned int : 32;                  /* +0x05c */
-    unsigned int : 32;                  /* +0x060 */
-    unsigned int : 32;                  /* +0x064 */
-    unsigned int : 32;                  /* +0x068 */
-    unsigned int : 32;                  /* +0x06c */
-    short age;                          /* +0x070: frames since creation */
-    short active[SOLB_TRAIL_LENGTH];    /* +0x072 */
-    short birth_age[SOLB_TRAIL_LENGTH]; /* +0x0b0: age when the entry was made */
-    unsigned short : 16;                /* +0x0ee */
-    Vector4 trail[SOLB_TRAIL_LENGTH];               /* +0x0f0 */
-    short segment;                      /* +0x2e0: current path segment */
-    short frame;                        /* +0x2e2: frame inside that segment */
-    unsigned int : 32;                  /* +0x2e4 */
-    unsigned int : 32;                  /* +0x2e8 */
-    unsigned int : 32;                  /* +0x2ec */
-    HermiteVector control[SOLB_CONTROL_POINTS];     /* +0x2f0 */
-    HermiteVector tangent_at_segment_start;         /* +0x330 */
-    HermiteVector tangent_at_segment_end;           /* +0x340 */
-    MEfGsPacket packet;                             /* +0x350 */
+    unsigned int : 32;                          /* +0x000 */
+    SolbActorAngle *actorAngle;                 /* +0x004 */
+    Actor *actor;                               /* +0x008 */
+    u32 coord;                                  /* +0x00c */
+    Vector4 localOffset;                        /* +0x010 */
+    short sweepDegrees;                         /* +0x020 */
+    unsigned short : 16;                        /* +0x022 */
+    unsigned int : 32;                          /* +0x024 */
+    unsigned int : 32;                          /* +0x028 */
+    unsigned int : 32;                          /* +0x02c */
+    unsigned int : 32;                          /* +0x030 */
+    unsigned int : 32;                          /* +0x034 */
+    unsigned int : 32;                          /* +0x038 */
+    unsigned int : 32;                          /* +0x03c */
+    unsigned int : 32;                          /* +0x040 */
+    unsigned int : 32;                          /* +0x044 */
+    unsigned int : 32;                          /* +0x048 */
+    unsigned int : 32;                          /* +0x04c */
+    unsigned int : 32;                          /* +0x050 */
+    unsigned int : 32;                          /* +0x054 */
+    unsigned int : 32;                          /* +0x058 */
+    unsigned int : 32;                          /* +0x05c */
+    unsigned int : 32;                          /* +0x060 */
+    unsigned int : 32;                          /* +0x064 */
+    unsigned int : 32;                          /* +0x068 */
+    unsigned int : 32;                          /* +0x06c */
+    short age;                                  /* +0x070: frames since creation */
+    short active[SOLB_TRAIL_LENGTH];            /* +0x072 */
+    short birth_age[SOLB_TRAIL_LENGTH];         /* +0x0b0: age when the entry was made */
+    unsigned short : 16;                        /* +0x0ee */
+    Vector4 trail[SOLB_TRAIL_LENGTH];           /* +0x0f0 */
+    short segment;                              /* +0x2e0: current path segment */
+    short frame;                                /* +0x2e2: frame inside that segment */
+    unsigned int : 32;                          /* +0x2e4 */
+    unsigned int : 32;                          /* +0x2e8 */
+    unsigned int : 32;                          /* +0x2ec */
+    HermiteVector control[SOLB_CONTROL_POINTS]; /* +0x2f0 */
+    HermiteVector tangent_at_segment_start;     /* +0x330 */
+    HermiteVector tangent_at_segment_end;       /* +0x340 */
+    MEfGsPacket packet;                         /* +0x350 */
 };
 
 /* The SOLB effect record: its three callback slots at +4, +12 and +16, and the
@@ -106,6 +106,5 @@ typedef struct SolbObject {
 } SolbObject;
 
 int MEfCreate_SOLB(MEfObjRecord *work);
-
 
 #endif /* SRC_OV01_M_EF_CREATE_SOLB_H */

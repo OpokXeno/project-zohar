@@ -3,6 +3,4 @@
  */
 #include "common.h"
 
-void BootDisplay(void) {
-
-}
+void BootDisplay(void) {}

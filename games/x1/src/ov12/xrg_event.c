@@ -55,31 +55,29 @@ extern const char eventWeaponDefVxName[];
 #define XRG_EVENT_WEAPON_COUNT 41
 #define XRG_EVENT_PARTY_MAX 16
 
-
 static int s_bSetEventLevel = 0;
 
 static int s_eEventLevel = 0;
 
 static struct XrgEventWeaponEntry s_aWepTbl_0[XRG_EVENT_WEAPON_COUNT] = {
-    { eventWeaponSwd21agName, 72 }, { eventWeaponLg24vxName, 83 }, { eventWeaponHg45vxName, 75 },
-    { eventWeaponLg10agName, 82 }, { eventWeaponSmg99agName, 80 }, { eventWeaponGrd20agName, 90 },
-    { eventWeaponHmp33agName, 93 }, { eventWeaponPb55agName, 88 }, { eventWeaponShd02agName, 102 },
-    { eventWeaponShd12vxName, 103 }, { eventWeaponLg100vxName, 84 }, { eventWeaponSwd34vxName, 73 },
-    { eventWeaponHmr55agName, 77 }, { eventWeaponCb85vxName, 96 }, { eventWeaponEcm1VxName, 106 },
-    { eventWeaponErVxName, 109 }, { eventWeaponBmp45vxName, 98 }, { eventWeaponHg75vxName, 76 },
-    { eventWeaponGlg76agName, 91 }, { eventWeaponFlm64agName, 89 }, { eventWeaponDlc02ag4Name, 74 },
-    { eventWeaponWct02ag4Name, 78 }, { eventWeaponShb67agName, 101 }, { eventWeaponBsw13agName, 86 },
-    { eventWeaponBl24agName, 95 }, { eventWeaponAxe11agName, 71 }, { eventWeaponSmp53agName, 108 },
-    { eventWeaponSmg32vxName, 81 }, { eventWeaponEcm2VxName, 107 }, { eventWeaponLm11vxName, 87 },
-    { eventWeaponBa15vxName, 85 }, { eventWeaponAirdAg2Name, 105 }, { eventWeaponHmrAg5Name, 79 },
-    { eventWeaponAircAg2Name, 0 },  { eventWeaponBmpAg5Name, 100 }, { eventWeaponHmpAg5Name, 94 },
-    { eventWeaponHggAg5Name, 92 }, { eventWeaponBbcAg5Name, 104 }, { eventWeaponLcAg5Name, 99 },
-    { eventWeaponLwVx4Name, 110 }, { eventWeaponDefVxName, 111 },
+    {eventWeaponSwd21agName, 72},  {eventWeaponLg24vxName, 83},   {eventWeaponHg45vxName, 75},
+    {eventWeaponLg10agName, 82},   {eventWeaponSmg99agName, 80},  {eventWeaponGrd20agName, 90},
+    {eventWeaponHmp33agName, 93},  {eventWeaponPb55agName, 88},   {eventWeaponShd02agName, 102},
+    {eventWeaponShd12vxName, 103}, {eventWeaponLg100vxName, 84},  {eventWeaponSwd34vxName, 73},
+    {eventWeaponHmr55agName, 77},  {eventWeaponCb85vxName, 96},   {eventWeaponEcm1VxName, 106},
+    {eventWeaponErVxName, 109},    {eventWeaponBmp45vxName, 98},  {eventWeaponHg75vxName, 76},
+    {eventWeaponGlg76agName, 91},  {eventWeaponFlm64agName, 89},  {eventWeaponDlc02ag4Name, 74},
+    {eventWeaponWct02ag4Name, 78}, {eventWeaponShb67agName, 101}, {eventWeaponBsw13agName, 86},
+    {eventWeaponBl24agName, 95},   {eventWeaponAxe11agName, 71},  {eventWeaponSmp53agName, 108},
+    {eventWeaponSmg32vxName, 81},  {eventWeaponEcm2VxName, 107},  {eventWeaponLm11vxName, 87},
+    {eventWeaponBa15vxName, 85},   {eventWeaponAirdAg2Name, 105}, {eventWeaponHmrAg5Name, 79},
+    {eventWeaponAircAg2Name, 0},   {eventWeaponBmpAg5Name, 100},  {eventWeaponHmpAg5Name, 94},
+    {eventWeaponHggAg5Name, 92},   {eventWeaponBbcAg5Name, 104},  {eventWeaponLcAg5Name, 99},
+    {eventWeaponLwVx4Name, 110},   {eventWeaponDefVxName, 111},
 };
 
 /* Sets the event level that XrgEventGetLevel returns. XRG_EVENT_LEVEL_NONE clears it. */
-void XrgSetEventLevel(int level)
-{
+void XrgSetEventLevel(int level) {
     if (level == XRG_EVENT_LEVEL_NONE) {
         s_bSetEventLevel = 0;
         return;
@@ -89,8 +87,7 @@ void XrgSetEventLevel(int level)
 }
 
 /* Returns the level set by XrgSetEventLevel, or else a level derived from two event flags. */
-int XrgEventGetLevel(void)
-{
+int XrgEventGetLevel(void) {
     int usable;
 
     if (s_bSetEventLevel != 0) {
@@ -101,58 +98,36 @@ int XrgEventGetLevel(void)
 }
 
 /* Returns whether enemy index may appear at the current event level. */
-int XrgEventIsUsableEnemy(unsigned int index)
-{
+int XrgEventIsUsableEnemy(unsigned int index) {
     int level;
 
     level = XrgEventGetLevel();
     switch (index) {
-    case 2:
-        return level > 0;
-    case 0:
-        return level >= 0;
-    case 5:
-        return level >= 0;
-    case 1:
-        return level >= 2;
-    case 3:
-        return level >= 2;
-    case 4:
-        return level >= 2;
-    default:
-        return 0;
+    case 2: return level > 0;
+    case 0: return level >= 0;
+    case 5: return level >= 0;
+    case 1: return level >= 2;
+    case 3: return level >= 2;
+    case 4: return level >= 2;
+    default: return 0;
     }
 }
 
 /* Returns whether the character at character_index is in the current party. */
-int XrgEventIsUsablePlayer(unsigned int character_index)
-{
+int XrgEventIsUsablePlayer(unsigned int character_index) {
     int party_ids[XRG_EVENT_PARTY_MAX];
     int character_id;
     int party_count;
     int i;
 
     switch (character_index) {
-    case 0:
-        character_id = MENU_CHAR_VX_10000;
-        break;
-    case 4:
-        character_id = MENU_CHAR_VX_4000;
-        break;
-    case 2:
-        character_id = MENU_CHAR_VX_7000;
-        break;
-    case 5:
-        character_id = MENU_CHAR_AG_02;
-        break;
-    case 3:
-        character_id = MENU_CHAR_AG_04;
-        break;
-    case 1:
-        character_id = MENU_CHAR_AG_05;
-        break;
-    default:
-        return 0;
+    case 0: character_id = MENU_CHAR_VX_10000; break;
+    case 4: character_id = MENU_CHAR_VX_4000; break;
+    case 2: character_id = MENU_CHAR_VX_7000; break;
+    case 5: character_id = MENU_CHAR_AG_02; break;
+    case 3: character_id = MENU_CHAR_AG_04; break;
+    case 1: character_id = MENU_CHAR_AG_05; break;
+    default: return 0;
     }
 
     party_count = PartyAgwsGet(party_ids);
@@ -168,8 +143,7 @@ int XrgEventIsUsablePlayer(unsigned int character_index)
  * Returns 1 when weapon may be used. A null weapon is usable; otherwise its name
  * must match a table entry whose weapon box check passes.
  */
-int XrgEventIsUsableWeapon(RgWeaponEssence *weapon)
-{
+int XrgEventIsUsableWeapon(RgWeaponEssence *weapon) {
     const struct XrgEventWeaponEntry *entry;
     const char *weapon_name;
     int weapon_id;

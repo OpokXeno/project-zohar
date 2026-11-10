@@ -20,14 +20,12 @@
 
 extern const char robotDbCharIdHasNoNameFormat[]; /* "char id (%d) has no char-name" */
 
-static void _WrapperDestruct(void *database)
-{
+static void _WrapperDestruct(void *database) {
     DisposeRgSimpleDB(database);
 }
 
 /* Returns the robot database singleton, creating and clearing it on first use. */
-RgSimpleDB *InstanceOfRgRobotDB(void)
-{
+RgSimpleDB *InstanceOfRgRobotDB(void) {
     RgSimpleDB *database;
 
     database = RgSingletonIDGet(RG_SINGLETON_ROBOT_DB);
@@ -42,8 +40,7 @@ RgSimpleDB *InstanceOfRgRobotDB(void)
 const char robotDbAssertDbNotNil[] = "pDB != NIL";
 const char robotDbSourcePath[] = "../rg_robot_db.euc.c";
 
-void RgRobotDBClear(RgSimpleDB *database)
-{
+void RgRobotDBClear(RgSimpleDB *database) {
     if (database == 0) {
         assert_prog(robotDbAssertDbNotNil, robotDbSourcePath, 49);
     }
@@ -51,8 +48,7 @@ void RgRobotDBClear(RgSimpleDB *database)
 }
 
 /* Returns the spec stored under name, or 0 when the database has no such entry. */
-void *RgRobotDBGet(RgSimpleDB *database, const char *name)
-{
+void *RgRobotDBGet(RgSimpleDB *database, const char *name) {
     int dataID;
 
     if (database == 0) {
@@ -65,9 +61,9 @@ void *RgRobotDBGet(RgSimpleDB *database, const char *name)
     return 0;
 }
 
-/* Returns the spec of the character with charID, looked up through its name. Raises an error when the ID has no name. */
-void *RgRobotDBGetByID(RgSimpleDB *database, int charID)
-{
+/* Returns the spec of the character with charID, looked up through its name. Raises an error when the ID has no name.
+ */
+void *RgRobotDBGetByID(RgSimpleDB *database, int charID) {
     const char *name;
 
     name = RgActorCharIDToName(charID);
@@ -89,8 +85,7 @@ const char robotDbCharacterNameUnusableFormat[] = "character name '%s' cannot be
 const char robotDbDumpNameFormat[] = "NAME [%s] -------\n";
 
 /* Returns a shared default robot spec, reset to its initial values on each call. */
-RgRobotSpec *RgRobotDBGetDefault(void)
-{
+RgRobotSpec *RgRobotDBGetDefault(void) {
     static RgRobotSpec inSpec;
 
     InitRgRobotSpec(&inSpec);
@@ -98,8 +93,7 @@ RgRobotSpec *RgRobotDBGetDefault(void)
 }
 
 /* Reads every "character" paragraph from pReader, allocating a spec for each and adding it to the database. */
-void RgRobotDBRead(RgSimpleDB *database, RgReadText *pReader)
-{
+void RgRobotDBRead(RgSimpleDB *database, RgReadText *pReader) {
     char szToken[0x80];
     RgRobotSpec *pSpec;
     int charID;
@@ -129,8 +123,7 @@ void RgRobotDBRead(RgSimpleDB *database, RgReadText *pReader)
 }
 
 /* Logs each entry's name followed by its robot spec. */
-void RgRobotDBDump(RgSimpleDB *database)
-{
+void RgRobotDBDump(RgSimpleDB *database) {
     unsigned int count;
     unsigned int dataID;
     char *name;

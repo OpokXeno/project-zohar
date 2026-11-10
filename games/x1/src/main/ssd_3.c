@@ -3,40 +3,39 @@
 #include "main/ssd_3.h"
 
 enum {
-    RSSD_CMD_INIT_PCM_STREAM              = 0xa0,
-    RSSD_CMD_DISPOSE_PCM_STREAM           = 0xa1,
-    RSSD_CMD_PLAY_PCM_STREAM              = 0xa2,
-    RSSD_CMD_STOP_PCM_STREAM              = 0xa3,
-    RSSD_CMD_GET_PCM_STREAM_STATUS        = 0xa5,
-    RSSD_CMD_SET_PCM_STREAM_VOLUME        = 0xa6,
-    RSSD_CMD_CLEAR_STREAM_RING_BUFFER     = 0xa8,
-    RSSD_CMD_INIT_VAG_STREAM_STEREO       = 0xb0,
-    RSSD_CMD_INIT_VAG_STREAM_MONO         = 0xb1,
-    RSSD_CMD_DISPOSE_VAG_STREAM           = 0xb2,
-    RSSD_CMD_PLAY_VAG_STREAM              = 0xb3,
-    RSSD_CMD_STOP_VAG_STREAM              = 0xb4,
+    RSSD_CMD_INIT_PCM_STREAM = 0xa0,
+    RSSD_CMD_DISPOSE_PCM_STREAM = 0xa1,
+    RSSD_CMD_PLAY_PCM_STREAM = 0xa2,
+    RSSD_CMD_STOP_PCM_STREAM = 0xa3,
+    RSSD_CMD_GET_PCM_STREAM_STATUS = 0xa5,
+    RSSD_CMD_SET_PCM_STREAM_VOLUME = 0xa6,
+    RSSD_CMD_CLEAR_STREAM_RING_BUFFER = 0xa8,
+    RSSD_CMD_INIT_VAG_STREAM_STEREO = 0xb0,
+    RSSD_CMD_INIT_VAG_STREAM_MONO = 0xb1,
+    RSSD_CMD_DISPOSE_VAG_STREAM = 0xb2,
+    RSSD_CMD_PLAY_VAG_STREAM = 0xb3,
+    RSSD_CMD_STOP_VAG_STREAM = 0xb4,
     RSSD_CMD_GET_VAG_STREAM_STATUS_STEREO = 0xb7,
-    RSSD_CMD_GET_VAG_STREAM_STATUS_MONO   = 0xb8,
-    RSSD_CMD_GET_VAG_STREAM_PARAM         = 0xb8,
-    RSSD_CMD_SET_VAG_STREAM_PITCH         = 0xba,
-    RSSD_CMD_SET_VAG_STREAM_VOLUME        = 0xbb,
-    RSSD_CMD_SET_VAG_STREAM_PANPOT        = 0xbc,
-    RSSD_CMD_GET_VAG_STREAM_STATUS_ALL    = 0xbe
+    RSSD_CMD_GET_VAG_STREAM_STATUS_MONO = 0xb8,
+    RSSD_CMD_GET_VAG_STREAM_PARAM = 0xb8,
+    RSSD_CMD_SET_VAG_STREAM_PITCH = 0xba,
+    RSSD_CMD_SET_VAG_STREAM_VOLUME = 0xbb,
+    RSSD_CMD_SET_VAG_STREAM_PANPOT = 0xbc,
+    RSSD_CMD_GET_VAG_STREAM_STATUS_ALL = 0xbe
 };
 
 enum {
-    RSSD_CMD_SET_PCM_STREAM_DATA        = 0xa4,
+    RSSD_CMD_SET_PCM_STREAM_DATA = 0xa4,
     RSSD_CMD_SET_VAG_STREAM_DATA_STEREO = 0xb5,
-    RSSD_CMD_SET_VAG_STREAM_DATA_MONO   = 0xb6,
-    RSSD_CMD_SET_VAG_STREAM_PARAM       = 0xbd
+    RSSD_CMD_SET_VAG_STREAM_DATA_MONO = 0xb6,
+    RSSD_CMD_SET_VAG_STREAM_PARAM = 0xbd
 };
 
 /*
  * Initialises a PCM stream on `channel` with `volume`. The channel is kept in
  * RssdStrWork.pcm_channel.
  */
-void SsdInitPcmStream(int channel, int volume)
-{
+void SsdInitPcmStream(int channel, int volume) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -46,16 +45,14 @@ void SsdInitPcmStream(int channel, int volume)
     RssdStrWork.pcm_channel = channel;
 }
 
-void SsdDisposePcmStream(void)
-{
+void SsdDisposePcmStream(void) {
     RssdRequest request;
 
     RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
     RssdCallFunc(RSSD_CMD_DISPOSE_PCM_STREAM, &request, 0, 0);
 }
 
-void SsdPlayPcmStream(int channel, int loop)
-{
+void SsdPlayPcmStream(int channel, int loop) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -64,8 +61,7 @@ void SsdPlayPcmStream(int channel, int loop)
     RssdCallFunc(RSSD_CMD_PLAY_PCM_STREAM, &request, 0, 0);
 }
 
-void SsdStopPcmStream(int channel)
-{
+void SsdStopPcmStream(int channel) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -73,8 +69,7 @@ void SsdStopPcmStream(int channel)
     RssdCallFunc(RSSD_CMD_STOP_PCM_STREAM, &request, 0, 0);
 }
 
-void SsdSetPcmStreamData(void *data, int size)
-{
+void SsdSetPcmStreamData(void *data, int size) {
     RssdRequest request;
 
     request.arg[0].pointer = data;
@@ -83,8 +78,7 @@ void SsdSetPcmStreamData(void *data, int size)
     RssdCallFunc(RSSD_CMD_SET_PCM_STREAM_DATA, &request, data, size);
 }
 
-int SsdGetPcmStreamStatus(void)
-{
+int SsdGetPcmStreamStatus(void) {
     RssdRequest request;
 
     RssdWork.flags |= RSSD_FLAG_SUCCESS;
@@ -92,8 +86,7 @@ int SsdGetPcmStreamStatus(void)
     return 0;
 }
 
-void SsdSetPcmStreamVolume(int channel, int volume)
-{
+void SsdSetPcmStreamVolume(int channel, int volume) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -106,8 +99,7 @@ void SsdSetPcmStreamVolume(int channel, int volume)
  * Initialises a stereo VAG stream on `channel` with `volume`. The channel is
  * kept in RssdStrWork.vag_channel. The mono variant also takes a pan.
  */
-void SsdInitVagStreamStereo(int channel, int volume)
-{
+void SsdInitVagStreamStereo(int channel, int volume) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -117,8 +109,7 @@ void SsdInitVagStreamStereo(int channel, int volume)
     RssdStrWork.vag_channel = channel;
 }
 
-void SsdInitVagStreamMono(int channel, int volume, int pan)
-{
+void SsdInitVagStreamMono(int channel, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -129,16 +120,14 @@ void SsdInitVagStreamMono(int channel, int volume, int pan)
     RssdStrWork.vag_channel = channel;
 }
 
-void SsdDisposeVagStream(void)
-{
+void SsdDisposeVagStream(void) {
     RssdRequest request;
 
     RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
     RssdCallFunc(RSSD_CMD_DISPOSE_VAG_STREAM, &request, 0, 0);
 }
 
-void SsdPlayVagStream(int channel, int start, int loop)
-{
+void SsdPlayVagStream(int channel, int start, int loop) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -148,8 +137,7 @@ void SsdPlayVagStream(int channel, int start, int loop)
     RssdCallFunc(RSSD_CMD_PLAY_VAG_STREAM, &request, 0, 0);
 }
 
-void SsdStopVagStream(int channel)
-{
+void SsdStopVagStream(int channel) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -157,30 +145,27 @@ void SsdStopVagStream(int channel)
     RssdCallFunc(RSSD_CMD_STOP_VAG_STREAM, &request, 0, 0);
 }
 
-void SsdSetVagStreamDataStereo(int channel, int address, int size)
-{
+void SsdSetVagStreamDataStereo(int channel, int address, int size) {
     RssdRequest request;
 
     request.arg[0].value = channel;
     request.arg[1].value = address;
     request.arg[2].value = size;
     RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_DATA_STEREO, &request, (void *) address, size);
+    RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_DATA_STEREO, &request, (void *)address, size);
 }
 
-void SsdSetVagStreamDataMono(int channel, int address, int size)
-{
+void SsdSetVagStreamDataMono(int channel, int address, int size) {
     RssdRequest request;
 
     request.arg[0].value = channel;
     request.arg[1].value = address;
     request.arg[2].value = size;
     RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
-    RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_DATA_MONO, &request, (void *) address, size);
+    RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_DATA_MONO, &request, (void *)address, size);
 }
 
-int SsdGetVagStreamStatusStereo(void)
-{
+int SsdGetVagStreamStatusStereo(void) {
     RssdRequest request;
 
     RssdWork.flags |= RSSD_FLAG_SUCCESS;
@@ -188,8 +173,7 @@ int SsdGetVagStreamStatusStereo(void)
     return 0;
 }
 
-int SsdGetVagStreamStatusMono(int channel)
-{
+int SsdGetVagStreamStatusMono(int channel) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -199,8 +183,7 @@ int SsdGetVagStreamStatusMono(int channel)
 }
 
 /* Same command byte (0xb8) and body shape as SsdGetVagStreamStatusMono. */
-int SsdGetVagStreamParam(int channel)
-{
+int SsdGetVagStreamParam(int channel) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -209,8 +192,7 @@ int SsdGetVagStreamParam(int channel)
     return 0;
 }
 
-int SsdGetVagStreamStatusAll(void)
-{
+int SsdGetVagStreamStatusAll(void) {
     RssdRequest request;
 
     RssdWork.flags |= RSSD_FLAG_SUCCESS;
@@ -219,8 +201,7 @@ int SsdGetVagStreamStatusAll(void)
 }
 
 /* Sets the pitch of a VAG stream. `duration` is the third command argument. */
-void SsdSetVagStreamPitch(int channel, int pitch, int duration)
-{
+void SsdSetVagStreamPitch(int channel, int pitch, int duration) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -230,8 +211,7 @@ void SsdSetVagStreamPitch(int channel, int pitch, int duration)
     RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_PITCH, &request, 0, 0);
 }
 
-void SsdSetVagStreamVolume(int channel, int volume, int pan)
-{
+void SsdSetVagStreamVolume(int channel, int volume, int pan) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -241,8 +221,7 @@ void SsdSetVagStreamVolume(int channel, int volume, int pan)
     RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_VOLUME, &request, 0, 0);
 }
 
-void SsdSetVagStreamPanpot(int channel, int panpot, int duration)
-{
+void SsdSetVagStreamPanpot(int channel, int panpot, int duration) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -252,8 +231,7 @@ void SsdSetVagStreamPanpot(int channel, int panpot, int duration)
     RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_PANPOT, &request, 0, 0);
 }
 
-void SsdSetVagStreamParam(int channel, int parameter, int value, int duration)
-{
+void SsdSetVagStreamParam(int channel, int parameter, int value, int duration) {
     RssdRequest request;
 
     request.arg[0].value = channel;
@@ -264,8 +242,7 @@ void SsdSetVagStreamParam(int channel, int parameter, int value, int duration)
     RssdCallFunc(RSSD_CMD_SET_VAG_STREAM_PARAM, &request, 0, 0);
 }
 
-void SsdClearStreamRingBuffer(int channel)
-{
+void SsdClearStreamRingBuffer(int channel) {
     RssdRequest request;
 
     request.arg[0].value = channel;

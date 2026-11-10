@@ -50,26 +50,20 @@ extern const char fileSysAssertFileNameNotNil[];
 extern const char fileSysLinkDataTypeName[];
 extern const char fileSysNotLinkDataFormat[];
 
-
-static int _FindInPrepare(RgFileSys *pSys, const char *pszFile,
-                          RgFileSysLinkFound *pFound);
+static int _FindInPrepare(RgFileSys *pSys, const char *pszFile, RgFileSysLinkFound *pFound);
 static void _WrapperDestruct(void *object);
 
 /* Allocates a file record from the heap and marks it as allocated. */
-static RgFileSysData *_AllocFile(void)
-{
+static RgFileSysData *_AllocFile(void) {
     RgFileSysData *pFile;
 
-    pFile = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFileSysData),
-                         rg_filesys_source_file, 61);
+    pFile = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFileSysData), rg_filesys_source_file, 61);
     pFile->allocated = 1;
     return pFile;
 }
 
-
 /* Returns the file record named pszName in the system's file vector, or 0. */
-static RgFileSysData *_FindFile(RgFileSys *pSys, const char *pszName)
-{
+static RgFileSysData *_FindFile(RgFileSys *pSys, const char *pszName) {
     RgFileSysData *found;
     unsigned int index;
     unsigned int count;
@@ -139,8 +133,7 @@ const char fileSysDumpDuplicateFormat[16] = "  dup org=%p\n";
 const char fileSysDumpPrepareFormat[16] = "  prepare\n";
 
 /* Returns pFile when it is in the system's file vector, or 0. */
-static RgFileSysData *_FindFileObj(RgFileSys *pSys, RgFileSysData *pFile)
-{
+static RgFileSysData *_FindFileObj(RgFileSys *pSys, RgFileSysData *pFile) {
     RgFileSysData *found;
     unsigned int index;
     unsigned int count;
@@ -158,15 +151,11 @@ static RgFileSysData *_FindFileObj(RgFileSys *pSys, RgFileSysData *pFile)
     return 0;
 }
 
-
-
 /*
  * Looks up the base name of pszFile in the first prepared link archive. On a hit,
  * fills *pFound when it is not null and returns 1.
  */
-static int _FindInPrepare(RgFileSys *pSys, const char *pszFile,
-                          RgFileSysLinkFound *pFound)
-{
+static int _FindInPrepare(RgFileSys *pSys, const char *pszFile, RgFileSysLinkFound *pFound) {
     RgFileSysData *pArchive;
     const char *pLast;
     char szName[FILE_PATH_LEN];
@@ -215,23 +204,19 @@ static int _FindInPrepare(RgFileSys *pSys, const char *pszFile,
     return 0;
 }
 
-
-static void _InitFileSys(RgFileSys *pSys)
-{
+static void _InitFileSys(RgFileSys *pSys) {
     void *files;
 
     if (pSys == 0) {
         assert_prog(pSys_not_nil, rg_filesys_source_file, 156);
     }
-    files = CreateRgVector(FILE_VECTOR_CAPACITY,rg_filesys_source_file, 157);
+    files = CreateRgVector(FILE_VECTOR_CAPACITY, rg_filesys_source_file, 157);
     pSys->prepared_count = 0;
     pSys->files = files;
 }
 
-
 /* Destroys a file system: clears its files, then frees its vector and record. */
-static void _WrapperDestruct(void *object)
-{
+static void _WrapperDestruct(void *object) {
     RgFileSys *pSys = object;
 
     RgFileSysClear(pSys);
@@ -240,24 +225,20 @@ static void _WrapperDestruct(void *object)
 }
 
 /* Returns the file system singleton, creating and registering it on first use. */
-RgFileSys *InstanceOfRgFileSys(void)
-{
+RgFileSys *InstanceOfRgFileSys(void) {
     RgFileSys *pSys;
 
     pSys = RgSingletonIDGet(RG_SINGLETON_FILESYS);
     if (pSys == 0) {
-        pSys = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFileSys),
-                            rg_filesys_source_file, 205);
+        pSys = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgFileSys), rg_filesys_source_file, 205);
         _InitFileSys(pSys);
         RgSingletonIDEntry(RG_SINGLETON_FILESYS, pSys, _WrapperDestruct);
     }
     return pSys;
 }
 
-
 /* Frees every file record in the system and empties its file vector. */
-void RgFileSysClear(RgFileSys *pSys)
-{
+void RgFileSysClear(RgFileSys *pSys) {
     void *files;
     unsigned int index;
     unsigned int count;
@@ -270,14 +251,12 @@ void RgFileSysClear(RgFileSys *pSys)
     count = RgVectorSize(files);
     for (index = 0; index < count; index++) {
         found = RgVectorIndex(files, index, rg_filesys_source_file, 226);
-        XrgLog(fileSysFreeFormat, rg_filesys_source_file, 227, found->name,
-               found->mode, found->ref_count);
+        XrgLog(fileSysFreeFormat, rg_filesys_source_file, 227, found->name, found->mode, found->ref_count);
         XrgFileSysFree(found->data, rg_filesys_source_file, 228);
         RgHeapFree(InstanceOfRgHeap(), found, rg_filesys_source_file, 229);
     }
     RgVectorClear(files);
 }
-
 
 /*
  * Returns a file record for pszName. A name held by a prepared link archive gives
@@ -285,9 +264,7 @@ void RgFileSysClear(RgFileSys *pSys)
  * pszRoot, and a loaded one is returned with its reference count raised. Returns 0
  * when the file cannot be read.
  */
-RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName,
-                             const char *pszRoot)
-{
+RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
     RgFileSysLinkFound found;
     RgFileSysData *pFile;
     RgFileSysData *pDup;
@@ -351,9 +328,7 @@ RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName,
     /* Reuse the loaded record. A prepared file must not be read normally. */
     switch (pFile->mode) {
     case FILE_MODE_NORMAL:
-    case FILE_MODE_DUP:
-        pFile->ref_count++;
-        break;
+    case FILE_MODE_DUP: pFile->ref_count++; break;
     case FILE_MODE_PREPARED:
         RgError(fileSysNormalReadOfPreparedFormat, rg_filesys_source_file, 356, pFile->name);
         break;
@@ -361,11 +336,8 @@ RgFileSysData *RgFileSysRead(RgFileSys *pSys, const char *pszName,
     return pFile;
 }
 
-
 /* Returns a new record with its own copy of the data of file pszName. */
-RgFileSysData *RgFileSysDup(RgFileSys *pSys, const char *pszName,
-                            const char *pszRoot)
-{
+RgFileSysData *RgFileSysDup(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
     RgFileSys *owner;
     RgFileSysData *pOrg;
     unsigned int size;
@@ -398,9 +370,7 @@ RgFileSysData *RgFileSysDup(RgFileSys *pSys, const char *pszName,
 }
 
 /* Reads file pszName and keeps it as a prepared file, up to PREPARE_MAX of them. */
-void RgFileSysPrepareFile(RgFileSys *pSys, const char *pszName,
-                          const char *pszRoot)
-{
+void RgFileSysPrepareFile(RgFileSys *pSys, const char *pszName, const char *pszRoot) {
     RgFileSysData *pFile;
 
     if (pSys == 0)
@@ -414,15 +384,12 @@ void RgFileSysPrepareFile(RgFileSys *pSys, const char *pszName,
         assert_prog(prepare_count_check, rg_filesys_source_file, 422);
     }
 
-    pSys->prepared_files[pSys->prepared_count++] =
-        (pFile->mode = FILE_MODE_PREPARED, pFile);
+    pSys->prepared_files[pSys->prepared_count++] = (pFile->mode = FILE_MODE_PREPARED, pFile);
     pFile->ref_count = PREPARED_REF_COUNT;
 }
 
-
 /* Releases every prepared file and empties the prepared list. Warns about files that are still referenced. */
-void RgFileSysDisposePrepares(RgFileSys *pSys)
-{
+void RgFileSysDisposePrepares(RgFileSys *pSys) {
     unsigned int index;
     RgFileSysData *pPrepare;
 
@@ -435,8 +402,7 @@ void RgFileSysDisposePrepares(RgFileSys *pSys)
             assert_prog(fileSysAssertPrepareNotNil, rg_filesys_source_file, 438);
         }
         if (pPrepare->ref_count != PREPARED_REF_COUNT) {
-            RgWarn(fileSysPrepareReferencedFormat, rg_filesys_source_file, 440, pPrepare->name,
-                   pPrepare->ref_count);
+            RgWarn(fileSysPrepareReferencedFormat, rg_filesys_source_file, 440, pPrepare->name, pPrepare->ref_count);
         } else {
             RgWarn(fileSysPrepareCollectDisposeFormat, rg_filesys_source_file, 442, pPrepare->name);
         }
@@ -446,11 +412,8 @@ void RgFileSysDisposePrepares(RgFileSys *pSys)
     pSys->prepared_count = 0;
 }
 
-
 /* Registers pszName as a file whose data is already in pBuf, and logs it. Errors if the name is loaded. */
-RgFileSysData *RgFileSysOnMemory(RgFileSys *pSys, const char *pszName,
-                                 void *pBuf, unsigned int nSize)
-{
+RgFileSysData *RgFileSysOnMemory(RgFileSys *pSys, const char *pszName, void *pBuf, unsigned int nSize) {
     RgFileSysData *pFile;
 
     if (pSys == 0) {
@@ -479,11 +442,8 @@ RgFileSysData *RgFileSysOnMemory(RgFileSys *pSys, const char *pszName,
     return pFile;
 }
 
-
 /* Drops one reference to pFile. The record, and its data when it was allocated, are freed when none remain. */
-void DisposeRgFileSysData_sub(RgFileSysData *pFile, const char *source_file,
-                              int line)
-{
+void DisposeRgFileSysData_sub(RgFileSysData *pFile, const char *source_file, int line) {
     if (pFile == 0) {
         assert_prog(fileSysAssertFileNotNil, source_file, line);
     }
@@ -515,8 +475,7 @@ void DisposeRgFileSysData_sub(RgFileSysData *pFile, const char *source_file,
             if (pFile->data != 0 && pFile->allocated != 0) {
                 XrgFileSysFree(pFile->data, source_file, line);
             }
-            RgVectorRemove(pFile->owner->files, pFile, rg_filesys_source_file,
-                          539);
+            RgVectorRemove(pFile->owner->files, pFile, rg_filesys_source_file, 539);
             RgHeapFree(InstanceOfRgHeap(), pFile, source_file, line);
         }
         return;
@@ -529,15 +488,13 @@ void DisposeRgFileSysData_sub(RgFileSysData *pFile, const char *source_file,
         if (pFile->data != 0 && pFile->allocated != 0) {
             XrgFileSysFree(pFile->data, source_file, line);
         }
-        RgVectorRemove(pFile->owner->files, pFile, rg_filesys_source_file,
-                      565);
+        RgVectorRemove(pFile->owner->files, pFile, rg_filesys_source_file, 565);
         RgHeapFree(InstanceOfRgHeap(), pFile, source_file, line);
     }
 }
 
 /* Returns the name of a file record. */
-char *RgFileSysDataGetName(RgFileSysData *pFile)
-{
+char *RgFileSysDataGetName(RgFileSysData *pFile) {
     if (pFile == 0) {
         assert_prog(fileSysAssertFileNotNil, rg_filesys_source_file, 584);
     }
@@ -545,10 +502,8 @@ char *RgFileSysDataGetName(RgFileSysData *pFile)
     return pFile->name;
 }
 
-
 /* Logs every file record in the system with its name, address, allocation flag and kind. */
-void RgFileSysDump(RgFileSys *pSys)
-{
+void RgFileSysDump(RgFileSys *pSys) {
     unsigned int index;
     unsigned int count;
     RgFileSysData *found;
@@ -560,23 +515,14 @@ void RgFileSysDump(RgFileSys *pSys)
     XrgLog(fileSysDumpHeaderFormat, rg_filesys_source_file, 599, count);
     for (index = 0; index < count; index++) {
         found = RgVectorIndex(pSys->files, index, rg_filesys_source_file, 601);
-        XrgLog(fileSysDumpEntryFormat, rg_filesys_source_file, 602, found->name, found,
-               found->allocated);
+        XrgLog(fileSysDumpEntryFormat, rg_filesys_source_file, 602, found->name, found, found->allocated);
         switch (found->mode) {
-        case FILE_MODE_NORMAL:
-            XrgLog(fileSysDumpNormalFormat, rg_filesys_source_file, 605);
-            break;
-        case FILE_MODE_DUP:
-            XrgLog(fileSysDumpDuplicateFormat, rg_filesys_source_file, 608, found->dupOf);
-            break;
-        case FILE_MODE_PREPARED:
-            XrgLog(fileSysDumpPrepareFormat, rg_filesys_source_file, 611);
-            break;
+        case FILE_MODE_NORMAL: XrgLog(fileSysDumpNormalFormat, rg_filesys_source_file, 605); break;
+        case FILE_MODE_DUP: XrgLog(fileSysDumpDuplicateFormat, rg_filesys_source_file, 608, found->dupOf); break;
+        case FILE_MODE_PREPARED: XrgLog(fileSysDumpPrepareFormat, rg_filesys_source_file, 611); break;
         }
     }
 }
-
-
 
 const char fileSysAssertFileNameNotNil[16] = "pszFile != NIL";
 

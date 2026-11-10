@@ -57,8 +57,7 @@ extern SceneString *loadConstString(const char *bytes, int length);
 
 #endif
 
-void initClassDB(void)
-{
+void initClassDB(void) {
     int i;
 
     for (i = VM_CLASS_DB_SLOTS - 1; i >= 0; i--) {
@@ -67,8 +66,7 @@ void initClassDB(void)
 }
 
 /* Finds the class file named by entry in the class-path volumes and reads it. Returns 0 when no volume has it. */
-JavaClass *findClass(ClassFileEntry *entry)
-{
+JavaClass *findClass(ClassFileEntry *entry) {
     char filename[256];
     DataBuffer buffer;
     int volume;
@@ -94,9 +92,7 @@ JavaClass *findClass(ClassFileEntry *entry)
 }
 
 /* Parses a class file from buffer into class_info. Returns class_info, or 0 when the magic number is wrong. */
-JavaClass *readClass(DataBuffer *buffer, JavaClass *class_info,
-                     void *class_loader)
-{
+JavaClass *readClass(DataBuffer *buffer, JavaClass *class_info, void *class_loader) {
     u32 access_flags;
     u32 this_class_index;
     u32 super_class_index;
@@ -110,8 +106,7 @@ JavaClass *readClass(DataBuffer *buffer, JavaClass *class_info,
     access_flags = DataBuffer_getUShortAt(buffer);
     this_class_index = DataBuffer_getUShortAt(buffer);
     super_class_index = DataBuffer_getUShortAt(buffer);
-    setupClass(class_info, this_class_index, super_class_index, access_flags,
-               class_loader);
+    setupClass(class_info, this_class_index, super_class_index, access_flags, class_loader);
     readInterfaces(buffer, class_info);
     readFields(buffer, class_info);
     readMethods(buffer, class_info);
@@ -119,10 +114,9 @@ JavaClass *readClass(DataBuffer *buffer, JavaClass *class_info,
     return class_info;
 }
 
-/* Reads a Code attribute into method: records the bytecode position and length, skips the exception table, then reads the nested attributes. */
-void addCode(DataBuffer *buffer, JavaClass *class_info, JavaMethod *method,
-             u32 attributeLength)
-{
+/* Reads a Code attribute into method: records the bytecode position and length, skips the exception table, then reads
+ * the nested attributes. */
+void addCode(DataBuffer *buffer, JavaClass *class_info, JavaMethod *method, u32 attributeLength) {
     u16 max_stack;
     u16 max_locals;
     u16 exception_table_count;
@@ -140,7 +134,7 @@ void addCode(DataBuffer *buffer, JavaClass *class_info, JavaMethod *method,
     exception_table_count = DataBuffer_getUShortAt(buffer);
     method->maxStack = max_stack;
     method->maxLocals = max_locals;
-    method->codeLength = (u16) code_length;
+    method->codeLength = (u16)code_length;
     DataBuffer_seek(buffer, exception_table_count * 8);
     readAttributes(buffer, class_info, method);
 }
@@ -149,9 +143,7 @@ void addCode(DataBuffer *buffer, JavaClass *class_info, JavaMethod *method,
  * Adds one field to class_info->fields and resolves its type. Static fields fill
  * the array from the front, instance fields from the back.
  */
-SceneField *addField(JavaClass *class_info,
-                     const ClassFileMemberHeader *field_info)
-{
+SceneField *addField(JavaClass *class_info, const ClassFileMemberHeader *field_info) {
     SceneField *field;
     SceneField *fields;
     ConstantPoolEntry descriptor_value;
@@ -188,10 +180,9 @@ SceneField *addField(JavaClass *class_info,
     return field;
 }
 
-/* Adds one method to class_info->methods, taking its name and descriptor from the constant pool, and computes its parameter and return sizes. */
-JavaMethod *addMethod(JavaClass *class_info,
-                      ClassFileMemberHeader *method_info)
-{
+/* Adds one method to class_info->methods, taking its name and descriptor from the constant pool, and computes its
+ * parameter and return sizes. */
+JavaMethod *addMethod(JavaClass *class_info, ClassFileMemberHeader *method_info) {
     ConstantPoolEntry *constant_pool;
     JavaMethod *method;
     JavaMethod *methods;
@@ -221,15 +212,12 @@ JavaMethod *addMethod(JavaClass *class_info,
     if (method->name == NAME_Constructor) {
         method->accessFlags |= VM_ACC_CONSTRUCTOR;
     }
-    methodDescripter((u8 *)method->descriptor->bytes,
-                     &method->parameterSize, &method->returnSize,
-                     return_type);
+    methodDescripter((u8 *)method->descriptor->bytes, &method->parameterSize, &method->returnSize, return_type);
     return method;
 }
 
 /* Reads the field table and adds each field to class_info. */
-static void readFields(DataBuffer *buffer, JavaClass *class_info)
-{
+static void readFields(DataBuffer *buffer, JavaClass *class_info) {
     u16 field_count;
     u16 field_index;
     ClassFileMemberHeader field_info;
@@ -258,8 +246,7 @@ static void readFields(DataBuffer *buffer, JavaClass *class_info)
 }
 
 /* Reads the method table and adds each method to class_info. */
-static void readMethods(DataBuffer *buffer, JavaClass *class_info)
-{
+static void readMethods(DataBuffer *buffer, JavaClass *class_info) {
     u16 method_count;
     u16 method_index;
     ClassFileMemberHeader method_info;
@@ -286,8 +273,7 @@ static void readMethods(DataBuffer *buffer, JavaClass *class_info)
 }
 
 /* Reads the interface table into class_info->interfaces. */
-static void readInterfaces(DataBuffer *buffer, JavaClass *class_info)
-{
+static void readInterfaces(DataBuffer *buffer, JavaClass *class_info) {
     u16 interface_count;
     u16 interface_index;
 
@@ -310,10 +296,9 @@ static void readInterfaces(DataBuffer *buffer, JavaClass *class_info)
     }
 }
 
-/* Reads an attribute table for attribute_target. Code is parsed, ConstantValue sets the field value, and other attributes are skipped. */
-static void readAttributes(DataBuffer *buffer, JavaClass *class_info,
-                           void *attribute_target)
-{
+/* Reads an attribute table for attribute_target. Code is parsed, ConstantValue sets the field value, and other
+ * attributes are skipped. */
+static void readAttributes(DataBuffer *buffer, JavaClass *class_info, void *attribute_target) {
     ConstantPoolEntry tag_vector;
     ConstantPoolEntry constant_pool_value;
     ConstantPoolEntry *constant_pool;
@@ -330,8 +315,7 @@ static void readAttributes(DataBuffer *buffer, JavaClass *class_info,
 
     constant_pool = class_info->constants;
     tag_vector = constant_pool[0];
-    for (attribute_index = 0; attribute_index < attribute_count;
-         attribute_index++) {
+    for (attribute_index = 0; attribute_index < attribute_count; attribute_index++) {
         name_index = DataBuffer_getUShortAt(buffer);
         attribute_length = DataBuffer_getUIntAt(buffer);
         switch (tag_vector.tags[name_index]) {
@@ -339,28 +323,22 @@ static void readAttributes(DataBuffer *buffer, JavaClass *class_info,
             constant_pool_value = constant_pool[name_index];
             attribute_name = constant_pool_value.object;
             if (attribute_name == ATTR_Code) {
-                addCode(buffer, class_info, (JavaMethod *)attribute_target,
-                        attribute_length);
-            } else if ((attribute_name == ATTR_Exceptions) ||
-                       (attribute_name == ATTR_LineNumberTable)) {
+                addCode(buffer, class_info, (JavaMethod *)attribute_target, attribute_length);
+            } else if ((attribute_name == ATTR_Exceptions) || (attribute_name == ATTR_LineNumberTable)) {
                 DataBuffer_seek(buffer, attribute_length);
             } else if (attribute_name == ATTR_ConstantValue) {
-                setFieldValue((SceneField *)attribute_target,
-                              DataBuffer_getUShortAt(buffer));
+                setFieldValue((SceneField *)attribute_target, DataBuffer_getUShortAt(buffer));
             } else {
                 DataBuffer_seek(buffer, attribute_length);
             }
             break;
-        default:
-            DataBuffer_seek(buffer, attribute_length);
-            break;
+        default: DataBuffer_seek(buffer, attribute_length); break;
         }
     }
 }
 
 /* Reads the constant pool into class_info->constants; the tag bytes are stored after the entries. */
-static void readConstantPool(DataBuffer *buffer, JavaClass *class_info)
-{
+static void readConstantPool(DataBuffer *buffer, JavaClass *class_info) {
     unsigned int count;
     unsigned short index;
     ConstantPoolEntry *constant_pool;
@@ -401,9 +379,7 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info)
             break;
         }
         case JVM_CONSTANT_CLASS:
-        case JVM_CONSTANT_STRING:
-            constant_pool[index].halfValue = DataBuffer_getUShortAt(buffer);
-            break;
+        case JVM_CONSTANT_STRING: constant_pool[index].halfValue = DataBuffer_getUShortAt(buffer); break;
         case JVM_CONSTANT_FIELDREF:
         case JVM_CONSTANT_METHODREF:
         case JVM_CONSTANT_INTERFACE_METHODREF:
@@ -411,22 +387,20 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info)
             unsigned int first_index = DataBuffer_getUShortAt(buffer);
             unsigned int second_index = DataBuffer_getUShortAt(buffer);
 
-            constant_pool[index].intValue =(second_index << 16) | first_index;
+            constant_pool[index].intValue = (second_index << 16) | first_index;
             break;
         }
         case JVM_CONSTANT_INTEGER:
-        case JVM_CONSTANT_FLOAT:
-            constant_pool[index].intValue =DataBuffer_getUIntAt(buffer);
-            break;
+        case JVM_CONSTANT_FLOAT: constant_pool[index].intValue = DataBuffer_getUIntAt(buffer); break;
         case JVM_CONSTANT_LONG: {
             /* Long entries reserve the following pool slot. */
             unsigned int high_word = DataBuffer_getUIntAt(buffer);
             unsigned int low_word = DataBuffer_getUIntAt(buffer);
 
-            constant_pool[index].intValue =high_word;
+            constant_pool[index].intValue = high_word;
             index++;
             tags[index] = 0;
-            constant_pool[index].intValue =low_word;
+            constant_pool[index].intValue = low_word;
             break;
         }
         case JVM_CONSTANT_DOUBLE: {
@@ -434,14 +408,13 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info)
             unsigned int high_word = DataBuffer_getUIntAt(buffer);
             unsigned int low_word = DataBuffer_getUIntAt(buffer);
 
-            constant_pool[index].intValue =high_word;
+            constant_pool[index].intValue = high_word;
             index++;
             tags[index] = 0;
-            constant_pool[index].intValue =low_word;
+            constant_pool[index].intValue = low_word;
             break;
         }
-        default:
-            break;
+        default: break;
         }
         index++;
     }
@@ -462,22 +435,18 @@ static void readConstantPool(DataBuffer *buffer, JavaClass *class_info)
     }
 }
 
-void setFieldValue(SceneField *field, unsigned int value)
-{
+void setFieldValue(SceneField *field, unsigned int value) {
     field->location.offset = value;
     field->flags |= VM_FIELD_FLAG_HAS_CONSTANT_VALUE;
 }
 
 /* Fills in the name, flags, loader and super class index when this_class names a class constant. */
-void setupClass(JavaClass *class_info, u32 this_class_index,
-                u32 super_class_index, u32 access_flags,
-                void *class_loader)
-{
+void setupClass(JavaClass *class_info, u32 this_class_index, u32 super_class_index, u32 access_flags,
+                void *class_loader) {
     ConstantPoolEntry *constant_pool = class_info->constants;
     access_flags = (u16)access_flags;
 
-    if (constant_pool != 0 &&
-        constant_pool[0].tags[this_class_index] == JVM_CONSTANT_CLASS) {
+    if (constant_pool != 0 && constant_pool[0].tags[this_class_index] == JVM_CONSTANT_CLASS) {
         SceneString *class_name = constant_pool[this_class_index].object;
 
         class_info->superClassIndex = super_class_index;
@@ -489,7 +458,8 @@ void setupClass(JavaClass *class_info, u32 this_class_index,
     }
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char classFileExtension[] = ".class";
 
 ConstString **constStringTable = 0;

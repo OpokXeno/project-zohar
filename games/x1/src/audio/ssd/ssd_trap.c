@@ -17,9 +17,7 @@ void SsdLfoOff(SsdTrack *track, int index);
  * Handles an unrecognized sequence opcode: reports it, deactivates the track,
  * cuts its channel and steps back one byte.
  */
-unsigned char *SsdSeqDummy(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqDummy(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSeqErrorProc(SSD_SEQ_ERROR_DUMMY_TRAP, (int)events);
     track->flags &= ~SSD_TRACK_ACTIVE;
     SsdCutoffChannel(track->channel);
@@ -28,18 +26,12 @@ unsigned char *SsdSeqDummy(SsdSequence *sequence, SsdTrack *track,
     return events;
 }
 
-unsigned char *SsdSeqDeltaForAfterDelta(SsdSequence *sequence,
-                                      SsdTrack *track,
-                                      unsigned char *events)
-{
+unsigned char *SsdSeqDeltaForAfterDelta(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->wait = track->delta;
     return events;
 }
 
-unsigned char *SsdSeqDeltaForGate(SsdSequence *sequence,
-                                SsdTrack *track,
-                                unsigned char *events)
-{
+unsigned char *SsdSeqDeltaForGate(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned int duration = track->duration;
     track->delta = duration;
     track->wait = duration;
@@ -51,46 +43,35 @@ unsigned char *SsdSeqDeltaForGate(SsdSequence *sequence,
  * The names of 0x82 and 0x83 look swapped against the 0x80/0x81 pair: this one
  * adds to the delta, and 0x83 adds to the gate (the last note's duration).
  */
-unsigned char *SsdSeqDeltaAddGate(SsdSequence *sequence, SsdTrack *track,
-                                unsigned char *events)
-{
+unsigned char *SsdSeqDeltaAddGate(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int delta = (signed char)events[0] + track->delta;
     track->delta = delta;
     track->wait = delta;
     return events + 1;
 }
 
-unsigned char *SsdSeqDeltaAddAfterDelta(SsdSequence *sequence,
-                                     SsdTrack *track,
-                                     unsigned char *events)
-{
+unsigned char *SsdSeqDeltaAddAfterDelta(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned int duration = (signed char)events[0] + track->duration;
     track->delta = duration;
     track->wait = duration;
     return events + 1;
 }
 
-unsigned char *SsdSeqDelta1(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqDelta1(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int delta = events[0];
     track->delta = delta;
     track->wait = delta;
     return events + 1;
 }
 
-unsigned char *SsdSeqDelta2(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqDelta2(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned int duration = events[0] + (events[1] << 8);
     track->delta = duration;
     track->wait = duration;
     return events + 2;
 }
 
-unsigned char *SsdSeqDelta3(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqDelta3(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int delta = events[0];
     delta += events[1] << 8;
     delta += events[2] << 16;
@@ -103,9 +84,7 @@ unsigned char *SsdSeqDelta3(SsdSequence *sequence, SsdTrack *track,
  * Sets the track to rest for the 16-bit duration that follows, and clears the
  * channel's slur and sustain flags.
  */
-unsigned char *SsdSeqRest(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqRest(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned int duration = events[0] + (events[1] << 8);
     unsigned short flags = track->flags;
     SsdChannel *channel = track->channel;
@@ -118,9 +97,7 @@ unsigned char *SsdSeqRest(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Sets the track's wait from the 16-bit value that follows and marks it as a note. */
-unsigned char *SsdSeqTie(SsdSequence *sequence, SsdTrack *track,
-                       unsigned char *events)
-{
+unsigned char *SsdSeqTie(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->wait = events[0] + (events[1] << 8);
     track->flags |= SSD_TRACK_NOTE;
     return events + 2;
@@ -130,9 +107,7 @@ unsigned char *SsdSeqTie(SsdSequence *sequence, SsdTrack *track,
  * Ends the track: returns to the saved repeat point when one is set, otherwise
  * cuts the channel and clears the track flags.
  */
-unsigned char *SsdSeqStop(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqStop(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned char *repeat = track->jump;
     track->delta = 0;
     track->duration = 0;
@@ -149,9 +124,7 @@ unsigned char *SsdSeqStop(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Saves the current position and octave as the track's repeat point. */
-unsigned char *SsdSeqRepeat(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqRepeat(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->jump = events;
     track->delta = 0;
     track->duration = 0;
@@ -160,9 +133,7 @@ unsigned char *SsdSeqRepeat(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Moves the event pointer by the signed 16-bit displacement that follows. */
-unsigned char *SsdSeqJump(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqJump(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int displacement = events[0] | (events[1] << 8);
     return events + (short)(displacement - 1);
 }
@@ -172,9 +143,7 @@ unsigned char *SsdSeqJump(SsdSequence *sequence, SsdTrack *track,
  * match it jumps by the 16-bit displacement after that byte; otherwise it
  * skips the whole operand.
  */
-unsigned char *SsdSeqIf(SsdSequence *sequence, SsdTrack *track,
-                      unsigned char *events)
-{
+unsigned char *SsdSeqIf(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     if (sequence->signal == events[0]) {
         int displacement = events[1] | (events[2] << 8);
         events += (short)(displacement - 1);
@@ -184,40 +153,28 @@ unsigned char *SsdSeqIf(SsdSequence *sequence, SsdTrack *track,
     return events;
 }
 
-unsigned char *SsdSeqOctaveAbsolute(SsdSequence *sequence,
-                                  SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqOctaveAbsolute(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->octave = events[0] * 12;
     return events + 1;
 }
 
-unsigned char *SsdSeqOctaveRelative(SsdSequence *sequence,
-                                  SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqOctaveRelative(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->octave = (track->octave + (signed char)events[0] * 12) & 0x7f;
     return events + 1;
 }
 
-unsigned char *SsdSeqOctaveUp(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqOctaveUp(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->octave += 12;
     return events;
 }
 
-unsigned char *SsdSeqOctaveDown(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqOctaveDown(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->octave -= 12;
     return events;
 }
 
 /* Opens a loop on the next nesting level; the byte that follows is its count. */
-unsigned char *SsdSeqLoopTop(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqLoopTop(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdTrackLoop *loop;
     track->loop_depth++;
     loop = &track->loops[track->loop_depth];
@@ -231,9 +188,7 @@ unsigned char *SsdSeqLoopTop(SsdSequence *sequence, SsdTrack *track,
  * Ends a loop pass: while repeats remain, records this point as the escape
  * target and jumps back to the loop start; otherwise pops the loop.
  */
-unsigned char *SsdSeqLoopEnd(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqLoopEnd(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdTrackLoop *loop = &track->loops[track->loop_depth];
     if (--loop->remaining != 255) {
         loop->escape = events;
@@ -247,9 +202,7 @@ unsigned char *SsdSeqLoopEnd(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* On the last pass of the innermost loop, jumps to its escape point and pops it. */
-unsigned char *SsdSeqLoopEscape(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqLoopEscape(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdTrackLoop *frame = &track->loops[track->loop_depth];
     if (frame->remaining == 0) {
         events = frame->escape;
@@ -259,10 +212,7 @@ unsigned char *SsdSeqLoopEscape(SsdSequence *sequence, SsdTrack *track,
     return events;
 }
 
-unsigned char *SsdSeqTempoAbsolute(SsdSequence *sequence,
-                                 SsdTrack *track,
-                                 unsigned char *events)
-{
+unsigned char *SsdSeqTempoAbsolute(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int tempo = events[0];
     int step = (tempo * SSD_TEMPO_CLOCK_SCALE) >> 8;
     sequence->tempo.value = tempo << 16;
@@ -270,10 +220,7 @@ unsigned char *SsdSeqTempoAbsolute(SsdSequence *sequence,
     return events + 1;
 }
 
-unsigned char *SsdSeqTempoRelative(SsdSequence *sequence,
-                                  SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqTempoRelative(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int tempo = sequence->tempo.value + (*events << 16);
     int scaled_tempo = ((tempo >> 16) * SSD_TEMPO_CLOCK_SCALE) >> 8;
     sequence->tempo.value = tempo;
@@ -285,10 +232,7 @@ unsigned char *SsdSeqTempoRelative(SsdSequence *sequence,
  * Changes the tempo toward the target over the given duration, or sets it at
  * once when the duration is 0.
  */
-unsigned char *SsdSeqTempoChange(SsdSequence *sequence,
-                               SsdTrack *track,
-                               unsigned char *events)
-{
+unsigned char *SsdSeqTempoChange(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int target = events[1];
     int duration = events[0];
     sequence->tempo_target = target << 8;
@@ -307,9 +251,7 @@ unsigned char *SsdSeqTempoChange(SsdSequence *sequence,
     return events + 2;
 }
 
-unsigned char *SsdSeqMeasure(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqMeasure(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned short denominator = events[0];
     int ticks_per_beat = SSD_TICKS_PER_WHOLE_NOTE / denominator;
     int numerator = events[1];
@@ -326,9 +268,7 @@ unsigned char *SsdSeqMeasure(SsdSequence *sequence, SsdTrack *track,
     return events + 2;
 }
 
-unsigned char *SsdSeqPosition(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqPosition(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     sequence->measure = events[0] - 1;
     sequence->beat = events[1] - 1;
     sequence->beat_tick = 0;
@@ -339,10 +279,7 @@ unsigned char *SsdSeqPosition(SsdSequence *sequence, SsdTrack *track,
  * Fades the master volume to the target over the given number of seconds, or
  * sets it at once when that is 0.
  */
-unsigned char *SsdSeqMasterFader(SsdSequence *sequence,
-                                SsdTrack *track,
-                                unsigned char *events)
-{
+unsigned char *SsdSeqMasterFader(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int target = events[0] << 16;
     int duration = events[1] * SSD_TICKS_PER_SECOND;
 
@@ -365,43 +302,31 @@ unsigned char *SsdSeqMasterFader(SsdSequence *sequence,
  * reverse of what the MSB/LSB names suggest: BATTLE2.SMD selects bank 0x0201
  * with a8 01 a9 02.
  */
-unsigned char *SsdSeqBankMSB(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqBankMSB(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     channel->bank = events[0] + (channel->bank & 0xff00);
     return events + 1;
 }
 
-unsigned char *SsdSeqBankLSB(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqBankLSB(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     channel->bank = (channel->bank & 0xff) + (events[0] << 8);
     return events + 1;
 }
 
-unsigned char *SsdSeqWaveChange(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqWaveChange(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelWave(track->channel, events[0]);
     return events + 1;
 }
 
-unsigned char *SsdSeqWaveBankType(SsdSequence *sequence,
-                                 SsdTrack *track,
-                                 unsigned char *events)
-{
+unsigned char *SsdSeqWaveBankType(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     channel->bank = events[2] + (events[1] << 8);
     SsdSetChannelWave(channel, events[0]);
     return events + 3;
 }
 
-unsigned char *SsdSeqProgramChange(SsdSequence *sequence,
-                                 SsdTrack *track,
-                                 unsigned char *events)
-{
+unsigned char *SsdSeqProgramChange(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelProgram(track->channel, events[0]);
     return events + 1;
 }
@@ -410,9 +335,7 @@ unsigned char *SsdSeqProgramChange(SsdSequence *sequence,
  * Turns random-key note selection on between the two note bytes that follow,
  * or off when the first byte is zero.
  */
-unsigned char *SsdSeqRandomNote(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqRandomNote(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     if (events[0]) {
         channel->flags |= SSD_CHANNEL_FIXED_PITCH | SSD_CHANNEL_RANDOM_KEY;
@@ -425,22 +348,16 @@ unsigned char *SsdSeqRandomNote(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* No-op handler: the opcode takes no operands. */
-unsigned char *SsdSeqADSRReset(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqADSRReset(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events;
 }
 
 /* No-op handler: skips the three operand bytes. */
-unsigned char *SsdSeqADSRMode(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqADSRMode(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events + 3;
 }
 
-unsigned char *SsdSeqAR(SsdSequence *sequence, SsdTrack *track,
-                      unsigned char *events)
-{
+unsigned char *SsdSeqAR(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     int adsr = (events[0] << 8) | (channel->adsr1 & 0x80ff);
     SsdVoice *voice = channel->voices;
@@ -453,9 +370,7 @@ unsigned char *SsdSeqAR(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqDR(SsdSequence *sequence, SsdTrack *track,
-                       unsigned char *events)
-{
+unsigned char *SsdSeqDR(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     unsigned int adsr1 = (events[0] << 4) | (channel->adsr1 & 0xff0f);
     SsdVoice *voice;
@@ -469,9 +384,7 @@ unsigned char *SsdSeqDR(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqSL(SsdSequence *sequence, SsdTrack *track,
-                      unsigned char *events)
-{
+unsigned char *SsdSeqSL(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     unsigned short adsr = events[0];
     int merged = adsr | (channel->adsr1 & 0xfff0);
@@ -486,9 +399,7 @@ unsigned char *SsdSeqSL(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqSR(SsdSequence *sequence, SsdTrack *track,
-                       unsigned char *events)
-{
+unsigned char *SsdSeqSR(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     unsigned int adsr2 = (events[0] << 6) | (channel->adsr2 & 0xe03f);
     SsdVoice *voice = channel->voices;
@@ -501,9 +412,7 @@ unsigned char *SsdSeqSR(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqRR(SsdSequence *sequence, SsdTrack *track,
-                       unsigned char *events)
-{
+unsigned char *SsdSeqRR(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     unsigned short adsr = events[0];
     int merged = adsr | (channel->adsr2 & 0xffe0);
@@ -518,12 +427,9 @@ unsigned char *SsdSeqRR(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqDRSL(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqDRSL(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
-    unsigned int adsr1 = events[1] | (events[0] << 4) |
-                         (channel->adsr1 & 0xff00);
+    unsigned int adsr1 = events[1] | (events[0] << 4) | (channel->adsr1 & 0xff00);
     SsdVoice *voice = channel->voices;
     channel->adsr1 = adsr1;
     while (voice) {
@@ -534,9 +440,7 @@ unsigned char *SsdSeqDRSL(SsdSequence *sequence, SsdTrack *track,
     return events + 2;
 }
 
-unsigned char *SsdSeqAMode(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqAMode(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     unsigned int adsr = (events[0] << 15) | (channel->adsr1 & 0x7fff);
     SsdVoice *voice = channel->voices;
@@ -549,9 +453,7 @@ unsigned char *SsdSeqAMode(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqSMode(SsdSequence *sequence, SsdTrack *track,
-                       unsigned char *events)
-{
+unsigned char *SsdSeqSMode(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     unsigned int adsr2 = (events[0] << 13) | (channel->adsr2 & 0x3fff);
     SsdVoice *voice = channel->voices;
@@ -564,9 +466,7 @@ unsigned char *SsdSeqSMode(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqRMode(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqRMode(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int mode = events[0] << 5;
     SsdChannel *channel = track->channel;
     int adsr = mode | (channel->adsr2 & 0xffdf);
@@ -580,16 +480,12 @@ unsigned char *SsdSeqRMode(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqPriority(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqPriority(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->priority = events[0] & 15;
     return events + 1;
 }
 
-unsigned char *SsdSeqGateTime(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqGateTime(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->gate_ratio = events[0];
     return events + 1;
 }
@@ -598,9 +494,7 @@ unsigned char *SsdSeqGateTime(SsdSequence *sequence, SsdTrack *track,
  * Turns the channel's sustain on for values at or above the MIDI switch-on
  * value. Turning it off sends a key-off to the channel.
  */
-unsigned char *SsdSeqSustaion(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqSustaion(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     if (events[0] >= SSD_MIDI_SWITCH_ON) {
         channel->flags |= SSD_CHANNEL_SUSTAIN;
@@ -611,46 +505,33 @@ unsigned char *SsdSeqSustaion(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqSulrOn(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqSulrOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->flags |= SSD_TRACK_SLUR_MODE;
     return events;
 }
 
-unsigned char *SsdSeqSulrOff(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqSulrOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     track->flags &= ~SSD_TRACK_SLUR_MODE;
     return events;
 }
 
-unsigned char *SsdSeqPMOn(SsdSequence *sequence, SsdTrack *track,
-                        unsigned char *events)
-{
+unsigned char *SsdSeqPMOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelHWEffectOn(track->channel, SSD_VOICE_EFFECT_PITCH_MOD, SSD_VOICE_FLAG_PITCH_MOD);
     return events;
 }
 
-unsigned char *SsdSeqPMOff(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqPMOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelHWEffectOff(track->channel, SSD_VOICE_EFFECT_PITCH_MOD, SSD_VOICE_FLAG_PITCH_MOD);
     return events;
 }
 
-unsigned char *SsdSeqNoiseAbsolute(SsdSequence *sequence, SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqNoiseAbsolute(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     sequence->noise_clock = events[0];
     SsdSetChannelHWEffectOn(track->channel, SSD_VOICE_EFFECT_NOISE, SSD_VOICE_FLAG_NOISE);
     return events + 1;
 }
 
-unsigned char *SsdSeqNoiseRelative(SsdSequence *sequence,
-                                 SsdTrack *track,
-                                 unsigned char *events)
-{
+unsigned char *SsdSeqNoiseRelative(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     short noise = sequence->noise_clock;
     int delta = (signed char)events[0];
     noise += delta;
@@ -659,24 +540,18 @@ unsigned char *SsdSeqNoiseRelative(SsdSequence *sequence,
     return events + 1;
 }
 
-unsigned char *SsdSeqNoiseOn(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqNoiseOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelHWEffectOn(track->channel, SSD_VOICE_EFFECT_NOISE, SSD_VOICE_FLAG_NOISE);
     return events;
 }
 
-unsigned char *SsdSeqNoiseOff(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqNoiseOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelHWEffectOff(track->channel, SSD_VOICE_EFFECT_NOISE, SSD_VOICE_FLAG_NOISE);
     return events;
 }
 
 /* Stores the reverb depth, delay and feedback from the three operand bytes and applies them. */
-unsigned char *SsdSeqReverbParameter(SsdSequence *sequence, SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqReverbParameter(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int parameter = events[0];
     int left;
     int right;
@@ -690,9 +565,7 @@ unsigned char *SsdSeqReverbParameter(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Turns the channel's dry and reverb effects on or off from the two flag bytes. */
-unsigned char *SsdSeqReverbSet(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqReverbSet(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     if (events[0])
         SsdSetChannelHWEffectOn(channel, SSD_VOICE_EFFECT_DRY, SSD_VOICE_FLAG_DRY);
@@ -705,23 +578,17 @@ unsigned char *SsdSeqReverbSet(SsdSequence *sequence, SsdTrack *track,
     return events + 2;
 }
 
-unsigned char *SsdSeqReverbOn(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqReverbOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelHWEffectOn(track->channel, SSD_VOICE_EFFECT_REVERB, SSD_VOICE_FLAG_REVERB);
     return events;
 }
 
-unsigned char *SsdSeqReverbOff(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqReverbOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdSetChannelHWEffectOff(track->channel, SSD_VOICE_EFFECT_REVERB, SSD_VOICE_FLAG_REVERB);
     return events;
 }
 
-unsigned char *SsdSeqKeyTransposeAbsolute(SsdSequence *sequence, SsdTrack *track,
-                                         unsigned char *events)
-{
+unsigned char *SsdSeqKeyTransposeAbsolute(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int key = events[0];
     SsdChannel *channel = track->channel;
     channel->transpose = key << 8;
@@ -729,10 +596,7 @@ unsigned char *SsdSeqKeyTransposeAbsolute(SsdSequence *sequence, SsdTrack *track
     return events + 1;
 }
 
-unsigned char *SsdSeqKeyTransposeRelative(SsdSequence *sequence,
-                                        SsdTrack *track,
-                                        unsigned char *events)
-{
+unsigned char *SsdSeqKeyTransposeRelative(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int offset = (short)(events[0] << 8);
     SsdChannel *channel = track->channel;
     channel->transpose += offset;
@@ -740,9 +604,7 @@ unsigned char *SsdSeqKeyTransposeRelative(SsdSequence *sequence,
     return events + 1;
 }
 
-unsigned char *SsdSeqTune(SsdSequence *sequence, SsdTrack *track,
-                        unsigned char *events)
-{
+unsigned char *SsdSeqTune(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     short operand = events[0] << 8;
     SsdChannel *channel = track->channel;
     int adjustment = operand >> 5;
@@ -751,9 +613,7 @@ unsigned char *SsdSeqTune(SsdSequence *sequence, SsdTrack *track,
     return events + 1;
 }
 
-unsigned char *SsdSeqDetune(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqDetune(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     int delta = events[0] + (short)(events[1] << 8);
     channel->transpose += delta;
@@ -762,9 +622,7 @@ unsigned char *SsdSeqDetune(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Sets the channel's pitch bend from the two operand bytes and cancels any pitch ramp. */
-unsigned char *SsdSeqBender(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqBender(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int low = events[0];
     int high = (signed char)events[1];
     SsdChannel *channel = track->channel;
@@ -783,9 +641,7 @@ unsigned char *SsdSeqBender(SsdSequence *sequence, SsdTrack *track,
  * the current pitch; zero ramps to no pitch. Does nothing when the duration or
  * the difference is zero.
  */
-unsigned char *SsdSeqSweep(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqSweep(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned short duration = events[0] | (events[1] << 8);
     int target = (signed char)events[2] * 16777216;
     int difference;
@@ -810,9 +666,7 @@ unsigned char *SsdSeqSweep(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Sets the vibrato fade step from the duration byte; a zero duration gives the full step. */
-unsigned char *SsdSeqVibrateFade(SsdSequence *sequence, SsdTrack *track,
-                               unsigned char *events)
-{
+unsigned char *SsdSeqVibrateFade(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int duration = events[0];
     SsdChannel *channel = track->channel;
     int step = SSD_LFO_FADE_FULL;
@@ -827,9 +681,7 @@ unsigned char *SsdSeqVibrateFade(SsdSequence *sequence, SsdTrack *track,
  * Enables the vibrato LFO as a triangle wave from the depth, rate and delay
  * bytes. Does nothing when depth or rate is zero.
  */
-unsigned char *SsdSeqVibrate1(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqVibrate1(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int depth = (signed char)events[1];
     int rate = events[0];
     if (depth && rate) {
@@ -837,10 +689,8 @@ unsigned char *SsdSeqVibrate1(SsdSequence *sequence, SsdTrack *track,
         SsdChannel *channel;
         SsdLfoState *vibrato;
 
-        depth = depth < 0 ? -(depth * depth) * 16384
-                          : (depth * depth) * 16384;
-        rate = rate > SSD_LFO_RATE_LINEAR_LIMIT ?
-            rate * rate / SSD_LFO_RATE_LINEAR_LIMIT : rate;
+        depth = depth < 0 ? -(depth * depth) * 16384 : (depth * depth) * 16384;
+        rate = rate > SSD_LFO_RATE_LINEAR_LIMIT ? rate * rate / SSD_LFO_RATE_LINEAR_LIMIT : rate;
         channel = track->channel;
         vibrato = &channel->lfo.states[SSD_LFO_SLOT_VIBRATO];
         delay = events[2] * 10;
@@ -862,9 +712,7 @@ unsigned char *SsdSeqVibrate1(SsdSequence *sequence, SsdTrack *track,
  * continuous flag in the waveform byte selects a looping cycle. Does nothing
  * when depth or speed is zero.
  */
-unsigned char *SsdSeqVibrate2(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqVibrate2(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned short speed = events[0];
     int depth = (signed char)events[1];
     unsigned char type = events[2];
@@ -903,21 +751,15 @@ unsigned char *SsdSeqVibrate2(SsdSequence *sequence, SsdTrack *track,
     return events + 3;
 }
 
-unsigned char *SsdSeqVibrateOn(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqVibrateOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events;
 }
 
-unsigned char *SsdSeqVibrateOff(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqVibrateOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events;
 }
 
-unsigned char *SsdSeqBenderOff(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqBenderOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     track->pitch.current.value = 0;
     track->pitch.remaining = 0;
@@ -927,22 +769,17 @@ unsigned char *SsdSeqBenderOff(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Sets the channel's expression and recomputes its volume from the channel, expression and fader volumes. */
-unsigned char *SsdSeqExpression(SsdSequence *sequence, SsdTrack *track,
-                               unsigned char *events)
-{
+unsigned char *SsdSeqExpression(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     int expression = events[0];
     channel->expression = expression;
-    channel->volume = channel->channel_volume * expression * channel->fader_volume /
-        (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+    channel->volume =
+        channel->channel_volume * expression * channel->fader_volume / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
     return events + 1;
 }
 
-unsigned char *SsdSeqVolumeAbsolute(SsdSequence *sequence,
-                                  SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqVolumeAbsolute(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int volume = (signed char)events[0];
     SsdChannel *channel = track->channel;
     int scaled_volume;
@@ -955,16 +792,11 @@ unsigned char *SsdSeqVolumeAbsolute(SsdSequence *sequence,
     return events + 1;
 }
 
-unsigned char *SsdSeqVolumeRelative(SsdSequence *sequence,
-                                  SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqVolumeRelative(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel = track->channel;
     int volume = channel->channel_volume = channel->channel_volume + events[0];
     track->volume.current.value = volume * 65536;
-    channel->volume =
-        volume * channel->expression * channel->fader_volume /
-        (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+    channel->volume = volume * channel->expression * channel->fader_volume / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
     track->control_flags &= 0xfef7;
     return events + 1;
@@ -974,9 +806,7 @@ unsigned char *SsdSeqVolumeRelative(SsdSequence *sequence,
  * Ramps the track volume toward the signed target over the duration, from the
  * current volume. Does nothing when the duration or the difference is zero.
  */
-unsigned char *SsdSeqVolumeFade(SsdSequence *sequence, SsdTrack *track,
-                               unsigned char *events)
-{
+unsigned char *SsdSeqVolumeFade(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int target = (signed char)events[2] << 16;
     int duration = events[0] + (events[1] << 8);
     int difference;
@@ -994,9 +824,7 @@ unsigned char *SsdSeqVolumeFade(SsdSequence *sequence, SsdTrack *track,
         output_scale = channel->fader_volume;
         target = volume;
         channel->channel_volume = volume;
-        channel->volume = target *
-            channel->expression * output_scale /
-            (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+        channel->volume = target * channel->expression * output_scale / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
         SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_VOLUME);
         track->control_flags = (track->control_flags | SSD_TRACK_CONTROL_VOLUME_RAMP) & 0xfeff;
     }
@@ -1004,9 +832,7 @@ unsigned char *SsdSeqVolumeFade(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Sets the tremolo fade step from the duration byte; a zero duration gives the full step. */
-unsigned char *SsdSeqTremoloFade(SsdSequence *sequence, SsdTrack *track,
-                                unsigned char *events)
-{
+unsigned char *SsdSeqTremoloFade(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int duration = events[0];
     SsdChannel *channel = track->channel;
     int step = SSD_LFO_FADE_FULL;
@@ -1020,17 +846,14 @@ unsigned char *SsdSeqTremoloFade(SsdSequence *sequence, SsdTrack *track,
  * Enables the tremolo LFO as a single triangle from the depth, period and fade
  * bytes. Does nothing when depth or period is zero.
  */
-unsigned char *SsdSeqTremolo1(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqTremolo1(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int depth = (signed char)events[1];
     int period = events[0];
     if (depth && period) {
         int fade;
         SsdChannel *channel;
         SsdLfoState *lfo;
-        period = period < SSD_LFO_RATE_LINEAR_LIMIT + 1 ?
-            period : period * period / SSD_LFO_RATE_LINEAR_LIMIT;
+        period = period < SSD_LFO_RATE_LINEAR_LIMIT + 1 ? period : period * period / SSD_LFO_RATE_LINEAR_LIMIT;
         channel = track->channel;
         fade = events[2] * 10;
         lfo = &channel->lfo.states[SSD_LFO_SLOT_TREMOLO];
@@ -1052,9 +875,7 @@ unsigned char *SsdSeqTremolo1(SsdSequence *sequence, SsdTrack *track,
  * continuous flag in the waveform byte selects a looping cycle. Does nothing
  * when depth or period is zero.
  */
-unsigned char *SsdSeqTremolo2(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqTremolo2(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned short period = events[0];
     int depth = (signed char)events[1];
     unsigned char waveform = events[2];
@@ -1092,22 +913,15 @@ unsigned char *SsdSeqTremolo2(SsdSequence *sequence, SsdTrack *track,
     return events + 3;
 }
 
-unsigned char *SsdSeqTremoloOn(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqTremoloOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events;
 }
 
-unsigned char *SsdSeqTremoloOff(SsdSequence *sequence, SsdTrack *track,
-                               unsigned char *events)
-{
+unsigned char *SsdSeqTremoloOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events;
 }
 
-unsigned char *SsdSeqPanpotAbsolute(SsdSequence *sequence,
-                                  SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqPanpotAbsolute(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int pan = ((signed char)events[0] - 1) * 65536;
     SsdChannel *channel;
     if (pan < 0)
@@ -1120,10 +934,7 @@ unsigned char *SsdSeqPanpotAbsolute(SsdSequence *sequence,
     return events + 1;
 }
 
-unsigned char *SsdSeqPanpotRelative(SsdSequence *sequence,
-                                  SsdTrack *track,
-                                  unsigned char *events)
-{
+unsigned char *SsdSeqPanpotRelative(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int pan = track->pan.current.value + (signed char)events[0] * 65536;
     SsdChannel *channel;
     if (pan < 0) {
@@ -1144,9 +955,7 @@ unsigned char *SsdSeqPanpotRelative(SsdSequence *sequence,
  * Starts a pan ramp toward the target over the duration. Does nothing when the
  * duration or the difference is zero.
  */
-unsigned char *SsdSeqPanpoMove(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqPanpoMove(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int target = (signed char)events[2] - 1;
     int duration = events[0] + (events[1] << 8);
     int difference;
@@ -1172,9 +981,7 @@ unsigned char *SsdSeqPanpoMove(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Sets the shake fade step from the duration byte; a zero duration gives the full step. */
-unsigned char *SsdSeqShakeFade(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqShakeFade(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int duration = events[0];
     SsdChannel *channel = track->channel;
     int step = SSD_LFO_FADE_FULL;
@@ -1188,17 +995,14 @@ unsigned char *SsdSeqShakeFade(SsdSequence *sequence, SsdTrack *track,
  * Enables the shake LFO as a pan triangle from the depth, period and fade
  * bytes. Does nothing when depth or period is zero.
  */
-unsigned char *SsdSeqShake1(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqShake1(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int depth = (signed char)events[1];
     int period = events[0];
     if (depth && period) {
         int fade;
         SsdChannel *channel;
         SsdLfoState *lfo;
-        period = period < SSD_LFO_RATE_LINEAR_LIMIT + 1 ?
-            period : period * period / SSD_LFO_RATE_LINEAR_LIMIT;
+        period = period < SSD_LFO_RATE_LINEAR_LIMIT + 1 ? period : period * period / SSD_LFO_RATE_LINEAR_LIMIT;
         channel = track->channel;
         fade = events[2] * 10;
         lfo = &channel->lfo.states[SSD_LFO_SLOT_SHAKE];
@@ -1220,9 +1024,7 @@ unsigned char *SsdSeqShake1(SsdSequence *sequence, SsdTrack *track,
  * continuous flag in the waveform byte selects a looping cycle. Does nothing
  * when depth or period is zero.
  */
-unsigned char *SsdSeqShake2(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqShake2(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned short period = events[0];
     int depth = (signed char)events[1];
     unsigned char waveform = events[2];
@@ -1260,22 +1062,17 @@ unsigned char *SsdSeqShake2(SsdSequence *sequence, SsdTrack *track,
     return events + 3;
 }
 
-unsigned char *SsdSeqShakeOn(SsdSequence *sequence, SsdTrack *track,
-                            unsigned char *events)
-{
+unsigned char *SsdSeqShakeOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdLfoOn(track, 2);
     return events;
 }
 
-unsigned char *SsdSeqShakeOff(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqShakeOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdLfoOff(track, 2);
     return events;
 }
 
-static __inline__ int SsdLfoSingleCycleFlag(int waveform)
-{
+static __inline__ int SsdLfoSingleCycleFlag(int waveform) {
     return !(waveform & SSD_LFO_OPERAND_CONTINUOUS) << 4;
 }
 
@@ -1283,9 +1080,7 @@ static __inline__ int SsdLfoSingleCycleFlag(int waveform)
  * Selects the LFO slot from the first operand byte and sets its waveform,
  * target and destination. Its depth, period and delay are cleared.
  */
-unsigned char *SsdSeqLFOProcess(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqLFOProcess(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     unsigned char index = events[0];
     SsdChannel *channel = track->channel;
     unsigned char waveform = events[1];
@@ -1309,10 +1104,7 @@ unsigned char *SsdSeqLFOProcess(SsdSequence *sequence, SsdTrack *track,
 }
 
 /* Sets the depth and period of the selected LFO from the operand bytes. */
-unsigned char *SsdSeqLFOParameter(SsdSequence *sequence,
-                                SsdTrack *track,
-                                unsigned char *events)
-{
+unsigned char *SsdSeqLFOParameter(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int period;
     unsigned int depth;
     SsdChannel *channel;
@@ -1331,9 +1123,7 @@ unsigned char *SsdSeqLFOParameter(SsdSequence *sequence,
 }
 
 /* Sets the selected LFO's delay and fade step from the two operand bytes. */
-unsigned char *SsdSeqLFODelay(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqLFODelay(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int fade_step = SSD_LFO_FADE_FULL;
     int delay = events[0] * 10;
     SsdChannel *channel = track->channel;
@@ -1344,33 +1134,23 @@ unsigned char *SsdSeqLFODelay(SsdSequence *sequence, SsdTrack *track,
     return events + 2;
 }
 
-unsigned char *SsdSeqLFOOn(SsdSequence *sequence, SsdTrack *track,
-                           unsigned char *events)
-{
+unsigned char *SsdSeqLFOOn(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events + 1;
 }
 
-unsigned char *SsdSeqLFOOff(SsdSequence *sequence, SsdTrack *track,
-                          unsigned char *events)
-{
+unsigned char *SsdSeqLFOOff(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events + 1;
 }
 
-void SsdLfoOn(SsdTrack *track, int index)
-{
-}
+void SsdLfoOn(SsdTrack *track, int index) {}
 
-void SsdLfoOff(SsdTrack *track, int index)
-{
-}
+void SsdLfoOff(SsdTrack *track, int index) {}
 
 /*
  * Resets the track and its channel to their defaults, cuts the channel and
  * clears its LFO state.
  */
-unsigned char *SsdSeqAllReset(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqAllReset(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     SsdChannel *channel;
     int masterVolume;
     track->volume.current.value = SSD_FIXED_VOLUME_DEFAULT;
@@ -1384,12 +1164,11 @@ unsigned char *SsdSeqAllReset(SsdSequence *sequence, SsdTrack *track,
     channel->channel_volume = SSD_CHANNEL_VOLUME_DEFAULT;
     channel->pitch_offset = 0;
     channel->flags &= ~0x0e;
-    channel->volume = masterVolume * (SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX) /
-        (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+    channel->volume =
+        masterVolume * (SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX) / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     channel->bank = track->bank_id;
     SsdCutoffChannel(channel);
-    SsdSetChannelHWEffectOff(channel,
-                             SSD_VOICE_EFFECT_PITCH_MOD | SSD_VOICE_EFFECT_NOISE | SSD_VOICE_EFFECT_REVERB,
+    SsdSetChannelHWEffectOff(channel, SSD_VOICE_EFFECT_PITCH_MOD | SSD_VOICE_EFFECT_NOISE | SSD_VOICE_EFFECT_REVERB,
                              SSD_VOICE_FLAG_PITCH_MOD | SSD_VOICE_FLAG_NOISE | SSD_VOICE_FLAG_REVERB);
     SsdSetChannelHWEffectOn(channel, SSD_VOICE_EFFECT_DRY, SSD_VOICE_FLAG_DRY);
     SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_PITCH | SSD_VOICE_EVENT_VOLUME);
@@ -1397,31 +1176,21 @@ unsigned char *SsdSeqAllReset(SsdSequence *sequence, SsdTrack *track,
     return events;
 }
 
-unsigned char *SsdSeqLabel(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqLabel(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events + 1;
 }
 
-unsigned char *SsdSeqSMPTETime(SsdSequence *sequence, SsdTrack *track,
-                             unsigned char *events)
-{
+unsigned char *SsdSeqSMPTETime(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events + 3;
 }
 
-unsigned char *SsdSeqSMPTEFrame(SsdSequence *sequence, SsdTrack *track,
-                              unsigned char *events)
-{
+unsigned char *SsdSeqSMPTEFrame(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     return events + 2;
 }
 
-unsigned char *SsdSeqSMPTEOffset(SsdSequence *sequence, SsdTrack *track,
-                                unsigned char *events)
-{
-    int ticks = events[0] * (SSD_TICKS_PER_SECOND * 60 * 60) +
-                events[1] * (SSD_TICKS_PER_SECOND * 60) +
-                events[2] * SSD_TICKS_PER_SECOND +
-                events[3] * SSD_TICKS_PER_SECOND / SSD_SMPTE_FRAMES_PER_SECOND;
+unsigned char *SsdSeqSMPTEOffset(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
+    int ticks = events[0] * (SSD_TICKS_PER_SECOND * 60 * 60) + events[1] * (SSD_TICKS_PER_SECOND * 60) +
+                events[2] * SSD_TICKS_PER_SECOND + events[3] * SSD_TICKS_PER_SECOND / SSD_SMPTE_FRAMES_PER_SECOND;
     sequence->play_time = ticks << 8;
     return events + 5;
 }
@@ -1430,9 +1199,7 @@ unsigned char *SsdSeqSMPTEOffset(SsdSequence *sequence, SsdTrack *track,
  * Turns skip mode on or off from the operand byte, and sets the master tempo
  * to the skip or normal speed to match.
  */
-unsigned char *SsdSeqSkip(SsdSequence *sequence, SsdTrack *track,
-                         unsigned char *events)
-{
+unsigned char *SsdSeqSkip(SsdSequence *sequence, SsdTrack *track, unsigned char *events) {
     int speed;
     SsdMidiDevice *device = sequence->device;
     if (events[0]) {
@@ -1444,8 +1211,9 @@ unsigned char *SsdSeqSkip(SsdSequence *sequence, SsdTrack *track,
     }
     sequence->master_tempo.current.value = speed * 65536;
     sequence->master_tempo.remaining = 0;
-    sequence->clock_step = ((sequence->tempo.parts.integer * SSD_TEMPO_CLOCK_SCALE >> 8) *
-                            (sequence->master_tempo.current.value >> 16)) >> 8;
+    sequence->clock_step =
+        ((sequence->tempo.parts.integer * SSD_TEMPO_CLOCK_SCALE >> 8) * (sequence->master_tempo.current.value >> 16)) >>
+        8;
     return events + 1;
 }
 

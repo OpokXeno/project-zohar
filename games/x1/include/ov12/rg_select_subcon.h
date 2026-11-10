@@ -18,8 +18,7 @@ extern void RgSelectIgnoreEventFlag(void);
 extern int RgSelectGetPlayerChars(void);
 extern int RgSelectGetEnemyChars(void);
 extern int RgSelectGetEnemyChar(void);
-extern unsigned int RgSelectWeapons(RgWeaponEssence **list,
-                                    int characterID, int weaponType);
+extern unsigned int RgSelectWeapons(RgWeaponEssence **list, int characterID, int weaponType);
 extern int RgSelectGetEnemyWeapons(RgWeaponEssence **weapons, int characterID);
 
 #endif /* INCLUDE_OV12_RG_SELECT_SUBCON_H */

@@ -81,22 +81,22 @@ typedef struct {
 
 /* Controller button masks (libpad layout) of the button and direction halfwords
    of PadPrefix/XglPadRecord. */
-#define PAD_L2       0x0001
-#define PAD_R2       0x0002
-#define PAD_L1       0x0004
-#define PAD_R1       0x0008
+#define PAD_L2 0x0001
+#define PAD_R2 0x0002
+#define PAD_L1 0x0004
+#define PAD_R1 0x0008
 #define PAD_TRIANGLE 0x0010
-#define PAD_CIRCLE   0x0020
-#define PAD_CROSS    0x0040
-#define PAD_SQUARE   0x0080
-#define PAD_SELECT   0x0100
-#define PAD_L3       0x0200
-#define PAD_R3       0x0400
-#define PAD_START    0x0800
-#define PAD_UP       0x1000
-#define PAD_RIGHT    0x2000
-#define PAD_DOWN     0x4000
-#define PAD_LEFT     0x8000
+#define PAD_CIRCLE 0x0020
+#define PAD_CROSS 0x0040
+#define PAD_SQUARE 0x0080
+#define PAD_SELECT 0x0100
+#define PAD_L3 0x0200
+#define PAD_R3 0x0400
+#define PAD_START 0x0800
+#define PAD_UP 0x1000
+#define PAD_RIGHT 0x2000
+#define PAD_DOWN 0x4000
+#define PAD_LEFT 0x8000
 
 /* EE scratchpad RAM. */
 #define SCRATCHPAD_BASE 0x70000000
@@ -270,9 +270,9 @@ typedef struct ObjectHeader {
  * for elsewhere.  Word 0 is read by nothing and stays a byte range.
  */
 struct SceneStringStorage {
-    unsigned char unmodeled_00[4];  /* +0x00 */
-    int length;                     /* +0x04 */
-    const char *bytes;              /* +0x08 */
+    unsigned char unmodeled_00[4]; /* +0x00 */
+    int length;                    /* +0x04 */
+    const char *bytes;             /* +0x08 */
 };
 
 /*
@@ -287,12 +287,12 @@ struct SceneStringStorage {
  * descriptor. The two views read +0x04 as different types, so it is a union.
  */
 struct SceneString {
-    ObjectHeader header;          /* +0x00 */
+    ObjectHeader header; /* +0x00 */
     union {
-        struct SceneStringStorage *storage;  /* +0x04: the VM's text record */
-        u16 hash;                            /* +0x04: the interned key's hash */
+        struct SceneStringStorage *storage; /* +0x04: the VM's text record */
+        u16 hash;                           /* +0x04: the interned key's hash */
     };
-    const char *bytes;            /* +0x08: the interned key's name bytes */
+    const char *bytes; /* +0x08: the interned key's name bytes */
 };
 
 /* One 20-byte field entry of JavaClass.fields: static fields first. */
@@ -306,8 +306,16 @@ struct SceneField {
         SceneString *descriptor;
         JavaClass *resolved;
     } type;
-    union { int constant_index; int size; int value; } payload; /* +12 */
-    union { void *address; int offset; int initial_value; } location; /* +16 */
+    union {
+        int constant_index;
+        int size;
+        int value;
+    } payload; /* +12 */
+    union {
+        void *address;
+        int offset;
+        int initial_value;
+    } location; /* +16 */
 };
 
 /*
@@ -322,21 +330,21 @@ struct SceneField {
  * holding the low half of the classfile's 32-bit attribute length.
  */
 struct JavaMethod {
-    SceneString *name;              /* +0x00 */
-    SceneString *descriptor;        /* +0x04 */
-    s16 parameterSize;              /* +0x08 */
-    s16 returnSize;                 /* +0x0a */
-    JavaClass *owner;               /* +0x0c */
-    u16 accessFlags;                /* +0x10 */
-    s16 dispatchIndex;              /* +0x12 */
+    SceneString *name;       /* +0x00 */
+    SceneString *descriptor; /* +0x04 */
+    s16 parameterSize;       /* +0x08 */
+    s16 returnSize;          /* +0x0a */
+    JavaClass *owner;        /* +0x0c */
+    u16 accessFlags;         /* +0x10 */
+    s16 dispatchIndex;       /* +0x12 */
     union {
-        unsigned char *code;        /* +0x14: bytecode */
+        unsigned char *code; /* +0x14: bytecode */
         void (*native)(struct JThread *thread, union VMSlot *arguments,
                        union VMSlot *result); /* +0x14: ACC_NATIVE body */
     };
-    u16 maxStack;                   /* +0x18 */
-    u16 maxLocals;                  /* +0x1a */
-    u16 codeLength;                 /* +0x1c */
+    u16 maxStack;   /* +0x18 */
+    u16 maxLocals;  /* +0x1a */
+    u16 codeLength; /* +0x1c */
     u16 unmodeled_1e;
 };
 
@@ -346,8 +354,8 @@ struct JavaMethod {
  * points at its class's table.
  */
 struct DispatchTable {
-    JavaClass *clazz;               /* +0x0 */
-    JavaMethod *methods[1];         /* +0x4 */
+    JavaClass *clazz;       /* +0x0 */
+    JavaMethod *methods[1]; /* +0x4 */
 };
 
 /*
@@ -379,30 +387,30 @@ union ConstantPoolEntry {
  * the interpreter and every native that reads an object's class.
  */
 struct JavaClass {
-    ObjectHeader header;            /* +0x00 */
-    SceneString *name;              /* +0x04 */
-    u16 accessFlags;                /* +0x08 */
-    u16 flags;                      /* +0x0a: bit 0x100 primitive class */
-    void *classLoader;              /* +0x0c */
+    ObjectHeader header; /* +0x00 */
+    SceneString *name;   /* +0x04 */
+    u16 accessFlags;     /* +0x08 */
+    u16 flags;           /* +0x0a: bit 0x100 primitive class */
+    void *classLoader;   /* +0x0c */
     /* +0x10: the classfile's super_class constant pool index (setupClass)
        until processClass resolves it; findMethod walks the resolved chain. */
     union {
         JavaClass *superClass;
         u32 superClassIndex;
     };
-    ConstantPoolEntry *constants;   /* +0x14 */
-    DispatchTable *classPointer;    /* +0x18: the header word of an instance */
-    SceneField *fields;             /* +0x1c */
-    JavaMethod *methods;            /* +0x20 */
-    JavaClass **interfaces;         /* +0x24 */
-    u16 constantCount;              /* +0x28 */
-    u16 dispatchSize;               /* +0x2a */
-    u16 methodCount;                /* +0x2c */
-    u16 interfaceCount;             /* +0x2e */
-    u16 fieldCount;                 /* +0x30 */
-    u16 staticFieldCount;           /* +0x32 */
-    u16 declaredInterfaceCount;     /* +0x34 */
-    s16 state;                      /* +0x36 */
+    ConstantPoolEntry *constants; /* +0x14 */
+    DispatchTable *classPointer;  /* +0x18: the header word of an instance */
+    SceneField *fields;           /* +0x1c */
+    JavaMethod *methods;          /* +0x20 */
+    JavaClass **interfaces;       /* +0x24 */
+    u16 constantCount;            /* +0x28 */
+    u16 dispatchSize;             /* +0x2a */
+    u16 methodCount;              /* +0x2c */
+    u16 interfaceCount;           /* +0x2e */
+    u16 fieldCount;               /* +0x30 */
+    u16 staticFieldCount;         /* +0x32 */
+    u16 declaredInterfaceCount;   /* +0x34 */
+    s16 state;                    /* +0x36 */
     /* +0x38: a primitive class (flags bit 0x100) has no instances; its
        descriptor character and element byte size live in these bytes
        (initWrapperClass). */
@@ -414,7 +422,7 @@ struct JavaClass {
             unsigned char elementSize;
         };
     };
-    JavaClass *elementClass;        /* +0x3c */
+    JavaClass *elementClass; /* +0x3c */
 };
 
 typedef struct SceneType SceneType;
@@ -444,7 +452,7 @@ typedef void (*ObjectTaskCallback)(ObjectTask *task);
 
 struct ObjectTask {
     XglTaskPrefix task; /* the scheduler header xglTaskEntryNext maintains. */
-    void *work; /* objRemove passes this slot to objWorkFree. */
+    void *work;         /* objRemove passes this slot to objWorkFree. */
 };
 
 /* Only an opaque handle crosses this bounded source slice. */
@@ -536,8 +544,7 @@ typedef struct RgStatus RgStatus;
 
 extern int WakeupThread(int thread_id);
 
-extern void sceVif1PkRef(XglPacket *packet, const void *environment,
-                         int count, int mode, int offset, int flags);
+extern void sceVif1PkRef(XglPacket *packet, const void *environment, int count, int mode, int offset, int flags);
 
 extern char *strcat(char *destination, const char *source);
 

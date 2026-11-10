@@ -37,7 +37,7 @@
 #define PAD_ANALOG_CENTER 128
 #define PAD_FULL_PRESSURE 255
 
-static unsigned char act_align_0[6] = { 0, 1, 255, 255, 255, 255 };
+static unsigned char act_align_0[6] = {0, 1, 255, 255, 255, 255};
 
 static unsigned char PadDmaBuffer[2 * PAD_DMA_BUFFER_SIZE];
 
@@ -93,8 +93,7 @@ void xglPadInitial(void) {
 }
 
 /* Sets the repeat mask, delay and interval of port (-1 sets both ports) and restarts the repeat counters. */
-void xglPadSetRepeat(int port, unsigned short mask, int delay, int interval)
-{
+void xglPadSetRepeat(int port, unsigned short mask, int delay, int interval) {
     unsigned short button_mask = mask;
     XglPadRecord *pad;
 
@@ -112,9 +111,9 @@ void xglPadSetRepeat(int port, unsigned short mask, int delay, int interval)
     pad->repeat_count = 0;
 }
 
-/* Polls both pads once per frame: advances each controller's setup state, decodes its packet and updates the pressed, released and repeated bits. */
-void xglPadRead(void)
-{
+/* Polls both pads once per frame: advances each controller's setup state, decodes its packet and updates the pressed,
+ * released and repeated bits. */
+void xglPadRead(void) {
     int port;
     unsigned char button_bits;
     unsigned char button_down;
@@ -230,108 +229,102 @@ void xglPadRead(void)
                 pad->actuator[5] = 0;
             }
             if (pad->packet[0] == 0) {
-            /* Decode the packet by controller type: sticks, buttons and pressures. */
-            switch (pad->packet[1] & PAD_TYPE_MASK) {
-            case PAD_TYPE_MOUSE: {
-                int stick_x;
-                int stick_y;
+                /* Decode the packet by controller type: sticks, buttons and pressures. */
+                switch (pad->packet[1] & PAD_TYPE_MASK) {
+                case PAD_TYPE_MOUSE: {
+                    int stick_x;
+                    int stick_y;
 
-                stick_x = pad->packet[4];
-                stick_y = pad->packet[5];
-                pad->position[0] = pad->position[0] + stick_x;
-                pad->position[1] = pad->position[1] + stick_y;
-                pad->position[2] = stick_x;
-                pad->position[3] = stick_y;
-                buttons = (pad->packet[3] << 3) ^ 0xfff8;
-                break;
-            }
-            case PAD_TYPE_NEGCON: {
-                int stick_x;
-                int stick_y;
-                int right_x;
-                int right_y;
-
-                buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff;
-                stick_x = pad->packet[4];
-                right_x = pad->packet[6];
-                pad->position[0] = stick_x;
-                stick_y = pad->packet[5];
-                right_y = pad->packet[7];
-                pad->position[1] = stick_y;
-                pad->position[2] = right_x;
-                pad->position[3] = right_y;
-                break;
-            }
-            case 0x60: {
-                shared_value = ~(pad->packet[3] + (pad->packet[2] << 8));
-                pad->position[0] = pad->packet[4] + pad->position[2];
-                pad->position[1] = pad->packet[6] + pad->position[3];
-                if ((shared_value & 0x6008) == 0x6008) {
-                    pad->position[2] = -96 - pad->position[0];
-                    pad->position[3] = 120 - pad->position[1];
+                    stick_x = pad->packet[4];
+                    stick_y = pad->packet[5];
+                    pad->position[0] = pad->position[0] + stick_x;
+                    pad->position[1] = pad->position[1] + stick_y;
+                    pad->position[2] = stick_x;
+                    pad->position[3] = stick_y;
+                    buttons = (pad->packet[3] << 3) ^ 0xfff8;
+                    break;
                 }
-                buttons = shared_value;
-                break;
-            }
-            case 0xe0:
-                pad->position[0] = pad->packet[4];
-                pad->position[1] = pad->packet[6];
-                buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff;
-                break;
-            case 0x30:
-            case PAD_TYPE_DIGITAL:
-                buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff;
-                break;
-            case PAD_TYPE_ANALOG_JOYSTICK:
-            case PAD_TYPE_DUALSHOCK: {
-                unsigned char first_vertical_position;
-                unsigned char second_axis_threshold;
-                unsigned char third_axis_threshold;
-                unsigned char fourth_axis_threshold;
-                int axis;
+                case PAD_TYPE_NEGCON: {
+                    int stick_x;
+                    int stick_y;
+                    int right_x;
+                    int right_y;
 
-                shared_value = pad->axis_dead_zone[0];
-                axis = pad->packet[4] + PAD_ANALOG_CENTER;
-                pad->position[1] = pad->packet[5] + PAD_ANALOG_CENTER;
-                pad->position[2] = pad->packet[6] + PAD_ANALOG_CENTER;
-                pad->position[3] = pad->packet[7] + PAD_ANALOG_CENTER;
-                pad->horizontal_pressure = pad->packet[8] - pad->packet[9];
-                pad->vertical_pressure = pad->packet[11] - pad->packet[10];
-                pad->pressure[0] = pad->packet[12];
-                pad->pressure[1] = pad->packet[13];
-                pad->pressure[2] = pad->packet[14];
-                pad->pressure[3] = pad->packet[15];
-                pad->pressure[4] = pad->packet[16];
-                pad->pressure[5] = pad->packet[17];
-                pad->pressure[6] = pad->packet[18];
-                pad->pressure[7] = pad->packet[19];
-                pad->position[0] = axis;
-                pad->axis[0] = axis;
-                if (-shared_value < (signed char)axis &&
-                    (signed char)axis < shared_value)
-                    pad->axis[0] = 0;
-                first_vertical_position = pad->position[1];
-                second_axis_threshold = pad->axis_dead_zone[1];
-                pad->axis[1] = first_vertical_position;
-                if (-second_axis_threshold < (signed char)first_vertical_position &&
-                    (signed char)first_vertical_position < second_axis_threshold)
-                    pad->axis[1] = 0;
-                third_axis_threshold = pad->axis_dead_zone[2];
-                pad->axis[2] = pad->position[2];
-                if (-third_axis_threshold < pad->position[2] &&
-                    pad->position[2] < third_axis_threshold)
-                    pad->axis[2] = 0;
-                fourth_axis_threshold = pad->axis_dead_zone[3];
-                pad->axis[3] = pad->position[3];
-                if (-fourth_axis_threshold < pad->position[3] &&
-                    pad->position[3] < fourth_axis_threshold)
-                    pad->axis[3] = 0;
-                buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff;
-                break;
-            }
-            case 0x80:
-                continue;
-            }
+                    buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff;
+                    stick_x = pad->packet[4];
+                    right_x = pad->packet[6];
+                    pad->position[0] = stick_x;
+                    stick_y = pad->packet[5];
+                    right_y = pad->packet[7];
+                    pad->position[1] = stick_y;
+                    pad->position[2] = right_x;
+                    pad->position[3] = right_y;
+                    break;
+                }
+                case 0x60: {
+                    shared_value = ~(pad->packet[3] + (pad->packet[2] << 8));
+                    pad->position[0] = pad->packet[4] + pad->position[2];
+                    pad->position[1] = pad->packet[6] + pad->position[3];
+                    if ((shared_value & 0x6008) == 0x6008) {
+                        pad->position[2] = -96 - pad->position[0];
+                        pad->position[3] = 120 - pad->position[1];
+                    }
+                    buttons = shared_value;
+                    break;
+                }
+                case 0xe0:
+                    pad->position[0] = pad->packet[4];
+                    pad->position[1] = pad->packet[6];
+                    buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff;
+                    break;
+                case 0x30:
+                case PAD_TYPE_DIGITAL: buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff; break;
+                case PAD_TYPE_ANALOG_JOYSTICK:
+                case PAD_TYPE_DUALSHOCK: {
+                    unsigned char first_vertical_position;
+                    unsigned char second_axis_threshold;
+                    unsigned char third_axis_threshold;
+                    unsigned char fourth_axis_threshold;
+                    int axis;
+
+                    shared_value = pad->axis_dead_zone[0];
+                    axis = pad->packet[4] + PAD_ANALOG_CENTER;
+                    pad->position[1] = pad->packet[5] + PAD_ANALOG_CENTER;
+                    pad->position[2] = pad->packet[6] + PAD_ANALOG_CENTER;
+                    pad->position[3] = pad->packet[7] + PAD_ANALOG_CENTER;
+                    pad->horizontal_pressure = pad->packet[8] - pad->packet[9];
+                    pad->vertical_pressure = pad->packet[11] - pad->packet[10];
+                    pad->pressure[0] = pad->packet[12];
+                    pad->pressure[1] = pad->packet[13];
+                    pad->pressure[2] = pad->packet[14];
+                    pad->pressure[3] = pad->packet[15];
+                    pad->pressure[4] = pad->packet[16];
+                    pad->pressure[5] = pad->packet[17];
+                    pad->pressure[6] = pad->packet[18];
+                    pad->pressure[7] = pad->packet[19];
+                    pad->position[0] = axis;
+                    pad->axis[0] = axis;
+                    if (-shared_value < (signed char)axis && (signed char)axis < shared_value)
+                        pad->axis[0] = 0;
+                    first_vertical_position = pad->position[1];
+                    second_axis_threshold = pad->axis_dead_zone[1];
+                    pad->axis[1] = first_vertical_position;
+                    if (-second_axis_threshold < (signed char)first_vertical_position &&
+                        (signed char)first_vertical_position < second_axis_threshold)
+                        pad->axis[1] = 0;
+                    third_axis_threshold = pad->axis_dead_zone[2];
+                    pad->axis[2] = pad->position[2];
+                    if (-third_axis_threshold < pad->position[2] && pad->position[2] < third_axis_threshold)
+                        pad->axis[2] = 0;
+                    fourth_axis_threshold = pad->axis_dead_zone[3];
+                    pad->axis[3] = pad->position[3];
+                    if (-fourth_axis_threshold < pad->position[3] && pad->position[3] < fourth_axis_threshold)
+                        pad->axis[3] = 0;
+                    buttons = ~(pad->packet[3] + (pad->packet[2] << 8)) & 0xffff;
+                    break;
+                }
+                case 0x80: continue;
+                }
             }
             break;
         }
@@ -365,8 +358,10 @@ void xglPadRead(void)
             up = first_buttons & 0x10;
             digital_horizontal = maximum_pressure;
             digital_vertical = maximum_pressure;
-            if (right) digital_horizontal -= maximum_pressure;
-            if (!left) digital_horizontal -= maximum_pressure;
+            if (right)
+                digital_horizontal -= maximum_pressure;
+            if (!left)
+                digital_horizontal -= maximum_pressure;
             r2 = second_buttons & 2;
             triangle = second_buttons & 0x10;
             circle = second_buttons & 0x20;
@@ -382,8 +377,10 @@ void xglPadRead(void)
             l1 = l1 != 0;
             r1 = r1 != 0;
             r2 = r2 != 0;
-            if (down) digital_vertical -= maximum_pressure;
-            if (!up) digital_vertical -= maximum_pressure;
+            if (down)
+                digital_vertical -= maximum_pressure;
+            if (!up)
+                digital_vertical -= maximum_pressure;
             pad->horizontal_pressure = digital_horizontal;
             pad->vertical_pressure = digital_vertical;
             pad->pressure[0] = triangle - 1;

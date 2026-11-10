@@ -23,8 +23,7 @@ static void fnSOLB_PO000(void *self, SolbState *state);
  * first segment's tangents, sets up the GS packet and installs the process,
  * draw and post-process callbacks. Returns 1.
  */
-int MEfCreate_SOLB(MEfObjRecord *work)
-{
+int MEfCreate_SOLB(MEfObjRecord *work) {
     SolbObject *object = (SolbObject *)work;
     SolbState *state = &object->state;
 
@@ -50,20 +49,15 @@ extern Matrix4 *MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle);
 extern Matrix4 *MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
 extern Matrix4 *MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle);
 extern float srsAtan2(float deltaX, float deltaZ);
-static const int timetbl[4] = { 5, 6, 12, 23 };
+static const int timetbl[4] = {5, 6, 12, 23};
 /*
  * Fills state->control with the four path points. Each offset is rotated by the
  * heading and a fixed pitch, turned by the actor yaw plus a step of sweepDegrees / 3
  * per point, then moved to the actor's world origin.
  */
-static void makePath(SolbState *state)
-{
+static void makePath(SolbState *state) {
     static const Vector4 offset[SOLB_CONTROL_POINTS] = {
-        { 0.0f, 0.0f, 0.0f, 1.0f },
-        { 1.7f, 0.0f, 0.5f, 1.0f },
-        { 2.0f, 0.0f, 3.6f, 1.0f },
-        { 2.0f, 0.0f, 20.0f, 1.0f }
-    };
+        {0.0f, 0.0f, 0.0f, 1.0f}, {1.7f, 0.0f, 0.5f, 1.0f}, {2.0f, 0.0f, 3.6f, 1.0f}, {2.0f, 0.0f, 20.0f, 1.0f}};
     Vector4 direction;
     Matrix4 matrix;
     Vector4 worldOrigin;
@@ -81,17 +75,17 @@ static void makePath(SolbState *state)
     __asm__ __volatile__("vmove.w $vf1, $vf0" : : : "memory");
     __asm__ __volatile__("sqc2 $vf1, 48(%0)" : : "r"(&actorMatrix) : "memory");
 
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n\t"
-        "lq $9, 16(%1)\n\t"
-        "lq $10, 32(%1)\n\t"
-        "lq $11, 48(%1)\n\t"
-        "sq $8, 0(%0)\n\t"
-        "sq $9, 16(%0)\n\t"
-        "sq $10, 32(%0)\n\t"
-        "sq $11, 48(%0)"
-        : : "r"(&matrix), "r"(&actorMatrix)
-        : "$8", "$9", "$10", "$11", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n\t"
+                         "lq $9, 16(%1)\n\t"
+                         "lq $10, 32(%1)\n\t"
+                         "lq $11, 48(%1)\n\t"
+                         "sq $8, 0(%0)\n\t"
+                         "sq $9, 16(%0)\n\t"
+                         "sq $10, 32(%0)\n\t"
+                         "sq $11, 48(%0)"
+                         :
+                         : "r"(&matrix), "r"(&actorMatrix)
+                         : "$8", "$9", "$10", "$11", "memory");
     __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&direction) : "memory");
     __asm__ __volatile__("lqc2 $vf1, 0(%0)" : : "r"(&direction) : "memory");
     __asm__ __volatile__("vmove.w $vf1, $vf0" : : : "memory");
@@ -127,8 +121,7 @@ extern void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tan
                                 const HermiteVector *point_end, const HermiteVector *point_next);
 
 /* Computes the start and end tangents of a path segment from its neighbouring control points. */
-static void makeHermiteParam(int segment, SolbState *state)
-{
+static void makeHermiteParam(int segment, SolbState *state) {
     HermiteVector *point_previous;
     HermiteVector *point_start;
     HermiteVector *point_end;
@@ -146,8 +139,8 @@ static void makeHermiteParam(int segment, SolbState *state)
     } else {
         point_next = point_end;
     }
-    MMathCalcHermitePrm(&state->tangent_at_segment_start, &state->tangent_at_segment_end,
-                        point_previous, point_start, point_end, point_next);
+    MMathCalcHermitePrm(&state->tangent_at_segment_start, &state->tangent_at_segment_end, point_previous, point_start,
+                        point_end, point_next);
 }
 
 /*
@@ -155,15 +148,12 @@ static void makeHermiteParam(int segment, SolbState *state)
  * destination. The tangents are the segment tangents; the control points are
  * the segment's start and end points.
  */
-static void makeHermiteCoord(float *destination, SolbState *state)
-{
+static void makeHermiteCoord(float *destination, SolbState *state) {
     short segment_index = state->segment;
     short frame_index = state->frame;
 
-    MMathCalcHermite(destination, (float)frame_index / (float)timetbl[segment_index],
-                     &state->tangent_at_segment_start,
-                     &state->tangent_at_segment_end,
-                     &state->control[segment_index],
+    MMathCalcHermite(destination, (float)frame_index / (float)timetbl[segment_index], &state->tangent_at_segment_start,
+                     &state->tangent_at_segment_end, &state->control[segment_index],
                      &state->control[segment_index + 1]);
 }
 
@@ -173,14 +163,13 @@ static void makeHermiteCoord(float *destination, SolbState *state)
 /* Frame of the object's hit effect and the frame its lifetime expires on
  * (fnSOLB_PO000 below). */
 #define SOLB_HIT_FRAME 0x17
-#define SOLB_LIFETIME  0x35
+#define SOLB_LIFETIME 0x35
 
 /*
  * Process callback: shifts the trail back by one entry, then, while the effect
  * is travelling, writes a new head point and advances the frame and segment.
  */
-static void fnSOLB_PR000(void *self, SolbState *state)
-{
+static void fnSOLB_PR000(void *self, SolbState *state) {
     Vector4 *head;
     int i;
 
@@ -188,7 +177,9 @@ static void fnSOLB_PR000(void *self, SolbState *state)
         state->active[i + 1] = state->active[i];
         state->birth_age[i + 1] = state->birth_age[i];
         __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)"
-                             : : "r"(&state->trail[i + 1]), "r"(&state->trail[i]) : "$8", "memory");
+                             :
+                             : "r"(&state->trail[i + 1]), "r"(&state->trail[i])
+                             : "$8", "memory");
     }
     state->active[0] = 0;
     state->birth_age[0] = 0;
@@ -209,8 +200,8 @@ static void fnSOLB_PR000(void *self, SolbState *state)
 static Quadword coltbl_1_00A43780[3];
 extern Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
 extern float MMathMakeRandom2PI(void);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera,
-                                 Matrix4 *matrix, const Vector4 *point);
+extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+                                 const Vector4 *point);
 extern void MGsGPTerm(MEfGsPacket *packet);
 extern MEfObjCamParams mefCamParams;
 
@@ -222,9 +213,7 @@ extern MEfObjCamParams mefCamParams;
 #define SOLB_FIBER_COUNT 6
 #define SOLB_TRAIL_DRAWN 30
 
-static inline MEfGsQword *solbOpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count,
-                                      u64 registers)
-{
+static inline MEfGsQword *solbOpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count, u64 registers) {
     MEfGsQword *qword = packet->current;
 
     qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)reg_count << 60);
@@ -233,14 +222,12 @@ static inline MEfGsQword *solbOpenTag(MEfGsPacket *packet, int pre, int prim, in
     return qword + 1;
 }
 
-static inline void solbSetRegister(MEfGsQword *qword, unsigned char address, u64 data)
-{
+static inline void solbSetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
     qword->ad.data = data;
     qword->ad.address = address;
 }
 
-static inline void solbCloseTag(MEfGsPacket *packet, int nloop)
-{
+static inline void solbCloseTag(MEfGsPacket *packet, int nloop) {
     int size;
 
     size = packet->reg_count * nloop + 1;
@@ -253,8 +240,7 @@ static inline void solbCloseTag(MEfGsPacket *packet, int nloop)
  * Draw-packet callback: builds the GS packet for the trail, with two ribbon
  * passes, six fiber passes and two more fiber passes with random angles.
  */
-static void fnSOLB_DP000(void *self, SolbState *state)
-{
+static void fnSOLB_DP000(void *self, SolbState *state) {
     MEfGsQword color;
     Matrix4 matrix;
     Vector4 aim;
@@ -280,15 +266,15 @@ static void fnSOLB_DP000(void *self, SolbState *state)
     MGsGPInit(point, 0, 0);
     /* Render state for the ribbons: alpha test, no depth write, additive blend. */
     {
-    MEfGsQword *setting = ((MEfGsPacket *)point)->current;
-    setting[0].gif.tag = MEF_GS_SETUP_TAG;
-    setting[0].gif.registers = MEF_GS_SETUP_REGS;
-    ((MEfGsPacket *)point)->reg_count = 1;
-    qword = &setting[1];
-    solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
-    solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
-    solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    solbCloseTag((MEfGsPacket *)point, 3);
+        MEfGsQword *setting = ((MEfGsPacket *)point)->current;
+        setting[0].gif.tag = MEF_GS_SETUP_TAG;
+        setting[0].gif.registers = MEF_GS_SETUP_REGS;
+        ((MEfGsPacket *)point)->reg_count = 1;
+        qword = &setting[1];
+        solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
+        solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
+        solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
+        solbCloseTag((MEfGsPacket *)point, 3);
     }
     point = *(Vector4 **)point;
     adc = &vertex[1].xyz.adc;
@@ -326,11 +312,12 @@ static void fnSOLB_DP000(void *self, SolbState *state)
             point = &state->trail[i];
             MEfCalcAngle(&aim, point, &state->trail[i + 1]);
             MMathRotateMatrixYXZ(&matrix, 0, &aim);
-            __asm__ __volatile__(
-                "lqc2 $vf1, 0(%1)\n"
-                "vmove.w $vf1w, $vf0w\n"
-                "sqc2 $vf1, 48(%0)\n"
-                : : "r"(&matrix), "r"(point) : "memory");
+            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                                 "vmove.w $vf1w, $vf0w\n"
+                                 "sqc2 $vf1, 48(%0)\n"
+                                 :
+                                 : "r"(&matrix), "r"(point)
+                                 : "memory");
 
             (&lead.x)[pass] = width;
             MMathApplyMatrix(&aim, &matrix, &lead);
@@ -361,15 +348,15 @@ static void fnSOLB_DP000(void *self, SolbState *state)
     }
 
     {
-    MEfGsQword *setting = packet->current;
-    setting[0].gif.tag = MEF_GS_SETUP_TAG;
-    setting[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->reg_count = 1;
-    qword = &setting[1];
-    solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
-    solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
-    solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    solbCloseTag(packet, 3);
+        MEfGsQword *setting = packet->current;
+        setting[0].gif.tag = MEF_GS_SETUP_TAG;
+        setting[0].gif.registers = MEF_GS_SETUP_REGS;
+        packet->reg_count = 1;
+        qword = &setting[1];
+        solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
+        solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
+        solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
+        solbCloseTag(packet, 3);
     }
     /* Six fiber passes: each point is offset around a circle, with the angle set by the point index and the pass. */
     color.whole = coltbl_1_00A43780[1];
@@ -392,11 +379,12 @@ static void fnSOLB_DP000(void *self, SolbState *state)
             point = &state->trail[j];
             MEfCalcAngle(&aim, point, &state->trail[j + 1]);
             MMathRotateMatrixYXZ(&matrix, 0, &aim);
-            __asm__ __volatile__(
-                "lqc2 $vf1, 0(%1)\n"
-                "vmove.w $vf1w, $vf0w\n"
-                "sqc2 $vf1, 48(%0)\n"
-                : : "r"(&matrix), "r"(point) : "memory");
+            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                                 "vmove.w $vf1w, $vf0w\n"
+                                 "sqc2 $vf1, 48(%0)\n"
+                                 :
+                                 : "r"(&matrix), "r"(point)
+                                 : "memory");
             point = &state->trail[j + 2];
             {
                 float x = point->x;
@@ -430,15 +418,15 @@ static void fnSOLB_DP000(void *self, SolbState *state)
     }
 
     {
-    MEfGsQword *setting = packet->current;
-    setting[0].gif.tag = MEF_GS_SETUP_TAG;
-    setting[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->reg_count = 1;
-    qword = &setting[1];
-    solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
-    solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
-    solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    solbCloseTag(packet, 3);
+        MEfGsQword *setting = packet->current;
+        setting[0].gif.tag = MEF_GS_SETUP_TAG;
+        setting[0].gif.registers = MEF_GS_SETUP_REGS;
+        packet->reg_count = 1;
+        qword = &setting[1];
+        solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
+        solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
+        solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
+        solbCloseTag(packet, 3);
     }
     /* Two more fiber passes, each point offset by a random angle on a circle. */
     color.whole = coltbl_1_00A43780[1];
@@ -461,11 +449,12 @@ static void fnSOLB_DP000(void *self, SolbState *state)
             point = &state->trail[j];
             MEfCalcAngle(&aim, point, &state->trail[j + 1]);
             MMathRotateMatrixYXZ(&matrix, 0, &aim);
-            __asm__ __volatile__(
-                "lqc2 $vf1, 0(%1)\n"
-                "vmove.w $vf1w, $vf0w\n"
-                "sqc2 $vf1, 48(%0)\n"
-                : : "r"(&matrix), "r"(point) : "memory");
+            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
+                                 "vmove.w $vf1w, $vf0w\n"
+                                 "sqc2 $vf1, 48(%0)\n"
+                                 :
+                                 : "r"(&matrix), "r"(point)
+                                 : "memory");
             point = &state->trail[j + 2];
             {
                 float x = point->x;
@@ -515,8 +504,7 @@ static void fnSOLB_DP000(void *self, SolbState *state)
  * is defined by src/main/sef.c. */
 extern void sefHitEffect(void);
 
-static void fnSOLB_PO000(void *self, SolbState *state)
-{
+static void fnSOLB_PO000(void *self, SolbState *state) {
     state->age++;
     if (state->age == SOLB_HIT_FRAME) {
         sefHitEffect();
@@ -526,10 +514,5 @@ static void fnSOLB_PO000(void *self, SolbState *state)
     }
 }
 
-
-
-static Quadword coltbl_1_00A43780[3] = {
-    0xff000000a0000000a0000000a0,
-    0xff000000a00000002000000000,
-    0xff0000002000000080000000c0
-};
+static Quadword coltbl_1_00A43780[3] = {0xff000000a0000000a0000000a0, 0xff000000a00000002000000000,
+                                        0xff0000002000000080000000c0};

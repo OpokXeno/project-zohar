@@ -24,10 +24,8 @@ typedef struct EAD00ProcessWork {
     MEfGsPacket packet;
 } EAD00ProcessWork;
 
-extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first,
-                                    const Vector4 *second, float divisor);
-extern Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from,
-                           const Vector4 *to);
+extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float divisor);
+extern Vector4 *MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
 
 /*
  * MGsGPInit (src/ov01/m_gs.c). MEfCreate_EAD00 and fnEAD00_DP000 call it with a
@@ -67,8 +65,7 @@ static void fnEAD00_PO000(void *self, EAD00ProcessWork *work);
  * Initializes an EAD00 effect object: resets its frame, sets up its GS packet
  * and installs the process, draw and lifetime callbacks.
  */
-int MEfCreate_EAD00(MEfObjRecord *self)
-{
+int MEfCreate_EAD00(MEfObjRecord *self) {
     EAD00Object *object = (EAD00Object *)self;
 
     object->work.frame = 0;
@@ -86,8 +83,7 @@ int MEfCreate_EAD00(MEfObjRecord *self)
  * Process callback: transforms the start and end points of three strip points by
  * the actor matrix, scaled by the frame fade, and derives each one's displacement and angle.
  */
-static void fnEAD00_PR000(void *self, EAD00ProcessWork *work)
-{
+static void fnEAD00_PR000(void *self, EAD00ProcessWork *work) {
     EAD00ProcessWork *state = work;
     Vector4 first_point;
     Vector4 second_point;
@@ -120,47 +116,37 @@ static void fnEAD00_PR000(void *self, EAD00ProcessWork *work)
     }
 
     matrix_input = &transformed_point;
-    for (point_index = 0, remaining = 2; remaining >= 0; ) {
+    for (point_index = 0, remaining = 2; remaining >= 0;) {
         /* Copy the complete aligned vector through the original scratch GPR. */
-        __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)"
-                             : : "r"(matrix_input), "r"(&first_point)
-                             : "$8", "memory");
+        __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)" : : "r"(matrix_input), "r"(&first_point) : "$8", "memory");
         transformed_point.x *= frame_scale;
-        MMathApplyMatrix(&state->start[point_index], &actor_matrix,
-                         matrix_input);
+        MMathApplyMatrix(&state->start[point_index], &actor_matrix, matrix_input);
         first_point.x += 0.1f;
 
-        __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)"
-                             : : "r"(matrix_input), "r"(&second_point)
-                             : "$8", "memory");
+        __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)" : : "r"(matrix_input), "r"(&second_point) : "$8", "memory");
         remaining--;
         transformed_point.x *= frame_scale;
-        MMathApplyMatrix(&state->end[point_index], &actor_matrix,
-                         matrix_input);
+        MMathApplyMatrix(&state->end[point_index], &actor_matrix, matrix_input);
         second_point.x += 9.0f;
 
-        MMathSubVectorDivS(&state->displacement[point_index],
-                           &state->end[point_index], &state->start[point_index], 50.0f);
-        MEfCalcAngle(&state->angle[point_index], &state->start[point_index],
-                      &state->end[point_index]);
+        MMathSubVectorDivS(&state->displacement[point_index], &state->end[point_index], &state->start[point_index],
+                           50.0f);
+        MEfCalcAngle(&state->angle[point_index], &state->start[point_index], &state->end[point_index]);
         point_index++;
     }
 }
 
 extern void MGsGPTerm(MEfGsPacket *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera,
-                                 Matrix4 *matrix, const Vector4 *point);
-extern Matrix4 *MMathRotateMatrixYXZ(Matrix4 *destination, Matrix4 *matrix,
-                                     const Vector4 *angles);
+extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+                                 const Vector4 *point);
+extern Matrix4 *MMathRotateMatrixYXZ(Matrix4 *destination, Matrix4 *matrix, const Vector4 *angles);
 static MEfGsQword coltbl_0_00A437B0[3];
 
 #define EAD00_RAYS 4
 #define EAD00_SEGMENTS 51
 
 /* Writes a GIF tag at the packet's current qword and returns the qword after it. */
-static inline MEfGsQword *ead00OpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count,
-                                         u64 registers)
-{
+static inline MEfGsQword *ead00OpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count, u64 registers) {
     MEfGsQword *qword = packet->current;
 
     qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)reg_count << 60);
@@ -169,15 +155,13 @@ static inline MEfGsQword *ead00OpenTag(MEfGsPacket *packet, int pre, int prim, i
     return qword + 1;
 }
 
-static inline void ead00SetRegister(MEfGsQword *qword, unsigned char address, u64 data)
-{
+static inline void ead00SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
     qword->ad.data = data;
     qword->ad.address = address;
 }
 
 /* Records nloop in the open tag and advances the packet past its data qwords. */
-static inline void ead00CloseTag(MEfGsPacket *packet, int nloop)
-{
+static inline void ead00CloseTag(MEfGsPacket *packet, int nloop) {
     int size;
 
     size = packet->reg_count * nloop + 1;
@@ -191,8 +175,7 @@ static inline void ead00CloseTag(MEfGsPacket *packet, int nloop)
  * holds EAD00_RAYS triangle strips with colour fading along the length and, in the
  * final frames, out entirely.
  */
-static void fnEAD00_DP000(void *self, EAD00ProcessWork *work)
-{
+static void fnEAD00_DP000(void *self, EAD00ProcessWork *work) {
     EAD00ProcessWork *state = work;
     MEfGsQword position;
     Vector4 angles;
@@ -323,8 +306,7 @@ extern void sefHitEffect(void);
 #define EAD00_LIFETIME 0x46
 
 /* Lifetime callback: advances the frame and destroys the effect at EAD00_LIFETIME. */
-static void fnEAD00_PO000(void *self, EAD00ProcessWork *work)
-{
+static void fnEAD00_PO000(void *self, EAD00ProcessWork *work) {
     EAD00ProcessWork *state = work;
 
     state->frame++;
@@ -336,10 +318,6 @@ static void fnEAD00_PO000(void *self, EAD00ProcessWork *work)
     }
 }
 
-
-
-static MEfGsQword coltbl_0_00A437B0[3] = {
-    { .channel = { 0x80, 0x20, 0x20, 0xff } },
-    { .channel = { 0x80, 0x10, 0x10, 0x50 } },
-    { .channel = { 0x40, 0xff, 0x40, 0xff } }
-};
+static MEfGsQword coltbl_0_00A437B0[3] = {{.channel = {0x80, 0x20, 0x20, 0xff}},
+                                          {.channel = {0x80, 0x10, 0x10, 0x50}},
+                                          {.channel = {0x40, 0xff, 0x40, 0xff}}};

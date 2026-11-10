@@ -11,8 +11,7 @@ extern void xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 extern void xglLightSetDefault(StudioLight *light);
 
 /* Sets the main camera position and rotation, then the default light. */
-static void Init(void)
-{
+static void Init(void) {
     StudioCamera *camera;
     StudioCamera *camera_to_initialize;
     StudioLight *light;
@@ -50,8 +49,7 @@ const char casinoEntryDebugText[] = "Casino Entry\n";
 const char casinoExitDebugText[] = "Casino Exit\n";
 
 /* Runs the casino test: clears the frame, runs the mini-game until it returns nonzero, then clears depth. */
-void TanakaTest(void)
-{
+void TanakaTest(void) {
     xglRenderClearFrame();
     ClearEnv.color_a = 0x80;
     ClearEnv.color_g = 0;

@@ -23,9 +23,7 @@ typedef struct RgRobotEffect RgRobotEffect;
  * this allocation, so this typedef documents the storage site
  * (_SetShootLocalGenEffect), not a verified call.
  */
-typedef int (*RgRobotEffectShootLocalFunc)(RgRobotEffect *generator,
-                                            int index, void *local,
-                                            RgVector inertia);
+typedef int (*RgRobotEffectShootLocalFunc)(RgRobotEffect *generator, int index, void *local, RgVector inertia);
 
 /* Particle effects one item holds ("EFF_MAX" in _AddEffect's assertion). */
 #define RG_ROBOT_EFFECT_MAX 2
@@ -40,31 +38,31 @@ typedef int (*RgRobotEffectShootLocalFunc)(RgRobotEffect *generator,
  */
 typedef struct RgRobotEffectItem {
     RgParticleEffect *particles[RG_ROBOT_EFFECT_MAX]; /* +0x00 */
-    int particle_count;             /* +0x08 */
-    float clear_time;               /* +0x0c: counts down; the item fully
-                                      * clears at zero (_PassTimeEffect
-                                      * 0x00a0e42c). */
-    float stop_time;                /* +0x10: counts down; spawning stops at
-                                      * zero (_PassTimeEffect 0x00a0e450). */
-    int inertia;                    /* +0x14 */
-    RgRobotEffect *shoot_generator; /* +0x18 */
-    RgRobotEffectShootLocalFunc shoot_func; /* +0x1c */
-    char ptcl_name[32];             /* +0x20: particle template name
-                                      * (RgRobotEffectSetJetPtclName/
-                                      * RgRobotEffectSetDashPtclName strcpy
-                                      * into it; _InitRobEff clears its first
-                                      * byte). The span past that first byte
-                                      * is set by the fixed 0x40 stride
-                                      * between the jet and dash items, not
-                                      * independently observed. */
+    int particle_count;                               /* +0x08 */
+    float clear_time;                                 /* +0x0c: counts down; the item fully
+                                                       * clears at zero (_PassTimeEffect
+                                                       * 0x00a0e42c). */
+    float stop_time;                                  /* +0x10: counts down; spawning stops at
+                                                       * zero (_PassTimeEffect 0x00a0e450). */
+    int inertia;                                      /* +0x14 */
+    RgRobotEffect *shoot_generator;                   /* +0x18 */
+    RgRobotEffectShootLocalFunc shoot_func;           /* +0x1c */
+    char ptcl_name[32];                               /* +0x20: particle template name
+                                                       * (RgRobotEffectSetJetPtclName/
+                                                       * RgRobotEffectSetDashPtclName strcpy
+                                                       * into it; _InitRobEff clears its first
+                                                       * byte). The span past that first byte
+                                                       * is set by the fixed 0x40 stride
+                                                       * between the jet and dash items, not
+                                                       * independently observed. */
 } RgRobotEffectItem;
 
 struct RgRobotEffect {
-    void *actor;              /* +0x00 */
-    RgGeomPoint *geom;         /* +0x04 */
+    void *actor;                   /* +0x00 */
+    RgGeomPoint *geom;             /* +0x04 */
     unsigned char unmodeled_08[8]; /* +0x08 */
-    RgRobotEffectItem jet;     /* +0x10 */
-    RgRobotEffectItem dash;    /* +0x50 */
+    RgRobotEffectItem jet;         /* +0x10 */
+    RgRobotEffectItem dash;        /* +0x50 */
 };
 
 /* Functions and data used by other translation units. */

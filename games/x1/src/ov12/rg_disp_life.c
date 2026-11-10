@@ -28,7 +28,6 @@
 /* The timer text counts centiseconds: m'ss"cc. */
 #define RG_DISP_LIFE_CENTIS_PER_MINUTE 6000U
 
-
 /*
  * The AGWS name texture's UV rectangle _GetAgwsNameUVWH fills: u, v feed
  * XrgPaint2DSetUVOffset and w, h feed both XrgPaint2DSetUVSize and the draw
@@ -72,13 +71,8 @@ extern const char dispLifeBarTop2PictureName[];
 static int s_anPos_1[2][2];
 
 static AgwsNameRecord s_aCharIDToUVWH_0[RG_DISP_LIFE_AGWS_NAMES] = {
-    {0, {0}, 0, 0, 88, 16},
-    {2, {0}, 168, 0, 80, 16},
-    {4, {0}, 88, 0, 80, 16},
-    {5, {0}, 0, 32, 88, 16},
-    {3, {0}, 88, 32, 80, 16},
-    {1, {0}, 168, 32, 80, 16}
-};
+    {0, {0}, 0, 0, 88, 16},  {2, {0}, 168, 0, 80, 16}, {4, {0}, 88, 0, 80, 16},
+    {5, {0}, 0, 32, 88, 16}, {3, {0}, 88, 32, 80, 16}, {1, {0}, 168, 32, 80, 16}};
 
 const char dispLifeAssertPictureNotNil[] = "pPic != NIL";
 
@@ -98,8 +92,7 @@ const char dispLifeVsSecondaryBoardPictureName[16] = "board_nd.bmp";
  * Looks up the name-texture record for a character id and copies its UV
  * rectangle to uvwh. Returns 1 when found, 0 otherwise.
  */
-static int _GetAgwsNameUVWH(int nameIndex, AgwsNameUvwh *uvwh)
-{
+static int _GetAgwsNameUVWH(int nameIndex, AgwsNameUvwh *uvwh) {
     unsigned int index;
 
     for (index = 0; index < RG_DISP_LIFE_AGWS_NAMES; index++) {
@@ -109,12 +102,11 @@ static int _GetAgwsNameUVWH(int nameIndex, AgwsNameUvwh *uvwh)
              * at +0x10. VF31 carries those four words into the output object;
              * it is scratch VU state for this transfer.
              */
-            __asm__ __volatile__(
-                "lqc2 vf31, 0(%0)\n\t"
-                "sqc2 vf31, 0(%1)\n\t"
-                :
-                : "r"(&s_aCharIDToUVWH_0[index].texture_u), "r"(uvwh)
-                : "memory");
+            __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
+                                 "sqc2 vf31, 0(%1)\n\t"
+                                 :
+                                 : "r"(&s_aCharIDToUVWH_0[index].texture_u), "r"(uvwh)
+                                 : "memory");
             return 1;
         }
     }
@@ -122,9 +114,7 @@ static int _GetAgwsNameUVWH(int nameIndex, AgwsNameUvwh *uvwh)
 }
 
 /* Draws the character's name from the AGWS name texture at (x, y). */
-static void _DispAgwsName(XrgPaint2D *paint, RgBxxPic *pPic, int nameIndex,
-                          int x, int y)
-{
+static void _DispAgwsName(XrgPaint2D *paint, RgBxxPic *pPic, int nameIndex, int x, int y) {
     AgwsNameUvwh uvwh;
 
     if (pPic == 0) {
@@ -143,8 +133,7 @@ static void _DispAgwsName(XrgPaint2D *paint, RgBxxPic *pPic, int nameIndex,
  * Fills a new display object: looks up its board, window and bar pictures in
  * pBxx, creates the two life gauges and the paint object.
  */
-static void _InitDisp(RgDispLife *pDisp, RgBxx *pBxx, RgFont *timeFont)
-{
+static void _InitDisp(RgDispLife *pDisp, RgBxx *pBxx, RgFont *timeFont) {
     unsigned int i;
 
     if (pDisp == 0) {
@@ -204,8 +193,7 @@ static void _InitDisp(RgDispLife *pDisp, RgBxx *pBxx, RgFont *timeFont)
     XrgPaint2DSetDrawPrio(pDisp->paint, 4);
 }
 
-static void _DestructDisp(RgDispLife *pDisp)
-{
+static void _DestructDisp(RgDispLife *pDisp) {
     unsigned int i;
 
     if (pDisp == 0) {
@@ -217,8 +205,7 @@ static void _DestructDisp(RgDispLife *pDisp)
     DisposeXrgPaint2D_sub(pDisp->paint, dispLifeSourcePath, 192);
 }
 
-RgDispLife *CreateRgDispLife(RgBxx *dispTex, RgFont *timeFont)
-{
+RgDispLife *CreateRgDispLife(RgBxx *dispTex, RgFont *timeFont) {
     RgDispLife *pDisp;
 
     pDisp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgDispLife), dispLifeSourcePath, 0xC7);
@@ -226,8 +213,7 @@ RgDispLife *CreateRgDispLife(RgBxx *dispTex, RgFont *timeFont)
     return pDisp;
 }
 
-void DisposeRgDispLife(RgDispLife *pDisp)
-{
+void DisposeRgDispLife(RgDispLife *pDisp) {
     if (pDisp == 0) {
         assert_prog(dispLifeAssertDispNotNil, dispLifeSourcePath, 0xCF);
     }
@@ -235,8 +221,7 @@ void DisposeRgDispLife(RgDispLife *pDisp)
     RgHeapFree(InstanceOfRgHeap(), pDisp, dispLifeSourcePath, 0xD1);
 }
 
-void RgDispLifeSetRobot(RgDispLife *pDisp, RgStatus *pRobot1, RgStatus *pRobot2)
-{
+void RgDispLifeSetRobot(RgDispLife *pDisp, RgStatus *pRobot1, RgStatus *pRobot2) {
     if (pDisp == 0) {
         assert_prog(dispLifeAssertDispNotNil, dispLifeSourcePath, 0xDB);
     }
@@ -244,8 +229,7 @@ void RgDispLifeSetRobot(RgDispLife *pDisp, RgStatus *pRobot1, RgStatus *pRobot2)
     pDisp->robots[1] = pRobot2;
 }
 
-void RgDispLifeSetTimer(RgDispLife *pDisp, float timer)
-{
+void RgDispLifeSetTimer(RgDispLife *pDisp, float timer) {
     if (pDisp == 0) {
         assert_prog(dispLifeAssertDispNotNil, dispLifeSourcePath, 0xE5);
     }
@@ -254,8 +238,7 @@ void RgDispLifeSetTimer(RgDispLife *pDisp, float timer)
     }
 }
 
-static inline int _ClampWin(int count, int lo, int hi)
-{
+static inline int _ClampWin(int count, int lo, int hi) {
     if (count < lo) {
         return lo;
     }
@@ -263,8 +246,7 @@ static inline int _ClampWin(int count, int lo, int hi)
 }
 
 /* Stores both win counts, clamped to 0..RG_DISP_LIFE_MAX_WINS, and the winner mask. */
-void RgDispLifeSetWin(RgDispLife *pDisp, int win1P, int win2P, int winnerMask)
-{
+void RgDispLifeSetWin(RgDispLife *pDisp, int win1P, int win2P, int winnerMask) {
     if (pDisp == 0) {
         assert_prog(dispLifeAssertDispNotNil, dispLifeSourcePath, 0xEE);
     }
@@ -274,8 +256,7 @@ void RgDispLifeSetWin(RgDispLife *pDisp, int win1P, int win2P, int winnerMask)
 }
 
 /* Switches the board pictures between the normal set and the VS-mode set. */
-void RgDispLifeSetVsMode(RgDispLife *pDisp, int vsMode)
-{
+void RgDispLifeSetVsMode(RgDispLife *pDisp, int vsMode) {
     if (pDisp == 0) {
         assert_prog(dispLifeAssertDispNotNil, dispLifeSourcePath, 250);
     }
@@ -291,8 +272,7 @@ void RgDispLifeSetVsMode(RgDispLife *pDisp, int vsMode)
 }
 
 /* Updates the life gauges (taking life from the robots when set) and advances the blink timer. */
-void RgDispLifePassTime(RgDispLife *pDisp, float deltaTime)
-{
+void RgDispLifePassTime(RgDispLife *pDisp, float deltaTime) {
     unsigned int i;
 
     if (pDisp == 0) {
@@ -314,8 +294,7 @@ void RgDispLifePassTime(RgDispLife *pDisp, float deltaTime)
  * Draws the boards, timer text, robot name plates, gauges and win-count
  * pictures, then flushes the paint object.
  */
-void RgDispLifeDisp(RgDispLife *pDisp)
-{
+void RgDispLifeDisp(RgDispLife *pDisp) {
     XrgPaint2D *paint;
     RgBxxPic **playerPics;
     RgBxxPic **pBoard;
@@ -341,16 +320,16 @@ void RgDispLifeDisp(RgDispLife *pDisp)
     }
 
     /* Timer text: minutes, seconds and centiseconds. */
-    centis = (unsigned int) floorf(pDisp->timer * 100.0f);
-    timeText[0] = (char) ('0' + (centis / (RG_DISP_LIFE_CENTIS_PER_MINUTE * 10U)) % 10U);
-    timeText[1] = (char) ('0' + (centis / RG_DISP_LIFE_CENTIS_PER_MINUTE) % 10U);
+    centis = (unsigned int)floorf(pDisp->timer * 100.0f);
+    timeText[0] = (char)('0' + (centis / (RG_DISP_LIFE_CENTIS_PER_MINUTE * 10U)) % 10U);
+    timeText[1] = (char)('0' + (centis / RG_DISP_LIFE_CENTIS_PER_MINUTE) % 10U);
     timeText[2] = '\'';
     centis %= RG_DISP_LIFE_CENTIS_PER_MINUTE;
-    timeText[3] = (char) ('0' + (centis / 1000U) % 10U);
-    timeText[4] = (char) ('0' + (centis / 100U) % 10U);
+    timeText[3] = (char)('0' + (centis / 1000U) % 10U);
+    timeText[4] = (char)('0' + (centis / 100U) % 10U);
     timeText[5] = '"';
-    timeText[6] = (char) ('0' + (centis / 10U) % 10U);
-    timeText[7] = (char) ('0' + centis % 10U);
+    timeText[6] = (char)('0' + (centis / 10U) % 10U);
+    timeText[7] = (char)('0' + centis % 10U);
     timeText[8] = '\0';
     RgFontStr(paint, pDisp->timeFont, timeText, 62, 61, 0);
 
@@ -420,9 +399,7 @@ void RgDispLifeDisp(RgDispLife *pDisp)
     XrgPaint2DFlush(paint);
 }
 
-
-
-static int s_anPos_1[2][2] = { { 0, 64 }, { 464, 64 } };
+static int s_anPos_1[2][2] = {{0, 64}, {464, 64}};
 
 const char dispLifeAssertBxxNotNil[16] = "pBxx != NIL";
 

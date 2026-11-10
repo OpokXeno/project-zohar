@@ -24,7 +24,6 @@ void RgSingletonIDClear(void);
 void RgSingletonDispose(void);
 
 /* Registers a singleton with the destructor that disposes of it. */
-void RgSingletonIDEntry(int singleton_id, void *instance,
-                        void (*destructor)(void *instance));
+void RgSingletonIDEntry(int singleton_id, void *instance, void (*destructor)(void *instance));
 
 #endif /* INCLUDE_OV12_RG_SINGLETON_ID_H */

@@ -35,8 +35,7 @@ static RgFileSysData *_CreateBg(struct RgGeomGroup *pGroup, char *pszBgName);
 
 /* Resets every player to an empty name with default positions and directions,
  * and clears the background name, mode and enemy type. */
-void InitRgBattleInit(RgBattleInit *pInfo)
-{
+void InitRgBattleInit(RgBattleInit *pInfo) {
     unsigned int playerIndex;
     unsigned int weaponIndex;
 
@@ -49,8 +48,7 @@ void InitRgBattleInit(RgBattleInit *pInfo)
         XrgClearVector(pInfo->players[playerIndex].direction);
         pInfo->players[playerIndex].direction[2] = 1.0f;
         for (weaponIndex = 0; weaponIndex < RG_BATTLE_WEAPON_SLOTS; weaponIndex++) {
-            pInfo->players[playerIndex].weapons.names[weaponIndex][0] =
-                battleInitEmptyString[0];
+            pInfo->players[playerIndex].weapons.names[weaponIndex][0] = battleInitEmptyString[0];
         }
     }
     XrgSetVectorXYZ(pInfo->players[0].position, 0.0f, 2.0f, -10.0f);
@@ -64,9 +62,7 @@ void InitRgBattleInit(RgBattleInit *pInfo)
 
 /* Copies the background name, and each player's name, position, direction
  * and weapon names, from pSrc to pDst. */
-void RgBattleInitCopy(RgBattleInit *pDst,
-                      RgBattleInit *pSrc)
-{
+void RgBattleInitCopy(RgBattleInit *pDst, RgBattleInit *pSrc) {
     int playerIndex;
     int weaponCount;
     char (*pSrcWeapon)[RG_BATTLE_NAME_SIZE];
@@ -77,12 +73,9 @@ void RgBattleInitCopy(RgBattleInit *pDst,
     }
     strcpy(pDst->bg, pSrc->bg);
     for (playerIndex = 0; playerIndex < RG_BATTLE_PLAYER_MAX; playerIndex++) {
-        strcpy(pDst->players[playerIndex].actorName,
-               pSrc->players[playerIndex].actorName);
-        XrgCopyVector(pDst->players[playerIndex].position,
-                      pSrc->players[playerIndex].position);
-        XrgCopyVector(pDst->players[playerIndex].direction,
-                      pSrc->players[playerIndex].direction);
+        strcpy(pDst->players[playerIndex].actorName, pSrc->players[playerIndex].actorName);
+        XrgCopyVector(pDst->players[playerIndex].position, pSrc->players[playerIndex].position);
+        XrgCopyVector(pDst->players[playerIndex].direction, pSrc->players[playerIndex].direction);
         pSrcWeapon = pSrc->players[playerIndex].weapons.names;
         pDstWeapon = pDst->players[playerIndex].weapons.names;
         for (weaponCount = RG_BATTLE_WEAPON_SLOTS - 1; weaponCount >= 0; weaponCount--) {
@@ -95,9 +88,7 @@ void RgBattleInitCopy(RgBattleInit *pDst,
 
 /* Creates a player for each non-empty entry, up to maxPlayers, and returns
  * how many were created. */
-int RgBattleInitCreatePlayers(RgBattleInit *pInfo,
-                              struct RgPlayer **ppPlayers, int maxPlayers)
-{
+int RgBattleInitCreatePlayers(RgBattleInit *pInfo, struct RgPlayer **ppPlayers, int maxPlayers) {
     struct RgPlayerEssence essence;
     RgSimpleDB *pWeaponDB;
     RgWeaponEssence **pSpareEssence;
@@ -123,22 +114,18 @@ int RgBattleInitCreatePlayers(RgBattleInit *pInfo,
                 essence.actorID = RgActorNameToCharID(pPlayer->actorName);
                 XrgCopyVector(essence.position, pPlayer->position);
                 XrgCopyVector(essence.direction, pPlayer->direction);
-                essence.spec = RgRobotDBGetByID(InstanceOfRgRobotDB(),
-                                                essence.actorID);
+                essence.spec = RgRobotDBGetByID(InstanceOfRgRobotDB(), essence.actorID);
                 pSpareEssence = essence.spareWeaponEssence;
                 do {
-                    weaponEssence = RgWeaponDBGetEssence(
-                        pWeaponDB, pPlayer->weapons.names[weaponIndex]);
+                    weaponEssence = RgWeaponDBGetEssence(pWeaponDB, pPlayer->weapons.names[weaponIndex]);
                     spec = essence.spec;
                     essence.weaponEssence[weaponIndex] = weaponEssence;
-                    *pSpareEssence = (spec == 0)
-                        ? RgWeaponDBGetEssence(pWeaponDB, battleInitUnarmedWeaponName)
-                        : RgWeaponDBGetEssence(pWeaponDB, spec->sude);
+                    *pSpareEssence = (spec == 0) ? RgWeaponDBGetEssence(pWeaponDB, battleInitUnarmedWeaponName)
+                                                 : RgWeaponDBGetEssence(pWeaponDB, spec->sude);
                     pSpareEssence++;
                     weaponIndex++;
                 } while (weaponIndex < RG_BATTLE_WEAPON_SLOTS);
-                ppPlayers[createdCount] =
-                    CreateRgPlayer(&essence);
+                ppPlayers[createdCount] = CreateRgPlayer(&essence);
                 createdCount++;
             }
             pPlayer++;
@@ -149,8 +136,7 @@ int RgBattleInitCreatePlayers(RgBattleInit *pInfo,
 }
 
 /* Builds the background named by the battle init into pGroup. */
-RgFileSysData *RgBattleInitCreateBg(RgBattleInit *pInfo, struct RgGeomGroup *pGroup)
-{
+RgFileSysData *RgBattleInitCreateBg(RgBattleInit *pInfo, struct RgGeomGroup *pGroup) {
     if (pInfo == 0) {
         assert_prog(battleInitAssertInfoNotNil, battleInitSourcePath, 0x83);
     }
@@ -159,8 +145,7 @@ RgFileSysData *RgBattleInitCreateBg(RgBattleInit *pInfo, struct RgGeomGroup *pGr
 
 /* Reads the background table from rg_bg.info and builds the named background
  * into pGroup. Returns its load data, or 0 when the table cannot be opened. */
-static RgFileSysData *_CreateBg(struct RgGeomGroup *pGroup, char *pszBgName)
-{
+static RgFileSysData *_CreateBg(struct RgGeomGroup *pGroup, char *pszBgName) {
     struct RgReadText *pReader;
     struct RgBgBuilder *pBuilder;
     RgFileSysData *pLoadData;
@@ -183,8 +168,7 @@ static RgFileSysData *_CreateBg(struct RgGeomGroup *pGroup, char *pszBgName)
 }
 
 /* Logs the battle init header, background, players and weapon names. */
-void RgBattleInitDump(RgBattleInit *pDst)
-{
+void RgBattleInitDump(RgBattleInit *pDst) {
     RgBattleInitPlayer *pPlayer;
     int playerIndex;
     int weaponIndex;
@@ -214,8 +198,6 @@ const char battleInitSourcePath[] = "../rg_battle_init.euc.c";
 const unsigned char battleInitEmptyString[8] = "";
 
 const char battleInitAssertDstAndSrcNotNil[32] = "pDst != NIL && pSrc != NIL";
-
-
 
 const char battleInitUnarmedWeaponName[8] = "UNARMED";
 

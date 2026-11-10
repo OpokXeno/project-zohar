@@ -9,8 +9,7 @@ static BattleUnit *unitTbl[8];
 static int unitPlNum;
 static int unitEnNum;
 
-void unitInit(void)
-{
+void unitInit(void) {
     memset(&unitTbl, 0, sizeof(unitTbl));
     unitPlNum = 0;
     unitEnNum = 0;
@@ -20,8 +19,7 @@ void unitInit(void)
  * Returns the number of slots for side (0 players, 1 enemies, anything else
  * all 8) and points *table at the side's first slot.
  */
-int unitTblGet(int side, BattleUnit ***table)
-{
+int unitTblGet(int side, BattleUnit ***table) {
     if (side == 0) {
         *table = unitTbl;
         return 3;
@@ -42,8 +40,7 @@ int unitTblGet(int side, BattleUnit ***table)
  * the two side paths meet; starting the loop index itself in each branch
  * keeps the copy out of the loop.
  */
-int unitTblSet(int side, BattleUnit *unit)
-{
+int unitTblSet(int side, BattleUnit *unit) {
     int first;
     int end;
     int i;
@@ -72,8 +69,7 @@ int unitTblSet(int side, BattleUnit *unit)
 }
 
 /* Clears the slot holding unit and updates the side count. Returns 1 when found. */
-int unitTblRemove(BattleUnit *unit)
-{
+int unitTblRemove(BattleUnit *unit) {
     BattleUnit **units = unitTbl;
     int i;
 
@@ -92,8 +88,7 @@ int unitTblRemove(BattleUnit *unit)
 }
 
 /* Puts newUnit in the slot of oldUnit. Returns 1 when oldUnit is found. */
-int unitTblChg(BattleUnit *oldUnit, BattleUnit *newUnit)
-{
+int unitTblChg(BattleUnit *oldUnit, BattleUnit *newUnit) {
     BattleUnit **units = unitTbl;
     int i;
 
@@ -107,8 +102,7 @@ int unitTblChg(BattleUnit *oldUnit, BattleUnit *newUnit)
 }
 
 /* Returns the number of units on side (0 players, 1 enemies, anything else both). */
-int unitNumGet(int side)
-{
+int unitNumGet(int side) {
     int count;
 
     if (side == 0) {
@@ -122,8 +116,7 @@ int unitNumGet(int side)
 }
 
 /* Counts the units on side that are not dead. */
-int unitLiveNumGet(int side)
-{
+int unitLiveNumGet(int side) {
     BattleUnit **table;
     BattleUnit **cur;
     BattleUnit *unit;
@@ -154,8 +147,7 @@ int unitLiveNumGet(int side)
  * unitLiveNumGet that also skips units carrying status 0x2000 in category
  * 0 or 4.
  */
-int unitLiveNumGet2(int side)
-{
+int unitLiveNumGet2(int side) {
     BattleUnit **table;
     BattleUnit *unit;
     int count;
@@ -167,8 +159,7 @@ int unitLiveNumGet2(int side)
     for (i = 0; i < count; i++) {
         unit = table[i];
         if (unit != 0 && !(unit->work->flags & ACTOR_FLAG_DEAD)) {
-            if (calcStatGet(unit,0, 0x2000) == 0
-                && calcStatGet(table[i], 4, 0x2000) == 0) {
+            if (calcStatGet(unit, 0, 0x2000) == 0 && calcStatGet(table[i], 4, 0x2000) == 0) {
                 live++;
             }
         }
@@ -180,8 +171,7 @@ int unitLiveNumGet2(int side)
  * Returns the character id for the unit's CID: 0x14 when calcStatGet category
  * 7 flag 2 is set, 0x15 when flag 1 is set, otherwise the id from dataCidGet.
  */
-int unitCidGet(BattleUnit *unit)
-{
+int unitCidGet(BattleUnit *unit) {
     int cid;
 
     cid = dataCidGet(calcUPGet(unit)->charaId);
@@ -198,16 +188,14 @@ extern int printf(const char *format, ...);
 void unitPlFunc(ObjectTask *task);
 
 /* Original OV01 formatting strings, with their full 32-byte slots retained. */
-static const char UnitPlCreateAgwsFormat[32] =
-    "unitPlCreate: AGWS (pilot %d)\n";
+static const char UnitPlCreateAgwsFormat[32] = "unitPlCreate: AGWS (pilot %d)\n";
 
 /* unitCreate and unitLoad are defined later in this file. */
 extern BattleUnit *unitCreate(s16 *pl, int side, ObjectTaskCallback func);
 void unitLoad(BattleUnit *unit, int mode);
 
 /* Creates a player unit from the placement record pl; AGWS characters also get a linked pilot unit. */
-BattleUnit *unitPlCreate(s16 *pl)
-{
+BattleUnit *unitPlCreate(s16 *pl) {
     BattleUnit *unit;
     BattleUnit *pilotUnit;
     int pilotId;
@@ -223,7 +211,7 @@ BattleUnit *unitPlCreate(s16 *pl)
          * whose own CalcUnitParam is chained through linkedUnit. */
         pilotId = unitAgwsPilotGet(pl[0]);
         if (pilotId != 0) {
-            pilotPl[0] = (s16) pilotId;
+            pilotPl[0] = (s16)pilotId;
             pilotPl[1] = 1;
             pilotUnit = unitCreate(pilotPl, 0, unitPlFunc);
             calcUPGet(unit)->linkedUnit = calcUPGet(pilotUnit);
@@ -235,8 +223,7 @@ BattleUnit *unitPlCreate(s16 *pl)
 
 void unitEnFunc(ObjectTask *task);
 
-BattleUnit *unitEnCreate(s16 *pl)
-{
+BattleUnit *unitEnCreate(s16 *pl) {
     BattleUnit *unit;
 
     unit = unitCreate(pl, 1, unitEnFunc);
@@ -263,10 +250,10 @@ extern UnitOrgAgws *dataUnitOrgGet(int charaId);
  * The AGWS character ids (0x11 to 0x20) and the player character ids that
  * can pilot one (1 to 0x10).
  */
-#define UNIT_AGWS_FIRST  0x11
-#define UNIT_AGWS_COUNT  0x10
+#define UNIT_AGWS_FIRST 0x11
+#define UNIT_AGWS_COUNT 0x10
 #define UNIT_PILOT_FIRST 1
-#define UNIT_PILOT_LAST  0x10
+#define UNIT_PILOT_LAST 0x10
 
 /*
  * The player character whose origin record has AGWS agwsId equipped, or 0
@@ -274,8 +261,7 @@ extern UnitOrgAgws *dataUnitOrgGet(int charaId);
  * full int: the original reads $a0 without the sign extension an s16
  * parameter would add.
  */
-int unitAgwsPilotGet(int agwsId)
-{
+int unitAgwsPilotGet(int agwsId) {
     int charaId;
 
     if (agwsId < UNIT_AGWS_FIRST || agwsId >= UNIT_AGWS_FIRST + UNIT_AGWS_COUNT) {
@@ -317,8 +303,7 @@ void unitParaInit(BattleUnit *unit, int charaId, int flag);
  * (pl[0] character id, pl[1] position id). Returns the unit, or 0 when no
  * object or actor could be created.
  */
-BattleUnit *unitCreate(s16 *pl, int side, ObjectTaskCallback func)
-{
+BattleUnit *unitCreate(s16 *pl, int side, ObjectTaskCallback func) {
     BattleUnit *unit;
     CalcUnitParam *up;
     Actor *act;
@@ -371,7 +356,7 @@ BattleUnit *unitCreate(s16 *pl, int side, ObjectTaskCallback func)
         act->position.x = -act->position.x;
     }
     if (charaId != 0xB0) {
-        *(unsigned char *)((char *)act + 0x90) = 9;   /* shadow_kind */
+        *(unsigned char *)((char *)act + 0x90) = 9; /* shadow_kind */
         act->flags |= 0x20;
         *(unsigned char *)((char *)act + 0x91) = 0x3C; /* shadowSize */
         act->drawEnvFlags |= 0x40;
@@ -412,8 +397,7 @@ loop:
  * array: the subscript form makes the compiler hoist unit+12 as a loop base
  * (+16 displacement), the original keeps unit itself with +0x1C.
  */
-void unitRemoveActor(BattleUnit *unit)
-{
+void unitRemoveActor(BattleUnit *unit) {
     Actor *motionActor;
     Actor *actor;
     int i;
@@ -444,8 +428,7 @@ extern const char unitCmdRemoveUAPOText[];
  * effect slots only when no other living unit shares its character id, and
  * a player unit releases them unconditionally.
  */
-void unitRemove(BattleUnit *unit, int mode)
-{
+void unitRemove(BattleUnit *unit, int mode) {
     Actor *actor;
     short cid;
     int flag;
@@ -458,15 +441,14 @@ void unitRemove(BattleUnit *unit, int mode)
     int n;
 
     actor = unit->actor;
-    printf(unitCmdRemoveUAPOText, calcUPGet(unit)->charaId, unit, actor,
-           calcUPGet(unit), unit->work);
+    printf(unitCmdRemoveUAPOText, calcUPGet(unit)->charaId, unit, actor, calcUPGet(unit), unit->work);
     unit->actor->flags |= ACTOR_FLAG_HIDDEN;
     cid = calcUPGet(unit)->charaId;
     flag = unit->work->flags & ACTOR_FLAG_ENEMY;
     effect = calcUPGet(unit)->effectUnit;
     effects = *(UnitRemoveEffects *)calcUPGet(unit)->statEffUnits;
-    if ((unit->work->flags & ACTOR_FLAG_ENEMY) ||
-        (calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN && calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+    if ((unit->work->flags & ACTOR_FLAG_ENEMY) || (calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN &&
+                                                   calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         calcUPGet(unit)->charaId = 0;
     }
     unitRemoveActor(unit);
@@ -510,15 +492,14 @@ void unitRemove(BattleUnit *unit, int mode)
  * Sets up the player or enemy sound and effect slots for a unit whose character
  * id is outside the special model range, then loads its unit files.
  */
-void unitLoad(BattleUnit *unit, int mode)
-{
+void unitLoad(BattleUnit *unit, int mode) {
     CalcUnitParam *up;
 
     up = calcUPGet(unit);
-    if (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END) {
+    if (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+        calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END) {
         if (!(unit->work->flags & ACTOR_FLAG_ENEMY)) {
-            sefSetupPlayer(up->charaId, up->weaponId[0],
-                           up->weaponId[1], up->weaponId[2]);
+            sefSetupPlayer(up->charaId, up->weaponId[0], up->weaponId[1], up->weaponId[2]);
         } else {
             sefSetupEnemy(up->charaId);
         }
@@ -527,8 +508,7 @@ void unitLoad(BattleUnit *unit, int mode)
     dataSndSeRegLoad(unit);
 }
 
-void unitActupdate(Actor *actor)
-{
+void unitActupdate(Actor *actor) {
     if (actor->flags & 0x8) { /* motion update does not run while set. */
         return;
     }
@@ -539,8 +519,7 @@ void unitActupdate(Actor *actor)
     ACT_updateMotion(actor);
 }
 
-void unitActdraw(Actor *actor)
-{
+void unitActdraw(Actor *actor) {
     float transparency;
 
     transparency = actor->transparency;
@@ -558,8 +537,7 @@ void unitActdraw(Actor *actor)
  * bcValue is 1 when stat 0x1000 of category 7 is set and 0 otherwise; for
  * other flags it is the stored byte unmodeled_1e[3].
  */
-void unitParaInit(BattleUnit *unit, int charaId, int flag)
-{
+void unitParaInit(BattleUnit *unit, int charaId, int flag) {
     CalcUnitParam *up;
     short *dst;
     short *wp;
@@ -602,8 +580,7 @@ void unitParaInit(BattleUnit *unit, int charaId, int flag)
  * Creates a player unit for each entry of plTbl (three entries, 8 bytes apart)
  * whose leading short is nonzero.
  */
-void unitPlInit(short *plTbl)
-{
+void unitPlInit(short *plTbl) {
     int count;
 
     count = 2;
@@ -622,8 +599,7 @@ extern const char unitCmdUnitEnInitENOverText[];
  * Creates an enemy unit for each entry of pl (4 shorts apart) until an entry
  * with a zero leading short, and at most five.
  */
-void unitEnInit(s16 *pl)
-{
+void unitEnInit(s16 *pl) {
     int count;
 
     count = 0;
@@ -645,8 +621,7 @@ void unitEnInit(s16 *pl)
  * Sets the motion actor's clipping bit 0x200 for a unit whose character is
  * 0xB4 or whose work actor is hidden, and clears it otherwise.
  */
-void unitClipSet(BattleUnit *unit)
-{
+void unitClipSet(BattleUnit *unit) {
     Actor *motionActor;
 
     motionActor = unit->actor;
@@ -659,8 +634,7 @@ void unitClipSet(BattleUnit *unit)
     }
 }
 
-void unitPlFunc(ObjectTask *task)
-{
+void unitPlFunc(ObjectTask *task) {
     BattleUnit *unit = (BattleUnit *)task;
 
     unitCmdExec(unit);
@@ -668,8 +642,7 @@ void unitPlFunc(ObjectTask *task)
     unitClipSet(unit);
 }
 
-void unitEnFunc(ObjectTask *task)
-{
+void unitEnFunc(ObjectTask *task) {
     BattleUnit *unit = (BattleUnit *)task;
 
     unitCmdExec(unit);
@@ -684,8 +657,7 @@ extern void objCmdClear(ObjectTask *task);
  * unitCmdClear clears the shared object command queue, then nulls out the
  * unit's Actor.update callback.
  */
-void unitCmdClear(BattleUnit *unit)
-{
+void unitCmdClear(BattleUnit *unit) {
     Actor *actor;
 
     objCmdClear((ObjectTask *)unit);
@@ -693,18 +665,15 @@ void unitCmdClear(BattleUnit *unit)
     actor->update = 0;
 }
 
-void *unitCmdTailGet(BattleUnit *unit)
-{
+void *unitCmdTailGet(BattleUnit *unit) {
     return objCmdTailGet((ObjectTask *)unit);
 }
 
-void *unitCmdPtrGet(BattleUnit *unit)
-{
+void *unitCmdPtrGet(BattleUnit *unit) {
     return objCmdPtrGet((ObjectTask *)unit);
 }
 
-int unitCmdNext(BattleUnit *unit)
-{
+int unitCmdNext(BattleUnit *unit) {
     return objCmdNext((ObjectTask *)unit);
 }
 
@@ -712,8 +681,7 @@ int unitCmdNext(BattleUnit *unit)
  * Pushes cmd onto the unit's command queue and resets its run counter and move
  * state. A nonzero selector marks the command pending.
  */
-void unitCmdSet(BattleUnit *unit, CmdEntry *cmd)
-{
+void unitCmdSet(BattleUnit *unit, CmdEntry *cmd) {
     Actor *actor;
     CmdEntry *entry;
 
@@ -731,8 +699,7 @@ void unitCmdSet(BattleUnit *unit, CmdEntry *cmd)
  * Runs the handler for the unit's current command; the run frame counter
  * advances while the handler returns 0.
  */
-void unitCmdExec(BattleUnit *unit)
-{
+void unitCmdExec(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
 
@@ -746,8 +713,7 @@ void unitCmdExec(BattleUnit *unit)
     }
 }
 
-int unitCmdFree(BattleUnit *unit)
-{
+int unitCmdFree(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
@@ -761,8 +727,7 @@ int unitCmdFree(BattleUnit *unit)
  * work actor, runs the attack, then pays the technique's ep and bp cost, and
  * the special-ability counter of the attacker's spec record advances.
  */
-int unitCmdAtk(BattleUnit *unit)
-{
+int unitCmdAtk(BattleUnit *unit) {
     UnitActRequest request;
     Actor *actor;
     CmdEntry *cmd;
@@ -802,14 +767,16 @@ extern const char unitCmdJobTypeErrTidText[];
  * The two range tests stay nested: the original branches on each one (lb),
  * where a single `&&` folds them into one unsigned compare.
  */
-#define UNIT_ERROR_PRINT(args) do { printf args; } while (0)
+#define UNIT_ERROR_PRINT(args)                                                                                         \
+    do {                                                                                                               \
+        printf args;                                                                                                   \
+    } while (0)
 
 /*
  * Starts the attack for technique request->id: a valid job type goes to
  * unitJobTypeAtk, and an unknown job type prints an error.
  */
-void unitCmdAtkSub(BattleUnit *unit, UnitActRequest *request)
-{
+void unitCmdAtkSub(BattleUnit *unit, UnitActRequest *request) {
     TecJobView *tec;
 
     scenarioBatInit();
@@ -849,16 +816,16 @@ typedef struct UnitJtaStep {
 
 /* One scenario destination record, appended by scenarioDstSet. */
 typedef struct UnitJtaDst {
-    BattleUnit *unit;      /* +0x00: the target being hit */
-    int kind;              /* +0x04: the animation/effect kind */
-    int damage;            /* +0x08 */
-    int hit;               /* +0x0C: the hit mode/side word */
-    int unk08;             /* +0x10 */
+    BattleUnit *unit; /* +0x00: the target being hit */
+    int kind;         /* +0x04: the animation/effect kind */
+    int damage;       /* +0x08 */
+    int hit;          /* +0x0C: the hit mode/side word */
+    int unk08;        /* +0x10 */
     unsigned char unmodeled_14[4];
-    int setCategory;       /* +0x18 */
-    int setMask;           /* +0x1C */
-    int clearCategory;     /* +0x20 */
-    int clearMask;         /* +0x24 */
+    int setCategory;   /* +0x18 */
+    int setMask;       /* +0x1C */
+    int clearCategory; /* +0x20 */
+    int clearMask;     /* +0x24 */
 } UnitJtaDst;
 
 extern int calcHitDmg(BattleUnit *user, UnitActRequest *cmd, UnitJtaHit *hit);
@@ -873,8 +840,7 @@ extern int scenarioDstSet(UnitJtaDst *entry);
  * to scenarioDstSet; when no target is left the source step is stored and the
  * unit's turn bias grows by calcPlusAglGet.
  */
-int unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec)
-{
+int unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec) {
     UnitJtaStep step;
     UnitJtaDst rec;
     UnitJtaHit out;
@@ -897,28 +863,18 @@ int unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec)
             hitSide = (hitKind >> 8) & 0xFF;
             /* Effect kind for each hit mode. */
             switch (hitMode) {
-            case 0:
-                kind = 0xA;
-                break;
+            case 0: kind = 0xA; break;
             case 1:
             case 3:
             case 7:
             case 8:
             case 9:
-            case 10:
-                kind = (hitSide & 2) ? 0xB : 9;
-                break;
+            case 10: kind = (hitSide & 2) ? 0xB : 9; break;
             case 2:
-            case 4:
-                kind = (hitSide & 8) ? 0x28 : 0x27;
-                break;
+            case 4: kind = (hitSide & 8) ? 0x28 : 0x27; break;
             case 5:
-            case 6:
-                kind = 0x29;
-                break;
-            default:
-                printf("** Hit Type err JTYPE_ATK -> %d\n", hitMode);
-                return 0;
+            case 6: kind = 0x29; break;
+            default: printf("** Hit Type err JTYPE_ATK -> %d\n", hitMode); return 0;
             }
         } else {
             kind = 0;
@@ -961,8 +917,7 @@ int unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec)
  * with weapon motions (when the current motion is 0x20) or plays motion 1.
  * Face motion 0x35 is set last.
  */
-void unitCmdAtkEnd(BattleUnit *unit)
-{
+void unitCmdAtkEnd(BattleUnit *unit) {
     CmdEntry cmd;
 
     unitCmdClear(unit);
@@ -982,14 +937,13 @@ void unitCmdAtkEnd(BattleUnit *unit)
 }
 
 /* Queues the dead command (selector 0xC) when the unit's current HP is zero. Returns 1 if it was queued. */
-int unitCmdDeadSet(BattleUnit *unit)
-{
+int unitCmdDeadSet(BattleUnit *unit) {
     CmdEntry cmd;
 
     if (unit == 0 || (unit->work->flags & ACTOR_FLAG_DEAD)) {
         return 0;
     }
-    if (*(short *) &calcUPGet(unit)->currentHp != 0) {
+    if (*(short *)&calcUPGet(unit)->currentHp != 0) {
         return 0;
     }
     cmd.selector = 0xC;
@@ -1022,8 +976,7 @@ extern void calcEtherDisableSet(BattleUnit *unit, int bit);
  * equipped slot holding the requested ether is disabled. Skips to the next
  * command when stat 0x1000 of category 1 is set.
  */
-int unitCmdEther(BattleUnit *unit)
-{
+int unitCmdEther(BattleUnit *unit) {
     UnitActRequest request;
     Actor *actor;
     CmdEntry *cmd;
@@ -1065,8 +1018,7 @@ int unitCmdEther(BattleUnit *unit)
  * the queued entry supplies the argument and item id, the work actor
  * supplies the target unit, and the item sub-routine runs with mode 3.
  */
-int unitCmdItem(BattleUnit *unit)
-{
+int unitCmdItem(BattleUnit *unit) {
     ItemCmd buf;
     Actor *actor;
     CmdEntry *cmd;
@@ -1095,8 +1047,7 @@ extern int calcDmgItem(BattleUnit *unit, ItemCmd *cmd);
  * kind, scenarioDstSet records the target, and scenarioSrcSet stores the
  * source step once no targets remain.
  */
-void unitCmdItemSub(BattleUnit *unit, ItemCmd *buf)
-{
+void unitCmdItemSub(BattleUnit *unit, ItemCmd *buf) {
     UnitJtaStep src;
     UnitJtaDst dst;
     UnitJtaHit out;
@@ -1136,9 +1087,7 @@ void unitCmdItemSub(BattleUnit *unit, ItemCmd *buf)
             damage = 0;
             kind = 0x29;
             break;
-        default:
-            printf("** Hit Type err -> %d\n", t);
-            return;
+        default: printf("** Hit Type err -> %d\n", t); return;
         }
         /*
          * The destination words are stored through a pointer-typed view:
@@ -1178,8 +1127,7 @@ void unitCmdItemSub(BattleUnit *unit, ItemCmd *buf)
  * move warps, the facing; state 1 jumps or warps, then calls unitCmdMoveNext.
  * Warping applies to AGWS player units and to enemies with moveKindId 4.
  */
-int unitCmdMove(BattleUnit *unit)
-{
+int unitCmdMove(BattleUnit *unit) {
     Actor *actor;
     CalcUnitParam *calcParam;
     int useWarp;
@@ -1221,8 +1169,7 @@ int unitCmdMove(BattleUnit *unit)
  * Guard: plays motion 0x1B and marks the unit as guarding
  * (ACTOR_FLAG_GUARD), then stands the unit once the motion ends.
  */
-int unitCmdGuard(BattleUnit *unit)
-{
+int unitCmdGuard(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
@@ -1245,8 +1192,7 @@ int unitCmdGuard(BattleUnit *unit)
  * the unit's character id: the linked unit's when CALC_UNIT_FLAG_IS_AGWS is
  * set, else baseCharaId) and then command 0x2D from the same entry.
  */
-int unitCmdAgws(BattleUnit *unit)
-{
+int unitCmdAgws(BattleUnit *unit) {
     CmdEntry entry;
     CmdEntry *cmd;
     CalcUnitParam *param;
@@ -1291,8 +1237,7 @@ extern void dataFileInfoInitChg(BattleUnit *unit, s16 charaId);
  * new unit, which is linked to the old one and takes over its gauge values,
  * then queues a change-in command (0x2A) and the saved commands.
  */
-int unitCmdUnitChange(BattleUnit *unit)
-{
+int unitCmdUnitChange(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
     CmdEntry sp;
@@ -1321,9 +1266,7 @@ int unitCmdUnitChange(BattleUnit *unit)
     actor = unit->work;
     cmd = unitCmdPtrGet(unit);
     switch (actor->moveState) {
-    case 0:
-        actor->moveState = 1;
-        return 0;
+    case 0: actor->moveState = 1; return 0;
     case 1:
         if (unitTelOut(unit) != 0) {
             actor->moveState++;
@@ -1374,13 +1317,15 @@ int unitCmdUnitChange(BattleUnit *unit)
             calcUPGet(nu)->currentEp = ep;
             calcUPGet(nu)->bcValue = savedBcValue;
             calcUPGet(nu)->bpGauge = savedBpGauge;
-        } else if (!(nu->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(nu)->flags & CALC_UNIT_FLAG_IS_AGWS)
-                   && !(calcUPGet(nu)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN && calcUPGet(nu)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        } else if (!(nu->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(nu)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
+                   !(calcUPGet(nu)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN &&
+                     calcUPGet(nu)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
             calcUPGet(nu)->linkedUnit = up;
             calcUPGet(nu)->currentEp = ep;
             calcUPGet(nu)->bcValue = savedBcValue;
             calcUPGet(nu)->bpGauge = savedBpGauge;
-        } else if (calcUPGet(nu)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN && calcUPGet(nu)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_END) {
+        } else if (calcUPGet(nu)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN &&
+                   calcUPGet(nu)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_END) {
             calcUPGet(nu)->linkedUnit = up;
             calcUPGet(nu)->bcValue = savedBcValue;
             calcUPGet(nu)->bpGauge = savedBpGauge;
@@ -1402,8 +1347,7 @@ int unitCmdUnitChange(BattleUnit *unit)
     return 0;
 }
 
-int unitCmdStand(BattleUnit *unit)
-{
+int unitCmdStand(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
@@ -1415,8 +1359,7 @@ int unitCmdStand(BattleUnit *unit)
     return unitCmdNext(unit);
 }
 
-int unitCmdEnd(BattleUnit *unit)
-{
+int unitCmdEnd(BattleUnit *unit) {
     return unitCmdStand(unit);
 }
 
@@ -1426,8 +1369,7 @@ int unitCmdEnd(BattleUnit *unit)
  * motion 4 and face 0x3A). A kind-2 hit on a front position (posId < 4) adds 3
  * to CalcUnitParam.posId and snaps the motion actor onto that position.
  */
-int unitCmdDmg(BattleUnit *unit)
-{
+int unitCmdDmg(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
     int kind;
@@ -1482,8 +1424,7 @@ int unitCmdDmg(BattleUnit *unit)
 }
 
 /* Evasion: plays motion 0x1A, then stands the unit once that motion reaches its end. */
-int unitCmdEva(BattleUnit *unit)
-{
+int unitCmdEva(BattleUnit *unit) {
     Actor *actor;
     Actor *motionActor;
 
@@ -1506,8 +1447,7 @@ int unitCmdEva(BattleUnit *unit)
  * unit is guarding (ACTOR_FLAG_GUARD), and stands the unit when the last
  * motion ends.
  */
-int unitCmdDef(BattleUnit *unit)
-{
+int unitCmdDef(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
@@ -1542,8 +1482,7 @@ extern int unitDeadSpecChk(BattleUnit *unit);
  * reset of the stat masks that keeps three bits, and for enemies the removal
  * from the unit table once the death spec check passes.
  */
-int unitCmdDead(BattleUnit *unit)
-{
+int unitCmdDead(BattleUnit *unit) {
     Actor *actor;
     int i;
     int statKeep2;
@@ -1629,8 +1568,7 @@ int unitCmdDead(BattleUnit *unit)
 }
 
 /* Returns 0 for the character ids listed in the switch and 1 for every other unit. */
-int unitDeadSpecChk(BattleUnit *unit)
-{
+int unitDeadSpecChk(BattleUnit *unit) {
     short charaId;
 
     charaId = calcUPGet(unit)->charaId;
@@ -1642,10 +1580,8 @@ int unitDeadSpecChk(BattleUnit *unit)
     case 0xB2:
     case 0xB3:
     case 0xB4:
-    case 0xB7:
-        return 0;
-    default:
-        return 1;
+    case 0xB7: return 0;
+    default: return 1;
     }
 }
 
@@ -1654,8 +1590,7 @@ int unitDeadSpecChk(BattleUnit *unit)
  * (extra == 0: the motion actor's MOVE_FLAG_REACHED) or for extra frames
  * of Actor.runFrameCounter.
  */
-int unitCmdMot(BattleUnit *unit)
-{
+int unitCmdMot(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
 
@@ -1679,8 +1614,7 @@ extern const char unitCmdTgtSetErrText[];
  * Sets the target from the queued command's technique, target, item and mode.
  * When no target is found, prints an error and cancels the queued commands.
  */
-int unitCmdTgtSet(BattleUnit *unit)
-{
+int unitCmdTgtSet(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
     TgtCmd tgtCmd;
@@ -1692,7 +1626,7 @@ int unitCmdTgtSet(BattleUnit *unit)
         return 0;
     }
     tgtCmd.tecId = cmd->argument;
-    tgtCmd.target = (BattleUnit *) cmd->extra;
+    tgtCmd.target = (BattleUnit *)cmd->extra;
     tgtCmd.itmId = cmd->itmId;
     tgtCmd.mode = cmd->mode;
     target = tgtFindFirst(unit, &tgtCmd);
@@ -1714,13 +1648,14 @@ int unitCmdTgtSet(BattleUnit *unit)
  * average of the living units on the other side. unitCmdTurnSub then rotates
  * the unit, and the command ends when that turn is done.
  */
-void unitCmdTurn(BattleUnit *unit)
-{
+void unitCmdTurn(BattleUnit *unit) {
     Actor *actor;
     Actor *w;
     int *cmd;
     Vector4 *tgt;
-    struct { BattleUnit **p; } tb;
+    struct {
+        BattleUnit **p;
+    } tb;
     BattleUnit *u;
     Actor *m;
     int count;
@@ -1785,8 +1720,7 @@ extern void unitSetInterpTime(BattleUnit *unit, float time);
  * class; mode 0 also sets the interpolation time and the turn motion. Returns
  * 1 when the turn is complete.
  */
-int unitCmdTurnSub(BattleUnit *unit, int mode)
-{
+int unitCmdTurnSub(BattleUnit *unit, int mode) {
     Actor *actor;
     Actor *m;
     CalcUnitParam *param;
@@ -1818,15 +1752,15 @@ int unitCmdTurnSub(BattleUnit *unit, int mode)
             return 1;
         }
         if (mode == 0) {
-            if (calcUPGet(unit)->sizeClass >= 2 &&
-                (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+            if (calcUPGet(unit)->sizeClass >= 2 && (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+                                                    calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
                 rate = 16.0f;
             } else {
                 rate = 5.0f;
             }
         } else {
-            if (calcUPGet(unit)->sizeClass >= 2 &&
-                (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+            if (calcUPGet(unit)->sizeClass >= 2 && (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+                                                    calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
                 rate = 10.0f;
             } else {
                 rate = 5.0f;
@@ -1850,7 +1784,8 @@ int unitCmdTurnSub(BattleUnit *unit, int mode)
         }
         tgt->y = tgt->y / rate;
         if (mode == 0) {
-            if (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END) {
+            if (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+                calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END) {
                 unitSetInterp(unit);
                 unitSetInterpTime(unit, rate * 0.033333335f);
             }
@@ -1872,8 +1807,7 @@ int unitCmdTurnSub(BattleUnit *unit, int mode)
         if (m->rotation.y != dst->y) {
             d = m->rotation.y + tgt->y;
             m->rotation.y = d;
-            if ((tgt->y > 0.0f && dst->y < m->rotation.y) ||
-                (tgt->y < 0.0f && m->rotation.y < dst->y)) {
+            if ((tgt->y > 0.0f && dst->y < m->rotation.y) || (tgt->y < 0.0f && m->rotation.y < dst->y)) {
                 goto snap;
             }
             d = m->rotation.y - dst->y;
@@ -1912,8 +1846,7 @@ typedef union UnitTurnVector {
  * Starts a turn toward cmdTarget; mode 1 turns away: the target is mirrored
  * through the unit's own position.
  */
-void unitCmdTurnSubInit(BattleUnit *unit, int mode)
-{
+void unitCmdTurnSubInit(BattleUnit *unit, int mode) {
     Actor *motion = unit->actor;
     float dx;
     float dz;
@@ -1940,8 +1873,7 @@ extern const char unitCmdMoveChaErrText[];
  * and walks over long ones; the other kinds each select their own movement
  * command. An unknown kind prints an error.
  */
-int unitCmdMoveCha(BattleUnit *unit)
-{
+int unitCmdMoveCha(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
     float len;
@@ -1999,9 +1931,7 @@ int unitCmdMoveCha(BattleUnit *unit)
         cmd->selector = 0x23;
         unitCmdMoveChaHover3(unit);
         break;
-    default:
-        printf(unitCmdMoveChaErrText, calcUPGet(unit)->moveKindId);
-        break;
+    default: printf(unitCmdMoveChaErrText, calcUPGet(unit)->moveKindId); break;
     }
     return 0;
 }
@@ -2021,8 +1951,7 @@ int unitCmdMoveCha(BattleUnit *unit)
  * queued position index and stands the unit; any other mode sets the
  * destination and direction first.
  */
-int unitCmdMoveNext(BattleUnit *unit, int mode)
-{
+int unitCmdMoveNext(BattleUnit *unit, int mode) {
     Actor *actor;
     void *cmdEntry;
 
@@ -2054,8 +1983,7 @@ extern void unitCmdDivSet(BattleUnit *unit, float distance, float step);
  * waits for the run, step 2 starts the jump, and the last step waits for it to
  * land.
  */
-int unitCmdMoveChaNorm(BattleUnit *unit)
-{
+int unitCmdMoveChaNorm(BattleUnit *unit) {
     Actor *actor;
     float length;
 
@@ -2089,32 +2017,28 @@ int unitCmdMoveChaNorm(BattleUnit *unit)
     return 0;
 }
 
-int unitCmdMoveChaRun(BattleUnit *unit)
-{
+int unitCmdMoveChaRun(BattleUnit *unit) {
     if (unitCmdRun(unit, 1, 0) != 0) {
         unitCmdMoveNext(unit, 0);
     }
     return 0;
 }
 
-int unitCmdMoveChaJump(BattleUnit *unit)
-{
+int unitCmdMoveChaJump(BattleUnit *unit) {
     if (unitCmdJump(unit, 3, 0, 0) != 0) {
         unitCmdMoveNext(unit, 0);
     }
     return 0;
 }
 
-int unitCmdMoveChaHover(BattleUnit *unit)
-{
+int unitCmdMoveChaHover(BattleUnit *unit) {
     if (unitCmdHover(unit, 5, 0) != 0) {
         unitCmdMoveNext(unit, 0);
     }
     return 0;
 }
 
-int unitCmdMoveChaWarp(BattleUnit *unit)
-{
+int unitCmdMoveChaWarp(BattleUnit *unit) {
     if (unitCmdWarp(unit, 7, 0) != 0) {
         unitCmdMoveNext(unit, 0);
     }
@@ -2131,8 +2055,7 @@ int unitCmdMoveChaWarp(BattleUnit *unit)
  * hops stays an int rather than a 3.0f literal, which the original converts
  * at the division.
  */
-int unitCmdMoveChaJump2(BattleUnit *unit)
-{
+int unitCmdMoveChaJump2(BattleUnit *unit) {
     Actor *actor;
     float *hopLength;
     int hops;
@@ -2154,32 +2077,28 @@ int unitCmdMoveChaJump2(BattleUnit *unit)
         actor->movePhase = 0;
         unitCmdDstSet(unit, 3, 0);
         length = unitCmdLenGet(unit);
-        unitCmdDivSet(unit, length,
-                      actor->moveState == hops ? length : *hopLength);
+        unitCmdDivSet(unit, length, actor->moveState == hops ? length : *hopLength);
         unitCmdVASet(unit, 3, 0);
         actor->moveState++;
     }
     return 0;
 }
 
-int unitCmdMoveChaHover2(BattleUnit *unit)
-{
+int unitCmdMoveChaHover2(BattleUnit *unit) {
     if (unitCmdJump(unit, 9, 0, 0) != 0) {
         unitCmdMoveNext(unit, 0);
     }
     return 0;
 }
 
-int unitCmdMoveChaFloat(BattleUnit *unit)
-{
+int unitCmdMoveChaFloat(BattleUnit *unit) {
     if (unitCmdFloat(unit, 0xB, 0) != 0) {
         unitCmdMoveNext(unit, 0);
     }
     return 0;
 }
 
-int unitCmdMoveChaHover3(BattleUnit *unit)
-{
+int unitCmdMoveChaHover3(BattleUnit *unit) {
     if (unitCmdJump(unit, 0xD, 0, 0) != 0) {
         unitCmdMoveNext(unit, 0);
     }
@@ -2201,8 +2120,7 @@ extern int unitCmdMovePosHover3(BattleUnit *unit);
  * jumps for short distances and uses the normal move for long ones. An
  * unknown kind prints an error.
  */
-int unitCmdMovePos(BattleUnit *unit)
-{
+int unitCmdMovePos(BattleUnit *unit) {
     Actor *actor;
     int *cmd;
     float len;
@@ -2259,9 +2177,7 @@ int unitCmdMovePos(BattleUnit *unit)
         *cmd = 0x24;
         unitCmdMovePosHover3(unit);
         break;
-    default:
-        printf("** unitCmdMovePos: err -> %d\n", calcUPGet(unit)->moveKindId);
-        break;
+    default: printf("** unitCmdMovePos: err -> %d\n", calcUPGet(unit)->moveKindId); break;
     }
     return 0;
 }
@@ -2271,8 +2187,7 @@ int unitCmdMovePos(BattleUnit *unit)
  * jump and passes unitCmdDivSet the distance with 255.0f as the step. Step 2
  * writes the word back into the command before the run's unitCmdDstSet reads it.
  */
-int unitCmdMovePosNorm(BattleUnit *unit)
-{
+int unitCmdMovePosNorm(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
 
@@ -2309,56 +2224,49 @@ int unitCmdMovePosNorm(BattleUnit *unit)
     return 0;
 }
 
-int unitCmdMovePosRun(BattleUnit *unit)
-{
+int unitCmdMovePosRun(BattleUnit *unit) {
     if (unitCmdRun(unit, 2, 1) != 0) {
         unitCmdMoveNext(unit, 1);
     }
     return 0;
 }
 
-int unitCmdMovePosJump(BattleUnit *unit)
-{
+int unitCmdMovePosJump(BattleUnit *unit) {
     if (unitCmdJump(unit, 4, 1, 0) != 0) {
         unitCmdMoveNext(unit, 1);
     }
     return 0;
 }
 
-int unitCmdMovePosHover(BattleUnit *unit)
-{
+int unitCmdMovePosHover(BattleUnit *unit) {
     if (unitCmdHover(unit, 6, 1) != 0) {
         unitCmdMoveNext(unit, 1);
     }
     return 0;
 }
 
-int unitCmdMovePosWarp(BattleUnit *unit)
-{
+int unitCmdMovePosWarp(BattleUnit *unit) {
     if (unitCmdWarp(unit, 8, 1) != 0) {
         unitCmdMoveNext(unit, 1);
     }
     return 0;
 }
 
-int unitCmdMovePosHover2(BattleUnit *unit)
-{
+int unitCmdMovePosHover2(BattleUnit *unit) {
     if (unitCmdJump(unit, 0xA, 1, 0) != 0) {
         unitCmdMoveNext(unit, 1);
     }
     return 0;
 }
 
-int unitCmdMovePosFloat(BattleUnit *unit)
-{
+int unitCmdMovePosFloat(BattleUnit *unit) {
     if (unitCmdFloat(unit, 0xC, 1) != 0) {
         unitCmdMoveNext(unit, 1);
     }
     return 0;
 }
 
-int unitCmdMovePosHover3(BattleUnit *unit)
-{
+int unitCmdMovePosHover3(BattleUnit *unit) {
     if (unitCmdJump(unit, 0xE, 1, 0) != 0) {
         unitCmdMoveNext(unit, 1);
     }
@@ -2371,8 +2279,7 @@ int unitCmdMovePosHover3(BattleUnit *unit)
  * is placed on.
  */
 
-void unitCmdDirAdj(BattleUnit *unit, int cmdId, int flip)
-{
+void unitCmdDirAdj(BattleUnit *unit, int cmdId, int flip) {
     Actor *actor = unit->work;
     Actor *motionActor = unit->actor;
     Vector4 *target = &actor->cmdTarget.vector;
@@ -2381,8 +2288,7 @@ void unitCmdDirAdj(BattleUnit *unit, int cmdId, int flip)
     if (*(short *)((char *)calcUPGet(unit) + CALC_UNIT_PARAM_UNK44_OFF) < 0) {
         offset = -offset;
     }
-    motionActor->rotation.y = atan2f(target->x + offset - motionActor->position.x,
-                                      target->z - motionActor->position.z);
+    motionActor->rotation.y = atan2f(target->x + offset - motionActor->position.x, target->z - motionActor->position.z);
     if (cmdId == 4 || cmdId == 2 || cmdId == 6 || cmdId == 0xA || cmdId == 0xE) {
         motionActor->rotation.y += 3.14159274f;
     }
@@ -2396,8 +2302,7 @@ void unitCmdDirAdj(BattleUnit *unit, int cmdId, int flip)
  * position and then restored. The calcUPGet call before the curve read has an
  * unused result, as in the original.
  */
-void unitCmdPosAdj(BattleUnit *unit, int cmdId)
-{
+void unitCmdPosAdj(BattleUnit *unit, int cmdId) {
     Actor *actor;
     Actor *motionActor;
     UnitVector *target;
@@ -2416,9 +2321,9 @@ void unitCmdPosAdj(BattleUnit *unit, int cmdId)
     target = &actor->cmdTarget;
     frame = motionActor->motionFrame;
     index = 0;
-    if (!(actor->flags & ACTOR_FLAG_ENEMY) &&
-        !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
-        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+    if (!(actor->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
+        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         table = adjTblPl;
         for (i = 0; table[i].charaId != 0; i++) {
             if (table[i].charaId == calcUPGet(unit)->charaId) {
@@ -2477,8 +2382,7 @@ extern int unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ);
  * with a step limited by size class, then stand facing the target. Returns 1
  * when the run is finished.
  */
-int unitCmdRun(BattleUnit *unit, int cmdId, int flip)
-{
+int unitCmdRun(BattleUnit *unit, int cmdId, int flip) {
     Actor *actor;
     Actor *motionActor;
     Vector4 *cmdTgt;
@@ -2562,8 +2466,7 @@ int unitCmdRun(BattleUnit *unit, int cmdId, int flip)
  * and sounds from cmdId; faceFlag 0 enables the direction updates.
  * Returns 1 when the jump is finished.
  */
-int unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag)
-{
+int unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
     Actor *work = unit->work;
     Vector4 *cmdTgt = &work->cmdTarget.vector;
     float *saved = (float *)&work->motion;
@@ -2610,7 +2513,7 @@ int unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag)
         saved[1] = cmdTgt->y;
         saved[2] = cmdTgt->z;
         decoEffCall(unit, 0x65);
-        sndSeTransPlay(unit,1, snd);
+        sndSeTransPlay(unit, 1, snd);
         unitCmdTurnSubInit(unit, dir);
         /* fallthrough */
     case 3:
@@ -2692,7 +2595,7 @@ int unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag)
             cmdTgt->y = saved[1];
             cmdTgt->z = saved[2];
             decoEffCall(unit, 0x65);
-            sndSeTransPlay(unit,1, snd);
+            sndSeTransPlay(unit, 1, snd);
         block_62:
             unitCmdPosAdj(unit, cmdId);
             break;
@@ -2738,8 +2641,7 @@ extern int calcSpline(void *spline, float *out, int mode);
  * Hovers the unit toward cmdTarget: turns to face it, moves along the sSp
  * spline, then settles on the target. Returns 1 when the hover is finished.
  */
-int unitCmdHover(BattleUnit *unit, int cmdId, int flip)
-{
+int unitCmdHover(BattleUnit *unit, int cmdId, int flip) {
     Actor *work = unit->work;
     Actor *motionActor = unit->actor;
     Vector4 *cmdTgt = &work->cmdTarget.vector;
@@ -2759,7 +2661,7 @@ int unitCmdHover(BattleUnit *unit, int cmdId, int flip)
             turnMode = 1;
         }
         unitMotSet(unit, motionId);
-        sndSeTransPlay(unit,1, seKind);
+        sndSeTransPlay(unit, 1, seKind);
         decoEffCall(unit, 0x65);
         work->movePhase++;
         unitCmdTurnSubInit(unit, turnMode);
@@ -2805,8 +2707,7 @@ int unitCmdHover(BattleUnit *unit, int cmdId, int flip)
  * by a fixed offset, follows the sSp spline and then settles on the target.
  * Returns 1 when finished.
  */
-int unitCmdFloat(BattleUnit *unit, int cmdId, int flip)
-{
+int unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
     Actor *work = unit->work;
     Actor *motionActor = unit->actor;
     Vector4 *cmdTgt = &work->cmdTarget.vector;
@@ -2889,8 +2790,7 @@ int unitCmdFloat(BattleUnit *unit, int cmdId, int flip)
  * Warps the unit to cmdTarget: stands it, fades it out, moves the motion actor
  * to the target and fades it back in. Returns 1 when finished.
  */
-int unitCmdWarp(BattleUnit *unit, int cmdId, int flag)
-{
+int unitCmdWarp(BattleUnit *unit, int cmdId, int flag) {
     Actor *actor = unit->work;
     Actor *motionActor = unit->actor;
     Vector4 *target = &actor->cmdTarget.vector;
@@ -2929,8 +2829,7 @@ int unitCmdWarp(BattleUnit *unit, int cmdId, int flag)
  */
 #define CMD_ENTRY_Z_OFF 0xC
 
-void unitCmdDstSet(BattleUnit *unit, int cmdId, int mode)
-{
+void unitCmdDstSet(BattleUnit *unit, int cmdId, int mode) {
     Actor *actor;
     Vector4 *target;
     void *cmdEntry;
@@ -2966,8 +2865,7 @@ void unitCmdDstSet(BattleUnit *unit, int cmdId, int mode)
     target->y = 0.0f;
 }
 
-float unitCmdDirSet(BattleUnit *unit)
-{
+float unitCmdDirSet(BattleUnit *unit) {
     float zero = 0.0f;
     Actor *self = unit->work;
     Vector4 *target = &self->cmdTarget.vector;
@@ -2987,8 +2885,7 @@ float unitCmdDirSet(BattleUnit *unit)
  * Ground-plane distance from the motion actor to the pending move command's
  * target (cmdTarget x and z).
  */
-float unitCmdLenGet(BattleUnit *unit)
-{
+float unitCmdLenGet(BattleUnit *unit) {
     Vector4 *target;
     Actor *motionActor;
     float dx;
@@ -3007,8 +2904,7 @@ float unitCmdLenGet(BattleUnit *unit)
     return __builtin_sqrtf(dx * dx + dz * dz);
 }
 
-void unitCmdDivSet(BattleUnit *unit, float distance, float step)
-{
+void unitCmdDivSet(BattleUnit *unit, float distance, float step) {
     Actor *self = unit->work;
     Vector4 *target = &self->cmdTarget.vector;
     float ratio = step / distance;
@@ -3027,8 +2923,7 @@ extern void calcSplineInit(void *spline, float *points, int count, int duration)
  * five-point spline in sSp; other ids take a straight-line velocity, and ids
  * 3 and 4 also set a vertical acceleration and velocity.
  */
-void unitCmdVASet(BattleUnit *unit, int cmdId, int arg2)
-{
+void unitCmdVASet(BattleUnit *unit, int cmdId, int arg2) {
     float q = 0.25f;
     Actor *act = unit->actor;
     float *tgt = (float *)(((unsigned char *)unit->work) + 0x90);
@@ -3135,8 +3030,7 @@ after_switch:
  * `if (distance < zero) distance = -distance;` gives a branch-likely neg and
  * a ternary without the assignment folds into a compare against -1e-6.
  */
-int unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ)
-{
+int unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ) {
     Actor *actor = unit->work;
     Actor *motionActor = unit->actor;
     int arrived = 0;
@@ -3158,8 +3052,7 @@ int unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ)
         position = motionActor->position.x + velocity;
         motionActor->velocity.x = velocity;
         motionActor->position.x = position;
-        if ((velocity > zero && position > target->x)
-            || (velocity < zero && position < target->x)) {
+        if ((velocity > zero && position > target->x) || (velocity < zero && position < target->x)) {
             motionActor->position.x = target->x;
             arrived++;
         } else {
@@ -3183,8 +3076,7 @@ int unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ)
         position = motionActor->position.y + velocity;
         motionActor->velocity.y = velocity;
         motionActor->position.y = position;
-        if ((velocity > zero && position > target->y)
-            || (velocity < zero && position < target->y)) {
+        if ((velocity > zero && position > target->y) || (velocity < zero && position < target->y)) {
             motionActor->position.y = target->y;
             arrived++;
         } else {
@@ -3208,8 +3100,7 @@ int unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ)
         position = motionActor->position.z + velocity;
         motionActor->velocity.z = velocity;
         motionActor->position.z = position;
-        if ((velocity > zero && position > target->z)
-            || (velocity < zero && position < target->z)) {
+        if ((velocity > zero && position > target->z) || (velocity < zero && position < target->z)) {
             motionActor->position.z = target->z;
             arrived++;
         } else {
@@ -3230,8 +3121,7 @@ int unitCmdMoveCalc(BattleUnit *unit, int freeX, int freeY, int freeZ)
  * and its hidden-draw flag (bit 0x8, the one unitDispOn clears); later steps
  * raise transparency by posSnapX until it reaches 1.0 and report 1.
  */
-int unitTelIn(BattleUnit *unit)
-{
+int unitTelIn(BattleUnit *unit) {
     Actor *actor = unit->work;
     Actor *motionActor = unit->actor;
 
@@ -3254,8 +3144,7 @@ int unitTelIn(BattleUnit *unit)
  * phase timer; after that transparency falls by posSnapX each step, and at
  * 0.0 the hidden-draw flag is set and the step reports 1.
  */
-int unitTelOut(BattleUnit *unit)
-{
+int unitTelOut(BattleUnit *unit) {
     Actor *actor = unit->work;
     Actor *motionActor = unit->actor;
 
@@ -3279,8 +3168,7 @@ int unitTelOut(BattleUnit *unit)
  * other unit, step 2 waits for unitTelIn, and the last step waits for the
  * ready motion to end before putting the weapon away.
  */
-int unitCmdBtst(BattleUnit *unit)
-{
+int unitCmdBtst(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
 
@@ -3293,9 +3181,9 @@ int unitCmdBtst(BattleUnit *unit)
             actor->moveState = 1;
         }
     } else if (actor->moveState == 1) {
-        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) &&
-            !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
-            (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
+            (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+             calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
             unitMotSet(unit, 0x23);
             unitWpnMotSet(unit, 0, 0, 0x2F);
         } else {
@@ -3309,9 +3197,9 @@ int unitCmdBtst(BattleUnit *unit)
         if (unitTelIn(unit) != 0) {
             actor->moveState++;
         }
-    } else if (!(unit->work->flags & ACTOR_FLAG_ENEMY) &&
-               !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
-               (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+    } else if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
+               (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+                calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
         unitMtdProc(unit);
         if (unit->actor->moveFlags & MOVE_FLAG_REACHED) {
             unitMotStandSet(unit);
@@ -3331,16 +3219,15 @@ int unitCmdBtst(BattleUnit *unit)
  * turns the status effects off; the next step waits for the motion to end and
  * puts the weapon away.
  */
-int unitCmdBted(BattleUnit *unit)
-{
+int unitCmdBted(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
     unitCmdPtrGet(unit);
     if (actor->moveState == 0) {
-        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) &&
-            !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
-            (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN || calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
+        if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
+            (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
+             calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
             unitMotSet(unit, 0x24);
             unitWpnMotSet(unit, 0, 0, 0x30);
             unitFaceMotSet(unit, 0x39);
@@ -3353,8 +3240,7 @@ int unitCmdBted(BattleUnit *unit)
         if (unit->actor->moveFlags & MOVE_FLAG_REACHED) {
             if (calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) {
                 unitWpnMotSet(unit, 0, 0, 5);
-            } else if (!(unit->work->flags & ACTOR_FLAG_ENEMY) &&
-                       !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
+            } else if (!(unit->work->flags & ACTOR_FLAG_ENEMY) && !(calcUPGet(unit)->flags & CALC_UNIT_FLAG_IS_AGWS) &&
                        (calcUPGet(unit)->charaId < CALC_SPECIAL_MODEL_CHARACTER_ID_BEGIN ||
                         calcUPGet(unit)->charaId >= CALC_SPECIAL_MODEL_CHARACTER_ID_END)) {
                 unitWpnMotSet(unit, 0, 0, 0xFF);
@@ -3366,8 +3252,7 @@ int unitCmdBted(BattleUnit *unit)
 }
 
 /* Applies the weapon changes that the unit's motion data requests. */
-void unitMtdProc(BattleUnit *unit)
-{
+void unitMtdProc(BattleUnit *unit) {
     int defaultWeapon;
 
     defaultWeapon = dataDefWpnGet(unit);
@@ -3398,8 +3283,7 @@ typedef struct {
     int flag; /* +0x4 */
 } UnitCmdRecEntry;
 
-void unitCmdRec(BattleUnit *unit)
-{
+void unitCmdRec(BattleUnit *unit) {
     Actor *actor;
     UnitCmdRecEntry *cmd;
 
@@ -3415,8 +3299,7 @@ void unitCmdRec(BattleUnit *unit)
 }
 
 /* Wakes the unit: plays motion 0x25 and its sound, then clears the dead flag and stands it once the motion ends. */
-int unitCmdWake(BattleUnit *unit)
-{
+int unitCmdWake(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
@@ -3433,8 +3316,7 @@ int unitCmdWake(BattleUnit *unit)
     return 0;
 }
 
-void unitCmdStat(BattleUnit *unit)
-{
+void unitCmdStat(BattleUnit *unit) {
     Actor *actor;
     UnitCmdRecEntry *cmd;
 
@@ -3450,8 +3332,7 @@ void unitCmdStat(BattleUnit *unit)
 }
 
 /* Waits until the CD sync counter reaches the command's argument, then loads the unit's file data. */
-int unitCmdReadWait(BattleUnit *unit)
-{
+int unitCmdReadWait(BattleUnit *unit) {
     Actor *actor;
     CmdEntry *cmd;
 
@@ -3473,8 +3354,7 @@ int unitCmdReadWait(BattleUnit *unit)
  * effect 0x66. Step 1 stands the unit and clears the teleport timer, then
  * step 2 waits for unitTelIn.
  */
-int unitCmdAgws2(BattleUnit *unit)
-{
+int unitCmdAgws2(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
@@ -3493,15 +3373,12 @@ int unitCmdAgws2(BattleUnit *unit)
 }
 
 /* Teleports the unit out; an enemy is then taken out of the unit table and removed. */
-int unitCmdEscape(BattleUnit *unit)
-{
+int unitCmdEscape(BattleUnit *unit) {
     Actor *actor;
 
     actor = unit->work;
     switch (actor->moveState) {
-    case 0:
-        actor->moveState = 1;
-        break;
+    case 0: actor->moveState = 1; break;
     case 1:
         if (unitTelOut(unit) != 0) {
             actor->moveState++;
@@ -3522,8 +3399,7 @@ int unitCmdEscape(BattleUnit *unit)
  * The reverse of unitCmdFadeOut: teleports the unit in, then unblocks the
  * unit's effect record and restarts its status effects.
  */
-int unitCmdFadeIn(BattleUnit *unit)
-{
+int unitCmdFadeIn(BattleUnit *unit) {
     Actor *actor;
     CalcUnitParam *param;
 
@@ -3553,8 +3429,7 @@ int unitCmdFadeIn(BattleUnit *unit)
  * Blocks the unit's effect record and stops its status effects, then
  * teleports the unit out.
  */
-int unitCmdFadeOut(BattleUnit *unit)
-{
+int unitCmdFadeOut(BattleUnit *unit) {
     Actor *actor;
     CalcUnitParam *param;
 
@@ -3574,8 +3449,7 @@ int unitCmdFadeOut(BattleUnit *unit)
             actor->moveState++;
         }
         break;
-    case 2:
-        return unitCmdNext(unit);
+    case 2: return unitCmdNext(unit);
     }
     return 0;
 }
@@ -3583,8 +3457,7 @@ int unitCmdFadeOut(BattleUnit *unit)
 /* unitMotSet forwards to unitMotSetEx with a zero third argument. */
 extern void unitMotSetEx(BattleUnit *unit, int motion, int);
 
-void unitMotSet(BattleUnit *unit, int motion)
-{
+void unitMotSet(BattleUnit *unit, int motion) {
     unitMotSetEx(unit, motion, 0);
 }
 
@@ -3598,8 +3471,7 @@ extern const char unitCmdIntrText[];
  * unit's UNIT_WORK_STATUS_BLOCKED bit is cleared for motions 1 and 2 and set for
  * all others.
  */
-void unitMotSetEx(BattleUnit *unit, int motion, int arg2)
-{
+void unitMotSetEx(BattleUnit *unit, int motion, int arg2) {
     Actor *actor;
     int flags;
     unsigned int m;
@@ -3618,7 +3490,8 @@ void unitMotSetEx(BattleUnit *unit, int motion, int arg2)
         actor->motionFrame = 0;
         flags = *(unsigned int *)((char *)unit->work + 0x100) & 1;
         if (arg2 == 0) {
-            if (((unsigned int)(motion - 1) < 2U) || (motion == 0x1D) || (motion == 0x17) || (motion == 0x20) || (motion == 0xE) || (motion == 0x13)) {
+            if (((unsigned int)(motion - 1) < 2U) || (motion == 0x1D) || (motion == 0x17) || (motion == 0x20) ||
+                (motion == 0xE) || (motion == 0x13)) {
                 flags |= 8;
             }
             m = motion - 1;
@@ -3656,20 +3529,17 @@ void unitMotSetEx(BattleUnit *unit, int motion, int arg2)
  * unitSetInterp enables interpolation on the actor object owned by a unit
  * (the word at +0x100 of its work actor, the same slot unitMotSetEx clears).
  */
-void unitSetInterp(BattleUnit *unit)
-{
+void unitSetInterp(BattleUnit *unit) {
     Actor *object = unit->work;
     *(int *)((unsigned char *)object + 0x100) = 1;
 }
 
-void unitSetInterpTime(BattleUnit *unit, float time)
-{
+void unitSetInterpTime(BattleUnit *unit, float time) {
     unit->actor->interpTime = time;
 }
 
 /* Plays a motion on the weapon actor at weaponIndex when its animation exists, or always for motion 0xFF. */
-void unitWpnMotSet(BattleUnit *unit, int weaponIndex, int animGroup, int motion)
-{
+void unitWpnMotSet(BattleUnit *unit, int weaponIndex, int animGroup, int motion) {
     Actor *actor;
     unsigned int dataId;
 
@@ -3692,8 +3562,7 @@ void unitWpnMotSet(BattleUnit *unit, int weaponIndex, int animGroup, int motion)
  * calls, which keeps the original's register assignment (a named dataId local
  * swaps the two).
  */
-void unitFaceMotSet(BattleUnit *unit, int motion)
-{
+void unitFaceMotSet(BattleUnit *unit, int motion) {
     Actor *faceActor;
     unsigned int flags;
 
@@ -3707,8 +3576,7 @@ void unitFaceMotSet(BattleUnit *unit, int motion)
     }
 }
 
-int unitMotGet(BattleUnit *unit)
-{
+int unitMotGet(BattleUnit *unit) {
     return unit->actor->motion + 1;
 }
 
@@ -3729,15 +3597,13 @@ int unitMotGet(BattleUnit *unit)
  * motion 2 test is written with separate if/else arms, as the original
  * branches on it.
  */
-void unitMotStandSet(BattleUnit *unit)
-{
+void unitMotStandSet(BattleUnit *unit) {
     int motion;
 
     if (unit->work->flags & ACTOR_FLAG_STAND_MOTION_1D) {
         motion = 0x1D;
-    } else if (calcIdol2Chk(unit) != 0
-               && ((unit->work->flags & ACTOR_FLAG_STAND_MOTION_2_GATED) == 0
-                   || unitMotGet(unit) == 0x1C || unitMotGet(unit) == 0x23)) {
+    } else if (calcIdol2Chk(unit) != 0 && ((unit->work->flags & ACTOR_FLAG_STAND_MOTION_2_GATED) == 0 ||
+                                           unitMotGet(unit) == 0x1C || unitMotGet(unit) == 0x23)) {
         motion = 2;
     } else {
         motion = 1;
@@ -3748,8 +3614,7 @@ void unitMotStandSet(BattleUnit *unit)
 static const char UnitNoGetFailureFormat[32] = "** unitNoGet: err -> %X\n";
 
 /* Returns the table index of unit, or -1 after printing an error when it is not in the table. */
-int unitNoGet(BattleUnit *unit)
-{
+int unitNoGet(BattleUnit *unit) {
     BattleUnit **units = unitTbl;
     int i;
 
@@ -3765,8 +3630,7 @@ int unitNoGet(BattleUnit *unit)
 /* This legacy accessor returns a unit pointer as its 32-bit address. */
 static const char UnitPtrGetFailureFormat[32] = "** unitPtrGet: err -> %d\n";
 
-int unitPtrGet(int index)
-{
+int unitPtrGet(int index) {
     if (index < 8) {
         return (int)unitTbl[index];
     }
@@ -3778,8 +3642,7 @@ int unitPtrGet(int index)
 extern int unitTblGet(int side, BattleUnit ***table);
 
 /* Clears the hidden flag on the motion actors of the units on side. */
-void unitDispOn(int side)
-{
+void unitDispOn(int side) {
     BattleUnit **table;
     int count;
     BattleUnit **cur;
@@ -3803,8 +3666,7 @@ void unitDispOn(int side)
 }
 
 /* Sets the hidden flag on the motion actors of the units on side. */
-void unitDispOff(int side)
-{
+void unitDispOff(int side) {
     BattleUnit **table;
     int count;
     BattleUnit **cur;
@@ -3832,8 +3694,7 @@ void unitDispOff(int side)
  * callee-saved FP register across the second calcUPGet call, as the original
  * does.
  */
-float unitColiGet(BattleUnit *unit, BattleUnit *targetUnit)
-{
+float unitColiGet(BattleUnit *unit, BattleUnit *targetUnit) {
     float distance;
 
     distance = calcUPGet(unit)->coliMove;
@@ -3846,8 +3707,7 @@ float unitColiGet(BattleUnit *unit, BattleUnit *targetUnit)
  * CalcUnitParam.flags, the bit unitCmdMove tests to pick a warp move for a
  * player unit.
  */
-int unitAgwsChk(int side)
-{
+int unitAgwsChk(int side) {
     BattleUnit **table;
     int count;
     int found;
@@ -3867,8 +3727,7 @@ int unitAgwsChk(int side)
  * Returns 1 when a unit on the side has CalcUnitParam.charaId equal to
  * charaId, otherwise 0.
  */
-int unitIdChk(int side, int charaId)
-{
+int unitIdChk(int side, int charaId) {
     BattleUnit **table;
     int count;
     int matchCount;
@@ -3889,13 +3748,11 @@ int unitIdChk(int side, int charaId)
 /* unitDispOnOff is defined below. */
 extern void unitDispOnOff(int flag);
 
-void unitDispOnAll(void)
-{
+void unitDispOnAll(void) {
     unitDispOnOff(0);
 }
 
-void unitDispOffAll(void)
-{
+void unitDispOffAll(void) {
     unitDispOnOff(1);
 }
 
@@ -3904,8 +3761,7 @@ void unitDispOffAll(void)
  * flag). The hidden flag and the effect unit's blocked bit change with it, and
  * statEffOn or statEffOff is called for each unit.
  */
-void unitDispOnOff(int flag)
-{
+void unitDispOnOff(int flag) {
     BattleUnit **table;
     int index;
     int count;
@@ -3939,882 +3795,463 @@ void unitDispOnOff(int flag)
     }
 }
 
+static int (*unitCmdTbl[49])(BattleUnit *unit) = {unitCmdFree,
+                                                  unitCmdAtk,
+                                                  unitCmdEther,
+                                                  unitCmdItem,
+                                                  unitCmdGuard,
+                                                  unitCmdAgws,
+                                                  unitCmdMove,
+                                                  unitCmdStand,
+                                                  unitCmdEnd,
+                                                  unitCmdDmg,
+                                                  unitCmdEva,
+                                                  unitCmdDef,
+                                                  unitCmdDead,
+                                                  unitCmdMot,
+                                                  unitCmdTgtSet,
+                                                  (int (*)(BattleUnit *))unitCmdTurn,
+                                                  (int (*)(BattleUnit *))unitCmdTurn,
+                                                  unitCmdMoveCha,
+                                                  unitCmdMovePos,
+                                                  unitCmdMoveChaNorm,
+                                                  unitCmdMovePosNorm,
+                                                  unitCmdMoveChaRun,
+                                                  unitCmdMovePosRun,
+                                                  unitCmdMoveChaJump,
+                                                  unitCmdMovePosJump,
+                                                  unitCmdMoveChaHover,
+                                                  unitCmdMovePosHover,
+                                                  unitCmdMoveChaWarp,
+                                                  unitCmdMovePosWarp,
+                                                  unitCmdMoveChaJump2,
+                                                  unitCmdMovePosJump,
+                                                  unitCmdMoveChaHover2,
+                                                  unitCmdMovePosHover2,
+                                                  unitCmdMoveChaFloat,
+                                                  unitCmdMovePosFloat,
+                                                  unitCmdMoveChaHover3,
+                                                  unitCmdMovePosHover3,
+                                                  unitCmdBtst,
+                                                  unitCmdBted,
+                                                  (int (*)(BattleUnit *))unitCmdRec,
+                                                  unitCmdWake,
+                                                  (int (*)(BattleUnit *))unitCmdStat,
+                                                  unitCmdReadWait,
+                                                  unitCmdUnitChange,
+                                                  (int (*)(BattleUnit *))unitCmdTurn,
+                                                  unitCmdAgws2,
+                                                  unitCmdEscape,
+                                                  unitCmdFadeIn,
+                                                  unitCmdFadeOut};
 
+float chaosF1[5] = {-0.02f, -0.05f, 0.0f, 0.18f, 0.49f};
 
-static int (*unitCmdTbl[49])(BattleUnit *unit) = {
-    unitCmdFree,
-    unitCmdAtk,
-    unitCmdEther,
-    unitCmdItem,
-    unitCmdGuard,
-    unitCmdAgws,
-    unitCmdMove,
-    unitCmdStand,
-    unitCmdEnd,
-    unitCmdDmg,
-    unitCmdEva,
-    unitCmdDef,
-    unitCmdDead,
-    unitCmdMot,
-    unitCmdTgtSet,
-    (int (*)(BattleUnit *))unitCmdTurn,
-    (int (*)(BattleUnit *))unitCmdTurn,
-    unitCmdMoveCha,
-    unitCmdMovePos,
-    unitCmdMoveChaNorm,
-    unitCmdMovePosNorm,
-    unitCmdMoveChaRun,
-    unitCmdMovePosRun,
-    unitCmdMoveChaJump,
-    unitCmdMovePosJump,
-    unitCmdMoveChaHover,
-    unitCmdMovePosHover,
-    unitCmdMoveChaWarp,
-    unitCmdMovePosWarp,
-    unitCmdMoveChaJump2,
-    unitCmdMovePosJump,
-    unitCmdMoveChaHover2,
-    unitCmdMovePosHover2,
-    unitCmdMoveChaFloat,
-    unitCmdMovePosFloat,
-    unitCmdMoveChaHover3,
-    unitCmdMovePosHover3,
-    unitCmdBtst,
-    unitCmdBted,
-    (int (*)(BattleUnit *))unitCmdRec,
-    unitCmdWake,
-    (int (*)(BattleUnit *))unitCmdStat,
-    unitCmdReadWait,
-    unitCmdUnitChange,
-    (int (*)(BattleUnit *))unitCmdTurn,
-    unitCmdAgws2,
-    unitCmdEscape,
-    unitCmdFadeIn,
-    unitCmdFadeOut
-};
-
-float chaosF1[5] = {
-    -0.02f, -0.05f, 0.0f, 0.18f, 0.49f
-};
-
-float chaosF5[9] = {
-    0.21f, 0.38f, 0.51f, 0.61f, 0.69f, 0.74f, 0.77f, 0.79f,
-    0.8f
-};
-
-float chaosB1[5] = {
-    0.02f, 0.07f, 0.16f, 0.31f, 0.52f
-};
-
-float chaosB5[9] = {
-    0.3f, 0.52f, 0.64f, 0.71f, 0.75f, 0.78f, 0.79f, 0.8f,
-    0.8f
-};
-
-float kosmosF1[5] = {
-    0.0f, 0.03f, 0.09f, 0.21f, 0.44f
-};
-
-float kosmosF5[9] = {
-    0.22f, 0.39f, 0.53f, 0.63f, 0.7f, 0.75f, 0.78f, 0.79f,
-    0.8f
-};
-
-float kosmosB1[5] = {
-    0.01f, 0.06f, 0.16f, 0.34f, 0.57f
-};
-
-float kosmosB5[9] = {
-    0.25f, 0.45f, 0.59f, 0.67f, 0.72f, 0.76f, 0.78f, 0.79f,
-    0.8f
-};
-
-float shionF1[5] = {
-    0.01f, 0.03f, 0.07f, 0.14f, 0.26f
-};
-
-float shionF5[9] = {
-    0.2f, 0.37f, 0.53f, 0.63f, 0.69f, 0.73f, 0.76f, 0.79f,
-    0.8f
-};
-
-float shionB1[5] = {
-    0.03f, 0.1f, 0.2f, 0.32f, 0.45f
-};
-
-float shionB5[9] = {
-    0.21f, 0.35f, 0.47f, 0.57f, 0.65f, 0.71f, 0.75f, 0.78f,
-    0.8f
-};
-
-float ziggyF1[5] = {
-    0.01f, 0.03f, 0.08f, 0.15f, 0.26f
-};
-
-float ziggyF5[9] = {
-    0.18f, 0.34f, 0.5f, 0.6f, 0.67f, 0.72f, 0.75f, 0.78f,
-    0.8f
-};
-
-float ziggyB1[5] = {
-    0.01f, 0.04f, 0.09f, 0.18f, 0.3f
-};
-
-float ziggyB5[9] = {
-    0.17f, 0.33f, 0.48f, 0.6f, 0.7f, 0.76f, 0.79f, 0.8f,
-    0.8f
-};
-
-float momoF1[5] = {
-    0.02f, 0.07f, 0.17f, 0.33f, 0.5f
-};
-
-float momoF5[9] = {
-    0.21f, 0.39f, 0.52f, 0.62f, 0.7f, 0.75f, 0.77f, 0.79f,
-    0.8f
-};
-
-float momoB1[5] = {
-    0.04f, 0.13f, 0.26f, 0.41f, 0.58f
-};
-
-float momoB5[9] = {
-    0.21f, 0.38f, 0.51f, 0.62f, 0.69f, 0.74f, 0.77f, 0.79f,
-    0.8f
-};
-
-float jrF1[5] = {
-    0.01f, 0.06f, 0.13f, 0.24f, 0.56f
-};
-
-float jrF5[9] = {
-    0.26f, 0.44f, 0.56f, 0.64f, 0.69f, 0.73f, 0.76f, 0.78f,
-    0.8f
-};
-
-float jrB1[5] = {
-    0.04f, 0.14f, 0.28f, 0.45f, 0.63f
-};
-
-float jrB5[9] = {
-    0.21f, 0.37f, 0.48f, 0.56f, 0.63f, 0.69f, 0.74f, 0.77f,
-    0.79f
-};
-
-float virgilF1[5] = {
-    -0.08f, -0.05f, 0.08f, 0.27f, 0.52f
-};
-
-float virgilF5[10] = {
-    0.34f, 0.59f, 0.75f, 0.85f, 0.89f, 0.91f, 0.89f, 0.85f,
-    0.82f, 0.82f
-};
-
-float virgilB1[5] = {
-    -0.02f, -0.05f, 0.01f, 0.18f, 0.44f
-};
-
-float virgilB5[10] = {
-    0.32f, 0.52f, 0.63f, 0.69f, 0.74f, 0.77f, 0.79f, 0.8f,
-    0.8f, 0.8f
-};
-
-float vx01F1[37] = {
-    -0.01f, -0.02f, -0.05f, -0.09f, -0.13f, -0.18f, -0.23f, -0.28f,
-    -0.34f, -0.39f, -0.44f, -0.49f, -0.54f, -0.58f, -0.61f, -0.64f,
-    -0.66f, -0.67f, -0.68f, -0.69f, -0.69f, -0.69f, -0.69f, -0.69f,
-    -0.69f, -0.68f, -0.66f, -0.64f, -0.6f, -0.54f, -0.47f, -0.38f,
-    -0.26f, -0.1f, 0.09f, 0.33f, 0.63f
-};
-
-float vx01F5[23] = {
-    0.3f, 0.5f, 0.66f, 0.79f, 0.89f, 0.96f, 1.0f, 1.04f,
-    1.05f, 1.06f, 1.06f, 1.06f, 1.06f, 1.05f, 1.05f, 1.04f,
-    1.03f, 1.02f, 1.01f, 1.0f, 1.0f, 1.0f, 1.0f
-};
-
-float vx01B1[27] = {
-    0.0f, -0.02f, -0.03f, -0.06f, -0.08f, -0.11f, -0.14f, -0.17f,
-    -0.19f, -0.21f, -0.22f, -0.24f, -0.25f, -0.25f, -0.26f, -0.26f,
-    -0.26f, -0.26f, -0.26f, -0.26f, -0.23f, -0.19f, -0.11f, -0.01f,
-    0.18f, 0.39f, 0.66f
-};
-
-float vx01B5[24] = {
-    0.34f, 0.59f, 0.75f, 0.88f, 0.98f, 1.06f, 1.12f, 1.16f,
-    1.19f, 1.21f, 1.22f, 1.22f, 1.22f, 1.22f, 1.21f, 1.19f,
-    1.17f, 1.14f, 1.11f, 1.08f, 1.06f, 1.03f, 1.02f, 1.0f
-};
-
-float vx02F1[13] = {
-    0.01f, 0.01f, 0.03f, 0.04f, 0.07f, 0.1f, 0.14f, 0.19f,
-    0.26f, 0.33f, 0.43f, 0.55f, 0.73f
-};
-
-float vx02F5[32] = {
-    0.17f, 0.5f, 0.79f, 1.03f, 1.24f, 1.4f, 1.54f, 1.64f,
-    1.71f, 1.76f, 1.79f, 1.8f, 1.79f, 1.75f, 1.7f, 1.64f,
-    1.57f, 1.49f, 1.41f, 1.33f, 1.26f, 1.19f, 1.12f, 1.06f,
-    0.99f, 0.93f, 0.88f, 0.84f, 0.81f, 0.79f, 0.78f, 0.79f
-};
-
-float vx02B1[13] = {
-    -0.02f, -0.08f, -0.14f, -0.21f, -0.25f, -0.27f, -0.27f, -0.25f,
-    -0.18f, -0.06f, 0.12f, 0.35f, 0.64f
-};
-
-float vx02B5[32] = {
-    0.17f, 0.46f, 0.71f, 0.92f, 1.08f, 1.22f, 1.31f, 1.39f,
-    1.44f, 1.47f, 1.48f, 1.49f, 1.49f, 1.49f, 1.47f, 1.44f,
-    1.41f, 1.37f, 1.32f, 1.27f, 1.22f, 1.17f, 1.11f, 1.06f,
-    1.01f, 0.96f, 0.92f, 0.88f, 0.85f, 0.83f, 0.81f, 0.8f
-};
-
-float vx03F1[34] = {
-    0.0f, -0.02f, -0.05f, -0.1f, -0.18f, -0.27f, -0.37f, -0.48f,
-    -0.59f, -0.7f, -0.79f, -0.88f, -0.94f, -0.98f, -1.0f, -1.0f,
-    -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -1.0f, -0.97f, -0.94f,
-    -0.9f, -0.84f, -0.77f, -0.67f, -0.54f, -0.39f, -0.2f, 0.03f,
-    0.3f, 0.63f
-};
-
-float vx03F5[29] = {
-    0.32f, 0.5f, 0.61f, 0.7f, 0.77f, 0.84f, 0.89f, 0.92f,
-    0.95f, 0.97f, 0.99f, 0.99f, 1.0f, 1.0f, 1.0f, 1.0f,
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f
-};
-
-float vx03B1[29] = {
-    0.0f, -0.02f, -0.05f, -0.1f, -0.18f, -0.27f, -0.36f, -0.47f,
-    -0.57f, -0.67f, -0.77f, -0.85f, -0.92f, -0.97f, -1.0f, -1.01f,
-    -1.0f, -0.98f, -0.95f, -0.9f, -0.84f, -0.77f, -0.67f, -0.54f,
-    -0.39f, -0.2f, 0.03f, 0.31f, 0.63f
-};
-
-float vx03B5[29] = {
-    0.37f, 0.67f, 0.91f, 1.1f, 1.25f, 1.36f, 1.43f, 1.47f,
-    1.49f, 1.5f, 1.5f, 1.5f, 1.5f, 1.48f, 1.44f, 1.37f,
-    1.29f, 1.21f, 1.13f, 1.06f, 1.02f, 1.0f, 1.0f, 1.0f,
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f
-};
-
-float vx06F1[29] = {
-    -0.03f, -0.1f, -0.2f, -0.32f, -0.47f, -0.63f, -0.8f, -0.97f,
-    -1.14f, -1.3f, -1.42f, -1.48f, -1.5f, -1.5f, -1.5f, -1.49f,
-    -1.47f, -1.43f, -1.37f, -1.3f, -1.2f, -1.07f, -0.92f, -0.74f,
-    -0.54f, -0.3f, -0.03f, 0.28f, 0.62f
-};
-
-float vx06F5[29] = {
-    0.36f, 0.64f, 0.85f, 1.02f, 1.04f, 1.24f, 1.32f, 1.4f,
-    1.47f, 1.52f, 1.56f, 1.58f, 1.59f, 1.6f, 1.6f, 1.59f,
-    1.57f, 1.54f, 1.5f, 1.45f, 1.4f, 1.34f, 1.28f, 1.23f,
-    1.17f, 1.12f, 1.08f, 1.04f, 1.01f
-};
-
-float vx06B1[29] = {
-    -0.01f, -0.05f, -0.11f, -0.18f, -0.26f, -0.35f, -0.44f, -0.52f,
-    -0.59f, -0.65f, -0.69f, -0.72f, -0.74f, -0.75f, -0.75f, -0.75f,
-    -0.75f, -0.75f, -0.74f, -0.73f, -0.7f, -0.65f, -0.57f, -0.47f,
-    -0.33f, -0.16f, 0.05f, 0.32f, 0.63f
-};
-
-float vx06B5[29] = {
-    0.36f, 0.65f, 0.88f, 1.05f, 1.17f, 1.26f, 1.32f, 1.35f,
-    1.37f, 1.4f, 1.42f, 1.43f, 1.45f, 1.46f, 1.47f, 1.48f,
-    1.49f, 1.5f, 1.5f, 1.5f, 1.49f, 1.45f, 1.39f, 1.32f,
-    1.25f, 1.18f, 1.11f, 1.05f, 1.01f
-};
-
-float ag04F1[55] = {
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, -0.02f, -0.07f, -0.14f, -0.22f, -0.29f, -0.34f,
-    -0.38f, -0.41f, -0.43f, -0.44f, -0.46f, -0.47f, -0.48f, -0.48f,
-    -0.49f, -0.49f, -0.49f, -0.49f, -0.49f, -0.49f, -0.48f, -0.47f,
-    -0.45f, -0.42f, -0.37f, -0.3f, -0.24f, -0.16f, -0.09f, -0.04f,
-    0.0f, 0.02f, 0.03f, 0.03f, 0.03f, 0.03f, 0.02f, 0.01f,
-    0.0f, 0.0f, 0.02f, 0.08f, 0.2f, 0.39f, 0.65f
-};
-
-float ag04F5[10] = {
-    0.33f, 0.56f, 0.7f, 0.8f, 0.89f, 0.94f, 0.97f, 0.99f,
-    1.0f, 1.0f
-};
-
-float ag04B1[15] = {
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f, 0.0f, 0.04f, 0.17f, 0.43f
-};
-
-float ag04B5[44] = {
-    0.36f, 0.64f, 0.84f, 0.96f, 1.0f, 1.02f, 1.07f, 1.14f,
-    1.22f, 1.29f, 1.34f, 1.38f, 1.41f, 1.43f, 1.44f, 1.46f,
-    1.47f, 1.47f, 1.48f, 1.49f, 1.49f, 1.49f, 1.49f, 1.49f,
-    1.49f, 1.49f, 1.48f, 1.46f, 1.44f, 1.41f, 1.39f, 1.35f,
-    1.32f, 1.28f, 1.25f, 1.21f, 1.17f, 1.14f, 1.11f, 1.08f,
-    1.05f, 1.03f, 1.01f, 1.0f
-};
-
-float fema005F1[34] = {
-    -0.01f, -0.04f, -0.1f, -0.17f, -0.26f, -0.36f, -0.47f, -0.59f,
-    -0.72f, -0.85f, -0.97f, -1.1f, -1.22f, -1.33f, -1.43f, -1.52f,
-    -1.6f, -1.65f, -1.69f, -1.7f, -1.7f, -1.7f, -1.7f, -1.68f,
-    -1.61f, -1.5f, -1.36f, -1.17f, -0.95f, -0.7f, -0.41f, -0.1f,
-    0.24f, 0.61f
-};
-
-float fema005F5[34] = {
-    0.37f, 0.7f, 1.0f, 1.21f, 1.4f, 1.57f, 1.7f, 1.8f,
-    1.87f, 1.93f, 1.96f, 1.98f, 2.0f, 2.0f, 2.0f, 2.0f,
-    2.0f, 1.97f, 1.94f, 1.9f, 1.86f, 1.8f, 1.73f, 1.65f,
-    1.57f, 1.5f, 1.4f, 1.33f, 1.25f, 1.18f, 1.12f, 1.07f,
-    1.03f, 1.0f
-};
-
-float fema005B1[34] = {
-    -0.01f, -0.04f, -0.1f, -0.17f, -0.26f, -0.36f, -0.47f, -0.59f,
-    -0.72f, -0.85f, -0.97f, -1.1f, -1.22f, -1.33f, -1.43f, -1.52f,
-    -1.6f, -1.65f, -1.69f, -1.7f, -1.7f, -1.7f, -1.7f, -1.68f,
-    -1.61f, -1.5f, -1.36f, -1.17f, -0.95f, -0.7f, -0.41f, -0.1f,
-    0.24f, 0.61f
-};
-
-float fema005B5[34] = {
-    0.37f, 0.7f, 0.98f, 1.2f, 1.4f, 1.55f, 1.66f, 1.74f,
-    1.79f, 1.8f, 1.8f, 1.79f, 1.78f, 1.76f, 1.73f, 1.7f,
-    1.66f, 1.62f, 1.58f, 1.52f, 1.46f, 1.4f, 1.34f, 1.28f,
-    1.23f, 1.18f, 1.14f, 1.1f, 1.08f, 1.05f, 1.03f, 1.02f,
-    1.01f, 1.0f
-};
-
-float guno001F1[11] = {
-    -0.03f, -0.09f, -0.15f, -0.18f, -0.17f, -0.15f, -0.09f, 0.0f,
-    0.14f, 0.35f, 0.62f
-};
-
-float guno001F5[11] = {
-    0.23f, 0.52f, 0.72f, 0.84f, 0.87f, 0.87f, 0.86f, 0.84f,
-    0.83f, 0.81f, 0.8f
-};
-
-float guno001B1[11] = {
-    -0.02f, -0.06f, -0.12f, -0.16f, -0.18f, -0.18f, -0.17f, -0.11f,
-    0.01f, 0.23f, 0.57f
-};
-
-float guno001B5[11] = {
-    0.24f, 0.6f, 0.85f, 1.0f, 1.08f, 1.1f, 1.08f, 1.02f,
-    0.95f, 0.88f, 0.82f
-};
-
-float guno004B1[5] = {
-    -0.03f, -0.06f, -0.08f, 0.06f, 0.39f
-};
-
-float guno004B5[9] = {
-    0.35f, 0.6f, 0.77f, 0.86f, 0.9f, 0.9f, 0.87f, 0.84f,
-    0.81f
-};
-
-float guno005B1[11] = {
-    -0.01f, -0.04f, -0.08f, -0.11f, -0.12f, -0.12f, -0.1f, -0.04f,
-    0.07f, 0.27f, 0.57f
-};
-
-float guno005B5[11] = {
-    0.41f, 0.66f, 0.8f, 0.88f, 0.94f, 0.98f, 1.01f, 1.02f,
-    1.02f, 1.01f, 1.0f
-};
-
-float guno006B1[11] = {
-    -0.03f, -0.09f, -0.15f, -0.18f, -0.18f, -0.15f, -0.1f, -0.01f,
-    0.14f, 0.35f, 0.64f
-};
-
-float guno006B5[11] = {
-    0.17f, 0.42f, 0.62f, 0.77f, 0.87f, 0.91f, 0.9f, 0.88f,
-    0.85f, 0.83f, 0.81f
-};
-
-float guno010B1[12] = {
-    0.0f, 0.0f, -0.01f, -0.02f, -0.03f, -0.04f, -0.04f, -0.03f,
-    -0.01f, 0.03f, 0.08f, 0.15f
-};
-
-float guno010B5[11] = {
-    0.2f, 0.36f, 0.5f, 0.62f, 0.72f, 0.8f, 0.87f, 0.92f,
-    0.96f, 0.98f, 1.0f
-};
-
-float guno013F1[34] = {
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f, 0.0f, -0.04f, -0.16f, -0.3f, -0.44f,
-    -0.55f, -0.63f, -0.68f, -0.7f, -0.65f, -0.53f, -0.32f, -0.06f,
-    0.25f, 0.6f
-};
-
-float guno013F5[29] = {
-    0.36f, 0.64f, 0.84f, 0.96f, 1.0f, 0.99f, 0.95f, 0.9f,
-    0.85f, 0.81f, 0.8f, 0.8f, 0.82f, 0.85f, 0.88f, 0.92f,
-    0.95f, 0.97f, 0.99f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f
-};
-
-float guno013B1[34] = {
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f, 0.0f, -0.04f, -0.16f, -0.3f, -0.44f,
-    -0.55f, -0.63f, -0.68f, -0.7f, -0.65f, -0.53f, -0.32f, -0.06f,
-    0.25f, 0.6f
-};
-
-float guno013B5[29] = {
-    0.36f, 0.64f, 0.84f, 0.96f, 1.0f, 0.99f, 0.95f, 0.9f,
-    0.85f, 0.81f, 0.8f, 0.8f, 0.82f, 0.85f, 0.88f, 0.92f,
-    0.95f, 0.97f, 0.99f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f
-};
-
-float guno015B1[11] = {
-    0.01f, 0.03f, 0.06f, 0.11f, 0.16f, 0.22f, 0.29f, 0.36f,
-    0.44f, 0.52f, 0.61f
-};
-
-float guno015B5[11] = {
-    0.19f, 0.35f, 0.49f, 0.61f, 0.71f, 0.79f, 0.85f, 0.9f,
-    0.95f, 0.98f, 0.99f
-};
-
-float guno017F1[11] = {
-    -0.03f, -0.09f, -0.15f, -0.18f, -0.17f, -0.15f, -0.09f, 0.0f,
-    0.14f, 0.35f, 0.62f
-};
-
-float guno017F5[11] = {
-    0.23f, 0.52f, 0.72f, 0.84f, 0.87f, 0.87f, 0.86f, 0.84f,
-    0.83f, 0.81f, 0.8f
-};
-
-float guno017B1[11] = {
-    -0.02f, -0.06f, -0.12f, -0.16f, -0.18f, -0.18f, -0.17f, -0.11f,
-    0.01f, 0.23f, 0.57f
-};
-
-float guno017B5[11] = {
-    0.24f, 0.6f, 0.85f, 1.0f, 1.08f, 1.1f, 1.08f, 1.02f,
-    0.95f, 0.88f, 0.82f
-};
-
-float guno018F1[11] = {
-    -0.02f, -0.06f, -0.12f, -0.18f, -0.22f, -0.24f, -0.24f, -0.21f,
-    -0.13f, 0.03f, 0.31f
-};
-
-float guno018F5[11] = {
-    0.76f, 1.2f, 1.41f, 1.45f, 1.43f, 1.38f, 1.31f, 1.23f,
-    1.14f, 1.07f, 1.02f
-};
-
-float guno018B1[11] = {
-    -0.03f, -0.09f, -0.18f, -0.27f, -0.33f, -0.36f, -0.35f, -0.32f,
-    -0.22f, -0.07f, 0.28f
-};
-
-float guno018B5[11] = {
-    0.76f, 1.14f, 1.27f, 1.28f, 1.27f, 1.23f, 1.2f, 1.14f,
-    1.09f, 1.04f, 1.01f
-};
-
-float guno025B1[11] = {
-    0.01f, 0.03f, 0.06f, 0.11f, 0.16f, 0.22f, 0.29f, 0.37f,
-    0.45f, 0.53f, 0.61f
-};
-
-float guno025B5[11] = {
-    0.29f, 0.5f, 0.66f, 0.77f, 0.86f, 0.92f, 0.96f, 0.99f,
-    1.0f, 1.0f, 1.0f
-};
-
-float utma006F1[29] = {
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f, -0.04f, -0.14f, -0.27f, -0.42f, -0.56f,
-    -0.66f, -0.69f, -0.7f, -0.69f, -0.69f, -0.66f, -0.62f, -0.55f,
-    -0.44f, -0.3f, -0.11f, 0.13f, 0.43f
-};
-
-float utma006F5[28] = {
-    0.39f, 0.73f, 1.0f, 1.18f, 1.24f, 1.19f, 1.06f, 0.9f,
-    0.77f, 0.72f, 0.73f, 0.76f, 0.79f, 0.8f, 0.8f, 0.8f,
-    0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f,
-    0.8f, 0.8f, 0.8f, 0.8f
-};
-
-float utma006B1[29] = {
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-    0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -0.04f, -0.16f, -0.3f,
-    -0.45f, -0.56f, -0.6f, -0.61f, -0.6f, -0.59f, -0.55f, -0.5f,
-    -0.4f, -0.27f, -0.09f, 0.14f, 0.44f
-};
-
-float utma006B5[28] = {
-    0.37f, 0.68f, 0.92f, 1.07f, 1.12f, 1.09f, 1.0f, 0.9f,
-    0.78f, 0.7f, 0.66f, 0.67f, 0.7f, 0.73f, 0.76f, 0.79f,
-    0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f,
-    0.8f, 0.8f, 0.8f, 0.8f
-};
-
-float utma007B1[5] = {
-    0.03f, 0.08f, 0.16f, 0.28f, 0.44f
-};
-
-float utma007B5[9] = {
-    0.46f, 0.76f, 0.9f, 0.94f, 0.93f, 0.91f, 0.87f, 0.84f,
-    0.81f
-};
-
-float utre002B1[5] = {
-    -0.01f, -0.01f, 0.05f, 0.2f, 0.45f
-};
-
-float utre002B5[5] = {
-    0.36f, 0.62f, 0.75f, 0.79f, 0.8f
-};
-
-float utre003B1[5] = {
-    -0.07f, -0.16f, -0.19f, -0.08f, 0.27f
-};
-
-float utre003B5[9] = {
-    0.52f, 0.82f, 0.94f, 0.96f, 0.95f, 0.92f, 0.88f, 0.84f,
-    0.81f
-};
-
-float utre005B1[5] = {
-    0.0f, 0.02f, 0.07f, 0.16f, 0.33f
-};
-
-float utre005B5[9] = {
-    0.34f, 0.57f, 0.71f, 0.78f, 0.8f, 0.8f, 0.8f, 0.8f,
-    0.8f
-};
-
-float utro001B1[11] = {
-    0.0f, 0.02f, 0.04f, 0.08f, 0.13f, 0.19f, 0.27f, 0.37f,
-    0.48f, 0.62f, 0.85f
-};
-
-float utro001B5[11] = {
-    0.23f, 0.38f, 0.52f, 0.66f, 0.77f, 0.86f, 0.92f, 0.96f,
-    0.98f, 0.99f, 1.0f
-};
-
-float utro002F1[11] = {
-    0.0f, 0.01f, 0.02f, 0.05f, 0.08f, 0.12f, 0.18f, 0.26f,
-    0.35f, 0.46f, 0.66f
-};
-
-float utro002F5[11] = {
-    0.16f, 0.3f, 0.44f, 0.57f, 0.69f, 0.78f, 0.85f, 0.9f,
-    0.95f, 0.98f, 0.99f
-};
-
-float utro002B1[11] = {
-    0.0f, 0.02f, 0.04f, 0.08f, 0.13f, 0.19f, 0.27f, 0.37f,
-    0.48f, 0.62f, 0.85f
-};
-
-float utro002B5[11] = {
-    0.23f, 0.38f, 0.52f, 0.66f, 0.77f, 0.86f, 0.92f, 0.96f,
-    0.98f, 0.99f, 1.0f
-};
-
-float utso006B1[5] = {
-    0.0f, 0.01f, 0.06f, 0.16f, 0.33f
-};
-
-float utso006B5[9] = {
-    0.34f, 0.58f, 0.73f, 0.8f, 0.83f, 0.82f, 0.82f, 0.81f,
-    0.81f
-};
-
-float boss001B1[11] = {
-    0.01f, 0.02f, 0.05f, 0.09f, 0.14f, 0.2f, 0.26f, 0.33f,
-    0.4f, 0.48f, 0.56f
-};
-
-float boss001B5[11] = {
-    0.27f, 0.48f, 0.64f, 0.76f, 0.84f, 0.9f, 0.94f, 0.97f,
-    0.99f, 1.0f, 1.0f
-};
-
-float boss004F1[9] = {
-    -0.02f, -0.06f, -0.09f, -0.09f, -0.07f, 0.0f, 0.15f, 0.37f,
-    0.66f
-};
-
-float boss004F5[14] = {
-    0.24f, 0.42f, 0.55f, 0.66f, 0.74f, 0.81f, 0.87f, 0.91f,
-    0.94f, 0.97f, 0.98f, 0.99f, 1.0f, 1.0f
-};
-
-float boss004B1[11] = {
-    0.0f, -0.01f, -0.02f, -0.03f, -0.02f, 0.01f, 0.06f, 0.15f,
-    0.28f, 0.46f, 0.7f
-};
-
-float boss004B5[14] = {
-    0.28f, 0.48f, 0.61f, 0.7f, 0.79f, 0.85f, 0.9f, 0.94f,
-    0.96f, 0.98f, 0.99f, 1.0f, 1.0f, 1.0f
-};
-
-float boss007B1[11] = {
-    -0.02f, -0.06f, -0.12f, -0.17f, -0.21f, -0.23f, -0.2f, -0.11f,
-    0.07f, 0.31f, 0.63f
-};
-
-float boss007B5[11] = {
-    0.35f, 0.61f, 0.8f, 0.92f, 0.98f, 1.0f, 1.0f, 1.0f,
-    1.0f, 1.0f, 1.0f
-};
-
-float boss012F1[24] = {
-    -0.17f, -0.31f, -0.44f, -0.55f, -0.64f, -0.72f, -0.79f, -0.85f,
-    -0.89f, -0.92f, -0.94f, -0.95f, -0.96f, -0.95f, -0.94f, -0.9f,
-    -0.85f, -0.77f, -0.64f, -0.48f, -0.27f, -0.02f, 0.28f, 0.62f
-};
-
-float boss012F5[29] = {
-    0.23f, 0.37f, 0.49f, 0.59f, 0.67f, 0.74f, 0.79f, 0.83f,
-    0.88f, 0.9f, 0.93f, 0.95f, 0.96f, 0.97f, 0.98f, 0.99f,
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f,
-    1.0f, 1.0f, 1.0f, 1.0f, 1.0f
-};
-
-float boss012B1[24] = {
-    -0.01f, -0.02f, -0.05f, -0.08f, -0.11f, -0.15f, -0.2f, -0.24f,
-    -0.28f, -0.31f, -0.35f, -0.37f, -0.39f, -0.39f, -0.39f, -0.37f,
-    -0.33f, -0.28f, -0.2f, -0.09f, 0.04f, 0.19f, 0.39f, 0.65f
-};
-
-float boss012B5[39] = {
-    0.38f, 0.71f, 1.0f, 1.26f, 1.47f, 1.65f, 1.81f, 1.95f,
-    2.07f, 2.18f, 2.27f, 2.33f, 2.38f, 2.41f, 2.42f, 2.42f,
-    2.42f, 2.41f, 2.4f, 2.37f, 2.34f, 2.31f, 2.27f, 2.22f,
-    2.15f, 2.08f, 1.99f, 1.9f, 1.8f, 1.7f, 1.6f, 1.5f,
-    1.4f, 1.31f, 1.22f, 1.15f, 1.09f, 1.04f, 1.01f
-};
-
-float boss013B1[11] = {
-    0.02f, -0.03f, -0.1f, -0.17f, -0.23f, -0.25f, -0.21f, -0.1f,
-    0.08f, 0.32f, 0.63f
-};
-
-float boss013B5[11] = {
-    0.37f, 0.68f, 0.93f, 1.1f, 1.2f, 1.25f, 1.23f, 1.2f,
-    1.14f, 1.09f, 1.05f
-};
-
-float boss014F1[11] = {
-    -0.01f, -0.04f, -0.07f, -0.1f, -0.12f, -0.11f, -0.06f, 0.03f,
-    0.17f, 0.37f, 0.64f
-};
-
-float boss014F5[11] = {
-    0.44f, 0.93f, 1.39f, 1.75f, 1.94f, 2.0f, 2.0f, 1.75f,
-    1.38f, 1.15f, 1.03f
-};
-
-float boss014B1[11] = {
-    -0.01f, -0.05f, -0.1f, -0.15f, -0.2f, -0.24f, -0.25f, -0.18f,
-    0.0f, 0.27f, 0.61f
-};
-
-float boss014B5[11] = {
-    0.43f, 0.9f, 1.34f, 1.7f, 1.94f, 2.0f, 1.89f, 1.69f,
-    1.46f, 1.23f, 1.06f
-};
-
-float boss016F1[25] = {
-    -0.01f, -0.02f, -0.05f, -0.08f, -0.12f, -0.16f, -0.21f, -0.25f,
-    -0.3f, -0.34f, -0.38f, -0.41f, -0.43f, -0.45f, -0.46f, -0.46f,
-    -0.45f, -0.43f, -0.39f, -0.32f, -0.22f, -0.08f, 0.1f, 0.34f,
-    0.64f
-};
-
-float boss016F5[26] = {
-    0.37f, 0.67f, 0.92f, 1.1f, 1.22f, 1.28f, 1.3f, 1.31f,
-    1.3f, 1.27f, 1.24f, 1.19f, 1.15f, 1.1f, 1.06f, 1.02f,
-    1.0f, 0.99f, 0.98f, 0.98f, 0.98f, 0.98f, 0.99f, 0.99f,
-    1.0f, 1.0f
-};
-
-float boss016B1[24] = {
-    0.0f, -0.01f, -0.02f, -0.04f, -0.05f, -0.07f, -0.09f, -0.11f,
-    -0.13f, -0.15f, -0.17f, -0.18f, -0.19f, -0.2f, -0.2f, -0.2f,
-    -0.21f, -0.2f, -0.16f, -0.1f, -0.0f, 0.15f, 0.36f, 0.64f
-};
-
-float boss016B5[27] = {
-    0.39f, 0.76f, 1.08f, 1.34f, 1.5f, 1.56f, 1.56f, 1.53f,
-    1.49f, 1.44f, 1.38f, 1.32f, 1.26f, 1.19f, 1.13f, 1.08f,
-    1.03f, 1.0f, 0.98f, 0.97f, 0.96f, 0.97f, 0.97f, 0.98f,
-    0.99f, 1.0f, 1.0f
-};
-
-float boss017F1[24] = {
-    -0.16f, -0.31f, -0.45f, -0.57f, -0.68f, -0.77f, -0.85f, -0.91f,
-    -0.95f, -0.98f, -0.99f, -0.99f, -0.96f, -0.92f, -0.87f, -0.8f,
-    -0.72f, -0.62f, -0.5f, -0.35f, -0.17f, 0.04f, 0.3f, 0.63f
-};
-
-float boss017F5[24] = {
-    0.33f, 0.6f, 0.81f, 0.95f, 1.04f, 1.1f, 1.13f, 1.15f,
-    1.16f, 1.16f, 1.16f, 1.16f, 1.15f, 1.14f, 1.12f, 1.1f,
-    1.09f, 1.07f, 1.06f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f
-};
-
-float boss017B1[24] = {
-    -0.01f, -0.04f, -0.08f, -0.13f, -0.19f, -0.26f, -0.33f, -0.4f,
-    -0.46f, -0.52f, -0.58f, -0.62f, -0.64f, -0.65f, -0.64f, -0.61f,
-    -0.55f, -0.47f, -0.37f, -0.23f, -0.08f, 0.1f, 0.33f, 0.63f
-};
-
-float boss017B5[24] = {
-    0.31f, 0.56f, 0.76f, 0.91f, 1.02f, 1.11f, 1.17f, 1.23f,
-    1.26f, 1.28f, 1.3f, 1.3f, 1.29f, 1.28f, 1.26f, 1.23f,
-    1.2f, 1.17f, 1.13f, 1.1f, 1.07f, 1.04f, 1.02f, 1.01f
-};
-
-float boss019F1[54] = {
-    0.01f, 0.03f, 0.07f, 0.12f, 0.17f, 0.22f, 0.26f, 0.3f,
-    0.33f, 0.34f, 0.32f, 0.29f, 0.23f, 0.13f, 0.0f, -0.21f,
-    -0.53f, -0.93f, -1.39f, -1.87f, -2.37f, -2.84f, -3.28f, -3.64f,
-    -3.91f, -4.12f, -4.3f, -4.45f, -4.58f, -4.67f, -4.74f, -4.78f,
-    -4.79f, -4.76f, -4.71f, -4.62f, -4.5f, -4.34f, -4.14f, -3.91f,
-    -3.65f, -3.38f, -3.08f, -2.77f, -2.45f, -2.11f, -1.77f, -1.42f,
-    -1.07f, -0.72f, -0.37f, -0.03f, 0.32f, 0.65f
-};
-
-float boss019F5[29] = {
-    0.23f, 0.44f, 0.66f, 0.86f, 1.0f, 1.1f, 1.18f, 1.24f,
-    1.3f, 1.34f, 1.36f, 1.38f, 1.39f, 1.39f, 1.38f, 1.36f,
-    1.34f, 1.32f, 1.29f, 1.25f, 1.22f, 1.18f, 1.15f, 1.12f,
-    1.08f, 1.06f, 1.03f, 1.02f, 1.0f
-};
-
-float boss019B1[19] = {
-    -0.01f, -0.05f, -0.11f, -0.17f, -0.25f, -0.32f, -0.4f, -0.46f,
-    -0.5f, -0.52f, -0.51f, -0.45f, -0.35f, -0.22f, -0.06f, 0.13f,
-    0.33f, 0.55f, 0.78f
-};
-
-float boss019B5[19] = {
-    0.38f, 0.74f, 1.07f, 1.32f, 1.48f, 1.55f, 1.59f, 1.6f,
-    1.59f, 1.56f, 1.51f, 1.45f, 1.37f, 1.3f, 1.23f, 1.16f,
-    1.09f, 1.04f, 1.01f
-};
-
-float boss020F1[5] = {
-    0.0f, 0.02f, 0.07f, 0.14f, 0.25f
-};
-
-float boss020F5[9] = {
-    0.23f, 0.47f, 0.66f, 0.75f, 0.77f, 0.79f, 0.8f, 0.8f,
-    0.8f
-};
-
-float boss020B1[5] = {
-    0.0f, 0.01f, 0.03f, 0.09f, 0.2f
-};
-
-float boss020B5[9] = {
-    0.17f, 0.39f, 0.61f, 0.73f, 0.76f, 0.79f, 0.8f, 0.8f,
-    0.8f
-};
-
-float boss029F1[19] = {
-    0.01f, 0.01f, 0.01f, 0.02f, 0.02f, 0.03f, 0.03f, 0.04f,
-    0.04f, 0.03f, 0.01f, -0.01f, -0.02f, 0.0f, 0.06f, 0.22f,
-    0.46f, 0.67f, 0.77f
-};
-
-float boss029F5[29] = {
-    0.1f, 0.25f, 0.4f, 0.55f, 0.72f, 0.88f, 1.0f, 1.07f,
-    1.12f, 1.14f, 1.15f, 1.14f, 1.11f, 1.08f, 1.05f, 1.01f,
-    0.97f, 0.94f, 0.92f, 0.91f, 0.9f, 0.91f, 0.92f, 0.93f,
-    0.95f, 0.96f, 0.98f, 0.99f, 1.0f
-};
-
-float boss029B1[19] = {
-    -0.01f, -0.02f, -0.03f, -0.04f, -0.05f, -0.06f, -0.06f, -0.06f,
-    -0.04f, -0.01f, 0.02f, 0.07f, 0.14f, 0.21f, 0.31f, 0.43f,
-    0.57f, 0.73f, 0.89f
-};
-
-float boss029B5[29] = {
-    0.25f, 0.41f, 0.55f, 0.68f, 0.71f, 0.86f, 0.92f, 0.97f,
-    1.01f, 1.04f, 1.06f, 1.07f, 1.07f, 1.07f, 1.07f, 1.07f,
-    1.06f, 1.06f, 1.06f, 1.07f, 1.07f, 1.07f, 1.07f, 1.06f,
-    1.04f, 1.03f, 1.02f, 1.01f, 1.0f
-};
-
-UnitPosAdj adjTblPl[8] = {
-    { 1, chaosF1, chaosF5, chaosB1, chaosB5 },
-    { 2, kosmosF1, kosmosF5, kosmosB1, kosmosB5 },
-    { 3, shionF1, shionF5, shionB1, shionB5 },
-    { 5, ziggyF1, ziggyF5, ziggyB1, ziggyB5 },
-    { 6, momoF1, momoF5, momoB1, momoB5 },
-    { 7, jrF1, jrF5, jrB1, jrB5 },
-    { 10, virgilF1, virgilF5, virgilB1, virgilB5 },
-    { 0, 0, 0, 0, 0 }
-};
-
-UnitPosAdj adjTblEn[42] = {
-    { 17, vx01F1, vx01F5, vx01B1, vx01B5 },
-    { 18, vx02F1, vx02F5, vx02B1, vx02B5 },
-    { 19, vx03F1, vx03F5, vx03B1, vx03B5 },
-    { 22, vx06F1, vx06F5, vx06B1, vx06B5 },
-    { 26, ag04F1, ag04F5, ag04B1, ag04B5 },
-    { 67, fema005F1, fema005F5, fema005B1, fema005B5 },
-    { 34, guno001F1, guno001F5, guno001B1, guno001B5 },
-    { 50, guno001F1, guno001F5, guno001B1, guno001B5 },
-    { 59, guno001F1, guno001F5, guno001B1, guno001B5 },
-    { 37, 0, 0, guno004B1, guno004B5 },
-    { 38, 0, 0, guno005B1, guno005B5 },
-    { 39, 0, 0, guno006B1, guno006B5 },
-    { 43, 0, 0, guno010B1, guno010B5 },
-    { 46, guno013F1, guno013F5, guno013B1, guno013B5 },
-    { 48, 0, 0, guno015B1, guno015B5 },
-    { 50, guno017F1, guno017F5, guno017B1, guno017B5 },
-    { 51, guno018F1, guno018F5, guno018B1, guno018B5 },
-    { 58, 0, 0, guno025B1, guno025B5 },
-    { 82, utma006F1, utma006F5, utma006B1, utma006B5 },
-    { 83, 0, 0, utma007B1, utma007B5 },
-    { 92, 0, 0, utre002B1, utre002B5 },
-    { 93, 0, 0, utre003B1, utre003B5 },
-    { 95, 0, 0, utre005B1, utre005B5 },
-    { 97, 0, 0, utro001B1, utro001B5 },
-    { 98, utro002F1, utro002F5, utro002B1, utro002B5 },
-    { 104, 0, 0, utso006B1, utso006B5 },
-    { 151, 0, 0, boss001B1, boss001B5 },
-    { 154, boss004F1, boss004F5, boss004B1, boss004B5 },
-    { 159, boss004F1, boss004F5, boss004B1, boss004B5 },
-    { 160, boss004F1, boss004F5, boss004B1, boss004B5 },
-    { 161, boss004F1, boss004F5, boss004B1, boss004B5 },
-    { 185, boss004F1, boss004F5, boss004B1, boss004B5 },
-    { 157, 0, 0, boss007B1, boss007B5 },
-    { 162, boss012F1, boss012F5, boss012B1, boss012B5 },
-    { 163, 0, 0, boss013B1, boss013B5 },
-    { 164, boss014F1, boss014F5, boss014B1, boss014B5 },
-    { 166, boss016F1, boss016F5, boss016B1, boss016B5 },
-    { 167, boss017F1, boss017F5, boss017B1, boss017B5 },
-    { 169, boss019F1, boss019F5, boss019B1, boss019B5 },
-    { 170, boss020F1, boss020F5, boss020B1, boss020B5 },
-    { 179, boss029F1, boss029F5, boss029B1, boss029B5 },
-    { 0, 0, 0, 0, 0 }
-};
+float chaosF5[9] = {0.21f, 0.38f, 0.51f, 0.61f, 0.69f, 0.74f, 0.77f, 0.79f, 0.8f};
+
+float chaosB1[5] = {0.02f, 0.07f, 0.16f, 0.31f, 0.52f};
+
+float chaosB5[9] = {0.3f, 0.52f, 0.64f, 0.71f, 0.75f, 0.78f, 0.79f, 0.8f, 0.8f};
+
+float kosmosF1[5] = {0.0f, 0.03f, 0.09f, 0.21f, 0.44f};
+
+float kosmosF5[9] = {0.22f, 0.39f, 0.53f, 0.63f, 0.7f, 0.75f, 0.78f, 0.79f, 0.8f};
+
+float kosmosB1[5] = {0.01f, 0.06f, 0.16f, 0.34f, 0.57f};
+
+float kosmosB5[9] = {0.25f, 0.45f, 0.59f, 0.67f, 0.72f, 0.76f, 0.78f, 0.79f, 0.8f};
+
+float shionF1[5] = {0.01f, 0.03f, 0.07f, 0.14f, 0.26f};
+
+float shionF5[9] = {0.2f, 0.37f, 0.53f, 0.63f, 0.69f, 0.73f, 0.76f, 0.79f, 0.8f};
+
+float shionB1[5] = {0.03f, 0.1f, 0.2f, 0.32f, 0.45f};
+
+float shionB5[9] = {0.21f, 0.35f, 0.47f, 0.57f, 0.65f, 0.71f, 0.75f, 0.78f, 0.8f};
+
+float ziggyF1[5] = {0.01f, 0.03f, 0.08f, 0.15f, 0.26f};
+
+float ziggyF5[9] = {0.18f, 0.34f, 0.5f, 0.6f, 0.67f, 0.72f, 0.75f, 0.78f, 0.8f};
+
+float ziggyB1[5] = {0.01f, 0.04f, 0.09f, 0.18f, 0.3f};
+
+float ziggyB5[9] = {0.17f, 0.33f, 0.48f, 0.6f, 0.7f, 0.76f, 0.79f, 0.8f, 0.8f};
+
+float momoF1[5] = {0.02f, 0.07f, 0.17f, 0.33f, 0.5f};
+
+float momoF5[9] = {0.21f, 0.39f, 0.52f, 0.62f, 0.7f, 0.75f, 0.77f, 0.79f, 0.8f};
+
+float momoB1[5] = {0.04f, 0.13f, 0.26f, 0.41f, 0.58f};
+
+float momoB5[9] = {0.21f, 0.38f, 0.51f, 0.62f, 0.69f, 0.74f, 0.77f, 0.79f, 0.8f};
+
+float jrF1[5] = {0.01f, 0.06f, 0.13f, 0.24f, 0.56f};
+
+float jrF5[9] = {0.26f, 0.44f, 0.56f, 0.64f, 0.69f, 0.73f, 0.76f, 0.78f, 0.8f};
+
+float jrB1[5] = {0.04f, 0.14f, 0.28f, 0.45f, 0.63f};
+
+float jrB5[9] = {0.21f, 0.37f, 0.48f, 0.56f, 0.63f, 0.69f, 0.74f, 0.77f, 0.79f};
+
+float virgilF1[5] = {-0.08f, -0.05f, 0.08f, 0.27f, 0.52f};
+
+float virgilF5[10] = {0.34f, 0.59f, 0.75f, 0.85f, 0.89f, 0.91f, 0.89f, 0.85f, 0.82f, 0.82f};
+
+float virgilB1[5] = {-0.02f, -0.05f, 0.01f, 0.18f, 0.44f};
+
+float virgilB5[10] = {0.32f, 0.52f, 0.63f, 0.69f, 0.74f, 0.77f, 0.79f, 0.8f, 0.8f, 0.8f};
+
+float vx01F1[37] = {-0.01f, -0.02f, -0.05f, -0.09f, -0.13f, -0.18f, -0.23f, -0.28f, -0.34f, -0.39f,
+                    -0.44f, -0.49f, -0.54f, -0.58f, -0.61f, -0.64f, -0.66f, -0.67f, -0.68f, -0.69f,
+                    -0.69f, -0.69f, -0.69f, -0.69f, -0.69f, -0.68f, -0.66f, -0.64f, -0.6f,  -0.54f,
+                    -0.47f, -0.38f, -0.26f, -0.1f,  0.09f,  0.33f,  0.63f};
+
+float vx01F5[23] = {0.3f,  0.5f,  0.66f, 0.79f, 0.89f, 0.96f, 1.0f,  1.04f, 1.05f, 1.06f, 1.06f, 1.06f,
+                    1.06f, 1.05f, 1.05f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f,  1.0f,  1.0f,  1.0f};
+
+float vx01B1[27] = {0.0f,   -0.02f, -0.03f, -0.06f, -0.08f, -0.11f, -0.14f, -0.17f, -0.19f,
+                    -0.21f, -0.22f, -0.24f, -0.25f, -0.25f, -0.26f, -0.26f, -0.26f, -0.26f,
+                    -0.26f, -0.26f, -0.23f, -0.19f, -0.11f, -0.01f, 0.18f,  0.39f,  0.66f};
+
+float vx01B5[24] = {0.34f, 0.59f, 0.75f, 0.88f, 0.98f, 1.06f, 1.12f, 1.16f, 1.19f, 1.21f, 1.22f, 1.22f,
+                    1.22f, 1.22f, 1.21f, 1.19f, 1.17f, 1.14f, 1.11f, 1.08f, 1.06f, 1.03f, 1.02f, 1.0f};
+
+float vx02F1[13] = {0.01f, 0.01f, 0.03f, 0.04f, 0.07f, 0.1f, 0.14f, 0.19f, 0.26f, 0.33f, 0.43f, 0.55f, 0.73f};
+
+float vx02F5[32] = {0.17f, 0.5f,  0.79f, 1.03f, 1.24f, 1.4f,  1.54f, 1.64f, 1.71f, 1.76f, 1.79f,
+                    1.8f,  1.79f, 1.75f, 1.7f,  1.64f, 1.57f, 1.49f, 1.41f, 1.33f, 1.26f, 1.19f,
+                    1.12f, 1.06f, 0.99f, 0.93f, 0.88f, 0.84f, 0.81f, 0.79f, 0.78f, 0.79f};
+
+float vx02B1[13] = {-0.02f, -0.08f, -0.14f, -0.21f, -0.25f, -0.27f, -0.27f,
+                    -0.25f, -0.18f, -0.06f, 0.12f,  0.35f,  0.64f};
+
+float vx02B5[32] = {0.17f, 0.46f, 0.71f, 0.92f, 1.08f, 1.22f, 1.31f, 1.39f, 1.44f, 1.47f, 1.48f,
+                    1.49f, 1.49f, 1.49f, 1.47f, 1.44f, 1.41f, 1.37f, 1.32f, 1.27f, 1.22f, 1.17f,
+                    1.11f, 1.06f, 1.01f, 0.96f, 0.92f, 0.88f, 0.85f, 0.83f, 0.81f, 0.8f};
+
+float vx03F1[34] = {0.0f,   -0.02f, -0.05f, -0.1f,  -0.18f, -0.27f, -0.37f, -0.48f, -0.59f, -0.7f, -0.79f, -0.88f,
+                    -0.94f, -0.98f, -1.0f,  -1.0f,  -1.0f,  -1.0f,  -1.0f,  -1.0f,  -1.0f,  -1.0f, -0.97f, -0.94f,
+                    -0.9f,  -0.84f, -0.77f, -0.67f, -0.54f, -0.39f, -0.2f,  0.03f,  0.3f,   0.63f};
+
+float vx03F5[29] = {0.32f, 0.5f, 0.61f, 0.7f, 0.77f, 0.84f, 0.89f, 0.92f, 0.95f, 0.97f, 0.99f, 0.99f, 1.0f, 1.0f, 1.0f,
+                    1.0f,  1.0f, 1.0f,  1.0f, 1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f, 1.0f};
+
+float vx03B1[29] = {0.0f,   -0.02f, -0.05f, -0.1f,  -0.18f, -0.27f, -0.36f, -0.47f, -0.57f, -0.67f,
+                    -0.77f, -0.85f, -0.92f, -0.97f, -1.0f,  -1.01f, -1.0f,  -0.98f, -0.95f, -0.9f,
+                    -0.84f, -0.77f, -0.67f, -0.54f, -0.39f, -0.2f,  0.03f,  0.31f,  0.63f};
+
+float vx03B5[29] = {0.37f, 0.67f, 0.91f, 1.1f,  1.25f, 1.36f, 1.43f, 1.47f, 1.49f, 1.5f, 1.5f, 1.5f, 1.5f, 1.48f, 1.44f,
+                    1.37f, 1.29f, 1.21f, 1.13f, 1.06f, 1.02f, 1.0f,  1.0f,  1.0f,  1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+
+float vx06F1[29] = {-0.03f, -0.1f,  -0.2f,  -0.32f, -0.47f, -0.63f, -0.8f,  -0.97f, -1.14f, -1.3f,
+                    -1.42f, -1.48f, -1.5f,  -1.5f,  -1.5f,  -1.49f, -1.47f, -1.43f, -1.37f, -1.3f,
+                    -1.2f,  -1.07f, -0.92f, -0.74f, -0.54f, -0.3f,  -0.03f, 0.28f,  0.62f};
+
+float vx06F5[29] = {0.36f, 0.64f, 0.85f, 1.02f, 1.04f, 1.24f, 1.32f, 1.4f,  1.47f, 1.52f,
+                    1.56f, 1.58f, 1.59f, 1.6f,  1.6f,  1.59f, 1.57f, 1.54f, 1.5f,  1.45f,
+                    1.4f,  1.34f, 1.28f, 1.23f, 1.17f, 1.12f, 1.08f, 1.04f, 1.01f};
+
+float vx06B1[29] = {-0.01f, -0.05f, -0.11f, -0.18f, -0.26f, -0.35f, -0.44f, -0.52f, -0.59f, -0.65f,
+                    -0.69f, -0.72f, -0.74f, -0.75f, -0.75f, -0.75f, -0.75f, -0.75f, -0.74f, -0.73f,
+                    -0.7f,  -0.65f, -0.57f, -0.47f, -0.33f, -0.16f, 0.05f,  0.32f,  0.63f};
+
+float vx06B5[29] = {0.36f, 0.65f, 0.88f, 1.05f, 1.17f, 1.26f, 1.32f, 1.35f, 1.37f, 1.4f,
+                    1.42f, 1.43f, 1.45f, 1.46f, 1.47f, 1.48f, 1.49f, 1.5f,  1.5f,  1.5f,
+                    1.49f, 1.45f, 1.39f, 1.32f, 1.25f, 1.18f, 1.11f, 1.05f, 1.01f};
+
+float ag04F1[55] = {0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   -0.02f,
+                    -0.07f, -0.14f, -0.22f, -0.29f, -0.34f, -0.38f, -0.41f, -0.43f, -0.44f, -0.46f, -0.47f,
+                    -0.48f, -0.48f, -0.49f, -0.49f, -0.49f, -0.49f, -0.49f, -0.49f, -0.48f, -0.47f, -0.45f,
+                    -0.42f, -0.37f, -0.3f,  -0.24f, -0.16f, -0.09f, -0.04f, 0.0f,   0.02f,  0.03f,  0.03f,
+                    0.03f,  0.03f,  0.02f,  0.01f,  0.0f,   0.0f,   0.02f,  0.08f,  0.2f,   0.39f,  0.65f};
+
+float ag04F5[10] = {0.33f, 0.56f, 0.7f, 0.8f, 0.89f, 0.94f, 0.97f, 0.99f, 1.0f, 1.0f};
+
+float ag04B1[15] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.04f, 0.17f, 0.43f};
+
+float ag04B5[44] = {0.36f, 0.64f, 0.84f, 0.96f, 1.0f,  1.02f, 1.07f, 1.14f, 1.22f, 1.29f, 1.34f,
+                    1.38f, 1.41f, 1.43f, 1.44f, 1.46f, 1.47f, 1.47f, 1.48f, 1.49f, 1.49f, 1.49f,
+                    1.49f, 1.49f, 1.49f, 1.49f, 1.48f, 1.46f, 1.44f, 1.41f, 1.39f, 1.35f, 1.32f,
+                    1.28f, 1.25f, 1.21f, 1.17f, 1.14f, 1.11f, 1.08f, 1.05f, 1.03f, 1.01f, 1.0f};
+
+float fema005F1[34] = {-0.01f, -0.04f, -0.1f,  -0.17f, -0.26f, -0.36f, -0.47f, -0.59f, -0.72f, -0.85f, -0.97f, -1.1f,
+                       -1.22f, -1.33f, -1.43f, -1.52f, -1.6f,  -1.65f, -1.69f, -1.7f,  -1.7f,  -1.7f,  -1.7f,  -1.68f,
+                       -1.61f, -1.5f,  -1.36f, -1.17f, -0.95f, -0.7f,  -0.41f, -0.1f,  0.24f,  0.61f};
+
+float fema005F5[34] = {0.37f, 0.7f, 1.0f, 1.21f, 1.4f,  1.57f, 1.7f,  1.8f,  1.87f, 1.93f, 1.96f, 1.98f,
+                       2.0f,  2.0f, 2.0f, 2.0f,  2.0f,  1.97f, 1.94f, 1.9f,  1.86f, 1.8f,  1.73f, 1.65f,
+                       1.57f, 1.5f, 1.4f, 1.33f, 1.25f, 1.18f, 1.12f, 1.07f, 1.03f, 1.0f};
+
+float fema005B1[34] = {-0.01f, -0.04f, -0.1f,  -0.17f, -0.26f, -0.36f, -0.47f, -0.59f, -0.72f, -0.85f, -0.97f, -1.1f,
+                       -1.22f, -1.33f, -1.43f, -1.52f, -1.6f,  -1.65f, -1.69f, -1.7f,  -1.7f,  -1.7f,  -1.7f,  -1.68f,
+                       -1.61f, -1.5f,  -1.36f, -1.17f, -0.95f, -0.7f,  -0.41f, -0.1f,  0.24f,  0.61f};
+
+float fema005B5[34] = {0.37f, 0.7f,  0.98f, 1.2f, 1.4f,  1.55f, 1.66f, 1.74f, 1.79f, 1.8f, 1.8f,  1.79f,
+                       1.78f, 1.76f, 1.73f, 1.7f, 1.66f, 1.62f, 1.58f, 1.52f, 1.46f, 1.4f, 1.34f, 1.28f,
+                       1.23f, 1.18f, 1.14f, 1.1f, 1.08f, 1.05f, 1.03f, 1.02f, 1.01f, 1.0f};
+
+float guno001F1[11] = {-0.03f, -0.09f, -0.15f, -0.18f, -0.17f, -0.15f, -0.09f, 0.0f, 0.14f, 0.35f, 0.62f};
+
+float guno001F5[11] = {0.23f, 0.52f, 0.72f, 0.84f, 0.87f, 0.87f, 0.86f, 0.84f, 0.83f, 0.81f, 0.8f};
+
+float guno001B1[11] = {-0.02f, -0.06f, -0.12f, -0.16f, -0.18f, -0.18f, -0.17f, -0.11f, 0.01f, 0.23f, 0.57f};
+
+float guno001B5[11] = {0.24f, 0.6f, 0.85f, 1.0f, 1.08f, 1.1f, 1.08f, 1.02f, 0.95f, 0.88f, 0.82f};
+
+float guno004B1[5] = {-0.03f, -0.06f, -0.08f, 0.06f, 0.39f};
+
+float guno004B5[9] = {0.35f, 0.6f, 0.77f, 0.86f, 0.9f, 0.9f, 0.87f, 0.84f, 0.81f};
+
+float guno005B1[11] = {-0.01f, -0.04f, -0.08f, -0.11f, -0.12f, -0.12f, -0.1f, -0.04f, 0.07f, 0.27f, 0.57f};
+
+float guno005B5[11] = {0.41f, 0.66f, 0.8f, 0.88f, 0.94f, 0.98f, 1.01f, 1.02f, 1.02f, 1.01f, 1.0f};
+
+float guno006B1[11] = {-0.03f, -0.09f, -0.15f, -0.18f, -0.18f, -0.15f, -0.1f, -0.01f, 0.14f, 0.35f, 0.64f};
+
+float guno006B5[11] = {0.17f, 0.42f, 0.62f, 0.77f, 0.87f, 0.91f, 0.9f, 0.88f, 0.85f, 0.83f, 0.81f};
+
+float guno010B1[12] = {0.0f, 0.0f, -0.01f, -0.02f, -0.03f, -0.04f, -0.04f, -0.03f, -0.01f, 0.03f, 0.08f, 0.15f};
+
+float guno010B5[11] = {0.2f, 0.36f, 0.5f, 0.62f, 0.72f, 0.8f, 0.87f, 0.92f, 0.96f, 0.98f, 1.0f};
+
+float guno013F1[34] = {0.0f,   0.0f,   0.0f,   0.0f,  0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,  0.0f,
+                       0.0f,   0.0f,   0.0f,   0.0f,  0.0f,   0.0f,   0.0f,   0.0f,   -0.04f, -0.16f, -0.3f, -0.44f,
+                       -0.55f, -0.63f, -0.68f, -0.7f, -0.65f, -0.53f, -0.32f, -0.06f, 0.25f,  0.6f};
+
+float guno013F5[29] = {0.36f, 0.64f, 0.84f, 0.96f, 1.0f,  0.99f, 0.95f, 0.9f,  0.85f, 0.81f,
+                       0.8f,  0.8f,  0.82f, 0.85f, 0.88f, 0.92f, 0.95f, 0.97f, 0.99f, 1.0f,
+                       1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f};
+
+float guno013B1[34] = {0.0f,   0.0f,   0.0f,   0.0f,  0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,  0.0f,
+                       0.0f,   0.0f,   0.0f,   0.0f,  0.0f,   0.0f,   0.0f,   0.0f,   -0.04f, -0.16f, -0.3f, -0.44f,
+                       -0.55f, -0.63f, -0.68f, -0.7f, -0.65f, -0.53f, -0.32f, -0.06f, 0.25f,  0.6f};
+
+float guno013B5[29] = {0.36f, 0.64f, 0.84f, 0.96f, 1.0f,  0.99f, 0.95f, 0.9f,  0.85f, 0.81f,
+                       0.8f,  0.8f,  0.82f, 0.85f, 0.88f, 0.92f, 0.95f, 0.97f, 0.99f, 1.0f,
+                       1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f};
+
+float guno015B1[11] = {0.01f, 0.03f, 0.06f, 0.11f, 0.16f, 0.22f, 0.29f, 0.36f, 0.44f, 0.52f, 0.61f};
+
+float guno015B5[11] = {0.19f, 0.35f, 0.49f, 0.61f, 0.71f, 0.79f, 0.85f, 0.9f, 0.95f, 0.98f, 0.99f};
+
+float guno017F1[11] = {-0.03f, -0.09f, -0.15f, -0.18f, -0.17f, -0.15f, -0.09f, 0.0f, 0.14f, 0.35f, 0.62f};
+
+float guno017F5[11] = {0.23f, 0.52f, 0.72f, 0.84f, 0.87f, 0.87f, 0.86f, 0.84f, 0.83f, 0.81f, 0.8f};
+
+float guno017B1[11] = {-0.02f, -0.06f, -0.12f, -0.16f, -0.18f, -0.18f, -0.17f, -0.11f, 0.01f, 0.23f, 0.57f};
+
+float guno017B5[11] = {0.24f, 0.6f, 0.85f, 1.0f, 1.08f, 1.1f, 1.08f, 1.02f, 0.95f, 0.88f, 0.82f};
+
+float guno018F1[11] = {-0.02f, -0.06f, -0.12f, -0.18f, -0.22f, -0.24f, -0.24f, -0.21f, -0.13f, 0.03f, 0.31f};
+
+float guno018F5[11] = {0.76f, 1.2f, 1.41f, 1.45f, 1.43f, 1.38f, 1.31f, 1.23f, 1.14f, 1.07f, 1.02f};
+
+float guno018B1[11] = {-0.03f, -0.09f, -0.18f, -0.27f, -0.33f, -0.36f, -0.35f, -0.32f, -0.22f, -0.07f, 0.28f};
+
+float guno018B5[11] = {0.76f, 1.14f, 1.27f, 1.28f, 1.27f, 1.23f, 1.2f, 1.14f, 1.09f, 1.04f, 1.01f};
+
+float guno025B1[11] = {0.01f, 0.03f, 0.06f, 0.11f, 0.16f, 0.22f, 0.29f, 0.37f, 0.45f, 0.53f, 0.61f};
+
+float guno025B5[11] = {0.29f, 0.5f, 0.66f, 0.77f, 0.86f, 0.92f, 0.96f, 0.99f, 1.0f, 1.0f, 1.0f};
+
+float utma006F1[29] = {0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,  0.0f,
+                       0.0f,   -0.04f, -0.14f, -0.27f, -0.42f, -0.56f, -0.66f, -0.69f, -0.7f, -0.69f,
+                       -0.69f, -0.66f, -0.62f, -0.55f, -0.44f, -0.3f,  -0.11f, 0.13f,  0.43f};
+
+float utma006F5[28] = {0.39f, 0.73f, 1.0f, 1.18f, 1.24f, 1.19f, 1.06f, 0.9f, 0.77f, 0.72f, 0.73f, 0.76f, 0.79f, 0.8f,
+                       0.8f,  0.8f,  0.8f, 0.8f,  0.8f,  0.8f,  0.8f,  0.8f, 0.8f,  0.8f,  0.8f,  0.8f,  0.8f,  0.8f};
+
+float utma006B1[29] = {0.0f,  0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,   0.0f,  0.0f,
+                       0.0f,  0.0f,   0.0f,   -0.04f, -0.16f, -0.3f,  -0.45f, -0.56f, -0.6f, -0.61f,
+                       -0.6f, -0.59f, -0.55f, -0.5f,  -0.4f,  -0.27f, -0.09f, 0.14f,  0.44f};
+
+float utma006B5[28] = {0.37f, 0.68f, 0.92f, 1.07f, 1.12f, 1.09f, 1.0f, 0.9f, 0.78f, 0.7f, 0.66f, 0.67f, 0.7f, 0.73f,
+                       0.76f, 0.79f, 0.8f,  0.8f,  0.8f,  0.8f,  0.8f, 0.8f, 0.8f,  0.8f, 0.8f,  0.8f,  0.8f, 0.8f};
+
+float utma007B1[5] = {0.03f, 0.08f, 0.16f, 0.28f, 0.44f};
+
+float utma007B5[9] = {0.46f, 0.76f, 0.9f, 0.94f, 0.93f, 0.91f, 0.87f, 0.84f, 0.81f};
+
+float utre002B1[5] = {-0.01f, -0.01f, 0.05f, 0.2f, 0.45f};
+
+float utre002B5[5] = {0.36f, 0.62f, 0.75f, 0.79f, 0.8f};
+
+float utre003B1[5] = {-0.07f, -0.16f, -0.19f, -0.08f, 0.27f};
+
+float utre003B5[9] = {0.52f, 0.82f, 0.94f, 0.96f, 0.95f, 0.92f, 0.88f, 0.84f, 0.81f};
+
+float utre005B1[5] = {0.0f, 0.02f, 0.07f, 0.16f, 0.33f};
+
+float utre005B5[9] = {0.34f, 0.57f, 0.71f, 0.78f, 0.8f, 0.8f, 0.8f, 0.8f, 0.8f};
+
+float utro001B1[11] = {0.0f, 0.02f, 0.04f, 0.08f, 0.13f, 0.19f, 0.27f, 0.37f, 0.48f, 0.62f, 0.85f};
+
+float utro001B5[11] = {0.23f, 0.38f, 0.52f, 0.66f, 0.77f, 0.86f, 0.92f, 0.96f, 0.98f, 0.99f, 1.0f};
+
+float utro002F1[11] = {0.0f, 0.01f, 0.02f, 0.05f, 0.08f, 0.12f, 0.18f, 0.26f, 0.35f, 0.46f, 0.66f};
+
+float utro002F5[11] = {0.16f, 0.3f, 0.44f, 0.57f, 0.69f, 0.78f, 0.85f, 0.9f, 0.95f, 0.98f, 0.99f};
+
+float utro002B1[11] = {0.0f, 0.02f, 0.04f, 0.08f, 0.13f, 0.19f, 0.27f, 0.37f, 0.48f, 0.62f, 0.85f};
+
+float utro002B5[11] = {0.23f, 0.38f, 0.52f, 0.66f, 0.77f, 0.86f, 0.92f, 0.96f, 0.98f, 0.99f, 1.0f};
+
+float utso006B1[5] = {0.0f, 0.01f, 0.06f, 0.16f, 0.33f};
+
+float utso006B5[9] = {0.34f, 0.58f, 0.73f, 0.8f, 0.83f, 0.82f, 0.82f, 0.81f, 0.81f};
+
+float boss001B1[11] = {0.01f, 0.02f, 0.05f, 0.09f, 0.14f, 0.2f, 0.26f, 0.33f, 0.4f, 0.48f, 0.56f};
+
+float boss001B5[11] = {0.27f, 0.48f, 0.64f, 0.76f, 0.84f, 0.9f, 0.94f, 0.97f, 0.99f, 1.0f, 1.0f};
+
+float boss004F1[9] = {-0.02f, -0.06f, -0.09f, -0.09f, -0.07f, 0.0f, 0.15f, 0.37f, 0.66f};
+
+float boss004F5[14] = {0.24f, 0.42f, 0.55f, 0.66f, 0.74f, 0.81f, 0.87f, 0.91f, 0.94f, 0.97f, 0.98f, 0.99f, 1.0f, 1.0f};
+
+float boss004B1[11] = {0.0f, -0.01f, -0.02f, -0.03f, -0.02f, 0.01f, 0.06f, 0.15f, 0.28f, 0.46f, 0.7f};
+
+float boss004B5[14] = {0.28f, 0.48f, 0.61f, 0.7f, 0.79f, 0.85f, 0.9f, 0.94f, 0.96f, 0.98f, 0.99f, 1.0f, 1.0f, 1.0f};
+
+float boss007B1[11] = {-0.02f, -0.06f, -0.12f, -0.17f, -0.21f, -0.23f, -0.2f, -0.11f, 0.07f, 0.31f, 0.63f};
+
+float boss007B5[11] = {0.35f, 0.61f, 0.8f, 0.92f, 0.98f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+
+float boss012F1[24] = {-0.17f, -0.31f, -0.44f, -0.55f, -0.64f, -0.72f, -0.79f, -0.85f, -0.89f, -0.92f, -0.94f, -0.95f,
+                       -0.96f, -0.95f, -0.94f, -0.9f,  -0.85f, -0.77f, -0.64f, -0.48f, -0.27f, -0.02f, 0.28f,  0.62f};
+
+float boss012F5[29] = {0.23f, 0.37f, 0.49f, 0.59f, 0.67f, 0.74f, 0.79f, 0.83f, 0.88f, 0.9f,
+                       0.93f, 0.95f, 0.96f, 0.97f, 0.98f, 0.99f, 1.0f,  1.0f,  1.0f,  1.0f,
+                       1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f,  1.0f};
+
+float boss012B1[24] = {-0.01f, -0.02f, -0.05f, -0.08f, -0.11f, -0.15f, -0.2f, -0.24f, -0.28f, -0.31f, -0.35f, -0.37f,
+                       -0.39f, -0.39f, -0.39f, -0.37f, -0.33f, -0.28f, -0.2f, -0.09f, 0.04f,  0.19f,  0.39f,  0.65f};
+
+float boss012B5[39] = {0.38f, 0.71f, 1.0f,  1.26f, 1.47f, 1.65f, 1.81f, 1.95f, 2.07f, 2.18f, 2.27f, 2.33f, 2.38f,
+                       2.41f, 2.42f, 2.42f, 2.42f, 2.41f, 2.4f,  2.37f, 2.34f, 2.31f, 2.27f, 2.22f, 2.15f, 2.08f,
+                       1.99f, 1.9f,  1.8f,  1.7f,  1.6f,  1.5f,  1.4f,  1.31f, 1.22f, 1.15f, 1.09f, 1.04f, 1.01f};
+
+float boss013B1[11] = {0.02f, -0.03f, -0.1f, -0.17f, -0.23f, -0.25f, -0.21f, -0.1f, 0.08f, 0.32f, 0.63f};
+
+float boss013B5[11] = {0.37f, 0.68f, 0.93f, 1.1f, 1.2f, 1.25f, 1.23f, 1.2f, 1.14f, 1.09f, 1.05f};
+
+float boss014F1[11] = {-0.01f, -0.04f, -0.07f, -0.1f, -0.12f, -0.11f, -0.06f, 0.03f, 0.17f, 0.37f, 0.64f};
+
+float boss014F5[11] = {0.44f, 0.93f, 1.39f, 1.75f, 1.94f, 2.0f, 2.0f, 1.75f, 1.38f, 1.15f, 1.03f};
+
+float boss014B1[11] = {-0.01f, -0.05f, -0.1f, -0.15f, -0.2f, -0.24f, -0.25f, -0.18f, 0.0f, 0.27f, 0.61f};
+
+float boss014B5[11] = {0.43f, 0.9f, 1.34f, 1.7f, 1.94f, 2.0f, 1.89f, 1.69f, 1.46f, 1.23f, 1.06f};
+
+float boss016F1[25] = {-0.01f, -0.02f, -0.05f, -0.08f, -0.12f, -0.16f, -0.21f, -0.25f, -0.3f,
+                       -0.34f, -0.38f, -0.41f, -0.43f, -0.45f, -0.46f, -0.46f, -0.45f, -0.43f,
+                       -0.39f, -0.32f, -0.22f, -0.08f, 0.1f,   0.34f,  0.64f};
+
+float boss016F5[26] = {0.37f, 0.67f, 0.92f, 1.1f, 1.22f, 1.28f, 1.3f,  1.31f, 1.3f,  1.27f, 1.24f, 1.19f, 1.15f,
+                       1.1f,  1.06f, 1.02f, 1.0f, 0.99f, 0.98f, 0.98f, 0.98f, 0.98f, 0.99f, 0.99f, 1.0f,  1.0f};
+
+float boss016B1[24] = {0.0f,   -0.01f, -0.02f, -0.04f, -0.05f, -0.07f, -0.09f, -0.11f, -0.13f, -0.15f, -0.17f, -0.18f,
+                       -0.19f, -0.2f,  -0.2f,  -0.2f,  -0.21f, -0.2f,  -0.16f, -0.1f,  -0.0f,  0.15f,  0.36f,  0.64f};
+
+float boss016B5[27] = {0.39f, 0.76f, 1.08f, 1.34f, 1.5f,  1.56f, 1.56f, 1.53f, 1.49f, 1.44f, 1.38f, 1.32f, 1.26f, 1.19f,
+                       1.13f, 1.08f, 1.03f, 1.0f,  0.98f, 0.97f, 0.96f, 0.97f, 0.97f, 0.98f, 0.99f, 1.0f,  1.0f};
+
+float boss017F1[24] = {-0.16f, -0.31f, -0.45f, -0.57f, -0.68f, -0.77f, -0.85f, -0.91f, -0.95f, -0.98f, -0.99f, -0.99f,
+                       -0.96f, -0.92f, -0.87f, -0.8f,  -0.72f, -0.62f, -0.5f,  -0.35f, -0.17f, 0.04f,  0.3f,   0.63f};
+
+float boss017F5[24] = {0.33f, 0.6f,  0.81f, 0.95f, 1.04f, 1.1f,  1.13f, 1.15f, 1.16f, 1.16f, 1.16f, 1.16f,
+                       1.15f, 1.14f, 1.12f, 1.1f,  1.09f, 1.07f, 1.06f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f};
+
+float boss017B1[24] = {-0.01f, -0.04f, -0.08f, -0.13f, -0.19f, -0.26f, -0.33f, -0.4f,  -0.46f, -0.52f, -0.58f, -0.62f,
+                       -0.64f, -0.65f, -0.64f, -0.61f, -0.55f, -0.47f, -0.37f, -0.23f, -0.08f, 0.1f,   0.33f,  0.63f};
+
+float boss017B5[24] = {0.31f, 0.56f, 0.76f, 0.91f, 1.02f, 1.11f, 1.17f, 1.23f, 1.26f, 1.28f, 1.3f,  1.3f,
+                       1.29f, 1.28f, 1.26f, 1.23f, 1.2f,  1.17f, 1.13f, 1.1f,  1.07f, 1.04f, 1.02f, 1.01f};
+
+float boss019F1[54] = {0.01f,  0.03f,  0.07f,  0.12f,  0.17f,  0.22f,  0.26f,  0.3f,   0.33f,  0.34f,  0.32f,
+                       0.29f,  0.23f,  0.13f,  0.0f,   -0.21f, -0.53f, -0.93f, -1.39f, -1.87f, -2.37f, -2.84f,
+                       -3.28f, -3.64f, -3.91f, -4.12f, -4.3f,  -4.45f, -4.58f, -4.67f, -4.74f, -4.78f, -4.79f,
+                       -4.76f, -4.71f, -4.62f, -4.5f,  -4.34f, -4.14f, -3.91f, -3.65f, -3.38f, -3.08f, -2.77f,
+                       -2.45f, -2.11f, -1.77f, -1.42f, -1.07f, -0.72f, -0.37f, -0.03f, 0.32f,  0.65f};
+
+float boss019F5[29] = {0.23f, 0.44f, 0.66f, 0.86f, 1.0f,  1.1f,  1.18f, 1.24f, 1.3f,  1.34f,
+                       1.36f, 1.38f, 1.39f, 1.39f, 1.38f, 1.36f, 1.34f, 1.32f, 1.29f, 1.25f,
+                       1.22f, 1.18f, 1.15f, 1.12f, 1.08f, 1.06f, 1.03f, 1.02f, 1.0f};
+
+float boss019B1[19] = {-0.01f, -0.05f, -0.11f, -0.17f, -0.25f, -0.32f, -0.4f, -0.46f, -0.5f, -0.52f,
+                       -0.51f, -0.45f, -0.35f, -0.22f, -0.06f, 0.13f,  0.33f, 0.55f,  0.78f};
+
+float boss019B5[19] = {0.38f, 0.74f, 1.07f, 1.32f, 1.48f, 1.55f, 1.59f, 1.6f,  1.59f, 1.56f,
+                       1.51f, 1.45f, 1.37f, 1.3f,  1.23f, 1.16f, 1.09f, 1.04f, 1.01f};
+
+float boss020F1[5] = {0.0f, 0.02f, 0.07f, 0.14f, 0.25f};
+
+float boss020F5[9] = {0.23f, 0.47f, 0.66f, 0.75f, 0.77f, 0.79f, 0.8f, 0.8f, 0.8f};
+
+float boss020B1[5] = {0.0f, 0.01f, 0.03f, 0.09f, 0.2f};
+
+float boss020B5[9] = {0.17f, 0.39f, 0.61f, 0.73f, 0.76f, 0.79f, 0.8f, 0.8f, 0.8f};
+
+float boss029F1[19] = {0.01f, 0.01f,  0.01f,  0.02f, 0.02f, 0.03f, 0.03f, 0.04f, 0.04f, 0.03f,
+                       0.01f, -0.01f, -0.02f, 0.0f,  0.06f, 0.22f, 0.46f, 0.67f, 0.77f};
+
+float boss029F5[29] = {0.1f,  0.25f, 0.4f,  0.55f, 0.72f, 0.88f, 1.0f,  1.07f, 1.12f, 1.14f,
+                       1.15f, 1.14f, 1.11f, 1.08f, 1.05f, 1.01f, 0.97f, 0.94f, 0.92f, 0.91f,
+                       0.9f,  0.91f, 0.92f, 0.93f, 0.95f, 0.96f, 0.98f, 0.99f, 1.0f};
+
+float boss029B1[19] = {-0.01f, -0.02f, -0.03f, -0.04f, -0.05f, -0.06f, -0.06f, -0.06f, -0.04f, -0.01f,
+                       0.02f,  0.07f,  0.14f,  0.21f,  0.31f,  0.43f,  0.57f,  0.73f,  0.89f};
+
+float boss029B5[29] = {0.25f, 0.41f, 0.55f, 0.68f, 0.71f, 0.86f, 0.92f, 0.97f, 1.01f, 1.04f,
+                       1.06f, 1.07f, 1.07f, 1.07f, 1.07f, 1.07f, 1.06f, 1.06f, 1.06f, 1.07f,
+                       1.07f, 1.07f, 1.07f, 1.06f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f};
+
+UnitPosAdj adjTblPl[8] = {{1, chaosF1, chaosF5, chaosB1, chaosB5},      {2, kosmosF1, kosmosF5, kosmosB1, kosmosB5},
+                          {3, shionF1, shionF5, shionB1, shionB5},      {5, ziggyF1, ziggyF5, ziggyB1, ziggyB5},
+                          {6, momoF1, momoF5, momoB1, momoB5},          {7, jrF1, jrF5, jrB1, jrB5},
+                          {10, virgilF1, virgilF5, virgilB1, virgilB5}, {0, 0, 0, 0, 0}};
+
+UnitPosAdj adjTblEn[42] = {{17, vx01F1, vx01F5, vx01B1, vx01B5},
+                           {18, vx02F1, vx02F5, vx02B1, vx02B5},
+                           {19, vx03F1, vx03F5, vx03B1, vx03B5},
+                           {22, vx06F1, vx06F5, vx06B1, vx06B5},
+                           {26, ag04F1, ag04F5, ag04B1, ag04B5},
+                           {67, fema005F1, fema005F5, fema005B1, fema005B5},
+                           {34, guno001F1, guno001F5, guno001B1, guno001B5},
+                           {50, guno001F1, guno001F5, guno001B1, guno001B5},
+                           {59, guno001F1, guno001F5, guno001B1, guno001B5},
+                           {37, 0, 0, guno004B1, guno004B5},
+                           {38, 0, 0, guno005B1, guno005B5},
+                           {39, 0, 0, guno006B1, guno006B5},
+                           {43, 0, 0, guno010B1, guno010B5},
+                           {46, guno013F1, guno013F5, guno013B1, guno013B5},
+                           {48, 0, 0, guno015B1, guno015B5},
+                           {50, guno017F1, guno017F5, guno017B1, guno017B5},
+                           {51, guno018F1, guno018F5, guno018B1, guno018B5},
+                           {58, 0, 0, guno025B1, guno025B5},
+                           {82, utma006F1, utma006F5, utma006B1, utma006B5},
+                           {83, 0, 0, utma007B1, utma007B5},
+                           {92, 0, 0, utre002B1, utre002B5},
+                           {93, 0, 0, utre003B1, utre003B5},
+                           {95, 0, 0, utre005B1, utre005B5},
+                           {97, 0, 0, utro001B1, utro001B5},
+                           {98, utro002F1, utro002F5, utro002B1, utro002B5},
+                           {104, 0, 0, utso006B1, utso006B5},
+                           {151, 0, 0, boss001B1, boss001B5},
+                           {154, boss004F1, boss004F5, boss004B1, boss004B5},
+                           {159, boss004F1, boss004F5, boss004B1, boss004B5},
+                           {160, boss004F1, boss004F5, boss004B1, boss004B5},
+                           {161, boss004F1, boss004F5, boss004B1, boss004B5},
+                           {185, boss004F1, boss004F5, boss004B1, boss004B5},
+                           {157, 0, 0, boss007B1, boss007B5},
+                           {162, boss012F1, boss012F5, boss012B1, boss012B5},
+                           {163, 0, 0, boss013B1, boss013B5},
+                           {164, boss014F1, boss014F5, boss014B1, boss014B5},
+                           {166, boss016F1, boss016F5, boss016B1, boss016B5},
+                           {167, boss017F1, boss017F5, boss017B1, boss017B5},
+                           {169, boss019F1, boss019F5, boss019B1, boss019B5},
+                           {170, boss020F1, boss020F5, boss020B1, boss020B5},
+                           {179, boss029F1, boss029F5, boss029B1, boss029B5},
+                           {0, 0, 0, 0, 0}};
 
 const char unitCmdCreateIDUAPOText[48] = "** Create (ID=%d) U=%X A=%X P=%X O=%X **\n";
 

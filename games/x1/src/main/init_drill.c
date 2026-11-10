@@ -14,12 +14,11 @@
 #include "main/xgl_sound.h"
 
 /* The scene record contains a byte offset to its array of 4x4 matrices. */
-#define DRILL_SCENE_MATRIX(index)                                           \
-    (((DrillMatrix *)((u8 *)GameLoopState.sceneRoot->block                  \
-        + GameLoopState.sceneRoot->block->matrixOffset))[index])
+#define DRILL_SCENE_MATRIX(index)                                                                                      \
+    (((DrillMatrix *)((u8 *)GameLoopState.sceneRoot->block + GameLoopState.sceneRoot->block->matrixOffset))[index])
 
 #define DRILL_ACTOR_COUNT 64
-#define DRILL_ACTOR_HIDDEN 0x8             /* Actor.flags: inactive, skipped by hit checks */
+#define DRILL_ACTOR_HIDDEN 0x8 /* Actor.flags: inactive, skipped by hit checks */
 #define DRILL_ENEMY_WORK_COUNT 16
 
 /* Map unit flag set on the U-kun ball containers when they are placed. */
@@ -29,12 +28,12 @@
 #define DRILL_CONTAINER_FIRST 0x7014
 #define DRILL_CONTAINER_COUNT 0x14
 #define DRILL_CONTAINER_COUNT_UNSIGNED 20U
-#define DRILL_CONTAINER_GROUP0_COUNT 4           /* 0x7014..0x7017, effect 1752 */
-#define DRILL_CONTAINER_GROUP1_FIRST 0x7018      /* 12 ids, effect 1753 */
+#define DRILL_CONTAINER_GROUP0_COUNT 4      /* 0x7014..0x7017, effect 1752 */
+#define DRILL_CONTAINER_GROUP1_FIRST 0x7018 /* 12 ids, effect 1753 */
 #define DRILL_CONTAINER_GROUP1_COUNT 12
-#define DRILL_CONTAINER_GROUP2_FIRST 0x7024      /* 4 ids, effect 1754 */
+#define DRILL_CONTAINER_GROUP2_FIRST 0x7024 /* 4 ids, effect 1754 */
 #define DRILL_CONTAINER_GROUP2_COUNT 4
-#define DRILL_RARE_CONTAINER_FIRST 0x701C        /* 4 containers that may hold a rare item */
+#define DRILL_RARE_CONTAINER_FIRST 0x701C /* 4 containers that may hold a rare item */
 #define DRILL_RARE_CONTAINER_COUNT 4
 #define DRILL_PLACE_TRIES 255
 
@@ -57,10 +56,7 @@ enum {
 #define DRILL_FLAG_TIME_OVER 0x80000000
 
 /* GameLoopState.flags while the drill minigame runs. */
-enum {
-    DRILL_GAME_RUNNING = 0x10000,
-    DRILL_GAME_ENDED = 0x80000
-};
+enum { DRILL_GAME_RUNNING = 0x10000, DRILL_GAME_ENDED = 0x80000 };
 
 /* Drill.phase */
 enum {
@@ -74,10 +70,7 @@ enum {
 };
 
 /* DrillSave.command */
-enum {
-    DRILL_COMMAND_END = 1,
-    DRILL_COMMAND_STOP = 2
-};
+enum { DRILL_COMMAND_END = 1, DRILL_COMMAND_STOP = 2 };
 
 /* Sound effects, started when the matching phase begins. */
 enum {
@@ -96,9 +89,9 @@ enum {
 #define DRILL_X_LIMIT 4.3f
 
 #define DRILL_FRAMES_PER_SECOND 30.0f
-#define DRILL_TIME_DISPLAY_LIMIT 1000       /* the timer shows at most 999 */
+#define DRILL_TIME_DISPLAY_LIMIT 1000 /* the timer shows at most 999 */
 #define DRILL_TEXT_OT 0xFFF0
-#define DRILL_STOP_MIN_FRAMES 60            /* the stop command is refused below this much time left */
+#define DRILL_STOP_MIN_FRAMES 60 /* the stop command is refused below this much time left */
 #define DRILL_CRASH_SPIN_FRAMES 16
 #define DRILL_CRASH_BOUNCES 9
 #define DRILL_CAMERA_PRESET_COUNT 3
@@ -396,7 +389,131 @@ int CreateContainer(int, int);
 extern void CallMethod(const char *method);
 int HitCheckMapUnitPosAt(DrillMapUnitHitProbe *probe, DrillMapUnit *unit);
 
-DrillContainerDef container[31] = { { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 628, .itemBase = 501, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 628, .itemBase = 503, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 628, .itemBase = 505, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 628, .itemBase = 507, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 509, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 511, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 513, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 515, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 2, .unmodeled_01 = { 0, 0, 0 }, .modelId = 648, .itemBase = 517, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 2, .unmodeled_01 = { 0, 0, 0 }, .modelId = 648, .itemBase = 519, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 2, .unmodeled_01 = { 0, 0, 0 }, .modelId = 648, .itemBase = 521, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 2, .unmodeled_01 = { 0, 0, 0 }, .modelId = 648, .itemBase = 523, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 525, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 527, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 529, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 602, .itemBase = 531, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f }, .model = { .hitMode = 1, .unmodeled_01 = { 0, 0, 0 }, .modelId = 614, .itemBase = 533, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f }, .model = { .hitMode = 1, .unmodeled_01 = { 0, 0, 0 }, .modelId = 614, .itemBase = 535, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f }, .model = { .hitMode = 1, .unmodeled_01 = { 0, 0, 0 }, .modelId = 642, .itemBase = 537, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f }, .model = { .hitMode = 1, .unmodeled_01 = { 0, 0, 0 }, .modelId = 642, .itemBase = 539, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 629, .itemBase = 1, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.0f, .y = 1.0f, .z = 1.0f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 632, .itemBase = 3, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.5f, .y = 1.0f, .z = 1.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 635, .itemBase = 5, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 601, .itemBase = 7, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.0f, .y = 1.0f, .z = 1.0f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 604, .itemBase = 9, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.15000000596046448f, .y = 1.5f, .z = 0.15000000596046448f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 601, .itemBase = 1, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 601, .itemBase = 3, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.40000000596046448f, .y = 1.5f, .z = 0.40000000596046448f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 601, .itemBase = 7, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 601, .itemBase = 8, .unmodeled_0c = 0 } }, { .type = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 604, .itemBase = 9, .unmodeled_0c = 0 } }, { .type = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .size = { .x =0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f }, .model = { .hitMode = 0, .unmodeled_01 = { 0, 0, 0 }, .modelId = 628, .itemBase = 10, .unmodeled_0c = 0 } } };
+DrillContainerDef container[31] = {
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 628, .itemBase = 501, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 628, .itemBase = 503, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 628, .itemBase = 505, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 628, .itemBase = 507, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 509, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 511, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 513, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 515, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 2, .unmodeled_01 = {0, 0, 0}, .modelId = 648, .itemBase = 517, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 2, .unmodeled_01 = {0, 0, 0}, .modelId = 648, .itemBase = 519, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 2, .unmodeled_01 = {0, 0, 0}, .modelId = 648, .itemBase = 521, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 2, .unmodeled_01 = {0, 0, 0}, .modelId = 648, .itemBase = 523, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 525, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 527, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 529, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 602, .itemBase = 531, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f},
+     .model = {.hitMode = 1, .unmodeled_01 = {0, 0, 0}, .modelId = 614, .itemBase = 533, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f},
+     .model = {.hitMode = 1, .unmodeled_01 = {0, 0, 0}, .modelId = 614, .itemBase = 535, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f},
+     .model = {.hitMode = 1, .unmodeled_01 = {0, 0, 0}, .modelId = 642, .itemBase = 537, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f},
+     .model = {.hitMode = 1, .unmodeled_01 = {0, 0, 0}, .modelId = 642, .itemBase = 539, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 629, .itemBase = 1, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.0f, .y = 1.0f, .z = 1.0f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 632, .itemBase = 3, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.5f, .y = 1.0f, .z = 1.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 635, .itemBase = 5, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.0f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 601, .itemBase = 7, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.0f, .y = 1.0f, .z = 1.0f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 604, .itemBase = 9, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.15000000596046448f, .y = 1.5f, .z = 0.15000000596046448f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 601, .itemBase = 1, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.25f, .y = 1.5f, .z = 0.25f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 601, .itemBase = 3, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.40000000596046448f, .y = 1.5f, .z = 0.40000000596046448f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 601, .itemBase = 7, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.5f, .y = 1.5f, .z = 0.5f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 601, .itemBase = 8, .unmodeled_0c = 0}},
+    {.type = 2,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 1.0f, .y = 1.5f, .z = 1.0f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 604, .itemBase = 9, .unmodeled_0c = 0}},
+    {.type = 1,
+     .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+     .size = {.x = 0.15000000596046448f, .y = 1.0f, .z = 0.15000000596046448f, .w = 0.0f},
+     .model = {.hitMode = 0, .unmodeled_01 = {0, 0, 0}, .modelId = 628, .itemBase = 10, .unmodeled_0c = 0}}};
 
 static int *pDrillFlag;
 
@@ -404,8 +521,7 @@ static int *pDrillFlag;
  * Initializes the drill: resets its phase and timers, rebuilds the containers when
  * requested, and creates its three effects.
  */
-void InitDrill(Drill *drill)
-{
+void InitDrill(Drill *drill) {
     DrillSave *save = &drill->save;
     SchedulerState *effect;
 
@@ -431,7 +547,7 @@ void InitDrill(Drill *drill)
     effect->position.x = -3.2f;
     effect->position.y = 6.67f;
     effect->position.z = DRILL_HOME_Z;
-    effect->display =0;
+    effect->display = 0;
 
     effect = sefCreateEffectCf(1661, 0, 0);
     if (effect == 0) {
@@ -441,11 +557,11 @@ void InitDrill(Drill *drill)
     effect->position.z = DRILL_HOME_Z;
     effect->position.x = -3.03f;
     effect->position.y = 6.23f;
-    effect->display =0;
+    effect->display = 0;
 
     effect = sefCreateEffectCf(1581, 0, 0);
     save->effect1 = effect;
-    effect->display =0;
+    effect->display = 0;
     DrillResetFlag(drill);
 }
 
@@ -453,26 +569,17 @@ void InitDrill(Drill *drill)
  * Places count containers. A container whose random id cannot be placed is retried
  * with one of the first four ids.
  */
-void SetContainer(int count)
-{
+void SetContainer(int count) {
     printf(setContainerFormat);
     DrillClearContainer();
     if (count > 0) {
         do {
             if (CreateContainer(-1, (xglSRand() % DRILL_CONTAINER_COUNT_UNSIGNED) + DRILL_CONTAINER_FIRST) == 0) {
                 switch (xglSRand() & 3) {
-                case 0:
-                    CreateContainer(-1, DRILL_CONTAINER_FIRST);
-                    break;
-                case 1:
-                    CreateContainer(-1, DRILL_CONTAINER_FIRST + 1);
-                    break;
-                case 2:
-                    CreateContainer(-1, DRILL_CONTAINER_FIRST + 2);
-                    break;
-                case 3:
-                    CreateContainer(-1, DRILL_CONTAINER_FIRST + 3);
-                    break;
+                case 0: CreateContainer(-1, DRILL_CONTAINER_FIRST); break;
+                case 1: CreateContainer(-1, DRILL_CONTAINER_FIRST + 1); break;
+                case 2: CreateContainer(-1, DRILL_CONTAINER_FIRST + 2); break;
+                case 3: CreateContainer(-1, DRILL_CONTAINER_FIRST + 3); break;
                 }
             }
         } while (--count != 0);
@@ -484,8 +591,7 @@ void SetContainer(int count)
  * rare roll succeeds and one is still unplaced, otherwise an item chosen by weight
  * from the container's item box. Returns the unit, or 0 when no position is found.
  */
-int CreateContainer(int identifier, int unit_id)
-{
+int CreateContainer(int identifier, int unit_id) {
     MapUnitRecordDrillView *unit;
     DrillItemBox *table;
     u16 roll;
@@ -543,8 +649,7 @@ int CreateContainer(int identifier, int unit_id)
 }
 
 /* Clears the update hook and serial of the container units and of the hidden units. */
-void DrillClearContainer(void)
-{
+void DrillClearContainer(void) {
     int i;
 
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
@@ -562,8 +667,7 @@ void DrillClearContainer(void)
 }
 
 /* Sets the container's type, model, size and update hook from its serial's table entry. */
-void SetContainerParam(MapUnitRecordDrillView *unit)
-{
+void SetContainerParam(MapUnitRecordDrillView *unit) {
     DrillContainerInfo *info = &unit->info;
     int index;
 
@@ -588,8 +692,7 @@ void SetContainerParam(MapUnitRecordDrillView *unit)
 }
 
 /* Creates a special item unit that holds value, and hides the container. */
-void SetContainerItem(MapUnitRecordDrillView *container, int value)
-{
+void SetContainerItem(MapUnitRecordDrillView *container, int value) {
     DrillItemUnit *item;
 
     item = Unit_CreateUwamono(-1, UWAMONO_ID_SPECIAL_FIRST);
@@ -609,8 +712,7 @@ void SetContainerItem(MapUnitRecordDrillView *container, int value)
  * stacking it on top of a unit when needed. Returns 1 when a free spot is found,
  * otherwise 0.
  */
-int CalcPosContainer(MapUnitRecordDrillView *unit)
-{
+int CalcPosContainer(MapUnitRecordDrillView *unit) {
     DrillContainerInfo *info = &unit->info;
     float radius;
     float distance;
@@ -644,7 +746,7 @@ int CalcPosContainer(MapUnitRecordDrillView *unit)
         distance = CheckDist2D(&unit->position, &MapUnit[hit].position);
         if (distance < MapUnit[hit].size[0] - radius) {
             unit->position.y = MapUnit[hit].position.y + MapUnit[hit].size[1];
-            hit =HitCheckContainerPosSize(&unit->position, unit->slot, radius);
+            hit = HitCheckContainerPosSize(&unit->position, unit->slot, radius);
             if (hit == -1) {
                 return 1;
             }
@@ -665,8 +767,7 @@ int CalcPosContainer(MapUnitRecordDrillView *unit)
  * Per-frame update of the drill: runs the handler of its current phase, draws the
  * timer, copies its position into the part matrices and handles the game's requests.
  */
-void MAP_updateUnitDrill(Drill *drill)
-{
+void MAP_updateUnitDrill(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillMatrix *matrix;
     DrillMatrix *part;
@@ -677,27 +778,13 @@ void MAP_updateUnitDrill(Drill *drill)
     int length;
 
     switch (drill->phase) {
-    case DRILL_PHASE_POWER_OFF:
-        DrillPowerOffFunc(drill);
-        break;
-    case DRILL_PHASE_STANDBY:
-        DrillStandbyFunc(drill);
-        break;
-    case DRILL_PHASE_Z_MOVE:
-        DrillZMoveFunc(drill);
-        break;
-    case DRILL_PHASE_Z_STOP:
-        DrillZStopFunc(drill);
-        break;
-    case DRILL_PHASE_X_MOVE:
-        DrillXMoveFunc(drill);
-        break;
-    case DRILL_PHASE_CRASH:
-        DrillCrashFunc(drill);
-        break;
-    case DRILL_PHASE_RETURN:
-        DrillReturnFunc(drill);
-        break;
+    case DRILL_PHASE_POWER_OFF: DrillPowerOffFunc(drill); break;
+    case DRILL_PHASE_STANDBY: DrillStandbyFunc(drill); break;
+    case DRILL_PHASE_Z_MOVE: DrillZMoveFunc(drill); break;
+    case DRILL_PHASE_Z_STOP: DrillZStopFunc(drill); break;
+    case DRILL_PHASE_X_MOVE: DrillXMoveFunc(drill); break;
+    case DRILL_PHASE_CRASH: DrillCrashFunc(drill); break;
+    case DRILL_PHASE_RETURN: DrillReturnFunc(drill); break;
     }
 
     /* Draws the timer while the drill is active: elapsed time when counting up, otherwise time left. */
@@ -724,9 +811,9 @@ void MAP_updateUnitDrill(Drill *drill)
 
                             drill->phase = DRILL_PHASE_RETURN;
                             effect = drill->effect3;
-                            effect->display =0;
+                            effect->display = 0;
                             effect = save->effect1;
-                            effect->display =0;
+                            effect->display = 0;
                         }
                     }
                     seconds = 0;
@@ -782,8 +869,7 @@ void MAP_updateUnitDrill(Drill *drill)
 }
 
 /* Parks the drill at its home position and resets the run state. A set hit flag starts a new run. */
-void DrillPowerOffFunc(Drill *drill)
-{
+void DrillPowerOffFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     Actor *actor = GameLoopState.playerActor;
     DrillCamera *camera;
@@ -817,17 +903,16 @@ void DrillPowerOffFunc(Drill *drill)
         save->flags &= ~DRILL_FLAG_TIME_OVER;
     }
     effect = drill->effect2;
-    effect->display =0;
+    effect->display = 0;
     effect = save->effect1;
-    effect->display =0;
+    effect->display = 0;
 }
 
 /*
  * Waits for input: the pad moves the camera and cycles its presets, square starts
  * the Z move and cross requests a stop when enough time is left.
  */
-void DrillStandbyFunc(Drill *drill)
-{
+void DrillStandbyFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillCamera *camera = xglStudioGetActiveCamera();
 
@@ -865,9 +950,10 @@ void DrillStandbyFunc(Drill *drill)
                 xglSoundEffectNormalID(DRILL_SE_Z_MOVE, 0);
                 return;
             }
-            if ((PadData.half_2a & PAD_CROSS) != 0
-                && ((save->flags & DRILL_FLAG_TIMER_SHOWN) == 0 || save->frameLimit - save->frameCount >= DRILL_STOP_MIN_FRAMES)
-                && save->command != DRILL_COMMAND_END) {
+            if ((PadData.half_2a & PAD_CROSS) != 0 &&
+                ((save->flags & DRILL_FLAG_TIMER_SHOWN) == 0 ||
+                 save->frameLimit - save->frameCount >= DRILL_STOP_MIN_FRAMES) &&
+                save->command != DRILL_COMMAND_END) {
                 save->command = DRILL_COMMAND_STOP;
                 CallMethod(drillStopMethodName);
             }
@@ -876,8 +962,7 @@ void DrillStandbyFunc(Drill *drill)
 }
 
 /* Moves the drill back along Z while square is held, up to the Z limit, then stops it. */
-void DrillZMoveFunc(Drill *drill)
-{
+void DrillZMoveFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     SchedulerState *effect;
 
@@ -902,20 +987,19 @@ void DrillZMoveFunc(Drill *drill)
 
     effect = drill->effect2;
     sefRewindEffectCf(effect);
-    effect->display =1;
+    effect->display = 1;
     effect->position.z = drill->position.z;
 
     effect = save->effect1;
     sefRewindEffectCf(effect);
-    effect->display =1;
+    effect->display = 1;
     effect->position.x = -4.0f;
     effect->position.y = 1.5f;
     effect->position.z = drill->position.z + 0.5f;
 }
 
 /* Lets the camera be adjusted while the drill is stopped on Z. Square starts the X move. */
-void DrillZStopFunc(Drill *drill)
-{
+void DrillZStopFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillCamera *camera;
     SchedulerState *effect;
@@ -943,17 +1027,16 @@ void DrillZStopFunc(Drill *drill)
     }
 
     effect = drill->effect2;
-    effect->display =0;
+    effect->display = 0;
     effect = save->effect1;
-    effect->display =0;
+    effect->display = 0;
 }
 
 /*
  * Moves the drill along X while square is held or it is left of -1.9. Otherwise,
  * and at the far X limit, it starts the crash.
  */
-void DrillXMoveFunc(Drill *drill)
-{
+void DrillXMoveFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillCamera *camera;
     SchedulerState *effect;
@@ -1008,13 +1091,13 @@ void DrillXMoveFunc(Drill *drill)
 
     effect = drill->effect3;
     sefRewindEffectCf(effect);
-    effect->display =1;
+    effect->display = 1;
     effect->position.x = drill->position.x;
     effect->position.z = drill->position.z;
 
     effect = save->effect1;
     sefRewindEffectCf(effect);
-    effect->display =1;
+    effect->display = 1;
     effect->position.x = drill->position.x;
     effect->position.y = 6.0f;
     effect->position.z = drill->position.z;
@@ -1024,16 +1107,15 @@ void DrillXMoveFunc(Drill *drill)
  * Spins the drill after a crash, then bounces it down until the bounce count is
  * reached. The camera is then restored and the drill returns.
  */
-void DrillCrashFunc(Drill *drill)
-{
+void DrillCrashFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     DrillCamera *camera;
     SchedulerState *effect;
 
     effect = drill->effect3;
-    effect->display =0;
+    effect->display = 0;
     effect = save->effect1;
-    effect->display =0;
+    effect->display = 0;
     camera = xglStudioGetActiveCamera();
     xglFontDebugPrintf(8, 16, drillCrashFormat, save->hitCount);
 
@@ -1076,8 +1158,7 @@ void DrillCrashFunc(Drill *drill)
  * Returns the drill to its home position: spins down after a crash, then rises,
  * slides back along X and returns along Z.
  */
-void DrillReturnFunc(Drill *drill)
-{
+void DrillReturnFunc(Drill *drill) {
     DrillSave *save = &drill->save;
     SchedulerState *effect;
     DrillCamera *camera;
@@ -1114,12 +1195,12 @@ void DrillReturnFunc(Drill *drill)
         }
         effect = drill->effect3;
         sefRewindEffectCf(effect);
-        effect->display =1;
+        effect->display = 1;
         effect->position.x = drill->position.x;
         effect->position.z = drill->position.z;
         effect = save->effect1;
         sefRewindEffectCf(effect);
-        effect->display =1;
+        effect->display = 1;
         effect->position.x = drill->position.x;
         effect->position.y = 6.0f;
         effect->position.z = drill->position.z;
@@ -1128,7 +1209,7 @@ void DrillReturnFunc(Drill *drill)
 
     drill->position.x = DRILL_HOME_X;
     effect = drill->effect3;
-    effect->display =0;
+    effect->display = 0;
     if (drill->position.z < DRILL_HOME_Z) {
         drill->position.z += save->zReturnSpeed;
         if (drill->position.z >= DRILL_HOME_Z) {
@@ -1138,7 +1219,7 @@ void DrillReturnFunc(Drill *drill)
         }
         effect = drill->effect2;
         sefRewindEffectCf(effect);
-        effect->display =1;
+        effect->display = 1;
         effect->position.z = drill->position.z;
         effect = save->effect1;
         effect->position.x = -4.0f;
@@ -1150,9 +1231,9 @@ void DrillReturnFunc(Drill *drill)
     drill->phase = DRILL_PHASE_STANDBY;
     drill->position.z = DRILL_HOME_Z;
     effect = drill->effect2;
-    effect->display =0;
+    effect->display = 0;
     effect = save->effect1;
-    effect->display =0;
+    effect->display = 0;
     save->returnCount++;
     if (save->returnLimit == -1) {
         xglSoundEffectStopID(DRILL_SE_Z_MOVE, 0);
@@ -1181,8 +1262,7 @@ void DrillReturnFunc(Drill *drill)
  * Clears the camera shake, applies the pad's pitch and yaw input within their limits,
  * and recalculates the camera position.
  */
-void DrillCameraControlFunc(Drill *drill, DrillCamera *camera)
-{
+void DrillCameraControlFunc(Drill *drill, DrillCamera *camera) {
     DrillSave *save;
     DrillCameraAngles *angles = &camera->angles;
 
@@ -1237,8 +1317,7 @@ void DrillCameraControlFunc(Drill *drill, DrillCamera *camera)
 }
 
 /* Computes the camera position from its yaw and pitch angles. */
-void DrillCalcCameraPos(DrillCamera *camera)
-{
+void DrillCalcCameraPos(DrillCamera *camera) {
     DrillCameraAngles *angles = &camera->angles;
     float radius;
 
@@ -1259,8 +1338,7 @@ void DrillCalcCameraPos(DrillCamera *camera)
 }
 
 /* Resets the camera angles to the preset selected by cameraPreset, then recalculates its position. */
-void DrillResetCameraPos(Drill *drill, DrillCamera *camera)
-{
+void DrillResetCameraPos(Drill *drill, DrillCamera *camera) {
     camera->state = 0;
     if (drill->save.cameraPreset == 0) {
         camera->angles.yaw = -0.20943953f;
@@ -1288,8 +1366,7 @@ void DrillResetCameraPos(Drill *drill, DrillCamera *camera)
  * Clears the placed rare-item bits and the item event flags, then removes the item
  * units whose drill reset value is in range.
  */
-void DrillResetFlag(Drill *drill)
-{
+void DrillResetFlag(Drill *drill) {
     DrillSave *save = &drill->save;
     int i;
 
@@ -1315,8 +1392,7 @@ void DrillResetFlag(Drill *drill)
  * Checks the drill's tip against the containers. A hit container is marked and gets
  * the effect of its group; when no container is hit, the enemies are checked.
  */
-void DrillHitCheck(Drill *drill)
-{
+void DrillHitCheck(Drill *drill) {
     DrillSave *save = &drill->save;
     Vector4 *position = &drill->position;
     int hit;
@@ -1343,8 +1419,7 @@ void DrillHitCheck(Drill *drill)
  * Returns the index of the first active container unit, other than slot and not yet
  * hit, that overlaps the sphere at position, or -1.
  */
-int HitCheckContainerPosSize(Vector4 *position, int slot, float radius)
-{
+int HitCheckContainerPosSize(Vector4 *position, int slot, float radius) {
     DrillMapUnitHitProbe probe;
     int i;
     DrillMapUnitInfo *container;
@@ -1379,8 +1454,7 @@ int HitCheckContainerPosSize(Vector4 *position, int slot, float radius)
  * Finds the first visible enemy below position that is within reach of it, hides it,
  * freezes it and calls its broken method. Returns its index, or -1.
  */
-int HitCheckEnemy(Vector4 *position, float radius)
-{
+int HitCheckEnemy(Vector4 *position, float radius) {
     DrillEnemyWork *work;
     int i;
 
@@ -1413,14 +1487,17 @@ int HitCheckEnemy(Vector4 *position, float radius)
     return -1;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char initDrillDebugFormat[32] = "InitDrill D1=%d D2=%d D3=%d\n";
 
 const char setContainerFormat[] = "SetContainer\n";
 
 /* JP: うーくんボールに%dのレアアイテムが入った\n
  * EN: Rare item %d was placed in the U-kun Ball.\n */
-const char rareItemPlacedFormat[48] = "\244\246\241\274\244\257\244\363\245\334\241\274\245\353\244\313%d\244\316\245\354\245\242\245\242\245\244\245\306\245\340\244\254\306\376\244\303\244\277\n";
+const char rareItemPlacedFormat[48] =
+    "\244\246\241\274\244\257\244\363\245\334\241\274\245\353\244\313%"
+    "d\244\316\245\354\245\242\245\242\245\244\245\306\245\340\244\254\306\376\244\303\244\277\n";
 
 /* Text: {effect 0}{style 3}Elapsed Time{proportional 1} */
 const char elapsedTimeText[24] = "\r\000\031\003Elapsed Time\025\002\004\001";

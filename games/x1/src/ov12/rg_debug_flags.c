@@ -12,10 +12,8 @@
 const char debugFlagsAssertFlagsNotNil[16] = "pFlags != NIL";
 const char debugFlagsSourcePath[24] = "../rg_debug_flags.euc.c";
 
-
 /* Disables the mode and sets the five flags to 1. */
-static void _InitRgDebugFlags(RgDebugFlags *flags)
-{
+static void _InitRgDebugFlags(RgDebugFlags *flags) {
     if (flags == 0) {
         assert_prog(debugFlagsAssertFlagsNotNil, debugFlagsSourcePath, 16);
     }
@@ -27,28 +25,24 @@ static void _InitRgDebugFlags(RgDebugFlags *flags)
     flags->flags[4] = 1;
 }
 
-static void _DestructRgDebugFlags(RgDebugFlags *flags)
-{
+static void _DestructRgDebugFlags(RgDebugFlags *flags) {
     if (flags == 0) {
         assert_prog(debugFlagsAssertFlagsNotNil, debugFlagsSourcePath, 27);
     }
 }
 
-static void _WrapperDestruct(void *pFlags)
-{
+static void _WrapperDestruct(void *pFlags) {
     _DestructRgDebugFlags(pFlags);
     RgHeapFree(InstanceOfRgHeap(), pFlags, debugFlagsSourcePath, 29);
 }
 
 /* Returns the debug flags singleton, creating it on first use. */
-RgDebugFlags *InstanceOfRgDebugFlags(void)
-{
+RgDebugFlags *InstanceOfRgDebugFlags(void) {
     RgDebugFlags *pFlags;
 
     pFlags = RgSingletonIDGet(RG_SINGLETON_DEBUG_FLAGS);
     if (pFlags == 0) {
-        pFlags = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgDebugFlags),
-                             debugFlagsSourcePath, 39);
+        pFlags = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgDebugFlags), debugFlagsSourcePath, 39);
         _InitRgDebugFlags(pFlags);
         RgSingletonIDEntry(RG_SINGLETON_DEBUG_FLAGS, pFlags, _WrapperDestruct);
     }

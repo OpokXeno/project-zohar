@@ -145,8 +145,7 @@ static void _time_disp(RgAnnounce *pAnn, int x, int y, unsigned int time);
 static void _damage_disp_title(RgAnnounce *pAnn, int x, int y);
 static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage);
 static void _paint_flush(RgAnnounce *pAnn);
-static void _paint_uvwh(RgAnnounce *pAnn, int index, int x, int y,
-                        const RgAnnounceUvRect *rect);
+static void _paint_uvwh(RgAnnounce *pAnn, int index, int x, int y, const RgAnnounceUvRect *rect);
 static void _paint_add(RgAnnounce *pAnn, int index, int x, int y);
 static void _paint_sub(RgAnnounce *pAnn, int index, int x, int y);
 
@@ -158,8 +157,7 @@ const char announceSourcePath[] = "../rg_announce.euc.c";
  * Loads the announcement textures from the add and sub common data, creates
  * the paint object and sets the default state. Asserts when a texture is missing.
  */
-static void _InitAnn(RgAnnounce *pAnn)
-{
+static void _InitAnn(RgAnnounce *pAnn) {
     RgBattleCommonDataEnv *common;
     RgBxx *addedCommon;
     RgBxx *subCommon;
@@ -384,16 +382,14 @@ static void _InitAnn(RgAnnounce *pAnn)
     pAnn->gameClearActive = 0;
 }
 
-static void _DestructAnn(RgAnnounce *pAnn)
-{
+static void _DestructAnn(RgAnnounce *pAnn) {
     if (pAnn == 0) {
         assert_prog(announceAssertAnnNotNil, announceSourcePath, 102);
     }
     DisposeXrgPaint2D_sub(pAnn->paint, announceSourcePath, 103);
 }
 
-RgAnnounce *CreateRgAnnounce(void)
-{
+RgAnnounce *CreateRgAnnounce(void) {
     RgAnnounce *pAnn;
 
     pAnn = RgHeapAlloc(InstanceOfRgHeap(), RG_ANNOUNCE_SIZE, announceSourcePath, 110);
@@ -401,8 +397,7 @@ RgAnnounce *CreateRgAnnounce(void)
     return pAnn;
 }
 
-void DisposeRgAnnounce(RgAnnounce *pAnn)
-{
+void DisposeRgAnnounce(RgAnnounce *pAnn) {
     if (pAnn == 0) {
         assert_prog(announceAssertAnnNotNil, announceSourcePath, 118);
     }
@@ -414,8 +409,7 @@ void DisposeRgAnnounce(RgAnnounce *pAnn)
  * Counts the timer down by deltaTime and clears the draw function when it runs
  * out. An infinite timer does not count.
  */
-void RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime)
-{
+void RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime) {
     if (pAnn == 0) {
         assert_prog(announceAssertAnnNotNil, announceSourcePath, 129);
     }
@@ -432,8 +426,7 @@ void RgAnnouncePassTime(RgAnnounce *pAnn, float deltaTime)
  * Draws the announcement: its draw function, then the stage-clear or game-clear
  * panel when one is active, and flushes the paint object.
  */
-void RgAnnounceDisp(RgAnnounce *pAnn)
-{
+void RgAnnounceDisp(RgAnnounce *pAnn) {
     unsigned int totalTime;
     float totalDamage;
     unsigned int i;
@@ -533,27 +526,21 @@ void RgAnnounceDisp(RgAnnounce *pAnn)
 }
 
 /* UV rectangles of the time title and the damage title, read by their draw functions. */
-const RgAnnounceUvRectHalves announceTimeTitleUvRect = {
-    0, 0x0000001800000200LL
-};
+const RgAnnounceUvRectHalves announceTimeTitleUvRect = {0, 0x0000001800000200LL};
 
-const RgAnnounceUvRectHalves announceDamageTitleUvRect = {
-    0x0000003800000000LL, 0x0000001200000200LL
-};
+const RgAnnounceUvRectHalves announceDamageTitleUvRect = {0x0000003800000000LL, 0x0000001200000200LL};
 
-static void _time_disp_title(RgAnnounce *pAnn, int x, int y)
-{
+static void _time_disp_title(RgAnnounce *pAnn, int x, int y) {
     RgAnnounceUvRectHalves rect;
 
     rect.uvSize = announceTimeTitleUvRect.uvSize;
     rect.uvOffset = announceTimeTitleUvRect.uvOffset;
     XrgPaint2DAlpha(pAnn->paint, XRG_PAINT2D_BLEND_ADD);
-    _paint_uvwh(pAnn, RG_ANNOUNCE_TEX_TITLE_BAR, x, y, (const RgAnnounceUvRect *) &rect);
+    _paint_uvwh(pAnn, RG_ANNOUNCE_TEX_TITLE_BAR, x, y, (const RgAnnounceUvRect *)&rect);
 }
 
 /* Draws a time in centiseconds as minutes, seconds and centiseconds at x, y, with its label. */
-static void _time_disp(RgAnnounce *pAnn, int x, int y, unsigned int time)
-{
+static void _time_disp(RgAnnounce *pAnn, int x, int y, unsigned int time) {
     XrgPaint2D *paint;
     RgFont *font;
     unsigned int minutes;
@@ -579,22 +566,20 @@ static void _time_disp(RgAnnounce *pAnn, int x, int y, unsigned int time)
     _paint_add(pAnn, RG_ANNOUNCE_TEX_TIME_LABEL, x, y - 8);
 }
 
-static void _damage_disp_title(RgAnnounce *pAnn, int x, int y)
-{
+static void _damage_disp_title(RgAnnounce *pAnn, int x, int y) {
     RgAnnounceUvRectHalves rect;
 
     rect.uvSize = announceDamageTitleUvRect.uvSize;
     rect.uvOffset = announceDamageTitleUvRect.uvOffset;
     XrgPaint2DAlpha(pAnn->paint, XRG_PAINT2D_BLEND_ADD);
-    _paint_uvwh(pAnn, RG_ANNOUNCE_TEX_TITLE_BAR, x, y, (const RgAnnounceUvRect *) &rect);
+    _paint_uvwh(pAnn, RG_ANNOUNCE_TEX_TITLE_BAR, x, y, (const RgAnnounceUvRect *)&rect);
 }
 
 /* Format of the damage value. */
 const char announceDamageFormat[] = "%d";
 
 /* Draws the damage, rounded down, at x, y, with its label. */
-static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage)
-{
+static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage) {
     XrgPaint2D *paint;
     RgFont *font;
     unsigned int damageValue;
@@ -602,7 +587,7 @@ static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage)
 
     paint = pAnn->paint;
     font = RgBattleCommonDataAnnounceFont(InstanceOfRgBattleCommonData());
-    damageValue = (unsigned int) floorf(damage);
+    damageValue = (unsigned int)floorf(damage);
     sprintf(damageText, announceDamageFormat, damageValue);
     RgFontStr(paint, font, damageText, x + 0x11F, y, 1);
     _paint_add(pAnn, RG_ANNOUNCE_TEX_DAMAGE_LABEL, x, y - 0x10);
@@ -683,8 +668,7 @@ static void _you_lose_you_win(RgAnnounce *pAnn) {
 }
 
 /* Draws texture at x, y with the given blend mode, if it is not null. */
-static void _paint(XrgPaint2D *paint, struct RgBxxPic *texture, int blend, int x, int y)
-{
+static void _paint(XrgPaint2D *paint, struct RgBxxPic *texture, int blend, int x, int y) {
     if (texture != 0) {
         XrgPaint2DUseTexture(paint, texture);
         XrgPaint2DAlpha(paint, blend);
@@ -693,9 +677,7 @@ static void _paint(XrgPaint2D *paint, struct RgBxxPic *texture, int blend, int x
 }
 
 /* Draws the texture at index at x, y, using the UV offset and size from rect. */
-static void _paint_uvwh(RgAnnounce *pAnn, int index, int x, int y,
-                        const RgAnnounceUvRect *rect)
-{
+static void _paint_uvwh(RgAnnounce *pAnn, int index, int x, int y, const RgAnnounceUvRect *rect) {
     XrgPaint2D *paint = pAnn->paint;
 
     XrgPaint2DUseTexture(paint, pAnn->textures[index]);
@@ -704,23 +686,19 @@ static void _paint_uvwh(RgAnnounce *pAnn, int index, int x, int y,
     XrgPaint2DDrawXYWH(paint, 0, x, y, rect->w, rect->h);
 }
 
-static void _paint_lin(RgAnnounce *pAnn, int index, int x, int y)
-{
+static void _paint_lin(RgAnnounce *pAnn, int index, int x, int y) {
     _paint(pAnn->paint, pAnn->textures[index], XRG_PAINT2D_BLEND_LINEAR, x, y);
 }
 
-static void _paint_add(RgAnnounce *pAnn, int index, int x, int y)
-{
+static void _paint_add(RgAnnounce *pAnn, int index, int x, int y) {
     _paint(pAnn->paint, pAnn->textures[index], XRG_PAINT2D_BLEND_ADD, x, y);
 }
 
-static void _paint_sub(RgAnnounce *pAnn, int index, int x, int y)
-{
+static void _paint_sub(RgAnnounce *pAnn, int index, int x, int y) {
     _paint(pAnn->paint, pAnn->textures[index], XRG_PAINT2D_BLEND_SUB, x, y);
 }
 
-static void _paint_flush(RgAnnounce *pAnn)
-{
+static void _paint_flush(RgAnnounce *pAnn) {
     XrgPaint2DFlush(pAnn->paint);
 }
 
@@ -728,17 +706,14 @@ static void _paint_flush(RgAnnounce *pAnn)
  * Selects the announcement drawn for kind; an out-of-range kind draws nothing.
  * The pending vertical position becomes the current one.
  */
-void RgAnnounceDispInit(RgAnnounce *pAnn, int kind)
-{
+void RgAnnounceDispInit(RgAnnounce *pAnn, int kind) {
     static RgAnnounceDrawFunc s_apFuncs[RG_ANNOUNCE_DRAW_KIND_COUNT] = {
-        _round1, _round2, _round3, _ready, _fight, _youwin, _youlose,
-        _draw, _gameover, _timeover, _stageclear, _gameclear,
-        _you_win_you_lose, _you_lose_you_win
-    };
+        _round1, _round2,   _round3,   _ready,      _fight,     _youwin,           _youlose,
+        _draw,   _gameover, _timeover, _stageclear, _gameclear, _you_win_you_lose, _you_lose_you_win};
     if (pAnn == 0) {
         assert_prog(announceAssertAnnNotNil, announceSourcePath, 466);
     }
-    if ((unsigned int) kind < RG_ANNOUNCE_DRAW_KIND_COUNT) {
+    if ((unsigned int)kind < RG_ANNOUNCE_DRAW_KIND_COUNT) {
         pAnn->timer = RG_ANNOUNCE_TIMER_INFINITE;
         pAnn->drawFunc = s_apFuncs[kind];
     } else {
@@ -749,16 +724,14 @@ void RgAnnounceDispInit(RgAnnounce *pAnn, int kind)
 }
 
 /* Selects the announcement as RgAnnounceDispInit does, and sets its timer to duration when one was chosen. */
-void RgAnnounceDispInitTime(RgAnnounce *pAnn, int kind, float duration)
-{
+void RgAnnounceDispInitTime(RgAnnounce *pAnn, int kind, float duration) {
     RgAnnounceDispInit(pAnn, kind);
     if (pAnn->drawFunc != 0) {
         pAnn->timer = duration;
     }
 }
 
-void RgAnnounceDispOff(RgAnnounce *pAnn)
-{
+void RgAnnounceDispOff(RgAnnounce *pAnn) {
     if (pAnn == 0) {
         assert_prog(announceAssertAnnNotNil, announceSourcePath, 493);
     }
@@ -767,8 +740,7 @@ void RgAnnounceDispOff(RgAnnounce *pAnn)
 }
 
 /* Starts the stage-clear panel with the stage time and damage, and clears the game-clear panel. */
-void RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage)
-{
+void RgAnnounceSetStageClear(RgAnnounce *pAnn, int time, float damage) {
     if (pAnn == 0) {
         assert_prog(announceAssertAnnNotNil, announceSourcePath, 505);
     }
@@ -786,9 +758,7 @@ const char announceAssertStageInTotalTimeRange[72] =
  * Copies the times and damages of the first uStage stages and starts the
  * game-clear panel.
  */
-void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime,
-                            const float *afDamage, unsigned int uStage)
-{
+void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime, const float *afDamage, unsigned int uStage) {
     unsigned int i;
 
     if (pAnn == 0) {
@@ -806,8 +776,6 @@ void RgAnnounceSetGameClear(RgAnnounce *pAnn, const unsigned int *auTime,
     pAnn->stageClearActive = 0;
     pAnn->stageClearTick = 0;
 }
-
-
 
 const char announceRound1PicName[16] = "round1_1";
 
@@ -1011,4 +979,4 @@ const char announcePicNameCntinu2[16] = "cntinu_2";
 
 const char announceAssertPicCntinu2NotNil[40] = "pAnn->m_apPics[ID_cntinu_2] != NIL";
 
-const RgAnnounceColorHalves announceClearPanelColor = { .halves = { 549755814016LL, 545460846720LL } };
+const RgAnnounceColorHalves announceClearPanelColor = {.halves = {549755814016LL, 545460846720LL}};

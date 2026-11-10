@@ -40,17 +40,17 @@ typedef unsigned int (*IopTimerHandler)(void *data);
 struct SsdExportLibrary;
 
 /* Driver records: each is defined in the owner header named beside it. */
-typedef struct SsdGlobalWork SsdGlobalWork;   /* ssd_init.h */
-typedef struct SsdVoice SsdVoice;             /* ssd_voic.h */
-typedef struct SsdLfoState SsdLfoState;       /* ssd_lfo.h */
-typedef struct SsdChannel SsdChannel;         /* ssd_chan.h */
-typedef struct SsdMidiDevice SsdMidiDevice;   /* ssd_chan.h */
-typedef struct SsdSequence SsdSequence;       /* ssd_seq.h */
-typedef struct SsdTrack SsdTrack;             /* ssd_seq.h */
-typedef struct SsdWaveBank SsdWaveBank;       /* ssd_wave.h */
-typedef struct SsdEffectData SsdEffectData;   /* ssd_sec.h */
-typedef struct SsdProc SsdProc;               /* ssd_init.h */
-typedef struct SsdDmaBuffer SsdDmaBuffer;     /* ssd_dma.h */
+typedef struct SsdGlobalWork SsdGlobalWork; /* ssd_init.h */
+typedef struct SsdVoice SsdVoice;           /* ssd_voic.h */
+typedef struct SsdLfoState SsdLfoState;     /* ssd_lfo.h */
+typedef struct SsdChannel SsdChannel;       /* ssd_chan.h */
+typedef struct SsdMidiDevice SsdMidiDevice; /* ssd_chan.h */
+typedef struct SsdSequence SsdSequence;     /* ssd_seq.h */
+typedef struct SsdTrack SsdTrack;           /* ssd_seq.h */
+typedef struct SsdWaveBank SsdWaveBank;     /* ssd_wave.h */
+typedef struct SsdEffectData SsdEffectData; /* ssd_sec.h */
+typedef struct SsdProc SsdProc;             /* ssd_init.h */
+typedef struct SsdDmaBuffer SsdDmaBuffer;   /* ssd_dma.h */
 
 int printf(const char *format, ...);
 int Kprintf(const char *format, ...);

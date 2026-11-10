@@ -18,7 +18,8 @@
 
 /* Requests are drawn in priority order 0..RG_DRAW_PRIORITY_COUNT - 1. */
 #define RG_DRAW_PRIORITY_COUNT 7
-/* RgDraw.m_FadeCounter: RgDrawFadeIn subtracts this step on each pass of its loop, which runs while the counter is below RG_DRAW_FADE_LIMIT. */
+/* RgDraw.m_FadeCounter: RgDrawFadeIn subtracts this step on each pass of its loop, which runs while the counter is
+ * below RG_DRAW_FADE_LIMIT. */
 #define RG_DRAW_FADE_STEP 20
 #define RG_DRAW_FADE_LIMIT 50
 
@@ -81,13 +82,11 @@ typedef union RgDrawGifRgbaq {
     Quadword quad;
 } RgDrawGifRgbaq;
 
-extern void xglCameraSetWindow(StudioCamera *camera, int x0, int y0, int x1,
-                               int y1);
+extern void xglCameraSetWindow(StudioCamera *camera, int x0, int y0, int x1, int y1);
 extern const GifTagBlock drawFadeShadowVertexBlock;
 
 static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio);
-static void _InitRgDrawStudio(RgDrawStudio *pStudio, int screenIndex,
-                              RgFog *pFog);
+static void _InitRgDrawStudio(RgDrawStudio *pStudio, int screenIndex, RgFog *pFog);
 static void _DestructDraw(RgDraw *pDraw);
 static void _CopyFog(RgFog *pDst, RgFog *pSrc);
 static void _SetGlobalLight(void);
@@ -101,9 +100,7 @@ static void _DrawReqTerminate(RgDraw *pDraw);
  * Fixed GIF tag at ov12:0x00a54ac0: EOP set, NREG 1, REGS 0xE (the A+D
  * address+data register code). _openVifGifAD passes it to sceVif1PkOpenGifTag.
  */
-const GifTag drawDirectAdGifTag = {
-    .part = {0x1000000000008000ULL, 0xE}
-};
+const GifTag drawDirectAdGifTag = {.part = {0x1000000000008000ULL, 0xE}};
 
 /* The assertion text, filename and error messages referenced by this TU. */
 const char drawUnknownStudioIdError[32] = "not exist xeno studio ID (%d)";
@@ -134,15 +131,11 @@ const char drawAssertObjectAndHandlerNotNil[40] = "pObject != NIL && pHandler !=
 
 const char drawUnknownDrawIdFormat[24] = "unknown draw id %d";
 
-
 /* Opens a direct VIF1 block whose GIF tag is built from prim, nreg and regs. */
-static void _openVifGif(XglPacket *packet, unsigned int prim,
-                        unsigned int nreg, u64 regs)
-{
+static void _openVifGif(XglPacket *packet, unsigned int prim, unsigned int nreg, u64 regs) {
     GifTag tag;
 
-    tag.part.lo = (1u << 15) | (1ULL << 46) | ((u64)prim << 47) |
-                  ((u64)nreg << 60);
+    tag.part.lo = (1u << 15) | (1ULL << 46) | ((u64)prim << 47) | ((u64)nreg << 60);
     tag.part.hi = regs;
     sceVif1PkAlign(packet, 2, 3);
     sceVif1PkCnt(packet, 0);
@@ -150,8 +143,7 @@ static void _openVifGif(XglPacket *packet, unsigned int prim,
     sceVif1PkOpenGifTag(packet, tag.quad);
 }
 
-static void _openVifGifAD(XglPacket *packet)
-{
+static void _openVifGifAD(XglPacket *packet) {
     GifTag tag;
 
     tag = drawDirectAdGifTag;
@@ -161,15 +153,13 @@ static void _openVifGifAD(XglPacket *packet)
     sceVif1PkOpenGifTag(packet, tag.quad);
 }
 
-static void _closeVifGif(XglPacket *pPacket)
-{
+static void _closeVifGif(XglPacket *pPacket) {
     sceVif1PkCloseGifTag(pPacket);
     sceVif1PkCloseDirectHLCode(pPacket);
 }
 
 /* Sets the ambient colour of the current studio light to white. */
-static void _SetGlobalLight(void)
-{
+static void _SetGlobalLight(void) {
     RgLight *globalLight;
     StudioLight *studioLight;
     Vector4 *ambientColor;
@@ -188,8 +178,7 @@ static void _SetGlobalLight(void)
     }
 }
 
-static void _DefaultFog(RgFog *pFog)
-{
+static void _DefaultFog(RgFog *pFog) {
     pFog->dist[0] = 50.0f;
     pFog->dist[1] = 250.0f;
     pFog->dist[2] = 0.0f;
@@ -199,8 +188,7 @@ static void _DefaultFog(RgFog *pFog)
     pFog->color[2] = 0.0f;
 }
 
-static void _CopyFog(RgFog *pDst, RgFog *pSrc)
-{
+static void _CopyFog(RgFog *pDst, RgFog *pSrc) {
     pDst->dist[0] = pSrc->dist[0];
     pDst->dist[1] = pSrc->dist[1];
     pDst->dist[2] = pSrc->dist[2];
@@ -211,8 +199,7 @@ static void _CopyFog(RgFog *pDst, RgFog *pSrc)
 }
 
 /* Sets the view to identity matrices, no projection or clipping mode, and the full screen rect. */
-static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio)
-{
+static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio) {
     if (pView == 0) {
         assert_prog(drawAssertViewNotNil, drawSourcePath, 169);
     }
@@ -231,15 +218,13 @@ static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio)
     pView->screenRect.y1 = RG_DRAW_SCREEN_HEIGHT;
 }
 
-static void _DestructRgDrawView(RgDrawView *pView)
-{
+static void _DestructRgDrawView(RgDrawView *pView) {
     if (pView == 0) {
         assert_prog(drawAssertViewNotNil, drawSourcePath, 191);
     }
 }
 
-static RgDrawView *_CreateRgDrawView(RgDrawStudio *pParentStudio)
-{
+static RgDrawView *_CreateRgDrawView(RgDrawStudio *pParentStudio) {
     RgDrawView *pView;
 
     if (pParentStudio == 0) {
@@ -250,8 +235,7 @@ static RgDrawView *_CreateRgDrawView(RgDrawStudio *pParentStudio)
     return pView;
 }
 
-static void _DisposeRgDrawView(RgDrawView *pView)
-{
+static void _DisposeRgDrawView(RgDrawView *pView) {
     if (pView == 0) {
         assert_prog(drawAssertViewNotNil, drawSourcePath, 205);
     }
@@ -260,9 +244,7 @@ static void _DisposeRgDrawView(RgDrawView *pView)
 }
 
 /* Stores the fog and screen index. Only a screen studio gets a view; the global studio has none. */
-static void _InitRgDrawStudio(RgDrawStudio *pStudio, int screenIndex,
-                              RgFog *pFog)
-{
+static void _InitRgDrawStudio(RgDrawStudio *pStudio, int screenIndex, RgFog *pFog) {
     if (pStudio == 0) {
         assert_prog(drawAssertStudioNotNil, drawSourcePath, 215);
     }
@@ -275,8 +257,7 @@ static void _InitRgDrawStudio(RgDrawStudio *pStudio, int screenIndex,
     pStudio->m_pView = 0;
 }
 
-static void _DestructRgDrawStudio(RgDrawStudio *pStudio)
-{
+static void _DestructRgDrawStudio(RgDrawStudio *pStudio) {
     if (pStudio == 0) {
         assert_prog(drawAssertStudioNotNil, drawSourcePath, 231);
     }
@@ -285,8 +266,7 @@ static void _DestructRgDrawStudio(RgDrawStudio *pStudio)
     }
 }
 
-static RgDrawStudio *_CreateRgDrawStudio(int screenIndex, RgFog *pFog)
-{
+static RgDrawStudio *_CreateRgDrawStudio(int screenIndex, RgFog *pFog) {
     RgDrawStudio *pStudio;
 
     pStudio = RgHeapAlloc(InstanceOfRgHeap(), RG_DRAW_STUDIO_SIZE, drawSourcePath, 240);
@@ -294,8 +274,7 @@ static RgDrawStudio *_CreateRgDrawStudio(int screenIndex, RgFog *pFog)
     return pStudio;
 }
 
-static void _DisposeRgDrawStudio(RgDrawStudio *pStudio)
-{
+static void _DisposeRgDrawStudio(RgDrawStudio *pStudio) {
     if (pStudio == 0) {
         assert_prog(drawAssertStudioNotNil, drawSourcePath, 247);
     }
@@ -303,8 +282,7 @@ static void _DisposeRgDrawStudio(RgDrawStudio *pStudio)
     RgHeapFree(InstanceOfRgHeap(), pStudio, drawSourcePath, 249);
 }
 
-static RgDrawView *_GetViewRgDrawStudio(RgDrawStudio *pStudio)
-{
+static RgDrawView *_GetViewRgDrawStudio(RgDrawStudio *pStudio) {
     if (pStudio == 0) {
         assert_prog(drawAssertStudioNotNil, drawSourcePath, 254);
     }
@@ -314,8 +292,7 @@ static RgDrawView *_GetViewRgDrawStudio(RgDrawStudio *pStudio)
     return pStudio->m_pView;
 }
 
-static void _InitStudioList(RgDraw *pDraw)
-{
+static void _InitStudioList(RgDraw *pDraw) {
     unsigned int slotIndex;
 
     if (pDraw == 0) {
@@ -329,8 +306,7 @@ static void _InitStudioList(RgDraw *pDraw)
     pDraw->m_ActiveStudioMask = 0;
 }
 
-static void _ClearStudioList(RgDraw *pDraw)
-{
+static void _ClearStudioList(RgDraw *pDraw) {
     RgDrawStudio **pSlot;
     RgDrawStudio *pStudio;
     unsigned int slotIndex;
@@ -359,8 +335,7 @@ static RgRect s_aView_0 = {0, 0, 512, 448};
  * Switches the draw state to one full-screen studio on screen 0, with the
  * full-screen camera window and the model sub-window settings.
  */
-static void _FullScreenStudio(RgDraw *pDraw)
-{
+static void _FullScreenStudio(RgDraw *pDraw) {
     RgDrawStudio *pStudio;
 
     if (pDraw == 0) {
@@ -373,8 +348,7 @@ static void _FullScreenStudio(RgDraw *pDraw)
     pDraw->m_pStudios[1] = 0;
     pDraw->m_ActiveStudioMask = RG_DRAW_STUDIO_MASK_LEFT;
     pDraw->m_pStudios[0] = pStudio;
-    xglCameraSetWindow(xglStudioSelectGetActiveCamera(0), s_aView_0.x0,
-                       s_aView_0.y0, s_aView_0.x1, s_aView_0.y1);
+    xglCameraSetWindow(xglStudioSelectGetActiveCamera(0), s_aView_0.x0, s_aView_0.y0, s_aView_0.x1, s_aView_0.y1);
     nmlModelUseSubWindow(0, 2);
     nmlModelUseSubWindow(1, 0);
     nmlModelUseSubWindow(2, 0);
@@ -385,8 +359,7 @@ static void _FullScreenStudio(RgDraw *pDraw)
  * Writes the rectangle of screenIndex under splitMode to pRect. Returns 0 for
  * an unknown split mode.
  */
-static int _GetSplitRect(int splitMode, int screenIndex, RgRect *pRect)
-{
+static int _GetSplitRect(int splitMode, int screenIndex, RgRect *pRect) {
     switch (splitMode) {
     case RG_DRAW_SPLIT_LEFT_RIGHT:
         if (screenIndex == 0) {
@@ -402,8 +375,7 @@ static int _GetSplitRect(int splitMode, int screenIndex, RgRect *pRect)
             XrgSetIVector(&pRect->x0, 0, RG_DRAW_SCREEN_HEIGHT / 2, RG_DRAW_SCREEN_WIDTH, RG_DRAW_SCREEN_HEIGHT);
         }
         break;
-    default:
-        return 0;
+    default: return 0;
     }
     return 1;
 }
@@ -412,8 +384,7 @@ static int _GetSplitRect(int splitMode, int screenIndex, RgRect *pRect)
  * Moves both screen views and their cameras to the split rectangles of
  * splitMode. Does nothing in full-screen mode.
  */
-static void _SetScreenSplitMode(RgDraw *pDraw, int splitMode)
-{
+static void _SetScreenSplitMode(RgDraw *pDraw, int splitMode) {
     RgRect rect;
     RgRect *pScreenRect0;
     RgRect *pScreenRect1;
@@ -426,22 +397,19 @@ static void _SetScreenSplitMode(RgDraw *pDraw, int splitMode)
             pScreenRect0 = &pDraw->m_pStudios[0]->m_pView->screenRect;
             __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(&rect) : "memory");
             __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(pScreenRect0) : "memory");
-            xglCameraSetWindow(xglStudioSelectGetActiveCamera(0), rect.x0,
-                               rect.y0, rect.x1, rect.y1);
+            xglCameraSetWindow(xglStudioSelectGetActiveCamera(0), rect.x0, rect.y0, rect.x1, rect.y1);
         }
         if (_GetSplitRect(splitMode, 1, &rect) != 0) {
             pScreenRect1 = &pDraw->m_pStudios[1]->m_pView->screenRect;
             __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(&rect) : "memory");
             __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(pScreenRect1) : "memory");
-            xglCameraSetWindow(xglStudioSelectGetActiveCamera(1), rect.x0,
-                               rect.y0, rect.x1, rect.y1);
+            xglCameraSetWindow(xglStudioSelectGetActiveCamera(1), rect.x0, rect.y0, rect.x1, rect.y1);
         }
     }
 }
 
 /* Switches the draw state to two studios, one per screen, split left and right. */
-static void _DoubleScreenStudio(RgDraw *pDraw)
-{
+static void _DoubleScreenStudio(RgDraw *pDraw) {
     RgFog *pFog;
 
     pFog = &pDraw->m_Fog;
@@ -462,8 +430,7 @@ static void _DoubleScreenStudio(RgDraw *pDraw)
 }
 
 /* Sets the draw defaults and creates the global studio, which has no screen. */
-static void _InitDraw(RgDraw *pDraw)
-{
+static void _InitDraw(RgDraw *pDraw) {
     RgFog *pFog;
 
     pFog = &pDraw->m_Fog;
@@ -479,8 +446,7 @@ static void _InitDraw(RgDraw *pDraw)
     _InitStudioList(pDraw);
 }
 
-static void _DestructDraw(RgDraw *pDraw)
-{
+static void _DestructDraw(RgDraw *pDraw) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 0x1A1);
     }
@@ -488,15 +454,13 @@ static void _DestructDraw(RgDraw *pDraw)
     _ClearStudioList(pDraw);
 }
 
-static void _WrapperDestruct(void *pDraw)
-{
+static void _WrapperDestruct(void *pDraw) {
     _DestructDraw(pDraw);
     RgHeapFree(InstanceOfRgHeap(), pDraw, drawSourcePath, 421);
 }
 
 /* Returns the draw singleton. The first call creates it with a full-screen studio. */
-RgDraw *InstanceOfRgDraw(void)
-{
+RgDraw *InstanceOfRgDraw(void) {
     RgDraw *pDraw;
 
     pDraw = RgSingletonIDGet(RG_SINGLETON_DRAW);
@@ -512,25 +476,19 @@ RgDraw *InstanceOfRgDraw(void)
     return pDraw;
 }
 
-RgDrawStudio *RgDrawGetStudio(RgDraw *pDraw, int screenIndex)
-{
+RgDrawStudio *RgDrawGetStudio(RgDraw *pDraw, int screenIndex) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 447);
     }
     switch (screenIndex) {
-    case RG_DRAW_STUDIO_GLOBAL:
-        return 0;
+    case RG_DRAW_STUDIO_GLOBAL: return 0;
     case 0:
-    case 1:
-        return pDraw->m_pStudios[screenIndex];
-    default:
-        RgError(drawUnknownStudioIdFormat, drawSourcePath, 458, screenIndex);
-        return 0;
+    case 1: return pDraw->m_pStudios[screenIndex];
+    default: RgError(drawUnknownStudioIdFormat, drawSourcePath, 458, screenIndex); return 0;
     }
 }
 
-void RgDrawCreateDrawStudioFullScreen(RgDraw *pDraw)
-{
+void RgDrawCreateDrawStudioFullScreen(RgDraw *pDraw) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 471);
     }
@@ -538,8 +496,7 @@ void RgDrawCreateDrawStudioFullScreen(RgDraw *pDraw)
     _FullScreenStudio(pDraw);
 }
 
-void RgDrawCreateDrawStudioDouble(RgDraw *pDraw)
-{
+void RgDrawCreateDrawStudioDouble(RgDraw *pDraw) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 480);
     }
@@ -547,8 +504,7 @@ void RgDrawCreateDrawStudioDouble(RgDraw *pDraw)
     _DoubleScreenStudio(pDraw);
 }
 
-void RgDrawGetGlobalFog(RgDraw *pDraw, RgFog *pFog)
-{
+void RgDrawGetGlobalFog(RgDraw *pDraw, RgFog *pFog) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 492);
     }
@@ -558,8 +514,7 @@ void RgDrawGetGlobalFog(RgDraw *pDraw, RgFog *pFog)
     _CopyFog(pFog, &pDraw->m_Fog);
 }
 
-void RgDrawSetGlobalFog(RgDraw *pDraw, RgFog *pFog)
-{
+void RgDrawSetGlobalFog(RgDraw *pDraw, RgFog *pFog) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 502);
     }
@@ -570,8 +525,7 @@ void RgDrawSetGlobalFog(RgDraw *pDraw, RgFog *pFog)
 }
 
 /* Resets the camera of the view's screen to its default state, with zero position and rotation. */
-void RgDrawViewInit(RgDrawView *pView)
-{
+void RgDrawViewInit(RgDrawView *pView) {
     int screenIndex;
     int cameraIndex;
     StudioCamera *pCamera;
@@ -585,15 +539,9 @@ void RgDrawViewInit(RgDrawView *pView)
         if (screenIndex >= 0) {
             cameraIndex = 0;
             switch (screenIndex) {
-            case 0:
-                cameraIndex = 0;
-                break;
-            case 1:
-                cameraIndex = 1;
-                break;
-            default:
-                RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex);
-                break;
+            case 0: cameraIndex = 0; break;
+            case 1: cameraIndex = 1; break;
+            default: RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex); break;
             }
             pCamera = xglStudioSelectGetActiveCamera(cameraIndex);
         }
@@ -610,8 +558,7 @@ void RgDrawViewInit(RgDrawView *pView)
     }
 }
 
-void RgDrawViewSetPosition(RgDrawView *pView, const RgVector position)
-{
+void RgDrawViewSetPosition(RgDrawView *pView, const RgVector position) {
     int screenIndex;
     int cameraIndex;
     StudioCamera *pCamera;
@@ -622,15 +569,9 @@ void RgDrawViewSetPosition(RgDrawView *pView, const RgVector position)
         if (screenIndex >= 0) {
             cameraIndex = 0;
             switch (screenIndex) {
-            case 0:
-                cameraIndex = 0;
-                break;
-            case 1:
-                cameraIndex = 1;
-                break;
-            default:
-                RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex);
-                break;
+            case 0: cameraIndex = 0; break;
+            case 1: cameraIndex = 1; break;
+            default: RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex); break;
             }
             pCamera = xglStudioSelectGetActiveCamera(cameraIndex);
         }
@@ -642,8 +583,7 @@ void RgDrawViewSetPosition(RgDrawView *pView, const RgVector position)
     }
 }
 
-void RgDrawViewSetRotateX(RgDrawView *pView, float angle)
-{
+void RgDrawViewSetRotateX(RgDrawView *pView, float angle) {
     int screenIndex;
     int cameraIndex;
     StudioCamera *pCamera;
@@ -654,15 +594,9 @@ void RgDrawViewSetRotateX(RgDrawView *pView, float angle)
         if (screenIndex >= 0) {
             cameraIndex = 0;
             switch (screenIndex) {
-            case 0:
-                cameraIndex = 0;
-                break;
-            case 1:
-                cameraIndex = 1;
-                break;
-            default:
-                RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex);
-                break;
+            case 0: cameraIndex = 0; break;
+            case 1: cameraIndex = 1; break;
+            default: RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex); break;
             }
             pCamera = xglStudioSelectGetActiveCamera(cameraIndex);
         }
@@ -672,8 +606,7 @@ void RgDrawViewSetRotateX(RgDrawView *pView, float angle)
     }
 }
 
-void RgDrawViewSetRotateY(RgDrawView *pView, float angle)
-{
+void RgDrawViewSetRotateY(RgDrawView *pView, float angle) {
     int screenIndex;
     int cameraIndex;
     StudioCamera *pCamera;
@@ -684,15 +617,9 @@ void RgDrawViewSetRotateY(RgDrawView *pView, float angle)
         if (screenIndex >= 0) {
             cameraIndex = 0;
             switch (screenIndex) {
-            case 0:
-                cameraIndex = 0;
-                break;
-            case 1:
-                cameraIndex = 1;
-                break;
-            default:
-                RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex);
-                break;
+            case 0: cameraIndex = 0; break;
+            case 1: cameraIndex = 1; break;
+            default: RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex); break;
             }
             pCamera = xglStudioSelectGetActiveCamera(cameraIndex);
         }
@@ -702,8 +629,7 @@ void RgDrawViewSetRotateY(RgDrawView *pView, float angle)
     }
 }
 
-void RgDrawViewSetRotateZ(RgDrawView *pView, float angle)
-{
+void RgDrawViewSetRotateZ(RgDrawView *pView, float angle) {
     int screenIndex;
     int cameraIndex;
     StudioCamera *pCamera;
@@ -714,15 +640,9 @@ void RgDrawViewSetRotateZ(RgDrawView *pView, float angle)
         if (screenIndex >= 0) {
             cameraIndex = 0;
             switch (screenIndex) {
-            case 0:
-                cameraIndex = 0;
-                break;
-            case 1:
-                cameraIndex = 1;
-                break;
-            default:
-                RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex);
-                break;
+            case 0: cameraIndex = 0; break;
+            case 1: cameraIndex = 1; break;
+            default: RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex); break;
             }
             pCamera = xglStudioSelectGetActiveCamera(cameraIndex);
         }
@@ -732,14 +652,12 @@ void RgDrawViewSetRotateZ(RgDrawView *pView, float angle)
     }
 }
 
-
 /*
  * Returns 1 when the point lies below -margin in clip space on both x and y,
  * in both clip matrices of the view's camera. Returns 0 otherwise, and when the
  * view has no camera.
  */
-int RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float margin)
-{
+int RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float margin) {
     int result;
     int screenIndex;
     int cameraIndex;
@@ -762,15 +680,9 @@ int RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float ma
         if (screenIndex >= 0) {
             cameraIndex = 0;
             switch (screenIndex) {
-            case 0:
-                cameraIndex = 0;
-                break;
-            case 1:
-                cameraIndex = 1;
-                break;
-            default:
-                RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex);
-                break;
+            case 0: cameraIndex = 0; break;
+            case 1: cameraIndex = 1; break;
+            default: RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex); break;
             }
             pCamera = xglStudioSelectGetActiveCamera(cameraIndex);
         }
@@ -784,16 +696,14 @@ int RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float ma
         point.w = 1.0f;
         xglVectorMulMat(&clipped0, *pClipMatrix0, &point);
         xglVectorMulMat(&clipped1, *pClipMatrix1, &point);
-        if (clipped0.x < limit && clipped0.y < limit && clipped1.x < limit
-            && clipped1.y < limit) {
+        if (clipped0.x < limit && clipped0.y < limit && clipped1.x < limit && clipped1.y < limit) {
             result = 1;
         }
     }
     return result;
 }
 
-void RgDrawViewGetScreenRect(RgDrawView *pView, RgRect *pRect)
-{
+void RgDrawViewGetScreenRect(RgDrawView *pView, RgRect *pRect) {
     if (pView == 0) {
         assert_prog(drawAssertViewNotNil, drawSourcePath, 632);
     }
@@ -807,8 +717,7 @@ void RgDrawViewGetScreenRect(RgDrawView *pView, RgRect *pRect)
  * Refreshes the view of a screen studio from its screen's camera (view matrix,
  * axes, projection and clipping modes) and returns it.
  */
-RgDrawView *RgDrawStudioGetView(RgDrawStudio *pStudio)
-{
+RgDrawView *RgDrawStudioGetView(RgDrawStudio *pStudio) {
     RgDrawView *pView;
     StudioCamera *camera;
     int screenIndex;
@@ -827,15 +736,9 @@ RgDrawView *RgDrawStudioGetView(RgDrawStudio *pStudio)
         if (screenIndex >= 0) {
             cameraIndex = 0;
             switch (screenIndex) {
-            case 0:
-                cameraIndex = 0;
-                break;
-            case 1:
-                cameraIndex = 1;
-                break;
-            default:
-                RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex);
-                break;
+            case 0: cameraIndex = 0; break;
+            case 1: cameraIndex = 1; break;
+            default: RgError(drawUnknownStudioIdError, drawSourcePath, 69, screenIndex); break;
             }
             camera = xglStudioSelectGetActiveCamera(cameraIndex);
         }
@@ -853,11 +756,8 @@ RgDrawView *RgDrawStudioGetView(RgDrawStudio *pStudio)
             pView->projectionMode = RG_DRAW_RIGHT_PROJECTION_MODE;
             pView->clippingMode = RG_DRAW_RIGHT_CLIPPING_MODE;
             break;
-        case RG_DRAW_STUDIO_GLOBAL:
-            RgError(drawGlobalStudioHasNoViewError, drawSourcePath, 669);
-            break;
-        default:
-            RgError(drawUnknownStudioIdUpperFormat, drawSourcePath, 672, screenIndex);
+        case RG_DRAW_STUDIO_GLOBAL: RgError(drawGlobalStudioHasNoViewError, drawSourcePath, 669); break;
+        default: RgError(drawUnknownStudioIdUpperFormat, drawSourcePath, 672, screenIndex);
         }
     }
     return pView;
@@ -867,10 +767,8 @@ RgDrawView *RgDrawStudioGetView(RgDrawStudio *pStudio)
  * Queues a draw request for the next draw pass. priority orders the requests;
  * drawID selects the studios (all of them, the global studio, or screen 0 or 1).
  */
-void RgDrawReq(RgDraw *pDraw, void *pObject,
-               void (*drawFunc)(void *pObject, RgDrawStudio *pStudio),
-               void (*clearFunc)(void *pObject), int priority, int drawID)
-{
+void RgDrawReq(RgDraw *pDraw, void *pObject, void (*drawFunc)(void *pObject, RgDrawStudio *pStudio),
+               void (*clearFunc)(void *pObject), int priority, int drawID) {
     RgDrawRequest *request;
 
     if (pDraw == 0) {
@@ -895,8 +793,7 @@ void RgDrawReq(RgDraw *pDraw, void *pObject,
  * packet, coloured with alpha, with the depth test set to always pass. mode is
  * passed to nmlModelDirectSend.
  */
-static void _FadeShadow(int alpha, int mode)
-{
+static void _FadeShadow(int alpha, int mode) {
     GifTagBlock vertices = drawFadeShadowVertexBlock;
     RgDrawGifRgbaq rgbaq;
     XglPacketSdkView packet;
@@ -922,13 +819,11 @@ static void _FadeShadow(int alpha, int mode)
     sceVif1PkAddGsPacked(pPacket, vertices.v[2].quad);
     sceVif1PkAddGsPacked(pPacket, vertices.v[3].quad);
     _closeVifGif(pPacket);
-    nmlModelDirectSend(mode, (const void *)SCRATCHPAD_BASE,
-                       sceVif1PkSize(pPacket));
+    nmlModelDirectSend(mode, (const void *)SCRATCHPAD_BASE, sceVif1PkSize(pPacket));
 }
 
 /* Calls the clear function of each queued request, then empties the queue. */
-void _DrawReqTerminate(RgDraw *pDraw)
-{
+void _DrawReqTerminate(RgDraw *pDraw) {
     RgDrawRequest *pRequest;
     unsigned int requestIndex;
 
@@ -950,8 +845,7 @@ void _DrawReqTerminate(RgDraw *pDraw)
  * Runs the queued draw requests in priority order, passing each request's
  * studio or studios to its draw function. Does nothing while drawing is disabled.
  */
-static void _DrawMain(RgDraw *pDraw)
-{
+static void _DrawMain(RgDraw *pDraw) {
     unsigned int priority;
     unsigned int requestIndex;
     RgDrawRequest *request;
@@ -965,8 +859,7 @@ static void _DrawMain(RgDraw *pDraw)
         return;
     }
     for (priority = 0; priority < RG_DRAW_PRIORITY_COUNT; priority++) {
-        for (requestIndex = 0; requestIndex < pDraw->m_RequestCount;
-             requestIndex++) {
+        for (requestIndex = 0; requestIndex < pDraw->m_RequestCount; requestIndex++) {
             request = &pDraw->m_Requests[requestIndex];
             if (request->priority != priority) {
                 continue;
@@ -989,31 +882,26 @@ static void _DrawMain(RgDraw *pDraw)
             }
             case RG_DRAW_ID_GLOBAL:
                 if (activeStudioMask != 0) {
-                    request->drawFunc(request->pObject,
-                                      pDraw->m_pDefaultStudio);
+                    request->drawFunc(request->pObject, pDraw->m_pDefaultStudio);
                 }
                 break;
             case 0:
                 if (pDraw->m_pStudios[0] != 0) {
-                    request->drawFunc(request->pObject,
-                                      pDraw->m_pStudios[0]);
+                    request->drawFunc(request->pObject, pDraw->m_pStudios[0]);
                 }
                 break;
             case 1:
                 if (pDraw->m_pStudios[1] != 0) {
-                    request->drawFunc(request->pObject,
-                                      pDraw->m_pStudios[1]);
+                    request->drawFunc(request->pObject, pDraw->m_pStudios[1]);
                 }
                 break;
-            default:
-                RgError(drawUnknownDrawIdFormat, drawSourcePath, 776, request->drawID);
+            default: RgError(drawUnknownDrawIdFormat, drawSourcePath, 776, request->drawID);
             }
         }
     }
 }
 
-void RgDrawJob(RgDraw *pDraw)
-{
+void RgDrawJob(RgDraw *pDraw) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 834);
     }
@@ -1027,8 +915,7 @@ void RgDrawJob(RgDraw *pDraw)
  * the limit. Drawing happens only once the counter is not negative. Then drawing
  * is disabled.
  */
-void RgDrawFadeIn(RgDraw *pDraw)
-{
+void RgDrawFadeIn(RgDraw *pDraw) {
     int nextFadeCounter;
 
     if (pDraw == 0) {
@@ -1047,20 +934,13 @@ void RgDrawFadeIn(RgDraw *pDraw)
     }
 }
 
-void RgDrawFadeOut(RgDraw *pDraw)
-{
+void RgDrawFadeOut(RgDraw *pDraw) {
     if (pDraw == 0) {
         assert_prog(drawAssertDrawNotNil, drawSourcePath, 876);
     }
 }
 
-
-
-const GifTagBlock drawFadeShadowVertexBlock = {
-    {
-        { { 0x0000000000000000ULL, 0x0000007F00040000ULL } },
-        { { 0x0000000000000FFFULL, 0x0000007F00040000ULL } },
-        { { 0x00000FFF00000000ULL, 0x0000007F00040000ULL } },
-        { { 0x00000FFF00000FFFULL, 0x0000007F00040000ULL } }
-    }
-};
+const GifTagBlock drawFadeShadowVertexBlock = {{{{0x0000000000000000ULL, 0x0000007F00040000ULL}},
+                                                {{0x0000000000000FFFULL, 0x0000007F00040000ULL}},
+                                                {{0x00000FFF00000000ULL, 0x0000007F00040000ULL}},
+                                                {{0x00000FFF00000FFFULL, 0x0000007F00040000ULL}}}};

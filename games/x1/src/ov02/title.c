@@ -50,14 +50,12 @@
 #define TITLE_TEXTURE_HALF_SIZE (TITLE_TEXTURE_QWC * 16)
 
 #define TITLE_PARTICLE_STRIDE 16
-#define TITLE_PARTICLE_AT(storage, index) \
-    ((TitleParticleView *)((u8 *)(storage) + ((index) * TITLE_PARTICLE_STRIDE)))
+#define TITLE_PARTICLE_AT(storage, index) ((TitleParticleView *)((u8 *)(storage) + ((index) * TITLE_PARTICLE_STRIDE)))
 
 extern u8 gameEntrySelection[];
 
 /* Queues a VIF1 packet that copies the frame through the GS transfer registers. */
-static int copyframe(void)
-{
+static int copyframe(void) {
     XglPacket *packet;
     u64 *scratch;
 
@@ -67,8 +65,7 @@ static int copyframe(void)
     scratch[1] = 0x51000009;
     scratch[2] = ((u64)0x10000000 << 32) | 0x8008;
     scratch[3] = GIF_REG_AD;
-    scratch[4] = (0x80000 | (sRender.width << 5)) |
-                 ((u64)sRender.height << 37) | ((u64)0x8000 << 36);
+    scratch[4] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.height << 37) | ((u64)0x8000 << 36);
     scratch[5] = SCE_GS_BITBLTBUF;
     scratch[6] = 0;
     scratch[7] = SCE_GS_TRXPOS;
@@ -78,8 +75,7 @@ static int copyframe(void)
     scratch[11] = SCE_GS_TRXDIR;
     scratch[12] = 0;
     scratch[13] = SCE_GS_TEXFLUSH;
-    scratch[14] = (0x80000 | (sRender.width << 5)) |
-                  ((u64)sRender.flip_base << 37) | ((u64)0x8000 << 36);
+    scratch[14] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.flip_base << 37) | ((u64)0x8000 << 36);
     scratch[15] = SCE_GS_BITBLTBUF;
     scratch[16] = 2;
     scratch[17] = SCE_GS_TRXDIR;
@@ -92,8 +88,7 @@ static int copyframe(void)
 }
 
 /* Queues a VIF1 packet that draws the title's textured quad and sets its mipmap state from the render buffer bases. */
-static void build_mipmap(XglPacket *packet)
-{
+static void build_mipmap(XglPacket *packet) {
     TitleMipmapPacket *gif;
     u32 copy_u = OV02_SCREEN_WIDTH << 4; /* right edge of the full-size copy, in 12.4 */
 
@@ -184,9 +179,9 @@ static void build_mipmap(XglPacket *packet)
     gif->mip_tag.hi = GIF_REG_AD;
     gif->frame_2.data = (u64)sRender.display_buffer_base | ((u64)8 << 16);
     gif->frame_2.reg = SCE_GS_FRAME_1;
-    gif->miptbp1.data = (u64)(sRender.texture_buffer_base << 5) | ((u64)8 << 14)
-                        | ((u64)((sRender.texture_buffer_base << 5) + 128) << 20) | ((u64)8 << 34)
-                        | ((u64)((sRender.texture_buffer_base << 5) + 192) << 40) | ((u64)8 << 54);
+    gif->miptbp1.data = (u64)(sRender.texture_buffer_base << 5) | ((u64)8 << 14) |
+                        ((u64)((sRender.texture_buffer_base << 5) + 128) << 20) | ((u64)8 << 34) |
+                        ((u64)((sRender.texture_buffer_base << 5) + 192) << 40) | ((u64)8 << 54);
     gif->miptbp1.reg = SCE_GS_MIPTBP1_1;
     gif->miptbp2.data = (u64)((sRender.texture_buffer_base << 5) + 224) | ((u64)8 << 14);
     gif->miptbp2.reg = SCE_GS_MIPTBP2_1;
@@ -203,22 +198,17 @@ static void build_mipmap(XglPacket *packet)
 }
 
 /* Gives particle index a new start position, depth and speed. */
-static void particle_reset(TitleParticleView *particles, int index)
-{
+static void particle_reset(TitleParticleView *particles, int index) {
     int random_value;
     int y;
 
     if (index & 1) {
-        TITLE_PARTICLE_AT(particles, index)->x =
-            (s16)((xglSRand() & 0x7ff) + 6656);
-        TITLE_PARTICLE_AT(particles, index)->y =
-            (s16)((xglSRand() & 0x7f) + 8);
+        TITLE_PARTICLE_AT(particles, index)->x = (s16)((xglSRand() & 0x7ff) + 6656);
+        TITLE_PARTICLE_AT(particles, index)->y = (s16)((xglSRand() & 0x7f) + 8);
     } else {
         u16 random_x = (u16)(xglSRand() & 0x7ff);
-        TITLE_PARTICLE_AT(particles, index)->x =
-            (u16)(random_x + (u16)0xfe00);
-        TITLE_PARTICLE_AT(particles, index)->y =
-            (s16)-((xglSRand() & 0x7f) + 8);
+        TITLE_PARTICLE_AT(particles, index)->x = (u16)(random_x + (u16)0xfe00);
+        TITLE_PARTICLE_AT(particles, index)->y = (s16) - ((xglSRand() & 0x7f) + 8);
     }
 
     TITLE_PARTICLE_AT(particles, index)->z = (s16)(xglSRand() & 0x1fff);
@@ -233,8 +223,7 @@ static void particle_reset(TitleParticleView *particles, int index)
     if (random_value < 0)
         random_value += 15;
     TITLE_PARTICLE_AT(particles, index)->depth = (s16)(random_value >> 4);
-    TITLE_PARTICLE_AT(particles, index)->speed =
-        (s16)((xglSRand() & 0x3f) + 16);
+    TITLE_PARTICLE_AT(particles, index)->speed = (s16)((xglSRand() & 0x3f) + 16);
 }
 
 /*
@@ -242,8 +231,7 @@ static void particle_reset(TitleParticleView *particles, int index)
  * title data, then loops over the menu until an entry is chosen or the timeout ends.
  * Returns the selection value for the caller, or 0 when nothing starts.
  */
-int Title(void)
-{
+int Title(void) {
     XglPacket *packet;
     int *scratch;
     int mcResult[3];
@@ -285,25 +273,13 @@ int Title(void)
     else
         flag = TITLE_CHOICE_NEW_GAME;
     switch (xglHddMount()) {
-    case 0:
-        cursor = 0;
-        break;
-    case -2:
-        cursor = 2;
-        break;
-    case -3:
-        cursor = 3;
-        break;
-    case -4:
-        cursor = 4;
-        break;
+    case 0: cursor = 0; break;
+    case -2: cursor = 2; break;
+    case -3: cursor = 3; break;
+    case -4: cursor = 4; break;
     case -5:
-    case 1:
-        cursor = 1;
-        break;
-    default:
-        cursor = TITLE_HDD_UNAVAILABLE;
-        break;
+    case 1: cursor = 1; break;
+    default: cursor = TITLE_HDD_UNAVAILABLE; break;
     }
     bytesRead = xglCdReadFile("data\\yajima\\title_obj.xtx", (void *)TITLE_OBJECT_BASE, 0, 1);
     jpegDst = (u8 *)TITLE_JPEG_BASE + bytesRead;
@@ -389,7 +365,8 @@ int Title(void)
 
         /* Snow particles: move each one and reset it once it leaves the visible area. */
         for (particleIndex = 0; TITLE_PARTICLE_COUNT > particleIndex; particleIndex++) {
-            TitleParticleView *particle = (TitleParticleView *)(TITLE_PARTICLE_BASE + particleIndex * TITLE_PARTICLE_STRIDE);
+            TitleParticleView *particle =
+                (TitleParticleView *)(TITLE_PARTICLE_BASE + particleIndex * TITLE_PARTICLE_STRIDE);
 
             scratch[11] = 1 + (xglSRand() & 0xf);
             scratch[16] = OV02_GS_VERTEX_X + (s16)particle->x;
@@ -409,8 +386,8 @@ int Title(void)
             u32 width;
 
             width = record->widthAndBufferFormat & 0xffff;
-            TestEnv_10[4] = ((u64)((record->vramAddress + 0xE0000) >> 6) << 32) |
-                            ((u64)(record->widthAndBufferFormat >> 16) << 48);
+            TestEnv_10[4] =
+                ((u64)((record->vramAddress + 0xE0000) >> 6) << 32) | ((u64)(record->widthAndBufferFormat >> 16) << 48);
             TestEnv_10[8] = width | ((u64)record->height << 32);
             sceVif1PkCnt(packet, 0);
             sceVif1PkAddDataN(packet, TestEnv_10, 24);
@@ -466,78 +443,175 @@ int Title(void)
         sceVif1PkRef(packet, TestEnv_12, 10, 0, 0, 0);
         xglSleep();
     }
-        /* Starts the chosen option. */
-        switch (flag) {
-        case TITLE_CHOICE_NEW_GAME:
-            TitleGameInit();
-            GameLoopState.word_18 = 0x100003E8;
-            GameLoopState.half_0e = 0;
+    /* Starts the chosen option. */
+    switch (flag) {
+    case TITLE_CHOICE_NEW_GAME:
+        TitleGameInit();
+        GameLoopState.word_18 = 0x100003E8;
+        GameLoopState.half_0e = 0;
+        return (int)gameEntrySelection;
+    case TITLE_CHOICE_CONTINUE:
+        TitleGameInit();
+        r = MenuFileMain(1);
+        if (r == flag) {
+            GameLoopState.half_0e = r;
             return (int)gameEntrySelection;
-        case TITLE_CHOICE_CONTINUE:
-            TitleGameInit();
-            r = MenuFileMain(1);
-            if (r == flag) {
-                GameLoopState.half_0e = r;
-                return (int)gameEntrySelection;
-            }
-            return 0;
-        case TITLE_CHOICE_HDD_INSTALL:
-            if (0 <= cursor)
-                TitleHddInstall(cursor);
-            return 0;
-        case 3:
-            TitleGameInit();
-            GameLoopState.word_18 = 0;
-            GameLoopState.half_0e = 0;
-            return (int)gameEntrySelection;
-        default:
-            return 0;
         }
+        return 0;
+    case TITLE_CHOICE_HDD_INSTALL:
+        if (0 <= cursor)
+            TitleHddInstall(cursor);
+        return 0;
+    case 3:
+        TitleGameInit();
+        GameLoopState.word_18 = 0;
+        GameLoopState.half_0e = 0;
+        return (int)gameEntrySelection;
+    default: return 0;
+    }
 }
-
-
 
 static u8 TitleMenuSelect = 1;
 
 u32 title_dummy_table[21] = {
-    0x00000000, 0x63257EC0, 0x0AA003F8, 0x6325A1C0,
-    0x0BA00070, 0x01A00000, 0x0226F4D8, 0x012BCE98,
-    0x012CB1A8, 0x012D9100, 0x012DC3F0, 0x012DD8F8,
-    0x01A31340, 0x0CA00000, 0x50A00000, 0x00000000,
-    0x63A02090, 0x63A0E228, 0x63A0ABE8, 0x63A039A8,
-    0x00000000,
+    0x00000000, 0x63257EC0, 0x0AA003F8, 0x6325A1C0, 0x0BA00070, 0x01A00000, 0x0226F4D8,
+    0x012BCE98, 0x012CB1A8, 0x012D9100, 0x012DC3F0, 0x012DD8F8, 0x01A31340, 0x0CA00000,
+    0x50A00000, 0x00000000, 0x63A02090, 0x63A0E228, 0x63A0ABE8, 0x63A039A8, 0x00000000,
 };
 
-static u64 TestEnv_0_00A0F780[12] = { 0ULL, 5836665138546999296ULL, 1152921504606846980ULL, 14ULL, 0ULL, 80ULL, 0ULL, 81ULL, 1924145349120ULL, 82ULL, 0ULL, 83ULL };
+static u64 TestEnv_0_00A0F780[12] = {0ULL,
+                                     5836665138546999296ULL,
+                                     1152921504606846980ULL,
+                                     14ULL,
+                                     0ULL,
+                                     80ULL,
+                                     0ULL,
+                                     81ULL,
+                                     1924145349120ULL,
+                                     82ULL,
+                                     0ULL,
+                                     83ULL};
 
-static u64 TransEnv_1_00A0F7E0[4] = { 0ULL, 5836665121367130112ULL, 576460752303452160ULL, 0ULL };
+static u64 TransEnv_1_00A0F7E0[4] = {0ULL, 5836665121367130112ULL, 576460752303452160ULL, 0ULL};
 
-static u64 FlushEnv_2_00A0F800[6] = { 0ULL, 5836665125662097408ULL, 1152921504606879745ULL, 14ULL, 0ULL, 63ULL };
+static u64 FlushEnv_2_00A0F800[6] = {0ULL, 5836665125662097408ULL, 1152921504606879745ULL, 14ULL, 0ULL, 63ULL};
 
-static u64 TestEnv_3[22] = { 0ULL, 5836665160021835776ULL, 1152921504606879753ULL, 14ULL, 72ULL, 66ULL, 196608ULL, 71ULL, 2305843029816260608ULL, 6ULL, 96ULL, 20ULL, 0ULL, 8ULL, 2313372464840704ULL, 80ULL, 0ULL, 81ULL, 34359738376ULL, 82ULL, 0ULL, 83ULL };
+static u64 TestEnv_3[22] = {0ULL,
+                            5836665160021835776ULL,
+                            1152921504606879753ULL,
+                            14ULL,
+                            72ULL,
+                            66ULL,
+                            196608ULL,
+                            71ULL,
+                            2305843029816260608ULL,
+                            6ULL,
+                            96ULL,
+                            20ULL,
+                            0ULL,
+                            8ULL,
+                            2313372464840704ULL,
+                            80ULL,
+                            0ULL,
+                            81ULL,
+                            34359738376ULL,
+                            82ULL,
+                            0ULL,
+                            83ULL};
 
-static u64 image_4[36] = { 0ULL, 5836665190086606848ULL, 576460752303456272ULL, 0ULL, 0ULL, 0ULL, 0ULL, 0ULL, 0ULL, 9295429626597736448ULL, 2164260863ULL, 0ULL, 0ULL, 9295429628761997311ULL, 9295429628761997311ULL, 0ULL, 9295429626597736448ULL, 9295429628761997311ULL, 9295429628761997311ULL, 2164260863ULL, 9295429626597736448ULL, 9295429628761997311ULL, 9295429628761997311ULL, 2164260863ULL, 0ULL, 9295429628761997311ULL, 9295429628761997311ULL, 0ULL, 0ULL, 9295429626597736448ULL, 2164260863ULL, 0ULL, 0ULL, 0ULL, 0ULL, 0ULL };
+static u64 image_4[36] = {0ULL,
+                          5836665190086606848ULL,
+                          576460752303456272ULL,
+                          0ULL,
+                          0ULL,
+                          0ULL,
+                          0ULL,
+                          0ULL,
+                          0ULL,
+                          9295429626597736448ULL,
+                          2164260863ULL,
+                          0ULL,
+                          0ULL,
+                          9295429628761997311ULL,
+                          9295429628761997311ULL,
+                          0ULL,
+                          9295429626597736448ULL,
+                          9295429628761997311ULL,
+                          9295429628761997311ULL,
+                          2164260863ULL,
+                          9295429626597736448ULL,
+                          9295429628761997311ULL,
+                          9295429628761997311ULL,
+                          2164260863ULL,
+                          0ULL,
+                          9295429628761997311ULL,
+                          9295429628761997311ULL,
+                          0ULL,
+                          0ULL,
+                          9295429626597736448ULL,
+                          2164260863ULL,
+                          0ULL,
+                          0ULL,
+                          0ULL,
+                          0ULL,
+                          0ULL};
 
-static u64 FlushEnv_5[6] = { 0ULL, 5764607531624169472ULL, 1152921504606879745ULL, 14ULL, 0ULL, 63ULL };
+static u64 FlushEnv_5[6] = {0ULL, 5764607531624169472ULL, 1152921504606879745ULL, 14ULL, 0ULL, 63ULL};
 
-static TitleFrameCopy TestEnvOrg_6 = { .bytes = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 80, 1, 128, 0, 0, 0, 64, 171, 80, 49, 53, 5, 0, 0, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 115, 0, 0, 247, 117, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 128, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 248, 119, 0, 0, 247, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } };
+static TitleFrameCopy TestEnvOrg_6 = {
+    .bytes = {0,   0,  0,  0, 0,   0,   0, 0, 0,   0,   0, 0,   6, 0,   0, 80,  1, 128, 0,   0,   0, 64, 171,
+              80,  49, 53, 5, 0,   0,   0, 0, 0,   128, 0, 0,   0, 128, 0, 0,   0, 128, 0,   0,   0, 16, 0,
+              0,   0,  0,  0, 0,   0,   0, 0, 0,   0,   0, 0,   0, 0,   0, 0,   0, 0,   248, 115, 0, 0,  247,
+              117, 0,  0,  0, 0,   0,   0, 0, 0,   0,   0, 128, 0, 0,   0, 128, 0, 0,   0,   0,   0, 0,  0,
+              0,   0,  0,  0, 248, 119, 0, 0, 247, 121, 0, 0,   0, 0,   0, 0,   0, 0,   0,   0}};
 
 static int x_7 = 0x1000;
 
 static int y_8 = 0x1400;
 
 static u64 TestEnv_9[50] = {
-    0, 0x5000001800000000,
-    0x408EC00000000001, 0xE5E3,
-    0, 0,
-    0x3A83126F80808080, 0x1,
-    0, 0,
-    0x3F80000080808080, 0x1,
-    0x2000000000008009, 0x53,
+    0,
+    0x5000001800000000,
+    0x408EC00000000001,
+    0xE5E3,
+    0,
+    0,
+    0x3A83126F80808080,
+    0x1,
+    0,
+    0,
+    0x3F80000080808080,
+    0x1,
+    0x2000000000008009,
+    0x53,
 };
 
-static u64 TestEnv_10[12] = { 0ULL, 5836665138546999296ULL, 4611686018427420673ULL, 61166ULL, 0ULL, 80ULL, 0ULL, 81ULL, 0ULL, 82ULL, 0ULL, 83ULL };
+static u64 TestEnv_10[12] = {
+    0ULL, 5836665138546999296ULL, 4611686018427420673ULL, 61166ULL, 0ULL, 80ULL, 0ULL, 81ULL, 0ULL, 82ULL, 0ULL, 83ULL};
 
-static u32 TestEnv_11[52] = { 0U, 0U, 0U, 1342177292U, 32769U, 2964013056U, 837742318U, 1333U, 0U, 0U, 63U, 0U, 5U, 0U, 8U, 0U, 96U, 0U, 20U, 0U, 196608U, 0U, 71U, 0U, 1677867008U, 6U, 6U, 0U, 100U, 128U, 66U, 0U, 128U, 128U, 128U, 128U, 0U, 0U, 0U, 0U, 28664U, 33271U, 0U, 0U, 1919U, 1152U, 0U, 0U, 30584U, 30327U, 0U, 0U };
+static u32 TestEnv_11[52] = {
+    0U, 0U,     0U,     1342177292U, 32769U, 2964013056U, 837742318U, 1333U,   0U,   0U,     63U,    0U,          5U,
+    0U, 8U,     0U,     96U,         0U,     20U,         0U,         196608U, 0U,   71U,    0U,     1677867008U, 6U,
+    6U, 0U,     100U,   128U,        66U,    0U,          128U,       128U,    128U, 128U,   0U,     0U,          0U,
+    0U, 28664U, 33271U, 0U,          0U,     1919U,       1152U,      0U,      0U,   30584U, 30327U, 0U,          0U};
 
-static u64 TestEnv_12[20] = { 0ULL, 5764607561688940544ULL, 9271574626616508417ULL, 1397956206ULL, 196608ULL, 71ULL, 0ULL, 6ULL, 0ULL, 66ULL, 549755814016ULL, 549755814016ULL, 0ULL, 0ULL, 125305670889464ULL, 0ULL, 30786325585920ULL, 0ULL, 156091996475384ULL, 0ULL };
+static u64 TestEnv_12[20] = {0ULL,
+                             5764607561688940544ULL,
+                             9271574626616508417ULL,
+                             1397956206ULL,
+                             196608ULL,
+                             71ULL,
+                             0ULL,
+                             6ULL,
+                             0ULL,
+                             66ULL,
+                             549755814016ULL,
+                             549755814016ULL,
+                             0ULL,
+                             0ULL,
+                             125305670889464ULL,
+                             0ULL,
+                             30786325585920ULL,
+                             0ULL,
+                             156091996475384ULL,
+                             0ULL};

@@ -9,14 +9,12 @@
 #include "ov12/xrg_rand_int.h"
 #include "ov12/rg_heap.h"
 
-
 const char lightAssertLightNotNil[] = "pLight != NIL";
 const char lightSourcePath[] = "../rg_light.euc.c";
 const char lightAssertSourceNotNil[] = "pSrc != NIL";
 
 /* Sets the default ambient color, directions and colors of a light. */
-void InitRgLight(RgLight *light)
-{
+void InitRgLight(RgLight *light) {
     if (light == 0) {
         assert_prog(lightAssertLightNotNil, lightSourcePath, 18);
     }
@@ -29,20 +27,17 @@ void InitRgLight(RgLight *light)
     XrgClearVector(light->color[2]);
 }
 
-static void _DisposeGlobalLight(void *light)
-{
+static void _DisposeGlobalLight(void *light) {
     RgHeapFree(InstanceOfRgHeap(), light, lightSourcePath, 35);
 }
 
 /* Returns the global light singleton, creating it on first use. */
-RgLight *InstanceOfGlobalLight(void)
-{
+RgLight *InstanceOfGlobalLight(void) {
     RgLight *light;
 
     light = RgSingletonIDGet(RG_SINGLETON_GLOBAL_LIGHT);
     if (light == 0) {
-        light = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgLight), lightSourcePath,
-                             42);
+        light = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgLight), lightSourcePath, 42);
         InitRgLight(light);
         RgSingletonIDEntry(RG_SINGLETON_GLOBAL_LIGHT, light, _DisposeGlobalLight);
     }
@@ -50,8 +45,7 @@ RgLight *InstanceOfGlobalLight(void)
 }
 
 /* Copies the ambient color and the colors and directions of pSrc into pLight. */
-void RgLightCopy(RgLight *pLight, RgLight *pSrc)
-{
+void RgLightCopy(RgLight *pLight, RgLight *pSrc) {
     int i;
 
     if (pLight == 0) {

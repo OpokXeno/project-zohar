@@ -103,21 +103,16 @@ int tskUmnObjectTaskMain(XglTaskPrefix *base) {
         worker(task, task->data);
         task->state = UMN_TASK_RUN;
         /* fall through */
-    case UMN_TASK_RUN:
-        worker(task, task->data);
-        break;
-    case UMN_TASK_END:
-        xglTaskWaitRemove(base);
-        break;
+    case UMN_TASK_RUN: worker(task, task->data); break;
+    case UMN_TASK_END: xglTaskWaitRemove(base); break;
     }
 }
 
 /* Adds an object task with the given worker and data to the UMN scheduler. */
 void UmnObjectTaskCreate(UmnObjectTaskWorker worker, void *data) {
     XglTaskScheduler *scheduler = umn_task;
-    UmnObjectTask *task = (UmnObjectTask *)xglTaskEntryNext(
-        scheduler, tskUmnObjectTaskMain,
-        scheduler != 0 ? scheduler->active_tail : 0);
+    UmnObjectTask *task =
+        (UmnObjectTask *)xglTaskEntryNext(scheduler, tskUmnObjectTaskMain, scheduler != 0 ? scheduler->active_tail : 0);
     int i;
 
     task->state = UMN_TASK_INIT;
@@ -237,24 +232,12 @@ void UmnMain(void) {
     for (;;) {
         GameSnapShotCheck();
         switch (UmnWork.mode) {
-        case UMN_MODE_TOP_MENU:
-            UmnTopMenu();
-            break;
-        case UMN_MODE_MAIL:
-            UmnMail(0);
-            break;
-        case UMN_MODE_DATA_BASE:
-            UmnDataBase();
-            break;
-        case UMN_MODE_SIMULATION:
-            UmnSimulation();
-            break;
-        case UMN_MODE_PLUGIN:
-            UmnPlugin();
-            break;
-        default:
-            UmnChangeTopLevel(UMN_MODE_TOP_MENU);
-            break;
+        case UMN_MODE_TOP_MENU: UmnTopMenu(); break;
+        case UMN_MODE_MAIL: UmnMail(0); break;
+        case UMN_MODE_DATA_BASE: UmnDataBase(); break;
+        case UMN_MODE_SIMULATION: UmnSimulation(); break;
+        case UMN_MODE_PLUGIN: UmnPlugin(); break;
+        default: UmnChangeTopLevel(UMN_MODE_TOP_MENU); break;
         }
 
         endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
@@ -372,18 +355,8 @@ void UmnMain2(int menuId) {
     GameLoopState.flags &= ~GAME_FLAG_UMN;
 }
 
-
-
 const UmnLightTable objectLightTable = {
-    { .value = { 0.3f, 0.3f, 0.3f, 1.0f } },
-    {
-        { .value = { 0.5f, 0.5f, 0.5f, 1.0f } },
-        { .value = { 0.5f, 0.5f, 0.5f, 1.0f } },
-        { .value = { 0.5f, 0.5f, 0.5f, 1.0f } }
-    },
-    {
-        { .value = { 1.0f, 1.0f, 0.5f, 1.0f } },
-        { .value = { -1.0f, 1.0f, 0.5f, 1.0f } },
-        { .value = { 0.0f, 1.0f, 0.5f, 1.0f } }
-    },
+    {.value = {0.3f, 0.3f, 0.3f, 1.0f}},
+    {{.value = {0.5f, 0.5f, 0.5f, 1.0f}}, {.value = {0.5f, 0.5f, 0.5f, 1.0f}}, {.value = {0.5f, 0.5f, 0.5f, 1.0f}}},
+    {{.value = {1.0f, 1.0f, 0.5f, 1.0f}}, {.value = {-1.0f, 1.0f, 0.5f, 1.0f}}, {.value = {0.0f, 1.0f, 0.5f, 1.0f}}},
 };

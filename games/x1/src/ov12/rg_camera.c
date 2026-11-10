@@ -25,7 +25,7 @@
 /* Largest sideways drift per frame of the camera yaw (pi / 80). */
 #define RG_CAMERA_TURN_STEP 0.039269908f
 
-#define offsetof(type, member) ((unsigned int) &((type *) 0)->member)
+#define offsetof(type, member) ((unsigned int)&((type *)0)->member)
 
 extern const char cameraDumpRollText[];
 extern const char cameraDumpAdvanceText[];
@@ -72,9 +72,9 @@ const char cameraSourcePath[] = "../rg_camera.euc.c";
 const char cameraAssertStudioNotNil[] = "pStudio != NIL";
 
 static const char *s_aszVer3TimerName[RG_CAMERA_TIMER_COUNT] = {
-    cameraDumpRollText, cameraDumpAdvanceText, cameraDumpAttackText, cameraDumpLockAttackText, cameraDumpDashText,
-    cameraDumpInScreenText, cameraDumpLockText, cameraDumpSeeTargetText, cameraDumpAllTrueText, cameraDumpAllFalseText
-};
+    cameraDumpRollText,    cameraDumpAdvanceText,  cameraDumpAttackText, cameraDumpLockAttackText,
+    cameraDumpDashText,    cameraDumpInScreenText, cameraDumpLockText,   cameraDumpSeeTargetText,
+    cameraDumpAllTrueText, cameraDumpAllFalseText};
 
 const char cameraVersionErrorFormat[] = "camera version error (%d)";
 
@@ -90,8 +90,7 @@ const char cameraDumpHeaderFormat[] = "---------- camera dump %p\n";
 
 const char cameraDumpMeEnemyFormat[] = "  me=%p enemy=%p\n";
 
-static int _SetBit(int *flags, int bit, int value)
-{
+static int _SetBit(int *flags, int bit, int value) {
     if (value != 0) {
         *flags |= 1 << bit;
     } else {
@@ -100,21 +99,17 @@ static int _SetBit(int *flags, int bit, int value)
     return *flags;
 }
 
-static int _CheckBit(int flags, int bit)
-{
+static int _CheckBit(int flags, int bit) {
     int isSet;
 
     isSet = flags & (1 << bit);
     return isSet != 0;
 }
 
-static void _NonJobMethod(void)
-{
-}
+static void _NonJobMethod(void) {}
 
 /* Stores the studio and resets the fields every camera type shares. */
-static void _InitAbstructCamera(RgCamera *camera, RgDrawStudio *studio)
-{
+static void _InitAbstructCamera(RgCamera *camera, RgDrawStudio *studio) {
     if (camera == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 86);
     }
@@ -146,8 +141,7 @@ static void _InitAbstructCamera(RgCamera *camera, RgDrawStudio *studio)
  * Points the studio view at the camera eye, with pitch and yaw taken from
  * the target direction and roll from the turn rate.
  */
-static void _SetView(RgCamera *camera)
-{
+static void _SetView(RgCamera *camera) {
     float direction[3];
     RgDrawView *view;
     float pitch;
@@ -178,8 +172,7 @@ static void _SetView(RgCamera *camera)
 }
 
 /* Returns the index of timerName in the version 3 timer name table, or -1. */
-static int _GetVer3TimerID(char *timerName)
-{
+static int _GetVer3TimerID(char *timerName) {
     unsigned int timerIndex;
 
     for (timerIndex = 0; timerIndex < 10; timerIndex++) {
@@ -190,28 +183,23 @@ static int _GetVer3TimerID(char *timerName)
     return -1;
 }
 
-static int _IsActionRoll(RgCamera *camera)
-{
+static int _IsActionRoll(RgCamera *camera) {
     return _CheckBit(camera->actionFlags, RG_CAMERA_ACTION_ROLL);
 }
 
-static int _IsActionAdvance(RgCamera *camera)
-{
+static int _IsActionAdvance(RgCamera *camera) {
     return _CheckBit(camera->actionFlags, RG_CAMERA_ACTION_ADVANCE);
 }
 
-static int _IsActionAttack(RgCamera *camera)
-{
+static int _IsActionAttack(RgCamera *camera) {
     return _CheckBit(camera->actionFlags, RG_CAMERA_ACTION_ATTACK);
 }
 
-static int _IsActionSeeTarget(RgCamera *camera)
-{
+static int _IsActionSeeTarget(RgCamera *camera) {
     return _CheckBit(camera->actionFlags, RG_CAMERA_ACTION_SEE_TARGET);
 }
 
-static int _IsActionLockAndAttack(RgCamera *camera)
-{
+static int _IsActionLockAndAttack(RgCamera *camera) {
     int result;
 
     result = 0;
@@ -221,51 +209,42 @@ static int _IsActionLockAndAttack(RgCamera *camera)
     return result;
 }
 
-static int _IsActionLockOn(RgCamera *camera)
-{
+static int _IsActionLockOn(RgCamera *camera) {
     return _CheckBit(camera->actionFlags, RG_CAMERA_ACTION_LOCKED_ON);
 }
 
-static int _IsActionDash(RgCamera *camera)
-{
+static int _IsActionDash(RgCamera *camera) {
     return _CheckBit(camera->actionFlags, RG_CAMERA_ACTION_DASH);
 }
 
-static void _IsActionTargetInScrn(RgCamera *camera)
-{
+static void _IsActionTargetInScrn(RgCamera *camera) {
     RgVector position;
 
     __RgGeomPointGetPos(camera->enemy, position, cameraSourcePath, 220);
-    RgDrawViewIsPointInView(RgDrawStudioGetView(camera->studio), position,
-                            0.0f);
+    RgDrawViewIsPointInView(RgDrawStudioGetView(camera->studio), position, 0.0f);
 }
 
-static int _IsActionTrue(RgCamera *camera)
-{
+static int _IsActionTrue(RgCamera *camera) {
     return 1;
 }
 
-static int _IsActionFalse(RgCamera *camera)
-{
+static int _IsActionFalse(RgCamera *camera) {
     return 0;
 }
 
-static void _InitVer3Timer(RgVer3Timer *timer, int (*predicate)(RgCamera *), float duration)
-{
+static void _InitVer3Timer(RgVer3Timer *timer, int (*predicate)(RgCamera *), float duration) {
     timer->predicate = predicate;
     timer->duration = duration;
     timer->remaining = 0.0f;
 }
 
-static void _PreJobVer3Timer(RgVer3Timer *timer, RgCamera *camera)
-{
+static void _PreJobVer3Timer(RgVer3Timer *timer, RgCamera *camera) {
     if (timer->predicate != 0 && timer->predicate(camera) != 0) {
         timer->remaining = timer->duration;
     }
 }
 
-static void _PastVer3Timer(RgVer3Timer *timer, float elapsed)
-{
+static void _PastVer3Timer(RgVer3Timer *timer, float elapsed) {
     float remaining;
 
     remaining = timer->remaining - elapsed;
@@ -275,18 +254,14 @@ static void _PastVer3Timer(RgVer3Timer *timer, float elapsed)
     }
 }
 
-static int _IsVer3TimerActive(RgVer3Timer *timer)
-{
+static int _IsVer3TimerActive(RgVer3Timer *timer) {
     return timer->remaining > 0.0f;
 }
 
-static void _SettingVersion3(RgCamera *camera, RgGeomPoint **points)
-{
-}
+static void _SettingVersion3(RgCamera *camera, RgGeomPoint **points) {}
 
 /* Sets the default version 3 follow parameters and initializes the timers. */
-static void _SetVersion3Extent(RgCamera *camera)
-{
+static void _SetVersion3Extent(RgCamera *camera) {
     int timerIndex;
     int three;
     int five;
@@ -338,37 +313,35 @@ static void _SetVersion3Extent(RgCamera *camera)
 }
 
 /* Reads the version 3 camera parameters, condition names and operators. */
-static void _LoadVersion3(RgCamera *camera, struct RgReadText *reader)
-{
+static void _LoadVersion3(RgCamera *camera, struct RgReadText *reader) {
     char text[6][64];
     char *operatorText = text[4];
     struct RgTextInfoEntry table[] = {
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyBehindOffset, (void *) offsetof(RgCamera, farDistance), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyLookDown, (void *) offsetof(RgCamera, lookDown), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyUpperOffset, (void *) offsetof(RgCamera, upperOffset), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyRollCoef, (void *) offsetof(RgCamera, rollCoef), 0 },
-        { RG_TEXT_INFO_BOOL_OFFSET, cameraTextKeyUseMoveDir, (void *) offsetof(RgCamera, useMoveDir), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[0], (void *) offsetof(RgCamera, timers[0].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[1], (void *) offsetof(RgCamera, timers[1].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[2], (void *) offsetof(RgCamera, timers[2].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[3], (void *) offsetof(RgCamera, timers[3].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[4], (void *) offsetof(RgCamera, timers[4].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[5], (void *) offsetof(RgCamera, timers[5].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[6], (void *) offsetof(RgCamera, timers[6].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[7], (void *) offsetof(RgCamera, timers[7].duration), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyRollTime, (void *) offsetof(RgCamera, timers[0].duration), 0 },
-        { RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition1, text[0], 0 },
-        { RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition2, text[1], 0 },
-        { RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition3, text[2], 0 },
-        { RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition4, text[3], 0 },
-        { RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyOperator1, text[4], 0 },
-        { RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyOperator2, text[5], 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideStart, (void *) offsetof(RgCamera, enemyRange), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideDegree, (void *) offsetof(RgCamera, lockAngle), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideLength, (void *) offsetof(RgCamera, pullBack), 0 },
-        { RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideCoef, (void *) offsetof(RgCamera, distanceSmoothing), 0 },
-        { RG_TEXT_INFO_END }
-    };
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyBehindOffset, (void *)offsetof(RgCamera, farDistance), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyLookDown, (void *)offsetof(RgCamera, lookDown), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyUpperOffset, (void *)offsetof(RgCamera, upperOffset), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyRollCoef, (void *)offsetof(RgCamera, rollCoef), 0},
+        {RG_TEXT_INFO_BOOL_OFFSET, cameraTextKeyUseMoveDir, (void *)offsetof(RgCamera, useMoveDir), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[0], (void *)offsetof(RgCamera, timers[0].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[1], (void *)offsetof(RgCamera, timers[1].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[2], (void *)offsetof(RgCamera, timers[2].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[3], (void *)offsetof(RgCamera, timers[3].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[4], (void *)offsetof(RgCamera, timers[4].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[5], (void *)offsetof(RgCamera, timers[5].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[6], (void *)offsetof(RgCamera, timers[6].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, s_aszVer3TimerName[7], (void *)offsetof(RgCamera, timers[7].duration), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeyRollTime, (void *)offsetof(RgCamera, timers[0].duration), 0},
+        {RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition1, text[0], 0},
+        {RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition2, text[1], 0},
+        {RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition3, text[2], 0},
+        {RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyCondition4, text[3], 0},
+        {RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyOperator1, text[4], 0},
+        {RG_TEXT_INFO_STRING_ADDRESS, cameraTextKeyOperator2, text[5], 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideStart, (void *)offsetof(RgCamera, enemyRange), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideDegree, (void *)offsetof(RgCamera, lockAngle), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideLength, (void *)offsetof(RgCamera, pullBack), 0},
+        {RG_TEXT_INFO_FLOAT_OFFSET, cameraTextKeySubslideCoef, (void *)offsetof(RgCamera, distanceSmoothing), 0},
+        {RG_TEXT_INFO_END}};
     int *timerId;
     int *operatorIsAnd;
     int i;
@@ -421,8 +394,7 @@ static void _LoadVersion3(RgCamera *camera, struct RgReadText *reader)
  * Advances a version 3 camera by one frame: evaluates its timers, picks the
  * desired yaw and distance, and writes the eye, target and up vectors.
  */
-static void _PassTimeVersion3(RgCamera *camera, float elapsed)
-{
+static void _PassTimeVersion3(RgCamera *camera, float elapsed) {
     RgGeomPoint *me;
     RgGeomPoint *enemy;
     RgVector pos;
@@ -519,15 +491,9 @@ static void _PassTimeVersion3(RgCamera *camera, float elapsed)
 
     for (i = 0; i < 2; i++) {
         switch (camera->decisionIsAnd[i]) {
-        case 1:
-            outFlag[i] = localFlag[i * 2] && localFlag[i * 2 + 1];
-            break;
-        case 0:
-            outFlag[i] = localFlag[i * 2] || localFlag[i * 2 + 1];
-            break;
-        default:
-            RgError(cameraUnknownBoolOperatorFormat, cameraSourcePath, 525, camera->decisionIsAnd[i], i);
-            break;
+        case 1: outFlag[i] = localFlag[i * 2] && localFlag[i * 2 + 1]; break;
+        case 0: outFlag[i] = localFlag[i * 2] || localFlag[i * 2 + 1]; break;
+        default: RgError(cameraUnknownBoolOperatorFormat, cameraSourcePath, 525, camera->decisionIsAnd[i], i); break;
         }
     }
 
@@ -598,8 +564,7 @@ static void _PassTimeVersion3(RgCamera *camera, float elapsed)
             yawDelta += XRG_TWO_PI;
         }
         yaw += yawDelta * camera->rollCoef;
-        smoothedDist = targetDist * camera->distanceSmoothing
-            + camera->distance * (1.0f - camera->distanceSmoothing);
+        smoothedDist = targetDist * camera->distanceSmoothing + camera->distance * (1.0f - camera->distanceSmoothing);
         camera->distance = smoothedDist;
         smoothVel = smoothVel * 0.9f + turnRate * 0.1f;
         eyeCopy[0] = mePos[0] - sinf(yaw) * camera->distance;
@@ -623,8 +588,7 @@ static void _PassTimeVersion3(RgCamera *camera, float elapsed)
     RgCameraResetAction(camera);
 }
 
-static void _InitVersion3(RgCamera *camera, RgDrawStudio *studio)
-{
+static void _InitVersion3(RgCamera *camera, RgDrawStudio *studio) {
     if (camera == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 652);
     }
@@ -635,8 +599,7 @@ static void _InitVersion3(RgCamera *camera, RgDrawStudio *studio)
 }
 
 /* Creates a camera of RG_CAMERA_VERSION3; other versions report an error and return 0. */
-RgCamera *CreateRgCamera(int cameraVersion, RgDrawStudio *studio)
-{
+RgCamera *CreateRgCamera(int cameraVersion, RgDrawStudio *studio) {
     RgCamera *camera;
 
     camera = 0;
@@ -659,8 +622,7 @@ RgCamera *CreateRgCamera(int cameraVersion, RgDrawStudio *studio)
     return camera;
 }
 
-void DisposeRgCamera(RgCamera *pRgCam)
-{
+void DisposeRgCamera(RgCamera *pRgCam) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 697);
     }
@@ -668,8 +630,7 @@ void DisposeRgCamera(RgCamera *pRgCam)
 }
 
 /* Stores the robot and enemy points from essence and runs the version's setup hook. */
-void RgCameraSetting(RgCamera *camera, RgGeomPoint **essence)
-{
+void RgCameraSetting(RgCamera *camera, RgGeomPoint **essence) {
     void (*setCamera)(RgCamera *, RgGeomPoint **);
 
     if (camera == 0) {
@@ -687,8 +648,7 @@ void RgCameraSetting(RgCamera *camera, RgGeomPoint **essence)
     RgDrawViewInit(RgDrawStudioGetView(camera->studio));
 }
 
-void RgCameraLoadText(RgCamera *pCam, struct RgReadText *pReader)
-{
+void RgCameraLoadText(RgCamera *pCam, struct RgReadText *pReader) {
     void (*loadText)(RgCamera *, struct RgReadText *);
 
     if (pCam == 0) {
@@ -703,8 +663,7 @@ void RgCameraLoadText(RgCamera *pCam, struct RgReadText *pReader)
     }
 }
 
-void RgCameraSetFarMode(RgCamera *pCam, int enable)
-{
+void RgCameraSetFarMode(RgCamera *pCam, int enable) {
     if (pCam == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 737);
     }
@@ -716,8 +675,7 @@ void RgCameraSetFarMode(RgCamera *pCam, int enable)
 }
 
 /* Sets the pad slot for the far-distance toggle; a level of 2 or more turns it off. */
-void RgCameraSelectableFar(RgCamera *pCam, int level)
-{
+void RgCameraSelectableFar(RgCamera *pCam, int level) {
     if (pCam == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 750);
     }
@@ -728,88 +686,77 @@ void RgCameraSelectableFar(RgCamera *pCam, int level)
 }
 
 /* Builds the local matrix from the camera eye, target and up vectors. */
-void RgCameraLocal(RgCamera *pCam, RgMatrix matrix)
-{
+void RgCameraLocal(RgCamera *pCam, RgMatrix matrix) {
     if (pCam == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 762);
     }
     RgCalcLocalForChar(matrix, pCam->eye, pCam->target, pCam->up);
 }
 
-void RgCameraGetTarget(RgCamera *pCam, RgVector position)
-{
+void RgCameraGetTarget(RgCamera *pCam, RgVector position) {
     if (pCam == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 771);
     }
     __RgGeomPointGetPos(pCam->me, position, cameraSourcePath, 772);
 }
 
-RgDrawStudio *RgCameraGetStudio(RgCamera *pCam)
-{
+RgDrawStudio *RgCameraGetStudio(RgCamera *pCam) {
     if (pCam == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 779);
     }
     return pCam->studio;
 }
 
-void RgCameraResetAction(RgCamera *pRgCam)
-{
+void RgCameraResetAction(RgCamera *pRgCam) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 789);
     }
     pRgCam->actionFlags = 0;
 }
 
-void RgCameraSetActionLockedOn(RgCamera *pRgCam, int enable)
-{
+void RgCameraSetActionLockedOn(RgCamera *pRgCam, int enable) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 797);
     }
     _SetBit(&pRgCam->actionFlags, RG_CAMERA_ACTION_LOCKED_ON, enable);
 }
 
-void RgCameraSetActionAdvance(RgCamera *pRgCam, int enable)
-{
+void RgCameraSetActionAdvance(RgCamera *pRgCam, int enable) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 805);
     }
     _SetBit(&pRgCam->actionFlags, RG_CAMERA_ACTION_ADVANCE, enable);
 }
 
-void RgCameraSetActionRoll(RgCamera *pRgCam, int enable)
-{
+void RgCameraSetActionRoll(RgCamera *pRgCam, int enable) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 813);
     }
     _SetBit(&pRgCam->actionFlags, RG_CAMERA_ACTION_ROLL, enable);
 }
 
-void RgCameraSetActionDash(RgCamera *pRgCam, int enable)
-{
+void RgCameraSetActionDash(RgCamera *pRgCam, int enable) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 821);
     }
     _SetBit(&pRgCam->actionFlags, RG_CAMERA_ACTION_DASH, enable);
 }
 
-void RgCameraSetActionAttack(RgCamera *pRgCam, int enable)
-{
+void RgCameraSetActionAttack(RgCamera *pRgCam, int enable) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 829);
     }
     _SetBit(&pRgCam->actionFlags, RG_CAMERA_ACTION_ATTACK, enable);
 }
 
-void RgCameraSetActionSeeTarget(RgCamera *pRgCam, int enable)
-{
+void RgCameraSetActionSeeTarget(RgCamera *pRgCam, int enable) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 837);
     }
     _SetBit(&pRgCam->actionFlags, RG_CAMERA_ACTION_SEE_TARGET, enable);
 }
 
-void RgCameraControl(RgCamera *pCam, float elapsed)
-{
+void RgCameraControl(RgCamera *pCam, float elapsed) {
     if (pCam == 0) {
         assert_prog(cameraAssertCamNotNil, cameraSourcePath, 846);
     }
@@ -817,14 +764,12 @@ void RgCameraControl(RgCamera *pCam, float elapsed)
 }
 
 /* Writes the camera pointer and its me and enemy points to the debug log. */
-void RgCameraDump(RgCamera *pRgCam)
-{
+void RgCameraDump(RgCamera *pRgCam) {
     if (pRgCam == 0) {
         assert_prog(cameraAssertRgCamNotNil, cameraSourcePath, 854);
     }
     XrgLog(cameraDumpHeaderFormat, cameraSourcePath, 858, pRgCam);
-    XrgLog(cameraDumpMeEnemyFormat, cameraSourcePath, 859,
-           pRgCam->me, pRgCam->enemy);
+    XrgLog(cameraDumpMeEnemyFormat, cameraSourcePath, 859, pRgCam->me, pRgCam->enemy);
 }
 
 const char cameraDumpAllFalseText[16] = "all-false";
@@ -847,20 +792,11 @@ const char cameraDumpAdvanceText[8] = "advance";
 
 const char cameraDumpRollText[8] = "roll";
 
-
-
 static int (*s_apConditionTbl_0[RG_CAMERA_TIMER_COUNT])(RgCamera *) = {
-    _IsActionRoll,
-    _IsActionAdvance,
-    _IsActionAttack,
-    _IsActionLockAndAttack,
-    _IsActionDash,
-    (int (*)(RgCamera *))_IsActionTargetInScrn,
-    _IsActionLockOn,
-    _IsActionSeeTarget,
-    _IsActionTrue,
-    _IsActionFalse
-};
+    _IsActionRoll,          _IsActionAdvance,   _IsActionAttack,
+    _IsActionLockAndAttack, _IsActionDash,      (int (*)(RgCamera *))_IsActionTargetInScrn,
+    _IsActionLockOn,        _IsActionSeeTarget, _IsActionTrue,
+    _IsActionFalse};
 
 const char cameraTextKeyBehindOffset[16] = "behind-offset";
 

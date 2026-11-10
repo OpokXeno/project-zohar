@@ -15,7 +15,6 @@
 /* Lookup buffer for RgEffectEnvGetParticleData: 0x2C0 bytes, four essence records of 0xB0 bytes each. */
 #define RG_PARTICLE_ESSENCE_WORDS 0xB0
 
-
 /*
  * Creates a hit particle effect at local, named by the first of name1 and name2 that is
  * not empty, unless the character manager reports its buffer full for the required slots.
@@ -30,11 +29,10 @@ void CreateRgHitEffect(RgMatrix local, const char *name1, const char *name2) {
     if (name == 0 || name[0] == 0) {
         name = name2;
     }
-    if (name != 0 && name[0] != 0 &&
-        RgCharMgrIsFullOfBuffer(InstanceOfRgCharMgr(), CREATE_RG_BUFFER_CHARS) == 0) {
+    if (name != 0 && name[0] != 0 && RgCharMgrIsFullOfBuffer(InstanceOfRgCharMgr(), CREATE_RG_BUFFER_CHARS) == 0) {
         shotCount = RgEffectEnvGetParticleData(InstanceOfRgEffectEnv(), name, essences);
         if (shotCount != 0) {
-            particle = CreateRgParticleEffect((RgParticleEffectEssence *) essences, shotCount);
+            particle = CreateRgParticleEffect((RgParticleEffectEssence *)essences, shotCount);
             if (particle != 0) {
                 CreateRgParticleEffectChar(particle);
                 RgParticleEffectSetShootLocal(particle, local);

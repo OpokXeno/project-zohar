@@ -6,9 +6,7 @@
 /* The CUR_MATRIX_* helpers are defined in matrix_print.c. Their angle
  * arguments point at float values stored as int bit patterns. */
 extern void CUR_MATRIX_Unit(void);
-void alignXYAxis(void) {
-
-}
+void alignXYAxis(void) {}
 
 /*
  * Gives the yaw/pitch Euler pair that turns the local X axis onto direction.
@@ -19,39 +17,38 @@ void alignXAxisEuler(const Vector4 *direction, Vector4 *euler) {
     Vector4 components;
     float pitch;
 
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%1)\n\t"
-        "vsubw.y vf11, vf0, vf0w\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vmul.xyz vf2, vf1, vf1\n\t"
-        "vmul.y vf1, vf1, vf11\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vaddy.x vf3, vf2, vf2y\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf3x\n\t"
-        "vaddz.x vf4, vf3, vf2z\n\t"
-        "vwaitq\n\t"
-        "vaddq.x vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf4x\n\t"
-        "vmulx.xy vf10, vf1, vf5x\n\t"
-        "vwaitq\n\t"
-        "vaddq.w vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vdiv Q, vf0w, vf5x\n\t"
-        "vmulw.z vf10, vf1, vf5w\n\t"
-        "vwaitq\n\t"
-        "vmulq.w vf10, vf5, Q\n\t"
-        "sqc2 vf10, 0(%0)"
-        :
-        : "r"(&components), "r"(direction)
-        : "memory");
+    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
+                         "vsubw.y vf11, vf0, vf0w\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vmul.xyz vf2, vf1, vf1\n\t"
+                         "vmul.y vf1, vf1, vf11\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vaddy.x vf3, vf2, vf2y\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf3x\n\t"
+                         "vaddz.x vf4, vf3, vf2z\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.x vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf4x\n\t"
+                         "vmulx.xy vf10, vf1, vf5x\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.w vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vdiv Q, vf0w, vf5x\n\t"
+                         "vmulw.z vf10, vf1, vf5w\n\t"
+                         "vwaitq\n\t"
+                         "vmulq.w vf10, vf5, Q\n\t"
+                         "sqc2 vf10, 0(%0)"
+                         :
+                         : "r"(&components), "r"(direction)
+                         : "memory");
 
     euler->w = 1.0f;
     euler->z = xglAtan2(components.y, components.x);
@@ -73,39 +70,38 @@ void alignXAxis(const Vector4 *direction, Matrix4 matrix) {
     AlignRotationAngles rotation_angles;
     Vector4 components;
 
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%1)\n\t"
-        "vsubw.y vf11, vf0, vf0w\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vmul.xyz vf2, vf1, vf1\n\t"
-        "vmul.y vf1, vf1, vf11\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vaddy.x vf3, vf2, vf2y\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf3x\n\t"
-        "vaddz.x vf4, vf3, vf2z\n\t"
-        "vwaitq\n\t"
-        "vaddq.x vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf4x\n\t"
-        "vmulx.xy vf10, vf1, vf5x\n\t"
-        "vwaitq\n\t"
-        "vaddq.w vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vdiv Q, vf0w, vf5x\n\t"
-        "vmulw.z vf10, vf1, vf5w\n\t"
-        "vwaitq\n\t"
-        "vmulq.w vf10, vf5, Q\n\t"
-        "sqc2 vf10, 0(%0)"
-        :
-        : "r"(&components), "r"(direction)
-        : "memory");
+    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
+                         "vsubw.y vf11, vf0, vf0w\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vmul.xyz vf2, vf1, vf1\n\t"
+                         "vmul.y vf1, vf1, vf11\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vaddy.x vf3, vf2, vf2y\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf3x\n\t"
+                         "vaddz.x vf4, vf3, vf2z\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.x vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf4x\n\t"
+                         "vmulx.xy vf10, vf1, vf5x\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.w vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vdiv Q, vf0w, vf5x\n\t"
+                         "vmulw.z vf10, vf1, vf5w\n\t"
+                         "vwaitq\n\t"
+                         "vmulq.w vf10, vf5, Q\n\t"
+                         "sqc2 vf10, 0(%0)"
+                         :
+                         : "r"(&components), "r"(direction)
+                         : "memory");
 
     rotation_angles.value[0] = 0.0f;
     rotation_angles.value[1] = xglAtan2(components.z, components.w);
@@ -122,39 +118,38 @@ void alignYAxis(const Vector4 *direction, Matrix4 matrix) {
     AlignRotationAngles rotation_angles;
     Vector4 components;
 
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%1)\n\t"
-        "vsubw.z vf11, vf0, vf0w\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vmul.xyz vf2, vf1, vf1\n\t"
-        "vmul.z vf1, vf1, vf11\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vaddy.z vf3, vf2, vf2y\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf3z\n\t"
-        "vaddz.x vf4, vf2, vf3z\n\t"
-        "vwaitq\n\t"
-        "vaddq.x vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf4x\n\t"
-        "vmulx.yz vf10, vf1, vf5x\n\t"
-        "vwaitq\n\t"
-        "vaddq.w vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vdiv Q, vf0w, vf5x\n\t"
-        "vmulw.x vf10, vf1, vf5w\n\t"
-        "vwaitq\n\t"
-        "vmulq.w vf10, vf5, Q\n\t"
-        "sqc2 vf10, 0(%0)"
-        :
-        : "r"(&components), "r"(direction)
-        : "memory");
+    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
+                         "vsubw.z vf11, vf0, vf0w\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vmul.xyz vf2, vf1, vf1\n\t"
+                         "vmul.z vf1, vf1, vf11\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vaddy.z vf3, vf2, vf2y\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf3z\n\t"
+                         "vaddz.x vf4, vf2, vf3z\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.x vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf4x\n\t"
+                         "vmulx.yz vf10, vf1, vf5x\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.w vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vdiv Q, vf0w, vf5x\n\t"
+                         "vmulw.x vf10, vf1, vf5w\n\t"
+                         "vwaitq\n\t"
+                         "vmulq.w vf10, vf5, Q\n\t"
+                         "sqc2 vf10, 0(%0)"
+                         :
+                         : "r"(&components), "r"(direction)
+                         : "memory");
 
     rotation_angles.value[0] = xglAtan2(components.z, components.y);
     rotation_angles.value[1] = 0.0f;
@@ -171,39 +166,38 @@ void alignZAxis(const Vector4 *direction, Matrix4 matrix) {
     AlignRotationAngles rotation_angles;
     Vector4 components;
 
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%1)\n\t"
-        "vsubw.x vf11, vf0, vf0w\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vmul.xyz vf2, vf1, vf1\n\t"
-        "vmul.x vf1, vf1, vf11\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vaddy.z vf3, vf2, vf2y\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf3z\n\t"
-        "vaddz.x vf4, vf2, vf3z\n\t"
-        "vwaitq\n\t"
-        "vaddq.x vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vrsqrt Q, vf0w, vf4x\n\t"
-        "vmulx.yz vf10, vf1, vf5x\n\t"
-        "vwaitq\n\t"
-        "vaddq.w vf5, vf0, Q\n\t"
-        "vnop\n\t"
-        "vnop\n\t"
-        "vdiv Q, vf0w, vf5x\n\t"
-        "vmulw.x vf10, vf1, vf5w\n\t"
-        "vwaitq\n\t"
-        "vmulq.w vf10, vf5, Q\n\t"
-        "sqc2 vf10, 0(%0)"
-        :
-        : "r"(&components), "r"(direction)
-        : "memory");
+    __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
+                         "vsubw.x vf11, vf0, vf0w\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vmul.xyz vf2, vf1, vf1\n\t"
+                         "vmul.x vf1, vf1, vf11\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vaddy.z vf3, vf2, vf2y\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf3z\n\t"
+                         "vaddz.x vf4, vf2, vf3z\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.x vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vrsqrt Q, vf0w, vf4x\n\t"
+                         "vmulx.yz vf10, vf1, vf5x\n\t"
+                         "vwaitq\n\t"
+                         "vaddq.w vf5, vf0, Q\n\t"
+                         "vnop\n\t"
+                         "vnop\n\t"
+                         "vdiv Q, vf0w, vf5x\n\t"
+                         "vmulw.x vf10, vf1, vf5w\n\t"
+                         "vwaitq\n\t"
+                         "vmulq.w vf10, vf5, Q\n\t"
+                         "sqc2 vf10, 0(%0)"
+                         :
+                         : "r"(&components), "r"(direction)
+                         : "memory");
 
     rotation_angles.value[0] = xglAtan2(components.y, components.z);
     rotation_angles.value[1] = xglAtan2(components.x, components.w);

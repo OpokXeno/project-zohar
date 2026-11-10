@@ -10,10 +10,10 @@
 #include "main/menu_para_pt_rate_get.h"
 #include "main/end_print.h"
 /* MenuWork.agws.state / pendingState values (high nibble = screen, low = step). */
-#define AGWS_STATE_SELECT 0x10         /* pick the AGWS unit */
-#define AGWS_STATE_COMMAND 0x22        /* command list of the chosen unit */
-#define AGWS_STATE_EQUIP 0x40          /* equipment slots */
-#define AGWS_STATE_WEAPON_MOUNT 0x42   /* choose the mount position */
+#define AGWS_STATE_SELECT 0x10       /* pick the AGWS unit */
+#define AGWS_STATE_COMMAND 0x22      /* command list of the chosen unit */
+#define AGWS_STATE_EQUIP 0x40        /* equipment slots */
+#define AGWS_STATE_WEAPON_MOUNT 0x42 /* choose the mount position */
 #define AGWS_STATE_WEAPON_LIST 0x44
 #define AGWS_STATE_AMMO_LIST 0x46
 #define AGWS_STATE_ACCESSORY_LIST 0x62
@@ -42,44 +42,42 @@
 #define AGWS_SWITCH_WORK_SIZE 0x1B8
 #define AGWS_FACE_WORK_SIZE 0x1C4
 
-#define AGWS_FIRST_UNIT_ID 0x11        /* PartyTakeAgwsCheck range start */
+#define AGWS_FIRST_UNIT_ID 0x11 /* PartyTakeAgwsCheck range start */
 #define AGWS_UNIT_ID_END 0x21
 #define AGWS_UNIT_MAX 0x10
 #define AGWS_LIST_WINDOW_COUNT 4
-#define AGWS_KEEP_SLOT_SIZE 5          /* MenuKeepSelect entries per list */
-#define AGWS_WEAPON_HAND_ACCESSORY 3   /* weaponHand value for the accessory row */
+#define AGWS_KEEP_SLOT_SIZE 5        /* MenuKeepSelect entries per list */
+#define AGWS_WEAPON_HAND_ACCESSORY 3 /* weaponHand value for the accessory row */
 #define AGWS_MODEL_MEMORY_ID 0xB
 
-
 #define AGWS_WEAPON2_SETUP 0
-#define AGWS_WEAPON2_MAIN  2
+#define AGWS_WEAPON2_MAIN 2
 #define M2C_FIELD(expr, type_ptr, offset) (*(type_ptr)((s8 *)(expr) + (offset)))
 #define NULL ((void *)0)
 
 typedef struct AgwsWeapon2Sprite {
     unsigned char unmodeled_00[4];
-    short x;                                /* +0x04 */
-    short y;                                /* +0x06 */
-    int color;                              /* +0x08 */
+    short x;   /* +0x04 */
+    short y;   /* +0x06 */
+    int color; /* +0x08 */
     unsigned char unmodeled_0c[0x28 - 0x0C];
 } AgwsWeapon2Sprite;
-
 
 typedef struct AgwsWeapon2Row {
     unsigned char unmodeled_00[0x14];
     WindowDX window;             /* +0x014 */
-    EMessageParam message[3];               /* +0x1A8 */
-    AgwsWeapon2Sprite sprite[3];            /* +0x274 */
+    EMessageParam message[3];    /* +0x1A8 */
+    AgwsWeapon2Sprite sprite[3]; /* +0x274 */
     unsigned char unmodeled_2ec[0x300 - 0x2EC];
 } AgwsWeapon2Row;
 
 typedef struct AgwsWeapon2PanelView {
-    unsigned char state;                    /* +0x00 */
-    unsigned char mode;                     /* +0x01 */
+    unsigned char state; /* +0x00 */
+    unsigned char mode;  /* +0x01 */
     unsigned char unmodeled_02[2];
-    int color;                              /* +0x04 */
+    int color; /* +0x04 */
     unsigned char cursorPrefix[0x10];
-    AgwsWeapon2Row row[4];                  /* +0x18 */
+    AgwsWeapon2Row row[4]; /* +0x18 */
     unsigned char unmodeled_c18[0x14];
 } AgwsWeapon2PanelView;
 
@@ -106,7 +104,7 @@ union AgwsWeapon2Work {
     /* Row zero's leading bytes overlap the cursor sprite tail. */
     struct {
         unsigned char controlPrefix[8];
-        AgwsWeapon2CursolData cursol;       /* +0x08 */
+        AgwsWeapon2CursolData cursol; /* +0x08 */
     } cursor;
 };
 
@@ -119,11 +117,11 @@ typedef struct AgwsWeapon2MountSide {
 } AgwsWeapon2MountSide;
 
 typedef struct AgwsWeapon2Cursol {
-    unsigned char state;                    /* +0x00 */
+    unsigned char state; /* +0x00 */
     unsigned char unmodeled_01[3];
-    short x;                                /* +0x04 */
-    short y;                                /* +0x06 */
-    int color;                              /* +0x08 */
+    short x;   /* +0x04 */
+    short y;   /* +0x06 */
+    int color; /* +0x08 */
     unsigned char unmodeled_0c[0x24 - 0x0C];
 } AgwsWeapon2Cursol;
 
@@ -138,7 +136,6 @@ typedef struct AgwsNamePoint {
     int depth;
     unsigned char r, g, b, a;
 } AgwsNamePoint;
-
 
 typedef struct AgwsNameWorkPrefix {
     unsigned char unmodeled_00[0x10];
@@ -168,7 +165,7 @@ extern char agwsTitleText[];
 extern char paddedNumberFormat[];
 extern void *MenuModelOut[4];
 extern AgwsInfoWork *AgwsInfo;
-static const char * msg00_1_0036D988[] ;
+static const char *msg00_1_0036D988[];
 extern const char menuAgwsParaSetPeriodText[];
 extern const char commaText[];
 extern AgwsSelectWork *AgwsSelect;
@@ -272,16 +269,27 @@ const char wagText[8] = "\001WAGL";
 const char menuAgwsParaSetWeightText[8] = "\001Weight";
 
 static const char *msg00_0_0036D940[17] = {
-    MenuAgwsNameLabel, MenuAgwsEquipCommandLabel, MenuAgwsUnequipCommandLabel, MenuAgwsPilotCommandLabel, MenuAgwsListCommandLabel,
-    MenuAgwsRightArmCommandLabel, MenuAgwsLeftArmCommandLabel, MenuAgwsRightShoulderCommandLabel, MenuAgwsLeftShoulderCommandLabel, MenuAgwsRightAltCommandLabel,
-    MenuAgwsLeftAltCommandLabel, MenuAgwsAmmoCommandLabel, MenuAgwsAccessoryCommandLabel, MenuAgwsAssignCommandLabel, MenuAgwsRemoveCommandLabel,
-    MenuAgwsEngineUnitCommandLabel, MenuAgwsAssignPilotCommandLabel,
+    MenuAgwsNameLabel,
+    MenuAgwsEquipCommandLabel,
+    MenuAgwsUnequipCommandLabel,
+    MenuAgwsPilotCommandLabel,
+    MenuAgwsListCommandLabel,
+    MenuAgwsRightArmCommandLabel,
+    MenuAgwsLeftArmCommandLabel,
+    MenuAgwsRightShoulderCommandLabel,
+    MenuAgwsLeftShoulderCommandLabel,
+    MenuAgwsRightAltCommandLabel,
+    MenuAgwsLeftAltCommandLabel,
+    MenuAgwsAmmoCommandLabel,
+    MenuAgwsAccessoryCommandLabel,
+    MenuAgwsAssignCommandLabel,
+    MenuAgwsRemoveCommandLabel,
+    MenuAgwsEngineUnitCommandLabel,
+    MenuAgwsAssignPilotCommandLabel,
 };
 
 static const char *msg_10[7] = {
-    menuAgwsParaSetFhpText, dpowText, parmText,
-    earmText, aglText, wagText,
-    menuAgwsParaSetWeightText,
+    menuAgwsParaSetFhpText, dpowText, parmText, earmText, aglText, wagText, menuAgwsParaSetWeightText,
 };
 
 AgwsParaDisplay MenuAgwsPara = {{0}};
@@ -289,7 +297,10 @@ AgwsParaDisplay MenuAgwsPara = {{0}};
 AgwsParaDisplay MenuAgwsPara2 = {{0}};
 
 AgwsSwitchSlideStep switchSlideStepTable[4] = {
-    { { 1, -1 } }, { { 0, 0 } }, { { 0, 0 } }, { { 0, 0 } },
+    {{1, -1}},
+    {{0, 0}},
+    {{0, 0}},
+    {{0, 0}},
 };
 
 AgwsPasWork *AgwsPas = 0;
@@ -302,70 +313,92 @@ AgwsFaceWork *AgwsFace = 0;
 
 AgwsSwitchWork *AgwsSwitch = 0;
 
-static const char * msg01_2_0036D990[4];
+static const char *msg01_2_0036D990[4];
 
-static const char * msg02_3_0036D9A0[6];
+static const char *msg02_3_0036D9A0[6];
 
-static const char * msg03_4_0036D9B8[5];
+static const char *msg03_4_0036D9B8[5];
 
-static const char * msg04_5[4];
+static const char *msg04_5[4];
 
-static const char * msg05_6[5];
+static const char *msg05_6[5];
 
-static const char * msg_7_0036D9F8[17];
+static const char *msg_7_0036D9F8[17];
 
-static const char * msg01_8_0036DA40[3];
+static const char *msg01_8_0036DA40[3];
 
-static const char * msg00_1_0036D988[] = { MenuAgwsSelectPromptText };
+static const char *msg00_1_0036D988[] = {MenuAgwsSelectPromptText};
 
-static const char * msg01_2_0036D990[4] = { MenuAgwsEquipHelpText, MenuAgwsUnequipHelpText, MenuAgwsAssignHelpText, MenuAgwsViewHelpText };
+static const char *msg01_2_0036D990[4] = {MenuAgwsEquipHelpText, MenuAgwsUnequipHelpText, MenuAgwsAssignHelpText,
+                                          MenuAgwsViewHelpText};
 
-static const char * msg02_3_0036D9A0[6] = { MenuAgwsRightArmLabel, MenuAgwsLeftArmLabel, MenuAgwsRightShoulderLabel, MenuAgwsLeftShoulderLabel, MenuAgwsRightAltLabel, MenuAgwsLeftAltLabel };
+static const char *msg02_3_0036D9A0[6] = {MenuAgwsRightArmLabel,     MenuAgwsLeftArmLabel,  MenuAgwsRightShoulderLabel,
+                                          MenuAgwsLeftShoulderLabel, MenuAgwsRightAltLabel, MenuAgwsLeftAltLabel};
 
-static const char * msg03_4_0036D9B8[5] = { MenuAgwsSeparatorText, MenuAgwsWeaponAvailableText, MenuAgwsNothingEquippedText, MenuAgwsAmmoRemoveBlockedText, MenuAgwsAccessoryAvailableText };
+static const char *msg03_4_0036D9B8[5] = {MenuAgwsSeparatorText, MenuAgwsWeaponAvailableText,
+                                          MenuAgwsNothingEquippedText, MenuAgwsAmmoRemoveBlockedText,
+                                          MenuAgwsAccessoryAvailableText};
 
-static const char * msg04_5[4] = { MenuAgwsAndEquipAnotherText, MenuAgwsRemoveWeaponFromText, MenuAgwsAndEquipOnText, MenuAgwsEquipWeaponOnText };
+static const char *msg04_5[4] = {MenuAgwsAndEquipAnotherText, MenuAgwsRemoveWeaponFromText, MenuAgwsAndEquipOnText,
+                                 MenuAgwsEquipWeaponOnText};
 
-static const char * msg05_6[5] = { assignVerbText, removeVerbText, MenuAgwsIsAssignedToText, menuAgwsParaSetPeriodText, MenuAgwsAsPilotOfThisText };
+static const char *msg05_6[5] = {assignVerbText, removeVerbText, MenuAgwsIsAssignedToText, menuAgwsParaSetPeriodText,
+                                 MenuAgwsAsPilotOfThisText};
 
-static const char * msg_7_0036D9F8[17] = { 0, MenuAgwsEquipUnequipPilotText, MenuAgwsEquipUnequipCancelText, MenuAgwsEquipUnequipCancelText, MenuAgwsPilotChoicesText, MenuAgwsConfirmPromptText, menuAgwsParaSetYesNoText, MenuAgwsGrayedSlotChoicesText, MenuAgwsArmSlotChoicesText, MenuAgwsShoulderSlotChoicesText, MenuAgwsAltSlotChoicesText, rightArmText, leftArmText, MenuAgwsRightShoulderSlotText, MenuAgwsLeftShoulderSlotText, rightAltText, leftAltText };
+static const char *msg_7_0036D9F8[17] = {0,
+                                         MenuAgwsEquipUnequipPilotText,
+                                         MenuAgwsEquipUnequipCancelText,
+                                         MenuAgwsEquipUnequipCancelText,
+                                         MenuAgwsPilotChoicesText,
+                                         MenuAgwsConfirmPromptText,
+                                         menuAgwsParaSetYesNoText,
+                                         MenuAgwsGrayedSlotChoicesText,
+                                         MenuAgwsArmSlotChoicesText,
+                                         MenuAgwsShoulderSlotChoicesText,
+                                         MenuAgwsAltSlotChoicesText,
+                                         rightArmText,
+                                         leftArmText,
+                                         MenuAgwsRightShoulderSlotText,
+                                         MenuAgwsLeftShoulderSlotText,
+                                         rightAltText,
+                                         leftAltText};
 
-static const char * msg01_8_0036DA40[3] = { MenuAgwsAssignRemoveCancelText, okayQuestionText, menuAgwsParaSetYesNoText };
+static const char *msg01_8_0036DA40[3] = {MenuAgwsAssignRemoveCancelText, okayQuestionText, menuAgwsParaSetYesNoText};
 
 static unsigned short AgwsNo[16];
 
-static WindowSPCursor * AgwsWinSP[4];
+static WindowSPCursor *AgwsWinSP[4];
 
 static char mmsg_9[128];
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char pilotListTitleText[24] = "Menu         Party";
 
 const AgwsCameraPreset cameraSetPreset = {{
-    { 0.5f, 2.8f, 4.5f, 1.0f },
-    { 0.0f, 0.0f, 0.0f, 1.0f },
+    {0.5f, 2.8f, 4.5f, 1.0f},
+    {0.0f, 0.0f, 0.0f, 1.0f},
 }};
 
 const AgwsCameraTargets cameraMoveTargets = {{
-    { 0.5f, 2.8f, 4.5f, 1.0f },
-    { -1.5f, 2.0f, 8.0f, 1.0f },
+    {0.5f, 2.8f, 4.5f, 1.0f},
+    {-1.5f, 2.0f, 8.0f, 1.0f},
 }};
 
 const AgwsModelPositions modelPositionTable = {{
-    { 0.0f, 0.0f, 0.0f, 0.0f },
-    { 0.0f, 1.04719758f, 0.0f, 0.0f },
-    { 0.0f, -1.04719758f, 0.0f, 0.0f },
-    { 0.7853982f, 0.7853982f, 0.0f, 0.0f },
-    { 0.7853982f, -0.7853982f, 0.0f, 0.0f },
-    { 0.3926991f, 2.0943952f, 0.0f, 0.0f },
-    { 0.3926991f, -2.0943952f, 0.0f, 0.0f },
+    {0.0f, 0.0f, 0.0f, 0.0f},
+    {0.0f, 1.04719758f, 0.0f, 0.0f},
+    {0.0f, -1.04719758f, 0.0f, 0.0f},
+    {0.7853982f, 0.7853982f, 0.0f, 0.0f},
+    {0.7853982f, -0.7853982f, 0.0f, 0.0f},
+    {0.3926991f, 2.0943952f, 0.0f, 0.0f},
+    {0.3926991f, -2.0943952f, 0.0f, 0.0f},
 }};
 
-const DoublewordAlignedVector4 modelUnitScaleVector = { 1.0f, 1.0f, 1.0f, 1.0f };
+const DoublewordAlignedVector4 modelUnitScaleVector = {1.0f, 1.0f, 1.0f, 1.0f};
 
 /* Sums the WAGL value of the character's equipped weapons. */
-static short WaglGet(AgwsCharPara *para)
-{
+static short WaglGet(AgwsCharPara *para) {
     short total;
     short weaponId;
     int slot;
@@ -383,13 +416,12 @@ static short WaglGet(AgwsCharPara *para)
 /*
  * Fills one parameter display block from the character's stats and the attack and defense bonuses.
  */
-static void ParaSet(AgwsCharPara *para, AgwsParaDisplay *dest, int *attack, int *defense)
-{
+static void ParaSet(AgwsCharPara *para, AgwsParaDisplay *dest, int *attack, int *defense) {
     dest->value[AGWS_PARA_MAX_HP] = para->maxHp;
     dest->value[AGWS_PARA_ATTACK] = para->attack + attack[0] + attack[1] + attack[2];
     dest->value[AGWS_PARA_PHY_DEFENSE] = para->phyDefense + defense[0];
     dest->value[AGWS_PARA_MAG_DEFENSE] = para->magDefense + defense[1];
-    dest->value[AGWS_PARA_STAT8] = (signed char) para->stat8;
+    dest->value[AGWS_PARA_STAT8] = (signed char)para->stat8;
     dest->value[AGWS_PARA_WAGL] = WaglGet(para);
     dest->value[AGWS_PARA_STAT9] = para->stat9;
 }
@@ -398,8 +430,7 @@ static void ParaSet(AgwsCharPara *para, AgwsParaDisplay *dest, int *attack, int 
  * Refreshes the parameter display blocks for one unit; chrNo 0 does nothing.
  * State 0 and 10 also fill MenuAgwsPara, and state 10 keeps the unit's HP.
  */
-void MenuAgwsParaSet(int chrNo, int state)
-{
+void MenuAgwsParaSet(int chrNo, int state) {
     int attack[4];
     int defense[4];
     AgwsUnitOrg *org;
@@ -425,8 +456,7 @@ void MenuAgwsParaSet(int chrNo, int state)
  * Opens the pas window on the first call, then slides it and its tabs
  * toward the targets for the current AGWS state.
  */
-void AgwsPasMain(void)
-{
+void AgwsPasMain(void) {
     AgwsPasWork *pas = AgwsPas;
     int tabLength[17];
     short tabTarget[17];
@@ -461,10 +491,8 @@ void AgwsPasMain(void)
         pas->selectNo = -1;
         pas->state = AGWS_PAS_SLIDE;
         /* fallthrough */
-    case AGWS_PAS_SLIDE:
-        break;
-    default:
-        return;
+    case AGWS_PAS_SLIDE: break;
+    default: return;
     }
 
     slideTarget = AGWS_PAS_X_IN;
@@ -478,30 +506,22 @@ void AgwsPasMain(void)
         switch (menu->state) {
         case AGWS_STATE_SELECT:
         case 0x20:
-        case AGWS_STATE_COMMAND:
-            tabTarget[0] = 0x10;
-            break;
+        case AGWS_STATE_COMMAND: tabTarget[0] = 0x10; break;
         case AGWS_STATE_WEAPON_LIST:
             tabTarget[0] = -(tabLength[0] + AGWS_PAS_TAB_GAP);
             tabTarget[menu->reserveCursor + 1] = 0x10;
-            tabTarget[menu->selectedIndex + AGWS_PAS_TAB_SLOT] =
-                tabLength[menu->reserveCursor + 1] + 0x10;
+            tabTarget[menu->selectedIndex + AGWS_PAS_TAB_SLOT] = tabLength[menu->reserveCursor + 1] + 0x10;
             break;
         case AGWS_STATE_AMMO_LIST:
-            tabTarget[0] = -(tabLength[0] +
-                             tabLength[menu->reserveCursor + 1] +
-                             AGWS_PAS_TAB_GAP);
-            tabTarget[menu->reserveCursor + 1] =
-                -(tabLength[menu->reserveCursor + 1] + AGWS_PAS_TAB_GAP);
+            tabTarget[0] = -(tabLength[0] + tabLength[menu->reserveCursor + 1] + AGWS_PAS_TAB_GAP);
+            tabTarget[menu->reserveCursor + 1] = -(tabLength[menu->reserveCursor + 1] + AGWS_PAS_TAB_GAP);
             tabTarget[menu->selectedIndex + AGWS_PAS_TAB_SLOT] = 0x10;
-            tabTarget[AGWS_PAS_TAB_AMMO] =
-                tabLength[menu->selectedIndex + AGWS_PAS_TAB_SLOT] + 0x10;
+            tabTarget[AGWS_PAS_TAB_AMMO] = tabLength[menu->selectedIndex + AGWS_PAS_TAB_SLOT] + 0x10;
             break;
         case AGWS_STATE_ACCESSORY_LIST:
             tabTarget[0] = -(tabLength[0] + AGWS_PAS_TAB_GAP);
             tabTarget[menu->reserveCursor + 1] = 0x10;
-            tabTarget[AGWS_PAS_TAB_ACCESSORY] =
-                tabLength[menu->reserveCursor + 1] + 0x10;
+            tabTarget[AGWS_PAS_TAB_ACCESSORY] = tabLength[menu->reserveCursor + 1] + 0x10;
             break;
         case AGWS_STATE_EQUIP:
         case AGWS_STATE_WEAPON_MOUNT:
@@ -509,9 +529,7 @@ void AgwsPasMain(void)
             tabTarget[0] = 0x10;
             tabTarget[menu->reserveCursor + 1] = tabLength[0] + 0x10;
             break;
-        default:
-            slideTarget = AGWS_PAS_X_OUT;
-            break;
+        default: slideTarget = AGWS_PAS_X_OUT; break;
         }
     }
 
@@ -523,13 +541,13 @@ void AgwsPasMain(void)
         pas->box.color = pas->color;
         pas->box.width = pas->window.width - 6;
         pas->box.height = pas->window.height - 6;
-        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&pas->box);
+        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &pas->box);
         for (i = 0; i < 17; i++) {
             MoveSlide(&pas->message[i].x, &tabTarget[i], 3.0f);
             if (pas->message[i].x < AGWS_PAS_TAB_LIMIT)
                 eMessageMain(&pas->message[i]);
         }
-        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET,0);
+        endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
     }
 }
 
@@ -537,8 +555,7 @@ void AgwsPasMain(void)
  * Builds the help text for the current AGWS state and slides the help
  * panel in or out.
  */
-void AgwsInfoMain(void)
-{
+void AgwsInfoMain(void) {
     AgwsInfoWork *info = AgwsInfo;
     AgwsUnitOrg *org;
     short targetY;
@@ -580,12 +597,8 @@ void AgwsInfoMain(void)
         }
         /* Help text for each state. */
         switch (MenuWork.agws.state) {
-        case AGWS_STATE_SELECT:
-            eMessageCpy(info->text, msg00_1_0036D988[0]);
-            break;
-        case AGWS_STATE_COMMAND:
-            eMessageCpy(info->text, msg01_2_0036D990[MenuWork.agws.reserveCursor]);
-            break;
+        case AGWS_STATE_SELECT: eMessageCpy(info->text, msg00_1_0036D988[0]); break;
+        case AGWS_STATE_COMMAND: eMessageCpy(info->text, msg01_2_0036D990[MenuWork.agws.reserveCursor]); break;
         case AGWS_STATE_EQUIP:
             if (MenuWork.agws.weaponHand != 3) {
                 if (MenuWork.agws.equipSlot == 0) {
@@ -595,7 +608,8 @@ void AgwsInfoMain(void)
                         position = OptMntToWpnPos(org->hand[MenuWork.agws.weaponHand]);
                         eMessageCpy(info->text, mountText[position - 1]);
                         eMessageCat(msg03_4_0036D9B8[0]);
-                        eMessageCat(MenuTextGet((unsigned short)org->weaponId[MenuWork.agws.weaponHand] + 0x30000)->auxiliary);
+                        eMessageCat(
+                            MenuTextGet((unsigned short)org->weaponId[MenuWork.agws.weaponHand] + 0x30000)->auxiliary);
                     } else if (MenuWork.agws.reserveCursor == 0) {
                         eMessageCpy(info->text, msg03_4_0036D9B8[1]);
                     } else {
@@ -610,8 +624,7 @@ void AgwsInfoMain(void)
                 short accessoryId = org->accessoryId[MenuWork.agws.equipSlot];
 
                 if (accessoryId != 0) {
-                    eMessageCpy(info->text,
-                        MenuTextGet((unsigned short)accessoryId + 0x50000)->auxiliary);
+                    eMessageCpy(info->text, MenuTextGet((unsigned short)accessoryId + 0x50000)->auxiliary);
                 } else if (MenuWork.agws.reserveCursor == 0) {
                     eMessageCpy(info->text, msg03_4_0036D9B8[4]);
                 } else {
@@ -697,9 +710,7 @@ void AgwsInfoMain(void)
                 eMessageCpy(info->text, infoClearText);
             }
             break;
-        default:
-            targetY = 512;
-            break;
+        default: targetY = 512; break;
         }
         info->contents.text = info->text;
         MoveSlide(&info->window.y, &targetY, 3.0f);
@@ -712,8 +723,7 @@ void AgwsInfoMain(void)
  * Opens the four select windows on the first call, then slides them to the
  * targets for the current AGWS state.
  */
-void AgwsSelectMain(void)
-{
+void AgwsSelectMain(void) {
     short targetX[4];
     short targetY[4];
     AgwsSelectWork *select = AgwsSelect;
@@ -731,8 +741,7 @@ void AgwsSelectMain(void)
             select->contents[i].selectedIndex = 0;
             select->contents[i].text = menuText[1];
             select->contents[i].mode = 0;
-            select->window[i].callback.function =
-                (void (*)(void *, void *))MenuSelectWindow;
+            select->window[i].callback.function = (void (*)(void *, void *))MenuSelectWindow;
             select->window[i].callbackArg.contents = &select->contents[i];
         }
         select->contents[2].text = msg01_8_0036DA40[0];
@@ -811,8 +820,7 @@ void AgwsSelectMain(void)
  * Builds the weapon list for the selected slot; entries that fail MenuWeaponEquipPosCheck get flag
  * 0.
  */
-void MenuAgwsListMake_Wpn(void)
-{
+void MenuAgwsListMake_Wpn(void) {
     int *sortRow = MenuSortAddrGet(0);
     MenuListEntry *entries = MenuListGet(0);
     WindowSPCursor *window = &AgwsList->window[0];
@@ -823,7 +831,7 @@ void MenuAgwsListMake_Wpn(void)
     MenuListMake(0, 0);
     count = MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        if (MenuWeaponEquipPosCheck(MenuWork.agws.chrNo, (short) sortRow[i],
+        if (MenuWeaponEquipPosCheck(MenuWork.agws.chrNo, (short)sortRow[i],
                                     MenuWork.agws.weaponSlot[MenuWork.agws.selectedIndex],
                                     MenuWork.agws.weaponHand) != 0) {
             entries[i].flag = 0;
@@ -843,8 +851,7 @@ void MenuAgwsListMake_Wpn(void)
 }
 
 /* Builds the ammo list for the selected weapon; entries that fail MenuBulletCheck get flag 0. */
-void MenuAgwsListMake_Gun(void)
-{
+void MenuAgwsListMake_Gun(void) {
     int *sortRow = MenuSortAddrGet(0);
     MenuListEntry *entries = MenuListGet(0);
     WindowSPCursor *window = &AgwsList->window[0];
@@ -855,7 +862,7 @@ void MenuAgwsListMake_Gun(void)
     MenuListMake(0, 0);
     count = MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        if (MenuBulletCheck(MenuWork.agws.weaponId, (short) sortRow[i]) != 0) {
+        if (MenuBulletCheck(MenuWork.agws.weaponId, (short)sortRow[i]) != 0) {
             entries[i].flag = 0;
         } else {
             entries[i].flag = 1;
@@ -876,8 +883,7 @@ void MenuAgwsListMake_Gun(void)
  * Builds the accessory list for the selected equip slot; entries that fail MenuAccessoryEquipCheck
  * get flag 0.
  */
-void MenuAgwsListMake_Acc(void)
-{
+void MenuAgwsListMake_Acc(void) {
     int *sortRow = MenuSortAddrGet(0);
     MenuListEntry *entries = MenuListGet(0);
     WindowSPCursor *window = &AgwsList->window[0];
@@ -888,7 +894,7 @@ void MenuAgwsListMake_Acc(void)
     MenuListMake(0, 0);
     count = MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        if (MenuAccessoryEquipCheck(MenuWork.agws.chrNo, (short) sortRow[i], MenuWork.agws.equipSlot) != 0) {
+        if (MenuAccessoryEquipCheck(MenuWork.agws.chrNo, (short)sortRow[i], MenuWork.agws.equipSlot) != 0) {
             entries[i].flag = 0;
         } else {
             entries[i].flag = 1;
@@ -906,8 +912,7 @@ void MenuAgwsListMake_Acc(void)
 }
 
 /* Builds the pilot list; entries whose AGWS unit is the selected unit get status 1. */
-void MenuAgwsListMake_Pilot(void)
-{
+void MenuAgwsListMake_Pilot(void) {
     MenuListEntry *entries = MenuListGet(0);
     int *sortRow = MenuSortAddrGet(0);
     WindowSPCursor *window = &AgwsList->window[0];
@@ -919,7 +924,7 @@ void MenuAgwsListMake_Pilot(void)
     MenuListMake(0, 0);
     count = MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        org = func_A191C0((short) sortRow[i]);
+        org = func_A191C0((short)sortRow[i]);
         if (org->agwsId != MenuWork.agws.chrNo && org->agwsId != 0) {
             entries[i].flag = 1;
         } else {
@@ -946,8 +951,7 @@ void MenuAgwsListMake_Pilot(void)
  * Opens the list window for the current AGWS state, slides it in or out,
  * and draws the pilot tags while the pilot list is shown.
  */
-void AgwsListMain(void)
-{
+void AgwsListMain(void) {
     AgwsListWork *list = AgwsList;
     short targetX;
     int i;
@@ -1040,7 +1044,8 @@ void AgwsListMain(void)
         case AGWS_STATE_COMMAND: list->state = 43; break;
         case AGWS_STATE_EQUIP: list->state = 13; break;
         case AGWS_STATE_AMMO_LIST:
-            if (list->state != 12) break;
+            if (list->state != 12)
+                break;
             list->state = 20;
             break;
         }
@@ -1088,8 +1093,7 @@ void AgwsListMain(void)
  * Opens the status window on the first call, slides it for the current AGWS
  * state, and refreshes the six parameter rows.
  */
-void AgwsStatusMain(void)
-{
+void AgwsStatusMain(void) {
     AgwsStatusWork *status = AgwsStatus;
     int i;
 
@@ -1111,7 +1115,7 @@ void AgwsStatusMain(void)
             status->label[i].color[0] = 112;
         }
         {
-            unsigned char digit[7] = { 4, 3, 3, 3, 2, 2, 4 };
+            unsigned char digit[7] = {4, 3, 3, 3, 2, 2, 4};
 
             for (i = 0; i < 7; i++) {
                 eNumberSet(&status->number[i], 0);
@@ -1124,8 +1128,7 @@ void AgwsStatusMain(void)
         status->state = AGWS_STATUS_SLIDE;
         status->mask = 0;
         /* fallthrough */
-    case AGWS_STATUS_SLIDE:
-    {
+    case AGWS_STATUS_SLIDE: {
         short slideTarget = AGWS_STATUS_X_OUT;
 
         switch (MenuWork.agws.state) {
@@ -1137,9 +1140,7 @@ void AgwsStatusMain(void)
                 status->mask = 0;
             }
             break;
-        case AGWS_STATE_COMMAND:
-            slideTarget = AGWS_STATUS_X_IN;
-            break;
+        case AGWS_STATE_COMMAND: slideTarget = AGWS_STATUS_X_IN; break;
         case AGWS_STATE_WEAPON_MOUNT:
         case AGWS_STATE_WEAPON_LIST:
         case AGWS_STATE_AMMO_LIST:
@@ -1160,8 +1161,7 @@ void AgwsStatusMain(void)
                 eTagFontMain(&status->label[i]);
             }
             for (i = 0; i < 6; i++) {
-                status->number[i].value =
-                    MenuAgwsPara.value[i] + (MenuAgwsPara2.value[i] << 16);
+                status->number[i].value = MenuAgwsPara.value[i] + (MenuAgwsPara2.value[i] << 16);
             }
             /* The color mode comes from comparing the two packed values of each row. */
             for (i = 0; i < 6; i++) {
@@ -1182,10 +1182,8 @@ void AgwsStatusMain(void)
                 {
                     int rows = 3;
 
-                    status->number[i].x =
-                        status->window.x + (i / rows) * 160 + 100;
-                    status->number[i].y =
-                        status->window.y + (i % rows) * 20 + 3;
+                    status->number[i].x = status->window.x + (i / rows) * 160 + 100;
+                    status->number[i].y = status->window.y + (i % rows) * 20 + 3;
                 }
                 eNumberMain(&status->number[i]);
             }
@@ -1199,8 +1197,7 @@ void AgwsStatusMain(void)
  * Lays out the weapon panel rows on the first call, then slides them for the
  * current AGWS state and draws each row's weapon, ammo and mount icons.
  */
-void AgwsWeapon2Main(void)
-{
+void AgwsWeapon2Main(void) {
     int i;
     short *bottom;
     int digit;
@@ -1233,7 +1230,7 @@ void AgwsWeapon2Main(void)
             work->row[i].window.x = -0x102;
             work->row[i].window.width = 0xE5;
             if (i == 3) {
-                bottom = (short *) ((char *) work + 0x920);
+                bottom = (short *)((char *)work + 0x920);
                 bottom[11] = 0x4E;
             } else {
                 work->row[i].window.height = 0x36;
@@ -1258,9 +1255,7 @@ void AgwsWeapon2Main(void)
                 x[i] = 0x10;
             storage->cursor.cursol.control.state = E_MODE_SHOW_START;
             break;
-        case AGWS_STATE_COMMAND:
-            storage->cursor.cursol.control.state = 0;
-            break;
+        case AGWS_STATE_COMMAND: storage->cursor.cursol.control.state = 0; break;
         case AGWS_STATE_WEAPON_MOUNT:
         case AGWS_STATE_WEAPON_LIST:
         case AGWS_STATE_AMMO_LIST:
@@ -1271,8 +1266,7 @@ void AgwsWeapon2Main(void)
             x[3] = 0x10;
             y[3] = 0x30;
             break;
-        case AGWS_STATE_PILOT_LIST:
-            break;
+        case AGWS_STATE_PILOT_LIST: break;
         }
         for (i = 0; i < 4; i++) {
             MoveSlide(&work->row[i].window.x, &x[i], 3.0f);
@@ -1343,8 +1337,7 @@ void AgwsWeapon2Main(void)
             work->row[3].sprite[i].color = work->row[3].window.style + 2;
             work->row[3].sprite[i].y = work->row[3].window.y + i * 24 + 3;
             eSpriteMain(&work->row[3].sprite[i]);
-            eMessageSet(&work->row[3].message[i],
-                        MenuTextGet(MenuIdChange(para->accessoryId[i], 5))->name);
+            eMessageSet(&work->row[3].message[i], MenuTextGet(MenuIdChange(para->accessoryId[i], 5))->name);
             work->row[3].message[i].mode = E_MODE_SHOW_START;
             work->row[3].message[i].x = work->row[3].window.x + 39;
             work->row[3].message[i].draw_parameter = work->row[3].window.style + 2;
@@ -1353,12 +1346,10 @@ void AgwsWeapon2Main(void)
         }
         /* The cursor follows the selected hand and equip slot. */
         storage->cursor.cursol.control.x = work->row[MenuWork.agws.weaponHand].window.x + 3;
-        lineY = (unsigned short)work->row[MenuWork.agws.weaponHand].window.y
-                + MenuWork.agws.equipSlot * 24;
+        lineY = (unsigned short)work->row[MenuWork.agws.weaponHand].window.y + MenuWork.agws.equipSlot * 24;
         storage->cursor.cursol.control.y = lineY + 7;
-        if (MenuWork.agws.weaponHand != 3
-                && (equipped[MenuWork.agws.weaponHand] == 0
-                    || bullet[MenuWork.agws.weaponHand] == 0))
+        if (MenuWork.agws.weaponHand != 3 &&
+            (equipped[MenuWork.agws.weaponHand] == 0 || bullet[MenuWork.agws.weaponHand] == 0))
             storage->cursor.cursol.control.y = lineY + 19;
         storage->cursor.cursol.control.work = work->color + 2;
         eCursolMain((ECursolMainData *)&storage->cursor.cursol);
@@ -1409,8 +1400,7 @@ void AgwsNameMain(void) {
     name = AgwsName;
     func_A191C0(MenuWork.agws.chrNo);
     switch (name->state) {
-    case 0x0:
-    {
+    case 0x0: {
         int band;
         int pilot;
         int face;
@@ -1512,12 +1502,8 @@ void AgwsNameMain(void) {
         break;
     case 0xC:
         switch (MenuWork.agws.state) {
-        case AGWS_STATE_COMMAND:
-            name->state = 0x14;
-            break;
-        case AGWS_STATE_CLOSE_WAIT:
-            name->state = 0x33;
-            break;
+        case AGWS_STATE_COMMAND: name->state = 0x14; break;
+        case AGWS_STATE_CLOSE_WAIT: name->state = 0x33; break;
         }
         break;
     case 0x14:
@@ -1572,9 +1558,7 @@ void AgwsNameMain(void) {
             name->cursol.state = E_MODE_SHOW_START;
             name->state = 0x3D;
             break;
-        case AGWS_STATE_EQUIP:
-            name->state = 0x1E;
-            break;
+        case AGWS_STATE_EQUIP: name->state = 0x1E; break;
         }
         for (rowIndex = 0; rowIndex < MenuWork.agws.agwsCount; rowIndex++) {
             if (rowIndex == MenuWork.agws.selectedAgws) {
@@ -1616,98 +1600,104 @@ void AgwsNameMain(void) {
             }
             pilot = MenuAgwsPilotCheck(AgwsNo[rowIndex]);
             if (pilot == 0) {
-                name->window[rowIndex].title_font.render.text =MenuTagTextGet(MENU_TAG_RESERVE);
+                name->window[rowIndex].title_font.render.text = MenuTagTextGet(MENU_TAG_RESERVE);
             } else if (PartyAttackerCheck(pilot) != 0) {
-                name->window[rowIndex].title_font.render.text =MenuTagTextGet(MENU_TAG_REGISTERED_COMBATANT);
+                name->window[rowIndex].title_font.render.text = MenuTagTextGet(MENU_TAG_REGISTERED_COMBATANT);
             } else {
-                name->window[rowIndex].title_font.render.text =MenuTagTextGet(MENU_TAG_REGISTERED_RESERVE);
+                name->window[rowIndex].title_font.render.text = MenuTagTextGet(MENU_TAG_REGISTERED_RESERVE);
             }
             WindowDXMain(&name->window[rowIndex]);
             portraitRibbon = &name->ribbon[rowIndex][0];
             portraitLeft = (unsigned short)name->window[rowIndex].x + 3;
             portraitDepth = name->window[rowIndex].style;
-            portraitRibbon[1].x = (short) portraitLeft;
-            portraitRibbon[0].x = (short) portraitLeft;
+            portraitRibbon[1].x = (short)portraitLeft;
+            portraitRibbon[0].x = (short)portraitLeft;
             name->ribbon[rowIndex][3].depth = portraitDepth;
             portraitRight = (unsigned short)name->window[rowIndex].x + 0x53;
-            name->ribbon[rowIndex][3].x = (short) portraitRight;
+            name->ribbon[rowIndex][3].x = (short)portraitRight;
             name->ribbon[rowIndex][1].depth = portraitDepth;
-            name->ribbon[rowIndex][2].x = (short) portraitRight;
+            name->ribbon[rowIndex][2].x = (short)portraitRight;
             name->ribbon[rowIndex][2].depth = portraitDepth;
             name->ribbon[rowIndex][0].depth = portraitDepth;
             portraitTop = (unsigned short)name->window[rowIndex].y + 3;
-            name->ribbon[rowIndex][2].y = (short) portraitTop;
-            name->ribbon[rowIndex][0].y = (short) portraitTop;
-            portraitBottom = ((unsigned short)name->window[rowIndex].y + (unsigned short)name->window[rowIndex].height) - 3;
-            name->ribbon[rowIndex][3].y = (short) portraitBottom;
-            name->ribbon[rowIndex][1].y = (short) portraitBottom;
-            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON,portraitRibbon);
+            name->ribbon[rowIndex][2].y = (short)portraitTop;
+            name->ribbon[rowIndex][0].y = (short)portraitTop;
+            portraitBottom =
+                ((unsigned short)name->window[rowIndex].y + (unsigned short)name->window[rowIndex].height) - 3;
+            name->ribbon[rowIndex][3].y = (short)portraitBottom;
+            name->ribbon[rowIndex][1].y = (short)portraitBottom;
+            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON, portraitRibbon);
             pilotRibbon = &name->ribbon[rowIndex][5];
-            pilotLeft = ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0x8E;
+            pilotLeft =
+                ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0x8E;
             pilotDepth = name->window[rowIndex].style;
-            name->ribbon[rowIndex][6].x = (short) pilotLeft;
-            name->ribbon[rowIndex][5].x = (short) pilotLeft;
+            name->ribbon[rowIndex][6].x = (short)pilotLeft;
+            name->ribbon[rowIndex][5].x = (short)pilotLeft;
             name->ribbon[rowIndex][8].depth = pilotDepth;
             name->ribbon[rowIndex][6].depth = pilotDepth;
             pilotRight = ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 3;
             name->ribbon[rowIndex][7].depth = pilotDepth;
             name->ribbon[rowIndex][5].depth = pilotDepth;
-            name->ribbon[rowIndex][8].x = (short) pilotRight;
-            name->ribbon[rowIndex][7].x = (short) pilotRight;
+            name->ribbon[rowIndex][8].x = (short)pilotRight;
+            name->ribbon[rowIndex][7].x = (short)pilotRight;
             pilotTop = (unsigned short)name->window[rowIndex].y + 0x1B;
-            name->ribbon[rowIndex][7].y = (short) pilotTop;
-            name->ribbon[rowIndex][5].y = (short) pilotTop;
-            pilotBottom = ((unsigned short)name->window[rowIndex].y + (unsigned short)name->window[rowIndex].height) - 3;
-            name->ribbon[rowIndex][8].y = (short) pilotBottom;
-            name->ribbon[rowIndex][6].y = (short) pilotBottom;
-            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON,pilotRibbon);
+            name->ribbon[rowIndex][7].y = (short)pilotTop;
+            name->ribbon[rowIndex][5].y = (short)pilotTop;
+            pilotBottom =
+                ((unsigned short)name->window[rowIndex].y + (unsigned short)name->window[rowIndex].height) - 3;
+            name->ribbon[rowIndex][8].y = (short)pilotBottom;
+            name->ribbon[rowIndex][6].y = (short)pilotBottom;
+            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON, pilotRibbon);
             titleRibbon = &name->ribbon[rowIndex][10];
             titleRight = ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 3;
             titleDepth = name->window[rowIndex].style;
-            name->ribbon[rowIndex][11].x = (short) titleRight;
-            name->ribbon[rowIndex][10].x = (short) titleRight;
+            name->ribbon[rowIndex][11].x = (short)titleRight;
+            name->ribbon[rowIndex][10].x = (short)titleRight;
             name->ribbon[rowIndex][13].depth = titleDepth;
             name->ribbon[rowIndex][11].depth = titleDepth;
-            titleLeft = ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0xA0;
+            titleLeft =
+                ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0xA0;
             name->ribbon[rowIndex][12].depth = titleDepth;
             name->ribbon[rowIndex][10].depth = titleDepth;
-            name->ribbon[rowIndex][13].x = (short) titleLeft;
-            name->ribbon[rowIndex][12].x = (short) titleLeft;
+            name->ribbon[rowIndex][13].x = (short)titleLeft;
+            name->ribbon[rowIndex][12].x = (short)titleLeft;
             titleTop = (unsigned short)name->window[rowIndex].y + 3;
-            name->ribbon[rowIndex][12].y = (short) titleTop;
-            name->ribbon[rowIndex][10].y = (short) titleTop;
+            name->ribbon[rowIndex][12].y = (short)titleTop;
+            name->ribbon[rowIndex][10].y = (short)titleTop;
             titleBottom = (unsigned short)name->window[rowIndex].y + 0x1B;
-            name->ribbon[rowIndex][13].y = (short) titleBottom;
-            name->ribbon[rowIndex][11].y = (short) titleBottom;
-            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON,titleRibbon);
-            name->portrait[rowIndex].x = (short) ((unsigned short)name->window[rowIndex].x + 0x13);
+            name->ribbon[rowIndex][13].y = (short)titleBottom;
+            name->ribbon[rowIndex][11].y = (short)titleBottom;
+            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON, titleRibbon);
+            name->portrait[rowIndex].x = (short)((unsigned short)name->window[rowIndex].x + 0x13);
             name->portrait[rowIndex].color = name->window[rowIndex].style;
             name->portrait[rowIndex].y = (unsigned short)name->window[rowIndex].y + 3;
             eSpriteMain(&name->portrait[rowIndex]);
             nameRibbon = &name->ribbon[rowIndex][15];
-            nameRight = ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0x8C;
+            nameRight =
+                ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0x8C;
             nameDepth = name->window[rowIndex].style;
-            name->ribbon[rowIndex][16].x = (short) nameRight;
-            name->ribbon[rowIndex][15].x = (short) nameRight;
+            name->ribbon[rowIndex][16].x = (short)nameRight;
+            name->ribbon[rowIndex][15].x = (short)nameRight;
             name->ribbon[rowIndex][18].depth = nameDepth;
             name->ribbon[rowIndex][16].depth = nameDepth;
             name->ribbon[rowIndex][17].depth = nameDepth;
             name->ribbon[rowIndex][15].depth = nameDepth;
             nameLeft = ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0xB4;
-            name->ribbon[rowIndex][18].x = (short) nameLeft;
-            name->ribbon[rowIndex][17].x = (short) nameLeft;
+            name->ribbon[rowIndex][18].x = (short)nameLeft;
+            name->ribbon[rowIndex][17].x = (short)nameLeft;
             nameTop = (unsigned short)name->window[rowIndex].y + 0x1B;
-            name->ribbon[rowIndex][17].y = (short) nameTop;
-            name->ribbon[rowIndex][15].y = (short) nameTop;
+            name->ribbon[rowIndex][17].y = (short)nameTop;
+            name->ribbon[rowIndex][15].y = (short)nameTop;
             nameBottom = ((unsigned short)name->window[rowIndex].y + (unsigned short)name->window[rowIndex].height) - 3;
-            name->ribbon[rowIndex][18].y = (short) nameBottom;
-            name->ribbon[rowIndex][16].y = (short) nameBottom;
-            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON,nameRibbon);
-            name->message[rowIndex][0].x = (short) ((unsigned short)name->window[rowIndex].x + 0x3C);
+            name->ribbon[rowIndex][18].y = (short)nameBottom;
+            name->ribbon[rowIndex][16].y = (short)nameBottom;
+            endPrintExtFunc(name->color, END_PRINT_CMD_RIBBON, nameRibbon);
+            name->message[rowIndex][0].x = (short)((unsigned short)name->window[rowIndex].x + 0x3C);
             name->message[rowIndex][0].draw_parameter = name->window[rowIndex].style + 2;
             name->message[rowIndex][0].y = (unsigned short)name->window[rowIndex].y + 0x1B;
             eMessageMain(&name->message[rowIndex][0]);
-            name->message[rowIndex][1].x = ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0x53;
+            name->message[rowIndex][1].x =
+                ((unsigned short)name->window[rowIndex].x + (unsigned short)name->window[rowIndex].width) - 0x53;
             name->message[rowIndex][1].y = (unsigned short)name->window[rowIndex].y + 3;
             character = AgwsNo[rowIndex];
             pilotText = MenuCharNameGet(MenuAgwsPilotCheck(character));
@@ -1729,8 +1719,7 @@ void AgwsNameMain(void) {
  * Opens the face panel on the first call, then slides it in while the pilot
  * list is open and draws the face of the highlighted pilot.
  */
-void AgwsFaceMain(void)
-{
+void AgwsFaceMain(void) {
     AgwsFaceWork *self = AgwsFace;
     short target;
 
@@ -1750,10 +1739,8 @@ void AgwsFaceMain(void)
         self->visible = 0;
         self->state = 2;
         break;
-    case 2:
-        break;
-    default:
-        return;
+    case 2: break;
+    default: return;
     }
 
     target = -103;
@@ -1785,8 +1772,7 @@ void AgwsFaceMain(void)
  * Opens the two switch sprites on the first call, then slides them for the
  * current AGWS state. In state 34, L1 and R1 nudge the matching sprite.
  */
-void AgwsSwitchMain(void)
-{
+void AgwsSwitchMain(void) {
     AgwsSwitchWork *self = AgwsSwitch;
     int i;
 
@@ -1805,10 +1791,8 @@ void AgwsSwitchMain(void)
         self->state = 2;
         self->slideOffset[0] = 0;
         break;
-    case 2:
-        break;
-    default:
-        return;
+    case 2: break;
+    default: return;
     }
 
     {
@@ -1845,8 +1829,7 @@ void AgwsSwitchMain(void)
 }
 
 /* Resets the AGWS camera to the preset position and rotation. */
-void MenuAgwsCameraSet(void)
-{
+void MenuAgwsCameraSet(void) {
     AgwsCameraPreset preset = cameraSetPreset;
     StudioCamera *camera;
 
@@ -1858,8 +1841,7 @@ void MenuAgwsCameraSet(void)
 }
 
 /* Moves the AGWS camera a tenth of the way toward the target for the current state. */
-void MenuAgwsCameraMove(void)
-{
+void MenuAgwsCameraMove(void) {
     Vector4 *position = &xglStudioGetCamera2(0)->position.vector;
     AgwsCameraTargets targets = cameraMoveTargets;
     int target;
@@ -1867,12 +1849,8 @@ void MenuAgwsCameraMove(void)
     switch (MenuWork.agws.state) {
     case AGWS_STATE_SELECT:
     case AGWS_STATE_COMMAND:
-    case AGWS_STATE_PILOT_LIST:
-        target = 0;
-        break;
-    default:
-        target = 1;
-        break;
+    case AGWS_STATE_PILOT_LIST: target = 0; break;
+    default: target = 1; break;
     }
     position->x += (targets.value[target][0] - position->x) * 0.1f;
     position->y += (targets.value[target][1] - position->y) * 0.1f;
@@ -1883,8 +1861,7 @@ void MenuAgwsCameraMove(void)
  * Per-frame update of one AGWS model unit: moves it toward its slot position,
  * then runs its open, weapon-refresh and close states.
  */
-void MenuAgwsModelMain(MenuModelUnitAgwsView *self)
-{
+void MenuAgwsModelMain(MenuModelUnitAgwsView *self) {
     AgwsModelActor *actor = self->actor;
     AgwsModelTransform *transform;
     int weaponIndex;
@@ -2079,14 +2056,14 @@ void MenuAgws(void) {
         for (; var_16 < AGWS_UNIT_ID_END; var_16++) {
             if (PartyTakeAgwsCheck(var_16) != 0) {
                 var_17 += 1;
-                *acceptedAgws++ = (unsigned short) var_16;
+                *acceptedAgws++ = (unsigned short)var_16;
                 MenuWork.agws.agwsCount++;
             }
         }
         for (; var_17 < AGWS_UNIT_MAX; var_17++)
             AgwsNo[var_17] = 0;
         MenuWork.agws.chrNo = (s16)AgwsNo[0];
-        MenuAgwsParaSet((s32) (s16) AgwsNo[0], 0);
+        MenuAgwsParaSet((s32)(s16)AgwsNo[0], 0);
         MenuAgwsCameraSet();
         MenuModelMemorySet(AGWS_MODEL_MEMORY_ID);
         MenuModelMenuMotionLoad();
@@ -2118,18 +2095,10 @@ void MenuAgws(void) {
         if (MenuWork.agws.transitionTicks == 0) {
             if (PadData.mappedRepeat & (PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT)) {
                 switch (PadData.mappedRepeat) {
-                case PAD_UP:
-                    MenuWork.agws.selectedAgws -= 2;
-                    break;
-                case PAD_DOWN:
-                    MenuWork.agws.selectedAgws += 2;
-                    break;
-                case PAD_LEFT:
-                    MenuWork.agws.selectedAgws--;
-                    break;
-                case PAD_RIGHT:
-                    MenuWork.agws.selectedAgws++;
-                    break;
+                case PAD_UP: MenuWork.agws.selectedAgws -= 2; break;
+                case PAD_DOWN: MenuWork.agws.selectedAgws += 2; break;
+                case PAD_LEFT: MenuWork.agws.selectedAgws--; break;
+                case PAD_RIGHT: MenuWork.agws.selectedAgws++; break;
                 }
                 {
                     AgwsMenuWork *selectionMenu = &MenuWork.agws;
@@ -2156,7 +2125,7 @@ void MenuAgws(void) {
                 MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
             }
             if (PadData.half_2a & PAD_CROSS) {
-                MenuWork.agws.pendingState = (u8) AGWS_STATE_CLOSE;
+                MenuWork.agws.pendingState = (u8)AGWS_STATE_CLOSE;
                 xglSoundEffectNormalID(SE_CANCEL, 0);
             }
         }
@@ -2172,19 +2141,13 @@ void MenuAgws(void) {
             if (PadData.half_2a & (PAD_L1 | PAD_R1)) {
                 unsigned short character;
                 switch (PadData.half_2a) {
-                case PAD_L1:
-                    MenuWork.agws.selectedAgws--;
-                    break;
-                case PAD_R1:
-                    MenuWork.agws.selectedAgws++;
-                    break;
+                case PAD_L1: MenuWork.agws.selectedAgws--; break;
+                case PAD_R1: MenuWork.agws.selectedAgws++; break;
                 }
                 if (MenuWork.agws.selectedAgws < 0)
-                    MenuWork.agws.selectedAgws = MenuWork.agws.selectedAgws
-                                           + MenuWork.agws.agwsCount;
+                    MenuWork.agws.selectedAgws = MenuWork.agws.selectedAgws + MenuWork.agws.agwsCount;
                 else if (MenuWork.agws.selectedAgws >= MenuWork.agws.agwsCount)
-                    MenuWork.agws.selectedAgws = MenuWork.agws.selectedAgws
-                                           - MenuWork.agws.agwsCount;
+                    MenuWork.agws.selectedAgws = MenuWork.agws.selectedAgws - MenuWork.agws.agwsCount;
                 MenuWork.agws.modelBreak = 1;
                 MenuWork.agws.weaponHand = 0;
                 character = AgwsNo[MenuWork.agws.selectedAgws];
@@ -2272,9 +2235,9 @@ void MenuAgws(void) {
                     }
                 } else {
                     temp_3_3 = previousWeaponHand - 1;
-                    MenuWork.agws.weaponHand = (s8) temp_3_3;
+                    MenuWork.agws.weaponHand = (s8)temp_3_3;
                     if (MenuBulletCheck(temp_6_2->weaponId[MenuWork.agws.weaponHand], -1) != 0) {
-                        MenuWork.agws.equipSlot = (s8) 1;
+                        MenuWork.agws.equipSlot = (s8)1;
                     }
                     xglSoundEffectNormalID(SE_CURSOR, 0);
                 }
@@ -2293,12 +2256,12 @@ void MenuAgws(void) {
                         xglSoundEffectNormalID(SE_CURSOR, 0);
                     }
                 } else {
-                    if (MenuWork.agws.equipSlot == 0
-                            && (temp_2_10 = MenuBulletCheck(temp_4_2->weaponId[MenuWork.agws.weaponHand], -1)) == 1) {
-                        MenuWork.agws.equipSlot = (s8) temp_2_10;
+                    if (MenuWork.agws.equipSlot == 0 &&
+                        (temp_2_10 = MenuBulletCheck(temp_4_2->weaponId[MenuWork.agws.weaponHand], -1)) == 1) {
+                        MenuWork.agws.equipSlot = (s8)temp_2_10;
                     } else {
-                        MenuWork.agws.equipSlot = (s8) 0;
-                        MenuWork.agws.weaponHand = (s8) (MenuWork.agws.weaponHand + 1);
+                        MenuWork.agws.equipSlot = (s8)0;
+                        MenuWork.agws.weaponHand = (s8)(MenuWork.agws.weaponHand + 1);
                     }
                     xglSoundEffectNormalID(SE_CURSOR, 0);
                 }
@@ -2336,7 +2299,8 @@ void MenuAgws(void) {
                             temp_16_5 = temp_3_4->ammoId[MenuWork.agws.weaponHand];
                             temp_3_4->ammoId[MenuWork.agws.weaponHand] = 0;
                             if ((MenuBulletCheck(temp_18_2, -1) != 0) && (temp_16_5 != 0)) {
-                                if ((func_A1A3D8(temp_18_2)->defaultAmmoId != temp_16_5) || (dataBltBoxChk(temp_16_5) == 0)) {
+                                if ((func_A1A3D8(temp_18_2)->defaultAmmoId != temp_16_5) ||
+                                    (dataBltBoxChk(temp_16_5) == 0)) {
                                     dataBltBoxInc(temp_16_5);
                                 }
                             }
@@ -2357,7 +2321,7 @@ void MenuAgws(void) {
                 if (MenuCursorKeepCheck() == 0) {
                     MenuWork.agws.reserveCursor = 0;
                 }
-                    MenuWork.agws.pendingState = AGWS_STATE_COMMAND;
+                MenuWork.agws.pendingState = AGWS_STATE_COMMAND;
                 xglSoundEffectNormalID(SE_CANCEL, 0);
             }
         }
@@ -2393,10 +2357,10 @@ void MenuAgws(void) {
             }
         }
         if (MenuWork.agws.transitionTicks == 0) {
-            MenuWork.agws.selectedIndex = (s8) MenuSelectMove(MenuWork.agws.selectedIndex, MenuWork.agws.nameRow, 0);
+            MenuWork.agws.selectedIndex = (s8)MenuSelectMove(MenuWork.agws.selectedIndex, MenuWork.agws.nameRow, 0);
             if (PadData.half_2a & PAD_CROSS) {
-                MenuWork.agws.pendingState = (u8) AGWS_STATE_EQUIP;
-                MenuWork.agws.transitionTicks = (u8) AGWS_WAIT_SWITCH;
+                MenuWork.agws.pendingState = (u8)AGWS_STATE_EQUIP;
+                MenuWork.agws.transitionTicks = (u8)AGWS_WAIT_SWITCH;
                 xglSoundEffectNormalID(SE_CANCEL, 0);
             }
             if (PadData.half_2a & PAD_CIRCLE) {
@@ -2416,84 +2380,89 @@ void MenuAgws(void) {
             MenuWork.agws.selectedWeapon = -1;
             MenuWork.agws.weaponId = 0;
         } else if (MenuWork.agws.transitionTicks == 0) {
-                temp_19 = WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
-                WindowSPKeepSelect(AgwsWinSP[0], &MenuKeepSelect[MenuWork.agws.weaponSlot[MenuWork.agws.selectedIndex] * 5 - 5]);
-                if (MenuWork.agws.selectedWeapon != temp_19) {
-                    temp_2_3 = func_A191C0(MenuWork.agws.chrNo);
-                    MenuWork.agws.selectedWeapon = (s8) temp_19;
-                    temp_2_4 = MenuSortGet(0, MenuWork.agws.selectedWeapon);
-                    MenuWork.agws.weaponId = (s16) temp_2_4;
-                    temp_2_5 = MenuWeaponEquipPosCheck(MenuWork.agws.chrNo, (s16) temp_2_4, (s32) MenuWork.agws.weaponSlot[MenuWork.agws.selectedIndex], MenuWork.agws.weaponHand);
-                    MenuWork.agws.weaponHandKind = (short) temp_2_5;
-                    if (MenuWork.agws.weaponHandKind != 0) {
-                        temp_23 = temp_2_3->hand[MenuWork.agws.weaponHand];
-                        temp_22 = temp_2_3->weaponId[MenuWork.agws.weaponHand];
-                        temp_21 = temp_2_3->ammoId[MenuWork.agws.weaponHand];
-                        temp_2_3->weaponId[MenuWork.agws.weaponHand] = MenuWork.agws.weaponId;
-                        temp_2_3->hand[MenuWork.agws.weaponHand] = MenuWork.agws.weaponHandKind;
-                        if (temp_2_3->weaponId[MenuWork.agws.weaponHand] != 0) {
-                            temp_2_3->ammoId[MenuWork.agws.weaponHand] = func_A1A3D8(MenuWork.agws.weaponId)->defaultAmmoId;
-                        } else {
-                            temp_2_3->ammoId[MenuWork.agws.weaponHand] = 0;
-                        }
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 1);
-                        temp_2_3->ammoId[MenuWork.agws.weaponHand] = temp_21;
-                        temp_2_3->weaponId[MenuWork.agws.weaponHand] = temp_22;
-                        temp_2_3->hand[MenuWork.agws.weaponHand] = temp_23;
-                        MenuWork.agws.weaponChange = 1;
+            temp_19 = WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
+            WindowSPKeepSelect(AgwsWinSP[0],
+                               &MenuKeepSelect[MenuWork.agws.weaponSlot[MenuWork.agws.selectedIndex] * 5 - 5]);
+            if (MenuWork.agws.selectedWeapon != temp_19) {
+                temp_2_3 = func_A191C0(MenuWork.agws.chrNo);
+                MenuWork.agws.selectedWeapon = (s8)temp_19;
+                temp_2_4 = MenuSortGet(0, MenuWork.agws.selectedWeapon);
+                MenuWork.agws.weaponId = (s16)temp_2_4;
+                temp_2_5 = MenuWeaponEquipPosCheck(MenuWork.agws.chrNo, (s16)temp_2_4,
+                                                   (s32)MenuWork.agws.weaponSlot[MenuWork.agws.selectedIndex],
+                                                   MenuWork.agws.weaponHand);
+                MenuWork.agws.weaponHandKind = (short)temp_2_5;
+                if (MenuWork.agws.weaponHandKind != 0) {
+                    temp_23 = temp_2_3->hand[MenuWork.agws.weaponHand];
+                    temp_22 = temp_2_3->weaponId[MenuWork.agws.weaponHand];
+                    temp_21 = temp_2_3->ammoId[MenuWork.agws.weaponHand];
+                    temp_2_3->weaponId[MenuWork.agws.weaponHand] = MenuWork.agws.weaponId;
+                    temp_2_3->hand[MenuWork.agws.weaponHand] = MenuWork.agws.weaponHandKind;
+                    if (temp_2_3->weaponId[MenuWork.agws.weaponHand] != 0) {
+                        temp_2_3->ammoId[MenuWork.agws.weaponHand] = func_A1A3D8(MenuWork.agws.weaponId)->defaultAmmoId;
                     } else {
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                        MenuWork.agws.weaponChange = 2;
+                        temp_2_3->ammoId[MenuWork.agws.weaponHand] = 0;
                     }
-                    MenuWork.agws.selectedWeapon = (s8) temp_19;
+                    MenuAgwsParaSet(MenuWork.agws.chrNo, 1);
+                    temp_2_3->ammoId[MenuWork.agws.weaponHand] = temp_21;
+                    temp_2_3->weaponId[MenuWork.agws.weaponHand] = temp_22;
+                    temp_2_3->hand[MenuWork.agws.weaponHand] = temp_23;
+                    MenuWork.agws.weaponChange = 1;
+                } else {
+                    MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
+                    MenuWork.agws.weaponChange = 2;
                 }
-                if ((PadData.half_2a == PAD_CIRCLE) && (MenuWork.agws.selectedWeapon >= 0)) {
-                    temp_2_7 = MenuWeaponEquipPosCheck(MenuWork.agws.chrNo, MenuWork.agws.weaponId, (s32) MenuWork.agws.weaponSlot[MenuWork.agws.selectedIndex], MenuWork.agws.weaponHand);
-                    if (temp_2_7 != 0) {
-                        temp_2_8 = func_A191C0(MenuWork.agws.chrNo);
-                        temp_21_2 = MenuRWeaponCheck2(temp_2_8->weaponId[MenuWork.agws.weaponHand]);
-                        temp_19_2 = temp_2_8->ammoId[MenuWork.agws.weaponHand];
-                        temp_2_8->weaponId[MenuWork.agws.weaponHand] = MenuRWeaponCheck(MenuWork.agws.weaponId, temp_2_7);
-                        temp_2_8->hand[MenuWork.agws.weaponHand] = temp_2_7;
-                        temp_2_8->ammoId[MenuWork.agws.weaponHand] = func_A1A3D8(MenuWork.agws.weaponId)->defaultAmmoId;
-                        if (temp_21_2 != 0) {
-                            dataWpnBoxInc(temp_21_2);
-                        }
-                        dataWpnBoxDec(MenuWork.agws.weaponId);
-                        if (temp_19_2 != 0) {
-                            if (MenuBulletCheck(temp_21_2, -1) != 0) {
-                                if (func_A1A3D8(temp_21_2)->defaultAmmoId == temp_19_2) {
-                                    if (dataBltBoxChk(temp_19_2) == 0) {
-                                        dataBltBoxInc(temp_19_2);
-                                    }
-                                } else {
+                MenuWork.agws.selectedWeapon = (s8)temp_19;
+            }
+            if ((PadData.half_2a == PAD_CIRCLE) && (MenuWork.agws.selectedWeapon >= 0)) {
+                temp_2_7 = MenuWeaponEquipPosCheck(MenuWork.agws.chrNo, MenuWork.agws.weaponId,
+                                                   (s32)MenuWork.agws.weaponSlot[MenuWork.agws.selectedIndex],
+                                                   MenuWork.agws.weaponHand);
+                if (temp_2_7 != 0) {
+                    temp_2_8 = func_A191C0(MenuWork.agws.chrNo);
+                    temp_21_2 = MenuRWeaponCheck2(temp_2_8->weaponId[MenuWork.agws.weaponHand]);
+                    temp_19_2 = temp_2_8->ammoId[MenuWork.agws.weaponHand];
+                    temp_2_8->weaponId[MenuWork.agws.weaponHand] = MenuRWeaponCheck(MenuWork.agws.weaponId, temp_2_7);
+                    temp_2_8->hand[MenuWork.agws.weaponHand] = temp_2_7;
+                    temp_2_8->ammoId[MenuWork.agws.weaponHand] = func_A1A3D8(MenuWork.agws.weaponId)->defaultAmmoId;
+                    if (temp_21_2 != 0) {
+                        dataWpnBoxInc(temp_21_2);
+                    }
+                    dataWpnBoxDec(MenuWork.agws.weaponId);
+                    if (temp_19_2 != 0) {
+                        if (MenuBulletCheck(temp_21_2, -1) != 0) {
+                            if (func_A1A3D8(temp_21_2)->defaultAmmoId == temp_19_2) {
+                                if (dataBltBoxChk(temp_19_2) == 0) {
                                     dataBltBoxInc(temp_19_2);
                                 }
+                            } else {
+                                dataBltBoxInc(temp_19_2);
                             }
                         }
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                        MenuWork.agws.pendingState = AGWS_STATE_EQUIP;
-                        MenuWork.agws.transitionTicks = AGWS_WAIT_SWITCH;
-                        xglSoundEffectNormalID(AGWS_SE_EQUIP, 0);
-                    } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
-                }
-                if (PadData.half_2a == PAD_CROSS) {
                     MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                    MenuWork.agws.pendingState = AGWS_STATE_WEAPON_MOUNT;
-                    MenuWork.agws.weaponChange = 2;
+                    MenuWork.agws.pendingState = AGWS_STATE_EQUIP;
                     MenuWork.agws.transitionTicks = AGWS_WAIT_SWITCH;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
-                    if (MenuCursorKeepCheck() == 0) {
-                        MenuWork.agws.selectedIndex = 0;
-                    }
-                    {
-                        int savedSelection;
-                        for (savedSelection = 0; savedSelection < 8; savedSelection++)
-                            WindowSPKeepSelectCheck(&MenuKeepSelect[savedSelection * 5]);
-                    }
+                    xglSoundEffectNormalID(AGWS_SE_EQUIP, 0);
+                } else {
+                    xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
+            }
+            if (PadData.half_2a == PAD_CROSS) {
+                MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
+                MenuWork.agws.pendingState = AGWS_STATE_WEAPON_MOUNT;
+                MenuWork.agws.weaponChange = 2;
+                MenuWork.agws.transitionTicks = AGWS_WAIT_SWITCH;
+                xglSoundEffectNormalID(SE_CANCEL, 0);
+                if (MenuCursorKeepCheck() == 0) {
+                    MenuWork.agws.selectedIndex = 0;
+                }
+                {
+                    int savedSelection;
+                    for (savedSelection = 0; savedSelection < 8; savedSelection++)
+                        WindowSPKeepSelectCheck(&MenuKeepSelect[savedSelection * 5]);
+                }
+            }
         }
         break;
     /*
@@ -2506,58 +2475,56 @@ void MenuAgws(void) {
             MenuAgwsListMake_Gun();
             MenuWork.agws.selectedAmmo = -1;
         } else if (MenuWork.agws.transitionTicks == 0) {
-                int selection = WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
-                WindowSPKeepSelect(AgwsWinSP[0], &MenuKeepSelect[0x1E]);
-                if (MenuWork.agws.selectedAmmo != selection) {
-                    AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
-                    MenuWork.agws.selectedAmmo = selection;
-                    MenuWork.agws.ammoId = MenuSortGet(0, MenuWork.agws.selectedAmmo);
-                    if (MenuBulletCheck(MenuWork.agws.weaponId, MenuWork.agws.ammoId) != 0) {
-                        short previousAmmo = org->ammoId[MenuWork.agws.weaponHand];
-                        org->ammoId[MenuWork.agws.weaponHand] = MenuWork.agws.ammoId;
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 1);
-                        org->ammoId[MenuWork.agws.weaponHand] = previousAmmo;
-                    } else {
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                    }
-                }
-                if (PadData.half_2a & PAD_CIRCLE) {
-                    if (MenuBulletCheck(MenuWork.agws.weaponId, MenuWork.agws.ammoId) != 0) {
-                        AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
-                        short previousAmmo = org->ammoId[MenuWork.agws.weaponHand];
-                        short weapon;
-                        org->ammoId[MenuWork.agws.weaponHand] = MenuWork.agws.ammoId;
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                        if (previousAmmo != 0) {
-                            weapon = org->weaponId[MenuWork.agws.weaponHand];
-                            if (weapon != 0) {
-                                if (func_A1A3D8(weapon)->defaultAmmoId != previousAmmo
-                                        || dataBltBoxChk(previousAmmo) == 0)
-                                    dataBltBoxInc(previousAmmo);
-                            } else {
-                                dataBltBoxInc(previousAmmo);
-                            }
-                        }
-                        if (MenuWork.agws.ammoId != 0) {
-                            weapon = org->weaponId[MenuWork.agws.weaponHand];
-                            if (weapon != 0
-                                    && func_A1A3D8(weapon)->defaultAmmoId != MenuWork.agws.ammoId)
-                                dataBltBoxDec(MenuWork.agws.ammoId);
-                        }
-                        MenuWork.agws.pendingState = AGWS_STATE_EQUIP;
-                        MenuWork.agws.transitionTicks = AGWS_WAIT_SWITCH;
-                        xglSoundEffectNormalID(AGWS_SE_EQUIP, 0);
-                    } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
-                    }
-                }
-                if (PadData.half_2a & PAD_CROSS) {
+            int selection = WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
+            WindowSPKeepSelect(AgwsWinSP[0], &MenuKeepSelect[0x1E]);
+            if (MenuWork.agws.selectedAmmo != selection) {
+                AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
+                MenuWork.agws.selectedAmmo = selection;
+                MenuWork.agws.ammoId = MenuSortGet(0, MenuWork.agws.selectedAmmo);
+                if (MenuBulletCheck(MenuWork.agws.weaponId, MenuWork.agws.ammoId) != 0) {
+                    short previousAmmo = org->ammoId[MenuWork.agws.weaponHand];
+                    org->ammoId[MenuWork.agws.weaponHand] = MenuWork.agws.ammoId;
+                    MenuAgwsParaSet(MenuWork.agws.chrNo, 1);
+                    org->ammoId[MenuWork.agws.weaponHand] = previousAmmo;
+                } else {
                     MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
+                }
+            }
+            if (PadData.half_2a & PAD_CIRCLE) {
+                if (MenuBulletCheck(MenuWork.agws.weaponId, MenuWork.agws.ammoId) != 0) {
+                    AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
+                    short previousAmmo = org->ammoId[MenuWork.agws.weaponHand];
+                    short weapon;
+                    org->ammoId[MenuWork.agws.weaponHand] = MenuWork.agws.ammoId;
+                    MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
+                    if (previousAmmo != 0) {
+                        weapon = org->weaponId[MenuWork.agws.weaponHand];
+                        if (weapon != 0) {
+                            if (func_A1A3D8(weapon)->defaultAmmoId != previousAmmo || dataBltBoxChk(previousAmmo) == 0)
+                                dataBltBoxInc(previousAmmo);
+                        } else {
+                            dataBltBoxInc(previousAmmo);
+                        }
+                    }
+                    if (MenuWork.agws.ammoId != 0) {
+                        weapon = org->weaponId[MenuWork.agws.weaponHand];
+                        if (weapon != 0 && func_A1A3D8(weapon)->defaultAmmoId != MenuWork.agws.ammoId)
+                            dataBltBoxDec(MenuWork.agws.ammoId);
+                    }
                     MenuWork.agws.pendingState = AGWS_STATE_EQUIP;
                     MenuWork.agws.transitionTicks = AGWS_WAIT_SWITCH;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
-                    WindowSPKeepSelectCheck(&MenuKeepSelect[0x1E]);
+                    xglSoundEffectNormalID(AGWS_SE_EQUIP, 0);
+                } else {
+                    xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
+            }
+            if (PadData.half_2a & PAD_CROSS) {
+                MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
+                MenuWork.agws.pendingState = AGWS_STATE_EQUIP;
+                MenuWork.agws.transitionTicks = AGWS_WAIT_SWITCH;
+                xglSoundEffectNormalID(SE_CANCEL, 0);
+                WindowSPKeepSelectCheck(&MenuKeepSelect[0x1E]);
+            }
         }
         break;
     /*
@@ -2569,48 +2536,46 @@ void MenuAgws(void) {
             MenuAgwsListMake_Acc();
             MenuWork.agws.selectedAccessory = -1;
         } else if (MenuWork.agws.transitionTicks == 0) {
-                signed char selection = WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
-                unsigned short buttons;
-                WindowSPKeepSelect(AgwsWinSP[0], &MenuKeepSelect[0x23]);
-                if (MenuWork.agws.selectedAccessory != selection) {
-                    MenuWork.agws.selectedAccessory = selection;
-                    MenuWork.agws.accessoryId = MenuSortGet(0, selection);
-                    if (MenuAccessoryEquipCheck(MenuWork.agws.chrNo,
-                                               MenuWork.agws.accessoryId,
-                                               MenuWork.agws.equipSlot) != 0) {
-                        AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
-                        short previousAccessory = org->accessoryId[MenuWork.agws.equipSlot];
-                        org->accessoryId[MenuWork.agws.equipSlot] = MenuWork.agws.accessoryId;
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 1);
-                        org->accessoryId[MenuWork.agws.equipSlot] = previousAccessory;
-                    } else {
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                    }
-                }
-                if (MenuWork.agws.selectedAccessory >= 0 && PadData.half_2a == PAD_CIRCLE) {
-                    if (MenuAccessoryEquipCheck(MenuWork.agws.chrNo,
-                                               MenuWork.agws.accessoryId,
-                                               MenuWork.agws.equipSlot) != 0) {
-                        AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
-                        short previousAccessory = org->accessoryId[MenuWork.agws.equipSlot];
-                        org->accessoryId[MenuWork.agws.equipSlot] = MenuWork.agws.accessoryId;
-                        MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                        if (previousAccessory != 0)
-                            dataAccBoxInc(previousAccessory);
-                        dataAccBoxDec(MenuWork.agws.accessoryId);
-                        MenuWork.agws.pendingState = AGWS_STATE_EQUIP;
-                        xglSoundEffectNormalID(AGWS_SE_EQUIP, 0);
-                    } else {
-                        xglSoundEffectNormalID(SE_BUZZER, 0);
-                    }
-                }
-                buttons = PadData.half_2a;
-                if (buttons == PAD_CROSS) {
+            signed char selection = WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
+            unsigned short buttons;
+            WindowSPKeepSelect(AgwsWinSP[0], &MenuKeepSelect[0x23]);
+            if (MenuWork.agws.selectedAccessory != selection) {
+                MenuWork.agws.selectedAccessory = selection;
+                MenuWork.agws.accessoryId = MenuSortGet(0, selection);
+                if (MenuAccessoryEquipCheck(MenuWork.agws.chrNo, MenuWork.agws.accessoryId, MenuWork.agws.equipSlot) !=
+                    0) {
+                    AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
+                    short previousAccessory = org->accessoryId[MenuWork.agws.equipSlot];
+                    org->accessoryId[MenuWork.agws.equipSlot] = MenuWork.agws.accessoryId;
+                    MenuAgwsParaSet(MenuWork.agws.chrNo, 1);
+                    org->accessoryId[MenuWork.agws.equipSlot] = previousAccessory;
+                } else {
                     MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
-                    MenuWork.agws.pendingState = buttons;
-                    xglSoundEffectNormalID(SE_CANCEL, 0);
-                    WindowSPKeepSelectCheck(&MenuKeepSelect[0x23]);
                 }
+            }
+            if (MenuWork.agws.selectedAccessory >= 0 && PadData.half_2a == PAD_CIRCLE) {
+                if (MenuAccessoryEquipCheck(MenuWork.agws.chrNo, MenuWork.agws.accessoryId, MenuWork.agws.equipSlot) !=
+                    0) {
+                    AgwsUnitOrg *org = func_A191C0(MenuWork.agws.chrNo);
+                    short previousAccessory = org->accessoryId[MenuWork.agws.equipSlot];
+                    org->accessoryId[MenuWork.agws.equipSlot] = MenuWork.agws.accessoryId;
+                    MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
+                    if (previousAccessory != 0)
+                        dataAccBoxInc(previousAccessory);
+                    dataAccBoxDec(MenuWork.agws.accessoryId);
+                    MenuWork.agws.pendingState = AGWS_STATE_EQUIP;
+                    xglSoundEffectNormalID(AGWS_SE_EQUIP, 0);
+                } else {
+                    xglSoundEffectNormalID(SE_BUZZER, 0);
+                }
+            }
+            buttons = PadData.half_2a;
+            if (buttons == PAD_CROSS) {
+                MenuAgwsParaSet(MenuWork.agws.chrNo, 0);
+                MenuWork.agws.pendingState = buttons;
+                xglSoundEffectNormalID(SE_CANCEL, 0);
+                WindowSPKeepSelectCheck(&MenuKeepSelect[0x23]);
+            }
         }
         break;
     /*
@@ -2622,7 +2587,7 @@ void MenuAgws(void) {
             MenuAgwsListMake_Pilot();
         } else {
             if (MenuWork.agws.transitionTicks == 0) {
-                MenuWork.agws.listSelect = (s8) WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
+                MenuWork.agws.listSelect = (s8)WindowSPSelect(AgwsWinSP[0], PadData.mappedRepeat);
                 WindowSPKeepSelect(AgwsWinSP[0], MenuKeepSelect + 0x28);
                 temp_22_2 = MenuAgwsPilotCheck(MenuWork.agws.chrNo);
                 temp_23_2 = MenuSortGet(0, MenuWork.agws.listSelect);
@@ -2671,21 +2636,21 @@ void MenuAgws(void) {
                     WindowSPKeepSelectCheck(MenuKeepSelect + 0x28);
                 }
             } else {
-                MenuWork.agws.listSelect = (s8) WindowSPSelect(AgwsWinSP[0], 0U);
+                MenuWork.agws.listSelect = (s8)WindowSPSelect(AgwsWinSP[0], 0U);
                 WindowSPKeepSelect(AgwsWinSP[0], MenuKeepSelect + 0x28);
             }
         }
         break;
     /* Close: start the closing transition, wait for it, then leave the menu. */
     case AGWS_STATE_CLOSE:
-        MenuWork.agws.state = (u8) AGWS_STATE_CLOSE_WAIT;
-        MenuWork.agws.pendingState = (u8) AGWS_STATE_CLOSE_WAIT;
-        MenuWork.agws.transitionTicks = (u8) AGWS_WAIT_LEAVE;
+        MenuWork.agws.state = (u8)AGWS_STATE_CLOSE_WAIT;
+        MenuWork.agws.pendingState = (u8)AGWS_STATE_CLOSE_WAIT;
+        MenuWork.agws.transitionTicks = (u8)AGWS_WAIT_LEAVE;
         /* fallthrough */
     case AGWS_STATE_CLOSE_WAIT:
         if (MenuWork.agws.transitionTicks != 0)
             break;
-        MenuWork.agws.state = (u8) AGWS_STATE_EXIT;
+        MenuWork.agws.state = (u8)AGWS_STATE_EXIT;
         /* fallthrough */
     case AGWS_STATE_EXIT:
         ChangeTopLevel(0);
@@ -2719,7 +2684,8 @@ void MenuAgws(void) {
     xglFontDebugPrintf(0x40, 0x78, equipPosFormat, MenuWork.agws.pilotId);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char menuAgwsParaSetPeriodText[2] = ".";
 
 const char equipPosFormat[16] = "equip_pos %4d";
@@ -2763,20 +2729,20 @@ char selectWindowTitleText[8] = "Select";
 
 const char emptyMessageText[8] = "";
 
-const AgwsWeapon2MountSide weapon2MountSideTable[2] = { { .icon = { 799, 800 } }, { .icon = { 0, 0 } } };
+const AgwsWeapon2MountSide weapon2MountSideTable[2] = {{.icon = {799, 800}}, {.icon = {0, 0}}};
 
 /* Text: {reset}AGWS */
 char agwsTitleText[8] = "\013AGWS";
 
 char paddedNumberFormat[4] = "%4d";
 
-AgwsInfoWork * AgwsInfo = 0;
+AgwsInfoWork *AgwsInfo = 0;
 
-AgwsSelectWork * AgwsSelect = 0;
+AgwsSelectWork *AgwsSelect = 0;
 
-AgwsWeapon2Work * AgwsWeapon2 = 0;
+AgwsWeapon2Work *AgwsWeapon2 = 0;
 
-AgwsNameWorkPrefix * AgwsName = 0;
+AgwsNameWorkPrefix *AgwsName = 0;
 
 const char SeisanDigit9Text[8] = "9";
 
@@ -2807,4 +2773,4 @@ const char SeisanEndHintText[8] = " : End";
 
 const char SeisanNextHintText[8] = " : Next";
 
-AgwsWeapon2MountRow weapon2MountRowTable[1] = { { { 0x031c, 0x031e, 0x031d } } };
+AgwsWeapon2MountRow weapon2MountRowTable[1] = {{{0x031c, 0x031e, 0x031d}}};

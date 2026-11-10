@@ -53,8 +53,7 @@ typedef struct ECM01Object {
     ECM01Work work;
 } ECM01Object;
 
-extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first,
-                                   const Vector4 *second, float scale);
+extern Vector4 *MMathSubVectorDivS(Vector4 *destination, const Vector4 *first, const Vector4 *second, float scale);
 extern float MMathMakeRandom2PI(void);
 extern void MGsGPInit(void *packet, int address, int size);
 
@@ -66,8 +65,7 @@ static void fnECM01_PO000(void *self, ECM01Work *work);
  * Initializes an ECM01 effect: places it at the creation offset on the actor, sets its
  * per-step motion toward the coordinate actor, and randomizes its angle and dimensions.
  */
-int MEfCreate_ECM01(MEfObjRecord *self)
-{
+int MEfCreate_ECM01(MEfObjRecord *self) {
     /* Uses ECM01Object, this effect's layout of the pooled object. */
     ECM01Object *object = (ECM01Object *)self;
     ECM01Work *work = &object->work;
@@ -78,10 +76,8 @@ int MEfCreate_ECM01(MEfObjRecord *self)
     work->frame = 0;
     MEfGetActorMatrix(&actor_matrix, work->actor, work->actor_part);
     MMathApplyMatrix(&work->position, &actor_matrix, &work->creation_offset);
-    MEfGetActorCoord(&work->actor_coordinates, work->coordinate_actor,
-                     work->coordinate_part);
-    MMathSubVectorDivS(&work->position_delta, &work->actor_coordinates,
-                       &work->position, 30.0f);
+    MEfGetActorCoord(&work->actor_coordinates, work->coordinate_actor, work->coordinate_part);
+    MMathSubVectorDivS(&work->position_delta, &work->actor_coordinates, &work->position, 30.0f);
     MEfCalcAngle(&work->angles, &work->position, &work->actor_coordinates);
 
     work->size = 0.1f;
@@ -114,8 +110,7 @@ int MEfCreate_ECM01(MEfObjRecord *self)
  * Process callback: shifts the 31-entry history by one, then records this frame's
  * point, marking the first and last active frames as endpoints.
  */
-static void fnECM01_PR000(void *self, ECM01Work *work)
-{
+static void fnECM01_PR000(void *self, ECM01Work *work) {
     ECM01Work *state = work;
     int i;
 
@@ -137,15 +132,13 @@ static void fnECM01_PR000(void *self, ECM01Work *work)
 }
 
 extern void MGsGPTerm(MEfGsPacket *packet);
-extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera,
-                                 Matrix4 *matrix, const Vector4 *point);
+extern int MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
+                                 const Vector4 *point);
 extern MEfObjCamParams mefCamParams;
 
 /* Writes the GIF tag that opens the packet's next primitive and returns
  * the first data quadword after it. */
-static inline MEfGsQword *ecm01OpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count,
-                                       u64 registers)
-{
+static inline MEfGsQword *ecm01OpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count, u64 registers) {
     MEfGsQword *qword = packet->current;
 
     qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)reg_count << 60);
@@ -155,15 +148,13 @@ static inline MEfGsQword *ecm01OpenTag(MEfGsPacket *packet, int pre, int prim, i
 }
 
 /* Writes one A+D register setting. */
-static inline void ecm01SetRegister(MEfGsQword *qword, unsigned char address, u64 data)
-{
+static inline void ecm01SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
     qword->ad.data = data;
     qword->ad.address = address;
 }
 
 /* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void ecm01CloseTag(MEfGsPacket *packet, int nloop)
-{
+static inline void ecm01CloseTag(MEfGsPacket *packet, int nloop) {
     int size;
 
     size = packet->reg_count * nloop + 1;
@@ -177,8 +168,7 @@ static inline void ecm01CloseTag(MEfGsPacket *packet, int nloop)
  * holds two vertices placed on the swinging arc; currentPosition walks position_delta
  * per segment.
  */
-static void fnECM01_DP000(void *self, ECM01Work *work)
-{
+static void fnECM01_DP000(void *self, ECM01Work *work) {
     MEfGsQword colour[2];
     Vector4 currentPosition;
     Matrix4 matrix;
@@ -301,8 +291,7 @@ extern void sefHitEffect(void);
 /* The post callback advances the per-frame lifetime counter (work's frame),
  * firing sefHitEffect at frame 0x3C and expiring through MEfObjDestroy once
  * it reaches 0x5A. */
-static void fnECM01_PO000(void *self, ECM01Work *work)
-{
+static void fnECM01_PO000(void *self, ECM01Work *work) {
     ECM01Work *state = work;
 
     state->frame++;

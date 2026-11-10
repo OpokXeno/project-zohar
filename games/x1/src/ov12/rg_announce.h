@@ -149,17 +149,17 @@ typedef struct RgAnnounceUvRect {
  * names whatever else may set pendingDispY beforehand.
  */
 struct RgAnnounce {
-    float timer;                             /* 0x00 */
-    XrgPaint2D *paint;                       /* 0x04 */
-    RgAnnounceDrawFunc drawFunc;              /* 0x08 */
-    struct RgBxxPic *textures[RG_ANNOUNCE_TEXTURE_COUNT];  /* 0x0C */
-    int dispY;                                /* 0xD4 */
-    int pendingDispY;                         /* 0xD8 */
-    int stageClearActive;                     /* 0xDC */
-    int stageClearTime;                       /* 0xE0 */
-    float stageClearDamage;                   /* 0xE4 */
-    int stageClearTick;                       /* 0xE8 */
-    int gameClearActive;                      /* 0xEC */
+    float timer;                                          /* 0x00 */
+    XrgPaint2D *paint;                                    /* 0x04 */
+    RgAnnounceDrawFunc drawFunc;                          /* 0x08 */
+    struct RgBxxPic *textures[RG_ANNOUNCE_TEXTURE_COUNT]; /* 0x0C */
+    int dispY;                                            /* 0xD4 */
+    int pendingDispY;                                     /* 0xD8 */
+    int stageClearActive;                                 /* 0xDC */
+    int stageClearTime;                                   /* 0xE0 */
+    float stageClearDamage;                               /* 0xE4 */
+    int stageClearTick;                                   /* 0xE8 */
+    int gameClearActive;                                  /* 0xEC */
     /*
      * RgAnnounceSetGameClear's assert names m_auTotalTime directly
      * ("uStage < sizeof(pAnn->m_auTotalTime) / sizeof(pAnn->m_auTotalTime[0])",
@@ -171,7 +171,7 @@ struct RgAnnounce {
      */
     unsigned int m_auTotalTime[RG_ANNOUNCE_GAMECLEAR_MAX]; /* 0xF0 */
     float m_afTotalDamage[RG_ANNOUNCE_GAMECLEAR_MAX];      /* 0x130 */
-    unsigned int m_uStage;                    /* 0x170 */
+    unsigned int m_uStage;                                 /* 0x170 */
 };
 
 #endif /* SRC_OV12_RG_ANNOUNCE_H */

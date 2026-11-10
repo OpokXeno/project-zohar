@@ -10,20 +10,16 @@
 #include "ov12/rg_singleton_id.h"
 #include "ov12/xrg_v_log.h"
 
-
 static int _FindPtr(RgChar *characters[], unsigned int count, RgChar *pChar);
-static unsigned int _EntryPtr(RgCharMgr *manager, unsigned int count,
-                              RgChar *pChar);
-static unsigned int _DeletePtr(RgCharMgr *manager, unsigned int count,
-                               RgChar *pChar);
+static unsigned int _EntryPtr(RgCharMgr *manager, unsigned int count, RgChar *pChar);
+static unsigned int _DeletePtr(RgCharMgr *manager, unsigned int count, RgChar *pChar);
 static void _RgCharMgrCallControl(RgCharMgr *manager);
 static void _RgCharMgrCallPassTime(RgCharMgr *manager, float deltaTime);
 static void _RgCharMgrCallDisp(RgCharMgr *manager);
 static void _DestructCharMgr(RgCharMgr *manager);
 
 /* Returns the index of pChar in characters, or -1 when it is absent. */
-static int _FindPtr(RgChar *characters[], unsigned int count, RgChar *pChar)
-{
+static int _FindPtr(RgChar *characters[], unsigned int count, RgChar *pChar) {
     unsigned int index;
 
     for (index = 0; index < count; index++) {
@@ -35,9 +31,7 @@ static int _FindPtr(RgChar *characters[], unsigned int count, RgChar *pChar)
 }
 
 /* Appends pChar to the table of count entries and returns the new count. */
-static unsigned int _EntryPtr(RgCharMgr *manager, unsigned int count,
-                              RgChar *pChar)
-{
+static unsigned int _EntryPtr(RgCharMgr *manager, unsigned int count, RgChar *pChar) {
     RgChar **characters = manager->chars;
 
     if (_FindPtr(manager->chars, count, pChar) >= 0) {
@@ -54,9 +48,7 @@ static unsigned int _EntryPtr(RgCharMgr *manager, unsigned int count,
 }
 
 /* Removes pChar from the table by shifting the later entries down; returns the new count. */
-static unsigned int _DeletePtr(RgCharMgr *manager, unsigned int count,
-                               RgChar *pChar)
-{
+static unsigned int _DeletePtr(RgCharMgr *manager, unsigned int count, RgChar *pChar) {
     int found_index;
     unsigned int new_count;
     unsigned int index;
@@ -73,8 +65,7 @@ static unsigned int _DeletePtr(RgCharMgr *manager, unsigned int count,
     return new_count;
 }
 
-RgChar *RgCharMgrEntry(RgCharMgr *manager, RgChar *pChar)
-{
+RgChar *RgCharMgrEntry(RgCharMgr *manager, RgChar *pChar) {
     if (pChar == 0) {
         assert_prog("pChar != NIL", "../rg_charmgr.euc.c", 58);
     }
@@ -83,8 +74,7 @@ RgChar *RgCharMgrEntry(RgCharMgr *manager, RgChar *pChar)
 }
 
 /* Removes a character from the manager and frees it. */
-void RgCharMgrFree(RgCharMgr *manager, RgChar *pChar)
-{
+void RgCharMgrFree(RgCharMgr *manager, RgChar *pChar) {
     unsigned int count;
 
     if ((manager == 0) || (pChar == 0)) {
@@ -97,8 +87,7 @@ void RgCharMgrFree(RgCharMgr *manager, RgChar *pChar)
 }
 
 /* Returns the first character of the given type, or null. */
-RgChar *RgCharMgrSearch(RgCharMgr *manager, int type)
-{
+RgChar *RgCharMgrSearch(RgCharMgr *manager, int type) {
     unsigned int index;
     RgChar *pChar;
 
@@ -115,8 +104,7 @@ RgChar *RgCharMgrSearch(RgCharMgr *manager, int type)
 }
 
 /* Returns 1 when count more characters would reach RG_CHAR_MAX, else 0. */
-int RgCharMgrIsFullOfBuffer(RgCharMgr *manager, int count)
-{
+int RgCharMgrIsFullOfBuffer(RgCharMgr *manager, int count) {
     if (manager == 0) {
         assert_prog("pMgr != NIL", "../rg_charmgr.euc.c", 93);
     }
@@ -127,8 +115,7 @@ int RgCharMgrIsFullOfBuffer(RgCharMgr *manager, int count)
 }
 
 /* Frees every character whose type is RG_CHAR_TYPE_DELETED. */
-void RgCharMgrGC(RgCharMgr *manager)
-{
+void RgCharMgrGC(RgCharMgr *manager) {
     RgChar *deleted_chars[RG_CHAR_MAX];
     int deleted_count;
     int index;
@@ -149,8 +136,7 @@ void RgCharMgrGC(RgCharMgr *manager)
 }
 
 /* Runs each character's control, working from a copy of the list. */
-void _RgCharMgrCallControl(RgCharMgr *manager)
-{
+void _RgCharMgrCallControl(RgCharMgr *manager) {
     RgChar *chars[RG_CHAR_MAX];
     unsigned int count;
     unsigned int i;
@@ -168,8 +154,7 @@ void _RgCharMgrCallControl(RgCharMgr *manager)
 }
 
 /* Draws each character, working from a copy of the list. */
-void _RgCharMgrCallDisp(RgCharMgr *manager)
-{
+void _RgCharMgrCallDisp(RgCharMgr *manager) {
     RgChar *chars[RG_CHAR_MAX];
     unsigned int count;
     unsigned int i;
@@ -187,8 +172,7 @@ void _RgCharMgrCallDisp(RgCharMgr *manager)
 }
 
 /* Advances each character's time, working from a copy of the list. */
-void _RgCharMgrCallPassTime(RgCharMgr *manager, float deltaTime)
-{
+void _RgCharMgrCallPassTime(RgCharMgr *manager, float deltaTime) {
     RgChar *chars[RG_CHAR_MAX];
     unsigned int count;
     unsigned int i;
@@ -205,24 +189,20 @@ void _RgCharMgrCallPassTime(RgCharMgr *manager, float deltaTime)
     }
 }
 
-void RgCharMgrControl(RgCharMgr *manager)
-{
+void RgCharMgrControl(RgCharMgr *manager) {
     _RgCharMgrCallControl(manager);
 }
 
-void RgCharMgrPassTime(RgCharMgr *manager, float deltaTime)
-{
+void RgCharMgrPassTime(RgCharMgr *manager, float deltaTime) {
     _RgCharMgrCallPassTime(manager, deltaTime);
 }
 
-void RgCharMgrDisp(RgCharMgr *manager)
-{
+void RgCharMgrDisp(RgCharMgr *manager) {
     _RgCharMgrCallDisp(manager);
 }
 
 /* Frees all characters, then resets the manager to empty. */
-static void _DestructCharMgr(RgCharMgr *manager)
-{
+static void _DestructCharMgr(RgCharMgr *manager) {
     RgChar *characters[RG_CHAR_MAX];
     unsigned int count;
     unsigned int index;
@@ -241,14 +221,12 @@ static void _DestructCharMgr(RgCharMgr *manager)
     InitRgCharMgr(manager);
 }
 
-static void _DisposeCharMgr(void *manager)
-{
+static void _DisposeCharMgr(void *manager) {
     _DestructCharMgr(manager);
     RgHeapFree(InstanceOfRgHeap(), manager, "../rg_charmgr.euc.c", 246);
 }
 
-void InitRgCharMgr(RgCharMgr *manager)
-{
+void InitRgCharMgr(RgCharMgr *manager) {
     if (manager == 0) {
         assert_prog("pMgr != NIL", "../rg_charmgr.euc.c", 253);
     }
@@ -256,8 +234,7 @@ void InitRgCharMgr(RgCharMgr *manager)
 }
 
 /* Returns the singleton character manager, creating it on first use. */
-RgCharMgr *InstanceOfRgCharMgr(void)
-{
+RgCharMgr *InstanceOfRgCharMgr(void) {
     RgCharMgr *manager;
 
     manager = RgSingletonIDGet(RG_SINGLETON_CHAR_MANAGER);
@@ -270,8 +247,7 @@ RgCharMgr *InstanceOfRgCharMgr(void)
 }
 
 /* Empties the singleton character manager and returns it. */
-RgCharMgr *InstanceOfRgCharMgrClear(void)
-{
+RgCharMgr *InstanceOfRgCharMgrClear(void) {
     RgCharMgr *manager = InstanceOfRgCharMgr();
 
     _DestructCharMgr(manager);
@@ -279,8 +255,7 @@ RgCharMgr *InstanceOfRgCharMgrClear(void)
 }
 
 /* Logs the character count, then the type and method pointers of each character. */
-void RgCharMgrDump(RgCharMgr *manager)
-{
+void RgCharMgrDump(RgCharMgr *manager) {
     unsigned int index;
     RgChar *pChar;
 
@@ -289,7 +264,7 @@ void RgCharMgrDump(RgCharMgr *manager)
         pChar = manager->chars[index];
         XrgLog("---- character (%p)\n", "../rg_charmgr.euc.c", 300, pChar);
         XrgLog("  type = %d\n", "../rg_charmgr.euc.c", 301, RgCharGetType(pChar));
-        XrgLog("  method(C:%p,D:%p,P:%p)\n", "../rg_charmgr.euc.c", 302, pChar->controlMethod,
-               pChar->dispMethod, pChar->passTimeMethod);
+        XrgLog("  method(C:%p,D:%p,P:%p)\n", "../rg_charmgr.euc.c", 302, pChar->controlMethod, pChar->dispMethod,
+               pChar->passTimeMethod);
     }
 }

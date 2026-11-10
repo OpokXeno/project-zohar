@@ -16,8 +16,8 @@ typedef struct MatrixCombine MatrixCombine;
 typedef struct SkeMani {
     void (*get)(struct SkeMani *mani, RgMatrix matrix); /* 0x00: joint matrix out */
     void (*set)(struct SkeMani *mani, RgMatrix matrix); /* 0x04: joint matrix in */
-    Actor *pXenoAct;     /* 0x08: NULL when this manipulator has no joint data */
-    int elementIndex;    /* 0x0C: only set together with pXenoAct */
+    Actor *pXenoAct;                                    /* 0x08: NULL when this manipulator has no joint data */
+    int elementIndex;                                   /* 0x0C: only set together with pXenoAct */
 } SkeMani;
 
 /*
@@ -137,12 +137,10 @@ void RgMatEffCombineSetRoot(MatrixCombine *combine, SkeMani *root, SkeMani *top)
 void RgMatricesEffectorSetActivity(MatrixEffector *effector, int activity);
 void DisposeRgMatricesEffector(MatrixEffector *effector);
 void RgMatricesEffectorAddManipulator(MatrixEffector *effector, SkeMani *unit);
-void RgMatricesEffectorAddDoubleMani(MatrixEffector *effector, SkeMani *first,
-                                     SkeMani *second);
+void RgMatricesEffectorAddDoubleMani(MatrixEffector *effector, SkeMani *first, SkeMani *second);
 void RgMatricesEffectorJob(MatrixEffector *effector);
 MatrixConstraint *CreateRgMatEffConstraint(void);
-void RgMatEffConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root,
-                               SkeMani *joint);
+void RgMatEffConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root, SkeMani *joint);
 void RgMatEffConstraintSetTop(MatrixConstraint *constraint, SkeMani *top);
 void RgMatEffConstraintSetTarget(MatrixConstraint *constraint, RgVector target);
 void RgMatEffConstraintGetTarget(MatrixConstraint *constraint, RgVector target);

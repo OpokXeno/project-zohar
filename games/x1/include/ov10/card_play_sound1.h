@@ -19,33 +19,35 @@ typedef struct CardListEntry {
  * the entries from a stored deck.
  */
 typedef struct CardListWindow {
-    u16 active;                    /* +0x00: read unsigned; bit 0 of the deck and list windows makes CardListDisp print the owned count */
+    u16 active; /* +0x00: read unsigned; bit 0 of the deck and list windows makes CardListDisp print the owned count */
     union {
         struct {
-            u8 baseColor;          /* +0x02 */
-            u8 cursorColor;        /* +0x03 */
+            u8 baseColor;   /* +0x02 */
+            u8 cursorColor; /* +0x03 */
         };
         struct {
-            s8 typeFilter;         /* +0x02: the deck builder's list window (CardMakeDeckProc): index into TypeMaskLst */
-            s8 attrFilter;         /* +0x03: index into AttriMaskLst */
+            s8 typeFilter; /* +0x02: the deck builder's list window (CardMakeDeckProc): index into TypeMaskLst */
+            s8 attrFilter; /* +0x03: index into AttriMaskLst */
         };
     };
-    s8 mode;                       /* +0x04: scroll request, -1 / 0 / 1; lb at 0x00a1c2ec, 0x00a1c304 */
-    s8 cursor;                     /* +0x05: lb at 0x00a1c388, 0x00a1c3c0; the decrements reload it with lbu (0x00a1c394) */
-    s16 x;                         /* +0x06 */
-    s16 y;                         /* +0x08 */
-    u16 textLength;                /* +0x0A: the list printers read it unsigned (lhu) as the characters printed per row (ov10/card_fread) */
-    s16 top;                       /* +0x0C */
-    s16 shownCount;                /* +0x0E: entries listed, mirror of count kept as the cursor limit */
-    s16 rows;                      /* +0x10 */
-    s16 count;                     /* +0x12: entries in use */
+    s8 mode;        /* +0x04: scroll request, -1 / 0 / 1; lb at 0x00a1c2ec, 0x00a1c304 */
+    s8 cursor;      /* +0x05: lb at 0x00a1c388, 0x00a1c3c0; the decrements reload it with lbu (0x00a1c394) */
+    s16 x;          /* +0x06 */
+    s16 y;          /* +0x08 */
+    u16 textLength; /* +0x0A: the list printers read it unsigned (lhu) as the characters printed per row
+                       (ov10/card_fread) */
+    s16 top;        /* +0x0C */
+    s16 shownCount; /* +0x0E: entries listed, mirror of count kept as the cursor limit */
+    s16 rows;       /* +0x10 */
+    s16 count;      /* +0x12: entries in use */
     CardListEntry entries[CARD_LIST_ENTRY_MAX]; /* +0x14 */
 } CardListWindow;
 
 /* CardGameWork.models entries (title screen layout, CardTitleInit 0x00a008e8). */
 #define CARD_MODEL_COUNT 16
 
-/* Fade start values: fadeOutTimer and fadeOutStep (li 0x00a01ffc, 0x00a02000; CardFadeOut subtracts the step per tick). */
+/* Fade start values: fadeOutTimer and fadeOutStep (li 0x00a01ffc, 0x00a02000; CardFadeOut subtracts the step per tick).
+ */
 #define CARD_FADE_TICKS 10
 #define CARD_FADE_STEP 16
 
@@ -56,17 +58,17 @@ typedef struct CardListWindow {
  * entry opens; "test" is the programmers' word for it, from its contents (T1..T10 sample decks, sound list, volume).
  */
 enum CardFase {
-    CARD_FASE_TITLE = 0,          /* fade in, then load the title layout */
-    CARD_FASE_MENU = 1,           /* title menu: Game / Card / ... */
-    CARD_FASE_OPEN_PACKS = 2,     /* CardOpenProc */
-    CARD_FASE_VIEW_CARDS = 3,     /* CardViewProc */
-    CARD_FASE_TEST_MENU = 5,      /* sound list, volume and the sample deck choice for 1P / 2P */
-    CARD_FASE_TEST_BATTLE = 6,    /* CardGameProc started from the test menu */
-    CARD_FASE_DECK_BUILD = 7,     /* "Deck building mode": load, make and save a deck */
-    CARD_FASE_BATTLE_2P = 9,      /* 1P and 2P load a deck each (pad 1 drives side 1) */
-    CARD_FASE_TOURNAMENT = 10,    /* menu "Tournament": five enemy decks (EnemyDeckListStr, lst11) played in turn */
-    CARD_FASE_EXHIBITION = 11,    /* menu "Exhibition": one enemy deck (lst14) */
-    CARD_FASE_TUTORIAL = 12       /* CardTutorialProc */
+    CARD_FASE_TITLE = 0,       /* fade in, then load the title layout */
+    CARD_FASE_MENU = 1,        /* title menu: Game / Card / ... */
+    CARD_FASE_OPEN_PACKS = 2,  /* CardOpenProc */
+    CARD_FASE_VIEW_CARDS = 3,  /* CardViewProc */
+    CARD_FASE_TEST_MENU = 5,   /* sound list, volume and the sample deck choice for 1P / 2P */
+    CARD_FASE_TEST_BATTLE = 6, /* CardGameProc started from the test menu */
+    CARD_FASE_DECK_BUILD = 7,  /* "Deck building mode": load, make and save a deck */
+    CARD_FASE_BATTLE_2P = 9,   /* 1P and 2P load a deck each (pad 1 drives side 1) */
+    CARD_FASE_TOURNAMENT = 10, /* menu "Tournament": five enemy decks (EnemyDeckListStr, lst11) played in turn */
+    CARD_FASE_EXHIBITION = 11, /* menu "Exhibition": one enemy deck (lst14) */
+    CARD_FASE_TUTORIAL = 12    /* CardTutorialProc */
 };
 
 /* Colour argument of every xglFontPrint in the card screens (ori 0xfff0 at 0x00a1c280). */
@@ -91,11 +93,11 @@ enum CardFase {
 typedef struct CardPadEntry {
     u8 unmodeled_00[0x28];
     union {
-        u64 all;                   /* +0x28: `ld` at 0x00a1cfa8 */
+        u64 all; /* +0x28: `ld` at 0x00a1cfa8 */
         struct {
-            u16 half_28;           /* held buttons */
-            u16 half_2a;           /* newly pressed buttons */
-            u16 directions;        /* +0x2c: d-pad direction bits, `lhu` at 0x00a1c30c */
+            u16 half_28;    /* held buttons */
+            u16 half_2a;    /* newly pressed buttons */
+            u16 directions; /* +0x2c: d-pad direction bits, `lhu` at 0x00a1c30c */
         };
     };
     u8 unmodeled_30[0x68 - 0x30];
@@ -109,7 +111,7 @@ extern int CardMainInit(CardGameWork *work);
 extern s32 CardMainProc(CardGameWork *work);
 extern void CardTitleInit(CardGameWork *work);
 extern void CMIBGInit(CardGameWork *work);
-extern int NewCMPGameModeExit(int player, CardGameWork *work, int round);  /* round is passed but never read */
+extern int NewCMPGameModeExit(int player, CardGameWork *work, int round); /* round is passed but never read */
 extern void CaedGameWinMode(int outcome, CardGameWork *work, int round);
 extern char *CardPlayTMessList[79];
 extern char P1DeckLoadStr[32];

@@ -6,7 +6,6 @@
 #include "ov12/assert_prog.h"
 #include "rg_linkdata.h"
 
-
 /* Binds the view to pBuf, which holds the link-data image. Both pointers must be non-null. */
 void InitRgLinkData(RgLinkData *pAna, void *pBuf) {
     if (pAna == 0) {
@@ -71,7 +70,7 @@ char *RgLinkDataGetName(RgLinkData *pAna, unsigned int nIndex) {
         assert_prog(linkDataAssertNumGreaterThanIndex, linkDataSourcePath, 0x42);
     }
     header = pAna->buf;
-    nameTable = (RgLinkDataName *) ((char *) header + _get_uint(header->nameTableOffset));
+    nameTable = (RgLinkDataName *)((char *)header + _get_uint(header->nameTableOffset));
     return nameTable[nIndex];
 }
 
@@ -96,11 +95,11 @@ unsigned int RgLinkDataGetSize(RgLinkData *pAna, const char *name) {
     entryCount = 0;
     numOfData = RgLinkDataNumOfData(pAna);
     header = pAna->buf;
-    table = (unsigned char *) header + _get_uint(header->offsetTableOffset);
+    table = (unsigned char *)header + _get_uint(header->offsetTableOffset);
     if (numOfData != 0) {
         offset = table;
         for (;;) {
-            nIndex = entryCount;  /* separate counter keeps this entry's index in its own register */
+            nIndex = entryCount; /* separate counter keeps this entry's index in its own register */
             entryCount++;
             if (strcmp(RgLinkDataGetName(pAna, nIndex), name) == 0) {
                 return _get_uint(offset + sizeof(RgLinkDataOffset)) - _get_uint(offset);
@@ -129,14 +128,14 @@ void *RgLinkDataGet(RgLinkData *pAna, const char *name) {
     entryCount = 0;
     numOfData = RgLinkDataNumOfData(pAna);
     header = pAna->buf;
-    table = (unsigned char *) header + _get_uint(header->offsetTableOffset);
+    table = (unsigned char *)header + _get_uint(header->offsetTableOffset);
     if (numOfData != 0) {
         offset = table;
         for (;;) {
-            nIndex = entryCount;  /* separate counter keeps this entry's index in its own register */
+            nIndex = entryCount; /* separate counter keeps this entry's index in its own register */
             entryCount++;
             if (strcmp(RgLinkDataGetName(pAna, nIndex), name) == 0) {
-                return (char *) header + _get_uint(offset);
+                return (char *)header + _get_uint(offset);
             }
             offset += sizeof(RgLinkDataOffset);
             if (entryCount >= numOfData) {
@@ -164,16 +163,16 @@ void *RgLinkDataFindExt(RgLinkData *pAna, const char *ext) {
     entryCount = 0;
     numOfData = RgLinkDataNumOfData(pAna);
     header = pAna->buf;
-    table = (unsigned char *) header + _get_uint(header->offsetTableOffset);
+    table = (unsigned char *)header + _get_uint(header->offsetTableOffset);
     if (numOfData != 0) {
         offset = table;
         for (;;) {
-            nIndex = entryCount;  /* separate counter keeps this entry's index in its own register */
+            nIndex = entryCount; /* separate counter keeps this entry's index in its own register */
             entryCount++;
             name = RgLinkDataGetName(pAna, nIndex);
             extLen = strlen(ext);
             if (strncmp(&name[strlen(name)] - extLen, ext, extLen) == 0) {
-                return (char *) header + _get_uint(offset);
+                return (char *)header + _get_uint(offset);
             }
             offset += sizeof(RgLinkDataOffset);
             if (entryCount >= numOfData) {
@@ -196,8 +195,8 @@ void *RgLinkDataGetIndex(RgLinkData *pAna, int index) {
         assert_prog(linkDataAssertNumGreaterThanUnsignedIndex, linkDataSourcePath, 0x92);
     }
     header = pAna->buf;
-    offset = (RgLinkDataOffset *) ((char *) header + _get_uint(header->offsetTableOffset));
-    return (char *) header + _get_uint(offset[index]);
+    offset = (RgLinkDataOffset *)((char *)header + _get_uint(header->offsetTableOffset));
+    return (char *)header + _get_uint(offset[index]);
 }
 
 const char linkDataAssertLinkDataNotNil[16] = "pAna != NIL";

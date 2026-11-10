@@ -12,11 +12,11 @@
 #include "quadword.h"
 #include "vu0_macro.h"
 
-#define TCAMERA_ROTATION(camera)    (&((TCamera *)(camera))->rotation)
+#define TCAMERA_ROTATION(camera) (&((TCamera *)(camera))->rotation)
 #define TCAMERA_TRANSLATION(camera) (&((TCamera *)(camera))->translation)
 
 /* Field of view of a TCamera (+0x94), set by TCAMERA_setFov and TCAMERA_fovSPL. */
-#define TCAMERA_FOV(camera)         (((TCamera *)(camera))->fieldOfView)
+#define TCAMERA_FOV(camera) (((TCamera *)(camera))->fieldOfView)
 
 #define TCAMERA_MPACK_SCRATCH ((void *)SCRATCHPAD_BASE)
 
@@ -75,14 +75,12 @@ static int camDisp = 0;
 
 static MpackInterest mpack_interest;
 
-TCamera *TCAMERA_get(int camera_id)
-{
+TCamera *TCAMERA_get(int camera_id) {
     return (TCamera *)&tcamera[camera_id];
 }
 
 /* Prints the active camera's translation, look-at or rotation, and field of view. */
-void TCAMERA_info(void)
-{
+void TCAMERA_info(void) {
     StudioCamera *camera = xglStudioGetActiveCamera();
     Vector4 *translation = &camera->position.vector;
     Vector4 *rotation = &camera->rotation.vector;
@@ -113,8 +111,7 @@ void TCAMERA_info(void)
  * subtraction TCAMERA_setView uses. Roll and field of view are degrees
  * converted to radians.
  */
-void TCAMERA_transMPack(TCamera *camera, void *source, float frame)
-{
+void TCAMERA_transMPack(TCamera *camera, void *source, float frame) {
     Vector4 *translation = TCAMERA_TRANSLATION(camera);
     Vector4 *rotation = TCAMERA_ROTATION(camera);
     float interest[4];
@@ -135,14 +132,12 @@ void TCAMERA_transMPack(TCamera *camera, void *source, float frame)
     yaw = xglAtan2(direction.x, direction.z);
     radiansPerDegree = 3.1415927f;
     rotation->y = yaw;
-    rotation->x = -xglAtan2(direction.y,
-                             direction.x * xglSin(yaw) + direction.z * xglCos(rotation->y));
+    rotation->x = -xglAtan2(direction.y, direction.x * xglSin(yaw) + direction.z * xglCos(rotation->y));
     rotation->z = FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) / 180.0f * radiansPerDegree;
     TCAMERA_FOV(camera) = FCV_getPackValue(TCAMERA_MPACK_SCRATCH, frame) / 180.0f * radiansPerDegree;
 }
 
-CameraVectorStorage TCAMERA_mpackGetInterest(volatile MpackInterest *interest)
-{
+CameraVectorStorage TCAMERA_mpackGetInterest(volatile MpackInterest *interest) {
     CameraVectorStorage value = mpack_interest.storage;
     interest->storage = value;
     return value;
@@ -152,8 +147,7 @@ CameraVectorStorage TCAMERA_mpackGetInterest(volatile MpackInterest *interest)
  * Same as TCAMERA_transMPack, read through the FCV2 pack reader. The look-at
  * point it reads is also stored in mpack_interest.
  */
-void TCAMERA_transMPack2(TCamera *camera, void *source, float frame)
-{
+void TCAMERA_transMPack2(TCamera *camera, void *source, float frame) {
     Vector4 *translation = TCAMERA_TRANSLATION(camera);
     Vector4 *rotation = TCAMERA_ROTATION(camera);
     MpackInterest interest;
@@ -170,19 +164,14 @@ void TCAMERA_transMPack2(TCamera *camera, void *source, float frame)
     QuadwordCopy(&mpack_interest.storage, &interest.storage);
     Vu0SubVectorXYZ(&direction, translation, &interest.vector);
     rotation->y = xglAtan2(direction.x, direction.z);
-    rotation->x = -xglAtan2(direction.y,
-                            direction.x * xglSin(rotation->y) +
-                                direction.z * xglCos(rotation->y));
+    rotation->x = -xglAtan2(direction.y, direction.x * xglSin(rotation->y) + direction.z * xglCos(rotation->y));
     rotation->z = FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
     TCAMERA_FOV(camera) = FCV2_getPackValue(TCAMERA_MPACK_SCRATCH, frame);
 }
 
-void TCAMERA_viewMPack(TCamera *camera, void *source, float frame)
-{
-}
+void TCAMERA_viewMPack(TCamera *camera, void *source, float frame) {}
 
-void TCAMERA_setTranslate(TCamera *camera, float x, float y, float z)
-{
+void TCAMERA_setTranslate(TCamera *camera, float x, float y, float z) {
     Vector4 *translation = TCAMERA_TRANSLATION(camera);
 
     translation->x = x;
@@ -190,18 +179,15 @@ void TCAMERA_setTranslate(TCamera *camera, float x, float y, float z)
     translation->z = z;
 }
 
-void TCAMERA_setFov(TCamera *camera, float degrees)
-{
+void TCAMERA_setFov(TCamera *camera, float degrees) {
     TCAMERA_FOV(camera) = degrees / 180.0f * 3.1415927f;
 }
 
-void TCAMERA_setRoll(TCamera *camera, float degrees)
-{
+void TCAMERA_setRoll(TCamera *camera, float degrees) {
     TCAMERA_ROTATION(camera)->z = degrees / 180.0f * 3.1415927f;
 }
 
-void TCAMERA_setRotate(TCamera *camera, float pitchDegrees, float yawDegrees, float rollDegrees)
-{
+void TCAMERA_setRotate(TCamera *camera, float pitchDegrees, float yawDegrees, float rollDegrees) {
     Vector4 *rotation = TCAMERA_ROTATION(camera);
 
     rotation->x = pitchDegrees / 180.0f * 3.1415927f;
@@ -210,8 +196,7 @@ void TCAMERA_setRotate(TCamera *camera, float pitchDegrees, float yawDegrees, fl
 }
 
 /* Turns the camera to look at (x, y, z): sets yaw and pitch from the translation to that point. */
-void TCAMERA_setView(TCamera *camera, float x, float y, float z)
-{
+void TCAMERA_setView(TCamera *camera, float x, float y, float z) {
     float home[4];
     Vector4 dir;
     Vector4 *rotation;
@@ -235,13 +220,11 @@ void TCAMERA_setView(TCamera *camera, float x, float y, float z)
     rotation->x = -xglAtan2(dir.y, denom);
 }
 
-void TCAMERA_transSPL(TCamera *camera, void *spline, float frame)
-{
+void TCAMERA_transSPL(TCamera *camera, void *spline, float frame) {
     SPL_getValueXYZ(&TCAMERA_TRANSLATION(camera)->x, spline, frame);
 }
 
-void TCAMERA_rotateSPL(TCamera *camera, void *spline, float frame)
-{
+void TCAMERA_rotateSPL(TCamera *camera, void *spline, float frame) {
     Vector4 *rotation = TCAMERA_ROTATION(camera);
     float angles[3];
 
@@ -252,8 +235,7 @@ void TCAMERA_rotateSPL(TCamera *camera, void *spline, float frame)
 }
 
 /* Turns the camera to look at the spline point at frame, with yaw and pitch as in TCAMERA_setView. */
-void TCAMERA_viewSPL(TCamera *camera, void *spline, float frame)
-{
+void TCAMERA_viewSPL(TCamera *camera, void *spline, float frame) {
     Vector4 *translation = TCAMERA_TRANSLATION(camera);
     Vector4 *rotation = TCAMERA_ROTATION(camera);
     float point[4];
@@ -274,8 +256,7 @@ void TCAMERA_viewSPL(TCamera *camera, void *spline, float frame)
 }
 
 /* Sets the translation to a reference point plus offset; mode 1 uses entry 0 of the reference, other modes entry 1. */
-void TCAMERA_transCNS(TCamera *camera, Vector4 **reference_position, Vector4 *offset, int mode)
-{
+void TCAMERA_transCNS(TCamera *camera, Vector4 **reference_position, Vector4 *offset, int mode) {
     Vector4 *translation = TCAMERA_TRANSLATION(camera);
     float point[4];
 
@@ -296,8 +277,7 @@ void TCAMERA_transCNS(TCamera *camera, Vector4 **reference_position, Vector4 *of
 }
 
 /* Turns the camera to look at a reference point plus offset, with the same mode choice as TCAMERA_transCNS. */
-void TCAMERA_viewCNS(TCamera *camera, Vector4 **reference_position, Vector4 *offset, int mode)
-{
+void TCAMERA_viewCNS(TCamera *camera, Vector4 **reference_position, Vector4 *offset, int mode) {
     Vector4 *rotation = TCAMERA_ROTATION(camera);
     float point[4];
     Vector4 direction;
@@ -330,15 +310,13 @@ void TCAMERA_viewCNS(TCamera *camera, Vector4 **reference_position, Vector4 *off
     rotation->x = -xglAtan2(direction.y, pitchDenominator);
 }
 
-void TCAMERA_rollSPL(TCamera *camera, void *spline, float frame)
-{
+void TCAMERA_rollSPL(TCamera *camera, void *spline, float frame) {
     Vector4 *rotation = TCAMERA_ROTATION(camera);
 
     rotation->z = SPL_getValue(spline, 0, frame) / 180.0f * 3.1415927f;
 }
 
-void TCAMERA_fovSPL(TCamera *camera, void *spline, float frame)
-{
+void TCAMERA_fovSPL(TCamera *camera, void *spline, float frame) {
     TCAMERA_FOV(camera) = SPL_getValue(spline, 0, frame) / 180.0f * 3.1415927f;
 }
 
@@ -347,8 +325,7 @@ void TCAMERA_fovSPL(TCamera *camera, void *spline, float frame)
  * field-of-view channels, advancing their frame counters, and sets the fog of
  * the active camera. L1 with SELECT toggles the debug readout.
  */
-void TCAMERA_update(void)
-{
+void TCAMERA_update(void) {
     struct TCameraLoopState {
         unsigned char unmodeled_00[0xc8];
         unsigned short activeCameraIndex;
@@ -370,15 +347,12 @@ void TCAMERA_update(void)
         Vector4 *rotation = &studioCamera->rotation.vector;
 
         if (camDisp != 0 && studioCamera->active != 0) {
-            xglFontDebugPrintf(0, 0x10, translationVectorFormat, (double)position->x,
-                               (double)position->y, (double)position->z);
-            xglFontDebugPrintf(0, 0x18, rotationVectorFormat,
-                               (double)(rotation->x / radiansPerHalfTurn * 180.0f),
+            xglFontDebugPrintf(0, 0x10, translationVectorFormat, (double)position->x, (double)position->y,
+                               (double)position->z);
+            xglFontDebugPrintf(0, 0x18, rotationVectorFormat, (double)(rotation->x / radiansPerHalfTurn * 180.0f),
                                (double)(rotation->y / radiansPerHalfTurn * 180.0f),
                                (double)(rotation->z / radiansPerHalfTurn * 180.0f));
-            xglFontDebugPrintf(0, 0x20, fovFormat,
-                               (double)(TCAMERA_FOV(studioCamera) /
-                                        radiansPerHalfTurn * 180.0f));
+            xglFontDebugPrintf(0, 0x20, fovFormat, (double)(TCAMERA_FOV(studioCamera) / radiansPerHalfTurn * 180.0f));
         }
 
         if (studioCamera->state != STUDIO_CAMERA_STATE_EXTERNAL) {
@@ -387,18 +361,15 @@ void TCAMERA_update(void)
             /* Translation channel first, then the view channel. */
             switch (work->mode[CAMERA_CHANNEL_TRANSLATE]) {
             case CAMERA_MODE_MOTION_PACK2:
-                TCAMERA_transMPack2(camera, work->translate.packed.source,
-                                    work->translate.packed.frame);
+                TCAMERA_transMPack2(camera, work->translate.packed.source, work->translate.packed.frame);
                 work->frame[CAMERA_CHANNEL_TRANSLATE]++;
                 break;
             case CAMERA_MODE_MOTION_PACK:
-                TCAMERA_transMPack(camera, work->translate.packed.source,
-                                   (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
+                TCAMERA_transMPack(camera, work->translate.packed.source, (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
                 work->frame[CAMERA_CHANNEL_TRANSLATE]++;
                 break;
             case CAMERA_MODE_SPLINE:
-                TCAMERA_transSPL(camera, &work->translate.spline,
-                                 (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
+                TCAMERA_transSPL(camera, &work->translate.spline, (float)work->frame[CAMERA_CHANNEL_TRANSLATE]);
                 if (work->translate.spline.first_key >= 0) {
                     work->frame[CAMERA_CHANNEL_TRANSLATE]++;
                     if (work->translate.spline.last_key < work->frame[CAMERA_CHANNEL_TRANSLATE]) {
@@ -409,21 +380,18 @@ void TCAMERA_update(void)
                 }
                 break;
             case CAMERA_MODE_CONSTANT:
-                TCAMERA_transCNS(camera, &work->translate.constant.reference_position,
-                                 &work->translate.constant.offset,
+                TCAMERA_transCNS(camera, &work->translate.constant.reference_position, &work->translate.constant.offset,
                                  work->translate.constant.reference_mode);
                 break;
             }
 
             switch (work->mode[CAMERA_CHANNEL_VIEW]) {
             case CAMERA_MODE_MOTION_PACK:
-                TCAMERA_viewMPack(camera, work->view.packed.source,
-                                  (float)work->frame[CAMERA_CHANNEL_VIEW]);
+                TCAMERA_viewMPack(camera, work->view.packed.source, (float)work->frame[CAMERA_CHANNEL_VIEW]);
                 work->frame[CAMERA_CHANNEL_VIEW]++;
                 break;
             case CAMERA_MODE_SPLINE:
-                TCAMERA_viewSPL(camera, &work->view.spline,
-                                (float)work->frame[CAMERA_CHANNEL_VIEW]);
+                TCAMERA_viewSPL(camera, &work->view.spline, (float)work->frame[CAMERA_CHANNEL_VIEW]);
                 if (work->view.spline.first_key >= 0) {
                     work->frame[CAMERA_CHANNEL_VIEW]++;
                     if (work->view.spline.last_key < work->frame[CAMERA_CHANNEL_VIEW]) {
@@ -434,8 +402,7 @@ void TCAMERA_update(void)
                 }
                 break;
             case CAMERA_MODE_ROTATE_SPLINE:
-                TCAMERA_rotateSPL(camera, &work->view.spline,
-                                  (float)work->frame[CAMERA_CHANNEL_VIEW]);
+                TCAMERA_rotateSPL(camera, &work->view.spline, (float)work->frame[CAMERA_CHANNEL_VIEW]);
                 if (work->view.spline.first_key >= 0) {
                     work->frame[CAMERA_CHANNEL_VIEW]++;
                     if (work->view.spline.last_key < work->frame[CAMERA_CHANNEL_VIEW]) {
@@ -446,20 +413,17 @@ void TCAMERA_update(void)
                 }
                 break;
             case CAMERA_MODE_CONSTANT:
-                TCAMERA_viewCNS(camera, &work->view.constant.reference_position,
-                                &work->view.constant.offset,
+                TCAMERA_viewCNS(camera, &work->view.constant.reference_position, &work->view.constant.offset,
                                 work->view.constant.reference_mode);
                 break;
             }
 
             if (work->mode[CAMERA_CHANNEL_ROLL] == CAMERA_MODE_SPLINE) {
-                TCAMERA_rollSPL(camera, &work->roll.spline,
-                                (float)work->frame[CAMERA_CHANNEL_ROLL]);
+                TCAMERA_rollSPL(camera, &work->roll.spline, (float)work->frame[CAMERA_CHANNEL_ROLL]);
                 work->frame[CAMERA_CHANNEL_ROLL]++;
             }
             if (work->mode[CAMERA_CHANNEL_FOV] == CAMERA_MODE_SPLINE) {
-                TCAMERA_fovSPL(camera, &work->fov.spline,
-                               (float)work->frame[CAMERA_CHANNEL_FOV]);
+                TCAMERA_fovSPL(camera, &work->fov.spline, (float)work->frame[CAMERA_CHANNEL_FOV]);
                 work->frame[CAMERA_CHANNEL_FOV]++;
             }
         }
@@ -477,8 +441,7 @@ void TCAMERA_update(void)
 }
 
 /* Sets every camera's mode channels to CAMERA_MODE_IDLE. */
-void TCAMERA_init(void)
-{
+void TCAMERA_init(void) {
     CameraWork *cameras = tcamera;
     int cameraIndex;
     int modeIndex;
@@ -491,6 +454,4 @@ void TCAMERA_init(void)
     }
 }
 
-void TCAMERA_setFCurve(void)
-{
-}
+void TCAMERA_setFCurve(void) {}

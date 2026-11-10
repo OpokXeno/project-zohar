@@ -32,43 +32,43 @@ typedef struct RgCamera RgCamera;
 /* The predicate-gated countdown timer used by the Version3 camera mode. */
 typedef struct RgVer3Timer {
     int (*predicate)(RgCamera *camera); /* +0x00: consulted by _PreJobVer3Timer */
-    float duration;              /* +0x04: reload value copied into "remaining" */
-    float remaining;             /* +0x08: counted down by _PastVer3Timer, tested by _IsVer3TimerActive */
+    float duration;                     /* +0x04: reload value copied into "remaining" */
+    float remaining;                    /* +0x08: counted down by _PastVer3Timer, tested by _IsVer3TimerActive */
 } RgVer3Timer;
 
 struct RgCamera {
-    RgDrawStudio *studio;              /* +0x00 */
-    unsigned char unmodeled_04[0x0c];  /* +0x04 */
-    RgVector eye;                      /* +0x10 */
-    RgVector target;                   /* +0x20 */
-    RgVector up;                       /* +0x30 */
-    float turnRate;                    /* +0x40: smoothed sideways drift of the camera yaw */
-    int actionFlags;                   /* +0x44: bit RG_CAMERA_ACTION_*, reset every frame */
-    RgGeomPoint *me;                   /* +0x48: the followed robot (RgCameraDump "me") */
-    RgGeomPoint *enemy;                /* +0x4c: its opponent ("enemy"), may be null */
-    int snapToTarget;                  /* +0x50: nonzero until the first frame has placed the camera */
-    void (*setCamera)(RgCamera *camera, RgGeomPoint **points); /* +0x54: per-mode setup */
+    RgDrawStudio *studio;             /* +0x00 */
+    unsigned char unmodeled_04[0x0c]; /* +0x04 */
+    RgVector eye;                     /* +0x10 */
+    RgVector target;                  /* +0x20 */
+    RgVector up;                      /* +0x30 */
+    float turnRate;                   /* +0x40: smoothed sideways drift of the camera yaw */
+    int actionFlags;                  /* +0x44: bit RG_CAMERA_ACTION_*, reset every frame */
+    RgGeomPoint *me;                  /* +0x48: the followed robot (RgCameraDump "me") */
+    RgGeomPoint *enemy;               /* +0x4c: its opponent ("enemy"), may be null */
+    int snapToTarget;                 /* +0x50: nonzero until the first frame has placed the camera */
+    void (*setCamera)(RgCamera *camera, RgGeomPoint **points);     /* +0x54: per-mode setup */
     void (*loadText)(RgCamera *camera, struct RgReadText *reader); /* +0x58: per-mode text load */
-    unsigned char unmodeled_5c[0x04];  /* +0x5c */
-    RgVector extent;                   /* +0x60 */
-    float farDistance;                 /* +0x70 */
-    float lookDown;                    /* +0x74: "look-down" */
-    float upperOffset;                 /* +0x78: "upper-offset" */
-    float rollCoef;                    /* +0x7c: "roll-coef" */
-    unsigned char unmodeled_80[0x0c];  /* +0x80..+0x8b */
-    float enemyRange;                  /* +0x8c: enemy distance below which the camera pulls back */
-    float lockAngle;                   /* +0x90: view angle limit, degrees in the text, radians after load */
-    float pullBack;                    /* +0x94: extra distance at full enemyRange pressure */
-    float distance;                    /* +0x98: current smoothed follow distance */
-    float distanceSmoothing;           /* +0x9c */
-    int useMoveDir;                    /* +0xa0: "use-move-dir" */
-    unsigned char unmodeled_a4[0x0c];  /* +0xa4..+0xaf */
+    unsigned char unmodeled_5c[0x04];                              /* +0x5c */
+    RgVector extent;                                               /* +0x60 */
+    float farDistance;                                             /* +0x70 */
+    float lookDown;                                                /* +0x74: "look-down" */
+    float upperOffset;                                             /* +0x78: "upper-offset" */
+    float rollCoef;                                                /* +0x7c: "roll-coef" */
+    unsigned char unmodeled_80[0x0c];                              /* +0x80..+0x8b */
+    float enemyRange;                          /* +0x8c: enemy distance below which the camera pulls back */
+    float lockAngle;                           /* +0x90: view angle limit, degrees in the text, radians after load */
+    float pullBack;                            /* +0x94: extra distance at full enemyRange pressure */
+    float distance;                            /* +0x98: current smoothed follow distance */
+    float distanceSmoothing;                   /* +0x9c */
+    int useMoveDir;                            /* +0xa0: "use-move-dir" */
+    unsigned char unmodeled_a4[0x0c];          /* +0xa4..+0xaf */
     RgVer3Timer timers[RG_CAMERA_TIMER_COUNT]; /* +0xb0..+0x127 */
-    unsigned char unmodeled_128[0x08]; /* +0x128..+0x12f */
+    unsigned char unmodeled_128[0x08];         /* +0x128..+0x12f */
     int conditionTimer[RG_CAMERA_CONDITION_COUNT]; /* +0x130: timer each condition reads */
-    int conditionInvertMask;           /* +0x140: bit i inverts condition i */
+    int conditionInvertMask;                       /* +0x140: bit i inverts condition i */
     int decisionIsAnd[RG_CAMERA_DECISION_COUNT];   /* +0x144: pair combined with AND (1) or OR (0) */
-    int selectableFar;                 /* +0x14c: pad whose SELECT toggles the distance, or -1 */
+    int selectableFar;                             /* +0x14c: pad whose SELECT toggles the distance, or -1 */
 };
 
 /* Functions and data used by other translation units. */

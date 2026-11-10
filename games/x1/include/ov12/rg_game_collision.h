@@ -19,12 +19,12 @@ typedef void (*RgGameColiCallback)(RgGeom *geom, RgBgCollision *collision);
  * definition in ov12/rg_geom_group.h.
  */
 typedef struct RgGameColiArg {
-    struct RgGeomGroup *m_pGroup1;     /* +0x00 */
-    RgGameColiCallback hitCallback1;   /* +0x04: a group 1 member was hit */
-    RgGameColiCallback missCallback1;  /* +0x08: group 1 members, nothing hit */
-    struct RgGeomGroup *m_pGroup2;     /* +0x0C */
-    RgGameColiCallback hitCallback2;   /* +0x10: a group 2 member was hit */
-    RgGameColiCallback missCallback2;  /* +0x14: group 2 members, nothing hit */
+    struct RgGeomGroup *m_pGroup1;    /* +0x00 */
+    RgGameColiCallback hitCallback1;  /* +0x04: a group 1 member was hit */
+    RgGameColiCallback missCallback1; /* +0x08: group 1 members, nothing hit */
+    struct RgGeomGroup *m_pGroup2;    /* +0x0C */
+    RgGameColiCallback hitCallback2;  /* +0x10: a group 2 member was hit */
+    RgGameColiCallback missCallback2; /* +0x14: group 2 members, nothing hit */
 } RgGameColiArg;
 
 /* Functions and data used by other translation units. */

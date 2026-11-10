@@ -56,25 +56,22 @@
 
 /* GS ALPHA_1 register: blend = ((A - B) * C >> 7) + D with the FIX
  * coefficient in bits 32..39 (SCE_GS_SET_ALPHA layout). */
-#define GS_ALPHA(a, b, c, d, fix) \
-    ((u64)(a) | ((u64)(b) << 2) | ((u64)(c) << 4) | ((u64)(d) << 6) | \
-     ((u64)(fix) << 32))
+#define GS_ALPHA(a, b, c, d, fix) ((u64)(a) | ((u64)(b) << 2) | ((u64)(c) << 4) | ((u64)(d) << 6) | ((u64)(fix) << 32))
 
 /* One frame of the fade-out: present the image, set the ALPHA_1 fade level
  * in a TestEnv packet, send the packet and wait for the next frame. The
  * do/while (0) wrapper keeps this block apart from the outcome check that
  * follows it, so no part of the alpha update moves above that check. */
-#define DRAW_FADE_FRAME(env, alpha)                                     \
-    do {                                                                \
-        DrawImage((void *)IMAGE_FRAME_BUFFER);                          \
-        (env)[4] = GS_ALPHA(2, 0, 2, 1, (alpha));                       \
-        FlushCache(0);                                                  \
-        sceVif1PkRef(xglPacketGetCurrent(), (env), 6, 0, 0, 0);         \
-        xglSleep();                                                     \
+#define DRAW_FADE_FRAME(env, alpha)                                                                                    \
+    do {                                                                                                               \
+        DrawImage((void *)IMAGE_FRAME_BUFFER);                                                                         \
+        (env)[4] = GS_ALPHA(2, 0, 2, 1, (alpha));                                                                      \
+        FlushCache(0);                                                                                                 \
+        sceVif1PkRef(xglPacketGetCurrent(), (env), 6, 0, 0, 0);                                                        \
+        xglSleep();                                                                                                    \
     } while (0)
 
 #define INTERMISSION_LOAD_OFFSET 0x100000
-
 
 extern GameLoopStatePrefix GameLoopState;
 extern DrawImageRenderState sRender;
@@ -89,86 +86,59 @@ const char GameEndImagePath[24] = "data\\yajima\\end.jpg";
 
 /* JP: Save clear data? /  /  ○  Button: Yes /  /  ×  Button: No
  * EN: Save clear data? / (O) Button: Yes / (X) Button: No */
-const char GameEndSaveQuestion[0x48] = "\013\031\003\r\000Save clear data?\n\n\014\200  \241\373\013\031\003\r\000 Button: Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000";
+const char GameEndSaveQuestion[0x48] = "\013\031\003\r\000Save clear data?\n\n\014\200  \241\373\013\031\003\r\000 "
+                                       "Button: Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000";
 
 /* JP: Are you sure you want to exit without saving? /  /  ○  Button: Yes /  /  ×  Button: No
  * EN: Are you sure you want to exit without saving? / (O) Button: Yes / (X) Button: No */
-const char GameEndQuestion[0x68] = "\013\031\003\r\000Are you sure you want to exit without saving?\n\n\014\200  \241\373\013\031\003\r\000 Button: Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000\000\000\000";
+const char GameEndQuestion[0x68] =
+    "\013\031\003\r\000Are you sure you want to exit without saving?\n\n\014\200  \241\373\013\031\003\r\000 Button: "
+    "Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000\000\000\000";
 
 const char GameOverImagePath[24] = "data\\yajima\\gameov.jpg";
 
 const char GameOverStreamPath[32] = "data\\yajima\\gameover.vds";
 
 static const char gameOverSavePromptText[0x58] = {
-    0x0b, 0x0e, 0x01, 0x01, 0x00, 0x00, 0x00, 0x0d,
-    0x03, 0x19, 0x03, 0x57, 0x6f, 0x75, 0x6c, 0x64,
-    0x20, 0x79, 0x6f, 0x75, 0x20, 0x6c, 0x69, 0x6b,
-    0x65, 0x20, 0x74, 0x6f, 0x20, 0x73, 0x61, 0x76,
-    0x65, 0x3f, 0x0a, 0x0a, 0x0c, 0x80, 0x20, 0x20,
-    0xa1, 0xfb, 0x20, 0x0c, 0x80, 0x80, 0x80, 0x19,
-    0x03, 0x42, 0x75, 0x74, 0x74, 0x6f, 0x6e, 0x3a,
-    0x20, 0x59, 0x65, 0x73, 0x0a, 0x0a, 0x0c, 0x20,
-    0x20, 0x80, 0xa1, 0xdf, 0x20, 0x0c, 0x80, 0x80,
-    0x80, 0x42, 0x75, 0x74, 0x74, 0x6f, 0x6e, 0x3a,
-    0x20, 0x4e, 0x6f, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+    0x0b, 0x0e, 0x01, 0x01, 0x00, 0x00, 0x00, 0x0d, 0x03, 0x19, 0x03, 0x57, 0x6f, 0x75, 0x6c, 0x64, 0x20, 0x79,
+    0x6f, 0x75, 0x20, 0x6c, 0x69, 0x6b, 0x65, 0x20, 0x74, 0x6f, 0x20, 0x73, 0x61, 0x76, 0x65, 0x3f, 0x0a, 0x0a,
+    0x0c, 0x80, 0x20, 0x20, 0xa1, 0xfb, 0x20, 0x0c, 0x80, 0x80, 0x80, 0x19, 0x03, 0x42, 0x75, 0x74, 0x74, 0x6f,
+    0x6e, 0x3a, 0x20, 0x59, 0x65, 0x73, 0x0a, 0x0a, 0x0c, 0x20, 0x20, 0x80, 0xa1, 0xdf, 0x20, 0x0c, 0x80, 0x80,
+    0x80, 0x42, 0x75, 0x74, 0x74, 0x6f, 0x6e, 0x3a, 0x20, 0x4e, 0x6f, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-static u64 TestEnv_0_00369CC0[12] = {
-    0x0000000000000000ULL, 0x5100000500000000ULL,
-    0x1000000000000004ULL, 0x000000000000000eULL,
-    0x0000000000000000ULL, 0x0000000000000050ULL,
-    0x0000000000000000ULL, 0x0000000000000051ULL,
-    0x000001c000000200ULL, 0x0000000000000052ULL,
-    0x0000000000000000ULL, 0x0000000000000053ULL
-};
+static u64 TestEnv_0_00369CC0[12] = {0x0000000000000000ULL, 0x5100000500000000ULL, 0x1000000000000004ULL,
+                                     0x000000000000000eULL, 0x0000000000000000ULL, 0x0000000000000050ULL,
+                                     0x0000000000000000ULL, 0x0000000000000051ULL, 0x000001c000000200ULL,
+                                     0x0000000000000052ULL, 0x0000000000000000ULL, 0x0000000000000053ULL};
 
-static GameOverDmaPacket4 TransEnv_1_00369D20 = { .words = {
-    0x0000000000000000ULL, 0x5100000100000000ULL,
-    0x0800000000007000ULL, 0x0000000000000000ULL
-} };
+static GameOverDmaPacket4 TransEnv_1_00369D20 = {
+    .words = {0x0000000000000000ULL, 0x5100000100000000ULL, 0x0800000000007000ULL, 0x0000000000000000ULL}};
 
-static GameOverDmaPacket6 FlushEnv_2_00369D40 = { .words = {
-    0x0000000000000000ULL, 0x5100000200000000ULL,
-    0x1000000000008001ULL, 0x000000000000000eULL,
-    0x0000000000000000ULL, 0x000000000000003fULL
-} };
+static GameOverDmaPacket6 FlushEnv_2_00369D40 = {.words = {0x0000000000000000ULL, 0x5100000200000000ULL,
+                                                           0x1000000000008001ULL, 0x000000000000000eULL,
+                                                           0x0000000000000000ULL, 0x000000000000003fULL}};
 
-static GameOverDmaPacket20 TestEnv_3_00369D70 = { .words = {
-    0x0000000000000000ULL, 0x5000000900000000ULL,
-    0x80ab400000008001ULL, 0x0000000053531e6eULL,
-    0x0000000000030000ULL, 0x0000000000000047ULL,
-    0x0000000000000000ULL, 0x0000000000000006ULL,
-    0x0000000000000000ULL, 0x0000000000000042ULL,
-    0x0000008000000080ULL, 0x0000008000000080ULL,
-    0x0000000000000000ULL, 0x0000000000000000ULL,
-    0x000071f800006ff8ULL, 0x0000000000000000ULL,
-    0x00001c0000002000ULL, 0x0000000000000000ULL,
-    0x00008df800008ff8ULL, 0x0000000000000000ULL
-} };
+static GameOverDmaPacket20 TestEnv_3_00369D70 = {
+    .words = {0x0000000000000000ULL, 0x5000000900000000ULL, 0x80ab400000008001ULL, 0x0000000053531e6eULL,
+              0x0000000000030000ULL, 0x0000000000000047ULL, 0x0000000000000000ULL, 0x0000000000000006ULL,
+              0x0000000000000000ULL, 0x0000000000000042ULL, 0x0000008000000080ULL, 0x0000008000000080ULL,
+              0x0000000000000000ULL, 0x0000000000000000ULL, 0x000071f800006ff8ULL, 0x0000000000000000ULL,
+              0x00001c0000002000ULL, 0x0000000000000000ULL, 0x00008df800008ff8ULL, 0x0000000000000000ULL}};
 
-static GameOverDmaPacket12 TestEnv4 = { .words = {
-    0x0000000000000000ULL, 0x5000000500000000ULL,
-    0x4023400000008001ULL, 0x000000000000551eULL,
-    0x0000000000000000ULL, 0x0000000000000042ULL,
-    0x0000008000000080ULL, 0x0000008000000080ULL,
-    0x000071f800006ff8ULL, 0x0000000000000000ULL,
-    0x00008df800008ff8ULL, 0x0000000000000000ULL
-} };
+static GameOverDmaPacket12 TestEnv4 = {.words = {0x0000000000000000ULL, 0x5000000500000000ULL, 0x4023400000008001ULL,
+                                                 0x000000000000551eULL, 0x0000000000000000ULL, 0x0000000000000042ULL,
+                                                 0x0000008000000080ULL, 0x0000008000000080ULL, 0x000071f800006ff8ULL,
+                                                 0x0000000000000000ULL, 0x00008df800008ff8ULL, 0x0000000000000000ULL}};
 
-static GameOverDmaPacket12 TestEnv5 = { .words = {
-    0x0000000000000000ULL, 0x5000000500000000ULL,
-    0x4023400000008001ULL, 0x000000000000551eULL,
-    0x0000000000000000ULL, 0x0000000000000042ULL,
-    0x0000008000000080ULL, 0x0000008000000080ULL,
-    0x000071f800006ff8ULL, 0x0000000000000000ULL,
-    0x00008df800008ff8ULL, 0x0000000000000000ULL
-} };
+static GameOverDmaPacket12 TestEnv5 = {.words = {0x0000000000000000ULL, 0x5000000500000000ULL, 0x4023400000008001ULL,
+                                                 0x000000000000551eULL, 0x0000000000000000ULL, 0x0000000000000042ULL,
+                                                 0x0000008000000080ULL, 0x0000008000000080ULL, 0x000071f800006ff8ULL,
+                                                 0x0000000000000000ULL, 0x00008df800008ff8ULL, 0x0000000000000000ULL}};
 
 static char name_6[0x15] = "data\\yajima\\im00.jpg";
 
 /* Sends the packet that presents the frame buffer as the displayed image. */
-static void DrawImage(void *framebuffer)
-{
+static void DrawImage(void *framebuffer) {
     XglPacket *packet;
 
     packet = xglPacketGetCurrent();
@@ -183,24 +153,20 @@ static void DrawImage(void *framebuffer)
 }
 
 /* Sends the packet that draws the back fill over the frame, with alpha clamped to 0 or more. */
-static void DrawBack(int alpha)
-{
+static void DrawBack(int alpha) {
     u64 nonnegative_alpha;
     u64 gs_frame_address_bits;
 
     nonnegative_alpha = alpha < 0 ? 0 : alpha;
     gs_frame_address_bits = 0xc800;
-    TestEnv_3_00369D70.words[6] =
-        (0x24120000 | (sRender.framebuffer_page << 5)) |
-        (gs_frame_address_bits << 0x13);
+    TestEnv_3_00369D70.words[6] = (0x24120000 | (sRender.framebuffer_page << 5)) | (gs_frame_address_bits << 0x13);
     TestEnv_3_00369D70.words[8] = (nonnegative_alpha << 32) | 100;
     FlushCache(0);
     sceVif1PkRef(xglPacketGetCurrent(), TestEnv_3_00369D70.words, 10, 0, 0, 0);
 }
 
 /* Sends a direct packet that copies the screen-height source rectangle of the frame, sized from sRender. */
-static int copyframe(void)
-{
+static int copyframe(void) {
     XglPacket *packet;
     u64 *scratch;
 
@@ -210,8 +176,7 @@ static int copyframe(void)
     scratch[1] = 0x51000009;
     scratch[2] = ((u64)0x10000000 << 32) | 0x8008;
     scratch[3] = 14;
-    scratch[4] = (0x80000 | (sRender.width << 5)) |
-                 ((u64)sRender.height << 37) | ((u64)0x8000 << 36);
+    scratch[4] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.height << 37) | ((u64)0x8000 << 36);
     scratch[5] = 80;
     scratch[6] = 0;
     scratch[7] = 81;
@@ -221,8 +186,7 @@ static int copyframe(void)
     scratch[11] = 83;
     scratch[12] = 0;
     scratch[13] = 63;
-    scratch[14] = (0x80000 | (sRender.width << 5)) |
-                  ((u64)sRender.framebuffer_page << 37) | ((u64)0x8000 << 36);
+    scratch[14] = (0x80000 | (sRender.width << 5)) | ((u64)sRender.framebuffer_page << 37) | ((u64)0x8000 << 36);
     scratch[15] = 80;
     scratch[16] = 2;
     scratch[17] = 83;
@@ -244,8 +208,7 @@ static void redraw_frame(void *framebuffer) {
 
 /* The ending screen: fade the ending image in, ask whether to save, and
  * either run the save menu or (after a second confirmation) fade out. */
-static void GameEnd(void)
-{
+static void GameEnd(void) {
     JpegDecodeRequest jpeg;
     u32 framebuffer = IMAGE_FRAME_BUFFER;
     u32 jpeg_source = IMAGE_LOAD_BUFFER;
@@ -338,8 +301,7 @@ static void GameEnd(void)
 
 /* The game-over screen: show the game-over image with its stream, then
  * fade picture and stream volume out together. */
-void GameOver(void)
-{
+void GameOver(void) {
     JpegDecodeRequest jpeg;
     u32 framebuffer;
     int alpha;
@@ -360,9 +322,7 @@ void GameOver(void)
     xglJpegDecode(&jpeg);
 
     if (GameLoopState.scene_id != GAME_END_SCENE_ID) {
-        xglSoundStreamOpenVagStereoParam(0, GameOverStreamPath,
-                                           GAME_OVER_STREAM_PITCH,
-                                           GAME_OVER_STREAM_VOLUME);
+        xglSoundStreamOpenVagStereoParam(0, GameOverStreamPath, GAME_OVER_STREAM_PITCH, GAME_OVER_STREAM_VOLUME);
     }
 
     alpha = GAME_OVER_FADE_COVER;
@@ -420,8 +380,7 @@ void GameOver(void)
  * Shows the intermission image of chapter, fades it in and holds it, then
  * offers the save prompt: circle opens the save menu, cross continues.
  */
-void Intermission(int chapter)
-{
+void Intermission(int chapter) {
     JpegDecodeRequest jpeg;
     u32 framebuffer;
     u32 jpeg_source;

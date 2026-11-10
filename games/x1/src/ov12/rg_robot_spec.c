@@ -9,10 +9,10 @@
 #include "ov12/rg_error.h"
 #include "ov12/xrg_v_log.h"
 
-#define offsetof(type, member) ((unsigned int) &((type *) 0)->member)
+#define offsetof(type, member) ((unsigned int)&((type *)0)->member)
 
 extern const char robotSpecAssertSpecNotNil[]; /* "pSpec != NIL" */
-extern const char robotSpecSourcePath[]; /* "../rg_robot_spec.euc.c" */
+extern const char robotSpecSourcePath[];       /* "../rg_robot_spec.euc.c" */
 /*
  * Strings used by the auto-homing reader and its asserts: the auto-homing index
  * assert expression ("nID < sizeof(pSpec->m_aAutoHoming) / ..."), the four flag
@@ -24,49 +24,49 @@ extern const char robotSpecAutoHomingLockOnKeyword[];
 extern const char robotSpecAutoHomingShotKeyword[];
 extern const char robotSpecAutoHomingInScreenKeyword[];
 extern const char robotSpecUnknownAutoHomingKeywordFormat[];
-extern const char robotSpecEnginePowerKey[]; /* "engine-power" */
-extern const char robotSpecEngineImpulseKey[]; /* "engine-impulse" */
-extern const char robotSpecMoveSpeedMaxKey[]; /* "move-spd-max" */
-extern const char robotSpecDashSpeedMaxKey[]; /* "dash-spd-max" */
+extern const char robotSpecEnginePowerKey[];        /* "engine-power" */
+extern const char robotSpecEngineImpulseKey[];      /* "engine-impulse" */
+extern const char robotSpecMoveSpeedMaxKey[];       /* "move-spd-max" */
+extern const char robotSpecDashSpeedMaxKey[];       /* "dash-spd-max" */
 extern const char robotSpecRotSpeedBottomRateKey[]; /* "rot-spd-bottom-rate" */
-extern const char robotSpecWeightKey[]; /* "weight" */
-extern const char robotSpecMoveResistKey[]; /* "move-resist" */
-extern const char robotSpecRotResistKey[]; /* "rot-resist" */
-extern const char robotSpecDashTimeKey[]; /* "dash-time" */
-extern const char robotSpecDashPowerKey[]; /* "dash-power" */
-extern const char robotSpecDashCooldownKey[]; /* "dash-cooldown" */
-extern const char robotSpecLifeKey[]; /* "life" */
-extern const char robotSpecDamageStiffTimeKey[]; /* "damage-stiff-time" */
-extern const char robotSpecBodyAttackDamageKey[]; /* "body-attack-damage" */
-extern const char robotSpecJetEffectKey[]; /* "jet-eff" */
-extern const char robotSpecDashEffectKey[]; /* "dash-eff" */
-extern const char robotSpecBareHandKey[]; /* "sude" */
-extern const char robotSpecRollPowerKey[]; /* "roll-power" */
-extern const char robotSpecAutoHomingKey[]; /* "auto-homing" */
-extern const char robotSpecRotSpeedMaxKey[]; /* "rot-spd-max" */
-extern const char robotSpecDashModeKey[]; /* "dash-mode" */
+extern const char robotSpecWeightKey[];             /* "weight" */
+extern const char robotSpecMoveResistKey[];         /* "move-resist" */
+extern const char robotSpecRotResistKey[];          /* "rot-resist" */
+extern const char robotSpecDashTimeKey[];           /* "dash-time" */
+extern const char robotSpecDashPowerKey[];          /* "dash-power" */
+extern const char robotSpecDashCooldownKey[];       /* "dash-cooldown" */
+extern const char robotSpecLifeKey[];               /* "life" */
+extern const char robotSpecDamageStiffTimeKey[];    /* "damage-stiff-time" */
+extern const char robotSpecBodyAttackDamageKey[];   /* "body-attack-damage" */
+extern const char robotSpecJetEffectKey[];          /* "jet-eff" */
+extern const char robotSpecDashEffectKey[];         /* "dash-eff" */
+extern const char robotSpecBareHandKey[];           /* "sude" */
+extern const char robotSpecRollPowerKey[];          /* "roll-power" */
+extern const char robotSpecAutoHomingKey[];         /* "auto-homing" */
+extern const char robotSpecRotSpeedMaxKey[];        /* "rot-spd-max" */
+extern const char robotSpecDashModeKey[];           /* "dash-mode" */
 extern const char robotSpecDashModeNormalKeyword[]; /* "normal" */
-extern const char robotSpecDashModeVrKeyword[]; /* "vr" */
-extern const char robotSpecDashModeNeoKeyword[]; /* "neo" */
-extern const char robotSpecDashModeNeo2Keyword[]; /* "neo2" */
-extern const char robotSpecDashModeNeo3Keyword[]; /* "neo3" */
+extern const char robotSpecDashModeVrKeyword[];     /* "vr" */
+extern const char robotSpecDashModeNeoKeyword[];    /* "neo" */
+extern const char robotSpecDashModeNeo2Keyword[];   /* "neo2" */
+extern const char robotSpecDashModeNeo3Keyword[];   /* "neo3" */
 /* Dump labels: one "%f" line per tuning value; the two auto-homing lines
  * also print the flag word with "%x". */
-extern const char robotSpecDumpEnginePowerFormat[]; /* "engine-power         %f\n" */
-extern const char robotSpecDumpRollPowerFormat[]; /* "roll-power           %f\n" */
-extern const char robotSpecDumpMoveSpeedMaxFormat[]; /* "move-spd-max         %f\n" */
-extern const char robotSpecDumpRotSpeedMaxFormat[]; /* "rot-spd-max          %f\n" */
+extern const char robotSpecDumpEnginePowerFormat[];        /* "engine-power         %f\n" */
+extern const char robotSpecDumpRollPowerFormat[];          /* "roll-power           %f\n" */
+extern const char robotSpecDumpMoveSpeedMaxFormat[];       /* "move-spd-max         %f\n" */
+extern const char robotSpecDumpRotSpeedMaxFormat[];        /* "rot-spd-max          %f\n" */
 extern const char robotSpecDumpRotSpeedBottomRateFormat[]; /* "rot-spd-bottom-rate  %f\n" */
-extern const char robotSpecDumpWeightFormat[]; /* "weight               %f\n" */
-extern const char robotSpecDumpMoveResistFormat[]; /* "move-resist          %f\n" */
-extern const char robotSpecDumpRotResistFormat[]; /* "rot-resist           %f\n" */
-extern const char robotSpecDumpDashTimeFormat[]; /* "dash-time            %f\n" */
-extern const char robotSpecDumpDashPowerFormat[]; /* "dash-power           %f\n" */
-extern const char robotSpecDumpDashCooldownFormat[]; /* "dash-cooldown        %f\n" */
-extern const char robotSpecDumpAutoHoming0Format[]; /* "auto-homing 0        %f (%x)\n" */
-extern const char robotSpecDumpAutoHoming1Format[]; /* "auto-homing 1        %f (%x)\n" */
-extern const char robotSpecDumpLifeFormat[]; /* "life                 %f\n" */
-extern const char robotSpecDumpDamageStiffTimeFormat[]; /* "damage-stiff-time    %f\n" */
+extern const char robotSpecDumpWeightFormat[];             /* "weight               %f\n" */
+extern const char robotSpecDumpMoveResistFormat[];         /* "move-resist          %f\n" */
+extern const char robotSpecDumpRotResistFormat[];          /* "rot-resist           %f\n" */
+extern const char robotSpecDumpDashTimeFormat[];           /* "dash-time            %f\n" */
+extern const char robotSpecDumpDashPowerFormat[];          /* "dash-power           %f\n" */
+extern const char robotSpecDumpDashCooldownFormat[];       /* "dash-cooldown        %f\n" */
+extern const char robotSpecDumpAutoHoming0Format[];        /* "auto-homing 0        %f (%x)\n" */
+extern const char robotSpecDumpAutoHoming1Format[];        /* "auto-homing 1        %f (%x)\n" */
+extern const char robotSpecDumpLifeFormat[];               /* "life                 %f\n" */
+extern const char robotSpecDumpDamageStiffTimeFormat[];    /* "damage-stiff-time    %f\n" */
 
 static int s_nAnaAutoHomingID = 0;
 
@@ -74,8 +74,7 @@ static int s_nAnaAutoHomingID = 0;
  * Default spec: no character, the built-in tuning values and the
  * "UNARMED" sude.
  */
-void InitRgRobotSpec(RgRobotSpec *pSpec)
-{
+void InitRgRobotSpec(RgRobotSpec *pSpec) {
     if (pSpec == 0) {
         assert_prog(robotSpecAssertSpecNotNil, robotSpecSourcePath, 22);
     }
@@ -105,8 +104,7 @@ void InitRgRobotSpec(RgRobotSpec *pSpec)
     __builtin_strcpy(pSpec->sude, "UNARMED");
 }
 
-static void _ResetAnaAutoHoming(void)
-{
+static void _ResetAnaAutoHoming(void) {
     s_nAnaAutoHomingID = -1;
 }
 
@@ -115,8 +113,7 @@ static void _ResetAnaAutoHoming(void)
  * (index 0) opens the next m_aAutoHoming entry with its value in units of
  * pi, every further token ORs one flag keyword into that entry.
  */
-static void _AnaAutoHoming(RgRobotSpec *pSpec, char *pszString, int index)
-{
+static void _AnaAutoHoming(RgRobotSpec *pSpec, char *pszString, int index) {
     unsigned int nID;
 
     if (index == 0) {
@@ -150,56 +147,95 @@ static void _AnaAutoHoming(RgRobotSpec *pSpec, char *pszString, int index)
  * rotateForce and turnRate from the roll and rotation values, and sets the dash mode
  * from its keyword.
  */
-void RgRobotSpecReadFromText(RgRobotSpec *pSpec, struct RgReadText *pReader)
-{
+void RgRobotSpecReadFromText(RgRobotSpec *pSpec, struct RgReadText *pReader) {
     float rotSpdMax;
     float vec[3];
     char szMode[64];
-    struct RgTextInfoEntry paraList[] = {
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecEnginePowerKey,
-         .destination = (void *) offsetof(RgRobotSpec, enginePower), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecEngineImpulseKey,
-         .destination = (void *) offsetof(RgRobotSpec, enginePower), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecMoveSpeedMaxKey,
-         .destination = (void *) offsetof(RgRobotSpec, moveSpeedMax), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecDashSpeedMaxKey,
-         .destination = (void *) offsetof(RgRobotSpec, dashSpeedMax), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecRotSpeedBottomRateKey,
-         .destination = (void *) offsetof(RgRobotSpec, rotSpeedBottomRate), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecWeightKey,
-         .destination = (void *) offsetof(RgRobotSpec, weight), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecMoveResistKey,
-         .destination = (void *) offsetof(RgRobotSpec, moveResist), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecRotResistKey,
-         .destination = (void *) offsetof(RgRobotSpec, rotResist), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecDashTimeKey,
-         .destination = (void *) offsetof(RgRobotSpec, dashTime), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecDashPowerKey,
-         .destination = (void *) offsetof(RgRobotSpec, dashPower), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecDashCooldownKey,
-         .destination = (void *) offsetof(RgRobotSpec, dashCooldown), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecLifeKey,
-         .destination = (void *) offsetof(RgRobotSpec, life), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecDamageStiffTimeKey,
-         .destination = (void *) offsetof(RgRobotSpec, damageStiffTime), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_OFFSET, .pszName = robotSpecBodyAttackDamageKey,
-         .destination = (void *) offsetof(RgRobotSpec, bodyAttackDamage), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_STRING_OFFSET, .pszName = robotSpecJetEffectKey,
-         .destination = (void *) offsetof(RgRobotSpec, jetEffect), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_STRING_OFFSET, .pszName = robotSpecDashEffectKey,
-         .destination = (void *) offsetof(RgRobotSpec, dashEffect), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_STRING_OFFSET, .pszName = robotSpecBareHandKey,
-         .destination = (void *) offsetof(RgRobotSpec, sude), .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_FLOAT_ARRAY_ADDRESS, .pszName = robotSpecRollPowerKey,
-         .destination = vec, .auxiliary = (void *) 3},
-        {.type = RG_TEXT_INFO_CALLBACK_ADDRESS, .pszName = robotSpecAutoHomingKey,
-         .destination = pSpec, .auxiliary = _AnaAutoHoming},
-        {.type = RG_TEXT_INFO_FLOAT_ADDRESS, .pszName = robotSpecRotSpeedMaxKey,
-         .destination = &rotSpdMax, .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_STRING_ADDRESS, .pszName = robotSpecDashModeKey,
-         .destination = szMode, .auxiliary = (void *) 0},
-        {.type = RG_TEXT_INFO_END}
-    };
+    struct RgTextInfoEntry paraList[] = {{.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecEnginePowerKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, enginePower),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecEngineImpulseKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, enginePower),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecMoveSpeedMaxKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, moveSpeedMax),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecDashSpeedMaxKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, dashSpeedMax),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecRotSpeedBottomRateKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, rotSpeedBottomRate),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecWeightKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, weight),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecMoveResistKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, moveResist),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecRotResistKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, rotResist),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecDashTimeKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, dashTime),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecDashPowerKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, dashPower),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecDashCooldownKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, dashCooldown),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecLifeKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, life),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecDamageStiffTimeKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, damageStiffTime),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_OFFSET,
+                                          .pszName = robotSpecBodyAttackDamageKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, bodyAttackDamage),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_STRING_OFFSET,
+                                          .pszName = robotSpecJetEffectKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, jetEffect),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_STRING_OFFSET,
+                                          .pszName = robotSpecDashEffectKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, dashEffect),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_STRING_OFFSET,
+                                          .pszName = robotSpecBareHandKey,
+                                          .destination = (void *)offsetof(RgRobotSpec, sude),
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_FLOAT_ARRAY_ADDRESS,
+                                          .pszName = robotSpecRollPowerKey,
+                                          .destination = vec,
+                                          .auxiliary = (void *)3},
+                                         {.type = RG_TEXT_INFO_CALLBACK_ADDRESS,
+                                          .pszName = robotSpecAutoHomingKey,
+                                          .destination = pSpec,
+                                          .auxiliary = _AnaAutoHoming},
+                                         {.type = RG_TEXT_INFO_FLOAT_ADDRESS,
+                                          .pszName = robotSpecRotSpeedMaxKey,
+                                          .destination = &rotSpdMax,
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_STRING_ADDRESS,
+                                          .pszName = robotSpecDashModeKey,
+                                          .destination = szMode,
+                                          .auxiliary = (void *)0},
+                                         {.type = RG_TEXT_INFO_END}};
 
     szMode[0] = 0;
     _ResetAnaAutoHoming();
@@ -223,8 +259,7 @@ void RgRobotSpecReadFromText(RgRobotSpec *pSpec, struct RgReadText *pReader)
 }
 
 /* Logs the tuning values of a robot spec, one XrgLog line per value. */
-void RgRobotSpecDump(RgRobotSpec *pSpec)
-{
+void RgRobotSpecDump(RgRobotSpec *pSpec) {
     if (pSpec == 0) {
         assert_prog(robotSpecAssertSpecNotNil, robotSpecSourcePath, 158);
     }
@@ -247,13 +282,12 @@ void RgRobotSpecDump(RgRobotSpec *pSpec)
     XrgLog(robotSpecDumpDamageStiffTimeFormat, robotSpecSourcePath, 175, pSpec->damageStiffTime);
 }
 
-
-
 const char robotSpecAssertSpecNotNil[16] = "pSpec != NIL";
 
 const char robotSpecSourcePath[24] = "../rg_robot_spec.euc.c";
 
-const char robotSpecAssertAutoHomingIdInRange[72] = "nID < sizeof(pSpec->m_aAutoHoming) / sizeof(pSpec->m_aAutoHoming[0])";
+const char robotSpecAssertAutoHomingIdInRange[72] =
+    "nID < sizeof(pSpec->m_aAutoHoming) / sizeof(pSpec->m_aAutoHoming[0])";
 
 const char robotSpecAutoHomingSeeTargetKeyword[16] = "see-target";
 

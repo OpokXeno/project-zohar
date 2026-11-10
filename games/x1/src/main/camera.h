@@ -62,8 +62,8 @@ typedef struct JavaFloatArray {
      * include/shared.h). No camera body reads it; what it points at is not
      * recovered here, so it is a word of storage and not a named field. */
     unsigned int : 32;
-    unsigned int length;    /* +0x04: element count */
-    const float *elements;  /* +0x08 */
+    unsigned int length;   /* +0x04: element count */
+    const float *elements; /* +0x08 */
 } JavaFloatArray;
 
 /*
@@ -132,22 +132,22 @@ typedef struct CameraWork {
      * reads or writes it. It is the word the next member's offset requires,
      * not a field. */
     unsigned char unmodeled_08[4];
-    int mode[4];   /* +0x0c: CameraChannelMode, indexed by CameraChannel */
-    int frame[4];  /* +0x1c: frames elapsed in each channel */
+    int mode[4];  /* +0x0c: CameraChannelMode, indexed by CameraChannel */
+    int frame[4]; /* +0x1c: frames elapsed in each channel */
     unsigned char unmodeled_2c[4];
     /* The four channel payloads, 0x4a0 apart (see the channel enum): each is
      * a CameraChannelPayload, and the bytes between them are not evidenced
      * beyond the payload's own use, so they stay unmodeled. */
     CameraChannelPayload translate; /* +0x30 */
     unsigned char unmodeled_48[0x4d0 - 0x48];
-    CameraChannelPayload view;      /* +0x4d0 */
+    CameraChannelPayload view; /* +0x4d0 */
     unsigned char unmodeled_4e8[0x970 - 0x4e8];
-    CameraChannelPayload roll;      /* +0x970 */
+    CameraChannelPayload roll; /* +0x970 */
     unsigned char unmodeled_988[0xe10 - 0x988];
-    CameraChannelPayload fov;       /* +0xe10 */
+    CameraChannelPayload fov; /* +0xe10 */
     unsigned char unmodeled_e28[0x12b0 - 0xe28];
-    struct Actor *peer;             /* +0x12b0: the Chr peer Java_xeno_Camera_start seeds */
-    float fov_scale;                /* +0x12b4 */
+    struct Actor *peer; /* +0x12b0: the Chr peer Java_xeno_Camera_start seeds */
+    float fov_scale;    /* +0x12b4 */
     unsigned char unmodeled_12b8[0x12c0 - 0x12b8];
 } CameraWork;
 
@@ -196,9 +196,9 @@ typedef struct CameraSplineRequest {
      * and not a field. Reading the whole slot as an `unsigned int` instead
      * still compiles to the two `lhu`, but lets the scheduler hoist the second
      * load above the first store: form f01, 8 bytes differ at 0x002fb6c8. */
-    unsigned short first_key;      /* +0x0c */
-    unsigned int : 16;             /* +0x0e */
-    unsigned short last_key;       /* +0x10 */
+    unsigned short first_key; /* +0x0c */
+    unsigned int : 16;        /* +0x0e */
+    unsigned short last_key;  /* +0x10 */
 } CameraSplineRequest;
 
 /*
@@ -237,8 +237,8 @@ typedef struct CameraStartArgs {
  * 0x002fb76c); the upper three bytes are never read.
  */
 typedef struct CameraSetActiveArgs {
-    CameraWork *camera;      /* +0x00: the jobject */
-    unsigned char active;    /* +0x04: the boolean argument's low byte */
+    CameraWork *camera;            /* +0x00: the jobject */
+    unsigned char active;          /* +0x04: the boolean argument's low byte */
     unsigned char unmodeled_05[3]; /* +0x05: unread bytes of the same slot */
 } CameraSetActiveArgs;
 
@@ -263,9 +263,9 @@ typedef struct CameraSetClipRangeArgs {
  */
 typedef struct CameraChangeIDArgs {
     unsigned char unmodeled_00[4]; /* +0x00: the jobject, not read here */
-    int id;  /* +0x04: GameCameraChangeID's own first argument */
-    int id2; /* +0x08: forwarded, not read by GameCameraChangeID */
-    int id3; /* +0x0c: forwarded, not read by GameCameraChangeID */
+    int id;                        /* +0x04: GameCameraChangeID's own first argument */
+    int id2;                       /* +0x08: forwarded, not read by GameCameraChangeID */
+    int id3;                       /* +0x0c: forwarded, not read by GameCameraChangeID */
 } CameraChangeIDArgs;
 
 typedef struct CameraVector3 {
@@ -274,8 +274,7 @@ typedef struct CameraVector3 {
     float z;
 } CameraVector3;
 
-extern void SPL_init(CameraSpline *spline, unsigned int weight_mode,
-                     const float *samples, unsigned int sample_count,
+extern void SPL_init(CameraSpline *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
                      unsigned int component_count);
 
 /*
@@ -293,10 +292,8 @@ extern void SPL_init(CameraSpline *spline, unsigned int weight_mode,
  * unread, exactly as Java_xeno_Camera_rotateSPL__aFI/aFIII
  * (0x002fb6f8/0x002fb728) forward the same slot into CAMERA_rotateSPL.
  */
-static void CAMERA_transSPL(int selection, JavaEnvironment *environment,
-                            CameraSplineRequest *request, void *result);
+static void CAMERA_transSPL(int selection, JavaEnvironment *environment, CameraSplineRequest *request, void *result);
 
-static void CAMERA_viewSPL(int selection, JavaEnvironment *environment,
-                           CameraSplineRequest *request, void *result);
+static void CAMERA_viewSPL(int selection, JavaEnvironment *environment, CameraSplineRequest *request, void *result);
 
 #endif /* SRC_MAIN_CAMERA_H */

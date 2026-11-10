@@ -75,8 +75,7 @@
 
 #define ENEMY_FREEZE_SAVED_SPEED_OFFSET 0x37b0
 
-#define ENEMY_FREEZE_SAVED_SPEED(work) \
-    (*(float *)((unsigned char *)(work) + ENEMY_FREEZE_SAVED_SPEED_OFFSET))
+#define ENEMY_FREEZE_SAVED_SPEED(work) (*(float *)((unsigned char *)(work) + ENEMY_FREEZE_SAVED_SPEED_OFFSET))
 
 #define ENEMY_FREEZE_NO_SAVED_SPEED -1000.0f
 
@@ -289,9 +288,7 @@ extern Actor actor[64];
  * and called by Enemy_Command_Code below (jal Enemy_Init at 0x002d30f8). */
 extern void Enemy_Init(Actor *actor);
 
-void Enemy_Command_Sac_Turn(Actor *actor, int duration,
-                            float angle_degrees, float angle_mode,
-                            short axis);
+void Enemy_Command_Sac_Turn(Actor *actor, int duration, float angle_degrees, float angle_mode, short axis);
 
 /* Runs an enemy's pause behaviour, chosen by ENEMY_TYPE of its `enepc` entry
  * (lbu v0,0x4a(s1) at 0x002ccfc4). No caller uses a value from it or from
@@ -300,8 +297,7 @@ void Enemy_Command_Sac_Turn(Actor *actor, int duration,
 extern void Enemy_Pause(Actor *actor);
 
 extern void Check_Encount(Actor *actor, int enable, signed char command);
-extern int Actor_LookAt_Set(Actor *actor, signed char duration,
-                            const Vector4 *target_position);
+extern int Actor_LookAt_Set(Actor *actor, signed char duration, const Vector4 *target_position);
 
 extern int Actor_LookAt_Release(Actor *actor, signed char duration);
 

@@ -6,7 +6,7 @@
 #define SRC_MAIN_SEF_H
 #include "main/sef.h"
 
-#define offsetof(type, member) ((__SIZE_TYPE__) &(((type *)0)->member))
+#define offsetof(type, member) ((__SIZE_TYPE__) & (((type *)0)->member))
 
 /* A named .lit4 literal (config/symbols/main.txt), read by sefGetCirclePos;
  * referencing it by symbol keeps the compiler's own literal pool from

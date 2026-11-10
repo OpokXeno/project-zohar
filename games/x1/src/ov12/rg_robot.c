@@ -177,8 +177,7 @@ const char robotAlreadyDisposedRobotFormat[] = "already disposed robot %p\n";
 
 const char robotAssertEquipSideInRange[] = "RG_EQUIP_TYPE_MIN <= (eSide) && (eSide) < RG_EQUIP_TYPE_NUM";
 
-static void _InitHomingThread(RgHomingThread *thread)
-{
+static void _InitHomingThread(RgHomingThread *thread) {
     if (thread == 0) {
         assert_prog(robotAssertThreadNotNil, robotSourcePath, 73);
     }
@@ -190,18 +189,15 @@ static void _InitHomingThread(RgHomingThread *thread)
     thread->state = 0;
 }
 
-static RgHomingThread *_CreateHomingThread(void)
-{
+static RgHomingThread *_CreateHomingThread(void) {
     RgHomingThread *thread;
 
-    thread = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgHomingThread),
-                          robotSourcePath, 85);
+    thread = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgHomingThread), robotSourcePath, 85);
     _InitHomingThread(thread);
     return thread;
 }
 
-static void _DisposeHomingThread(RgHomingThread *thread)
-{
+static void _DisposeHomingThread(RgHomingThread *thread) {
     if (thread == 0) {
         assert_prog(robotAssertThreadNotNil, robotSourcePath, 93);
     }
@@ -209,9 +205,7 @@ static void _DisposeHomingThread(RgHomingThread *thread)
 }
 
 /* Arms the thread to steer geometry toward target; a null geometry leaves it idle. */
-static void _StartHomingThread(RgHomingThread *thread, RgGeomPoint *geometry,
-                               RgGeomPoint *target, float actionTime)
-{
+static void _StartHomingThread(RgHomingThread *thread, RgGeomPoint *geometry, RgGeomPoint *target, float actionTime) {
     if (thread == 0) {
         assert_prog(robotAssertThreadNotNil, robotSourcePath, 100);
     }
@@ -226,8 +220,7 @@ static void _StartHomingThread(RgHomingThread *thread, RgGeomPoint *geometry,
     thread->state = 1;
 }
 
-static void _StopHomingThread(RgHomingThread *thread)
-{
+static void _StopHomingThread(RgHomingThread *thread) {
     if (thread == 0) {
         assert_prog(robotAssertThreadNotNil, robotSourcePath, 114);
     }
@@ -237,16 +230,14 @@ static void _StopHomingThread(RgHomingThread *thread)
     }
 }
 
-static int _GetStatHomingThread(RgHomingThread *thread)
-{
+static int _GetStatHomingThread(RgHomingThread *thread) {
     if (thread == 0) {
         assert_prog(robotAssertThreadNotNil, robotSourcePath, 124);
     }
     return thread->state;
 }
 
-static float _GetSleepTimeHomingThread(RgHomingThread *thread)
-{
+static float _GetSleepTimeHomingThread(RgHomingThread *thread) {
     float sleepTime;
 
     if (thread == 0) {
@@ -260,8 +251,7 @@ static float _GetSleepTimeHomingThread(RgHomingThread *thread)
 }
 
 /* Steers toward the target until actionTime runs out, then sleeps and counts sleepTime. */
-static void _PassTimeHomingThread(RgHomingThread *thread, float deltaTime)
-{
+static void _PassTimeHomingThread(RgHomingThread *thread, float deltaTime) {
     float actionTime;
 
     if (thread == 0) {
@@ -275,18 +265,14 @@ static void _PassTimeHomingThread(RgHomingThread *thread, float deltaTime)
             thread->actionTime = 0.0f;
             thread->state = 2;
         }
-        RgRobSubHoming(thread->geometry, thread->target, thread->homingSpeed,
-                       deltaTime);
+        RgRobSubHoming(thread->geometry, thread->target, thread->homingSpeed, deltaTime);
         break;
-    case 2:
-        thread->sleepTime += deltaTime;
-        break;
+    case 2: thread->sleepTime += deltaTime; break;
     }
 }
 
 /* Scales baseSpeed by the spec weight and divides it by the geometry weight. */
-static float _CalcMaxSpeed(RgBody *body, float baseSpeed)
-{
+static float _CalcMaxSpeed(RgBody *body, float baseSpeed) {
     float specWeight;
     float geomWeight;
 
@@ -298,8 +284,7 @@ static float _CalcMaxSpeed(RgBody *body, float baseSpeed)
     return (baseSpeed * specWeight) / geomWeight;
 }
 
-static void _StopAllShotThread(RgBody *body)
-{
+static void _StopAllShotThread(RgBody *body) {
     unsigned int eSide;
 
     for (eSide = 0; eSide < RG_EQUIP_TYPE_NUM; eSide++) {
@@ -308,16 +293,14 @@ static void _StopAllShotThread(RgBody *body)
 }
 
 /* Marks the body grounded; the landing sound plays on the frame it touches down. */
-static void _BodyOnGround(RgBody *body)
-{
+static void _BodyOnGround(RgBody *body) {
     if (body->grounded == 0) {
         XrgSoundRing(body->landingSound, 0x32);
     }
     body->grounded = 1;
 }
 
-static void _InitStatus(RgRobotStatus *status)
-{
+static void _InitStatus(RgRobotStatus *status) {
     if (status == 0) {
         assert_prog(robotAssertStatusNotNil, robotSourcePath, 611);
     }
@@ -329,8 +312,7 @@ static void _InitStatus(RgRobotStatus *status)
     status->exitMethod = 0;
 }
 
-static RgRobotStatus *_CreateStatue(void)
-{
+static RgRobotStatus *_CreateStatue(void) {
     RgRobotStatus *status;
 
     status = RgHeapAlloc(InstanceOfRgHeap(), 0x60U, robotSourcePath, 624);
@@ -339,8 +321,7 @@ static RgRobotStatus *_CreateStatue(void)
 }
 
 /* Runs the current status's exit method, then resets the status and sets its type. */
-static void _SetStatus(RgRobotStatus *status, int type, RgBody *body)
-{
+static void _SetStatus(RgRobotStatus *status, int type, RgBody *body) {
     RgStatusExitFunc exitMethod;
 
     if (status == 0) {
@@ -354,16 +335,14 @@ static void _SetStatus(RgRobotStatus *status, int type, RgBody *body)
     status->type = type;
 }
 
-static void _DisposeStatus(RgRobotStatus *status)
-{
+static void _DisposeStatus(RgRobotStatus *status) {
     if (status == 0) {
         assert_prog(robotAssertStatusNotNil, robotSourcePath, 647);
     }
     RgHeapFree(InstanceOfRgHeap(), status, robotSourcePath, 648);
 }
 
-static int _StatusExecCmd(RgRobotStatus *status, RgCmd *command, RgBody *body)
-{
+static int _StatusExecCmd(RgRobotStatus *status, RgCmd *command, RgBody *body) {
     RgStatusExecCmdFunc execCmdMethod;
 
     if (status == 0) {
@@ -377,8 +356,7 @@ static int _StatusExecCmd(RgRobotStatus *status, RgCmd *command, RgBody *body)
 }
 
 /* Runs the status's pass-time method and adds dt to elapsedTime. */
-static int _StatusPassTime(RgRobotStatus *status, RgBody *body, float dt)
-{
+static int _StatusPassTime(RgRobotStatus *status, RgBody *body, float dt) {
     RgStatusPassTimeFunc passTimeMethod;
     int result;
 
@@ -394,8 +372,7 @@ static int _StatusPassTime(RgRobotStatus *status, RgBody *body, float dt)
     return result;
 }
 
-static void _StatusDisp(RgRobotStatus *status, RgBody *body)
-{
+static void _StatusDisp(RgRobotStatus *status, RgBody *body) {
     RgStatusDispFunc dispMethod;
 
     if (status == 0) {
@@ -407,45 +384,22 @@ static void _StatusDisp(RgRobotStatus *status, RgBody *body)
     }
 }
 
-static int _AllowAllCmdInMoving(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _AllowAllCmdInMoving(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
 
     result = 0;
-    switch ((unsigned int) command->type) {
-    case RG_CMD_ACCELARATE:
-        result = _ExecAccelarateCmd(status, body, command);
-        break;
-    case RG_CMD_ACCELARATE_ROTATE:
-        result = _ExecRotateCmd(status, body, command);
-        break;
-    case RG_CMD_SHOT:
-        result = _ExecShotOrAttackCmd(status, body, command);
-        break;
-    case RG_CMD_TARGETTING:
-        result = _ExecTargettingCmd(status, body, command, 1);
-        break;
-    case RG_CMD_BREAK:
-        result = _ExecBreakCmd(status, body, command);
-        break;
-    case RG_CMD_DASH:
-        result = _ExecDashCmd(status, body, command);
-        break;
-    case RG_CMD_DASH_CONTINUE:
-        result = _ExecDashContinueCmd(status, body, command);
-        break;
-    case RG_CMD_DROP_WEAPON:
-        result = _ExecDropWeaponCmd(status, body, command);
-        break;
-    case RG_CMD_DAMAGE:
-        result = _ExecDamageCmd(status, body, command);
-        break;
-    case RG_CMD_WEAK_DAMAGE:
-        result = _ExecWeakDamageCmd(status, body, command);
-        break;
-    case RG_CMD_HIT_BY_BODY:
-        result = _ExecHitByBody(status, body, command);
-        break;
+    switch ((unsigned int)command->type) {
+    case RG_CMD_ACCELARATE: result = _ExecAccelarateCmd(status, body, command); break;
+    case RG_CMD_ACCELARATE_ROTATE: result = _ExecRotateCmd(status, body, command); break;
+    case RG_CMD_SHOT: result = _ExecShotOrAttackCmd(status, body, command); break;
+    case RG_CMD_TARGETTING: result = _ExecTargettingCmd(status, body, command, 1); break;
+    case RG_CMD_BREAK: result = _ExecBreakCmd(status, body, command); break;
+    case RG_CMD_DASH: result = _ExecDashCmd(status, body, command); break;
+    case RG_CMD_DASH_CONTINUE: result = _ExecDashContinueCmd(status, body, command); break;
+    case RG_CMD_DROP_WEAPON: result = _ExecDropWeaponCmd(status, body, command); break;
+    case RG_CMD_DAMAGE: result = _ExecDamageCmd(status, body, command); break;
+    case RG_CMD_WEAK_DAMAGE: result = _ExecWeakDamageCmd(status, body, command); break;
+    case RG_CMD_HIT_BY_BODY: result = _ExecHitByBody(status, body, command); break;
     }
     return result;
 }
@@ -455,45 +409,32 @@ static int _AllowAllCmdInMoving(RgRobotStatus *status, RgBody *body, RgCmd *comm
  * range-checks the command type with sltiu before splitting the cases, which
  * GCC only emits for an unsigned switch operand.
  */
-static int _AllowDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _AllowDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
 
     result = 0;
-    switch ((unsigned int) command->type) {
-    case RG_CMD_DAMAGE:
-        result = _ExecDamageCmd(status, body, command);
-        break;
-    case RG_CMD_WEAK_DAMAGE:
-        result = _ExecWeakDamageCmd(status, body, command);
-        break;
-    case RG_CMD_HIT_BY_BODY:
-        result = _ExecHitByBody(status, body, command);
-        break;
+    switch ((unsigned int)command->type) {
+    case RG_CMD_DAMAGE: result = _ExecDamageCmd(status, body, command); break;
+    case RG_CMD_WEAK_DAMAGE: result = _ExecWeakDamageCmd(status, body, command); break;
+    case RG_CMD_HIT_BY_BODY: result = _ExecHitByBody(status, body, command); break;
     }
     return result;
 }
 
 /* Dispatches only damage and weak damage commands. */
-static int _AllowDamageCmdNotVRDashHit(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _AllowDamageCmdNotVRDashHit(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
 
     result = 0;
     switch (command->type) {
-    case RG_CMD_DAMAGE:
-        result = _ExecDamageCmd(status, body, command);
-        break;
-    case RG_CMD_WEAK_DAMAGE:
-        result = _ExecWeakDamageCmd(status, body, command);
-        break;
+    case RG_CMD_DAMAGE: result = _ExecDamageCmd(status, body, command); break;
+    case RG_CMD_WEAK_DAMAGE: result = _ExecWeakDamageCmd(status, body, command); break;
     }
     return result;
 }
 
 /* Subtracts the damage from life, clamped at zero; returns 0x80 for damage and weak damage. */
-static int _AllowDamageCmdNotPetrify(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _AllowDamageCmdNotPetrify(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
     float life;
 
@@ -504,7 +445,7 @@ static int _AllowDamageCmdNotPetrify(RgRobotStatus *status, RgBody *body, RgCmd 
             goto damage;
         }
     } else {
-damage:
+    damage:
         life = body->life - command->scratch0;
         body->life = life;
         if (life < 0.0f) {
@@ -518,8 +459,7 @@ damage:
 const char robotAssertMotionInfoNotNil[] = "pMotInfo != NIL";
 
 /* Picks the locomotion motion from the speed and turn rate, and recovers dash time. */
-static int _MovingPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _MovingPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     RgVector velocity;
     RgRobotSpec *spec;
     float speed;
@@ -561,8 +501,7 @@ static int _MovingPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
     return 0;
 }
 
-static void _InitMovingStatus(RgRobotStatus *status, RgBody *body)
-{
+static void _InitMovingStatus(RgRobotStatus *status, RgBody *body) {
     _SetStatus(status, RG_STATUS_MOVING, body);
     status->execCmdMethod = _AllowAllCmdInMoving;
     status->passTimeMethod = _MovingPassTime;
@@ -570,8 +509,7 @@ static void _InitMovingStatus(RgRobotStatus *status, RgBody *body)
 }
 
 /* Handles a command during an attack; a weapon hit may chain into the next attack motion. */
-static int _ExecCmdInAttack(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecCmdInAttack(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     RgRobotStatus *nextStatus;
     RgMotionAction *action;
     RgMotionShotInfo *motionInfo;
@@ -584,11 +522,13 @@ static int _ExecCmdInAttack(RgRobotStatus *status, RgBody *body, RgCmd *command)
     motionInfo = status->attackMotionInfo;
     if (result == 0 && command->type == RG_CMD_HIT_WEAPON_ATTACK) {
         action = RgMotionInfoGetActionInTime(motionInfo, 1, elapsedTime);
-        if (action == 0) return 0;
-        if (action->shiftMotionNo == -1) return 0;
-        if (status->attackWeapon != command->weapon) return 0;
-        nextStatus = _InitAttackStatus(status, body, action->shiftMotionNo,
-                                       status->attackWeapon, status->eSide);
+        if (action == 0)
+            return 0;
+        if (action->shiftMotionNo == -1)
+            return 0;
+        if (status->attackWeapon != command->weapon)
+            return 0;
+        nextStatus = _InitAttackStatus(status, body, action->shiftMotionNo, status->attackWeapon, status->eSide);
         if (nextStatus != 0) {
             nextStatus->scratch4 = 0;
             RgWeaponPlayMotion(command->weapon, action->weaponMotionNo);
@@ -596,16 +536,14 @@ static int _ExecCmdInAttack(RgRobotStatus *status, RgBody *body, RgCmd *command)
         result = 1024;
     }
     if (command->type == RG_CMD_SHOT && nextStatus->eSide != RG_EQUIP_TYPE_BACK &&
-        _IsBackWeaponReady(body, command->param) &&
-        nextStatus->attackActive != 0) {
+        _IsBackWeaponReady(body, command->param) && nextStatus->attackActive != 0) {
         result |= _ExecShotOrAttackCmd(status, body, command);
     }
     return result;
 }
 
 /* Fires the attack weapon at the motion's shot action and returns to moving when the motion ends. */
-static int _AttackPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _AttackPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     RgWeapon *weapon;
     RgMotionShotInfo *motionInfo;
     float elapsedTime;
@@ -620,26 +558,28 @@ static int _AttackPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         controlFlag = 0;
     }
     if (RgMotionInfoGetActionInTime(motionInfo, 0, elapsedTime) != 0) {
-        if (weapon != 0) RgWeaponShot(weapon);
+        if (weapon != 0)
+            RgWeaponShot(weapon);
         status->motionInfo = 0;
         _StopHomingThread(body->homingThread);
     } else if (XrgActorIsEndOfMotion(body->actor)) {
-        if (weapon != 0) RgWeaponShotStop(weapon);
+        if (weapon != 0)
+            RgWeaponShotStop(weapon);
         _InitMovingStatus(status, body);
     } else if (status->motionInfo != 0) {
         if (status->scratch4 != 0 && (controlFlag & RG_WEAPON_CONTROL_ADV) != 0) {
             _BodyAdvanceForAttack(body, deltaTime, 1.0f);
         }
     } else {
-        if (weapon != 0) RgWeaponShotStop(weapon);
+        if (weapon != 0)
+            RgWeaponShotStop(weapon);
         _StopHomingThread(body->homingThread);
     }
     return 32;
 }
 
 /* Stops the attack's shot and homing, then plays the weapon's end motion. */
-static void _AttackExit(RgRobotStatus *status, RgBody *body)
-{
+static void _AttackExit(RgRobotStatus *status, RgBody *body) {
     RgWeapon *shotWeapon;
     RgWeapon *motionWeapon;
     RgWeaponEssence *ess;
@@ -653,8 +593,7 @@ static void _AttackExit(RgRobotStatus *status, RgBody *body)
     if (motionWeapon != 0) {
         ess = RgWeaponGetEss(motionWeapon);
         if (ess != 0) {
-            RgWeaponPlayMotion(motionWeapon,
-                               ess->shotEndMotionTable[body->charID][status->eSide]);
+            RgWeaponPlayMotion(motionWeapon, ess->shotEndMotionTable[body->charID][status->eSide]);
         }
     }
     if (status->attackLockonWeapon != 0) {
@@ -663,17 +602,16 @@ static void _AttackExit(RgRobotStatus *status, RgBody *body)
 }
 
 /* Switches to the attack status for motion and weapon; returns 0 when the body has no actor. */
-static RgRobotStatus *_InitAttackStatus(RgRobotStatus *status, RgBody *body,
-                                        int motion, RgWeapon *weapon, int eSide)
-{
+static RgRobotStatus *_InitAttackStatus(RgRobotStatus *status, RgBody *body, int motion, RgWeapon *weapon, int eSide) {
     RgMotionShotInfo *motionInfo;
     RgMotionAction *action;
 
-    motionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), motion,
-                                   body->charID);
-    if (motionInfo == 0) assert_prog(robotAssertMotionInfoNotNil, robotSourcePath, 1009);
+    motionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), motion, body->charID);
+    if (motionInfo == 0)
+        assert_prog(robotAssertMotionInfoNotNil, robotSourcePath, 1009);
     _StopAllShotThread(body);
-    if (body->actor == 0) return 0;
+    if (body->actor == 0)
+        return 0;
     _SetStatus(status, RG_STATUS_ATTACK, body);
     status->execCmdMethod = _ExecCmdInAttack;
     status->passTimeMethod = _AttackPassTime;
@@ -684,15 +622,9 @@ static RgRobotStatus *_InitAttackStatus(RgRobotStatus *status, RgBody *body,
     status->scratch4 = 1;
     status->eSide = eSide;
     switch (eSide) {
-    case 0:
-        status->attackLockonWeapon = body->weapon[RG_EQUIP_TYPE_RIGHT];
-        break;
-    case 1:
-        status->attackLockonWeapon = body->weapon[RG_EQUIP_TYPE_LEFT];
-        break;
-    default:
-        status->attackLockonWeapon = 0;
-        break;
+    case 0: status->attackLockonWeapon = body->weapon[RG_EQUIP_TYPE_RIGHT]; break;
+    case 1: status->attackLockonWeapon = body->weapon[RG_EQUIP_TYPE_LEFT]; break;
+    default: status->attackLockonWeapon = 0; break;
     }
     if (status->attackLockonWeapon != 0) {
         RgWeaponStopLockon(status->attackLockonWeapon);
@@ -700,28 +632,23 @@ static RgRobotStatus *_InitAttackStatus(RgRobotStatus *status, RgBody *body,
     _BodyPlayMotion(body, motion);
     if (weapon != 0) {
         RgWeaponPlayShotMotion(weapon);
-        if ((RgWeaponGetControlFlag(weapon) & RG_WEAPON_CONTROL_TARGET_MASK)
-                == RG_WEAPON_CONTROL_TARGET_WTH
-            && RgWeaponIsTargetting(weapon)) {
+        if ((RgWeaponGetControlFlag(weapon) & RG_WEAPON_CONTROL_TARGET_MASK) == RG_WEAPON_CONTROL_TARGET_WTH &&
+            RgWeaponIsTargetting(weapon)) {
             action = RgMotionInfoGetActionInTime(motionInfo, 0, RG_ROBOT_TIME_UNLIMITED);
             if (action != 0) {
-                _StartHomingThread(body->homingThread, body->geometry,
-                                   body->target, action->startTime);
+                _StartHomingThread(body->homingThread, body->geometry, body->target, action->startTime);
             }
         }
     }
     return status;
 }
 
-static int _ExecCmdInHissatu(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecCmdInHissatu(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     return _AllowDamageCmd(status, body, command);
 }
 
 /* Advances a hissatu special attack; the body's charID selects its boost, homing and shot sequence. */
-static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
-                            float deltaTime)
-{
+static int _HissatuPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     RgRobotSpec *spec;
     RgMotionShotInfo *motionInfo;
     RgMotionShotInfo *nextMotionInfo;
@@ -773,19 +700,14 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
         } else {
             RgGeomPointSetMaxXYSpd(body->geometry, moveMaxSpeed);
         }
-        if (RgWeaponIsTargetting(weapon0) != 0
-            || RgWeaponIsTargetting(weapon1) != 0) {
+        if (RgWeaponIsTargetting(weapon0) != 0 || RgWeaponIsTargetting(weapon1) != 0) {
             RgRobSubHoming(body->geometry, body->target, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
             body->flags |= RG_BODY_FLAG_FREE_TURN;
         }
         if (action != 0) {
             switch (status->scratch0) {
-            case 1:
-                result = 1024;
-                break;
-            case 2:
-                RgWeaponShot(weapon1);
-                break;
+            case 1: result = 1024; break;
+            case 2: RgWeaponShot(weapon1); break;
             }
         } else {
             RgWeaponShotStop(weapon1);
@@ -795,8 +717,7 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
     case 2:
         RgWeaponStopLockon(weapon1);
         RgWeaponStopLockon(weapon0);
-        if (RgWeaponIsTargetting(weapon0) != 0
-            || RgWeaponIsTargetting(weapon1) != 0) {
+        if (RgWeaponIsTargetting(weapon0) != 0 || RgWeaponIsTargetting(weapon1) != 0) {
             RgRobSubHoming(body->geometry, body->target, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
             body->flags |= RG_BODY_FLAG_FREE_TURN;
         }
@@ -825,10 +746,8 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
         }
         if (status->boosting != 0) {
             _BodyAdvanceForAttack(body, deltaTime, 1.0f);
-            if (RgWeaponIsTargetting(weapon0) != 0
-                || RgWeaponIsTargetting(weapon1) != 0) {
-                RgRobSubHoming(body->geometry, body->target, RG_ROBOT_HOMING_TURN_SPEED,
-                               deltaTime);
+            if (RgWeaponIsTargetting(weapon0) != 0 || RgWeaponIsTargetting(weapon1) != 0) {
+                RgRobSubHoming(body->geometry, body->target, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
                 body->flags |= RG_BODY_FLAG_FREE_TURN;
             }
         } else {
@@ -840,8 +759,7 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
                 }
             }
             if (status->scratch1 == RG_MOT_HISSATU && hit != 0) {
-                nextMotionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), RG_MOT_HISSATU_VX06_HIT,
-                                                   body->charID);
+                nextMotionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), RG_MOT_HISSATU_VX06_HIT, body->charID);
                 if (nextMotionInfo != 0) {
                     status->hissatuMotionInfo = nextMotionInfo;
                     status->scratch1 = RG_MOT_HISSATU_VX06_HIT;
@@ -851,19 +769,15 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
             }
         }
         if (action != 0) {
-            switch ((unsigned int) status->scratch0) {
-            case 1:
-                RgWeaponShot(weapon0);
-                break;
+            switch ((unsigned int)status->scratch0) {
+            case 1: RgWeaponShot(weapon0); break;
             case 2:
             case 3:
             case 4:
                 RgWeaponShot(weapon1);
                 RgWeaponSetFree(weapon1);
                 break;
-            case 5:
-                result = 1024;
-                break;
+            case 5: result = 1024; break;
             }
         } else {
             RgWeaponShotStop(weapon0);
@@ -883,21 +797,16 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
         }
         if (status->boosting != 0) {
             _BodyAdvanceForAttack(body, deltaTime, 1.0f);
-            if (RgWeaponIsTargetting(weapon0) != 0
-                || RgWeaponIsTargetting(weapon1) != 0) {
+            if (RgWeaponIsTargetting(weapon0) != 0 || RgWeaponIsTargetting(weapon1) != 0) {
                 RgRobSubHoming(body->geometry, body->target, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
                 body->flags |= RG_BODY_FLAG_FREE_TURN;
             }
         }
         if (action != 0) {
-            switch ((unsigned int) status->scratch0) {
+            switch ((unsigned int)status->scratch0) {
             case 1:
-            case 2:
-                RgWeaponShot(weapon1);
-                break;
-            case 3:
-                RgWeaponShot(weapon0);
-                break;
+            case 2: RgWeaponShot(weapon1); break;
+            case 3: RgWeaponShot(weapon0); break;
             }
         } else {
             RgWeaponShotStop(weapon0);
@@ -916,8 +825,7 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
             RgRobotEffectStartJet(body->effect, 0.8f);
             status->effectStarted = 1;
         }
-        if (RgWeaponIsTargetting(weapon0) != 0
-            || RgWeaponIsTargetting(weapon1) != 0) {
+        if (RgWeaponIsTargetting(weapon0) != 0 || RgWeaponIsTargetting(weapon1) != 0) {
             RgRobSubHoming(body->geometry, body->target, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
             body->flags |= RG_BODY_FLAG_FREE_TURN;
         }
@@ -928,22 +836,15 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
 
     case 1:
         _BodyAdvanceForAttack(body, deltaTime, 1.0f);
-        if (status->boosting != 0
-            && (RgWeaponIsTargetting(weapon0) != 0
-                || RgWeaponIsTargetting(weapon1) != 0)) {
+        if (status->boosting != 0 && (RgWeaponIsTargetting(weapon0) != 0 || RgWeaponIsTargetting(weapon1) != 0)) {
             RgRobSubHoming(body->geometry, body->target, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
             body->flags |= RG_BODY_FLAG_FREE_TURN;
         }
         if (action != 0) {
-            switch ((unsigned int) status->scratch0) {
-            case 1:
-                RgWeaponShot(weapon0);
-                break;
-            case 3:
-                RgWeaponShot(weapon0);
-            case 2:
-                RgWeaponShot(weapon1);
-                break;
+            switch ((unsigned int)status->scratch0) {
+            case 1: RgWeaponShot(weapon0); break;
+            case 3: RgWeaponShot(weapon0);
+            case 2: RgWeaponShot(weapon1); break;
             }
         } else {
             RgWeaponShotStop(weapon0);
@@ -951,8 +852,7 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
         }
         break;
 
-    default:
-        break;
+    default: break;
     }
     /* Clears the pending shot and returns the accumulated result with the 0x200 bit set. */
     status->shotPending = 0;
@@ -960,8 +860,7 @@ static int _HissatuPassTime(RgRobotStatus *status, RgBody *body,
 }
 
 /* Restores the lock-on, shot and speed state and ends the dash and jet effects. */
-static void _HissatuExit(RgRobotStatus *status, RgBody *body)
-{
+static void _HissatuExit(RgRobotStatus *status, RgBody *body) {
     float maxSpeed;
     void *weapon0;
     void *weapon1;
@@ -985,8 +884,7 @@ static void _HissatuExit(RgRobotStatus *status, RgBody *body)
 }
 
 /* Enters the hissatu status and starts its motion. */
-static void _InitStatusHissatu(RgRobotStatus *status, RgBody *body)
-{
+static void _InitStatusHissatu(RgRobotStatus *status, RgBody *body) {
     RgMotionShotInfo *motionInfo;
     int motion;
 
@@ -1008,8 +906,7 @@ static void _InitStatusHissatu(RgRobotStatus *status, RgBody *body)
 }
 
 /* Handles a command while the shield is up; damage is applied first. */
-static int _ExecCmdInShield(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecCmdInShield(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
     int type;
     long kind;
@@ -1029,13 +926,13 @@ static int _ExecCmdInShield(RgRobotStatus *status, RgBody *body, RgCmd *command)
         }
     }
     if (kind == RG_CMD_INVALID_ATTACK) {
-        weapon = *(void **) &status->scratchTimer;
+        weapon = *(void **)&status->scratchTimer;
         if (weapon != 0) {
             RgWeaponSubShotNum(weapon, command->scratch0);
         }
         status->scratch4 = 1;
         result |= 0x400;
-        XrgCopyVector((float *) &status->dashMotionPlayed, command->vector);
+        XrgCopyVector((float *)&status->dashMotionPlayed, command->vector);
         type = command->type;
     }
     if (type == RG_CMD_SHOT) {
@@ -1050,8 +947,7 @@ static int _ExecCmdInShield(RgRobotStatus *status, RgBody *body, RgCmd *command)
     return result;
 }
 
-static int _ShieldPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _ShieldPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     void *actor;
     RgMatrix localFrame;
     struct RgMotionAction *action;
@@ -1068,8 +964,7 @@ static int _ShieldPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         weight = RgGeomPointGetWeight(body->geometry);
         status->scratch4 = 0;
         action = RgMotionInfoGetActionInTime(motionInfo, 3, RG_ROBOT_TIME_UNLIMITED);
-        XrgScaleVector(force, (float *) &status->dashMotionPlayed,
-                       -weight * 7.0f / deltaTime);
+        XrgScaleVector(force, (float *)&status->dashMotionPlayed, -weight * 7.0f / deltaTime);
         RgGeomPointAddForce(body->geometry, force);
         if (action != 0) {
             _BodyPlayMotion(body, action->shiftMotionNo);
@@ -1077,48 +972,45 @@ static int _ShieldPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
     }
     /* Shield states: 0 waits for the start motion, 1 holds the shield up, 2 waits for the end motion. */
     {
-    state = *(unsigned int *)&status->scratch0;
-    switch (state) {
-    case 0:
-        if (actor == 0) {
-            status->scratch0 = 1;
-        } else if (XrgActorIsEndOfMotion(actor)) {
-            status->scratch0 = 1;
-        }
-        break;
-    case 1:
-        body->shieldActive = 1;
-        RgGeomRobotCalcLocal(&body->geometry->geom, localFrame);
-        XrgNegateVector(body->shieldDirection, &localFrame[8]);
-        body->shieldDirection[1] = 0.0f;
-        if (!status->scratch1 || RgWeaponGetShotNum(weapon) <= 0.0f) {
-            action = RgMotionInfoGetActionInTime(motionInfo, 2, RG_ROBOT_TIME_UNLIMITED);
-            if (action != 0) {
-                _BodyPlayMotion(body, action->shiftMotionNo);
-                if (weapon != 0) {
-                    RgWeaponPlayMotion(weapon, action->weaponMotionNo);
-                }
+        state = *(unsigned int *)&status->scratch0;
+        switch (state) {
+        case 0:
+            if (actor == 0) {
+                status->scratch0 = 1;
+            } else if (XrgActorIsEndOfMotion(actor)) {
+                status->scratch0 = 1;
             }
-            status->scratch0 = 2;
+            break;
+        case 1:
+            body->shieldActive = 1;
+            RgGeomRobotCalcLocal(&body->geometry->geom, localFrame);
+            XrgNegateVector(body->shieldDirection, &localFrame[8]);
+            body->shieldDirection[1] = 0.0f;
+            if (!status->scratch1 || RgWeaponGetShotNum(weapon) <= 0.0f) {
+                action = RgMotionInfoGetActionInTime(motionInfo, 2, RG_ROBOT_TIME_UNLIMITED);
+                if (action != 0) {
+                    _BodyPlayMotion(body, action->shiftMotionNo);
+                    if (weapon != 0) {
+                        RgWeaponPlayMotion(weapon, action->weaponMotionNo);
+                    }
+                }
+                status->scratch0 = 2;
+            }
+            break;
+        case 2:
+            body->shieldActive = 0;
+            if (actor == 0 || XrgActorIsEndOfMotion(actor)) {
+                _InitMovingStatus(status, body);
+            }
+            break;
+        default: RgError(robotUnknownShieldStatusFormat, robotSourcePath, 0x63C, state); break;
         }
-        break;
-    case 2:
-        body->shieldActive = 0;
-        if (actor == 0 || XrgActorIsEndOfMotion(actor)) {
-            _InitMovingStatus(status, body);
-        }
-        break;
-    default:
-        RgError(robotUnknownShieldStatusFormat, robotSourcePath, 0x63C, state);
-        break;
-    }
     }
     status->scratch1 = 0;
     return 0x80;
 }
 
-static void _ShieldExit(RgRobotStatus *status, RgBody *body)
-{
+static void _ShieldExit(RgRobotStatus *status, RgBody *body) {
     void *weapon;
 
     (void)status;
@@ -1134,14 +1026,12 @@ static void _ShieldExit(RgRobotStatus *status, RgBody *body)
 }
 
 /* Enters the shield status with motion and the shield weapon, and stops the lock-ons. */
-static void _InitShieldStatus(RgRobotStatus *status, RgBody *body, int motion,
-                              RgWeapon *shieldWeapon, int scratch2Arg)
-{
+static void _InitShieldStatus(RgRobotStatus *status, RgBody *body, int motion, RgWeapon *shieldWeapon,
+                              int scratch2Arg) {
     RgMotionShotInfo *motionInfo;
     void *actor;
 
-    motionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), motion,
-                                   body->charID);
+    motionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), motion, body->charID);
     if (motionInfo == 0) {
         assert_prog(robotAssertMotionInfoNotNil, robotSourcePath, 1629);
     }
@@ -1169,8 +1059,7 @@ static void _InitShieldStatus(RgRobotStatus *status, RgBody *body, int motion,
 }
 
 /* Damage is always applied; movement commands pass through only once the targetting time has elapsed. */
-static int _ExecCmdInTargetting(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecCmdInTargetting(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int mask;
     float elapsedTime;
     RgWeapon *weapon;
@@ -1185,24 +1074,21 @@ static int _ExecCmdInTargetting(RgRobotStatus *status, RgBody *body, RgCmd *comm
             break;
         case RG_CMD_SHOT:
             weapon = body->weapon[command->param];
-            if (weapon != 0 && RgWeaponGetShotNum(weapon) > 0.0f
-                && (RgWeaponGetControlFlag(weapon) & RG_WEAPON_CONTROL_KIND_MASK) == 0) {
+            if (weapon != 0 && RgWeaponGetShotNum(weapon) > 0.0f &&
+                (RgWeaponGetControlFlag(weapon) & RG_WEAPON_CONTROL_KIND_MASK) == 0) {
                 mask |= _AllowAllCmdInMoving(status, body, command);
             }
             break;
         case RG_CMD_ACCELARATE:
         case RG_CMD_BREAK:
-        case RG_CMD_DASH:
-            mask |= _AllowAllCmdInMoving(status, body, command);
-            break;
+        case RG_CMD_DASH: mask |= _AllowAllCmdInMoving(status, body, command); break;
         }
     }
     return mask;
 }
 
 /* Advances targetting; returns to moving once the targetting time has passed. */
-static int _TargettingPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _TargettingPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     float elapsedTime;
     int result;
 
@@ -1212,9 +1098,9 @@ static int _TargettingPassTime(RgRobotStatus *status, RgBody *body, float deltaT
         body->flags |= RG_BODY_FLAG_FREE_TURN | RG_BODY_FLAG_NO_AUTO_HOMING;
         result = 8;
     }
-    if (elapsedTime < *(float *) &status->scratch2) {
+    if (elapsedTime < *(float *)&status->scratch2) {
         if (status->scratch0 == 0) {
-            if (*(float *) &status->scratch2 - elapsedTime < 0.2f) {
+            if (*(float *)&status->scratch2 - elapsedTime < 0.2f) {
                 _BodyPlayMotion(body, RG_MOT_JUMP_END);
                 status->scratch0 = 1;
             }
@@ -1229,8 +1115,7 @@ static int _TargettingPassTime(RgRobotStatus *status, RgBody *body, float deltaT
     return result;
 }
 
-static void _ExitTargettingStatus(RgRobotStatus *status, RgBody *body)
-{
+static void _ExitTargettingStatus(RgRobotStatus *status, RgBody *body) {
     /*
      * The original frame is 0x20 bytes with a 16-byte local area below the
      * saved $16/$31, and the last call is a jal, not a sibling jump. An
@@ -1249,8 +1134,7 @@ static void _ExitTargettingStatus(RgRobotStatus *status, RgBody *body)
  * its jet; homing starts unless the target is missing, the body is confused
  * or the eye geometry's event flag is set.
  */
-static void _InitTargettingStatus(RgRobotStatus *status, RgBody *body, int jump)
-{
+static void _InitTargettingStatus(RgRobotStatus *status, RgBody *body, int jump) {
     RgVector velocity;
     RgVector position;
     RgGeomPoint *geometry;
@@ -1297,16 +1181,14 @@ static void _InitTargettingStatus(RgRobotStatus *status, RgBody *body, int jump)
     }
     status->scratch1AsFloat = status->scratch2AsFloat * 0.2f;
     if (startHoming) {
-        _StartHomingThread(body->homingThread, body->geometry, body->target,
-                           status->scratch1AsFloat);
+        _StartHomingThread(body->homingThread, body->geometry, body->target, status->scratch1AsFloat);
     }
     _BodyPlayMotion(body, RG_MOT_JUMP);
     status->scratch0 = 0;
 }
 
 /* Applies a rotate command during braking as a rotation force. */
-static int _ExecCmdInBreaking(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecCmdInBreaking(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int mask;
     float delta;
     int rotateSign;
@@ -1321,15 +1203,13 @@ static int _ExecCmdInBreaking(RgRobotStatus *status, RgBody *body, RgCmd *comman
         } else {
             rotateSign = 0;
         }
-        RgGeomRobotAddRotForce(&body->geometry->geom,
-                               (float) rotateSign * body->spec->rotateForce * 0.1f);
+        RgGeomRobotAddRotForce(&body->geometry->geom, (float)rotateSign * body->spec->rotateForce * 0.1f);
         body->flags |= RG_BODY_FLAG_NO_AUTO_HOMING;
     }
     return mask;
 }
 
-static int _BreakingPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _BreakingPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     float remaining;
 
     remaining = status->scratch0AsFloat - deltaTime;
@@ -1340,14 +1220,12 @@ static int _BreakingPassTime(RgRobotStatus *status, RgBody *body, float deltaTim
     return 0;
 }
 
-static void _BreakingExit(RgRobotStatus *status, RgBody *body)
-{
+static void _BreakingExit(RgRobotStatus *status, RgBody *body) {
     (void)status;
     _BodyPlayMotion(body, RG_MOT_STAND);
 }
 
-static void _InitBreakingStatus(RgRobotStatus *status, RgBody *body)
-{
+static void _InitBreakingStatus(RgRobotStatus *status, RgBody *body) {
     _StopAllShotThread(body);
     _SetStatus(status, RG_STATUS_BREAKING, body);
     status->execCmdMethod = _ExecCmdInBreaking;
@@ -1358,15 +1236,14 @@ static void _InitBreakingStatus(RgRobotStatus *status, RgBody *body)
 }
 
 /* Handles a command during a dash; a continue command may switch to dash VR. */
-static int _DashExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _DashExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     RgVector vector;
     int result;
 
     result = _AllowDamageCmd(status, body, command);
     if (status->dashVRAllowed != 0) {
         if (command->type == RG_CMD_DASH_CONTINUE) {
-            XrgCopyVector(vector, (float *) &status->scratch10);
+            XrgCopyVector(vector, (float *)&status->scratch10);
             if (_InitDashVRStatus(status, body, vector)) {
                 result |= 4;
             }
@@ -1385,8 +1262,7 @@ static int _DashExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
  * Advances a dash. Phase 0 accelerates until its time runs out, then either
  * switches to dash VR or enters phase 1, which returns to moving after 0.3 s.
  */
-static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     RgRobotSpec *spec;
     float tmpVector[3];
     float maxSpeed;
@@ -1412,7 +1288,7 @@ static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         ret = 4;
         accel = spec->enginePower * spec->dashPower;
         RgGeomPointSetMaxXYSpd(body->geometry, maxSpeed);
-        RgRobSubAcceralate(body->geometry, (float *) &status->motionInfo, accel);
+        RgRobSubAcceralate(body->geometry, (float *)&status->motionInfo, accel);
         if (status->dashMotionPlayed == 0) {
             _BodyPlayMotion(body, RgRobSubGetAdvanceMot(body->geometry, 1));
             status->dashMotionPlayed = 1;
@@ -1430,7 +1306,7 @@ static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
             next = 1;
         }
         if (next == 2) {
-            XrgCopyVector(tmpVector, (float *) &status->motionInfo);
+            XrgCopyVector(tmpVector, (float *)&status->motionInfo);
             _InitDashVRStatus(status, body, tmpVector);
         } else if (next == 1) {
             status->scratch0 = next;
@@ -1449,15 +1325,12 @@ static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
             _InitMovingStatus(status, body);
         }
         break;
-    default:
-        RgError(robotUnknownDashStatusFormat, robotSourcePath, 0x7FE, ((int *) &status->scratch0)[0]);
-        break;
+    default: RgError(robotUnknownDashStatusFormat, robotSourcePath, 0x7FE, ((int *)&status->scratch0)[0]); break;
     }
     return ret;
 }
 
-static void _DashExit(RgRobotStatus *status, RgBody *body)
-{
+static void _DashExit(RgRobotStatus *status, RgBody *body) {
     RgRobotSpec *spec;
 
     spec = body->spec;
@@ -1471,8 +1344,7 @@ static void _DashExit(RgRobotStatus *status, RgBody *body)
 }
 
 /* Enters the dash status for the spec's dash mode and direction; returns 0 when the dash is refused. */
-static int _InitDashStatus(RgRobotStatus *status, RgBody *body, RgVector direction)
-{
+static int _InitDashStatus(RgRobotStatus *status, RgBody *body, RgVector direction) {
     RgRobotSpec *spec;
     float limit;
     float dashTime;
@@ -1485,7 +1357,7 @@ static int _InitDashStatus(RgRobotStatus *status, RgBody *body, RgVector directi
         return 0;
     }
     if (spec->type != RG_DASH_MODE_NORMAL) {
-        if ((unsigned int) spec->type < RG_DASH_MODE_NUM) {
+        if ((unsigned int)spec->type < RG_DASH_MODE_NUM) {
             limit = spec->dashTime * 0.2f;
             if (body->dashTime < limit) {
                 return 0;
@@ -1500,7 +1372,7 @@ static int _InitDashStatus(RgRobotStatus *status, RgBody *body, RgVector directi
     status->exitMethod = _DashExit;
     status->scratch0 = 0;
     status->dashMotionPlayed = 0;
-    XrgCopyVector((float *) &status->motionInfo, direction);
+    XrgCopyVector((float *)&status->motionInfo, direction);
     status->dashVRAllowed = 0;
     switch (spec->type) {
     case RG_DASH_MODE_NORMAL:
@@ -1527,9 +1399,7 @@ static int _InitDashStatus(RgRobotStatus *status, RgBody *body, RgVector directi
         status->dashVRAllowed = 1;
         status->restoreDashTime = 0;
         break;
-    default:
-        RgError(robotUnknownDashModeFormat, robotSourcePath, 0x85D, spec->type);
-        break;
+    default: RgError(robotUnknownDashModeFormat, robotSourcePath, 0x85D, spec->type); break;
     }
     RgRobotEffectStartJet(body->effect, spec->dashTime);
     RgRobotEffectStartDash(body->effect, spec->dashTime);
@@ -1542,8 +1412,7 @@ static int _InitDashStatus(RgRobotStatus *status, RgBody *body, RgVector directi
  * the follow-state tag _DashVRPassTime compares against 1/2, and scratchTimer
  * is a countdown _DashVRPassTime subtracts deltaTime from every frame.
  */
-static void _DashVRMainToFollow(RgRobotStatus *status, RgBody *body)
-{
+static void _DashVRMainToFollow(RgRobotStatus *status, RgBody *body) {
     status->scratch0 = 1;
     status->scratchTimer = 0.1f;
     _BodyPlayMotion(body, RG_MOT_STAND);
@@ -1553,14 +1422,12 @@ static void _DashVRMainToFollow(RgRobotStatus *status, RgBody *body)
  * Clamp value into [min, max] as one ternary chain, the same compare and
  * select shape as _ClampStiffTime.
  */
-static inline float _ClampFloat(float value, float min, float max)
-{
+static inline float _ClampFloat(float value, float min, float max) {
     return value < min ? min : (value > max ? max : value);
 }
 
 /* Handles a command during dash VR: turns the heading toward the command direction and forwards shots. */
-static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
     int flag;
     int sign;
@@ -1576,7 +1443,7 @@ static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
 
     result = _AllowDamageCmdNotPetrify(status, body, command);
     type = command->type;
-    angle = ((float *) &status->scratch1)[0];
+    angle = ((float *)&status->scratch1)[0];
     if (type == RG_CMD_TARGETTING) {
         _InitTargettingStatus(status, body, 1);
         return result | 0x100;
@@ -1589,7 +1456,7 @@ static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
         } else {
             sign = 0;
         }
-        value = status->scratch1AsFloat + (float) sign * 1.5707964f;
+        value = status->scratch1AsFloat + (float)sign * 1.5707964f;
         if (3.1415927f < value) {
             value -= 6.2831855f;
             while (3.1415927f < value) {
@@ -1627,8 +1494,7 @@ static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
         vec[0] = sinf(status->scratch1AsFloat);
         vec[1] = 0.0f;
         vec[2] = cosf(status->scratch1AsFloat);
-        dot = vec[0] * command->vector[0] + vec[1] * command->vector[1]
-            + vec[2] * command->vector[2];
+        dot = vec[0] * command->vector[0] + vec[1] * command->vector[1] + vec[2] * command->vector[2];
         XrgScaleVector(scaled, command->vector, -dot);
         XrgAddVector(vec, vec, scaled);
         angle = atan2f(vec[0], vec[2]);
@@ -1649,7 +1515,7 @@ static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
     }
     step = diff / 0.2f;
     step = _ClampFloat(step, -RG_ROBOT_HOMING_TURN_SPEED, RG_ROBOT_HOMING_TURN_SPEED);
-    ((float *) &status->scratch2)[0] += step;
+    ((float *)&status->scratch2)[0] += step;
     return result;
 }
 
@@ -1658,8 +1524,7 @@ static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
  * ends; phase 1 hands over to phase 2, which follows the target and returns to
  * moving when its timer expires.
  */
-static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     RgRobotSpec *spec;
     RgGeomPoint *geometry;
     RgVector vel;
@@ -1678,10 +1543,9 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
     cmdMask = body->cmdMask;
     maxSpeed = _CalcMaxSpeed(body, spec->dashSpeedMax);
     status->scratchTimer = status->scratchTimer - deltaTime;
-    switch ((unsigned int) status->scratch0) {
+    switch ((unsigned int)status->scratch0) {
     case 0:
-        angle = status->scratch1AsFloat
-            + ((float *) &status->scratch2)[0] * deltaTime;
+        angle = status->scratch1AsFloat + ((float *)&status->scratch2)[0] * deltaTime;
         if (3.1415927f < angle) {
             angle -= 6.2831855f;
             while (3.1415927f < angle) {
@@ -1696,8 +1560,7 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         }
         status->scratch1AsFloat = angle;
         RgGeomRobotSetRotate(&geometry->geom, angle);
-        ((float *) &status->scratch2)[0] =
-            ((float *) &status->scratch2)[0] * (deltaTime * 0.7f);
+        ((float *)&status->scratch2)[0] = ((float *)&status->scratch2)[0] * (deltaTime * 0.7f);
         RgGeomPointGetVel(geometry, vel);
         vel[0] = sinf(status->scratch1AsFloat) * maxSpeed;
         vel[2] = cosf(status->scratch1AsFloat) * maxSpeed;
@@ -1718,8 +1581,7 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
                 flag = 1;
             }
             break;
-        default:
-            RgError(robotUnknownVrDashCmdModeFormat, robotSourcePath, 0x900, status->dashVRMode);
+        default: RgError(robotUnknownVrDashCmdModeFormat, robotSourcePath, 0x900, status->dashVRMode);
         }
         if (flag != 0) {
             _DashVRMainToFollow(status, body);
@@ -1739,11 +1601,9 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         if (status->scratchTimer < 0.0f) {
             _InitMovingStatus(status, body);
         } else {
-            __RgGeomPointGetPos(body->geometry, pos,
-                                robotSourcePath, 0x920);
-            XrgAddVector(pos, pos, (float *) &status->motionInfo);
-            RgRobSubTargetting(body->geometry, pos,
-                               RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
+            __RgGeomPointGetPos(body->geometry, pos, robotSourcePath, 0x920);
+            XrgAddVector(pos, pos, (float *)&status->motionInfo);
+            RgRobSubTargetting(body->geometry, pos, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
             body->flags |= RG_BODY_FLAG_FREE_TURN | RG_BODY_FLAG_NO_AUTO_HOMING;
         }
         rollMotion = RgRobSubGetRollMotion(body->geometry);
@@ -1752,14 +1612,12 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
             _BodyPlayMotion(body, rollMotion);
         }
         break;
-    default:
-        RgError(robotUnknownVrDashModeFormat, robotSourcePath, 0x931, ((int *) &status->scratch0)[0]);
+    default: RgError(robotUnknownVrDashModeFormat, robotSourcePath, 0x931, ((int *)&status->scratch0)[0]);
     }
     return ret;
 }
 
-static void _DashVRExit(RgRobotStatus *status, RgBody *body)
-{
+static void _DashVRExit(RgRobotStatus *status, RgBody *body) {
     (void)status;
     RgGeomPointSetMaxXYSpd(body->geometry, _CalcMaxSpeed(body, body->spec->moveSpeedMax));
     RgRobotEffectTermJet(body->effect);
@@ -1768,8 +1626,7 @@ static void _DashVRExit(RgRobotStatus *status, RgBody *body)
 }
 
 /* Enters the dash VR status toward direction; returns 0 when less than 20% of the dash time is left. */
-static int _InitDashVRStatus(RgRobotStatus *status, RgBody *body, RgVector direction)
-{
+static int _InitDashVRStatus(RgRobotStatus *status, RgBody *body, RgVector direction) {
     RgRobotSpec *spec;
     RgGeomPoint *geometry;
     unsigned int type;
@@ -1788,27 +1645,21 @@ static int _InitDashVRStatus(RgRobotStatus *status, RgBody *body, RgVector direc
     status->execCmdMethod = _DashVRExecCmd;
     status->passTimeMethod = _DashVRPassTime;
     status->exitMethod = _DashVRExit;
-    *(int *) &status->scratch0 = 0;
+    *(int *)&status->scratch0 = 0;
     angle = atan2f(direction[0], direction[2]);
     status->scratch2 = 0;
     geometry = body->geometry;
     status->scratch1AsFloat = angle;
     rotate = RgGeomRobotGetRotate(&geometry->geom);
-    ((float *) &status->motionInfo)[0] = sinf(rotate) * 50.0f;
+    ((float *)&status->motionInfo)[0] = sinf(rotate) * 50.0f;
     status->scratch4 = 0;
-    ((float *) &status->motionInfo)[2] = cosf(rotate) * 50.0f;
+    ((float *)&status->motionInfo)[2] = cosf(rotate) * 50.0f;
     type = spec->type;
     switch (type) {
-    case RG_DASH_MODE_NEO2:
-        status->dashVRMode = 1;
-        break;
+    case RG_DASH_MODE_NEO2: status->dashVRMode = 1; break;
     case RG_DASH_MODE_NEO:
-    case RG_DASH_MODE_NEO3:
-        status->dashVRMode = 0;
-        break;
-    default:
-        RgError(robotCannotTransitVrDashModeFormat, robotSourcePath, 0x971, type);
-        break;
+    case RG_DASH_MODE_NEO3: status->dashVRMode = 0; break;
+    default: RgError(robotCannotTransitVrDashModeFormat, robotSourcePath, 0x971, type); break;
     }
     RgRobotEffectStartJet(body->effect, spec->dashTime);
     RgRobotEffectStartDash(body->effect, spec->dashTime);
@@ -1823,8 +1674,7 @@ static int _InitDashVRStatus(RgRobotStatus *status, RgBody *body, RgVector direc
  * dash-escape is still allowed, gating whether command type 5 (dash) is
  * forwarded to _ExecDashCmd.
  */
-static int _DamageExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _DamageExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
 
     result = _AllowDamageCmdNotVRDashHit(status, body, command);
@@ -1836,8 +1686,7 @@ static int _DamageExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
     }
 }
 
-static int _DamagePassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _DamagePassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     (void)deltaTime;
     if (status->elapsedTime >= status->scratch0AsFloat) {
         _InitMovingStatus(status, body);
@@ -1855,16 +1704,13 @@ static int _DamagePassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
  * flag (lw $7) ahead of the float (lwc1 $f12 in the jal delay slot), which
  * GCC only schedules that way for this order.
  */
-static inline float _ClampStiffTime(float time, float min, float max)
-{
+static inline float _ClampStiffTime(float time, float min, float max) {
     return time < min ? min : (time > max ? max : time);
 }
 
 /* Enters the damage status; a positive stiffTime overrides the scaled damage stiff time. */
-static void _InitDamageStatus(RgRobotStatus *status, RgBody *body,
-                              RgCmd *command, float stiffScale, int dashEscape,
-                              float stiffTime)
-{
+static void _InitDamageStatus(RgRobotStatus *status, RgBody *body, RgCmd *command, float stiffScale, int dashEscape,
+                              float stiffTime) {
     RgRobotSpec *spec;
     float time;
 
@@ -1878,8 +1724,7 @@ static void _InitDamageStatus(RgRobotStatus *status, RgBody *body,
     body->weakHitWindow = 0.0f;
     status->execCmdMethod = _DamageExecCmd;
     status->passTimeMethod = _DamagePassTime;
-    status->scratch0AsFloat = _ClampStiffTime(stiffScale * spec->damageStiffTime,
-                                              0.1f, 10.0f);
+    status->scratch0AsFloat = _ClampStiffTime(stiffScale * spec->damageStiffTime, 0.1f, 10.0f);
     status->scratch1 = dashEscape;
     if (stiffTime > 0.0f) {
         status->scratch0AsFloat = stiffTime;
@@ -1893,15 +1738,12 @@ static void _InitDamageStatus(RgRobotStatus *status, RgBody *body,
  * side's spare weapon still needs removing (see _DropPassTime, which also
  * reads and clears it).
  */
-static int _ExecCmdInDrop(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecCmdInDrop(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int mask;
 
     mask = _AllowDamageCmd(status, body, command);
-    if (command->type == RG_CMD_DROP_WEAPON
-        && command->param != status->scratch0
-        && command->param == 2
-        && status->scratch2 != 0) {
+    if (command->type == RG_CMD_DROP_WEAPON && command->param != status->scratch0 && command->param == 2 &&
+        status->scratch2 != 0) {
         mask |= 0x200;
         _InitDropStatus(status, body, _GetDropMotion(2), 2);
     }
@@ -1914,15 +1756,13 @@ static int _ExecCmdInDrop(RgRobotStatus *status, RgBody *body, RgCmd *command)
  * body's spare weapon at that side to _BodyEquipWeapon and clears it. Returns
  * to the moving status 0.15 s after the flag clears.
  */
-static int _DropPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
-{
+static int _DropPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
     float elapsedTime;
     int side;
 
     (void)deltaTime;
     elapsedTime = status->elapsedTime;
-    if (RgMotionInfoGetActionInTime(status->dropMotionInfo, 0, elapsedTime) != 0
-        && status->scratch2 != 0) {
+    if (RgMotionInfoGetActionInTime(status->dropMotionInfo, 0, elapsedTime) != 0 && status->scratch2 != 0) {
         side = status->scratch0;
         _BodyEquipWeapon(body, side, body->spareWeapon[side]);
         body->spareWeapon[side] = 0;
@@ -1935,21 +1775,17 @@ static int _DropPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
 }
 
 /* Enters the drop status for the equip side eSide; returns 0 when no weapon there can be dropped. */
-static int _InitDropStatus(RgRobotStatus *status, RgBody *body, int motion,
-                           int eSide)
-{
+static int _InitDropStatus(RgRobotStatus *status, RgBody *body, int motion, int eSide) {
     RgMotionShotInfo *motionInfo;
 
-    motionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), motion,
-                                   body->charID);
+    motionInfo = RgMotionInfoDBGet(InstanceOfRgMotionInfoDB(), motion, body->charID);
     if (body->weapon[eSide] == 0) {
         return 0;
     }
     if (motionInfo == 0) {
         return 0;
     }
-    if ((RgWeaponGetControlFlag(body->weapon[eSide]) & RG_WEAPON_CONTROL_KIND_MASK)
-        == RG_WEAPON_CONTROL_KIND_UNARMED) {
+    if ((RgWeaponGetControlFlag(body->weapon[eSide]) & RG_WEAPON_CONTROL_KIND_MASK) == RG_WEAPON_CONTROL_KIND_UNARMED) {
         return 0;
     }
     if (RgWeaponIsAttachedShot(body->weapon[eSide]) != 0) {
@@ -1970,8 +1806,7 @@ static int _InitDropStatus(RgRobotStatus *status, RgBody *body, int motion,
  * level check refuses it. A command whose level is above the queued one's
  * clears the queue first.
  */
-static RgCmd *_EntryCmdQueue(void *cmdQueue, int cmdType)
-{
+static RgCmd *_EntryCmdQueue(void *cmdQueue, int cmdType) {
     RgCmdQueue *pQ = cmdQueue;
     int level;
     int diff;
@@ -1983,7 +1818,7 @@ static RgCmd *_EntryCmdQueue(void *cmdQueue, int cmdType)
     if (pQ->count >= RG_CMD_QUEUE_CAPACITY) {
         return 0;
     }
-    if ((unsigned int) cmdType >= RG_CMD_TYPE_NUM) {
+    if ((unsigned int)cmdType >= RG_CMD_TYPE_NUM) {
         return 0;
     }
     pQ->entryCount++;
@@ -2004,8 +1839,7 @@ static RgCmd *_EntryCmdQueue(void *cmdQueue, int cmdType)
     return command;
 }
 
-static void _InitCmdQueue(RgCmdQueue *cmdQueue)
-{
+static void _InitCmdQueue(RgCmdQueue *cmdQueue) {
     if (cmdQueue == 0) {
         assert_prog(robotAssertCmdQueueNotNil, robotSourcePath, 2673);
     }
@@ -2013,16 +1847,14 @@ static void _InitCmdQueue(RgCmdQueue *cmdQueue)
     cmdQueue->entryCount = 0;
 }
 
-static void _ClearCmdQueue(RgCmdQueue *cmdQueue)
-{
+static void _ClearCmdQueue(RgCmdQueue *cmdQueue) {
     if (cmdQueue == 0) {
         assert_prog(robotAssertCmdQueueNotNil, robotSourcePath, 2681);
     }
     cmdQueue->count = 0;
 }
 
-static RgCmdQueue *_CreateCmdQueue(void)
-{
+static RgCmdQueue *_CreateCmdQueue(void) {
     RgCmdQueue *cmdQueue;
 
     cmdQueue = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgCmdQueue), robotSourcePath, 2689);
@@ -2030,16 +1862,14 @@ static RgCmdQueue *_CreateCmdQueue(void)
     return cmdQueue;
 }
 
-static void _DisposeCmdQueue(RgCmdQueue *cmdQueue)
-{
+static void _DisposeCmdQueue(RgCmdQueue *cmdQueue) {
     if (cmdQueue == 0) {
         assert_prog(robotAssertCmdQueueNotNil, robotSourcePath, 2697);
     }
     RgHeapFree(InstanceOfRgHeap(), cmdQueue, robotSourcePath, 2698);
 }
 
-static void _BodyPlayMotion(RgBody *body, int motion)
-{
+static void _BodyPlayMotion(RgBody *body, int motion) {
     XrgActor *actor;
 
     actor = body->actor;
@@ -2053,8 +1883,7 @@ static void _BodyPlayMotion(RgBody *body, int motion)
     }
 }
 
-static void _BodyPlayMotionLoop(RgBody *body, int motion)
-{
+static void _BodyPlayMotionLoop(RgBody *body, int motion) {
     XrgActor *actor;
 
     actor = body->actor;
@@ -2069,9 +1898,7 @@ static void _BodyPlayMotionLoop(RgBody *body, int motion)
     }
 }
 
-static void _BodyAdvanceForAttack(RgBody *body, float attackPower,
-                                  float attackFactor)
-{
+static void _BodyAdvanceForAttack(RgBody *body, float attackPower, float attackFactor) {
     RgGeomPoint *geometry;
     RgRobotSpec *spec;
     RgVector direction;
@@ -2082,12 +1909,10 @@ static void _BodyAdvanceForAttack(RgBody *body, float attackPower,
     RgGeomRobotCalcLocal(&geometry->geom, localFrame);
     /* row 2 of the local frame: the body's forward (z) axis */
     XrgNegateVector(direction, &localFrame[8]);
-    RgRobSubAcceralate(geometry, direction,
-                       spec->enginePower * spec->dashPower * 0.3f * attackFactor);
+    RgRobSubAcceralate(geometry, direction, spec->enginePower * spec->dashPower * 0.3f * attackFactor);
 }
 
-static int _BodyGetTargetPos(RgBody *body, RgVector position)
-{
+static int _BodyGetTargetPos(RgBody *body, RgVector position) {
     if (body == 0) {
         assert_prog(robotAssertBodyNotNil, robotSourcePath, 2758);
     }
@@ -2098,8 +1923,7 @@ static int _BodyGetTargetPos(RgBody *body, RgVector position)
     return 0;
 }
 
-static void _BodySetSpec(RgBody *body, RgRobotSpec *spec)
-{
+static void _BodySetSpec(RgBody *body, RgRobotSpec *spec) {
     float life;
 
     if (body == 0) {
@@ -2116,8 +1940,7 @@ static void _BodySetSpec(RgBody *body, RgRobotSpec *spec)
 }
 
 /* Installs geometry as the body's geometry, frees the old one and applies the spec's weight and resistance. */
-static void _BodySetGeom(RgBody *body, RgGeomPoint *geometry)
-{
+static void _BodySetGeom(RgBody *body, RgGeomPoint *geometry) {
     RgGeomPoint *oldGeometry;
     RgRobotSpec *spec;
 
@@ -2141,8 +1964,7 @@ static void _BodySetGeom(RgBody *body, RgGeomPoint *geometry)
     RgGeomPointSetMaxXYSpd(body->geometry, _CalcMaxSpeed(body, spec->moveSpeedMax));
 }
 
-static void _BodySetEyeGeom(RgBody *body, RgGeomPoint *eyeGeometry)
-{
+static void _BodySetEyeGeom(RgBody *body, RgGeomPoint *eyeGeometry) {
     RgGeomPoint *oldEyeGeometry;
 
     if (body == 0) {
@@ -2155,8 +1977,7 @@ static void _BodySetEyeGeom(RgBody *body, RgGeomPoint *eyeGeometry)
     body->eyeGeometry = eyeGeometry;
 }
 
-static void _BodySetAdvanceGeom(RgBody *body, RgGeomPoint *advanceGeometry)
-{
+static void _BodySetAdvanceGeom(RgBody *body, RgGeomPoint *advanceGeometry) {
     RgGeomPoint *oldAdvanceGeometry;
 
     if (body == 0) {
@@ -2173,8 +1994,7 @@ static void _BodySetAdvanceGeom(RgBody *body, RgGeomPoint *advanceGeometry)
 }
 
 /* Sets the landing sound and passes it to every equipped and spare weapon. */
-static void _BodySetSound(RgBody *body, XrgSound *sound)
-{
+static void _BodySetSound(RgBody *body, XrgSound *sound) {
     unsigned int eSide;
     RgWeapon *weapon;
 
@@ -2195,8 +2015,7 @@ static void _BodySetSound(RgBody *body, XrgSound *sound)
 }
 
 /* Replaces the body's actor, records its character id and starts the standing loop. */
-static void _BodySetActor(RgBody *body, XrgActorEssence *actorSpec)
-{
+static void _BodySetActor(RgBody *body, XrgActorEssence *actorSpec) {
     XrgActor *oldActor;
     XrgActor *actor;
 
@@ -2217,8 +2036,7 @@ static void _BodySetActor(RgBody *body, XrgActorEssence *actorSpec)
     }
 }
 
-static void _BodySetTarget(RgBody *body, RgGeomPoint *target)
-{
+static void _BodySetTarget(RgBody *body, RgGeomPoint *target) {
     if (body == 0) {
         assert_prog(robotAssertBodyNotNil, robotSourcePath, 2890);
     }
@@ -2226,8 +2044,7 @@ static void _BodySetTarget(RgBody *body, RgGeomPoint *target)
 }
 
 /* Detaches the weapon in slot eType, removes its weight and hands it to a drop object. */
-static int _BodyDropWeapon(RgBody *body, unsigned int eType)
-{
+static int _BodyDropWeapon(RgBody *body, unsigned int eType) {
     RgWeapon *weapon;
     XrgActor *actor;
     XrgActor *weaponActor;
@@ -2266,8 +2083,7 @@ static int _BodyDropWeapon(RgBody *body, unsigned int eType)
  * weapon's actor to its mount joint and sets up the slot's shot thread.
  * Returns the drop result.
  */
-static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon)
-{
+static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon) {
     RgWeaponEssence *ess;
     RgEquip *equip;
     int mountPos;
@@ -2282,7 +2098,7 @@ static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon)
     if (body == 0) {
         assert_prog(robotAssertBodyNotNil, robotSourcePath, 0xBA9);
     }
-    if ((unsigned int) side >= RG_EQUIP_TYPE_NUM) {
+    if ((unsigned int)side >= RG_EQUIP_TYPE_NUM) {
         assert_prog(robotAssertEquipTypeInRange, robotSourcePath, 0xBAA);
     }
     result = _BodyDropWeapon(body, side);
@@ -2299,8 +2115,7 @@ static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon)
     }
     body->weapon[side] = weapon;
     geomWeight = RgGeomPointGetWeight(body->geometry);
-    RgGeomPointSetWeight(body->geometry,
-                         geomWeight + RgWeaponGetWeight(weapon));
+    RgGeomPointSetWeight(body->geometry, geomWeight + RgWeaponGetWeight(weapon));
     /* Attach the weapon actor to its mount joint, then run the lock-on checks for its slot. */
     if (RgWeaponGetActor(weapon) != 0 && body->actor != 0) {
         lockonActor = 0;
@@ -2338,8 +2153,8 @@ static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon)
             } else if (jointID == 5) {
                 otherWeapon = body->weapon[RG_EQUIP_TYPE_RIGHT];
             }
-            if (otherWeapon != 0 && RgWeaponIsActiveLockOnSys(otherWeapon)
-                && (RgWeaponGetControlFlag(otherWeapon) & RG_WEAPON_CONTROL_LOCKON)) {
+            if (otherWeapon != 0 && RgWeaponIsActiveLockOnSys(otherWeapon) &&
+                (RgWeaponGetControlFlag(otherWeapon) & RG_WEAPON_CONTROL_LOCKON)) {
                 XrgLog(robotCheckPakaPakaLog, robotSourcePath, 0xC0E);
                 XrgActorCheckPakaPaka(weaponActor);
                 XrgLog(robotCheckPakaPakaEndLog, robotSourcePath, 0xC10);
@@ -2349,8 +2164,7 @@ static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon)
         }
     }
 
-    if ((RgWeaponGetControlFlag(weapon) & RG_WEAPON_CONTROL_KIND_MASK)
-        == 0) {
+    if ((RgWeaponGetControlFlag(weapon) & RG_WEAPON_CONTROL_KIND_MASK) == 0) {
         RgShotThreadInit(body->shotThread[side], weapon, side, body->actor);
     } else {
         RgShotThreadInit(body->shotThread[side], 0, -1, 0);
@@ -2362,7 +2176,7 @@ static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon)
             RgShotThreadMotOff(shotThread);
         }
     }
-    if ((unsigned int) (mountPos - 6) < 2) {
+    if ((unsigned int)(mountPos - 6) < 2) {
         RgWeaponDisposeLockon(weapon);
         shotThread = body->shotThread[side];
         if (shotThread != 0) {
@@ -2373,12 +2187,11 @@ static int _BodyEquipWeapon(RgBody *body, int side, RgWeapon *weapon)
     return result;
 }
 
-static void _BodySetSpareWeapon(RgBody *body, int eSide, RgWeapon *weapon)
-{
+static void _BodySetSpareWeapon(RgBody *body, int eSide, RgWeapon *weapon) {
     if (body == 0) {
         assert_prog(robotAssertBodyNotNil, robotSourcePath, 0xC3B);
     }
-    if ((unsigned int) eSide >= RG_EQUIP_TYPE_NUM) {
+    if ((unsigned int)eSide >= RG_EQUIP_TYPE_NUM) {
         assert_prog(robotAssertEquipTypeInRange, robotSourcePath, 0xC3C);
     }
     if (body->spareWeapon[eSide] != 0 && body->spareWeapon[eSide] != weapon) {
@@ -2387,8 +2200,7 @@ static void _BodySetSpareWeapon(RgBody *body, int eSide, RgWeapon *weapon)
     body->spareWeapon[eSide] = weapon;
 }
 
-static void _BodySetAutoHomingEnv(RgBody *body, int autoHomingEnv)
-{
+static void _BodySetAutoHomingEnv(RgBody *body, int autoHomingEnv) {
     if (body == 0) {
         assert_prog(robotAssertBodyNotNil, robotSourcePath, 3142);
     }
@@ -2396,9 +2208,7 @@ static void _BodySetAutoHomingEnv(RgBody *body, int autoHomingEnv)
 }
 
 /* Records the command type in cmdMask and passes the command to the status's execution method. */
-static int _BodyExecCmd(RgRobotStatus *robotStatus, RgBody *body,
-                        RgCmd *command)
-{
+static int _BodyExecCmd(RgRobotStatus *robotStatus, RgBody *body, RgCmd *command) {
     if (body == 0) {
         assert_prog(robotAssertBodyNotNil, robotSourcePath, 3152);
     }
@@ -2410,8 +2220,7 @@ static int _BodyExecCmd(RgRobotStatus *robotStatus, RgBody *body,
 }
 
 /* Lowers the max turn rate as the body nears its top speed, unless it is turning freely this frame. */
-static void _BodyGeomPassTime(RgBody *body, float deltaTime)
-{
+static void _BodyGeomPassTime(RgBody *body, float deltaTime) {
     RgGeomPoint *geometry;
     RgRobotSpec *spec;
     float speed;
@@ -2436,8 +2245,7 @@ static void _BodyGeomPassTime(RgBody *body, float deltaTime)
 }
 
 /* Advances the eye geometry, moves it to the body and the target, and returns its event flag. */
-static int _EyeGeomPassTime(RgBody *body, float deltaTime)
-{
+static int _EyeGeomPassTime(RgBody *body, float deltaTime) {
     RgGeomPoint *eyeGeom;
     int eventFlag;
     RgVector position;
@@ -2455,8 +2263,7 @@ static int _EyeGeomPassTime(RgBody *body, float deltaTime)
 }
 
 /* Advances the advance geometry, placing it ahead of the body by half its velocity. */
-static void _AdvanceGeomPassTime(RgBody *body, float deltaTime)
-{
+static void _AdvanceGeomPassTime(RgBody *body, float deltaTime) {
     RgGeomPoint *advanceGeom;
     RgGeomPoint *geometry;
     RgVector position;
@@ -2474,8 +2281,7 @@ static void _AdvanceGeomPassTime(RgBody *body, float deltaTime)
 }
 
 /* Steers toward the target for each enabled auto-homing entry; a set no-auto-homing flag only clears itself. */
-static void _BodyAutoHomingPassTime(RgBody *body, float deltaTime)
-{
+static void _BodyAutoHomingPassTime(RgBody *body, float deltaTime) {
     RgRobotSpec *spec;
     RgGeomPoint *geometry;
     unsigned int i;
@@ -2496,8 +2302,7 @@ static void _BodyAutoHomingPassTime(RgBody *body, float deltaTime)
         homingFlags = spec->m_aAutoHoming[i].flags;
         if (0.0f < spec->m_aAutoHoming[i].value) {
             if (homingFlags != 0 && (body->autoHomingEnv & homingFlags) == homingFlags) {
-                RgRobSubHoming(geometry, body->target, spec->m_aAutoHoming[i].value,
-                               deltaTime);
+                RgRobSubHoming(geometry, body->target, spec->m_aAutoHoming[i].value, deltaTime);
                 body->flags |= RG_BODY_FLAG_FREE_TURN;
             }
         }
@@ -2505,9 +2310,7 @@ static void _BodyAutoHomingPassTime(RgBody *body, float deltaTime)
 }
 
 /* Advances the body one frame, runs its status and sub-systems, and returns the status flags. */
-static int _BodyPassTime(RgRobotStatus *robotStatus, RgBody *body,
-                         float deltaTime)
-{
+static int _BodyPassTime(RgRobotStatus *robotStatus, RgBody *body, float deltaTime) {
     unsigned int i;
     float frameTime = deltaTime;
     float passTime;
@@ -2563,8 +2366,7 @@ static int _BodyPassTime(RgRobotStatus *robotStatus, RgBody *body,
     return flags;
 }
 
-static void _BodyDisp(RgRobotStatus *robotStatus, RgBody *body)
-{
+static void _BodyDisp(RgRobotStatus *robotStatus, RgBody *body) {
     RgMatrix localFrame;
     unsigned int eSide;
 
@@ -2586,8 +2388,7 @@ static void _BodyDisp(RgRobotStatus *robotStatus, RgBody *body)
 }
 
 /* Sets the body to its default state and creates its geometries, shot threads and effect. */
-static void _InitBody(RgBody *body)
-{
+static void _InitBody(RgBody *body) {
     unsigned int eType;
 
     InitRgRobotSpec(&s_inDefSpec_0);
@@ -2610,7 +2411,7 @@ static void _InitBody(RgBody *body)
     body->shieldActive = 0;
     body->target = 0;
     body->actor = 0;
-    body->geometry = (RgGeomPoint *) CreateRgGeomRobot();
+    body->geometry = (RgGeomPoint *)CreateRgGeomRobot();
     body->eyeGeometry = &CreateRgGeomBall(1.0f, 1.0f)->point;
     body->advanceGeometry = &CreateRgGeomBall(0.3f, 0.3f)->point;
     RgGeomPointSetMaxXYSpd(body->geometry, _CalcMaxSpeed(body, body->spec->moveSpeedMax));
@@ -2635,8 +2436,7 @@ static void _InitBody(RgBody *body)
 }
 
 /* Frees the body's geometries, weapons, shot threads, effect, actor and landing sound. */
-static void _DestructBody(RgBody *body)
-{
+static void _DestructBody(RgBody *body) {
     unsigned int i;
 
     if (body == 0) {
@@ -2668,8 +2468,7 @@ static void _DestructBody(RgBody *body)
     }
 }
 
-static RgBody *_CreateBody(void)
-{
+static RgBody *_CreateBody(void) {
     RgBody *body;
 
     body = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgBody), robotSourcePath, 3482);
@@ -2677,8 +2476,7 @@ static RgBody *_CreateBody(void)
     return body;
 }
 
-static void _DisposeBody(RgBody *body)
-{
+static void _DisposeBody(RgBody *body) {
     if (body == 0) {
         assert_prog(robotAssertBodyNotNil, robotSourcePath, 3490);
     }
@@ -2689,8 +2487,7 @@ static void _DisposeBody(RgBody *body)
     RgHeapFree(InstanceOfRgHeap(), body, robotSourcePath, 3494);
 }
 
-static int _ExecAccelarateCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecAccelarateCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     RgRobotSpec *spec;
     RgGeomPoint *geometry;
 
@@ -2707,8 +2504,7 @@ static int _ExecAccelarateCmd(RgRobotStatus *status, RgBody *body, RgCmd *comman
  * float rotate delta for this command type (see RgCmd's own doc on that
  * reuse); only its sign is used.
  */
-static int _ExecRotateCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecRotateCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     float delta;
     int rotateSign;
 
@@ -2720,17 +2516,16 @@ static int _ExecRotateCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
     } else {
         rotateSign = 0;
     }
-    if ((float) rotateSign == 0.0f) {
+    if ((float)rotateSign == 0.0f) {
         return 0;
     }
-    RgGeomRobotAddRotForce(&body->geometry->geom, (float) rotateSign * body->spec->rotateForce);
+    RgGeomRobotAddRotForce(&body->geometry->geom, (float)rotateSign * body->spec->rotateForce);
     body->flags |= RG_BODY_FLAG_NO_AUTO_HOMING;
     XrgSoundRingMoving(body->landingSound, 0, 0.2f);
     return 2;
 }
 
-static int _IsBackWeaponReady(RgBody *body, unsigned int eType)
-{
+static int _IsBackWeaponReady(RgBody *body, unsigned int eType) {
     if (eType >= RG_EQUIP_TYPE_NUM) {
         assert_prog(robotAssertEquipTypeInRange, robotSourcePath, 0xDD7);
     }
@@ -2751,8 +2546,7 @@ static int _IsBackWeaponReady(RgBody *body, unsigned int eType)
  * drop when the weapon is out of shots, then a shot thread, or a shield for
  * shot type 3.
  */
-static int _ExecShotOrAttackCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecShotOrAttackCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     RgShotMotStartInfo startParam;
     RgMotionShotInfo *motionInfo;
     RgMotionAction *action;
@@ -2819,15 +2613,13 @@ static int _ExecShotOrAttackCmd(RgRobotStatus *status, RgBody *body, RgCmd *comm
     return 0x10;
 }
 
-static int _ExecTargettingCmd(RgRobotStatus *status, RgBody *body, RgCmd *command, int targettingMode)
-{
+static int _ExecTargettingCmd(RgRobotStatus *status, RgBody *body, RgCmd *command, int targettingMode) {
     (void)command;
     _InitTargettingStatus(status, body, targettingMode);
     return RG_CMD_RESULT_TARGETTING;
 }
 
-static int _ExecBreakCmd(RgRobotStatus *status, RgBody *body, void *command)
-{
+static int _ExecBreakCmd(RgRobotStatus *status, RgBody *body, void *command) {
     float brake_scale = 0.3f;
 
     (void)command;
@@ -2837,8 +2629,7 @@ static int _ExecBreakCmd(RgRobotStatus *status, RgBody *body, void *command)
 }
 
 /* Starts a dash for the spec's dash mode: mode 1 is dash VR, modes 0 and 2 to 4 the normal dash. */
-static int _ExecDashCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecDashCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
     unsigned int type;
 
@@ -2851,7 +2642,7 @@ static int _ExecDashCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
         if (type >= 5) {
             goto done;
         }
-normal:
+    normal:
         _InitDashStatus(status, body, command->vector);
         result = 4;
     } else {
@@ -2863,51 +2654,36 @@ done:
 }
 
 /* Starts dash VR for a continue command when the spec's dash mode is VR. */
-static int _ExecDashContinueCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecDashContinueCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     int result;
 
     result = 0;
     if (body->spec->type == RG_DASH_MODE_VR) {
         /* The original call passes two extra, ignored arguments. */
-        ((int (*)()) _InitDashVRStatus)(status, body, command->vector, 1, 0);
+        ((int (*)())_InitDashVRStatus)(status, body, command->vector, 1, 0);
         result = 4;
     }
     return result;
 }
 
-static int _GetDropMotion(int eSide)
-{
+static int _GetDropMotion(int eSide) {
     int motion;
 
     motion = RG_MOT_STAND;
     switch (eSide) {
-    case RG_EQUIP_TYPE_BACK:
-        break;
-    case RG_EQUIP_TYPE_LEFT:
-        motion = RG_MOT_DROP_LEFT;
-        break;
-    case RG_EQUIP_TYPE_RIGHT:
-        motion = RG_MOT_DROP_RIGHT;
-        break;
-    default:
-        RgError(robotUnknownDropWeaponEquipTypeFormat, robotSourcePath, 3752, eSide);
-        break;
+    case RG_EQUIP_TYPE_BACK: break;
+    case RG_EQUIP_TYPE_LEFT: motion = RG_MOT_DROP_LEFT; break;
+    case RG_EQUIP_TYPE_RIGHT: motion = RG_MOT_DROP_RIGHT; break;
+    default: RgError(robotUnknownDropWeaponEquipTypeFormat, robotSourcePath, 3752, eSide); break;
     }
     return motion;
 }
 
-static int _ExecDropWeaponCmd(RgRobotStatus *status, RgBody *body,
-                               RgCmd *command)
-{
-    return (_InitDropStatus(status, body, _GetDropMotion(command->param),
-                             command->param) == 0)
-               ? 0
-               : 0x200;
+static int _ExecDropWeaponCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
+    return (_InitDropStatus(status, body, _GetDropMotion(command->param), command->param) == 0) ? 0 : 0x200;
 }
 
-static int _ExecDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     float life;
 
     life = body->life - command->scratch0;
@@ -2915,18 +2691,15 @@ static int _ExecDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
     if (life < 0.0f) {
         body->life = 0.0f;
     }
-    _InitDamageStatus(status, body, command, command->scratch0,
-                      command->scratch1, 0.0f);
+    _InitDamageStatus(status, body, command, command->scratch0, command->scratch1, 0.0f);
     return 0x80;
 }
 
 /* Plays the hit effect, pushes the body along the hit vector, applies damage and starts a damage status. */
-static int _ExecHitByBody(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecHitByBody(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     RgVector force;
 
-    CreateRgHitEffectPosDir(&command->scratch0, command->vector,
-                            robotHitEffectName, 0);
+    CreateRgHitEffectPosDir(&command->scratch0, command->vector, robotHitEffectName, 0);
     XrgNormalizeVector(force, command->vector);
     XrgScaleVector(force, force, command->scratch5);
     RgGeomPointAddForce(body->geometry, force);
@@ -2942,8 +2715,7 @@ static int _ExecHitByBody(RgRobotStatus *status, RgBody *body, RgCmd *command)
  * Applies weak damage. Hits accumulate inside a time window; once the total
  * reaches the threshold a damage status starts, otherwise a weak-hit motion is set.
  */
-static int _ExecWeakDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *command)
-{
+static int _ExecWeakDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     float windowSeed;
     float accum;
 
@@ -2958,7 +2730,7 @@ static int _ExecWeakDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *comman
     }
     accum = body->weakHitAccum + command->scratch0;
     body->weakHitAccum = accum;
-    if (*(float *) &command->scratch1 <= accum) {
+    if (*(float *)&command->scratch1 <= accum) {
         _InitDamageStatus(status, body, command, accum, 1, 0.0f);
         body->weakHitWindow = 0.0f;
         body->weakHitAccum = 0.0f;
@@ -2969,9 +2741,9 @@ static int _ExecWeakDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *comman
     return 0x80;
 }
 
-/* Updates the dull flags from the status flags and whether the target is in view, then stores the auto-homing environment. */
-static void _DullFlagsPassTime(RgStatus *pRobot, float deltaTime)
-{
+/* Updates the dull flags from the status flags and whether the target is in view, then stores the auto-homing
+ * environment. */
+static void _DullFlagsPassTime(RgStatus *pRobot, float deltaTime) {
     RgVector targetPos;
     unsigned int flags;
     unsigned int mask;
@@ -3002,8 +2774,7 @@ static void _DullFlagsPassTime(RgStatus *pRobot, float deltaTime)
         flags |= 2;
     }
     if (_BodyGetTargetPos(pRobot->body, targetPos) != 0) {
-        if (pRobot->drawView != 0
-            && RgDrawViewIsPointInView(pRobot->drawView, targetPos, 0.0f)) {
+        if (pRobot->drawView != 0 && RgDrawViewIsPointInView(pRobot->drawView, targetPos, 0.0f)) {
             flags |= 8;
         }
     }
@@ -3011,8 +2782,7 @@ static void _DullFlagsPassTime(RgStatus *pRobot, float deltaTime)
 }
 
 /* Runs the queued commands unless the robot is dead, then advances the body and the dull flags. */
-static void _PassTimeRobot(RgStatus *pRobot, float deltaTime)
-{
+static void _PassTimeRobot(RgStatus *pRobot, float deltaTime) {
     RgBody *body;
     RgCmdQueue *cmdQueue;
     unsigned int savedCmdMask;
@@ -3026,26 +2796,22 @@ static void _PassTimeRobot(RgStatus *pRobot, float deltaTime)
         body->cmdMask = 0;
         body->prevCmdMask = savedCmdMask;
         for (i = 0; i < cmdQueue->count; i++) {
-            pRobot->acceptedCommandMask |=
-                _BodyExecCmd(pRobot->robotStatus, body, &cmdQueue->cmd[i]);
+            pRobot->acceptedCommandMask |= _BodyExecCmd(pRobot->robotStatus, body, &cmdQueue->cmd[i]);
         }
     }
     _ClearCmdQueue(cmdQueue);
-    pRobot->statusFlags =
-        _BodyPassTime(pRobot->robotStatus, body, deltaTime);
+    pRobot->statusFlags = _BodyPassTime(pRobot->robotStatus, body, deltaTime);
     _DullFlagsPassTime(pRobot, deltaTime);
 }
 
-static void _DispRobot(RgStatus *pRobot)
-{
+static void _DispRobot(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 3976);
     }
     _BodyDisp(pRobot->robotStatus, pRobot->body);
 }
 
-static void _DestructRobot(RgStatus *pRobot)
-{
+static void _DestructRobot(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 3985);
     }
@@ -3058,8 +2824,7 @@ static void _DestructRobot(RgStatus *pRobot)
 }
 
 /* Creates the body, status and command queue of a new robot and resets its dull flags. */
-static void _InitRobot(RgStatus *pRobot)
-{
+static void _InitRobot(RgStatus *pRobot) {
     RgRobotStatus *status;
     RgDullFlag *dullFlag0 = &pRobot->dullFlag0;
     RgDullFlag *dullFlag1 = &pRobot->dullFlag1;
@@ -3086,18 +2851,15 @@ static void _InitRobot(RgStatus *pRobot)
     pRobot->passTimeTimer = 0.0f;
 }
 
-RgStatus *CreateRgRobot(void)
-{
+RgStatus *CreateRgRobot(void) {
     RgStatus *pRobot;
 
-    pRobot = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgStatus), robotSourcePath,
-                          4041);
+    pRobot = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgStatus), robotSourcePath, 4041);
     _InitRobot(pRobot);
     return pRobot;
 }
 
-void DisposeRgRobot(RgStatus *pRobot)
-{
+void DisposeRgRobot(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4049);
     }
@@ -3110,8 +2872,7 @@ void DisposeRgRobot(RgStatus *pRobot)
  * for five seconds afterwards it plays hit effects and sounds, then moves to
  * phase 2.
  */
-void RgRobotPassTime(RgStatus *pRobot, float deltaTime)
-{
+void RgRobotPassTime(RgStatus *pRobot, float deltaTime) {
     RgVector position;
     RgRobotStatus *status;
 
@@ -3135,135 +2896,119 @@ void RgRobotPassTime(RgStatus *pRobot, float deltaTime)
         if (pRobot->passTimeTimer < 0.0f) {
             pRobot->passTimePhase = 2;
         } else {
-            if (((int) (pRobot->passTimeTimer * 15.0f) & 1) == 0) {
-                __RgGeomPointGetPos(pRobot->body->geometry, position,
-                                    robotSourcePath, 0xFF7);
+            if (((int)(pRobot->passTimeTimer * 15.0f) & 1) == 0) {
+                __RgGeomPointGetPos(pRobot->body->geometry, position, robotSourcePath, 0xFF7);
                 position[0] = position[0] + XrgRand(-1.7f, 1.7f);
                 position[1] = position[1] + XrgRand(-1.0f, 3.5f);
                 position[2] = position[2] + XrgRand(-1.7f, 1.7f);
                 CreateRgHitEffectPos(position, robotHitEffectName, robotHitEffectName);
             }
-            if (((int) (pRobot->passTimeTimer * 20.0f) & 1) == 0) {
+            if (((int)(pRobot->passTimeTimer * 20.0f) & 1) == 0) {
                 XrgSoundRing(pRobot->body->landingSound, 21);
             }
         }
     }
 }
 
-void RgRobotDisp(RgStatus *pRobot)
-{
+void RgRobotDisp(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4109);
     }
     _DispRobot(pRobot);
 }
 
-void RgRobotSetSpec(RgStatus *pRobot, RgRobotSpec *spec)
-{
+void RgRobotSetSpec(RgStatus *pRobot, RgRobotSpec *spec) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4124);
     }
     _BodySetSpec(pRobot->body, spec);
 }
 
-void RgRobotSetGeom(RgStatus *pRobot, RgGeomPoint *geometry)
-{
+void RgRobotSetGeom(RgStatus *pRobot, RgGeomPoint *geometry) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4133);
     }
     _BodySetGeom(pRobot->body, geometry);
 }
 
-void RgRobotSetEyeGeom(RgStatus *pRobot, RgGeomPoint *eyeGeometry)
-{
+void RgRobotSetEyeGeom(RgStatus *pRobot, RgGeomPoint *eyeGeometry) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4142);
     }
     _BodySetEyeGeom(pRobot->body, eyeGeometry);
 }
 
-void RgRobotSetAdvanceGeom(RgStatus *pRobot, RgGeomPoint *advanceGeometry)
-{
+void RgRobotSetAdvanceGeom(RgStatus *pRobot, RgGeomPoint *advanceGeometry) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4152);
     }
     _BodySetAdvanceGeom(pRobot->body, advanceGeometry);
 }
 
-void RgRobotSetSoundDriver(RgStatus *pRobot, XrgSound *sound)
-{
+void RgRobotSetSoundDriver(RgStatus *pRobot, XrgSound *sound) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4161);
     }
     _BodySetSound(pRobot->body, sound);
 }
 
-void RgRobotSetActor(RgStatus *pRobot, XrgActorEssence *actor)
-{
+void RgRobotSetActor(RgStatus *pRobot, XrgActorEssence *actor) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4169);
     }
     _BodySetActor(pRobot->body, actor);
 }
 
-void RgRobotSetTarget(RgStatus *pRobot, RgGeomPoint *target)
-{
+void RgRobotSetTarget(RgStatus *pRobot, RgGeomPoint *target) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4177);
     }
     _BodySetTarget(pRobot->body, target);
 }
 
-void RgRobotSetRgDrawView(RgStatus *pRobot, RgDrawView *view)
-{
+void RgRobotSetRgDrawView(RgStatus *pRobot, RgDrawView *view) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4187);
     }
     pRobot->drawView = view;
 }
 
-void RgRobotSetMotSmooth(RgStatus *pRobot, int motSmooth)
-{
+void RgRobotSetMotSmooth(RgStatus *pRobot, int motSmooth) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4195);
     }
     pRobot->body->motSmooth = motSmooth;
 }
 
-void RgRobotSetConfuse(RgStatus *pRobot, float confuse)
-{
+void RgRobotSetConfuse(RgStatus *pRobot, float confuse) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4203);
     }
     pRobot->body->confuse = confuse;
 }
 
-void RgRobotSetWeapon(RgStatus *pRobot, int eSide, RgWeapon *weapon)
-{
+void RgRobotSetWeapon(RgStatus *pRobot, int eSide, RgWeapon *weapon) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4217);
     }
     _BodyEquipWeapon(pRobot->body, eSide, weapon);
 }
 
-void RgRobotSetSpareWeapon(RgStatus *pRobot, int eSide, RgWeapon *weapon)
-{
+void RgRobotSetSpareWeapon(RgStatus *pRobot, int eSide, RgWeapon *weapon) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4227);
     }
     _BodySetSpareWeapon(pRobot->body, eSide, weapon);
 }
 
-RgGeomPoint *RgRobotGetGeom(RgStatus *pRobot)
-{
+RgGeomPoint *RgRobotGetGeom(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4239);
     }
     return pRobot->body->geometry;
 }
 
-RgWeapon *RgRobotGetWeapon(RgStatus *pRobot, unsigned int eSide)
-{
+RgWeapon *RgRobotGetWeapon(RgStatus *pRobot, unsigned int eSide) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4247);
     }
@@ -3273,48 +3018,42 @@ RgWeapon *RgRobotGetWeapon(RgStatus *pRobot, unsigned int eSide)
     return pRobot->body->weapon[eSide];
 }
 
-RgGeomPoint *RgRobotGetTarget(RgStatus *pRobot)
-{
+RgGeomPoint *RgRobotGetTarget(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4256);
     }
     return pRobot->body->target;
 }
 
-int RgRobotIsDead(RgStatus *pRobot)
-{
+int RgRobotIsDead(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4264);
     }
     return pRobot->body->life <= 0.0f;
 }
 
-float RgRobotGetLife(RgStatus *pRobot)
-{
+float RgRobotGetLife(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4272);
     }
     return pRobot->body->life;
 }
 
-float RgRobotGetLifeMax(RgStatus *pRobot)
-{
+float RgRobotGetLifeMax(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4278);
     }
     return pRobot->body->lifeMax;
 }
 
-XrgActor *RgRobotGetActor(RgStatus *pRobot)
-{
+XrgActor *RgRobotGetActor(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4286);
     }
     return pRobot->body->actor;
 }
 
-int RgRobotGetCharID(RgStatus *pRobot)
-{
+int RgRobotGetCharID(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4294);
     }
@@ -3322,8 +3061,7 @@ int RgRobotGetCharID(RgStatus *pRobot)
 }
 
 /* Returns 1 when a shield is up and the attack direction's dot product with the shield direction is not negative. */
-int RgRobotIsInvalidAttack(RgStatus *pRobot, RgVector direction)
-{
+int RgRobotIsInvalidAttack(RgStatus *pRobot, RgVector direction) {
     float *shield;
 
     if (pRobot == 0) {
@@ -3339,24 +3077,21 @@ int RgRobotIsInvalidAttack(RgStatus *pRobot, RgVector direction)
     return 0;
 }
 
-float RgRobotGetDashTime(RgStatus *pRobot)
-{
+float RgRobotGetDashTime(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4321);
     }
     return pRobot->body->dashTime;
 }
 
-RgRobotSpec *RgRobotGetSpec(RgStatus *pRobot)
-{
+RgRobotSpec *RgRobotGetSpec(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4329);
     }
     return pRobot->body->spec;
 }
 
-int RgRobotIsConfused(RgStatus *pRobot)
-{
+int RgRobotIsConfused(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4337);
     }
@@ -3365,24 +3100,21 @@ int RgRobotIsConfused(RgStatus *pRobot)
     return 0;
 }
 
-int RgRobotIsAcceptedCommand(RgStatus *pRobot, int command)
-{
+int RgRobotIsAcceptedCommand(RgStatus *pRobot, int command) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4348);
     }
     return (pRobot->acceptedCommandMask & (1 << command)) != 0;
 }
 
-unsigned int RgRobotGetStatusFlags(RgStatus *pRobot)
-{
+unsigned int RgRobotGetStatusFlags(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4356);
     }
     return pRobot->statusFlags;
 }
 
-void RgRobotAccelarate(RgStatus *pRobot, RgVector velocity)
-{
+void RgRobotAccelarate(RgStatus *pRobot, RgVector velocity) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3394,8 +3126,7 @@ void RgRobotAccelarate(RgStatus *pRobot, RgVector velocity)
     }
 }
 
-void RgRobotAccelarateRotate(RgStatus *pRobot, float rotate)
-{
+void RgRobotAccelarateRotate(RgStatus *pRobot, float rotate) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3407,8 +3138,7 @@ void RgRobotAccelarateRotate(RgStatus *pRobot, float rotate)
     }
 }
 
-void RgRobotShot(RgStatus *pRobot, unsigned int eType)
-{
+void RgRobotShot(RgStatus *pRobot, unsigned int eType) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3423,8 +3153,7 @@ void RgRobotShot(RgStatus *pRobot, unsigned int eType)
     }
 }
 
-void RgRobotTargetting(RgStatus *pRobot)
-{
+void RgRobotTargetting(RgStatus *pRobot) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3432,20 +3161,18 @@ void RgRobotTargetting(RgStatus *pRobot)
     }
     command = _EntryCmdQueue(pRobot->cmdQueue, RG_CMD_TARGETTING);
     if (command != 0) {
-        command->param = (int) pRobot->body->target;
+        command->param = (int)pRobot->body->target;
     }
 }
 
-void RgRobotBreak(RgStatus *pRobot)
-{
+void RgRobotBreak(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4419);
     }
     _EntryCmdQueue(pRobot->cmdQueue, RG_CMD_BREAK);
 }
 
-void RgRobotDash(RgStatus *pRobot, RgVector direction)
-{
+void RgRobotDash(RgStatus *pRobot, RgVector direction) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3457,17 +3184,14 @@ void RgRobotDash(RgStatus *pRobot, RgVector direction)
     }
 }
 
-void RgRobotDashContinue(RgStatus *pRobot)
-{
+void RgRobotDashContinue(RgStatus *pRobot) {
     if (pRobot == 0) {
         assert_prog(robotAssertRobotNotNil, robotSourcePath, 4440);
     }
     _EntryCmdQueue(pRobot->cmdQueue, RG_CMD_DASH_CONTINUE);
 }
 
-void RgRobotGiveDamage(RgStatus *pRobot, RgVector direction, int damageType,
-                       float damage)
-{
+void RgRobotGiveDamage(RgStatus *pRobot, RgVector direction, int damageType, float damage) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3481,10 +3205,8 @@ void RgRobotGiveDamage(RgStatus *pRobot, RgVector direction, int damageType,
     }
 }
 
-void RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage,
-                           float threshold, float windowSeed,
-                           float weakHitMotion, float weakHitPower)
-{
+void RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage, float threshold, float windowSeed,
+                           float weakHitMotion, float weakHitPower) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3494,16 +3216,14 @@ void RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage,
     if (command != 0) {
         command->scratch0 = damage;
         XrgCopyVector(command->vector, direction);
-        *(float *) &command->scratch1 = threshold;
+        *(float *)&command->scratch1 = threshold;
         command->scratch2 = windowSeed;
         command->scratch3 = weakHitMotion;
         command->scratch4 = weakHitPower;
     }
 }
 
-void RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position,
-                      float damage, float scale)
-{
+void RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position, float damage, float scale) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3518,8 +3238,7 @@ void RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position,
     }
 }
 
-void RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType)
-{
+void RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3534,8 +3253,7 @@ void RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType)
     }
 }
 
-void RgRobotHitWeaponAttack(RgStatus *pRobot, int param)
-{
+void RgRobotHitWeaponAttack(RgStatus *pRobot, int param) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3547,8 +3265,7 @@ void RgRobotHitWeaponAttack(RgStatus *pRobot, int param)
     }
 }
 
-void RgRobotInvalidAttack(RgStatus *pRobot, RgVector direction, float scale)
-{
+void RgRobotInvalidAttack(RgStatus *pRobot, RgVector direction, float scale) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3562,8 +3279,7 @@ void RgRobotInvalidAttack(RgStatus *pRobot, RgVector direction, float scale)
 }
 
 /* Queues a hit-ground command; a nearly upward direction also marks the body grounded. */
-void RgRobotHitBG(RgStatus *pRobot, RgVector direction)
-{
+void RgRobotHitBG(RgStatus *pRobot, RgVector direction) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3579,8 +3295,7 @@ void RgRobotHitBG(RgStatus *pRobot, RgVector direction)
     _BodyOnGround(pRobot->body);
 }
 
-void RgRobotNearBG(RgStatus *pRobot, RgVector direction)
-{
+void RgRobotNearBG(RgStatus *pRobot, RgVector direction) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3608,25 +3323,23 @@ extern const char robotCommandNameHitBg[];
 extern const char robotCommandNameNearBg[];
 extern const char robotCommandNameHitByBody[];
 
-static const char *s_aszCommandName[15] = {
-    robotCommandNameAccelarate,
-    robotCommandNameAccelarateRotate,
-    robotCommandNameShot,
-    robotCommandNameTargetting,
-    robotCommandNameBreak,
-    robotCommandNameDash,
-    robotCommandNameDashContinue,
-    robotCommandNameDropWeapon,
-    robotCommandNameDamage,
-    robotCommandNameWeakDamage,
-    robotCommandNameHitWeaponAttack,
-    robotCommandNameInvalidAttack,
-    robotCommandNameHitBg,
-    robotCommandNameNearBg,
-    robotCommandNameHitByBody
-};
+static const char *s_aszCommandName[15] = {robotCommandNameAccelarate,
+                                           robotCommandNameAccelarateRotate,
+                                           robotCommandNameShot,
+                                           robotCommandNameTargetting,
+                                           robotCommandNameBreak,
+                                           robotCommandNameDash,
+                                           robotCommandNameDashContinue,
+                                           robotCommandNameDropWeapon,
+                                           robotCommandNameDamage,
+                                           robotCommandNameWeakDamage,
+                                           robotCommandNameHitWeaponAttack,
+                                           robotCommandNameInvalidAttack,
+                                           robotCommandNameHitBg,
+                                           robotCommandNameNearBg,
+                                           robotCommandNameHitByBody};
 
-static int s_anCmdLevel[15] = { 1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 2, 1, 1, 1, 2 };
+static int s_anCmdLevel[15] = {1, 1, 1, 1, 1, 1, 1, 2, 3, 3, 2, 1, 1, 1, 2};
 
 const char robotCommandNameHitByBody[8] = "H_BB";
 

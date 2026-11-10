@@ -26,7 +26,6 @@ extern double fptodp(float value);
 #define RG_MOTION_DEFAULT_START 0.1f
 #define RG_MOTION_DEFAULT_END 0.2f
 
-
 /* Text file name, keywords and assertion texts of the motion info loader, defined at the end of this file. */
 extern const char motionInfoDbFileName[];
 extern const char motionInfoDbActionToken[];
@@ -44,8 +43,7 @@ extern const char motionInfoDbCharToken[];
 static void _TableFree(RgMotionInfoDB *db);
 static void _InitDB(RgMotionInfoDB *db);
 static void _WrapperDestruct(void *db);
-RgMotionShotInfo *_TableGetMatchChar(RgMotionInfoDB *db, int motionNo,
-                                     int charId);
+RgMotionShotInfo *_TableGetMatchChar(RgMotionInfoDB *db, int motionNo, int charId);
 
 const char motionInfoDbAssertInfoNotNil[16] = "pInfo != NIL";
 
@@ -72,8 +70,7 @@ const char motionInfoDbDumpMotionFlagFormat[24] = "   mot flag = %x\n";
 const char motionInfoDbDumpActionEntryFormat[48] = "    [action %d (%f,%f) shift-mot %d wep %d]\n";
 
 /* Resets info to an entry for motionNo with no actions, no character and no next entry. */
-static void _InitRgMotionShotInfo(RgMotionShotInfo *info, int motionNo)
-{
+static void _InitRgMotionShotInfo(RgMotionShotInfo *info, int motionNo) {
     if (info == 0) {
         assert_prog(motionInfoDbAssertInfoNotNil, motionInfoDbSourcePath, 51);
     }
@@ -84,9 +81,7 @@ static void _InitRgMotionShotInfo(RgMotionShotInfo *info, int motionNo)
 }
 
 /* Appends an action to info and returns it, with no shift motion. */
-static RgMotionAction *_AddActionRgMotion(RgMotionShotInfo *info, int actionNo,
-                                          float startTime, float endTime)
-{
+static RgMotionAction *_AddActionRgMotion(RgMotionShotInfo *info, int actionNo, float startTime, float endTime) {
     RgMotionAction *action;
 
     if (!((unsigned int)info->actionCount < RG_MOTINFO_ACT_TABLE_SIZE)) {
@@ -100,14 +95,12 @@ static RgMotionAction *_AddActionRgMotion(RgMotionShotInfo *info, int actionNo,
     return action;
 }
 
-static void _TableInit(RgMotionInfoDB *db)
-{
+static void _TableInit(RgMotionInfoDB *db) {
     db->entryCount = 0;
 }
 
 /* Sorts the table by motion number with an exchange sort. */
-static void _TableSort(RgMotionInfoDB *db)
-{
+static void _TableSort(RgMotionInfoDB *db) {
     unsigned int count;
     unsigned int first;
     unsigned int second;
@@ -128,8 +121,7 @@ static void _TableSort(RgMotionInfoDB *db)
 }
 
 /* Binary search of the sorted table for motionNo; returns the first entry with that number, or 0. */
-RgMotionShotInfo *_TableGet(RgMotionInfoDB *db, int motionNo)
-{
+RgMotionShotInfo *_TableGet(RgMotionInfoDB *db, int motionNo) {
     unsigned int count;
     int low;
     int high;
@@ -159,10 +151,9 @@ RgMotionShotInfo *_TableGet(RgMotionInfoDB *db, int motionNo)
     return 0;
 }
 
-/* Returns the entry for motionNo and charId, falling back to the default (charId -1) entry, then to the first entry for motionNo. */
-RgMotionShotInfo *_TableGetMatchChar(RgMotionInfoDB *db, int motionNo,
-                                     int charId)
-{
+/* Returns the entry for motionNo and charId, falling back to the default (charId -1) entry, then to the first entry for
+ * motionNo. */
+RgMotionShotInfo *_TableGetMatchChar(RgMotionInfoDB *db, int motionNo, int charId) {
     RgMotionShotInfo *info;
     RgMotionShotInfo *defaultInfo;
 
@@ -180,8 +171,7 @@ RgMotionShotInfo *_TableGetMatchChar(RgMotionInfoDB *db, int motionNo,
 }
 
 /* Appends entry to the table; asserts when the table is full. */
-static void _TableEntry(RgMotionInfoDB *db, RgMotionShotInfo *entry)
-{
+static void _TableEntry(RgMotionInfoDB *db, RgMotionShotInfo *entry) {
     if ((unsigned int)db->entryCount >= RG_MOTINFO_ENTRY_MAX) {
         assert_prog(motionInfoDbAssertTableSizeBelowEntryMax, motionInfoDbSourcePath, 176);
     }
@@ -189,13 +179,12 @@ static void _TableEntry(RgMotionInfoDB *db, RgMotionShotInfo *entry)
 }
 
 /* Frees every entry of the table, including the entries chained behind each one. */
-static void _TableFree(RgMotionInfoDB *db)
-{
+static void _TableFree(RgMotionInfoDB *db) {
     u32 i;
     RgMotionShotInfo *info;
     RgMotionShotInfo *next;
 
-    for (i = 0; i < (u32) db->entryCount; i++) {
+    for (i = 0; i < (u32)db->entryCount; i++) {
         info = db->table[i];
         while (info != 0) {
             next = info->next;
@@ -216,13 +205,11 @@ static void _InitDB(RgMotionInfoDB *db) {
     }
     _TableInit(db);
     _InitRgMotionShotInfo(info, -1);
-    _AddActionRgMotion(info, RG_MOTION_ACTION_ACTION, RG_MOTION_DEFAULT_START,
-                        RG_MOTION_DEFAULT_END);
+    _AddActionRgMotion(info, RG_MOTION_ACTION_ACTION, RG_MOTION_DEFAULT_START, RG_MOTION_DEFAULT_END);
 }
 
 /* Frees the table entries of db. */
-static void _DestructDB(RgMotionInfoDB *db)
-{
+static void _DestructDB(RgMotionInfoDB *db) {
     if (db == 0) {
         assert_prog(motionInfoDbAssertDbNotNil, motionInfoDbSourcePath, 211);
     }
@@ -236,8 +223,7 @@ static void _WrapperDestruct(void *db) {
 }
 
 /* Returns the motion info database singleton, creating and registering it on first use. */
-RgMotionInfoDB *InstanceOfRgMotionInfoDB(void)
-{
+RgMotionInfoDB *InstanceOfRgMotionInfoDB(void) {
     RgMotionInfoDB *db;
 
     db = RgSingletonIDGet(RG_SINGLETON_MOTION_INFO_DB);
@@ -250,8 +236,7 @@ RgMotionInfoDB *InstanceOfRgMotionInfoDB(void)
 }
 
 /* Reads the motion info text file into db. A second entry for an existing motion number is chained behind the first. */
-void RgMotionInfoDBLoad(RgMotionInfoDB *db)
-{
+void RgMotionInfoDBLoad(RgMotionInfoDB *db) {
     RgReadText *reader;
     RgMotionShotInfo *info;
     RgMotionShotInfo *existing;
@@ -299,8 +284,7 @@ void RgMotionInfoDBLoad(RgMotionInfoDB *db)
                     }
                     _AddActionRgMotion(info, RG_MOTION_ACTION_ACTION, frameStart, frameEnd);
                 } else if (strcasecmp(szToken, motionInfoDbNextToken) == 0) {
-                    action = _AddActionRgMotion(info, RG_MOTION_ACTION_NEXT, 0.0f,
-                                                RG_MOTION_ANY_TIME);
+                    action = _AddActionRgMotion(info, RG_MOTION_ACTION_NEXT, 0.0f, RG_MOTION_ANY_TIME);
                     if (action == 0) {
                         assert_prog(motionInfoDbAssertActNotNil, motionInfoDbSourcePath, 286);
                     }
@@ -309,8 +293,7 @@ void RgMotionInfoDBLoad(RgMotionInfoDB *db)
                     RgReadTextGetString(reader, szToken);
                     action->weaponMotionNo = RgActorMotIDGetFromName(szToken);
                 } else if (strcasecmp(szToken, motionInfoDbEventToken) == 0) {
-                    action = _AddActionRgMotion(info, RG_MOTION_ACTION_EVENT, 0.0f,
-                                                RG_MOTION_ANY_TIME);
+                    action = _AddActionRgMotion(info, RG_MOTION_ACTION_EVENT, 0.0f, RG_MOTION_ANY_TIME);
                     if (action == 0) {
                         assert_prog(motionInfoDbAssertActNotNil, motionInfoDbSourcePath, 296);
                     }
@@ -324,8 +307,7 @@ void RgMotionInfoDBLoad(RgMotionInfoDB *db)
 
                     startTime = RgReadTextGetFloat(reader);
                     endTime = RgReadTextGetFloat(reader);
-                    action = _AddActionRgMotion(info, RG_MOTION_ACTION_HIT_SHIFT,
-                                                startTime / RG_MOTION_FRAME_RATE,
+                    action = _AddActionRgMotion(info, RG_MOTION_ACTION_HIT_SHIFT, startTime / RG_MOTION_FRAME_RATE,
                                                 endTime / RG_MOTION_FRAME_RATE);
                     if (action == 0) {
                         assert_prog(motionInfoDbAssertActNotNil, motionInfoDbSourcePath, 311);
@@ -364,17 +346,14 @@ void RgMotionInfoDBLoad(RgMotionInfoDB *db)
 }
 
 /* Checks db; the motion info table is released by its singleton destructor. */
-void RgMotionInfoDBDispose(RgMotionInfoDB *db)
-{
+void RgMotionInfoDBDispose(RgMotionInfoDB *db) {
     if (db == 0) {
         assert_prog(motionInfoDbAssertDbNotNil, motionInfoDbSourcePath, 365);
     }
 }
 
 /* Returns the entry for motionNo and charId, or the default shot info when none matches. */
-RgMotionShotInfo *RgMotionInfoDBGet(RgMotionInfoDB *db, int motionNo,
-                                    int charId)
-{
+RgMotionShotInfo *RgMotionInfoDBGet(RgMotionInfoDB *db, int motionNo, int charId) {
     RgMotionShotInfo *info;
 
     if (db == 0) {
@@ -388,18 +367,16 @@ RgMotionShotInfo *RgMotionInfoDBGet(RgMotionInfoDB *db, int motionNo,
 }
 
 /* Returns 1 when no table entry matches motionNo and charId. */
-int RgMotionInfoDBIsDefaultData(RgMotionInfoDB *db, int motionNo, int charId)
-{
+int RgMotionInfoDBIsDefaultData(RgMotionInfoDB *db, int motionNo, int charId) {
     if (db == 0) {
         assert_prog(motionInfoDbAssertDbNotNil, motionInfoDbSourcePath, 388);
     }
     return _TableGetMatchChar(db, motionNo, charId) == 0;
 }
 
-/* Returns the first action of actionNo whose time range contains time, or 0. RG_MOTION_ANY_TIME matches any action of actionNo. */
-RgMotionAction *RgMotionInfoGetActionInTime(RgMotionShotInfo *info,
-                                             int actionNo, float time)
-{
+/* Returns the first action of actionNo whose time range contains time, or 0. RG_MOTION_ANY_TIME matches any action of
+ * actionNo. */
+RgMotionAction *RgMotionInfoGetActionInTime(RgMotionShotInfo *info, int actionNo, float time) {
     RgMotionAction *action;
     unsigned int i;
 
@@ -421,8 +398,7 @@ RgMotionAction *RgMotionInfoGetActionInTime(RgMotionShotInfo *info,
 }
 
 /* Returns 0 when an action of actionNo starts before time, 1 otherwise. */
-int RgMotionInfoIsBefore(RgMotionShotInfo *info, int actionNo, float time)
-{
+int RgMotionInfoIsBefore(RgMotionShotInfo *info, int actionNo, float time) {
     RgMotionAction *action;
     unsigned int i;
 
@@ -439,8 +415,7 @@ int RgMotionInfoIsBefore(RgMotionShotInfo *info, int actionNo, float time)
 }
 
 /* Returns 0 when an action of actionNo ends after time, 1 otherwise. */
-int RgMotionInfoIsAfter(RgMotionShotInfo *info, int actionNo, float time)
-{
+int RgMotionInfoIsAfter(RgMotionShotInfo *info, int actionNo, float time) {
     RgMotionAction *action;
     unsigned int i;
 
@@ -457,8 +432,7 @@ int RgMotionInfoIsAfter(RgMotionShotInfo *info, int actionNo, float time)
 }
 
 /* Writes the table, with its chained entries and their actions, to the log. */
-void RgMotionInfoDBDump(RgMotionInfoDB *db)
-{
+void RgMotionInfoDBDump(RgMotionInfoDB *db) {
     unsigned int tableIndex;
     unsigned int actionIndex;
     int actionNo;
@@ -473,8 +447,7 @@ void RgMotionInfoDBDump(RgMotionInfoDB *db)
         assert_prog(motionInfoDbAssertDbNotNil, motionInfoDbSourcePath, 459);
     }
     XrgLog(motionInfoDbDumpHeaderFormat, motionInfoDbSourcePath, 461, db->entryCount);
-    for (tableIndex = 0; tableIndex < (unsigned int) db->entryCount;
-         tableIndex++) {
+    for (tableIndex = 0; tableIndex < (unsigned int)db->entryCount; tableIndex++) {
         current = db->table[tableIndex];
         actionNo = current->motionNo;
         XrgLog(motionInfoDbDumpActionFormat, motionInfoDbSourcePath, 465, actionNo);
@@ -483,23 +456,18 @@ void RgMotionInfoDBDump(RgMotionInfoDB *db)
             XrgLog(motionInfoDbDumpCharFormat, motionInfoDbSourcePath, 469, info->charId);
             XrgLog(motionInfoDbDumpMotionIdFormat, motionInfoDbSourcePath, 470, info->motionNo);
             XrgLog(motionInfoDbDumpMotionFlagFormat, motionInfoDbSourcePath, 471, info->shotFlags);
-            for (actionIndex = 0;
-                 actionIndex < (unsigned int) info->actionCount;
-                 actionIndex++) {
+            for (actionIndex = 0; actionIndex < (unsigned int)info->actionCount; actionIndex++) {
                 actionNo = info->actions[actionIndex].actionNo;
                 startSeconds = fptodp(info->actions[actionIndex].startTime);
                 endSeconds = fptodp(info->actions[actionIndex].endTime);
                 shiftedMotionNo = info->actions[actionIndex].shiftMotionNo;
                 weaponMotionNo = info->actions[actionIndex].weaponMotionNo;
-                XrgLog(motionInfoDbDumpActionEntryFormat, motionInfoDbSourcePath, 473, actionNo,
-                       startSeconds, endSeconds, shiftedMotionNo,
-                       weaponMotionNo);
+                XrgLog(motionInfoDbDumpActionEntryFormat, motionInfoDbSourcePath, 473, actionNo, startSeconds,
+                       endSeconds, shiftedMotionNo, weaponMotionNo);
             }
         }
     }
 }
-
-
 
 const char motionInfoDbFileName[16] = "rg_motion.info";
 

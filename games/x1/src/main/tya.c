@@ -102,7 +102,9 @@ typedef struct {
     float depth_result;
 } TyaScratchpadDepthResult;
 
-typedef struct { int v; } TyaAlpha;
+typedef struct {
+    int v;
+} TyaAlpha;
 
 extern GsDispEnvBufferView DispEnv;
 extern TyaFramebufferState sRender;
@@ -121,8 +123,7 @@ int sceOpen(const char *path, int flags, ...);
 int sceClose(int fd);
 int sceWrite(int fd, const void *buffer, int size);
 
-int sceGsSetDefStoreImage(void *image, short sbp, short sbw, short spsm, short x, short y,
-                          short w, short h);
+int sceGsSetDefStoreImage(void *image, short sbp, short sbw, short spsm, short x, short y, short w, short h);
 
 int sceGsExecStoreImage(void *image, void *destination);
 void *memcpy(void *destination, const void *source, unsigned int size);
@@ -130,33 +131,31 @@ int printf(const char *format, ...);
 void *GameResourceGetFreeAddr(void);
 void ACT_filterGuno(Actor *unit);
 static u8 BmpHeader[0x36] = {
-    'B', 'M', 0x36, 0x80, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x00,
-    0x28, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0xC0, 0x01, 0x00, 0x00, 0x01, 0x00,
-    0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    'B',  'M',  0x36, 0x80, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00,
+    0x00, 0x02, 0x00, 0x00, 0xC0, 0x01, 0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80,
+    0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
 static u8 SiPicHeader[0x70] = {
-    0x53, 0x80, 0xF6, 0x34, 0x40, 0x27, 0xAE, 0x14,
-    '(', 'c', ')', 'm', 'o', 'n', 'o', 'l', 'i', 't', 'h', 's', 'o', 'f', 't', 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    'P', 'I', 'C', 'T', 0x02, 0x00, 0x01, 0xC0, 0x3F, 0x80, 0x00, 0x00,
-    0x00, 0x03, 0x00, 0x00, 0x01, 0x08, 0x02, 0xE0, 0x00, 0x08, 0x02, 0x10,
+    0x53, 0x80, 0xF6, 0x34, 0x40, 0x27, 0xAE, 0x14, '(',  'c',  ')',  'm',  'o',  'n',  'o',  'l',  'i',  't',  'h',
+    's',  'o',  'f',  't',  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 'P',  'I',  'C',  'T',  0x02, 0x00, 0x01,
+    0xC0, 0x3F, 0x80, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x01, 0x08, 0x02, 0xE0, 0x00, 0x08, 0x02, 0x10,
 };
 
 static char outpath[256];
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-static char * pnum;
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+static char *pnum;
 
-static char * pext;
+static char *pext;
 
 static TyaCaptureCallback cascade;
 
-static void * TmpBuffer;
+static void *TmpBuffer;
 
 /* The scene's active capture layer: compared against a per-array base
  * (0x200 for the actor array here, 0x300 for MapUnit below) plus the slot
@@ -171,8 +170,7 @@ static int alpha;
 static int transparency;
 
 /* Returns the framebuffer base page of the display buffer that DispEnv selects. */
-static int getfbp(void)
-{
+static int getfbp(void) {
     long long shifted_mode;
     int selector;
 
@@ -188,8 +186,7 @@ static int getfbp(void)
  * Writes the scratchpad frame buffer to a 24-bit BMP file at path, converting
  * each row through pixels. Returns 0 on success and 1 if the file cannot be opened.
  */
-int tyaBmpOutput(char *path, u8 *pixels)
-{
+int tyaBmpOutput(char *path, u8 *pixels) {
     int fd;
     int y;
     int x;
@@ -209,8 +206,8 @@ int tyaBmpOutput(char *path, u8 *pixels)
     image = 0x70000070;
     dst = pixels;
     for (y = 0; y < CAPTURE_HEIGHT; y++) {
-        sceGsSetDefStoreImage(SCRATCHPAD, fbp, TYA_BUFFER_WIDTH, TYA_PSM_CT24, 0, CAPTURE_HEIGHT - 1 - y,
-                              CAPTURE_WIDTH, 1);
+        sceGsSetDefStoreImage(SCRATCHPAD, fbp, TYA_BUFFER_WIDTH, TYA_PSM_CT24, 0, CAPTURE_HEIGHT - 1 - y, CAPTURE_WIDTH,
+                              1);
         sceGsExecStoreImage(SCRATCHPAD, (void *)(u32)image);
         src = (u8 *)(u32)image;
         for (x = 0; x < CAPTURE_WIDTH; x++) {
@@ -235,8 +232,7 @@ int tyaBmpOutput(char *path, u8 *pixels)
  * to the Z file at zpath when zpath is not empty. Returns 0 on success and 1
  * if path cannot be opened.
  */
-int tyaSiPicOutput(char *path, char *zpath, u8 *pixels)
-{
+int tyaSiPicOutput(char *path, char *zpath, u8 *pixels) {
     u8 zbuffer[2048];
     u32 color;
     u32 alphaRun;
@@ -284,8 +280,7 @@ int tyaSiPicOutput(char *path, char *zpath, u8 *pixels)
     for (y = 0; y < CAPTURE_HEIGHT; y++) {
         sceGsSetDefStoreImage(spr, fbp, TYA_BUFFER_WIDTH, TYA_PSM_CT32, 0, y, CAPTURE_WIDTH, 1);
         sceGsExecStoreImage(spr, (void *)(u32)image);
-        sceGsSetDefStoreImage(spr, sRender.depth_base_page << 5, TYA_BUFFER_WIDTH, TYA_PSM_Z32, 0, y,
-                              CAPTURE_WIDTH, 1);
+        sceGsSetDefStoreImage(spr, sRender.depth_base_page << 5, TYA_BUFFER_WIDTH, TYA_PSM_Z32, 0, y, CAPTURE_WIDTH, 1);
         end = (u32 *)(spr + SPR_DEPTH_OFFSET);
         sceGsExecStoreImage(spr, end);
         out = SPR_RLE;
@@ -295,50 +290,51 @@ int tyaSiPicOutput(char *path, char *zpath, u8 *pixels)
         count = 0;
         rowLimit = SPR_DEPTH;
         p = (u32 *)(u32)image;
-        if (p < rowLimit) do {
-            if (end - p >= 3 && (p[0] & RGB_MASK) == (p[1] & RGB_MASK)) {
-                if (count != 0) {
-                    *header = count - 1;
-                    count = 0;
-                }
-                color = p[0] & RGB_MASK;
-                length = 0;
-                while (p < end && (*p & RGB_MASK) == color) {
-                    p++;
-                    length++;
-                }
-                if (length > TYA_RLE_MAX_RUN) {
-                    out[0] = TYA_RLE_LONG_RUN_TAG;
-                    out[1] = length >> 8;
-                    out[2] = length;
+        if (p < rowLimit)
+            do {
+                if (end - p >= 3 && (p[0] & RGB_MASK) == (p[1] & RGB_MASK)) {
+                    if (count != 0) {
+                        *header = count - 1;
+                        count = 0;
+                    }
+                    color = p[0] & RGB_MASK;
+                    length = 0;
+                    while (p < end && (*p & RGB_MASK) == color) {
+                        p++;
+                        length++;
+                    }
+                    if (length > TYA_RLE_MAX_RUN) {
+                        out[0] = TYA_RLE_LONG_RUN_TAG;
+                        out[1] = length >> 8;
+                        out[2] = length;
+                        out += 3;
+                    } else {
+                        *out = length + (TYA_RLE_MAX_RUN - 1);
+                        out++;
+                    }
+                    colorBytes = (u8 *)&color;
+                    out[0] = colorBytes[0];
+                    out[1] = colorBytes[1];
+                    out[2] = colorBytes[2];
                     out += 3;
                 } else {
-                    *out = length + (TYA_RLE_MAX_RUN - 1);
-                    out++;
+                    if (count == TYA_RLE_MAX_RUN) {
+                        *header = TYA_RLE_MAX_RUN - 1;
+                        count = 0;
+                    }
+                    if (count == 0) {
+                        *out = 0;
+                        header = out;
+                        out++;
+                    }
+                    count++;
+                    out[0] = ((u8 *)p)[0];
+                    out[1] = ((u8 *)p)[1];
+                    out[2] = ((u8 *)p)[2];
+                    p++;
+                    out += 3;
                 }
-                colorBytes = (u8 *)&color;
-                out[0] = colorBytes[0];
-                out[1] = colorBytes[1];
-                out[2] = colorBytes[2];
-                out += 3;
-            } else {
-                if (count == TYA_RLE_MAX_RUN) {
-                    *header = TYA_RLE_MAX_RUN - 1;
-                    count = 0;
-                }
-                if (count == 0) {
-                    *out = 0;
-                    header = out;
-                    out++;
-                }
-                count++;
-                out[0] = ((u8 *)p)[0];
-                out[1] = ((u8 *)p)[1];
-                out[2] = ((u8 *)p)[2];
-                p++;
-                out += 3;
-            }
-        } while (p < end);
+            } while (p < end);
         if (count != 0) {
             *header = count - 1;
         }
@@ -348,17 +344,15 @@ int tyaSiPicOutput(char *path, char *zpath, u8 *pixels)
             u32 value;
 
             if (alpha != 0) {
-                if (((char *)pixel)[3] >= 0 &&
-                    (!(GameLoopState.flags & 0x2000000) || (*pixel & RGB_MASK) == 0) &&
+                if (((char *)pixel)[3] >= 0 && (!(GameLoopState.flags & 0x2000000) || (*pixel & RGB_MASK) == 0) &&
                     (*depth & RGB_MASK) == 0) {
                     value = (-1 - ((u8 *)pixel)[3] * 2) & 0xFF;
                 } else {
                     value = (255 - transparency * 2) & 0xFF;
                 }
             } else {
-                if (!(((char *)pixel)[3] >= 0 &&
-                    (!(GameLoopState.flags & 0x2000000) || (*pixel & RGB_MASK) == 0) &&
-                    (*depth & RGB_MASK) == 0)) {
+                if (!(((char *)pixel)[3] >= 0 && (!(GameLoopState.flags & 0x2000000) || (*pixel & RGB_MASK) == 0) &&
+                      (*depth & RGB_MASK) == 0)) {
                     value = 0;
                 } else {
                     value = (-1 - ((u8 *)pixel)[3] * 2) & 0xFF;
@@ -417,7 +411,8 @@ int tyaSiPicOutput(char *path, char *zpath, u8 *pixels)
         memcpy(dst, SPR_RLE, out - spr - SPR_RLE_OFFSET);
         dst = dst + (out - spr) - SPR_RLE_OFFSET;
 
-        /* Convert the depth row for the Z file, tracking the smallest and largest depth that is neither 0 nor RGB_MASK. */
+        /* Convert the depth row for the Z file, tracking the smallest and largest depth that is neither 0 nor RGB_MASK.
+         */
         if (zfd != 0) {
             zp = SPR_DEPTH;
             zout = zbuffer;
@@ -458,8 +453,7 @@ int tyaSiPicOutput(char *path, char *zpath, u8 *pixels)
  * layer 0, SiPic otherwise) and advances the frame number in the file name,
  * END removes it. Every command is passed on to the previous capture task.
  */
-static int tyaCaptureMain(int command)
-{
+static int tyaCaptureMain(int command) {
     static unsigned char flag;
     TyaCaptureCallback *savedCapture = &cascade;
     char buffer[256];
@@ -542,8 +536,7 @@ static int tyaCaptureMain(int command)
     case 2:
     case 3:
     case 4:
-    default:
-        break;
+    default: break;
     }
     if (*savedCapture != 0) {
         (*savedCapture)(command);
@@ -551,13 +544,10 @@ static int tyaCaptureMain(int command)
     return 0;
 }
 
-static void tyaCaptureNull(void)
-{
-}
+static void tyaCaptureNull(void) {}
 
 /* Draws the actors selected by the current layer, taking the capture alpha from each actor's draw environment. */
-static void tyaCaptureActor(void)
-{
+static void tyaCaptureActor(void) {
     int i;
     int *alpha_value;
     Actor *unit;
@@ -590,8 +580,7 @@ static void tyaCaptureActor(void)
 }
 
 /* Draws the shadows of the actor selected by the current layer. */
-static void tyaCaptureShadow(void)
-{
+static void tyaCaptureShadow(void) {
     int i;
     Actor *unit;
 
@@ -599,16 +588,14 @@ static void tyaCaptureShadow(void)
     i = 0;
     ACT_DrawShadowBegin();
     for (; i < ACTOR_COUNT; i++, unit++) {
-        if (unit->inUseId != 0 && !(unit->flags & 8) &&
-            layer == i + TYA_LAYER_ACTOR_BASE && (unit->flags & 0x20)) {
+        if (unit->inUseId != 0 && !(unit->flags & 8) && layer == i + TYA_LAYER_ACTOR_BASE && (unit->flags & 0x20)) {
             ACT_DrawShadow(unit);
         }
     }
     ACT_DrawShadowEnd();
 }
 
-static void tyaCaptureUnit(void)
-{
+static void tyaCaptureUnit(void) {
     int i;
     MapUnitRecord *unit;
 
@@ -623,8 +610,7 @@ static void tyaCaptureUnit(void)
  * Draws the map units whose parent_peer is the first active actor that matches
  * the current layer. With no such actor, the comparison is against (Actor *)-1.
  */
-static void tyaCaptureUnit2(void)
-{
+static void tyaCaptureUnit2(void) {
     int i;
     Actor *unit;
     Actor *selected;
@@ -649,8 +635,7 @@ static void tyaCaptureUnit2(void)
  * built under host0:/home/xeno/capture/ from name. Layer 0 writes BMP frames,
  * other layers write SiPic frames.
  */
-void tyaCaptureStart(const char *name, int mode)
-{
+void tyaCaptureStart(const char *name, int mode) {
     static char head[] = "host0:/home/xeno/capture/";
     char *dst;
     const char *src;
@@ -720,17 +705,13 @@ void tyaCaptureStart(const char *name, int mode)
         GameLoopState.flags &= ~0x4000000;
         xglFontSetFlags(xglFontGetFlags() | 1);
         return;
-    case 1:
-        GameLoopState.hook[0] = 0;
-        break;
+    case 1: GameLoopState.hook[0] = 0; break;
     case 2:
         GameLoopState.hook[1] = tyaCaptureActor;
         GameLoopState.hook[2] = tyaCaptureShadow;
         GameLoopState.hook[3] = tyaCaptureUnit2;
         break;
-    case 3:
-        GameLoopState.hook[3] = tyaCaptureUnit;
-        break;
+    case 3: GameLoopState.hook[3] = tyaCaptureUnit; break;
     case 4:
     case 5:
     case 6:
@@ -741,20 +722,14 @@ void tyaCaptureStart(const char *name, int mode)
     case 12:
     case 13:
     case 14:
-    case 15:
-        break;
-    case 8:
-        GameLoopState.flags &= ~0x4000000;
-        break;
-    case 0x10:
-        xglFontSetFlags(xglFontGetFlags() | 1);
-        break;
+    case 15: break;
+    case 8: GameLoopState.flags &= ~0x4000000; break;
+    case 0x10: xglFontSetFlags(xglFontGetFlags() | 1); break;
     }
 }
 
 /* Ends the capture task and restores the font and game-loop flags that tyaCaptureStart changed. */
-void tyaCaptureEnd(void)
-{
+void tyaCaptureEnd(void) {
     tyaCaptureMain(TYA_CAPTURE_END);
     xglFontSetFlags(xglFontGetFlags() | 3);
     GameLoopState.flags &= 0xFAFFFFFF;

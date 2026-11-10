@@ -7,18 +7,18 @@
 #include "main/xgl_cd.h"
 
 /* Table sizes. */
-#define SRS_BOSS_WAIT_ROWS 36        /* _srsChrEfTbl3 */
-#define SRS_WEAPON_ROWS 45           /* _weaponTbl */
-#define SRS_EFFECT2_INDEX_ROWS 117   /* _srsEffect2IndexTbl */
-#define SRS_EFFECT2_INDEX_FIRST 601  /* effect number of its first row */
-#define SRS_CHR_EF_ROWS 12           /* _srsChrEfTbl */
-#define SRS_CHR_EF2_ROWS 161         /* _srsChrEfTbl2 */
-#define SRS_COMBO_DATA_COUNT 195     /* _loadComboData */
-#define SRS_PATH_LENGTH 256          /* resolved file path and view path */
-#define SRS_NAME_LENGTH 128          /* "esd/NAME.esd" style file name buffers */
+#define SRS_BOSS_WAIT_ROWS 36       /* _srsChrEfTbl3 */
+#define SRS_WEAPON_ROWS 45          /* _weaponTbl */
+#define SRS_EFFECT2_INDEX_ROWS 117  /* _srsEffect2IndexTbl */
+#define SRS_EFFECT2_INDEX_FIRST 601 /* effect number of its first row */
+#define SRS_CHR_EF_ROWS 12          /* _srsChrEfTbl */
+#define SRS_CHR_EF2_ROWS 161        /* _srsChrEfTbl2 */
+#define SRS_COMBO_DATA_COUNT 195    /* _loadComboData */
+#define SRS_PATH_LENGTH 256         /* resolved file path and view path */
+#define SRS_NAME_LENGTH 128         /* "esd/NAME.esd" style file name buffers */
 
 /* The effect-name (.esd) table: one 16-byte name per effect number. */
-#define SRS_EFFECT_NO_COUNT 0xC00    /* effect numbers are below this */
+#define SRS_EFFECT_NO_COUNT 0xC00 /* effect numbers are below this */
 #define SRS_ESD_ENTRY_SIZE 0x10
 #define SRS_ESD_TABLE_SIZE 0xC800
 
@@ -26,7 +26,7 @@
 #define SRS_LOAD_MODE_CD 0
 #define SRS_LOAD_MODE_HOST 1
 #define SRS_LOAD_MODE_USB 2
-#define SRS_USB_PREFIX_LENGTH 5      /* "usb0:" */
+#define SRS_USB_PREFIX_LENGTH 5 /* "usb0:" */
 
 /* sceOpen flags and sceLseek origins used by the host loader. */
 #define SRS_OPEN_RDONLY 1
@@ -37,11 +37,11 @@
 #define SRS_CD_READ_COMPLETE 4
 
 /* Memory images (bytes). */
-#define SRS_COMMON_IMAGE_SIZE 0x25800   /* default.esp */
-#define SRS_CF_IMAGE_SIZE 0x3E000       /* cf_def.esp */
-#define SRS_WEAPON_IMAGE_SIZE 0x12800   /* one character's weapon effects */
-#define SRS_WEAPON_SLOT_STRIDE 0x6000   /* start of each weapon effect in that image */
-#define SRS_COMBO_IMAGE_SIZE 0x12000    /* one enemy combo */
+#define SRS_COMMON_IMAGE_SIZE 0x25800 /* default.esp */
+#define SRS_CF_IMAGE_SIZE 0x3E000     /* cf_def.esp */
+#define SRS_WEAPON_IMAGE_SIZE 0x12800 /* one character's weapon effects */
+#define SRS_WEAPON_SLOT_STRIDE 0x6000 /* start of each weapon effect in that image */
+#define SRS_COMBO_IMAGE_SIZE 0x12000  /* one enemy combo */
 
 /* svAddImageMapper "height" (the fourth argument) registered for each resource. */
 #define SRS_MAPPER_HEIGHT_IMAGE 3000
@@ -64,19 +64,19 @@
  * Effect number ranges (first number and count). Each range resolves to one
  * of the SrsResourceType categories in srsAnalyzeEftNo/srsGetEffectType.
  */
-#define SRS_EFFECT_COMMON_FIRST 2600       /* default.esp */
+#define SRS_EFFECT_COMMON_FIRST 2600 /* default.esp */
 #define SRS_EFFECT_COMMON_COUNT 62
-#define SRS_EFFECT_CF_COMMON_FIRST 600     /* cf_def.esp */
+#define SRS_EFFECT_CF_COMMON_FIRST 600 /* cf_def.esp */
 #define SRS_EFFECT_CF_COMMON_COUNT 400
-#define SRS_EFFECT_CF_FIRST 1000           /* loaded cf effects */
+#define SRS_EFFECT_CF_FIRST 1000 /* loaded cf effects */
 #define SRS_EFFECT_CF_COUNT 1000
-#define SRS_EFFECT_BATTLE_FIRST 2000       /* battle image */
+#define SRS_EFFECT_BATTLE_FIRST 2000 /* battle image */
 #define SRS_EFFECT_BATTLE_COUNT 219
-#define SRS_EFFECT_COMBO_FIRST 240         /* enemy combo data */
+#define SRS_EFFECT_COMBO_FIRST 240 /* enemy combo data */
 #define SRS_EFFECT_COMBO_COUNT 157
-#define SRS_EFFECT_BATTLE2_FIRST 2300      /* battle image */
+#define SRS_EFFECT_BATTLE2_FIRST 2300 /* battle image */
 #define SRS_EFFECT_BATTLE2_COUNT 182
-#define SRS_EFFECT_WEAPON_FIRST 2800       /* weapon effects of character 17 */
+#define SRS_EFFECT_WEAPON_FIRST 2800 /* weapon effects of character 17 */
 #define SRS_EFFECT_WEAPON_COUNT 200
 /* Weapon effects 2900..2998 share the data of effects 100 lower. */
 #define SRS_EFFECT_WEAPON_ALT_FIRST 2900
@@ -292,7 +292,9 @@ extern void *memcpy(void *destination, const void *source, unsigned int count);
 
 /* JP: #### ＣＦエフェクトメモリが足りません!!
  * EN: #### Not enough CF effect memory!! */
-static const char srsCfMemoryFullText[40] = "#### \243\303\243\306\245\250\245\325\245\247\245\257\245\310\245\341\245\342\245\352\244\254\302\255\244\352\244\336\244\273\244\363!!";
+static const char srsCfMemoryFullText[40] = "#### "
+                                            "\243\303\243\306\245\250\245\325\245\247\245\257\245\310\245\341\245\342"
+                                            "\245\352\244\254\302\255\244\352\244\336\244\273\244\363!!";
 
 static const char srsErrorCategoryFormat[32] = "-- err category(%d) eft(%d)";
 
@@ -310,7 +312,7 @@ static SrsChrEfTblEntry _srsChrEfTbl[SRS_CHR_EF_ROWS];
 
 static SrsChrEfTbl2Entry _srsChrEfTbl2[SRS_CHR_EF2_ROWS];
 
-const void *_loadCommonData[1] = { defaultEffectName };
+const void *_loadCommonData[1] = {defaultEffectName};
 
 char defaultEffectName[8] = "default";
 
@@ -347,57 +349,207 @@ static char srsViewPath[SRS_PATH_LENGTH] = {0};
 
 /* 0x30C-byte table of 195 pointer-sized slots. */
 char *_loadComboData[SRS_COMBO_DATA_COUNT] = {
-    defaultEffectName, chaosEffectName, kosmosEffectName, shionEffectName, shitanEffectName,
-    ziggyEffectName, momoEffectName, jrEffectName, ceciliaEffectName, sefCatherinName,
-    virgilEffectName, maryEffectName, shelleyEffectName, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, sefGuno001Name, sefGuno001Name,
-    sefGuno002Name, sefGuno003Name, sefGuno004Name, sefGuno005Name, sefGuno006Name,
-    sefGuno007Name, sefGuno008Name, sefGuno009Name, sefGuno010Name, sefGuno011Name,
-    sefGuno012Name, sefGuno013Name, sefGuno014Name, sefGuno015Name, sefGuno016Name,
-    sefGuno017Name, sefGuno018Name, sefGuno019Name, sefGuno020Name, sefGuno021Name,
-    sefGuno022Name, sefGuno023Name, sefGuno024Name, sefGuno025Name, sefGuno001Name,
-    sefGuno002Name, sefGuno003Name, sefGuno114Name, sefFema001Name, sefFema002Name,
-    sefFema003Name, sefFema004Name, sefFema005Name, sefFema006Name, sefFere001Name,
-    sefFere002Name, sefFere003Name, sefFero001Name, sefFeso001Name, sefFeso002Name,
-    sefFeso003Name, sefFeso004Name, sefUtma001Name, sefUtma002Name, sefUtma003Name,
-    sefUtma004Name, sefUtma005Name, sefUtma006Name, sefUtma007Name, sefUtma008Name,
-    sefUtma009Name, sefUtma010Name, sefUtma011Name, sefUtma012Name, sefUtma013Name,
-    sefUtma014Name, sefUtre001Name, sefUtre002Name, sefUtre003Name, sefUtre004Name,
-    sefUtre005Name, sefUtre006Name, sefUtro001Name, sefUtro002Name, sefUtro003Name,
-    sefUtro004Name, sefUtro005Name, sefUtro006Name, sefUtro007Name, sefUtso001Name,
-    sefUtso002Name, sefUtso003Name, sefUtso004Name, sefUtso005Name, sefUtso006Name,
-    sefUtso007Name, sefUtma002Name, sefUtma002Name, sefUtma006Name, sefGuno006Name,
-    sefFema001Name, sefFeso001Name, sefFeso002Name, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0,
-    0, sefFeso001Name, sefFeso001Name, sefFeso001Name, sefFeso001Name,
-    sefFeso001Name, sefBoss001Name, sefBoss002Name, sefBoss003Name, sefBoss004Name,
-    sefBoss005Name, sefBoss006Name, sefBoss007Name, sefBoss008Name, sefBoss009Name,
-    sefBoss010Name, sefBoss011Name, sefBoss012Name, sefBoss013Name, sefBoss014Name,
-    sefBoss015Name, sefBoss016Name, sefBoss017Name, sefBoss018Name, sefBoss019Name,
-    sefBoss020Name, sefBoss021Name, sefBoss022Name, sefBoss023Name, sefBoss024Name,
-    sefBoss025Name, sefBoss026Name, sefBoss027Name, sefBoss028Name, sefBoss029Name,
-    sefBoss030Name, sefBoss031Name, sefBoss032Name, sefBoss033Name, sefBoss003Name,
-    sefBoss004Name, sefBoss020Name, emptyEffectName, emptyEffectName, emptyEffectName,
-    emptyEffectName, emptyEffectName, emptyEffectName, emptyEffectName, emptyEffectName,
+    defaultEffectName,
+    chaosEffectName,
+    kosmosEffectName,
+    shionEffectName,
+    shitanEffectName,
+    ziggyEffectName,
+    momoEffectName,
+    jrEffectName,
+    ceciliaEffectName,
+    sefCatherinName,
+    virgilEffectName,
+    maryEffectName,
+    shelleyEffectName,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    sefGuno001Name,
+    sefGuno001Name,
+    sefGuno002Name,
+    sefGuno003Name,
+    sefGuno004Name,
+    sefGuno005Name,
+    sefGuno006Name,
+    sefGuno007Name,
+    sefGuno008Name,
+    sefGuno009Name,
+    sefGuno010Name,
+    sefGuno011Name,
+    sefGuno012Name,
+    sefGuno013Name,
+    sefGuno014Name,
+    sefGuno015Name,
+    sefGuno016Name,
+    sefGuno017Name,
+    sefGuno018Name,
+    sefGuno019Name,
+    sefGuno020Name,
+    sefGuno021Name,
+    sefGuno022Name,
+    sefGuno023Name,
+    sefGuno024Name,
+    sefGuno025Name,
+    sefGuno001Name,
+    sefGuno002Name,
+    sefGuno003Name,
+    sefGuno114Name,
+    sefFema001Name,
+    sefFema002Name,
+    sefFema003Name,
+    sefFema004Name,
+    sefFema005Name,
+    sefFema006Name,
+    sefFere001Name,
+    sefFere002Name,
+    sefFere003Name,
+    sefFero001Name,
+    sefFeso001Name,
+    sefFeso002Name,
+    sefFeso003Name,
+    sefFeso004Name,
+    sefUtma001Name,
+    sefUtma002Name,
+    sefUtma003Name,
+    sefUtma004Name,
+    sefUtma005Name,
+    sefUtma006Name,
+    sefUtma007Name,
+    sefUtma008Name,
+    sefUtma009Name,
+    sefUtma010Name,
+    sefUtma011Name,
+    sefUtma012Name,
+    sefUtma013Name,
+    sefUtma014Name,
+    sefUtre001Name,
+    sefUtre002Name,
+    sefUtre003Name,
+    sefUtre004Name,
+    sefUtre005Name,
+    sefUtre006Name,
+    sefUtro001Name,
+    sefUtro002Name,
+    sefUtro003Name,
+    sefUtro004Name,
+    sefUtro005Name,
+    sefUtro006Name,
+    sefUtro007Name,
+    sefUtso001Name,
+    sefUtso002Name,
+    sefUtso003Name,
+    sefUtso004Name,
+    sefUtso005Name,
+    sefUtso006Name,
+    sefUtso007Name,
+    sefUtma002Name,
+    sefUtma002Name,
+    sefUtma006Name,
+    sefGuno006Name,
+    sefFema001Name,
+    sefFeso001Name,
+    sefFeso002Name,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    sefFeso001Name,
+    sefFeso001Name,
+    sefFeso001Name,
+    sefFeso001Name,
+    sefFeso001Name,
+    sefBoss001Name,
+    sefBoss002Name,
+    sefBoss003Name,
+    sefBoss004Name,
+    sefBoss005Name,
+    sefBoss006Name,
+    sefBoss007Name,
+    sefBoss008Name,
+    sefBoss009Name,
+    sefBoss010Name,
+    sefBoss011Name,
+    sefBoss012Name,
+    sefBoss013Name,
+    sefBoss014Name,
+    sefBoss015Name,
+    sefBoss016Name,
+    sefBoss017Name,
+    sefBoss018Name,
+    sefBoss019Name,
+    sefBoss020Name,
+    sefBoss021Name,
+    sefBoss022Name,
+    sefBoss023Name,
+    sefBoss024Name,
+    sefBoss025Name,
+    sefBoss026Name,
+    sefBoss027Name,
+    sefBoss028Name,
+    sefBoss029Name,
+    sefBoss030Name,
+    sefBoss031Name,
+    sefBoss032Name,
+    sefBoss033Name,
+    sefBoss003Name,
+    sefBoss004Name,
+    sefBoss020Name,
+    emptyEffectName,
+    emptyEffectName,
+    emptyEffectName,
+    emptyEffectName,
+    emptyEffectName,
+    emptyEffectName,
+    emptyEffectName,
+    emptyEffectName,
 };
 
 static signed char _srsEffect2IndexTbl[SRS_EFFECT2_INDEX_ROWS] = {
-    0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3,
-    4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7,
-    8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1,
-    2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4,
-    5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7,
-    8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0,
-    1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3,
-    4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6,
-    7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1,
+    2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0,
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
 };
 
 static SrsChrEfTblEntry _srsChrEfTbl[SRS_CHR_EF_ROWS] = {
@@ -416,253 +568,59 @@ static SrsChrEfTblEntry _srsChrEfTbl[SRS_CHR_EF_ROWS] = {
 };
 
 static SrsChrEfTbl2Entry _srsChrEfTbl2[SRS_CHR_EF2_ROWS] = {
-    {34, 267, 267},
-    {35, 268, 269},
-    {36, 270, 271},
-    {37, 272, 274},
-    {38, 275, 277},
-    {39, 278, 280},
-    {40, 281, 281},
-    {41, 282, 283},
-    {42, 284, 285},
-    {43, 286, 288},
-    {44, 289, 290},
-    {45, 291, 293},
-    {46, 294, 295},
-    {47, 296, 297},
-    {48, 298, 300},
-    {49, 301, 303},
-    {50, 304, 305},
-    {51, 306, 307},
-    {52, 308, 310},
-    {53, 311, 312},
-    {54, 313, 314},
-    {55, 315, 316},
-    {56, 317, 317},
-    {57, 318, 318},
-    {58, 319, 319},
-    {59, 267, 267},
-    {60, 268, 269},
-    {61, 270, 271},
-    {62, 325, 326},
-    {63, 241, 242},
-    {64, 243, 245},
-    {65, 246, 246},
-    {66, 248, 249},
-    {67, 250, 251},
-    {68, 252, 254},
-    {69, 255, 255},
-    {70, 256, 258},
-    {71, 259, 261},
-    {72, 262, 262},
-    {73, 263, 263},
-    {74, 264, 264},
-    {75, 265, 265},
-    {76, 266, 266},
-    {77, 327, 327},
-    {78, 328, 328},
-    {79, 329, 330},
-    {80, 331, 332},
-    {81, 333, 334},
-    {82, 335, 337},
-    {83, 338, 339},
-    {84, 340, 342},
-    {85, 343, 345},
-    {86, 346, 347},
-    {87, 348, 349},
-    {88, 350, 351},
-    {89, 352, 353},
-    {90, 354, 356},
-    {91, 357, 357},
-    {92, 358, 360},
-    {93, 361, 363},
-    {94, 364, 366},
-    {95, 367, 369},
-    {96, 370, 372},
-    {97, 373, 373},
-    {98, 374, 374},
-    {99, 375, 375},
-    {100, 376, 376},
-    {101, 377, 379},
-    {102, 380, 382},
-    {103, 383, 384},
-    {104, 385, 385},
-    {105, 386, 386},
-    {106, 387, 388},
-    {107, 389, 389},
-    {108, 390, 391},
-    {109, 392, 393},
-    {110, 394, 395},
-    {151, 2326, 2330},
-    {152, 2331, 2335},
-    {153, 2311, 2315},
-    {154, 2306, 2310},
-    {155, 2341, 2345},
-    {156, 2336, 2340},
-    {157, 2301, 2305},
-    {158, 2346, 2350},
-    {159, 2351, 2355},
-    {160, 2356, 2360},
-    {161, 2361, 2365},
-    {162, 2366, 2370},
-    {163, 2371, 2375},
-    {164, 2376, 2380},
-    {165, 2381, 2385},
-    {166, 2386, 2390},
-    {167, 2391, 2395},
-    {168, 2396, 2400},
-    {169, 2401, 2405},
-    {170, 2406, 2410},
-    {171, 2411, 2415},
-    {172, 2416, 2420},
-    {173, 2426, 2430},
-    {174, 2431, 2435},
-    {175, 2436, 2440},
-    {176, 2441, 2445},
-    {177, 2446, 2450},
-    {178, 2451, 2455},
-    {179, 2456, 2460},
-    {180, 2461, 2465},
-    {181, 2466, 2470},
-    {182, 2476, 2480},
-    {183, 2421, 2425},
-    {184, 2311, 2315},
-    {185, 2306, 2310},
-    {186, 2406, 2410},
-    {151, 2681, 2683},
-    {152, 2684, 2686},
-    {153, 2687, 2689},
-    {154, 2690, 2692},
-    {155, 2693, 2695},
-    {156, 2696, 2698},
-    {157, 2699, 2701},
-    {158, 2702, 2704},
-    {159, 2705, 2707},
-    {160, 2708, 2710},
-    {161, 2711, 2713},
-    {162, 2714, 2716},
-    {163, 2717, 2719},
-    {164, 2720, 2722},
-    {165, 2723, 2725},
-    {166, 2726, 2728},
-    {167, 2729, 2731},
-    {168, 2732, 2734},
-    {169, 2735, 2737},
-    {170, 2738, 2740},
-    {171, 2741, 2743},
-    {172, 2744, 2746},
-    {173, 2747, 2749},
-    {174, 2750, 2752},
-    {175, 2753, 2755},
-    {176, 2756, 2758},
-    {177, 2759, 2761},
-    {178, 2762, 2764},
-    {179, 2765, 2767},
-    {180, 2768, 2770},
-    {181, 2771, 2773},
-    {182, 2774, 2776},
-    {183, 2777, 2779},
-    {184, 2687, 2689},
-    {185, 2690, 2692},
-    {186, 2738, 2740},
-    {111, 328, 328},
-    {112, 328, 328},
-    {113, 335, 337},
-    {114, 278, 280},
-    {63, 241, 242},
-    {73, 263, 263},
-    {74, 264, 264},
-    {146, 263, 263},
-    {147, 263, 263},
-    {148, 263, 263},
-    {149, 263, 263},
-    {150, 263, 263},
+    {34, 267, 267},    {35, 268, 269},    {36, 270, 271},    {37, 272, 274},    {38, 275, 277},    {39, 278, 280},
+    {40, 281, 281},    {41, 282, 283},    {42, 284, 285},    {43, 286, 288},    {44, 289, 290},    {45, 291, 293},
+    {46, 294, 295},    {47, 296, 297},    {48, 298, 300},    {49, 301, 303},    {50, 304, 305},    {51, 306, 307},
+    {52, 308, 310},    {53, 311, 312},    {54, 313, 314},    {55, 315, 316},    {56, 317, 317},    {57, 318, 318},
+    {58, 319, 319},    {59, 267, 267},    {60, 268, 269},    {61, 270, 271},    {62, 325, 326},    {63, 241, 242},
+    {64, 243, 245},    {65, 246, 246},    {66, 248, 249},    {67, 250, 251},    {68, 252, 254},    {69, 255, 255},
+    {70, 256, 258},    {71, 259, 261},    {72, 262, 262},    {73, 263, 263},    {74, 264, 264},    {75, 265, 265},
+    {76, 266, 266},    {77, 327, 327},    {78, 328, 328},    {79, 329, 330},    {80, 331, 332},    {81, 333, 334},
+    {82, 335, 337},    {83, 338, 339},    {84, 340, 342},    {85, 343, 345},    {86, 346, 347},    {87, 348, 349},
+    {88, 350, 351},    {89, 352, 353},    {90, 354, 356},    {91, 357, 357},    {92, 358, 360},    {93, 361, 363},
+    {94, 364, 366},    {95, 367, 369},    {96, 370, 372},    {97, 373, 373},    {98, 374, 374},    {99, 375, 375},
+    {100, 376, 376},   {101, 377, 379},   {102, 380, 382},   {103, 383, 384},   {104, 385, 385},   {105, 386, 386},
+    {106, 387, 388},   {107, 389, 389},   {108, 390, 391},   {109, 392, 393},   {110, 394, 395},   {151, 2326, 2330},
+    {152, 2331, 2335}, {153, 2311, 2315}, {154, 2306, 2310}, {155, 2341, 2345}, {156, 2336, 2340}, {157, 2301, 2305},
+    {158, 2346, 2350}, {159, 2351, 2355}, {160, 2356, 2360}, {161, 2361, 2365}, {162, 2366, 2370}, {163, 2371, 2375},
+    {164, 2376, 2380}, {165, 2381, 2385}, {166, 2386, 2390}, {167, 2391, 2395}, {168, 2396, 2400}, {169, 2401, 2405},
+    {170, 2406, 2410}, {171, 2411, 2415}, {172, 2416, 2420}, {173, 2426, 2430}, {174, 2431, 2435}, {175, 2436, 2440},
+    {176, 2441, 2445}, {177, 2446, 2450}, {178, 2451, 2455}, {179, 2456, 2460}, {180, 2461, 2465}, {181, 2466, 2470},
+    {182, 2476, 2480}, {183, 2421, 2425}, {184, 2311, 2315}, {185, 2306, 2310}, {186, 2406, 2410}, {151, 2681, 2683},
+    {152, 2684, 2686}, {153, 2687, 2689}, {154, 2690, 2692}, {155, 2693, 2695}, {156, 2696, 2698}, {157, 2699, 2701},
+    {158, 2702, 2704}, {159, 2705, 2707}, {160, 2708, 2710}, {161, 2711, 2713}, {162, 2714, 2716}, {163, 2717, 2719},
+    {164, 2720, 2722}, {165, 2723, 2725}, {166, 2726, 2728}, {167, 2729, 2731}, {168, 2732, 2734}, {169, 2735, 2737},
+    {170, 2738, 2740}, {171, 2741, 2743}, {172, 2744, 2746}, {173, 2747, 2749}, {174, 2750, 2752}, {175, 2753, 2755},
+    {176, 2756, 2758}, {177, 2759, 2761}, {178, 2762, 2764}, {179, 2765, 2767}, {180, 2768, 2770}, {181, 2771, 2773},
+    {182, 2774, 2776}, {183, 2777, 2779}, {184, 2687, 2689}, {185, 2690, 2692}, {186, 2738, 2740}, {111, 328, 328},
+    {112, 328, 328},   {113, 335, 337},   {114, 278, 280},   {63, 241, 242},    {73, 263, 263},    {74, 264, 264},
+    {146, 263, 263},   {147, 263, 263},   {148, 263, 263},   {149, 263, 263},   {150, 263, 263},
 };
 
 static SrsChrEfTbl3Entry _srsChrEfTbl3[SRS_BOSS_WAIT_ROWS] = {
-    {151, 2681, {0x7B, 0x0A}},
-    {152, 2684, {0x7E, 0x0A}},
-    {153, 2687, {0x81, 0x0A}},
-    {154, 2690, {0x84, 0x0A}},
-    {155, 2693, {0x87, 0x0A}},
-    {156, 2696, {0x8A, 0x0A}},
-    {157, 2699, {0x8D, 0x0A}},
-    {158, 2702, {0x90, 0x0A}},
-    {159, 2705, {0x93, 0x0A}},
-    {160, 2708, {0x96, 0x0A}},
-    {161, 2711, {0x99, 0x0A}},
-    {162, 2714, {0x9C, 0x0A}},
-    {163, 2717, {0x9F, 0x0A}},
-    {164, 2720, {0xA2, 0x0A}},
-    {165, 2723, {0xA5, 0x0A}},
-    {166, 2726, {0xA8, 0x0A}},
-    {167, 2729, {0xAB, 0x0A}},
-    {168, 2732, {0xAE, 0x0A}},
-    {169, 2735, {0xB1, 0x0A}},
-    {170, 2738, {0xB4, 0x0A}},
-    {171, 2741, {0xB7, 0x0A}},
-    {172, 2744, {0xBA, 0x0A}},
-    {173, 2747, {0xBD, 0x0A}},
-    {174, 2750, {0xC0, 0x0A}},
-    {175, 2753, {0xC3, 0x0A}},
-    {176, 2756, {0xC6, 0x0A}},
-    {177, 2759, {0xC9, 0x0A}},
-    {178, 2762, {0xCC, 0x0A}},
-    {179, 2765, {0xCF, 0x0A}},
-    {180, 2768, {0xD2, 0x0A}},
-    {181, 2771, {0xD5, 0x0A}},
-    {182, 2774, {0xD8, 0x0A}},
-    {183, 2777, {0xDB, 0x0A}},
-    {184, 2687, {0x81, 0x0A}},
-    {185, 2690, {0x84, 0x0A}},
-    {186, 2738, {0xB4, 0x0A}},
+    {151, 2681, {0x7B, 0x0A}}, {152, 2684, {0x7E, 0x0A}}, {153, 2687, {0x81, 0x0A}}, {154, 2690, {0x84, 0x0A}},
+    {155, 2693, {0x87, 0x0A}}, {156, 2696, {0x8A, 0x0A}}, {157, 2699, {0x8D, 0x0A}}, {158, 2702, {0x90, 0x0A}},
+    {159, 2705, {0x93, 0x0A}}, {160, 2708, {0x96, 0x0A}}, {161, 2711, {0x99, 0x0A}}, {162, 2714, {0x9C, 0x0A}},
+    {163, 2717, {0x9F, 0x0A}}, {164, 2720, {0xA2, 0x0A}}, {165, 2723, {0xA5, 0x0A}}, {166, 2726, {0xA8, 0x0A}},
+    {167, 2729, {0xAB, 0x0A}}, {168, 2732, {0xAE, 0x0A}}, {169, 2735, {0xB1, 0x0A}}, {170, 2738, {0xB4, 0x0A}},
+    {171, 2741, {0xB7, 0x0A}}, {172, 2744, {0xBA, 0x0A}}, {173, 2747, {0xBD, 0x0A}}, {174, 2750, {0xC0, 0x0A}},
+    {175, 2753, {0xC3, 0x0A}}, {176, 2756, {0xC6, 0x0A}}, {177, 2759, {0xC9, 0x0A}}, {178, 2762, {0xCC, 0x0A}},
+    {179, 2765, {0xCF, 0x0A}}, {180, 2768, {0xD2, 0x0A}}, {181, 2771, {0xD5, 0x0A}}, {182, 2774, {0xD8, 0x0A}},
+    {183, 2777, {0xDB, 0x0A}}, {184, 2687, {0x81, 0x0A}}, {185, 2690, {0x84, 0x0A}}, {186, 2738, {0xB4, 0x0A}},
 };
 
 static WeaponTblEntry _weaponTbl[SRS_WEAPON_ROWS] = {
-    {70, 2801, 2802, 2801},
-    {71, 2803, 2803, 2804},
-    {72, 2805, 2806, 2807},
-    {73, 2808, 2862, 2863},
-    {74, 2809, 2809, 2810},
-    {75, 2811, 2812, 2813},
-    {76, 2814, 2864, 2865},
-    {77, 2815, 2815, 2816},
-    {78, 2817, 2817, 2867},
-    {79, 2818, 2818, 2818},
-    {80, 2819, 2819, 2820},
-    {81, 2821, 2821, 2866},
-    {82, 2822, 2822, 2823},
-    {83, 2824, 2824, 2861},
-    {84, 2825, 2825, 2825},
-    {85, 2826, 2826, 2827},
-    {86, 2828, 2828, 2829},
-    {87, 2830, 2830, 2831},
-    {88, 2832, 2832, 2832},
-    {89, 2833, 2833, 2834},
-    {90, 2835, 2835, 2836},
-    {91, 2837, 2837, 2838},
-    {112, 2837, 2837, 2838},
-    {92, 2839, 2839, 2840},
-    {113, 2839, 2839, 2840},
-    {93, 2841, 2841, 2841},
-    {94, 2842, 2842, 2842},
-    {114, 2842, 2842, 2842},
-    {95, 2843, 2843, 2843},
-    {96, 2844, 2844, 2844},
-    {97, 2845, 2845, 2845},
-    {98, 2846, 2846, 2846},
-    {99, 2847, 2847, 2847},
-    {100, 2848, 2848, 2848},
-    {101, 2849, 2849, 2849},
-    {102, 2850, 2850, 2850},
-    {103, 2851, 2851, 2851},
-    {104, 2852, 2852, 2852},
-    {105, 2853, 2853, 2853},
-    {108, 2854, 2854, 2854},
-    {110, 2855, 2855, 2855},
-    {106, 2856, 2856, 2856},
-    {107, 2857, 2857, 2857},
-    {111, 2858, 2858, 2858},
+    {70, 2801, 2802, 2801},  {71, 2803, 2803, 2804},  {72, 2805, 2806, 2807},  {73, 2808, 2862, 2863},
+    {74, 2809, 2809, 2810},  {75, 2811, 2812, 2813},  {76, 2814, 2864, 2865},  {77, 2815, 2815, 2816},
+    {78, 2817, 2817, 2867},  {79, 2818, 2818, 2818},  {80, 2819, 2819, 2820},  {81, 2821, 2821, 2866},
+    {82, 2822, 2822, 2823},  {83, 2824, 2824, 2861},  {84, 2825, 2825, 2825},  {85, 2826, 2826, 2827},
+    {86, 2828, 2828, 2829},  {87, 2830, 2830, 2831},  {88, 2832, 2832, 2832},  {89, 2833, 2833, 2834},
+    {90, 2835, 2835, 2836},  {91, 2837, 2837, 2838},  {112, 2837, 2837, 2838}, {92, 2839, 2839, 2840},
+    {113, 2839, 2839, 2840}, {93, 2841, 2841, 2841},  {94, 2842, 2842, 2842},  {114, 2842, 2842, 2842},
+    {95, 2843, 2843, 2843},  {96, 2844, 2844, 2844},  {97, 2845, 2845, 2845},  {98, 2846, 2846, 2846},
+    {99, 2847, 2847, 2847},  {100, 2848, 2848, 2848}, {101, 2849, 2849, 2849}, {102, 2850, 2850, 2850},
+    {103, 2851, 2851, 2851}, {104, 2852, 2852, 2852}, {105, 2853, 2853, 2853}, {108, 2854, 2854, 2854},
+    {110, 2855, 2855, 2855}, {106, 2856, 2856, 2856}, {107, 2857, 2857, 2857}, {111, 2858, 2858, 2858},
     {109, 2859, 2859, 2860},
 };
 
@@ -675,51 +633,49 @@ char _loadEsdData[SRS_ESD_TABLE_SIZE] = {0};
  * Returns the offset, in effect numbers, between an effect number and the
  * number whose .esd entry it shares (0 when it has no shared entry).
  */
-int srsGetEffect2Idx(int effectNo)
-{
+int srsGetEffect2Idx(int effectNo) {
     int idx;
 
-    if ((unsigned int) (effectNo - SRS_EFFECT2_INDEX_FIRST) < SRS_EFFECT2_INDEX_ROWS) {
+    if ((unsigned int)(effectNo - SRS_EFFECT2_INDEX_FIRST) < SRS_EFFECT2_INDEX_ROWS) {
         idx = _srsEffect2IndexTbl[effectNo - SRS_EFFECT2_INDEX_FIRST];
-    } else if ((unsigned int) (effectNo - SRS_EFFECT_COMMON_FIRST) < 12) {
+    } else if ((unsigned int)(effectNo - SRS_EFFECT_COMMON_FIRST) < 12) {
         idx = effectNo - SRS_EFFECT_COMMON_FIRST;
-    } else if ((unsigned int) (effectNo - 2612) < 9) {
+    } else if ((unsigned int)(effectNo - 2612) < 9) {
         idx = effectNo - 2612;
-    } else if ((unsigned int) (effectNo - 2651) < 10) {
+    } else if ((unsigned int)(effectNo - 2651) < 10) {
         idx = effectNo - 2651;
-    } else if ((unsigned int) (effectNo - 2626) < 4) {
+    } else if ((unsigned int)(effectNo - 2626) < 4) {
         idx = effectNo - 2626;
-    } else if ((unsigned int) (effectNo - 2630) < 7) {
+    } else if ((unsigned int)(effectNo - 2630) < 7) {
         idx = effectNo - 2630;
     } else {
-        idx = ((unsigned int) (effectNo - SRS_EFFECT_WEAPON_ALT_FIRST) < SRS_EFFECT_WEAPON_ALT_COUNT) ? SRS_EFFECT_WEAPON_ALT_OFFSET : 0;
+        idx = ((unsigned int)(effectNo - SRS_EFFECT_WEAPON_ALT_FIRST) < SRS_EFFECT_WEAPON_ALT_COUNT)
+                  ? SRS_EFFECT_WEAPON_ALT_OFFSET
+                  : 0;
     }
     return idx;
 }
 
 /* Returns the .esd name entry for an effect number, or 0 when it is out of range. */
-char *srsGetEsdData(int index)
-{
+char *srsGetEsdData(int index) {
     int idx;
 
-    if ((unsigned int) index >= SRS_EFFECT_NO_COUNT) {
+    if ((unsigned int)index >= SRS_EFFECT_NO_COUNT) {
         return 0;
     }
     idx = srsGetEffect2Idx(index);
     return _loadEsdData + (index - idx) * SRS_ESD_ENTRY_SIZE;
 }
 
-char *srsGetEsdData2(int effectNo)
-{
-    if ((unsigned int) effectNo >= SRS_EFFECT_NO_COUNT) {
+char *srsGetEsdData2(int effectNo) {
+    if ((unsigned int)effectNo >= SRS_EFFECT_NO_COUNT) {
         return 0;
     }
     return _loadEsdData + effectNo * SRS_ESD_ENTRY_SIZE;
 }
 
-char *sefGetEffectName(int effectNo)
-{
-    if ((unsigned int) effectNo >= SRS_EFFECT_NO_COUNT) {
+char *sefGetEffectName(int effectNo) {
+    if ((unsigned int)effectNo >= SRS_EFFECT_NO_COUNT) {
         return 0;
     }
     return _loadEsdData + effectNo * SRS_ESD_ENTRY_SIZE;
@@ -730,8 +686,7 @@ char *sefGetEffectName(int effectNo)
  * in *charNo and *effectType. Returns the name data to load for the effect,
  * or 0 when there is none.
  */
-char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType)
-{
+char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType) {
     int i;
     char *result;
     SrsChrEfTbl2Entry *entry;
@@ -739,49 +694,50 @@ char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType)
 
     *charNo = 0;
     *effectType = SRS_RES_BATTLE_IMAGE;
-    if ((unsigned int) (effectNo - 1) >= SRS_EFFECT_NO_COUNT - 1) {
+    if ((unsigned int)(effectNo - 1) >= SRS_EFFECT_NO_COUNT - 1) {
         return 0;
     }
     if (effectNo >= 3042) {
         *effectType = SRS_RES_BATTLE_IMAGE;
         return 0;
     }
-    if ((unsigned int) (effectNo - SRS_EFFECT_COMMON_FIRST) < SRS_EFFECT_COMMON_COUNT) {
+    if ((unsigned int)(effectNo - SRS_EFFECT_COMMON_FIRST) < SRS_EFFECT_COMMON_COUNT) {
         *charNo = 0;
         *effectType = SRS_RES_IMAGE;
         return 0;
     }
-    if ((unsigned int) (effectNo - SRS_EFFECT_WEAPON_FIRST) < SRS_EFFECT_WEAPON_COUNT) {
+    if ((unsigned int)(effectNo - SRS_EFFECT_WEAPON_FIRST) < SRS_EFFECT_WEAPON_COUNT) {
         *effectType = SRS_RES_WEAPON;
         *charNo = SRS_CHAR_WEAPON_FIRST;
         return 0;
     }
-    if ((unsigned int) (effectNo - SRS_EFFECT_CF_COMMON_FIRST) < SRS_EFFECT_CF_COMMON_COUNT) {
+    if ((unsigned int)(effectNo - SRS_EFFECT_CF_COMMON_FIRST) < SRS_EFFECT_CF_COMMON_COUNT) {
         result = _loadCfCommonData;
         *effectType = SRS_RES_CF_IMAGE;
         return result;
     }
-    if ((unsigned int) (effectNo - 2200) < 10) {
+    if ((unsigned int)(effectNo - 2200) < 10) {
         *charNo = 2;
         *effectType = SRS_RES_BATTLE_IMAGE;
         return 0;
     }
-    if ((unsigned int) (effectNo - 2210) < 8) {
+    if ((unsigned int)(effectNo - 2210) < 8) {
         *charNo = 5;
         *effectType = SRS_RES_BATTLE_IMAGE;
         return 0;
     }
-    if ((unsigned int) (effectNo - SRS_EFFECT_CF_FIRST) < SRS_EFFECT_CF_COUNT) {
+    if ((unsigned int)(effectNo - SRS_EFFECT_CF_FIRST) < SRS_EFFECT_CF_COUNT) {
         *charNo = 0;
         *effectType = SRS_RES_EFFECT;
         return 0;
     }
-    if ((unsigned int) (effectNo - SRS_EFFECT_BATTLE_FIRST) < SRS_EFFECT_BATTLE_COUNT) {
+    if ((unsigned int)(effectNo - SRS_EFFECT_BATTLE_FIRST) < SRS_EFFECT_BATTLE_COUNT) {
         *charNo = 0;
         *effectType = SRS_RES_BATTLE_IMAGE;
         return 0;
     }
-    /* Per _srsChrEfTbl row: the first and fourth ranges give the character's combo data, the second and third a battle image of that character. */
+    /* Per _srsChrEfTbl row: the first and fourth ranges give the character's combo data, the second and third a battle
+     * image of that character. */
     for (i = 0; i < SRS_CHR_EF_ROWS; i++) {
         if (effectNo >= _srsChrEfTbl[i].comboMin && effectNo <= _srsChrEfTbl[i].comboMax) {
             *charNo = _srsChrEfTbl[i].charNo;
@@ -826,11 +782,10 @@ char *srsAnalyzeEftNo(int effectNo, int *charNo, int *effectType)
 }
 
 /* Returns the boss wait effect number for a boss effect number, or 0 when it has no row. */
-short srsGetBossWaitEftNo(int effectNo)
-{
+short srsGetBossWaitEftNo(int effectNo) {
     int i;
 
-    if ((unsigned int) (effectNo - SRS_CHAR_BOSS_FIRST) < SRS_BOSS_WAIT_ROWS) {
+    if ((unsigned int)(effectNo - SRS_CHAR_BOSS_FIRST) < SRS_BOSS_WAIT_ROWS) {
         for (i = 0; i < SRS_BOSS_WAIT_ROWS; i++) {
             if (effectNo == _srsChrEfTbl3[i].effectNo) {
                 return _srsChrEfTbl3[i].bossWaitEftNo;
@@ -840,18 +795,15 @@ short srsGetBossWaitEftNo(int effectNo)
     return 0;
 }
 
-void srsSetLoadMode(int load_mode)
-{
+void srsSetLoadMode(int load_mode) {
     srsLoadMode = load_mode;
 }
 
-int srsGetLoadMode(void)
-{
+int srsGetLoadMode(void) {
     return srsLoadMode;
 }
 
-void srsSetViewPath(char *path)
-{
+void srsSetViewPath(char *path) {
     strcpy(srsViewPath, path);
 }
 
@@ -859,8 +811,7 @@ void srsSetViewPath(char *path)
  * Builds the path of fileName into buffer for the current load mode (CD, host
  * or USB). Returns 0 when fileName is null.
  */
-static int srsMakeFileName(char *buffer, const char *fileName)
-{
+static int srsMakeFileName(char *buffer, const char *fileName) {
     if (fileName == 0) {
         buffer[0] = '\0';
         return 0;
@@ -880,8 +831,7 @@ static int srsMakeFileName(char *buffer, const char *fileName)
     return 1;
 }
 
-void srsChangeSeparator(char *path)
-{
+void srsChangeSeparator(char *path) {
     int index;
 
     if (path != 0) {
@@ -893,8 +843,7 @@ void srsChangeSeparator(char *path)
 }
 
 /* Returns the size of a file in the current load mode, or -1 when it cannot be found. */
-static int srsGetFileLen(const char *name)
-{
+static int srsGetFileLen(const char *name) {
     char path[SRS_PATH_LENGTH];
     int descriptor;
     int size;
@@ -926,8 +875,7 @@ static int srsGetFileLen(const char *name)
  * Loads a file into buffer using the current load mode and returns its size,
  * or -1 on failure. In CD mode, mode is passed to xglCdReadFile.
  */
-static int fileLoad(void *buffer, const char *name, int mode)
-{
+static int fileLoad(void *buffer, const char *name, int mode) {
     char path[SRS_PATH_LENGTH];
     int descriptor;
     int size;
@@ -944,7 +892,7 @@ static int fileLoad(void *buffer, const char *name, int mode)
             return -1;
         }
         _nRead++;
-        result = xglCdReadFile(path, buffer, mode, (int) srsCdReadCallback);
+        result = xglCdReadFile(path, buffer, mode, (int)srsCdReadCallback);
         if (result > 0 && mode == 0) {
             size = result;
             _nRead--;
@@ -971,13 +919,11 @@ static int fileLoad(void *buffer, const char *name, int mode)
     return size;
 }
 
-char *srsGetEffectData(int index)
-{
+char *srsGetEffectData(int index) {
     return srsGetEsdData(index);
 }
 
-char **srsGetComboData(int index)
-{
+char **srsGetComboData(int index) {
     if (index >= SRS_COMBO_DATA_COUNT) {
         return 0;
     }
@@ -985,8 +931,7 @@ char **srsGetComboData(int index)
 }
 
 /* Returns the "esd/NAME.esd" path for an effect number, or 0 when it has no name. */
-char *srsGetEffectName(int effectNo)
-{
+char *srsGetEffectName(int effectNo) {
     static char msg[SRS_NAME_LENGTH];
 
     char *name;
@@ -1006,20 +951,18 @@ char *srsGetEffectName(int effectNo)
  * Returns the _weaponTbl row whose weapon effect IDs include effectNo (effects
  * 2900..2998 are looked up 100 lower), or -1 when no row matches.
  */
-int srsGetWeaponEffectIdx(int effectNo)
-{
+int srsGetWeaponEffectIdx(int effectNo) {
     int i;
     int no;
 
     no = effectNo;
-    if ((unsigned int) (no - SRS_EFFECT_WEAPON_ALT_FIRST) < SRS_EFFECT_WEAPON_ALT_COUNT) {
+    if ((unsigned int)(no - SRS_EFFECT_WEAPON_ALT_FIRST) < SRS_EFFECT_WEAPON_ALT_COUNT) {
         no = no - SRS_EFFECT_WEAPON_ALT_OFFSET;
     }
     if (no > 0) {
         for (i = 0; i < SRS_WEAPON_ROWS; i++) {
-            if (no == _weaponTbl[i].weaponEffectID
-                || no == _weaponTbl[i].weaponEffectID2
-                || no == _weaponTbl[i].weaponEffectID3) {
+            if (no == _weaponTbl[i].weaponEffectID || no == _weaponTbl[i].weaponEffectID2 ||
+                no == _weaponTbl[i].weaponEffectID3) {
                 return i;
             }
         }
@@ -1027,8 +970,7 @@ int srsGetWeaponEffectIdx(int effectNo)
     return -1;
 }
 
-short srsEftNoWeaponEffectID(int effectNo)
-{
+short srsEftNoWeaponEffectID(int effectNo) {
     int index;
     short weaponEffectID;
 
@@ -1040,8 +982,7 @@ short srsEftNoWeaponEffectID(int effectNo)
     return weaponEffectID;
 }
 
-short srsWeapon2EffectID(int weaponID)
-{
+short srsWeapon2EffectID(int weaponID) {
     int i;
 
     if (weaponID > 0) {
@@ -1054,8 +995,7 @@ short srsWeapon2EffectID(int weaponID)
     return -1;
 }
 
-short srsEftNo2WeaponID(int effectNo)
-{
+short srsEftNo2WeaponID(int effectNo) {
     int index;
     short weaponID;
 
@@ -1067,8 +1007,7 @@ short srsEftNo2WeaponID(int effectNo)
     return weaponID;
 }
 
-char *srsGetEffectName2(int effectNo)
-{
+char *srsGetEffectName2(int effectNo) {
     static char msg[SRS_NAME_LENGTH];
 
     char *name;
@@ -1081,8 +1020,7 @@ char *srsGetEffectName2(int effectNo)
     return msg;
 }
 
-static char *srsGetComboName(int index)
-{
+static char *srsGetComboName(int index) {
     static char msg[SRS_NAME_LENGTH];
 
     char **entry;
@@ -1101,23 +1039,24 @@ static char *srsGetComboName(int index)
 }
 
 /* Returns the SrsResourceType category for an effect number. */
-int srsGetEffectType(int effectNo)
-{
+int srsGetEffectType(int effectNo) {
     int effectType;
 
     effectType = SRS_RES_IMAGE;
-    if ((u32) (effectNo - SRS_EFFECT_COMMON_FIRST) >= SRS_EFFECT_COMMON_COUNT) {
+    if ((u32)(effectNo - SRS_EFFECT_COMMON_FIRST) >= SRS_EFFECT_COMMON_COUNT) {
         effectType = SRS_RES_WEAPON;
-        if ((u32) (effectNo - 2500) >= 100 && effectNo >= 100) {
+        if ((u32)(effectNo - 2500) >= 100 && effectNo >= 100) {
             effectType = SRS_RES_BATTLE_IMAGE;
-            if ((u32) (effectNo - SRS_EFFECT_BATTLE_FIRST) >= SRS_EFFECT_BATTLE_COUNT) {
+            if ((u32)(effectNo - SRS_EFFECT_BATTLE_FIRST) >= SRS_EFFECT_BATTLE_COUNT) {
                 effectType = SRS_RES_COMBO;
-                if ((u32) (effectNo - SRS_EFFECT_COMBO_FIRST) >= SRS_EFFECT_COMBO_COUNT) {
+                if ((u32)(effectNo - SRS_EFFECT_COMBO_FIRST) >= SRS_EFFECT_COMBO_COUNT) {
                     effectType = SRS_RES_BATTLE_IMAGE;
-                    if ((u32) (effectNo - SRS_EFFECT_BATTLE2_FIRST) >= SRS_EFFECT_BATTLE2_COUNT) {
+                    if ((u32)(effectNo - SRS_EFFECT_BATTLE2_FIRST) >= SRS_EFFECT_BATTLE2_COUNT) {
                         effectType = SRS_RES_WEAPON;
-                        if ((u32) (effectNo - SRS_EFFECT_WEAPON_FIRST) >= SRS_EFFECT_WEAPON_COUNT) {
-                            effectType = ((u32) (effectNo - SRS_EFFECT_CF_COMMON_FIRST) < SRS_EFFECT_CF_COMMON_COUNT) ? SRS_RES_CF_IMAGE : SRS_RES_BATTLE_IMAGE;
+                        if ((u32)(effectNo - SRS_EFFECT_WEAPON_FIRST) >= SRS_EFFECT_WEAPON_COUNT) {
+                            effectType = ((u32)(effectNo - SRS_EFFECT_CF_COMMON_FIRST) < SRS_EFFECT_CF_COMMON_COUNT)
+                                             ? SRS_RES_CF_IMAGE
+                                             : SRS_RES_BATTLE_IMAGE;
                         }
                     }
                 }
@@ -1127,19 +1066,16 @@ int srsGetEffectType(int effectNo)
     return effectType;
 }
 
-void srsInitCdRead(void)
-{
+void srsInitCdRead(void) {
     _nRead = 0;
 }
 
-int srsLeaveCdRead(void)
-{
+int srsLeaveCdRead(void) {
     return _nRead;
 }
 
 /* xglCdReadFile completion callback: tracks pending reads and maps the data when none remain. */
-void srsCdReadCallback(int code)
-{
+void srsCdReadCallback(int code) {
     switch (code) {
     case SRS_CD_READ_COMPLETE:
         _nRead--;
@@ -1170,13 +1106,11 @@ void srsCdReadCallback(int code)
     case 0:
     case 1:
     case 2:
-    case 3:
-        break;
+    case 3: break;
     }
 }
 
-int srsLoadEffectData(void *buffer, int effectNo)
-{
+int srsLoadEffectData(void *buffer, int effectNo) {
     char *name;
 
     name = srsGetEffectName(effectNo);
@@ -1186,14 +1120,12 @@ int srsLoadEffectData(void *buffer, int effectNo)
     return fileLoad(buffer, name, 1);
 }
 
-void sresInitMemoryRes(void)
-{
+void sresInitMemoryRes(void) {
     memset(&_srsMemRes, 0, sizeof(_srsMemRes));
 }
 
 /* Loads the common effect image (esp/default.esp) and the effect-name table (seffect.esp) once. */
-void sresLoadCommonMemory(void)
-{
+void sresLoadCommonMemory(void) {
     SrsMemRes *memRes;
     int size;
     void *chunk[8];
@@ -1216,8 +1148,7 @@ void sresLoadCommonMemory(void)
 }
 
 /* Loads the CF common image (esp/cf_def.esp) once and registers it with the image mapper. */
-void sresLoadCfMemory(void)
-{
+void sresLoadCfMemory(void) {
     SrsMemRes *memRes;
     int size;
     void *chunk[8];
@@ -1226,7 +1157,7 @@ void sresLoadCfMemory(void)
     if (memRes->cfImage == 0) {
         memRes->cfImage = smAlloc(SRS_CF_IMAGE_SIZE);
         if (memRes->cfImage != 0) {
-        size = fileLoad(memRes->cfImage, "esp/cf_def.esp", 0);
+            size = fileLoad(memRes->cfImage, "esp/cf_def.esp", 0);
             if (size >= 0) {
                 chunk[0] = memRes->cfImage;
                 svAddImageMapper(SRS_RES_CF_IMAGE, 0, chunk, SRS_MAPPER_HEIGHT_CF_IMAGE);
@@ -1236,8 +1167,7 @@ void sresLoadCfMemory(void)
 }
 
 /* Frees the weapon or combo image of one reloader slot and removes its image mapper. */
-void sresFreeReloaderMemoryNo(int no)
-{
+void sresFreeReloaderMemoryNo(int no) {
     if (no < SRS_CHARACTER_SLOTS) {
         if (_srsMemRes.weaponData[no][0] != 0) {
             svDeleteImageMapper(no * SRS_WEAPONS_PER_CHARACTER + SRS_RES_WEAPON);
@@ -1256,8 +1186,7 @@ void sresFreeReloaderMemoryNo(int no)
 }
 
 /* Frees the reloadable battle, combo, weapon and effect images; the CF image only when freeCf is set. */
-void sresFreeReloaderMemory(int freeCf)
-{
+void sresFreeReloaderMemory(int freeCf) {
     int i;
     int type;
 
@@ -1307,8 +1236,7 @@ void sresFreeReloaderMemory(int freeCf)
 }
 
 /* Frees all reloadable images and then the common image. */
-void sresFreeMemoryRes(void)
-{
+void sresFreeMemoryRes(void) {
     SrsMemRes *memRes;
 
     sresFreeReloaderMemory(1);
@@ -1321,8 +1249,7 @@ void sresFreeMemoryRes(void)
 }
 
 /* Registers every loaded image whose mapping is still pending with the image mapper. */
-void sresDataMapping(void)
-{
+void sresDataMapping(void) {
     void *chunk[8];
     int i;
     int j;
@@ -1349,7 +1276,8 @@ void sresDataMapping(void)
                 pending = _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j];
                 if (pending != 0) {
                     chunk[0] = _srsMemRes.weaponData[i][j];
-                    svAddImageMapper(i * SRS_WEAPONS_PER_CHARACTER + j + SRS_RES_WEAPON, pending, chunk, SRS_MAPPER_HEIGHT_WEAPON);
+                    svAddImageMapper(i * SRS_WEAPONS_PER_CHARACTER + j + SRS_RES_WEAPON, pending, chunk,
+                                     SRS_MAPPER_HEIGHT_WEAPON);
                     _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = 0;
                 }
             }
@@ -1397,8 +1325,7 @@ void sresDataMapping(void)
  * Reloads the battle images for the characters and enemies in battlePrm. Each
  * requested slot clears its reload flag and loads its image into the slot's buffer.
  */
-void sresLoadBattleData(SrsBattlePrm *battlePrm)
-{
+void sresLoadBattleData(SrsBattlePrm *battlePrm) {
     int i;
     int j;
     char *name;
@@ -1426,8 +1353,8 @@ void sresLoadBattleData(SrsBattlePrm *battlePrm)
                         _srsMemRes.weaponData[i][0] = smAlloc(SRS_WEAPON_IMAGE_SIZE);
                     }
                     if (_srsMemRes.weaponData[i][0] != 0) {
-                        _srsMemRes.weaponData[i][1] = (char *) _srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE;
-                        _srsMemRes.weaponData[i][2] = (char *) _srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE * 2;
+                        _srsMemRes.weaponData[i][1] = (char *)_srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE;
+                        _srsMemRes.weaponData[i][2] = (char *)_srsMemRes.weaponData[i][0] + SRS_WEAPON_SLOT_STRIDE * 2;
                     }
                     _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER] = -1;
                     _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + 1] = -1;
@@ -1437,7 +1364,8 @@ void sresLoadBattleData(SrsBattlePrm *battlePrm)
                             effectNo = srsWeapon2EffectID(battlePrm->weaponEffect[i][j]);
                             name = srsGetEffectName2(effectNo);
                             if (name != 0) {
-                                _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = battlePrm->charNo[i];
+                                _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] =
+                                    battlePrm->charNo[i];
                                 _srsMemRes.no[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = effectNo;
                                 if (fileLoad(_srsMemRes.weaponData[i][j], name, 1) < 0) {
                                     _srsMemRes.pending[SRS_RES_WEAPON + i * SRS_WEAPONS_PER_CHARACTER + j] = 0;
@@ -1478,8 +1406,7 @@ void sresLoadBattleData(SrsBattlePrm *battlePrm)
     }
 }
 
-int srsFileLoad(void *buffer, const char *name, int mode)
-{
+int srsFileLoad(void *buffer, const char *name, int mode) {
     return fileLoad(buffer, name, mode);
 }
 
@@ -1488,8 +1415,7 @@ int srsFileLoad(void *buffer, const char *name, int mode)
  * the file size, SRS_RES_CF_IMAGE for CF-image effects, 0 when the effect is
  * already loaded, or -1 on failure.
  */
-int srsFileLoadCf(int cfId, int effectNo)
-{
+int srsFileLoadCf(int cfId, int effectNo) {
     int charNo;
     int effectType;
     char *name;
@@ -1501,7 +1427,7 @@ int srsFileLoadCf(int cfId, int effectNo)
     if (effectType == SRS_RES_CF_IMAGE) {
         return SRS_RES_CF_IMAGE;
     }
-    if ((unsigned int) (effectType - SRS_RES_EFFECT) < SRS_EFFECT_SLOTS) {
+    if ((unsigned int)(effectType - SRS_RES_EFFECT) < SRS_EFFECT_SLOTS) {
         name = srsGetEffectName(effectNo);
         if (name == 0) {
             return 0;
@@ -1544,8 +1470,7 @@ int srsFileLoadCf(int cfId, int effectNo)
  * Copies size bytes of data into a free effect slot for effectNo and maps it.
  * Return values follow srsFileLoadCf.
  */
-int srsMemoryLoadCf(void *data, int effectNo, int size)
-{
+int srsMemoryLoadCf(void *data, int effectNo, int size) {
     int charNo;
     int effectType;
     void *buffer;
@@ -1555,7 +1480,7 @@ int srsMemoryLoadCf(void *data, int effectNo, int size)
     if (effectType == SRS_RES_CF_IMAGE) {
         return SRS_RES_CF_IMAGE;
     }
-    if ((unsigned int) (effectType - SRS_RES_EFFECT) < SRS_EFFECT_SLOTS) {
+    if ((unsigned int)(effectType - SRS_RES_EFFECT) < SRS_EFFECT_SLOTS) {
         for (i = 0; i < SRS_EFFECT_SLOTS; i++) {
             if (_srsMemRes.effectData[i] != 0 && _srsMemRes.no[SRS_RES_EFFECT + i] == effectNo) {
                 return 0;
@@ -1586,8 +1511,7 @@ int srsMemoryLoadCf(void *data, int effectNo, int size)
     return -1;
 }
 
-int srsEffectNameToID(char *effectName)
-{
+int srsEffectNameToID(char *effectName) {
     int index;
     char *name;
 

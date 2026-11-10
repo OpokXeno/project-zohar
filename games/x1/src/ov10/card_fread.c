@@ -16,8 +16,7 @@
  * inline from the string literal in .rodata (ld/lw/lhu/lbu block move), which
  * plain strcpy would not do under -fno-builtin.
  */
-int CardFread(void *address, char *filename)
-{
+int CardFread(void *address, char *filename) {
     char path[256];
 
     __builtin_strcpy(path, "data\\carddata\\");
@@ -30,8 +29,7 @@ int CardFread(void *address, char *filename)
  * CardGameWork, ov10/cgp.h) but subtracts modelFadeStep and clamps each
  * channel at zero instead of raising it toward modelColorTarget.
  */
-void CardModelFadeOut(CardGameWork *work)
-{
+void CardModelFadeOut(CardGameWork *work) {
     int slot;
     int channel;
     float color;
@@ -55,8 +53,7 @@ void CardModelFadeOut(CardGameWork *work)
  * Raises each model channel color by modelFadeStep, capped at its
  * modelColorTarget, and counts modelFadeInTimer down.
  */
-void CardModelFadeIn(CardGameWork *work)
-{
+void CardModelFadeIn(CardGameWork *work) {
     int slot;
     int channel;
 
@@ -78,8 +75,7 @@ void CardModelFadeIn(CardGameWork *work)
  * Lowers each slot's fadeOutColor by fadeOutStep, clamped at zero, and
  * counts fadeOutTimer down.
  */
-void CardFadeOut(CardGameWork *work)
-{
+void CardFadeOut(CardGameWork *work) {
     int slot;
     int level;
 
@@ -98,8 +94,7 @@ void CardFadeOut(CardGameWork *work)
  * down, and each fadeOutColor rises by fadeOutStep, capped at its base color
  * fadeBaseColor.
  */
-void CardFadeIn(CardGameWork *work)
-{
+void CardFadeIn(CardGameWork *work) {
     int slot;
     int level;
 
@@ -123,8 +118,7 @@ void CardFadeIn(CardGameWork *work)
  * u16 (andi 0xFFFF at entry) and cardCount as a plain int (slt, no
  * extension); the count is returned unextended, so the result is an int.
  */
-int CardMakeDispList(CardListEntry *entries, u16 filter, CardDefinition *definitions, int cardCount)
-{
+int CardMakeDispList(CardListEntry *entries, u16 filter, CardDefinition *definitions, int cardCount) {
     int kindMask;
     int flagMask;
     int i;
@@ -151,8 +145,7 @@ int CardMakeDispList(CardListEntry *entries, u16 filter, CardDefinition *definit
  * Expand the run-length deck list into the flat deck: each group i writes its
  * cardId copyCount times, in group order.
  */
-void CardCopyDeckWork(s16 *deck, CardListWindow *list)
-{
+void CardCopyDeckWork(s16 *deck, CardListWindow *list) {
     int group;
     int copy;
     int deckIndex;
@@ -165,8 +158,7 @@ void CardCopyDeckWork(s16 *deck, CardListWindow *list)
     }
 }
 
-s32 CardGetDeckAllCnt(CardListWindow *deck)
-{
+s32 CardGetDeckAllCnt(CardListWindow *deck) {
     s32 total;
     int i;
 
@@ -177,8 +169,7 @@ s32 CardGetDeckAllCnt(CardListWindow *deck)
     return total;
 }
 
-s32 CardGetDeckCardCnt(s16 cardId, CardListWindow *deck)
-{
+s32 CardGetDeckCardCnt(s16 cardId, CardListWindow *deck) {
     s32 total;
     int i;
 
@@ -197,8 +188,7 @@ s32 CardGetDeckCardCnt(s16 cardId, CardListWindow *deck)
  * The card ids are compared as unsigned halfwords. CardDelDeck calls it with
  * the group count before it decrements the count.
  */
-void CardCleanUpDeck(CardListEntry *groups, s16 groupCount)
-{
+void CardCleanUpDeck(CardListEntry *groups, s16 groupCount) {
     int i;
     int j;
     int least;
@@ -209,7 +199,7 @@ void CardCleanUpDeck(CardListEntry *groups, s16 groupCount)
         /* least stays -1 when no later group has a smaller id; j starts
          * at i + 1, so a found index is always positive. */
         for (j = i + 1, least = -1; j < groupCount; j++) {
-            if ((u16) groups[j].cardId < leastKey) {
+            if ((u16)groups[j].cardId < leastKey) {
                 leastKey = groups[j].cardId;
                 least = j;
             }
@@ -233,8 +223,7 @@ void CardCleanUpDeck(CardListEntry *groups, s16 groupCount)
  * sorted with CardCleanUpDeck, and the function returns the position of the
  * card's group after the sort (the group count when no group matches).
  */
-s32 CardAddDeck(CardListWindow *deck, s16 cardId)
-{
+s32 CardAddDeck(CardListWindow *deck, s16 cardId) {
     s32 index;
     s32 found;
 
@@ -271,8 +260,7 @@ s32 CardAddDeck(CardListWindow *deck, s16 cardId)
  * nonzero, otherwise cursor (+0x05) does. Returns 0 only when the group was
  * dropped and both top and cursor were zero; otherwise 1.
  */
-int CardDelDeck(CardListWindow *deck, s16 cardId)
-{
+int CardDelDeck(CardListWindow *deck, s16 cardId) {
     s32 group;
 
     for (group = 0; group < deck->count; group++) {
@@ -309,23 +297,16 @@ int CardDelDeck(CardListWindow *deck, s16 cardId)
  * follows the pair and "#23" when a '%' follows it. The case order '@', '#',
  * '$', '\\' follows the compare chain of the original.
  */
-void CardNameConvert(unsigned char *text)
-{
+void CardNameConvert(unsigned char *text) {
     int length;
     int i;
 
     length = CDTSGetStrLen(text);
     for (i = 0; i < length && text[i] != 0; i++) {
         switch (text[i]) {
-        case '@':
-            text[i] = ',';
-            break;
-        case '#':
-            text[i] = '\'';
-            break;
-        case '$':
-            text[i] = '\n';
-            break;
+        case '@': text[i] = ','; break;
+        case '#': text[i] = '\''; break;
+        case '$': text[i] = '\n'; break;
         case '\\':
             if (text[i + CARD_TEXT_SECOND_CHAR] == '\\') {
                 if (text[i + CARD_TEXT_THIRD_CHAR] == '\\') {
@@ -339,8 +320,7 @@ void CardNameConvert(unsigned char *text)
                 }
             }
             break;
-        default:
-            break;
+        default: break;
         }
     }
 }
@@ -352,8 +332,7 @@ void CardNameConvert(unsigned char *text)
  * `row` is initialised at its declaration (the original sets $s2 before the
  * first xglFontPrint).
  */
-void CardDeckDisp(CardListWindow *deck, CardDefinition *definitions)
-{
+void CardDeckDisp(CardListWindow *deck, CardDefinition *definitions) {
     char nameText[32];
     char countText[16];
     s32 row = 0;
@@ -381,8 +360,7 @@ void CardDeckDisp(CardListWindow *deck, CardDefinition *definitions)
                     nameText[i] = 0;
                     CardNameConvert(nameText);
                     xglFontPrint(0, 0, 0, cardRowPrefixFontCode);
-                    xglFontPrint(deck->x, deck->y + row * DECK_DISP_ROW_HEIGHT,
-                                 DECK_LIST_TEXT_COLOR, nameText);
+                    xglFontPrint(deck->x, deck->y + row * DECK_DISP_ROW_HEIGHT, DECK_LIST_TEXT_COLOR, nameText);
                     if (row == deck->cursor) {
                         xglFontPrint(deck->x, deck->y, DECK_LIST_TEXT_COLOR, cardSelectedRowFontCode);
                     } else {
@@ -405,8 +383,7 @@ void CardDeckDisp(CardListWindow *deck, CardDefinition *definitions)
  * many bytes follow the code, and the code with those bytes is skipped
  * without being counted. A negative size leaves the position unchanged.
  */
-int CDTSGetStrLen(unsigned char *text)
-{
+int CDTSGetStrLen(unsigned char *text) {
     int count;
     int codeSize;
     int i;
@@ -438,8 +415,7 @@ int CDTSGetStrLen(unsigned char *text)
  * and "\\" followed by "\\" or "%" the escapes "#73" and "#23". The rewritten
  * text is printed in colour 0xFFF0.
  */
-void CardDispTxtSub(u16 x, u16 y, unsigned char *text, u16 colorIndex)
-{
+void CardDispTxtSub(u16 x, u16 y, unsigned char *text, u16 colorIndex) {
     char colorCode[6] = "\x15\x03\x03";
     int colorValue;
     int length;
@@ -455,15 +431,9 @@ void CardDispTxtSub(u16 x, u16 y, unsigned char *text, u16 colorIndex)
     length = CDTSGetStrLen(text);
     for (i = 0; i < length && text[i] != 0; i++) {
         switch (text[i]) {
-        case '@':
-            text[i] = ',';
-            break;
-        case '#':
-            text[i] = '\'';
-            break;
-        case '$':
-            text[i] = '\n';
-            break;
+        case '@': text[i] = ','; break;
+        case '#': text[i] = '\''; break;
+        case '$': text[i] = '\n'; break;
         case '\\':
             if (text[i + CARD_TEXT_SECOND_CHAR] == '\\') {
                 if (text[i + CARD_TEXT_THIRD_CHAR] == '\\') {
@@ -477,8 +447,7 @@ void CardDispTxtSub(u16 x, u16 y, unsigned char *text, u16 colorIndex)
                 }
             }
             break;
-        default:
-            break;
+        default: break;
         }
     }
     xglFontPrint(x, y, DECK_LIST_TEXT_COLOR, text);
@@ -493,8 +462,7 @@ void CardDispTxtSub(u16 x, u16 y, unsigned char *text, u16 colorIndex)
  * a newline, '#' an apostrophe and '@' a comma, and a backslash pair followed by
  * a third backslash or a '%' becomes "#73" or "#23".
  */
-void CardDispTxtSub2(u16 x, u16 y, unsigned char *text)
-{
+void CardDispTxtSub2(u16 x, u16 y, unsigned char *text) {
     char colorCode[6] = "\x15\x03\x03\x00\x00";
     int length;
     int i;
@@ -509,15 +477,9 @@ void CardDispTxtSub2(u16 x, u16 y, unsigned char *text)
          * '$', '\\' because that source order yields this compare chain.
          */
         switch (text[i]) {
-        case '@':
-            text[i] = ',';
-            break;
-        case '#':
-            text[i] = '\'';
-            break;
-        case '$':
-            text[i] = '\n';
-            break;
+        case '@': text[i] = ','; break;
+        case '#': text[i] = '\''; break;
+        case '$': text[i] = '\n'; break;
         case '\\':
             if (text[i + CARD_TEXT_SECOND_CHAR] == '\\') {
                 if (text[i + CARD_TEXT_THIRD_CHAR] == '\\') {
@@ -531,8 +493,7 @@ void CardDispTxtSub2(u16 x, u16 y, unsigned char *text)
                 }
             }
             break;
-        default:
-            break;
+        default: break;
         }
     }
     xglFontPrint(x, y, DECK_LIST_TEXT_COLOR, text);
@@ -545,8 +506,7 @@ void CardDispTxtSub2(u16 x, u16 y, unsigned char *text)
  * `model` is an unsigned int. CardDisp, the twin function, uses an int and has
  * no such code.
  */
-void CardDispLight(Matrix4 *matrix, s16 cardId, s16 enabled, u8 light)
-{
+void CardDispLight(Matrix4 *matrix, s16 cardId, s16 enabled, u8 light) {
     unsigned int model;
     const char *texture;
     CardDefinition *definition;
@@ -658,19 +618,12 @@ void CardDispLight(Matrix4 *matrix, s16 cardId, s16 enabled, u8 light)
         /* Each label falls through to the next and adds one icon step. */
         switch (definition->flags) {
         case CARD_ATTR_WEAPON_MECH:
-        case CARD_ATTR_WEAPON_HUMAN:
-            number += 1.0f;
-        case CARD_ATTR_UNKNOWN:
-            number += 1.0f;
-        case CARD_ATTR_GNOSIS:
-            number += 1.0f;
-        case CARD_ATTR_MECH:
-            number += 1.0f;
-        case CARD_ATTR_REALIAN:
-            number += 1.0f;
-            break;
-        case CARD_ATTR_HUMAN:
-            break;
+        case CARD_ATTR_WEAPON_HUMAN: number += 1.0f;
+        case CARD_ATTR_UNKNOWN: number += 1.0f;
+        case CARD_ATTR_GNOSIS: number += 1.0f;
+        case CARD_ATTR_MECH: number += 1.0f;
+        case CARD_ATTR_REALIAN: number += 1.0f; break;
+        case CARD_ATTR_HUMAN: break;
         }
         texture = CARD_ICON_TEXTURE;
         model = number * CARD_MODEL_STRIDE + CARD_ICON_MODEL_BASE;
@@ -690,21 +643,12 @@ void CardDispLight(Matrix4 *matrix, s16 cardId, s16 enabled, u8 light)
         number = 0.0f;
         /* Each label falls through to the next and adds one icon step. */
         switch (definition->need[i]) {
-        case CARD_NEED_GENERATION3:
-            number += 1.0f;
-        case CARD_NEED_GENERATION2:
-            number += 1.0f;
-        case CARD_NEED_GENERATION1:
-            number += 1.0f;
-            break;
-        case CARD_NEED_GENERATION0:
-            break;
-        case CARD_NEED_ANY:
-            number = CARD_NEED_ICON_ANY;
-            break;
-        default:
-            number = CARD_NEED_ICON_NONE;
-            break;
+        case CARD_NEED_GENERATION3: number += 1.0f;
+        case CARD_NEED_GENERATION2: number += 1.0f;
+        case CARD_NEED_GENERATION1: number += 1.0f; break;
+        case CARD_NEED_GENERATION0: break;
+        case CARD_NEED_ANY: number = CARD_NEED_ICON_ANY; break;
+        default: number = CARD_NEED_ICON_NONE; break;
         }
         if (number == CARD_NEED_ICON_NONE) {
             continue;
@@ -724,18 +668,11 @@ void CardDispLight(Matrix4 *matrix, s16 cardId, s16 enabled, u8 light)
     }
     number = 0.0f;
     switch (definition->attackType) {
-    case CARD_ATTACK_HOMING:
-        number += 1.0f;
-    case CARD_ATTACK_SPREAD:
-        number += 1.0f;
-    case CARD_ATTACK_BALLISTIC:
-        number += 1.0f;
-        break;
-    case CARD_ATTACK_HAND:
-        break;
-    default:
-        number = CARD_ICON_INDEX_NONE;
-        break;
+    case CARD_ATTACK_HOMING: number += 1.0f;
+    case CARD_ATTACK_SPREAD: number += 1.0f;
+    case CARD_ATTACK_BALLISTIC: number += 1.0f; break;
+    case CARD_ATTACK_HAND: break;
+    default: number = CARD_ICON_INDEX_NONE; break;
     }
     if (number >= 0.0f) {
         texture = CARD_ATTACK_TEXTURE;
@@ -752,19 +689,11 @@ void CardDispLight(Matrix4 *matrix, s16 cardId, s16 enabled, u8 light)
         nmlModelEntryCard(model);
     }
     switch (definition->rarity) {
-    case CARD_RARITY_P:
-        model = CARD_MODEL_RARITY_P;
-        break;
-    case CARD_RARITY_R:
-        model = CARD_MODEL_RARITY_R;
-        break;
-    case CARD_RARITY_U:
-        model = CARD_MODEL_RARITY_U;
-        break;
+    case CARD_RARITY_P: model = CARD_MODEL_RARITY_P; break;
+    case CARD_RARITY_R: model = CARD_MODEL_RARITY_R; break;
+    case CARD_RARITY_U: model = CARD_MODEL_RARITY_U; break;
     case CARD_RARITY_O: /* never matched: the chain tests 0x50, then `slti 0x51` */
-    default:
-        model = CARD_MODEL_RARITY_C;
-        break;
+    default: model = CARD_MODEL_RARITY_C; break;
     }
     nmlModelSetPlace(matrix);
     if (light & CARD_LIGHT_RARITY) {
@@ -812,8 +741,7 @@ void CardDispLight(Matrix4 *matrix, s16 cardId, s16 enabled, u8 light)
  * Draws one card model without the selection flag. The enabled flag
  * is sign-extended (`sll`/`sra` 16 on $6).
  */
-void CardDispCard(Matrix4 *matrix, s16 cardId, s16 enabled)
-{
+void CardDispCard(Matrix4 *matrix, s16 cardId, s16 enabled) {
     unsigned int model;
     const char *texture;
     CardDefinition *definition;
@@ -855,12 +783,8 @@ void CardDispCard(Matrix4 *matrix, s16 cardId, s16 enabled)
     model = CARD_MODEL_DEFAULT;
     nmlModelEntryCard(CARD_MODEL_FACE);
     switch (definition->kind) {
-    case CARD_KIND_BATTLE:
-        model = CARD_MODEL_KIND1;
-        break;
-    case CARD_KIND_EVENT:
-        model = CARD_MODEL_KIND2;
-        break;
+    case CARD_KIND_BATTLE: model = CARD_MODEL_KIND1; break;
+    case CARD_KIND_EVENT: model = CARD_MODEL_KIND2; break;
     }
     nmlModelSetPlace(matrix);
     nmlModelSetTexture(CARD_OVERLAY_TEXTURE);
@@ -883,8 +807,7 @@ void CardDispCard(Matrix4 *matrix, s16 cardId, s16 enabled)
  * CARD_UNOWNED_MODEL. A non-zero selected shows the card text, and
  * CARD_DISP_MARKER adds the selection marker.
  */
-void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
-{
+void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected) {
     CardDefinition *definition;
     const char *texture;
     unsigned int model;
@@ -914,7 +837,8 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
         /* Battle cards: hit point and power digits. */
         if (definition->kind == CARD_KIND_BATTLE) {
             if ((definition->flags & CARD_FLAGS_NO_HIT_POINTS) == 0) {
-                number = (u8)(definition->operationDuration / CARD_DIGIT_BASE); /* the quotient is cut to a byte: `divu` then `andi 0xFF` */
+                number = (u8)(definition->operationDuration /
+                              CARD_DIGIT_BASE); /* the quotient is cut to a byte: `divu` then `andi 0xFF` */
                 if (number != 0) {
                     model = CARD_DIGIT_MODEL + number * CARD_MODEL_STRIDE;
                     translation[0] = CardHpPos10[0];
@@ -967,19 +891,12 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
             /* Each label falls through to the next and adds one icon step. */
             switch (definition->flags) {
             case CARD_ATTR_WEAPON_MECH:
-            case CARD_ATTR_WEAPON_HUMAN:
-                number++;
-            case CARD_ATTR_UNKNOWN:
-                number++;
-            case CARD_ATTR_GNOSIS:
-                number++;
-            case CARD_ATTR_MECH:
-                number++;
-            case CARD_ATTR_REALIAN:
-                number++;
-                break;
-            case CARD_ATTR_HUMAN:
-                break;
+            case CARD_ATTR_WEAPON_HUMAN: number++;
+            case CARD_ATTR_UNKNOWN: number++;
+            case CARD_ATTR_GNOSIS: number++;
+            case CARD_ATTR_MECH: number++;
+            case CARD_ATTR_REALIAN: number++; break;
+            case CARD_ATTR_HUMAN: break;
             }
             model = CARD_ICON_MODEL_BASE + number * CARD_MODEL_STRIDE;
             translation[0] = CardAttriPos[0];
@@ -994,21 +911,12 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
             number = 0;
             /* Each label falls through to the next and adds one icon step. */
             switch (definition->need[i]) {
-            case CARD_NEED_GENERATION3:
-                number++;
-            case CARD_NEED_GENERATION2:
-                number++;
-            case CARD_NEED_GENERATION1:
-                number++;
-                break;
-            case CARD_NEED_GENERATION0:
-                break;
-            case CARD_NEED_ANY:
-                number = CARD_NEED_ICON_ANY;
-                break;
-            default:
-                number = CARD_NEED_ICON_NONE;
-                break;
+            case CARD_NEED_GENERATION3: number++;
+            case CARD_NEED_GENERATION2: number++;
+            case CARD_NEED_GENERATION1: number++; break;
+            case CARD_NEED_GENERATION0: break;
+            case CARD_NEED_ANY: number = CARD_NEED_ICON_ANY; break;
+            default: number = CARD_NEED_ICON_NONE; break;
             }
             if (number == CARD_NEED_ICON_NONE) {
                 continue;
@@ -1024,18 +932,11 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
         }
         number = 0;
         switch (definition->attackType) {
-        case CARD_ATTACK_HOMING:
-            number++;
-        case CARD_ATTACK_SPREAD:
-            number++;
-        case CARD_ATTACK_BALLISTIC:
-            number++;
-            break;
-        case CARD_ATTACK_HAND:
-            break;
-        default:
-            number = -1;
-            break;
+        case CARD_ATTACK_HOMING: number++;
+        case CARD_ATTACK_SPREAD: number++;
+        case CARD_ATTACK_BALLISTIC: number++; break;
+        case CARD_ATTACK_HAND: break;
+        default: number = -1; break;
         }
         if (number >= 0) {
             model = CARD_ATTACK_MODEL + number * CARD_MODEL_STRIDE;
@@ -1048,19 +949,11 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
             nmlModelEntryCard(model);
         }
         switch (definition->rarity) {
-        case CARD_RARITY_P:
-            model = CARD_MODEL_RARITY_P;
-            break;
-        case CARD_RARITY_R:
-            model = CARD_MODEL_RARITY_R;
-            break;
-        case CARD_RARITY_U:
-            model = CARD_MODEL_RARITY_U;
-            break;
+        case CARD_RARITY_P: model = CARD_MODEL_RARITY_P; break;
+        case CARD_RARITY_R: model = CARD_MODEL_RARITY_R; break;
+        case CARD_RARITY_U: model = CARD_MODEL_RARITY_U; break;
         case CARD_RARITY_O: /* never matched: the chain tests 0x50, then `slti 0x51` */
-        default:
-            model = CARD_MODEL_RARITY_C;
-            break;
+        default: model = CARD_MODEL_RARITY_C; break;
         }
         nmlModelSetPlace(matrix);
         nmlModelSetTexture(CARD_RARITY_TEXTURE);
@@ -1074,16 +967,10 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
         nmlModelEntryCard(CARD_UNOWNED_MODEL);
     } else {
         switch (definition->kind) {
-        case CARD_KIND_EVENT:
-            model = CARD_MODEL_KIND2;
-            break;
-        case CARD_KIND_BATTLE:
-            model = CARD_MODEL_KIND1;
-            break;
+        case CARD_KIND_EVENT: model = CARD_MODEL_KIND2; break;
+        case CARD_KIND_BATTLE: model = CARD_MODEL_KIND1; break;
         case CARD_KIND_UNUSED_3: /* never matched: the chain tests 2, then `slti 0x3` */
-        default:
-            model = CARD_MODEL_DEFAULT;
-            break;
+        default: model = CARD_MODEL_DEFAULT; break;
         }
         nmlModelSetPlace(&place);
         nmlModelSetTexture(CARD_OVERLAY_TEXTURE);
@@ -1104,17 +991,22 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
     if (definition->captionOffset != 0) {
         xglFontPrint(CARD_TEXT_TITLE_X, CARD_TEXT_TITLE_Y, CARD_TEXT_COLOR, cardOtherRowFontCode);
         if (owned > 0) {
-            CardDispTxtSub(CARD_TEXT_X, CARD_TEXT_CAPTION_Y, (unsigned char *)(CARD_DATA_BUFFER + definition->captionOffset), CARD_TEXT_CAPTION_COLOR);
+            CardDispTxtSub(CARD_TEXT_X, CARD_TEXT_CAPTION_Y,
+                           (unsigned char *)(CARD_DATA_BUFFER + definition->captionOffset), CARD_TEXT_CAPTION_COLOR);
         } else {
-            CardDispTxtSub(CARD_TEXT_X, CARD_TEXT_CAPTION_Y, (unsigned char *)"\x0b\r\0\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9", CARD_TEXT_CAPTION_COLOR);
+            CardDispTxtSub(CARD_TEXT_X, CARD_TEXT_CAPTION_Y,
+                           (unsigned char *)"\x0b\r\0\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9",
+                           CARD_TEXT_CAPTION_COLOR);
         }
     }
     if (owned <= 0) {
-        xglFontPrint(CARD_TEXT_X, CARD_TEXT_DESCRIPTION_Y, CARD_TEXT_COLOR, "\x0b\r\0\x0c@@\x80\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9");
+        xglFontPrint(CARD_TEXT_X, CARD_TEXT_DESCRIPTION_Y, CARD_TEXT_COLOR,
+                     "\x0b\r\0\x0c@@\x80\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9\xa1\xa9");
     } else if (definition->descriptionOffset != 0) {
         xglFontPrint(CARD_TEXT_X, CARD_TEXT_TITLE_Y, CARD_TEXT_COLOR, "\x0b\r\0\x0c@@\x80");
         xglFontPrint(0, 0, 0, cardRowPrefixFontCode);
-        xglFontPrint(CARD_TEXT_X, CARD_TEXT_DESCRIPTION_Y, CARD_TEXT_COLOR, CARD_DATA_BUFFER + definition->descriptionOffset);
+        xglFontPrint(CARD_TEXT_X, CARD_TEXT_DESCRIPTION_Y, CARD_TEXT_COLOR,
+                     CARD_DATA_BUFFER + definition->descriptionOffset);
     }
     xglFontPrint(CARD_TEXT_TITLE_X, CARD_TEXT_TITLE_Y, CARD_TEXT_COLOR, "\x0b");
     if (selected & CARD_DISP_MARKER) {
@@ -1134,8 +1026,7 @@ void CardDisp(Matrix4 *matrix, s16 cardId, s16 owned, s16 selected)
     }
 }
 
-void CardSampleInitDeck0(s16 *deck)
-{
+void CardSampleInitDeck0(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1143,8 +1034,7 @@ void CardSampleInitDeck0(s16 *deck)
     }
 }
 
-void CardSampleInitDeck1(s16 *deck)
-{
+void CardSampleInitDeck1(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1152,8 +1042,7 @@ void CardSampleInitDeck1(s16 *deck)
     }
 }
 
-void CardSampleInitDeck2(s16 *deck)
-{
+void CardSampleInitDeck2(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1161,8 +1050,7 @@ void CardSampleInitDeck2(s16 *deck)
     }
 }
 
-void CardSampleInitDeck3(s16 *deck)
-{
+void CardSampleInitDeck3(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1170,8 +1058,7 @@ void CardSampleInitDeck3(s16 *deck)
     }
 }
 
-void CardSampleInitDeck4(s16 *deck)
-{
+void CardSampleInitDeck4(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1179,8 +1066,7 @@ void CardSampleInitDeck4(s16 *deck)
     }
 }
 
-void CardSampleInitDeck5(s16 *deck)
-{
+void CardSampleInitDeck5(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1188,8 +1074,7 @@ void CardSampleInitDeck5(s16 *deck)
     }
 }
 
-void CardSampleInitDeck6(s16 *deck)
-{
+void CardSampleInitDeck6(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1197,8 +1082,7 @@ void CardSampleInitDeck6(s16 *deck)
     }
 }
 
-void CardSampleInitDeck7(s16 *deck)
-{
+void CardSampleInitDeck7(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1206,8 +1090,7 @@ void CardSampleInitDeck7(s16 *deck)
     }
 }
 
-void CardSampleInitDeck8(s16 *deck)
-{
+void CardSampleInitDeck8(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1215,8 +1098,7 @@ void CardSampleInitDeck8(s16 *deck)
     }
 }
 
-void CardSampleInitDeck9(s16 *deck)
-{
+void CardSampleInitDeck9(s16 *deck) {
     int i;
 
     for (i = 0; i < CARD_DECK_SIZE; i++) {
@@ -1224,8 +1106,7 @@ void CardSampleInitDeck9(s16 *deck)
     }
 }
 
-void CardCopyRom2Deck(s16 *deck, s32 enemyId)
-{
+void CardCopyRom2Deck(s16 *deck, s32 enemyId) {
     unsigned char *romDeck;
     int i;
 
@@ -1240,8 +1121,7 @@ void CardCopyRom2Deck(s16 *deck, s32 enemyId)
  * (slot * 42 bytes of save data), read through decks[0].cards. The original keeps
  * this form: indexing decks[slot].cards (one multiply by 42) and the pointer-sum
  * forms change the instruction order. */
-void CardCopyRam2Deck(s16 *deck, CardGameWork *work, s32 slot)
-{
+void CardCopyRam2Deck(s16 *deck, CardGameWork *work, s32 slot) {
     unsigned char *stored;
     int i;
 
@@ -1253,8 +1133,7 @@ void CardCopyRam2Deck(s16 *deck, CardGameWork *work, s32 slot)
 
 /* Collapses the 40 card ids of stored deck `slot` into (card id, copy count)
  * groups. */
-void CardCopyRam2CLD(CardListWindow *list, CardGameWork *work, s32 slot)
-{
+void CardCopyRam2CLD(CardListWindow *list, CardGameWork *work, s32 slot) {
     int prev;
     int groupIndex;
     int i;
@@ -1276,8 +1155,7 @@ void CardCopyRam2CLD(CardListWindow *list, CardGameWork *work, s32 slot)
 
 /* Expands the (card id, copy count) groups of `list` back into the 40 card
  * ids of stored deck `slot`. */
-void CardCopyCLD2Ram(CardListWindow *list, CardGameWork *work, s32 slot)
-{
+void CardCopyCLD2Ram(CardListWindow *list, CardGameWork *work, s32 slot) {
     int group;
     int copy;
     int cardIndex;
@@ -1296,14 +1174,13 @@ void CardCopyCLD2Ram(CardListWindow *list, CardGameWork *work, s32 slot)
  * the checksum saved in the same record. The card bytes are addressed like
  * CardCopyRam2Deck's.
  */
-s32 CardChkDeckRam(CardGameWork *work, int unused, s32 slot)
-{
+s32 CardChkDeckRam(CardGameWork *work, int unused, s32 slot) {
     u8 *deckByte;
     u16 storedChecksum;
     u8 sum;
     s32 remaining;
 
-    deckByte = ((CardSaveData *) ((slot << 5) + (unsigned int) work->save + slot * 10))->decks[0].cards;
+    deckByte = ((CardSaveData *)((slot << 5) + (unsigned int)work->save + slot * 10))->decks[0].cards;
     sum = 0;
     remaining = CARD_DECK_SIZE - 1;
     do {
@@ -1312,7 +1189,7 @@ s32 CardChkDeckRam(CardGameWork *work, int unused, s32 slot)
         remaining -= 1;
     } while (remaining >= 0);
     storedChecksum = work->save->decks[slot].checksum;
-    return (u8) ~sum == storedChecksum;
+    return (u8)~sum == storedChecksum;
 }
 
 /*
@@ -1320,26 +1197,17 @@ s32 CardChkDeckRam(CardGameWork *work, int unused, s32 slot)
  * id, four ids per byte, least significant bits first (CardSaveData.cardCounts).
  * The masks are 3, 0xC, 0x30 and 0xC0 for ids 0..3 of a byte.
  */
-int CardCntList(CardGameWork *work, int index)
-{
+int CardCntList(CardGameWork *work, int index) {
     u8 packed;
     int count;
 
     packed = work->save->cardCounts[index / CARD_COUNTS_PER_BYTE];
     count = 0;
     switch (index % CARD_COUNTS_PER_BYTE) {
-    case 0:
-        count = packed & CARD_COUNT_MASK(0);
-        break;
-    case 1:
-        count = (packed & CARD_COUNT_MASK(1)) >> CARD_COUNT_BITS;
-        break;
-    case 2:
-        count = (packed & CARD_COUNT_MASK(2)) >> (2 * CARD_COUNT_BITS);
-        break;
-    case 3:
-        count = packed >> (3 * CARD_COUNT_BITS);
-        break;
+    case 0: count = packed & CARD_COUNT_MASK(0); break;
+    case 1: count = (packed & CARD_COUNT_MASK(1)) >> CARD_COUNT_BITS; break;
+    case 2: count = (packed & CARD_COUNT_MASK(2)) >> (2 * CARD_COUNT_BITS); break;
+    case 3: count = packed >> (3 * CARD_COUNT_BITS); break;
     }
     return count;
 }
@@ -1351,8 +1219,7 @@ int CardCntList(CardGameWork *work, int index)
  * field 1 bits 2..3, and so on). The count saturates at three; the result is
  * 1 when the card already had three copies, 0 otherwise.
  */
-int CardAddList(CardGameWork *work, int cardId)
-{
+int CardAddList(CardGameWork *work, int cardId) {
     unsigned int next;
     int overflow;
     u8 packed;
@@ -1403,8 +1270,7 @@ int CardAddList(CardGameWork *work, int cardId)
  * (xglSRand() modulo the card count, as in CardPlayShuffleYama), the deck takes
  * the cards of the saved deck list in that order and six cards are drawn.
  */
-void CardPlayInitWork(CardPlaySide *side, s16 *deck)
-{
+void CardPlayInitWork(CardPlaySide *side, s16 *deck) {
     s16 order[CARD_LIST_SIZE];
     int i;
     int slot;
@@ -1479,8 +1345,7 @@ void CardPlayInitWork(CardPlaySide *side, s16 *deck)
  * four disposal slots is cleared with the slot position copied from the
  * resting position tables. The deck argument is not read.
  */
-void CPIWsub(CardPlaySide *side, s16 *deck)
-{
+void CPIWsub(CardPlaySide *side, s16 *deck) {
     int i;
     int slot;
 
@@ -1535,8 +1400,7 @@ void CPIWsub(CardPlaySide *side, s16 *deck)
  * first; then the side's deck takes ids 0..33 of the deck list and the first
  * six hand slots take ids 34..39.
  */
-void CardPlayNoInitWork(CardPlaySide *side, s16 *deck)
-{
+void CardPlayNoInitWork(CardPlaySide *side, s16 *deck) {
     int i;
     s16 *handCard;
 
@@ -1561,8 +1425,7 @@ void CardPlayNoInitWork(CardPlaySide *side, s16 *deck)
  * the deck, the deck is shuffled twice, the picks open the hand and the top
  * cards of the deck fill it up to CARD_OPENING_DRAW_COUNT.
  */
-void CardPlayInitWorkFake(CardPlaySide *side, s16 *deck, CardDefinition *definitions)
-{
+void CardPlayInitWorkFake(CardPlaySide *side, s16 *deck, CardDefinition *definitions) {
     s32 round = 0;
     s32 pickCount = 0;
     s16 order[CARD_LIST_SIZE];
@@ -1664,8 +1527,7 @@ void CardPlayInitWorkFake(CardPlaySide *side, s16 *deck, CardDefinition *definit
  * xglSRand() modulo the pile size, until all indices are placed. Position i
  * then receives the card that was at the draw index order[i] before.
  */
-void CardPlayShuffleYama(CardPlaySide *side)
-{
+void CardPlayShuffleYama(CardPlaySide *side) {
     s16 order[CARD_LIST_SIZE];
     s16 original[CARD_LIST_SIZE];
     int count;
@@ -1697,8 +1559,7 @@ void CardPlayShuffleYama(CardPlaySide *side)
  * is negative). Returns 1 when the deck is empty, 0 otherwise. The card id is
  * copied as an unsigned halfword (`lhu`).
  */
-s32 CardPlayDrawCard(CardPlaySide *side)
-{
+s32 CardPlayDrawCard(CardPlaySide *side) {
     s32 top;
     s32 slot;
     s16 *cardPtr;
@@ -1738,8 +1599,7 @@ s32 CardPlayDrawCard(CardPlaySide *side)
  * (index 0 when sute[1] is negative). Returns 1 when the discard pile is empty,
  * 0 otherwise. The card id is copied as an unsigned halfword (`lhu`).
  */
-s32 CardPlayDrawSute(CardPlaySide *side)
-{
+s32 CardPlayDrawSute(CardPlaySide *side) {
     s32 top;
     s32 slot;
     s16 *cardPtr;
@@ -1777,8 +1637,7 @@ s32 CardPlayDrawSute(CardPlaySide *side)
  * found as in CardPlayDrawSute. Returns 1 when the discard pile is empty, 0
  * otherwise.
  */
-s32 CardPlayRecavery(CardPlaySide *side)
-{
+s32 CardPlayRecavery(CardPlaySide *side) {
     s32 top;
     s32 count;
     s16 *cardPtr;
@@ -1807,8 +1666,7 @@ s32 CardPlayRecavery(CardPlaySide *side)
 }
 
 /* Moves the non-negative hand ids to the front, keeping their order. */
-void CardPlayCleanHand(CardHand *hand)
-{
+void CardPlayCleanHand(CardHand *hand) {
     s32 kept;
     s32 i;
 
@@ -1825,8 +1683,7 @@ void CardPlayCleanHand(CardHand *hand)
 }
 
 /* Moves the non-negative draw-pile ids to the front, keeping their order. */
-void CardPlayCleanYama(CardPlaySide *side)
-{
+void CardPlayCleanYama(CardPlaySide *side) {
     s32 kept;
     s32 i;
 
@@ -1843,8 +1700,7 @@ void CardPlayCleanYama(CardPlaySide *side)
 }
 
 /* Moves the non-negative junk ids to the front, keeping their order. */
-void CardPlayCleanJunk(CardPlaySide *side)
-{
+void CardPlayCleanJunk(CardPlaySide *side) {
     s32 kept;
     s32 i;
 
@@ -1866,8 +1722,7 @@ void CardPlayCleanJunk(CardPlaySide *side)
  * (handMove[index]) and slides to JunkPos1P[1] in CARD_SLIDE_FRAMES frames.
  * The hand entry becomes -1 and the hand is closed up. Always returns 0.
  */
-s32 CardPlayDesertCard(CardPlaySide *side, s32 index)
-{
+s32 CardPlayDesertCard(CardPlaySide *side, s32 index) {
     s32 slot;
 
     for (slot = 0; slot < CARD_JUNK_SLOT_COUNT; slot++) {
@@ -1879,12 +1734,9 @@ s32 CardPlayDesertCard(CardPlaySide *side, s32 index)
     side->junkMove[slot].position[1] = side->handMove[index].position[1];
     side->junkMove[slot].position[2] = side->handMove[index].position[2];
     side->junk[slot] = side->hand.cards[index];
-    side->junkMove[slot].step[0] =
-        (JunkPos1P[1][0] - side->junkMove[slot].position[0]) / CARD_SLIDE_FRAMES;
-    side->junkMove[slot].step[1] =
-        (JunkPos1P[1][1] - side->junkMove[slot].position[1]) / CARD_SLIDE_FRAMES;
-    side->junkMove[slot].step[2] =
-        (JunkPos1P[1][2] - side->junkMove[slot].position[2]) / CARD_SLIDE_FRAMES;
+    side->junkMove[slot].step[0] = (JunkPos1P[1][0] - side->junkMove[slot].position[0]) / CARD_SLIDE_FRAMES;
+    side->junkMove[slot].step[1] = (JunkPos1P[1][1] - side->junkMove[slot].position[1]) / CARD_SLIDE_FRAMES;
+    side->junkMove[slot].step[2] = (JunkPos1P[1][2] - side->junkMove[slot].position[2]) / CARD_SLIDE_FRAMES;
     side->junkMove[slot].moveTimer = CARD_SLIDE_FRAMES;
     side->hand.cards[index] = -1;
     CardPlayCleanHand(&side->hand);
@@ -1892,11 +1744,10 @@ s32 CardPlayDesertCard(CardPlaySide *side, s32 index)
 }
 
 /*
- * Moves the hand cards at firstIndex and secondIndex to the junk pile: each goes into the first empty junk slot, and its hand slot is
- * set to -1. CardPlayCleanHand then closes the gaps in the hand.
+ * Moves the hand cards at firstIndex and secondIndex to the junk pile: each goes into the first empty junk slot, and
+ * its hand slot is set to -1. CardPlayCleanHand then closes the gaps in the hand.
  */
-int CardPlayDesert2Card(CardPlaySide *side, s32 firstIndex, s32 secondIndex)
-{
+int CardPlayDesert2Card(CardPlaySide *side, s32 firstIndex, s32 secondIndex) {
     s32 junkIndex;
 
     for (junkIndex = 0; junkIndex < CARD_JUNK_SLOT_COUNT; junkIndex++) {
@@ -1924,8 +1775,7 @@ int CardPlayDesert2Card(CardPlaySide *side, s32 firstIndex, s32 secondIndex)
  * operation's position and slides to JunkPos1P[1] in CARD_SLIDE_FRAMES frames.
  * Always returns 0.
  */
-s32 CardPlayDesertOperation(CardPlaySide *side, s32 operationIndex)
-{
+s32 CardPlayDesertOperation(CardPlaySide *side, s32 operationIndex) {
     s32 slot;
 
     for (slot = 0; slot < CARD_JUNK_SLOT_COUNT; slot++) {
@@ -1936,10 +1786,8 @@ s32 CardPlayDesertOperation(CardPlaySide *side, s32 operationIndex)
     side->junkMove[slot].position[0] = side->operationMove[operationIndex].position[0];
     side->junkMove[slot].position[1] = side->operationMove[operationIndex].position[1];
     side->junkMove[slot].position[2] = CARD_JUNK_MOVE_Z;
-    side->junkMove[slot].step[0] =
-        (JunkPos1P[1][0] - side->junkMove[slot].position[0]) / CARD_SLIDE_FRAMES;
-    side->junkMove[slot].step[1] =
-        (JunkPos1P[1][1] - side->junkMove[slot].position[1]) / CARD_SLIDE_FRAMES;
+    side->junkMove[slot].step[0] = (JunkPos1P[1][0] - side->junkMove[slot].position[0]) / CARD_SLIDE_FRAMES;
+    side->junkMove[slot].step[1] = (JunkPos1P[1][1] - side->junkMove[slot].position[1]) / CARD_SLIDE_FRAMES;
     side->junkMove[slot].step[2] = 0.0f;
     side->junkMove[slot].moveTimer = CARD_SLIDE_FRAMES;
     side->junk[slot] = side->operations[operationIndex];
@@ -1953,8 +1801,7 @@ s32 CardPlayDesertOperation(CardPlaySide *side, s32 operationIndex)
  * starts at the stack's position and slides to JunkPos1P[1] in
  * CARD_SLIDE_FRAMES frames, like CardPlayDesertOperation. Always returns 0.
  */
-s32 CardPlayDesertBattle(CardPlaySide *side, CardLayerStack *battle)
-{
+s32 CardPlayDesertBattle(CardPlaySide *side, CardLayerStack *battle) {
     s32 slot;
     s32 layer;
 
@@ -1968,10 +1815,8 @@ s32 CardPlayDesertBattle(CardPlaySide *side, CardLayerStack *battle)
             side->junkMove[slot].position[0] = battle->position[0];
             side->junkMove[slot].position[1] = battle->position[1];
             side->junkMove[slot].position[2] = CARD_JUNK_MOVE_Z;
-            side->junkMove[slot].step[0] =
-                (JunkPos1P[1][0] - side->junkMove[slot].position[0]) / CARD_SLIDE_FRAMES;
-            side->junkMove[slot].step[1] =
-                (JunkPos1P[1][1] - side->junkMove[slot].position[1]) / CARD_SLIDE_FRAMES;
+            side->junkMove[slot].step[0] = (JunkPos1P[1][0] - side->junkMove[slot].position[0]) / CARD_SLIDE_FRAMES;
+            side->junkMove[slot].step[1] = (JunkPos1P[1][1] - side->junkMove[slot].position[1]) / CARD_SLIDE_FRAMES;
             side->junkMove[slot].step[2] = 0.0f;
             side->junkMove[slot].moveTimer = CARD_SLIDE_FRAMES;
             side->junk[slot] = battle->layers[layer].cardId;
@@ -1988,8 +1833,7 @@ s32 CardPlayDesertBattle(CardPlaySide *side, CardLayerStack *battle)
  * from deck[1] while the ids stay non-negative, capped at index 40 (deck[40]
  * is sute[0]). Returns 1 when the deck is empty, 0 otherwise.
  */
-s32 CardPlayCostCard(CardPlaySide *side)
-{
+s32 CardPlayCostCard(CardPlaySide *side) {
     s32 deckTop;
     s32 slot;
     s16 *cardPtr;
@@ -2031,10 +1875,9 @@ s32 CardPlayCostCard(CardPlaySide *side)
  * helper and board[index].battle (its offset would be 12 bytes too far, since
  * `battle` already addresses battle[0].battle) all change the generated code.
  */
-#define BATTLE_SLOT(battle, index) ((CardLayerStack *) ((CardBoardSlot *) (battle) + (index)))
+#define BATTLE_SLOT(battle, index) ((CardLayerStack *)((CardBoardSlot *)(battle) + (index)))
 
-int CardPlayReturnCard(CardHand *hand, CardLayerStack *battle, s16 index)
-{
+int CardPlayReturnCard(CardHand *hand, CardLayerStack *battle, s16 index) {
     s16 *cards;
     int count;
     int i;
@@ -2058,8 +1901,7 @@ int CardPlayReturnCard(CardHand *hand, CardLayerStack *battle, s16 index)
 #undef BATTLE_SLOT
 
 /* Counts the non-negative ids of the draw pile. */
-s32 CardPlayYamaCnt(CardPlaySide *side)
-{
+s32 CardPlayYamaCnt(CardPlaySide *side) {
     s16 *card;
     s16 id;
     s32 count;
@@ -2080,8 +1922,7 @@ s32 CardPlayYamaCnt(CardPlaySide *side)
 }
 
 /* Counts the non-negative ids of the discard pile. */
-s32 CardPlaySuteCnt(CardPlaySide *side)
-{
+s32 CardPlaySuteCnt(CardPlaySide *side) {
     s16 *card;
     s16 id;
     s32 count;
@@ -2102,8 +1943,7 @@ s32 CardPlaySuteCnt(CardPlaySide *side)
 }
 
 /* Counts the non-negative ids of the junk pile. */
-s32 CardPlayJunkCnt(CardPlaySide *side)
-{
+s32 CardPlayJunkCnt(CardPlaySide *side) {
     s16 *card;
     s16 id;
     s32 count;
@@ -2124,8 +1964,7 @@ s32 CardPlayJunkCnt(CardPlaySide *side)
 }
 
 /* Counts the non-negative ids of the operation list. */
-s32 CardPlayOperationCnt(CardPlaySide *side)
-{
+s32 CardPlayOperationCnt(CardPlaySide *side) {
     s16 *op;
     s16 id;
     s32 count;
@@ -2146,8 +1985,7 @@ s32 CardPlayOperationCnt(CardPlaySide *side)
 }
 
 /* Counts the occupied disposal slots (base layer card id >= 0). */
-s32 CardPlayDisposeCnt(CardPlaySide *side)
-{
+s32 CardPlayDisposeCnt(CardPlaySide *side) {
     s16 *cardId;
     s16 id;
     s32 count;
@@ -2168,8 +2006,7 @@ s32 CardPlayDisposeCnt(CardPlaySide *side)
 }
 
 /* Counts the non-negative ids of the hand. */
-s32 CardPlayHandCnt(CardHand *hand)
-{
+s32 CardPlayHandCnt(CardHand *hand) {
     s16 *card;
     s16 id;
     s32 count;
@@ -2190,8 +2027,7 @@ s32 CardPlayHandCnt(CardHand *hand)
 }
 
 /* Counts the occupied battle slots (base layer card id >= 0). */
-s32 CardPlayBattleCnt(CardPlaySide *side)
-{
+s32 CardPlayBattleCnt(CardPlaySide *side) {
     s16 *cardId;
     s16 id;
     s32 count;
@@ -2223,8 +2059,7 @@ s32 CardPlayBattleCnt(CardPlaySide *side)
  * again. Without the array and its loop the frame shrinks from 0xB0 to 0x60
  * bytes, 10 instructions disappear and the register assignment shifts.
  */
-void CardPlayTypeSort(CardDefinition *definitions, s16 *cards, s32 count, s8 *order)
-{
+void CardPlayTypeSort(CardDefinition *definitions, s16 *cards, s32 count, s8 *order) {
     s16 sorted[CARD_SORT_MAX_CARDS];
     s16 backup[CARD_SORT_MAX_CARDS];
     s32 i;
@@ -2250,8 +2085,7 @@ void CardPlayTypeSort(CardDefinition *definitions, s16 *cards, s32 count, s8 *or
                 }
             }
             for (j = 0; j < count; j++) {
-                if (cards[j] >= 0 && order[pass] == definitions[cards[j]].kind
-                    && cards[j] < bestValue) {
+                if (cards[j] >= 0 && order[pass] == definitions[cards[j]].kind && cards[j] < bestValue) {
                     bestValue = cards[j];
                     best = j;
                 }
@@ -2279,8 +2113,7 @@ void CardPlayTypeSort(CardDefinition *definitions, s16 *cards, s32 count, s8 *or
  * or 1 makes the compiler fold `!flag` into `xori`; a pseudo live at function
  * entry keeps the `sltiu` form. The work argument is not read.
  */
-s32 CardPlayChkCost(CardDefinition *definitions, CardPlaySide *side, s32 cardId, CardGameWork *work)
-{
+s32 CardPlayChkCost(CardDefinition *definitions, CardPlaySide *side, s32 cardId, CardGameWork *work) {
     int slot;
 
     if (definitions[cardId].kind & CARD_KIND_BATTLE) {
@@ -2315,8 +2148,7 @@ s32 CardPlayChkCost(CardDefinition *definitions, CardPlaySide *side, s32 cardId,
  * The battle slots are walked with a pointer to their cardId, advanced by one
  * CardBoardSlot per step (the original keeps it in a register).
  */
-void CardCountGeneration(u8 *counts, CardDefinition *definitions, CardPlaySide *side)
-{
+void CardCountGeneration(u8 *counts, CardDefinition *definitions, CardPlaySide *side) {
     s16 *battleCardId;
     int i;
     int index;
@@ -2331,17 +2163,11 @@ void CardCountGeneration(u8 *counts, CardDefinition *definitions, CardPlaySide *
             index = 0;
             /* Each label falls through to the next and moves the generation up one bucket. */
             switch (definitions[cardId].flags) {
-            case CARD_ATTR_UNKNOWN:
-                index++;
-            case CARD_ATTR_GNOSIS:
-                index++;
-            case CARD_ATTR_MECH:
-                index++;
-            case CARD_ATTR_REALIAN:
-                index++;
-                break;
-            default:
-                break;
+            case CARD_ATTR_UNKNOWN: index++;
+            case CARD_ATTR_GNOSIS: index++;
+            case CARD_ATTR_MECH: index++;
+            case CARD_ATTR_REALIAN: index++; break;
+            default: break;
             }
             counts[index]++;
         }
@@ -2353,17 +2179,11 @@ void CardCountGeneration(u8 *counts, CardDefinition *definitions, CardPlaySide *
             index = 0;
             /* Each label falls through to the next and moves the generation up one bucket. */
             switch (definitions[cardId].flags) {
-            case CARD_ATTR_UNKNOWN:
-                index++;
-            case CARD_ATTR_GNOSIS:
-                index++;
-            case CARD_ATTR_MECH:
-                index++;
-            case CARD_ATTR_REALIAN:
-                index++;
-                break;
-            default:
-                break;
+            case CARD_ATTR_UNKNOWN: index++;
+            case CARD_ATTR_GNOSIS: index++;
+            case CARD_ATTR_MECH: index++;
+            case CARD_ATTR_REALIAN: index++; break;
+            default: break;
             }
             counts[index]++;
         }
@@ -2380,8 +2200,7 @@ void CardCountGeneration(u8 *counts, CardDefinition *definitions, CardPlaySide *
  * (code 4). A battle card is also refused (code 5) when CardPlayIdentityCheck
  * finds a card with the same identity on the side.
  */
-s32 CardPlayChkCondition(CardDefinition *definitions, CardPlaySide *side, s32 cardId, CardGameWork *work)
-{
+s32 CardPlayChkCondition(CardDefinition *definitions, CardPlaySide *side, s32 cardId, CardGameWork *work) {
     u8 marks[CARD_CHECK_MARK_COUNT];
     s32 satisfied;
     s32 needBits;
@@ -2410,8 +2229,8 @@ s32 CardPlayChkCondition(CardDefinition *definitions, CardPlaySide *side, s32 ca
             }
         }
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (side->disposal[i].battle.layers[0].cardId >= 0
-                && !(side->disposal[i].battle.flags & CARD_STACK_FLAG_END)) {
+            if (side->disposal[i].battle.layers[0].cardId >= 0 &&
+                !(side->disposal[i].battle.flags & CARD_STACK_FLAG_END)) {
                 marks[markCount++] = definitions[side->disposal[i].battle.layers[0].cardId].flags;
             }
         }
@@ -2500,8 +2319,7 @@ s32 CardPlayChkCondition(CardDefinition *definitions, CardPlaySide *side, s32 ca
  * equipment Battle Suit and Shield. The result is held in a u8, the width of
  * CardDefinition.attackType.
  */
-s32 CardChkAttackType(CardDefinition *definitions, CardLayerStack *card)
-{
+s32 CardChkAttackType(CardDefinition *definitions, CardLayerStack *card) {
     u8 attackType;
     int i;
 
@@ -2524,8 +2342,7 @@ s32 CardChkAttackType(CardDefinition *definitions, CardLayerStack *card)
  * card of the disposal slot in the cursor's zone when drawFlags asks for it.
  * previousZone is the zone before the move (0 = none).
  */
-void CPCMSub(CardCursorControl *cursor, CardPlaySide *side, u16 buttons, u16 drawFlags, s32 previousZone)
-{
+void CPCMSub(CardCursorControl *cursor, CardPlaySide *side, u16 buttons, u16 drawFlags, s32 previousZone) {
     Matrix4 matrix;
     float offset[4];
     s16 cardId;
@@ -2587,8 +2404,7 @@ void CPCMSub(CardCursorControl *cursor, CardPlaySide *side, u16 buttons, u16 dra
  * single jal/copy (reached by a branch and by fall-through); a single shared
  * call or a static inline copy helper does not reproduce that layout.
  */
-void CardPlayCursorMove(CardCursorControl *cursor, CardPlaySide *side, u16 buttons, u16 drawFlags)
-{
+void CardPlayCursorMove(CardCursorControl *cursor, CardPlaySide *side, u16 buttons, u16 drawFlags) {
     s32 previousZone;
     s32 count;
     float *slot;
@@ -2656,8 +2472,7 @@ void CardPlayCursorMove(CardCursorControl *cursor, CardPlaySide *side, u16 butto
  * CARD_LIST_COPY_LIMIT. Rows are DECK_DISP_ROW_HEIGHT pixels apart; the footer
  * is cardWindowFooterFontCode.
  */
-void CardListDisp(CardListWindow *list, CardGameWork *work)
-{
+void CardListDisp(CardListWindow *list, CardGameWork *work) {
     char nameText[32];
     char countText[16];
     s32 row = 0;
@@ -2689,8 +2504,7 @@ void CardListDisp(CardListWindow *list, CardGameWork *work)
                     nameText[i] = 0;
                     CardNameConvert(nameText);
                     xglFontPrint(0, 0, 0, cardRowPrefixFontCode);
-                    xglFontPrint(list->x, list->y + row * DECK_DISP_ROW_HEIGHT,
-                                 DECK_LIST_TEXT_COLOR, nameText);
+                    xglFontPrint(list->x, list->y + row * DECK_DISP_ROW_HEIGHT, DECK_LIST_TEXT_COLOR, nameText);
                     if (list->active & 1) {
                         copies = ownedCount[cardId];
                         if (copies >= CARD_LIST_COPY_LIMIT) {
@@ -2711,8 +2525,8 @@ void CardListDisp(CardListWindow *list, CardGameWork *work)
                     } else {
                         xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, cardOtherRowFontCode);
                     }
-                    xglFontPrint(list->x, list->y + row * DECK_DISP_ROW_HEIGHT,
-                                 DECK_LIST_TEXT_COLOR, cardUnownedRowText);
+                    xglFontPrint(list->x, list->y + row * DECK_DISP_ROW_HEIGHT, DECK_LIST_TEXT_COLOR,
+                                 cardUnownedRowText);
                 }
             }
         }
@@ -2727,8 +2541,7 @@ void CardListDisp(CardListWindow *list, CardGameWork *work)
  * and the footer. A row is the font prefix "\x19\x03" followed by textLength
  * bytes of the name.
  */
-void CardDeckListDisp(CardListWindow *list)
-{
+void CardDeckListDisp(CardListWindow *list) {
     char rowText[32];
     char *name;
     s32 row;
@@ -2749,8 +2562,7 @@ void CardDeckListDisp(CardListWindow *list)
                 rowText[CARD_ROW_PREFIX_BYTES + length] = name[length];
             }
             rowText[CARD_ROW_PREFIX_BYTES + length] = '\0';
-            xglFontPrint(list->x, list->y + row * DECK_LIST_ROW_HEIGHT,
-                         DECK_LIST_TEXT_COLOR, rowText);
+            xglFontPrint(list->x, list->y + row * DECK_LIST_ROW_HEIGHT, DECK_LIST_TEXT_COLOR, rowText);
         }
     }
     xglFontPrint(list->x, list->y, DECK_LIST_TEXT_COLOR, cardWindowFooterFontCode);
@@ -2765,8 +2577,7 @@ void CardDeckListDisp(CardListWindow *list)
  * prefix 0x19 0x03, printed CARD_STR_LIST_ROW_HEIGHT pixels lower per row.
  * The footer is printed last.
  */
-void CardStrListDisp(CardListWindow *list, char **strings, int index)
-{
+void CardStrListDisp(CardListWindow *list, char **strings, int index) {
     char rowText[32];
     int row = 0;
     int rowY;
@@ -2807,8 +2618,7 @@ void CardStrListDisp(CardListWindow *list, char **strings, int index)
  * the rows are DECK_LIST_ROW_HEIGHT pixels apart, and no prefix bytes are
  * written before the text.
  */
-void CardEnemyListDisp(CardListWindow *list, s32 *entries, int index)
-{
+void CardEnemyListDisp(CardListWindow *list, s32 *entries, int index) {
     char rowText[32];
     int row = 0;
     int rowY;
@@ -2846,8 +2656,7 @@ void CardEnemyListDisp(CardListWindow *list, s32 *entries, int index)
  * equipment that adds no attack of its own (Eyeglasses, Battle Suit, Shield:
  * attack 0 in card.dat), which leaves the base card's.
  */
-s32 CardPlayCntPower(CardGameWork *work, CardLayerStack *slot)
-{
+s32 CardPlayCntPower(CardGameWork *work, CardLayerStack *slot) {
     CardDefinition *def;
     s16 topCardId;
     s32 power;
@@ -2856,7 +2665,8 @@ s32 CardPlayCntPower(CardGameWork *work, CardLayerStack *slot)
     if (!(slot->flags & CARD_STACK_FLAG_NO_DAMAGE)) {
         def = &work->definitions[slot->layers[0].cardId];
         topCardId = slot->layers[1].cardId;
-        if (topCardId >= 0 && topCardId != CARD_ID_EYEGLASSES && topCardId != CARD_ID_BATTLE_SUIT && topCardId != CARD_ID_SHIELD) {
+        if (topCardId >= 0 && topCardId != CARD_ID_EYEGLASSES && topCardId != CARD_ID_BATTLE_SUIT &&
+            topCardId != CARD_ID_SHIELD) {
             def = &work->definitions[topCardId];
         }
         power = CGPCalcPowerPlus(work, slot, def->attackPower);
@@ -2871,8 +2681,7 @@ s32 CardPlayCntPower(CardGameWork *work, CardLayerStack *slot)
  * equipment kind, life digits, life bar and flag markers. An empty slot is reset
  * to its resting position.
  */
-void CardPlayDispBattle(s32 side, CardGameWork *work, CardPlaySide *ownSide, Matrix4 matrix)
-{
+void CardPlayDispBattle(s32 side, CardGameWork *work, CardPlaySide *ownSide, Matrix4 matrix) {
     Matrix4 place;
     float translation[4];
     float scale[4];
@@ -2979,17 +2788,11 @@ void CardPlayDispBattle(s32 side, CardGameWork *work, CardPlaySide *ownSide, Mat
                 scale[0] = scale[1] = CARD_BATTLE_ATTACK_SCALE;
                 model = 0;
                 switch (CardChkAttackType(work->definitions, &ownSide->battle[i].battle)) {
-                case CARD_ATTACK_HOMING:
-                    model = 1;
-                case CARD_ATTACK_SPREAD:
-                    model++;
-                case CARD_ATTACK_BALLISTIC:
-                    model++;
-                case CARD_ATTACK_HAND:
-                    break;
-                default:
-                    model = -1;
-                    break;
+                case CARD_ATTACK_HOMING: model = 1;
+                case CARD_ATTACK_SPREAD: model++;
+                case CARD_ATTACK_BALLISTIC: model++;
+                case CARD_ATTACK_HAND: break;
+                default: model = -1; break;
                 }
                 if ((s32)model >= 0) {
                     model = CARD_BATTLE_ATTACK_MODEL + (model * CARD_MODEL_STRIDE);
@@ -3002,8 +2805,9 @@ void CardPlayDispBattle(s32 side, CardGameWork *work, CardPlaySide *ownSide, Mat
                 power = CardPlayCntPower(work, &ownSide->battle[i].battle);
                 if (ownSide->battle[i].battle.layers[0].cardId == CARD_BATTLE_REFLECT_CARD) {
                     for (slot = 0; slot < CARD_BOARD_SLOTS; slot++) {
-                        if (ownSide->battle[slot].battle.layers[0].cardId >= 0
-                            && (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags & CARD_BATTLE_REFLECT_FLAG) != 0) {
+                        if (ownSide->battle[slot].battle.layers[0].cardId >= 0 &&
+                            (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags &
+                             CARD_BATTLE_REFLECT_FLAG) != 0) {
                             power++;
                         }
                     }
@@ -3051,18 +2855,12 @@ void CardPlayDispBattle(s32 side, CardGameWork *work, CardPlaySide *ownSide, Mat
                 def = &work->definitions[ownSide->battle[i].battle.layers[0].cardId];
                 switch (def->flags) {
                 case CARD_ATTR_WEAPON_MECH:
-                case CARD_ATTR_WEAPON_HUMAN:
-                    model = 1;
-                case CARD_ATTR_UNKNOWN:
-                    model++;
-                case CARD_ATTR_GNOSIS:
-                    model++;
-                case CARD_ATTR_MECH:
-                    model++;
-                case CARD_ATTR_REALIAN:
-                    model++;
-                case CARD_ATTR_HUMAN:
-                    break;
+                case CARD_ATTR_WEAPON_HUMAN: model = 1;
+                case CARD_ATTR_UNKNOWN: model++;
+                case CARD_ATTR_GNOSIS: model++;
+                case CARD_ATTR_MECH: model++;
+                case CARD_ATTR_REALIAN: model++;
+                case CARD_ATTR_HUMAN: break;
                 }
                 model = CARD_ICON_MODEL_BASE + (model * CARD_MODEL_STRIDE);
                 xglMatrixTrans(iconPlace, place, translation);
@@ -3093,7 +2891,8 @@ void CardPlayDispBattle(s32 side, CardGameWork *work, CardPlaySide *ownSide, Mat
                     nmlModelSetTexture(CARD_BATTLE_DIGIT_TEXTURE);
                     nmlModelEntryCard(model);
                 }
-                model = CARD_DIGIT_MODEL + ((ownSide->battle[i].battle.layers[0].shownLife % CARD_DIGIT_BASE) * CARD_MODEL_STRIDE);
+                model = CARD_DIGIT_MODEL +
+                        ((ownSide->battle[i].battle.layers[0].shownLife % CARD_DIGIT_BASE) * CARD_MODEL_STRIDE);
                 translation[0] = CARD_BATTLE_UNITS_X;
                 translation[1] = CARD_BATTLE_LIFE_Y;
                 xglMatrixTrans(iconPlace, place, translation);
@@ -3151,8 +2950,7 @@ void CardPlayDispBattle(s32 side, CardGameWork *work, CardPlaySide *ownSide, Mat
  * sends it to its hand slot) or rests in its slot. On side != 0 a settled card (kind 0)
  * shows the card id from the other end of the hand.
  */
-void CardPlayDispHand(s32 side, s32 faceUp, CardPlaySide *ownSide, Matrix4 matrix)
-{
+void CardPlayDispHand(s32 side, s32 faceUp, CardPlaySide *ownSide, Matrix4 matrix) {
     Matrix4 place;
     Matrix4 cardMatrix;
     float translation[4];
@@ -3226,7 +3024,8 @@ void CardPlayDispHand(s32 side, s32 faceUp, CardPlaySide *ownSide, Matrix4 matri
                 switch (ownSide->handMove[i].kind) {
                 case CARD_MOVE_KIND_GROW:
                     angle = CARD_HALF_TURN;
-                    flipScale[0] = flipScale[1] = (float)(CARD_SLIDE_FRAMES - ownSide->handMove[i].moveTimer) * CARD_HAND_FULL_SCALE / CARD_SLIDE_FRAMES;
+                    flipScale[0] = flipScale[1] = (float)(CARD_SLIDE_FRAMES - ownSide->handMove[i].moveTimer) *
+                                                  CARD_HAND_FULL_SCALE / CARD_SLIDE_FRAMES;
                     break;
                 case CARD_MOVE_KIND_TURN:
                     flipScale[1] = CARD_HAND_FULL_SCALE;
@@ -3248,7 +3047,8 @@ void CardPlayDispHand(s32 side, s32 faceUp, CardPlaySide *ownSide, Matrix4 matri
                     if (faceUp) {
                         angle = CARD_HALF_TURN;
                     }
-                    flipScale[0] = flipScale[1] = (float)ownSide->handMove[i].moveTimer * CARD_HAND_FULL_SCALE / CARD_SLIDE_FRAMES;
+                    flipScale[0] = flipScale[1] =
+                        (float)ownSide->handMove[i].moveTimer * CARD_HAND_FULL_SCALE / CARD_SLIDE_FRAMES;
                     break;
                 }
             } else {
@@ -3278,9 +3078,13 @@ void CardPlayDispHand(s32 side, s32 faceUp, CardPlaySide *ownSide, Matrix4 matri
                     }
                     ownSide->handMove[i].kind--;
                     ownSide->handMove[i].moveTimer = CARD_SLIDE_FRAMES;
-                    ownSide->handMove[i].step[0] = (HandPos1P[0][0] - spacing * (float)i - ownSide->handMove[i].position[0]) / CARD_SLIDE_FRAMES;
-                    ownSide->handMove[i].step[1] = (HandPos1P[0][1] - ownSide->handMove[i].position[1]) / CARD_SLIDE_FRAMES;
-                    ownSide->handMove[i].step[2] = (HandPos1P[0][2] + (float)i * CARD_HAND_SETTLE_DEPTH - ownSide->handMove[i].position[2]) / CARD_SLIDE_FRAMES;
+                    ownSide->handMove[i].step[0] =
+                        (HandPos1P[0][0] - spacing * (float)i - ownSide->handMove[i].position[0]) / CARD_SLIDE_FRAMES;
+                    ownSide->handMove[i].step[1] =
+                        (HandPos1P[0][1] - ownSide->handMove[i].position[1]) / CARD_SLIDE_FRAMES;
+                    ownSide->handMove[i].step[2] =
+                        (HandPos1P[0][2] + (float)i * CARD_HAND_SETTLE_DEPTH - ownSide->handMove[i].position[2]) /
+                        CARD_SLIDE_FRAMES;
                     flipScale[1] = CARD_HAND_FULL_SCALE;
                     flipScale[0] = CARD_HAND_FULL_SCALE;
                     break;
@@ -3328,8 +3132,7 @@ void CardPlayDispHand(s32 side, s32 faceUp, CardPlaySide *ownSide, Matrix4 matri
  * is the last one.
  * The first argument (the side number) is not read.
  */
-void CardPlayDispJunk(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
-{
+void CardPlayDispJunk(s32 side, CardPlaySide *ownSide, Matrix4 matrix) {
     Matrix4 place;
     float translation[4];
     float scale[4];
@@ -3343,7 +3146,8 @@ void CardPlayDispJunk(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
     scale[0] = CARD_PILE_COUNT_SCALE;
     scale[2] = 1.0f;
     scale[3] = 1.0f;
-    i = count / CARD_PILE_STACK_SIZE; /* tens digit, held in the loop index i: a separate local gets a different register than the original's for the `sll 10` of the model id */
+    i = count / CARD_PILE_STACK_SIZE; /* tens digit, held in the loop index i: a separate local gets a different
+                                         register than the original's for the `sll 10` of the model id */
     translation[2] = CARD_PILE_COUNT_Z;
     translation[3] = 1.0f;
     if (i != 0) {
@@ -3422,8 +3226,7 @@ void CardPlayDispJunk(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
  * sits at CardStackPos, the flag markers follow, and the slot value is shown as two digits.
  * The first argument (the side number) is not read.
  */
-void CardPlayDispDispose(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
-{
+void CardPlayDispDispose(s32 side, CardPlaySide *ownSide, Matrix4 matrix) {
     Matrix4 place;
     float translation[4];
     float scale[4];
@@ -3513,7 +3316,8 @@ void CardPlayDispDispose(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
                     nmlModelSetTexture(CARD_PILE_COUNT_TEXTURE);
                     nmlModelEntryCard(model);
                 }
-                model = CARD_PILE_COUNT_MODEL + ((ownSide->disposal[slot].battle.layers[0].shownLife % CARD_DIGIT_BASE) * CARD_MODEL_STRIDE);
+                model = CARD_PILE_COUNT_MODEL +
+                        ((ownSide->disposal[slot].battle.layers[0].shownLife % CARD_DIGIT_BASE) * CARD_MODEL_STRIDE);
                 translation[0] = DisposeHP01pos[slot][0];
                 translation[1] = DisposeHP01pos[slot][1];
                 translation[2] = CARD_DISPOSE_DIGIT_Z;
@@ -3541,8 +3345,7 @@ void CardPlayDispDispose(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
  * with operationFlags bit 0 also gets a marker above its slot.
  * The first argument (the side number) is not read.
  */
-void CardPlayDispOperation(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
-{
+void CardPlayDispOperation(s32 side, CardPlaySide *ownSide, Matrix4 matrix) {
     Matrix4 place;
     float translation[4];
     float scale[4];
@@ -3600,8 +3403,7 @@ void CardPlayDispOperation(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
  * empty), then every card in motion along its yamaMove record. side is 0 for the player and 1
  * for the enemy, which selects the enemy variant of the two marker models.
  */
-void CardPlayDispYama(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
-{
+void CardPlayDispYama(s32 side, CardPlaySide *ownSide, Matrix4 matrix) {
     Matrix4 place;
     float translation[4];
     float scale[4];
@@ -3714,8 +3516,7 @@ void CardPlayDispYama(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
  * kind cleared and its timer restarted at CARD_SLIDE_FRAMES.
  * The first argument (the side number) is not read.
  */
-void CardPlayDispSute(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
-{
+void CardPlayDispSute(s32 side, CardPlaySide *ownSide, Matrix4 matrix) {
     Matrix4 place;
     float translation[4];
     float scale[4];
@@ -3734,7 +3535,8 @@ void CardPlayDispSute(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
     if (resting < 0) {
         resting = 0;
     }
-    i = resting / CARD_PILE_STACK_SIZE; /* tens digit, held in the loop index i: a separate local gets a different register than the original's for the `sll 10` of the model id */
+    i = resting / CARD_PILE_STACK_SIZE; /* tens digit, held in the loop index i: a separate local gets a different
+                                           register than the original's for the `sll 10` of the model id */
 
     translation[3] = 1.0f;
     translation[2] = CARD_PILE_COUNT_Z;
@@ -3813,8 +3615,7 @@ void CardPlayDispSute(s32 side, CardPlaySide *ownSide, Matrix4 matrix)
  * Clears both mark tables of the board cursor: the 24 marks
  * of markTable (+0x30) and of markTableB (+0x48).
  */
-void CardCursorPassive(CardCursorControl *cursor)
-{
+void CardCursorPassive(CardCursorControl *cursor) {
     int i;
 
     for (i = 0; i < CARD_CURSOR_MARK_COUNT; i++) {
@@ -3829,30 +3630,17 @@ void CardCursorPassive(CardCursorControl *cursor)
  * 1..4 is stored as the mark, any other mode clears it. A zone outside 2..7
  * changes nothing.
  */
-void CardCursorActive(CardCursorControl *cursor, CardCursorPosition *position, int mode)
-{
+void CardCursorActive(CardCursorControl *cursor, CardCursorPosition *position, int mode) {
     s32 column;
 
     column = -1;
     switch (position->zone) {
-    case CARD_CURSOR_ZONE_3:
-        column = CARD_MARK_COLUMN_ZONE3;
-        break;
-    case CARD_CURSOR_ZONE_4:
-        column = CARD_MARK_COLUMN_ZONE4;
-        break;
-    case CARD_CURSOR_ZONE_2:
-        column = CARD_MARK_COLUMN_ZONE2;
-        break;
-    case CARD_CURSOR_ZONE_7:
-        column = CARD_MARK_COLUMN_ZONE7;
-        break;
-    case CARD_CURSOR_ZONE_5:
-        column = CARD_MARK_COLUMN_ZONE5;
-        break;
-    case CARD_CURSOR_ZONE_6:
-        column = CARD_MARK_COLUMN_ZONE6;
-        break;
+    case CARD_CURSOR_ZONE_3: column = CARD_MARK_COLUMN_ZONE3; break;
+    case CARD_CURSOR_ZONE_4: column = CARD_MARK_COLUMN_ZONE4; break;
+    case CARD_CURSOR_ZONE_2: column = CARD_MARK_COLUMN_ZONE2; break;
+    case CARD_CURSOR_ZONE_7: column = CARD_MARK_COLUMN_ZONE7; break;
+    case CARD_CURSOR_ZONE_5: column = CARD_MARK_COLUMN_ZONE5; break;
+    case CARD_CURSOR_ZONE_6: column = CARD_MARK_COLUMN_ZONE6; break;
     }
     if (column < 0) {
         return;
@@ -3861,21 +3649,11 @@ void CardCursorActive(CardCursorControl *cursor, CardCursorPosition *position, i
      * has its own store, as in the original. */
     switch (mode) {
     case 0:
-    default:
-        cursor->markTable[column + position->index] = 0;
-        break;
-    case CARD_CURSOR_MARK_1:
-        cursor->markTable[column + position->index] = CARD_CURSOR_MARK_1;
-        break;
-    case CARD_CURSOR_MARK_2:
-        cursor->markTable[column + position->index] = CARD_CURSOR_MARK_2;
-        break;
-    case CARD_CURSOR_MARK_3:
-        cursor->markTable[column + position->index] = CARD_CURSOR_MARK_3;
-        break;
-    case CARD_CURSOR_MARK_4:
-        cursor->markTable[column + position->index] = CARD_CURSOR_MARK_4;
-        break;
+    default: cursor->markTable[column + position->index] = 0; break;
+    case CARD_CURSOR_MARK_1: cursor->markTable[column + position->index] = CARD_CURSOR_MARK_1; break;
+    case CARD_CURSOR_MARK_2: cursor->markTable[column + position->index] = CARD_CURSOR_MARK_2; break;
+    case CARD_CURSOR_MARK_3: cursor->markTable[column + position->index] = CARD_CURSOR_MARK_3; break;
+    case CARD_CURSOR_MARK_4: cursor->markTable[column + position->index] = CARD_CURSOR_MARK_4; break;
     }
 }
 
@@ -3888,9 +3666,8 @@ int CAMASub(int areaCode) {
     code = areaCode & 0xFF;
     addr = CARD_CURSOR_MARK_MODEL_2;
     if ((code != CARD_CURSOR_MARK_2) &&
-        ((code < CARD_CURSOR_MARK_3) ||
-         (((addr = CARD_CURSOR_MARK_MODEL_3), (code != CARD_CURSOR_MARK_3)) &&
-          ((addr = CARD_CURSOR_MARK_MODEL_4), (code != CARD_CURSOR_MARK_4))))) {
+        ((code < CARD_CURSOR_MARK_3) || (((addr = CARD_CURSOR_MARK_MODEL_3), (code != CARD_CURSOR_MARK_3)) &&
+                                         ((addr = CARD_CURSOR_MARK_MODEL_4), (code != CARD_CURSOR_MARK_4))))) {
         addr = CARD_CURSOR_MARK_MODEL_DEFAULT;
     }
     return addr;
@@ -3902,8 +3679,7 @@ int CAMASub(int areaCode) {
  * the six zone columns of CardCursorControl.markTable (own side, then the far side turned
  * half a turn about Z). A zero `mode` also advances the animation and both light pulses.
  */
-void CardPlayDispCursor(s32 mode, CardGameWork *work, Matrix4 matrix)
-{
+void CardPlayDispCursor(s32 mode, CardGameWork *work, Matrix4 matrix) {
     Matrix4 place;
     /* Scratch vectors, reused for scales and translations. */
     float vectorA[4];
@@ -3984,9 +3760,12 @@ void CardPlayDispCursor(s32 mode, CardGameWork *work, Matrix4 matrix)
         work->cursor.pulseA = (work->cursor.pulseA + 1) & CARD_CURSOR_PULSE_A_MASK;
     }
     lightA = xglSin(CARD_RADIANS(work->cursor.pulseA * CARD_CURSOR_PULSE_A_STEP)) * CARD_CURSOR_LIGHT_A_SWING + 1.0f;
-    lightB = xglSin(CARD_RADIANS(work->cursor.pulseA * CARD_CURSOR_PULSE_A_STEP)) * CARD_CURSOR_LIGHT_B_SWING + CARD_CURSOR_LIGHT_B_BASE;
-    lightC = xglSin(CARD_RADIANS(work->cursor.pulseA * CARD_CURSOR_PULSE_A_STEP)) * CARD_CURSOR_LIGHT_C_SWING + CARD_CURSOR_LIGHT_C_BASE;
-    lightD = xglSin(CARD_RADIANS(work->cursor.pulseA * CARD_CURSOR_PULSE_A_STEP)) * CARD_CURSOR_LIGHT_D_SWING + CARD_CURSOR_LIGHT_D_BASE;
+    lightB = xglSin(CARD_RADIANS(work->cursor.pulseA * CARD_CURSOR_PULSE_A_STEP)) * CARD_CURSOR_LIGHT_B_SWING +
+             CARD_CURSOR_LIGHT_B_BASE;
+    lightC = xglSin(CARD_RADIANS(work->cursor.pulseA * CARD_CURSOR_PULSE_A_STEP)) * CARD_CURSOR_LIGHT_C_SWING +
+             CARD_CURSOR_LIGHT_C_BASE;
+    lightD = xglSin(CARD_RADIANS(work->cursor.pulseA * CARD_CURSOR_PULSE_A_STEP)) * CARD_CURSOR_LIGHT_D_SWING +
+             CARD_CURSOR_LIGHT_D_BASE;
     CLP1Color[3][2] = CLP2Color[3][0] = lightB;
     CLColor[3][0] = CLColor[3][1] = CLColor[3][2] = lightA;
     CLP1Color[3][0] = CLP1Color[3][1] = lightC;
@@ -4101,8 +3880,7 @@ void CardPlayDispCursor(s32 mode, CardGameWork *work, Matrix4 matrix)
  * layer, has the given CardDefinition identity, and 0 otherwise. Identities from
  * CARD_IDENTITY_COUNT up are never checked.
  */
-int CardPlayIdentityCheck(CardGameWork *work, CardPlaySide *side, u16 identity)
-{
+int CardPlayIdentityCheck(CardGameWork *work, CardPlaySide *side, u16 identity) {
     int layer;
     int found;
     s16 cardId;
@@ -4165,8 +3943,7 @@ int CardPlayIdentityCheck(CardGameWork *work, CardPlaySide *side, u16 identity)
  * others are drawn at CARD_HAND_SCALE. The hand model is then placed with the same matrix
  * and entered. flipped is never read; the parameter is kept as the original has it.
  */
-void CGCPHandDispSubCore(CardHand *hand, int selected, Matrix4 *matrix, int flipped)
-{
+void CGCPHandDispSubCore(CardHand *hand, int selected, Matrix4 *matrix, int flipped) {
     Matrix4 cardMatrix;
     float position[4];
     float normalScale[4];
@@ -4221,8 +3998,7 @@ void CGCPHandDispSubCore(CardHand *hand, int selected, Matrix4 *matrix, int flip
  * other entry draws nothing. A used count is decremented; when it is already zero the
  * icon is drawn with the dim light HalfColor.
  */
-void CGCPNeedDispSub(int flipped, u8 *need, Matrix4 *matrix, u8 *counts)
-{
+void CGCPNeedDispSub(int flipped, u8 *need, Matrix4 *matrix, u8 *counts) {
     Matrix4 cardMatrix;
     Matrix4 placement;
     float translation[4];
@@ -4268,14 +4044,9 @@ void CGCPNeedDispSub(int flipped, u8 *need, Matrix4 *matrix, u8 *counts)
         case CARD_NEED_GENERATION2:
             generation++;
             /* fall through */
-        case CARD_NEED_GENERATION1:
-            generation++;
-            break;
-        case CARD_NEED_GENERATION0:
-            break;
-        default:
-            generation = -1;
-            break;
+        case CARD_NEED_GENERATION1: generation++; break;
+        case CARD_NEED_GENERATION0: break;
+        default: generation = -1; break;
         }
         if (generation >= 0) {
             model = CARD_ICON_MODEL_BASE + generation * CARD_MODEL_STRIDE;
@@ -4314,8 +4085,7 @@ void CGCPNeedDispSub(int flipped, u8 *need, Matrix4 *matrix, u8 *counts)
  * (0.212, -0.418) when flipped is set; every icon is drawn scaled by 0.9 in x
  * and y and the row then advances by 0.155 in x.
  */
-void CGCPGeneDispSub(int flipped, CardDefinition *definitions, CardPlaySide *side, Matrix4 baseMatrix, u8 *counts)
-{
+void CGCPGeneDispSub(int flipped, CardDefinition *definitions, CardPlaySide *side, Matrix4 baseMatrix, u8 *counts) {
     Matrix4 matrix;
     Matrix4 placement;
     float translation[4];
@@ -4368,8 +4138,7 @@ void CGCPGeneDispSub(int flipped, CardDefinition *definitions, CardPlaySide *sid
  * handMove record is still moving are skipped. The generation and need rows are drawn
  * after the loop.
  */
-void CGCPHandDispSub3(CardDefinition *definitions, CardPlaySide *side, int selected, int mode, int option)
-{
+void CGCPHandDispSub3(CardDefinition *definitions, CardPlaySide *side, int selected, int mode, int option) {
     Matrix4 matrix;
     Matrix4 placement;
     Matrix4 cardMatrix;
@@ -4495,8 +4264,7 @@ void CGCPHandDispSub3(CardDefinition *definitions, CardPlaySide *side, int selec
  * card lifted from win0pos. The pile count is drawn as one or two digit models and the
  * generation and need rows follow the base model.
  */
-void CGCPHandDispSub2(CardDefinition *definitions, CardPlaySide *side, int selected, int mode)
-{
+void CGCPHandDispSub2(CardDefinition *definitions, CardPlaySide *side, int selected, int mode) {
     Matrix4 matrix;
     Matrix4 placement;
     Matrix4 cardMatrix;
@@ -4643,8 +4411,7 @@ void CGCPHandDispSub2(CardDefinition *definitions, CardPlaySide *side, int selec
  * places the hand: a translation of (0, -0.95, 0.1) that becomes (0, 0.95, 0.1)
  * when flipped is set. CGCPHandDispSubCore draws the cards.
  */
-void CGCPHandDispSub(CardHand *hand, int selected, int flipped)
-{
+void CGCPHandDispSub(CardHand *hand, int selected, int flipped) {
     Matrix4 matrix;
     float offset[4];
 
@@ -4669,8 +4436,7 @@ void CGCPHandDispSub(CardHand *hand, int selected, int flipped)
  * (0, CARD_YAMA_MARK_Y). Afterwards the deck back and the pile model are entered and the
  * caption string is printed.
  */
-void CGCPYamaDispSub(CardPlaySide *side, int selectedOffset, int count, u16 flags, int style)
-{
+void CGCPYamaDispSub(CardPlaySide *side, int selectedOffset, int count, u16 flags, int style) {
     Matrix4 base;
     Matrix4 cardMatrix;
     float position[4];
@@ -4783,8 +4549,7 @@ void CGCPYamaDispSub(CardPlaySide *side, int selectedOffset, int count, u16 flag
  * The pile marker model is drawn afterwards at CARD_WINDOW_PILE_X/Y with a flattened
  * scale (CARD_WINDOW_PILE_SCALE_Y) and the pile caption cardJunkCaption is printed.
  */
-void CGCPJunkDispSub(CardPlaySide *side, int selected)
-{
+void CGCPJunkDispSub(CardPlaySide *side, int selected) {
     Matrix4 base;
     Matrix4 cardMatrix;
     float position[4];
@@ -4848,8 +4613,7 @@ void CGCPJunkDispSub(CardPlaySide *side, int selected)
 }
 
 /* Counts the operation slots of both players that hold opId. */
-s32 CardPlayCntAllOpe(CardGameWork *work, s16 opId)
-{
+s32 CardPlayCntAllOpe(CardGameWork *work, s16 opId) {
     s16 *playerOp;
     s16 *enemyOp;
     s16 want;
@@ -4880,8 +4644,7 @@ s32 CardPlayCntAllOpe(CardGameWork *work, s16 opId)
 }
 
 /* Counts the operation slots of one side that hold opId. */
-s32 CardPlayCntOpe(CardPlaySide *side, s16 opId)
-{
+s32 CardPlayCntOpe(CardPlaySide *side, s16 opId) {
     s16 *op;
     s16 id;
     s16 want;
@@ -4907,8 +4670,7 @@ s32 CardPlayCntOpe(CardPlaySide *side, s16 opId)
  * Counts the base-layer card ids of the side's disposal slots that equal cardId,
  * sibling to CardPlayCntBtl's battle slots.
  */
-int CardPlayCntDsp(CardPlaySide *side, s16 cardId)
-{
+int CardPlayCntDsp(CardPlaySide *side, s16 cardId) {
     s16 *cardIdField;
     s16 id;
     s16 want;
@@ -4931,8 +4693,7 @@ int CardPlayCntDsp(CardPlaySide *side, s16 cardId)
 }
 
 /* Same count as CardPlayCntDsp, over the battle slots. */
-int CardPlayCntBtl(CardPlaySide *side, s16 cardId)
-{
+int CardPlayCntBtl(CardPlaySide *side, s16 cardId) {
     s16 *cardIdField;
     s16 id;
     s16 want;
@@ -4961,8 +4722,7 @@ int CardPlayCntBtl(CardPlaySide *side, s16 cardId)
  * and is skipped. Each loop walks the card id field of its slots, one
  * CardBoardSlot apart.
  */
-s32 CardPlayCntLight(CardGameWork *work, CardPlaySide *side)
-{
+s32 CardPlayCntLight(CardGameWork *work, CardPlaySide *side) {
     s32 count;
     int slot;
     s16 *battleCardId;
@@ -4974,7 +4734,8 @@ s32 CardPlayCntLight(CardGameWork *work, CardPlaySide *side)
     for (slot = 0; slot < CARD_BOARD_SLOTS; slot++) {
         cardId = *battleCardId;
         battleCardId += sizeof(CardBoardSlot) / sizeof(s16);
-        if (cardId >= 0 && ((work->definitions[cardId].flags & CARD_ATTR_HUMAN) || (work->definitions[cardId].flags & CARD_ATTR_REALIAN))) {
+        if (cardId >= 0 && ((work->definitions[cardId].flags & CARD_ATTR_HUMAN) ||
+                            (work->definitions[cardId].flags & CARD_ATTR_REALIAN))) {
             count++;
         }
     }
@@ -4982,7 +4743,8 @@ s32 CardPlayCntLight(CardGameWork *work, CardPlaySide *side)
     for (slot = 0; slot < CARD_BOARD_SLOTS; slot++) {
         cardId = *disposalCardId;
         disposalCardId += sizeof(CardBoardSlot) / sizeof(s16);
-        if (cardId >= 0 && ((work->definitions[cardId].flags & CARD_ATTR_HUMAN) || (work->definitions[cardId].flags & CARD_ATTR_REALIAN))) {
+        if (cardId >= 0 && ((work->definitions[cardId].flags & CARD_ATTR_HUMAN) ||
+                            (work->definitions[cardId].flags & CARD_ATTR_REALIAN))) {
             count++;
         }
     }
@@ -4995,8 +4757,7 @@ s32 CardPlayCntLight(CardGameWork *work, CardPlaySide *side)
  * sizeof(CardBoardSlot) bytes apart. An empty slot holds a negative id and is
  * skipped.
  */
-s32 CardPlayCntHeavy(CardGameWork *work, CardPlaySide *side)
-{
+s32 CardPlayCntHeavy(CardGameWork *work, CardPlaySide *side) {
     s32 count;
     int slot;
     s16 *cardIdField;
@@ -5027,8 +4788,7 @@ s32 CardPlayCntHeavy(CardGameWork *work, CardPlaySide *side)
  * CARD_ATTR_MECH flag and whose base card passes CGPWeaponEquipChk against
  * cardId. The four battle slots are checked first, then the four disposal slots.
  */
-s32 CardEquipCntHeavy(CardGameWork *work, CardPlaySide *side, s32 cardId)
-{
+s32 CardEquipCntHeavy(CardGameWork *work, CardPlaySide *side, s32 cardId) {
     s32 count;
     s32 slot;
     s16 *baseCardPtr;
@@ -5071,57 +4831,67 @@ int CardPlayCntFld(CardGameWork *work, s16 cardId) {
 }
 
 /* Defined here: CursorTbl and the data declared in card_fread.h. */
-static float *CursorTbl[16] = {
-    DisposePos1P[0], BattlePos1P[0], BattlePos1P[1], OperationPos1P[0],
-    DisposePos1P[1], BattlePos1P[0], BattlePos1P[1], OperationPos1P[1],
-    DisposePos1P[2], BattlePos1P[2], BattlePos1P[3], OperationPos1P[2],
-    DisposePos1P[3], BattlePos1P[2], BattlePos1P[3], OperationPos1P[3]
-};
+static float *CursorTbl[16] = {DisposePos1P[0], BattlePos1P[0], BattlePos1P[1], OperationPos1P[0],
+                               DisposePos1P[1], BattlePos1P[0], BattlePos1P[1], OperationPos1P[1],
+                               DisposePos1P[2], BattlePos1P[2], BattlePos1P[3], OperationPos1P[2],
+                               DisposePos1P[3], BattlePos1P[2], BattlePos1P[3], OperationPos1P[3]};
 
-static float CardHpPos01[3] = { 1.3422000408172607f, 0.59920001029968262f, 0.0099999997764825821f };
+static float CardHpPos01[3] = {1.3422000408172607f, 0.59920001029968262f, 0.0099999997764825821f};
 
-static float CardHpPos10[3] = { 1.2441999912261963f, 0.59939998388290405f, 0.0099999997764825821f };
+static float CardHpPos10[3] = {1.2441999912261963f, 0.59939998388290405f, 0.0099999997764825821f};
 
-static float CardPowPos01[3] = { 1.3422000408172607f, 0.44060000777244568f, 0.0099999997764825821f };
+static float CardPowPos01[3] = {1.3422000408172607f, 0.44060000777244568f, 0.0099999997764825821f};
 
-static float CardPowPos10[3] = { 1.2441999912261963f, 0.44060000777244568f, 0.0099999997764825821f };
+static float CardPowPos10[3] = {1.2441999912261963f, 0.44060000777244568f, 0.0099999997764825821f};
 
-static float CardStnbyPos[3] = { 1.3422000408172607f, -0.64399999380111694f, 0.0099999997764825821f };
+static float CardStnbyPos[3] = {1.3422000408172607f, -0.64399999380111694f, 0.0099999997764825821f};
 
-static float CardAttriPos[3] = { 1.2788000106811523f, 0.84460002183914185f, 0.0099999997764825821f };
+static float CardAttriPos[3] = {1.2788000106811523f, 0.84460002183914185f, 0.0099999997764825821f};
 
-static float CardAttakPos[3] = { 1.1656999588012695f, 0.25920000672340393f, 0.0099999997764825821f };
+static float CardAttakPos[3] = {1.1656999588012695f, 0.25920000672340393f, 0.0099999997764825821f};
 
-float CardCondPos[4][3] = { { 1.055400013923645f, -0.11680000275373459f, 0.0099999997764825821f }, { 1.2678999900817871f, -0.15710000693798065f, 0.0099999997764825821f }, { 1.055400013923645f, -0.39550000429153442f, 0.0099999997764825821f }, { 1.2680000066757202f, -0.43560001254081726f, 0.0099999997764825821f } };
+float CardCondPos[4][3] = {{1.055400013923645f, -0.11680000275373459f, 0.0099999997764825821f},
+                           {1.2678999900817871f, -0.15710000693798065f, 0.0099999997764825821f},
+                           {1.055400013923645f, -0.39550000429153442f, 0.0099999997764825821f},
+                           {1.2680000066757202f, -0.43560001254081726f, 0.0099999997764825821f}};
 
 static int oldno_0 = 65535;
 
-char DeckListStr[10][16] = {
-    "Deck 1",
-    "Deck 2",
-    "Deck 3",
-    "Deck 4",
-    "Deck 5",
-    "Deck 6",
-    "Deck 7",
-    "Deck 8",
-    "Deck 9",
-    "Deck 0"
-};
+char DeckListStr[10][16] = {"Deck 1", "Deck 2", "Deck 3", "Deck 4", "Deck 5",
+                            "Deck 6", "Deck 7", "Deck 8", "Deck 9", "Deck 0"};
 
-float CPSInfoPos[4][2] = { { -1.5740000009536743f, -0.3970000147819519f }, { 1.5740000009536743f, -0.3970000147819519f }, { -1.5740000009536743f, -1.1799999475479126f }, { 1.5740000009536743f, -1.1799999475479126f } };
+float CPSInfoPos[4][2] = {{-1.5740000009536743f, -0.3970000147819519f},
+                          {1.5740000009536743f, -0.3970000147819519f},
+                          {-1.5740000009536743f, -1.1799999475479126f},
+                          {1.5740000009536743f, -1.1799999475479126f}};
 
-static float CardStackPos[3] = { 0.67239999771118164f, -0.37790000438690186f, 0.019999999552965164f };
+static float CardStackPos[3] = {0.67239999771118164f, -0.37790000438690186f, 0.019999999552965164f};
 
-static float DisposeHP10pos[4][2] = { { -2.4059998989105225f, -0.33190000057220459f }, { -2.4059998989105225f, -0.69900000095367432f }, { -2.4059998989105225f, -1.0789999961853027f }, { -2.4059998989105225f, -1.4589999914169312f } };
+static float DisposeHP10pos[4][2] = {{-2.4059998989105225f, -0.33190000057220459f},
+                                     {-2.4059998989105225f, -0.69900000095367432f},
+                                     {-2.4059998989105225f, -1.0789999961853027f},
+                                     {-2.4059998989105225f, -1.4589999914169312f}};
 
-static float DisposeHP01pos[4][3] = { { -2.3190000057220459f, -0.33190000057220459f, 0.0f }, { -2.3190000057220459f, -0.69900000095367432f, 0.0f }, { -2.3190000057220459f, -1.0789999961853027f, 0.0f }, { -2.3190000057220459f, -1.4589999914169312f, 0.0f } };
+static float DisposeHP01pos[4][3] = {{-2.3190000057220459f, -0.33190000057220459f, 0.0f},
+                                     {-2.3190000057220459f, -0.69900000095367432f, 0.0f},
+                                     {-2.3190000057220459f, -1.0789999961853027f, 0.0f},
+                                     {-2.3190000057220459f, -1.4589999914169312f, 0.0f}};
 
-static float win0pos[2][3] = { { -1.891200065612793f, 0.0f, 0.0010000000474974513f }, { 1.891200065612793f, 0.0f, 0.0010000000474974513f } };
+static float win0pos[2][3] = {{-1.891200065612793f, 0.0f, 0.0010000000474974513f},
+                              {1.891200065612793f, 0.0f, 0.0010000000474974513f}};
 
-static float NewWin0pos[4][3] = { { -2.3239998817443848f, 0.0f, 0.0010000000474974513f }, { 0.69999998807907104f, 0.0f, 0.0010000000474974513f }, { -0.69999998807907104f, 0.0f, 0.0010000000474974513f }, { 2.3239998817443848f, 0.0f, 0.0010000000474974513f } };
+static float NewWin0pos[4][3] = {{-2.3239998817443848f, 0.0f, 0.0010000000474974513f},
+                                 {0.69999998807907104f, 0.0f, 0.0010000000474974513f},
+                                 {-0.69999998807907104f, 0.0f, 0.0010000000474974513f},
+                                 {2.3239998817443848f, 0.0f, 0.0010000000474974513f}};
 
-u16 CardCommandPlay[CARD_ID_COUNT] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 58, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+u16 CardCommandPlay[CARD_ID_COUNT] = {
+    0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  2,  58,
+    0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+    0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,
+    0,  0,  0,  0,  0,  0,  0,  19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36,
+    37, 38, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 0,  0,  0,  0,  0,
+    0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0};
 
 const char cardDeckHeaderFontCode[8] = "\013\031\000\r";
 

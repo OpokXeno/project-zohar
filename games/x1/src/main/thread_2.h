@@ -45,9 +45,9 @@ typedef struct Thread2StringArg {
  * field+8 is the method-name String argument.
  */
 typedef struct Thread2SetTargetArguments {
-    JThread *thread;          /* +0x0 */
-    SceneObject target;       /* +0x4 */
-    Thread2StringArg *name;   /* +0x8 */
+    JThread *thread;        /* +0x0 */
+    SceneObject target;     /* +0x4 */
+    Thread2StringArg *name; /* +0x8 */
 } Thread2SetTargetArguments;
 
 /*
@@ -61,7 +61,6 @@ extern JThread *JNI_createThread(int kind, int stack_words, int frame_words);
 extern void JNI_initThread(SceneVm *vm);
 
 /* Canonical spelling of include/main/get_method_signature_class.h. */
-extern JavaMethod *findMethod(JavaClass *class_obj, SceneString *name,
-                              SceneString *type);
+extern JavaMethod *findMethod(JavaClass *class_obj, SceneString *name, SceneString *type);
 
 #endif /* SRC_MAIN_THREAD_2_H */

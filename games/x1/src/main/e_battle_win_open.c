@@ -102,15 +102,15 @@ const char MenuFileSlot2Text[8] = "slot 2";
 
 const char MenuFileSlot1Text[8] = "slot 1";
 
-static const char * msg00_1_0036D600[3];
+static const char *msg00_1_0036D600[3];
 
-static const char * msg01_2_0036D610[5];
+static const char *msg01_2_0036D610[5];
 
 static const char text_0;
 
-static const char * msg00_1_0036D600[3] = { weaknessPrefixText, rareItemPrefixText, itemPrefixText };
+static const char *msg00_1_0036D600[3] = {weaknessPrefixText, rareItemPrefixText, itemPrefixText};
 
-static const char * msg01_2_0036D610[5] = { tPtsText, ePtsText, sPtsText, expText, moneyText };
+static const char *msg01_2_0036D610[5] = {tPtsText, ePtsText, sPtsText, expText, moneyText};
 
 static const char text_0 = 0;
 
@@ -134,7 +134,7 @@ const char tPtsText[8] = "\001T.Pts";
 /* Text: \x01Hp */
 const char hpText[4] = "\001Hp";
 
-MenuListEntry * BW_item = 0;
+MenuListEntry *BW_item = 0;
 
 const char MenuFileFormatText[8] = "Format";
 
@@ -166,15 +166,15 @@ const char conditionCuText[8] = "Cu";
 
 static unsigned short msg03_3[3];
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char MenuFileHardDiskDriveText[16] = "Hard Disk Drive";
 
 /*
  * Copies the command list into the list menu and opens the command window and
  * its information window at the given position.
  */
-void eBattleWinOpen(BattleWinOpenParams *params)
-{
+void eBattleWinOpen(BattleWinOpenParams *params) {
     BattleWindow *window = BW;
     MenuListEntry *items = BW_item;
     BattleWindow *information;
@@ -243,8 +243,7 @@ void eBattleWinOpen(BattleWinOpenParams *params)
     BW->message.draw_parameter = BW->window.style + 2;
 }
 
-void eBattleWinClose(void *window)
-{
+void eBattleWinClose(void *window) {
     BW->list.state = WINDOWSP_STATE_CLOSE;
     BW->window.state = WINDOWDX_STATE_CLOSE;
     BW->message.mode = 0;
@@ -255,8 +254,7 @@ void eBattleWinClose(void *window)
  * pad selection into the task and updates the windows; otherwise it passes
  * mode to the task as the selection.
  */
-void eBattleWinMain(BattleWinTask *task)
-{
+void eBattleWinMain(BattleWinTask *task) {
     int selection = -1;
     int mode = BW->mode;
     BattleWinCommand *command;
@@ -288,8 +286,7 @@ void eBattleWinMain(BattleWinTask *task)
  * Opens the message window with the text and title. A negative width
  * positions the text from the widest line of the text.
  */
-void eBattleWinOpen2(BattleWinOpen2Params *param)
-{
+void eBattleWinOpen2(BattleWinOpen2Params *param) {
     BattleWindow2 *window;
     BattleWindow2 *height_window;
     BattleWindow2 *message_window;
@@ -319,8 +316,7 @@ void eBattleWinOpen2(BattleWinOpen2Params *param)
             }
         }
         max_width = max_width < line_width ? line_width : max_width;
-        window->text_offset = ((unsigned int)(param->width - 6) >> 1) -
-                           max_width * 9 / 2;
+        window->text_offset = ((unsigned int)(param->width - 6) >> 1) - max_width * 9 / 2;
     } else {
         window->text_offset = 0;
     }
@@ -345,31 +341,24 @@ void eBattleWinOpen2(BattleWinOpen2Params *param)
  * Advances the message window. Returns 0 when inactive or closed, 1 while it
  * animates, and 2 when it is ready.
  */
-int eBattleWinMain2(void)
-{
+int eBattleWinMain2(void) {
     if (BW2->active == 0) {
         return 0;
     }
     endPrintExtFunc(0xffffff, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
     WindowDXMain(&BW2->window);
     switch (BW2->window.state) {
-    case WINDOWDX_STATE_CLOSED:
-        BW2->active = 0;
-        return 0;
-    case WINDOWDX_STATE_READY:
-        eMessageMain(&BW2->message);
-        return 2;
+    case WINDOWDX_STATE_CLOSED: BW2->active = 0; return 0;
+    case WINDOWDX_STATE_READY: eMessageMain(&BW2->message); return 2;
     case WINDOWDX_STATE_OPEN:
     case WINDOWDX_STATE_OPENING:
     case WINDOWDX_STATE_CLOSE:
-    case WINDOWDX_STATE_CLOSING:
-        return 1;
+    case WINDOWDX_STATE_CLOSING: return 1;
     }
     return 0;
 }
 
-void eBattleWinClose2(void)
-{
+void eBattleWinClose2(void) {
     BW2->window.state = WINDOWDX_STATE_CLOSED;
 }
 
@@ -377,8 +366,7 @@ void eBattleWinClose2(void)
  * Opens the analysis windows for an analysis record: the name and labels,
  * the condition labels, the point numbers and the code rows.
  */
-void eBattleWinOpen3(void *data)
-{
+void eBattleWinOpen3(void *data) {
     const BattleWinAnalysisParams *param = data;
     BattleWinConditionLabelTable condition_labels = conditionLabelTable;
     unsigned char code_ids[2];
@@ -414,8 +402,7 @@ void eBattleWinOpen3(void *data)
             window->window.ribbon_initialized = 1;
             window = (*analysis_window_slot);
             break;
-        default:
-            break;
+        default: break;
         }
         eMessageSet(&window->messages[0], param->name);
     }
@@ -498,9 +485,7 @@ void eBattleWinOpen3(void *data)
         number_window->number.x = x + 250;
     }
     (*analysis_window_slot)->number.digits = 5;
-    (*analysis_window_slot)->number.value =
-        ((unsigned int)param->max_hp << 16) +
-        param->current_hp;
+    (*analysis_window_slot)->number.value = ((unsigned int)param->max_hp << 16) + param->current_hp;
     WindowDXSet(&(*analysis_window_slot)->window2);
     {
         BattleWindow3 *window = (*analysis_window_slot);
@@ -529,7 +514,7 @@ void eBattleWinOpen3(void *data)
             entry_index++;
         } while (entry_index < 5);
         entry_index = 0;
-initialize_next_number:
+    initialize_next_number:
         eNumberSet(&window->numbers[entry_index], 0);
         points_digit_count = 4;
         BW3->numbers[entry_index].x = BW3->window2.x + (entry_index / 3) * 120 + 58;
@@ -584,21 +569,11 @@ initialize_next_number:
 
             if (*catalog_id != 0) {
                 switch (code_kinds[entry_index]) {
-                case 0:
-                    text = *func_A2C5F8(*catalog_id);
-                    break;
-                case 1:
-                    text = *func_A2C6E8(*catalog_id);
-                    break;
-                case 2:
-                    text = *func_A2C738(*catalog_id);
-                    break;
-                case 3:
-                    text = *func_A2C698(*catalog_id);
-                    break;
-                default:
-                    text = 0;
-                    break;
+                case 0: text = *func_A2C5F8(*catalog_id); break;
+                case 1: text = *func_A2C6E8(*catalog_id); break;
+                case 2: text = *func_A2C738(*catalog_id); break;
+                case 3: text = *func_A2C698(*catalog_id); break;
+                default: text = 0; break;
                 }
             } else {
                 text = 0;
@@ -628,8 +603,7 @@ initialize_next_number:
  * Advances the analysis windows. Returns 0 when inactive, 1 while they
  * animate, and 2 when they are ready.
  */
-int eBattleWinMain3(void)
-{
+int eBattleWinMain3(void) {
     int i;
 
     if (BW3->active == 0) {
@@ -658,21 +632,18 @@ int eBattleWinMain3(void)
     case WINDOWDX_STATE_OPEN:
     case WINDOWDX_STATE_OPENING:
     case WINDOWDX_STATE_CLOSE:
-    case WINDOWDX_STATE_CLOSING:
-        return 1;
+    case WINDOWDX_STATE_CLOSING: return 1;
     }
     return 0;
 }
 
-void eBattleWinClose3(void)
-{
+void eBattleWinClose3(void) {
     BW3->window.state = WINDOWDX_STATE_CLOSE;
     BW3->window2.state = WINDOWDX_STATE_CLOSE;
 }
 
 /* Opens the single message window with the title and text at the given position. */
-void eBattleWinOpen4(BattleWinOpenParam4 *param)
-{
+void eBattleWinOpen4(BattleWinOpenParam4 *param) {
     WindowDXSet(&BW4->window);
     BW4->window.x = param->x;
     BW4->window.y = param->y;
@@ -698,8 +669,7 @@ void eBattleWinOpen4(BattleWinOpenParam4 *param)
  * is set to 1 when eMessageNextPage returns 0 (no page left). Returns 0 when inactive, 1 while
  * the window animates, and 2 when it is ready.
  */
-int eBattleWinMain4(void)
-{
+int eBattleWinMain4(void) {
     if (BW4->active == 0) {
         return 0;
     }
@@ -719,19 +689,16 @@ int eBattleWinMain4(void)
     case WINDOWDX_STATE_OPEN:
     case WINDOWDX_STATE_OPENING:
     case WINDOWDX_STATE_CLOSE:
-    case WINDOWDX_STATE_CLOSING:
-        return 1;
+    case WINDOWDX_STATE_CLOSING: return 1;
     }
     return 0;
 }
 
-void eBattleWinClose4(void)
-{
+void eBattleWinClose4(void) {
     BW4->window.state = WINDOWDX_STATE_CLOSE;
 }
 
-int eBattleWinPageCheck4(void)
-{
+int eBattleWinPageCheck4(void) {
     return BW4->page;
 }
 
@@ -739,8 +706,7 @@ int eBattleWinPageCheck4(void)
  * Places the battle window structs and their item list in the arena, one
  * after another, and returns the first address after them.
  */
-void *eBattleWinInit2(void *arena)
-{
+void *eBattleWinInit2(void *arena) {
     void *cursor = arena;
     int *active_flag;
     int *third_flag;
@@ -779,8 +745,7 @@ void *eBattleWinInit2(void *arena)
     return cursor;
 }
 
-void eBattleWinInit(void)
-{
+void eBattleWinInit(void) {
     eBattleWinInit2(MenuWorkEndGet());
 }
 
@@ -789,8 +754,7 @@ void eBattleWinInit(void)
  * closed, close or closing states, a close request only from ready, and other
  * flags are stored as given.
  */
-void WindowDXFlagChange(WindowDX *window, int flag)
-{
+void WindowDXFlagChange(WindowDX *window, int flag) {
     unsigned char current_state;
     unsigned char next_state;
 
@@ -804,9 +768,7 @@ void WindowDXFlagChange(WindowDX *window, int flag)
         }
         return;
 
-    case WINDOWDX_STATE_READY:
-        window->state = flag;
-        return;
+    case WINDOWDX_STATE_READY: window->state = flag; return;
 
     case WINDOWDX_STATE_CLOSE:
         if (window->state == WINDOWDX_STATE_READY) {
@@ -814,15 +776,12 @@ void WindowDXFlagChange(WindowDX *window, int flag)
         }
         return;
 
-    default:
-        window->state = flag;
-        return;
+    default: window->state = flag; return;
     }
 }
 
 /* Resets a window to the closed state with its default alpha, colour and callback. */
-void WindowDXSet(WindowDX *window)
-{
+void WindowDXSet(WindowDX *window) {
     /*
      * These nine stores are independent of each other, so -O2 schedules them
      * out of source order: it fills the jr delay slot with the third-to-last
@@ -845,13 +804,11 @@ void WindowDXSet(WindowDX *window)
  * Runs one frame of a window. Open and close animate through the frame state;
  * the ready state draws the frame, its ribbons and its title.
  */
-void WindowDXMain(WindowDX *window)
-{
+void WindowDXMain(WindowDX *window) {
     char state;
 
     switch (window->state & 0xf) {
-    case WINDOWDX_STATE_CLOSED:
-        break;
+    case WINDOWDX_STATE_CLOSED: break;
     case WINDOWDX_STATE_OPEN:
     case 17:
         state = window->state;
@@ -913,7 +870,7 @@ void WindowDXMain(WindowDX *window)
         window->rect.style = window->style;
         window->rect.width = window->width;
         window->rect.height = window->height;
-        endPrintExtFunc(window->style, END_PRINT_CMD_WINDOW,&window->rect);
+        endPrintExtFunc(window->style, END_PRINT_CMD_WINDOW, &window->rect);
         if (window->tag_id != 0) {
             window->ribbon_top.x = window->x;
             window->ribbon_top.y = window->y - 13;
@@ -967,8 +924,7 @@ void WindowDXMain(WindowDX *window)
  * Fills the visible list rows from the item table, colours them by item flag
  * and sets the scroll cursors. With no items it shows only the first row.
  */
-void subMWModeExSet(WindowSPCursor *list)
-{
+void subMWModeExSet(WindowSPCursor *list) {
     int i;
     int j;
     int first = list->current_row * list->visible_cols;
@@ -1053,8 +1009,7 @@ void subMWModeExSet(WindowSPCursor *list)
  * Positions the list window, its counters, cursors and rows from the list
  * geometry. With no items, the first message is centred in the window.
  */
-void subMWPosSet(WindowSPCursor *list)
-{
+void subMWPosSet(WindowSPCursor *list) {
     int row;
     int col;
     int i;
@@ -1092,7 +1047,7 @@ void subMWPosSet(WindowSPCursor *list)
         for (row = 0; row < list->visible_rows; row++) {
             for (col = 0; col < list->visible_cols; col++) {
                 list->messages[i].x = list->x + (list->width / 2) * col + 19;
-                list->messages[i].y = list->y + row * WINDOWSP_ROW_HEIGHT +3;
+                list->messages[i].y = list->y + row * WINDOWSP_ROW_HEIGHT + 3;
                 list->messages[i].draw_parameter = list->style + 2;
                 i++;
                 if (i >= WINDOWSP_ITEM_SLOTS) {
@@ -1106,7 +1061,7 @@ void subMWPosSet(WindowSPCursor *list)
             for (row = 0; row < list->visible_rows; row++) {
                 for (col = 0; col < list->visible_cols; col++) {
                     list->numbers[i].x = list->x + col * (list->width / 2) + 195;
-                    list->numbers[i].y = list->y + row * WINDOWSP_ROW_HEIGHT +8;
+                    list->numbers[i].y = list->y + row * WINDOWSP_ROW_HEIGHT + 8;
                     list->numbers[i].work = list->style + 2;
                     i++;
                     if (i >= WINDOWSP_ITEM_SLOTS) {
@@ -1119,7 +1074,7 @@ void subMWPosSet(WindowSPCursor *list)
             for (row = 0; row < list->visible_rows; row++) {
                 for (col = 0; col < list->visible_cols; col++) {
                     list->numbers[i].x = list->x + list->width - list->mode * 11 - 19;
-                    list->numbers[i].y = list->y + row * WINDOWSP_ROW_HEIGHT +8;
+                    list->numbers[i].y = list->y + row * WINDOWSP_ROW_HEIGHT + 8;
                     list->numbers[i].work = list->style + 2;
                     i++;
                     if (i >= WINDOWSP_ITEM_SLOTS) {
@@ -1147,8 +1102,7 @@ void subMWPosSet(WindowSPCursor *list)
 }
 
 /* Draws one frame of the list: window, cursors, messages and numbers, inside its scissor rect. */
-void subMWDraw(WindowSPCursor *list)
-{
+void subMWDraw(WindowSPCursor *list) {
     int i;
     unsigned char flags = list->draw_flags;
 
@@ -1158,7 +1112,7 @@ void subMWDraw(WindowSPCursor *list)
             eCursolMain(&list->cursors[i]);
         }
     }
-    endPrintExtFunc(list->rect.style, END_PRINT_CMD_SCISSOR_SET,&list->rect);
+    endPrintExtFunc(list->rect.style, END_PRINT_CMD_SCISSOR_SET, &list->rect);
     if (flags & WINDOWSP_DRAW_MESSAGES) {
         for (i = 0; i < WINDOWSP_ITEM_SLOTS; i++) {
             eMessageMain(&list->messages[i]);
@@ -1175,8 +1129,7 @@ void subMWDraw(WindowSPCursor *list)
 }
 
 /* Moves the selection up or down a one-column list, wrapping at the ends and scrolling the rows. */
-void subMWControlType00(WindowSPCursor *list)
-{
+void subMWControlType00(WindowSPCursor *list) {
     if (list->item_count < 2) {
         return;
     }
@@ -1223,8 +1176,7 @@ void subMWControlType00(WindowSPCursor *list)
 }
 
 /* Moves the selection through a multi-column list with the pad directions, wrapping at the ends. */
-void subMWControlType01(WindowSPCursor *list)
-{
+void subMWControlType01(WindowSPCursor *list) {
     if (list->item_count < 2) {
         return;
     }
@@ -1349,8 +1301,7 @@ void subMWControlType01(WindowSPCursor *list)
  * Applies the pad buttons to an active list and returns the selected index.
  * Returns -1 when there is no list, no items, or the list is not active.
  */
-int WindowSPSelect(WindowSPCursor *cursor, int button_flags)
-{
+int WindowSPSelect(WindowSPCursor *cursor, int button_flags) {
     int control_type;
 
     if (cursor == 0) {
@@ -1369,20 +1320,15 @@ int WindowSPSelect(WindowSPCursor *cursor, int button_flags)
     control_type = cursor->columns;
     cursor->buttons = button_flags;
     switch (control_type) {
-    case 1:
-        subMWControlType00(cursor);
-        break;
-    case 2:
-        subMWControlType01(cursor);
-        break;
+    case 1: subMWControlType00(cursor); break;
+    case 2: subMWControlType01(cursor); break;
     }
 
     return cursor->selected_index;
 }
 
 /* Resets the list selection and computes its visible rows and columns from the item count. */
-void WindowSPSet(WindowSPCursor *list)
-{
+void WindowSPSet(WindowSPCursor *list) {
     MenuListEntry *item = list->items;
     int count = 0;
 
@@ -1434,8 +1380,7 @@ void WindowSPSet(WindowSPCursor *list)
 }
 
 /* Recomputes the item count, scroll range and visible rows and columns after the item table changes. */
-void WindowSPItemChange(WindowSPCursor *list)
-{
+void WindowSPItemChange(WindowSPCursor *list) {
     MenuListEntry *item;
     int count = 0;
 
@@ -1493,8 +1438,7 @@ void WindowSPItemChange(WindowSPCursor *list)
 }
 
 /* Moves the selection of a one-column list to index, scrolling the visible rows as needed. */
-void WindowSPSelectJump(WindowSPCursor *list, int index)
-{
+void WindowSPSelectJump(WindowSPCursor *list, int index) {
     if (list->items == 0) {
         return;
     }
@@ -1530,8 +1474,7 @@ void WindowSPSelectJump(WindowSPCursor *list, int index)
  * Runs one frame of the list window: opens it, waits until the window is ready,
  * then updates and draws the rows while active, and closes it.
  */
-void WindowSPMain(WindowSPCursor *list)
-{
+void WindowSPMain(WindowSPCursor *list) {
     int sub;
     int i;
 
@@ -1625,8 +1568,7 @@ void WindowSPMain(WindowSPCursor *list)
 }
 
 /* Saves the list selection (item count, index, visible top and bottom, row) into keep when the list has items. */
-void WindowSPKeepSelect(WindowSPCursor *cursor, WindowSPKeepBuffer keep)
-{
+void WindowSPKeepSelect(WindowSPCursor *cursor, WindowSPKeepBuffer keep) {
     if (cursor->item_count != 0) {
         keep[0] = (unsigned char)cursor->item_count;
         keep[1] = (unsigned char)cursor->selected_index;
@@ -1636,15 +1578,13 @@ void WindowSPKeepSelect(WindowSPCursor *cursor, WindowSPKeepBuffer keep)
     }
 }
 
-void WindowSPKeepSelectCheck(WindowSPKeepBuffer keep)
-{
+void WindowSPKeepSelectCheck(WindowSPKeepBuffer keep) {
     if (MenuCursorKeepCheck(keep) == 0) {
         memset(keep, 0, 5);
     }
 }
 
-void WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep)
-{
+void WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep) {
     if (WindowSPSelect(list, 0) < 0) {
         return;
     }
@@ -1670,7 +1610,8 @@ void WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep)
     list->current_row = keep[4];
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char informationTagText[16] = "Information";
 
 const char rareItemPrefixText[16] = "Rare Item: ";
@@ -1685,4 +1626,9 @@ const char MenuFileMemoryCardSlot2Path[24] = "/MEMORY CARD slot 2";
 
 const char MenuFileMemoryCardSlot1Path[32] = "/MEMORY CARD slot 1";
 
-const BattleWinConditionLabelTable conditionLabelTable = { { (const unsigned short *)conditionBText, (const unsigned short *)conditionSpText, (const unsigned short *)conditionLText, (const unsigned short *)conditionFText, (const unsigned short *)conditionIText, (const unsigned short *)conditionPrText, (const unsigned short *)conditionSlText, (const unsigned short *)conditionHtText, (const unsigned short *)conditionArText, (const unsigned short *)conditionCuText } };
+const BattleWinConditionLabelTable conditionLabelTable = {
+    {(const unsigned short *)conditionBText, (const unsigned short *)conditionSpText,
+     (const unsigned short *)conditionLText, (const unsigned short *)conditionFText,
+     (const unsigned short *)conditionIText, (const unsigned short *)conditionPrText,
+     (const unsigned short *)conditionSlText, (const unsigned short *)conditionHtText,
+     (const unsigned short *)conditionArText, (const unsigned short *)conditionCuText}};

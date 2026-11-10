@@ -4,11 +4,10 @@
 #include "tya_display_setting.h"
 #include "main/game_over.h"
 
-#define PLAY_RESET_SOUND_EFFECT()                                       \
-    do {                                                                \
-        xglSoundEffectNormalDirect(1);                                  \
+#define PLAY_RESET_SOUND_EFFECT()                                                                                      \
+    do {                                                                                                               \
+        xglSoundEffectNormalDirect(1);                                                                                 \
     } while (0)
-
 
 /* Display adjustment screen: each step moves the picture by one scanline
  * vertically or HORIZONTAL_STEP dot-clock units sideways, up to LIMIT steps
@@ -81,18 +80,18 @@ static TestEnvironmentPacket TestEnv_0_0036ABC0 = {
     .dma_tag = 0,
     .vif_nop = 0,
     .vif_direct = 0x51000005,
-    .gif_tag = { 4, 0x10000000, 0x0000000E, 0 },
-    .set_pmode = { { .value = 0 }, 0x50, 0 },
-    .set_smode2 = { { .value = 0 }, 0x51, 0 },
-    .set_dispfb2 = { { .value = 0x000001C000000200ULL }, 0x52, 0 },
-    .set_display2 = { { .value = 0 }, 0x53, 0 },
+    .gif_tag = {4, 0x10000000, 0x0000000E, 0},
+    .set_pmode = {{.value = 0}, 0x50, 0},
+    .set_smode2 = {{.value = 0}, 0x51, 0},
+    .set_dispfb2 = {{.value = 0x000001C000000200ULL}, 0x52, 0},
+    .set_display2 = {{.value = 0}, 0x53, 0},
 };
 
 static TransferEnvironmentPacket TransEnv_1_0036AC20 = {
     .dma_tag = 0,
     .vif_nop = 0,
     .vif_direct = 0x51000001,
-    .gif_tag = { 0x00007000, 0x08000000, 0, 0 },
+    .gif_tag = {0x00007000, 0x08000000, 0, 0},
 };
 
 static FlushEnvironmentPacket FlushEnv_2_0036AC40 = {
@@ -100,18 +99,16 @@ static FlushEnvironmentPacket FlushEnv_2_0036AC40 = {
     .vif_nop = 0,
     .vif_direct = 0x51000002,
     /* One packed A+D loop, with the end-of-packet flag set. */
-    .gif_tag = { 0x00008001, 0x10000000, 0x0000000E, 0 },
-    .finish = { { .value = 0 }, 0x3F, 0 },
+    .gif_tag = {0x00008001, 0x10000000, 0x0000000E, 0},
+    .finish = {{.value = 0}, 0x3F, 0},
 };
 
 /* Appends the test-pattern packet and the two halves of the framebuffer image to the current packet. */
-static void DrawImage(u8 *framebuffer)
-{
+static void DrawImage(u8 *framebuffer) {
     XglPacket *packet;
 
     packet = xglPacketGetCurrent();
-    TestEnv_0_0036ABC0.set_pmode.data.value =
-        ((u64)sRender.buffer_select << 0x25) | ((u64)0x8000 << 0x24);
+    TestEnv_0_0036ABC0.set_pmode.data.value = ((u64)sRender.buffer_select << 0x25) | ((u64)0x8000 << 0x24);
     sceVif1PkCnt(packet, 0);
     sceVif1PkAddDataN(packet, &TestEnv_0_0036ABC0, 0x18);
     sceVif1PkRef(packet, &TransEnv_1_0036AC20, 2, 0, 0, 0);
@@ -126,8 +123,7 @@ static void DrawImage(u8 *framebuffer)
  * any other value is a framebuffer: the test image is decoded into it and the pad
  * moves the offsets until CIRCLE or CROSS is pressed.
  */
-void tyaDisplaySetting(u8 *framebuffer_or_mode)
-{
+void tyaDisplaySetting(u8 *framebuffer_or_mode) {
     short saved_x;
     short saved_y;
     GsDispEnvDisplayView environment;
@@ -179,20 +175,16 @@ void tyaDisplaySetting(u8 *framebuffer_or_mode)
                     xglSoundEffectNormalDirect(SE_CURSOR);
                     directions = PadData.mappedRepeat;
                 }
-                if (directions & PAD_RIGHT)
-                {
+                if (directions & PAD_RIGHT) {
                     horizontal++;
                 }
-                if (directions & PAD_LEFT)
-                {
+                if (directions & PAD_LEFT) {
                     horizontal--;
                 }
-                if (directions & PAD_DOWN)
-                {
+                if (directions & PAD_DOWN) {
                     vertical++;
                 }
-                if (directions & PAD_UP)
-                {
+                if (directions & PAD_UP) {
                     vertical--;
                 }
 
@@ -234,11 +226,9 @@ void tyaDisplaySetting(u8 *framebuffer_or_mode)
                         } else if (input_event & PAD_CROSS) {
                             xglSoundEffectNormalDirect(SE_CANCEL);
                         } else {
-                            xglFontDebugPrintf(8, 8, displayHalfwordFormat,
-                                DispEnv.display.dx,
-                                DispEnv.display.dy,
-                                ((TyaSaveDataRecord *)SaveData)->horizontal_display_offset,
-                                ((TyaSaveDataRecord *)SaveData)->vertical_display_offset);
+                            xglFontDebugPrintf(8, 8, displayHalfwordFormat, DispEnv.display.dx, DispEnv.display.dy,
+                                               ((TyaSaveDataRecord *)SaveData)->horizontal_display_offset,
+                                               ((TyaSaveDataRecord *)SaveData)->vertical_display_offset);
                             DrawImage(framebuffer);
                             xglSleep();
                             continue;

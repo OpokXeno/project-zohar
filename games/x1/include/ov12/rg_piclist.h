@@ -16,16 +16,16 @@ typedef XrgPaint2DRGBA RgPicColor;
  * Every accessor validates it against the "pPic != NIL" assertion.
  */
 typedef struct RgPic {
-    char name[0x20];    /* 0x00 */
-    RgBxxPic *tex;      /* 0x20 */
-    int x;              /* 0x24 */
-    int y;              /* 0x28 */
-    int alpha;          /* 0x2C */
-    int dark;           /* 0x30: halve the color when drawing */
-    int notDraw;        /* 0x34 */
-    int ofsX;           /* 0x38 */
-    int ofsY;           /* 0x3C */
-    RgPicColor color;   /* 0x40 */
+    char name[0x20];  /* 0x00 */
+    RgBxxPic *tex;    /* 0x20 */
+    int x;            /* 0x24 */
+    int y;            /* 0x28 */
+    int alpha;        /* 0x2C */
+    int dark;         /* 0x30: halve the color when drawing */
+    int notDraw;      /* 0x34 */
+    int ofsX;         /* 0x38 */
+    int ofsY;         /* 0x3C */
+    RgPicColor color; /* 0x40 */
 } RgPic;
 
 /*

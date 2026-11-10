@@ -7,12 +7,11 @@
 
 const char skillExtractCommandText[9] = "/Extract";
 
-static const char * msg_0_0036DD58[3] = { MenuSkillTitleText, skillExtractCommandText, MenuSkillSetSuffixText };
+static const char *msg_0_0036DD58[3] = {MenuSkillTitleText, skillExtractCommandText, MenuSkillSetSuffixText};
 
 static short MenuSkillParty[SKILL_PARTY_MAX];
 
-unsigned int SkillSetLvGet(int skill_id)
-{
+unsigned int SkillSetLvGet(int skill_id) {
     int skill_index = (unsigned short)skill_id;
     MenuSkillData *skill_data = SkillDataBuf;
 
@@ -21,8 +20,7 @@ unsigned int SkillSetLvGet(int skill_id)
     return skill_data->level_cap_by_skill_id[skill_index - 1];
 }
 
-int SkillGetPtGet(int skill_id)
-{
+int SkillGetPtGet(int skill_id) {
     int skill_index = (unsigned short)skill_id;
     MenuSkillData *skill_data = SkillDataBuf;
 
@@ -31,13 +29,11 @@ int SkillGetPtGet(int skill_id)
     return skill_data->point_cost_by_skill_id[skill_index];
 }
 
-unsigned short SkillNextLvGet(int level)
-{
+unsigned short SkillNextLvGet(int level) {
     return SkillDataBuf->next_level_points[level];
 }
 
-unsigned int SkillCharSkillLvGet(int character_id)
-{
+unsigned int SkillCharSkillLvGet(int character_id) {
     PartyDataPrefix *party = PartyDataGet();
     PartySkillLevelArray *skill_levels = &party->skill_levels;
     int character_index = (unsigned short)character_id;
@@ -54,8 +50,7 @@ unsigned int SkillCharSkillLvGet(int character_id)
  * Reaching the threshold plays the decide sound and raises the level. Returns 1
  * when the level is already at its maximum, otherwise 0.
  */
-int SkillCharPointPlus(int character_id, int point_delta)
-{
+int SkillCharPointPlus(int character_id, int point_delta) {
     int character_index = (unsigned short)character_id;
     PlayerCharacter *character;
     PartyDataPrefix *party;
@@ -80,7 +75,8 @@ int SkillCharPointPlus(int character_id, int point_delta)
     if (*level_by_character >= SKILL_LEVEL_MAX)
         return 1;
 
-    points_to_next_level = (PartySkillPoints *)((unsigned int)(character_id - 1) * 8 + (unsigned int)party->next_level_points);
+    points_to_next_level =
+        (PartySkillPoints *)((unsigned int)(character_id - 1) * 8 + (unsigned int)party->next_level_points);
     remaining_points = *points_to_next_level;
     remaining_points -= point_delta;
     if (remaining_points <= 0) {
@@ -105,8 +101,7 @@ int SkillCharPointPlus(int character_id, int point_delta)
  * Runs the skill message window: opens it on the first call, then slides it and
  * its message lines in or out for the current menu state.
  */
-void MenuSkillPasMain(void)
-{
+void MenuSkillPasMain(void) {
     SkillPasWork *work = MenuSkillPas;
     int length[SKILL_PAS_MESSAGE_COUNT];
     short target[SKILL_PAS_MESSAGE_COUNT];
@@ -139,10 +134,8 @@ void MenuSkillPasMain(void)
         }
         work->state = SKILL_BLOCK_RUN;
         /* fallthrough */
-    case SKILL_BLOCK_RUN:
-        break;
-    default:
-        return;
+    case SKILL_BLOCK_RUN: break;
+    default: return;
     }
 
     /* Choose the slide target of the window and each message line from the menu state. */
@@ -151,9 +144,7 @@ void MenuSkillPasMain(void)
         target[i] = 288;
     switch (MenuWork.state) {
     case SKILL_CHARACTER:
-    case SKILL_COMMAND:
-        target[0] = 16;
-        break;
+    case SKILL_COMMAND: target[0] = 16; break;
     case SKILL_LEARN:
     case SKILL_CONFIRM:
     case SKILL_EXTRACT:
@@ -164,9 +155,7 @@ void MenuSkillPasMain(void)
         target[0] = 16;
         target[2] = length[0] + 16;
         break;
-    default:
-        windowTarget = -288;
-        break;
+    default: windowTarget = -288; break;
     }
     MoveSlide(&work->window.x, &windowTarget, 3.0f);
     WindowDXMain(&work->window);
@@ -176,13 +165,13 @@ void MenuSkillPasMain(void)
         work->box.color = work->color;
         work->box.width = work->window.width - 6;
         work->box.height = work->window.height - 6;
-        endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&work->box);
+        endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->box);
         for (i = 0; i < SKILL_PAS_MESSAGE_COUNT; i++) {
             MoveSlide(&work->message[i].x, &target[i], 5.0f);
             if (work->message[i].x < 256)
                 eMessageMain(&work->message[i]);
         }
-        endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET,0);
+        endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
     }
 }
 
@@ -190,28 +179,14 @@ void MenuSkillPasMain(void)
  * Runs the help line of the skill menu: opens its window on the first call, then
  * selects the help text for the current menu state and slides the window.
  */
-void MenuSkillInfoMain(void)
-{
+void MenuSkillInfoMain(void) {
     MenuSkillInfoWork **workSlot = &MenuSkillInfo;
-    char *characterHelp[] = {
-        "Select a character.",
-        " cannot be selected."
-    };
-    char *commandHelp[] = {
-        "Extract skills from accessories.",
-        "Allocate skills.",
-        "Cancel."
-    };
-    char *skillHelp[] = {
-        "Skill: ",
-        "\nEffect: ",
-        /* Text:  has been extracted. \x1F */
-        " has been extracted. \x1F"
-    };
-    char *learnHelp[] = {
-        "Skill has already been extracted.",
-        "Skill cannot be extracted from the selected item."
-    };
+    char *characterHelp[] = {"Select a character.", " cannot be selected."};
+    char *commandHelp[] = {"Extract skills from accessories.", "Allocate skills.", "Cancel."};
+    char *skillHelp[] = {"Skill: ", "\nEffect: ",
+                         /* Text:  has been extracted. \x1F */
+                         " has been extracted. \x1F"};
+    char *learnHelp[] = {"Skill has already been extracted.", "Skill cannot be extracted from the selected item."};
     MenuSkillInfoWork *work = *workSlot;
     short target;
 
@@ -238,10 +213,8 @@ void MenuSkillInfoMain(void)
         memset(work->message, 0, sizeof(work->message));
         work->state = SKILL_BLOCK_RUN;
         /* fallthrough */
-    case SKILL_BLOCK_RUN:
-        break;
-    default:
-        return;
+    case SKILL_BLOCK_RUN: break;
+    default: return;
     }
     target = 386;
     if (MenuWork.flags & MENU_FLAG_ENTER)
@@ -261,9 +234,7 @@ void MenuSkillInfoMain(void)
             eMessageCat(characterHelp[1]);
         }
         break;
-    case SKILL_COMMAND:
-        eMessageCpy(work->message, commandHelp[MenuWork.commandCursor]);
-        break;
+    case SKILL_COMMAND: eMessageCpy(work->message, commandHelp[MenuWork.commandCursor]); break;
     case SKILL_LEARN:
     case SKILL_CONFIRM:
         if (MenuWork.flags & MENU_FLAG_ENTER)
@@ -304,9 +275,7 @@ void MenuSkillInfoMain(void)
         else
             eMessageCpy(work->message, skillEmptyText);
         break;
-    default:
-        target = SKILL_OFFSCREEN_BOTTOM;
-        break;
+    default: target = SKILL_OFFSCREEN_BOTTOM; break;
     }
     work->info.text = work->message;
     MoveSlide(&work->window.y, &target, 3.0f);
@@ -314,8 +283,7 @@ void MenuSkillInfoMain(void)
 }
 
 /* Runs the party status panels of the skill menu and moves them for the current menu state. */
-void MenuSkillStatusMain(void)
-{
+void MenuSkillStatusMain(void) {
     MenuSkillStatusWork *status = MenuSkillStatus;
     short targetX[SKILL_PARTY_MAX];
     short targetY[SKILL_PARTY_MAX];
@@ -456,15 +424,16 @@ void MenuSkillStatusMain(void)
             WindowDXMain(&status->window[i]);
         }
         status->cursor[0].x = status->window[MenuWork.partyCursor].x + 3;
-        status->cursor[0].y = status->window[MenuWork.partyCursor].y
-                                     + status->window[MenuWork.partyCursor].height / 2 - 4;
+        status->cursor[0].y =
+            status->window[MenuWork.partyCursor].y + status->window[MenuWork.partyCursor].height / 2 - 4;
         status->cursor[0].work = SKILL_STYLE_SPRITE;
         eCursolMain(&status->cursor[0]);
         break;
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char skillExtractSetCancelText[19] = "Extract\nSet\nCancel";
 
 const char skillExtractQuestionText[16] = " Extract skill\?";
@@ -473,8 +442,7 @@ const char skillExtractQuestionText[16] = " Extract skill\?";
  * Runs the command panel and the item-list panel of the skill menu. Each panel
  * slides in or out for the current menu state.
  */
-void MenuSkillMenuMain(void)
-{
+void MenuSkillMenuMain(void) {
     MenuSkillMenuWork *self = MenuSkillMenu;
     short target[SKILL_MENU_PANEL_COUNT];
     int i;
@@ -533,7 +501,8 @@ void MenuSkillMenuMain(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* Text: {color #808080}\x1E\x00: Set Search */
 const char skillSetSearchText[19] = "\014\200\200\200\036\000: Set Search";
 
@@ -542,8 +511,7 @@ const char skillSetSearchText[19] = "\014\200\200\200\036\000: Set Search";
  * skill menu. The message is drawn dim when no row is selected or the character
  * has no skills set.
  */
-void MenuSkillExMain(void)
-{
+void MenuSkillExMain(void) {
     MenuSkillExWork *work = MenuSkillEx;
     short ribbonTarget[2];
     short messageTarget;
@@ -573,10 +541,8 @@ void MenuSkillExMain(void)
         work->message.draw_parameter = work->color + 2;
         work->state = SKILL_BLOCK_RUN;
         /* fallthrough */
-    case SKILL_BLOCK_RUN:
-        break;
-    default:
-        return;
+    case SKILL_BLOCK_RUN: break;
+    default: return;
     }
     /* Ribbon and message slide targets for the current menu state. */
     ribbonTarget[1] = -272;
@@ -635,8 +601,7 @@ void MenuSkillExMain(void)
  * Runs the L1 and R1 arrow sprites of the skill command menu. They slide in while
  * the command state is active, and pressing L1 or R1 kicks the matching arrow.
  */
-void MenuSkillL1R1Main(void)
-{
+void MenuSkillL1R1Main(void) {
     MenuSkillL1R1Work *self = MenuSkillL1R1;
     /* separate load keeps the sprite slide offsets in their own register */
     signed char *slide_offset_reference;
@@ -662,11 +627,8 @@ void MenuSkillL1R1Main(void)
         self->state = side_index;
         break;
     }
-    case SKILL_BLOCK_RUN:
-        slide_offset_reference = self->slideOffset;
-        break;
-    default:
-        return;
+    case SKILL_BLOCK_RUN: slide_offset_reference = self->slideOffset; break;
+    default: return;
     }
 
     /* Slide targets for the two arrows; pressing L1 or R1 adds a kick to the matching offset. */
@@ -704,7 +666,8 @@ void MenuSkillL1R1Main(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: 1・ /  2・ /  3・
  * EN: 1. / 2. / 3. */
 const char skillNumberedListText[15] = " 1\241\246\n 2\241\246\n 3\241\246";
@@ -715,8 +678,7 @@ const char skillSetListText[11] = "Set Skills";
  * Runs the set-skill list window, which slides in for the command and equip
  * states and lists the character's three set skills.
  */
-void MenuSkillSetListMain(void)
-{
+void MenuSkillSetListMain(void) {
     MenuSkillSetListWork *self = MenuSkillSetList;
     SkillUnitOrg *unit;
     short targetX;
@@ -754,7 +716,7 @@ void MenuSkillSetListMain(void)
             if (unit->setSkill[i] != 0) {
                 self->message[i].x = self->window.x + 43;
                 self->message[i].y = self->window.y + i * SKILL_ROW_HEIGHT + 3;
-                self->message[i].text = MenuTextGet(SKILL_TEXT_TYPE +(unsigned short)unit->setSkill[i])->name;
+                self->message[i].text = MenuTextGet(SKILL_TEXT_TYPE + (unsigned short)unit->setSkill[i])->name;
                 eMessageMain(&self->message[i]);
             }
         }
@@ -765,15 +727,15 @@ void MenuSkillSetListMain(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const SkillCategoryIconIds skillCategoryIconTable = { .id = { 265, 266, 772, 773, 774 } };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const SkillCategoryIconIds skillCategoryIconTable = {.id = {265, 266, 772, 773, 774}};
 
 /*
  * Runs the category icons of the skill menu. The icons are lit in the learn
  * state, where left and right move the edge deltas of the arrows.
  */
-void MenuSkillCategoryMain(void)
-{
+void MenuSkillCategoryMain(void) {
     MenuSkillCategoryWork *work = MenuSkillCategory;
     /* separate load keeps the category edge offsets in their own register */
     signed char *edge_delta_reference;
@@ -800,13 +762,9 @@ void MenuSkillCategoryMain(void)
         /* separate load keeps the active screen state in the loop index register */
         icon_index = SKILL_BLOCK_RUN;
         work->state = icon_index;
-    }
-    break;
-    case SKILL_BLOCK_RUN:
-        edge_delta_reference = work->edgeDelta;
-        break;
-    default:
-        return;
+    } break;
+    case SKILL_BLOCK_RUN: edge_delta_reference = work->edgeDelta; break;
+    default: return;
     }
 
     {
@@ -875,11 +833,13 @@ void MenuSkillCategoryMain(void)
             work->icons[icon_index].sprite.x = 288 + icon_index * 110;
             cosVal = xglCos((float)icon_index * 3.1415927f);
             negTwicePulse = -(work->pulseCounter * 2);
-            work->icons[icon_index].sprite.x = (short)((float)work->icons[icon_index].sprite.x + cosVal * (float)negTwicePulse);
+            work->icons[icon_index].sprite.x =
+                (short)((float)work->icons[icon_index].sprite.x + cosVal * (float)negTwicePulse);
             edge = edge_delta_reference[icon_index];
             work->icons[icon_index].sprite.y = 120;
             work->icons[icon_index].sprite.x += (signed char)edge;
-            work->icons[icon_index].sprite.alpha = (unsigned char)(128.0f - (float)work->pulseCounter * 0.125f * 128.0f);
+            work->icons[icon_index].sprite.alpha =
+                (unsigned char)(128.0f - (float)work->pulseCounter * 0.125f * 128.0f);
         }
 
         for (icon_index = SKILL_CATEGORY_ARROW_COUNT; icon_index < SKILL_CATEGORY_ICON_COUNT; icon_index++) {
@@ -893,7 +853,8 @@ void MenuSkillCategoryMain(void)
             work->icons[icon_index].sprite.y = 119;
             x = (short)((float)work->icons[icon_index].sprite.x + cosVal * (float)negTwicePulse);
             work->icons[icon_index].sprite.x = x;
-            work->icons[icon_index].sprite.alpha = (unsigned char)(128.0f - (float)work->pulseCounter * 0.125f * 128.0f);
+            work->icons[icon_index].sprite.alpha =
+                (unsigned char)(128.0f - (float)work->pulseCounter * 0.125f * 128.0f);
             {
                 SkillCategoryIcon *icon = &work->icons[icon_index];
 
@@ -915,7 +876,8 @@ void MenuSkillCategoryMain(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* Text: List{x 656}S.Lv{x 519}S.Pts */
 const char skillListHeaderText[18] = "List\003\220S.Lv\003\007S.Pts";
 
@@ -924,8 +886,7 @@ const char skillListHeaderText[18] = "List\003\220S.Lv\003\007S.Pts";
  * has no prerequisite, is already extracted, or the character's skill level or
  * skill points are too low.
  */
-static int MenuSkillListChange00(void)
-{
+static int MenuSkillListChange00(void) {
     int *sortRow = MenuSortAddrGet(0);
     MenuListEntry *rows = MenuListGet(0);
     WindowSPCursor *window = &MenuSkillList->window;
@@ -968,8 +929,7 @@ static int MenuSkillListChange00(void)
 }
 
 /* Fills the equip list with the character's skills and marks the ones already equipped. */
-static int MenuSkillListChange01(void)
-{
+static int MenuSkillListChange01(void) {
     int *sortRow = MenuSortAddrGet(0);
     MenuListEntry *rows = MenuListGet(0);
     WindowSPCursor *window = &MenuSkillList->window;
@@ -1002,16 +962,14 @@ static int MenuSkillListChange01(void)
  * Runs the skill list window. It slides in for the learn and equip states, and
  * draws the level numbers (learn) or the equipped markers (equip) of its rows.
  */
-void MenuSkillListMain(void)
-{
+void MenuSkillListMain(void) {
     MenuSkillListWork *work = MenuSkillList;
     short target;
     int equippedCount;
     int i;
 
     switch (work->state) {
-    case SKILL_BLOCK_INIT:
-    {
+    case SKILL_BLOCK_INIT: {
         work->window.x = SKILL_OFFSCREEN_RIGHT;
         work->window.y = 64;
         work->color = SKILL_STYLE_LIST;
@@ -1042,12 +1000,8 @@ void MenuSkillListMain(void)
         work->visible = 0;
         work->displayMode = SKILL_LIST_DISPLAY_NONE;
         switch (MenuWork.state) {
-        case SKILL_LEARN:
-            work->state = SKILL_LIST_LEARN_OPEN;
-            break;
-        case SKILL_EQUIP:
-            work->state = SKILL_LIST_EQUIP_OPEN;
-            break;
+        case SKILL_LEARN: work->state = SKILL_LIST_LEARN_OPEN; break;
+        case SKILL_EQUIP: work->state = SKILL_LIST_EQUIP_OPEN; break;
         }
         break;
     case SKILL_LIST_LEARN_OPEN:
@@ -1072,23 +1026,15 @@ void MenuSkillListMain(void)
         target = SKILL_OFFSCREEN_RIGHT;
         /* Slide the list window in or out. */
         switch (work->state) {
-        case SKILL_LIST_LEARN_IN:
-            target = 220;
-            break;
-        case SKILL_LIST_EQUIP_IN:
-            target = 240;
-            break;
+        case SKILL_LIST_LEARN_IN: target = 220; break;
+        case SKILL_LIST_EQUIP_IN: target = 240; break;
         }
         MoveSlide(&work->window.x, &target, 3.0f);
         if (work->window.x == target) {
             switch (work->state) {
             case SKILL_LIST_LEARN_IN:
-            case SKILL_LIST_EQUIP_IN:
-                work->state = SKILL_LIST_SHOWN;
-                break;
-            case SKILL_LIST_OUT:
-                work->state = SKILL_BLOCK_RUN;
-                break;
+            case SKILL_LIST_EQUIP_IN: work->state = SKILL_LIST_SHOWN; break;
+            case SKILL_LIST_OUT: work->state = SKILL_BLOCK_RUN; break;
             }
         }
         break;
@@ -1135,7 +1081,8 @@ void MenuSkillListMain(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char skillEmptyText[1] = "";
 
 const char skillYesNoText[7] = "Yes\nNo";
@@ -1148,19 +1095,18 @@ char skillPointsText[7] = "\001S.Pts";
 /* Text: \x01S.Lv */
 char skillLevelText[6] = "\001S.Lv";
 
-const SkillL1R1SpriteIdPair skillL1R1SpriteTable[1] = { { .id = { 274, 272 } } };
+const SkillL1R1SpriteIdPair skillL1R1SpriteTable[1] = {{.id = {274, 272}}};
 
-const SkillL1R1SlideStep skillL1R1SlideStep[1] = { { .side = { 1, -1 } } };
+const SkillL1R1SlideStep skillL1R1SlideStep[1] = {{.side = {1, -1}}};
 
-const SkillCategoryEdgeStep skillCategoryEdgeStep[1] = { { .side = { 1, -1 } } };
+const SkillCategoryEdgeStep skillCategoryEdgeStep[1] = {{.side = {1, -1}}};
 
 const char skillSetText[4] = "Set";
 
 const char skillDataPath[30] = "data\\endou\\skill\\skilldat.bin";
 
 /* Runs the skill menu for one frame: the character, command, learn, confirm, extract and equip states. */
-void MenuSkill(void)
-{
+void MenuSkill(void) {
     /* Menu entry (state 0): load the skill data, lay out the sub-menu work areas and build the party list. */
     if (MenuWork.state == 0) {
         void *heap;
@@ -1246,18 +1192,10 @@ void MenuSkill(void)
                 break;
             }
             switch (PadData.repeat) {
-            case PAD_UP:
-                MenuWork.partyCursor -= 2;
-                break;
-            case PAD_DOWN:
-                MenuWork.partyCursor += 2;
-                break;
-            case PAD_LEFT:
-                MenuWork.partyCursor -= 1;
-                break;
-            case PAD_RIGHT:
-                MenuWork.partyCursor += 1;
-                break;
+            case PAD_UP: MenuWork.partyCursor -= 2; break;
+            case PAD_DOWN: MenuWork.partyCursor += 2; break;
+            case PAD_LEFT: MenuWork.partyCursor -= 1; break;
+            case PAD_RIGHT: MenuWork.partyCursor += 1; break;
             }
             if (MenuWork.partyCursor < 0) {
                 MenuWork.partyCursor += MenuWork.partyCount;
@@ -1324,7 +1262,7 @@ void MenuSkill(void)
         }
         MenuWork.commandCursor = MenuSelectMove(MenuWork.commandCursor, SKILL_COMMAND_COUNT, 0);
         if (PadData.pressed == PAD_CIRCLE) {
-            unsigned char command_state[SKILL_COMMAND_COUNT] = { SKILL_LEARN, SKILL_EQUIP, SKILL_CHARACTER };
+            unsigned char command_state[SKILL_COMMAND_COUNT] = {SKILL_LEARN, SKILL_EQUIP, SKILL_CHARACTER};
 
             MenuWork.list_select = -1;
             MenuWork.next_state = command_state[MenuWork.commandCursor];
@@ -1383,11 +1321,8 @@ void MenuSkill(void)
                 PlayerCharacter *character = dataPlChaGet(MenuWork.characterNo);
                 int cost = SkillGetPtGet(accessory);
 
-                if (data->prerequisite != 0
-                    && SkillCharSkillLvGet(MenuWork.characterNo)
-                           >= SkillSetLvGet(accessory)
-                    && func_A19698(MenuWork.characterNo, data->prerequisite) == 0
-                    && character->skill_points >= cost) {
+                if (data->prerequisite != 0 && SkillCharSkillLvGet(MenuWork.characterNo) >= SkillSetLvGet(accessory) &&
+                    func_A19698(MenuWork.characterNo, data->prerequisite) == 0 && character->skill_points >= cost) {
                     xglSoundEffectNormalID(SE_DECIDE, 0);
                     MenuWork.next_state = SKILL_CONFIRM;
                     MenuWork.wait = SKILL_WAIT_CHOICE;
@@ -1513,9 +1448,7 @@ void MenuSkill(void)
         }
         break;
 
-    case SKILL_EXIT:
-        ChangeTopLevel(0);
-        break;
+    case SKILL_EXIT: ChangeTopLevel(0); break;
     }
 
     /* Run the sub-menus; each one draws its own part of the screen. */
@@ -1533,33 +1466,34 @@ void MenuSkill(void)
     xglFontDebugPrintf(0, 64, "\x0bskill");
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* Defined after MenuSkill: the original .sdata holds it at 0x004DB658, after
  * MenuSkill's "\x0bskill" literal at 0x004DB650. */
 MenuSkillData *SkillDataBuf = 0;
 
-static const char * msg00_1_0036DD68[] = { skillExtractSetCancelText };
+static const char *msg00_1_0036DD68[] = {skillExtractSetCancelText};
 
-static const char * msg01_2_0036DD70[] = { skillYesNoText, skillExtractQuestionText };
+static const char *msg01_2_0036DD70[] = {skillYesNoText, skillExtractQuestionText};
 
-static const char * msg00_3_0036DD78[3] = { skillLevelText, skillPointsText, skillSetSearchText };
+static const char *msg00_3_0036DD78[3] = {skillLevelText, skillPointsText, skillSetSearchText};
 
-static const char * msg00_4_0036DD88[] = { skillNumberedListText };
+static const char *msg00_4_0036DD88[] = {skillNumberedListText};
 
-SkillPasWork * MenuSkillPas = 0;
+SkillPasWork *MenuSkillPas = 0;
 
-MenuSkillInfoWork * MenuSkillInfo = 0;
+MenuSkillInfoWork *MenuSkillInfo = 0;
 
-MenuSkillStatusWork * MenuSkillStatus = 0;
+MenuSkillStatusWork *MenuSkillStatus = 0;
 
-MenuSkillMenuWork * MenuSkillMenu = 0;
+MenuSkillMenuWork *MenuSkillMenu = 0;
 
-MenuSkillExWork * MenuSkillEx = 0;
+MenuSkillExWork *MenuSkillEx = 0;
 
-MenuSkillL1R1Work * MenuSkillL1R1 = 0;
+MenuSkillL1R1Work *MenuSkillL1R1 = 0;
 
-MenuSkillSetListWork * MenuSkillSetList = 0;
+MenuSkillSetListWork *MenuSkillSetList = 0;
 
-MenuSkillCategoryWork * MenuSkillCategory = 0;
+MenuSkillCategoryWork *MenuSkillCategory = 0;
 
-MenuSkillListWork * MenuSkillList = 0;
+MenuSkillListWork *MenuSkillList = 0;

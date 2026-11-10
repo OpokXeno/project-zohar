@@ -33,10 +33,10 @@
  * than this alias, so they witness neighbours of the window, not members.
  */
 typedef struct UmnDataBase {
-    unsigned char _unmodeled_00[0x88];      /* +0x00..+0x87 */
-    unsigned char monster_discovered[4];    /* +0x88: one bit per monster id */
-    unsigned char _unmodeled_8c[0x0c];      /* +0x8c..+0x97 */
-    unsigned char monster_analysed[4];      /* +0x98: one bit per monster id */
+    unsigned char _unmodeled_00[0x88];   /* +0x00..+0x87 */
+    unsigned char monster_discovered[4]; /* +0x88: one bit per monster id */
+    unsigned char _unmodeled_8c[0x0c];   /* +0x8c..+0x97 */
+    unsigned char monster_analysed[4];   /* +0x98: one bit per monster id */
 } UmnDataBase;
 
 /* Top-level screens: MenuWork.menu_state[1] and the argument of ChangeTopLevel
@@ -83,36 +83,35 @@ void MenuBgTaskMain(void);
  * menu_state[3].
  */
 typedef struct MenuWorkState {
-    unsigned char menu_state[4];    /* +0x00 */
-    unsigned char item_selection;   /* +0x04 */
-    signed char sub_selection;      /* +0x05 */
+    unsigned char menu_state[4];  /* +0x00 */
+    unsigned char item_selection; /* +0x04 */
+    signed char sub_selection;    /* +0x05 */
     unsigned char unmodeled_06[0x10 - 0x06];
     union {
-        XglQuadword reset_work[7];  /* +0x10, cleared 16 bytes at a time */
+        XglQuadword reset_work[7]; /* +0x10, cleared 16 bytes at a time */
         struct {
-            signed char characterHelp;  /* +0x10 */
+            signed char characterHelp; /* +0x10 */
             unsigned char unmodeled_11[0x20 - 0x11];
-            unsigned char resetFlags;   /* +0x20 */
-            unsigned char nextState;    /* +0x21 */
+            unsigned char resetFlags; /* +0x20 */
+            unsigned char nextState;  /* +0x21 */
             unsigned char unmodeled_22[0x2a - 0x22];
-            unsigned char inputDelay;   /* +0x2a */
+            unsigned char inputDelay; /* +0x2a */
             unsigned char unmodeled_2b[0x30 - 0x2b];
-            signed char listCursor;     /* +0x30 */
-            signed char mode;           /* +0x31 */
-            signed char rowCursor;      /* +0x32 */
-            signed char selectCursor;   /* +0x33 */
+            signed char listCursor;   /* +0x30 */
+            signed char mode;         /* +0x31 */
+            signed char rowCursor;    /* +0x32 */
+            signed char selectCursor; /* +0x33 */
             unsigned char unmodeled_34[0x0C];
-            signed char characterNo;    /* +0x40 */
-            signed char rosterCount;    /* +0x41 */
-            signed char rosterCursor;   /* +0x42 */
-            signed char tecBit;         /* +0x43 */
-            signed char point;          /* +0x44 */
+            signed char characterNo;  /* +0x40 */
+            signed char rosterCount;  /* +0x41 */
+            signed char rosterCursor; /* +0x42 */
+            signed char tecBit;       /* +0x43 */
+            signed char point;        /* +0x44 */
             unsigned char unmodeled_45[0x50 - 0x45];
-            int selectedTechnique;      /* +0x50 */
+            int selectedTechnique; /* +0x50 */
             unsigned char unmodeled_54[0x80 - 0x54];
         };
     };
 } MenuWorkState;
-
 
 #endif /* INCLUDE_MAIN_WINDOW_TEX_LOAD_H */

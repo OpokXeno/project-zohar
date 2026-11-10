@@ -8,7 +8,8 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 
-/* Partial view of GsDispEnv; the full type changes this object (xgl_render.c's own GsDispEnv definition keeps its GS register types .c-local). */
+/* Partial view of GsDispEnv; the full type changes this object (xgl_render.c's own GsDispEnv definition keeps its GS
+ * register types .c-local). */
 typedef struct GsDispEnvDisplayView {
     u64 flags;
     unsigned char unmodeled_08[0x10];
@@ -41,8 +42,8 @@ extern GsDispEnvDisplayView DispEnv;
 extern const char displaySettingImagePath[];
 extern const char displayHalfwordFormat[];
 
-extern void sceGsSetDefDispEnv(GsDispEnvDisplayView *environment,
-    int psm, int width, int height, int x_offset, int y_offset);
+extern void sceGsSetDefDispEnv(GsDispEnvDisplayView *environment, int psm, int width, int height, int x_offset,
+                               int y_offset);
 
 void tyaDisplaySetting(u8 *framebuffer_or_mode);
 

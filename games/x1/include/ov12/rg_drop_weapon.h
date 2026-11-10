@@ -13,10 +13,10 @@
  * (transparency from 1.0 toward 0) until the actor disappears.
  */
 typedef struct RgDropWeapon {
-    RgChar rgChar;                     /* 0x00 */
-    int hidden;                        /* 0x1C: set once the actor is gone; the character frees itself next tick */
-    XrgActor *actor;                   /* 0x20 */
-    float transparency;                /* 0x24: fade factor passed to XrgActorSetTransparent */
+    RgChar rgChar;      /* 0x00 */
+    int hidden;         /* 0x1C: set once the actor is gone; the character frees itself next tick */
+    XrgActor *actor;    /* 0x20 */
+    float transparency; /* 0x24: fade factor passed to XrgActorSetTransparent */
     unsigned char unmodeled_28[0x30 - 0x28];
 } RgDropWeapon;
 

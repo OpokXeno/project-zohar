@@ -99,15 +99,13 @@ JavaClass *classJava_xeno_Camera;
 
 JavaClass *classJava_xeno_Movie;
 
-void JNI_initSystem(xheap_block *heap, int size)
-{
+void JNI_initSystem(xheap_block *heap, int size) {
     initClassDB();
     xheap_init(0, heap, size);
 }
 
 /* Loads every native Java class into its classJava_* handle. */
-void JNI_loadNativeClass(void)
-{
+void JNI_loadNativeClass(void) {
     loadStaticClass(&classJava_xeno_vm_System, xenoVmSystemClassName);
     loadStaticClass(&classJava_xeno_util_Format, xenoUtilFormatClassName);
     loadStaticClass(&classJava_xeno_util_Menu, xenoUtilMenuClassName);
@@ -132,25 +130,21 @@ void JNI_loadNativeClass(void)
     loadStaticClass(&classJava_xeno_Movie, xenoMovieClassName);
 }
 
-void JNI_pushFrame(void)
-{
+void JNI_pushFrame(void) {
     xheap_push();
 }
 
-void JNI_popFrame(void)
-{
+void JNI_popFrame(void) {
     xheap_pop();
     xheap_current_clear();
 }
 
 /* Returns non-zero when object is an instance of target_class. */
-int JNI_isInstanceOf(SceneObject object, JavaClass *target_class)
-{
+int JNI_isInstanceOf(SceneObject object, JavaClass *target_class) {
     int result = 0;
 
     if (object != 0) {
-        result = instanceOf(((ObjectHeader *)object)->classPointer->clazz,
-                            target_class);
+        result = instanceOf(((ObjectHeader *)object)->classPointer->clazz, target_class);
     }
     return result;
 }
@@ -160,8 +154,7 @@ int JNI_isInstanceOf(SceneObject object, JavaClass *target_class)
  * VM_CLASS_DB_READ reads the slot; a negative class_id claims the first
  * empty slot and returns 0 when none is free. Returns the slot value.
  */
-int JNI_loadClassDB(int class_id, int value)
-{
+int JNI_loadClassDB(int class_id, int value) {
     int slot;
 
     if (class_id < 0) {
@@ -189,9 +182,7 @@ int JNI_loadClassDB(int class_id, int value)
  * Runs method on the thread unless the thread is still busy. A stale call
  * is reset first, and a call already in progress is waited for.
  */
-void JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments,
-                    int *output)
-{
+void JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output) {
     JThread *thread = vm;
     u32 flags = thread->flags;
 
@@ -212,8 +203,7 @@ void JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments,
     virtualMachine(vm, method, arguments, output);
 }
 
-void JNI_catchException(void)
-{
+void JNI_catchException(void) {
     if (jthreadResetFunc != 0) {
         jthreadResetFunc();
         jthreadResetFunc = 0;
@@ -221,8 +211,7 @@ void JNI_catchException(void)
 }
 
 /* Allocates a thread with its frame array and VM stack, and appends it to the thread list. */
-JThread *JNI_createThread(int kind, int stack_words, int frame_words)
-{
+JThread *JNI_createThread(int kind, int stack_words, int frame_words) {
     JThread *thread;
     VMFrame *frames;
     VMFrame *stack_end;
@@ -252,12 +241,9 @@ JThread *JNI_createThread(int kind, int stack_words, int frame_words)
     return thread;
 }
 
-void JNI_threadException(void)
-{
-}
+void JNI_threadException(void) {}
 
-void JNI_initThread(SceneVm *vm)
-{
+void JNI_initThread(SceneVm *vm) {
     JThread *thread = vm;
 
     thread->resume_frames = 0;
@@ -270,8 +256,7 @@ void JNI_initThread(SceneVm *vm)
  * Advances the buffer past a class file constant pool. A non-zero bound
  * caps the number of entries read. Returns the tag of the last entry.
  */
-static int skipConstantPool(DataBuffer *buffer, int bound)
-{
+static int skipConstantPool(DataBuffer *buffer, int bound) {
     unsigned int pool_count;
     unsigned short index;
     int tag;
@@ -285,13 +270,9 @@ static int skipConstantPool(DataBuffer *buffer, int bound)
     while (index < pool_count) {
         tag = DataBuffer_getUByteAt(buffer);
         switch (tag) {
-        case JVM_CONSTANT_UTF8:
-            DataBuffer_seek(buffer, DataBuffer_getUShortAt(buffer));
-            break;
+        case JVM_CONSTANT_UTF8: DataBuffer_seek(buffer, DataBuffer_getUShortAt(buffer)); break;
         case JVM_CONSTANT_CLASS:
-        case JVM_CONSTANT_STRING:
-            DataBuffer_getUShortAt(buffer);
-            break;
+        case JVM_CONSTANT_STRING: DataBuffer_getUShortAt(buffer); break;
         case JVM_CONSTANT_FIELDREF:
         case JVM_CONSTANT_METHODREF:
         case JVM_CONSTANT_INTERFACE_METHODREF:
@@ -300,9 +281,7 @@ static int skipConstantPool(DataBuffer *buffer, int bound)
             DataBuffer_getUShortAt(buffer);
             break;
         case JVM_CONSTANT_INTEGER:
-        case JVM_CONSTANT_FLOAT:
-            DataBuffer_getUIntAt(buffer);
-            break;
+        case JVM_CONSTANT_FLOAT: DataBuffer_getUIntAt(buffer); break;
         case JVM_CONSTANT_LONG:
         case JVM_CONSTANT_DOUBLE:
             DataBuffer_getUIntAt(buffer);
@@ -320,8 +299,7 @@ static int skipConstantPool(DataBuffer *buffer, int bound)
  * target 1 returns it only when it equals name; target 2 returns it only
  * when the superclass name equals name. Returns 0 otherwise.
  */
-static const char *checkClass(void *buffer, const char *name, int target)
-{
+static const char *checkClass(void *buffer, const char *name, int target) {
     DataBuffer *data = buffer;
     int class_start;
     unsigned int index;
@@ -388,8 +366,7 @@ static const char *checkClass(void *buffer, const char *name, int target)
 }
 
 /* Returns the position after the first delimiter in name, or 0 if there is none. */
-static const char *getStrIndex(const char *name, int delimiter)
-{
+static const char *getStrIndex(const char *name, int delimiter) {
     char value;
 
     while ((value = *name++) != '\0') {
@@ -404,8 +381,7 @@ static const char *getStrIndex(const char *name, int delimiter)
  * list names that checkClass accepts for target. *skip_count receives the
  * number of names passed over before the match.
  */
-const char *JNI_searchClasses(int class_id, const char *names, int target, int *skip_count)
-{
+const char *JNI_searchClasses(int class_id, const char *names, int target, int *skip_count) {
     PdbClassGroup *group;
     PdbClassEntry *entry;
     void *groups;
@@ -459,8 +435,7 @@ const char *JNI_searchClasses(int class_id, const char *names, int target, int *
 }
 
 /* Loads every class found in the entries of class_id as a static class. */
-void JNI_loadClassLibrary(int class_id)
-{
+void JNI_loadClassLibrary(int class_id) {
     DataBuffer buffer;
     void *groups;
     int group_count;
@@ -492,12 +467,12 @@ void JNI_loadClassLibrary(int class_id)
     }
 }
 
-int JNI_getRegister(int register_index)
-{
+int JNI_getRegister(int register_index) {
     return VMRegister[register_index & VM_REGISTER_MASK];
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char SdvOpcodeNameInstanceofFast[16] = "instanceof_fast";
 
 const char SdvOpcodeNameCheckcastFast[16] = "checkcast_fast";

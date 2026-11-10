@@ -19,11 +19,8 @@ const char textInfoUnknownKeyWordFormat[24] = "unknown key word '%s'";
 const char textInfoEndMarkerString[8] = ".";
 const char textInfoUnknownParameterTypeFormat[40] = "unknown parameter type %d";
 
-
 /* Returns the entry named pszName, or 0 when no entry before the end marker matches. */
-struct RgTextInfoEntry *_FindEntry(struct RgTextInfoEntry *pParaList,
-                                   const char *pszName)
-{
+struct RgTextInfoEntry *_FindEntry(struct RgTextInfoEntry *pParaList, const char *pszName) {
     struct RgTextInfoEntry *pEntry;
 
     if (pParaList == 0) {
@@ -41,9 +38,7 @@ struct RgTextInfoEntry *_FindEntry(struct RgTextInfoEntry *pParaList,
 }
 
 /* Reads keyword and value pairs until the end of the text, storing each value through its entry. */
-void RgTextInfoRead(struct RgReadText *pReadText,
-                    struct RgTextInfoEntry *pParaList, char *pData)
-{
+void RgTextInfoRead(struct RgReadText *pReadText, struct RgTextInfoEntry *pParaList, char *pData) {
     char pszName[RG_TEXT_INFO_TOKEN_MAX];
     char pszString[RG_TEXT_INFO_TOKEN_MAX];
     struct RgTextInfoEntry *pEntry;
@@ -78,54 +73,51 @@ void RgTextInfoRead(struct RgReadText *pReadText,
         case RG_TEXT_INFO_INT_OFFSET:
             integer = RgReadTextGetInt(pReadText);
             /* Each descriptor supplies an offset into its caller's data layout. */
-            *(int *)(pData + (unsigned int) pEntry->destination) = integer;
+            *(int *)(pData + (unsigned int)pEntry->destination) = integer;
             break;
         case RG_TEXT_INFO_INT_ADDRESS:
             integer = RgReadTextGetInt(pReadText);
-            *(int *) pEntry->destination = integer;
+            *(int *)pEntry->destination = integer;
             break;
         case RG_TEXT_INFO_FLOAT_OFFSET:
             real = RgReadTextGetFloat(pReadText);
-            *(float *)(pData + (unsigned int) pEntry->destination) = real;
+            *(float *)(pData + (unsigned int)pEntry->destination) = real;
             break;
         case RG_TEXT_INFO_FLOAT_ADDRESS:
             real = RgReadTextGetFloat(pReadText);
-            *(float *) pEntry->destination = real;
+            *(float *)pEntry->destination = real;
             break;
         case RG_TEXT_INFO_STRING_OFFSET:
-            RgReadTextGetString(pReadText,
-                                pData + (unsigned int) pEntry->destination);
+            RgReadTextGetString(pReadText, pData + (unsigned int)pEntry->destination);
             break;
-        case RG_TEXT_INFO_STRING_ADDRESS:
-            RgReadTextGetString(pReadText, (char *) pEntry->destination);
-            break;
+        case RG_TEXT_INFO_STRING_ADDRESS: RgReadTextGetString(pReadText, (char *)pEntry->destination); break;
         case RG_TEXT_INFO_BOOL_OFFSET:
             integer = RgReadTextGetBool(pReadText);
-            *(int *)(pData + (unsigned int) pEntry->destination) = integer;
+            *(int *)(pData + (unsigned int)pEntry->destination) = integer;
             break;
         case RG_TEXT_INFO_BOOL_ADDRESS:
             integer = RgReadTextGetBool(pReadText);
-            *(int *) pEntry->destination = integer;
+            *(int *)pEntry->destination = integer;
             break;
         case RG_TEXT_INFO_FLOAT_ARRAY_OFFSET:
-            if ((unsigned int) pEntry->auxiliary != 0) {
+            if ((unsigned int)pEntry->auxiliary != 0) {
                 value_index = 0;
                 do {
                     real = RgReadTextGetFloat(pReadText);
-                    offset_elements = (float *)(pData + (unsigned int) pEntry->destination);
-                    offset_count = (unsigned int) pEntry->auxiliary;
+                    offset_elements = (float *)(pData + (unsigned int)pEntry->destination);
+                    offset_count = (unsigned int)pEntry->auxiliary;
                     offset_elements[value_index] = real;
                     value_index++;
                 } while (value_index < offset_count);
             }
             break;
         case RG_TEXT_INFO_FLOAT_ARRAY_ADDRESS:
-            if ((unsigned int) pEntry->auxiliary != 0) {
+            if ((unsigned int)pEntry->auxiliary != 0) {
                 value_index = 0;
                 do {
                     real = RgReadTextGetFloat(pReadText);
-                    address_elements = (float *) pEntry->destination;
-                    address_count = (unsigned int) pEntry->auxiliary;
+                    address_elements = (float *)pEntry->destination;
+                    address_count = (unsigned int)pEntry->auxiliary;
                     address_elements[value_index] = real;
                     value_index++;
                 } while (value_index < address_count);
@@ -137,9 +129,8 @@ void RgTextInfoRead(struct RgReadText *pReadText,
             RgReadTextGetString(pReadText, pszString);
             while (strcmp(pszString, textInfoEndMarkerString) != 0) {
                 if (pEntry->auxiliary != 0) {
-                    ((RgTextInfoParse) pEntry->auxiliary)(
-                        pData + (unsigned int) pEntry->destination, pszString,
-                        value_index);
+                    ((RgTextInfoParse)pEntry->auxiliary)(pData + (unsigned int)pEntry->destination, pszString,
+                                                         value_index);
                 }
                 if (RgReadTextIsEOF(pReadText) != 0) {
                     break;
@@ -153,8 +144,7 @@ void RgTextInfoRead(struct RgReadText *pReadText,
             RgReadTextGetString(pReadText, pszString);
             while (strcmp(pszString, textInfoEndMarkerString) != 0) {
                 if (pEntry->auxiliary != 0) {
-                    ((RgTextInfoParse) pEntry->auxiliary)(pEntry->destination,
-                                            pszString, value_index);
+                    ((RgTextInfoParse)pEntry->auxiliary)(pEntry->destination, pszString, value_index);
                 }
                 if (RgReadTextIsEOF(pReadText) != 0) {
                     break;
@@ -163,9 +153,7 @@ void RgTextInfoRead(struct RgReadText *pReadText,
                 value_index++;
             }
             break;
-        default:
-            RgError(textInfoUnknownParameterTypeFormat, textInfoSourcePath, 119, type);
-            break;
+        default: RgError(textInfoUnknownParameterTypeFormat, textInfoSourcePath, 119, type); break;
         }
     }
 }

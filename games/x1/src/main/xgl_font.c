@@ -58,19 +58,18 @@ typedef enum FontOpcode {
 
 /* FONT_OP_EFFECT_MODE: how a glyph is drawn (cursor->effect). */
 #define FONT_EFFECT_PLAIN 1
-#define FONT_EFFECT_SHADOW 2 /* one copy at the effect offset in the effect colour */
+#define FONT_EFFECT_SHADOW 2  /* one copy at the effect offset in the effect colour */
 #define FONT_EFFECT_OUTLINE 3 /* copies around the glyph up to the effect offset */
-#define FONT_EFFECT_BOLD 4 /* copies one pixel to the right and below */
+#define FONT_EFFECT_BOLD 4    /* copies one pixel to the right and below */
 
 /* FONT_OP_STYLE argument bits, and the cursor flags they set. */
 #define FONT_STYLE_PROPORTIONAL 1
 #define FONT_STYLE_WIDE_ASCII 2
 #define FONT_CURSOR_COMPACT 1 /* narrow 8-pixel kana and symbols */
 #define FONT_CURSOR_PROPORTIONAL 2
-#define FONT_CURSOR_WIDE_ASCII 4 /* ASCII drawn through the EUC glyphs */
+#define FONT_CURSOR_WIDE_ASCII 4  /* ASCII drawn through the EUC glyphs */
 #define FONT_CURSOR_RELOADED 0x40 /* set by xglFontReloadTexture */
-#define FONT_CURSOR_STYLE_CLEAR \
-    (~(FONT_CURSOR_COMPACT | FONT_CURSOR_PROPORTIONAL | FONT_CURSOR_WIDE_ASCII) & 0xff)
+#define FONT_CURSOR_STYLE_CLEAR (~(FONT_CURSOR_COMPACT | FONT_CURSOR_PROPORTIONAL | FONT_CURSOR_WIDE_ASCII) & 0xff)
 
 /* FS.state.flags. */
 #define FONT_STATE_ENABLED 1
@@ -113,12 +112,15 @@ typedef enum FontOpcode {
 #define FONT_ALPHA_SOURCE_BLEND 0x44
 /* Sprite GIF tags: PRE with a textured, alpha-blended, UV-addressed sprite; the strip form is
  * used for the horizontally sheared glyph. */
-#define FONT_SPRITE_TAG_HIGH ((6 << GIF_TAG_NREG_SHIFT) | \
-    ((GS_PRIM_SPRITE | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST) << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE)
-#define FONT_SPRITE_TAG_REGS (GIF_REG_TEX0_1 | (GIF_REG_RGBAQ << 4) | (GIF_REG_UV << 8) | \
-    (GIF_REG_XYZ2 << 12) | (GIF_REG_UV << 16) | (GIF_REG_XYZ2 << 20))
-#define FONT_STRIP_TAG_HIGH ((10 << GIF_TAG_NREG_SHIFT) | \
-    ((GS_PRIM_TRISTRIP | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST) << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE)
+#define FONT_SPRITE_TAG_HIGH                                                                                           \
+    ((6 << GIF_TAG_NREG_SHIFT) | ((GS_PRIM_SPRITE | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST) << GIF_TAG_PRIM_SHIFT) |  \
+     GIF_TAG_PRE)
+#define FONT_SPRITE_TAG_REGS                                                                                           \
+    (GIF_REG_TEX0_1 | (GIF_REG_RGBAQ << 4) | (GIF_REG_UV << 8) | (GIF_REG_XYZ2 << 12) | (GIF_REG_UV << 16) |           \
+     (GIF_REG_XYZ2 << 20))
+#define FONT_STRIP_TAG_HIGH                                                                                            \
+    ((10 << GIF_TAG_NREG_SHIFT) |                                                                                      \
+     ((GS_PRIM_TRISTRIP | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST) << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE)
 #define FONT_STRIP_TAG_REGS_LOW (FONT_SPRITE_TAG_REGS | (GIF_REG_UV << 24) | (GIF_REG_XYZ2 << 28))
 #define FONT_STRIP_TAG_REGS_HIGH (GIF_REG_UV | (GIF_REG_XYZ2 << 4))
 /* Qword counts sent for one sprite and one sheared glyph. */
@@ -148,9 +150,8 @@ typedef enum FontOpcode {
 #define EUC_PROLONGED_SOUND 0xa1bc
 #define EUC_MINUS 0xa1dd
 
-#define FONT_ARGUMENT_START(list, last) \
-    ((list) = (unsigned long long *)((char *)__builtin_next_arg(last) - \
-              (8 - __builtin_args_info(2)) * 8))
+#define FONT_ARGUMENT_START(list, last)                                                                                \
+    ((list) = (unsigned long long *)((char *)__builtin_next_arg(last) - (8 - __builtin_args_info(2)) * 8))
 
 struct FontImage {
     unsigned char kanji_texture_0[0x3c020];
@@ -368,7 +369,7 @@ struct FontQueueRecord {
 
 extern unsigned char spCodeParameterSizeTable[];
 extern unsigned int LoopCount;
-static signed char tbl_7[] ;
+static signed char tbl_7[];
 
 static void set_xyz(int x, int y, int color);
 static void xglFontPrintSub(void *args);
@@ -433,41 +434,93 @@ static unsigned int zbuf_14[24];
 
 static unsigned int test_15[8];
 
-static struct FontModePacket ModeEnv[2] = { { .vif_commands = { 0U, 0U, 0U, 1358954503U }, .gif_tag = { 1152921504606879750ULL, 14ULL }, .frame = { .value = 0ULL, .register_address = 76ULL }, .state_registers = { { .value = 0ULL, .register_address = 24ULL }, { .value = 62768919827382272ULL, .register_address = 64ULL }, { .value = 4294967296ULL, .register_address = 78ULL }, { .value = 196608ULL, .register_address = 71ULL }, { .value = 0ULL, .register_address = 34ULL } } }, { .vif_commands = { 0U, 0U, 0U, 1358954503U }, .gif_tag = { 1152921504606879750ULL, 14ULL }, .frame = { .value = 0ULL, .register_address = 76ULL }, .state_registers = { { .value = 0ULL, .register_address = 24ULL }, { .value = 62768919827382272ULL, .register_address = 64ULL }, { .value = 4294967296ULL, .register_address = 78ULL }, { .value = 196608ULL, .register_address = 71ULL }, { .value = 0ULL, .register_address = 34ULL } } } };
+static struct FontModePacket ModeEnv[2] = {
+    {.vif_commands = {0U, 0U, 0U, 1358954503U},
+     .gif_tag = {1152921504606879750ULL, 14ULL},
+     .frame = {.value = 0ULL, .register_address = 76ULL},
+     .state_registers = {{.value = 0ULL, .register_address = 24ULL},
+                         {.value = 62768919827382272ULL, .register_address = 64ULL},
+                         {.value = 4294967296ULL, .register_address = 78ULL},
+                         {.value = 196608ULL, .register_address = 71ULL},
+                         {.value = 0ULL, .register_address = 34ULL}}},
+    {.vif_commands = {0U, 0U, 0U, 1358954503U},
+     .gif_tag = {1152921504606879750ULL, 14ULL},
+     .frame = {.value = 0ULL, .register_address = 76ULL},
+     .state_registers = {{.value = 0ULL, .register_address = 24ULL},
+                         {.value = 62768919827382272ULL, .register_address = 64ULL},
+                         {.value = 4294967296ULL, .register_address = 78ULL},
+                         {.value = 196608ULL, .register_address = 71ULL},
+                         {.value = 0ULL, .register_address = 34ULL}}}};
 
-static unsigned short ascii2euc[96] = { 41377, 53685, 53698, 53733, 53929, 53734, 53928, 53696, 53707, 53708, 53684, 53758, 53690, 53757, 53689, 53716, 41904, 41905, 41906, 41907, 41908, 41909, 41910, 41911, 41912, 41913, 53692, 53691, 53703, 53756, 53704, 53687, 53677, 41921, 41922, 41923, 41924, 41925, 41926, 41927, 41928, 41929, 41930, 41931, 41932, 41933, 41934, 41935, 41936, 41937, 41938, 41939, 41940, 41941, 41942, 41943, 41944, 41945, 41946, 53709, 53669, 53710, 53720, 53715, 53722, 41953, 41954, 41955, 41956, 41957, 41958, 41959, 41960, 41961, 41962, 41963, 41964, 41965, 41966, 41967, 41968, 41969, 41970, 41971, 41972, 41973, 41974, 41975, 41976, 41977, 41978, 53711, 53713, 53712, 53736, 41377 };
+static unsigned short ascii2euc[96] = {
+    41377, 53685, 53698, 53733, 53929, 53734, 53928, 53696, 53707, 53708, 53684, 53758, 53690, 53757, 53689, 53716,
+    41904, 41905, 41906, 41907, 41908, 41909, 41910, 41911, 41912, 41913, 53692, 53691, 53703, 53756, 53704, 53687,
+    53677, 41921, 41922, 41923, 41924, 41925, 41926, 41927, 41928, 41929, 41930, 41931, 41932, 41933, 41934, 41935,
+    41936, 41937, 41938, 41939, 41940, 41941, 41942, 41943, 41944, 41945, 41946, 53709, 53669, 53710, 53720, 53715,
+    53722, 41953, 41954, 41955, 41956, 41957, 41958, 41959, 41960, 41961, 41962, 41963, 41964, 41965, 41966, 41967,
+    41968, 41969, 41970, 41971, 41972, 41973, 41974, 41975, 41976, 41977, 41978, 53711, 53713, 53712, 53736, 41377};
 
-static struct FontWindowTransferPacket WinTexEnv_10 = { .vif_commands = { 0U, 0U, 285212672U, 1358954501U }, .gif_tag = { 1152921504606846980ULL, 14ULL }, .bitbltbuf = { .value = 0ULL, .register_address = 80ULL }, .trxpos = { .value = 0ULL, .register_address = 81ULL }, .trxreg = { .value = 0ULL, .register_address = 82ULL }, .trxdir = { .value = 0ULL, .register_address = 83ULL } };
+static struct FontWindowTransferPacket WinTexEnv_10 = {.vif_commands = {0U, 0U, 285212672U, 1358954501U},
+                                                       .gif_tag = {1152921504606846980ULL, 14ULL},
+                                                       .bitbltbuf = {.value = 0ULL, .register_address = 80ULL},
+                                                       .trxpos = {.value = 0ULL, .register_address = 81ULL},
+                                                       .trxreg = {.value = 0ULL, .register_address = 82ULL},
+                                                       .trxdir = {.value = 0ULL, .register_address = 83ULL}};
 
-static unsigned int normal_2[16] = { 32771U, 268435456U, 14U, 0U, 0U, 0U, 20U, 0U, 458752U, 0U, 71U, 0U, 0U, 0U, 66U, 0U };
+static unsigned int normal_2[16] = {32771U,  268435456U, 14U, 0U, 0U, 0U, 20U, 0U,
+                                    458752U, 0U,         71U, 0U, 0U, 0U, 66U, 0U};
 
-static unsigned int back0_3[8] = { 32769U, 268435456U, 14U, 0U, 458765U, 0U, 71U, 0U };
+static unsigned int back0_3[8] = {32769U, 268435456U, 14U, 0U, 458765U, 0U, 71U, 0U};
 
-static unsigned int back1_4[8] = { 32769U, 268435456U, 14U, 0U, 458752U, 0U, 71U, 0U };
+static unsigned int back1_4[8] = {32769U, 268435456U, 14U, 0U, 458752U, 0U, 71U, 0U};
 
-static unsigned int nearest_5[8] = { 32769U, 268435456U, 14U, 0U, 0U, 0U, 20U, 0U };
+static unsigned int nearest_5[8] = {32769U, 268435456U, 14U, 0U, 0U, 0U, 20U, 0U};
 
-static unsigned int biliner_6[8] = { 32769U, 268435456U, 14U, 0U, 96U, 0U, 20U, 0U };
+static unsigned int biliner_6[8] = {32769U, 268435456U, 14U, 0U, 96U, 0U, 20U, 0U};
 
-static unsigned int KanjiTex0Env_8[28] = { 0U, 0U, 285212672U, 1358954502U, 5U, 268435456U, 14U, 0U, 0U, 0U, 63U, 0U, 0U, 342048U, 80U, 0U, 0U, 0U, 81U, 0U, 320U, 192U, 82U, 0U, 0U, 0U, 83U, 0U };
+static unsigned int KanjiTex0Env_8[28] = {0U,   0U,   285212672U, 1358954502U, 5U,  268435456U, 14U, 0U, 0U,  0U,
+                                          63U,  0U,   0U,         342048U,     80U, 0U,         0U,  0U, 81U, 0U,
+                                          320U, 192U, 82U,        0U,          0U,  0U,         83U, 0U};
 
-static unsigned int KanjiTex1Env_9[28] = { 0U, 0U, 285212672U, 1358954502U, 5U, 268435456U, 14U, 0U, 0U, 0U, 63U, 0U, 0U, 343040U, 80U, 0U, 0U, 0U, 81U, 0U, 320U, 192U, 82U, 0U, 0U, 0U, 83U, 0U };
+static unsigned int KanjiTex1Env_9[28] = {0U,   0U,   285212672U, 1358954502U, 5U,  268435456U, 14U, 0U, 0U,  0U,
+                                          63U,  0U,   0U,         343040U,     80U, 0U,         0U,  0U, 81U, 0U,
+                                          320U, 192U, 82U,        0U,          0U,  0U,         83U, 0U};
 
-static unsigned int TestEnv_11_00490BC0[24] = { 0U, 0U, 0U, 1358954501U, 32772U, 268435456U, 14U, 0U, 0U, 0U, 63U, 0U, 0U, 0U, 66U, 0U, 0U, 0U, 20U, 0U, 5U, 0U, 8U, 0U };
+static unsigned int TestEnv_11_00490BC0[24] = {0U, 0U, 0U,  1358954501U, 32772U, 268435456U, 14U, 0U, 0U, 0U, 63U, 0U,
+                                               0U, 0U, 66U, 0U,          0U,     0U,         20U, 0U, 5U, 0U, 8U,  0U};
 
-static unsigned int TestEnv_12_00490C20[24] = { 0U, 0U, 0U, 1358954501U, 32772U, 268435456U, 14U, 0U, 822083584U, 0U, 78U, 0U, 0U, 0U, 73U, 0U, 0U, 0U, 74U, 0U, 458765U, 0U, 71U, 0U };
+static unsigned int TestEnv_12_00490C20[24] = {0U,         0U, 0U,  1358954501U, 32772U,  268435456U, 14U, 0U,
+                                               822083584U, 0U, 78U, 0U,          0U,      0U,         73U, 0U,
+                                               0U,         0U, 74U, 0U,          458765U, 0U,         71U, 0U};
 
-static unsigned int TestEnv_13[24] = { 0U, 0U, 0U, 1358954501U, 32772U, 268435456U, 14U, 0U, 822083584U, 0U, 78U, 0U, 0U, 0U, 73U, 0U, 0U, 0U, 74U, 0U, 458752U, 0U, 71U, 0U };
+static unsigned int TestEnv_13[24] = {0U, 0U, 0U,  1358954501U, 32772U, 268435456U, 14U, 0U, 822083584U, 0U, 78U, 0U,
+                                      0U, 0U, 73U, 0U,          0U,     0U,         74U, 0U, 458752U,    0U, 71U, 0U};
 
-static unsigned int zbuf_14[24] = { 32773U, 268435456U, 14U, 0U, 28672U, 29184U, 24U, 0U, 33488896U, 29294592U, 64U, 0U, 822083584U, 0U, 78U, 0U, 458752U, 0U, 71U, 0U, 524400U, 0U, 76U, 0U };
+static unsigned int zbuf_14[24] = {32773U,    268435456U, 14U, 0U, 28672U,     29184U, 24U, 0U,
+                                   33488896U, 29294592U,  64U, 0U, 822083584U, 0U,     78U, 0U,
+                                   458752U,   0U,         71U, 0U, 524400U,    0U,     76U, 0U};
 
-static unsigned int test_15[8] = { 32769U, 268435456U, 14U, 0U, 0U, 0U, 63U, 0U };
+static unsigned int test_15[8] = {32769U, 268435456U, 14U, 0U, 0U, 0U, 63U, 0U};
 
-static struct KanjiClutEnvironment KanjiClutEnv = { { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x00, 0x51, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x38, 0x05, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x55, 0x80, 0xaa, 0xaa, 0xaa, 0x80, 0xff, 0xff, 0xff, 0x80, 0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x55, 0x80, 0xaa, 0xaa, 0xaa, 0x80, 0xff, 0xff, 0xff, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x55, 0x80, 0x55, 0x55, 0x55, 0x80, 0x55, 0x55, 0x55, 0x80, 0x55, 0x55, 0x55, 0x80 }, { 0x0000, 0x0000, 0x5555, 0x8055, 0xaaaa, 0x80aa, 0xffff, 0x80ff, 0x0000, 0x0000, 0x5555, 0x8055, 0xaaaa, 0x80aa, 0xffff, 0x80ff, 0xaaaa, 0x80aa, 0xaaaa, 0x80aa, 0xaaaa, 0x80aa, 0xaaaa, 0x80aa, 0xffff, 0x80ff, 0xffff, 0x80ff, 0xffff, 0x80ff, 0xffff, 0x80ff } };
+static struct KanjiClutEnvironment KanjiClutEnv = {
+    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0e, 0x00, 0x00, 0x51, 0x04, 0x00,
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+     0x00, 0x38, 0x05, 0x00, 0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+     0x00, 0x00, 0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+     0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x53, 0x00,
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00,
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x55, 0x80, 0xaa, 0xaa, 0xaa, 0x80, 0xff, 0xff,
+     0xff, 0x80, 0x00, 0x00, 0x00, 0x00, 0x55, 0x55, 0x55, 0x80, 0xaa, 0xaa, 0xaa, 0x80, 0xff, 0xff, 0xff, 0x80,
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55, 0x55,
+     0x55, 0x80, 0x55, 0x55, 0x55, 0x80, 0x55, 0x55, 0x55, 0x80, 0x55, 0x55, 0x55, 0x80},
+    {0x0000, 0x0000, 0x5555, 0x8055, 0xaaaa, 0x80aa, 0xffff, 0x80ff, 0x0000, 0x0000, 0x5555,
+     0x8055, 0xaaaa, 0x80aa, 0xffff, 0x80ff, 0xaaaa, 0x80aa, 0xaaaa, 0x80aa, 0xaaaa, 0x80aa,
+     0xaaaa, 0x80aa, 0xffff, 0x80ff, 0xffff, 0x80ff, 0xffff, 0x80ff, 0xffff, 0x80ff}};
 
-static unsigned char spcode_0[32] = { 0, 1, 1, 1, 1, 1, 3, 0, 255, 0, 0, 0, 3, 1, 5, 3, 5, 6, 2, 2, 0, 255, 0, 7, 1, 1, 0, 1, 0, 0, 0, 0 };
+static unsigned char spcode_0[32] = {0, 1, 1, 1, 1, 1,   3, 0, 255, 0, 0, 0, 3, 1, 5, 3,
+                                     5, 6, 2, 2, 0, 255, 0, 7, 1,   1, 0, 1, 0, 0, 0, 0};
 
-static signed char tbl_7[] = { -16, 10, 37 };
+static signed char tbl_7[] = {-16, 10, 37};
 
 static FontStateStorage FS;
 
@@ -481,8 +534,7 @@ static unsigned char WindowImage[264192];
  * Sets the debug mode when `mode` is not negative, and updates the frame values of the two
  * mode packets to match.
  */
-void xglFontDebugMode(int mode)
-{
+void xglFontDebugMode(int mode) {
     if (mode >= 0) {
         struct FontModePacket *packets = ModeEnv;
         int value0;
@@ -502,8 +554,7 @@ void xglFontDebugMode(int mode)
  * Returns the texture offset of the EUC-JP kanji `code` in the kanji font textures. When
  * `clut` is not null, stores the CLUT value of the glyph there.
  */
-int xglFontGetKanjiClutUV(int code, int *clut)
-{
+int xglFontGetKanjiClutUV(int code, int *clut) {
     unsigned short index = code;
     unsigned char column = index >> 8;
     unsigned char row = index;
@@ -526,16 +577,14 @@ int xglFontGetKanjiClutUV(int code, int *clut)
     if (clut != 0) {
         *clut = ((row >> 5) << 12) + 0x1004;
     }
-    return ((row & 0x1f) * 0x01800000) +
-        (first_range_or_texture_column * 0x140);
+    return ((row & 0x1f) * 0x01800000) + (first_range_or_texture_column * 0x140);
 }
 
 /*
  * Appends a record to ordering-table bucket `ot`: patches the bucket's pending link to the
  * cursor, then reserves a zeroed two-byte link at the cursor.
  */
-static void set_ot(int ot)
-{
+static void set_ot(int ot) {
     FontState *state = (FontState *)(fontPrintQueueBuffer.bytes - sizeof(FontState));
     FontQueueSlot *slot = &fontPrintQueueBuffer.slots[((ot >> 22) & 0x3c) / 4];
     unsigned char *queue_bytes = (unsigned char *)&fontPrintQueueBuffer;
@@ -554,8 +603,7 @@ static void set_ot(int ot)
  * Starts a record in the bucket for `color` (see set_ot), then queues the position of the
  * next text at (x, y), in full or compact form.
  */
-static void set_xyz(int x, int y, int color)
-{
+static void set_xyz(int x, int y, int color) {
     set_ot(color);
     if ((unsigned int)x >= FONT_COMPACT_X_LIMIT || y < 0 || y >= FONT_COMPACT_Y_LIMIT) {
         struct FontPositionCommand *command = (struct FontPositionCommand *)FS.state.queue_cursor;
@@ -589,8 +637,7 @@ static void set_xyz(int x, int y, int color)
  * Returns the length of control code `code` at `text`. Some codes, such as POSITION,
  * take their length from the flag bytes that follow.
  */
-int xglFontGetSPcodeSize(int code, const unsigned char *text)
-{
+int xglFontGetSPcodeSize(int code, const unsigned char *text) {
     unsigned char size;
 
     code &= 0xff;
@@ -603,8 +650,7 @@ int xglFontGetSPcodeSize(int code, const unsigned char *text)
             unsigned char flags = text[1];
             int bit;
 
-            __builtin_memcpy(parameter_sizes, spCodeParameterSizeTable,
-                             sizeof(parameter_sizes));
+            __builtin_memcpy(parameter_sizes, spCodeParameterSizeTable, sizeof(parameter_sizes));
             size = 1;
             for (bit = 0; bit < 8; bit++) {
                 if (flags & 1) {
@@ -614,9 +660,7 @@ int xglFontGetSPcodeSize(int code, const unsigned char *text)
             }
             break;
         }
-        case FONT_OP_CONFIG:
-            size = text[1] + 1;
-            break;
+        case FONT_OP_CONFIG: size = text[1] + 1; break;
         }
     }
 
@@ -627,8 +671,7 @@ int xglFontGetSPcodeSize(int code, const unsigned char *text)
  * Queues the text described by `args`: list[0] holds the format string and the following
  * entries hold its arguments.
  */
-static void xglFontPrintSub(void *args)
-{
+static void xglFontPrintSub(void *args) {
     unsigned long long *list = (unsigned long long *)args;
     const char *text = (const char *)(int)list[0];
     unsigned char ahead = *text;
@@ -657,53 +700,51 @@ static void xglFontPrintSub(void *args)
                 code = (unsigned char)*text++;
 
                 switch (code) {
-                case '0': case '1': case '2': case '3': case '4':
-                case '5': case '6': case '7': case '8': case '9':
-                    width = width * 10 + (code - '0');
-                    continue;
-                case 'b':
-                    radix = 2;
-                    goto numeric_tail;
-                case 'd':
-                    radix = 10;
-                    goto numeric_tail;
+                case '0':
+                case '1':
+                case '2':
+                case '3':
+                case '4':
+                case '5':
+                case '6':
+                case '7':
+                case '8':
+                case '9': width = width * 10 + (code - '0'); continue;
+                case 'b': radix = 2; goto numeric_tail;
+                case 'd': radix = 10; goto numeric_tail;
                 case 'x':
                     radix = 16;
-                numeric_tail:
-                    {
-                        unsigned long long value = (unsigned int)list[0];
-                        struct FontNumericCommand *command = (struct FontNumericCommand *)FS.state.queue_cursor;
+                numeric_tail: {
+                    unsigned long long value = (unsigned int)list[0];
+                    struct FontNumericCommand *command = (struct FontNumericCommand *)FS.state.queue_cursor;
 
-                        list++;
-                        if (width == 0)
-                            width = 1;
-                        command->opcode = FONT_OP_NUMBER;
-                        command->radix = radix;
-                        command->digits_minus_one = (unsigned char)(width - 1);
-                        command->value_high = value >> 24;
-                        command->value_mid_high = value >> 16;
-                        command->value_mid_low = value >> 8;
-                        command->value_low = value;
-                        FS.state.queue_cursor += sizeof(*command);
-                    }
-                    break;
-                case 'f':
-                    {
-                        float value = dptofp(list[0]);
-                        unsigned int bits = *(unsigned int *)&value;
-                        struct FontNumericCommand *command = (struct FontNumericCommand *)FS.state.queue_cursor;
+                    list++;
+                    if (width == 0)
+                        width = 1;
+                    command->opcode = FONT_OP_NUMBER;
+                    command->radix = radix;
+                    command->digits_minus_one = (unsigned char)(width - 1);
+                    command->value_high = value >> 24;
+                    command->value_mid_high = value >> 16;
+                    command->value_mid_low = value >> 8;
+                    command->value_low = value;
+                    FS.state.queue_cursor += sizeof(*command);
+                } break;
+                case 'f': {
+                    float value = dptofp(list[0]);
+                    unsigned int bits = *(unsigned int *)&value;
+                    struct FontNumericCommand *command = (struct FontNumericCommand *)FS.state.queue_cursor;
 
-                        list++;
-                        command->opcode = FONT_OP_NUMBER;
-                        command->radix = FONT_NUMERIC_FLOAT;
-                        command->digits_minus_one = 0xff;
-                        command->value_high = bits >> 24;
-                        command->value_mid_high = bits >> 16;
-                        command->value_mid_low = bits >> 8;
-                        command->value_low = bits;
-                        FS.state.queue_cursor += sizeof(*command);
-                    }
-                    break;
+                    list++;
+                    command->opcode = FONT_OP_NUMBER;
+                    command->radix = FONT_NUMERIC_FLOAT;
+                    command->digits_minus_one = 0xff;
+                    command->value_high = bits >> 24;
+                    command->value_mid_high = bits >> 16;
+                    command->value_mid_low = bits >> 8;
+                    command->value_low = bits;
+                    FS.state.queue_cursor += sizeof(*command);
+                } break;
                 case 's': {
                     const unsigned char *string = (const unsigned char *)(int)list[0];
 
@@ -719,11 +760,8 @@ static void xglFontPrintSub(void *args)
                     code = (unsigned char)list[0];
                     list++;
                     /* fall through */
-                case '%':
-                    *FS.state.queue_cursor++ = code;
-                    break;
-                default:
-                    break;
+                case '%': *FS.state.queue_cursor++ = code; break;
+                default: break;
                 }
                 break;
             }
@@ -740,8 +778,7 @@ static void xglFontPrintSub(void *args)
  * Copies `text` into the print queue, control code parameters included, and ends it with a
  * zero byte.
  */
-static void xglFontPrintDirectCore(const char *text)
-{
+static void xglFontPrintDirectCore(const char *text) {
     while (*text != 0) {
         unsigned char code = *text;
 
@@ -758,30 +795,26 @@ static void xglFontPrintDirectCore(const char *text)
     *FS.state.queue_cursor++ = 0;
 }
 
-void xglFontPrintf(int x, int y, unsigned int color, void *arg)
-{
+void xglFontPrintf(int x, int y, unsigned int color, void *arg) {
     if (FONT_STATE_FLAGS & FONT_STATE_ENABLED & 0xFFFF) {
         set_xyz(x, y, color);
         xglFontPrintSub(arg);
     }
 }
 
-void xglFontPrint(int x, int y, int color, const char *text)
-{
+void xglFontPrint(int x, int y, int color, const char *text) {
     if (FONT_STATE_FLAGS & FONT_STATE_ENABLED & 0xFFFF) {
         set_xyz(x, y, color);
         xglFontPrintDirectCore(text);
     }
 }
 
-void xglFontPrintDirect(const char *text)
-{
+void xglFontPrintDirect(const char *text) {
     xglFontPrintDirectOT(0, text);
 }
 
 /* Prints `text` straight away into ordering-table slot `ot`, when the font is enabled. */
-void xglFontPrintDirectOT(int ot, const char *text)
-{
+void xglFontPrintDirectOT(int ot, const char *text) {
     if (FONT_STATE_FLAGS & FONT_STATE_ENABLED & 0xFFFF) {
         set_ot(ot);
         xglFontPrintDirectCore(text);
@@ -790,8 +823,7 @@ void xglFontPrintDirectOT(int ot, const char *text)
 
 /* Queues a draw callback: the command stores the function address and the
  * argument as big-endian bytes, and xglFontFlushCore calls it back. */
-void xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument)
-{
+void xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument) {
     struct FontState *state = &FS.state;
     struct FontExtCommand *command;
     unsigned int function_address = (unsigned int)function;
@@ -817,28 +849,28 @@ void xglFontPrintExtFunc(int ot, FontExtFunc function, void *argument)
  * Queues a formatted debug print at (x, y), preceded by a reset command. The position is
  * doubled when debug mode is 0.
  */
-void xglFontDebugPrintf(int x, int y, const char *format, ...)
-{
+void xglFontDebugPrintf(int x, int y, const char *format, ...) {
     unsigned long long arguments[32];
     unsigned long long *output;
     unsigned long long *list;
 
-    if ((FONT_STATE_FLAGS & (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT)) == (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT)) {
+    if ((FONT_STATE_FLAGS & (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT)) ==
+        (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT)) {
         arguments[0] = (unsigned int)format;
         {
-        int count;
+            int count;
 
-        FONT_ARGUMENT_START(list, format);
-        output = arguments + 1;
-        count = 30;
-        do {
-            unsigned long long *argument = list++;
-            unsigned long long value = *argument;
+            FONT_ARGUMENT_START(list, format);
+            output = arguments + 1;
+            count = 30;
+            do {
+                unsigned long long *argument = list++;
+                unsigned long long value = *argument;
 
-            count--;
-            *output = value;
-            output++;
-        } while (count >= 0);
+                count--;
+                *output = value;
+                output++;
+            } while (count >= 0);
         }
         if (FS.state.debug_mode == 0) {
             x <<= 1;
@@ -851,12 +883,13 @@ void xglFontDebugPrintf(int x, int y, const char *format, ...)
 }
 
 /* Queues `value` as `digits` hex digits at (x, y), for debug output. */
-void xglFontDebugHex(int x, int y, unsigned int value, int digits)
-{
+void xglFontDebugHex(int x, int y, unsigned int value, int digits) {
     struct FontState *state = &FS.state;
     struct FontHexCommand *command;
 
-    if ((state->flags & (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT)) == (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT) && digits != 0) {
+    if ((state->flags & (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT)) ==
+            (FONT_STATE_ENABLED | FONT_STATE_DEBUG_PRINT) &&
+        digits != 0) {
         if (state->debug_mode == 0) {
             x <<= 1;
             y <<= 1;
@@ -879,8 +912,7 @@ void xglFontDebugHex(int x, int y, unsigned int value, int digits)
  * Empties the print queue: every bucket link is cleared, each slot records its own offset,
  * and the queue cursor starts after the slots.
  */
-static void buffer_reset(void)
-{
+static void buffer_reset(void) {
     FontQueueSlot *slot;
     struct FontState *state;
     int remaining;
@@ -904,8 +936,7 @@ static void buffer_reset(void)
  * 1/16 units, size packs the glyph width (high byte) and height (low byte), and flags'
  * low nibble selects the draw attributes. Bit 4 doubles the drawn size outside debug mode.
  */
-static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags)
-{
+static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags) {
     struct FontDrawCursor *cursor = (struct FontDrawCursor *)SCRATCHPAD_BASE;
     struct FontSpritePacket *sprite = (struct FontSpritePacket *)(SCRATCHPAD_BASE + 0x100);
     int glyph_width = size >> 8;
@@ -954,7 +985,7 @@ static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags)
         sprite->registers_high = 0;
         texture = (attributes & 2) ? 0x2a942bc00ULL : 0x2a942b820ULL;
         sprite->texture = texture | ((!FS.state.debug_mode) ? 0x2000000400000000ULL : 0x2000000000000000ULL) |
-                   (((unsigned long long)((attributes & 1) + 0x3800)) << 37);
+                          (((unsigned long long)((attributes & 1) + 0x3800)) << 37);
         sprite->red = cursor->red;
         sprite->green = cursor->green;
         sprite->blue = cursor->blue;
@@ -1075,13 +1106,11 @@ static void xglFontFlushSub(int texture_u, int texture_v, int size, int flags)
 }
 
 /* Hex digit glyphs are 6x8 texels, 8 texels apart at v 0x2F00 (row 752). */
-static void xglFontFlushSubHex(int digit)
-{
+static void xglFontFlushSubHex(int digit) {
     xglFontFlushSub(digit << 7, FONT_ASCII_V_LOW, (6 << 8) | 8, FONT_DRAW_ASCII);
 }
 
-static void xglFontFlushSubCRLF(void)
-{
+static void xglFontFlushSubCRLF(void) {
     struct FontDrawCursor *cursor = (struct FontDrawCursor *)SCRATCHPAD_BASE;
     int next_y = cursor->y + FS.state.line_height;
     int normal_y;
@@ -1094,15 +1123,15 @@ static void xglFontFlushSubCRLF(void)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static const unsigned char kanaFontCodeTable[96];
 
 /*
  * Draws one queued text record from `text` through `cursor`. Control codes update the
  * cursor or the draw state, and glyph bytes emit glyph sprites into the packet.
  */
-static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
-{
+static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text) {
     struct FontRealDigits real_digits;
     signed char integer_digits[32];
     unsigned char kana[96];
@@ -1111,7 +1140,9 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
         unsigned char opcode = *text;
         /* One case per control code. Glyph bytes take the default case. */
         switch (opcode) {
-        case FONT_OP_POS_X_0: case FONT_OP_POS_X_1: case FONT_OP_POS_X_2: {
+        case FONT_OP_POS_X_0:
+        case FONT_OP_POS_X_1:
+        case FONT_OP_POS_X_2: {
             unsigned int position_high = text[0];
             unsigned int position_low = text[1];
             int position;
@@ -1121,7 +1152,8 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             cursor->origin_x = position;
             break;
         }
-        case FONT_OP_POS_Y_0: case FONT_OP_POS_Y_1: {
+        case FONT_OP_POS_Y_0:
+        case FONT_OP_POS_Y_1: {
             unsigned int position_high = text[0];
             unsigned int position_low = text[1];
             int position;
@@ -1136,15 +1168,14 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             cursor->depth = depth;
             break;
         }
-        case FONT_OP_NOP:
-            text++;
-            break;
+        case FONT_OP_NOP: text++; break;
         case FONT_OP_POSITION: {
             unsigned char flags = text[1];
             text += 2;
             if (flags & 1) {
                 cursor->x = text[1] + (text[0] << 8);
-                if (!(flags & 0x80)) cursor->origin_x = cursor->x;
+                if (!(flags & 0x80))
+                    cursor->origin_x = cursor->x;
                 text += 2;
             }
             if (flags & 2) {
@@ -1157,7 +1188,8 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             }
             if (flags & 8) {
                 cursor->x += text[1] + (text[0] << 8);
-                if (!(flags & 0x80)) cursor->origin_x = cursor->x;
+                if (!(flags & 0x80))
+                    cursor->origin_x = cursor->x;
                 text += 2;
             }
             if (flags & 16) {
@@ -1182,13 +1214,16 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             cursor->alpha = GS_ALPHA_OPAQUE;
             cursor->scale_y = FONT_SCALE_ONE;
             cursor->flags &= FONT_CURSOR_STYLE_CLEAR;
-            if (!FS.state.debug_mode) sceVif1PkAddDirectDataN(cursor->packet, normal_2, 4);
+            if (!FS.state.debug_mode)
+                sceVif1PkAddDirectDataN(cursor->packet, normal_2, 4);
             FS.state.default_width = 4;
             FS.state.character_spacing = 0;
             text++;
             break;
         case FONT_OP_COLOR:
-            cursor->red = text[1]; cursor->green = text[2]; cursor->blue = text[3];
+            cursor->red = text[1];
+            cursor->green = text[2];
+            cursor->blue = text[3];
             text += 4;
             break;
         case FONT_OP_EFFECT_MODE: {
@@ -1197,41 +1232,44 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             case 0:
             case FONT_EFFECT_SHADOW:
             case FONT_EFFECT_OUTLINE:
-            case FONT_EFFECT_BOLD:
-                sceVif1PkAddDirectDataN(cursor->packet, back0_3, 2);
-                break;
+            case FONT_EFFECT_BOLD: sceVif1PkAddDirectDataN(cursor->packet, back0_3, 2); break;
             case FONT_EFFECT_PLAIN:
-            default:
-                sceVif1PkAddDirectDataN(cursor->packet, back1_4, 2);
-                break;
+            default: sceVif1PkAddDirectDataN(cursor->packet, back1_4, 2); break;
             }
             text += 2;
             break;
         }
         case FONT_OP_EFFECT_PARAMS:
-            cursor->effect_x = text[1]; cursor->effect_y = text[2];
-            cursor->effect_red = text[3]; cursor->effect_green = text[4]; cursor->effect_blue = text[5];
+            cursor->effect_x = text[1];
+            cursor->effect_y = text[2];
+            cursor->effect_red = text[3];
+            cursor->effect_green = text[4];
+            cursor->effect_blue = text[5];
             text += 6;
             break;
         case FONT_OP_BLEND: {
             struct FontPrimitiveStatePacket *packet;
-            cursor->primitive_flags = text[1]; cursor->primitive_mode = text[2]; cursor->alpha = text[3];
+            cursor->primitive_flags = text[1];
+            cursor->primitive_mode = text[2];
+            cursor->alpha = text[3];
             packet = sceVif1PkReserve(cursor->packet, 8);
-            packet->tag_low = GIF_TAG_EOP | 1; packet->tag_high = GIF_TAG_HIGH_NREG_1;
-            packet->register_low = GIF_REG_AD; packet->register_high = 0;
+            packet->tag_low = GIF_TAG_EOP | 1;
+            packet->tag_high = GIF_TAG_HIGH_NREG_1;
+            packet->register_low = GIF_REG_AD;
+            packet->register_high = 0;
             packet->primitive_flags = cursor->primitive_flags;
             packet->primitive_mode = cursor->primitive_mode;
-            packet->register_address = SCE_GS_ALPHA_1; packet->register_address_high = 0;
+            packet->register_address = SCE_GS_ALPHA_1;
+            packet->register_address_high = 0;
             text += 4;
             break;
         }
         /* Literal hex value: each digit is drawn as a glyph. */
         case FONT_OP_HEX_DIGITS: {
-            const struct FontLiteralHexCommand *command =
-                (const struct FontLiteralHexCommand *)text;
+            const struct FontLiteralHexCommand *command = (const struct FontLiteralHexCommand *)text;
             unsigned int value = ((unsigned int)command->value_high << 24) +
-                ((unsigned int)command->value_mid_high << 16) +
-                ((unsigned int)command->value_mid_low << 8) + command->value_low;
+                                 ((unsigned int)command->value_mid_high << 16) +
+                                 ((unsigned int)command->value_mid_low << 8) + command->value_low;
             int digit = command->digit_index;
             while (digit >= 0) {
                 xglFontFlushSubHex((value >> (digit * 4)) & 15);
@@ -1242,8 +1280,7 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
         }
         /* Number: a float when the radix is FONT_NUMERIC_FLOAT, otherwise an integer in that radix. */
         case FONT_OP_NUMBER: {
-            const struct FontNumericCommand *command =
-                (const struct FontNumericCommand *)text;
+            const struct FontNumericCommand *command = (const struct FontNumericCommand *)text;
             if (command->radix == FONT_NUMERIC_FLOAT) {
                 unsigned int mid_high = (unsigned int)command->value_mid_high << 16;
                 unsigned int high = (unsigned int)command->value_high << 24;
@@ -1301,11 +1338,14 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
                 int radix = command->radix;
                 int digit = command->digits_minus_one;
                 unsigned int value = ((unsigned int)command->value_high << 24) +
-                    ((unsigned int)command->value_mid_high << 16) +
-                    ((unsigned int)command->value_mid_low << 8) + command->value_low;
+                                     ((unsigned int)command->value_mid_high << 16) +
+                                     ((unsigned int)command->value_mid_low << 8) + command->value_low;
                 if (radix == 10) {
                     suppress_zero = 1;
-                    if ((int)value < 0) { value = -value; suppress_zero = 2; }
+                    if ((int)value < 0) {
+                        value = -value;
+                        suppress_zero = 2;
+                    }
                 }
                 integer_digits[digit + 1] = -1;
                 while (digit >= 0) {
@@ -1315,8 +1355,10 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
                 }
                 for (digit = 0; integer_digits[digit] >= 0; digit++) {
                     if (suppress_zero && !integer_digits[digit] && integer_digits[digit + 1] >= 0) {
-                        if (suppress_zero == 2 && integer_digits[digit + 1] > 0) xglFontFlushSubHex(FONT_HEX_MINUS);
-                        else xglFontFlushSubHex(FONT_HEX_BLANK);
+                        if (suppress_zero == 2 && integer_digits[digit + 1] > 0)
+                            xglFontFlushSubHex(FONT_HEX_MINUS);
+                        else
+                            xglFontFlushSubHex(FONT_HEX_BLANK);
                     } else {
                         xglFontFlushSubHex(integer_digits[digit]);
                         suppress_zero = 0;
@@ -1327,15 +1369,17 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             break;
         }
         case FONT_OP_SCALE:
-            cursor->scale_x = text[1]; cursor->scale_y = text[2];
+            cursor->scale_x = text[1];
+            cursor->scale_y = text[2];
             if (((union FontScalePair *)&cursor->scale_x)->both == (FONT_SCALE_ONE | (FONT_SCALE_ONE << 16)))
                 sceVif1PkAddDirectDataN(cursor->packet, nearest_5, 2);
-            else sceVif1PkAddDirectDataN(cursor->packet, biliner_6, 2);
+            else
+                sceVif1PkAddDirectDataN(cursor->packet, biliner_6, 2);
             text += 3;
             break;
         case FONT_OP_EFFECT_PACKET: {
-            struct FontEffectScratchPacket *packet = (struct FontEffectScratchPacket *)
-                (((unsigned int)&cursor->work.effect_packet + 15) & ~15);
+            struct FontEffectScratchPacket *packet =
+                (struct FontEffectScratchPacket *)(((unsigned int)&cursor->work.effect_packet + 15) & ~15);
             long long horizontal_mode;
             long long horizontal_mask;
             long long vertical_mask;
@@ -1345,10 +1389,12 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             packet->vif_tag = GIF_TAG_NREG_1 | GIF_TAG_EOP | 1ULL;
             packet->vif_count = GIF_REG_AD;
             if (!text[1]) {
-                horizontal_mode = 1; horizontal_mask = horizontal_random = 0;
+                horizontal_mode = 1;
+                horizontal_mask = horizontal_random = 0;
             } else {
                 unsigned long long mask_byte = text[1];
-                horizontal_mode = 3; horizontal_mask = mask_byte ^ 0x3ff;
+                horizontal_mode = 3;
+                horizontal_mask = mask_byte ^ 0x3ff;
                 if (mask_byte & 0x80) {
                     unsigned short random = xglSRand();
                     horizontal_random = text[1] & random;
@@ -1357,9 +1403,11 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
                 }
             }
             if (!text[2]) {
-                vertical_mode = 1; vertical_mask = vertical_random = 0;
+                vertical_mode = 1;
+                vertical_mask = vertical_random = 0;
             } else {
-                vertical_mode = 3; vertical_mask = text[1] ^ 0x3ff;
+                vertical_mode = 3;
+                vertical_mask = text[1] ^ 0x3ff;
                 if (text[2] & 0x80) {
                     unsigned short random = xglSRand();
                     vertical_random = text[1] & random;
@@ -1369,7 +1417,7 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             }
             packet->payload_count = 8;
             packet->effect_state = horizontal_mode | (vertical_mode << 2) | (horizontal_mask << 4) |
-                (horizontal_random << 14) | (vertical_mask << 24) | (vertical_random << 34);
+                                   (horizontal_random << 14) | (vertical_mask << 24) | (vertical_random << 34);
             sceVif1PkAddDirectDataN(cursor->packet, packet, 2);
             text += 3;
             break;
@@ -1379,25 +1427,36 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             int length = text[1];
             text += length + 2;
             switch (payload[0]) {
-            case FONT_CONFIG_LINE_HEIGHT: if (length == 2) FS.state.line_height = payload[1]; break;
-            case FONT_CONFIG_DEFAULT_WIDTH: if (length == 2) FS.state.default_width = payload[1]; break;
-            case FONT_CONFIG_WRAP_WIDTH: if (length == 3) FS.state.character_spacing = (payload[1] << 8) + payload[2]; break;
-            case FONT_CONFIG_PROPORTIONAL_MODE: if (length == 2) FS.state.proportional_mode = payload[1]; break;
-            case FONT_CONFIG_HORIZONTAL_SHIFT: if (length == 2) FS.state.horizontal_shift = payload[1]; break;
+            case FONT_CONFIG_LINE_HEIGHT:
+                if (length == 2)
+                    FS.state.line_height = payload[1];
+                break;
+            case FONT_CONFIG_DEFAULT_WIDTH:
+                if (length == 2)
+                    FS.state.default_width = payload[1];
+                break;
+            case FONT_CONFIG_WRAP_WIDTH:
+                if (length == 3)
+                    FS.state.character_spacing = (payload[1] << 8) + payload[2];
+                break;
+            case FONT_CONFIG_PROPORTIONAL_MODE:
+                if (length == 2)
+                    FS.state.proportional_mode = payload[1];
+                break;
+            case FONT_CONFIG_HORIZONTAL_SHIFT:
+                if (length == 2)
+                    FS.state.horizontal_shift = payload[1];
+                break;
             }
             break;
         }
         case FONT_OP_CALLBACK: {
-            const struct FontExtCommand *command =
-                (const struct FontExtCommand *)text;
-            FontExtFunc callback = (FontExtFunc)
-                (((unsigned int)command->function_high << 16) +
-                 ((unsigned int)command->function_middle << 8) +
-                 command->function_low);
+            const struct FontExtCommand *command = (const struct FontExtCommand *)text;
+            FontExtFunc callback = (FontExtFunc)(((unsigned int)command->function_high << 16) +
+                                                 ((unsigned int)command->function_middle << 8) + command->function_low);
             void *argument = (void *)(((unsigned int)command->argument_high << 24) +
-                ((unsigned int)command->argument_mid_high << 16) +
-                ((unsigned int)command->argument_mid_low << 8) +
-                command->argument_low);
+                                      ((unsigned int)command->argument_mid_high << 16) +
+                                      ((unsigned int)command->argument_mid_low << 8) + command->argument_low);
             text += 8;
             cursor->flags &= ~FONT_CURSOR_RELOADED & 0xff;
             callback(cursor, argument);
@@ -1407,7 +1466,8 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             unsigned char flags = cursor->flags & (~FONT_CURSOR_COMPACT & 0xff);
             unsigned char enable = text[1];
             text += 2;
-            if (enable) flags |= FONT_CURSOR_COMPACT;
+            if (enable)
+                flags |= FONT_CURSOR_COMPACT;
             cursor->flags = flags;
             break;
         }
@@ -1415,30 +1475,41 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
             unsigned char bits = text[1];
             unsigned char flags = cursor->flags & (~(FONT_CURSOR_PROPORTIONAL | FONT_CURSOR_WIDE_ASCII) & 0xff);
             text += 2;
-            if (bits & FONT_STYLE_PROPORTIONAL) flags |= FONT_CURSOR_PROPORTIONAL;
-            if (bits & FONT_STYLE_WIDE_ASCII) flags |= FONT_CURSOR_WIDE_ASCII;
+            if (bits & FONT_STYLE_PROPORTIONAL)
+                flags |= FONT_CURSOR_PROPORTIONAL;
+            if (bits & FONT_STYLE_WIDE_ASCII)
+                flags |= FONT_CURSOR_WIDE_ASCII;
             cursor->flags = flags;
             break;
         }
         case FONT_OP_GLYPH: {
             signed char character = text[1];
-            if (character < 64) xglFontFlushSub((character & 63) << 7, FONT_ASCII_V_LOW, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
-            else xglFontFlushSub((character & 63) << 7, FONT_ASCII_V_HIGH, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
+            if (character < 64)
+                xglFontFlushSub((character & 63) << 7, FONT_ASCII_V_LOW, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
+            else
+                xglFontFlushSub((character & 63) << 7, FONT_ASCII_V_HIGH, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
             text += 2;
             break;
         }
-        case 20: case 22: case 26:
-        case 28: case 29: case 30: case 31:
-            break;
+        case 20:
+        case 22:
+        case 26:
+        case 28:
+        case 29:
+        case 30:
+        case 31: break;
         /* Glyph bytes: a space that would pass the wrap width wraps the line; other bytes draw glyphs. */
         default: {
             signed char sign;
             if ((short)FS.state.character_spacing > 0 && opcode == ' ' &&
-                (short)cursor->x - cursor->origin_x + xglFontGetStringWidth2((const char *)text, 1) > (short)FS.state.character_spacing) {
+                (short)cursor->x - cursor->origin_x + xglFontGetStringWidth2((const char *)text, 1) >
+                    (short)FS.state.character_spacing) {
                 xglFontFlushSubCRLF();
             } else if ((sign = *text) >= 0 && !(cursor->flags & FONT_CURSOR_WIDE_ASCII)) {
-                if (sign < 64) xglFontFlushSub((sign & 63) << 7, FONT_ASCII_V_LOW, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
-                else xglFontFlushSub((sign & 63) << 7, FONT_ASCII_V_HIGH, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
+                if (sign < 64)
+                    xglFontFlushSub((sign & 63) << 7, FONT_ASCII_V_LOW, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
+                else
+                    xglFontFlushSub((sign & 63) << 7, FONT_ASCII_V_HIGH, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
             } else {
                 if ((unsigned char)(*text + 128) < 32) {
                     xglFontFlushSub(0x1f80, FONT_ASCII_V_HIGH, FONT_GLYPH_8X8, FONT_DRAW_ASCII);
@@ -1449,14 +1520,16 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
                     if ((signed char)*text >= 0) {
                         unsigned int euc = xglFontAscii2Euc((signed char)*text, (signed char **)&text);
                         character = euc;
-                        high = (euc >> 8) & 255; low = euc & 255;
+                        high = (euc >> 8) & 255;
+                        low = euc & 255;
                     } else {
                         high = *text++;
                         low = *text;
                         character = ((high << 8) + low) & 0xffff;
                     }
                     if ((cursor->flags & FONT_CURSOR_COMPACT) &&
-                        ((unsigned char)(high + 0x5d) < 3 || character == EUC_MIDDLE_DOT || character == EUC_PROLONGED_SOUND || character == EUC_MINUS)) {
+                        ((unsigned char)(high + 0x5d) < 3 || character == EUC_MIDDLE_DOT ||
+                         character == EUC_PROLONGED_SOUND || character == EUC_MINUS)) {
                         if (character == EUC_MIDDLE_DOT || character == EUC_PROLONGED_SOUND || character == EUC_MINUS) {
                             switch (character) {
                             case EUC_MIDDLE_DOT:
@@ -1470,15 +1543,20 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
                         } else {
                             switch ((int)high) {
                             case EUC_ROW_ALNUM:
-                                if (low < 0xc0) xglFontFlushSub((low & 63) << 7, FONT_ASCII_V_LOW, FONT_GLYPH_8X8, FONT_DRAW_KANJI);
-                                else xglFontFlushSub((low & 63) << 7, FONT_ASCII_V_HIGH, FONT_GLYPH_8X8, FONT_DRAW_KANJI);
+                                if (low < 0xc0)
+                                    xglFontFlushSub((low & 63) << 7, FONT_ASCII_V_LOW, FONT_GLYPH_8X8, FONT_DRAW_KANJI);
+                                else
+                                    xglFontFlushSub((low & 63) << 7, FONT_ASCII_V_HIGH, FONT_GLYPH_8X8,
+                                                    FONT_DRAW_KANJI);
                                 break;
                             case EUC_ROW_HIRAGANA:
                             case EUC_ROW_KATAKANA: {
                                 __builtin_memcpy(kana, kanaFontCodeTable, sizeof(kana));
                                 low = kana[low - 0xa0];
                                 xglFontFlushSub((low & 63) << 7, (0x101 - high) << 7, FONT_GLYPH_8X8, FONT_DRAW_KANJI);
-                                if (low & 64) xglFontFlushSub((low & 128) + 0x1f00, FONT_SYMBOL_V, FONT_GLYPH_8X8, FONT_DRAW_KANJI);
+                                if (low & 64)
+                                    xglFontFlushSub((low & 128) + 0x1f00, FONT_SYMBOL_V, FONT_GLYPH_8X8,
+                                                    FONT_DRAW_KANJI);
                                 break;
                             }
                             }
@@ -1490,16 +1568,22 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
                             int row = proportional >> 5;
                             unsigned int left = bounds & 255;
                             unsigned int right = (bounds >> 8) & 255;
-                            if (row >= 2) row = 1 - row;
+                            if (row >= 2)
+                                row = 1 - row;
                             xglFontFlushSub(((proportional & 31) * 20 + left) * 16, row * 384 + 0x2a00,
-                                (right - left) * 256 + 0x118, 3);
+                                            (right - left) * 256 + 0x118, 3);
                         } else {
                             unsigned int glyph = (low + high * FONT_JIS_ROW_SIZE - EUC_FIRST) & 0xffff;
-                            if (high < 0xa7) glyph = (glyph + 0xc4e2) & 0xffff;
-                            else if (high < 0xad) glyph = (glyph + 0xc4be) & 0xffff;
-                            else if (high < EUC_ROW_KANJI_LEVEL1) glyph = (glyph + 0xc30c) & 0xffff;
-                            else if (high < EUC_ROW_KANJI_LEVEL2) glyph = (glyph + 0xc250) & 0xffff;
-                            else glyph = (glyph + 0xc240) & 0xffff;
+                            if (high < 0xa7)
+                                glyph = (glyph + 0xc4e2) & 0xffff;
+                            else if (high < 0xad)
+                                glyph = (glyph + 0xc4be) & 0xffff;
+                            else if (high < EUC_ROW_KANJI_LEVEL1)
+                                glyph = (glyph + 0xc30c) & 0xffff;
+                            else if (high < EUC_ROW_KANJI_LEVEL2)
+                                glyph = (glyph + 0xc250) & 0xffff;
+                            else
+                                glyph = (glyph + 0xc240) & 0xffff;
                             low = glyph & 31;
                             high = (glyph >> 5) & 255;
                             xglFontFlushSub(low * 320, (high & 31) * 384, 0x1418, high >> 5);
@@ -1514,36 +1598,29 @@ static void xglFontFlushCore(struct FontDrawCursor *cursor, unsigned char *text)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static const unsigned char kanaFontCodeTable[96] = {
-    0x00, 0x07, 0x11, 0x08, 0x12, 0x09, 0x13, 0x0A, 0x14, 0x0B, 0x15, 0x16,
-    0x56, 0x17, 0x57, 0x18, 0x58, 0x19, 0x59, 0x1A, 0x5A, 0x1B, 0x5B, 0x1C,
-    0x5C, 0x1D, 0x5D, 0x1E, 0x5E, 0x1F, 0x5F, 0x20, 0x60, 0x21, 0x61, 0x0F,
-    0x22, 0x62, 0x23, 0x63, 0x24, 0x64, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A,
-    0x6A, 0xEA, 0x2B, 0x6B, 0xEB, 0x2C, 0x6C, 0xEC, 0x2D, 0x6D, 0xED, 0x2E,
-    0x6E, 0xEE, 0x2F, 0x30, 0x31, 0x32, 0x33, 0x0C, 0x34, 0x0D, 0x35, 0x0E,
-    0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x00, 0x3C, 0x00, 0x00, 0x06, 0x3D,
-    0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+    0x00, 0x07, 0x11, 0x08, 0x12, 0x09, 0x13, 0x0A, 0x14, 0x0B, 0x15, 0x16, 0x56, 0x17, 0x57, 0x18,
+    0x58, 0x19, 0x59, 0x1A, 0x5A, 0x1B, 0x5B, 0x1C, 0x5C, 0x1D, 0x5D, 0x1E, 0x5E, 0x1F, 0x5F, 0x20,
+    0x60, 0x21, 0x61, 0x0F, 0x22, 0x62, 0x23, 0x63, 0x24, 0x64, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A,
+    0x6A, 0xEA, 0x2B, 0x6B, 0xEB, 0x2C, 0x6C, 0xEC, 0x2D, 0x6D, 0xED, 0x2E, 0x6E, 0xEE, 0x2F, 0x30,
+    0x31, 0x32, 0x33, 0x0C, 0x34, 0x0D, 0x35, 0x0E, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x00, 0x3C,
+    0x00, 0x00, 0x06, 0x3D, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 /*
  * Maps the EUC-JP code (`row`, `column`) to its index in the proportional width table, or
  * returns -1 when the code is not mapped.
  */
-int xglFontCheckProportional(unsigned char row, int column)
-{
+int xglFontCheckProportional(unsigned char row, int column) {
     column &= 0xff;
 
     if (row == 0xa7) {
         switch (column) {
-        case 0xa3:
-            return 0x41;
-        case 0xa1:
-            return 0x40;
-        case 0xa6:
-            return 0x42;
-        default:
-            break;
+        case 0xa3: return 0x41;
+        case 0xa1: return 0x40;
+        case 0xa6: return 0x42;
+        default: break;
         }
         return -1;
     }
@@ -1575,8 +1652,7 @@ int xglFontCheckProportional(unsigned char row, int column)
  * width when the entry is unset. In proportional mode the result is recomputed from the average
  * of those two bytes.
  */
-unsigned int xglFontGetProportionalSize(int code)
-{
+unsigned int xglFontGetProportionalSize(int code) {
     struct FontState *state = &FS.state;
     struct FontImage *font_image = state->font_image;
     unsigned int width;
@@ -1600,8 +1676,7 @@ unsigned int xglFontGetProportionalSize(int code)
 }
 
 /* Returns the value of hex digit `digit`, or 0 for other characters. */
-static unsigned int hex2val(signed char digit)
-{
+static unsigned int hex2val(signed char digit) {
     unsigned int digit_value;
 
     digit_value = (digit - '0') & 0xff;
@@ -1622,8 +1697,7 @@ static unsigned int hex2val(signed char digit)
  * code of that byte, read from *text, which is advanced past them; a doubled '#' gives
  * ascii2euc[3].
  */
-unsigned int xglFontAscii2Euc(signed char character, signed char **text)
-{
+unsigned int xglFontAscii2Euc(signed char character, signed char **text) {
     unsigned int code = EUC_SPACE;
 
     if (character >= 32) {
@@ -1641,8 +1715,7 @@ unsigned int xglFontAscii2Euc(signed char character, signed char **text)
                 cursor += 2;
                 code = (high * 16 + low + 32) & 0xffff;
 
-                code = (((code / 94U & 255) << 8) + code % 94U -
-                        0x2f5f) & 0xffff;
+                code = (((code / 94U & 255) << 8) + code % 94U - 0x2f5f) & 0xffff;
             }
             *text = cursor;
         } else {
@@ -1657,8 +1730,7 @@ unsigned int xglFontAscii2Euc(signed char character, signed char **text)
  * glyph textures (flags & 3 == 1) or the window texture (flags & 3 == 2). Then sends the test
  * environment for the current debug mode and effect.
  */
-void xglFontReloadTexture(struct FontDrawCursor *cursor, int flags)
-{
+void xglFontReloadTexture(struct FontDrawCursor *cursor, int flags) {
     XglPacket *packet = cursor->packet;
     unsigned int *saved_direct_state;
 
@@ -1676,15 +1748,12 @@ void xglFontReloadTexture(struct FontDrawCursor *cursor, int flags)
         sceVif1PkRef(cursor->packet, FS.state.font_image, FONT_KANJI_TEXTURE_QWORDS, 0, 0, 0);
         sceVif1PkRef(cursor->packet, &KanjiClutEnv, 15, 0, 0, 0);
         sceVif1PkRef(cursor->packet, KanjiTex1Env_9, 7, 0, 0, 0);
-        sceVif1PkRef(cursor->packet,
-                    FS.state.font_image->kanji_texture_1,
-                    FONT_KANJI_TEXTURE_QWORDS, 0, 0, 0);
+        sceVif1PkRef(cursor->packet, FS.state.font_image->kanji_texture_1, FONT_KANJI_TEXTURE_QWORDS, 0, 0, 0);
     }
     if (flags == FONT_RELOAD_WINDOW) {
         struct FontWindowTextureHeader *window = FS.state.window_image;
         unsigned char *window_bytes = FS.state.window_image;
-        struct FontWindowTextureEntry *entry =
-            (struct FontWindowTextureEntry *)(window_bytes + window->table_offset);
+        struct FontWindowTextureEntry *entry = (struct FontWindowTextureEntry *)(window_bytes + window->table_offset);
         int subimage = 0;
 
         while (subimage < window->subimage_count) {
@@ -1692,15 +1761,12 @@ void xglFontReloadTexture(struct FontDrawCursor *cursor, int flags)
             unsigned int transfer_width = entry->width_and_buffer_width & 0xffff;
             unsigned int gs_block = (entry->gs_offset + FONT_WINDOW_GS_BASE) >> 6;
 
-            WinTexEnv_10.bitbltbuf.value =
-                ((unsigned long long)gs_block << GS_BITBLTBUF_DBP_SHIFT) |
-                ((unsigned long long)buffer_width << GS_BITBLTBUF_DBW_SHIFT);
-            WinTexEnv_10.trxreg.value = transfer_width |
-                ((unsigned long long)entry->height_word << 32);
+            WinTexEnv_10.bitbltbuf.value = ((unsigned long long)gs_block << GS_BITBLTBUF_DBP_SHIFT) |
+                                           ((unsigned long long)buffer_width << GS_BITBLTBUF_DBW_SHIFT);
+            WinTexEnv_10.trxreg.value = transfer_width | ((unsigned long long)entry->height_word << 32);
             sceVif1PkCnt(cursor->packet, 0);
             sceVif1PkAddDataN(cursor->packet, &WinTexEnv_10, 24);
-            sceVif1PkRef(cursor->packet, window_bytes + entry->data_offset,
-                        entry->dma_quadwords, 0, 0, 0);
+            sceVif1PkRef(cursor->packet, window_bytes + entry->data_offset, entry->dma_quadwords, 0, 0, 0);
             entry++;
             subimage++;
         }
@@ -1717,13 +1783,9 @@ void xglFontReloadTexture(struct FontDrawCursor *cursor, int flags)
         case 0:
         case 2:
         case 3:
-        case 4:
-            environment = TestEnv_12_00490C20;
-            break;
+        case 4: environment = TestEnv_12_00490C20; break;
         case 1:
-        default:
-            environment = TestEnv_13;
-            break;
+        default: environment = TestEnv_13; break;
         }
         sceVif1PkRef(cursor->packet, environment, 6, 0, 0, 0);
     }
@@ -1735,8 +1797,7 @@ void xglFontReloadTexture(struct FontDrawCursor *cursor, int flags)
  * Draws all queued text: resets the draw cursor, reloads the textures, draws each bucket's
  * record chain in order, then resets the queue.
  */
-void xglFontFlush(void)
-{
+void xglFontFlush(void) {
     /* The font drawing cursor resides at the base of EE scratchpad RAM. */
     struct FontDrawCursor *cursor = (struct FontDrawCursor *)SCRATCHPAD_BASE;
     FontQueueSlot *slot;
@@ -1776,8 +1837,7 @@ void xglFontFlush(void)
         unsigned short offset = slot->link;
         if (offset) {
             do {
-                struct FontQueueRecord *record =
-                    (struct FontQueueRecord *)&fontPrintQueueBuffer.bytes[offset];
+                struct FontQueueRecord *record = (struct FontQueueRecord *)&fontPrintQueueBuffer.bytes[offset];
                 unsigned char *text = (unsigned char *)(record + 1);
                 offset = record->next_low + (record->next_high << 8);
                 xglFontFlushCore(cursor, text);
@@ -1798,8 +1858,7 @@ void xglFontFlush(void)
  * positive (or at '/' when it is 2), except before the first character. Control codes in
  * the text change the width state as they are read.
  */
-int xglFontGetStringWidth2(const char *text, int delimiter)
-{
+int xglFontGetStringWidth2(const char *text, int delimiter) {
     struct FontState *state;
     int width = 0;
     signed char compact = 0;
@@ -1807,11 +1866,8 @@ int xglFontGetStringWidth2(const char *text, int delimiter)
     unsigned char high;
 
     state = &FS.state;
-    while (*text != 0 &&
-           (high = *text,
-            !(!first && delimiter > 0 && high == ' ') &&
-                !(!first && delimiter == 2 && high == '/') &&
-                high != '\n')) {
+    while (*text != 0 && (high = *text, !(!first && delimiter > 0 && high == ' ') &&
+                                            !(!first && delimiter == 2 && high == '/') && high != '\n')) {
         unsigned char low;
         int proportional_code;
 
@@ -1821,23 +1877,14 @@ int xglFontGetStringWidth2(const char *text, int delimiter)
             switch (high) {
             case 21:
                 switch (text[2]) {
-                case 2:
-                    state->default_width = text[3];
-                    break;
-                case 4:
-                    state->proportional_mode = text[3];
-                    break;
+                case 2: state->default_width = text[3]; break;
+                case 4: state->proportional_mode = text[3]; break;
                 }
                 break;
-            case 24:
-                compact = text[1];
-                break;
-            case 25:
-                state->queue_reset_flag = text[1];
-                break;
+            case 24: compact = text[1]; break;
+            case 25: state->queue_reset_flag = text[1]; break;
             }
-            remaining = xglFontGetSPcodeSize(
-                high, (const unsigned char *)text);
+            remaining = xglFontGetSPcodeSize(high, (const unsigned char *)text);
             while (remaining >= 0) {
                 remaining--;
                 text++;
@@ -1862,7 +1909,7 @@ int xglFontGetStringWidth2(const char *text, int delimiter)
                 low = text[1];
                 text += 2;
             }
-            if (compact && (unsigned char)(high + 0x5d) < 3) {  /* rows 0xa3-0xa5 */
+            if (compact && (unsigned char)(high + 0x5d) < 3) { /* rows 0xa3-0xa5 */
                 width += 8;
             } else {
                 proportional_code = xglFontCheckProportional(high, low);
@@ -1879,23 +1926,19 @@ int xglFontGetStringWidth2(const char *text, int delimiter)
     return width;
 }
 
-int xglFontGetStringWidth(const char *text)
-{
+int xglFontGetStringWidth(const char *text) {
     return xglFontGetStringWidth2(text, 0);
 }
 
-void *xglFontGetLoadAddress(void)
-{
+void *xglFontGetLoadAddress(void) {
     return FS.state.font_image;
 }
 
-unsigned short xglFontGetFlags(void)
-{
+unsigned short xglFontGetFlags(void) {
     return FONT_STATE_FLAGS;
 }
 
-void xglFontSetFlags(int flags)
-{
+void xglFontSetFlags(int flags) {
     FONT_STATE_FLAGS = flags & (0xFFFF & ~FONT_STATE_DEBUG_PRINT);
 }
 
@@ -1903,8 +1946,7 @@ void xglFontSetFlags(int flags)
  * Loads font `font_index` into the font image and returns the previously selected font. When
  * `load_flags` is 0, the read uses mode 0 and flag 1.
  */
-unsigned char xglFontLoad(int font_index, int load_flags)
-{
+unsigned char xglFontLoad(int font_index, int load_flags) {
     unsigned char previous_font;
     int read_mode;
 
@@ -1937,8 +1979,7 @@ unsigned char xglFontLoad(int font_index, int load_flags)
  * Initialises the font state: loads font 1 and the window texture, resets the print queue,
  * and sets the default layout and flags.
  */
-void xglFontInitial(void)
-{
+void xglFontInitial(void) {
     FS.state.font_selection = 0xFF;
     FS.state.font_image = &FontImage.image;
     xglFontLoad(1, 0);
@@ -1954,7 +1995,8 @@ void xglFontInitial(void)
     FS.state.character_spacing = 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
-unsigned char spCodeParameterSizeTable[8] = { 2, 2, 3, 2, 2, 0, 0, 0 };
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
+unsigned char spCodeParameterSizeTable[8] = {2, 2, 3, 2, 2, 0, 0, 0};
 
-static signed char tbl_1_004DC2A8[4][2] = { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } };
+static signed char tbl_1_004DC2A8[4][2] = {{0, -1}, {-1, 0}, {1, 0}, {0, 1}};

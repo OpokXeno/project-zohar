@@ -54,12 +54,12 @@
  * (ov12:0x00a4a534..0x00a4a5a0).
  */
 struct XrgInput {
-    int padId;               /* +0x00 */
-    float angle[2];          /* +0x04 */
-    float magnitude[2];      /* +0x0C */
-    unsigned int flags;      /* +0x14 */
-    float buttonTimer[4];    /* +0x18 */
-    unsigned int pressFlags; /* +0x28 */
+    int padId;                 /* +0x00 */
+    float angle[2];            /* +0x04 */
+    float magnitude[2];        /* +0x0C */
+    unsigned int flags;        /* +0x14 */
+    float buttonTimer[4];      /* +0x18 */
+    unsigned int pressFlags;   /* +0x28 */
     unsigned int latchedFlags; /* +0x2C */
 };
 

@@ -101,7 +101,6 @@ typedef struct FileGameLoopState {
     short map_no;
 } FileGameLoopState;
 
-
 typedef struct FileExplanation {
     unsigned char unmodeled_00[0x04];
     int color;
@@ -156,8 +155,7 @@ extern FileGameLoopState GameLoopState;
 extern const char *msg00_4_0036D658[3];
 extern FileRenderState sRender;
 
-int xglMcRequest(int card, int operation, const McRequestArguments *arguments,
-                 int *result);
+int xglMcRequest(int card, int operation, const McRequestArguments *arguments, int *result);
 
 extern int PartyAllPartyGet2(int *out, PartyDataPrefix *state);
 extern void PartyTimeDispChange(XglClock *elapsed);

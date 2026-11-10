@@ -71,9 +71,9 @@ typedef struct PlayerLookAtState {
     u8 unmodeled_c1[0x29e80];
     signed char look_at_target;
     unsigned char unmodeled_29f42[0x29fa0 - 0x29f42];
-    signed char ladder_direction[LADDER_COUNT]; /* +0x29fa0 */
+    signed char ladder_direction[LADDER_COUNT];     /* +0x29fa0 */
     unsigned char ladder_bottom_exit[LADDER_COUNT]; /* +0x29fb0 */
-    float ladder_height[LADDER_COUNT]; /* +0x29fc0 */
+    float ladder_height[LADDER_COUNT];              /* +0x29fc0 */
     unsigned char unmodeled_2a000[0x2a014 - 0x2a000];
     void *effect;
 } PlayerLookAtState;
@@ -173,8 +173,7 @@ static u8 GameCfPlayerLoadResource_preCurry;
  * Updates the player's look-at each frame. With no locked target, the player
  * looks at the nearest visible actor; with a locked target, it aims at that.
  */
-void LookAt_Player(Actor *player_actor)
-{
+void LookAt_Player(Actor *player_actor) {
     int nearest_actor_index;
     signed char look_at_target;
 
@@ -194,8 +193,7 @@ void LookAt_Player(Actor *player_actor)
     }
 
     Actor_LookAt_Release(player_actor, 0);
-    if (nearest_actor_index != look_at_target &&
-        !(actor[nearest_actor_index].flags & ACTOR_FLAG_HIDDEN)) {
+    if (nearest_actor_index != look_at_target && !(actor[nearest_actor_index].flags & ACTOR_FLAG_HIDDEN)) {
         actor[player_actor->number].look_at_target = nearest_actor_index;
         Actor_LookAt_Set(player_actor, 1, &actor[nearest_actor_index].position);
         Actor_LookAt(player_actor);
@@ -205,8 +203,7 @@ void LookAt_Player(Actor *player_actor)
 }
 
 /* Resets the player actor's state, sequence, effect slots, ladder data and look-at. */
-void Player_System_Init(Actor *player_actor)
-{
+void Player_System_Init(Actor *player_actor) {
     SequenceState *sequence;
     PlayerEnemyWork *enemy_work;
     Actor *player;
@@ -255,8 +252,7 @@ void Player_System_Init(Actor *player_actor)
     Actor_LookAt_Init(player_actor);
 }
 
-void GameCfPlayerMoveParamSet(float walkThreshold, float runThreshold, float vectorRate)
-{
+void GameCfPlayerMoveParamSet(float walkThreshold, float runThreshold, float vectorRate) {
     int walkThresholdInt;
     int runThresholdInt;
 
@@ -269,8 +265,7 @@ void GameCfPlayerMoveParamSet(float walkThreshold, float runThreshold, float vec
     RUN_THRESHOLD_I = runThresholdInt;
 }
 
-void GameCfPlayerMoveInit(void)
-{
+void GameCfPlayerMoveInit(void) {
     WALK_THRESHOLD_I = WALK_THRESHOLD_DEFAULT;
     WALK_THRESHOLD_F = 32.0f;
     RUN_THRESHOLD_I = RUN_THRESHOLD_DEFAULT;
@@ -282,8 +277,7 @@ void GameCfPlayerMoveInit(void)
  * Advances the player by one frame: flash and ladder state, stick-driven
  * velocity, collision with actors and map units, then the transform.
  */
-void GameCfPlayerMove(void)
-{
+void GameCfPlayerMove(void) {
     Actor *player = GameLoopState.player_actor;
     float run_scale = 1.0f;
     float speed;
@@ -365,8 +359,7 @@ void GameCfPlayerMove(void)
             float y = I2F(stick_y);
 
             length = __builtin_sqrtf(x * x + y * y);
-            angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f
-                + CfCameraDefine.yaw;
+            angle = floorf((atan2f(x, y) + 0.19634955f) / 0.3926991f) * 0.3926991f + CfCameraDefine.yaw;
         } else {
             length = -I2F(stick_y);
             angle = player->rotation.y - I2F(stick_x) * 0.001f;
@@ -388,7 +381,7 @@ void GameCfPlayerMove(void)
             speed = length * VECTOR_RATE;
             terrain_bits = player->attribute_flags & ACTOR_ATTR_FLOOR_MASK;
             if (!(terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK)) {
-                static float rate[4] = { 1.0f, 2.0f, 0.5f, 3.0f };
+                static float rate[4] = {1.0f, 2.0f, 0.5f, 3.0f};
 
                 speed *= rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
             }
@@ -401,18 +394,18 @@ void GameCfPlayerMove(void)
         player->velocity.y += 0.0f;
         player->velocity.z += xglCos(player->target_angle) * speed;
         {
-            static float rate[4] = { 1.0f, 2.0f, 0.5f, 3.0f };
-            static u8 idx[16] = { 0, 1, 3, 2, 5, 0, 4, 0, 7, 8, 0, 0, 6, 0, 0, 0 };
+            static float rate[4] = {1.0f, 2.0f, 0.5f, 3.0f};
+            static u8 idx[16] = {0, 1, 3, 2, 5, 0, 4, 0, 7, 8, 0, 0, 6, 0, 0, 0};
             static float vec[9][2] = {
-                { 0.0f, 0.0f },  { 0.0f, 1.0f },  { 1.0f, 1.0f },
-                { 1.0f, 0.0f },  { 1.0f, -1.0f }, { 0.0f, -1.0f },
-                { -1.0f, -1.0f }, { -1.0f, 0.0f }, { -1.0f, 1.0f },
+                {0.0f, 0.0f},  {0.0f, 1.0f},   {1.0f, 1.0f},  {1.0f, 0.0f},  {1.0f, -1.0f},
+                {0.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 0.0f}, {-1.0f, 1.0f},
             };
 
             terrain_bits = player->attribute_flags & ACTOR_ATTR_FLOOR_MASK;
             if (terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK) {
                 float scale = VECTOR_RATE * STICK_RANGE * rate[(u32)terrain_bits >> ACTOR_ATTR_FLOOR_SPEED_SHIFT];
-                float *direction = vec[idx[((u32)terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK) >> ACTOR_ATTR_FLOOR_DIR_SHIFT]];
+                float *direction =
+                    vec[idx[((u32)terrain_bits & ACTOR_ATTR_FLOOR_DIR_MASK) >> ACTOR_ATTR_FLOOR_DIR_SHIFT]];
 
                 player->velocity.x += scale * direction[0];
                 player->velocity.z += scale * direction[1];
@@ -450,8 +443,8 @@ void GameCfPlayerMove(void)
             if (EfTab_Intr[ground_effect] != -1) {
                 player->effect_timer++;
             }
-            if ((EfTab_Intr[ground_effect] != -1 && player->effect_timer >= EfTab_Intr[ground_effect])
-                || player->effect_timer == -1) {
+            if ((EfTab_Intr[ground_effect] != -1 && player->effect_timer >= EfTab_Intr[ground_effect]) ||
+                player->effect_timer == -1) {
                 SchedulerState *effect = sefCreateEffectCf(EfTab_Code[ground_effect], 0, 0);
 
                 player->effects[player->effect_slot] = effect;
@@ -515,8 +508,7 @@ void GameCfPlayerMove(void)
 }
 
 /* Returns the index of the first other actor whose body overlaps the player's, or -1. */
-static short HitCheckActor(Actor *player_actor)
-{
+static short HitCheckActor(Actor *player_actor) {
     short i;
     float dx;
     float dz;
@@ -555,15 +547,13 @@ static short HitCheckActor(Actor *player_actor)
  * Moves the player to the edge of `other`'s body. Returns 0 and restores the
  * previous position when the new spot collides with an actor or map unit.
  */
-static int NyuruActor(Actor *player_actor, Actor *other)
-{
+static int NyuruActor(Actor *player_actor, Actor *other) {
     float angle;
     float reach;
     Vector4 contact;
     int hit;
 
-    angle = Get_Angle(&player_actor->position,
-                      &other->position);
+    angle = Get_Angle(&player_actor->position, &other->position);
     player_actor->position.x -= player_actor->velocity.x;
     player_actor->position.z -= player_actor->velocity.z;
     reach = player_actor->body_radius + other->body_radius + NYURU_REACH_MARGIN;
@@ -588,8 +578,7 @@ static int NyuruActor(Actor *player_actor, Actor *other)
 }
 
 /* Aims the player's look-at at the locked map unit, 1.0 above its position. */
-void PlayerLookAtAim(void)
-{
+void PlayerLookAtAim(void) {
     int look_at_target;
     void *player_actor;
     AlignedVector4 target_position;
@@ -607,8 +596,7 @@ void PlayerLookAtAim(void)
  * buffers. With use_cache == 0, returns early when the buffers already hold
  * this player and costume.
  */
-void GameCfPlayerLoadResource(int use_cache)
-{
+void GameCfPlayerLoadResource(int use_cache) {
     char path[256];
     char leader_se_name[64];
     char *name_end;
@@ -700,7 +688,8 @@ void GameCfPlayerLoadResource(int use_cache)
     ACT_setHumanHand(player, 0);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char ResShion6HName[16] = "shion6_h";
 
 const char ResShion5HShion1HName[24] = "+shion5_h,shion1_h";

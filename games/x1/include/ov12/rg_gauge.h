@@ -10,13 +10,13 @@
  * drawn. CreateRgGauge allocates sizeof(RgGauge) (0x1c) bytes.
  */
 typedef struct RgGauge {
-    int active;          /* +0x00: RgGaugeSetActivity, RgGaugeDraw */
-    int initialized;     /* +0x04: one-shot latch set by RgGaugeSetValue */
-    float currentValue;  /* +0x08 */
-    float maxValue;      /* +0x0c */
-    float targetValue;   /* +0x10 */
-    float changeSpeed;   /* +0x14: set by _InitGauge */
-    RgGaugeDisp *disp;   /* +0x18 */
+    int active;         /* +0x00: RgGaugeSetActivity, RgGaugeDraw */
+    int initialized;    /* +0x04: one-shot latch set by RgGaugeSetValue */
+    float currentValue; /* +0x08 */
+    float maxValue;     /* +0x0c */
+    float targetValue;  /* +0x10 */
+    float changeSpeed;  /* +0x14: set by _InitGauge */
+    RgGaugeDisp *disp;  /* +0x18 */
 } RgGauge;
 
 /* Functions and data used by other translation units. */

@@ -45,23 +45,21 @@ typedef struct XrgParticleDispReq {
 
 /* The particle driver singleton (RG_SINGLETON_PARTICLE_DRIVER), 0x30D0 bytes. */
 typedef struct XrgParticleDriver {
-    int params0;                          /* +0x00 */
-    int params1;                          /* +0x04 */
-    XrgParticleCalcReq calcReq[REQ_CALC_MAX];   /* +0x08 */
-    unsigned int m_uReqCalcNum;           /* +0xC8 */
-    XrgParticleDispReq dispReq[REQ_DISP_MAX];   /* +0xCC */
-    unsigned int m_uReqDispNum;           /* +0x30CC */
+    int params0;                              /* +0x00 */
+    int params1;                              /* +0x04 */
+    XrgParticleCalcReq calcReq[REQ_CALC_MAX]; /* +0x08 */
+    unsigned int m_uReqCalcNum;               /* +0xC8 */
+    XrgParticleDispReq dispReq[REQ_DISP_MAX]; /* +0xCC */
+    unsigned int m_uReqDispNum;               /* +0x30CC */
 } XrgParticleDriver;
 
 /* Functions and data used by other translation units. */
 XrgParticleDriver *InstanceOfXrgParticleDriver(void);
 void DisposeXrgParticleDriver(XrgParticleDriver *driver);
 void XrgParticleDriverSet(XrgParticleDriver *driver, int params0, int params1);
-void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver,
-                                  XrgParticle *pPoints, int count, float rate);
+void XrgParticleDriverPassTimeReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, float rate);
 void XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed);
-void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints,
-                              int count, struct RgBxxPic *pPic);
+void XrgParticleDriverDispReq(XrgParticleDriver *driver, XrgParticle *pPoints, int count, struct RgBxxPic *pPic);
 void XrgParticleDriverDisp(XrgParticleDriver *driver);
 XrgParticle *CreateArrayOfXrgParticle(int count);
 void DisposeArrayOfXrgParticle(XrgParticle *array);

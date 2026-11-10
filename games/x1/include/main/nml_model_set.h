@@ -19,26 +19,26 @@ typedef union {
  * microcode-family bit around nmlPacketAddTransMicrocode.
  */
 enum NmlRenderStatus {
-    NML_RENDER_PLACE = 0x1,           /* nmlModelSetPlace */
-    NML_RENDER_FOG = 0x2,             /* nmlModelSetFogCol / SetFogDist */
+    NML_RENDER_PLACE = 0x1, /* nmlModelSetPlace */
+    NML_RENDER_FOG = 0x2,   /* nmlModelSetFogCol / SetFogDist */
     NML_RENDER_STENCIL = 0x4,
     NML_RENDER_ZWRITE = 0x8,
-    NML_RENDER_LIGHT = 0x10,          /* nmlModelSetLight */
-    NML_RENDER_TOUMEI = 0x20,         /* see-through (toumei) parts */
+    NML_RENDER_LIGHT = 0x10,  /* nmlModelSetLight */
+    NML_RENDER_TOUMEI = 0x20, /* see-through (toumei) parts */
     NML_RENDER_HUMAN_MODEL = 0x40,
-    NML_RENDER_PROREAL = 0x800,       /* nmlModelSetTexProreal / RenderProreal */
-    NML_RENDER_POINT_LIGHT = 0x1000,  /* nmlModelSetPointLight */
+    NML_RENDER_PROREAL = 0x800,      /* nmlModelSetTexProreal / RenderProreal */
+    NML_RENDER_POINT_LIGHT = 0x1000, /* nmlModelSetPointLight */
     NML_RENDER_FOG_CANCEL = 0x2000,
     NML_RENDER_TEXMAP_TEXTURE = 0x4000, /* nmlModelSetTexMap, plain texture kind */
-    NML_RENDER_TEXTURE_PASS = 0x8000, /* set while nmlModelRenderTexture runs */
-    NML_RENDER_MAP_ENTRY = 0x10000,   /* nmlModelSetMapEntry / SetShadowMapEntry */
-    NML_RENDER_CULLED = 0x20000,      /* nmlModelCalcSample: clipped out of every active window */
-    NML_RENDER_TEXMAP_DROP = 0x40000, /* nmlModelSetTexMap, drop kind */
-    NML_RENDER_DROP_PASS = 0x80000,   /* set while nmlModelRenderDrop runs */
-    NML_RENDER_FACE_MODEL = 0x100000, /* nmlModelSetFaceModel */
+    NML_RENDER_TEXTURE_PASS = 0x8000,   /* set while nmlModelRenderTexture runs */
+    NML_RENDER_MAP_ENTRY = 0x10000,     /* nmlModelSetMapEntry / SetShadowMapEntry */
+    NML_RENDER_CULLED = 0x20000,        /* nmlModelCalcSample: clipped out of every active window */
+    NML_RENDER_TEXMAP_DROP = 0x40000,   /* nmlModelSetTexMap, drop kind */
+    NML_RENDER_DROP_PASS = 0x80000,     /* set while nmlModelRenderDrop runs */
+    NML_RENDER_FACE_MODEL = 0x100000,   /* nmlModelSetFaceModel */
     NML_RENDER_TEXMAP_CIRCLE = 0x200000,
     NML_RENDER_TEXMAP_DROP_CIRCLE = 0x400000,
-    NML_RENDER_BACK_CLEAR = 0x800000, /* group becomes NML_GROUP_BACK_CLEAR */
+    NML_RENDER_BACK_CLEAR = 0x800000,  /* group becomes NML_GROUP_BACK_CLEAR */
     NML_RENDER_GLOBAL_FOG = 0x1000000, /* nmlModelSetGlobalFogCol / Dist */
     NML_RENDER_GLOBAL_POINT_LIGHT = 0x2000000
 };
@@ -76,9 +76,7 @@ enum NmlMaterialFlag {
 };
 
 /* Render-level word (LayoutStore +0x2b0) bits. */
-enum NmlRenderLevel {
-    NML_LEVEL_NO_SPECULAR = 0x2
-};
+enum NmlRenderLevel { NML_LEVEL_NO_SPECULAR = 0x2 };
 
 /*
  * A loaded model resource.  Its block count is +0x44 and the table at +0xb0
@@ -96,13 +94,13 @@ typedef struct NmlModel {
     /* +0x58 and +0x5c: the last two of the four 64-byte matrix arrays that
      * start at +0x50, one matrix per skin joint (sampleCount): the skin slots
      * (identity on the disc) and the per-joint constant matrices. */
-    int skinMatrixOffset;  /* +0x58 */
-    int jointMatrixOffset; /* +0x5c */
+    int skinMatrixOffset;    /* +0x58 */
+    int jointMatrixOffset;   /* +0x5c */
     u32 geometryTableOffset; /* +0x60: byte offset to the geometry block offset table */
     unsigned char unmodeled_064[8];
-    u32 textureSetOffset; /* +0x6c: byte offset to the model's texture set; 0 = none */
-    Vector4 boxMaxOffset; /* +0x70: bounding box corners relative to the placement, maximum first */
-    Vector4 boxMinOffset; /* +0x80 */
+    u32 textureSetOffset;     /* +0x6c: byte offset to the model's texture set; 0 = none */
+    Vector4 boxMaxOffset;     /* +0x70: bounding box corners relative to the placement, maximum first */
+    Vector4 boxMinOffset;     /* +0x80 */
     Vector4 entryTranslation; /* +0x90; w at +0x9c */
     int unclassified_a0;
     unsigned char unmodeled_0a4[0x0c];
@@ -145,10 +143,10 @@ typedef struct NmlModelBlock {
      * the block's own address, dataSize is its byte length. */
     int dataOffset;
     int dataSize;
-    int partId; /* +0x2c; also the geometry block the material is drawn with */
+    int partId;                       /* +0x2c; also the geometry block the material is drawn with */
     unsigned short matrixIndices[48]; /* +0x30; transform then weighted entries */
-    Vector4 clipBounds; /* +0x90; w is the weighted clip radius */
-    u32 geometryIndex; /* +0xa0 */
+    Vector4 clipBounds;               /* +0x90; w is the weighted clip radius */
+    u32 geometryIndex;                /* +0xa0 */
     u32 vertexIndexOffset;
     u32 vertexIndexCount;
     u16 vertexIndexBase;
@@ -174,7 +172,7 @@ typedef struct NmlModelBlock {
         NmlBlockMaterialParameter materialParameters; /* +0xd0 */
         struct {
             unsigned char unmodeled_0d0[0x2c];
-            float reflectAlpha; /* +0xfc */
+            float reflectAlpha;    /* +0xfc */
             Vector4 multiplyColor; /* +0x100 */
             float translationX, translationY;
             float translationStepX, translationStepY;
@@ -183,7 +181,7 @@ typedef struct NmlModelBlock {
     struct {
         u32 buffer;
         u32 width;
-    } textureParameters[6]; /* +0x120 */
+    } textureParameters[6];            /* +0x120 */
     unsigned char unmodeled_150[0x1c]; /* +0x150: a group name no code reads */
     signed char shapeMathParameter;
     signed char shapeMode, shapeWeight;
@@ -276,9 +274,9 @@ typedef struct NmlProRealParam {
     };
     unsigned char unmodeled_170[0x20];
     NmlPartsReferenceScratch reference_point; /* +0x190 */
-    Vector4 bounds_min; /* +0x1a0 */
-    Vector4 bounds_max; /* +0x1b0 */
-    void *texture; /* +0x1c0 */
+    Vector4 bounds_min;                       /* +0x1a0 */
+    Vector4 bounds_max;                       /* +0x1b0 */
+    void *texture;                            /* +0x1c0 */
     unsigned char unmodeled_1c4[4];
     u64 alpha; /* +0x1c8 */
 } NmlProRealParam;
@@ -301,26 +299,26 @@ union LayoutStore {
          * drop pass. */
         Matrix4 lightColorMatrix;
         Matrix4 lightNormalMatrix; /* +0x40; rows 0-2 are the directions of the three lights */
-        Matrix4 place; /* +0x80 */
-        Matrix4 inversePlace; /* +0xc0 */
-        Vector4 pointPosition[4]; /* +0x100 */
-        Vector4 pointColor[4]; /* +0x140 */
-        Matrix4 projectionMatrix; /* +0x180; saved by the circle and map projection paths */
-        NmlFogColor fogColor; /* +0x1c0 */
-        Vector4 fogPara; /* +0x1d0 */
-        float filterAlpha; /* +0x1e0 */
-        float filterAmplitude; /* +0x1e4 */
+        Matrix4 place;             /* +0x80 */
+        Matrix4 inversePlace;      /* +0xc0 */
+        Vector4 pointPosition[4];  /* +0x100 */
+        Vector4 pointColor[4];     /* +0x140 */
+        Matrix4 projectionMatrix;  /* +0x180; saved by the circle and map projection paths */
+        NmlFogColor fogColor;      /* +0x1c0 */
+        Vector4 fogPara;           /* +0x1d0 */
+        float filterAlpha;         /* +0x1e0 */
+        float filterAmplitude;     /* +0x1e4 */
         unsigned char unmodeled_1e8[8];
         /* +0x1f0: the model centre (w = radius): copied as a projection input,
          * passed to AlphaGroupSortEntry, the circle shadow centre and the
          * stealth filter's fallback sphere. */
         NmlVector4Overlay center;
-        Vector4 multiplyColor; /* +0x200 */
-        Vector4 currentPosition;            /* +0x210; copied from the weighted position by nmlModelCalcSample */
-        float transparency; /* +0x220; nmlModelSetTransparency (also +0x2c0) */
-        float reflTransparency; /* +0x224; nmlModelSetReflTransparency */
+        Vector4 multiplyColor;   /* +0x200 */
+        Vector4 currentPosition; /* +0x210; copied from the weighted position by nmlModelCalcSample */
+        float transparency;      /* +0x220; nmlModelSetTransparency (also +0x2c0) */
+        float reflTransparency;  /* +0x224; nmlModelSetReflTransparency */
         float defaultBlockAlpha; /* +0x228 */
-        float alphaLimit; /* +0x22c */
+        float alphaLimit;        /* +0x22c */
         /*
          * +0x230: the y mirror of nmlModelSetAxisSymmetry. Bit 0 of the word
          * turns it on, and nmlPacketAddBlockMaterial then sends the float to
@@ -333,11 +331,11 @@ union LayoutStore {
             float axisSymmetry;
         };
         unsigned int packetFilterFlags;
-        int pixelAlpha;                     /* +0x238, full-width pixel-alpha word */
-        void *currentMatrix;                /* +0x23c; the model matrix nmlModelSetMatrix stores */
-        const void *texture;                /* +0x240; the texture set nmlModelSetTexture stores */
-        int texfunc;                        /* +0x244 */
-        u64 alpha;                          /* +0x248 */
+        int pixelAlpha;      /* +0x238, full-width pixel-alpha word */
+        void *currentMatrix; /* +0x23c; the model matrix nmlModelSetMatrix stores */
+        const void *texture; /* +0x240; the texture set nmlModelSetTexture stores */
+        int texfunc;         /* +0x244 */
+        u64 alpha;           /* +0x248 */
         /*
          * +0x250: the render-status word.  nmlModelSetRenderStatus is the
          * setter that names it, and it ORs the value it is given (main
@@ -357,7 +355,7 @@ union LayoutStore {
          * nmlModelRenderDrop 0x80000 (0x00234d58).
          */
         u32 render_status;
-        NmlModel *model; /* +0x254; also how a child entry finds its parent layout */
+        NmlModel *model;                     /* +0x254; also how a child entry finds its parent layout */
         NmlWeightedMatrix *weightedMatrices; /* +0x258 */
         unsigned char unmodeled_25c[4];
         /*
@@ -375,13 +373,13 @@ union LayoutStore {
         NmlProRealParam *prorealOverride;
         int texMapMode; /* +0x268; supplied by map and actor shadow setup */
         float textureTransparency;
-        int texMapSize; /* +0x270 */
-        float texMapWeight; /* +0x274 */
-        int mapShadowPartCount; /* +0x278 */
-        int window; /* +0x27c; nmlModelSetWindow */
+        int texMapSize;                              /* +0x270 */
+        float texMapWeight;                          /* +0x274 */
+        int mapShadowPartCount;                      /* +0x278 */
+        int window;                                  /* +0x27c; nmlModelSetWindow */
         struct NmlStealthGeometry *stealthParts[10]; /* +0x280 */
-        int shadowHeightEnabled; /* +0x2a8 */
-        float shadowHeight; /* +0x2ac */
+        int shadowHeightEnabled;                     /* +0x2a8 */
+        float shadowHeight;                          /* +0x2ac */
         /*
          * +0x2b0: the render-level word nmlModelSetRenderLevel ORs its whole
          * argument into (main 0x0022e97c).  nmlModelSetSpecularOff sets bit 1
@@ -389,23 +387,22 @@ union LayoutStore {
          * same bit (main 0x00231ae0, 0x00231bf4) and sets bit 4 (0x00231bd4).
          */
         unsigned int renderLevel;
-        int partPixelAlphaCount; /* +0x2b4 */
+        int partPixelAlphaCount;  /* +0x2b4 */
         unsigned char *clipMasks; /* +0x2b8 */
-        float specialBlockAlpha; /* +0x2bc */
-        float circleShadowScale; /* +0x2c0 */
-        float circleScale; /* +0x2c4 */
-        int stealthEntryCount; /* +0x2c8 */
+        float specialBlockAlpha;  /* +0x2bc */
+        float circleShadowScale;  /* +0x2c0 */
+        float circleScale;        /* +0x2c4 */
+        int stealthEntryCount;    /* +0x2c8 */
         unsigned char unmodeled_2cc[4];
-        NmlPartPixelAlpha partPixelAlpha[4]; /* +0x2d0 */
+        NmlPartPixelAlpha partPixelAlpha[4];                     /* +0x2d0 */
         unsigned short mapShadowParts[NML_MAP_SHADOW_PARTS_MAX]; /* +0x2e0 */
-        float fogIntensity[4]; /* +0x2f0; one fog intensity multiplier per viewport */
+        float fogIntensity[4];                                   /* +0x2f0; one fog intensity multiplier per viewport */
         float viewportAlpha[4];
         int viewportFlags[4];
     } fields;
 };
 
 typedef union LayoutStore LayoutStore;
-
 
 void nmlModelDirectSend(int mode, const void *data, int count);
 void nmlModelSetSortOffset(float offset);

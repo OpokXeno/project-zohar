@@ -5,38 +5,43 @@
 #include "ov10/cgp.h"
 #include "ov10/card_play_sound1.h"
 
-#define CARD_ID_COUNT 150            /* card ids: entries of CardCommandPlay and of CardGameWork.ownedCount */
+#define CARD_ID_COUNT 150 /* card ids: entries of CardCommandPlay and of CardGameWork.ownedCount */
 
 /* Layout of the card data and of the owned-card counts. */
-#define CARD_OPERATION_SLOTS 4       /* operation cards a side counts (OperationPos1P has four positions) */
-#define CARD_DATA_BUFFER ((char *)0x01000000)   /* card text data; a definition's nameOffset is relative to it (0x00a08ef4) */
-#define CARD_ICON_MODEL_BASE 0x01C87400   /* icon bank: attribute icons H, R, M, G, U, W (indices 0..5, CardDisp, CardDispAttr), generation markers (CGCPGeneDispSub) and the equipment icon */
-#define CARD_MODEL_STRIDE 1024            /* models of one icon family are 0x400 apart */
+#define CARD_OPERATION_SLOTS 4 /* operation cards a side counts (OperationPos1P has four positions) */
+#define CARD_DATA_BUFFER                                                                                               \
+    ((char *)0x01000000) /* card text data; a definition's nameOffset is relative to it (0x00a08ef4) */
+#define CARD_ICON_MODEL_BASE                                                                                           \
+    0x01C87400 /* icon bank: attribute icons H, R, M, G, U, W (indices 0..5, CardDisp, CardDispAttr), generation       \
+                  markers (CGCPGeneDispSub) and the equipment icon */
+#define CARD_MODEL_STRIDE 1024 /* models of one icon family are 0x400 apart */
 /*
  * CardDispLight light bits (the fourth argument): each bit applies the card light
  * (CCColor, asDir) to one part before its model is entered.
  */
-#define CARD_LIGHT_FRAME 0x01       /* frame, overlay and back models (andi 0x1, 0x00a09544) */
-#define CARD_LIGHT_HIT_POINTS 0x02  /* hit point digits (andi 0x2, 0x00a09668) */
-#define CARD_LIGHT_POWER 0x04       /* power digits (andi 0x4, 0x00a09834) */
-#define CARD_LIGHT_RESERVE 0x08     /* reserve cost digit (andi 0x8, 0x00a09a78) */
-#define CARD_LIGHT_ATTRIBUTE 0x10   /* attribute icon (andi 0x10, 0x00a09bc0) */
-#define CARD_LIGHT_NEED 0x20        /* requirement icons (andi 0x20, 0x00a09d34) */
-#define CARD_LIGHT_ATTACK 0x40      /* attack type icon (andi 0x40, 0x00a09e90) */
-#define CARD_LIGHT_RARITY 0x80      /* rarity mark (andi 0x80, 0x00a09f14) */
-#define CARD_LIGHT_ALL 0xFF         /* every part lit */
+#define CARD_LIGHT_FRAME 0x01      /* frame, overlay and back models (andi 0x1, 0x00a09544) */
+#define CARD_LIGHT_HIT_POINTS 0x02 /* hit point digits (andi 0x2, 0x00a09668) */
+#define CARD_LIGHT_POWER 0x04      /* power digits (andi 0x4, 0x00a09834) */
+#define CARD_LIGHT_RESERVE 0x08    /* reserve cost digit (andi 0x8, 0x00a09a78) */
+#define CARD_LIGHT_ATTRIBUTE 0x10  /* attribute icon (andi 0x10, 0x00a09bc0) */
+#define CARD_LIGHT_NEED 0x20       /* requirement icons (andi 0x20, 0x00a09d34) */
+#define CARD_LIGHT_ATTACK 0x40     /* attack type icon (andi 0x40, 0x00a09e90) */
+#define CARD_LIGHT_RARITY 0x80     /* rarity mark (andi 0x80, 0x00a09f14) */
+#define CARD_LIGHT_ALL 0xFF        /* every part lit */
 
-#define CARD_ICON_TEXTURE ((const char *)0x01C91000)    /* lui 0x00a096fc */
-#define CARD_COUNT_BITS 2                    /* bits of one owned-copy count in CardSaveData.cardCounts */
-#define CARD_COUNT_MAX 3                     /* most copies of a card that are counted */
-#define CARD_COUNTS_PER_BYTE 4               /* card ids packed in one cardCounts byte (8 / CARD_COUNT_BITS) */
-#define CARD_COUNT_MASK(field) (CARD_COUNT_MAX << ((field) * CARD_COUNT_BITS)) /* bits of the count of id % 4 == field: 0x03, 0x0C, 0x30, 0xC0 */
-#define CARD_COUNT_STEP(field) (1 << ((field) * CARD_COUNT_BITS))              /* one copy in that field: 0x01, 0x04, 0x10, 0x40 */
-#define CARD_COUNT_KEEP(field) (0xFF ^ CARD_COUNT_MASK(field))                 /* the other three fields: 0xFC, 0xF3, 0xCF, 0x3F */
+#define CARD_ICON_TEXTURE ((const char *)0x01C91000) /* lui 0x00a096fc */
+#define CARD_COUNT_BITS 2                            /* bits of one owned-copy count in CardSaveData.cardCounts */
+#define CARD_COUNT_MAX 3                             /* most copies of a card that are counted */
+#define CARD_COUNTS_PER_BYTE 4                       /* card ids packed in one cardCounts byte (8 / CARD_COUNT_BITS) */
+#define CARD_COUNT_MASK(field)                                                                                         \
+    (CARD_COUNT_MAX << ((field) * CARD_COUNT_BITS)) /* bits of the count of id % 4 == field: 0x03, 0x0C, 0x30, 0xC0 */
+#define CARD_COUNT_STEP(field) (1 << ((field) * CARD_COUNT_BITS)) /* one copy in that field: 0x01, 0x04, 0x10, 0x40 */
+#define CARD_COUNT_KEEP(field) (0xFF ^ CARD_COUNT_MASK(field))    /* the other three fields: 0xFC, 0xF3, 0xCF, 0x3F */
 
 /* Functions and data used by other translation units. */
 
-/* ov10/card_fread.c: the card data file, the card and deck list displays, the deck lists and the board of the card game. */
+/* ov10/card_fread.c: the card data file, the card and deck list displays, the deck lists and the board of the card
+ * game. */
 extern u16 CardCommandPlay[CARD_ID_COUNT];
 
 extern int CardFread(void *address, char *filename);
@@ -121,7 +126,8 @@ extern void CardPlayDispCursor(s32 mode, CardGameWork *work, Matrix4 matrix);
 extern int CardPlayIdentityCheck(CardGameWork *work, CardPlaySide *side, u16 identity);
 extern void CGCPHandDispSubCore(CardHand *hand, int selected, Matrix4 *matrix, int flipped);
 extern void CGCPNeedDispSub(int flipped, u8 *need, Matrix4 *matrix, u8 *counts);
-extern void CGCPGeneDispSub(int flipped, CardDefinition *definitions, CardPlaySide *side, Matrix4 baseMatrix, u8 *counts);
+extern void CGCPGeneDispSub(int flipped, CardDefinition *definitions, CardPlaySide *side, Matrix4 baseMatrix,
+                            u8 *counts);
 extern void CGCPHandDispSub3(CardDefinition *definitions, CardPlaySide *side, int selected, int mode, int option);
 extern void CGCPHandDispSub2(CardDefinition *definitions, CardPlaySide *side, int selected, int mode);
 extern void CGCPHandDispSub(CardHand *hand, int selected, int flipped);

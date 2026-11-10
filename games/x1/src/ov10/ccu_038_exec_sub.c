@@ -45,8 +45,7 @@ static CardCursorPosition work_30;
 static CardCursorPosition work_31;
 
 /* Zeroes a disposal slot's base-layer life when the slot holds a card. */
-void CCU038ExecSub(CardPlaySide *owner, CardCursorPosition *position)
-{
+void CCU038ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
     if (position != 0) {
         if (owner->disposal[position->index].battle.layers[0].cardId >= 0)
             owner->disposal[position->index].battle.layers[0].life = 0;
@@ -59,8 +58,7 @@ void CCU055ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
 }
 
 /* Freezes a battle slot when the slot holds a card. */
-void CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position)
-{
+void CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position) {
     if (position != 0) {
         if (owner->battle[position->index].battle.layers[0].cardId >= 0)
             owner->battle[position->index].battle.flags |= CARD_STACK_FLAG_FROZEN;
@@ -68,8 +66,7 @@ void CCU058ExecSub(int side, CardPlaySide *owner, CardCursorPosition *position)
 }
 
 /* Freezes a disposal slot when the slot holds a card. */
-void CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position)
-{
+void CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position) {
     if (position != 0) {
         if (side->disposal[position->index].battle.layers[0].cardId >= 0)
             side->disposal[position->index].battle.flags |= CARD_STACK_FLAG_FROZEN;
@@ -77,16 +74,14 @@ void CCU061ExecSub(CardPlaySide *side, CardCursorPosition *position)
 }
 
 /* Moves the stacked cards of a disposal slot back into the owner's hand. */
-void CCU062ExecSub(CardPlaySide *owner, CardCursorPosition *position)
-{
+void CCU062ExecSub(CardPlaySide *owner, CardCursorPosition *position) {
     if (position != 0) {
         int cardCount = CardPlayHandCnt(&owner->hand);
         int layerIndex;
 
         for (layerIndex = 0; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
             if (owner->disposal[position->index].battle.layers[layerIndex].cardId >= 0) {
-                owner->hand.cards[cardCount] =
-                    owner->disposal[position->index].battle.layers[layerIndex].cardId;
+                owner->hand.cards[cardCount] = owner->disposal[position->index].battle.layers[layerIndex].cardId;
                 cardCount++;
                 owner->disposal[position->index].battle.layers[layerIndex].cardId = -1;
             }
@@ -157,9 +152,8 @@ s32 CCC107ChkSub(CardLayerStack *stack) {
 
     /* The card id is read unsigned (lhu), so the signed comparisons need the
      * explicit s16 conversion. */
-    if ((u32) (cardId - CARD_ID_PROTO_DORA) < 2U || (s16) cardId == CARD_ID_VX_7000 ||
-        (s16) cardId == CARD_ID_VX_20000 || (s16) cardId == CARD_ID_LIZARDMAN ||
-        (s16) cardId == CARD_ID_HYDRA) {
+    if ((u32)(cardId - CARD_ID_PROTO_DORA) < 2U || (s16)cardId == CARD_ID_VX_7000 || (s16)cardId == CARD_ID_VX_20000 ||
+        (s16)cardId == CARD_ID_LIZARDMAN || (s16)cardId == CARD_ID_HYDRA) {
         matched = 1;
     }
     if (matched == 0 && stack->layers[1].cardId >= 0 &&
@@ -174,8 +168,7 @@ void CCC02ExecSub(u8 *flags) {
 }
 
 /* Restores the card's life to its operation duration and shows the amount gained. */
-void CCC03ExecSub(int side, CardGameWork *work, CardHand *hand, CardLayerStack *card)
-{
+void CCC03ExecSub(int side, CardGameWork *work, CardHand *hand, CardLayerStack *card) {
     float *position = card->position;
     int oldLife = card->layers[0].life;
     int amount = CardDefinitionsFor(work)[card->layers[0].cardId].operationDuration;
@@ -187,8 +180,7 @@ void CCC03ExecSub(int side, CardGameWork *work, CardHand *hand, CardLayerStack *
 }
 
 /* Adds 3 life to each battle card except Gnosis cards, capped at its operation duration. */
-void CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner)
-{
+void CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
     int i;
 
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -201,11 +193,10 @@ void CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner)
         if (CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_GNOSIS)
             continue;
 
-        life = (u8) owner->battle[i].battle.layers[0].life + 3;
+        life = (u8)owner->battle[i].battle.layers[0].life + 3;
         owner->battle[i].battle.layers[0].life = life;
-        if (CardDefinitionsFor(work)[cardId].operationDuration < (s8) life) {
-            owner->battle[i].battle.layers[0].life =
-                CardDefinitionsFor(work)[cardId].operationDuration;
+        if (CardDefinitionsFor(work)[cardId].operationDuration < (s8)life) {
+            owner->battle[i].battle.layers[0].life = CardDefinitionsFor(work)[cardId].operationDuration;
         }
         CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->battle[i].battle.position, 0);
         CardSetEffect(side, work, CARD_EFFECT_NUMBER, 3, CARD_SE_REGEN, owner->battle[i].battle.position,
@@ -214,8 +205,7 @@ void CCC04ExecSub(int side, CardGameWork *work, CardPlaySide *owner)
 }
 
 /* Runs CardPlayRecavery once for each card on the owner's board, then shows the count. */
-void CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner)
-{
+void CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner) {
     int cardCount = 0;
     int i;
 
@@ -241,8 +231,7 @@ void CCC06ExecSub(int side, CardGameWork *work, CardPlaySide *owner)
 }
 
 /* Moves the battle card at position into the first empty disposal slot. */
-void CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position)
-{
+void CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     int destinationIndex;
 
     for (destinationIndex = 0; destinationIndex < CARD_BOARD_SLOTS; destinationIndex++) {
@@ -250,42 +239,34 @@ void CCC07ExecSub(CardGameWork *work, CardPlaySide *owner, CardCursorPosition *p
             break;
     }
 
-    CGPMoveDSBATTLEwork(&owner->disposal[destinationIndex].battle,
-                        &owner->battle[position->index].battle);
+    CGPMoveDSBATTLEwork(&owner->disposal[destinationIndex].battle, &owner->battle[position->index].battle);
 }
 
 /* Deals 2 damage to the battle card at position, down to 0 life, and shows the damage. */
-void CCC10ExecSub(int side, CardGameWork *work, CardPlaySide *owner,
-                  CardCursorPosition *position)
-{
+void CCC10ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     owner->battle[position->index].battle.layers[0].life -= 2;
     if (owner->battle[position->index].battle.layers[0].life < 0)
         owner->battle[position->index].battle.layers[0].life = 0;
 
-    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0,
-                  owner->battle[position->index].battle.position, 0);
+    CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->battle[position->index].battle.position, 0);
     CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -2, CARD_SE_HIT,
-                  owner->battle[position->index].battle.position,
-                  &owner->battle[position->index].battle);
+                  owner->battle[position->index].battle.position, &owner->battle[position->index].battle);
 }
 
 /* Increments the boost count of the battle card at position, shows the regen, then calls CardCursorPassive. */
-void CCC26ExecSub(int side, CardGameWork *work, CardPlaySide *owner,
-                  CardCursorPosition *position) {
+void CCC26ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     owner->battle[position->index].battle.layers[0].boostCount++;
     CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, owner->battle[position->index].battle.position, 0);
     CardCursorPassive(CardCursorFor(work));
 }
 
-void CCC30ExecSub(int side, CardGameWork *work, CardLayerStack *card)
-{
+void CCC30ExecSub(int side, CardGameWork *work, CardLayerStack *card) {
     card->flags |= CARD_STACK_FLAG_FROZEN;
     CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, CARD_SE_REGEN, card->position, 0);
 }
 
 /* Reduces the card's life by 1, down to 0, and shows the damage. */
-void CCC31ExecSub(int side, CardGameWork *work, CardLayerStack *card)
-{
+void CCC31ExecSub(int side, CardGameWork *work, CardLayerStack *card) {
     float *position = card->position;
 
     card->layers[0].life--;
@@ -297,14 +278,13 @@ void CCC31ExecSub(int side, CardGameWork *work, CardLayerStack *card)
 }
 
 /* Deals 2 damage to the disposal card at position, down to 0 life, then calls CardCursorPassive. */
-void CCC38ExecSub(int side, CardGameWork *work, CardPlaySide *owner,
-                  CardCursorPosition *position) {
+void CCC38ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCursorPosition *position) {
     owner->disposal[position->index].battle.layers[0].life -= 2;
     if (owner->disposal[position->index].battle.layers[0].life < 0)
         owner->disposal[position->index].battle.layers[0].life = 0;
     CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, owner->disposal[position->index].battle.position, 0);
-    CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -2, CARD_SE_HIT, owner->disposal[position->index].battle.position,
-                  &owner->disposal[position->index].battle);
+    CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -2, CARD_SE_HIT,
+                  owner->disposal[position->index].battle.position, &owner->disposal[position->index].battle);
     CardCursorPassive(CardCursorFor(work));
 }
 
@@ -353,382 +333,397 @@ s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
         result = CARD_CONDITION_UNMET;
         goto done;
 
-    do {
-    case CARD_ID_CURE_ALL:
-    case CARD_ID_START_UP:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->disposal[i].battle.layers[0].cardId >= 0 && (own->disposal[i].battle.flags & CARD_STACK_FLAG_FROZEN)) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0 && (own->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN)) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_CURRY:
-    case CARD_ID_BIO_SPHERE:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->disposal[i].battle.layers[0].cardId >= 0 && !(work->definitions[own->disposal[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0 && !(work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_SUPPLY_FLEET:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->disposal[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_CHARGE:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->disposal[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->battle[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_SURPRISE_ATTACK:
-    case CARD_ID_FEDERATION_CRUISER:
-    case CARD_ID_CONFUSION:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->battle[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_RETREAT:
-    case CARD_ID_WOGLINDE:
-        met = 0; /* already 0 here, but the store is in the original */
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->battle[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        if (!met)
-            break;
-        met = 0;
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->disposal[i].battle.layers[0].cardId < 0) {
-                met = 1;
-                break;
-            }
-        }
-        if (!met)
-            result = CARD_CONDITION_OTHER_DISPOSAL_FULL;
-        goto done;
-
-    case CARD_ID_INVITATION:
-        if (side == 0) {
-            if (work->command.phase != CARD_COND_PHASE_SIDE0)
-                result = CARD_CONDITION_WRONG_PHASE;
-        } else
-            result = work->command.phase == CARD_COND_PHASE_SIDE1 ? CARD_CONDITION_MET : CARD_CONDITION_WRONG_PHASE;
-        if (result)
-            return result;
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0 && work->definitions[own->battle[i].battle.layers[0].cardId].attackType == CARD_ATTACK_HAND) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_LANDING_OPERATIONS:
-        for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
-            if (other->operations[i] >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_PREMONITION:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->disposal[i].battle.layers[0].cardId >= 0 && (other->disposal[i].battle.flags & CARD_STACK_FLAG_END)) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
-            if (other->operations[i] >= 0 && (other->operationFlags[i] & 1)) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_DRAGON_SKULL:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            /* The disposal flag is read from the same base register as the battle[i]
-             * slot (lbu v0,1788(a1)), i.e. as the slot four entries past
-             * battle[i]; that is disposal[i] because CardPlaySide stores disposal[4]
-             * right after battle[4]. Writing it as
-             * other->disposal[i].battle.flags shrinks the function by 16 bytes and
-             * shifts every branch target after this case. */
-            CardBoardSlot *battleRow = &other->battle[i];
-            s16 id = other->disposal[i].battle.layers[0].cardId;
-            if (id >= 0 && (battleRow[4].battle.flags & CARD_STACK_FLAG_FROZEN) && (work->definitions[id].flags & CARD_ATTR_GNOSIS)) {
-                met = 1;
-                break;
-            }
-            id = other->battle[i].battle.layers[0].cardId;
-            if (id >= 0 && (other->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN) && (work->definitions[id].flags & CARD_ATTR_GNOSIS)) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_EXPULSION_ORDER:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            s16 id = other->disposal[i].battle.layers[0].cardId;
-            if (id >= 0 && (other->disposal[i].battle.flags & CARD_STACK_FLAG_END) && (work->definitions[id].flags & CARD_ATTR_HUMAN)) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    } while (0);
-    if (!met)
-        result = CARD_CONDITION_UNMET;
-    break;
-
-    do {
-    case CARD_ID_ARTICLE_4_13:
-        if (side == 0) {
-            if (work->command.phase != CARD_COND_PHASE_SIDE0)
-                result = CARD_CONDITION_WRONG_PHASE;
-        } else
-            result = work->command.phase == CARD_COND_PHASE_SIDE1 ? CARD_CONDITION_MET : CARD_CONDITION_WRONG_PHASE;
-        if (result)
-            return result;
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0 && (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_INVOKE:
-        if (side == 0) {
-            if (work->command.phase != CARD_COND_PHASE_SIDE0)
-                result = CARD_CONDITION_WRONG_PHASE;
-        } else
-            result = work->command.phase == CARD_COND_PHASE_SIDE1 ? CARD_CONDITION_MET : CARD_CONDITION_WRONG_PHASE;
-        if (result)
-            return result;
-        for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
-            if (own->operations[i] >= 0) {
-                met = 1;
-                break;
-            }
-            if (other->operations[i] >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        /* falls through into the shared 102/110/115 scan */
-
-    case CARD_ID_PHASE_CANNON:
-    case CARD_ID_X_BUSTER:
-    case CARD_ID_MILTIAN_CONFLICT:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            s16 id = own->disposal[i].battle.layers[0].cardId;
-            if (id >= 0) {
-                met = 1;
-                break;
-            }
-            if (other->disposal[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            s16 id = own->battle[i].battle.layers[0].cardId;
-            if (id >= 0) {
-                met = 1;
-                break;
-            }
-            if (other->battle[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_NOTICE:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->disposal[i].battle.layers[0].cardId >= 0 && other->disposal[i].battle.layers[1].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        if (met)
-            break;
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (other->battle[i].battle.layers[0].cardId >= 0 && other->battle[i].battle.layers[1].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_WAR_CASUALTY:
-    case CARD_ID_PRECISE_SHOOTING:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->battle[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            if (own->disposal[i].battle.layers[0].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    case CARD_ID_RESOLUTION:
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            s16 id = own->disposal[i].battle.layers[0].cardId;
-            if (id >= 0 && own->disposal[i].battle.layers[1].cardId >= 0) {
-                met = 1;
-                break;
-            }
-            if (other->disposal[i].battle.layers[0].cardId >= 0 && other->disposal[i].battle.layers[1].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-            s16 id = own->battle[i].battle.layers[0].cardId;
-            if (id >= 0 && own->battle[i].battle.layers[1].cardId >= 0) {
-                met = 1;
-                break;
-            }
-            if (other->battle[i].battle.layers[0].cardId >= 0 && other->battle[i].battle.layers[1].cardId >= 0) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-
-    } while (0);
-    if (!met)
-        result = CARD_CONDITION_UNMET;
-    break;
-
-    do {
-    case CARD_ID_RECYCLER: {
-        junkCount = CardPlayJunkCnt(own);
-        for (i = 0; i < junkCount; i++) {
-            if (work->definitions[own->junk[i]].flags & (CARD_ATTR_MECH | CARD_ATTR_MECH_WEAPON | CARD_ATTR_HUMAN_WEAPON)) {
-                met = 1;
-                break;
-            }
-        }
-        break;
-    }
-
-    case CARD_ID_REVIVE_DX: {
-        junkCount = CardPlayJunkCnt(own);
-        met = 0;
-        for (i = 0; i < junkCount; i++) {
-            if (work->definitions[own->junk[i]].flags & CARD_ATTR_HUMAN)
-                met++;
-        }
-        if (met < 2)
-            result = CARD_CONDITION_UNMET;
-        goto done;
-    }
-
-    /* Stim DX: the event phase, then one own battle card that CCC107ChkSub does not match. */
-    case CARD_ID_STIM_DX:
-        if (side == 0) {
-            if (work->command.phase != CARD_COND_PHASE_SIDE0) {
-                met = 1;
-                result = CARD_CONDITION_WRONG_PHASE;
-            }
-        } else {
-            if (work->command.phase != CARD_COND_PHASE_SIDE1) {
-                met = 1;
-                result = CARD_CONDITION_WRONG_PHASE;
-            }
-        }
-        if (result == CARD_CONDITION_MET) {
+        do {
+        case CARD_ID_CURE_ALL:
+        case CARD_ID_START_UP:
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (own->battle[i].battle.layers[0].cardId >= 0 && CCC107ChkSub(&own->battle[i].battle) == 0) {
+                if (own->disposal[i].battle.layers[0].cardId >= 0 &&
+                    (own->disposal[i].battle.flags & CARD_STACK_FLAG_FROZEN)) {
                     met = 1;
                     break;
                 }
             }
-            /* Assigned through a temporary: `result = met ? result : ...` merges
-             * two arms and moves the case 107 tail. */
-            outcome = met ? result : CARD_CONDITION_UNMET;
-            result = outcome;
-        }
-        break;
-
-    case CARD_ID_SIMULATION: {
-        junkCount = CardPlayJunkCnt(own) - 1;
-        if (junkCount < 0)
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                    (own->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN)) {
+                    met = 1;
+                    break;
+                }
+            }
             break;
-        if (work->definitions[own->junk[junkCount]].kind & CARD_KIND_SITUATION)
-            met = 1;
-        break;
-    }
 
-    } while (0);
-    if (!met)
-        result = CARD_CONDITION_UNMET;
-    break;
+        case CARD_ID_CURRY:
+        case CARD_ID_BIO_SPHERE:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->disposal[i].battle.layers[0].cardId >= 0 &&
+                    !(work->definitions[own->disposal[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
+                    met = 1;
+                    break;
+                }
+            }
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                    !(work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_SUPPLY_FLEET:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->disposal[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->battle[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_CHARGE:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->disposal[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->battle[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_SURPRISE_ATTACK:
+        case CARD_ID_FEDERATION_CRUISER:
+        case CARD_ID_CONFUSION:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->battle[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_RETREAT:
+        case CARD_ID_WOGLINDE:
+            met = 0; /* already 0 here, but the store is in the original */
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->battle[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            if (!met)
+                break;
+            met = 0;
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->disposal[i].battle.layers[0].cardId < 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            if (!met)
+                result = CARD_CONDITION_OTHER_DISPOSAL_FULL;
+            goto done;
+
+        case CARD_ID_INVITATION:
+            if (side == 0) {
+                if (work->command.phase != CARD_COND_PHASE_SIDE0)
+                    result = CARD_CONDITION_WRONG_PHASE;
+            } else
+                result = work->command.phase == CARD_COND_PHASE_SIDE1 ? CARD_CONDITION_MET : CARD_CONDITION_WRONG_PHASE;
+            if (result)
+                return result;
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                    work->definitions[own->battle[i].battle.layers[0].cardId].attackType == CARD_ATTACK_HAND) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_LANDING_OPERATIONS:
+            for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
+                if (other->operations[i] >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_PREMONITION:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->disposal[i].battle.layers[0].cardId >= 0 &&
+                    (other->disposal[i].battle.flags & CARD_STACK_FLAG_END)) {
+                    met = 1;
+                    break;
+                }
+            }
+            for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
+                if (other->operations[i] >= 0 && (other->operationFlags[i] & 1)) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_DRAGON_SKULL:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                /* The disposal flag is read from the same base register as the battle[i]
+                 * slot (lbu v0,1788(a1)), i.e. as the slot four entries past
+                 * battle[i]; that is disposal[i] because CardPlaySide stores disposal[4]
+                 * right after battle[4]. Writing it as
+                 * other->disposal[i].battle.flags shrinks the function by 16 bytes and
+                 * shifts every branch target after this case. */
+                CardBoardSlot *battleRow = &other->battle[i];
+                s16 id = other->disposal[i].battle.layers[0].cardId;
+                if (id >= 0 && (battleRow[4].battle.flags & CARD_STACK_FLAG_FROZEN) &&
+                    (work->definitions[id].flags & CARD_ATTR_GNOSIS)) {
+                    met = 1;
+                    break;
+                }
+                id = other->battle[i].battle.layers[0].cardId;
+                if (id >= 0 && (other->battle[i].battle.flags & CARD_STACK_FLAG_FROZEN) &&
+                    (work->definitions[id].flags & CARD_ATTR_GNOSIS)) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_EXPULSION_ORDER:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                s16 id = other->disposal[i].battle.layers[0].cardId;
+                if (id >= 0 && (other->disposal[i].battle.flags & CARD_STACK_FLAG_END) &&
+                    (work->definitions[id].flags & CARD_ATTR_HUMAN)) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        } while (0);
+        if (!met)
+            result = CARD_CONDITION_UNMET;
+        break;
+
+        do {
+        case CARD_ID_ARTICLE_4_13:
+            if (side == 0) {
+                if (work->command.phase != CARD_COND_PHASE_SIDE0)
+                    result = CARD_CONDITION_WRONG_PHASE;
+            } else
+                result = work->command.phase == CARD_COND_PHASE_SIDE1 ? CARD_CONDITION_MET : CARD_CONDITION_WRONG_PHASE;
+            if (result)
+                return result;
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                    (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_INVOKE:
+            if (side == 0) {
+                if (work->command.phase != CARD_COND_PHASE_SIDE0)
+                    result = CARD_CONDITION_WRONG_PHASE;
+            } else
+                result = work->command.phase == CARD_COND_PHASE_SIDE1 ? CARD_CONDITION_MET : CARD_CONDITION_WRONG_PHASE;
+            if (result)
+                return result;
+            for (i = 0; i < CARD_OPERATION_SLOTS; i++) {
+                if (own->operations[i] >= 0) {
+                    met = 1;
+                    break;
+                }
+                if (other->operations[i] >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            /* falls through into the shared 102/110/115 scan */
+
+        case CARD_ID_PHASE_CANNON:
+        case CARD_ID_X_BUSTER:
+        case CARD_ID_MILTIAN_CONFLICT:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                s16 id = own->disposal[i].battle.layers[0].cardId;
+                if (id >= 0) {
+                    met = 1;
+                    break;
+                }
+                if (other->disposal[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                s16 id = own->battle[i].battle.layers[0].cardId;
+                if (id >= 0) {
+                    met = 1;
+                    break;
+                }
+                if (other->battle[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_NOTICE:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->disposal[i].battle.layers[0].cardId >= 0 &&
+                    other->disposal[i].battle.layers[1].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            if (met)
+                break;
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (other->battle[i].battle.layers[0].cardId >= 0 && other->battle[i].battle.layers[1].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_WAR_CASUALTY:
+        case CARD_ID_PRECISE_SHOOTING:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->battle[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                if (own->disposal[i].battle.layers[0].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        case CARD_ID_RESOLUTION:
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                s16 id = own->disposal[i].battle.layers[0].cardId;
+                if (id >= 0 && own->disposal[i].battle.layers[1].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+                if (other->disposal[i].battle.layers[0].cardId >= 0 &&
+                    other->disposal[i].battle.layers[1].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                s16 id = own->battle[i].battle.layers[0].cardId;
+                if (id >= 0 && own->battle[i].battle.layers[1].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+                if (other->battle[i].battle.layers[0].cardId >= 0 && other->battle[i].battle.layers[1].cardId >= 0) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+
+        } while (0);
+        if (!met)
+            result = CARD_CONDITION_UNMET;
+        break;
+
+        do {
+        case CARD_ID_RECYCLER: {
+            junkCount = CardPlayJunkCnt(own);
+            for (i = 0; i < junkCount; i++) {
+                if (work->definitions[own->junk[i]].flags &
+                    (CARD_ATTR_MECH | CARD_ATTR_MECH_WEAPON | CARD_ATTR_HUMAN_WEAPON)) {
+                    met = 1;
+                    break;
+                }
+            }
+            break;
+        }
+
+        case CARD_ID_REVIVE_DX: {
+            junkCount = CardPlayJunkCnt(own);
+            met = 0;
+            for (i = 0; i < junkCount; i++) {
+                if (work->definitions[own->junk[i]].flags & CARD_ATTR_HUMAN)
+                    met++;
+            }
+            if (met < 2)
+                result = CARD_CONDITION_UNMET;
+            goto done;
+        }
+
+        /* Stim DX: the event phase, then one own battle card that CCC107ChkSub does not match. */
+        case CARD_ID_STIM_DX:
+            if (side == 0) {
+                if (work->command.phase != CARD_COND_PHASE_SIDE0) {
+                    met = 1;
+                    result = CARD_CONDITION_WRONG_PHASE;
+                }
+            } else {
+                if (work->command.phase != CARD_COND_PHASE_SIDE1) {
+                    met = 1;
+                    result = CARD_CONDITION_WRONG_PHASE;
+                }
+            }
+            if (result == CARD_CONDITION_MET) {
+                for (i = 0; i < CARD_BOARD_SLOTS; i++) {
+                    if (own->battle[i].battle.layers[0].cardId >= 0 && CCC107ChkSub(&own->battle[i].battle) == 0) {
+                        met = 1;
+                        break;
+                    }
+                }
+                /* Assigned through a temporary: `result = met ? result : ...` merges
+                 * two arms and moves the case 107 tail. */
+                outcome = met ? result : CARD_CONDITION_UNMET;
+                result = outcome;
+            }
+            break;
+
+        case CARD_ID_SIMULATION: {
+            junkCount = CardPlayJunkCnt(own) - 1;
+            if (junkCount < 0)
+                break;
+            if (work->definitions[own->junk[junkCount]].kind & CARD_KIND_SITUATION)
+                met = 1;
+            break;
+        }
+
+        } while (0);
+        if (!met)
+            result = CARD_CONDITION_UNMET;
+        break;
 
     case CARD_ID_DESTINY: {
         junkCount = CardPlayJunkCnt(own);
         for (i = 0; i < junkCount; i++) {
-            if ((work->definitions[own->junk[i]].flags & CARD_ATTR_HUMAN) && CardPlayIdentityCheck(work, own, work->definitions[own->junk[i]].identity) == 0) {
+            if ((work->definitions[own->junk[i]].flags & CARD_ATTR_HUMAN) &&
+                CardPlayIdentityCheck(work, own, work->definitions[own->junk[i]].identity) == 0) {
                 met = 1;
                 break;
             }
         }
         if (met) {
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (own->battle[i].battle.layers[0].cardId >= 0 && (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_HUMAN)) {
+                if (own->battle[i].battle.layers[0].cardId >= 0 &&
+                    (work->definitions[own->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_HUMAN)) {
                     met = 2;
                     break;
                 }
@@ -748,7 +743,6 @@ s32 CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work) {
         }
         result = met ? CARD_CONDITION_MET : CARD_CONDITION_UNMET;
         break;
-
     }
 done:
     return result;
@@ -784,8 +778,7 @@ s16 *CPCSearchCommWk(u16 side, CardGameWork *work) {
  * them CardLayerStack * moves them by CardBoardSlot's 12-byte header
  * (measured: stack frame and every temporary address change).
  */
-void CPCPSwapDSBATTLE(void *destination, void *source)
-{
+void CPCPSwapDSBATTLE(void *destination, void *source) {
     CardLayerStackView *dst = destination;
     CardLayerStackView *src = source;
     int i;
@@ -818,8 +811,7 @@ static inline int CardLowByteAiFlag(u8 flags, u8 mask) {
  * the effects it queues, and the damage or movement it applies. Sets complete
  * when the command has finished. Returns the complete flag.
  */
-s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
-                         s16 operand, s16 target) {
+s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, s16 target) {
     s16 *queued;
     CardCursorPosition position;
     CardBoardSlot swapFirst;
@@ -984,10 +976,9 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPCursorMove(side, work);
             CGPCursor2Pos(&work_0, work);
             if (pressed & PAD_CIRCLE) {
-                if ((disposeZone == work_0.zone || battleZone == work_0.zone) &&
-                    work_0.cardId >= 0 &&
-                    (CardSelectBattle(ownSide, work_0.index,
-                                      disposeZone == work_0.zone)->flags & CARD_STACK_FLAG_FROZEN)) {
+                if ((disposeZone == work_0.zone || battleZone == work_0.zone) && work_0.cardId >= 0 &&
+                    (CardSelectBattle(ownSide, work_0.index, disposeZone == work_0.zone)->flags &
+                     CARD_STACK_FLAG_FROZEN)) {
                     CardCommandAdvance(work);
                     xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
@@ -999,8 +990,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             break;
         case 2:
             complete = 1;
-            CCC02ExecSub(&CardSelectBattle(ownSide, work_0.index,
-                                           disposeZone == work_0.zone)->flags);
+            CCC02ExecSub(&CardSelectBattle(ownSide, work_0.index, disposeZone == work_0.zone)->flags);
             CardCursorPassive(CardCursorFor(work));
             break;
         }
@@ -1043,8 +1033,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPCursorMove(side, work);
             CGPCursor2Pos(&work_1, work);
             if (pressed & PAD_CIRCLE) {
-                if ((disposeZone == work_1.zone || battleZone == work_1.zone) &&
-                    work_1.cardId >= 0 && !(CardDefinitionsFor(work)[work_1.cardId].flags & CARD_ATTR_GNOSIS)) {
+                if ((disposeZone == work_1.zone || battleZone == work_1.zone) && work_1.cardId >= 0 &&
+                    !(CardDefinitionsFor(work)[work_1.cardId].flags & CARD_ATTR_GNOSIS)) {
                     CardCommandAdvance(work);
                     xglSoundEffectNormalID(SE_DECIDE, 0);
                 } else {
@@ -1057,8 +1047,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         case 2:
             complete = 1;
             CCC03ExecSub(side, work, &ownSide->hand,
-                         CardSelectBattle(ownSide, work_1.index,
-                                          disposeZone == work_1.zone));
+                         CardSelectBattle(ownSide, work_1.index, disposeZone == work_1.zone));
             CardCursorPassive(CardCursorFor(work));
             break;
         }
@@ -1092,9 +1081,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             else
                 CardCommandAdvance(work);
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     case CARD_COMMAND_SUPPLY_FLEET: {
@@ -1128,9 +1115,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             else
                 CardCommandAdvance(work);
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     }
@@ -1277,8 +1262,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             complete = 1;
             CCC38ExecSub(opponentSide, work, otherSide, &work_6);
             break;
-        default:
-            break;
+        default: break;
         }
         break;
     }
@@ -1330,7 +1314,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             cnt_8 = 0;
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 CardLayerStack *card = &ownSide->battle[i].battle;
-                if (card->layers[0].cardId >= 0 && CardChkAttackType(CardDefinitionsFor(work), card) == CARD_ATTACK_HAND) {
+                if (card->layers[0].cardId >= 0 &&
+                    CardChkAttackType(CardDefinitionsFor(work), card) == CARD_ATTACK_HAND) {
                     int power = CardDefinitionsFor(work)[card->layers[0].cardId].attackPower;
                     if (card->layers[1].cardId >= 0)
                         power = CardDefinitionsFor(work)[card->layers[1].cardId].attackPower;
@@ -1382,9 +1367,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             else
                 CardCommandAdvance(work);
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     case CARD_COMMAND_UMN_INVASION:
@@ -1406,9 +1389,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             else
                 CardCommandAdvance(work);
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     /* Investigation: the player picks one of the top deck cards, which goes to hand before the deck is shuffled. */
@@ -1443,8 +1424,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             }
             rotated = 1;
             if (!(held & PAD_TRIANGLE)) {
-                if ((side != 0 && work->rotStageId == 0) ||
-                    (side == 0 && work->rotStageId != 0)) {
+                if ((side != 0 && work->rotStageId == 0) || (side == 0 && work->rotStageId != 0)) {
                     CGCPHandDispSub3(CardDefinitionsFor(work), ownSide, -1, 0, 0);
                 } else {
                     rotated = 0;
@@ -1468,9 +1448,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             break;
         }
         case 3:
-        case CARD_STEP_FINISH:
-            complete = 1;
-            break;
+        case CARD_STEP_FINISH: complete = 1; break;
         }
         break;
     case CARD_COMMAND_LANDING_OPERATIONS: {
@@ -1553,8 +1531,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                     if (disposalTargetZone == work_13.zone) {
                         if (otherSide->disposal[work_13.index].battle.flags & CARD_STACK_FLAG_END)
                             CardCommandAdvance(work);
-                    } else if (operationTargetZone == work_13.zone &&
-                               (otherSide->operationFlags[work_13.index] & 1)) {
+                    } else if (operationTargetZone == work_13.zone && (otherSide->operationFlags[work_13.index] & 1)) {
                         CardCommandAdvance(work);
                     }
                 }
@@ -1617,12 +1594,12 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPCursorMove(side, work);
             CGPCursor2Pos(&work_14, work);
             if (pressed & PAD_CIRCLE) {
-                if (work_14.cardId >= 0 &&
-                    (disposeZone == work_14.zone || battleZone == work_14.zone)) {
+                if (work_14.cardId >= 0 && (disposeZone == work_14.zone || battleZone == work_14.zone)) {
                     card = &otherSide->disposal[work_14.index].battle;
                     if (battleZone == work_14.zone)
                         card = &otherSide->battle[work_14.index].battle;
-                    if ((CardDefinitionsFor(work)[card->layers[0].cardId].flags & CARD_ATTR_GNOSIS) && (card->flags & CARD_STACK_FLAG_FROZEN)) {
+                    if ((CardDefinitionsFor(work)[card->layers[0].cardId].flags & CARD_ATTR_GNOSIS) &&
+                        (card->flags & CARD_STACK_FLAG_FROZEN)) {
                         CardCursorPassive(CardCursorFor(work));
                         xglSoundEffectNormalID(SE_DECIDE, 0);
                         CardCommandAdvance(work);
@@ -1659,7 +1636,9 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 CardBoardSlot *slot = &otherSide->disposal[i];
-                if (slot->battle.layers[0].cardId >= 0 && (CardDefinitionsFor(work)[slot->battle.layers[0].cardId].flags & CARD_ATTR_HUMAN) && (slot->battle.flags & CARD_STACK_FLAG_END)) {
+                if (slot->battle.layers[0].cardId >= 0 &&
+                    (CardDefinitionsFor(work)[slot->battle.layers[0].cardId].flags & CARD_ATTR_HUMAN) &&
+                    (slot->battle.flags & CARD_STACK_FLAG_END)) {
                     work_15.zone = targetZone;
                     work_15.index = i;
                     CardCursorActive(CardCursorFor(work), &work_15, CARD_CURSOR_SELECTABLE);
@@ -1672,7 +1651,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPCursor2Pos(&work_15, work);
             if (pressed & PAD_CIRCLE) {
                 if (work_15.cardId >= 0 && targetZone == work_15.zone) {
-                    if ((CardDefinitionsFor(work)[otherSide->disposal[work_15.index].battle.layers[0].cardId].flags & CARD_ATTR_HUMAN) &&
+                    if ((CardDefinitionsFor(work)[otherSide->disposal[work_15.index].battle.layers[0].cardId].flags &
+                         CARD_ATTR_HUMAN) &&
                         (otherSide->disposal[work_15.index].battle.flags & CARD_STACK_FLAG_END)) {
                         xglSoundEffectNormalID(SE_DECIDE, 0);
                         CardCommandAdvance(work);
@@ -1860,33 +1840,29 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 lifeLoss = -ownSide->disposal[i].battle.layers[0].life;
                 ownSide->disposal[i].battle.layers[0].life = 0;
                 CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[i].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
-                              ownSide->disposal[i].battle.position, &ownSide->disposal[i].battle);
+                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0, ownSide->disposal[i].battle.position,
+                              &ownSide->disposal[i].battle);
             }
             if (otherSide->disposal[i].battle.layers[0].cardId >= 0) {
                 lifeLoss = -otherSide->disposal[i].battle.layers[0].life;
                 otherSide->disposal[i].battle.layers[0].life = 0;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
-                              otherSide->disposal[i].battle.position, 0);
+                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->disposal[i].battle.position, 0);
                 CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
-                              otherSide->disposal[i].battle.position,
-                              &otherSide->disposal[i].battle);
+                              otherSide->disposal[i].battle.position, &otherSide->disposal[i].battle);
             }
         }
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
             if (ownSide->battle[i].battle.layers[0].cardId >= 0) {
                 lifeLoss = -ownSide->battle[i].battle.layers[0].life;
                 ownSide->battle[i].battle.layers[0].life = 0;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0,
-                              ownSide->battle[i].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
-                              ownSide->battle[i].battle.position, &ownSide->disposal[i].battle);
+                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[i].battle.position, 0);
+                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0, ownSide->battle[i].battle.position,
+                              &ownSide->disposal[i].battle);
             }
             if (otherSide->battle[i].battle.layers[0].cardId >= 0) {
                 lifeLoss = -otherSide->battle[i].battle.layers[0].life;
                 otherSide->battle[i].battle.layers[0].life = 0;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
-                              otherSide->battle[i].battle.position, 0);
+                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->battle[i].battle.position, 0);
                 CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
                               otherSide->battle[i].battle.position, &otherSide->battle[i].battle);
             }
@@ -1899,18 +1875,23 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         int lifeLoss;
         for (destructionIndex = 0; destructionIndex < CARD_BOARD_SLOTS; destructionIndex++) {
             if (ownSide->battle[destructionIndex].battle.layers[0].cardId >= 0 &&
-                (CardDefinitionsFor(work)[ownSide->battle[destructionIndex].battle.layers[0].cardId].flags & (CARD_ATTR_GNOSIS | CARD_ATTR_MECH))) {
+                (CardDefinitionsFor(work)[ownSide->battle[destructionIndex].battle.layers[0].cardId].flags &
+                 (CARD_ATTR_GNOSIS | CARD_ATTR_MECH))) {
                 lifeLoss = -ownSide->battle[destructionIndex].battle.layers[0].life;
                 ownSide->battle[destructionIndex].battle.layers[0].life = 0;
-                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[destructionIndex].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0, ownSide->battle[destructionIndex].battle.position,
+                CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[destructionIndex].battle.position,
+                              0);
+                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
+                              ownSide->battle[destructionIndex].battle.position,
                               &ownSide->disposal[destructionIndex].battle);
             }
             if (otherSide->battle[destructionIndex].battle.layers[0].cardId >= 0 &&
-                (CardDefinitionsFor(work)[otherSide->battle[destructionIndex].battle.layers[0].cardId].flags & (CARD_ATTR_GNOSIS | CARD_ATTR_MECH))) {
+                (CardDefinitionsFor(work)[otherSide->battle[destructionIndex].battle.layers[0].cardId].flags &
+                 (CARD_ATTR_GNOSIS | CARD_ATTR_MECH))) {
                 lifeLoss = -otherSide->battle[destructionIndex].battle.layers[0].life;
                 otherSide->battle[destructionIndex].battle.layers[0].life = 0;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->battle[destructionIndex].battle.position, 0);
+                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                              otherSide->battle[destructionIndex].battle.position, 0);
                 CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, lifeLoss, 0,
                               otherSide->battle[destructionIndex].battle.position,
                               &otherSide->battle[destructionIndex].battle);
@@ -1935,14 +1916,16 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_DISCARD_WEAPON);
             CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (otherSide->disposal[i].battle.layers[0].cardId >= 0 && otherSide->disposal[i].battle.layers[1].cardId >= 0) {
+                if (otherSide->disposal[i].battle.layers[0].cardId >= 0 &&
+                    otherSide->disposal[i].battle.layers[1].cardId >= 0) {
                     work_16.zone = disposalTargetZone;
                     work_16.index = i;
                     CardCursorActive(CardCursorFor(work), &work_16, CARD_CURSOR_SELECTABLE);
                 }
             }
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
-                if (otherSide->battle[i].battle.layers[0].cardId >= 0 && otherSide->battle[i].battle.layers[1].cardId >= 0) {
+                if (otherSide->battle[i].battle.layers[0].cardId >= 0 &&
+                    otherSide->battle[i].battle.layers[1].cardId >= 0) {
                     work_16.zone = battleTargetZone;
                     work_16.index = i;
                     CardCursorActive(CardCursorFor(work), &work_16, CARD_CURSOR_SELECTABLE);
@@ -1954,8 +1937,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPCursorMove(side, work);
             CGPCursor2Pos(&work_16, work);
             if (pressed & PAD_CIRCLE) {
-                if (work_16.cardId >= 0 &&
-                    (disposalTargetZone == work_16.zone || battleTargetZone == work_16.zone)) {
+                if (work_16.cardId >= 0 && (disposalTargetZone == work_16.zone || battleTargetZone == work_16.zone)) {
                     CardLayerStack *card = &otherSide->battle[work_16.index].battle;
                     if (disposalTargetZone == work_16.zone)
                         card = &otherSide->disposal[work_16.index].battle;
@@ -2010,12 +1992,15 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
             if (ownSide->disposal[slotIndex].battle.layers[1].cardId >= 0) {
                 if (ownSide->disposal[slotIndex].battle.layers[1].cardId != CARD_ID_SHIELD) {
-                    ownSide->disposal[slotIndex].battle.power = CardDefinitionsFor(work)[ownSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
-                    ownSide->disposal[slotIndex].battle.powerLimit = CardDefinitionsFor(work)[ownSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
+                    ownSide->disposal[slotIndex].battle.power =
+                        CardDefinitionsFor(work)[ownSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
+                    ownSide->disposal[slotIndex].battle.powerLimit =
+                        CardDefinitionsFor(work)[ownSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (ownSide->disposal[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[slotIndex].battle.position, 0);
+                        CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[slotIndex].battle.position,
+                                      0);
                         ownSide->junk[ownJunkCount++] = ownSide->disposal[slotIndex].battle.layers[layerIndex].cardId;
                         ownSide->disposal[slotIndex].battle.layers[layerIndex].life = 0;
                         ownSide->disposal[slotIndex].battle.layers[layerIndex].powerPlus = 0;
@@ -2025,13 +2010,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             }
             if (otherSide->disposal[slotIndex].battle.layers[1].cardId >= 0) {
                 if (otherSide->disposal[slotIndex].battle.layers[1].cardId != CARD_ID_SHIELD) {
-                    otherSide->disposal[slotIndex].battle.power = CardDefinitionsFor(work)[otherSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
-                    otherSide->disposal[slotIndex].battle.powerLimit = CardDefinitionsFor(work)[otherSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
+                    otherSide->disposal[slotIndex].battle.power =
+                        CardDefinitionsFor(work)[otherSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
+                    otherSide->disposal[slotIndex].battle.powerLimit =
+                        CardDefinitionsFor(work)[otherSide->disposal[slotIndex].battle.layers[0].cardId].basePower;
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (otherSide->disposal[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->disposal[slotIndex].battle.position, 0);
-                        otherSide->junk[opponentJunkCount++] = otherSide->disposal[slotIndex].battle.layers[layerIndex].cardId;
+                        CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                                      otherSide->disposal[slotIndex].battle.position, 0);
+                        otherSide->junk[opponentJunkCount++] =
+                            otherSide->disposal[slotIndex].battle.layers[layerIndex].cardId;
                         otherSide->disposal[slotIndex].battle.layers[layerIndex].life = 0;
                         otherSide->disposal[slotIndex].battle.layers[layerIndex].powerPlus = 0;
                         otherSide->disposal[slotIndex].battle.layers[layerIndex].cardId = -1;
@@ -2042,12 +2031,15 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         for (slotIndex = 0; slotIndex < CARD_BOARD_SLOTS; slotIndex++) {
             if (ownSide->battle[slotIndex].battle.layers[1].cardId >= 0) {
                 if (ownSide->battle[slotIndex].battle.layers[1].cardId != CARD_ID_SHIELD) {
-                    ownSide->battle[slotIndex].battle.power = CardDefinitionsFor(work)[ownSide->battle[slotIndex].battle.layers[0].cardId].basePower;
-                    ownSide->battle[slotIndex].battle.powerLimit = CardDefinitionsFor(work)[ownSide->battle[slotIndex].battle.layers[0].cardId].basePower;
+                    ownSide->battle[slotIndex].battle.power =
+                        CardDefinitionsFor(work)[ownSide->battle[slotIndex].battle.layers[0].cardId].basePower;
+                    ownSide->battle[slotIndex].battle.powerLimit =
+                        CardDefinitionsFor(work)[ownSide->battle[slotIndex].battle.layers[0].cardId].basePower;
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (ownSide->battle[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[slotIndex].battle.position, 0);
+                        CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[slotIndex].battle.position,
+                                      0);
                         ownSide->junk[ownJunkCount++] = ownSide->battle[slotIndex].battle.layers[layerIndex].cardId;
                         ownSide->battle[slotIndex].battle.layers[layerIndex].life = 0;
                         ownSide->battle[slotIndex].battle.layers[layerIndex].powerPlus = 0;
@@ -2057,13 +2049,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             }
             if (otherSide->battle[slotIndex].battle.layers[1].cardId >= 0) {
                 if (otherSide->battle[slotIndex].battle.layers[1].cardId != CARD_ID_SHIELD) {
-                    otherSide->battle[slotIndex].battle.power = CardDefinitionsFor(work)[otherSide->battle[slotIndex].battle.layers[0].cardId].basePower;
-                    otherSide->battle[slotIndex].battle.powerLimit = CardDefinitionsFor(work)[otherSide->battle[slotIndex].battle.layers[0].cardId].basePower;
+                    otherSide->battle[slotIndex].battle.power =
+                        CardDefinitionsFor(work)[otherSide->battle[slotIndex].battle.layers[0].cardId].basePower;
+                    otherSide->battle[slotIndex].battle.powerLimit =
+                        CardDefinitionsFor(work)[otherSide->battle[slotIndex].battle.layers[0].cardId].basePower;
                 }
                 for (layerIndex = 1; layerIndex < CARD_STACK_LAYERS; layerIndex++) {
                     if (otherSide->battle[slotIndex].battle.layers[layerIndex].cardId >= 0) {
-                        CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->battle[slotIndex].battle.position, 0);
-                        otherSide->junk[opponentJunkCount++] = otherSide->battle[slotIndex].battle.layers[layerIndex].cardId;
+                        CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                                      otherSide->battle[slotIndex].battle.position, 0);
+                        otherSide->junk[opponentJunkCount++] =
+                            otherSide->battle[slotIndex].battle.layers[layerIndex].cardId;
                         otherSide->battle[slotIndex].battle.layers[layerIndex].life = 0;
                         otherSide->battle[slotIndex].battle.layers[layerIndex].powerPlus = 0;
                         otherSide->battle[slotIndex].battle.layers[layerIndex].cardId = -1;
@@ -2098,7 +2094,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             if (pressed & PAD_CIRCLE) {
                 int cardId = ownSide->junk[NowNo_17];
                 if (CardDefinitionsFor(work)[cardId].kind == CARD_KIND_BATTLE &&
-                    (CardDefinitionsFor(work)[cardId].flags & (CARD_ATTR_MECH | CARD_ATTR_MECH_WEAPON | CARD_ATTR_HUMAN_WEAPON))) {
+                    (CardDefinitionsFor(work)[cardId].flags &
+                     (CARD_ATTR_MECH | CARD_ATTR_MECH_WEAPON | CARD_ATTR_HUMAN_WEAPON))) {
                     xglSoundEffectNormalID(SE_DECIDE, 0);
                     CardCommandAdvance(work);
                 } else {
@@ -2116,9 +2113,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CardPlayCleanJunk(ownSide);
             CardCommandAdvance(work);
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     case CARD_COMMAND_REVIVE_DX:
@@ -2169,9 +2164,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 CardCommandSetStep(work, CARD_STEP_FINISH);
             }
             break;
-        case CARD_STEP_FINISH:
-            complete = 1;
-            break;
+        case CARD_STEP_FINISH: complete = 1; break;
         }
         break;
     case CARD_COMMAND_STIM_DX: {
@@ -2211,8 +2204,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             complete = 1;
             CCC26ExecSub(side, work, ownSide, &work_20);
             break;
-        default:
-            break;
+        default: break;
         }
         break;
     }
@@ -2270,8 +2262,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPCursorMove(side, work);
             CGPCursor2Pos(&work_21, work);
             if (pressed & PAD_CIRCLE) {
-                if ((disposeZone == work_21.zone || battleZone == work_21.zone) &&
-                    work_21.cardId >= 0) {
+                if ((disposeZone == work_21.zone || battleZone == work_21.zone) && work_21.cardId >= 0) {
                     CardCursorActive(CardCursorFor(work), &work_21, CARD_CURSOR_CHOSEN);
                     CardCommandAdvance(work);
                     xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -2327,15 +2318,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             if (ownSide->disposal[damageIndex].battle.layers[0].cardId >= 0) {
                 ownSide->disposal[damageIndex].battle.layers[0].life--;
                 CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->disposal[damageIndex].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0, ownSide->disposal[damageIndex].battle.position,
-                              &ownSide->disposal[damageIndex].battle);
+                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                              ownSide->disposal[damageIndex].battle.position, &ownSide->disposal[damageIndex].battle);
                 if (ownSide->disposal[damageIndex].battle.layers[0].life < 0)
                     ownSide->disposal[damageIndex].battle.layers[0].life = 0;
             }
             if (otherSide->disposal[damageIndex].battle.layers[0].cardId >= 0) {
                 otherSide->disposal[damageIndex].battle.layers[0].life--;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->disposal[damageIndex].battle.position, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0, otherSide->disposal[damageIndex].battle.position,
+                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                              otherSide->disposal[damageIndex].battle.position, 0);
+                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                              otherSide->disposal[damageIndex].battle.position,
                               &otherSide->disposal[damageIndex].battle);
                 if (otherSide->disposal[damageIndex].battle.layers[0].life < 0)
                     otherSide->disposal[damageIndex].battle.layers[0].life = 0;
@@ -2345,16 +2338,17 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             if (ownSide->battle[damageIndex].battle.layers[0].cardId >= 0) {
                 ownSide->battle[damageIndex].battle.layers[0].life--;
                 CardSetEffect(side, work, CARD_EFFECT_SWIRL, 0, 0, ownSide->battle[damageIndex].battle.position, 0);
-                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0, ownSide->battle[damageIndex].battle.position,
-                              &ownSide->battle[damageIndex].battle);
+                CardSetEffect(side, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                              ownSide->battle[damageIndex].battle.position, &ownSide->battle[damageIndex].battle);
                 if (ownSide->battle[damageIndex].battle.layers[0].life < 0)
                     ownSide->battle[damageIndex].battle.layers[0].life = 0;
             }
             if (otherSide->battle[damageIndex].battle.layers[0].cardId >= 0) {
                 otherSide->battle[damageIndex].battle.layers[0].life--;
-                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0, otherSide->battle[damageIndex].battle.position, 0);
-                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0, otherSide->battle[damageIndex].battle.position,
-                              &otherSide->battle[damageIndex].battle);
+                CardSetEffect(opponentSide, work, CARD_EFFECT_SWIRL, 0, 0,
+                              otherSide->battle[damageIndex].battle.position, 0);
+                CardSetEffect(opponentSide, work, CARD_EFFECT_DAMAGE_NUMBER, -1, 0,
+                              otherSide->battle[damageIndex].battle.position, &otherSide->battle[damageIndex].battle);
                 if (otherSide->battle[damageIndex].battle.layers[0].life < 0)
                     otherSide->battle[damageIndex].battle.layers[0].life = 0;
             }
@@ -2409,9 +2403,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             break;
         case 2:
             complete = 1;
-            CCC30ExecSub(opponentSide, work,
-                         CardSelectBattle(otherSide, work_23.index,
-                                          disposeZone == work_23.zone));
+            CCC30ExecSub(opponentSide, work, CardSelectBattle(otherSide, work_23.index, disposeZone == work_23.zone));
             CardCursorPassive(CardCursorFor(work));
             break;
         }
@@ -2436,9 +2428,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         if (side != 0)
             battleZone = CARD_ZONE_SIDE1_BATTLE;
         switch (CardCommandStep(work)) {
-        case 0:
-            CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_REPLACED);
-            CardCommandAdvance(work);
+        case 0: CGPSetPermanentMess(work, CGP_PERM_MESS_SELECT_REPLACED); CardCommandAdvance(work);
         case 1:
             CardCursorPassive(CardCursorFor(work));
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -2499,8 +2489,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             if (pressed & PAD_CIRCLE) {
                 int cardId = ownSide->junk[NowNo_24];
                 if ((CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_HUMAN) &&
-                    CardPlayIdentityCheck(work, ownSide,
-                                          CardDefinitionsFor(work)[cardId].identity) == 0) {
+                    CardPlayIdentityCheck(work, ownSide, CardDefinitionsFor(work)[cardId].identity) == 0) {
                     xglSoundEffectNormalID(SE_DECIDE, 0);
                     CardCommandAdvance(work);
                 } else {
@@ -2597,8 +2586,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             nmlModelSetPlace(&matrix);
             nmlModelSetTexture(CARD_PROMPT_TEXTURE);
             nmlModelEntryCard(CARD_PROMPT_MODEL);
-            if ((side != 0 && work->rotStageId == 0) ||
-                (side == 0 && work->rotStageId != 0)) {
+            if ((side != 0 && work->rotStageId == 0) || (side == 0 && work->rotStageId != 0)) {
                 CGCPHandDispSub2(CardDefinitionsFor(work), otherSide, NowNo_26, 0);
             } else {
                 CGCPHandDispSub3(CardDefinitionsFor(work), otherSide, NowNo_26, 0, 0);
@@ -2615,12 +2603,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 CardCommandRewind(work);
             }
             break;
-        case 3:
-            CardCommandAdvance(work);
-            break;
-        case 4:
-            complete = 1;
-            break;
+        case 3: CardCommandAdvance(work); break;
+        case 4: complete = 1; break;
         }
         break;
     }
@@ -2684,9 +2668,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 CardCommandRewind(work);
             }
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     }
@@ -2752,9 +2734,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 CardCommandRewind(work);
             }
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     }
@@ -2818,9 +2798,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 CardCommandRewind(work);
             }
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     }
@@ -2886,9 +2864,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 CardCommandRewind(work);
             }
             break;
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     }
@@ -2908,9 +2884,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPSetErrorMessPlus(side, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_BUNNIE);
             CardCommandAdvance(work);
             break;
-        case 1:
-            CardCommandAdvance(work);
-            break;
+        case 1: CardCommandAdvance(work); break;
         case 2: {
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (work->player.battle[i].battle.layers[0].cardId >= 0)
@@ -2927,9 +2901,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CardCommandAdvance(work);
             break;
         }
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     }
@@ -2971,32 +2943,25 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             }
             break;
         }
-        case 1:
-            CardCommandAdvance(work);
-            break;
-        case 2:
-        {
+        case 1: CardCommandAdvance(work); break;
+        case 2: {
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 int cardId = work->player.battle[i].battle.layers[0].cardId;
                 if (cardId >= 0 && (CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_REALIAN)) {
-                    CardPlayReturnCard(&playerSide->hand,
-                                       &work->player.battle[0].battle, i);
+                    CardPlayReturnCard(&playerSide->hand, &work->player.battle[0].battle, i);
                 }
                 {
                     s16 *otherSlotCardId = &work->enemy.battle[i].battle.layers[0].cardId;
                     cardId = *otherSlotCardId;
                     if (cardId >= 0 && (CardDefinitionsFor(work)[cardId].flags & CARD_ATTR_REALIAN)) {
-                        CardPlayReturnCard(&enemySide->hand,
-                                           &work->enemy.battle[0].battle, i);
+                        CardPlayReturnCard(&enemySide->hand, &work->enemy.battle[0].battle, i);
                     }
                 }
             }
             CardCommandAdvance(work);
             break;
         }
-        case 3:
-            complete = 1;
-            break;
+        case 3: complete = 1; break;
         }
         break;
     }
@@ -3114,12 +3079,11 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         }
         break;
     }
-    /* Lv 1 Shion: after the confirm, the player picks Lv 10 Shion from the deck; it goes to hand and the deck is shuffled. */
+    /* Lv 1 Shion: after the confirm, the player picks Lv 10 Shion from the deck; it goes to hand and the deck is
+     * shuffled. */
     case CARD_COMMAND_LV_1_SHION:
         switch (CardCommandStep(work)) {
-        case 0:
-            CardCommandAdvance(work);
-            break;
+        case 0: CardCommandAdvance(work); break;
         case 1:
             if (controlledByAi) {
                 CardEnemyAnswerSionSearch(side, work);
@@ -3227,9 +3191,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CardCommandSetStep(work, nextStep);
             break;
         }
-        case 1:
-            CardCommandAdvance(work);
-            break;
+        case 1: CardCommandAdvance(work); break;
         case 2:
             ownSide->battle[operand].battle.layers[0].life = 0;
             xglSoundEffectNormalID(CARD_SE_HIT, 0);
@@ -3276,9 +3238,7 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
             CGPSetErrorMessPlus(opponentSide, work, CGP_ERR_USE_CARD_EFFECT, CARD_ID_JOACHIM_MIZRAHI);
             CardCommandAdvance(work);
             break;
-        case 1:
-            complete = 1;
-            break;
+        case 1: complete = 1; break;
         }
         break;
     case CARD_COMMAND_GARGOYLE_TRIGGER:
@@ -3293,22 +3253,23 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         break;
     case CARD_COMMAND_GARGOYLE: {
         int victimIndex;
-        rotated = (side == 0 && work->rotStageId == 0) ||
-                  (side != 0 && work->rotStageId != 0);
+        rotated = (side == 0 && work->rotStageId == 0) || (side != 0 && work->rotStageId != 0);
         for (victimIndex = 0; victimIndex < CARD_BOARD_SLOTS; victimIndex++) {
             if (otherSide->disposal[victimIndex].battle.layers[0].cardId >= 0 &&
                 otherSide->disposal[victimIndex].battle.layers[1].cardId != CARD_ID_SHIELD &&
                 otherSide->disposal[victimIndex].battle.layers[0].cardId != CARD_ID_BATTLE_SUIT) {
                 otherSide->disposal[victimIndex].battle.layers[0].damageTimer = CARD_DAMAGE_TIMER_FRAMES;
                 otherSide->disposal[victimIndex].battle.layers[0].life--;
-                attackerRecord = (void *) &((CardBoardSlot *)(void *) ownSide)[operand];
+                attackerRecord = (void *)&((CardBoardSlot *)(void *)ownSide)[operand];
                 CardSetEffect(side, work, CARD_EFFECT_SHOT, 0, 0, attackerRecord->battle[0].battle.position,
                               &otherSide->disposal[victimIndex].battle);
                 if (rotated) {
-                    CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER_ROTATED, 1, 0, otherSide->disposal[victimIndex].battle.position,
+                    CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER_ROTATED, 1, 0,
+                                  otherSide->disposal[victimIndex].battle.position,
                                   &otherSide->disposal[victimIndex].battle);
                 } else {
-                    CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0, otherSide->disposal[victimIndex].battle.position,
+                    CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0,
+                                  otherSide->disposal[victimIndex].battle.position,
                                   &otherSide->disposal[victimIndex].battle);
                 }
             }
@@ -3321,7 +3282,8 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
                 otherSide->battle[victimIndex].battle.layers[0].damageTimer = CARD_DAMAGE_TIMER_FRAMES;
                 otherSide->battle[victimIndex].battle.layers[0].life--;
                 CardSetEffect(side, work, CARD_EFFECT_SHOT, 0, 0, ownSide->battle[operand].battle.position, card);
-                CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0, otherSide->battle[victimIndex].battle.position, card);
+                CardSetEffect(side, work, CARD_EFFECT_HIT_NUMBER, 1, 0, otherSide->battle[victimIndex].battle.position,
+                              card);
             }
         }
         complete = 1;
@@ -3354,16 +3316,12 @@ s32 CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work,
         }
         break;
     }
-    case 0:
-        complete = 1;
-        break;
+    case 0: complete = 1; break;
     case 5:
     case 6:
     case CARD_COMMAND_MIYUKIS_EMAIL:
     case CARD_COMMAND_SONG:
-    default:
-        complete = 1;
-        break;
+    default: complete = 1; break;
     }
     return complete;
 }
@@ -3383,7 +3341,8 @@ void CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work) {
     do {
         if (entry[CARD_QUEUE_PHASE] == phase) {
             work->command.commandIndex = 1;
-            if (CardPlayCommandPlay(side, entry[CARD_QUEUE_COMMAND], work, entry[CARD_QUEUE_OPERAND], entry[CARD_QUEUE_TARGET]) != 0) {
+            if (CardPlayCommandPlay(side, entry[CARD_QUEUE_COMMAND], work, entry[CARD_QUEUE_OPERAND],
+                                    entry[CARD_QUEUE_TARGET]) != 0) {
                 CGPSetPermanentMess(work, 0);
                 work->command.commandIndex = 0;
                 work->command.step = 0;

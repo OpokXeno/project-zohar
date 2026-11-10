@@ -13,10 +13,10 @@
  * both functions here leave it at 1.
  */
 typedef struct SGsPacket {
-    int count;              /* +0x00 */
-    int tagIndex;           /* +0x04 */
-    int loopCount;          /* +0x08 */
-    union SGsGifRecord *base;     /* +0x0c, starts at the scratchpad (0x70000000) */
+    int count;                /* +0x00 */
+    int tagIndex;             /* +0x04 */
+    int loopCount;            /* +0x08 */
+    union SGsGifRecord *base; /* +0x0c, starts at the scratchpad (0x70000000) */
 } SGsPacket;
 
 void *svGetImageListItem(int type, unsigned int flags);

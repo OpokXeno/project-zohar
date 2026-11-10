@@ -49,7 +49,7 @@ typedef struct SeisanControlState {
  */
 typedef struct SeisanCharRecord {
     int experience;
-    int nextExp;                    /* +0x04 */
+    int nextExp; /* +0x04 */
     unsigned char unmodeled_08[4];
     int techPoints;
     int skillPoints;
@@ -74,11 +74,11 @@ typedef struct SeisanCountTarget {
  * character's dataPlChaGet(chrNo)->nextExp, for chrNo 1..12.
  */
 typedef struct SeisanCountData {
-    unsigned int state;             /* +0x00: selected by subSeisanMain */
-    SeisanCountTarget targets[3];    /* +0x04: three 32-byte snapshots */
+    unsigned int state;           /* +0x00: selected by subSeisanMain */
+    SeisanCountTarget targets[3]; /* +0x04: three 32-byte snapshots */
     unsigned char unmodeled_64[4];
-    long countedMoney;              /* +0x68: ld/sd in SeisanCountMain */
-    int nextExp[12];                /* +0x70: character 1..12's next_exp, set by SeisanCountInit1 */
+    long countedMoney; /* +0x68: ld/sd in SeisanCountMain */
+    int nextExp[12];   /* +0x70: character 1..12's next_exp, set by SeisanCountInit1 */
     unsigned char unmodeled_A0[0x10];
 } SeisanCountData;
 
@@ -99,12 +99,12 @@ typedef struct SeisanHissatuEntry {
     int level;
     int hp;
     int ep;
-    int learnedIds[6];               /* +0x20: names fetched by tskSeisanStatus */
-    int count;                      /* +0x38 in each 0x3c-byte result row */
+    int learnedIds[6]; /* +0x20: names fetched by tskSeisanStatus */
+    int count;         /* +0x38 in each 0x3c-byte result row */
 } SeisanHissatuEntry;
 
 typedef struct SeisanResultData {
-    SeisanHissatuEntry entries[3];  /* Three rows: SeisanInit clears 180 bytes. */
+    SeisanHissatuEntry entries[3]; /* Three rows: SeisanInit clears 180 bytes. */
 } SeisanResultData;
 
 /* The unit record read by SeisanCountInit2/SeisanCountMain: signed
@@ -128,9 +128,9 @@ typedef struct SeisanRibbonData {
 
 typedef struct SeisanButtonSprite {
     unsigned char unmodeled_00[4];
-    short x;                        /* +0x04 */
-    short y;                        /* +0x06 */
-    int color;                      /* +0x08 */
+    short x;   /* +0x04 */
+    short y;   /* +0x06 */
+    int color; /* +0x08 */
     unsigned char unmodeled_0c[0x28 - 0x0c];
 } SeisanButtonSprite;
 
@@ -140,9 +140,9 @@ typedef struct SeisanButtonSprite {
  */
 typedef struct SeisanButtonWork {
     unsigned char unmodeled_00[4];
-    int color;                      /* +0x04 */
-    EMessageParam message;          /* +0x08 */
-    SeisanButtonSprite sprite;      /* +0x4c */
+    int color;                 /* +0x04 */
+    EMessageParam message;     /* +0x08 */
+    SeisanButtonSprite sprite; /* +0x4c */
 } SeisanButtonWork;
 
 typedef struct SeisanFadeVertex {
@@ -163,11 +163,8 @@ typedef struct SeisanFadeData {
     SeisanFadeVertex vertices[4];
     unsigned char unmodeled_34[4];
     int terminatorDepth;
-    unsigned char unmodeled_3c[4];  /* SeisanInit advances 64 bytes after this block. */
+    unsigned char unmodeled_3c[4]; /* SeisanInit advances 64 bytes after this block. */
 } SeisanFadeData;
-
-
-
 
 typedef struct SeisanTimeSprite {
     unsigned char unmodeled_00[4];
@@ -209,8 +206,8 @@ typedef struct SeisanItemEntry {
 typedef struct SeisanMoneyData {
     unsigned char unmodeled_00[0x10];
     int money;
-    int itemTypes[8];                /* +0x14, written by monsGainSet */
-    int itemIds[8];                  /* +0x34, low halfword read by SeisanInit */
+    int itemTypes[8]; /* +0x14, written by monsGainSet */
+    int itemIds[8];   /* +0x34, low halfword read by SeisanInit */
     int itemCount;
 } SeisanMoneyData;
 

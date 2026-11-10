@@ -32,8 +32,7 @@ extern int ACT_jointGetAccessories(Actor *pXenoAct, int jntID);
 extern void ACT_updateMotion(Actor *pXenoAct);
 extern int ACT_modelDraw(Actor *pXenoAct);
 extern void ACT_setMotion2(Actor *pXenoAct, int motionId, int flags, int flagsAgain);
-extern void ACT_setArms(Actor *pChildXenoAct, Actor *pParentXenoAct,
-                        unsigned int accessoryId, int flags);
+extern void ACT_setArms(Actor *pChildXenoAct, Actor *pParentXenoAct, unsigned int accessoryId, int flags);
 extern void ACT_setModelWrapper(Actor *pXenoAct, int flags);
 extern void ACT_resetParent(Actor *pChildXenoAct, Actor *pParentXenoAct);
 extern void ACT_setHumanHand(Actor *pXenoAct, int hand);
@@ -44,7 +43,7 @@ extern void ACT_setHumanHand(Actor *pXenoAct, int hand);
 #define RAW_JNT_ROOT_INDEX 32 /* jointMap entry that roots a constraint effector */
 #define RAW_JNT_TOP_INDEX 33  /* jointMap entry that tops it, and roots a combine effector */
 #define XRG_ACTOR_MAX_JOINT_ELEMENTS 64
-#define XRG_ACTOR_EFFECT_LIMIT 4 /* live effectors a bank accepts */
+#define XRG_ACTOR_EFFECT_LIMIT 4     /* live effectors a bank accepts */
 #define XRG_ACTOR_MODEL_FILE_COUNT 3 /* .xtx, .lex and .jnt of a model */
 #define XRG_ACTOR_FILE_NAME_SIZE 64  /* stride of XrgActorEssenceGetFileName's name buffer */
 
@@ -84,11 +83,11 @@ extern void ACT_setHumanHand(Actor *pXenoAct, int hand);
 #define XRG_EX_MOTION_SLOT_WEAPON 1
 
 typedef struct XenoDatEntry {
-    int charID;                     /* 0x00 */
-    int modelID;                    /* 0x04: the model id ACT_create loads (0x2001, 0x2105, ...) */
-    const char *m_pszOptFile;       /* 0x08: optional name XrgActorEssenceGetFileName appends as the fourth entry */
-    const char *m_pszFileBase;      /* 0x0C: base name XrgActorEssenceGetFileName copies when the essence has none;
-                                       its assert text (actorAssertEntryModelNameNotNil) calls it m_pszMdlName */
+    int charID;                /* 0x00 */
+    int modelID;               /* 0x04: the model id ACT_create loads (0x2001, 0x2105, ...) */
+    const char *m_pszOptFile;  /* 0x08: optional name XrgActorEssenceGetFileName appends as the fourth entry */
+    const char *m_pszFileBase; /* 0x0C: base name XrgActorEssenceGetFileName copies when the essence has none;
+                                  its assert text (actorAssertEntryModelNameNotNil) calls it m_pszMdlName */
 } XenoDatEntry;
 
 /*
@@ -111,14 +110,14 @@ typedef struct XrgRawJntData {
 
 /* The actor-data table and the strings used with it. */
 static XenoDatEntry s_aDatTbl_1[25];
-extern const char actorInvalidCharIdFormat[]; /* "invalid actor char ID = %d" */
+extern const char actorInvalidCharIdFormat[];   /* "invalid actor char ID = %d" */
 extern const char actorAlreadyDisposedFormat[]; /* "already disposed XrgActor %p" */
 extern const char actorOver32JointText[];
 extern const char actorCharEffectErrorFormat[];
 static int nKataJnt_2;
 extern const char actorPakaPakaLogFormat[]; /* "actor %p Pakapaka %s -> %d : paka base %d" */
-extern const char actorPakaPakaLogThree[]; /* "3\n" */
-extern const char actorPakaPakaLogFour[]; /* "4\n" */
+extern const char actorPakaPakaLogThree[];  /* "3\n" */
+extern const char actorPakaPakaLogFour[];   /* "4\n" */
 extern const char actorAssertActorAndWeaponNotNil[];
 extern const char actorAssertEffectNotNil[];
 extern const char actorEffectJointLogFormat[];
@@ -157,10 +156,7 @@ const char actorAssertJointHasMultipleElements[24] = "pJnt->numElement > 1";
 const struct {
     char actorNotNil[16];
     char parentMatrixList[32];
-} actorAssertTexts = {
-    "pActor != NIL",
-    "parent mat list nul (char %d)"
-};
+} actorAssertTexts = {"pActor != NIL", "parent mat list nul (char %d)"};
 
 const char actorAssertActorAndChildNotNil[32] = "pActor != NIL && pChild != NIL";
 
@@ -178,24 +174,18 @@ const char actorAssertNewParentNotNil[24] = "pNewParent != NIL";
 
 const char actorCannotDeleteChildFormat[32] = "cannot delete %p from %p\n";
 
-
 /* The table _ActJntToAccID_sub indexes: one accessory id per joint id. */
-static int s_aJntIDToAccID_0[RG_ACTOR_JNT_MAX] = {
-    0x18, 0x20, 0x19, 0x21, 0x1A, 0x22, 0x1B, 0x23,
-    0, 1, 2, 3, 4, 5, 6, 7, 0x11, 0x12, 0x0F, 0x10, 0x17
-};
+static int s_aJntIDToAccID_0[RG_ACTOR_JNT_MAX] = {0x18, 0x20, 0x19, 0x21, 0x1A, 0x22, 0x1B, 0x23, 0,    1,   2,
+                                                  3,    4,    5,    6,    7,    0x11, 0x12, 0x0F, 0x10, 0x17};
 
-
-int _ActJntToAccID_sub(int jntID, const char *sourceFile, int line)
-{
-    if ((unsigned int) jntID >= RG_ACTOR_JNT_MAX) {
+int _ActJntToAccID_sub(int jntID, const char *sourceFile, int line) {
+    if ((unsigned int)jntID >= RG_ACTOR_JNT_MAX) {
         RgError(actorJointToAccIdErrorFormat, actorSourcePath, 62, jntID, sourceFile, line);
     }
     return s_aJntIDToAccID_0[jntID];
 }
 
-int XrgActorJntIDtoAccID(int jntID)
-{
+int XrgActorJntIDtoAccID(int jntID) {
     return _ActJntToAccID_sub(jntID, actorSourcePath, 71);
 }
 
@@ -203,27 +193,22 @@ int XrgActorJntIDtoAccID(int jntID)
  * Returns ACT_jointGetAccessories(pXenoAct, jntID); asserts that pXenoAct is
  * not null.
  */
-int _AccIDToJoint(Actor *pXenoAct, int jntID)
-{
+int _AccIDToJoint(Actor *pXenoAct, int jntID) {
     if (pXenoAct == 0) {
         assert_prog(actorAssertXenoActNotNil, actorSourcePath, 78);
     }
     return ACT_jointGetAccessories(pXenoAct, jntID);
 }
 
-
-int _ActJntToJoint(Actor *pXenoAct, int jntID)
-{
+int _ActJntToJoint(Actor *pXenoAct, int jntID) {
     if (pXenoAct == 0) {
         assert_prog(actorAssertXenoActNotNil, actorSourcePath, 86);
     }
     return _AccIDToJoint(pXenoAct, _ActJntToAccID_sub(jntID, actorSourcePath, 87));
 }
 
-
 /* Returns the table entry for charID, or warns and returns 0. */
-XenoDatEntry *_GetXenoDatEntry(int charID)
-{
+XenoDatEntry *_GetXenoDatEntry(int charID) {
     unsigned int i;
 
     for (i = 0; i < XENO_DAT_COUNT; i++) {
@@ -235,16 +220,13 @@ XenoDatEntry *_GetXenoDatEntry(int charID)
     return 0;
 }
 
-
-
 /*
  * Copies the manipulator's joint matrix into matrix, translation column
  * dropped. A manipulator whose actor has no parent also multiplies it by the
  * element-0 matrix (translation dropped too). With no actor, matrix is the
  * identity.
  */
-void _SkeManiGet(SkeMani *mani, RgMatrix matrix)
-{
+void _SkeManiGet(SkeMani *mani, RgMatrix matrix) {
     Actor *pXenoAct;
     RgMatrix *jointMatrices;
     RgMatrix tmp;
@@ -278,8 +260,7 @@ void _SkeManiGet(SkeMani *mani, RgMatrix matrix)
  * joint matrix block element. A manipulator whose actor has no parent first premultiplies
  * matrix by the inverse of the element-0 base matrix (translation dropped).
  */
-void _SkeManiSet(SkeMani *mani, RgMatrix matrix)
-{
+void _SkeManiSet(SkeMani *mani, RgMatrix matrix) {
     Actor *pXenoAct;
     RgMatrix *jointMatrices;
     RgMatrix tmp;
@@ -312,9 +293,7 @@ void _SkeManiSet(SkeMani *mani, RgMatrix matrix)
  * above the joint's element count is warned about and replaced by 1; ids of 0
  * or below return 0. A null pXenoAct clears the binding and returns 1.
  */
-int _InitSkeMani(SkeMani *pMani, Actor *pXenoAct, int elmID,
-                 const char *sourceFile, int line)
-{
+int _InitSkeMani(SkeMani *pMani, Actor *pXenoAct, int elmID, const char *sourceFile, int line) {
     int result;
     SkeJointData *pJointData;
     unsigned short numElement;
@@ -339,7 +318,7 @@ int _InitSkeMani(SkeMani *pMani, Actor *pXenoAct, int elmID,
         }
     } else {
         pMani->pXenoAct = 0;
-      bound:
+    bound:
         result = 1;
     }
     return result;
@@ -351,9 +330,7 @@ const char actorAssertUnitNotNil[16] = "pUnit != NIL";
  * Allocates a SkeMani record and binds it to pXenoAct's element elmID through
  * _InitSkeMani; the record is freed and NULL returned when the binding fails.
  */
-SkeMani *_CreateSkeMani_sub(Actor *pXenoAct, int elmID, const char *sourceFile,
-                            int line)
-{
+SkeMani *_CreateSkeMani_sub(Actor *pXenoAct, int elmID, const char *sourceFile, int line) {
     SkeMani *pMani;
 
     pMani = RgHeapAlloc(InstanceOfRgHeap(), sizeof(SkeMani), sourceFile, line);
@@ -374,8 +351,7 @@ const char actorAssertEntryNotNil[16] = "pEntry != NIL";
  * _AccIDToJoint); with no actor the record is left unbound. The record is freed
  * and NULL returned when the binding fails.
  */
-SkeMani *_CreateAccMani_sub(Actor *pXenoAct, int jntID, const char *sourceFile, int line)
-{
+SkeMani *_CreateAccMani_sub(Actor *pXenoAct, int jntID, const char *sourceFile, int line) {
     SkeMani *pMani;
 
     pMani = RgHeapAlloc(InstanceOfRgHeap(), sizeof(SkeMani), actorSourcePath, 285);
@@ -397,8 +373,7 @@ SkeMani *_CreateAccMani_sub(Actor *pXenoAct, int jntID, const char *sourceFile, 
 }
 
 /* Releases the actor's resource files, ACT instance, effectors and children. */
-void _DisposeUseXenoActor(XrgActor *pActor)
-{
+void _DisposeUseXenoActor(XrgActor *pActor) {
     unsigned int i;
     unsigned int j;
 
@@ -432,8 +407,7 @@ void _DisposeUseXenoActor(XrgActor *pActor)
  * (elements 3, 7 and 11 of the 4x4 RgMatrix), giving dst a rotation-only
  * copy of src.
  */
-static void _copy_matrix(RgMatrix dst, const RgMatrix src)
-{
+static void _copy_matrix(RgMatrix dst, const RgMatrix src) {
     XrgCopyMatrix(dst, src);
     dst[3] = 0.0f;
     dst[7] = 0.0f;
@@ -445,8 +419,7 @@ static void _copy_matrix(RgMatrix dst, const RgMatrix src)
  * and bottom-right element (elements 3, 7, 11 and 15 of the 4x4 RgMatrix),
  * so dst takes src's rotation while keeping its position.
  */
-static void _store_matrix(RgMatrix dst, const RgMatrix src)
-{
+static void _store_matrix(RgMatrix dst, const RgMatrix src) {
     float m03;
     float m13;
     float m23;
@@ -463,14 +436,12 @@ static void _store_matrix(RgMatrix dst, const RgMatrix src)
     dst[15] = m33;
 }
 
-
 /*
  * Advances the actor's motion by dt (or by fixed 1/30 s frames in coma stepping),
  * places a root actor from its local matrix, re-poses the paka-paka joints
  * against the parent actor and runs the effectors.
  */
-void _PassTime(XrgActor *pActor, float dt)
-{
+void _PassTime(XrgActor *pActor, float dt) {
     RgMatrix locals[XRG_ACTOR_MAX_JOINT_ELEMENTS];
     RgMatrix a;
     RgMatrix b;
@@ -569,15 +540,13 @@ void _PassTime(XrgActor *pActor, float dt)
     }
 }
 
-
 RgFog *s_pUseFog = 0;
 
 /*
  * Applies the fog from s_pUseFog to the model draw when debug flag 2 is set.
  * Child actors also get the child render level.
  */
-void _ActorDrawFunction(Actor *pXenoAct)
-{
+void _ActorDrawFunction(Actor *pXenoAct) {
     RgFog *pFog;
     Vector4 color;
 
@@ -596,9 +565,7 @@ void _ActorDrawFunction(Actor *pXenoAct)
     }
 }
 
-
-void _DrawActor(void *pObject, RgDrawStudio *pStudio)
-{
+void _DrawActor(void *pObject, RgDrawStudio *pStudio) {
     XrgActor *pActor = pObject;
     RgDrawStudio *pDrawStudio;
 
@@ -610,11 +577,10 @@ void _DrawActor(void *pObject, RgDrawStudio *pStudio)
     ACT_modelDraw(pActor->pXenoAct);
 }
 
-
-void _SetMotionToXenoActorWithRgMotID(XrgActor *pActor, int rgMotID, int playbackParam)
-{
+void _SetMotionToXenoActorWithRgMotID(XrgActor *pActor, int rgMotID, int playbackParam) {
     if (rgMotID >= RG_MOT_WEAPON_BASE && pActor->weaponMotionActive != 0) {
-        ACT_setMotion2(pActor->pXenoAct, (rgMotID - RG_MOT_WEAPON_BASE) | XRG_ACT_MOTION_ID_EXTENDED, playbackParam, playbackParam);
+        ACT_setMotion2(pActor->pXenoAct, (rgMotID - RG_MOT_WEAPON_BASE) | XRG_ACT_MOTION_ID_EXTENDED, playbackParam,
+                       playbackParam);
         return;
     }
     ACT_setMotion2(pActor->pXenoAct, rgMotID, playbackParam, playbackParam);
@@ -625,8 +591,7 @@ void _SetMotionToXenoActorWithRgMotID(XrgActor *pActor, int rgMotID, int playbac
  * flags, which it then clears. Coma stepping is armed for VX02 motion 63 and
  * for AG04.
  */
-void _SetMotUseXenoActor(XrgActor *pActor, int motion)
-{
+void _SetMotUseXenoActor(XrgActor *pActor, int motion) {
     Actor *pXenoAct;
     int playbackParam;
 
@@ -646,8 +611,7 @@ void _SetMotUseXenoActor(XrgActor *pActor, int motion)
         }
         _SetMotionToXenoActorWithRgMotID(pActor, motion, playbackParam);
         pActor->motionID = motion;
-        if (pActor->charID == RG_ACTOR_CHAR_VX02 && motion == 63 ||
-            pActor->charID == RG_ACTOR_CHAR_AG04) {
+        if (pActor->charID == RG_ACTOR_CHAR_VX02 && motion == 63 || pActor->charID == RG_ACTOR_CHAR_AG04) {
             pActor->motionComaStep = 1;
         } else {
             pActor->motionComaStep = 0;
@@ -656,10 +620,8 @@ void _SetMotUseXenoActor(XrgActor *pActor, int motion)
     }
 }
 
-
 /* Attaches pChild's ACT instance to pParent's joint eJntID through its accessory id. */
-void _AttachChildUseXenoActor(XrgActor *pParent, XrgActor *pChild, int eJntID)
-{
+void _AttachChildUseXenoActor(XrgActor *pParent, XrgActor *pChild, int eJntID) {
     if (pParent == 0 || pChild == 0) {
         assert_prog(actorAssertActorAndChildNotNil, actorSourcePath, 606);
     }
@@ -675,14 +637,11 @@ void _AttachChildUseXenoActor(XrgActor *pParent, XrgActor *pChild, int eJntID)
     ACT_initMotion(pChild->pXenoAct);
     ACT_allocMatrix(pChild->pXenoAct, -1);
     ACT_setModelWrapper(pChild->pXenoAct, 0);
-    ACT_setArms(pChild->pXenoAct, pParent->pXenoAct,
-               _ActJntToAccID_sub(eJntID, actorSourcePath, 615), 0);
+    ACT_setArms(pChild->pXenoAct, pParent->pXenoAct, _ActJntToAccID_sub(eJntID, actorSourcePath, 615), 0);
 }
 
-
 /* Detaches pChild's ACT instance from pParent's and clears pParent's human hand. */
-void _DetachChildUseXenoActor(XrgActor *pParent, XrgActor *pChild)
-{
+void _DetachChildUseXenoActor(XrgActor *pParent, XrgActor *pChild) {
     if (pParent == 0 || pChild == 0) {
         assert_prog(actorAssertActorAndChildNotNil, actorSourcePath, 623);
     }
@@ -697,8 +656,7 @@ void _DetachChildUseXenoActor(XrgActor *pParent, XrgActor *pChild)
 }
 
 /* Returns 1 when no motion is set (motionID -1) or the current slot has ended, else 0. */
-int _IsEndOfMotUseXenoActor(XrgActor *pActor)
-{
+int _IsEndOfMotUseXenoActor(XrgActor *pActor) {
     Actor *pXenoAct = pActor->pXenoAct;
 
     if (pActor->motionID == -1) {
@@ -711,9 +669,7 @@ int _IsEndOfMotUseXenoActor(XrgActor *pActor)
 }
 
 /* Does nothing. */
-void _DumpHead(RgFileSysData *pFile) {
-
-}
+void _DumpHead(RgFileSysData *pFile) {}
 
 const char actorAssertModelNameNotNil[18] = "pszMdlName != NIL";
 
@@ -727,8 +683,7 @@ const char actorJointExtension[5] = ".jnt";
  * Reads the model's .xtx, .lex and .jnt files. The .lex file (duplicated) gives
  * the model resource, the .xtx the matrix resource and the .jnt the joint data.
  */
-void _LoadXenoActorMdl(XrgActor *pActor, const char *pszMdlName)
-{
+void _LoadXenoActorMdl(XrgActor *pActor, const char *pszMdlName) {
     Actor *pXenoAct;
     char szFileName[XRG_ACTOR_MODEL_FILE_COUNT][128];
     RgFileSysData *pFile;
@@ -768,13 +723,11 @@ void _LoadXenoActorMdl(XrgActor *pActor, const char *pszMdlName)
     }
 }
 
-
 /*
  * Gives pActor its own copies of pSrcActor's resource files (each re-read or
  * duplicated by name) and points its ACT instance at them.
  */
-void _DupLoadXenoActor(XrgActor *pActor, XrgActor *pSrcActor)
-{
+void _DupLoadXenoActor(XrgActor *pActor, XrgActor *pSrcActor) {
     RgFileSysData *pDupFile;
     RgFileSysData *pAuxFile;
     RgFileSysData *pJointFile;
@@ -794,23 +747,20 @@ void _DupLoadXenoActor(XrgActor *pActor, XrgActor *pSrcActor)
         assert_prog(actorAssertXenoActNotNil, actorSourcePath, 723);
     }
     if (pSrcActor->resourceFiles[1] != 0) {
-        pAuxFile = RgFileSysRead(InstanceOfRgFileSys(),
-                                 RgFileSysDataGetName(pSrcActor->resourceFiles[1]), 0);
+        pAuxFile = RgFileSysRead(InstanceOfRgFileSys(), RgFileSysDataGetName(pSrcActor->resourceFiles[1]), 0);
         pActor->resourceFiles[1] = pAuxFile;
     }
     if (pSrcActor->resourceFiles[3] != 0) {
-        pJointFile = RgFileSysRead(InstanceOfRgFileSys(),
-                                   RgFileSysDataGetName(pSrcActor->resourceFiles[3]), 0);
+        pJointFile = RgFileSysRead(InstanceOfRgFileSys(), RgFileSysDataGetName(pSrcActor->resourceFiles[3]), 0);
         pActor->resourceFiles[3] = pJointFile;
     }
     if (pSrcActor->resourceFiles[2] != 0) {
-        pDupFile = RgFileSysDup(InstanceOfRgFileSys(),
-                                RgFileSysDataGetName(pSrcActor->resourceFiles[2]), 0);
+        pDupFile = RgFileSysDup(InstanceOfRgFileSys(), RgFileSysDataGetName(pSrcActor->resourceFiles[2]), 0);
         pActor->resourceFiles[2] = pDupFile;
     }
     if (pSrcActor->resourceFiles[0] != 0) {
-        pActor->resourceFiles[0] = RgFileSysRead(InstanceOfRgFileSys(),
-                                   RgFileSysDataGetName(pSrcActor->resourceFiles[0]), 0);
+        pActor->resourceFiles[0] =
+            RgFileSysRead(InstanceOfRgFileSys(), RgFileSysDataGetName(pSrcActor->resourceFiles[0]), 0);
     }
     if (pDupFile != 0) {
         pXenoAct->modelResource = pDupFile->data;
@@ -823,14 +773,12 @@ void _DupLoadXenoActor(XrgActor *pActor, XrgActor *pSrcActor)
     }
 }
 
-
 /*
  * Resets a freshly allocated actor: its charID and parent links, a new children
  * vector, the effector counts, the resource file slots, the identity local
  * matrix and the motion and play fields.
  */
-void _InitXenoActor(XrgActor *pActor)
-{
+void _InitXenoActor(XrgActor *pActor) {
     unsigned int i;
 
     if (pActor == 0) {
@@ -859,8 +807,7 @@ void _InitXenoActor(XrgActor *pActor)
 }
 
 /* Starts the battle-common weapon motion in the weapon slot when one is available. */
-void _SetBattleCommonWepMotion(XrgActor *pActor)
-{
+void _SetBattleCommonWepMotion(XrgActor *pActor) {
     void *weaponMotion;
     Actor *pXenoAct;
 
@@ -878,13 +825,11 @@ void _SetBattleCommonWepMotion(XrgActor *pActor)
     }
 }
 
-
 /*
  * Sets up the ACT instance after its model is loaded: default light, draw
  * callback, shadow and light-cost flags, and the actor's own motion bank.
  */
-void _InitAfterLoadXenoActor(XrgActor *pActor)
-{
+void _InitAfterLoadXenoActor(XrgActor *pActor) {
     Actor *pXenoAct;
 
     if (pActor == 0) {
@@ -912,8 +857,7 @@ void _InitAfterLoadXenoActor(XrgActor *pActor)
     pXenoAct->drawEnv.flags |= XRG_DRAWENV_LIGHT_COST;
 }
 
-void XrgActorSetLightCost(XrgActor *pActor)
-{
+void XrgActorSetLightCost(XrgActor *pActor) {
     Actor *pXenoAct;
 
     if (pActor == 0) {
@@ -926,8 +870,7 @@ void XrgActorSetLightCost(XrgActor *pActor)
     pXenoAct->drawEnv.renderLevel = XRG_ACTOR_LIGHT_COST_RENDER_LEVEL;
 }
 
-void XrgActorSetDropWeapon(XrgActor *pActor)
-{
+void XrgActorSetDropWeapon(XrgActor *pActor) {
     Actor *pXenoAct;
 
     if (pActor == 0) {
@@ -939,8 +882,7 @@ void XrgActorSetDropWeapon(XrgActor *pActor)
     }
 }
 
-void XrgActorSetPlayMotionComaStep(XrgActor *pActor, int step)
-{
+void XrgActorSetPlayMotionComaStep(XrgActor *pActor, int step) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 872);
     }
@@ -950,14 +892,12 @@ void XrgActorSetPlayMotionComaStep(XrgActor *pActor, int step)
 
 const char actorAssertEntryModelNameNotNil[28] = "pEntry->m_pszMdlName != NIL";
 
-
 /*
  * Loads pActor from essence pEss: creates the ACT model for its character entry,
  * loads the model files and optional resource file, then sets its light (the
  * global light when the essence has none).
  */
-void _LoadXenoActor(XrgActor *pActor, XrgActorEssence *pEss)
-{
+void _LoadXenoActor(XrgActor *pActor, XrgActorEssence *pEss) {
     XenoDatEntry *pEntry;
     int actorID;
 
@@ -1004,8 +944,7 @@ void _LoadXenoActor(XrgActor *pActor, XrgActorEssence *pEss)
 }
 
 /* Makes pDup a copy of pActor's character: its own ACT instance with duplicated resources. */
-void _DupXenoActor(XrgActor *pDup, XrgActor *pActor)
-{
+void _DupXenoActor(XrgActor *pDup, XrgActor *pActor) {
     XenoDatEntry *pEntry;
 
     if (pDup == 0) {
@@ -1027,8 +966,7 @@ void _DupXenoActor(XrgActor *pDup, XrgActor *pActor)
     pDup->pakaPaka = 0;
 }
 
-XrgActor *CreateXrgActor(XrgActorEssence *pEss)
-{
+XrgActor *CreateXrgActor(XrgActorEssence *pEss) {
     XrgActor *pActor;
 
     pActor = RgHeapAlloc(InstanceOfRgHeap(), XRG_ACTOR_SIZE, actorSourcePath, 957);
@@ -1043,8 +981,7 @@ XrgActor *CreateXrgActor(XrgActorEssence *pEss)
  * Duplicates pActor. A child actor (attachID set) is attached again to
  * pNewParent at its attach joint.
  */
-XrgActor *DuplicateXrgActor(XrgActor *pActor, XrgActor *pNewParent)
-{
+XrgActor *DuplicateXrgActor(XrgActor *pActor, XrgActor *pNewParent) {
     XrgActor *pDup;
 
     pDup = RgHeapAlloc(InstanceOfRgHeap(), XRG_ACTOR_SIZE, actorSourcePath, 968);
@@ -1062,8 +999,7 @@ XrgActor *DuplicateXrgActor(XrgActor *pActor, XrgActor *pNewParent)
 }
 
 /* Disposes pActor's resources and frees its heap block; reports an already disposed actor. */
-void DisposeXrgActor(XrgActor *pActor)
-{
+void DisposeXrgActor(XrgActor *pActor) {
     if (RgHeapIsInvalidMemory(InstanceOfRgHeap(), pActor) != 0) {
         RgError(actorAlreadyDisposedFormat, actorSourcePath, 985, pActor);
     }
@@ -1074,8 +1010,7 @@ void DisposeXrgActor(XrgActor *pActor)
     RgHeapFree(InstanceOfRgHeap(), pActor, actorSourcePath, 989);
 }
 
-void XrgActorSetLocal(XrgActor *pActor, const RgMatrix matrix)
-{
+void XrgActorSetLocal(XrgActor *pActor, const RgMatrix matrix) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 999);
     }
@@ -1086,8 +1021,7 @@ void XrgActorSetLocal(XrgActor *pActor, const RgMatrix matrix)
  * Copies the ambient colour and the three light colours and directions of light
  * into the ACT instance. A null light resets it to the defaults.
  */
-void XrgActorSetLight(XrgActor *pActor, RgLight *light)
-{
+void XrgActorSetLight(XrgActor *pActor, RgLight *light) {
     Actor *pXenoAct;
     int i;
 
@@ -1109,8 +1043,7 @@ void XrgActorSetLight(XrgActor *pActor, RgLight *light)
 }
 
 /* Starts motion; -1 leaves the current motion unchanged. */
-void XrgActorSetMotion(XrgActor *pActor, int motion)
-{
+void XrgActorSetMotion(XrgActor *pActor, int motion) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1030);
     }
@@ -1119,16 +1052,14 @@ void XrgActorSetMotion(XrgActor *pActor, int motion)
     }
 }
 
-void XrgActorSetSmoothPlay(XrgActor *pActor, int smoothPlay)
-{
+void XrgActorSetSmoothPlay(XrgActor *pActor, int smoothPlay) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1042);
     }
     pActor->smoothPlay = smoothPlay;
 }
 
-void XrgActorSetLoopPlay(XrgActor *pActor, int loopPlay)
-{
+void XrgActorSetLoopPlay(XrgActor *pActor, int loopPlay) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1050);
     }
@@ -1136,8 +1067,7 @@ void XrgActorSetLoopPlay(XrgActor *pActor, int loopPlay)
 }
 
 /* Copies the source actor's motion bank into pActor; does nothing when the source has none. */
-void XrgActorDeriveMotion(XrgActor *pActor, XrgActor *pSrcActor)
-{
+void XrgActorDeriveMotion(XrgActor *pActor, XrgActor *pSrcActor) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1059);
     }
@@ -1152,8 +1082,7 @@ void XrgActorDeriveMotion(XrgActor *pActor, XrgActor *pSrcActor)
     _SetBattleCommonWepMotion(pActor);
 }
 
-void XrgActorSetMotionFrame(XrgActor *pActor, float frame)
-{
+void XrgActorSetMotionFrame(XrgActor *pActor, float frame) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1072);
     }
@@ -1165,8 +1094,7 @@ void XrgActorSetMotionFrame(XrgActor *pActor, float frame)
     }
 }
 
-void XrgActorSetDraw(XrgActor *pActor, int draw)
-{
+void XrgActorSetDraw(XrgActor *pActor, int draw) {
     Actor *pXenoAct;
 
     if (pActor == 0) {
@@ -1183,8 +1111,7 @@ void XrgActorSetDraw(XrgActor *pActor, int draw)
     }
 }
 
-void XrgActorSetTransparent(XrgActor *pActor, float transparency)
-{
+void XrgActorSetTransparent(XrgActor *pActor, float transparency) {
     Actor *pXenoAct;
 
     if (pActor == 0) {
@@ -1199,8 +1126,7 @@ void XrgActorSetTransparent(XrgActor *pActor, float transparency)
     }
 }
 
-int XrgActorIsEndOfMotion(XrgActor *pActor)
-{
+int XrgActorIsEndOfMotion(XrgActor *pActor) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1118);
     }
@@ -1208,8 +1134,7 @@ int XrgActorIsEndOfMotion(XrgActor *pActor)
 }
 
 /* The current motion's length, or 0 when no motion is set or loaded. */
-float XrgActorGetMotionLength(XrgActor *pActor)
-{
+float XrgActorGetMotionLength(XrgActor *pActor) {
     Actor *pXenoAct;
 
     if (pActor == 0) {
@@ -1222,8 +1147,7 @@ float XrgActorGetMotionLength(XrgActor *pActor)
 }
 
 /* The current motion's playing time, or 0 when no motion is set or loaded. */
-float XrgActorGetPlayingMotTime(XrgActor *pActor)
-{
+float XrgActorGetPlayingMotTime(XrgActor *pActor) {
     Actor *pXenoAct;
 
     if (pActor == 0) {
@@ -1235,8 +1159,7 @@ float XrgActorGetPlayingMotTime(XrgActor *pActor)
     return pXenoAct->animation.slot.frame;
 }
 
-void XrgActorGetLocal(XrgActor *pActor, RgMatrix matrix)
-{
+void XrgActorGetLocal(XrgActor *pActor, RgMatrix matrix) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1149);
     }
@@ -1247,8 +1170,7 @@ void XrgActorGetLocal(XrgActor *pActor, RgMatrix matrix)
  * Copies the matrix of joint jntID into matrix and returns 1. Returns 0 when the
  * joint is outside 0..19 or the skeleton has no such element.
  */
-int XrgActorGetJointLocal(XrgActor *pActor, int jntID, RgMatrix matrix)
-{
+int XrgActorGetJointLocal(XrgActor *pActor, int jntID, RgMatrix matrix) {
     Actor *pXenoAct;
     RgMatrix *jointMatrices;
     int jointIndex;
@@ -1270,7 +1192,7 @@ int XrgActorGetJointLocal(XrgActor *pActor, int jntID, RgMatrix matrix)
             jointIndex = _ActJntToJoint(pXenoAct, jntID);
             if (jointIndex >= 0) {
                 jointMatrices = pXenoAct->jointMatrices;
-                if (jointIndex < ((SkeJointData *) pXenoAct->move)->numElement) {
+                if (jointIndex < ((SkeJointData *)pXenoAct->move)->numElement) {
                     XrgCopyMatrix(matrix, jointMatrices[jointIndex]);
                     result = 1;
                 }
@@ -1280,8 +1202,7 @@ int XrgActorGetJointLocal(XrgActor *pActor, int jntID, RgMatrix matrix)
     return result;
 }
 
-int XrgActorGetAttachedJoint(XrgActor *pActor)
-{
+int XrgActorGetAttachedJoint(XrgActor *pActor) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1208);
     }
@@ -1291,10 +1212,8 @@ int XrgActorGetAttachedJoint(XrgActor *pActor)
     return pActor->attachID;
 }
 
-
 /* Adds pChild to pParent's children and attaches it at joint eJntID; a null child does nothing. */
-void XrgActorAttachChild(XrgActor *pParent, XrgActor *pChild, int eJntID)
-{
+void XrgActorAttachChild(XrgActor *pParent, XrgActor *pChild, int eJntID) {
     if (pParent == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1222);
     }
@@ -1309,13 +1228,11 @@ void XrgActorAttachChild(XrgActor *pParent, XrgActor *pChild, int eJntID)
     }
 }
 
-
 /*
  * Looks up the paka-paka base joint of pActor under its parent. When one exists,
  * enables paka-paka for pActor and logs the setup.
  */
-void XrgActorCheckPakaPaka(XrgActor *pActor)
-{
+void XrgActorCheckPakaPaka(XrgActor *pActor) {
     XrgActor *pParent;
     int baseJnt;
     int charID;
@@ -1333,18 +1250,15 @@ void XrgActorCheckPakaPaka(XrgActor *pActor)
             pActor->pakaPaka = 1;
             /* do/while (0) keeps the original's jal: no sibling call. */
             do {
-                XrgLog(actorPakaPakaLogFormat, actorSourcePath, 1250, pActor,
-                       RgActorCharIDToName(charID), pActor->attachID,
-                       pActor->pakaBaseJnt);
+                XrgLog(actorPakaPakaLogFormat, actorSourcePath, 1250, pActor, RgActorCharIDToName(charID),
+                       pActor->attachID, pActor->pakaBaseJnt);
             } while (0);
         }
     }
 }
 
-
 /* Removes pChild from pParent's children and clears its parent link. */
-void XrgActorDettachChild(XrgActor *pParent, XrgActor *pChild)
-{
+void XrgActorDettachChild(XrgActor *pParent, XrgActor *pChild) {
     if (pParent == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1259);
     }
@@ -1358,23 +1272,18 @@ void XrgActorDettachChild(XrgActor *pParent, XrgActor *pChild)
     }
 }
 
-
-void XrgActorDraw(XrgActor *pActor)
-{
+void XrgActorDraw(XrgActor *pActor) {
     RgDrawReq(InstanceOfRgDraw(), pActor, &_DrawActor, 0, 0, -1);
 }
 
-
-void XrgActorPassTime(XrgActor *pActor, float dt)
-{
+void XrgActorPassTime(XrgActor *pActor, float dt) {
     if (pActor == 0) {
         assert_prog(actorAssertTexts.actorNotNil, actorSourcePath, 1285);
     }
     _PassTime(pActor, dt);
 }
 
-void InitXrgActorEssence(XrgActorEssence *pEss, int actorID)
-{
+void InitXrgActorEssence(XrgActorEssence *pEss, int actorID) {
     if (pEss == 0) {
         assert_prog(actorAssertEssenceNotNil, actorSourcePath, 1295);
     }
@@ -1389,14 +1298,12 @@ const char actorDebugTimeFormat[] = "time = %f start %f end %f\n";
 
 const char actorDebugFlagsFormat[] = "flags = %x(end %x) next %x\n";
 
-
 /*
  * Writes the model's .xtx, .lex and .jnt file names into pFileName at a 64-byte
  * stride, then the optional file name when the entry has one. Returns the number
  * of names, or 0 when the actor is unknown.
  */
-int XrgActorEssenceGetFileName(XrgActorEssence *pEss, char *pFileName)
-{
+int XrgActorEssenceGetFileName(XrgActorEssence *pEss, char *pFileName) {
     XenoDatEntry *pEntry;
     int count;
 
@@ -1434,23 +1341,33 @@ int XrgActorEssenceGetFileName(XrgActorEssence *pEss, char *pFileName)
 }
 
 XrgRawJntData s_aRawJntData[RAW_JNT_DATA_COUNT] = {
-    {0, 0, {53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 80, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 53, 53}},
-    {0, 1, {67, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 83, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 67, 67}},
-    {1, 0, {128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 138, 138}},
-    {1, 1, {139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 149, 149}},
-    {3, 0, {73, 76, 119, 120, 121, 122, 123, 124, 125, 126, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 126, 126}},
-    {3, 1, {87, 90, 127, 128, 129, 130, 131, 132, 133, 134, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 134, 134}},
-    {2, 0, {50, 53, 54, 55, 56, 57, 58, 59, 77, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 49, 77}},
-    {2, 1, {65, 68, 69, 70, 71, 72, 73, 74, 80, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 64, 80}},
-    {4, 0, {40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 40, 40}},
-    {4, 1, {59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 59, 59}},
-    {5, 0, {118, 119, 120, 121, 122, 123, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 119, 119}},
-    {5, 1, {125, 126, 127, 128, 129, 130, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 126, 126}}
-};
+    {0, 0, {53, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 80, -1, 0, 0, 0,  0,
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0, 53, 53}},
+    {0, 1, {67, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 83, -1, 0, 0, 0,  0,
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0, 67, 67}},
+    {1, 0, {128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, -1, 0, 0, 0, 0,   0,
+            0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,  0, 0, 0, 138, 138}},
+    {1, 1, {139, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, -1, 0, 0, 0, 0,   0,
+            0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,  0, 0, 0, 149, 149}},
+    {3, 0, {73, 76, 119, 120, 121, 122, 123, 124, 125, 126, -1, 0, 0, 0, 0, 0,   0,
+            0,  0,  0,   0,   0,   0,   0,   0,   0,   0,   0,  0, 0, 0, 0, 126, 126}},
+    {3, 1, {87, 90, 127, 128, 129, 130, 131, 132, 133, 134, -1, 0, 0, 0, 0, 0,   0,
+            0,  0,  0,   0,   0,   0,   0,   0,   0,   0,   0,  0, 0, 0, 0, 134, 134}},
+    {2, 0, {50, 53, 54, 55, 56, 57, 58, 59, 77, -1, 0, 0, 0, 0, 0, 0,  0,
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0, 0, 0, 0, 49, 77}},
+    {2, 1, {65, 68, 69, 70, 71, 72, 73, 74, 80, -1, 0, 0, 0, 0, 0, 0,  0,
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0, 0, 0, 0, 0, 64, 80}},
+    {4, 0, {40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, -1, 0,  0,
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  40, 40}},
+    {4, 1, {59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, -1, 0,  0,
+            0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  59, 59}},
+    {5, 0, {118, 119, 120, 121, 122, 123, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0,   0,
+            0,   0,   0,   0,   0,   0,   0,  0, 0, 0, 0, 0, 0, 0, 0, 119, 119}},
+    {5, 1, {125, 126, 127, 128, 129, 130, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0,   0,
+            0,   0,   0,   0,   0,   0,   0,  0, 0, 0, 0, 0, 0, 0, 0, 126, 126}}};
 
 /* Returns the raw joint record for actor id and joint jntID, or 0. */
-XrgRawJntData *_FindRawJntData(int id, int jntID)
-{
+XrgRawJntData *_FindRawJntData(int id, int jntID) {
     unsigned int i;
     XrgRawJntData *entry;
 
@@ -1463,30 +1380,22 @@ XrgRawJntData *_FindRawJntData(int id, int jntID)
     return 0;
 }
 
-
 /*
  * Returns the paka-paka base joint for attach ids 4 and 5 of VX01 and VX02
  * (logging the VX02 cases), or -1.
  */
-int _GetPakaPakaBaseJnt(int charID, int attachID)
-{
+int _GetPakaPakaBaseJnt(int charID, int attachID) {
     switch (charID) {
     case RG_ACTOR_CHAR_VX01:
         switch (attachID) {
-        case 4:
-            return 0x35;
-        case 5:
-            return 0x43;
+        case 4: return 0x35;
+        case 5: return 0x43;
         }
         break;
     case RG_ACTOR_CHAR_VX02:
         switch (attachID) {
-        case 4:
-            XrgLog(actorPakaPakaLogThree, actorSourcePath, 0x5A8);
-            return 0x31;
-        case 5:
-            XrgLog(actorPakaPakaLogFour, actorSourcePath, 0x5AB);
-            return 0x40;
+        case 4: XrgLog(actorPakaPakaLogThree, actorSourcePath, 0x5A8); return 0x31;
+        case 5: XrgLog(actorPakaPakaLogFour, actorSourcePath, 0x5AB); return 0x40;
         }
         break;
     }
@@ -1498,8 +1407,7 @@ int _GetPakaPakaBaseJnt(int charID, int attachID)
  * record. The weapon pWep supplies the top (its accessory joint) and its element
  * joints as manipulators. Returns 0 when the actor has no record for eEffID.
  */
-MatrixEffector *XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffID, XrgActor *pWep)
-{
+MatrixEffector *XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffID, XrgActor *pWep) {
     MatrixConstraint *pCon;
     XrgRawJntData *pRaw;
     SkeJointData *pJointData;
@@ -1543,7 +1451,7 @@ MatrixEffector *XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffI
     if (eEffID >= XRG_ACTOR_EFFECT_BANKS) {
         assert_prog(actorAssertEffectTypeInRange, actorSourcePath, 1505);
     }
-    if ((unsigned int) pActor->effectorCount[eEffID] >= XRG_ACTOR_EFFECT_LIMIT) {
+    if ((unsigned int)pActor->effectorCount[eEffID] >= XRG_ACTOR_EFFECT_LIMIT) {
         assert_prog(actorAssertEffectCountBelowFour, actorSourcePath, 1506);
     }
     RgMatricesEffectorSetActivity(&pCon->effector, 0);
@@ -1556,8 +1464,8 @@ MatrixEffector *XrgActorCreateEffConstraint(XrgActor *pActor, unsigned int eEffI
  * with pSrcActor's, and the weapon pWpn's element joints with pSubWpn's. Returns
  * 0 when the actor has no record for eEffID.
  */
-MatrixEffector *XrgActorCreateEffArmCombine(XrgActor *pActor, XrgActor *pSrcActor, XrgActor *pWpn, XrgActor *pSubWpn, unsigned int eEffID)
-{
+MatrixEffector *XrgActorCreateEffArmCombine(XrgActor *pActor, XrgActor *pSrcActor, XrgActor *pWpn, XrgActor *pSubWpn,
+                                            unsigned int eEffID) {
     MatrixCombine *pCon;
     XrgRawJntData *pRaw;
     SkeJointData *pJointData;
@@ -1620,7 +1528,7 @@ MatrixEffector *XrgActorCreateEffArmCombine(XrgActor *pActor, XrgActor *pSrcActo
     if (eEffID >= XRG_ACTOR_EFFECT_BANKS) {
         assert_prog(actorAssertEffectTypeInRange, actorSourcePath, 1577);
     }
-    if ((unsigned int) pActor->effectorCount[eEffID] >= XRG_ACTOR_EFFECT_LIMIT) {
+    if ((unsigned int)pActor->effectorCount[eEffID] >= XRG_ACTOR_EFFECT_LIMIT) {
         assert_prog(actorAssertEffectCountBelowFour, actorSourcePath, 1578);
     }
     RgMatricesEffectorSetActivity(&pCon->effector, 0);
@@ -1636,8 +1544,7 @@ const char actorEffectOverflowFormat[18] = "eff over (%d)->%d";
  * Disposes pEffector when it is one of pActor's effectors, then compacts the
  * remaining effectors of each bank.
  */
-void XrgActorDisposeEffector(XrgActor *pActor, MatrixEffector *pEffector)
-{
+void XrgActorDisposeEffector(XrgActor *pActor, MatrixEffector *pEffector) {
     MatrixEffector *kept[XRG_ACTOR_EFFECT_BANKS][XRG_ACTOR_EFFECT_LIMIT];
     int keptCount[XRG_ACTOR_EFFECT_BANKS];
     unsigned int bank;
@@ -1679,8 +1586,7 @@ void XrgActorDisposeEffector(XrgActor *pActor, MatrixEffector *pEffector)
 }
 
 /* Logs the actor's ACT instance and its motion slot. */
-void XrgActorDebugDisp(XrgActor *pActor)
-{
+void XrgActorDebugDisp(XrgActor *pActor) {
     Actor *pXenoAct;
     ActorAnimSlot *pMotion;
 
@@ -1691,8 +1597,10 @@ void XrgActorDebugDisp(XrgActor *pActor)
     if (pXenoAct != 0) {
         pMotion = &pXenoAct->animation.slot;
         XrgLog(actorDebugHeaderFormat, actorSourcePath, 1638, pActor, pXenoAct);
-        XrgLog(actorDebugTimeFormat, actorSourcePath, 1639, pMotion->frame, pMotion->reverseLimit, pMotion->forwardLimit);
-        XrgLog(actorDebugFlagsFormat, actorSourcePath, 1640, pMotion->flags, XRG_MOTION_FLAG_ENDED, pMotion->nextDataId);
+        XrgLog(actorDebugTimeFormat, actorSourcePath, 1639, pMotion->frame, pMotion->reverseLimit,
+               pMotion->forwardLimit);
+        XrgLog(actorDebugFlagsFormat, actorSourcePath, 1640, pMotion->flags, XRG_MOTION_FLAG_ENDED,
+               pMotion->nextDataId);
     }
 }
 
@@ -1709,7 +1617,32 @@ extern const char actorVx06ModelDirectory[];
 extern const char actorAg02ArchiveFile[];
 extern const char actorAg02ModelDirectory[];
 
-static XenoDatEntry s_aDatTbl_1[25] = { { .charID = 0, .modelID = 8193, .m_pszOptFile = actorVx01ArchiveFile, .m_pszFileBase = actorVx01ModelDirectory }, { .charID = 1, .modelID = 8453, .m_pszOptFile = actorAg05ArchiveFile, .m_pszFileBase = actorAg05ModelDirectory }, { .charID = 2, .modelID = 8194, .m_pszOptFile = actorVx02ArchiveFile, .m_pszFileBase = actorVx02ModelDirectory }, { .charID = 3, .modelID = 8452, .m_pszOptFile = actorAg04ArchiveFile, .m_pszFileBase = actorAg04ModelDirectory }, { .charID = 4, .modelID = 8198, .m_pszOptFile = actorVx06ArchiveFile, .m_pszFileBase = actorVx06ModelDirectory }, { .charID = 5, .modelID = 8450, .m_pszOptFile = actorAg02ArchiveFile, .m_pszFileBase = actorAg02ModelDirectory }, { .charID = 6, .modelID = 13829, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 7, .modelID = 13837, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 8, .modelID = 13847, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 9, .modelID = 13826, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 10, .modelID = 13836, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 11, .modelID = 13834, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 12, .modelID = 13846, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 13, .modelID = 13827, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 14, .modelID = 13831, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 15, .modelID = 13832, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 16, .modelID = 13845, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 17, .modelID = 13828, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 18, .modelID = 13839, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 19, .modelID = 13849, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 20, .modelID = 13861, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 21, .modelID = 13838, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 22, .modelID = 13852, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 23, .modelID = 13854, .m_pszOptFile = 0, .m_pszFileBase = 0 }, { .charID = 24, .modelID = 13830, .m_pszOptFile = 0, .m_pszFileBase = 0 } };
+static XenoDatEntry s_aDatTbl_1[25] = {
+    {.charID = 0, .modelID = 8193, .m_pszOptFile = actorVx01ArchiveFile, .m_pszFileBase = actorVx01ModelDirectory},
+    {.charID = 1, .modelID = 8453, .m_pszOptFile = actorAg05ArchiveFile, .m_pszFileBase = actorAg05ModelDirectory},
+    {.charID = 2, .modelID = 8194, .m_pszOptFile = actorVx02ArchiveFile, .m_pszFileBase = actorVx02ModelDirectory},
+    {.charID = 3, .modelID = 8452, .m_pszOptFile = actorAg04ArchiveFile, .m_pszFileBase = actorAg04ModelDirectory},
+    {.charID = 4, .modelID = 8198, .m_pszOptFile = actorVx06ArchiveFile, .m_pszFileBase = actorVx06ModelDirectory},
+    {.charID = 5, .modelID = 8450, .m_pszOptFile = actorAg02ArchiveFile, .m_pszFileBase = actorAg02ModelDirectory},
+    {.charID = 6, .modelID = 13829, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 7, .modelID = 13837, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 8, .modelID = 13847, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 9, .modelID = 13826, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 10, .modelID = 13836, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 11, .modelID = 13834, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 12, .modelID = 13846, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 13, .modelID = 13827, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 14, .modelID = 13831, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 15, .modelID = 13832, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 16, .modelID = 13845, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 17, .modelID = 13828, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 18, .modelID = 13839, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 19, .modelID = 13849, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 20, .modelID = 13861, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 21, .modelID = 13838, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 22, .modelID = 13852, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 23, .modelID = 13854, .m_pszOptFile = 0, .m_pszFileBase = 0},
+    {.charID = 24, .modelID = 13830, .m_pszOptFile = 0, .m_pszFileBase = 0}};
 
 const char actorAg02ModelDirectory[24] = "data\\robo\\ag\\ag_02";
 

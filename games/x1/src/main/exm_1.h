@@ -128,11 +128,10 @@ void UnduParamInit(void *query);
 float asinf(float value);
 float UnduCheck(const void *position, void *velocity, ExGroundQuery *query);
 
-static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3],
-                               const Matrix4 jointMatrix, ExCollisionRequest *request);
+static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3], const Matrix4 jointMatrix,
+                                ExCollisionRequest *request);
 
-void EXM_GetWindPower(float output[3], ExMotionJointWork *work, const float input[3],
-                      const float parent_position[4]);
+void EXM_GetWindPower(float output[3], ExMotionJointWork *work, const float input[3], const float parent_position[4]);
 
 static ExCollisionPrimitive abelcol[3];
 

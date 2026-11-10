@@ -26,8 +26,7 @@ const char scene_cleanup_name[8] = "cleanup";
  * init, and pointing its fields of the scene's own type back at the scene),
  * then calls init().
  */
-void SCENE_instance(SceneVm *vm, SceneObject scene_object)
-{
+void SCENE_instance(SceneVm *vm, SceneObject scene_object) {
     SceneObject arguments[2];
     SceneObject primary_object;
     SceneObject parent_object;
@@ -43,8 +42,7 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
     primary_object = scene_object;
     scene_class = ((ObjectHeader *)primary_object)->classPointer->clazz;
     constructor = findMethod(scene_class, NAME_Constructor, TYPE_Void);
-    sprintf(constructor_signature, scene_constructor_format,
-            scene_class->name->bytes);
+    sprintf(constructor_signature, scene_constructor_format, scene_class->name->bytes);
     constructor_signature_object = loadConstString2(constructor_signature, -1);
 
     parent_object = scene_object;
@@ -61,9 +59,7 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
      * class, as the original does. lookupClassField returns the same 20-byte
      * field record the scan walks.
      */
-    field = (SceneField *)lookupClassField(
-        classJava_xeno_Scene,
-        loadConstString(scene_message_field_name, -1), 0);
+    field = (SceneField *)lookupClassField(classJava_xeno_Scene, loadConstString(scene_message_field_name, -1), 0);
     /*
      * Turns the native window into a xeno/util/Window instance by setting its
      * class reference, then stores it in the scene's "msg" field.
@@ -85,8 +81,7 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
         SceneObject field_object;
 
         if (field->flags & JAVA_FIELD_UNRESOLVED) {
-            JavaClass *resolved = getClassFromSignature(
-                field->type.descriptor->bytes, scene_class->classLoader);
+            JavaClass *resolved = getClassFromSignature(field->type.descriptor->bytes, scene_class->classLoader);
             if (resolved == 0) {
                 field++;
                 remaining--;
@@ -96,17 +91,12 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
             field->flags &= JAVA_FIELD_FLAGS_MASK;
         }
 
-        if (instanceOf(field->type.resolved,
-                       classJava_xeno_Chr)) {
+        if (instanceOf(field->type.resolved, classJava_xeno_Chr)) {
             method_name = loadConstString(scene_init_name, -1);
-            init_method = findMethod(field->type.resolved,
-                                     method_name,
-                                     loadConstString(scene_void_signature, -1));
+            init_method = findMethod(field->type.resolved, method_name, loadConstString(scene_void_signature, -1));
             if (init_method != 0) {
                 field_object = newObject(field->type.resolved);
-                ctor_method = findMethod(field->type.resolved,
-                                         NAME_Constructor,
-                                         constructor_signature_object);
+                ctor_method = findMethod(field->type.resolved, NAME_Constructor, constructor_signature_object);
                 if (ctor_method != 0) {
                     arguments[0] = field_object;
                     arguments[1] = parent_object;
@@ -125,39 +115,29 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
                     field_slot = (SceneObject *)(parent_object + field->location.offset);
                     component_class = field->type.resolved;
                     *field_slot = field_object;
-                    nested_remaining = component_class->fieldCount -
-                                       component_class->staticFieldCount;
+                    nested_remaining = component_class->fieldCount - component_class->staticFieldCount;
                     nested_remaining--;
-                    nested = component_class->fields +
-                             component_class->staticFieldCount;
+                    nested = component_class->fields + component_class->staticFieldCount;
                     while (nested_remaining >= 0) {
                         if (nested->flags & JAVA_FIELD_UNRESOLVED) {
-                            nested->type.resolved = getClassFromSignature(
-                                    nested->type.descriptor->bytes,
-                                    scene_class->classLoader);
+                            nested->type.resolved =
+                                getClassFromSignature(nested->type.descriptor->bytes, scene_class->classLoader);
                             nested->flags &= JAVA_FIELD_FLAGS_MASK;
                         }
                         if (nested->type.resolved == scene_class) {
-                            *(SceneObject *)(field_object +
-                                              nested->location.offset) =
-                                parent_object;
+                            *(SceneObject *)(field_object + nested->location.offset) = parent_object;
                         }
                         nested++;
                         nested_remaining--;
                     }
                 }
             }
-        } else if (instanceOf(field->type.resolved,
-                              classJava_xeno_Unit)) {
+        } else if (instanceOf(field->type.resolved, classJava_xeno_Unit)) {
             method_name = loadConstString(scene_init_name, -1);
-            init_method = findMethod(field->type.resolved,
-                                     method_name,
-                                     loadConstString(scene_void_signature, -1));
+            init_method = findMethod(field->type.resolved, method_name, loadConstString(scene_void_signature, -1));
             if (init_method != 0) {
                 field_object = newObject(field->type.resolved);
-                ctor_method = findMethod(field->type.resolved,
-                                          NAME_Constructor,
-                                          constructor_signature_object);
+                ctor_method = findMethod(field->type.resolved, NAME_Constructor, constructor_signature_object);
                 if (ctor_method != 0) {
                     arguments[0] = field_object;
                     arguments[1] = parent_object;
@@ -176,22 +156,17 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
                     field_slot = (SceneObject *)(parent_object + field->location.offset);
                     component_class = field->type.resolved;
                     *field_slot = field_object;
-                    nested_remaining = component_class->fieldCount -
-                                       component_class->staticFieldCount;
+                    nested_remaining = component_class->fieldCount - component_class->staticFieldCount;
                     nested_remaining--;
-                    nested = component_class->fields +
-                             component_class->staticFieldCount;
+                    nested = component_class->fields + component_class->staticFieldCount;
                     while (nested_remaining >= 0) {
                         if (nested->flags & JAVA_FIELD_UNRESOLVED) {
-                            nested->type.resolved = getClassFromSignature(
-                                    nested->type.descriptor->bytes,
-                                    scene_class->classLoader);
+                            nested->type.resolved =
+                                getClassFromSignature(nested->type.descriptor->bytes, scene_class->classLoader);
                             nested->flags &= JAVA_FIELD_FLAGS_MASK;
                         }
                         if (nested->type.resolved == scene_class) {
-                            *(SceneObject *)(field_object +
-                                              nested->location.offset) =
-                                parent_object;
+                            *(SceneObject *)(field_object + nested->location.offset) = parent_object;
                         }
                         nested++;
                         nested_remaining--;
@@ -206,8 +181,7 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
     /* Call init() on the parent object. */
     scene_class = ((ObjectHeader *)parent_object)->classPointer->clazz;
     method_name = loadConstString(scene_init_name, -1);
-    constructor = findMethod(scene_class, method_name,
-                             loadConstString(scene_void_signature, -1));
+    constructor = findMethod(scene_class, method_name, loadConstString(scene_void_signature, -1));
     if (constructor != 0) {
         arguments[0] = primary_object;
         JNI_initThread(vm);
@@ -220,20 +194,16 @@ void SCENE_instance(SceneVm *vm, SceneObject scene_object)
  * is long because that matches the original's call form; int and long agree for
  * these 0/1 values.
  */
-long SCENE_dispose(SceneObject scene_object)
-{
+long SCENE_dispose(SceneObject scene_object) {
     return JNI_isInstanceOf(scene_object, classJava_xeno_Scene);
 }
 
 /* Calls the scene object's cleanup() method, if its class has one. */
-void SCENE_cleanup(SceneVm *vm, SceneObject scene_object)
-{
+void SCENE_cleanup(SceneVm *vm, SceneObject scene_object) {
     SceneObject arguments[1];
-    JavaClass *scene_class =
-        ((ObjectHeader *)scene_object)->classPointer->clazz;
-    JavaMethod *cleanup_method = findMethod(
-        scene_class, loadConstString(scene_cleanup_name, -1),
-        loadConstString(scene_void_signature, -1));
+    JavaClass *scene_class = ((ObjectHeader *)scene_object)->classPointer->clazz;
+    JavaMethod *cleanup_method =
+        findMethod(scene_class, loadConstString(scene_cleanup_name, -1), loadConstString(scene_void_signature, -1));
 
     if (cleanup_method != 0) {
         arguments[0] = scene_object;
@@ -249,9 +219,7 @@ void SCENE_cleanup(SceneVm *vm, SceneObject scene_object)
  * nothing. The thread is flagged as started on itself when it is the calling
  * VM thread.
  */
-void SCENE_start(SceneVm *vm, SceneObject scene_object, int mode,
-                 void *method_name)
-{
+void SCENE_start(SceneVm *vm, SceneObject scene_object, int mode, void *method_name) {
     JavaClass *scene_class;
 
     if (!JNI_isInstanceOf(scene_object, classJava_xeno_Scene))

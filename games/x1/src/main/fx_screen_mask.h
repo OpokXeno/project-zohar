@@ -40,16 +40,16 @@
  * writes the node.
  */
 typedef struct {
-    XglTaskPrefix entry;                        /* +0x00 */
-    unsigned int flags;                         /* +0x10 */
-    int (*next_callback)(XglTaskPrefix *task);  /* +0x14 */
-    unsigned char unmodeled_18[4];              /* +0x18 */
-    void *state;                                /* +0x1c */
-    int color;                                  /* +0x20 */
-    int duration;                               /* +0x24 */
-    int mode;                                   /* +0x28 */
-    unsigned char unmodeled_2c[20];             /* +0x2c */
-    unsigned short frame;                       /* +0x40 */
+    XglTaskPrefix entry;                       /* +0x00 */
+    unsigned int flags;                        /* +0x10 */
+    int (*next_callback)(XglTaskPrefix *task); /* +0x14 */
+    unsigned char unmodeled_18[4];             /* +0x18 */
+    void *state;                               /* +0x1c */
+    int color;                                 /* +0x20 */
+    int duration;                              /* +0x24 */
+    int mode;                                  /* +0x28 */
+    unsigned char unmodeled_2c[20];            /* +0x2c */
+    unsigned short frame;                      /* +0x40 */
 } ScreenMaskTask;
 
 /*
@@ -85,8 +85,7 @@ extern GameLoopStateAddressView GameLoopState;
 static int fxAdapter(XglTaskPrefix *entry);
 
 /* canon: config/header-canon.json chose src/core/main-0021c5c0/xglTaskEntryPrev.c over 0 other accepted spellings */
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler,
-                                int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
 extern void nmlModelSetActiveFadeIn(int argument0, int argument1, int command);

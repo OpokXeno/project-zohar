@@ -19,10 +19,10 @@ typedef int (*EntryPhaseFunc)(void);
  * hands to grVramCopyFBtoFB before releasing the one-shot task.
  */
 typedef struct VramCopyObjTask {
-    ObjectTask task;               /* +0x00 */
+    ObjectTask task; /* +0x00 */
     unsigned char unmodeled_14[0x1C - 0x14];
-    int srcAddr;                   /* +0x1C */
-    int dstAddr;                   /* +0x20 */
+    int srcAddr; /* +0x1C */
+    int dstAddr; /* +0x20 */
 } VramCopyObjTask;
 
 /*
@@ -33,11 +33,11 @@ typedef struct VramCopyObjTask {
  * final frame, sets fadeFlag and releases the task.
  */
 typedef struct FadeObjTask {
-    ObjectTask task;                /* +0x00 */
+    ObjectTask task; /* +0x00 */
     unsigned char unmodeled_14[0x1C - 0x14];
-    int life;                       /* +0x1C */
-    int speed;                      /* +0x20 */
-    int delay;                      /* +0x24 */
+    int life;  /* +0x1C */
+    int speed; /* +0x20 */
+    int delay; /* +0x24 */
 } FadeObjTask;
 
 /*
@@ -49,7 +49,7 @@ typedef struct FadeObjTask {
  * here.
  */
 typedef struct ThinkMonsEntry {
-    short charaId;              /* +0x00 */
+    short charaId; /* +0x00 */
     unsigned char unmodeled_02[6];
 } ThinkMonsEntry;
 
@@ -59,8 +59,8 @@ typedef struct ThinkMonsEntry {
  * +0x4 (`lw $2,0x4($17)`).
  */
 typedef struct GrPacket {
-    void *data;  /* +0x0 */
-    int count;   /* +0x4 */
+    void *data; /* +0x0 */
+    int count;  /* +0x4 */
 } GrPacket;
 
 /* One GIF packed-mode quadword of that packet, as encEffAppend fills it: a
@@ -68,24 +68,24 @@ typedef struct GrPacket {
  * or a UV, RGBAQ or XYZ2 register write (`sw` per 32-bit lane). */
 typedef union GrGifQuad {
     struct {
-        u64 control;      /* +0x0 */
-        u64 register_id;  /* +0x8 */
+        u64 control;     /* +0x0 */
+        u64 register_id; /* +0x8 */
     } tag;
     struct {
-        int u;            /* +0x0 */
-        int v;            /* +0x4 */
+        int u; /* +0x0 */
+        int v; /* +0x4 */
     } uv;
     struct {
-        int r;            /* +0x0 */
-        int g;            /* +0x4 */
-        int b;            /* +0x8 */
-        int a;            /* +0xC */
+        int r; /* +0x0 */
+        int g; /* +0x4 */
+        int b; /* +0x8 */
+        int a; /* +0xC */
     } rgba;
     struct {
-        int x;            /* +0x0 */
-        int y;            /* +0x4 */
-        int z;            /* +0x8 */
-        int flags;        /* +0xC */
+        int x;     /* +0x0 */
+        int y;     /* +0x4 */
+        int z;     /* +0x8 */
+        int flags; /* +0xC */
     } xyz;
 } GrGifQuad;
 

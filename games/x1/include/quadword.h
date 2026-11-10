@@ -21,44 +21,36 @@
  *   QuadwordZeroMatrix(d)     d[0..3] = 0
  */
 
-#define QuadwordCopy(destination, source) \
-    __asm__ __volatile__( \
-        "lq $2, 0(%1)\n" \
-        "sq $2, 0(%0)\n" \
-        : \
-        : "r" (destination), "r" (source) \
-        : "$2", "memory")
+#define QuadwordCopy(destination, source)                                                                              \
+    __asm__ __volatile__("lq $2, 0(%1)\n"                                                                              \
+                         "sq $2, 0(%0)\n"                                                                              \
+                         :                                                                                             \
+                         : "r"(destination), "r"(source)                                                               \
+                         : "$2", "memory")
 
-#define QuadwordZero(destination) \
-    __asm__ __volatile__( \
-        "sq $0, 0(%0)\n" \
-        : \
-        : "r" (destination) \
-        : "memory")
+#define QuadwordZero(destination) __asm__ __volatile__("sq $0, 0(%0)\n" : : "r"(destination) : "memory")
 
-#define QuadwordCopyMatrix(destination, source) \
-    __asm__ __volatile__( \
-        "lq $2, 0(%1)\n" \
-        "sq $2, 0(%0)\n" \
-        "lq $2, 16(%1)\n" \
-        "sq $2, 16(%0)\n" \
-        "lq $2, 32(%1)\n" \
-        "sq $2, 32(%0)\n" \
-        "lq $2, 48(%1)\n" \
-        "sq $2, 48(%0)\n" \
-        : \
-        : "r" (destination), "r" (source) \
-        : "$2", "memory")
+#define QuadwordCopyMatrix(destination, source)                                                                        \
+    __asm__ __volatile__("lq $2, 0(%1)\n"                                                                              \
+                         "sq $2, 0(%0)\n"                                                                              \
+                         "lq $2, 16(%1)\n"                                                                             \
+                         "sq $2, 16(%0)\n"                                                                             \
+                         "lq $2, 32(%1)\n"                                                                             \
+                         "sq $2, 32(%0)\n"                                                                             \
+                         "lq $2, 48(%1)\n"                                                                             \
+                         "sq $2, 48(%0)\n"                                                                             \
+                         :                                                                                             \
+                         : "r"(destination), "r"(source)                                                               \
+                         : "$2", "memory")
 
-#define QuadwordZeroMatrix(destination) \
-    __asm__ __volatile__( \
-        "sq $0, 0(%0)\n" \
-        "sq $0, 16(%0)\n" \
-        "sq $0, 32(%0)\n" \
-        "sq $0, 48(%0)\n" \
-        : \
-        : "r" (destination) \
-        : "memory")
+#define QuadwordZeroMatrix(destination)                                                                                \
+    __asm__ __volatile__("sq $0, 0(%0)\n"                                                                              \
+                         "sq $0, 16(%0)\n"                                                                             \
+                         "sq $0, 32(%0)\n"                                                                             \
+                         "sq $0, 48(%0)\n"                                                                             \
+                         :                                                                                             \
+                         : "r"(destination)                                                                            \
+                         : "memory")
 
 /*
  * Through the $8..$11 (t0-t3) scratch: all loads first, then all stores.
@@ -68,41 +60,38 @@
  *   QuadwordMergeMatrixPosition(d, m, p)  d[0..2] = m[0..2], d[3] = *p
  */
 
-#define QuadwordCopyT0(destination, source) \
-    __asm__ __volatile__( \
-        "lq $8, 0(%1)\n" \
-        "sq $8, 0(%0)\n" \
-        : \
-        : "r" (destination), "r" (source) \
-        : "$8", "memory")
+#define QuadwordCopyT0(destination, source)                                                                            \
+    __asm__ __volatile__("lq $8, 0(%1)\n"                                                                              \
+                         "sq $8, 0(%0)\n"                                                                              \
+                         :                                                                                             \
+                         : "r"(destination), "r"(source)                                                               \
+                         : "$8", "memory")
 
-#define QuadwordCopyMatrixT0(destination, source) \
-    __asm__ __volatile__( \
-        "lq $8, 0(%1)\n" \
-        "lq $9, 16(%1)\n" \
-        "lq $10, 32(%1)\n" \
-        "lq $11, 48(%1)\n" \
-        "sq $8, 0(%0)\n" \
-        "sq $9, 16(%0)\n" \
-        "sq $10, 32(%0)\n" \
-        "sq $11, 48(%0)\n" \
-        : \
-        : "r" (destination), "r" (source) \
-        : "$8", "$9", "$10", "$11", "memory")
+#define QuadwordCopyMatrixT0(destination, source)                                                                      \
+    __asm__ __volatile__("lq $8, 0(%1)\n"                                                                              \
+                         "lq $9, 16(%1)\n"                                                                             \
+                         "lq $10, 32(%1)\n"                                                                            \
+                         "lq $11, 48(%1)\n"                                                                            \
+                         "sq $8, 0(%0)\n"                                                                              \
+                         "sq $9, 16(%0)\n"                                                                             \
+                         "sq $10, 32(%0)\n"                                                                            \
+                         "sq $11, 48(%0)\n"                                                                            \
+                         :                                                                                             \
+                         : "r"(destination), "r"(source)                                                               \
+                         : "$8", "$9", "$10", "$11", "memory")
 
-#define QuadwordMergeMatrixPosition(destination, matrix, position) \
-    __asm__ __volatile__( \
-        "lq $8, 0(%1)\n" \
-        "lq $9, 16(%1)\n" \
-        "lq $10, 32(%1)\n" \
-        "lq $11, 0(%2)\n" \
-        "sq $8, 0(%0)\n" \
-        "sq $9, 16(%0)\n" \
-        "sq $10, 32(%0)\n" \
-        "sq $11, 48(%0)\n" \
-        : \
-        : "r" (destination), "r" (matrix), "r" (position) \
-        : "$8", "$9", "$10", "$11", "memory")
+#define QuadwordMergeMatrixPosition(destination, matrix, position)                                                     \
+    __asm__ __volatile__("lq $8, 0(%1)\n"                                                                              \
+                         "lq $9, 16(%1)\n"                                                                             \
+                         "lq $10, 32(%1)\n"                                                                            \
+                         "lq $11, 0(%2)\n"                                                                             \
+                         "sq $8, 0(%0)\n"                                                                              \
+                         "sq $9, 16(%0)\n"                                                                             \
+                         "sq $10, 32(%0)\n"                                                                            \
+                         "sq $11, 48(%0)\n"                                                                            \
+                         :                                                                                             \
+                         : "r"(destination), "r"(matrix), "r"(position)                                                \
+                         : "$8", "$9", "$10", "$11", "memory")
 
 /*
  * The x, y and z of a vector, through $8/$9: a doubleword and a word, loads
@@ -111,15 +100,14 @@
  *   QuadwordCopyXyzT0(d, v)  d->xyz = v->xyz
  */
 
-#define QuadwordCopyXyzT0(destination, source) \
-    __asm__ __volatile__( \
-        "ld $8, 0(%1)\n" \
-        "lw $9, 8(%1)\n" \
-        "sd $8, 0(%0)\n" \
-        "sw $9, 8(%0)\n" \
-        : \
-        : "r" (destination), "r" (source) \
-        : "$8", "$9", "memory")
+#define QuadwordCopyXyzT0(destination, source)                                                                         \
+    __asm__ __volatile__("ld $8, 0(%1)\n"                                                                              \
+                         "lw $9, 8(%1)\n"                                                                              \
+                         "sd $8, 0(%0)\n"                                                                              \
+                         "sw $9, 8(%0)\n"                                                                              \
+                         :                                                                                             \
+                         : "r"(destination), "r"(source)                                                               \
+                         : "$8", "$9", "memory")
 
 /*
  * A word read from an address with no alignment guarantee: the lwl/lwr pair,
@@ -129,12 +117,11 @@
  *   LoadWordUnaligned(r, a)  r = *(int *)a
  */
 
-#define LoadWordUnaligned(result, address) \
-    __asm__( \
-        "lwl %0, 3(%1)\n" \
-        "lwr %0, 0(%1)\n" \
-        : "=&r" (result) \
-        : "r" (address))
+#define LoadWordUnaligned(result, address)                                                                             \
+    __asm__("lwl %0, 3(%1)\n"                                                                                          \
+            "lwr %0, 0(%1)\n"                                                                                          \
+            : "=&r"(result)                                                                                            \
+            : "r"(address))
 
 /*
  * Copy loops (xglMemCopy16 / xglMemCopy64): n > 0 quadwords or 64-byte
@@ -144,36 +131,34 @@
  *   QuadwordCopyMatrixArray(d, v, n)  d[0..n-1] = v[0..n-1], 64-byte blocks
  */
 
-#define QuadwordCopyArray(destination, source, count) \
-    __asm__ __volatile__( \
-        "1:\n" \
-        "lq $2, 0(%1)\n" \
-        "sq $2, 0(%0)\n" \
-        "addi %2, %2, -1\n" \
-        "addi %0, %0, 16\n" \
-        "addi %1, %1, 16\n" \
-        "bne $0, %2, 1b\n" \
-        : "+r" (destination), "+r" (source), "+r" (count) \
-        : \
-        : "$2", "memory")
+#define QuadwordCopyArray(destination, source, count)                                                                  \
+    __asm__ __volatile__("1:\n"                                                                                        \
+                         "lq $2, 0(%1)\n"                                                                              \
+                         "sq $2, 0(%0)\n"                                                                              \
+                         "addi %2, %2, -1\n"                                                                           \
+                         "addi %0, %0, 16\n"                                                                           \
+                         "addi %1, %1, 16\n"                                                                           \
+                         "bne $0, %2, 1b\n"                                                                            \
+                         : "+r"(destination), "+r"(source), "+r"(count)                                                \
+                         :                                                                                             \
+                         : "$2", "memory")
 
-#define QuadwordCopyMatrixArray(destination, source, count) \
-    __asm__ __volatile__( \
-        "1:\n" \
-        "lq $2, 0(%1)\n" \
-        "sq $2, 0(%0)\n" \
-        "lq $2, 16(%1)\n" \
-        "sq $2, 16(%0)\n" \
-        "lq $2, 32(%1)\n" \
-        "sq $2, 32(%0)\n" \
-        "lq $2, 48(%1)\n" \
-        "sq $2, 48(%0)\n" \
-        "addi %2, %2, -1\n" \
-        "addi %0, %0, 64\n" \
-        "addi %1, %1, 64\n" \
-        "bne $0, %2, 1b\n" \
-        : "+r" (destination), "+r" (source), "+r" (count) \
-        : \
-        : "$2", "memory")
+#define QuadwordCopyMatrixArray(destination, source, count)                                                            \
+    __asm__ __volatile__("1:\n"                                                                                        \
+                         "lq $2, 0(%1)\n"                                                                              \
+                         "sq $2, 0(%0)\n"                                                                              \
+                         "lq $2, 16(%1)\n"                                                                             \
+                         "sq $2, 16(%0)\n"                                                                             \
+                         "lq $2, 32(%1)\n"                                                                             \
+                         "sq $2, 32(%0)\n"                                                                             \
+                         "lq $2, 48(%1)\n"                                                                             \
+                         "sq $2, 48(%0)\n"                                                                             \
+                         "addi %2, %2, -1\n"                                                                           \
+                         "addi %0, %0, 64\n"                                                                           \
+                         "addi %1, %1, 64\n"                                                                           \
+                         "bne $0, %2, 1b\n"                                                                            \
+                         : "+r"(destination), "+r"(source), "+r"(count)                                                \
+                         :                                                                                             \
+                         : "$2", "memory")
 
 #endif

@@ -89,16 +89,15 @@ static char msg00_1_00A10C48[5];
 extern void xglFontDebugHex(int x, int y, int value, int digits);
 
 static const char *msg00_0_00A10C40 = pluginTitleText;
-unsigned char plugin_folder[UMN_PLUGIN_SLOTS] = { 0 };
+unsigned char plugin_folder[UMN_PLUGIN_SLOTS] = {0};
 static const char pluginEmptyText[8] = "";
 /* JP: プラグイン
  * EN: Plugin */
-static const char pluginDebugLabel[16] =
-    "\xA5\xD7\xA5\xE9\xA5\xB0\xA5\xA4\xA5\xF3";
+static const char pluginDebugLabel[16] = "\xA5\xD7\xA5\xE9\xA5\xB0\xA5\xA4\xA5\xF3";
 
-/* Object task for the plug-in caption window and its message. It opens them in UMN_TASK_INIT and slides them in and out with the tab state. */
-void tskUmnPluginPas(UmnObjectTask *task, void *work_opaque)
-{
+/* Object task for the plug-in caption window and its message. It opens them in UMN_TASK_INIT and slides them in and out
+ * with the tab state. */
+void tskUmnPluginPas(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginPasWork *work = work_opaque;
 
     if (UmnWork.mode != UMN_MODE_PLUGIN) {
@@ -123,61 +122,59 @@ void tskUmnPluginPas(UmnObjectTask *task, void *work_opaque)
             work->window.state = WINDOWDX_STATE_READY;
             eMessageSet(&work->message, msg00_0_00A10C40);
             {
-            UmnWindowMessageView *label = (UmnWindowMessageView *)((unsigned char *)work + 0x190);
-            label->message.mode = label_font_size;
-            panel_color = work->color;
-            label->message.x = label_x;
-            label->message.y = label_y;
-            work->initialized = initial_state;
+                UmnWindowMessageView *label = (UmnWindowMessageView *)((unsigned char *)work + 0x190);
+                label->message.mode = label_font_size;
+                panel_color = work->color;
+                label->message.x = label_x;
+                label->message.y = label_y;
+                work->initialized = initial_state;
             }
             work->message.draw_parameter = panel_color + 2;
             break;
         }
-        case UMN_TASK_RUN:
-            {
-                short slide_targets[2];
-                short *label_target;
-                int plugin_mode = UmnWork.tab_state;
-                int caption_mode;
+        case UMN_TASK_RUN: {
+            short slide_targets[2];
+            short *label_target;
+            int plugin_mode = UmnWork.tab_state;
+            int caption_mode;
 
-                slide_targets[0] = -16;
-                label_target = &slide_targets[1];
-                *label_target = 288;
-                if (plugin_mode < UMN_STEP_ACTIVE + 1) {
-                    if (plugin_mode >= UMN_STEP_OPEN) {
-                        slide_targets[1] = 16;
-                    } else {
-                        slide_targets[0] = -272;
-                    }
+            slide_targets[0] = -16;
+            label_target = &slide_targets[1];
+            *label_target = 288;
+            if (plugin_mode < UMN_STEP_ACTIVE + 1) {
+                if (plugin_mode >= UMN_STEP_OPEN) {
+                    slide_targets[1] = 16;
                 } else {
                     slide_targets[0] = -272;
                 }
-                /* Moves the window and label, then draws the label inside the caption's scissor area. */
-                if (work->initialized != 0) {
-                    MoveSlide(&work->window.x, &slide_targets[0], 3.0f);
-                    WindowDXMain(&work->window);
-                    caption_mode = END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET;
-                    work->caption_rect.x = (unsigned short)work->window.x + 3;
-                    work->caption_rect.y = (unsigned short)work->window.y + 3;
-                    work->caption_rect.width = work->window.width - 6;
-                    work->caption_rect.height = work->window.height - 6;
-                    work->caption_rect.style = work->color;
-                    endPrintExtFunc(work->color, caption_mode, &work->caption_rect);
-                    MoveSlide(&work->message.x, label_target, 3.0f);
-                    if (work->message.x < 256) {
-                        eMessageMain(&work->message);
-                    }
-                    endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
-                }
+            } else {
+                slide_targets[0] = -272;
             }
-            break;
+            /* Moves the window and label, then draws the label inside the caption's scissor area. */
+            if (work->initialized != 0) {
+                MoveSlide(&work->window.x, &slide_targets[0], 3.0f);
+                WindowDXMain(&work->window);
+                caption_mode = END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET;
+                work->caption_rect.x = (unsigned short)work->window.x + 3;
+                work->caption_rect.y = (unsigned short)work->window.y + 3;
+                work->caption_rect.width = work->window.width - 6;
+                work->caption_rect.height = work->window.height - 6;
+                work->caption_rect.style = work->color;
+                endPrintExtFunc(work->color, caption_mode, &work->caption_rect);
+                MoveSlide(&work->message.x, label_target, 3.0f);
+                if (work->message.x < 256) {
+                    eMessageMain(&work->message);
+                }
+                endPrintExtFunc(work->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
+            }
+        } break;
         }
     }
 }
 
-/* Object task for the plug-in description bar. It shows the description of the selected plug-in and slides with the tab state. */
-void tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque)
-{
+/* Object task for the plug-in description bar. It shows the description of the selected plug-in and slides with the tab
+ * state. */
+void tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginInfoWork *work = work_opaque;
 
     if (UmnWork.mode != UMN_MODE_PLUGIN) {
@@ -204,34 +201,32 @@ void tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque)
             WindowDXMain(&work->window);
             work->window.state = WINDOWDX_STATE_READY;
             break;
-        case UMN_TASK_RUN:
-            {
-                short slide_target = 480;
-                int plugin_mode = UmnWork.tab_state;
-                unsigned char plugin_id;
+        case UMN_TASK_RUN: {
+            short slide_target = 480;
+            int plugin_mode = UmnWork.tab_state;
+            unsigned char plugin_id;
 
-                if (plugin_mode < UMN_STEP_ACTIVE + 1) {
-                    if (plugin_mode >= UMN_STEP_OPEN) {
-                        slide_target = 386;
-                    }
+            if (plugin_mode < UMN_STEP_ACTIVE + 1) {
+                if (plugin_mode >= UMN_STEP_OPEN) {
+                    slide_target = 386;
                 }
-                plugin_id = UmnWork.entry;
-                if (plugin_id < UMN_PLUGIN_LIST_MAX) {
-                    work->info.text = UmnPluginTextGet((signed char)plugin_id) + 0x20;
-                } else {
-                    work->info.text = pluginEmptyText;
-                }
-                MoveSlide(&work->window.y, &slide_target, 3.0f);
-                WindowDXMain(&work->window);
             }
-            break;
+            plugin_id = UmnWork.entry;
+            if (plugin_id < UMN_PLUGIN_LIST_MAX) {
+                work->info.text = UmnPluginTextGet((signed char)plugin_id) + 0x20;
+            } else {
+                work->info.text = pluginEmptyText;
+            }
+            MoveSlide(&work->window.y, &slide_target, 3.0f);
+            WindowDXMain(&work->window);
+        } break;
         }
     }
 }
 
-/* Object task for the plug-in list window. It fills the items from plugin_folder, stores the selected plug-in in UmnWork.entry, and runs the open, slide and close phases. */
-void tskUmnPluginList(UmnObjectTask *task, void *work_opaque)
-{
+/* Object task for the plug-in list window. It fills the items from plugin_folder, stores the selected plug-in in
+ * UmnWork.entry, and runs the open, slide and close phases. */
+void tskUmnPluginList(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginListWork *work = work_opaque;
     int i;
 
@@ -329,9 +324,9 @@ void tskUmnPluginList(UmnObjectTask *task, void *work_opaque)
     xglFontDebugPrintf(0, 16, pluginListPhaseDebugFormat, work->phase);
 }
 
-/* Object task for the plug-in counter ribbon. It shows the list cursor and the number of unlocked plug-ins, and slides in and out with the tab state. */
-void tskUmnPluginExWin(UmnObjectTask *task, void *work_opaque)
-{
+/* Object task for the plug-in counter ribbon. It shows the list cursor and the number of unlocked plug-ins, and slides
+ * in and out with the tab state. */
+void tskUmnPluginExWin(UmnObjectTask *task, void *work_opaque) {
     struct UmnPluginExWin *work = work_opaque;
     int i;
 
@@ -355,45 +350,42 @@ void tskUmnPluginExWin(UmnObjectTask *task, void *work_opaque)
             work->state = 0;
             work->redraw = 0;
             break;
-        case UMN_TASK_RUN:
-            {
-                short slide_target = -272;
-                int plugin_mode = UmnWork.tab_state;
-                if (plugin_mode < UMN_STEP_ACTIVE + 1) {
-                    if (plugin_mode >= UMN_STEP_OPEN) {
-                        slide_target = 0;
-                    }
-                }
-                for (i = 0; i < 1; i++) {
-                    MoveSlide(&work->item[i].slide_x, &slide_target, 3.0f);
-                    work->item[i].ribbon.x = (unsigned short)work->item[i].slide_x;
-                    work->item[i].ribbon.y = (unsigned short)work->item[i].slide_y;
-                    work->item[i].ribbon.work = work->style;
-                    eRibbonMain(&work->item[i].ribbon);
-                    work->item[i].tag.x = (unsigned short)work->item[i].slide_x + 188;
-                    work->item[i].tag.work = work->item[i].ribbon.work + 1;
-                    work->item[i].tag.y = (unsigned short)work->item[i].slide_y + 4;
-                    eTagFontMain(&work->item[i].tag);
-                    work->item[i].number.x = (unsigned short)work->item[i].tag.x + 30;
-                    work->item[i].number.work = work->item[i].tag.work;
-                    work->item[i].number.format = 3;
-                    work->item[i].number.y = (unsigned short)work->item[i].tag.y;
-                    work->item[i].number.value = UmnWork.list_cursor + (UmnWork.count << 16) + 1;
-                    work->item[i].number.digits = 2;
-                    eNumberMain(&work->item[i].number);
+        case UMN_TASK_RUN: {
+            short slide_target = -272;
+            int plugin_mode = UmnWork.tab_state;
+            if (plugin_mode < UMN_STEP_ACTIVE + 1) {
+                if (plugin_mode >= UMN_STEP_OPEN) {
+                    slide_target = 0;
                 }
             }
-            break;
+            for (i = 0; i < 1; i++) {
+                MoveSlide(&work->item[i].slide_x, &slide_target, 3.0f);
+                work->item[i].ribbon.x = (unsigned short)work->item[i].slide_x;
+                work->item[i].ribbon.y = (unsigned short)work->item[i].slide_y;
+                work->item[i].ribbon.work = work->style;
+                eRibbonMain(&work->item[i].ribbon);
+                work->item[i].tag.x = (unsigned short)work->item[i].slide_x + 188;
+                work->item[i].tag.work = work->item[i].ribbon.work + 1;
+                work->item[i].tag.y = (unsigned short)work->item[i].slide_y + 4;
+                eTagFontMain(&work->item[i].tag);
+                work->item[i].number.x = (unsigned short)work->item[i].tag.x + 30;
+                work->item[i].number.work = work->item[i].tag.work;
+                work->item[i].number.format = 3;
+                work->item[i].number.y = (unsigned short)work->item[i].tag.y;
+                work->item[i].number.value = UmnWork.list_cursor + (UmnWork.count << 16) + 1;
+                work->item[i].number.digits = 2;
+                eNumberMain(&work->item[i].number);
+            }
+        } break;
         }
     }
 }
 
-/* Runs one frame of the plug-in menu. On open it creates the four object tasks and builds plugin_folder from the unlocked plug-ins; Cross leaves the menu, and leaving returns to the top level. */
-void UmnPlugin(void)
-{
+/* Runs one frame of the plug-in menu. On open it creates the four object tasks and builds plugin_folder from the
+ * unlocked plug-ins; Cross leaves the menu, and leaving returns to the top level. */
+void UmnPlugin(void) {
     switch (UmnWork.tab_state) {
-    case UMN_STEP_INIT:
-        {
+    case UMN_STEP_INIT: {
         unsigned short unlocked_plugins;
         int plugin_index;
         unsigned char *task_work = (unsigned char *)UmnWorkEnd;
@@ -426,14 +418,13 @@ void UmnPlugin(void)
         UmnWork.tab_state = UMN_STEP_OPEN;
         UmnWork.entry = plugin_folder[UmnWork.list_cursor];
         break;
-        }
+    }
     case UMN_STEP_OPEN:
         UmnWork.tab_state = UMN_STEP_ACTIVE;
         UmnWork.wait = UMN_WAIT_OPEN;
         /* Falls through to the wait check. */
     case UMN_STEP_ACTIVE:
-        if (UmnWork.wait == 0 &&
-            (PadData.half_2a & PAD_CROSS) != 0) {
+        if (UmnWork.wait == 0 && (PadData.half_2a & PAD_CROSS) != 0) {
             UmnWork.tab_state = UMN_STEP_LEAVE;
             xglSoundEffectNormalID(SE_CANCEL, 0);
         }
@@ -458,8 +449,6 @@ void UmnPlugin(void)
 
 /* Defined here, after the functions: the plug-ins caption string. */
 const char pluginTitleText[16] = "Plug-ins";
-
-
 
 static char msg00_1_00A10C48[5] = "\001Num";
 

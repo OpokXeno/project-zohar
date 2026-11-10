@@ -29,12 +29,12 @@ typedef union {
 } SoundPath;
 
 const SoundPathAlternatePrefix soundAlternateSequenceDirectory = {
-    0x6d61795c61746164ULL, 0x6e735c6f746f6d61ULL,
-    0x6d735c64u, 0x5c64u, 0x00u,
+    0x6d61795c61746164ULL, 0x6e735c6f746f6d61ULL, 0x6d735c64u, 0x5c64u, 0x00u,
 };
 static const char soundWaveBankExtension[8] = ".SWD";
 const SoundPathStandardPrefix soundStandardSequenceDirectory = {
-    0x756f735c61746164ULL, 0x5c646d735c646eULL,
+    0x756f735c61746164ULL,
+    0x5c646d735c646eULL,
 };
 static const char soundSequenceExtension[8] = ".SMD";
 static const char soundSourcePath[24] = "../xrg_sound.euc.c";
@@ -75,8 +75,7 @@ extern void xglSoundLoadEffect(const char *bank_name, void *buffer, int mode);
  * Reads the sequence's wave bank (.SWD) and sequence (.SMD) into buffer and sends them
  * to the sound driver. useAlternatePath selects the alternate directory.
  */
-static int _LoadSequence(const char *sequenceName, void *buffer, int useAlternatePath)
-{
+static int _LoadSequence(const char *sequenceName, void *buffer, int useAlternatePath) {
     int readResult;
     SoundPath path;
 
@@ -128,8 +127,7 @@ static int _LoadSequence(const char *sequenceName, void *buffer, int useAlternat
 }
 
 /* Loads the mini battle effect bank through a temporary data-heap buffer and clears the sequence state. */
-void InitXrgSoundSystem(void)
-{
+void InitXrgSoundSystem(void) {
     void *scratch = RgHeapAlloc(InstanceOfRgHeapData(), XRG_SOUND_BANK_BUFFER_SIZE, soundSourcePath, 0x66);
 
     xglSoundLoadEffect(soundMiniBattleBankName, scratch, XRG_SOUND_EFFECT_BANK);
@@ -139,15 +137,13 @@ void InitXrgSoundSystem(void)
 }
 
 /* Unloads the effect bank and the sequence data. */
-void DisposeXrgSoundSystem(void)
-{
+void DisposeXrgSoundSystem(void) {
     xglSoundLoadEffect(0, 0, XRG_SOUND_EFFECT_BANK);
     _LoadSequence(0, 0, 0);
 }
 
 /* Loads the sequence for an XRG_SEQ_* id, unless it is already loaded; stops the BGM channel first. */
-void _LoadSeq(int sequence)
-{
+void _LoadSeq(int sequence) {
     void *buffer;
 
     if (sequence == s_eLoadedSeq) {
@@ -178,8 +174,7 @@ void _LoadSeq(int sequence)
 }
 
 /* Loads the sequence and starts it on the BGM channel unless it is already playing. */
-void XrgSoundSystemPlayBGM(int sequence)
-{
+void XrgSoundSystemPlayBGM(int sequence) {
     _LoadSeq(sequence);
     if (s_eLoadedSeq != XRG_SOUND_NO_SEQUENCE && s_bNowPlaying == 0) {
         xglSoundSequenceNormal2(XRG_SOUND_BGM_CHANNEL, XRG_SOUND_BGM_VOLUME);
@@ -187,13 +182,10 @@ void XrgSoundSystemPlayBGM(int sequence)
     }
 }
 
-void XrgSoundSystemPlayJingle(void)
-{
-}
+void XrgSoundSystemPlayJingle(void) {}
 
 /* Fades out the BGM channel when a sequence is loaded. */
-void XrgSoundSystemStopSequence(void)
-{
+void XrgSoundSystemStopSequence(void) {
     if (s_eLoadedSeq != XRG_SOUND_NO_SEQUENCE) {
         xglSoundSequenceFadeOut2(XRG_SOUND_BGM_CHANNEL, XRG_SOUND_BGM_FADE_TIME);
         s_bNowPlaying = 0;
@@ -204,45 +196,37 @@ void XrgSoundSystemStopSequence(void)
  * Forgets the loaded sequence. The body never reads sequenceId; the one caller
  * (rg_main.c _DisposeBattleDatas) passes 0, and the original prototype takes the argument.
  */
-void XrgSoundSystemDisposeSequence(int sequenceId)
-{
+void XrgSoundSystemDisposeSequence(int sequenceId) {
     s_eLoadedSeq = XRG_SOUND_NO_SEQUENCE;
 }
 
-void XrgSoundSystemStop(void)
-{
+void XrgSoundSystemStop(void) {
     xglSoundEffectStopBank(XRG_SOUND_EFFECT_BANK);
 }
 
-void XrgSoundSystemRing(int soundId)
-{
+void XrgSoundSystemRing(int soundId) {
     if (soundId > 0) {
         xglSoundEffectNormalID(soundId, 0);
     }
 }
 
-void XrgSoundSystemCursor(void)
-{
+void XrgSoundSystemCursor(void) {
     xglSoundEffectNormalID(SE_CURSOR, 0);
 }
 
-void XrgSoundSystemOk(void)
-{
+void XrgSoundSystemOk(void) {
     xglSoundEffectNormalID(SE_DECIDE, 0);
 }
 
-void XrgSoundSystemCancel(void)
-{
+void XrgSoundSystemCancel(void) {
     xglSoundEffectNormalID(SE_CANCEL, 0);
 }
 
-void XrgSoundSystemNG(void)
-{
+void XrgSoundSystemNG(void) {
     xglSoundEffectNormalID(SE_BUZZER, 0);
 }
 
-static void _InitSound(XrgSound *sound, int kind)
-{
+static void _InitSound(XrgSound *sound, int kind) {
     if (sound != 0) {
         sound->kind = kind;
         sound->handle = 0;
@@ -252,12 +236,9 @@ static void _InitSound(XrgSound *sound, int kind)
     }
 }
 
-static void _DestructSound(void)
-{
-}
+static void _DestructSound(void) {}
 
-XrgSound *CreateXrgSound(int unused, int kind)
-{
+XrgSound *CreateXrgSound(int unused, int kind) {
     XrgSound *sound;
 
     sound = RgHeapAlloc(InstanceOfRgHeap(), sizeof(XrgSound), soundSourcePath, 253);
@@ -265,8 +246,7 @@ XrgSound *CreateXrgSound(int unused, int kind)
     return sound;
 }
 
-void DisposeXrgSound(XrgSound *sound)
-{
+void DisposeXrgSound(XrgSound *sound) {
     if (sound != 0) {
         _DestructSound();
         RgHeapFree(InstanceOfRgHeap(), sound, soundSourcePath, 0x107);
@@ -274,8 +254,7 @@ void DisposeXrgSound(XrgSound *sound)
 }
 
 /* Plays a sound effect id in the effect bank, with gain scaled by the sound's volume and its pan. */
-static void _ring(XrgSound *sound, int soundId, int gain)
-{
+static void _ring(XrgSound *sound, int soundId, int gain) {
     if (sound != 0) {
         if (soundId > 0) {
             xglSoundEffectParamID(soundId | XRG_SOUND_EFFECT_ID_BANK, (gain * sound->volume) >> 7, sound->pan, 0);
@@ -283,8 +262,7 @@ static void _ring(XrgSound *sound, int soundId, int gain)
     }
 }
 
-static void _stop(XrgSound *sound, int soundId)
-{
+static void _stop(XrgSound *sound, int soundId) {
     if (sound != 0) {
         if (soundId > 0) {
             xglSoundEffectStopID(soundId | XRG_SOUND_EFFECT_ID_BANK, 0);
@@ -293,8 +271,7 @@ static void _stop(XrgSound *sound, int soundId)
 }
 
 /* Sets the sound's volume from 0.0 to 1.0, clamped to that range. */
-void XrgSoundSetVolume(XrgSound *sound, float volume)
-{
+void XrgSoundSetVolume(XrgSound *sound, float volume) {
     if (sound != 0) {
         float max_volume = 1.0f;
 
@@ -311,33 +288,20 @@ void XrgSoundSetVolume(XrgSound *sound, float volume)
  * Plays the effect chosen by the sound's kind and records the timer. A nonzero forceRestart
  * restarts an effect that is already playing.
  */
-void XrgSoundRingMoving(XrgSound *sound, int forceRestart, float timer)
-{
+void XrgSoundRingMoving(XrgSound *sound, int forceRestart, float timer) {
     int soundEffectId = 0;
 
     if (sound != 0) {
         int restart = forceRestart != 0;
 
-        if ((unsigned int) sound->kind < XRG_SOUND_RING_KINDS) {
+        if ((unsigned int)sound->kind < XRG_SOUND_RING_KINDS) {
             switch (sound->kind) {
-            case 0:
-                soundEffectId = (restart + 1) | XRG_SOUND_EFFECT_ID_BANK;
-                break;
-            case 4:
-                soundEffectId = (restart + 5) | XRG_SOUND_EFFECT_ID_BANK;
-                break;
-            case 2:
-                soundEffectId = (restart + 7) | XRG_SOUND_EFFECT_ID_BANK;
-                break;
-            case 5:
-                soundEffectId = (restart + 3) | XRG_SOUND_EFFECT_ID_BANK;
-                break;
-            case 3:
-                soundEffectId = (restart + 9) | XRG_SOUND_EFFECT_ID_BANK;
-                break;
-            case 1:
-                soundEffectId = (restart + 11) | XRG_SOUND_EFFECT_ID_BANK;
-                break;
+            case 0: soundEffectId = (restart + 1) | XRG_SOUND_EFFECT_ID_BANK; break;
+            case 4: soundEffectId = (restart + 5) | XRG_SOUND_EFFECT_ID_BANK; break;
+            case 2: soundEffectId = (restart + 7) | XRG_SOUND_EFFECT_ID_BANK; break;
+            case 5: soundEffectId = (restart + 3) | XRG_SOUND_EFFECT_ID_BANK; break;
+            case 3: soundEffectId = (restart + 9) | XRG_SOUND_EFFECT_ID_BANK; break;
+            case 1: soundEffectId = (restart + 11) | XRG_SOUND_EFFECT_ID_BANK; break;
             }
         }
 
@@ -356,8 +320,7 @@ void XrgSoundRingMoving(XrgSound *sound, int forceRestart, float timer)
     }
 }
 
-void XrgSoundRingStopMoving(XrgSound *sound)
-{
+void XrgSoundRingStopMoving(XrgSound *sound) {
     int handle;
 
     if (sound != 0) {
@@ -369,8 +332,7 @@ void XrgSoundRingStopMoving(XrgSound *sound)
     }
 }
 
-void XrgSoundRing(XrgSound *sound, int soundId)
-{
+void XrgSoundRing(XrgSound *sound, int soundId) {
     if (sound != 0) {
         if (soundId > 0) {
             _ring(sound, soundId, XRG_SOUND_GAIN_MAX);
@@ -378,8 +340,7 @@ void XrgSoundRing(XrgSound *sound, int soundId)
     }
 }
 
-void XrgSoundRingVol(XrgSound *sound, int soundId, int gain)
-{
+void XrgSoundRingVol(XrgSound *sound, int soundId, int gain) {
     if (sound != 0) {
         if (soundId > 0) {
             int maxGain = XRG_SOUND_GAIN_MAX;
@@ -394,8 +355,7 @@ void XrgSoundRingVol(XrgSound *sound, int soundId, int gain)
     }
 }
 
-void XrgSoundRingStop(XrgSound *sound, int soundId)
-{
+void XrgSoundRingStop(XrgSound *sound, int soundId) {
     if (sound != 0) {
         if (soundId > 0) {
             _stop(sound, soundId);
@@ -404,8 +364,7 @@ void XrgSoundRingStop(XrgSound *sound, int soundId)
 }
 
 /* Counts the sound's timer down by dt and stops its effect when it runs out. A timer of 1e8 never runs out. */
-void XrgSoundPassTime(XrgSound *sound, float dt)
-{
+void XrgSoundPassTime(XrgSound *sound, float dt) {
     if (sound != 0) {
         if (sound->timer != 1e8f) {
             sound->timer -= dt;
@@ -418,8 +377,6 @@ void XrgSoundPassTime(XrgSound *sound, float dt)
         }
     }
 }
-
-
 
 const char soundBattle1SequenceName[8] = "BATTLE1";
 

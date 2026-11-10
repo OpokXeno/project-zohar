@@ -12,9 +12,9 @@
 #include "main/xgl_font.h"
 
 /* CardSaveData.flags bits this TU uses (cgp.h names CARD_SAVE_ROTATE_STAGE). */
-#define CARD_SAVE_LARGE_CARDS 0x20   /* toggled from the title menu */
-#define CARD_SAVE_TUNED_CIRCUIT_GIVEN 0x40   /* the first cup won awarded the Tuned Circuit; later cups give a promotional card */
-
+#define CARD_SAVE_LARGE_CARDS 0x20 /* toggled from the title menu */
+#define CARD_SAVE_TUNED_CIRCUIT_GIVEN                                                                                  \
+    0x40 /* the first cup won awarded the Tuned Circuit; later cups give a promotional card */
 
 /* Font colour strings the earlier title functions emitted first. */
 typedef struct CardFontCode5 {

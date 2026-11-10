@@ -21,9 +21,7 @@
 /* The scheduler callback xglTaskEntryNext stores in XglTaskPrefix.callback. */
 typedef int (*ObjectSchedulerCallback)(XglTaskPrefix *task);
 
-XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler,
-                                ObjectSchedulerCallback callback,
-                                XglTaskPrefix *entry);
+XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler, ObjectSchedulerCallback callback, XglTaskPrefix *entry);
 
 /*
  * The object task node this unit allocates.  ObjectTask (include/shared.h)
@@ -34,9 +32,9 @@ XglTaskPrefix *xglTaskEntryPrev(XglTaskScheduler *scheduler,
  * node.
  */
 typedef struct {
-    ObjectTask base;                /* +0x00 */
-    unsigned char unmodeled_14[4];  /* +0x14 */
-    ObjectTaskCallback exec;        /* +0x18 */
+    ObjectTask base;               /* +0x00 */
+    unsigned char unmodeled_14[4]; /* +0x14 */
+    ObjectTaskCallback exec;       /* +0x18 */
 } ObjectTaskNode;
 
 /* The bit curCmdSet (src/ov01/battle_init.c) sets on the same object's flags
@@ -91,13 +89,13 @@ typedef struct {
  * update and stops each axis at `target` (+0x60).
  */
 typedef struct {
-    Vector4 homogeneousVector;         /* +0x00: only .w is evidenced */
-    unsigned char unmodeled_10[0x20];  /* +0x10 */
-    Vector4 scale;                     /* +0x30 */
-    Vector4 velocity;                  /* +0x40: objStdMove adds it to +0x00 */
-    Vector4 acceleration;              /* +0x50: objStdMove adds it to velocity */
-    Vector4 target;                    /* +0x60: where objStdMove stops +0x00 */
-    unsigned char unmodeled_70[0x10];  /* +0x70 */
+    Vector4 homogeneousVector;        /* +0x00: only .w is evidenced */
+    unsigned char unmodeled_10[0x20]; /* +0x10 */
+    Vector4 scale;                    /* +0x30 */
+    Vector4 velocity;                 /* +0x40: objStdMove adds it to +0x00 */
+    Vector4 acceleration;             /* +0x50: objStdMove adds it to velocity */
+    Vector4 target;                   /* +0x60: where objStdMove stops +0x00 */
+    unsigned char unmodeled_70[0x10]; /* +0x70 */
 } ObjectWorkTransform;
 
 /*
@@ -114,7 +112,6 @@ typedef struct {
     unsigned char unmodeled_04[0x8C]; /* +0x04 */
     ObjectWorkTransform transform;    /* +0x90 */
 } ObjectWork;
-
 
 void objInit(void);
 

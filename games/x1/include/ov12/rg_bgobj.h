@@ -19,12 +19,7 @@
 
 /* RgBgObj.hideState: a camera-blocking object fades out, stays hidden for
  * hideDuration seconds, then fades back in. */
-enum {
-    RG_BGOBJ_HIDE_NONE = 0,
-    RG_BGOBJ_HIDE_FADE_OUT = 1,
-    RG_BGOBJ_HIDE_HIDDEN = 2,
-    RG_BGOBJ_HIDE_FADE_IN = 3
-};
+enum { RG_BGOBJ_HIDE_NONE = 0, RG_BGOBJ_HIDE_FADE_OUT = 1, RG_BGOBJ_HIDE_HIDDEN = 2, RG_BGOBJ_HIDE_FADE_IN = 3 };
 
 /*
  * A background object extends RgChar: CreateRgBgObj allocates it with
@@ -34,16 +29,16 @@ enum {
  * RgDispModelSetTransparent.
  */
 typedef struct RgBgObj {
-    RgChar rgChar;                  /* 0x00 */
-    unsigned int flags;             /* 0x1C */
-    RgDispModel *dispModel;         /* 0x20 */
-    RgGeom *geomTray;               /* 0x24 */
-    unsigned int hideState;         /* 0x28 */
-    float hideDuration;             /* 0x2C */
-    float hideElapsed;              /* 0x30 */
-    float transparent;              /* 0x34 */
-    float hardness;                 /* 0x38: -1 for an unbreakable object */
-    int notUseGeomLocal;            /* 0x3C */
+    RgChar rgChar;          /* 0x00 */
+    unsigned int flags;     /* 0x1C */
+    RgDispModel *dispModel; /* 0x20 */
+    RgGeom *geomTray;       /* 0x24 */
+    unsigned int hideState; /* 0x28 */
+    float hideDuration;     /* 0x2C */
+    float hideElapsed;      /* 0x30 */
+    float transparent;      /* 0x34 */
+    float hardness;         /* 0x38: -1 for an unbreakable object */
+    int notUseGeomLocal;    /* 0x3C */
 } RgBgObj;
 
 /* Functions and data used by other translation units. */

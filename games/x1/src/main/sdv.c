@@ -8,8 +8,10 @@
 #include "main/sef_print.h"
 
 /* Interpolates one key field between key0 and key1; blend is the 8-bit fraction. */
-#define SDV_BLEND(dest, field) \
-    (dest) = (key1->field == key0->field ? key0->field : (key0->field + (((key1->field - key0->field) * blend + 128) >> 8)) & 0xffff)
+#define SDV_BLEND(dest, field)                                                                                         \
+    (dest) =                                                                                                           \
+        (key1->field == key0->field ? key0->field                                                                      \
+                                    : (key0->field + (((key1->field - key0->field) * blend + 128) >> 8)) & 0xffff)
 
 typedef unsigned int Quadword __attribute__((mode(TI)));
 
@@ -158,9 +160,7 @@ extern const char SdvOpcodeNameInstanceofFast[16];
 
 extern void *memset(void *, int, unsigned int);
 
-extern Vector4 *MMathVectorInterpolation(Vector4 *destination,
-                                         const Vector4 *first,
-                                         const Vector4 *second,
+extern Vector4 *MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
                                          float parameter);
 
 extern void sefMemZero(void *data, unsigned int size);
@@ -172,30 +172,25 @@ extern void func_A31AE0(int kind, void *params);
 extern void func_A31BB8(int kind);
 extern int func_A31C30(int kind);
 
-extern void func_A31CA0(int value0, int value1, int value2, int value3,
-                        int value4);
+extern void func_A31CA0(int value0, int value1, int value2, int value3, int value4);
 
 extern StudioCamera *xglStudioGetActiveCamera(void);
-extern Vector4 *MMathApplyMatrix(Vector4 *destination, const void *matrix,
-                                 const Vector4 *point);
+extern Vector4 *MMathApplyMatrix(Vector4 *destination, const void *matrix, const Vector4 *point);
 
-extern int MMathRotTransPersClip(SdvScreenPoint *destination, const void *screen,
-                                 const void *matrix, const void *point);
+extern int MMathRotTransPersClip(SdvScreenPoint *destination, const void *screen, const void *matrix,
+                                 const void *point);
 
 extern void sefGetNullPosition(Vector4 *position, void *actor, int part, int flag);
 extern void sefGetWeaponPosition(Vector4 *position, void *weapon, int part);
 extern void SGsInitGifPacket(SGsPacket *packet);
 
-extern void SGsOpenGifPacket(SGsPacket *packet, int prim,
-                             unsigned long long registers, unsigned int nreg);
+extern void SGsOpenGifPacket(SGsPacket *packet, int prim, unsigned long long registers, unsigned int nreg);
 
 extern void SGsCloseGifPacket(SGsPacket *packet);
 
-extern void SGsAddReg(SGsPacket *packet, unsigned long long address,
-                      unsigned long long value);
+extern void SGsAddReg(SGsPacket *packet, unsigned long long address, unsigned long long value);
 
-extern void SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t,
-                         float texture_q);
+extern void SGsAddGifSTQ(SGsPacket *packet, float texture_s, float texture_t, float texture_q);
 
 extern void SGsAddGifRGBA(SGsPacket *packet, Quadword rgba);
 extern void SGsAddGifData(SGsPacket *packet, Quadword data);
@@ -205,7 +200,7 @@ static float _sdvMapRgb[4] = {1.0f, 1.0f, 1.0f, 1.0f};
 
 static float _sdvAmbient[4] = {0.25f, 0.25f, 0.25f, 1.0f};
 
-static short blksiz_2[9] = { 1, 3, 7, 15, 31, 63, 127, 255, 511 };
+static short blksiz_2[9] = {1, 3, 7, 15, 31, 63, 127, 255, 511};
 
 static int _sdvAmbFrame = 0;
 
@@ -213,7 +208,103 @@ static int _sdvAmbState = 0;
 
 unsigned char orgData[33][0x180] = {{0}};
 
-GamePlayerRecord plChaData[16] = { { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .unmodeled_00 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } } };
+GamePlayerRecord plChaData[16] = {
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.unmodeled_00 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
 
 unsigned short itmBox[255] = {0};
 
@@ -243,48 +334,246 @@ unsigned char mdstr[256] = {0};
 
 static int serial_3 = 0;
 
-const char *instructionCodeName[240] = {
-    sdvOpNameNop, SdvOpcodeNameAconstNull, SdvOpcodeNameIconstM1, SdvOpcodeNameIconst0, SdvOpcodeNameIconst1, SdvOpcodeNameIconst2,
-    SdvOpcodeNameIconst3, SdvOpcodeNameIconst4, SdvOpcodeNameIconst5, SdvOpcodeNameLconst0, SdvOpcodeNameLconst1, SdvOpcodeNameFconst0,
-    SdvOpcodeNameFconst1, SdvOpcodeNameFconst2, SdvOpcodeNameDconst0, SdvOpcodeNameDconst1, sdvOpNameBipush, sdvOpNameSipush,
-    sdvOpNameLdc1, sdvOpNameLdc2, sdvOpNameLdc2w, sdvOpNameIload, sdvOpNameLload, sdvOpNameFload,
-    sdvOpNameDload, sdvOpNameAload, sdvOpNameIload0, sdvOpNameIload1, sdvOpNameIload2, sdvOpNameIload3,
-    sdvOpNameLload0, sdvOpNameLload1, sdvOpNameLload2, sdvOpNameLload3, sdvOpNameFload0, sdvOpNameFload1,
-    sdvOpNameFload2, sdvOpNameFload3, sdvOpNameDload0, sdvOpNameDload1, sdvOpNameDload2, sdvOpNameDload3,
-    sdvOpNameAload0, sdvOpNameAload1, sdvOpNameAload2, sdvOpNameAload3, sdvOpNameIaload, sdvOpNameLaload,
-    sdvOpNameFaload, sdvOpNameDaload, sdvOpNameAaload, sdvOpNameBaload, sdvOpNameCaload, sdvOpNameSaload,
-    sdvOpNameIstore, sdvOpNameLstore, sdvOpNameFstore, sdvOpNameDstore, sdvOpNameAstore, SdvOpcodeNameIstore0,
-    SdvOpcodeNameIstore1, SdvOpcodeNameIstore2, SdvOpcodeNameIstore3, SdvOpcodeNameLstore0, SdvOpcodeNameLstore1, SdvOpcodeNameLstore2,
-    SdvOpcodeNameLstore3, SdvOpcodeNameFstore0, SdvOpcodeNameFstore1, SdvOpcodeNameFstore2, SdvOpcodeNameFstore3, SdvOpcodeNameDstore0,
-    SdvOpcodeNameDstore1, SdvOpcodeNameDstore2, SdvOpcodeNameDstore3, SdvOpcodeNameAstore0, SdvOpcodeNameAstore1, SdvOpcodeNameAstore2,
-    SdvOpcodeNameAstore3, sdvOpNameIastore, sdvOpNameLastore, sdvOpNameFastore, sdvOpNameDastore, sdvOpNameAastore,
-    sdvOpNameBastore, sdvOpNameCastore, sdvOpNameSastore, sdvOpNamePop, sdvOpNamePop2, sdvOpNameDup,
-    sdvOpNameDupX1, sdvOpNameDupX2, sdvOpNameDup2, sdvOpNameDup2X1, sdvOpNameDup2X2, sdvOpNameSwap,
-    sdvOpNameIadd, sdvOpNameLadd, sdvOpNameFadd, sdvOpNameDadd, sdvOpNameIsub, sdvOpNameLsub,
-    sdvOpNameFsub, sdvOpNameDsub, sdvOpNameImul, sdvOpNameLmul, sdvOpNameFmul, sdvOpNameDmul,
-    sdvOpNameIdiv, sdvOpNameLdiv, sdvOpNameFdiv, sdvOpNameDdiv, sdvOpNameIrem, sdvOpNameLrem,
-    sdvOpNameFrem, sdvOpNameDrem, sdvOpNameIneg, sdvOpNameLneg, sdvOpNameFneg, sdvOpNameDneg,
-    sdvOpNameIshl, sdvOpNameLshl, sdvOpNameIshr, sdvOpNameLshr, sdvOpNameIushr, sdvOpNameLushr,
-    sdvOpNameIand, sdvOpNameLand, sdvOpNameIor, sdvOpNameLor, sdvOpNameIxor, sdvOpNameLxor,
-    sdvOpNameIinc, sdvOpNameI2l, sdvOpNameI2f, sdvOpNameI2d, sdvOpNameL2i, sdvOpNameL2f,
-    sdvOpNameL2d, sdvOpNameF2i, sdvOpNameF2l, sdvOpNameF2d, sdvOpNameD2i, sdvOpNameD2l,
-    sdvOpNameD2f, SdvOpcodeNameInt2byte, SdvOpcodeNameInt2char, SdvOpcodeNameInt2short, sdvOpNameLcmp, sdvOpNameFcmpl,
-    sdvOpNameFcmpg, sdvOpNameDcmpl, sdvOpNameDcmpg, sdvOpNameIfeq, sdvOpNameIfne, sdvOpNameIflt,
-    sdvOpNameIfge, sdvOpNameIfgt, sdvOpNameIfle, SdvOpcodeNameIfIcmpeq, SdvOpcodeNameIfIcmpne, SdvOpcodeNameIfIcmplt,
-    SdvOpcodeNameIfIcmpge, SdvOpcodeNameIfIcmpgt, SdvOpcodeNameIfIcmple, SdvOpcodeNameIfAcmpeq, SdvOpcodeNameIfAcmpne, sdvOpNameGoto,
-    sdvOpNameJsr, sdvOpNameRet, SdvOpcodeNameTableswitch, SdvOpcodeNameLookupswitch, sdvOpNameIreturn, sdvOpNameLreturn,
-    sdvOpNameFreturn, sdvOpNameDreturn, sdvOpNameAreturn, sdvOpNameReturn, SdvOpcodeNameGetstatic, SdvOpcodeNamePutstatic,
-    SdvOpcodeNameGetfield, SdvOpcodeNamePutfield, SdvOpcodeNameInvokevirtual, SdvOpcodeNameInvokespecial, SdvOpcodeNameInvokestatic, SdvOpcodeNameInvokeinterface,
-    sdvOpNameUnknown, sdvOpNameNew, SdvOpcodeNameNewarray, SdvOpcodeNameAnewarray, SdvOpcodeNameArraylength, sdvOpNameAthrow,
-    SdvOpcodeNameCheckcast, SdvOpcodeNameInstanceof, SdvOpcodeNameMonitorenter, SdvOpcodeNameMonitorexit, sdvOpNameWide, SdvOpcodeNameMultianewarray,
-    sdvOpNameIfnull, SdvOpcodeNameIfnonnull, sdvOpNameGotoW, sdvOpNameJsrW, SdvOpcodeNameBreakpoint, sdvOpNameUnknown,
-    sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown,
-    sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown,
-    sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown,
-    sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown,
-    sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown,
-    sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, sdvOpNameUnknown, SdvOpcodeNameCheckcastFast, SdvOpcodeNameInstanceofFast
-};
+const char *instructionCodeName[240] = {sdvOpNameNop,
+                                        SdvOpcodeNameAconstNull,
+                                        SdvOpcodeNameIconstM1,
+                                        SdvOpcodeNameIconst0,
+                                        SdvOpcodeNameIconst1,
+                                        SdvOpcodeNameIconst2,
+                                        SdvOpcodeNameIconst3,
+                                        SdvOpcodeNameIconst4,
+                                        SdvOpcodeNameIconst5,
+                                        SdvOpcodeNameLconst0,
+                                        SdvOpcodeNameLconst1,
+                                        SdvOpcodeNameFconst0,
+                                        SdvOpcodeNameFconst1,
+                                        SdvOpcodeNameFconst2,
+                                        SdvOpcodeNameDconst0,
+                                        SdvOpcodeNameDconst1,
+                                        sdvOpNameBipush,
+                                        sdvOpNameSipush,
+                                        sdvOpNameLdc1,
+                                        sdvOpNameLdc2,
+                                        sdvOpNameLdc2w,
+                                        sdvOpNameIload,
+                                        sdvOpNameLload,
+                                        sdvOpNameFload,
+                                        sdvOpNameDload,
+                                        sdvOpNameAload,
+                                        sdvOpNameIload0,
+                                        sdvOpNameIload1,
+                                        sdvOpNameIload2,
+                                        sdvOpNameIload3,
+                                        sdvOpNameLload0,
+                                        sdvOpNameLload1,
+                                        sdvOpNameLload2,
+                                        sdvOpNameLload3,
+                                        sdvOpNameFload0,
+                                        sdvOpNameFload1,
+                                        sdvOpNameFload2,
+                                        sdvOpNameFload3,
+                                        sdvOpNameDload0,
+                                        sdvOpNameDload1,
+                                        sdvOpNameDload2,
+                                        sdvOpNameDload3,
+                                        sdvOpNameAload0,
+                                        sdvOpNameAload1,
+                                        sdvOpNameAload2,
+                                        sdvOpNameAload3,
+                                        sdvOpNameIaload,
+                                        sdvOpNameLaload,
+                                        sdvOpNameFaload,
+                                        sdvOpNameDaload,
+                                        sdvOpNameAaload,
+                                        sdvOpNameBaload,
+                                        sdvOpNameCaload,
+                                        sdvOpNameSaload,
+                                        sdvOpNameIstore,
+                                        sdvOpNameLstore,
+                                        sdvOpNameFstore,
+                                        sdvOpNameDstore,
+                                        sdvOpNameAstore,
+                                        SdvOpcodeNameIstore0,
+                                        SdvOpcodeNameIstore1,
+                                        SdvOpcodeNameIstore2,
+                                        SdvOpcodeNameIstore3,
+                                        SdvOpcodeNameLstore0,
+                                        SdvOpcodeNameLstore1,
+                                        SdvOpcodeNameLstore2,
+                                        SdvOpcodeNameLstore3,
+                                        SdvOpcodeNameFstore0,
+                                        SdvOpcodeNameFstore1,
+                                        SdvOpcodeNameFstore2,
+                                        SdvOpcodeNameFstore3,
+                                        SdvOpcodeNameDstore0,
+                                        SdvOpcodeNameDstore1,
+                                        SdvOpcodeNameDstore2,
+                                        SdvOpcodeNameDstore3,
+                                        SdvOpcodeNameAstore0,
+                                        SdvOpcodeNameAstore1,
+                                        SdvOpcodeNameAstore2,
+                                        SdvOpcodeNameAstore3,
+                                        sdvOpNameIastore,
+                                        sdvOpNameLastore,
+                                        sdvOpNameFastore,
+                                        sdvOpNameDastore,
+                                        sdvOpNameAastore,
+                                        sdvOpNameBastore,
+                                        sdvOpNameCastore,
+                                        sdvOpNameSastore,
+                                        sdvOpNamePop,
+                                        sdvOpNamePop2,
+                                        sdvOpNameDup,
+                                        sdvOpNameDupX1,
+                                        sdvOpNameDupX2,
+                                        sdvOpNameDup2,
+                                        sdvOpNameDup2X1,
+                                        sdvOpNameDup2X2,
+                                        sdvOpNameSwap,
+                                        sdvOpNameIadd,
+                                        sdvOpNameLadd,
+                                        sdvOpNameFadd,
+                                        sdvOpNameDadd,
+                                        sdvOpNameIsub,
+                                        sdvOpNameLsub,
+                                        sdvOpNameFsub,
+                                        sdvOpNameDsub,
+                                        sdvOpNameImul,
+                                        sdvOpNameLmul,
+                                        sdvOpNameFmul,
+                                        sdvOpNameDmul,
+                                        sdvOpNameIdiv,
+                                        sdvOpNameLdiv,
+                                        sdvOpNameFdiv,
+                                        sdvOpNameDdiv,
+                                        sdvOpNameIrem,
+                                        sdvOpNameLrem,
+                                        sdvOpNameFrem,
+                                        sdvOpNameDrem,
+                                        sdvOpNameIneg,
+                                        sdvOpNameLneg,
+                                        sdvOpNameFneg,
+                                        sdvOpNameDneg,
+                                        sdvOpNameIshl,
+                                        sdvOpNameLshl,
+                                        sdvOpNameIshr,
+                                        sdvOpNameLshr,
+                                        sdvOpNameIushr,
+                                        sdvOpNameLushr,
+                                        sdvOpNameIand,
+                                        sdvOpNameLand,
+                                        sdvOpNameIor,
+                                        sdvOpNameLor,
+                                        sdvOpNameIxor,
+                                        sdvOpNameLxor,
+                                        sdvOpNameIinc,
+                                        sdvOpNameI2l,
+                                        sdvOpNameI2f,
+                                        sdvOpNameI2d,
+                                        sdvOpNameL2i,
+                                        sdvOpNameL2f,
+                                        sdvOpNameL2d,
+                                        sdvOpNameF2i,
+                                        sdvOpNameF2l,
+                                        sdvOpNameF2d,
+                                        sdvOpNameD2i,
+                                        sdvOpNameD2l,
+                                        sdvOpNameD2f,
+                                        SdvOpcodeNameInt2byte,
+                                        SdvOpcodeNameInt2char,
+                                        SdvOpcodeNameInt2short,
+                                        sdvOpNameLcmp,
+                                        sdvOpNameFcmpl,
+                                        sdvOpNameFcmpg,
+                                        sdvOpNameDcmpl,
+                                        sdvOpNameDcmpg,
+                                        sdvOpNameIfeq,
+                                        sdvOpNameIfne,
+                                        sdvOpNameIflt,
+                                        sdvOpNameIfge,
+                                        sdvOpNameIfgt,
+                                        sdvOpNameIfle,
+                                        SdvOpcodeNameIfIcmpeq,
+                                        SdvOpcodeNameIfIcmpne,
+                                        SdvOpcodeNameIfIcmplt,
+                                        SdvOpcodeNameIfIcmpge,
+                                        SdvOpcodeNameIfIcmpgt,
+                                        SdvOpcodeNameIfIcmple,
+                                        SdvOpcodeNameIfAcmpeq,
+                                        SdvOpcodeNameIfAcmpne,
+                                        sdvOpNameGoto,
+                                        sdvOpNameJsr,
+                                        sdvOpNameRet,
+                                        SdvOpcodeNameTableswitch,
+                                        SdvOpcodeNameLookupswitch,
+                                        sdvOpNameIreturn,
+                                        sdvOpNameLreturn,
+                                        sdvOpNameFreturn,
+                                        sdvOpNameDreturn,
+                                        sdvOpNameAreturn,
+                                        sdvOpNameReturn,
+                                        SdvOpcodeNameGetstatic,
+                                        SdvOpcodeNamePutstatic,
+                                        SdvOpcodeNameGetfield,
+                                        SdvOpcodeNamePutfield,
+                                        SdvOpcodeNameInvokevirtual,
+                                        SdvOpcodeNameInvokespecial,
+                                        SdvOpcodeNameInvokestatic,
+                                        SdvOpcodeNameInvokeinterface,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameNew,
+                                        SdvOpcodeNameNewarray,
+                                        SdvOpcodeNameAnewarray,
+                                        SdvOpcodeNameArraylength,
+                                        sdvOpNameAthrow,
+                                        SdvOpcodeNameCheckcast,
+                                        SdvOpcodeNameInstanceof,
+                                        SdvOpcodeNameMonitorenter,
+                                        SdvOpcodeNameMonitorexit,
+                                        sdvOpNameWide,
+                                        SdvOpcodeNameMultianewarray,
+                                        sdvOpNameIfnull,
+                                        SdvOpcodeNameIfnonnull,
+                                        sdvOpNameGotoW,
+                                        sdvOpNameJsrW,
+                                        SdvOpcodeNameBreakpoint,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        sdvOpNameUnknown,
+                                        SdvOpcodeNameCheckcastFast,
+                                        SdvOpcodeNameInstanceofFast};
 
 static short _sdvSpecialBuf[8];
 
@@ -294,33 +583,30 @@ static int charID_0;
 
 static int eftCate_1;
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static const unsigned long long alphaTbl_004CC8D8[4];
 
-void sdvInitAmbient(void)
-{
+void sdvInitAmbient(void) {
     _sdvAmbFrame = 0;
     _sdvAmbState = 0;
 }
 
 /* Saves the current ambient and map colors, then resets the ambient fade. */
-void sdvSaveAmbient(void)
-{
+void sdvSaveAmbient(void) {
     void *ambient = xglStudioGetLight2();
     void *map_rgb = func_A2C3F8();
 
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n"
-        "sq $8, 0(%0)\n"
-        :
-        : "r" (_sdvAmbient), "r" (ambient)
-        : "$8", "memory");
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n"
-        "sq $8, 0(%0)\n"
-        :
-        : "r" (_sdvMapRgb), "r" (map_rgb)
-        : "$8", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n"
+                         "sq $8, 0(%0)\n"
+                         :
+                         : "r"(_sdvAmbient), "r"(ambient)
+                         : "$8", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n"
+                         "sq $8, 0(%0)\n"
+                         :
+                         : "r"(_sdvMapRgb), "r"(map_rgb)
+                         : "$8", "memory");
     _sdvAmbFrame = 0;
     _sdvAmbState = 0;
 }
@@ -329,8 +615,7 @@ void sdvSaveAmbient(void)
  * Sets the ambient state. Without force, the state changes only for effect
  * category 0xE or effect 0xB25, and not for effect numbers 0x8FC to 0x9B1.
  */
-static void sdvSetAmbStateSub(int state, int effect_no, int force)
-{
+static void sdvSetAmbStateSub(int state, int effect_no, int force) {
     if (force != 0) {
         _sdvAmbState = state;
         return;
@@ -344,24 +629,20 @@ static void sdvSetAmbStateSub(int state, int effect_no, int force)
     }
 }
 
-void sdvSetAmbState(int state, int effect_no)
-{
+void sdvSetAmbState(int state, int effect_no) {
     sdvSetAmbStateSub(state, effect_no, 0);
 }
 
-void sdvSetAmbState2(int state, int effect_no)
-{
+void sdvSetAmbState2(int state, int effect_no) {
     sdvSetAmbStateSub(state, effect_no, 1);
 }
 
-void sdvSetAmbient(void *map_rgb, void *ambient)
-{
+void sdvSetAmbient(void *map_rgb, void *ambient) {
     xglLightIntensityAmbient(xglStudioGetLight2(), ambient);
     func_A2C3D8(map_rgb);
 }
 
-void sdvRestoreAmbient(void)
-{
+void sdvRestoreAmbient(void) {
     sdvSetAmbient(_sdvMapRgb, _sdvAmbient);
 }
 
@@ -369,8 +650,7 @@ void sdvRestoreAmbient(void)
  * Advances the ambient fade by one frame and applies the resulting colors.
  * State 1 counts the frame up to 20; state 2 counts it down to 0.
  */
-void sdvExecAmbient(void)
-{
+void sdvExecAmbient(void) {
     Vector4 map_rgb;
     Vector4 ambient;
     float parameter;
@@ -404,28 +684,24 @@ void sdvExecAmbient(void)
 
         parameter = (float)_sdvAmbFrame / divisor;
         /* Halve the RGB of both saved colors with VU0; the interpolation below moves toward these. */
-        __asm__ __volatile__(
-            "lqc2 vf1, 0(%1)\n\t"
-            "mfc1 $8, %0\n\t"
-            "qmtc2 $8, vf2\n\t"
-            "vmulx.xyz vf1, vf1, vf2x\n\t"
-            "sqc2 vf1, 0(%2)"
-            :
-            : "f"(half), "r"(&_sdvMapRgb[0]), "r"(&map_rgb)
-            : "$8", "memory");
-        __asm__ __volatile__(
-            "lqc2 vf1, 0(%1)\n\t"
-            "mfc1 $8, %0\n\t"
-            "qmtc2 $8, vf2\n\t"
-            "vmulx.xyz vf1, vf1, vf2x\n\t"
-            "sqc2 vf1, 0(%2)"
-            :
-            : "f"(half), "r"(&_sdvAmbient[0]), "r"(&ambient)
-            : "$8", "memory");
-        MMathVectorInterpolation(&map_rgb, (const Vector4 *)_sdvMapRgb,
-                                 &map_rgb, parameter);
-        MMathVectorInterpolation(&ambient, (const Vector4 *)_sdvAmbient,
-                                 &ambient, parameter);
+        __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
+                             "mfc1 $8, %0\n\t"
+                             "qmtc2 $8, vf2\n\t"
+                             "vmulx.xyz vf1, vf1, vf2x\n\t"
+                             "sqc2 vf1, 0(%2)"
+                             :
+                             : "f"(half), "r"(&_sdvMapRgb[0]), "r"(&map_rgb)
+                             : "$8", "memory");
+        __asm__ __volatile__("lqc2 vf1, 0(%1)\n\t"
+                             "mfc1 $8, %0\n\t"
+                             "qmtc2 $8, vf2\n\t"
+                             "vmulx.xyz vf1, vf1, vf2x\n\t"
+                             "sqc2 vf1, 0(%2)"
+                             :
+                             : "f"(half), "r"(&_sdvAmbient[0]), "r"(&ambient)
+                             : "$8", "memory");
+        MMathVectorInterpolation(&map_rgb, (const Vector4 *)_sdvMapRgb, &map_rgb, parameter);
+        MMathVectorInterpolation(&ambient, (const Vector4 *)_sdvAmbient, &ambient, parameter);
         sdvSetAmbient(&map_rgb, &ambient);
     }
 }
@@ -434,8 +710,7 @@ void sdvExecAmbient(void)
  * Advances a sequence by one frame. Returns the position that fires this frame,
  * 1024 at the end marker, or -1.
  */
-int sdvExecSeqTbl(SdvSequence *sequence)
-{
+int sdvExecSeqTbl(SdvSequence *sequence) {
     int result = -1;
     const short *events = (const short *)sequence->event_address;
     short opcode = events[sequence->position * sequence->stride];
@@ -471,8 +746,7 @@ int sdvExecSeqTbl(SdvSequence *sequence)
  * Advances a key cursor by one frame. Returns the position that fires this frame,
  * 1024 at the end marker, or -1. Same logic as sdvExecSeqTbl.
  */
-int sdvProgressKey(const short *sequence, SdvKeyCursor *cursor, int stride)
-{
+int sdvProgressKey(const short *sequence, SdvKeyCursor *cursor, int stride) {
     int result = -1;
     short opcode = sequence[cursor->position * stride];
     unsigned char *battle = sefGetBattleData();
@@ -499,8 +773,7 @@ int sdvProgressKey(const short *sequence, SdvKeyCursor *cursor, int stride)
     return result;
 }
 
-void sdvPlaySound(int sound_id, int unused, int flags)
-{
+void sdvPlaySound(int sound_id, int unused, int flags) {
     xglSoundEffectNormalID(sound_id, 0);
 }
 
@@ -508,8 +781,7 @@ void sdvPlaySound(int sound_id, int unused, int flags)
  * Advances the sequence and plays the sound of the event that fires. The event
  * is remembered as the last sound when its latch is positive.
  */
-void sdvScheduleSound(SdvSequence *sequence)
-{
+void sdvScheduleSound(SdvSequence *sequence) {
     struct SdvSoundEvent {
         short command;
         short latch;
@@ -551,9 +823,7 @@ void sdvScheduleSound(SdvSequence *sequence)
  * entry-boss battle, otherwise a weighted roll over the first four. Fills choice
  * and returns the chosen candidate, or 0 when none is chosen.
  */
-int sdvSelectCamera(SdvCameraChoice *choice, int script_base,
-                    unsigned short *table)
-{
+int sdvSelectCamera(SdvCameraChoice *choice, int script_base, unsigned short *table) {
     int weights[8];
     int candidates[8];
     int chosen = 0;
@@ -583,14 +853,10 @@ int sdvSelectCamera(SdvCameraChoice *choice, int script_base,
     }
 
     if (chosen != 0) {
-        choice->camera_commands[0][0] =
-            scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 0);
-        choice->camera_commands[1][0] =
-            scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 1);
-        choice->camera_commands[2][0] =
-            scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 2);
-        choice->camera_commands[3][0] =
-            scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 3);
+        choice->camera_commands[0][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 0);
+        choice->camera_commands[1][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 1);
+        choice->camera_commands[2][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 2);
+        choice->camera_commands[3][0] = scGetImmAdrImmIdx2(script_base, (unsigned short *)chosen, 3);
     }
     choice->script_base = script_base;
     choice->selected = chosen;
@@ -603,8 +869,7 @@ int sdvSelectCamera(SdvCameraChoice *choice, int script_base,
  * scaled by 0.01 from position; kind 1 takes an actor and part; kinds 2 and 3
  * take the source and target actors with part 15.
  */
-static void sdvSetCameraParam(void *camera_data, int selection, const short *position)
-{
+static void sdvSetCameraParam(void *camera_data, int selection, const short *position) {
     SdvCameraParam *camera = camera_data;
     Vector4 origin;
     int part = -1;
@@ -645,12 +910,13 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
         camera->position.y = y;
         if (selection == 5) {
             sefGetPosition(&origin, 0, 5);
-            __asm__ __volatile__(
-                "lqc2 vf1, 0(%0)\n\t"
-                "lqc2 vf2, 0(%1)\n\t"
-                "vadd.xyz vf1, vf1, vf2\n\t"
-                "sqc2 vf1, 0(%0)"
-                : : "r"(&camera->position), "r"(&origin) : "memory");
+            __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
+                                 "lqc2 vf2, 0(%1)\n\t"
+                                 "vadd.xyz vf1, vf1, vf2\n\t"
+                                 "sqc2 vf1, 0(%0)"
+                                 :
+                                 : "r"(&camera->position), "r"(&origin)
+                                 : "memory");
         }
         return;
     }
@@ -685,9 +951,7 @@ static void sdvSetCameraParam(void *camera_data, int selection, const short *pos
  * Clears a camera offset, then fills it from vec: kind 1 stores a position
  * scaled by 0.01, kind 2 stores angles.
  */
-static void sdvSetCameraOffset(SdvCamOffset *cam, int kind,
-                               const int16_t *vec)
-{
+static void sdvSetCameraOffset(SdvCamOffset *cam, int kind, const int16_t *vec) {
     int cam_kind = kind;
     const int16_t *cam_vec = vec;
 
@@ -709,8 +973,7 @@ static void sdvSetCameraOffset(SdvCamOffset *cam, int kind,
  * Advances the camera parameter track in data by one keyframe step and sends the
  * parameters for kind to the camera. Returns the frame from sdvProgressKey.
  */
-int sdvProgressPrm(int kind, void *data, int size)
-{
+int sdvProgressPrm(int kind, void *data, int size) {
     typedef struct SdvCameraParameters {
         float before_offset[28];
         SdvCamOffset offset;
@@ -744,23 +1007,20 @@ int sdvProgressPrm(int kind, void *data, int size)
         next = current + size;
         time_delta = next[0] - current[0];
         now_effect_no = _nowEftNo;
-        in_reset_window =
-            (unsigned int)now_effect_no - 2000U < 100U;
+        in_reset_window = (unsigned int)now_effect_no - 2000U < 100U;
         if (now_effect_no == 0x9A1 || now_effect_no == 0x99D) {
             in_reset_window = 1;
         }
 
         if (kind == 0x41) {
             if (current[1] >= 0) {
-                func_A31CA0(current[1], current[2], current[3], current[4],
-                            current[5]);
+                func_A31CA0(current[1], current[2], current[3], current[4], current[5]);
             }
             return frame;
         }
 
         /* Parameters for the current keyframe. */
-        if (time_delta <= 0 || frame == 0 || current[0] == 0x1000 ||
-            next[0] == 0x400) {
+        if (time_delta <= 0 || frame == 0 || current[0] == 0x1000 || next[0] == 0x400) {
             has_camera_params = 0;
             if (func_A31C30(kind) != 0) {
                 func_A31BB8(kind);
@@ -799,8 +1059,7 @@ int sdvProgressPrm(int kind, void *data, int size)
                 transition.transition_type = 1;
             } else if (kind == 3) {
                 if (next[3] != current[3]) {
-                    transition.params.after_offset[0] =
-                        (float)next[3] * 0.017453292f;
+                    transition.params.after_offset[0] = (float)next[3] * 0.017453292f;
                     func_A31AE0(2, &transition);
                 }
                 if (next[2] == current[2]) {
@@ -822,8 +1081,7 @@ int sdvProgressPrm(int kind, void *data, int size)
  * Advances the position, angle and offset tracks of a camera task during battle.
  * Without a scale track, default parameters are sent instead.
  */
-void sdvScheduleCamera(SdvCameraTask *task)
-{
+void sdvScheduleCamera(SdvCameraTask *task) {
     float params[44];
 
     if (_sefBattleMode != 0 && task != 0 && task->active != 0) {
@@ -852,9 +1110,7 @@ void sdvScheduleCamera(SdvCameraTask *task)
  * Part 3 is copied directly with a fixed screen offset; other parts go through the
  * camera transform and return 0 when clipped.
  */
-static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset,
-                          SdvSpecialSlot *slot, SdvSpecialKey *key)
-{
+static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset, SdvSpecialSlot *slot, SdvSpecialKey *key) {
     Vector4 position;
     Vector4 local_offset;
     Matrix4 local_matrix;
@@ -864,12 +1120,11 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset,
     int part = slot->table->part;
 
     if (part == 3) {
-        __asm__ __volatile__(
-            "lq $8, 0(%1)\n\t"
-            "sq $8, 0(%0)"
-            :
-            : "r"(screen), "r"(offset)
-            : "$8", "memory");
+        __asm__ __volatile__("lq $8, 0(%1)\n\t"
+                             "sq $8, 0(%0)"
+                             :
+                             : "r"(screen), "r"(offset)
+                             : "$8", "memory");
         screen->x += 256;
         screen->y += 224;
         screen->z = key->depth_step << 16;
@@ -877,13 +1132,12 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset,
     }
 
     scheduler = sefGetNowScheduler();
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%0)\n\t"
-        "vitof0.xyzw vf1, vf1\n\t"
-        "sqc2 vf1, 0(%1)"
-        :
-        : "r"(offset), "r"(&local_offset)
-        : "memory");
+    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
+                         "vitof0.xyzw vf1, vf1\n\t"
+                         "sqc2 vf1, 0(%1)"
+                         :
+                         : "r"(offset), "r"(&local_offset)
+                         : "memory");
     local_offset.w = 1.0f;
     local_offset.z *= 0.01f;
     sefGetPosition(&position, &local_offset, part);
@@ -891,19 +1145,18 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset,
         MMathMulMatrix(&local_matrix, &slot->matrix, &scheduler->matrix);
         MMathApplyMatrix(&position, local_matrix, &position);
     }
-    __asm__ __volatile__(
-        "lqc2 vf1, 0(%0)\n\t"
-        "vmove.w vf1, vf0\n\t"
-        "vmr32.xyzw vf2, vf0\n\t"
-        "vmr32.xyzw vf3, vf2\n\t"
-        "vmr32.xyzw vf4, vf3\n\t"
-        "sqc2 vf1, 48(%1)\n\t"
-        "sqc2 vf2, 32(%1)\n\t"
-        "sqc2 vf3, 16(%1)\n\t"
-        "sqc2 vf4, 0(%1)"
-        :
-        : "r"(&position), "r"(local_matrix)
-        : "memory");
+    __asm__ __volatile__("lqc2 vf1, 0(%0)\n\t"
+                         "vmove.w vf1, vf0\n\t"
+                         "vmr32.xyzw vf2, vf0\n\t"
+                         "vmr32.xyzw vf3, vf2\n\t"
+                         "vmr32.xyzw vf4, vf3\n\t"
+                         "sqc2 vf1, 48(%1)\n\t"
+                         "sqc2 vf2, 32(%1)\n\t"
+                         "sqc2 vf3, 16(%1)\n\t"
+                         "sqc2 vf4, 0(%1)"
+                         :
+                         : "r"(&position), "r"(local_matrix)
+                         : "memory");
     camera = xglStudioGetActiveCamera();
     MMathMulMatrix(&view_matrix, &camera->viewMatrix, &local_matrix);
     __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&position) : "memory");
@@ -919,14 +1172,12 @@ static int sdvTransOffset(SdvScreenPoint *screen, SdvScreenPoint *offset,
     return 1;
 }
 
-void sdvInitSpecialWork(void)
-{
+void sdvInitSpecialWork(void) {
     memset(_sdvSpecialBuf, 0, sizeof(_sdvSpecialBuf));
 }
 
 /* Resets each active special work slot through GameDefocusSet. */
-void sdvClearSpecialWork(void)
-{
+void sdvClearSpecialWork(void) {
     int i;
 
     for (i = 0; i < 8; i++) {
@@ -941,8 +1192,7 @@ void sdvClearSpecialWork(void)
  * Claims a free special work slot and returns its index, or -1 when none is free.
  * Kind 0 uses only slot 0; other kinds use slots 1 to 7.
  */
-static int sdvAllocSpecialWork(int kind)
-{
+static int sdvAllocSpecialWork(int kind) {
     int slot;
 
     if (kind == 0) {
@@ -962,8 +1212,7 @@ static int sdvAllocSpecialWork(int kind)
     return -1;
 }
 
-static inline void sdvCopyKey(SdvSpecialKey *destination, const SdvSpecialKey *source)
-{
+static inline void sdvCopyKey(SdvSpecialKey *destination, const SdvSpecialKey *source) {
     ((SdvKeyBytes *)destination)->key = ((const SdvKeyBytes *)source)->key;
 }
 
@@ -971,8 +1220,7 @@ static inline void sdvCopyKey(SdvSpecialKey *destination, const SdvSpecialKey *s
  * Advances a special effect. When the sequence fires, the next free slot takes the
  * event's key table. Then every active slot steps its key track and blends between keys.
  */
-void sdvExecSpecial(SdvSpecial *special)
-{
+void sdvExecSpecial(SdvSpecial *special) {
     int index;
     int n;
     SdvScheduler *scheduler;
@@ -998,18 +1246,17 @@ void sdvExecSpecial(SdvSpecial *special)
                     1);
                 slot->frame = 0;
                 slot->index = 0;
-                __asm__ __volatile__(
-                    "lq $8, 0(%1)\n\t"
-                    "lq $9, 16(%1)\n\t"
-                    "lq $10, 32(%1)\n\t"
-                    "lq $11, 48(%1)\n\t"
-                    "sq $8, 0(%0)\n\t"
-                    "sq $9, 16(%0)\n\t"
-                    "sq $10, 32(%0)\n\t"
-                    "sq $11, 48(%0)"
-                    :
-                    : "r"(slot->matrix), "r"(scheduler->base_matrix)
-                    : "$8", "$9", "$10", "$11", "memory");
+                __asm__ __volatile__("lq $8, 0(%1)\n\t"
+                                     "lq $9, 16(%1)\n\t"
+                                     "lq $10, 32(%1)\n\t"
+                                     "lq $11, 48(%1)\n\t"
+                                     "sq $8, 0(%0)\n\t"
+                                     "sq $9, 16(%0)\n\t"
+                                     "sq $10, 32(%0)\n\t"
+                                     "sq $11, 48(%0)"
+                                     :
+                                     : "r"(slot->matrix), "r"(scheduler->base_matrix)
+                                     : "$8", "$9", "$10", "$11", "memory");
                 break;
             }
         }
@@ -1047,8 +1294,8 @@ void sdvExecSpecial(SdvSpecial *special)
                 SDV_BLEND(slot->key.height, height);
                 SDV_BLEND(slot->key.intensity, intensity);
                 slot->key.z = key1->z == key0->z
-                    ? key0->z
-                    : (key0->z + (((key1->intensity - key0->z) * blend + 128) >> 8)) & 0xffff;
+                                  ? key0->z
+                                  : (key0->z + (((key1->intensity - key0->z) * blend + 128) >> 8)) & 0xffff;
             }
         }
         if (slot->frame < 1024) {
@@ -1064,8 +1311,7 @@ void sdvExecSpecial(SdvSpecial *special)
  * Draws the active slots of a special effect. Each slot's key is sent to
  * GameDefocusSet with a parameter block for its kind; keys with zero alpha are skipped.
  */
-void sdvDrawSpecial(SdvSpecial *special)
-{
+void sdvDrawSpecial(SdvSpecial *special) {
     int params[16];
     SdvScreenPoint offset;
     SdvScreenPoint screen;
@@ -1264,8 +1510,7 @@ void sdvDrawSpecial(SdvSpecial *special)
  * Creates an alter for the sequence event that fires. Copies the event's parameters
  * and up to two image pairs as texture descriptors, then calls sdvCreateAlter.
  */
-void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request)
-{
+void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request) {
     struct SdvAlterImagePair {
         short primary_index;
         short secondary_index;
@@ -1326,16 +1571,14 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request)
     if ((unsigned int)event_index >= 0x400)
         return;
 
-    event = (struct SdvAlterEvent *)(sequence->event_address
-        + event_index * sequence->stride * 2);
+    event = (struct SdvAlterEvent *)(sequence->event_address + event_index * sequence->stride * 2);
     /* Copy the event's parameters, then add the image pairs as texture descriptors. */
     memset(&parameters, 0, sizeof(parameters));
     parameters.request = *request;
     parameters.life = event->life;
     parameters.selector[0] = event->selector[0];
     parameters.selector[1] = event->selector[1];
-    parameters.max_samples = event->max_samples < 0x81
-        ? event->max_samples : 0x80;
+    parameters.max_samples = event->max_samples < 0x81 ? event->max_samples : 0x80;
     parameters.shrink = event->shrink;
     parameters.mode = event->mode;
     parameters.blend = event->blend;
@@ -1362,28 +1605,22 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request)
         primary_index = image_index[-1];
         secondary_index = image_index[0];
         if (primary_index >= 0 && secondary_index >= 0) {
-            primary = svGetImageListItem(mapper_index,
-                primary_index);
-            secondary = svGetImageListItem(mapper_index,
-                secondary_index);
+            primary = svGetImageListItem(mapper_index, primary_index);
+            secondary = svGetImageListItem(mapper_index, secondary_index);
             if (primary != 0 && secondary != 0) {
                 unsigned short image_category;
 
                 psm = primary->format == 8 ? psm_indexed : psm_default;
-                descriptor_dimensions =
-                    ((unsigned long long)primary->width_log2 << 26)
-                    | image_alpha_bits;
-                descriptor_format = ((unsigned long long)psm << 20)
-                    | ((unsigned long long)(primary->buffer_width >> 6) << 14);
-                descriptor_base = (unsigned long long)primary->buffer_pointer
-                    | image_base_bits;
-                descriptor_image = ((unsigned long long)primary->height_log2 << 30)
-                    | ((unsigned long long)secondary->buffer_pointer << 37);
+                descriptor_dimensions = ((unsigned long long)primary->width_log2 << 26) | image_alpha_bits;
+                descriptor_format =
+                    ((unsigned long long)psm << 20) | ((unsigned long long)(primary->buffer_width >> 6) << 14);
+                descriptor_base = (unsigned long long)primary->buffer_pointer | image_base_bits;
+                descriptor_image = ((unsigned long long)primary->height_log2 << 30) |
+                                   ((unsigned long long)secondary->buffer_pointer << 37);
                 image_category = category;
                 descriptor_format |= descriptor_image;
                 descriptor_base |= descriptor_dimensions;
-                parameters.tex0[parameters.image_count] =
-                    descriptor_base | descriptor_format;
+                parameters.tex0[parameters.image_count] = descriptor_base | descriptor_format;
                 parameters.image_count++;
                 parameters.category = image_category;
             }
@@ -1394,8 +1631,7 @@ void sdvScheduleAlter(SdvSequence *sequence, SdvAlterRequest *request)
     sdvCreateAlter(&parameters);
 }
 
-void sdvInitAlter(SdvAlter *alter)
-{
+void sdvInitAlter(SdvAlter *alter) {
     sefMemZero(alter, sizeof(*alter));
 }
 
@@ -1403,8 +1639,7 @@ void sdvInitAlter(SdvAlter *alter)
  * Claims a free alter slot and returns its id (serial << 16 | index), or -1 when
  * all 16 slots are in use.
  */
-int sdvCreateAlter(SdvAlterParameters *parameters)
-{
+int sdvCreateAlter(SdvAlterParameters *parameters) {
     int index;
     int unavailable = -1;
 
@@ -1426,14 +1661,12 @@ int sdvCreateAlter(SdvAlterParameters *parameters)
     return unavailable;
 }
 
-void sdvDestroyAlter(SdvAlter *alter)
-{
+void sdvDestroyAlter(SdvAlter *alter) {
     sefMemZero(alter, sizeof(*alter));
 }
 
 /* Destroys the alter named by alter_id, if its serial still matches; stale ids are ignored. */
-void sdvKillAlter(int alter_id)
-{
+void sdvKillAlter(int alter_id) {
     int index;
     int serial;
 
@@ -1452,8 +1685,7 @@ void sdvKillAlter(int alter_id)
  * Advances an alter by one frame: its sample count grows while life lasts and
  * shrinks after it ends. The alter is destroyed when life goes negative.
  */
-void sdvExecAlter(SdvAlter *alter)
-{
+void sdvExecAlter(SdvAlter *alter) {
     int target_selector;
     int i;
 
@@ -1484,25 +1716,20 @@ void sdvExecAlter(SdvAlter *alter)
                 actor = alter->parameters.request.target_actor;
             copy:
                 if (actor != 0) {
-                    __asm__ __volatile__(
-                        "lq $8, 0(%1)\n\t"
-                        "sq $8, 0(%0)"
-                        :
-                        : "r"(slot), "r"(&actor->position)
-                        : "$8", "memory");
+                    __asm__ __volatile__("lq $8, 0(%1)\n\t"
+                                         "sq $8, 0(%0)"
+                                         :
+                                         : "r"(slot), "r"(&actor->position)
+                                         : "$8", "memory");
                 }
             } else if (selector & 0x100) {
-                sefGetNullPosition(slot, alter->parameters.request.source_actor,
-                                   selector - 257, 1);
+                sefGetNullPosition(slot, alter->parameters.request.source_actor, selector - 257, 1);
             } else if (selector & 0x200) {
-                sefGetNullPosition(slot, alter->parameters.request.target_actor,
-                                   selector - 513, 1);
+                sefGetNullPosition(slot, alter->parameters.request.target_actor, selector - 513, 1);
             } else if (selector & 0x400) {
-                sefGetWeaponPosition(slot, alter->parameters.request.weapon,
-                                     selector - 1024);
+                sefGetWeaponPosition(slot, alter->parameters.request.weapon, selector - 1024);
             } else {
-                sefGetPosition(&alter->trail[i][alter->samples], 0,
-                               alter->parameters.selector[i]);
+                sefGetPosition(&alter->trail[i][alter->samples], 0, alter->parameters.selector[i]);
             }
         }
         if (alter->parameters.mode >= 3) {
@@ -1531,15 +1758,12 @@ void sdvExecAlter(SdvAlter *alter)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static const unsigned long long alphaTbl_004CC8D8[4] = {68ULL, 72ULL, 549755813954ULL, 106ULL};
 
 static const SdvTextureCoordinate stqTbl_004CC900[4] = {
-    {{0.0f, 0.0f, 1.0f, 0.0f}},
-    {{1.0f, 0.0f, 1.0f, 0.0f}},
-    {{0.0f, 1.0f, 1.0f, 0.0f}},
-    {{1.0f, 1.0f, 1.0f, 0.0f}}
-};
+    {{0.0f, 0.0f, 1.0f, 0.0f}}, {{1.0f, 0.0f, 1.0f, 0.0f}}, {{0.0f, 1.0f, 1.0f, 0.0f}}, {{1.0f, 1.0f, 1.0f, 0.0f}}};
 
 const Vector4 McMathUnitVector = {0.0f, 0.0f, 0.0f, 1.0f};
 
@@ -1554,8 +1778,7 @@ const float McMathUnitMatrix[4][4] = {
  * Draws one alter into packet as a strip of Hermite-interpolated segments, one per
  * pair of trail samples. Also advances its image animation and texture phase.
  */
-void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet)
-{
+void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet) {
     HermiteVector tangent[2];
     HermiteVector points[2][8];
     SdvScreenQuad screen;
@@ -1585,8 +1808,7 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet)
     textureS = alter->phase;
     SGsInitGifPacket(packet);
     if (alter->parameters.mode == 2) {
-        alter->phase -= alter->parameters.length /
-                        ((float)alter->parameters.max_samples * 2.0f);
+        alter->phase -= alter->parameters.length / ((float)alter->parameters.max_samples * 2.0f);
         if (alter->phase < -20.0f) {
             alter->phase += 20.0f;
         }
@@ -1611,8 +1833,7 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet)
                 alter->parameters.image_index = 0;
             }
         }
-        SGsAddReg(packet, 6,
-                  alter->parameters.tex0[alter->parameters.image_index]);
+        SGsAddReg(packet, 6, alter->parameters.tex0[alter->parameters.image_index]);
         if (alter->parameters.mode == 3) {
             SGsAddReg(packet, 8, 5);
         } else {
@@ -1624,18 +1845,17 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet)
     SGsAddReg(packet, 66, alphaTbl_004CC8D8[alter->parameters.blend]);
     packet->loopCount = 1;
     SGsCloseGifPacket(packet);
-    __asm__ __volatile__(
-        "lq $8, 0(%1)\n\t"
-        "lq $9, 16(%1)\n\t"
-        "lq $10, 32(%1)\n\t"
-        "lq $11, 48(%1)\n\t"
-        "sq $8, 0(%0)\n\t"
-        "sq $9, 16(%0)\n\t"
-        "sq $10, 32(%0)\n\t"
-        "sq $11, 48(%0)"
-        :
-        : "r"(view), "r"(camera->viewMatrix)
-        : "$8", "$9", "$10", "$11", "memory");
+    __asm__ __volatile__("lq $8, 0(%1)\n\t"
+                         "lq $9, 16(%1)\n\t"
+                         "lq $10, 32(%1)\n\t"
+                         "lq $11, 48(%1)\n\t"
+                         "sq $8, 0(%0)\n\t"
+                         "sq $9, 16(%0)\n\t"
+                         "sq $10, 32(%0)\n\t"
+                         "sq $11, 48(%0)"
+                         :
+                         : "r"(view), "r"(camera->viewMatrix)
+                         : "$8", "$9", "$10", "$11", "memory");
     /* One strip segment per pair of trail samples, from the newest sample back. */
     for (i = 0; i < count - 1; i++) {
         current = (head - i) & 0x7f;
@@ -1656,14 +1876,13 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet)
             HermiteVector *trail = (HermiteVector *)alter->trail[j];
             HermiteVector *out;
 
-            MMathCalcHermitePrm(&tangent[0], &tangent[1],
-                                (HermiteVector *)((char *)trail + previous_offset), &trail[current],
-                                &trail[next], (HermiteVector *)((char *)trail + after_offset));
+            MMathCalcHermitePrm(&tangent[0], &tangent[1], (HermiteVector *)((char *)trail + previous_offset),
+                                &trail[current], &trail[next], (HermiteVector *)((char *)trail + after_offset));
             /* The row address is built on integers, as in the original. */
             out = (HermiteVector *)(j * sizeof(points[0]) + (unsigned int)points);
             for (counter = 0; counter <= 100; counter += 25) {
-                MMathCalcHermite((float *)out, (float)counter * 0.01f, &tangent[0],
-                                 &tangent[1], &trail[current], &trail[next]);
+                MMathCalcHermite((float *)out, (float)counter * 0.01f, &tangent[0], &tangent[1], &trail[current],
+                                 &trail[next]);
                 out++;
             }
         }
@@ -1711,8 +1930,7 @@ void sdvDrawAlter(SdvAlter *alter, SGsPacket *packet)
     SGsSendPacket(packet);
 }
 
-void sdvInitAlters(void)
-{
+void sdvInitAlters(void) {
     int i;
 
     for (i = 0; i < 16; i++) {
@@ -1720,8 +1938,7 @@ void sdvInitAlters(void)
     }
 }
 
-void sdvDestroyAlters(void)
-{
+void sdvDestroyAlters(void) {
     int i;
 
     for (i = 0; i < 16; i++) {
@@ -1729,8 +1946,7 @@ void sdvDestroyAlters(void)
     }
 }
 
-void sdvExecAlters(void)
-{
+void sdvExecAlters(void) {
     int i;
 
     for (i = 0; i < 16; i++) {
@@ -1741,8 +1957,7 @@ void sdvExecAlters(void)
 }
 
 /* Draws every active alter of category; the environment is initialized before the first one. */
-void sdvDrawAlters(int category)
-{
+void sdvDrawAlters(int category) {
     int i;
     int drawn = 0;
 

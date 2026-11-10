@@ -18,10 +18,10 @@ typedef struct RgBxxPic RgBxxPic;
  * assertion text ("pBxx->m_pLink != NIL", "pBxx->m_pLoad == NIL").
  */
 struct RgBxx {
-    struct RgLinkData *m_pLink;     /* +0x00 */
-    struct RgFileSysData *m_pLoad;  /* +0x04 */
-    char m_szName[0x20];            /* +0x08 */
-    int m_nMode;                    /* +0x28 */
+    struct RgLinkData *m_pLink;    /* +0x00 */
+    struct RgFileSysData *m_pLoad; /* +0x04 */
+    char m_szName[0x20];           /* +0x08 */
+    int m_nMode;                   /* +0x28 */
 };
 
 /*
@@ -33,10 +33,10 @@ typedef struct RgBxxHeader {
     unsigned char unmodeled_000[4];
     int numTex; /* +0x004 */
     unsigned char unmodeled_008[8];
-    int width4;  /* +0x010: texture width in the 4 bpp layout */
-    int width8;  /* +0x014 */
-    int width16; /* +0x018 */
-    int width24; /* +0x01C: also used for 32 bpp */
+    int width4;          /* +0x010: texture width in the 4 bpp layout */
+    int width8;          /* +0x014 */
+    int width16;         /* +0x018 */
+    int width24;         /* +0x01C: also used for 32 bpp */
     unsigned int height; /* +0x020 */
     unsigned char unmodeled_024[0xC];
 } RgBxxHeader;
@@ -48,17 +48,17 @@ typedef struct RgBxxHeader {
  * +0x58.
  */
 struct RgBxxPic {
-    char name[0x20];                /* +0x00 */
+    char name[0x20]; /* +0x00 */
     unsigned char unmodeled_020[4];
-    int bpp;                        /* +0x24: bits per pixel, read by XrgBxxPs2Tex0 */
+    int bpp; /* +0x24: bits per pixel, read by XrgBxxPs2Tex0 */
     unsigned char unmodeled_028[4];
-    int x;                          /* +0x2C */
-    int y;                          /* +0x30 */
-    int width;                      /* +0x34 */
-    int height;                     /* +0x38 */
-    unsigned int paletteBase;       /* +0x3C */
+    int x;                    /* +0x2C */
+    int y;                    /* +0x30 */
+    int width;                /* +0x34 */
+    int height;               /* +0x38 */
+    unsigned int paletteBase; /* +0x3C */
     unsigned char unmodeled_040[0x58 - 0x40];
-    RgBxx *pOwner;                  /* +0x58 */
+    RgBxx *pOwner; /* +0x58 */
     unsigned char unmodeled_05C[0x60 - 0x5C];
 };
 
@@ -66,8 +66,7 @@ struct RgBxxPic {
 RgBxxHeader *RgBxxGetHeader(RgBxx *pBxx);
 void *RgBxxGetXtx(RgBxx *pBxx);
 RgBxx *CreateRgBxx_sub(const char *pszName, int nMode);
-RgBxx *LoadRgBxx_sub(const char *pszName, const char *pszArchiveName,
-                     int nMode);
+RgBxx *LoadRgBxx_sub(const char *pszName, const char *pszArchiveName, int nMode);
 void DisposeRgBxx_sub(RgBxx *pBxx, const char *pszFile, int nLine);
 void RgBxxSetData(RgBxx *pBxx, void *pData);
 int RgBxxGetTexNum(RgBxx *pBxx);

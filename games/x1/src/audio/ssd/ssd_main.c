@@ -34,9 +34,9 @@ void SsdNormalTrackGate(SsdSequence *sequence);
 void SsdNormalTrackSequence(SsdSequence *sequence);
 void SsdEffectTrackSequence(SsdSequence *sequence);
 
-/* Sequencer interrupt handler: runs the sequence, MIDI, LFO and voice processing and the registered processes, and records the ticks used. */
-void SsdSeqInterruptProcess(SsdGlobalWork *work)
-{
+/* Sequencer interrupt handler: runs the sequence, MIDI, LFO and voice processing and the registered processes, and
+ * records the ticks used. */
+void SsdSeqInterruptProcess(SsdGlobalWork *work) {
     unsigned int start;
     unsigned int end;
     SsdProc *callback;
@@ -71,8 +71,7 @@ void SsdSeqInterruptProcess(SsdGlobalWork *work)
 }
 
 /* Advances the master and CD fades and applies the output volumes that changed. */
-void SsdCommonControl(SsdGlobalWork *work)
-{
+void SsdCommonControl(SsdGlobalWork *work) {
     if (work->master_fade.remaining != 0) {
         SsdCalculateModulate(&work->master_fade);
         work->master_depth = work->master_fade.current.value >> 16;
@@ -94,8 +93,7 @@ void SsdCommonControl(SsdGlobalWork *work)
 }
 
 /* Advances each active sequence: applies its master ramps, then runs its track passes for each elapsed clock tick. */
-void SsdMainSequenceProcess(SsdGlobalWork *work)
-{
+void SsdMainSequenceProcess(SsdGlobalWork *work) {
     SsdSequence *sequence = work->sequences;
 
     while (sequence != 0) {
@@ -104,7 +102,9 @@ void SsdMainSequenceProcess(SsdGlobalWork *work)
             int tempo;
             if (sequence->master_tempo.remaining != 0) {
                 SsdCalculateModulate(&sequence->master_tempo);
-                sequence->clock_step = ((sequence->tempo.parts.integer * SSD_TEMPO_CLOCK_SCALE >> 8) * (sequence->master_tempo.current.value >> 16)) >> 8;
+                sequence->clock_step = ((sequence->tempo.parts.integer * SSD_TEMPO_CLOCK_SCALE >> 8) *
+                                        (sequence->master_tempo.current.value >> 16)) >>
+                                       8;
             }
             if (sequence->master_note.remaining != 0) {
                 SsdCalculateModulate(&sequence->master_note);
@@ -138,12 +138,8 @@ void SsdMainSequenceProcess(SsdGlobalWork *work)
                     SsdNormalTrackEffect(sequence);
                     SsdNormalTrackGate(sequence);
                     switch (sequence->mode) {
-                    case 0:
-                        SsdNormalTrackSequence(sequence);
-                        break;
-                    case 1:
-                        SsdEffectTrackSequence(sequence);
-                        break;
+                    case 0: SsdNormalTrackSequence(sequence); break;
+                    case 1: SsdEffectTrackSequence(sequence); break;
                     }
                     if (sequence->active_tracks == 0) {
                         sequence->flags &= ~SSD_SEQUENCE_PLAYING;
@@ -163,8 +159,7 @@ void SsdMainSequenceProcess(SsdGlobalWork *work)
 }
 
 /* Decodes and clears the queued MIDI events of the first queue. */
-void SsdMidiTrackSequence(void)
-{
+void SsdMidiTrackSequence(void) {
     int count = SsdMidi.queues[0].count;
     SsdMidiDevice *device = SsdMidi.device;
     unsigned int *message = SsdMidi.queues[0].events;
@@ -177,8 +172,7 @@ void SsdMidiTrackSequence(void)
 }
 
 /* Advances the pitch, volume, pan and fade-out ramps of each active track and updates its channel. */
-void SsdNormalTrackEffect(SsdSequence *sequence)
-{
+void SsdNormalTrackEffect(SsdSequence *sequence) {
     int remaining = sequence->track_count;
     SsdTrack *part = sequence->tracks;
 
@@ -211,8 +205,8 @@ void SsdNormalTrackEffect(SsdSequence *sequence)
                 }
                 volume = part->volume.current.value >> 16;
                 channel->channel_volume = volume;
-                channel->volume = volume * channel->expression * channel->fader_volume /
-                                  (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+                channel->volume =
+                    volume * channel->expression * channel->fader_volume / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
                 events |= SSD_VOICE_EVENT_VOLUME;
             }
             if (effects & SSD_TRACK_CONTROL_PAN_RAMP) {
@@ -246,8 +240,7 @@ void SsdNormalTrackEffect(SsdSequence *sequence)
 }
 
 /* Counts down the duration of each sounding voice and keys it off when the count reaches zero. */
-void SsdNormalTrackGate(SsdSequence *track)
-{
+void SsdNormalTrackGate(SsdSequence *track) {
     SsdMidiDevice *device = track->device;
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
@@ -270,8 +263,7 @@ void SsdNormalTrackGate(SsdSequence *track)
 }
 
 /* Reads the stream of each active track: notes are keyed on, other opcodes go through SsdSeqFuncTrap. */
-void SsdNormalTrackSequence(SsdSequence *sequence)
-{
+void SsdNormalTrackSequence(SsdSequence *sequence) {
     int remaining = sequence->track_count;
     SsdTrack *part = sequence->tracks;
 
@@ -327,8 +319,7 @@ void SsdNormalTrackSequence(SsdSequence *sequence)
 }
 
 /* Plays an effect sequence: reads each track's notes, following jumps and loops, and keys them on. */
-void SsdEffectTrackSequence(SsdSequence *sequence)
-{
+void SsdEffectTrackSequence(SsdSequence *sequence) {
     SsdTrack *part = sequence->tracks;
     int remaining = sequence->track_count;
     SsdMidiEvent note;
@@ -430,8 +421,7 @@ void SsdEffectTrackSequence(SsdSequence *sequence)
                 if (duration != -1) {
                     int ratio = part->gate_ratio;
                     switch (ratio) {
-                    case SSD_TRACK_GATE_RATIO_FULL:
-                        break;
+                    case SSD_TRACK_GATE_RATIO_FULL: break;
                     case SSD_TRACK_GATE_RATIO_DEFAULT:
                         duration -= 2;
                         duration = duration > 0 ? duration : 1;
@@ -457,8 +447,7 @@ void SsdEffectTrackSequence(SsdSequence *sequence)
     } while (--remaining != 0);
 }
 
-void SsdVoiceEvent(void)
-{
+void SsdVoiceEvent(void) {
     SsdMidiDevice *device = SsdWork.devices;
 
     while (device != 0) {
@@ -468,8 +457,7 @@ void SsdVoiceEvent(void)
 }
 
 /* Applies the pending events of each voice of a device: volume, pitch, key on and key off. */
-void SsdDeviceVoiceEvent(SsdMidiDevice *device)
-{
+void SsdDeviceVoiceEvent(SsdMidiDevice *device) {
     int left;
     int right;
     int volume;
@@ -561,8 +549,7 @@ void SsdDeviceVoiceEvent(SsdMidiDevice *device)
 }
 
 /* Reads the ENVX value of every SPU voice into its record. */
-void SsdGetEnvx(void)
-{
+void SsdGetEnvx(void) {
     SsdVoice *record = SsdWork.voices;
     int core;
     int voice;
@@ -575,8 +562,7 @@ void SsdGetEnvx(void)
     }
 }
 
-void SsdCalculateModulate(SsdRamp *ramp)
-{
+void SsdCalculateModulate(SsdRamp *ramp) {
     if (--ramp->remaining != 0) {
         ramp->current.value += ramp->step;
     } else {

@@ -13,9 +13,7 @@ typedef struct JntWork JntWork;
 
 typedef struct JntStaticChannel JntStaticChannel;
 
-typedef void *(*JntProductionConsumer)(JntWork *work,
-                                      JntStaticChannel *channels,
-                                      int argument);
+typedef void *(*JntProductionConsumer)(JntWork *work, JntStaticChannel *channels, int argument);
 
 int JNT_getFlags(void);
 void JNT_setMatrix(JntMatrixBuffer matrix_buffer);

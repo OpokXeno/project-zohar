@@ -11,7 +11,7 @@
 #define MENU_MODEL_WORK_SIZE 0x480000 /* leading part given to the model pool */
 #define MENU_WORK_END_SIZE 0x10000U
 #define MENU_UMN_DATABASE_SIZE 0xd00
-#define MENU_TEX_ASYNC_FLAG 0x10000   /* WindowTexLoad request: load asynchronously */
+#define MENU_TEX_ASYNC_FLAG 0x10000 /* WindowTexLoad request: load asynchronously */
 #define MENU_TEX_SLOT_MASK 0xffff
 
 typedef unsigned int Quadword __attribute__((mode(TI)));
@@ -30,13 +30,13 @@ typedef union {
 
 typedef struct {
     unsigned char unmodeled_00[0x34];
-    short hp;  /* +0x34 */
-    short ep;  /* +0x36 */
+    short hp; /* +0x34 */
+    short ep; /* +0x36 */
 } UnitOrgHpEp;
 
 typedef struct {
-    short maxHp;  /* +0x00 */
-    short maxEp;  /* +0x02 */
+    short maxHp; /* +0x00 */
+    short maxEp; /* +0x02 */
 } UnitMaxHpEp;
 
 /* MainMenu copies the whole light setup as aligned doublewords (ld/sd), so the
@@ -72,13 +72,13 @@ extern const char mainMenuLabel[];
 extern unsigned char defaultCharacterBuffer[4];
 extern int MenuDrillCall;
 extern int mini_game_no;
-extern unsigned char * MenuTairetuModelXtxAddr;
-extern unsigned char * MenuTairetuModelLexAddr;
-extern unsigned char * MenuTairetuModelPointerXtxAddr;
-extern unsigned char * MenuTairetuModelPointerLexAddr;
-extern XglTaskScheduler * MenuTask;
-extern unsigned char * MenuWinAddr;
-extern MenuBgTaskParameters * MenuBgParam;
+extern unsigned char *MenuTairetuModelXtxAddr;
+extern unsigned char *MenuTairetuModelLexAddr;
+extern unsigned char *MenuTairetuModelPointerXtxAddr;
+extern unsigned char *MenuTairetuModelPointerLexAddr;
+extern XglTaskScheduler *MenuTask;
+extern unsigned char *MenuWinAddr;
+extern MenuBgTaskParameters *MenuBgParam;
 extern int MenuBgCameraId;
 extern StudioCamera *MenuBgKeepCamera;
 extern const MenuModelPath tairetuTexturePath;
@@ -107,18 +107,18 @@ extern void UmnkosmosSpecialSet(void);
 extern void endPrintDirectFrameCopy(XglPacket *packet, int width, int height);
 extern void xglCdLoadOverlay(int overlayId);
 
-static const char * file_name_0[3];
+static const char *file_name_0[3];
 
-static const char * file_name_0[3] = { OpenCloseCfwinPath, OpenCloseMenu01Path, OpenCloseMenu02Path };
+static const char *file_name_0[3] = {OpenCloseCfwinPath, OpenCloseMenu01Path, OpenCloseMenu02Path};
 
-MenuWorkState MenuWork = { 0 };
+MenuWorkState MenuWork = {0};
 
 /* Twelve consecutive five-byte saved menu-selection records. */
-unsigned char MenuKeepSelect[0x64] = { 0 };
+unsigned char MenuKeepSelect[0x64] = {0};
 
-void *MenuModelOut[4] = { 0 };
+void *MenuModelOut[4] = {0};
 
-XglRenderFadeCallback MenuCfTaiki[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+XglRenderFadeCallback MenuCfTaiki[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 
 static unsigned char Menu02Tex[0x40800];
 
@@ -132,8 +132,7 @@ static int original_font_no_1;
  * selects an asynchronous load. A non-null buffer becomes the window texture
  * buffer first. Returns the read result for synchronous slot 0 and 1 loads.
  */
-int WindowTexLoad(unsigned char *buffer, unsigned int request)
-{
+int WindowTexLoad(unsigned char *buffer, unsigned int request) {
     int texture_slot = request & MENU_TEX_SLOT_MASK;
     unsigned int asynchronous = request >> 16;
     int result = 0;
@@ -143,9 +142,7 @@ int WindowTexLoad(unsigned char *buffer, unsigned int request)
         endPrintInit();
     }
     switch (texture_slot) {
-    case 0:
-        result = xglCdReadFile(file_name_0[0], MenuWinAddr, 0, 1);
-        break;
+    case 0: result = xglCdReadFile(file_name_0[0], MenuWinAddr, 0, 1); break;
     case 1:
         if (!asynchronous)
             result = xglCdReadFile(file_name_0[1], MenuWinAddr, 0, 1);
@@ -162,16 +159,12 @@ int WindowTexLoad(unsigned char *buffer, unsigned int request)
     return result;
 }
 
-unsigned char *WindowTexAddrGet(int texture_slot)
-{
+unsigned char *WindowTexAddrGet(int texture_slot) {
     switch (texture_slot) {
     case 0:
-    case 1:
-        return MenuWinAddr;
-    case 2:
-        return Menu02Tex;
-    default:
-        return 0;
+    case 1: return MenuWinAddr;
+    case 2: return Menu02Tex;
+    default: return 0;
     }
 }
 
@@ -180,13 +173,10 @@ void *MenuWorkEndGet(void) {
     return MenuWorkEndTop;
 }
 
-void MenuWorkEndCheck(void)
-{
-}
+void MenuWorkEndCheck(void) {}
 
 /* Sets the top menu level, clears the other menu_state entries and reset_work[0..6]. */
-void ChangeTopLevel(int top_level)
-{
+void ChangeTopLevel(int top_level) {
     int remaining = 6;
     int slot = 0;
 
@@ -201,8 +191,7 @@ void ChangeTopLevel(int top_level)
     } while (remaining >= 0);
 }
 
-void MenuKeepSelectReset(void)
-{
+void MenuKeepSelectReset(void) {
     int i;
 
     for (i = 0; i < 12; i++)
@@ -214,22 +203,19 @@ void MenuKeepSelectReset(void)
  * returns the new index. The selection wraps at both ends; a cursor sound
  * plays on a move.
  */
-int MenuSelectMove(int selection, int count, int wrap)
-{
+int MenuSelectMove(int selection, int count, int wrap) {
     int movement = 0;
 
     if (count < 2)
         return selection;
 
     if (PadData[0].direction_repeated == PAD_UP) {
-        if (selection != 0 || wrap ||
-            PadData[0].direction_pressed == PadData[0].direction_repeated) {
+        if (selection != 0 || wrap || PadData[0].direction_pressed == PadData[0].direction_repeated) {
             movement = -1;
         }
     }
     if (PadData[0].direction_repeated == PAD_DOWN) {
-        if (selection != count - 1 || wrap ||
-            PadData[0].direction_pressed == PadData[0].direction_repeated)
+        if (selection != count - 1 || wrap || PadData[0].direction_pressed == PadData[0].direction_repeated)
             movement = 1;
     }
     if (movement) {
@@ -248,26 +234,17 @@ int MenuSelectMove(int selection, int count, int wrap)
  * right +1) and returns the new index. The selection wraps at both ends; a
  * cursor sound plays on a move.
  */
-int MenuSelectMove2(int selection, int count)
-{
+int MenuSelectMove2(int selection, int count) {
     int movement = 0;
 
     if (count < 2)
         return selection;
 
     switch (PadData[0].direction_repeated) {
-    case PAD_UP:
-        movement = -2;
-        break;
-    case PAD_LEFT:
-        movement = -1;
-        break;
-    case PAD_DOWN:
-        movement = 2;
-        break;
-    case PAD_RIGHT:
-        movement = 1;
-        break;
+    case PAD_UP: movement = -2; break;
+    case PAD_LEFT: movement = -1; break;
+    case PAD_DOWN: movement = 2; break;
+    case PAD_RIGHT: movement = 1; break;
     }
     if (movement) {
         selection += movement;
@@ -280,9 +257,9 @@ int MenuSelectMove2(int selection, int count)
     return selection;
 }
 
-/* Moves *current toward *target by about the distance divided by rate, and snaps to the target when that step is zero. */
-void MoveSlide(short *current, short *target, float rate)
-{
+/* Moves *current toward *target by about the distance divided by rate, and snaps to the target when that step is zero.
+ */
+void MoveSlide(short *current, short *target, float rate) {
     short current_position = *current;
     short target_position = *target;
     int movement;
@@ -291,24 +268,18 @@ void MoveSlide(short *current, short *target, float rate)
         return;
 
     if (target_position < current_position) {
-        movement = (int)(((float)(current_position - target_position) / rate)
-                         + 1.5);
+        movement = (int)(((float)(current_position - target_position) / rate) + 1.5);
         if (movement < 0)
             movement = 0;
     } else {
-        movement = (int)(((float)(current_position - target_position) / rate)
-                         - 1.5);
+        movement = (int)(((float)(current_position - target_position) / rate) - 1.5);
         if (movement > 0)
             movement = 0;
     }
 
     switch (movement) {
-    case 0:
-        current_position = target_position;
-        break;
-    default:
-        current_position = current_position - movement;
-        break;
+    case 0: current_position = target_position; break;
+    default: current_position = current_position - movement; break;
     }
 
     *current = current_position;
@@ -316,8 +287,7 @@ void MoveSlide(short *current, short *target, float rate)
 }
 
 /* Moves *current toward *target by step, without passing the target. */
-void MoveSlide2(short *current, short *target, short step)
-{
+void MoveSlide2(short *current, short *target, short step) {
     short current_position = *current;
     short target_position = *target;
 
@@ -339,27 +309,16 @@ void MoveSlide2(short *current, short *target, short step)
 }
 
 /* Load-event callback: event 1 and 4 adjust MenuLoadCount, -1 and -2 set it to the error value. */
-static void menuCallback(int event)
-{
+static void menuCallback(int event) {
     switch (event) {
-    case 1:
-        ++MenuLoadCount;
-        return;
-    case 4:
-        --MenuLoadCount;
-        return;
-    case -1:
-        MenuLoadCount = -1;
-        return;
-    case -2:
-        MenuLoadCount = -2;
-        break;
+    case 1: ++MenuLoadCount; return;
+    case 4: --MenuLoadCount; return;
+    case -1: MenuLoadCount = -1; return;
+    case -2: MenuLoadCount = -2; break;
     case 0:
     case 2:
-    case 3:
-        return;
-    default:
-        return;
+    case 3: return;
+    default: return;
     }
 }
 
@@ -367,8 +326,7 @@ static void menuCallback(int event)
  * Loads font 1 when original_font is set and remembers its number; otherwise
  * loads the remembered font again. Uses menuCallback when asynchronous.
  */
-void MenuFontLoad(int original_font, int asynchronous)
-{
+void MenuFontLoad(int original_font, int asynchronous) {
     void (*callback)(int) = 0;
 
     if (asynchronous)
@@ -382,50 +340,40 @@ void MenuFontLoad(int original_font, int asynchronous)
 }
 
 /* Reads name into buffer with menuCallback tracking the load count. */
-void MenuLoadFile(const char *name, void *buffer)
-{
+void MenuLoadFile(const char *name, void *buffer) {
     xglCdReadFile(name, buffer, 1, (int)menuCallback);
 }
 
-int MenuLoadSync(void)
-{
+int MenuLoadSync(void) {
     return MenuLoadCount;
 }
 
-void MenuLoadInit(void)
-{
+void MenuLoadInit(void) {
     MenuLoadCount = 0;
 }
 
-void MenuLoadEnd(void)
-{
-}
+void MenuLoadEnd(void) {}
 
 /* Cancels a pending read and resets the load count, when one is pending. */
-void MenuLoadCancel(void)
-{
+void MenuLoadCancel(void) {
     if (MenuLoadSync() != 0) {
         MenuLoadCount = 0;
         xglCdReadCancel();
     }
 }
 
-void MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed,
-                      unsigned char count)
-{
+void MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char speed, unsigned char count) {
     MenuBibrationCount = count;
     MenuBibrationAct = act;
     MenuBibrationSpeed = speed;
     MenuBibrationPad = pad;
 }
 
-void MenuBibrationInit(void)
-{
+void MenuBibrationInit(void) {
     MenuBibrationSet(0, 0, 0, 0);
 }
 
-void MenuBibrationMain(void)
-{
+void MenuBibrationMain(void) {
     if (MenuBibrationCount) {
         MenuBibrationCount = MenuBibrationCount + 255;
         PadData[MenuBibrationPad].actuator[MenuBibrationAct] = MenuBibrationSpeed;
@@ -433,8 +381,7 @@ void MenuBibrationMain(void)
 }
 
 /* Saves the eight final-packet render callbacks into MenuCfTaiki and clears them. */
-void MenuCfTaikiPush(void)
-{
+void MenuCfTaikiPush(void) {
     int index;
 
     for (index = 0; index < 8; ++index) {
@@ -445,8 +392,7 @@ void MenuCfTaikiPush(void)
 }
 
 /* Restores the eight render callbacks saved by MenuCfTaikiPush. */
-void MenuCfTaikiPop(void)
-{
+void MenuCfTaikiPop(void) {
     int index;
 
     for (index = 0; index < 8; ++index)
@@ -457,8 +403,7 @@ void MenuCfTaikiPop(void)
  * Sets up the menu background task in work, with a copy of the camera it
  * uses. Returns the address just past the saved camera.
  */
-unsigned char *MenuBgTaskInit(unsigned char *work, int camera_id)
-{
+unsigned char *MenuBgTaskInit(unsigned char *work, int camera_id) {
     float camera_rotation_x;
     float camera_rotation_z;
     float camera_position_z;
@@ -478,8 +423,7 @@ unsigned char *MenuBgTaskInit(unsigned char *work, int camera_id)
     param_base = (MenuBgTaskParameters *)(((u32)(work + 127)) & ~127U);
     MenuBgParam = param_base;
     live_camera = xglStudioGetCamera2(camera_id);
-    MenuBgKeepCamera =
-        (StudioCamera *)(((u32)param_base + 0x84f) & align_mask);
+    MenuBgKeepCamera = (StudioCamera *)(((u32)param_base + 0x84f) & align_mask);
     saved_camera = MenuBgKeepCamera;
     saved_end = saved_camera + 1;
     *saved_camera = *live_camera;
@@ -511,8 +455,7 @@ unsigned char *MenuBgTaskInit(unsigned char *work, int camera_id)
 }
 
 /* Steps the background colour, draws it and runs the background task. */
-void MenuBgTaskMain(void)
-{
+void MenuBgTaskMain(void) {
     int level = MenuBgRgba.r + 0xF8;
 
     if (MenuBgRgba.r != 0) {
@@ -526,8 +469,7 @@ void MenuBgTaskMain(void)
 }
 
 /* Stops the background task and restores the live camera from the saved copy. */
-void MenuBgTaskBreak(void)
-{
+void MenuBgTaskBreak(void) {
     StudioCamera *saved_camera;
     StudioCamera *live_camera;
 
@@ -542,14 +484,12 @@ void MenuBgTaskBreak(void)
  * Loads the tairetu model texture, pointer and lex files into consecutive
  * buffers starting at buffer. Returns the address after the loaded lex data.
  */
-unsigned char *MenuTairetuLoad(unsigned char *buffer, int load_flags)
-{
+unsigned char *MenuTairetuLoad(unsigned char *buffer, int load_flags) {
     MenuModelPath filename;
     unsigned char *destination;
 
     (void)load_flags;
-    MenuTairetuModelXtxAddr =
-        (unsigned char *)(((unsigned int)buffer + 0x7f) & ~0x7f);
+    MenuTairetuModelXtxAddr = (unsigned char *)(((unsigned int)buffer + 0x7f) & ~0x7f);
     filename = tairetuTexturePath;
     filename.path[20] = '0';
     filename.path[22] = 'x';
@@ -580,22 +520,19 @@ unsigned char *MenuTairetuLoad(unsigned char *buffer, int load_flags)
  * Runs the main menu: loads its resources, runs the menu loop until quit, then
  * starts the chosen mini-game or reloads the game data.
  */
-void MainMenu(void)
-{
+void MainMenu(void) {
     MenuLightConfig lighting;
     void *light;
     void **out;
     int index;
 
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5,
-                           sRender.height << 5);
+    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5, sRender.height << 5);
     GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     xglSleep();
     mini_game_no = 0;
     UmnSimulationNo = 0;
     MenuDrillCall = 0;
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.height << 5,
-                           sRender.flip_base << 5);
+    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.height << 5, sRender.flip_base << 5);
     GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     MenuGameDataPush();
     GameCFSoundMenuPurge(0);
@@ -665,7 +602,10 @@ void MainMenu(void)
         case MENU_LEVEL_SKILL: MenuSkill(); break;
         case MENU_LEVEL_AGWS: MenuAgws(); break;
         case MENU_LEVEL_FORMATION: MenuCharactor(1); break;
-        case MENU_LEVEL_UMN: UmnInterface(); ChangeTopLevel(MENU_LEVEL_TOP); break;
+        case MENU_LEVEL_UMN:
+            UmnInterface();
+            ChangeTopLevel(MENU_LEVEL_TOP);
+            break;
         case MENU_LEVEL_SYSTEM: MenuSystem(); break;
         case MENU_LEVEL_EXIT_REQUEST: ChangeTopLevel(MENU_LEVEL_QUIT); break;
         default: ChangeTopLevel(MENU_LEVEL_TOP); break;
@@ -719,8 +659,7 @@ void MainMenu(void)
             xglCdLoadOverlay(11);
             func_00A00070();
             break;
-        default:
-            break;
+        default: break;
         }
         MenuCfTaikiPop();
         xglRenderClearDepth();
@@ -758,7 +697,7 @@ void CharactorAllRecovery(int unused, int continueFlag) {
         hp = recalculated->maxHp;
         chrNo += 1;
         continueFlag = chrNo < 0xC;
-        org->hp = (short) hp;
+        org->hp = (short)hp;
         org->ep = recalculated->maxEp;
     } while (continueFlag != 0);
 }
@@ -779,19 +718,17 @@ void AgwsAllRecovery(int unused, int continueFlag) {
         hp = recalculated->maxHp;
         chrNo += 1;
         continueFlag = chrNo < 0x21;
-        org->hp = (short) hp;
+        org->hp = (short)hp;
         org->ep = recalculated->maxEp;
     } while (continueFlag != 0);
 }
 
-void UmnkosmosSpecialInit(void)
-{
+void UmnkosmosSpecialInit(void) {
     memset(UmnKosmosSpecialBox, 0, sizeof(UmnKosmosSpecialBox));
 }
 
 /* Applies the non-zero entries of UmnKosmosSpecialBox through func_A19750, up to four, stopping at the first zero. */
-void UmnkosmosSpecialSet(void)
-{
+void UmnkosmosSpecialSet(void) {
     int index = 0;
     short *special = UmnKosmosSpecialBox;
 
@@ -812,8 +749,7 @@ void UmnkosmosSpecialSet(void)
  * Fills the UMN records for units 0x22 to 0x3e from the unit tables, then runs
  * the UMN overlay and restores the menu memory.
  */
-void UmnInterface(void)
-{
+void UmnInterface(void) {
     UmnTextPageMap text_pages;
     UmnGunoRecord *record;
     unsigned char default_character;
@@ -874,8 +810,7 @@ void UmnInterface(void)
 
     UmnkosmosSpecialInit();
     MenuModelAllBreak();
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.height << 5,
-                            sRender.flip_base << 5);
+    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.height << 5, sRender.flip_base << 5);
     endBackTexDraw((unsigned char *)-1);
     xglSleep();
     xglSleep();
@@ -891,11 +826,9 @@ void UmnInterface(void)
 }
 
 /* Runs the UMN mail screen for menuId inside overlay 2, then reloads overlay 1. */
-void UmnMailMain(int menuId)
-{
+void UmnMailMain(int menuId) {
     UmnkosmosSpecialInit();
-    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5,
-                             sRender.height << 5);
+    endPrintDirectFrameCopy(xglPacketGetCurrent(), sRender.width << 5, sRender.height << 5);
     GameLoopState.flags |= GAME_LOOP_FLAG_UMN;
     xglSleep();
     xglCdLoadOverlay(2);
@@ -907,8 +840,7 @@ void UmnMailMain(int menuId)
 }
 
 /* Stores mail_id in the first free slot of the mail box table. A slot holding -1 is free. */
-void UmnMailBoxSet(int mail_id)
-{
+void UmnMailBoxSet(int mail_id) {
     int index;
     unsigned char *mail = &SaveData[SAVE_UMN_MAIL_BOXES];
     unsigned char *entry;
@@ -927,78 +859,72 @@ next_box:
     *entry = mail_id;
 }
 
-unsigned char *UmnMailDataGet(int box_id)
-{
+unsigned char *UmnMailDataGet(int box_id) {
     return &SaveData[SAVE_UMN_MAIL_DATA + box_id * 2];
 }
 
 /* Marks monster_id as discovered. Ids 0x22 to 0x3e are tracked, one bit each. */
-void UmnDataBaseMonsterSet(int monster_id)
-{
+void UmnDataBaseMonsterSet(int monster_id) {
     UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
 
     if ((unsigned int)bit_number < 0x1d) {
-        state->monster_discovered[bit_number / 8] |=
-            (unsigned char)(1 << (bit_number % 8));
+        state->monster_discovered[bit_number / 8] |= (unsigned char)(1 << (bit_number % 8));
     }
 }
 
 /* Returns 1 when monster_id is marked as discovered, 0 otherwise. */
-int UmnDataBaseMonsterCheck(int monster_id)
-{
+int UmnDataBaseMonsterCheck(int monster_id) {
     UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
     int result = 0;
 
     if ((unsigned int)bit_number < 0x1d) {
-        result = ((unsigned int)state->monster_discovered[bit_number / 8] >>
-                  (bit_number % 8)) & 1;
+        result = ((unsigned int)state->monster_discovered[bit_number / 8] >> (bit_number % 8)) & 1;
     }
 
     return result;
 }
 
 /* Marks monster_id as analysed. Ids 0x22 to 0x3e are tracked, one bit each. */
-void UmnDataBaseAnalisisSet(int monster_id)
-{
+void UmnDataBaseAnalisisSet(int monster_id) {
     UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
 
     if ((unsigned int)bit_number < 0x1d) {
-        state->monster_analysed[bit_number / 8] |=
-            (unsigned char)(1 << (bit_number % 8));
+        state->monster_analysed[bit_number / 8] |= (unsigned char)(1 << (bit_number % 8));
     }
 }
 
 /* Returns 1 when monster_id is marked as analysed, 0 otherwise. */
-int UmnDataBaseAnalisisCheck(int monster_id)
-{
+int UmnDataBaseAnalisisCheck(int monster_id) {
     UmnDataBase *state = UmnDataBaseStateData;
     int bit_number = monster_id - 0x22;
     int result = 0;
 
     if ((unsigned int)bit_number < 0x1d) {
-        result = ((unsigned int)state->monster_analysed[bit_number / 8] >>
-                  (bit_number % 8)) & 1;
+        result = ((unsigned int)state->monster_analysed[bit_number / 8] >> (bit_number % 8)) & 1;
     }
 
     return result;
 }
 
-void *hen(void)
-{
+void *hen(void) {
     return MenuModelInit(0);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
-const MenuModelPath tairetuTexturePath = { .path = "data\\endou\\poly\\tai00.xtx" };
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
+const MenuModelPath tairetuTexturePath = {.path = "data\\endou\\poly\\tai00.xtx"};
 
-const MenuLightConfig mainMenuLighting = { .light = { .ambient = { 0.30000001192092896f, 0.30000001192092896f, 0.30000001192092896f, 1.0f }, .parallel = { { 0.5f, 0.5f, 0.5f, 1.0f }, { 0.5f, 0.5f, 0.5f, 1.0f }, { 0.5f, 0.5f, 0.5f, 1.0f } }, .direction = { { 1.0f, 1.0f, 0.5f, 1.0f }, { -1.0f, 1.0f, 0.5f, 1.0f }, { 0.0f, 1.0f, 0.5f, 1.0f } } } };
+const MenuLightConfig mainMenuLighting = {
+    .light = {.ambient = {0.30000001192092896f, 0.30000001192092896f, 0.30000001192092896f, 1.0f},
+              .parallel = {{0.5f, 0.5f, 0.5f, 1.0f}, {0.5f, 0.5f, 0.5f, 1.0f}, {0.5f, 0.5f, 0.5f, 1.0f}},
+              .direction = {{1.0f, 1.0f, 0.5f, 1.0f}, {-1.0f, 1.0f, 0.5f, 1.0f}, {0.0f, 1.0f, 0.5f, 1.0f}}}};
 
 const char mainMenuLabel[16] = "mainmenu";
 
-const UmnTextPageMap menuTextPageTable = { .menu_page = { 1, 3, 4, 5, 0, 0, 0, 0, 0, 0, 2 } };
+const UmnTextPageMap menuTextPageTable = {.menu_page = {1, 3, 4, 5, 0, 0, 0, 0, 0, 0, 2}};
 
 unsigned char defaultCharacterBuffer[4] = "";
 
@@ -1007,7 +933,7 @@ int UmnSimulationNo = 0;
 int MenuDrillCall = 0;
 
 /* Original four-byte object; its element type is unresolved. */
-unsigned char MenuTask_BG[4] = { 0 };
+unsigned char MenuTask_BG[4] = {0};
 
 int MenuScenarioNo = 0;
 
@@ -1019,31 +945,31 @@ int MenuHddCheck = 0;
 
 UmnGunoRecord *UmnGunoDataBaseTop = 0;
 
-short UmnKosmosSpecialBox[4] = { 0 };
+short UmnKosmosSpecialBox[4] = {0};
 
-unsigned char * MenuTairetuModelXtxAddr = 0;
+unsigned char *MenuTairetuModelXtxAddr = 0;
 
-unsigned char * MenuTairetuModelLexAddr = 0;
+unsigned char *MenuTairetuModelLexAddr = 0;
 
-unsigned char * MenuTairetuModelPointerXtxAddr = 0;
+unsigned char *MenuTairetuModelPointerXtxAddr = 0;
 
-unsigned char * MenuTairetuModelPointerLexAddr = 0;
+unsigned char *MenuTairetuModelPointerLexAddr = 0;
 
 int debug_flag = 0;
 
-XglTaskScheduler * MenuTask = 0;
+XglTaskScheduler *MenuTask = 0;
 
 XglTaskScheduler *MenuTask_XMX = 0;
 
 unsigned char *MainMenuWorkEnd = 0;
 
 /* Original four-byte object; its element type is unresolved. */
-unsigned char model_work[4] = { 0 };
+unsigned char model_work[4] = {0};
 
 /* Original four-byte object; its element type is unresolved. */
-unsigned char MenuBackRgba[4] = { 0 };
+unsigned char MenuBackRgba[4] = {0};
 
-unsigned char * MenuWinAddr = 0;
+unsigned char *MenuWinAddr = 0;
 
 int MenuLoadCount = 0;
 
@@ -1057,10 +983,10 @@ unsigned char MenuBibrationPad = 0;
 
 XglTaskScheduler *MenuBgTask = 0;
 
-MenuBgTaskParameters * MenuBgParam = 0;
+MenuBgTaskParameters *MenuBgParam = 0;
 
 int MenuBgCameraId = 0;
 
 StudioCamera *MenuBgKeepCamera = 0;
 
-MenuBgColor MenuBgRgba = { 0 };
+MenuBgColor MenuBgRgba = {0};

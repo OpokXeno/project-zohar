@@ -124,7 +124,6 @@ typedef struct XrgPaint2DVertex {
     int prio;
 } XrgPaint2DVertex;
 
-
 /*
  * The draw-request object CreateXrgPaint2D_sub's paint keeps a pointer to at
  * +0xD014 (read by XrgPaint2DUseTexture/XrgPaint2DOffsetResult, outside this
@@ -232,8 +231,7 @@ typedef struct XrgPaint2DOffsetOverride {
 
 typedef struct XrgPaint2DDrawReq {
     int (*geom)(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners);
-    void (*draw)(XrgPaint2DDrawReq *req, XglPacket *packet,
-                 XrgPaint2DVertex *corners, int primitive);
+    void (*draw)(XrgPaint2DDrawReq *req, XglPacket *packet, XrgPaint2DVertex *corners, int primitive);
     int mode;
     unsigned char unmodeled_0c[4];
     Quadword rectQuad;
@@ -363,10 +361,8 @@ void XrgPaint2DOffset2D(XrgPaint2D *paint, int x, int y);
 void XrgPaint2DOffset2DDot(XrgPaint2D *paint, int x, int y);
 void XrgPaint2DOffsetCenter(XrgPaint2D *paint);
 void XrgPaint2DOffset3D(XrgPaint2D *paint, const RgVector anchor);
-void XrgPaint2DOffset3DForce(XrgPaint2D *paint, const RgVector anchor,
-                             float force);
-void XrgPaint2DOffsetResult(XrgPaint2D *paint,
-                            XrgPaint2DOffsetOverride *value);
+void XrgPaint2DOffset3DForce(XrgPaint2D *paint, const RgVector anchor, float force);
+void XrgPaint2DOffsetResult(XrgPaint2D *paint, XrgPaint2DOffsetOverride *value);
 void XrgPaint2DOffsetLinear(XrgPaint2D *paint, int x, int y);
 void XrgPaint2DColor(XrgPaint2D *paint, const XrgPaint2DRGBA *color);
 void XrgPaint2DAlpha(XrgPaint2D *paint, unsigned int mode);
@@ -375,8 +371,7 @@ void XrgPaint2DSetUVOffset(XrgPaint2D *paint, int uOffset, int vOffset);
 void XrgPaint2DSetUVSize(XrgPaint2D *paint, int width, int height);
 void InitXrgPaint2DRect(XrgPaint2DRect *rectangle, int mode);
 void XrgPaint2DDrawRect(XrgPaint2D *paint, XrgPaint2DRect *rect);
-void XrgPaint2DDrawXYWH(XrgPaint2D *paint, int mode, int x, int y, int width,
-                        int height);
+void XrgPaint2DDrawXYWH(XrgPaint2D *paint, int mode, int x, int y, int width, int height);
 void InitXrgPaint2DLine3D(XrgPaint2DLine3D *line, int flags, float width);
 void XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line);
 void XrgPaint2DFlush(XrgPaint2D *paint);

@@ -11,11 +11,11 @@
 #include "main/xgl_2.h"
 #include "main/xgl_dma.h"
 
-#define PLAYER_HISTORY_COUNT 64   /* positions PlayHis remembers, a ring indexed by PhCunt */
-#define ENEMY_SENSE_BLOCK_FRAMES 60 /* frames an enemy ignores new sightings after Homing_Search */
+#define PLAYER_HISTORY_COUNT 64       /* positions PlayHis remembers, a ring indexed by PhCunt */
+#define ENEMY_SENSE_BLOCK_FRAMES 60   /* frames an enemy ignores new sightings after Homing_Search */
 #define ENEMY_STRAIGHT_CHECK_STEPS 32 /* sample count of the Check_Straight_ID walks */
-#define HOMING_STEP_LENGTH 5.0f     /* distance between spline points added along a homing leg */
-#define HOMING_SEARCH_RANGE 1000.0f /* farthest homing position considered */
+#define HOMING_STEP_LENGTH 5.0f       /* distance between spline points added along a homing leg */
+#define HOMING_SEARCH_RANGE 1000.0f   /* farthest homing position considered */
 
 typedef struct SetMotionPad {
     unsigned char pad_00[0x28];
@@ -67,11 +67,9 @@ typedef struct ActorEnemyDetectView {
  * at +0x20, and each entry's low halfword is its handle (SoundEffectBankEntry.handle),
  * the field xglSoundEffectStopDirect reads.
  */
-typedef struct SetMotionSoundWork
-{
+typedef struct SetMotionSoundWork {
     unsigned char unmodeled_00[0x20];
-    struct
-    {
+    struct {
         unsigned short handle;
         unsigned short file_handle;
     } effect_banks[32];
@@ -133,13 +131,12 @@ typedef struct DiscoveryGameLoopState {
     unsigned char unmodeled_00[4];
     struct Actor *player;
     unsigned char unmodeled_08[8];
-    unsigned int pause_flags; /* +0x10 */
-    unsigned char unmodeled_14[8]; /* +0x14 */
-    unsigned int event_flags; /* +0x1c */
+    unsigned int pause_flags;                   /* +0x10 */
+    unsigned char unmodeled_14[8];              /* +0x14 */
+    unsigned int event_flags;                   /* +0x1c */
     unsigned char unmodeled_20[0x29f90 - 0x20]; /* +0x20 */
-    EncountRecord encount; /* +0x29f90 */
+    EncountRecord encount;                      /* +0x29f90 */
 } DiscoveryGameLoopState;
-
 
 /* Homing_Add's view of EnemyWorkEntry's homing graph: it stores the position
  * floats with the float alias set, so the homing_count load is scheduled
@@ -191,20 +188,15 @@ extern void UnduParamInit(UnduParam *param);
 extern void UnduCheck(const Vector4 *position, void *exclude, UnduParam *param);
 extern void Enemy_ActionReady(struct Actor *actor, int action);
 
-extern int Check_Straight_ID(float heading, float *previous,
-                             void *enemy_state, int limit,
-                             float *result, int stride);
+extern int Check_Straight_ID(float heading, float *previous, void *enemy_state, int limit, float *result, int stride);
 
-extern void Homing_Add(int actor_index, float x, float y, float z,
-                       short target_index);
+extern void Homing_Add(int actor_index, float x, float y, float z, short target_index);
 
-extern int Check_InsideFan(const Vector4 *origin, const Vector4 *target,
-                           int flag, float facing, float min_degrees,
+extern int Check_InsideFan(const Vector4 *origin, const Vector4 *target, int flag, float facing, float min_degrees,
                            float max_degrees, float radius);
 
 extern int RES_GetEnemySeFoot(int sound_id);
-extern void EnemySound(struct Actor *actor, short sound_index, signed char play,
-                       signed char ignore_se_type);
+extern void EnemySound(struct Actor *actor, short sound_index, signed char play, signed char ignore_se_type);
 
 extern float sinf(float angle);
 extern float cosf(float angle);
@@ -219,38 +211,33 @@ static float rate_2_003B2008[4];
 static unsigned char FootStep[0x180];
 
 static unsigned char FootStep[0x180] = {
-    0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x0f, 0x02, 0x04, 0x10,
-    0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x04, 0x10,
-    0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x03, 0x0d, 0x02, 0x10, 0x05, 0x10, 0x02, 0x10, 0x04, 0x10,
-    0x01, 0x0f, 0x05, 0x10, 0x02, 0x10, 0x03, 0x0d, 0x02, 0x10, 0x04, 0x10, 0x02, 0x10, 0x01, 0x0c,
-    0x02, 0x10, 0x01, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c,
-    0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x01, 0x0f, 0x01, 0x08, 0x02, 0x10, 0x01, 0x09,
-    0x04, 0x12, 0x04, 0x11, 0x02, 0x10, 0x05, 0x10, 0x02, 0x10, 0x05, 0x10, 0x02, 0x0e, 0x04, 0x10,
-    0x02, 0x10, 0x04, 0x10, 0x01, 0x10, 0x01, 0x0a, 0x01, 0x10, 0x06, 0x12, 0x02, 0x0d, 0x01, 0x09,
-    0x01, 0x10, 0x04, 0x10, 0x02, 0x10, 0x03, 0x0d, 0x02, 0x10, 0x01, 0x0c, 0x01, 0x0f, 0x05, 0x10,
-    0x02, 0x10, 0x01, 0x0c, 0x02, 0x0f, 0x01, 0x0c, 0x02, 0x0e, 0x04, 0x10, 0x01, 0x0f, 0x01, 0x08,
-    0x01, 0x0f, 0x01, 0x08, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x05, 0x10, 0x02, 0x10, 0x05, 0x10,
-    0x02, 0x10, 0x05, 0x10, 0x0f, 0x02, 0x04, 0x10, 0x00, 0x00, 0x00, 0x00, 0x01, 0x10, 0x04, 0x10,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x10, 0x05, 0x10,
-    0x02, 0x10, 0x04, 0x10, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d,
-    0x01, 0x0e, 0x03, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d,
-    0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d,
-    0x01, 0x0e, 0x03, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x01, 0x16, 0x01, 0x0d, 0x11, 0x01, 0x05, 0x11,
-    0x03, 0x11, 0x04, 0x10, 0x03, 0x10, 0x04, 0x0f, 0x16, 0x09, 0x0d, 0x01, 0x1d, 0x0e, 0x09, 0x05,
-    0x13, 0x04, 0x06, 0x12, 0x13, 0x04, 0x06, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x10, 0x01, 0x08, 0x01, 0x18, 0x08, 0x0c, 0x01, 0x10, 0x01, 0x08, 0x01, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x12, 0x01, 0x0d, 0x01, 0x01, 0x11, 0x02, 0x0b,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x01, 0x03, 0x0c, 0x11, 0x01, 0x05, 0x11,
-    0x01, 0x10, 0x02, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x11, 0x01, 0x0b, 0x01, 0x04, 0x11, 0x04, 0x10,
-    0x01, 0x17, 0x05, 0x14, 0x01, 0x17, 0x05, 0x14, 0x01, 0x17, 0x05, 0x14, 0x01, 0x17, 0x05, 0x14
-};
+    0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x0f, 0x02, 0x04, 0x10, 0x02, 0x10, 0x01,
+    0x0c, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x04, 0x10, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10,
+    0x03, 0x0d, 0x02, 0x10, 0x05, 0x10, 0x02, 0x10, 0x04, 0x10, 0x01, 0x0f, 0x05, 0x10, 0x02, 0x10, 0x03, 0x0d, 0x02,
+    0x10, 0x04, 0x10, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x02, 0x10, 0x01, 0x0c,
+    0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x01, 0x0c, 0x01, 0x0f, 0x01, 0x08, 0x02, 0x10, 0x01,
+    0x09, 0x04, 0x12, 0x04, 0x11, 0x02, 0x10, 0x05, 0x10, 0x02, 0x10, 0x05, 0x10, 0x02, 0x0e, 0x04, 0x10, 0x02, 0x10,
+    0x04, 0x10, 0x01, 0x10, 0x01, 0x0a, 0x01, 0x10, 0x06, 0x12, 0x02, 0x0d, 0x01, 0x09, 0x01, 0x10, 0x04, 0x10, 0x02,
+    0x10, 0x03, 0x0d, 0x02, 0x10, 0x01, 0x0c, 0x01, 0x0f, 0x05, 0x10, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x0f, 0x01, 0x0c,
+    0x02, 0x0e, 0x04, 0x10, 0x01, 0x0f, 0x01, 0x08, 0x01, 0x0f, 0x01, 0x08, 0x02, 0x10, 0x01, 0x0c, 0x02, 0x10, 0x05,
+    0x10, 0x02, 0x10, 0x05, 0x10, 0x02, 0x10, 0x05, 0x10, 0x0f, 0x02, 0x04, 0x10, 0x00, 0x00, 0x00, 0x00, 0x01, 0x10,
+    0x04, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x10, 0x05, 0x10, 0x02,
+    0x10, 0x04, 0x10, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03,
+    0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x01, 0x0e, 0x03, 0x0d, 0x00, 0x00, 0x00, 0x00, 0x01, 0x16,
+    0x01, 0x0d, 0x11, 0x01, 0x05, 0x11, 0x03, 0x11, 0x04, 0x10, 0x03, 0x10, 0x04, 0x0f, 0x16, 0x09, 0x0d, 0x01, 0x1d,
+    0x0e, 0x09, 0x05, 0x13, 0x04, 0x06, 0x12, 0x13, 0x04, 0x06, 0x12, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x10, 0x01, 0x08, 0x01, 0x18, 0x08, 0x0c, 0x01, 0x10, 0x01, 0x08, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x12, 0x01, 0x0d, 0x01, 0x01, 0x11, 0x02, 0x0b, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x10, 0x01, 0x03, 0x0c, 0x11, 0x01, 0x05, 0x11, 0x01, 0x10, 0x02, 0x0c, 0x00, 0x00, 0x00, 0x00, 0x11,
+    0x01, 0x0b, 0x01, 0x04, 0x11, 0x04, 0x10, 0x01, 0x17, 0x05, 0x14, 0x01, 0x17, 0x05, 0x14, 0x01, 0x17, 0x05, 0x14,
+    0x01, 0x17, 0x05, 0x14};
 
 static unsigned char idx_0[16] = {0, 1, 3, 2, 5, 0, 4, 0, 7, 8, 0, 0, 6, 0, 0, 0};
 
 static float vec_1[9][2] = {
-    {0.0f, 0.0f}, {0.0f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.0f},
-    {1.0f, -1.0f}, {0.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 0.0f},
-    {-1.0f, 1.0f},
+    {0.0f, 0.0f},  {0.0f, 1.0f},   {1.0f, 1.0f},  {1.0f, 0.0f},  {1.0f, -1.0f},
+    {0.0f, -1.0f}, {-1.0f, -1.0f}, {-1.0f, 0.0f}, {-1.0f, 1.0f},
 };
 
 static float rate_2_003B2008[4] = {1.0f, 2.0f, 0.5f, 3.0f};
@@ -259,22 +246,30 @@ float PlayHis[PLAYER_HISTORY_COUNT][4] = {{0.0f}};
 
 float BackPos[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
-float TabEnemy_Ang[8] = { 0.0f, 0.78539818525314331f, 1.5707963705062866f, 2.3561944961547852f, 3.1415927410125732f, 3.9269909858703613f, 4.7123889923095703f, 5.4977874755859375f };
+float TabEnemy_Ang[8] = {0.0f,
+                         0.78539818525314331f,
+                         1.5707963705062866f,
+                         2.3561944961547852f,
+                         3.1415927410125732f,
+                         3.9269909858703613f,
+                         4.7123889923095703f,
+                         5.4977874755859375f};
 
 float LocaterAngle[16] = {
-    -3.2f, -3.0f, -2.4f, -2.2f, -1.6f, -1.4f, -0.8f, -0.6f,
-    -0.1f, 0.1f, 0.6f, 0.8f, 1.4f, 1.6f, 2.2f, 2.3f,
+    -3.2f, -3.0f, -2.4f, -2.2f, -1.6f, -1.4f, -0.8f, -0.6f, -0.1f, 0.1f, 0.6f, 0.8f, 1.4f, 1.6f, 2.2f, 2.3f,
 };
 
-long EneTerritoryID[20] = { 0LL, 134217728LL, 150994944LL, 167772160LL, 184549376LL, 201326592LL, 218103808LL, 234881024LL, 251658240LL, 0LL, 0LL, 402653184LL, 419430400LL, 436207616LL, 452984832LL, 469762048LL, 486539264LL, 503316480LL, 520093696LL, 0LL };
+long EneTerritoryID[20] = {0LL,         134217728LL, 150994944LL, 167772160LL, 184549376LL, 201326592LL, 218103808LL,
+                           234881024LL, 251658240LL, 0LL,         0LL,         402653184LL, 419430400LL, 436207616LL,
+                           452984832LL, 469762048LL, 486539264LL, 503316480LL, 520093696LL, 0LL};
 
-short EfTab_Code[15] = { 1492, 1493, 1494, 1555, 1416, 1554, 1627, 1724, 1746, 1658, 1726, 0, 0, 0, 0 };
+short EfTab_Code[15] = {1492, 1493, 1494, 1555, 1416, 1554, 1627, 1724, 1746, 1658, 1726, 0, 0, 0, 0};
 
-short EfTab_Intr[15] = { 5, 5, 13, 13, 5, 15, 5, 5, 5, 10, 5, 0, 0, 0, 0 };
+short EfTab_Intr[15] = {5, 5, 13, 13, 5, 15, 5, 5, 5, 10, 5, 0, 0, 0, 0};
 
-float EfTab_Scal[15] = { 4.0f, 4.0f, 8.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f };
+float EfTab_Scal[15] = {4.0f, 4.0f, 8.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 4.0f, 0.0f, 0.0f, 0.0f, 0.0f};
 
-short EfTab_Loop[15] = { 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+short EfTab_Loop[15] = {0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 /* The original scratch blocks are 0x40 bytes; only this prefix is modeled. */
 UnduParam UnduTemp = {0};
@@ -301,8 +296,7 @@ UnduTestStorage UnduTest = {0};
  * With the custom blend flag, the mode also gets 0x10000000 and the enemy
  * entry's blend weight is copied into the actor's blend work.
  */
-void Set_Motion(struct Actor *actor, int motion, unsigned int mode)
-{
+void Set_Motion(struct Actor *actor, int motion, unsigned int mode) {
     struct Actor *motion_actor = actor;
     EnemyWorkEntry *enemy_entry = &enepc[ACTOR_NUMBER(actor)];
     unsigned int flags;
@@ -317,8 +311,7 @@ void Set_Motion(struct Actor *actor, int motion, unsigned int mode)
             motion_mode = enemy_mode;
         }
         ACT_setMotion2(actor, motion, motion_mode);
-        motion_actor->animation.blendWork[3] =
-            enemy_entry->value_3858;
+        motion_actor->animation.blendWork[3] = enemy_entry->value_3858;
     } else {
         flags = mode | 0x20;
         if (motion_actor == GameLoopState.player) {
@@ -333,8 +326,7 @@ void Set_Motion(struct Actor *actor, int motion, unsigned int mode)
 }
 
 /* Plays a walk or run footstep sound when the animation frame crosses a FootStep threshold. */
-void Sound_FootStep(struct Actor *actor)
-{
+void Sound_FootStep(struct Actor *actor) {
     EnemyWorkEntry *enemy_entry = &enepc[ACTOR_NUMBER(actor)];
     const unsigned char *thresholds;
     short foot_step_index;
@@ -353,8 +345,7 @@ void Sound_FootStep(struct Actor *actor)
         return;
     }
 
-    foot_step_index =
-        (short)RES_GetEnemySeFoot(*ACTOR_SOUND_EFFECT_ID(actor));
+    foot_step_index = (short)RES_GetEnemySeFoot(*ACTOR_SOUND_EFFECT_ID(actor));
     sound_index = 0;
     thresholds = &FootStep[foot_step_index * 4];
     if (actor->animation.slot.currentDataId == MOTION_ID_RUN) {
@@ -363,10 +354,8 @@ void Sound_FootStep(struct Actor *actor)
     previous_step = actor->last_step_distance;
     current_step = F2I(actor->animation.slot.frame / 0.033333335f);
 
-    if ((previous_step < (short)thresholds[0] &&
-         (short)thresholds[0] <= current_step) ||
-        (current_step < previous_step &&
-         previous_step < (short)thresholds[0])) {
+    if ((previous_step < (short)thresholds[0] && (short)thresholds[0] <= current_step) ||
+        (current_step < previous_step && previous_step < (short)thresholds[0])) {
         sound_index = FOOT_STEP_WALK_A;
         if (actor->animation.slot.currentDataId == MOTION_ID_RUN) {
             sound_index = FOOT_STEP_RUN_A;
@@ -374,10 +363,8 @@ void Sound_FootStep(struct Actor *actor)
         second_step = 0;
     }
 
-    if ((previous_step < (short)thresholds[1] &&
-         (short)thresholds[1] <= current_step) ||
-        (current_step < previous_step &&
-         previous_step < (short)thresholds[1])) {
+    if ((previous_step < (short)thresholds[1] && (short)thresholds[1] <= current_step) ||
+        (current_step < previous_step && previous_step < (short)thresholds[1])) {
         sound_index = FOOT_STEP_WALK_B;
         if (actor->animation.slot.currentDataId == MOTION_ID_RUN) {
             sound_index = FOOT_STEP_RUN_B;
@@ -389,8 +376,7 @@ void Sound_FootStep(struct Actor *actor)
         return;
     }
 
-    if (actor->animation.slot.currentDataId == MOTION_ID_WALK &&
-        enemy_entry->action == ENEMY_ACT_ROUTE) {
+    if (actor->animation.slot.currentDataId == MOTION_ID_WALK && enemy_entry->action == ENEMY_ACT_ROUTE) {
         int sound_number = ENEMY_SE_WALK_ALT;
         if (!second_step) {
             sound_number = ENEMY_SE_WALK;
@@ -401,8 +387,7 @@ void Sound_FootStep(struct Actor *actor)
         if (enemy_entry->action == ENEMY_ACT_ROUTE) {
             EnemySound(actor, second_step ? ENEMY_SE_RUN_ALT : ENEMY_SE_RUN, 1, 1);
         }
-        if (actor->animation.slot.currentDataId == MOTION_ID_RUN &&
-            enemy_entry->action == ENEMY_ACT_CHASE) {
+        if (actor->animation.slot.currentDataId == MOTION_ID_RUN && enemy_entry->action == ENEMY_ACT_CHASE) {
             EnemySound(actor, second_step ? ENEMY_SE_RUN_ALT : ENEMY_SE_RUN, 1, 1);
         }
     }
@@ -414,33 +399,25 @@ void Sound_FootStep(struct Actor *actor)
  * sound is a walk or run sound, the call returns early for banks whose
  * RES_GetEnemySeType is 1.
  */
-void EnemySound(struct Actor *actor, short sound_index, signed char play,
-                 signed char ignore_se_type)
-{
+void EnemySound(struct Actor *actor, short sound_index, signed char play, signed char ignore_se_type) {
     int bank;
 
     if ((sound_index == ENEMY_SE_WALK || sound_index == ENEMY_SE_RUN) && ignore_se_type == 0 &&
-        RES_GetEnemySeType(*ACTOR_SOUND_EFFECT_ID(actor)) == 1)
-    {
+        RES_GetEnemySeType(*ACTOR_SOUND_EFFECT_ID(actor)) == 1) {
         return;
     }
-    if (actor->flags & ACTOR_FLAG_HIDDEN)
-    {
+    if (actor->flags & ACTOR_FLAG_HIDDEN) {
         return;
     }
     bank = RES_GetEnemySeBank(*ACTOR_SOUND_EFFECT_ID(actor));
-    if (bank != -1 && play == 1)
-    {
-        xglSoundEffectPosID(bank + (sound_index & 0xffff), &actor->position, 1,
-                             ACTOR_NUMBER(actor) + 1);
+    if (bank != -1 && play == 1) {
+        xglSoundEffectPosID(bank + (sound_index & 0xffff), &actor->position, 1, ACTOR_NUMBER(actor) + 1);
     }
 }
 
-void EnemySoundEnd(struct Actor *actor, short sound_offset)
-{
-    xglSoundEffectStopID(
-        RES_GetEnemySeBank(*ACTOR_SOUND_EFFECT_ID(actor)) + (sound_offset & 0xffff),
-        ACTOR_NUMBER(actor) + 1);
+void EnemySoundEnd(struct Actor *actor, short sound_offset) {
+    xglSoundEffectStopID(RES_GetEnemySeBank(*ACTOR_SOUND_EFFECT_ID(actor)) + (sound_offset & 0xffff),
+                         ACTOR_NUMBER(actor) + 1);
     /* The original keeps a real call here, followed by its own register
      * restores and return, instead of folding the call into a sibling jump.
      * This no-op loop keeps the call out of tail position and reproduces that
@@ -450,12 +427,10 @@ void EnemySoundEnd(struct Actor *actor, short sound_offset)
 }
 
 /* Stops the enemy sounds of every enemy actor, then the three damage sound effects. */
-void EnemySound_StopAll(signed char which)
-{
+void EnemySound_StopAll(signed char which) {
     short actor_index;
 
-    for (actor_index = 0; actor_index < ENEMY_COUNT; actor_index++)
-    {
+    for (actor_index = 0; actor_index < ENEMY_COUNT; actor_index++) {
         EnemySound_Stop((struct Actor *)&actor[actor_index], which);
     }
     xglSoundEffectStopDirect(SE_ID_DAMAGE_ELECTRIC);
@@ -467,35 +442,27 @@ void EnemySound_StopAll(signed char which)
  * Stops channels 1-7 of the actor's enemy sound bank. which == 1 fades them
  * out with SsdFadeoutEffect; any other value stops them directly.
  */
-void EnemySound_Stop(struct Actor *actor, signed char which)
-{
+void EnemySound_Stop(struct Actor *actor, signed char which) {
     int bank;
     short channel;
     int handle;
 
     bank = RES_GetEnemySeBank(*ACTOR_SOUND_EFFECT_ID(actor));
-    for (channel = 1; channel < 8; channel++)
-    {
-        if (which == 1)
-        {
+    for (channel = 1; channel < 8; channel++) {
+        if (which == 1) {
             handle = SoundWork.effect_banks[(bank + (channel & 0xffff)) >> 16].handle;
-            SsdFadeoutEffect((handle << 16) + (channel & 0xffff), 300,
-                              ACTOR_NUMBER(actor) + 1);
-        }
-        else
-        {
+            SsdFadeoutEffect((handle << 16) + (channel & 0xffff), 300, ACTOR_NUMBER(actor) + 1);
+        } else {
             xglSoundEffectStopDirect(bank + (channel & 0xffff));
         }
     }
 }
 
-int Get_JAVAReaction(struct Actor *actor)
-{
+int Get_JAVAReaction(struct Actor *actor) {
     return enepc[ACTOR_NUMBER(actor)].state_flags;
 }
 
-short Get_DefaultMotion(struct Actor *actor, short motion_number)
-{
+short Get_DefaultMotion(struct Actor *actor, short motion_number) {
     short *motion_table;
 
     motion_table = ACTOR_DEFAULT_MOTION_TABLE(actor);
@@ -503,8 +470,7 @@ short Get_DefaultMotion(struct Actor *actor, short motion_number)
 }
 
 /* Applies the talk flags when talk starts: talk motion, look at the player, freeze. */
-void Before_Talk(struct Actor *actor)
-{
+void Before_Talk(struct Actor *actor) {
     ActorTalk *talk_actor = (ActorTalk *)actor;
     ActorTalkControls *controls = &talk_actor->controls;
     EnemyWorkEntry *enemy_state = &enepc[ACTOR_NUMBER(actor)];
@@ -526,8 +492,7 @@ void Before_Talk(struct Actor *actor)
 }
 
 /* Undoes the talk flags when talk ends: restores the saved motion, releases look-at and freeze. */
-void After_Talk(struct Actor *actor)
-{
+void After_Talk(struct Actor *actor) {
     ActorTalk *talk_actor = (ActorTalk *)actor;
     ActorTalkControls *controls = &talk_actor->controls;
     EnemyWorkEntry *enemy_state = &enepc[ACTOR_NUMBER(actor)];
@@ -546,16 +511,13 @@ void After_Talk(struct Actor *actor)
 }
 
 /* Returns 1 if an active enemy with the encounter flag is chasing, tentacling or found. */
-int Check_EnemyFound(void)
-{
+int Check_EnemyFound(void) {
     short enemy_index;
 
     for (enemy_index = 0; enemy_index < ENEMY_COUNT; enemy_index++) {
-        if (actor[enemy_index].active_state > 0 &&
-            actor[enemy_index].status != 1 &&
+        if (actor[enemy_index].active_state > 0 && actor[enemy_index].status != 1 &&
             (enepc[enemy_index].state_flags & ENEMY_STATE_FLAG_ENCOUNTER) &&
-            (enepc[enemy_index].action == ENEMY_ACT_CHASE ||
-             enepc[enemy_index].action == ENEMY_ACT_TENTACLE ||
+            (enepc[enemy_index].action == ENEMY_ACT_CHASE || enepc[enemy_index].action == ENEMY_ACT_TENTACLE ||
              enepc[enemy_index].action == ENEMY_ACT_FOUND)) {
             return 1;
         }
@@ -564,13 +526,11 @@ int Check_EnemyFound(void)
 }
 
 /* Returns 1 if an active enemy is in its explosion or stiff action. */
-int Check_EnemyBurn(void)
-{
+int Check_EnemyBurn(void) {
     short enemy_index;
 
     for (enemy_index = 0; enemy_index < ENEMY_COUNT; enemy_index++) {
-        if (actor[enemy_index].active_state > 0 &&
-            actor[enemy_index].status != 1) {
+        if (actor[enemy_index].active_state > 0 && actor[enemy_index].status != 1) {
             EnemyWorkEntry *work = &enepc[enemy_index];
 
             if (work->action == ENEMY_ACT_DAMAGE_EXPLOSION || work->action == ENEMY_ACT_STIFF) {
@@ -582,13 +542,11 @@ int Check_EnemyBurn(void)
 }
 
 /* Returns 1 if an active enemy is in its electric damage action or has the electric stiff flag. */
-int Check_EnemyElec(void)
-{
+int Check_EnemyElec(void) {
     short enemy_index;
 
     for (enemy_index = 0; enemy_index < ENEMY_COUNT; enemy_index++) {
-        if (actor[enemy_index].active_state > 0 &&
-            actor[enemy_index].status != 1 &&
+        if (actor[enemy_index].active_state > 0 && actor[enemy_index].status != 1 &&
             (enepc[enemy_index].action == ENEMY_ACT_DAMAGE_ELECTRIC ||
              (enepc[enemy_index].stiff_flag & ENEMY_STIFF_ELECTRIC))) {
             return 1;
@@ -601,8 +559,7 @@ int Check_EnemyElec(void)
  * Runs Check_Discovery for each actor other than enemy that is within its
  * hearing distance of sound_position. Does nothing while PAD_L3 is held.
  */
-void Enemy_FindByEar(ActorEnemyDetectView *enemy, const Vector4 *sound_position)
-{
+void Enemy_FindByEar(ActorEnemyDetectView *enemy, const Vector4 *sound_position) {
     short index;
 
     if (PadData.half_28 & PAD_L3) {
@@ -613,8 +570,7 @@ void Enemy_FindByEar(ActorEnemyDetectView *enemy, const Vector4 *sound_position)
             EnemyParams *hearing = &actor[index].hearing;
             if (hearing->hearing_distance != 0.0f) {
                 float distance = Get_Distance3D(sound_position, &actor[index].head.position.coordinates);
-                if (enepc[index].freeze_state == 0 &&
-                    enepc[index].sense_block_timer <= 0 &&
+                if (enepc[index].freeze_state == 0 && enepc[index].sense_block_timer <= 0 &&
                     distance < hearing->hearing_distance) {
                     Check_Discovery((struct Actor *)&actor[index]);
                 }
@@ -624,26 +580,22 @@ void Enemy_FindByEar(ActorEnemyDetectView *enemy, const Vector4 *sound_position)
 }
 
 /* Advances the active scripted move and turn of actor by one frame. */
-void Script_Action(struct Actor *actor)
-{
+void Script_Action(struct Actor *actor) {
     EnemyWorkEntry *script = &enepc[ACTOR_NUMBER(actor)];
 
     if (script->state_flags & ENEMY_STATE_FLAG_SCRIPT_ACTIVE) {
         if (script->sac_move.frame != -1) {
-            Get_MiddlePoint(&script->sac_move.start.x, &script->sac_move.target.x,
-                            script->sac_move.frame, script->sac_move.duration,
-                            &actor->position.x);
+            Get_MiddlePoint(&script->sac_move.start.x, &script->sac_move.target.x, script->sac_move.frame,
+                            script->sac_move.duration, &actor->position.x);
             script->sac_move.frame++;
             if (script->sac_move.frame >= script->sac_move.duration) {
                 script->sac_move.frame = -1;
-                BSpline_Init(script->spline_coordinates[0],
-                             &actor->position.x, actor->target_angle);
+                BSpline_Init(script->spline_coordinates[0], &actor->position.x, actor->target_angle);
             }
         }
         if (script->turn.frame != -1) {
-            float heading = script->turn.start_angle +
-                (script->turn.target_angle - script->turn.start_angle) *
-                (float)script->turn.frame / (float)script->turn.duration;
+            float heading = script->turn.start_angle + (script->turn.target_angle - script->turn.start_angle) *
+                                                           (float)script->turn.frame / (float)script->turn.duration;
             script->turn.frame++;
             actor->rotation.y = heading;
             actor->target_angle = heading;
@@ -655,8 +607,7 @@ void Script_Action(struct Actor *actor)
 }
 
 /* Moves actor 8 along the belt conveyor floor direction that UnduCheck finds under it. */
-void Move_BeltConveyer(struct Actor *actor)
-{
+void Move_BeltConveyer(struct Actor *actor) {
     unsigned long long flags;
     int surface_flags;
     int direction_mask;
@@ -684,8 +635,7 @@ void Move_BeltConveyer(struct Actor *actor)
  * already in a found, damage, stiff, tentacle, init or escape action, and a
  * flashing player are skipped.
  */
-void Check_Discovery(struct Actor *enemy)
-{
+void Check_Discovery(struct Actor *enemy) {
     EnemyWorkEntry *state = &enepc[ACTOR_NUMBER(enemy)];
     struct Actor *player;
     signed char detection_state;
@@ -733,12 +683,18 @@ void Check_Discovery(struct Actor *enemy)
         return;
     }
     switch (state->pause_kind) {
-    case 2: case 3: case 4: case 7:
-        Enemy_ActionReady(enemy, ENEMY_ACT_TENTACLE);
-        break;
-    case 6: case 13:
-        break;
-    case 5: case 8: case 9: case 10: case 11: case 12:
+    case 2:
+    case 3:
+    case 4:
+    case 7: Enemy_ActionReady(enemy, ENEMY_ACT_TENTACLE); break;
+    case 6:
+    case 13: break;
+    case 5:
+    case 8:
+    case 9:
+    case 10:
+    case 11:
+    case 12:
     default:
         Enemy_ActionReady(enemy, ENEMY_ACT_FOUND);
         state->last_player_position.vector = GameLoopState.player->position;
@@ -752,8 +708,7 @@ void Check_Discovery(struct Actor *enemy)
  * unless the enemy has the encounter flag and no pause flags are set);
  * otherwise the side is command. A monster set is picked at random.
  */
-void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
-{
+void Check_Encount(EncountActor *enemy, signed char enable, signed char command) {
     short facing[2];
     unsigned char sides[9] = {0, 3, 4, 1, 3, 4, 2, 3, 4};
     EnemyWorkEntry *state = &enepc[enemy->number];
@@ -773,8 +728,7 @@ void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
             return;
         }
         /* Bearing of the enemy from the player (facing[0]), then the reverse (facing[1]). */
-        angle = Get_Angle_Relative(&GameLoopState.player->position,
-                                   &enemy->head.position,
+        angle = Get_Angle_Relative(&GameLoopState.player->position, &enemy->head.position,
                                    GameLoopState.player->rotation.y);
         for (;;) {
             if (Check_Angle(angle, -ENCOUNTER_FRONT_ARC, ENCOUNTER_FRONT_ARC) == 1) {
@@ -792,9 +746,7 @@ void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
             }
             break;
         }
-        angle = Get_Angle_Relative(&enemy->head.position,
-                                   &GameLoopState.player->position,
-                                   enemy->head.rotation.y);
+        angle = Get_Angle_Relative(&enemy->head.position, &GameLoopState.player->position, enemy->head.rotation.y);
         for (;;) {
             if (Check_Angle(angle, -ENCOUNTER_FRONT_ARC, ENCOUNTER_FRONT_ARC) == 1) {
                 facing[1] = 0;
@@ -848,8 +800,7 @@ void Check_Encount(EncountActor *enemy, signed char enable, signed char command)
  * its linked actors; otherwise the enemy's battle_state becomes 16. Every
  * chasing encounter enemy then gets a new spline and a threat action.
  */
-void Enemy_After_Battle(int victory)
-{
+void Enemy_After_Battle(int victory) {
     EnemyParams *params = &actor[GameLoopState.encount.enemy->number].hearing;
     short i;
 
@@ -881,8 +832,7 @@ void Enemy_After_Battle(int victory)
                 }
                 if (enepc[i].action == ENEMY_ACT_CHASE) {
                     enepc[i].spline_parameter = 0;
-                    BSpline_Init(enepc[i].spline_coordinates[0],
-                                 actor[i].head.position.elements,
+                    BSpline_Init(enepc[i].spline_coordinates[0], actor[i].head.position.elements,
                                  actor[i].target_angle);
                     Enemy_ActionReady((struct Actor *)&actor[i], ENEMY_ACT_THREAT);
                     Homing_Search(&actor[i]);
@@ -892,8 +842,7 @@ void Enemy_After_Battle(int victory)
     }
 }
 
-void Set_Spline_By_Route(struct Actor *actor, short route_offset)
-{
+void Set_Spline_By_Route(struct Actor *actor, short route_offset) {
     EnemyWorkEntry *state;
     float *point_data;
     short point;
@@ -918,21 +867,17 @@ void Set_Spline_By_Route(struct Actor *actor, short route_offset)
     }
 
     state->spline_point_count = state->route_point_count;
-    state->spline_parameter =
-        (state->route_point_count + route_offset) *
-                    ENEMY_SPLINE_UNITS_PER_POINT + 2;
+    state->spline_parameter = (state->route_point_count + route_offset) * ENEMY_SPLINE_UNITS_PER_POINT + 2;
 }
 
 /* Starts an enemy spline at actor's position, with four spline points. */
-void Set_Spline_By_Random(struct Actor *actor)
-{
+void Set_Spline_By_Random(struct Actor *actor) {
     EnemyWorkEntry *state;
     float (*spline_points)[4];
 
     state = &enepc[actor->number];
     spline_points = state->spline_coordinates;
-    BSpline_Init(spline_points[0], &actor->position.x,
-                 actor->target_angle);
+    BSpline_Init(spline_points[0], &actor->position.x, actor->target_angle);
     state->spline_point_count = 4;
     state->fast_point_count = 1;
     state->spline_parameter = 0;
@@ -942,13 +887,10 @@ void Set_Spline_By_Random(struct Actor *actor)
  * Appends BackPos to the PlayHis ring unless the Check_Straight_ID walk from
  * the last entry completes all its steps.
  */
-void Set_PlayerHistory(struct Actor *actor)
-{
+void Set_PlayerHistory(struct Actor *actor) {
     float result[4];
 
-    if (Check_Straight_ID(actor->body_radius,
-                          PlayHis[PhCunt[0] - 1],
-                          &enepc[ACTOR_NUMBER(actor)].escape_target,
+    if (Check_Straight_ID(actor->body_radius, PlayHis[PhCunt[0] - 1], &enepc[ACTOR_NUMBER(actor)].escape_target,
                           ENEMY_STRAIGHT_CHECK_STEPS, result, ENEMY_MAP_INDEX_ENEMY) < ENEMY_STRAIGHT_CHECK_STEPS) {
         PlayHis[PhCunt[0]][0] = BackPos[0];
         PlayHis[PhCunt[0]][1] = BackPos[1];
@@ -963,8 +905,7 @@ void Set_PlayerHistory(struct Actor *actor)
  * nearest homing node it can see straight to and walks the node links back to
  * node 0, adding spline points along that path.
  */
-void Homing_Search(ActorEnemyDetectView *enemy)
-{
+void Homing_Search(ActorEnemyDetectView *enemy) {
     EnemyWorkEntry *state = &enepc[enemy->slot_number];
     float distances[ENEMY_HOMING_MAX];
     short order[ENEMY_HOMING_MAX];
@@ -1002,7 +943,8 @@ void Homing_Search(ActorEnemyDetectView *enemy)
         }
         for (i = 0; i < state->homing_count; i++) {
             if (Check_Straight_ID(enemy->interaction_radius, enemy->head.position.elements,
-                                  state->homing_positions[order[i]].elements, ENEMY_STRAIGHT_CHECK_STEPS, result, ENEMY_MAP_INDEX_ENEMY) == ENEMY_STRAIGHT_CHECK_STEPS) {
+                                  state->homing_positions[order[i]].elements, ENEMY_STRAIGHT_CHECK_STEPS, result,
+                                  ENEMY_MAP_INDEX_ENEMY) == ENEMY_STRAIGHT_CHECK_STEPS) {
                 parent = order[i];
                 break;
             }
@@ -1042,14 +984,14 @@ void Homing_Search(ActorEnemyDetectView *enemy)
             float x = state->homing_positions[order[i]].elements[0];
             float y = state->homing_positions[order[i]].elements[1];
             float z = state->homing_positions[order[i]].elements[2];
-            short steps = (short)(__builtin_sqrtf((previous_x - x) * (previous_x - x) +
-                                                  (previous_z - z) * (previous_z - z)) / HOMING_STEP_LENGTH);
+            short steps =
+                (short)(__builtin_sqrtf((previous_x - x) * (previous_x - x) + (previous_z - z) * (previous_z - z)) /
+                        HOMING_STEP_LENGTH);
 
             if (steps != 0) {
                 steps++;
                 for (j = 0; j < steps; j++) {
-                    TM_Script_Spline_Add(enemy->slot_number,
-                                         previous_x + (x - previous_x) * (j + 1) / steps,
+                    TM_Script_Spline_Add(enemy->slot_number, previous_x + (x - previous_x) * (j + 1) / steps,
                                          previous_y + (y - previous_y) * (j + 1) / steps,
                                          previous_z + (z - previous_z) * (j + 1) / steps);
                 }
@@ -1087,8 +1029,7 @@ void Homing_Search(ActorEnemyDetectView *enemy)
  * Adds the point (x, y, z) to the actor's homing graph. target_index is the
  * node it links to, or -1 for none.
  */
-void Homing_Add(int actor_index, float x, float y, float z, short target_index)
-{
+void Homing_Add(int actor_index, float x, float y, float z, short target_index) {
     EnemyHomingAddState *state = (EnemyHomingAddState *)&enepc[actor[actor_index].slot_number];
     short position_index = state->homing_count;
 
@@ -1109,8 +1050,7 @@ void Homing_Add(int actor_index, float x, float y, float z, short target_index)
 }
 
 /* Rebuilds the neighbour links of the actor's homing graph from its stored target links. */
-void Refresh_Homing(struct Actor *actor)
-{
+void Refresh_Homing(struct Actor *actor) {
     EnemyWorkEntry *state;
     short positionCount;
     short positionIndex;
@@ -1145,8 +1085,7 @@ void Refresh_Homing(struct Actor *actor)
  * moves, adds and deletes nodes, and the graph is drawn with Debug_Mark.
  * Does nothing while the player is DebugActor.
  */
-void Disp_Homing(void)
-{
+void Disp_Homing(void) {
     ActorEnemyDetectView *debug_actor = &actor[DebugActor];
     EnemyWorkEntry *state = &enepc[debug_actor->slot_number];
     short nearest = -1;
@@ -1272,9 +1211,15 @@ void Disp_Homing(void)
                     from = state->homing_neighbours[d][k];
                 }
 
-                point[0] = state->homing_positions[to].elements[0] + (state->homing_positions[from].elements[0] - state->homing_positions[to].elements[0]) * Times * 0.015625f;
-                point[1] = state->homing_positions[to].elements[1] + (state->homing_positions[from].elements[1] - state->homing_positions[to].elements[1]) * Times * 0.015625f;
-                point[2] = state->homing_positions[to].elements[2] + (state->homing_positions[from].elements[2] - state->homing_positions[to].elements[2]) * Times * 0.015625f;
+                point[0] = state->homing_positions[to].elements[0] +
+                           (state->homing_positions[from].elements[0] - state->homing_positions[to].elements[0]) *
+                               Times * 0.015625f;
+                point[1] = state->homing_positions[to].elements[1] +
+                           (state->homing_positions[from].elements[1] - state->homing_positions[to].elements[1]) *
+                               Times * 0.015625f;
+                point[2] = state->homing_positions[to].elements[2] +
+                           (state->homing_positions[from].elements[2] - state->homing_positions[to].elements[2]) *
+                               Times * 0.015625f;
                 Debug_Mark((const Vector4 *)point, (int)AdrsEnemySphere);
             }
         }
@@ -1286,8 +1231,7 @@ void Disp_Homing(void)
  * Sets reference_actor's shadow offset toward the nearest other enemy that
  * casts a shadow, within 5000 units. Leaves the offset unchanged when none is found.
  */
-void Set_Shadow(struct Actor *reference_actor)
-{
+void Set_Shadow(struct Actor *reference_actor) {
     float nearest_y;
     float nearest_distance = 5000.0f;
     AlignedHomingPosition nearest_position;
@@ -1296,11 +1240,9 @@ void Set_Shadow(struct Actor *reference_actor)
     for (actor_index = 0; actor_index < ENEMY_COUNT; actor_index++) {
         EnemyWorkEntry *state = &enepc[actor_index];
 
-        if (ACTOR_NUMBER(reference_actor) != actor_index &&
-            actor[actor_index].active_state > 0 && actor[actor_index].status != 1 &&
-            state->casts_shadow) {
-            float distance = Get_Distance(&reference_actor->position,
-                                           &actor[actor_index].head.position.coordinates);
+        if (ACTOR_NUMBER(reference_actor) != actor_index && actor[actor_index].active_state > 0 &&
+            actor[actor_index].status != 1 && state->casts_shadow) {
+            float distance = Get_Distance(&reference_actor->position, &actor[actor_index].head.position.coordinates);
             if (distance < nearest_distance) {
                 nearest_distance = distance;
                 nearest_position = actor[actor_index].head.position;
@@ -1322,22 +1264,17 @@ void Set_Shadow(struct Actor *reference_actor)
  * Returns the index of the nearest active actor that is within 8 units of
  * reference_actor and inside its front fan, or -1 if there is none.
  */
-int Get_MostNear_Actor(struct Actor *reference_actor)
-{
+int Get_MostNear_Actor(struct Actor *reference_actor) {
     float nearest_distance = 5.0f;
     short actor_index;
     int nearest_index = -1;
 
     for (actor_index = 0; actor_index < ACTOR_COUNT; actor_index++) {
-        if (ACTOR_NUMBER(reference_actor) != actor_index &&
-            actor[actor_index].active_state > 0 && actor[actor_index].status != 1 &&
-            Check_InsideFan(&reference_actor->position,
-                            &actor[actor_index].head.position.coordinates,
-                            -1, reference_actor->rotation.y, 5.0f, 180.0f,
-                            reference_actor->body_radius)) {
-            float distance = Get_Distance3D(
-                &reference_actor->position,
-                &actor[actor_index].head.position.coordinates);
+        if (ACTOR_NUMBER(reference_actor) != actor_index && actor[actor_index].active_state > 0 &&
+            actor[actor_index].status != 1 &&
+            Check_InsideFan(&reference_actor->position, &actor[actor_index].head.position.coordinates, -1,
+                            reference_actor->rotation.y, 5.0f, 180.0f, reference_actor->body_radius)) {
+            float distance = Get_Distance3D(&reference_actor->position, &actor[actor_index].head.position.coordinates);
             if (distance < nearest_distance && distance <= 8.0f) {
                 nearest_distance = distance;
                 nearest_index = actor_index;
@@ -1351,8 +1288,7 @@ int Get_MostNear_Actor(struct Actor *reference_actor)
  * Updates viewer's look-at point from its look target while the look timer is
  * 1 or 2. The target is the head position when the target has one.
  */
-void Actor_LookAt(struct Actor *viewer)
-{
+void Actor_LookAt(struct Actor *viewer) {
     EnemyWorkEntry *state = &enepc[ACTOR_NUMBER(viewer)];
     unsigned int remaining = (unsigned short)*ACTOR_LOOKAT_TIMER(viewer);
     int target_index;
@@ -1371,8 +1307,7 @@ void Actor_LookAt(struct Actor *viewer)
         state->lookat_position.z = actor[target_index].head_position[2];
     } else {
         state->lookat_position.x = actor[target_index].head.position.elements[0];
-        state->lookat_position.y = actor[target_index].head.position.elements[1] +
-                                   enepc[target_index].value_0c;
+        state->lookat_position.y = actor[target_index].head.position.elements[1] + enepc[target_index].value_0c;
         state->lookat_position.z = actor[target_index].head.position.elements[2];
     }
 }
@@ -1381,15 +1316,12 @@ void Actor_LookAt(struct Actor *viewer)
  * Starts a look-at of target_position lasting duration. Returns 0 and changes
  * nothing when the current look timer is longer than duration; otherwise 1.
  */
-int Actor_LookAt_Set(struct Actor *actor, signed char duration,
-                     const Vector4 *target_position)
-{
+int Actor_LookAt_Set(struct Actor *actor, signed char duration, const Vector4 *target_position) {
     EnemyWorkEntry *state;
     float *look_at_position;
 
     state = &enepc[ACTOR_NUMBER(actor)];
-    if (duration < *ACTOR_LOOKAT_TIMER(actor))
-    {
+    if (duration < *ACTOR_LOOKAT_TIMER(actor)) {
         return 0;
     }
     look_at_position = &state->lookat_position.x;
@@ -1405,17 +1337,14 @@ int Actor_LookAt_Set(struct Actor *actor, signed char duration,
  * Releases the look-at of actor: clears its look timer and target. Returns 0
  * without releasing when the current look timer is longer than duration.
  */
-int Actor_LookAt_Release(struct Actor *actor, signed char duration)
-{
+int Actor_LookAt_Release(struct Actor *actor, signed char duration) {
     EnemyWorkEntry *state;
 
     state = &enepc[ACTOR_NUMBER(actor)];
-    if (duration < *ACTOR_LOOKAT_TIMER(actor))
-    {
+    if (duration < *ACTOR_LOOKAT_TIMER(actor)) {
         return 0;
     }
-    if (state->look_target.lookat_point == 0)
-    {
+    if (state->look_target.lookat_point == 0) {
         return 1;
     }
     state->look_target.lookat_point = 0;
@@ -1425,8 +1354,7 @@ int Actor_LookAt_Release(struct Actor *actor, signed char duration)
 }
 
 /* Clears the look timer, look target and look-at point of actor. */
-void Actor_LookAt_Init(struct Actor *actor)
-{
+void Actor_LookAt_Init(struct Actor *actor) {
     *ACTOR_LOOKAT_TIMER(actor) = 0;
     *ACTOR_LOOKAT_TARGET(actor) = -1;
     enepc[ACTOR_NUMBER(actor)].look_target.lookat_point = 0;

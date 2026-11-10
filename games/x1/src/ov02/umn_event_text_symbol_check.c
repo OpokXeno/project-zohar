@@ -10,13 +10,13 @@
 #include "ov02/umn_event_text_symbol_check.h"
 
 /* Tags of the event text, UmnEventTextSymbol.value: the names are in eventTextTagTable. */
-#define UMN_EVENT_TAG_SPEECH 1       /* "speech": opens a block */
-#define UMN_EVENT_TAG_CHAR 2         /* "char": the speaker of the block */
-#define UMN_EVENT_TAG_MSG 3          /* "msg": the message text */
-#define UMN_EVENT_TAG_MOT 4          /* "mot": the motion number */
-#define UMN_EVENT_TAG_SPEECH_END 5   /* "/speech" */
-#define UMN_EVENT_TAG_MEMO 6         /* "memo": skipped up to the closing tag */
-#define UMN_EVENT_TAG_MEMO_END 7     /* "/memo" */
+#define UMN_EVENT_TAG_SPEECH 1     /* "speech": opens a block */
+#define UMN_EVENT_TAG_CHAR 2       /* "char": the speaker of the block */
+#define UMN_EVENT_TAG_MSG 3        /* "msg": the message text */
+#define UMN_EVENT_TAG_MOT 4        /* "mot": the motion number */
+#define UMN_EVENT_TAG_SPEECH_END 5 /* "/speech" */
+#define UMN_EVENT_TAG_MEMO 6       /* "memo": skipped up to the closing tag */
+#define UMN_EVENT_TAG_MEMO_END 7   /* "/memo" */
 #define UMN_EVENT_TAG_COUNT 7
 #define UMN_EVENT_SPEAKER_COUNT 2
 
@@ -119,28 +119,15 @@ extern int dataMoneyBoxInc(int amount);
 const char historyTreePath[] = "data\\endou\\umn\\histree.bin";
 const char mailHeaderListPath[] = "data\\umn\\header.lst";
 static unsigned char umn_attach_tbl[UMN_ATTACH_COUNT * UMN_ATTACH_RECORD_SIZE] = {
-    1, 1, 1, 1, 2, 1, 1, 3, 1, 2, 2, 5,
-    2, 6, 5, 2, 10, 5, 4, 4, 1, 4, 6, 1,
-    2, 23, 2, 3, 20, 1, 4, 4, 1, 4, 8, 1,
-    1, 4, 1, 4, 72, 1, 4, 48, 1, 4, 24, 1,
-    4, 60, 1, 4, 40, 1, 1, 5, 1, 3, 22, 1,
-    4, 10, 2, 4, 20, 2, 3, 21, 1
-};
-static unsigned char event_tbl[UMN_EVENT_MAIL_COUNT] = {
-    0x00, 0x09, 0x06, 0x05, 0x11, 0x16, 0x1d, 0x29, 0x2c,
-    0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x43, 0x44, 0x47, 0x4d
-};
-static EventEndMail event_end_mail = { 0x1d, 0x1e };
+    1, 1, 1, 1, 2, 1,  1, 3, 1,  2, 2, 5,  2, 6, 5,  2, 10, 5,  4, 4, 1, 4, 6, 1,  2, 23, 2,  3, 20, 1,  4, 4, 1,  4, 8,
+    1, 1, 4, 1, 4, 72, 1, 4, 48, 1, 4, 24, 1, 4, 60, 1, 4,  40, 1, 1, 5, 1, 3, 22, 1, 4,  10, 2, 4,  20, 2, 3, 21, 1};
+static unsigned char event_tbl[UMN_EVENT_MAIL_COUNT] = {0x00, 0x09, 0x06, 0x05, 0x11, 0x16, 0x1d, 0x29, 0x2c,
+                                                        0x39, 0x3a, 0x3b, 0x3c, 0x3d, 0x43, 0x44, 0x47, 0x4d};
+static EventEndMail event_end_mail = {0x1d, 0x1e};
 static unsigned char kosmos_special_tbl[4][4] = {
-    { 0x29, 0x37, 0x00, 0x00 },
-    { 0x42, 0x38, 0x00, 0x00 },
-    { 0x46, 0x39, 0x3a, 0x00 },
-    { 0x4a, 0x3b, 0x00, 0x00 }
-};
-static signed char compulsion_down_load_tbl[UMN_COMPULSION_MAIL_COUNT] = {
-    0x09, 0x11, 0x26, 0x27, 0x2d, 0x2e, 0x35,
-    0x36, 0x37, 0x39, 0x3a, 0x44, 0x4d
-};
+    {0x29, 0x37, 0x00, 0x00}, {0x42, 0x38, 0x00, 0x00}, {0x46, 0x39, 0x3a, 0x00}, {0x4a, 0x3b, 0x00, 0x00}};
+static signed char compulsion_down_load_tbl[UMN_COMPULSION_MAIL_COUNT] = {0x09, 0x11, 0x26, 0x27, 0x2d, 0x2e, 0x35,
+                                                                          0x36, 0x37, 0x39, 0x3a, 0x44, 0x4d};
 int UmnEventTextMakeWork = 0;
 UmnEventTextRecordBuf *uet_text_buf = 0;
 int uet_flag = 0;
@@ -154,8 +141,7 @@ char *umn_text = 0;
  * match *cursor advances past the name and its terminator and the symbol's
  * value is returned, otherwise 0.
  */
-int UmnEventTextSymbolCheck(unsigned char **cursor)
-{
+int UmnEventTextSymbolCheck(unsigned char **cursor) {
     int i;
     int n;
 
@@ -183,8 +169,7 @@ int UmnEventTextSymbolCheck(unsigned char **cursor)
 }
 
 /* Matches a speaker name at *cursor; on a match advances *cursor past it and returns its value, otherwise 0. */
-int UmnEventTextCharCheck(unsigned char **cursor)
-{
+int UmnEventTextCharCheck(unsigned char **cursor) {
     UmnEventTextCharTable table;
     unsigned char *input;
     unsigned char *text;
@@ -210,9 +195,9 @@ int UmnEventTextCharCheck(unsigned char **cursor)
     return 0;
 }
 
-/* Reads digits at *cursor in base 8 or 10 (UMN_EVENT_NUMBER_OCTAL or _DECIMAL), advances *cursor and returns the value. */
-int UmnEventTextNumberGet(unsigned char **cursor, int base)
-{
+/* Reads digits at *cursor in base 8 or 10 (UMN_EVENT_NUMBER_OCTAL or _DECIMAL), advances *cursor and returns the value.
+ */
+int UmnEventTextNumberGet(unsigned char **cursor, int base) {
     unsigned char c;
     unsigned char value;
     int radix;
@@ -241,8 +226,7 @@ int UmnEventTextNumberGet(unsigned char **cursor, int base)
 }
 
 /* Advances *str past every consecutive newline. */
-void UmnEventTextGyouJump(unsigned char **str)
-{
+void UmnEventTextGyouJump(unsigned char **str) {
     unsigned char *cursor = *str;
     unsigned char *next;
 
@@ -260,8 +244,7 @@ void UmnEventTextGyouJump(unsigned char **str)
  * A '\\' escape stores its numeric value; EMESSAGE_CODE_WAITKEY also skips the newline
  * run that follows. Terminates *dest and leaves *cursor 6 bytes past the '<'.
  */
-void UmnEventTextMessageMake(unsigned char **cursor, unsigned char **dest)
-{
+void UmnEventTextMessageMake(unsigned char **cursor, unsigned char **dest) {
     unsigned char *out;
     unsigned char *p;
     unsigned char c;
@@ -301,8 +284,7 @@ void UmnEventTextMessageMake(unsigned char **cursor, unsigned char **dest)
  * Loads event NN's script into the work arena, counts its speech blocks and
  * fills the record table at uet_text_buf from the event text.
  */
-int UmnEventTextMake(int event_no)
-{
+int UmnEventTextMake(int event_no) {
     char name[] = "data\\umn\\event00.txt";
     int size;
     unsigned char *aligned;
@@ -321,14 +303,14 @@ int UmnEventTextMake(int event_no)
     /* Picks the file for event_no and loads it into the aligned work area. */
     name[14] = '0' + event_no / 10;
     name[15] = '0' + event_no % 10;
-    aligned = (unsigned char *) ((UmnEventTextMakeWork + 0xF) & ~0xF);
+    aligned = (unsigned char *)((UmnEventTextMakeWork + 0xF) & ~0xF);
     size = xglCdGetFileSize(name);
     if (size < 0) {
         return -1;
     }
     xglCdReadFile(name, aligned, 0, 1);
     cursor = aligned;
-    write = (unsigned char *) uet_text_buf;
+    write = (unsigned char *)uet_text_buf;
     buf = uet_text_buf;
     uet_file_end = aligned + size;
 
@@ -338,23 +320,19 @@ int UmnEventTextMake(int event_no)
     if (scan < uet_file_end) {
         do {
             switch (UmnEventTextSymbolCheck(&scan)) {
-            case UMN_EVENT_TAG_MEMO:
-                do {
-                    scan++;
+            case UMN_EVENT_TAG_MEMO: do { scan++;
                 } while (UmnEventTextSymbolCheck(&scan) != UMN_EVENT_TAG_MEMO_END);
                 break;
-            case UMN_EVENT_TAG_SPEECH:
-                count++;
-                break;
+            case UMN_EVENT_TAG_SPEECH: count++; break;
             }
             scan++;
         } while (scan < uet_file_end);
     }
 
-    head = (UmnEventTextRecordBuf *) write;
+    head = (UmnEventTextRecordBuf *)write;
     head->count = count;
     head->cur = 0;
-    records = (unsigned char *) head + UMN_EVENT_TEXT_HEADER_SIZE;
+    records = (unsigned char *)head + UMN_EVENT_TEXT_HEADER_SIZE;
     write = records + count * UMN_EVENT_TEXT_RECORD_SIZE;
 
     /* Second pass: fills one record per speech block as the tags are read. */
@@ -364,13 +342,10 @@ int UmnEventTextMake(int event_no)
         record = &buf->records[index];
         tag = UmnEventTextSymbolCheck(&cursor);
         switch (tag) {
-        case UMN_EVENT_TAG_MEMO:
-            do {
-                cursor++;
+        case UMN_EVENT_TAG_MEMO: do { cursor++;
             } while (UmnEventTextSymbolCheck(&cursor) != UMN_EVENT_TAG_MEMO_END);
             break;
-        case 0:
-            return -1;
+        case 0: return -1;
         case UMN_EVENT_TAG_SPEECH:
             UmnEventTextNumberGet(&cursor, UMN_EVENT_NUMBER_DECIMAL);
             record->count = 0;
@@ -380,29 +355,22 @@ int UmnEventTextMake(int event_no)
             } while (0);
             record->value = 0;
             break;
-        case UMN_EVENT_TAG_CHAR:
-            record->value = UmnEventTextCharCheck(&cursor);
-            break;
-        case UMN_EVENT_TAG_MOT:
-            record->number = UmnEventTextNumberGet(&cursor, UMN_EVENT_NUMBER_DECIMAL);
-            break;
+        case UMN_EVENT_TAG_CHAR: record->value = UmnEventTextCharCheck(&cursor); break;
+        case UMN_EVENT_TAG_MOT: record->number = UmnEventTextNumberGet(&cursor, UMN_EVENT_NUMBER_DECIMAL); break;
         case UMN_EVENT_TAG_MSG:
             text = write;
-            record->text = (char *) text;
+            record->text = (char *)text;
             UmnEventTextGyouJump(&cursor);
             UmnEventTextMessageMake(&cursor, &write);
             if (*text != 0) {
                 do {
-                    text = (unsigned char *) eMessageNextWaitKeySearch((char *) text);
+                    text = (unsigned char *)eMessageNextWaitKeySearch((char *)text);
                     record->count++;
                 } while (*text != 0);
             }
             break;
-        case UMN_EVENT_TAG_SPEECH_END:
-            index++;
-            break;
-        default:
-            break;
+        case UMN_EVENT_TAG_SPEECH_END: index++; break;
+        default: break;
         }
         UmnEventTextGyouJump(&cursor);
     }
@@ -415,8 +383,7 @@ int UmnEventTextMake(int event_no)
  * advances the cursor by delta and returns the record at the new position,
  * or NULL once it runs past count.
  */
-UmnEventTextRecord *UmnEventTextNextGet(int delta)
-{
+UmnEventTextRecord *UmnEventTextNextGet(int delta) {
     UmnEventTextRecordBuf *buf = uet_text_buf;
     UmnEventTextRecord *result;
     int wide_cur;
@@ -437,8 +404,7 @@ UmnEventTextRecord *UmnEventTextNextGet(int delta)
  * Returns the 1-based event_tbl index of mail_id, or 0 when mail_id is not listed
  * or its data byte has bit 2 set (already handled).
  */
-int UmnMailEventCheck(int mail_id)
-{
+int UmnMailEventCheck(int mail_id) {
     unsigned char *data;
     int i;
 
@@ -458,8 +424,7 @@ int UmnMailEventCheck(int mail_id)
  * Reading trigger_mail_id unlocks follow_mail_id: its data byte's bit 0 is
  * set once and the mail is registered into the mailbox.
  */
-int UmnEventEndMailCheck(int mail_id)
-{
+int UmnEventEndMailCheck(int mail_id) {
     unsigned char *data;
 
     if (event_end_mail.trigger_mail_id == mail_id) {
@@ -479,8 +444,7 @@ int UmnEventEndMailCheck(int mail_id)
  * work is the arena address UmnFirstLoad passes (UmnWorkEnd): the tree is
  * read into the next 0x800-aligned block and the address after it returned.
  */
-int UmnHistoryTreeLoad(int work)
-{
+int UmnHistoryTreeLoad(int work) {
     int aligned = (work + UMN_HISTORY_TREE_SIZE - 1) & ~(UMN_HISTORY_TREE_SIZE - 1);
     int next = aligned + UMN_HISTORY_TREE_SIZE;
 
@@ -490,8 +454,7 @@ int UmnHistoryTreeLoad(int work)
 }
 
 /* Returns the history node for history_id, or NULL when it is out of range. */
-UmnHistoryNode *UmnHistoryTreeGet(unsigned int history_id)
-{
+UmnHistoryNode *UmnHistoryTreeGet(unsigned int history_id) {
     UmnHistoryNode *tree = UmnHistoryTreeBuf;
     UmnHistoryNode *entry = 0;
 
@@ -505,8 +468,7 @@ UmnHistoryNode *UmnHistoryTreeGet(unsigned int history_id)
  * The first kosmos_special_tbl record whose id matches copies its reward-code
  * characters, stopping at a 0 character, into UmnKosmosSpecialBox.
  */
-void UmnKosmosSpecialGetCheck(int id)
-{
+void UmnKosmosSpecialGetCheck(int id) {
     int i;
     int copied;
     int column;
@@ -531,14 +493,12 @@ void UmnKosmosSpecialGetCheck(int id)
     }
 }
 
-unsigned char *UmnMailAttachGet(int box_id)
-{
+unsigned char *UmnMailAttachGet(int box_id) {
     return umn_attach_tbl + box_id * UMN_ATTACH_RECORD_SIZE;
 }
 
 /* Applies the attachment of mail box_id: unlocks a plugin, or adds items, weapons or money. */
-void UmnMailAttachSet(int box_id)
-{
+void UmnMailAttachSet(int box_id) {
     UmnMailSaveData *state = &umnMailSaveData;
     unsigned char *attachment;
     int index;
@@ -552,9 +512,7 @@ void UmnMailAttachSet(int box_id)
 
     attachment = UmnMailAttachGet(box_id - 1);
     switch (attachment[0]) {
-    case UMN_ATTACH_PLUGIN:
-        state->plugin_unlock_flags |= 1 << attachment[1];
-        break;
+    case UMN_ATTACH_PLUGIN: state->plugin_unlock_flags |= 1 << attachment[1]; break;
     case UMN_ATTACH_ITEM:
         if (attachment[2] != 0) {
             index = 0;
@@ -592,8 +550,7 @@ void UmnMailAttachSet(int box_id)
 }
 
 /* One 0x90-byte mail header record per mail_id. */
-UmnMailHeader *UmnMailHeaderGet(int mail_id)
-{
+UmnMailHeader *UmnMailHeaderGet(int mail_id) {
     return &UmnMailHeaderBuf[mail_id];
 }
 
@@ -601,8 +558,7 @@ UmnMailHeader *UmnMailHeaderGet(int mail_id)
  * Builds the mail header table in the work area from the mail list file and
  * returns the address after it.
  */
-int UmnMailHeaderCreate(int work)
-{
+int UmnMailHeaderCreate(int work) {
     int aligned = (work + 0xF) & ~0xF;
     unsigned char *list = (unsigned char *)(aligned + UMN_MAIL_HEADER_TABLE_SIZE);
     unsigned char *record = list;
@@ -673,8 +629,7 @@ int UmnMailHeaderCreate(int work)
 
 /* One 0x80-byte plugin text record for the first six ids, falling back to
  * the text base for anything else. */
-char *UmnPluginTextGet(unsigned int plugin_id)
-{
+char *UmnPluginTextGet(unsigned int plugin_id) {
     char *text = umn_text;
     char *entry = text;
 
@@ -689,8 +644,7 @@ char *UmnPluginTextGet(unsigned int plugin_id)
  * Loads the umntxt file into the work area at work: from the CD when mode is 0,
  * otherwise through MenuLoadFile. Returns the address after it.
  */
-int UmnTextLoad(int work, int mode)
-{
+int UmnTextLoad(int work, int mode) {
     static char f_name[] = "data\\endou\\umn\\umntxt.bin";
     int aligned = (work + 0xF) & ~0xF;
     int next = aligned + UMN_TEXT_BLOCK_SIZE;
@@ -708,8 +662,7 @@ int UmnTextLoad(int work, int mode)
  * compulsion_down_load_tbl lists mail_id values with a forced-download
  * attachment; bit 7 of the mail data's second byte marks it downloaded.
  */
-int UmnMailCompulsionDownLoadCheck(int mail_id)
-{
+int UmnMailCompulsionDownLoadCheck(int mail_id) {
     unsigned char *data;
     int i;
 
@@ -726,8 +679,7 @@ int UmnMailCompulsionDownLoadCheck(int mail_id)
 }
 
 /* Points the event text buffer at the work area at work and returns the address after it. */
-int UmnEventTextInit(int work)
-{
+int UmnEventTextInit(int work) {
     int aligned = (work + 0xF) & ~0xF;
 
     uet_text_buf = (UmnEventTextRecordBuf *)aligned;
@@ -759,25 +711,17 @@ const char eventTagMemo[8] = "memo";
 
 const char eventTagMemoEnd[8] = "/memo";
 
-const UmnEventTextSymbolTable eventTextTagTable = {
-    {
-        { (unsigned char *)eventTagSpeech, 6, 1 },
-        { (unsigned char *)eventTagChar, 4, 2 },
-        { (unsigned char *)eventTagMsg, 3, 3 },
-        { (unsigned char *)eventTagMot, 3, 4 },
-        { (unsigned char *)eventTagSpeechEnd, 7, 5 },
-        { (unsigned char *)eventTagMemo, 4, 6 },
-        { (unsigned char *)eventTagMemoEnd, 5, 7 }
-    }
-};
+const UmnEventTextSymbolTable eventTextTagTable = {{{(unsigned char *)eventTagSpeech, 6, 1},
+                                                    {(unsigned char *)eventTagChar, 4, 2},
+                                                    {(unsigned char *)eventTagMsg, 3, 3},
+                                                    {(unsigned char *)eventTagMot, 3, 4},
+                                                    {(unsigned char *)eventTagSpeechEnd, 7, 5},
+                                                    {(unsigned char *)eventTagMemo, 4, 6},
+                                                    {(unsigned char *)eventTagMemoEnd, 5, 7}}};
 
 const char eventSpeakerUkun[8] = "UKUN";
 
 const char eventSpeakerShion[8] = "SHION";
 
 const UmnEventTextCharTable eventTextSpeakerTable = {
-    {
-        { (unsigned char *)eventSpeakerUkun, 4, 1 },
-        { (unsigned char *)eventSpeakerShion, 5, 2 }
-    }
-};
+    {{(unsigned char *)eventSpeakerUkun, 4, 1}, {(unsigned char *)eventSpeakerShion, 5, 2}}};

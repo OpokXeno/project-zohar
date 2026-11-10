@@ -16,10 +16,8 @@ void RgGeomPointAddForce(RgGeomPoint *point, RgVector force);
 void RgGeomPointSetWeight(RgGeomPoint *point, float weight);
 void RgGeomPointSetMoveResist(RgGeomPoint *point, float moveResist);
 void RgGeomPointSetMaxXYSpd(RgGeomPoint *point, float maxXYSpd);
-void __RgGeomPointGetPos(RgGeomPoint *point, RgVector destination,
-                         const char *source_file, int source_line);
-void __RgGeomPointGetOldPos(RgGeomPoint *point, RgVector destination,
-                            const char *source_file, int source_line);
+void __RgGeomPointGetPos(RgGeomPoint *point, RgVector destination, const char *source_file, int source_line);
+void __RgGeomPointGetOldPos(RgGeomPoint *point, RgVector destination, const char *source_file, int source_line);
 void RgGeomPointGetVel(RgGeomPoint *point, RgVector velocity);
 float RgGeomPointGetSpeed(RgGeomPoint *point);
 float RgGeomPointGetWeight(RgGeomPoint *point);

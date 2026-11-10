@@ -93,8 +93,7 @@ extern const UmnIf2Coordinates backdropQuadYTable;
  * Task callback for the background cube: runs the INIT/RUN/END state machine,
  * then builds the cube's matrix and submits its lights and model.
  */
-void tskUmnBgCubeMain(XglTaskPrefix *task_opaque)
-{
+void tskUmnBgCubeMain(XglTaskPrefix *task_opaque) {
     UmnBgCubeMainTask *task = (UmnBgCubeMainTask *)task_opaque;
     UmnBgCubeVec *position = &task->data->position;
     UmnBgCubeVec *rotation = &task->data->rotation;
@@ -118,7 +117,7 @@ void tskUmnBgCubeMain(XglTaskPrefix *task_opaque)
         task->enabled = 1;
         memset(&zero, 0, 16);
         zero.v.w = 1.0f;
-        scale_init = (UmnBgCubeVec){ { 1.0f, 1.0f, 1.0f, 1.0f } };
+        scale_init = (UmnBgCubeVec){{1.0f, 1.0f, 1.0f, 1.0f}};
         *position = zero;
         *rotation = zero;
         *spare = zero;
@@ -136,9 +135,7 @@ void tskUmnBgCubeMain(XglTaskPrefix *task_opaque)
         for (i = 0; i < 3; i++)
             rotation->f[i] += 0.001f;
         break;
-    case UMN_BG_CUBE_END:
-        xglTaskWaitRemove(task_opaque);
-        return;
+    case UMN_BG_CUBE_END: xglTaskWaitRemove(task_opaque); return;
     }
     if (task->enabled == 0)
         return;
@@ -172,16 +169,14 @@ void tskUmnBgCubeMain(XglTaskPrefix *task_opaque)
  * the next 16-byte boundary of memory, and sets up studio camera 0.
  * Returns the first byte after that data.
  */
-void *UmnBgCubeInit(void *memory)
-{
+void *UmnBgCubeInit(void *memory) {
     unsigned int address = ((unsigned int)memory + 15) & ~15u;
     XglTaskScheduler *scheduler = task_xmx;
     UmnBgCubeMainTask *task;
     StudioCamera *camera;
 
-    task = (UmnBgCubeMainTask *)xglTaskEntryNext(
-        scheduler, (int (*)(XglTaskPrefix *))tskUmnBgCubeMain,
-        scheduler != 0 ? scheduler->active_tail : 0);
+    task = (UmnBgCubeMainTask *)xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))tskUmnBgCubeMain,
+                                                 scheduler != 0 ? scheduler->active_tail : 0);
     task->data = (UmnBgCubeData *)address;
     address += sizeof(UmnBgCubeData);
     task->state = UMN_BG_CUBE_INIT;
@@ -204,8 +199,7 @@ void *UmnBgCubeInit(void *memory)
 }
 
 /* Font draw callback: sends the GS setup and a six-vertex strip colored from the parameters. */
-static void DrawUmnInterface2(FontDrawCursor *cursor, void *argument)
-{
+static void DrawUmnInterface2(FontDrawCursor *cursor, void *argument) {
     UmnIf2Parameters *parameters = argument;
     UmnIf2SetupPacket *setup = &cursor->work.umn_setup;
     UmnIf2GeometryPacket *geometry = &cursor->work.umn_geometry;
@@ -308,20 +302,14 @@ void *UmnInterface2Init(void *memory) {
     return result;
 }
 
+const UmnBgCubeLights bgCubeLightTable = {{{{1.0f, 1.0f, 1.0f, 1.0f}},
+                                           {{0.8f, 0.8f, 0.8f, 1.0f}},
+                                           {{0.8f, 0.8f, 0.8f, 1.0f}},
+                                           {{0.8f, 0.8f, 0.8f, 1.0f}},
+                                           {{1.0f, 1.0f, 0.5f, 1.0f}},
+                                           {{-1.0f, 1.0f, 0.0f, 1.0f}},
+                                           {{0.0f, 1.0f, -1.0f, 1.0f}}}};
 
+const UmnIf2Coordinates backdropQuadXTable = {.values = {256, 0, 512, 512, 0, 0}};
 
-const UmnBgCubeLights bgCubeLightTable = {
-    {
-        { { 1.0f, 1.0f, 1.0f, 1.0f } },
-        { { 0.8f, 0.8f, 0.8f, 1.0f } },
-        { { 0.8f, 0.8f, 0.8f, 1.0f } },
-        { { 0.8f, 0.8f, 0.8f, 1.0f } },
-        { { 1.0f, 1.0f, 0.5f, 1.0f } },
-        { { -1.0f, 1.0f, 0.0f, 1.0f } },
-        { { 0.0f, 1.0f, -1.0f, 1.0f } }
-    }
-};
-
-const UmnIf2Coordinates backdropQuadXTable = { .values = { 256, 0, 512, 512, 0, 0 } };
-
-const UmnIf2Coordinates backdropQuadYTable = { .values = { 224, 0, 0, 448, 448, 0 } };
+const UmnIf2Coordinates backdropQuadYTable = {.values = {224, 0, 0, 448, 448, 0}};

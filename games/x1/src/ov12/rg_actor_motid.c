@@ -6,7 +6,6 @@
 #include "ov12/rg_actor_motid.h"
 #include "ov12/rg_error.h"
 
-
 /*
  * Returns the motion id for a motion table name (see rg_actor_motid.h).
  * Unknown names are reported with RgError and return RG_MOT_NONE.

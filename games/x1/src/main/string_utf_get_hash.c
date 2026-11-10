@@ -5,8 +5,7 @@
 static int constStringCount = 0;
 
 /* Returns the Java-style hash of the `length` bytes at `bytes`. */
-int StringUtf_getHash(const char *bytes, int length)
-{
+int StringUtf_getHash(const char *bytes, int length) {
     const unsigned char *current = (const unsigned char *)bytes;
     const unsigned char *end = current + length;
     int hash = 0;
@@ -26,14 +25,12 @@ int StringUtf_getHash(const char *bytes, int length)
 }
 
 /* Allocates a string object with room for `length` bytes, a header and a terminator. */
-void *StringUtf_create(int length)
-{
+void *StringUtf_create(int length) {
     return xmalloc(length + VM_CONST_STRING_HEADER_SIZE + 1, VM_HEAP_STRING);
 }
 
 /* Returns the table entry equal to the `length` bytes at `bytes`, or 0 when there is none. */
-ConstString *findConstString(const char *bytes, int length)
-{
+ConstString *findConstString(const char *bytes, int length) {
     int bucket_index = StringUtf_getHash(bytes, length) & VM_HASH_MASK;
     ConstString *entry = constStringTable[bucket_index];
 
@@ -49,8 +46,7 @@ ConstString *findConstString(const char *bytes, int length)
 }
 
 /* Drops the leading entries of each bucket whose addresses are at or above `heap_boundary`. */
-void reloadConstString(void *heap_boundary)
-{
+void reloadConstString(void *heap_boundary) {
     ConstString **bucket = constStringTable;
     int remaining = VM_HASH_LAST_BUCKET;
 
@@ -62,9 +58,8 @@ void reloadConstString(void *heap_boundary)
 
             if ((unsigned int)current >= (unsigned int)heap_boundary) {
                 do {
-                current = current->next;
-                } while (current != 0 &&
-                         (unsigned int)current >= (unsigned int)heap_boundary);
+                    current = current->next;
+                } while (current != 0 && (unsigned int)current >= (unsigned int)heap_boundary);
             }
             *bucket = current;
         }
@@ -79,8 +74,7 @@ void reloadConstString(void *heap_boundary)
  * table is created on first use.  The bytes are not copied; a negative length
  * means NUL-terminated.  Returns 0 for length 0.
  */
-SceneString *loadConstString(const char *bytes, int length)
-{
+SceneString *loadConstString(const char *bytes, int length) {
     int hash;
     int count;
     ConstString *entry;
@@ -106,8 +100,7 @@ SceneString *loadConstString(const char *bytes, int length)
     hash = StringUtf_getHash(bytes, length) & VM_HASH_MASK;
     entry = constStringTable[hash];
     while (entry != 0) {
-        if (entry->length == length &&
-            memcmp(entry->bytes, bytes, length) == 0)
+        if (entry->length == length && memcmp(entry->bytes, bytes, length) == 0)
             break;
         entry = entry->next;
     }
@@ -129,8 +122,7 @@ SceneString *loadConstString(const char *bytes, int length)
 }
 
 /* Like loadConstString, but a new entry gets its own copy of the bytes. */
-SceneString *loadConstString2(const char *bytes, int length)
-{
+SceneString *loadConstString2(const char *bytes, int length) {
     unsigned int bucket_index;
     ConstString *entry;
 
@@ -155,8 +147,7 @@ SceneString *loadConstString2(const char *bytes, int length)
     bucket_index = StringUtf_getHash(bytes, length) & VM_HASH_MASK;
     entry = constStringTable[bucket_index];
     while (entry != 0) {
-        if (entry->length == length &&
-            memcmp(entry->bytes, bytes, length) == 0)
+        if (entry->length == length && memcmp(entry->bytes, bytes, length) == 0)
             break;
         entry = entry->next;
     }

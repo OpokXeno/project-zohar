@@ -4,8 +4,7 @@
 /* Moves the translation of the current transform by the vector at xyz, taken in the
  * transform's own axes. Returns xyz advanced past the three floats.
  */
-float *MotTransXYZ(float *xyz)
-{
+float *MotTransXYZ(float *xyz) {
     Matrix4 matrix;
     float x;
     float y;
@@ -28,18 +27,10 @@ float *MotTransXYZ(float *xyz)
     return xyz;
 }
 
-void GetMdlFileName(void)
-{
-}
+void GetMdlFileName(void) {}
 
-void MotInit(void)
-{
-}
+void MotInit(void) {}
 
-void MotCalc(void)
-{
-}
+void MotCalc(void) {}
 
-void MotSetEx(void)
-{
-}
+void MotSetEx(void) {}

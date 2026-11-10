@@ -20,21 +20,18 @@
 #define MIF2_RUBY_BYTE 0x18u
 
 /* Message byte classes (EUC-JP text with /[...] tags). */
-#define MSG_TAG_BYTE_MIN 0x80   /* first byte of a tag code inside /[ ] */
-#define MSG_LEAD_BYTE_MIN 0x8e  /* first lead byte of a two-byte character */
-#define MSG_KANJI_BYTE_MIN 0xa0 /* below this a byte is converted from ASCII */
+#define MSG_TAG_BYTE_MIN 0x80     /* first byte of a tag code inside /[ ] */
+#define MSG_LEAD_BYTE_MIN 0x8e    /* first lead byte of a two-byte character */
+#define MSG_KANJI_BYTE_MIN 0xa0   /* below this a byte is converted from ASCII */
 #define MSG_GAIJI_LEAD_BYTE (-83) /* 0xad: custom glyph lead byte */
 #define MSG_GAIJI_BASE 160
-#define MSG_GLYPH_WIDTH_WIDE 20   /* advance of a two-byte glyph */
-#define MSG_GLYPH_WIDTH_NARROW 8  /* advance of an ASCII glyph */
-#define MSG_TEXT_MAX 0x400        /* converted message buffer */
+#define MSG_GLYPH_WIDTH_WIDE 20  /* advance of a two-byte glyph */
+#define MSG_GLYPH_WIDTH_NARROW 8 /* advance of an ASCII glyph */
+#define MSG_TEXT_MAX 0x400       /* converted message buffer */
 #define MIF2_ARGUMENT_MAX 8
 
 /* Mif2Argument.type */
-enum Mif2ArgumentType {
-    MIF2_ARG_NUMBER = 0,
-    MIF2_ARG_TEXT = 1
-};
+enum Mif2ArgumentType { MIF2_ARG_NUMBER = 0, MIF2_ARG_TEXT = 1 };
 
 /* rubyFont command: phase in the top nibble. */
 #define RUBY_PHASE_MASK 0xf0000000
@@ -156,11 +153,13 @@ const char tokenDelimiters[8] = ",();";
 
 char digits[16] = "0123456789abcdef";
 
-char radixTenTenths[100] = "0000000000111111111122222222223333333333444444444455555555556666666666777777777788888888889999999999";
+char radixTenTenths[100] =
+    "0000000000111111111122222222223333333333444444444455555555556666666666777777777788888888889999999999";
 
-char radixTenUnits[100] = "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789";
+char radixTenUnits[100] =
+    "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789";
 
-char msgWidthProbeControl[8] = { 25, 3, 0, 0, 0, 0, 0, 0 };
+char msgWidthProbeControl[8] = {25, 3, 0, 0, 0, 0, 0, 0};
 
 static int cnvCW;
 
@@ -180,8 +179,7 @@ static int rubyX2;
 
 static int rubyY;
 
-void MSG_init(void)
-{
+void MSG_init(void) {
     ctrlCodeFlags = 0;
 }
 
@@ -189,8 +187,7 @@ void MSG_init(void)
  * Converts text into the window's message queue. Render mode 4 prefixes the
  * converted text with the font begin escape.
  */
-void MSG_print2(void *window, const char *text, int length)
-{
+void MSG_print2(void *window, const char *text, int length) {
     struct MsgPrintContext *context = window;
     unsigned char message[MSG_TEXT_MAX];
 
@@ -204,13 +201,10 @@ void MSG_print2(void *window, const char *text, int length)
     MSG_queuePush(&context->queue, message, MSG_TEXT_MAX, -1);
 }
 
-void MSG_send(void)
-{
-}
+void MSG_send(void) {}
 
 /* Returns the length of a NUL-terminated message, skipping tag operands. */
-int MSG_getSize(const unsigned char *message)
-{
+int MSG_getSize(const unsigned char *message) {
     int code;
     const unsigned char *cursor = message;
 
@@ -231,9 +225,7 @@ int MSG_getSize(const unsigned char *message)
                     case 0x05:
                     case 0x0d:
                     case MIF2_RUBY_BYTE:
-                    case MIF2_FONT_ESCAPE_BYTE:
-                        bracketCursor++;
-                        break;
+                    case MIF2_FONT_ESCAPE_BYTE: bracketCursor++; break;
                     case 0x07:
                     case 0x09:
                     case 0x0a:
@@ -244,8 +236,7 @@ int MSG_getSize(const unsigned char *message)
                     case 0x13:
                     case 0x14:
                     case 0x15:
-                    case 0x16:
-                        break;
+                    case 0x16: break;
                     case 0x08:
                         bracketCode = *bracketCursor++;
                         if (bracketCode & 1) {
@@ -260,17 +251,10 @@ int MSG_getSize(const unsigned char *message)
                         /* The optional color has the same three-byte extent. */
                     case 0x06:
                     case MIF2_COLOR_BYTE:
-                    case 0x0f:
-                        bracketCursor += 3;
-                        break;
-                    case 0x0e:
-                        bracketCursor += 5;
-                        break;
-                    case MIF2_CALLBACK_BYTE:
-                        bracketCursor += 7;
-                        break;
-                    default:
-                        break;
+                    case 0x0f: bracketCursor += 3; break;
+                    case 0x0e: bracketCursor += 5; break;
+                    case MIF2_CALLBACK_BYTE: bracketCursor += 7; break;
+                    default: break;
                     }
                 } else if (bracketCode > 0x8d) {
                     bracketCursor++;
@@ -297,9 +281,7 @@ int MSG_getSize(const unsigned char *message)
             case 0x05:
             case 0x0d:
             case MIF2_RUBY_BYTE:
-            case MIF2_FONT_ESCAPE_BYTE:
-                cursor++;
-                break;
+            case MIF2_FONT_ESCAPE_BYTE: cursor++; break;
             case 0x07:
             case 0x09:
             case 0x0b:
@@ -309,8 +291,7 @@ int MSG_getSize(const unsigned char *message)
             case 0x13:
             case 0x14:
             case 0x15:
-            case 0x16:
-                break;
+            case 0x16: break;
             case 0x08:
                 code = *cursor++;
                 if (code & 1) {
@@ -325,17 +306,10 @@ int MSG_getSize(const unsigned char *message)
                 /* The optional color has the same three-byte extent. */
             case 0x06:
             case MIF2_COLOR_BYTE:
-            case 0x0f:
-                cursor += 3;
-                break;
-            case 0x0e:
-                cursor += 5;
-                break;
-            case MIF2_CALLBACK_BYTE:
-                cursor += 7;
-                break;
-            default:
-                break;
+            case 0x0f: cursor += 3; break;
+            case 0x0e: cursor += 5; break;
+            case MIF2_CALLBACK_BYTE: cursor += 7; break;
+            default: break;
             }
         } else if (code >= MSG_LEAD_BYTE_MIN) {
             cursor++;
@@ -348,8 +322,7 @@ int MSG_getSize(const unsigned char *message)
  * Converts each 16-byte row of data into printable characters ('.' for bytes
  * below 0x20). The printable row is built in a local buffer; nothing is written out.
  */
-void MSG_dump(const unsigned char *data, int size)
-{
+void MSG_dump(const unsigned char *data, int size) {
     char line[16];
     int ch;
     int row;
@@ -372,8 +345,7 @@ void MSG_dump(const unsigned char *data, int size)
  * Sets or clears the control-code flag from flags, then clears the queue
  * fields selected by the low byte of flags.
  */
-void MSG_queueReset(MsgQueue *queue, unsigned int flags)
-{
+void MSG_queueReset(MsgQueue *queue, unsigned int flags) {
     if (flags & MSG_QUEUE_RESET_CONTROL_CODE_FLAG) {
         ctrlCodeFlags |= MSG_CONTROL_CODE_FLAG_ENABLED;
     } else {
@@ -395,8 +367,7 @@ void MSG_queueReset(MsgQueue *queue, unsigned int flags)
  * Measures the queued text: the widest line in pixels, the most characters
  * on one line and the number of lines, stored in info.
  */
-void MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *cursor)
-{
+void MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *cursor) {
     int width = 0;
     int max_width = 0;
     int max_count = 0;
@@ -416,17 +387,14 @@ void MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *cursor
                 switch (code) {
                 case ']':
                 case MIF2_CLEAR_BYTE:
-                case MIF2_CLOSE_BYTE:
-                    break;
+                case MIF2_CLOSE_BYTE: break;
                 case MIF2_LABEL_BYTE:
                     while (*cursor++ != 0) {
                     }
                     break;
                 case MIF2_WAITKEY_BYTE:
                 case MIF2_SIGNAL_BYTE:
-                case MIF2_WAIT_BYTE:
-                    cursor++;
-                    break;
+                case MIF2_WAIT_BYTE: cursor++; break;
                 }
                 cursor++;
                 break;
@@ -491,8 +459,7 @@ void MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *cursor
  * end of the queue. A line that reaches the queue width ends with a newline.
  * Returns the number of bytes written.
  */
-int MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit)
-{
+int MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit) {
     unsigned char *output;
     /* The control decoder advances bytes; the font decoder advances signed chars.
      * Convert the active pointer member explicitly at that API boundary. */
@@ -528,8 +495,7 @@ int MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit)
                 switch (code) {
                 case ']':
                 case MIF2_CLEAR_BYTE:
-                case MIF2_CLOSE_BYTE:
-                    break;
+                case MIF2_CLOSE_BYTE: break;
                 case MIF2_LABEL_BYTE:
                     queue->label.text = input.bytes;
                     while (0 != *input.bytes++)
@@ -537,9 +503,7 @@ int MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit)
                     break;
                 case MIF2_WAITKEY_BYTE:
                 case MIF2_SIGNAL_BYTE:
-                case MIF2_WAIT_BYTE:
-                    queue->label.value = *input.bytes++;
-                    break;
+                case MIF2_WAIT_BYTE: queue->label.value = *input.bytes++; break;
                 }
                 input.bytes++;
                 break;
@@ -629,8 +593,8 @@ int MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit)
  * Copies one line of message text from *source to *destination and returns
  * its width. *source is set to NULL at the end of the text.
  */
-int MSG_copyln(unsigned char **destination, unsigned char **source, int flags, unsigned char *output, unsigned char *input)
-{
+int MSG_copyln(unsigned char **destination, unsigned char **source, int flags, unsigned char *output,
+               unsigned char *input) {
     unsigned int width;
 
     output = *destination;
@@ -671,17 +635,14 @@ int MSG_copyln(unsigned char **destination, unsigned char **source, int flags, u
                     switch (code) {
                     case ']':
                     case MIF2_CLEAR_BYTE:
-                    case MIF2_CLOSE_BYTE:
-                        break;
+                    case MIF2_CLOSE_BYTE: break;
                     case MIF2_LABEL_BYTE:
                         while ((*output++ = *input++) != 0) {
                         }
                         break;
                     case MIF2_WAITKEY_BYTE:
                     case MIF2_SIGNAL_BYTE:
-                    case MIF2_WAIT_BYTE:
-                        *output++ = *input++;
-                        break;
+                    case MIF2_WAIT_BYTE: *output++ = *input++; break;
                     }
                     *output++ = *input++;
                 }
@@ -756,8 +717,7 @@ int MSG_copyln(unsigned char **destination, unsigned char **source, int flags, u
  * Appends length bytes of message text to the queue (the text length when
  * length is negative). Returns the new tail, or -1 when the text does not fit.
  */
-int MSG_queuePush(MsgQueue *queue, const unsigned char *text, int capacity, int length)
-{
+int MSG_queuePush(MsgQueue *queue, const unsigned char *text, int capacity, int length) {
     int newTail;
     int tail;
     unsigned char *currentOutput;
@@ -799,8 +759,7 @@ int MSG_queuePush(MsgQueue *queue, const unsigned char *text, int capacity, int 
                         switch (bracketCode) {
                         case ']':
                         case MIF2_CLEAR_BYTE:
-                        case MIF2_CLOSE_BYTE:
-                            break;
+                        case MIF2_CLOSE_BYTE: break;
                         case MIF2_LABEL_BYTE: {
                             int payloadCode;
 
@@ -815,11 +774,8 @@ int MSG_queuePush(MsgQueue *queue, const unsigned char *text, int capacity, int 
                         }
                         case MIF2_WAITKEY_BYTE:
                         case MIF2_SIGNAL_BYTE:
-                        case MIF2_WAIT_BYTE:
-                            *output++ = *input++;
-                            break;
-                        default:
-                            break;
+                        case MIF2_WAIT_BYTE: *output++ = *input++; break;
+                        default: break;
                         }
                         *output++ = *input++;
                     } else {
@@ -870,25 +826,17 @@ int MSG_queuePush(MsgQueue *queue, const unsigned char *text, int capacity, int 
     return newTail;
 }
 
-char *matchBracket(const unsigned char *cursor)
-{
+char *matchBracket(const unsigned char *cursor) {
     unsigned char open = *cursor++;
     unsigned char close;
     unsigned char ch;
     int depth = 1;
 
     switch (open) {
-    case '[':
-        close = ']';
-        break;
-    case '(':
-        close = ')';
-        break;
-    case '{':
-        close = '}';
-        break;
-    default:
-        return 0;
+    case '[': close = ']'; break;
+    case '(': close = ')'; break;
+    case '{': close = '}'; break;
+    default: return 0;
     }
     while ((ch = *cursor++) != 0) {
         if (ch == open) {
@@ -911,8 +859,7 @@ char *matchBracket(const unsigned char *cursor)
  * control bytes at `out` and return the end. This one emits nothing: it only
  * walks the argument count and hands `out` back unchanged.
  */
-char *MIF2_dummy(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_dummy(char *out, int argc, const Mif2Argument *args) {
     int i;
 
     for (i = 0; i < argc; i++) {
@@ -920,8 +867,7 @@ char *MIF2_dummy(char *out, int argc, const Mif2Argument *args)
     return out;
 }
 
-void MSG_setArgs(Mif2Argument *args, int argc, const char **strs)
-{
+void MSG_setArgs(Mif2Argument *args, int argc, const char **strs) {
     const unsigned char *str;
     unsigned char ch;
     unsigned char c1;
@@ -953,8 +899,7 @@ void MSG_setArgs(Mif2Argument *args, int argc, const char **strs)
  * position, BODY moves the position for the ruby reading, and END returns to
  * the saved end x and undoes the vertical offset.
  */
-static void rubyFont(RubyFontContext *context, unsigned int command)
-{
+static void rubyFont(RubyFontContext *context, unsigned int command) {
     unsigned int mode = command & RUBY_PHASE_MASK;
 
     context->flags |= 0x40;
@@ -976,8 +921,7 @@ static void rubyFont(RubyFontContext *context, unsigned int command)
         context->x = (short)rubyX2;
         context->y += RUBY_Y_OFFSET;
         break;
-    default:
-        return;
+    default: return;
     }
     return;
 }
@@ -986,8 +930,7 @@ static void rubyFont(RubyFontContext *context, unsigned int command)
  * Writes 'base/reading' text as a ruby control sequence: rubyFont callbacks
  * around the base text and the reading. Returns the end of the output.
  */
-char *MIF2_ruby(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_ruby(char *out, int argc, const Mif2Argument *args) {
     const char *text = args[0].value.text;
     int callback = (int)rubyFont;
     int ch;
@@ -1019,9 +962,8 @@ char *MIF2_ruby(char *out, int argc, const Mif2Argument *args)
             0x60, 0x21, 0x61, 0x0f, 0x22, 0x62, 0x23, 0x63, 0x24, 0x64, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2a,
             0x6a, 0xea, 0x2b, 0x6b, 0xeb, 0x2c, 0x6c, 0xec, 0x2d, 0x6d, 0xed, 0x2e, 0x6e, 0xee, 0x2f, 0x30,
             0x31, 0x32, 0x33, 0x0c, 0x34, 0x0d, 0x35, 0x0e, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x3b, 0x00, 0x3c,
-            0x00, 0x00, 0x06, 0x3d, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-        };
-        for (ruby_width = 0, cursor = text; (ch = (unsigned char)*cursor++) != 0; ) {
+            0x00, 0x00, 0x06, 0x3d, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
+        for (ruby_width = 0, cursor = text; (ch = (unsigned char)*cursor++) != 0;) {
             ruby_width++;
             if (ch >= 0xa0) {
                 ch = (unsigned char)*cursor++;
@@ -1064,8 +1006,7 @@ char *MIF2_ruby(char *out, int argc, const Mif2Argument *args)
     return out;
 }
 
-char *MIF2_font(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_font(char *out, int argc, const Mif2Argument *args) {
     const unsigned char *text = args[0].value.bytes;
     unsigned char ch;
 
@@ -1080,8 +1021,7 @@ char *MIF2_font(char *out, int argc, const Mif2Argument *args)
     return out;
 }
 
-char *MIF2_color(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_color(char *out, int argc, const Mif2Argument *args) {
     char *end;
     unsigned int rgb = args[0].value.number;
 
@@ -1094,8 +1034,7 @@ char *MIF2_color(char *out, int argc, const Mif2Argument *args)
     return end;
 }
 
-char *MIF2_label(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_label(char *out, int argc, const Mif2Argument *args) {
     const unsigned char *text = args[0].value.bytes;
     unsigned char ch;
 
@@ -1109,8 +1048,7 @@ char *MIF2_label(char *out, int argc, const Mif2Argument *args)
     return out;
 }
 
-char *MIF2_clear(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_clear(char *out, int argc, const Mif2Argument *args) {
     char *end;
 
     out[0] = '/';
@@ -1122,8 +1060,7 @@ char *MIF2_clear(char *out, int argc, const Mif2Argument *args)
     return end;
 }
 
-char *MIF2_close(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_close(char *out, int argc, const Mif2Argument *args) {
     char *end;
 
     out[0] = '/';
@@ -1135,8 +1072,7 @@ char *MIF2_close(char *out, int argc, const Mif2Argument *args)
     return end;
 }
 
-char *MIF2_waitkey(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_waitkey(char *out, int argc, const Mif2Argument *args) {
     char *end;
     int key = args[0].value.number;
 
@@ -1150,8 +1086,7 @@ char *MIF2_waitkey(char *out, int argc, const Mif2Argument *args)
     return end;
 }
 
-char *MIF2_wait(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_wait(char *out, int argc, const Mif2Argument *args) {
     char *end;
     int frames = args[0].value.number;
 
@@ -1165,8 +1100,7 @@ char *MIF2_wait(char *out, int argc, const Mif2Argument *args)
     return end;
 }
 
-char *MIF2_gaiji(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_gaiji(char *out, int argc, const Mif2Argument *args) {
     int glyph = args[0].value.number + MSG_GAIJI_BASE;
     char *end = &out[2];
 
@@ -1176,8 +1110,7 @@ char *MIF2_gaiji(char *out, int argc, const Mif2Argument *args)
     return end;
 }
 
-char *MIF2_code(char *out, int argc, const Mif2Argument *args)
-{
+char *MIF2_code(char *out, int argc, const Mif2Argument *args) {
     char *end = &out[1];
     unsigned char code = args[0].value.number;
 
@@ -1190,8 +1123,7 @@ char *MIF2_code(char *out, int argc, const Mif2Argument *args)
  * Looks up name in the mfunc[] control-code table and returns the matching
  * row, or NULL if the table is empty or no row's name matches.
  */
-static MsgFuncEntry *findMsgFunc(const char *name)
-{
+static MsgFuncEntry *findMsgFunc(const char *name) {
     MsgFuncEntry *entry = mfunc;
 
     if (entry->name != 0) {
@@ -1209,8 +1141,7 @@ static MsgFuncEntry *findMsgFunc(const char *name)
  * Converts message text into destination. Each /[ ] tag runs the handler of
  * its mfunc[] row; a tag with no matching row is copied as text. Returns cnvCH.
  */
-unsigned int MSG_convert(unsigned char *destination, int capacity, const char *text, int length)
-{
+unsigned int MSG_convert(unsigned char *destination, int capacity, const char *text, int length) {
     char bracket[256];
     const char *tokens[MIF2_ARGUMENT_MAX];
     Mif2Argument args[MIF2_ARGUMENT_MAX];
@@ -1298,8 +1229,7 @@ unsigned int MSG_convert(unsigned char *destination, int capacity, const char *t
     return cnvCH;
 }
 
-void MBUF_init(void)
-{
+void MBUF_init(void) {
     int slot;
 
     slot = MSG_BUFFER_COUNT - 1;
@@ -1310,8 +1240,7 @@ void MBUF_init(void)
 }
 
 /* Claims the first inactive message buffer with a plain workspace cursor. Returns 0 when none is free. */
-MsgBuffer *MBUF_create2(void)
-{
+MsgBuffer *MBUF_create2(void) {
     int slot = -1;
     int i;
     MsgBuffer *buffer;
@@ -1338,8 +1267,7 @@ MsgBuffer *MBUF_create2(void)
  * pointers at the start of its workspace, each entry_size bytes (rounded up
  * to a multiple of 4). Returns 0 when none is free.
  */
-MsgBuffer *MBUF_create(int entry_size, int entry_count)
-{
+MsgBuffer *MBUF_create(int entry_size, int entry_count) {
     int slot = -1;
     int i;
     MsgBuffer *buffer;
@@ -1370,13 +1298,11 @@ MsgBuffer *MBUF_create(int entry_size, int entry_count)
     return buffer;
 }
 
-void MBUF_dispose(int *mbuf)
-{
+void MBUF_dispose(int *mbuf) {
     mbuf[0] = 0;
 }
 
-static void _copyCTRLCode(unsigned char **destination, unsigned char **source)
-{
+static void _copyCTRLCode(unsigned char **destination, unsigned char **source) {
     unsigned char *input = *source;
     unsigned char *output = *destination;
     int code = *input++;
@@ -1397,9 +1323,7 @@ static void _copyCTRLCode(unsigned char **destination, unsigned char **source)
     case 4:
     case 5:
     case 13:
-    case MIF2_RUBY_BYTE:
-        *output++ = *input++;
-        break;
+    case MIF2_RUBY_BYTE: *output++ = *input++; break;
     case 8:
         code = *input++;
         if (code & 1) {
@@ -1445,8 +1369,7 @@ static void _copyCTRLCode(unsigned char **destination, unsigned char **source)
     *source = input;
 }
 
-static void _skipCTRLCode(unsigned char **source)
-{
+static void _skipCTRLCode(unsigned char **source) {
     unsigned char *cursor = *source;
     unsigned char code = *cursor++;
 
@@ -1465,18 +1388,10 @@ static void _skipCTRLCode(unsigned char **source)
         /* fall through */
     case 6:
     case MIF2_COLOR_BYTE:
-    case 15:
-        cursor += 3;
-        break;
-    case 14:
-        cursor += 5;
-        break;
-    case 18:
-        cursor += 2;
-        break;
-    case MIF2_CALLBACK_BYTE:
-        cursor += 9;
-        break;
+    case 15: cursor += 3; break;
+    case 14: cursor += 5; break;
+    case 18: cursor += 2; break;
+    case MIF2_CALLBACK_BYTE: cursor += 9; break;
     case MIF2_FONT_ESCAPE_BYTE:
         if (*cursor) {
             ctrlCodeFlags |= 1;
@@ -1490,9 +1405,7 @@ static void _skipCTRLCode(unsigned char **source)
     case 4:
     case 5:
     case 13:
-    case MIF2_RUBY_BYTE:
-        cursor++;
-        break;
+    case MIF2_RUBY_BYTE: cursor++; break;
     }
     *source = cursor;
 }

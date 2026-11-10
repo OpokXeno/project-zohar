@@ -57,9 +57,9 @@ void VibrationEngine(void) {
     if (GameLoopState.strong_duration != 0) {
         int remaining = GameLoopState.strong_duration - 1;
         int clamped = remaining < 0 ? 0 : remaining;
-        PadData.strong_output = GameLoopState.strong_end +
-            (GameLoopState.strong_start - GameLoopState.strong_end) *
-            GameLoopState.strong_duration / GameLoopState.strong_total_duration;
+        PadData.strong_output = GameLoopState.strong_end + (GameLoopState.strong_start - GameLoopState.strong_end) *
+                                                               GameLoopState.strong_duration /
+                                                               GameLoopState.strong_total_duration;
         GameLoopState.strong_duration = clamped;
     }
 }

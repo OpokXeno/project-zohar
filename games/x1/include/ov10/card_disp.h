@@ -69,9 +69,9 @@ enum CardHelpPage {
     CARD_HELP_PAGE_SAVING_DECKS = 56,
     CARD_HELP_PAGE_TWO_PLAYER_BATTLE = 57,
     CARD_HELP_PAGE_SELECTING_DECKS = 58,
-    CARD_HELP_PAGE_COUNT = 59  /* slti 0x3B at 0x00a20d68 */
+    CARD_HELP_PAGE_COUNT = 59 /* slti 0x3B at 0x00a20d68 */
 };
-#define CARD_HELP_PAGE_LAST (CARD_HELP_PAGE_COUNT - 1)  /* li 0x3A at 0x00a20da8 */
+#define CARD_HELP_PAGE_LAST (CARD_HELP_PAGE_COUNT - 1) /* li 0x3A at 0x00a20da8 */
 
 /* CardGameWork.helpState value that opens the help screen: CardHelpProc resets both lists and runs the INDEX screen
  * (case at 0x00a209bc); the START menu's Help item and the card game proper set it (sb 0x00a01fb4). */

@@ -105,14 +105,14 @@ typedef struct BattleWinCommand {
 } BattleWinCommand;
 
 struct WindowDX {
-    short x;                           /* +0x00 */
-    short y;                           /* +0x02 */
-    int style;                         /* +0x04 */
-    short width;                       /* +0x08 */
-    short height;                      /* +0x0A */
-    const char *tag_id;                 /* +0x0C: title text */
-    signed char state;                 /* +0x10 */
-    unsigned char ribbon_initialized;  /* +0x11 */
+    short x;                          /* +0x00 */
+    short y;                          /* +0x02 */
+    int style;                        /* +0x04 */
+    short width;                      /* +0x08 */
+    short height;                     /* +0x0A */
+    const char *tag_id;               /* +0x0C: title text */
+    signed char state;                /* +0x10 */
+    unsigned char ribbon_initialized; /* +0x11 */
     unsigned char unmodeled_12[2];
     /* +0x14: a generic slot. The menus store void and int callbacks alike
      * (MenuStatusDisp, MenuSelectWindow, MenuInfoWindow) without casts,
@@ -120,19 +120,19 @@ struct WindowDX {
      * (user decision 2026-11-02). WindowDXMain calls it as a
      * WindowDXCallback. */
     void *close_callback;
-    void *close_callback_arg;          /* +0x18 */
+    void *close_callback_arg; /* +0x18 */
     unsigned char unmodeled_1c[4];
-    WindowDXRect rect;                 /* +0x20 */
-    unsigned char color_r;             /* +0x2C */
-    unsigned char color_g;             /* +0x2D */
-    unsigned char color_b;             /* +0x2E */
-    unsigned char alpha;               /* +0x2F */
+    WindowDXRect rect;     /* +0x20 */
+    unsigned char color_r; /* +0x2C */
+    unsigned char color_g; /* +0x2D */
+    unsigned char color_b; /* +0x2E */
+    unsigned char alpha;   /* +0x2F */
     unsigned char unmodeled_30[0x3C - 0x30];
-    WindowDXFrame frame;               /* +0x3C */
-    ETagFontMainData title_font;        /* +0x80 */
-    ERibbonMainData ribbon_top;         /* +0xA0 */
-    ERibbonMainData ribbon_bottom;      /* +0x110 */
-    WindowDXSprite sprite;              /* +0x180 */
+    WindowDXFrame frame;           /* +0x3C */
+    ETagFontMainData title_font;   /* +0x80 */
+    ERibbonMainData ribbon_top;    /* +0xA0 */
+    ERibbonMainData ribbon_bottom; /* +0x110 */
+    WindowDXSprite sprite;         /* +0x180 */
 };
 
 typedef struct WindowSPCursor {

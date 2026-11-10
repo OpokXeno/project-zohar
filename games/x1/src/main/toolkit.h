@@ -27,47 +27,47 @@ typedef struct NativeUnitPeer {
     float rotation_z;  /* +40: written at 0x2f95b4 (swc1 $f0,40(s0)) */
     /* +44..+207: no evidenced access by this function; offsets preserved
        as anonymous words, no meanings claimed. */
-    unsigned int : 32; /* +44 */
-    unsigned int : 32; /* +48 */
-    unsigned int : 32; /* +52 */
-    unsigned int : 32; /* +56 */
-    unsigned int : 32; /* +60 */
-    unsigned int : 32; /* +64 */
-    unsigned int : 32; /* +68 */
-    unsigned int : 32; /* +72 */
-    unsigned int : 32; /* +76 */
-    unsigned int : 32; /* +80 */
-    unsigned int : 32; /* +84 */
-    unsigned int : 32; /* +88 */
-    unsigned int : 32; /* +92 */
-    unsigned int : 32; /* +96 */
-    unsigned int : 32; /* +100 */
-    unsigned int : 32; /* +104 */
-    unsigned int : 32; /* +108 */
-    unsigned int : 32; /* +112 */
-    unsigned int : 32; /* +116 */
-    unsigned int : 32; /* +120 */
-    unsigned int : 32; /* +124 */
-    unsigned int : 32; /* +128 */
-    unsigned int : 32; /* +132 */
-    unsigned int : 32; /* +136 */
-    unsigned int : 32; /* +140 */
-    unsigned int : 32; /* +144 */
-    unsigned int : 32; /* +148 */
-    unsigned int : 32; /* +152 */
-    unsigned int : 32; /* +156 */
-    unsigned int : 32; /* +160 */
-    unsigned int : 32; /* +164 */
-    unsigned int : 32; /* +168 */
-    unsigned int : 32; /* +172 */
-    unsigned int : 32; /* +176 */
-    unsigned int : 32; /* +180 */
-    unsigned int : 32; /* +184 */
-    unsigned int : 32; /* +188 */
-    unsigned int : 32; /* +192 */
-    unsigned int : 32; /* +196 */
-    unsigned int : 32; /* +200 */
-    unsigned int : 32; /* +204 */
+    unsigned int : 32;       /* +44 */
+    unsigned int : 32;       /* +48 */
+    unsigned int : 32;       /* +52 */
+    unsigned int : 32;       /* +56 */
+    unsigned int : 32;       /* +60 */
+    unsigned int : 32;       /* +64 */
+    unsigned int : 32;       /* +68 */
+    unsigned int : 32;       /* +72 */
+    unsigned int : 32;       /* +76 */
+    unsigned int : 32;       /* +80 */
+    unsigned int : 32;       /* +84 */
+    unsigned int : 32;       /* +88 */
+    unsigned int : 32;       /* +92 */
+    unsigned int : 32;       /* +96 */
+    unsigned int : 32;       /* +100 */
+    unsigned int : 32;       /* +104 */
+    unsigned int : 32;       /* +108 */
+    unsigned int : 32;       /* +112 */
+    unsigned int : 32;       /* +116 */
+    unsigned int : 32;       /* +120 */
+    unsigned int : 32;       /* +124 */
+    unsigned int : 32;       /* +128 */
+    unsigned int : 32;       /* +132 */
+    unsigned int : 32;       /* +136 */
+    unsigned int : 32;       /* +140 */
+    unsigned int : 32;       /* +144 */
+    unsigned int : 32;       /* +148 */
+    unsigned int : 32;       /* +152 */
+    unsigned int : 32;       /* +156 */
+    unsigned int : 32;       /* +160 */
+    unsigned int : 32;       /* +164 */
+    unsigned int : 32;       /* +168 */
+    unsigned int : 32;       /* +172 */
+    unsigned int : 32;       /* +176 */
+    unsigned int : 32;       /* +180 */
+    unsigned int : 32;       /* +184 */
+    unsigned int : 32;       /* +188 */
+    unsigned int : 32;       /* +192 */
+    unsigned int : 32;       /* +196 */
+    unsigned int : 32;       /* +200 */
+    unsigned int : 32;       /* +204 */
     SceneObject java_object; /* +208: written at 0x2f9488 (sw s1,208(s0)) */
 } NativeUnitPeer;
 
@@ -188,8 +188,7 @@ void *getPeer_Uwamono(SceneObject java_unit);
 
 extern NativeUnitPeer *Unit_CreateUwamono(int identifier, int unit_id);
 
-extern JavaThread *JNI_createThread(int kind, int stack_words,
-                                    int frame_words);
+extern JavaThread *JNI_createThread(int kind, int stack_words, int frame_words);
 
 extern Actor *ACT_createEnemy(int identifier, int enemy_id);
 extern int ACT_initMotion(void *peer);
@@ -214,8 +213,7 @@ extern int XTK_findFile(const char *path);
 
 /* Still INCLUDE_ASM in src/main/res_get_path.c; same spelling that TU
  * already hypothesizes for it (command, callback, resource_id, flags). */
-extern int RES_loadFile(int command, int callback, int resource_id,
-                        int flags);
+extern int RES_loadFile(int command, int callback, int resource_id, int flags);
 
 /*
  * Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I
@@ -227,8 +225,7 @@ extern int RES_loadFile(int command, int callback, int resource_id,
  * MAP_loadUnitResource (tail call); any other case returns that masked
  * algorithm value (0 for an object that is neither).
  */
-int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(
-    JThread *thread, ToolkitResourceCall *arguments);
+int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(JThread *thread, ToolkitResourceCall *arguments);
 
 /*
  * Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_
@@ -236,8 +233,8 @@ int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_I(
  * Reads the byte pointer out of the Java String argument's storage record
  * and writes XTK_findFile's result through the output pointer.
  */
-void Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(
-    JThread *thread, ToolkitStringCall *arguments, int *result);
+void Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(JThread *thread, ToolkitStringCall *arguments,
+                                                             int *result);
 
 /*
  * Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II
@@ -250,7 +247,6 @@ void Java_xeno_util_Toolkit_loadResource__Ljava_lang_String_(
  * gets MAP_loadUnitResource, then RES_loadFile(-1, 2, resource_id +
  * 0x03000000, 0) with its result stored into the peer's +0xDC slot.
  */
-int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II(
-    JThread *thread, ToolkitResourceIndexCall *arguments);
+int Java_xeno_util_Toolkit_loadResource__Ljava_lang_Object_II(JThread *thread, ToolkitResourceIndexCall *arguments);
 
 #endif /* SRC_MAIN_TOOLKIT_H */

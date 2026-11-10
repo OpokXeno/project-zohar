@@ -10,21 +10,16 @@ extern void SeisanInit(void);
  */
 extern int SeisanMain(void);
 
-void resultProcInit(void)
-{
+void resultProcInit(void) {
     SeisanInit();
 }
 
-/* Runs the settlement screen and returns nonzero while it runs; entryPhase90 advances to entryPhase100 once this returns 0. */
-int resultProc(void)
-{
+/* Runs the settlement screen and returns nonzero while it runs; entryPhase90 advances to entryPhase100 once this
+ * returns 0. */
+int resultProc(void) {
     return SeisanMain();
 }
 
-void resultDisp(void)
-{
-}
+void resultDisp(void) {}
 
-void resultBackDisp(void)
-{
-}
+void resultBackDisp(void) {}

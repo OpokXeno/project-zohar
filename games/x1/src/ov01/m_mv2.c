@@ -49,15 +49,13 @@ extern void MOutputDebugStringWarn(const char *format, ...);
 extern PadPrefix PadData;
 extern void MMv2Stop(void);
 
-int MMv2Init(void)
-{
+int MMv2Init(void) {
     mvFlags_00A43724 = MV2_FLAG_INITIALIZED | MV2_FLAG_SKIP_ENABLED;
     return 1;
 }
 
 /* Advances the playing movie one step: retries a failed decode and stops the movie when skip is pressed. */
-void MMv2Exec(void)
-{
+void MMv2Exec(void) {
     unsigned char *mpegContext = mv2MpegContext;
     int retryFailed = 0;
     int playResult;
@@ -88,7 +86,7 @@ void MMv2Exec(void)
         } else {
             MOutputDebugStringWarn("MMv2Exec: Retrying...(%d/%d)", mv2Params.retryCount, 1);
             memset(mpegContext, 0, sizeof(mv2MpegContext));
-            xglMpeg2InfoInit2(mpegContext, (void *) MV2_ARENA_BASE, MV2_CD_RING_SIZE);
+            xglMpeg2InfoInit2(mpegContext, (void *)MV2_ARENA_BASE, MV2_CD_RING_SIZE);
             if (xglMpeg2Open(mpegContext, mv2Params.filename) != 0) {
                 MOutputDebugStringWarn("MMv2Exec: Failed to open '%s'", mv2Params.filename);
                 retryFailed = 1;
@@ -110,8 +108,7 @@ void MMv2Exec(void)
 }
 
 /* Opens filename for playback and resets the retry counter; fails while another movie is playing. */
-int MMv2Play(const char *filename)
-{
+int MMv2Play(const char *filename) {
     unsigned char *mpegContext = mv2MpegContext;
     Mv2Params *params;
 
@@ -120,12 +117,12 @@ int MMv2Play(const char *filename)
         return 0;
     }
 
-    params = (Mv2Params *) (mpegContext - sizeof(Mv2Params));
+    params = (Mv2Params *)(mpegContext - sizeof(Mv2Params));
     memset(params, 0, sizeof(Mv2Params) + sizeof(mv2MpegContext));
     strncpy(params->filename, filename, sizeof(params->filename));
     params->filename[sizeof(params->filename) - 1] = '\0';
     params->retryCount = 0;
-    xglMpeg2InfoInit2(mpegContext, (void *) MV2_ARENA_BASE, MV2_CD_RING_SIZE);
+    xglMpeg2InfoInit2(mpegContext, (void *)MV2_ARENA_BASE, MV2_CD_RING_SIZE);
 
     if (xglMpeg2Open(mpegContext, params->filename) != 0) {
         MOutputDebugStringWarn("MMv2Play: Failed to open '%s'", params->filename);
@@ -137,8 +134,7 @@ int MMv2Play(const char *filename)
 }
 
 /* Stops the playing movie, copying the display to the draw buffer and closing its decoder. */
-void MMv2Stop(void)
-{
+void MMv2Stop(void) {
     unsigned char *mpegContext = mv2MpegContext;
 
     if (mvFlags_00A43724 & MV2_FLAG_PLAYING) {
@@ -148,13 +144,11 @@ void MMv2Stop(void)
     }
 }
 
-int MMv2IsPlaying(void)
-{
+int MMv2IsPlaying(void) {
     return (mvFlags_00A43724 >> MV2_PLAYING_BIT) & 1;
 }
 
-void MMv2SkipEnabled(short enable)
-{
+void MMv2SkipEnabled(short enable) {
     if (enable != 0)
         mvFlags_00A43724 |= MV2_FLAG_SKIP_ENABLED;
     else

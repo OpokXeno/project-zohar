@@ -34,14 +34,14 @@ extern void nmlModelEntry(int entry);
  * Loads the model for `resource_id`, falling back to the group's first resource
  * when that fails, and stores it in the unit. Returns MDL_create's result.
  */
-int MAP_loadUnitResource(MapUnitRecord *unit, int resource_id)
-{
+int MAP_loadUnitResource(MapUnitRecord *unit, int resource_id) {
     MapUnitResource *resource = RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id, 0);
     void *model;
     const char *status;
 
     if (resource == 0) {
-        resource = RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id & MAP_UNIT_RESOURCE_GROUP_MASK, 0);
+        resource =
+            RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_MODEL_NO_JOINTS, resource_id & MAP_UNIT_RESOURCE_GROUP_MASK, 0);
     }
 
     if (resource != 0) {
@@ -56,7 +56,8 @@ int MAP_loadUnitResource(MapUnitRecord *unit, int resource_id)
         /* Report the missing model resource. */
         /* JP: モデルが見つかりませんでした。\n
          * EN: Model not found.\n */
-        LOG("\245\342\245\307\245\353\244\254\270\253\244\304\244\253\244\352\244\336\244\273\244\363\244\307\244\267\244\277\241\243\n");
+        LOG("\245\342\245\307\245\353\244\254\270\253\244\304\244\253\244\352\244\336\244\273\244\363\244\307\244\267"
+            "\244\277\241\243\n");
     }
 
     unit->resourceStatus = status;
@@ -66,8 +67,7 @@ int MAP_loadUnitResource(MapUnitRecord *unit, int resource_id)
 }
 
 /* Resets every record in MapUnit to its default state. */
-void MAP_initUnit(void)
-{
+void MAP_initUnit(void) {
     MapUnitRecord *unit = MapUnit;
     int i;
     int j;
@@ -120,8 +120,7 @@ void MAP_initUnit(void)
  * `serial` and returns it, or returns 0 when no slot is free. Serial
  * MAP_UNIT_SERIAL_UNIT6003 also gets unit6003_update as its type update.
  */
-MapUnitRecord *MAP_createUnit(int slot, int serial)
-{
+MapUnitRecord *MAP_createUnit(int slot, int serial) {
     MapUnitRecord *unit;
     int i;
     void (*typeUpdate)(MapUnitRecord *);
@@ -156,7 +155,7 @@ MapUnitRecord *MAP_createUnit(int slot, int serial)
     }
     unit->update = 0;
     unit->draw = 0;
-        unit->actionSub = 0;
+    unit->actionSub = 0;
     unit->typeUpdate = typeUpdate;
     for (i = 2; i >= 0; i--) {
         unit->effectCf[i] = 0;
@@ -165,8 +164,7 @@ MapUnitRecord *MAP_createUnit(int slot, int serial)
 }
 
 /* Runs the update and type-update hooks of each live, unsuspended unit. */
-void MAP_updateUnit(void)
-{
+void MAP_updateUnit(void) {
     MapUnitRecord *unit = MapUnit;
     int i;
 
@@ -188,8 +186,7 @@ void MAP_updateUnit(void)
  * combined with a joint or root matrix of its parent when it has one, sets the
  * model's render state, then draws the model and calls the unit's draw hook.
  */
-void MAP_drawUnitAt(MapUnitRecord *unit)
-{
+void MAP_drawUnitAt(MapUnitRecord *unit) {
     Matrix4 place;
     Matrix4 joint;
     Matrix4 root;
@@ -215,7 +212,8 @@ void MAP_drawUnitAt(MapUnitRecord *unit)
         if (matrixIndex >= 0) {
             /* The matrices are copied with quadword moves (QuadwordCopyMatrix). */
             if (matrixIndex & MAP_PARENT_MATRIX_JOINT) {
-                QuadwordCopyMatrix(joint, (matrixIndex & MAP_PARENT_MATRIX_MASK) * sizeof(Matrix4) + (unsigned int)matrices);
+                QuadwordCopyMatrix(joint,
+                                   (matrixIndex & MAP_PARENT_MATRIX_MASK) * sizeof(Matrix4) + (unsigned int)matrices);
                 homogeneousZero = 0.0f;
                 joint[2][3] = homogeneousZero;
                 joint[1][3] = homogeneousZero;
@@ -223,7 +221,8 @@ void MAP_drawUnitAt(MapUnitRecord *unit)
                 xglMatrixStackLoad(joint);
             } else {
                 QuadwordCopyMatrix(root, matrices[0]);
-                QuadwordCopyMatrix(joint, (unit->parentMatrixIndex & MAP_PARENT_MATRIX_MASK) * sizeof(Matrix4) + (unsigned int)matrices);
+                QuadwordCopyMatrix(joint, (unit->parentMatrixIndex & MAP_PARENT_MATRIX_MASK) * sizeof(Matrix4) +
+                                              (unsigned int)matrices);
                 homogeneousZero = 0.0f;
                 joint[2][3] = homogeneousZero;
                 joint[1][3] = homogeneousZero;
@@ -262,24 +261,12 @@ void MAP_drawUnitAt(MapUnitRecord *unit)
                 } while (i < unit->shadow_map_count);
             }
             switch (unit->texMapMode) {
-            case 5:
-                nmlModelSetTexMap(1, unit->texMapSize, unit->texMapWeight);
-                break;
-            case 10:
-                nmlModelSetTexMap(0x40001, unit->texMapSize, unit->texMapWeight);
-                break;
-            case 6:
-                nmlModelSetTexMap(0x40003, unit->texMapSize, unit->texMapWeight);
-                break;
-            case 7:
-                nmlModelSetTexMap(0x10001, unit->texMapSize, unit->texMapWeight);
-                break;
-            case 8:
-                nmlModelSetTexMap(0x20001, unit->texMapSize, unit->texMapWeight);
-                break;
-            case 9:
-                nmlModelSetTexMap(0x30000, unit->texMapSize, unit->texMapWeight);
-                break;
+            case 5: nmlModelSetTexMap(1, unit->texMapSize, unit->texMapWeight); break;
+            case 10: nmlModelSetTexMap(0x40001, unit->texMapSize, unit->texMapWeight); break;
+            case 6: nmlModelSetTexMap(0x40003, unit->texMapSize, unit->texMapWeight); break;
+            case 7: nmlModelSetTexMap(0x10001, unit->texMapSize, unit->texMapWeight); break;
+            case 8: nmlModelSetTexMap(0x20001, unit->texMapSize, unit->texMapWeight); break;
+            case 9: nmlModelSetTexMap(0x30000, unit->texMapSize, unit->texMapWeight); break;
             }
             if (unit->filter_mode != 0) {
                 nmlModelSetToumei(1);
@@ -305,8 +292,7 @@ void MAP_drawUnitAt(MapUnitRecord *unit)
 }
 
 /* Draws every unit with a nonnegative serial. */
-void MAP_drawUnit(void)
-{
+void MAP_drawUnit(void) {
     MapUnitRecord *unit = MapUnit;
     int i;
 
@@ -319,8 +305,7 @@ void MAP_drawUnit(void)
 }
 
 /* Sets position->y to the ground height at x and z when the lookup finds ground; otherwise leaves y unchanged. */
-void MAP_getHeight(MapPosition *position)
-{
+void MAP_getHeight(MapPosition *position) {
     float height = UnduGet(position->x, position->z);
     int found = 1;
 

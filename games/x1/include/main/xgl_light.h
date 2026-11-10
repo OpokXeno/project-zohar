@@ -21,8 +21,14 @@ typedef union {
  * the load displacement), so each vector also has its RgVector row.
  */
 typedef struct StudioLightEntry {
-    union { Vector4 color; RgVector color_row; };
-    union { Vector4 direction; RgVector direction_row; };
+    union {
+        Vector4 color;
+        RgVector color_row;
+    };
+    union {
+        Vector4 direction;
+        RgVector direction_row;
+    };
 } StudioLightEntry;
 
 /* The light block of a studio record, also the light record of an Actor
@@ -33,19 +39,23 @@ typedef struct StudioLightEntry {
 typedef struct StudioLight {
     union {
         struct {
-            union { Vector4 ambient_color; RgVector ambient_color_row; u64 ambient_color_words[2]; };
+            union {
+                Vector4 ambient_color;
+                RgVector ambient_color_row;
+                u64 ambient_color_words[2];
+            };
             StudioLightEntry lights[3];
         };
-        Vector4 parameters[7];          /* the seven quadwords xglLightCalcMatrix loads: ambient, then three colour/direction pairs */
+        Vector4 parameters[7]; /* the seven quadwords xglLightCalcMatrix loads: ambient, then three colour/direction
+                                  pairs */
     };
-    float normal_matrix[4][4];          /* +0x70: map_1.c's MapDrawLight view */
-    float color_modifier_matrix[4][4];  /* +0xb0: map_1.c's MapDrawLight view */
+    float normal_matrix[4][4];         /* +0x70: map_1.c's MapDrawLight view */
+    float color_modifier_matrix[4][4]; /* +0xb0: map_1.c's MapDrawLight view */
 } StudioLight;
 
 /* Functions and data used by other translation units. */
 void xglLightCalcMatrix(StudioLight *lightSet);
 void xglLightSetDefault(StudioLight *lightSet);
-void xglLightAngle(StudioLight *lightSet, unsigned int index,
-                   const Vector4 *angle);
+void xglLightAngle(StudioLight *lightSet, unsigned int index, const Vector4 *angle);
 
 #endif /* INCLUDE_MAIN_XGL_LIGHT_H */

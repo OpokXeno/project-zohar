@@ -19,8 +19,7 @@ const char geomPolyAssertPolyNotNil[16] = "pPoly != NIL";
 const char geomPolyAssertCollisionArgumentsNotNil[56] = "pPoly != NIL && pOrgArg != NIL && pResult != NIL";
 
 /* Sets up a poly geometry with no collision data and identity local matrices. */
-static void _InitRgGeomPoly(RgGeom *geom)
-{
+static void _InitRgGeomPoly(RgGeom *geom) {
     RgGeomPoly *poly = (RgGeomPoly *)geom;
 
     if (geom == 0) {
@@ -37,8 +36,7 @@ static void _InitRgGeomPoly(RgGeom *geom)
  * Allocates and initializes a poly geometry. The failed-allocation assert uses the
  * "pData != NIL" text, not the "pPoly != NIL" text the other checks here use.
  */
-RgGeom *CreateRgGeomPoly(void)
-{
+RgGeom *CreateRgGeomPoly(void) {
     RgGeom *geom;
 
     geom = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgGeomPoly), geomPolySourcePath, 36);
@@ -50,16 +48,14 @@ RgGeom *CreateRgGeomPoly(void)
 }
 
 /* Initializes an existing poly geometry. */
-void InitRgGeomPoly(RgGeom *geom)
-{
+void InitRgGeomPoly(RgGeom *geom) {
     if (geom == 0) {
         assert_prog(geomPolyAssertPolyNotNil, geomPolySourcePath, 44);
     }
     _InitRgGeomPoly(geom);
 }
 
-void RgGeomPolySetColiData(RgGeom *geom, RgColiData *coliData)
-{
+void RgGeomPolySetColiData(RgGeom *geom, RgColiData *coliData) {
     if (geom == 0) {
         assert_prog(geomPolyAssertPolyNotNil, geomPolySourcePath, 55);
     }
@@ -67,8 +63,7 @@ void RgGeomPolySetColiData(RgGeom *geom, RgColiData *coliData)
 }
 
 /* Sets the local matrix and its inverse. A null geometry is ignored. */
-void RgGeomPolySetLocal(RgGeom *geom, const RgMatrix local)
-{
+void RgGeomPolySetLocal(RgGeom *geom, const RgMatrix local) {
     RgGeomPoly *poly = (RgGeomPoly *)geom;
 
     if (geom != 0) {
@@ -77,8 +72,7 @@ void RgGeomPolySetLocal(RgGeom *geom, const RgMatrix local)
     }
 }
 
-RgColiData *RgGeomPolyGetData(const RgGeom *geom)
-{
+RgColiData *RgGeomPolyGetData(const RgGeom *geom) {
     if (geom == 0) {
         assert_prog(geomPolyAssertPolyNotNil, geomPolySourcePath, 77);
     }
@@ -86,8 +80,7 @@ RgColiData *RgGeomPolyGetData(const RgGeom *geom)
 }
 
 /* Copies the local matrix to destination, or the identity when geom is null. */
-void RgGeomPolyGetLocal(const RgGeom *geom, RgMatrix destination)
-{
+void RgGeomPolyGetLocal(const RgGeom *geom, RgMatrix destination) {
     const RgGeomPoly *poly = (const RgGeomPoly *)geom;
 
     if (geom != 0) {
@@ -98,8 +91,7 @@ void RgGeomPolyGetLocal(const RgGeom *geom, RgMatrix destination)
 }
 
 /* Copies the inverse local matrix to destination, or the identity when geom is null. */
-void RgGeomPolyGetInvLocal(const RgGeom *geom, RgMatrix destination)
-{
+void RgGeomPolyGetInvLocal(const RgGeom *geom, RgMatrix destination) {
     const RgGeomPoly *poly = (const RgGeomPoly *)geom;
 
     if (geom != 0) {
@@ -114,9 +106,7 @@ void RgGeomPolyGetInvLocal(const RgGeom *geom, RgMatrix destination)
  * inverseLocal as a point, and on a hit the correction vector is moved back out
  * with the local matrix as a direction.
  */
-int RgGeomPolyCheckBall(RgGeom *pPoly, RgColiBall *pOrgArg,
-                        RgColiBallResult *pResult)
-{
+int RgGeomPolyCheckBall(RgGeom *pPoly, RgColiBall *pOrgArg, RgColiBallResult *pResult) {
     RgGeomPoly *poly = (RgGeomPoly *)pPoly;
     RgColiBall ball;
 
@@ -146,9 +136,7 @@ int RgGeomPolyCheckBall(RgGeom *pPoly, RgColiBall *pOrgArg,
  * space with inverseLocal, and on a hit the hit plane is moved back out with the
  * local matrix.
  */
-int RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg,
-                       RgColiSegmentHit *pResult)
-{
+int RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg, RgColiSegmentHit *pResult) {
     RgGeomPoly *poly = (RgGeomPoly *)pPoly;
     RgColiSegment ray;
 
@@ -163,32 +151,32 @@ int RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg,
     pOrgArg->m_start[3] = 1.0f;
     pOrgArg->m_vector[3] = 0.0f;
     /* Transforms the segment start and then its vector by inverseLocal on VU0. */
-    __asm__ __volatile__(
-        "lqc2 $vf2, 0(%1)\n\t"
-        "lqc2 $vf3, 0(%2)\n\t"
-        "lqc2 $vf4, 16(%2)\n\t"
-        "lqc2 $vf5, 32(%2)\n\t"
-        "lqc2 $vf6, 48(%2)\n\t"
-        "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-        "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-        "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-        "sqc2 $vf2, 0(%0)\n\t"
-        : : "r"(ray.m_start), "r"(pOrgArg->m_start), "r"(poly->inverseLocal)
-        : "memory");
-    __asm__ __volatile__(
-        "lqc2 $vf2, 0(%1)\n\t"
-        "lqc2 $vf3, 0(%2)\n\t"
-        "lqc2 $vf4, 16(%2)\n\t"
-        "lqc2 $vf5, 32(%2)\n\t"
-        "lqc2 $vf6, 48(%2)\n\t"
-        "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-        "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-        "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-        "sqc2 $vf2, 0(%0)\n\t"
-        : : "r"(ray.m_vector), "r"(pOrgArg->m_vector), "r"(poly->inverseLocal)
-        : "memory");
+    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
+                         "lqc2 $vf3, 0(%2)\n\t"
+                         "lqc2 $vf4, 16(%2)\n\t"
+                         "lqc2 $vf5, 32(%2)\n\t"
+                         "lqc2 $vf6, 48(%2)\n\t"
+                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
+                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
+                         "sqc2 $vf2, 0(%0)\n\t"
+                         :
+                         : "r"(ray.m_start), "r"(pOrgArg->m_start), "r"(poly->inverseLocal)
+                         : "memory");
+    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
+                         "lqc2 $vf3, 0(%2)\n\t"
+                         "lqc2 $vf4, 16(%2)\n\t"
+                         "lqc2 $vf5, 32(%2)\n\t"
+                         "lqc2 $vf6, 48(%2)\n\t"
+                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
+                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
+                         "sqc2 $vf2, 0(%0)\n\t"
+                         :
+                         : "r"(ray.m_vector), "r"(pOrgArg->m_vector), "r"(poly->inverseLocal)
+                         : "memory");
 
     /* Tests the local segment against the collision data. */
     if (RgColiDataVsRay(poly->coliData, &ray, pResult) == 0) {
@@ -197,18 +185,18 @@ int RgGeomPolyCheckRay(RgGeom *pPoly, RgColiSegment *pOrgArg,
 
     pResult->m_plane[3] = 0.0f;
     /* Moves the hit plane back out with the local matrix. */
-    __asm__ __volatile__(
-        "lqc2 $vf2, 0(%1)\n\t"
-        "lqc2 $vf3, 0(%2)\n\t"
-        "lqc2 $vf4, 16(%2)\n\t"
-        "lqc2 $vf5, 32(%2)\n\t"
-        "lqc2 $vf6, 48(%2)\n\t"
-        "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-        "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-        "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-        "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-        "sqc2 $vf2, 0(%0)\n\t"
-        : : "r"(pResult->m_plane), "r"(pResult->m_plane), "r"(poly->local)
-        : "memory");
+    __asm__ __volatile__("lqc2 $vf2, 0(%1)\n\t"
+                         "lqc2 $vf3, 0(%2)\n\t"
+                         "lqc2 $vf4, 16(%2)\n\t"
+                         "lqc2 $vf5, 32(%2)\n\t"
+                         "lqc2 $vf6, 48(%2)\n\t"
+                         "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
+                         "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
+                         "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
+                         "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
+                         "sqc2 $vf2, 0(%0)\n\t"
+                         :
+                         : "r"(pResult->m_plane), "r"(pResult->m_plane), "r"(poly->local)
+                         : "memory");
     return 1;
 }

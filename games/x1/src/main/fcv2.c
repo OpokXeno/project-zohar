@@ -38,7 +38,6 @@ struct FCVPack {
     s16 key_index;
 };
 
-
 typedef struct FCV2DataHeader {
     u32 signature;
 } FCV2DataHeader;
@@ -126,7 +125,7 @@ static f32 fcv2Step = 0.033333335f;
 
 static FCV2Attribute defaultAttr;
 
-static FCV2Attribute defaultAttr = { .size = 0, .type = 0, .payload = { 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } };
+static FCV2Attribute defaultAttr = {.size = 0, .type = 0, .payload = {255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}};
 
 /*
  * Evaluates a key-frame curve at frame. The low nibble of interpolation_modes
@@ -134,8 +133,7 @@ static FCV2Attribute defaultAttr = { .size = 0, .type = 0, .payload = { 255, 255
  * nibbles at bits 4-7 and 8-11 select the behaviour after the last key and
  * before the first (0 hold, 1 repeat).
  */
-f32 FCV_getValue(FCVCurve *curve, f32 frame)
-{
+f32 FCV_getValue(FCVCurve *curve, f32 frame) {
     FCVKeyFrame *key;
     f32 first_frame = curve->keys[0].frame;
     f32 last_frame;
@@ -150,11 +148,9 @@ f32 FCV_getValue(FCVCurve *curve, f32 frame)
     /* Before the first key: hold its value, or repeat the curve. */
     if (frame < first_frame) {
         switch ((curve->interpolation_modes >> 8) & 0xF) {
-        case 0:
-            return curve->keys[0].value;
+        case 0: return curve->keys[0].value;
         case 1: {
-            FCVKeyFrame *last_key =
-                &curve->keys[curve->key_count];
+            FCVKeyFrame *last_key = &curve->keys[curve->key_count];
             period = last_key[-1].frame - first_frame;
             while (frame < first_frame) {
                 frame += period;
@@ -168,8 +164,7 @@ f32 FCV_getValue(FCVCurve *curve, f32 frame)
     last_frame = key->frame;
     if (last_frame <= frame) {
         switch ((curve->interpolation_modes >> 4) & 0xF) {
-        case 0:
-            return key->value;
+        case 0: return key->value;
         case 1:
             period = last_frame - curve->keys[0].frame;
             while (last_frame < frame) {
@@ -177,8 +172,7 @@ f32 FCV_getValue(FCVCurve *curve, f32 frame)
             }
             key = &curve->keys[1];
             break;
-        default:
-            return 0.0f;
+        default: return 0.0f;
         }
     } else {
         key = &curve->keys[1];
@@ -208,8 +202,7 @@ f32 FCV_getValue(FCVCurve *curve, f32 frame)
 
         return previous_value + value_difference * frame_offset / frame_span;
     }
-    case 0:
-        return previous_value;
+    case 0: return previous_value;
     case 2: {
         f32 frame_offset = frame - previous_frame;
         f32 inverse_span = 1.0f / (next_frame - previous_frame);
@@ -219,42 +212,30 @@ f32 FCV_getValue(FCVCurve *curve, f32 frame)
         f32 inverse_span_squared = inverse_span * inverse_span;
         f32 offset_squared_over_span = offset_squared * inverse_span;
         f32 offset_cubed_over_span_squared = offset_cubed * inverse_span_squared;
-        f32 three_offset_squared_over_span_squared =
-            three_times_offset_squared * inverse_span_squared;
+        f32 three_offset_squared_over_span_squared = three_times_offset_squared * inverse_span_squared;
         f32 twice_offset_cubed_over_span_cubed =
-            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) *
-            inverse_span;
-        f32 next_tangent_weight =
-            offset_cubed_over_span_squared - offset_squared_over_span;
-        f32 previous_tangent_weight =
-            (next_tangent_weight - offset_squared_over_span) + frame_offset;
+            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) * inverse_span;
+        f32 next_tangent_weight = offset_cubed_over_span_squared - offset_squared_over_span;
+        f32 previous_tangent_weight = (next_tangent_weight - offset_squared_over_span) + frame_offset;
         f32 previous_value_weight =
-            (twice_offset_cubed_over_span_cubed -
-             three_offset_squared_over_span_squared) + 1.0f;
-        f32 next_value_weight =
-            three_offset_squared_over_span_squared -
-            twice_offset_cubed_over_span_cubed;
+            (twice_offset_cubed_over_span_cubed - three_offset_squared_over_span_squared) + 1.0f;
+        f32 next_value_weight = three_offset_squared_over_span_squared - twice_offset_cubed_over_span_cubed;
 
-        return previous_value * previous_value_weight +
-               next_value * next_value_weight +
-               previous_out_tangent * previous_tangent_weight +
-               next_in_tangent * next_tangent_weight;
+        return previous_value * previous_value_weight + next_value * next_value_weight +
+               previous_out_tangent * previous_tangent_weight + next_in_tangent * next_tangent_weight;
     }
-    default:
-        return 0.0f;
+    default: return 0.0f;
     }
 }
 
-void FCV_resetPack(FCVPack *pack, FCVKeyData *source)
-{
+void FCV_resetPack(FCVPack *pack, FCVKeyData *source) {
     pack->key_types = source->key_types;
     pack->key_frames = source->key_frames;
     pack->key_values = source->key_values;
     pack->key_index = 0;
 }
 
-void FCV_skipPack(FCVPack *pack, s32 keyCount)
-{
+void FCV_skipPack(FCVPack *pack, s32 keyCount) {
     FCV_getPackVal2f(pack, keyCount, 0.0f);
 }
 
@@ -263,27 +244,20 @@ void FCV_skipPack(FCVPack *pack, s32 keyCount)
  * Key type 1 reads a stored value, type 3 decodes a run of keys, and the
  * other types give 0.
  */
-f32 FCV_getPackValue(FCVPack *pack, f32 frame)
-{
+f32 FCV_getPackValue(FCVPack *pack, f32 frame) {
     u32 keyType = FCV_getFKeyType((u32)pack->key_index, pack->key_types);
     f32 value;
 
     switch (keyType) {
-    case 1:
-        value = *pack->key_values++;
-        break;
-    case 0:
-        value = 0.0f;
-        break;
+    case 1: value = *pack->key_values++; break;
+    case 0: value = 0.0f; break;
     case 3: {
         u16 keyCount = *pack->key_frames++;
 
         value = FCV_getPackVal2s(pack, keyCount, frame);
         break;
     }
-    default:
-        value = 0.0f;
-        break;
+    default: value = 0.0f; break;
     }
 
     pack->key_index = (u16)pack->key_index + 1;
@@ -294,8 +268,7 @@ f32 FCV_getPackValue(FCVPack *pack, f32 frame)
  * Evaluates a run of key_count float-keyed values at frame, then moves
  * pack->key_values past the run.
  */
-static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame)
-{
+static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame) {
     FCVFloatSample *previous = (FCVFloatSample *)pack->key_values;
     FCVFloatSample *next;
     FCVFloatSample *last;
@@ -314,18 +287,10 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame)
     switch (previous_type) {
     case 0:
     case 2:
-    case 3:
-        next = (FCVFloatSample *)((f32 *)previous + 3);
-        break;
-    case 4:
-        next = (FCVFloatSample *)((f32 *)previous + 4);
-        break;
-    case 1:
-        next = previous;
-        break;
-    default:
-        next = previous;
-        break;
+    case 3: next = (FCVFloatSample *)((f32 *)previous + 3); break;
+    case 4: next = (FCVFloatSample *)((f32 *)previous + 4); break;
+    case 1: next = previous; break;
+    default: next = previous; break;
     }
 
     last = previous;
@@ -335,17 +300,10 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame)
         switch (last->type) {
         case 0:
         case 2:
-        case 3:
-            end = (FCVFloatSample *)((f32 *)end + 3);
-            break;
-        case 4:
-            end = (FCVFloatSample *)((f32 *)end + 4);
-            break;
-        case 1:
-            end = (FCVFloatSample *)((f32 *)last + 5);
-            break;
-        default:
-            break;
+        case 3: end = (FCVFloatSample *)((f32 *)end + 3); break;
+        case 4: end = (FCVFloatSample *)((f32 *)end + 4); break;
+        case 1: end = (FCVFloatSample *)((f32 *)last + 5); break;
+        default: break;
         }
     }
 
@@ -384,8 +342,7 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame)
             next = (FCVFloatSample *)((f32 *)previous + 4);
             next_frame = next->frame;
             break;
-        default:
-            break;
+        default: break;
         }
     }
 
@@ -432,8 +389,7 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame)
     switch (previous_type) {
     case 0:
         return previous_value +
-            ((next_value - previous_value) * (frame - previous_frame)) /
-            (next_frame - previous_frame);
+               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
     case 1:
     case 2:
     case 4: {
@@ -445,29 +401,19 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame)
         f32 inverse_span_squared = inverse_span * inverse_span;
         f32 offset_squared_over_span = offset_squared * inverse_span;
         f32 offset_cubed_over_span_squared = offset_cubed * inverse_span_squared;
-        f32 three_offset_squared_over_span_squared =
-            three_times_offset_squared * inverse_span_squared;
+        f32 three_offset_squared_over_span_squared = three_times_offset_squared * inverse_span_squared;
         f32 twice_offset_cubed_over_span_cubed =
-            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) *
-            inverse_span;
-        f32 next_tangent_weight =
-            offset_cubed_over_span_squared - offset_squared_over_span;
-        f32 previous_tangent_weight =
-            (next_tangent_weight - offset_squared_over_span) + frame_offset;
+            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) * inverse_span;
+        f32 next_tangent_weight = offset_cubed_over_span_squared - offset_squared_over_span;
+        f32 previous_tangent_weight = (next_tangent_weight - offset_squared_over_span) + frame_offset;
         f32 previous_value_weight =
-            (twice_offset_cubed_over_span_cubed -
-             three_offset_squared_over_span_squared) + 1.0f;
-        f32 next_value_weight =
-            three_offset_squared_over_span_squared -
-            twice_offset_cubed_over_span_cubed;
+            (twice_offset_cubed_over_span_cubed - three_offset_squared_over_span_squared) + 1.0f;
+        f32 next_value_weight = three_offset_squared_over_span_squared - twice_offset_cubed_over_span_cubed;
 
-        return previous_value * previous_value_weight +
-            next_value * next_value_weight +
-            previous_out_tangent * previous_tangent_weight +
-            next_in_tangent * next_tangent_weight;
+        return previous_value * previous_value_weight + next_value * next_value_weight +
+               previous_out_tangent * previous_tangent_weight + next_in_tangent * next_tangent_weight;
     }
-    default:
-        return 0.0f;
+    default: return 0.0f;
     }
 }
 
@@ -475,8 +421,7 @@ static f32 FCV_getPackVal2f(FCVPack *pack, s32 key_count, f32 frame)
  * Evaluates a run of key_count keys with 16-bit frame times (scaled by 1/30)
  * at frame, then moves pack->key_values past the run.
  */
-static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame)
-{
+static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame) {
     FCV2Sample *previous = (FCV2Sample *)pack->key_values;
     FCV2Sample *next = previous + 1;
     FCV2Sample *last;
@@ -496,14 +441,9 @@ static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame)
 
     switch (previous_type) {
     case 0:
-    case 2:
-        next = (FCV2Sample *)((u16 *)previous + 4);
-        break;
-    case 1:
-        break;
-    default:
-        next = previous;
-        break;
+    case 2: next = (FCV2Sample *)((u16 *)previous + 4); break;
+    case 1: break;
+    default: next = previous; break;
     }
 
     last = previous;
@@ -512,14 +452,9 @@ static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame)
         last = end;
         switch (last->type) {
         case 0:
-        case 2:
-            end = (FCV2Sample *)((u16 *)end + 4);
-            break;
-        case 1:
-            end = last + 1;
-            break;
-        default:
-            break;
+        case 2: end = (FCV2Sample *)((u16 *)end + 4); break;
+        case 1: end = last + 1; break;
+        default: break;
         }
     }
 
@@ -534,9 +469,7 @@ static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame)
         return last->values.value;
     }
 
-    for (index = 1;
-         (next_frame_index = next->frame, index < key_count);
-         index++) {
+    for (index = 1; (next_frame_index = next->frame, index < key_count); index++) {
         boundary_frame = (f32)next_frame_index * 0.033333335f;
 
         if (frame <= boundary_frame) {
@@ -550,14 +483,9 @@ static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame)
         previous_type = previous->type;
         switch (previous_type) {
         case 0:
-        case 2:
-            next = (FCV2Sample *)((u16 *)next + 4);
-            break;
-        case 1:
-            next = previous + 1;
-            break;
-        default:
-            break;
+        case 2: next = (FCV2Sample *)((u16 *)next + 4); break;
+        case 1: next = previous + 1; break;
+        default: break;
         }
     }
 
@@ -600,8 +528,7 @@ static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame)
     switch (previous_type) {
     case 0:
         return previous_value +
-            ((next_value - previous_value) * (frame - previous_frame)) /
-            (next_frame - previous_frame);
+               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
     case 1:
     case 2: {
         f32 inverse_span = 1.0f / (next_frame - previous_frame);
@@ -612,34 +539,23 @@ static f32 FCV_getPackVal2s(FCVPack *pack, u32 key_count, f32 frame)
         f32 inverse_span_squared = inverse_span * inverse_span;
         f32 offset_squared_over_span = offset_squared * inverse_span;
         f32 offset_cubed_over_span_squared = offset_cubed * inverse_span_squared;
-        f32 three_offset_squared_over_span_squared =
-            three_times_offset_squared * inverse_span_squared;
+        f32 three_offset_squared_over_span_squared = three_times_offset_squared * inverse_span_squared;
         f32 twice_offset_cubed_over_span_cubed =
-            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) *
-            inverse_span;
-        f32 next_tangent_weight =
-            offset_cubed_over_span_squared - offset_squared_over_span;
-        f32 previous_tangent_weight =
-            (next_tangent_weight - offset_squared_over_span) + frame_offset;
+            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) * inverse_span;
+        f32 next_tangent_weight = offset_cubed_over_span_squared - offset_squared_over_span;
+        f32 previous_tangent_weight = (next_tangent_weight - offset_squared_over_span) + frame_offset;
         f32 previous_value_weight =
-            (twice_offset_cubed_over_span_cubed -
-             three_offset_squared_over_span_squared) + 1.0f;
-        f32 next_value_weight =
-            three_offset_squared_over_span_squared -
-            twice_offset_cubed_over_span_cubed;
+            (twice_offset_cubed_over_span_cubed - three_offset_squared_over_span_squared) + 1.0f;
+        f32 next_value_weight = three_offset_squared_over_span_squared - twice_offset_cubed_over_span_cubed;
 
-        return previous_value * previous_value_weight +
-            next_value * next_value_weight +
-            previous_out_tangent * previous_tangent_weight +
-            next_in_tangent * next_tangent_weight;
+        return previous_value * previous_value_weight + next_value * next_value_weight +
+               previous_out_tangent * previous_tangent_weight + next_in_tangent * next_tangent_weight;
     }
-    default:
-        return 0.0f;
+    default: return 0.0f;
     }
 }
 
-static u32 FCV_getFKeyType(u32 keyIndex, u8 *types)
-{
+static u32 FCV_getFKeyType(u32 keyIndex, u8 *types) {
     unsigned char packed = types[keyIndex >> 2];
     return (packed >> ((3 - (keyIndex & 3)) * 2)) & 3;
 }
@@ -650,8 +566,7 @@ static u32 FCV_getFKeyType(u32 keyIndex, u8 *types)
  * on each side of frame, by the type of the earlier key. pack->cursor
  * receives the key after the scanned run.
  */
-static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 frame)
-{
+static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 frame) {
     FCV2Sample *keys = key_data;
     FCV2Sample *previous = keys;
     FCV2Sample *next = previous;
@@ -673,17 +588,10 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
     switch (previous->type) {
     case 0:
     case 2:
-    case 3:
-        next = (FCV2Sample *)((u16 *)keys + 4);
-        break;
-    case 4:
-        next = (FCV2Sample *)((u16 *)keys + 6);
-        break;
-    case 1:
-        next = keys + 1;
-        break;
-    default:
-        break;
+    case 3: next = (FCV2Sample *)((u16 *)keys + 4); break;
+    case 4: next = (FCV2Sample *)((u16 *)keys + 6); break;
+    case 1: next = keys + 1; break;
+    default: break;
     }
 
     frame_scale = pack->frame_scale;
@@ -697,17 +605,10 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
             switch (next->type) {
             case 0:
             case 2:
-            case 3:
-                next = (FCV2Sample *)((u16 *)next + 4);
-                break;
-            case 4:
-                next = (FCV2Sample *)((u16 *)next + 6);
-                break;
-            case 1:
-                next = next + 1;
-                break;
-            default:
-                break;
+            case 3: next = (FCV2Sample *)((u16 *)next + 4); break;
+            case 4: next = (FCV2Sample *)((u16 *)next + 6); break;
+            case 1: next = next + 1; break;
+            default: break;
             }
         }
         pack->cursor = next;
@@ -730,17 +631,10 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
         switch (previous->type) {
         case 0:
         case 2:
-        case 3:
-            next = (FCV2Sample *)((u16 *)next + 4);
-            break;
-        case 4:
-            next = (FCV2Sample *)((u16 *)next + 6);
-            break;
-        case 1:
-            next = next + 1;
-            break;
-        default:
-            break;
+        case 3: next = (FCV2Sample *)((u16 *)next + 4); break;
+        case 4: next = (FCV2Sample *)((u16 *)next + 6); break;
+        case 1: next = next + 1; break;
+        default: break;
         }
     }
     pack->cursor = next;
@@ -795,12 +689,10 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
     }
 
     switch (near_previous->type) {
-    case 3:
-        return previous_value;
+    case 3: return previous_value;
     case 0:
         return previous_value +
-            ((next_value - previous_value) * (frame - previous_frame)) /
-            (next_frame - previous_frame);
+               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
     case 1:
     case 2:
     case 4: {
@@ -812,29 +704,19 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
         f32 inverse_span_squared = inverse_span * inverse_span;
         f32 offset_squared_over_span = offset_squared * inverse_span;
         f32 offset_cubed_over_span_squared = offset_cubed * inverse_span_squared;
-        f32 three_offset_squared_over_span_squared =
-            three_times_offset_squared * inverse_span_squared;
+        f32 three_offset_squared_over_span_squared = three_times_offset_squared * inverse_span_squared;
         f32 twice_offset_cubed_over_span_cubed =
-            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) *
-            inverse_span;
-        f32 next_tangent_weight =
-            offset_cubed_over_span_squared - offset_squared_over_span;
-        f32 previous_tangent_weight =
-            (next_tangent_weight - offset_squared_over_span) + frame_offset;
+            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) * inverse_span;
+        f32 next_tangent_weight = offset_cubed_over_span_squared - offset_squared_over_span;
+        f32 previous_tangent_weight = (next_tangent_weight - offset_squared_over_span) + frame_offset;
         f32 previous_value_weight =
-            (twice_offset_cubed_over_span_cubed -
-             three_offset_squared_over_span_squared) + 1.0f;
-        f32 next_value_weight =
-            three_offset_squared_over_span_squared -
-            twice_offset_cubed_over_span_cubed;
+            (twice_offset_cubed_over_span_cubed - three_offset_squared_over_span_squared) + 1.0f;
+        f32 next_value_weight = three_offset_squared_over_span_squared - twice_offset_cubed_over_span_cubed;
 
-        return previous_value * previous_value_weight +
-            next_value * next_value_weight +
-            previous_out_tangent * previous_tangent_weight +
-            next_in_tangent * next_tangent_weight;
+        return previous_value * previous_value_weight + next_value * next_value_weight +
+               previous_out_tangent * previous_tangent_weight + next_in_tangent * next_tangent_weight;
     }
-    default:
-        return 0.0f;
+    default: return 0.0f;
     }
 }
 
@@ -842,8 +724,7 @@ static f32 FCV2_getPackVal(FCV2Pack *pack, void *key_data, s32 key_count, f32 fr
  * Evaluates a compact spline at frame. When output is not null, it receives
  * the key that frame lands on (within FCV2_KEY_FRAME_TIME) or null.
  */
-static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame)
-{
+static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame) {
     FCV2Sample **key_output = output;
     FCV2Sample *previous = data;
     FCV2Sample *next = previous + 1;
@@ -861,14 +742,9 @@ static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame)
     switch (previous_type) {
     case 0:
     case 2:
-    case 3:
-        next = (FCV2Sample *)((u16 *)previous + 4);
-        break;
-    case 1:
-        break;
-    default:
-        next = previous;
-        break;
+    case 3: next = (FCV2Sample *)((u16 *)previous + 4); break;
+    case 1: break;
+    default: next = previous; break;
     }
 
     if (output != 0) {
@@ -900,14 +776,9 @@ static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame)
         switch (previous_type) {
         case 0:
         case 2:
-        case 3:
-            next = (FCV2Sample *)((u16 *)next + 4);
-            break;
-        case 1:
-            next = previous + 1;
-            break;
-        default:
-            break;
+        case 3: next = (FCV2Sample *)((u16 *)next + 4); break;
+        case 1: next = previous + 1; break;
+        default: break;
         }
     }
 
@@ -953,12 +824,10 @@ static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame)
     }
 
     switch (previous_type) {
-    case 3:
-        return previous_value;
+    case 3: return previous_value;
     case 0:
         return previous_value +
-            ((next_value - previous_value) * (frame - previous_frame)) /
-            (next_frame - previous_frame);
+               ((next_value - previous_value) * (frame - previous_frame)) / (next_frame - previous_frame);
     case 1:
     case 2: {
         f32 inverse_span = 1.0f / (next_frame - previous_frame);
@@ -969,34 +838,23 @@ static f32 FCV2_getVal(void *output, void *data, s32 key_count, f32 frame)
         f32 inverse_span_squared = inverse_span * inverse_span;
         f32 offset_squared_over_span = offset_squared * inverse_span;
         f32 offset_cubed_over_span_squared = offset_cubed * inverse_span_squared;
-        f32 three_offset_squared_over_span_squared =
-            three_times_offset_squared * inverse_span_squared;
+        f32 three_offset_squared_over_span_squared = three_times_offset_squared * inverse_span_squared;
         f32 twice_offset_cubed_over_span_cubed =
-            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) *
-            inverse_span;
-        f32 next_tangent_weight =
-            offset_cubed_over_span_squared - offset_squared_over_span;
-        f32 previous_tangent_weight =
-            (next_tangent_weight - offset_squared_over_span) + frame_offset;
+            (offset_cubed_over_span_squared + offset_cubed_over_span_squared) * inverse_span;
+        f32 next_tangent_weight = offset_cubed_over_span_squared - offset_squared_over_span;
+        f32 previous_tangent_weight = (next_tangent_weight - offset_squared_over_span) + frame_offset;
         f32 previous_value_weight =
-            (twice_offset_cubed_over_span_cubed -
-             three_offset_squared_over_span_squared) + 1.0f;
-        f32 next_value_weight =
-            three_offset_squared_over_span_squared -
-            twice_offset_cubed_over_span_cubed;
+            (twice_offset_cubed_over_span_cubed - three_offset_squared_over_span_squared) + 1.0f;
+        f32 next_value_weight = three_offset_squared_over_span_squared - twice_offset_cubed_over_span_cubed;
 
-        return previous_value * previous_value_weight +
-            next_value * next_value_weight +
-            previous_out_tangent * previous_tangent_weight +
-            next_in_tangent * next_tangent_weight;
+        return previous_value * previous_value_weight + next_value * next_value_weight +
+               previous_out_tangent * previous_tangent_weight + next_in_tangent * next_tangent_weight;
     }
-    default:
-        return 0.0f;
+    default: return 0.0f;
     }
 }
 
-f32 FCV2_getValue(FCV2Value *curve, f32 frame)
-{
+f32 FCV2_getValue(FCV2Value *curve, f32 frame) {
     if (curve->type == 3) {
         return FCV2_getVal(0, &curve->value, curve->cursor, frame);
     }
@@ -1011,8 +869,7 @@ f32 FCV2_getValue(FCV2Value *curve, f32 frame)
  * output parameter only while walking a spline (curve->type == 3);
  * FCV2_getValue's equivalent call passes a null output there instead.
  */
-f32 FCV2_getValueAndKey(s32 *key, FCV2Value *curve, f32 frame)
-{
+f32 FCV2_getValueAndKey(s32 *key, FCV2Value *curve, f32 frame) {
     *key = 0;
     if (curve->type == 3) {
         return FCV2_getVal(key, &curve->value, curve->cursor, frame);
@@ -1028,8 +885,7 @@ f32 FCV2_getValueAndKey(s32 *key, FCV2Value *curve, f32 frame)
  * the curve attribute from a type 3 record, and the type 2 records whose
  * id matches attribute_id (split by their flag bit).
  */
-void FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes)
-{
+void FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes) {
     FCV2AttributeStream *stream = attributes;
     FCV2AttributeRecord *attribute;
     u32 *stream_size = &stream->byte_size;
@@ -1051,9 +907,7 @@ void FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes)
             pack->attribute_hash = payload[0] * 0x1f + payload[1];
             break;
         }
-        case 3:
-            pack->curve_attribute = &attribute->payload_words[0];
-            break;
+        case 3: pack->curve_attribute = &attribute->payload_words[0]; break;
         case 2: {
             u32 *payload = attribute->payload_words;
             u8 flags = (u8)payload[0];
@@ -1082,8 +936,7 @@ void FCV2_readAttribute(FCV2Pack *pack, FCV2AttributeStream *attributes)
 }
 
 /* Returns 0 when data starts with the "FCV" signature, 1 for null and 2 otherwise. */
-int FCV2_checkData(void *data)
-{
+int FCV2_checkData(void *data) {
     FCV2DataHeader *header;
 
     if (data == 0) {
@@ -1097,8 +950,7 @@ int FCV2_checkData(void *data)
     return 0;
 }
 
-void FCV2_setStep(f32 step)
-{
+void FCV2_setStep(f32 step) {
     fcv2Step = __builtin_fabsf(step) * 0.5f;
 }
 
@@ -1107,8 +959,7 @@ void FCV2_setStep(f32 step)
  * and the cursor at the first key. Format 2 and later read their attribute
  * stream first and start the keys after it.
  */
-void FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve)
-{
+void FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve) {
     f32 frame_scale;
     f32 frame_offset;
     u16 *frame_cursor;
@@ -1151,8 +1002,7 @@ void FCV2_resetPack(FCV2Pack *pack, FCV2CurveData *curve)
  * Returns the type 4 attribute at *cursor and advances the cursor past it.
  * Any other record yields defaultAttr and leaves the cursor in place.
  */
-FCV2Attribute *FCV2_getPackAttribute(void **cursor)
-{
+FCV2Attribute *FCV2_getPackAttribute(void **cursor) {
     FCV2Attribute *attribute = *cursor;
     FCV2Attribute *result;
 
@@ -1169,8 +1019,7 @@ FCV2Attribute *FCV2_getPackAttribute(void **cursor)
  * Returns the next key's value from a compact pack and advances the cursor.
  * Type 1 is a constant, type 3 a spline run, and type 0 or others give 0.
  */
-f32 FCV2_getPackValue(FCV2Pack *pack, f32 frame)
-{
+f32 FCV2_getPackValue(FCV2Pack *pack, f32 frame) {
     FCV2KeyHeader *key = pack->cursor;
     s32 type = key->type_flags & 0xf;
     f32 value = 0.0f;
@@ -1180,12 +1029,8 @@ f32 FCV2_getPackValue(FCV2Pack *pack, f32 frame)
         value = key->value_or_spline_data;
         pack->cursor = key + 1;
         break;
-    case 0:
-        pack->cursor = &key->value_or_spline_data;
-        break;
-    case 3:
-        value = FCV2_getPackVal(pack, &key->value_or_spline_data, key->key_count, frame);
-        break;
+    case 0: pack->cursor = &key->value_or_spline_data; break;
+    case 3: value = FCV2_getPackVal(pack, &key->value_or_spline_data, key->key_count, frame); break;
     default:
         value = 0.0f;
         pack->cursor = &key->value_or_spline_data;
@@ -1199,8 +1044,7 @@ f32 FCV2_getPackValue(FCV2Pack *pack, f32 frame)
  * Returns the first key of a type 3 key stream whose frame is at or after
  * frame, or the last key when none is. Returns 0 for other streams.
  */
-u16 *FCV2_getKey(u16 *cursor, f32 frame)
-{
+u16 *FCV2_getKey(u16 *cursor, f32 frame) {
     s32 last_key;
     s32 index;
     u16 type;
@@ -1221,19 +1065,13 @@ u16 *FCV2_getKey(u16 *cursor, f32 frame)
                 switch (type) {
                 case 0:
                 case 2:
-                case 3:
-                    cursor += 4;
-                    break;
-                case 1:
-                    cursor += 8;
-                    break;
-                default:
-                    break;
+                case 3: cursor += 4; break;
+                case 1: cursor += 8; break;
+                default: break;
                 }
 
                 index++;
             } while (index < last_key);
-
         }
 
         return cursor;
@@ -1243,8 +1081,7 @@ u16 *FCV2_getKey(u16 *cursor, f32 frame)
 }
 
 /* Steps through the keys of a type 3 stream. It computes and returns nothing. */
-void FCV2_dump(u16 *data)
-{
+void FCV2_dump(u16 *data) {
     u16 key_count;
     u16 *cursor;
     s32 index;
@@ -1258,14 +1095,9 @@ void FCV2_dump(u16 *data)
                 switch (cursor[0]) {
                 case 0:
                 case 2:
-                case 3:
-                    cursor += 4;
-                    break;
-                case 1:
-                    cursor += 8;
-                    break;
-                default:
-                    break;
+                case 3: cursor += 4; break;
+                case 1: cursor += 8; break;
+                default: break;
                 }
                 index++;
             } while (index < key_count);

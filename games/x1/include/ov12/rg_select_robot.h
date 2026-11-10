@@ -66,8 +66,7 @@ extern RgSelectRobot *CreateRgSelectRobot(struct RgDrawStudio *pStudio);
 extern void DisposeRgSelectRobot(RgSelectRobot *pCont);
 extern void RgSelectRobotScreenPos(RgSelectRobot *pCont, float screenPos);
 extern void RgSelectRobotSetMode(RgSelectRobot *pCont, int mode);
-extern void RgSelectRobotSet(RgSelectRobot *pCont,
-                             struct RgSelectRobotChoice *selection);
+extern void RgSelectRobotSet(RgSelectRobot *pCont, struct RgSelectRobotChoice *selection);
 extern void RgSelectRobotPassTime(RgSelectRobot *pCont, float deltaTime);
 extern void RgSelectRobotDisp(RgSelectRobot *pCont);
 

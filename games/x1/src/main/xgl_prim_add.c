@@ -53,8 +53,7 @@ void xglPrimAddGifTag(XglPrim *prim, int count) {
 }
 
 /* Writes a Gouraud triangle strip of `vertex_count` vertices into the prim's output buffer as a direct GIF packet. */
-void xglPrimAddGouraudStripN(XglPrim *prim, int vertex_count)
-{
+void xglPrimAddGouraudStripN(XglPrim *prim, int vertex_count) {
     u32 *output_buffer;
     u32 *output;
     XglPrimAddPosition position_offset;
@@ -166,16 +165,14 @@ void xglPrimAddGouraudStripN(XglPrim *prim, int vertex_count)
         }
         break;
     }
-    default:
-        break;
+    default: break;
     }
 
     xglPrimAddGifTagDirect(prim->packet, output_buffer, vertex_count * 2 + 1);
 }
 
 /* Writes a line strip of `vertex_count` vertices into the prim's output buffer as a direct GIF packet. */
-void xglPrimAddLineStripN(XglPrim *prim, int vertex_count)
-{
+void xglPrimAddLineStripN(XglPrim *prim, int vertex_count) {
     u32 *output_buffer;
     u32 *output;
     XglPrimAddPosition position_offset;
@@ -251,7 +248,7 @@ void xglPrimAddLineStripN(XglPrim *prim, int vertex_count)
         index = 0;
         if (vertex_count > 0) {
             do {
-            const XglPrimAddPosition *position = &positions[*position_index++];
+                const XglPrimAddPosition *position = &positions[*position_index++];
 
                 output[0] = position->component[0] + position_offset.component[0];
                 output[1] = position->component[1] + position_offset.component[1];
@@ -279,8 +276,7 @@ void xglPrimAddLineStripN(XglPrim *prim, int vertex_count)
         }
         break;
     }
-    default:
-        break;
+    default: break;
     }
 
     xglPrimAddGifTagDirect(prim->packet, output_buffer, vertex_count + 3);

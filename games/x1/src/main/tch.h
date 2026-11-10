@@ -32,7 +32,7 @@ typedef struct TchEntry {
 typedef struct TimeChart {
     unsigned char unmodeled_00[3];
     signed char relocated; /* +0x03: zero until getInfoAddr() has fixed up the resource's own pointers */
-    u16 recordCount; /* +0x04 */
+    u16 recordCount;       /* +0x04 */
     unsigned char unmodeled_06[0x1a];
     TchEntry records[1]; /* +0x20 */
 } TimeChart;

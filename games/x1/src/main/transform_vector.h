@@ -11,10 +11,8 @@
 
 extern void xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
 
-extern void xglVectorMulMat(Vector4 *destination, Matrix4 matrix,
-                            const Vector4 *vector);
+extern void xglVectorMulMat(Vector4 *destination, Matrix4 matrix, const Vector4 *vector);
 
-void transformVector2(Vector4 *destination, const Vector4 *vectors, int count,
-                      TransformParams *params);
+void transformVector2(Vector4 *destination, const Vector4 *vectors, int count, TransformParams *params);
 
 #endif /* SRC_MAIN_TRANSFORM_VECTOR_H */

@@ -58,40 +58,40 @@ typedef struct VMSlots {
  * name with pc), then the frame's locals and operand stack.
  */
 typedef struct VMFrame {
-    unsigned short pc;                  /* +0x00 */
-    unsigned short nextPc;              /* +0x02 */
-    JavaMethod *callee;                 /* +0x04 */
-    VMSlots locals;                     /* +0x08 */
-    VMSlots stack;                      /* +0x10 */
+    unsigned short pc;     /* +0x00 */
+    unsigned short nextPc; /* +0x02 */
+    JavaMethod *callee;    /* +0x04 */
+    VMSlots locals;        /* +0x08 */
+    VMSlots stack;         /* +0x10 */
 } VMFrame;
 
 typedef struct JThread {
-    unsigned int : 32;                  /* +0x00 */
-    struct JThread *previous;           /* +0x04 */
-    struct JThread *next;               /* +0x08 */
-    u8 kind;                            /* +0x0c */
-    u8 wait_kind;                       /* +0x0d */
-    unsigned short : 16;                /* +0x0e */
-    void *object;                       /* +0x10 */
+    unsigned int : 32;                     /* +0x00 */
+    struct JThread *previous;              /* +0x04 */
+    struct JThread *next;                  /* +0x08 */
+    u8 kind;                               /* +0x0c */
+    u8 wait_kind;                          /* +0x0d */
+    unsigned short : 16;                   /* +0x0e */
+    void *object;                          /* +0x10 */
     void (*reset)(struct JThread *thread); /* +0x14 */
-    void *method;                       /* +0x18 */
-    unsigned int : 32;                  /* +0x1c */
-    unsigned int : 32;                  /* +0x20 */
-    u32 flags;                          /* +0x24 */
-    VMSlot *stack;                      /* +0x28 */
-    VMFrame *frames;                    /* +0x2c */
+    void *method;                          /* +0x18 */
+    unsigned int : 32;                     /* +0x1c */
+    unsigned int : 32;                     /* +0x20 */
+    u32 flags;                             /* +0x24 */
+    VMSlot *stack;                         /* +0x28 */
+    VMFrame *frames;                       /* +0x2c */
     /* wait_kind selects elapsed frames, a native peer, or a thread. */
     union {
         int elapsed_frames;
         void *object;
         struct JThread *thread;
-    } wait_target;                    /* +0x30, four-byte tagged storage */
-    int wait_parameter;                 /* +0x34 */
-    u16 stack_offset;                   /* +0x38 */
-    short stack_limit;                  /* +0x3a */
-    short resume_frames;                /* +0x3c: signed, the VM loads it lh */
-    short frame_depth;                  /* +0x3e, signed call-stack depth */
-    short frame_limit;                  /* +0x40 */
+    } wait_target;       /* +0x30, four-byte tagged storage */
+    int wait_parameter;  /* +0x34 */
+    u16 stack_offset;    /* +0x38 */
+    short stack_limit;   /* +0x3a */
+    short resume_frames; /* +0x3c: signed, the VM loads it lh */
+    short frame_depth;   /* +0x3e, signed call-stack depth */
+    short frame_limit;   /* +0x40 */
 } JThread;
 
 /* JThread.kind (the index of tiAlgName, "JTHREAD_ALG_*"): the Java object kind a thread runs. */

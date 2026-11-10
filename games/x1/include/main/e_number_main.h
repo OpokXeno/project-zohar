@@ -21,12 +21,12 @@ typedef struct ESpriteMainData {
 typedef struct ESprite {
     signed char state;      /* +0x00 */
     u8 unmodeled_001[3];    /* +0x01..0x03 */
-    short x;                 /* +0x04 */
-    short y;                 /* +0x06 */
-    int work;                /* +0x08 */
-    signed char color[4];    /* +0x0c..0x0f */
+    short x;                /* +0x04 */
+    short y;                /* +0x06 */
+    int work;               /* +0x08 */
+    signed char color[4];   /* +0x0c..0x0f */
     u8 unmodeled_010[0x14]; /* +0x10..0x23 */
-    short spriteId;          /* +0x24 */
+    short spriteId;         /* +0x24 */
 } ESprite;
 
 typedef struct ERibbonPoint {
@@ -40,19 +40,19 @@ typedef struct ERibbonPoint {
 } ERibbonPoint;
 
 typedef struct ETagFontMainData {
-    signed char state;                  /* +0x00 */
-    signed char subState;               /* +0x01 */
-    u8 unmodeled_002[2];                /* +0x02..0x03 */
-    short x;                            /* +0x04 */
-    short y;                            /* +0x06 */
-    int work;                           /* +0x08 */
-    unsigned char color[4];             /* +0x0c..0x0f */
+    signed char state;      /* +0x00 */
+    signed char subState;   /* +0x01 */
+    u8 unmodeled_002[2];    /* +0x02..0x03 */
+    short x;                /* +0x04 */
+    short y;                /* +0x06 */
+    int work;               /* +0x08 */
+    unsigned char color[4]; /* +0x0c..0x0f */
     struct {
         short x;
         short y;
         int work;
         unsigned char color[4];
-        const char *text;               /* +0x1c */
+        const char *text; /* +0x1c */
     } render;
 } ETagFontMainData;
 
@@ -60,19 +60,19 @@ typedef struct ETagFontMainData {
  * points (set and drawn through the same record), eRibbonMain animates the
  * geometry. The record is 0x70 bytes in the windows that embed it. */
 typedef struct ERibbonMainData {
-    short x;                            /* +0x00 */
-    short y;                            /* +0x02 */
-    int work;                           /* +0x04 */
-    short width;                        /* +0x08 */
-    short height;                       /* +0x0a */
-    unsigned char mode;                 /* +0x0c */
-    unsigned char progress;             /* +0x0d */
-    unsigned char visible;              /* +0x0e */
-    unsigned char style;                /* +0x0f */
-    ERibbonPoint points[6];             /* +0x10..0x57 */
-    u8 unmodeled_058[4];                /* +0x58..0x5b */
-    int renderCount;                    /* +0x5c */
-    u8 unmodeled_060[0x10];             /* +0x60..0x6f */
+    short x;                /* +0x00 */
+    short y;                /* +0x02 */
+    int work;               /* +0x04 */
+    short width;            /* +0x08 */
+    short height;           /* +0x0a */
+    unsigned char mode;     /* +0x0c */
+    unsigned char progress; /* +0x0d */
+    unsigned char visible;  /* +0x0e */
+    unsigned char style;    /* +0x0f */
+    ERibbonPoint points[6]; /* +0x10..0x57 */
+    u8 unmodeled_058[4];    /* +0x58..0x5b */
+    int renderCount;        /* +0x5c */
+    u8 unmodeled_060[0x10]; /* +0x60..0x6f */
 } ERibbonMainData;
 
 /* Print opcode 10 takes a number descriptor, opcode 2 takes a sprite

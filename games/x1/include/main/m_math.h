@@ -24,13 +24,12 @@
  * the explicit-register C declaration, the one register value the original
  * object pins.
  */
-float *MMathCalcHermite(float *destination, float parameter,
-                         HermiteVector *tangent_first, HermiteVector *tangent_second,
-                         HermiteVector *endpoint_first, HermiteVector *endpoint_second);
+float *MMathCalcHermite(float *destination, float parameter, HermiteVector *tangent_first,
+                        HermiteVector *tangent_second, HermiteVector *endpoint_first, HermiteVector *endpoint_second);
 
-void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
-                          const HermiteVector *point_prev, const HermiteVector *point_start,
-                          const HermiteVector *point_end, const HermiteVector *point_next);
+void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end, const HermiteVector *point_prev,
+                         const HermiteVector *point_start, const HermiteVector *point_end,
+                         const HermiteVector *point_next);
 
 Matrix4 *MMathScaleMatrix(Matrix4 *out, Matrix4 *matrix, const Vector4 *scale);
 

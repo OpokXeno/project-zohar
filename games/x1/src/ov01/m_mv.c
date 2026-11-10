@@ -43,35 +43,30 @@ static MvParams mvParams;
 
 typedef struct MvGifEnvironment {
     unsigned char unmodeled_00[0x30];
-    u64 transfer_tag;                  /* +0x30 */
+    u64 transfer_tag; /* +0x30 */
     unsigned char unmodeled_38[0x28];
-    int x0 : 32;                       /* +0x60 */
-    int y0 : 32;                       /* +0x64 */
+    int x0 : 32; /* +0x60 */
+    int y0 : 32; /* +0x64 */
     unsigned char unmodeled_68[8];
-    int width : 32;                    /* +0x70 */
-    int height : 32;                   /* +0x74 */
+    int width : 32;  /* +0x70 */
+    int height : 32; /* +0x74 */
     unsigned char unmodeled_78[8];
-    int x1 : 32;                       /* +0x80 */
-    int y1 : 32;                       /* +0x84 */
+    int x1 : 32; /* +0x80 */
+    int y1 : 32; /* +0x84 */
     unsigned char unmodeled_88[8];
 } MvGifEnvironment;
-
-
 
 typedef struct MvRenderControl {
     unsigned char unmodeled_00[0x14];
     u16 movie_gif_control;
 } MvRenderControl;
 
-#define MV_RENDER_STATE ((MvRenderControl *) 0x004a90e0)
+#define MV_RENDER_STATE ((MvRenderControl *)0x004a90e0)
 
 static MvGifEnvironment mvEnv;
 
 #define MV_PAD_SKIP_HELD 0x100
 #define MV_PAD_SKIP_PRESSED 0x40
-
-
-
 
 void MMvStop(void);
 
@@ -92,8 +87,7 @@ typedef struct MvPlayOptions {
 
 int MMvPlay2(MvPlayOptions *options);
 
-int MMvInit(void)
-{
+int MMvInit(void) {
     mvFlags_00A43720 = MV_FLAG_INITIALIZED | MV_FLAG_SKIP_ENABLED;
     return 1;
 }
@@ -102,16 +96,12 @@ int MMvInit(void)
  * Advances the movie by one frame while playing. A skip press stops it; otherwise
  * the frame is decoded, the GIF environment is sent, and the movie is closed at its end.
  */
-void MMvExec(void)
-{
+void MMvExec(void) {
     int finished;
 
-    if (mvFlags_00A43720 & MV_FLAG_PLAYING)
-    {
-        if ((mvFlags_00A43720 & MV_FLAG_SKIP_ENABLED) &&
-            (PadData.half_28 & MV_PAD_SKIP_HELD) &&
-            (PadData.half_2a & MV_PAD_SKIP_PRESSED))
-        {
+    if (mvFlags_00A43720 & MV_FLAG_PLAYING) {
+        if ((mvFlags_00A43720 & MV_FLAG_SKIP_ENABLED) && (PadData.half_28 & MV_PAD_SKIP_HELD) &&
+            (PadData.half_2a & MV_PAD_SKIP_PRESSED)) {
             MMvStop();
             return;
         }
@@ -122,8 +112,7 @@ void MMvExec(void)
         FlushCache(0);
         xglDmaDirectNormal(2, (u32)&mvEnv, 9);
 
-        if (finished)
-        {
+        if (finished) {
             xglMovieClose(mvMovieContext);
             mvFlags_00A43720 &= ~MV_FLAG_PLAYING;
         }
@@ -131,8 +120,7 @@ void MMvExec(void)
 }
 
 /* Plays a movie in the full 512x448 frame at the origin. */
-int MMvPlay(const char *filename)
-{
+int MMvPlay(const char *filename) {
     MvPlayOptions options;
 
     options.flags = MV_PLAY_FRAME_FULL;
@@ -146,30 +134,30 @@ int MMvPlay(const char *filename)
  */
 typedef struct MvMovieHandle {
     unsigned char unmodeled_00[0x40];
-    short width;                       /* +0x40 */
-    short height;                      /* +0x42 */
+    short width;  /* +0x40 */
+    short height; /* +0x42 */
     unsigned char unmodeled_44[4];
-    int bufferSize;                    /* +0x48 */
+    int bufferSize; /* +0x48 */
     unsigned char unmodeled_4c[0x44];
-    void *arena;                       /* +0x90 */
-    int arenaSize;                     /* +0x94 */
+    void *arena;   /* +0x90 */
+    int arenaSize; /* +0x94 */
     unsigned char unmodeled_98[0x18];
-    void *buf0;                        /* +0xb0 */
-    void *buf1;                        /* +0xb4 */
+    void *buf0; /* +0xb0 */
+    void *buf1; /* +0xb4 */
     unsigned char unmodeled_b8[0x11];
-    unsigned char flag_c9;             /* +0xc9 */
+    unsigned char flag_c9; /* +0xc9 */
     unsigned char unmodeled_ca[0xd0 - 0xca];
 } MvMovieHandle;
 
 /* The 0x180-byte block at mvParams as MMvPlay2 lays it out. */
 typedef struct MvPlayState {
-    MvPlayOptions options;             /* +0x00 */
-    char filename[0x80];               /* +0x18 */
+    MvPlayOptions options; /* +0x00 */
+    char filename[0x80];   /* +0x18 */
     unsigned char unmodeled_98[8];
-    MvMovieHandle movie;               /* +0xa0 */
-    void *arena;                       /* +0x170 */
-    void *buf0;                        /* +0x174 */
-    void *buf1;                        /* +0x178 */
+    MvMovieHandle movie; /* +0xa0 */
+    void *arena;         /* +0x170 */
+    void *buf0;          /* +0x174 */
+    void *buf1;          /* +0x178 */
     unsigned char unmodeled_17c[4];
 } MvPlayState;
 
@@ -188,8 +176,7 @@ extern int xglMovieOpen(void *info, char *name);
  * the movie, checks its decode buffer size and sets the frame rectangle.
  * Returns 1 when playback starts, 0 otherwise.
  */
-int MMvPlay2(MvPlayOptions *options)
-{
+int MMvPlay2(MvPlayOptions *options) {
     MvPlayState *st;
     MvGifEnvironment *env;
     MvMovieHandle *mv;
@@ -258,17 +245,14 @@ int MMvPlay2(MvPlayOptions *options)
     return 1;
 }
 
-void MMvStop(void)
-{
-    if (mvFlags_00A43720 & MV_FLAG_PLAYING)
-    {
+void MMvStop(void) {
+    if (mvFlags_00A43720 & MV_FLAG_PLAYING) {
         xglMovieClose(mvMovieContext);
         mvFlags_00A43720 &= ~MV_FLAG_PLAYING;
     }
 }
 
-int MMvIsPlaying(void)
-{
+int MMvIsPlaying(void) {
     return (mvFlags_00A43720 >> MV_PLAYING_BIT) & 1;
 }
 
@@ -276,54 +260,49 @@ int MMvIsPlaying(void)
  * Returns the remaining movie time and stores the current and total times in the
  * non-null outputs. All three are 0 when no movie is playing.
  */
-int MMvGetTime(int *currentTime, int *totalTime)
-{
+int MMvGetTime(int *currentTime, int *totalTime) {
     short movieCurrentTime = 0;
     short movieTotalTime = 0;
 
-    if (mvFlags_00A43720 & MV_FLAG_PLAYING)
-    {
+    if (mvFlags_00A43720 & MV_FLAG_PLAYING) {
         movieCurrentTime = mvParams.currentTime;
         movieTotalTime = mvParams.totalTime;
     }
 
-    if (currentTime != 0)
-    {
+    if (currentTime != 0) {
         *currentTime = movieCurrentTime;
     }
-    if (totalTime != 0)
-    {
+    if (totalTime != 0) {
         *totalTime = movieTotalTime;
     }
 
     return movieTotalTime - movieCurrentTime;
 }
 
-void MMvSkipEnabled(short enable)
-{
-    if (enable != 0)
-    {
+void MMvSkipEnabled(short enable) {
+    if (enable != 0) {
         mvFlags_00A43720 |= MV_FLAG_SKIP_ENABLED;
-    }
-    else
-    {
+    } else {
         mvFlags_00A43720 &= ~MV_FLAG_SKIP_ENABLED;
     }
 }
 
-
-
 static MvGifEnvironment mvEnv = {
-    { 0x1, 0x80, 0x0, 0x0, 0x0, 0x40, 0x8b, 0x80, 0xee, 0x1e, 0x53, 0x53, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x3f, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0xf0, 0xff, 0x7f, 0x0, 0x0, 0x0, 0x0, 0x0, 0x8, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0 },
+    {0x1,  0x80, 0x0,  0x0, 0x0, 0x40, 0x8b, 0x80, 0xee, 0x1e, 0x53, 0x53, 0x0, 0x0, 0x0, 0x0,
+     0x0,  0x0,  0x0,  0x0, 0x0, 0x0,  0x0,  0x0,  0x3f, 0x0,  0x0,  0x0,  0x0, 0x0, 0x0, 0x0,
+     0xf0, 0xff, 0x7f, 0x0, 0x0, 0x0,  0x0,  0x0,  0x8,  0x0,  0x0,  0x0,  0x0, 0x0, 0x0, 0x0},
     0x0ULL,
-    { 0x6, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0 },
-    28664, 29175,
-    { 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0 },
-    8192, 7168,
-    { 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0 },
-    36856, 36343,
-    { 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0 }
-};
+    {0x6,  0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0,
+     0x80, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0,  0x0, 0x0, 0x0, 0x0,  0x0, 0x0, 0x0, 0x0,  0x0, 0x0, 0x0},
+    28664,
+    29175,
+    {0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0},
+    8192,
+    7168,
+    {0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0, 0x0},
+    36856,
+    36343,
+    {0x0, 0x0, 0x0, 0x80, 0x0, 0x0, 0x0, 0x0}};
 
 const char mvMMvPlayNowPlayingWaitForTheText[48] = "MMvPlay: Now playing, wait for the end of movie";
 

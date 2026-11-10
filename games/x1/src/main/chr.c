@@ -8,10 +8,11 @@
 #include "quadword.h"
 
 /* Bind a following target together with the enabled rotation axes. */
-#define CHR_SET_FOLLOW_TARGET(rotation_value, target_value, flags_value) do { \
-    (rotation_value)->target = (target_value); \
-    (rotation_value)->face_flags = (flags_value); \
-} while (0)
+#define CHR_SET_FOLLOW_TARGET(rotation_value, target_value, flags_value)                                               \
+    do {                                                                                                               \
+        (rotation_value)->target = (target_value);                                                                     \
+        (rotation_value)->face_flags = (flags_value);                                                                  \
+    } while (0)
 
 /*
  * The state byte at Actor+0xa40, past the recovered head of the struct:
@@ -23,30 +24,32 @@
  */
 #define ACTOR_TRANSLATE_STATE_OFFSET 0xa40
 
-#define CLEAR_SEQUENCE_STATE_FLAGS(sequence) \
-    do { (sequence)->state_flags = 0; } while (0)
-
-#define SET_THREAD_ACTOR_WAIT(thread, actor) \
-    do { \
-        (thread)->wait_target.object = (actor); \
-        (thread)->wait_kind = JTHREAD_WAIT_ACTOR; \
-        (thread)->resume_frames = (thread)->frame_depth; \
-        (thread)->flags |= 4; \
+#define CLEAR_SEQUENCE_STATE_FLAGS(sequence)                                                                           \
+    do {                                                                                                               \
+        (sequence)->state_flags = 0;                                                                                   \
     } while (0)
 
-#define SET_THREAD_WAIT_RESUME(thread) \
-    do { \
-        (thread)->resume_frames = (thread)->frame_depth; \
-        (thread)->flags |= 1; \
+#define SET_THREAD_ACTOR_WAIT(thread, actor)                                                                           \
+    do {                                                                                                               \
+        (thread)->wait_target.object = (actor);                                                                        \
+        (thread)->wait_kind = JTHREAD_WAIT_ACTOR;                                                                      \
+        (thread)->resume_frames = (thread)->frame_depth;                                                               \
+        (thread)->flags |= 4;                                                                                          \
+    } while (0)
+
+#define SET_THREAD_WAIT_RESUME(thread)                                                                                 \
+    do {                                                                                                               \
+        (thread)->resume_frames = (thread)->frame_depth;                                                               \
+        (thread)->flags |= 1;                                                                                          \
     } while (0)
 
 /* Name interning and class-field resolution are the two VM operations
  * performed by this native; its field descriptor is deliberately discarded. */
-#define CHR_RESOLVE_PEER_DESCRIPTOR() do { \
-    SceneString *peer_name = loadConstString(chr_peer_string, -1); \
-    (void)lookupClassField(classJava_xeno_Chr, peer_name, 0); \
-} while (0)
-
+#define CHR_RESOLVE_PEER_DESCRIPTOR()                                                                                  \
+    do {                                                                                                               \
+        SceneString *peer_name = loadConstString(chr_peer_string, -1);                                                 \
+        (void)lookupClassField(classJava_xeno_Chr, peer_name, 0);                                                      \
+    } while (0)
 
 /* Script rates are per second; the sequences step once per frame. */
 #define CHR_FRAMES_PER_SECOND 30.0f
@@ -66,11 +69,7 @@ enum {
 };
 
 /* Rotation record face_flags: the axes that are being driven. */
-enum {
-    CHR_FACE_AXIS_X = 0x1,
-    CHR_FACE_AXIS_Y = 0x2,
-    CHR_FACE_AXIS_Z = 0x4
-};
+enum { CHR_FACE_AXIS_X = 0x1, CHR_FACE_AXIS_Y = 0x2, CHR_FACE_AXIS_Z = 0x4 };
 
 /* Actor.flags bits the natives of this class set and clear. */
 enum {
@@ -84,33 +83,24 @@ enum {
 
 /* Actor.status_flags bits. */
 enum {
-    CHR_STATUS_EDGE_FALL = 0x8,         /* setEdgeFall */
-    CHR_STATUS_ELEVATOR = 0x20          /* setElevatorMode */
+    CHR_STATUS_EDGE_FALL = 0x8, /* setEdgeFall */
+    CHR_STATUS_ELEVATOR = 0x20  /* setElevatorMode */
 };
 
 /* Actor.drawEnv.flags bits. */
 enum {
-    CHR_DRAW_SYMMETRY_Y = 0x10,         /* setSymmetryY */
-    CHR_DRAW_POINT_LIGHT = 0x20,        /* point light colours/positions are set */
-    CHR_DRAW_MOTION_NO_UPDATE = 0x100,  /* setMotNoUpdate(2) */
-    CHR_DRAW_CLIP = 0x200,              /* setClip */
-    CHR_DRAW_IGNORE_SHAPE = 0x400       /* ignoreShape */
+    CHR_DRAW_SYMMETRY_Y = 0x10,        /* setSymmetryY */
+    CHR_DRAW_POINT_LIGHT = 0x20,       /* point light colours/positions are set */
+    CHR_DRAW_MOTION_NO_UPDATE = 0x100, /* setMotNoUpdate(2) */
+    CHR_DRAW_CLIP = 0x200,             /* setClip */
+    CHR_DRAW_IGNORE_SHAPE = 0x400      /* ignoreShape */
 };
 
 /* Actor.look_mode, set by the look_* natives. */
-enum {
-    CHR_LOOK_DEFAULT = 1,
-    CHR_LOOK_CAMERA = 2,
-    CHR_LOOK_POINT = 3,
-    CHR_LOOK_CHAR = 4,
-    CHR_LOOK_UNIT = 5
-};
+enum { CHR_LOOK_DEFAULT = 1, CHR_LOOK_CAMERA = 2, CHR_LOOK_POINT = 3, CHR_LOOK_CHAR = 4, CHR_LOOK_UNIT = 5 };
 
 /* setFilter selectors with a draw handler. */
-enum {
-    CHR_FILTER_GUNO = 2,
-    CHR_FILTER_STEALTH = 3
-};
+enum { CHR_FILTER_GUNO = 2, CHR_FILTER_STEALTH = 3 };
 
 /* setParent: a joint with this bit set names a relation rather than a model joint. */
 #define CHR_JOINT_RELATION 0x8000
@@ -136,10 +126,10 @@ enum {
  * the integer, floating or reference representation below. No fixed
  * Java-object field positions are assumed. */
 typedef union ChrFieldValue {
-    Actor * actor;
+    Actor *actor;
     float floating;
     u32 bits;
-    void * native_pointer;
+    void *native_pointer;
     SceneObject object;
 } ChrFieldValue;
 
@@ -217,7 +207,6 @@ typedef union ChrVmArgumentSlot {
     float floating;
 } ChrVmArgumentSlot;
 
-
 typedef struct ChrStartStringValue {
     unsigned char unmodeled_00[4];
     int length;
@@ -280,37 +269,31 @@ extern struct ChrDropShadowEntry DropShadowDefineTable[10];
  * CHR_moveXZ is local to this file. The move trampolines below call it with
  * a mode. Overload -> mode: IFFZ 0, FFFZ 1, I,Object,Z 2, Object,F,Z 3.
  */
-static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments,
-                       u32 *failure_result);
+static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments, u32 *failure_result);
 
 /*
  * CHR_rotX/CHR_rotY/CHR_rotZ are local to this file. The rotation trampolines
  * below call them with a mode. Overload -> mode: FFZ 1, IFZ 0, I,Object,Z 2,
  * Object,F,Z 3 (same as CHR_sclX).
  */
-static void CHR_rotX(int mode, JThread *thread, void *call_block,
-                     u32 *failure_result);
+static void CHR_rotX(int mode, JThread *thread, void *call_block, u32 *failure_result);
 
-static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments,
-                     u32 *failure_result);
+static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments, u32 *failure_result);
 
-static void CHR_rotZ(int mode, JThread *thread, void *call_block,
-                     u32 *failure_result);
+static void CHR_rotZ(int mode, JThread *thread, void *call_block, u32 *failure_result);
 
 /*
  * CHR_motion is local to this file. The mtn trampolines below call it with a
  * mode. Overload -> mode: IIIIIFZ 1, IIFZ 0.
  */
-static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments,
-                       u32 *failure_result);
+static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments, u32 *failure_result);
 
 extern void ACT_setModelWrapper(void *actor, int enabled);
 extern void ACT_setRelation(void *actor, void *parent, int relation, int enabled);
 extern void ACT_setHumanHand(void *actor, int hand);
 extern void ACT_setMotion(void *actor, int motion);
 extern int ACT_initMotion(void *actor);
-extern void ACT_setParent(Actor *actor, int type, Actor *parent,
-                          int joint, int id);
+extern void ACT_setParent(Actor *actor, int type, Actor *parent, int joint, int id);
 
 extern void ACT_updateSequence(Actor *actor);
 extern void ACT_filterGuno(Actor *actor);
@@ -322,13 +305,12 @@ extern void ACT_updatePlayer(Actor *actor);
 extern void ACT_updateMPack(Actor *actor);
 extern int SCRIPT_methodClearGet(void);
 
-extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name,
-                               void *signature_or_type);
+extern JavaMethod *findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
 
 extern void JNI_initThread(JThread *thread);
 const char chr_algorithm_string[] = "algorithm";
 
-static float defaultOffset[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+static float defaultOffset[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
 const char chr_peer_string[] = "peer";
 
@@ -368,15 +350,13 @@ const char chrIdKey[3] = "id";
  * Stores GameLoopState[1] directly into the object's peer field. Unlike the
  * other Chr natives, it does not follow the peer pointer's target.
  */
-void Java_xeno_Chr_getPlayer__(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_getPlayer__(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     field_value->bits = GameLoopState[1];
 }
@@ -386,8 +366,7 @@ void Java_xeno_Chr_getPlayer__(JThread *thread, ChrScaleCall *arguments)
  * is loaded, otherwise reuses the stored peer. The player becomes
  * GameLoopState[1].
  */
-void Java_xeno_Chr_setPlayer__(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_setPlayer__(JThread *thread, ChrScaleCall *arguments) {
     JavaField *field;
     Actor *player;
     Actor *created_actor;
@@ -397,10 +376,8 @@ void Java_xeno_Chr_setPlayer__(JThread *thread, ChrScaleCall *arguments)
     object = arguments->object;
     player_id = ((ChrSavedPartyPrefix *)SaveData)->player_character_id;
 
-    if ((GameResource[0].size == CHR_PLAYER_RESOURCE_SIZE) &&
-        (GameResource[1].state == 9)) {
-        field = lookupClassField(
-            classJava_xeno_Chr, loadConstString(chrIdKey, -1), 0);
+    if ((GameResource[0].size == CHR_PLAYER_RESOURCE_SIZE) && (GameResource[1].state == 9)) {
+        field = lookupClassField(classJava_xeno_Chr, loadConstString(chrIdKey, -1), 0);
         *(u32 *)(object + field->offset) = player_id;
         player = getPeer_Chr(object);
 
@@ -424,8 +401,7 @@ void Java_xeno_Chr_setPlayer__(JThread *thread, ChrScaleCall *arguments)
         ACT_setHumanHand(player, 0);
         ACT_setMotion(player, 0x8000);
     } else {
-        field = lookupClassField(
-            classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
+        field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
         player = *(Actor **)(object + field->offset);
     }
 
@@ -437,9 +413,7 @@ void Java_xeno_Chr_setPlayer__(JThread *thread, ChrScaleCall *arguments)
  * Queues a move of the Chr's actor in X and Z, or toward another Chr, using
  * the argument layout of the given mode. Waits on the thread when wait is set.
  */
-static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments,
-                       u32 *failure_result)
-{
+static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     JavaField *algorithm_field;
     Actor *peer;
@@ -459,8 +433,7 @@ static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
     sequence = &entry->state;
@@ -468,8 +441,7 @@ static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments,
     sequence->channel_mask = CHR_CHANNEL_MOVE;
     sequence->state_flags |= CHR_CHANNEL_MOVE;
 
-    algorithm_field = lookupClassField(
-        classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
     if (*(u32 *)(object + algorithm_field->offset) & 1) {
         source = &peer->position.x;
     } else {
@@ -493,8 +465,7 @@ static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments,
         wait = arguments->wait;
         break;
     case 2:
-        peer_field = lookupClassField(
-            classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
         chr_peer = *(Actor **)(arguments->argument[1].object + peer_field->offset);
         move->frames = arguments->argument[0].integer;
         move->target_actor = chr_peer;
@@ -502,8 +473,7 @@ static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments,
         wait = arguments->argument[2].byte;
         break;
     case 3:
-        peer_field = lookupClassField(
-            classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
         target_field = (void *)(arguments->argument[0].object + peer_field->offset);
         move->frames = -1;
         chr_peer = target_field->actor;
@@ -526,36 +496,24 @@ static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments,
     }
 }
 
-void Java_xeno_Chr_move__IFFZ(JThread *thread, ChrMoveCall *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Chr_move__IFFZ(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
     CHR_moveXZ(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_move__FFFZ(JThread *thread, ChrMoveCall *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Chr_move__FFFZ(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
     CHR_moveXZ(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_move__ILjava_lang_Object_Z(JThread *thread,
-                                              ChrMoveCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_move__ILjava_lang_Object_Z(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
     CHR_moveXZ(2, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_move__Ljava_lang_Object_FZ(JThread *thread,
-                                              ChrMoveCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_move__Ljava_lang_Object_FZ(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
     CHR_moveXZ(3, thread, arguments, failure_result);
 }
 
 /* Starts a spline move of the Chr's actor over frames; waits when wait is set. */
-void Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments,
-                                             u32 *failure_result)
-{
+void Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -572,8 +530,7 @@ void Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *ar
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
@@ -581,8 +538,7 @@ void Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *ar
     track = &entry->move_channel.spline;
     sequence->channel_mask = CHR_CHANNEL_MOVE;
     sequence->state_flags |= CHR_CHANNEL_MOVE;
-    lookupClassField(classJava_xeno_Chr,
-                     loadConstString(chr_algorithm_string, -1), 0);
+    lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
     spline = arguments->spline;
     frames = arguments->frames;
     wait = arguments->wait;
@@ -606,9 +562,7 @@ void Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *ar
 }
 
 /* Starts a spline rotation of the Chr's actor on all rotation axes; waits when wait is set. */
-void Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments,
-                                               u32 *failure_result)
-{
+void Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -625,8 +579,7 @@ void Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
@@ -634,8 +587,7 @@ void Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *
     track = &entry->rotation_channel.spline;
     sequence->channel_mask = CHR_CHANNEL_ROT_ALL;
     sequence->state_flags |= CHR_CHANNEL_ROT_ALL;
-    lookupClassField(classJava_xeno_Chr,
-                     loadConstString(chr_algorithm_string, -1), 0);
+    lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
     spline = arguments->spline;
     frames = arguments->frames;
     wait = arguments->wait;
@@ -662,9 +614,7 @@ void Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *
  * Sets the X-axis rotation of the Chr's actor for the given mode. Waits on
  * the thread when wait is set.
  */
-static void CHR_rotX(int mode, JThread *thread, void *call_block,
-                     u32 *failure_result)
-{
+static void CHR_rotX(int mode, JThread *thread, void *call_block, u32 *failure_result) {
     ChrRotCall *arguments = call_block;
     ChrRotRateFollowCall *rate_follow = call_block;
     JavaField *peer_field;
@@ -685,16 +635,11 @@ static void CHR_rotX(int mode, JThread *thread, void *call_block,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(
-        classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
 
-    rotation_source =
-        (*(u32 *)(object + algorithm_field->offset) & 1) != 0
-            ? &peer->rotation.x
-            : defaultOffset;
+    rotation_source = (*(u32 *)(object + algorithm_field->offset) & 1) != 0 ? &peer->rotation.x : defaultOffset;
 
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
     sequence = &entry->state;
@@ -706,19 +651,14 @@ static void CHR_rotX(int mode, JThread *thread, void *call_block,
     case 0:
         rotation->duration[0] = arguments->first.integer;
         rotation->face_flags &= ~CHR_FACE_AXIS_X;
-        rotation->goal[0] =
-            ((arguments->second.floating + rotation_source[0]) / 180.0f) *
-            chrRotXFramesDegToRad;
+        rotation->goal[0] = ((arguments->second.floating + rotation_source[0]) / 180.0f) * chrRotXFramesDegToRad;
         wait = arguments->wait;
         break;
     case 1:
         rotation->duration[0] = -1;
         rotation->face_flags &= ~CHR_FACE_AXIS_X;
-        rotation->goal[0] =
-            ((arguments->first.floating + rotation_source[0]) / 180.0f) *
-            chrRotXRateDegToRad;
-        rotation->step[0] =
-            ((arguments->second.floating / 180.0f) * chrRotXRateDegToRad) / CHR_FRAMES_PER_SECOND;
+        rotation->goal[0] = ((arguments->first.floating + rotation_source[0]) / 180.0f) * chrRotXRateDegToRad;
+        rotation->step[0] = ((arguments->second.floating / 180.0f) * chrRotXRateDegToRad) / CHR_FRAMES_PER_SECOND;
         wait = arguments->wait;
         break;
     case 2: {
@@ -736,8 +676,7 @@ static void CHR_rotX(int mode, JThread *thread, void *call_block,
         rotation->face_flags |= CHR_FACE_AXIS_X;
         rotation->duration[0] = -1;
         rotation->target = target_peer;
-        rotation->step[0] =
-            ((arguments->second.floating / 180.0f) * chrRotXStepDegToRad) / CHR_FRAMES_PER_SECOND;
+        rotation->step[0] = ((arguments->second.floating / 180.0f) * chrRotXStepDegToRad) / CHR_FRAMES_PER_SECOND;
         wait = arguments->wait;
         break;
     }
@@ -761,9 +700,7 @@ static void CHR_rotX(int mode, JThread *thread, void *call_block,
  * Sets the Y-axis rotation of the Chr's actor for the given mode. Waits on
  * the thread when wait is set.
  */
-static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments,
-                     u32 *failure_result)
-{
+static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     JavaField *algorithm_field;
     Actor *peer;
@@ -782,16 +719,11 @@ static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(
-        classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
 
-    rotation_source =
-        (*(u32 *)(object + algorithm_field->offset) & 1) != 0
-            ? &peer->rotation.x
-            : defaultOffset;
+    rotation_source = (*(u32 *)(object + algorithm_field->offset) & 1) != 0 ? &peer->rotation.x : defaultOffset;
 
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
     sequence = &entry->state;
@@ -803,26 +735,20 @@ static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments,
     case 0:
         rotation->duration[1] = arguments->first.integer;
         rotation->face_flags &= ~CHR_FACE_AXIS_Y;
-        rotation->goal[1] =
-            ((arguments->second.floating + rotation_source[1]) / 180.0f) *
-            chrRotYFramesDegToRad;
+        rotation->goal[1] = ((arguments->second.floating + rotation_source[1]) / 180.0f) * chrRotYFramesDegToRad;
         wait = arguments->wait;
         break;
     case 1:
         rotation->duration[1] = -1;
         rotation->face_flags &= ~CHR_FACE_AXIS_Y;
-        rotation->goal[1] =
-            ((arguments->first.floating + rotation_source[1]) / 180.0f) *
-            chrRotYRateDegToRad;
-        rotation->step[1] =
-            ((arguments->second.floating / 180.0f) * chrRotYRateDegToRad) / CHR_FRAMES_PER_SECOND;
+        rotation->goal[1] = ((arguments->first.floating + rotation_source[1]) / 180.0f) * chrRotYRateDegToRad;
+        rotation->step[1] = ((arguments->second.floating / 180.0f) * chrRotYRateDegToRad) / CHR_FRAMES_PER_SECOND;
         wait = arguments->wait;
         break;
     case 2: {
         u32 updated_axis_flags;
 
-        peer_field = lookupClassField(
-            classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
         target_peer = *(Actor **)(arguments->second.object + peer_field->offset);
         updated_axis_flags = rotation->face_flags | CHR_FACE_AXIS_Y;
         rotation->duration[1] = arguments->first.integer;
@@ -831,14 +757,12 @@ static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments,
         break;
     }
     case 3:
-        peer_field = lookupClassField(
-            classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
         target_peer = *(Actor **)(arguments->first.object + peer_field->offset);
         rotation->duration[1] = -1;
         rotation->face_flags |= CHR_FACE_AXIS_Y;
         rotation->target = target_peer;
-        rotation->step[1] =
-            ((arguments->second.floating / 180.0f) * chrRotYStepDegToRad) / CHR_FRAMES_PER_SECOND;
+        rotation->step[1] = ((arguments->second.floating / 180.0f) * chrRotYStepDegToRad) / CHR_FRAMES_PER_SECOND;
         wait = arguments->wait;
         break;
     }
@@ -862,9 +786,7 @@ static void CHR_rotY(int mode, JThread *thread, ChrRotCall *arguments,
  * Sets the Z-axis rotation of the Chr's actor for the given mode. Waits on
  * the thread when wait is set.
  */
-static void CHR_rotZ(int mode, JThread *thread, void *call_block,
-                     u32 *failure_result)
-{
+static void CHR_rotZ(int mode, JThread *thread, void *call_block, u32 *failure_result) {
     ChrRotCall *arguments = call_block;
     ChrRotRateFollowCall *rate_follow = call_block;
     JavaField *peer_field;
@@ -885,16 +807,11 @@ static void CHR_rotZ(int mode, JThread *thread, void *call_block,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(
-        classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
 
-    rotation_source =
-        (*(u32 *)(object + algorithm_field->offset) & 1) != 0
-            ? &peer->rotation.x
-            : defaultOffset;
+    rotation_source = (*(u32 *)(object + algorithm_field->offset) & 1) != 0 ? &peer->rotation.x : defaultOffset;
 
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
     sequence = &entry->state;
@@ -906,19 +823,14 @@ static void CHR_rotZ(int mode, JThread *thread, void *call_block,
     case 0:
         rotation->duration[2] = arguments->first.integer;
         rotation->face_flags &= ~CHR_FACE_AXIS_Z;
-        rotation->goal[2] =
-            ((arguments->second.floating + rotation_source[2]) / 180.0f) *
-            chrRotZFramesDegToRad;
+        rotation->goal[2] = ((arguments->second.floating + rotation_source[2]) / 180.0f) * chrRotZFramesDegToRad;
         wait = arguments->wait;
         break;
     case 1:
         rotation->duration[2] = -1;
         rotation->face_flags &= ~CHR_FACE_AXIS_Z;
-        rotation->goal[2] =
-            ((arguments->first.floating + rotation_source[2]) / 180.0f) *
-            chrRotZRateDegToRad;
-        rotation->step[2] =
-            ((arguments->second.floating / 180.0f) * chrRotZRateDegToRad) / CHR_FRAMES_PER_SECOND;
+        rotation->goal[2] = ((arguments->first.floating + rotation_source[2]) / 180.0f) * chrRotZRateDegToRad;
+        rotation->step[2] = ((arguments->second.floating / 180.0f) * chrRotZRateDegToRad) / CHR_FRAMES_PER_SECOND;
         wait = arguments->wait;
         break;
     case 2: {
@@ -936,8 +848,7 @@ static void CHR_rotZ(int mode, JThread *thread, void *call_block,
         rotation->face_flags |= 2;
         rotation->duration[2] = -1;
         rotation->target = target_peer;
-        rotation->step[2] =
-            ((arguments->second.floating / 180.0f) * chrRotZStepDegToRad) / CHR_FRAMES_PER_SECOND;
+        rotation->step[2] = ((arguments->second.floating / 180.0f) * chrRotZStepDegToRad) / CHR_FRAMES_PER_SECOND;
         wait = arguments->wait;
         break;
     }
@@ -957,81 +868,51 @@ static void CHR_rotZ(int mode, JThread *thread, void *call_block,
     }
 }
 
-void Java_xeno_Chr_rotX__FFZ(JThread *thread, ChrRotCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_rotX__FFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotX(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotX__IFZ(JThread *thread, ChrRotCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_rotX__IFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotX(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotX__ILjava_lang_Object_Z(JThread *thread,
-                                              ChrRotCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_rotX__ILjava_lang_Object_Z(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotX(2, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotX__Ljava_lang_Object_FZ(JThread *thread,
-                                              ChrRotRateFollowCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_rotX__Ljava_lang_Object_FZ(JThread *thread, ChrRotRateFollowCall *arguments, u32 *failure_result) {
     CHR_rotX(3, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotY__FFZ(JThread *thread, ChrRotCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_rotY__FFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotY(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotY__IFZ(JThread *thread, ChrRotCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_rotY__IFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotY(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotY__ILjava_lang_Object_Z(JThread *thread,
-                                              ChrRotCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_rotY__ILjava_lang_Object_Z(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotY(2, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotY__Ljava_lang_Object_FZ(JThread *thread,
-                                              ChrRotCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_rotY__Ljava_lang_Object_FZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotY(3, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotZ__FFZ(JThread *thread, ChrRotCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_rotZ__FFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotZ(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotZ__IFZ(JThread *thread, ChrRotCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_rotZ__IFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotZ(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotZ__ILjava_lang_Object_Z(JThread *thread,
-                                              ChrRotCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_rotZ__ILjava_lang_Object_Z(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
     CHR_rotZ(2, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ(JThread *thread,
-                                              ChrRotRateFollowCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ(JThread *thread, ChrRotRateFollowCall *arguments, u32 *failure_result) {
     CHR_rotZ(3, thread, arguments, failure_result);
 }
 
@@ -1039,10 +920,7 @@ void Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ(JThread *thread,
  * Selects the actor's update handler for the start mode. Mode 1 also binds
  * the named script method to the Chr's thread.
  */
-void Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread,
-                                               ChrStartCall *arguments,
-                                               u32 *failure_result)
-{
+void Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread, ChrStartCall *arguments, u32 *failure_result) {
     int mode;
     SceneObject object;
     JavaField *peer_field;
@@ -1057,17 +935,14 @@ void Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer_value = (void *)(object + peer_field->offset);
     peer = peer_value->actor;
     state = &actSequence[peer->number].state;
     mode = arguments->mode;
     state->cleared_on_init = mode;
     switch (mode) {
-    case 0:
-        peer->update = ACT_updateDefault;
-        break;
+    case 0: peer->update = ACT_updateDefault; break;
     case 4:
         state->cleared_on_init = 4;
         peer->update = ACT_updateSequence;
@@ -1093,9 +968,7 @@ void Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread,
             state->handler[3] = 0;
         }
         value = method_name->value;
-        method = findMethod(scene_class,
-                            loadConstString(value->data, value->length),
-                            TYPE_Void);
+        method = findMethod(scene_class, loadConstString(value->data, value->length), TYPE_Void);
         state->cleared_on_init_run[0] = method;
         chr_thread = JTHREAD_get(object);
         if (chr_thread != 0) {
@@ -1116,8 +989,7 @@ void Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread,
         state->cleared_on_init = 2;
         peer->update = ACT_updatePlayer;
         break;
-    case 3:
-        break;
+    case 3: break;
     case 5:
         state->state_flags = 0;
         state->flags = 0;
@@ -1130,9 +1002,7 @@ void Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread,
  * Stops the Chr: clears the 0x10 flag of its thread and copies the actor's
  * position and rotation into the translate and rotate fields.
  */
-void Java_xeno_Chr_stop__(JThread *thread, ChrObjectCall *arguments,
-                          u32 *failure_result)
-{
+void Java_xeno_Chr_stop__(JThread *thread, ChrObjectCall *arguments, u32 *failure_result) {
     JavaField *field;
     Actor *peer;
     JThread *chr_thread;
@@ -1143,30 +1013,23 @@ void Java_xeno_Chr_stop__(JThread *thread, ChrObjectCall *arguments,
         *failure_result = 0;
         return;
     }
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chr_peer_string, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + field->offset);
     chr_thread = JTHREAD_get(object);
     if (chr_thread != 0) {
         chr_thread->flags &= ~0x10;
     }
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateXKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateXKey, -1), 0);
     *(float *)(object + field->offset) = peer->position.x;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateYKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateYKey, -1), 0);
     *(float *)(object + field->offset) = peer->position.y;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateZKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateZKey, -1), 0);
     *(float *)(object + field->offset) = peer->position.z;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateXKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateXKey, -1), 0);
     *(float *)(object + field->offset) = peer->rotation.x;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateYKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateYKey, -1), 0);
     *(float *)(object + field->offset) = peer->rotation.y;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateZKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateZKey, -1), 0);
     *(float *)(object + field->offset) = peer->rotation.z;
 }
 
@@ -1175,9 +1038,7 @@ void Java_xeno_Chr_stop__(JThread *thread, ChrObjectCall *arguments,
  * and wait; mode 1 also passes the loop range and blend. Waits on the thread
  * when wait is set.
  */
-static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments,
-                       u32 *failure_result)
-{
+static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -1194,8 +1055,7 @@ static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments,
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
@@ -1248,21 +1108,15 @@ static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments,
     }
 }
 
-void Java_xeno_Chr_mtn__IIIIIFZ(JThread *thread, ChrMotionCall *arguments,
-                                u32 *failure_result)
-{
+void Java_xeno_Chr_mtn__IIIIIFZ(JThread *thread, ChrMotionCall *arguments, u32 *failure_result) {
     CHR_motion(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_mtn__IIFZ(JThread *thread, ChrMotionCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_mtn__IIFZ(JThread *thread, ChrMotionCall *arguments, u32 *failure_result) {
     CHR_motion(0, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_signal__I(JThread *thread, ChrSignalCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_signal__I(JThread *thread, ChrSignalCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -1273,16 +1127,13 @@ void Java_xeno_Chr_signal__I(JThread *thread, ChrSignalCall *arguments,
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->signal = arguments->value;
 }
 
-void Java_xeno_Chr_getSignal__(JThread *thread, ChrObjectCall *arguments,
-                               u32 *failure_result)
-{
+void Java_xeno_Chr_getSignal__(JThread *thread, ChrObjectCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -1293,34 +1144,28 @@ void Java_xeno_Chr_getSignal__(JThread *thread, ChrObjectCall *arguments,
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     *failure_result = peer->signal;
 }
 
-void Java_xeno_Chr_setRotate__(JThread *thread, ChrObjectCall *arguments)
-{
+void Java_xeno_Chr_setRotate__(JThread *thread, ChrObjectCall *arguments) {
     JavaField *field;
     Actor *peer;
     Vector4 *rotation;
     SceneObject object;
 
     object = arguments->object;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chr_peer_string, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + field->offset);
     rotation = &peer->rotation;
 
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateXKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateXKey, -1), 0);
     rotation->x = *(float *)(object + field->offset) / 180.0f * 3.1415927f;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateYKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateYKey, -1), 0);
     rotation->y = *(float *)(object + field->offset) / 180.0f * 3.1415927f;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateZKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateZKey, -1), 0);
     rotation->z = *(float *)(object + field->offset) / 180.0f * 3.1415927f;
 }
 
@@ -1328,8 +1173,7 @@ void Java_xeno_Chr_setRotate__(JThread *thread, ChrObjectCall *arguments)
  * Copies the Chr's translate fields into the actor's position and sets status
  * bit 0x1000.
  */
-void Java_xeno_Chr_setTranslate__(JThread *thread, ChrObjectCall *arguments)
-{
+void Java_xeno_Chr_setTranslate__(JThread *thread, ChrObjectCall *arguments) {
     JavaField *field;
     Actor *peer;
     Vector4 *position;
@@ -1337,19 +1181,15 @@ void Java_xeno_Chr_setTranslate__(JThread *thread, ChrObjectCall *arguments)
     float z;
 
     object = arguments->object;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chr_peer_string, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + field->offset);
     position = &peer->position;
 
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateXKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateXKey, -1), 0);
     position->x = *(float *)(object + field->offset);
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateYKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateYKey, -1), 0);
     position->y = *(float *)(object + field->offset);
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateZKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateZKey, -1), 0);
     z = *(float *)(object + field->offset);
 
     peer->status_flags |= 0x1000;
@@ -1360,34 +1200,26 @@ void Java_xeno_Chr_setTranslate__(JThread *thread, ChrObjectCall *arguments)
     }
 }
 
-void Java_xeno_Chr_getRotate__(JThread *thread, ChrScaleCall *arguments,
-                               u32 *failure_result)
-{
+void Java_xeno_Chr_getRotate__(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     JavaField *field;
     Actor *peer;
     Vector4 *rotation;
     SceneObject object;
 
     object = arguments->object;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chr_peer_string, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + field->offset);
     rotation = &peer->rotation;
 
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateXKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateXKey, -1), 0);
     *(float *)(object + field->offset) = rotation->x / 3.1415927f * 180.0f;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateYKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateYKey, -1), 0);
     *(float *)(object + field->offset) = rotation->y / 3.1415927f * 180.0f;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrRotateZKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrRotateZKey, -1), 0);
     *(float *)(object + field->offset) = rotation->z / 3.1415927f * 180.0f;
 }
 
-void Java_xeno_Chr_getTranslate__(JThread *thread, ChrScaleCall *arguments,
-                                  u32 *failure_result)
-{
+void Java_xeno_Chr_getTranslate__(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     JavaField *field;
     Actor *peer;
     Vector4 *position;
@@ -1395,32 +1227,26 @@ void Java_xeno_Chr_getTranslate__(JThread *thread, ChrScaleCall *arguments,
 
     /* Each Java field has a runtime class offset, rather than a fixed C member. */
     object = arguments->object;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chr_peer_string, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + field->offset);
     position = &peer->position;
 
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateXKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateXKey, -1), 0);
     *(float *)(object + field->offset) = position->x;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateYKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateYKey, -1), 0);
     *(float *)(object + field->offset) = position->y;
-    field = lookupClassField(classJava_xeno_Chr,
-                             loadConstString(chrTranslateZKey, -1), 0);
+    field = lookupClassField(classJava_xeno_Chr, loadConstString(chrTranslateZKey, -1), 0);
     *(float *)(object + field->offset) = position->z;
 }
 
-void Java_xeno_Chr_setVisible__Z(JThread *thread, ChrBoolCall *arguments)
-{
+void Java_xeno_Chr_setVisible__Z(JThread *thread, ChrBoolCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->flag != 0) {
@@ -1430,31 +1256,27 @@ void Java_xeno_Chr_setVisible__Z(JThread *thread, ChrBoolCall *arguments)
     }
 }
 
-void Java_xeno_Chr_setVisible__IZ(JThread *thread, ChrVisibleCall *arguments)
-{
+void Java_xeno_Chr_setVisible__IZ(JThread *thread, ChrVisibleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     ACT_setVisible(peer, arguments->part, arguments->visible);
 }
 
-void Java_xeno_Chr_setCollision__Z(JThread *thread, ChrBoolCall *arguments)
-{
+void Java_xeno_Chr_setCollision__Z(JThread *thread, ChrBoolCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->flag != 0) {
@@ -1464,24 +1286,21 @@ void Java_xeno_Chr_setCollision__Z(JThread *thread, ChrBoolCall *arguments)
     }
 }
 
-void Java_xeno_Chr_setHand__I(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_setHand__I(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     ACT_setHand(peer, arguments->first.integer);
 }
 
 /* Copies count bytes from src to dst. */
-static void copyArgs(u8 *dst, u8 *src, int count)
-{
+static void copyArgs(u8 *dst, u8 *src, int count) {
     u8 byte;
 
     if (count > 0) {
@@ -1502,8 +1321,7 @@ static void copyArgs(u8 *dst, u8 *src, int count)
  * Copies size bytes of value into the actor's argument area at offset. Sizes
  * outside 1 to 4 write nothing.
  */
-void Java_xeno_Chr_setArgs__III(JThread *thread, ChrArgsWordCall *arguments)
-{
+void Java_xeno_Chr_setArgs__III(JThread *thread, ChrArgsWordCall *arguments) {
     JavaField *peer_field;
     Actor *peer;
     int value;
@@ -1515,8 +1333,7 @@ void Java_xeno_Chr_setArgs__III(JThread *thread, ChrArgsWordCall *arguments)
     object = arguments->object;
     offset = arguments->offset;
     size = arguments->size;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
     if ((unsigned int)(size - 1) < 4U) {
         copyArgs(ACTOR_ARGS(peer) + offset, (u8 *)&value, size);
@@ -1527,9 +1344,7 @@ void Java_xeno_Chr_setArgs__III(JThread *thread, ChrArgsWordCall *arguments)
  * Reads size bytes (1 to 4) from the actor's argument area at offset into
  * *result. Other sizes leave *result unchanged.
  */
-void Java_xeno_Chr_getArgs__II(JThread *thread, ChrArgsReadCall *arguments,
-                               int *result)
-{
+void Java_xeno_Chr_getArgs__II(JThread *thread, ChrArgsReadCall *arguments, int *result) {
     JavaField *peer_field;
     Actor *peer;
     int value;
@@ -1540,8 +1355,7 @@ void Java_xeno_Chr_getArgs__II(JThread *thread, ChrArgsReadCall *arguments,
     object = arguments->object;
     offset = arguments->offset;
     size = arguments->size;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
     if ((unsigned int)(size - 1) < 4U) {
         copyArgs((u8 *)&value, ACTOR_ARGS(peer) + offset, size);
@@ -1553,9 +1367,7 @@ void Java_xeno_Chr_getArgs__II(JThread *thread, ChrArgsReadCall *arguments,
  * Stores the source call's second and first integers as two words at offset
  * in the actor's argument area.
  */
-void Java_xeno_Chr_setArgs__ILjava_lang_Object_I(JThread *thread,
-                                                 ChrArgsObjectCall *arguments)
-{
+void Java_xeno_Chr_setArgs__ILjava_lang_Object_I(JThread *thread, ChrArgsObjectCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -1568,8 +1380,7 @@ void Java_xeno_Chr_setArgs__ILjava_lang_Object_I(JThread *thread,
     source = arguments->source;
     offset = arguments->offset;
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     second = source->second.integer;
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
@@ -1578,25 +1389,20 @@ void Java_xeno_Chr_setArgs__ILjava_lang_Object_I(JThread *thread,
     ((int *)(ACTOR_ARGS(peer) + offset))[1] = first;
 }
 
-void Java_xeno_Chr_getSerial__(JThread *thread, ChrScaleCall *arguments,
-                               unsigned int *result)
-{
+void Java_xeno_Chr_getSerial__(JThread *thread, ChrScaleCall *arguments, unsigned int *result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     result[0] = ((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET];
 }
 
-void Java_xeno_Chr_getState__(JThread *thread, ChrObjectCall *arguments,
-                              u32 *failure_result)
-{
+void Java_xeno_Chr_getState__(JThread *thread, ChrObjectCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -1604,8 +1410,7 @@ void Java_xeno_Chr_getState__(JThread *thread, ChrObjectCall *arguments,
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     slot = ((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET];
@@ -1613,23 +1418,19 @@ void Java_xeno_Chr_getState__(JThread *thread, ChrObjectCall *arguments,
 }
 
 /* Resolves the peer field descriptor and discards it; no motion root is written. */
-void Java_xeno_Chr_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread,
-                                                     ChrMotionRootCall *arguments,
-                                                     ChrResultValue *result)
-{
+void Java_xeno_Chr_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread, ChrMotionRootCall *arguments,
+                                                     ChrResultValue *result) {
     CHR_RESOLVE_PEER_DESCRIPTOR();
 }
 
-void Java_xeno_Chr_setScale__FFF(JThread *thread, ChrVector3Call *arguments)
-{
+void Java_xeno_Chr_setScale__FFF(JThread *thread, ChrVector3Call *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->scale.x = arguments->x;
@@ -1637,9 +1438,7 @@ void Java_xeno_Chr_setScale__FFF(JThread *thread, ChrVector3Call *arguments)
     peer->scale.z = arguments->z;
 }
 
-void Java_xeno_Chr_getScale__(JThread *thread, ChrObjectCall *arguments,
-                              ChrResultValue *result)
-{
+void Java_xeno_Chr_getScale__(JThread *thread, ChrObjectCall *arguments, ChrResultValue *result) {
     ChrFieldValue *field_value;
     static ChrScaleVector scale;
     JavaField *peer_field;
@@ -1647,8 +1446,7 @@ void Java_xeno_Chr_getScale__(JThread *thread, ChrObjectCall *arguments,
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     scale.class_ref = classJava_xeno_util_Vector4f->classPointer;
@@ -1660,9 +1458,7 @@ void Java_xeno_Chr_getScale__(JThread *thread, ChrObjectCall *arguments,
 }
 
 /* Starts a spline scale of the Chr's actor on all scale axes; waits when wait is set. */
-void Java_xeno_Chr_scale__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments,
-                                              u32 *failure_result)
-{
+void Java_xeno_Chr_scale__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -1678,8 +1474,7 @@ void Java_xeno_Chr_scale__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *a
         *failure_result = 0;
         return;
     }
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     entry = &actSequence[((u8 *)peer)[ACTOR_SLOT_NUMBER_OFFSET]];
@@ -1687,8 +1482,7 @@ void Java_xeno_Chr_scale__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *a
     track = &entry->scale_channel.spline;
     sequence->channel_mask = CHR_CHANNEL_SCALE_ALL;
     sequence->state_flags |= CHR_CHANNEL_SCALE_ALL;
-    lookupClassField(classJava_xeno_Chr,
-                     loadConstString(chr_algorithm_string, -1), 0);
+    lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
     spline = arguments->spline;
     wait = arguments->wait;
     sequence->handler[3] = SEQ_scaleSPL;
@@ -1714,9 +1508,7 @@ void Java_xeno_Chr_scale__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *a
  * by the actor's current scale when the algorithm flag bit is set. Waits on
  * the thread when wait is set.
  */
-static void CHR_sclX(int mode, JThread *thread, ChrScaleCall *arguments,
-                     u32 *failure_result)
-{
+static void CHR_sclX(int mode, JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     JavaField *algorithm_field;
     Actor *peer;
@@ -1734,16 +1526,14 @@ static void CHR_sclX(int mode, JThread *thread, ChrScaleCall *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     /*
      * `peer` and `algorithm` are fields of the Java class xeno.Chr, so their
      * position inside the object is the offset the JVM hands back at run time
      * and not a layout this file can name.
      */
     peer = *(Actor **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(
-        classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
 
     scale_source = &peer->scale.x;
     if ((*(u32 *)(object + algorithm_field->offset) & 1) == 0)
@@ -1790,21 +1580,15 @@ static void CHR_sclX(int mode, JThread *thread, ChrScaleCall *arguments,
     }
 }
 
-void Java_xeno_Chr_sclX__FFZ(JThread *thread, ChrScaleCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_sclX__FFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     CHR_sclX(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_sclX__IFZ(JThread *thread, ChrScaleCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_sclX__IFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     CHR_sclX(0, thread, arguments, failure_result);
 }
 
-static void CHR_sclY(int mode, JThread *thread, ChrScaleCall *arguments,
-                     u32 *failure_result)
-{
+static void CHR_sclY(int mode, JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     JavaField *algorithm_field;
     Actor *peer;
@@ -1822,16 +1606,14 @@ static void CHR_sclY(int mode, JThread *thread, ChrScaleCall *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     /*
      * `peer` and `algorithm` are fields of the Java class xeno.Chr, so their
      * position inside the object is the offset the JVM hands back at run time
      * and not a layout this file can name.
      */
     peer = *(Actor **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(
-        classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
 
     scale_source = &peer->scale.x;
     if ((*(u32 *)(object + algorithm_field->offset) & 1) == 0)
@@ -1877,21 +1659,15 @@ static void CHR_sclY(int mode, JThread *thread, ChrScaleCall *arguments,
     }
 }
 
-void Java_xeno_Chr_sclY__FFZ(JThread *thread, ChrScaleCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_sclY__FFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     CHR_sclY(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_sclY__IFZ(JThread *thread, ChrScaleCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_sclY__IFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     CHR_sclY(0, thread, arguments, failure_result);
 }
 
-static void CHR_sclZ(int mode, JThread *thread, ChrScaleCall *arguments,
-                     u32 *failure_result)
-{
+static void CHR_sclZ(int mode, JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     JavaField *peer_field;
     JavaField *algorithm_field;
     Actor *peer;
@@ -1909,16 +1685,14 @@ static void CHR_sclZ(int mode, JThread *thread, ChrScaleCall *arguments,
         return;
     }
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     /*
      * `peer` and `algorithm` are fields of the Java class xeno.Chr, so their
      * position inside the object is the offset the JVM hands back at run time
      * and not a layout this file can name.
      */
     peer = *(Actor **)(object + peer_field->offset);
-    algorithm_field = lookupClassField(
-        classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
+    algorithm_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_algorithm_string, -1), 0);
 
     scale_source = &peer->scale.x;
     if ((*(u32 *)(object + algorithm_field->offset) & 1) == 0)
@@ -1964,99 +1738,74 @@ static void CHR_sclZ(int mode, JThread *thread, ChrScaleCall *arguments,
     }
 }
 
-void Java_xeno_Chr_sclZ__FFZ(JThread *thread, ChrScaleCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_sclZ__FFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     CHR_sclZ(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_sclZ__IFZ(JThread *thread, ChrScaleCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_sclZ__IFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     CHR_sclZ(1, thread, arguments, failure_result);
 }
 
-void Java_xeno_Chr_rotCNS__ILjava_lang_Object_(JThread *thread,
-                                               ChrScaleCall *arguments,
-                                               u32 *failure_result)
-{
-}
+void Java_xeno_Chr_rotCNS__ILjava_lang_Object_(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {}
 
-void Java_xeno_Chr_rotCNS__IFFF(JThread *thread, ChrScaleCall *arguments,
-                                u32 *failure_result)
-{
+void Java_xeno_Chr_rotCNS__IFFF(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
 }
 
-void Java_xeno_Chr_setRotCNSParam__IFFFFF(JThread *thread,
-                                          ChrScaleCall *arguments,
-                                          u32 *failure_result)
-{
+void Java_xeno_Chr_setRotCNSParam__IFFFFF(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
 }
 
-void Java_xeno_Chr_relax__II(JThread *thread, ChrScaleCall *arguments,
-                             u32 *failure_result)
-{
+void Java_xeno_Chr_relax__II(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
 }
 
-void Java_xeno_Chr_getFlags__(JThread *thread, ChrScaleCall *arguments,
-                              unsigned int *result)
-{
+void Java_xeno_Chr_getFlags__(JThread *thread, ChrScaleCall *arguments, unsigned int *result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
     result[0] = peer->flags;
 }
 
-void Java_xeno_Chr_setFlags__I(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_setFlags__I(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
     peer->flags = arguments->first.integer;
 }
 
-void Java_xeno_Chr_setEdgeFall__I(JThread *thread, ChrIntCall *arguments)
-{
+void Java_xeno_Chr_setEdgeFall__I(JThread *thread, ChrIntCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->value == 0) {
@@ -2067,14 +1816,12 @@ void Java_xeno_Chr_setEdgeFall__I(JThread *thread, ChrIntCall *arguments)
     }
 }
 
-void Java_xeno_Chr_setShadow__II(JThread *thread, ChrShadowCall *arguments)
-{
+void Java_xeno_Chr_setShadow__II(JThread *thread, ChrShadowCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
     peer->flags |= 0x20;
@@ -2087,9 +1834,7 @@ void Java_xeno_Chr_setShadow__II(JThread *thread, ChrShadowCall *arguments)
  * the actor's inUseId and copies the shadow byte tokens into it up to the -1
  * terminator. Hits DEBUG_BREAK() when no entry is selected.
  */
-void Java_xeno_Chr_setShadow__aB(JThread *thread,
-                                 struct ChrShadowBytesCall *arguments)
-{
+void Java_xeno_Chr_setShadow__aB(JThread *thread, struct ChrShadowBytesCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2102,15 +1847,13 @@ void Java_xeno_Chr_setShadow__aB(JThread *thread,
     (void)thread;
     source = arguments->bytes->bytes;
     destination = 0;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
     shadow_flags = peer->inUseId;
     selected = 0;
     for (entry = DropShadowDefineTable; entry->tokens != 0; entry++) {
-        if (entry->match.fields.mask == 0xFFFF &&
-            entry->match.fields.value == shadow_flags) {
+        if (entry->match.fields.mask == 0xFFFF && entry->match.fields.value == shadow_flags) {
             break;
         }
         if (entry->match.key == 0xFFFF0000) {
@@ -2140,28 +1883,24 @@ void Java_xeno_Chr_setShadow__aB(JThread *thread,
     destination[2] = (unsigned char)source[2];
 }
 
-void Java_xeno_Chr_setID__I(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_setID__I(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
     peer->data_header = UnduDataGetHeader(0, arguments->first.integer);
     peer->status_flags |= 0x1000;
 }
 
-void Java_xeno_Chr_setElevatorMode__I(JThread *thread, ChrIntCall *arguments)
-{
+void Java_xeno_Chr_setElevatorMode__I(JThread *thread, ChrIntCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
 
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(arguments->object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->value == 0) {
@@ -2176,9 +1915,7 @@ void Java_xeno_Chr_setElevatorMode__I(JThread *thread, ChrIntCall *arguments)
  * Links the Chr's actor to the other Chr's actor: as a relation when the joint
  * has CHR_JOINT_RELATION set, otherwise as a parent.
  */
-void Java_xeno_Chr_setParent__Lxeno_Chr_III(JThread *thread,
-                                            ChrParentCall *arguments)
-{
+void Java_xeno_Chr_setParent__Lxeno_Chr_III(JThread *thread, ChrParentCall *arguments) {
     JavaField *peer_field;
     Actor *peer;
     Actor *other;
@@ -2188,8 +1925,7 @@ void Java_xeno_Chr_setParent__Lxeno_Chr_III(JThread *thread,
     int id;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     joint = arguments->joint;
     id = arguments->id;
     peer = *(Actor **)(object + peer_field->offset);
@@ -2203,9 +1939,7 @@ void Java_xeno_Chr_setParent__Lxeno_Chr_III(JThread *thread,
     }
 }
 
-void Java_xeno_Chr_setMotionFlags__IZ(JThread *thread,
-                                      ChrMotionFlagsCall *arguments)
-{
+void Java_xeno_Chr_setMotionFlags__IZ(JThread *thread, ChrMotionFlagsCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2213,8 +1947,7 @@ void Java_xeno_Chr_setMotionFlags__IZ(JThread *thread,
     int mask;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     mask = arguments->mask;
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
@@ -2229,17 +1962,14 @@ void Java_xeno_Chr_setMotionFlags__IZ(JThread *thread,
  * Sets the actor's draw filter for the selector and clears its point light
  * flag. result receives the word for the selector.
  */
-void Java_xeno_Chr_setFilter__I(JThread *thread, ChrIntCall *arguments,
-                                ChrResultValue *result)
-{
+void Java_xeno_Chr_setFilter__I(JThread *thread, ChrIntCall *arguments, ChrResultValue *result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     switch (arguments->value) {
@@ -2265,9 +1995,7 @@ void Java_xeno_Chr_setFilter__I(JThread *thread, ChrIntCall *arguments,
     }
 }
 
-void Java_xeno_Chr_setFilterParam__aF(JThread *thread,
-                                      ChrFilterParamCall *arguments)
-{
+void Java_xeno_Chr_setFilterParam__aF(JThread *thread, ChrFilterParamCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2275,8 +2003,7 @@ void Java_xeno_Chr_setFilterParam__aF(JThread *thread,
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     value = arguments->array->value;
@@ -2286,16 +2013,14 @@ void Java_xeno_Chr_setFilterParam__aF(JThread *thread,
     peer->drawEnv.filter_param[2] = value->components[1];
 }
 
-void Java_xeno_Chr_setClip__I(JThread *thread, ChrIntCall *arguments)
-{
+void Java_xeno_Chr_setClip__I(JThread *thread, ChrIntCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->value != 0) {
@@ -2305,16 +2030,14 @@ void Java_xeno_Chr_setClip__I(JThread *thread, ChrIntCall *arguments)
     }
 }
 
-void Java_xeno_Chr_setSymmetryY__I(JThread *thread, ChrIntCall *arguments)
-{
+void Java_xeno_Chr_setSymmetryY__I(JThread *thread, ChrIntCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->value != 0) {
@@ -2324,16 +2047,14 @@ void Java_xeno_Chr_setSymmetryY__I(JThread *thread, ChrIntCall *arguments)
     }
 }
 
-void Java_xeno_Chr_setSortOffset__F(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_setSortOffset__F(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->sortOffset = arguments->first.floating;
@@ -2343,17 +2064,14 @@ void Java_xeno_Chr_setSortOffset__F(JThread *thread, ChrScaleCall *arguments)
  * Sets the point light colour at the index and enables the point light.
  * Indices outside 0 to 2 do nothing.
  */
-void Java_xeno_Chr_setPointLightCol__IFFF(
-    JThread *thread, struct ChrPointLightCall *arguments)
-{
+void Java_xeno_Chr_setPointLightCol__IFFF(JThread *thread, struct ChrPointLightCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if ((unsigned int)arguments->index.integer < CHR_POINT_LIGHT_COUNT_UNSIGNED) {
@@ -2376,19 +2094,15 @@ void Java_xeno_Chr_setPointLightCol__IFFF(
  * Sets the point light position at the index and enables the point light.
  * Indices outside 0 to 2 do nothing.
  */
-void Java_xeno_Chr_setPointLightPos__IFFF(
-    JThread *thread, struct ChrPointLightCall *arguments)
-{
+void Java_xeno_Chr_setPointLightPos__IFFF(JThread *thread, struct ChrPointLightCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
-    lookupClassField(classJava_xeno_Chr,
-                     loadConstString(chr_peer_string, -1), 0);
+    lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if ((unsigned int)arguments->index.integer < CHR_POINT_LIGHT_COUNT_UNSIGNED) {
@@ -2408,8 +2122,7 @@ void Java_xeno_Chr_setPointLightPos__IFFF(
 }
 
 /* Clears the point light colours and the point light draw flag. */
-void Java_xeno_Chr_setPointLightReset__(JThread *thread, ChrObjectCall *arguments)
-{
+void Java_xeno_Chr_setPointLightReset__(JThread *thread, ChrObjectCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2417,8 +2130,7 @@ void Java_xeno_Chr_setPointLightReset__(JThread *thread, ChrObjectCall *argument
     int index;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     for (index = 0; index < CHR_POINT_LIGHT_COUNT; index++) {
@@ -2427,33 +2139,27 @@ void Java_xeno_Chr_setPointLightReset__(JThread *thread, ChrObjectCall *argument
     peer->drawEnv.flags &= ~CHR_DRAW_POINT_LIGHT;
 }
 
-void Java_xeno_Chr_talkto__Ljava_lang_String_(JThread *thread,
-                                              ChrTalkCall *arguments)
-{
+void Java_xeno_Chr_talkto__Ljava_lang_String_(JThread *thread, ChrTalkCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->talk_message = arguments->message->value->message_id;
 }
 
-void Java_xeno_Chr_touchto__Ljava_lang_String_(JThread *thread,
-                                               ChrTalkCall *arguments)
-{
+void Java_xeno_Chr_touchto__Ljava_lang_String_(JThread *thread, ChrTalkCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->touch_message = arguments->message->value->message_id;
@@ -2463,9 +2169,7 @@ void Java_xeno_Chr_touchto__Ljava_lang_String_(JThread *thread,
  * Finds the first child actor of kind 1 when the value is 0x1000000. The
  * result word is cleared to 0 first.
  */
-void Java_xeno_Chr_childGetPeer__II(JThread *thread, ChrIntCall *arguments,
-                                    ChrResultValue *result)
-{
+void Java_xeno_Chr_childGetPeer__II(JThread *thread, ChrIntCall *arguments, ChrResultValue *result) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2474,8 +2178,7 @@ void Java_xeno_Chr_childGetPeer__II(JThread *thread, ChrIntCall *arguments,
     int i;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     result->word = 0;
@@ -2494,9 +2197,7 @@ void Java_xeno_Chr_childGetPeer__II(JThread *thread, ChrIntCall *arguments,
  * Attaches the other Chr's actor as this Chr's peer and clears its sequence
  * state. Does nothing for a null peer.
  */
-void Java_xeno_Chr_setPeer__Ljava_lang_Object_(JThread *thread,
-                                               ChrWeaponCall *arguments)
-{
+void Java_xeno_Chr_setPeer__Ljava_lang_Object_(JThread *thread, ChrWeaponCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2506,8 +2207,7 @@ void Java_xeno_Chr_setPeer__Ljava_lang_Object_(JThread *thread,
     object = arguments->object;
     peer = arguments->other.peer;
     if (peer != 0) {
-        peer_field = lookupClassField(classJava_xeno_Chr,
-                                      loadConstString(chr_peer_string, -1), 0);
+        peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
         peer->update = ACT_updateSequence;
         peer->frame_counter = 0;
         field_value = (void *)(object + peer_field->offset);
@@ -2529,16 +2229,14 @@ void Java_xeno_Chr_setPeer__Ljava_lang_Object_(JThread *thread,
     }
 }
 
-void Java_xeno_Chr_dispRadar__Z(JThread *thread, ChrBoolCall *arguments)
-{
+void Java_xeno_Chr_dispRadar__Z(JThread *thread, ChrBoolCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->flag != 0) {
@@ -2548,41 +2246,34 @@ void Java_xeno_Chr_dispRadar__Z(JThread *thread, ChrBoolCall *arguments)
     }
 }
 
-void Java_xeno_Chr_look_camera__(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_look_camera__(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->look_mode = CHR_LOOK_CAMERA;
 }
 
-void Java_xeno_Chr_look_char__Ljava_lang_Object_(JThread *thread,
-                                                 ChrWeaponCall *arguments)
-{
+void Java_xeno_Chr_look_char__Ljava_lang_Object_(JThread *thread, ChrWeaponCall *arguments) {
     JavaField *peer_field;
     Actor *peer;
     Actor *target;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
     target = *(Actor **)(arguments->other.object + peer_field->offset);
     peer->look_mode = CHR_LOOK_CHAR;
     peer->look_target = target;
 }
 
-void Java_xeno_Chr_look_unit__Ljava_lang_Object_(JThread *thread,
-                                                 ChrWeaponCall *arguments)
-{
+void Java_xeno_Chr_look_unit__Ljava_lang_Object_(JThread *thread, ChrWeaponCall *arguments) {
     JavaField *peer_field;
     JavaField *unit_peer_field;
     Actor *peer;
@@ -2590,11 +2281,9 @@ void Java_xeno_Chr_look_unit__Ljava_lang_Object_(JThread *thread,
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
-    unit_peer_field = lookupClassField(classJava_xeno_Unit,
-                                       loadConstString(chr_peer_string, -1), 0);
+    unit_peer_field = lookupClassField(classJava_xeno_Unit, loadConstString(chr_peer_string, -1), 0);
     target = *(void **)(arguments->other.object + unit_peer_field->offset);
     peer->look_mode = CHR_LOOK_UNIT;
     peer->look_target = target;
@@ -2604,16 +2293,14 @@ void Java_xeno_Chr_look_unit__Ljava_lang_Object_(JThread *thread,
  * Sets the look mode to default and clears the look target, eye control and
  * look vectors. The look and eye speeds become 1.
  */
-void Java_xeno_Chr_look_default__(JThread *thread, ChrObjectCall *arguments)
-{
+void Java_xeno_Chr_look_default__(JThread *thread, ChrObjectCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->look_mode = CHR_LOOK_DEFAULT;
@@ -2629,8 +2316,7 @@ void Java_xeno_Chr_look_default__(JThread *thread, ChrObjectCall *arguments)
     peer->look_eye_speed = 1.0f;
 }
 
-void Java_xeno_Chr_look_point__FFF(JThread *thread, ChrVmArgumentSlot *arguments)
-{
+void Java_xeno_Chr_look_point__FFF(JThread *thread, ChrVmArgumentSlot *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2640,8 +2326,7 @@ void Java_xeno_Chr_look_point__FFF(JThread *thread, ChrVmArgumentSlot *arguments
     float z;
 
     object = arguments[0].object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->look_mode = CHR_LOOK_POINT;
@@ -2653,16 +2338,14 @@ void Java_xeno_Chr_look_point__FFF(JThread *thread, ChrVmArgumentSlot *arguments
     peer->look_point[2] = z;
 }
 
-void Java_xeno_Chr_look_eye_set__FF(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_look_eye_set__FF(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->look_eye_angle[0] = arguments->first.floating * 3.1415927f / 180.0f;
@@ -2670,84 +2353,72 @@ void Java_xeno_Chr_look_eye_set__FF(JThread *thread, ChrScaleCall *arguments)
     peer->look_eye_control = 14;
 }
 
-void Java_xeno_Chr_look_eye_control__I(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_look_eye_control__I(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->look_eye_control = arguments->first.integer;
 }
 
-void Java_xeno_Chr_look_speed__F(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_look_speed__F(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->look_speed = arguments->first.floating;
 }
 
-void Java_xeno_Chr_look_eye_speed__F(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_look_eye_speed__F(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->look_eye_speed = arguments->first.floating;
 }
 
-void Java_xeno_Chr_renderCommand__I(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_renderCommand__I(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->drawEnv.renderLevel = arguments->first.integer;
 }
 
-void Java_xeno_Chr_shadow_clip_scale__F(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_shadow_clip_scale__F(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->shadowClipScale = arguments->first.floating;
 }
 
-void Java_xeno_Chr_shadow_map_id__I(JThread *thread,
-                                    ChrShadowMapIdCall *arguments)
-{
+void Java_xeno_Chr_shadow_map_id__I(JThread *thread, ChrShadowMapIdCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2756,8 +2427,7 @@ void Java_xeno_Chr_shadow_map_id__I(JThread *thread,
     int index;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if (peer->mapShadowPartCount < CHR_MAP_SHADOW_PART_MAX) {
@@ -2768,54 +2438,47 @@ void Java_xeno_Chr_shadow_map_id__I(JThread *thread,
     }
 }
 
-void Java_xeno_Chr_shadow_map_reset__(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_shadow_map_reset__(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->mapShadowPartCount = 0;
 }
 
-void Java_xeno_Chr_hairStop__II(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_hairStop__II(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->transitionFrames = arguments->first.integer;
     peer->holdFrames = arguments->second.integer;
 }
 
-void Java_xeno_Chr_pixelAlpha__I(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_pixelAlpha__I(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->drawEnv.pixelAlpha = arguments->first.integer;
 }
 
-void Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
@@ -2823,8 +2486,7 @@ void Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, ChrScaleCall *arguments)
     int count;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     count = peer->drawEnv.partAlphaCount;
@@ -2835,16 +2497,14 @@ void Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, ChrScaleCall *arguments)
     }
 }
 
-void Java_xeno_Chr_pixelAlphaPartsReset__(JThread *thread, ChrScaleCall *arguments)
-{
+void Java_xeno_Chr_pixelAlphaPartsReset__(JThread *thread, ChrScaleCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     peer->drawEnv.partAlphaCount = 0;
@@ -2854,16 +2514,14 @@ void Java_xeno_Chr_pixelAlphaPartsReset__(JThread *thread, ChrScaleCall *argumen
  * Sets the motion-no-update state: 1 sets the actor flag, 2 sets the draw
  * flag, and 0 clears both.
  */
-void Java_xeno_Chr_setMotNoUpdate__I(JThread *thread, ChrIntCall *arguments)
-{
+void Java_xeno_Chr_setMotNoUpdate__I(JThread *thread, ChrIntCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     switch (arguments->value) {
@@ -2883,16 +2541,14 @@ void Java_xeno_Chr_setMotNoUpdate__I(JThread *thread, ChrIntCall *arguments)
 }
 
 /* Attaches the other Chr's actor to this Chr as the right-hand weapon. */
-void Java_xeno_Chr_setWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *arguments)
-{
+void Java_xeno_Chr_setWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *arguments) {
     JavaField *peer_field;
     Actor *peer;
     Actor *other_peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
     object = arguments->other.object;
     other_peer = *(Actor **)(object + peer_field->offset);
@@ -2900,40 +2556,32 @@ void Java_xeno_Chr_setWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *argume
 }
 
 /* Detaches the other Chr's actor from this Chr's right-hand weapon. */
-void Java_xeno_Chr_resetWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *arguments)
-{
+void Java_xeno_Chr_resetWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *arguments) {
     JavaField *peer_field;
     Actor *peer;
     Actor *other_peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     peer = *(Actor **)(object + peer_field->offset);
     object = arguments->other.object;
     other_peer = *(Actor **)(object + peer_field->offset);
     ACT_resetArms(peer, other_peer, CHR_ARMS_WEAPON_R);
 }
 
-void Java_xeno_Chr_resetHand__(void)
-{
-}
+void Java_xeno_Chr_resetHand__(void) {}
 
-void Java_xeno_Chr_resetEnv__(void)
-{
-}
+void Java_xeno_Chr_resetEnv__(void) {}
 
-void Java_xeno_Chr_ignoreShape__I(JThread *thread, ChrIntCall *arguments)
-{
+void Java_xeno_Chr_ignoreShape__I(JThread *thread, ChrIntCall *arguments) {
     ChrFieldValue *field_value;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
 
     object = arguments->object;
-    peer_field = lookupClassField(classJava_xeno_Chr,
-                                  loadConstString(chr_peer_string, -1), 0);
+    peer_field = lookupClassField(classJava_xeno_Chr, loadConstString(chr_peer_string, -1), 0);
     field_value = (void *)(object + peer_field->offset);
     peer = field_value->actor;
     if (arguments->value != 0) {

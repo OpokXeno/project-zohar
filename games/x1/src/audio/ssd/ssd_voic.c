@@ -8,8 +8,7 @@ void SsdKeyoffUnlinkVoice(SsdVoice *voice);
 void SsdCutoffVoice(SsdVoice *voice);
 
 /* Clears the per-core switch words and gives every voice its index, core and number. */
-void SsdInitVoiceManager(void)
-{
+void SsdInitVoiceManager(void) {
     int i;
     int core;
     int index;
@@ -42,8 +41,7 @@ void SsdInitVoiceManager(void)
  * range->first only when its priority is below the channel's, else returns null.
  * Other modes take the lowest-priority voice in the range.
  */
-SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range)
-{
+SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range) {
     SsdVoice *voice;
     int i;
     unsigned int priority;
@@ -51,7 +49,8 @@ SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range)
     switch (channel->allocation_mode) {
     case 2:
         voice = channel->voices;
-        if (voice != 0) return voice;
+        if (voice != 0)
+            return voice;
         voice = &SsdWork.voices[range->first];
         priority = (channel->priority << 16) + SSD_VOICE_PRIORITY_ACTIVE;
         if (voice->allocation.priority < priority)
@@ -61,11 +60,11 @@ SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range)
         return voice;
     case 1:
         voice = channel->voices;
-        if (voice != 0) return voice;
+        if (voice != 0)
+            return voice;
         break;
     case 0:
-    default:
-        break;
+    default: break;
     }
     i = range->first;
     priority = (channel->priority << 16) + SSD_VOICE_PRIORITY_ACTIVE;
@@ -74,7 +73,8 @@ SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range)
         unsigned int candidate = SsdWork.voices[i].allocation.priority;
         if (candidate < priority) {
             selected = i;
-            if (candidate == 0) break;
+            if (candidate == 0)
+                break;
             priority = candidate;
         }
     }
@@ -89,8 +89,7 @@ SsdVoice *SsdGetKeyonVoice(SsdChannel *channel, SsdVoiceRange *range)
 }
 
 /* Marks a voice active with its flags fully set, and queues key-on for its hardware voice. */
-void SsdKeyonVoice(SsdVoice *voice)
-{
+void SsdKeyonVoice(SsdVoice *voice) {
     int core;
     unsigned int mask;
     voice->allocation.priority |= SSD_VOICE_PRIORITY_ACTIVE;
@@ -103,8 +102,7 @@ void SsdKeyonVoice(SsdVoice *voice)
 }
 
 /* Moves a voice's key bit from the key-on word to the key-off word. */
-void SsdKeyoffUnlinkVoice(SsdVoice *voice)
-{
+void SsdKeyoffUnlinkVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority = (unsigned char)voice->allocation.priority;
@@ -115,8 +113,7 @@ void SsdKeyoffUnlinkVoice(SsdVoice *voice)
 }
 
 /* Moves a voice's key bit from the key-on word to the cutoff word. */
-void SsdCutoffUnlinkVoice(SsdVoice *voice)
-{
+void SsdCutoffUnlinkVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority = (unsigned char)voice->allocation.priority;
@@ -127,8 +124,7 @@ void SsdCutoffUnlinkVoice(SsdVoice *voice)
 }
 
 /* Clears the voice's key-on bit and sets its cutoff bit. */
-void SsdCutoffVoice(SsdVoice *voice)
-{
+void SsdCutoffVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority &= SSD_VOICE_PRIORITY_KEYOFF_MASK;
@@ -139,8 +135,7 @@ void SsdCutoffVoice(SsdVoice *voice)
 }
 
 /* Clears the voice's key-on bit and sets its key-off bit. */
-void SsdKeyoffVoice(SsdVoice *voice)
-{
+void SsdKeyoffVoice(SsdVoice *voice) {
     unsigned int mask;
     int core;
     voice->allocation.priority &= SSD_VOICE_PRIORITY_KEYOFF_MASK;
@@ -151,8 +146,7 @@ void SsdKeyoffVoice(SsdVoice *voice)
 }
 
 /* Writes the dirty parameters of every active voice to the SPU, then applies the switches. */
-void SsdSetVoiceKeyon(void)
-{
+void SsdSetVoiceKeyon(void) {
     unsigned short changes[2];
     SsdVoice *voice = SsdWork.voices;
     int i;
@@ -244,8 +238,7 @@ void SsdSetVoiceKeyon(void)
  * Applies pending key-offs per core. Cut-off voices first get their ADSR2 low bits
  * set to 0x66; the key-off switch write then clears both pending masks.
  */
-void SsdSetVoiceKeyoff(void)
-{
+void SsdSetVoiceKeyoff(void) {
     int core;
     int voice;
     unsigned int bits;
@@ -269,8 +262,7 @@ void SsdSetVoiceKeyoff(void)
 }
 
 /* Converts a note to a pitch: looks up the pitch table, then shifts the value by a key-table term. */
-int SsdNoteToPitch(int note)
-{
+int SsdNoteToPitch(int note) {
     int key = SsdAllKeyTable[(unsigned)(note & 0x7fff) >> 8];
     int pitch;
     int distance;
@@ -284,12 +276,13 @@ int SsdNoteToPitch(int note)
     normalized = (unsigned)distance;
     distance >>= 31;
     normalized = (normalized ^ ((unsigned)distance & 224U)) & 255U;
-    do { return (pitch) >> (normalized); } while (0);
+    do {
+        return (pitch) >> (normalized);
+    } while (0);
 }
 
 /* Applies the release attribute to every voice, sends key-off to both cores and unlinks all voices. */
-void SsdCompellingKeyoff(void)
-{
+void SsdCompellingKeyoff(void) {
     int i;
     SsdVoice *voice;
     for (i = 0; i < SSD_VOICE_COUNT; ++i) {
@@ -308,14 +301,15 @@ void SsdCompellingKeyoff(void)
  * Computes the left and right output volumes from a volume and a pan value.
  * The volume is squared first; mono output uses one level for both sides.
  */
-void SsdCalcDirectVoiceVolume(short output[2], int volume, int pan)
-{
+void SsdCalcDirectVoiceVolume(short output[2], int volume, int pan) {
     int left;
     int right;
     volume *= volume;
     pan = (pan - 1) << 8;
-    if (pan > SSD_PAN_RANGE) pan = SSD_PAN_RANGE;
-    if (pan < 0) pan = 0;
+    if (pan > SSD_PAN_RANGE)
+        pan = SSD_PAN_RANGE;
+    if (pan < 0)
+        pan = 0;
     if (SsdWork.output_mode) {
         if (pan < SSD_PAN_CENTER) {
             right = pan * SSD_PAN_CENTER_GAIN / SSD_PAN_CENTER;

@@ -19,8 +19,7 @@ struct RgLight;
 /* Functions and data used by other translation units. */
 RgBgBuilder *CreateRgBgBuilder(RgGeomGroup *pGroup);
 void DisposeRgBgBuilder(RgBgBuilder *pBuilder);
-void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader,
-                              const char *pszStageName);
+void RgBgBuilderBuildFromText(RgBgBuilder *pBuilder, RgReadText *pReader, const char *pszStageName);
 RgFileSysData *RgBgBuilderGetLoadData(RgBgBuilder *pBuilder);
 void RgBgBuilderGetLight(RgBgBuilder *pBuilder, struct RgLight *pGetBuf);
 

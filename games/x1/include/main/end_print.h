@@ -63,10 +63,10 @@ enum EndPrintExtCommand {
 #define END_PRINT_EXT_CMD_LIMIT 7
 
 /* endSpriteSet flags: which PrintSpriteInfo parts to reset from the UV table. */
-#define END_SPRITE_SET_SIZE  1  /* width/height from the UV entry */
-#define END_SPRITE_SET_COLOR 2  /* all four color bytes to END_PRINT_COLOR_NEUTRAL */
-#define END_SPRITE_SET_CELL  4  /* column/row back to 0 */
-#define END_SPRITE_SET_ALL   255
+#define END_SPRITE_SET_SIZE 1  /* width/height from the UV entry */
+#define END_SPRITE_SET_COLOR 2 /* all four color bytes to END_PRINT_COLOR_NEUTRAL */
+#define END_SPRITE_SET_CELL 4  /* column/row back to 0 */
+#define END_SPRITE_SET_ALL 255
 #define END_PRINT_COLOR_NEUTRAL 128
 
 /* High byte of PrintSpriteInfo.uv: index of the UV table (and its CLUT) in end_print.c. */

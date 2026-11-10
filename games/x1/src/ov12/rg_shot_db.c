@@ -16,7 +16,6 @@
 #define RG_SHOT_DB_CAPACITY 32
 #define RG_SHOT_DB_ENTRY_SIZE 16
 
-
 /* The text keys and messages of the shot database file, defined below. */
 extern const char shotDbShotToken[];
 extern const char shotDbIgnoredShotFormat[];
@@ -57,24 +56,19 @@ extern const char shotDbFireTypeKeyword[];
 extern const char shotDbUnknownKeywordFormat[];
 
 /* Empty; called when the shot database is created or cleared. */
-static void _EntryTemporariesShotDB(RgSimpleDB *database) {
+static void _EntryTemporariesShotDB(RgSimpleDB *database) {}
 
-}
-
-static void _WrapperDestruct(void *database)
-{
+static void _WrapperDestruct(void *database) {
     DisposeRgSimpleDB(database);
 }
 
 /* Returns the shot database singleton, creating and registering it on first use. */
-RgSimpleDB *InstanceOfRgShotDB(void)
-{
+RgSimpleDB *InstanceOfRgShotDB(void) {
     RgSimpleDB *shot_database;
 
     shot_database = RgSingletonIDGet(RG_SINGLETON_SHOT_DB);
     if (shot_database == 0) {
-        shot_database = CreateRgSimpleDB(RG_SHOT_DB_CAPACITY,
-                                         RG_SHOT_DB_ENTRY_SIZE);
+        shot_database = CreateRgSimpleDB(RG_SHOT_DB_CAPACITY, RG_SHOT_DB_ENTRY_SIZE);
         _EntryTemporariesShotDB(shot_database);
         RgSingletonIDEntry(RG_SINGLETON_SHOT_DB, shot_database, _WrapperDestruct);
     }
@@ -82,8 +76,7 @@ RgSimpleDB *InstanceOfRgShotDB(void)
 }
 
 /* Returns the essence registered under name, or 0 when there is none. */
-RgShotEssence *RgShotDBGetEssence(RgSimpleDB *database, const char *name)
-{
+RgShotEssence *RgShotDBGetEssence(RgSimpleDB *database, const char *name) {
     int dataID;
 
     dataID = RgSimpleDBFind(database, name);
@@ -94,9 +87,7 @@ RgShotEssence *RgShotDBGetEssence(RgSimpleDB *database, const char *name)
 }
 
 /* Reads the keys every essence type shares; nonzero when the token was one. */
-static int _ReadCommon(RgReadText *pReader, RgShotEssence *shotEssence,
-                       char *pszToken)
-{
+static int _ReadCommon(RgReadText *pReader, RgShotEssence *shotEssence, char *pszToken) {
     float defaultNoDamageTime;
     char value[0x80];
 
@@ -149,13 +140,11 @@ static int _ReadCommon(RgReadText *pReader, RgShotEssence *shotEssence,
 }
 
 /* Allocates and reads a normal shot essence; stops at the first token that is not one of its keys. */
-static RgNormalShotEssence *_ReadNormal(RgReadText *pReader)
-{
+static RgNormalShotEssence *_ReadNormal(RgReadText *pReader) {
     char szToken[0x80];
     RgNormalShotEssence *pEss;
 
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath,
-                       147);
+    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 147);
     if (pReader == 0) {
         assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 149);
     }
@@ -181,9 +170,7 @@ static RgNormalShotEssence *_ReadNormal(RgReadText *pReader)
 }
 
 /* Reads the keys of the homing essences; nonzero when the token was one. */
-static int _ReadHomingMain(RgReadText *pReader, RgHomingShotEssence *essence,
-                           char *pszToken)
-{
+static int _ReadHomingMain(RgReadText *pReader, RgHomingShotEssence *essence, char *pszToken) {
     if (essence == 0) {
         assert_prog(shotDbAssertEssenceNotNil, shotDbSourcePath, 169);
     }
@@ -209,13 +196,11 @@ static int _ReadHomingMain(RgReadText *pReader, RgHomingShotEssence *essence,
 }
 
 /* Allocates and reads a homing shot essence; stops at the first token that is not one of its keys. */
-static RgHomingShotEssence *_ReadHoming(RgReadText *pReader)
-{
+static RgHomingShotEssence *_ReadHoming(RgReadText *pReader) {
     char szToken[0x80];
     RgHomingShotEssence *pEss;
 
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath,
-                       192);
+    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 192);
     if (pReader == 0) {
         assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 194);
     }
@@ -236,13 +221,11 @@ static RgHomingShotEssence *_ReadHoming(RgReadText *pReader)
 }
 
 /* Allocates and reads a grenade essence; stops at the first token that is not one of its keys. */
-static RgGrenadeEssence *_ReadGrenade(RgReadText *pReader)
-{
+static RgGrenadeEssence *_ReadGrenade(RgReadText *pReader) {
     char szToken[0x80];
     RgGrenadeEssence *grenade;
 
-    grenade = RgHeapAlloc(InstanceOfRgHeap(), RG_GRENADE_ESSENCE_SIZE,
-                          shotDbSourcePath, 212);
+    grenade = RgHeapAlloc(InstanceOfRgHeap(), RG_GRENADE_ESSENCE_SIZE, shotDbSourcePath, 212);
     if (pReader == 0) {
         assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 214);
     }
@@ -276,13 +259,11 @@ static RgGrenadeEssence *_ReadGrenade(RgReadText *pReader)
 }
 
 /* Allocates and reads a beam essence; stops at the first token that is not one of its keys. */
-static RgBeamEssence *_ReadBeam(RgReadText *pReader)
-{
+static RgBeamEssence *_ReadBeam(RgReadText *pReader) {
     char szToken[0x80];
     RgBeamEssence *pEss;
 
-    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath,
-                       241);
+    pEss = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 241);
     if (pReader == 0) {
         assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 243);
     }
@@ -308,13 +289,11 @@ static RgBeamEssence *_ReadBeam(RgReadText *pReader)
 }
 
 /* Allocates and reads a fire essence; stops at the first token that is not one of its keys. */
-static RgFireEssence *_ReadFire(RgReadText *pReader)
-{
+static RgFireEssence *_ReadFire(RgReadText *pReader) {
     char szToken[0x80];
     RgFireEssence *essence;
 
-    essence = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE,
-                          shotDbSourcePath, 265);
+    essence = RgHeapAlloc(InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, shotDbSourcePath, 265);
     if (pReader == 0) {
         assert_prog(shotDbAssertNameNotNil, shotDbSourcePath, 267);
     }
@@ -348,8 +327,7 @@ static RgFireEssence *_ReadFire(RgReadText *pReader)
 }
 
 /* Reads the shot database text file pszDataBase and registers each essence it contains in pDB. */
-void RgShotDBRead(RgSimpleDB *pDB, const char *pszDataBase)
-{
+void RgShotDBRead(RgSimpleDB *pDB, const char *pszDataBase) {
     char szToken[0x100];
     RgReadText *pReader;
     void *pEntry;
@@ -395,8 +373,7 @@ void RgShotDBRead(RgSimpleDB *pDB, const char *pszDataBase)
 }
 
 /* Removes all entries from database. */
-void RgShotDBClear(RgSimpleDB *database)
-{
+void RgShotDBClear(RgSimpleDB *database) {
     if (database == 0) {
         assert_prog(shotDbAssertDbNotNil, shotDbSourcePath, 346);
     }
@@ -463,8 +440,6 @@ const char shotDbImmediateDeadKeyword[16] = "imm-dead";
 const char shotDbOnceHitKeyword[16] = "once-hit";
 
 const char shotDbAssertDbNotNil[16] = "pDB != NIL";
-
-
 
 const char shotDbAssertDataBaseNameNotNil[24] = "pszDataBase != NIL";
 

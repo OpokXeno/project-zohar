@@ -24,13 +24,13 @@
 /* MenuWork.mode: the item menu's state machine. */
 enum MenuItemMode {
     MENU_ITEM_MODE_INIT = 0,
-    MENU_ITEM_MODE_LIST = 0x20,        /* browsing an item list */
-    MENU_ITEM_MODE_TARGET = 0x22,      /* choosing who uses the item */
-    MENU_ITEM_MODE_SEGMENT = 0x30,     /* the segment (robo parts) map */
-    MENU_ITEM_MODE_PICK = 0x40,        /* returns the selected item to the caller */
-    MENU_ITEM_MODE_SORT = 0x80,        /* choosing the sort method */
-    MENU_ITEM_MODE_CLOSE = 0xF0,       /* closing animation */
-    MENU_ITEM_MODE_DONE = 0xFF         /* back to the top menu */
+    MENU_ITEM_MODE_LIST = 0x20,    /* browsing an item list */
+    MENU_ITEM_MODE_TARGET = 0x22,  /* choosing who uses the item */
+    MENU_ITEM_MODE_SEGMENT = 0x30, /* the segment (robo parts) map */
+    MENU_ITEM_MODE_PICK = 0x40,    /* returns the selected item to the caller */
+    MENU_ITEM_MODE_SORT = 0x80,    /* choosing the sort method */
+    MENU_ITEM_MODE_CLOSE = 0xF0,   /* closing animation */
+    MENU_ITEM_MODE_DONE = 0xFF     /* back to the top menu */
 };
 
 /* MenuWork.flags bits. */
@@ -184,7 +184,6 @@ enum MenuItemMode {
 #define MENU_SEGMENT_SPRITE_COMPLETE_GLOW 4868
 #define MENU_SEGMENT_SPRITE_MARK_LOCATION 4870
 
-
 typedef struct MenuItemInfoText {
     unsigned short x;
     unsigned short y;
@@ -309,7 +308,7 @@ typedef struct MenuItemWorkData {
     signed char agwsCount;
     u8 unmodeled_65[0x70 - 0x65];
     signed char selectedParty;
-    u8 unmodeled_71; /* +0x71 */
+    u8 unmodeled_71;           /* +0x71 */
     signed char sortSelection; /* +0x72 */
     u8 unmodeled_73;
     u8 segmentSelection; /* +0x74 */
@@ -348,7 +347,6 @@ typedef struct MenuItemStatusContext {
     int firstTextStyle;
     u8 unmodeled_1c[0x840 - 0x1C];
 } MenuItemStatusContext;
-
 
 typedef struct MenuItemPartyStatusWork {
     u8 state;
@@ -401,7 +399,6 @@ typedef struct MenuItemSelectContent {
     const char *text;
     u8 unmodeled_0c[0xBF0 - 0x0C];
 } MenuItemSelectContent;
-
 
 typedef struct MenuItemSelectSprite {
     u8 state;
@@ -612,15 +609,15 @@ extern unsigned char MenuKeepSelect[];
 extern const MenuItemSpriteIds iconSpriteTable;
 extern const float menuItemPi;
 extern const float iconAngleStep;
-static char * msg00_4_0036D6B8[] ;
+static char *msg00_4_0036D6B8[];
 extern void *MainMenuWorkEnd;
 extern int MenuScenarioNo;
 extern const char debugItemLabel[];
 extern const char listIndexFormat[];
-static const char * msg10_3[] ;
-static const char * msg00_2_0036D6A8[] ;
+static const char *msg10_3[];
+static const char *msg00_2_0036D6A8[];
 extern const char fhpText[];
-static const char * tag_msg_5[] ;
+static const char *tag_msg_5[];
 extern const char temporaryText[];
 extern const char sortModeChoicesText[40];
 extern const char sortText[8];
@@ -666,21 +663,23 @@ extern const char *MenuSegmentInfoTextGet(int segment);
 extern char *dataEvtItmNameGet(int item);
 extern int WindowTexAddrGet(int texture);
 /* Text: List{x 653}Num */
-const char listNumText[16] = "List\x03\x8d" "Num";
+const char listNumText[16] = "List\x03\x8d"
+                             "Num";
 
 /* Text: List{x 665}Num{x 665}3Num */
-const char listNum3NumText[32] = "List\x03\x99Num\x03\x99\x03" "3Num";
+const char listNum3NumText[32] = "List\x03\x99Num\x03\x99\x03"
+                                 "3Num";
 
 static short MenuItemParty[8];
 
 static short MenuItemAgws[8];
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static char msg00_1_0036D698[10];
 
 /* Returns the MENU_ITEM_USE_* result for item itemId. */
-int MenuItemUseCheck(s16 itemId)
-{
+int MenuItemUseCheck(s16 itemId) {
     MenuItemUseData *item;
     u16 attributes;
     int result;
@@ -711,18 +710,11 @@ int MenuItemUseCheck(s16 itemId)
  * Per-frame update of the tab strip window: builds it on the first run, slides it in
  * or out for the current menu mode, and slides each tab message to its target.
  */
-void MenuItemPasMain(void)
-{
+void MenuItemPasMain(void) {
     static const char *msg00[MENU_ITEM_PAS_MESSAGE_COUNT] = {
-        (const char *)0x004DAAB8,
-        (const char *)0x004C4E70,
-        (const char *)0x004C4E58,
-        (const char *)0x004C4E40,
-        (const char *)0x004C4E30,
-        (const char *)0x004C4E18,
-        (const char *)0x004C4E00,
-        (const char *)0x004C4DF0,
-        (const char *)0x004C4DE0,
+        (const char *)0x004DAAB8, (const char *)0x004C4E70, (const char *)0x004C4E58,
+        (const char *)0x004C4E40, (const char *)0x004C4E30, (const char *)0x004C4E18,
+        (const char *)0x004C4E00, (const char *)0x004C4DF0, (const char *)0x004C4DE0,
     };
     MenuItemPasWork *pas = MenuItemPas;
     short tabTarget[MENU_ITEM_PAS_MESSAGE_COUNT];
@@ -754,10 +746,8 @@ void MenuItemPasMain(void)
         }
         pas->state = MENU_ITEM_STATE_RUN;
         /* fallthrough */
-    case MENU_ITEM_STATE_RUN:
-        break;
-    default:
-        return;
+    case MENU_ITEM_STATE_RUN: break;
+    default: return;
     }
 
     slideTarget = -16;
@@ -769,15 +759,9 @@ void MenuItemPasMain(void)
     case MENU_ITEM_MODE_PICK:
     case MENU_ITEM_MODE_SORT:
     case MENU_ITEM_MODE_LIST:
-    case MENU_ITEM_MODE_TARGET:
-        tabTarget[MenuWork.listTab] = MENU_ITEM_SLIDE_X_SHOWN;
-        break;
-    case MENU_ITEM_MODE_SEGMENT:
-        tabTarget[MENU_ITEM_TAB_SEGMENT] = MENU_ITEM_SLIDE_X_SHOWN;
-        break;
-    default:
-        slideTarget = MENU_ITEM_SLIDE_X_HIDDEN;
-        break;
+    case MENU_ITEM_MODE_TARGET: tabTarget[MenuWork.listTab] = MENU_ITEM_SLIDE_X_SHOWN; break;
+    case MENU_ITEM_MODE_SEGMENT: tabTarget[MENU_ITEM_TAB_SEGMENT] = MENU_ITEM_SLIDE_X_SHOWN; break;
+    default: slideTarget = MENU_ITEM_SLIDE_X_HIDDEN; break;
     }
 
     MoveSlide(&pas->window.x, &slideTarget, MENU_ITEM_SLIDE_RATE);
@@ -787,21 +771,20 @@ void MenuItemPasMain(void)
     pas->box.color = pas->color;
     pas->box.width = pas->window.width - 6;
     pas->box.height = pas->window.height - 6;
-    endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&pas->box);
+    endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &pas->box);
     for (i = 0; i < MENU_ITEM_PAS_MESSAGE_COUNT; i++) {
         MoveSlide(&pas->message[i].x, &tabTarget[i], MENU_ITEM_SLIDE_RATE);
         if (pas->message[i].x < 256)
             eMessageMain(&pas->message[i]);
     }
-    endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET,0);
+    endPrintExtFunc(pas->color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
 }
 
 /*
  * Updates the help-text window. Circle toggles the help text on list rows; the text
  * and the window's target position follow the menu mode.
  */
-void MenuItemInfoMain(void)
-{
+void MenuItemInfoMain(void) {
     MenuItemInfoWork *info = MenuItemInfo;
     MenuItemInfoLabels labels = infoLabels;
     MenuItemInfoHelpLabels helpLabels = infoHelpTable[0];
@@ -835,10 +818,8 @@ void MenuItemInfoMain(void)
         info->state = MENU_ITEM_STATE_RUN;
     }
         /* fall through */
-    case MENU_ITEM_STATE_RUN:
-        break;
-    default:
-        return;
+    case MENU_ITEM_STATE_RUN: break;
+    default: return;
     }
 
     targetY = MENU_ITEM_INFO_Y_LIST;
@@ -889,9 +870,7 @@ void MenuItemInfoMain(void)
         targetY = MENU_ITEM_INFO_Y_SEGMENT;
         targetHeight = MENU_ITEM_INFO_HEIGHT_SEGMENT;
         break;
-    default:
-        targetY = MENU_ITEM_INFO_Y_IDLE;
-        break;
+    default: targetY = MENU_ITEM_INFO_Y_IDLE; break;
     }
 
     info->text.message = info->buffer;
@@ -904,81 +883,80 @@ void MenuItemInfoMain(void)
  * Updates the separator lines around the tab strip: initializes them on the first run,
  * then slides them toward the current tab and fades them in or out.
  */
-void MenuItemLineMain(void)
-{
+void MenuItemLineMain(void) {
     MenuItemLineWork *line = MenuItemLine;
     int i;
 
     switch (line->state) {
     case MENU_ITEM_STATE_INIT:
         line->color = MENU_ITEM_DRAW_KEY;
-    {
-        MenuItemLineStartX initialX = { { 0, 0x134, 0x138, 0x13c, 0x200 } };
+        {
+            MenuItemLineStartX initialX = {{0, 0x134, 0x138, 0x13c, 0x200}};
 
-        for (i = 0; i < 5; i++) {
-            line->separators[i].blue = 96;
-            line->separators[i].green = 96;
-            line->separators[i].red = 96;
-            line->separators[i].alpha = -128;
-            line->separators[i].y = 48;
-            line->separators[i].x = initialX.x[i];
-            line->separators[i].color = line->color;
+            for (i = 0; i < 5; i++) {
+                line->separators[i].blue = 96;
+                line->separators[i].green = 96;
+                line->separators[i].red = 96;
+                line->separators[i].alpha = -128;
+                line->separators[i].y = 48;
+                line->separators[i].x = initialX.x[i];
+                line->separators[i].color = line->color;
+            }
+            line->separators[5].color = 0;
+            line->state = MENU_ITEM_STATE_RUN;
+            line->alpha = 0;
         }
-        line->separators[5].color = 0;
-        line->state = MENU_ITEM_STATE_RUN;
-        line->alpha = 0;
-    }
         /* fall through */
     case MENU_ITEM_STATE_RUN: {
-    struct {
-        short targetY[8];
-        short centerLength;
-    } slide;
-    MenuItemWorkData *menu;
-    int tabY;
-    int firstTargetY;
+        struct {
+            short targetY[8];
+            short centerLength;
+        } slide;
+        MenuItemWorkData *menu;
+        int tabY;
+        int firstTargetY;
 
-    i = 3;
-    do {
-        slide.targetY[i] = 0;
-    } while (--i >= 0);
-    menu = &MenuWork;
-    tabY = menu->listTab * MENU_ITEM_TAB_ICON_SPACING;
-    firstTargetY = tabY + 302;
-    slide.targetY[0] = firstTargetY;
-    slide.targetY[1] = tabY + 306;
-    slide.targetY[2] = tabY + 310;
-    slide.centerLength = 48;
-    slide.targetY[3] = 512;
-    if (firstTargetY == line->separators[1].x) {
-        slide.centerLength = 40;
-    }
-
-    /* The lines fade in for the list-style modes and fade out for the others. */
-    switch (menu->mode) {
-    case MENU_ITEM_MODE_LIST:
-    case MENU_ITEM_MODE_TARGET:
-    case MENU_ITEM_MODE_SEGMENT:
-    case MENU_ITEM_MODE_PICK:
-    case MENU_ITEM_MODE_SORT:
-        if (line->alpha != MENU_ITEM_LINE_ALPHA_MAX) {
-            line->alpha += MENU_ITEM_LINE_ALPHA_STEP;
+        i = 3;
+        do {
+            slide.targetY[i] = 0;
+        } while (--i >= 0);
+        menu = &MenuWork;
+        tabY = menu->listTab * MENU_ITEM_TAB_ICON_SPACING;
+        firstTargetY = tabY + 302;
+        slide.targetY[0] = firstTargetY;
+        slide.targetY[1] = tabY + 306;
+        slide.targetY[2] = tabY + 310;
+        slide.centerLength = 48;
+        slide.targetY[3] = 512;
+        if (firstTargetY == line->separators[1].x) {
+            slide.centerLength = 40;
         }
-        break;
-    default:
-        if (line->alpha != 0) {
-            line->alpha -= MENU_ITEM_LINE_ALPHA_STEP;
-        }
-        break;
-    }
 
-    for (i = 1; i < 5; i++) {
-        MoveSlide(&line->separators[i].x, &slide.targetY[i - 1], MENU_ITEM_SLIDE_RATE);
-        line->separators[i].alpha = line->alpha;
-    }
-    line->separators[0].alpha = line->alpha;
-    MoveSlide(&line->separators[2].y, &slide.centerLength, 8.0f);
-    endPrintExtFunc(line->color, END_PRINT_CMD_LINE, line->separators);
+        /* The lines fade in for the list-style modes and fade out for the others. */
+        switch (menu->mode) {
+        case MENU_ITEM_MODE_LIST:
+        case MENU_ITEM_MODE_TARGET:
+        case MENU_ITEM_MODE_SEGMENT:
+        case MENU_ITEM_MODE_PICK:
+        case MENU_ITEM_MODE_SORT:
+            if (line->alpha != MENU_ITEM_LINE_ALPHA_MAX) {
+                line->alpha += MENU_ITEM_LINE_ALPHA_STEP;
+            }
+            break;
+        default:
+            if (line->alpha != 0) {
+                line->alpha -= MENU_ITEM_LINE_ALPHA_STEP;
+            }
+            break;
+        }
+
+        for (i = 1; i < 5; i++) {
+            MoveSlide(&line->separators[i].x, &slide.targetY[i - 1], MENU_ITEM_SLIDE_RATE);
+            line->separators[i].alpha = line->alpha;
+        }
+        line->separators[0].alpha = line->alpha;
+        MoveSlide(&line->separators[2].y, &slide.centerLength, 8.0f);
+        endPrintExtFunc(line->color, END_PRINT_CMD_LINE, line->separators);
         break;
     }
     }
@@ -988,8 +966,7 @@ void MenuItemLineMain(void)
  * Updates the party status windows: builds them on the first run, then moves them to
  * their target positions for the current mode and places the selection cursor.
  */
-void MenuItemStatusMain(void)
-{
+void MenuItemStatusMain(void) {
     MenuItemPartyStatusWork *status = MenuItemStatus;
     short targetX[8];
     short targetY[8];
@@ -1056,10 +1033,8 @@ void MenuItemStatusMain(void)
         status->state = MENU_ITEM_STATE_RUN;
     }
         /* fall through */
-    case MENU_ITEM_STATE_RUN:
-        break;
-    default:
-        return;
+    case MENU_ITEM_STATE_RUN: break;
+    default: return;
     }
 
     for (i = 0; i < MenuWork.partyCount; i++) {
@@ -1128,13 +1103,13 @@ void MenuItemStatusMain(void)
     }
 
     for (i = 0; i < 2; i++) {
-        endPrintExtFunc(status->style, END_PRINT_CMD_Z_SCISSOR,&status->boxes[i]);
+        endPrintExtFunc(status->style, END_PRINT_CMD_Z_SCISSOR, &status->boxes[i]);
     }
     status->boxes[4].x = 0;
     status->boxes[4].width = 256;
     status->boxes[4].y = 64;
     status->boxes[4].height = 272;
-    endPrintExtFunc(status->style, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET,&status->boxes[4]);
+    endPrintExtFunc(status->style, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &status->boxes[4]);
     for (i = 0; i < MenuWork.partyCount; i++) {
         MoveSlide(&status->windows[i].x, &targetX[i], MENU_ITEM_SLIDE_RATE);
         MoveSlide(&status->windows[i].y, &targetY[i], MENU_ITEM_SLIDE_RATE);
@@ -1146,7 +1121,8 @@ void MenuItemStatusMain(void)
     /* One cursor on the selected member; scroll arrows show while the list scrolls. */
     if (MenuWork.selectionMode == MENU_ITEM_USE_SINGLE) {
         status->cursors[0].x = status->windows[MenuWork.selectedParty].x + 3;
-        status->cursors[0].y = status->windows[MenuWork.selectedParty].y + status->windows[MenuWork.selectedParty].height / 2 - 4;
+        status->cursors[0].y =
+            status->windows[MenuWork.selectedParty].y + status->windows[MenuWork.selectedParty].height / 2 - 4;
         eCursolMain(&status->cursors[0]);
         if (MenuWork.partyCount >= MENU_ITEM_STATUS_SCROLL_PARTY && status->cursors[0].state != 0) {
             if (status->scrollStart != 0) {
@@ -1162,7 +1138,8 @@ void MenuItemStatusMain(void)
         }
     } else if (MenuWork.selectionMode == MENU_ITEM_USE_ALL) {
         status->cursors[0].x = status->windows[MenuWork.selectedParty].x + 3;
-        status->cursors[0].y = status->selectionRow * MENU_ITEM_STATUS_ROW_PITCH + status->windows[MenuWork.selectedParty].height / 2 + 60;
+        status->cursors[0].y =
+            status->selectionRow * MENU_ITEM_STATUS_ROW_PITCH + status->windows[MenuWork.selectedParty].height / 2 + 60;
         eCursolMain(&status->cursors[0]);
     }
     for (i = 0; i < 2; i++) {
@@ -1170,7 +1147,7 @@ void MenuItemStatusMain(void)
         status->boxes[i + 2].width = status->boxes[i].width;
         status->boxes[i + 2].y = status->boxes[i].y;
         status->boxes[i + 2].height = status->boxes[i].height;
-        endPrintExtFunc(status->style, END_PRINT_CMD_Z_SCISSOR,&status->boxes[i + 2]);
+        endPrintExtFunc(status->style, END_PRINT_CMD_Z_SCISSOR, &status->boxes[i + 2]);
     }
     endPrintExtFunc(status->style, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
 }
@@ -1179,8 +1156,7 @@ void MenuItemStatusMain(void)
  * Updates the AGWS status rows: builds them on the first run, slides them in for the
  * item list and target modes, and fills each row's name and HP display.
  */
-void MenuItemStatusAgwsMain(void)
-{
+void MenuItemStatusAgwsMain(void) {
     MenuItemAgwsStatusWork *status = MenuItemStatusAgws;
     short targetX[6];
     int attack[3];
@@ -1217,10 +1193,8 @@ void MenuItemStatusAgwsMain(void)
         status->cursor.work = status->color + 4;
     }
         /* fall through */
-    case MENU_ITEM_STATE_RUN:
-        break;
-    default:
-        return;
+    case MENU_ITEM_STATE_RUN: break;
+    default: return;
     }
 
     for (i = 0; i < MenuWork.agwsCount; i++) {
@@ -1274,8 +1248,7 @@ void MenuItemStatusAgwsMain(void)
  * Rebuilds the item list rows (tab 0) from a fresh item sort. Unusable and restricted
  * items are flagged, and the list window is set up for one column.
  */
-void MenuItemListMake00(void)
-{
+void MenuItemListMake00(void) {
     MenuListEntry *rows = MenuListGet(0);
     int *sortRow = MenuSortAddrGet(0);
     MenuItemListWork *work;
@@ -1288,7 +1261,7 @@ void MenuItemListMake00(void)
     MenuListMake(0, 0);
     count = MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        int use = MenuItemUseCheck((short) sortRow[i]);
+        int use = MenuItemUseCheck((short)sortRow[i]);
 
         switch (use) {
         case MENU_ITEM_USE_BLOCKED_SPECIAL:
@@ -1320,8 +1293,7 @@ void MenuItemListMake00(void)
 }
 
 /* Refreshes the item list rows and window without changing the sort; flags as MenuItemListMake00. */
-void MenuItemListMake00_1(void)
-{
+void MenuItemListMake00_1(void) {
     MenuListEntry *rows = MenuListGet(0);
     int *sortRow = MenuSortAddrGet(0);
     MenuItemListWork *work;
@@ -1331,7 +1303,7 @@ void MenuItemListMake00_1(void)
     MenuListMake(0, 0);
     count = MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        int use = MenuItemUseCheck((short) sortRow[i]);
+        int use = MenuItemUseCheck((short)sortRow[i]);
 
         switch (use) {
         case MENU_ITEM_USE_BLOCKED_SPECIAL:
@@ -1365,29 +1337,16 @@ void MenuItemListMake00_1(void)
  * Builds the equipment list for category 0 to 5 (weapon, accessory or bullet, for
  * characters or for AGWS) in two columns.
  */
-void MenuItemListMake01(int category)
-{
+void MenuItemListMake01(int category) {
     MenuItemListWork *work;
 
     switch (category) {
-    case 0:
-        MenuSortSet(0, MENU_SORT_WEAPON, MENU_SORT_FILTER_CHARACTER);
-        break;
-    case 1:
-        MenuSortSet(0, MENU_SORT_ACCESSORY, MENU_SORT_FILTER_CHARACTER);
-        break;
-    case 2:
-        MenuSortSet(0, MENU_SORT_BULLET, MENU_SORT_FILTER_CHARACTER);
-        break;
-    case 3:
-        MenuSortSet(0, MENU_SORT_WEAPON, MENU_SORT_FILTER_AGWS);
-        break;
-    case 4:
-        MenuSortSet(0, MENU_SORT_ACCESSORY, MENU_SORT_FILTER_AGWS);
-        break;
-    case 5:
-        MenuSortSet(0, MENU_SORT_BULLET, MENU_SORT_FILTER_AGWS);
-        break;
+    case 0: MenuSortSet(0, MENU_SORT_WEAPON, MENU_SORT_FILTER_CHARACTER); break;
+    case 1: MenuSortSet(0, MENU_SORT_ACCESSORY, MENU_SORT_FILTER_CHARACTER); break;
+    case 2: MenuSortSet(0, MENU_SORT_BULLET, MENU_SORT_FILTER_CHARACTER); break;
+    case 3: MenuSortSet(0, MENU_SORT_WEAPON, MENU_SORT_FILTER_AGWS); break;
+    case 4: MenuSortSet(0, MENU_SORT_ACCESSORY, MENU_SORT_FILTER_AGWS); break;
+    case 5: MenuSortSet(0, MENU_SORT_BULLET, MENU_SORT_FILTER_AGWS); break;
     }
     MenuSortChange(0, 0);
     MenuSortChange(0, MenuWork.sortChoices[category + MENU_ITEM_TAB_EQUIPMENT_FIRST]);
@@ -1405,8 +1364,7 @@ void MenuItemListMake01(int category)
 }
 
 /* Builds the event item list in two columns. */
-void MenuItemListMake02(void)
-{
+void MenuItemListMake02(void) {
     struct MenuItemListWork *list;
 
     MenuSortSet(0, MENU_SORT_EVENT_ITEM, 0);
@@ -1431,8 +1389,7 @@ void MenuItemListMake02(void)
  * Updates the item list window: rebuilds its rows when the tab changes or a sort is
  * requested, and slides it to the position for the current mode.
  */
-void MenuItemListMain(void)
-{
+void MenuItemListMain(void) {
     MenuItemListWork *list = MenuItemList;
     short targetX;
     int i;
@@ -1453,10 +1410,8 @@ void MenuItemListMain(void)
         list->state = MENU_ITEM_STATE_RUN;
         list->motion = MENU_ITEM_LIST_MOTION_START;
         /* fall through */
-    case MENU_ITEM_STATE_RUN:
-        break;
-    default:
-        return;
+    case MENU_ITEM_STATE_RUN: break;
+    default: return;
     }
 
     if (MenuWork.mode == MENU_ITEM_MODE_CLOSE)
@@ -1470,15 +1425,9 @@ void MenuItemListMain(void)
     case MENU_ITEM_LIST_MOTION_REBUILD:
         list->window.x = MENU_ITEM_LIST_X_HIDDEN;
         switch (MenuWork.listTab) {
-        case MENU_ITEM_TAB_ITEMS:
-            MenuItemListMake00();
-            break;
-        case MENU_ITEM_TAB_EVENT:
-            MenuItemListMake02();
-            break;
-        default:
-            MenuItemListMake01(MenuWork.listTab - MENU_ITEM_TAB_EQUIPMENT_FIRST);
-            break;
+        case MENU_ITEM_TAB_ITEMS: MenuItemListMake00(); break;
+        case MENU_ITEM_TAB_EVENT: MenuItemListMake02(); break;
+        default: MenuItemListMake01(MenuWork.listTab - MENU_ITEM_TAB_EQUIPMENT_FIRST); break;
         }
         list->window.state = 17;
         WindowSPMain(&list->window);
@@ -1496,12 +1445,8 @@ void MenuItemListMain(void)
         else
             targetX = MENU_ITEM_LIST_X_FULL;
         switch (MenuWork.mode) {
-        case MENU_ITEM_MODE_TARGET:
-            list->motion = MENU_ITEM_LIST_MOTION_TARGET;
-            break;
-        case MENU_ITEM_MODE_SORT:
-            list->motion = MENU_ITEM_LIST_MOTION_SORT;
-            break;
+        case MENU_ITEM_MODE_TARGET: list->motion = MENU_ITEM_LIST_MOTION_TARGET; break;
+        case MENU_ITEM_MODE_SORT: list->motion = MENU_ITEM_LIST_MOTION_SORT; break;
         }
         break;
     case MENU_ITEM_LIST_MOTION_TARGET:
@@ -1512,26 +1457,17 @@ void MenuItemListMain(void)
     case MENU_ITEM_LIST_MOTION_SORT:
         if (PadData.pressed & PAD_CIRCLE) {
             switch (MenuWork.listTab) {
-            case MENU_ITEM_TAB_ITEMS:
-                MenuItemListMake00();
-                break;
-            case MENU_ITEM_TAB_EVENT:
-                MenuItemListMake02();
-                break;
-            default:
-                MenuItemListMake01(MenuWork.listTab - MENU_ITEM_TAB_EQUIPMENT_FIRST);
-                break;
+            case MENU_ITEM_TAB_ITEMS: MenuItemListMake00(); break;
+            case MENU_ITEM_TAB_EVENT: MenuItemListMake02(); break;
+            default: MenuItemListMake01(MenuWork.listTab - MENU_ITEM_TAB_EQUIPMENT_FIRST); break;
             }
         }
         if (MenuWork.mode != MENU_ITEM_MODE_SORT)
             list->motion = MENU_ITEM_LIST_MOTION_IDLE;
         targetX = MENU_ITEM_LIST_X_BESIDE_STATUS;
         break;
-    case MENU_ITEM_LIST_MOTION_HIDDEN:
-        targetX = MENU_ITEM_LIST_X_HIDDEN;
-        break;
-    default:
-        break;
+    case MENU_ITEM_LIST_MOTION_HIDDEN: targetX = MENU_ITEM_LIST_X_HIDDEN; break;
+    default: break;
     }
     for (i = 0; i < 1; i++) {
         short *currentX = &list[i].window.x;
@@ -1547,8 +1483,7 @@ void MenuItemListMain(void)
  * Updates the sort-selection window: builds it on the first run, slides it in while the
  * sort mode is active, and places its sprite on the current tab's sort choice.
  */
-void MenuItemSelectMain(void)
-{
+void MenuItemSelectMain(void) {
     MenuItemSelectWork *select = MenuItemSelect;
     struct {
         short x;
@@ -1569,40 +1504,38 @@ void MenuItemSelectMain(void)
         windowWidth = 176;
         windowHeight = 102;
         for (n = 0, m = 0; n < 1; n++, m++) {
-        int *color = &select->color;
-        const char **titleTable = msg10_3;
-        const char **sortTextTable = msg00_2_0036D6A8;
-        short *size = &select->window[n].width;
-        int spriteColor;
-        int windowState;
+            int *color = &select->color;
+            const char **titleTable = msg10_3;
+            const char **sortTextTable = msg00_2_0036D6A8;
+            short *size = &select->window[n].width;
+            int spriteColor;
+            int windowState;
 
-        WindowDXSet(&select->window[n]);
-        select->window[n].tag_id = titleTable[0];
-        windowState = 3;
-        select->window[m].close_callback_arg = &select->content;
-        select->window[n].style = *color;
-        select->window[n].close_callback = MenuSelectWindow;
-        size[0] = windowWidth;
-        select->content.text = sortTextTable[n];
-        select->window[0].height = windowHeight;
-        select->content.mode = 0;
-        select->content.selection = 0;
-        select->window[n].x = -208;
-        select->window[n].y = 160;
-        select->window[n].state = 1;
-        WindowDXMain(&select->window[n]);
-        select->window[n].state = windowState;
-        eSpriteSet(&select->sprite, 0x60A);
-        spriteColor = *color;
-        select->unmodeled_02 = 0;
-        select->state = n + 2;
-        select->sprite.color = spriteColor + 2;
-    }
+            WindowDXSet(&select->window[n]);
+            select->window[n].tag_id = titleTable[0];
+            windowState = 3;
+            select->window[m].close_callback_arg = &select->content;
+            select->window[n].style = *color;
+            select->window[n].close_callback = MenuSelectWindow;
+            size[0] = windowWidth;
+            select->content.text = sortTextTable[n];
+            select->window[0].height = windowHeight;
+            select->content.mode = 0;
+            select->content.selection = 0;
+            select->window[n].x = -208;
+            select->window[n].y = 160;
+            select->window[n].state = 1;
+            WindowDXMain(&select->window[n]);
+            select->window[n].state = windowState;
+            eSpriteSet(&select->sprite, 0x60A);
+            spriteColor = *color;
+            select->unmodeled_02 = 0;
+            select->state = n + 2;
+            select->sprite.color = spriteColor + 2;
+        }
         /* fall through */
-    case MENU_ITEM_STATE_RUN:
-        break;
-    default:
-        return;
+    case MENU_ITEM_STATE_RUN: break;
+    default: return;
     }
 
     menu = &MenuWork;
@@ -1636,8 +1569,7 @@ void MenuItemSelectMain(void)
  * Updates the header icons: two scroll arrows and one icon per tab, each with a slide
  * animation; the tab icons also bounce.
  */
-void MenuItemIconMain(void)
-{
+void MenuItemIconMain(void) {
     MenuItemIconWork *icon = MenuItemIcon;
     signed char *tabBounce;
     signed char *tabBounceIterator;
@@ -1676,11 +1608,8 @@ void MenuItemIconMain(void)
         icon->state = MENU_ITEM_STATE_RUN;
         break;
     }
-    case MENU_ITEM_STATE_RUN:
-        tabBounce = &icon->displacement[2];
-        break;
-    default:
-        return;
+    case MENU_ITEM_STATE_RUN: tabBounce = &icon->displacement[2]; break;
+    default: return;
     }
 
     /* Slide the icons away for the close and done modes, and back for the others. */
@@ -1769,8 +1698,7 @@ void MenuItemIconMain(void)
  * Updates the sort hint message. It slides in while the list is shown, and its text
  * color follows the selection direction.
  */
-void MenuItemExMain(void)
-{
+void MenuItemExMain(void) {
     MenuItemExWork *ex = MenuItemEx;
     MenuItemMessage *message = &ex->message;
     int *messageColor = &ex->message.color;
@@ -1818,8 +1746,7 @@ void MenuItemExMain(void)
  * Returns the robo-part bits for part (1 to 9). The value is larger when the part's
  * event flag is set.
  */
-int subRoboPartsCheck(int part)
-{
+int subRoboPartsCheck(int part) {
     /* Reading the result back through its address keeps it in memory until
      * the address is purged, so case 3 becomes a conditional move only in
      * if-conversion, which keeps the original xori v0,v0,0. */
@@ -1857,9 +1784,7 @@ int subRoboPartsCheck(int part)
             result = 560;
         }
         break;
-    case 3:
-        result = (xglFlagsGet(3304, 1) == 0) ? (32) : (560);
-        break;
+    case 3: result = (xglFlagsGet(3304, 1) == 0) ? (32) : (560); break;
     }
     resultAddress = &result;
     return *resultAddress;
@@ -1869,8 +1794,7 @@ int subRoboPartsCheck(int part)
  * Updates the segment (robo parts) map: initializes its rows and sprites on the first
  * run, slides it in and out, moves the selection in browse state, and draws it.
  */
-void MenuItemSegmentMain(void)
-{
+void MenuItemSegmentMain(void) {
     MenuItemSegmentWork *segment = MenuItemSegment;
     int i;
     MenuItemSegmentAlignedWork *aligned = (MenuItemSegmentAlignedWork *)segment;
@@ -1930,10 +1854,8 @@ void MenuItemSegmentMain(void)
             eSpriteSet(&segment->rows[i].sprites[4], MENU_SEGMENT_SPRITE_HIGHLIGHT);
         }
         {
-            short mapSpriteIds[19] = {
-                4885, 4878, 4872, 4874, 4874, 4876, 4876, 4881, 4884, 4883,
-                4880, 4882, 4879, 4877, 4871, 4873, 4873, 4875, 4875
-            };
+            short mapSpriteIds[19] = {4885, 4878, 4872, 4874, 4874, 4876, 4876, 4881, 4884, 4883,
+                                      4880, 4882, 4879, 4877, 4871, 4873, 4873, 4875, 4875};
 
             for (i = 0; i < 19; i++) {
                 eSpriteSet(&segment->mapSprites[i], mapSpriteIds[i]);
@@ -1984,18 +1906,10 @@ void MenuItemSegmentMain(void)
         int movement = 0;
 
         switch (PadData.activity) {
-        case PAD_UP:
-            movement = -MENU_SEGMENT_COLUMNS;
-            break;
-        case PAD_LEFT:
-            movement = -1;
-            break;
-        case PAD_DOWN:
-            movement = MENU_SEGMENT_COLUMNS;
-            break;
-        case PAD_RIGHT:
-            movement = 1;
-            break;
+        case PAD_UP: movement = -MENU_SEGMENT_COLUMNS; break;
+        case PAD_LEFT: movement = -1; break;
+        case PAD_DOWN: movement = MENU_SEGMENT_COLUMNS; break;
+        case PAD_RIGHT: movement = 1; break;
         }
         if (movement != 0) {
             segment->selected += movement;
@@ -2116,7 +2030,7 @@ void MenuItemSegmentMain(void)
         }
     }
     segment->texture = WindowTexAddrGet(2);
-    endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE,&segment->texture);
+    endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &segment->texture);
     segment->rows[0].pulse += segment->rows[0].pulseDirection;
     if (segment->rows[0].pulse == MENU_SEGMENT_PULSE_MAX || segment->rows[0].pulse == 0) {
         segment->rows[0].pulseDirection = -segment->rows[0].pulseDirection;
@@ -2209,19 +2123,24 @@ void MenuItemSegmentMain(void)
                 {
                     segment->outlines[outline].points[border * 6].x =
                         segment->outlines[outline].points[border * 6 + 3].x =
-                        segment->outlines[outline].points[border * 6 + 4].x = segment->rows[segment->selected].sprites[0].x - border;
+                            segment->outlines[outline].points[border * 6 + 4].x =
+                                segment->rows[segment->selected].sprites[0].x - border;
                     segment->outlines[outline].points[border * 6 + 1].x =
-                        segment->outlines[outline].points[border * 6 + 2].x = segment->rows[segment->selected].sprites[0].x + border + 71;
+                        segment->outlines[outline].points[border * 6 + 2].x =
+                            segment->rows[segment->selected].sprites[0].x + border + 71;
                     segment->outlines[outline].points[border * 6].y =
                         segment->outlines[outline].points[border * 6 + 1].y =
-                        segment->outlines[outline].points[border * 6 + 4].y = segment->rows[segment->selected].sprites[0].y - border;
+                            segment->outlines[outline].points[border * 6 + 4].y =
+                                segment->rows[segment->selected].sprites[0].y - border;
                     segment->outlines[outline].points[border * 6 + 2].y =
-                        segment->outlines[outline].points[border * 6 + 3].y = segment->rows[segment->selected].sprites[0].y + border + 57;
+                        segment->outlines[outline].points[border * 6 + 3].y =
+                            segment->rows[segment->selected].sprites[0].y + border + 57;
                     segment->outlines[outline].points[border * 6].work =
                         segment->outlines[outline].points[border * 6 + 1].work =
-                        segment->outlines[outline].points[border * 6 + 2].work =
-                        segment->outlines[outline].points[border * 6 + 3].work =
-                        segment->outlines[outline].points[border * 6 + 4].work = segment->rows[segment->selected].sprites[0].style + 2;
+                            segment->outlines[outline].points[border * 6 + 2].work =
+                                segment->outlines[outline].points[border * 6 + 3].work =
+                                    segment->outlines[outline].points[border * 6 + 4].work =
+                                        segment->rows[segment->selected].sprites[0].style + 2;
                     segment->outlines[outline].points[border * 6 + 5].work = 0;
                     endPrintExtFunc(0, END_PRINT_CMD_LINE, &segment->outlines[outline].points[border * 6]);
                 }
@@ -2245,13 +2164,8 @@ void MenuItemSegmentMain(void)
         short labelX[6] = {64, -49, 96, -53, 72, -33};
         short labelY[6] = {-10, 4, 39, 70, 107, 138};
         MenuItemSegmentTriangleOffsets triangleOffsets[6] = {
-            {{45, 61, 109}, {19, 3, 3}},
-            {{43, -5, -53}, {64, 18, 18}},
-            {{78, 96, 144}, {68, 52, 52}},
-            {{10, -6, -54}, {68, 84, 84}},
-            {{55, 71, 119}, {136, 120, 120}},
-            {{29, 13, -35}, {136, 152, 152}}
-        };
+            {{45, 61, 109}, {19, 3, 3}},   {{43, -5, -53}, {64, 18, 18}},    {{78, 96, 144}, {68, 52, 52}},
+            {{10, -6, -54}, {68, 84, 84}}, {{55, 71, 119}, {136, 120, 120}}, {{29, 13, -35}, {136, 152, 152}}};
 
         /* Owned robo parts: each draws its sprite, selection mark, triangle and label. */
         for (i = 0; i < 6; i++) {
@@ -2326,8 +2240,7 @@ void MenuItemSegmentMain(void)
  * Runs one frame of the item menu. The first call carves the widget work areas from
  * the shared buffer. Returns the picked item in pick mode, otherwise 0.
  */
-int MenuItem(void)
-{
+int MenuItem(void) {
     MenuItemWorkData *menu;
     MenuItemUseData *item;
     int characters[8];
@@ -2452,8 +2365,7 @@ int MenuItem(void)
 
     /* Input for the current mode. */
     switch (MenuWork.mode) {
-    case MENU_ITEM_MODE_PICK:
-        return menu->selectedItem;
+    case MENU_ITEM_MODE_PICK: return menu->selectedItem;
 
     case MENU_ITEM_MODE_LIST:
         if ((menu->flags & MENU_ITEM_FLAG_MODE_ENTERED) == 0) {
@@ -2510,13 +2422,12 @@ int MenuItem(void)
                                     xglSoundEffectNormalID(SE_BUZZER, 0);
                                 }
                                 break;
-                            default:
-                                xglSoundEffectNormalID(SE_BUZZER, 0);
-                                break;
+                            default: xglSoundEffectNormalID(SE_BUZZER, 0); break;
                             }
                             break;
                         case MENU_ITEM_TAB_EVENT:
-                            if ((unsigned int)((unsigned short)MenuWork.selectedItem - MENU_EVENT_ITEM_SEGMENT_MAP) < MENU_EVENT_ITEM_SELECTABLE_COUNT) {
+                            if ((unsigned int)((unsigned short)MenuWork.selectedItem - MENU_EVENT_ITEM_SEGMENT_MAP) <
+                                MENU_EVENT_ITEM_SELECTABLE_COUNT) {
                                 if (MenuWork.selectedItem == MENU_EVENT_ITEM_SEGMENT_MAP) {
                                     MenuWork.nextMode = MENU_ITEM_MODE_SEGMENT;
                                     xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -2560,7 +2471,8 @@ int MenuItem(void)
                     }
                     MenuBoxDec(itemKey);
                     if (MenuBoxChk(itemKey) == 0) {
-                        WindowSPKeepSelect(&MenuItemList->window, &MenuKeepSelect[menu->listTab * MENU_ITEM_KEEP_SELECT_SIZE]);
+                        WindowSPKeepSelect(&MenuItemList->window,
+                                           &MenuKeepSelect[menu->listTab * MENU_ITEM_KEEP_SELECT_SIZE]);
                         MenuItemListMake00();
                         menu->nextMode = pressed;
                     }
@@ -2609,7 +2521,8 @@ int MenuItem(void)
                     MenuWork.flags |= MENU_ITEM_FLAG_MODIFIED;
                     item = func_A1A4E8(itemId);
                     if (itemId == MENU_ITEM_SPECIAL_ID) {
-                        if (MenuCharHpCheck(MENU_CHAR_WHOLE_PARTY) != 0 && MenuCharEpCheck(MENU_CHAR_WHOLE_PARTY) != 0) {
+                        if (MenuCharHpCheck(MENU_CHAR_WHOLE_PARTY) != 0 &&
+                            MenuCharEpCheck(MENU_CHAR_WHOLE_PARTY) != 0) {
                             xglSoundEffectNormalID(SE_BUZZER, 0);
                             break;
                         }
@@ -2661,7 +2574,8 @@ int MenuItem(void)
                     }
                     MenuBoxDec(itemKey);
                     if (MenuBoxChk(itemKey) == 0) {
-                        WindowSPKeepSelect(&MenuItemList->window, &MenuKeepSelect[MenuWork.listTab * MENU_ITEM_KEEP_SELECT_SIZE]);
+                        WindowSPKeepSelect(&MenuItemList->window,
+                                           &MenuKeepSelect[MenuWork.listTab * MENU_ITEM_KEEP_SELECT_SIZE]);
                         MenuItemListMake00();
                         MenuWork.nextMode = MENU_ITEM_MODE_LIST;
                     }
@@ -2732,9 +2646,7 @@ int MenuItem(void)
         }
         break;
 
-    case MENU_ITEM_MODE_DONE:
-        ChangeTopLevel(0);
-        break;
+    case MENU_ITEM_MODE_DONE: ChangeTopLevel(0); break;
     }
 
     /* Update every widget for this frame. */
@@ -2754,14 +2666,15 @@ int MenuItem(void)
     return 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static char msg00_1_0036D698[10] = "List\003\215Num";
 
-static const char * msg00_2_0036D6A8[] = { sortModeChoicesText };
+static const char *msg00_2_0036D6A8[] = {sortModeChoicesText};
 
-static const char * msg10_3[] = { sortText };
+static const char *msg10_3[] = {sortText};
 
-static const char * tag_msg_5[] = { locationTagText, rareItemTagText };
+static const char *tag_msg_5[] = {locationTagText, rareItemTagText};
 
 const char sortModeChoicesText[40] = "Categorical\nNumerical\nAlphabetical\nBack";
 
@@ -2789,25 +2702,25 @@ const char debugItemLabel[8] = "item";
 
 const char listIndexFormat[8] = "lst%2d";
 
-MenuItemPasWork * MenuItemPas = 0;
+MenuItemPasWork *MenuItemPas = 0;
 
-void * MenuItemInfo = 0;
+void *MenuItemInfo = 0;
 
-void * MenuItemLine = 0;
+void *MenuItemLine = 0;
 
-void * MenuItemStatus = 0;
+void *MenuItemStatus = 0;
 
-void * MenuItemStatusAgws = 0;
+void *MenuItemStatusAgws = 0;
 
-MenuItemListWork * MenuItemList = 0;
+MenuItemListWork *MenuItemList = 0;
 
-void * MenuItemSelect = 0;
+void *MenuItemSelect = 0;
 
-void * MenuItemIcon = 0;
+void *MenuItemIcon = 0;
 
-MenuItemExWork * MenuItemEx = 0;
+MenuItemExWork *MenuItemEx = 0;
 
-void * MenuItemSegment = 0;
+void *MenuItemSegment = 0;
 
 const char MenuDigit0Text[8] = "0";
 
@@ -2830,17 +2743,21 @@ const char MenuDigit8Text[8] = "8";
 const char MenuDigit9Text[8] = "9";
 
 /* MenuItemExMain writes the color bytes of this text at run time. */
-static char * msg00_4_0036D6B8[] = { (char *)sortHeaderText };
+static char *msg00_4_0036D6B8[] = {(char *)sortHeaderText};
 
-const MenuItemInfoLabels infoLabels = { { MenuItemInfoLabelsText + 16, MenuItemInfoLabelsText + 40, MenuItemInfoLabelsText + 56 }, MenuItemInfoLabelsText + 80, MenuItemCancelText };
+const MenuItemInfoLabels infoLabels = {
+    {MenuItemInfoLabelsText + 16, MenuItemInfoLabelsText + 40, MenuItemInfoLabelsText + 56},
+    MenuItemInfoLabelsText + 80,
+    MenuItemCancelText};
 
 const char itemCannotBeUsedHereText[32] = "This item cannot be used here.";
 
 const char itemSavePointOnlyText[48] = "This item can only be used at save points.";
 
-const MenuItemSpriteIds iconSpriteTable = { { 0x0112, 0x0110, 0x0322, 0x0323, 0x0324, 0x0325, 0x0328, 0x0326, 0x0327, 0x0329 } };
+const MenuItemSpriteIds iconSpriteTable = {
+    {0x0112, 0x0110, 0x0322, 0x0323, 0x0324, 0x0325, 0x0328, 0x0326, 0x0327, 0x0329}};
 
 /* Text: a control-code prefix, then Sort */
 const char sortHeaderText[24] = "\014\200\200\200\036\002\241\247Sort";
 
-MenuItemInfoHelpLabels infoHelpTable[1] = { { itemCannotBeUsedHereText, itemSavePointOnlyText } };
+MenuItemInfoHelpLabels infoHelpTable[1] = {{itemCannotBeUsedHereText, itemSavePointOnlyText}};

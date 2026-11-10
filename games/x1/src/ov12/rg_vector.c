@@ -8,16 +8,15 @@
 #include "ov12/rg_error.h"
 #include "ov12/xrg_v_log.h"
 
-
 /* Defined at the end of this file. */
 extern const char vectorErrorWithCreationSiteFormat[];
 extern const char vectorNilErrorFormat[];
 extern const char rg_vector_not_null_message[];
-extern const char vectorSourcePath[]; /* "../rg_vector.euc.c", the TU's own __FILE__ */
+extern const char vectorSourcePath[];             /* "../rg_vector.euc.c", the TU's own __FILE__ */
 extern const char vectorAssertCapacityPositive[]; /* "uCapa > 0" */
-extern const char vectorAssertListNotNil[]; /* "pVector->m_apList != NIL" */
-extern const char vectorAssertVecNotNil[]; /* "pVec != NIL" */
-extern const char vectorCapacityOverFormat[]; /* "vec(%p) capa over (capa %d size %d)" */
+extern const char vectorAssertListNotNil[];       /* "pVector->m_apList != NIL" */
+extern const char vectorAssertVecNotNil[];        /* "pVec != NIL" */
+extern const char vectorCapacityOverFormat[];     /* "vec(%p) capa over (capa %d size %d)" */
 extern const char rg_vector_index_message[];
 extern const char vectorAssertSizeWithinCapacity[];
 extern const char vectorAssertIndexWithinSize[]; /* "0 <= uIndex && uIndex < pVector->m_uSize" */
@@ -25,26 +24,21 @@ extern const char vectorDumpHeaderFormat[];
 extern const char vectorDumpElementFormat[];
 
 /* Reports a failed vector check; a non-null vector also reports its creation site. */
-static void _VecAssert(RgPtrVector *vector, const char *message,
-                       const char *file, int line)
-{
+static void _VecAssert(RgPtrVector *vector, const char *message, const char *file, int line) {
     if (vector != 0) {
-        RgError(vectorErrorWithCreationSiteFormat, file, line, vector, message, vector->m_szFile,
-                vector->m_nLine);
+        RgError(vectorErrorWithCreationSiteFormat, file, line, vector, message, vector->m_szFile, vector->m_nLine);
     } else {
         RgError(vectorNilErrorFormat, file, line, message);
     }
 }
 
 /* Allocates the pointer array for a vector and resets its size and creation site. */
-static void _InitRgVector(RgPtrVector *vector, unsigned int capacity)
-{
+static void _InitRgVector(RgPtrVector *vector, unsigned int capacity) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 31);
     if (capacity == 0)
         _VecAssert(vector, vectorAssertCapacityPositive, vectorSourcePath, 32);
-    vector->m_apList = RgHeapAlloc(InstanceOfRgHeap(),
-                                   capacity * sizeof(void *), vectorSourcePath, 33);
+    vector->m_apList = RgHeapAlloc(InstanceOfRgHeap(), capacity * sizeof(void *), vectorSourcePath, 33);
     if (vector->m_apList == 0)
         _VecAssert(vector, vectorAssertListNotNil, vectorSourcePath, 34);
     vector->m_uCapa = capacity;
@@ -54,8 +48,7 @@ static void _InitRgVector(RgPtrVector *vector, unsigned int capacity)
 }
 
 /* Allocates a vector with the given capacity and records file and line as its creation site. */
-RgPtrVector *CreateRgVector(unsigned int capacity, const char *file, int line)
-{
+RgPtrVector *CreateRgVector(unsigned int capacity, const char *file, int line) {
     RgPtrVector *vector;
 
     vector = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgPtrVector), vectorSourcePath, 45);
@@ -68,8 +61,7 @@ RgPtrVector *CreateRgVector(unsigned int capacity, const char *file, int line)
     return vector;
 }
 
-void DisposeRgVector(RgPtrVector *vector, const char *file, int line)
-{
+void DisposeRgVector(RgPtrVector *vector, const char *file, int line) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, file, line);
     RgHeapFree(InstanceOfRgHeap(), vector->m_apList, vectorSourcePath, 60);
@@ -77,13 +69,11 @@ void DisposeRgVector(RgPtrVector *vector, const char *file, int line)
 }
 
 /* Appends element; asserts that the vector has room. */
-void RgVectorPush(RgPtrVector *vector, void *element)
-{
+void RgVectorPush(RgPtrVector *vector, void *element) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 70);
     if (vector->m_uCapa <= vector->m_uSize) {
-        RgError(vectorCapacityOverFormat, vectorSourcePath, 73, vector, vector->m_uCapa,
-               vector->m_uSize);
+        RgError(vectorCapacityOverFormat, vectorSourcePath, 73, vector, vector->m_uCapa, vector->m_uSize);
     }
     vector->m_apList[vector->m_uSize++] = element;
 }
@@ -92,9 +82,7 @@ void RgVectorPush(RgPtrVector *vector, void *element)
  * Returns one element of the pointer array. Asserts that index is below the
  * current size.
  */
-void *RgVectorIndex(RgPtrVector *vector, unsigned int index,
-                    const char *file, int line)
-{
+void *RgVectorIndex(RgPtrVector *vector, unsigned int index, const char *file, int line) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, file, line);
     if (!(index < vector->m_uSize))
@@ -102,15 +90,13 @@ void *RgVectorIndex(RgPtrVector *vector, unsigned int index,
     return vector->m_apList[index];
 }
 
-unsigned int RgVectorSize(RgPtrVector *vector)
-{
+unsigned int RgVectorSize(RgPtrVector *vector) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 89);
     return vector->m_uSize;
 }
 
-unsigned int RgVectorCapacity(RgPtrVector *vector)
-{
+unsigned int RgVectorCapacity(RgPtrVector *vector) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 96);
     return vector->m_uCapa;
@@ -120,9 +106,7 @@ unsigned int RgVectorCapacity(RgPtrVector *vector)
  * Removes every occurrence of element, shifting later entries down.
  * Returns 1 when at least one was removed, 0 otherwise.
  */
-int RgVectorRemove(RgPtrVector *vector, void *element, const char *file,
-                   int line)
-{
+int RgVectorRemove(RgPtrVector *vector, void *element, const char *file, int line) {
     unsigned int index;
     unsigned int move;
     int removed;
@@ -144,17 +128,14 @@ int RgVectorRemove(RgPtrVector *vector, void *element, const char *file,
     return removed;
 }
 
-void RgVectorClear(RgPtrVector *vector)
-{
+void RgVectorClear(RgPtrVector *vector) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 125);
     vector->m_uSize = 0;
 }
 
 /* Returns the index of the first entry equal to element, or -1 when none is. */
-int RgVectorFind_sub(RgPtrVector *vector, void *element,
-                     const char *file, int line)
-{
+int RgVectorFind_sub(RgPtrVector *vector, void *element, const char *file, int line) {
     unsigned int index;
 
     if (vector == 0)
@@ -167,8 +148,7 @@ int RgVectorFind_sub(RgPtrVector *vector, void *element,
 }
 
 /* Sets the size; slots exposed by growing are set to 0. */
-void RgVectorResize(RgPtrVector *vector, unsigned int size)
-{
+void RgVectorResize(RgPtrVector *vector, unsigned int size) {
     unsigned int index;
 
     if (vector == 0)
@@ -182,8 +162,7 @@ void RgVectorResize(RgPtrVector *vector, unsigned int size)
     vector->m_uSize = size;
 }
 
-void RgVectorAssign(RgPtrVector *vector, unsigned int index, void *element)
-{
+void RgVectorAssign(RgPtrVector *vector, unsigned int index, void *element) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 158);
     if (index >= vector->m_uSize)
@@ -192,8 +171,7 @@ void RgVectorAssign(RgPtrVector *vector, unsigned int index, void *element)
 }
 
 /* Copies the entry pointers into dest. */
-void RgVectorDup(RgPtrVector *vector, void **dest)
-{
+void RgVectorDup(RgPtrVector *vector, void **dest) {
     void **src;
     int count;
 
@@ -210,25 +188,21 @@ void RgVectorDup(RgPtrVector *vector, void **dest)
 }
 
 /* Returns the vector's pointer array. */
-void **RgVectorGetArray(RgPtrVector *vector)
-{
+void **RgVectorGetArray(RgPtrVector *vector) {
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 178);
     return vector->m_apList;
 }
 
 /* Logs the vector's header and every entry pointer. */
-void RgVectorDump(RgPtrVector *vector)
-{
+void RgVectorDump(RgPtrVector *vector) {
     unsigned int index;
 
     if (vector == 0)
         _VecAssert(vector, rg_vector_not_null_message, vectorSourcePath, 187);
-    XrgLog(vectorDumpHeaderFormat, vectorSourcePath, 189, vector, vector->m_uCapa,
-           vector->m_uSize);
+    XrgLog(vectorDumpHeaderFormat, vectorSourcePath, 189, vector, vector->m_uCapa, vector->m_uSize);
     for (index = 0; index < vector->m_uSize; index++) {
-        XrgLog(vectorDumpElementFormat, vectorSourcePath, 191, index,
-               vector->m_apList[index]);
+        XrgLog(vectorDumpElementFormat, vectorSourcePath, 191, index, vector->m_apList[index]);
     }
 }
 

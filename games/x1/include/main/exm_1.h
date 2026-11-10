@@ -27,7 +27,7 @@ typedef struct ExMotionJointWork {
     unsigned char unmodeled_4a0[0x20];
     unsigned short matrix_index;
     union {
-        short saved_index; /* joint group base, written by EXM_CalcExMotion */
+        short saved_index;  /* joint group base, written by EXM_CalcExMotion */
         s16 hair_type_code; /* hair type letter read by GetHairTypeSelection */
     };
     unsigned char unmodeled_4c4[0x4d0 - 0x4c4];

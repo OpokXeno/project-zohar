@@ -2,7 +2,7 @@
 #define INCLUDE_MAIN_EW_SPRT_SET_CURSOR_UV_H
 
 /* Screen the widgets are laid out in. */
-#define EW_SCREEN_WIDTH  512
+#define EW_SCREEN_WIDTH 512
 #define EW_SCREEN_HEIGHT 448
 
 /* Number of slots in the ewComponent widget table. */
@@ -25,8 +25,8 @@ enum {
 
 /* EwWidget.drawValue: depth/order key the widget is queued with. */
 #define EW_ORDER_FRAME 0x00FFFFF0 /* also the key of the EW_sendPacket pass */
-#define EW_ORDER_MASK  0x00FFFFF1
-#define EW_ORDER_TEXT  0x00FFFFFF
+#define EW_ORDER_MASK 0x00FFFFF1
+#define EW_ORDER_TEXT 0x00FFFFFF
 
 /* Neutral colour scale of a label; other values print a second pass. */
 #define EW_COLOR_SCALE_NEUTRAL 128
@@ -40,8 +40,8 @@ enum {
 
 /* Widget flag bits (EwWidget.flags). Top-level widgets drawn by EW_draw have
    ALLOCATED and VISIBLE set and CHILD clear. */
-#define EW_FLAG_CHILD     0x2000 /* owned by a container (EW_addComponent) */
-#define EW_FLAG_VISIBLE   0x4000
+#define EW_FLAG_CHILD 0x2000 /* owned by a container (EW_addComponent) */
+#define EW_FLAG_VISIBLE 0x4000
 #define EW_FLAG_ALLOCATED 0x8000 /* slot in use (EW_create) */
 #define EW_FLAG_STATE_MASK 0xE000
 #define EW_FLAG_TOP_LEVEL_VISIBLE (EW_FLAG_ALLOCATED | EW_FLAG_VISIBLE)

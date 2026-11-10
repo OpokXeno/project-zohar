@@ -5,8 +5,8 @@
 #include "spline.h"
 #include "main/spl.h"
 
-#define SPLINE_OBJECT_SIZE 0x494      /* xeno.util.Spline native instance */
-#define SPLINE_HEAP_CATEGORY 0xE      /* xmalloc category used for the Spline object */
+#define SPLINE_OBJECT_SIZE 0x494 /* xeno.util.Spline native instance */
+#define SPLINE_HEAP_CATEGORY 0xE /* xmalloc category used for the Spline object */
 
 /* Java float[] object: class pointer, byte length, then the elements. */
 struct SplineFloatArray {
@@ -41,13 +41,10 @@ union SplineResultValue {
     struct SplineValueVector4f *object;
 };
 
-extern void SPL_init2(Spline *spline, int order, float *control_points,
-                      int point_count, int component_count);
+extern void SPL_init2(Spline *spline, int order, float *control_points, int point_count, int component_count);
 
 /* Allocates a Spline object, stores the Spline class pointer in it and returns it. */
-void Java_xeno_util_Spline_create__(void *environment, void *arguments,
-                                    void **result)
-{
+void Java_xeno_util_Spline_create__(void *environment, void *arguments, void **result) {
     JavaClass *spline_class;
     void *class_pointer;
     Spline *spline;
@@ -63,9 +60,7 @@ void Java_xeno_util_Spline_create__(void *environment, void *arguments,
  * Initializes the spline from its arguments (the control points, order, weight mode and duration),
  * with three components per point.
  */
-void Java_xeno_util_Spline_setCtrlVertex__aFIII(
-    void *environment, union SplineArgumentValue *arguments)
-{
+void Java_xeno_util_Spline_setCtrlVertex__aFIII(void *environment, union SplineArgumentValue *arguments) {
     Spline *spline = arguments[0].spline;
     int weight_mode = arguments[3].integer;
     struct SplineFloatArray *control_points = arguments[1].array;
@@ -81,10 +76,8 @@ void Java_xeno_util_Spline_setCtrlVertex__aFIII(
 }
 
 /* Evaluates the spline at frame and returns the point as a shared Vector4f with w set to 1. */
-void Java_xeno_util_Spline_getValue__I(
-    void *environment, struct SplineGetValueArgs *arguments,
-    union SplineResultValue *result)
-{
+void Java_xeno_util_Spline_getValue__I(void *environment, struct SplineGetValueArgs *arguments,
+                                       union SplineResultValue *result) {
     static struct SplineValueVector4f value;
     float coordinates[3];
     JavaClass *vector_class;

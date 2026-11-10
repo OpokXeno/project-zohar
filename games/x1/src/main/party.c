@@ -39,8 +39,7 @@
 #define PARTY_HOURS_PER_DAY 24
 
 /* The party state is the 0x188-byte region embedded at SaveData + 0x10078. */
-PartyDataPrefix *PartyDataGet(void)
-{
+PartyDataPrefix *PartyDataGet(void) {
     return (PartyDataPrefix *)(SaveData + 0x10078);
 }
 
@@ -51,8 +50,7 @@ PartyDataPrefix *PartyDataGet(void)
  * item/weapon/bullet/accessory/event inventories, gives the starting money and
  * weapon 19, clears the simulation number and restarts the play clock.
  */
-void PartyDataInit(void)
-{
+void PartyDataInit(void) {
     PartyDataPrefix *party_state = (PartyDataPrefix *)(SaveData + SAVE_PARTY_STATE);
     PartyDataPrefix *party;
     TecInitEntry *tec_init;
@@ -116,7 +114,7 @@ void PartyDataInit(void)
     umn_work = SaveData + SAVE_UMN_WORK;
     memset(umn_work, 0, UMN_WORK_SIZE);
     for (i = 0; i < UMN_MAIL_BOX_SLOTS; i++) {
-        SaveData[SAVE_UMN_WORK + i] = 0xFF;     /* empty mail-box slot */
+        SaveData[SAVE_UMN_WORK + i] = 0xFF; /* empty mail-box slot */
     }
 
     /* Sets bit 0 of the data for mail boxes 78 to 80. */
@@ -161,8 +159,7 @@ void PartyDataInit(void)
  * Recruits friends 1 to 3, fills attack slots 0 to 2 with members 3, 1 and 2
  * (attack positions 1, 2 and 3), and sets the leader's battle id to 0.
  */
-void PartyDataInit2(void)
-{
+void PartyDataInit2(void) {
     PartyDataPrefix *party_data;
 
     PartyFriendOn(3);
@@ -175,8 +172,7 @@ void PartyDataInit2(void)
     party_data->leader_battle_id = 0;
 }
 
-void PartyFriendOn(int id)
-{
+void PartyFriendOn(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - 1;
     if (index < PARTY_FRIEND_ID_COUNT && id != PARTY_ID_UNUSED) {
@@ -184,8 +180,7 @@ void PartyFriendOn(int id)
     }
 }
 
-void PartyFriendOff(int id)
-{
+void PartyFriendOff(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - 1;
     if (index < PARTY_FRIEND_ID_COUNT && id != PARTY_ID_UNUSED) {
@@ -193,8 +188,7 @@ void PartyFriendOff(int id)
     }
 }
 
-int PartyFriendCheck(int id)
-{
+int PartyFriendCheck(int id) {
     unsigned int index = (unsigned int)(id - 1);
     PartyDataPrefix *data = PartyDataGet();
     unsigned int mask;
@@ -205,8 +199,7 @@ int PartyFriendCheck(int id)
     return ((mask & (1 << index)) != 0);
 }
 
-void PartyLockPartyOn(int id)
-{
+void PartyLockPartyOn(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - 1;
     if (index < PARTY_MASK_ID_COUNT && id != PARTY_ID_UNUSED) {
@@ -214,8 +207,7 @@ void PartyLockPartyOn(int id)
     }
 }
 
-void PartyLockPartyOff(int id)
-{
+void PartyLockPartyOff(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - 1;
     if (index < PARTY_MASK_ID_COUNT && id != PARTY_ID_UNUSED) {
@@ -223,8 +215,7 @@ void PartyLockPartyOff(int id)
     }
 }
 
-int PartyLockPartyCheck(int id)
-{
+int PartyLockPartyCheck(int id) {
     unsigned int index = (unsigned int)(id - 1);
     PartyDataPrefix *data = PartyDataGet();
     unsigned int mask;
@@ -235,8 +226,7 @@ int PartyLockPartyCheck(int id)
     return ((mask & (1 << index)) != 0);
 }
 
-void PartyOutFriendOn(int id)
-{
+void PartyOutFriendOn(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - 1;
     if (index < PARTY_MASK_ID_COUNT && id != PARTY_ID_UNUSED) {
@@ -244,8 +234,7 @@ void PartyOutFriendOn(int id)
     }
 }
 
-void PartyOutFriendOff(int id)
-{
+void PartyOutFriendOff(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - 1;
     if (index < PARTY_MASK_ID_COUNT && id != PARTY_ID_UNUSED) {
@@ -253,8 +242,7 @@ void PartyOutFriendOff(int id)
     }
 }
 
-int PartyOutFriendCheck(int id)
-{
+int PartyOutFriendCheck(int id) {
     unsigned int index = (unsigned int)(id - 1);
     PartyDataPrefix *data = PartyDataGet();
     unsigned int mask;
@@ -265,8 +253,7 @@ int PartyOutFriendCheck(int id)
     return ((mask & (1 << index)) != 0);
 }
 
-void PartyTakeAgwsOn(int id)
-{
+void PartyTakeAgwsOn(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - PARTY_AGWS_ID_BASE;
     if (index < PARTY_AGWS_COUNT) {
@@ -274,8 +261,7 @@ void PartyTakeAgwsOn(int id)
     }
 }
 
-void PartyTakeAgwsOff(int id)
-{
+void PartyTakeAgwsOff(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = id - PARTY_AGWS_ID_BASE;
     if (index < PARTY_AGWS_COUNT) {
@@ -283,8 +269,7 @@ void PartyTakeAgwsOff(int id)
     }
 }
 
-int PartyTakeAgwsCheck(int id)
-{
+int PartyTakeAgwsCheck(int id) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = (unsigned int)(id - PARTY_AGWS_ID_BASE);
     unsigned int bit;
@@ -301,8 +286,7 @@ int PartyTakeAgwsCheck(int id)
  * is positive. A zero party id empties the slot. Returns -1 when the member is
  * not a recruited friend, 0 otherwise.
  */
-int PartyAttackerSet(int slot_index, int party_id, int attack_position)
-{
+int PartyAttackerSet(int slot_index, int party_id, int attack_position) {
     PartyDataPrefix *data = PartyDataGet();
 
     if (party_id != 0) {
@@ -326,8 +310,7 @@ int PartyAttackerSet(int slot_index, int party_id, int attack_position)
  * `party_id` is given to the first reserve member, who also becomes the
  * party leader when the member leaving was the leader.
  */
-void PartyBattleChange(int party_id)
-{
+void PartyBattleChange(int party_id) {
     PartyDataPrefix *data = PartyDataGet();
     PartyAttackPosition *slot;
     int reserve_ids[PARTY_LIST_MAX];
@@ -357,19 +340,11 @@ void PartyBattleChange(int party_id)
  * `leader` is the member's party id, the high halfword an optional costume
  * number (1 or 2). Returns 0 when the member is not in the attack slots.
  */
-int PartyLeaderSet(int leader)
-{
+int PartyLeaderSet(int leader) {
     /* Costume battle ids, indexed [battle id - 1][costume - 1]; an entry of 0
      * keeps the member's own battle id. */
     static u16 CostumData[8][2] = {
-        { 11, 9 },
-        { 0, 0 },
-        { 18, 0 },
-        { 22, 23 },
-        { 25, 24 },
-        { 0, 0 },
-        { 0, 0 },
-        { 0, 0 },
+        {11, 9}, {0, 0}, {18, 0}, {22, 23}, {25, 24}, {0, 0}, {0, 0}, {0, 0},
     };
     PartyDataPrefix *data = PartyDataGet();
     int party_id = leader & 0xffff;
@@ -393,21 +368,18 @@ int PartyLeaderSet(int leader)
 }
 
 /* Returns 1 when chara_id is the party leader's character. */
-int PartyLeaderCheck(int chara_id)
-{
+int PartyLeaderCheck(int chara_id) {
     PartyDataPrefix *data = PartyDataGet();
 
     return data->leader_battle_id == dataCidGet(chara_id);
 }
 
-void PartyRadarDispSet(int value)
-{
+void PartyRadarDispSet(int value) {
     PartyDataPrefix *data = PartyDataGet();
     data->radar_disp = value;
 }
 
-int PartyFriendLockCheck(int id, int flag)
-{
+int PartyFriendLockCheck(int id, int flag) {
     PartyDataPrefix *data = PartyDataGet();
     unsigned int index = (unsigned int)(id - 1);
     unsigned int bits = data->friend_mask;
@@ -427,8 +399,7 @@ int PartyFriendLockCheck(int id, int flag)
  * mode 0: the attack line followed by the reserve line,
  * mode 1: every friend that is not locked out (at most six),
  * mode 2: every friend that has joined (at most six). */
-int PartyAllPartyGet(int *out, int mode)
-{
+int PartyAllPartyGet(int *out, int mode) {
     int count = 0;
     int id;
 
@@ -474,8 +445,7 @@ int PartyAllPartyGet(int *out, int mode)
  * read again for the call, as in the original, which keeps slot++ after the
  * empty-slot test instead of in the halfword load's delay.
  */
-int PartyAttackerGet(int *out)
-{
+int PartyAttackerGet(int *out) {
     PartyAttackPosition *slot = (PartyDataGet())->attack_slots;
     int count = 0;
     int slot_index = 0;
@@ -497,8 +467,7 @@ int PartyAttackerGet(int *out)
 
 /* Stores the ids of available friends that are not in the attack line, up
  * to a combined party of six, and returns how many were stored. */
-int PartyReserveGet(int *reserve_ids)
-{
+int PartyReserveGet(int *reserve_ids) {
     int attackers[16];
     int attacker_count = PartyAttackerGet(attackers);
     int count = 0;
@@ -522,8 +491,7 @@ int PartyReserveGet(int *reserve_ids)
 
 /* Runs PartyAllPartyGet(out, 0) against a caller-supplied party state and
  * restores the live state afterwards; returns the number of ids stored. */
-int PartyAllPartyGet2(int *out, PartyDataPrefix *state)
-{
+int PartyAllPartyGet2(int *out, PartyDataPrefix *state) {
     PartyDataPrefix *party = PartyDataGet();
     PartyDataPrefix saved;
     int count;
@@ -536,8 +504,7 @@ int PartyAllPartyGet2(int *out, PartyDataPrefix *state)
 }
 
 /* Stores the ids (17 and up) of the owned AGWS units, up to six, and returns how many. */
-int PartyAgwsGet(int *party_ids)
-{
+int PartyAgwsGet(int *party_ids) {
     int owned_agws;
     int agws_index;
     int party_count;
@@ -560,8 +527,7 @@ int PartyAgwsGet(int *party_ids)
 }
 
 /* Count every set bit in the first two bytes of the party-state prefix. */
-int PartyCharNumGet(void)
-{
+int PartyCharNumGet(void) {
     unsigned char *party_prefix = (unsigned char *)PartyDataGet();
     int bit_index;
     int set_bit_count;
@@ -570,16 +536,14 @@ int PartyCharNumGet(void)
     set_bit_count = 0;
 
     while (bit_index < 16) {
-        set_bit_count += (party_prefix[bit_index / 8]
-                          >> (bit_index % 8)) & 1;
+        set_bit_count += (party_prefix[bit_index / 8] >> (bit_index % 8)) & 1;
         bit_index++;
     }
     return set_bit_count;
 }
 
 /* Count the low-nibble bits of the first four party-state prefix bytes. */
-int PartyAgwsNumGet(void)
-{
+int PartyAgwsNumGet(void) {
     unsigned char *party_prefix = (unsigned char *)PartyDataGet();
     int nibble_bit_index;
     int set_bit_count;
@@ -588,16 +552,14 @@ int PartyAgwsNumGet(void)
     set_bit_count = 0;
 
     while (nibble_bit_index < 16) {
-        set_bit_count += (party_prefix[nibble_bit_index / 4]
-                          >> (nibble_bit_index % 4)) & 1;
+        set_bit_count += (party_prefix[nibble_bit_index / 4] >> (nibble_bit_index % 4)) & 1;
         nibble_bit_index++;
     }
     return set_bit_count;
 }
 
 /* Returns 1 when party_id is in an attack slot. Ids 11 and 12 are matched as 20 and 19. */
-int PartyAttackerCheck(int party_id)
-{
+int PartyAttackerCheck(int party_id) {
     PartyDataPrefix *data = PartyDataGet();
     PartyAttackPosition *slot;
     int slot_index;
@@ -607,12 +569,8 @@ int PartyAttackerCheck(int party_id)
     }
 
     switch (party_id) {
-    case 11:
-        party_id = 20;
-        break;
-    case 12:
-        party_id = 19;
-        break;
+    case 11: party_id = 20; break;
+    case 12: party_id = 19; break;
     }
 
     slot = data->attack_slots;
@@ -624,8 +582,7 @@ int PartyAttackerCheck(int party_id)
     return 0;
 }
 
-int PartyAttackPosCheck(int attack_position)
-{
+int PartyAttackPosCheck(int attack_position) {
     PartyAttackPosition *slot = (PartyDataGet())->attack_slots;
     int slot_index;
 
@@ -637,8 +594,7 @@ int PartyAttackPosCheck(int attack_position)
     return 0;
 }
 
-int PartyAttackPosGet(int party_id)
-{
+int PartyAttackPosGet(int party_id) {
     PartyAttackPosition *slot = (PartyDataGet())->attack_slots;
     int slot_index;
 
@@ -650,8 +606,7 @@ int PartyAttackPosGet(int party_id)
     return 0;
 }
 
-void PartyAttackPosSet(int party_id, int attack_position)
-{
+void PartyAttackPosSet(int party_id, int attack_position) {
     PartyAttackPosition *slot = (PartyDataGet())->attack_slots;
     int slot_index;
 
@@ -664,8 +619,7 @@ void PartyAttackPosSet(int party_id, int attack_position)
 }
 
 /* Swaps the attack positions of two party members. */
-void PartyAttackPosChange(int first_party_id, int second_party_id)
-{
+void PartyAttackPosChange(int first_party_id, int second_party_id) {
     PartyAttackPosition *slot = (PartyDataGet())->attack_slots;
     int slot_index;
     int first_attack_position = 0;
@@ -688,12 +642,10 @@ void PartyAttackPosChange(int first_party_id, int second_party_id)
  * 59 seconds. Returns 1 when it clamped, else 0. Only the day, hour, minute
  * and second fields are accessed.
  */
-int PartyTimeLimitCheck(XglClock *elapsed)
-{
+int PartyTimeLimitCheck(XglClock *elapsed) {
     unsigned int day = elapsed->day;
 
-    if (day >= PARTY_TIME_MAX_DAY + 1u ||
-        (day >= PARTY_TIME_MAX_DAY && elapsed->hour >= PARTY_TIME_MAX_HOUR + 1u)) {
+    if (day >= PARTY_TIME_MAX_DAY + 1u || (day >= PARTY_TIME_MAX_DAY && elapsed->hour >= PARTY_TIME_MAX_HOUR + 1u)) {
         elapsed->minute = PARTY_TIME_MAX_MINUTE;
         elapsed->day = PARTY_TIME_MAX_DAY;
         elapsed->hour = PARTY_TIME_MAX_HOUR;
@@ -704,8 +656,7 @@ int PartyTimeLimitCheck(XglClock *elapsed)
 }
 
 /* Zeroes the play-time record and takes the current clock reading as the reference. */
-void PartyTimeInit(void)
-{
+void PartyTimeInit(void) {
     xglClockUInt2DayTime((XglClock *)(SaveData + SAVE_PLAY_TIME), 0);
     xglClockRead(&_CountTime);
 }
@@ -716,8 +667,7 @@ void PartyTimeInit(void)
  * PartyTimeLimitCheck and returns it. _CountTime keeps the reading taken
  * by this call for the next one.
  */
-XglClock *PartyTimeUpDate(void)
-{
+XglClock *PartyTimeUpDate(void) {
     XglClock *play_time = (XglClock *)(SaveData + SAVE_PLAY_TIME);
     XglClock now;
     unsigned int base;
@@ -741,21 +691,18 @@ XglClock *PartyTimeUpDate(void)
  * and seconds: each day past the first adds 24 hours to the hour field.
  * Only the hour and day fields are read or written.
  */
-void PartyTimeDispChange(XglClock *elapsed)
-{
+void PartyTimeDispChange(XglClock *elapsed) {
     if (elapsed->day != 0) {
         elapsed->hour = elapsed->hour + elapsed->day * PARTY_HOURS_PER_DAY - PARTY_HOURS_PER_DAY;
     }
 }
 
 /* Updates the play-time record at the start of a pause and returns it. */
-XglClock *PartyTimePauseStart(void)
-{
+XglClock *PartyTimePauseStart(void) {
     return PartyTimeUpDate();
 }
 
 /* Takes a new clock reading as the reference when a pause ends. */
-void PartyTimePauseEnd(void)
-{
+void PartyTimePauseEnd(void) {
     xglClockRead(&_CountTime);
 }

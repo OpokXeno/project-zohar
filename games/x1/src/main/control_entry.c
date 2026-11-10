@@ -99,8 +99,7 @@ char **main_param_argv = 0;
  * screen's entry address and the top byte is the overlay to load before
  * jumping to it. Never returns.
  */
-void ControlEntry(void)
-{
+void ControlEntry(void) {
     unsigned int selection;
     int (*entry)(void);
 
@@ -134,8 +133,7 @@ void ControlEntry(void)
  * initializes the sound, pad, memory-card, task, DMA, geometry, packet, render,
  * font, movie and menu subsystems.
  */
-static void InitializeSystem(void)
-{
+static void InitializeSystem(void) {
     sceSifInitRpc(0);
     sceCdInit(0);
     while (sceSifRebootIop(iopRebootImagePath) == 0) {
@@ -176,8 +174,7 @@ static void InitializeSystem(void)
  * system and starts the thread library. The compiler emits the call to __main
  * (static and global constructors) at entry to main, so no source-level call is needed.
  */
-int main(int argc, char **argv)
-{
+int main(int argc, char **argv) {
     main_param_argc = argc;
     main_param_argv = argv;
     BootDisplay();
@@ -187,7 +184,8 @@ int main(int argc, char **argv)
     return 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 const char soundRegist2Path[16] = "sed\\REGIST2";
 
 const char iopRebootImagePath[32] = "cdrom0:\\IOP\\IOPRP24D.IMG;1";

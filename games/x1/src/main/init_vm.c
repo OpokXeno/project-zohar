@@ -170,7 +170,6 @@ enum {
     OP_JSR_W = 0xC9
 };
 
-
 typedef struct VMArray {
     unsigned char unmodeled_00[4];
     int length;
@@ -184,11 +183,11 @@ typedef struct VMField {
     JavaClass *type;
     unsigned char unmodeled_0c[4];
     union {
-        int *intAddress;           /* static field storage, by field type */
+        int *intAddress; /* static field storage, by field type */
         float *floatAddress;
         unsigned char *byteAddress;
         short *shortAddress;
-        unsigned int offset;       /* instance field byte offset */
+        unsigned int offset; /* instance field byte offset */
     };
 } VMField;
 
@@ -220,8 +219,7 @@ extern int getField(int index, JavaClass *owner, int isStatic, VMFieldRef *ref);
 extern JavaMethod *getMethodSignatureClass(int index, JavaClass *owner, int mode);
 extern JavaClass *getClass(int index, JavaClass *owner);
 extern void *newArray(JavaClass *elementClass, int length);
-static void initWrapperClass(JavaClass **class_slot, const char *name,
-                              signed char type_code, int element_size);
+static void initWrapperClass(JavaClass **class_slot, const char *name, signed char type_code, int element_size);
 
 const char clinitName[16] = "<clinit>";
 
@@ -361,8 +359,7 @@ void initVM(void) {
 }
 
 /* The address of the operand stack's top slot, for relative access. */
-static inline VMSlot *_StackTop(VMSlots *stack)
-{
+static inline VMSlot *_StackTop(VMSlots *stack) {
     return &stack->base[stack->top];
 }
 
@@ -372,8 +369,7 @@ static inline VMSlot *_StackTop(VMSlots *stack)
  * native call is resumed, and bytecode runs until the frame returns or the
  * thread stops. A returned value is written to result.
  */
-void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result)
-{
+void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result) {
     JThread *thread = vm;
     unsigned short access = method->accessFlags;
     VMFrame *frame;
@@ -491,8 +487,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
         frame->nextPc = frame->pc + 1;
         pc = frame->pc++;
         switch (code[pc]) {
-        case OP_NOP:
-            break;
+        case OP_NOP: break;
         case OP_ACONST_NULL:
             stack->top++;
             STACK(0).i = 0;
@@ -529,15 +524,9 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
 
             stack->top++;
             switch (constants[0].tags[index]) {
-            case VM_CONSTANT_RESOLVED_STRING:
-                STACK(0).i = constants[index].intValue;
-                break;
-            case JVM_CONSTANT_FLOAT:
-                STACK(0).f = constants[index].floatValue;
-                break;
-            case JVM_CONSTANT_INTEGER:
-                STACK(0).i = constants[index].intValue;
-                break;
+            case VM_CONSTANT_RESOLVED_STRING: STACK(0).i = constants[index].intValue; break;
+            case JVM_CONSTANT_FLOAT: STACK(0).f = constants[index].floatValue; break;
+            case JVM_CONSTANT_INTEGER: STACK(0).i = constants[index].intValue; break;
             }
             frame->nextPc = frame->pc + 1;
             break;
@@ -548,15 +537,9 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
 
             stack->top++;
             switch (constants[0].tags[index]) {
-            case VM_CONSTANT_RESOLVED_STRING:
-                STACK(0).i = constants[index].intValue;
-                break;
-            case JVM_CONSTANT_INTEGER:
-                STACK(0).f = constants[index].floatValue;
-                break;
-            case JVM_CONSTANT_FLOAT:
-                STACK(0).f = constants[index].floatValue;
-                break;
+            case VM_CONSTANT_RESOLVED_STRING: STACK(0).i = constants[index].intValue; break;
+            case JVM_CONSTANT_INTEGER: STACK(0).f = constants[index].floatValue; break;
+            case JVM_CONSTANT_FLOAT: STACK(0).f = constants[index].floatValue; break;
             }
             frame->nextPc = frame->pc + 2;
             break;
@@ -706,12 +689,8 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             stack->top -= 3;
             break;
         }
-        case OP_POP:
-            stack->top--;
-            break;
-        case OP_POP2:
-            stack->top -= 2;
-            break;
+        case OP_POP: stack->top--; break;
+        case OP_POP2: stack->top -= 2; break;
         case OP_DUP:
             stack->top++;
             STACK(0) = STACK(-1);
@@ -838,12 +817,8 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             stack->top--;
             break;
         }
-        case OP_INEG:
-            STACK(0).i = -STACK(0).i;
-            break;
-        case OP_FNEG:
-            STACK(0).f = -STACK(0).f;
-            break;
+        case OP_INEG: STACK(0).i = -STACK(0).i; break;
+        case OP_FNEG: STACK(0).f = -STACK(0).f; break;
         case OP_ISHL: {
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
@@ -896,18 +871,10 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             locals->base[code[frame->pc]].i += (signed char)code[frame->pc + 1];
             frame->nextPc = frame->pc + 2;
             break;
-        case OP_I2F:
-            STACK(0).f = STACK(0).i;
-            break;
-        case OP_F2I:
-            STACK(0).i = STACK(0).f;
-            break;
-        case OP_I2C:
-            STACK(0).i = STACK(0).c;
-            break;
-        case OP_I2S:
-            STACK(0).i = STACK(0).s;
-            break;
+        case OP_I2F: STACK(0).f = STACK(0).i; break;
+        case OP_F2I: STACK(0).i = STACK(0).f; break;
+        case OP_I2C: STACK(0).i = STACK(0).c; break;
+        case OP_I2S: STACK(0).i = STACK(0).s; break;
         case OP_FCMPL: {
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
@@ -1072,17 +1039,13 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             stack->top -= 2;
             break;
         }
-        case OP_GOTO:
-            BRANCH();
-            break;
+        case OP_GOTO: BRANCH(); break;
         case OP_JSR:
             stack->top++;
             STACK(0).i = frame->pc + 2;
             BRANCH();
             break;
-        case OP_RET:
-            frame->nextPc = locals->base[code[frame->pc]].i;
-            break;
+        case OP_RET: frame->nextPc = locals->base[code[frame->pc]].i; break;
         case OP_TABLESWITCH: {
             unsigned char *table;
             int defaultOffset;
@@ -1163,7 +1126,8 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             VMFieldRef ref;
 
             if (getField(CODE_U16(0), method->owner, 1, &ref) == 1) {
-                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) || (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
+                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
+                    (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     stack->top++;
                     STACK(0).i = *ref.field->intAddress;
                 } else {
@@ -1198,7 +1162,8 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             VMFieldRef ref;
 
             if (getField(CODE_U16(0), method->owner, 1, &ref) == 1) {
-                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) || (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
+                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
+                    (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     *ref.field->intAddress = STACK(0).i;
                     stack->top--;
                 } else {
@@ -1231,16 +1196,13 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             VMFieldRef ref;
 
             if (getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
-                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) || (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
+                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
+                    (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     STACK(0).i = *(int *)((char *)STACK(0).ref + ref.field->offset);
                 } else {
                     switch (ref.field->type->typeCode) {
-                    case 'I':
-                        STACK(0).i = *(int *)((char *)STACK(0).ref + ref.field->offset);
-                        break;
-                    case 'F':
-                        STACK(0).f = *(float *)((char *)STACK(0).ref + ref.field->offset);
-                        break;
+                    case 'I': STACK(0).i = *(int *)((char *)STACK(0).ref + ref.field->offset); break;
+                    case 'F': STACK(0).f = *(float *)((char *)STACK(0).ref + ref.field->offset); break;
                     case 'B':
                     case 'Z':
                         STACK(0).b = *(unsigned char *)((char *)STACK(0).ref + ref.field->offset);
@@ -1261,7 +1223,8 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             VMFieldRef ref;
 
             if (getField(CODE_U16(0), method->owner, 0, &ref) == 1) {
-                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) || (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
+                if (!(ref.field->type->flags & VM_CLASS_FLAG_PRIMITIVE) ||
+                    (ref.field->flags & VM_FIELD_FLAG_UNRESOLVED_TYPE)) {
                     *(int *)((char *)_StackTop(stack)[-1].ref + ref.field->offset) = _StackTop(stack)[0].i;
                     stack->top -= 2;
                 } else {
@@ -1276,9 +1239,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
                         stack->top -= 2;
                         break;
                     case 'D':
-                    case 'J':
-                        stack->top -= 3;
-                        break;
+                    case 'J': stack->top -= 3; break;
                     }
                 }
             }
@@ -1355,12 +1316,8 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             STACK(0).i = array->length;
             break;
         }
-        case OP_CHECKCAST:
-            frame->nextPc = frame->pc + 2;
-            break;
-        case OP_INSTANCEOF:
-            STACK(0).i = JNI_isInstanceOf(STACK(0).ref, getClass(CODE_U16(0), method->owner));
-            break;
+        case OP_CHECKCAST: frame->nextPc = frame->pc + 2; break;
+        case OP_INSTANCEOF: STACK(0).i = JNI_isInstanceOf(STACK(0).ref, getClass(CODE_U16(0), method->owner)); break;
         case OP_WIDE: {
             unsigned int index;
 
@@ -1382,9 +1339,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
                 stack->top--;
                 frame->nextPc = frame->pc + 2;
                 break;
-            case OP_RET:
-                frame->nextPc = locals->base[CODE_U16(0)].i;
-                break;
+            case OP_RET: frame->nextPc = locals->base[CODE_U16(0)].i; break;
             case OP_IINC:
                 index = CODE_U16(0);
                 locals->base[index].i += (short)CODE_U16(2);
@@ -1409,9 +1364,7 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
             }
             stack->top--;
             break;
-        case OP_GOTO_W:
-            frame->nextPc = frame->pc + CODE_U16(2) - 1;
-            break;
+        case OP_GOTO_W: frame->nextPc = frame->pc + CODE_U16(2) - 1; break;
         case OP_JSR_W:
             stack->top++;
             STACK(0).i = frame->pc + 4;
@@ -1438,7 +1391,8 @@ void virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *
     frame->nextPc = 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char objectClassName[24] = "java/lang/Object";
 
 const char stringBufferClassName[24] = "java/lang/StringBuffer";
@@ -1475,9 +1429,7 @@ static void initPrimitiveTypes(void) {
 }
 
 /* Creates a primitive class with the given type code and element size, stores it in *class_slot. */
-static void initWrapperClass(JavaClass **class_slot, const char *name,
-                              signed char type_code, int element_size)
-{
+static void initWrapperClass(JavaClass **class_slot, const char *name, signed char type_code, int element_size) {
     JavaClass *new_class = newClass();
     SceneString *interned_name;
     JavaClass *stored_class;

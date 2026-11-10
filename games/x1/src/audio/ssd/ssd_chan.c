@@ -12,8 +12,7 @@ void SsdResumeDeviceChannel(SsdMidiDevice *device);
 void SsdResumeChannel(SsdChannel *channel);
 void SsdSuspendDeviceChannel(SsdMidiDevice *device);
 void SsdSuspendChannel(SsdChannel *channel);
-void SsdSetMidiDeviceMasterValue(SsdMidiDevice *device, unsigned int note,
-                               unsigned int volume, unsigned int panpot);
+void SsdSetMidiDeviceMasterValue(SsdMidiDevice *device, unsigned int note, unsigned int volume, unsigned int panpot);
 void SsdEnvxKeyoff(SsdChannel *channel);
 void SsdLinkChannelVoice(SsdChannel *channel, SsdVoice *voice);
 void SsdKeyonChannelWave(SsdChannel *channel, SsdMidiEvent *event);
@@ -27,11 +26,8 @@ void SsdSetChannelAdsr(SsdChannel *channel, int adsr1, int adsr2);
  * Allocates a MIDI device with channel_count channels and links it into the device list.
  * An out-of-range voice_range bound is reset to the first or last voice.
  */
-SsdMidiDevice *SsdNewMidiDevice(int channel_count, int allocation_mode,
-                              const SsdVoiceRange *voice_range)
-{
-    SsdMidiDevice *device = SsdNewPtr(sizeof(*device) - sizeof(SsdChannel) +
-        channel_count * sizeof(SsdChannel));
+SsdMidiDevice *SsdNewMidiDevice(int channel_count, int allocation_mode, const SsdVoiceRange *voice_range) {
+    SsdMidiDevice *device = SsdNewPtr(sizeof(*device) - sizeof(SsdChannel) + channel_count * sizeof(SsdChannel));
     if (device == 0)
         return 0;
     device->state = 0;
@@ -67,16 +63,14 @@ SsdMidiDevice *SsdNewMidiDevice(int channel_count, int allocation_mode,
     return device;
 }
 
-void SsdDisposeMidiDevice(SsdMidiDevice *device)
-{
+void SsdDisposeMidiDevice(SsdMidiDevice *device) {
     SsdResetChannelAll(device, 0);
     SsdUnlinkMidiDevice(device);
     SsdDisposePtr(device);
 }
 
 /* Returns the lowest device id from 1 that no linked device uses, or -1 when ids 1 to 254 are all taken. */
-int SsdGetNewDeivceID(void)
-{
+int SsdGetNewDeivceID(void) {
     int id = 1;
     SsdMidiDevice *device;
     for (;;) {
@@ -97,8 +91,7 @@ int SsdGetNewDeivceID(void)
     return id;
 }
 
-void SsdLinkMidiDevice(SsdMidiDevice *device)
-{
+void SsdLinkMidiDevice(SsdMidiDevice *device) {
     SsdMidiDevice *tail = SsdWork.devices;
     if (tail != 0) {
         while (tail->next != 0)
@@ -109,8 +102,7 @@ void SsdLinkMidiDevice(SsdMidiDevice *device)
     }
 }
 
-void SsdUnlinkMidiDevice(SsdMidiDevice *device)
-{
+void SsdUnlinkMidiDevice(SsdMidiDevice *device) {
     SsdMidiDevice *previous = SsdWork.devices;
     if (previous == device) {
         SsdWork.devices = previous->next;
@@ -121,8 +113,7 @@ void SsdUnlinkMidiDevice(SsdMidiDevice *device)
     }
 }
 
-void SsdResumeDeviceAll(void)
-{
+void SsdResumeDeviceAll(void) {
     SsdMidiDevice *device = SsdWork.devices;
     while (device != 0) {
         SsdResumeDeviceChannel(device);
@@ -130,8 +121,7 @@ void SsdResumeDeviceAll(void)
     }
 }
 
-void SsdResumeDeviceChannel(SsdMidiDevice *device)
-{
+void SsdResumeDeviceChannel(SsdMidiDevice *device) {
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
     while (remaining != 0) {
@@ -142,18 +132,15 @@ void SsdResumeDeviceChannel(SsdMidiDevice *device)
 }
 
 /* Marks every voice on the channel for a volume, pitch and ADSR update. */
-void SsdResumeChannel(SsdChannel *channel)
-{
+void SsdResumeChannel(SsdChannel *channel) {
     SsdVoice *voice = channel->voices;
     while (voice != 0) {
-        voice->flags |= SSD_VOICE_FLAG_VOLUME | SSD_VOICE_FLAG_PITCH |
-                        SSD_VOICE_FLAG_ADSR1 | SSD_VOICE_FLAG_ADSR2;
+        voice->flags |= SSD_VOICE_FLAG_VOLUME | SSD_VOICE_FLAG_PITCH | SSD_VOICE_FLAG_ADSR1 | SSD_VOICE_FLAG_ADSR2;
         voice = voice->next;
     }
 }
 
-void SsdSuspendDeviceAll(void)
-{
+void SsdSuspendDeviceAll(void) {
     SsdMidiDevice *device = SsdWork.devices;
     while (device != 0) {
         SsdSuspendDeviceChannel(device);
@@ -161,8 +148,7 @@ void SsdSuspendDeviceAll(void)
     }
 }
 
-void SsdSuspendDeviceChannel(SsdMidiDevice *device)
-{
+void SsdSuspendDeviceChannel(SsdMidiDevice *device) {
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
     while (remaining != 0) {
@@ -173,8 +159,7 @@ void SsdSuspendDeviceChannel(SsdMidiDevice *device)
 }
 
 /* Mutes every voice on the channel and rewrites its ADSR registers. */
-void SsdSuspendChannel(SsdChannel *channel)
-{
+void SsdSuspendChannel(SsdChannel *channel) {
     SsdVoice *voice = channel->voices;
     while (voice != 0) {
         unsigned char entry = voice->core | (voice->number << 1);
@@ -193,8 +178,7 @@ void SsdSuspendChannel(SsdChannel *channel)
     }
 }
 
-void SsdResetMidiDeviceParam(SsdMidiDevice *device, int flags)
-{
+void SsdResetMidiDeviceParam(SsdMidiDevice *device, int flags) {
     int volume = (device->output_volume + 1) * 128;
     device->reset_flags = flags;
     device->volume = SSD_MIDI_VALUE_MAX;
@@ -206,8 +190,7 @@ void SsdResetMidiDeviceParam(SsdMidiDevice *device, int flags)
 }
 
 /* Cuts off and resets every channel of the device; a negative flags value selects the stored reset flags. */
-void SsdResetChannelAll(SsdMidiDevice *device, int flags)
-{
+void SsdResetChannelAll(SsdMidiDevice *device, int flags) {
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
     if (flags < 0)
@@ -220,8 +203,7 @@ void SsdResetChannelAll(SsdMidiDevice *device, int flags)
     }
 }
 
-void SsdResetChannel(SsdChannel *channel, int bank)
-{
+void SsdResetChannel(SsdChannel *channel, int bank) {
     channel->effects = SSD_VOICE_EFFECT_DRY;
     channel->program_type = SSD_PROGRAM_TYPE_WAVE;
     channel->program_index = -1;
@@ -239,13 +221,12 @@ void SsdResetChannel(SsdChannel *channel, int bank)
     channel->expression = SSD_MIDI_VALUE_MAX;
     channel->panpot = SSD_PANPOT_CENTER_FIXED;
     channel->pitch_bend_sensitivity = SSD_PITCH_BEND_SENSITIVITY_DEFAULT;
-    channel->volume = channel->fader_volume * SSD_CHANNEL_VOLUME_DEFAULT *
-        SSD_MIDI_VALUE_MAX / (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
+    channel->volume = channel->fader_volume * SSD_CHANNEL_VOLUME_DEFAULT * SSD_MIDI_VALUE_MAX /
+                      (SSD_MIDI_VALUE_MAX * SSD_MIDI_VALUE_MAX);
     SsdInitLfoWork(&channel->lfo);
 }
 
-void SsdResetChannelFader(SsdMidiDevice *device, int propagate)
-{
+void SsdResetChannelFader(SsdMidiDevice *device, int propagate) {
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
     int reset_volume;
@@ -254,23 +235,22 @@ void SsdResetChannelFader(SsdMidiDevice *device, int propagate)
         reset_volume = SSD_MIDI_VALUE_MAX;
         reset_panpot = SSD_MIDI_PAN_CENTER;
         do {
-        channel->fader_note = 0;
-        channel->fader_volume = reset_volume;
-        channel->fader_panpot = reset_panpot;
-        if (propagate != 0) {
-            int volume = channel->channel_volume;
-            int expression = channel->expression;
-            channel->volume = volume * expression / SSD_MIDI_VALUE_MAX;
-            SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_PITCH | SSD_VOICE_EVENT_VOLUME);
-        }
-        --remaining;
-        ++channel;
+            channel->fader_note = 0;
+            channel->fader_volume = reset_volume;
+            channel->fader_panpot = reset_panpot;
+            if (propagate != 0) {
+                int volume = channel->channel_volume;
+                int expression = channel->expression;
+                channel->volume = volume * expression / SSD_MIDI_VALUE_MAX;
+                SsdSetChannelVoiceEvent(channel, SSD_VOICE_EVENT_PITCH | SSD_VOICE_EVENT_VOLUME);
+            }
+            --remaining;
+            ++channel;
         } while (remaining != 0);
     }
 }
 
-void SsdSetMidiDevicePriority(SsdMidiDevice *device, unsigned char priority)
-{
+void SsdSetMidiDevicePriority(SsdMidiDevice *device, unsigned char priority) {
     SsdChannel *channel = device->channels;
     int remaining = device->channel_count;
     while (remaining != 0) {
@@ -280,23 +260,19 @@ void SsdSetMidiDevicePriority(SsdMidiDevice *device, unsigned char priority)
     }
 }
 
-void SsdSetMidiDeviceMasterValue(SsdMidiDevice *device, unsigned int note,
-                               unsigned int volume, unsigned int panpot)
-{
+void SsdSetMidiDeviceMasterValue(SsdMidiDevice *device, unsigned int note, unsigned int volume, unsigned int panpot) {
     device->master_note = note << 16;
     device->master_volume = volume << 16;
     device->master_panpot = panpot << 16;
     SsdSetChannelAllVoiceEvent(device, SSD_VOICE_EVENT_PITCH | SSD_VOICE_EVENT_VOLUME);
 }
 
-void SsdSetMidiDeviceNote(SsdMidiDevice *device, unsigned int note)
-{
+void SsdSetMidiDeviceNote(SsdMidiDevice *device, unsigned int note) {
     device->master_note = note << 16;
     SsdSetChannelAllVoiceEvent(device, SSD_VOICE_EVENT_PITCH);
 }
 
-void SsdSetMidiDeviceVolume(SsdMidiDevice *device, int volume)
-{
+void SsdSetMidiDeviceVolume(SsdMidiDevice *device, int volume) {
     device->volume = volume;
     volume = (volume + 1) * (device->output_volume + 1);
     if (volume != 0)
@@ -305,14 +281,12 @@ void SsdSetMidiDeviceVolume(SsdMidiDevice *device, int volume)
     SsdSetChannelAllVoiceEvent(device, SSD_VOICE_EVENT_VOLUME);
 }
 
-void SsdSetMidiDevicePanpot(SsdMidiDevice *device, int panpot)
-{
+void SsdSetMidiDevicePanpot(SsdMidiDevice *device, int panpot) {
     device->master_panpot = (panpot - SSD_MIDI_PAN_CENTER) * 131072;
     SsdSetChannelAllVoiceEvent(device, SSD_VOICE_EVENT_VOLUME);
 }
 
-void SsdSetMidiDeviceOutputVolume(SsdMidiDevice *device, int volume)
-{
+void SsdSetMidiDeviceOutputVolume(SsdMidiDevice *device, int volume) {
     device->output_volume = volume;
     volume = (device->volume + 1) * (volume + 1);
     if (volume != 0)
@@ -321,8 +295,7 @@ void SsdSetMidiDeviceOutputVolume(SsdMidiDevice *device, int volume)
     SsdSetChannelAllVoiceEvent(device, SSD_VOICE_EVENT_VOLUME);
 }
 
-void SsdCutoffDevive(SsdMidiDevice *device)
-{
+void SsdCutoffDevive(SsdMidiDevice *device) {
     int remaining = device->channel_count;
     SsdChannel *channel = device->channels;
     while (remaining != 0) {
@@ -332,14 +305,12 @@ void SsdCutoffDevive(SsdMidiDevice *device)
     }
 }
 
-void SsdCutoffChannel(SsdChannel *channel)
-{
+void SsdCutoffChannel(SsdChannel *channel) {
     while (channel->voices != 0)
         SsdUnlinkChannelVoice(channel->voices);
 }
 
-void SsdEnvxKeyoff(SsdChannel *channel)
-{
+void SsdEnvxKeyoff(SsdChannel *channel) {
     SsdVoice *voice = channel->voices;
 
     while (voice != 0) {
@@ -351,8 +322,7 @@ void SsdEnvxKeyoff(SsdChannel *channel)
     }
 }
 
-void SsdLinkChannelVoice(SsdChannel *channel, SsdVoice *voice)
-{
+void SsdLinkChannelVoice(SsdChannel *channel, SsdVoice *voice) {
     if (voice->channel != 0)
         SsdUnlinkChannelVoice(voice);
     voice->next = channel->voices;
@@ -361,8 +331,7 @@ void SsdLinkChannelVoice(SsdChannel *channel, SsdVoice *voice)
 }
 
 /* Unlinks the voice from its channel and clears its key state and next link. */
-void SsdUnlinkChannelVoice(SsdVoice *voice)
-{
+void SsdUnlinkChannelVoice(SsdVoice *voice) {
     SsdChannel *channel = voice->channel;
 
     if (channel != 0) {
@@ -383,8 +352,7 @@ void SsdUnlinkChannelVoice(SsdVoice *voice)
 }
 
 /* Sets the event bits on every voice of every channel of the device. */
-void SsdSetChannelAllVoiceEvent(SsdMidiDevice *device, unsigned short events)
-{
+void SsdSetChannelAllVoiceEvent(SsdMidiDevice *device, unsigned short events) {
     int channels_remaining = device->channel_count;
     SsdChannel *channel = device->channels;
 
@@ -395,8 +363,7 @@ void SsdSetChannelAllVoiceEvent(SsdMidiDevice *device, unsigned short events)
     }
 }
 
-void SsdSetChannelVoiceEvent(SsdChannel *channel, unsigned short events)
-{
+void SsdSetChannelVoiceEvent(SsdChannel *channel, unsigned short events) {
     SsdVoice *voice = channel->voices;
 
     while (voice != 0) {
@@ -405,8 +372,7 @@ void SsdSetChannelVoiceEvent(SsdChannel *channel, unsigned short events)
     }
 }
 
-void SsdSetChannelVoiceVelocity(SsdChannel *channel, int velocity)
-{
+void SsdSetChannelVoiceVelocity(SsdChannel *channel, int velocity) {
     SsdVoice *voice = channel->voices;
     velocity = velocity << 24;
     if (voice == 0)
@@ -420,9 +386,7 @@ process_voice:
 }
 
 /* Adds the effect bits to the channel and to its voices, and the flags to its voices. */
-void SsdSetChannelHWEffectOn(SsdChannel *channel, unsigned char effects,
-                           unsigned short flags)
-{
+void SsdSetChannelHWEffectOn(SsdChannel *channel, unsigned char effects, unsigned short flags) {
     SsdVoice *voice = channel->voices;
 
     channel->effects = effects | channel->effects;
@@ -434,9 +398,7 @@ void SsdSetChannelHWEffectOn(SsdChannel *channel, unsigned char effects,
 }
 
 /* Clears the effect bits on the channel and on its voices, and sets the flags on its voices. */
-void SsdSetChannelHWEffectOff(SsdChannel *channel, unsigned char effects,
-                            unsigned short flags)
-{
+void SsdSetChannelHWEffectOff(SsdChannel *channel, unsigned char effects, unsigned short flags) {
     SsdVoice *voice = channel->voices;
 
     effects = ~effects;
@@ -448,23 +410,17 @@ void SsdSetChannelHWEffectOff(SsdChannel *channel, unsigned char effects,
     }
 }
 
-void SsdKeyonChannel(SsdChannel *channel, SsdMidiEvent *event)
-{
+void SsdKeyonChannel(SsdChannel *channel, SsdMidiEvent *event) {
     if ((channel->flags & SSD_CHANNEL_SLUR) == 0)
         SsdForceKeyoffChannel(channel, event);
     switch (channel->program_type) {
-    case SSD_PROGRAM_TYPE_WAVE:
-        SsdKeyonChannelWave(channel, event);
-        break;
-    case SSD_PROGRAM_TYPE_PROGRAM:
-        SsdKeyonChannelProgram(channel, event);
-        break;
+    case SSD_PROGRAM_TYPE_WAVE: SsdKeyonChannelWave(channel, event); break;
+    case SSD_PROGRAM_TYPE_PROGRAM: SsdKeyonChannelProgram(channel, event); break;
     }
 }
 
 /* Starts a voice for a wave channel from the current wave sample and the channel settings. */
-void SsdKeyonChannelWave(SsdChannel *channel, SsdMidiEvent *event)
-{
+void SsdKeyonChannelWave(SsdChannel *channel, SsdMidiEvent *event) {
     SsdWaveSample *wave = channel->wave_data;
     SsdWaveBank *bank = channel->bank_data;
     unsigned int sample_address = wave->body_offset;
@@ -495,8 +451,7 @@ void SsdKeyonChannelWave(SsdChannel *channel, SsdMidiEvent *event)
 }
 
 /* Starts a voice for each program split whose key range contains the key. */
-void SsdKeyonChannelProgram(SsdChannel *channel, SsdMidiEvent *event)
-{
+void SsdKeyonChannelProgram(SsdChannel *channel, SsdMidiEvent *event) {
     if ((channel->flags & SSD_CHANNEL_SLUR) == 0) {
         SsdProgram *program = channel->program_data;
         SsdProgramSplit *split = program->splits;
@@ -505,9 +460,7 @@ void SsdKeyonChannelProgram(SsdChannel *channel, SsdMidiEvent *event)
         int splits_remaining;
 
         if ((channel->flags & SSD_CHANNEL_RANDOM_KEY) != 0) {
-            key = SsdGetRSRandom() %
-                (channel->random_note_high - channel->random_note_low) +
-                channel->random_note_low;
+            key = SsdGetRSRandom() % (channel->random_note_high - channel->random_note_low) + channel->random_note_low;
         } else {
             key = event->key;
         }
@@ -515,69 +468,67 @@ void SsdKeyonChannelProgram(SsdChannel *channel, SsdMidiEvent *event)
         splits_remaining = program->split_count;
 
         {
-        short range_key = key;
-        while (splits_remaining != 0) {
-            --splits_remaining;
-            if (range_key >= split->lower_key && range_key <= split->upper_key) {
-                SsdWaveSample *wave = &bank->samples[split->wave_index];
-                unsigned int sample_address = wave->body_offset;
-                SsdVoiceRange range;
-                SsdVoice *voice;
+            short range_key = key;
+            while (splits_remaining != 0) {
+                --splits_remaining;
+                if (range_key >= split->lower_key && range_key <= split->upper_key) {
+                    SsdWaveSample *wave = &bank->samples[split->wave_index];
+                    unsigned int sample_address = wave->body_offset;
+                    SsdVoiceRange range;
+                    SsdVoice *voice;
 
-                range.first = program->voice_range.first;
-                if (range.first < channel->voice_range.first)
-                    range.first = channel->voice_range.first;
-                range.last = program->voice_range.last;
-                if (range.last > channel->voice_range.last)
-                    range.last = channel->voice_range.last;
-                voice = SsdGetKeyonVoice(channel, &range);
-                if (voice != 0) {
-                    unsigned short adsr2;
-                    unsigned short adsr1;
-                    int base_velocity;
-                    signed char transpose;
-                    unsigned short note;
+                    range.first = program->voice_range.first;
+                    if (range.first < channel->voice_range.first)
+                        range.first = channel->voice_range.first;
+                    range.last = program->voice_range.last;
+                    if (range.last > channel->voice_range.last)
+                        range.last = channel->voice_range.last;
+                    voice = SsdGetKeyonVoice(channel, &range);
+                    if (voice != 0) {
+                        unsigned short adsr2;
+                        unsigned short adsr1;
+                        int base_velocity;
+                        signed char transpose;
+                        unsigned short note;
 
-                    voice->sample_start = sample_address + bank->spu_address;
-                    voice->loop_start = sample_address + wave->loop_offset;
-                    voice->key = key;
-                    voice->effects = channel->effects & split->effects;
-                    adsr2 = split->adsr2;
-                    adsr1 = split->adsr1;
-                    voice->adsr2 = adsr2;
-                    voice->adsr1 = adsr1;
-                    voice->release_rate = adsr2 & SSD_ADSR2_RELEASE_RATE_MASK;
-                    voice->wave_index = split->wave_index;
-                    base_velocity = wave->volume * split->volume / SSD_MIDI_VALUE_MAX;
-                    voice->base_velocity = base_velocity;
-                    voice->base_panpot = split->panpot;
-                    voice->base_note = wave->base_pitch;
-                    transpose = SSD_NOTE_MIDDLE_C - split->root_key;
-                    if ((channel->flags & SSD_CHANNEL_FIXED_PITCH) != 0) {
-                        voice->transpose = 0;
-                        note = voice->base_note + (SSD_NOTE_MIDDLE_C + transpose) * 256;
-                    } else {
-                        voice->transpose = transpose;
-                        note = voice->base_note +
-                            ((key + transpose) << 8);
+                        voice->sample_start = sample_address + bank->spu_address;
+                        voice->loop_start = sample_address + wave->loop_offset;
+                        voice->key = key;
+                        voice->effects = channel->effects & split->effects;
+                        adsr2 = split->adsr2;
+                        adsr1 = split->adsr1;
+                        voice->adsr2 = adsr2;
+                        voice->adsr1 = adsr1;
+                        voice->release_rate = adsr2 & SSD_ADSR2_RELEASE_RATE_MASK;
+                        voice->wave_index = split->wave_index;
+                        base_velocity = wave->volume * split->volume / SSD_MIDI_VALUE_MAX;
+                        voice->base_velocity = base_velocity;
+                        voice->base_panpot = split->panpot;
+                        voice->base_note = wave->base_pitch;
+                        transpose = SSD_NOTE_MIDDLE_C - split->root_key;
+                        if ((channel->flags & SSD_CHANNEL_FIXED_PITCH) != 0) {
+                            voice->transpose = 0;
+                            note = voice->base_note + (SSD_NOTE_MIDDLE_C + transpose) * 256;
+                        } else {
+                            voice->transpose = transpose;
+                            note = voice->base_note + ((key + transpose) << 8);
+                        }
+                        voice->note = note;
+                        voice->duration = event->duration;
+                        voice->velocity = event->velocity * base_velocity;
+                        voice->events |= SSD_VOICE_EVENT_PARAMETERS;
+                        SsdResetLfoProc(&voice->lfo, &channel->lfo);
+                        SsdKeyonChannelVoice(channel, voice);
                     }
-                    voice->note = note;
-                    voice->duration = event->duration;
-                    voice->velocity = event->velocity * base_velocity;
-                    voice->events |= SSD_VOICE_EVENT_PARAMETERS;
-                    SsdResetLfoProc(&voice->lfo, &channel->lfo);
-                    SsdKeyonChannelVoice(channel, voice);
                 }
+                ++split;
             }
-            ++split;
-        }
         }
     }
 }
 
 /* Returns the first split of the program whose upper key is not below key. */
-SsdProgramSplit *SsdGetProgramSplitPtr(SsdProgram *program, int key)
-{
+SsdProgramSplit *SsdGetProgramSplitPtr(SsdProgram *program, int key) {
     SsdProgramSplit *split = program->splits;
 
     while (split->upper_key < key)
@@ -586,8 +537,7 @@ SsdProgramSplit *SsdGetProgramSplitPtr(SsdProgram *program, int key)
 }
 
 /* Marks the voice for key-on, unless the channel slurs, and links it to the channel if it is not linked yet. */
-void SsdKeyonChannelVoice(SsdChannel *channel, SsdVoice *voice)
-{
+void SsdKeyonChannelVoice(SsdChannel *channel, SsdVoice *voice) {
     unsigned short events = voice->events;
 
     if ((channel->flags & SSD_CHANNEL_SLUR) == 0)
@@ -601,8 +551,7 @@ void SsdKeyonChannelVoice(SsdChannel *channel, SsdVoice *voice)
     }
 }
 
-void SsdSendChannelKeyoffEvent(SsdChannel *channel)
-{
+void SsdSendChannelKeyoffEvent(SsdChannel *channel) {
     if ((channel->flags & (SSD_CHANNEL_SLUR | SSD_CHANNEL_SUSTAIN)) == 0) {
         SsdVoice *voice = channel->voices;
 
@@ -615,8 +564,7 @@ void SsdSendChannelKeyoffEvent(SsdChannel *channel)
 }
 
 /* Releases every voice on the channel whose key matches the event key. */
-void SsdKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event)
-{
+void SsdKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event) {
     SsdVoice *voice = channel->voices;
 
     while (voice != 0) {
@@ -627,8 +575,7 @@ void SsdKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event)
 }
 
 /* Marks the voice key as released and, unless the channel slurs or sustains, starts its release. */
-void SsdKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice)
-{
+void SsdKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice) {
     voice->key_state |= SSD_VOICE_KEY_RELEASED;
     if ((channel->flags & (SSD_CHANNEL_SLUR | SSD_CHANNEL_SUSTAIN)) == 0) {
         if (channel->allocation_mode == SSD_ALLOCATION_FIXED)
@@ -642,8 +589,7 @@ void SsdKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice)
 }
 
 /* Force-releases every voice on the channel whose key matches the event key. */
-void SsdForceKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event)
-{
+void SsdForceKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event) {
     SsdVoice *voice = channel->voices;
 
     while (voice != 0) {
@@ -654,8 +600,7 @@ void SsdForceKeyoffChannel(SsdChannel *channel, const SsdMidiEvent *event)
 }
 
 /* Marks the voice key as released and starts its release at the forced release rate. */
-void SsdForceKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice)
-{
+void SsdForceKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice) {
     voice->key_state |= SSD_VOICE_KEY_RELEASED;
     if (channel->allocation_mode == SSD_ALLOCATION_FIXED)
         voice->allocation.priority &= SSD_VOICE_PRIORITY_KEYOFF_MASK;
@@ -667,8 +612,7 @@ void SsdForceKeyoffChannelVoice(SsdChannel *channel, SsdVoice *voice)
 }
 
 /* Selects a wave sample of the channel bank and clears the program selection. */
-void SsdSetChannelWave(SsdChannel *channel, unsigned char wave_index)
-{
+void SsdSetChannelWave(SsdChannel *channel, unsigned char wave_index) {
     SsdWaveBank *bank = SsdGetWSPtrBank(channel->bank);
     SsdWaveSample *wave = 0;
     int program_type = 0;
@@ -695,8 +639,7 @@ void SsdSetChannelWave(SsdChannel *channel, unsigned char wave_index)
 }
 
 /* Selects a program of the channel bank and returns it, or 0 when the index has no program. */
-SsdProgram *SsdSetChannelProgram(SsdChannel *channel, unsigned char program_index)
-{
+SsdProgram *SsdSetChannelProgram(SsdChannel *channel, unsigned char program_index) {
     SsdProgram *program = 0;
     int selected_index = -1;
     SsdWaveBank *bank = SsdGetWSPtrBank(channel->bank);
@@ -731,8 +674,7 @@ SsdProgram *SsdSetChannelProgram(SsdChannel *channel, unsigned char program_inde
     return program;
 }
 
-void SsdSetChannelAdsr(SsdChannel *channel, int adsr1, int adsr2)
-{
+void SsdSetChannelAdsr(SsdChannel *channel, int adsr1, int adsr2) {
     channel->adsr1 = adsr1;
     channel->adsr2 = adsr2;
 }

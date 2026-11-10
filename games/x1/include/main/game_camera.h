@@ -13,12 +13,12 @@
 
 /* GameLoopState.camera_mode: which GameCamera update runs. */
 enum GameCameraMode {
-    GAME_CAMERA_MODE_TYPE0,       /* CameraType0 */
-    GAME_CAMERA_MODE_TYPE1,       /* CameraType1 */
-    GAME_CAMERA_MODE_TYPE0_ALT,   /* CameraType0 */
+    GAME_CAMERA_MODE_TYPE0,        /* CameraType0 */
+    GAME_CAMERA_MODE_TYPE1,        /* CameraType1 */
+    GAME_CAMERA_MODE_TYPE0_ALT,    /* CameraType0 */
     GAME_CAMERA_MODE_FLOOR_FOLLOW, /* CameraType1, camera heights follow the floor exactly */
-    GAME_CAMERA_MODE_PEDESTAL,    /* CameraType4, from the definition's pedestal mode */
-    GAME_CAMERA_MODE_OFF = 0xff   /* camera disabled */
+    GAME_CAMERA_MODE_PEDESTAL,     /* CameraType4, from the definition's pedestal mode */
+    GAME_CAMERA_MODE_OFF = 0xff    /* camera disabled */
 };
 
 /* GameLoopState.camera_flags (a.k.a. hokanFlags). */

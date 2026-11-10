@@ -13,11 +13,7 @@ typedef struct SplinePoint {
     float z;
 } SplinePoint;
 
-enum {
-    SPL_LINEAR_TERM,
-    SPL_QUADRATIC_TERM,
-    SPL_CUBIC_TERM
-};
+enum { SPL_LINEAR_TERM, SPL_QUADRATIC_TERM, SPL_CUBIC_TERM };
 
 /* The first twenty bytes of a camera spline, before its coefficient tables. */
 typedef struct SplineState {

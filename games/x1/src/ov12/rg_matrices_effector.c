@@ -38,8 +38,7 @@ static void _EffectorSetActivity(MatrixEffector *effector, int activity);
 static void _DestructEffector(MatrixEffector *effector);
 static void _EffectorJob(MatrixEffector *effector);
 static MatrixConstraint *_CreateConstraint(void);
-static void _ConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root,
-                               SkeMani *joint);
+static void _ConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root, SkeMani *joint);
 static void _ConstraintSetTop(MatrixConstraint *constraint, SkeMani *top);
 static void _ManiGet(SkeMani *manipulator, RgMatrix matrix);
 static void _InitEffector(MatrixEffector *effector);
@@ -56,8 +55,7 @@ const char matricesEffectorAssertIsDouble[] = "_IsDoubleEffector(pEff)";
 static int s_inSingleIdentifier;
 static int s_inDoubleIdentifier;
 
-static void _ManiSet(SkeMani *manipulator, RgMatrix matrix)
-{
+static void _ManiSet(SkeMani *manipulator, RgMatrix matrix) {
     if (manipulator == 0) {
         return;
     }
@@ -66,10 +64,8 @@ static void _ManiSet(SkeMani *manipulator, RgMatrix matrix)
     }
 }
 
-
 /* Reads a manipulator's matrix. The identity matrix is used when it has no getter. */
-static void _ManiGet(SkeMani *manipulator, RgMatrix matrix)
-{
+static void _ManiGet(SkeMani *manipulator, RgMatrix matrix) {
     if (manipulator != 0) {
         if (manipulator->get != 0) {
             manipulator->get(manipulator, matrix);
@@ -81,9 +77,7 @@ static void _ManiGet(SkeMani *manipulator, RgMatrix matrix)
     return XrgUnitMatrix(matrix);
 }
 
-
-static void _InitEffector(MatrixEffector *effector)
-{
+static void _InitEffector(MatrixEffector *effector) {
     void *units;
 
     effector->identifier = 0;
@@ -97,8 +91,7 @@ static void _InitEffector(MatrixEffector *effector)
 }
 
 /* Frees each unit and then the unit vector. */
-static void _DestructSingleEffector(MatrixEffector *effector)
-{
+static void _DestructSingleEffector(MatrixEffector *effector) {
     unsigned int count;
     unsigned int index;
     void *unit;
@@ -118,8 +111,7 @@ static void _DestructSingleEffector(MatrixEffector *effector)
 }
 
 /* Frees both manipulators and the pair record of every unit, then the unit vector. */
-static void _DestructDoubleEffector(MatrixEffector *effector)
-{
+static void _DestructDoubleEffector(MatrixEffector *effector) {
     unsigned int count;
     unsigned int index;
     ManipulatorPair *pair;
@@ -142,10 +134,8 @@ static void _DestructDoubleEffector(MatrixEffector *effector)
     DisposeRgVector(effector->units, matricesEffectorSourcePath, 120);
 }
 
-
 /* Frees the units for the effector kind, then runs its destruct hook. */
-static void _DestructEffector(MatrixEffector *effector)
-{
+static void _DestructEffector(MatrixEffector *effector) {
     void *identifier;
 
     identifier = effector->identifier;
@@ -162,8 +152,7 @@ static void _DestructEffector(MatrixEffector *effector)
 }
 
 /* Runs one pass: start hook, then apply to each unit matrix and store it back. */
-static void _SingleEffectorJob(MatrixEffector *effector)
-{
+static void _SingleEffectorJob(MatrixEffector *effector) {
     unsigned int unit_count;
     unsigned int index;
     void *manipulator;
@@ -184,8 +173,7 @@ static void _SingleEffectorJob(MatrixEffector *effector)
             assert_prog(matricesEffectorAssertIsSingle, matricesEffectorSourcePath, 149);
         }
         for (index = 0; index < unit_count; index++) {
-            manipulator = RgVectorIndex(effector->units, index, matricesEffectorSourcePath,
-                                       152);
+            manipulator = RgVectorIndex(effector->units, index, matricesEffectorSourcePath, 152);
             _ManiGet(manipulator, matrix);
             apply(effector, matrix);
             _ManiSet(manipulator, matrix);
@@ -194,8 +182,7 @@ static void _SingleEffectorJob(MatrixEffector *effector)
 }
 
 /* Runs one pass: start hook, then apply to each pair of unit matrices and store both back. */
-static void _DoubleEffectorJob(MatrixEffector *effector)
-{
+static void _DoubleEffectorJob(MatrixEffector *effector) {
     unsigned int unit_count;
     unsigned int index;
     ManipulatorPair *pair;
@@ -225,8 +212,7 @@ static void _DoubleEffectorJob(MatrixEffector *effector)
 }
 
 /* Stores the activity flag and calls the effector's set_activity hook. */
-static void _EffectorSetActivity(MatrixEffector *effector, int activity)
-{
+static void _EffectorSetActivity(MatrixEffector *effector, int activity) {
     void (*set_activity)(MatrixEffector *effector, int activity);
 
     if (effector == 0) {
@@ -239,28 +225,23 @@ static void _EffectorSetActivity(MatrixEffector *effector, int activity)
     }
 }
 
-static void _EffectorAddUnit(MatrixEffector *effector, SkeMani *unit)
-{
+static void _EffectorAddUnit(MatrixEffector *effector, SkeMani *unit) {
     if (unit != 0) {
         RgVectorPush(effector->units, unit);
     }
 }
 
 /* Allocates a pair record for two manipulators and appends it to the units. */
-static void _EffectorAddDoubleUnit(MatrixEffector *effector, SkeMani *first,
-                                   SkeMani *second)
-{
+static void _EffectorAddDoubleUnit(MatrixEffector *effector, SkeMani *first, SkeMani *second) {
     ManipulatorPair *pair;
 
-    pair = RgHeapAlloc(InstanceOfRgHeap(), sizeof(ManipulatorPair), matricesEffectorSourcePath,
-                       202);
+    pair = RgHeapAlloc(InstanceOfRgHeap(), sizeof(ManipulatorPair), matricesEffectorSourcePath, 202);
     pair->first = first;
     pair->second = second;
     RgVectorPush(effector->units, pair);
 }
 
-static void _EffectorJob(MatrixEffector *effector)
-{
+static void _EffectorJob(MatrixEffector *effector) {
     void (*job)(MatrixEffector *effector);
 
     if (effector == 0) {
@@ -272,16 +253,13 @@ static void _EffectorJob(MatrixEffector *effector)
     }
 }
 
-static void _InitSingleEffector(MatrixEffector *effector)
-{
+static void _InitSingleEffector(MatrixEffector *effector) {
     _InitEffector(effector);
     effector->identifier = &s_inSingleIdentifier;
     effector->job = _SingleEffectorJob;
 }
 
-
-static void _InitDoubleEffector(MatrixEffector *effector)
-{
+static void _InitDoubleEffector(MatrixEffector *effector) {
     _InitEffector(effector);
     effector->identifier = &s_inDoubleIdentifier;
     effector->job = _DoubleEffectorJob;
@@ -292,8 +270,7 @@ static void _InitDoubleEffector(MatrixEffector *effector)
  * clamped to [0, 1]. Builds the root and constrained frames from the three manipulators.
  * Identity frames are used while any manipulator is missing.
  */
-static void _ConstraintStartFunc(MatrixConstraint *constraint)
-{
+static void _ConstraintStartFunc(MatrixConstraint *constraint) {
     RgMatrix root_frame;
     RgMatrix top_frame;
     RgMatrix root_matrix;
@@ -303,9 +280,7 @@ static void _ConstraintStartFunc(MatrixConstraint *constraint)
     RgVector blended_axis;
     float bound;
 
-    if (constraint->joint_manipulator == 0 ||
-        constraint->root_manipulator == 0 ||
-        constraint->top_manipulator == 0) {
+    if (constraint->joint_manipulator == 0 || constraint->root_manipulator == 0 || constraint->top_manipulator == 0) {
         XrgUnitMatrix(constraint->root_inverse);
         XrgUnitMatrix(constraint->constrained_frame);
         return;
@@ -320,10 +295,7 @@ static void _ConstraintStartFunc(MatrixConstraint *constraint)
     if (bound > constraint->weight) {
         constraint->weight = 0.0f;
     } else {
-        constraint->weight =
-            constraint->weight > 1.0f
-                ? 1.0f
-                : constraint->weight;
+        constraint->weight = constraint->weight > 1.0f ? 1.0f : constraint->weight;
     }
 
     _ManiGet(constraint->root_manipulator, root_matrix);
@@ -338,38 +310,31 @@ static void _ConstraintStartFunc(MatrixConstraint *constraint)
     XrgInvMatrix(constraint->root_inverse, root_frame);
 
     /* Blends the target-direction frame with the root frame by the weight. */
-    XrgSubVector(direction, constraint->point_to,
-                 &root_matrix[12]);
+    XrgSubVector(direction, constraint->point_to, &root_matrix[12]);
     XrgCalcMatrixXtoZ(top_frame, direction, &root_matrix[8]);
     XrgLinearIntpVector(direction, top_frame, root_frame, constraint->weight);
     XrgCopyVector(blended_axis, &root_frame[4]);
-    XrgCalcMatrixXtoY(constraint->constrained_frame, direction,
-                      blended_axis);
+    XrgCalcMatrixXtoY(constraint->constrained_frame, direction, blended_axis);
     XrgCopyVector(&constraint->constrained_frame[12], &joint_matrix[12]);
 }
 
-static void _ConstraintFunc(MatrixConstraint *constraint, RgMatrix matrix)
-{
+static void _ConstraintFunc(MatrixConstraint *constraint, RgMatrix matrix) {
     XrgMulMatrix(matrix, constraint->root_inverse, matrix);
     XrgMulMatrix(matrix, constraint->constrained_frame, matrix);
 }
 
 /* Frees the top, root and joint manipulators that the constraint holds. */
-static void _ConstraintDestructFunc(MatrixConstraint *constraint)
-{
+static void _ConstraintDestructFunc(MatrixConstraint *constraint) {
     if (constraint->top_manipulator != 0) {
-        RgHeapFree(InstanceOfRgHeap(), constraint->top_manipulator,
-                  matricesEffectorSourcePath, 326);
+        RgHeapFree(InstanceOfRgHeap(), constraint->top_manipulator, matricesEffectorSourcePath, 326);
     }
     if (constraint->root_manipulator != 0) {
-        RgHeapFree(InstanceOfRgHeap(), constraint->root_manipulator,
-                  matricesEffectorSourcePath, 328);
+        RgHeapFree(InstanceOfRgHeap(), constraint->root_manipulator, matricesEffectorSourcePath, 328);
     }
     if (constraint->joint_manipulator == 0) {
         return;
     }
-    RgHeapFree(InstanceOfRgHeap(), constraint->joint_manipulator,
-              matricesEffectorSourcePath, 330);
+    RgHeapFree(InstanceOfRgHeap(), constraint->joint_manipulator, matricesEffectorSourcePath, 330);
 }
 
 static void _InitConstraint(MatrixConstraint *constraint) {
@@ -377,9 +342,9 @@ static void _InitConstraint(MatrixConstraint *constraint) {
 
     effector = &constraint->effector;
     _InitSingleEffector(effector);
-    effector->start = (void (*)(MatrixEffector *)) _ConstraintStartFunc;
+    effector->start = (void (*)(MatrixEffector *))_ConstraintStartFunc;
     effector->apply = _ConstraintFunc;
-    effector->destruct = (void (*)(MatrixEffector *)) _ConstraintDestructFunc;
+    effector->destruct = (void (*)(MatrixEffector *))_ConstraintDestructFunc;
     constraint->root_manipulator = 0;
     constraint->joint_manipulator = 0;
     constraint->top_manipulator = 0;
@@ -387,8 +352,7 @@ static void _InitConstraint(MatrixConstraint *constraint) {
     XrgUnitVector(constraint->point_to);
 }
 
-static MatrixConstraint *_CreateConstraint(void)
-{
+static MatrixConstraint *_CreateConstraint(void) {
     MatrixConstraint *constraint;
 
     constraint = RgHeapAlloc(InstanceOfRgHeap(), MATRIX_CONSTRAINT_ALLOC_BYTES, matricesEffectorSourcePath, 352);
@@ -399,36 +363,29 @@ static MatrixConstraint *_CreateConstraint(void)
     return constraint;
 }
 
-static void _ConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root, SkeMani *joint)
-{
+static void _ConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root, SkeMani *joint) {
     if (constraint->root_manipulator != 0) {
-        RgHeapFree(InstanceOfRgHeap(), constraint->root_manipulator,
-                  matricesEffectorSourcePath, 363);
+        RgHeapFree(InstanceOfRgHeap(), constraint->root_manipulator, matricesEffectorSourcePath, 363);
     }
     if (constraint->joint_manipulator != 0) {
-        RgHeapFree(InstanceOfRgHeap(), constraint->joint_manipulator,
-                  matricesEffectorSourcePath, 365);
+        RgHeapFree(InstanceOfRgHeap(), constraint->joint_manipulator, matricesEffectorSourcePath, 365);
     }
     constraint->root_manipulator = root;
     constraint->joint_manipulator = joint;
 }
 
-static void _ConstraintSetTop(MatrixConstraint *constraint, SkeMani *top)
-{
+static void _ConstraintSetTop(MatrixConstraint *constraint, SkeMani *top) {
     if (constraint->top_manipulator != 0) {
-        RgHeapFree(InstanceOfRgHeap(), constraint->top_manipulator,
-                  matricesEffectorSourcePath, 375);
+        RgHeapFree(InstanceOfRgHeap(), constraint->top_manipulator, matricesEffectorSourcePath, 375);
     }
     constraint->top_manipulator = top;
 }
 
-static void _ConstraintGetPointTo(MatrixConstraint *constraint, RgVector output)
-{
+static void _ConstraintGetPointTo(MatrixConstraint *constraint, RgVector output) {
     XrgCopyVector(output, constraint->point_to);
 }
 
-static void _ConstraintSetPointTo(MatrixConstraint *constraint, RgVector input)
-{
+static void _ConstraintSetPointTo(MatrixConstraint *constraint, RgVector input) {
     XrgCopyVector(constraint->point_to, input);
 }
 
@@ -436,8 +393,7 @@ static void _ConstraintSetPointTo(MatrixConstraint *constraint, RgVector input)
  * Refreshes the root and top matrices and their inverses. The combine weight rises
  * while the effector is active and falls otherwise, clamped to [0, 1].
  */
-static void _CombineStartFunc(MatrixCombine *combine)
-{
+static void _CombineStartFunc(MatrixCombine *combine) {
     if (combine->root == 0)
         return;
     if (combine->top == 0)
@@ -474,8 +430,7 @@ static void _CombineStartFunc(MatrixCombine *combine)
  * Blends the first matrix toward root * top^-1 * second by the combine weight, when
  * the weight is positive.
  */
-static void _CombineFunc(MatrixCombine *combine, RgMatrix first, RgMatrix second)
-{
+static void _CombineFunc(MatrixCombine *combine, RgMatrix first, RgMatrix second) {
     RgMatrix transform;
     RgVector x_axis;
     RgVector y_axis;
@@ -493,8 +448,7 @@ static void _CombineFunc(MatrixCombine *combine, RgMatrix first, RgMatrix second
 }
 
 /* Frees the root and top manipulators that the combine holds. */
-static void _CombineDestructFunc(MatrixCombine *combine)
-{
+static void _CombineDestructFunc(MatrixCombine *combine) {
     if (combine->root != 0) {
         RgHeapFree(InstanceOfRgHeap(), combine->root, matricesEffectorSourcePath, 453);
     }
@@ -504,31 +458,27 @@ static void _CombineDestructFunc(MatrixCombine *combine)
     RgHeapFree(InstanceOfRgHeap(), combine->top, matricesEffectorSourcePath, 455);
 }
 
-static void _InitCombine(MatrixCombine *combine)
-{
+static void _InitCombine(MatrixCombine *combine) {
     if (combine == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 462);
     }
     _InitDoubleEffector(&combine->effector);
-    combine->effector.start = (void (*)(MatrixEffector *)) _CombineStartFunc;
+    combine->effector.start = (void (*)(MatrixEffector *))_CombineStartFunc;
     combine->effector.apply = _CombineFunc;
     combine->root = 0;
-    combine->effector.destruct = (void (*)(MatrixEffector *)) _CombineDestructFunc;
+    combine->effector.destruct = (void (*)(MatrixEffector *))_CombineDestructFunc;
     combine->top = 0;
 }
 
-MatrixCombine *CreateRgMatEffCombine(void)
-{
+MatrixCombine *CreateRgMatEffCombine(void) {
     MatrixCombine *combine;
 
-    combine = RgHeapAlloc(InstanceOfRgHeap(), MATRIX_COMBINE_ALLOC_BYTES,
-                          matricesEffectorSourcePath, 475);
+    combine = RgHeapAlloc(InstanceOfRgHeap(), MATRIX_COMBINE_ALLOC_BYTES, matricesEffectorSourcePath, 475);
     _InitCombine(combine);
     return combine;
 }
 
-void RgMatEffCombineSetRoot(MatrixCombine *combine, SkeMani *root, SkeMani *top)
-{
+void RgMatEffCombineSetRoot(MatrixCombine *combine, SkeMani *root, SkeMani *top) {
     if (combine->root != 0) {
         RgHeapFree(InstanceOfRgHeap(), combine->root, matricesEffectorSourcePath, 488);
     }
@@ -539,16 +489,14 @@ void RgMatEffCombineSetRoot(MatrixCombine *combine, SkeMani *root, SkeMani *top)
     combine->top = top;
 }
 
-void RgMatricesEffectorSetActivity(MatrixEffector *effector, int activity)
-{
+void RgMatricesEffectorSetActivity(MatrixEffector *effector, int activity) {
     if (effector == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 500);
     }
     _EffectorSetActivity(effector, activity);
 }
 
-void DisposeRgMatricesEffector(MatrixEffector *effector)
-{
+void DisposeRgMatricesEffector(MatrixEffector *effector) {
     if (effector == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 506);
     }
@@ -556,9 +504,7 @@ void DisposeRgMatricesEffector(MatrixEffector *effector)
     RgHeapFree(InstanceOfRgHeap(), effector, matricesEffectorSourcePath, 508);
 }
 
-
-void RgMatricesEffectorAddManipulator(MatrixEffector *effector, SkeMani *unit)
-{
+void RgMatricesEffectorAddManipulator(MatrixEffector *effector, SkeMani *unit) {
     if (effector == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 513);
     }
@@ -568,10 +514,7 @@ void RgMatricesEffectorAddManipulator(MatrixEffector *effector, SkeMani *unit)
     _EffectorAddUnit(effector, unit);
 }
 
-
-void RgMatricesEffectorAddDoubleMani(MatrixEffector *effector, SkeMani *first,
-                                     SkeMani *second)
-{
+void RgMatricesEffectorAddDoubleMani(MatrixEffector *effector, SkeMani *first, SkeMani *second) {
     if (effector == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 520);
     }
@@ -581,46 +524,39 @@ void RgMatricesEffectorAddDoubleMani(MatrixEffector *effector, SkeMani *first,
     _EffectorAddDoubleUnit(effector, first, second);
 }
 
-void RgMatricesEffectorJob(MatrixEffector *effector)
-{
+void RgMatricesEffectorJob(MatrixEffector *effector) {
     if (effector == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 527);
     }
     _EffectorJob(effector);
 }
 
-MatrixConstraint *CreateRgMatEffConstraint(void)
-{
+MatrixConstraint *CreateRgMatEffConstraint(void) {
     return _CreateConstraint();
 }
 
-void RgMatEffConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root,
-                               SkeMani *joint)
-{
+void RgMatEffConstraintSetRoot(MatrixConstraint *constraint, SkeMani *root, SkeMani *joint) {
     if (constraint == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 538);
     }
     _ConstraintSetRoot(constraint, root, joint);
 }
 
-void RgMatEffConstraintSetTop(MatrixConstraint *constraint, SkeMani *top)
-{
+void RgMatEffConstraintSetTop(MatrixConstraint *constraint, SkeMani *top) {
     if (constraint == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 544);
     }
     _ConstraintSetTop(constraint, top);
 }
 
-void RgMatEffConstraintSetTarget(MatrixConstraint *constraint, RgVector target)
-{
+void RgMatEffConstraintSetTarget(MatrixConstraint *constraint, RgVector target) {
     if (constraint == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 550);
     }
     _ConstraintSetPointTo(constraint, target);
 }
 
-void RgMatEffConstraintGetTarget(MatrixConstraint *constraint, RgVector target)
-{
+void RgMatEffConstraintGetTarget(MatrixConstraint *constraint, RgVector target) {
     if (constraint == 0) {
         assert_prog(matricesEffectorAssertEffNotNil, matricesEffectorSourcePath, 556);
     }

@@ -145,8 +145,7 @@ struct RgDraw {
 
 /* Functions and data used by other translation units. */
 RgDraw *InstanceOfRgDraw(void);
-void RgDrawReq(RgDraw *pDraw, void *pObject,
-               void (*drawFunc)(void *pObject, RgDrawStudio *pStudio),
+void RgDrawReq(RgDraw *pDraw, void *pObject, void (*drawFunc)(void *pObject, RgDrawStudio *pStudio),
                void (*clearFunc)(void *pObject), int priority, int drawID);
 RgDrawStudio *RgDrawGetStudio(RgDraw *pDraw, int screenIndex);
 void RgDrawCreateDrawStudioFullScreen(RgDraw *pDraw);
@@ -160,8 +159,7 @@ void RgDrawViewSetRotateY(RgDrawView *pView, float angle);
 void RgDrawViewSetRotateZ(RgDrawView *pView, float angle);
 void RgDrawViewGetScreenRect(RgDrawView *pView, RgRect *pRect);
 RgDrawView *RgDrawStudioGetView(RgDrawStudio *pStudio);
-int RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position,
-                            float margin);
+int RgDrawViewIsPointInView(RgDrawView *pView, const RgVector position, float margin);
 void RgDrawJob(RgDraw *pDraw);
 void RgDrawFadeIn(RgDraw *pDraw);
 void RgDrawFadeOut(RgDraw *pDraw);

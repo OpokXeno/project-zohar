@@ -3,6 +3,4 @@
  */
 #include "common.h"
 
-void MatuzawaTest(void) {
-
-}
+void MatuzawaTest(void) {}

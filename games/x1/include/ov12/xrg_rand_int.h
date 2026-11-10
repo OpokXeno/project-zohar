@@ -45,8 +45,7 @@ void XrgScaleVector(RgVector destination, RgVector source, float scale);
 void XrgScaleVectorXYZ(RgVector destination, RgVector source, float scale);
 void XrgCopyVectorXYZ(RgVector destination, RgVector source);
 void XrgCopyVector(RgVector destination, RgVector source);
-void XrgLinearIntpVector(RgVector destination, RgVector first,
-                         RgVector second, float weight);
+void XrgLinearIntpVector(RgVector destination, RgVector first, RgVector second, float weight);
 void XrgNegateVector(RgVector destination, RgVector source);
 float XrgLengthVector(RgVector source);
 float XrgNormalizeVector(RgVector destination, RgVector source);
@@ -62,8 +61,7 @@ void clearRgMatrix(RgMatrix matrix);
 void XrgCopyMatrix(RgMatrix destination, const RgMatrix source);
 void XrgUnitMatrix(RgMatrix destination);
 void XrgMulMatrix(RgMatrix destination, RgMatrix left, RgMatrix right);
-void XrgTransMatrix(RgMatrix destination, RgMatrix source,
-                    RgVector translation);
+void XrgTransMatrix(RgMatrix destination, RgMatrix source, RgVector translation);
 void XrgRotMatrixX(RgMatrix destination, RgMatrix source, float angle);
 void XrgRotMatrixY(RgMatrix destination, RgMatrix source, float angle);
 void XrgRotMatrixZ(RgMatrix destination, RgMatrix source, float angle);
@@ -86,8 +84,7 @@ void XrgCopyMatStack(RgMatrix destination);
 
 void XrgCalcPlaneNorm(RgVector normal, RgVector p0, RgVector p1, RgVector p2);
 void XrgCalcPlane(RgVector plane, RgVector p0, RgVector p1, RgVector p2);
-int XrgIsTriIntersectedByRay(RgVector origin, RgVector direction,
-                             RgVector triangle[3], float *distance);
+int XrgIsTriIntersectedByRay(RgVector origin, RgVector direction, RgVector triangle[3], float *distance);
 int XrgQuantAngle(float angle);
 int XrgQuantAngle4(float angle);
 

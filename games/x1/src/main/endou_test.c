@@ -39,10 +39,7 @@
 #define ENDOU_STICK_DEADZONE 0x40
 
 /* eLineMain states: draw the segments one after another or all at once. */
-enum {
-    ELINE_STATE_DRAW_SEQUENTIAL = 0x10,
-    ELINE_STATE_DRAW_ALL = 0x20
-};
+enum { ELINE_STATE_DRAW_SEQUENTIAL = 0x10, ELINE_STATE_DRAW_ALL = 0x20 };
 
 /* ShopTest: shopdata.bin holds 20 shop records of 0xb8 halfwords, laid out as
  * nine columns of 20 slots plus four trailing values. */
@@ -115,7 +112,6 @@ enum {
 
 /* GS register field positions of the packets the tests build. */
 #define GS_TRXREG_RRH_SHIFT 32
-
 
 typedef struct EndouBattleWindowParams {
     int x;
@@ -447,10 +443,7 @@ typedef struct EndouModelPadState {
     signed char stick_axis[4];
 } EndouModelPadState;
 
-enum FileLoadDrawState {
-    FILE_DRAW_UNINITIALIZED = -1,
-    FILE_DRAW_ENABLED = 1
-};
+enum FileLoadDrawState { FILE_DRAW_UNINITIALIZED = -1, FILE_DRAW_ENABLED = 1 };
 
 struct FileLoadInfo {
     enum FileLoadDrawState status;
@@ -493,11 +486,11 @@ typedef struct TexturTestDrawEnvironment {
 
 extern const char attackerHeadingLabel[];
 extern const char attackerControlsLabel[];
-static const char * text02_85[] ;
+static const char *text02_85[];
 extern const char partyDebugTitleLabel[];
 extern const char partyDebugToggleLabel[];
-static const char * tag_16[] ;
-static const char * msg_19[] ;
+static const char *tag_16[];
+static const char *msg_19[];
 extern const char battleWindowTestLabel[];
 extern const char condorPasaName[];
 extern const char battleWindowTitleText[];
@@ -534,10 +527,10 @@ extern const char outFriendHeadingLabel[];
 extern const char friendHeadingLabel[];
 extern const char friendControlsLabel[];
 extern const char menuCursorText[];
-static const char * text00_75[] ;
-static const char * text00_77[] ;
-static const char * text00_79[] ;
-static const char * text00_81[] ;
+static const char *text00_75[];
+static const char *text00_77[];
+static const char *text00_79[];
+static const char *text00_81[];
 extern const char shopDataPath[];
 extern const char shopTestLabel[];
 extern const char shopNumberChangeLabel[];
@@ -654,9 +647,7 @@ extern void MenuModelControl(void *unit);
 extern void ACT_init(void);
 extern void MenuModelCreate(void **model, int character_id);
 
-extern void MenuModelExtFuncSet(void *model,
-                                void (*callback)(EModelTestState *),
-                                int argument);
+extern void MenuModelExtFuncSet(void *model, void (*callback)(EModelTestState *), int argument);
 
 extern void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 extern void sceVif1PkCnt(XglPacket *packet, int count);
@@ -675,7 +666,6 @@ void ShopTest(void);
 extern int WindowTexLoad(unsigned char *buffer, unsigned int request);
 extern void xglFontDebugHex(int x, int y, int value, int digits);
 
-
 extern u8 *UmnEventTextInit(u8 *work_end);
 extern int UmnEventTextMake(int mode);
 extern UmnEventTextRecord *UmnEventTextNextGet(int index);
@@ -687,18 +677,15 @@ extern void func_A22628(void);
 void GameResourceInit(unsigned int address, int size);
 char *strcpy(char *destination, const char *source);
 
-void xglRotTransPersN(void *destination, Matrix4 *matrix,
-                      const void *points, int count, int cameraId);
+void xglRotTransPersN(void *destination, Matrix4 *matrix, const void *points, int count, int cameraId);
 
 StudioCamera *xglStudioGetActiveCamera(void);
 
-void xglLightDirection(void *light, unsigned int index,
-                       const Vector4 *direction);
+void xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
 
 void xglLightIntensityAmbient(void *light, const void *intensity);
 
-void xglLightIntensityParallel(void *light, unsigned int index,
-                               const void *intensity);
+void xglLightIntensityParallel(void *light, unsigned int index, const void *intensity);
 
 void eLineSet(EndouELineEntry *line, int unused);
 void eLineMain(EndouELineEntry *line);
@@ -721,8 +708,7 @@ extern void FlushCache(int mode);
 /* EUC-JP bytes for the model-test diagnostic with its leading control byte. */
 /* JP: モデルテスト
  * EN: Model test */
-const char eModelTestLabel[16] =
-    "\x0B\xA5\xE2\xA5\xC7\xA5\xEB\xA5\xC6\xA5\xB9\xA5\xC8";
+const char eModelTestLabel[16] = "\x0B\xA5\xE2\xA5\xC7\xA5\xEB\xA5\xC6\xA5\xB9\xA5\xC8";
 
 static const char not_found_format[16] = "%s/NotFound";
 
@@ -732,56 +718,55 @@ static int Select_82;
 
 static int TopMode_86;
 
-static const char * text00_83[PARTY_DEBUG_ATTACK_POSITION_COUNT];
+static const char *text00_83[PARTY_DEBUG_ATTACK_POSITION_COUNT];
 
-static const char * text01_84[PARTY_DEBUG_ATTACK_SLOT_COUNT];
+static const char *text01_84[PARTY_DEBUG_ATTACK_SLOT_COUNT];
 
 static BattleWinCommand data_15[ENDOU_BATTLE_COMMAND_COUNT];
 
-static char text_17[171] ;
+static char text_17[171];
 
-static char tag_20[17] ;
+static char tag_20[17];
 
 static int count_18;
 
 static BgTestEnvironment TestEnv_47 = {
-    { 0, 0, 0 }, 0x50000009,
-    { 0x00008001, 0x808B4000, 0x0000000053531EEEULL },
-    { 0x20, 0x14 },
-    { 0, 0x6 },
-    { 0x00050000, 0x47 },
-    { 0x80, 0x80, 0x80, 0x80 },
-    { 0, 0, 0, 0 },
-    { 0x6FF8, 0x71F8, 0, 0 },
-    { 0x2000, 0x1C00, 0, 0 },
-    { 0x8FF8, 0x8DF8, 0, 0 },
+    {0, 0, 0},
+    0x50000009,
+    {0x00008001, 0x808B4000, 0x0000000053531EEEULL},
+    {0x20, 0x14},
+    {0, 0x6},
+    {0x00050000, 0x47},
+    {0x80, 0x80, 0x80, 0x80},
+    {0, 0, 0, 0},
+    {0x6FF8, 0x71F8, 0, 0},
+    {0x2000, 0x1C00, 0, 0},
+    {0x8FF8, 0x8DF8, 0, 0},
 };
 
 u8 *test_data = 0;
 
 static unsigned int TestEnv_66[32] = {
-    0x00008001, 0x208B4000, 0x000000EE, 0x00000000,
-    0x00000000, 0x00000000, 0x0000003F, 0x00000000,
-    0xDD343840, 0x20070005, 0x00000006, 0x00000000,
-    0x00000080, 0x00000080, 0x00000080, 0x00000080,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    0x00007C00, 0x00007BF8, 0x10000000, 0x00000000,
-    0x00000800, 0x00000800, 0x00000000, 0x00000000,
-    0x00008400, 0x000083F8, 0x10000000, 0x00000000
-};
+    0x00008001, 0x208B4000, 0x000000EE, 0x00000000, 0x00000000, 0x00000000, 0x0000003F, 0x00000000,
+    0xDD343840, 0x20070005, 0x00000006, 0x00000000, 0x00000080, 0x00000080, 0x00000080, 0x00000080,
+    0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00007C00, 0x00007BF8, 0x10000000, 0x00000000,
+    0x00000800, 0x00000800, 0x00000000, 0x00000000, 0x00008400, 0x000083F8, 0x10000000, 0x00000000};
 
 /* VIF DIRECTHL carries a GIF PACKED tag and five GS A+D register writes. */
 static WinTexEnvironment WinTexEnv_65 = {
-    0, 0, 0x11000000, 0x51000006,
-    { 0x00008005, 0x10000000, 0x000000000000000EULL },
-    { 0x0000000000000000ULL, 0x000000000000003FULL },
-    { 0x0008380000000000ULL, 0x0000000000000050ULL },
-    { 0x0000000000000000ULL, 0x0000000000000051ULL },
-    { 0x0000008000000200ULL, 0x0000000000000052ULL },
-    { 0x0000000000000000ULL, 0x0000000000000053ULL },
+    0,
+    0,
+    0x11000000,
+    0x51000006,
+    {0x00008005, 0x10000000, 0x000000000000000EULL},
+    {0x0000000000000000ULL, 0x000000000000003FULL},
+    {0x0008380000000000ULL, 0x0000000000000050ULL},
+    {0x0000000000000000ULL, 0x0000000000000051ULL},
+    {0x0000008000000200ULL, 0x0000000000000052ULL},
+    {0x0000000000000000ULL, 0x0000000000000053ULL},
 };
 
-static const char * msg_45[ENDOU_MESSAGE_TEST_COUNT];
+static const char *msg_45[ENDOU_MESSAGE_TEST_COUNT];
 
 static char text00_46[176];
 
@@ -803,7 +788,7 @@ static int x_71;
 
 static float ang_0[4];
 
-static const char * msg00_14[ENDOU_MODEL_MESSAGE_COUNT];
+static const char *msg00_14[ENDOU_MODEL_MESSAGE_COUNT];
 
 static s32 no_13;
 
@@ -831,15 +816,16 @@ static TexturTestDrawEnvironment TestEnv_52;
 
 static int x_53;
 
-static float ang_0[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+static float ang_0[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
-static float pos_1[4] = { 0.0f, 0.0f, 4.0f, 1.0f };
+static float pos_1[4] = {0.0f, 0.0f, 4.0f, 1.0f};
 
-static const char * msg00_14[ENDOU_MODEL_MESSAGE_COUNT] = { modelTestKatakanaText, modelTestHiraganaKatakanaText, modelTestKatakanaHiraganaText, modelTestHiraganaText };
+static const char *msg00_14[ENDOU_MODEL_MESSAGE_COUNT] = {modelTestKatakanaText, modelTestHiraganaKatakanaText,
+                                                          modelTestKatakanaHiraganaText, modelTestHiraganaText};
 
-static const char * tag_16[] = { gradeOneTagText };
+static const char *tag_16[] = {gradeOneTagText};
 
-static const char * msg_19[] = { slowMessageText, temptationMessageText };
+static const char *msg_19[] = {slowMessageText, temptationMessageText};
 
 static char tag_20[17] = "BattleWindowTest";
 
@@ -847,27 +833,50 @@ static char moji_26[27] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
 static char moji2_27[27] = "abcdefghijklmnopqrstuvwxyz";
 
-static EndouPrintPoint line_34[6] = { { .x = 64, .y = 256, .depth = 33554416, .color = { 96, 96, 128, 0 } }, { .x = 128, .y = 256, .depth = 33554416, .color = { 96, 96, 128, 96 } }, { .x = 256, .y = 256, .depth = 33554416, .color = { 96, 96, 128, 128 } }, { .x = 384, .y = 256, .depth = 33554416, .color = { 96, 96, 128, 96 } }, { .x = 448, .y = 256, .depth = 33554416, .color = { 96, 96, 128, 0 } }, { .x = 0, .y = 0, .depth = 0, .color = { 0, 0, 0, 0 } } };
+static EndouPrintPoint line_34[6] = {{.x = 64, .y = 256, .depth = 33554416, .color = {96, 96, 128, 0}},
+                                     {.x = 128, .y = 256, .depth = 33554416, .color = {96, 96, 128, 96}},
+                                     {.x = 256, .y = 256, .depth = 33554416, .color = {96, 96, 128, 128}},
+                                     {.x = 384, .y = 256, .depth = 33554416, .color = {96, 96, 128, 96}},
+                                     {.x = 448, .y = 256, .depth = 33554416, .color = {96, 96, 128, 0}},
+                                     {.x = 0, .y = 0, .depth = 0, .color = {0, 0, 0, 0}}};
 
-static EndouPrintPoint d_42[7] = { { .x = 100, .y = 300, .depth = 16777200, .color = { 64, 64, 128, 0 } }, { .x = 100, .y = 316, .depth = 16777200, .color = { 64, 64, 128, 0 } }, { .x = 200, .y = 300, .depth = 16777200, .color = { 64, 64, 128, 112 } }, { .x = 200, .y = 316, .depth = 16777200, .color = { 64, 64, 128, 128 } }, { .x = 400, .y = 300, .depth = 16777200, .color = { 64, 64, 128, 0 } }, { .x = 400, .y = 316, .depth = 16777200, .color = { 64, 64, 128, 0 } }, { .x = 0, .y = 0, .depth = 0, .color = { 0, 0, 0, 0 } } };
+static EndouPrintPoint d_42[7] = {{.x = 100, .y = 300, .depth = 16777200, .color = {64, 64, 128, 0}},
+                                  {.x = 100, .y = 316, .depth = 16777200, .color = {64, 64, 128, 0}},
+                                  {.x = 200, .y = 300, .depth = 16777200, .color = {64, 64, 128, 112}},
+                                  {.x = 200, .y = 316, .depth = 16777200, .color = {64, 64, 128, 128}},
+                                  {.x = 400, .y = 300, .depth = 16777200, .color = {64, 64, 128, 0}},
+                                  {.x = 400, .y = 316, .depth = 16777200, .color = {64, 64, 128, 0}},
+                                  {.x = 0, .y = 0, .depth = 0, .color = {0, 0, 0, 0}}};
 
-static EndouPrintPoint d_43 = { .x = 256, .y = 256, .depth = 268435455, .color = { 255, 255, 255, 128 } };
+static EndouPrintPoint d_43 = {.x = 256, .y = 256, .depth = 268435455, .color = {255, 255, 255, 128}};
 
-static u64 eNumberTexEnv_69[12] = { 0ULL, 5836665138832211968ULL, 1152921504606846980ULL, 14ULL, 2317770511351808ULL, 80ULL, 0ULL, 81ULL, 549755814400ULL, 82ULL, 0ULL, 83ULL };
+static u64 eNumberTexEnv_69[12] = {0ULL,
+                                   5836665138832211968ULL,
+                                   1152921504606846980ULL,
+                                   14ULL,
+                                   2317770511351808ULL,
+                                   80ULL,
+                                   0ULL,
+                                   81ULL,
+                                   549755814400ULL,
+                                   82ULL,
+                                   0ULL,
+                                   83ULL};
 
-static const char * text00_75[] = { endouTestNoText, yesText };
+static const char *text00_75[] = {endouTestNoText, yesText};
 
-static const char * text00_77[] = { offText, onText };
+static const char *text00_77[] = {offText, onText};
 
-static const char * text00_79[] = { offText, onText };
+static const char *text00_79[] = {offText, onText};
 
-static const char * text00_81[] = { absentText, presentText };
+static const char *text00_81[] = {absentText, presentText};
 
-static const char * text00_83[PARTY_DEBUG_ATTACK_POSITION_COUNT] = { nullText, p1Text, p2Text, p3Text, p4Text, p5Text, p6Text, a1Text, a2Text, a3Text };
+static const char *text00_83[PARTY_DEBUG_ATTACK_POSITION_COUNT] = {nullText, p1Text, p2Text, p3Text, p4Text,
+                                                                   p5Text,   p6Text, a1Text, a2Text, a3Text};
 
-static const char * text01_84[PARTY_DEBUG_ATTACK_SLOT_COUNT] = { number1Text, number2Text, number3Text };
+static const char *text01_84[PARTY_DEBUG_ATTACK_SLOT_COUNT] = {number1Text, number2Text, number3Text};
 
-static const char * text02_85[] = { characterText, positionText };
+static const char *text02_85[] = {characterText, positionText};
 
 const char shopRowNumberFormat[8] = "%3d";
 
@@ -1014,17 +1023,49 @@ static int x_57;
 
 static int xx_62;
 
-static const char * msg_45[ENDOU_MESSAGE_TEST_COUNT] = { deviceListText, winningRaceListText, vowelKanaListText, horseNameListText, 0 };
+static const char *msg_45[ENDOU_MESSAGE_TEST_COUNT] = {deviceListText, winningRaceListText, vowelKanaListText,
+                                                       horseNameListText, 0};
 
-static BgTestEnvironment TestEnv_54 = { .vif_nop = { 0U, 0U, 0U }, .vif_directhl_nine_quadwords = 1358954505U, .tag = { .loop_count_and_eop = 32769U, .primitive_flags_and_register_count = 2156609536U, .register_descriptors = 1397956334ULL }, .texture_setup = { .value = 68ULL, .register_id = 66ULL }, .packet_write = { .value = 2308076694620355584ULL, .register_id = 6ULL }, .primitive_setup = { .value = 327680ULL, .register_id = 71ULL }, .color = { .red = 128U, .green = 128U, .blue = 128U, .alpha = 128U }, .first_uv = { .u = 4096U, .v = 0U, .q = 0U, .reserved = 0U }, .first_vertex = { .x = 32760U, .y = 32760U, .z = 262144U, .fog = 0U }, .second_uv = { .u = 8192U, .v = 4096U, .q = 0U, .reserved = 0U }, .second_vertex = { .x = 36856U, .y = 36344U, .z = 262144U, .fog = 0U } };
+static BgTestEnvironment TestEnv_54 = {.vif_nop = {0U, 0U, 0U},
+                                       .vif_directhl_nine_quadwords = 1358954505U,
+                                       .tag = {.loop_count_and_eop = 32769U,
+                                               .primitive_flags_and_register_count = 2156609536U,
+                                               .register_descriptors = 1397956334ULL},
+                                       .texture_setup = {.value = 68ULL, .register_id = 66ULL},
+                                       .packet_write = {.value = 2308076694620355584ULL, .register_id = 6ULL},
+                                       .primitive_setup = {.value = 327680ULL, .register_id = 71ULL},
+                                       .color = {.red = 128U, .green = 128U, .blue = 128U, .alpha = 128U},
+                                       .first_uv = {.u = 4096U, .v = 0U, .q = 0U, .reserved = 0U},
+                                       .first_vertex = {.x = 32760U, .y = 32760U, .z = 262144U, .fog = 0U},
+                                       .second_uv = {.u = 8192U, .v = 4096U, .q = 0U, .reserved = 0U},
+                                       .second_vertex = {.x = 36856U, .y = 36344U, .z = 262144U, .fog = 0U}};
 
-static unsigned int TestEnv_58[48] = { 0U, 0U, 0U, 1358954507U, 32769U, 2710257664U, 893316846U, 229U, 262624U, 0U, 77U, 0U, 0U, 0U, 25U, 0U, 4278194175U, 0U, 9U, 0U, 1744911360U, 6U, 7U, 0U, 200705U, 0U, 72U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U, 4096U, 4096U, 0U, 0U, 2048U, 4096U, 0U, 0U, 0U, 0U, 63U, 0U };
+static unsigned int TestEnv_58[48] = {
+    0U,      0U,    0U,  1358954507U, 32769U,      2710257664U, 893316846U, 229U, 262624U,     0U, 77U, 0U,
+    0U,      0U,    25U, 0U,          4278194175U, 0U,          9U,         0U,   1744911360U, 6U, 7U,  0U,
+    200705U, 0U,    72U, 0U,          0U,          0U,          0U,         0U,   0U,          0U, 0U,  0U,
+    4096U,   4096U, 0U,  0U,          2048U,       4096U,       0U,         0U,   0U,          0U, 63U, 0U};
 
-static unsigned int TestEnv_61[44] = { 0U, 0U, 0U, 1358954506U, 32769U, 2425044992U, 892464878U, 5U, 68U, 0U, 66U, 0U, 4278194175U, 0U, 8U, 0U, 0U, 0U, 6U, 0U, 327680U, 0U, 71U, 0U, 128U, 128U, 128U, 128U, 0U, 0U, 0U, 0U, 28664U, 32760U, 262144U, 0U, 8192U, 4096U, 0U, 0U, 36856U, 36344U, 262144U, 0U };
+static unsigned int TestEnv_61[44] = {
+    0U,     0U,          0U,   1358954506U, 32769U, 2425044992U, 892464878U, 5U,     68U,    0U,      66U,
+    0U,     4278194175U, 0U,   8U,          0U,     0U,          0U,         6U,     0U,     327680U, 0U,
+    71U,    0U,          128U, 128U,        128U,   128U,        0U,         0U,     0U,     0U,      28664U,
+    32760U, 262144U,     0U,   8192U,       4096U,  0U,          0U,         36856U, 36344U, 262144U, 0U};
 
-static unsigned int TestEnv_63[68] = { 0U, 0U, 0U, 1358954512U, 32770U, 268435456U, 14U, 0U, 68U, 0U, 66U, 0U, 327680U, 0U, 71U, 0U, 32774U, 539410432U, 81U, 0U, 128U, 128U, 128U, 128U, 32768U, 32768U, 16777215U, 0U, 128U, 128U, 128U, 0U, 29696U, 30208U, 16777215U, 0U, 128U, 128U, 128U, 0U, 35840U, 30208U, 16777215U, 0U, 128U, 128U, 128U, 0U, 35840U, 35328U, 16777215U, 0U, 128U, 128U, 128U, 0U, 29696U, 35328U, 16777215U, 0U, 128U, 128U, 128U, 0U, 29696U, 30208U, 16777215U, 0U };
+static unsigned int TestEnv_63[68] = {
+    0U,      0U,     0U,        1358954512U, 32770U, 268435456U, 14U,       0U, 68U,    0U,     66U,       0U,
+    327680U, 0U,     71U,       0U,          32774U, 539410432U, 81U,       0U, 128U,   128U,   128U,      128U,
+    32768U,  32768U, 16777215U, 0U,          128U,   128U,       128U,      0U, 29696U, 30208U, 16777215U, 0U,
+    128U,    128U,   128U,      0U,          35840U, 30208U,     16777215U, 0U, 128U,   128U,   128U,      0U,
+    35840U,  35328U, 16777215U, 0U,          128U,   128U,       128U,      0U, 29696U, 35328U, 16777215U, 0U,
+    128U,    128U,   128U,      0U,          29696U, 30208U,     16777215U, 0U};
 
-static unsigned int TestEnv_64[52] = { 0U, 0U, 0U, 1358954508U, 32770U, 268435456U, 14U, 0U, 68U, 0U, 66U, 0U, 327680U, 0U, 71U, 0U, 32769U, 2149990400U, 1364283857U, 0U, 128U, 128U, 128U, 0U, 29696U, 30208U, 16777215U, 0U, 128U, 128U, 128U, 0U, 29696U, 35328U, 16777215U, 0U, 128U, 128U, 128U, 0U, 35840U, 30208U, 16777215U, 0U, 128U, 128U, 128U, 0U, 35840U, 35328U, 16777215U, 0U };
+static unsigned int TestEnv_64[52] = {
+    0U,     0U,        0U,     1358954508U, 32770U,    268435456U, 14U,         0U,          68U,    0U,        66U,
+    0U,     327680U,   0U,     71U,         0U,        32769U,     2149990400U, 1364283857U, 0U,     128U,      128U,
+    128U,   0U,        29696U, 30208U,      16777215U, 0U,         128U,        128U,        128U,   0U,        29696U,
+    35328U, 16777215U, 0U,     128U,        128U,      128U,       0U,          35840U,      30208U, 16777215U, 0U,
+    128U,   128U,      128U,   0U,          35840U,    35328U,     16777215U,   0U};
 
 const char modelTestLexExtension[8] = ".lex";
 
@@ -1052,149 +1093,123 @@ static int x_57 = 56832;
 
 static int xx_62 = 0;
 
-static FileLoadState files = { .state = -1, .buffer = 0, .unmodeled_08 = { 100, 97, 116, 97, 92, 101, 110, 100, 111, 117, 92, 109, 101, 110, 117, 48, 48, 46, 120, 116, 120, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } };
+static FileLoadState files = {
+    .state = -1, .buffer = 0, .unmodeled_08 = {100, 97,  116, 97, 92, 101, 110, 100, 111, 117, 92, 109, 101,
+                                               110, 117, 48,  48, 46, 120, 116, 120, 0,   0,   0,  0,   0,
+                                               0,   0,   0,   0,  0,  0,   0,   0,   0,   0,   0,  0,   0,
+                                               0,   0,   0,   0,  0,  0,   0,   0,   0,   0,   0,  0,   0,
+                                               0,   0,   0,   0,  0,  0,   0,   0,   0,   0,   0,  0}};
 
 static BattleWinCommand data_15[ENDOU_BATTLE_COMMAND_COUNT] = {
-    { februaryStakesText, dirtChampionshipText, 1, 2 },
-    { takamatsunomiyaKinenText, springSprintChampionshipText, 1, 3 },
-    { okaShoText, filliesClassicsFirstLegText, 1, 4 },
-    { satsukiShoText, coltsClassicsFirstLegText, 1, 4 },
-    { tennoShoSpringText, springLongDistanceChampionshipText, 1, 4 },
-    { nhkMileCupText, foreignBredMilersChampionshipText, 1, 5 },
-    { oaksText, filliesClassicsSecondLegText, 0, 5 },
-    { japaneseDerbyText, coltsClassicsSecondLegText, 0, 5 },
-    { yasudaKinenText, springMileChampionshipText, 0, 5 },
-    { takarazukaKinenText, springGrandPrixText, 0, 6 },
-    { sprintersStakesText, autumnSprintChampionshipText, 0, 10 },
-    { shukaShoText, filliesClassicsThirdLegText, 0, 10 },
-    { kikukaShoText, coltsClassicsThirdLegText, 0, 10 },
-    { tennoShoAutumnText, olderHorsesCursedTennoShoText, 0, 10 },
-    { queenElizabethIiCupText, filliesMaresChampionshipText, 0, 11 },
-    { mileChampionshipText, autumnMileChampionshipText, 0, 11 },
-    { japanCupText, olderHorsesRoyalRoadText, 0, 11 },
-    { hanshinJuvenileFilliesText, twoYearOldFilliesChampionText, 0, 11 },
-    { arimaKinenText, grandPrixText, 0, 11 },
-    { 0, 0, 0, 0 }
-};
+    {februaryStakesText, dirtChampionshipText, 1, 2},
+    {takamatsunomiyaKinenText, springSprintChampionshipText, 1, 3},
+    {okaShoText, filliesClassicsFirstLegText, 1, 4},
+    {satsukiShoText, coltsClassicsFirstLegText, 1, 4},
+    {tennoShoSpringText, springLongDistanceChampionshipText, 1, 4},
+    {nhkMileCupText, foreignBredMilersChampionshipText, 1, 5},
+    {oaksText, filliesClassicsSecondLegText, 0, 5},
+    {japaneseDerbyText, coltsClassicsSecondLegText, 0, 5},
+    {yasudaKinenText, springMileChampionshipText, 0, 5},
+    {takarazukaKinenText, springGrandPrixText, 0, 6},
+    {sprintersStakesText, autumnSprintChampionshipText, 0, 10},
+    {shukaShoText, filliesClassicsThirdLegText, 0, 10},
+    {kikukaShoText, coltsClassicsThirdLegText, 0, 10},
+    {tennoShoAutumnText, olderHorsesCursedTennoShoText, 0, 10},
+    {queenElizabethIiCupText, filliesMaresChampionshipText, 0, 11},
+    {mileChampionshipText, autumnMileChampionshipText, 0, 11},
+    {japanCupText, olderHorsesRoyalRoadText, 0, 11},
+    {hanshinJuvenileFilliesText, twoYearOldFilliesChampionText, 0, 11},
+    {arimaKinenText, grandPrixText, 0, 11},
+    {0, 0, 0, 0}};
 
-/* JP: あ あああ / い　い  ボタン  いいい  いいいいい /  赤赤赤赤赤赤赤赤赤赤赤 青青青青青青青青青青青 う / えええ ┐┐ おおおおおおおおおおおおおおおおお おおお！！
- * EN: A aaa / I  I  button  iii (test text) Iiiii / Red red red... Blue blue blue... U / Eee (test text) Ooooo... Ooooh!! */
-static char text_17[171] = "\244\242\037\244\242\244\242\244\242\012\244\244\241\241\244\244\241\241\036\001\245\334\245\277\245\363\241\241\241\241\244\244\244\244\244\244\241\241\241\241"
-    "\241\241\244\244\244\244\244\244\244\244\244\244\012\014\200\000\000\300\326\300\326\300\326\300\326\300\326\300\326\300\326\300\326\300\326\300\326\300\326\014"
-    "\000\000\200\300\304\300\304\300\304\300\304\300\304\300\304\300\304\300\304\300\304\300\304\300\304\037\014\200\200\200\244\246\012\244\250\244\250\244\250\244"
-    "\250\244\250\244\250\037\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252"
-    "\244\252\244\252\244\252\241\252\241\252";
+/* JP: あ あああ / い　い  ボタン  いいい  いいいいい /  赤赤赤赤赤赤赤赤赤赤赤 青青青青青青青青青青青 う / えええ ┐┐
+ * おおおおおおおおおおおおおおおおお おおお！！ EN: A aaa / I  I  button  iii (test text) Iiiii / Red red red... Blue
+ * blue blue... U / Eee (test text) Ooooo... Ooooh!! */
+static char text_17[171] = "\244\242\037\244\242\244\242\244\242\012\244\244\241\241\244\244\241\241\036\001\245\334"
+                           "\245\277\245\363\241\241\241\241\244\244\244\244\244\244\241\241\241\241"
+                           "\241\241\244\244\244\244\244\244\244\244\244\244\012\014\200\000\000\300\326\300\326\300"
+                           "\326\300\326\300\326\300\326\300\326\300\326\300\326\300\326\300\326\014"
+                           "\000\000\200\300\304\300\304\300\304\300\304\300\304\300\304\300\304\300\304\300\304\300"
+                           "\304\300\304\037\014\200\200\200\244\246\012\244\250\244\250\244\250\244"
+                           "\250\244\250\244\250\037\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252"
+                           "\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252\244\252"
+                           "\244\252\244\252\244\252\241\252\241\252";
 
-/* JP: Ｐｌ :ａｙ / Ｓｔａｔｉｏｎ２ : ;エ < ル =コ >ン ?ド ル  / パ サ ー スペ シャルウィーク グラスワンダー ! "セイウンスカイ キングヘイローーーー ーーーーーー あ
- * EN: PlayStation 2 / (control codes) El Condor / Pasa / Spe(cial) Shall Week / Grass Wonder Seiun Sky / King Halo ------ A */
-static char text00_46[176] = "\031\001\243\320\243\354\036:\243\341\243\371\012\243\323\243\364\243\341\243\364\243\351\243\357\243\356\243\262\037\031\000\036:\036;\245\250\036<"
-    "\245\353\036=\245\263\036>\245\363\036\077\245\311\036\011\245\353\036\012\245\321\036\013\245\265\036\014\241\274\037\036\001\245\271\245\332\036\033\036"
-    "\034\036\035\036\036\245\267\245\343\245\353\245\246\245\243\241\274\245\257\037\036\002\245\260\245\351\245\271\245\357\245\363\245\300\241\274\037\036\037\036"
-    " \036!\036\042\245\273\245\244\245\246\245\363\245\271\245\253\245\244\037\245\255\245\363\245\260\245\330\245\244\245\355\241\274\241\274\241\274\241\274"
-    "\241\274\241\274\241\274\241\274\241\274\241\274\037\244\242";
+/* JP: Ｐｌ :ａｙ / Ｓｔａｔｉｏｎ２ : ;エ < ル =コ >ン ?ド ル  / パ サ ー スペ シャルウィーク グラスワンダー !
+ * "セイウンスカイ キングヘイローーーー ーーーーーー あ EN: PlayStation 2 / (control codes) El Condor / Pasa / Spe(cial)
+ * Shall Week / Grass Wonder Seiun Sky / King Halo ------ A */
+static char text00_46[176] = "\031\001\243\320\243\354\036:"
+                             "\243\341\243\371\012\243\323\243\364\243\341\243\364\243\351\243\357\243\356\243\262\037"
+                             "\031\000\036:\036;\245\250\036<"
+                             "\245\353\036=\245\263\036>"
+                             "\245\363\036\077\245\311\036\011\245\353\036\012\245\321\036\013\245\265\036\014\241\274"
+                             "\037\036\001\245\271\245\332\036\033\036"
+                             "\034\036\035\036\036\245\267\245\343\245\353\245\246\245\243\241\274\245\257\037\036\002"
+                             "\245\260\245\351\245\271\245\357\245\363\245\300\241\274\037\036\037\036"
+                             " \036!"
+                             "\036\042\245\273\245\244\245\246\245\363\245\271\245\253\245\244\037\245\255\245\363\245"
+                             "\260\245\330\245\244\245\355\241\274\241\274\241\274\241\274"
+                             "\241\274\241\274\241\274\241\274\241\274\241\274\037\244\242";
 
 static TexturTestUploadEnvironment eNumberTexEnv_48 = {
-    {
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x05, 0x00, 0x00, 0x51,
-        0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x05, 0x00, 0x00, 0x51,
+     0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
     0x00083c0000000000ULL,
-    {
-        0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+    {0x50, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+     0x00, 0x00, 0x00, 0x00, 0x51, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
     0x0000008000000400ULL,
-    {
-        0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 }
-};
+    {0x52, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+     0x00, 0x00, 0x00, 0x00, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
 static unsigned int TestEnv_49[48] = {
-    0x00000000, 0x00000000, 0x00000000, 0x5100000A,
-    0x00008001, 0xB08B4000, 0x31EEEEEE, 0x00000535,
-    0x003FFFF0, 0x00000000, 0x00000008, 0x00000000,
-    0x00000044, 0x00000000, 0x00000042, 0x00000000,
-    0x69343C00, 0x2007E786, 0x00000006, 0x00000000,
-    0x00030003, 0x00000000, 0x00000047, 0x00000000,
-    0x00000000, 0x00000000, 0x0000003F, 0x00000000,
-    0x00000080, 0x00000080, 0x00000080, 0x00000080,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    0x00006FF8, 0x00007FF8, 0x00040000, 0x00000000,
-    0x00003000, 0x00001000, 0x00000000, 0x00000000,
-    0x00008FF8, 0x00008DF8, 0x00040000, 0x00000000
-};
+    0x00000000, 0x00000000, 0x00000000, 0x5100000A, 0x00008001, 0xB08B4000, 0x31EEEEEE, 0x00000535,
+    0x003FFFF0, 0x00000000, 0x00000008, 0x00000000, 0x00000044, 0x00000000, 0x00000042, 0x00000000,
+    0x69343C00, 0x2007E786, 0x00000006, 0x00000000, 0x00030003, 0x00000000, 0x00000047, 0x00000000,
+    0x00000000, 0x00000000, 0x0000003F, 0x00000000, 0x00000080, 0x00000080, 0x00000080, 0x00000080,
+    0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00006FF8, 0x00007FF8, 0x00040000, 0x00000000,
+    0x00003000, 0x00001000, 0x00000000, 0x00000000, 0x00008FF8, 0x00008DF8, 0x00040000, 0x00000000};
 
 static TexturTestDrawEnvironment TestEnv_52 = {
-    {
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x00, 0x51,
-        0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x0b, 0xa0, 0xee, 0xee, 0x1e, 0x42, 0x42, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0xff, 0x01, 0x00, 0x00, 0xbf, 0x01, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 },
+    {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x00, 0x51,
+     0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x0b, 0xa0, 0xee, 0xee, 0x1e, 0x42, 0x42, 0x00, 0x00, 0x00,
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3f, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+     0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+     0x00, 0x00, 0xff, 0x01, 0x00, 0x00, 0xbf, 0x01, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
     0x0000000000000000ULL,
-    {
-        0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
-        0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x00, 0xf8, 0x6f, 0x00, 0x00, 0xf8, 0x71, 0x00, 0x00,
-        0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x80, 0x3f,
-        0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x00, 0xf8, 0x8f, 0x00, 0x00, 0xf8, 0x8d, 0x00, 0x00,
-        0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00 }
-};
+    {0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00,
+     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
+     0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00,
+     0x00, 0x00, 0xf8, 0x6f, 0x00, 0x00, 0xf8, 0x71, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00,
+     0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x80, 0x3f, 0x00, 0x00, 0x00, 0x00, 0xf8, 0x8f,
+     0x00, 0x00, 0xf8, 0x8d, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00}};
 
 static unsigned int TestEnv_56[44] = {
-    0x00000000, 0x00000000, 0x00000000, 0x5100000A,
-    0x00008001, 0x908B4000, 0x3531EEEE, 0x00000005,
-    0x00000044, 0x00000000, 0x00000042, 0x00000000,
-    0x003FDFF0, 0x00000000, 0x00000008, 0x00000000,
-    0x69343C00, 0x2007EF06, 0x00000006, 0x00000000,
-    0x00050000, 0x00000000, 0x00000047, 0x00000000,
-    0x00000080, 0x00000080, 0x00000080, 0x00000080,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    0x00006FF8, 0x000071F8, 0x00040000, 0x00000000,
-    0x00003000, 0x00001000, 0x00000000, 0x00000000,
-    0x00008FF8, 0x00007FF8, 0x00040000, 0x00000000
-};
+    0x00000000, 0x00000000, 0x00000000, 0x5100000A, 0x00008001, 0x908B4000, 0x3531EEEE, 0x00000005, 0x00000044,
+    0x00000000, 0x00000042, 0x00000000, 0x003FDFF0, 0x00000000, 0x00000008, 0x00000000, 0x69343C00, 0x2007EF06,
+    0x00000006, 0x00000000, 0x00050000, 0x00000000, 0x00000047, 0x00000000, 0x00000080, 0x00000080, 0x00000080,
+    0x00000080, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00006FF8, 0x000071F8, 0x00040000, 0x00000000,
+    0x00003000, 0x00001000, 0x00000000, 0x00000000, 0x00008FF8, 0x00007FF8, 0x00040000, 0x00000000};
 
 static unsigned int TestEnv_59[44] = {
-    0x00000000, 0x00000000, 0x00000000, 0x5100000A,
-    0x00008001, 0x908B4000, 0x3531EEEE, 0x00000005,
-    0x00000044, 0x00000000, 0x00000042, 0x00000000,
-    0x003FDFF0, 0x00000000, 0x00000008, 0x00000000,
-    0x69343C00, 0x2007EF06, 0x00000006, 0x00000000,
-    0x00050000, 0x00000000, 0x00000047, 0x00000000,
-    0x00000080, 0x00000080, 0x00000080, 0x00000080,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    0x00006FF8, 0x000071F8, 0x00040000, 0x00000000,
-    0x00002000, 0x00001000, 0x00000000, 0x00000000,
-    0x00008FF8, 0x00007FF8, 0x00040000, 0x00000000
-};
+    0x00000000, 0x00000000, 0x00000000, 0x5100000A, 0x00008001, 0x908B4000, 0x3531EEEE, 0x00000005, 0x00000044,
+    0x00000000, 0x00000042, 0x00000000, 0x003FDFF0, 0x00000000, 0x00000008, 0x00000000, 0x69343C00, 0x2007EF06,
+    0x00000006, 0x00000000, 0x00050000, 0x00000000, 0x00000047, 0x00000000, 0x00000080, 0x00000080, 0x00000080,
+    0x00000080, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00006FF8, 0x000071F8, 0x00040000, 0x00000000,
+    0x00002000, 0x00001000, 0x00000000, 0x00000000, 0x00008FF8, 0x00007FF8, 0x00040000, 0x00000000};
 
 static unsigned int TestEnv_60[48] = {
-    0x00000000, 0x00000000, 0x00000000, 0x5100000B,
-    0x00008001, 0xA18B4000, 0x353EEEEE, 0x000000E5,
-    0x00000000, 0x00000000, 0x0000004D, 0x00000000,
-    0x00000000, 0x00000000, 0x00000019, 0x00000000,
-    0x007FDFF0, 0x00000000, 0x00000009, 0x00000000,
-    0x69343C00, 0x2007EF06, 0x00000007, 0x00000000,
-    0x00031001, 0x00000000, 0x00000048, 0x00000000,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    0x00002000, 0x00001000, 0x00000000, 0x00000000,
-    0x00002000, 0x00001000, 0x00000000, 0x00000000,
-    0x00000000, 0x00000000, 0x0000003F, 0x00000000
-};
+    0x00000000, 0x00000000, 0x00000000, 0x5100000B, 0x00008001, 0xA18B4000, 0x353EEEEE, 0x000000E5,
+    0x00000000, 0x00000000, 0x0000004D, 0x00000000, 0x00000000, 0x00000000, 0x00000019, 0x00000000,
+    0x007FDFF0, 0x00000000, 0x00000009, 0x00000000, 0x69343C00, 0x2007EF06, 0x00000007, 0x00000000,
+    0x00031001, 0x00000000, 0x00000048, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00002000, 0x00001000, 0x00000000, 0x00000000,
+    0x00002000, 0x00001000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0000003F, 0x00000000};
 
 static u64 TestEnv_70[20] = {
-    0x0000000000000000ULL, 0x5100000900000000ULL,
-    0x80AB400000008001ULL, 0x0000000053531EEEULL,
-    0x0000000000000044ULL, 0x0000000000000042ULL,
-    0x2007EF8669343C00ULL, 0x0000000000000006ULL,
-    0x0000000000050000ULL, 0x0000000000000047ULL,
-    0x0000008000000080ULL, 0x0000008000000080ULL,
-    0x0000000000001000ULL, 0x0000000000000000ULL,
-    0x00007FF800007FF8ULL, 0x0000000040000000ULL,
-    0x0000100000002000ULL, 0x0000000000000000ULL,
-    0x00008DF800008FF8ULL, 0x0000000040000000ULL
-};
+    0x0000000000000000ULL, 0x5100000900000000ULL, 0x80AB400000008001ULL, 0x0000000053531EEEULL, 0x0000000000000044ULL,
+    0x0000000000000042ULL, 0x2007EF8669343C00ULL, 0x0000000000000006ULL, 0x0000000000050000ULL, 0x0000000000000047ULL,
+    0x0000008000000080ULL, 0x0000008000000080ULL, 0x0000000000001000ULL, 0x0000000000000000ULL, 0x00007FF800007FF8ULL,
+    0x0000000040000000ULL, 0x0000100000002000ULL, 0x0000000000000000ULL, 0x00008DF800008FF8ULL, 0x0000000040000000ULL};
 
 /* Text: {reset}I */
 char shopHeadingIText[8] = "\013I ";
@@ -1284,18 +1299,15 @@ static ESprite spr_22[4];
 
 static EndouTagFontViews tgf_24[2];
 
-static unsigned char * buffer_72;
+static unsigned char *buffer_72;
 
 static char mm_73[352];
 
-static inline void endouShopHeading(int y, const char *format, int shop_number)
-{
+static inline void endouShopHeading(int y, const char *format, int shop_number) {
     xglFontDebugPrintf(0, y, format, shop_number);
 }
 
-static inline void endModelCameraPosition(StudioCamera *camera,
-                                         float x, float y, float z)
-{
+static inline void endModelCameraPosition(StudioCamera *camera, float x, float y, float z) {
     camera->position.vector.x = x;
     camera->position.vector.y = y;
     camera->position.vector.z = z;
@@ -1305,9 +1317,7 @@ static inline void endModelCameraPosition(StudioCamera *camera,
  * Applies a test lighting profile to a studio light: the ambient intensity,
  * then the three parallel lights.
  */
-static __inline__ void EndouApplyModelLighting(StudioLight **light_slot,
-                                              EndouTestLighting profile)
-{
+static __inline__ void EndouApplyModelLighting(StudioLight **light_slot, EndouTestLighting profile) {
     xglStudioGetLight(light_slot);
     xglLightIntensityAmbient(*light_slot, &profile.ambient);
     xglLightIntensityParallel(*light_slot, 0, &profile.parallel_intensity[0]);
@@ -1322,8 +1332,7 @@ static __inline__ void EndouApplyModelLighting(StudioLight **light_slot,
  * Test menu loop: shows the test list and runs the test whose pad button is
  * pressed, until the exit chord is held.
  */
-void EndouTest(void)
-{
+void EndouTest(void) {
     /* Set the clear color used by each frame. */
     ENDOU_CLEAR_ENV->color_r = 0;
     ENDOU_CLEAR_ENV->color_g = 0x40;
@@ -1408,8 +1417,7 @@ void EndouTest(void)
  * Loads the event text overlay and shows its messages in a message window,
  * advancing pages with R1, until the exit chord is held.
  */
-void TextTest(void)
-{
+void TextTest(void) {
     EMessageParam message;
     UmnEventTextRecord *record;
 
@@ -1434,8 +1442,7 @@ void TextTest(void)
     while (xglFontDebugPrintf(0, 0x10, textTestLabel),
            (PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
         eMessageMain(&message);
-        if ((PadData.buttons.input.pressed & PAD_R1) != 0 &&
-            eMessageNextPage(&message, 0) == 0) {
+        if ((PadData.buttons.input.pressed & PAD_R1) != 0 && eMessageNextPage(&message, 0) == 0) {
             record = UmnEventTextNextGet(1);
             if (record == 0) {
                 return;
@@ -1453,8 +1460,7 @@ void TextTest(void)
  * Shop debug test: shows the shop records for the selected shop and runs
  * MenuShopMain on it. Exits on Cross or the exit chord.
  */
-void ShopTest(void)
-{
+void ShopTest(void) {
     unsigned int ab_column_offset;
     typedef struct ShopFile {
         u16 records[ENDOU_SHOP_COUNT][ENDOU_SHOP_RECORD_WORDS];
@@ -1498,7 +1504,7 @@ void ShopTest(void)
         switch (menu_open) {
         case 0: {
             u16 repeated;
-            u16 (*selected_page)[ENDOU_SHOP_RECORD_WORDS];
+            u16(*selected_page)[ENDOU_SHOP_RECORD_WORDS];
             const u16 *entry_values;
             const u16 *neighbor_values;
             const u16 *extra_values;
@@ -1515,63 +1521,52 @@ void ShopTest(void)
             endouShopHeading(0x30, shopNoFormat, menu_selection);
 
             {
-            u16 (*const page)[ENDOU_SHOP_RECORD_WORDS] =
-                &shop_file->records[menu_selection];
+                u16(*const page)[ENDOU_SHOP_RECORD_WORDS] = &shop_file->records[menu_selection];
 
-            endouShopHeading(0x40, shopHeadingIText, menu_selection);
-            endouShopHeading(0x50, shopHeadingCwText, menu_selection);
-            selected_page = page - 1;
-            endouShopHeading(0x60, shopHeadingCaText, menu_selection);
-            endouShopHeading(0x70, shopHeadingCbText, menu_selection);
-            endouShopHeading(0x80, shopHeadingAwText, menu_selection);
-            endouShopHeading(0x90, shopHeadingAaText, menu_selection);
-            endouShopHeading(0xa0, shopHeadingAbText, menu_selection);
-            endouShopHeading(0xb0, shopHeadingAfText, menu_selection);
-            endouShopHeading(0xc0, shopHeadingAeText, menu_selection);
-            endouShopHeading(0xd0, shopHeadingAText, menu_selection);
+                endouShopHeading(0x40, shopHeadingIText, menu_selection);
+                endouShopHeading(0x50, shopHeadingCwText, menu_selection);
+                selected_page = page - 1;
+                endouShopHeading(0x60, shopHeadingCaText, menu_selection);
+                endouShopHeading(0x70, shopHeadingCbText, menu_selection);
+                endouShopHeading(0x80, shopHeadingAwText, menu_selection);
+                endouShopHeading(0x90, shopHeadingAaText, menu_selection);
+                endouShopHeading(0xa0, shopHeadingAbText, menu_selection);
+                endouShopHeading(0xb0, shopHeadingAfText, menu_selection);
+                endouShopHeading(0xc0, shopHeadingAeText, menu_selection);
+                endouShopHeading(0xd0, shopHeadingAText, menu_selection);
 
-            row_index = 0;
-            extra_values = page[-1] + 4;
-            entry_values = selected_page[0];
-            neighbor_values = selected_page[0] + 0x8c;
+                row_index = 0;
+                extra_values = page[-1] + 4;
+                entry_values = selected_page[0];
+                neighbor_values = selected_page[0] + 0x8c;
 
-            do {
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0x40, shopRowNumberFormat,
-                                   *entry_values);
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0x50, shopRowNumberFormat,
-                                   neighbor_values[-0x78]);
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0x60, shopRowNumberFormat,
-                                   entry_values[0x28]);
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0x70, shopRowNumberFormat,
-                                   neighbor_values[-0x50]);
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0x80, shopRowNumberFormat,
-                                   entry_values[0x50]);
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0x90, shopRowNumberFormat,
-                                   neighbor_values[-0x28]);
-                ab_column_offset = 6 * ENDOU_SHOP_SLOT_COUNT;
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0xa0, shopRowNumberFormat,
-                                   entry_values[ab_column_offset]);
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0xb0, shopRowNumberFormat,
-                                   *neighbor_values++);
-                xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10,
-                                   (row_index / 10) * 8 + 0xc0, shopRowNumberFormat,
-                                   (entry_values++)[0xa0]);
-            } while (++row_index < ENDOU_SHOP_SLOT_COUNT);
-            for (row_index = 0; row_index < 4; row_index++) {
-                int x = (row_index % 10) * 0x18 + 0x10;
-                int y = (row_index / 10) * 8;
+                do {
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x40, shopRowNumberFormat,
+                                       *entry_values);
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x50, shopRowNumberFormat,
+                                       neighbor_values[-0x78]);
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x60, shopRowNumberFormat,
+                                       entry_values[0x28]);
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x70, shopRowNumberFormat,
+                                       neighbor_values[-0x50]);
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x80, shopRowNumberFormat,
+                                       entry_values[0x50]);
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0x90, shopRowNumberFormat,
+                                       neighbor_values[-0x28]);
+                    ab_column_offset = 6 * ENDOU_SHOP_SLOT_COUNT;
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xa0, shopRowNumberFormat,
+                                       entry_values[ab_column_offset]);
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xb0, shopRowNumberFormat,
+                                       *neighbor_values++);
+                    xglFontDebugPrintf((row_index % 10) * 0x18 + 0x10, (row_index / 10) * 8 + 0xc0, shopRowNumberFormat,
+                                       (entry_values++)[0xa0]);
+                } while (++row_index < ENDOU_SHOP_SLOT_COUNT);
+                for (row_index = 0; row_index < 4; row_index++) {
+                    int x = (row_index % 10) * 0x18 + 0x10;
+                    int y = (row_index / 10) * 8;
 
-                xglFontDebugPrintf(x, y + 0xd0, shopRowNumberFormat,
-                                   extra_values[0xb0 + row_index]);
-            }
+                    xglFontDebugPrintf(x, y + 0xd0, shopRowNumberFormat, extra_values[0xb0 + row_index]);
+                }
             }
             break;
         }
@@ -1585,8 +1580,7 @@ void ShopTest(void)
     }
 }
 
-void SeisanTest(void)
-{
+void SeisanTest(void) {
     const int exit_chord = ENDOU_EXIT_CHORD;
 
     xglCdLoadOverlay(1);
@@ -1614,489 +1608,488 @@ void ModelTest(void) {
     xglStudioChange(0);
     EndouApplyModelLighting(&light, modelTestLighting);
     {
-    int point_index;
-    StudioCamera *temp_17_4;
-    StudioCamera *temp_2;
-    StudioCamera *temp_2_2;
-    f32 temp_f0_21;
-    f32 temp_f0_22;
-    f32 temp_f0_23;
-    f32 temp_f0_24;
-    f32 temp_f0_25;
-    f32 temp_f0_26;
-    f32 temp_f0_27;
-    f32 temp_f1;
-    f32 temp_f20;
-    f32 temp_f2;
-    s32 temp_2_11;
-    s32 temp_2_14;
-    s32 temp_2_16;
-    s32 temp_2_18;
-    s32 temp_2_20;
-    s32 temp_2_22;
-    s32 temp_2_24;
-    s32 temp_2_26;
-    s32 temp_2_5;
-    s32 temp_2_7;
-    s32 temp_2_9;
-    u16 temp_16;
-    u16 temp_4;
-    u16 var_3_2;
-    u8 *temp_3;
-    u8 *temp_3_10;
-    u8 *temp_3_11;
-    u8 *temp_3_2;
-    u8 *temp_3_3;
-    u8 *temp_3_4;
-    u8 *temp_3_5;
-    u8 *temp_3_6;
-    u8 *temp_3_7;
-    u8 *temp_3_8;
-    u8 *temp_3_9;
-    Actor *temp_23_9;
-    Actor *temp_2_12;
-    Actor *temp_2_3;
-    u8 *resource_buffer;
-    u8 *accessory_resource_buffer;
+        int point_index;
+        StudioCamera *temp_17_4;
+        StudioCamera *temp_2;
+        StudioCamera *temp_2_2;
+        f32 temp_f0_21;
+        f32 temp_f0_22;
+        f32 temp_f0_23;
+        f32 temp_f0_24;
+        f32 temp_f0_25;
+        f32 temp_f0_26;
+        f32 temp_f0_27;
+        f32 temp_f1;
+        f32 temp_f20;
+        f32 temp_f2;
+        s32 temp_2_11;
+        s32 temp_2_14;
+        s32 temp_2_16;
+        s32 temp_2_18;
+        s32 temp_2_20;
+        s32 temp_2_22;
+        s32 temp_2_24;
+        s32 temp_2_26;
+        s32 temp_2_5;
+        s32 temp_2_7;
+        s32 temp_2_9;
+        u16 temp_16;
+        u16 temp_4;
+        u16 var_3_2;
+        u8 *temp_3;
+        u8 *temp_3_10;
+        u8 *temp_3_11;
+        u8 *temp_3_2;
+        u8 *temp_3_3;
+        u8 *temp_3_4;
+        u8 *temp_3_5;
+        u8 *temp_3_6;
+        u8 *temp_3_7;
+        u8 *temp_3_8;
+        u8 *temp_3_9;
+        Actor *temp_23_9;
+        Actor *temp_2_12;
+        Actor *temp_2_3;
+        u8 *resource_buffer;
+        u8 *accessory_resource_buffer;
 
-    /* Set up the two studio cameras. */
-    temp_2 = xglStudioGetCamera2(0);
-    temp_2->rotation.vector.x = 0.0f;
-    temp_2->rotation.vector.y = 0.0f;
-    temp_2->rotation.vector.z = 0.0f;
-    endModelCameraPosition(temp_2, 0.0f, 1.0f, 4.0f);
-    temp_2->active = 1;
-    temp_2->state = 1;
-    temp_2_2 = xglStudioGetCamera2(1);
-    temp_2_2->state = 1;
-    endModelCameraPosition(temp_2_2, -1.0f, 1.0f, 4.0f);
-    temp_2_2->rotation.vector.y = 0.0f;
-    temp_2_2->rotation.vector.z = 0.0f;
-    temp_2_2->active = 0;
-    temp_2_2->rotation.vector.x = 0.0f;
-    GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
-    ACT_init();
-    /* Create the main actor and load its model files. */
-    temp_2_3 = ACT_create(-1, 0x2101);
-    ACT_initMotion(temp_2_3);
-    {
-    char sp70[128] = "\0";
-    char spF0[128] = "\0";
-    EndouTestLighting unused_lighting;
+        /* Set up the two studio cameras. */
+        temp_2 = xglStudioGetCamera2(0);
+        temp_2->rotation.vector.x = 0.0f;
+        temp_2->rotation.vector.y = 0.0f;
+        temp_2->rotation.vector.z = 0.0f;
+        endModelCameraPosition(temp_2, 0.0f, 1.0f, 4.0f);
+        temp_2->active = 1;
+        temp_2->state = 1;
+        temp_2_2 = xglStudioGetCamera2(1);
+        temp_2_2->state = 1;
+        endModelCameraPosition(temp_2_2, -1.0f, 1.0f, 4.0f);
+        temp_2_2->rotation.vector.y = 0.0f;
+        temp_2_2->rotation.vector.z = 0.0f;
+        temp_2_2->active = 0;
+        temp_2_2->rotation.vector.x = 0.0f;
+        GameResourceInit(GAME_RESOURCE_BASE_ADDRESS, GAME_RESOURCE_BUFFER_SIZE);
+        ACT_init();
+        /* Create the main actor and load its model files. */
+        temp_2_3 = ACT_create(-1, 0x2101);
+        ACT_initMotion(temp_2_3);
+        {
+            char sp70[128] = "\0";
+            char spF0[128] = "\0";
+            EndouTestLighting unused_lighting;
 
-    RES_GetMdlFileName(sp70, temp_2_3->inUseId);
-    resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
-    strcpy(spF0, sp70);
-    strcat(spF0, modelTestLexExtension);
-    temp_2_5 = xglCdReadFile(spF0, resource_buffer, 0, 0);
-    temp_3 = (*work_end) + temp_2_5;
-    temp_2_3->modelResource = resource_buffer;
-    (*work_end) = temp_3;
-    resource_buffer = (u8 *)((u32)(temp_3 + 0x7f) & ~0x7fU);
-    strcpy(spF0, sp70);
-    strcat(spF0, modelTestXtxExtension);
-    temp_2_7 = xglCdReadFile(spF0, resource_buffer, 0, 0);
-    temp_3_2 = (*work_end) + temp_2_7;
-    temp_2_3->matrixResource = resource_buffer;
-    (*work_end) = temp_3_2;
-    resource_buffer = (u8 *)((u32)(temp_3_2 + 0x7f) & ~0x7fU);
-    strcpy(spF0, sp70);
-    strcat(spF0, modelTestJntExtension);
-    temp_2_9 = xglCdReadFile(spF0, resource_buffer, 0, 0);
-    }
-    temp_3_3 = ((*work_end) + temp_2_9);
-    temp_2_3->move = resource_buffer;
-    resource_buffer = (u8 *)((u32)(temp_3_3 + 0x7f) & ~0x7fU);
-    (*work_end) = temp_3_3;
-    temp_2_11 = xglCdReadFile(modelTestFpkName, resource_buffer, 0, 0);
-    temp_3_4 = (*work_end) + temp_2_11;
-    temp_2_3->animPackTables[0] = resource_buffer;
-    (*work_end) = temp_3_4;
-    ACT_allocMatrix(temp_2_3, -1);
-    ACT_setModelWrapper(temp_2_3, 0);
-    ACT_setMotion(temp_2_3, 1);
-    /* Create the second actor and load its model files. */
-    temp_2_12 = ACT_create(-1, 1);
-    ACT_initMotion(temp_2_12);
-    {
-    char sp1E0[128] = "\0";
-    char sp260[128] = "\0";
+            RES_GetMdlFileName(sp70, temp_2_3->inUseId);
+            resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
+            strcpy(spF0, sp70);
+            strcat(spF0, modelTestLexExtension);
+            temp_2_5 = xglCdReadFile(spF0, resource_buffer, 0, 0);
+            temp_3 = (*work_end) + temp_2_5;
+            temp_2_3->modelResource = resource_buffer;
+            (*work_end) = temp_3;
+            resource_buffer = (u8 *)((u32)(temp_3 + 0x7f) & ~0x7fU);
+            strcpy(spF0, sp70);
+            strcat(spF0, modelTestXtxExtension);
+            temp_2_7 = xglCdReadFile(spF0, resource_buffer, 0, 0);
+            temp_3_2 = (*work_end) + temp_2_7;
+            temp_2_3->matrixResource = resource_buffer;
+            (*work_end) = temp_3_2;
+            resource_buffer = (u8 *)((u32)(temp_3_2 + 0x7f) & ~0x7fU);
+            strcpy(spF0, sp70);
+            strcat(spF0, modelTestJntExtension);
+            temp_2_9 = xglCdReadFile(spF0, resource_buffer, 0, 0);
+        }
+        temp_3_3 = ((*work_end) + temp_2_9);
+        temp_2_3->move = resource_buffer;
+        resource_buffer = (u8 *)((u32)(temp_3_3 + 0x7f) & ~0x7fU);
+        (*work_end) = temp_3_3;
+        temp_2_11 = xglCdReadFile(modelTestFpkName, resource_buffer, 0, 0);
+        temp_3_4 = (*work_end) + temp_2_11;
+        temp_2_3->animPackTables[0] = resource_buffer;
+        (*work_end) = temp_3_4;
+        ACT_allocMatrix(temp_2_3, -1);
+        ACT_setModelWrapper(temp_2_3, 0);
+        ACT_setMotion(temp_2_3, 1);
+        /* Create the second actor and load its model files. */
+        temp_2_12 = ACT_create(-1, 1);
+        ACT_initMotion(temp_2_12);
+        {
+            char sp1E0[128] = "\0";
+            char sp260[128] = "\0";
 
-    RES_GetMdlFileName(sp1E0, temp_2_12->inUseId);
-    resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
-    strcpy(sp260, sp1E0);
-    strcat(sp260, modelTestLexExtension);
-    temp_2_14 = xglCdReadFile(sp260, resource_buffer, 0, 0);
-    temp_3_5 = (*work_end) + temp_2_14;
-    temp_2_12->modelResource = resource_buffer;
-    (*work_end) = temp_3_5;
-    resource_buffer = (u8 *)((u32)(temp_3_5 + 0x7f) & ~0x7fU);
-    strcpy(sp260, sp1E0);
-    strcat(sp260, modelTestXtxExtension);
-    temp_2_16 = xglCdReadFile(sp260, resource_buffer, 0, 0);
-    temp_3_6 = (*work_end) + temp_2_16;
-    temp_2_12->matrixResource = resource_buffer;
-    (*work_end) = temp_3_6;
-    resource_buffer = (u8 *)((u32)(temp_3_6 + 0x7f) & ~0x7fU);
-    strcpy(sp260, sp1E0);
-    strcat(sp260, modelTestJntExtension);
-    temp_2_18 = xglCdReadFile(sp260, resource_buffer, 0, 0);
-    }
-    temp_3_7 = (*work_end) + temp_2_18;
-    temp_2_12->move = resource_buffer;
-    resource_buffer = (u8 *)((u32)(temp_3_7 + 0x7f) & ~0x7fU);
-    (*work_end) = temp_3_7;
-    temp_2_20 = xglCdReadFile(modelTestMotionName, resource_buffer, 0, 0);
-    temp_3_8 = (*work_end) + temp_2_20;
-    temp_2_12->animPackTables[0] = resource_buffer;
-    (*work_end) = temp_3_8;
-    ACT_allocMatrix(temp_2_12, -1);
-    ACT_setModelWrapper(temp_2_12, 0);
-    ACT_setMotion(temp_2_12, 1);
-    /* Create the accessory actor and load its files. */
-    temp_23_9 = ACT_create(-1, 0x3003);
-    {
-    char sp2E0[128] = "\0";
-    char sp360[128] = "\0";
+            RES_GetMdlFileName(sp1E0, temp_2_12->inUseId);
+            resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
+            strcpy(sp260, sp1E0);
+            strcat(sp260, modelTestLexExtension);
+            temp_2_14 = xglCdReadFile(sp260, resource_buffer, 0, 0);
+            temp_3_5 = (*work_end) + temp_2_14;
+            temp_2_12->modelResource = resource_buffer;
+            (*work_end) = temp_3_5;
+            resource_buffer = (u8 *)((u32)(temp_3_5 + 0x7f) & ~0x7fU);
+            strcpy(sp260, sp1E0);
+            strcat(sp260, modelTestXtxExtension);
+            temp_2_16 = xglCdReadFile(sp260, resource_buffer, 0, 0);
+            temp_3_6 = (*work_end) + temp_2_16;
+            temp_2_12->matrixResource = resource_buffer;
+            (*work_end) = temp_3_6;
+            resource_buffer = (u8 *)((u32)(temp_3_6 + 0x7f) & ~0x7fU);
+            strcpy(sp260, sp1E0);
+            strcat(sp260, modelTestJntExtension);
+            temp_2_18 = xglCdReadFile(sp260, resource_buffer, 0, 0);
+        }
+        temp_3_7 = (*work_end) + temp_2_18;
+        temp_2_12->move = resource_buffer;
+        resource_buffer = (u8 *)((u32)(temp_3_7 + 0x7f) & ~0x7fU);
+        (*work_end) = temp_3_7;
+        temp_2_20 = xglCdReadFile(modelTestMotionName, resource_buffer, 0, 0);
+        temp_3_8 = (*work_end) + temp_2_20;
+        temp_2_12->animPackTables[0] = resource_buffer;
+        (*work_end) = temp_3_8;
+        ACT_allocMatrix(temp_2_12, -1);
+        ACT_setModelWrapper(temp_2_12, 0);
+        ACT_setMotion(temp_2_12, 1);
+        /* Create the accessory actor and load its files. */
+        temp_23_9 = ACT_create(-1, 0x3003);
+        {
+            char sp2E0[128] = "\0";
+            char sp360[128] = "\0";
 
-    RES_GetMdlFileName(sp2E0, temp_23_9->inUseId);
-    accessory_resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
-    strcpy(sp360, sp2E0);
-    strcat(sp360, modelTestLexExtension);
-    temp_2_22 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
-    temp_3_9 = (*work_end) + temp_2_22;
-    temp_23_9->modelResource = accessory_resource_buffer;
-    (*work_end) = temp_3_9;
-    accessory_resource_buffer = (u8 *)((u32)(temp_3_9 + 0x7f) & ~0x7fU);
-    strcpy(sp360, sp2E0);
-    strcat(sp360, modelTestXtxExtension);
-    temp_2_24 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
-    temp_3_10 = (*work_end) + temp_2_24;
-    temp_23_9->matrixResource = accessory_resource_buffer;
-    (*work_end) = temp_3_10;
-    accessory_resource_buffer = (u8 *)((u32)(temp_3_10 + 0x7f) & ~0x7fU);
-    strcpy(sp360, sp2E0);
-    strcat(sp360, modelTestJntExtension);
-    if (xglCdGetFileSize(sp360) < 0) {
-        temp_23_9->move = NULL;
-    } else {
-        temp_2_26 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
-        temp_3_11 = (*work_end) + temp_2_26;
-        temp_23_9->move = accessory_resource_buffer;
-        (*work_end) = temp_3_11;
-    }
-    }
-    ACT_allocMatrix(temp_23_9, -1);
-    ACT_setModelWrapper(temp_23_9, 0);
-    ACT_setArms(temp_23_9, temp_2_3, 0x108U, 0);
-    {
-        /*
-         * Each frame: the pad moves the model and camera, then the model, grid
-         * lines and message are drawn.
-         */
-        while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD) != ENDOU_EXIT_CHORD) {
-            var_3_2 = ENDOU_MODEL_PAD->pressed;
-            if (var_3_2 & PAD_R1) {
-                ACT_setMotion(temp_2_3, ++motion);
-                var_3_2 = ENDOU_MODEL_PAD->pressed;
-            }
-            if (var_3_2 & PAD_R2) {
-                ACT_setMotion(temp_2_3, --motion);
-            }
-            temp_4 = ENDOU_MODEL_PAD->held;
-            if (temp_4 & PAD_SELECT) {
-                AlignedVector4 reset_position = {0.0f, 0.0f, 0.0f, 1.0f};
-                AlignedVector4 reset_rotation = {0.0f, 0.0f, 0.0f, 1.0f};
-                AlignedVector4 reset_scale = {1.0f, 1.0f, 1.0f, 1.0f};
-                temp_4 = ENDOU_MODEL_PAD->held;
-                temp_2_3->position = reset_position;
-                temp_2_3->rotation = reset_rotation;
-                temp_2_3->scale = reset_scale;
-            }
-            {
-            Matrix4 camera_matrix;
-            float world_points[ENDOU_GRID_ROWS][ENDOU_GRID_COLUMNS][4];
-            EndouModelLineVertex screen_points[ENDOU_GRID_ROWS][ENDOU_GRID_COLUMNS];
-            Matrix4 projection_matrix;
-            unsigned char column_alphas[ENDOU_GRID_ROWS];
-            unsigned char row_alphas[ENDOU_GRID_COLUMNS];
-            DoublewordAlignedVector4 quad_words[4];
-            /*
-             * Triangle scales the model; without it the same inputs move its
-             * position.
-             */
-            if (temp_4 & PAD_TRIANGLE) {
-                if (temp_4 & PAD_RIGHT) {
-                    temp_2_3->scale.x += 0.1f;
-                }
-                if (temp_4 & PAD_LEFT) {
-                    temp_2_3->scale.x -= 0.1f;
-                }
-                if (temp_4 & PAD_UP) {
-                    temp_2_3->scale.y += 0.1f;
-                }
-                if (temp_4 & PAD_DOWN) {
-                    temp_2_3->scale.y -= 0.1f;
-                }
-                if (temp_4 & PAD_L1) {
-                    temp_2_3->scale.z += 0.1f;
-                }
-                if ((unsigned short)(temp_4 & PAD_L2)) {
-                    temp_2_3->scale.z -= 0.1f;
-                }
+            RES_GetMdlFileName(sp2E0, temp_23_9->inUseId);
+            accessory_resource_buffer = (u8 *)((u32)((*work_end) + 0x7f) & ~0x7fU);
+            strcpy(sp360, sp2E0);
+            strcat(sp360, modelTestLexExtension);
+            temp_2_22 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
+            temp_3_9 = (*work_end) + temp_2_22;
+            temp_23_9->modelResource = accessory_resource_buffer;
+            (*work_end) = temp_3_9;
+            accessory_resource_buffer = (u8 *)((u32)(temp_3_9 + 0x7f) & ~0x7fU);
+            strcpy(sp360, sp2E0);
+            strcat(sp360, modelTestXtxExtension);
+            temp_2_24 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
+            temp_3_10 = (*work_end) + temp_2_24;
+            temp_23_9->matrixResource = accessory_resource_buffer;
+            (*work_end) = temp_3_10;
+            accessory_resource_buffer = (u8 *)((u32)(temp_3_10 + 0x7f) & ~0x7fU);
+            strcpy(sp360, sp2E0);
+            strcat(sp360, modelTestJntExtension);
+            if (xglCdGetFileSize(sp360) < 0) {
+                temp_23_9->move = NULL;
             } else {
-                if (temp_4 & PAD_RIGHT) {
-                    temp_2_3->position.x += 0.1f;
-                }
-                if (temp_4 & PAD_LEFT) {
-                    temp_2_3->position.x -= 0.1f;
-                }
-                if (temp_4 & PAD_UP) {
-                    temp_2_3->position.y += 0.1f;
-                }
-                if (temp_4 & PAD_DOWN) {
-                    temp_2_3->position.y -= 0.1f;
-                }
-                if (temp_4 & PAD_L1) {
-                    temp_2_3->position.z += 0.1f;
-                }
-                if ((unsigned short)(temp_4 & PAD_L2)) {
-                    temp_2_3->position.z -= 0.1f;
-                }
-            }
-            if (ENDOU_MODEL_PAD->stick_axis[0] < -ENDOU_STICK_DEADZONE) {
-                temp_2_3->rotation.y += 0.04f;
-            }
-            if (ENDOU_MODEL_PAD->stick_axis[0] >= ENDOU_STICK_DEADZONE + 1) {
-                temp_2_3->rotation.y -= 0.04f;
-            }
-            if (ENDOU_MODEL_PAD->stick_axis[1] < -ENDOU_STICK_DEADZONE) {
-                temp_2_3->rotation.x += 0.04f;
-            }
-            if (ENDOU_MODEL_PAD->stick_axis[1] >= ENDOU_STICK_DEADZONE + 1) {
-                temp_2_3->rotation.x -= 0.04f;
-            }
-            temp_17_4 = xglStudioGetCamera2(0);
-            if (ENDOU_MODEL_PAD->stick_axis[2] < -ENDOU_STICK_DEADZONE) {
-                ang_0[1] += 0.04f;
-            }
-            if (ENDOU_MODEL_PAD->stick_axis[2] >= ENDOU_STICK_DEADZONE + 1) {
-                ang_0[1] -= 0.04f;
-            }
-            if (ENDOU_MODEL_PAD->stick_axis[3] < -ENDOU_STICK_DEADZONE) {
-                ang_0[0] += 0.04f;
-            }
-            if (ENDOU_MODEL_PAD->stick_axis[3] >= ENDOU_STICK_DEADZONE + 1) {
-                ang_0[0] -= 0.04f;
-            }
-            xglMatrixStackUnit();
-            xglMatrixStackRotZ(ang_0[2]);
-            xglMatrixStackRotY(ang_0[1]);
-            xglMatrixStackRotX(ang_0[0]);
-            xglMatrixStackTrans(pos_1);
-            xglMatrixStackSave(camera_matrix);
-            temp_f0_21 = ang_0[0];
-            temp_16 = ENDOU_MODEL_PAD->held;
-            temp_17_4->rotation.vector.x = temp_f0_21;
-            temp_f0_22 = ang_0[1];
-            temp_17_4->rotation.vector.y = temp_f0_22;
-            temp_f1 = ang_0[2];
-            temp_17_4->rotation.vector.z = temp_f1;
-            temp_f2 = camera_matrix[3][0];
-            temp_17_4->position.vector.x = temp_f2;
-            temp_f0_23 = camera_matrix[3][1] + 1.0f;
-            temp_17_4->position.vector.y = temp_f0_23;
-            temp_f20 = camera_matrix[3][2];
-            temp_17_4->position.vector.z = temp_f20;
-            if (temp_16 & PAD_R1) {
-                temp_f0_24 = pipo_2 + 0.2;
-                pipo_2 = temp_f0_24;
-            }
-            if (temp_16 & PAD_R2) {
-                temp_f0_26 = pipo_2 - 0.2;
-                pipo_2 = temp_f0_26;
-            }
-            temp_f0_25 = pipo_2;
-            temp_f0_27 = temp_f20 + temp_f0_25;
-            temp_17_4->position.vector.z = temp_f0_27;
-            temp_2_12->position = temp_2_3->position;
-            temp_2_12->position.x += 1.0f;
-            temp_2_12->rotation = temp_2_3->rotation;
-            temp_2_12->scale = temp_2_3->scale;
-            ACT_updateMotion(temp_2_3);
-            ACT_updateMotion(temp_2_12);
-            xglStudioGetActiveCamera()->active = 0;
-            xglStudioGetCamera2(0)->active = 1;
-            ACT_modelDraw(temp_2_3);
-            xglStudioGetActiveCamera()->active = 0;
-            xglStudioGetCamera2(0)->active = 1;
-            ACT_modelDraw(temp_2_12);
-            nmlModelFlush();
-            {
-                int row;
-
-                for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
-                    float x = point_index * 0.5f + -1.25f;
-
-                    for (row = 0; row < ENDOU_GRID_ROWS; row++) {
-                        world_points[row][point_index][0] = x;
-                        world_points[row][point_index][1] = 0.0f;
-                        world_points[row][point_index][3] = 1.0f;
-                        world_points[row][point_index][2] = row * 0.5f + -1.0f;
-                    }
-                }
-                {
-                    for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
-                        world_points[0][point_index][2] -= 0.5f;
-                        world_points[4][point_index][2] += 0.5f;
-                    }
-                    for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
-                        world_points[point_index][0][0] -= 0.5f;
-                        world_points[point_index][5][0] += 0.5f;
-                    }
-                }
-            }
-            /*
-             * Copy the alpha tables, then project the grid points to screen
-             * space.
-             */
-            __builtin_memcpy(column_alphas, modelTestColumnAlphaTable,
-                             sizeof(column_alphas));
-            __builtin_memcpy(row_alphas, modelTestRowAlphaTable, sizeof(row_alphas));
-            xglMatrixStackUnit();
-            xglMatrixStackSave(projection_matrix);
-            xglRotTransPersN(screen_points, &projection_matrix, world_points, ENDOU_GRID_POINT_COUNT, 0);
-            {
-                for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
-                    unsigned char *color;
-                    line00_3[point_index].vertex = screen_points[point_index][1];
-                    color = line00_3[point_index].color;
-                    color[0] = -0x80;
-                    color[2] = -0x10;
-                    color[1] = -0x10;
-                    color[3] = column_alphas[point_index];
-                    line00_3[point_index].vertex.terminator = 1;
-                }
-                line00_3[5].vertex.terminator = 0;
-
-                {
-                for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
-                    unsigned char *color;
-                    line01_4[point_index].vertex = screen_points[point_index][2];
-                    color = line01_4[point_index].color;
-                    color[0] = -0x80;
-                    color[2] = -0x10;
-                    color[1] = -0x10;
-                    color[3] = column_alphas[point_index];
-                    line01_4[point_index].vertex.terminator = 1;
-                }
-                (line01_4 + point_index)->vertex.terminator = 0;
-                }
-
-                {
-                for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
-                    unsigned char *color;
-                    line02_5[point_index].vertex = screen_points[point_index][3];
-                    color = line02_5[point_index].color;
-                    color[0] = -0x80;
-                    color[2] = -0x10;
-                    color[1] = -0x10;
-                    color[3] = column_alphas[point_index];
-                    line02_5[point_index].vertex.terminator = 1;
-                }
-                (line02_5 + point_index)->vertex.terminator = 0;
-                }
-
-                {
-                for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
-                    unsigned char *color;
-                    line03_6[point_index].vertex = screen_points[point_index][4];
-                    color = line03_6[point_index].color;
-                    color[0] = -0x80;
-                    color[2] = -0x10;
-                    color[1] = -0x10;
-                    color[3] = column_alphas[point_index];
-                    line03_6[point_index].vertex.terminator = 1;
-                }
-                (line03_6 + point_index)->vertex.terminator = 0;
-                }
-
-                {
-                for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
-                    unsigned char *color;
-                    line10_7[point_index].vertex = screen_points[1][point_index];
-                    color = line10_7[point_index].color;
-                    color[0] = -0x80;
-                    color[2] = -0x10;
-                    color[1] = -0x10;
-                    color[3] = row_alphas[point_index];
-                    line10_7[point_index].vertex.terminator = 1;
-                }
-                (line10_7 + point_index)->vertex.terminator = 0;
-                }
-
-                {
-                for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
-                    unsigned char *color;
-                    line11_8[point_index].vertex = screen_points[2][point_index];
-                    color = line11_8[point_index].color;
-                    color[0] = -0x80;
-                    color[2] = -0x10;
-                    color[1] = -0x10;
-                    color[3] = row_alphas[point_index];
-                    line11_8[point_index].vertex.terminator = 1;
-                }
-                (line11_8 + point_index)->vertex.terminator = 0;
-                }
-
-                {
-                for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
-                    unsigned char *color;
-                    line12_9[point_index].vertex = screen_points[3][point_index];
-                    color = line12_9[point_index].color;
-                    color[0] = -0x80;
-                    color[2] = -0x10;
-                    color[1] = -0x10;
-                    color[3] = row_alphas[point_index];
-                    line12_9[point_index].vertex.terminator = 1;
-                }
-                (line12_9 + point_index)->vertex.terminator = 0;
-                }
-            }
-            /* Submit the seven grid line sets to the print layer. */
-            endPrintExtFunc(0xFFFFF0, END_PRINT_CMD_LINE_RAW, line00_3);
-            endPrintExtFunc(0xFFFFF1, END_PRINT_CMD_LINE_RAW, line01_4);
-            endPrintExtFunc(0xFFFFF2, END_PRINT_CMD_LINE_RAW, line02_5);
-            endPrintExtFunc(0xFFFFF3, END_PRINT_CMD_LINE_RAW, line03_6);
-            endPrintExtFunc(0xFFFFF4, END_PRINT_CMD_LINE_RAW, line10_7);
-            endPrintExtFunc(0xFFFFF5, END_PRINT_CMD_LINE_RAW, line11_8);
-            endPrintExtFunc(0xFFFFF6, END_PRINT_CMD_LINE_RAW, line12_9);
-            __builtin_memcpy(quad_words, modelTestQuadWordTable, sizeof(quad_words));
-            endPrintExtFunc(0, 0x6A, NULL);
-            endPrintExtFunc(0, 0x6C, NULL);
-            /* Show the next message when the timer runs out. */
-            if (*message_time == 0) {
-                eMessageSet(&msg_11.message, msg00_14[no_13]);
-                msg_11.message.mode = EMESSAGE_MODE_LINE_START;
-                *message_time = ENDOU_MODEL_MESSAGE_FRAMES;
-                no_13 = (no_13 + 1) & 3;
-            }
-            (*message_time)--;
-            msg_11.message.x = 0;
-            msg_11.message.draw_parameter = 0xFFFFF0;
-            msg_11.message.y = 0;
-            eMessageMain(&msg_11.message);
-            endPrintExtFunc(0, 0x6B, NULL);
-            bsp_12.uv[0] = 0.0f;
-            bsp_12.uv[2] = 0.234375f;
-            bsp_12.uv[3] = 0.046875f;
-            bsp_12.uv[1] = 0.0f;
-            xglRotTransPersN(bsp_12.vertices, NULL, quad_words, 4, 0);
-            endPrintExtFunc(0, 0x6D, &bsp_12);
-            xglSleep();
+                temp_2_26 = xglCdReadFile(sp360, accessory_resource_buffer, 0, 0);
+                temp_3_11 = (*work_end) + temp_2_26;
+                temp_23_9->move = accessory_resource_buffer;
+                (*work_end) = temp_3_11;
             }
         }
-    }
+        ACT_allocMatrix(temp_23_9, -1);
+        ACT_setModelWrapper(temp_23_9, 0);
+        ACT_setArms(temp_23_9, temp_2_3, 0x108U, 0);
+        {
+            /*
+             * Each frame: the pad moves the model and camera, then the model, grid
+             * lines and message are drawn.
+             */
+            while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD) != ENDOU_EXIT_CHORD) {
+                var_3_2 = ENDOU_MODEL_PAD->pressed;
+                if (var_3_2 & PAD_R1) {
+                    ACT_setMotion(temp_2_3, ++motion);
+                    var_3_2 = ENDOU_MODEL_PAD->pressed;
+                }
+                if (var_3_2 & PAD_R2) {
+                    ACT_setMotion(temp_2_3, --motion);
+                }
+                temp_4 = ENDOU_MODEL_PAD->held;
+                if (temp_4 & PAD_SELECT) {
+                    AlignedVector4 reset_position = {0.0f, 0.0f, 0.0f, 1.0f};
+                    AlignedVector4 reset_rotation = {0.0f, 0.0f, 0.0f, 1.0f};
+                    AlignedVector4 reset_scale = {1.0f, 1.0f, 1.0f, 1.0f};
+                    temp_4 = ENDOU_MODEL_PAD->held;
+                    temp_2_3->position = reset_position;
+                    temp_2_3->rotation = reset_rotation;
+                    temp_2_3->scale = reset_scale;
+                }
+                {
+                    Matrix4 camera_matrix;
+                    float world_points[ENDOU_GRID_ROWS][ENDOU_GRID_COLUMNS][4];
+                    EndouModelLineVertex screen_points[ENDOU_GRID_ROWS][ENDOU_GRID_COLUMNS];
+                    Matrix4 projection_matrix;
+                    unsigned char column_alphas[ENDOU_GRID_ROWS];
+                    unsigned char row_alphas[ENDOU_GRID_COLUMNS];
+                    DoublewordAlignedVector4 quad_words[4];
+                    /*
+                     * Triangle scales the model; without it the same inputs move its
+                     * position.
+                     */
+                    if (temp_4 & PAD_TRIANGLE) {
+                        if (temp_4 & PAD_RIGHT) {
+                            temp_2_3->scale.x += 0.1f;
+                        }
+                        if (temp_4 & PAD_LEFT) {
+                            temp_2_3->scale.x -= 0.1f;
+                        }
+                        if (temp_4 & PAD_UP) {
+                            temp_2_3->scale.y += 0.1f;
+                        }
+                        if (temp_4 & PAD_DOWN) {
+                            temp_2_3->scale.y -= 0.1f;
+                        }
+                        if (temp_4 & PAD_L1) {
+                            temp_2_3->scale.z += 0.1f;
+                        }
+                        if ((unsigned short)(temp_4 & PAD_L2)) {
+                            temp_2_3->scale.z -= 0.1f;
+                        }
+                    } else {
+                        if (temp_4 & PAD_RIGHT) {
+                            temp_2_3->position.x += 0.1f;
+                        }
+                        if (temp_4 & PAD_LEFT) {
+                            temp_2_3->position.x -= 0.1f;
+                        }
+                        if (temp_4 & PAD_UP) {
+                            temp_2_3->position.y += 0.1f;
+                        }
+                        if (temp_4 & PAD_DOWN) {
+                            temp_2_3->position.y -= 0.1f;
+                        }
+                        if (temp_4 & PAD_L1) {
+                            temp_2_3->position.z += 0.1f;
+                        }
+                        if ((unsigned short)(temp_4 & PAD_L2)) {
+                            temp_2_3->position.z -= 0.1f;
+                        }
+                    }
+                    if (ENDOU_MODEL_PAD->stick_axis[0] < -ENDOU_STICK_DEADZONE) {
+                        temp_2_3->rotation.y += 0.04f;
+                    }
+                    if (ENDOU_MODEL_PAD->stick_axis[0] >= ENDOU_STICK_DEADZONE + 1) {
+                        temp_2_3->rotation.y -= 0.04f;
+                    }
+                    if (ENDOU_MODEL_PAD->stick_axis[1] < -ENDOU_STICK_DEADZONE) {
+                        temp_2_3->rotation.x += 0.04f;
+                    }
+                    if (ENDOU_MODEL_PAD->stick_axis[1] >= ENDOU_STICK_DEADZONE + 1) {
+                        temp_2_3->rotation.x -= 0.04f;
+                    }
+                    temp_17_4 = xglStudioGetCamera2(0);
+                    if (ENDOU_MODEL_PAD->stick_axis[2] < -ENDOU_STICK_DEADZONE) {
+                        ang_0[1] += 0.04f;
+                    }
+                    if (ENDOU_MODEL_PAD->stick_axis[2] >= ENDOU_STICK_DEADZONE + 1) {
+                        ang_0[1] -= 0.04f;
+                    }
+                    if (ENDOU_MODEL_PAD->stick_axis[3] < -ENDOU_STICK_DEADZONE) {
+                        ang_0[0] += 0.04f;
+                    }
+                    if (ENDOU_MODEL_PAD->stick_axis[3] >= ENDOU_STICK_DEADZONE + 1) {
+                        ang_0[0] -= 0.04f;
+                    }
+                    xglMatrixStackUnit();
+                    xglMatrixStackRotZ(ang_0[2]);
+                    xglMatrixStackRotY(ang_0[1]);
+                    xglMatrixStackRotX(ang_0[0]);
+                    xglMatrixStackTrans(pos_1);
+                    xglMatrixStackSave(camera_matrix);
+                    temp_f0_21 = ang_0[0];
+                    temp_16 = ENDOU_MODEL_PAD->held;
+                    temp_17_4->rotation.vector.x = temp_f0_21;
+                    temp_f0_22 = ang_0[1];
+                    temp_17_4->rotation.vector.y = temp_f0_22;
+                    temp_f1 = ang_0[2];
+                    temp_17_4->rotation.vector.z = temp_f1;
+                    temp_f2 = camera_matrix[3][0];
+                    temp_17_4->position.vector.x = temp_f2;
+                    temp_f0_23 = camera_matrix[3][1] + 1.0f;
+                    temp_17_4->position.vector.y = temp_f0_23;
+                    temp_f20 = camera_matrix[3][2];
+                    temp_17_4->position.vector.z = temp_f20;
+                    if (temp_16 & PAD_R1) {
+                        temp_f0_24 = pipo_2 + 0.2;
+                        pipo_2 = temp_f0_24;
+                    }
+                    if (temp_16 & PAD_R2) {
+                        temp_f0_26 = pipo_2 - 0.2;
+                        pipo_2 = temp_f0_26;
+                    }
+                    temp_f0_25 = pipo_2;
+                    temp_f0_27 = temp_f20 + temp_f0_25;
+                    temp_17_4->position.vector.z = temp_f0_27;
+                    temp_2_12->position = temp_2_3->position;
+                    temp_2_12->position.x += 1.0f;
+                    temp_2_12->rotation = temp_2_3->rotation;
+                    temp_2_12->scale = temp_2_3->scale;
+                    ACT_updateMotion(temp_2_3);
+                    ACT_updateMotion(temp_2_12);
+                    xglStudioGetActiveCamera()->active = 0;
+                    xglStudioGetCamera2(0)->active = 1;
+                    ACT_modelDraw(temp_2_3);
+                    xglStudioGetActiveCamera()->active = 0;
+                    xglStudioGetCamera2(0)->active = 1;
+                    ACT_modelDraw(temp_2_12);
+                    nmlModelFlush();
+                    {
+                        int row;
+
+                        for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
+                            float x = point_index * 0.5f + -1.25f;
+
+                            for (row = 0; row < ENDOU_GRID_ROWS; row++) {
+                                world_points[row][point_index][0] = x;
+                                world_points[row][point_index][1] = 0.0f;
+                                world_points[row][point_index][3] = 1.0f;
+                                world_points[row][point_index][2] = row * 0.5f + -1.0f;
+                            }
+                        }
+                        {
+                            for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
+                                world_points[0][point_index][2] -= 0.5f;
+                                world_points[4][point_index][2] += 0.5f;
+                            }
+                            for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
+                                world_points[point_index][0][0] -= 0.5f;
+                                world_points[point_index][5][0] += 0.5f;
+                            }
+                        }
+                    }
+                    /*
+                     * Copy the alpha tables, then project the grid points to screen
+                     * space.
+                     */
+                    __builtin_memcpy(column_alphas, modelTestColumnAlphaTable, sizeof(column_alphas));
+                    __builtin_memcpy(row_alphas, modelTestRowAlphaTable, sizeof(row_alphas));
+                    xglMatrixStackUnit();
+                    xglMatrixStackSave(projection_matrix);
+                    xglRotTransPersN(screen_points, &projection_matrix, world_points, ENDOU_GRID_POINT_COUNT, 0);
+                    {
+                        for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
+                            unsigned char *color;
+                            line00_3[point_index].vertex = screen_points[point_index][1];
+                            color = line00_3[point_index].color;
+                            color[0] = -0x80;
+                            color[2] = -0x10;
+                            color[1] = -0x10;
+                            color[3] = column_alphas[point_index];
+                            line00_3[point_index].vertex.terminator = 1;
+                        }
+                        line00_3[5].vertex.terminator = 0;
+
+                        {
+                            for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
+                                unsigned char *color;
+                                line01_4[point_index].vertex = screen_points[point_index][2];
+                                color = line01_4[point_index].color;
+                                color[0] = -0x80;
+                                color[2] = -0x10;
+                                color[1] = -0x10;
+                                color[3] = column_alphas[point_index];
+                                line01_4[point_index].vertex.terminator = 1;
+                            }
+                            (line01_4 + point_index)->vertex.terminator = 0;
+                        }
+
+                        {
+                            for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
+                                unsigned char *color;
+                                line02_5[point_index].vertex = screen_points[point_index][3];
+                                color = line02_5[point_index].color;
+                                color[0] = -0x80;
+                                color[2] = -0x10;
+                                color[1] = -0x10;
+                                color[3] = column_alphas[point_index];
+                                line02_5[point_index].vertex.terminator = 1;
+                            }
+                            (line02_5 + point_index)->vertex.terminator = 0;
+                        }
+
+                        {
+                            for (point_index = 0; point_index < ENDOU_GRID_ROWS; point_index++) {
+                                unsigned char *color;
+                                line03_6[point_index].vertex = screen_points[point_index][4];
+                                color = line03_6[point_index].color;
+                                color[0] = -0x80;
+                                color[2] = -0x10;
+                                color[1] = -0x10;
+                                color[3] = column_alphas[point_index];
+                                line03_6[point_index].vertex.terminator = 1;
+                            }
+                            (line03_6 + point_index)->vertex.terminator = 0;
+                        }
+
+                        {
+                            for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
+                                unsigned char *color;
+                                line10_7[point_index].vertex = screen_points[1][point_index];
+                                color = line10_7[point_index].color;
+                                color[0] = -0x80;
+                                color[2] = -0x10;
+                                color[1] = -0x10;
+                                color[3] = row_alphas[point_index];
+                                line10_7[point_index].vertex.terminator = 1;
+                            }
+                            (line10_7 + point_index)->vertex.terminator = 0;
+                        }
+
+                        {
+                            for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
+                                unsigned char *color;
+                                line11_8[point_index].vertex = screen_points[2][point_index];
+                                color = line11_8[point_index].color;
+                                color[0] = -0x80;
+                                color[2] = -0x10;
+                                color[1] = -0x10;
+                                color[3] = row_alphas[point_index];
+                                line11_8[point_index].vertex.terminator = 1;
+                            }
+                            (line11_8 + point_index)->vertex.terminator = 0;
+                        }
+
+                        {
+                            for (point_index = 0; point_index < ENDOU_GRID_COLUMNS; point_index++) {
+                                unsigned char *color;
+                                line12_9[point_index].vertex = screen_points[3][point_index];
+                                color = line12_9[point_index].color;
+                                color[0] = -0x80;
+                                color[2] = -0x10;
+                                color[1] = -0x10;
+                                color[3] = row_alphas[point_index];
+                                line12_9[point_index].vertex.terminator = 1;
+                            }
+                            (line12_9 + point_index)->vertex.terminator = 0;
+                        }
+                    }
+                    /* Submit the seven grid line sets to the print layer. */
+                    endPrintExtFunc(0xFFFFF0, END_PRINT_CMD_LINE_RAW, line00_3);
+                    endPrintExtFunc(0xFFFFF1, END_PRINT_CMD_LINE_RAW, line01_4);
+                    endPrintExtFunc(0xFFFFF2, END_PRINT_CMD_LINE_RAW, line02_5);
+                    endPrintExtFunc(0xFFFFF3, END_PRINT_CMD_LINE_RAW, line03_6);
+                    endPrintExtFunc(0xFFFFF4, END_PRINT_CMD_LINE_RAW, line10_7);
+                    endPrintExtFunc(0xFFFFF5, END_PRINT_CMD_LINE_RAW, line11_8);
+                    endPrintExtFunc(0xFFFFF6, END_PRINT_CMD_LINE_RAW, line12_9);
+                    __builtin_memcpy(quad_words, modelTestQuadWordTable, sizeof(quad_words));
+                    endPrintExtFunc(0, 0x6A, NULL);
+                    endPrintExtFunc(0, 0x6C, NULL);
+                    /* Show the next message when the timer runs out. */
+                    if (*message_time == 0) {
+                        eMessageSet(&msg_11.message, msg00_14[no_13]);
+                        msg_11.message.mode = EMESSAGE_MODE_LINE_START;
+                        *message_time = ENDOU_MODEL_MESSAGE_FRAMES;
+                        no_13 = (no_13 + 1) & 3;
+                    }
+                    (*message_time)--;
+                    msg_11.message.x = 0;
+                    msg_11.message.draw_parameter = 0xFFFFF0;
+                    msg_11.message.y = 0;
+                    eMessageMain(&msg_11.message);
+                    endPrintExtFunc(0, 0x6B, NULL);
+                    bsp_12.uv[0] = 0.0f;
+                    bsp_12.uv[2] = 0.234375f;
+                    bsp_12.uv[3] = 0.046875f;
+                    bsp_12.uv[1] = 0.0f;
+                    xglRotTransPersN(bsp_12.vertices, NULL, quad_words, 4, 0);
+                    endPrintExtFunc(0, 0x6D, &bsp_12);
+                    xglSleep();
+                }
+            }
+        }
     }
 }
 
@@ -2104,8 +2097,7 @@ void ModelTest(void) {
  * Battle window debug test: opens and closes the battle window variants from
  * the pad, until the exit chord is held.
  */
-void BattleWindowTest(void)
-{
+void BattleWindowTest(void) {
     EndouBattleWindowParams window;
     EndouBattleMessageParams message;
     EndouBattleAnalysisParams analysis;
@@ -2124,62 +2116,61 @@ void BattleWindowTest(void)
     eBattleWinInit();
 
     if ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
-    do {
-        xglFontDebugPrintf(0, 0, battleWindowTestLabel);
-        if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
-            message.x = 16;
-            message.y = 32;
-            message.title = battleWindowTitleText;
-            message.style = 0x00fffffd;
-            message.text = text_17;
-            eBattleWinOpen4(&message);
-        }
-        if ((PadData.buttons.input.pressed & PAD_SQUARE) != 0 &&
-            eBattleWinPageCheck4() != 0)
-            eBattleWinClose4();
-        eBattleWinMain4();
-        if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
-            analysis.x = 64;
-            analysis.experience = 0x2107a;
-            analysis.y = 256;
-            analysis.conditions = 0x208;
-            analysis.hp = 100;
-            analysis.max_hp = 200;
-            analysis.technique_points = 495;
-            analysis.ether_points = 689;
-            analysis.skill_points = 800;
-            analysis.money = 0xdac0;
-            analysis.common_drop = 5;
-            analysis.rare_drop = 10;
-            analysis.style = 0x00fffff0;
-            analysis.name = condorPasaName;
-            eBattleWinOpen3(&analysis);
-        }
-        if ((PadData.buttons.input.pressed & PAD_SQUARE) != 0)
-            eBattleWinClose3();
-        eBattleWinMain3();
-        if ((PadData.buttons.input.pressed & PAD_L1) != 0) {
-            reward.width = 0x800000b4;
-            reward.x = 16;
-            reward.y = 32;
-            reward.text = msg_19[count_18];
-            reward.style = 0x00fffff0;
-            reward.title = tag_20;
-            eBattleWinOpen2(&reward);
-            count_18 ^= 1;
-        }
-        if ((PadData.buttons.input.pressed & PAD_L2) != 0)
-            eBattleWinClose2();
-        eBattleWinMain2();
-        if ((PadData.buttons.input.pressed & PAD_R1) != 0)
-            eBattleWinOpen(&window);
-        if ((PadData.buttons.input.pressed & PAD_R2) != 0)
-            eBattleWinClose(&window);
-        window.repeat = PadData.buttons.input.repeat;
-        xglFontDebugPrintf(0, 32, padRepeatFormat, PadData.buttons.input.repeat);
-        eBattleWinMain(&window);
-        xglSleep();
-    } while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
+        do {
+            xglFontDebugPrintf(0, 0, battleWindowTestLabel);
+            if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
+                message.x = 16;
+                message.y = 32;
+                message.title = battleWindowTitleText;
+                message.style = 0x00fffffd;
+                message.text = text_17;
+                eBattleWinOpen4(&message);
+            }
+            if ((PadData.buttons.input.pressed & PAD_SQUARE) != 0 && eBattleWinPageCheck4() != 0)
+                eBattleWinClose4();
+            eBattleWinMain4();
+            if ((PadData.buttons.input.pressed & PAD_TRIANGLE) != 0) {
+                analysis.x = 64;
+                analysis.experience = 0x2107a;
+                analysis.y = 256;
+                analysis.conditions = 0x208;
+                analysis.hp = 100;
+                analysis.max_hp = 200;
+                analysis.technique_points = 495;
+                analysis.ether_points = 689;
+                analysis.skill_points = 800;
+                analysis.money = 0xdac0;
+                analysis.common_drop = 5;
+                analysis.rare_drop = 10;
+                analysis.style = 0x00fffff0;
+                analysis.name = condorPasaName;
+                eBattleWinOpen3(&analysis);
+            }
+            if ((PadData.buttons.input.pressed & PAD_SQUARE) != 0)
+                eBattleWinClose3();
+            eBattleWinMain3();
+            if ((PadData.buttons.input.pressed & PAD_L1) != 0) {
+                reward.width = 0x800000b4;
+                reward.x = 16;
+                reward.y = 32;
+                reward.text = msg_19[count_18];
+                reward.style = 0x00fffff0;
+                reward.title = tag_20;
+                eBattleWinOpen2(&reward);
+                count_18 ^= 1;
+            }
+            if ((PadData.buttons.input.pressed & PAD_L2) != 0)
+                eBattleWinClose2();
+            eBattleWinMain2();
+            if ((PadData.buttons.input.pressed & PAD_R1) != 0)
+                eBattleWinOpen(&window);
+            if ((PadData.buttons.input.pressed & PAD_R2) != 0)
+                eBattleWinClose(&window);
+            window.repeat = PadData.buttons.input.repeat;
+            xglFontDebugPrintf(0, 32, padRepeatFormat, PadData.buttons.input.repeat);
+            eBattleWinMain(&window);
+            xglSleep();
+        } while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U);
     }
 }
 
@@ -2246,7 +2237,7 @@ void eNumberTest(void) {
         number_order = 0xFFFFFE;
         sprite_order = 0x02FFFFF0;
         do {
-        /* Each frame: submit the number, sprite, ribbon and line displays. */
+            /* Each frame: submit the number, sprite, ribbon and line displays. */
             xglFontDebugPrintf(0, 0, eNumberTestLabel);
             d_28.uv = 0xE00;
             d_28.vertices[0].x = 0x100;
@@ -2283,8 +2274,7 @@ void eNumberTest(void) {
             eNumberSet(&num_30[0], 0);
             num_30[0].x = 0x10;
             num_30[0].y = 0xA0;
-            __builtin_memcpy(&num_30[0].value, &sp60,
-                             sizeof(num_30[0].value));
+            __builtin_memcpy(&num_30[0].value, &sp60, sizeof(num_30[0].value));
             num_30[0].work = number_order;
             num_30[0].format = 2;
             eNumberMain(num_30);
@@ -2364,18 +2354,18 @@ void eNumberTest(void) {
             d_39.payload.number.red = -0x80;
             endPrintExtFunc(d_39.work, END_PRINT_CMD_NUMBER, &d_39);
             {
-            short c5 = 5, c1 = 1, c80 = 0x50;
-            d_40.x = 0xA;
-            d_40.work = primary_order;
-            d_40.argument1 = c5;
-            d_40.y = c80;
-            d_40.argument2 = c1;
-            d_40.payload.number.alpha = -0x80;
-            d_40.payload.number.value = 0;
-            d_40.payload.number.blue = -0x80;
-            d_40.payload.number.green = -0x80;
-            d_40.payload.number.red = -0x80;
-            endPrintExtFunc(d_40.work, END_PRINT_CMD_NUMBER, &d_40);
+                short c5 = 5, c1 = 1, c80 = 0x50;
+                d_40.x = 0xA;
+                d_40.work = primary_order;
+                d_40.argument1 = c5;
+                d_40.y = c80;
+                d_40.argument2 = c1;
+                d_40.payload.number.alpha = -0x80;
+                d_40.payload.number.value = 0;
+                d_40.payload.number.blue = -0x80;
+                d_40.payload.number.green = -0x80;
+                d_40.payload.number.red = -0x80;
+                endPrintExtFunc(d_40.work, END_PRINT_CMD_NUMBER, &d_40);
             }
             d_41.spriteId = 258;
             d_41.x = 0xA;
@@ -2583,8 +2573,7 @@ void eNumberTest(void) {
  * Per-frame model test update: opens the model on first use, then runs its
  * control.
  */
-void eModelTestMain(EModelTestState *unit)
-{
+void eModelTestMain(EModelTestState *unit) {
     if (unit->isReady == 0) {
         return;
     }
@@ -2601,8 +2590,7 @@ void eModelTestMain(EModelTestState *unit)
  * Model test: loads the menu model overlay and runs the model test unit until
  * the exit chord is held.
  */
-void eModelTest(void)
-{
+void eModelTest(void) {
     void *model_id;
 
     xglCdLoadOverlay(1);
@@ -2623,16 +2611,13 @@ void eModelTest(void)
     }
 }
 
-void ePrintTest(void)
-{
-}
+void ePrintTest(void) {}
 
 /*
  * Message window test: shows two message windows and a current message, and
  * lets the pad change its text, page and mode, until the exit chord is held.
  */
-void eMessageTest(void)
-{
+void eMessageTest(void) {
     EMessageTestWindow windows[2];
     EMessageTestWindow current;
     int message_index = 0;
@@ -2708,14 +2693,12 @@ void eMessageTest(void)
     }
 }
 
-void BgTest(void)
-{
+void BgTest(void) {
     XglPacket *packet;
     int packet_command = BG_TEST_COMMAND_BASE << BG_TEST_COMMAND_BASE_SHIFT;
 
     packet_command |= sRender.packetControl << BG_TEST_CONTROL_SHIFT;
-    TestEnv_47.packet_write.value = packet_command |
-        ((u64)BG_TEST_COMMAND_HIGH << BG_TEST_COMMAND_HIGH_SHIFT);
+    TestEnv_47.packet_write.value = packet_command | ((u64)BG_TEST_COMMAND_HIGH << BG_TEST_COMMAND_HIGH_SHIFT);
     packet = xglPacketGetCurrent();
     sceVif1PkRef(packet, &TestEnv_47, ENDOU_BG_ENV_QWORDS, 0, 0, 0);
 }
@@ -2724,11 +2707,9 @@ void BgTest(void)
  * Loads two texture files into the work area, then uploads the textures and
  * draws them each frame until the exit chord is held.
  */
-void TexturTest(void)
-{
+void TexturTest(void) {
     u8 *work_start = WorkEnd;
-    TexturTestHeader *texture_file =
-        (TexturTestHeader *)(((u32)work_start + 15U) & 0xfffffff0U);
+    TexturTestHeader *texture_file = (TexturTestHeader *)(((u32)work_start + 15U) & 0xfffffff0U);
     int size;
     u8 *texture_end;
     void *second_file;
@@ -2757,8 +2738,7 @@ void TexturTest(void)
             break;
         index = 0;
         packet = xglPacketGetCurrent();
-        entry = (TexturTestEntry *)
-            ((u8 *)texture_file + texture_file->entries_offset);
+        entry = (TexturTestEntry *)((u8 *)texture_file + texture_file->entries_offset);
         if (texture_file->entry_count > 0) {
             TexturTestUploadEnvironment *upload_environment = &eNumberTexEnv_48;
 
@@ -2768,8 +2748,7 @@ void TexturTest(void)
 
                 if (entry->width_and_pitch == width)
                     pitch = (width + 63) >> 6;
-                upload_environment->transfer_dimensions =
-                    (u32)width | ((u64)entry->height << GS_TRXREG_RRH_SHIFT);
+                upload_environment->transfer_dimensions = (u32)width | ((u64)entry->height << GS_TRXREG_RRH_SHIFT);
                 upload_environment->destination_parameters =
                     ((u64)((entry->vram_offset + ENDOU_TEX_VRAM_BASE) >> 6) << GS_BITBLTBUF_DBP_SHIFT) |
                     ((u64)pitch << GS_BITBLTBUF_DBW_SHIFT);
@@ -2780,8 +2759,7 @@ void TexturTest(void)
                     int transfer_quadwords = entry->data_quadwords;
 
                     entry++;
-                    sceVif1PkRef(packet, transfer_data,
-                                 transfer_quadwords, 0, 0, 0);
+                    sceVif1PkRef(packet, transfer_data, transfer_quadwords, 0, 0, 0);
                 }
                 index++;
             } while (index < texture_file->entry_count);
@@ -2793,8 +2771,7 @@ void TexturTest(void)
         if ((repeated & PAD_LEFT) != 0)
             x_53 -= 0x100;
         TestEnv_52.texture_parameters =
-            ((u64)(((u32)x_53 + ENDOU_TEX_VRAM_BASE) >> 6) << GS_TEX0_CBP_SHIFT) |
-            0x2000000629343800ULL;
+            ((u64)(((u32)x_53 + ENDOU_TEX_VRAM_BASE) >> 6) << GS_TEX0_CBP_SHIFT) | 0x2000000629343800ULL;
         sceVif1PkRef(packet, &TestEnv_52, ENDOU_TEX_DRAW_ENV_QWORDS, 0, 0, 0);
         xglSleep();
     }
@@ -2802,16 +2779,13 @@ void TexturTest(void)
     WorkEnd = work_start;
 }
 
-void UmnPrintTest(void)
-{
-}
+void UmnPrintTest(void) {}
 
 /*
  * Mail display test: shows two text windows, scrolls and changes the mode of
  * the first one with the pad, until the exit chord is held.
  */
-void UmnMailDispTest(void)
-{
+void UmnMailDispTest(void) {
     TyaUmlDispParamMailView windows[2];
 
     tyaUmlDispInit();
@@ -2874,11 +2848,9 @@ void UmnMailDispTest(void)
 }
 
 /* Font draw callback: writes the VIF packet that reloads the test texture. */
-static void e_test(FontDrawCursor *cursor, void *argument)
-{
+static void e_test(FontDrawCursor *cursor, void *argument) {
     sceVif1PkCloseDirectHLCode(cursor->packet);
-    sceVif1PkRef(cursor->packet, &WinTexEnv_65,
-                 ENDOU_WINTEX_ENV_QWORDS, 0, 0, 0);
+    sceVif1PkRef(cursor->packet, &WinTexEnv_65, ENDOU_WINTEX_ENV_QWORDS, 0, 0, 0);
     sceVif1PkRef(cursor->packet, test_data + ENDOU_XTX_HEADER_SIZE, ENDOU_XTX_PAYLOAD_QWORDS, 0, 0, 0);
     sceVif1PkCnt(cursor->packet, 0);
     sceVif1PkOpenDirectHLCode(cursor->packet, 0);
@@ -2890,13 +2862,11 @@ static void e_test(FontDrawCursor *cursor, void *argument)
  * Texture reload test: loads the floor file, then draws kanji text through the
  * reload callback until the exit chord is held.
  */
-void ReLoadTest(void)
-{
+void ReLoadTest(void) {
     xglRenderClearFrame();
     xglSleep();
     test_data = (u8 *)(((u32)WorkEnd + 0x0fU) & 0xfffffff0U);
-    WorkEnd = test_data +
-        xglCdReadFile(reLoadTestFloorPath, test_data, 0, 0);
+    WorkEnd = test_data + xglCdReadFile(reLoadTestFloorPath, test_data, 0, 0);
 
     while ((PadData.buttons.button_state & ENDOU_EXIT_CHORD_U) != ENDOU_EXIT_CHORD_U) {
         xglFontDebugPrintf(0, 0, reLoadTestLabel);
@@ -2911,8 +2881,7 @@ void ReLoadTest(void)
  * CD event callback: copies a looked-up file name, stores a scaled file size,
  * sleeps while progress events arrive, and stops on a not-found or read error.
  */
-static void endCallback(int result, int amount)
-{
+static void endCallback(int result, int amount) {
     switch (result) {
     case CD_EVENT_LOOKUP: {
         const char *source = (const char *)amount;
@@ -2922,9 +2891,7 @@ static void endCallback(int result, int amount)
         } while (((unsigned int)*destination++ << 24) != 0);
         break;
     }
-    case CD_EVENT_SIZE:
-        size_68 = I2F(amount) * progress_percent;
-        break;
+    case CD_EVENT_SIZE: size_68 = I2F(amount) * progress_percent; break;
     case CD_EVENT_PROGRESS:
     case CD_EVENT_PROGRESS_ASYNC:
         if (result != CD_EVENT_PROGRESS_ASYNC)
@@ -2942,10 +2909,8 @@ static void endCallback(int result, int amount)
             xglSleep();
         }
     }
-    case CD_EVENT_DONE:
-        break;
-    default:
-        break;
+    case CD_EVENT_DONE: break;
+    default: break;
     }
 }
 
@@ -2953,8 +2918,7 @@ static void endCallback(int result, int amount)
  * File load test: reads the menu file through the CD callback, then draws the
  * test texture until the exit chord is held.
  */
-void FileLoadTest(void)
-{
+void FileLoadTest(void) {
     void (*previous_callback)(int, int);
     unsigned int pad_mask;
     u64 pad_state;
@@ -2972,25 +2936,26 @@ void FileLoadTest(void)
     pad_state = pad_words[5];
 
     if ((pad_state & pad_mask) != pad_mask)
-    do {
-        xglFontDebugPrintf(0, 0, fileLoadTestLabel);
-        if (files.state == 1) {
-            XglPacket *packet = xglPacketGetCurrent();
+        do {
+            xglFontDebugPrintf(0, 0, fileLoadTestLabel);
+            if (files.state == 1) {
+                XglPacket *packet = xglPacketGetCurrent();
 
-            sceVif1PkRef(packet, eNumberTexEnv_69, ENDOU_UPLOAD_ENV_QWORDS, 0, 0, 0);
-            sceVif1PkRef(packet, files.buffer + ENDOU_XTX_HEADER_SIZE, ENDOU_XTX_PAYLOAD_QWORDS, 0, 0, 0);
-            xglFontDebugHex(0, 0x20, x_71, 5);
-            if ((PadData.buttons.input.repeat & PAD_RIGHT) != 0) {
-                x_71 += 0x100;
+                sceVif1PkRef(packet, eNumberTexEnv_69, ENDOU_UPLOAD_ENV_QWORDS, 0, 0, 0);
+                sceVif1PkRef(packet, files.buffer + ENDOU_XTX_HEADER_SIZE, ENDOU_XTX_PAYLOAD_QWORDS, 0, 0, 0);
+                xglFontDebugHex(0, 0x20, x_71, 5);
+                if ((PadData.buttons.input.repeat & PAD_RIGHT) != 0) {
+                    x_71 += 0x100;
+                }
+                if ((PadData.buttons.input.repeat & PAD_LEFT) != 0) {
+                    x_71 -= 0x100;
+                }
+                TestEnv_70[6] =
+                    ((u64)((x_71 + ENDOU_FILE_VRAM_BASE) >> 6) << GS_TEX0_CBP_SHIFT) | 0x2000000669343c00ULL;
+                sceVif1PkRef(packet, TestEnv_70, ENDOU_FILE_DRAW_ENV_QWORDS, 0, 0, 0);
             }
-            if ((PadData.buttons.input.repeat & PAD_LEFT) != 0) {
-                x_71 -= 0x100;
-            }
-            TestEnv_70[6] = ((u64)((x_71 + ENDOU_FILE_VRAM_BASE) >> 6) << GS_TEX0_CBP_SHIFT) | 0x2000000669343c00ULL;
-            sceVif1PkRef(packet, TestEnv_70, ENDOU_FILE_DRAW_ENV_QWORDS, 0, 0, 0);
-        }
-        xglSleep();
-    } while ((PadData.buttons.button_state & pad_mask) != pad_mask);
+            xglSleep();
+        } while ((PadData.buttons.button_state & pad_mask) != pad_mask);
     xglCdSetCallback(previous_callback);
 }
 
@@ -2998,8 +2963,7 @@ void FileLoadTest(void)
  * JPEG test: saves a thumbnail into the source buffer, decodes it, and shows
  * the image until the exit chord is held.
  */
-void JpegTest(void)
-{
+void JpegTest(void) {
     JpegTestDisplay display;
     JpegTestDecodeRequest request;
     u8 *source_buffer;
@@ -3044,8 +3008,7 @@ void JpegTest(void)
  * UML test: reads the UML test file, converts its backslash-coded fields into
  * text, and shows the result until the exit chord is held.
  */
-void UmlTest(void)
-{
+void UmlTest(void) {
     unsigned int source_byte;
     unsigned long character;
     unsigned char *file_buffer;
@@ -3125,7 +3088,7 @@ void UmlTest(void)
             ++text;
             source_byte = (unsigned char)*text;
         }
-test_character:
+    test_character:
         character = source_byte;
     } while (character != 0);
     *output = 0;
@@ -3141,25 +3104,15 @@ test_character:
  * Party debug page: moves the roster cursor, toggles the take-AGWS flag of the
  * selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugTakeAgws(void)
-{
+void PauseMenuPagePartyDebugTakeAgws(void) {
     int i;
 
     switch (PadData.buttons.input.repeat) {
-    case PAD_LEFT:
-        Select_74 -= 1;
-        break;
-    case PAD_RIGHT:
-        Select_74 += 1;
-        break;
-    case PAD_UP:
-        Select_74 -= 2;
-        break;
-    case PAD_DOWN:
-        Select_74 += 2;
-        break;
-    default:
-        break;
+    case PAD_LEFT: Select_74 -= 1; break;
+    case PAD_RIGHT: Select_74 += 1; break;
+    case PAD_UP: Select_74 -= 2; break;
+    case PAD_DOWN: Select_74 += 2; break;
+    default: break;
     }
 
     if (Select_74 < 0) {
@@ -3178,8 +3131,10 @@ void PauseMenuPagePartyDebugTakeAgws(void)
     xglFontDebugPrintf(8, 0x20, takeAgwsHeadingLabel);
     xglFontDebugPrintf((Select_74 % 2) * 0x80 + 8, (Select_74 / 2) * 0x10 + 0x30, menuCursorText);
     for (i = 0; i < PARTY_DEBUG_ROSTER_COUNT; i++) {
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30, MenuCharNameGet(i + PARTY_DEBUG_AGWS_FIRST_ID));
-        xglFontDebugPrintf((i % 2) * 0x80 + 0x68, (i / 2) * 0x10 + 0x30, text00_75[PartyTakeAgwsCheck(i + PARTY_DEBUG_AGWS_FIRST_ID)]);
+        xglFontDebugPrintf((i % 2) * 0x80 + 0x10, (i / 2) * 0x10 + 0x30,
+                           MenuCharNameGet(i + PARTY_DEBUG_AGWS_FIRST_ID));
+        xglFontDebugPrintf((i % 2) * 0x80 + 0x68, (i / 2) * 0x10 + 0x30,
+                           text00_75[PartyTakeAgwsCheck(i + PARTY_DEBUG_AGWS_FIRST_ID)]);
     }
     xglFontDebugPrintf(8, 0xc0, takeAgwsControlsLabel);
 }
@@ -3188,25 +3143,15 @@ void PauseMenuPagePartyDebugTakeAgws(void)
  * Party debug page: moves the roster cursor, toggles the locked-party flag of
  * the selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugLockParty(void)
-{
+void PauseMenuPagePartyDebugLockParty(void) {
     int i;
 
     switch (PadData.buttons.input.repeat) {
-    case PAD_LEFT:
-        Select_76 -= 1;
-        break;
-    case PAD_RIGHT:
-        Select_76 += 1;
-        break;
-    case PAD_UP:
-        Select_76 -= 2;
-        break;
-    case PAD_DOWN:
-        Select_76 += 2;
-        break;
-    default:
-        break;
+    case PAD_LEFT: Select_76 -= 1; break;
+    case PAD_RIGHT: Select_76 += 1; break;
+    case PAD_UP: Select_76 -= 2; break;
+    case PAD_DOWN: Select_76 += 2; break;
+    default: break;
     }
 
     if (Select_76 < 0) {
@@ -3235,25 +3180,15 @@ void PauseMenuPagePartyDebugLockParty(void)
  * Party debug page: moves the roster cursor, toggles the out-friend flag of the
  * selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugOutFriend(void)
-{
+void PauseMenuPagePartyDebugOutFriend(void) {
     int i;
 
     switch (PadData.buttons.input.repeat) {
-    case PAD_LEFT:
-        Select_78 -= 1;
-        break;
-    case PAD_RIGHT:
-        Select_78 += 1;
-        break;
-    case PAD_UP:
-        Select_78 -= 2;
-        break;
-    case PAD_DOWN:
-        Select_78 += 2;
-        break;
-    default:
-        break;
+    case PAD_LEFT: Select_78 -= 1; break;
+    case PAD_RIGHT: Select_78 += 1; break;
+    case PAD_UP: Select_78 -= 2; break;
+    case PAD_DOWN: Select_78 += 2; break;
+    default: break;
     }
 
     if (Select_78 < 0) {
@@ -3282,25 +3217,15 @@ void PauseMenuPagePartyDebugOutFriend(void)
  * Party debug page: moves the roster cursor, toggles the friend flag of the
  * selected member on Circle, and draws the roster.
  */
-void PauseMenuPagePartyDebugFriend(void)
-{
+void PauseMenuPagePartyDebugFriend(void) {
     int i;
 
     switch (PadData.buttons.input.repeat) {
-    case PAD_LEFT:
-        Select_80 -= 1;
-        break;
-    case PAD_RIGHT:
-        Select_80 += 1;
-        break;
-    case PAD_UP:
-        Select_80 -= 2;
-        break;
-    case PAD_DOWN:
-        Select_80 += 2;
-        break;
-    default:
-        break;
+    case PAD_LEFT: Select_80 -= 1; break;
+    case PAD_RIGHT: Select_80 += 1; break;
+    case PAD_UP: Select_80 -= 2; break;
+    case PAD_DOWN: Select_80 += 2; break;
+    default: break;
     }
 
     if (Select_80 < 0) {
@@ -3329,8 +3254,7 @@ void PauseMenuPagePartyDebugFriend(void)
  * Party debug page: Up/Down selects a battle member row, and Left/Right
  * changes the character or attack position of that row.
  */
-void PauseMenuPagePartyDebugAttacker(void)
-{
+void PauseMenuPagePartyDebugAttacker(void) {
     PartyDataPrefix *party;
     int character;
     int position;
@@ -3394,8 +3318,7 @@ void PauseMenuPagePartyDebugAttacker(void)
 /*
  * Party debug menu: Square moves to the next page, then runs the current page.
  */
-void PauseMenuPagePartyDebug(void)
-{
+void PauseMenuPagePartyDebug(void) {
     xglFontDebugPrintf(8, 0x10, partyDebugTitleLabel);
     xglFontDebugPrintf(8, 0xb0, partyDebugToggleLabel);
 
@@ -3408,28 +3331,20 @@ void PauseMenuPagePartyDebug(void)
     }
 
     switch (TopMode_86) {
-    case PARTY_DEBUG_PAGE_FRIEND:
-        PauseMenuPagePartyDebugFriend();
-        return;
-    case PARTY_DEBUG_PAGE_ATTACKER:
-        PauseMenuPagePartyDebugAttacker();
-        return;
-    case PARTY_DEBUG_PAGE_OUT_FRIEND:
-        PauseMenuPagePartyDebugOutFriend();
-        return;
-    case PARTY_DEBUG_PAGE_LOCK_PARTY:
-        PauseMenuPagePartyDebugLockParty();
-        return;
-    case PARTY_DEBUG_PAGE_TAKE_AGWS:
-        PauseMenuPagePartyDebugTakeAgws();
-        break;
+    case PARTY_DEBUG_PAGE_FRIEND: PauseMenuPagePartyDebugFriend(); return;
+    case PARTY_DEBUG_PAGE_ATTACKER: PauseMenuPagePartyDebugAttacker(); return;
+    case PARTY_DEBUG_PAGE_OUT_FRIEND: PauseMenuPagePartyDebugOutFriend(); return;
+    case PARTY_DEBUG_PAGE_LOCK_PARTY: PauseMenuPagePartyDebugLockParty(); return;
+    case PARTY_DEBUG_PAGE_TAKE_AGWS: PauseMenuPagePartyDebugTakeAgws(); break;
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: 清算画面テスト  △
  * EN: Settlement screen test  Triangle */
-const char settlementScreenTestLabel[24] = "\013\300\266\273\273\262\350\314\314\245\306\245\271\245\310\241\241\241\241\242\244";
+const char settlementScreenTestLabel[24] =
+    "\013\300\266\273\273\262\350\314\314\245\306\245\271\245\310\241\241\241\241\242\244";
 
 /* JP: テキスト　□
  * EN: Text  Square */
@@ -3437,15 +3352,18 @@ const char textTestSquareLabel[16] = "\013\245\306\245\255\245\271\245\310\241\2
 
 /* JP: メッセージテスト　×
  * EN: Message test  X */
-const char messageTestCrossLabel[24] = "\013\245\341\245\303\245\273\241\274\245\270\245\306\245\271\245\310\241\241\241\337";
+const char messageTestCrossLabel[24] =
+    "\013\245\341\245\303\245\273\241\274\245\270\245\306\245\271\245\310\241\241\241\337";
 
 /* JP: いろいろテスト  ○
  * EN: Misc test  Circle */
-const char miscTestCircleLabel[24] = "\013\244\244\244\355\244\244\244\355\245\306\245\271\245\310\241\241\241\241\241\373";
+const char miscTestCircleLabel[24] =
+    "\013\244\244\244\355\244\244\244\355\245\306\245\271\245\310\241\241\241\241\241\373";
 
 /* JP: モデルテスト  Ｌ１
  * EN: Model test  L1 */
-const char modelTestL1Label[24] = "\013\245\342\245\307\245\353\245\306\245\271\245\310\241\241\241\241\243\314\243\261";
+const char modelTestL1Label[24] =
+    "\013\245\342\245\307\245\353\245\306\245\271\245\310\241\241\241\241\243\314\243\261";
 
 /* JP: ロードテスト  Ｌ２
  * EN: Load test  L2 */
@@ -3453,7 +3371,8 @@ const char loadTestL2Label[24] = "\013\245\355\241\274\245\311\245\306\245\271\2
 
 /* JP: テクスチャテストＲ１
  * EN: Texture test R1 */
-const char textureTestR1Label[24] = "\013\245\306\245\257\245\271\245\301\245\343\245\306\245\271\245\310\243\322\243\261";
+const char textureTestR1Label[24] =
+    "\013\245\306\245\257\245\271\245\301\245\343\245\306\245\271\245\310\243\322\243\261";
 
 /* JP: ＪＰＥＧテスト　Ｒ２
  * EN: JPEG test  R2 */
@@ -3461,19 +3380,23 @@ const char jpegTestR2Label[24] = "\013\243\312\243\320\243\305\243\307\245\306\2
 
 /* JP: バトルウィンドー　↑
  * EN: Battle window  Up */
-const char battleWindowTestUpLabel[24] = "\013\245\320\245\310\245\353\245\246\245\243\245\363\245\311\241\274\241\241\242\254";
+const char battleWindowTestUpLabel[24] =
+    "\013\245\320\245\310\245\353\245\246\245\243\245\363\245\311\241\274\241\241\242\254";
 
 /* JP: セーブテスト  ↓
  * EN: Save test  Down */
-const char saveTestDownLabel[24] = "\013\245\273\241\274\245\326\245\306\245\271\245\310\241\241\241\241\241\241\242\255";
+const char saveTestDownLabel[24] =
+    "\013\245\273\241\274\245\326\245\306\245\271\245\310\241\241\241\241\241\241\242\255";
 
 /* JP: モデルテスト  →
  * EN: Model test  Right */
-const char modelTestRightLabel[24] = "\013\245\342\245\307\245\353\245\306\245\271\245\310\241\241\241\241\241\241\242\252";
+const char modelTestRightLabel[24] =
+    "\013\245\342\245\307\245\353\245\306\245\271\245\310\241\241\241\241\241\241\242\252";
 
 /* JP: ショップテスト  ←
  * EN: Shop test  Left */
-const char shopTestLeftLabel[24] = "\013\245\267\245\347\245\303\245\327\245\306\245\271\245\310\241\241\241\241\242\253";
+const char shopTestLeftLabel[24] =
+    "\013\245\267\245\347\245\303\245\327\245\306\245\271\245\310\241\241\241\241\242\253";
 
 /* JP: テキストテスト
  * EN: Text test */
@@ -3487,24 +3410,31 @@ const char shopTestLabel[16] = "\013\245\267\245\347\245\303\245\327\245\306\245
 
 /* JP: ナンバーチェンジ　↑↓
  * EN: Number change  Up/Down */
-const char shopNumberChangeLabel[24] = "\013\245\312\245\363\245\320\241\274\245\301\245\247\245\363\245\270\241\241\242\254\242\255";
+const char shopNumberChangeLabel[24] =
+    "\013\245\312\245\363\245\320\241\274\245\301\245\247\245\363\245\270\241\241\242\254\242\255";
 
 /* JP: 実行　○  終了　×
  * EN: Run Circle  Quit X */
-const char shopRunQuitLabel[24] = "\013\274\302\271\324\241\241\241\373\241\241\241\241\275\252\316\273\241\241\241\337";
+const char shopRunQuitLabel[24] =
+    "\013\274\302\271\324\241\241\241\373\241\241\241\241\275\252\316\273\241\241\241\337";
 
 /* Text: {reset}ShopNo = %2d */
 const char shopNoFormat[24] = "\013ShopNo = %2d";
 
-const EndouTestLighting modelTestLighting = { .ambient = { 0.3f, 0.3f, 0.3f, 1.0f }, .parallel_intensity = { { 0.6f, 0.6f, 0.6f, 1.0f }, { 0.0f, 0.0f, 0.0f, 1.0f }, { 0.0f, 0.0f, 0.0f, 1.0f } }, .direction = { { .x = 0.0f, .y = 0.0f, .z = 1.0f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f }, { .x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f } } };
+const EndouTestLighting modelTestLighting = {
+    .ambient = {0.3f, 0.3f, 0.3f, 1.0f},
+    .parallel_intensity = {{0.6f, 0.6f, 0.6f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}},
+    .direction = {{.x = 0.0f, .y = 0.0f, .z = 1.0f, .w = 1.0f},
+                  {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+                  {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f}}};
 
 const char modelTestMotionName[32] = "newd\\motion\\chaos_cf.fpk";
 
 const DoublewordAlignedVector4 modelTestQuadWordTable[4] = {
-    { -0.5f, 0.1f, 0.0f, 1.0f },
-    { -0.5f, -0.1f, 0.0f, 1.0f },
-    { 0.5f, 0.1f, 0.0f, 1.0f },
-    { 0.5f, -0.1f, 0.0f, 1.0f },
+    {-0.5f, 0.1f, 0.0f, 1.0f},
+    {-0.5f, -0.1f, 0.0f, 1.0f},
+    {0.5f, 0.1f, 0.0f, 1.0f},
+    {0.5f, -0.1f, 0.0f, 1.0f},
 };
 
 /* JP: もでるてすと
@@ -3525,7 +3455,8 @@ const char modelTestKatakanaText[16] = "\245\342\245\307\245\353\245\306\245\271
 
 /* JP: バトルウィンドーテスト
  * EN: Battle window test */
-const char battleWindowTestLabel[24] = "\013\245\320\245\310\245\353\245\246\245\243\245\363\245\311\241\274\245\306\245\271\245\310";
+const char battleWindowTestLabel[24] =
+    "\013\245\320\245\310\245\353\245\246\245\243\245\363\245\311\241\274\245\306\245\271\245\310";
 
 /* JP: Ｅコンドルパサー
  * EN: E. Condor Pasa */
@@ -3537,7 +3468,8 @@ const char temptationMessageText[16] = "\315\266\317\307\n\315\266\317\307\315\2
 
 /* JP: スロウ / data\endou\bustup.xtx
  * EN: Slow / data\endou\bustup.xtx */
-const char slowMessageText[40] = "\241\241\245\271\245\355\245\246\n\000\000\000\000\000\000\000data\\endou\\bustup.xtx";
+const char slowMessageText[40] =
+    "\241\241\245\271\245\355\245\246\n\000\000\000\000\000\000\000data\\endou\\bustup.xtx";
 
 /* JP: いろいろテスト
  * EN: Misc test */
@@ -3557,7 +3489,8 @@ const char textureTestLabel[24] = "\013\245\306\245\257\245\271\245\301\245\343\
 
 /* JP: Ｕ．Ｍ．Ｎ．ＭａｉｌＤｉｓｐ
  * EN: U.M.N. MailDisp */
-const char umnMailDispTestLabel[32] = "\013\243\325\241\245\243\315\241\245\243\316\241\245\243\315\243\341\243\351\243\354\243\304\243\351\243\363\243\360";
+const char umnMailDispTestLabel[32] = "\013\243\325\241\245\243\315\241\245\243\316\241\245\243\315\243\341\243\351\243"
+                                      "\354\243\304\243\351\243\363\243\360";
 
 const char reLoadTestFloorPath[24] = "data\\endou\\floor.xtx";
 
@@ -3567,7 +3500,8 @@ const char reLoadTestLabel[16] = "\013\245\352\245\355\241\274\245\311\245\306\2
 
 /* JP: 漢字のテスト０１２３ＡＢＣＤ
  * EN: Kanji test 0123ABCD */
-const char kanjiTestText[32] = "\264\301\273\372\244\316\245\306\245\271\245\310\243\260\243\261\243\262\243\263\243\301\243\302\243\303\243\304";
+const char kanjiTestText[32] =
+    "\264\301\273\372\244\316\245\306\245\271\245\310\243\260\243\261\243\262\243\263\243\301\243\302\243\303\243\304";
 
 const char fileLoadTestMenuPath[24] = "data\\endou\\menu00.xtx";
 
@@ -3590,23 +3524,30 @@ const char umlTestColorControl[16] = "\r\000\025\002\001\014\014\255";
 
 /* JP: ー　ＡＧＷＳ設定　ー
  * EN: - AGWS settings - */
-const char takeAgwsHeadingLabel[24] = "\241\274\241\241\243\301\243\307\243\327\243\323\300\337\304\352\241\241\241\274";
+const char takeAgwsHeadingLabel[24] =
+    "\241\274\241\241\243\301\243\307\243\327\243\323\300\337\304\352\241\241\241\274";
 
 /* JP: 十字キー：カーソル移動  ○：あり／なし
  * EN: D-pad: move cursor  Circle: yes/no */
-const char takeAgwsControlsLabel[48] = "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241\241\373\241\247\244\242\244\352\241\277\244\312\244\267";
+const char takeAgwsControlsLabel[48] =
+    "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241"
+    "\241\373\241\247\244\242\244\352\241\277\244\312\244\267";
 
 /* JP: ー　ロックパーティー設定　ー
  * EN: - Locked party settings - */
-const char lockPartyHeadingLabel[32] = "\241\274\241\241\245\355\245\303\245\257\245\321\241\274\245\306\245\243\241\274\300\337\304\352\241\241\241\274";
+const char lockPartyHeadingLabel[32] =
+    "\241\274\241\241\245\355\245\303\245\257\245\321\241\274\245\306\245\243\241\274\300\337\304\352\241\241\241\274";
 
 /* JP: 十字キー：カーソル移動  ○：オン／オフ
  * EN: D-pad: move cursor  Circle: on/off */
-const char toggleControlsLabel[48] = "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241\241\373\241\247\245\252\245\363\241\277\245\252\245\325";
+const char toggleControlsLabel[48] =
+    "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241"
+    "\241\373\241\247\245\252\245\363\241\277\245\252\245\325";
 
 /* JP: ー　アウトフレンド設定　ー
  * EN: - Out-friend settings - */
-const char outFriendHeadingLabel[32] = "\241\274\241\241\245\242\245\246\245\310\245\325\245\354\245\363\245\311\300\337\304\352\241\241\241\274";
+const char outFriendHeadingLabel[32] =
+    "\241\274\241\241\245\242\245\246\245\310\245\325\245\354\245\363\245\311\300\337\304\352\241\241\241\274";
 
 /* JP: ー　フレンド設定　ー
  * EN: - Friend settings - */
@@ -3614,7 +3555,9 @@ const char friendHeadingLabel[24] = "\241\274\241\241\245\325\245\354\245\363\24
 
 /* JP: 十字キー：カーソル移動  ○：いる／いない
  * EN: D-pad: move cursor  Circle: present/absent */
-const char friendControlsLabel[48] = "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241\241\373\241\247\244\244\244\353\241\277\244\244\244\312\244\244";
+const char friendControlsLabel[48] =
+    "\275\275\273\372\245\255\241\274\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\241\241\241\241"
+    "\241\373\241\247\244\244\244\353\241\277\244\244\244\312\244\244";
 
 /* JP: ＮＵＬＬ
  * EN: NULL */
@@ -3626,15 +3569,19 @@ const char positionText[16] = "\245\335\245\270\245\267\245\347\245\363";
 
 /* JP: ー　バトルメンバー設定　ー
  * EN: - Battle member settings - */
-const char attackerHeadingLabel[32] = "\241\274\241\241\245\320\245\310\245\353\245\341\245\363\245\320\241\274\300\337\304\352\241\241\241\274";
+const char attackerHeadingLabel[32] =
+    "\241\274\241\241\245\320\245\310\245\353\245\341\245\363\245\320\241\274\300\337\304\352\241\241\241\274";
 
 /* JP: ↑↓：カーソル移動　←→：キャラ／ポジション変更
  * EN: Up/Down: move cursor  Left/Right: change character/position */
-const char attackerControlsLabel[56] = "\242\254\242\255\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\242\253\242\252\241\247\245\255\245\343\245\351\241\277\245\335\245\270\245\267\245\347\245\363\312\321\271\271";
+const char attackerControlsLabel[56] =
+    "\242\254\242\255\241\247\245\253\241\274\245\275\245\353\260\334\306\260\241\241\242\253\242\252\241\247\245\255"
+    "\245\343\245\351\241\277\245\335\245\270\245\267\245\347\245\363\312\321\271\271";
 
 /* JP: ＝＝　パーティーデバックメニュー　＝＝
  * EN: == Party debug menu == */
-const char partyDebugTitleLabel[40] = "\241\341\241\341\241\241\245\321\241\274\245\306\245\243\241\274\245\307\245\320\245\303\245\257\245\341\245\313\245\345\241\274\241\241\241\341\241\341";
+const char partyDebugTitleLabel[40] = "\241\341\241\341\241\241\245\321\241\274\245\306\245\243\241\274\245\307\245\320"
+                                      "\245\303\245\257\245\341\245\313\245\345\241\274\241\241\241\341\241\341";
 
 /* JP: □：設定切り替え
  * EN: Square: toggle setting */
@@ -3650,7 +3597,8 @@ const char arimaKinenText[16] = "\315\255\307\317\265\255\307\260";
 
 /* JP: ２歳牝馬チャンピオン
  * EN: 2-year-old fillies' champion */
-const char twoYearOldFilliesChampionText[24] = "\243\262\272\320\314\306\307\317\245\301\245\343\245\363\245\324\245\252\245\363";
+const char twoYearOldFilliesChampionText[24] =
+    "\243\262\272\320\314\306\307\317\245\301\245\343\245\363\245\324\245\252\245\363";
 
 /* JP: 阪神ＪＦ
  * EN: Hanshin Juvenile Fillies */
@@ -3682,7 +3630,8 @@ const char queenElizabethIiCupText[24] = "\245\250\245\352\245\266\245\331\245\2
 
 /* JP: 古馬王道　魔の天皇賞
  * EN: Older horses' royal road: the cursed Tenno Sho */
-const char olderHorsesCursedTennoShoText[24] = "\270\305\307\317\262\246\306\273\241\241\313\342\244\316\305\267\271\304\276\336";
+const char olderHorsesCursedTennoShoText[24] =
+    "\270\305\307\317\262\246\306\273\241\241\313\342\244\316\305\267\271\304\276\336";
 
 /* JP: 天皇賞（秋）
  * EN: Tenno Sho (Autumn) */
@@ -3690,15 +3639,18 @@ const char tennoShoAutumnText[16] = "\305\267\271\304\276\336\241\312\275\251\24
 
 /* JP: 牡馬クラシック第三弾
  * EN: Third leg of the colts' classics */
-const char coltsClassicsThirdLegText[24] = "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\273\260\303\306";
+const char coltsClassicsThirdLegText[24] =
+    "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\273\260\303\306";
 
 /* JP: 牝馬クラシック第三弾
  * EN: Third leg of the fillies' classics */
-const char filliesClassicsThirdLegText[24] = "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\273\260\303\306";
+const char filliesClassicsThirdLegText[24] =
+    "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\273\260\303\306";
 
 /* JP: 秋の短距離王決定戦
  * EN: Autumn sprint championship */
-const char autumnSprintChampionshipText[24] = "\275\251\244\316\303\273\265\367\316\245\262\246\267\350\304\352\300\357";
+const char autumnSprintChampionshipText[24] =
+    "\275\251\244\316\303\273\265\367\316\245\262\246\267\350\304\352\300\357";
 
 /* JP: スプリンターズＳ
  * EN: Sprinters Stakes */
@@ -3722,7 +3674,8 @@ const char yasudaKinenText[16] = "\260\302\305\304\265\255\307\260";
 
 /* JP: 牡馬クラシック第二弾　東京優駿
  * EN: Second leg of the colts' classics: Tokyo Yushun */
-const char coltsClassicsSecondLegText[32] = "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363\303\306\241\241\305\354\265\376\315\245\275\331";
+const char coltsClassicsSecondLegText[32] = "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363"
+                                            "\303\306\241\241\305\354\265\376\315\245\275\331";
 
 /* JP: 日本ダービー
  * EN: Japanese Derby */
@@ -3730,7 +3683,8 @@ const char japaneseDerbyText[16] = "\306\374\313\334\245\300\241\274\245\323\241
 
 /* JP: 牝馬クラシック第二弾　牝馬優駿
  * EN: Second leg of the fillies' classics: Yushun Himba */
-const char filliesClassicsSecondLegText[32] = "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363\303\306\241\241\314\306\307\317\315\245\275\331";
+const char filliesClassicsSecondLegText[32] = "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\306\363"
+                                              "\303\306\241\241\314\306\307\317\315\245\275\331";
 
 /* JP: オークス
  * EN: Oaks */
@@ -3738,7 +3692,8 @@ const char oaksText[16] = "\245\252\241\274\245\257\245\271";
 
 /* JP: 外国産馬３歳マイル王決定戦
  * EN: Championship for foreign-bred 3-year-old milers */
-const char foreignBredMilersChampionshipText[32] = "\263\260\271\361\273\272\307\317\243\263\272\320\245\336\245\244\245\353\262\246\267\350\304\352\300\357";
+const char foreignBredMilersChampionshipText[32] =
+    "\263\260\271\361\273\272\307\317\243\263\272\320\245\336\245\244\245\353\262\246\267\350\304\352\300\357";
 
 /* JP: ＮＨＫマイルＣ
  * EN: NHK Mile Cup */
@@ -3746,7 +3701,8 @@ const char nhkMileCupText[16] = "\243\316\243\310\243\313\245\336\245\244\245\35
 
 /* JP: 春の古馬長距離王決定戦
  * EN: Spring long-distance championship for older horses */
-const char springLongDistanceChampionshipText[24] = "\275\325\244\316\270\305\307\317\304\271\265\367\316\245\262\246\267\350\304\352\300\357";
+const char springLongDistanceChampionshipText[24] =
+    "\275\325\244\316\270\305\307\317\304\271\265\367\316\245\262\246\267\350\304\352\300\357";
 
 /* JP: 天皇賞（春）
  * EN: Tenno Sho (Spring) */
@@ -3754,15 +3710,18 @@ const char tennoShoSpringText[16] = "\305\267\271\304\276\336\241\312\275\325\24
 
 /* JP: 牡馬クラシック第一弾
  * EN: First leg of the colts' classics */
-const char coltsClassicsFirstLegText[24] = "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\260\354\303\306";
+const char coltsClassicsFirstLegText[24] =
+    "\262\264\307\317\245\257\245\351\245\267\245\303\245\257\302\350\260\354\303\306";
 
 /* JP: 牝馬クラシック第一弾
  * EN: First leg of the fillies' classics */
-const char filliesClassicsFirstLegText[24] = "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\260\354\303\306";
+const char filliesClassicsFirstLegText[24] =
+    "\314\306\307\317\245\257\245\351\245\267\245\303\245\257\302\350\260\354\303\306";
 
 /* JP: 春の短距離王決定戦
  * EN: Spring sprint championship */
-const char springSprintChampionshipText[24] = "\275\325\244\316\303\273\265\367\316\245\262\246\267\350\304\352\300\357";
+const char springSprintChampionshipText[24] =
+    "\275\325\244\316\303\273\265\367\316\245\262\246\267\350\304\352\300\357";
 
 /* JP: 高松宮記念
  * EN: Takamatsunomiya Kinen */
@@ -3776,30 +3735,49 @@ const char dirtChampionshipText[16] = "\245\300\241\274\245\310\262\246\267\350\
  * EN: February Stakes */
 const char februaryStakesText[16] = "\245\325\245\247\245\326\245\351\245\352\241\274\243\323";
 
-const char modelTestFpkName[152] = { 110, 101, 119, 100, 92, 121, 97, 109, 97, 109, 111, 116, 111, 92, 102, 112, 107, 92, 97, 103, 48, 50, 46, 102, 112, 107, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -51, -52, 76, 62, -51, -52, 76, 62, -51, -52, 76, 62, 0, 0, -128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -128, 63, 0, 0, -128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -128, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -128, 63 };
+const char modelTestFpkName[152] = {
+    110, 101, 119,  100, 92,   121, 97, 109, 97,   109, 111,  116, 111, 92, 102,  112, 107, 92, 97,   103, 48,   50,
+    46,  102, 112,  107, 0,    0,   0,  0,   0,    0,   0,    0,   0,   0,  0,    0,   0,   0,  -51,  -52, 76,   62,
+    -51, -52, 76,   62,  -51,  -52, 76, 62,  0,    0,   -128, 63,  0,   0,  0,    0,   0,   0,  0,    0,   0,    0,
+    0,   0,   0,    0,   -128, 63,  0,  0,   0,    0,   0,    0,   0,   0,  0,    0,   0,   0,  0,    0,   -128, 63,
+    0,   0,   0,    0,   0,    0,   0,  0,   0,    0,   0,    0,   0,   0,  -128, 63,  0,   0,  0,    0,   0,    0,
+    0,   0,   0,    0,   -128, 63,  0,  0,   -128, 63,  0,    0,   0,   0,  0,    0,   0,   0,  0,    0,   0,    0,
+    0,   0,   -128, 63,  0,    0,   0,  0,   0,    0,   0,    0,   0,   0,  0,    0,   0,   0,  -128, 63};
 
 /* JP: スペシャルウィーク /  グラスワンダー / エルコンドルパサー
  * EN: Special Week / Grass Wonder / El Condor Pasa */
-const char horseNameListText[64] = "\r\002\n\245\271\245\332\245\267\245\343\245\353\245\246\245\243\241\274\245\257\n\014\200\000\000\245\260\245\351\245\271\245\357\245\363\245\300\241\274\n\245\250\245\353\245\263\245\363\245\311\245\353\245\321\245\265\241\274";
+const char horseNameListText[64] = "\r\002\n\245\271\245\332\245\267\245\343\245\353\245\246\245\243\241\274\245\257\n"
+                                   "\014\200\000\000\245\260\245\351\245\271\245\357\245\363\245\300\241\274\n\245\250"
+                                   "\245\353\245\263\245\363\245\311\245\353\245\321\245\265\241\274";
 
 /* JP: ?あ / い / う / え / お
  * EN: A / I / U / E / O */
 const char vowelKanaListText[24] = "\r\002\031\001\014\?\000\000\244\242\n\244\244\n\244\246\n\244\250\n\244\252";
 
-/* JP: 天皇賞春秋連覇 / スペシャルウィーク / グランプリ３連覇 / グラスワンダー / エルコンドルパサー / サンデーサイレンス / 皐月賞 / 日本ダービー / 菊花賞
- * EN: Tenno Sho spring/autumn double / Special Week / Grand Prix triple / Grass Wonder / El Condor Pasa / Sunday Silence / Satsuki Sho / Japanese Derby / Kikuka Sho */
-const char winningRaceListText[144] = "\r\002\014\037\037\037\305\267\271\304\276\336\275\325\275\251\317\242\307\306\n\245\271\245\332\245\267\245\343\245\353\245\246\245\243\241\274\245\257\n\245\260\245\351\245\363\245\327\245\352\243\263\317\242\307\306\n\245\260\245\351\245\271\245\357\245\363\245\300\241\274\n\245\250\245\353\245\263\245\363\245\311\245\353\245\321\245\265\241\274\n\245\265\245\363\245\307\241\274\245\265\245\244\245\354\245\363\245\271\n\273\251\267\356\276\336\n\306\374\313\334\245\300\241\274\245\323\241\274\n\265\306\262\326\276\336";
+/* JP: 天皇賞春秋連覇 / スペシャルウィーク / グランプリ３連覇 / グラスワンダー / エルコンドルパサー / サンデーサイレンス
+ * / 皐月賞 / 日本ダービー / 菊花賞 EN: Tenno Sho spring/autumn double / Special Week / Grand Prix triple / Grass Wonder
+ * / El Condor Pasa / Sunday Silence / Satsuki Sho / Japanese Derby / Kikuka Sho */
+const char winningRaceListText[144] =
+    "\r\002\014\037\037\037\305\267\271\304\276\336\275\325\275\251\317\242\307\306\n\245\271\245\332\245\267\245\343"
+    "\245\353\245\246\245\243\241\274\245\257\n\245\260\245\351\245\363\245\327\245\352\243\263\317\242\307\306\n\245"
+    "\260\245\351\245\271\245\357\245\363\245\300\241\274\n\245\250\245\353\245\263\245\363\245\311\245\353\245\321\245"
+    "\265\241\274\n\245\265\245\363\245\307\241\274\245\265\245\244\245\354\245\363\245\271\n\273\251\267\356\276\336\n"
+    "\306\374\313\334\245\300\241\274\245\323\241\274\n\265\306\262\326\276\336";
 
-/* JP: ＰｌａｙＳｔａｔｉｏｎ２ /  ゼノサ 璽  /  ＭＥＭＯＲＹＣＡＲＤ /  差込口 ＭＥＭＯＲＹＣＡＲＤ /  差込口２ ハードディスク
- * EN: PlayStation 2 / Xenosa(ga) (seal) / MEMORY CARD / slot MEMORY CARD / slot 2 Hard disk */
-const char deviceListText[144] = "\015\002\031\001\031\002\243\320\243\354\243\341\243\371\243\323\243\364\243\341\243\364\243\351\243\357\243\356\243\262\012\031\000\245\274\245\316\245\265\241"
-    "\274\245\254\012\031\001\014\200\000\000\243\315\243\305\243\315\243\317\243\322\243\331\243\303\243\301\243\322\243\304\012\031\000\272\271\271\376\270\375\243"
-    "\261\012\031\001\014\000\200\000\243\315\243\305\243\315\243\317\243\322\243\331\243\303\243\301\243\322\243\304\012\031\000\272\271\271\376\270\375\243\262\037"
+/* JP: ＰｌａｙＳｔａｔｉｏｎ２ /  ゼノサ 璽  /  ＭＥＭＯＲＹＣＡＲＤ /  差込口 ＭＥＭＯＲＹＣＡＲＤ /  差込口２
+ * ハードディスク EN: PlayStation 2 / Xenosa(ga) (seal) / MEMORY CARD / slot MEMORY CARD / slot 2 Hard disk */
+const char deviceListText[144] =
+    "\015\002\031\001\031\002\243\320\243\354\243\341\243\371\243\323\243\364\243\341\243\364\243\351\243\357\243\356"
+    "\243\262\012\031\000\245\274\245\316\245\265\241"
+    "\274\245\254\012\031\001\014\200\000\000\243\315\243\305\243\315\243\317\243\322\243\331\243\303\243\301\243\322"
+    "\243\304\012\031\000\272\271\271\376\270\375\243"
+    "\261\012\031\001\014\000\200\000\243\315\243\305\243\315\243\317\243\322\243\331\243\303\243\301\243\322\243\304"
+    "\012\031\000\272\271\271\376\270\375\243\262\037"
     "\031\000\014\000\000\200\245\317\241\274\245\311\245\307\245\243\245\271\245\257\000\000\000";
 
-unsigned char modelTestColumnAlphaTable[8] = { 0, 96, 128, 96, 0, 0, 0, 0 };
+unsigned char modelTestColumnAlphaTable[8] = {0, 96, 128, 96, 0, 0, 0, 0};
 
-unsigned char modelTestRowAlphaTable[8] = { 0, 96, 128, 128, 96, 0, 0, 0 };
+unsigned char modelTestRowAlphaTable[8] = {0, 96, 128, 128, 96, 0, 0, 0};
 
 /* JP: 菊花賞
  * EN: Kikuka Sho */

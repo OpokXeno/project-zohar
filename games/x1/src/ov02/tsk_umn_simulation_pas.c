@@ -101,24 +101,16 @@ static const char *ListText[7];
 extern int MenuScenarioNoGet(void);
 extern int xglFontDebugHex(int x, int y, int value, int digits);
 
-static int UmnSimulationScriptNoTbl[] = {
-    0x000300EF,
-    0x00040149,
-    0x00010333,
-    0x00010419,
-    0x0001058B,
-    0x0001097D,
-    0x00010B35
-};
+static int UmnSimulationScriptNoTbl[] = {0x000300EF, 0x00040149, 0x00010333, 0x00010419,
+                                         0x0001058B, 0x0001097D, 0x00010B35};
 static const char *msg00_0_00A10888 = "Environmental Simulator";
 /* JP: シミュレーション
  * EN: Simulation */
-const char simulationDebugLabel[] =
-    "\245\267\245\337\245\345\245\354\241\274\245\267\245\347\245\363";
+const char simulationDebugLabel[] = "\245\267\245\337\245\345\245\354\241\274\245\267\245\347\245\363";
 
-/* Object task for the simulation window and its message. It opens them in UMN_TASK_INIT and slides them in and out with the tab state. */
-void tskUmnSimulationPas(UmnObjectTask *task, void *data)
-{
+/* Object task for the simulation window and its message. It opens them in UMN_TASK_INIT and slides them in and out with
+ * the tab state. */
+void tskUmnSimulationPas(UmnObjectTask *task, void *data) {
     UmnSimulationPasWork *work = data;
     unsigned char simulation_state = UmnWork.mode;
 
@@ -171,7 +163,8 @@ void tskUmnSimulationPas(UmnObjectTask *task, void *data)
                 targets.window = -312;
             }
 
-            /* Slides the window and message toward their targets, then draws the message inside the window's scissor area. */
+            /* Slides the window and message toward their targets, then draws the message inside the window's scissor
+             * area. */
             if (work->state != 0) {
                 MoveSlide(&work->window.x, &targets.window, 3.0f);
                 WindowDXMain(&work->window);
@@ -194,9 +187,9 @@ void tskUmnSimulationPas(UmnObjectTask *task, void *data)
     }
 }
 
-/* Object task for the information bar. While a list entry is selected it shows that simulation's name and period text, and it slides in and out with the tab state. */
-void tskUmnSimulationInfo(UmnObjectTask *task, void *data)
-{
+/* Object task for the information bar. While a list entry is selected it shows that simulation's name and period text,
+ * and it slides in and out with the tab state. */
+void tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
     UmnInfoWork *work = data;
     unsigned char simulation_state = UmnWork.mode;
 
@@ -268,9 +261,9 @@ void tskUmnSimulationInfo(UmnObjectTask *task, void *data)
         }
     }
 }
-/* Object task for the simulation list window. It fills the items from the unlocked simulations and runs the open, slide, select and close states. */
-void tskUmnSimulationList(UmnObjectTask *task, void *data)
-{
+/* Object task for the simulation list window. It fills the items from the unlocked simulations and runs the open,
+ * slide, select and close states. */
+void tskUmnSimulationList(UmnObjectTask *task, void *data) {
     UmnSimulationListWork *list = data;
     unsigned char simulation_state = UmnWork.mode;
 
@@ -374,9 +367,9 @@ void tskUmnSimulationList(UmnObjectTask *task, void *data)
         }
     }
 }
-/* Runs one frame of the simulation menu. On open it creates the three object tasks and counts the unlocked simulations; while active it handles selection and cancel; on leave it sets the chosen script and returns to the top level. */
-int UmnSimulation(void)
-{
+/* Runs one frame of the simulation menu. On open it creates the three object tasks and counts the unlocked simulations;
+ * while active it handles selection and cancel; on leave it sets the chosen script and returns to the top level. */
+int UmnSimulation(void) {
     unsigned char state = UmnWork.tab_state;
 
     switch (state) {
@@ -443,9 +436,7 @@ int UmnSimulation(void)
         }
         break;
 
-    case UMN_STEP_LEAVE:
-        UmnWork.tab_state = UMN_STEP_LEAVE_WAIT;
-        UmnWork.wait = UMN_WAIT_LEAVE;
+    case UMN_STEP_LEAVE: UmnWork.tab_state = UMN_STEP_LEAVE_WAIT; UmnWork.wait = UMN_WAIT_LEAVE;
 
     case UMN_STEP_LEAVE_WAIT:
         if (UmnWork.wait == 0) {
@@ -470,7 +461,8 @@ extern const char simCathedralShipName[16];
 extern const char simPleromaName[8];
 extern const char simEncephalonName[16];
 
-static const char * ListText[7] = { simKosmosName, simWoglindeName, simPleromaName, simBattleshipName, simCathedralShipName, simEncephalonName, simSongOfNephilimName };
+static const char *ListText[7] = {simKosmosName,        simWoglindeName,   simPleromaName,       simBattleshipName,
+                                  simCathedralShipName, simEncephalonName, simSongOfNephilimName};
 
 const char simSongOfNephilimName[24] = "Song of Nephilim";
 
@@ -488,7 +480,7 @@ const char simKosmosName[24] = "KOS-MOS Simulator";
 
 const char simulationEmptyText[8] = "";
 
-const UmnInfoName simulateInfoName = { .text = "Simulate " };
+const UmnInfoName simulateInfoName = {.text = "Simulate "};
 
 const char simulationPeriodText[8] = ".";
 

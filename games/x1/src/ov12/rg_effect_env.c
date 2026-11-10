@@ -31,8 +31,7 @@ const char effectEnvBxxFileName[] = "effect.bxx";
 const char effectEnvAssertNameNotNil[] = "pszName != NIL";
 const char effectEnvAssertResultNotNil[] = "aResult != NIL";
 
-static void _InitEnv(RgEffectEnv *pEnv)
-{
+static void _InitEnv(RgEffectEnv *pEnv) {
     if (pEnv == 0) {
         assert_prog(effectEnvAssertEnvNotNil, effectEnvSourcePath, 25);
     }
@@ -42,8 +41,7 @@ static void _InitEnv(RgEffectEnv *pEnv)
 }
 
 /* Disposes the loaded bxx, shot model and particle data, then resets the environment. */
-static void _DestructEnv(RgEffectEnv *pEnv)
-{
+static void _DestructEnv(RgEffectEnv *pEnv) {
     if (pEnv == 0) {
         assert_prog(effectEnvAssertEnvNotNil, effectEnvSourcePath, 33);
     }
@@ -59,15 +57,13 @@ static void _DestructEnv(RgEffectEnv *pEnv)
     _InitEnv(pEnv);
 }
 
-static void _WrapperDestruct(void *pEnv)
-{
+static void _WrapperDestruct(void *pEnv) {
     _DestructEnv(pEnv);
     RgHeapFree(InstanceOfRgHeap(), pEnv, effectEnvSourcePath, 46);
 }
 
 /* Returns the singleton effect environment, creating it on first use. */
-RgEffectEnv *InstanceOfRgEffectEnv(void)
-{
+RgEffectEnv *InstanceOfRgEffectEnv(void) {
     RgEffectEnv *pEnv;
 
     pEnv = RgSingletonIDGet(RG_SINGLETON_EFFECT_ENV);
@@ -80,8 +76,7 @@ RgEffectEnv *InstanceOfRgEffectEnv(void)
 }
 
 /* Loads the shot model, particle data and bxx file that are not loaded yet. */
-void RgEffectEnvLoadData(RgEffectEnv *pEnv)
-{
+void RgEffectEnvLoadData(RgEffectEnv *pEnv) {
     if (pEnv == 0) {
         assert_prog(effectEnvAssertEnvNotNil, effectEnvSourcePath, 68);
     }
@@ -89,7 +84,8 @@ void RgEffectEnvLoadData(RgEffectEnv *pEnv)
         pEnv->shotMdl = RgFileSysRead(InstanceOfRgFileSys(), effectEnvShotModelFileName, effectEnvDataDirectory);
     }
     if (pEnv->particleData == 0) {
-        pEnv->particleData = RgFileSysRead(InstanceOfRgFileSys(), effectEnvParticleDataFileName, effectEnvDataDirectory);
+        pEnv->particleData =
+            RgFileSysRead(InstanceOfRgFileSys(), effectEnvParticleDataFileName, effectEnvDataDirectory);
     }
     if (pEnv->bxx == 0) {
         pEnv->bxx = LoadRgBxx_sub(effectEnvBxxFileName, effectEnvSourcePath, 74);
@@ -97,8 +93,7 @@ void RgEffectEnvLoadData(RgEffectEnv *pEnv)
 }
 
 /* Disposes the loaded bxx, shot model and particle data and clears their pointers. */
-void RgEffectEnvDisposeData(RgEffectEnv *pEnv)
-{
+void RgEffectEnvDisposeData(RgEffectEnv *pEnv) {
     if (pEnv == 0) {
         assert_prog(effectEnvAssertEnvNotNil, effectEnvSourcePath, 82);
     }
@@ -116,16 +111,14 @@ void RgEffectEnvDisposeData(RgEffectEnv *pEnv)
     }
 }
 
-RgBxx *RgEffectEnvGetBxx(RgEffectEnv *pEnv)
-{
+RgBxx *RgEffectEnvGetBxx(RgEffectEnv *pEnv) {
     if (pEnv == 0) {
         assert_prog(effectEnvAssertEnvNotNil, effectEnvSourcePath, 104);
     }
     return pEnv->bxx;
 }
 
-RgFileSysData *RgEffectEnvGetShotMdl(RgEffectEnv *pEnv)
-{
+RgFileSysData *RgEffectEnvGetShotMdl(RgEffectEnv *pEnv) {
     if (pEnv == 0) {
         assert_prog(effectEnvAssertEnvNotNil, effectEnvSourcePath, 112);
     }
@@ -136,8 +129,7 @@ RgFileSysData *RgEffectEnvGetShotMdl(RgEffectEnv *pEnv)
  * Resumes the particle effect essences of the named link-data entry into aResult.
  * Returns the number of slots that have a texture name, or 0 when the entry is missing.
  */
-int RgEffectEnvGetParticleData(RgEffectEnv *pEnv, const char *pszName, void *aResult)
-{
+int RgEffectEnvGetParticleData(RgEffectEnv *pEnv, const char *pszName, void *aResult) {
     RgFileSysData *particleData;
     RgLinkData linkData;
     RgEffectEnvLinkEntry *linkEntry;

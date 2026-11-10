@@ -5,16 +5,13 @@
 
 static void screenMask(ScreenMaskTask *task);
 
-static int (*fxFunction[1])(XglTaskPrefix *) = {
-    (int (*)(XglTaskPrefix *))screenMask
-};
+static int (*fxFunction[1])(XglTaskPrefix *) = {(int (*)(XglTaskPrefix *))screenMask};
 
 /*
  * Per-frame update of a screen mask: starts the fade on the first call, advances the frame counter,
  * and removes the task once the frame passes duration.
  */
-static void screenMask(ScreenMaskTask *task)
-{
+static void screenMask(ScreenMaskTask *task) {
     unsigned int next_frame;
 
     if ((task->flags & 1u) == 0u) {
@@ -33,8 +30,7 @@ static void screenMask(ScreenMaskTask *task)
  * Task callback for a delayed effect: returns the countdown while it is still positive. When it
  * expires, schedules a task that runs the stored callback with the same arguments, then removes itself.
  */
-static int fxAdapter(XglTaskPrefix *entry)
-{
+static int fxAdapter(XglTaskPrefix *entry) {
     FxAdapterTask *task = (FxAdapterTask *)entry;
     int countdown;
 
@@ -52,10 +48,8 @@ static int fxAdapter(XglTaskPrefix *entry)
     {
         int (*callback)(XglTaskPrefix *) = task->next_callback;
         XglTaskScheduler *scheduler = GameLoopState[2];
-        XglTaskPrefix *active_tail =
-            scheduler != 0 ? scheduler->active_tail : 0;
-        FxAdapterTask *next_task = (FxAdapterTask *)xglTaskEntryNext(
-            scheduler, callback, active_tail);
+        XglTaskPrefix *active_tail = scheduler != 0 ? scheduler->active_tail : 0;
+        FxAdapterTask *next_task = (FxAdapterTask *)xglTaskEntryNext(scheduler, callback, active_tail);
         int i;
 
         if (next_task != 0) {
@@ -75,12 +69,10 @@ static int fxAdapter(XglTaskPrefix *entry)
  * Starts a screen mask task. The first argument is unused. The color, duration and mode arguments
  * are stored directly in the task's fields.
  */
-void FX_ScreenMask(int unused, int color, int duration, int mode)
-{
+void FX_ScreenMask(int unused, int color, int duration, int mode) {
     XglTaskScheduler *scheduler = GameLoopState[2];
-    ScreenMaskTask *task = (ScreenMaskTask *)xglTaskEntryNext(
-        scheduler, (int (*)(XglTaskPrefix *))screenMask,
-        scheduler != 0 ? scheduler->active_tail : 0);
+    ScreenMaskTask *task = (ScreenMaskTask *)xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))screenMask,
+                                                              scheduler != 0 ? scheduler->active_tail : 0);
 
     (void)unused;
     if (task != 0) {
@@ -98,16 +90,11 @@ void FX_ScreenMask(int unused, int color, int duration, int mode)
  * four of the arguments. Also starts a model fade: a fade-in when bit 0 of arguments[2] is set,
  * a fade-out otherwise.
  */
-void FX_call(int command, int effect_index, const void *arguments,
-             int argument_count)
-{
-    int (*adapter_callback)(XglTaskPrefix *) =
-        fxAdapter;
+void FX_call(int command, int effect_index, const void *arguments, int argument_count) {
+    int (*adapter_callback)(XglTaskPrefix *) = fxAdapter;
     XglTaskScheduler *scheduler = GameLoopState[2];
-    XglTaskPrefix *active_tail =
-        scheduler != 0 ? scheduler->active_tail : 0;
-    FxAdapterTask *task = (FxAdapterTask *)xglTaskEntryNext(
-        scheduler, adapter_callback, active_tail);
+    XglTaskPrefix *active_tail = scheduler != 0 ? scheduler->active_tail : 0;
+    FxAdapterTask *task = (FxAdapterTask *)xglTaskEntryNext(scheduler, adapter_callback, active_tail);
     const int *callback_arguments = arguments;
     int i;
 
@@ -127,10 +114,8 @@ void FX_call(int command, int effect_index, const void *arguments,
     }
 
     if ((callback_arguments[2] & 1) != 0) {
-        nmlModelSetActiveFadeIn(callback_arguments[1], callback_arguments[0],
-                                command);
+        nmlModelSetActiveFadeIn(callback_arguments[1], callback_arguments[0], command);
     } else {
-        nmlModelSetActiveFadeOut(callback_arguments[1], callback_arguments[0],
-                                 command);
+        nmlModelSetActiveFadeOut(callback_arguments[1], callback_arguments[0], command);
     }
 }

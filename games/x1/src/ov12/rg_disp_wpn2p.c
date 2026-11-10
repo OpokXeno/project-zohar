@@ -34,10 +34,9 @@ const char dispWpn2pAssertDispNotNil[] = "pDisp != NIL";
 const char dispWpn2pWeaponAllPictureName[] = "wpn_all.bmp";
 
 /* The on-screen Y position of each weapon slot's text, indexed by WepInfo.index. */
-static int anYPos_0[RG_EQUIP_TYPE_NUM] = { 0x168, 0x17C, 0x190 };
+static int anYPos_0[RG_EQUIP_TYPE_NUM] = {0x168, 0x17C, 0x190};
 
-static void _InitWep(WepInfo *pWep)
-{
+static void _InitWep(WepInfo *pWep) {
     if (pWep == 0) {
         assert_prog(dispWpn2pAssertWeaponNotNil, dispWpn2pSourcePath, 0x28);
     }
@@ -45,15 +44,13 @@ static void _InitWep(WepInfo *pWep)
     pWep->index = -1;
 }
 
-static void _DestructWep(WepInfo *pWep)
-{
+static void _DestructWep(WepInfo *pWep) {
     if (pWep == 0) {
         assert_prog(dispWpn2pAssertWeaponNotNil, dispWpn2pSourcePath, 0x31);
     }
 }
 
-static void _SetWep(WepInfo *pWep, RgWeapon *weapon, int index)
-{
+static void _SetWep(WepInfo *pWep, RgWeapon *weapon, int index) {
     if (pWep == 0) {
         assert_prog(dispWpn2pAssertWeaponNotNil, dispWpn2pSourcePath, 0x37);
     }
@@ -65,8 +62,7 @@ static void _SetWep(WepInfo *pWep, RgWeapon *weapon, int index)
     }
 }
 
-static void _UpdateWep(WepInfo *pWep, RgStatus *pRobot)
-{
+static void _UpdateWep(WepInfo *pWep, RgStatus *pRobot) {
     RgWeapon *weapon;
 
     if (pWep == 0) {
@@ -84,9 +80,7 @@ static void _UpdateWep(WepInfo *pWep, RgStatus *pRobot)
 }
 
 /* Draws one weapon slot's text row: the weapon name (or UNARMED) and its remaining count. */
-static void _DispWep(WepInfo *pWep, XrgPaint2D *paint, RgBxxPic *weaponPic,
-                     RgFont *bulletFont, int x)
-{
+static void _DispWep(WepInfo *pWep, XrgPaint2D *paint, RgBxxPic *weaponPic, RgFont *bulletFont, int x) {
     RgBattleCommonDataEnv *env;
     RgFont *font;
     RgWeapon *weapon;
@@ -104,14 +98,12 @@ static void _DispWep(WepInfo *pWep, XrgPaint2D *paint, RgBxxPic *weaponPic,
             if (font != 0) {
                 ess = RgWeaponGetEss(weapon);
                 if (ess != 0) {
-                    RgFontStr(paint, font, ess->databaseName, x,
-                             anYPos_0[pWep->index], 0);
+                    RgFontStr(paint, font, ess->databaseName, x, anYPos_0[pWep->index], 0);
                 }
             }
             if (bulletFont != 0) {
                 RgDispWpnDat_CreateRestNumStr(weapon, buf);
-                RgFontStr(paint, bulletFont, buf, x + 0x40,
-                         anYPos_0[pWep->index], 0);
+                RgFontStr(paint, bulletFont, buf, x + 0x40, anYPos_0[pWep->index], 0);
             }
         } else if (font != 0) {
             RgFontStr(paint, font, dispWpn2pUnarmedText, x, anYPos_0[pWep->index], 0);
@@ -120,8 +112,7 @@ static void _DispWep(WepInfo *pWep, XrgPaint2D *paint, RgBxxPic *weaponPic,
 }
 
 /* Creates the paint layer and gauge of one robot info block and clears its slots. */
-static void _InitRobInfo(RobInfo *pInfo)
-{
+static void _InitRobInfo(RobInfo *pInfo) {
     unsigned int i;
 
     if (pInfo == 0) {
@@ -139,8 +130,7 @@ static void _InitRobInfo(RobInfo *pInfo)
     }
 }
 
-static void _DestructRobInfo(RobInfo *pInfo)
-{
+static void _DestructRobInfo(RobInfo *pInfo) {
     unsigned int i;
 
     if (pInfo == 0) {
@@ -158,8 +148,7 @@ static void _DestructRobInfo(RobInfo *pInfo)
  * board textures are set up only for a non-null robot; side picks the draw ID
  * and the X position.
  */
-static void _SetRobInfo(RobInfo *pInfo, RgStatus *pRobot, int side)
-{
+static void _SetRobInfo(RobInfo *pInfo, RgStatus *pRobot, int side) {
     unsigned int i;
     RgBattleCommonDataEnv *battleData;
     RgBxx *displayTexture;
@@ -200,8 +189,7 @@ static void _SetRobInfo(RobInfo *pInfo, RgStatus *pRobot, int side)
     RgGaugeDispSetPos(gaugeDisplay, pInfo->posX + 24, 426);
 }
 
-static void _PassTimeRobInfo(RobInfo *pInfo, float deltaTime)
-{
+static void _PassTimeRobInfo(RobInfo *pInfo, float deltaTime) {
     RgStatus *robot;
 
     if (pInfo == 0) {
@@ -216,8 +204,7 @@ static void _PassTimeRobInfo(RobInfo *pInfo, float deltaTime)
 }
 
 /* Draws one side's weapon rows, dash gauge and board pictures, then flushes the paint. */
-static void _DispRobInfo(RobInfo *pInfo, RgBxxPic *weaponPic, RgFont *bulletFont)
-{
+static void _DispRobInfo(RobInfo *pInfo, RgBxxPic *weaponPic, RgFont *bulletFont) {
     unsigned int i;
     XrgPaint2D *paint;
 
@@ -228,8 +215,7 @@ static void _DispRobInfo(RobInfo *pInfo, RgBxxPic *weaponPic, RgFont *bulletFont
         paint = pInfo->paint;
         for (i = 0; i < RG_EQUIP_TYPE_NUM; i++) {
             _UpdateWep(&pInfo->wep[i], pInfo->robot);
-            _DispWep(&pInfo->wep[i], paint, weaponPic, bulletFont,
-                    pInfo->posX);
+            _DispWep(&pInfo->wep[i], paint, weaponPic, bulletFont, pInfo->posX);
         }
         RgGaugeDraw(pInfo->gauge, paint);
         if (pInfo->boardSbPic != 0) {
@@ -256,8 +242,7 @@ static void _DispRobInfo(RobInfo *pInfo, RgBxxPic *weaponPic, RgFont *bulletFont
 }
 
 /* Initializes both robot info blocks, the bullet font and the weapon picture. */
-static void _InitDisp(RgDispWpn2P *pDisp)
-{
+static void _InitDisp(RgDispWpn2P *pDisp) {
     RgBattleCommonDataEnv *env;
     RgBxx *dispTex;
 
@@ -276,8 +261,7 @@ static void _InitDisp(RgDispWpn2P *pDisp)
     }
 }
 
-static void _DestructDisp(RgDispWpn2P *pDisp)
-{
+static void _DestructDisp(RgDispWpn2P *pDisp) {
     if (pDisp == 0) {
         assert_prog(dispWpn2pAssertDispNotNil, dispWpn2pSourcePath, 0x158);
     }
@@ -285,18 +269,15 @@ static void _DestructDisp(RgDispWpn2P *pDisp)
     _DestructRobInfo(&pDisp->rob[1]);
 }
 
-RgDispWpn2P *CreateRgDispWpn2P(void)
-{
+RgDispWpn2P *CreateRgDispWpn2P(void) {
     RgDispWpn2P *pDisp;
 
-    pDisp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgDispWpn2P), dispWpn2pSourcePath,
-                        0x161);
+    pDisp = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgDispWpn2P), dispWpn2pSourcePath, 0x161);
     _InitDisp(pDisp);
     return pDisp;
 }
 
-void DisposeRgDispWpn2P(RgDispWpn2P *pDisp)
-{
+void DisposeRgDispWpn2P(RgDispWpn2P *pDisp) {
     if (pDisp == 0) {
         assert_prog(dispWpn2pAssertDispNotNil, dispWpn2pSourcePath, 0x169);
     }
@@ -304,9 +285,7 @@ void DisposeRgDispWpn2P(RgDispWpn2P *pDisp)
     RgHeapFree(InstanceOfRgHeap(), pDisp, dispWpn2pSourcePath, 0x16B);
 }
 
-void RgDispWpn2PSetRobot(RgDispWpn2P *pDisp, RgStatus *pRobot1,
-                         RgStatus *pRobot2)
-{
+void RgDispWpn2PSetRobot(RgDispWpn2P *pDisp, RgStatus *pRobot1, RgStatus *pRobot2) {
     if (pDisp == 0) {
         assert_prog(dispWpn2pAssertDispNotNil, dispWpn2pSourcePath, 0x175);
     }
@@ -314,8 +293,7 @@ void RgDispWpn2PSetRobot(RgDispWpn2P *pDisp, RgStatus *pRobot1,
     _SetRobInfo(&pDisp->rob[1], pRobot2, 1);
 }
 
-void RgDispWpn2PPassTime(RgDispWpn2P *pDisp, float deltaTime)
-{
+void RgDispWpn2PPassTime(RgDispWpn2P *pDisp, float deltaTime) {
     unsigned int i;
 
     if (pDisp == 0) {
@@ -326,8 +304,7 @@ void RgDispWpn2PPassTime(RgDispWpn2P *pDisp, float deltaTime)
     }
 }
 
-void RgDispWpn2PDisp(RgDispWpn2P *pDisp)
-{
+void RgDispWpn2PDisp(RgDispWpn2P *pDisp) {
     unsigned int i;
 
     if (pDisp == 0) {

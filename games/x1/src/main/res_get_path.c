@@ -16,16 +16,15 @@
 #include "main/xgl_cd.h"
 #include "main/game.h"
 
-
 /* Scene resource script. */
-#define SCENE_PATH_COUNT 20           /* tbl_0_00366420 directories */
-#define RES_PATH_MAX 0x100            /* path and name buffers */
-#define SCENE_TXT_SIZE 0x800          /* scene script buffer */
-#define SCENE_TXT_SIGNATURE 0x6E637323 /* "#scn" */
+#define SCENE_PATH_COUNT 20             /* tbl_0_00366420 directories */
+#define RES_PATH_MAX 0x100              /* path and name buffers */
+#define SCENE_TXT_SIZE 0x800            /* scene script buffer */
+#define SCENE_TXT_SIGNATURE 0x6E637323  /* "#scn" */
 #define SCENE_TXT_EMPTY_FILL 0xCDCDCDCD /* signature value before the script is read */
-#define ARX_SIGNATURE 0x00585241      /* "ARX\0" compressed resource */
+#define ARX_SIGNATURE 0x00585241        /* "ARX\0" compressed resource */
 #define ARC_HEADER_WORDS 0x40
-#define RES_WORK_BASE 0x0112A000      /* first resource work address */
+#define RES_WORK_BASE 0x0112A000 /* first resource work address */
 
 /* Resource id layout: scene (0x0fffffff), model slot (0x1000 per root entry),
  * alias group (0x100 per child) and the face flag. */
@@ -38,25 +37,18 @@
 #define RES_ID_MOTION_NAMED_TAG 0x03000000
 
 /* Sound banks written by the resource script. */
-#define SOUND_BANK_FOOT 2         /* leader foot-step effects (loadse) */
-#define SOUND_BANK_ENV 3          /* map environment effects (loadse) */
-#define SOUND_BANK_ENEMY_BASE 4   /* enemy/NPC effect banks 4 .. 11 */
+#define SOUND_BANK_FOOT 2       /* leader foot-step effects (loadse) */
+#define SOUND_BANK_ENV 3        /* map environment effects (loadse) */
+#define SOUND_BANK_ENEMY_BASE 4 /* enemy/NPC effect banks 4 .. 11 */
 #define ENEMY_SE_BANK_COUNT 8
 #define ENEMY_SE_BANK_STRIDE 0x10000
 #define ENEMY_SE_BANK_ADDRESS_BASE 0x40000
 
 /* EnemySeBank.type, selected by the command name. */
-enum EnemySeKind {
-    ENEMY_SE_ENEMY = 0,
-    ENEMY_SE_NPC = 1
-};
+enum EnemySeKind { ENEMY_SE_ENEMY = 0, ENEMY_SE_NPC = 1 };
 
 /* GameMpeg2Play mode. */
-enum Mpeg2Mode {
-    MPEG2_MODE_BATTLE = 1,
-    MPEG2_MODE_NORMAL = 2,
-    MPEG2_MODE_NOFADE = 5
-};
+enum Mpeg2Mode { MPEG2_MODE_BATTLE = 1, MPEG2_MODE_NORMAL = 2, MPEG2_MODE_NOFADE = 5 };
 
 #define MOTION_ID_MAX 14
 
@@ -85,7 +77,7 @@ typedef struct {
 typedef struct ResourceKeyEntry {
     const char *key;
     union {
-        const char **names;               /* CIDn, MU, ... lists of alias names */
+        const char **names;                /* CIDn, MU, ... lists of alias names */
         struct ResourceKeyEntry *children; /* model: the key table nested under it */
     } aliases;
     const char *path_prefix;
@@ -99,15 +91,14 @@ typedef struct ResourceKeyEntry {
  */
 typedef struct {
     u8 unmodeled_00[0x10];
-    u32 flags;      /* +0x10 */
+    u32 flags; /* +0x10 */
     u8 unmodeled_14[4];
-    int scene_id;   /* +0x18 */
+    int scene_id; /* +0x18 */
     u8 unmodeled_1c[0x34];
     s16 map_id;
     u16 unmodeled_52;
     void *map_load_result;
 } GameLoopStatePrefix;
-
 
 typedef struct {
     const char *name;
@@ -260,79 +251,47 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer);
 static int RES_loadFileSub(int callback, int resource_id, void *address);
 u8 ScenePath = 0;
 
-static ResourceKeyEntry CID[8] = {
-    { ResEmptyName, CID0, ResPcPath },
-    { ResEmptyName, CID1, ResNpcPath },
-    { ResEmptyName, CID2, ResPplPath },
-    { ResEmptyName, CID3, ResPplPath },
-    { ResEmptyName, CID4, ResPplPath },
-    { ResEmptyName, CID5, ResPplPath },
-    { ResEmptyName, CID6, ResCitiPath },
-    { 0, 0, 0 }
-};
+static ResourceKeyEntry CID[8] = {{ResEmptyName, CID0, ResPcPath},   {ResEmptyName, CID1, ResNpcPath},
+                                  {ResEmptyName, CID2, ResPplPath},  {ResEmptyName, CID3, ResPplPath},
+                                  {ResEmptyName, CID4, ResPplPath},  {ResEmptyName, CID5, ResPplPath},
+                                  {ResEmptyName, CID6, ResCitiPath}, {0, 0, 0}};
 
 static ResourceKeyEntry RID[4] = {
-    { ResVxName, RID0, ResVxVxPath },
-    { ResAgName, RID1, ResAgAgPath },
-    { ResEmptyName, RID2, ResEtcPath },
-    { 0, 0, 0 }
-};
+    {ResVxName, RID0, ResVxVxPath}, {ResAgName, RID1, ResAgAgPath}, {ResEmptyName, RID2, ResEtcPath}, {0, 0, 0}};
 
-static ResourceKeyEntry WID[10] = {
-    { ResKosName, WID0, ResPcKosPath },
-    { ResMmoName, WID1, ResPcMmoPath },
-    { ResZigName, WID2, ResPcZigPath },
-    { ResJrPrefixName, WID3, ResPcJrPath },
-    { ResStnName, WID4, ResPcStnPath },
-    { ResSonName, WID5, ResPcSonPath },
-    { ResEmptyName, WID6, ResRoboPath },
-    { ResEmptyName, WID7, ResEnemyPath },
-    { ResChoName, WID8, ResPcChoPath },
-    { 0, 0, 0 }
-};
+static ResourceKeyEntry WID[10] = {{ResKosName, WID0, ResPcKosPath},  {ResMmoName, WID1, ResPcMmoPath},
+                                   {ResZigName, WID2, ResPcZigPath},  {ResJrPrefixName, WID3, ResPcJrPath},
+                                   {ResStnName, WID4, ResPcStnPath},  {ResSonName, WID5, ResPcSonPath},
+                                   {ResEmptyName, WID6, ResRoboPath}, {ResEmptyName, WID7, ResEnemyPath},
+                                   {ResChoName, WID8, ResPcChoPath},  {0, 0, 0}};
 
-static ResourceKeyEntry EID[17] = {
-    { ResGunoName, EID0, ResGunoGunoPath },
-    { ResUtmaName, EID1, ResUtmaUtmaPath },
-    { ResUtreName, EID2, ResUtreUtrePath },
-    { ResUtsoName, EID3, ResUtsoUtsoPath },
-    { ResUtroName, EID4, ResUtroUtroPath },
-    { ResFemaName, EID5, ResFemaFemaPath },
-    { ResFeroName, EID6, ResFeroFeroPath },
-    { ResFesoName, EID7, ResFesoFesoPath },
-    { ResFereName, EID8, ResFereFerePath },
-    { ResSeparatorName, EID8, ResGunoGunoPath },
-    { ResSeparatorName, EID8, ResGunoGunoPath },
-    { ResSeparatorName, EID8, ResGunoGunoPath },
-    { ResSeparatorName, EID8, ResGunoGunoPath },
-    { ResSeparatorName, EID8, ResGunoGunoPath },
-    { ResSeparatorName, EID8, ResGunoGunoPath },
-    { ResBossName, EIDf, ResBossBossPath },
-    { 0, 0, 0 }
-};
+static ResourceKeyEntry EID[17] = {{ResGunoName, EID0, ResGunoGunoPath},
+                                   {ResUtmaName, EID1, ResUtmaUtmaPath},
+                                   {ResUtreName, EID2, ResUtreUtrePath},
+                                   {ResUtsoName, EID3, ResUtsoUtsoPath},
+                                   {ResUtroName, EID4, ResUtroUtroPath},
+                                   {ResFemaName, EID5, ResFemaFemaPath},
+                                   {ResFeroName, EID6, ResFeroFeroPath},
+                                   {ResFesoName, EID7, ResFesoFesoPath},
+                                   {ResFereName, EID8, ResFereFerePath},
+                                   {ResSeparatorName, EID8, ResGunoGunoPath},
+                                   {ResSeparatorName, EID8, ResGunoGunoPath},
+                                   {ResSeparatorName, EID8, ResGunoGunoPath},
+                                   {ResSeparatorName, EID8, ResGunoGunoPath},
+                                   {ResSeparatorName, EID8, ResGunoGunoPath},
+                                   {ResSeparatorName, EID8, ResGunoGunoPath},
+                                   {ResBossName, EIDf, ResBossBossPath},
+                                   {0, 0, 0}};
 
-static ResourceKeyEntry MID[2] = {
-    { ResEmptyName, MID0, ResMobj000MobjPath },
-    { 0, 0, 0 }
-};
+static ResourceKeyEntry MID[2] = {{ResEmptyName, MID0, ResMobj000MobjPath}, {0, 0, 0}};
 
-static ResourceKeyEntry AID[2] = {
-    { ResEmptyName, AID0, ResAobj000AccPath },
-    { 0, 0, 0 }
-};
+static ResourceKeyEntry AID[2] = {{ResEmptyName, AID0, ResAobj000AccPath}, {0, 0, 0}};
 
-static ResourceKeyEntry MOBJ[10] = {
-    { ResMuName, MU, ResMuobjMUPath },
-    { ResMuwName, MUW, ResMuwobjMuwPath },
-    { ResTreName, TRE, ResTreobjTrePath },
-    { ResTreName, TRE, ResTreobjTrePath },
-    { ResMuxName, MUX, ResMuxobjMuxPath },
-    { ResMuxName, MUX, ResMuxobjMuxPath },
-    { ResMufName, MUF, ResMufobjMufPath },
-    { ResMufName, MUF, ResMufobjMufPath },
-    { ResMusName, MUS, ResMusobjMusPath },
-    { 0, 0, 0 }
-};
+static ResourceKeyEntry MOBJ[10] = {{ResMuName, MU, ResMuobjMUPath},     {ResMuwName, MUW, ResMuwobjMuwPath},
+                                    {ResTreName, TRE, ResTreobjTrePath}, {ResTreName, TRE, ResTreobjTrePath},
+                                    {ResMuxName, MUX, ResMuxobjMuxPath}, {ResMuxName, MUX, ResMuxobjMuxPath},
+                                    {ResMufName, MUF, ResMufobjMufPath}, {ResMufName, MUF, ResMufobjMufPath},
+                                    {ResMusName, MUS, ResMusobjMusPath}, {0, 0, 0}};
 
 static ResourceKeyEntry model[9] = {
     {ResCidName, {.children = CID}, ResCharPath},
@@ -347,111 +306,632 @@ static ResourceKeyEntry model[9] = {
 };
 
 static const char *tbl_0_00366420[SCENE_PATH_COUNT] = {
-    ResDataScenePath, ResDataSceneTestPath, ResDataSceneCheckPath, ResDataSceneCfPath, ResDataSceneEventPath,
-    ResDataSceneGashPath, ResDataSceneFujiPath, ResDataSceneKojimaPath, ResDataSceneSakisakoPath, ResDataSceneKonishiPath,
-    ResDataSceneKojiPath, ResDataSceneNvYonePath, ResDataSceneNakaharaPath, ResDataSceneYajimaPath, ResDataSceneKuramotoPath,
-    ResDataSceneKeiichiPath, ResDataSceneSatoPath, ResDataSceneSugisawaPath, ResDataSceneYagiPath, ResDataSceneItaiPath
-};
+    ResDataScenePath,         ResDataSceneTestPath,     ResDataSceneCheckPath,    ResDataSceneCfPath,
+    ResDataSceneEventPath,    ResDataSceneGashPath,     ResDataSceneFujiPath,     ResDataSceneKojimaPath,
+    ResDataSceneSakisakoPath, ResDataSceneKonishiPath,  ResDataSceneKojiPath,     ResDataSceneNvYonePath,
+    ResDataSceneNakaharaPath, ResDataSceneYajimaPath,   ResDataSceneKuramotoPath, ResDataSceneKeiichiPath,
+    ResDataSceneSatoPath,     ResDataSceneSugisawaPath, ResDataSceneYagiPath,     ResDataSceneItaiPath};
 
 GameResourceEntry GameResource[GAME_RESOURCE_COUNT] = {0};
 
-static const char * CID0[54] = { ResShionShion4Name, ResKosmosName, ResChaosName, ResMomoName, ResJrName, ResZiggyName, ResShitanName, ResShionChName, ResShion1Shion5Name, ResShion2Name, ResShion3Name, ResShionName, ResShion5Shion1Name, ResKosmos1Name, ResKosmos2Name, ResKosmos3Name, ResKosmos5Name, ResChaos1Name, ResChaos2Name, ResMomo1Name, ResMomo2Name, ResMomo3Name, ResMomo4Name, ResJr1Name, ResJr2Name, ResJr3Name, ResZiggy1Name, ResShitan1Name, ResShitan2Name, ResShionHShion4HName, ResKosmosHName, ResChaosHName, ResMomoHName, ResJrHName, ResZiggyHName, ResShitanHName, ResKosmosH1Name, ResKosmosH2Name, ResKosmosH3Name, ResKosmosH4Name, ResKosmosH5Name, ResKosmosH6Name, ResShion1HShion5HName, ResJr1HName, ResShion2HName, ResShion3HName, ResJr4Name, ResShion4HShionHName, ResShion5HShion1HName, ResMomo5Name, ResMomo5HName, ResMomo6Name, ResShion6HName, 0 };
+static const char *CID0[54] = {ResShionShion4Name,
+                               ResKosmosName,
+                               ResChaosName,
+                               ResMomoName,
+                               ResJrName,
+                               ResZiggyName,
+                               ResShitanName,
+                               ResShionChName,
+                               ResShion1Shion5Name,
+                               ResShion2Name,
+                               ResShion3Name,
+                               ResShionName,
+                               ResShion5Shion1Name,
+                               ResKosmos1Name,
+                               ResKosmos2Name,
+                               ResKosmos3Name,
+                               ResKosmos5Name,
+                               ResChaos1Name,
+                               ResChaos2Name,
+                               ResMomo1Name,
+                               ResMomo2Name,
+                               ResMomo3Name,
+                               ResMomo4Name,
+                               ResJr1Name,
+                               ResJr2Name,
+                               ResJr3Name,
+                               ResZiggy1Name,
+                               ResShitan1Name,
+                               ResShitan2Name,
+                               ResShionHShion4HName,
+                               ResKosmosHName,
+                               ResChaosHName,
+                               ResMomoHName,
+                               ResJrHName,
+                               ResZiggyHName,
+                               ResShitanHName,
+                               ResKosmosH1Name,
+                               ResKosmosH2Name,
+                               ResKosmosH3Name,
+                               ResKosmosH4Name,
+                               ResKosmosH5Name,
+                               ResKosmosH6Name,
+                               ResShion1HShion5HName,
+                               ResJr1HName,
+                               ResShion2HName,
+                               ResShion3HName,
+                               ResJr4Name,
+                               ResShion4HShionHName,
+                               ResShion5HShion1HName,
+                               ResMomo5Name,
+                               ResMomo5HName,
+                               ResMomo6Name,
+                               ResShion6HName,
+                               0};
 
-static const char * CID1[89] = { ResMarglisName, ResMarglis1Name, ResGaignunName, ResGaignun1Name, ResAlbeltName, ResAlbelt1Name, ResAllenName, ResAllen1Name, ResKebinName, ResKebin1Name, ResKebin2Name, ResVirgilName, ResVirgil1Name, ResVirgil2Name, ResVirgil3Name, ResVirgil4Name, ResFriedName, ResEllyName, ResMatehwsName, ResMatehws1Name, ResTonnyName, ResHammerName, ResAndrewName, ResAndrew1Name, ResAndrew2Name, ResAndrew3Name, ResAndrew4Name, ResFebName, ResYuriName, ResJoachimName, ResSellersName, ResMaryName, ResShelleyName, ResAbelName, ResHelmerName, ResVoyagerName, ResMiyukiName, ResLapisName, ResCeciliaName, ResCathName, ResShiDadName, ResShiMamName, ResStepMamName, ResPelegriName, ResTogashiName, ResMoriyamaName, ResHynlinName, ResShalronName, ResKJoachName, ResAndWifeName, ResAndDaugName, ResElly2Name, ResVanName, ResChiefName, ResCecilia1Name, ResCath1Name, ResJoachim1Name, ResMarglisHName, ResAlbeltHName, ResAllenHName, ResKebinHName, ResVirgilHName, ResFriedHName, ResMatehwsHMatehwsName, ResEllyHName, ResKebin1HName, ResVirgil2HName, ResVirgil4HName, ResAndrew5Name, ResAndrew6Name, ResAndrew7Name, ResAndrew8Name, ResAlbelt2HName, ResVirgil1HName, ResVirgil3HName, ResAndrewHAndrewName, ResAndrewHAndrew1Name, ResAndrewHAndrew2Name, ResAndrewHAndrew3Name, ResAndrewHAndrew4Name, ResAndrewHAndrew5Name, ResAndrewHAndrew6Name, ResGaignunHName, ResTonnyHTonnyName, ResHammerHHammerName, ResFeb1Name, ResAlbelt3HName, ResAndrew9Name, 0 };
+static const char *CID1[89] = {ResMarglisName,
+                               ResMarglis1Name,
+                               ResGaignunName,
+                               ResGaignun1Name,
+                               ResAlbeltName,
+                               ResAlbelt1Name,
+                               ResAllenName,
+                               ResAllen1Name,
+                               ResKebinName,
+                               ResKebin1Name,
+                               ResKebin2Name,
+                               ResVirgilName,
+                               ResVirgil1Name,
+                               ResVirgil2Name,
+                               ResVirgil3Name,
+                               ResVirgil4Name,
+                               ResFriedName,
+                               ResEllyName,
+                               ResMatehwsName,
+                               ResMatehws1Name,
+                               ResTonnyName,
+                               ResHammerName,
+                               ResAndrewName,
+                               ResAndrew1Name,
+                               ResAndrew2Name,
+                               ResAndrew3Name,
+                               ResAndrew4Name,
+                               ResFebName,
+                               ResYuriName,
+                               ResJoachimName,
+                               ResSellersName,
+                               ResMaryName,
+                               ResShelleyName,
+                               ResAbelName,
+                               ResHelmerName,
+                               ResVoyagerName,
+                               ResMiyukiName,
+                               ResLapisName,
+                               ResCeciliaName,
+                               ResCathName,
+                               ResShiDadName,
+                               ResShiMamName,
+                               ResStepMamName,
+                               ResPelegriName,
+                               ResTogashiName,
+                               ResMoriyamaName,
+                               ResHynlinName,
+                               ResShalronName,
+                               ResKJoachName,
+                               ResAndWifeName,
+                               ResAndDaugName,
+                               ResElly2Name,
+                               ResVanName,
+                               ResChiefName,
+                               ResCecilia1Name,
+                               ResCath1Name,
+                               ResJoachim1Name,
+                               ResMarglisHName,
+                               ResAlbeltHName,
+                               ResAllenHName,
+                               ResKebinHName,
+                               ResVirgilHName,
+                               ResFriedHName,
+                               ResMatehwsHMatehwsName,
+                               ResEllyHName,
+                               ResKebin1HName,
+                               ResVirgil2HName,
+                               ResVirgil4HName,
+                               ResAndrew5Name,
+                               ResAndrew6Name,
+                               ResAndrew7Name,
+                               ResAndrew8Name,
+                               ResAlbelt2HName,
+                               ResVirgil1HName,
+                               ResVirgil3HName,
+                               ResAndrewHAndrewName,
+                               ResAndrewHAndrew1Name,
+                               ResAndrewHAndrew2Name,
+                               ResAndrewHAndrew3Name,
+                               ResAndrewHAndrew4Name,
+                               ResAndrewHAndrew5Name,
+                               ResAndrewHAndrew6Name,
+                               ResGaignunHName,
+                               ResTonnyHTonnyName,
+                               ResHammerHHammerName,
+                               ResFeb1Name,
+                               ResAlbelt3HName,
+                               ResAndrew9Name,
+                               0};
 
-static const char * CID2[32] = { ResSpaceName, ResVecMName, ResVecM1Name, ResVecM2Name, ResVecWName, ResVecW1Name, ResOffMName, ResOffM1Name, ResOffM2Name, ResOffM3Name, ResOffWName, ResOffW1Name, ResPilotName, ResSoldName, ResEngName, ResEngOffName, ResSuukiName, ResRwMName, ResRwM1Name, ResRwM2Name, ResRwWName, ResRwW1Name, ResRwW2Name, ResEsoldName, ResBrealMName, ResBrealM1Name, ResBrealM2Name, ResBrealM3Name, ResBrealM4Name, ResBrealWName, ResBrealW1Name, 0 };
+static const char *CID2[32] = {ResSpaceName,   ResVecMName,    ResVecM1Name,   ResVecM2Name,
+                               ResVecWName,    ResVecW1Name,   ResOffMName,    ResOffM1Name,
+                               ResOffM2Name,   ResOffM3Name,   ResOffWName,    ResOffW1Name,
+                               ResPilotName,   ResSoldName,    ResEngName,     ResEngOffName,
+                               ResSuukiName,   ResRwMName,     ResRwM1Name,    ResRwM2Name,
+                               ResRwWName,     ResRwW1Name,    ResRwW2Name,    ResEsoldName,
+                               ResBrealMName,  ResBrealM1Name, ResBrealM2Name, ResBrealM3Name,
+                               ResBrealM4Name, ResBrealWName,  ResBrealW1Name, 0};
 
-static const char * CID3[29] = { ResCommiName, ResCommi1Name, ResCommi2Name, ResCommi3Name, ResCommi4Name, ResCommi5Name, ResGoveWName, ResGoveW1Name, ResGoveW2Name, ResUSoldName, ResUSpaceName, ResRealMName, ResRealM1Name, ResRealM2Name, ResRealWName, ResRealW1Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResRealW2Name, ResUSoldsName, 0 };
+static const char *CID3[29] = {ResCommiName,
+                               ResCommi1Name,
+                               ResCommi2Name,
+                               ResCommi3Name,
+                               ResCommi4Name,
+                               ResCommi5Name,
+                               ResGoveWName,
+                               ResGoveW1Name,
+                               ResGoveW2Name,
+                               ResUSoldName,
+                               ResUSpaceName,
+                               ResRealMName,
+                               ResRealM1Name,
+                               ResRealM2Name,
+                               ResRealWName,
+                               ResRealW1Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResRealW2Name,
+                               ResUSoldsName,
+                               0};
 
-static const char * CID4[17] = { ResDuName, ResDu1Name, ResDu2Name, ResHyakuName, ResAssMName, ResAssM1Name, ResAssM2Name, ResAssWName, ResGoveMName, ResGoveM1Name, ResGoveM2Name, ResGoveM2Name, ResGoveM2Name, ResKanchoName, ResAssM3Name, ResAssM4Name, 0 };
+static const char *CID4[17] = {ResDuName,
+                               ResDu1Name,
+                               ResDu2Name,
+                               ResHyakuName,
+                               ResAssMName,
+                               ResAssM1Name,
+                               ResAssM2Name,
+                               ResAssWName,
+                               ResGoveMName,
+                               ResGoveM1Name,
+                               ResGoveM2Name,
+                               ResGoveM2Name,
+                               ResGoveM2Name,
+                               ResKanchoName,
+                               ResAssM3Name,
+                               ResAssM4Name,
+                               0};
 
-static const char * CID5[10] = { ResContName, ResUticMName, ResUticM1Name, ResUticM2Name, ResUticWName, ResUticW1Name, ResUticW2Name, ResPolMName, ResPolWName, 0 };
+static const char *CID5[10] = {ResContName,   ResUticMName,  ResUticM1Name, ResUticM2Name, ResUticWName,
+                               ResUticW1Name, ResUticW2Name, ResPolMName,   ResPolWName,   0};
 
-static const char * CID6[81] = { ResManAName, ResManA1Name, ResManA2Name, ResManBName, ResManB1Name, ResManB2Name, ResOjiAName, ResOjiA1Name, ResOjiA2Name, ResOjiBName, ResOjiB1Name, ResOjiB2Name, ResJijiAName, ResJijiA1Name, ResJijiA2Name, ResJijiBName, ResJijiB1Name, ResJijiB2Name, ResKidsmAName, ResKidsmA1Name, ResKidsmA2Name, ResKidsmBName, ResKidsmB1Name, ResKidsmB2Name, ResBoyAName, ResBoyA1Name, ResBoyA2Name, ResBoyBName, ResBoyB1Name, ResBoyB2Name, ResWmanAName, ResWmanA1Name, ResWmanA2Name, ResWmanBName, ResWmanB1Name, ResWmanB2Name, ResObaAName, ResObaA1Name, ResObaA2Name, ResObaBName, ResObaB1Name, ResObaB2Name, ResBabaAName, ResBabaA1Name, ResBabaA2Name, ResBabaBName, ResBabaB1Name, ResBabaB2Name, ResKidswAName, ResKidswA1Name, ResKidswA2Name, ResKidswBName, ResKidswB1Name, ResKidswB2Name, ResGirlAName, ResGirlA1Name, ResGirlA2Name, ResGirlBName, ResGirlB1Name, ResGirlB2Name, ResBreadName, ResBarOjiName, ResBarMName, ResDoctorName, ResNurseName, ResCleChName, ResRobotName, ResKingName, ResCleObaName, ResBreadChName, ResInnGirlName, ResMouthName, ResGoroName, ResPilotNoName, ResKingCatName, ResBartenName, ResSpyName, ResInnOjiName, ResScotName, ResEngOjiName, 0 };
+static const char *CID6[81] = {ResManAName,    ResManA1Name,   ResManA2Name,
+                               ResManBName,    ResManB1Name,   ResManB2Name,
+                               ResOjiAName,    ResOjiA1Name,   ResOjiA2Name,
+                               ResOjiBName,    ResOjiB1Name,   ResOjiB2Name,
+                               ResJijiAName,   ResJijiA1Name,  ResJijiA2Name,
+                               ResJijiBName,   ResJijiB1Name,  ResJijiB2Name,
+                               ResKidsmAName,  ResKidsmA1Name, ResKidsmA2Name,
+                               ResKidsmBName,  ResKidsmB1Name, ResKidsmB2Name,
+                               ResBoyAName,    ResBoyA1Name,   ResBoyA2Name,
+                               ResBoyBName,    ResBoyB1Name,   ResBoyB2Name,
+                               ResWmanAName,   ResWmanA1Name,  ResWmanA2Name,
+                               ResWmanBName,   ResWmanB1Name,  ResWmanB2Name,
+                               ResObaAName,    ResObaA1Name,   ResObaA2Name,
+                               ResObaBName,    ResObaB1Name,   ResObaB2Name,
+                               ResBabaAName,   ResBabaA1Name,  ResBabaA2Name,
+                               ResBabaBName,   ResBabaB1Name,  ResBabaB2Name,
+                               ResKidswAName,  ResKidswA1Name, ResKidswA2Name,
+                               ResKidswBName,  ResKidswB1Name, ResKidswB2Name,
+                               ResGirlAName,   ResGirlA1Name,  ResGirlA2Name,
+                               ResGirlBName,   ResGirlB1Name,  ResGirlB2Name,
+                               ResBreadName,   ResBarOjiName,  ResBarMName,
+                               ResDoctorName,  ResNurseName,   ResCleChName,
+                               ResRobotName,   ResKingName,    ResCleObaName,
+                               ResBreadChName, ResInnGirlName, ResMouthName,
+                               ResGoroName,    ResPilotNoName, ResKingCatName,
+                               ResBartenName,  ResSpyName,     ResInnOjiName,
+                               ResScotName,    ResEngOjiName,  0};
 
-static const char * RID0[7] = { ResFile01Name, ResFile02Name, ResFile03Name, ResFile04Name, ResFile05Name, ResFile06Name, 0 };
+static const char *RID0[7] = {
+    ResFile01Name, ResFile02Name, ResFile03Name, ResFile04Name, ResFile05Name, ResFile06Name, 0};
 
-static const char * RID1[14] = { ResSuffix01Name, ResSuffix02Name, ResSuffix03Name, ResSuffix04Name, ResSuffix05Name, ResFile01CvName, ResFile01HoName, ResFile01Ho2Name, ResFile02HoName, ResSuffix06Name, ResFile07Name, ResFile08Name, ResFile09Name, 0 };
+static const char *RID1[14] = {ResSuffix01Name, ResSuffix02Name,
+                               ResSuffix03Name, ResSuffix04Name,
+                               ResSuffix05Name, ResFile01CvName,
+                               ResFile01HoName, ResFile01Ho2Name,
+                               ResFile02HoName, ResSuffix06Name,
+                               ResFile07Name,   ResFile08Name,
+                               ResFile09Name,   0};
 
-static const char * RID2[11] = { ResUknGName, ResVx1MName, ResTs01Name, ResUkunBName, ResUkunSName, ResGrFinalName, ResGrHeadName, ResGrHandName, ResGrBodyName, ResGrLegName, 0 };
+static const char *RID2[11] = {ResUknGName,
+                               ResVx1MName,
+                               ResTs01Name,
+                               ResUkunBName,
+                               ResUkunSName,
+                               ResGrFinalName,
+                               ResGrHeadName,
+                               ResGrHandName,
+                               ResGrBodyName,
+                               ResGrLegName,
+                               0};
 
-static const char * WID0[11] = { ResHw01Name, ResHw02Name, ResHw03Name, ResHw04Name, ResHw05Name, ResHw06Name, ResBw01Name, ResBw02Name, ResBw03Name, ResBw04Name, 0 };
+static const char *WID0[11] = {ResHw01Name,
+                               ResHw02Name,
+                               ResHw03Name,
+                               ResHw04Name,
+                               ResHw05Name,
+                               ResHw06Name,
+                               ResBw01Name,
+                               ResBw02Name,
+                               ResBw03Name,
+                               ResBw04Name,
+                               0};
 
-static const char * WID1[18] = { ResRd01Name, ResRd02Name, ResRd03Name, ResRd04Name, ResRd05Name, ResRd06Name, ResRd07Name, ResRd08Name, ResRd09Name, ResRd10Name, ResRd11Name, ResRd12Name, ResRd13Name, ResRd14Name, ResRd15Name, ResRd16Name, ResRd17Name, 0 };
+static const char *WID1[18] = {ResRd01Name, ResRd02Name, ResRd03Name, ResRd04Name, ResRd05Name, ResRd06Name,
+                               ResRd07Name, ResRd08Name, ResRd09Name, ResRd10Name, ResRd11Name, ResRd12Name,
+                               ResRd13Name, ResRd14Name, ResRd15Name, ResRd16Name, ResRd17Name, 0};
 
-static const char * WID2[6] = { ResSw01Name, ResBw01Name, ResBw02Name, ResBw03Name, ResBw04Name, 0 };
+static const char *WID2[6] = {ResSw01Name, ResBw01Name, ResBw02Name, ResBw03Name, ResBw04Name, 0};
 
-static const char * WID3[9] = { ResGun01Name, ResGun02Name, ResGun03Name, ResGun04Name, ResGun05Name, ResJrHg06Name, ResJrHg07Name, ResJrHg08Name, 0 };
+static const char *WID3[9] = {ResGun01Name,  ResGun02Name,  ResGun03Name,
+                              ResGun04Name,  ResGun05Name,  ResJrHg06Name,
+                              ResJrHg07Name, ResJrHg08Name, 0};
 
-static const char * WID4[6] = { ResSw01Name, ResSw02Name, ResSw03Name, ResSw04Name, ResSw05Name, 0 };
+static const char *WID4[6] = {ResSw01Name, ResSw02Name, ResSw03Name, ResSw04Name, ResSw05Name, 0};
 
-static const char * WID5[2] = { ResMboxName, 0 };
+static const char *WID5[2] = {ResMboxName, 0};
 
-static const char * WID6[50] = { ResAx00Name, ResBd00Name, ResBd01Name, ResWct00Name, ResHg00Name, ResHg01Name, ResHmr00Name, ResDlc00Name, ResHmr02Name, ResMg00Name, ResMg01Name, ResRf00Name, ResRf01Name, ResRf02Name, ResBam00Name, ResBs00Name, ResDrl00Name, ResDrl01Name, ResLsr00Name, ResPbk00Name, ResFl00Name, ResGnd00Name, ResGlg00Name, ResHb00Name, ResMsp00Name, ResMsp02Name, ResBl00Name, ResCb00Name, ResEac00Name, ResBp00Name, ResLgc00Name, ResAmp02Name, ResMsp01Name, ResMsp03Name, ResShb00Name, ResFsd00Name, ResVsd00Name, ResBbc00Name, ResBw00Name, ResEad00Name, ResEcm01Name, ResEcm02Name, ResSmp01Name, ResWire00Name, ResSol00Name, ResDeff00Name, ResGlg00RName, ResHb00RName, ResMsp02RName, 0 };
+static const char *WID6[50] = {ResAx00Name,   ResBd00Name,   ResBd01Name,  ResWct00Name,  ResHg00Name,
+                               ResHg01Name,   ResHmr00Name,  ResDlc00Name, ResHmr02Name,  ResMg00Name,
+                               ResMg01Name,   ResRf00Name,   ResRf01Name,  ResRf02Name,   ResBam00Name,
+                               ResBs00Name,   ResDrl00Name,  ResDrl01Name, ResLsr00Name,  ResPbk00Name,
+                               ResFl00Name,   ResGnd00Name,  ResGlg00Name, ResHb00Name,   ResMsp00Name,
+                               ResMsp02Name,  ResBl00Name,   ResCb00Name,  ResEac00Name,  ResBp00Name,
+                               ResLgc00Name,  ResAmp02Name,  ResMsp01Name, ResMsp03Name,  ResShb00Name,
+                               ResFsd00Name,  ResVsd00Name,  ResBbc00Name, ResBw00Name,   ResEad00Name,
+                               ResEcm01Name,  ResEcm02Name,  ResSmp01Name, ResWire00Name, ResSol00Name,
+                               ResDeff00Name, ResGlg00RName, ResHb00RName, ResMsp02RName, 0};
 
-static const char * WID7[12] = { ResAcc018Name, ResAcc028Name, ResAcc029Name, ResAcc030Name, ResAcc031Name, ResAcc032Name, ResAcc033Name, ResAcc034Name, ResAcc035Name, ResAcc036Name, ResEwpHg01Name, 0 };
+static const char *WID7[12] = {ResAcc018Name, ResAcc028Name, ResAcc029Name,  ResAcc030Name,
+                               ResAcc031Name, ResAcc032Name, ResAcc033Name,  ResAcc034Name,
+                               ResAcc035Name, ResAcc036Name, ResEwpHg01Name, 0};
 
-static const char * WID8[2] = { ResWingName, 0 };
+static const char *WID8[2] = {ResWingName, 0};
 
-static const char * EID0[56] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile301Name, ResFile302Name, ResFile303Name, ResFile304Name, ResFile305Name, ResFile306Name, ResFile307Name, ResFile308Name, ResFile309Name, ResFile310Name, ResFile311Name, ResFile312Name, ResFile313Name, ResFile314Name, ResFile315Name, ResFile316Name, ResFile317Name, ResFile318Name, ResFile319Name, ResFile320Name, ResFile321Name, ResFile322Name, ResFile323Name, ResFile324Name, ResFile325Name, ResEmptyName, ResEmptyName, ResEmptyName, ResEmptyName, ResFile114Name, 0 };
+static const char *EID0[56] = {
+    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name,
+    ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name,
+    ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, ResFile021Name,
+    ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile301Name, ResFile302Name, ResFile303Name,
+    ResFile304Name, ResFile305Name, ResFile306Name, ResFile307Name, ResFile308Name, ResFile309Name, ResFile310Name,
+    ResFile311Name, ResFile312Name, ResFile313Name, ResFile314Name, ResFile315Name, ResFile316Name, ResFile317Name,
+    ResFile318Name, ResFile319Name, ResFile320Name, ResFile321Name, ResFile322Name, ResFile323Name, ResFile324Name,
+    ResFile325Name, ResEmptyName,   ResEmptyName,   ResEmptyName,   ResEmptyName,   ResFile114Name, 0};
 
-static const char * EID1[15] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, 0 };
+static const char *EID1[15] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name,
+                               ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name,
+                               ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, 0};
 
-static const char * EID2[7] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, 0 };
+static const char *EID2[7] = {
+    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, 0};
 
-static const char * EID3[8] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, 0 };
+static const char *EID3[8] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name,
+                              ResFile005Name, ResFile006Name, ResFile007Name, 0};
 
-static const char * EID4[8] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, 0 };
+static const char *EID4[8] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name,
+                              ResFile005Name, ResFile006Name, ResFile007Name, 0};
 
-static const char * EID5[7] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, 0 };
+static const char *EID5[7] = {
+    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, 0};
 
-static const char * EID6[2] = { ResFile001Name, 0 };
+static const char *EID6[2] = {ResFile001Name, 0};
 
-static const char * EID7[5] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, 0 };
+static const char *EID7[5] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, 0};
 
-static const char * EID8[4] = { ResFile001Name, ResFile002Name, ResFile003Name, 0 };
+static const char *EID8[4] = {ResFile001Name, ResFile002Name, ResFile003Name, 0};
 
-static const char * EIDf[34] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile026Name, ResFile027Name, ResFile028Name, ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name, ResFile033Name, 0 };
+static const char *EIDf[34] = {ResFile001Name, ResFile002Name,
+                               ResFile003Name, ResFile004Name,
+                               ResFile005Name, ResFile006Name,
+                               ResFile007Name, ResFile008Name,
+                               ResFile009Name, ResFile010Name,
+                               ResFile011Name, ResFile012Name,
+                               ResFile013Name, ResFile014Name,
+                               ResFile015Name, ResFile016Name,
+                               ResFile017Name, ResFile018Name,
+                               ResFile019Name, ResFile020Name,
+                               ResFile021Name, ResFile022Name,
+                               ResFile023Name, ResFile024Name,
+                               ResFile025Name, ResFile026Name,
+                               ResFile027Name, ResFile028Name,
+                               ResFile029Name, ResFile030Name,
+                               ResFile031Name, ResFile032Name,
+                               ResFile033Name, 0};
 
-static const char * MID0[182] = { ResFile000Name, ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile026Name, ResFile027Name, ResFile028Name, ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name, ResFile033Name, ResFile034Name, ResFile035Name, ResFile036Name, ResFile037Name, ResFile038Name, ResFile039Name, ResFile040Name, ResFile041Name, ResFile042Name, ResFile043Name, ResFile044Name, ResFile045Name, ResFile046Name, ResFile047Name, ResFile048Name, ResFile049Name, ResFile050Name, ResFile051Name, ResFile052Name, ResFile053Name, ResFile054Name, ResFile055Name, ResFile056Name, ResFile057Name, ResFile058Name, ResFile059Name, ResFile060Name, ResFile061Name, ResFile062Name, ResFile063Name, ResFile064Name, ResFile065Name, ResFile066Name, ResFile067Name, ResFile068Name, ResFile069Name, ResFile070Name, ResFile071Name, ResFile072Name, ResFile073Name, ResFile074Name, ResFile075Name, ResFile076Name, ResFile077Name, ResFile078Name, ResFile079Name, ResFile080Name, ResFile081Name, ResFile082Name, ResFile083Name, ResFile084Name, ResFile085Name, ResFile086Name, ResFile087Name, ResFile088Name, ResFile089Name, ResFile090Name, ResFile091Name, ResFile092Name, ResFile093Name, ResFile094Name, ResFile095Name, ResFile096Name, ResFile097Name, ResFile098Name, ResFile099Name, ResFile100Name, ResFile101Name, ResFile102Name, ResFile103Name, ResFile104Name, ResFile105Name, ResFile106Name, ResFile107Name, ResFile108Name, ResFile109Name, ResFile110Name, ResFile111Name, ResFile112Name, ResFile113Name, ResFile114Name, ResFile115Name, ResFile116Name, ResFile117Name, ResFile118Name, ResFile119Name, ResFile120Name, ResFile121Name, ResFile122Name, ResFile123Name, ResFile124Name, ResFile125Name, ResFile126Name, ResFile127Name, ResFile128Name, ResFile129Name, ResFile130Name, ResFile131Name, ResFile132Name, ResFile133Name, ResFile134Name, ResFile135Name, ResFile136Name, ResFile137Name, ResFile138Name, ResFile139Name, ResFile140Name, ResFile141Name, ResFile142Name, ResFile143Name, ResFile144Name, ResFile145Name, ResFile146Name, ResFile147Name, ResFile148Name, ResFile149Name, ResFile150Name, ResFile151Name, ResFile152Name, ResFile153Name, ResFile154Name, ResFile155Name, ResFile156Name, ResFile157Name, ResFile158Name, ResFile159Name, ResFile160Name, ResFile161Name, ResFile162Name, ResFile163Name, ResFile164Name, ResFile165Name, ResFile166Name, ResFile167Name, ResFile168Name, ResFile169Name, ResFile170Name, ResFile171Name, ResFile172Name, ResFile173Name, ResFile174Name, ResFile175Name, ResFile176Name, ResFile177Name, ResFile178Name, ResFile179Name, ResFile180Name, 0 };
+static const char *MID0[182] = {
+    ResFile000Name, ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name,
+    ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name,
+    ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name,
+    ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile026Name, ResFile027Name,
+    ResFile028Name, ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name, ResFile033Name, ResFile034Name,
+    ResFile035Name, ResFile036Name, ResFile037Name, ResFile038Name, ResFile039Name, ResFile040Name, ResFile041Name,
+    ResFile042Name, ResFile043Name, ResFile044Name, ResFile045Name, ResFile046Name, ResFile047Name, ResFile048Name,
+    ResFile049Name, ResFile050Name, ResFile051Name, ResFile052Name, ResFile053Name, ResFile054Name, ResFile055Name,
+    ResFile056Name, ResFile057Name, ResFile058Name, ResFile059Name, ResFile060Name, ResFile061Name, ResFile062Name,
+    ResFile063Name, ResFile064Name, ResFile065Name, ResFile066Name, ResFile067Name, ResFile068Name, ResFile069Name,
+    ResFile070Name, ResFile071Name, ResFile072Name, ResFile073Name, ResFile074Name, ResFile075Name, ResFile076Name,
+    ResFile077Name, ResFile078Name, ResFile079Name, ResFile080Name, ResFile081Name, ResFile082Name, ResFile083Name,
+    ResFile084Name, ResFile085Name, ResFile086Name, ResFile087Name, ResFile088Name, ResFile089Name, ResFile090Name,
+    ResFile091Name, ResFile092Name, ResFile093Name, ResFile094Name, ResFile095Name, ResFile096Name, ResFile097Name,
+    ResFile098Name, ResFile099Name, ResFile100Name, ResFile101Name, ResFile102Name, ResFile103Name, ResFile104Name,
+    ResFile105Name, ResFile106Name, ResFile107Name, ResFile108Name, ResFile109Name, ResFile110Name, ResFile111Name,
+    ResFile112Name, ResFile113Name, ResFile114Name, ResFile115Name, ResFile116Name, ResFile117Name, ResFile118Name,
+    ResFile119Name, ResFile120Name, ResFile121Name, ResFile122Name, ResFile123Name, ResFile124Name, ResFile125Name,
+    ResFile126Name, ResFile127Name, ResFile128Name, ResFile129Name, ResFile130Name, ResFile131Name, ResFile132Name,
+    ResFile133Name, ResFile134Name, ResFile135Name, ResFile136Name, ResFile137Name, ResFile138Name, ResFile139Name,
+    ResFile140Name, ResFile141Name, ResFile142Name, ResFile143Name, ResFile144Name, ResFile145Name, ResFile146Name,
+    ResFile147Name, ResFile148Name, ResFile149Name, ResFile150Name, ResFile151Name, ResFile152Name, ResFile153Name,
+    ResFile154Name, ResFile155Name, ResFile156Name, ResFile157Name, ResFile158Name, ResFile159Name, ResFile160Name,
+    ResFile161Name, ResFile162Name, ResFile163Name, ResFile164Name, ResFile165Name, ResFile166Name, ResFile167Name,
+    ResFile168Name, ResFile169Name, ResFile170Name, ResFile171Name, ResFile172Name, ResFile173Name, ResFile174Name,
+    ResFile175Name, ResFile176Name, ResFile177Name, ResFile178Name, ResFile179Name, ResFile180Name, 0};
 
-static const char * AID0[128] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile026Name, ResFile027Name, ResFile028Name, ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name, ResFile033Name, ResFile034Name, ResFile035Name, ResFile036Name, ResFile037Name, ResFile038Name, ResFile039Name, ResFile040Name, ResFile041Name, ResFile042Name, ResFile043Name, ResFile044Name, ResFile045Name, ResFile046Name, ResFile047Name, ResFile048Name, ResFile049Name, ResFile050Name, ResFile051Name, ResFile052Name, ResFile053Name, ResFile054Name, ResFile055Name, ResFile056Name, ResFile057Name, ResFile058Name, ResFile059Name, ResFile060Name, ResFile061Name, ResFile062Name, ResFile063Name, ResFile064Name, ResFile065Name, ResFile066Name, ResFile067Name, ResFile068Name, ResFile069Name, ResFile070Name, ResFile071Name, ResFile072Name, ResFile073Name, ResFile074Name, ResFile075Name, ResFile076Name, ResFile077Name, ResFile078Name, ResFile079Name, ResFile080Name, ResFile081Name, ResFile082Name, ResFile083Name, ResFile084Name, ResFile085Name, ResFile086Name, ResFile087Name, ResFile088Name, ResFile089Name, ResFile090Name, ResFile091Name, ResFile092Name, ResFile093Name, ResFile094Name, ResFile095Name, ResFile096Name, ResFile097Name, ResFile098Name, ResFile099Name, ResFile100Name, ResFile101Name, ResFile102Name, ResFile103Name, ResFile104Name, ResFile105Name, ResFile106Name, ResFile107Name, ResFile108Name, ResFile109Name, ResFile110Name, ResFile111Name, ResFile112Name, ResFile113Name, ResFile114Name, ResFile115Name, ResFile116Name, ResFile117Name, ResFile118Name, ResFile119Name, ResFile120Name, ResFile121Name, ResFile122Name, ResFile123Name, ResFile124Name, ResFile125Name, ResFile126Name, ResFile127Name, 0 };
+static const char *AID0[128] = {ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name,
+                                ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name,
+                                ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name,
+                                ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name,
+                                ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name,
+                                ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name,
+                                ResFile025Name, ResFile026Name, ResFile027Name, ResFile028Name,
+                                ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name,
+                                ResFile033Name, ResFile034Name, ResFile035Name, ResFile036Name,
+                                ResFile037Name, ResFile038Name, ResFile039Name, ResFile040Name,
+                                ResFile041Name, ResFile042Name, ResFile043Name, ResFile044Name,
+                                ResFile045Name, ResFile046Name, ResFile047Name, ResFile048Name,
+                                ResFile049Name, ResFile050Name, ResFile051Name, ResFile052Name,
+                                ResFile053Name, ResFile054Name, ResFile055Name, ResFile056Name,
+                                ResFile057Name, ResFile058Name, ResFile059Name, ResFile060Name,
+                                ResFile061Name, ResFile062Name, ResFile063Name, ResFile064Name,
+                                ResFile065Name, ResFile066Name, ResFile067Name, ResFile068Name,
+                                ResFile069Name, ResFile070Name, ResFile071Name, ResFile072Name,
+                                ResFile073Name, ResFile074Name, ResFile075Name, ResFile076Name,
+                                ResFile077Name, ResFile078Name, ResFile079Name, ResFile080Name,
+                                ResFile081Name, ResFile082Name, ResFile083Name, ResFile084Name,
+                                ResFile085Name, ResFile086Name, ResFile087Name, ResFile088Name,
+                                ResFile089Name, ResFile090Name, ResFile091Name, ResFile092Name,
+                                ResFile093Name, ResFile094Name, ResFile095Name, ResFile096Name,
+                                ResFile097Name, ResFile098Name, ResFile099Name, ResFile100Name,
+                                ResFile101Name, ResFile102Name, ResFile103Name, ResFile104Name,
+                                ResFile105Name, ResFile106Name, ResFile107Name, ResFile108Name,
+                                ResFile109Name, ResFile110Name, ResFile111Name, ResFile112Name,
+                                ResFile113Name, ResFile114Name, ResFile115Name, ResFile116Name,
+                                ResFile117Name, ResFile118Name, ResFile119Name, ResFile120Name,
+                                ResFile121Name, ResFile122Name, ResFile123Name, ResFile124Name,
+                                ResFile125Name, ResFile126Name, ResFile127Name, 0};
 
-static const char * MU[131] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, ResFile021Name, ResFile022Name, ResFile023Name, ResFile024Name, ResFile025Name, ResFile026Name, ResFile027Name, ResFile028Name, ResFile029Name, ResFile030Name, ResFile031Name, ResFile032Name, ResFile033Name, ResFile034Name, ResFile035Name, ResFile036Name, ResFile037Name, ResFile038Name, ResFile039Name, ResFile040Name, ResFile041Name, ResFile042Name, ResFile043Name, ResFile044Name, ResFile045Name, ResFile046Name, ResFile047Name, ResFile048Name, ResFile049Name, ResFile050Name, ResFile051Name, ResFile052Name, ResFile053Name, ResFile054Name, ResFile055Name, ResFile056Name, ResFile057Name, ResFile058Name, ResFile059Name, ResFile060Name, ResFile061Name, ResFile062Name, ResFile063Name, ResFile064Name, ResFile065Name, ResFile066Name, ResFile067Name, ResFile068Name, ResFile069Name, ResFile070Name, ResFile071Name, ResFile072Name, ResFile073Name, ResFile074Name, ResFile075Name, ResFile076Name, ResFile077Name, ResFile078Name, ResFile079Name, ResFile080Name, ResFile081Name, ResFile082Name, ResFile083Name, ResFile084Name, ResFile085Name, ResFile086Name, ResFile087Name, ResFile088Name, ResFile089Name, ResFile090Name, ResFile091Name, ResFile092Name, ResFile093Name, ResFile094Name, ResFile095Name, ResFile096Name, ResFile097Name, ResFile098Name, ResFile099Name, ResFile100Name, ResFile101Name, ResFile102Name, ResFile103Name, ResFile104Name, ResFile105Name, ResFile106Name, ResFile107Name, ResFile108Name, ResFile109Name, ResFile110Name, ResFile111Name, ResFile112Name, ResFile113Name, ResFile114Name, ResFile115Name, ResFile116Name, ResFile117Name, ResFile118Name, ResFile119Name, ResFile120Name, ResFile121Name, ResFile122Name, ResFile123Name, ResFile124Name, ResFile125Name, ResFile126Name, ResFile127Name, ResFile128Name, ResFile129Name, ResFile130Name, 0 };
+static const char *MU[131] = {ResFile001Name,
+                              ResFile002Name,
+                              ResFile003Name,
+                              ResFile004Name,
+                              ResFile005Name,
+                              ResFile006Name,
+                              ResFile007Name,
+                              ResFile008Name,
+                              ResFile009Name,
+                              ResFile010Name,
+                              ResFile011Name,
+                              ResFile012Name,
+                              ResFile013Name,
+                              ResFile014Name,
+                              ResFile015Name,
+                              ResFile016Name,
+                              ResFile017Name,
+                              ResFile018Name,
+                              ResFile019Name,
+                              ResFile020Name,
+                              ResFile021Name,
+                              ResFile022Name,
+                              ResFile023Name,
+                              ResFile024Name,
+                              ResFile025Name,
+                              ResFile026Name,
+                              ResFile027Name,
+                              ResFile028Name,
+                              ResFile029Name,
+                              ResFile030Name,
+                              ResFile031Name,
+                              ResFile032Name,
+                              ResFile033Name,
+                              ResFile034Name,
+                              ResFile035Name,
+                              ResFile036Name,
+                              ResFile037Name,
+                              ResFile038Name,
+                              ResFile039Name,
+                              ResFile040Name,
+                              ResFile041Name,
+                              ResFile042Name,
+                              ResFile043Name,
+                              ResFile044Name,
+                              ResFile045Name,
+                              ResFile046Name,
+                              ResFile047Name,
+                              ResFile048Name,
+                              ResFile049Name,
+                              ResFile050Name,
+                              ResFile051Name,
+                              ResFile052Name,
+                              ResFile053Name,
+                              ResFile054Name,
+                              ResFile055Name,
+                              ResFile056Name,
+                              ResFile057Name,
+                              ResFile058Name,
+                              ResFile059Name,
+                              ResFile060Name,
+                              ResFile061Name,
+                              ResFile062Name,
+                              ResFile063Name,
+                              ResFile064Name,
+                              ResFile065Name,
+                              ResFile066Name,
+                              ResFile067Name,
+                              ResFile068Name,
+                              ResFile069Name,
+                              ResFile070Name,
+                              ResFile071Name,
+                              ResFile072Name,
+                              ResFile073Name,
+                              ResFile074Name,
+                              ResFile075Name,
+                              ResFile076Name,
+                              ResFile077Name,
+                              ResFile078Name,
+                              ResFile079Name,
+                              ResFile080Name,
+                              ResFile081Name,
+                              ResFile082Name,
+                              ResFile083Name,
+                              ResFile084Name,
+                              ResFile085Name,
+                              ResFile086Name,
+                              ResFile087Name,
+                              ResFile088Name,
+                              ResFile089Name,
+                              ResFile090Name,
+                              ResFile091Name,
+                              ResFile092Name,
+                              ResFile093Name,
+                              ResFile094Name,
+                              ResFile095Name,
+                              ResFile096Name,
+                              ResFile097Name,
+                              ResFile098Name,
+                              ResFile099Name,
+                              ResFile100Name,
+                              ResFile101Name,
+                              ResFile102Name,
+                              ResFile103Name,
+                              ResFile104Name,
+                              ResFile105Name,
+                              ResFile106Name,
+                              ResFile107Name,
+                              ResFile108Name,
+                              ResFile109Name,
+                              ResFile110Name,
+                              ResFile111Name,
+                              ResFile112Name,
+                              ResFile113Name,
+                              ResFile114Name,
+                              ResFile115Name,
+                              ResFile116Name,
+                              ResFile117Name,
+                              ResFile118Name,
+                              ResFile119Name,
+                              ResFile120Name,
+                              ResFile121Name,
+                              ResFile122Name,
+                              ResFile123Name,
+                              ResFile124Name,
+                              ResFile125Name,
+                              ResFile126Name,
+                              ResFile127Name,
+                              ResFile128Name,
+                              ResFile129Name,
+                              ResFile130Name,
+                              0};
 
-static const char * MUW[21] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name, ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, 0 };
+static const char *MUW[21] = {
+    ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name,
+    ResFile008Name, ResFile009Name, ResFile010Name, ResFile011Name, ResFile012Name, ResFile013Name, ResFile014Name,
+    ResFile015Name, ResFile016Name, ResFile017Name, ResFile018Name, ResFile019Name, ResFile020Name, 0};
 
-static const char * TRE[11] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, 0 };
+static const char *TRE[11] = {ResFile001Name,
+                              ResFile002Name,
+                              ResFile003Name,
+                              ResFile004Name,
+                              ResFile005Name,
+                              ResFile006Name,
+                              ResFile007Name,
+                              ResFile008Name,
+                              ResFile009Name,
+                              ResFile010Name,
+                              0};
 
-static const char * MUX[11] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, 0 };
+static const char *MUX[11] = {ResFile001Name,
+                              ResFile002Name,
+                              ResFile003Name,
+                              ResFile004Name,
+                              ResFile005Name,
+                              ResFile006Name,
+                              ResFile007Name,
+                              ResFile008Name,
+                              ResFile009Name,
+                              ResFile010Name,
+                              0};
 
-static const char * MUF[11] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, 0 };
+static const char *MUF[11] = {ResFile001Name,
+                              ResFile002Name,
+                              ResFile003Name,
+                              ResFile004Name,
+                              ResFile005Name,
+                              ResFile006Name,
+                              ResFile007Name,
+                              ResFile008Name,
+                              ResFile009Name,
+                              ResFile010Name,
+                              0};
 
-static const char * MUS[11] = { ResFile001Name, ResFile002Name, ResFile003Name, ResFile004Name, ResFile005Name, ResFile006Name, ResFile007Name, ResFile008Name, ResFile009Name, ResFile010Name, 0 };
+static const char *MUS[11] = {ResFile001Name,
+                              ResFile002Name,
+                              ResFile003Name,
+                              ResFile004Name,
+                              ResFile005Name,
+                              ResFile006Name,
+                              ResFile007Name,
+                              ResFile008Name,
+                              ResFile009Name,
+                              ResFile010Name,
+                              0};
 
 void (*GameResourceReadFileCallback)(void) = 0;
 
 static GameResourceCommand command[24];
 
-static const char * tbl_1_00366470[7];
+static const char *tbl_1_00366470[7];
 
-static char dummy_3[15] ;
+static char dummy_3[15];
 
 static const char root_4[6];
 
 static const char dummy_5[6];
 
-static char base_6[13] ;
+static char base_6[13];
 
-static char base_7[29] ;
+static char base_7[29];
 
-static char base_8[24] ;
+static char base_8[24];
 
 static const char base_9[6];
 
-static char base_2[18] ;
+static char base_2[18];
 
-static const char * tbl_1_00366470[7] = { ResEmptyName, ResSOName, ResKMName, ResCSName, ResMOName, ResJRName, ResZ8Name };
+static const char *tbl_1_00366470[7] = {ResEmptyName, ResSOName, ResKMName, ResCSName, ResMOName, ResJRName, ResZ8Name};
 
 static char base_2[18] = "data\\movie\\mpeg2\\";
 
@@ -494,29 +974,68 @@ static u16 facePPL3[17];
 
 static u16 facePPL4[10];
 
-static u16 faceNPC[89] = { 0, 0, 258, 0, 5, 0, 5, 0, 263, 266, 0, 266, 269, 269, 269, 269, 269, 0, 0, 0, 275, 0, 0, 0, 279, 279, 279, 279, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 311, 286, 0, 0, 0, 0, 324, 0, 0, 0, 0, 0, 324, 279, 279, 279, 279, 315, 324, 324, 332, 333, 334, 335, 336, 337, 338, 0, 0, 0, 0, 0, 332 };
+static u16 faceNPC[89] = {0,   0,   258, 0,   5,   0,   5,   0,   263, 266, 0,   266, 269, 269, 269, 269, 269, 0,
+                          0,   0,   275, 0,   0,   0,   279, 279, 279, 279, 0,   0,   0,   0,   0,   0,   0,   0,
+                          0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,
+                          0,   0,   311, 286, 0,   0,   0,   0,   324, 0,   0,   0,   0,   0,   324, 279, 279, 279,
+                          279, 315, 324, 324, 332, 333, 334, 335, 336, 337, 338, 0,   0,   0,   0,   0,   332};
 
-static u16 facePPL1[32] = { 0, 0, 0, 0, 0, 0, 517, 0, 0, 0, 0, 0, 0, 0, 0, 0, 769, 0, 0, 0, 0, 0, 0, 0, 0, 537, 537, 537, 537, 537, 542, 542 };
+static u16 facePPL1[32] = {0,   0, 0, 0, 0, 0, 517, 0, 0, 0,   0,   0,   0,   0,   0,   0,
+                           769, 0, 0, 0, 0, 0, 0,   0, 0, 537, 537, 537, 537, 537, 542, 542};
 
-static u16 facePPL2[29] = { 0, 0, 0, 0, 0, 0, 0, 783, 783, 783, 0, 0, 0, 780, 780, 0, 783, 783, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static u16 facePPL2[29] = {0, 0,   0,   0, 0, 0, 0, 783, 783, 783, 0, 0, 0, 780, 780,
+                           0, 783, 783, 0, 0, 0, 0, 0,   0,   0,   0, 0, 0, 0};
 
-static u16 facePPL3[17] = { 0, 0, 0, 514, 0, 772, 773, 0, 0, 0, 1033, 1033, 1033, 1033, 309, 1031, 772 };
+static u16 facePPL3[17] = {0, 0, 0, 514, 0, 772, 773, 0, 0, 0, 1033, 1033, 1033, 1033, 309, 1031, 772};
 
-static u16 facePPL4[10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+static u16 facePPL4[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
-MotionEntry cfMtnList[31] = { { .name = ResShionCfName, .ids = { 1, 9, 10, 11, 12, 13, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResKosmosCfName, .ids = { 2, 14, 15, 16, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResChaosCfName, .ids = { 3, 18, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResMomoCfName, .ids = { 4, 20, 21, 22, 23, 50, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResJrCfName, .ids = { 5, 24, 25, 26, 47, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResZiggyCfName, .ids = { 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResShitanCfName, .ids = { 7, 28, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResAllenCfName, .ids = { 263, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResOldwCfName, .ids = { 1579, 1582, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResOldmCfName, .ids = { 1549, 1552, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResMiddlemCfName, .ids = { 1543, 1546, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResMiddlewCfName, .ids = { 1573, 1576, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResSoldierwCfName, .ids = { 1289, 542, 523, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResSoldiermCfName, .ids = { 526, 536, 525, 513, 527, 1288, 537, 519, 0, 0, 0, 0, 0, 0 } }, { .name = ResWomanCfName, .ids = { 1567, 1570, 783, 533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResYoungmCfName, .ids = { 1537, 1540, 780, 530, 529, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResYoungwCfName, .ids = { 1591, 1594, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno001CfName, .ids = { 16385, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno301Name, .ids = { 16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno302Name, .ids = { 16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno303Name, .ids = { 16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno304Name, .ids = { 16413, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno305Name, .ids = { 16414, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno323Name, .ids = { 16432, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno324Name, .ids = { 16433, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno325Name, .ids = { 16434, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno301Name, .ids = { 16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno302Name, .ids = { 16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno303Name, .ids = { 16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = ResGuno307Name, .ids = { 16416, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } }, { .name = 0, .ids = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 } } };
+MotionEntry cfMtnList[31] = {
+    {.name = ResShionCfName, .ids = {1, 9, 10, 11, 12, 13, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResKosmosCfName, .ids = {2, 14, 15, 16, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResChaosCfName, .ids = {3, 18, 19, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResMomoCfName, .ids = {4, 20, 21, 22, 23, 50, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResJrCfName, .ids = {5, 24, 25, 26, 47, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResZiggyCfName, .ids = {6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResShitanCfName, .ids = {7, 28, 29, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResAllenCfName, .ids = {263, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResOldwCfName, .ids = {1579, 1582, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResOldmCfName, .ids = {1549, 1552, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResMiddlemCfName, .ids = {1543, 1546, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResMiddlewCfName, .ids = {1573, 1576, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResSoldierwCfName, .ids = {1289, 542, 523, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResSoldiermCfName, .ids = {526, 536, 525, 513, 527, 1288, 537, 519, 0, 0, 0, 0, 0, 0}},
+    {.name = ResWomanCfName, .ids = {1567, 1570, 783, 533, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResYoungmCfName, .ids = {1537, 1540, 780, 530, 529, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResYoungwCfName, .ids = {1591, 1594, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno001CfName, .ids = {16385, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno301Name, .ids = {16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno302Name, .ids = {16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno303Name, .ids = {16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno304Name, .ids = {16413, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno305Name, .ids = {16414, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno323Name, .ids = {16432, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno324Name, .ids = {16433, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno325Name, .ids = {16434, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno301Name, .ids = {16410, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno302Name, .ids = {16411, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno303Name, .ids = {16412, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = ResGuno307Name, .ids = {16416, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+    {.name = 0, .ids = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}}};
 
-FaceEntry faceTbl[7] = { { .table = facePC, .count = 54, .group = 0 }, { .table = faceNPC, .count = 89, .group = 256 }, { .table = facePPL1, .count = 32, .group = 512 }, { .table = facePPL2, .count = 29, .group = 768 }, { .table = facePPL3, .count = 17, .group = 1024 }, { .table = facePPL4, .count = 10, .group = 1280 }, { .table = 0, .count = 0, .group = 0 } };
+FaceEntry faceTbl[7] = {{.table = facePC, .count = 54, .group = 0},
+                        {.table = faceNPC, .count = 89, .group = 256},
+                        {.table = facePPL1, .count = 32, .group = 512},
+                        {.table = facePPL2, .count = 29, .group = 768},
+                        {.table = facePPL3, .count = 17, .group = 1024},
+                        {.table = facePPL4, .count = 10, .group = 1280},
+                        {.table = 0, .count = 0, .group = 0}};
 
-static u16 facePC[54] = {
-    0x0000, 0x0001, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
-    0x0000, 0x0001, 0x0001, 0x0001, 0x0001, 0x0001, 0x0002, 0x0002,
-    0x0002, 0x0002, 0x0003, 0x0003, 0x0004, 0x0004, 0x0004, 0x0004,
-    0x0005, 0x0005, 0x0005, 0x0006, 0x0000, 0x0000, 0x001E, 0x0000,
-    0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x001F, 0x001F, 0x001F,
-    0x001F, 0x0025, 0x001F, 0x001E, 0x0022, 0x001E, 0x001E, 0x0005,
-    0x001E, 0x001E, 0x0004, 0x0021, 0x0004, 0x001E
-};
+static u16 facePC[54] = {0x0000, 0x0001, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0001, 0x0001,
+                         0x0001, 0x0001, 0x0001, 0x0002, 0x0002, 0x0002, 0x0002, 0x0003, 0x0003, 0x0004, 0x0004,
+                         0x0004, 0x0004, 0x0005, 0x0005, 0x0005, 0x0006, 0x0000, 0x0000, 0x001E, 0x0000, 0x0000,
+                         0x0000, 0x0000, 0x0000, 0x0000, 0x001F, 0x001F, 0x001F, 0x001F, 0x0025, 0x001F, 0x001E,
+                         0x0022, 0x001E, 0x001E, 0x0005, 0x001E, 0x001E, 0x0004, 0x0021, 0x0004, 0x001E};
 
 static u8 arcno;
 
@@ -547,13 +1066,11 @@ static u8 GameResourceWorkReloadTable[0x80];
 
 static u8 GameResourceWorkReloadLeader;
 
-static void default_callback(void)
-{
+static void default_callback(void) {
     xglSleep();
 }
 
-const char *RES_getPath(void)
-{
+const char *RES_getPath(void) {
     if (ScenePath >= SCENE_PATH_COUNT)
         ScenePath = 0;
     return tbl_0_00366420[ScenePath];
@@ -563,8 +1080,7 @@ const char *RES_getPath(void)
  * Appends the scene script name for resource_id (cf or ev prefix, scene number,
  * .txt) to the current scene directory in path. Returns a pointer to the "txt" extension.
  */
-static char *RES_getScenePath(char *path, int resource_id)
-{
+static char *RES_getScenePath(char *path, int resource_id) {
     const char *scene_path = RES_getPath();
     int scene_id;
 
@@ -600,8 +1116,7 @@ static char *RES_getScenePath(char *path, int resource_id)
 }
 
 /* Returns the effect bank address assigned to sound_id, or -1 when no bank has it. */
-int RES_GetEnemySeBank(int sound_id)
-{
+int RES_GetEnemySeBank(int sound_id) {
     int index = 0;
     int bank = ENEMY_SE_BANK_ADDRESS_BASE;
 
@@ -613,8 +1128,7 @@ int RES_GetEnemySeBank(int sound_id)
     return -1;
 }
 
-int RES_GetEnemySeType(int sound_id)
-{
+int RES_GetEnemySeType(int sound_id) {
     int index;
 
     for (index = 0; index < ENEMY_SE_BANK_COUNT; index++) {
@@ -624,8 +1138,7 @@ int RES_GetEnemySeType(int sound_id)
     return -1;
 }
 
-int RES_GetEnemySeFoot(int sound_id)
-{
+int RES_GetEnemySeFoot(int sound_id) {
     int index;
 
     for (index = 0; index < ENEMY_SE_BANK_COUNT; index++) {
@@ -635,16 +1148,14 @@ int RES_GetEnemySeFoot(int sound_id)
     return -1;
 }
 
-const char *RES_GetEnemySeName(int index)
-{
+const char *RES_GetEnemySeName(int index) {
     if (index < ENEMY_SE_BANK_COUNT)
         return EnemySeBank[index].name;
     return 0;
 }
 
 /* Returns the first id of the cfMtnList group that contains id, or 1 when none does. */
-static int RES_GetMotBaseID(int id)
-{
+static int RES_GetMotBaseID(int id) {
     MotionEntry *entry = cfMtnList;
     u16 *slot;
     u16 base;
@@ -667,8 +1178,7 @@ static int RES_GetMotBaseID(int id)
  * Maps a face id through the faceTbl entry of its group. Returns the face id
  * unchanged when that table has no entry for it.
  */
-static int convert_face(int value)
-{
+static int convert_face(int value) {
     FaceEntry *entry = faceTbl;
     int face = value;
     int key = face & 0x7f00;
@@ -693,8 +1203,7 @@ static int convert_face(int value)
  * and motion ids are mapped, named motions get a tag, and file keys become the
  * slot index. Returns 1 when the key was converted.
  */
-static int resource_typeid_translate(int index, int *type, int *key)
-{
+static int resource_typeid_translate(int index, int *type, int *key) {
     switch ((unsigned short)*type) {
     case RES_TYPE_MODEL:
         if ((*key & RES_ID_FACE_MASK) == RES_ID_FACE) {
@@ -712,11 +1221,8 @@ static int resource_typeid_translate(int index, int *type, int *key)
         *type = RES_TYPE_MOTION;
         *key = index | RES_ID_MOTION_NAMED_TAG;
         return 1;
-    case RES_TYPE_FILE:
-        *key = index;
-        return 1;
-    default:
-        return 0;
+    case RES_TYPE_FILE: *key = index; return 1;
+    default: return 0;
     }
 }
 
@@ -724,8 +1230,7 @@ static int resource_typeid_translate(int index, int *type, int *key)
  * Returns the index of the first resource matching type and key, where -1 matches
  * any value. Returns -1 for file-type searches and when nothing matches.
  */
-int GameResourceSearch(int type, int key)
-{
+int GameResourceSearch(int type, int key) {
     int index;
     int resource_type;
     int resource_key;
@@ -745,8 +1250,7 @@ int GameResourceSearch(int type, int key)
     return -1;
 }
 
-static int resource_get_free(void)
-{
+static int resource_get_free(void) {
     int index;
 
     for (index = 0; index < GAME_RESOURCE_COUNT; index++) {
@@ -757,8 +1261,7 @@ static int resource_get_free(void)
 }
 
 /* Returns the address of the first free resource slot, but not below RES_WORK_BASE. */
-void *GameResourceGetFreeAddr(void)
-{
+void *GameResourceGetFreeAddr(void) {
     unsigned char *free_address = GameResource[resource_get_free()].address;
 
     /* Fixed EE RAM addresses, like the resource buffers of GameResourceInit. */
@@ -771,8 +1274,7 @@ void *GameResourceGetFreeAddr(void)
  * Returns the address of the first free slot larger than size. When no slot fits,
  * it sets the reload flag and returns RES_WORK_BASE.
  */
-unsigned char *GameResourceWorkAlloc(int size)
-{
+unsigned char *GameResourceWorkAlloc(int size) {
     int index;
     GameResourceEntry *entry;
 
@@ -797,8 +1299,7 @@ unsigned char *GameResourceWorkAlloc(int size)
  * Reloads the current scene after GameResourceWorkAlloc could not fit a block;
  * otherwise sets the map change fade.
  */
-void GameResourceWorkReload(void)
-{
+void GameResourceWorkReload(void) {
     if (GameResourceWorkReloadTable[0] != 0) {
         ACT_init();
         GameResourceLoad(GameLoopState.scene_id);
@@ -811,8 +1312,7 @@ void GameResourceWorkReload(void)
  * Carves size bytes (rounded up to 64) from the first free slot, splitting the slot
  * in two. Returns the address, or 0 when no slot is free.
  */
-void *GameResourceAlloc(int size)
-{
+void *GameResourceAlloc(int size) {
     int index;
 
     index = resource_get_free();
@@ -832,8 +1332,7 @@ void *GameResourceAlloc(int size)
  * Resizes the block at address to size (rounded up to 64) by taking or giving back
  * space from the following free slot. Returns address, or 0 when the block cannot grow.
  */
-void *GameResourceRealloc(void *address, int size)
-{
+void *GameResourceRealloc(void *address, int size) {
     int index;
     int combined_size;
     unsigned char *old_address;
@@ -857,8 +1356,7 @@ void *GameResourceRealloc(void *address, int size)
  * Copies the next entry of the scene archive to address, extracting ARX-compressed
  * data, and returns its size. The first call also reads the archive header.
  */
-static int next_arc_size(void *address)
-{
+static int next_arc_size(void *address) {
     u8 *source;
     int size;
     int remaining;
@@ -894,8 +1392,7 @@ static int next_arc_size(void *address)
 }
 
 /* Returns the start of the next line, skipping blank characters and ";" comment lines. */
-static u8 *next_line(u8 *cursor)
-{
+static u8 *next_line(u8 *cursor) {
     for (;;) {
         while (*cursor != '\n' && *cursor != '\r')
             cursor++;
@@ -906,8 +1403,7 @@ static u8 *next_line(u8 *cursor)
     }
 }
 
-static u8 *skip_space(u8 *cursor)
-{
+static u8 *skip_space(u8 *cursor) {
     while (*cursor == ' ' || *cursor == '\t')
         cursor++;
     return cursor;
@@ -918,8 +1414,7 @@ static u8 *skip_space(u8 *cursor)
  * stores the resulting resource id in *id. Returns the input position after the
  * match; when nothing matches, *id is 0 and cursor is returned.
  */
-static char *search_key(char *cursor, ResourceKeyEntry *table, int *id)
-{
+static char *search_key(char *cursor, ResourceKeyEntry *table, int *id) {
     ResourceKeyEntry *record = table;
     int root_id = 0;
 
@@ -964,7 +1459,9 @@ static char *search_key(char *cursor, ResourceKeyEntry *table, int *id)
                                             if (leaf_expected == ',')
                                                 leaf_expected = '\0';
                                             if (leaf_expected == '\0') {
-                                                if (input_character == ',' || input_character == ' ' || input_character == '\t' || input_character == '\n' || input_character == '\r') {
+                                                if (input_character == ',' || input_character == ' ' ||
+                                                    input_character == '\t' || input_character == '\n' ||
+                                                    input_character == '\r') {
                                                     *id = leaf_id;
                                                     return leaf_input;
                                                 }
@@ -1010,8 +1507,7 @@ static char *search_key(char *cursor, ResourceKeyEntry *table, int *id)
 }
 
 /* Parses the decimal number after the command and resets that resource slot. */
-static char *command_reset(int command, char *cursor)
-{
+static char *command_reset(int command, char *cursor) {
     int resource_id = 0;
 
     if ((unsigned char)((unsigned char)cursor[0] + 0xD0) < 10) {
@@ -1033,8 +1529,7 @@ static char *command_reset(int command, char *cursor)
  * Parses the map name after the command and loads it. A leading "-" loads the map
  * data without switching to the map.
  */
-static char *command_loadmap(int command, char *cursor)
-{
+static char *command_loadmap(int command, char *cursor) {
     MapNameGroup *group;
     int group_id;
     int name_index;
@@ -1058,8 +1553,7 @@ static char *command_loadmap(int command, char *cursor)
             input_cursor = cursor;
             for (;;) {
                 if (*name_cursor == 0 &&
-                    (*input_cursor == ' ' || *input_cursor == '\t' ||
-                     *input_cursor == '\n' || *input_cursor == '\r')) {
+                    (*input_cursor == ' ' || *input_cursor == '\t' || *input_cursor == '\n' || *input_cursor == '\r')) {
                     cursor = input_cursor;
                     group_id += name_index;
                     goto map_name_found;
@@ -1088,8 +1582,7 @@ map_name_found:
 }
 
 /* Parses a model key and loads it as a model resource. */
-static char *command_loadact(int command, char *cursor, int mode)
-{
+static char *command_loadact(int command, char *cursor, int mode) {
     int resource_id = 0;
     char *next_cursor = search_key(cursor, model, &resource_id);
 
@@ -1098,8 +1591,7 @@ static char *command_loadact(int command, char *cursor, int mode)
 }
 
 /* Parses a model key and loads its face variant (the key plus RES_ID_FACE). */
-static char *command_loadface(int command, char *cursor, int mode)
-{
+static char *command_loadface(int command, char *cursor, int mode) {
     int resource_id = 0;
     char *next_cursor = search_key(cursor, model, &resource_id);
 
@@ -1111,8 +1603,7 @@ static char *command_loadface(int command, char *cursor, int mode)
  * Parses a motion name and its foot-step number, loads the named motion, and stores
  * the foot-step number in its resource.
  */
-static char *command_loadmot(int command, char *cursor)
-{
+static char *command_loadmot(int command, char *cursor) {
     char name[0x100];
     char *dst = name;
     int character;
@@ -1123,9 +1614,8 @@ static char *command_loadmot(int command, char *cursor)
 
     character = (u8)*cursor;
     value = character;
-    while ((character & 0xff) != ',' && (character & 0xff) != ' ' &&
-           (character & 0xff) != '\t' && (character & 0xff) != '\n' &&
-           (character & 0xff) != '\r') {
+    while ((character & 0xff) != ',' && (character & 0xff) != ' ' && (character & 0xff) != '\t' &&
+           (character & 0xff) != '\n' && (character & 0xff) != '\r') {
         *dst = value;
         dst++;
         cursor++;
@@ -1168,8 +1658,7 @@ static char *command_loadmot(int command, char *cursor)
 }
 
 /* Returns the foot-step number of the actor's first animation pack, or 0 when it has none. */
-u8 RES_GetFootStepNo(Actor *actor)
-{
+u8 RES_GetFootStepNo(Actor *actor) {
     ActorResource *resource = actor->animPackTables[0];
     u8 foot_step_no = 0;
 
@@ -1180,8 +1669,7 @@ u8 RES_GetFootStepNo(Actor *actor)
 }
 
 /* Parses a decimal id and loads it as a texture resource. */
-static char *command_loadtex(int command, char *cursor, int mode)
-{
+static char *command_loadtex(int command, char *cursor, int mode) {
     int resource_id = 0;
 
     (void)mode;
@@ -1202,8 +1690,7 @@ static char *command_loadtex(int command, char *cursor, int mode)
 }
 
 /* Parses a decimal id and loads it as a movie resource. */
-static char *command_loadmovie(int command, char *cursor, int mode)
-{
+static char *command_loadmovie(int command, char *cursor, int mode) {
     int resource_id = 0;
 
     (void)mode;
@@ -1224,8 +1711,7 @@ static char *command_loadmovie(int command, char *cursor, int mode)
 }
 
 /* Loads the effect named effect_name into address, from the archive when one is open. */
-static void command_loadeffect_sub(int type, char *effect_name, void *address)
-{
+static void command_loadeffect_sub(int type, char *effect_name, void *address) {
     if (arcfileaddr != 0) {
         sefLoadMemoryEffectCfName(address, effect_name, next_arc_size(address));
         return;
@@ -1234,8 +1720,7 @@ static void command_loadeffect_sub(int type, char *effect_name, void *address)
 }
 
 /* Parses an effect name up to the next blank and loads it as an effect resource. */
-static char *command_loadeffect(int command, char *cursor, int mode)
-{
+static char *command_loadeffect(int command, char *cursor, int mode) {
     char effect_name[256];
     char *dst;
     int character;
@@ -1256,8 +1741,7 @@ static char *command_loadeffect(int command, char *cursor, int mode)
 }
 
 /* Loads the enemy preset into the preset address, from the archive when one is open. */
-static int command_loadene_sub(int type, const char *name, void *address)
-{
+static int command_loadene_sub(int type, const char *name, void *address) {
     if (arcfileaddr != 0)
         next_arc_size(AdrsEnemyPreset);
     else
@@ -1267,8 +1751,7 @@ static int command_loadene_sub(int type, const char *name, void *address)
 }
 
 /* Parses an enemy preset name and loads it as an enemy preset resource. */
-static char *command_loadene(int command, char *cursor, int mode)
-{
+static char *command_loadene(int command, char *cursor, int mode) {
     char name[256];
     char *dst = name;
     int character = (u8)*cursor;
@@ -1291,8 +1774,7 @@ static char *command_loadene(int command, char *cursor, int mode)
  * Parses a script name, appends ".evt" to the current scene directory, and loads
  * and runs it unless flag 0x40 is set.
  */
-static char *command_script(int command, char *cursor, int mode)
-{
+static char *command_script(int command, char *cursor, int mode) {
     char script_name[256];
     char *dst;
     const char *path;
@@ -1327,8 +1809,7 @@ static char *command_script(int command, char *cursor, int mode)
     return cursor;
 }
 
-static char *command_player(int command, char *cursor, int mode)
-{
+static char *command_player(int command, char *cursor, int mode) {
     GameCfPlayerLoadResource(0);
     return cursor;
 }
@@ -1337,8 +1818,7 @@ static char *command_player(int command, char *cursor, int mode)
  * Allocates the slot for resource_id when it is empty, otherwise reallocates it.
  * Returns result.
  */
-static int command_dummy(int resource_id, int result)
-{
+static int command_dummy(int resource_id, int result) {
     if (GameResource[resource_id + 1].address == 0)
         GameResourceAlloc(0);
     else
@@ -1350,8 +1830,7 @@ static int command_dummy(int resource_id, int result)
  * Writes the leader foot-step sound name to dst: the two-letter prefix of the
  * leader bank entry, "_", then foot_name.
  */
-void RES_GetLeaderSeName(char *dst)
-{
+void RES_GetLeaderSeName(char *dst) {
     struct SaveDataLeaderSeIndex *save = (struct SaveDataLeaderSeIndex *)SaveData;
     const char *src = tbl_1_00366470[save->leader_se_index];
     char *out = dst;
@@ -1369,8 +1848,7 @@ void RES_GetLeaderSeName(char *dst)
     }
 }
 
-void RES_GetMapEnvSeName(char *name)
-{
+void RES_GetMapEnvSeName(char *name) {
     char *env = env_name;
 
     while ((*name = *env) != 0) {
@@ -1383,8 +1861,7 @@ void RES_GetMapEnvSeName(char *name)
  * Parses the foot-step, environment and sequence fields of a loadse command, separated
  * by blanks or commas. Loads the matching effect banks and sequence.
  */
-static u8 *command_loadse(int command, u8 *cursor)
-{
+static u8 *command_loadse(int command, u8 *cursor) {
     char sound_name[0x40];
     char sequence_name[0x40];
     char path[0x100];
@@ -1403,9 +1880,8 @@ static u8 *command_loadse(int command, u8 *cursor)
     name_end = sound_name;
     for (;;) {
         character = *cursor;
-        if ((character & 0xff) == ',' || (character & 0xff) == ' ' ||
-            (character & 0xff) == '\t' || (character & 0xff) == '\n' ||
-            (character & 0xff) == '\r')
+        if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t' ||
+            (character & 0xff) == '\n' || (character & 0xff) == '\r')
             break;
         *name_end++ = character;
         cursor++;
@@ -1415,8 +1891,7 @@ static u8 *command_loadse(int command, u8 *cursor)
     keep_current = 0;
     for (;;) {
         character = *cursor;
-        if ((character & 0xff) == ',' || (character & 0xff) == ' ' ||
-            (character & 0xff) == '\t') {
+        if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t') {
             cursor++;
             continue;
         }
@@ -1435,8 +1910,7 @@ environment_name_copy:
     character = *++cursor;
 
 environment_name_test:
-    if ((u8)character != ',' && (u8)character != ' ' &&
-        (u8)character != '\t' && (u8)character != '\n' &&
+    if ((u8)character != ',' && (u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' &&
         (u8)character != '\r')
         goto environment_name_copy;
 
@@ -1446,16 +1920,14 @@ environment_name_done:
     set_normal = 0;
     for (;;) {
         character = *cursor;
-        if ((character & 0xff) == ',' || (character & 0xff) == ' ' ||
-            (character & 0xff) == '\t') {
+        if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t') {
             cursor++;
             continue;
         }
         break;
     }
     sequence_end = sequence_name;
-    while ((u8)character != ',' && (u8)character != ' ' &&
-           (u8)character != '\t' && (u8)character != '\n' &&
+    while ((u8)character != ',' && (u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' &&
            (u8)character != '\r') {
         if ((u8)character == '+') {
             set_normal = 1;
@@ -1506,9 +1978,13 @@ environment_name_done:
             int effect_result;
             int sequence_result;
             SsdCheckPlayEffectFileID(file_id);
-            do { request_status = SsdGetResultValue(&effect_result); } while (request_status < 0);
+            do {
+                request_status = SsdGetResultValue(&effect_result);
+            } while (request_status < 0);
             SsdGetSeqPlayStatus(file_id);
-            do { request_status = SsdGetResultValue(&sequence_result); } while (request_status < 0);
+            do {
+                request_status = SsdGetResultValue(&sequence_result);
+            } while (request_status < 0);
             if (effect_result == 0) {
                 if (sequence_result != 1)
                     keep_current = 0;
@@ -1545,8 +2021,7 @@ environment_name_done:
  * sequence to its slot. A "+" prefix sets normal volume; a "-" prefix skips the send
  * when that sequence is already playing in the slot.
  */
-static u8 *command_loadsmd(int command, u8 *cursor)
-{
+static u8 *command_loadsmd(int command, u8 *cursor) {
     char name[0x40];
     char path[0x100];
     s16 character;
@@ -1573,8 +2048,7 @@ static u8 *command_loadsmd(int command, u8 *cursor)
             set_normal = 0;
             stop_current = 0;
             name_end = name;
-            if ((u8)character != ',' && (u8)character != ' ' &&
-                (u8)character != '\t' && (u8)character != '\n' &&
+            if ((u8)character != ',' && (u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' &&
                 (u8)character != '\r') {
                 for (;;) {
                     if ((character & 0xff) == '+') {
@@ -1588,9 +2062,8 @@ static u8 *command_loadsmd(int command, u8 *cursor)
                         cursor++;
                     }
                     character = *cursor;
-                    if ((u8)character == ',' || (u8)character == ' ' ||
-                        (u8)character == '\t' || (u8)character == '\n' ||
-                        (u8)character == '\r')
+                    if ((u8)character == ',' || (u8)character == ' ' || (u8)character == '\t' ||
+                        (u8)character == '\n' || (u8)character == '\r')
                         break;
                 }
             }
@@ -1626,8 +2099,7 @@ static u8 *command_loadsmd(int command, u8 *cursor)
             for (;;) {
                 first_character = *cursor;
                 separator_value = first_character & 0xff;
-                if (separator_value == ',' || separator_value == ' ' ||
-                    separator_value == '\t') {
+                if (separator_value == ',' || separator_value == ' ' || separator_value == '\t') {
                     cursor++;
                 } else {
                     break;
@@ -1640,8 +2112,7 @@ static u8 *command_loadsmd(int command, u8 *cursor)
 }
 
 /* Parses a movie name, appends ".pss", and plays it in the given mode. */
-static char *command_mpeg2_core(int command, char *cursor, int mode)
-{
+static char *command_mpeg2_core(int command, char *cursor, int mode) {
     char movie_name[256];
     char *dst;
     const char *base;
@@ -1673,30 +2144,25 @@ static char *command_mpeg2_core(int command, char *cursor, int mode)
     return cursor;
 }
 
-static char *command_mpeg2(int command, char *cursor)
-{
+static char *command_mpeg2(int command, char *cursor) {
     return command_mpeg2_core(command, cursor, MPEG2_MODE_NORMAL);
 }
 
-static char *command_mpeg2battle(int command, char *cursor, int mode)
-{
+static char *command_mpeg2battle(int command, char *cursor, int mode) {
     SCRIPT_fade(2);
     return command_mpeg2_core(command, cursor, MPEG2_MODE_BATTLE);
 }
 
-static char *command_mpeg2nofade(int command, char *cursor)
-{
+static char *command_mpeg2nofade(int command, char *cursor) {
     return command_mpeg2_core(command, cursor, MPEG2_MODE_NOFADE);
 }
 
-static char *command_event2battle(int command, char *cursor, int mode)
-{
+static char *command_event2battle(int command, char *cursor, int mode) {
     SCRIPT_frameLock2Battle();
     return cursor;
 }
 
-static char *command_player_lock(int command, char *cursor, int mode)
-{
+static char *command_player_lock(int command, char *cursor, int mode) {
     GameLoopState.flags |= GAME_LOOP_FLAG_PLAYER_LOCK;
     return cursor;
 }
@@ -1705,8 +2171,7 @@ static char *command_player_lock(int command, char *cursor, int mode)
  * Parses an enemy or NPC sound command (model key, sound name, foot-step number),
  * records it in EnemySeBank, and loads its effect bank. mode is the ENEMY_SE_* kind.
  */
-static char *command_enenpcse(int command, char *cursor, int mode)
-{
+static char *command_enenpcse(int command, char *cursor, int mode) {
     char name[0x40];
     char *dst;
     char *next;
@@ -1723,16 +2188,14 @@ static char *command_enenpcse(int command, char *cursor, int mode)
     next = search_key(cursor, model, &resource_id);
     for (;;) {
         character = (u8)*next;
-        if ((character & 0xff) == ',' || (character & 0xff) == ' ' ||
-            (character & 0xff) == '\t') {
+        if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t') {
             next++;
             continue;
         }
         break;
     }
     dst = name;
-    while ((u8)character != ',' && (u8)character != ' ' &&
-           (u8)character != '\t' && (u8)character != '\n' &&
+    while ((u8)character != ',' && (u8)character != ' ' && (u8)character != '\t' && (u8)character != '\n' &&
            (u8)character != '\r') {
         *dst++ = character;
         next++;
@@ -1741,8 +2204,7 @@ static char *command_enenpcse(int command, char *cursor, int mode)
     *dst = '\0';
     for (;;) {
         character = (u8)*next;
-        if ((character & 0xff) == ',' || (character & 0xff) == ' ' ||
-            (character & 0xff) == '\t') {
+        if ((character & 0xff) == ',' || (character & 0xff) == ' ' || (character & 0xff) == '\t') {
             next++;
             continue;
         }
@@ -1779,24 +2241,20 @@ static char *command_enenpcse(int command, char *cursor, int mode)
     return next;
 }
 
-static char *command_enese(int command, char *cursor, int mode)
-{
+static char *command_enese(int command, char *cursor, int mode) {
     return command_enenpcse(command, cursor, ENEMY_SE_ENEMY);
 }
 
-static char *command_npcse(int command, char *cursor, int mode)
-{
+static char *command_npcse(int command, char *cursor, int mode) {
     return command_enenpcse(command, cursor, ENEMY_SE_NPC);
 }
 
-static char *command_disk(int command, char *cursor, int mode)
-{
+static char *command_disk(int command, char *cursor, int mode) {
     GameDiskChange((unsigned char)cursor[0] - '0');
     return cursor;
 }
 
-static char *command_save(int command, char *cursor, int mode)
-{
+static char *command_save(int command, char *cursor, int mode) {
     int save_number = 0;
 
     (void)mode;
@@ -1819,8 +2277,7 @@ static char *command_save(int command, char *cursor, int mode)
  * Reads the scene script of scene_number. When its archive (the same name with an
  * "a" extension) exists, preloads it near the top of EE RAM for GameResourceLoad.
  */
-void GameResourcePreLoad(int scene_number)
-{
+void GameResourcePreLoad(int scene_number) {
     char path[256];
     char *archive_path;
     int archive_size;
@@ -1840,8 +2297,7 @@ void GameResourcePreLoad(int scene_number)
     }
 }
 
-static void readreq(const char *name, void *buffer)
-{
+static void readreq(const char *name, void *buffer) {
     xglCdReadFile(name, buffer, 0, 1);
 }
 
@@ -1849,8 +2305,7 @@ static void readreq(const char *name, void *buffer)
  * Loads the resources of scene_id: reads its script and archive (or uses the
  * preloaded archive), then runs each command line of the script up to #end.
  */
-void GameResourceLoad(int scene_id)
-{
+void GameResourceLoad(int scene_id) {
     char path[0x100];
     u8 *cursor;
     char *extension;
@@ -1899,36 +2354,35 @@ void GameResourceLoad(int scene_id)
                 cursor = skip_space(cursor);
                 entry = command;
                 {
-                int matched = 0;
-                while (entry->name != 0) {
-                    const char *name = entry->name;
-                    u8 *scan = cursor;
-                    char name_character;
+                    int matched = 0;
+                    while (entry->name != 0) {
+                        const char *name = entry->name;
+                        u8 *scan = cursor;
+                        char name_character;
 
-                    for (;;) {
-                        u8 name_byte;
+                        for (;;) {
+                            u8 name_byte;
 
-                        name_character = *name;
-                        name_byte = (u8)*name++;
-                        if (name_character == '\0' &&
-                            ((char)*scan == ' ' || (char)*scan == '\t' ||
-                             (char)*scan == '\n' || (char)*scan == '\r')) {
-                            cursor = scan;
-                            matched = 1;
-                            break;
+                            name_character = *name;
+                            name_byte = (u8)*name++;
+                            if (name_character == '\0' && ((char)*scan == ' ' || (char)*scan == '\t' ||
+                                                           (char)*scan == '\n' || (char)*scan == '\r')) {
+                                cursor = scan;
+                                matched = 1;
+                                break;
+                            }
+                            if (*scan != name_byte)
+                                break;
+                            scan++;
                         }
-                        if (*scan != name_byte)
+                        if (matched)
                             break;
-                        scan++;
+                        entry++;
                     }
-                    if (matched)
-                        break;
-                    entry++;
-                }
-                if (matched) {
-                    cursor = skip_space(cursor);
-                    cursor = (u8 *)entry->callback(resource_id, (char *)cursor);
-                }
+                    if (matched) {
+                        cursor = skip_space(cursor);
+                        cursor = (u8 *)entry->callback(resource_id, (char *)cursor);
+                    }
                 }
             }
             cursor = next_line(cursor);
@@ -1942,8 +2396,7 @@ void GameResourceLoad(int scene_id)
  * Reads the map file name with suffix from the map directory into buffer, using the
  * dummy map file when it is missing. Returns the file size.
  */
-static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer)
-{
+static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer) {
     char path[0x100];
     char *dst = path;
     char *fallback_dst;
@@ -1988,8 +2441,7 @@ static int RES_loadFileSubMapSub(char *name, const char *suffix, void *buffer)
  * Loads the lex, texture, id and think files of the map scene_id into end_address,
  * each aligned to 16 bytes. Returns the total size of the map block.
  */
-static int RES_loadFileSubMap(u8 *end_address, int scene_id)
-{
+static int RES_loadFileSubMap(u8 *end_address, int scene_id) {
     char *map_name;
     SubMapLoadState *state = (void *)end_address;
     int file_size;
@@ -2011,8 +2463,7 @@ static int RES_loadFileSubMap(u8 *end_address, int scene_id)
     if (arcfileaddr != 0)
         file_size = next_arc_size(end_address);
     else
-        file_size = RES_loadFileSubMapSub(map_name, xtxSuffix,
-                                           end_address);
+        file_size = RES_loadFileSubMapSub(map_name, xtxSuffix, end_address);
     if (file_size <= 0) {
         state->texture_file = 0;
     } else {
@@ -2023,8 +2474,7 @@ static int RES_loadFileSubMap(u8 *end_address, int scene_id)
     if (arcfileaddr != 0)
         file_size = next_arc_size(end_address);
     else
-        file_size = RES_loadFileSubMapSub(map_name, idSuffix,
-                                            end_address);
+        file_size = RES_loadFileSubMapSub(map_name, idSuffix, end_address);
     if (file_size <= 0) {
         state->id_file = 0;
     } else {
@@ -2052,8 +2502,7 @@ static int RES_loadFileSubMap(u8 *end_address, int scene_id)
  * Returns the name of the cfMtnList group that contains id, or the first group's
  * name when none does.
  */
-const char *RES_GetMotBaseName(int id)
-{
+const char *RES_GetMotBaseName(int id) {
     MotionEntry *entry = cfMtnList;
     u16 *slot;
 
@@ -2075,8 +2524,7 @@ const char *RES_GetMotBaseName(int id)
  * the alias name of its group. Returns the converted selector, or 0 when the alias
  * group has no entry.
  */
-static int RES_GetMdlFileNameSub(char *dst, int selector)
-{
+static int RES_GetMdlFileNameSub(char *dst, int selector) {
     int face_mode = (((u32)selector & RES_ID_FACE_MASK) == RES_ID_FACE);
     int model_index;
     int alias_group;
@@ -2196,8 +2644,7 @@ static int RES_GetMdlFileNameSub(char *dst, int selector)
  * Writes the model file name for selector into dst. When ModelPath is set, a "test"
  * directory is inserted after the first backslash.
  */
-void RES_GetMdlFileName(char *dst, int selector)
-{
+void RES_GetMdlFileName(char *dst, int selector) {
     char name[256];
     char *src;
     char *out;
@@ -2232,8 +2679,7 @@ void RES_GetMdlFileName(char *dst, int selector)
  * Loads one resource of the type in the low 16 bits of callback into address.
  * Returns the number of bytes it occupies, or 0 or less when its file is missing.
  */
-static int RES_loadFileSub(int callback, int resource_id, void *address)
-{
+static int RES_loadFileSub(int callback, int resource_id, void *address) {
     char single_path[256];
     char model_path[256];
     char motion_path[256];
@@ -2326,9 +2772,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address)
         size = (u32)next - (u32)address;
         break;
     }
-    case RES_TYPE_MAP:
-        size = RES_loadFileSubMap(address, resource_id);
-        break;
+    case RES_TYPE_MAP: size = RES_loadFileSubMap(address, resource_id); break;
     case RES_TYPE_MOTION:
         if (arcfileaddr != 0) {
             size = next_arc_size(address);
@@ -2457,8 +2901,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address)
         }
         break;
     }
-    default:
-        break;
+    default: break;
     }
 
     return size;
@@ -2468,8 +2911,7 @@ static int RES_loadFileSub(int callback, int resource_id, void *address)
  * Loads a resource into slot command (or into a free slot for RES_LOAD_ANY_BLOCK),
  * using the loader flags or RES_loadFileSub. Returns the resource address, or 0 on failure.
  */
-void *RES_loadFile(int command, int callback, int resource_id, int flags)
-{
+void *RES_loadFile(int command, int callback, int resource_id, int flags) {
     unsigned char *result = 0;
     int slot;
     int loaded_size;
@@ -2524,8 +2966,7 @@ void *RES_loadFile(int command, int callback, int resource_id, int flags)
 }
 
 /* Returns the index of the resource slot at address, or -1 when there is none. */
-int GameResourceGetIndex(void *address)
-{
+int GameResourceGetIndex(void *address) {
     int index = 0;
     GameResourceEntry *entry = GameResource;
     unsigned char *resourceAddress;
@@ -2544,8 +2985,7 @@ int GameResourceGetIndex(void *address)
 }
 
 /* When dump is nonzero, prints a page of the resource table with the debug font. */
-void GameResourceDump(int dump)
-{
+void GameResourceDump(int dump) {
     GameResourceEntry *entry;
     int index;
     int row;
@@ -2565,8 +3005,7 @@ void GameResourceDump(int dump)
         index = index < 0 ? 0 : index;
         for (row = 0; row < 16; row++) {
             xglFontDebugPrintf(64, 64 + row * 8, resourceDumpRowFormat, index, GameResource[index].address,
-                               GameResource[index].size, GameResource[index].state,
-                               (u32)GameResource[index].handle);
+                               GameResource[index].size, GameResource[index].state, (u32)GameResource[index].handle);
             index++;
         }
     }
@@ -2576,8 +3015,7 @@ void GameResourceDump(int dump)
  * Frees slot and every slot after it, merging their space into slot, and clears the
  * enemy sound banks.
  */
-void GameResourceReset(int slot)
-{
+void GameResourceReset(int slot) {
     int total;
     int index;
 
@@ -2612,8 +3050,7 @@ void GameResourceReset(int slot)
  * Sets up the resource table over address and size, then clears the first word of
  * each fixed-address resource buffer in EE RAM.
  */
-void GameResourceInit(unsigned char *address, int size)
-{
+void GameResourceInit(unsigned char *address, int size) {
     u32 *resource_buffer;
     int remaining = GAME_RESOURCE_COUNT - 1;
     int free_state = GAME_RESOURCE_FREE;
@@ -2648,7 +3085,8 @@ void GameResourceInit(unsigned char *address, int size)
     resource_buffer[0] = 0;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 const char soundSwdPathFormat[24] = "data\\sound\\sed\\%s.SWD";
 
 const char soundSedPathFormat[24] = "data\\sound\\sed\\%s.SED";
@@ -2673,29 +3111,27 @@ const char motionFpkPathFormat[32] = "data\\motion\\%s.fpk";
 
 const char resourceDumpRowFormat[24] = "%2d:%8x,%9d,%2d,%4x";
 
-static GameResourceCommand command[24] = {
-    { ResResetName, command_reset, 0 },
-    { ResLoadmapName, command_loadmap, 0 },
-    { ResLoadactName, (char *(*)(int, char *))command_loadact, 0 },
-    { loadFaceCommandName, (char *(*)(int, char *))command_loadface, 0 },
-    { ResLoadmotName, command_loadmot, 0 },
-    { ResLoadtexName, (char *(*)(int, char *))command_loadtex, 0 },
-    { loadMovieCommandName, (char *(*)(int, char *))command_loadmovie, 0 },
-    { loadEffectCommandName, (char *(*)(int, char *))command_loadeffect, 0 },
-    { ResLoadeneName, (char *(*)(int, char *))command_loadene, 0 },
-    { ResScriptName, (char *(*)(int, char *))command_script, 0 },
-    { ResPlayerName, (char *(*)(int, char *))command_player, 0 },
-    { ResDummyName, (char *(*)(int, char *))command_dummy, 0 },
-    { ResLoadseName, (char *(*)(int, char *))command_loadse, 0 },
-    { ResLoadsmdName, (char *(*)(int, char *))command_loadsmd, 0 },
-    { ResMpeg2Name, command_mpeg2, 0 },
-    { mpeg2BattleCommandName, (char *(*)(int, char *))command_mpeg2battle, 0 },
-    { mpeg2NoFadeCommandName, command_mpeg2nofade, 0 },
-    { ResEneseName, (char *(*)(int, char *))command_enese, 0 },
-    { ResNpcseName, (char *(*)(int, char *))command_npcse, 0 },
-    { eventBattleCommandName, (char *(*)(int, char *))command_event2battle, 0 },
-    { ResDiskName, (char *(*)(int, char *))command_disk, 0 },
-    { ResSaveName, (char *(*)(int, char *))command_save, 0 },
-    { playerLockCommandName, (char *(*)(int, char *))command_player_lock, 0 },
-    { 0, 0, 0 }
-};
+static GameResourceCommand command[24] = {{ResResetName, command_reset, 0},
+                                          {ResLoadmapName, command_loadmap, 0},
+                                          {ResLoadactName, (char *(*)(int, char *))command_loadact, 0},
+                                          {loadFaceCommandName, (char *(*)(int, char *))command_loadface, 0},
+                                          {ResLoadmotName, command_loadmot, 0},
+                                          {ResLoadtexName, (char *(*)(int, char *))command_loadtex, 0},
+                                          {loadMovieCommandName, (char *(*)(int, char *))command_loadmovie, 0},
+                                          {loadEffectCommandName, (char *(*)(int, char *))command_loadeffect, 0},
+                                          {ResLoadeneName, (char *(*)(int, char *))command_loadene, 0},
+                                          {ResScriptName, (char *(*)(int, char *))command_script, 0},
+                                          {ResPlayerName, (char *(*)(int, char *))command_player, 0},
+                                          {ResDummyName, (char *(*)(int, char *))command_dummy, 0},
+                                          {ResLoadseName, (char *(*)(int, char *))command_loadse, 0},
+                                          {ResLoadsmdName, (char *(*)(int, char *))command_loadsmd, 0},
+                                          {ResMpeg2Name, command_mpeg2, 0},
+                                          {mpeg2BattleCommandName, (char *(*)(int, char *))command_mpeg2battle, 0},
+                                          {mpeg2NoFadeCommandName, command_mpeg2nofade, 0},
+                                          {ResEneseName, (char *(*)(int, char *))command_enese, 0},
+                                          {ResNpcseName, (char *(*)(int, char *))command_npcse, 0},
+                                          {eventBattleCommandName, (char *(*)(int, char *))command_event2battle, 0},
+                                          {ResDiskName, (char *(*)(int, char *))command_disk, 0},
+                                          {ResSaveName, (char *(*)(int, char *))command_save, 0},
+                                          {playerLockCommandName, (char *(*)(int, char *))command_player_lock, 0},
+                                          {0, 0, 0}};

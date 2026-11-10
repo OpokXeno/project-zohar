@@ -18,7 +18,7 @@
 #define GIF_STAT_ADDRESS 0x10003020
 #define VIF1_STAT_ADDRESS 0x10003C00
 #define GIF_STAT_APATH_MASK 0xC00 /* a GIF transfer path is active */
-#define VIF1_STAT_VPS_MASK 3 /* the VIF1 pipeline is not idle */
+#define VIF1_STAT_VPS_MASK 3      /* the VIF1 pipeline is not idle */
 /* CSR write that acknowledges the end-of-drawing-window interrupt (EDWINT). */
 #define GS_CSR_EDWINT 0x10
 
@@ -31,16 +31,16 @@
 #define RENDER_RESO_256 5
 #define RENDER_COUNT_RESO 6
 #define RENDER_HEIGHT 448
-#define RENDER_COPY_WIDTH 0x200 /* xglRenderCopyDisp2Draw copies a 512 x RENDER_HEIGHT frame */
+#define RENDER_COPY_WIDTH 0x200    /* xglRenderCopyDisp2Draw copies a 512 x RENDER_HEIGHT frame */
 #define RENDER_COPY_BUFFER_WIDTH 8 /* the same width in 64-pixel units (BITBLTBUF SBW/DBW) */
-#define GS_COORD_CENTER 2048 /* primitive coordinate system origin */
+#define GS_COORD_CENTER 2048       /* primitive coordinate system origin */
 
 /* ScanLineInterpolate modes. */
 #define GS_PMODE_EN2 2 /* PMODE.EN2: xglRenderDispOn/Off toggle the display output */
 
 #define SCANLINE_INTERP_OFF 0
 #define SCANLINE_INTERP_CIRCUIT_BLEND 1 /* second display circuit shifted one line and blended */
-#define SCANLINE_INTERP_PACKET 2 /* interpolated by xglPacketInterpolate */
+#define SCANLINE_INTERP_PACKET 2        /* interpolated by xglPacketInterpolate */
 /* PMODE.ALP of the blended circuit. */
 #define RENDER_CIRCUIT_BLEND_ALPHA 0x80
 
@@ -179,14 +179,14 @@ typedef struct GsDispEnv {
         GsPmode pmode;
     };
     unsigned char unmodeled_08[8];
-    GsDispfbRegister dispfb1;          /* +0x10 */
-    GsDisplayRegister display1;        /* +0x18 */
+    GsDispfbRegister dispfb1;   /* +0x10 */
+    GsDisplayRegister display1; /* +0x18 */
     unsigned char unmodeled_20[8];
-    GsDispfbRegister dispfb2;          /* +0x28 */
-    GsDisplayRegister display2;        /* +0x30 */
-    u64 extbuf;                        /* +0x38 */
-    u64 extdata;                       /* +0x40 */
-    u64 extwrite;                      /* +0x48 */
+    GsDispfbRegister dispfb2;   /* +0x28 */
+    GsDisplayRegister display2; /* +0x30 */
+    u64 extbuf;                 /* +0x38 */
+    u64 extdata;                /* +0x40 */
+    u64 extwrite;               /* +0x48 */
 } GsDispEnv;
 
 /*
@@ -365,19 +365,19 @@ typedef void (*XglRenderFadeCallback)(XglPacket *packet);
 
 /* One row of asDispReso: the display geometry sceGsSetDefDispEnv and the draw environment take. */
 typedef struct XglRenderReso {
-    short depth_psm;                   /* +0x00 */
-    short frame_psm;                   /* +0x02 */
-    short frame_width;                 /* +0x04 */
-    short frame_height;                /* +0x06 */
+    short depth_psm;    /* +0x00 */
+    short frame_psm;    /* +0x02 */
+    short frame_width;  /* +0x04 */
+    short frame_height; /* +0x06 */
 } XglRenderReso;
 
 /* One row of asVramBase: the GS frame-buffer pages of a resolution. */
 typedef struct XglRenderVram {
-    unsigned short depth_base;         /* +0x08 */
+    unsigned short depth_base; /* +0x08 */
     unsigned short unmodeled_0a[3];
-    u16 width;                         /* +0x10 */
-    u16 height;                        /* +0x12 */
-    unsigned short flip_base;          /* +0x14 */
+    u16 width;                /* +0x10 */
+    u16 height;               /* +0x12 */
+    unsigned short flip_base; /* +0x14 */
     unsigned short unmodeled_16[5];
 } XglRenderVram;
 
@@ -392,17 +392,17 @@ typedef union XglRenderVramSlot {
 } XglRenderVramSlot;
 
 typedef struct XglRenderState {
-    XglRenderResoSlot reso;            /* +0x00 */
-    XglRenderVramSlot vram;            /* +0x08 */
-    u16 display_buffer_base;            /* +0x20 */
-    u16 draw_buffer_base;               /* +0x22 */
+    XglRenderResoSlot reso;                         /* +0x00 */
+    XglRenderVramSlot vram;                         /* +0x08 */
+    u16 display_buffer_base;                        /* +0x20 */
+    u16 draw_buffer_base;                           /* +0x22 */
     XglRenderFadeCallback final_packet_callback[8]; /* +0x24 */
-    XglRenderFadeCallback fade_callback; /* +0x44 */
-    u32 render_status;                  /* +0x48 */
-    u32 frame_delta;                    /* +0x4c */
-    u32 frame_count;                    /* +0x50 */
-    u32 frame_status;                   /* +0x54 */
-    unsigned char scene_disabled;       /* +0x58 */
+    XglRenderFadeCallback fade_callback;            /* +0x44 */
+    u32 render_status;                              /* +0x48 */
+    u32 frame_delta;                                /* +0x4c */
+    u32 frame_count;                                /* +0x50 */
+    u32 frame_status;                               /* +0x54 */
+    unsigned char scene_disabled;                   /* +0x58 */
     unsigned char unmodeled_59[3];
 } XglRenderState;
 
@@ -529,49 +529,47 @@ static XglRenderReso asDispReso[RENDER_COUNT_RESO];
 static XglRenderVram asVramBase[RENDER_COUNT_RESO];
 
 static XglRenderReso asDispReso[RENDER_COUNT_RESO] = {
-    { SCE_GS_PSMZ24, SCE_GS_PSMCT32, 640, RENDER_HEIGHT },
-    { SCE_GS_PSMZ24, SCE_GS_PSMCT32, 512, RENDER_HEIGHT },
-    { SCE_GS_PSMZ24, SCE_GS_PSMCT32, 448, RENDER_HEIGHT },
-    { SCE_GS_PSMZ24, SCE_GS_PSMCT32, 384, RENDER_HEIGHT },
-    { SCE_GS_PSMZ24, SCE_GS_PSMCT32, 320, RENDER_HEIGHT },
-    { SCE_GS_PSMZ24, SCE_GS_PSMCT32, 256, RENDER_HEIGHT },
+    {SCE_GS_PSMZ24, SCE_GS_PSMCT32, 640, RENDER_HEIGHT}, {SCE_GS_PSMZ24, SCE_GS_PSMCT32, 512, RENDER_HEIGHT},
+    {SCE_GS_PSMZ24, SCE_GS_PSMCT32, 448, RENDER_HEIGHT}, {SCE_GS_PSMZ24, SCE_GS_PSMCT32, 384, RENDER_HEIGHT},
+    {SCE_GS_PSMZ24, SCE_GS_PSMCT32, 320, RENDER_HEIGHT}, {SCE_GS_PSMZ24, SCE_GS_PSMCT32, 256, RENDER_HEIGHT},
 };
 
 static XglRenderVram asVramBase[RENDER_COUNT_RESO] = {
-    { 0x0000, { 0x008C, 0x0118, 0x01A4 }, 0x008C, 0x0118, 0x01A4, { 0x0230, 0x02BC, 0x01A4, 0x01C4, 0x01E4 } },
-    { 0x0000, { 0x0070, 0x00E0, 0x0150 }, 0x0070, 0x00E0, 0x0150, { 0x01C0, 0x0230, 0x01C0, 0x01E0, 0x0200 } },
-    { 0x0000, { 0x0062, 0x00C4, 0x0126 }, 0x0062, 0x00C4, 0x0126, { 0x0188, 0x01EA, 0x0188, 0x01A8, 0x01C8 } },
-    { 0x0000, { 0x0054, 0x00A8, 0x00FC }, 0x0054, 0x00A8, 0x00FC, { 0x0150, 0x01A4, 0x01A4, 0x01C4, 0x01E4 } },
-    { 0x0000, { 0x0046, 0x008C, 0x00D2 }, 0x0046, 0x008C, 0x00D2, { 0x0118, 0x015E, 0x01A4, 0x01C4, 0x01E4 } },
-    { 0x0000, { 0x0038, 0x0070, 0x00A8 }, 0x0038, 0x0070, 0x00A8, { 0x00E0, 0x0118, 0x0150, 0x0170, 0x0190 } },
+    {0x0000, {0x008C, 0x0118, 0x01A4}, 0x008C, 0x0118, 0x01A4, {0x0230, 0x02BC, 0x01A4, 0x01C4, 0x01E4}},
+    {0x0000, {0x0070, 0x00E0, 0x0150}, 0x0070, 0x00E0, 0x0150, {0x01C0, 0x0230, 0x01C0, 0x01E0, 0x0200}},
+    {0x0000, {0x0062, 0x00C4, 0x0126}, 0x0062, 0x00C4, 0x0126, {0x0188, 0x01EA, 0x0188, 0x01A8, 0x01C8}},
+    {0x0000, {0x0054, 0x00A8, 0x00FC}, 0x0054, 0x00A8, 0x00FC, {0x0150, 0x01A4, 0x01A4, 0x01C4, 0x01E4}},
+    {0x0000, {0x0046, 0x008C, 0x00D2}, 0x0046, 0x008C, 0x00D2, {0x0118, 0x015E, 0x01A4, 0x01C4, 0x01E4}},
+    {0x0000, {0x0038, 0x0070, 0x00A8}, 0x0038, 0x0070, 0x00A8, {0x00E0, 0x0118, 0x0150, 0x0170, 0x0190}},
 };
 
 /* VIF DIRECT sends one GIFtag, one A+D PRIM, one RGBAQ and two XYZ2 values. */
-static RenderTestPacket TestEnv_0_004A8E80 = { .value = {
-    .dma_tag = 0,
-    .vif_nop = 0,
-    .vif_direct = VIF_CODE_DIRECTHL | 5,
-    .gif_tag = { 1 | GIF_TAG_EOP, (4 << GIF_TAG_NREG_SHIFT) | (GS_PRIM_SPRITE << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE, RENDER_CLEAR_GIF_REGS, 0 },
-    .primitive = { { .value = 0x0000000000071001ULL }, SCE_GS_TEST_1, 0 },
-    .color = { { .value = 0 }, 0, 0 },
-    .top_left = { 0x6FF8, 0, 0x71F7, 0, 0x40000000, 0 },
-    .bottom_right = { 0x8FF8, 0, 0x8DF7, 0, 0x40000000, 0 },
-} };
+static RenderTestPacket TestEnv_0_004A8E80 = {
+    .value = {
+        .dma_tag = 0,
+        .vif_nop = 0,
+        .vif_direct = VIF_CODE_DIRECTHL | 5,
+        .gif_tag = {1 | GIF_TAG_EOP, (4 << GIF_TAG_NREG_SHIFT) | (GS_PRIM_SPRITE << GIF_TAG_PRIM_SHIFT) | GIF_TAG_PRE,
+                    RENDER_CLEAR_GIF_REGS, 0},
+        .primitive = {{.value = 0x0000000000071001ULL}, SCE_GS_TEST_1, 0},
+        .color = {{.value = 0}, 0, 0},
+        .top_left = {0x6FF8, 0, 0x71F7, 0, 0x40000000, 0},
+        .bottom_right = {0x8FF8, 0, 0x8DF7, 0, 0x40000000, 0},
+    }};
 
-GsDrawPacket DrawEnv = { .value = { 0 } };
+GsDrawPacket DrawEnv = {.value = {0}};
 
-GsDispEnv DispEnv = { 0 };
+GsDispEnv DispEnv = {0};
 
-GsClearPacket ClearEnv = { .value = { 0 } };
+GsClearPacket ClearEnv = {.value = {0}};
 
-XglRenderState sRender = { 0 };
+XglRenderState sRender = {0};
 
 /*
  * Swaps the display and flip buffer bases, then sends FRAME_1 and FRAME_2 writes for
  * the new display base through the GIF DMA channel.
  */
-void xglRenderDrawFlip(void)
-{
+void xglRenderDrawFlip(void) {
     u64 *scratch;
     u16 previous_base;
     u64 frame;
@@ -594,8 +592,7 @@ void xglRenderDrawFlip(void)
 }
 
 /* Copies the display buffer into the draw buffer with a local-to-local GIF transfer through DMA. */
-void xglRenderCopyDisp2Draw(void)
-{
+void xglRenderCopyDisp2Draw(void) {
     ScratchpadQuad *header;
     ScratchpadQuad *texflush;
     ScratchpadQuad *bitbltbuf;
@@ -612,7 +609,12 @@ void xglRenderCopyDisp2Draw(void)
     header->dword[1] = GIF_REG_AD;
     texflush->dword[0] = 0;
     texflush->dword[1] = SCE_GS_TEXFLUSH;
-    bitbltbuf->dword[0] = (u64)(sRender.display_buffer_base << 5) | ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_SBW_SHIFT) | ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) | ((u64)(sRender.draw_buffer_base << 5) << GS_BITBLTBUF_DBP_SHIFT) | ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_DBW_SHIFT) | ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
+    bitbltbuf->dword[0] = (u64)(sRender.display_buffer_base << 5) |
+                          ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_SBW_SHIFT) |
+                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) |
+                          ((u64)(sRender.draw_buffer_base << 5) << GS_BITBLTBUF_DBP_SHIFT) |
+                          ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_DBW_SHIFT) |
+                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
     bitbltbuf->dword[1] = SCE_GS_BITBLTBUF;
     trxpos->dword[0] = 0;
     trxpos->dword[1] = SCE_GS_TRXPOS;
@@ -627,8 +629,7 @@ void xglRenderCopyDisp2Draw(void)
 }
 
 /* Copies the draw buffer into the flip buffer and adds the transfer to packet as a VIF1 direct block. */
-void xglRenderDrawFlipPk(XglPacket *packet)
-{
+void xglRenderDrawFlipPk(XglPacket *packet) {
     ScratchpadQuad *header;
     ScratchpadQuad *texflush;
     ScratchpadQuad *bitbltbuf;
@@ -645,7 +646,12 @@ void xglRenderDrawFlipPk(XglPacket *packet)
     header->dword[1] = GIF_REG_AD;
     texflush->dword[0] = 0;
     texflush->dword[1] = SCE_GS_TEXFLUSH;
-    bitbltbuf->dword[0] = (u64)(sRender.draw_buffer_base << 5) | ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_SBW_SHIFT) | ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) | ((u64)(sRender.vram.row.flip_base << 5) << GS_BITBLTBUF_DBP_SHIFT) | ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_DBW_SHIFT) | ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
+    bitbltbuf->dword[0] = (u64)(sRender.draw_buffer_base << 5) |
+                          ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_SBW_SHIFT) |
+                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_SPSM_SHIFT) |
+                          ((u64)(sRender.vram.row.flip_base << 5) << GS_BITBLTBUF_DBP_SHIFT) |
+                          ((u64)RENDER_COPY_BUFFER_WIDTH << GS_BITBLTBUF_DBW_SHIFT) |
+                          ((u64)sRender.reso.row.frame_psm << GS_BITBLTBUF_DPSM_SHIFT);
     bitbltbuf->dword[1] = SCE_GS_BITBLTBUF;
     trxpos->dword[0] = 0;
     trxpos->dword[1] = SCE_GS_TRXPOS;
@@ -665,8 +671,7 @@ void xglRenderDrawFlipPk(XglPacket *packet)
  * VSync callback: counts the vertical sync, and sets frame_status when the GIF or VIF1
  * path is still busy at the second sync of a frame.
  */
-int xglRenderVSyncCallback(void)
-{
+int xglRenderVSyncCallback(void) {
     /* GIF and VIF1 hardware status gate the frame callback update. */
     volatile u32 *const gif_status = (volatile u32 *)GIF_STAT_ADDRESS;
     volatile u32 *const vif1_status = (volatile u32 *)VIF1_STAT_ADDRESS;
@@ -680,8 +685,7 @@ int xglRenderVSyncCallback(void)
     return 0;
 }
 
-static void xglRenderSyncInit(void)
-{
+static void xglRenderSyncInit(void) {
     sceGsSyncVCallback(xglRenderVSyncCallback);
     VSyncCount = 0;
 }
@@ -690,8 +694,7 @@ static void xglRenderSyncInit(void)
  * Waits for the frame's vertical syncs (one when FLAG_FRAME_60 is set). frame_delta is set
  * when three or more syncs were counted.
  */
-static void xglRenderSyncMove(void)
-{
+static void xglRenderSyncMove(void) {
     if (FLAG_FRAME_60 == 1) {
         sceGsSyncV(0);
         return;
@@ -709,8 +712,7 @@ static void xglRenderSyncMove(void)
 }
 
 /* Fills DrawEnv with the frame, z-buffer, offset, scissor and test state for the current resolution. */
-static void xglRenderDrawEnvInit(void)
-{
+static void xglRenderDrawEnvInit(void) {
     /* GIF tag: fifteen A+D writes, one register each. */
     DrawEnv.value.gif_tag.nloop = 15;
     DrawEnv.value.gif_tag.eop = 1;
@@ -803,8 +805,7 @@ static void xglRenderDrawEnvInit(void)
 }
 
 /* Updates the frame and z-buffer bases in DrawEnv from the current VRAM row and sends it. */
-void xglRenderDrawEnvMove(void)
-{
+void xglRenderDrawEnvMove(void) {
     DrawEnv.value.frame1.fbp = sRender.vram.row.height;
     DrawEnv.value.frame2.fbp = sRender.vram.row.height;
     DrawEnv.value.zbuf1.zbp = sRender.vram.row.depth_base;
@@ -814,9 +815,9 @@ void xglRenderDrawEnvMove(void)
 }
 
 /* Sets the default display environment for the current resolution, with the second display copied from the first. */
-static void xglRenderDispEnvInit(void)
-{
-    sceGsSetDefDispEnv(&DispEnv, sRender.reso.row.frame_psm, sRender.reso.row.frame_width, sRender.reso.row.frame_height, 0, 0);
+static void xglRenderDispEnvInit(void) {
+    sceGsSetDefDispEnv(&DispEnv, sRender.reso.row.frame_psm, sRender.reso.row.frame_width,
+                       sRender.reso.row.frame_height, 0, 0);
     DispEnv.pmode.en2 = 0;
     DispEnv.pmode.amod = 0;
     DispEnv.dispfb2 = DispEnv.dispfb1;
@@ -830,13 +831,10 @@ static void xglRenderDispEnvInit(void)
  * Updates the display environment for the scan-line interpolation mode, sends it, and
  * writes the second display and extended registers directly.
  */
-void xglRenderDispEnvMove(void)
-{
+void xglRenderDispEnvMove(void) {
     DispEnv.dispfb1.field.fbp = sRender.vram.row.width;
     switch (ScanLineInterpolate) {
-    case SCANLINE_INTERP_OFF:
-        DispEnv.pmode.en1 = 0;
-        break;
+    case SCANLINE_INTERP_OFF: DispEnv.pmode.en1 = 0; break;
     case SCANLINE_INTERP_CIRCUIT_BLEND:
         DispEnv.dispfb2.field.fbp = sRender.vram.row.width;
         DispEnv.pmode.en1 = DispEnv.pmode.en2;
@@ -858,18 +856,15 @@ void xglRenderDispEnvMove(void)
     *GS_CSR = GS_CSR_EDWINT;
 }
 
-void xglRenderClearDepth(void)
-{
+void xglRenderClearDepth(void) {
     ClearEnv.value.target = GS_TEST_CLEAR_DEPTH;
 }
 
-void xglRenderClearFrame(void)
-{
+void xglRenderClearFrame(void) {
     ClearEnv.value.target = GS_TEST_CLEAR_FRAME;
 }
 
-void xglRenderClearColor(u32 color)
-{
+void xglRenderClearColor(u32 color) {
     ClearEnv.value.color_r = color & 0xff;
     ClearEnv.value.color_g = (color >> 8) & 0xff;
     ClearEnv.value.color_b = (color >> 16) & 0xff;
@@ -880,8 +875,7 @@ void xglRenderClearColor(u32 color)
  * Initializes ClearEnv: the GIF tag, the frame clear target, the default black colour and
  * the clear rectangle around the frame.
  */
-static void xglRenderClearEnvInit(void)
-{
+static void xglRenderClearEnvInit(void) {
     int half_width;
     int half_height;
 
@@ -902,15 +896,13 @@ static void xglRenderClearEnvInit(void)
     ClearEnv.value.restore_target_address = SCE_GS_TEST_1;
 }
 
-void xglRenderClearEnvMove(void)
-{
+void xglRenderClearEnvMove(void) {
     SyncDCache(&ClearEnv.value, &ClearEnv.value + 1);
-    xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, (u32) &ClearEnv.value, RENDER_CLEAR_QWORDS);
+    xglDmaDirectNormal(XGL_DMA_CHANNEL_GIF, (u32)&ClearEnv.value, RENDER_CLEAR_QWORDS);
 }
 
 /* Selects a resolution row, rebuilds the draw, display and clear environments and reinitializes the studio cameras. */
-void xglRenderSetReso(int resolution)
-{
+void xglRenderSetReso(int resolution) {
     sRender.reso.row = asDispReso[resolution];
     sRender.vram.row = asVramBase[resolution];
     sRender.display_buffer_base = sRender.vram.row.width;
@@ -923,8 +915,7 @@ void xglRenderSetReso(int resolution)
 }
 
 /* Swaps the display and draw buffer bases and resets the per-frame render state. */
-void xglRenderSwapBase(void)
-{
+void xglRenderSwapBase(void) {
     u32 accumulated_frames;
     u16 next_display_base;
     u16 next_draw_base;
@@ -945,19 +936,16 @@ void xglRenderSwapBase(void)
     sRender.frame_status = 0;
 }
 
-void xglRenderDispOff(void)
-{
-    DispEnv.flags &= ~(u64) GS_PMODE_EN2;
+void xglRenderDispOff(void) {
+    DispEnv.flags &= ~(u64)GS_PMODE_EN2;
 }
 
-void xglRenderDispOn(void)
-{
+void xglRenderDispOn(void) {
     DispEnv.flags |= GS_PMODE_EN2;
 }
 
 /* Resets the GS and VIF, sets the 512-wide resolution with circuit-blend interpolation and clears the render state. */
-void xglRenderInit(void)
-{
+void xglRenderInit(void) {
     int i;
     /* Each channel has its own observable VIF ERR register. */
     volatile u32 *vif0_error;
@@ -990,8 +978,7 @@ void xglRenderInit(void)
 }
 
 /* Runs the final-packet callbacks on the current packet unless the back buffer is requested. */
-static void xglRenderFinalPacket(void)
-{
+static void xglRenderFinalPacket(void) {
     XglPacket *packet;
     XglRenderFadeCallback function;
     int i;
@@ -1008,58 +995,48 @@ static void xglRenderFinalPacket(void)
 }
 
 /* Enables the global fade and clears its colour and fade callback. */
-void xglRenderGlobalFadeInit(void)
-{
+void xglRenderGlobalFadeInit(void) {
     s_nGblFadeInit = 1;
     sRender.fade_callback = 0;
     s_nGblFade = 0;
 }
 
 /* Sets the global fade colour from red, green, blue and alpha values, clamped to 0..1 and packed as GS bytes. */
-void xglRenderGlobalFadeSet(float red, float green, float blue, float alpha)
-{
-    if (red < 0.0f)
-    {
+void xglRenderGlobalFadeSet(float red, float green, float blue, float alpha) {
+    if (red < 0.0f) {
         red = 0.0f;
     }
-    if (green < 0.0f)
-    {
+    if (green < 0.0f) {
         green = 0.0f;
     }
-    if (blue < 0.0f)
-    {
+    if (blue < 0.0f) {
         blue = 0.0f;
     }
-    if (alpha < 0.0f)
-    {
+    if (alpha < 0.0f) {
         alpha = 0.0f;
     }
-    if (red > 1.0f)
-    {
+    if (red > 1.0f) {
         red = 1.0f;
     }
-    if (green > 1.0f)
-    {
+    if (green > 1.0f) {
         green = 1.0f;
     }
-    if (blue > 1.0f)
-    {
+    if (blue > 1.0f) {
         blue = 1.0f;
     }
-    if (alpha > 1.0f)
-    {
+    if (alpha > 1.0f) {
         alpha = 1.0f;
     }
-    s_nGblFade = (((int) (red * RENDER_FADE_COLOR_SCALE)) & 0xFF) + (((int) (alpha * RENDER_FADE_ALPHA_SCALE)) << 0x18);
-    s_nGblFade = s_nGblFade + (((((int) (blue * RENDER_FADE_COLOR_SCALE)) & 0xFF) << 0x10) + ((((int) (green * RENDER_FADE_COLOR_SCALE)) & 0xFF) << 8));
+    s_nGblFade = (((int)(red * RENDER_FADE_COLOR_SCALE)) & 0xFF) + (((int)(alpha * RENDER_FADE_ALPHA_SCALE)) << 0x18);
+    s_nGblFade = s_nGblFade + (((((int)(blue * RENDER_FADE_COLOR_SCALE)) & 0xFF) << 0x10) +
+                               ((((int)(green * RENDER_FADE_COLOR_SCALE)) & 0xFF) << 8));
 }
 
 /*
  * Calls the fade callback, then draws the global fade colour over the frame when its alpha
  * is nonzero, as a VIF1 direct packet.
  */
-static void xglRenderGlobalFade(void)
-{
+static void xglRenderGlobalFade(void) {
     unsigned char alpha;
     XglPacket *packet;
     u64 *header;
@@ -1086,7 +1063,8 @@ static void xglRenderGlobalFade(void)
         test_entry[0] = GS_TEST_ZTE_ALWAYS;
         test_entry[1] = SCE_GS_TEST_1;
         color_entry = (u64 *)(SCRATCHPAD_BASE + 0x30);
-        color_entry[0] = ((u64)(s_nGblFade & 0xFF)) | ((u64)(((unsigned int)s_nGblFade >> 8) & 0xFF) << 8) | ((u64)(((unsigned int)s_nGblFade >> 16) & 0xFF) << 16) | ((u64)0x3F800000 << 32);
+        color_entry[0] = ((u64)(s_nGblFade & 0xFF)) | ((u64)(((unsigned int)s_nGblFade >> 8) & 0xFF) << 8) |
+                         ((u64)(((unsigned int)s_nGblFade >> 16) & 0xFF) << 16) | ((u64)0x3F800000 << 32);
         color_entry[1] = SCE_GS_RGBAQ;
         prim_entry = (u64 *)(SCRATCHPAD_BASE + 0x40);
         prim_entry[0] = GS_PRIM_SPRITE_ABE;
@@ -1108,19 +1086,16 @@ static void xglRenderGlobalFade(void)
     }
 }
 
-void xglRenderClearOn(void)
-{
+void xglRenderClearOn(void) {
     s_nClearFrame = RENDER_CLEAR_ON;
 }
 
-void xglRenderClearOff(void)
-{
+void xglRenderClearOff(void) {
     s_nClearFrame = RENDER_CLEAR_OFF;
 }
 
 /* Copies the ClearEnv colour into the clear test packet and sends it through VIF1. */
-static void xglRenderClear(void)
-{
+static void xglRenderClear(void) {
     TestEnv_0_004A8E80.value.color.red_green.words.low = ClearEnv.value.color_r;
     TestEnv_0_004A8E80.value.color.red_green.words.high = ClearEnv.value.color_g;
     TestEnv_0_004A8E80.value.color.blue = ClearEnv.value.color_b;
@@ -1133,8 +1108,7 @@ static void xglRenderClear(void)
  * then packet interpolation, packet move, vsync sync and the GS path reset. Scene passes
  * are skipped while scene_disabled is set.
  */
-static void xglRenderMove(void)
-{
+static void xglRenderMove(void) {
     if (s_nClearFrame == RENDER_CLEAR_DRAW && sRender.scene_disabled == 0) {
         xglRenderClear();
     } else if (s_nClearFrame >= RENDER_CLEAR_ON) {
@@ -1173,8 +1147,7 @@ static void xglRenderMove(void)
 }
 
 /* Render thread entry: initializes the renderer, then runs the frame loop forever. */
-void xglRenderEntry(void)
-{
+void xglRenderEntry(void) {
     xglSleep();
     xglRenderInit();
     for (;;) {

@@ -40,14 +40,12 @@
 #define CGP_SIDE1_FIRST_PHASE 7
 
 /* Sound ids CGPNextTurnSub plays. */
-#define CGP_SE_NEXT_TURN 0x20001     /* a new turn and the switch to the other side */
-#define CGP_SE_NEXT_PHASE 6          /* every other phase change */
-
-
+#define CGP_SE_NEXT_TURN 0x20001 /* a new turn and the switch to the other side */
+#define CGP_SE_NEXT_PHASE 6      /* every other phase change */
 
 /* Error message id CGPDispoSub0 and CGPDisposeSub use for "play points fall short" (CGPSetErrorMess reason 12). */
 #define CGP_ERR_NOT_ENOUGH_POINTS 12
-#define CGP_ERR_CARDS_TO_PLAY 14         /* "Move Error: There are cards still available to play." */
+#define CGP_ERR_CARDS_TO_PLAY 14 /* "Move Error: There are cards still available to play." */
 
 /* Cards 7, 9 and 10..13 are paired with the card seven ids below them. */
 #define CGP_PAIRED_CARD_OFFSET 7
@@ -67,7 +65,6 @@
 /* Frames the interrupt message of a new phase stays up. */
 #define CGP_INTERRUPT_MESS_FRAMES 45
 
-
 /* Text colour of the card game's font strings. */
 #define CGP_TEXT_COLOR 0xFFF0
 
@@ -78,33 +75,33 @@
  * of the whole model group from 0x01DA0000 (title logo, hand, piles, message window, prompts, card backdrop,
  * phase lamp and turn plate); CGP_MAT_FG_TEXTURE is game\mat_fg.xtx and CGP_CARD_INFO_TEXTURE CardInfo0.bin
  * (ov10/card_play_sound1.c loads both). */
-#define CGP_PANEL_TEXTURE ((void *) 0x01DB5800)
-#define CGP_MAT_FG_TEXTURE ((void *) 0x01F70200)
-#define CGP_CARD_INFO_TEXTURE ((void *) 0x01C91000)
+#define CGP_PANEL_TEXTURE ((void *)0x01DB5800)
+#define CGP_MAT_FG_TEXTURE ((void *)0x01F70200)
+#define CGP_CARD_INFO_TEXTURE ((void *)0x01C91000)
 
 /* Models of the information panel and the phase guide, fixed arena addresses (0x01C80000: the ten digit models,
  * 0x400 bytes apart). */
 #define CGP_TURN_DIGIT_MODEL_BASE 0x01C80000
 #define CGP_TURN_DIGIT_MODEL_SIZE 0x400
-#define CGP_PHASE_LAMP_MODEL ((void *) 0x01DB0200)    /* lit marker drawn over each entry of CPIPhaseMdlLst */
-#define CGP_TURN_PLATE_MODEL ((void *) 0x01DB2D00)    /* turn counter plate, lit with turnColor */
-#define CGP_TURN_NUMBER_MODEL ((void *) 0x01921800)   /* turn counter number frame, 0.05 in front of the plate */
-#define CGP_INFO_PANEL_SIDE_MODEL 0x01DAD700           /* side nameplate, lit 1P or 2P */
+#define CGP_PHASE_LAMP_MODEL ((void *)0x01DB0200)  /* lit marker drawn over each entry of CPIPhaseMdlLst */
+#define CGP_TURN_PLATE_MODEL ((void *)0x01DB2D00)  /* turn counter plate, lit with turnColor */
+#define CGP_TURN_NUMBER_MODEL ((void *)0x01921800) /* turn counter number frame, 0.05 in front of the plate */
+#define CGP_INFO_PANEL_SIDE_MODEL 0x01DAD700       /* side nameplate, lit 1P or 2P */
 
 /* Fixed EE runtime address of the message window model. */
-#define CGP_ERROR_MESS_MODEL ((void *) 0x01DA2B00)
+#define CGP_ERROR_MESS_MODEL ((void *)0x01DA2B00)
 
 #define CARD_EFFECT_COUNT 64
 #define CARD_EFFECT_SE_HIT 0x20008
 #define CARD_EFFECT_SE_BURST 0x2000A
-#define CARD_EFFECT_ALPHA 0x48                /* nmlModelSetAlpha argument */
-#define CARD_EFFECT_SPRITE_MODEL ((void *) 0x01A00000)   /* entry model of an unscaled effect sprite */
-#define CARD_EFFECT_SCALED_MODEL ((void *) 0x01A00800)   /* entry model after xglMatrixScale */
+#define CARD_EFFECT_ALPHA 0x48                        /* nmlModelSetAlpha argument */
+#define CARD_EFFECT_SPRITE_MODEL ((void *)0x01A00000) /* entry model of an unscaled effect sprite */
+#define CARD_EFFECT_SCALED_MODEL ((void *)0x01A00800) /* entry model after xglMatrixScale */
 
 /* Animation strips: frame n of a strip is at base + n * frame size. */
-#define CARD_EFFECT_SMALL_FRAME 0x1480        /* 41 * 128 */
-#define CARD_EFFECT_LARGE_FRAME 0x1D80        /* 59 * 128 */
-#define CARD_EFFECT_FRAME(base, index, size) ((void *) ((base) + (index) * (size)))
+#define CARD_EFFECT_SMALL_FRAME 0x1480 /* 41 * 128 */
+#define CARD_EFFECT_LARGE_FRAME 0x1D80 /* 59 * 128 */
+#define CARD_EFFECT_FRAME(base, index, size) ((void *)((base) + (index) * (size)))
 #define CARD_EFFECT_STRIP_TRAVEL_1 0x1BF0000
 #define CARD_EFFECT_STRIP_TRAVEL_2 0x1C04000
 #define CARD_EFFECT_STRIP_TRAVEL_3 0x1A14000
@@ -114,18 +111,18 @@
 #define CARD_EFFECT_STRIP_BURST_3 0x1A85000
 #define CARD_EFFECT_STRIP_BURST_4 0x1A67000
 #define CARD_EFFECT_STRIP_FADE 0x1A28000
-#define CARD_EFFECT_STRIP_SWIRL 0x1A40000     /* code 10 */
+#define CARD_EFFECT_STRIP_SWIRL 0x1A40000 /* code 10 */
 
 /* Damage digits: model n of a digit set is at base + (n << 10). */
-#define CARD_EFFECT_DIGIT_TEXTURE ((void *) 0x1C990A0)
-#define CARD_EFFECT_DIGITS_FIRST 0x1C8A400    /* code 12 while phase is 0 */
+#define CARD_EFFECT_DIGIT_TEXTURE ((void *)0x1C990A0)
+#define CARD_EFFECT_DIGITS_FIRST 0x1C8A400 /* code 12 while phase is 0 */
 #define CARD_EFFECT_DIGITS 0x1C8CC00
-#define CARD_EFFECT_DIGIT_MODEL(base, n) ((void *) ((base) + ((n) << 10)))
+#define CARD_EFFECT_DIGIT_MODEL(base, n) ((void *)((base) + ((n) << 10)))
 
 /* Arena the card game loads its model, texture and effect files into (see CPISMdlLst). */
 #define CGP_ARENA(offset) CARD_MODEL_AT(offset)
 
-#define CGP_FLAG_HELD_TRIANGLE 0x80   /* triangle was held when the game started */
+#define CGP_FLAG_HELD_TRIANGLE 0x80 /* triangle was held when the game started */
 /* Steps of the information panel's animation (infoPanelPhase, CardPlayDispInfo): it appears scaled up and shrinks in,
  * waits, slides toward its corner and rests there; the draw fades it in during CGP_INFO_PANEL_ZOOM. */
 #define CGP_INFO_PANEL_INIT 0
@@ -134,14 +131,14 @@
 #define CGP_INFO_PANEL_SLIDE 3
 #define CGP_INFO_PANEL_SETTLE 4
 
-#define CGP_EFFECT_COUNT 64           /* counts down to zero */
+#define CGP_EFFECT_COUNT 64 /* counts down to zero */
 #define CGP_QUEUE_SLOTS 40
-#define CGP_QUEUE_SIDE_DISTANCE 160   /* halfwords from the enemy's queue back to the player's */
+#define CGP_QUEUE_SIDE_DISTANCE 160 /* halfwords from the enemy's queue back to the player's */
 
 /* Rotation vector the stage starts from. */
 #define CGP_ROT_STAGE_START_X (-0.9f)
 #define CGP_ROT_STAGE_START_Y (-20.0f)
-#define CGP_ROT_STAGE_COOLDOWN 20          /* frames before the stage may rotate again (CGPRotStageSub and CardGameProc) */
+#define CGP_ROT_STAGE_COOLDOWN 20 /* frames before the stage may rotate again (CGPRotStageSub and CardGameProc) */
 
 /* CardDefinition.kind: a battle card is paid from playPoints[0] and a situation card from playPoints[1]; the
  * situation card is the one CardPlayDesertOperation removes; an event card cannot be played from the hand
@@ -154,9 +151,9 @@
  * slots per zone. A card pile can also be walked: cursorMoveStep[0] is the
  * player's discard pile and cursorMoveStep[1] the enemy's.
  */
-#define CGP_PILE_BOARD 0              /* the cursor is on the board */
-#define CGP_PILE_TOP 1                /* the cursor sits on the pile and shows its top card */
-#define CGP_PILE_BROWSE 2             /* the cards of the pile are walked one by one */
+#define CGP_PILE_BOARD 0  /* the cursor is on the board */
+#define CGP_PILE_TOP 1    /* the cursor sits on the pile and shows its top card */
+#define CGP_PILE_BROWSE 2 /* the cards of the pile are walked one by one */
 
 /*
  * Cursor slot that stands for a pile: slot 3 of the player's hand zone and slot 0
@@ -187,15 +184,15 @@
 #define CGP_PREVIEW_SMALL_Y 0.096f
 #define CGP_PREVIEW_SMALL_Z 0.48f
 #define CGP_PREVIEW_SMALL_SCALE 0.55f
-#define CGP_PREVIEW_SIDE_X 1.904f     /* small side cards stand this far from the middle */
-#define CGP_PREVIEW_ZOOMED_X 0.9f     /* enlarged side cards */
-#define CGP_PREVIEW_FRAME_Z 0.29f     /* frame model behind a small side card */
+#define CGP_PREVIEW_SIDE_X 1.904f /* small side cards stand this far from the middle */
+#define CGP_PREVIEW_ZOOMED_X 0.9f /* enlarged side cards */
+#define CGP_PREVIEW_FRAME_Z 0.29f /* frame model behind a small side card */
 #define CGP_PREVIEW_FRAME_TEXTURE CARD_MODEL_AT(0x39800)
 #define CGP_PREVIEW_FRAME_RIGHT CARD_MODEL_AT(0x29800)
 #define CGP_PREVIEW_FRAME_LEFT CARD_MODEL_AT(0x2B000)
 
-/* Situation cards CGPChkOpePlayable checks the board for before they may be discarded (switch cases 0x8B, 0x8D, 0x8F). */
-
+/* Situation cards CGPChkOpePlayable checks the board for before they may be discarded (switch cases 0x8B, 0x8D, 0x8F).
+ */
 
 /*
  * While this operation card is in play a dying CARD_ATTR_GNOSIS card goes to
@@ -207,23 +204,23 @@
  * record's timer and the divisor of its per-frame step.
  */
 #define CGP_PILE_MOVE_FRAMES 10
-#define CGP_PILE_MOVE_Z 0.12f        /* height of the sliding card */
-#define CGP_SUTE_PILE_X 1.265f       /* discard pile position */
+#define CGP_PILE_MOVE_Z 0.12f  /* height of the sliding card */
+#define CGP_SUTE_PILE_X 1.265f /* discard pile position */
 #define CGP_SUTE_PILE_Y (-1.81f)
 
 /*
  * Attack types CardChkAttackType reports for the card in play and the battle
  * command an attack runs under (CGPBattleSub attacks only when they agree).
  */
-#define CGP_ATTACK_FRONT 1        /* front slots only, at the opposing card */
-#define CGP_ATTACK_PIERCE 2       /* also hits the card behind its target */
-#define CGP_ATTACK_SUPPORT 3      /* strikes the stack passed as `support` */
-#define CGP_ATTACK_DIRECT 4       /* no target card */
+#define CGP_ATTACK_FRONT 1   /* front slots only, at the opposing card */
+#define CGP_ATTACK_PIERCE 2  /* also hits the card behind its target */
+#define CGP_ATTACK_SUPPORT 3 /* strikes the stack passed as `support` */
+#define CGP_ATTACK_DIRECT 4  /* no target card */
 
-#define CGP_STACK_TOP_LAYER 39    /* highest layer searched for the top card */
+#define CGP_STACK_TOP_LAYER 39 /* highest layer searched for the top card */
 
-#define CGP_HAND_FLAG_NO_DAMAGE 0x01   /* CardHand.commandFlags bit 0 */
-#define CGP_LIFE_WEAR_LIMIT 64         /* a stacked card below this life wears down */
+#define CGP_HAND_FLAG_NO_DAMAGE 0x01 /* CardHand.commandFlags bit 0 */
+#define CGP_LIFE_WEAR_LIMIT 64       /* a stacked card below this life wears down */
 #define CGP_POWER_MAX 99
 
 #define CGP_SE_ATTACK 0x20004
@@ -277,31 +274,32 @@
 #define CGP_AREA_ENEMY_OPERATION 3
 #define CGP_AREA_PLAYER_OPERATION 7
 
-/* Whether the card list of the side is drawn upside down: the player's hand when the stage is rotated, the other hand when it is not. */
-#define CGP_HAND_FLIPPED(side, work) \
+/* Whether the card list of the side is drawn upside down: the player's hand when the stage is rotated, the other hand
+ * when it is not. */
+#define CGP_HAND_FLIPPED(side, work)                                                                                   \
     (((side) != 0 && (work)->rotStageId == 0) || ((side) == 0 && (work)->rotStageId != 0))
 
 /* CGPMoveFaseProc steps (command.phaseTimer). */
-#define CGP_MOVE_STEP_PICK 0          /* put the cursor on the first occupied slot */
-#define CGP_MOVE_STEP_LIST 1          /* light up the slots a card can be picked from */
-#define CGP_MOVE_STEP_SELECT 2        /* confirm the card to move */
-#define CGP_MOVE_STEP_TARGET 3        /* confirm the slot to move it to */
-#define CGP_MOVE_STEP_DONE 4          /* back to the first step */
-#define CGP_MOVE_STEP_END 20          /* nothing left to move: wait one frame */
+#define CGP_MOVE_STEP_PICK 0   /* put the cursor on the first occupied slot */
+#define CGP_MOVE_STEP_LIST 1   /* light up the slots a card can be picked from */
+#define CGP_MOVE_STEP_SELECT 2 /* confirm the card to move */
+#define CGP_MOVE_STEP_TARGET 3 /* confirm the slot to move it to */
+#define CGP_MOVE_STEP_DONE 4   /* back to the first step */
+#define CGP_MOVE_STEP_END 20   /* nothing left to move: wait one frame */
 #define CGP_MOVE_STEP_NEXT_TURN 21
 
 /* Cursor modes CardCursorActive takes. */
 #define CGP_CURSOR_SELECTABLE 4
-#define CGP_CURSOR_BLOCKED 3          /* a Gnosis card while Hilbert Effect is in play */
-#define CGP_CURSOR_PICKED 2           /* the card that was picked up */
-#define CGP_CURSOR_TARGET 1           /* a slot it can be moved to */
+#define CGP_CURSOR_BLOCKED 3 /* a Gnosis card while Hilbert Effect is in play */
+#define CGP_CURSOR_PICKED 2  /* the card that was picked up */
+#define CGP_CURSOR_TARGET 1  /* a slot it can be moved to */
 
 /* CardSaveData.flags bits that make the side's moves automatic. */
 #define CGP_SAVE_FLAG_SIDE0_AUTO 0x08
 #define CGP_SAVE_FLAG_SIDE1_AUTO 0x04
 
 #define CGP_ERR_NO_MOVABLE_CARD 6
-#define CGP_ERR_NO_CARD_THERE 11      /* hand area chosen */
+#define CGP_ERR_NO_CARD_THERE 11 /* hand area chosen */
 #define CGP_ERR_MOVE_REFUSED 15
 
 /*
@@ -312,18 +310,18 @@
  */
 #define CGP_SET_STEP_SORT_HAND 0
 #define CGP_SET_STEP_PICK_CARD 1
-#define CGP_SET_STEP_ATTACH_LIGHT 2   /* light the cards the picked weapon card can attach to */
+#define CGP_SET_STEP_ATTACH_LIGHT 2 /* light the cards the picked weapon card can attach to */
 #define CGP_SET_STEP_ATTACH_PICK 3
 #define CGP_SET_STEP_DISCARD_BEGIN 10
-#define CGP_SET_STEP_DISCARD_PICK 11  /* "Cards to be discarded: N" */
+#define CGP_SET_STEP_DISCARD_PICK 11 /* "Cards to be discarded: N" */
 #define CGP_SET_STEP_DISCARD_NEXT 12
-#define CGP_SET_STEP_PUT_DOWN 13      /* "Where do you want to put it?" */
+#define CGP_SET_STEP_PUT_DOWN 13 /* "Where do you want to put it?" */
 #define CGP_SET_STEP_PAIRED_SLOT 20
 
 /* CGPDisposeSub's result for a card that finds no free slot. */
 #define CGP_DISPOSE_NO_FREE_SLOT 15
 
-#define CGP_CARD_FLAG_RESET 14        /* its layer flag is cleared unless the side has exactly one battle card */
+#define CGP_CARD_FLAG_RESET 14 /* its layer flag is cleared unless the side has exactly one battle card */
 
 #define CGP_ERR_FLAG_RESET 0x25
 #define CGP_ERR_NO_WEAPON_TARGET 2
@@ -342,10 +340,10 @@
 #define CGP_SET_PUT_DOWN_TEXT_X 160
 #define CGP_SET_PROMPT_Y 213
 #define CGP_SET_TEXT_COLOR 0xFFF8
-#define CGP_ZENKAKU_GLYPH_SIZE 2      /* full-width digit tables hold two bytes per glyph */
+#define CGP_ZENKAKU_GLYPH_SIZE 2 /* full-width digit tables hold two bytes per glyph */
 
 /* Prompt panel: model and texture of the card frame, placed 0.91 in front for the discard prompt. */
-#define CGP_SET_PROMPT_MODEL ((void *) 0x01DAAC00)
+#define CGP_SET_PROMPT_MODEL ((void *)0x01DAAC00)
 #define CGP_SET_PROMPT_SCALE_X 1.5f
 #define CGP_SET_PROMPT_Z 0.91f
 
@@ -361,7 +359,7 @@
  * Message ids the command steps hand to CGPSetErrorMess / CGPDispErrorMess /
  * CGPDispErrorMessPlus (rows of ErrorMessTbl).
  */
-#define CGP_ERR_COMMAND_FAILED 13      /* "Command Error" */
+#define CGP_ERR_COMMAND_FAILED 13 /* "Command Error" */
 
 /* Sound CardSetEffect starts with an operation effect. */
 #define CGP_SE_COMMAND_EFFECT 0x20008
@@ -370,7 +368,7 @@
 #define CGP_DISCARD_PROMPT_X 0x8F
 #define CGP_DISCARD_PROMPT_Y 0xD5
 #define CGP_DISCARD_PROMPT_COLOR 0xFFF8
-#define CGP_DISCARD_PROMPT_MODEL ((void *) 0x01DAAC00)
+#define CGP_DISCARD_PROMPT_MODEL ((void *)0x01DAAC00)
 #define CGP_DISCARD_PROMPT_SCALE_X 1.5f
 
 /* Life command 139 takes off the card it targets. */
@@ -389,8 +387,8 @@
  * (CardViewProc draws the same ones) and the cursor frame model that CardMainInit
  * loads from game\\Cur_WakuW.lex, which the prompt reuses as its frame.
  */
-#define CGP_CARD_BACKDROP_MODEL ((void *) 0x01DA5600)
-#define CGP_ANSWER_FRAME_MODEL ((void *) 0x01D12000)
+#define CGP_CARD_BACKDROP_MODEL ((void *)0x01DA5600)
+#define CGP_ANSWER_FRAME_MODEL ((void *)0x01D12000)
 
 #define CGP_ANSWER_PROMPT_X 0x7C
 #define CGP_ANSWER_PROMPT_Y 0x82
@@ -450,22 +448,22 @@
 #define CGP_COMM_STEP_ENEMY_OPERATION 41
 
 /* Messages of CGPCommFaseSub (CGPSetErrorMess / CGPDispErrorMess reasons). */
-#define CGP_MESS_JUNK_COUNTED 0x24     /* card 14 takes the junk count */
+#define CGP_MESS_JUNK_COUNTED 0x24 /* card 14 takes the junk count */
 #define CGP_ERR_NO_PLAYABLE_CARD 30
-#define CGP_ERR_NOT_PLAYABLE 17        /* CGPChkPlayable refused the card */
-#define CGP_ERR_NOT_DISCARDABLE 18     /* hand card without kind bit 1 */
-#define CGP_ERR_SLOT_LOCKED 38         /* battle slot with flag 2 set */
+#define CGP_ERR_NOT_PLAYABLE 17    /* CGPChkPlayable refused the card */
+#define CGP_ERR_NOT_DISCARDABLE 18 /* hand card without kind bit 1 */
+#define CGP_ERR_SLOT_LOCKED 38     /* battle slot with flag 2 set */
 #define CGP_ERR_WRONG_AREA 19
 #define CGP_ERR_ANSWERS_DONE 29
-#define CGP_MESS_ANSWER_OFFER 22       /* shown to the answering side */
+#define CGP_MESS_ANSWER_OFFER 22 /* shown to the answering side */
 #define CGP_MESS_ANSWER_NOTE 28
 
-#define CGP_PAD_DISMISS 0x00F0         /* any face button closes the answer note */
+#define CGP_PAD_DISMISS 0x00F0 /* any face button closes the answer note */
 
 #define CGP_COMMAND_CARD_Z 0.02f
 #define CGP_COMMAND_CARD_SCALE 0.355f
 #define CGP_DEGREES_HALF_TURN 180.0f
-#define CGP_COMMAND_BACK_MODEL ((void *) 0x01D0C000)
+#define CGP_COMMAND_BACK_MODEL ((void *)0x01D0C000)
 
 /*
  * CardLayerStack.flags bit CGPBattleAfterEffect sets on an attacking stack; the
@@ -478,25 +476,25 @@
  */
 #define CGP_OPE_PERMANENT_DURATION 64
 
-
 /* CardSetEffect codes of the attack and damage effects: CardDispEffect plays codes 1-4 as a travelling strip
  * followed by a burst, 21-24 and 31-34 as the variants after one and several destroyed cards, and 11/15/16 as the
  * damage number for the same three cases. */
 #define CGP_EFFECT_FRONT_ATTACK 1
 #define CGP_EFFECT_PIERCE_ATTACK 2
-#define CGP_EFFECT_SUPPORT_ATTACK 3    /* CardSetEffect turns code 23 into it; CardDispEffect plays it as the third strip */
+#define CGP_EFFECT_SUPPORT_ATTACK                                                                                      \
+    3 /* CardSetEffect turns code 23 into it; CardDispEffect plays it as the third strip */
 #define CGP_EFFECT_DIRECT_ATTACK 4
 #define CGP_EFFECT_BURST 5
 #define CGP_EFFECT_FRONT_ATTACK_ONE_DESTROYED 21
 #define CGP_EFFECT_PIERCE_ATTACK_ONE_DESTROYED 22
 #define CGP_EFFECT_DIRECT_ATTACK_ONE_DESTROYED 24
-#define CGP_EFFECT_DOUBLE_BURST 25     /* a burst that repeats once, 0.25 further along */
+#define CGP_EFFECT_DOUBLE_BURST 25 /* a burst that repeats once, 0.25 further along */
 #define CGP_EFFECT_FRONT_ATTACK_MANY_DESTROYED 31
 #define CGP_EFFECT_PIERCE_ATTACK_MANY_DESTROYED 32
 #define CGP_EFFECT_DIRECT_ATTACK_MANY_DESTROYED 34
-#define CGP_EFFECT_SWIRL 10            /* swirl around a card (strip CARD_EFFECT_STRIP_SWIRL) */
+#define CGP_EFFECT_SWIRL 10 /* swirl around a card (strip CARD_EFFECT_STRIP_SWIRL) */
 #define CGP_EFFECT_DAMAGE 11
-#define CGP_EFFECT_NUMBER 12           /* number that rises over a card */
+#define CGP_EFFECT_NUMBER 12 /* number that rises over a card */
 #define CGP_SE_REGEN 0x2000D
 
 /* CardEffect.phase of the attack effects 1-4 (travel, burst, check whether the card was destroyed, fade), of
@@ -513,31 +511,33 @@
 #define CGP_EFFECT_PHASE_WAIT 0
 #define CGP_EFFECT_PHASE_SHOW 1
 
-/* CardEffect.phase of CGP_EFFECT_NUMBER: where the number rises (y -1.81 at the bottom, 1.81 at the top) and which digit set it uses. */
+/* CardEffect.phase of CGP_EFFECT_NUMBER: where the number rises (y -1.81 at the bottom, 1.81 at the top) and which
+ * digit set it uses. */
 #define CGP_NUMBER_BOTTOM 0
 #define CGP_NUMBER_TOP 1
-#define CGP_EFFECT_NUMBER_TOP 13       /* CardSetEffect turns it into CGP_EFFECT_NUMBER with phase 1: the number rises at the top of the screen (y 1.81) with the second digit set */
-#define CGP_EFFECT_DAMAGE_LEFT 14      /* damage-style number whose digits sit left of the position (-0.35, -0.25) */
+#define CGP_EFFECT_NUMBER_TOP                                                                                          \
+    13 /* CardSetEffect turns it into CGP_EFFECT_NUMBER with phase 1: the number rises at the top of the screen        \
+          (y 1.81) with the second digit set */
+#define CGP_EFFECT_DAMAGE_LEFT 14 /* damage-style number whose digits sit left of the position (-0.35, -0.25) */
 #define CGP_EFFECT_DAMAGE_ONE_DESTROYED 15
 #define CGP_EFFECT_DAMAGE_MANY_DESTROYED 16
-
 
 /*
  * Steps of CGPBattleFaseProc (command.phaseTimer), the values of its switch on the s16 phaseTimer.
  */
-#define CGP_BATTLE_STEP_BEGIN 0            /* check that a battle can take place */
-#define CGP_BATTLE_STEP_COMMAND 1          /* queued battle command, then the front attacks */
-#define CGP_BATTLE_STEP_END 5              /* nothing (more) to fight: next turn */
-#define CGP_BATTLE_STEP_FRONT 10           /* CGP_ATTACK_FRONT attacks, one slot per step */
+#define CGP_BATTLE_STEP_BEGIN 0   /* check that a battle can take place */
+#define CGP_BATTLE_STEP_COMMAND 1 /* queued battle command, then the front attacks */
+#define CGP_BATTLE_STEP_END 5     /* nothing (more) to fight: next turn */
+#define CGP_BATTLE_STEP_FRONT 10  /* CGP_ATTACK_FRONT attacks, one slot per step */
 #define CGP_BATTLE_STEP_FRONT_WAIT 11
-#define CGP_BATTLE_STEP_PIERCE 20          /* CGP_ATTACK_PIERCE attacks */
+#define CGP_BATTLE_STEP_PIERCE 20 /* CGP_ATTACK_PIERCE attacks */
 #define CGP_BATTLE_STEP_PIERCE_WAIT 21
-#define CGP_BATTLE_STEP_PIERCE_COMMAND 22  /* after the command of a CARD_ID_GARGOYLE card */
-#define CGP_BATTLE_STEP_COUNTER 30         /* the foe's counter cards strike back */
+#define CGP_BATTLE_STEP_PIERCE_COMMAND 22 /* after the command of a CARD_ID_GARGOYLE card */
+#define CGP_BATTLE_STEP_COUNTER 30        /* the foe's counter cards strike back */
 #define CGP_BATTLE_STEP_COUNTER_ATTACK 31
 #define CGP_BATTLE_STEP_COUNTER_WAIT 32
-#define CGP_BATTLE_STEP_SUPPORT_CHARGE 40  /* support cards count down and show their effect */
-#define CGP_BATTLE_STEP_SUPPORT 41         /* CGP_ATTACK_SUPPORT attacks on each foe slot */
+#define CGP_BATTLE_STEP_SUPPORT_CHARGE 40 /* support cards count down and show their effect */
+#define CGP_BATTLE_STEP_SUPPORT 41        /* CGP_ATTACK_SUPPORT attacks on each foe slot */
 #define CGP_BATTLE_STEP_SUPPORT_NEXT 42
 #define CGP_BATTLE_STEP_SUPPORT_COMMAND 43 /* after the command of a CARD_ID_SIMEON card */
 #define CGP_BATTLE_STEP_DIRECT 50          /* CGP_ATTACK_DIRECT attacks */
@@ -604,8 +604,8 @@
  * loop keeps, see CARD_PAD_UP_PAIR). The 0xF000 d-pad nibble moves: the 0xC000 bit pair shifts left
  * by 2, the 0x3000 pair shifts right by 2, and the low 12 bits stay.
  */
-#define CARD_PAD_FLIP(pad, mask, turned)                                     \
-    turned = ((*(pad) & 0xF000) << 2) & mask;                                 \
+#define CARD_PAD_FLIP(pad, mask, turned)                                                                               \
+    turned = ((*(pad) & 0xF000) << 2) & mask;                                                                          \
     *(pad) = (((*(pad) & 0xF000) >> 2) & 0x3000) | (turned | (*(pad) & 0x0FFF))
 
 /* Situation cards CardGameProc checks on either side. D.S.S.S., Compulsory Sortie and Override Code refuse the end of
@@ -623,7 +623,7 @@
 /* CardGameWork.flags bit that hides the hands. */
 #define CGP_FLAG_HIDE_HANDS 0x80
 /* Fixed EE runtime address of the model the error window of CardGameProc enters after the texture. */
-#define CGP_GAME_MESS_MODEL ((void *) 0x01DA8100)
+#define CGP_GAME_MESS_MODEL ((void *)0x01DA8100)
 #define PI_F 3.1415927f
 
 /*
@@ -681,7 +681,6 @@ typedef struct CGPStackSlot {
     CardLayerStack stack;
     float shuntPosition[3];
 } CGPStackSlot;
-
 
 /* Defined in this translation unit, used before its definition. */
 extern s32 CGPCursor2Area(CardGameWork *work);
@@ -805,87 +804,73 @@ static char OLMess0070Txt[56];
 static char OLMess0080Txt[48];
 static char OLMess0090Txt[56];
 
+static void *CPISMdlLst[14] = {CARD_MODEL_AT(0xA800),  CARD_MODEL_AT(0xB800),  CARD_MODEL_AT(0xD800),
+                               CARD_MODEL_AT(0xC800),  CARD_MODEL_AT(0x10800), CARD_MODEL_AT(0xE800),
+                               CARD_MODEL_AT(0xF800),  CARD_MODEL_AT(0x1A800), CARD_MODEL_AT(0x1B800),
+                               CARD_MODEL_AT(0x1D800), CARD_MODEL_AT(0x1C800), CARD_MODEL_AT(0x20800),
+                               CARD_MODEL_AT(0x1E800), CARD_MODEL_AT(0x1F800)};
 
-static void *CPISMdlLst[14] = {
-    CARD_MODEL_AT(0xA800), CARD_MODEL_AT(0xB800), CARD_MODEL_AT(0xD800),
-    CARD_MODEL_AT(0xC800), CARD_MODEL_AT(0x10800), CARD_MODEL_AT(0xE800),
-    CARD_MODEL_AT(0xF800), CARD_MODEL_AT(0x1A800), CARD_MODEL_AT(0x1B800),
-    CARD_MODEL_AT(0x1D800), CARD_MODEL_AT(0x1C800), CARD_MODEL_AT(0x20800),
-    CARD_MODEL_AT(0x1E800), CARD_MODEL_AT(0x1F800)
-};
-
-static void *CPIPhaseMdlLst[14] = {
-    CARD_MODEL_AT(0x22800), CARD_MODEL_AT(0x23800), CARD_MODEL_AT(0x25800),
-    CARD_MODEL_AT(0x24800), CARD_MODEL_AT(0x26800), CARD_MODEL_AT(0x27800),
-    CARD_MODEL_AT(0x28800), CARD_MODEL_AT(0x22800), CARD_MODEL_AT(0x23800),
-    CARD_MODEL_AT(0x25800), CARD_MODEL_AT(0x24800), CARD_MODEL_AT(0x26800),
-    CARD_MODEL_AT(0x27800), CARD_MODEL_AT(0x28800)
-};
+static void *CPIPhaseMdlLst[14] = {CARD_MODEL_AT(0x22800), CARD_MODEL_AT(0x23800), CARD_MODEL_AT(0x25800),
+                                   CARD_MODEL_AT(0x24800), CARD_MODEL_AT(0x26800), CARD_MODEL_AT(0x27800),
+                                   CARD_MODEL_AT(0x28800), CARD_MODEL_AT(0x22800), CARD_MODEL_AT(0x23800),
+                                   CARD_MODEL_AT(0x25800), CARD_MODEL_AT(0x24800), CARD_MODEL_AT(0x26800),
+                                   CARD_MODEL_AT(0x27800), CARD_MODEL_AT(0x28800)};
 
 float Player1Color[4][4] = {
-    {0.0f, 0.0f, 0.0f, 1.0f},
-    {0.0f, 0.0f, 0.0f, 1.0f},
-    {0.0f, 0.0f, 0.0f, 1.0f},
-    {0.8f, 0.8f, 1.2f, 1.0f}
-};
+    {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.8f, 0.8f, 1.2f, 1.0f}};
 
 float Player2Color[4][4] = {
-    {0.0f, 0.0f, 0.0f, 1.0f},
-    {0.0f, 0.0f, 0.0f, 1.0f},
-    {0.0f, 0.0f, 0.0f, 1.0f},
-    {1.2f, 0.8f, 0.8f, 1.0f}
-};
+    {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.2f, 0.8f, 0.8f, 1.0f}};
 
-char *PermMessTbl[16] = {
-    PermMess000Txt, PermMess001Txt, PermMess002Txt, PermMess003Txt, PermMess004Txt, PermMess005Txt, PermMess006Txt, PermMess007Txt, PermMess008Txt, PermMess009Txt, PermMess010Txt, PermMess011Txt, PermMess012Txt, PermMess013Txt, PermMess014Txt, PermMess000Txt
-};
+char *PermMessTbl[16] = {PermMess000Txt, PermMess001Txt, PermMess002Txt, PermMess003Txt, PermMess004Txt, PermMess005Txt,
+                         PermMess006Txt, PermMess007Txt, PermMess008Txt, PermMess009Txt, PermMess010Txt, PermMess011Txt,
+                         PermMess012Txt, PermMess013Txt, PermMess014Txt, PermMess000Txt};
 
-char *OLMessTbl[16] = {
-    OLMess0010Txt, OLMess0020Txt, OLMess0040Txt, OLMess0030Txt, OLMess0042Txt, OLMess0050Txt, OLMess0000Txt, OLMess0060Txt, OLMess0070Txt, OLMess0090Txt, OLMess0080Txt, OLMess0041Txt, OLMess0050Txt, OLMess0000Txt, OLMess0011Txt, OLMess0061Txt
-};
+char *OLMessTbl[16] = {OLMess0010Txt, OLMess0020Txt, OLMess0040Txt, OLMess0030Txt, OLMess0042Txt, OLMess0050Txt,
+                       OLMess0000Txt, OLMess0060Txt, OLMess0070Txt, OLMess0090Txt, OLMess0080Txt, OLMess0041Txt,
+                       OLMess0050Txt, OLMess0000Txt, OLMess0011Txt, OLMess0061Txt};
 
-static s16 CGPCPTbl[9] = { 0x003F, 0x0040, 0x0041, 0x0083, 0x0085, 0x008B, 0x008D, 0x008E, 0x008F };
+static s16 CGPCPTbl[9] = {0x003F, 0x0040, 0x0041, 0x0083, 0x0085, 0x008B, 0x008D, 0x008E, 0x008F};
 
-unsigned char SampleDeck0[40] = {
-    0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x04, 0x04, 0x93, 0x93, 0x93, 0x54, 0x93, 0x00, 0x21, 0x32, 0x03, 0x00, 0x21, 0x02
-};
+unsigned char SampleDeck0[40] = {0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93,
+                                 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x04, 0x04,
+                                 0x93, 0x93, 0x93, 0x54, 0x93, 0x00, 0x21, 0x32, 0x03, 0x00, 0x21, 0x02};
 
-unsigned char SampleDeck1[40] = {
-    0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x16, 0x16, 0x1B, 0x1C, 0x1C, 0x1C, 0x1B, 0x17, 0x16
-};
+unsigned char SampleDeck1[40] = {0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93,
+                                 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93, 0x93,
+                                 0x93, 0x93, 0x93, 0x16, 0x16, 0x1B, 0x1C, 0x1C, 0x1C, 0x1B, 0x17, 0x16};
 
-unsigned char SampleDeck2[40] = {
-    0x13, 0x14, 0x14, 0x14, 0x15, 0x15, 0x15, 0x16, 0x16, 0x16, 0x18, 0x1B, 0x1B, 0x1B, 0x1C, 0x1C, 0x1C, 0x31, 0x31, 0x31, 0x32, 0x32, 0x32, 0x57, 0x57, 0x57, 0x6A, 0x6A, 0x6A, 0x6D, 0x6D, 0x6D, 0x11, 0x81, 0x17, 0x17, 0x17, 0x18, 0x18, 0x18
-};
+unsigned char SampleDeck2[40] = {0x13, 0x14, 0x14, 0x14, 0x15, 0x15, 0x15, 0x16, 0x16, 0x16, 0x18, 0x1B, 0x1B, 0x1B,
+                                 0x1C, 0x1C, 0x1C, 0x31, 0x31, 0x31, 0x32, 0x32, 0x32, 0x57, 0x57, 0x57, 0x6A, 0x6A,
+                                 0x6A, 0x6D, 0x6D, 0x6D, 0x11, 0x81, 0x17, 0x17, 0x17, 0x18, 0x18, 0x18};
 
-unsigned char SampleDeck3[40] = {
-    0x00, 0x00, 0x00, 0x04, 0x04, 0x04, 0x07, 0x07, 0x0F, 0x0F, 0x0F, 0x11, 0x11, 0x11, 0x12, 0x12, 0x1F, 0x1F, 0x1F, 0x21, 0x21, 0x21, 0x24, 0x24, 0x24, 0x27, 0x27, 0x27, 0x2B, 0x2B, 0x2B, 0x2C, 0x2C, 0x2C, 0x2D, 0x2D, 0x2D, 0x56, 0x56, 0x56
-};
+unsigned char SampleDeck3[40] = {0x00, 0x00, 0x00, 0x04, 0x04, 0x04, 0x07, 0x07, 0x0F, 0x0F, 0x0F, 0x11, 0x11, 0x11,
+                                 0x12, 0x12, 0x1F, 0x1F, 0x1F, 0x21, 0x21, 0x21, 0x24, 0x24, 0x24, 0x27, 0x27, 0x27,
+                                 0x2B, 0x2B, 0x2B, 0x2C, 0x2C, 0x2C, 0x2D, 0x2D, 0x2D, 0x56, 0x56, 0x56};
 
-unsigned char SampleDeck4[40] = {
-    0x00, 0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14, 0x14, 0x14, 0x43, 0x43, 0x43, 0x45, 0x45, 0x45, 0x4A, 0x4A, 0x4A, 0x4B, 0x4B, 0x4B, 0x58, 0x58, 0x58, 0x5A, 0x5A, 0x5A, 0x61, 0x61, 0x61, 0x72, 0x72, 0x72
-};
+unsigned char SampleDeck4[40] = {0x00, 0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14,
+                                 0x14, 0x14, 0x43, 0x43, 0x43, 0x45, 0x45, 0x45, 0x4A, 0x4A, 0x4A, 0x4B, 0x4B, 0x4B,
+                                 0x58, 0x58, 0x58, 0x5A, 0x5A, 0x5A, 0x61, 0x61, 0x61, 0x72, 0x72, 0x72};
 
-unsigned char SampleDeck5[40] = {
-    0x00, 0x00, 0x00, 0x02, 0x02, 0x02, 0x0F, 0x0F, 0x0F, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14, 0x14, 0x14, 0x15, 0x15, 0x15, 0x16, 0x16, 0x16, 0x1E, 0x1E, 0x1F, 0x1F, 0x24, 0x24, 0x24, 0x32, 0x32, 0x32, 0x33, 0x33, 0x33, 0x7B, 0x7B, 0x7B
-};
+unsigned char SampleDeck5[40] = {0x00, 0x00, 0x00, 0x02, 0x02, 0x02, 0x0F, 0x0F, 0x0F, 0x12, 0x12, 0x12, 0x13, 0x13,
+                                 0x13, 0x14, 0x14, 0x14, 0x15, 0x15, 0x15, 0x16, 0x16, 0x16, 0x1E, 0x1E, 0x1F, 0x1F,
+                                 0x24, 0x24, 0x24, 0x32, 0x32, 0x32, 0x33, 0x33, 0x33, 0x7B, 0x7B, 0x7B};
 
-unsigned char SampleDeck6[40] = {
-    0x00, 0x00, 0x04, 0x04, 0x07, 0x0F, 0x0F, 0x14, 0x14, 0x15, 0x16, 0x16, 0x16, 0x1E, 0x1E, 0x1E, 0x1F, 0x1F, 0x20, 0x23, 0x25, 0x27, 0x2C, 0x2C, 0x2C, 0x52, 0x52, 0x52, 0x55, 0x55, 0x56, 0x56, 0x5B, 0x5B, 0x5D, 0x5D, 0x5D, 0x78, 0x7A, 0x7A
-};
+unsigned char SampleDeck6[40] = {0x00, 0x00, 0x04, 0x04, 0x07, 0x0F, 0x0F, 0x14, 0x14, 0x15, 0x16, 0x16, 0x16, 0x1E,
+                                 0x1E, 0x1E, 0x1F, 0x1F, 0x20, 0x23, 0x25, 0x27, 0x2C, 0x2C, 0x2C, 0x52, 0x52, 0x52,
+                                 0x55, 0x55, 0x56, 0x56, 0x5B, 0x5B, 0x5D, 0x5D, 0x5D, 0x78, 0x7A, 0x7A};
 
-unsigned char SampleDeck7[40] = {
-    0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14, 0x14, 0x14, 0x1F, 0x1F, 0x24, 0x24, 0x24, 0x38, 0x38, 0x38, 0x56, 0x56, 0x56, 0x57, 0x57, 0x57, 0x58, 0x6A, 0x6A, 0x6A, 0x6D, 0x6D, 0x6D, 0x80, 0x80, 0x8C, 0x8C
-};
+unsigned char SampleDeck7[40] = {0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14, 0x14,
+                                 0x14, 0x1F, 0x1F, 0x24, 0x24, 0x24, 0x38, 0x38, 0x38, 0x56, 0x56, 0x56, 0x57, 0x57,
+                                 0x57, 0x58, 0x6A, 0x6A, 0x6A, 0x6D, 0x6D, 0x6D, 0x80, 0x80, 0x8C, 0x8C};
 
-unsigned char SampleDeck8[40] = {
-    0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14, 0x14, 0x14, 0x15, 0x15, 0x15, 0x76, 0x76, 0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14, 0x14, 0x14, 0x15, 0x15, 0x15, 0x76, 0x76
-};
+unsigned char SampleDeck8[40] = {0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12, 0x12, 0x13, 0x13, 0x13, 0x14, 0x14,
+                                 0x14, 0x15, 0x15, 0x15, 0x76, 0x76, 0x10, 0x10, 0x10, 0x11, 0x11, 0x11, 0x12, 0x12,
+                                 0x12, 0x13, 0x13, 0x13, 0x14, 0x14, 0x14, 0x15, 0x15, 0x15, 0x76, 0x76};
 
-unsigned char SampleDeck9[40] = {
-    0x10, 0x10, 0x10, 0x16, 0x5F, 0x5F, 0x5F, 0x5F, 0x18, 0x18, 0x18, 0x37, 0x37, 0x37, 0x39, 0x39, 0x39, 0x3A, 0x3A, 0x3A, 0x3E, 0x3E, 0x3E, 0x3D, 0x3D, 0x3D, 0x1D, 0x1D, 0x1D, 0x5B, 0x74, 0x74, 0x65, 0x76, 0x18, 0x0C, 0x0D, 0x8B, 0x8B, 0x8B
-};
-
+unsigned char SampleDeck9[40] = {0x10, 0x10, 0x10, 0x16, 0x5F, 0x5F, 0x5F, 0x5F, 0x18, 0x18, 0x18, 0x37, 0x37, 0x37,
+                                 0x39, 0x39, 0x39, 0x3A, 0x3A, 0x3A, 0x3E, 0x3E, 0x3E, 0x3D, 0x3D, 0x3D, 0x1D, 0x1D,
+                                 0x1D, 0x5B, 0x74, 0x74, 0x65, 0x76, 0x18, 0x0C, 0x0D, 0x8B, 0x8B, 0x8B};
 
 unsigned char *EnemyDeckLst[CPU_DECK_COUNT] = {0};
 
@@ -898,36 +883,27 @@ unsigned char *EnemyDeckListStr[CPU_DECK_COUNT] = {0};
 CpuDeckRecord cpudeck[CPU_DECK_COUNT] = {{0}};
 
 unsigned char CardDat[0x100] = {
-    0x3C, 0x1E, 0x3C, 0x37, 0x50, 0x50, 0x41, 0x64, 0x1E, 0x64, 0x64, 0x64, 0x64, 0x64, 0x64, 0x3C, 0x1E, 0x1E, 0x1E, 0x1E, 0x32, 0x32, 0x4B, 0x14, 0x14, 0x14, 0x14, 0x28, 0x28, 0x0F, 0x50, 0x69, 0x82, 0x4B, 0x6E, 0x64, 0x46, 0x4F, 0x50, 0x50, 0x50, 0x50, 0x1E, 0x3C, 0x19, 0x32, 0x32, 0x14, 0x0A, 0x1E, 0x28, 0x32, 0x32, 0x32, 0x64, 0x3C, 0x64, 0x32, 0x32, 0x32, 0x46, 0x46, 0x32, 0x2D, 0x1E, 0x2D, 0x3C, 0x32, 0x46, 0x32, 0x3C, 0x3C, 0x6E, 0x3C, 0x64, 0x5A, 0x8C, 0x3C, 0x50, 0x32, 0x64, 0x37, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    0x3C, 0x1E, 0x3C, 0x37, 0x50, 0x50, 0x41, 0x64, 0x1E, 0x64, 0x64, 0x64, 0x64, 0x64, 0x64, 0x3C, 0x1E, 0x1E, 0x1E,
+    0x1E, 0x32, 0x32, 0x4B, 0x14, 0x14, 0x14, 0x14, 0x28, 0x28, 0x0F, 0x50, 0x69, 0x82, 0x4B, 0x6E, 0x64, 0x46, 0x4F,
+    0x50, 0x50, 0x50, 0x50, 0x1E, 0x3C, 0x19, 0x32, 0x32, 0x14, 0x0A, 0x1E, 0x28, 0x32, 0x32, 0x32, 0x64, 0x3C, 0x64,
+    0x32, 0x32, 0x32, 0x46, 0x46, 0x32, 0x2D, 0x1E, 0x2D, 0x3C, 0x32, 0x46, 0x32, 0x3C, 0x3C, 0x6E, 0x3C, 0x64, 0x5A,
+    0x8C, 0x3C, 0x50, 0x32, 0x64, 0x37, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
 /*
  * Copies each occupied slot's effect position into the shunt position of the next slot,
  * the disposal board first and then the battle board. CardEnemyMove calls it before the
  * computer opponent moves.
  */
-void CGPShuntPosSub(CardPlaySide *side)
-{
+void CGPShuntPosSub(CardPlaySide *side) {
     s32 i;
 
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -947,14 +923,12 @@ void CGPShuntPosSub(CardPlaySide *side)
     }
 }
 
-
 /*
  * Retargets the cards in play after the board shifted: each occupied slot keeps its old
  * destination, takes the shunt position of the next slot as its new position, and steps
  * there over ten frames.
  */
-void CGPRecalcPosSub(CardPlaySide *side)
-{
+void CGPRecalcPosSub(CardPlaySide *side) {
     CardLayerStack *stack;
     float dest[3];
     s32 i;
@@ -989,15 +963,12 @@ void CGPRecalcPosSub(CardPlaySide *side)
     }
 }
 
-
 /*
  * Unknown Armament takes two life off every card on a battle or disposal slot of either side,
  * clamped at zero, and starts effects 5 and 13 on each of those stacks. Effects of the foe's
  * cards are played for the other side.
  */
-void CCO143ExecSub(s32 side, CardGameWork *work, CardPlaySide *ownSide,
-                   CardPlaySide *foeSide)
-{
+void CCO143ExecSub(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPlaySide *foeSide) {
     s32 otherSide;
     s32 i;
 
@@ -1009,18 +980,16 @@ void CCO143ExecSub(s32 side, CardGameWork *work, CardPlaySide *ownSide,
             if (ownSide->battle[i].battle.layers[0].life < 0) {
                 ownSide->battle[i].battle.layers[0].life = 0;
             }
-            CardSetEffect(side, work, CGP_EFFECT_BURST,0, 0, ownSide->battle[i].battle.position, 0);
-            CardSetEffect(side, work, 13, 2, 0, ownSide->battle[i].battle.position,
-                          &ownSide->battle[i].battle);
+            CardSetEffect(side, work, CGP_EFFECT_BURST, 0, 0, ownSide->battle[i].battle.position, 0);
+            CardSetEffect(side, work, 13, 2, 0, ownSide->battle[i].battle.position, &ownSide->battle[i].battle);
         }
         if (foeSide->battle[i].battle.layers[0].cardId >= 0) {
             foeSide->battle[i].battle.layers[0].life -= 2;
             if (foeSide->battle[i].battle.layers[0].life < 0) {
                 foeSide->battle[i].battle.layers[0].life = 0;
             }
-            CardSetEffect(otherSide, work, CGP_EFFECT_BURST,0, 0, foeSide->battle[i].battle.position, 0);
-            CardSetEffect(otherSide, work, 13, 2, 0, foeSide->battle[i].battle.position,
-                          &foeSide->battle[i].battle);
+            CardSetEffect(otherSide, work, CGP_EFFECT_BURST, 0, 0, foeSide->battle[i].battle.position, 0);
+            CardSetEffect(otherSide, work, 13, 2, 0, foeSide->battle[i].battle.position, &foeSide->battle[i].battle);
         }
     }
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -1029,26 +998,23 @@ void CCO143ExecSub(s32 side, CardGameWork *work, CardPlaySide *ownSide,
             if (ownSide->disposal[i].battle.layers[0].life < 0) {
                 ownSide->disposal[i].battle.layers[0].life = 0;
             }
-            CardSetEffect(side, work, CGP_EFFECT_BURST,0, 0, ownSide->disposal[i].battle.position, 0);
-            CardSetEffect(side, work, 13, 2, 0, ownSide->disposal[i].battle.position,
-                          &ownSide->disposal[i].battle);
+            CardSetEffect(side, work, CGP_EFFECT_BURST, 0, 0, ownSide->disposal[i].battle.position, 0);
+            CardSetEffect(side, work, 13, 2, 0, ownSide->disposal[i].battle.position, &ownSide->disposal[i].battle);
         }
         if (foeSide->disposal[i].battle.layers[0].cardId >= 0) {
             foeSide->disposal[i].battle.layers[0].life -= 2;
             if (foeSide->disposal[i].battle.layers[0].life < 0) {
                 foeSide->disposal[i].battle.layers[0].life = 0;
             }
-            CardSetEffect(otherSide, work, CGP_EFFECT_BURST,0, 0, foeSide->disposal[i].battle.position, 0);
+            CardSetEffect(otherSide, work, CGP_EFFECT_BURST, 0, 0, foeSide->disposal[i].battle.position, 0);
             CardSetEffect(otherSide, work, 13, 2, 0, foeSide->disposal[i].battle.position,
                           &foeSide->disposal[i].battle);
         }
     }
 }
 
-
 /* Prints a side's deck, ten card ids per line, each row headed by its first index. */
-void CGPPrintYama(CardPlaySide *side)
-{
+void CGPPrintYama(CardPlaySide *side) {
     s32 col;
     s32 i;
 
@@ -1068,8 +1034,7 @@ void CGPPrintYama(CardPlaySide *side)
 }
 
 /* Prints a side's junk pile, ten card ids per line, each row headed by its first index. */
-void CGPPrintJunk(CardPlaySide *side)
-{
+void CGPPrintJunk(CardPlaySide *side) {
     s32 col;
     s32 i;
 
@@ -1088,13 +1053,8 @@ void CGPPrintJunk(CardPlaySide *side)
     printf(cgpPrintNewline);
 }
 
-
-
-
-
 /* Prints a side's sute pile, ten card ids per line, each row headed by its first index. */
-void CGPPrintSute(CardPlaySide *side)
-{
+void CGPPrintSute(CardPlaySide *side) {
     s32 col;
     s32 i;
 
@@ -1113,18 +1073,15 @@ void CGPPrintSute(CardPlaySide *side)
     printf(cgpPrintNewline);
 }
 
-void CGPSetMessage(CardGameWork *work, s32 index)
-{
+void CGPSetMessage(CardGameWork *work, s32 index) {
     work->mess = OLMessTbl[index];
 }
 
-void CGPSetInterruptMess(CardGameWork *work, s32 index)
-{
+void CGPSetInterruptMess(CardGameWork *work, s32 index) {
     work->interruptMess = CardPlayTMessList[index];
 }
 
-void CGPSetPermanentMess(CardGameWork *work, s32 index)
-{
+void CGPSetPermanentMess(CardGameWork *work, s32 index) {
     if (index == 0) {
         work->permanentMess = 0;
         return;
@@ -1132,16 +1089,14 @@ void CGPSetPermanentMess(CardGameWork *work, s32 index)
     work->permanentMess = PermMessTbl[index];
 }
 
-void CGPSetErrorMess(s32 side, CardGameWork *work, s32 reason)
-{
+void CGPSetErrorMess(s32 side, CardGameWork *work, s32 reason) {
     work->errorMessSide = side;
     work->errorMessKind = 1;
     work->errorMessReason = reason;
     work->errorMessValue = -1;
 }
 
-void CGPSetErrorMessPlus(s32 side, CardGameWork *work, u8 reason, s16 value)
-{
+void CGPSetErrorMessPlus(s32 side, CardGameWork *work, u8 reason, s16 value) {
     work->errorMessSide = side;
     work->flags |= CGP_FLAG_ERROR_PLUS;
     work->errorMessKind = 3;
@@ -1149,17 +1104,12 @@ void CGPSetErrorMessPlus(s32 side, CardGameWork *work, u8 reason, s16 value)
     work->errorMessValue = value;
 }
 
-
-
-
-
 /*
  * Draws the lines of one ErrorMessTbl row, then the message window model at the given
  * position, scaled 1.35 across and lit for the side that caused the message (a negative
  * side keeps the current light).
  */
-void CGPDispErrorMessCore(s32 side, u16 reason, u16 x, u16 y, const float position[4])
-{
+void CGPDispErrorMessCore(s32 side, u16 reason, u16 x, u16 y, const float position[4]) {
     float matrix[4][4];
     float scale[4];
 
@@ -1204,8 +1154,7 @@ void CGPDispErrorMessCore(s32 side, u16 reason, u16 x, u16 y, const float positi
 }
 
 /* Shows the error message at the right-hand screen position (x 1.1). */
-void CGPDispErrorMess3(s32 side, s32 reason)
-{
+void CGPDispErrorMess3(s32 side, s32 reason) {
     float position[4];
 
     position[0] = 1.1f;
@@ -1220,8 +1169,7 @@ void CGPDispErrorMess3(s32 side, s32 reason)
  * lower left corner of that line. CardDisp's last two arguments are the owned flag (1) and
  * the display mode (5).
  */
-void CGPDispErrorMessPlus(s32 side, u16 reason, s32 cardId)
-{
+void CGPDispErrorMessPlus(s32 side, u16 reason, s32 cardId) {
     float matrix[4][4];
     float vec[4];
 
@@ -1239,8 +1187,7 @@ void CGPDispErrorMessPlus(s32 side, u16 reason, s32 cardId)
 }
 
 /* Shows the error message at the standard position for the side. */
-void CGPDispErrorMess(s32 side, s32 reason)
-{
+void CGPDispErrorMess(s32 side, s32 reason) {
     float position[4];
 
     position[0] = 0.0f;
@@ -1251,8 +1198,7 @@ void CGPDispErrorMess(s32 side, s32 reason)
 }
 
 /* Shows the error message at the second fixed position (y 0.48). */
-void CGPDispErrorMess2(s32 side, s32 reason)
-{
+void CGPDispErrorMess2(s32 side, s32 reason) {
     float position[4];
 
     position[0] = 0.0f;
@@ -1267,8 +1213,7 @@ void CGPDispErrorMess2(s32 side, s32 reason)
  * and the phase guide of the side whose phase is running. Phases 0..6 belong to the player
  * and 7..13 to the opponent; a negative phase means no side is playing.
  */
-void CardPlayDispInfo(CardGameWork *workAddress)
-{
+void CardPlayDispInfo(CardGameWork *workAddress) {
     CardGameWork *work = workAddress;
     float place[4][4];
     float guidePlace[4][4];
@@ -1311,11 +1256,9 @@ void CardPlayDispInfo(CardGameWork *workAddress)
         }
         if (bothSides == 0) {
             if (work->errorMessKind & CGP_FLAG_ERROR_PLUS) {
-                CGPDispErrorMessPlus(work->errorMessSide, work->errorMessReason,
-                                     work->errorMessValue);
+                CGPDispErrorMessPlus(work->errorMessSide, work->errorMessReason, work->errorMessValue);
             } else {
-                CGPDispErrorMess(work->errorMessSide,
-                                 work->errorMessReason);
+                CGPDispErrorMess(work->errorMessSide, work->errorMessReason);
             }
         } else if (work->errorMessKind & CGP_FLAG_ERROR_PLUS) {
             CGPDispErrorMessPlus(-1, work->errorMessReason, work->errorMessValue);
@@ -1333,7 +1276,7 @@ void CardPlayDispInfo(CardGameWork *workAddress)
     case CARD_PHASE_BLOCK:
     case CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE:
     case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE:
-        if ((u32) (work->command.phaseTimer - 20) < 10) {
+        if ((u32)(work->command.phaseTimer - 20) < 10) {
             flag = 0;
         }
         break;
@@ -1434,7 +1377,7 @@ void CardPlayDispInfo(CardGameWork *workAddress)
     }
 
     if ((work->command.phase == CARD_PHASE_BATTLE || work->command.phase == CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE) &&
-        work->infoPanelPhase >= CGP_INFO_PANEL_SETTLE && (s16) work->command.phaseTimer >= 10) {
+        work->infoPanelPhase >= CGP_INFO_PANEL_SETTLE && (s16)work->command.phaseTimer >= 10) {
         return;
     }
     if (work->command.flowRequest == CARD_FLOW_ENEMY_DECK_OUT) {
@@ -1532,7 +1475,7 @@ void CardPlayDispInfo(CardGameWork *workAddress)
 
     tens = (work->command.turn + 1) / 10;
     if (tens != 0) {
-        model = (void *) (CGP_TURN_DIGIT_MODEL_BASE + tens * CGP_TURN_DIGIT_MODEL_SIZE);
+        model = (void *)(CGP_TURN_DIGIT_MODEL_BASE + tens * CGP_TURN_DIGIT_MODEL_SIZE);
         pos[0] = 0.213f;
         pos[1] = -0.003f;
         pos[2] = 0.0f;
@@ -1541,7 +1484,7 @@ void CardPlayDispInfo(CardGameWork *workAddress)
         nmlModelSetTexture(CGP_CARD_INFO_TEXTURE);
         nmlModelEntryCard(model);
     }
-    model = (void *) (CGP_TURN_DIGIT_MODEL_BASE + ((work->command.turn + 1) % 10) * CGP_TURN_DIGIT_MODEL_SIZE);
+    model = (void *)(CGP_TURN_DIGIT_MODEL_BASE + ((work->command.turn + 1) % 10) * CGP_TURN_DIGIT_MODEL_SIZE);
     pos[0] = 0.311f;
     pos[1] = -0.003f;
     pos[2] = 0.0f;
@@ -1652,8 +1595,7 @@ void CardPlayDispInfo(CardGameWork *workAddress)
  * does. Phases 1 and 8 refuse it when their flag is set; phases 2, 3, 4, 9, 10 and 11 refuse it
  * then too and also once the phase timer has reached 3.
  */
-s32 CGPChkFaseLock(CardGameWork *work)
-{
+s32 CGPChkFaseLock(CardGameWork *work) {
     s32 allowed;
 
     allowed = 1;
@@ -1663,9 +1605,7 @@ s32 CGPChkFaseLock(CardGameWork *work)
     case CARD_PHASE_ADJUST:
     case CARD_PHASE_DRAW + CARD_PHASES_PER_SIDE:
     case CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE:
-    case CARD_PHASE_ADJUST + CARD_PHASES_PER_SIDE:
-        allowed = 0;
-        break;
+    case CARD_PHASE_ADJUST + CARD_PHASES_PER_SIDE: allowed = 0; break;
     case CARD_PHASE_MOVE:
         if (work->flags & CGP_FLAG_SIDE0_AUTO) {
             allowed = 0;
@@ -1679,14 +1619,14 @@ s32 CGPChkFaseLock(CardGameWork *work)
     case CARD_PHASE_EVENT:
     case CARD_PHASE_SET:
     case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE:
-        if ((work->flags & CGP_FLAG_SIDE0_AUTO) || (s16) work->command.phaseTimer >= 3) {
+        if ((work->flags & CGP_FLAG_SIDE0_AUTO) || (s16)work->command.phaseTimer >= 3) {
             allowed = 0;
         }
         break;
     case CARD_PHASE_BLOCK:
     case CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE:
     case CARD_PHASE_SET + CARD_PHASES_PER_SIDE:
-        if ((work->flags & CGP_FLAG_SIDE1_AUTO) || (s16) work->command.phaseTimer >= 3) {
+        if ((work->flags & CGP_FLAG_SIDE1_AUTO) || (s16)work->command.phaseTimer >= 3) {
             allowed = 0;
         }
         break;
@@ -1699,9 +1639,8 @@ s32 CGPChkFaseLock(CardGameWork *work)
  * (64 entries; nothing happens when all are busy). position is where the effect starts (NULL
  * leaves the start each code picks), stack the board slot it travels to.
  */
-void CardSetEffect(s32 side, CardGameWork *workAddress, u8 code, s8 value, s32 soundId,
-                   float *position, CardLayerStack *stack)
-{
+void CardSetEffect(s32 side, CardGameWork *workAddress, u8 code, s8 value, s32 soundId, float *position,
+                   CardLayerStack *stack) {
     CardGameWork *work = workAddress;
     CardEffect *effect;
     s32 i;
@@ -1961,8 +1900,7 @@ void CardSetEffect(s32 side, CardGameWork *workAddress, u8 code, s8 value, s32 s
  * fourth row: CardDispEffect and CardSetEffect keep four color or scale
  * values there, aliased with the row xglMatrixUnit would otherwise clear.
  */
-void CDEMatrixSub(float matrix[4][4])
-{
+void CDEMatrixSub(float matrix[4][4]) {
     float row3[4];
 
     row3[0] = matrix[3][0];
@@ -1976,18 +1914,12 @@ void CDEMatrixSub(float matrix[4][4])
     matrix[3][3] = row3[3];
 }
 
-
-
-
-
-
 /*
  * Draws and advances the 64 card-game effects of one side. Each effect starts from a fresh
  * copy of the caller's placement matrix; the matrix is read as volatile, so the copy at the top
  * of the loop is never moved into the loop branch (the original keeps the epilogue there).
  */
-void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *matrix)
-{
+void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *matrix) {
     CardEffect *effect;
     s32 i;
 
@@ -2025,16 +1957,20 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                     effect->timer--;
                     switch (effect->code) {
                     case CGP_EFFECT_FRONT_ATTACK:
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_1, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_1, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
                         break;
                     case CGP_EFFECT_PIERCE_ATTACK:
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_2, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_2, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
                         break;
                     case CGP_EFFECT_SUPPORT_ATTACK:
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_3, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_3, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
                         break;
                     default:
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_4, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_4, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
                         break;
                     }
                     effect->position[0] += effect->velocity[0];
@@ -2073,7 +2009,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_FRONT_ATTACK:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_1, 12 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_1, 12 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2088,7 +2025,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_PIERCE_ATTACK:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_2, 15 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_2, 15 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2103,7 +2041,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_SUPPORT_ATTACK:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_3, 10 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_3, 10 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2207,7 +2146,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_FRONT_ATTACK_ONE_DESTROYED:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_1, 12 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_1, 12 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2222,7 +2162,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_PIERCE_ATTACK_ONE_DESTROYED:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_2, 15 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_2, 15 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2237,7 +2178,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_SUPPORT:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_3, 10 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_3, 10 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2340,7 +2282,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_FRONT_ATTACK_MANY_DESTROYED:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_1, 12 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_1, 12 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2355,7 +2298,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_PIERCE_ATTACK_MANY_DESTROYED:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_2, 15 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_2, 15 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2370,7 +2314,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                 case CGP_EFFECT_SUPPORT_STRONG:
                     if (effect->timer != 0) {
                         effect->timer--;
-                        texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_3, 10 - effect->timer, CARD_EFFECT_LARGE_FRAME);
+                        texture =
+                            CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_BURST_3, 10 - effect->timer, CARD_EFFECT_LARGE_FRAME);
                         xglMatrixTrans(local.m, local.m, effect->position);
                         xglMatrixScale(local.m, local.m, effect->scale);
                         nmlModelSetTexture(texture);
@@ -2436,7 +2381,8 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
                     effect->position[0] += effect->velocity[0];
                     effect->position[1] += effect->velocity[1];
                     effect->position[2] += effect->velocity[2];
-                    texture = CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_3, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
+                    texture =
+                        CARD_EFFECT_FRAME(CARD_EFFECT_STRIP_TRAVEL_3, 14 - effect->timer, CARD_EFFECT_SMALL_FRAME);
                     xglMatrixTrans(local.m, local.m, effect->position);
                     nmlModelSetTexture(texture);
                     nmlModelSetPlace(&local.m);
@@ -2592,43 +2538,43 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
             case CGP_EFFECT_PHASE_SHOW:
                 if (effect->timer != 0) {
                     effect->timer--;
-                        offset[3] = 1.0f;
-                        if (effect->stack != 0) {
-                            offset[0] = effect->stack->position[0];
-                            offset[1] = effect->stack->position[1];
-                            offset[2] = effect->stack->position[2];
-                        } else {
-                            offset[0] = 0.0f;
-                            offset[1] = -1.81f;
-                            offset[2] = 0.0f;
-                        }
-                        xglMatrixTrans(local.m, local.m, offset);
-                        CDEMatrixSub(local.m);
-                        xglMatrixTrans(local.m, local.m, effect->position);
-                        offset[0] = 0.15f;
-                        offset[1] = 0.0f;
-                        offset[2] = 0.1f;
-                        offset[3] = 1.0f;
-                        digit = effect->value / 10;
-                        if (digit != 0) {
-                            xglMatrixTrans(quad.m, local.m, offset);
-                            digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
-                            nmlModelSetPlace(&quad.m);
-                            nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
-                            nmlModelSetLight(&asColor, &asDir);
-                            nmlModelEntryCard(digitModel);
-                        }
-                        offset[0] = 0.25f;
-                        digit = effect->value % 10;
-                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    offset[3] = 1.0f;
+                    if (effect->stack != 0) {
+                        offset[0] = effect->stack->position[0];
+                        offset[1] = effect->stack->position[1];
+                        offset[2] = effect->stack->position[2];
+                    } else {
+                        offset[0] = 0.0f;
+                        offset[1] = -1.81f;
+                        offset[2] = 0.0f;
+                    }
+                    xglMatrixTrans(local.m, local.m, offset);
+                    CDEMatrixSub(local.m);
+                    xglMatrixTrans(local.m, local.m, effect->position);
+                    offset[0] = 0.15f;
+                    offset[1] = 0.0f;
+                    offset[2] = 0.1f;
+                    offset[3] = 1.0f;
+                    digit = effect->value / 10;
+                    if (digit != 0) {
                         xglMatrixTrans(quad.m, local.m, offset);
+                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
                         nmlModelSetPlace(&quad.m);
                         nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
                         nmlModelSetLight(&asColor, &asDir);
                         nmlModelEntryCard(digitModel);
-                        effect->position[0] += effect->velocity[0];
-                        effect->position[1] += effect->velocity[1];
-                        effect->position[2] += effect->velocity[2];
+                    }
+                    offset[0] = 0.25f;
+                    digit = effect->value % 10;
+                    digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    xglMatrixTrans(quad.m, local.m, offset);
+                    nmlModelSetPlace(&quad.m);
+                    nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
+                    nmlModelSetLight(&asColor, &asDir);
+                    nmlModelEntryCard(digitModel);
+                    effect->position[0] += effect->velocity[0];
+                    effect->position[1] += effect->velocity[1];
+                    effect->position[2] += effect->velocity[2];
                 } else {
                     effect->code = 0;
                 }
@@ -2651,43 +2597,43 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
             case CGP_EFFECT_PHASE_SHOW:
                 if (effect->timer != 0) {
                     effect->timer--;
-                        offset[3] = 1.0f;
-                        if (effect->stack != 0) {
-                            offset[0] = effect->stack->position[0];
-                            offset[1] = effect->stack->position[1];
-                            offset[2] = effect->stack->position[2];
-                        } else {
-                            offset[0] = 0.0f;
-                            offset[1] = -1.81f;
-                            offset[2] = 0.0f;
-                        }
-                        xglMatrixTrans(local.m, local.m, offset);
-                        CDEMatrixSub(local.m);
-                        xglMatrixTrans(local.m, local.m, effect->position);
-                        offset[0] = 0.15f;
-                        offset[1] = 0.0f;
-                        offset[2] = 0.1f;
-                        offset[3] = 1.0f;
-                        digit = effect->value / 10;
-                        if (digit != 0) {
-                            xglMatrixTrans(quad.m, local.m, offset);
-                            digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
-                            nmlModelSetPlace(&quad.m);
-                            nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
-                            nmlModelSetLight(&asColor, &asDir);
-                            nmlModelEntryCard(digitModel);
-                        }
-                        offset[0] = 0.25f;
-                        digit = effect->value % 10;
-                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    offset[3] = 1.0f;
+                    if (effect->stack != 0) {
+                        offset[0] = effect->stack->position[0];
+                        offset[1] = effect->stack->position[1];
+                        offset[2] = effect->stack->position[2];
+                    } else {
+                        offset[0] = 0.0f;
+                        offset[1] = -1.81f;
+                        offset[2] = 0.0f;
+                    }
+                    xglMatrixTrans(local.m, local.m, offset);
+                    CDEMatrixSub(local.m);
+                    xglMatrixTrans(local.m, local.m, effect->position);
+                    offset[0] = 0.15f;
+                    offset[1] = 0.0f;
+                    offset[2] = 0.1f;
+                    offset[3] = 1.0f;
+                    digit = effect->value / 10;
+                    if (digit != 0) {
                         xglMatrixTrans(quad.m, local.m, offset);
+                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
                         nmlModelSetPlace(&quad.m);
                         nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
                         nmlModelSetLight(&asColor, &asDir);
                         nmlModelEntryCard(digitModel);
-                        effect->position[0] += effect->velocity[0];
-                        effect->position[1] += effect->velocity[1];
-                        effect->position[2] += effect->velocity[2];
+                    }
+                    offset[0] = 0.25f;
+                    digit = effect->value % 10;
+                    digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    xglMatrixTrans(quad.m, local.m, offset);
+                    nmlModelSetPlace(&quad.m);
+                    nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
+                    nmlModelSetLight(&asColor, &asDir);
+                    nmlModelEntryCard(digitModel);
+                    effect->position[0] += effect->velocity[0];
+                    effect->position[1] += effect->velocity[1];
+                    effect->position[2] += effect->velocity[2];
                 } else {
                     effect->code = 0;
                 }
@@ -2769,43 +2715,43 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
             case CGP_EFFECT_PHASE_SHOW:
                 if (effect->timer != 0) {
                     effect->timer--;
-                        offset[3] = 1.0f;
-                        if (effect->stack != 0) {
-                            offset[0] = effect->stack->position[0];
-                            offset[1] = effect->stack->position[1];
-                            offset[2] = effect->stack->position[2];
-                        } else {
-                            offset[0] = 0.0f;
-                            offset[1] = -1.81f;
-                            offset[2] = 0.0f;
-                        }
-                        xglMatrixTrans(local.m, local.m, offset);
-                        CDEMatrixSub(local.m);
-                        xglMatrixTrans(local.m, local.m, effect->position);
-                        offset[0] = -0.35f;
-                        offset[1] = 0.0f;
-                        offset[2] = 0.1f;
-                        offset[3] = 1.0f;
-                        digit = effect->value / 10;
-                        if (digit != 0) {
-                            xglMatrixTrans(quad.m, local.m, offset);
-                            digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
-                            nmlModelSetPlace(&quad.m);
-                            nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
-                            nmlModelSetLight(&asColor, &asDir);
-                            nmlModelEntryCard(digitModel);
-                        }
-                        offset[0] = -0.25f;
-                        digit = effect->value % 10;
-                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    offset[3] = 1.0f;
+                    if (effect->stack != 0) {
+                        offset[0] = effect->stack->position[0];
+                        offset[1] = effect->stack->position[1];
+                        offset[2] = effect->stack->position[2];
+                    } else {
+                        offset[0] = 0.0f;
+                        offset[1] = -1.81f;
+                        offset[2] = 0.0f;
+                    }
+                    xglMatrixTrans(local.m, local.m, offset);
+                    CDEMatrixSub(local.m);
+                    xglMatrixTrans(local.m, local.m, effect->position);
+                    offset[0] = -0.35f;
+                    offset[1] = 0.0f;
+                    offset[2] = 0.1f;
+                    offset[3] = 1.0f;
+                    digit = effect->value / 10;
+                    if (digit != 0) {
                         xglMatrixTrans(quad.m, local.m, offset);
+                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
                         nmlModelSetPlace(&quad.m);
                         nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
                         nmlModelSetLight(&asColor, &asDir);
                         nmlModelEntryCard(digitModel);
-                        effect->position[0] += effect->velocity[0];
-                        effect->position[1] += effect->velocity[1];
-                        effect->position[2] += effect->velocity[2];
+                    }
+                    offset[0] = -0.25f;
+                    digit = effect->value % 10;
+                    digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    xglMatrixTrans(quad.m, local.m, offset);
+                    nmlModelSetPlace(&quad.m);
+                    nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
+                    nmlModelSetLight(&asColor, &asDir);
+                    nmlModelEntryCard(digitModel);
+                    effect->position[0] += effect->velocity[0];
+                    effect->position[1] += effect->velocity[1];
+                    effect->position[2] += effect->velocity[2];
                 } else {
                     effect->code = 0;
                 }
@@ -2828,43 +2774,43 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
             case CGP_EFFECT_PHASE_SHOW:
                 if (effect->timer != 0) {
                     effect->timer--;
-                        offset[3] = 1.0f;
-                        if (effect->stack != 0) {
-                            offset[0] = effect->stack->position[0];
-                            offset[1] = effect->stack->position[1];
-                            offset[2] = effect->stack->position[2];
-                        } else {
-                            offset[0] = 0.0f;
-                            offset[1] = -1.81f;
-                            offset[2] = 0.0f;
-                        }
-                        xglMatrixTrans(local.m, local.m, offset);
-                        CDEMatrixSub(local.m);
-                        xglMatrixTrans(local.m, local.m, effect->position);
-                        offset[0] = 0.15f;
-                        offset[1] = 0.0f;
-                        offset[2] = 0.1f;
-                        offset[3] = 1.0f;
-                        digit = effect->value / 10;
-                        if (digit != 0) {
-                            xglMatrixTrans(quad.m, local.m, offset);
-                            digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
-                            nmlModelSetPlace(&quad.m);
-                            nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
-                            nmlModelSetLight(&asColor, &asDir);
-                            nmlModelEntryCard(digitModel);
-                        }
-                        offset[0] = 0.25f;
-                        digit = effect->value % 10;
-                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    offset[3] = 1.0f;
+                    if (effect->stack != 0) {
+                        offset[0] = effect->stack->position[0];
+                        offset[1] = effect->stack->position[1];
+                        offset[2] = effect->stack->position[2];
+                    } else {
+                        offset[0] = 0.0f;
+                        offset[1] = -1.81f;
+                        offset[2] = 0.0f;
+                    }
+                    xglMatrixTrans(local.m, local.m, offset);
+                    CDEMatrixSub(local.m);
+                    xglMatrixTrans(local.m, local.m, effect->position);
+                    offset[0] = 0.15f;
+                    offset[1] = 0.0f;
+                    offset[2] = 0.1f;
+                    offset[3] = 1.0f;
+                    digit = effect->value / 10;
+                    if (digit != 0) {
                         xglMatrixTrans(quad.m, local.m, offset);
+                        digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
                         nmlModelSetPlace(&quad.m);
                         nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
                         nmlModelSetLight(&asColor, &asDir);
                         nmlModelEntryCard(digitModel);
-                        effect->position[0] += effect->velocity[0];
-                        effect->position[1] += effect->velocity[1];
-                        effect->position[2] += effect->velocity[2];
+                    }
+                    offset[0] = 0.25f;
+                    digit = effect->value % 10;
+                    digitModel = CARD_EFFECT_DIGIT_MODEL(CARD_EFFECT_DIGITS, digit);
+                    xglMatrixTrans(quad.m, local.m, offset);
+                    nmlModelSetPlace(&quad.m);
+                    nmlModelSetTexture(CARD_EFFECT_DIGIT_TEXTURE);
+                    nmlModelSetLight(&asColor, &asDir);
+                    nmlModelEntryCard(digitModel);
+                    effect->position[0] += effect->velocity[0];
+                    effect->position[1] += effect->velocity[1];
+                    effect->position[2] += effect->velocity[2];
                 } else {
                     effect->code = 0;
                 }
@@ -2879,8 +2825,7 @@ void CardDispEffect(s32 side, CardGameWork *work, volatile CardEffectMatrix *mat
  * Opens a card list window on the cards of a hand that has reached the hand limit. Returns
  * -1 once the window is laid out and 0 when the hand is below the limit.
  */
-s32 CGPCheckTeMax(CardListWindow *list, CardHand *hand)
-{
+s32 CGPCheckTeMax(CardListWindow *list, CardHand *hand) {
     s32 count;
     s32 i;
 
@@ -2908,8 +2853,7 @@ s32 CGPCheckTeMax(CardListWindow *list, CardHand *hand)
  * Finishes a played command: takes the card from hand slot index (when index is not -1), pays
  * its reserve cost and puts the card on the junk pile.
  */
-void CGPCommFinishSub(CardGameWork *work, CardPlaySide *side, s32 index)
-{
+void CGPCommFinishSub(CardGameWork *work, CardPlaySide *side, s32 index) {
     s32 cost;
     s32 j;
     s32 junkCnt;
@@ -2930,17 +2874,12 @@ void CGPCommFinishSub(CardGameWork *work, CardPlaySide *side, s32 index)
     side->battle[0].cmdView.playedCard = -1;
 }
 
-
-
-
-
 /*
  * Starts a card game: clears the game flags, the command control, the messages,
  * the effect table and both command queues, resets the cursor and the stage
  * models, then reads the game's model, texture and effect files into the arena.
  */
-void CardGameInit(CardGameWork *work)
-{
+void CardGameInit(CardGameWork *work) {
     s32 i;
     s32 shown;
 
@@ -3113,8 +3052,7 @@ void CardGameInit(CardGameWork *work)
  * messages. Called by the computer player's phase handlers (card_enemy.c) and the phase
  * routines of this TU.
  */
-void CGPNextTurnSub(CardGameWork *work)
-{
+void CGPNextTurnSub(CardGameWork *work) {
     work->infoPanelPhase = CGP_INFO_PANEL_INIT;
     work->command.phase++;
     if (work->command.phase >= CGP_PHASE_COUNT) {
@@ -3144,16 +3082,13 @@ void CGPNextTurnSub(CardGameWork *work)
     work->rotStageVector[0] = -0.9f;
 }
 
-
-
 /*
  * Swap a disposal slot's stack with a battle slot's and start the ten-frame
  * slide that carries each of them to the other's position.
  */
-void CGPMoveDSBATTLEwork(CardLayerStack *disposalStack, CardLayerStack *battleStack)
-{
-    CardMoveWork *disposal = (CardMoveWork *) disposalStack;
-    CardMoveWork *battle = (CardMoveWork *) battleStack;
+void CGPMoveDSBATTLEwork(CardLayerStack *disposalStack, CardLayerStack *battleStack) {
+    CardMoveWork *disposal = (CardMoveWork *)disposalStack;
+    CardMoveWork *battle = (CardMoveWork *)battleStack;
     CardMoveWork moved;
     s32 i;
 
@@ -3233,7 +3168,6 @@ void CGPMoveDSBATTLEwork(CardLayerStack *disposalStack, CardLayerStack *battleSt
     }
 }
 
-
 /*
  * Attaches the equipment card at hand position index to a weapon stack: the
  * weapon's displaced previous equipment card goes to the junk pile, the new
@@ -3241,8 +3175,7 @@ void CGPMoveDSBATTLEwork(CardLayerStack *disposalStack, CardLayerStack *battleSt
  * reserve cost from the draw pile and its play cost from the play points, and
  * leaves the hand. Shield, Battle Suit and Eyeglasses keep the stack's power.
  */
-void CGPequipSub(CardGameWork *work, CardPlaySide *side, CardLayerStack *stack, s32 index)
-{
+void CGPequipSub(CardGameWork *work, CardPlaySide *side, CardLayerStack *stack, s32 index) {
     s32 i;
     s32 junkCount;
 
@@ -3276,8 +3209,7 @@ void CGPequipSub(CardGameWork *work, CardPlaySide *side, CardLayerStack *stack, 
  * Lv 10 KOS-MOS only on the Third Armament). A Human weapon takes a Human or Realian card, except
  * the Ziggy cards and Albedo. Every other weapon takes none.
  */
-s32 CGPWeaponEquipChk(CardGameWork *work, s32 weaponId, s32 equipId)
-{
+s32 CGPWeaponEquipChk(CardGameWork *work, s32 weaponId, s32 equipId) {
     u8 weaponKind;
     u8 equipKind;
     u16 weaponFlags;
@@ -3293,8 +3225,7 @@ s32 CGPWeaponEquipChk(CardGameWork *work, s32 weaponId, s32 equipId)
         switch (weaponFlags) {
         case CARD_ATTR_WEAPON_MECH:
             if ((equipFlags & CARD_ATTR_MECH) && equipId != CARD_ID_LV_1_KOS_MOS && equipId != CARD_ID_DURANDAL &&
-                equipId != CARD_ID_ZOHAR_EMULATOR)
-            {
+                equipId != CARD_ID_ZOHAR_EMULATOR) {
                 if (equipId != CARD_ID_LV_10_KOS_MOS) {
                     allowed = 1;
                 } else if (weaponId == CARD_ID_THIRD_ARMAMENT) {
@@ -3303,9 +3234,8 @@ s32 CGPWeaponEquipChk(CardGameWork *work, s32 weaponId, s32 equipId)
             }
             break;
         case CARD_ATTR_WEAPON_HUMAN:
-            if (((equipFlags & CARD_ATTR_HUMAN) || (equipFlags & CARD_ATTR_REALIAN)) &&
-                equipId != CARD_ID_LV_1_ZIGGY && equipId != CARD_ID_LV_10_ZIGGY && equipId != CARD_ID_ALBEDO)
-            {
+            if (((equipFlags & CARD_ATTR_HUMAN) || (equipFlags & CARD_ATTR_REALIAN)) && equipId != CARD_ID_LV_1_ZIGGY &&
+                equipId != CARD_ID_LV_10_ZIGGY && equipId != CARD_ID_ALBEDO) {
                 allowed = 1;
             }
             break;
@@ -3315,9 +3245,7 @@ s32 CGPWeaponEquipChk(CardGameWork *work, s32 weaponId, s32 equipId)
 }
 
 /* Equips the held hand card to the target stack, plays the decide sound and restarts the phase timer. */
-static inline void CGPAttachHeldCard(CardGameWork *work, CardPlaySide *ownSide,
-                                     CardLayerStack *stack, s32 handIndex)
-{
+static inline void CGPAttachHeldCard(CardGameWork *work, CardPlaySide *ownSide, CardLayerStack *stack, s32 handIndex) {
     CGPequipSub(work, ownSide, stack, handIndex);
     xglSoundEffectNormalID(SE_DECIDE, 0);
     work->command.phaseTimer = 1;
@@ -3329,9 +3257,7 @@ static inline void CGPAttachHeldCard(CardGameWork *work, CardPlaySide *ownSide,
  * only to Lv 10 KOS-MOS, a Mech weapon to a Mech card except Lv 1 and Lv 10 KOS-MOS, Durandal and Zohar
  * Emulator, and a Human weapon to a Human or Realian card other than the Ziggy cards and Albedo.
  */
-void CGPDisposeWeaponSub(s32 side, CardGameWork *work, CardCursorPosition held,
-                         CardCursorPosition target)
-{
+void CGPDisposeWeaponSub(s32 side, CardGameWork *work, CardCursorPosition held, CardCursorPosition target) {
     CardPlaySide *ownSide;
     CardLayerStack *stack;
     s32 disposalArea;
@@ -3370,8 +3296,9 @@ void CGPDisposeWeaponSub(s32 side, CardGameWork *work, CardCursorPosition held,
             }
         } else if (work->definitions[held.cardId].flags & CARD_ATTR_WEAPON_HUMAN) {
             targetFlags = work->definitions[target.cardId].flags;
-            if (((targetFlags & CARD_ATTR_HUMAN) || (targetFlags & CARD_ATTR_REALIAN)) && target.cardId != CARD_ID_LV_1_ZIGGY &&
-                target.cardId != CARD_ID_LV_10_ZIGGY && target.cardId != CARD_ID_ALBEDO) {
+            if (((targetFlags & CARD_ATTR_HUMAN) || (targetFlags & CARD_ATTR_REALIAN)) &&
+                target.cardId != CARD_ID_LV_1_ZIGGY && target.cardId != CARD_ID_LV_10_ZIGGY &&
+                target.cardId != CARD_ID_ALBEDO) {
                 CGPAttachHeldCard(work, ownSide, stack, held.index);
             } else {
                 xglSoundEffectNormalID(SE_BUZZER, 0);
@@ -3390,8 +3317,7 @@ void CGPDisposeWeaponSub(s32 side, CardGameWork *work, CardCursorPosition held,
  * row (area 2 for its last column, 3 for its first, 4 otherwise) and zones 5..8 the player's
  * (area 7 for its last column, 6 for its first, 5 otherwise).
  */
-s32 CGPCursor2Area(CardGameWork *work)
-{
+s32 CGPCursor2Area(CardGameWork *work) {
     s32 area;
     s32 count;
 
@@ -3435,8 +3361,7 @@ s32 CGPCursor2Area(CardGameWork *work)
  * Fills the cursor position for the area under the cursor: its slot index, the card id there and
  * the card stacked on it (-1 when none).
  */
-void CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work)
-{
+void CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work) {
     position->cardId = -1;
     position->stackedCard = -1;
     position->zone = CGPCursor2Area(work);
@@ -3452,9 +3377,7 @@ void CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work)
     case 2:
         position->index = 4 - work->cursorZone;
         position->cardId = work->enemy.disposal[position->index].battle.layers[0].cardId;
-        if (position->cardId >= 0 &&
-            work->enemy.disposal[position->index].battle.layers[1].cardId >= 0)
-        {
+        if (position->cardId >= 0 && work->enemy.disposal[position->index].battle.layers[1].cardId >= 0) {
             position->stackedCard = work->enemy.disposal[position->index].battle.layers[1].cardId;
         }
         break;
@@ -3465,18 +3388,14 @@ void CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work)
     case 4:
         position->index = 5 - work->cursorIndex - work->cursorZone;
         position->cardId = work->enemy.battle[position->index].battle.layers[0].cardId;
-        if (position->cardId >= 0 &&
-            work->enemy.battle[position->index].battle.layers[1].cardId >= 0)
-        {
+        if (position->cardId >= 0 && work->enemy.battle[position->index].battle.layers[1].cardId >= 0) {
             position->stackedCard = work->enemy.battle[position->index].battle.layers[1].cardId;
         }
         break;
     case 6:
         position->index = work->cursorZone - 5;
         position->cardId = work->player.disposal[position->index].battle.layers[0].cardId;
-        if (position->cardId >= 0 &&
-            work->player.disposal[position->index].battle.layers[1].cardId != 0)
-        {
+        if (position->cardId >= 0 && work->player.disposal[position->index].battle.layers[1].cardId != 0) {
             position->stackedCard = work->player.disposal[position->index].battle.layers[1].cardId;
         }
         break;
@@ -3487,9 +3406,7 @@ void CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work)
     case 5:
         position->index = work->cursorIndex + work->cursorZone - 6;
         position->cardId = work->player.battle[position->index].battle.layers[0].cardId;
-        if (position->cardId >= 0 &&
-            work->player.battle[position->index].battle.layers[1].cardId != 0)
-        {
+        if (position->cardId >= 0 && work->player.battle[position->index].battle.layers[1].cardId != 0) {
             position->stackedCard = work->player.battle[position->index].battle.layers[1].cardId;
         }
         break;
@@ -3504,18 +3421,12 @@ void CGPCursor2Pos(CardCursorPosition *position, CardGameWork *work)
     }
 }
 
-
-
-
-
-
 /*
  * Clamps the cursor index to 0..3 and resolves the card under the cursor (CGPCursor2Pos). Zones 2,
  * 3, 6 and 7 get a highlight of 0.175; zones 4 and 5 get 0.355 and their cursor zone is rounded down
  * to the nearest odd value. Returns the resolved card id.
  */
-s16 CGPCMSub(CardGameWork *work)
-{
+s16 CGPCMSub(CardGameWork *work) {
     CardCursorPosition position;
 
     work->highlightScaleX = work->highlightScaleY = 1.0f;
@@ -3530,9 +3441,7 @@ s16 CGPCMSub(CardGameWork *work)
     case 2:
     case 3:
     case 6:
-    case 7:
-        work->highlightX = work->highlightY = 0.175f;
-        break;
+    case 7: work->highlightX = work->highlightY = 0.175f; break;
     case 4:
     case 5:
         work->cursorZone = ((work->cursorZone - 1) & 0xFE) + 1;
@@ -3542,18 +3451,12 @@ s16 CGPCMSub(CardGameWork *work)
     return position.cardId;
 }
 
-
-
-
-
-
 /*
  * Spacing of the cards of a row: the distance from its first to its last
  * position (entries 0 and 3 of the position table) divided by the gaps between
  * count cards. A pile is placed as a row of one card, whose gap count is -1.
  */
-static inline float CGPRowSpacing(float pos[][3], s32 count)
-{
+static inline float CGPRowSpacing(float pos[][3], s32 count) {
     return (pos[0][0] - pos[3][0]) / (count - 1);
 }
 
@@ -3561,8 +3464,7 @@ static inline float CGPRowSpacing(float pos[][3], s32 count)
  * Puts the cursor on the table position of its zone and slot (zones 1..8, four
  * slots each) and resolves the zone's highlight (CGPCMSub).
  */
-static inline void CGPCursorToSlot(CardGameWork *work)
-{
+static inline void CGPCursorToSlot(CardGameWork *work) {
     float *slot;
 
     CGPCMSub(work);
@@ -3578,8 +3480,7 @@ static inline void CGPCursorToSlot(CardGameWork *work)
  * pile slot (zone 9, slot 3) or the enemy's (zone 0, slot 0) walks that pile when it holds cards; a move
  * that starts a pile leaves the position's zone unset, as the original does.
  */
-s32 CGPCursorMove2(s32 side, CardGameWork *work)
-{
+s32 CGPCursorMove2(s32 side, CardGameWork *work) {
     CardCursorPosition position;
     CardPlaySide *ownSide;
     u16 held;
@@ -3729,8 +3630,7 @@ s32 CGPCursorMove2(s32 side, CardGameWork *work)
                 position.cardId = work->player.junk[junkCnt - 1];
             }
         }
-        if (prevZone != CGP_AREA_ENEMY_HAND && work->cursorZone == CGP_AREA_ENEMY_HAND &&
-            work->cursorIndex == 0) {
+        if (prevZone != CGP_AREA_ENEMY_HAND && work->cursorZone == CGP_AREA_ENEMY_HAND && work->cursorIndex == 0) {
             s32 junkCnt = CardPlayJunkCnt(&work->enemy);
 
             if (junkCnt != 0) {
@@ -3798,8 +3698,8 @@ s32 CGPCursorMove2(s32 side, CardGameWork *work)
                         work->cursorIndex = 0;
                     }
                     /* the enemy's hand is laid out from the right: slot 0 is the last card */
-                    work->cursorPos[0] = HandPos2P[0][0] -
-                        (HandPos2P[0][0] - HandPos2P[3][0]) / (handCnt - 1) * (handCnt - work->cursorIndex - 1);
+                    work->cursorPos[0] = HandPos2P[0][0] - (HandPos2P[0][0] - HandPos2P[3][0]) / (handCnt - 1) *
+                                                               (handCnt - work->cursorIndex - 1);
                     work->cursorPos[1] = HandPos2P[0][1];
                     work->cursorPos[2] = HandPos2P[0][2];
                 }
@@ -3863,9 +3763,7 @@ s32 CGPCursorMove2(s32 side, CardGameWork *work)
                 canPreview = 0;
             }
             break;
-        default:
-            canPreview = position.zone != CGP_AREA_PLAYER_HAND;
-            break;
+        default: canPreview = position.zone != CGP_AREA_PLAYER_HAND; break;
         }
     }
     if (held & PAD_TRIANGLE) {
@@ -3973,8 +3871,7 @@ s32 CGPCursorMove2(s32 side, CardGameWork *work)
  * ov10/ccu_038_exec_sub.h declares it as s32 for its callers, so it is not in
  * include/ov10/cgp.h.
  */
-void CGPCursorMove(s32 flag, CardGameWork *work)
-{
+void CGPCursorMove(s32 flag, CardGameWork *work) {
     CGPCursorMove2(flag, work);
 }
 
@@ -3984,8 +3881,7 @@ void CGPCursorMove(s32 flag, CardGameWork *work)
  * first column of the enemy board row, 4 its two middle columns, 5 the two middle columns
  * of the player board row, 6 and 7 its first and last column, 8 and 9 the player hand.
  */
-void CGPSetCursor(CardGameWork *work, u16 area, u16 slot)
-{
+void CGPSetCursor(CardGameWork *work, u16 area, u16 slot) {
     work->cursorMoveStep[0] = 0;
     work->cursorMoveStep[1] = 0;
     switch (area) {
@@ -4054,8 +3950,7 @@ const char cgpPrintSuteFormat[16] = "Sute[%2d]:";
 const char cgpMessFontCode[8] = "\x0b\x0d";
 const char cgpMessColorCode[8] = "\x19\x03";
 /* Returns 1 when the command id is one of the entries of CGPCPTbl, otherwise 0. */
-s32 CGPChkPlayable(s16 command)
-{
+s32 CGPChkPlayable(s16 command) {
     s32 i;
 
     for (i = 0; i < 9; i++) {
@@ -4066,11 +3961,9 @@ s32 CGPChkPlayable(s16 command)
     return 0;
 }
 
-
 /* Playability test for a command card: 0 when CGPChkPlayable refuses the id, otherwise it checks
  * the cards in play on both sides. */
-s32 CGPChkOpePlayable(s32 side, CardGameWork *work, s16 command)
-{
+s32 CGPChkOpePlayable(s32 side, CardGameWork *work, s16 command) {
     CardPlaySide *own;
     CardPlaySide *foe;
     s32 playable;
@@ -4151,15 +4044,13 @@ s32 CGPChkOpePlayable(s32 side, CardGameWork *work, s16 command)
             break;
         }
         return 0;
-    default:
-        return 1;
+    default: return 1;
     }
     return 1;
 }
 
 /* Clears the end flag of every disposal slot of the side. */
-void CardPlayClearEndflg(CardPlaySide *side)
-{
+void CardPlayClearEndflg(CardPlaySide *side) {
     s32 i;
 
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -4175,8 +4066,7 @@ void CardPlayClearEndflg(CardPlaySide *side)
  * play on the side that would play it: VX-7000 is free while Lv 1 or Lv 10 Jr.
  * stands on the board, Lv 1 KOS-MOS and VX-10000 while a Shion card does.
  */
-s32 CGPChkCardPlayCost(CardGameWork *work, CardPlaySide *side, s32 command)
-{
+s32 CGPChkCardPlayCost(CardGameWork *work, CardPlaySide *side, s32 command) {
     s32 cost;
 
     cost = work->definitions[command].reserveCost;
@@ -4199,8 +4089,7 @@ s32 CGPChkCardPlayCost(CardGameWork *work, CardPlaySide *side, s32 command)
 
 /* Plays the hand card at index: a battle card runs its command and takes the first empty disposal
  * slot; nothing happens when no slot is free. */
-void CardPlayDisployment(u16 side, CardGameWork *workAddress, CardPlaySide *ownSide, s32 index)
-{
+void CardPlayDisployment(u16 side, CardGameWork *workAddress, CardPlaySide *ownSide, s32 index) {
     CardGameWork *work = workAddress;
     CardDefinition *defs;
     s32 cost;
@@ -4220,27 +4109,19 @@ void CardPlayDisployment(u16 side, CardGameWork *workAddress, CardPlaySide *ownS
         if (slot < 0) {
             return;
         }
-        CardPlayCommandPlay(side, work->commandIds[ownSide->hand.cards[index]],
-                            workAddress, 0, 0);
+        CardPlayCommandPlay(side, work->commandIds[ownSide->hand.cards[index]], workAddress, 0, 0);
         ownSide->disposal[slot].battle.flags = 1;
-        ownSide->disposal[slot].battle.power =
-            defs[ownSide->hand.cards[index]].basePower;
-        ownSide->disposal[slot].battle.powerLimit =
-            defs[ownSide->hand.cards[index]].basePower;
+        ownSide->disposal[slot].battle.power = defs[ownSide->hand.cards[index]].basePower;
+        ownSide->disposal[slot].battle.powerLimit = defs[ownSide->hand.cards[index]].basePower;
         ownSide->disposal[slot].battle.layers[0].cardId = ownSide->hand.cards[index];
-        ownSide->disposal[slot].battle.layers[0].life =
-            defs[ownSide->hand.cards[index]].operationDuration;
-        cost = CGPChkCardPlayCost(workAddress, ownSide,
-                                  ownSide->hand.cards[index]);
+        ownSide->disposal[slot].battle.layers[0].life = defs[ownSide->hand.cards[index]].operationDuration;
+        cost = CGPChkCardPlayCost(workAddress, ownSide, ownSide->hand.cards[index]);
         ownSide->disposal[slot].battle.position[0] = ownSide->handMove[index].position[0];
         ownSide->disposal[slot].battle.position[1] = ownSide->handMove[index].position[1];
         ownSide->disposal[slot].battle.position[2] = ownSide->handMove[index].position[2];
-        ownSide->disposal[slot].battle.step[0] =
-            (DisposePos1P[slot][0] - ownSide->handMove[index].position[0]) / 10.0f;
-        ownSide->disposal[slot].battle.step[1] =
-            (DisposePos1P[slot][1] - ownSide->handMove[index].position[1]) / 10.0f;
-        ownSide->disposal[slot].battle.step[2] =
-            (DisposePos1P[slot][2] - ownSide->handMove[index].position[2]) / 10.0f;
+        ownSide->disposal[slot].battle.step[0] = (DisposePos1P[slot][0] - ownSide->handMove[index].position[0]) / 10.0f;
+        ownSide->disposal[slot].battle.step[1] = (DisposePos1P[slot][1] - ownSide->handMove[index].position[1]) / 10.0f;
+        ownSide->disposal[slot].battle.step[2] = (DisposePos1P[slot][2] - ownSide->handMove[index].position[2]) / 10.0f;
         ownSide->disposal[slot].battle.moveFrames = 10;
         ownSide->hand.cards[index] = -1;
         break;
@@ -4256,19 +4137,14 @@ void CardPlayDisployment(u16 side, CardGameWork *workAddress, CardPlaySide *ownS
         }
         ownSide->operationFlags[slot] |= 1;
         ownSide->operations[slot] = ownSide->hand.cards[index];
-        ownSide->operationDuration[slot] =
-            defs[ownSide->hand.cards[index]].operationDuration;
-        cost = CGPChkCardPlayCost(workAddress, ownSide,
-                                  ownSide->hand.cards[index]);
+        ownSide->operationDuration[slot] = defs[ownSide->hand.cards[index]].operationDuration;
+        cost = CGPChkCardPlayCost(workAddress, ownSide, ownSide->hand.cards[index]);
         ownSide->operationMove[slot].position[0] = ownSide->handMove[index].position[0];
         ownSide->operationMove[slot].position[1] = ownSide->handMove[index].position[1];
         ownSide->operationMove[slot].position[2] = ownSide->handMove[index].position[2];
-        ownSide->operationMove[slot].step[0] =
-            (OperationPos1P[slot][0] - ownSide->handMove[index].position[0]) / 10.0f;
-        ownSide->operationMove[slot].step[1] =
-            (OperationPos1P[slot][1] - ownSide->handMove[index].position[1]) / 10.0f;
-        ownSide->operationMove[slot].step[2] =
-            (OperationPos1P[slot][2] - ownSide->handMove[index].position[2]) / 10.0f;
+        ownSide->operationMove[slot].step[0] = (OperationPos1P[slot][0] - ownSide->handMove[index].position[0]) / 10.0f;
+        ownSide->operationMove[slot].step[1] = (OperationPos1P[slot][1] - ownSide->handMove[index].position[1]) / 10.0f;
+        ownSide->operationMove[slot].step[2] = (OperationPos1P[slot][2] - ownSide->handMove[index].position[2]) / 10.0f;
         ownSide->operationMove[slot].moveTimer = 10;
         ownSide->hand.cards[index] = -1;
         break;
@@ -4280,8 +4156,6 @@ void CardPlayDisployment(u16 side, CardGameWork *workAddress, CardPlaySide *ownS
     CardPlayCleanHand(&ownSide->hand);
 }
 
-
-
 /*
  * Why one side may not play the card at the given hand position, or zero when
  * it may. Event cards are never playable (11) and battle and situation cards
@@ -4290,8 +4164,7 @@ void CardPlayDisployment(u16 side, CardGameWork *workAddress, CardPlaySide *ownS
  * needs a light slot (13) and every other such card a heavy one (14), and 16
  * means the card is equipment the slot search accepted.
  */
-s32 CGPDispoSub0(s32 side, CardGameWork *work, s32 index)
-{
+s32 CGPDispoSub0(s32 side, CardGameWork *work, s32 index) {
     s32 error;
     CardPlaySide *ownSide;
     ownSide = &work->player;
@@ -4315,8 +4188,7 @@ s32 CGPDispoSub0(s32 side, CardGameWork *work, s32 index)
             if (work->definitions[ownSide->hand.cards[index]].flags & (CARD_ATTR_GNOSIS | CARD_ATTR_WEAPON)) {
                 error = CardPlayChkCost(work->definitions, ownSide, ownSide->hand.cards[index], work);
                 if (error == 0) {
-                    error = CardPlayChkCondition(work->definitions, ownSide,
-                                                 ownSide->hand.cards[index], work);
+                    error = CardPlayChkCondition(work->definitions, ownSide, ownSide->hand.cards[index], work);
                     if (error == 0) {
                         error = 16;
                         if (work->definitions[ownSide->hand.cards[index]].flags & CARD_ATTR_GNOSIS) {
@@ -4333,8 +4205,7 @@ s32 CGPDispoSub0(s32 side, CardGameWork *work, s32 index)
             } else {
                 error = CardPlayChkCost(work->definitions, ownSide, ownSide->hand.cards[index], work);
                 if (error == 0) {
-                    error = CardPlayChkCondition(work->definitions, ownSide,
-                                                 ownSide->hand.cards[index], work);
+                    error = CardPlayChkCondition(work->definitions, ownSide, ownSide->hand.cards[index], work);
                 }
             }
         }
@@ -4352,8 +4223,7 @@ s32 CGPDispoSub0(s32 side, CardGameWork *work, s32 index)
  * or when the card, or the card paired with it, is already in the disposal row
  * (5 and 9); a refusal shows its error message with the buzzer and returns zero.
  */
-s32 CGPDisposeSub(s32 side, CardGameWork *work, s32 index)
-{
+s32 CGPDisposeSub(s32 side, CardGameWork *work, s32 index) {
     CardPlaySide *ownSide;
     u16 pressed;
     s32 result;
@@ -4382,8 +4252,7 @@ s32 CGPDisposeSub(s32 side, CardGameWork *work, s32 index)
         case CARD_ID_LV_10_SHION:
         case CARD_ID_LV_10_ZIGGY:
             if (result == 0) {
-                if (ownSide->hand.playPoints[0] <
-                    work->definitions[ownSide->hand.cards[index]].playCost) {
+                if (ownSide->hand.playPoints[0] < work->definitions[ownSide->hand.cards[index]].playCost) {
                     result = CGP_ERR_NOT_ENOUGH_POINTS;
                 } else {
                     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -4416,19 +4285,15 @@ s32 CGPDisposeSub(s32 side, CardGameWork *work, s32 index)
             switch (result) {
             case 0:
                 if (work->definitions[ownSide->hand.cards[index]].kind == CARD_KIND_BATTLE) {
-                    ownSide->hand.playPoints[0] -=
-                        work->definitions[ownSide->hand.cards[index]].playCost;
+                    ownSide->hand.playPoints[0] -= work->definitions[ownSide->hand.cards[index]].playCost;
                 } else {
-                    ownSide->hand.playPoints[1] -=
-                        work->definitions[ownSide->hand.cards[index]].playCost;
+                    ownSide->hand.playPoints[1] -= work->definitions[ownSide->hand.cards[index]].playCost;
                 }
                 CardPlayDisployment(side, work, ownSide, index);
                 /* fall through */
             case 13:
             case 14:
-            case 15:
-                xglSoundEffectNormalID(SE_DECIDE, 0);
-                return result;
+            case 15: xglSoundEffectNormalID(SE_DECIDE, 0); return result;
             default:
                 if (result == CGP_ERR_NOT_ENOUGH_POINTS) {
                     if (work->definitions[ownSide->hand.cards[index]].kind == CARD_KIND_BATTLE) {
@@ -4453,8 +4318,7 @@ s32 CGPDisposeSub(s32 side, CardGameWork *work, s32 index)
  * position (CGPCursor2Pos), then clears the resolved card id to -1 unless
  * the zone is 2 or 4 (nonzero flag) or 5 or 6 (zero flag). `unused` is never read.
  */
-s16 CGPMoveSub(s32 flag, void *unused, CardGameWork *work)
-{
+s16 CGPMoveSub(s32 flag, void *unused, CardGameWork *work) {
     CardCursorPosition position;
 
     position.index = -1;
@@ -4479,9 +4343,7 @@ s16 CGPMoveSub(s32 flag, void *unused, CardGameWork *work)
  * its own board, Albedo looks for Kirschwasser there and Gargoyle plays its
  * trigger command. A power that fell below zero counts as none.
  */
-s32 CGPBattleBeforeEffect(s32 side, CardGameWork *work, s32 power, CardLayerStack *stack,
-                          s32 slot)
-{
+s32 CGPBattleBeforeEffect(s32 side, CardGameWork *work, s32 power, CardLayerStack *stack, s32 slot) {
     CardPlaySide *own;
     CardPlaySide *foe;
     s32 cardId;
@@ -4550,15 +4412,11 @@ s32 CGPBattleBeforeEffect(s32 side, CardGameWork *work, s32 power, CardLayerStac
             }
         }
         break;
-    case CARD_ID_GARGOYLE:
-        CardPlayCommandPlay(side, CARD_COMMAND_GARGOYLE_TRIGGER, work, slot, 0);
-        break;
+    case CARD_ID_GARGOYLE: CardPlayCommandPlay(side, CARD_COMMAND_GARGOYLE_TRIGGER, work, slot, 0); break;
     }
 
     return (power < 0) ? 0 : power;
 }
-
-
 
 /*
  * Extra battle effects the attacking card scores, added to the effect count
@@ -4568,9 +4426,8 @@ s32 CGPBattleBeforeEffect(s32 side, CardGameWork *work, s32 power, CardLayerStac
  * card is a Gnosis, and any attacker stacking a Saber scores three for the
  * same reason.
  */
-s32 CGPBattleAttackEffect(s32 side, CardGameWork *work, s32 effect,
-                          CardLayerStack *attacker, CardLayerStack *defender)
-{
+s32 CGPBattleAttackEffect(s32 side, CardGameWork *work, s32 effect, CardLayerStack *attacker,
+                          CardLayerStack *defender) {
     CardPlaySide *own;
     s16 attackCard;
     s16 i;
@@ -4605,8 +4462,7 @@ s32 CGPBattleAttackEffect(s32 side, CardGameWork *work, s32 effect,
             }
             break;
         }
-        if (attacker->layers[1].cardId == CARD_ID_SABER &&
-            defender->layers[0].cardId >= 0 &&
+        if (attacker->layers[1].cardId == CARD_ID_SABER && defender->layers[0].cardId >= 0 &&
             (work->definitions[defender->layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
             effect += 3;
         }
@@ -4621,8 +4477,7 @@ s32 CGPBattleAttackEffect(s32 side, CardGameWork *work, s32 effect,
  * or Lv 10 Shion while the attacker's base card is a Realian. Never below zero.
  */
 s32 CGPBattleDiffenceEffect(s32 side, CardGameWork *work, s32 power, CardLayerStack *defender,
-                            CardLayerStack *attacker)
-{
+                            CardLayerStack *attacker) {
     CardPlaySide *defenderSide;
     CardDefinition *defs;
     s32 cardId;
@@ -4643,15 +4498,12 @@ s32 CGPBattleDiffenceEffect(s32 side, CardGameWork *work, s32 power, CardLayerSt
         if (value >= 0) {
             switch (value) {
             case CARD_ID_LV_10_SHION:
-                if (attacker->layers[0].cardId >= 0 &&
-                    (defs[attacker->layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
+                if (attacker->layers[0].cardId >= 0 && (defs[attacker->layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
                     power--;
                 }
                 break;
             case CARD_ID_SHIELD:
-            case CARD_ID_BATTLE_SUIT:
-                power--;
-                break;
+            case CARD_ID_BATTLE_SUIT: power--; break;
             }
         }
     }
@@ -4667,9 +4519,7 @@ s32 CGPBattleDiffenceEffect(s32 side, CardGameWork *work, s32 power, CardLayerSt
  * reserved and Supply Order plays its trigger command for every side that has one
  * in play.
  */
-s32 CGPBAEsub(s32 side, CardGameWork *work, s32 power, CardLayerStack *attacker,
-              CardLayerStack *defender)
-{
+s32 CGPBAEsub(s32 side, CardGameWork *work, s32 power, CardLayerStack *attacker, CardLayerStack *defender) {
     CardPlaySide *own;
     CardPlaySide *foe;
     s16 *command;
@@ -4719,12 +4569,8 @@ s32 CGPBAEsub(s32 side, CardGameWork *work, s32 power, CardLayerStack *attacker,
         case CARD_ID_U_TIC_SOLDIER:
             CardPlayCommandPlay(side, CARD_COMMAND_U_TIC_SOLDIER_TRIGGER, work, foeSide, 0);
             break;
-        case CARD_ID_VX_9000:
-            CardPlayCommandPlay(side, CARD_COMMAND_VX_9000_BATTLE_TRIGGER, work, 0, 0);
-            break;
-        case CARD_ID_WILHELM:
-            CardPlayCommandPlay(side, CARD_COMMAND_WILHELM_TRIGGER, work, ownSlot, 0);
-            break;
+        case CARD_ID_VX_9000: CardPlayCommandPlay(side, CARD_COMMAND_VX_9000_BATTLE_TRIGGER, work, 0, 0); break;
+        case CARD_ID_WILHELM: CardPlayCommandPlay(side, CARD_COMMAND_WILHELM_TRIGGER, work, ownSlot, 0); break;
         case CARD_ID_CHERENKOV:
             found = 0;
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
@@ -4739,9 +4585,9 @@ s32 CGPBAEsub(s32 side, CardGameWork *work, s32 power, CardLayerStack *attacker,
                 if (junkIndex >= 0) {
                     card = foe->junk[junkIndex];
                     if (work->definitions[card].kind == CARD_KIND_BATTLE) {
-                        if ((work->definitions[card].flags & (CARD_ATTR_HUMAN | CARD_ATTR_REALIAN | CARD_ATTR_MECH)) != 0) {
-                            if (CardPlayIdentityCheck(work, foe,
-                                                      work->definitions[card].identity) == 0) {
+                        if ((work->definitions[card].flags & (CARD_ATTR_HUMAN | CARD_ATTR_REALIAN | CARD_ATTR_MECH)) !=
+                            0) {
+                            if (CardPlayIdentityCheck(work, foe, work->definitions[card].identity) == 0) {
                                 command = CPCSearchCommWk(side, work);
                                 if (command != 0) {
                                     command[CARD_QUEUE_COMMAND] = CARD_COMMAND_CHERENKOV;
@@ -4762,8 +4608,7 @@ s32 CGPBAEsub(s32 side, CardGameWork *work, s32 power, CardLayerStack *attacker,
 
         if (defender->layers[0].life <= 0) {
             if (CardPlayCntOpe(foe, CARD_ID_HUMAN_SACRIFICE) != 0) {
-                for (i = 0; i < work->definitions[defender->layers[0].cardId].reserveCost;
-                     i++) {
+                for (i = 0; i < work->definitions[defender->layers[0].cardId].reserveCost; i++) {
                     CardPlayRecavery(foe);
                 }
             }
@@ -4780,8 +4625,6 @@ s32 CGPBAEsub(s32 side, CardGameWork *work, s32 power, CardLayerStack *attacker,
     return 0;
 }
 
-
-
 /*
  * Effects that resolve once a battle is over. While the battle produced an
  * effect, the defending Ziggy cards down the attacking stack, AG-04, AG-02 M,
@@ -4789,10 +4632,8 @@ s32 CGPBAEsub(s32 side, CardGameWork *work, s32 power, CardLayerStack *attacker,
  * once the attacking stack has run out of life. Both the attacking and the supporting
  * stack then run their own after-effects.
  */
-void CGPBattleAfterEffect(s32 side, CardGameWork *work, s32 effect, s32 operand,
-                          CardLayerStack *defender, CardLayerStack *attacker,
-                          CardLayerStack *support)
-{
+void CGPBattleAfterEffect(s32 side, CardGameWork *work, s32 effect, s32 operand, CardLayerStack *defender,
+                          CardLayerStack *attacker, CardLayerStack *support) {
     s16 card;
 
     card = defender->layers[0].cardId;
@@ -4809,13 +4650,9 @@ void CGPBattleAfterEffect(s32 side, CardGameWork *work, s32 effect, s32 operand,
             }
             break;
         case CARD_ID_AG_04:
-        case CARD_ID_AG_02_M:
-            attacker->flags |= CARD_STACK_FLAG_FROZEN;
-            break;
+        case CARD_ID_AG_02_M: attacker->flags |= CARD_STACK_FLAG_FROZEN; break;
         case CARD_ID_GOBLIN:
-        case CARD_ID_CERBERUS:
-            attacker->flags |= CARD_STACK_FLAG_FROZEN;
-            break;
+        case CARD_ID_CERBERUS: attacker->flags |= CARD_STACK_FLAG_FROZEN; break;
         }
     }
     if (attacker != 0) {
@@ -4834,10 +4671,8 @@ void CGPBattleAfterEffect(s32 side, CardGameWork *work, s32 effect, s32 operand,
  * to 1 when the defending card is destroyed and to 2 when the card behind is too.
  * The damage still left over is returned.
  */
-s32 CGPBattleCalcuration(s32 side, CardGameWork *work, s32 power, s32 *battleDone,
-                         CardLayerStack *attacker, CardLayerStack *defender,
-                         CardLayerStack *behind, s32 *destroyed)
-{
+s32 CGPBattleCalcuration(s32 side, CardGameWork *work, s32 power, s32 *battleDone, CardLayerStack *attacker,
+                         CardLayerStack *defender, CardLayerStack *behind, s32 *destroyed) {
     s32 damage;
     s32 taken;
     s32 pierces;
@@ -4861,7 +4696,7 @@ s32 CGPBattleCalcuration(s32 side, CardGameWork *work, s32 power, s32 *battleDon
             *destroyed = 1;
             taken = defender->layers[0].life;
             defender->layers[0].life = 0;
-            CardSetEffect(side, work, CGP_EFFECT_DAMAGE,taken, 0, defender->position, defender);
+            CardSetEffect(side, work, CGP_EFFECT_DAMAGE, taken, 0, defender->position, defender);
             damage -= taken;
             if (behind != 0) {
                 if (behind->layers[0].life < damage) {
@@ -4875,10 +4710,10 @@ s32 CGPBattleCalcuration(s32 side, CardGameWork *work, s32 power, s32 *battleDon
                     behind->layers[0].life -= taken;
                 }
                 CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK_ONE_DESTROYED, 0, 0, attacker->position, behind);
-                CardSetEffect(side, work, CGP_EFFECT_DAMAGE_ONE_DESTROYED,taken, 0, behind->position, behind);
+                CardSetEffect(side, work, CGP_EFFECT_DAMAGE_ONE_DESTROYED, taken, 0, behind->position, behind);
             }
         } else {
-            CardSetEffect(side, work, CGP_EFFECT_DAMAGE,damage, 0, defender->position, defender);
+            CardSetEffect(side, work, CGP_EFFECT_DAMAGE, damage, 0, defender->position, defender);
             defender->layers[0].life -= damage;
             damage = 0;
         }
@@ -4902,8 +4737,7 @@ s32 CGPBattleCalcuration(s32 side, CardGameWork *work, s32 power, s32 *battleDon
  * only modify a card, so the base layer (index 0) is used instead when the
  * topmost occupied layer holds one of them.
  */
-s32 CGPCalcPower(CardGameWork *work, CardLayerStack *stack)
-{
+s32 CGPCalcPower(CardGameWork *work, CardLayerStack *stack) {
     s32 i;
     s32 cardId;
 
@@ -4924,8 +4758,7 @@ s32 CGPCalcPower(CardGameWork *work, CardLayerStack *stack)
  * carries, doubled once per boost. A card whose attack type is 4 spends its
  * boosts instead of doubling.
  */
-s32 CGPCalcPowerPlus(CardGameWork *work, CardLayerStack *card, s32 power)
-{
+s32 CGPCalcPowerPlus(CardGameWork *work, CardLayerStack *card, s32 power) {
     s32 boosts;
 
     if (card->layers[0].cardId < 0) {
@@ -4954,8 +4787,7 @@ s32 CGPCalcPowerPlus(CardGameWork *work, CardLayerStack *card, s32 power)
  * Gnosis, and every copy of Zohar one to any card. Albedo also gains a point while Kirschwasser stands on one of
  * this side's battle slots, and Hammer one for every battle slot holding a Mech.
  */
-s32 CGPCalcPowerEnv(s32 side, CardGameWork *work, s32 power, s32 cardId)
-{
+s32 CGPCalcPowerEnv(s32 side, CardGameWork *work, s32 power, s32 cardId) {
     CardPlaySide *ownSide;
     CardPlaySide *foeSide;
     s32 i;
@@ -5018,11 +4850,6 @@ s32 CGPCalcPowerEnv(s32 side, CardGameWork *work, s32 power, s32 cardId)
     return power;
 }
 
-
-
-
-
-
 /*
  * Upkeep of one board slot: refreshes the side's deck and discard counts, counts
  * the damage timer down or copies the life for display, and keeps the power in
@@ -5032,9 +4859,7 @@ s32 CGPCalcPowerEnv(s32 side, CardGameWork *work, s32 power, s32 cardId)
  * a stacked card without life goes to the junk pile. Each moved card gets a move record that slides it to the pile.
  * `place` names the board area (CGP_AREA_*) and slot the stack stands on.
  */
-void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side,
-                   CardLayerStack *stack, CGPBoardArea *place)
-{
+void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side, CardLayerStack *stack, CGPBoardArea *place) {
     s32 count;
     s32 i;
 
@@ -5069,10 +4894,8 @@ void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side,
                     side->suteMove[count].position[1] = stack->position[1];
                     side->suteMove[count].position[2] = CGP_PILE_MOVE_Z;
                     stack->layers[i].cardId = -1;
-                    side->suteMove[count].step[0] =
-                        (CGP_SUTE_PILE_X - stack->position[0]) / CGP_PILE_MOVE_FRAMES;
-                    side->suteMove[count].step[1] =
-                        (CGP_SUTE_PILE_Y - stack->position[1]) / CGP_PILE_MOVE_FRAMES;
+                    side->suteMove[count].step[0] = (CGP_SUTE_PILE_X - stack->position[0]) / CGP_PILE_MOVE_FRAMES;
+                    side->suteMove[count].step[1] = (CGP_SUTE_PILE_Y - stack->position[1]) / CGP_PILE_MOVE_FRAMES;
                     side->suteMove[count].step[2] = 0.0f;
                     count++;
                 }
@@ -5081,18 +4904,13 @@ void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side,
             count = CardPlayJunkCnt(side);
             for (i = 0; i < 40; i++) {
                 if (stack->layers[i].cardId >= 0) {
-                    if (place->area == CGP_AREA_ENEMY_DISPOSAL ||
-                        place->area == CGP_AREA_PLAYER_DISPOSAL) {
-                        side->junkMove[count].position[0] =
-                            side->disposal[place->slot].battle.position[0];
-                        side->junkMove[count].position[1] =
-                            side->disposal[place->slot].battle.position[1];
+                    if (place->area == CGP_AREA_ENEMY_DISPOSAL || place->area == CGP_AREA_PLAYER_DISPOSAL) {
+                        side->junkMove[count].position[0] = side->disposal[place->slot].battle.position[0];
+                        side->junkMove[count].position[1] = side->disposal[place->slot].battle.position[1];
                         side->junkMove[count].position[2] = CGP_PILE_MOVE_Z;
                     } else {
-                        side->junkMove[count].position[0] =
-                            side->battle[place->slot].battle.position[0];
-                        side->junkMove[count].position[1] =
-                            side->battle[place->slot].battle.position[1];
+                        side->junkMove[count].position[0] = side->battle[place->slot].battle.position[0];
+                        side->junkMove[count].position[1] = side->battle[place->slot].battle.position[1];
                         side->junkMove[count].position[2] = CGP_PILE_MOVE_Z;
                     }
                     side->junkMove[count].step[0] =
@@ -5112,8 +4930,7 @@ void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side,
         stack->power = definitions[stack->layers[0].cardId].basePower;
         stack->powerLimit = definitions[stack->layers[0].cardId].basePower;
         count = CardPlayJunkCnt(side);
-        if (place->area == CGP_AREA_ENEMY_DISPOSAL ||
-            place->area == CGP_AREA_PLAYER_DISPOSAL) {
+        if (place->area == CGP_AREA_ENEMY_DISPOSAL || place->area == CGP_AREA_PLAYER_DISPOSAL) {
             side->junkMove[count].position[0] = side->disposal[place->slot].battle.position[0];
             side->junkMove[count].position[1] = side->disposal[place->slot].battle.position[1];
             side->junkMove[count].position[2] = CGP_PILE_MOVE_Z;
@@ -5122,10 +4939,8 @@ void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side,
             side->junkMove[count].position[1] = side->battle[place->slot].battle.position[1];
             side->junkMove[count].position[2] = CGP_PILE_MOVE_Z;
         }
-        side->junkMove[count].step[0] =
-            (JunkPos1P[1][0] - side->junkMove[count].position[0]) / CGP_PILE_MOVE_FRAMES;
-        side->junkMove[count].step[1] =
-            (JunkPos1P[1][1] - side->junkMove[count].position[1]) / CGP_PILE_MOVE_FRAMES;
+        side->junkMove[count].step[0] = (JunkPos1P[1][0] - side->junkMove[count].position[0]) / CGP_PILE_MOVE_FRAMES;
+        side->junkMove[count].step[1] = (JunkPos1P[1][1] - side->junkMove[count].position[1]) / CGP_PILE_MOVE_FRAMES;
         side->junkMove[count].step[2] = 0.0f;
         side->junkMove[count].moveTimer = CGP_PILE_MOVE_FRAMES;
         side->junk[count] = stack->layers[1].cardId;
@@ -5137,8 +4952,7 @@ void CGPHPCheckSub(CardDefinition *definitions, CardPlaySide *side,
  * Recheck the hit points of every card standing on either board: first the
  * four disposal slots of both sides, then their four battle slots.
  */
-void CGPRefreshFieldHP(CardGameWork *work)
-{
+void CGPRefreshFieldHP(CardGameWork *work) {
     CGPBoardArea playerPlace;
     CGPBoardArea enemyPlace;
     CardPlaySide *player;
@@ -5152,27 +4966,18 @@ void CGPRefreshFieldHP(CardGameWork *work)
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
         playerPlace.slot = i;
         enemyPlace.slot = i;
-        CGPHPCheckSub(work->definitions, player,
-                      &player->disposal[i].battle, &playerPlace);
-        CGPHPCheckSub(work->definitions, enemy,
-                      &enemy->disposal[i].battle, &enemyPlace);
+        CGPHPCheckSub(work->definitions, player, &player->disposal[i].battle, &playerPlace);
+        CGPHPCheckSub(work->definitions, enemy, &enemy->disposal[i].battle, &enemyPlace);
     }
     playerPlace.area = 5;
     enemyPlace.area = 4;
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
         playerPlace.slot = i;
         enemyPlace.slot = i;
-        CGPHPCheckSub(work->definitions, player,
-                      &player->battle[i].battle, &playerPlace);
-        CGPHPCheckSub(work->definitions, enemy,
-                      &enemy->battle[i].battle, &enemyPlace);
+        CGPHPCheckSub(work->definitions, player, &player->battle[i].battle, &playerPlace);
+        CGPHPCheckSub(work->definitions, enemy, &enemy->battle[i].battle, &enemyPlace);
     }
 }
-
-
-
-
-
 
 /*
  * One battle step of the card in battle slot `slot` of `side`. A queued battle
@@ -5183,9 +4988,8 @@ void CGPRefreshFieldHP(CardGameWork *work)
  * the other side directly. The damage left over is shown and paid from the foe's
  * hand, one card per point of damage. Returns 1 when a queued command ran, otherwise 0.
  */
-s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
-                 CardPlaySide *ownSide, CardPlaySide *foeSide, CardLayerStack *support)
-{
+s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work, CardPlaySide *ownSide, CardPlaySide *foeSide,
+                 CardLayerStack *support) {
     CardCursorPosition cursor;
     s32 battleDone;
     s32 destroyed;
@@ -5235,12 +5039,14 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
                     }
                 }
             }
-            if (ownSide->battle[slot].battle.power <= 0 && !(ownSide->battle[slot].battle.flags & CARD_STACK_FLAG_FROZEN)) {
+            if (ownSide->battle[slot].battle.power <= 0 &&
+                !(ownSide->battle[slot].battle.flags & CARD_STACK_FLAG_FROZEN)) {
                 if (command != CGP_ATTACK_SUPPORT) {
                     ownSide->battle[slot].battle.power = ownSide->battle[slot].battle.powerLimit;
                 }
                 if (hasUpperLayer) {
-                    if (work->definitions[ownSide->battle[slot].battle.layers[1].cardId].attackType != CGP_ATTACK_SUPPORT) {
+                    if (work->definitions[ownSide->battle[slot].battle.layers[1].cardId].attackType !=
+                        CGP_ATTACK_SUPPORT) {
                         if (ownSide->battle[slot].battle.layers[1].life < CGP_LIFE_WEAR_LIMIT) {
                             ownSide->battle[slot].battle.layers[1].life--;
                         }
@@ -5248,7 +5054,8 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
                 }
                 power = CGPBattleBeforeEffect(side, work, power, &ownSide->battle[slot].battle, slot);
                 if (attackType == CGP_ATTACK_DIRECT) {
-                    if (CardPlayCntBtl(ownSide, CARD_ID_VX_10000) != 0 || CardPlayCntBtl(foeSide, CARD_ID_VX_10000) != 0) {
+                    if (CardPlayCntBtl(ownSide, CARD_ID_VX_10000) != 0 ||
+                        CardPlayCntBtl(foeSide, CARD_ID_VX_10000) != 0) {
                         power = 0;
                     }
                 }
@@ -5273,7 +5080,8 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
                             if (power != 0) {
                                 CGPBattleCalcuration(side, work, power, &battleDone, &ownSide->battle[slot].battle,
                                                      target, 0, &destroyed);
-                                CardSetEffect(otherSide, work, CGP_EFFECT_BURST,0, CARD_EFFECT_SE_HIT, target->position, target);
+                                CardSetEffect(otherSide, work, CGP_EFFECT_BURST, 0, CARD_EFFECT_SE_HIT,
+                                              target->position, target);
                             }
                         }
                         power = 0;
@@ -5307,10 +5115,13 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
                                 if (target != 0) {
                                     CGPBattleCalcuration(side, work, power, &battleDone, &ownSide->battle[slot].battle,
                                                          target, 0, &destroyed);
-                                    if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags & CARD_ATTR_MECH) {
-                                        CardSetEffect(side, work, CGP_EFFECT_FRONT_ATTACK, 0,CGP_SE_FRONT_ATTACK_ALT, ownSide->battle[slot].battle.position, target);
+                                    if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags &
+                                        CARD_ATTR_MECH) {
+                                        CardSetEffect(side, work, CGP_EFFECT_FRONT_ATTACK, 0, CGP_SE_FRONT_ATTACK_ALT,
+                                                      ownSide->battle[slot].battle.position, target);
                                     } else {
-                                        CardSetEffect(side, work, CGP_EFFECT_FRONT_ATTACK, 0,CGP_SE_FRONT_ATTACK, ownSide->battle[slot].battle.position, target);
+                                        CardSetEffect(side, work, CGP_EFFECT_FRONT_ATTACK, 0, CGP_SE_FRONT_ATTACK,
+                                                      ownSide->battle[slot].battle.position, target);
                                     }
                                 }
                                 power = 0;
@@ -5320,31 +5131,35 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
                                     s32 sound;
 
                                     sound = CGP_SE_ATTACK;
-                                    if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags & CARD_ATTR_MECH) {
+                                    if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags &
+                                        CARD_ATTR_MECH) {
                                         sound = CGP_SE_ATTACK_ALT;
                                     }
-                                    power = CGPBattleCalcuration(side, work, power, &battleDone,
-                                                                 &ownSide->battle[slot].battle, target, behind, &destroyed);
-                                    CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK, 0, sound, ownSide->battle[slot].battle.position, target);
+                                    power =
+                                        CGPBattleCalcuration(side, work, power, &battleDone,
+                                                             &ownSide->battle[slot].battle, target, behind, &destroyed);
+                                    CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK, 0, sound,
+                                                  ownSide->battle[slot].battle.position, target);
                                 }
                                 break;
                             }
                         } else {
                             switch (attackType) {
-                            case CGP_ATTACK_FRONT:
-                                power = 0;
-                                break;
+                            case CGP_ATTACK_FRONT: power = 0; break;
                             case CGP_ATTACK_PIERCE:
                                 if (target != 0) {
                                     s32 sound;
 
                                     sound = CGP_SE_ATTACK;
-                                    if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags & CARD_ATTR_MECH) {
+                                    if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags &
+                                        CARD_ATTR_MECH) {
                                         sound = CGP_SE_ATTACK_ALT;
                                     }
-                                    power = CGPBattleCalcuration(side, work, power, &battleDone,
-                                                                 &ownSide->battle[slot].battle, target, behind, &destroyed);
-                                    CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK, 0, sound, ownSide->battle[slot].battle.position, target);
+                                    power =
+                                        CGPBattleCalcuration(side, work, power, &battleDone,
+                                                             &ownSide->battle[slot].battle, target, behind, &destroyed);
+                                    CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK, 0, sound,
+                                                  ownSide->battle[slot].battle.position, target);
                                 }
                                 break;
                             }
@@ -5364,20 +5179,26 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
                     }
                     if (attackType == CGP_ATTACK_PIERCE) {
                         if (destroyed == 0) {
-                            CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK, 0, sound, ownSide->battle[slot].battle.position, 0);
+                            CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK, 0, sound,
+                                          ownSide->battle[slot].battle.position, 0);
                         } else if (destroyed == 1) {
-                            CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK_ONE_DESTROYED, 0, sound, ownSide->battle[slot].battle.position, 0);
+                            CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK_ONE_DESTROYED, 0, sound,
+                                          ownSide->battle[slot].battle.position, 0);
                         } else {
-                            CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK_MANY_DESTROYED, 0, sound, ownSide->battle[slot].battle.position, 0);
+                            CardSetEffect(side, work, CGP_EFFECT_PIERCE_ATTACK_MANY_DESTROYED, 0, sound,
+                                          ownSide->battle[slot].battle.position, 0);
                         }
                     } else if (attackType == CGP_ATTACK_DIRECT) {
                         xglSoundEffectParamDirect(CGP_SE_DIRECT_ATTACK, CGP_SE_DIRECT_VOLUME, CGP_SE_DIRECT_PAN);
-                        CardSetEffect(side, work, CGP_EFFECT_DIRECT_ATTACK, 0, 0, ownSide->battle[slot].battle.position, 0);
+                        CardSetEffect(side, work, CGP_EFFECT_DIRECT_ATTACK, 0, 0, ownSide->battle[slot].battle.position,
+                                      0);
                     }
                     if (!(foeSide->hand.commandFlags & CGP_HAND_FLAG_NO_DAMAGE)) {
-                        i = CardPlayCntOpe(ownSide, CARD_ID_TERRITORY_SHIFT) + CardPlayCntOpe(foeSide, CARD_ID_TERRITORY_SHIFT);
+                        i = CardPlayCntOpe(ownSide, CARD_ID_TERRITORY_SHIFT) +
+                            CardPlayCntOpe(foeSide, CARD_ID_TERRITORY_SHIFT);
                         if (i != 0) {
-                            if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS) {
+                            if (work->definitions[ownSide->battle[slot].battle.layers[0].cardId].flags &
+                                CARD_ATTR_GNOSIS) {
                                 if (ownSide->hand.playPoints[2] > 0) {
                                     ownSide->hand.playPoints[2]--;
                                     CardPlayCommandPlay(side, CARD_COMMAND_TERRITORY_SHIFT_TRIGGER, work, 0, 0);
@@ -5389,7 +5210,8 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
                         } else if (destroyed == 1) {
                             CardSetEffect(side, work, CGP_EFFECT_DAMAGE_ONE_DESTROYED, power, CARD_EFFECT_SE_HIT, 0, 0);
                         } else {
-                            CardSetEffect(side, work, CGP_EFFECT_DAMAGE_MANY_DESTROYED, power, CARD_EFFECT_SE_HIT, 0, 0);
+                            CardSetEffect(side, work, CGP_EFFECT_DAMAGE_MANY_DESTROYED, power, CARD_EFFECT_SE_HIT, 0,
+                                          0);
                         }
                         for (i = 0; i < power; i++) {
                             CardPlayCostCard(foeSide);
@@ -5406,23 +5228,13 @@ s32 CGPBattleSub(s32 side, u16 command, s32 slot, CardGameWork *work,
 
 /* Starts a stage rotation to stage when the save enables it, in the 2P battle phase, once the
  * cooldown has run out. */
-void CGPRotStageSub(CardGameWork *work, u32 stage)
-{
+void CGPRotStageSub(CardGameWork *work, u32 stage) {
     if ((work->save->flags & CARD_SAVE_ROTATE_STAGE) && work->fase == CARD_FASE_BATTLE_2P &&
-        work->rotStageId != stage && work->rotStageCooldown == 0)
-    {
+        work->rotStageId != stage && work->rotStageCooldown == 0) {
         work->rotStageId = stage;
         work->rotStageCooldown = CGP_ROT_STAGE_COOLDOWN;
     }
 }
-
-
-
-
-
-
-
-
 
 /* Frames left to wait after a draw. */
 static u8 timer_1;
@@ -5442,9 +5254,8 @@ static s32 cnt_0;
  * of the turn one per step and hands over to CGPNextTurnSub once they are all
  * drawn.
  */
-void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPlaySide *foeSide)
-{
-    CardPlaySide *activeSide;      /* the record of `side`, the same address as ownSide */
+void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPlaySide *foeSide) {
+    CardPlaySide *activeSide; /* the record of `side`, the same address as ownSide */
     u16 held;
     u16 pressed;
     s32 autoPlay;
@@ -5470,7 +5281,7 @@ void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPl
             autoPlay = autoFlag != 0;
         }
     }
-    switch ((s16) work->command.phaseTimer) {
+    switch ((s16)work->command.phaseTimer) {
     case CGP_DRAW_STEP_BEGIN:
         cnt_0 = 0;
         change_2 = CGP_DRAW_EXCHANGES;
@@ -5497,25 +5308,17 @@ void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPl
             work->command.phaseTimer = CGP_DRAW_STEP_EFFECT_BEGIN;
         }
         break;
-    case CGP_DRAW_STEP_EXCHANGE_PROMPT:
-    {
+    case CGP_DRAW_STEP_EXCHANGE_PROMPT: {
         s32 count = CardPlayHandCnt(&activeSide->hand);
         s32 message = 0;
 
         switch (change_2) {
-        case 1:
-            message = CGP_ERR_EXCHANGE_ONE;
-            break;
-        case 2:
-            message = CGP_ERR_EXCHANGE_TWO;
-            break;
-        case 3:
-            message = CGP_ERR_EXCHANGE_THREE;
-            break;
+        case 1: message = CGP_ERR_EXCHANGE_ONE; break;
+        case 2: message = CGP_ERR_EXCHANGE_TWO; break;
+        case 3: message = CGP_ERR_EXCHANGE_THREE; break;
         }
         /* With the stage rotated the pad's left and right swap their meaning. */
-        if ((work->rotStageId == 0 && (pressed & PAD_RIGHT)) ||
-            (work->rotStageId != 0 && (pressed & PAD_LEFT))) {
+        if ((work->rotStageId == 0 && (pressed & PAD_RIGHT)) || (work->rotStageId != 0 && (pressed & PAD_LEFT))) {
             if (cardno_3 < count - 1) {
                 xglSoundEffectNormalID(SE_CURSOR, 0);
                 cardno_3++;
@@ -5546,8 +5349,7 @@ void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPl
         }
         break;
     }
-    case CGP_DRAW_STEP_EXCHANGE:
-    {
+    case CGP_DRAW_STEP_EXCHANGE: {
         s32 count = CardPlayHandCnt(&activeSide->hand);
         s32 deckCount = CardPlayYamaCnt(activeSide);
 
@@ -5567,8 +5369,7 @@ void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPl
     case CGP_DRAW_STEP_EFFECT_BEGIN:
         work->command.phaseTimer++;
         /* fall through */
-    case CGP_DRAW_STEP_EFFECT_COUNT:
-    {
+    case CGP_DRAW_STEP_EFFECT_COUNT: {
         s32 slot;
 
         /* Counts the Matthews cards on both sides: one point each in a disposal slot, two in a battle slot. */
@@ -5628,7 +5429,7 @@ void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPl
         if (cnt_0 <= 0) {
             work->command.phaseTimer = CGP_DRAW_STEP_OPE_CURSOR;
         } else {
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
         }
         break;
     case CGP_DRAW_STEP_OPE_CURSOR:
@@ -5731,26 +5532,19 @@ void CGPDrawFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide, CardPl
         } else if (cnt_0 == 0) {
             CGPNextTurnSub(work);
         } else {
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
         }
         break;
     }
 }
-
 
 /* Card id of the last card CGPMoveSub hovered, or -1 when the cursor is on no card. */
 static s16 no_4;
 /* Board position the held card was picked up from. */
 static CardCursorPosition mas_5;
 
-
-
-
-
-
 /* Refuses the move with an error message and the buzzer; the caller returns. */
-static inline void CGPMoveRefuse(s32 side, CardGameWork *work, s16 reason)
-{
+static inline void CGPMoveRefuse(s32 side, CardGameWork *work, s16 reason) {
     CGPSetErrorMessPlus(side, work, CGP_ERR_MOVE_REFUSED, reason);
     xglSoundEffectNormalID(SE_BUZZER, 0);
 }
@@ -5759,8 +5553,7 @@ static inline void CGPMoveRefuse(s32 side, CardGameWork *work, s16 reason)
  * Move phase for one side: picks a card from the disposal or battle row, lists the slots it can
  * go to and moves it there. Lv 10 MOMO, Hilbert Effect and A Rat in a Trap refuse some moves.
  */
-void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
-{
+void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide) {
     u16 pressed;
     s32 disposalArea;
     s32 battleArea;
@@ -5782,7 +5575,7 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         handArea = CGP_AREA_ENEMY_HAND;
     }
     CGPCursor2Pos(&position, work);
-    if ((s16) work->command.phaseTimer != 0 && handArea == position.zone && work->cursorMoveAny == 0) {
+    if ((s16)work->command.phaseTimer != 0 && handArea == position.zone && work->cursorMoveAny == 0) {
         work->cursor.selectionMode = 0;
         if (CGP_HAND_FLIPPED(side, work)) {
             CGCPHandDispSub3(work->definitions, ownSide, position.index, 0, 0);
@@ -5792,9 +5585,8 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
     } else {
         work->cursor.selectionMode = 1;
     }
-    switch ((s16) work->command.phaseTimer) {
-    case CGP_MOVE_STEP_PICK:
-    {
+    switch ((s16)work->command.phaseTimer) {
+    case CGP_MOVE_STEP_PICK: {
         s32 disposeCount;
         s32 battleCount;
 
@@ -5803,10 +5595,12 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         battleCount = CardPlayBattleCnt(ownSide);
         if (disposeCount == 0 && battleCount == 0) {
             work->command.phaseTimer = CGP_MOVE_STEP_END;
-            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) || (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
+            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) ||
+                (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
                 return;
             }
-            if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) || (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
+            if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) ||
+                (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
                 return;
             }
             CGPSetErrorMess(side, work, CGP_ERR_NO_MOVABLE_CARD);
@@ -5855,8 +5649,7 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         work->command.phaseTimer++;
         break;
     }
-    case CGP_MOVE_STEP_LIST:
-    {
+    case CGP_MOVE_STEP_LIST: {
         CardCursorControl *cursor = &work->cursor;
 
         CardCursorPassive(cursor);
@@ -5875,7 +5668,8 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
                 mas_5.index = i;
                 mode = CGP_CURSOR_SELECTABLE;
                 if (work->definitions[ownSide->battle[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS) {
-                    if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) + CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
+                    if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) +
+                        CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
                         mode = CGP_CURSOR_BLOCKED;
                     }
                 }
@@ -5885,8 +5679,7 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         work->command.phaseTimer++;
         break;
     }
-    case CGP_MOVE_STEP_SELECT:
-    {
+    case CGP_MOVE_STEP_SELECT: {
         s16 *hovered = &no_4;
 
         *hovered = CGPMoveSub(side, ownSide, work);
@@ -5910,12 +5703,14 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
                 work->command.phaseTimer++;
             } else if (battleArea == mas_5.zone) {
                 if (work->definitions[*hovered].flags & CARD_ATTR_GNOSIS) {
-                    if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) || CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
+                    if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) ||
+                        CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
                         CGPMoveRefuse(side, work, CARD_ID_LV_10_MOMO);
                         return;
                     }
                     if (work->definitions[*hovered].flags & CARD_ATTR_GNOSIS) {
-                        if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) || CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
+                        if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) ||
+                            CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
                             CGPMoveRefuse(side, work, CARD_ID_HILBERT_EFFECT);
                             return;
                         }
@@ -5962,66 +5757,71 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         if (battleArea == target.zone) {
             if (disposalArea == mas_5.zone) {
                 if (target.cardId >= 0) {
-                    if (CardPlayCntOpe(&work->player, CARD_ID_A_RAT_IN_A_TRAP) || CardPlayCntOpe(&work->enemy, CARD_ID_A_RAT_IN_A_TRAP)) {
+                    if (CardPlayCntOpe(&work->player, CARD_ID_A_RAT_IN_A_TRAP) ||
+                        CardPlayCntOpe(&work->enemy, CARD_ID_A_RAT_IN_A_TRAP)) {
                         CGPMoveRefuse(side, work, CARD_ID_A_RAT_IN_A_TRAP);
                         return;
                     }
                 }
                 if (work->definitions[target.cardId].flags & CARD_ATTR_GNOSIS) {
-                    if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) || CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
+                    if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) ||
+                        CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
                         CGPMoveRefuse(side, work, CARD_ID_LV_10_MOMO);
                         return;
                     }
                     if (work->definitions[target.cardId].flags & CARD_ATTR_GNOSIS) {
-                        if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) || CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
+                        if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) ||
+                            CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
                             CGPMoveRefuse(side, work, CARD_ID_HILBERT_EFFECT);
                             return;
                         }
                     }
                 }
-                CGPMoveDSBATTLEwork(&ownSide->battle[target.index].battle,
-                                    &ownSide->disposal[mas_5.index].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[target.index].battle, &ownSide->disposal[mas_5.index].battle);
                 work->command.phaseTimer++;
             } else {
                 if (mas_5.index == target.index) {
                     return;
                 }
                 if (work->definitions[target.cardId].flags & CARD_ATTR_GNOSIS) {
-                    if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) || CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
+                    if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) ||
+                        CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
                         CGPMoveRefuse(side, work, CARD_ID_LV_10_MOMO);
                         return;
                     }
                     if (work->definitions[target.cardId].flags & CARD_ATTR_GNOSIS) {
-                        if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) || CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
+                        if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) ||
+                            CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
                             CGPMoveRefuse(side, work, CARD_ID_HILBERT_EFFECT);
                             return;
                         }
                     }
                 }
-                CGPMoveDSBATTLEwork(&ownSide->battle[target.index].battle,
-                                    &ownSide->battle[mas_5.index].battle);
+                CGPMoveDSBATTLEwork(&ownSide->battle[target.index].battle, &ownSide->battle[mas_5.index].battle);
                 work->command.phaseTimer++;
             }
         } else if (disposalArea == target.zone) {
-            if (CardPlayCntOpe(&work->player, CARD_ID_A_RAT_IN_A_TRAP) || CardPlayCntOpe(&work->enemy, CARD_ID_A_RAT_IN_A_TRAP)) {
+            if (CardPlayCntOpe(&work->player, CARD_ID_A_RAT_IN_A_TRAP) ||
+                CardPlayCntOpe(&work->enemy, CARD_ID_A_RAT_IN_A_TRAP)) {
                 CGPMoveRefuse(side, work, CARD_ID_A_RAT_IN_A_TRAP);
                 return;
             }
             if (work->definitions[target.cardId].flags & CARD_ATTR_GNOSIS) {
-                if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) || CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
+                if (CardPlayCntBtl(&work->player, CARD_ID_LV_10_MOMO) ||
+                    CardPlayCntBtl(&work->enemy, CARD_ID_LV_10_MOMO)) {
                     CGPMoveRefuse(side, work, CARD_ID_LV_10_MOMO);
                     return;
                 }
                 if (work->definitions[target.cardId].flags & CARD_ATTR_GNOSIS) {
-                    if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) || CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
+                    if (CardPlayCntOpe(&work->player, CARD_ID_HILBERT_EFFECT) ||
+                        CardPlayCntOpe(&work->enemy, CARD_ID_HILBERT_EFFECT)) {
                         CGPMoveRefuse(side, work, CARD_ID_HILBERT_EFFECT);
                         return;
                     }
                 }
             }
             if (battleArea == mas_5.zone) {
-                CGPMoveDSBATTLEwork(&ownSide->disposal[target.index].battle,
-                                    &ownSide->battle[mas_5.index].battle);
+                CGPMoveDSBATTLEwork(&ownSide->disposal[target.index].battle, &ownSide->battle[mas_5.index].battle);
                 work->command.phaseTimer++;
             } else {
                 xglSoundEffectNormalID(SE_BUZZER, 0);
@@ -6035,24 +5835,10 @@ void CGPMoveFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         CardCursorPassive(&work->cursor);
         work->command.phaseTimer = CGP_MOVE_STEP_LIST;
         break;
-    case CGP_MOVE_STEP_END:
-        work->command.phaseTimer++;
-        break;
-    case CGP_MOVE_STEP_NEXT_TURN:
-        CGPNextTurnSub(work);
-        break;
+    case CGP_MOVE_STEP_END: work->command.phaseTimer++; break;
+    case CGP_MOVE_STEP_NEXT_TURN: CGPNextTurnSub(work); break;
     }
 }
-
-
-
-
-
-
-
-
-
-
 
 /* The hand card the cursor picked (CGPCursor2Pos fills it in step 1); every later step works on it. */
 static CardCursorPosition mas_6;
@@ -6063,8 +5849,7 @@ static s32 OfferingCnt_7;
  * Set phase for one side, run once per frame. zoneA, zoneB and zoneC start as the side's hand,
  * disposal row and battle row; the discard steps reassign zoneA and zoneB.
  */
-void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
-{
+void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide) {
     u8 order[3];
     CardCursorPosition position;
     CardCursorPosition target;
@@ -6090,7 +5875,7 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         zoneB = CGP_AREA_ENEMY_DISPOSAL;
         zoneC = CGP_AREA_ENEMY_BATTLE;
     }
-    switch ((s16) work->command.phaseTimer) {
+    switch ((s16)work->command.phaseTimer) {
     case CGP_SET_STEP_SORT_HAND:
         handCount = CardPlayHandCnt(&ownSide->hand);
         if (side == 0) {
@@ -6116,8 +5901,7 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         order[2] = 2;
         CardPlayTypeSort(work->definitions, ownSide->hand.cards, handCount, order);
         break;
-    case CGP_SET_STEP_PICK_CARD:
-    {
+    case CGP_SET_STEP_PICK_CARD: {
         s32 i;
 
         if (CardPlayBattleCnt(ownSide) != 1) {
@@ -6149,27 +5933,26 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
                     case CARD_ID_LV_10_MOMO:
                     case CARD_ID_LV_10_KOS_MOS:
                     case CARD_ID_LV_10_JR:
-                    case CARD_ID_LV_10_CHAOS:
-                        work->command.phaseTimer = CGP_SET_STEP_PAIRED_SLOT;
-                        break;
-                    default:
-                        {
-                            s32 j;
+                    case CARD_ID_LV_10_CHAOS: work->command.phaseTimer = CGP_SET_STEP_PAIRED_SLOT; break;
+                    default: {
+                        s32 j;
 
-                            /* One card to discard for every requirement byte of the picked card that is set. */
-                            OfferingCnt_7 = 0;
-                            for (j = CGP_REQUIREMENT_COUNT - 1; j >= 0; j--) {
-                                if (work->definitions[mas_6.cardId].discardRequirements[CGP_REQUIREMENT_COUNT - 1 - j] != 0) {
-                                    OfferingCnt_7++;
-                                }
+                        /* One card to discard for every requirement byte of the picked card that is set. */
+                        OfferingCnt_7 = 0;
+                        for (j = CGP_REQUIREMENT_COUNT - 1; j >= 0; j--) {
+                            if (work->definitions[mas_6.cardId].discardRequirements[CGP_REQUIREMENT_COUNT - 1 - j] !=
+                                0) {
+                                OfferingCnt_7++;
                             }
                         }
+                    }
                         work->command.phaseTimer = CGP_SET_STEP_DISCARD_BEGIN;
                         break;
                     }
                 } else if (mas_6.cardId == CARD_ID_THIRD_ARMAMENT) {
                     if (CardPlayCntBtl(ownSide, CARD_ID_LV_10_KOS_MOS) &&
-                        (CardPlayCntBtl(ownSide, CARD_ID_LV_1_SHION) || CardPlayCntBtl(ownSide, CARD_ID_SWIM_SUIT_SHION) ||
+                        (CardPlayCntBtl(ownSide, CARD_ID_LV_1_SHION) ||
+                         CardPlayCntBtl(ownSide, CARD_ID_SWIM_SUIT_SHION) ||
                          CardPlayCntBtl(ownSide, CARD_ID_LV_10_SHION))) {
                         work->command.phaseTimer++;
                     } else {
@@ -6190,8 +5973,7 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         }
         break;
     }
-    case CGP_SET_STEP_ATTACH_LIGHT:
-    {
+    case CGP_SET_STEP_ATTACH_LIGHT: {
         s32 i;
 
         CardCursorPassive(&work->cursor);
@@ -6248,8 +6030,7 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         work->cursor.selectionMode = 1;
         work->command.phaseTimer++;
         break;
-    case CGP_SET_STEP_DISCARD_PICK:
-    {
+    case CGP_SET_STEP_DISCARD_PICK: {
         s32 area;
         s32 i;
 
@@ -6303,7 +6084,8 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         digits[0] = ZenkakuListB[OfferingCnt_7 * CGP_ZENKAKU_GLYPH_SIZE];
         digits[1] = ZenkakuListB[OfferingCnt_7 * CGP_ZENKAKU_GLYPH_SIZE + 1];
         digits[2] = 0;
-        xglFontPrint(CGP_SET_DISCARD_TEXT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR, "\v\031\003\r\0Cards to be discarded:");
+        xglFontPrint(CGP_SET_DISCARD_TEXT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR,
+                     "\v\031\003\r\0Cards to be discarded:");
         xglFontPrint(CGP_SET_DISCARD_COUNT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR, digits);
         scale[0] = CGP_SET_PROMPT_SCALE_X;
         scale[1] = scale[2] = scale[3] = 1.0f;
@@ -6344,14 +6126,13 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         }
         break;
     }
-    case CGP_SET_STEP_DISCARD_NEXT:
-    {
+    case CGP_SET_STEP_DISCARD_NEXT: {
         s32 area;
         s32 i;
 
         OfferingCnt_7--;
         if (OfferingCnt_7 > 0) {
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
             break;
         }
         zoneA = CGP_AREA_PLAYER_DISPOSAL;
@@ -6378,8 +6159,7 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         work->command.phaseTimer++;
         break;
     }
-    case CGP_SET_STEP_PUT_DOWN:
-    {
+    case CGP_SET_STEP_PUT_DOWN: {
         s32 area;
         s32 i;
 
@@ -6391,7 +6171,8 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         }
         CGPCursorMove2(side, work);
         CGPCursor2Pos(&target, work);
-        xglFontPrint(CGP_SET_PUT_DOWN_TEXT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR, "\v\031\003\r\0Where do you want to put it?");
+        xglFontPrint(CGP_SET_PUT_DOWN_TEXT_X, CGP_SET_PROMPT_Y, CGP_SET_TEXT_COLOR,
+                     "\v\031\003\r\0Where do you want to put it?");
         scale[0] = CGP_SET_PROMPT_SCALE_X;
         scale[1] = scale[2] = scale[3] = 1.0f;
         xglMatrixUnit(matrix);
@@ -6409,27 +6190,41 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
             }
             if (zoneB == area) {
                 ownSide->battle[target.index].battle.flags = 0;
-                ownSide->battle[target.index].battle.power = work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
-                ownSide->battle[target.index].battle.powerLimit = work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
+                ownSide->battle[target.index].battle.power =
+                    work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
+                ownSide->battle[target.index].battle.powerLimit =
+                    work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
                 ownSide->battle[target.index].battle.layers[0].cardId = ownSide->hand.cards[mas_6.index];
-                ownSide->battle[target.index].battle.layers[0].life = work->definitions[ownSide->hand.cards[mas_6.index]].operationDuration;
+                ownSide->battle[target.index].battle.layers[0].life =
+                    work->definitions[ownSide->hand.cards[mas_6.index]].operationDuration;
                 ownSide->battle[target.index].battle.position[0] = ownSide->handMove[mas_6.index].position[0];
                 ownSide->battle[target.index].battle.position[1] = ownSide->handMove[mas_6.index].position[1];
                 ownSide->battle[target.index].battle.position[2] = CGP_PLACE_START_Z;
-                ownSide->battle[target.index].battle.step[0] = (BattlePos1P[target.index][0] - ownSide->handMove[mas_6.index].position[0]) / CGP_PLACE_SLIDE_DIVISOR;
-                ownSide->battle[target.index].battle.step[1] = (BattlePos1P[target.index][1] - ownSide->handMove[mas_6.index].position[1]) / CGP_PLACE_SLIDE_DIVISOR;
+                ownSide->battle[target.index].battle.step[0] =
+                    (BattlePos1P[target.index][0] - ownSide->handMove[mas_6.index].position[0]) /
+                    CGP_PLACE_SLIDE_DIVISOR;
+                ownSide->battle[target.index].battle.step[1] =
+                    (BattlePos1P[target.index][1] - ownSide->handMove[mas_6.index].position[1]) /
+                    CGP_PLACE_SLIDE_DIVISOR;
                 ownSide->battle[target.index].battle.step[2] = 0;
                 ownSide->battle[target.index].battle.moveFrames = CGP_PLACE_FRAMES;
             } else {
-                ownSide->disposal[target.index].battle.power = work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
-                ownSide->disposal[target.index].battle.powerLimit = work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
+                ownSide->disposal[target.index].battle.power =
+                    work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
+                ownSide->disposal[target.index].battle.powerLimit =
+                    work->definitions[ownSide->hand.cards[mas_6.index]].basePower;
                 ownSide->disposal[target.index].battle.layers[0].cardId = ownSide->hand.cards[mas_6.index];
-                ownSide->disposal[target.index].battle.layers[0].life = work->definitions[ownSide->hand.cards[mas_6.index]].operationDuration;
+                ownSide->disposal[target.index].battle.layers[0].life =
+                    work->definitions[ownSide->hand.cards[mas_6.index]].operationDuration;
                 ownSide->disposal[target.index].battle.position[0] = ownSide->handMove[mas_6.index].position[0];
                 ownSide->disposal[target.index].battle.position[1] = ownSide->handMove[mas_6.index].position[1];
                 ownSide->disposal[target.index].battle.position[2] = CGP_PLACE_START_Z;
-                ownSide->disposal[target.index].battle.step[0] = (DisposePos1P[target.index][0] - ownSide->handMove[mas_6.index].position[0]) / CGP_PLACE_SLIDE_DIVISOR;
-                ownSide->disposal[target.index].battle.step[1] = (DisposePos1P[target.index][1] - ownSide->handMove[mas_6.index].position[1]) / CGP_PLACE_SLIDE_DIVISOR;
+                ownSide->disposal[target.index].battle.step[0] =
+                    (DisposePos1P[target.index][0] - ownSide->handMove[mas_6.index].position[0]) /
+                    CGP_PLACE_SLIDE_DIVISOR;
+                ownSide->disposal[target.index].battle.step[1] =
+                    (DisposePos1P[target.index][1] - ownSide->handMove[mas_6.index].position[1]) /
+                    CGP_PLACE_SLIDE_DIVISOR;
                 ownSide->disposal[target.index].battle.step[2] = 0;
                 ownSide->disposal[target.index].battle.moveFrames = CGP_PLACE_FRAMES;
             }
@@ -6449,8 +6244,7 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
         }
         break;
     }
-    case CGP_SET_STEP_PAIRED_SLOT:
-    {
+    case CGP_SET_STEP_PAIRED_SLOT: {
         CardLayerStack *stack;
         s32 slot;
         s32 i;
@@ -6475,8 +6269,10 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
             stack->position[0] = ownSide->handMove[mas_6.index].position[0];
             stack->position[1] = ownSide->handMove[mas_6.index].position[1];
             stack->position[2] = CGP_PLACE_START_Z;
-            stack->step[0] = (BattlePos1P[slot][0] - ownSide->handMove[mas_6.index].position[0]) / CGP_PLACE_SLIDE_DIVISOR;
-            stack->step[1] = (BattlePos1P[slot][1] - ownSide->handMove[mas_6.index].position[1]) / CGP_PLACE_SLIDE_DIVISOR;
+            stack->step[0] =
+                (BattlePos1P[slot][0] - ownSide->handMove[mas_6.index].position[0]) / CGP_PLACE_SLIDE_DIVISOR;
+            stack->step[1] =
+                (BattlePos1P[slot][1] - ownSide->handMove[mas_6.index].position[1]) / CGP_PLACE_SLIDE_DIVISOR;
             stack->step[2] = 0;
             stack->moveFrames = CGP_PLACE_FRAMES;
             ownSide->hand.playPoints[0] -= work->definitions[ownSide->hand.cards[mas_6.index]].playCost;
@@ -6490,21 +6286,11 @@ void CGPSetFaseProc(s32 side, CardGameWork *work, CardPlaySide *ownSide)
     }
 }
 
-
-
-
-
-
-
-
-
-
 /*
  * Runs the steps of one command card, selected by its card id and work->command.step, for the
  * side given. Returns -1 when the command is finished.
  */
-s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
-{
+s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command) {
     CardPlaySide *own;
     CardPlaySide *foe;
     u16 held;
@@ -6515,13 +6301,13 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
     Matrix4 firstMatrix;
     float secondScale[4];
     Matrix4 secondMatrix;
-    static CardCursorPosition cursor;        /* cursor */
-    static s16 card0[1];                    /* card0: first card picked to throw away */
-    static s16 card1;                       /* card1: second card */
-    static CardCursorPosition handCursor;    /* work: hand slot under the cursor */
-    static s32 NowNo;                       /* NowNo: deck position */
-    static s32 lp;                          /* lp: cost cards still to pay */
-    static s32 timer;                       /* timer: frames to wait */
+    static CardCursorPosition cursor;     /* cursor */
+    static s16 card0[1];                  /* card0: first card picked to throw away */
+    static s16 card1;                     /* card1: second card */
+    static CardCursorPosition handCursor; /* work: hand slot under the cursor */
+    static s32 NowNo;                     /* NowNo: deck position */
+    static s32 lp;                        /* lp: cost cards still to pay */
+    static s32 timer;                     /* timer: frames to wait */
     CardCursorPosition ownPos;
     CardCursorPosition foePos;
     CardCursorPosition opePos;
@@ -6543,49 +6329,36 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
     switch (command) {
     case CARD_ID_JULI_MIZRAHI:
         switch (work->command.step) {
-        case 0:
-            work->command.step++;
-            break;
+        case 0: work->command.step++; break;
         case 1:
             CCU063ExecSub(work, own);
             work->command.step++;
             break;
-        case 2:
-            result = -1;
-            break;
+        case 2: result = -1; break;
         }
         break;
     case CARD_ID_PELLEGRI:
         switch (work->command.step) {
-        case 0:
-            work->command.step++;
-            break;
+        case 0: work->command.step++; break;
         case 1:
             CCU064ExecSub(work, own);
             work->command.step++;
             break;
-        case 2:
-            result = -1;
-            break;
+        case 2: result = -1; break;
         }
         break;
     case CARD_ID_ZOHAR_EMULATOR:
         switch (work->command.step) {
-        case 0:
-            work->command.step++;
-            break;
+        case 0: work->command.step++; break;
         case 1:
             CCU065ExecSub(work, own);
             work->command.step++;
             break;
-        case 2:
-            result = -1;
-            break;
+        case 2: result = -1; break;
         }
         break;
     /* Gnosify: needs two cards in hand; the player picks two different cards, which are discarded. */
-    case CARD_ID_GNOSIFY:
-    {
+    case CARD_ID_GNOSIFY: {
         s16 handCount = CardPlayHandCnt(&own->hand);
 
         switch (work->command.step) {
@@ -6688,14 +6461,13 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
     }
     case CARD_ID_TRANSFIGURATION:
         switch (work->command.step) {
-        case 0:
-        {
+        case 0: {
             s32 count = CardPlayHandCnt(&own->hand);
             s32 found = 0;
             s32 i;
 
             for (i = 0; i < count; i++) {
-                CardDefinitionView *definitions = (CardDefinitionView *) work->definitions;
+                CardDefinitionView *definitions = (CardDefinitionView *)work->definitions;
 
                 if (definitions[own->hand.cards[i]].kind == CARD_KIND_BATTLE &&
                     (definitions[own->hand.cards[i]].flags & CARD_ATTR_GNOSIS)) {
@@ -6713,8 +6485,7 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
             }
             break;
         }
-        case 1:
-        {
+        case 1: {
             s32 count;
             s32 flipped;
 
@@ -6759,11 +6530,10 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
                 CardPlayDesertCard(own, handCursor.index);
             }
             if (pressed & PAD_CROSS) {
-                work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+                work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
             }
             break;
-        case 3:
-        {
+        case 3: {
             s32 yamaCount = CardPlayYamaCnt(own);
 
             if (pressed & PAD_CIRCLE) {
@@ -6796,11 +6566,8 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
             CGCPYamaDispSub(own, NowNo, yamaCount, held, 0);
             break;
         }
-        case 4:
-            work->command.step++;
-            break;
-        case 5:
-        {
+        case 4: work->command.step++; break;
+        case 5: {
             s32 count = CardPlayHandCnt(&own->hand);
 
             own->hand.cards[count] = own->deck[NowNo];
@@ -6810,18 +6577,13 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
             work->command.step++;
             break;
         }
-        case 6:
-            work->command.step = 10;
-            break;
-        case 10:
-            result = 1;
-            break;
+        case 6: work->command.step = 10; break;
+        case 10: result = 1; break;
         }
         break;
     case CARD_ID_SO_WEAK:
         switch (work->command.step) {
-        case 0:
-        {
+        case 0: {
             s32 i;
 
             ownPos.zone = CGP_AREA_PLAYER_BATTLE;
@@ -6867,38 +6629,34 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
                 work->command.step = 1;
             }
             break;
-        case 3:
-        {
+        case 3: {
             CGPStackSlot *slots;
             s32 targetSide;
 
             if (cursor.zone == CGP_AREA_ENEMY_BATTLE) {
-                slots = (CGPStackSlot *) &work->enemy.battle[0].battle;
+                slots = (CGPStackSlot *)&work->enemy.battle[0].battle;
                 targetSide = 1;
             } else if (cursor.zone == CGP_AREA_PLAYER_BATTLE) {
-                slots = (CGPStackSlot *) &work->player.battle[0].battle;
+                slots = (CGPStackSlot *)&work->player.battle[0].battle;
                 targetSide = 0;
             } else {
-                slots = (CGPStackSlot *) &work->enemy.battle[0].battle;
+                slots = (CGPStackSlot *)&work->enemy.battle[0].battle;
                 targetSide = 1;
             }
             slots[cursor.index].stack.layers[0].life -= CGP_TARGET_LIFE_LOSS;
             if (slots[cursor.index].stack.layers[0].life < 0) {
                 slots[cursor.index].stack.layers[0].life = 0;
             }
-            CardSetEffect(targetSide, work, CGP_EFFECT_BURST,0, CGP_SE_COMMAND_EFFECT,
-                          slots[cursor.index].stack.position,
-                          &slots[cursor.index].stack);
-            CardSetEffect(targetSide, work, CGP_EFFECT_NUMBER_TOP, 3, 0,
-                          slots[cursor.index].stack.position,
+            CardSetEffect(targetSide, work, CGP_EFFECT_BURST, 0, CGP_SE_COMMAND_EFFECT,
+                          slots[cursor.index].stack.position, &slots[cursor.index].stack);
+            CardSetEffect(targetSide, work, CGP_EFFECT_NUMBER_TOP, 3, 0, slots[cursor.index].stack.position,
                           &slots[cursor.index].stack);
             result = -1;
             break;
         }
         }
         break;
-    case CARD_ID_PHENOMENON_CHANGE:
-    {
+    case CARD_ID_PHENOMENON_CHANGE: {
         s32 opeZone = CGP_AREA_ENEMY_OPERATION;
 
         if (side != 0) {
@@ -6906,8 +6664,7 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
         }
 
         switch (work->command.step) {
-        case 0:
-        {
+        case 0: {
             s32 i;
 
             CardCursorPassive(&work->cursor);
@@ -6955,7 +6712,7 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
         case 0:
             work->command.step++;
             lp = CGP_COST_REPEAT;
-            CardSetEffect(side, work, CGP_EFFECT_BURST,0, CGP_SE_COMMAND_EFFECT, 0, 0);
+            CardSetEffect(side, work, CGP_EFFECT_BURST, 0, CGP_SE_COMMAND_EFFECT, 0, 0);
             CardSetEffect(side, work, 13, 4, 0, 0, 0);
             break;
         case 1:
@@ -6969,9 +6726,7 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
                 work->command.step++;
             }
             break;
-        case 3:
-            result = -1;
-            break;
+        case 3: result = -1; break;
         }
         break;
     /* Unknown Armament: waits CGP_EFFECT_DELAY frames before its effect. */
@@ -7003,13 +6758,6 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
     return result;
 }
 
-
-
-
-
-
-
-
 /*
  * Draws the "block" prompt for the command card cardId: the card on its backdrop,
  * the prompt text ("Block this event?" while the other side has no answer card,
@@ -7017,8 +6765,7 @@ s32 CGPCFPlayCommOperation(s16 side, CardGameWork *work, s16 command)
  * card: ... No: ...") and the answer cards of both sides in two rows. The calls
  * from CGPCommFaseSub also pass a fifth halfword (p2no_18) that is not read here.
  */
-void CGPCFSDispSub(s32 frameSide, s32 side, CardGameWork *work, s16 cardId, s16 unusedIndex)
-{
+void CGPCFSDispSub(s32 frameSide, s32 side, CardGameWork *work, s16 cardId, s16 unusedIndex) {
     float scale[4];
     float position[4];
     Matrix4 base;
@@ -7172,8 +6919,7 @@ void CGPCFSDispSub(s32 frameSide, s32 side, CardGameWork *work, s16 cardId, s16 
  * of hand->answerCards, pays its cost by calling CardPlayCostCard that many
  * times, removes it from hand->cards and tail-calls CardPlayCleanHand.
  */
-void CGPAnswerSub(CardGameWork *work, CardPlaySide *side, s32 cardIndex)
-{
+void CGPAnswerSub(CardGameWork *work, CardPlaySide *side, s32 cardIndex) {
     s32 i;
     s32 cost;
 
@@ -7197,8 +6943,7 @@ void CGPAnswerSub(CardGameWork *work, CardPlaySide *side, s32 cardIndex)
  * card ends the phase with: Bunnie, Testament, Allen, Tony, Gaignun and Margulis
  * each play their own trigger command.
  */
-void CGPCommFaseEndSub(s32 side, CardPlaySide *ownSide, CardGameWork *work)
-{
+void CGPCommFaseEndSub(s32 side, CardPlaySide *ownSide, CardGameWork *work) {
     s32 i;
 
     if (CardPlayCntDsp(ownSide, CARD_ID_BUNNIE) != 0) {
@@ -7257,11 +7002,6 @@ void CGPCommFaseEndSub(s32 side, CardPlaySide *ownSide, CardGameWork *work)
     }
 }
 
-
-
-
-
-
 static CardCursorPosition mas_15;
 static s16 no_16;
 static s16 p1no_17;
@@ -7272,8 +7012,7 @@ static s16 p2no_18;
  * Flag Reset, sorts and picks a card from the hand, plays it and runs the answer steps of both
  * sides. cpuTurn is set when the computer plays this side.
  */
-void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
-{
+void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe) {
     u8 order[3];
     Matrix4 matrix;
     float scale[4];
@@ -7309,9 +7048,8 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         battleArea = CGP_AREA_ENEMY_BATTLE;
         handArea = CGP_AREA_ENEMY_HAND;
     }
-    switch ((s16) work->command.phaseTimer) {
-    case CGP_COMM_STEP_JUNK_CHECK:
-    {
+    switch ((s16)work->command.phaseTimer) {
+    case CGP_COMM_STEP_JUNK_CHECK: {
         s32 i;
 
         if (work->command.phase == CARD_PHASE_EVENT || work->command.phase == CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE) {
@@ -7339,8 +7077,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         }
         break;
     }
-    case CGP_COMM_STEP_SORT_HAND:
-    {
+    case CGP_COMM_STEP_SORT_HAND: {
         s32 playable;
         s32 value;
         s32 i;
@@ -7404,10 +7141,12 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         }
         if (playable == 0) {
             work->command.phaseTimer = CGP_COMM_STEP_END_PHASE;
-            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) || (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
+            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) ||
+                (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
                 return;
             }
-            if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) || (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
+            if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) ||
+                (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
                 return;
             }
             CGPSetErrorMess(side, work, CGP_ERR_NO_PLAYABLE_CARD);
@@ -7418,8 +7157,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         work->cursor.selectionMode = 1;
         break;
     }
-    case CGP_COMM_STEP_PICK:
-    {
+    case CGP_COMM_STEP_PICK: {
         u8 acted;
 
         CGPMoveSub(side, ownSide, work);
@@ -7472,7 +7210,8 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
                         xglSoundEffectNormalID(SE_BUZZER, 0);
                     }
                 } else {
-                    if (battleArea == mas_15.zone && (ownSide->battle[mas_15.index].battle.flags & CARD_STACK_FLAG_FROZEN)) {
+                    if (battleArea == mas_15.zone &&
+                        (ownSide->battle[mas_15.index].battle.flags & CARD_STACK_FLAG_FROZEN)) {
                         CGPSetErrorMess(side, work, CGP_ERR_SLOT_LOCKED);
                     } else {
                         CGPSetErrorMess(side, work, CGP_ERR_WRONG_AREA);
@@ -7496,13 +7235,12 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
             return;
         }
         if (pressed & PAD_CROSS) {
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
             CardCursorPassive(&work->cursor);
             xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         break;
-    case CGP_COMM_STEP_OPERATION:
-    {
+    case CGP_COMM_STEP_OPERATION: {
         s32 result = CGPCFPlayCommOperation(side, work, no_16);
 
         if (result == 0) {
@@ -7522,8 +7260,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         CardCursorPassive(&work->cursor);
         work->command.phaseTimer = CGP_COMM_STEP_SORT_HAND;
         break;
-    case CGP_COMM_STEP_ENEMY_REQUEST:
-    {
+    case CGP_COMM_STEP_ENEMY_REQUEST: {
         s32 index = CardEnemyCommandRequest(side, work);
 
         if (index < 0) {
@@ -7542,8 +7279,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
             work->command.phaseTimer = CGP_COMM_STEP_END_PHASE;
         }
         break;
-    case CGP_COMM_STEP_CONDITION:
-    {
+    case CGP_COMM_STEP_CONDITION: {
         s32 error = CardPlayChkCondition(work->definitions, ownSide, mas_15.cardId, work);
 
         if (error == 0) {
@@ -7598,28 +7334,42 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         break;
     case CGP_COMM_STEP_SHOW:
         switch (ownSide->battle[0].cmdView.playedCard) {
-        case CARD_ID_CURE_ALL: case CARD_ID_CURRY: case CARD_ID_BIO_SPHERE:
-        case CARD_ID_SUPPLY_SHIP: case CARD_ID_SUPPLY_FLEET: case CARD_ID_RETREAT:
-        case CARD_ID_INVITATION: case CARD_ID_STIM_DX: case CARD_ID_WAR_CASUALTY:
-        case CARD_ID_START_UP: case CARD_ID_DESTINY:
+        case CARD_ID_CURE_ALL:
+        case CARD_ID_CURRY:
+        case CARD_ID_BIO_SPHERE:
+        case CARD_ID_SUPPLY_SHIP:
+        case CARD_ID_SUPPLY_FLEET:
+        case CARD_ID_RETREAT:
+        case CARD_ID_INVITATION:
+        case CARD_ID_STIM_DX:
+        case CARD_ID_WAR_CASUALTY:
+        case CARD_ID_START_UP:
+        case CARD_ID_DESTINY:
             if (side == 0) {
                 CGPSetCursor(work, CGP_AREA_PLAYER_BATTLE, 0);
             } else {
                 CGPSetCursor(work, CGP_AREA_ENEMY_BATTLE, 0);
             }
             break;
-        case CARD_ID_WOGLINDE: case CARD_ID_SURPRISE_ATTACK: case CARD_ID_FEDERATION_CRUISER:
-        case CARD_ID_LANDING_OPERATIONS: case CARD_ID_PREMONITION: case CARD_ID_DRAGON_SKULL:
-        case CARD_ID_EXPULSION_ORDER: case CARD_ID_NOTICE: case CARD_ID_CHARGE:
-        case CARD_ID_PRECISE_SHOOTING: case CARD_ID_CONFUSION: case CARD_ID_BREAK_THROUGH:
+        case CARD_ID_WOGLINDE:
+        case CARD_ID_SURPRISE_ATTACK:
+        case CARD_ID_FEDERATION_CRUISER:
+        case CARD_ID_LANDING_OPERATIONS:
+        case CARD_ID_PREMONITION:
+        case CARD_ID_DRAGON_SKULL:
+        case CARD_ID_EXPULSION_ORDER:
+        case CARD_ID_NOTICE:
+        case CARD_ID_CHARGE:
+        case CARD_ID_PRECISE_SHOOTING:
+        case CARD_ID_CONFUSION:
+        case CARD_ID_BREAK_THROUGH:
             if (side == 0) {
                 CGPSetCursor(work, CGP_AREA_ENEMY_BATTLE, 0);
             } else {
                 CGPSetCursor(work, CGP_AREA_PLAYER_BATTLE, 0);
             }
             break;
-        default:
-            break;
+        default: break;
         }
         work->command.phaseTimer++;
         work->cursor.selectionMode = 1;
@@ -7637,8 +7387,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         xglMatrixScale(matrix, matrix, scale);
         CardDispCard(&matrix, ownSide->battle[0].cmdView.playedCard, 1);
         break;
-    case CGP_COMM_STEP_PLAY:
-    {
+    case CGP_COMM_STEP_PLAY: {
         s32 played;
         s32 i;
 
@@ -7691,11 +7440,8 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
             work->command.phaseTimer = CGP_COMM_STEP_ENEMY_REQUEST;
         }
         break;
-    case CGP_COMM_STEP_ADVANCE:
-        work->command.phaseTimer++;
-        break;
-    case CGP_COMM_STEP_FOE_ANSWER:
-    {
+    case CGP_COMM_STEP_ADVANCE: work->command.phaseTimer++; break;
+    case CGP_COMM_STEP_FOE_ANSWER: {
         s32 value;
         s32 i;
 
@@ -7774,14 +7520,13 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         }
         break;
     }
-    case CGP_COMM_STEP_OWN_ANSWER:
-    {
+    case CGP_COMM_STEP_OWN_ANSWER: {
         s32 value;
         s32 i;
 
         if (cpuTurn != 0) {
             if (CardEnemyAnswer(side, work) != 0) {
-                work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+                work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
             } else {
                 work->command.phaseTimer = CGP_COMM_STEP_FINISH;
             }
@@ -7845,7 +7590,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
             ownSide->hand.cards[p1no_17] = -1;
             CardPlayCleanHand(&ownSide->hand);
             xglSoundEffectNormalID(SE_DECIDE, 0);
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
             break;
         }
         if (pressed & PAD_CROSS) {
@@ -7854,8 +7599,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
         }
         break;
     }
-    case CGP_COMM_STEP_JUNK_ANSWERS:
-    {
+    case CGP_COMM_STEP_JUNK_ANSWERS: {
         s32 i;
         s32 junk = CardPlayJunkCnt(ownSide);
 
@@ -7887,8 +7631,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
             work->command.phaseTimer = CGP_COMM_STEP_SHOW;
         }
         break;
-    case CGP_COMM_STEP_FINISH:
-    {
+    case CGP_COMM_STEP_FINISH: {
         s32 i;
         s32 junk = CardPlayJunkCnt(ownSide);
 
@@ -7924,26 +7667,14 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
     }
     case CGP_COMM_STEP_END_PHASE:
         switch (work->command.phase) {
-        case CARD_PHASE_BLOCK:
-            CGPCommFaseEndSub(0, &work->player, work);
-            break;
-        case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE:
-            CGPCommFaseEndSub(1, &work->enemy, work);
-            break;
+        case CARD_PHASE_BLOCK: CGPCommFaseEndSub(0, &work->player, work); break;
+        case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE: CGPCommFaseEndSub(1, &work->enemy, work); break;
         }
         work->command.phaseTimer++;
         break;
-    case CGP_COMM_STEP_NEXT_TURN:
-        CGPNextTurnSub(work);
-        break;
+    case CGP_COMM_STEP_NEXT_TURN: CGPNextTurnSub(work); break;
     }
 }
-
-
-
-
-
-
 
 /*
  * End of a side's turn: clears the per-turn marks of the own battle and disposal
@@ -7952,9 +7683,7 @@ void CGPCommFaseSub(s32 side, CardGameWork *work, u16 cpuTurn, u16 cpuFoe)
  * recovery and regeneration operation cards and the regenerating cards on the
  * own slots, and answers a foe Virgil on the battle row with its trigger command.
  */
-void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
-                   CardGameWork *work)
-{
+void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide, CardGameWork *work) {
     s32 otherSide;
     s32 found;
     s32 count;
@@ -7998,8 +7727,7 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
                     }
                     for (j = 0; j < CARD_BOARD_SLOTS; j++) {
                         if (ownSide->battle[j].battle.layers[0].cardId >= 0 &&
-                            (work->definitions[ownSide->battle[j].battle.layers[0].cardId].flags &
-                             CARD_ATTR_GNOSIS)) {
+                            (work->definitions[ownSide->battle[j].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
                             found = 1;
                             break;
                         }
@@ -8033,8 +7761,7 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
                     }
                     for (j = 0; j < CARD_BOARD_SLOTS; j++) {
                         if (foeSide->battle[j].battle.layers[0].cardId >= 0 &&
-                            (work->definitions[foeSide->battle[j].battle.layers[0].cardId].flags &
-                             CARD_ATTR_GNOSIS)) {
+                            (work->definitions[foeSide->battle[j].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
                             found = 1;
                             break;
                         }
@@ -8061,13 +7788,11 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
             i--;
         }
     }
-    count = CardPlayCntOpe(ownSide, CARD_ID_PILGRIMAGE_FLEET) +
-            CardPlayCntOpe(foeSide, CARD_ID_PILGRIMAGE_FLEET);
+    count = CardPlayCntOpe(ownSide, CARD_ID_PILGRIMAGE_FLEET) + CardPlayCntOpe(foeSide, CARD_ID_PILGRIMAGE_FLEET);
     if (count != 0) {
         for (i = 0; i < CARD_BOARD_SLOTS; i++) {
             if (ownSide->disposal[i].battle.layers[0].cardId >= 0 &&
-                (work->definitions[ownSide->disposal[i].battle.layers[0].cardId].flags &
-                 CARD_ATTR_GNOSIS)) {
+                (work->definitions[ownSide->disposal[i].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
                 ownSide->disposal[i].battle.layers[0].life++;
                 if (work->definitions[ownSide->disposal[i].battle.layers[0].cardId].operationDuration <
                     ownSide->disposal[i].battle.layers[0].life) {
@@ -8083,11 +7808,13 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
         disposalCard = ownSide->disposal[i].battle.layers[0].cardId;
         if (disposalCard >= 0) {
-            switch ((s16) disposalCard) {
+            switch ((s16)disposalCard) {
             case CARD_ID_LV_1_CHAOS:
                 ownSide->disposal[i].battle.layers[0].life += 2;
-                if (work->definitions[CARD_ID_LV_1_CHAOS].operationDuration < ownSide->disposal[i].battle.layers[0].life) {
-                    ownSide->disposal[i].battle.layers[0].life = work->definitions[CARD_ID_LV_1_CHAOS].operationDuration;
+                if (work->definitions[CARD_ID_LV_1_CHAOS].operationDuration <
+                    ownSide->disposal[i].battle.layers[0].life) {
+                    ownSide->disposal[i].battle.layers[0].life =
+                        work->definitions[CARD_ID_LV_1_CHAOS].operationDuration;
                 }
                 CardSetEffect(side, work, CGP_EFFECT_SWIRL, 0, 0, ownSide->disposal[i].battle.position, 0);
                 CardSetEffect(side, work, CGP_EFFECT_NUMBER, 2, CGP_SE_REGEN, ownSide->disposal[i].battle.position,
@@ -8095,8 +7822,10 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
                 break;
             case CARD_ID_LV_10_CHAOS:
                 ownSide->disposal[i].battle.layers[0].life += 3;
-                if (work->definitions[CARD_ID_LV_10_CHAOS].operationDuration < ownSide->disposal[i].battle.layers[0].life) {
-                    ownSide->disposal[i].battle.layers[0].life = work->definitions[CARD_ID_LV_10_CHAOS].operationDuration;
+                if (work->definitions[CARD_ID_LV_10_CHAOS].operationDuration <
+                    ownSide->disposal[i].battle.layers[0].life) {
+                    ownSide->disposal[i].battle.layers[0].life =
+                        work->definitions[CARD_ID_LV_10_CHAOS].operationDuration;
                 }
                 CardSetEffect(side, work, CGP_EFFECT_SWIRL, 0, 0, ownSide->disposal[i].battle.position, 0);
                 CardSetEffect(side, work, CGP_EFFECT_NUMBER, 3, CGP_SE_REGEN, ownSide->disposal[i].battle.position,
@@ -8106,10 +7835,8 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
             if (CardPlayCntOpe(ownSide, CARD_ID_KUKAI_FOUNDATION) &&
                 !(work->definitions[disposalCard].flags & CARD_ATTR_GNOSIS)) {
                 ownSide->disposal[i].battle.layers[0].life++;
-                if (work->definitions[disposalCard].operationDuration <
-                    ownSide->disposal[i].battle.layers[0].life) {
-                    ownSide->disposal[i].battle.layers[0].life =
-                        work->definitions[disposalCard].operationDuration;
+                if (work->definitions[disposalCard].operationDuration < ownSide->disposal[i].battle.layers[0].life) {
+                    ownSide->disposal[i].battle.layers[0].life = work->definitions[disposalCard].operationDuration;
                 }
                 CardSetEffect(side, work, CGP_EFFECT_SWIRL, 0, 0, ownSide->disposal[i].battle.position, 0);
                 CardSetEffect(side, work, CGP_EFFECT_NUMBER, 1, CGP_SE_REGEN, ownSide->disposal[i].battle.position,
@@ -8120,10 +7847,11 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
     for (i = 0; i < CARD_BOARD_SLOTS; i++) {
         battleCard = ownSide->battle[i].battle.layers[0].cardId;
         if (battleCard >= 0) {
-            switch ((s16) battleCard) {
+            switch ((s16)battleCard) {
             case CARD_ID_LV_1_CHAOS:
                 ownSide->battle[i].battle.layers[0].life += 2;
-                if (work->definitions[CARD_ID_LV_1_CHAOS].operationDuration < ownSide->battle[i].battle.layers[0].life) {
+                if (work->definitions[CARD_ID_LV_1_CHAOS].operationDuration <
+                    ownSide->battle[i].battle.layers[0].life) {
                     ownSide->battle[i].battle.layers[0].life = work->definitions[CARD_ID_LV_1_CHAOS].operationDuration;
                 }
                 CardSetEffect(side, work, CGP_EFFECT_SWIRL, 0, 0, ownSide->battle[i].battle.position, 0);
@@ -8133,10 +7861,8 @@ void CGPEndFaseSub(s32 side, CardPlaySide *ownSide, CardPlaySide *foeSide,
             case CARD_ID_LV_10_CHAOS:
             case CARD_ID_UNICORN:
                 ownSide->battle[i].battle.layers[0].life += 3;
-                if (work->definitions[battleCard].operationDuration <
-                    ownSide->battle[i].battle.layers[0].life) {
-                    ownSide->battle[i].battle.layers[0].life =
-                        work->definitions[battleCard].operationDuration;
+                if (work->definitions[battleCard].operationDuration < ownSide->battle[i].battle.layers[0].life) {
+                    ownSide->battle[i].battle.layers[0].life = work->definitions[battleCard].operationDuration;
                 }
                 CardSetEffect(side, work, CGP_EFFECT_SWIRL, 0, 0, ownSide->battle[i].battle.position, 0);
                 CardSetEffect(side, work, CGP_EFFECT_NUMBER, 3, CGP_SE_REGEN, ownSide->battle[i].battle.position,
@@ -8162,11 +7888,6 @@ static u8 timer_21;
 /* Cleared when the support step starts. */
 static u8 firstattack_22;
 
-
-
-
-
-
 /*
  * Battle phase of one side, one step per call (command.phaseTimer). After a
  * queued battle command the side's battle slots attack in the order of their
@@ -8175,8 +7896,7 @@ static u8 firstattack_22;
  * once it reaches zero) and the direct attacks. Each attack waits
  * timer_21 frames before the next one.
  */
-void CGPBattleFaseProc(s32 side, CardGameWork *work)
-{
+void CGPBattleFaseProc(s32 side, CardGameWork *work) {
     CardPlaySide *ownSide;
     CardPlaySide *foeSide;
     s32 attackType;
@@ -8189,9 +7909,8 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
         foeSide = &work->player;
     }
     phase = work->command.phaseTimer;
-    switch ((s16) phase) {
-    case CGP_BATTLE_STEP_BEGIN:
-    {
+    switch ((s16)phase) {
+    case CGP_BATTLE_STEP_BEGIN: {
         s32 ownCount;
         s32 foeCount;
 
@@ -8201,10 +7920,12 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
         foeCount += CardPlayCntBtl(foeSide, CARD_ID_LV_10_JR);
         if (ownCount == 0 && foeCount == 0) {
             work->command.phaseTimer = CGP_BATTLE_STEP_END;
-            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) || (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
+            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) ||
+                (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
                 return;
             }
-            if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) || (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
+            if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) ||
+                (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
                 return;
             }
             CGPSetErrorMess(side, work, CGP_ERR_NO_BATTLE);
@@ -8212,7 +7933,8 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
         }
         if (work->command.recoveryApplied != 0) {
             work->command.phaseTimer = CGP_BATTLE_STEP_END;
-            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) || (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
+            if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) ||
+                (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
                 return;
             }
             CGPSetErrorMessPlus(side, work, CGP_ERR_BATTLE_BLOCKED, CARD_ID_INVITATION);
@@ -8278,7 +8000,7 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
             work->command.phaseTimer = CGP_BATTLE_STEP_PIERCE;
             i_19 = 0;
         } else {
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
         }
         break;
     case CGP_BATTLE_STEP_PIERCE:
@@ -8314,7 +8036,7 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
                 work->command.phaseTimer = CGP_BATTLE_STEP_COUNTER;
                 i_19 = 0;
             } else {
-                work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+                work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
             }
         }
         break;
@@ -8334,14 +8056,12 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
         CGPRefreshFieldHP(work);
         return;
     /* The foe's counter cards strike back at this side's slot. */
-    case CGP_BATTLE_STEP_COUNTER:
-    {
+    case CGP_BATTLE_STEP_COUNTER: {
         s32 found;
         s32 i;
 
         found = 0;
-        if (CardPlayCntBtl(foeSide, CARD_ID_LV_1_JR) != 0 ||
-            CardPlayCntBtl(foeSide, CARD_ID_LV_10_JR) != 0) {
+        if (CardPlayCntBtl(foeSide, CARD_ID_LV_1_JR) != 0 || CardPlayCntBtl(foeSide, CARD_ID_LV_10_JR) != 0) {
             for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                 if (foeSide->battle[i].battle.layers[0].cardId == CARD_ID_LV_1_JR ||
                     foeSide->battle[i].battle.layers[0].cardId == CARD_ID_LV_10_JR) {
@@ -8411,15 +8131,13 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
             timer_21--;
             break;
         }
-        if (CGPBattleSub(side, CGP_ATTACK_SUPPORT, i_19, work, ownSide, foeSide,
-                         &foeSide->battle[j_20].battle)) {
+        if (CGPBattleSub(side, CGP_ATTACK_SUPPORT, i_19, work, ownSide, foeSide, &foeSide->battle[j_20].battle)) {
             return;
         }
         attackType = CardChkAttackType(work->definitions, &ownSide->battle[i_19].battle);
         timer_21 = 0;
         if (attackType == CGP_ATTACK_SUPPORT) {
-            if (foeSide->battle[j_20].battle.layers[0].cardId >= 0 &&
-                ownSide->battle[i_19].battle.power == 0) {
+            if (foeSide->battle[j_20].battle.layers[0].cardId >= 0 && ownSide->battle[i_19].battle.power == 0) {
                 timer_21 = CGP_BATTLE_WAIT_FRAMES;
             }
         }
@@ -8511,7 +8229,7 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
             i_19 = 0;
             work->command.phaseTimer++;
         } else {
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
         }
         CGPRefreshFieldHP(work);
         return;
@@ -8522,7 +8240,8 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
         if ((side == 0 && (work->flags & CGP_FLAG_SIDE0_AUTO)) || (side != 0 && (work->flags & CGP_FLAG_SIDE1_AUTO))) {
             return;
         }
-        if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) || (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
+        if ((side == 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE0_AUTO)) ||
+            (side != 0 && (work->save->flags & CGP_SAVE_FLAG_SIDE1_AUTO))) {
             return;
         }
         CGPSetErrorMess(side, work, CGP_ERR_BATTLE_DONE);
@@ -8543,10 +8262,6 @@ void CGPBattleFaseProc(s32 side, CardGameWork *work)
     }
 }
 
-
-
-
-
 /* Hand index the discard selection stands on. */
 static s32 Now_23;
 /* Frames left before the discard selection reacts. */
@@ -8561,8 +8276,7 @@ static s32 Timer_24;
  * to the selection. A hand within the limit ends the phase at once. The computer
  * player ends the phase itself (CardEnemyEnd).
  */
-void CGPEndFaseProc(s32 side, CardGameWork *work, CardListWindow *window)
-{
+void CGPEndFaseProc(s32 side, CardGameWork *work, CardListWindow *window) {
     CardPlaySide *ownSide;
     CardPlaySide *foeSide;
     u16 held;
@@ -8582,11 +8296,12 @@ void CGPEndFaseProc(s32 side, CardGameWork *work, CardListWindow *window)
         repeat = work->command.input[1].repeat;
     }
     if (CardPlayCommandCheck(work->command.phase, work->commandQueue[0][0]) +
-        CardPlayCommandCheck(work->command.phase, work->commandQueue[1][0]) != 0) {
+            CardPlayCommandCheck(work->command.phase, work->commandQueue[1][0]) !=
+        0) {
         CardPlayCommandExecute(work->command.phase, work);
         return;
     }
-    switch ((s16) work->command.phaseTimer) {
+    switch ((s16)work->command.phaseTimer) {
     case CGP_END_STEP_BEGIN:
         work->cursor.selectionMode = 0;
         work->command.phaseTimer++;
@@ -8647,8 +8362,7 @@ void CGPEndFaseProc(s32 side, CardGameWork *work, CardListWindow *window)
             work->command.phaseTimer++;
         }
         break;
-    case CGP_END_STEP_CONFIRM:
-    {
+    case CGP_END_STEP_CONFIRM: {
         s32 flipped = side == 0 ? work->rotStageId != 0 : work->rotStageId == 0;
 
         CGPDispErrorMess2(side, CGP_ERR_DISCARD_CONFIRM);
@@ -8658,18 +8372,14 @@ void CGPEndFaseProc(s32 side, CardGameWork *work, CardListWindow *window)
             CardPlayDesertCard(ownSide, Now_23);
             xglSoundEffectNormalID(SE_DECIDE, 0);
         } else if (repeat & PAD_CROSS) {
-            work->command.phaseTimer = (s16) work->command.phaseTimer - 1;
+            work->command.phaseTimer = (s16)work->command.phaseTimer - 1;
             xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         break;
     }
-    case CGP_END_STEP_NEXT_TURN:
-        CGPNextTurnSub(work);
-        break;
+    case CGP_END_STEP_NEXT_TURN: CGPNextTurnSub(work); break;
     }
 }
-
-
 
 /*
  * Matrix copies: each is one __asm__ statement of constrained lq/sq pairs through $2 (the same shape
@@ -8685,14 +8395,11 @@ void CGPEndFaseProc(s32 side, CardGameWork *work, CardListWindow *window)
  * offset register is lost.
  */
 
-
-
 /*
  * Per-frame driver of the card game for the current command phase. Mode 0 draws the message
  * panel; the boards are drawn in the other mode. Returns the result of the phase handler.
  */
-s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round)
-{
+s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round) {
     CardEffectMatrix matrix;
     float offset[4];
     float vec[4];
@@ -8727,7 +8434,7 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
     /* On a rotated stage the d-pad bits of both players' input words are flipped. */
     if (work->rotStageId != 0) {
         s32 mask = CARD_PAD_UP_PAIR;
-        u16 *playerWords = (u16 *) work;
+        u16 *playerWords = (u16 *)work;
         u16 *enemyWords = playerWords + CARD_CMD_INPUT_WORDS;
         u16 turned;
         s32 k;
@@ -8785,7 +8492,8 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                 work->interruptMess = 0;
             }
         } else {
-            if ((u16) (work->command.flowRequest - CARD_FLOW_ENEMY_DECK_OUT) > CARD_FLOW_FINAL_ROUND - CARD_FLOW_ENEMY_DECK_OUT) {
+            if ((u16)(work->command.flowRequest - CARD_FLOW_ENEMY_DECK_OUT) >
+                CARD_FLOW_FINAL_ROUND - CARD_FLOW_ENEMY_DECK_OUT) {
                 if (CardPlayYamaCnt(&work->enemy) == 0) {
                     work->command.step = 0;
                     work->command.flowRequest = CARD_FLOW_ENEMY_DECK_OUT;
@@ -8794,7 +8502,8 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                     work->command.flowRequest = CARD_FLOW_PLAYER_DECK_OUT;
                 }
             }
-            if (work->command.phase != CARD_PHASE_BATTLE && work->command.phase != CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE) {
+            if (work->command.phase != CARD_PHASE_BATTLE &&
+                work->command.phase != CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE) {
                 place.area = CGP_AREA_PLAYER_BATTLE;
                 for (i = 0; i < CARD_BOARD_SLOTS; i++) {
                     place.slot = i;
@@ -8832,19 +8541,24 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                             /* fall through */
                         case CARD_PHASE_MOVE:
                             blocked = 0;
-                            if (CardPlayCntOpe(&work->player, CARD_ID_COMPULSORY_SORTIE) != 0 || CardPlayCntOpe(&work->enemy, CARD_ID_COMPULSORY_SORTIE) != 0) {
-                                if (CardPlayBattleCnt(turnSide) < CARD_BOARD_SLOTS && CardPlayDisposeCnt(turnSide) > 0) {
+                            if (CardPlayCntOpe(&work->player, CARD_ID_COMPULSORY_SORTIE) != 0 ||
+                                CardPlayCntOpe(&work->enemy, CARD_ID_COMPULSORY_SORTIE) != 0) {
+                                if (CardPlayBattleCnt(turnSide) < CARD_BOARD_SLOTS &&
+                                    CardPlayDisposeCnt(turnSide) > 0) {
                                     CGPSetErrorMessPlus(1, work, CGP_ERR_CARDS_TO_PLAY, CARD_ID_COMPULSORY_SORTIE);
                                     xglSoundEffectNormalID(SE_BUZZER, 0);
                                     blocked = 1;
                                 }
                             }
-                            if (CardPlayCntOpe(&work->player, CARD_ID_DSSS) != 0 || CardPlayCntOpe(&work->enemy, CARD_ID_DSSS) != 0) {
-                                if (CardPlayBattleCnt(turnSide) < CARD_BOARD_SLOTS && CardPlayDisposeCnt(turnSide) > 0) {
+                            if (CardPlayCntOpe(&work->player, CARD_ID_DSSS) != 0 ||
+                                CardPlayCntOpe(&work->enemy, CARD_ID_DSSS) != 0) {
+                                if (CardPlayBattleCnt(turnSide) < CARD_BOARD_SLOTS &&
+                                    CardPlayDisposeCnt(turnSide) > 0) {
                                     blocked = 0;
                                     for (slot = 0; slot < CARD_BOARD_SLOTS; slot++) {
                                         if (turnSide->disposal[slot].battle.layers[0].cardId >= 0 &&
-                                            (work->definitions[turnSide->disposal[slot].battle.layers[0].cardId].flags & CARD_ATTR_GNOSIS)) {
+                                            (work->definitions[turnSide->disposal[slot].battle.layers[0].cardId].flags &
+                                             CARD_ATTR_GNOSIS)) {
                                             CGPSetErrorMessPlus(1, work, CGP_ERR_CARDS_TO_PLAY, CARD_ID_DSSS);
                                             xglSoundEffectNormalID(SE_BUZZER, 0);
                                             blocked = 1;
@@ -8853,12 +8567,15 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                                     }
                                 }
                             }
-                            if (CardPlayCntOpe(&work->player, CARD_ID_OVERRIDE_CODE) != 0 || CardPlayCntOpe(&work->enemy, CARD_ID_OVERRIDE_CODE) != 0) {
-                                if (CardPlayBattleCnt(turnSide) < CARD_BOARD_SLOTS && CardPlayDisposeCnt(turnSide) > 0) {
+                            if (CardPlayCntOpe(&work->player, CARD_ID_OVERRIDE_CODE) != 0 ||
+                                CardPlayCntOpe(&work->enemy, CARD_ID_OVERRIDE_CODE) != 0) {
+                                if (CardPlayBattleCnt(turnSide) < CARD_BOARD_SLOTS &&
+                                    CardPlayDisposeCnt(turnSide) > 0) {
                                     blocked = 0;
                                     for (slot = 0; slot < CARD_BOARD_SLOTS; slot++) {
                                         if (turnSide->disposal[slot].battle.layers[0].cardId >= 0 &&
-                                            (work->definitions[turnSide->disposal[slot].battle.layers[0].cardId].flags & CARD_ATTR_REALIAN)) {
+                                            (work->definitions[turnSide->disposal[slot].battle.layers[0].cardId].flags &
+                                             CARD_ATTR_REALIAN)) {
                                             CGPSetErrorMessPlus(1, work, CGP_ERR_CARDS_TO_PLAY, CARD_ID_OVERRIDE_CODE);
                                             xglSoundEffectNormalID(SE_BUZZER, 0);
                                             blocked = 1;
@@ -8908,11 +8625,8 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                     }
                     result = 2;
                     break;
-                case CARD_FLOW_FINAL_ROUND:
-                    CaedGameWinMode(CARD_WIN_OUTCOME_FINAL_ROUND, work, round);
-                    break;
-                case CARD_FLOW_START_MENU:
-                {
+                case CARD_FLOW_FINAL_ROUND: CaedGameWinMode(CARD_WIN_OUTCOME_FINAL_ROUND, work, round); break;
+                case CARD_FLOW_START_MENU: {
                     s32 exitResult = NewCMPGameModeExit(work->menuPlayer, work, round);
 
                     if (exitResult < 0) {
@@ -8955,9 +8669,7 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                     CGPNextTurnSub(work);
                 } else {
                     switch (work->command.phase) {
-                    case CARD_PHASE_DRAW:
-                        CGPDrawFaseProc(0, work, &work->player, &work->enemy);
-                        break;
+                    case CARD_PHASE_DRAW: CGPDrawFaseProc(0, work, &work->player, &work->enemy); break;
                     case CARD_PHASE_MOVE:
                         if (work->flags & CGP_FLAG_SIDE0_AUTO) {
                             CardEnemyMove(0, work);
@@ -8985,12 +8697,8 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                         }
                         CGPCommFaseSub(1, work, cpuTurn, cpuFoe);
                         break;
-                    case CARD_PHASE_BATTLE:
-                        CGPBattleFaseProc(0, work);
-                        break;
-                    case CARD_PHASE_ADJUST:
-                        CGPEndFaseProc(0, work, window);
-                        break;
+                    case CARD_PHASE_BATTLE: CGPBattleFaseProc(0, work); break;
+                    case CARD_PHASE_ADJUST: CGPEndFaseProc(0, work, window); break;
                     case CARD_PHASE_DRAW + CARD_PHASES_PER_SIDE:
                         CGPDrawFaseProc(1, work, &work->enemy, &work->player);
                         break;
@@ -9035,12 +8743,8 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
                         }
                         CGPCommFaseSub(0, work, cpuTurn, cpuFoe);
                         break;
-                    case CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE:
-                        CGPBattleFaseProc(1, work);
-                        break;
-                    case CARD_PHASE_ADJUST + CARD_PHASES_PER_SIDE:
-                        CGPEndFaseProc(1, work, window);
-                        break;
+                    case CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE: CGPBattleFaseProc(1, work); break;
+                    case CARD_PHASE_ADJUST + CARD_PHASES_PER_SIDE: CGPEndFaseProc(1, work, window); break;
                     }
                 }
             }
@@ -9054,12 +8758,8 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
     case CARD_PHASE_SET:
     case CARD_PHASE_BATTLE:
     case CARD_PHASE_ADJUST:
-    case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE:
-        cursorPressed = work->command.input[0].pressed;
-        break;
-    default:
-        cursorPressed = work->command.input[1].pressed;
-        break;
+    case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE: cursorPressed = work->command.input[0].pressed; break;
+    default: cursorPressed = work->command.input[1].pressed; break;
     }
     if (work->rotStageFlag != 0) {
         float dy = -2.0f;
@@ -9075,7 +8775,8 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
     }
     if (work->rotStageCooldown == 0) {
         if (cursorPressed & CGP_PAD_ROTATE_STAGE) {
-            if (work->command.phase == CARD_PHASE_BATTLE || work->command.phase == CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE) {
+            if (work->command.phase == CARD_PHASE_BATTLE ||
+                work->command.phase == CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE) {
                 xglSoundEffectNormalID(SE_BUZZER, 0);
             } else {
                 work->rotStageCooldown = CGP_ROT_STAGE_COOLDOWN;
@@ -9096,43 +8797,40 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
     xglMatrixTrans(matrix.m, matrix.m, vec);
     xglMatrixRotX(matrix.m, matrix.m, work->rotStageVector[1] / 180.0f * PI_F);
     xglMatrixRotZ(matrix.m, matrix.m, work->rotStageVector[2] / 180.0f * PI_F);
-    __asm__ __volatile__(
-        "lq $2, 0(%1)\n"
-        "sq $2, 0(%0)\n"
-        "lq $2, 16(%1)\n"
-        "sq $2, 16(%0)\n"
-        "lq $2, 32(%1)\n"
-        "sq $2, 32(%0)\n"
-        "lq $2, 48(%1)\n"
-        "sq $2, 48(%0)\n"
-        :
-        : "r" ((CardEffectMatrix *) work->models[4].matrix), "r" (&matrix)
-        : "$2", "memory");
-    __asm__ __volatile__(
-        "lq $2, 0(%1)\n"
-        "sq $2, 0(%0)\n"
-        "lq $2, 16(%1)\n"
-        "sq $2, 16(%0)\n"
-        "lq $2, 32(%1)\n"
-        "sq $2, 32(%0)\n"
-        "lq $2, 48(%1)\n"
-        "sq $2, 48(%0)\n"
-        :
-        : "r" ((CardEffectMatrix *) work->models[5].matrix), "r" (&matrix)
-        : "$2", "memory");
+    __asm__ __volatile__("lq $2, 0(%1)\n"
+                         "sq $2, 0(%0)\n"
+                         "lq $2, 16(%1)\n"
+                         "sq $2, 16(%0)\n"
+                         "lq $2, 32(%1)\n"
+                         "sq $2, 32(%0)\n"
+                         "lq $2, 48(%1)\n"
+                         "sq $2, 48(%0)\n"
+                         :
+                         : "r"((CardEffectMatrix *)work->models[4].matrix), "r"(&matrix)
+                         : "$2", "memory");
+    __asm__ __volatile__("lq $2, 0(%1)\n"
+                         "sq $2, 0(%0)\n"
+                         "lq $2, 16(%1)\n"
+                         "sq $2, 16(%0)\n"
+                         "lq $2, 32(%1)\n"
+                         "sq $2, 32(%0)\n"
+                         "lq $2, 48(%1)\n"
+                         "sq $2, 48(%0)\n"
+                         :
+                         : "r"((CardEffectMatrix *)work->models[5].matrix), "r"(&matrix)
+                         : "$2", "memory");
     xglMatrixRotZ(work->models[15].matrix, matrix.m, -work->rotStageVector[2] / 180.0f * PI_F);
-    __asm__ __volatile__(
-        "lq $2, 0(%1)\n"
-        "sq $2, 0(%0)\n"
-        "lq $2, 16(%1)\n"
-        "sq $2, 16(%0)\n"
-        "lq $2, 32(%1)\n"
-        "sq $2, 32(%0)\n"
-        "lq $2, 48(%1)\n"
-        "sq $2, 48(%0)\n"
-        :
-        : "r" (&cursorMatrix), "r" (&matrix)
-        : "$2", "memory");
+    __asm__ __volatile__("lq $2, 0(%1)\n"
+                         "sq $2, 0(%0)\n"
+                         "lq $2, 16(%1)\n"
+                         "sq $2, 16(%0)\n"
+                         "lq $2, 32(%1)\n"
+                         "sq $2, 32(%0)\n"
+                         "lq $2, 48(%1)\n"
+                         "sq $2, 48(%0)\n"
+                         :
+                         : "r"(&cursorMatrix), "r"(&matrix)
+                         : "$2", "memory");
     faceUp = 0;
     if (!(work->flags & CGP_FLAG_HIDE_HANDS)) {
         if (work->flags & CGP_FLAG_SIDE0_AUTO) {
@@ -9145,12 +8843,10 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
             case CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE:
             case CARD_PHASE_SET + CARD_PHASES_PER_SIDE:
             case CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE:
-            case CARD_PHASE_ADJUST + CARD_PHASES_PER_SIDE:
-                faceUp = 1;
-                break;
+            case CARD_PHASE_ADJUST + CARD_PHASES_PER_SIDE: faceUp = 1; break;
             case CARD_PHASE_EVENT:
             case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE:
-                if ((s16) work->command.phaseTimer >= 10) {
+                if ((s16)work->command.phaseTimer >= 10) {
                     faceUp = 1;
                 }
                 break;
@@ -9169,30 +8865,28 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
     CardPlayDispJunk(0, &work->player, matrix.m);
     CardDispEffect(0, work, &matrix);
     xglMatrixRotZ(matrix.m, matrix.m, PI_F);
-    __asm__ __volatile__(
-        "lq $2, 0(%1)\n"
-        "sq $2, 0(%0)\n"
-        "lq $2, 16(%1)\n"
-        "sq $2, 16(%0)\n"
-        "lq $2, 32(%1)\n"
-        "sq $2, 32(%0)\n"
-        "lq $2, 48(%1)\n"
-        "sq $2, 48(%0)\n"
-        :
-        : "r" ((CardEffectMatrix *) work->models[6].matrix), "r" (&matrix)
-        : "$2", "memory");
-    __asm__ __volatile__(
-        "lq $2, 0(%1)\n"
-        "sq $2, 0(%0)\n"
-        "lq $2, 16(%1)\n"
-        "sq $2, 16(%0)\n"
-        "lq $2, 32(%1)\n"
-        "sq $2, 32(%0)\n"
-        "lq $2, 48(%1)\n"
-        "sq $2, 48(%0)\n"
-        :
-        : "r" ((CardEffectMatrix *) work->models[7].matrix), "r" (&matrix)
-        : "$2", "memory");
+    __asm__ __volatile__("lq $2, 0(%1)\n"
+                         "sq $2, 0(%0)\n"
+                         "lq $2, 16(%1)\n"
+                         "sq $2, 16(%0)\n"
+                         "lq $2, 32(%1)\n"
+                         "sq $2, 32(%0)\n"
+                         "lq $2, 48(%1)\n"
+                         "sq $2, 48(%0)\n"
+                         :
+                         : "r"((CardEffectMatrix *)work->models[6].matrix), "r"(&matrix)
+                         : "$2", "memory");
+    __asm__ __volatile__("lq $2, 0(%1)\n"
+                         "sq $2, 0(%0)\n"
+                         "lq $2, 16(%1)\n"
+                         "sq $2, 16(%0)\n"
+                         "lq $2, 32(%1)\n"
+                         "sq $2, 32(%0)\n"
+                         "lq $2, 48(%1)\n"
+                         "sq $2, 48(%0)\n"
+                         :
+                         : "r"((CardEffectMatrix *)work->models[7].matrix), "r"(&matrix)
+                         : "$2", "memory");
     faceUp = 0;
     if (!(work->flags & CGP_FLAG_HIDE_HANDS)) {
         if (work->flags & CGP_FLAG_SIDE1_AUTO) {
@@ -9205,12 +8899,10 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
             case CARD_PHASE_SET:
             case CARD_PHASE_BATTLE:
             case CARD_PHASE_ADJUST:
-            case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE:
-                faceUp = 1;
-                break;
+            case CARD_PHASE_BLOCK + CARD_PHASES_PER_SIDE: faceUp = 1; break;
             case CARD_PHASE_BLOCK:
             case CARD_PHASE_EVENT + CARD_PHASES_PER_SIDE:
-                if ((s16) work->command.phaseTimer >= 10) {
+                if ((s16)work->command.phaseTimer >= 10) {
                     faceUp = 1;
                 }
                 break;
@@ -9232,8 +8924,6 @@ s32 CardGameProc(s32 mode, CardListWindow *window, CardGameWork *work, s32 round
     CardPlayDispInfo(work);
     return result;
 }
-
-
 
 char PermMess000Txt[8] = "\241\241\241\241";
 
@@ -9292,7 +8982,6 @@ static char OLMess0070Txt[56] = "\013\031\003\r\000 \243\262P can move the battl
 static char OLMess0080Txt[48] = "\013\031\003\r\000 \243\262P can use a battle or situation card.";
 
 static char OLMess0090Txt[56] = "\013\031\003\r\000 \243\262P can use an event card or the card text.";
-
 
 char EMTitle00Txt[24] = "\031\003\014\200@@Phase Error";
 
@@ -9434,11 +9123,14 @@ char EMMess111Txt[24] = "\013\031\003\r\000while it is down.";
 
 char EMMess900Txt[24] = "\013\031\003\r\000End this phase\?";
 
-char EMMess901Txt[40] = "\241\241\241\241\014\200@@\241\373 \013\031\003\r\000Yes\241\241\r\000\014@@\200\241\337 \013\031\003\r\000No";
+char EMMess901Txt[40] =
+    "\241\241\241\241\014\200@@\241\373 \013\031\003\r\000Yes\241\241\r\000\014@@\200\241\337 \013\031\003\r\000No";
 
-char EMMess902Txt[40] = "\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\014\200@@\241\373 \013\031\003\r\000Okay";
+char EMMess902Txt[40] =
+    "\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\014\200@@\241\373 \013\031\003\r\000Okay";
 
-char EMMess903Txt[48] = "\241\241\014\200@@\241\373 \013\031\003\r\000Keep\241\241\014@@\200\241\337 \013\031\003\r\000Exchange";
+char EMMess903Txt[48] =
+    "\241\241\014\200@@\241\373 \013\031\003\r\000Keep\241\241\014@@\200\241\337 \013\031\003\r\000Exchange";
 
 char EMMess910Txt[24] = "\013\031\003\r\000Ending this phase.";
 
@@ -9446,130 +9138,122 @@ char EMMess990Txt[16] = "\013\031\003\r\001P wins.";
 
 char EMMess991Txt[16] = "\013\031\003\r\002P wins.";
 
-char * ErrorMessTbl[39][5] = { { EMTitle90Txt, EMMess900Txt, 0, 0, EMMess901Txt }, { EMTitle01Txt, EMMess018Txt, EMMess019Txt, 0, EMMess902Txt }, { EMTitle04Txt, EMMess040Txt, EMMess041Txt, 0, 0 }, { EMTitle04Txt, EMMess040Txt, EMMess041Txt, 0, 0 }, { EMTitle04Txt, EMMess040Txt, EMMess041Txt, 0, 0 }, { EMTitle01Txt, EMMess060Txt, EMMess061Txt, 0, 0 }, { EMTitle90Txt, EMMess020Txt, 0, 0, EMMess902Txt }, { EMTitle01Txt, 0, 0, 0, 0 }, { EMTitle01Txt, 0, 0, 0, 0 }, { EMTitle01Txt, EMMess062Txt, EMMess063Txt, 0, EMMess902Txt }, { EMTitle01Txt, EMMess014Txt, EMMess015Txt, EMMess016Txt, EMMess017Txt }, { EMTitle00Txt, EMMess000Txt, EMMess001Txt, 0, 0 }, { EMTitle01Txt, EMMess010Txt, EMMess011Txt, EMMess012Txt, EMMess013Txt }, { EMTitle03Txt, EMMess020Txt, 0, 0, 0 }, { EMTitle02Txt, EMMess030Txt, EMMess031Txt, 0, 0 }, { EMTitle02Txt, EMMess050Txt, EMMess051Txt, 0, 0 }, { EMTitle01Txt, EMMess020Txt, 0, 0, 0 }, { EMTitle03Txt, EMMess052Txt, EMMess051Txt, 0, 0 }, { EMTitle03Txt, EMMess000Txt, EMMess001Txt, 0, 0 }, { EMTitle03Txt, EMMess053Txt, EMMess054Txt, EMMess057Txt, 0 }, { EMTitle90Txt, EMMess055Txt, EMMess056Txt, 0, 0 }, { EMTitle90Txt, EMMess910Txt, 0, 0, EMMess902Txt }, { EMTitle91Txt, EMMess070Txt, EMMess071Txt, 0, EMMess901Txt }, { EMTitle92Txt, EMMess072Txt, EMMess076Txt, 0, EMMess901Txt }, { EMTitle93Txt, EMMess073Txt, 0, 0, EMMess901Txt }, { EMTitle93Txt, EMMess074Txt, 0, 0, EMMess901Txt }, { EMTitle93Txt, EMMess075Txt, EMMess076Txt, 0, EMMess901Txt }, { EMTitle93Txt, EMMess075Txt, EMMess076Txt, 0, EMMess901Txt }, { EMTitle91Txt, EMMess080Txt, EMMess081Txt, EMMess101Txt, EMMess902Txt }, { EMTitle91Txt, EMMess082Txt, EMMess083Txt, EMMess084Txt, EMMess902Txt }, { EMTitle90Txt, EMMess077Txt, EMMess078Txt, EMMess910Txt, EMMess902Txt }, { EMTitle99Txt, EMMess990Txt, 0, 0, 0 }, { EMTitle99Txt, EMMess991Txt, 0, 0, 0 }, { EMTitle94Txt, EMMess090Txt, EMMess091Txt, EMMess094Txt, EMMess903Txt }, { EMTitle94Txt, EMMess090Txt, EMMess092Txt, EMMess094Txt, EMMess903Txt }, { EMTitle94Txt, EMMess090Txt, EMMess093Txt, EMMess094Txt, EMMess903Txt }, { EMTitle92Txt, EMMess100Txt, EMMess101Txt, 0, EMMess902Txt }, { EMTitle95Txt, EMMess102Txt, EMMess103Txt, 0, EMMess902Txt }, { EMTitle04Txt, EMMess110Txt, EMMess111Txt, 0, EMMess902Txt } };
+char *ErrorMessTbl[39][5] = {{EMTitle90Txt, EMMess900Txt, 0, 0, EMMess901Txt},
+                             {EMTitle01Txt, EMMess018Txt, EMMess019Txt, 0, EMMess902Txt},
+                             {EMTitle04Txt, EMMess040Txt, EMMess041Txt, 0, 0},
+                             {EMTitle04Txt, EMMess040Txt, EMMess041Txt, 0, 0},
+                             {EMTitle04Txt, EMMess040Txt, EMMess041Txt, 0, 0},
+                             {EMTitle01Txt, EMMess060Txt, EMMess061Txt, 0, 0},
+                             {EMTitle90Txt, EMMess020Txt, 0, 0, EMMess902Txt},
+                             {EMTitle01Txt, 0, 0, 0, 0},
+                             {EMTitle01Txt, 0, 0, 0, 0},
+                             {EMTitle01Txt, EMMess062Txt, EMMess063Txt, 0, EMMess902Txt},
+                             {EMTitle01Txt, EMMess014Txt, EMMess015Txt, EMMess016Txt, EMMess017Txt},
+                             {EMTitle00Txt, EMMess000Txt, EMMess001Txt, 0, 0},
+                             {EMTitle01Txt, EMMess010Txt, EMMess011Txt, EMMess012Txt, EMMess013Txt},
+                             {EMTitle03Txt, EMMess020Txt, 0, 0, 0},
+                             {EMTitle02Txt, EMMess030Txt, EMMess031Txt, 0, 0},
+                             {EMTitle02Txt, EMMess050Txt, EMMess051Txt, 0, 0},
+                             {EMTitle01Txt, EMMess020Txt, 0, 0, 0},
+                             {EMTitle03Txt, EMMess052Txt, EMMess051Txt, 0, 0},
+                             {EMTitle03Txt, EMMess000Txt, EMMess001Txt, 0, 0},
+                             {EMTitle03Txt, EMMess053Txt, EMMess054Txt, EMMess057Txt, 0},
+                             {EMTitle90Txt, EMMess055Txt, EMMess056Txt, 0, 0},
+                             {EMTitle90Txt, EMMess910Txt, 0, 0, EMMess902Txt},
+                             {EMTitle91Txt, EMMess070Txt, EMMess071Txt, 0, EMMess901Txt},
+                             {EMTitle92Txt, EMMess072Txt, EMMess076Txt, 0, EMMess901Txt},
+                             {EMTitle93Txt, EMMess073Txt, 0, 0, EMMess901Txt},
+                             {EMTitle93Txt, EMMess074Txt, 0, 0, EMMess901Txt},
+                             {EMTitle93Txt, EMMess075Txt, EMMess076Txt, 0, EMMess901Txt},
+                             {EMTitle93Txt, EMMess075Txt, EMMess076Txt, 0, EMMess901Txt},
+                             {EMTitle91Txt, EMMess080Txt, EMMess081Txt, EMMess101Txt, EMMess902Txt},
+                             {EMTitle91Txt, EMMess082Txt, EMMess083Txt, EMMess084Txt, EMMess902Txt},
+                             {EMTitle90Txt, EMMess077Txt, EMMess078Txt, EMMess910Txt, EMMess902Txt},
+                             {EMTitle99Txt, EMMess990Txt, 0, 0, 0},
+                             {EMTitle99Txt, EMMess991Txt, 0, 0, 0},
+                             {EMTitle94Txt, EMMess090Txt, EMMess091Txt, EMMess094Txt, EMMess903Txt},
+                             {EMTitle94Txt, EMMess090Txt, EMMess092Txt, EMMess094Txt, EMMess903Txt},
+                             {EMTitle94Txt, EMMess090Txt, EMMess093Txt, EMMess094Txt, EMMess903Txt},
+                             {EMTitle92Txt, EMMess100Txt, EMMess101Txt, 0, EMMess902Txt},
+                             {EMTitle95Txt, EMMess102Txt, EMMess103Txt, 0, EMMess902Txt},
+                             {EMTitle04Txt, EMMess110Txt, EMMess111Txt, 0, EMMess902Txt}};
 
-u8 HelpPageList[14] = {
-    CARD_HELP_PAGE_DRAW_PHASE, CARD_HELP_PAGE_MOVE_PHASE, CARD_HELP_PAGE_EVENT_PHASE_A,
-    CARD_HELP_PAGE_SET_PHASE_A, CARD_HELP_PAGE_BLOCK_PHASE, CARD_HELP_PAGE_BATTLE_PHASE_A,
-    CARD_HELP_PAGE_ADJUST_PHASE, CARD_HELP_PAGE_DRAW_PHASE, CARD_HELP_PAGE_MOVE_PHASE,
-    CARD_HELP_PAGE_EVENT_PHASE_A, CARD_HELP_PAGE_SET_PHASE_A, CARD_HELP_PAGE_BLOCK_PHASE,
-    CARD_HELP_PAGE_BATTLE_PHASE_A, CARD_HELP_PAGE_ADJUST_PHASE
-};
+u8 HelpPageList[14] = {CARD_HELP_PAGE_DRAW_PHASE,     CARD_HELP_PAGE_MOVE_PHASE,  CARD_HELP_PAGE_EVENT_PHASE_A,
+                       CARD_HELP_PAGE_SET_PHASE_A,    CARD_HELP_PAGE_BLOCK_PHASE, CARD_HELP_PAGE_BATTLE_PHASE_A,
+                       CARD_HELP_PAGE_ADJUST_PHASE,   CARD_HELP_PAGE_DRAW_PHASE,  CARD_HELP_PAGE_MOVE_PHASE,
+                       CARD_HELP_PAGE_EVENT_PHASE_A,  CARD_HELP_PAGE_SET_PHASE_A, CARD_HELP_PAGE_BLOCK_PHASE,
+                       CARD_HELP_PAGE_BATTLE_PHASE_A, CARD_HELP_PAGE_ADJUST_PHASE};
 
-float *CursorTbl[32] = {
-    OperationPos2P[3], BattlePos2P[3], BattlePos2P[2], DisposePos2P[3],
-    OperationPos2P[2], BattlePos2P[3], BattlePos2P[2], DisposePos2P[2],
-    OperationPos2P[1], BattlePos2P[1], BattlePos2P[0], DisposePos2P[1],
-    OperationPos2P[0], BattlePos2P[1], BattlePos2P[0], DisposePos2P[0],
-    DisposePos1P[0], BattlePos1P[0], BattlePos1P[1], OperationPos1P[0],
-    DisposePos1P[1], BattlePos1P[0], BattlePos1P[1], OperationPos1P[1],
-    DisposePos1P[2], BattlePos1P[2], BattlePos1P[3], OperationPos1P[2],
-    DisposePos1P[3], BattlePos1P[2], BattlePos1P[3], OperationPos1P[3]
-};
+float *CursorTbl[32] = {OperationPos2P[3], BattlePos2P[3],   BattlePos2P[2],    DisposePos2P[3],   OperationPos2P[2],
+                        BattlePos2P[3],    BattlePos2P[2],   DisposePos2P[2],   OperationPos2P[1], BattlePos2P[1],
+                        BattlePos2P[0],    DisposePos2P[1],  OperationPos2P[0], BattlePos2P[1],    BattlePos2P[0],
+                        DisposePos2P[0],   DisposePos1P[0],  BattlePos1P[0],    BattlePos1P[1],    OperationPos1P[0],
+                        DisposePos1P[1],   BattlePos1P[0],   BattlePos1P[1],    OperationPos1P[1], DisposePos1P[2],
+                        BattlePos1P[2],    BattlePos1P[3],   OperationPos1P[2], DisposePos1P[3],   BattlePos1P[2],
+                        BattlePos1P[3],    OperationPos1P[3]};
 
-unsigned char DeckData0[40] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData0[40] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene0[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene0[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData1[40] = {
-    0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x01, 0x01, 0x01, 0x01, 0x01,
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData1[40] = {0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x01, 0x01, 0x01,
+                               0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene1[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene1[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData2[40] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData2[40] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene2[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene2[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData3[40] = {
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x03, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData3[40] = {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x03, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene3[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene3[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData4[40] = {
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-    0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData4[40] = {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                               0x01, 0x01, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03, 0x03,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene4[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene4[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData5[40] = {
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData5[40] = {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                               0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01,
+                               0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene5[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene5[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData6[40] = {
-    0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x02, 0x02, 0x02,
-    0x03, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData6[40] = {0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x01, 0x02,
+                               0x02, 0x02, 0x03, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene6[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene6[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData7[40] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData7[40] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene7[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene7[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData8[40] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData8[40] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene8[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene8[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char DeckData9[40] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
-};
+unsigned char DeckData9[40] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                               0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
 
-unsigned char DeckGene9[6] = {
-    0x01, 0x00, 0x00, 0x00, 0x00, 0x02
-};
+unsigned char DeckGene9[6] = {0x01, 0x00, 0x00, 0x00, 0x00, 0x02};
 
-unsigned char *EnemyDebugDeckLst[10] = {
-    SampleDeck0, SampleDeck1, SampleDeck2, SampleDeck3, SampleDeck4, SampleDeck5, SampleDeck6, SampleDeck7, SampleDeck8, SampleDeck9
-};
+unsigned char *EnemyDebugDeckLst[10] = {SampleDeck0, SampleDeck1, SampleDeck2, SampleDeck3, SampleDeck4,
+                                        SampleDeck5, SampleDeck6, SampleDeck7, SampleDeck8, SampleDeck9};
 
 const char cgpDiscardTwoPrompt[32] = "\013\031\003\r\000Cards to be discarded: \243\262";
 
@@ -9579,7 +9263,8 @@ const char cgpBlockEventPrompt[24] = "\013\031\003\r\000Block this event\?";
 
 const char cgpBlockFurtherPrompt[40] = "\013\031\003\r\000Event blocked. Block further\?";
 
-const char cgpBlockSelectCardHint[64] = "\013\031\003\r\000If yes, select card: \r\004\014\200@@\241\373 \013\031\003\r\000No: \r\004\014@@\200\241\337";
+const char cgpBlockSelectCardHint[64] =
+    "\013\031\003\r\000If yes, select card: \r\004\014\200@@\241\373 \013\031\003\r\000No: \r\004\014@@\200\241\337";
 
 static s32 cnt_0;
 

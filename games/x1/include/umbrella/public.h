@@ -40,8 +40,7 @@ int Check_Angle(float angle, float rangeStart, float rangeEnd);
 
 extern short Times;
 
-int CrossPointUwamono(const Vector4 *position, const Vector4 *previous,
-                      float radius, Vector4 *result);
+int CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result);
 int HitCheckMapUnitPos(const Vector4 *position);
 
 extern JavaClass *classString;
@@ -72,12 +71,11 @@ void GameCfPlayerLoadResource(int use_cache);
 
 int MEfObjDestroy(void *object);
 
-float *MMathCalcHermite(float *destination, float parameter,
-                         HermiteVector *tangent_first, HermiteVector *tangent_second,
-                         HermiteVector *endpoint_first, HermiteVector *endpoint_second);
-void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
-                          const HermiteVector *point_prev, const HermiteVector *point_start,
-                          const HermiteVector *point_end, const HermiteVector *point_next);
+float *MMathCalcHermite(float *destination, float parameter, HermiteVector *tangent_first,
+                        HermiteVector *tangent_second, HermiteVector *endpoint_first, HermiteVector *endpoint_second);
+void MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end, const HermiteVector *point_prev,
+                         const HermiteVector *point_start, const HermiteVector *point_end,
+                         const HermiteVector *point_next);
 
 void MapDraw(void);
 
@@ -122,8 +120,7 @@ void nmlModelFlush(void);
 extern const char nmlEmptyName[4];
 void nmlPacketAddGsScissor(u64 scissor);
 
-int CheckPointLine(const Vector4 *first, const Vector4 *second,
-                   const Vector4 *point);
+int CheckPointLine(const Vector4 *first, const Vector4 *second, const Vector4 *point);
 
 struct PartyDataPrefix *PartyDataGet(void);
 extern void PartyDataInit(void);
@@ -214,8 +211,7 @@ extern int xglHddMcLoadMount(void);
 extern int xglHddMcLoadCore(void *save);
 
 extern unsigned char SaveData[];
-extern void xglMcSetMapName(const unsigned char *primary_euc_name,
-                            const unsigned char *secondary_euc_name);
+extern void xglMcSetMapName(const unsigned char *primary_euc_name, const unsigned char *secondary_euc_name);
 void xglMcWriteMapName(char *buffer, int slot);
 
 extern XglPacket *xglPacketGetCurrent(void);
@@ -231,8 +227,7 @@ extern void xglStudioChange(int studio_index);
 extern StudioCamera *xglStudioMainCameraMove(void);
 extern void xglStudioMove(void);
 
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler,
-                                int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 int xglTaskWaitRemove(XglTaskPrefix *task);
 void xglTaskExecute(XglTaskScheduler *scheduler);
@@ -255,8 +250,7 @@ extern void DisposeRgSimpleDB(RgSimpleDB *database);
 extern RgSimpleDB *CreateRgSimpleDB(int capacity, int entry_size);
 
 void *RgSingletonIDGet(unsigned int singleton_id);
-extern void RgSingletonIDEntry(int singleton_id, void *instance,
-                               void (*destructor)(void *instance));
+extern void RgSingletonIDEntry(int singleton_id, void *instance, void (*destructor)(void *instance));
 
 int XrgHostRead(int handle, void *buffer, int size);
 

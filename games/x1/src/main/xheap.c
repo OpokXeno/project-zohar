@@ -22,8 +22,7 @@ static xheap_block *freeBlock;
 
 struct JThread *jthreadCurrent;
 
-static void xmemchk() {
-}
+static void xmemchk() {}
 
 /*
  * Resets the heap to empty. A zero keep_heap installs heap and size as the new heap first;

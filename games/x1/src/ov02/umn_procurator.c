@@ -34,9 +34,9 @@
 #define UMN_MANZAI_MODEL_INIT 0
 #define UMN_MANZAI_MODEL_ENTER 1
 #define UMN_MANZAI_MODEL_SUBWINDOW 2
-#define UMN_MANZAI_MODEL_SPEAKING 3       /* the sub window grows: this model has the text */
+#define UMN_MANZAI_MODEL_SPEAKING 3 /* the sub window grows: this model has the text */
 #define UMN_MANZAI_MODEL_WAIT_TEXT 4
-#define UMN_MANZAI_MODEL_LISTENING 5      /* the sub window shrinks: the other model has the text */
+#define UMN_MANZAI_MODEL_LISTENING 5 /* the sub window shrinks: the other model has the text */
 #define UMN_MANZAI_MODEL_CLOSE 10
 #define UMN_MANZAI_MODEL_DONE 11
 
@@ -48,20 +48,20 @@
  */
 typedef struct UmnSubWindow {
     unsigned char unmodeled_00[4];
-    short x;                /* +0x4 */
-    short y;                /* +0x6 */
-    unsigned short width;   /* +0x8 */
-    unsigned short height;  /* +0xA */
-    StudioCamera *camera;   /* +0xC */
+    short x;               /* +0x4 */
+    short y;               /* +0x6 */
+    unsigned short width;  /* +0x8 */
+    unsigned short height; /* +0xA */
+    StudioCamera *camera;  /* +0xC */
 } UmnSubWindow;
 
 typedef struct UmnSubWindowView {
     unsigned char unmodeled_00[4];
-    unsigned short x;       /* +0x4 */
-    unsigned short y;       /* +0x6 */
-    short width;            /* +0x8 */
-    short height;           /* +0xA */
-    StudioCamera *camera;   /* +0xC */
+    unsigned short x;     /* +0x4 */
+    unsigned short y;     /* +0x6 */
+    short width;          /* +0x8 */
+    short height;         /* +0xA */
+    StudioCamera *camera; /* +0xC */
 } UmnSubWindowView;
 
 /* The original table is copied as fourteen doublewords. */
@@ -84,8 +84,7 @@ extern const DoublewordAlignedVector4 manzaiSubWindowFaceOffsetVector;
  * Advances the Manzai text when the circle button confirms a page. Returns 0
  * once the text is finished and both windows are hidden, otherwise 1.
  */
-int UmnManzaiControl(void)
-{
+int UmnManzaiControl(void) {
     unsigned int flag = UmnManzaiFlag;
     UmnEventTextRecord *next;
     unsigned int cleared;
@@ -122,8 +121,7 @@ int UmnManzaiControl(void)
  * window tasks, and sets the initial Manzai flags. Returns -1 when the event
  * text cannot be made.
  */
-int UmnManzaiInit(int event_no)
-{
+int UmnManzaiInit(int event_no) {
     UmnManzaiWinTask *window;
     int index;
 
@@ -153,8 +151,7 @@ int UmnManzaiInit(int event_no)
 }
 
 /* Window worker: the title-window step machine, run once per window record. */
-void tskUmnManzaiWin(UmnObjectTask *task, void *data)
-{
+void tskUmnManzaiWin(UmnObjectTask *task, void *data) {
     UmnManzaiWinTask *window = data;
     unsigned char mode = UmnWork.mode;
     int i;
@@ -245,7 +242,7 @@ void tskUmnManzaiWin(UmnObjectTask *task, void *data)
     case UMN_MANZAI_WIN_SLIDE_IN: {
         short old_x = window->rows[4].x;
         short *slide = &window->rows[4].x;
-        short targets[UMN_MANZAI_WINDOW_COUNT] = { 464, 48 };
+        short targets[UMN_MANZAI_WINDOW_COUNT] = {464, 48};
 
         MoveSlide(slide, &targets[window->task_index - 1], 3.0f);
         window->rows[5].x = window->rows[4].x;
@@ -265,7 +262,7 @@ void tskUmnManzaiWin(UmnObjectTask *task, void *data)
     case UMN_MANZAI_WIN_SLIDE_OUT: {
         short old_x = window->rows[4].x;
         short *slide = &window->rows[4].x;
-        short targets[UMN_MANZAI_WINDOW_COUNT] = { 0, OV02_SCREEN_WIDTH };
+        short targets[UMN_MANZAI_WINDOW_COUNT] = {0, OV02_SCREEN_WIDTH};
 
         MoveSlide(slide, &targets[window->task_index - 1], 3.0f);
         window->rows[5].x = window->rows[4].x;
@@ -281,8 +278,7 @@ void tskUmnManzaiWin(UmnObjectTask *task, void *data)
         }
         break;
     }
-    default:
-        break;
+    default: break;
     }
 
     /* Draws the ribbon, the message box and the debug phase once the window is ready. */
@@ -299,8 +295,7 @@ void tskUmnManzaiWin(UmnObjectTask *task, void *data)
     xglFontDebugPrintf(0x80, (window->task_index << 3) + 32, manzaiWindowPhaseDebugFormat, window->phase);
 }
 
-static void LocalLightSet(void *model, int unused)
-{
+static void LocalLightSet(void *model, int unused) {
     UmnLightSet lights = manzaiModelLightTable;
     Actor *actor = model;
     StudioLight *light = &actor->light;
@@ -320,8 +315,7 @@ static void LocalLightSet(void *model, int unused)
  * to the speaking or listening size, depending on whether the text's speaker
  * is UMN_EVENT_SPEAKER_SHION.
  */
-void UmnProcuratorManzai2(MenuModelUnit *task, void *argument)
-{
+void UmnProcuratorManzai2(MenuModelUnit *task, void *argument) {
     Actor *actor;
     Actor *uknActor;
     ActorMenuControl *menu;
@@ -360,8 +354,8 @@ void UmnProcuratorManzai2(MenuModelUnit *task, void *argument)
             DoublewordAlignedVector4 position;
             DoublewordAlignedVector4 scale_src;
 
-            position = (DoublewordAlignedVector4){ 0.0f, 0.0f, 2.5f, 1.0f };
-            scale_src = (DoublewordAlignedVector4){ 0.5f, 0.5f, 0.5f, 1.0f };
+            position = (DoublewordAlignedVector4){0.0f, 0.0f, 2.5f, 1.0f};
+            scale_src = (DoublewordAlignedVector4){0.5f, 0.5f, 0.5f, 1.0f};
             *scale = scale_src;
             menu->offset.x = uknMenu->offset.x;
             menu->offset.y = uknMenu->offset.y;
@@ -397,69 +391,64 @@ void UmnProcuratorManzai2(MenuModelUnit *task, void *argument)
         }
         break;
     /* Opens the sub window and aims the camera at the model. */
-    case UMN_MANZAI_MODEL_SUBWINDOW:
-        {
-            DoublewordAlignedVector4 local = manzaiSubWindowCameraOffsetVector;
-            float matrix[4][4];
-            StudioCamera *camera;
-            Vector4 *cameraRotation;
-            Vector4 *cameraPosition;
+    case UMN_MANZAI_MODEL_SUBWINDOW: {
+        DoublewordAlignedVector4 local = manzaiSubWindowCameraOffsetVector;
+        float matrix[4][4];
+        StudioCamera *camera;
+        Vector4 *cameraRotation;
+        Vector4 *cameraPosition;
 
-            MenuModelSubWindowSet(task, 2, 2);
-            sub = (UmnSubWindow *)task->subWindow;
-            camera = sub->camera;
-            cameraRotation = &camera->rotation.vector;
-            cameraPosition = &camera->position.vector;
-            cameraRotation->x = actor->rotation.x;
-            cameraRotation->y = actor->rotation.y;
-            cameraRotation->z = actor->rotation.z;
-            cameraPosition->x = actor->position.x;
-            cameraPosition->y = actor->position.y;
-            cameraPosition->z = actor->position.z;
+        MenuModelSubWindowSet(task, 2, 2);
+        sub = (UmnSubWindow *)task->subWindow;
+        camera = sub->camera;
+        cameraRotation = &camera->rotation.vector;
+        cameraPosition = &camera->position.vector;
+        cameraRotation->x = actor->rotation.x;
+        cameraRotation->y = actor->rotation.y;
+        cameraRotation->z = actor->rotation.z;
+        cameraPosition->x = actor->position.x;
+        cameraPosition->y = actor->position.y;
+        cameraPosition->z = actor->position.z;
 
-            xglMatrixStackUnit();
-            xglMatrixStackRotZ(cameraRotation->z);
-            xglMatrixStackRotY(cameraRotation->y);
-            xglMatrixStackRotX(cameraRotation->x);
-            xglMatrixStackTrans(&local.x);
-            xglMatrixStackSave(matrix);
+        xglMatrixStackUnit();
+        xglMatrixStackRotZ(cameraRotation->z);
+        xglMatrixStackRotY(cameraRotation->y);
+        xglMatrixStackRotX(cameraRotation->x);
+        xglMatrixStackTrans(&local.x);
+        xglMatrixStackSave(matrix);
 
-            cameraPosition->x += matrix[3][0];
-            cameraPosition->y += matrix[3][1];
-            cameraPosition->z += matrix[3][2];
-            cameraRotation->x -= 0.3f;
-            sub->width = 432;
-            sub->x = 432;
-            sub->height = 368;
-            sub->y = 368;
-            if (UmnManzaiText->value == UMN_EVENT_SPEAKER_SHION) {
-                task->extFuncFlag = UMN_MANZAI_MODEL_SPEAKING;
-            } else {
-                task->extFuncFlag = UMN_MANZAI_MODEL_LISTENING;
-            }
+        cameraPosition->x += matrix[3][0];
+        cameraPosition->y += matrix[3][1];
+        cameraPosition->z += matrix[3][2];
+        cameraRotation->x -= 0.3f;
+        sub->width = 432;
+        sub->x = 432;
+        sub->height = 368;
+        sub->y = 368;
+        if (UmnManzaiText->value == UMN_EVENT_SPEAKER_SHION) {
+            task->extFuncFlag = UMN_MANZAI_MODEL_SPEAKING;
+        } else {
+            task->extFuncFlag = UMN_MANZAI_MODEL_LISTENING;
         }
+    }
         /* fall through */
     case UMN_MANZAI_MODEL_SPEAKING:
     case UMN_MANZAI_MODEL_LISTENING:
     case UMN_MANZAI_MODEL_CLOSE:
         sub = (UmnSubWindow *)task->subWindow;
         switch (task->extFuncFlag) {
-        case UMN_MANZAI_MODEL_SPEAKING:
-            {
-                int width = sub->width;
-                int height = sub->height;
-                target_x = width - 224;
-                target_y = height - 240;
-            }
-            break;
-        case UMN_MANZAI_MODEL_LISTENING:
-            {
-                int width = sub->width;
-                int height = sub->height;
-                target_x = width - 128;
-                target_y = height - 144;
-            }
-            break;
+        case UMN_MANZAI_MODEL_SPEAKING: {
+            int width = sub->width;
+            int height = sub->height;
+            target_x = width - 224;
+            target_y = height - 240;
+        } break;
+        case UMN_MANZAI_MODEL_LISTENING: {
+            int width = sub->width;
+            int height = sub->height;
+            target_x = width - 128;
+            target_y = height - 144;
+        } break;
         case UMN_MANZAI_MODEL_CLOSE:
             target_x = (short)sub->width;
             target_y = (short)sub->height;
@@ -499,8 +488,7 @@ void UmnProcuratorManzai2(MenuModelUnit *task, void *argument)
     xglFontDebugPrintf(0x80, 0x20, manzaiModelStateDebugFormat, task->extFuncFlag);
 }
 
-static void Rotation(float *out, float *position, float *base, float *rotation)
-{
+static void Rotation(float *out, float *position, float *base, float *rotation) {
     float matrix[4][4];
 
     xglMatrixStackUnit();
@@ -519,8 +507,7 @@ static void Rotation(float *out, float *position, float *base, float *rotation)
  * Model worker for the other Manzai model (UmnModelUkn): it enters, opens its
  * sub window and closes it again when the text is finished.
  */
-void UmnProcuratorManzai(MenuModelUnit *task, void *argument)
-{
+void UmnProcuratorManzai(MenuModelUnit *task, void *argument) {
     Actor *actor;
     AlignedVector4 *offset;
     AlignedVector4 *rotation;
@@ -552,8 +539,8 @@ void UmnProcuratorManzai(MenuModelUnit *task, void *argument)
         LocalLightSet(actor, 0);
         {
             StudioCamera *case_camera = xglStudioGetCamera2(0);
-            DoublewordAlignedVector4 rotation_copy = { -0.13090007f, -2.12645435f, -0.0558503568f, 1.0f };
-            DoublewordAlignedVector4 position_copy = { -1.16537404f, 1.18399096f, 0.223813906f, 1.0f };
+            DoublewordAlignedVector4 rotation_copy = {-0.13090007f, -2.12645435f, -0.0558503568f, 1.0f};
+            DoublewordAlignedVector4 position_copy = {-1.16537404f, 1.18399096f, 0.223813906f, 1.0f};
 
             case_camera->position.vector = position_copy;
             case_camera->rotation.vector = rotation_copy;
@@ -605,8 +592,7 @@ void UmnProcuratorManzai(MenuModelUnit *task, void *argument)
             camera_rotation->x = rotation->x;
             camera_rotation->y = rotation->y;
             camera_rotation->z = rotation->z;
-            Rotation(&camera->position.vector.x, &sub_position.x, &offset->x,
-                     &camera_rotation->x);
+            Rotation(&camera->position.vector.x, &sub_position.x, &offset->x, &camera_rotation->x);
             window->width = 80;
             window->x = 80;
             window->height = 64;
@@ -662,8 +648,7 @@ void UmnProcuratorManzai(MenuModelUnit *task, void *argument)
         MenuModelSubWindowBreak(task);
         MenuModelExtFuncSet(UmnModelUkn, UmnProcuratorMail, 0);
         break;
-    default:
-        break;
+    default: break;
     }
     xglFontDebugPrintf(0x80, 0x18, manzaiModelStateDebugFormat, task->extFuncFlag);
 }
@@ -672,8 +657,7 @@ void UmnProcuratorManzai(MenuModelUnit *task, void *argument)
  * Model worker for the mail procurator: on its first call it sets the camera
  * and opens the model, then eases scale, offset and rotation into place.
  */
-void UmnProcuratorMail(MenuModelUnit *task, void *argument)
-{
+void UmnProcuratorMail(MenuModelUnit *task, void *argument) {
     AlignedVector4 *offset;
     AlignedVector4 *rotation;
     AlignedVector4 *scale;
@@ -703,7 +687,7 @@ void UmnProcuratorMail(MenuModelUnit *task, void *argument)
             camera = xglStudioGetCamera2(0);
             memset(&camera_rotation, 0, sizeof(camera_rotation));
             camera_rotation.w = 1.0f;
-            position = (DoublewordAlignedVector4){ 0.0f, 0.0f, 4.0f, 1.0f };
+            position = (DoublewordAlignedVector4){0.0f, 0.0f, 4.0f, 1.0f};
             camera->position.vector = position;
             camera->rotation.vector = camera_rotation;
             MenuModelUnitOpen(task, 2);
@@ -742,8 +726,7 @@ void UmnProcuratorMail(MenuModelUnit *task, void *argument)
 }
 
 /* Model worker for the top menu procurator: sets its resting pose and keeps it open. */
-void UmnProcuratorTop(MenuModelUnit *task, void *argument)
-{
+void UmnProcuratorTop(MenuModelUnit *task, void *argument) {
     AlignedVector4 *offset;
     AlignedVector4 *rotation;
     int state;
@@ -774,8 +757,7 @@ void UmnProcuratorTop(MenuModelUnit *task, void *argument)
 }
 
 /* Model worker that moves the procurator away and ends its task once its transparency is 0. */
-void UmnProcuratorGoodBy(MenuModelUnit *task, void *argument)
-{
+void UmnProcuratorGoodBy(MenuModelUnit *task, void *argument) {
     ActorMenuControl *menu;
     AlignedVector4 *rotation;
 
@@ -800,8 +782,7 @@ void UmnProcuratorGoodBy(MenuModelUnit *task, void *argument)
 }
 
 /* Selects the procurator model worker for the current mode, creating the model on first use. */
-void UmnProcuratorSet(void)
-{
+void UmnProcuratorSet(void) {
     switch (UmnWork.mode) {
     case UMN_MODE_TOP_MENU:
         if (UmnModelUkn == 0)
@@ -813,32 +794,26 @@ void UmnProcuratorSet(void)
             MenuModelCreate(&UmnModelUkn, UMN_PROCURATOR_MODEL_ID);
         MenuModelExtFuncSet(UmnModelUkn, UmnProcuratorMail, 0);
         break;
-    default:
-        do { MenuModelExtFuncSet(UmnModelUkn, UmnProcuratorGoodBy, 0); } while (0);
+    default: do { MenuModelExtFuncSet(UmnModelUkn, UmnProcuratorGoodBy, 0);
+        } while (0);
         break;
     }
 }
-
-
 
 const char manzaiFlagDebugFormat[16] = "flag %4x";
 
 const char manzaiWindowPhaseDebugFormat[16] = "man_win %2d";
 
-const UmnLightSet manzaiModelLightTable = {
-    {
-        { 0.3f, 0.3f, 0.3f, 1.0f },
-        { 0.55f, 0.55f, 0.55f, 1.0f },
-        { 0.35f, 0.35f, 0.35f, 1.0f },
-        { 0.55f, 0.55f, 0.55f, 1.0f },
-        { 0.171f, 0.023f, -0.985f, 1.0f },
-        { 0.688f, 0.643f, 0.336f, 1.0f },
-        { -0.156f, 0.022f, 0.988f, 1.0f }
-    }
-};
+const UmnLightSet manzaiModelLightTable = {{{0.3f, 0.3f, 0.3f, 1.0f},
+                                            {0.55f, 0.55f, 0.55f, 1.0f},
+                                            {0.35f, 0.35f, 0.35f, 1.0f},
+                                            {0.55f, 0.55f, 0.55f, 1.0f},
+                                            {0.171f, 0.023f, -0.985f, 1.0f},
+                                            {0.688f, 0.643f, 0.336f, 1.0f},
+                                            {-0.156f, 0.022f, 0.988f, 1.0f}}};
 
-const DoublewordAlignedVector4 manzaiSubWindowCameraOffsetVector = { 0.0f, 0.88f, 0.5f, 1.0f };
+const DoublewordAlignedVector4 manzaiSubWindowCameraOffsetVector = {0.0f, 0.88f, 0.5f, 1.0f};
 
 const char manzaiModelStateDebugFormat[16] = "%2d";
 
-const DoublewordAlignedVector4 manzaiSubWindowFaceOffsetVector = { 0.04f, 1.0f, 2.25f, 1.0f };
+const DoublewordAlignedVector4 manzaiSubWindowFaceOffsetVector = {0.04f, 1.0f, 2.25f, 1.0f};

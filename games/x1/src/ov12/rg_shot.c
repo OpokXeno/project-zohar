@@ -55,18 +55,14 @@ const char shotAssertBgObjNotNil[16] = "pBgObj != NIL";
 
 extern const char shotUnknownFireStatusFormat[24];
 
-
 static RgGeomBall *_CommonGetGeom(RgShot *shot);
 static void _ShotCommonPassTime(RgShot *shot, float deltaTime);
-static void _ShotCommonHitBg(RgShot *shot, struct RgBgObj *bgObject,
-                             RgVector position);
-static void _ShotCommonHitRobot(RgShot *shot, RgStatus *robot,
-                                RgVector position);
+static void _ShotCommonHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position);
+static void _ShotCommonHitRobot(RgShot *shot, RgStatus *robot, RgVector position);
 static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup);
 static void _InitRgShotEssence(RgShotEssence *essence);
 static void _HomingPassTime(RgHomingShot *shot, float deltaTime);
-static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence,
-                        RgShotRequest *info);
+static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence, RgShotRequest *info);
 static int _GrenadeEntryHistory(RgShot *shot, void *object);
 static void _GrenadeBomPassTime(RgShot *shot, float deltaTime);
 static void _GrenadeSetBom(RgShot *shot);
@@ -74,14 +70,11 @@ static void _GrenadeHitRobot(RgShot *shot, RgStatus *robot, RgVector position);
 static RgShot *_CreateGrenade(RgShotEssence *essence, RgShotRequest *info);
 static void _FireKill(RgShot *shot);
 static void _FirePassTime(RgShot *shot, float deltaTime);
-static void _InitFire(RgFireShot *fire, RgFireEssence *essence,
-                      RgShotRequest *info);
-static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence,
-                      RgShotRequest *info);
+static void _InitFire(RgFireShot *fire, RgFireEssence *essence, RgShotRequest *info);
+static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence, RgShotRequest *info);
 
 /* Returns the ball geometry of a shot, asserting that the shot and its geometry exist. */
-static RgGeomBall *_CommonGetGeom(RgShot *shot)
-{
+static RgGeomBall *_CommonGetGeom(RgShot *shot) {
     RgGeomBall *geom;
 
     if (shot == 0) {
@@ -98,9 +91,7 @@ static RgGeomBall *_CommonGetGeom(RgShot *shot)
  * Asks the request's position callback for the shot position and aim point.
  * Returns 0 when there is no owner or no callback.
  */
-static int _GetShotPos2(RgShotRequest *request, RgVector position,
-                        RgVector aimPoint)
-{
+static int _GetShotPos2(RgShotRequest *request, RgVector position, RgVector aimPoint) {
     void *posOwner;
 
     XrgClearVector(position);
@@ -119,9 +110,7 @@ static int _GetShotPos2(RgShotRequest *request, RgVector position,
  * Gets the shot position and a normalized direction toward its aim point.
  * Returns 0 when no position is available.
  */
-static int _GetShotPosDir(RgShotRequest *request, RgVector position,
-                          RgVector direction)
-{
+static int _GetShotPosDir(RgShotRequest *request, RgVector position, RgVector direction) {
     RgVector shotPosition;
     RgVector aimPoint;
 
@@ -136,12 +125,9 @@ static int _GetShotPosDir(RgShotRequest *request, RgVector position,
     return 1;
 }
 
-static void _ShotCommonControl(RgChar *pChar)
-{
-}
+static void _ShotCommonControl(RgChar *pChar) {}
 
-static void _ShotCommonPassTimeGeom(RgShot *shot, float deltaTime)
-{
+static void _ShotCommonPassTimeGeom(RgShot *shot, float deltaTime) {
     RgGeomPassTime(&_CommonGetGeom(shot)->point.geom, deltaTime);
 }
 
@@ -149,8 +135,7 @@ static void _ShotCommonPassTimeGeom(RgShot *shot, float deltaTime)
  * Counts down the shot's life. When it runs out, the expire callback runs and the
  * no-life sound plays, or the shot is freed when it has no callback.
  */
-static void _ShotCommonPassTimeLife(RgShot *shot, float deltaTime)
-{
+static void _ShotCommonPassTimeLife(RgShot *shot, float deltaTime) {
     float remainingLife;
 
     remainingLife = shot->life;
@@ -169,42 +154,35 @@ static void _ShotCommonPassTimeLife(RgShot *shot, float deltaTime)
     } else {
         return;
     }
-    XrgSoundRingVol(shot->soundDriver, shot->noLifeSoundId,
-                    shot->noLifeSoundVolume);
+    XrgSoundRingVol(shot->soundDriver, shot->noLifeSoundId, shot->noLifeSoundVolume);
 }
 
 /*
  * Moves the shot's effect between the geometry point's old and current positions,
  * then advances it.
  */
-static void _ShotCommonPassTimeEffect(RgShot *shot, float deltaTime)
-{
+static void _ShotCommonPassTimeEffect(RgShot *shot, float deltaTime) {
     RgVector position;
     RgVector oldPosition;
 
-    __RgGeomPointGetPos(&_CommonGetGeom(shot)->point, position, shotSourcePath,
-                        161);
-    __RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, oldPosition,
-                           shotSourcePath, 162);
+    __RgGeomPointGetPos(&_CommonGetGeom(shot)->point, position, shotSourcePath, 161);
+    __RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, oldPosition, shotSourcePath, 162);
     RgShotEffectSetPos(shot->effect, oldPosition, position);
     RgShotEffectPassTime(shot->effect, deltaTime);
 }
 
-static void _ShotCommonPassTime(RgShot *shot, float deltaTime)
-{
+static void _ShotCommonPassTime(RgShot *shot, float deltaTime) {
     _ShotCommonPassTimeGeom(shot, deltaTime);
     _ShotCommonPassTimeLife(shot, deltaTime);
     _ShotCommonPassTimeEffect(shot, deltaTime);
 }
 
-static void _ShotCommonDisp(RgShot *shot)
-{
+static void _ShotCommonDisp(RgShot *shot) {
     RgShotEffectDisp(shot->effect);
 }
 
 /* Frees the shot's geometry and effect and stops its hide sound. */
-static void _ShotCommonDestruct(RgShot *shot)
-{
+static void _ShotCommonDestruct(RgShot *shot) {
     if (shot->geomTray != 0) {
         RgGeomFree(&shot->geomTray->point.geom);
         shot->geomTray = 0;
@@ -216,14 +194,12 @@ static void _ShotCommonDestruct(RgShot *shot)
     XrgSoundRingStop(shot->soundDriver, shot->hideSoundId);
 }
 
-static void _ShotCommonHit(RgShot *shot, RgVector position)
-{
+static void _ShotCommonHit(RgShot *shot, RgVector position) {
     RgGeomResetStatus(&shot->geomTray->point.geom, RG_GEOM_STATUS_ACTIVE);
     RgCharFree(&shot->base);
 }
 
-static int _ShotCommonIsReleased(RgShot *shot)
-{
+static int _ShotCommonIsReleased(RgShot *shot) {
     return 1;
 }
 
@@ -233,16 +209,14 @@ const char shotAssertShotGroupNotNil[24] = "pShotGroup != NIL";
  * Sets the common method pointers and default values of a shot and creates its
  * geometry ball (inside shotGroup when given) and its effect.
  */
-static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup)
-{
+static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup) {
     if (shotGroup == 0) {
         assert_prog(shotAssertShotGroupNotNil, shotSourcePath, 242);
     }
     RgCharControlMethod(&shot->base, _ShotCommonControl);
     RgCharDispMethod(&shot->base, (RgCharDispFunc)_ShotCommonDisp);
     RgCharDestructMethod(&shot->base, (RgCharDestructFunc)_ShotCommonDestruct);
-    RgCharPassTimeMethod(&shot->base,
-                         (RgCharPassTimeFunc)_ShotCommonPassTime);
+    RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_ShotCommonPassTime);
     shot->notifyHit = _ShotCommonHit;
     shot->hitRobot = _ShotCommonHitRobot;
     shot->hitBg = _ShotCommonHitBg;
@@ -276,9 +250,7 @@ static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup)
  * Initializes the common part of a shot from its essence and request. The geometry
  * takes the request's position and a velocity along the aim direction scaled by speed.
  */
-static void _InitShotCommon(RgShot *shot, RgShotEssence *essence,
-                            RgShotRequest *extInfo, float speed)
-{
+static void _InitShotCommon(RgShot *shot, RgShotEssence *essence, RgShotRequest *extInfo, float speed) {
     RgVector position;
     RgVector direction;
 
@@ -295,8 +267,7 @@ static void _InitShotCommon(RgShot *shot, RgShotEssence *essence,
     RgShotEffectSetModel(shot->effect, essence->modelVariant);
     RgShotEffectSetParticle(shot->effect, essence->particleFile);
     RgShotEffectSetTexLine(shot->effect, essence->texLineFile);
-    RgShotEffectSetTexLineModelSize(shot->effect, essence->texLineWidth,
-                                    essence->texLineHeight);
+    RgShotEffectSetTexLineModelSize(shot->effect, essence->texLineWidth, essence->texLineHeight);
     RgShotEffectSetTexLineModelColor(shot->effect, &essence->texLineColor);
     if (_GetShotPosDir(extInfo, position, direction) != 0) {
         XrgScaleVector(direction, direction, speed);
@@ -308,8 +279,7 @@ static void _InitShotCommon(RgShot *shot, RgShotEssence *essence,
 }
 
 /* Resets the common fields of a shot essence to their defaults. */
-static void _InitRgShotEssence(RgShotEssence *essence)
-{
+static void _InitRgShotEssence(RgShotEssence *essence) {
     essence->life = 0.0f;
     essence->texLineWidth = 1.0f;
     essence->modelVariant[0] = '\0';
@@ -326,23 +296,19 @@ static void _InitRgShotEssence(RgShotEssence *essence)
     essence->notDamLimit = 0.0f;
 }
 
-static RgShot *_CreateRgNormalShot(RgShotEssence *essence,
-                                   RgShotRequest *info)
-{
+static RgShot *_CreateRgNormalShot(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *shot;
 
     shot = (RgShot *)RgCharAlloc(RG_NORMAL_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
     if (shot == 0) {
         assert_prog(shotAssertShotNotNil, shotSourcePath, 348);
     }
-    _InitShotCommon(shot, essence, info,
-                    ((RgNormalShotEssence *)essence)->speed);
+    _InitShotCommon(shot, essence, info, ((RgNormalShotEssence *)essence)->speed);
     return shot;
 }
 
 /* Sets up a normal shot essence with its create function and default speed. */
-void InitRgNormalShotEssence(RgNormalShotEssence *essence)
-{
+void InitRgNormalShotEssence(RgNormalShotEssence *essence) {
     if (essence == 0) {
         assert_prog(shotAssertEssenceNotNil, shotSourcePath, 0x164);
     }
@@ -355,8 +321,7 @@ void InitRgNormalShotEssence(RgNormalShotEssence *essence)
  * Advances a homing shot. When its delay has run out, it turns its velocity toward
  * the target, with a random offset when the target is confused.
  */
-static void _HomingPassTime(RgHomingShot *shot, float deltaTime)
-{
+static void _HomingPassTime(RgHomingShot *shot, float deltaTime) {
     RgVector targetPosition;
     RgVector ownPosition;
     RgVector ownVelocity;
@@ -371,8 +336,7 @@ static void _HomingPassTime(RgHomingShot *shot, float deltaTime)
     delay = shot->delay - deltaTime;
     shot->delay = delay;
     if (delay < 0.0f) {
-        __RgGeomPointGetPos(&_CommonGetGeom(&shot->common)->point,
-                            ownPosition, shotSourcePath, 0x19B);
+        __RgGeomPointGetPos(&_CommonGetGeom(&shot->common)->point, ownPosition, shotSourcePath, 0x19B);
         RgGeomPointGetVel(&_CommonGetGeom(&shot->common)->point, ownVelocity);
         __RgGeomPointGetPos(shot->target, targetPosition, shotSourcePath, 0x19D);
         if (shot->randomTargeting != 0) {
@@ -385,8 +349,7 @@ static void _HomingPassTime(RgHomingShot *shot, float deltaTime)
         if (!(shot->cosThreshold < XrgInnerVector(aimBasis, aimBasis + 4))) {
             XrgRotMatrixZ(aimBasis, aimBasis, shot->turnRate * deltaTime);
             XrgScaleVector(ownVelocity, aimBasis, shot->speed);
-            RgGeomPointSetVel(&_CommonGetGeom(&shot->common)->point,
-                              ownVelocity);
+            RgGeomPointSetVel(&_CommonGetGeom(&shot->common)->point, ownVelocity);
         }
     }
 }
@@ -395,9 +358,7 @@ static void _HomingPassTime(RgHomingShot *shot, float deltaTime)
  * Initializes a homing shot's turn rate, cosine threshold, delay, speed and target
  * from its essence and request.
  */
-static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence,
-                        RgShotRequest *info)
-{
+static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence, RgShotRequest *info) {
     float turnRate;
     float cosThreshold;
     float delay;
@@ -406,8 +367,7 @@ static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence,
     int randomTargeting;
 
     _InitShotCommon(&shot->common, &essence->common, info, essence->speed);
-    RgCharPassTimeMethod(&shot->common.base,
-                         (RgCharPassTimeFunc)_HomingPassTime);
+    RgCharPassTimeMethod(&shot->common.base, (RgCharPassTimeFunc)_HomingPassTime);
     turnRate = essence->turnRate;
     shot->turnRate = turnRate;
     target = info->target;
@@ -423,8 +383,7 @@ static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence,
 }
 
 /* Allocates and initializes a homing shot. */
-static RgShot *_CreateHoming(RgShotEssence *essence, RgShotRequest *info)
-{
+static RgShot *_CreateHoming(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *shot;
 
     shot = (RgShot *)RgCharAlloc(RG_HOMING_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
@@ -442,8 +401,7 @@ static RgShot *_CreateHoming(RgShotEssence *essence, RgShotRequest *info)
 }
 
 /* Sets up a homing shot essence with its create function and default values. */
-void InitRgHomingShotEssence(RgHomingShotEssence *essence)
-{
+void InitRgHomingShotEssence(RgHomingShotEssence *essence) {
     float cosThreshold;
 
     if (essence == 0) {
@@ -463,8 +421,7 @@ void InitRgHomingShotEssence(RgHomingShotEssence *essence)
  * Adds object to the grenade's hit history. Returns 1 when it was added, or 0 when
  * it is null, already recorded or the history is full.
  */
-static int _GrenadeEntryHistory(RgShot *shot, void *object)
-{
+static int _GrenadeEntryHistory(RgShot *shot, void *object) {
     RgGrenadeShot *grenade;
     unsigned int i;
 
@@ -504,8 +461,7 @@ const char shotDamageParticleEffectName[16] = "eff06.ptcl";
  * duration and its effect fades near the end. Once the duration has passed, it
  * sets the shot's life to zero.
  */
-static void _GrenadeBomPassTime(RgShot *shot, float deltaTime)
-{
+static void _GrenadeBomPassTime(RgShot *shot, float deltaTime) {
     RgGrenadeShot *grenade;
     RgGeomBall *geom;
     float twiceElapsed;
@@ -562,13 +518,11 @@ static void _GrenadeBomPassTime(RgShot *shot, float deltaTime)
         if (0.0f < (float)grenade->confuseTime) {
             RgShotEffectSetAddAlpha(shot->effect);
             RgShotEffectSetTransparent(shot->effect, 0.1f);
-            XrgSoundRingVol(shot->soundDriver, shot->hitSoundId,
-                            shot->hitSoundVolume);
+            XrgSoundRingVol(shot->soundDriver, shot->hitSoundId, shot->hitSoundVolume);
         } else {
             RgShotEffectSetAddAlpha(shot->effect);
             if (grenade->duration < grenade->elapsedTime + fadeWindow) {
-                alpha = (grenade->duration - grenade->elapsedTime)
-                        / fadeWindow * maxTransparency;
+                alpha = (grenade->duration - grenade->elapsedTime) / fadeWindow * maxTransparency;
                 if (alpha < 0.0f) {
                     alpha = 0.0f;
                 } else if (maxTransparency < alpha) {
@@ -582,26 +536,21 @@ static void _GrenadeBomPassTime(RgShot *shot, float deltaTime)
     }
 }
 
-static void _GrenadeShotZeroLife(RgShot *shot)
-{
+static void _GrenadeShotZeroLife(RgShot *shot) {
     _GrenadeSetBom(shot);
 }
 
-static void _GrenadeHomingHit(RgShot *shot, RgVector position)
-{
+static void _GrenadeHomingHit(RgShot *shot, RgVector position) {
     _GrenadeSetBom(shot);
 }
 
-static void _GrenadeBomHit(RgShot *shot, RgVector position)
-{
-}
+static void _GrenadeBomHit(RgShot *shot, RgVector position) {}
 
 /*
  * Handles a grenade hitting a robot. A grenade with no confuse time damages the
  * robot and pushes it horizontally away; otherwise it confuses the robot.
  */
-static void _GrenadeHitRobot(RgShot *shot, RgStatus *robot, RgVector position)
-{
+static void _GrenadeHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
     RgGrenadeShot *grenade;
     RgGeomPoint *robotGeom;
     RgVector robotPosition;
@@ -615,8 +564,7 @@ static void _GrenadeHitRobot(RgShot *shot, RgStatus *robot, RgVector position)
         _ShotCommonHitRobot(shot, robot, position);
         robotGeom = RgRobotGetGeom(robot);
         __RgGeomPointGetPos(robotGeom, robotPosition, shotSourcePath, 638);
-        __RgGeomPointGetPos(&_CommonGetGeom(shot)->point, force, shotSourcePath,
-                            639);
+        __RgGeomPointGetPos(&_CommonGetGeom(shot)->point, force, shotSourcePath, 639);
         XrgSubVector(force, robotPosition, force);
         force[1] = 0.0f;
         XrgNormalizeVector(force, force);
@@ -630,9 +578,7 @@ static void _GrenadeHitRobot(RgShot *shot, RgStatus *robot, RgVector position)
     }
 }
 
-static void _GrenadeHitBg(RgShot *shot, struct RgBgObj *bgObject,
-                          RgVector position)
-{
+static void _GrenadeHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position) {
     if (_GrenadeEntryHistory(shot, bgObject) != 0) {
         _ShotCommonHitBg(shot, bgObject, position);
     }
@@ -643,8 +589,7 @@ static void _GrenadeHitBg(RgShot *shot, struct RgBgObj *bgObject,
  * A hit effect is created at its position when its confuse time is set, and its
  * particle emission is stopped.
  */
-static void _GrenadeSetBom(RgShot *shot)
-{
+static void _GrenadeSetBom(RgShot *shot) {
     RgGrenadeShot *grenade;
     RgGeomBall *geomTray;
     RgVector velocity;
@@ -665,8 +610,7 @@ static void _GrenadeSetBom(RgShot *shot)
     hitEffectTrigger = (float)grenade->confuseTime;
     if (hitEffectTrigger > 0.0f) {
         __RgGeomPointGetPos(&geomTray->point, position, shotSourcePath, 693);
-        CreateRgHitEffectPos(position, shot->essence->hitEffectFile,
-                             shotGrenadeHitEffectName);
+        CreateRgHitEffectPos(position, shot->essence->hitEffectFile, shotGrenadeHitEffectName);
         RgShotEffectSetModel(shot->effect, shotGrenadeBomModelName);
     }
     particleEffect = RgShotEffectGetPtclEffect(shot->effect);
@@ -679,8 +623,7 @@ static void _GrenadeSetBom(RgShot *shot)
  * Advances a homing grenade, and switches it to the bomb state once it is within
  * its proximity distance of the target.
  */
-static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime)
-{
+static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime) {
     RgVector targetPosition;
     RgVector diff;
     RgGeomPoint *target;
@@ -693,8 +636,7 @@ static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime)
         target = bom->common.target;
         if (target != 0) {
             __RgGeomPointGetPos(target, targetPosition, shotSourcePath, 718);
-            __RgGeomPointGetPos(&_CommonGetGeom(&bom->common.common)->point,
-                                diff, shotSourcePath, 719);
+            __RgGeomPointGetPos(&_CommonGetGeom(&bom->common.common)->point, diff, shotSourcePath, 719);
             XrgSubVector(diff, diff, targetPosition);
             if (XrgLengthVector(diff) < bom->proximity) {
                 _GrenadeSetBom(&bom->common.common);
@@ -707,12 +649,9 @@ static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime)
  * Initializes a grenade's homing base, explosion radius, duration, proximity and
  * confuse time from its essence and request.
  */
-static void _InitGrenade(RgGrenadeShot *shot, RgGrenadeEssence *essence,
-                         RgShotRequest *info)
-{
+static void _InitGrenade(RgGrenadeShot *shot, RgGrenadeEssence *essence, RgShotRequest *info) {
     _InitHoming(&shot->common, &essence->homing, info);
-    RgCharPassTimeMethod(&shot->common.common.base,
-                         (RgCharPassTimeFunc)_GrenadeHomingPassTime);
+    RgCharPassTimeMethod(&shot->common.common.base, (RgCharPassTimeFunc)_GrenadeHomingPassTime);
     shot->explosionRadius = essence->explosionRadius;
     shot->proximity = essence->proximity;
     shot->common.common.notifyHit = _GrenadeHomingHit;
@@ -727,8 +666,7 @@ static void _InitGrenade(RgGrenadeShot *shot, RgGrenadeEssence *essence,
 }
 
 /* Allocates and initializes a grenade shot. */
-static RgShot *_CreateGrenade(RgShotEssence *essence, RgShotRequest *info)
-{
+static RgShot *_CreateGrenade(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *bom;
 
     bom = (RgShot *)RgCharAlloc(RG_GRENADE_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
@@ -746,8 +684,7 @@ static RgShot *_CreateGrenade(RgShotEssence *essence, RgShotRequest *info)
 }
 
 /* Sets up a grenade essence on top of the homing defaults. */
-void InitRgGrenadeEssence(RgGrenadeEssence *essence)
-{
+void InitRgGrenadeEssence(RgGrenadeEssence *essence) {
     InitRgHomingShotEssence(&essence->homing);
     essence->homing.common.createFunc = _CreateGrenade;
     essence->explosionRadius = 10.0f;
@@ -757,8 +694,7 @@ void InitRgGrenadeEssence(RgGrenadeEssence *essence)
 }
 
 /* Starts a fire shot fading. With quickFade the fade time is zero, otherwise one second. */
-static void _FireKill(RgShot *shot)
-{
+static void _FireKill(RgShot *shot) {
     RgFireShot *fire;
 
     if (shot == 0) {
@@ -778,8 +714,7 @@ static void _FireKill(RgShot *shot)
  * Advances a fire shot through its start, burn and fade states, updating its origin
  * and tip. An unknown status raises an error.
  */
-static void _FirePassTime(RgShot *shot, float deltaTime)
-{
+static void _FirePassTime(RgShot *shot, float deltaTime) {
     RgFireShot *fire;
     RgGeomBall *geom;
     RgVector position;
@@ -847,8 +782,7 @@ static void _FirePassTime(RgShot *shot, float deltaTime)
 }
 
 /* Returns nonzero once a fire shot has reached its fade state. */
-static int _FireIsReleased(RgShot *shot)
-{
+static int _FireIsReleased(RgShot *shot) {
     RgFireShot *fire;
 
     if (shot == 0) {
@@ -859,8 +793,7 @@ static int _FireIsReleased(RgShot *shot)
 }
 
 /* Starts a fire shot fading early, unless it is already fading. */
-static void _FireRelease(RgShot *shot)
-{
+static void _FireRelease(RgShot *shot) {
     if (shot == 0) {
         assert_prog(shotAssertFireNotNil, shotSourcePath, 0x38D);
     }
@@ -869,13 +802,10 @@ static void _FireRelease(RgShot *shot)
     }
 }
 
-static void _FireHit(RgShot *shot, RgVector position)
-{
-}
+static void _FireHit(RgShot *shot, RgVector position) {}
 
 /* Damages a robot on hit. A shot that hits only once skips robots it has already hit. */
-static void _FireHitRobot(RgShot *shot, RgStatus *robot, RgVector position)
-{
+static void _FireHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
     RgFireShot *fire = (RgFireShot *)shot;
 
     if (fire->onceHit == 0 || fire->alreadyHitRobot == 0) {
@@ -888,9 +818,7 @@ static void _FireHitRobot(RgShot *shot, RgStatus *robot, RgVector position)
  * Initializes a fire shot's origin, tip, timing, speed and damage from its essence
  * and request.
  */
-static void _InitFire(RgFireShot *fire, RgFireEssence *essence,
-                      RgShotRequest *info)
-{
+static void _InitFire(RgFireShot *fire, RgFireEssence *essence, RgShotRequest *info) {
     RgShot *shot;
 
     shot = &fire->common;
@@ -920,8 +848,7 @@ static void _InitFire(RgFireShot *fire, RgFireEssence *essence,
 }
 
 /* Allocates and initializes a fire shot. */
-static RgShot *_CreateFire(RgShotEssence *essence, RgShotRequest *info)
-{
+static RgShot *_CreateFire(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *fire;
 
     fire = (RgShot *)RgCharAlloc(RG_FIRE_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
@@ -936,8 +863,7 @@ static RgShot *_CreateFire(RgShotEssence *essence, RgShotRequest *info)
 }
 
 /* Sets up a fire shot essence with its create function and default timing. */
-void InitRgFireEssence(RgFireEssence *essence)
-{
+void InitRgFireEssence(RgFireEssence *essence) {
     if (essence == 0) {
         assert_prog(shotAssertEssNotNil, shotSourcePath, 990);
     }
@@ -954,8 +880,7 @@ void InitRgFireEssence(RgFireEssence *essence)
  * alive, and draws its geometry from origin to tip. A hit shortens the beam, and the
  * beam is freed once its length runs out.
  */
-static void _BeamPassTime(RgBeamShot *beam, float deltaTime)
-{
+static void _BeamPassTime(RgBeamShot *beam, float deltaTime) {
     RgVector movement;
     RgVector position;
     RgVector direction;
@@ -1006,8 +931,7 @@ static void _BeamPassTime(RgBeamShot *beam, float deltaTime)
     RgShotEffectSetPos(beam->common.effect, beam->origin, position);
 }
 
-static int _BeamIsReleased(RgShot *shot)
-{
+static int _BeamIsReleased(RgShot *shot) {
     if (shot == 0) {
         assert_prog(shotAssertBeamNotNil, shotSourcePath, 0x44B);
     }
@@ -1015,8 +939,7 @@ static int _BeamIsReleased(RgShot *shot)
 }
 
 /* Ends a beam's lifetime when it hits something and marks it as hit. */
-static void _BeamHit(RgShot *shot, RgVector position)
-{
+static void _BeamHit(RgShot *shot, RgVector position) {
     RgBeamShot *beam;
 
     if (shot == 0) {
@@ -1027,8 +950,7 @@ static void _BeamHit(RgShot *shot, RgVector position)
     beam->hit = 1;
 }
 
-static void _BeamRelease(RgShot *shot)
-{
+static void _BeamRelease(RgShot *shot) {
     ((RgBeamShot *)shot)->lifetime = -0.5f;
 }
 
@@ -1036,9 +958,7 @@ static void _BeamRelease(RgShot *shot)
  * Initializes a beam shot's origin, direction, length, lifetime and damage from its
  * essence and request.
  */
-static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence,
-                      RgShotRequest *info)
-{
+static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence, RgShotRequest *info) {
     RgShot *shot;
     RgVector origin;
     RgVector direction;
@@ -1069,8 +989,7 @@ static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence,
 }
 
 /* Allocates and initializes a beam shot. */
-static RgShot *_CreateBeam(RgShotEssence *essence, RgShotRequest *info)
-{
+static RgShot *_CreateBeam(RgShotEssence *essence, RgShotRequest *info) {
     RgShot *beam;
 
     beam = (RgShot *)RgCharAlloc(RG_BEAM_SHOT_SIZE, RG_SHOT_CHAR_TYPE);
@@ -1083,8 +1002,7 @@ static RgShot *_CreateBeam(RgShotEssence *essence, RgShotRequest *info)
 }
 
 /* Sets up a beam shot essence with its create function and default speed. */
-void InitRgBeamEssence(RgBeamEssence *essence)
-{
+void InitRgBeamEssence(RgBeamEssence *essence) {
     if (essence == 0) {
         assert_prog(shotAssertEssenceNotNil, shotSourcePath, 1177);
     }
@@ -1096,54 +1014,47 @@ void InitRgBeamEssence(RgBeamEssence *essence)
 }
 
 /* Creates a shot through the create function stored in its essence. */
-RgShot *CreateRgShotFromEssence(RgShotEssence *essence, RgShotRequest *info)
-{
+RgShot *CreateRgShotFromEssence(RgShotEssence *essence, RgShotRequest *info) {
     if (essence == 0) {
         assert_prog(shotAssertEssNotNil, shotSourcePath, 0x4AB);
     }
     return essence->createFunc(essence, info);
 }
 
-void RgShotSetSoundDriver(RgShot *shot, XrgSound *driver)
-{
+void RgShotSetSoundDriver(RgShot *shot, XrgSound *driver) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1206);
     shot->soundDriver = driver;
 }
 
-void RgShotSetHitSound(RgShot *shot, int soundId, int volume)
-{
+void RgShotSetHitSound(RgShot *shot, int soundId, int volume) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1214);
     shot->hitSoundId = soundId;
     shot->hitSoundVolume = volume;
 }
 
-void RgShotSetBgHitSound(RgShot *shot, int soundId, int volume)
-{
+void RgShotSetBgHitSound(RgShot *shot, int soundId, int volume) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1223);
     shot->bgHitSoundId = soundId;
     shot->bgHitSoundVolume = volume;
 }
 
-void RgShotSetNoLifeSound(RgShot *shot, int soundId, int volume)
-{
+void RgShotSetNoLifeSound(RgShot *shot, int soundId, int volume) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1232);
     shot->noLifeSoundId = soundId;
     shot->noLifeSoundVolume = volume;
 }
 
-void RgShotSetHideSound(RgShot *shot, int soundId)
-{
+void RgShotSetHideSound(RgShot *shot, int soundId) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1241);
     shot->hideSoundId = soundId;
 }
 
-float RgShotGetDamage(RgShot *shot)
-{
+float RgShotGetDamage(RgShot *shot) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1252);
     return shot->damage;
@@ -1153,8 +1064,7 @@ float RgShotGetDamage(RgShot *shot)
  * Returns nonzero when the shot is released. A shot without a release check counts as
  * released.
  */
-int RgShotIsReleased(RgShot *shot)
-{
+int RgShotIsReleased(RgShot *shot) {
     if (shot == 0) {
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1260);
     }
@@ -1164,15 +1074,13 @@ int RgShotIsReleased(RgShot *shot)
     return 1;
 }
 
-int RgShotGetHitRobNum(RgShot *shot)
-{
+int RgShotGetHitRobNum(RgShot *shot) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1271);
     return shot->hitRobotCount;
 }
 
-void RgShotRelease(RgShot *shot)
-{
+void RgShotRelease(RgShot *shot) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1283);
     if (shot->release != 0)
@@ -1180,8 +1088,7 @@ void RgShotRelease(RgShot *shot)
 }
 
 /* Counts a hit on a robot, then runs the shot's robot-hit and notify callbacks. */
-void RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position)
-{
+void RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1292);
     if (robot == 0)
@@ -1194,8 +1101,7 @@ void RgShotHitRobot(RgShot *shot, RgStatus *robot, RgVector position)
 }
 
 /* Reports a hit on a background object to the shot's background-hit and notify callbacks. */
-void RgShotHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position)
-{
+void RgShotHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1306);
     if (bgObject == 0)
@@ -1210,9 +1116,7 @@ void RgShotHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position)
  * Applies the shot's damage to a robot, or the invalid-attack reaction when the robot
  * rejects the direction, and creates the hit effect.
  */
-static void _ShotCommonHitRobot(RgShot *shot, RgStatus *robot,
-                                RgVector position)
-{
+static void _ShotCommonHitRobot(RgShot *shot, RgStatus *robot, RgVector position) {
     RgVector direction;
     RgVector robotPosition;
 
@@ -1220,46 +1124,33 @@ static void _ShotCommonHitRobot(RgShot *shot, RgStatus *robot,
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1324);
     if (robot == 0)
         assert_prog(shotAssertRobotNotNil, shotSourcePath, 1325);
-    __RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, direction,
-                           shotSourcePath, 1328);
-    __RgGeomPointGetPos(RgRobotGetGeom(robot), robotPosition, shotSourcePath,
-                        1329);
+    __RgGeomPointGetOldPos(&_CommonGetGeom(shot)->point, direction, shotSourcePath, 1328);
+    __RgGeomPointGetPos(RgRobotGetGeom(robot), robotPosition, shotSourcePath, 1329);
     XrgSubVector(direction, direction, robotPosition);
     if (RgRobotIsInvalidAttack(robot, direction) == 0) {
         if (shot->essence != 0 && 0.0f < shot->essence->notDamLimit) {
-            RgRobotGiveWeakDamage(robot, direction, shot->damage,
-                                  shot->essence->notDamLimit,
-                                  shot->essence->notDamTime,
-                                  shot->essence->slowTime,
-                                  shot->essence->slowRate);
+            RgRobotGiveWeakDamage(robot, direction, shot->damage, shot->essence->notDamLimit, shot->essence->notDamTime,
+                                  shot->essence->slowTime, shot->essence->slowRate);
         } else {
             RgRobotGiveDamage(robot, direction, 1, shot->damage);
         }
-        XrgSoundRingVol(shot->soundDriver, shot->hitSoundId,
-                        shot->hitSoundVolume);
-        CreateRgHitEffectPosDir(position, direction,
-                                shot->essence->damageParticleFile, shotDamageParticleEffectName);
+        XrgSoundRingVol(shot->soundDriver, shot->hitSoundId, shot->hitSoundVolume);
+        CreateRgHitEffectPosDir(position, direction, shot->essence->damageParticleFile, shotDamageParticleEffectName);
     } else {
-        CreateRgHitEffectPosDir(position, direction,
-                                shot->essence->hitEffectFile, shotGrenadeHitEffectName);
+        CreateRgHitEffectPosDir(position, direction, shot->essence->hitEffectFile, shotGrenadeHitEffectName);
         RgRobotInvalidAttack(robot, direction, shot->damage);
     }
 }
 
 /* Breaks a background object by the shot's damage, then plays its hit sound and effect. */
-static void _ShotCommonHitBg(RgShot *shot, struct RgBgObj *bgObject,
-                             RgVector position)
-{
+static void _ShotCommonHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position) {
     if (shot == 0)
         assert_prog(shotAssertShotNotNil, shotSourcePath, 1365);
     if (bgObject == 0)
         assert_prog(shotAssertBgObjNotNil, shotSourcePath, 1366);
     if (RgBgObjTryToBreak(bgObject, shot->damage) != 0)
-        XrgSoundRingVol(shot->soundDriver, shot->bgHitSoundId,
-                        shot->bgHitSoundVolume);
+        XrgSoundRingVol(shot->soundDriver, shot->bgHitSoundId, shot->bgHitSoundVolume);
     CreateRgHitEffectPos(position, shot->essence->hitEffectFile, shotGrenadeHitEffectName);
 }
-
-
 
 const char shotUnknownFireStatusFormat[24] = "unknown fire status %d";

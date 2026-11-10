@@ -87,11 +87,11 @@ void menuEventTimerDispSub(ObjectTask *task, GrPacket *packet);
  * result functions read the chosen entry's id.
  */
 typedef struct MenuWinCommand {
-    const char *name;                 /* +0x00: string-table entry (ether and item windows) */
-    const char *help;                 /* +0x04: string-table entry */
-    signed char disabled;             /* +0x08 */
-    unsigned char amount;             /* +0x09: EP cost (ether window) or owned count (item window) */
-    short id;                         /* +0x0A */
+    const char *name;     /* +0x00: string-table entry (ether and item windows) */
+    const char *help;     /* +0x04: string-table entry */
+    signed char disabled; /* +0x08 */
+    unsigned char amount; /* +0x09: EP cost (ether window) or owned count (item window) */
+    short id;             /* +0x0A */
 } MenuWinCommand;
 
 /*
@@ -101,15 +101,15 @@ typedef struct MenuWinCommand {
  * (-1 for none).
  */
 typedef struct MenuBattleWin {
-    int x;                            /* +0x00 */
-    int y;                            /* +0x04 */
-    int color;                        /* +0x08 */
-    int unk0C;                        /* +0x0C */
-    int w;                            /* +0x10 */
-    MenuWinCommand *commands;         /* +0x14 */
-    const char *title;                /* +0x18 */
-    int buttons;                      /* +0x1C */
-    int selection;                    /* +0x20 */
+    int x;                    /* +0x00 */
+    int y;                    /* +0x04 */
+    int color;                /* +0x08 */
+    int unk0C;                /* +0x0C */
+    int w;                    /* +0x10 */
+    MenuWinCommand *commands; /* +0x14 */
+    const char *title;        /* +0x18 */
+    int buttons;              /* +0x1C */
+    int selection;            /* +0x20 */
     unsigned char unmodeled_24[4];
 } MenuBattleWin;
 
@@ -143,10 +143,10 @@ void menuInitBat(void) {
  * agwsTbl units with it.
  */
 typedef struct MenuBatCmdEntry {
-    int iconRow;                      /* +0x00: menuBatObjDraw's icon row, times 0x14 */
-    int command;                      /* +0x04 */
-    int offsetX;                      /* +0x08: clamps the line's x offset (menuBatObjDraw) */
-    int offsetY;                      /* +0x0C: clamps the line's y offset (menuBatObjDraw) */
+    int iconRow; /* +0x00: menuBatObjDraw's icon row, times 0x14 */
+    int command; /* +0x04 */
+    int offsetX; /* +0x08: clamps the line's x offset (menuBatObjDraw) */
+    int offsetY; /* +0x0C: clamps the line's y offset (menuBatObjDraw) */
 } MenuBatCmdEntry;
 static MenuBatCmdEntry chaTbl_00A3F038[5];
 static MenuBatCmdEntry agwsTbl_00A3F088[5];
@@ -154,11 +154,11 @@ static MenuBatCmdEntry agwsTbl_00A3F088[5];
 /* Work block of the battle menu task. */
 typedef struct MenuBatWork {
     unsigned char unmodeled_00[0x80];
-    BattleUnit *unit;                 /* +0x80: the unit the menu commands */
+    BattleUnit *unit; /* +0x80: the unit the menu commands */
     unsigned char unmodeled_84[0x90 - 0x84];
-    Vector4 pos;                      /* +0x90: the window's screen origin (menuOpenBat stores x = 8, z = 292, y = 0) */
+    Vector4 pos; /* +0x90: the window's screen origin (menuOpenBat stores x = 8, z = 292, y = 0) */
     unsigned char unmodeled_A0[0xF0 - 0xA0];
-    Vector4 splinePoints[2];          /* +0xF0: calcSpline's control points (menuBatObjDraw) */
+    Vector4 splinePoints[2]; /* +0xF0: calcSpline's control points (menuBatObjDraw) */
 } MenuBatWork;
 
 /* The highlighted menu line (0..4, wrapping) and its animation counter. */
@@ -174,8 +174,7 @@ extern ObjectTask *objEntry2(void *argument, void (*callback)(ObjectTask *task))
 extern void objStdInit(ObjectTask *task);
 
 /* Opens the battle command menu for unit. */
-void menuOpenBat(BattleUnit *unit)
-{
+void menuOpenBat(BattleUnit *unit) {
     ObjectTask *task;
     Vector4 *pos;
     MenuBatCmdEntry *table;
@@ -213,7 +212,6 @@ void menuOpenBat(BattleUnit *unit)
     sndSysSePlay(7);
 }
 
-
 void objRemove(ObjectTask *task);
 int sndSysSePlay(int soundId);
 
@@ -249,7 +247,6 @@ void menuBatObj(ObjectTask *task) {
     work = task->work;
 }
 
-
 extern int dataPadRead(int padNo);
 int menuCmdExecChk(BattleUnit *unit, int command);
 
@@ -257,8 +254,7 @@ int menuCmdExecChk(BattleUnit *unit, int command);
  * Reads the pad for the battle menu: moves the highlighted line, plays the
  * cursor sound, and on a confirmed command sets menuResBat to its id.
  */
-void menuBatObjFree(ObjectTask *task)
-{
+void menuBatObjFree(ObjectTask *task) {
     BattleUnit *unit;
     MenuBatCmdEntry *table;
 
@@ -311,8 +307,7 @@ void menuEnvMake(void *packet);
  * Draws the battle command window: five lines, with the highlighted one
  * stepping through its animation frames and then showing its command icon.
  */
-void menuBatObjDraw(ObjectTask *task)
-{
+void menuBatObjDraw(ObjectTask *task) {
     GrPacket packet;
     MenuRGBA col;
     MenuBatCmdEntry *table;
@@ -364,7 +359,8 @@ void menuBatObjDraw(ObjectTask *task)
                 if (menuCmdExecChk(unit, table[menuSel].command) != 0) {
                     menuStatSprite(&packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F, table[menuSel].iconRow * 0x14);
                 } else {
-                    menuStatSpriteRGB(&packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F, table[menuSel].iconRow * 0x14, &col);
+                    menuStatSpriteRGB(&packet, x + cx + 0x1B, y + cy + 7, 0x69, 0x14, 0x8F,
+                                      table[menuSel].iconRow * 0x14, &col);
                 }
             } else {
                 t = menuSelCnt + 1;
@@ -391,8 +387,7 @@ extern int calcDblActChk(BattleUnit *unit);
 int menuEtherNumChk(BattleUnit *unit);
 
 /* Whether a battle menu command can run for this unit. */
-int menuCmdExecChk(BattleUnit *unit, int command)
-{
+int menuCmdExecChk(BattleUnit *unit, int command) {
     int i;
     int n;
     int ret;
@@ -422,9 +417,7 @@ int menuCmdExecChk(BattleUnit *unit, int command)
         }
         ret = 0;
         break;
-    case 5:
-        ret = curPosProcInit(unit, 6) != 0;
-        break;
+    case 5: ret = curPosProcInit(unit, 6) != 0; break;
     case 4:
         if (cfEventGet() & 4) {
             goto zero;
@@ -444,9 +437,7 @@ int menuCmdExecChk(BattleUnit *unit, int command)
             goto one;
         }
         break;
-    case 6:
-        ret = calcDblActChk(unit) != 0;
-        break;
+    case 6: ret = calcDblActChk(unit) != 0; break;
     case 3:
     one:
         ret = 1;
@@ -460,8 +451,7 @@ int menuCmdExecChk(BattleUnit *unit, int command)
 }
 
 /* Counts the unit's ether entries whose status is set. */
-int menuEtherNumChk(BattleUnit *unit)
-{
+int menuEtherNumChk(BattleUnit *unit) {
     int count;
     int slot;
     int offset;
@@ -551,8 +541,7 @@ void eBattleWinMain(void *window);
  * unusable line, -1 for no selection) to *ethId and plays the decide, buzzer
  * or cancel sound. Returns the button word.
  */
-int menuResultEth(int *ethId)
-{
+int menuResultEth(int *ethId) {
     int held;
     int buttons;
 
@@ -639,8 +628,7 @@ void menuCloseItm(void) {
 }
 
 /* Item-window counterpart of menuResultEth: stores the chosen item id to *itmId. */
-int menuResultItm(int *itmId)
-{
+int menuResultItm(int *itmId) {
     int held;
     int buttons;
 
@@ -672,15 +660,15 @@ int menuResultItm(int *itmId)
  * (MenuStockWork) and the critical indicator (MenuCritWork).
  */
 typedef struct MenuObjTransform {
-    Vector4 position;                  /* +0x00 */
-    float ap;                          /* +0x10: the status window's displayed values */
-    float hp;                          /* +0x14 */
-    float ep;                          /* +0x18 */
+    Vector4 position; /* +0x00 */
+    float ap;         /* +0x10: the status window's displayed values */
+    float hp;         /* +0x14 */
+    float ep;         /* +0x18 */
     unsigned char unmodeled_1c[0x14];
-    float bp;                          /* +0x30 */
+    float bp; /* +0x30 */
     unsigned char unmodeled_34[0x2C];
-    Vector4 target;                    /* +0x60: where the object moves to */
-    unsigned char unmodeled_70[0x10];  /* +0x70: tail of the record, not accessed here */
+    Vector4 target;                   /* +0x60: where the object moves to */
+    unsigned char unmodeled_70[0x10]; /* +0x70: tail of the record, not accessed here */
 } MenuObjTransform;
 
 /*
@@ -690,37 +678,34 @@ typedef struct MenuObjTransform {
  * menuCritDispOn and tested by menuCritObjDraw and menuCritObj.
  */
 typedef struct MenuCritWork {
-    u32 flags;                        /* +0x00: bit 2 hides the indicator */
+    u32 flags; /* +0x00: bit 2 hides the indicator */
     unsigned char unmodeled_04[0x7C];
-    int count;                        /* +0x80: 0 draws the banner without a digit */
+    int count; /* +0x80: 0 draws the banner without a digit */
     unsigned char unmodeled_84[0xC];
-    MenuObjTransform transform;       /* +0x90: menuCritObjDraw reads
-                                       * position.x/z; menuCritDispOn
-                                       * takes work+0x90 once and seeds both points */
+    MenuObjTransform transform; /* +0x90: menuCritObjDraw reads
+                                 * position.x/z; menuCritDispOn
+                                 * takes work+0x90 once and seeds both points */
 } MenuCritWork;
 
 /* Bit of MenuCritWork.flags that hides the indicator: menuCritDispOff sets
  * it and menuCritObjDraw skips drawing while it is set. An enum constant
  * rather than a macro. */
-enum MenuCritWorkFlag {
-    MENU_CRIT_HIDDEN = 0x4
-};
+enum MenuCritWorkFlag { MENU_CRIT_HIDDEN = 0x4 };
 
 /* Reads the work slot as an int-sized word, like menuStockWorkGet below.
  * menuCritDispOn reloads the slot after each int store, as the original does. */
-static __inline__ MenuCritWork *menuCritWorkGet(ObjectTask *task)
-{
+static __inline__ MenuCritWork *menuCritWorkGet(ObjectTask *task) {
     /* Read as a u32 on purpose: a direct `(MenuCritWork *)task->work` cast
      * compiles the callers' loads differently. */
     return (MenuCritWork *)*(u32 *)&task->work;
 }
 
 typedef struct MenuStockWork {
-    u32 flags;                         /* +0x00: bit 0x4 hides the face */
+    u32 flags; /* +0x00: bit 0x4 hides the face */
     unsigned char unmodeled_04[0x6C];
-    int frameCount;                    /* +0x70: menuStockObj adds 1 every
-                                        * update; command 3 moves the face
-                                        * only once it is nonzero */
+    int frameCount; /* +0x70: menuStockObj adds 1 every
+                     * update; command 3 moves the face
+                     * only once it is nonzero */
     unsigned char unmodeled_74[4];
     /* A code-shape device, not data: width is only ever read and written as
      * `value`. `alias` is never accessed; it makes the int store to width
@@ -730,18 +715,18 @@ typedef struct MenuStockWork {
     union {
         int value;
         void *alias;
-    } width;                           /* +0x78: menuStockStart seeds 4;
-                                        * menuStockObj adds 4 while it is below
-                                        * 0x14 and writes 0x14 otherwise;
-                                        * menuStockObjDraw passes it as the
-                                        * sprite width */
-    int stockSlot;                     /* +0x7C: menuStockDead indexes
-                                        * actStockGet() with it */
-    int index;                         /* +0x80: the face's pStockObj slot;
-                                        * menuStockDead decrements every later
-                                        * face's index by one */
+    } width;       /* +0x78: menuStockStart seeds 4;
+                    * menuStockObj adds 4 while it is below
+                    * 0x14 and writes 0x14 otherwise;
+                    * menuStockObjDraw passes it as the
+                    * sprite width */
+    int stockSlot; /* +0x7C: menuStockDead indexes
+                    * actStockGet() with it */
+    int index;     /* +0x80: the face's pStockObj slot;
+                    * menuStockDead decrements every later
+                    * face's index by one */
     unsigned char unmodeled_84[0xC];
-    MenuObjTransform transform;        /* +0x90: menuStockDead writes its target */
+    MenuObjTransform transform; /* +0x90: menuStockDead writes its target */
 } MenuStockWork;
 
 /* Screen x/z of each stock face, read as int pairs. menuStockDead also indexes
@@ -756,9 +741,7 @@ void *objCmdTailGet(ObjectTask *task);
 
 /* Bit of MenuStockWork.flags that hides a face: menuStockStart sets it for
  * the fifth face and clears it for the other four; menuStockObjDraw tests it. */
-enum MenuStockWorkFlag {
-    MENU_STOCK_HIDDEN = 0x4
-};
+enum MenuStockWorkFlag { MENU_STOCK_HIDDEN = 0x4 };
 
 /*
  * Reads a stock face's MenuStockWork from its ObjectTask work slot as an
@@ -767,8 +750,7 @@ enum MenuStockWorkFlag {
  * conflicts with int stores only. Read as the published `void *`, gcc keeps
  * the first load across those stores.
  */
-static __inline__ MenuStockWork *menuStockWorkGet(ObjectTask *task)
-{
+static __inline__ MenuStockWork *menuStockWorkGet(ObjectTask *task) {
     return (MenuStockWork *)*(u32 *)&task->work;
 }
 
@@ -778,12 +760,12 @@ static __inline__ MenuStockWork *menuStockWorkGet(ObjectTask *task)
  * menuPlStatPut truncates to ints.
  */
 typedef struct MenuStatDisplay {
-    Vector4 position;                  /* +0x00 */
-    float ap;                          /* +0x10 */
-    float hp;                          /* +0x14 */
-    float ep;                          /* +0x18 */
+    Vector4 position; /* +0x00 */
+    float ap;         /* +0x10 */
+    float hp;         /* +0x14 */
+    float ep;         /* +0x18 */
     unsigned char unmodeled_1c[0x30 - 0x1C];
-    float bp;                          /* +0x30 */
+    float bp; /* +0x30 */
 } MenuStatDisplay;
 
 /*
@@ -797,9 +779,9 @@ typedef struct MenuStatDisplay {
 typedef struct MenuStatObjWork MenuStatObjWork;
 struct MenuStatObjWork {
     unsigned char unmodeled_00[0x78];
-    int charaId;       /* +0x78 */
-    int iconSlot;       /* +0x7C */
-    BattleUnit *unit;   /* +0x80 */
+    int charaId;      /* +0x78 */
+    int iconSlot;     /* +0x7C */
+    BattleUnit *unit; /* +0x80 */
     unsigned char unmodeled_84[0x90 - 0x84];
     MenuStatDisplay display; /* +0x90 */
 };
@@ -826,10 +808,7 @@ static int mapH;
 
 /* The two values mapH rests at: menuMapHSet(nonzero) selects MENU_MAP_H_SET,
  * and menuMapHSet(0) and menuStatDispCreate select MENU_MAP_H_RESET. */
-enum MenuMapH {
-    MENU_MAP_H_SET = 0x14,
-    MENU_MAP_H_RESET = 0x40
-};
+enum MenuMapH { MENU_MAP_H_SET = 0x14, MENU_MAP_H_RESET = 0x40 };
 
 static float ETRot;
 
@@ -857,16 +836,15 @@ extern const enum MenuStatStartZ menuStatStartZ;
 /* The common head of an on-screen object's work record: the flag word and
  * the +0x90 movement block. */
 typedef struct MenuObjWork {
-    u32 flags;                        /* +0x00: bit 2 hides the object */
+    u32 flags; /* +0x00: bit 2 hides the object */
     unsigned char unmodeled_04[0x8C];
-    MenuObjTransform transform;       /* +0x90 */
+    MenuObjTransform transform; /* +0x90 */
 } MenuObjWork;
 
 void objStdInit(ObjectTask *task);
 void *objCmdPush(ObjectTask *task);
 
-static __inline__ MenuStatObjWork *menuStatWorkGet(ObjectTask *task)
-{
+static __inline__ MenuStatObjWork *menuStatWorkGet(ObjectTask *task) {
     return (MenuStatObjWork *)*(u32 *)&task->work;
 }
 
@@ -874,8 +852,7 @@ static __inline__ MenuStatObjWork *menuStatWorkGet(ObjectTask *task)
  * Creates the battle status display: the ATB, key guide, boost and critical
  * objects, five stock faces, and one status object per unit in unit table 0.
  */
-void menuStatDispCreate(void)
-{
+void menuStatDispCreate(void) {
     MenuCmdEntryView *entry;
     MenuObjTransform *transform;
     ObjectTask *task;
@@ -1012,7 +989,6 @@ void menuStatDispCreate(void)
     }
 }
 
-
 /* Removes the status display objects and closes the battle, ether and item windows. */
 void menuStatDispRemove(void) {
     int i;
@@ -1057,8 +1033,7 @@ void menuStatDispRemove(void) {
 }
 
 /* Empty body, as in the original. */
-void menuStatPreObj(void) {
-}
+void menuStatPreObj(void) {}
 
 void menuStatTexTrans(void);
 
@@ -1076,8 +1051,7 @@ int objStdMove(ObjectTask *task);
  * the two rest heights, and turns the event-timer ring (ETRot) by 8 degrees
  * per update toward ETRotDist, snapping once within one step.
  */
-void menuATBObj(ObjectTask *task)
-{
+void menuATBObj(ObjectTask *task) {
     MenuCmdEntryView *entry;
     float step;
     float twoPi;
@@ -1088,8 +1062,7 @@ void menuATBObj(ObjectTask *task)
     /* Unsigned switch; the case 2 body is written ahead of case 1 to match the
      * original's layout. */
     switch ((unsigned int)entry->selector) {
-    case 0:
-        break;
+    case 0: break;
     case 2:
         objHatoVec(task, 8);
         if (objStdMove(task) != 0) {
@@ -1134,8 +1107,7 @@ void menuATBObj(ObjectTask *task)
 }
 
 /* Empty body, as in the original. */
-void menuKeyGuideObj(void) {
-}
+void menuKeyGuideObj(void) {}
 
 void menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase);
 
@@ -1183,8 +1155,7 @@ void menuStatObj(ObjectTask *arg0) {
     display = &((MenuStatObjWork *)*(u32 *)&arg0->work)->display;
     cmd = objCmdPtrGet(arg0);
     switch (cmd[0]) {
-    case 0:
-        break;
+    case 0: break;
     case 2:
         objHatoVec(arg0, 8);
         if (objStdMove(arg0) != 0) {
@@ -1211,53 +1182,57 @@ void menuStatObj(ObjectTask *arg0) {
     d0 = up->dblActKind - *p0;
     if (d0 < 0.0f) {
         n0 = -d0;
-        if (n0 < 0.5f) goto snap0;
+        if (n0 < 0.5f)
+            goto snap0;
         goto lerp0;
     }
     if (d0 < 0.5f) {
-snap0:
+    snap0:
         *p0 = up->dblActKind;
     } else {
-lerp0:
+    lerp0:
         *p0 = *p0 + (up->dblActKind - *p0) * 0.25f;
     }
     d1 = up->currentHp - *p1;
     if (d1 < 0.0f) {
         n1 = -d1;
-        if (n1 < 0.5f) goto snap1;
+        if (n1 < 0.5f)
+            goto snap1;
         goto lerp1;
     }
     if (d1 < 0.5f) {
-snap1:
+    snap1:
         *p1 = up->currentHp;
     } else {
-lerp1:
+    lerp1:
         *p1 = *p1 + (up->currentHp - *p1) * 0.125f;
     }
     d2 = up->currentEp - *p2;
     if (d2 < 0.0f) {
         n2 = -d2;
-        if (n2 < 0.5f) goto snap2;
+        if (n2 < 0.5f)
+            goto snap2;
         goto lerp2;
     }
     if (d2 < 0.5f) {
-snap2:
+    snap2:
         *p2 = up->currentEp;
     } else {
-lerp2:
+    lerp2:
         *p2 = *p2 + (up->currentEp - *p2) * 0.125f;
     }
     d3 = up->bpGauge - *p3;
     if (d3 < 0.0f) {
         n3 = -d3;
-        if (n3 < 0.5f) goto snap3;
+        if (n3 < 0.5f)
+            goto snap3;
         goto lerp3;
     }
     if (d3 < 0.5f) {
-snap3:
+    snap3:
         *p3 = up->bpGauge;
     } else {
-lerp3:
+    lerp3:
         *p3 = *p3 + (up->bpGauge - *p3) * 0.125f;
     }
     /* Without any status bits, the object resets to character 7 and icon 0x8000. */
@@ -1291,7 +1266,8 @@ lerp3:
                     break;
                 }
             }
-            if (ret != -1) break;
+            if (ret != -1)
+                break;
             bit = 0x8000;
         }
         if (ret == -1) {
@@ -1498,8 +1474,7 @@ void menuBoostObjDrawSel(ObjectTask *task) {
  */
 extern ObjectTask *pBoostObj;
 
-void menuBoostDisp(int enabled)
-{
+void menuBoostDisp(int enabled) {
     if (enabled != 0) {
         ((MenuObjWork *)pBoostObj->work)->flags &= ~4; /* clear hidden bit 2 */
         return;
@@ -1514,16 +1489,14 @@ void *objCmdPush(ObjectTask *task);
  * count, queues command 1 (move in from x 576 to x 376 at z 310) and clears
  * the hidden bit. The three constants stay locals, in the original's load order.
  */
-void menuCritDispOn(int count)
-{
+void menuCritDispOn(int count) {
     MenuCmdEntryView *entry;
     MenuObjTransform *transform;
     float startX;
     float z;
     float endX;
 
-    if ((menuCritWorkGet(pCritObj)->flags & MENU_CRIT_HIDDEN) == 0 &&
-        menuCritWorkGet(pCritObj)->count == count) {
+    if ((menuCritWorkGet(pCritObj)->flags & MENU_CRIT_HIDDEN) == 0 && menuCritWorkGet(pCritObj)->count == count) {
         return;
     }
     entry = objCmdPush(pCritObj);
@@ -1542,8 +1515,7 @@ void menuCritDispOn(int count)
     menuCritWorkGet(pCritObj)->flags &= ~MENU_CRIT_HIDDEN;
 }
 
-void menuCritDispOff(void)
-{
+void menuCritDispOff(void) {
     menuCritWorkGet(pCritObj)->flags |= MENU_CRIT_HIDDEN;
 }
 /* The work slot holds the address of the indicator's MenuCritWork.
@@ -1552,8 +1524,7 @@ void menuCritDispOff(void)
  * there casts the slot itself instead of caching it. */
 
 /* Critical indicator callback: runs its move command, then advances the queue. */
-int menuCritObj(ObjectTask *task)
-{
+int menuCritObj(ObjectTask *task) {
     MenuCmdEntryView *entry;
     MenuCritWork *work;
     int result;
@@ -1573,15 +1544,13 @@ int menuCritObj(ObjectTask *task)
 
 void menuStatIconEnvMake(void *packet);
 
-
 /*
  * Draws the critical banner and, for a nonzero count, its digit cell (0x18
  * wide). The digit's sheet offset is computed in its own statement ahead of
  * the first call: the original keeps it live across that call, and one
  * combined (count - 1) * 0x18 + 0xB1 expression would fold to a different form.
  */
-void menuCritObjDraw(ObjectTask *task)
-{
+void menuCritObjDraw(ObjectTask *task) {
     GrPacket packet;
     int x;
     int z;
@@ -1603,8 +1572,7 @@ void menuCritObjDraw(ObjectTask *task)
             digit = count - 1;
             digitX = digit * 0x18;
             menuStatSprite(&packet, x + 0x12, z + 4, 0x41, 0x10, 0xB1, 0x2A);
-            menuStatSprite(&packet, x + 0x53, z + 4, 0x18, 0x10,
-                           digitX + 0xB1, 0x3B);
+            menuStatSprite(&packet, x + 0x53, z + 4, 0x18, 0x10, digitX + 0xB1, 0x3B);
         }
         grCloseSpr();
         grPacketSend(&packet);
@@ -1622,8 +1590,7 @@ void menuTgtLineDisp(ObjectTask *task, GrPacket *packet);
  * Draws the ATB window: the event timer ring and the map, plus the map item
  * and target line while the map is at its reset height.
  */
-void menuATBObjDraw(ObjectTask *task)
-{
+void menuATBObjDraw(ObjectTask *task) {
     GrPacket packet;
     int h;
 
@@ -1642,8 +1609,7 @@ void menuATBObjDraw(ObjectTask *task)
 }
 
 /* Sets the rest height mapH moves toward: nonzero selects MENU_MAP_H_SET. */
-void menuMapHSet(int enable)
-{
+void menuMapHSet(int enable) {
     if (enable != 0) {
         mapHDist = MENU_MAP_H_SET;
         return;
@@ -1652,13 +1618,14 @@ void menuMapHSet(int enable)
 }
 
 int curSelGrpGet(void);
-void menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight, int srcBottom);
-void menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight, int srcBottom, const MenuRGBA *rgba);
+void menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
+                     int srcBottom);
+void menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
+                        int srcBottom, const MenuRGBA *rgba);
 extern const MenuRGBA menuBlueRedColors[2];
 
 /* Draws the battle map panel at the ATB window's position, sized by mapH. */
-void menuMapDisp(ObjectTask *task, GrPacket *packet)
-{
+void menuMapDisp(ObjectTask *task, GrPacket *packet) {
     int sp20;
     int h;
     int d;
@@ -1722,8 +1689,7 @@ void menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x, in
  * task->work's +0x90 block is the map item's world position (MenuObjTransform);
  * only x and z feed this draw call.
  */
-void menuMapItemDisp(ObjectTask *task, GrPacket *packet)
-{
+void menuMapItemDisp(ObjectTask *task, GrPacket *packet) {
     MenuObjWork *work;
     int x;
     int z;
@@ -1758,8 +1724,7 @@ void menuStatEnvMake(void *packet);
  * for an enemy target, and the target's HP: style 1 while it is below
  * 10000 and skill 0x41 is equipped, style 3 otherwise.
  */
-void menuTgtLineDisp(ObjectTask *task, GrPacket *packet)
-{
+void menuTgtLineDisp(ObjectTask *task, GrPacket *packet) {
     MenuObjWork *work;
     BattleUnit *target;
     Actor *actor;
@@ -1815,8 +1780,7 @@ extern BattleUnit **actStockGet(void);
  * before the width store: the original loads both table words first, and the
  * union width (see MenuStockWork) is stored with alias set 0.
  */
-void menuStockStart(void)
-{
+void menuStockStart(void) {
     ObjectTask *task;
     Vector4 *position;
     MenuCmdEntryView *entry;
@@ -1850,8 +1814,7 @@ void menuStockStart(void)
  * hidden. Every record access goes through menuStockWorkGet, because the
  * original reloads the work slot after the int store to index.
  */
-void menuStockNext(void)
-{
+void menuStockNext(void) {
     ObjectTask *task;
     MenuObjTransform *transform;
     MenuCmdEntryView *entry;
@@ -1883,8 +1846,7 @@ void menuStockNext(void)
  * the position, and the work slot is re-read through menuStockWorkGet after
  * the command store.
  */
-void menuStockBoost(void)
-{
+void menuStockBoost(void) {
     ObjectTask *task;
     MenuObjTransform *transform;
     MenuCmdEntryView *entry;
@@ -1919,8 +1881,7 @@ extern int printf(const char *format, ...);
  * still occupied, every later face is sent one position left. printf takes
  * only dead and i: passing the decremented index as well adds a copy.
  */
-void menuStockDead(int dead)
-{
+void menuStockDead(int dead) {
     ObjectTask *task;
     MenuCmdEntryView *entry;
     MenuObjTransform *transform;
@@ -1952,8 +1913,7 @@ void menuStockDead(int dead)
  * Per-frame update of a stock face: runs its command (1 slides left, 3 slides
  * in once frameCount is set) and grows its width toward 0x14.
  */
-void menuStockObj(ObjectTask *task)
-{
+void menuStockObj(ObjectTask *task) {
     MenuCmdEntryView *entry;
     MenuStockWork *stock;
 
@@ -1961,16 +1921,14 @@ void menuStockObj(ObjectTask *task)
     /* Unsigned switch, which reproduces the original's equality chain; a
      * signed selector would split it differently. */
     switch ((unsigned int)entry->selector) {
-    case 0:
-        break;
+    case 0: break;
     case 1:
         objHatoVec(task, 2);
         if (objStdMove(task) != 0) {
             objCmdNext(task);
         }
         break;
-    case 2:
-        break;
+    case 2: break;
     case 3:
         if (((MenuStockWork *)task->work)->frameCount != 0) {
             objHatoVec(task, 2);
@@ -1992,12 +1950,12 @@ void menuStockObj(ObjectTask *task)
  * MenuActStockView stock array, then the words this function reads).
  */
 typedef struct MenuActStockDrawView {
-    BattleUnit *stock[4];   /* +0x00 */
-    BattleUnit *boost[2];   /* +0x10: battle_init.c ActStock.boost */
-    int count;              /* +0x18: 0 draws no face */
-    int picked;             /* +0x1C: subtracted from count */
-    BattleUnit *boostUnit;  /* +0x20: face 4's unit */
-    int boostState;         /* +0x24: compared with 2 */
+    BattleUnit *stock[4];  /* +0x00 */
+    BattleUnit *boost[2];  /* +0x10: battle_init.c ActStock.boost */
+    int count;             /* +0x18: 0 draws no face */
+    int picked;            /* +0x1C: subtracted from count */
+    BattleUnit *boostUnit; /* +0x20: face 4's unit */
+    int boostState;        /* +0x24: compared with 2 */
 } MenuActStockDrawView;
 
 /* A stock unit's actor flags, read as one doubleword. */
@@ -2015,8 +1973,10 @@ typedef struct MenuStockActor {
 
 extern int frameCntGet(void);
 void faceUVGet(BattleUnit *unit, int *srcX, int *srcY);
-void menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight, int srcBottom);
-void menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight, int srcBottom, const MenuRGBA *rgba);
+void menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
+                     int srcBottom);
+void menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
+                        int srcBottom, const MenuRGBA *rgba);
 
 /*
  * Draws one stock face beside the ATB gauge: the face of the unit queued in
@@ -2025,10 +1985,9 @@ void menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, i
  * Ordering notes: faces is computed before the count test, and the pulse is
  * stored as b, g, r to match the original's store order.
  */
-void menuStockObjDraw(ObjectTask *task)
-{
+void menuStockObjDraw(ObjectTask *task) {
     GrPacket packet;
-    MenuRGBA color = { 0, 0, 0, 0x80 };
+    MenuRGBA color = {0, 0, 0, 0x80};
     int srcX;
     int srcY;
     MenuActStockDrawView *stock;
@@ -2121,8 +2080,7 @@ void menuStockObjDraw(ObjectTask *task)
  * selects 0xD5, else 0xEA. Neither bit has an established name, so they stay
  * numeric.
  */
-void faceUVGet(BattleUnit *unit, int *srcX, int *srcY)
-{
+void faceUVGet(BattleUnit *unit, int *srcX, int *srcY) {
     int chrId;
     CalcUnitParam *up;
     u16 flags;
@@ -2153,8 +2111,7 @@ extern float *dataPosTblGet(int index);
  * sprite and the other lists another. The target's marker position is stored
  * to selX/selY.
  */
-void menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x, int z)
-{
+void menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x, int z) {
     MenuRGBA col[3];
     BattleUnit **tbl;
     BattleUnit *unit;
@@ -2180,8 +2137,8 @@ void menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x, in
             continue;
         }
         id = calcUPGet(unit)->posId;
-        if (calcStatGetNorm(tbl[i], 2, 0x100) != 0 || calcStatGetNorm(tbl[i], 2, 0x80) != 0
-            || calcStatGetNorm(tbl[i], 6, 0x4000) != 0 || calcStatGetNorm(tbl[i], 6, 0x2000) != 0) {
+        if (calcStatGetNorm(tbl[i], 2, 0x100) != 0 || calcStatGetNorm(tbl[i], 2, 0x80) != 0 ||
+            calcStatGetNorm(tbl[i], 6, 0x4000) != 0 || calcStatGetNorm(tbl[i], 6, 0x2000) != 0) {
             c = 1;
         } else if (calcStatGetNorm(tbl[i], 0, 0x1000) != 0 || calcStatGetNorm(tbl[i], 4, 0x800) != 0) {
             c = 2;
@@ -2229,8 +2186,7 @@ void menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x, in
  * green, or magenta when the line is blocked. The depth is written as an
  * integer constant, which the original converts at run time.
  */
-void menuSelLine(GrPacket *packet, int x0, int y0, int x1, int y1, int blocked)
-{
+void menuSelLine(GrPacket *packet, int x0, int y0, int x1, int y1, int blocked) {
     GrF2Vertices line;
     int depth;
 
@@ -2263,8 +2219,7 @@ void menuSelLine(GrPacket *packet, int x0, int y0, int x1, int y1, int blocked)
     grCloseF2();
 }
 
-void menuEventTimerDisp(ObjectTask *task, GrPacket *packet)
-{
+void menuEventTimerDisp(ObjectTask *task, GrPacket *packet) {
     MenuObjWork *work;
     int x;
     int y;
@@ -2288,8 +2243,7 @@ extern float xglCos(float angle);
  * Draws the event timer ring: twelve quads on a circle of radius 28, rotated
  * by ETRot. A quad is drawn only when its first vertex lies above its third.
  */
-void menuEventTimerDispSub(ObjectTask *task, GrPacket *packet)
-{
+void menuEventTimerDispSub(ObjectTask *task, GrPacket *packet) {
     float ring[12][4];
     float *point;
     Vector4 *dst;
@@ -2435,13 +2389,11 @@ void menuStatObjDraw(ObjectTask *task) {
     }
 }
 
-
 /*
  * Returns the unit's charaId minus 1. An AGWS unit, or a non-AGWS unit with a
  * charaId in 0xBB..0xC2, reports its linked unit's charaId instead.
  */
-int menuStatChrIdGet(BattleUnit *unit)
-{
+int menuStatChrIdGet(BattleUnit *unit) {
     int charaId;
     CalcUnitParam *up;
 
@@ -2471,8 +2423,7 @@ void menuStatIconPut(GrPacket *packet, int x, int y, int charaId, int statFlags)
  * the face, the value labels, HP/EP, the AP and BP bars, and the status icon
  * when an icon slot is selected.
  */
-void menuPlStatPut(ObjectTask *task, GrPacket *packet, BattleUnit *unit)
-{
+void menuPlStatPut(ObjectTask *task, GrPacket *packet, BattleUnit *unit) {
     /* The spilled locals keep the original's slots in declaration order
      * (0x10 up, 0x14 charaId, 0x18 iconSlot, 0x1C ap, 0x20 ep, 0x24 bp). */
     CalcUnitParam *up;
@@ -2553,8 +2504,7 @@ typedef struct NumPutCol {
 } NumPutCol;
 extern const NumPutCol numPutCol;
 
-void menuNumPut(GrPacket *packet, int x, int y, int value, int digits, int style)
-{
+void menuNumPut(GrPacket *packet, int x, int y, int value, int digits, int style) {
     NumPutCol col = numPutCol;
     int colorRow;
     int srcY;
@@ -2605,8 +2555,7 @@ void menuNumPut(GrPacket *packet, int x, int y, int value, int digits, int style
  * Draws the six-cell AP bar; a cell shows its filled source while amount is
  * still positive. The unit argument is passed by menuPlStatPut but never read.
  */
-void menuApBarPut(GrPacket *packet, int x, int y, int amount, BattleUnit *unit)
-{
+void menuApBarPut(GrPacket *packet, int x, int y, int amount, BattleUnit *unit) {
     int i;
     int xPosition;
 
@@ -2638,8 +2587,7 @@ extern void grCloseF4(void);
  * The BP bar: a quad 4 pixels high and length pixels long, at
  * (x + 0x49, y + 0x36), in the fixed colour (0xFF, 0x20, 0x80).
  */
-void menuBpBarPut(GrPacket *packet, int x, int y, int length)
-{
+void menuBpBarPut(GrPacket *packet, int x, int y, int length) {
     GrF4Vertices quad;
 
     grOpenF4(packet);
@@ -2667,8 +2615,7 @@ void menuBpBarPut(GrPacket *packet, int x, int y, int length)
  * Index of the first icon entry of the character's table whose flags share a
  * bit with statFlags (a status flag mask), or -1 when none does.
  */
-int menuStatIconChk(int charaId, int statFlags)
-{
+int menuStatIconChk(int charaId, int statFlags) {
     StatIconEntry *icons;
     int index;
 
@@ -2686,16 +2633,14 @@ int menuStatIconChk(int charaId, int statFlags)
 
 int menuStatIconChk(int charaId, int statFlags);
 
-void menuStatIconPut(GrPacket *packet, int x, int y, int charaId, int statFlags)
-{
+void menuStatIconPut(GrPacket *packet, int x, int y, int charaId, int statFlags) {
     StatIconEntry *icons;
     int index;
 
     icons = statTbl[charaId];
     index = menuStatIconChk(charaId, statFlags);
     if (index != -1) {
-        menuStatSprite(packet, x + 0x90, y + 0x32, 0x16, 0x18, icons[index].srcX,
-                       icons[index].srcY);
+        menuStatSprite(packet, x + 0x90, y + 0x32, 0x16, 0x18, icons[index].srcX, icons[index].srcY);
     }
 }
 
@@ -2706,12 +2651,12 @@ void menuStatIconPut(GrPacket *packet, int x, int y, int charaId, int statFlags)
  * this call adds.
  */
 struct StatNameOpenParams {
-    int textId;                    /* +0x00: 8 at this call site */
-    int speaker;                   /* +0x04: 0x68 at this call site */
-    int flags;                     /* +0x08: 0x00FFFFFD */
-    int priority;                  /* +0x0C: 0x800000B0 at this call site */
-    const char *target;            /* +0x10: dataStatNameGet's resolved name */
-    const char *iconGraphic;       /* +0x14: menuStatusText */
+    int textId;              /* +0x00: 8 at this call site */
+    int speaker;             /* +0x04: 0x68 at this call site */
+    int flags;               /* +0x08: 0x00FFFFFD */
+    int priority;            /* +0x0C: 0x800000B0 at this call site */
+    const char *target;      /* +0x10: dataStatNameGet's resolved name */
+    const char *iconGraphic; /* +0x14: menuStatusText */
 };
 void eBattleWinOpen2(struct StatNameOpenParams *params);
 int menuStatIconChk(int charaId, int iconSlot);
@@ -2719,8 +2664,7 @@ const char menuStatusText[8] = "Status";
 extern void eBattleWinMain2(void);
 
 /* Opens the status-name window for the unit's icon while the battle menu is open. */
-void menuStatNamePut(ObjectTask *task)
-{
+void menuStatNamePut(ObjectTask *task) {
     struct StatNameOpenParams params;
     MenuStatObjWork *work;
     int charaId;
@@ -2789,8 +2733,7 @@ void menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int y);
  * is read in its own branch, lines before buttons, and both lists are walked
  * by index, as the original's code shape requires.
  */
-void menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase)
-{
+void menuKeyGuideDisp(ObjectTask *guideTask, BattleUnit *unitTask, int phase) {
     GrPacket packet;
     MenuObjWork *work;
     BattleUnit *target;
@@ -2885,12 +2828,10 @@ static UvTblEntry uvTbl[8];
  * The index is decremented in its own statement, as the original does before
  * the table index.
  */
-void keyGideDisp(GrPacket *packet, int x, int y, int button)
-{
+void keyGideDisp(GrPacket *packet, int x, int y, int button) {
     grOpenSpr(packet);
     button--;
-    menuStatSprite(packet, x, y, uvTbl[button].width, uvTbl[button].height, uvTbl[button].srcX,
-                   uvTbl[button].srcY);
+    menuStatSprite(packet, x, y, uvTbl[button].width, uvTbl[button].height, uvTbl[button].srcX, uvTbl[button].srcY);
     grCloseSpr();
 }
 
@@ -2900,8 +2841,7 @@ typedef struct GuideFrameCol {
 } GuideFrameCol;
 extern const GuideFrameCol guideFrameCol;
 
-void menuGuideFrameDisp(GrPacket *packet, int x, int y, int width, int sel)
-{
+void menuGuideFrameDisp(GrPacket *packet, int x, int y, int width, int sel) {
     GuideFrameCol col;
 
     col = guideFrameCol;
@@ -2925,8 +2865,7 @@ void menuFontPut(GrPacket *packet, int x, int y, const char *text);
  * Draws a unit's name: a frame, then the name right-aligned by its
  * length. isEnemy selects the enemy or the player name table.
  */
-void monsNameDisp(void *packet, BattleUnit *unitTask, int x, int y, int isEnemy)
-{
+void monsNameDisp(void *packet, BattleUnit *unitTask, int x, int y, int isEnemy) {
     const char *name;
     int len;
 
@@ -2948,12 +2887,12 @@ void monsNameDisp(void *packet, BattleUnit *unitTask, int x, int y, int isEnemy)
  * dataTecGet's record, as far as menuKeyGuideHelp and menuKeyGuideVal read it.
  */
 typedef struct MenuTecData {
-    unsigned char attr;     /* +0x00: menuKeyGuideHelp's `& 3` picks atr1Name */
+    unsigned char attr; /* +0x00: menuKeyGuideHelp's `& 3` picks atr1Name */
     unsigned char unmodeled_01[0x05 - 0x01];
-    signed char extraRow;   /* +0x05: nonzero gives the key guide frame its second row */
+    signed char extraRow; /* +0x05: nonzero gives the key guide frame its second row */
     unsigned char unmodeled_06[0x11 - 0x06];
-    signed char kind;       /* +0x11: compared with TEC_KIND_FIXED_AP */
-    unsigned short attr2;   /* +0x12: masked by 0xE0 (atr2Name) and 0x1F in menuKeyGuideHelp; name not established */
+    signed char kind;     /* +0x11: compared with TEC_KIND_FIXED_AP */
+    unsigned short attr2; /* +0x12: masked by 0xE0 (atr2Name) and 0x1F in menuKeyGuideHelp; name not established */
 } MenuTecData;
 
 /*
@@ -2964,7 +2903,7 @@ typedef struct MenuWpnData {
     signed char apCost;     /* +0x0F */
     unsigned char equipped; /* +0x10 */
     unsigned char unmodeled_11[0x14 - 0x11];
-    short tecId;            /* +0x14: calcTakeEpGet's argument */
+    short tecId; /* +0x14: calcTakeEpGet's argument */
 } MenuWpnData;
 
 extern MenuTecData *dataTecGet(int tecId);
@@ -3038,46 +2977,26 @@ void menuKeyGuideHelp(GrPacket *packet, BattleUnit *task, int cmd, int x, int y)
                 }
             }
             i = 2;
-atr1_have:;
+        atr1_have:;
             strcat(sp, atr1Name[i]);
             strcat(sp, menuJpText3);
             a = dataTecGet(tid)->attr2 & 0xE0;
             switch (a) {
-            case 0x40:
-                i = 1;
-                break;
-            case 0x20:
-                i = 2;
-                break;
-            case 0x80:
-                i = 0;
-                break;
-            default:
-                i = 3;
-                break;
+            case 0x40: i = 1; break;
+            case 0x20: i = 2; break;
+            case 0x80: i = 0; break;
+            default: i = 3; break;
             }
             strcat(sp, atr2Name[i]);
             strcat(sp, menuJpText3);
             h = dataTecGet(tid)->attr2 & 0x1F;
             switch (h) {
-            case 16:
-                i = 0;
-                break;
-            case 8:
-                i = 1;
-                break;
-            case 4:
-                i = 2;
-                break;
-            case 2:
-                i = 3;
-                break;
-            case 1:
-                i = 4;
-                break;
-            default:
-                i = 5;
-                break;
+            case 16: i = 0; break;
+            case 8: i = 1; break;
+            case 4: i = 2; break;
+            case 2: i = 3; break;
+            case 1: i = 4; break;
+            default: i = 5; break;
             }
             strcat(sp, atr3Name[i]);
         }
@@ -3106,8 +3025,7 @@ extern MenuWpnData *dataWpnGet(int weaponId);
  * and sets the sprite's arguments in order; a plain statement list gives a
  * tail call and another argument order.
  */
-void menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int y)
-{
+void menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int y) {
     MenuWpnData *weapon;
     int slot;
     int tecId;
@@ -3165,18 +3083,18 @@ void objDmgNumDraw(ObjectTask *task);
  * objDmgNumCreate writes are known; the span before them is not used here. */
 typedef struct {
     unsigned char unmodeled_00[0x70];
-    int countdown;         /* +0x70: objDmgNumCreate always sets 30 */
-    int value;              /* +0x74 */
-    int flags;               /* +0x78 */
-    int dy;                 /* +0x7C: objDmgNum stores the vertical offset here */
-    void *target;           /* +0x80 */
+    int countdown; /* +0x70: objDmgNumCreate always sets 30 */
+    int value;     /* +0x74 */
+    int flags;     /* +0x78 */
+    int dy;        /* +0x7C: objDmgNum stores the vertical offset here */
+    void *target;  /* +0x80 */
     unsigned char unmodeled_84[0x90 - 0x84];
-    Vector4 position;       /* +0x90: objDmgNum passes it to sefGetNullPosition */
+    Vector4 position; /* +0x90: objDmgNum passes it to sefGetNullPosition */
 } DmgNumWork;
 
-/* Creates a damage number task for target that shows value; the low byte of flags selects the display type, the next byte the message icon. */
-ObjectTask *objDmgNumCreate(void *target, int value, int flags)
-{
+/* Creates a damage number task for target that shows value; the low byte of flags selects the display type, the next
+ * byte the message icon. */
+ObjectTask *objDmgNumCreate(void *target, int value, int flags) {
     ObjectTask *task;
     DmgNumWork *work;
 
@@ -3199,16 +3117,18 @@ extern int grBBCalc(ObjectTask *task, int *screenX, int *screenY);
  * Moves the damage number to the target's null position with the vertical
  * offset for the current countdown step, and removes the task when it ends.
  */
-void objDmgNum(ObjectTask *task)
-{
+void objDmgNum(ObjectTask *task) {
     int ofs[30] = {
-        0, 8, 14, 8, 0, -8, -14, -3, 0, 3, 6, 5, 0, -3, -5, -3,
-        0, 3, 4, 2, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 8, 14, 8, 0, -8, -14, -3, 0, 3, 6, 5, 0, -3, -5, -3, 0, 3, 4, 2, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0,
     };
     DmgNumWork *work;
 
     /* Codegen-only statement: it keeps the work load after the table copy, as the original orders it. */
-    { float _sb = task != 0; if (_sb) {} }
+    {
+        float _sb = task != 0;
+        if (_sb) {
+        }
+    }
     work = task->work;
     sefGetNullPosition(&work->position, *(void **)((char *)work->target + 0x14), 15, 0);
     work->dy = ofs[30 - work->countdown];
@@ -3221,8 +3141,7 @@ void dmgMsgPut(GrPacket *packet, int x, int y, int id);
 void dmgNumPut(GrPacket *packet, int x, int y, int num, int type);
 
 /* Draws the damage number and its message icon while grBBCalc returns nonzero for the task. */
-void objDmgNumDraw(ObjectTask *task)
-{
+void objDmgNumDraw(ObjectTask *task) {
     GrPacket packet;
     DmgNumWork *work;
     int x;
@@ -3247,12 +3166,15 @@ void objDmgNumDraw(ObjectTask *task)
         ofs = (ofs >= 0) ? -ofs : 0;
         dy = work->dy;
         switch (type) {
-        case 0:
-            dmgMsgPut(&packet, x, y + dy, 2);
-            break;
-        case 1: case 2: case 3: case 4: case 7: case 8: case 9: case 10:
-            dmgNumPut(&packet, x, y + dy, work->value, type);
-            break;
+        case 0: dmgMsgPut(&packet, x, y + dy, 2); break;
+        case 1:
+        case 2:
+        case 3:
+        case 4:
+        case 7:
+        case 8:
+        case 9:
+        case 10: dmgNumPut(&packet, x, y + dy, work->value, type); break;
         }
         id = -1;
         if (bits & 1) {
@@ -3278,8 +3200,7 @@ typedef struct DmgMsgUVTbl {
 } DmgMsgUVTbl;
 extern const DmgMsgUVTbl dmgMsgUVTbl;
 
-void dmgMsgPut(GrPacket *packet, int x, int y, int id)
-{
+void dmgMsgPut(GrPacket *packet, int x, int y, int id) {
     DmgMsgUVTbl tbl = dmgMsgUVTbl;
 
     menuStatSprite(packet, x - 0x12, y - 0xE, tbl.e[id].width, tbl.e[id].height, tbl.e[id].srcX, tbl.e[id].srcY);
@@ -3288,9 +3209,9 @@ void dmgMsgPut(GrPacket *packet, int x, int y, int id)
 void menuStatSpriteRGB(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY, const MenuRGBA *rgba);
 
 /* Draws num as up to four decimal digits, centred on x. */
-void dmgNumPut(GrPacket *packet, int x, int y, int num, int type)
-{
-    MenuRGBA col[4] = {{0xFF, 0xFF, 0xFF, 0x80}, {0x00, 0xFF, 0x00, 0x80}, {0x00, 0xFF, 0xFF, 0x80}, {0x00, 0xFF, 0x00, 0x80}};
+void dmgNumPut(GrPacket *packet, int x, int y, int num, int type) {
+    MenuRGBA col[4] = {
+        {0xFF, 0xFF, 0xFF, 0x80}, {0x00, 0xFF, 0x00, 0x80}, {0x00, 0xFF, 0xFF, 0x80}, {0x00, 0xFF, 0x00, 0x80}};
     int place;
     int divisor;
     int digits;
@@ -3314,23 +3235,13 @@ void dmgNumPut(GrPacket *packet, int x, int y, int num, int type)
         digits = 1;
     }
     switch (type) {
-    case 1:
-        colorRow = 0;
-        break;
-    case 2:
-        colorRow = 1;
-        break;
+    case 1: colorRow = 0; break;
+    case 2: colorRow = 1; break;
     case 3:
     case 9:
-    case 10:
-        colorRow = 2;
-        break;
-    case 4:
-        colorRow = 3;
-        break;
-    default:
-        colorRow = 0;
-        break;
+    case 10: colorRow = 2; break;
+    case 4: colorRow = 3; break;
+    default: colorRow = 0; break;
     }
     place = 4;
     penX = x - ((digits * digitWidth) / 2);
@@ -3348,8 +3259,7 @@ void dmgNumPut(GrPacket *packet, int x, int y, int num, int type)
 }
 
 /* Returns the index of text[0] in the single-byte font table, or -1 when it is absent. */
-int menuFontIdxGet(const signed char *text)
-{
+int menuFontIdxGet(const signed char *text) {
     static const signed char *font = menu0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzText;
     int index;
 
@@ -3362,8 +3272,7 @@ int menuFontIdxGet(const signed char *text)
 }
 
 /* Returns 175 plus the index of the two-byte glyph at text in the table menuJpText4, or -1 when absent. */
-int menuDFontIdxGet(const signed char *text)
-{
+int menuDFontIdxGet(const signed char *text) {
     static const signed char *font = menuJpText4;
     int index;
 
@@ -3374,7 +3283,6 @@ int menuDFontIdxGet(const signed char *text)
     }
     return -1;
 }
-
 
 /* The font sheet is a 25-column grid of 0xA x 0x12 (10x18) glyph cells. */
 #define FONT_GLYPH_COLUMNS 25
@@ -3387,8 +3295,7 @@ void menuFontPutSub(GrPacket *packet, int x, int y, int charCode) {
 
     row = charCode / FONT_GLYPH_COLUMNS;
     col = charCode % FONT_GLYPH_COLUMNS;
-    menuStatSprite(packet, x, y, FONT_GLYPH_WIDTH, FONT_GLYPH_HEIGHT,
-                   col * FONT_GLYPH_WIDTH, row * FONT_GLYPH_HEIGHT);
+    menuStatSprite(packet, x, y, FONT_GLYPH_WIDTH, FONT_GLYPH_HEIGHT, col * FONT_GLYPH_WIDTH, row * FONT_GLYPH_HEIGHT);
 }
 
 extern int sscanf(const char *string, const char *format, ...);
@@ -3401,8 +3308,7 @@ extern const char menuJpText5[]; /* "%X": menuFontPut parses a '#'-escaped hex g
  * the body: the original tests text[0] through the text register and reloads
  * the byte through the cursor (a cursor-driven loop shares that load).
  */
-void menuFontPut(GrPacket *packet, int x, int y, const char *text)
-{
+void menuFontPut(GrPacket *packet, int x, int y, const char *text) {
     char hex[3];
     u32 glyph; /* sscanf "%X" target; menuFontIdxGet/menuDFontIdxGet store
                 * their index, -1 for none, into the same slot */
@@ -3463,8 +3369,7 @@ extern int grBBCalc(ObjectTask *task, int *screenX, int *screenY);
  * moved to the unit's null position, raised by 1.3, projected to the screen,
  * and restored afterwards. Enemy units (ACTOR_FLAG_ENEMY) get none.
  */
-void menuActCurPut(GrPacket *packet, ObjectTask *cursor, BattleUnit *unit, int frame)
-{
+void menuActCurPut(GrPacket *packet, ObjectTask *cursor, BattleUnit *unit, int frame) {
     MenuCursorTransform saved;
     int screenX;
     int screenY;
@@ -3507,8 +3412,10 @@ void menuStatSprite(GrPacket *packet, int x, int y, int width, int height, int s
     grPutSpr(packet, &sprite, 0);
 }
 
-/* Adds a sprite at (x, y) sampled from the texture rectangle srcLeft..srcRight, srcTop..srcBottom, in the neutral gray colour. */
-void menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight, int srcBottom) {
+/* Adds a sprite at (x, y) sampled from the texture rectangle srcLeft..srcRight, srcTop..srcBottom, in the neutral gray
+ * colour. */
+void menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
+                     int srcBottom) {
     GrSprite sprite;
     MenuColor color;
 
@@ -3528,7 +3435,8 @@ void menuStatSprite2(GrPacket *packet, int x, int y, int width, int height, int 
 }
 
 /* Same as menuStatSprite, with the colour taken from rgba. */
-void menuStatSpriteRGB(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY, const MenuRGBA *rgba) {
+void menuStatSpriteRGB(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY,
+                       const MenuRGBA *rgba) {
     GrSprite sprite;
 
     sprite.x0 = x;
@@ -3546,7 +3454,8 @@ void menuStatSpriteRGB(GrPacket *packet, int x, int y, int width, int height, in
 }
 
 /* Same as menuStatSprite2, with the colour taken from rgba. */
-void menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight, int srcBottom, const MenuRGBA *rgba) {
+void menuStatSprite2RGB(GrPacket *packet, int x, int y, int width, int height, int srcLeft, int srcTop, int srcRight,
+                        int srcBottom, const MenuRGBA *rgba) {
     GrSprite sprite;
 
     sprite.u0 = srcLeft;
@@ -3607,84 +3516,72 @@ extern unsigned short dataXtxAdrGet(int index);
  * binds.
  */
 
-void menuEnvMake(void *packet)
-{
+void menuEnvMake(void *packet) {
     unsigned short tbp0 = dataXtxAdrGet(0xD);
     unsigned short tbp1 = dataXtxAdrGet(0xE);
 
     GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(packet, 0x6,
-               tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
+    GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
     GS_REG_SET(packet, 0x42, 0);
     GS_REG_SET(packet, 0x47, 0x3000D);
     GS_REG_SET(packet, 0x8, 0);
     GS_REG_SET(packet, 0x14, 0);
 }
 
-void menuStatEnvMake(void *packet)
-{
+void menuStatEnvMake(void *packet) {
     unsigned short tbp0 = dataXtxAdrGet(0);
     unsigned short tbp1 = dataXtxAdrGet(3);
 
     GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(packet, 0x6,
-               tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
+    GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
     GS_REG_SET(packet, 0x42, 0);
     GS_REG_SET(packet, 0x47, 0x3000D);
     GS_REG_SET(packet, 0x8, 0);
     GS_REG_SET(packet, 0x14, 0);
 }
 
-void menuFaceEnvMake(void *packet)
-{
+void menuFaceEnvMake(void *packet) {
     unsigned short tbp0 = dataXtxAdrGet(0x8);
     unsigned short tbp1 = dataXtxAdrGet(0x9);
 
     GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(packet, 0x6,
-               tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
+    GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
     GS_REG_SET(packet, 0x42, 0);
     GS_REG_SET(packet, 0x47, 0x3000D);
     GS_REG_SET(packet, 0x8, 0);
     GS_REG_SET(packet, 0x14, 0);
 }
 
-void menuATBEnvMake(void *packet)
-{
+void menuATBEnvMake(void *packet) {
     unsigned short tbp0 = dataXtxAdrGet(4);
     unsigned short tbp1 = dataXtxAdrGet(7);
 
     GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(packet, 0x6,
-               tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
+    GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
     GS_REG_SET(packet, 0x42, 0);
     GS_REG_SET(packet, 0x47, 0x3000D);
     GS_REG_SET(packet, 0x8, 0);
     GS_REG_SET(packet, 0x14, 0);
 }
 
-void menuFontEnvMake(void *packet)
-{
+void menuFontEnvMake(void *packet) {
     unsigned short tbp0 = dataXtxAdrGet(0xB);
     unsigned short tbp1 = dataXtxAdrGet(0xC);
 
     GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(packet, 0x6,
-               tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
+    GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
     GS_REG_SET(packet, 0x42, 0x44);
     GS_REG_SET(packet, 0x47, 0x3000D);
     GS_REG_SET(packet, 0x8, 0);
     GS_REG_SET(packet, 0x14, 0);
 }
 
-void menuStatIconEnvMake(void *packet)
-{
+void menuStatIconEnvMake(void *packet) {
     unsigned short tbp0 = dataXtxAdrGet(0);
     unsigned short tbp1 = dataXtxAdrGet(1);
 
     GS_REG_SET(packet, 0xE, 0x1000000000008005LL);
-    GS_REG_SET(packet, 0x6,
-               tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
+    GS_REG_SET(packet, 0x6, tbp0 | ((long long)tbp1 << 37) | 0x2000000629340000LL);
     GS_REG_SET(packet, 0x42, 0);
     GS_REG_SET(packet, 0x47, 0x3000D);
     GS_REG_SET(packet, 0x8, 0);
@@ -3692,8 +3589,7 @@ void menuStatIconEnvMake(void *packet)
 }
 
 /* Sets TEX0_1 for the ATB texture with the CLUT of palette 0, 1 or, for any other value, 2. */
-void menuATBEnvPalSet(GrPacket *packet, int palette)
-{
+void menuATBEnvPalSet(GrPacket *packet, int palette) {
     unsigned short tbp;
     unsigned short cbp;
 
@@ -3705,16 +3601,17 @@ void menuATBEnvPalSet(GrPacket *packet, int palette)
     } else {
         cbp = dataXtxAdrGet(10);
     }
-    grGsRegSet(packet, SCE_GS_TEX0_1,(unsigned long long)tbp | ((unsigned long long)cbp << 37) | 0x2000000629340000ULL);
+    grGsRegSet(packet, SCE_GS_TEX0_1,
+               (unsigned long long)tbp | ((unsigned long long)cbp << 37) | 0x2000000629340000ULL);
 }
 
+const signed char menu0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzText[232] =
+    " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz                                                   "
+    "                                 .    '                      /                   -                                "
+    " ";
 
-
-const signed char menu0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzText[232] = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz                                                                                    .    '                      /                   -                                 ";
-
-
-
-const signed char menuJpText4[40] = "\241\277\241\241\241\246\241\241\241\260\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241\241";
+const signed char menuJpText4[40] = "\241\277\241\241\241\246\241\241\241\260\241\241\241\241\241\241\241\241\241\241"
+                                    "\241\241\241\241\241\241\241\241\241\241\241\241";
 
 extern const char menuNearText[8];
 extern const char menuLineText[8];
@@ -3729,195 +3626,126 @@ extern const char menuLtngText[8];
 extern const char menuFireText[8];
 extern const char menuIceText[8];
 
-static MenuBatCmdEntry chaTbl_00A3F038[5] = { { .iconRow = 0, .command = 1, .offsetX = 0, .offsetY = 0 }, { .iconRow = 1, .command = 2, .offsetX = 4, .offsetY = 28 }, { .iconRow = 2, .command = 5, .offsetX = 8, .offsetY = 56 }, { .iconRow = 3, .command = 4, .offsetX = 12, .offsetY = 84 }, { .iconRow = 5, .command = 3, .offsetX = 16, .offsetY = 112 } };
+static MenuBatCmdEntry chaTbl_00A3F038[5] = {{.iconRow = 0, .command = 1, .offsetX = 0, .offsetY = 0},
+                                             {.iconRow = 1, .command = 2, .offsetX = 4, .offsetY = 28},
+                                             {.iconRow = 2, .command = 5, .offsetX = 8, .offsetY = 56},
+                                             {.iconRow = 3, .command = 4, .offsetX = 12, .offsetY = 84},
+                                             {.iconRow = 5, .command = 3, .offsetX = 16, .offsetY = 112}};
 
-static MenuBatCmdEntry agwsTbl_00A3F088[5] = { { .iconRow = 6, .command = 6, .offsetX = 0, .offsetY = 0 }, { .iconRow = 1, .command = 2, .offsetX = 4, .offsetY = 28 }, { .iconRow = 2, .command = 5, .offsetX = 8, .offsetY = 56 }, { .iconRow = 4, .command = 4, .offsetX = 12, .offsetY = 84 }, { .iconRow = 5, .command = 3, .offsetX = 16, .offsetY = 112 } };
+static MenuBatCmdEntry agwsTbl_00A3F088[5] = {{.iconRow = 6, .command = 6, .offsetX = 0, .offsetY = 0},
+                                              {.iconRow = 1, .command = 2, .offsetX = 4, .offsetY = 28},
+                                              {.iconRow = 2, .command = 5, .offsetX = 8, .offsetY = 56},
+                                              {.iconRow = 4, .command = 4, .offsetX = 12, .offsetY = 84},
+                                              {.iconRow = 5, .command = 3, .offsetX = 16, .offsetY = 112}};
 
-static StatIconEntry statBA[15] = {
-    { 0x2000, 0, 0 },
-    { 0x1000, 22, 0 },
-    { 0x0800, 44, 0 },
-    { 0x0400, 66, 0 },
-    { 0x0200, 66, 0 },
-    { 0x0100, 66, 0 },
-    { 0x0080, 66, 0 },
-    { 0x0040, 66, 0 },
-    { 0x0020, 88, 0 },
-    { 0x0010, 88, 0 },
-    { 0x0008, 88, 0 },
-    { 0x0004, 0, 24 },
-    { 0x0002, 0, 24 },
-    { 0x0001, 0, 24 },
-    { 0x0000, 0, 0 }
-};
+static StatIconEntry statBA[15] = {{0x2000, 0, 0},  {0x1000, 22, 0}, {0x0800, 44, 0}, {0x0400, 66, 0}, {0x0200, 66, 0},
+                                   {0x0100, 66, 0}, {0x0080, 66, 0}, {0x0040, 66, 0}, {0x0020, 88, 0}, {0x0010, 88, 0},
+                                   {0x0008, 88, 0}, {0x0004, 0, 24}, {0x0002, 0, 24}, {0x0001, 0, 24}, {0x0000, 0, 0}};
 
-static StatIconEntry statMA[12] = {
-    { 0x4000, 22, 24 },
-    { 0x2000, 44, 24 },
-    { 0x1000, 0, 24 },
-    { 0x0800, 66, 0 },
-    { 0x0400, 66, 24 },
-    { 0x0080, 88, 0 },
-    { 0x0040, 88, 0 },
-    { 0x0020, 44, 0 },
-    { 0x0010, 88, 0 },
-    { 0x0008, 88, 0 },
-    { 0x0004, 0, 24 },
-    { 0x0000, 0, 0 }
-};
+static StatIconEntry statMA[12] = {{0x4000, 22, 24}, {0x2000, 44, 24}, {0x1000, 0, 24}, {0x0800, 66, 0},
+                                   {0x0400, 66, 24}, {0x0080, 88, 0},  {0x0040, 88, 0}, {0x0020, 44, 0},
+                                   {0x0010, 88, 0},  {0x0008, 88, 0},  {0x0004, 0, 24}, {0x0000, 0, 0}};
 
-static StatIconEntry statBB[13] = {
-    { 0x4000, 88, 48 },
-    { 0x2000, 0, 48 },
-    { 0x1000, 22, 48 },
-    { 0x0800, 22, 48 },
-    { 0x0400, 22, 48 },
-    { 0x0200, 22, 48 },
-    { 0x0100, 44, 48 },
-    { 0x0080, 44, 48 },
-    { 0x0040, 22, 48 },
-    { 0x0020, 22, 48 },
-    { 0x0010, 66, 48 },
-    { 0x0001, 88, 48 },
-    { 0x0000, 0, 0 }
-};
+static StatIconEntry statBB[13] = {{0x4000, 88, 48}, {0x2000, 0, 48},  {0x1000, 22, 48}, {0x0800, 22, 48},
+                                   {0x0400, 22, 48}, {0x0200, 22, 48}, {0x0100, 44, 48}, {0x0080, 44, 48},
+                                   {0x0040, 22, 48}, {0x0020, 22, 48}, {0x0010, 66, 48}, {0x0001, 88, 48},
+                                   {0x0000, 0, 0}};
 
-static StatIconEntry statMB[9] = {
-    { 0x0800, 110, 48 },
-    { 0x0400, 0, 72 },
-    { 0x0080, 22, 72 },
-    { 0x0040, 44, 72 },
-    { 0x0020, 22, 48 },
-    { 0x0010, 22, 48 },
-    { 0x0008, 66, 72 },
-    { 0x0004, 88, 72 },
-    { 0x0000, 0, 0 }
-};
+static StatIconEntry statMB[9] = {{0x0800, 110, 48}, {0x0400, 0, 72},  {0x0080, 22, 72},
+                                  {0x0040, 44, 72},  {0x0020, 22, 48}, {0x0010, 22, 48},
+                                  {0x0008, 66, 72},  {0x0004, 88, 72}, {0x0000, 0, 0}};
 
-static StatIconEntry statAA1[14] = {
-    { 0x2000, 0, 0 },
-    { 0x1000, 66, 0 },
-    { 0x0800, 22, 0 },
-    { 0x0400, 66, 0 },
-    { 0x0200, 66, 0 },
-    { 0x0100, 66, 0 },
-    { 0x0080, 88, 0 },
-    { 0x0040, 88, 24 },
-    { 0x0020, 88, 0 },
-    { 0x0010, 88, 0 },
-    { 0x0004, 0, 24 },
-    { 0x0002, 0, 24 },
-    { 0x0001, 0, 24 },
-    { 0x0000, 0, 0 }
-};
+static StatIconEntry statAA1[14] = {{0x2000, 0, 0},  {0x1000, 66, 0}, {0x0800, 22, 0}, {0x0400, 66, 0},
+                                    {0x0200, 66, 0}, {0x0100, 66, 0}, {0x0080, 88, 0}, {0x0040, 88, 24},
+                                    {0x0020, 88, 0}, {0x0010, 88, 0}, {0x0004, 0, 24}, {0x0002, 0, 24},
+                                    {0x0001, 0, 24}, {0x0000, 0, 0}};
 
-static StatIconEntry statAA2[4] = {
-    { 0x4000, 110, 24 },
-    { 0x2000, 44, 24 },
-    { 0x1000, 22, 24 },
-    { 0x0000, 0, 0 }
-};
+static StatIconEntry statAA2[4] = {{0x4000, 110, 24}, {0x2000, 44, 24}, {0x1000, 22, 24}, {0x0000, 0, 0}};
 
 static StatIconEntry statAB[5] = {
-    { 0x4000, 44, 48 },
-    { 0x2000, 44, 48 },
-    { 0x1000, 66, 48 },
-    { 0x0800, 110, 72 },
-    { 0x0000, 0, 0 }
-};
+    {0x4000, 44, 48}, {0x2000, 44, 48}, {0x1000, 66, 48}, {0x0800, 110, 72}, {0x0000, 0, 0}};
 
-static StatIconEntry *statTbl[8] = {
-    statBA, statMA, statBB, statMB,
-    statAA1, statAA2, statAB, 0
-};
+static StatIconEntry *statTbl[8] = {statBA, statMA, statBB, statMB, statAA1, statAA2, statAB, 0};
 
-static int keyDispL[2] = { 5, 0 };
+static int keyDispL[2] = {5, 0};
 
-static int keyDispU[2] = { 6, 0 };
+static int keyDispU[2] = {6, 0};
 
-static int keyDispLL[3] = { 5, 5, 0 };
+static int keyDispLL[3] = {5, 5, 0};
 
-static int keyDispLU[3] = { 5, 6, 0 };
+static int keyDispLU[3] = {5, 6, 0};
 
-static int keyDispUU[3] = { 6, 6, 0 };
+static int keyDispUU[3] = {6, 6, 0};
 
-static int keyDispUL[3] = { 6, 5, 0 };
+static int keyDispUL[3] = {6, 5, 0};
 
-static int keyDispLR[3] = { 5, 8, 0 };
+static int keyDispLR[3] = {5, 8, 0};
 
-static int keyDispUR[3] = { 6, 8, 0 };
+static int keyDispUR[3] = {6, 8, 0};
 
-static int keyDispR[2] = { 8, 0 };
+static int keyDispR[2] = {8, 0};
 
-static int keyDispRL[3] = { 8, 5, 0 };
+static int keyDispRL[3] = {8, 5, 0};
 
-static int keyDispRU[3] = { 8, 6, 0 };
+static int keyDispRU[3] = {8, 6, 0};
 
-static int keyDispRR[3] = { 8, 8, 0 };
+static int keyDispRR[3] = {8, 8, 0};
 
-static KeyGuideLine keyGuideNull[5] = { { 1, 1 }, { 2, 2 }, { 4, 7 }, { 3, 28 }, { 0, 0 } };
+static KeyGuideLine keyGuideNull[5] = {{1, 1}, {2, 2}, {4, 7}, {3, 28}, {0, 0}};
 
-static KeyGuideLine keyGuideL[5] = { { 1, 3 }, { 2, 4 }, { 4, 11 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideL[5] = {{1, 3}, {2, 4}, {4, 11}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideU[5] = { { 1, 6 }, { 2, 5 }, { 4, 12 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideU[5] = {{1, 6}, {2, 5}, {4, 12}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideLL[3] = { { 4, 13 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideLL[3] = {{4, 13}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideLU[3] = { { 4, 14 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideLU[3] = {{4, 14}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideUU[3] = { { 4, 15 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideUU[3] = {{4, 15}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideUL[3] = { { 4, 16 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideUL[3] = {{4, 16}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideLR[3] = { { 4, 17 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideLR[3] = {{4, 17}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideUR[3] = { { 4, 18 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideUR[3] = {{4, 18}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideR[5] = { { 1, 8 }, { 2, 9 }, { 4, 10 }, { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideR[5] = {{1, 8}, {2, 9}, {4, 10}, {3, 0}, {0, 0}};
 
-static KeyGuideLine keyGuideD[2] = { { 3, 0 }, { 0, 0 } };
+static KeyGuideLine keyGuideD[2] = {{3, 0}, {0, 0}};
 
-static KeyGuideMode keyGuideTblChr[13] = {
-    { keyGuideNull, 0 },
-    { keyGuideL, keyDispL },
-    { keyGuideU, keyDispU },
-    { keyGuideLL, keyDispLL },
-    { keyGuideLU, keyDispLU },
-    { keyGuideUU, keyDispUU },
-    { keyGuideUL, keyDispUL },
-    { 0, 0 },
-    { 0, 0 },
-    { 0, 0 },
-    { 0, 0 },
-    { keyGuideLR, keyDispLR },
-    { keyGuideUR, keyDispUR }
-};
+static KeyGuideMode keyGuideTblChr[13] = {{keyGuideNull, 0},
+                                          {keyGuideL, keyDispL},
+                                          {keyGuideU, keyDispU},
+                                          {keyGuideLL, keyDispLL},
+                                          {keyGuideLU, keyDispLU},
+                                          {keyGuideUU, keyDispUU},
+                                          {keyGuideUL, keyDispUL},
+                                          {0, 0},
+                                          {0, 0},
+                                          {0, 0},
+                                          {0, 0},
+                                          {keyGuideLR, keyDispLR},
+                                          {keyGuideUR, keyDispUR}};
 
-static KeyGuideMode keyGuideTblAgws[13] = {
-    { keyGuideNull, 0 },
-    { keyGuideL, keyDispL },
-    { keyGuideU, keyDispU },
-    { keyGuideD, keyDispLL },
-    { keyGuideD, keyDispLU },
-    { keyGuideD, keyDispUU },
-    { keyGuideD, keyDispUL },
-    { keyGuideR, keyDispR },
-    { keyGuideD, keyDispRL },
-    { keyGuideD, keyDispRU },
-    { keyGuideD, keyDispRR },
-    { keyGuideD, keyDispLR },
-    { keyGuideD, keyDispUR }
-};
+static KeyGuideMode keyGuideTblAgws[13] = {{keyGuideNull, 0},      {keyGuideL, keyDispL},  {keyGuideU, keyDispU},
+                                           {keyGuideD, keyDispLL}, {keyGuideD, keyDispLU}, {keyGuideD, keyDispUU},
+                                           {keyGuideD, keyDispUL}, {keyGuideR, keyDispR},  {keyGuideD, keyDispRL},
+                                           {keyGuideD, keyDispRU}, {keyGuideD, keyDispRR}, {keyGuideD, keyDispLR},
+                                           {keyGuideD, keyDispUR}};
 
-static UvTblEntry uvTbl[8] = { { .srcX = 24, .srcY = 192, .width = 24, .height = 24 }, { .srcX = 48, .srcY = 192, .width = 24, .height = 24 }, { .srcX = 72, .srcY = 192, .width = 24, .height = 24 }, { .srcX = 0, .srcY = 192, .width = 24, .height = 24 }, { .srcX = 24, .srcY = 216, .width = 24, .height = 24 }, { .srcX = 48, .srcY = 216, .width = 24, .height = 24 }, { .srcX = 72, .srcY = 216, .width = 24, .height = 24 }, { .srcX = 0, .srcY = 216, .width = 24, .height = 24 } };
+static UvTblEntry uvTbl[8] = {
+    {.srcX = 24, .srcY = 192, .width = 24, .height = 24}, {.srcX = 48, .srcY = 192, .width = 24, .height = 24},
+    {.srcX = 72, .srcY = 192, .width = 24, .height = 24}, {.srcX = 0, .srcY = 192, .width = 24, .height = 24},
+    {.srcX = 24, .srcY = 216, .width = 24, .height = 24}, {.srcX = 48, .srcY = 216, .width = 24, .height = 24},
+    {.srcX = 72, .srcY = 216, .width = 24, .height = 24}, {.srcX = 0, .srcY = 216, .width = 24, .height = 24}};
 
-static const char * atr1Name[3] = { menuNearText, menuLineText, menuAirText };
+static const char *atr1Name[3] = {menuNearText, menuLineText, menuAirText};
 
-static const char * atr2Name[4] = { menuHitText, menuSlshText, menuPrceText, menuJpText };
+static const char *atr2Name[4] = {menuHitText, menuSlshText, menuPrceText, menuJpText};
 
-static const char * atr3Name[6] = { menuIceText, menuFireText, menuLtngText, menuSprtText, menuBeamText, menuJpText };
+static const char *atr3Name[6] = {menuIceText, menuFireText, menuLtngText, menuSprtText, menuBeamText, menuJpText};
 
-const MenuRGBA menuStartGray = { 0x40, 0x40, 0x40, 0x80 };
+const MenuRGBA menuStartGray = {0x40, 0x40, 0x40, 0x80};
 
 const char menuEtherListText[16] = "Ether List";
 
@@ -3926,47 +3754,32 @@ const char menuItemsListText[12] = "Items List";
 const enum MenuStatStartZ menuStatStartZ = MENU_STAT_START_Z;
 
 const BoostFT4Pair boostFT4Pair = {
-    {
-        {
-            {
-                { 0.0f, -30.f, 0.0f, 1.0f },
-                { 30.f, -30.f, 0.0f, 1.0f },
-                { 0.0f, 30.f, 0.0f, 1.0f },
-                { 30.f, 30.f, 0.0f, 1.0f }
-            },
-            { 0x80, 0x80, 0x80, 0x80 },
-            { 16.0f, 45.0f, 16.0f, 45.0f },
-            { 65.0f, 65.0f, 125.0f, 125.0f }
-        },
-        {
-            {
-                { -30.f, -30.f, 0.0f, 1.0f },
-                { 0.0f, -30.f, 0.0f, 1.0f },
-                { -30.f, 30.f, 0.0f, 1.0f },
-                { 0.0f, 30.f, 0.0f, 1.0f }
-            },
-            { 0x80, 0x80, 0x80, 0x80 },
-            { 45.0f, 16.0f, 45.0f, 16.0f },
-            { 125.0f, 125.0f, 65.0f, 65.0f }
-        }
-    }
-};
+    {{{{0.0f, -30.f, 0.0f, 1.0f}, {30.f, -30.f, 0.0f, 1.0f}, {0.0f, 30.f, 0.0f, 1.0f}, {30.f, 30.f, 0.0f, 1.0f}},
+      {0x80, 0x80, 0x80, 0x80},
+      {16.0f, 45.0f, 16.0f, 45.0f},
+      {65.0f, 65.0f, 125.0f, 125.0f}},
+     {{{-30.f, -30.f, 0.0f, 1.0f}, {0.0f, -30.f, 0.0f, 1.0f}, {-30.f, 30.f, 0.0f, 1.0f}, {0.0f, 30.f, 0.0f, 1.0f}},
+      {0x80, 0x80, 0x80, 0x80},
+      {45.0f, 16.0f, 45.0f, 16.0f},
+      {125.0f, 125.0f, 65.0f, 65.0f}}}};
 
-const BoostOfs3 boostOffsetsFirst = { { 12, 38, 64 } };
+const BoostOfs3 boostOffsetsFirst = {{12, 38, 64}};
 
-const BoostOfs3 boostOffsetsSecond = { { -28, -56, -28 } };
+const BoostOfs3 boostOffsetsSecond = {{-28, -56, -28}};
 
-const BoostCol3 boostColors = { { { 0x60, 0x0, 0x60, 0x80 }, { 0x0, 0x60, 0x0, 0x80 }, { 0x60, 0x0, 0x0, 0x80 } } };
+const BoostCol3 boostColors = {{{0x60, 0x0, 0x60, 0x80}, {0x0, 0x60, 0x0, 0x80}, {0x60, 0x0, 0x0, 0x80}}};
 
-const MenuRGBA menuBlueRedColors[2] = { { 0x80, 0x80, 0xff, 0x80 }, { 0xff, 0x80, 0x80, 0x80 } };
+const MenuRGBA menuBlueRedColors[2] = {{0x80, 0x80, 0xff, 0x80}, {0xff, 0x80, 0x80, 0x80}};
 
 const char menuStockDeadText[24] = "** StockDead %d %d\n";
 
-const MenuRGBA menuGreenYellowRedColors[3] = { { 0x0, 0x80, 0x0, 0x80 }, { 0x80, 0x80, 0x0, 0x80 }, { 0x80, 0x0, 0x0, 0x80 } };
+const MenuRGBA menuGreenYellowRedColors[3] = {{0x0, 0x80, 0x0, 0x80}, {0x80, 0x80, 0x0, 0x80}, {0x80, 0x0, 0x0, 0x80}};
 
-const NumPutCol numPutCol = { .c = { { .r = 255, .g = 255, .b = 255, .a = 128 }, { .r = 255, .g = 0, .b = 0, .a = 128 } } };
+const NumPutCol numPutCol = {.c = {{.r = 255, .g = 255, .b = 255, .a = 128}, {.r = 255, .g = 0, .b = 0, .a = 128}}};
 
-const GuideFrameCol guideFrameCol = { .c = { { .r = 24, .g = 24, .b = 80, .a = 128 }, { .r = 80, .g = 24, .b = 64, .a = 128 }, { .r = 24, .g = 80, .b = 24, .a = 128 } } };
+const GuideFrameCol guideFrameCol = {.c = {{.r = 24, .g = 24, .b = 80, .a = 128},
+                                           {.r = 80, .g = 24, .b = 64, .a = 128},
+                                           {.r = 24, .g = 80, .b = 24, .a = 128}}};
 
 const char menuAirText[8] = "Air ";
 
@@ -4000,11 +3813,15 @@ const char menuEndText[8] = "End";
 
 const char menuText[8] = "Menu";
 
-const DmgMsgUVTbl dmgMsgUVTbl = { .e = { { .srcX = 132, .srcY = 209, .width = 43, .height = 14 }, { .srcX = 132, .srcY = 223, .width = 43, .height = 14 }, { .srcX = 132, .srcY = 237, .width = 43, .height = 14 }, { .srcX = 175, .srcY = 223, .width = 31, .height = 14 }, { .srcX = 175, .srcY = 209, .width = 31, .height = 14 } } };
+const DmgMsgUVTbl dmgMsgUVTbl = {.e = {{.srcX = 132, .srcY = 209, .width = 43, .height = 14},
+                                       {.srcX = 132, .srcY = 223, .width = 43, .height = 14},
+                                       {.srcX = 132, .srcY = 237, .width = 43, .height = 14},
+                                       {.srcX = 175, .srcY = 223, .width = 31, .height = 14},
+                                       {.srcX = 175, .srcY = 209, .width = 31, .height = 14}}};
 
 const char menuJpText5[8] = "%X";
 
-const MenuRGBA menuNeutralGray = { 0x80, 0x80, 0x80, 0x80 };
+const MenuRGBA menuNeutralGray = {0x80, 0x80, 0x80, 0x80};
 
 static int selX;
 

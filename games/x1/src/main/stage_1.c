@@ -30,8 +30,7 @@ const char initMethodSignature[8] = "()V";
 static u16 defaultStage[STAGE_PEER_HALFWORDS];
 
 /* Stores stage_id in the peer block's id halfword and returns that block. */
-void *STAGE_create(u16 stage_id)
-{
+void *STAGE_create(u16 stage_id) {
     defaultStage[STAGE_PEER_ID_INDEX] = stage_id;
     return defaultStage;
 }
@@ -40,8 +39,7 @@ void *STAGE_create(u16 stage_id)
  * Initializes a stage object: runs its constructor, links the camera, creates the Chr objects held
  * in its fields and runs their init methods, then runs the init method of the parent's class.
  */
-void STAGE_instance(SceneVm *vm, SceneObject stage_object)
-{
+void STAGE_instance(SceneVm *vm, SceneObject stage_object) {
     SceneObject arguments[1];
     SceneObject parent_object;
     SceneObject primary_object;
@@ -69,8 +67,7 @@ void STAGE_instance(SceneVm *vm, SceneObject stage_object)
 
     /* The camera field shares `field` with the walk below; its word four is
      * the tagged location that resolveInstanceField set to an offset. */
-    field = (SceneField *)lookupClassField(
-        classJava_xeno_Stage, loadConstString(cameraInstanceName, -1), 0);
+    field = (SceneField *)lookupClassField(classJava_xeno_Stage, loadConstString(cameraInstanceName, -1), 0);
     if (field != 0) {
         camera_class = loadClass(loadConstString(cameraClassName, -1), 0);
         ((StageCameraPrefix *)tcamera)->class_ref = camera_class->classPointer;
@@ -85,8 +82,7 @@ void STAGE_instance(SceneVm *vm, SceneObject stage_object)
     field = stage_class->fields + stage_class->staticFieldCount;
     for (; remaining >= 0; remaining--, field++) {
         if (field->flags & JAVA_FIELD_UNRESOLVED) {
-            JavaClass *resolved = getClassFromSignature(
-                field->type.descriptor->bytes, stage_class->classLoader);
+            JavaClass *resolved = getClassFromSignature(field->type.descriptor->bytes, stage_class->classLoader);
             if (resolved == 0)
                 continue;
             field->type.resolved = resolved;
@@ -97,9 +93,7 @@ void STAGE_instance(SceneVm *vm, SceneObject stage_object)
             SceneObject child;
 
             method_name = loadConstString(initMethodName, -1);
-            init_method = findMethod(field->type.resolved,
-                                     method_name,
-                                     loadConstString(initMethodSignature, -1));
+            init_method = findMethod(field->type.resolved, method_name, loadConstString(initMethodSignature, -1));
             if (init_method != 0) {
                 SceneObject *field_slot;
                 JavaClass *child_class;
@@ -116,9 +110,8 @@ void STAGE_instance(SceneVm *vm, SceneObject stage_object)
                 nested = child_class->fields + child_class->staticFieldCount;
                 for (; nested_remaining >= 0; nested_remaining--, nested++) {
                     if (nested->flags & JAVA_FIELD_UNRESOLVED) {
-                        nested->type.resolved = getClassFromSignature(
-                                nested->type.descriptor->bytes,
-                                stage_class->classLoader);
+                        nested->type.resolved =
+                            getClassFromSignature(nested->type.descriptor->bytes, stage_class->classLoader);
                         nested->flags &= JAVA_FIELD_FLAGS_MASK;
                     }
                     if (nested->type.resolved == stage_class) {
@@ -132,8 +125,7 @@ void STAGE_instance(SceneVm *vm, SceneObject stage_object)
     /* Run the init method of the parent object's class. */
     stage_class = ((ObjectHeader *)parent_object)->classPointer->clazz;
     method_name = loadConstString(initMethodName, -1);
-    method = findMethod(stage_class, method_name,
-                        loadConstString(initMethodSignature, -1));
+    method = findMethod(stage_class, method_name, loadConstString(initMethodSignature, -1));
     if (method != 0) {
         arguments[0] = stage_object;
         JNI_initThread(vm);

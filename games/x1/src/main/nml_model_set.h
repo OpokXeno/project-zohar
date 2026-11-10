@@ -25,10 +25,10 @@
 #define NML_TOUMEI_MAX 16
 #define NML_POINT_LIGHT_MAX 3U
 #define NML_WINDOW_COUNT 4
-#define NML_CIRCLE_SHADOW_SIZE 64  /* side of the circle shadow texture */
-#define NML_FADE_LEVEL_MAX 128     /* fade level 0..128 */
+#define NML_CIRCLE_SHADOW_SIZE 64 /* side of the circle shadow texture */
+#define NML_FADE_LEVEL_MAX 128    /* fade level 0..128 */
 #define NML_MOVIE_FADE_CANCEL_FRAMES 30
-#define NML_BACK_BUFFER_TIME 0x28  /* frames of the battle / event-skip back buffer */
+#define NML_BACK_BUFFER_TIME 0x28 /* frames of the battle / event-skip back buffer */
 
 #define NML_BLOCK_HIDDEN 0x8u
 
@@ -53,7 +53,7 @@ typedef struct NmlBlockGroup {
     u32 flags;
     union {
         union LayoutStore *layout; /* layout record this group was built from */
-        int address;     /* read back as a word by the circle renderers */
+        int address;               /* read back as a word by the circle renderers */
     } owner;                       /* +0x0c */
 } NmlBlockGroup;
 
@@ -147,7 +147,8 @@ extern float s_fSortOffset;
  * pointer-width slot evidenced only by other callers) are unknown here and
  * receive no member. All accesses below name explicit original byte offsets.
  */
-/* canon: config/header-canon.json chose src/math/main/spark-cont01-00231d50/nmlModelCalcDropShadow.c over 0 other accepted spellings */
+/* canon: config/header-canon.json chose src/math/main/spark-cont01-00231d50/nmlModelCalcDropShadow.c over 0 other
+ * accepted spellings */
 extern LayoutStore s_inLayout;
 extern Vector4 s_inShadowVec;
 extern Vector4 s_inScale;

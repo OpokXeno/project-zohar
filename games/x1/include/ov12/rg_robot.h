@@ -51,13 +51,10 @@ void RgRobotTargetting(RgStatus *pRobot);
 void RgRobotBreak(RgStatus *pRobot);
 void RgRobotDash(RgStatus *pRobot, RgVector direction);
 void RgRobotDashContinue(RgStatus *pRobot);
-void RgRobotGiveDamage(RgStatus *pRobot, RgVector direction, int damageType,
-                       float damage);
-void RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage,
-                           float threshold, float windowSeed,
+void RgRobotGiveDamage(RgStatus *pRobot, RgVector direction, int damageType, float damage);
+void RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage, float threshold, float windowSeed,
                            float weakHitMotion, float weakHitPower);
-void RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position,
-                      float damage, float scale);
+void RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position, float damage, float scale);
 void RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType);
 void RgRobotHitWeaponAttack(RgStatus *pRobot, int param);
 void RgRobotInvalidAttack(RgStatus *pRobot, RgVector direction, float scale);

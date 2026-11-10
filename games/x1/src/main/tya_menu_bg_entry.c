@@ -21,7 +21,7 @@
 #define MENU_BG_COLOR_COUNT 512
 
 /* Quadword counts handed to nmlModelDirectSend. */
-#define MENU_BG_WORK_QWORDS 130    /* packet header words plus the palette */
+#define MENU_BG_WORK_QWORDS 130 /* packet header words plus the palette */
 #define MENU_BG_PALETTE_ENV_QWORDS 11
 #define MENU_BG_ENTRY_ENV_QWORDS 7
 #define MENU_BG_QUAD_QWORDS 0xb
@@ -119,39 +119,33 @@ typedef struct MenuBgScratch {
     MenuBgDirectPacket packet;
 } MenuBgScratch;
 
-XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler,
-                                int (*callback)(XglTaskPrefix *task),
+XglTaskPrefix *xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
 
-extern void xglRotTransPersN(MenuBgProjectedPoint *destination,
-                             Matrix4 *matrix, const Vector4 *points,
-                             int count, int cameraId);
+extern void xglRotTransPersN(MenuBgProjectedPoint *destination, Matrix4 *matrix, const Vector4 *points, int count,
+                             int cameraId);
 
 static int task_menubg(XglTaskPrefix *task);
 static void task_menubg_sub(XglTaskPrefix *task, float scale);
 
 /* DMA/VIF header and GIF tag are stored little-endian on EE. These
  * initializer helpers express packet words, not opaque packet-byte blobs. */
-#define EE_U32_BYTES(value) \
-    (u8)((u32)(value)), (u8)((u32)(value) >> 8), \
-    (u8)((u32)(value) >> 16), (u8)((u32)(value) >> 24)
+#define EE_U32_BYTES(value)                                                                                            \
+    (u8)((u32)(value)), (u8)((u32)(value) >> 8), (u8)((u32)(value) >> 16), (u8)((u32)(value) >> 24)
 
-#define EE_U64_BYTES(value) \
-    EE_U32_BYTES((u32)(value)), EE_U32_BYTES((u32)((u64)(value) >> 32))
+#define EE_U64_BYTES(value) EE_U32_BYTES((u32)(value)), EE_U32_BYTES((u32)((u64)(value) >> 32))
 
-#define NML_DIRECT_HEADER(direct) \
-    EE_U64_BYTES(0), EE_U32_BYTES(0), EE_U32_BYTES(direct)
+#define NML_DIRECT_HEADER(direct) EE_U64_BYTES(0), EE_U32_BYTES(0), EE_U32_BYTES(direct)
 
-#define GIF_TAG_WORDS(control_low, control_high, registers_low, registers_high) \
-    EE_U32_BYTES(control_low), EE_U32_BYTES(control_high), \
-    EE_U32_BYTES(registers_low), EE_U32_BYTES(registers_high)
+#define GIF_TAG_WORDS(control_low, control_high, registers_low, registers_high)                                        \
+    EE_U32_BYTES(control_low), EE_U32_BYTES(control_high), EE_U32_BYTES(registers_low), EE_U32_BYTES(registers_high)
 
-#define GIF_AD_ENTRY(value, register_id) \
-    EE_U64_BYTES(value), EE_U32_BYTES(register_id), EE_U32_BYTES(0)
+#define GIF_AD_ENTRY(value, register_id) EE_U64_BYTES(value), EE_U32_BYTES(register_id), EE_U32_BYTES(0)
 
 #define NML_ZERO_QWORD EE_U64_BYTES(0), EE_U64_BYTES(0)
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* 11-qword palette transfer: DMA/VIF header, GIFtag, four A+D writes,
  * then five original zero qwords retained by the original transfer count. */
 static u8 TestEnv_2_0036AAA0[176];
@@ -162,13 +156,10 @@ static u8 TestEnv_3_0036AB50[112];
  * Draws one wall of the menu background at the given scale. Nothing is sent when
  * a projected point is outside the screen range or has negative depth.
  */
-static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale)
-{
+static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
     static Vector4 model[MENU_BG_POINT_COUNT] = {
-        {0.0f, 0.4f, -0.8f, 1.0f}, {7.0f, 0.4f, -0.8f, 1.0f},
-        {0.0f, 0.4f,  0.0f, 1.0f}, {7.0f, 0.4f,  0.0f, 1.0f},
-        {0.0f,-0.4f,  0.0f, 1.0f}, {7.0f,-0.4f,  0.0f, 1.0f},
-        {0.0f,-0.4f, -0.8f, 1.0f}, {7.0f,-0.4f, -0.8f, 1.0f},
+        {0.0f, 0.4f, -0.8f, 1.0f}, {7.0f, 0.4f, -0.8f, 1.0f}, {0.0f, 0.4f, 0.0f, 1.0f},   {7.0f, 0.4f, 0.0f, 1.0f},
+        {0.0f, -0.4f, 0.0f, 1.0f}, {7.0f, -0.4f, 0.0f, 1.0f}, {0.0f, -0.4f, -0.8f, 1.0f}, {7.0f, -0.4f, -0.8f, 1.0f},
     };
     static MenuBgQuad index[MENU_BG_QUAD_COUNT] = {
         {0xb0, 0xb0, 0xb0, 0x80, 1, 3, 0, 2},
@@ -209,11 +200,9 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale)
     /* Set the eight wall points from the model; points with x 0 take their x from horizontal_scale. */
     for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
         if (model[i].x == 0.0f) {
-            scratch->points[i].x =
-                task->horizontal_offset + task->horizontal_scale * scale;
+            scratch->points[i].x = task->horizontal_offset + task->horizontal_scale * scale;
         } else {
-            scratch->points[i].x =
-                (task->horizontal_offset + model[i].x) * scale;
+            scratch->points[i].x = (task->horizontal_offset + model[i].x) * scale;
         }
         scratch->points[i].y = model[i].y;
         scratch->points[i].z = model[i].z;
@@ -225,8 +214,7 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale)
     for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
         int *screen_vertex = screen_points[i] + 2;
 
-        if (((u32)screen_vertex[-2] & 0xffff0000u) != 0 ||
-            ((u32)screen_vertex[-1] & 0xffff0000u) != 0 ||
+        if (((u32)screen_vertex[-2] & 0xffff0000u) != 0 || ((u32)screen_vertex[-1] & 0xffff0000u) != 0 ||
             screen_vertex[0] < 0) {
             return;
         }
@@ -252,12 +240,9 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale)
         MenuBgProjectedPoint *screen_vertex;
         u8 alpha;
 
-        scratch->packet.color_red =
-            (task->work->red_intensity * quad_bytes[0]) >> 7;
-        scratch->packet.color_green =
-            (task->work->green_intensity * quad_bytes[1]) >> 7;
-        scratch->packet.color_blue =
-            (task->work->blue_intensity * quad_bytes[2]) >> 7;
+        scratch->packet.color_red = (task->work->red_intensity * quad_bytes[0]) >> 7;
+        scratch->packet.color_green = (task->work->green_intensity * quad_bytes[1]) >> 7;
+        scratch->packet.color_blue = (task->work->blue_intensity * quad_bytes[2]) >> 7;
         alpha = quad_bytes[3];
         quad_bytes += 4;
 
@@ -303,8 +288,7 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale)
  * frame, and the task is removed once tasks_finished is non-zero. Returns the
  * work block while the task continues.
  */
-static int task_menubg(XglTaskPrefix *task_prefix)
-{
+static int task_menubg(XglTaskPrefix *task_prefix) {
     MenuBgTask *task = (MenuBgTask *)task_prefix;
     int frame_delay;
 
@@ -367,8 +351,7 @@ static int task_menubg(XglTaskPrefix *task_prefix)
  * Starts the menu background: randomizes the palette colours in work and adds
  * the 16 row tasks to scheduler, each with its row index and a random vertical position.
  */
-void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work)
-{
+void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
     int color_index;
     int task_index;
     int (*task_callback)(XglTaskPrefix *task);
@@ -407,7 +390,8 @@ void tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work)
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 static u8 TestEnv_2_0036AAA0[176] = {
     NML_DIRECT_HEADER(0x51000005),
     GIF_TAG_WORDS(0x8004, 0x10000000, 0x0000000e, 0),
@@ -415,8 +399,11 @@ static u8 TestEnv_2_0036AAA0[176] = {
     GIF_AD_ENTRY(0, 0x51),
     GIF_AD_ENTRY(0x0000000800000040ULL, 0x52),
     GIF_AD_ENTRY(0, 0x53),
-    NML_ZERO_QWORD, NML_ZERO_QWORD, NML_ZERO_QWORD,
-    NML_ZERO_QWORD, NML_ZERO_QWORD,
+    NML_ZERO_QWORD,
+    NML_ZERO_QWORD,
+    NML_ZERO_QWORD,
+    NML_ZERO_QWORD,
+    NML_ZERO_QWORD,
 };
 
 /* 7-qword entry transfer: DMA/VIF header, GIFtag, and five A+D writes. */

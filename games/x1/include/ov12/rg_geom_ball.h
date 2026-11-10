@@ -21,9 +21,7 @@ RgGeomBall *CreateRgGeomBall(float radius, float weight);
 void RgGeomBallSetRadius(RgGeomBall *pBall, float radius);
 float RgGeomBallGetRadius(RgGeomBall *pBall);
 void RgGeomBallPassTime(RgGeomBall *pBall, float deltaTime);
-int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2,
-                        RgGeomBallContact *contact);
-int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2,
-                            RgGeomBallContact *contact);
+int RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact);
+int RgGeomBallCheckBallDist(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallContact *contact);
 
 #endif /* INCLUDE_OV12_RG_GEOM_BALL_H */

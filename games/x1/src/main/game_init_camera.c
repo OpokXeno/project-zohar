@@ -58,8 +58,7 @@ static int dbCH = DB_LINE_HEIGHT;
 static int dbMODE = 0;
 
 /* Resets the tcamera table, sets camera 0's offsets and constraints, and activates only studio camera 0. */
-void GAME_initCamera(void)
-{
+void GAME_initCamera(void) {
     StudioCamera *studio_camera;
     float translation_z;
     float translation_y;
@@ -90,8 +89,7 @@ void GAME_initCamera(void)
     studio_camera->active = 0;
 }
 
-void GAME_initLight(void)
-{
+void GAME_initLight(void) {
     StudioLight *light;
 
     xglStudioGetLight(&light);
@@ -99,8 +97,7 @@ void GAME_initLight(void)
 }
 
 /* Returns the last occurrence of `character` in the first `length` bytes of `string`, or 0. */
-char *STR_indexReverse(char *string, int length, int character)
-{
+char *STR_indexReverse(char *string, int length, int character) {
     int index = (int)((unsigned int)length - 1U);
 
     while (index >= 0) {
@@ -115,8 +112,7 @@ char *STR_indexReverse(char *string, int length, int character)
 }
 
 /* Copies pad `pad_index`'s button words masked by `button_mask` into `result`, and clears its flags. */
-void PAD_getKey(PADKeyResult *result, int pad_index, unsigned int button_mask)
-{
+void PAD_getKey(PADKeyResult *result, int pad_index, unsigned int button_mask) {
     PADControllerState *pad = &PadData[pad_index];
 
     result->held = pad->held & button_mask;
@@ -133,36 +129,31 @@ void PAD_getKey(PADKeyResult *result, int pad_index, unsigned int button_mask)
     result->flags[7] = 0;
 }
 
-void DB_cmode(int mode)
-{
+void DB_cmode(int mode) {
     dbMODE = mode;
 }
 
 /* Sets the debug text cursor to (x * 2, y * 2) and restores the default line height. */
-void DB_reset(int x, int y)
-{
+void DB_reset(int x, int y) {
     dbCX = x << 1;
     dbCY = y << 1;
     dbCH = DB_LINE_HEIGHT;
 }
 
 /* Sets the debug text cursor to (x * 2, y * 2) with a line height of line_height * 2. */
-void DB_reset2(int x, int y, int line_height)
-{
+void DB_reset2(int x, int y, int line_height) {
     dbCX = x << 1;
     dbCY = y << 1;
     dbCH = line_height << 1;
 }
 
-void DB_incPos(int x, int y)
-{
+void DB_incPos(int x, int y) {
     dbCX += x;
     dbCY += y;
 }
 
 /* Prints `text` at the debug cursor while debug text is enabled. */
-void DB_params(const char *text)
-{
+void DB_params(const char *text) {
     if ((xglFontGetFlags() & DB_FONT_FLAGS_ON) == DB_FONT_FLAGS_ON) {
         xglFontPrint(dbCX, dbCY, dbCZ, text);
     }
@@ -172,8 +163,7 @@ void DB_params(const char *text)
  * Formats a line and prints it at the debug cursor while debug text is enabled, then
  * moves the cursor down one line.  The text is drawn only in mode 0.
  */
-void DB_println(const char *format, ...)
-{
+void DB_println(const char *format, ...) {
     va_list args;
     char buffer[DB_LINE_BUFFER_SIZE];
 
@@ -189,8 +179,7 @@ void DB_println(const char *format, ...)
 }
 
 /* Formats a line, prints it at the debug cursor, moves the cursor down one line, and returns 0. */
-int DB_printf(const char *format, ...)
-{
+int DB_printf(const char *format, ...) {
     va_list args;
     char buffer[DB_LINE_BUFFER_SIZE];
 
@@ -209,8 +198,7 @@ int DB_printf(const char *format, ...)
  * Writes `path` to `destination`.  A path longer than `max_width` is shortened to its
  * first directory, "...", and its last component.
  */
-void DB_pathGetShortPath(char *destination, const char *path, int max_width)
-{
+void DB_pathGetShortPath(char *destination, const char *path, int max_width) {
     extern char *strrchr(const char *string, int character);
     char prefix[DB_PATH_PREFIX_SIZE];
     char *first_slash;
@@ -226,22 +214,21 @@ void DB_pathGetShortPath(char *destination, const char *path, int max_width)
             prefix[prefix_length] = '\0';
         }
         last_slash = strrchr(path, '/');
-        sprintf(destination, "%s...%s\n", prefix,
-                last_slash != 0 ? last_slash : path);
+        sprintf(destination, "%s...%s\n", prefix, last_slash != 0 ? last_slash : path);
     } else {
         sprintf(destination, "%s\n", path);
     }
 }
 
 /* Returns the part of `path` after its last slash, or `path` itself when it has no slash. */
-char *DB_pathFindName(char *path)
-{
+char *DB_pathFindName(char *path) {
     char *slash = strrchr(path, '/');
 
     return (slash != NULL) ? (slash + 1) : path;
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the same section. */
+/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
+ * same section. */
 /* JP: 遠藤
  * EN: Endo */
 const char GameEndouTestTitleText[8] = "\031\000\261\363\306\243";

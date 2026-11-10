@@ -5,12 +5,12 @@
 
 /* Commands the IOP sends to RssdSifRpcServer (the SPU read and next-wave ones echo the client command id). */
 enum {
-    RSSD_SERVER_STREAM_END     = 10,
-    RSSD_SERVER_SPU_READ       = 27,
-    RSSD_SERVER_NEXT_WAVE      = 37,
-    RSSD_SERVER_SAMPLE_DMA     = 218,
-    RSSD_SERVER_SAMPLE_KEYOFF  = 219,
-    RSSD_SERVER_BUSY           = 4096
+    RSSD_SERVER_STREAM_END = 10,
+    RSSD_SERVER_SPU_READ = 27,
+    RSSD_SERVER_NEXT_WAVE = 37,
+    RSSD_SERVER_SAMPLE_DMA = 218,
+    RSSD_SERVER_SAMPLE_KEYOFF = 219,
+    RSSD_SERVER_BUSY = 4096
 };
 
 /* SIF RPC ids of the IOP sound driver's client and server. */
@@ -30,8 +30,8 @@ extern const char rssdSifTransferSizeOverMessage[];
 extern const char rssdGetResultErrorMessage[32];
 extern void *_gp;
 
-extern void sceSifRegisterRpc(void *server, int rpc_number, void *(*function)(),
-                              void *buffer, void *(*cfunction)(), void *cbuffer, void *queue);
+extern void sceSifRegisterRpc(void *server, int rpc_number, void *(*function)(), void *buffer, void *(*cfunction)(),
+                              void *cbuffer, void *queue);
 
 void RssdBusy(RssdRequest *request);
 void RssdSpuRead(RssdRequest *request);
@@ -53,7 +53,8 @@ extern int DeleteSema(int sema_id);
 extern int DeleteThread(int thread_id);
 extern int TerminateThread(int thread_id);
 
-/* RssdFuncCallCompleted polls the pending RPC call (defined below); sceSifRemoveRpc is the SCE SDK RPC server deregistration call. */
+/* RssdFuncCallCompleted polls the pending RPC call (defined below); sceSifRemoveRpc is the SCE SDK RPC server
+ * deregistration call. */
 extern int RssdFuncCallCompleted(int status);
 extern void *sceSifRemoveRpc(void *sd, void *qd);
 
@@ -84,8 +85,7 @@ static unsigned char MYthreadStack[RSSD_THREAD_STACK_BYTES];
 static unsigned char MYwaveTransThStack[RSSD_THREAD_STACK_BYTES];
 
 /* Initializes the IOP sound RPC state and starts its RPC and next-wave threads. Returns at once when already ready. */
-void SsdInit(int init_size)
-{
+void SsdInit(int init_size) {
     SsdSemaCreateInfo sema;
     SsdThreadCreateInfo thread;
     void *gp_value;
@@ -100,7 +100,8 @@ void SsdInit(int init_size)
     RssdWork.server_buffer_base = MYserverPtr;
     RssdWork.init_parameter = init_size;
     sema.option = 0;
-    RssdWork.response_source = (RssdRpcResponse *)(((unsigned int)MYclientPtr + RSSD_BUFFER_ALIGN - 1) & -RSSD_BUFFER_ALIGN);
+    RssdWork.response_source =
+        (RssdRpcResponse *)(((unsigned int)MYclientPtr + RSSD_BUFFER_ALIGN - 1) & -RSSD_BUFFER_ALIGN);
     RssdWork.server_buffer = (void *)(((unsigned int)MYserverPtr + RSSD_BUFFER_ALIGN - 1) & -RSSD_BUFFER_ALIGN);
     RssdWork.flags = 0;
     RssdWork.request_parameter = 0;
@@ -149,8 +150,7 @@ void SsdInit(int init_size)
 }
 
 /* Sends the quit command, removes the RPC server and stops both threads, then clears the driver flags. */
-void SsdQuit(void)
-{
+void SsdQuit(void) {
     RssdRequest request;
 
     RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
@@ -169,15 +169,13 @@ void SsdQuit(void)
  * Initializes the IOP sound RPC client, then runs the SIF RPC receive loop
  * on the queue reserved at RssdWork.rpc_queue. It never returns.
  */
-void RSsdSifRpcThread(void)
-{
+void RSsdSifRpcThread(void) {
     RssdInitIop();
     sceSifRpcLoop(RssdWork.rpc_queue);
 }
 
 /* Binds the RPC client, registers the RPC server and sends the init command. Returns early when the bind fails. */
-void RssdInitIop(void)
-{
+void RssdInitIop(void) {
     RssdRequest request;
 
     if (sceSifBindRpc(RssdWork.rpc_client, RSSD_RPC_CLIENT_ID, 1) < 0)
@@ -190,15 +188,15 @@ void RssdInitIop(void)
     }
     RssdWork.flags = RSSD_FLAG_READY;
     sceSifSetRpcQueue(RssdWork.rpc_queue, GetThreadId());
-    sceSifRegisterRpc(RssdWork.rpc_server, RSSD_RPC_SERVER_ID, RssdSifRpcServer,
-                      RssdWork.server_buffer, 0, 0, RssdWork.rpc_queue);
+    sceSifRegisterRpc(RssdWork.rpc_server, RSSD_RPC_SERVER_ID, RssdSifRpcServer, RssdWork.server_buffer, 0, 0,
+                      RssdWork.rpc_queue);
     request.arg[0].value = RssdWork.init_parameter;
     RssdCallFunc(RSSD_CMD_INIT, &request, 0, 0);
 }
 
-/* SIF RPC server entry for commands from the IOP. Handles the busy, SPU read, next-wave, sample and stream-end commands and passes other commands to the server callback. */
-void *RssdSifRpcServer(unsigned int command, void *data, int size)
-{
+/* SIF RPC server entry for commands from the IOP. Handles the busy, SPU read, next-wave, sample and stream-end commands
+ * and passes other commands to the server callback. */
+void *RssdSifRpcServer(unsigned int command, void *data, int size) {
     RssdRpcResponse *packet = data;
     RssdRequest *request = data;
     int channel;
@@ -208,15 +206,9 @@ void *RssdSifRpcServer(unsigned int command, void *data, int size)
     RssdWork.server_packet.result = 0;
     RssdWork.server_call_count++;
     switch (command) {
-    case RSSD_SERVER_BUSY:
-        RssdBusy(data);
-        break;
-    case RSSD_SERVER_SPU_READ:
-        RssdSpuRead(data);
-        break;
-    case RSSD_SERVER_NEXT_WAVE:
-        RssdBackgroundNextWave(data);
-        break;
+    case RSSD_SERVER_BUSY: RssdBusy(data); break;
+    case RSSD_SERVER_SPU_READ: RssdSpuRead(data); break;
+    case RSSD_SERVER_NEXT_WAVE: RssdBackgroundNextWave(data); break;
     case RSSD_SERVER_SAMPLE_DMA:
         if (RssdWork.sample_dma_callback != 0)
             RssdWork.sample_dma_callback(RssdWork.sample_dma_callback_arg);
@@ -242,8 +234,7 @@ void *RssdSifRpcServer(unsigned int command, void *data, int size)
 }
 
 /* Records the busy request's parameters and signals busy_sema_id. */
-void RssdBusy(RssdRequest *request)
-{
+void RssdBusy(RssdRequest *request) {
     int request_size;
     short request_channel_count;
 
@@ -258,8 +249,7 @@ void RssdBusy(RssdRequest *request)
 }
 
 /* Copies one block of SPU data from the request to the SPU write pointer; the last block clears the DMA flag. */
-void RssdSpuRead(RssdRequest *request)
-{
+void RssdSpuRead(RssdRequest *request) {
     int size;
     int more_data;
 
@@ -271,16 +261,14 @@ void RssdSpuRead(RssdRequest *request)
         RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
 }
 
-void RssdBackgroundNextWave(const int *request)
-{
+void RssdBackgroundNextWave(const int *request) {
     RssdWork.flags &= ~RSSD_FLAG_SPU_DMA;
     if (request[4] >= 0)
         WakeupThread(RssdWork.next_wave_thread_id);
 }
 
 /* Thread loop that sends the remaining SPU wave data to the IOP in pieces of at most RSSD_TRANSFER_MAX bytes. */
-void RssdBackNextWaveThread(void)
-{
+void RssdBackNextWaveThread(void) {
     RssdRequest request;
     RssdWorkFlags *work;
     unsigned char *write_ptr;
@@ -310,9 +298,9 @@ void RssdBackNextWaveThread(void)
     }
 }
 
-/* Sends one RPC command with optional data to the IOP. Returns the sceSifCallRpc result, or -1 when the packet is too large. */
-int RssdCallFunc(int command, RssdRequest *request, void *data, int size)
-{
+/* Sends one RPC command with optional data to the IOP. Returns the sceSifCallRpc result, or -1 when the packet is too
+ * large. */
+int RssdCallFunc(int command, RssdRequest *request, void *data, int size) {
     RssdRpcResponse *packet;
     RssdRpcResponse *source;
     void *record;
@@ -342,8 +330,8 @@ int RssdCallFunc(int command, RssdRequest *request, void *data, int size)
     if (size != 0)
         SsdCopyMemory(packet + 1, data, size);
     FlushCache(0);
-    result = sceSifCallRpc(RssdWork.rpc_client, command, 1, packet, total_size,
-                           packet, sizeof(*packet), RssdSifRpcCallback, &RssdWork);
+    result = sceSifCallRpc(RssdWork.rpc_client, command, 1, packet, total_size, packet, sizeof(*packet),
+                           RssdSifRpcCallback, &RssdWork);
     if (result < 0) {
         RssdWork.flags &= ~RSSD_FLAG_CALL_PENDING;
         SignalSema(RssdWork.sema_id);
@@ -353,9 +341,9 @@ int RssdCallFunc(int command, RssdRequest *request, void *data, int size)
     return result;
 }
 
-/* RPC completion callback: copies the reply, clears the pending flag, calls the completion callback and signals the call semaphore. */
-void RssdSifRpcCallback(void)
-{
+/* RPC completion callback: copies the reply, clears the pending flag, calls the completion callback and signals the
+ * call semaphore. */
+void RssdSifRpcCallback(void) {
     int status;
 
     RssdWork.flags &= ~RSSD_FLAG_CALL_PENDING;
@@ -381,8 +369,7 @@ void RssdSifRpcCallback(void)
  * (code 0) or, with status 0, just once; returns the last code. The return
  * value is real: it stays in $2 while the loop tests a copy in $3.
  */
-int RssdFuncCallCompleted(int status)
-{
+int RssdFuncCallCompleted(int status) {
     int code;
 
     do {
@@ -391,14 +378,13 @@ int RssdFuncCallCompleted(int status)
     return code;
 }
 
-int RssdGetCallCompletedCode(void)
-{
+int RssdGetCallCompletedCode(void) {
     return (RssdWork.flags >> RSSD_FLAG_CALL_PENDING_SHIFT) & 1;
 }
 
-/* Returns the status of the last call, negative while it is pending or after an error reply. Stores the reply value in *value when value is given. */
-int SsdGetResultValue(int *value)
-{
+/* Returns the status of the last call, negative while it is pending or after an error reply. Stores the reply value in
+ * *value when value is given. */
+int SsdGetResultValue(int *value) {
     int result;
 
     if (RssdWork.flags & RSSD_FLAG_CALL_PENDING) {
@@ -415,8 +401,7 @@ int SsdGetResultValue(int *value)
 }
 
 /* Like SsdGetResultValue, but copies the whole last reply into *out. */
-int SsdGetResultParam(RssdRpcResponse *out)
-{
+int SsdGetResultParam(RssdRpcResponse *out) {
     int flags;
     int result;
 
@@ -432,36 +417,29 @@ int SsdGetResultParam(RssdRpcResponse *out)
     return result;
 }
 
-void SsdSetServerCallback(void *callback, void *arg)
-{
+void SsdSetServerCallback(void *callback, void *arg) {
     RssdWork.server_callback = callback;
     RssdWork.server_callback_arg = arg;
 }
 
-void SsdSetFuncCallback(void (*callback)(int status, RssdRpcResponse *response,
-                                         void *arg),
-                        void *arg)
-{
+void SsdSetFuncCallback(void (*callback)(int status, RssdRpcResponse *response, void *arg), void *arg) {
     RssdWork.complete_callback = callback;
     RssdWork.callback_arg = arg;
 }
 
-void SsdSetStreamEndCallback(void *callback, void *arg)
-{
+void SsdSetStreamEndCallback(void *callback, void *arg) {
     RssdWork.stream_end_callback = callback;
     RssdWork.stream_end_callback_arg = arg;
 }
 
-void SsdResume(void)
-{
+void SsdResume(void) {
     RssdRequest request;
 
     RssdWork.flags &= ~RSSD_FLAG_SUCCESS;
     RssdCallFunc(RSSD_CMD_RESUME, &request, 0, 0);
 }
 
-void SsdSuspend(void)
-{
+void SsdSuspend(void) {
     RssdRequest request;
 
     RssdWork.flags &= ~RSSD_FLAG_SUCCESS;

@@ -162,8 +162,7 @@ void eSpriteMain(ESprite *sprite);
  * the option ribbons and the sprites. Each run frame scrolls the options toward
  * the cursor and draws the panels, option entries and messages.
  */
-void taskUmnTopWin(UmnObjectTask *task, void *data)
-{
+void taskUmnTopWin(UmnObjectTask *task, void *data) {
     UmnTopWinWork *work;
     UmnTopOption *option;
     ESprite *sprite;
@@ -210,9 +209,9 @@ void taskUmnTopWin(UmnObjectTask *task, void *data)
         eMessageModeChange(&work->bottom_message, EMESSAGE_MODE_LINE_START);
         graphicsTemp = work->graphics;
         work->bottom_message.draw_parameter = graphicsTemp + 6;
-        icons = (UmnTopShortSet){ .value = { 5120, 5121, 5122, 5123 } };
+        icons = (UmnTopShortSet){.value = {5120, 5121, 5122, 5123}};
         work->selection_span = 144;
-        positions = (UmnTopIntSet){ .value = { 0, 1, 2, -1 } };
+        positions = (UmnTopIntSet){.value = {0, 1, 2, -1}};
         for (k = 0; k < UmnWork.menu_count; k++) {
             eRibbonSet(&work->option[k].ribbon, 3);
             work->option[k].ribbon.width = 102;
@@ -221,7 +220,10 @@ void taskUmnTopWin(UmnObjectTask *task, void *data)
                 eSpriteSet((ESprite *)&work->option[k].sprite, icons.value[UmnWork.option_ids[k] - 1]);
             }
             work->option[k].x = 48;
-            work->option[k].y = work->selection_span * positions.value[(unsigned int)(k - UmnWork.menu_cursor) % (unsigned int)UmnWork.menu_count] + UMN_TOP_OPTION_SELECTED_Y;
+            work->option[k].y =
+                work->selection_span *
+                    positions.value[(unsigned int)(k - UmnWork.menu_cursor) % (unsigned int)UmnWork.menu_count] +
+                UMN_TOP_OPTION_SELECTED_Y;
             if (UmnWork.menu_cursor == k) {
                 work->option[k].fade = 1.0f;
             } else {
@@ -232,7 +234,7 @@ void taskUmnTopWin(UmnObjectTask *task, void *data)
             eSpriteSet(&work->group1[j], 266);
             work->group1[j].work = work->graphics + 8;
         }
-        icons2 = (UmnTopShortSet){ .value = { 6144, 6145, 6146, 6147 } };
+        icons2 = (UmnTopShortSet){.value = {6144, 6145, 6146, 6147}};
         for (j = 0; j < 4; j++) {
             eSpriteSet(&work->group2[j], icons2.value[j]);
             work->group2[j].work = work->graphics + 8;
@@ -253,8 +255,7 @@ void taskUmnTopWin(UmnObjectTask *task, void *data)
         break;
     case UMN_TASK_RUN:
         switch (work->state) {
-        case UMN_TOP_WIN_INIT:
-            work->state = UMN_TOP_WIN_WAIT;
+        case UMN_TOP_WIN_INIT: work->state = UMN_TOP_WIN_WAIT;
         case UMN_TOP_WIN_WAIT:
             nav = UmnWork.direction;
             if (nav != 0) {
@@ -276,7 +277,8 @@ void taskUmnTopWin(UmnObjectTask *task, void *data)
                 break;
             }
         case UMN_TOP_WIN_SCROLL:
-            /* Scroll the options. When the cursor option reaches the selected position, the cursor steps on if its option id is 0; otherwise the scroll ends. */
+            /* Scroll the options. When the cursor option reaches the selected position, the cursor steps on if its
+             * option id is 0; otherwise the scroll ends. */
             for (v = 0; v < UmnWork.menu_count; v++) {
                 work->option[v].y -= UmnWork.direction * UMN_TOP_OPTION_SCROLL_STEP;
                 if (work->option[v].y == UMN_TOP_OPTION_WRAP_BOTTOM) {
@@ -358,8 +360,10 @@ void taskUmnTopWin(UmnObjectTask *task, void *data)
                     work->option[k].sprite.blue = (unsigned char)(work->option[k].fade * 128.0f);
                     eSpriteMain((ESprite *)&work->option[k].sprite);
                 } else {
-                    int px[5] = { work->option[k].x, work->option[k].x + 100, work->option[k].x + 100, work->option[k].x, work->option[k].x };
-                    int py[5] = { work->option[k].y, work->option[k].y, work->option[k].y + 128, work->option[k].y + 128, work->option[k].y };
+                    int px[5] = {work->option[k].x, work->option[k].x + 100, work->option[k].x + 100, work->option[k].x,
+                                 work->option[k].x};
+                    int py[5] = {work->option[k].y, work->option[k].y, work->option[k].y + 128, work->option[k].y + 128,
+                                 work->option[k].y};
 
                     for (point = 0; point < 5; point++) {
                         work->entry[k].vertex[point].x = px[point];
@@ -406,8 +410,7 @@ void taskUmnTopWin(UmnObjectTask *task, void *data)
  * starts the window task. Later steps move the cursor, open the chosen option or
  * leave the menu.
  */
-void UmnTopMenu(void)
-{
+void UmnTopMenu(void) {
     unsigned char *slot;
     UmnMailSaveData *save;
     int count;
@@ -493,9 +496,7 @@ void UmnTopMenu(void)
             }
         }
         break;
-    case UMN_STEP_LEAVE:
-        UmnWork.mode = UMN_MODE_NONE;
-        break;
+    case UMN_STEP_LEAVE: UmnWork.mode = UMN_MODE_NONE; break;
     }
     if (UmnWork.wait != 0) {
         UmnWork.wait = UmnWork.wait - 1;
@@ -516,9 +517,9 @@ extern const char topMenuPluginHelp[48];
 extern const char topMenuDatabaseHelp[64];
 extern const char topMenuMailHelp[48];
 
-static const char *moji00_0[4] = { topMenuMailTitle, topMenuDatabaseTitle, topMenuSimulatorTitle, topMenuPluginTitle };
+static const char *moji00_0[4] = {topMenuMailTitle, topMenuDatabaseTitle, topMenuSimulatorTitle, topMenuPluginTitle};
 
-static const char *moji01_1[4] = { topMenuMailHelp, topMenuDatabaseHelp, topMenuSimulatorHelp, topMenuPluginHelp };
+static const char *moji01_1[4] = {topMenuMailHelp, topMenuDatabaseHelp, topMenuSimulatorHelp, topMenuPluginHelp};
 
 const char topMenuPluginTitle[16] = "Plug-in Module";
 

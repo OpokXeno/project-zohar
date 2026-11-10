@@ -113,29 +113,29 @@ typedef union CursorTransform {
         Vector4 rotation; /* +0x20 */
         Vector4 scale;    /* +0x30 */
         unsigned char unmodeled_40[0x60 - 0x40];
-        Vector4 goal;     /* +0x60: where curMove2Pos sends the cursor
-                           * (sefGetNullPosition into state+0xF0 at
-                           * 0x00a0fb34; swc1 0x60/0x64/0x68($17)) */
+        Vector4 goal; /* +0x60: where curMove2Pos sends the cursor
+                       * (sefGetNullPosition into state+0xF0 at
+                       * 0x00a0fb34; swc1 0x60/0x64/0x68($17)) */
         unsigned char unmodeled_70[0x80 - 0x70];
     } fields;
     u64 storage[0x80 / sizeof(u64)];
 } CursorTransform;
 
 struct CursorCommandState {
-    unsigned int flags; /* +0x00 */
+    unsigned int flags;        /* +0x00 */
     unsigned int unmodeled_04; /* +0x04: objEnCurCreate clears it; read nowhere else */
     unsigned char unmodeled_08[0x70 - 0x08];
-    unsigned int unmodeled_70; /* +0x70: curCmdSet zeroes it */
-    unsigned int unmodeled_74; /* +0x74: curCmdSet zeroes it */
-    int selectActive; /* +0x78: objDispEnCur draws the target's name only
-                       * while 1 (`lw $16,0x78($2)` at 0x00a105c0) */
+    unsigned int unmodeled_70;     /* +0x70: curCmdSet zeroes it */
+    unsigned int unmodeled_74;     /* +0x74: curCmdSet zeroes it */
+    int selectActive;              /* +0x78: objDispEnCur draws the target's name only
+                                    * while 1 (`lw $16,0x78($2)` at 0x00a105c0) */
     struct BattleUnit *targetUnit; /* +0x7C: the unit curTgtProc last
                                     * pointed at (`lw $4,0x7C($6)` at
                                     * 0x00a103e8, `sw $2,0x7C($3)` at
                                     * 0x00a10450) */
-    int targetPosId; /* +0x80: the position id curSel last requested
-                      * (compared and rewritten there; objEnCurCreate
-                      * clears it) */
+    int targetPosId;               /* +0x80: the position id curSel last requested
+                                    * (compared and rewritten there; objEnCurCreate
+                                    * clears it) */
     unsigned char unmodeled_84[0x90 - 0x84];
     CursorTransform transform; /* +0x90 */
 };
@@ -155,8 +155,8 @@ struct CursorCommand {
      * $2,$3,0x4` (0x00a0f834/0x00a0f83c); as int it compiled to `blezl`
      * and `slti`. */
     unsigned int selector;
-    int argument;      /* +0x04: a position id, or a BattleUnit * (cast)
-                        * for the unit commands objCur handles */
+    int argument; /* +0x04: a position id, or a BattleUnit * (cast)
+                   * for the unit commands objCur handles */
     int word08;
     int word0c;
     int word10;

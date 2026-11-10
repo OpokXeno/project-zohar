@@ -29,18 +29,16 @@ typedef struct ModuleInfo {
     unsigned short version;
 } ModuleInfo;
 
-ModuleInfo Module = { "PS2_SuzukiSoundDriver", 0x0205 };
+ModuleInfo Module = {"PS2_SuzukiSoundDriver", 0x0205};
 
 /* IRX entry point: prints the driver version and registers the library entries. */
-int SsdStart(int argc, char **argv)
-{
+int SsdStart(int argc, char **argv) {
     printf("SSD Ver 2.5.0.020108,%04x.%02x\n", 96, 1);
     RegisterLibraryEntries(&ssd_entry);
     return 0;
 }
 
-SsdGlobalWork *SsdGetGlobalWorkPtr(void)
-{
+SsdGlobalWork *SsdGetGlobalWorkPtr(void) {
     return &SsdWork;
 }
 
@@ -59,7 +57,8 @@ void *SsdInit(void *memory, unsigned int size, int mode) {
         return 0;
     }
     flags = SSD_FLAG_INITIALIZED | 0xe00 | SSD_FLAG_ENABLED;
-    if (mode & SSD_INIT_TIMER_LOCKED) flags |= SSD_FLAG_TIMER_LOCKED;
+    if (mode & SSD_INIT_TIMER_LOCKED)
+        flags |= SSD_FLAG_TIMER_LOCKED;
     SsdWork.flags = flags;
     SsdWork.random_state = SSD_RANDOM_SEED;
     SsdWork.sequences = 0;
@@ -199,10 +198,10 @@ void SsdSuspend(void) {
 /* Starts the main timer and sets the enabled flag, unless the timer is locked or the driver is already enabled. */
 void SsdEnable(void) {
     if (!(SsdWork.flags & SSD_FLAG_TIMER_LOCKED)) {
-      if (!(SsdWork.flags & SSD_FLAG_ENABLED)) {
-        StartHardTimer(SsdWork.timer_id);
-        SsdWork.flags |= SSD_FLAG_ENABLED;
-      }
+        if (!(SsdWork.flags & SSD_FLAG_ENABLED)) {
+            StartHardTimer(SsdWork.timer_id);
+            SsdWork.flags |= SSD_FLAG_ENABLED;
+        }
     }
 }
 
@@ -242,7 +241,8 @@ SsdProc *SsdLinkProc(SsdProc *process, SsdProcCallback callback, void *argument)
     process->next = 0;
     tail = SsdWork.processes;
     if (tail) {
-        while (tail->next) tail = tail->next;
+        while (tail->next)
+            tail = tail->next;
         tail->next = process;
     } else {
         SsdWork.processes = process;
@@ -256,7 +256,8 @@ void SsdUnlinkProc(SsdProc *process) {
     if (previous == process) {
         SsdWork.processes = process->next;
     } else {
-        while (previous->next != process) previous = previous->next;
+        while (previous->next != process)
+            previous = previous->next;
         previous->next = process->next;
     }
     process->kind = 0;

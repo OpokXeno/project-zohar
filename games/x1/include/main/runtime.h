@@ -25,8 +25,8 @@ typedef struct StringRef {
  */
 struct InternedString {
     unsigned char unmodeled_00[4];
-    int length;                 /* +0x04 */
-    char *bytes;                /* +0x08 */
+    int length;  /* +0x04 */
+    char *bytes; /* +0x08 */
 };
 
 /* Functions and data used by other translation units. */

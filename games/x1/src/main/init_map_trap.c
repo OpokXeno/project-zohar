@@ -47,7 +47,6 @@ typedef struct MapUnitRecordTrapView MapUnitRecordTrapView;
 #define TRAP_EFFECT_BREAK 0x259 /* effect created when a breakable object breaks */
 #define TRAP_END_FRAMES 5       /* frames until the wind of a fired trap stops */
 
-
 typedef struct {
     unsigned int flags;
     unsigned char unmodeled_04[0x0c];
@@ -161,9 +160,37 @@ int GivesEnemyDamage(MapUnitRecordTrapView *unit);
  * Initializes a trap unit: takes its flags, dimensions and effect from TrapKind_t (or the
  * container and breakable paths), applies the size overrides and builds its transform.
  */
-void InitMapTrap(MapUnitRecordTrapView *unit)
-{
-    static TrapKindEntry TrapKind_t[5] = { { .windState = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 1.0f, 0.25f, 0.0f }, .flags = 4194304U, .effectId = 730, .unmodeled_28 = { 0, 0, 0, 0, 0, 0, 0, 0 } }, { .windState = 1, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 1.0f, 0.25f, 0.0f }, .flags = 8388608U, .effectId = 731, .unmodeled_28 = { 0, 0, 0, 0, 0, 0, 0, 0 } }, { .windState = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.25f, 1.0f, 0.25f, 0.0f }, .flags = 67108864U, .effectId = 732, .unmodeled_28 = { 0, 0, 0, 0, 0, 0, 0, 0 } }, { .windState = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 0.8f, 0.5f, 0.0f }, .flags = 33554432U, .effectId = 733, .unmodeled_28 = { 0, 0, 0, 0, 0, 0, 0, 0 } }, { .windState = 2, .unmodeled_01 = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }, .dimensions = { 0.5f, 1.0f, 0.5f, 0.0f }, .flags = 2097152U, .effectId = 601, .unmodeled_28 = { 0, 0, 0, 0, 0, 0, 0, 0 } } };
+void InitMapTrap(MapUnitRecordTrapView *unit) {
+    static TrapKindEntry TrapKind_t[5] = {{.windState = 2,
+                                           .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                           .dimensions = {0.25f, 1.0f, 0.25f, 0.0f},
+                                           .flags = 4194304U,
+                                           .effectId = 730,
+                                           .unmodeled_28 = {0, 0, 0, 0, 0, 0, 0, 0}},
+                                          {.windState = 1,
+                                           .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                           .dimensions = {0.25f, 1.0f, 0.25f, 0.0f},
+                                           .flags = 8388608U,
+                                           .effectId = 731,
+                                           .unmodeled_28 = {0, 0, 0, 0, 0, 0, 0, 0}},
+                                          {.windState = 2,
+                                           .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                           .dimensions = {0.25f, 1.0f, 0.25f, 0.0f},
+                                           .flags = 67108864U,
+                                           .effectId = 732,
+                                           .unmodeled_28 = {0, 0, 0, 0, 0, 0, 0, 0}},
+                                          {.windState = 2,
+                                           .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                           .dimensions = {0.5f, 0.8f, 0.5f, 0.0f},
+                                           .flags = 33554432U,
+                                           .effectId = 733,
+                                           .unmodeled_28 = {0, 0, 0, 0, 0, 0, 0, 0}},
+                                          {.windState = 2,
+                                           .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+                                           .dimensions = {0.5f, 1.0f, 0.5f, 0.0f},
+                                           .flags = 2097152U,
+                                           .effectId = 601,
+                                           .unmodeled_28 = {0, 0, 0, 0, 0, 0, 0, 0}}};
 
     TrapDamageProperties *trap = &unit->trap;
     int index;
@@ -258,8 +285,7 @@ void InitMapTrap(MapUnitRecordTrapView *unit)
  * Per-frame update of a trap unit: follows its linked object, plays the trigger and break
  * sound and effect, and ends the wind after TRAP_END_FRAMES.
  */
-void MAP_updateUnitTrap(MapUnitRecordTrapView *unit)
-{
+void MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
     TrapDamageProperties *trap = &unit->trap;
 
     if (trap->activeFlags != 0) {
@@ -307,11 +333,9 @@ void MAP_updateUnitTrap(MapUnitRecordTrapView *unit)
                 Vibration_Set_Strong(0xff, 0x20, 0x1e);
             } else {
                 Vibration_Set_Strong(0xff, 0x20, 0x5a);
-        }
-        sefCreateEffectCf(trap->effectId,
-                          &unit->position,
-                          &unit->effectOrientation);
-        unit->flags |= 0x00020004;
+            }
+            sefCreateEffectCf(trap->effectId, &unit->position, &unit->effectOrientation);
+            unit->flags |= 0x00020004;
             ClearUwamonoEffect(unit);
             SetUwaWind(unit);
             if (trap->methodId != -1) {
@@ -327,9 +351,7 @@ void MAP_updateUnitTrap(MapUnitRecordTrapView *unit)
             }
             unit->trapState = 1;
             UwamonoBrokenSe(unit);
-            sefCreateEffectCf(TRAP_EFFECT_BREAK,
-                              &unit->position,
-                              &unit->effectOrientation);
+            sefCreateEffectCf(TRAP_EFFECT_BREAK, &unit->position, &unit->effectOrientation);
             unit->flags |= 0x00020004u;
             ClearUwamonoEffect(unit);
             SetUwaWind(unit);
@@ -382,8 +404,7 @@ void MAP_updateUnitTrap(MapUnitRecordTrapView *unit)
 }
 
 /* Applies the trap's damage to each actor inside its radius and sets the hit and damage-kind flags. Returns 0. */
-int GivesEnemyDamage(MapUnitRecordTrapView *unit)
-{
+int GivesEnemyDamage(MapUnitRecordTrapView *unit) {
     /* Fills collisionRecord when collision display is enabled; the record is not read later in this function. */
     TrapCollisionRecord collisionRecord;
     int actorIndex;
@@ -446,7 +467,8 @@ int GivesEnemyDamage(MapUnitRecordTrapView *unit)
     return 0;
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data order. */
+/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
+ * order. */
 char trapBrokenMethodName[8] = "broken";
 
 const char CreateEvtItemGetDigit9Text[8] = "9";

@@ -85,8 +85,7 @@ extern int MenuDrillCall;
 extern float atan2f(float y, float x);
 void xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right);
 
-float xglRotTransPers(Vector4 *out, Matrix4 matrix,
-                     Vector4 *point, int camera_id);
+float xglRotTransPers(Vector4 *out, Matrix4 matrix, Vector4 *point, int camera_id);
 
 extern StudioLight *xglStudioGetLight2(void);
 int SsdResetSegmentAllocMode(int segment);

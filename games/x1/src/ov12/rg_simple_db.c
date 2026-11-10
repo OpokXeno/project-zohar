@@ -8,7 +8,6 @@
 #include "rg_simple_db.h"
 #include "ov12/xrg_v_log.h"
 
-
 /* Defined here: the assert and log strings at the end of the file. */
 extern const char simpleDbAssertDbNotNil[];
 extern const char simpleDbSourcePath[];
@@ -29,8 +28,7 @@ static void *_GetDataDB(RgSimpleDB *pDB, int nDataID);
 static char *_GetDataDBName(RgSimpleDB *pDB, int nDataID);
 
 /* Allocates the data and name pointer arrays and one name buffer per slot. */
-static void _InitDB(RgSimpleDB *pDB, int capacity, int entry_size)
-{
+static void _InitDB(RgSimpleDB *pDB, int capacity, int entry_size) {
     int i;
     unsigned int pointer_array_size;
 
@@ -41,19 +39,15 @@ static void _InitDB(RgSimpleDB *pDB, int capacity, int entry_size)
     pointer_array_size = capacity * RG_SIMPLE_DB_ENTRY_STRIDE;
     pDB->m_nDataCapa = capacity;
     pDB->m_nEntrySize = entry_size;
-    pDB->m_apData = RgHeapAlloc(InstanceOfRgHeap(), pointer_array_size,
-                                simpleDbSourcePath, 39);
-    pDB->m_apName = RgHeapAlloc(InstanceOfRgHeap(), pointer_array_size,
-                                simpleDbSourcePath, 40);
+    pDB->m_apData = RgHeapAlloc(InstanceOfRgHeap(), pointer_array_size, simpleDbSourcePath, 39);
+    pDB->m_apName = RgHeapAlloc(InstanceOfRgHeap(), pointer_array_size, simpleDbSourcePath, 40);
     for (i = 0; i < capacity; i++) {
-        pDB->m_apName[i] = RgHeapAlloc(InstanceOfRgHeap(), entry_size,
-                                       simpleDbSourcePath, 42);
+        pDB->m_apName[i] = RgHeapAlloc(InstanceOfRgHeap(), entry_size, simpleDbSourcePath, 42);
     }
 }
 
 /* Frees the stored data and resets the entry count. The name buffers are kept. */
-static void _ClearDB(RgSimpleDB *pDB)
-{
+static void _ClearDB(RgSimpleDB *pDB) {
     int i;
 
     if (pDB == 0) {
@@ -66,8 +60,7 @@ static void _ClearDB(RgSimpleDB *pDB)
 }
 
 /* Frees the stored data, the name buffers and both pointer arrays. */
-static void _DisposeDB(RgSimpleDB *pDB)
-{
+static void _DisposeDB(RgSimpleDB *pDB) {
     int i;
 
     if (pDB == 0) {
@@ -86,8 +79,7 @@ static void _DisposeDB(RgSimpleDB *pDB)
 }
 
 /* Returns the index of the entry named pszName, or -1 when there is none. */
-static int _GetDataID(RgSimpleDB *pDB, const char *pszName)
-{
+static int _GetDataID(RgSimpleDB *pDB, const char *pszName) {
     int i;
 
     if (pDB == 0) {
@@ -104,8 +96,7 @@ static int _GetDataID(RgSimpleDB *pDB, const char *pszName)
     return -1;
 }
 
-static int _GetDataSize(RgSimpleDB *pDB)
-{
+static int _GetDataSize(RgSimpleDB *pDB) {
     if (pDB == 0) {
         assert_prog(simpleDbAssertDbNotNil, simpleDbSourcePath, 94);
     }
@@ -113,8 +104,7 @@ static int _GetDataSize(RgSimpleDB *pDB)
 }
 
 /* Appends pDat under pszName. Asserts that the name is new and that there is room. */
-static void _EntryDB(RgSimpleDB *pDB, void *pDat, const char *pszName)
-{
+static void _EntryDB(RgSimpleDB *pDB, void *pDat, const char *pszName) {
     int nIndex;
 
     nIndex = pDB->m_nNumOfData;
@@ -137,8 +127,7 @@ static void _EntryDB(RgSimpleDB *pDB, void *pDat, const char *pszName)
     pDB->m_nNumOfData++;
 }
 
-static void *_GetDataDB(RgSimpleDB *pDB, int nDataID)
-{
+static void *_GetDataDB(RgSimpleDB *pDB, int nDataID) {
     if (pDB == 0) {
         assert_prog(simpleDbAssertDbNotNil, simpleDbSourcePath, 130);
     }
@@ -148,8 +137,7 @@ static void *_GetDataDB(RgSimpleDB *pDB, int nDataID)
     return pDB->m_apData[nDataID];
 }
 
-static char *_GetDataDBName(RgSimpleDB *pDB, int nDataID)
-{
+static char *_GetDataDBName(RgSimpleDB *pDB, int nDataID) {
     if (pDB == 0) {
         assert_prog(simpleDbAssertDbNotNil, simpleDbSourcePath, 138);
     }
@@ -160,8 +148,7 @@ static char *_GetDataDBName(RgSimpleDB *pDB, int nDataID)
 }
 
 /* Allocates a database with capacity slots and name buffers of entry_size bytes. */
-RgSimpleDB *CreateRgSimpleDB(int capacity, int entry_size)
-{
+RgSimpleDB *CreateRgSimpleDB(int capacity, int entry_size) {
     RgSimpleDB *pDB;
 
     pDB = RgHeapAlloc(InstanceOfRgHeap(), sizeof(RgSimpleDB), simpleDbSourcePath, 151);
@@ -173,8 +160,7 @@ RgSimpleDB *CreateRgSimpleDB(int capacity, int entry_size)
 }
 
 /* Frees the database and its storage. */
-void DisposeRgSimpleDB(RgSimpleDB *pDB)
-{
+void DisposeRgSimpleDB(RgSimpleDB *pDB) {
     if (pDB == 0) {
         assert_prog(simpleDbAssertDbNotNil, simpleDbSourcePath, 158);
     }
@@ -182,33 +168,27 @@ void DisposeRgSimpleDB(RgSimpleDB *pDB)
     RgHeapFree(InstanceOfRgHeap(), pDB, simpleDbSourcePath, 160);
 }
 
-int RgSimpleDBFind(RgSimpleDB *pDB, const char *pszName)
-{
+int RgSimpleDBFind(RgSimpleDB *pDB, const char *pszName) {
     return _GetDataID(pDB, pszName);
 }
 
-int RgSimpleDBSize(RgSimpleDB *pDB)
-{
+int RgSimpleDBSize(RgSimpleDB *pDB) {
     return _GetDataSize(pDB);
 }
 
-void *RgSimpleDBGet(RgSimpleDB *pDB, int nDataID)
-{
+void *RgSimpleDBGet(RgSimpleDB *pDB, int nDataID) {
     return _GetDataDB(pDB, nDataID);
 }
 
-char *RgSimpleDBGetName(RgSimpleDB *pDB, int nDataID)
-{
+char *RgSimpleDBGetName(RgSimpleDB *pDB, int nDataID) {
     return _GetDataDBName(pDB, nDataID);
 }
 
-void RgSimpleDBEntry(RgSimpleDB *pDB, void *pDat, const char *pszName)
-{
+void RgSimpleDBEntry(RgSimpleDB *pDB, void *pDat, const char *pszName) {
     _EntryDB(pDB, pDat, pszName);
 }
 
-void RgSimpleDBClear(RgSimpleDB *pDB)
-{
+void RgSimpleDBClear(RgSimpleDB *pDB) {
     if (pDB == 0) {
         assert_prog(simpleDbAssertDbNotNil, simpleDbSourcePath, 207);
     }
@@ -220,8 +200,7 @@ extern const char simpleDbDumpHeaderFormat[];
 extern const char rgSimpleDBDumpFormat[] __asm__("simpleDbDumpEntryFormat");
 
 /* Logs the database header and each entry's index, name and data pointer. */
-void RgSimpleDBDump(RgSimpleDB *pDB)
-{
+void RgSimpleDBDump(RgSimpleDB *pDB) {
     int i;
 
     if (pDB == 0) {
@@ -229,8 +208,7 @@ void RgSimpleDBDump(RgSimpleDB *pDB)
     }
     XrgLog(simpleDbDumpHeaderFormat, simpleDbSourcePath, 220, pDB);
     for (i = 0; i < pDB->m_nNumOfData; ++i) {
-        XrgLog(rgSimpleDBDumpFormat, simpleDbSourcePath, 222, i, pDB->m_apName[i],
-               pDB->m_apData[i]);
+        XrgLog(rgSimpleDBDumpFormat, simpleDbSourcePath, 222, i, pDB->m_apName[i], pDB->m_apData[i]);
     }
 }
 
@@ -249,8 +227,6 @@ const char simpleDbAlreadyEntriedNameFormat[40] = "\n***** already entried name 
 const char simpleDbAssertZero[8] = "0";
 
 const char simpleDbAssertDataIdInRange[48] = "0 <= nDataID && nDataID < pDB->m_nNumOfData";
-
-
 
 const char simpleDbDumpHeaderFormat[16] = "data base - %p\n";
 

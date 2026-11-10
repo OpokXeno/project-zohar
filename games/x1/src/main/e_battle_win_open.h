@@ -78,12 +78,12 @@ typedef struct BattleWindow BattleWindow;
 
 struct BattleWindow {
     unsigned char unmodeled_00;
-    unsigned char mode;              /* +0x0001 */
+    unsigned char mode; /* +0x0001 */
     unsigned char unmodeled_02[2];
-    struct BattleWinCommand *commands;      /* +0x0004 */
-    WindowSPCursor list;             /* +0x0008 */
-    WindowDX window;                 /* +0x1740 */
-    EMessageParam message;        /* +0x18D4 */
+    struct BattleWinCommand *commands; /* +0x0004 */
+    WindowSPCursor list;               /* +0x0008 */
+    WindowDX window;                   /* +0x1740 */
+    EMessageParam message;             /* +0x18D4 */
 };
 
 /*
@@ -94,10 +94,10 @@ struct BattleWindow {
 typedef struct BattleWindow2 BattleWindow2;
 
 struct BattleWindow2 {
-    int active;                        /* +0x00 */
-    int text_offset;                   /* +0x04 */
-    WindowDX window;                   /* +0x0008 */
-    EMessageParam message;          /* +0x019C */
+    int active;            /* +0x00 */
+    int text_offset;       /* +0x04 */
+    WindowDX window;       /* +0x0008 */
+    EMessageParam message; /* +0x019C */
 };
 
 /*
@@ -112,13 +112,13 @@ typedef struct BattleWindow3 BattleWindow3;
 struct BattleWindow3 {
     int active;                    /* +0x0000 */
     WindowDX window;               /* +0x0004 */
-    EMessageParam messages[3];  /* +0x0198 */
+    EMessageParam messages[3];     /* +0x0198 */
     ETagFontMainData tag_font;     /* +0x0264 */
     ENumberMainData number;        /* +0x0284 */
     WindowDX window2;              /* +0x0314 */
     ETagFontMainData tag_fonts[5]; /* +0x04A8 */
     ENumberMainData numbers[5];    /* +0x0548 */
-    EMessageParam messages2[4]; /* +0x0818 */
+    EMessageParam messages2[4];    /* +0x0818 */
 };
 
 /*
@@ -130,9 +130,9 @@ struct BattleWindow3 {
 typedef struct BattleWindow4 BattleWindow4;
 
 struct BattleWindow4 {
-    int active;               /* +0x0000 */
-    int page;                 /* +0x0004 */
-    WindowDX window;          /* +0x0008 */
+    int active;            /* +0x0000 */
+    int page;              /* +0x0004 */
+    WindowDX window;       /* +0x0008 */
     EMessageParam message; /* +0x019C */
 };
 

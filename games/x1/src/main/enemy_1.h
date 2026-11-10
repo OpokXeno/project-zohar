@@ -17,7 +17,6 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 
-
 typedef struct EnemyPreset {
     float route_step_length;
     float chase_distance;
@@ -145,31 +144,26 @@ void Set_Spline_By_Random();
 void BSpline_Init(Vector4 *points, const Vector4 *origin, float angle);
 int Get_Rnd(int low, int high);
 
-int Check_MoveSquare(float radius, const Vector4 *to, const Vector4 *from,
-                     Vector4 *square, int map_index);
+int Check_MoveSquare(float radius, const Vector4 *to, const Vector4 *from, Vector4 *square, int map_index);
 
 void TM_Check_Move_at_GoBack(Actor *actor);
 int Get_Attr(const Vector4 *position, int map_index, int attr_mask);
 
-int Check_Undu(Vector4 *start, Vector4 *end, int map_index, Vector4 *hit,
-               int a, int b, int attr_mask);
+int Check_Undu(Vector4 *start, Vector4 *end, int map_index, Vector4 *hit, int a, int b, int attr_mask);
 
 int CheckBrokenMapUnit(EnemyMapUnit *unit);
 int CrossCheckMapUnit(const Vector4 *from, const Vector4 *to);
 void SendBrokenSignal(EnemyMapUnit *unit);
 void Check_Encount(Actor *actor, int enable, signed char command);
 
-unsigned char TM_Enemy_Move_Step(int actor_number,
-                                 Vector4 *step_limit, float goback_x);
+unsigned char TM_Enemy_Move_Step(int actor_number, Vector4 *step_limit, float goback_x);
 
 float Get_Distance(const Vector4 *from, const Vector4 *to);
 float Get_Height(const Vector4 *position, int map_index, int attr_mask);
 
-void Get_Point_By_AngleLength(const Vector4 *origin, Vector4 *point,
-                              float angle, float length);
+void Get_Point_By_AngleLength(const Vector4 *origin, Vector4 *point, float angle, float length);
 
-void GetBSplineLoop(short parameter, short point_count, int stride,
-                    Vector4 *points, Vector4 *result);
+void GetBSplineLoop(short parameter, short point_count, int stride, Vector4 *points, Vector4 *result);
 
 short Get_DefaultMotion(Actor *actor, int mode);
 void Set_Motion(Actor *actor, short motion, int mode);
@@ -180,8 +174,7 @@ void Homing_Add(unsigned char number, float x, float y, float z, short value);
 void CallMethod_I(const char *method, int value);
 void UnduParamInit(void *undulation);
 
-float UnduCheck(const Vector4 *position, void *velocity,
-                void *undulation);
+float UnduCheck(const Vector4 *position, void *velocity, void *undulation);
 
 void GameIdLightSet(Actor *actor, void *query);
 void ACT_updateSequence(Actor *actor);
@@ -191,13 +184,11 @@ void Script_Action(Actor *actor);
 void Get_EnemyIDPos(const Vector4 *origin, Vector4 *destination);
 void Start_Enemy_Command(Actor *actor);
 
-int Check_InsideFan(float facing, float radius, float fan_width_degrees,
-                    float crossing_radius, const Vector4 *origin,
+int Check_InsideFan(float facing, float radius, float fan_width_degrees, float crossing_radius, const Vector4 *origin,
                     const Vector4 *target, int map_index);
 
-int Check_InsideFan_Wooo(float facing, float radius, float fan_width_degrees,
-                         float crossing_radius, const Vector4 *origin,
-                         const Vector4 *target, int map_index);
+int Check_InsideFan_Wooo(float facing, float radius, float fan_width_degrees, float crossing_radius,
+                         const Vector4 *origin, const Vector4 *target, int map_index);
 
 void Check_Discovery(Actor *actor);
 void Sound_FootStep(Actor *actor);
@@ -206,8 +197,7 @@ int RES_GetEnemySeBank(short sound_effect_id);
 int SCRIPT_getCfTime(void);
 void Move_BeltConveyer(Actor *actor);
 
-float Get_Cursol_by_Reduce_Speed_Angle_Loop(float current, float target,
-                                            float speed);
+float Get_Cursol_by_Reduce_Speed_Angle_Loop(float current, float target, float speed);
 
 void Disp_EnemyMark(Actor *actor);
 void Enemy_Init(Actor *self);
@@ -225,22 +215,18 @@ void Enemy_Damage_Seal(Actor *actor);
 void Enemy_Escape(Actor *actor);
 void Enemy_Route_Chase(Actor *self);
 
-void GetBSplineLoopDummy(short parameter, short point_count, int stride,
-                         Vector4 *points, Vector4 *result, Actor *actor);
+void GetBSplineLoopDummy(short parameter, short point_count, int stride, Vector4 *points, Vector4 *result,
+                         Actor *actor);
 
-void Check_Wall(float scale, float radius, const Vector4 *origin,
-                signed char directions[16], int status_count, int map_index,
-                unsigned char number, int territory);
+void Check_Wall(float scale, float radius, const Vector4 *origin, signed char directions[16], int status_count,
+                int map_index, unsigned char number, int territory);
 
-short Check_Straight(float radius, const Vector4 *from, const Vector4 *to,
-                    int mask, Vector4 *hit, int map_index, int number,
-                    int territory);
+short Check_Straight(float radius, const Vector4 *from, const Vector4 *to, int mask, Vector4 *hit, int map_index,
+                     int number, int territory);
 
-void BSpline_Add(short parameter, short point_count, short stride,
-                 Vector4 *points, const Vector4 *point, short offset);
+void BSpline_Add(short parameter, short point_count, short stride, Vector4 *points, const Vector4 *point, short offset);
 
-void Get_One_Step(float length, const Vector4 *source,
-                  const Vector4 *destination, float *output);
+void Get_One_Step(float length, const Vector4 *source, const Vector4 *destination, float *output);
 
 float atan2f(float y, float x);
 
