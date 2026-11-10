@@ -10,6 +10,7 @@
 #include "ov01/actor.h"
 #include "ov01/battle_init.h"
 #include "ov01/calc.h"
+#include "ov01/data_unit_org_get.h"
 #include "ov01/cmd.h"
 #include "ov01/obj.h"
 #include "ov01/m_cam.h"
@@ -176,20 +177,11 @@ typedef struct ThinkCamEvent {
 #define CAM_EVENT_THINK 0x19
 int x1_camEventExec(ThinkCamEvent *event);
 
-/* The technique record of data_unit_org_get.c as far as this file reads it: the target
- * flags at +0x00 that calcTrg2PE takes. TECPARA_GET reads further fields by offset. */
-typedef struct CmdTecRecord {
-    unsigned char attr; /* +0x00 */
-} CmdTecRecord;
-extern CmdTecRecord *x1_dataTecGet(int tecId);
-int x1_cmdTecpara(CmdTecRecord *tecRecord, int category);
-
-/* The technique id of an ether record at +6, as cmdThinksetSub reads it. */
-typedef struct EtherRecord {
-    unsigned char unmodeled_00[6];
-    short tecId;
-} EtherRecord;
-extern EtherRecord *x1_dataEthGet(int id);
+/* The technique and ether records of the battle data (include/ov01/data_unit_org_get.h).
+ * calcTrg2PE takes a technique's target flags, TECPARA_GET reads further fields by offset. */
+extern TecRecord *x1_dataTecGet(int tecId);
+int x1_cmdTecpara(TecRecord *tecRecord, int category);
+extern EthRecord *x1_dataEthGet(int id);
 
 /* ---- This file's functions that other functions of it call before their definition ---- */
 short x1_thinkRegNo(short pc);
@@ -209,7 +201,7 @@ int x1_thinkCamTblNumGet(void);
 ThinkMonsEntry *x1_thinkMonsTblGet(int monsSetNo);
 int x1_cmdUnitpara(BattleUnit *unit, int category, int value, int mode);
 void *x1_cmdUnitparaSub(BattleUnit *unit, short category, short *size);
-const unsigned char *x1_cmdTecparaSub(CmdTecRecord *tecRecord, short category, short *valueType);
+const unsigned char *x1_cmdTecparaSub(TecRecord *tecRecord, short category, short *valueType);
 void x1_myMCamSet(int mode, MCamPointParams *params);
 MCamPointParams *x1_mcamPtrGet(void);
 MCamPointParams *x1_mpersPtrGet(void);

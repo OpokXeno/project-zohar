@@ -16,6 +16,9 @@
 #include "main/party.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_dma.h"
+#include "main/game_loop_state.h"
+#include "main/window_tex_load.h"
+#include "ov01/data_eth_name_get.h"
 
 /*
  * The closing state subSeisanCheck selects when no check selected one:
@@ -117,13 +120,21 @@ typedef struct SeisanUnitRecord {
 } SeisanUnitRecord;
 
 /*
- * seisanRibbonTable (.rodata, 0x40 bytes): SeisanDisp copies it onto its stack with
- * the ldl/ldr/sdl/sdr unaligned-doubleword sequence at 0x002a1900..0x002a1974
- * and passes the copy's address to endPrintDirectRibbon (still asm, main/tu164
- * src/main/end_print.c); the fields it holds are not otherwise evidenced here.
+ * seisanRibbonTable: the ribbon SeisanDisp copies and hands to endPrintDirectRibbon each
+ * frame, a strip of points as the print module reads them (PrintPointInfo of
+ * main/end_print.c): a position, a depth (the first point's depth is the strip's, a point
+ * of depth 0 ends it) and an RGBA color, 128 full. The four corners of the screen in black
+ * cover the picture below the settlement.
  */
+typedef struct SeisanRibbonPoint {
+    short x;
+    short y;
+    int depth;
+    unsigned char color[4];
+} SeisanRibbonPoint;
+
 typedef struct SeisanRibbonData {
-    unsigned int unmodeled_00[15];
+    SeisanRibbonPoint points[5];
 } SeisanRibbonData;
 
 typedef struct SeisanButtonSprite {
@@ -263,14 +274,6 @@ typedef struct SeisanRewardSnapshot {
     int experience;
 } SeisanRewardSnapshot;
 
-typedef unsigned int SeisanQuadword __attribute__((mode(TI)));
-
-typedef struct SeisanRenderPrefix {
-    unsigned char unmodeled_00[0x12];
-    unsigned short height;
-    unsigned short flipBase;
-} SeisanRenderPrefix;
-
 typedef struct SeisanItemCategoryTable {
     short entries[4];
 } SeisanItemCategoryTable;
@@ -315,7 +318,6 @@ extern XglTaskScheduler *x1_SeisanTask;
 
 extern SeisanFadeData *x1_SeisanFade;
 extern SeisanItemEntry *x1_SeisanItemBox;
-extern const char *msg00_2_0036DAD0[];
 static const unsigned short *msg_number[10];
 extern const SeisanLabelBytes x1_seisanOrdinalPrefixText[];
 extern const SeisanLabelBytes x1_seisanQuantityMarkText[];
@@ -323,9 +325,6 @@ extern SeisanMoneyData *x1_SeisanMg;
 static const char *msg00_0_0036DAB8[3];
 extern const char x1_combatantTitleText[];
 static const char *msg00_3_0036DAD8[4];
-extern const char *msg01_4_0036DAE8[];
-extern SeisanRenderPrefix x1_sRender;
-extern unsigned int x1_GameLoopState[];
 extern const SeisanItemCategoryTable x1_seisanItemCategoryTable[];
 
 void x1_tskTskMain2(TskObject *task);
@@ -336,32 +335,22 @@ extern SeisanCharRecord *x1_dataPlChaGet(int chrNo);
 extern SeisanUnitRecord *x1_dataUnitOrgGet(int chrNo);
 extern void x1_endPrintDirectRibbon(SeisanRibbonData *ribbon);
 
-extern int x1_MenuLoadSync(void);
-extern void x1_MenuBgTaskMain(void);
 void x1_SeisanFadeMain(void);
-extern void x1_MoveSlide(short *current, short *target, float rate);
 extern void x1_eSpriteSet(void *sprite, short spriteId);
 extern void x1_eSpriteMain(void *sprite);
-extern void x1_MenuBgTaskBreak(void);
 void x1_SeisanCountMain(int mode);
-extern unsigned int x1_battleTimeGet(void);
+extern int x1_battleTimeGet(void);
 extern void x1_PartyTimeDispChange(XglClock *clock);
-/* SeisanInit allocates these objects consecutively after xglTaskInitial. */
-/* SQ masks the low four address bits. The containing storage block is aligned
- * explicitly before typed access; SeisanWork retains the control-byte address. */
-const struct BattleExperienceAndParameters *x1_dataExpTblGet(int tableId);
+/* The experience and parameter table of the battle data (ov01/data_unit_org_get.c). */
+unsigned char *x1_dataExpTblGet(void);
 
 extern void x1_endSpriteSet(void *sprite, int flags);
-extern MenuTextEntry *x1_dataSpcNameGet(int abilityId);
-extern void *x1_MenuWorkEndGet(void);
-extern unsigned char *x1_MenuBgTaskInit(void *work, int cameraId);
-extern void *x1_xglTaskInitial(void *pool, int capacity, int flags);
-extern void x1_calcResult(SeisanResultData *result);
+/* The battle's rewards for each living unit, written as SeisanResultData rows
+ * (ov01/calc.c). Returns the number of living units. */
+extern int x1_calcResult(SeisanResultData *result);
 extern SeisanMoneyData *x1_monsGainPtrGet(void);
-extern void x1_MenuLoadInit(void);
-extern void x1_MenuFontLoad(int font, int option);
-extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 extern void x1_GameResourcePreLoad(int state);
-extern void x1_MenuWorkEndCheck(void *workEnd);
+/* The window textures of the menus (main/window_tex_load.c). */
+extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 
 #endif /* SRC_MAIN_SEISAN_COUNT_INIT1_H */

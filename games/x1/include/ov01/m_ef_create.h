@@ -33,56 +33,46 @@ typedef SGsPacket MEfGsPacket;
 void x1_MGsGPInit(MEfGsPacket *packet, void *address, int size);
 void x1_MGsGPTerm(MEfGsPacket *packet);
 
-/* The original's packet words and register values, still written by the effect creators
- * that are not ported yet. One quadword of a GIF packet: a GIF tag, an A+D register write, or a
- * packed RGBAQ / XYZ2 register value; also a trail position or a vector.
- * Shared by the effect TUs that build their own GS packet. */
-typedef union MEfGsQword {
-    Quadword whole;
-    unsigned short nloop; /* low halfword of a GIF tag: NLOOP and EOP */
-    struct {
-        u64 tag;
-        u64 registers;
-    } gif;
-    struct {
-        u64 data;
-        unsigned char address;
-    } ad;
-    u32 channel[4]; /* packed RGBAQ: red, green, blue, alpha */
-    struct {
-        int r, g, b, a;
-    } rgba;
-    struct {
-        int x, y, z, adc;
-    } xyz;
-    float element[4];
-    Vector4 vector;
-} MEfGsQword;
+/* The drawing state the effect objects give their primitives, which the original wrote as
+ * the first records of each packet: additive blending (Cs * As + Cd) and clamped textures.
+ * The depth test (nearer or equal passes, no depth write) and the alpha test (alpha above 0)
+ * are those of the effect environment of SGsInitEnv. */
+void x1_MGsSetAdditive(MEfGsPacket *packet);
 
-/* GIF tags of the effect packets. The setup tag is EOP, NREG 1, PACKED, with
- * one A+D register write (SETUP_REGS); a strip is a triangle strip with
- * Gouraud shading and alpha blending (PRIM 0x4C) whose vertices are
- * RGBAQ XYZ2 pairs (STRIP_REGS). XYZ_ADC marks a vertex as not culled. */
-#define MEF_GS_SETUP_TAG 0x1000000000008000
-#define MEF_GS_SETUP_REGS 0xE
-#define MEF_GS_STRIP_PRIM 0x4C
-#define MEF_GS_STRIP_REGS 0x5151
-#define MEF_GS_XYZ_ADC 0x8000
+/*
+ * A vertex of an effect strip: its texture position (0 to 1), its color (red, green, blue
+ * and alpha words, 128 is full) and its screen point as MMathRotTransPersClip gives it, whose
+ * w word is MGS_VERTEX_MARK for a point outside the view. The original drew a strip whose
+ * marked vertices close no triangle. The color words are those of the original's RGBAQ
+ * quadwords.
+ */
+typedef struct MGsVertex {
+    float s;
+    float t;
+    unsigned int rgba[4];
+    Vector4 point;
+} MGsVertex;
 
-/* The textured strip tag: NREG 3, PRIM 0x54 (triangle strip, textured, alpha
- * blended, PRE set), registers ST, RGBAQ, XYZ2 (0x512). */
-#define MEF_GS_TEXTURED_STRIP_TAG 0x302A400000008000
-#define MEF_GS_TEXTURED_STRIP_REGS 0x512
+#define MGS_VERTEX_MARK 0x8000
 
-/* The A+D values every effect packet writes after its setup tag: TEST_1
- * (alpha test on, alpha greater than the 0 reference; depth test on, GEQUAL),
- * ZBUF_1 (PSMZ24 storage with the depth write mask set, so no depth write)
- * and ALPHA_1 (Cs * As + Cd, additive). */
-#define MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL 0x5000D
-#define MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE 0x131000000
-#define MEF_GS_ALPHA_1_ADDITIVE 0x48
-/* TEX1_1: MMAG (bit 5) and MMIN (bits 6-8) both set to linear filtering. */
-#define MEF_GS_TEX1_1_LINEAR_FILTER 0x60
+/* Marks a screen point as one that closes no triangle of its strip. */
+void x1_MGsMarkVertex(Vector4 *point);
+
+/* Draws a strip of `count` vertices. prim holds the SGS_PRIM_ flags of the strip
+ * (SGS_PRIM_TEXTURED with the packet's image, SGS_PRIM_SHADED, SGS_PRIM_BLENDED). */
+void x1_MGsPutStrip(MEfGsPacket *packet, int prim, const MGsVertex *vertices, int count);
+
+/* Draws a line through `count` points, shaded and blended (the original's line strips of
+ * prim 0x4A). A marked point ends no segment: the segment that ends at it is left out. */
+void x1_MGsPutLineStrip(MEfGsPacket *packet, const MGsVertex *vertices, int count);
+
+/* Draws the textured square of the four corners MEfMake4Vertex or MEfMake4Vertex2 made, with
+ * the texture corners of McEfSTQtbl and one color, additively blended. */
+void x1_MGsPutTexturedQuad(MEfGsPacket *packet, ZrImage *image, const unsigned int rgba[4], const Vector4 corners[4]);
+
+/* The picture of the request's image pair `pair` (0 to 2), or null when the pair is empty or
+ * has no picture. The original's request held the texture register value of each pair. */
+ZrImage *x1_MEfCreateImage(const MEfCreateParam *request, int pair);
 
 /* Functions and data used by other translation units. */
 /* Creates the objects of an effect of type param->command_value. Returns 0 for an unknown

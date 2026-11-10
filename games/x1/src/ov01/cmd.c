@@ -1716,7 +1716,7 @@ int x1_cmdTecparaGet(ThinkProcess *proc) {
     return 0;
 }
 
-int x1_cmdTecpara(CmdTecRecord *tecRecord, int category) {
+int x1_cmdTecpara(TecRecord *tecRecord, int category) {
     short valueType;
     const unsigned char *field = x1_cmdTecparaSub(tecRecord, category, &valueType);
 
@@ -1734,7 +1734,7 @@ int x1_cmdTecpara(CmdTecRecord *tecRecord, int category) {
  * its width in *valueType (1 or 2 bytes). Categories 0 to 9 select the field; any other
  * prints an error and returns null.
  */
-const unsigned char *x1_cmdTecparaSub(CmdTecRecord *tecRecord, short category, short *valueType) {
+const unsigned char *x1_cmdTecparaSub(TecRecord *tecRecord, short category, short *valueType) {
     static const unsigned char offset[10] = {0, 2, 4, 5, 12, 13, 14, 16, 17, 18};
     static const unsigned char width[10] = {1, 2, 1, 1, 1, 1, 2, 1, 1, 2};
 

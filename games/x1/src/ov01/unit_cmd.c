@@ -597,7 +597,7 @@ void x1_unitParaInit(BattleUnit *unit, int charaId, int flag) {
     up->turnBias = 0;
     do {
         if (*wp != 0 && dst[-3] != 0 && x1_calcAttWpnChk(*wp) != 0) {
-            *dst = x1_dataWpnGet(*wp)[0x10];
+            *dst = x1_dataWpnGet(*wp)->equipped;
         }
         i--;
         dst++;
@@ -818,7 +818,7 @@ extern const char x1_unitCmdJobTypeErrTidText[];
  * unitJobTypeAtk, and an unknown job type prints an error.
  */
 void x1_unitCmdAtkSub(BattleUnit *unit, UnitActRequest *request) {
-    TecJobView *tec;
+    TecRecord *tec;
 
     x1_scenarioBatInit();
     tec = x1_dataTecGet(request->tecId);
@@ -864,7 +864,7 @@ extern int x1_scenarioDstSet(UnitJtaDst *entry);
  * to scenarioDstSet; when no target is left the source step is stored and the
  * unit's turn bias grows by calcPlusAglGet.
  */
-int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec) {
+int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecRecord *tec) {
     UnitJtaStep step;
     UnitJtaDst rec;
     CalcHitInfo out;
@@ -975,19 +975,7 @@ int x1_unitCmdDeadSet(BattleUnit *unit) {
     return 1;
 }
 
-/*
- * The ether record's halfword at +2 carries the 0x2000 bit that unitCmdEther
- * tests; the technique id sits at +6 (dataEthGet, data_unit_org_get).
- */
-typedef struct EtherRecord {
-    unsigned char unmodeled_00[2];
-    unsigned short flags;
-    unsigned char unmodeled_04[2];
-    short tecId;
-} EtherRecord;
-
-
-extern EtherRecord *x1_dataEthGet(int etherId);
+extern EthRecord *x1_dataEthGet(int etherId);
 extern void x1_calcEtherDisableSet(BattleUnit *unit, int bit);
 
 /*

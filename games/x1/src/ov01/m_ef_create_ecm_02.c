@@ -1,69 +1,64 @@
 /*
  * OV01 original TU 31: 0x00a38190..0x00a387a8 (5 functions)
+ *
+ * ECM02: a spiral ribbon of a random color that grows around the request's target point,
+ * eleven units up, drawn as two gouraud strips that fade over their older half.
  */
 #include "common.h"
-#include "ov01/m_ef_create.h"
 #include "shared.h"
-#include "main/m_ef_obj.h"
-#include "main/xgl_packet.h"
+#include "m_ef_create.h"
+#include "quadword.h"
 #include "x1_vecmath.h"
 
-extern void x1_MMathAddRotateVectorY(void *destination, float angle, const Vector4 *base, const Vector4 *offset);
+#define ECM02_HISTORY 21
+#define ECM02_TRAIL_DRAWN 20
+#define ECM02_FADE_START 10
+/* Frame at which the trail stops extending. fnECM02_PO000 fires sefHitEffect here. */
+#define ECM02_HIT_FRAME 0x23
+/* Frame at which fnECM02_PO000 destroys the effect. */
+#define ECM02_LIFETIME 0x37
 
-typedef struct ECM02InitState {
-    unsigned char unmodeled_00[0x30];
-    Vector4 source_vector;
-    unsigned char unmodeled_40[0x30];
+/*
+ * The work area of an ECM02 object. The request gives the point the spiral turns about
+ * (target).
+ */
+typedef struct ECM02Work {
+    MEfCreateParam request;
     short frame;
-    unsigned char unmodeled_72[0x0E];
     Vector4 copied_vector;
-    MEfGsQword color; /* One quadword: fnECM02_DP000 reads it with a single load. */
-    short visible[21];
-    unsigned char unmodeled_ca[2];
-    float radius[21];
-    float angle[21];
+    unsigned int color[4]; /* red, green, blue and alpha words */
+    short visible[ECM02_HISTORY];
+    float radius[ECM02_HISTORY];
+    float angle[ECM02_HISTORY];
     MEfGsPacket packet;
-} ECM02InitState;
+} ECM02Work;
 
-typedef void (*ECM02Callback)(void *self, ECM02InitState *work);
+_Static_assert(sizeof(ECM02Work) <= MEF_OBJ_WORK_BYTES, "the ECM02 work fits an effect object");
 
-typedef struct ECM02Effect {
-    u32 unmodeled_00;
-    ECM02Callback process_callback;
-    u32 unmodeled_08;
-    ECM02Callback draw_packet_callback;
-    ECM02Callback post_process_callback;
-    unsigned char unmodeled_14[0x0C];
-    ECM02InitState state;
-} ECM02Effect;
-
-static void fnECM02_PR000(void *self, ECM02InitState *work);
-static void fnECM02_DP000(void *self, ECM02InitState *work);
-static void fnECM02_PO000(void *self, ECM02InitState *work);
-extern void x1_MGsGPInit(MEfGsPacket *packet, void *address, int size);
-extern float x1_MMathMakeRandom2PI(void);
+static void fnECM02_PR000(void *self, void *workArea);
+static void fnECM02_DP000(void *self, void *workArea);
+static void fnECM02_PO000(void *self, void *workArea);
 
 /*
  * Initializes an ECM02 effect: sets a random colour (three channels summing to at most
  * 128, alpha 255), a random starting angle for the head, and installs the callbacks.
  */
 int x1_MEfCreate_ECM02(MEfObjRecord *self) {
-    ECM02Effect *effect = (ECM02Effect *)self;
-    ECM02InitState *state = &effect->state;
+    ECM02Work *state = (ECM02Work *)&self->work;
     u32 *color_cursor;
     u32 remaining_color;
     int color_index;
 
     state->frame = 0;
-    /* Preserve the original four-word vector before replacing its second float. */
-    x1_quadword_store(&state->copied_vector, x1_quadword_load(&state->source_vector));
+    /* The target point, raised to a height of 11. */
+    QuadwordCopy(&state->copied_vector, state->request.target);
     state->copied_vector.y = 11.0f;
     memset(state->visible, 0, sizeof(state->visible));
     memset(state->radius, 0, sizeof(state->radius));
     memset(state->angle, 0, sizeof(state->angle));
 
     remaining_color = 128;
-    color_cursor = state->color.channel;
+    color_cursor = state->color;
     for (color_index = 2; color_index >= 0; color_index--) {
         *color_cursor = x1_xglSRand() & 0x3F;
         if (*color_cursor > remaining_color) {
@@ -73,56 +68,51 @@ int x1_MEfCreate_ECM02(MEfObjRecord *self) {
         color_cursor++;
     }
 
-    state->color.channel[3] = 255;
+    state->color[3] = 255;
     state->visible[0] = 1;
     state->radius[0] = 0.0f;
     state->angle[0] = x1_MMathMakeRandom2PI();
     x1_MGsGPInit(&state->packet, 0, 0);
 
-    effect->process_callback = fnECM02_PR000;
-    effect->draw_packet_callback = fnECM02_DP000;
-    effect->post_process_callback = fnECM02_PO000;
+    self->head.exec1st[0] = fnECM02_PR000;
+    self->head.exec2nd[0] = fnECM02_DP000;
+    self->head.exec2nd[1] = fnECM02_PO000;
     return 1;
 }
 
 /*
  * Computes one trail point from radius and angle: the local offset is rotated about Y
- * by angle and added to the vector at effect offset 0x80.
+ * by angle and added to the raised target point.
  */
-static void makeCoord(void *destination, float radius, float angle, void *effect) {
-    unsigned char *base = (unsigned char *)effect;
+static void makeCoord(Vector4 *destination, float radius, float angle, ECM02Work *effect) {
     Vector4 local;
 
-    /* Register 0 of the vector unit always reads (0.0, 0.0, 0.0, 1.0). Only z (0.0) and
-     * w (1.0) survive from this store: x and y are overwritten immediately below. */
+    /* Only z (0.0) and w (1.0) of the origin survive: x and y are written below. */
     x1_vu0_sqc2(0, &local);
 
     local.x = radius * 0.454545468f + 0.5f;
     local.y = -radius;
 
-    x1_MMathAddRotateVectorY(destination, angle, (Vector4 *)(base + 0x80), &local);
+    x1_MMathAddRotateVectorY(destination, angle, &effect->copied_vector, &local);
 }
-
-/* Frame at which the trail stops extending; fnECM02_PO000 fires sefHitEffect here. */
-#define ECM02_HIT_FRAME 0x23
 
 /*
  * Process callback: shifts the trail history (visible flag, radius, angle) one entry
  * older, then, while the frame is below ECM02_HIT_FRAME, sets the head (entry 0) to
  * visible and advances its radius and angle. Entries 1..20 are the older history.
+ * The original's loop ended by clearing the entry before visible[0], the upper half of the
+ * alpha word of the colour, which always holds 0 there. That store is left out.
  */
-static void fnECM02_PR000(void *self, ECM02InitState *work) {
-    ECM02InitState *state = work;
+static void fnECM02_PR000(void *self, void *workArea) {
+    ECM02Work *state = workArea;
     int i;
 
+    (void)self;
     for (i = 19; i >= 0; i--) {
         state->visible[i + 1] = state->visible[i];
         state->radius[i + 1] = state->radius[i];
         state->angle[i + 1] = state->angle[i];
     }
-    /* i == -1 here: the store reaches visible[-1], the two bytes before
-     * visible[0] that lie in the colour quadword. */
-    state->visible[i] = 0;
 
     if (state->frame < ECM02_HIT_FRAME) {
         state->visible[0] = 1;
@@ -131,88 +121,47 @@ static void fnECM02_PR000(void *self, ECM02InitState *work) {
     }
 }
 
-extern void x1_MGsGPTerm(MEfGsPacket *packet);
-extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
-                                    const Vector4 *point);
-extern MEfObjCamParams x1_mefCamParams;
-
-#define ECM02_TRAIL_DRAWN 20
-#define ECM02_FADE_START 10
-
-/* Writes the GIF tag that opens the packet's next primitive and returns
- * the first data quadword after it. */
-static inline MEfGsQword *ecm02OpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count, u64 registers) {
-    MEfGsQword *qword = packet->current;
-
-    qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)reg_count << 60);
-    qword->gif.registers = registers;
-    packet->reg_count = reg_count;
-    return qword + 1;
-}
-
-/* Writes one A+D register setting. */
-static inline void ecm02SetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
-}
-
-/* Stores NLOOP into the open GIF tag and moves past its data. */
-static inline void ecm02CloseTag(MEfGsPacket *packet, int nloop) {
-    int size;
-
-    size = packet->reg_count * nloop + 1;
-    packet->current->nloop |= nloop;
-    packet->current += size;
-    packet->count += size;
-}
-
 /*
- * Draw callback: writes the GS setup packet, then one strip per side along the trail.
- * Hidden entries are skipped, and the colour fades over the last ten entries.
+ * Draw callback: one additive strip per side along the trail. Hidden entries are skipped
+ * and the colour fades over the last ten entries. The outer vertex of each pair has alpha
+ * 32. The two vertices after a point outside the view close no triangle.
  */
-static void fnECM02_DP000(void *self, ECM02InitState *work) {
-    ECM02InitState *state = work;
-    MEfGsQword colour[2];
+static void fnECM02_DP000(void *self, void *workArea) {
+    ECM02Work *state = workArea;
+    MGsVertex vertices[ECM02_TRAIL_DRAWN * 2];
+    unsigned int colour[2][4];
     Vector4 point[2];
-    MEfGsQword vertex[2];
+    Vector4 vertex[2];
     StudioCamera *screen;
     Matrix4 *view;
     MEfGsPacket *packet;
-    MEfGsQword *setting;
-    MEfGsQword *qword;
     float width;
     int clip;
     int drawn;
     int side;
     int segment;
 
+    (void)self;
     screen = x1_mefCamParams.screen;
     view = x1_mefCamParams.matrix;
     packet = &state->packet;
     x1_MGsGPInit(packet, 0, 0);
-    setting = packet->current;
-    setting[0].gif.tag = MEF_GS_SETUP_TAG;
-    setting[0].gif.registers = MEF_GS_SETUP_REGS;
-    packet->reg_count = 1;
-    ecm02SetRegister(&setting[1], SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
-    ecm02SetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
-    ecm02SetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-    ecm02CloseTag(packet, 3);
+    x1_MGsSetAdditive(packet);
 
     /* Two strips, one per side: the outer point is offset by the side's width. */
     for (side = -1; side < 2; side += 2) {
         clip = 0;
         drawn = 0;
-        qword = ecm02OpenTag(&state->packet, 1, MEF_GS_STRIP_PRIM, 4, MEF_GS_STRIP_REGS);
         for (segment = 0; segment < ECM02_TRAIL_DRAWN; segment++) {
             if (state->visible[segment] == 0) {
                 continue;
             }
-            colour[1].whole = colour[0].whole = state->color.whole;
-            colour[1].channel[3] = 32;
+            memcpy(colour[0], state->color, sizeof(colour[0]));
+            memcpy(colour[1], state->color, sizeof(colour[1]));
+            colour[1][3] = 32;
             if (segment >= ECM02_FADE_START) {
-                colour[0].channel[3] = colour[0].channel[3] * (20 - segment) / 10;
-                colour[1].channel[3] = colour[1].channel[3] * (20 - segment) / 10;
+                colour[0][3] = colour[0][3] * (20 - segment) / 10;
+                colour[1][3] = colour[1][3] * (20 - segment) / 10;
             }
             if (segment != 0 && segment != ECM02_TRAIL_DRAWN - 1) {
                 width = (float)side * 0.15f;
@@ -222,43 +171,37 @@ static void fnECM02_DP000(void *self, ECM02InitState *work) {
             makeCoord(&point[0], state->radius[segment], state->angle[segment], state);
             makeCoord(&point[1], state->radius[segment] + width, state->angle[segment], state);
 
-            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &point[0])) {
+            if (x1_MMathRotTransPersClip(&vertex[0], screen, view, &point[0])) {
                 clip = 2;
             } else if (clip != 0) {
                 clip--;
-                vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
+                x1_MGsMarkVertex(&vertex[0]);
             }
-            if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, &point[1])) {
+            if (x1_MMathRotTransPersClip(&vertex[1], screen, view, &point[1])) {
                 clip = 2;
             } else if (clip != 0) {
                 clip--;
-                vertex[1].xyz.adc = MEF_GS_XYZ_ADC;
+                x1_MGsMarkVertex(&vertex[1]);
             }
+            memcpy(vertices[drawn * 2].rgba, colour[0], sizeof(colour[0]));
+            vertices[drawn * 2].point = vertex[0];
+            memcpy(vertices[drawn * 2 + 1].rgba, colour[1], sizeof(colour[1]));
+            vertices[drawn * 2 + 1].point = vertex[1];
             drawn++;
-            qword[0].whole = colour[0].whole;
-            qword[1].whole = vertex[0].whole;
-            qword[2].whole = colour[1].whole;
-            qword[3].whole = vertex[1].whole;
-            qword += 4;
         }
         if (drawn > 0) {
-            ecm02CloseTag(packet, drawn);
+            x1_MGsPutStrip(packet, SGS_PRIM_STRIP | SGS_PRIM_SHADED | SGS_PRIM_BLENDED, vertices, drawn * 2);
         }
     }
     x1_MGsGPTerm(packet);
 }
 
-extern void x1_sefHitEffect(void);
-
-/* Frame at which fnECM02_PO000 destroys the effect. */
-#define ECM02_LIFETIME 0x37
-
 /*
  * Post callback: advances the frame counter, fires sefHitEffect at ECM02_HIT_FRAME
  * and destroys the effect from ECM02_LIFETIME on.
  */
-static void fnECM02_PO000(void *self, ECM02InitState *work) {
-    ECM02InitState *state = work;
+static void fnECM02_PO000(void *self, void *workArea) {
+    ECM02Work *state = workArea;
 
     state->frame++;
     if (state->frame == ECM02_HIT_FRAME) {

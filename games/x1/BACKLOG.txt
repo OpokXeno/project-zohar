@@ -1,15 +1,15 @@
 Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.
 Each file is compiled for the host with the compiler policy for game code.
 
-files: 374, without errors: 299
-  assembly                        59 errors in   15 files
-  pointer size                   401 errors in   55 files
-  static after extern              9 errors in    5 files
+files: 374, without errors: 314
+  assembly                        10 errors in    4 files
+  pointer size                   390 errors in   48 files
+  static after extern              6 errors in    4 files
   missing header                   2 errors in    2 files
-  undeclared name                149 errors in   27 files
-  conflicting declaration         33 errors in   13 files
-  incompatible pointer            24 errors in    8 files
-  other                          227 errors in   29 files
+  undeclared name                130 errors in   19 files
+  conflicting declaration          7 errors in    3 files
+  incompatible pointer             5 errors in    1 files
+  other                           57 errors in   17 files
 
 development kit names that errors mention: 0
 
@@ -60,7 +60,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/disp_on.c                                       0     0     0     0     0     0     0     0
   src/main/e_battle_win_open.c                             0     0     0     0     0     0     0     0
   src/main/e_message.c                                     0     0     0     0     0     0     0     0
-  src/main/e_number_main.c                                 0     1     0     0     0     0     0     0
+  src/main/e_number_main.c                                 0     0     0     0     0     0     0     0
   src/main/effect.c                                        0     0     0     0     0     0     0     0
   src/main/end_print.c                                     0     0     0     0     0     0     0     0
   src/main/endou_test.c                                    0    37     0     0     1     0     0     6
@@ -164,7 +164,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/sdv.c                                           0     0     0     0     0     0     0     0
   src/main/sef.c                                           0     0     0     0     0     0     0     0
   src/main/sef_print.c                                     0     0     0     0     0     0     0     0
-  src/main/seisan_count_init1.c                            0     0     3     0     0     0     0     0
+  src/main/seisan_count_init1.c                            0     0     0     0     0     0     0     0
   src/main/set_motion.c                                    0     0     0     0     0     0     0     0
   src/main/set_path.c                                      0     5     0     0     0     0     0     0
   src/main/sm_initilize.c                                  0     0     0     0     0     0     0     0
@@ -238,22 +238,22 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov01/m_cam.c                                         0     0     0     0     0     0     0     0
   src/ov01/m_ef.c                                          0     0     0     0     0     0     0     0
   src/ov01/m_ef_create.c                                   0     0     0     0     0     0     0     0
-  src/ov01/m_ef_create_amp_02.c                            2     5     0     0     2     5     3    25
-  src/ov01/m_ef_create_bp_00.c                             5     0     0     0     1     2     0     9
-  src/ov01/m_ef_create_dora.c                              4     0     0     0     2     2     2     7
+  src/ov01/m_ef_create_amp_02.c                            0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_bp_00.c                             0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_dora.c                              0     0     0     0     0     0     0     0
   src/ov01/m_ef_create_eac_00.c                            0     0     0     0     0     0     0     0
-  src/ov01/m_ef_create_ead_00.c                            2     0     0     0     2     1     0     7
-  src/ov01/m_ef_create_ecm_01.c                            1     0     0     0     3     1     0     8
-  src/ov01/m_ef_create_ecm_02.c                            0     0     0     0     0     0     0     7
-  src/ov01/m_ef_create_gamera.c                            4     0     0     0     3     0     0     7
-  src/ov01/m_ef_create_kosbw_02.c                          6     1     0     0     3     4     6    11
-  src/ov01/m_ef_create_msp_00.c                            4     1     0     0     0     3     1    25
-  src/ov01/m_ef_create_msp_02.c                           10     1     0     0     0     4     3    25
-  src/ov01/m_ef_create_smp_01.c                            9     1     0     0     3     3     3    25
+  src/ov01/m_ef_create_ead_00.c                            0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_ecm_01.c                            0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_ecm_02.c                            0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_gamera.c                            0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_kosbw_02.c                          0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_msp_00.c                            0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_msp_02.c                            0     0     0     0     0     0     0     0
+  src/ov01/m_ef_create_smp_01.c                            0     0     0     0     0     0     0     0
   src/ov01/m_ef_create_so_14.c                             0     0     0     0     0     0     0     0
-  src/ov01/m_ef_create_solb.c                              2     0     0     0     0     1     1    14
+  src/ov01/m_ef_create_solb.c                              0     0     0     0     0     0     0     0
   src/ov01/m_gs.c                                          0     0     0     0     0     0     0     0
-  src/ov01/m_mv.c                                          0     1     0     0     0     0     0     0
+  src/ov01/m_mv.c                                          0     0     0     0     0     0     0     0
   src/ov01/m_mv2.c                                         0     0     0     0     0     0     0     0
   src/ov01/map_disp.c                                      0     0     0     0     0     0     0     0
   src/ov01/matuzawa_test.c                                 0     0     0     0     0     0     0     0

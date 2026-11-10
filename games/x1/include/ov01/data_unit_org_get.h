@@ -20,6 +20,61 @@ typedef struct UnitInitData {
 
 UnitInitData *x1_dataUnitInitGet(int entry);
 
+/*
+ * The technique, weapon and ether records of the battle data file (batdat.bin) that
+ * dataTecGet, dataWpnGet and dataEthGet return. Their layouts come from the disc. A byte
+ * that two readers interpret differently carries both readings.
+ */
+typedef struct TecRecord {
+    unsigned char attr;   /* +0x00: target and range bits (calcTrg2PE, calcAtkChk), & 3 the attribute the key guide names */
+    signed char epCost;   /* +0x01: base term of calcTakeEpGet */
+    unsigned short flags; /* +0x02: bit 0x800 rules out a counter, 0x100-0x400 knockback and hit rolls */
+    signed char jobType;  /* +0x04: one of unitJobTypeAtk's eight job kinds, the effect type of the rules */
+    signed char extraRow; /* +0x05: nonzero gives the key guide its second row, 1 doubles damage on a status */
+    unsigned char powLevBase;       /* +0x06: base term of calcPowLevGet */
+    signed char agility;            /* +0x07: base term of calcPlusAglGet */
+    unsigned char statFlagKind[3];  /* +0x08: calcStatAtk's status tests */
+    unsigned char unmodeled_0b[1];
+    signed char statCategory; /* +0x0C */
+    signed char statRate;     /* +0x0D */
+    unsigned short statMask;  /* +0x0E */
+    unsigned char unmodeled_10[1];
+    signed char kind;      /* +0x11: the timeline selector, TEC_KIND_FIXED_AP fixes the AP cost */
+    unsigned short attr2;  /* +0x12: the key guide's & 0xE0 and & 0x1F names, calcCrit's attribute */
+    short motionId;        /* +0x14 */
+    unsigned char unmodeled_16[2];
+} TecRecord;
+
+_Static_assert(sizeof(TecRecord) == 0x18, "a technique record of the battle data is 0x18 bytes");
+
+typedef struct WpnRecord {
+    short attack; /* +0x00: base term of calcWpnAtkGet */
+    unsigned char unmodeled_02[8];
+    short motionType; /* +0x0A: 1 when the weapon slot loads its own technique motion */
+    unsigned char unmodeled_0c[3];
+    signed char apCost;     /* +0x0F */
+    unsigned char equipped; /* +0x10: calcAttWpnChk's check */
+    unsigned char unmodeled_11[3];
+    short tecId; /* +0x14 */
+    unsigned char unmodeled_16[2];
+    short dblAct; /* +0x18 */
+    unsigned char unmodeled_1a[2];
+    short phyDefense; /* +0x1C */
+    unsigned char unmodeled_1e[2];
+} WpnRecord;
+
+_Static_assert(sizeof(WpnRecord) == 0x20, "a weapon record of the battle data is 0x20 bytes");
+
+typedef struct EthRecord {
+    unsigned char unmodeled_00[2];
+    unsigned short flags; /* +0x02: bit 0x2000 is tested by unitCmdEther */
+    unsigned char unmodeled_04[2];
+    short tecId; /* +0x06: the technique of the ether */
+    unsigned char unmodeled_08[4];
+} EthRecord;
+
+_Static_assert(sizeof(EthRecord) == 0x0C, "an ether record of the battle data is 0x0C bytes");
+
 /* Callers pass the unit whose default weapon they want; the function
  * always returns 0 and ignores it. */
 int x1_dataDefWpnGet(BattleUnit *unit);

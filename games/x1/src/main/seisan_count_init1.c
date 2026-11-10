@@ -4,7 +4,7 @@
 #include "main/xgl_task.h"
 #include "main/xgl_font.h"
 #include "main/xgl_studio.h"
-#include "main/xgl_packet.h"
+#include "main/xgl_render.h"
 #include "seisan_count_init1.h"
 
 /* SeisanWork->state values, one per settlement results page. */
@@ -63,15 +63,15 @@ extern const char x1_seisanStartPointsText[7];
 extern const char x1_seisanEndPointsText[7];
 extern const char x1_seisanTotalPointsText[7];
 
-extern const char *msg00_1_0036DAC8[];
-
 static void tskSeisanStatus(TskObject *task, void *data);
 
 const char x1_combatantTitleText[10] = "Combatant";
 
-const SeisanRibbonData x1_seisanRibbonTable = {{0x00000000, 0x0000FFFF, 0x80000000, 0x01C00000, 0x0000FFFF, 0x80000000,
-                                             0x00000200, 0x0000FFFF, 0x80000000, 0x01C00200, 0x0000FFFF, 0x80000000,
-                                             0x00000000, 0x00000000, 0x00000000}};
+const SeisanRibbonData x1_seisanRibbonTable = {{{0, 0, 0xFFFF, {0, 0, 0, 0x80}},
+                                                  {0, 0x1C0, 0xFFFF, {0, 0, 0, 0x80}},
+                                                  {0x200, 0, 0xFFFF, {0, 0, 0, 0x80}},
+                                                  {0x200, 0x1C0, 0xFFFF, {0, 0, 0, 0x80}},
+                                                  {0, 0, 0, {0, 0, 0, 0}}}};
 
 static const unsigned short *msg_number[10] = {
     (const unsigned short *)x1_SeisanDigit0Text, (const unsigned short *)x1_SeisanDigit1Text,
@@ -209,7 +209,8 @@ int x1_SeisanNumberCount(int current, int target, int step, int *moving) {
 
 /* Advances the settlement count-up by one frame for the current SeisanCN.state. */
 void x1_SeisanCountMain(int mode) {
-    const BattleExperienceAndParameters *levelData = X1_OVERLAY_CALL(1, x1_dataExpTblGet)(0);
+    const BattleExperienceAndParameters *levelData =
+        (const BattleExperienceAndParameters *)X1_OVERLAY_CALL(1, x1_dataExpTblGet)();
     int moving = 0;
     int i;
     SeisanHissatuEntry *entries;
@@ -671,7 +672,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
                 panel->learnedTitle.text = learnedTitle;
                 for (i = 0; i < SeisanLearnedCount(panel->partySlot); i++) {
                     panel->learned[i].text =
-                        X1_OVERLAY_CALL(1, x1_dataSpcNameGet)(SeisanLearnedId(x1_SeisanResult->entries, panel->partySlot, i))->name;
+                        *X1_OVERLAY_CALL(1, x1_dataSpcNameGet)(SeisanLearnedId(x1_SeisanResult->entries, panel->partySlot, i));
                 }
                 for (; i < 6; i++)
                     panel->learned[i].text = 0;
@@ -1203,7 +1204,7 @@ void x1_SeisanInit(void) {
     int entrySlot;
 
     work = x1_MenuWorkEndGet();
-    work = (void *)(((uintptr_t)work + 127) & ~(uintptr_t)127);
+    work = __builtin_align_up(work, 128);
     x1_endPrintInit();
     work = x1_MenuBgTaskInit(work, 3);
     x1_xglStudioGetCamera2(3)->active = 1;
@@ -1234,14 +1235,7 @@ void x1_SeisanInit(void) {
     x1_SeisanFade->state = 0;
     x1_SeisanWork = (void *)work;
     work += sizeof(*x1_SeisanWork);
-    {
-        SeisanQuadword *const clearBase = (void *)x1_SeisanWork;
-        SeisanQuadword clearValue = 0;
-        rewardTotal = 3;
-        do {
-            clearBase[3 - rewardTotal] = clearValue;
-        } while (--rewardTotal >= 0);
-    }
+    memset(x1_SeisanWork, 0, sizeof(*x1_SeisanWork));
     SeisanControlGet()->requestedState = 32;
     x1_SeisanItemBox = (void *)work;
     {
@@ -1352,14 +1346,16 @@ void x1_SeisanInit(void) {
                 x1_SeisanWork->partySize++;
         }
     }
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.height << 5, x1_sRender.flipBase << 5);
+    /* The original copied the last battle picture into the back buffer here. The settlement
+     * covers the whole screen with its ribbon every frame, so the port keeps no copy. */
+    x1_endPrintDirectFrameCopy(0, x1_sRender.height << 5, x1_sRender.flip_base << 5);
     memset(&background, 0, sizeof(background));
     x1_endBackTexDraw(background);
     x1_MenuLoadInit();
     x1_MenuFontLoad(1, 1);
     x1_WindowTexLoad(0, 0x10001);
-    x1_GameResourcePreLoad(x1_GameLoopState[6]);
-    x1_MenuWorkEndCheck(work);
+    x1_GameResourcePreLoad(x1_GameLoopState.current_event_id);
+    x1_MenuWorkEndCheck();
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data

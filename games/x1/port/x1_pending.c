@@ -30,7 +30,6 @@
 #include "main/tya.h"
 #include "main/tya_display_setting.h"
 #include "main/xgl_light.h"
-#include "ov01/m_ef_create.h"
 
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
@@ -308,9 +307,12 @@ X1_PENDING char *x1_MenuTagTextGet(int index) {
     (void)index;
     return "";
 }
+/* An entry without text: the callers read the name of the entry they get. */
 X1_PENDING void *x1_MenuTextGet(int index) {
+    static const char *const no_text[3] = {"", "", ""};
+
     (void)index;
-    return 0;
+    return (void *)no_text;
 }
 X1_PENDING int x1_MenuWeaponEquipPosCheck(int chrNo, int weaponId, int position, int hand) {
     (void)chrNo;
@@ -493,41 +495,6 @@ X1_PENDING void x1_MenuTec(void) {
     NOTE("the tech menu (MenuTec)");
 }
 
-/* ---- Menu widgets: sprites, numbers, ribbons and tags (main/e_number_main.c) ---- */
-
-X1_PENDING void x1_eNumberMain(void *number) {
-    (void)number;
-    NOTE("the menu numbers (eNumberMain)");
-}
-X1_PENDING void x1_eNumberSet(void *number, int unused) {
-    (void)number;
-    (void)unused;
-}
-X1_PENDING void x1_eRibbonMain(void *ribbon) {
-    (void)ribbon;
-    NOTE("the menu ribbons (eRibbonMain)");
-}
-X1_PENDING void x1_eRibbonSet(void *ribbon, int style) {
-    (void)ribbon;
-    (void)style;
-}
-X1_PENDING void x1_eSpriteMain(void *sprite) {
-    (void)sprite;
-    NOTE("the menu sprites (eSpriteMain)");
-}
-X1_PENDING void x1_eSpriteSet(void *sprite, short spriteId) {
-    (void)sprite;
-    (void)spriteId;
-}
-X1_PENDING void x1_eTagFontMain(void *tag) {
-    (void)tag;
-    NOTE("the menu tags (eTagFontMain)");
-}
-X1_PENDING void x1_eTagFontSet(void *tag, const char *text) {
-    (void)tag;
-    (void)text;
-}
-
 /* ---- Menu background task (main/tya_menu_bg_entry.c) ---- */
 
 X1_PENDING void x1_tyaMenuBgEntry(void *scheduler, void *work) {
@@ -553,17 +520,6 @@ X1_PENDING void x1_UmnMain2(int menuId) {
     NOTE("the database menu (UmnMain2)");
 }
 
-/* ---- Battle settlement screen (main/seisan_count_init1.c) ---- */
-
-X1_PENDING void x1_SeisanInit(void) {
-    NOTE("the battle settlement screen (SeisanInit)");
-}
-/* Ends the settlement at once: 0 is its value once it has finished. */
-X1_PENDING int x1_SeisanMain(void) {
-    return 0;
-}
-X1_PENDING void x1_SeisanDisp(void) {}
-
 /* ---- Battle debug switches and traces (overlay 1: debug_entry.c) ---- */
 
 X1_PENDING int x1_plMutekiGet(void) {
@@ -584,49 +540,6 @@ X1_PENDING void x1_debugThinkPrint(short cmd, short pc, short newPc) {
     (void)pc;
     (void)newPc;
 }
-
-/* ---- Battle movies (overlay 1: m_mv.c) ---- */
-
-X1_PENDING int x1_MMvInit(void) {
-    return 0;
-}
-X1_PENDING void x1_MMvExec(void) {}
-X1_PENDING void x1_MMvStop(void) {}
-X1_PENDING int x1_MMvPlay(const char *filename) {
-    (void)filename;
-    NOTE("the battle movie player (MMvPlay)");
-    return 0;
-}
-X1_PENDING int x1_MMvIsPlaying(void) {
-    return 0;
-}
-
-/* ---- Battle effect objects of the creators not ported yet (overlay 1: m_ef_create_amp_02.c,
- * m_ef_create_bp_00.c, m_ef_create_dora.c, m_ef_create_ead_00.c, m_ef_create_ecm_01.c,
- * m_ef_create_ecm_02.c, m_ef_create_gamera.c, m_ef_create_kosbw_02.c, m_ef_create_msp_00.c,
- * m_ef_create_msp_02.c, m_ef_create_smp_01.c, m_ef_create_solb.c) ----
- *
- * A constructor that returns 0 leaves the object without work: m_ef_create.c then releases it. */
-
-#define PENDING_EFFECT_CREATOR(name)                                                                                   \
-    X1_PENDING int x1_MEfCreate_##name(MEfObjRecord *self) {                                                           \
-        static int noted;                                                                                              \
-        (void)self;                                                                                                    \
-        note_once(&noted, "the battle effect object MEfCreate_" #name);                                                \
-        return 0;                                                                                                      \
-    }
-PENDING_EFFECT_CREATOR(AMP02)
-PENDING_EFFECT_CREATOR(BP00)
-PENDING_EFFECT_CREATOR(DORA)
-PENDING_EFFECT_CREATOR(EAD00)
-PENDING_EFFECT_CREATOR(ECM01)
-PENDING_EFFECT_CREATOR(ECM02)
-PENDING_EFFECT_CREATOR(GAMERA)
-PENDING_EFFECT_CREATOR(KOSBW02)
-PENDING_EFFECT_CREATOR(MSP00)
-PENDING_EFFECT_CREATOR(MSP02)
-PENDING_EFFECT_CREATOR(SMP01)
-PENDING_EFFECT_CREATOR(SOLB)
 
 /* ---- Minigames (overlay 10: calc_vert_out_vec_edge.c, overlay 11: tanaka_test.c, overlay 12: rg_main.c) ---- */
 

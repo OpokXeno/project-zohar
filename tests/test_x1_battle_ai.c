@@ -483,13 +483,13 @@ STAND_IN void x1_calcStatReset(BattleUnit *unit, int category, int mask, int alt
     (void)mask;
     (void)alt;
 }
-static CmdTecRecord tecRecord;
-STAND_IN CmdTecRecord *x1_dataTecGet(int tecId) {
+static TecRecord tecRecord;
+STAND_IN TecRecord *x1_dataTecGet(int tecId) {
     (void)tecId;
     return &tecRecord;
 }
-static EtherRecord etherRecord;
-STAND_IN EtherRecord *x1_dataEthGet(int id) {
+static EthRecord etherRecord;
+STAND_IN EthRecord *x1_dataEthGet(int id) {
     (void)id;
     return &etherRecord;
 }

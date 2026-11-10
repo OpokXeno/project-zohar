@@ -1,81 +1,73 @@
 /*
  * OV01 original TU 25: 0x00a34e90..0x00a358a0 (7 functions)
+ *
+ * SMP01: a missile model that first spirals out of a point of the source actor, then dives
+ * onto a point on a circle around the target, leaving a trail of smoke squares.
  */
 #include "common.h"
-#include "ov01/m_ef_create.h"
-#include "ov01/m_ef.h"
 #include "shared.h"
-#include "main/xgl_packet.h"
+#include "m_ef_create.h"
 #include "m_ef_create_smp_01.h"
+#include "quadword.h"
+#include "vu0_macro.h"
+#include "x1_vecmath.h"
 
-extern Vector4 *x1_MEfCalcCircumXZ(Vector4 *destination, const Vector4 *center, float radius);
-extern float x1_MMathMakeRandom2PI(void);
-extern void x1_MGsGPInit(MEfGsPacket *packet, void *address, int size);
-extern Smp01ImageParameter *x1_svGetPrmFromName(const char *name, Smp01ImageParameter *output);
-extern const char x1_efSmp01DeCld01Text[];
-extern const char x1_efSmp01DeCld02Text[];
+/* Smoke is emitted for as many frames as the model is drawn. */
+enum { SMP01_DRAW_FRAME_LIMIT = 15 };
 
-static void fnSMP01_PR000(Smp01Object *object, Smp01Work *work);
-static void fnSMP01_DM000(Smp01Object *self, Smp01Work *work);
-static void fnSMP01_DP000(Smp01Object *self, Smp01Work *work);
-static void fnSMP01_PO000(Smp01Object *object, Smp01Work *work);
+/* The frame sefHitEffect fires on and the frame the object's lifetime expires on. */
+#define SMP01_HIT_FRAME 15
+#define SMP01_LIFETIME 25
 
-/* Place the smoke at the actor, aim it at a point on a circle around the
- * target and reset the smoke trails. */
+const char x1_efSmp01DeCld01Text[16] = "de_cld01";
+
+const char x1_efSmp01DeCld02Text[16] = "de_cld02";
+
+static void fnSMP01_PR000(void *self, void *workArea);
+static void fnSMP01_PR010(void *self, void *workArea);
+static void fnSMP01_DM000(void *self, void *workArea);
+static void fnSMP01_DP000(void *self, void *workArea);
+static void fnSMP01_PO000(void *self, void *workArea);
+
+/* Place the smoke at the actor, aim it at a point on a circle around the target and reset
+ * the smoke trails. */
 int x1_MEfCreate_SMP01(MEfObjRecord *self) {
-    /* The pooled record is viewed as this effect's own object type. */
-    Smp01Object *object = (Smp01Object *)self;
-    Smp01Work *work = &object->work;
-    Smp01ImageParameter parameter;
+    Smp01Work *work = (Smp01Work *)&self->work;
+    SvImageParameter parameter;
     Vector4 targetPoint;
     Matrix4 actorMatrix;
 
     work->frame = 0;
     work->phase = 0;
     work->phaseCount = 0;
-    x1_MEfGetActorMatrix(&actorMatrix, work->sourceActor, work->sourceCoordinate);
-    x1_MMathApplyMatrix(&work->spawnPoint, actorMatrix, &work->sourceOffset);
-    x1_MEfGetActorCoord(&targetPoint, work->targetActor, MEF_POINT_ACTOR);
+    x1_MEfGetActorMatrix(&actorMatrix, work->request.spawn_context2, work->request.command_flag);
+    x1_MMathApplyMatrix(&work->spawnPoint, &actorMatrix, (const Vector4 *)work->request.position);
+    x1_MEfGetActorCoord(&targetPoint, work->request.spawn_context1, MEF_POINT_ACTOR);
     x1_MEfCalcCircumXZ(&work->targetPosition, &targetPoint, 1.0f);
-    __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)"
-                         :
-                         : "r"(&work->position), "r"(&work->spawnPoint)
-                         : "$8", "memory");
-    __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)"
-                         :
-                         : "r"(&work->previousPosition), "r"(&work->spawnPoint)
-                         : "$8", "memory");
+    QuadwordCopy(&work->position, &work->spawnPoint);
+    QuadwordCopy(&work->previousPosition, &work->spawnPoint);
     x1_MEfCalcAngle(&work->angles, &work->targetPosition, &work->spawnPoint);
     work->phaseAngle = x1_MMathMakeRandom2PI();
 
-    x1_MGsGPInit(&work->packet, 0, 0);
     x1_svGetPrmFromName(x1_efSmp01DeCld01Text, &parameter);
-    work->smokeTexture0First = parameter.texture;
+    work->smokeTexture0First = parameter.image;
     x1_svGetPrmFromName(x1_efSmp01DeCld02Text, &parameter);
-    work->smokeTexture0Second = parameter.texture;
+    work->smokeTexture0Second = parameter.image;
     memset(work->smokeActive, 0, sizeof(work->smokeActive));
     memset(work->smokePoints, 0, sizeof(work->smokePoints));
     memset(work->smokeAngles, 0, sizeof(work->smokeAngles));
 
-    object->updateCallback = fnSMP01_PR000;
-    object->drawCallback = fnSMP01_DM000;
-    object->packetCallback = fnSMP01_DP000;
-    object->postCallback = fnSMP01_PO000;
+    self->head.exec1st[0] = fnSMP01_PR000;
+    self->head.exec1st[1] = fnSMP01_DM000;
+    self->head.exec2nd[0] = fnSMP01_DP000;
+    self->head.exec2nd[1] = fnSMP01_PO000;
     return 1;
 }
 
-extern float x1_MMathMakeRandom(void);
-extern Vector4 *x1_MMathVectorInterpolation(Vector4 *destination, const Vector4 *first, const Vector4 *second,
-                                         float parameter);
-extern Vector4 *x1_MMathRotateMatrixYX(Vector4 *destination, const Vector4 *source, const Vector4 *angles);
-
-/* Smoke is emitted for as many frames as the model is drawn. */
-enum { SMP01_DRAW_FRAME_LIMIT = 15 };
-
-/* Age every smoke trail by one slot and, while the model is still drawn,
- * emit a fresh trail of jittered points along the last movement step. */
+/* Age every smoke trail by one slot and, while the model is still drawn, emit a fresh
+ * trail of jittered points along the last movement step. */
 static void updateSmoke(Smp01Work *work) {
-    Vector4 matrix[4];
+    Matrix4 matrix;
     Vector4 offset;
     int trail;
     int point;
@@ -83,45 +75,43 @@ static void updateSmoke(Smp01Work *work) {
     for (trail = SMP01_SMOKE_TRAILS - 2; trail >= 0; trail--) {
         work->smokeActive[trail + 1] = work->smokeActive[trail];
         for (point = 0; point < SMP01_SMOKE_POINTS; point++) {
-            __asm__ __volatile__("lq $8,0(%1)\n\tsq $8,0(%0)"
-                                 :
-                                 : "r"(&work->smokePoints[trail + 1][point]), "r"(&work->smokePoints[trail][point])
-                                 : "$8", "memory");
+            QuadwordCopy(&work->smokePoints[trail + 1][point], &work->smokePoints[trail][point]);
             work->smokeAngles[trail + 1][point] = work->smokeAngles[trail][point];
         }
     }
 
     work->smokeActive[0] = 0;
     for (point = 0; point < SMP01_SMOKE_POINTS; point++) {
-        __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&work->smokePoints[0][point]) : "memory");
+        x1_vu0_sqc2(0, &work->smokePoints[0][point]);
     }
 
     if (work->frame < SMP01_DRAW_FRAME_LIMIT) {
         work->smokeActive[0] = 1;
         for (point = 0; point < SMP01_SMOKE_POINTS; point++) {
             x1_MMathVectorInterpolation(&offset, &work->position, &work->previousPosition, (float)point / 3.0f);
-            x1_MMathRotateMatrixYX(matrix, 0, &work->angles);
-            __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&offset) : "memory");
-            __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
-            __asm__ __volatile__("sqc2 vf1, 48(%0)" : : "r"(matrix) : "memory");
-            __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&offset) : "memory");
+            x1_MMathRotateMatrixYX(&matrix, 0, &work->angles);
+            x1_vu0_lqc2(1, &offset);
+            x1_vu0_vmove(X1_VU0_W, 1, 0);
+            x1_vu0_sqc2(1, matrix[3]);
+            x1_vu0_sqc2(0, &offset);
             offset.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             offset.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
-            x1_MMathApplyMatrix(&work->smokePoints[0][point], matrix, &offset);
+            x1_MMathApplyMatrix(&work->smokePoints[0][point], &matrix, &offset);
             work->smokeAngles[0][point] = x1_MMathMakeRandom2PI();
         }
     }
 }
 
-static void fnSMP01_PR010(Smp01Object *object, Smp01Work *work);
-
 /*
- * Moves the effect along its first leg: advances the phase and the position, updates the
- * smoke from phase 4, and switches to fnSMP01_PR010 at phase 5.
+ * Moves the effect along its first leg, a widening spiral away from the spawn point:
+ * advances the phase and the position, updates the smoke from phase 4, and switches to
+ * fnSMP01_PR010 at phase 5.
  */
-static void fnSMP01_PR000(Smp01Object *object, Smp01Work *work) {
+static void fnSMP01_PR000(void *self, void *workArea) {
+    MEfObjRecord *object = self;
+    Smp01Work *work = workArea;
     Vector4 offset;
-    Vector4 matrix[4];
+    Matrix4 matrix;
     int phase;
     float sine;
     float cosine;
@@ -130,39 +120,21 @@ static void fnSMP01_PR000(Smp01Object *object, Smp01Work *work) {
     work->phase = phase + 1;
     work->phaseCount = work->phaseCount - phase + 5;
 
-    __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                         "sq $8, 0(%0)"
-                         :
-                         : "r"(&work->previousPosition), "r"(&work->position)
-                         : "$8", "memory");
-    __asm__ __volatile__("sqc2 vf0, 0(%0)" : : "r"(&offset) : "memory");
+    QuadwordCopy(&work->previousPosition, &work->position);
+    x1_vu0_sqc2(0, &offset);
 
-    __asm__ __volatile__("mfc1 $8, %1\n\t"
-                         "qmtc2.ni $8, vf4\n\t"
-                         "vcallms 0x20\n\t"
-                         "qmfc2.i $8, vf1\n\t"
-                         "mtc1 $8, %0"
-                         : "=f"(sine)
-                         : "f"(work->phaseAngle)
-                         : "$8", "memory");
+    Vu0Sin(sine, work->phaseAngle);
     offset.x = (float)work->phase * 0.06f * sine;
 
-    __asm__ __volatile__("mfc1 $8, %1\n\t"
-                         "qmtc2.ni $8, vf4\n\t"
-                         "vcallms 0xe8\n\t"
-                         "qmfc2.i $8, vf1\n\t"
-                         "mtc1 $8, %0"
-                         : "=f"(cosine)
-                         : "f"(work->phaseAngle)
-                         : "$8", "memory");
+    Vu0Cos(cosine, work->phaseAngle);
     offset.y = (float)work->phase * 0.06f * cosine;
     offset.z = (float)work->phaseCount * -0.02f;
 
-    x1_MMathRotateMatrixYX(matrix, 0, &work->angles);
-    __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&work->spawnPoint) : "memory");
-    __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
-    __asm__ __volatile__("sqc2 vf1, 48(%0)" : : "r"(matrix) : "memory");
-    x1_MMathApplyMatrix(&work->position, matrix, &offset);
+    x1_MMathRotateMatrixYX(&matrix, 0, &work->angles);
+    x1_vu0_lqc2(1, &work->spawnPoint);
+    x1_vu0_vmove(X1_VU0_W, 1, 0);
+    x1_vu0_sqc2(1, matrix[3]);
+    x1_MMathApplyMatrix(&work->position, &matrix, &offset);
 
     if (work->phase >= 4) {
         updateSmoke(work);
@@ -170,39 +142,26 @@ static void fnSMP01_PR000(Smp01Object *object, Smp01Work *work) {
 
     if (work->phase >= 5) {
         work->phase = 0;
-        __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                             "sq $8, 0(%0)"
-                             :
-                             : "r"(&work->phaseStart), "r"(&work->position)
-                             : "$8", "memory");
+        QuadwordCopy(&work->phaseStart, &work->position);
         x1_MEfCalcAngle(&work->angles, &work->targetPosition, &work->phaseStart);
-        object->updateCallback = fnSMP01_PR010;
+        object->head.exec1st[0] = fnSMP01_PR010;
     }
 }
 
 /*
- * Moves the effect toward the target position while the model is drawn, turns its angle z,
- * and updates the smoke on every call.
+ * Moves the effect toward the target position while the model is drawn, easing in along a
+ * quarter sine, turns its angle z, and updates the smoke on every call.
  */
-static void fnSMP01_PR010(Smp01Object *object, Smp01Work *work) {
-    (void)object;
+static void fnSMP01_PR010(void *self, void *workArea) {
+    Smp01Work *work = workArea;
+
+    (void)self;
     if (work->frame < SMP01_DRAW_FRAME_LIMIT) {
         float phase;
 
-        __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                             "sq $8, 0(%0)"
-                             :
-                             : "r"(&work->previousPosition), "r"(&work->position)
-                             : "$8", "memory");
+        QuadwordCopy(&work->previousPosition, &work->position);
         phase = ((float)(work->phase + 1) / 10.0f) * 1.5707964f + 4.712389f;
-        __asm__ __volatile__("mfc1 $8, %0\n\t"
-                             "qmtc2.ni $8, vf4\n\t"
-                             "vcallms 0x20\n\t"
-                             "qmfc2.i $8, vf1\n\t"
-                             "mtc1 $8, %0"
-                             : "+f"(phase)
-                             :
-                             : "$8", "memory");
+        Vu0Sin(phase, phase);
         x1_MMathVectorInterpolation(&work->position, &work->phaseStart, &work->targetPosition, phase + 1.0f);
         work->angles.z += 0.5235988f;
     }
@@ -210,179 +169,77 @@ static void fnSMP01_PR010(Smp01Object *object, Smp01Work *work) {
     work->phase++;
 }
 
-extern Vector4 *x1_MMathRotateMatrixYXZ(Vector4 *out, const Vector4 *matrix, const Vector4 *angles);
-extern Vector4 *x1_MMathScaleMatrix(Vector4 *out, const Vector4 *matrix, const Vector4 *scale);
 /* Draws the model at its position and angles while the frame limit has not been reached. */
-static void fnSMP01_DM000(Smp01Object *self, Smp01Work *work) {
+static void fnSMP01_DM000(void *self, void *workArea) {
     static const Vector4 scale = {0.038f, 0.038f, 0.15f, 1.0f};
-    Vector4 matrix[4];
+    Smp01Work *work = workArea;
+    Matrix4 matrix;
 
     (void)self;
     if (work->frame < SMP01_DRAW_FRAME_LIMIT) {
-        x1_MMathRotateMatrixYXZ(matrix, 0, &work->angles);
-        x1_MMathScaleMatrix(matrix, matrix, &scale);
-        __asm__ __volatile__("lqc2 vf1, 0(%0)" : : "r"(&work->position) : "memory");
-        __asm__ __volatile__("vmove.w vf1, vf0" : : : "memory");
-        __asm__ __volatile__("sqc2 vf1, 48(%0)" : : "r"(matrix) : "memory");
-        x1_MEfDrawModel(matrix, work->modelEntry, work->textureName);
+        x1_MMathRotateMatrixYXZ(&matrix, 0, &work->angles);
+        x1_MMathScaleMatrix(&matrix, &matrix, &scale);
+        x1_vu0_lqc2(1, &work->position);
+        x1_vu0_vmove(X1_VU0_W, 1, 0);
+        x1_vu0_sqc2(1, matrix[3]);
+        x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
+                        (const char *)work->request.secondary_image_data);
     }
 }
 
-extern void x1_MGsGPTerm(void *packet);
-extern Quadword x1_McEfSTQtbl[];
-static const Quadword coltbl_1_00A514B0[10];
-static const float sztbl_2_00A51550[10];
+/* The color of each smoke slot (red, green, blue, alpha) and the half size of its squares. */
+static const unsigned int coltbl_1_00A514B0[10][4] = {
+    {0x80, 0x80, 0x80, 0x20}, {0x80, 0x80, 0x80, 0x28}, {0x80, 0x80, 0x80, 0x28}, {0x80, 0x80, 0x80, 0x28},
+    {0x80, 0x80, 0x80, 0x28}, {0x80, 0x80, 0x80, 0x24}, {0x80, 0x80, 0x80, 0x20}, {0x80, 0x80, 0x80, 0x18},
+    {0x80, 0x80, 0x80, 0x10}, {0x80, 0x80, 0x80, 0x08}};
+
+static const float sztbl_2_00A51550[10] = {
+    0.10000000149011612f, 0.12999999523162842f, 0.15999999642372131f, 0.18000000715255737f, 0.20000000298023224f,
+    0.2199999988079071f,  0.23999999463558197f, 0.25999999046325684f, 0.2800000011920929f,  0.25f};
 
 /*
- * Builds the GS packet for the smoke: a setup block, then one textured strip of four
- * vertices for each active point of each trail.
+ * Draws the smoke: one textured square for each point of each active trail, additively
+ * blended. The five newest trails use the first smoke picture, the older ones the second. A
+ * square with a corner outside the view is not drawn.
  */
-static void fnSMP01_DP000(Smp01Object *self, Smp01Work *work) {
-    int i;
-    x1_s64 regs;
-    int nreg;
-    float *szp;
+static void fnSMP01_DP000(void *self, void *workArea) {
+    Smp01Work *work = workArea;
+    MEfGsPacket drawPacket = {0};
+    MEfGsPacket *pk = &drawPacket;
     Vector4 verts[4];
-    MEfGsPacket *pk;
-    MEfGsPacket *gp;
-    MEfGsQword *q;
-    volatile MEfGsQword *a1;
-    volatile MEfGsQword *a2;
-    volatile MEfGsQword *a3;
-    volatile MEfGsQword *a4;
-    volatile MEfGsQword *a5;
-    Quadword color;
-    x1_u64 *tex;
+    ZrImage *texture;
+    int i;
     int j;
-    int n;
-    int lo;
-    int nloop;
-    int texReg;
-    int off;
-    unsigned char *base;
 
-    pk = &work->packet;
-    x1_MGsGPInit(&work->packet, 0, 0);
-    q = pk->current;
-    q[0].gif.tag = MEF_GS_SETUP_TAG;
-    q[0].gif.registers = MEF_GS_SETUP_REGS;
-    pk->reg_count = 1;
-    /* Write the GS state: test, texture filter, clamp, depth and additive alpha. */
-    a1 = q + 1;
-    a2 = q + 2;
-    a3 = q + 3;
-    a4 = q + 4;
-    a5 = q + 5;
-    a1->ad.address = SCE_GS_TEST_1;
-    a1->ad.data = MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL;
-    a2->ad.address = SCE_GS_TEX1_1;
-    a2->ad.data = MEF_GS_TEX1_1_LINEAR_FILTER;
-    a3->ad.address = SCE_GS_CLAMP_1;
-    a3->ad.data = 5;
-    a4->ad.address = SCE_GS_ZBUF_1;
-    a4->ad.data = MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE;
-    a5->ad.address = SCE_GS_ALPHA_1;
-    a5->ad.data = MEF_GS_ALPHA_1_ADDITIVE;
-    nreg = 5;
-    n = pk->reg_count * nreg + 1;
-    pk->current->nloop |= nreg;
-    pk->current += n;
-    pk->count += n;
-    /* Emit the textured strip of each active smoke trail. */
+    (void)self;
+    x1_MGsGPInit(pk, 0, 0);
+    x1_MGsSetAdditive(pk);
     for (i = 0; i < SMP01_SMOKE_TRAILS; i++) {
-        base = (unsigned char *)&work->sourceActor;
-        if (((short *)(base + 256))[i] != 0) {
-            color = coltbl_1_00A514B0[i];
-            lo = i < 5;
-            off = 248;
-            if (lo) {
-                off = 240;
-            }
-            tex = (x1_u64 *)(base + off);
+        if (work->smokeActive[i] != 0) {
+            texture = i < 5 ? work->smokeTexture0First : work->smokeTexture0Second;
             for (j = 0; j < SMP01_SMOKE_POINTS; j++) {
                 if (x1_MEfMake4Vertex2(verts, &work->smokePoints[i][j], sztbl_2_00A51550[i], work->smokeAngles[i][j]) ==
                     0) {
-                    MEfGsQword *t;
-                    MEfGsQword *g;
-                    x1_u64 texVal;
-                    int n1;
-                    int n2;
-
-                    gp = &work->packet;
-                    texReg = SCE_GS_TEX0_1;
-                    regs = MEF_GS_TEXTURED_STRIP_REGS;
-                    nloop = 3;
-                    t = gp->current;
-                    t[0].gif.tag = MEF_GS_SETUP_TAG;
-                    t[0].gif.registers = MEF_GS_SETUP_REGS;
-                    gp->reg_count = 1;
-                    a1 = ++t;
-                    texVal = *tex;
-                    a1->ad.address = texReg;
-                    a1->ad.data = texVal;
-                    n1 = gp->reg_count + 1;
-                    gp->current->nloop |= 1;
-                    gp->current += n1;
-                    gp->count += n1;
-                    /* Strip tag, then four ST, colour and vertex quadwords. */
-                    g = gp->current;
-                    g[0].gif.tag = MEF_GS_TEXTURED_STRIP_TAG;
-                    g[0].gif.registers = regs;
-                    gp->reg_count = nloop;
-                    (++g)->whole = x1_McEfSTQtbl[0];
-                    (++g)->whole = color;
-                    (++g)->whole = *(Quadword *)&verts[0];
-                    (++g)->whole = x1_McEfSTQtbl[1];
-                    (++g)->whole = color;
-                    (++g)->whole = *(Quadword *)&verts[1];
-                    (++g)->whole = x1_McEfSTQtbl[2];
-                    (++g)->whole = color;
-                    (++g)->whole = *(Quadword *)&verts[2];
-                    (++g)->whole = x1_McEfSTQtbl[3];
-                    (++g)->whole = color;
-                    (++g)->whole = *(Quadword *)&verts[3];
-                    n2 = gp->reg_count * 4 + 1;
-                    gp->current->nloop |= 4;
-                    gp->current += n2;
-                    gp->count += n2;
+                    x1_MGsPutTexturedQuad(pk, texture, coltbl_1_00A514B0[i], verts);
                 }
             }
         }
     }
-    x1_MGsGPTerm(&work->packet);
+    x1_MGsGPTerm(pk);
 }
-
-extern void x1_sefHitEffect(void);
-
-/* The frame sefHitEffect fires on and the frame the object's lifetime
- * expires on (fnSMP01_PO000). */
-#define SMP01_HIT_FRAME 15
-#define SMP01_LIFETIME 25
 
 /*
  * Advances the frame counter once per call. It fires sefHitEffect at SMP01_HIT_FRAME and
  * destroys the object from SMP01_LIFETIME on.
  */
-static void fnSMP01_PO000(Smp01Object *object, Smp01Work *work) {
+static void fnSMP01_PO000(void *self, void *workArea) {
+    Smp01Work *work = workArea;
+
     work->frame++;
     if (work->frame == SMP01_HIT_FRAME) {
         x1_sefHitEffect();
     }
     if (work->frame >= SMP01_LIFETIME) {
-        x1_MEfObjDestroy(object);
+        x1_MEfObjDestroy(self);
     }
 }
-
-const char x1_efSmp01DeCld01Text[16] = "de_cld01";
-
-const char x1_efSmp01DeCld02Text[16] = "de_cld02";
-
-static const Quadword coltbl_1_00A514B0[10] = {0x20000000800000008000000080, 0x28000000800000008000000080,
-                                               0x28000000800000008000000080, 0x28000000800000008000000080,
-                                               0x28000000800000008000000080, 0x24000000800000008000000080,
-                                               0x20000000800000008000000080, 0x18000000800000008000000080,
-                                               0x10000000800000008000000080, 0x8000000800000008000000080};
-
-static const float sztbl_2_00A51550[10] = {
-    0.10000000149011612f, 0.12999999523162842f, 0.15999999642372131f, 0.18000000715255737f, 0.20000000298023224f,
-    0.2199999988079071f,  0.23999999463558197f, 0.25999999046325684f, 0.2800000011920929f,  0.25f};

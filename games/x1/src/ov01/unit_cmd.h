@@ -9,6 +9,7 @@
 
 /* calcUPGet's return type comes from its definer, ov01/tu004 calc.c. */
 #include "ov01/calc.h"
+#include "ov01/data_unit_org_get.h"
 /* BattleUnit (the unit record) lives in the owner header ov01/battle_init.h. */
 #include "ov01/actor.h"
 /* CmdEntry (the queued-command record) and unitCmdSet live in the owner header. */
@@ -237,23 +238,14 @@ extern void x1_objRemove(ObjectTask *task);
 extern void x1_dataUnitInitSet(BattleUnit *unit, int charaId);
 
 
-/* Defined in src/ov01/data_unit_org_get.c (ov01/tu005) as a WpnRecord
- * pointer; this TU reads only the byte at its +0x10. */
-extern unsigned char *x1_dataWpnGet(int index);
-
-/*
- * dataTecGet's record (src/ov01/data_unit_org_get.c, opaque there) as far as
- * unitCmdAtkSub reads it: the signed job type at +4 picks one of
- * unitJobTypeAtk's eight job kinds ("** JobType err" otherwise).
- */
-typedef struct TecJobView {
-    unsigned char unmodeled_00[4];
-    signed char jobType; /* +0x04 */
-} TecJobView;
+/* The records of the battle data (src/ov01/data_unit_org_get.c, include/ov01/data_unit_org_get.h).
+ * The job type of a technique picks one of unitJobTypeAtk's eight job kinds ("** JobType err"
+ * otherwise). */
+extern WpnRecord *x1_dataWpnGet(int index);
 
 extern void x1_scenarioBatInit(void);
-extern TecJobView *x1_dataTecGet(int tecId);
-extern int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecJobView *tec);
+extern TecRecord *x1_dataTecGet(int tecId);
+extern int x1_unitJobTypeAtk(BattleUnit *unit, UnitActRequest *request, TecRecord *tec);
 
 /*
  * unitCmdExec dispatches the queued command's selector through this table of

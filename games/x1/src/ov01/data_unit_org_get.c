@@ -747,17 +747,7 @@ short x1_dataWidGet(unsigned int wid) {
     return widChgTbl[wid];
 }
 
-/*
- * dataMotNameGetMenu reads motionId as a short at +0x14. The byte at +0x11 is kind,
- * a BP timeline/special-weapon selector that calcBp2Tid also reads.
- */
-typedef struct TecRecord {
-    unsigned char unmodeled_00[0x11];
-    signed char kind; /* +0x11 */
-    unsigned char unmodeled_12[0x14 - 0x12];
-    short motionId; /* +0x14 */
-    unsigned char unmodeled_16[0x18 - 0x16];
-} TecRecord;
+/* TecRecord, WpnRecord and EthRecord are in include/ov01/data_unit_org_get.h. */
 
 extern const char x1_unitOrgDataTecGetErrText[];
 
@@ -777,17 +767,6 @@ TecRecord *x1_dataTecGet(int entry) {
     records = (TecRecord *)(block + byteOffset);
     return &records[entry - 1];
 }
-
-/* dataMotNameGetMenu reads the weapon's technique id as a short at +0x14.
- * dataUnitFileLoad loads a weapon slot's own technique motion only when the
- * short at +0xA is 1. */
-typedef struct WpnRecord {
-    unsigned char unmodeled_00[0xA];
-    short motionType; /* +0xA */
-    unsigned char unmodeled_0c[0x14 - 0xC];
-    short tecId; /* +0x14 */
-    unsigned char unmodeled_16[0x20 - 0x16];
-} WpnRecord;
 
 extern const char x1_unitOrgDataWpnGetErrText[];
 
@@ -830,10 +809,6 @@ AttRecord *x1_dataAttGet(int entry) {
     records = (AttRecord *)(block + byteOffset);
     return &records[entry - 1];
 }
-
-typedef struct EthRecord {
-    unsigned char opaque[0x0C];
-} EthRecord;
 
 extern const char x1_unitOrgDataEthGetErrText[];
 

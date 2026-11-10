@@ -3,9 +3,11 @@
  */
 #include "common.h"
 #include "shared.h"
+#include "main/xgl_1.h"
+#include "main/xgl_render.h"
 
 static int mvFlags_00A43724 = 0;
-static unsigned char mv2MpegContext[0xC0];
+static XglMovieInfo mv2MpegContext;
 
 #define MV2_FLAG_INITIALIZED 0x1
 #define MV2_FLAG_PLAYING 0x2
@@ -14,22 +16,17 @@ static unsigned char mv2MpegContext[0xC0];
 
 /* Pad bit that skips a playing movie (PadData.half_2a). */
 #define MV2_PAD_SKIP_PRESSED 0x800
-/* Decoder arena and CD stream ring size handed to xglMpeg2InfoInit2. */
-#define MV2_ARENA_BASE 0x01b9e000
+/* The CD stream ring size handed to xglMpeg2InfoInit2. The original also gave it a decoder
+ * arena at a fixed address of the main memory, which the port's decoder does not use. */
 #define MV2_CD_RING_SIZE 0x80000
 /* Retry policy: a failed decode is retried until the counter reaches the limit. */
 #define MV2_RETRY_LIMIT 2
 #define MV2_RETRY_SLEEP_CALLS 10
 
-extern void x1_xglRenderCopyDisp2Draw(void);
-extern int x1_xglMpeg2Close(unsigned char *mpegContext);
-
 /*
- * Movie-parameter block that immediately precedes mv2MpegContext. MMv2Play
- * copies its filename argument into the first 0x80 bytes (at most 0x80 bytes,
- * the last byte forced to '\0'). MMv2Exec and MMv2Play both read, increment
- * and clear the retry counter at +0x80. The 6 bytes past the counter are
- * untouched by either function.
+ * The movie parameters, which the original kept just before mv2MpegContext. MMv2Play
+ * copies its filename argument into the first 0x80 bytes (at most 0x80 bytes, the last byte
+ * forced to '\0'). MMv2Exec and MMv2Play both read, increment and clear the retry counter.
  */
 typedef struct Mv2Params {
     char filename[0x80];
@@ -40,9 +37,6 @@ typedef struct Mv2Params {
 static Mv2Params mv2Params;
 
 extern void x1_xglSleep(void);
-extern int x1_xglMpeg2Play(unsigned char *mpegContext);
-extern int x1_xglMpeg2Open(unsigned char *mpegContext, const char *filename);
-extern void *x1_xglMpeg2InfoInit2(void *info, void *arena, int ring_size);
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
 extern PadPrefix x1_PadData;
 extern void x1_MMv2Stop(void);
@@ -54,7 +48,7 @@ int x1_MMv2Init(void) {
 
 /* Advances the playing movie one step: retries a failed decode and stops the movie when skip is pressed. */
 void x1_MMv2Exec(void) {
-    unsigned char *mpegContext = mv2MpegContext;
+    XglMovieInfo *mpegContext = &mv2MpegContext;
     int retryFailed = 0;
     int playResult;
 
@@ -84,7 +78,7 @@ void x1_MMv2Exec(void) {
         } else {
             x1_MOutputDebugStringWarn("MMv2Exec: Retrying...(%d/%d)", mv2Params.retryCount, 1);
             memset(mpegContext, 0, sizeof(mv2MpegContext));
-            x1_xglMpeg2InfoInit2(mpegContext, (void *)MV2_ARENA_BASE, MV2_CD_RING_SIZE);
+            x1_xglMpeg2InfoInit2(mpegContext, 0, MV2_CD_RING_SIZE);
             if (x1_xglMpeg2Open(mpegContext, mv2Params.filename) != 0) {
                 x1_MOutputDebugStringWarn("MMv2Exec: Failed to open '%s'", mv2Params.filename);
                 retryFailed = 1;
@@ -107,7 +101,7 @@ void x1_MMv2Exec(void) {
 
 /* Opens filename for playback and resets the retry counter; fails while another movie is playing. */
 int x1_MMv2Play(const char *filename) {
-    unsigned char *mpegContext = mv2MpegContext;
+    XglMovieInfo *mpegContext = &mv2MpegContext;
     Mv2Params *params;
 
     if (mvFlags_00A43724 & MV2_FLAG_PLAYING) {
@@ -115,12 +109,13 @@ int x1_MMv2Play(const char *filename) {
         return 0;
     }
 
-    params = (Mv2Params *)(mpegContext - sizeof(Mv2Params));
-    memset(params, 0, sizeof(Mv2Params) + sizeof(mv2MpegContext));
+    params = &mv2Params;
+    memset(params, 0, sizeof(Mv2Params));
+    memset(mpegContext, 0, sizeof(mv2MpegContext));
     strncpy(params->filename, filename, sizeof(params->filename));
     params->filename[sizeof(params->filename) - 1] = '\0';
     params->retryCount = 0;
-    x1_xglMpeg2InfoInit2(mpegContext, (void *)MV2_ARENA_BASE, MV2_CD_RING_SIZE);
+    x1_xglMpeg2InfoInit2(mpegContext, 0, MV2_CD_RING_SIZE);
 
     if (x1_xglMpeg2Open(mpegContext, params->filename) != 0) {
         x1_MOutputDebugStringWarn("MMv2Play: Failed to open '%s'", params->filename);
@@ -133,7 +128,7 @@ int x1_MMv2Play(const char *filename) {
 
 /* Stops the playing movie, copying the display to the draw buffer and closing its decoder. */
 void x1_MMv2Stop(void) {
-    unsigned char *mpegContext = mv2MpegContext;
+    XglMovieInfo *mpegContext = &mv2MpegContext;
 
     if (mvFlags_00A43724 & MV2_FLAG_PLAYING) {
         x1_xglRenderCopyDisp2Draw();

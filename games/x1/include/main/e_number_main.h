@@ -75,9 +75,11 @@ typedef struct ERibbonMainData {
     u8 unmodeled_060[0x10]; /* +0x60..0x6f */
 } ERibbonMainData;
 
-/* Print opcode 10 takes a number descriptor, opcode 2 takes a sprite
- * descriptor, and opcode 7 takes a text descriptor in the same render slots.
- * The format byte selects the active descriptor representation. */
+/* Print opcode 10 takes a number descriptor and opcode 2 a sprite descriptor in the same
+ * render slots. The format byte selects the active descriptor representation. The print
+ * module (main/end_print.c) reads the digit count and flags, or the sprite id, at +0x10.
+ * Opcode 7 takes a text descriptor, which holds an address and has a print record of its
+ * own (ENumberTextRender). */
 typedef struct ENumberSpriteDescriptor {
     short x, y;
     int work;
@@ -99,14 +101,21 @@ typedef struct ENumberRenderDescriptor {
             short width, height;
             unsigned char color[4];
         } sprite;
-        struct {
-            unsigned char color[4];
-            const char *text;
-        } text;
     } payload;
     /* Opcode 10: digit count and flags; opcode 2: sprite ID in argument1. */
     unsigned short argument1, argument2;
 } ENumberRenderDescriptor;
+
+_Static_assert(__builtin_offsetof(ENumberRenderDescriptor, argument1) == 0x10,
+               "the print module reads the digit count and the sprite id at +0x10");
+
+/* The text descriptor of print opcode 7: position, depth, color and the string. */
+typedef struct ENumberTextRender {
+    unsigned short x, y;
+    int work;
+    unsigned char color[4];
+    const char *text;
+} ENumberTextRender;
 
 typedef ENumberRenderDescriptor ENumberRenderArray[4];
 
@@ -131,6 +140,11 @@ typedef struct ENumberMainData {
     int value;
     ENumberRenderArray render;
     ENumberSpriteDescriptor separators[2];
+    /* The string the text format (ENUMBER_FORMAT_TEXT) prints and its print record. The
+     * original stored the address in value and printed from the first render slot, which
+     * cannot hold an address on the host. */
+    const char *text;
+    ENumberTextRender textRender;
 } ENumberMainData;
 
 void x1_eNumberMain(ENumberMainData *number);

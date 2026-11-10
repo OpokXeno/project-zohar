@@ -51,5 +51,15 @@ int x1_MEfCreate(MEfCreateParam *param) {
     return 1;
 }
 
+/* The image and palette items of a request's pair are records of the image mapper
+ * (MissileImage repeats SvTypeListEntry member for member). */
+ZrImage *x1_MEfCreateImage(const MEfCreateParam *request, int pair) {
+    if (pair < 0 || pair >= 3 || request->pair_images[pair][0] == 0 || request->pair_images[pair][1] == 0) {
+        return 0;
+    }
+    return x1_svGetImage((const SvTypeListEntry *)request->pair_images[pair][0],
+                         (const SvTypeListEntry *)request->pair_images[pair][1]);
+}
+
 const float x1_McEfSTQtbl[4][4] = {
     {0.0f, 0.0f, 1.0f, 0.0f}, {0.0f, 1.0f, 1.0f, 0.0f}, {1.0f, 0.0f, 1.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.0f}};

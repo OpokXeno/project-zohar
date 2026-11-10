@@ -1,58 +1,86 @@
 /*
  * OV01 original TU 29: 0x00a36be8..0x00a37ab8 (7 functions)
+ *
+ * SOLB: a slash that sweeps from a point of the actor along a curve of four path points in
+ * SOLB_TRAVEL_FRAMES frames. Its trail is drawn as a bright ribbon wrapped in thin fibres.
  */
 #include "common.h"
-#include "ov01/m_ef_create.h"
 #include "shared.h"
-#include "main/xgl_packet.h"
-#include "main/m_math.h"
-#include "main/m_ef_obj.h"
+#include "m_ef_create.h"
+#include "quadword.h"
 #include "vu0_macro.h"
+#include "x1_vecmath.h"
 #include "m_ef_create_solb.h"
+
+#define SOLB_TRAIL_LENGTH 31
+#define SOLB_CONTROL_POINTS 4
+
+/*
+ * The work area of a SOLB object. The request names the actor whose yaw turns the path
+ * (spawn_context0), the actor and the point the slash starts from (spawn_context2,
+ * command_flag), the offset from that point (position) and the sweep of the path in degrees
+ * (spawn_parameter).
+ *
+ * The trail keeps SOLB_TRAIL_LENGTH entries, newest first: whether the entry is drawn, the
+ * age of the effect when it was made, and its point. The path is a Hermite curve through the
+ * control points, walked segment by segment with the frame counts of timetbl.
+ */
+typedef struct SolbState {
+    MEfCreateParam request;
+    short age; /* frames since creation */
+    short active[SOLB_TRAIL_LENGTH];
+    short birth_age[SOLB_TRAIL_LENGTH];
+    Vector4 trail[SOLB_TRAIL_LENGTH];
+    short segment; /* current path segment */
+    short frame;   /* frame inside that segment */
+    HermiteVector control[SOLB_CONTROL_POINTS];
+    HermiteVector tangent_at_segment_start;
+    HermiteVector tangent_at_segment_end;
+} SolbState;
+
+_Static_assert(sizeof(SolbState) <= MEF_OBJ_WORK_BYTES, "the SOLB work fits an effect object");
 
 static void makePath(SolbState *state);
 static void makeHermiteParam(int mode, SolbState *state);
-extern void x1_MGsGPInit(void *work, int flags, int mode);
-static void fnSOLB_PR000(void *self, SolbState *state);
-static void fnSOLB_DP000(void *self, SolbState *state);
-static void fnSOLB_PO000(void *self, SolbState *state);
+static void fnSOLB_PR000(void *self, void *workArea);
+static void fnSOLB_DP000(void *self, void *workArea);
+static void fnSOLB_PO000(void *self, void *workArea);
 
 /*
- * Initializes an SOLB effect object: clears the trail, builds the path and the
- * first segment's tangents, sets up the GS packet and installs the process,
- * draw and post-process callbacks. Returns 1.
+ * Initializes a SOLB effect object: clears the trail, builds the path and the first
+ * segment's tangents and installs the process, draw and post-process callbacks. Returns 1.
  */
 int x1_MEfCreate_SOLB(MEfObjRecord *work) {
-    SolbObject *object = (SolbObject *)work;
-    SolbState *state = &object->state;
+    SolbState *state = (SolbState *)&work->work;
 
     state->age = 0;
     memset(state->active, 0, sizeof(state->active));
     memset(state->birth_age, 0, sizeof(state->birth_age));
     memset(state->trail, 0, sizeof(state->trail));
-    x1_MEfGetActorCoord(state->trail, state->x1_actor, state->coord);
+    x1_MEfGetActorCoord(state->trail, state->request.spawn_context2, state->request.command_flag);
     state->segment = 0;
     state->frame = 0;
     makePath(state);
     makeHermiteParam(0, state);
-    /* The MGs packet record follows the SOLB state, at state + 0x350. */
-    x1_MGsGPInit(&state->packet, 0, 0);
-    object->process_callback = fnSOLB_PR000;
-    object->draw_packet_callback = fnSOLB_DP000;
-    object->post_process_callback = fnSOLB_PO000;
+    work->head.exec1st[0] = fnSOLB_PR000;
+    work->head.exec2nd[0] = fnSOLB_DP000;
+    work->head.exec2nd[1] = fnSOLB_PO000;
     return 1;
 }
 
-extern Vector4 *x1_MMathApplyMatrix(Vector4 *out, Matrix4 *matrix, const Vector4 *vector);
-extern Matrix4 *x1_MMathRotateMatrixX(Matrix4 *out, Matrix4 *matrix, float angle);
-extern Matrix4 *x1_MMathRotateMatrixY(Matrix4 *out, Matrix4 *matrix, float angle);
-extern Matrix4 *x1_MMathRotateMatrixZ(Matrix4 *out, Matrix4 *matrix, float angle);
-extern float x1_srsAtan2(float deltaX, float deltaZ);
 static const int timetbl[4] = {5, 6, 12, 23};
+
+/* The yaw of the actor that turns the path. */
+static float solbYaw(const SolbState *state) {
+    const Actor *actor = state->request.spawn_context0;
+
+    return actor->rotation.y;
+}
+
 /*
- * Fills state->control with the four path points. Each offset is rotated by the
- * heading and a fixed pitch, turned by the actor yaw plus a step of sweepDegrees / 3
- * per point, then moved to the actor's world origin.
+ * Fills state->control with the four path points. Each offset is rotated by the heading and
+ * a fixed pitch, turned by the actor yaw plus a step of a third of the sweep per point, then
+ * moved to the start point in the world.
  */
 static void makePath(SolbState *state) {
     static const Vector4 offset[SOLB_CONTROL_POINTS] = {
@@ -68,56 +96,42 @@ static void makePath(SolbState *state) {
     float heading;
     int i;
 
-    x1_MEfGetActorMatrix(&actorMatrix, state->x1_actor, state->coord);
-    x1_MMathApplyMatrix(&worldOrigin, &actorMatrix, &state->localOffset);
-    __asm__ __volatile__("lqc2 $vf1, 0(%0)" : : "r"(&worldOrigin) : "memory");
-    __asm__ __volatile__("vmove.w $vf1, $vf0" : : : "memory");
-    __asm__ __volatile__("sqc2 $vf1, 48(%0)" : : "r"(&actorMatrix) : "memory");
+    x1_MEfGetActorMatrix(&actorMatrix, state->request.spawn_context2, state->request.command_flag);
+    x1_MMathApplyMatrix(&worldOrigin, &actorMatrix, (const Vector4 *)state->request.position);
+    x1_vu0_lqc2(1, &worldOrigin);
+    x1_vu0_vmove(X1_VU0_W, 1, 0);
+    x1_vu0_sqc2(1, actorMatrix[3]);
 
-    __asm__ __volatile__("lq $8, 0(%1)\n\t"
-                         "lq $9, 16(%1)\n\t"
-                         "lq $10, 32(%1)\n\t"
-                         "lq $11, 48(%1)\n\t"
-                         "sq $8, 0(%0)\n\t"
-                         "sq $9, 16(%0)\n\t"
-                         "sq $10, 32(%0)\n\t"
-                         "sq $11, 48(%0)"
-                         :
-                         : "r"(&matrix), "r"(&actorMatrix)
-                         : "$8", "$9", "$10", "$11", "memory");
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(&direction) : "memory");
-    __asm__ __volatile__("lqc2 $vf1, 0(%0)" : : "r"(&direction) : "memory");
-    __asm__ __volatile__("vmove.w $vf1, $vf0" : : : "memory");
-    __asm__ __volatile__("sqc2 $vf1, 48(%0)" : : "r"(&matrix) : "memory");
+    /* The rotation of the point's matrix alone: its translation row becomes the origin. */
+    QuadwordCopyMatrix(&matrix, &actorMatrix);
+    x1_vu0_sqc2(0, &direction);
+    x1_vu0_lqc2(1, &direction);
+    x1_vu0_vmove(X1_VU0_W, 1, 0);
+    x1_vu0_sqc2(1, matrix[3]);
 
     direction.x = 1.0f;
     x1_MMathApplyMatrix(&direction, &matrix, &direction);
-    x1_MMathRotateMatrixY(&matrix, 0, -state->actorAngle->yaw);
+    x1_MMathRotateMatrixY(&matrix, 0, -solbYaw(state));
     x1_MMathApplyMatrix(&direction, &matrix, &direction);
 
     heading = x1_srsAtan2(direction.y, direction.x);
-    sweepStep = (float)state->sweepDegrees * 0.017453292f;
+    sweepStep = (float)(short)state->request.spawn_parameter * 0.017453292f;
     sweepStep /= 3.0f;
     x1_MMathRotateMatrixX(&pitchMatrix, 0, 0.13962634f);
-    x1_MMathRotateMatrixY(&yawMatrix, 0, state->actorAngle->yaw);
+    x1_MMathRotateMatrixY(&yawMatrix, 0, solbYaw(state));
     x1_MMathRotateMatrixZ(&headingMatrix, 0, heading);
 
     for (i = 0; i < SOLB_CONTROL_POINTS; i++) {
         x1_MMathApplyMatrix(&direction, &headingMatrix, &offset[i]);
         x1_MMathApplyMatrix(&direction, &pitchMatrix, &direction);
         x1_MMathApplyMatrix(&direction, &yawMatrix, &direction);
-        __asm__ __volatile__("lqc2 $vf1, 0(%0)" : : "r"(&direction) : "memory");
-        __asm__ __volatile__("lqc2 $vf2, 0(%0)" : : "r"(&worldOrigin) : "memory");
-        __asm__ __volatile__("vadd.xyz $vf1xyz, $vf1xyz, $vf2xyz" : : : "memory");
-        __asm__ __volatile__("sqc2 $vf1, 0(%0)" : : "r"(&state->control[i]) : "memory");
+        x1_vu0_lqc2(1, &direction);
+        x1_vu0_lqc2(2, &worldOrigin);
+        x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
+        x1_vu0_sqc2(1, &state->control[i]);
         x1_MMathRotateMatrixY(&yawMatrix, &yawMatrix, sweepStep);
     }
 }
-
-/* The parameter routine writes both tangents for the current path segment. */
-extern void x1_MMathCalcHermitePrm(HermiteVector *tangent_start, HermiteVector *tangent_end,
-                                const HermiteVector *point_previous, const HermiteVector *point_start,
-                                const HermiteVector *point_end, const HermiteVector *point_next);
 
 /* Computes the start and end tangents of a path segment from its neighbouring control points. */
 static void makeHermiteParam(int segment, SolbState *state) {
@@ -138,52 +152,46 @@ static void makeHermiteParam(int segment, SolbState *state) {
     } else {
         point_next = point_end;
     }
-    x1_MMathCalcHermitePrm(&state->tangent_at_segment_start, &state->tangent_at_segment_end, point_previous, point_start,
-                        point_end, point_next);
+    x1_MMathCalcHermitePrm(&state->tangent_at_segment_start, &state->tangent_at_segment_end, point_previous,
+                           point_start, point_end, point_next);
 }
 
-/*
- * Writes the curve point for the current frame of the current segment to
- * destination. The tangents are the segment tangents; the control points are
- * the segment's start and end points.
- */
+/* Writes the curve point for the current frame of the current segment to destination. */
 static void makeHermiteCoord(float *destination, SolbState *state) {
     short segment_index = state->segment;
     short frame_index = state->frame;
 
-    x1_MMathCalcHermite(destination, (float)frame_index / (float)timetbl[segment_index], &state->tangent_at_segment_start,
-                     &state->tangent_at_segment_end, &state->control[segment_index],
-                     &state->control[segment_index + 1]);
+    x1_MMathCalcHermite(destination, (float)frame_index / (float)timetbl[segment_index],
+                        &state->tangent_at_segment_start, &state->tangent_at_segment_end,
+                        &state->control[segment_index], &state->control[segment_index + 1]);
 }
 
-/* New trail entries are only emitted while the effect is still travelling. */
+/* New trail entries are only made while the effect is still travelling. */
 #define SOLB_TRAVEL_FRAMES 0x17
 
-/* Frame of the object's hit effect and the frame its lifetime expires on
- * (fnSOLB_PO000 below). */
+/* Frame of the object's hit effect and the frame its lifetime expires on. */
 #define SOLB_HIT_FRAME 0x17
 #define SOLB_LIFETIME 0x35
 
 /*
- * Process callback: shifts the trail back by one entry, then, while the effect
- * is travelling, writes a new head point and advances the frame and segment.
+ * Process callback: shifts the trail back by one entry, then, while the effect is
+ * travelling, writes a new head point and advances the frame and segment.
  */
-static void fnSOLB_PR000(void *self, SolbState *state) {
+static void fnSOLB_PR000(void *self, void *workArea) {
+    SolbState *state = workArea;
     Vector4 *head;
     int i;
 
+    (void)self;
     for (i = SOLB_TRAIL_LENGTH - 2; i >= 0; i--) {
         state->active[i + 1] = state->active[i];
         state->birth_age[i + 1] = state->birth_age[i];
-        __asm__ __volatile__("lq $8, 0(%1)\n\tsq $8, 0(%0)"
-                             :
-                             : "r"(&state->trail[i + 1]), "r"(&state->trail[i])
-                             : "$8", "memory");
+        QuadwordCopy(&state->trail[i + 1], &state->trail[i]);
     }
     state->active[0] = 0;
     state->birth_age[0] = 0;
     head = &state->trail[0];
-    __asm__ __volatile__("sqc2 $vf0, 0(%0)" : : "r"(head) : "memory");
+    x1_vu0_sqc2(0, head);
 
     if (state->age < SOLB_TRAVEL_FRAMES) {
         state->active[0] = 1;
@@ -196,62 +204,54 @@ static void fnSOLB_PR000(void *self, SolbState *state) {
     }
 }
 
-static Quadword coltbl_1_00A43780[3];
-extern Vector4 *x1_MEfCalcAngle(Vector4 *destination, const Vector4 *from, const Vector4 *to);
-extern float x1_MMathMakeRandom2PI(void);
-extern int x1_MMathRotTransPersClip(Vector4 *destination, const StudioCamera *camera, Matrix4 *matrix,
-                                 const Vector4 *point);
-extern void x1_MGsGPTerm(MEfGsPacket *packet);
-extern MEfObjCamParams x1_mefCamParams;
-
-#define SOLB_RIBBON_PRIM 0x4C
-#define SOLB_LINE_PRIM 0x4A
-#define SOLB_RIBBON_REGS 0x551
-#define SOLB_LINE_REGS 0x51
+/* The colors (red, green, blue, alpha) of the ribbon and of the fibres. The third entry is
+ * not used. */
+static const unsigned int coltbl_1_00A43780[3][4] = {
+    {0xa0, 0xa0, 0xa0, 0xff}, {0x00, 0x20, 0xa0, 0xff}, {0xc0, 0x80, 0x20, 0xff}};
 
 #define SOLB_FIBER_COUNT 6
 #define SOLB_TRAIL_DRAWN 30
 
-static inline MEfGsQword *solbOpenTag(MEfGsPacket *packet, int pre, int prim, int reg_count, u64 registers) {
-    MEfGsQword *qword = packet->current;
+/* The orientation of the trail at entry i, placed at that entry: the turn towards the next. */
+static void solbTrailMatrix(Matrix4 *matrix, SolbState *state, int i) {
+    Vector4 aim;
+    Vector4 *point = &state->trail[i];
 
-    qword->gif.tag = GIF_TAG_EOP | ((u64)pre << 46) | ((u64)prim << 47) | ((u64)reg_count << 60);
-    qword->gif.registers = registers;
-    packet->reg_count = reg_count;
-    return qword + 1;
+    x1_MEfCalcAngle(&aim, point, &state->trail[i + 1]);
+    x1_MMathRotateMatrixYXZ(matrix, 0, &aim);
+    x1_vu0_lqc2(1, point);
+    x1_vu0_vmove(X1_VU0_W, 1, 0);
+    x1_vu0_sqc2(1, (*matrix)[3]);
 }
 
-static inline void solbSetRegister(MEfGsQword *qword, unsigned char address, u64 data) {
-    qword->ad.data = data;
-    qword->ad.address = address;
-}
-
-static inline void solbCloseTag(MEfGsPacket *packet, int nloop) {
-    int size;
-
-    size = packet->reg_count * nloop + 1;
-    packet->current->nloop |= nloop;
-    packet->current += size;
-    packet->count += size;
+/* Projects a point of the trail into a vertex, counting down the points after one outside
+ * the view that are marked. */
+static void solbProject(MGsVertex *vertex, const Vector4 *point, int *clip, int restart) {
+    if (x1_MMathRotTransPersClip(&vertex->point, x1_mefCamParams.screen, x1_mefCamParams.matrix, point)) {
+        *clip = restart;
+    } else if (*clip != 0) {
+        (*clip)--;
+        x1_MGsMarkVertex(&vertex->point);
+    }
 }
 
 /*
- * Draw-packet callback: builds the GS packet for the trail, with two ribbon
- * passes, six fiber passes and two more fiber passes with random angles.
+ * Draw-packet callback: two ribbon passes (the ribbon spread across x, then across y), six
+ * fibre passes wound around the trail and two fibre passes at random angles, all additively
+ * blended. The entries fade with the age they were made at. The packet lives for one drawing
+ * pass only, so it is a local of the pass rather than a member of the work area, which it
+ * would not fit beside the trail on the host.
  */
-static void fnSOLB_DP000(void *self, SolbState *state) {
-    MEfGsQword color;
+static void fnSOLB_DP000(void *self, void *workArea) {
+    SolbState *state = workArea;
+    MEfGsPacket packetStore;
+    MEfGsPacket *packet = &packetStore;
+    MGsVertex vertices[SOLB_TRAIL_DRAWN * 2];
+    unsigned int color[4];
     Matrix4 matrix;
     Vector4 aim;
     Vector4 lead;
-    MEfGsQword vertex[2];
-    MEfGsPacket *packet;
-    Vector4 *point;
-    StudioCamera *screen;
-    Matrix4 *view;
-    MEfGsQword *qword;
     float width;
-    int *adc;
     int alpha;
     int clip;
     int drawn;
@@ -259,251 +259,108 @@ static void fnSOLB_DP000(void *self, SolbState *state) {
     int i;
     int j;
 
-    screen = x1_mefCamParams.screen;
-    view = x1_mefCamParams.matrix;
-    point = (Vector4 *)&state->packet;
-    x1_MGsGPInit(point, 0, 0);
-    /* Render state for the ribbons: alpha test, no depth write, additive blend. */
-    {
-        MEfGsQword *setting = ((MEfGsPacket *)point)->current;
-        setting[0].gif.tag = MEF_GS_SETUP_TAG;
-        setting[0].gif.registers = MEF_GS_SETUP_REGS;
-        ((MEfGsPacket *)point)->reg_count = 1;
-        qword = &setting[1];
-        solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
-        solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
-        solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-        solbCloseTag((MEfGsPacket *)point, 3);
-    }
-    point = *(Vector4 **)point;
-    adc = &vertex[1].xyz.adc;
+    (void)self;
+    memset(&packetStore, 0, sizeof(packetStore));
+    memset(vertices, 0, sizeof(vertices));
+    x1_MGsGPInit(packet, 0, 0);
+    x1_MGsSetAdditive(packet);
 
-    /* Two ribbon passes: the lead point is offset by +width, then by -width. */
-    color.whole = coltbl_1_00A43780[0];
+    /* Two ribbon passes: the pair of points is offset across x, then across y. */
+    memcpy(color, coltbl_1_00A43780[0], sizeof(color));
     for (pass = 0; pass < 2; pass++) {
+        float *lane = pass == 0 ? &lead.x : &lead.y;
+
         clip = 0;
         drawn = 0;
-        qword = solbOpenTag(&state->packet, 1, SOLB_RIBBON_PRIM, 3, SOLB_RIBBON_REGS);
-        {
-            float x = point->x;
-
-            point->x = x;
-        }
         Vu0SetOrigin(&lead);
         for (i = 0; i < SOLB_TRAIL_DRAWN; i++) {
+            MGsVertex *vertex = &vertices[drawn * 2];
+
             if (state->active[i] == 0) {
                 continue;
             }
             if (i == SOLB_TRAIL_DRAWN - 1) {
-                color.rgba.a = 0;
+                color[3] = 0;
             } else {
                 alpha = 256 - state->birth_age[i] * 11;
                 if (alpha < 0) {
                     alpha = 0;
                 }
-                color.rgba.a = alpha;
+                color[3] = alpha;
             }
             if (i != 0 && i != SOLB_TRAIL_DRAWN - 1) {
                 width = 0.02f;
             } else {
                 width = 0.0f;
             }
-            point = &state->trail[i];
-            x1_MEfCalcAngle(&aim, point, &state->trail[i + 1]);
-            x1_MMathRotateMatrixYXZ(&matrix, 0, &aim);
-            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                                 "vmove.w $vf1w, $vf0w\n"
-                                 "sqc2 $vf1, 48(%0)\n"
-                                 :
-                                 : "r"(&matrix), "r"(point)
-                                 : "memory");
-
-            (&lead.x)[pass] = width;
+            solbTrailMatrix(&matrix, state, i);
+            *lane = width;
             x1_MMathApplyMatrix(&aim, &matrix, &lead);
-            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
-                clip = 2;
-            } else if (clip != 0) {
-                clip--;
-                vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
-            }
-            (&lead.x)[pass] = -width;
+            solbProject(&vertex[0], &aim, &clip, 2);
+            *lane = -width;
             x1_MMathApplyMatrix(&aim, &matrix, &lead);
-            if (x1_MMathRotTransPersClip(&vertex[1].vector, screen, view, &aim)) {
-                clip = 2;
-            } else if (clip != 0) {
-                clip--;
-                *adc = MEF_GS_XYZ_ADC;
-            }
+            solbProject(&vertex[1], &aim, &clip, 2);
+            memcpy(vertex[0].rgba, color, sizeof(color));
+            memcpy(vertex[1].rgba, color, sizeof(color));
             drawn++;
-            qword[0].whole = color.whole;
-            qword[1].whole = vertex[0].whole;
-            qword[2].whole = vertex[1].whole;
-            qword += 3;
         }
-        packet = &state->packet;
         if (drawn > 0) {
-            solbCloseTag(packet, drawn);
+            x1_MGsPutStrip(packet, SGS_PRIM_STRIP | SGS_PRIM_SHADED | SGS_PRIM_BLENDED, vertices, drawn * 2);
         }
     }
 
-    {
-        MEfGsQword *setting = packet->current;
-        setting[0].gif.tag = MEF_GS_SETUP_TAG;
-        setting[0].gif.registers = MEF_GS_SETUP_REGS;
-        packet->reg_count = 1;
-        qword = &setting[1];
-        solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
-        solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
-        solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-        solbCloseTag(packet, 3);
-    }
-    /* Six fiber passes: each point is offset around a circle, with the angle set by the point index and the pass. */
-    color.whole = coltbl_1_00A43780[1];
-    for (pass = 0; pass < SOLB_FIBER_COUNT; pass++) {
+    /* Six fibre passes: each point is offset around a circle, with the angle set by the point
+     * index and the pass. Then two passes with a random angle at each point. */
+    memcpy(color, coltbl_1_00A43780[1], sizeof(color));
+    for (pass = 0; pass < SOLB_FIBER_COUNT + 2; pass++) {
         clip = 0;
         drawn = 0;
-        qword = solbOpenTag(&state->packet, 1, SOLB_LINE_PRIM, 2, SOLB_LINE_REGS);
         for (j = 0; j < SOLB_TRAIL_DRAWN; j++) {
             if (state->active[j] == 0) {
                 continue;
             }
             if (j == SOLB_TRAIL_DRAWN - 1) {
-                color.rgba.a = 0;
+                color[3] = 0;
             } else {
-                color.rgba.a = 256 - state->birth_age[j] * 11;
-                if (color.rgba.a < 48) {
-                    color.rgba.a = 48;
+                alpha = 256 - state->birth_age[j] * 11;
+                if (alpha < 48) {
+                    alpha = 48;
                 }
+                color[3] = alpha;
             }
-            point = &state->trail[j];
-            x1_MEfCalcAngle(&aim, point, &state->trail[j + 1]);
-            x1_MMathRotateMatrixYXZ(&matrix, 0, &aim);
-            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                                 "vmove.w $vf1w, $vf0w\n"
-                                 "sqc2 $vf1, 48(%0)\n"
-                                 :
-                                 : "r"(&matrix), "r"(point)
-                                 : "memory");
-            point = &state->trail[j + 2];
-            {
-                float x = point->x;
-
-                point->x = x;
-            }
+            solbTrailMatrix(&matrix, state, j);
             Vu0SetOrigin(&aim);
             if (j != 0 && j < SOLB_TRAIL_DRAWN - 1) {
-                width = (float)j * 0.2094395f;
-                width = width + (float)pass * 1.0471975f;
-                Vu0Cos(aim.x, width);
-                aim.x = aim.x * 0.1f;
-                Vu0Sin(aim.y, width);
-                aim.y = aim.y * 0.1f;
-            }
-            x1_MMathApplyMatrix(&aim, &matrix, &aim);
-            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
-                clip = 1;
-            } else if (clip != 0) {
-                clip--;
-                vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
-            }
-            drawn++;
-            qword[0].whole = color.whole;
-            qword[1].whole = vertex[0].whole;
-            qword += 2;
-        }
-        if (drawn > 0) {
-            solbCloseTag(packet, drawn);
-        }
-    }
-
-    {
-        MEfGsQword *setting = packet->current;
-        setting[0].gif.tag = MEF_GS_SETUP_TAG;
-        setting[0].gif.registers = MEF_GS_SETUP_REGS;
-        packet->reg_count = 1;
-        qword = &setting[1];
-        solbSetRegister(qword, SCE_GS_TEST_1, MEF_GS_TEST_1_ALPHA_GREATER_ZGEQUAL);
-        solbSetRegister(&setting[2], SCE_GS_ZBUF_1, MEF_GS_ZBUF_1_PSMZ24_NO_DEPTH_WRITE);
-        solbSetRegister(&setting[3], SCE_GS_ALPHA_1, MEF_GS_ALPHA_1_ADDITIVE);
-        solbCloseTag(packet, 3);
-    }
-    /* Two more fiber passes, each point offset by a random angle on a circle. */
-    color.whole = coltbl_1_00A43780[1];
-    for (pass = 0; pass < 2; pass++) {
-        drawn = 0;
-        clip = 0;
-        qword = solbOpenTag(&state->packet, 1, SOLB_LINE_PRIM, 2, SOLB_LINE_REGS);
-        for (j = 0; j < SOLB_TRAIL_DRAWN; j++) {
-            if (state->active[j] == 0) {
-                continue;
-            }
-            if (j == SOLB_TRAIL_DRAWN - 1) {
-                color.rgba.a = 0;
-            } else {
-                color.rgba.a = 256 - state->birth_age[j] * 11;
-                if (color.rgba.a < 48) {
-                    color.rgba.a = 48;
+                if (pass < SOLB_FIBER_COUNT) {
+                    width = (float)j * 0.2094395f;
+                    width = width + (float)pass * 1.0471975f;
+                    Vu0Cos(aim.x, width);
+                    aim.x = aim.x * 0.1f;
+                    Vu0Sin(aim.y, width);
+                    aim.y = aim.y * 0.1f;
+                } else {
+                    width = x1_MMathMakeRandom2PI();
+                    Vu0Cos(aim.x, width);
+                    aim.x = aim.x * 0.25f;
+                    Vu0Sin(aim.y, width);
+                    aim.y = aim.y * 0.25f;
                 }
             }
-            point = &state->trail[j];
-            x1_MEfCalcAngle(&aim, point, &state->trail[j + 1]);
-            x1_MMathRotateMatrixYXZ(&matrix, 0, &aim);
-            __asm__ __volatile__("lqc2 $vf1, 0(%1)\n"
-                                 "vmove.w $vf1w, $vf0w\n"
-                                 "sqc2 $vf1, 48(%0)\n"
-                                 :
-                                 : "r"(&matrix), "r"(point)
-                                 : "memory");
-            point = &state->trail[j + 2];
-            {
-                float x = point->x;
-
-                point->x = x;
-            }
-            {
-                float y = point->y;
-
-                point->y = y;
-            }
-            {
-                float z = point->z;
-
-                point->z = z;
-            }
-            Vu0SetOrigin(&aim);
-            if (j != 0 && j < SOLB_TRAIL_DRAWN - 1) {
-                width = x1_MMathMakeRandom2PI();
-                Vu0Cos(aim.x, width);
-                aim.x = aim.x * 0.25f;
-                Vu0Sin(aim.y, width);
-                aim.y = aim.y * 0.25f;
-            }
             x1_MMathApplyMatrix(&aim, &matrix, &aim);
-            if (x1_MMathRotTransPersClip(&vertex[0].vector, screen, view, &aim)) {
-                clip = 1;
-            } else if (clip != 0) {
-                clip--;
-                vertex[0].xyz.adc = MEF_GS_XYZ_ADC;
-            }
+            solbProject(&vertices[drawn], &aim, &clip, 1);
+            memcpy(vertices[drawn].rgba, color, sizeof(color));
             drawn++;
-            qword[0].whole = color.whole;
-            qword[1].whole = vertex[0].whole;
-            qword += 2;
         }
-        if (drawn > 0) {
-            solbCloseTag(packet, drawn);
+        if (drawn > 1) {
+            x1_MGsPutLineStrip(packet, vertices, drawn);
         }
     }
     x1_MGsGPTerm(packet);
-    drawn = *(int *)point;
-    drawn++;
 }
 
-/* MEfObjDestroy is defined by src/main/m_ef_obj.c; sefHitEffect
- * is defined by src/main/sef.c. */
-extern void x1_sefHitEffect(void);
+static void fnSOLB_PO000(void *self, void *workArea) {
+    SolbState *state = workArea;
 
-static void fnSOLB_PO000(void *self, SolbState *state) {
     state->age++;
     if (state->age == SOLB_HIT_FRAME) {
         x1_sefHitEffect();
@@ -512,6 +369,3 @@ static void fnSOLB_PO000(void *self, SolbState *state) {
         x1_MEfObjDestroy(self);
     }
 }
-
-static Quadword coltbl_1_00A43780[3] = {0xff000000a0000000a0000000a0, 0xff000000a00000002000000000,
-                                        0xff0000002000000080000000c0};

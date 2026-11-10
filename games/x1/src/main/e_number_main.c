@@ -86,7 +86,7 @@ void x1_eNumberMain(ENumberMainData *number) {
     int magnitude;
     ENumberRenderDescriptor *sprite;
     ENumberSpriteDescriptor *separatorSprite;
-    ENumberRenderDescriptor *text;
+    ENumberTextRender *text;
     const unsigned char tintHigh = 144;
     const unsigned char opacity = 128;
     const unsigned char tintLow = 80;
@@ -316,15 +316,15 @@ void x1_eNumberMain(ENumberMainData *number) {
         }
         break;
     case ENUMBER_FORMAT_TEXT:
-        text = &number->render[0];
+        text = &number->textRender;
         text->x = number->x;
         text->work = number->work;
         text->y = number->y;
-        text->payload.text.color[0] = number->color_r;
-        text->payload.text.color[1] = number->color_g;
-        text->payload.text.color[2] = number->color_b;
-        text->payload.text.color[3] = number->color_a;
-        E_NUMBER_STORE_STRING(&text->payload.text.text, (const char *)number->value);
+        text->color[0] = number->color_r;
+        text->color[1] = number->color_g;
+        text->color[2] = number->color_b;
+        text->color[3] = number->color_a;
+        E_NUMBER_STORE_STRING(&text->text, number->text);
         x1_endPrintExtFunc(number->work, END_PRINT_CMD_TAG_FONT, text);
         break;
     }

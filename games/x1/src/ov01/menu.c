@@ -19,13 +19,6 @@
 /* The pad's direction bits: PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT. */
 #define PAD_DPAD_MASK 0xF000
 
-/* dataEthGet's record as menuOpenEth reads it: the technique id at +6, passed
- * to dataTecGet. Same layout as CalcEtherStatus in src/ov01/calc.h. */
-typedef struct MenuEtherRecord {
-    unsigned char unmodeled_00[6];
-    short tecId; /* +6 */
-} MenuEtherRecord;
-
 extern const signed char x1_menu0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzText[];
 extern const signed char x1_menuJpText4[];
 void x1_menuStatSprite(GrPacket *packet, int x, int y, int width, int height, int srcX, int srcY);
@@ -636,7 +629,7 @@ int x1_menuEtherNumChk(BattleUnit *unit) {
  */
 static MenuWinCommand ethBw[13];
 extern const char x1_menuEtherListText[];
-MenuEtherRecord *x1_dataEthGet(int id);
+EthRecord *x1_dataEthGet(int id);
 int x1_calcTakeEpGet(BattleUnit *unit, int tecId);
 int x1_calcEthEnableChk(BattleUnit *unit, int id);
 void x1_eBattleWinOpen(void *window);
@@ -2931,30 +2924,7 @@ void x1_monsNameDisp(void *packet, BattleUnit *unitTask, int x, int y, int isEne
     x1_menuFontPut(packet, x + (0x10 - len) * 5, y, name);
 }
 
-/*
- * dataTecGet's record, as far as menuKeyGuideHelp and menuKeyGuideVal read it.
- */
-typedef struct MenuTecData {
-    unsigned char attr; /* +0x00: menuKeyGuideHelp's `& 3` picks atr1Name */
-    unsigned char unmodeled_01[0x05 - 0x01];
-    signed char extraRow; /* +0x05: nonzero gives the key guide frame its second row */
-    unsigned char unmodeled_06[0x11 - 0x06];
-    signed char kind;     /* +0x11: compared with TEC_KIND_FIXED_AP */
-    unsigned short attr2; /* +0x12: masked by 0xE0 (atr2Name) and 0x1F in menuKeyGuideHelp; name not established */
-} MenuTecData;
-
-/*
- * dataWpnGet's record, as far as menuKeyGuideVal reads it.
- */
-typedef struct MenuWpnData {
-    unsigned char unmodeled_00[0x0F];
-    signed char apCost;     /* +0x0F */
-    unsigned char equipped; /* +0x10 */
-    unsigned char unmodeled_11[0x14 - 0x11];
-    short tecId; /* +0x14: calcTakeEpGet's argument */
-} MenuWpnData;
-
-extern MenuTecData *x1_dataTecGet(int tecId);
+extern TecRecord *x1_dataTecGet(int tecId);
 
 static const char *atr1Name[3];
 static const char *atr2Name[4];
@@ -3055,7 +3025,7 @@ void x1_menuKeyGuideHelp(GrPacket *packet, BattleUnit *task, int cmd, int x, int
 /* keyCmd2wno and keyCmd2tid (ov01 battle_init.c) give the weapon slot and the
  * technique id a key command selects for a unit; -1 means no weapon slot. */
 
-extern MenuWpnData *x1_dataWpnGet(int weaponId);
+extern WpnRecord *x1_dataWpnGet(int weaponId);
 
 /* Technique kind whose AP cost is fixed at 6 instead of the weapon's. */
 #define TEC_KIND_FIXED_AP 6
@@ -3071,7 +3041,7 @@ extern MenuWpnData *x1_dataWpnGet(int weaponId);
  * tail call and another argument order.
  */
 void x1_menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int y) {
-    MenuWpnData *weapon;
+    WpnRecord *weapon;
     int slot;
     int tecId;
     int apCost;

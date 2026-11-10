@@ -454,6 +454,22 @@ if(TARGET zohar_x1_main)
     target_link_options(test_x1_battle_camera PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_MEfObjCreate -Wl,--wrap=x1_MEfObjDestroy)
     add_test(NAME test_x1_battle_camera COMMAND test_x1_battle_camera)
     set_tests_properties(test_x1_battle_camera PROPERTIES SKIP_RETURN_CODE 77)
+    # The effect objects of the battle: every creator run over a dark background.
+    add_executable(test_x1_battle_effects test_x1_battle_effects.c)
+    target_link_libraries(test_x1_battle_effects PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_battle_effects PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_effects PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_MEfObjCreate -Wl,--wrap=x1_MEfObjDestroy -Wl,--wrap=x1_nmlModelEntry -Wl,--wrap=x1_sefHitEffect)
+    add_test(NAME test_x1_battle_effects COMMAND test_x1_battle_effects)
+    set_tests_properties(test_x1_battle_effects PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+    # The settlement screen after the tutorial battle won, stepped with the pad to its end.
+    add_executable(test_x1_battle_result test_x1_battle_result.c)
+    target_link_libraries(test_x1_battle_result PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_battle_result PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_result PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_endPrintExtFunc)
+    add_test(NAME test_x1_battle_result COMMAND test_x1_battle_result)
+    set_tests_properties(test_x1_battle_result PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
     # The transition from the field to a battle.
     add_executable(test_x1_battle_transition test_x1_battle_transition.c)
     target_link_libraries(test_x1_battle_transition PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
