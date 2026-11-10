@@ -1,4 +1,57 @@
-# Game modules. Each game has a converter part (used by zconv) and, later, its engine and game code.
+# Game modules. Each game has a converter part (used by zconv) and its game code.
 add_library(zohar_x1_convert STATIC x1/convert/x1_archive.cpp)
 target_include_directories(zohar_x1_convert PUBLIC x1/convert)
 target_link_libraries(zohar_x1_convert PUBLIC zohar_base PRIVATE zohar_warnings zohar_xxhash)
+
+# ---- Episode I game code -------------------------------------------------
+# The copied tree is ported file by file. A file joins the build when it is
+# listed in x1/PORT_STATUS.txt. Game code is compiled with Clang only.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    # The compiler policy for game code: no strict aliasing assumptions, wrapping signed
+    # arithmetic, signed char, zero-initialised automatic variables, and pointer-size
+    # mistakes as errors.
+    add_library(zohar_x1_flags INTERFACE)
+    target_compile_options(zohar_x1_flags INTERFACE
+        -std=gnu17 -fno-strict-aliasing -fwrapv -fsigned-char -ftrivial-auto-var-init=zero
+        -Wno-everything
+        -Werror=int-to-pointer-cast -Werror=pointer-to-int-cast -Werror=void-pointer-to-int-cast
+        -Werror=int-conversion -Werror=incompatible-pointer-types
+        -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type)
+    target_include_directories(zohar_x1_flags INTERFACE x1/include)
+    target_link_libraries(zohar_x1_flags INTERFACE zohar_base)
+
+    file(STRINGS x1/PORT_STATUS.txt _x1_ported REGEX "^src/.*\\.c$")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS x1/PORT_STATUS.txt)
+
+    # One static library per unit of the original: the main program, the five overlays
+    # and the sound driver.
+    function(zohar_x1_unit unit folder overlay)
+        set(_sources)
+        foreach(_file IN LISTS _x1_ported)
+            if(_file MATCHES "^src/${folder}/")
+                list(APPEND _sources "x1/${_file}")
+            endif()
+        endforeach()
+        if(NOT _sources)
+            return()
+        endif()
+        add_library(zohar_x1_${unit} STATIC ${_sources})
+        target_link_libraries(zohar_x1_${unit} PRIVATE zohar_x1_flags)
+        target_include_directories(zohar_x1_${unit} PRIVATE x1/src/${folder})
+        if(overlay)
+            # An overlay's writable data lives in its own sections so that a load can reset it.
+            target_compile_definitions(zohar_x1_${unit} PRIVATE X1_OVERLAY=${overlay})
+            target_compile_options(zohar_x1_${unit} PRIVATE
+                -include "${CMAKE_CURRENT_SOURCE_DIR}/x1/include/x1_overlay_sections.h")
+        endif()
+        set_property(GLOBAL APPEND PROPERTY ZOHAR_X1_UNITS zohar_x1_${unit})
+    endfunction()
+
+    zohar_x1_unit(main main 0)
+    zohar_x1_unit(ov01 ov01 1)
+    zohar_x1_unit(ov02 ov02 2)
+    zohar_x1_unit(ov10 ov10 10)
+    zohar_x1_unit(ov11 ov11 11)
+    zohar_x1_unit(ov12 ov12 12)
+    zohar_x1_unit(ssd audio/ssd 0)
+endif()
