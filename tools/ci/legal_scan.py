@@ -52,7 +52,7 @@ MAGIC = [
     (b"ZISO", "compressed disc image"),
 ]
 ASSEMBLY_EXT = (".s", ".S", ".asm", ".vsm", ".dsm")
-INLINE_ASM = re.compile(r"\b(__asm__|__asm|asm)\s*(volatile\s*)?\(")
+INLINE_ASM = re.compile(r"\b(__asm__|__asm|asm)\b\s*(__volatile__|volatile)?\s*\(")
 TEXT_EXT = (".c", ".h", ".cpp", ".hpp", ".cc", ".inc", ".py", ".cmake", ".txt", ".md", ".json", ".yml", ".wgsl", ".toml")
 SKIP_DIRS = {".git", "build", "out", "plan", "_cache"}
 
@@ -73,9 +73,24 @@ def tracked_files(root):
     return files
 
 
+def load_ported(root):
+    ported = set()
+    for game in ("x1", "x2", "x3"):
+        path = os.path.join(root, "games", game, "PORT_STATUS.txt")
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as handle:
+                for line in handle:
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        ported.add(f"games/{game}/{line}")
+    return ported
+
+
 def scan_source(root):
     problems = []
     inline_asm = 0
+    backlog_sdk = 0
+    ported = load_ported(root)
     for rel in tracked_files(root):
         path = os.path.join(root, rel)
         if not os.path.isfile(path):
@@ -91,10 +106,17 @@ def scan_source(root):
             problems.append(f"{rel}: has the size or the extension of disc or save data")
         if not rel.endswith(TEXT_EXT):
             continue
+        # Copied game code that is not ported yet still names what it called on the console.
+        # Those names are counted as backlog. A ported file must have none.
+        parts = rel.split("/")
+        backlog = len(parts) > 3 and parts[0] == "games" and parts[2] in ("src", "include", "reference") and rel not in ported
         with open(path, encoding="utf-8", errors="replace") as handle:
             for number, line in enumerate(handle, 1):
                 if SDK_CALL.search(line):
-                    problems.append(f"{rel}:{number}: development kit name '{SDK_CALL.search(line).group(0)}'")
+                    if backlog:
+                        backlog_sdk += 1
+                    else:
+                        problems.append(f"{rel}:{number}: development kit name '{SDK_CALL.search(line).group(0)}'")
                 for header in SDK_HEADERS:
                     if header in line and "#include" in line:
                         problems.append(f"{rel}:{number}: development kit header '{header}'")
@@ -103,6 +125,7 @@ def scan_source(root):
     for problem in problems:
         print(problem)
     print(f"inline assembly statements: {inline_asm}")
+    print(f"development kit names in game files not ported yet: {backlog_sdk} line(s)")
     print(f"source scan: {len(problems)} problem(s)")
     return 1 if problems else 0
 

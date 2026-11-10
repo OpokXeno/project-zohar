@@ -1,0 +1,144 @@
+#include "common.h"
+#include "main/xgl_sound.h"
+
+/* streamPlay converts the script's sample rate into the driver's 4.12 pitch (1.0 at 48 kHz). */
+#define SOUND_STREAM_SAMPLE_RATE 48000
+
+/*
+ * The script VM's per-thread context (JThread, declared in src/main/chr.h).
+ * These natives never read the context.
+ */
+typedef struct JThread JThread;
+
+/* The call block of Sound.sequencePlay(int, int): the channel to play the
+   sequence on and its playback volume. */
+typedef struct SoundChannelVolumeCall {
+    int channel;
+    int volume;
+} SoundChannelVolumeCall;
+
+/* The call block of Sound.sequenceStop(int, int): the channel to fade out
+   and the fade-out time. */
+typedef struct SoundChannelTimeCall {
+    int channel;
+    int time;
+} SoundChannelTimeCall;
+
+/* The call block of Sound.effectPlay(int, int, int): the effect sound ID,
+   its volume and its pan; the engine call's trailing flags argument is
+   fixed to 0 by this native. */
+typedef struct SoundEffectPlayCall {
+    int sound_id;
+    int volume;
+    int pan;
+} SoundEffectPlayCall;
+
+/* The call block for Sound.streamPlay(int, int, int, int). */
+typedef struct SoundStreamPlayCall {
+    int source_id;
+    int pitch;
+    int volume;
+    int pan;
+} SoundStreamPlayCall;
+
+/* xglSoundSequenceFadeOut is defined in src/main/xgl_sound.c. */
+extern void xglSoundSequenceFadeOut(int time);
+
+/* Declared with the (sound_id, volume, pan, flags) shape used by src/ov12/xrg_sound.h. */
+extern void xglSoundEffectParamID(int sound_id, int volume, int pan, int flags);
+
+void Java_xeno_Sound_sequencePlay__I(JThread *thread, int *arguments,
+                                     unsigned int *result)
+{
+    xglSoundSequenceNormal(*arguments);
+}
+
+void Java_xeno_Sound_sequencePlay__II(JThread *thread,
+                                      SoundChannelVolumeCall *arguments,
+                                      unsigned int *result)
+{
+    xglSoundSequenceNormal2(arguments->channel, arguments->volume);
+}
+
+void Java_xeno_Sound_sequenceStop__I(JThread *thread, int *arguments,
+                                     unsigned int *result)
+{
+    xglSoundSequenceFadeOut(*arguments);
+}
+
+void Java_xeno_Sound_sequenceStop__II(JThread *thread,
+                                      SoundChannelTimeCall *arguments,
+                                      unsigned int *result)
+{
+    xglSoundSequenceFadeOut2(arguments->channel, arguments->time);
+}
+
+void Java_xeno_Sound_effectPlay__III(JThread *thread,
+                                     SoundEffectPlayCall *arguments,
+                                     unsigned int *result)
+{
+    xglSoundEffectParamID(arguments->sound_id, arguments->volume,
+                          arguments->pan, 0);
+}
+
+void Java_xeno_Sound_effectStop__I(JThread *thread, int *arguments,
+                                   unsigned int *result)
+{
+    xglSoundEffectStopID(*arguments, 0);
+}
+
+/*
+ * Opens the VAG stream for Sound.streamPlay. The source id is written as six decimal digits into
+ * data\sound\vda\s<id>.vdm for ids below 1000000 (mono) or .vds above that (stereo). The pitch is
+ * scaled from 48 kHz into the driver's 4.12 format.
+ */
+void Java_xeno_Sound_streamPlay__IIII(JThread *thread,
+                                      SoundStreamPlayCall *arguments,
+                                      unsigned int *result)
+{
+    static char base[17] = "data\\sound\\vda\\s";
+    char path[256];
+    const char *prefix;
+    char *path_end;
+    int quotient;
+    int digit_index;
+
+    prefix = base;
+    quotient = arguments->source_id;
+    path_end = path;
+    if ((*path_end = *prefix) != '\0') {
+        do {
+            prefix++;
+            path_end++;
+            *path_end = *prefix;
+        } while (*prefix != '\0');
+    }
+
+    for (digit_index = 5; digit_index >= 0; digit_index--) {
+        path_end[digit_index] = '0' + quotient % 10;
+        quotient /= 10;
+    }
+
+    path_end[6] = '.';
+    path_end[7] = 'v';
+    path_end[8] = 'd';
+
+    if (quotient == 0) {
+        path_end[9] = 'm';
+        path_end[10] = '\0';
+        xglSoundStreamStop(0);
+        xglSoundStreamOpenVagMultiParam(
+            0, path,
+            (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE,
+            arguments->volume, arguments->pan);
+        return;
+    }
+
+    path_end[9] = 's';
+    path_end[10] = '\0';
+    xglSoundStreamStop(0);
+    xglSoundStreamOpenVagStereoParam(
+        0, path,
+        (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE,
+        arguments->volume);
+}

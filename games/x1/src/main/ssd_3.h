@@ -1,0 +1,30 @@
+/*
+ * TU-local declarations of main/tu114 (src/main/ssd_3.c).
+ */
+
+#ifndef SRC_MAIN_SSD_3_H
+#define SRC_MAIN_SSD_3_H
+
+#include "main/ssd_init.h"
+#include "main/nml_packet_add.h"
+
+/* RssdWork and its complete owner type are declared by main/ssd_init.h. */
+/*
+ * RssdStrWork is the RSSD background-stream cache, main:0x004aa280, ELF
+ * symbol size 0x20 bytes. SsdInitPcmStream stores its `channel` argument at
+ * +0x04 right after opening the stream (main:0x00241a08); SsdInitVagStreamStereo
+ * and SsdInitVagStreamMono do the same at +0x14 (main:0x00241c10,
+ * main:0x00241c74). No recovered function reads either field back, so bytes
+ * no recovered function accesses stay explicit unmodeled spans.
+ */
+typedef struct RssdStreamWork {
+    unsigned char _unmodeled_00[4];    /* +0x00..0x03 */
+    int pcm_channel;                   /* +0x04: SsdInitPcmStream's channel */
+    unsigned char _unmodeled_08[0x0c]; /* +0x08..0x13 */
+    int vag_channel;                   /* +0x14: SsdInitVagStreamStereo/Mono's channel */
+    unsigned char _unmodeled_18[8];    /* +0x18..0x1f */
+} RssdStreamWork;
+
+extern RssdStreamWork RssdStrWork;
+
+#endif /* SRC_MAIN_SSD_3_H */
