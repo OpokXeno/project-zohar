@@ -3,6 +3,7 @@
 #include "x1_convert.h"
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
+#include "x1_model_twin.h"
 #include "x1_texture_twin.h"
 #include "x1_xtx.h"
 #include "zohar/zd.h"
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -166,9 +168,11 @@ static int cmd_identify(const char *path) {
 }
 
 /* Builds the render pack from a main pack and verifies it. */
-static int cmd_twins(const char *main_pack_path, const char *output) {
+static int cmd_twins(const char *main_pack_path, const char *output, bool verbose, unsigned threads = 0) {
     x1::ConvertOptions options;
     options.output_dir = output;
+    options.threads = threads;
+    options.progress = print_progress;
     x1::RenderPackReport report;
     int result = x1::build_render_pack(main_pack_path, options, report);
     for (const std::string &note : report.notes)
@@ -181,6 +185,27 @@ static int cmd_twins(const char *main_pack_path, const char *output) {
                 static_cast<unsigned long long>(report.twins_written),
                 static_cast<unsigned long long>(report.paths_written),
                 static_cast<unsigned long long>(report.sources_missing + report.texture_sets_missing));
+    auto n = [](uint64_t v) { return static_cast<unsigned long long>(v); };
+    std::printf("texture sets: %llu, %llu twins with %llu images (%llu from models, %llu from the table, %llu by "
+                "default windows), %.1f MiB\n",
+                n(report.texture_sets), n(report.texture_set_twins), n(report.texture_images),
+                n(report.texture_sets_from_models), n(report.texture_sets_from_table), n(report.texture_sets_default),
+                static_cast<double>(report.texture_bytes) / (1024.0 * 1024.0));
+    std::printf("models: %llu, %llu twins, %.1f MiB. Paired by name %llu, body %llu, embedded %llu, prefix %llu, "
+                "without a set %llu (%llu of them untextured)\n",
+                n(report.models), n(report.model_twins), static_cast<double>(report.model_bytes) / (1024.0 * 1024.0),
+                n(report.models_by_pairing[1]), n(report.models_by_pairing[2]), n(report.models_by_pairing[3]),
+                n(report.models_by_pairing[4]), n(report.models_by_pairing[0]), n(report.models_untextured));
+    std::printf("materials: %llu with %llu texture windows: %llu resolved, %llu not covered by the paired set, %llu "
+                "of models without a set\n",
+                n(report.materials), n(report.windows), n(report.windows_resolved),
+                n(report.windows - report.windows_resolved - report.windows_unbound), n(report.windows_unbound));
+    for (const x1::UncoveredWindow &w : report.uncovered)
+        std::printf("  not covered: %s material %u%s (block %s): %s is not in %s\n", w.model_path.c_str(), w.material,
+                    w.reflection ? " reflection" : "", w.block.c_str(), w.window.c_str(), w.set_path.c_str());
+    if (verbose)
+        for (const std::string &path : report.unpaired)
+            std::printf("  no set: %s\n", path.c_str());
     std::string error;
     result = x1::verify_pack(report.pack_path, options, error);
     if (result != Z_OK) {
@@ -217,7 +242,7 @@ static int cmd_convert(const char *path, const char *output, bool allow_unknown)
         return 1;
     }
     std::printf("verified: %s\n", report.pack_path.c_str());
-    return cmd_twins(report.pack_path.c_str(), output);
+    return cmd_twins(report.pack_path.c_str(), output, false);
 }
 
 static int cmd_verify(const char *pack_path) {
@@ -479,26 +504,160 @@ static int cmd_texture(int argc, char **argv) {
     return 0;
 }
 
-/* Builds the texture set twin of a file that has one. */
-static bool make_texture_twin(const char *pack_path, const char *key, std::vector<uint8_t> &twin) {
-    const x1::TextureSetSpec *spec = x1::find_texture_set_spec(key);
-    if (!spec) {
-        std::fprintf(stderr, "zconv: '%s' is not a texture set with a twin. The sets with one:\n", key);
-        size_t count = 0;
-        const x1::TextureSetSpec *specs = x1::texture_set_specs(count);
-        for (size_t i = 0; i < count; i++)
-            std::fprintf(stderr, "  %s\n", specs[i].path);
+/* Opens the render pack that goes with a pack path: the pack itself when it is a render pack,
+ * else the render.zpk in the same folder. Null when there is none. */
+static ZpkPack *open_render_pack(const char *pack_path) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(pack_path, &error);
+    if (pack && zpk_kind(pack) == ZPK_KIND_RENDER)
+        return pack;
+    if (pack)
+        zpk_close(pack);
+    std::filesystem::path beside = std::filesystem::path(pack_path).parent_path() / "render.zpk";
+    pack = zpk_open(beside.string().c_str(), &error);
+    if (pack && zpk_kind(pack) != ZPK_KIND_RENDER) {
+        zpk_close(pack);
+        pack = nullptr;
+    }
+    return pack;
+}
+
+static bool read_pack_entry(const ZpkPack *pack, const std::string &name, std::vector<uint8_t> &data) {
+    int64_t index = zpk_find(pack, name.c_str(), 0);
+    ZpkEntryInfo info;
+    if (index < 0 || zpk_entry_info(pack, static_cast<uint64_t>(index), &info) != Z_OK)
         return false;
+    data.resize(static_cast<size_t>(info.size));
+    return zpk_read(pack, static_cast<uint64_t>(index), 0, data.data(), data.size()) == Z_OK;
+}
+
+/* Reads the twin of a game path, or of a content key given as 32 hexadecimal digits, from a
+ * render pack. */
+static bool read_twin(const ZpkPack *render, const std::string &key, std::vector<uint8_t> &twin) {
+    std::vector<uint8_t> content_key;
+    if (read_pack_entry(render, x1::kTwinPathPrefix + key, content_key) && content_key.size() == 16)
+        return read_pack_entry(render, x1::twin_entry_name(content_key.data()), twin);
+    return key.size() == 32 && read_pack_entry(render, key, twin);
+}
+
+/* Gets the texture set twin of a set: from the render pack when there is one with the set,
+ * else built from the main pack with the windows of the table, or with the default windows
+ * for a set that the table does not have. The key is a game path, a model path followed by
+ * "#set" for an embedded set, or a content key. */
+static bool make_texture_twin(const char *pack_path, const char *key, std::vector<uint8_t> &twin) {
+    if (ZpkPack *render = open_render_pack(pack_path)) {
+        bool found = read_twin(render, key, twin);
+        zpk_close(render);
+        if (found)
+            return true;
     }
     std::vector<uint8_t> file;
     if (!load_entry(pack_path, key, file))
         return false;
     std::string error;
-    if (!x1::build_texture_twin(file.data(), file.size(), spec->windows, spec->window_count, twin, error)) {
+    x1::TextureSetSource source;
+    if (!source.load_xtx(file.data(), file.size(), error)) {
+        std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
+        return false;
+    }
+    std::vector<x1::TextureWindow> windows;
+    std::vector<uint32_t> flags;
+    if (const x1::TextureSetSpec *spec = x1::find_texture_set_spec(key)) {
+        windows.assign(spec->windows, spec->windows + spec->window_count);
+        flags.assign(windows.size(), x1::kTextureImageFromTable);
+    } else {
+        std::fprintf(stderr,
+                     "zconv: no render pack has '%s': built with the default windows, without those of "
+                     "the models that use the set\n",
+                     key);
+        source.default_windows(windows, flags);
+    }
+    if (!x1::build_texture_twin(source, windows.data(), flags.data(), windows.size(), twin, error)) {
         std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
         return false;
     }
     return true;
+}
+
+static bool write_png(const std::string &path, const uint8_t *pixels, uint32_t width, uint32_t height, bool opaque) {
+    size_t count = static_cast<size_t>(width) * height;
+    std::vector<uint8_t> rgba(pixels, pixels + count * 4);
+    x1::alpha_to_full_scale(rgba.data(), count);
+    if (opaque)
+        for (size_t i = 0; i < count; i++)
+            rgba[i * 4 + 3] = 255;
+    if (!stbi_write_png(path.c_str(), static_cast<int>(width), static_cast<int>(height), 4, rgba.data(),
+                        static_cast<int>(width) * 4)) {
+        std::fprintf(stderr, "zconv: cannot write '%s'\n", path.c_str());
+        return false;
+    }
+    return true;
+}
+
+/* Writes the image of every material of a model, as its twin in the render pack resolves it
+ * against the twin of the texture set the model was paired with. */
+static int cmd_modeltex(int argc, char **argv) {
+    const char *pack_path = argv[2], *key = argv[3];
+    const std::filesystem::path out = argv[4];
+    bool opaque = argc >= 6 && !std::strcmp(argv[5], "--opaque");
+    ZpkPack *render = open_render_pack(pack_path);
+    if (!render) {
+        std::fprintf(stderr, "zconv: there is no render pack at or beside '%s': run 'zconv twins' first\n", pack_path);
+        return 1;
+    }
+    std::vector<uint8_t> model_bytes, set_bytes;
+    x1::ModelTwin model;
+    x1::TextureTwinView set;
+    std::string error;
+    int result = 1;
+    if (!read_twin(render, key, model_bytes)) {
+        std::fprintf(stderr, "zconv: the render pack has no model twin of '%s'\n", key);
+    } else if (!x1::parse_model_twin(model_bytes.data(), model_bytes.size(), model, error)) {
+        std::fprintf(stderr, "zconv: '%s': %s\n", key, error.c_str());
+    } else if (model.bindings.empty()) {
+        std::fprintf(stderr, "zconv: '%s' was not paired with a texture set\n", key);
+    } else if (!read_pack_entry(render, x1::twin_entry_name(model.bindings[0].set_key), set_bytes) ||
+               !x1::parse_texture_twin(set_bytes.data(), set_bytes.size(), set, error)) {
+        std::fprintf(stderr, "zconv: the texture set twin %s of '%s' cannot be read\n",
+                     x1::hash_text(model.bindings[0].set_key).c_str(), key);
+    } else {
+        static const char *const kRules[] = {"none", "same name", "body", "embedded", "prefix"};
+        std::error_code ignored;
+        std::filesystem::create_directories(out, ignored);
+        std::printf("%s: %zu materials, %zu bindings. Texture set %s (%s), %zu images\n", key, model.materials.size(),
+                    model.bindings.size(), x1::hash_text(model.bindings[0].set_key).c_str(),
+                    model.bindings[0].pairing < 5 ? kRules[model.bindings[0].pairing] : "?", set.images.size());
+        result = 0;
+        for (size_t mi = 0; mi < model.materials.size(); mi++) {
+            const x1::ModelTwinTexture *textures[2] = {&model.materials[mi].texture, &model.materials[mi].reflection};
+            std::string block;
+            for (const x1::ModelTwinBlock &b : model.blocks) {
+                for (uint32_t r = 0; r < b.run_count && block.empty(); r++)
+                    if (model.runs[b.first_run + r].material == mi)
+                        block.assign(b.name, strnlen(b.name, 32));
+            }
+            for (int k = 0; k < 2; k++) {
+                const x1::ModelTwinTexture &t = *textures[k];
+                if (t.mode != 1)
+                    continue;
+                char name[64];
+                std::snprintf(name, sizeof(name), "material_%03zu%s.png", mi, k ? "_reflection" : "");
+                std::printf("  material %3zu%s (%s): format 0x%02x, base block %u, %u x %u at (%u, %u), palette %d: ",
+                            mi, k ? " reflection" : "", block.c_str(), t.pixel_format, t.base_block, t.width, t.height,
+                            t.x, t.y, static_cast<int>(t.palette_block));
+                if (t.status != x1::kModelTextureResolved || t.image >= set.images.size()) {
+                    std::printf("not in the set\n");
+                    continue;
+                }
+                const x1::TextureTwinImage &image = set.images[t.image];
+                std::printf("image %u\n", t.image);
+                if (!write_png((out / name).string(), image.rgba, image.width, image.height, opaque))
+                    result = 1;
+            }
+        }
+    }
+    zpk_close(render);
+    return result;
 }
 
 static int cmd_texturetwin(const char *pack_path, const char *key, const char *out_path) {
@@ -520,9 +679,11 @@ static int cmd_texturetwin(const char *pack_path, const char *key, const char *o
                 twin.size(), view.images.size());
     for (size_t i = 0; i < view.images.size(); i++) {
         const x1::TextureTwinImage &image = view.images[i];
-        std::printf("  image %zu: %u x %u, window base block %u, buffer width %u, format 0x%02x, at (%u, %u)\n", i,
-                    image.width, image.height, image.window.base_block, image.window.buffer_width,
-                    image.window.pixel_format, image.window.x, image.window.y);
+        std::printf("  image %zu: %u x %u, window base block %u, buffer width %u, format 0x%02x, at (%u, %u), "
+                    "palette block %d, flags %u\n",
+                    i, image.width, image.height, image.window.base_block, image.window.buffer_width,
+                    image.window.pixel_format, image.window.x, image.window.y,
+                    static_cast<int>(image.window.palette_block), image.flags);
     }
     return 0;
 }
@@ -557,18 +718,7 @@ static int cmd_texturepng(int argc, char **argv) {
         return 2;
     }
     const x1::TextureTwinImage &image = view.images[static_cast<size_t>(image_index)];
-    size_t count = static_cast<size_t>(image.width) * image.height;
-    std::vector<uint8_t> rgba(image.rgba, image.rgba + count * 4);
-    x1::alpha_to_full_scale(rgba.data(), count);
-    if (opaque)
-        for (size_t i = 0; i < count; i++)
-            rgba[i * 4 + 3] = 255;
-    if (!stbi_write_png(out_path, static_cast<int>(image.width), static_cast<int>(image.height), 4, rgba.data(),
-                        static_cast<int>(image.width) * 4)) {
-        std::fprintf(stderr, "zconv: cannot write '%s'\n", out_path);
-        return 1;
-    }
-    return 0;
+    return write_png(out_path, image.rgba, image.width, image.height, opaque) ? 0 : 1;
 }
 
 static int usage() {
@@ -588,10 +738,15 @@ static int usage() {
                  "  zconv fonttwin <pack> <key> <out-file>  build the twin of a font file\n"
                  "  zconv fontpng <pack> <key> <out.png> [--sheet <n>] [--cell <first> --count <n> --zoom <n>]\n"
                  "                               write the decoded glyph sheets of a font as a picture\n"
-                 "  zconv texturetwin <main.zpk> <key> <out-file>  build the twin of a texture set\n"
-                 "  zconv texturepng <main.zpk> <key> <out.png> [--image <n>] [--opaque]\n"
+                 "  zconv texturetwin <pack> <key> <out-file>  write the twin of a texture set and list its images\n"
+                 "  zconv texturepng <pack> <key> <out.png> [--image <n>] [--opaque]\n"
                  "                               write one image of a texture set twin as a picture\n"
-                 "  zconv twins <main.zpk> <folder>  rebuild the render pack from a main pack\n");
+                 "        <pack> is a render pack, or a main pack with its render.zpk beside it. <key> is\n"
+                 "        the game path of a set, a model path with #set for an embedded set, or 32 digits\n"
+                 "  zconv modeltex <pack> <model key> <out-folder> [--opaque]\n"
+                 "                               write the image of every material of a model as a picture\n"
+                 "  zconv twins <main.zpk> <folder> [--verbose] [--threads <n>]\n"
+                 "                               rebuild the render pack from a main pack\n");
     return 2;
 }
 
@@ -623,7 +778,20 @@ int main(int argc, char **argv) {
         return cmd_texturetwin(argv[2], argv[3], argv[4]);
     if (argc >= 5 && !std::strcmp(argv[1], "texturepng"))
         return cmd_texturepng(argc, argv);
-    if (argc >= 4 && !std::strcmp(argv[1], "twins"))
-        return cmd_twins(argv[2], argv[3]);
+    if (argc >= 5 && !std::strcmp(argv[1], "modeltex"))
+        return cmd_modeltex(argc, argv);
+    if (argc >= 4 && !std::strcmp(argv[1], "twins")) {
+        bool verbose = false;
+        unsigned threads = 0;
+        for (int i = 4; i < argc; i++) {
+            if (!std::strcmp(argv[i], "--verbose"))
+                verbose = true;
+            else if (!std::strcmp(argv[i], "--threads") && i + 1 < argc)
+                threads = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+            else
+                return usage();
+        }
+        return cmd_twins(argv[2], argv[3], verbose, threads);
+    }
     return usage();
 }

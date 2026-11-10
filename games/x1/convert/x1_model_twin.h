@@ -15,9 +15,30 @@
  * A material does not name pixels. It names a window of the texture set that is bound when
  * the model is drawn: base, buffer width, pixel format, palette base, size and the clamp
  * window, all as the original states them, with the bases counted in blocks of 64 words
- * from the start of the texture area. A later conversion step resolves the window against
- * the twin of that texture set and fills in the image index, which this version leaves at
- * kModelTwinImageUnresolved.
+ * from the start of the texture area. build_model_twin leaves the image index of a window at
+ * kModelTwinImageUnresolved. model_twin_bind then resolves the windows against the image
+ * list of a texture set twin (x1_texture_twin.h): the image index of a window is the place
+ * of the image with the same base, buffer width, pixel format, palette base and rectangle.
+ *
+ * Texture set bindings. The game draws a model with the texture set that was loaded with
+ * it, and the same model bytes can be stored under several paths with different sets. The
+ * twin therefore lists every set the converter resolved it against, each with its content
+ * key, the pairing rule that found it and one pair of image indices (main window, reflection
+ * window) per material. The image fields inside the materials repeat the indices of
+ * binding 0. At run time the content key of the bound set selects the binding. A set that
+ * is in no binding was not foreseen by the converter: the images must then be found by
+ * window values in that set's twin.
+ *
+ * A window that the uploads of the paired set do not cover has no image. It keeps
+ * kModelTwinImageUnresolved, its status says kModelTextureNotInSet, and the material is
+ * drawn untextured. The retail data has three: the 4-bit block of carddata\name, whose
+ * texels and palette are not in name.xtx, the block gun01_r of enemy\utma\utma_001, a
+ * 32-bit window outside the set's uploads, and the block soko03 of map\MC_UMN02, whose clamp
+ * region has its lower bound above its upper bound and so holds no texel.
+ *
+ * A block that has the textured flag and all its texture registers at zero states a 32-bit
+ * texture of 1 x 1 at the base of the set with a buffer width of zero. It resolves to an
+ * image of that one texel like any other window.
  *
  * Content key. XXH3-128 (canonical form) over these bytes of the original file, in order:
  *   the header from +0x40 to the end of the block offset table (+0xB0 + 4 * block count),
@@ -30,10 +51,11 @@
  *     the vertex stream (data size bytes at the data offset)
  * These are the parts that the game never changes in place.
  *
- * Twin layout, version 1. All values little-endian, every section starts on a multiple of 4
+ * Twin layout, version 2. Version 1 had 14 sections, a header of 0xF8 bytes and no status
+ * in the texture windows. All values little-endian, every section starts on a multiple of 4
  * bytes, offsets count from the start of the twin.
  *
- *   header, 0xF8 bytes
+ *   header, 0x108 bytes
  *     +0x00 u32     magic "ZMD1"
  *     +0x04 u32     version
  *     +0x08 u8[16]  content key
@@ -48,7 +70,7 @@
  *                   set its materials refer to
  *     +0x38 f32[4]  bounding box maximum, +0x48 f32[4] minimum, +0x58 f32[4] sphere
  *     +0x68 char[32] model name with its leading separator
- *     +0x88 14 sections, each u32 offset and u32 element count, in the order below
+ *     +0x88 16 sections, each u32 offset and u32 element count, in the order below
  *
  *   sections
  *     0  blocks          0x148 bytes each, see ModelTwinBlock for the fields in order
@@ -71,6 +93,12 @@
  *     12 joint weights   f32[4] per vertex
  *     13 morph targets   f32[4] each: per run, vertex count * morph quadwords, in the
  *                        original's order
+ *     14 bindings        24 bytes each: u8[16] content key of a texture set, u32 pairing
+ *                        rule (ModelTwinPairing), u32 first element of the binding in
+ *                        section 15
+ *     15 binding images  u32[2] each: per binding one element per material, the image index
+ *                        of the main window and of the reflection window, or
+ *                        kModelTwinImageUnresolved
  *
  * Sections 4 and 5 hold every vertex of the model, run after run. Each of the sections 6 to
  * 13 holds only the vertices of the blocks that have that array. A block states where its
@@ -86,6 +114,7 @@
 #define ZOHAR_X1_MODEL_TWIN_H
 
 #include "x1_lex.h"
+#include "x1_texture_twin.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -95,12 +124,13 @@
 namespace x1 {
 
 const uint32_t kModelTwinMagic = 0x31444D5Au; /* "ZMD1" */
-const uint32_t kModelTwinVersion = 1;
-const size_t kModelTwinHeaderSize = 0xF8;
+const uint32_t kModelTwinVersion = 2;
+const size_t kModelTwinHeaderSize = 0x108;
 const size_t kModelTwinBlockSize = 0x148;
 const size_t kModelTwinRunSize = 12;
 const size_t kModelTwinMaterialSize = 0x100;
-const uint32_t kModelTwinSections = 14;
+const uint32_t kModelTwinSections = 16;
+const size_t kModelTwinBindingSize = 24;
 const uint32_t kModelTwinNone = 0xFFFFFFFFu;
 const uint32_t kModelTwinImageUnresolved = 0xFFFFFFFFu;
 const uint32_t kModelTwinFlagEmbeddedTextures = 1;
@@ -129,6 +159,21 @@ enum ModelTwinVariant : uint32_t {
 /* Which sides of a block are drawn, from the block flags. */
 enum ModelTwinSides : uint32_t { kSidesDefault = 0, kSidesFront = 1, kSidesBack = 2, kSidesBackThenFront = 3 };
 
+/* How a model was paired with a texture set. */
+enum ModelTwinPairing : uint32_t {
+    kPairingNone = 0,
+    kPairingSameName = 1, /* the set file with the model's name */
+    kPairingBody = 2,     /* a face model: the set of its body */
+    kPairingEmbedded = 3, /* the set inside the model file */
+    kPairingPrefix = 4,   /* the set whose name is the longest prefix of the model's name */
+};
+/* What became of a texture window when the twin was bound to its texture set. */
+enum ModelTextureStatus : uint32_t {
+    kModelTextureUnbound = 0,  /* no set was known for the model: find the image by its window */
+    kModelTextureResolved = 1, /* image is an index into the images of binding 0 */
+    kModelTextureNotInSet = 2, /* the paired set does not cover the window: draw untextured */
+};
+
 /* A texture window as the original states it. 26 values of 4 bytes. */
 struct ModelTwinTexture {
     uint32_t mode = 0; /* 0 none, 1 image N of the bound set, 2 explicit image */
@@ -145,7 +190,7 @@ struct ModelTwinTexture {
     uint32_t filter = 0;                                                                    /* the TEX1 value */
     uint32_t alpha_from_texture = 0, function = 0;                                          /* TCC and TFX */
     uint32_t palette_format = 0, palette_storage = 0, palette_offset = 0, palette_load = 0; /* CPSM CSM CSA CLD */
-    uint32_t reserved = 0;
+    uint32_t status = kModelTextureUnbound;                                                 /* ModelTextureStatus */
 };
 
 /* 0x100 bytes: the fields in this order. */
@@ -198,6 +243,13 @@ struct ModelTwinBlock {
     uint8_t shape_bytes[4] = {};                            /* +0x144 */
 };
 
+/* One texture set the twin was resolved against. */
+struct ModelTwinBinding {
+    uint8_t set_key[16] = {};
+    uint32_t pairing = kPairingNone;
+    std::vector<uint32_t> images; /* 2 per material: main and reflection window */
+};
+
 struct ModelTwin {
     uint32_t version = kModelTwinVersion;
     uint8_t content_key[16] = {};
@@ -218,6 +270,7 @@ struct ModelTwin {
     std::vector<uint8_t> joint_indices; /* 4 per vertex */
     std::vector<float> joint_weights;   /* 4 per vertex */
     std::vector<float> morph;           /* 4 per quadword */
+    std::vector<ModelTwinBinding> bindings;
     uint32_t vertex_count() const { return static_cast<uint32_t>(tex_t.size()); }
 };
 
@@ -230,6 +283,20 @@ void model_twin_selectors(uint32_t flags, uint32_t material_flags, ModelTwinBloc
 /* Builds the twin of a parsed model file. Fails when a block mixes strips with and without an
  * array, or states a texture base below the texture area. */
 bool build_model_twin(const LexFile &file, const uint8_t *data, ModelTwin &twin, std::string &error);
+
+/* The window of a material's texture as a texture set twin identifies it. False when the
+ * material has no texture there. */
+bool model_texture_window(const ModelTwinTexture &texture, TextureWindow &window);
+/* Appends the windows of all materials, main and reflection. */
+void model_twin_windows(const ModelTwin &twin, std::vector<TextureWindow> &windows);
+
+/* Resolves the windows of all materials against the images of a texture set twin, given as
+ * the list of their windows in image order, and adds the result as a binding. The first
+ * binding also writes the image indices and the status into the materials. Returns the
+ * number of windows without an image. When missing is given, the indices of the materials
+ * that have one are appended to it. */
+uint32_t model_twin_bind(ModelTwin &twin, const uint8_t set_key[16], uint32_t pairing, const TextureWindow *images,
+                         size_t image_count, std::vector<uint32_t> *missing = nullptr);
 
 /* Writes a twin. Fails when the twin is not consistent (see parse_model_twin). */
 bool write_model_twin(const ModelTwin &twin, std::vector<uint8_t> &bytes, std::string &error);

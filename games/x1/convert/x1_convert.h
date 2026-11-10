@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,7 @@ struct ConvertOptions {
     const std::atomic<bool> *cancel = nullptr;             /* checked between files */
     uint64_t stop_after_files = 0;                         /* for tests: stop as if interrupted */
     bool allow_unknown_disc = false;
+    unsigned threads = 0; /* decoding threads of the render pack builder, 0 for one per processor */
 };
 
 struct ConvertReport {
@@ -64,24 +66,82 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  * or geometry are arranged for the console's hardware. It is built from the main pack alone,
  * so a change of a twin format rebuilds it without reading the disc again. Its entries:
  *
- *   <32 hexadecimal digits>   a twin, named by its content key in lowercase: XXH3-128 of the
- *                             original file's bytes as the main pack stores them (expanded).
- *                             Font files get a font twin (x1_font_twin.h), the standalone
- *                             texture sets listed in x1_texture_twin.cpp a texture set twin
+ *   <32 hexadecimal digits>   a twin, named by its content key in lowercase. Font files get
+ *                             a font twin (x1_font_twin.h), every texture set a texture set
+ *                             twin (x1_texture_twin.h), every model file a model twin
+ *                             (x1_model_twin.h). The key of a font or a texture set file is
+ *                             XXH3-128 of the file's bytes as the main pack stores them
+ *                             (expanded). The key of a model is the one x1_model_twin.h
+ *                             defines. The key of a texture set embedded in a model file is
+ *                             XXH3-128 of the bytes of the set inside the file
+ *                             (embedded_set_span)
  *   twin:<game path>          the 16 bytes of the content key of the twin of that file, for
  *                             code that knows a path before it has the file's bytes
+ *   twin:<model path>#set     the same for the texture set embedded in that model file.
+ *                             Embedded sets without images have no twin
  *   .manifest                 text: what built the pack and from which main pack
  *
  * Every entry has tag 0, because the file system reads the tag as the disc an entry belongs
- * to. Two files with the same bytes share one twin. */
+ * to. Two files with the same content key share one twin.
+ *
+ * Which texture set a model is drawn with (pair_model_with_set). The first rule that finds
+ * a set wins:
+ *
+ *   1. a model file with an embedded texture set uses it, whatever set files exist
+ *   2. the set file of the same name in the same directory ("kosmos.lex", "kosmos.xtx")
+ *   3. a face model "<body>_face.lex" uses the set of its body, "<body>.xtx"
+ *   4. the set file of the same directory whose name is the longest proper prefix of the
+ *      model's name. In the retail data these are 24 card models that share a sheet
+ *      ("cur2D_01.lex" with "cur2D.xtx") and four head models "<name>_h_face.lex" that are
+ *      drawn with "<name>.xtx"
+ *
+ * A model without a set by these rules is one whose drawing code loads its sheets by
+ * itself. Its twin has no binding and its materials keep their windows unresolved.
+ *
+ * The builder makes three passes. It reads every model once to learn the content keys and
+ * the texture windows of the materials. It then builds the twin of every texture set from
+ * the windows of the models paired with it (see x1_texture_twin.h for the rules), and last
+ * the model twins with their image indices resolved against those twins. The second and
+ * third pass decode on several threads and write the entries in a fixed order, so the pack
+ * is the same whatever the number of threads. */
 const char *const kTwinPathPrefix = "twin:";
+const char *const kEmbeddedSetSuffix = "#set";
+
+/* The texture set of a model, by the rules above. sets maps the lowercase path of every
+ * texture set file to the path as the pack spells it. */
+struct ModelSetPairing {
+    uint32_t kind = 0;    /* ModelTwinPairing of x1_model_twin.h */
+    std::string set_path; /* a set file, or the model path with kEmbeddedSetSuffix */
+};
+ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embedded_set,
+                                    const std::map<std::string, std::string> &sets);
+
+/* A texture window of a model that its texture set does not cover. */
+struct UncoveredWindow {
+    std::string model_path, set_path;
+    uint32_t material = 0;
+    bool reflection = false;
+    std::string block;  /* the first block drawn with the material */
+    std::string window; /* its values as text */
+};
 
 struct RenderPackReport {
     uint64_t twins_written = 0;        /* twin entries */
     uint64_t paths_written = 0;        /* twin:<path> entries */
     uint64_t sources_missing = 0;      /* font files the main pack does not have */
-    uint64_t texture_sets_missing = 0; /* texture sets with a twin that the main pack does not have */
-    std::vector<std::string> notes;    /* files that were skipped, each with its reason */
+    uint64_t texture_sets_missing = 0; /* texture sets of the window table that the main pack does not have */
+    /* Texture sets: files and embedded sets with images, their twins and the images in them. */
+    uint64_t texture_sets = 0, texture_set_twins = 0, texture_images = 0;
+    uint64_t texture_sets_from_models = 0, texture_sets_from_table = 0, texture_sets_default = 0;
+    uint64_t texture_bytes = 0; /* of the texture set twins before compression */
+    /* Models: files, twins, and how the files were paired with a set. */
+    uint64_t models = 0, model_twins = 0, model_bytes = 0;
+    uint64_t models_by_pairing[5] = {}; /* by ModelTwinPairing */
+    uint64_t models_untextured = 0;     /* of those without a set: no textured material */
+    uint64_t materials = 0, windows = 0, windows_resolved = 0, windows_unbound = 0;
+    std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
+    std::vector<std::string> unpaired;      /* models with textured materials and no set */
+    std::vector<std::string> notes;         /* files that were skipped, each with its reason */
     std::string pack_path;
     std::string error;
 };

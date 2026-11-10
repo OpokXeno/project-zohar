@@ -1,5 +1,7 @@
 /* The texture set twin: a synthetic texture set is built into a twin with a 32-bit window
- * and an indexed window, and the images are compared with the pixels that went in. */
+ * and an indexed window, and the images are compared with the pixels that went in. Then the
+ * loaded set itself: which windows its uploads cover, the order of windows, the default
+ * windows of a set without a model, and a set embedded in a model file. */
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
 #include "x1_texture_twin.h"
@@ -154,6 +156,180 @@ int main() {
     put32(bad, 32 + 16, static_cast<uint32_t>(twin.size())); /* the first image's pixels start at the end */
     ZTEST_CHECK(!x1::parse_texture_twin(bad.data(), bad.size(), view, error));
     ZTEST_CHECK(view.images.empty());
+
+    /* ---- A loaded set: which windows its uploads cover ---- */
+    {
+        x1::TextureSetSource source;
+        ZTEST_CHECK(source.load_xtx(file.data(), file.size(), error));
+        ZTEST_CHECK_EQ(source.uploads().size(), 2);
+        ZTEST_CHECK(source.covers(windows[0]) && source.covers(windows[1]) && source.covers(windows[2]));
+        x1::TextureWindow w = windows[0];
+        w.base_block = 512; /* nothing was sent there */
+        ZTEST_CHECK(!source.covers(w));
+        w = windows[0];
+        w.height = 200; /* below the picture */
+        ZTEST_CHECK(!source.covers(w));
+        w = windows[2];
+        w.palette_block = 512; /* texels that are there, a palette that is not */
+        ZTEST_CHECK(!source.covers(w));
+        w = windows[0];
+        w.width = 0;
+        ZTEST_CHECK(!source.covers(w));
+        /* A block with all texture registers at zero states one 32-bit texel at the base. */
+        const x1::TextureWindow zero = {0, 0, x1::kPixelFormatCt32, x1::kTextureTwinNoPalette, 0, 0, 1, 1};
+        uint8_t texel[4];
+        ZTEST_CHECK(source.covers(zero) && source.decode(zero, texel));
+        ZTEST_CHECK_EQ(texel[0] | texel[1] << 8 | texel[2] << 16, labels.pixels[0] & 0xFFFFFF);
+    }
+
+    /* ---- The order of the images of a set that models draw from ---- */
+    {
+        std::vector<x1::TextureWindow> list = {
+            {0, 16, x1::kPixelFormatT8, 992, 768, 128, 128, 128},
+            {0, 16, x1::kPixelFormatT8, 880, 0, 0, 256, 128},
+            {0, 16, x1::kPixelFormatT8, 992, 768, 128, 128, 128}, /* a repeat */
+            {0, 8, x1::kPixelFormatCt32, x1::kTextureTwinNoPalette, 256, 0, 128, 128},
+            {0, 16, x1::kPixelFormatT8, 876, 0, 0, 256, 128}, /* the same texels, another palette */
+        };
+        x1::sort_texture_windows(list);
+        ZTEST_CHECK_EQ(list.size(), 4);
+        ZTEST_CHECK_EQ(list[0].pixel_format, x1::kPixelFormatCt32);
+        ZTEST_CHECK(list[1].palette_block == 876 && list[2].palette_block == 880 && list[3].x == 768);
+        ZTEST_CHECK_EQ(x1::find_texture_window(list, list[2]), 2);
+        x1::TextureWindow absent = list[2];
+        absent.palette_block = 881;
+        ZTEST_CHECK_EQ(x1::find_texture_window(list, absent), -1);
+    }
+
+    /* ---- The default windows of a set without a model: an indexed sheet of one page with a
+     * palette of 256 colors and one of 16 colors ---- */
+    {
+        x1::TextureMemory sheet_memory;
+        for (uint32_t y = 0; y < 64; y++) {
+            for (uint32_t x = 0; x < 128; x++) {
+                x1::TexelPlace place = x1::place_t8(2, x, y);
+                sheet_memory.words()[place.word] |= ((x * 3 + y * 5) & 0xFF) << place.shift;
+            }
+        }
+        TestRect sheet{64, 32, 1, 0, std::vector<uint32_t>(64 * 32)};
+        ZTEST_CHECK(sheet_memory.read_ct32(0, 1, 0, 0, 64, 32, sheet.pixels.data()));
+        TestRect small{8, 2, 1, 1088 * 64, {}};
+        for (uint32_t i = 0; i < 16; i++)
+            small.pixels.push_back(0x80000000u | i * 0x101010u);
+        colors.vram_offset = 1024 * 64;
+        std::vector<uint8_t> sheet_file = build_xtx({sheet, colors, small});
+        x1::TextureSetSource source;
+        ZTEST_CHECK(source.load_xtx(sheet_file.data(), sheet_file.size(), error));
+        std::vector<x1::TextureWindow> defaults;
+        std::vector<uint32_t> flags;
+        source.default_windows(defaults, flags);
+        ZTEST_CHECK_EQ(defaults.size(), 5);
+        ZTEST_CHECK_EQ(flags.size(), 5);
+        if (defaults.size() == 5) {
+            for (int i = 0; i < 3; i++) {
+                ZTEST_CHECK_EQ(flags[i], x1::kTextureImageWholeUpload);
+                ZTEST_CHECK_EQ(defaults[i].pixel_format, x1::kPixelFormatCt32);
+            }
+            ZTEST_CHECK(defaults[0].width == 64 && defaults[1].width == 16 && defaults[2].width == 8);
+            ZTEST_CHECK_EQ(flags[3], x1::kTextureImageIndexedGuess);
+            ZTEST_CHECK(defaults[3].pixel_format == x1::kPixelFormatT8 && defaults[3].buffer_width == 2 &&
+                        defaults[3].width == 128 && defaults[3].height == 64 && defaults[3].palette_block == 1024);
+            ZTEST_CHECK(defaults[4].pixel_format == x1::kPixelFormatT4 && defaults[4].width == 128 &&
+                        defaults[4].height == 128 && defaults[4].palette_block == 1088);
+            ZTEST_CHECK(x1::build_texture_twin(source, defaults.data(), flags.data(), defaults.size(), twin, error));
+            ZTEST_CHECK(x1::parse_texture_twin(twin.data(), twin.size(), view, error));
+            ZTEST_CHECK_EQ(view.images.size(), 5);
+            if (view.images.size() == 5) {
+                ZTEST_CHECK_EQ(view.images[3].flags, x1::kTextureImageIndexedGuess);
+                ZTEST_CHECK_EQ(view.images[0].flags, x1::kTextureImageWholeUpload);
+                const x1::TextureTwinImage &indexed = view.images[3];
+                int wrong = 0;
+                for (uint32_t y = 0; y < 64; y++) {
+                    for (uint32_t x = 0; x < 128; x++) {
+                        uint32_t i = (x * 3 + y * 5) & 0xFF;
+                        const uint8_t *p = indexed.rgba + (static_cast<size_t>(y) * 128 + x) * 4;
+                        wrong += p[0] != i || p[1] != 255 - i || p[2] != 0x40 || p[3] != 0x80;
+                    }
+                }
+                ZTEST_CHECK_EQ(wrong, 0);
+            }
+        }
+    }
+
+    /* ---- An embedded set: an 8-bit image and its palette, each sent in its own format ---- */
+    {
+        std::vector<uint8_t> model(0x100, 0);
+        std::memcpy(model.data(), "lex", 4);
+        const size_t set_at = model.size();
+        put32(model, 0x6C, static_cast<uint32_t>(set_at));
+        std::vector<uint8_t> set(0x38, 0);
+        put32(set, 0, 2);
+        put32(set, 4, 0x30);
+        std::memcpy(set.data() + 0x10, "props", 5);
+        auto add_image = [&](int n, uint32_t width, uint32_t height, uint32_t format, uint32_t block,
+                             const std::vector<uint8_t> &pixels) {
+            size_t at = set.size();
+            put32(set, 0x30 + n * 4, static_cast<uint32_t>(at));
+            set.resize(at + 0x40 + 32, 0);
+            put32(set, at, width);
+            put32(set, at + 4, height);
+            put32(set, at + 8, format);
+            put32(set, at + 12, 2);
+            put32(set, at + 16, block);
+            put32(set, at + 20, static_cast<uint32_t>(32 + pixels.size()));
+            std::memcpy(set.data() + at + 0x20, "image", 5);
+            set.insert(set.end(), pixels.begin(), pixels.end());
+        };
+        std::vector<uint8_t> indices, palette_bytes(256 * 4);
+        for (uint32_t y = 0; y < 16; y++)
+            for (uint32_t x = 0; x < 32; x++)
+                indices.push_back(static_cast<uint8_t>(x * 7 + y * 11));
+        for (uint32_t i = 0; i < 256; i++) {
+            size_t at = x1::csm1_position(i) * 4;
+            palette_bytes[at] = static_cast<uint8_t>(i);
+            palette_bytes[at + 1] = static_cast<uint8_t>(i ^ 0x55);
+            palette_bytes[at + 2] = 0x20;
+            palette_bytes[at + 3] = 0x80;
+        }
+        add_image(0, 32, 16, x1::kPixelFormatT8, 40, indices);
+        add_image(1, 16, 16, x1::kPixelFormatCt32, 48, palette_bytes);
+        model.insert(model.end(), set.begin(), set.end());
+        model.resize(model.size() + 8, 0); /* padding behind the set is not part of it */
+
+        size_t offset = 0, length = 0;
+        ZTEST_CHECK(x1::embedded_set_span(model.data(), model.size(), offset, length));
+        ZTEST_CHECK_EQ(offset, set_at);
+        ZTEST_CHECK_EQ(length, set.size());
+        x1::TextureSetSource source;
+        ZTEST_CHECK(source.load_embedded(model.data() + offset, length, error));
+        ZTEST_CHECK_EQ(source.uploads().size(), 2);
+        uint8_t key[16];
+        x1::content_key(set.data(), set.size(), key);
+        ZTEST_CHECK(std::memcmp(key, source.content_key(), 16) == 0);
+        const x1::TextureWindow image = {40, 2, x1::kPixelFormatT8, 48, 0, 0, 32, 16};
+        ZTEST_CHECK(source.covers(image));
+        x1::TextureWindow elsewhere = image;
+        elsewhere.base_block = 0;
+        ZTEST_CHECK(!source.covers(elsewhere));
+        ZTEST_CHECK(x1::build_texture_twin(source, &image, nullptr, 1, twin, error));
+        ZTEST_CHECK(x1::parse_texture_twin(twin.data(), twin.size(), view, error));
+        ZTEST_CHECK(std::memcmp(view.content_key, key, 16) == 0);
+        ZTEST_CHECK_EQ(view.images.size(), 1);
+        if (view.images.size() == 1) {
+            int wrong = 0;
+            for (uint32_t n = 0; n < 32 * 16; n++) {
+                const uint8_t *p = view.images[0].rgba + n * 4;
+                wrong += p[0] != indices[n] || p[1] != (indices[n] ^ 0x55) || p[2] != 0x20 || p[3] != 0x80;
+            }
+            ZTEST_CHECK_EQ(wrong, 0);
+        }
+        /* A model without a set, and a set cut short. */
+        put32(model, 0x6C, 0);
+        ZTEST_CHECK(!x1::embedded_set_span(model.data(), model.size(), offset, length));
+        put32(model, 0x6C, static_cast<uint32_t>(set_at));
+        ZTEST_CHECK(!x1::embedded_set_span(model.data(), set_at + set.size() - 1, offset, length));
+        ZTEST_CHECK(!source.load_embedded(set.data(), set.size() - 1, error));
+    }
 
     ZTEST_END();
 }

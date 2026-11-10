@@ -11,7 +11,22 @@ namespace {
 
 /* Element sizes of the sections in bytes. */
 const size_t kSectionElement[kModelTwinSections] = {
-    kModelTwinBlockSize, kModelTwinRunSize, kModelTwinMaterialSize, 64, 16, 4, 12, 16, 4, 1, 12, 4, 16, 16,
+    kModelTwinBlockSize,
+    kModelTwinRunSize,
+    kModelTwinMaterialSize,
+    64,
+    16,
+    4,
+    12,
+    16,
+    4,
+    1,
+    12,
+    4,
+    16,
+    16,
+    kModelTwinBindingSize,
+    8,
 };
 enum Section {
     kSectionBlocks,
@@ -28,6 +43,8 @@ enum Section {
     kSectionJointIndices,
     kSectionJointWeights,
     kSectionMorph,
+    kSectionBindings,
+    kSectionBindingImages,
 };
 /* The array bit of each entry of ModelTwinBlock::first. */
 const uint32_t kFirstBit[8] = {kModelTwinNormals,       kModelTwinFloatColors, kModelTwinByteColors,
@@ -128,7 +145,7 @@ template <typename IO, typename T> void visit_texture(IO &io, T &t) {
     io.u32(t.palette_storage);
     io.u32(t.palette_offset);
     io.u32(t.palette_load);
-    io.u32(t.reserved);
+    io.u32(t.status);
 }
 
 template <typename IO, typename T> void visit_material(IO &io, T &m) {
@@ -441,6 +458,60 @@ bool build_model_twin(const LexFile &file, const uint8_t *data, ModelTwin &twin,
     return true;
 }
 
+bool model_texture_window(const ModelTwinTexture &t, TextureWindow &w) {
+    if (t.mode != 1)
+        return false;
+    w = {t.base_block, t.buffer_width, t.pixel_format, t.palette_block, t.x, t.y, t.width, t.height};
+    return true;
+}
+
+void model_twin_windows(const ModelTwin &twin, std::vector<TextureWindow> &windows) {
+    TextureWindow w;
+    for (const ModelTwinMaterial &m : twin.materials) {
+        if (model_texture_window(m.texture, w))
+            windows.push_back(w);
+        if (model_texture_window(m.reflection, w))
+            windows.push_back(w);
+    }
+}
+
+uint32_t model_twin_bind(ModelTwin &twin, const uint8_t set_key[16], uint32_t pairing, const TextureWindow *images,
+                         size_t image_count, std::vector<uint32_t> *missing) {
+    const bool first = twin.bindings.empty();
+    ModelTwinBinding binding;
+    std::memcpy(binding.set_key, set_key, 16);
+    binding.pairing = pairing;
+    uint32_t unresolved = 0;
+    for (size_t mi = 0; mi < twin.materials.size(); mi++) {
+        ModelTwinMaterial &m = twin.materials[mi];
+        bool material_missing = false;
+        for (ModelTwinTexture *t : {&m.texture, &m.reflection}) {
+            uint32_t image = kModelTwinImageUnresolved;
+            TextureWindow w;
+            const bool textured = model_texture_window(*t, w);
+            for (size_t i = 0; textured && i < image_count; i++) {
+                if (texture_window_equal(images[i], w)) {
+                    image = static_cast<uint32_t>(i);
+                    break;
+                }
+            }
+            if (textured && image == kModelTwinImageUnresolved) {
+                unresolved++;
+                material_missing = true;
+            }
+            binding.images.push_back(image);
+            if (first && textured) {
+                t->image = image;
+                t->status = image == kModelTwinImageUnresolved ? kModelTextureNotInSet : kModelTextureResolved;
+            }
+        }
+        if (material_missing && missing)
+            missing->push_back(static_cast<uint32_t>(mi));
+    }
+    twin.bindings.push_back(std::move(binding));
+    return unresolved;
+}
+
 bool write_model_twin(const ModelTwin &twin, std::vector<uint8_t> &bytes, std::string &error) {
     bytes.clear();
     const size_t counts[kModelTwinSections] = {
@@ -458,7 +529,15 @@ bool write_model_twin(const ModelTwin &twin, std::vector<uint8_t> &bytes, std::s
         twin.joint_indices.size() / 4,
         twin.joint_weights.size() / 4,
         twin.morph.size() / 4,
+        twin.bindings.size(),
+        twin.bindings.size() * twin.materials.size(),
     };
+    for (const ModelTwinBinding &b : twin.bindings) {
+        if (b.images.size() != twin.materials.size() * 2) {
+            error = "a texture set binding does not have two images per material";
+            return false;
+        }
+    }
     uint64_t total = kModelTwinHeaderSize;
     uint32_t offsets[kModelTwinSections];
     for (uint32_t s = 0; s < kModelTwinSections; s++) {
@@ -520,6 +599,14 @@ bool write_model_twin(const ModelTwin &twin, std::vector<uint8_t> &bytes, std::s
     pad();
     visit_floats(w, twin.joint_weights.data(), twin.joint_weights.size());
     visit_floats(w, twin.morph.data(), twin.morph.size());
+    for (size_t i = 0; i < twin.bindings.size(); i++) {
+        w.bytes(twin.bindings[i].set_key, 16);
+        w.u32(twin.bindings[i].pairing);
+        w.u32(static_cast<uint32_t>(i * twin.materials.size()));
+    }
+    for (const ModelTwinBinding &b : twin.bindings)
+        for (uint32_t image : b.images)
+            w.u32(image);
     if (bytes.size() != total) {
         error = "an array of the twin does not hold whole elements";
         bytes.clear();
@@ -618,6 +705,34 @@ bool parse_model_twin(const uint8_t *bytes, size_t size, ModelTwin &twin, std::s
     read_bytes(kSectionJointIndices, twin.joint_indices);
     read_floats(kSectionJointWeights, twin.joint_weights);
     read_floats(kSectionMorph, twin.morph);
+    if (counts[kSectionBindingImages] != static_cast<uint64_t>(counts[kSectionBindings]) * material_count)
+        return fail("the binding image section does not hold one element per binding and material");
+    twin.bindings.resize(counts[kSectionBindings]);
+    for (size_t i = 0; i < twin.bindings.size(); i++) {
+        ModelTwinBinding &b = twin.bindings[i];
+        uint32_t first_image;
+        r.p = bytes + offsets[kSectionBindings] + i * kModelTwinBindingSize;
+        r.bytes(b.set_key, 16);
+        r.u32(b.pairing);
+        r.u32(first_image);
+        if (first_image != i * material_count)
+            return fail("a texture set binding does not start where its images are");
+        b.images.resize(static_cast<size_t>(material_count) * 2);
+        r.p = bytes + offsets[kSectionBindingImages] + static_cast<size_t>(first_image) * 8;
+        for (uint32_t &image : b.images)
+            r.u32(image);
+    }
+    for (size_t mi = 0; mi < twin.materials.size(); mi++) {
+        const ModelTwinTexture *textures[2] = {&twin.materials[mi].texture, &twin.materials[mi].reflection};
+        for (int k = 0; k < 2; k++) {
+            const ModelTwinTexture &t = *textures[k];
+            if (t.status > kModelTextureNotInSet ||
+                (t.status == kModelTextureResolved) != (t.image != kModelTwinImageUnresolved))
+                return fail("material " + std::to_string(mi) + " has a texture status that does not fit its image");
+            if (!twin.bindings.empty() && t.mode == 1 && twin.bindings[0].images[mi * 2 + k] != t.image)
+                return fail("material " + std::to_string(mi) + " does not repeat the image of the first binding");
+        }
+    }
 
     for (size_t bi = 0; bi < twin.blocks.size(); bi++) {
         const ModelTwinBlock &b = twin.blocks[bi];

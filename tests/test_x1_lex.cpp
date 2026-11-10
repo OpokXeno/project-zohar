@@ -4,6 +4,7 @@
 #include "ztest.h"
 
 #include <cstdint>
+#include <algorithm>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -979,7 +980,7 @@ void test_damaged_twins() {
     bytes[0] = 'X';
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     bytes = good;
-    put_u32(bytes, 4, 2);
+    put_u32(bytes, 4, x1::kModelTwinVersion + 1);
     ZTEST_CHECK(!x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
     ZTEST_CHECK(error.find("version") != std::string::npos);
     /* Every section moved or grown past the end. */
@@ -1041,6 +1042,96 @@ void test_damaged_twins() {
     }
 }
 
+/* The windows of the materials are resolved against the image lists of texture set twins. */
+void test_bindings() {
+    FloatModel m = build_float_model();
+    LexFile file;
+    ZTEST_CHECK(file.parse(m.file.data(), m.file.size()));
+    ModelTwin twin;
+    std::string error;
+    ZTEST_CHECK(x1::build_model_twin(file, m.file.data(), twin, error));
+    std::vector<x1::TextureWindow> windows;
+    x1::model_twin_windows(twin, windows);
+    x1::sort_texture_windows(windows);
+    ZTEST_CHECK(windows.size() >= 2);
+    if (windows.size() < 2)
+        return;
+    const uint32_t head = twin.runs[0].material, changed = twin.runs[1].material;
+    x1::TextureWindow head_window, changed_window;
+    ZTEST_CHECK(x1::model_texture_window(twin.materials[head].texture, head_window));
+    ZTEST_CHECK(x1::model_texture_window(twin.materials[changed].texture, changed_window));
+    ZTEST_CHECK(!x1::texture_window_equal(head_window, changed_window));
+    ZTEST_CHECK(head_window.x == 768 && head_window.y == 128 && head_window.width == 128 &&
+                head_window.palette_block == 992 && head_window.pixel_format == x1::kPixelFormatT8);
+    /* Before any binding nothing is resolved. */
+    ZTEST_CHECK_EQ(twin.materials[head].texture.status, x1::kModelTextureUnbound);
+    ZTEST_CHECK(twin.bindings.empty());
+
+    /* The first set has the head's window as its image 2 and nothing for the others. */
+    x1::TextureWindow other = head_window;
+    other.palette_block = 4;
+    const x1::TextureWindow first_set[] = {
+        other, {0, 8, x1::kPixelFormatCt32, x1::kTextureTwinNoPalette, 0, 0, 8, 8}, head_window};
+    uint8_t key_a[16], key_b[16];
+    std::memset(key_a, 0xA1, 16);
+    std::memset(key_b, 0xB2, 16);
+    std::vector<uint32_t> missing;
+    uint32_t unresolved = x1::model_twin_bind(twin, key_a, x1::kPairingSameName, first_set, 3, &missing);
+    ZTEST_CHECK(unresolved >= 1 && unresolved == windows.size() - 1);
+    ZTEST_CHECK(std::find(missing.begin(), missing.end(), changed) != missing.end());
+    ZTEST_CHECK(std::find(missing.begin(), missing.end(), head) == missing.end());
+    ZTEST_CHECK_EQ(twin.materials[head].texture.image, 2);
+    ZTEST_CHECK_EQ(twin.materials[head].texture.status, x1::kModelTextureResolved);
+    ZTEST_CHECK_EQ(twin.materials[changed].texture.image, x1::kModelTwinImageUnresolved);
+    ZTEST_CHECK_EQ(twin.materials[changed].texture.status, x1::kModelTextureNotInSet);
+    /* A material without a reflection map has none to resolve. */
+    ZTEST_CHECK_EQ(twin.materials[head].reflection.mode, 0);
+    ZTEST_CHECK_EQ(twin.materials[head].reflection.status, x1::kModelTextureUnbound);
+
+    /* A second set with every window: its indices go into the binding, the materials keep
+     * those of the first. */
+    ZTEST_CHECK_EQ(x1::model_twin_bind(twin, key_b, x1::kPairingPrefix, windows.data(), windows.size()), 0);
+    ZTEST_CHECK_EQ(twin.bindings.size(), 2);
+    ZTEST_CHECK_EQ(twin.materials[head].texture.image, 2);
+    ZTEST_CHECK_EQ(twin.materials[changed].texture.status, x1::kModelTextureNotInSet);
+    ZTEST_CHECK_EQ(twin.bindings[1].images.size(), twin.materials.size() * 2);
+    ZTEST_CHECK_EQ(twin.bindings[1].images[head * 2], x1::find_texture_window(windows, head_window));
+    ZTEST_CHECK_EQ(twin.bindings[1].images[changed * 2], x1::find_texture_window(windows, changed_window));
+    ZTEST_CHECK_EQ(twin.bindings[1].images[head * 2 + 1], x1::kModelTwinImageUnresolved);
+    ZTEST_CHECK_EQ(twin.bindings[0].images[head * 2], 2);
+    ZTEST_CHECK_EQ(twin.bindings[0].images[changed * 2], x1::kModelTwinImageUnresolved);
+
+    /* The bindings survive the twin's bytes. */
+    std::vector<uint8_t> bytes, damaged;
+    ModelTwin back;
+    ZTEST_CHECK(x1::write_model_twin(twin, bytes, error));
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), back, error));
+    ZTEST_CHECK_EQ(back.version, x1::kModelTwinVersion);
+    ZTEST_CHECK_EQ(back.bindings.size(), 2);
+    if (back.bindings.size() == 2) {
+        ZTEST_CHECK(std::memcmp(back.bindings[0].set_key, key_a, 16) == 0);
+        ZTEST_CHECK(std::memcmp(back.bindings[1].set_key, key_b, 16) == 0);
+        ZTEST_CHECK_EQ(back.bindings[0].pairing, x1::kPairingSameName);
+        ZTEST_CHECK_EQ(back.bindings[1].pairing, x1::kPairingPrefix);
+        ZTEST_CHECK(back.bindings[0].images == twin.bindings[0].images);
+        ZTEST_CHECK(back.bindings[1].images == twin.bindings[1].images);
+        ZTEST_CHECK_EQ(back.materials[head].texture.image, 2);
+        ZTEST_CHECK_EQ(back.materials[changed].texture.status, x1::kModelTextureNotInSet);
+    }
+
+    /* Refused: a binding without its images, and a material that disagrees with binding 0. */
+    ModelTwin bad = twin;
+    bad.bindings[1].images.pop_back();
+    ZTEST_CHECK(!x1::write_model_twin(bad, damaged, error));
+    bad = twin;
+    bad.materials[head].texture.image = 1;
+    ZTEST_CHECK(!x1::write_model_twin(bad, damaged, error));
+    ZTEST_CHECK(error.find("binding") != std::string::npos);
+    bad = twin;
+    bad.materials[changed].texture.status = x1::kModelTextureResolved;
+    ZTEST_CHECK(!x1::write_model_twin(bad, damaged, error));
+}
+
 } // namespace
 
 int main() {
@@ -1049,5 +1140,6 @@ int main() {
     test_map_layout();
     test_damaged_files();
     test_damaged_twins();
+    test_bindings();
     ZTEST_END();
 }

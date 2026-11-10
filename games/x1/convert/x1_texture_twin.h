@@ -1,21 +1,41 @@
-/* The texture set twin of Episode I: the pictures of a standalone texture set file, decoded
- * for the renderer.
+/* The texture set twin of Episode I: the pictures of a texture set, decoded for the renderer.
  *
- * A texture set file ("XTX", see x1_xtx.h) is a list of 32-bit uploads into the console's
- * texture memory. What a picture looks like is decided by the code that draws from it: the
- * base of the window it samples, the buffer width, the pixel format and, for the indexed
- * formats, the palette. The builder therefore takes a list of windows, one per picture that
- * the game's drawing code uses, performs the uploads into the model of the texture memory
- * (x1_gsmem.h) and reads each window back in its format.
+ * A texture set is a list of uploads into the console's texture memory. It comes in two
+ * forms: the texture set file ("XTX", see x1_xtx.h), whose uploads are all 32-bit rectangles,
+ * and the set embedded in a model file, whose images are uploaded in their own pixel format.
+ * What a picture looks like is decided by the code that draws from the memory: the base of
+ * the window it samples, the buffer width, the pixel format, the rectangle inside the
+ * texture that the wrap modes can reach and, for the indexed formats, the palette. A twin is
+ * therefore built from a list of windows. The builder performs the uploads into the model of
+ * the texture memory (x1_gsmem.h) and reads each window back in its format.
  *
- * The windows of the sets that have a twin are listed in x1_texture_twin.cpp, each with the
- * place in the game's code where its values come from.
+ * Where the windows of a set come from (the render pack builder in x1_convert.cpp applies
+ * these rules in this order):
+ *
+ *   1. A set listed in the table of x1_texture_twin.cpp gets exactly the windows of the
+ *      table, in the table's order. These are sets drawn by ported 2D code, and each entry
+ *      names the place in the game's code where its values come from.
+ *   2. A set that models are drawn with gets the distinct windows of the materials of those
+ *      models (the main and the reflection window of every material), as far as the set's
+ *      uploads cover them. They are stored sorted by base block, pixel format, buffer width,
+ *      top edge, left edge, width, height and palette block, so the index of an image
+ *      depends only on the set of windows and not on the order the models were read in.
+ *   3. Any other set gets default windows (TextureSetSource::default_windows): the whole
+ *      rectangle of every upload as 32-bit pixels, in upload order. When the set has
+ *      palette uploads (16 x 16 for 256 colors, 8 x 2 for 16 colors), every other upload
+ *      follows once per palette as the indexed sheet it would be: 8-bit indices with twice
+ *      the width, height and buffer width for a 16 x 16 palette, 4-bit indices with twice
+ *      the width and buffer width and four times the height for an 8 x 2 palette. Which of
+ *      these readings is the right one is known only to the code that draws the set, so a
+ *      later task picks by window values.
  *
  * Twin layout, version 1. All values little-endian.
  *
  *   +0   u32     magic "ZTX1"
  *   +4   u32     version
- *   +8   u8[16]  content key: XXH3-128 of the whole texture set file, canonical form
+ *   +8   u8[16]  content key: XXH3-128, canonical form, of the whole texture set file, or of
+ *                the bytes of an embedded set from its header to the end of its last image
+ *                (embedded_set_span)
  *   +24  u32     size of the twin in bytes
  *   +28  u32     image count
  *   +32  image records, 48 bytes each:
@@ -23,7 +43,8 @@
  *          +2   u16  height in pixels
  *          +4   u32  format of the stored pixels: always 3, RGBA with 4 bytes per pixel
  *          +8   u32  palette entries stored with the image: always 0
- *          +12  u32  flags: zero
+ *          +12  u32  flags: where the window comes from (kTextureImage values). Twins
+ *                    written before the rules 2 and 3 existed have zero here
  *          +16  u64  offset of the pixels from the start of the twin
  *          +24  u64  offset of a palette: zero
  *        the window of the original texture memory that the image was read from, which is
@@ -42,10 +63,12 @@
  *           green, blue, alpha. Alpha is on the original scale, where 128 is opaque. Indexed
  *           windows are stored resolved through their palette.
  *
- * The run time finds an image by its window values and never looks at the original file's
- * pixels. */
+ * The run time finds an image by its window values, or by the index a model twin states
+ * (x1_model_twin.h), and never looks at the original file's pixels. */
 #ifndef ZOHAR_X1_TEXTURE_TWIN_H
 #define ZOHAR_X1_TEXTURE_TWIN_H
+
+#include "x1_gsmem.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -64,6 +87,12 @@ const uint32_t kTextureTwinNoPalette = 0xFFFFFFFFu;
 /* The console's codes of the pixel formats a window can have. */
 const uint32_t kPixelFormatCt32 = 0x00, kPixelFormatT8 = 0x13, kPixelFormatT4 = 0x14;
 
+/* Where the window of an image comes from: the flags of an image record. */
+const uint32_t kTextureImageFromTable = 1, /* the table of x1_texture_twin.cpp */
+    kTextureImageFromModel = 2,            /* a material of a model drawn with the set */
+    kTextureImageWholeUpload = 4,          /* a whole upload read as 32-bit pixels */
+    kTextureImageIndexedGuess = 8;         /* an upload read as an indexed sheet through a palette upload */
+
 /* One picture of a set, as the drawing code selects it. */
 struct TextureWindow {
     uint32_t base_block;    /* from the set's load address, in blocks */
@@ -72,6 +101,13 @@ struct TextureWindow {
     uint32_t palette_block; /* kTextureTwinNoPalette for 32-bit windows */
     uint32_t x, y, width, height;
 };
+/* The order of the images of a twin built from model materials. */
+bool texture_window_less(const TextureWindow &a, const TextureWindow &b);
+bool texture_window_equal(const TextureWindow &a, const TextureWindow &b);
+/* Sorts a list into that order and drops the repeats. */
+void sort_texture_windows(std::vector<TextureWindow> &windows);
+/* The place of a window in a sorted list, or -1. */
+int64_t find_texture_window(const std::vector<TextureWindow> &sorted, const TextureWindow &window);
 
 /* A file that gets a texture set twin, and its windows. */
 struct TextureSetSpec {
@@ -88,6 +124,7 @@ const TextureSetSpec *find_texture_set_spec(const char *path);
 /* A twin read back. The pointers reach into the twin's bytes. */
 struct TextureTwinImage {
     uint32_t width = 0, height = 0;
+    uint32_t flags = 0; /* kTextureImage */
     TextureWindow window = {};
     const uint8_t *rgba = nullptr;
 };
@@ -96,6 +133,50 @@ struct TextureTwinView {
     uint8_t content_key[16] = {};
     std::vector<TextureTwinImage> images;
 };
+
+/* A texture set with its uploads performed: the state of the texture memory after the set
+ * was sent, and which blocks of the memory the set wrote. */
+class TextureSetSource {
+  public:
+    struct Upload {
+        uint32_t block;        /* destination, in blocks from the set's load address */
+        uint32_t buffer_width; /* in units of 64 pixels */
+        uint32_t width, height;
+        uint32_t pixel_format; /* the format the upload was sent in */
+    };
+    /* A texture set file. */
+    bool load_xtx(const uint8_t *data, size_t size, std::string &error);
+    /* An embedded set: the bytes embedded_set_span gives. Its images are written in their
+     * own format, 8-bit indices or 32-bit pixels, at their block. */
+    bool load_embedded(const uint8_t *set, size_t size, std::string &error);
+    const uint8_t *content_key() const { return key_; }
+    const std::vector<Upload> &uploads() const { return uploads_; }
+    /* True when every block that the window and its palette read was written by the set. */
+    bool covers(const TextureWindow &window) const;
+    /* Reads a window into width * height * 4 bytes R, G, B, A with alpha on the original
+     * scale. False when the window has values out of range or reaches outside the memory. */
+    bool decode(const TextureWindow &window, uint8_t *rgba) const;
+    /* The windows of a set that no drawing code is known for (rule 3 above), with the flags
+     * of each. */
+    void default_windows(std::vector<TextureWindow> &windows, std::vector<uint32_t> &flags) const;
+
+  private:
+    void mark(uint32_t word);
+    TextureMemory memory_;
+    std::vector<uint8_t> written_; /* one per block */
+    std::vector<Upload> uploads_;
+    uint8_t key_[16] = {};
+};
+
+/* Finds the embedded texture set of a model file: where it starts and how many bytes its
+ * header, image table and images take, without the padding behind them. False when the
+ * model has none or it does not fit the file. */
+bool embedded_set_span(const uint8_t *model, size_t size, size_t &offset, size_t &length);
+
+/* Builds a twin from a loaded set and its windows. flags may be null (all zero). Fails when
+ * a window has values out of range or reaches outside the texture memory. */
+bool build_texture_twin(const TextureSetSource &source, const TextureWindow *windows, const uint32_t *flags,
+                        size_t window_count, std::vector<uint8_t> &twin, std::string &error);
 
 /* Builds the twin of a texture set file from its windows. The content key is computed from
  * the bytes given. Fails when the file is not a texture set or a window reaches outside the

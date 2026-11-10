@@ -1,13 +1,21 @@
 /* The render pack: a synthetic disc with two fonts is converted, and the twins are built from
- * its main pack and found by content key and by game path. */
+ * its main pack and found by content key and by game path. Then a main pack with synthetic
+ * texture sets and models: the pairing of models with sets, the windows a set gets from its
+ * models, the image indices in the model twins, a window that its set does not cover, an
+ * embedded set and a set without a model. */
 #include "x1_convert.h"
 #include "x1_font_twin.h"
+#include "x1_gsmem.h"
+#include "x1_lex.h"
+#include "x1_model_twin.h"
+#include "x1_texture_twin.h"
 #include "zohar/zfs.h"
 #include "ztest.h"
 
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -58,6 +66,462 @@ static std::vector<uint8_t> synthetic_font(uint32_t seed) {
     for (int i = 0; i < 512; i++)
         widths[i] = static_cast<uint8_t>(i + seed);
     return x1::encode_font_file(sheets, widths);
+}
+
+static void put16(std::vector<uint8_t> &d, size_t at, uint32_t v) {
+    d[at] = static_cast<uint8_t>(v);
+    d[at + 1] = static_cast<uint8_t>(v >> 8);
+}
+static void put32(std::vector<uint8_t> &d, size_t at, uint32_t v) {
+    put16(d, at, v & 0xFFFF);
+    put16(d, at + 2, v >> 16);
+}
+static void put64(std::vector<uint8_t> &d, size_t at, uint64_t v) {
+    put32(d, at, static_cast<uint32_t>(v));
+    put32(d, at + 4, static_cast<uint32_t>(v >> 32));
+}
+static void putf(std::vector<uint8_t> &d, size_t at, float f) {
+    uint32_t bits;
+    std::memcpy(&bits, &f, 4);
+    put32(d, at, bits);
+}
+
+struct TestRect {
+    uint32_t width, height, buffer_width, block;
+    std::vector<uint32_t> pixels;
+};
+
+/* A texture set file. */
+static std::vector<uint8_t> synthetic_set(const std::vector<TestRect> &rects) {
+    size_t table_end = (16 + rects.size() * 20 + 15) / 16 * 16;
+    std::vector<uint8_t> d(table_end, 0);
+    d[0] = 'X', d[1] = 'T', d[2] = 'X';
+    put32(d, 8, static_cast<uint32_t>(rects.size()));
+    put32(d, 12, 16);
+    for (size_t i = 0; i < rects.size(); i++) {
+        const TestRect &r = rects[i];
+        uint32_t quadwords = r.width * r.height / 4 + 2;
+        size_t at = d.size(), e = 16 + i * 20;
+        d.resize(at + quadwords * 16, 0);
+        put16(d, e, r.width);
+        put16(d, e + 2, r.buffer_width);
+        put16(d, e + 4, r.height);
+        put32(d, e + 8, r.block * 64);
+        put32(d, e + 12, quadwords);
+        put32(d, e + 16, static_cast<uint32_t>(at));
+        put32(d, at + 12, 0x50000000u | (quadwords - 1));
+        put32(d, at + 16, 0x8000u | (r.width * r.height / 4));
+        put32(d, at + 20, 2u << 26);
+        for (size_t p = 0; p < r.pixels.size(); p++)
+            put32(d, at + 32 + p * 4, r.pixels[p]);
+    }
+    put32(d, 4, static_cast<uint32_t>(d.size()));
+    return d;
+}
+
+/* The index that the test sheet has at a texel, and the color a test palette gives it. */
+static uint32_t sheet_index(uint32_t x, uint32_t y) {
+    return (x * 3 + y * 5) & 0xFF;
+}
+static uint32_t palette_color(uint32_t index, uint32_t seed) {
+    return index | ((index + seed) & 0xFF) << 8 | 0x40u << 16 | 0x80u << 24;
+}
+
+/* One page of 8-bit indices, 128 x 64, as the 32-bit rectangle that uploads it, and a palette
+ * of 256 colors at block 32. */
+static std::vector<uint8_t> synthetic_sheet(uint32_t seed) {
+    x1::TextureMemory memory;
+    for (uint32_t y = 0; y < 64; y++) {
+        for (uint32_t x = 0; x < 128; x++) {
+            x1::TexelPlace place = x1::place_t8(2, x, y);
+            memory.words()[place.word] |= sheet_index(x, y) << place.shift;
+        }
+    }
+    TestRect sheet{64, 32, 1, 0, std::vector<uint32_t>(64 * 32)};
+    memory.read_ct32(0, 1, 0, 0, 64, 32, sheet.pixels.data());
+    TestRect colors{16, 16, 1, 32, std::vector<uint32_t>(256)};
+    for (uint32_t i = 0; i < 256; i++)
+        colors.pixels[x1::csm1_position(i)] = palette_color(i, seed);
+    return synthetic_set({sheet, colors});
+}
+
+struct TestBlock {
+    const char *name;
+    x1::LexTex0 tex0;
+    x1::LexClamp clamp;
+};
+
+/* A rigid model of one part whose blocks are one textured strip of three vertices each, with
+ * an optional embedded texture set behind the blocks. */
+static std::vector<uint8_t> synthetic_model(const std::vector<TestBlock> &blocks,
+                                            const std::vector<uint8_t> *embedded_set = nullptr) {
+    size_t matrix_start = (0xB0 + blocks.size() * 4 + 15) & ~size_t{15};
+    std::vector<uint8_t> f(matrix_start + 2 * 64, 0);
+    std::memcpy(f.data(), "lex", 4);
+    put32(f, 0x04, 0x59432B39);
+    putf(f, 0x08, 0.16f);
+    std::memcpy(f.data() + 0x10, "/model", 6);
+    f[0x3F] = embedded_set ? 0 : 1;
+    put32(f, 0x40, 1);
+    put32(f, 0x44, static_cast<uint32_t>(blocks.size()));
+    for (int i = 0; i < 4; i++)
+        put32(f, 0x50 + i * 4, static_cast<uint32_t>(matrix_start + (i < 2 ? i : 2) * 64));
+    put32(f, 0x60, static_cast<uint32_t>(matrix_start));
+    for (uint32_t m = 0; m < 2; m++)
+        for (int d = 0; d < 4; d++)
+            putf(f, matrix_start + m * 64 + d * 20, 1.0f);
+    for (size_t i = 0; i < blocks.size(); i++) {
+        std::vector<uint8_t> stream;
+        auto word = [&](uint32_t v) {
+            stream.resize(stream.size() + 4);
+            put32(stream, stream.size() - 4, v);
+        };
+        auto floats = [&](int count, float start) {
+            for (int k = 0; k < count; k++) {
+                float value = start + 0.25f * static_cast<float>(k);
+                uint32_t bits;
+                std::memcpy(&bits, &value, 4);
+                word(bits);
+            }
+        };
+        word(0x01000101);                       /* the write cycle */
+        word(0x6C000000u | 7u << 16 | 0x8000u); /* header, positions and normals */
+        for (uint32_t v : {0x8003u, 1u, 0u, 0u})
+            word(v);
+        floats(12, 1.0f);
+        floats(12, 5.0f);
+        word(0x6C000000u | 3u << 16 | 0x8000u | 7u); /* colors */
+        floats(12, 9.0f);
+        word(0x17000000); /* run the program */
+        while (stream.size() % 16)
+            word(0);
+        size_t start = f.size();
+        put32(f, 0xB0 + i * 4, static_cast<uint32_t>(start));
+        f.resize(start + 0x190, 0);
+        std::memcpy(f.data() + start, blocks[i].name, std::strlen(blocks[i].name));
+        put32(f, start + 0x24, 0x190);
+        put32(f, start + 0x28, static_cast<uint32_t>(stream.size()));
+        f[start + 0x30] = 1;
+        put32(f, start + 0xA0, 0xFFFFFFFFu);
+        put64(f, start + 0xB0, 0x3000400000008000ull | (uint64_t{0x1C} << 47));
+        put64(f, start + 0xB8, 0x412);
+        put32(f, start + 0xC0, 0x81); /* textured, float layout */
+        putf(f, start + 0xC4, 1.0f);
+        put64(f, start + 0x120, x1::lex_encode_tex0(blocks[i].tex0));
+        put64(f, start + 0x128, 0x60);
+        put64(f, start + 0x130, x1::lex_encode_clamp(blocks[i].clamp));
+        std::memcpy(f.data() + start + 0x170, "phong1", 6);
+        f.insert(f.end(), stream.begin(), stream.end());
+    }
+    if (embedded_set) {
+        put32(f, 0x6C, static_cast<uint32_t>(f.size()));
+        f.insert(f.end(), embedded_set->begin(), embedded_set->end());
+        f.resize((f.size() + 15) & ~size_t{15}, 0);
+    } else {
+        const char trailer[16] = "MagicCarpetCome";
+        f.insert(f.end(), trailer, trailer + 16);
+    }
+    return f;
+}
+
+/* An embedded set: an 8-bit image of 32 x 16 at block 40 and its palette at block 48. */
+static std::vector<uint8_t> synthetic_embedded_set() {
+    std::vector<uint8_t> set(0x38, 0);
+    put32(set, 0, 2);
+    put32(set, 4, 0x30);
+    std::memcpy(set.data() + 0x10, "prop", 4);
+    auto add_image = [&](int n, uint32_t width, uint32_t height, uint32_t format, uint32_t block,
+                         const std::vector<uint8_t> &pixels) {
+        size_t at = set.size();
+        put32(set, 0x30 + n * 4, static_cast<uint32_t>(at));
+        set.resize(at + 0x40 + 32, 0);
+        put32(set, at, width);
+        put32(set, at + 4, height);
+        put32(set, at + 8, format);
+        put32(set, at + 12, 2);
+        put32(set, at + 16, block);
+        put32(set, at + 20, static_cast<uint32_t>(32 + pixels.size()));
+        std::memcpy(set.data() + at + 0x20, "image", 5);
+        put32(set, at + 0x40 + 12, 0x50000000u);
+        put32(set, at + 0x40 + 20, 2u << 26);
+        set.insert(set.end(), pixels.begin(), pixels.end());
+    };
+    std::vector<uint8_t> indices, colors(256 * 4);
+    for (uint32_t y = 0; y < 16; y++)
+        for (uint32_t x = 0; x < 32; x++)
+            indices.push_back(static_cast<uint8_t>(sheet_index(x, y)));
+    for (uint32_t i = 0; i < 256; i++)
+        put32(colors, x1::csm1_position(i) * 4, palette_color(i, 77));
+    add_image(0, 32, 16, x1::kPixelFormatT8, 40, indices);
+    add_image(1, 16, 16, x1::kPixelFormatCt32, 48, colors);
+    return set;
+}
+
+static bool read_twin(ZpkPack *pack, const std::string &path, std::vector<uint8_t> &twin, uint8_t key[16]) {
+    int64_t index = zpk_find(pack, (std::string(x1::kTwinPathPrefix) + path).c_str(), 0);
+    ZpkEntryInfo info;
+    if (index < 0 || zpk_entry_info(pack, static_cast<uint64_t>(index), &info) != Z_OK || info.size != 16 ||
+        zpk_read(pack, static_cast<uint64_t>(index), 0, key, 16) != Z_OK)
+        return false;
+    index = zpk_find(pack, x1::twin_entry_name(key).c_str(), 0);
+    if (index < 0 || zpk_entry_info(pack, static_cast<uint64_t>(index), &info) != Z_OK)
+        return false;
+    twin.resize(static_cast<size_t>(info.size));
+    return zpk_read(pack, static_cast<uint64_t>(index), 0, twin.data(), twin.size()) == Z_OK;
+}
+
+static std::vector<uint8_t> read_file(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    return std::vector<uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+/* Texture sets and models: pairing, windows, image indices. */
+static void test_sets_and_models(const std::filesystem::path &dir) {
+    /* The pairing rules by name. */
+    {
+        std::map<std::string, std::string> sets = {
+            {"data\\m\\hero.xtx", "data\\m\\Hero.xtx"},
+            {"data\\m\\her.xtx", "data\\m\\her.xtx"},
+            {"data\\other\\hero_h.xtx", "data\\other\\hero_h.xtx"},
+        };
+        x1::ModelSetPairing p = x1::pair_model_with_set("data\\m\\HERO.lex", false, sets);
+        ZTEST_CHECK(p.kind == x1::kPairingSameName && p.set_path == "data\\m\\Hero.xtx");
+        p = x1::pair_model_with_set("data\\m\\hero_face.lex", false, sets);
+        ZTEST_CHECK(p.kind == x1::kPairingBody && p.set_path == "data\\m\\Hero.xtx");
+        p = x1::pair_model_with_set("data\\m\\hero_h_face.lex", false, sets);
+        ZTEST_CHECK(p.kind == x1::kPairingPrefix && p.set_path == "data\\m\\Hero.xtx"); /* the longest prefix */
+        p = x1::pair_model_with_set("data\\m\\herald.lex", false, sets);
+        ZTEST_CHECK(p.kind == x1::kPairingPrefix && p.set_path == "data\\m\\her.xtx");
+        p = x1::pair_model_with_set("data\\m\\he.lex", false, sets);
+        ZTEST_CHECK(p.kind == x1::kPairingNone && p.set_path.empty());
+        p = x1::pair_model_with_set("data\\n\\hero.lex", false, sets); /* another directory */
+        ZTEST_CHECK_EQ(p.kind, x1::kPairingNone);
+        p = x1::pair_model_with_set("data\\m\\hero.lex", true, sets);
+        ZTEST_CHECK(p.kind == x1::kPairingEmbedded && p.set_path == "data\\m\\hero.lex#set");
+    }
+
+    const x1::LexTex0 sheet_tex0 = {0, 2, x1::kPixelFormatT8, 7, 6, 1, 0, 32, 0, 0, 0, 1};
+    x1::LexTex0 no_palette_tex0 = sheet_tex0;
+    no_palette_tex0.cbp = 40; /* nothing is uploaded there */
+    const x1::LexTex0 prop_tex0 = {40, 2, x1::kPixelFormatT8, 5, 4, 1, 0, 48, 0, 0, 0, 1};
+    const x1::LexClamp body_clamp = {2, 2, 0, 63, 0, 31}, face_clamp = {2, 2, 64, 127, 32, 63}, whole = {};
+    const std::vector<uint8_t> hero_set = synthetic_sheet(1), copy_set = synthetic_sheet(2);
+    const std::vector<uint8_t> hero =
+        synthetic_model({{"body", sheet_tex0, body_clamp}, {"gun", no_palette_tex0, face_clamp}});
+    const std::vector<uint8_t> face = synthetic_model({{"face", sheet_tex0, face_clamp}});
+    const std::vector<uint8_t> panel =
+        synthetic_model({{"panel", sheet_tex0, body_clamp}, {"panel2", sheet_tex0, face_clamp}});
+    const std::vector<uint8_t> embedded = synthetic_embedded_set();
+    const std::vector<uint8_t> prop = synthetic_model({{"prop", prop_tex0, whole}}, &embedded);
+
+    std::string main_path = (dir / "models.zpk").string();
+    ZpkWriter *w = zpk_writer_create(main_path.c_str(), ZPK_KIND_MAIN, nullptr, 3);
+    const std::pair<const char *, const std::vector<uint8_t> *> files[] = {
+        {"data\\m\\hero.lex", &hero},    {"data\\m\\hero.xtx", &hero_set},   {"data\\m\\hero_face.lex", &face},
+        {"data\\m\\copy.lex", &hero},    {"data\\m\\copy.xtx", &copy_set},   {"data\\m\\prop.lex", &prop},
+        {"data\\ui\\panel.lex", &panel}, {"data\\ui\\sheet.xtx", &hero_set}, {"data\\ui\\other.xtx", &copy_set},
+        {"data\\ui\\lone.xtx", nullptr},
+    };
+    const std::vector<uint8_t> lone_set = synthetic_sheet(3);
+    for (const auto &[path, data] : files) {
+        const std::vector<uint8_t> &bytes = data ? *data : lone_set;
+        ZTEST_CHECK_EQ(zpk_writer_add(w, path, bytes.data(), bytes.size(), 0, 0), Z_OK);
+    }
+    ZTEST_CHECK_EQ(zpk_writer_finish(w), Z_OK);
+
+    std::filesystem::create_directories(dir / "models");
+    x1::ConvertOptions options;
+    options.output_dir = (dir / "models").string();
+    std::map<std::string, int> stages;
+    options.progress = [&](const x1::ConvertProgress &p) { stages[p.stage]++; };
+    x1::RenderPackReport r;
+    ZTEST_CHECK_EQ(x1::build_render_pack(main_path, options, r), Z_OK);
+    for (const std::string &note : r.notes)
+        fprintf(stderr, "note: %s\n", note.c_str());
+    ZTEST_CHECK(r.notes.empty());
+    ZTEST_CHECK_EQ(stages["model scan"], 5);
+    ZTEST_CHECK_EQ(stages["texture twins"], 4); /* three distinct set files and the embedded set */
+    ZTEST_CHECK_EQ(stages["model twins"], 4);   /* hero and copy are one model */
+    ZTEST_CHECK_EQ(r.texture_sets, 6);
+    ZTEST_CHECK_EQ(r.texture_set_twins, 4);
+    ZTEST_CHECK_EQ(r.texture_sets_from_models, 3);
+    ZTEST_CHECK_EQ(r.texture_sets_default, 1);
+    ZTEST_CHECK_EQ(r.texture_images, 2 + 1 + 1 + 3);
+    ZTEST_CHECK_EQ(r.models, 5);
+    ZTEST_CHECK_EQ(r.model_twins, 4);
+    ZTEST_CHECK_EQ(r.models_by_pairing[x1::kPairingSameName], 2);
+    ZTEST_CHECK_EQ(r.models_by_pairing[x1::kPairingBody], 1);
+    ZTEST_CHECK_EQ(r.models_by_pairing[x1::kPairingEmbedded], 1);
+    ZTEST_CHECK_EQ(r.models_by_pairing[x1::kPairingNone], 1);
+    ZTEST_CHECK(r.unpaired.size() == 1 && r.unpaired[0] == "data\\ui\\panel.lex");
+    ZTEST_CHECK_EQ(r.materials, 2 + 1 + 1 + 2);
+    ZTEST_CHECK_EQ(r.windows, 6);
+    ZTEST_CHECK_EQ(r.windows_resolved, 3);
+    ZTEST_CHECK_EQ(r.windows_unbound, 2);
+    /* The gun's palette is in neither set the model is drawn with. */
+    ZTEST_CHECK_EQ(r.uncovered.size(), 2);
+    if (r.uncovered.size() == 2) {
+        ZTEST_CHECK(r.uncovered[0].model_path == "data\\m\\copy.lex" && r.uncovered[0].set_path == "data\\m\\copy.xtx");
+        ZTEST_CHECK(r.uncovered[1].model_path == "data\\m\\hero.lex" && r.uncovered[1].set_path == "data\\m\\hero.xtx");
+        ZTEST_CHECK(r.uncovered[0].block == "gun" && !r.uncovered[0].reflection);
+        ZTEST_CHECK(r.uncovered[0].window.find("palette block 40") != std::string::npos);
+    }
+    ZTEST_CHECK_EQ(r.twins_written, 8);
+    ZTEST_CHECK_EQ(r.paths_written, 6 + 5);
+    options.progress = nullptr;
+    std::string verify_error;
+    ZTEST_CHECK_EQ(x1::verify_pack(r.pack_path, options, verify_error), Z_OK);
+
+    int error = 0;
+    ZpkPack *pack = zpk_open(r.pack_path.c_str(), &error);
+    ZTEST_CHECK(pack != nullptr);
+    if (!pack)
+        return;
+    std::string why;
+    uint8_t hero_set_key[16], copy_set_key[16], key[16], other_key[16];
+    x1::content_key(hero_set.data(), hero_set.size(), hero_set_key);
+    x1::content_key(copy_set.data(), copy_set.size(), copy_set_key);
+    std::vector<uint8_t> bytes, other_bytes;
+
+    /* The set of the hero has the windows of the body and of the face, in window order. Its
+     * second path names the same twin. */
+    x1::TextureTwinView set;
+    ZTEST_CHECK(read_twin(pack, "data\\m\\hero.xtx", bytes, key));
+    ZTEST_CHECK(std::memcmp(key, hero_set_key, 16) == 0);
+    ZTEST_CHECK(read_twin(pack, "data\\ui\\sheet.xtx", other_bytes, other_key));
+    ZTEST_CHECK(std::memcmp(other_key, hero_set_key, 16) == 0);
+    ZTEST_CHECK(x1::parse_texture_twin(bytes.data(), bytes.size(), set, why));
+    ZTEST_CHECK_EQ(set.images.size(), 2);
+    if (set.images.size() == 2) {
+        ZTEST_CHECK(set.images[0].window.x == 0 && set.images[0].window.y == 0);
+        ZTEST_CHECK(set.images[1].window.x == 64 && set.images[1].window.y == 32);
+        ZTEST_CHECK(set.images[1].width == 64 && set.images[1].height == 32);
+        ZTEST_CHECK(set.images[1].window.pixel_format == x1::kPixelFormatT8 &&
+                    set.images[1].window.palette_block == 32);
+        ZTEST_CHECK_EQ(set.images[1].flags, x1::kTextureImageFromModel);
+        int wrong = 0;
+        for (uint32_t y = 0; y < 32; y++) {
+            for (uint32_t x = 0; x < 64; x++) {
+                uint32_t color = palette_color(sheet_index(64 + x, 32 + y), 1);
+                const uint8_t *p = set.images[1].rgba + (static_cast<size_t>(y) * 64 + x) * 4;
+                wrong += (p[0] | p[1] << 8 | p[2] << 16 | static_cast<uint32_t>(p[3]) << 24) != color;
+            }
+        }
+        ZTEST_CHECK_EQ(wrong, 0);
+    }
+    /* The set of the copy is drawn from by the body alone. */
+    ZTEST_CHECK(read_twin(pack, "data\\m\\copy.xtx", bytes, key));
+    ZTEST_CHECK(x1::parse_texture_twin(bytes.data(), bytes.size(), set, why));
+    ZTEST_CHECK(set.images.size() == 1 && set.images[0].window.x == 0 && set.images[0].height == 32);
+    /* A set without a model: both uploads whole, and the sheet through its palette. */
+    ZTEST_CHECK(read_twin(pack, "data\\ui\\lone.xtx", bytes, key));
+    ZTEST_CHECK(x1::parse_texture_twin(bytes.data(), bytes.size(), set, why));
+    ZTEST_CHECK_EQ(set.images.size(), 3);
+    if (set.images.size() == 3) {
+        ZTEST_CHECK(set.images[0].flags == x1::kTextureImageWholeUpload && set.images[0].width == 64);
+        ZTEST_CHECK(set.images[1].flags == x1::kTextureImageWholeUpload && set.images[1].width == 16);
+        ZTEST_CHECK(set.images[2].flags == x1::kTextureImageIndexedGuess && set.images[2].width == 128 &&
+                    set.images[2].height == 64);
+    }
+
+    /* The hero and its copy are one model twin, bound to both sets. The copy's path comes
+     * first, so its set is binding 0 and gives the materials their indices. */
+    x1::ModelTwin model;
+    ZTEST_CHECK(read_twin(pack, "data\\m\\hero.lex", bytes, key));
+    ZTEST_CHECK(read_twin(pack, "data\\m\\copy.lex", other_bytes, other_key));
+    ZTEST_CHECK(std::memcmp(key, other_key, 16) == 0);
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), model, why));
+    ZTEST_CHECK_EQ(model.bindings.size(), 2);
+    ZTEST_CHECK_EQ(model.materials.size(), 2);
+    if (model.bindings.size() == 2 && model.materials.size() == 2) {
+        ZTEST_CHECK(std::memcmp(model.bindings[0].set_key, copy_set_key, 16) == 0);
+        ZTEST_CHECK(std::memcmp(model.bindings[1].set_key, hero_set_key, 16) == 0);
+        ZTEST_CHECK_EQ(model.bindings[0].pairing, x1::kPairingSameName);
+        const uint32_t body = model.runs[model.blocks[0].first_run].material;
+        const uint32_t gun = model.runs[model.blocks[1].first_run].material;
+        ZTEST_CHECK_EQ(model.materials[body].texture.image, 0);
+        ZTEST_CHECK_EQ(model.materials[body].texture.status, x1::kModelTextureResolved);
+        ZTEST_CHECK_EQ(model.materials[gun].texture.image, x1::kModelTwinImageUnresolved);
+        ZTEST_CHECK_EQ(model.materials[gun].texture.status, x1::kModelTextureNotInSet);
+        ZTEST_CHECK_EQ(model.bindings[1].images[body * 2], 0);
+        ZTEST_CHECK_EQ(model.bindings[1].images[gun * 2], x1::kModelTwinImageUnresolved);
+    }
+    /* The face is drawn with the body's set, whose image 1 is its window. */
+    ZTEST_CHECK(read_twin(pack, "data\\m\\hero_face.lex", bytes, key));
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), model, why));
+    ZTEST_CHECK(model.bindings.size() == 1 && model.bindings[0].pairing == x1::kPairingBody);
+    ZTEST_CHECK(model.bindings.size() == 1 && std::memcmp(model.bindings[0].set_key, hero_set_key, 16) == 0);
+    ZTEST_CHECK(model.materials.size() == 1 && model.materials[0].texture.image == 1);
+    /* A model whose sheets its drawing code loads: no binding, the windows stay as they are. */
+    ZTEST_CHECK(read_twin(pack, "data\\ui\\panel.lex", bytes, key));
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), model, why));
+    ZTEST_CHECK(model.bindings.empty() && model.materials.size() == 2);
+    ZTEST_CHECK(model.materials.size() == 2 && model.materials[0].texture.status == x1::kModelTextureUnbound &&
+                model.materials[0].texture.image == x1::kModelTwinImageUnresolved);
+
+    /* The embedded set has its own twin under the model's path with a suffix. */
+    ZTEST_CHECK(read_twin(pack, "data\\m\\prop.lex", bytes, key));
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), model, why));
+    ZTEST_CHECK(model.flags & x1::kModelTwinFlagEmbeddedTextures);
+    ZTEST_CHECK(read_twin(pack, std::string("data\\m\\prop.lex") + x1::kEmbeddedSetSuffix, other_bytes, other_key));
+    uint8_t embedded_key[16];
+    x1::content_key(embedded.data(), embedded.size(), embedded_key);
+    ZTEST_CHECK(std::memcmp(other_key, embedded_key, 16) == 0);
+    ZTEST_CHECK(model.bindings.size() == 1 && model.bindings[0].pairing == x1::kPairingEmbedded &&
+                std::memcmp(model.bindings[0].set_key, embedded_key, 16) == 0);
+    ZTEST_CHECK(model.materials.size() == 1 && model.materials[0].texture.image == 0 &&
+                model.materials[0].texture.base_block == 40);
+    ZTEST_CHECK(x1::parse_texture_twin(other_bytes.data(), other_bytes.size(), set, why));
+    ZTEST_CHECK_EQ(set.images.size(), 1);
+    if (set.images.size() == 1) {
+        ZTEST_CHECK(set.images[0].width == 32 && set.images[0].height == 16 && set.images[0].window.base_block == 40);
+        int wrong = 0;
+        for (uint32_t y = 0; y < 16; y++) {
+            for (uint32_t x = 0; x < 32; x++) {
+                uint32_t color = palette_color(sheet_index(x, y), 77);
+                const uint8_t *p = set.images[0].rgba + (static_cast<size_t>(y) * 32 + x) * 4;
+                wrong += (p[0] | p[1] << 8 | p[2] << 16 | static_cast<uint32_t>(p[3]) << 24) != color;
+            }
+        }
+        ZTEST_CHECK_EQ(wrong, 0);
+    }
+    zpk_close(pack);
+
+    /* The pack does not depend on the number of decoding threads. */
+    std::filesystem::create_directories(dir / "models1");
+    options.output_dir = (dir / "models1").string();
+    options.threads = 1;
+    x1::RenderPackReport single;
+    ZTEST_CHECK_EQ(x1::build_render_pack(main_path, options, single), Z_OK);
+    options.threads = 3;
+    std::filesystem::create_directories(dir / "models3");
+    options.output_dir = (dir / "models3").string();
+    x1::RenderPackReport three;
+    ZTEST_CHECK_EQ(x1::build_render_pack(main_path, options, three), Z_OK);
+    std::vector<uint8_t> pack_a = read_file(single.pack_path), pack_b = read_file(three.pack_path);
+    ZTEST_CHECK(!pack_a.empty() && pack_a == pack_b);
+    ZTEST_CHECK(pack_a == read_file(r.pack_path));
+
+    /* A damaged model and a damaged set are noted and the rest is built. */
+    {
+        std::string path = (dir / "damaged.zpk").string();
+        ZpkWriter *damaged = zpk_writer_create(path.c_str(), ZPK_KIND_MAIN, nullptr, 3);
+        std::vector<uint8_t> bad_model = hero, bad_set = hero_set;
+        bad_model.resize(bad_model.size() / 2);
+        bad_set[9] = 0x7F;
+        zpk_writer_add(damaged, "data\\m\\hero.lex", bad_model.data(), bad_model.size(), 0, 0);
+        zpk_writer_add(damaged, "data\\m\\hero.xtx", bad_set.data(), bad_set.size(), 0, 0);
+        zpk_writer_add(damaged, "data\\m\\hero_face.lex", face.data(), face.size(), 0, 0);
+        ZTEST_CHECK_EQ(zpk_writer_finish(damaged), Z_OK);
+        std::filesystem::create_directories(dir / "damaged");
+        options.output_dir = (dir / "damaged").string();
+        x1::RenderPackReport d;
+        ZTEST_CHECK_EQ(x1::build_render_pack(path, options, d), Z_OK);
+        ZTEST_CHECK_EQ(d.notes.size(), 2);
+        ZTEST_CHECK_EQ(d.texture_set_twins, 0);
+        ZTEST_CHECK_EQ(d.model_twins, 1);
+        ZTEST_CHECK_EQ(x1::verify_pack(d.pack_path, options, verify_error), Z_OK);
+    }
 }
 
 int main(int argc, char **argv) {
@@ -183,6 +647,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(x1::build_render_pack(render.pack_path, options, r2), Z_ERROR_FORMAT);
         ZTEST_CHECK(x1::build_render_pack((dir / "none.zpk").string(), options, r2) != Z_OK);
     }
+    test_sets_and_models(dir);
     std::filesystem::remove_all(dir);
     ZTEST_END();
 }
