@@ -42,7 +42,10 @@ typedef struct ScriptGameLoopState {
     unsigned short kindDetail;
     unsigned int flags;
     unsigned char unmodeled_14[0x54 - 0x14];
-    int scene_reset_counter; /* +0x54: cleared when a scene change starts */
+    /* +0x54: cleared when a scene change starts. The word is the address of the map display
+     * record that the Stage and Toolkit natives follow (main/stage_2.h), so it has the size
+     * of a pointer. */
+    void *scene_reset_counter;
     unsigned char unmodeled_58[0x90 - 0x58];
     float fade_out_red; /* +0x90: fade-out colour, 0.0 to 1.0 per channel */
     float fade_out_green;

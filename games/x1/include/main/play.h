@@ -36,7 +36,7 @@ typedef struct PlayObserver {
  * is touched only by PLAY_checkTCH, still assembly in this TU.
  */
 typedef struct TCHParams {
-    DispatchTable *class_ref; /* +0x00 */
+    zref class_ref;           /* +0x00: the class word of a script object, a 32-bit reference */
     float value;              /* +0x04 */
     int frame;                /* +0x08 */
     int curveIndex;           /* +0x0c */
@@ -71,7 +71,7 @@ typedef struct PlayTCHCurveSet {
 #define PLAY_FLAG_LOOP 0x04
 
 typedef struct Play {
-    int class_ref;       /* +0x00, copied as a VM object-header word (playcontrol.c) */
+    zref class_ref;      /* +0x00, the class word of a script object (playcontrol.c) */
     unsigned int signal; /* +0x04, getSignal__/signal__I (playcontrol.c); play.c's PLAY_setup reset writes it */
     void *timeChart;     /* +0x08, read by setObserver (playcontrol.c) */
     PlaySource *source;  /* +0x0c */
@@ -88,6 +88,8 @@ typedef struct Play {
     PlayObserver observers[PLAY_OBSERVER_COUNT]; /* +0x4c */
     TCHParams callbackParams;                    /* +0x1cc */
 } Play;
+
+_Static_assert(sizeof(TCHParams) == 16, "layout visible to scripts");
 
 /* Functions and data used by other translation units. */
 void x1_PLAY_ctrl(void);

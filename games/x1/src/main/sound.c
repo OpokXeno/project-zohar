@@ -1,91 +1,68 @@
 #include "common.h"
+#include "main/jni.h"
 #include "main/xgl_sound.h"
+
+/*
+ * The natives of xeno/Sound. Every native receives the calling script thread, the argument
+ * slots and the result slot (include/main/jni.h). These are static methods, so the
+ * parameters start at arguments[0]. The natives never read the thread.
+ */
 
 /* streamPlay converts the script's sample rate into the driver's 4.12 pitch (1.0 at 48 kHz). */
 #define SOUND_STREAM_SAMPLE_RATE 48000
 
-/*
- * The script VM's per-thread context (JThread, declared in src/main/chr.h).
- * These natives never read the context.
- */
-typedef struct JThread JThread;
-
-/* The call block of Sound.sequencePlay(int, int): the channel to play the
-   sequence on and its playback volume. */
-typedef struct SoundChannelVolumeCall {
-    int channel;
-    int volume;
-} SoundChannelVolumeCall;
-
-/* The call block of Sound.sequenceStop(int, int): the channel to fade out
-   and the fade-out time. */
-typedef struct SoundChannelTimeCall {
-    int channel;
-    int time;
-} SoundChannelTimeCall;
-
-/* The call block of Sound.effectPlay(int, int, int): the effect sound ID,
-   its volume and its pan; the engine call's trailing flags argument is
-   fixed to 0 by this native. */
-typedef struct SoundEffectPlayCall {
-    int sound_id;
-    int volume;
-    int pan;
-} SoundEffectPlayCall;
-
-/* The call block for Sound.streamPlay(int, int, int, int). */
-typedef struct SoundStreamPlayCall {
-    int source_id;
-    int pitch;
-    int volume;
-    int pan;
-} SoundStreamPlayCall;
-
-/* xglSoundSequenceFadeOut is defined in src/main/xgl_sound.c. */
+/* Defined in src/main/xgl_sound.c. */
 extern void x1_xglSoundSequenceFadeOut(int time);
-
-/* Declared with the (sound_id, volume, pan, flags) shape used by src/ov12/xrg_sound.h. */
 extern void x1_xglSoundEffectParamID(int sound_id, int volume, int pan, int flags);
 
-void x1_Java_xeno_Sound_sequencePlay__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_xglSoundSequenceNormal(*arguments);
+/* Sound.sequencePlay(int volume). */
+void x1_Java_xeno_Sound_sequencePlay__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_xglSoundSequenceNormal(arguments[0].i);
 }
 
-void x1_Java_xeno_Sound_sequencePlay__II(JThread *thread, SoundChannelVolumeCall *arguments, unsigned int *result) {
-    x1_xglSoundSequenceNormal2(arguments->channel, arguments->volume);
+/* Sound.sequencePlay(int channel, int volume). */
+void x1_Java_xeno_Sound_sequencePlay__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_xglSoundSequenceNormal2(arguments[0].i, arguments[1].i);
 }
 
-void x1_Java_xeno_Sound_sequenceStop__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_xglSoundSequenceFadeOut(*arguments);
+/* Sound.sequenceStop(int time). */
+void x1_Java_xeno_Sound_sequenceStop__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_xglSoundSequenceFadeOut(arguments[0].i);
 }
 
-void x1_Java_xeno_Sound_sequenceStop__II(JThread *thread, SoundChannelTimeCall *arguments, unsigned int *result) {
-    x1_xglSoundSequenceFadeOut2(arguments->channel, arguments->time);
+/* Sound.sequenceStop(int channel, int time). */
+void x1_Java_xeno_Sound_sequenceStop__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_xglSoundSequenceFadeOut2(arguments[0].i, arguments[1].i);
 }
 
-void x1_Java_xeno_Sound_effectPlay__III(JThread *thread, SoundEffectPlayCall *arguments, unsigned int *result) {
-    x1_xglSoundEffectParamID(arguments->sound_id, arguments->volume, arguments->pan, 0);
+/* Sound.effectPlay(int id, int volume, int pan): the engine call's last argument is fixed to 0. */
+void x1_Java_xeno_Sound_effectPlay__III(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_xglSoundEffectParamID(arguments[0].i, arguments[1].i, arguments[2].i, 0);
 }
 
-void x1_Java_xeno_Sound_effectStop__I(JThread *thread, int *arguments, unsigned int *result) {
-    x1_xglSoundEffectStopID(*arguments, 0);
+void x1_Java_xeno_Sound_effectStop__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    x1_xglSoundEffectStopID(arguments[0].i, 0);
 }
 
 /*
- * Opens the VAG stream for Sound.streamPlay. The source id is written as six decimal digits into
- * data\sound\vda\s<id>.vdm for ids below 1000000 (mono) or .vds above that (stereo). The pitch is
- * scaled from 48 kHz into the driver's 4.12 format.
+ * Sound.streamPlay(int id, int rate, int volume, int pan): opens the voice stream. The source
+ * id is written as six decimal digits into data\sound\vda\s<id>.vdm for ids below 1000000
+ * (mono) or .vds above that (stereo). The pitch is scaled from 48 kHz into the driver's 4.12
+ * format.
  */
-void x1_Java_xeno_Sound_streamPlay__IIII(JThread *thread, SoundStreamPlayCall *arguments, unsigned int *result) {
+void x1_Java_xeno_Sound_streamPlay__IIII(JThread *thread, VMSlot *arguments, VMSlot *result) {
     static char base[17] = "data\\sound\\vda\\s";
     char path[256];
     const char *prefix;
     char *path_end;
     int quotient;
     int digit_index;
+    int pitch = arguments[1].i;
+    int volume = arguments[2].i;
+    int pan = arguments[3].i;
 
     prefix = base;
-    quotient = arguments->source_id;
+    quotient = arguments[0].i;
     path_end = path;
     if ((*path_end = *prefix) != '\0') {
         do {
@@ -108,13 +85,12 @@ void x1_Java_xeno_Sound_streamPlay__IIII(JThread *thread, SoundStreamPlayCall *a
         path_end[9] = 'm';
         path_end[10] = '\0';
         x1_xglSoundStreamStop(0);
-        x1_xglSoundStreamOpenVagMultiParam(0, path, (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE, arguments->volume,
-                                        arguments->pan);
+        x1_xglSoundStreamOpenVagMultiParam(0, path, (pitch << 12) / SOUND_STREAM_SAMPLE_RATE, volume, pan);
         return;
     }
 
     path_end[9] = 's';
     path_end[10] = '\0';
     x1_xglSoundStreamStop(0);
-    x1_xglSoundStreamOpenVagStereoParam(0, path, (arguments->pitch << 12) / SOUND_STREAM_SAMPLE_RATE, arguments->volume);
+    x1_xglSoundStreamOpenVagStereoParam(0, path, (pitch << 12) / SOUND_STREAM_SAMPLE_RATE, volume);
 }

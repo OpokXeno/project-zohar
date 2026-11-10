@@ -1,66 +1,37 @@
 #ifndef LAYOUT_RECOVERY_PRIVATE_H
 #define LAYOUT_RECOVERY_PRIVATE_H
 
-/*
- * u8/u16 and the JavaField record come from the shared header rather than
- * being respelled here.
- * JavaField is the record lookupClassField returns; its `offset` member is
- * the byte offset of the named field inside an instance of the class, which
- * is the only member this translation unit reads.
- */
 #include "shared.h"
+#include "main/act_1.h"
+#include "main/exm_2.h"
 #include "main/jni.h"
-#include "main/Undulate.h"
+#include "main/sef.h"
 #include "main/string_utf_get_hash.h"
+#include "main/toolkit.h"
+#include "main/Undulate.h"
+#include "x1_script_mem.h"
 
 /*
- * The Java xeno.Effect peer LAYOUT_mapID_setEffect's field lookup resolves
- * to: only the position and the one rotation component this TU writes
- * (swc1 at 0x2f6fe4/0x2f6fec/0x2f6ff4/0x2f6ffc, offsets +0x80/+0x84/+0x88/
- * +0x94), matching the position/rotation pair LAYOUT_mapID_setUnit and
- * LAYOUT_mapID_setChr read at their own peer's +0x10/+0x20 and +0x10/+0x50.
+ * The xeno/util/Layout object that Layout.getManager returns: the class word and the
+ * locator group that Layout.set reads back from the object (the loads at
+ * 0x2f712c, 0x2f7164 and 0x2f719c of the original).
+ *
+ * The original kept the two words as static data (0x004DC6B0 and 0x004DC6B4). Scripts hold
+ * the object's reference, so the port keeps the record in the game's range.
  */
-typedef struct LayoutEffectPeer {
-    unsigned char unmodeled_000[0x80];
-    float position[3]; /* +0x80 */
-    unsigned char unmodeled_08c[0x94 - 0x8C];
-    float rotation_y; /* +0x94 */
-} LayoutEffectPeer;
-
-/* The script VM's per-thread context: an opaque pointer this TU's JNI
- * entry points receive but never dereference. */
-typedef struct JThread JThread;
-
-/*
- * A Java object reference: the class-pointer header (unused here) followed
- * by an int field this TU reads as a locator group number (lw a1,4(s1) at
- * 0x2f712c/0x2f7164/0x2f719c).
- */
-typedef struct LayoutMapIdObject {
-    unsigned char unmodeled_00[4];
+typedef struct LayoutManager {
+    zref class_ref;    /* +0x0 */
     int locator_group; /* +0x4 */
-} LayoutMapIdObject;
+} LayoutManager;
 
-/*
- * Java_xeno_util_Layout_set__Ljava_lang_Object_I's call block: the object
- * carrying the locator group, the Chr/Unit/Effect target object, and the int
- * argument (lw a1,-13260(gp)/8c500004/8c520008/8c510000 at
- * 0x2f7108-0x2f711c).
- */
-typedef struct LayoutSetArgs {
-    LayoutMapIdObject *map; /* +0x0 */
-    u8 *target;             /* +0x4 */
-    int unit_id;            /* +0x8 */
-} LayoutSetArgs;
+_Static_assert(sizeof(LayoutManager) == 8, "the two words of the original");
 
-/* Java_xeno_util_Layout_getManager__I's own manager singleton (main VA
- * 0x004DC6B0). The word right after it (0x004DC6B4) has no entry in
- * config/symbols/main.txt and keeps its splat name. */
+/* The locator group of the last Layout.getManager call: the second word of the original's
+ * record under its own name. */
 extern int x1_layoutManagerId;
 
-/* canon: config/header-canon.json, as src/main/toolkit.h and src/main/chr.h
- * spell it. The former `void *` return here forced every use site to respell
- * the +16 read as a cast. */
-extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
+void x1_LAYOUT_mapID_setUnit(SceneObject unit_object, int locator_group, int unit_id);
+void x1_LAYOUT_mapID_setChr(SceneObject chr_object, int locator_group, int unit_id);
+void x1_LAYOUT_mapID_setEffect(SceneObject effect_object, int locator_group, int unit_id);
 
 #endif

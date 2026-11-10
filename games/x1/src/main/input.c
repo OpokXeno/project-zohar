@@ -1,110 +1,80 @@
 #include "common.h"
 #include "shared.h"
 #include "main/jni.h"
-#include "main/find_native_method.h"
-#include "main/string_utf_get_hash.h"
+#include "main/toolkit.h"
+#include "main/xgl_pad.h"
 
 /*
- * The script VM's per-thread context. Every Java native receives
- * (thread, arguments, result).
- */
-typedef struct JThread JThread;
-
-/*
- * Call block of Java_xeno_util_Input_create__I: the controller number the
- * new xeno.util.Input instance is bound to, written straight into the "id"
- * field the getters below read back.
- */
-typedef struct InputCreateCall {
-    int id; /* +0x00 */
-} InputCreateCall;
-
-/*
- * Call block of Java_xeno_util_Input_getButton__/getEdge__/getRepeat__:
- * `this`, the pad wrapper instance whose "id" field selects the PadData
- * entry the button state is read from.
- */
-typedef struct InputObjectCall {
-    SceneObject object; /* +0x00 */
-} InputObjectCall;
-
-/*
- * One controller's pad state, as far as this file reads it: held and pressed
- * are the halfwords at PadData +0x28 and +0x2a; +0x2c (repeat) is read only
- * by Java_xeno_util_Input_getRepeat__.
+ * The natives of xeno/util/Input. Every native receives the calling script thread, the
+ * argument slots and the result slot (include/main/jni.h).
  *
- * The 0x68-byte stride below is the multiply id * 0x68 that the getters
- * share (strength-reduced by the compiler to shifts and adds).
- *
- * This is a per-controller array view of the PadData symbol, declared
- * locally for this file only.
+ * An Input object stands for one controller: its "id" field selects the pad record that the
+ * getters read. The button words of a record are those at +0x28 (held), +0x2a (pressed) and
+ * +0x2c (repeat) of the original.
  */
-typedef struct InputPadEntry {
-    unsigned char unmodeled_00[0x28];
-    u16 held;    /* +0x28 */
-    u16 pressed; /* +0x2a */
-    u16 repeat;  /* +0x2c */
-    unsigned char unmodeled_2e[0x68 - 0x2e];
-} InputPadEntry;
 
-/* The "id" field name every lookupClassField(classJava_xeno_util_Input, ...)
- * call below looks up. */
-extern const char x1_inputIdFieldName[];
+/* Number of pad records. */
+#define INPUT_PAD_COUNT 2
 
-extern InputPadEntry x1_PadData[];
+extern XglPadRecord x1_PadData[INPUT_PAD_COUNT];
 
-extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
+/* The "id" field name every lookup below looks up. */
 const char x1_inputIdFieldName[] = "id";
+
+/*
+ * The pad record of an Input object. The original indexed the pad records with the id
+ * without a test and read whatever lay behind them for an id that is no controller. Here
+ * such an object is reported and has no record.
+ */
+static const XglPadRecord *inputPad(const VMSlot *slot) {
+    SceneObject object = x1_XTK_argObject(slot);
+    int id;
+
+    if (object == 0) {
+        return 0;
+    }
+    id = x1_XTK_field(object, x1_classJava_xeno_util_Input, x1_inputIdFieldName)->i;
+    if (id < 0 || id >= INPUT_PAD_COUNT) {
+        x1_script_fault("Input object with controller number %d", id);
+        return 0;
+    }
+    return &x1_PadData[id];
+}
 
 /*
  * Input.create(int) builds the xeno/util/Input instance the getters below
  * are called on: it allocates the instance, stores the requested controller
  * number in the class's "id" field and returns the new reference through
  * the call's result slot.
- *
- * The result slot keeps the plain word type it is written as: the id-field
- * store stays ahead of the result store only while both are accesses of
- * one type.
  */
-void x1_Java_xeno_util_Input_create__I(JThread *thread, InputCreateCall *arguments, int *result) {
+void x1_Java_xeno_util_Input_create__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    int id = arguments[0].i;
     SceneObject object;
-    JavaField *id_field;
 
     object = x1_newObject(x1_classJava_xeno_util_Input);
-    id_field = x1_lookupClassField(x1_classJava_xeno_util_Input, x1_loadConstString(x1_inputIdFieldName, -1), 0);
-    *(int *)(object + id_field->offset) = arguments->id;
-    *result = (int)object;
+    /* The original wrote the field of a null object when the script heap was full. */
+    if (object == 0) {
+        result[0].i = 0;
+        return;
+    }
+    x1_XTK_field(object, x1_classJava_xeno_util_Input, x1_inputIdFieldName)->i = id;
+    x1_slotSetPtr(&result[0], object);
 }
 
-void x1_Java_xeno_util_Input_getButton__(JThread *thread, InputObjectCall *arguments, unsigned int *result) {
-    SceneObject object;
-    JavaField *id_field;
-    int id;
+void x1_Java_xeno_util_Input_getButton__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    const XglPadRecord *pad = inputPad(&arguments[0]);
 
-    object = arguments->object;
-    id_field = x1_lookupClassField(x1_classJava_xeno_util_Input, x1_loadConstString(x1_inputIdFieldName, -1), 0);
-    id = *(int *)(object + id_field->offset);
-    *result = x1_PadData[id].held;
+    result[0].i = pad != 0 ? pad->buttons : 0;
 }
 
-void x1_Java_xeno_util_Input_getEdge__(JThread *thread, InputObjectCall *arguments, unsigned int *result) {
-    SceneObject object;
-    JavaField *id_field;
-    int id;
+void x1_Java_xeno_util_Input_getEdge__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    const XglPadRecord *pad = inputPad(&arguments[0]);
 
-    object = arguments->object;
-    id_field = x1_lookupClassField(x1_classJava_xeno_util_Input, x1_loadConstString(x1_inputIdFieldName, -1), 0);
-    id = *(int *)(object + id_field->offset);
-    *result = x1_PadData[id].pressed;
+    result[0].i = pad != 0 ? pad->pressed : 0;
 }
 
-void x1_Java_xeno_util_Input_getRepeat__(JThread *thread, InputObjectCall *arguments, unsigned int *result) {
-    SceneObject object;
-    JavaField *id_field;
-    int id;
+void x1_Java_xeno_util_Input_getRepeat__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    const XglPadRecord *pad = inputPad(&arguments[0]);
 
-    object = arguments->object;
-    id_field = x1_lookupClassField(x1_classJava_xeno_util_Input, x1_loadConstString(x1_inputIdFieldName, -1), 0);
-    id = *(int *)(object + id_field->offset);
-    *result = x1_PadData[id].repeat;
+    result[0].i = pad != 0 ? pad->repeated : 0;
 }

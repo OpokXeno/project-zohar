@@ -3,55 +3,70 @@
 #include "main/jni.h"
 #include "main/nml_model_set.h"
 #include "main/string_utf_get_hash.h"
+#include "main/toolkit.h"
 #include "main/xgl_light.h"
+
+/*
+ * The natives of xeno/Light. Every native receives the calling script thread, the argument
+ * slots and the result slot (include/main/jni.h). arguments[0] is the Light object and the
+ * declared parameters follow.
+ *
+ * A Light object stands for one light of a light set: id 0 is the ambient light and ids 1
+ * to 3 are the parallel lights. Its "peer" field refers to the light set: the light record
+ * of a character, which is part of the actor and is named by a peer handle, or null for
+ * the current light set of the studio.
+ *
+ * The vectors are aligned to 16 bytes because the light functions copy them as quadwords.
+ */
 
 /* Single-precision pi (IEEE-754 bits 0x40490fdb). */
 #define PI_F (3.141592741f)
 
 #define HALF_TURN_RADIANS PI_F
 
-typedef struct JThread JThread;
-
-typedef struct LightVectorCall {
-    SceneObject object;
-    float x;
-    float y;
-    float z;
-} LightVectorCall;
-
 extern const char x1_lightIdFieldName[];
 extern const char x1_lightPeerFieldName[];
 
-extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 extern void *x1_xglStudioGetLight2(void);
 extern void x1_xglLightIntensityAmbient(void *light, void *intensity);
 extern void x1_xglLightIntensityParallel(void *light, int index, void *intensity);
 extern void x1_xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
 
 /*
+ * The id and the light set of the Light object in a slot. The set is the object's peer, or
+ * the current studio light set when the object has none. Returns 0 for a null object, which
+ * the original followed.
+ */
+static int lightOf(const VMSlot *slot, int *light_id, void **light) {
+    SceneObject object = x1_XTK_argObject(slot);
+
+    if (object == 0) {
+        return 0;
+    }
+    *light_id = x1_XTK_field(object, x1_classJava_xeno_Light, x1_lightIdFieldName)->i;
+    *light = x1_XTK_peer(object, x1_classJava_xeno_Light, x1_lightPeerFieldName);
+    if (*light == 0) {
+        *light = x1_xglStudioGetLight2();
+    }
+    return 1;
+}
+
+/*
  * Sets the intensity of the Light object's light from (x, y, z): the ambient light for
  * id 0, otherwise parallel light id - 1.  Uses the current studio light when the
  * object has no peer light.
  */
-void x1_Java_xeno_Light_setColor__FFF(JThread *thread, LightVectorCall *arguments) {
-    SceneObject object = arguments->object;
-    JavaField *id_field;
-    JavaField *peer_field;
+void x1_Java_xeno_Light_setColor__FFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     int light_id;
     void *light;
-    Vector4 intensity;
+    _Alignas(16) Vector4 intensity;
 
-    id_field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_lightIdFieldName, -1), 0);
-    light_id = *(int *)(object + id_field->offset);
-    peer_field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_lightPeerFieldName, -1), 0);
-    light = *(void **)(object + peer_field->offset);
-    if (light == 0) {
-        light = x1_xglStudioGetLight2();
+    if (!lightOf(&arguments[0], &light_id, &light)) {
+        return;
     }
-
-    intensity.x = arguments->x;
-    intensity.y = arguments->y;
-    intensity.z = arguments->z;
+    intensity.x = arguments[1].f;
+    intensity.y = arguments[2].f;
+    intensity.z = arguments[3].f;
     intensity.w = 1.0f;
     if (light_id == 0) {
         x1_xglLightIntensityAmbient(light, &intensity);
@@ -61,51 +76,35 @@ void x1_Java_xeno_Light_setColor__FFF(JThread *thread, LightVectorCall *argument
 }
 
 /* Sets the direction of parallel light id - 1 from (x, y, z) given in degrees. */
-void x1_Java_xeno_Light_setDirection__FFF(JThread *thread, LightVectorCall *arguments) {
-    SceneObject object = arguments->object;
-    JavaField *id_field;
-    JavaField *peer_field;
+void x1_Java_xeno_Light_setDirection__FFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     int light_id;
     void *light;
-    Vector4 angles;
+    _Alignas(16) Vector4 angles;
 
-    id_field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_lightIdFieldName, -1), 0);
-    light_id = *(int *)(object + id_field->offset);
-    peer_field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_lightPeerFieldName, -1), 0);
-    light = *(void **)(object + peer_field->offset);
-    if (light == 0) {
-        light = x1_xglStudioGetLight2();
+    if (!lightOf(&arguments[0], &light_id, &light)) {
+        return;
     }
-
-    angles.x = (arguments->x / 180.0f) * HALF_TURN_RADIANS;
-    angles.y = (arguments->y / 180.0f) * HALF_TURN_RADIANS;
-    angles.z = (arguments->z / 180.0f) * HALF_TURN_RADIANS;
+    angles.x = (arguments[1].f / 180.0f) * HALF_TURN_RADIANS;
+    angles.y = (arguments[2].f / 180.0f) * HALF_TURN_RADIANS;
+    angles.z = (arguments[3].f / 180.0f) * HALF_TURN_RADIANS;
     angles.w = 1.0f;
     x1_xglLightAngle(light, light_id - 1, &angles);
 }
 
-/* Sets the direction of parallel light id - 1 to (x, y, z); ignored unless the index is 0 to 2. */
-void x1_Java_xeno_Light_setDirection2__FFF(JThread *thread, LightVectorCall *arguments) {
-    SceneObject object = arguments->object;
-    JavaField *id_field;
-    JavaField *peer_field;
+/* Sets the direction of parallel light id - 1 to (x, y, z). Ignored unless the index is 0 to 2. */
+void x1_Java_xeno_Light_setDirection2__FFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
     int light_id;
     unsigned int parallel_index;
     void *light;
-    Vector4 direction;
+    _Alignas(16) Vector4 direction;
 
-    id_field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_lightIdFieldName, -1), 0);
-    light_id = *(int *)(object + id_field->offset);
-    peer_field = x1_lookupClassField(x1_classJava_xeno_Light, x1_loadConstString(x1_lightPeerFieldName, -1), 0);
-    light = *(void **)(object + peer_field->offset);
-    if (light == 0) {
-        light = x1_xglStudioGetLight2();
+    if (!lightOf(&arguments[0], &light_id, &light)) {
+        return;
     }
-
     parallel_index = light_id - 1;
-    direction.x = arguments->x;
-    direction.y = arguments->y;
-    direction.z = arguments->z;
+    direction.x = arguments[1].f;
+    direction.y = arguments[2].f;
+    direction.z = arguments[3].f;
     direction.w = 1.0f;
     if (parallel_index < 3U) {
         x1_xglLightDirection(light, parallel_index, &direction);
@@ -113,41 +112,29 @@ void x1_Java_xeno_Light_setDirection2__FFF(JThread *thread, LightVectorCall *arg
 }
 
 /* Sets the colour of global point light `arguments[1]` from the three float arguments. */
-void x1_Java_xeno_Light_setGlobalPointLightCol__IFFF(void *thread, void *argument_block) {
-    union LightJavaArgument {
-        void *reference;
-        int integer;
-        float real;
-    } *arguments = argument_block;
-    Vector4 color;
+void x1_Java_xeno_Light_setGlobalPointLightCol__IFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    _Alignas(16) Vector4 color;
 
-    color.x = arguments[2].real;
-    color.y = arguments[3].real;
-    color.z = arguments[4].real;
-    x1_nmlModelSetGlobalPointLightCol(arguments[1].integer, &color);
+    color.x = arguments[2].f;
+    color.y = arguments[3].f;
+    color.z = arguments[4].f;
+    x1_nmlModelSetGlobalPointLightCol(arguments[1].i, &color);
 }
 
 /* Sets the position of global point light `arguments[1]` from the three float arguments. */
-void x1_Java_xeno_Light_setGlobalPointLightPos__IFFF(void *thread, void *argument_block) {
-    union LightJavaArgument {
-        void *reference;
-        int integer;
-        float real;
-    } *arguments = argument_block;
-    Vector4 position;
+void x1_Java_xeno_Light_setGlobalPointLightPos__IFFF(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    _Alignas(16) Vector4 position;
 
-    position.x = arguments[2].real;
-    position.y = arguments[3].real;
-    position.z = arguments[4].real;
-    x1_nmlModelSetGlobalPointLightPos(arguments[1].integer, &position);
+    position.x = arguments[2].f;
+    position.y = arguments[3].f;
+    position.z = arguments[4].f;
+    x1_nmlModelSetGlobalPointLightPos(arguments[1].i, &position);
 }
 
-void x1_Java_xeno_Light_setGlobalPointLightReset__(void) {
+void x1_Java_xeno_Light_setGlobalPointLightReset__(JThread *thread, VMSlot *arguments, VMSlot *result) {
     x1_nmlModelSetGlobalPointLightReset();
 }
 
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
- * order. */
 const char x1_lightIdFieldName[8] = "id";
 
 const char x1_lightPeerFieldName[8] = "peer";

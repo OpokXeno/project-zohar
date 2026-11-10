@@ -2,6 +2,7 @@
 #include "main/play.h"
 #include "play.h"
 #include "main/jni.h"
+#include "x1_script_mem.h"
 
 #define PLAY_CAMERA_COUNT 8
 #define PLAY_CAMERA_MODE_DEFAULT 0x10
@@ -12,10 +13,19 @@
 
 const char x1_playFrameFormat[24] = "FRAME %6d (%6d, %6d)\n";
 
-Play x1_playControl;
+/*
+ * The playback controller. It was a static record of the original. PlayControl.create hands
+ * it to scripts as an object, so the port keeps it in the game's range: it is made on the
+ * first use and again, zeroed, after the script memory was closed.
+ */
+static Play *playControl;
 
+/* The controller, or null when the game's range is full. */
 Play *x1_PLAY_getCurrent(void) {
-    return &x1_playControl;
+    if (playControl == 0 || !x1_script_ptr_ok(playControl, sizeof(Play))) {
+        playControl = x1_script_record_alloc(sizeof(Play), "x1 play control");
+    }
+    return playControl;
 }
 
 /* Resets `play` to its defaults: no camera, the default end time and frame step, and empty observers. */
@@ -133,7 +143,11 @@ void x1_PLAY_ctrl(void) {
     int curve_index;
     int key;
 
-    play = &x1_playControl;
+    /* A controller that nothing has asked for yet is not enabled. */
+    play = playControl;
+    if (play == 0 || !x1_script_ptr_ok(play, sizeof(Play))) {
+        return;
+    }
     pad_data = &x1_PadData;
 
     if (play->flags & PLAY_FLAG_ENABLED) {
@@ -233,7 +247,7 @@ void x1_PLAY_ctrl(void) {
 
 /* Returns the play's callback parameter block, with its class reference set to xeno.util.TCHParams. */
 TCHParams *x1_PLAY_getCallBackParams(Play *play) {
-    play->callbackParams.class_ref = x1_classJava_xeno_util_TCHParams->classPointer;
+    play->callbackParams.class_ref = zref_from_ptr(x1_classJava_xeno_util_TCHParams->classPointer);
     return &play->callbackParams;
 }
 

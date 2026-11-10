@@ -243,6 +243,14 @@ void *x1_script_peer(zref reference) {
     return x1_script_ref(reference, 1);
 }
 
+zref x1_script_peer_ref(void *record) {
+    if (record == 0)
+        return 0;
+    if (x1_script_in_range(record))
+        return zref_from_ptr(record);
+    return x1_script_peer_register(record);
+}
+
 void x1_script_trace_enable(int enabled) {
     sTraceEnabled = enabled != 0;
 }

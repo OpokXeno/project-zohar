@@ -6,226 +6,200 @@
 #include "main/init_vm.h"
 #include "main/string_utf_get_hash.h"
 
-/* Native integer arguments occupy complete 32-bit VM slots. The camera
- * controller takes the low halfword. The VM passes frame bounds as raw
- * operand words; copy their representation into signed Java integers before
- * converting frames to seconds, preserving negative frame values. */
-typedef struct PlayControlIntegerCall {
-    Play *control;
-    int cameraIndex;
-    int flags;
-} PlayControlIntegerCall;
+/*
+ * The natives of xeno/PlayControl. Every native receives the calling script thread, the
+ * argument slots and the result slot (include/main/jni.h). For an instance method
+ * arguments[0] is the controller and the declared parameters follow.
+ *
+ * A PlayControl object is the playback controller record of main/play.c itself, which lies
+ * in the game's range. The camera data and the time chart that a script hands over are
+ * objects that Toolkit.loadResource returned: references to file data.
+ *
+ * The original read through a null controller, observer or string. Here such a call does
+ * nothing.
+ */
 
-typedef struct PlayControlTimingCall {
-    Play *control;
-    int cameraIndex;
-    int flags;
-    unsigned int frameRangeBits[2];
-    float frameStep;
-} PlayControlTimingCall;
+/* The controller record of the PlayControl object in a slot. */
+static Play *playOf(const VMSlot *slot) {
+    return x1_JNI_objectFromRef(x1_slotRef(slot), sizeof(Play));
+}
+
+/* The method name()V of the observer's class, or null when a reference is bad. */
+static JavaMethod *observerMethod(SceneObject observer, zref name) {
+    int length;
+    const char *bytes = x1_JNI_getStringBytes(name, &length);
+    JavaClass *observer_class = observer != 0 ? x1_JNI_getObjectClass(observer) : 0;
+
+    if (bytes == 0 || observer_class == 0) {
+        return 0;
+    }
+    return x1_findMethod(observer_class, x1_loadConstString(bytes, length), x1_TYPE_Void);
+}
 
 /*
- * The script VM's per-thread context (see src/main/jni.h). Every Java native in
- * this TU receives it as its first argument, which the natives do not use, in
- * the same (thread, arguments[, result]) convention as src/main/runtime.c and
- * src/main/camera.c.
+ * PlayControl.create(): returns the current playback controller as a script object. The
+ * class word that the original writes is that of xeno/util/Window, not of a class of its
+ * own.
  */
-typedef struct JThread JThread;
-
-typedef struct PlayControlStringStorage {
-    unsigned char unmodeled_00[4];
-    int length;
-    const char *bytes;
-} PlayControlStringStorage;
-
-typedef struct PlayControlString {
-    ObjectHeader header;
-    PlayControlStringStorage *storage;
-} PlayControlString;
-
-typedef struct PlayControlSetObserverArguments {
-    Play *control;
-    int event_id;
-    int event_key;
-    SceneObject observer;
-    PlayControlString *method_name;
-} PlayControlSetObserverArguments;
-
-typedef struct PlayControlSetChartObserverArguments {
-    Play *control;
-    int event_id;
-    PlayControlString *chart_name;
-    SceneObject observer;
-    PlayControlString *method_name;
-} PlayControlSetChartObserverArguments;
-
-/* The call block of signal__I (java signature "(I)V"): the receiving
-   PlayControl's native handle and the signal value to store. */
-typedef struct PlayControlSignalArguments {
-    Play *control; /* +0x0 */
-    int value;     /* +0x4 */
-} PlayControlSignalArguments;
-
-/* The call block of loadCamera__Ljava_lang_Object_ (java signature
-   "(Ljava/lang/Object;)V"): the receiving PlayControl's native handle and
-   the Object argument, stored verbatim into the handle's source field. */
-typedef struct PlayControlLoadCameraArguments {
-    Play *control; /* +0x0 */
-    void *camera;  /* +0x4 */
-} PlayControlLoadCameraArguments;
-
-/* The call block of loadTimeChart__Ljava_lang_Object_ (java signature
-   "(Ljava/lang/Object;)V"): the receiving PlayControl's native handle and
-   the Object argument, passed through to PLAY_setTimeChart unchanged. */
-typedef struct PlayControlLoadTimeChartArguments {
-    Play *control;    /* +0x0 */
-    void *time_chart; /* +0x4 */
-} PlayControlLoadTimeChartArguments;
-
-typedef struct PlayControlCallBackParams PlayControlCallBackParams;
-
-extern Play *x1_PLAY_getCurrent(void);
-
-extern void x1_PLAY_setObserver(Play *play, int event_id, int event_key, SceneObject observer, JavaMethod *method);
-
-extern JavaMethod *x1_findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
-
-extern int x1_TCH_getInfoID(void *chart, const char *name, int length);
-
-/* Defined in src/main/play.c; declared here because a TU-local declaration
-   cannot be included from another TU. Stores its second argument into the
-   playback controller's timeChart field (play.h +0x08). */
-extern void x1_PLAY_setTimeChart(Play *play, void *time_chart);
-
-extern PlayControlCallBackParams *x1_PLAY_getCallBackParams(Play *play);
-
-/* Create the native playback object and attach the class reference expected by
-   the script VM's SceneObject header. */
-void x1_Java_xeno_PlayControl_create__(JThread *thread, void *arguments, int *result) {
+void x1_Java_xeno_PlayControl_create__(JThread *thread, VMSlot *arguments, VMSlot *result) {
     JavaClass *window_class;
     Play *play;
 
     window_class = x1_classJava_xeno_util_Window;
     play = x1_PLAY_getCurrent();
-    play->class_ref = (int)window_class->classPointer;
-    *result = (int)play;
+    if (play == 0) {
+        result[0].i = 0;
+        return;
+    }
+    x1_slotSetRef(&result[0], x1_JNI_bindRecord(play, window_class));
 }
 
 /* Returns the playback controller's signal word. */
-void x1_Java_xeno_PlayControl_getSignal__(JThread *thread, Play **arguments, int *result) {
-    *result = (*arguments)->signal;
+void x1_Java_xeno_PlayControl_getSignal__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
+
+    result[0].i = play != 0 ? (int)play->signal : 0;
 }
 
 /* Sets the playback controller's signal word to the given value. */
-void x1_Java_xeno_PlayControl_signal__I(JThread *thread, PlayControlSignalArguments *arguments) {
-    arguments->control->signal = arguments->value;
+void x1_Java_xeno_PlayControl_signal__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
+
+    if (play != 0) {
+        play->signal = arguments[1].i;
+    }
 }
 
-/* Stores the camera index and flags, then sets up the playback controller. */
-void x1_Java_xeno_PlayControl_init__II(JThread *thread, const PlayControlIntegerCall *arguments) {
-    Play *play = arguments->control;
-    Play *control = play;
+/* Stores the camera index (the low halfword of its slot) and flags, then sets up the playback controller. */
+void x1_Java_xeno_PlayControl_init__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
 
-    __builtin_memcpy(&control->cameraIndex, &arguments->cameraIndex, sizeof(control->cameraIndex));
-    control->flags = arguments->flags;
+    if (play == 0) {
+        return;
+    }
+    play->cameraIndex = arguments[1].s;
+    play->flags = arguments[2].i;
     x1_PLAY_setup(play);
 }
 
 /*
- * Initializes the playback controller like init__II, and converts the frame range
+ * PlayControl.init(int camera, int flags, int startFrame, int endFrame, float step):
+ * initializes the playback controller like init__II, and converts the frame range
  * and frame step to seconds for the start time, end time and current time.
  */
-void x1_Java_xeno_PlayControl_init__IIIIF(JThread *thread, const PlayControlTimingCall *arguments) {
-    Play *control = arguments->control;
+void x1_Java_xeno_PlayControl_init__IIIIF(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *control = playOf(&arguments[0]);
     int start_frame;
     int end_frame;
     float start_time;
     float frame_step;
 
-    __builtin_memcpy(&control->cameraIndex, &arguments->cameraIndex, sizeof(control->cameraIndex));
-    control->flags = arguments->flags;
+    if (control == 0) {
+        return;
+    }
+    start_frame = arguments[3].i;
+    end_frame = arguments[4].i;
+    frame_step = arguments[5].f;
+    control->cameraIndex = arguments[1].s;
+    control->flags = arguments[2].i;
     x1_PLAY_setup(control);
-    __builtin_memcpy(&start_frame, &arguments->frameRangeBits[0], sizeof(start_frame));
     start_time = (float)start_frame * PLAY_SECONDS_PER_FRAME;
     control->startTime = start_time;
-    __builtin_memcpy(&end_frame, &arguments->frameRangeBits[1], sizeof(end_frame));
     control->endTime = (float)end_frame * PLAY_SECONDS_PER_FRAME;
-    frame_step = arguments->frameStep;
     control->currentTime = start_time;
     control->frameStep = frame_step * PLAY_SECONDS_PER_FRAME;
 }
 
-/* Stores the given Object into the playback controller's source field. */
-void x1_Java_xeno_PlayControl_loadCamera__Ljava_lang_Object_(JThread *thread, PlayControlLoadCameraArguments *arguments) {
-    arguments->control->source = arguments->camera;
+/* PlayControl.loadCamera(Object): stores the camera data that the object refers to as the
+ * playback controller's source. */
+void x1_Java_xeno_PlayControl_loadCamera__Ljava_lang_Object_(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
+
+    if (play != 0) {
+        play->source = x1_script_peer(x1_slotRef(&arguments[1]));
+    }
 }
 
-void x1_Java_xeno_PlayControl_loadTimeChart__Ljava_lang_Object_(JThread *thread,
-                                                             PlayControlLoadTimeChartArguments *arguments) {
-    x1_PLAY_setTimeChart(arguments->control, arguments->time_chart);
+/* PlayControl.loadTimeChart(Object): hands the time chart that the object refers to to PLAY_setTimeChart. */
+void x1_Java_xeno_PlayControl_loadTimeChart__Ljava_lang_Object_(JThread *thread, VMSlot *arguments,
+                                                                VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
+
+    if (play != 0) {
+        x1_PLAY_setTimeChart(play, x1_script_peer(x1_slotRef(&arguments[1])));
+    }
 }
 
-void x1_Java_xeno_PlayControl_start__(JThread *thread, Play **arguments) {
-    (*arguments)->flags |= PLAY_FLAG_ENABLED;
+void x1_Java_xeno_PlayControl_start__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
+
+    if (play != 0) {
+        play->flags |= PLAY_FLAG_ENABLED;
+    }
 }
 
-void x1_Java_xeno_PlayControl_stop__(JThread *thread, Play **arguments) {
-    (*arguments)->flags &= ~PLAY_FLAG_ENABLED;
+void x1_Java_xeno_PlayControl_stop__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
+
+    if (play != 0) {
+        play->flags &= ~PLAY_FLAG_ENABLED;
+    }
 }
 
-/* Registers the named method of the observer object as the callback for the event. */
-void x1_Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_(
-    JThread *thread, PlayControlSetObserverArguments *arguments) {
-    SceneObject observer;
-    ObjectHeader *observer_header;
-    JavaClass *observer_class;
-    PlayControlStringStorage *name_storage;
-    SceneString *method_name;
+/* PlayControl.setObserver(int event, int key, Object observer, String method): registers
+ * the named method of the observer object as the callback for the event. */
+void x1_Java_xeno_PlayControl_setObserver__IILjava_lang_Object_Ljava_lang_String_(JThread *thread,
+                                                                                  VMSlot *arguments,
+                                                                                  VMSlot *result) {
+    Play *control = playOf(&arguments[0]);
+    SceneObject observer = x1_JNI_objectFromRef(x1_slotRef(&arguments[3]), sizeof(ObjectHeader));
     JavaMethod *method;
 
-    observer = arguments->observer;
-    observer_header = (ObjectHeader *)observer;
-    observer_class = observer_header->classPointer->clazz;
-    name_storage = arguments->method_name->storage;
-    method_name = x1_loadConstString(name_storage->bytes, name_storage->length);
-    method = x1_findMethod(observer_class, method_name, x1_TYPE_Void);
-    x1_PLAY_setObserver(arguments->control, arguments->event_id, arguments->event_key, observer, method);
+    if (control == 0 || observer == 0) {
+        return;
+    }
+    method = observerMethod(observer, x1_slotRef(&arguments[4]));
+    x1_PLAY_setObserver(control, arguments[1].i, arguments[2].i, observer, method);
 }
 
 /*
- * Registers the named method of the observer as the callback for the event of the
- * named time chart's entry; does nothing when the chart has no such entry.
+ * PlayControl.setObserver(int event, String chart, Object observer, String method):
+ * registers the named method of the observer as the callback for the event of the
+ * named time chart's entry. Does nothing when the chart has no such entry.
  */
 void x1_Java_xeno_PlayControl_setObserver__ILjava_lang_String_Ljava_lang_Object_Ljava_lang_String_(
-    JThread *thread, PlayControlSetChartObserverArguments *arguments) {
-    Play *control;
-    SceneObject observer;
-    ObjectHeader *observer_header;
-    JavaClass *observer_class;
-    PlayControlStringStorage *chart_name_storage;
-    PlayControlStringStorage *method_name_storage;
-    SceneString *method_name;
+    JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *control = playOf(&arguments[0]);
+    SceneObject observer = x1_JNI_objectFromRef(x1_slotRef(&arguments[3]), sizeof(ObjectHeader));
     JavaMethod *method;
+    int chart_name_length;
+    const char *chart_name;
     int event_key;
 
-    observer = arguments->observer;
-    observer_header = (ObjectHeader *)observer;
-    observer_class = observer_header->classPointer->clazz;
-    method_name_storage = arguments->method_name->storage;
-    method_name = x1_loadConstString(method_name_storage->bytes, method_name_storage->length);
-    method = x1_findMethod(observer_class, method_name, x1_TYPE_Void);
-
-    control = arguments->control;
-    chart_name_storage = arguments->chart_name->storage;
-    event_key = x1_TCH_getInfoID(control->timeChart, chart_name_storage->bytes, chart_name_storage->length);
+    if (control == 0 || observer == 0) {
+        return;
+    }
+    method = observerMethod(observer, x1_slotRef(&arguments[4]));
+    chart_name = x1_JNI_getStringBytes(x1_slotRef(&arguments[2]), &chart_name_length);
+    if (chart_name == 0) {
+        return;
+    }
+    event_key = x1_TCH_getInfoID(control->timeChart, chart_name, chart_name_length);
     if (event_key < 0) {
         return;
     }
 
-    x1_PLAY_setObserver(control, arguments->event_id, event_key, observer, method);
+    x1_PLAY_setObserver(control, arguments[1].i, event_key, observer, method);
 }
 
-/* Returns the playback controller's callback-parameter object. */
-void x1_Java_xeno_PlayControl_getParams__(JThread *thread, Play **arguments, PlayControlCallBackParams **result) {
-    *result = x1_PLAY_getCallBackParams(*arguments);
+/* Returns the playback controller's callback-parameter object, which is part of the
+ * controller's record. */
+void x1_Java_xeno_PlayControl_getParams__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    Play *play = playOf(&arguments[0]);
+
+    if (play == 0) {
+        result[0].i = 0;
+        return;
+    }
+    x1_slotSetPtr(&result[0], x1_PLAY_getCallBackParams(play));
 }

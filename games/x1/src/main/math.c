@@ -1,32 +1,27 @@
 #include "common.h"
+#include "main/jni.h"
 #include "main/xgl_2.h"
 
 /*
- * Every Java native receives (thread, arguments, result), as the other
- * Java natives in src/main do. JThread is the VM's per-thread context
- * (include/main/jni.h).
+ * The natives of xeno/vm/Math. Every native receives the calling script thread, the
+ * argument slots and the result slot (include/main/jni.h). These are static methods, so
+ * the parameters start at arguments[0].
  */
-typedef struct JThread JThread;
 
-/* The call block of a native taking two plain floats (java signature "(FF)"). */
-typedef struct {
-    float y;
-    float x;
-} MathAtan2Call;
-
-void x1_Java_xeno_vm_Math_random__(JThread *thread, void *arguments, unsigned int *result) {
-    *result = x1_xglLRand();
+void x1_Java_xeno_vm_Math_random__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result[0].i = (int)x1_xglLRand();
 }
 
-void x1_Java_xeno_vm_Math_atan2__FF(JThread *thread, MathAtan2Call *arguments, float *result) {
-    *result = atan2f(arguments->y, arguments->x);
+/* atan2(float y, float x). */
+void x1_Java_xeno_vm_Math_atan2__FF(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result[0].f = atan2f(arguments[0].f, arguments[1].f);
 }
 
-/* Calls xglSin here, not xglCos; sin__F below calls xglCos. */
-void x1_Java_xeno_vm_Math_cos__F(JThread *thread, float *arguments, float *result) {
-    *result = x1_xglSin(*arguments);
+/* Calls xglSin here, not xglCos. sin__F below calls xglCos. */
+void x1_Java_xeno_vm_Math_cos__F(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result[0].f = x1_xglSin(arguments[0].f);
 }
 
-void x1_Java_xeno_vm_Math_sin__F(JThread *thread, float *arguments, float *result) {
-    *result = x1_xglCos(*arguments);
+void x1_Java_xeno_vm_Math_sin__F(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result[0].f = x1_xglCos(arguments[0].f);
 }

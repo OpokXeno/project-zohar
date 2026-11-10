@@ -4,102 +4,120 @@
 #include "main/init_vm.h"
 
 /*
- * The script VM's per-thread context (JThread, declared in src/main/chr.h).
- * These natives never read the context.
+ * The natives of xeno/util/Format. Every native receives the calling script thread, the
+ * argument slots and the result slot (include/main/jni.h). These are static methods, so
+ * the parameters start at arguments[0]. The natives never read the thread.
  */
-typedef struct JThread JThread;
-
-/* Byte capacity of the buffer each Format.toString native formats into. */
-#define FORMAT_STRING_CAPACITY 255
-
 
 /* Shared temporary String that the toString natives format into and return. */
-FormatString *x1_JAVA_tmpString = 0;
+VMStringObject *x1_JAVA_tmpString = 0;
 
 const char x1_integerFormat[4] = "%d";
 
 const char x1_floatFormat[8] = "%f";
 
-void x1_Java_xeno_util_Format_floatToIntBits__F(JThread *thread, int *arguments, unsigned int *result) {
-    result[0] = arguments[0];
+/*
+ * The shared String, made on the first use and again after the script memory was closed.
+ * Null when the game's range is full or the machine has no String class.
+ */
+static FormatSharedString *sharedString(void) {
+    static FormatSharedString *shared;
+    JavaClass *array_class;
+
+    if (x1_classString == 0 || x1_classByte == 0) {
+        return 0;
+    }
+    if (shared == 0 || !x1_script_ptr_ok(shared, sizeof(FormatSharedString))) {
+        shared = x1_script_record_alloc(sizeof(FormatSharedString), "x1 Format.toString string");
+        if (shared == 0) {
+            x1_JAVA_tmpString = 0;
+            return 0;
+        }
+    }
+    array_class = x1_lookupArray(x1_classByte);
+    shared->string.header.classPointer = zref_from_ptr(x1_classString->classPointer);
+    shared->string.value = zref_from_ptr(&shared->value);
+    shared->value.classPointer = array_class != 0 ? zref_from_ptr(array_class->classPointer) : 0;
+    shared->value.data = zref_from_ptr(shared->text);
+    x1_JAVA_tmpString = &shared->string;
+    return shared;
 }
 
-void x1_Java_xeno_util_Format_intBitsToFloat__I(JThread *thread, int *arguments, float *result) {
-    result[0] = (float)arguments[0];
+/* Stores the raw bits of the float argument as the int result. */
+void x1_Java_xeno_util_Format_floatToIntBits__F(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result[0].i = arguments[0].i;
+}
+
+/* Converts the value of the int argument to a float. The bits are not reinterpreted. */
+void x1_Java_xeno_util_Format_intBitsToFloat__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    result[0].f = (float)arguments[0].i;
 }
 
 /* Empty native: it neither computes nor stores a result. */
-void x1_Java_xeno_util_Format_toInt__Ljava_lang_String_(JThread *thread, void *arguments, unsigned int *result) {}
+void x1_Java_xeno_util_Format_toInt__Ljava_lang_String_(JThread *thread, VMSlot *arguments, VMSlot *result) {}
 
-/* Formats the char argument as a decimal number into a new String. */
+/* Formats the char argument as a decimal number into a new String of the script heap. */
 void x1_Java_xeno_util_Format_toString__C(JThread *thread, VMSlot *arguments, VMSlot *result) {
-    FormatString *string;
-    FormatByteArray *allocated_array;
-    FormatByteArray *stored_array;
+    VMStringObject *string;
+    VMArrayHeader *array;
+    char *text;
     int character;
 
-    string = x1_newObject(x1_classString);
-    allocated_array = x1_newArray(x1_classByte, FORMAT_STRING_CAPACITY);
-    string->value = allocated_array;
     character = arguments[0].s;
-    sprintf((char *)allocated_array->data, x1_integerFormat, character);
-    stored_array = string->value;
-    stored_array->length = strlen((char *)stored_array->data);
-    result[0].ref = string;
+    string = x1_newObject(x1_classString);
+    array = x1_newArray(x1_classByte, FORMAT_STRING_CAPACITY);
+    /* The original wrote through null when the script heap was full. */
+    if (string == 0 || array == 0) {
+        result[0].i = 0;
+        return;
+    }
+    string->value = zref_from_ptr(array);
+    text = zref_to_ptr(array->data);
+    snprintf(text, FORMAT_STRING_CAPACITY, x1_integerFormat, character);
+    array->length = strlen(text);
+    x1_slotSetPtr(&result[0], string);
 }
 
 /* Formats the float argument into the shared temporary String and returns it. */
-void x1_Java_xeno_util_Format_toString__F(JThread *thread, float *arguments, int *result) {
-    FormatByteArray *array;
-    FormatString **string_slot;
+void x1_Java_xeno_util_Format_toString__F(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    float value = arguments[0].f;
+    FormatSharedString *shared = sharedString();
 
-    if (x1_JAVA_tmpString == 0) {
-        x1_JAVA_tmpString = x1_newObject(x1_classString);
-        x1_JAVA_tmpString->value = x1_newArray(x1_classByte, FORMAT_STRING_CAPACITY);
+    if (shared == 0) {
+        result[0].i = 0;
+        return;
     }
-
-    sprintf((char *)x1_JAVA_tmpString->value->data, x1_floatFormat, (double)arguments[0]);
-    array = x1_JAVA_tmpString->value;
-    array->length = strlen((char *)array->data);
-    string_slot = &x1_JAVA_tmpString;
-    *result = (int)*string_slot;
+    snprintf(shared->text, sizeof(shared->text), x1_floatFormat, (double)value);
+    shared->value.length = strlen(shared->text);
+    x1_slotSetPtr(&result[0], &shared->string);
 }
 
 /* Formats the int argument into the shared temporary String and returns it. */
-void x1_Java_xeno_util_Format_toString__I(JThread *thread, int *arguments, int *result) {
+void x1_Java_xeno_util_Format_toString__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    int value = arguments[0].i;
+    FormatSharedString *shared = sharedString();
     unsigned char *end;
-    FormatByteArray *source_array;
-    FormatByteArray *stored_array;
 
-    if (x1_JAVA_tmpString == 0) {
-        x1_JAVA_tmpString = x1_newObject(x1_classString);
-        x1_JAVA_tmpString->value = x1_newArray(x1_classByte, FORMAT_STRING_CAPACITY);
+    if (shared == 0) {
+        result[0].i = 0;
+        return;
     }
-
-    source_array = x1_JAVA_tmpString->value;
-    end = x1_STRING_int(source_array->data, arguments[0]);
+    end = x1_STRING_int((unsigned char *)shared->text, value);
     *end = 0;
-    stored_array = x1_JAVA_tmpString->value;
-    stored_array->length = end - stored_array->data;
-    *result = (int)x1_JAVA_tmpString;
+    shared->value.length = end - (unsigned char *)shared->text;
+    x1_slotSetPtr(&result[0], &shared->string);
 }
 
-/* Formats the argument as a decimal integer into the shared temporary String and returns it. */
-void x1_Java_xeno_util_Format_toString__Z(JThread *thread, unsigned char *arguments, int *result) {
-    FormatString *string;
-    FormatString **string_slot;
-    FormatByteArray *array;
+/* Formats the boolean argument as a decimal integer into the shared temporary String and returns it. */
+void x1_Java_xeno_util_Format_toString__Z(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    int value = arguments[0].b;
+    FormatSharedString *shared = sharedString();
 
-    string = x1_JAVA_tmpString;
-    if (string == 0) {
-        x1_JAVA_tmpString = x1_newObject(x1_classString);
-        x1_JAVA_tmpString->value = x1_newArray(x1_classByte, FORMAT_STRING_CAPACITY);
-        string = x1_JAVA_tmpString;
+    if (shared == 0) {
+        result[0].i = 0;
+        return;
     }
-
-    sprintf((char *)string->value->data, x1_integerFormat, arguments[0]);
-    array = x1_JAVA_tmpString->value;
-    array->length = strlen((char *)array->data);
-    string_slot = &x1_JAVA_tmpString;
-    *result = (int)*string_slot;
+    snprintf(shared->text, sizeof(shared->text), x1_integerFormat, value);
+    shared->value.length = strlen(shared->text);
+    x1_slotSetPtr(&result[0], &shared->string);
 }

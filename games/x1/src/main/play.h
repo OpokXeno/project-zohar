@@ -53,7 +53,6 @@ extern volatile const float playFrameDivisorPrimary;
 
 extern volatile const float playFrameDivisorSecondary;
 extern const char x1_playFrameFormat[];
-extern Play x1_playControl;
 
 extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 extern TCamera *x1_TCAMERA_get(int camera_id);

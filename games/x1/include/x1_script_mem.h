@@ -93,6 +93,10 @@ void x1_script_peer_clear(void);
  * reference into live memory of the range. Null for a null reference, and null after a
  * report for a reference that is neither. */
 void *x1_script_peer(zref reference);
+/* The reference of a peer for the "peer" field of a script object or for a slot: the
+ * record's own reference when it lies in the range, else its handle. x1_script_peer gives the
+ * record back for both. 0 for null and when the handle table is full. */
+zref x1_script_peer_ref(void *record);
 
 /*
  * The trace of native calls: a ring of the last calls with their names and decoded

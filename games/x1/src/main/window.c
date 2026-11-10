@@ -1,106 +1,30 @@
 #include "common.h"
 #include "shared.h"
+#include "main/init_vm.h"
 #include "main/jni.h"
-#include "main/runtime.h"
+#include "main/tslider_create.h"
 #include "main/twsys_init.h"
+#include "x1_script_mem.h"
+
+/*
+ * The natives of xeno/util/Window. Every native receives the calling script thread, the
+ * argument slots and the result slot (include/main/jni.h). For an instance method
+ * arguments[0] is the window and the declared parameters follow.
+ *
+ * A Window object is the record of a text window of the toolkit itself (TComponent,
+ * main/twsys_init.h): Window.create takes a record from the toolkit and writes the class
+ * word into it. The toolkit keeps its records in the game's range, so a slot holds the
+ * record's reference.
+ *
+ * The original followed a null window in every native but the two print forms. Here a
+ * native that is called on a null window, or on a reference that names no window record,
+ * does nothing.
+ */
 
 /* Window.create(int) kind: which layout initialiser (TWIN_initCF or TWIN_initScene) prepares the window. */
 #define WINDOW_KIND_CF 0
 #define WINDOW_KIND_SCENE 1
 #define WINDOW_BUFFER_SIZE 0x40 /* command string built for MSG_print2 */
-
-/*
- * The script VM's per-thread context (`JThread`, see include/main/jni.h).
- * Every Java native receives (thread, arguments, result).
- */
-typedef struct JThread JThread;
-
-/*
- * The toolkit text-window record that TWIN_create2 returns, as far as the
- * natives here use it: closeState (+0x32) is what signal sets, and
- * layout_offset and line_count (+0x186/+0x187) are what setSize sets.
- */
-/*
- * +0x10 flags and +0x20/+0x24 x/y, as setLocation and TW_setPos use them:
- * setLocation clears the follow-owner bit (0x40) and writes x and y, while
- * TW_setPos tests that bit before it repositions the window and writes its
- * own computed position into the same two offsets.
- */
-
-/* The call block of every Window native taking no Java arguments beyond the
-   window itself. */
-typedef struct WindowCall {
-    TComponent *window;
-} WindowCall;
-
-/* The call block of Window.signal(int): the target window and the value
-   stored into its closeState field. */
-typedef struct WindowSignalCall {
-    TComponent *window;
-    unsigned short value;
-} WindowSignalCall;
-
-/* The call block of Window.waitkey(int)/Window.wait(int): the target window
-   and the value formatted into the control string. */
-typedef struct WindowIntCall {
-    TComponent *window;
-    int value;
-} WindowIntCall;
-
-/*
- * The call block of Window.create(int): the single int argument selects
- * which toolkit initialiser prepares the new window.
- */
-typedef struct WindowCreateCall {
-    int kind;
-} WindowCreateCall;
-
-/* The call block of Window.setSize(int, int): the target window and the two
-   byte-sized values stored into its layout_offset/line_count fields. */
-typedef struct WindowSizeCall {
-    TComponent *window;  /* +0x00 */
-    unsigned char first; /* +0x04 */
-    unsigned char unmodeled_05[3];
-    unsigned char second; /* +0x08 */
-} WindowSizeCall;
-
-/* The call block of Window.setLocation(int, int): the target window and the
-   integer x/y position converted to float. */
-typedef struct WindowLocationCall {
-    TComponent *window;
-    int x;
-    int y;
-} WindowLocationCall;
-
-/* The call block of Window.print(String): the target window and the string
-   to print. */
-typedef struct WindowStringCall {
-    TComponent *window;
-    StringRef *string;
-} WindowStringCall;
-
-/*
- * A java.lang.String[] argument, as print__aLjava_lang_String_I reads it: the
- * object header word (unread here), the element count and the element pointer
- * array.
- */
-typedef struct JavaStringArray {
-    unsigned int : 32;    /* +0x00 */
-    unsigned int length;  /* +0x04 */
-    StringRef **elements; /* +0x08 */
-} JavaStringArray;
-
-/* The call block of Window.print(String[], int): the target window and the
-   string array; the trailing int is unused by this native. */
-typedef struct WindowStringArrayCall {
-    TComponent *window;
-    JavaStringArray *array;
-} WindowStringArrayCall;
-
-extern void x1_MSG_print2(TComponent *window, const char *text, int length);
-extern void x1_TWIN_initCF(TComponent *window);
-extern void x1_TWIN_initScene(TComponent *window);
-extern void x1_TWIN_init2(TComponent *window);
 
 const char x1_windowClearCommand[] = "/[clear()]";
 
@@ -112,141 +36,167 @@ const char x1_windowWaitCommandFormat[] = "/[wait(%d)]";
 
 const char x1_windowCloseWaitKeyCommand[] = "/[waitkey(0);close()]";
 
+/* The window record of the Window object in a slot. */
+static TComponent *windowOf(const VMSlot *slot) {
+    return x1_JNI_objectFromRef(x1_slotRef(slot), sizeof(TComponent));
+}
+
 /* Returns the window's close state and clears it. */
-void x1_Java_xeno_util_Window_getSignal__(JThread *thread, WindowCall *arguments, int *result) {
-    TComponent *window;
+void x1_Java_xeno_util_Window_getSignal__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
     short signal;
 
-    /* Window's load stays in its own do/while(0) block: inlined into the
-       statements below, cc1 schedules the closeState clear right after
-       the load and defers the *result store into the branch delay slot,
-       the reverse of the original order (result stored first, clear
-       delayed last). */
-    do {
-        window = arguments->window;
-    } while (0);
+    if (window == 0) {
+        result[0].i = 0;
+        return;
+    }
     signal = (short)window->closeState;
     window->closeState = 0;
-    *result = signal;
+    result[0].i = signal;
 }
 
-void x1_Java_xeno_util_Window_signal__I(JThread *thread, WindowSignalCall *arguments, void *result) {
-    arguments->window->closeState = arguments->value;
+/* Window.signal(int): stores the low halfword of the value as the window's close state. */
+void x1_Java_xeno_util_Window_signal__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
+
+    if (window != 0) {
+        window->closeState = arguments[1].c;
+    }
 }
 
-void x1_Java_xeno_util_Window_clear__(JThread *thread, WindowCall *arguments, void *result) {
-    x1_MSG_print2(arguments->window, x1_windowClearCommand, -1);
+void x1_Java_xeno_util_Window_clear__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
+
+    if (window != 0) {
+        x1_MSG_print2(window, x1_windowClearCommand, -1);
+    }
 }
 
-void x1_Java_xeno_util_Window_close__(JThread *thread, WindowCall *arguments, void *result) {
-    x1_MSG_print2(arguments->window, x1_windowCloseCommand, -1);
+void x1_Java_xeno_util_Window_close__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
+
+    if (window != 0) {
+        x1_MSG_print2(window, x1_windowCloseCommand, -1);
+    }
 }
 
-void x1_Java_xeno_util_Window_waitkey__I(JThread *thread, WindowIntCall *arguments, void *result) {
-    TComponent *window;
+void x1_Java_xeno_util_Window_waitkey__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
     char buffer[WINDOW_BUFFER_SIZE];
 
-    window = arguments->window;
-    sprintf(buffer, x1_windowWaitKeyCommandFormat, arguments->value);
-    x1_MSG_print2(window, buffer, -1);
+    if (window != 0) {
+        snprintf(buffer, sizeof(buffer), x1_windowWaitKeyCommandFormat, arguments[1].i);
+        x1_MSG_print2(window, buffer, -1);
+    }
 }
 
-void x1_Java_xeno_util_Window_wait__I(JThread *thread, WindowIntCall *arguments, void *result) {
-    TComponent *window;
+void x1_Java_xeno_util_Window_wait__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
     char buffer[WINDOW_BUFFER_SIZE];
 
-    window = arguments->window;
-    sprintf(buffer, x1_windowWaitCommandFormat, arguments->value);
-    x1_MSG_print2(window, buffer, -1);
+    if (window != 0) {
+        snprintf(buffer, sizeof(buffer), x1_windowWaitCommandFormat, arguments[1].i);
+        x1_MSG_print2(window, buffer, -1);
+    }
 }
 
-/* Creates a text window, initialises its layout for `kind`, and returns it. */
-void x1_Java_xeno_util_Window_create__I(JThread *thread, WindowCreateCall *arguments, TComponent **result) {
-    JavaClass *window_class;
+/*
+ * Window.create(int kind): takes a text window from the toolkit, makes it an instance of
+ * xeno/util/Window, initialises its layout for `kind`, and returns it. Null when the
+ * toolkit has no window left, where the original wrote the class word through null.
+ */
+void x1_Java_xeno_util_Window_create__I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    int kind = arguments[0].i;
     TComponent *window;
+    zref reference;
 
-    window_class = x1_classJava_xeno_util_Window;
     window = x1_TWIN_create2(-1);
-    window->class_word = (int)window_class->classPointer;
-    switch (arguments->kind) {
+    if (window == 0) {
+        result[0].i = 0;
+        return;
+    }
+    reference = x1_JNI_bindRecord(window, x1_classJava_xeno_util_Window);
+    switch (kind) {
     case WINDOW_KIND_CF: x1_TWIN_initCF(window); break;
     case WINDOW_KIND_SCENE: x1_TWIN_initScene(window); break;
     }
-    *result = window;
+    x1_slotSetRef(&result[0], reference);
 }
 
-void x1_Java_xeno_util_Window_setSize__II(JThread *thread, WindowSizeCall *arguments, void *result) {
-    TComponent *window;
+/* Window.setSize(int, int): the low byte of the first value is the line count and that of
+ * the second the layout offset. */
+void x1_Java_xeno_util_Window_setSize__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
     unsigned char second;
 
-    window = arguments->window;
-    second = arguments->second;
+    if (window == 0) {
+        return;
+    }
+    second = arguments[2].b;
     window->layout_offset = second;
-    window->line_count = arguments->first;
+    window->line_count = arguments[1].b;
     x1_TWIN_init2(window);
 }
 
 /* Moves the window to the integer position (x, y) and clears its follow-owner flag. */
-void x1_Java_xeno_util_Window_setLocation__II(JThread *thread, WindowLocationCall *arguments, void *result) {
-    TComponent *window;
+void x1_Java_xeno_util_Window_setLocation__II(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
 
-    window = arguments->window;
+    if (window == 0) {
+        return;
+    }
     window->flags &= ~TCOMP_FLAG_FOLLOW_OWNER;
-    /* x's store stays in its own do/while(0) block: inlined into the
-       statements around it, cc1 hoists the y load/convert ahead of it and
-       defers x's own store next to the branch delay slot instead of right
-       after its conversion, the reverse of the original order (x stored
-       first, y converted and delayed last). */
-    do {
-        window->x = (float)arguments->x;
-    } while (0);
-    window->y = (float)arguments->y;
+    window->x = (float)arguments[1].i;
+    window->y = (float)arguments[2].i;
 }
 
-void x1_Java_xeno_util_Window_print__Ljava_lang_String_(JThread *thread, WindowStringCall *arguments, void *result) {
-    TComponent *window;
-    StringRef *string;
-    struct InternedString *storage;
+/* Window.print(String): prints the bytes of the string, which carry their count. */
+void x1_Java_xeno_util_Window_print__Ljava_lang_String_(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
+    zref string = x1_slotRef(&arguments[1]);
 
-    window = arguments->window;
-    string = arguments->string;
     if (window != 0 && string != 0) {
-        storage = string->value;
-        x1_MSG_print2(window, storage->bytes, storage->length);
+        int length;
+        const char *bytes = x1_JNI_getStringBytes(string, &length);
+
+        if (bytes != 0) {
+            x1_MSG_print2(window, bytes, length);
+        }
     }
 }
 
-/* Prints each string of the array to the window, in order. */
-void x1_Java_xeno_util_Window_print__aLjava_lang_String_I(JThread *thread, WindowStringArrayCall *arguments,
-                                                       void *result) {
-    TComponent *window;
-    JavaStringArray *array;
-    StringRef *element;
-    struct InternedString *storage;
+/* Window.print(String[], int): prints each string of the array to the window, in order. The
+ * int is not used. A null element, which the original followed, is passed over. */
+void x1_Java_xeno_util_Window_print__aLjava_lang_String_I(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
+    VMArrayHeader *array = x1_JNI_objectFromRef(x1_slotRef(&arguments[1]), sizeof(VMArrayHeader));
+    const zref *elements;
     unsigned int index;
-    unsigned int length;
 
-    window = arguments->window;
-    array = arguments->array;
-    if (window != 0) {
-        if (array != 0) {
-            index = 0;
-            if (array->length != 0) {
-                do {
-                    element = array->elements[index];
-                    index++;
-                    storage = element->value;
-                    x1_MSG_print2(window, storage->bytes, storage->length);
-                    length = array->length;
-                } while (index < length);
-            }
+    if (window == 0 || array == 0 || array->length <= 0) {
+        return;
+    }
+    elements = x1_script_ref(array->data, (size_t)array->length * sizeof(zref));
+    if (elements == 0) {
+        return;
+    }
+    for (index = 0; index < (unsigned int)array->length; index++) {
+        int length;
+        const char *bytes = elements[index] != 0 ? x1_JNI_getStringBytes(elements[index], &length) : 0;
+
+        if (bytes != 0) {
+            x1_MSG_print2(window, bytes, length);
         }
     }
 }
 
 /* Empty native: does nothing. */
-void x1_Java_xeno_util_Window_setName__Ljava_lang_String_(JThread *thread, void *arguments, unsigned int *result) {}
+void x1_Java_xeno_util_Window_setName__Ljava_lang_String_(JThread *thread, VMSlot *arguments, VMSlot *result) {}
 
-void x1_Java_xeno_util_Window_closeWaitKey__(JThread *thread, WindowCall *arguments, void *result) {
-    x1_MSG_print2(arguments->window, x1_windowCloseWaitKeyCommand, -1);
+void x1_Java_xeno_util_Window_closeWaitKey__(JThread *thread, VMSlot *arguments, VMSlot *result) {
+    TComponent *window = windowOf(&arguments[0]);
+
+    if (window != 0) {
+        x1_MSG_print2(window, x1_windowCloseWaitKeyCommand, -1);
+    }
 }
