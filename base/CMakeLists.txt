@@ -22,6 +22,7 @@ add_library(zohar_base STATIC
     services/fs/zpk.cpp
     services/fs/zfs.cpp
     services/input/zi.cpp
+    services/video/zv.cpp
     render/gpu/zr_gpu.cpp
     render/services/zr_frame.cpp
     runtime/zmem.cpp
@@ -34,3 +35,11 @@ add_library(zohar_base STATIC
 )
 target_include_directories(zohar_base PUBLIC include)
 target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui SDL3::SDL3)
+
+# Movie decoding uses the separately built shared libraries when they are present.
+if(ZOHAR_HAVE_FFMPEG)
+    target_compile_definitions(zohar_base PRIVATE ZOHAR_HAVE_FFMPEG)
+    target_link_libraries(zohar_base PUBLIC zohar_ffmpeg)
+    # Development builds find the libraries where the build script put them.
+    target_link_options(zohar_base PUBLIC "-Wl,-rpath,${ZOHAR_FFMPEG_LIBRARY_DIR}")
+endif()
