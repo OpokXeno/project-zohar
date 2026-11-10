@@ -191,6 +191,19 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_anim COMMAND test_x1_anim)
     set_tests_properties(test_x1_anim PROPERTIES SKIP_RETURN_CODE 77)
 
+    # The text tokenizer and the light text interpreter.
+    add_executable(test_x1_js test_x1_js.c)
+    target_link_libraries(test_x1_js PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_js PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_js COMMAND test_x1_js)
+
+    # The window toolkit and the message windows with the user's converted data.
+    add_executable(test_x1_window test_x1_window.c)
+    target_link_libraries(test_x1_window PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_window PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_window COMMAND test_x1_window)
+    set_tests_properties(test_x1_window PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
     # The game's resource system against the user's converted data.
     add_executable(test_x1_resource test_x1_resource.c)
     target_link_libraries(test_x1_resource PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)

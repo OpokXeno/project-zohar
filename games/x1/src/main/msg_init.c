@@ -3,6 +3,7 @@
 #include "main/msg_init.h"
 #include "msg_init.h"
 #include "main/twsys_init.h"
+#include "main/js_init.h"
 
 #define MIF2_FONT_ESCAPE_BYTE 0x19u
 #define MIF2_FONT_BEGIN_BYTE 0x01u
@@ -14,8 +15,8 @@
 #define MIF2_WAITKEY_BYTE 0x80u
 #define MIF2_WAIT_BYTE 0x83u
 #define MIF2_SIGNAL_BYTE 0x82u
-/* Control opcodes (< 0x20): a callback record (callback address + 4-byte
- * parameter) and a ruby-text on/off switch. */
+/* Control opcodes (< 0x20): a callback record (three bytes that name the callback
+ * and a 4-byte parameter) and a ruby-text on/off switch. */
 #define MIF2_CALLBACK_BYTE 0x17u
 #define MIF2_RUBY_BYTE 0x18u
 
@@ -34,10 +35,11 @@
 enum Mif2ArgumentType { MIF2_ARG_NUMBER = 0, MIF2_ARG_TEXT = 1 };
 
 /* rubyFont command: phase in the top nibble. */
-#define RUBY_PHASE_MASK 0xf0000000
+#define RUBY_PHASE_SHIFT 28
+#define RUBY_PHASE_MASK (0xfu << RUBY_PHASE_SHIFT)
 #define RUBY_PHASE_BEGIN 0
-#define RUBY_PHASE_BODY 0x10000000
-#define RUBY_PHASE_END 0x20000000
+#define RUBY_PHASE_BODY (1u << RUBY_PHASE_SHIFT)
+#define RUBY_PHASE_END (2u << RUBY_PHASE_SHIFT)
 #define RUBY_Y_OFFSET 4 /* ruby text is drawn this far above the base text */
 #define MSG_QUEUE_RESET_CONTROL_CODE_FLAG 0x100u
 #define MSG_QUEUE_RESET_MODE_MASK 0xffu
@@ -65,29 +67,8 @@ typedef struct MsgFuncEntry {
     const char *name;
 } MsgFuncEntry;
 
-struct MsgPrintContext {
-    unsigned char unmodeled_00[0x16];
-    unsigned short render_mode;
-    unsigned char unmodeled_18[0x94];
-    MsgQueue queue;
-};
-
-typedef struct RubyFontContext {
-    unsigned char unmodeled_00[8];
-    short x;
-    short y;
-    unsigned char unmodeled_0c[12];
-    unsigned char flags;
-} RubyFontContext;
-
 extern const char x1_tokenDelimiters[];
 extern char x1_msgWidthProbeControl[];
-
-/* Digit and radix tables. No function in this file reads them. */
-extern char x1_digits[16];
-
-extern char x1_radixTenTenths[100];
-extern char x1_radixTenUnits[100];
 
 static void _copyCTRLCode(unsigned char **destination, unsigned char **source);
 char *x1_MIF2_clear(char *out, int argc, const Mif2Argument *args);
@@ -102,7 +83,6 @@ char *x1_MIF2_dummy(char *out, int argc, const Mif2Argument *args);
 char *x1_MIF2_gaiji(char *out, int argc, const Mif2Argument *args);
 char *x1_MIF2_code(char *out, int argc, const Mif2Argument *args);
 
-int x1_MSG_queuePush(MsgQueue *queue, const unsigned char *text, int capacity, int length);
 extern int x1_xglFontCheckProportional(unsigned int high, unsigned int low);
 static void _skipCTRLCode(unsigned char **source);
 
@@ -150,6 +130,8 @@ static MsgFuncEntry mfunc[] = {
 
 const char x1_tokenDelimiters[8] = ",();";
 
+/* Digit and radix tables of the number formatting in main/twsys_init.c. No function in
+ * this file reads them. */
 char x1_digits[16] = "0123456789abcdef";
 
 char x1_radixTenTenths[100] =
@@ -165,8 +147,8 @@ static int cnvCW;
 static unsigned int cnvCH;
 
 /*
- * Each message buffer has a 16-byte header followed by its 0x800-byte
- * workspace. MBUF_create2 sets the active flag and capacity, and points the
+ * Each message buffer has a header (16 bytes in the original) followed by its
+ * 0x800-byte workspace. MBUF_create2 sets the active flag and capacity, and points the
  * cursor at the workspace. MBUF_create also uses the header's table pointer
  * for the per-entry pointers stored inside that workspace.
  */
@@ -186,29 +168,55 @@ void x1_MSG_init(void) {
  * Converts text into the window's message queue. Render mode 4 prefixes the
  * converted text with the font begin escape.
  */
-void x1_MSG_print2(void *window, const char *text, int length) {
-    struct MsgPrintContext *context = window;
+void x1_MSG_print2(TComponent *window, const char *text, int length) {
     unsigned char message[MSG_TEXT_MAX];
 
-    if (context->render_mode == 4) {
+    /* The whole halfword is compared: the scene kind, group 0 and slot 0. */
+    if (window->kindAndGroup == TCOMP_KIND_TEXT_SCENE) {
         message[0] = MIF2_FONT_ESCAPE_BYTE;
         message[1] = MIF2_FONT_BEGIN_BYTE;
         x1_MSG_convert(&message[2], MSG_TEXT_MAX - 2, text, length);
     } else {
         x1_MSG_convert(message, MSG_TEXT_MAX, text, length);
     }
-    x1_MSG_queuePush(&context->queue, message, MSG_TEXT_MAX, -1);
+    x1_MSG_queuePush(&window->queue, message, MSG_TEXT_MAX, -1);
 }
 
 void x1_MSG_send(void) {}
 
-/* Returns the length of a NUL-terminated message, skipping tag operands. */
+/*
+ * Returns the length of a NUL-terminated message, skipping tag operands.
+ *
+ * A compact tag ("/[" and a byte of 0x80 or more) is measured as MSG_queuePush copies it:
+ * the tag byte, its argument byte or its text, and the closing bracket. The original
+ * scanned such a tag like the bracket of a ruby text, where bytes below 0x20 are font
+ * codes with operands. That gives the same length unless the argument of a waitkey or
+ * wait tag is the number of a font code with operands (1 to 6, 8, 12 to 15, 23 to 25):
+ * then the scan took the closing bracket and the terminator for operands and ran on
+ * through whatever followed the text in memory.
+ */
 int x1_MSG_getSize(const unsigned char *message) {
     int code;
     const unsigned char *x1_cursor = message;
 
     for (;;) {
         code = *x1_cursor++;
+        if (code == '/' && *x1_cursor == '[' && x1_cursor[1] >= MSG_TAG_BYTE_MIN) {
+            x1_cursor++;
+            code = *x1_cursor++;
+            switch (code) {
+            case MIF2_LABEL_BYTE:
+                while (*x1_cursor++ != 0) {
+                }
+                break;
+            case MIF2_WAITKEY_BYTE:
+            case MIF2_SIGNAL_BYTE:
+            case MIF2_WAIT_BYTE: x1_cursor++; break;
+            default: break;
+            }
+            x1_cursor++;
+            continue;
+        }
         if (code == '/' && *x1_cursor == '[') {
             const unsigned char *bracketCursor = x1_cursor;
             int bracketCode;
@@ -319,7 +327,7 @@ int x1_MSG_getSize(const unsigned char *message) {
 
 /*
  * Converts each 16-byte row of data into printable characters ('.' for bytes
- * below 0x20). The printable row is built in a local buffer; nothing is written out.
+ * below 0x20). The printable row is built in a local buffer and nothing is written out.
  */
 void x1_MSG_dump(const unsigned char *data, int size) {
     char line[16];
@@ -460,7 +468,7 @@ void x1_MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *x1_
  */
 int x1_MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit) {
     unsigned char *output;
-    /* The control decoder advances bytes; the font decoder advances signed chars.
+    /* The control decoder advances bytes and the font decoder advances signed chars.
      * Convert the active pointer member explicitly at that API boundary. */
     union {
         unsigned char *bytes;
@@ -592,12 +600,13 @@ int x1_MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit) {
  * Copies one line of message text from *source to *destination and returns
  * its width. *source is set to NULL at the end of the text.
  */
-int x1_MSG_copyln(unsigned char **destination, unsigned char **source, int flags, unsigned char *output,
-               unsigned char *input) {
+int x1_MSG_copyln(char **destination, const char **source, int flags) {
+    unsigned char *output;
+    unsigned char *input;
     unsigned int width;
 
-    output = *destination;
-    input = *source;
+    output = (unsigned char *)*destination;
+    input = (unsigned char *)*source;
     width = 0;
     if (output == 0) {
         return 0;
@@ -707,8 +716,8 @@ int x1_MSG_copyln(unsigned char **destination, unsigned char **source, int flags
         }
     }
     *output = 0;
-    *source = input;
-    *destination = output;
+    *source = (const char *)input;
+    *destination = (char *)output;
     return width;
 }
 
@@ -854,7 +863,7 @@ char *x1_matchBracket(const unsigned char *x1_cursor) {
 /*
  * Placeholder entry of the `mfunc` control-code table (listed twice there).
  * MSG_convert calls every entry as handler(out, argc, args) and continues
- * writing at the returned pointer; the other MIF2_* handlers emit their
+ * writing at the returned pointer. The other MIF2_* handlers emit their
  * control bytes at `out` and return the end. This one emits nothing: it only
  * walks the argument count and hands `out` back unchanged.
  */
@@ -896,9 +905,10 @@ void x1_MSG_setArgs(Mif2Argument *args, int argc, const char **strs) {
 /*
  * Ruby callback, driven by the phase in command: BEGIN saves the start
  * position, BODY moves the position for the ruby reading, and END returns to
- * the saved end x and undoes the vertical offset.
+ * the saved end x and undoes the vertical offset. The font module calls it
+ * with its draw cursor when it meets the callback code in a text.
  */
-static void rubyFont(RubyFontContext *context, unsigned int command) {
+static void rubyFont(FontDrawCursor *context, unsigned int command) {
     unsigned int mode = command & RUBY_PHASE_MASK;
 
     context->flags |= 0x40;
@@ -931,7 +941,9 @@ static void rubyFont(RubyFontContext *context, unsigned int command) {
  */
 char *x1_MIF2_ruby(char *out, int argc, const Mif2Argument *args) {
     const char *text = args[0].value.text;
-    int callback = (int)rubyFont;
+    /* The three bytes behind the callback code name the callback. The original wrote the
+     * function's address there. The port writes the index the font module gives it. */
+    int callback = x1_xglFontRegisterExtFunc(rubyFont);
     int ch;
     int width;
 
@@ -1138,7 +1150,7 @@ static MsgFuncEntry *findMsgFunc(const char *name) {
 
 /*
  * Converts message text into destination. Each /[ ] tag runs the handler of
- * its mfunc[] row; a tag with no matching row is copied as text. Returns cnvCH.
+ * its mfunc[] row. A tag with no matching row is copied as text. Returns cnvCH.
  */
 unsigned int x1_MSG_convert(unsigned char *destination, int capacity, const char *text, int length) {
     char bracket[256];
@@ -1191,9 +1203,10 @@ unsigned int x1_MSG_convert(unsigned char *destination, int capacity, const char
                             }
                             x1_MSG_setArgs(args, argc, tokens);
                             {
+                                /* The original checked that the handler's address lay in
+                                 * the program's code before the call. */
                                 char *(*handler)(char *, int, const Mif2Argument *) = entry->handler;
-                                unsigned int address = (unsigned int)handler;
-                                if (address - 0x1F0000U <= 0x1E0FFFFU && !(address & 3))
+                                if (handler != 0)
                                     output = (unsigned char *)handler((char *)output, argc, args);
                             }
                             if (!token)
@@ -1288,7 +1301,7 @@ MsgBuffer *x1_MBUF_create(int entry_size, int entry_count) {
     buffer->active = 1;
     buffer->capacity = 0;
     buffer->entry_table = (unsigned char **)workspace;
-    buffer->x1_cursor = workspace + entry_count * 4;
+    buffer->x1_cursor = workspace + entry_count * sizeof(buffer->entry_table[0]);
     for (i = 0; i < entry_count; i++) {
         *buffer->x1_cursor = 0;
         buffer->entry_table[i] = buffer->x1_cursor;
@@ -1297,8 +1310,8 @@ MsgBuffer *x1_MBUF_create(int entry_size, int entry_count) {
     return buffer;
 }
 
-void x1_MBUF_dispose(int *mbuf) {
-    mbuf[0] = 0;
+void x1_MBUF_dispose(MsgBuffer *buffer) {
+    buffer->active = 0;
 }
 
 static void _copyCTRLCode(unsigned char **destination, unsigned char **source) {

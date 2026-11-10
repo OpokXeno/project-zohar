@@ -1,50 +1,15 @@
 /*
- * TU-local declarations of main/tu144 (src/main/tslider_create.c).
+ * Declarations of src/main/tslider_create.c.
  */
 
 #ifndef SRC_MAIN_TSLIDER_CREATE_H
 #define SRC_MAIN_TSLIDER_CREATE_H
 
-#include "shared.h"
+#include "main/tslider_create.h"
 #include "main/twsys_init.h"
+#include "main/xgl_pad.h"
+#include "shared.h"
 
-/* This TU reads two consecutive PadData halfwords at +0x2a and +0x2c. */
-typedef struct TSliderPadData {
-    unsigned char unmodeled_00[0x2a];
-    unsigned short pressed; /* +0x2a */
-    unsigned short repeat;  /* +0x2c */
-} TSliderPadData;
-
-/* Partial view of MenuNativeQueryView (src/main/menu_2.c): the query text and row
- * storage TMENU_addQuery2 uses. Merging it into MenuNativeQueryView changes this TU's
- * .text (GCC 2.96 alias sets), so it stays a separate view. */
-typedef struct MenuNativeQueryView {
-    unsigned char unmodeled_00[0x0c];
-    short width;           /* +0x0c */
-    unsigned short height; /* +0x0e */
-    unsigned char unmodeled_10[0x57 - 0x10];
-    unsigned char rowWidth; /* +0x57 */
-    unsigned char unmodeled_58[0x141 - 0x58];
-    unsigned char rowCount;    /* +0x141 */
-    unsigned char selectedRow; /* +0x142 */
-    unsigned char scroll;      /* +0x143 */
-    unsigned char **rows;      /* +0x144 */
-    unsigned char *textStart;  /* +0x148 */
-    unsigned char unmodeled_14c[0x154 - 0x14c];
-    unsigned char *textEnd; /* +0x154 */
-} MenuNativeQueryView;
-
-extern TSliderPadData x1_PadData;
-
-extern void x1_MSG_print2(TComponent *window, const char *text, int length);
-void *x1_createItemGetWin(const char *text);
-extern void x1_TWIN_init2(void *window);
-extern void x1_STRING_h2zEUC(void *dst, const unsigned char *src);
-extern void x1_xglFontPrintf(int x, int y, unsigned int color, void *arg);
-void x1_TWIN_initCF(void *window);
-void x1_TWIN_initScene(TComponent *window);
-void x1_TSLIDER_drawDefault(TComponent *window);
-extern void x1_TMENU_addItem(MenuNativeQueryView *menu, const char *text);
-void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count);
+extern XglPadRecord x1_PadData[2];
 
 #endif /* SRC_MAIN_TSLIDER_CREATE_H */

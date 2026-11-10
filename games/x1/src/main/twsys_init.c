@@ -4,10 +4,11 @@
 #include "main/msg_init.h"
 #include "main/ew_sprt_set_cursor_uv.h"
 #include "main/transform_vector.h"
+#include "main/tslider_create.h"
 #include "main/twsys_init.h"
 #include "twsys_init.h"
 #include "main/xgl_sound.h"
-#include "vu0_macro.h"
+#include "x1_script_mem.h"
 
 /*
  * The font control strings TWSYS_draw emits before a component's own drawing
@@ -21,82 +22,16 @@
 #define TWSYS_DRAW_SCENE_FONT "\x0d\x03\x0e\x02\x02\x18\x18\x18\x0f\x00\x00\x80\x0c\x80\x80\x80"
 
 /*
- * The text-window kind of TComponent (include/main/twsys_init.h). Its width
- * at +0x0C is read as a signed short: TWIN_popScene compares a signed
- * halfword there, and TW_setPos sign-extends that halfword before its
- * centering calculation.
- *  - +0xC/+0xE pixelWidth/pixelHeight: TW_setPos reads both as signed
- *    halfwords for its on-screen centering math.
- *  - +0xA6 line_pitch: TWIN_drawScene2 multiplies the current line index
- *    (+0x185) by this halfword to place each text line, so it is the
- *    per-line vertical advance.
- *  - +0x186 layout_offset: set here and by TWIN_create2's default; no
- *    function in this file reads it back, so only its byte width is known.
- *  - +0x187 line_count: TWIN_update2, TWIN_popCF and TWIN_popScene loop up
- *    to this byte over the +0x17C line-pointer array.
+ * The text-window fields of TComponent (include/main/twsys_init.h) as this file uses them:
+ *  - pixelWidth and pixelHeight are read as signed values by TW_setPos for its centering
+ *    and by TWIN_popScene for its line limit.
+ *  - line_pitch is the vertical advance of a line: TWIN_drawScene2 multiplies the current
+ *    line index by it to place the cursor.
+ *  - layout_offset is set here and by the script's setSize. No function in this file
+ *    reads it back.
+ *  - line_count bounds the loops of TWIN_update2, TWIN_popCF and TWIN_popScene over the
+ *    line pointers.
  */
-
-/*
- * TMenu belongs to main/tu143. TMENU_init initializes the pointer at +0x154
- * to its inline string workspace; TMENU_addItem advances it after each line.
- * The pointer at +0x148 retains the start of the active query text.
- */
-/*
- * The menu-kind component TMENU_create returns. Only the fields this
- * allocation touches are modeled:
- *  - +0x10 flags: TMENU_dispose clears bits 0x11 when it releases the menu.
- *  - +0x60/+0x64 msgBuffer: TMENU_dispose passes each non-zero entry to
- *    MBUF_dispose.
- *  - +0xD8 queryQueue: TMENU_addQuery pushes a converted message onto it
- *    (an opaque handle: the address is passed on, never dereferenced here).
- *  - +0xFC ewHandle: TMENU_dispose passes it to EW_dispose.
- *  - +0x148 activeQueryId: TMENU_addQuery leaves it alone once it holds a
- *    query.
- *  - +0x154 nextQueryId: copied into activeQueryId when that one is empty.
- */
-typedef struct TMenu {
-    unsigned char unmodeled_00[0x0C];
-    short width;          /* +0x0C */
-    short height;         /* +0x0E */
-    unsigned int flags;   /* +0x10 */
-    unsigned short state; /* +0x14 */
-    unsigned char unmodeled_16[0x20 - 0x16];
-    float x; /* +0x20 */
-    float y; /* +0x24 */
-    unsigned char unmodeled_28[0x30 - 0x28];
-    short waitFrames; /* +0x30: signed opening and countdown frames */
-    unsigned char unmodeled_32[0x50 - 0x32];
-    unsigned int closePolicy;    /* +0x50: bit 0 selects terminal state */
-    signed char selectedItem;    /* +0x54 */
-    signed char selectionResult; /* +0x55: -1 for cancelled selection */
-    unsigned char itemCount;     /* +0x56 */
-    unsigned char unmodeled_57;
-    short firstVisibleItem; /* +0x58 */
-    short visibleLineCount; /* +0x5A */
-    unsigned char unmodeled_5c[0x60 - 0x5C];
-    MsgBuffer *msgBuffer[2];          /* +0x60 */
-    unsigned char requestedSelection; /* +0x68: opening flag 0x200 copies this index */
-    unsigned char unmodeled_69[0xD8 - 0x69];
-    MsgQueue queryQueue;       /* +0xD8 */
-    unsigned int frameCounter; /* +0xF8: cursor animation frame */
-    union {
-        int ewHandle;                  /* +0xFC: TMENU_dispose passes it to EW_dispose */
-        EwContainerWidget *rootWidget; /* +0xFC: TMENU_init stores the type-4 root here */
-    };
-    EwWidget *widgets[TMENU_WIDGET_COUNT]; /* +0x100 */
-    unsigned char itemCapacity;            /* +0x140 */
-    unsigned char queryLineCount;          /* +0x141: MSG_queueGetInfo line count */
-    signed char currentQueryLine;          /* +0x142: signed index read by text reveal */
-    signed char queryCharacterOffset;      /* +0x143: signed byte offset within a query line */
-    char **queryLines;                     /* +0x144 */
-    char *activeQueryId;                   /* +0x148 */
-    const char **itemTexts;                /* +0x14C */
-    unsigned char unmodeled_150[0x154 - 0x150];
-    char *nextQueryId;                            /* +0x154 */
-    const char *itemStorage[TMENU_ITEM_CAPACITY]; /* +0x158 */
-    char *queryLineStorage[TMENU_QUERY_LINES];    /* +0x198 */
-    char queryText[1];                            /* +0x1A4: inline string workspace */
-} TMenu;
 
 typedef union EwLabelBody {
     EwLabelWidget label;
@@ -117,38 +52,20 @@ typedef union EwLabelSlot {
 } EwLabelSlot;
 
 extern const char x1_twsysResetControl[];
-extern unsigned char x1_radixTenUnits[100];
-extern unsigned char x1_radixTenTenths[100];
-extern unsigned char x1_digits[16];
 extern const char x1_twinFontParamControl[];
 extern const char x1_twinStyleControl[];
 extern const unsigned char x1_twinLabelStyleControl[];
 
 void x1_TW_setPos(TComponent *component);
-void x1_EW_init(unsigned char *freeSpace);
-void x1_MBUF_init(void);
 void x1_TMENU_updateDefault(TComponent *component);
-void x1_TSLIDER_updateDefault(TComponent *component);
 void x1_TWIN_update2(TComponent *component);
-void x1_EW_draw(void);
 void x1_TMENU_drawDefault(TComponent *component);
-void x1_TSLIDER_drawDefault(TComponent *component);
 void x1_TWIN_draw2(TComponent *component);
 void x1_TWIN_drawScene2(TComponent *component);
-
-/* Defined by xgl_font.c; `text` is a font control-code string. */
-extern void x1_xglFontPrintDirectOT(int ot, const char *text);
-
-void x1_EW_dispose(int handle);
-
-void x1_MBUF_dispose(int *mbuf);
 void x1_TMENU_init(TComponent *component);
-int x1_MSG_queuePush(int queue, int *message, int messageSize, int encoding);
-extern int x1_MSG_copyln(char **destination, const char **source, int flags);
 
 void x1_xglStudioGetCamera(StudioCamera **camera, int index);
 void *x1_XTK_getWindowOwner(void);
-void x1_EW_sprtSetCursorUV(EwSpriteWidget *widget, int mode, int cell);
 
 /* EUC-JP: lead byte of the full-width digits and letters (row 3), and the first
  * lead byte of a two-byte character. */
@@ -167,37 +84,60 @@ static Vector4 vSample = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f};
 /* Text: {style 0} */
 const char x1_twinStyleControl[3] = "\031\000";
 
-static TComponent tcomponent[TWSYS_SLOT_COUNT];
-
-static unsigned char groupStatus[3];
-
-static unsigned char groupByteState;
+/*
+ * One slot of the component table: a text window or a slider, or a menu. The original read
+ * the same 0x5B0 bytes through the view of the slot's kind.
+ */
+typedef union TComponentSlot {
+    TComponent component;
+    TMenu menu;
+} TComponentSlot;
 
 /*
- * Clears every component slot and the group byte state, then initializes the
+ * The component table. It was a static array. Scripts hold windows and menus as objects,
+ * so the port keeps the table in the game's range and makes it on first use, and again
+ * when the script machine's memory was closed in between. Without a game range (a tool
+ * that runs the toolkit alone) the static table below serves, and a script cannot refer
+ * to its slots.
+ */
+static TComponentSlot *tcomponent;
+
+static TComponentSlot tcomponentOutsideRange[TWSYS_SLOT_COUNT];
+
+/* Status of the four groups that the two group bits of kindAndGroup can name. The original
+ * declared three bytes and a fourth one behind them, and cleared all four together. */
+static unsigned char groupStatus[4];
+
+static TComponentSlot *componentTable(void) {
+    if (zmem_range_base() == 0) {
+        return tcomponentOutsideRange;
+    }
+    if (tcomponent == 0 || !x1_script_ptr_ok(tcomponent, sizeof(TComponentSlot) * TWSYS_SLOT_COUNT)) {
+        tcomponent = x1_script_record_alloc(sizeof(TComponentSlot) * TWSYS_SLOT_COUNT, "x1 window components");
+        if (tcomponent == 0) {
+            return tcomponentOutsideRange;
+        }
+    }
+    return tcomponent;
+}
+
+/*
+ * Clears every component slot and the group states, then initializes the
  * event widget and message buffer subsystems.
  */
 void x1_TWSYS_init(void) {
-    TComponent *component;
-    TComponent *end;
-    unsigned char *groupByte;
-    int count;
+    TComponentSlot *table = componentTable();
+    int slotIndex;
+    int group;
 
-    component = tcomponent;
-    end = tcomponent + TWSYS_SLOT_COUNT;
-    do {
-        component->flags = 0;
-        component->closeState = 0;
-        component++;
-    } while ((int)component < (int)end);
-    count = 3;
-    groupByte = &groupByteState;
-    do {
-        count -= 1;
-        *groupByte = 0;
-        groupByte -= 1;
-    } while (count >= 0);
-    x1_EW_init((unsigned char *)end);
+    for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
+        table[slotIndex].component.flags = 0;
+        table[slotIndex].component.closeState = 0;
+    }
+    for (group = 3; group >= 0; group--) {
+        groupStatus[group] = 0;
+    }
+    x1_EW_init();
     x1_MBUF_init();
 }
 
@@ -212,15 +152,17 @@ unsigned char x1_TWSYS_getGRPStatus(int group) {
 /*
  * Returns the component at slotIndex, or the first inactive slot when
  * slotIndex is negative (NULL when none is free). The slot index is stored in
- * the high byte of kindAndGroup.
+ * the high byte of kindAndGroup. An index past the table gives NULL: the
+ * original did not check it.
  */
 TComponent *x1_TWSYS_createComponent(int slotIndex, int kindAndGroup) {
+    TComponentSlot *table = componentTable();
     int candidateIndex;
     TComponent *component;
 
     if (slotIndex < 0) {
         for (candidateIndex = 0; candidateIndex < TWSYS_SLOT_COUNT; candidateIndex++) {
-            component = &tcomponent[candidateIndex];
+            component = &table[candidateIndex].component;
             if (!(component->flags & TCOMP_FLAG_ACTIVE)) {
                 slotIndex = candidateIndex;
                 break;
@@ -230,21 +172,24 @@ TComponent *x1_TWSYS_createComponent(int slotIndex, int kindAndGroup) {
             return 0;
         }
     }
-    component = &tcomponent[slotIndex];
+    if (slotIndex >= TWSYS_SLOT_COUNT) {
+        return 0;
+    }
+    component = &table[slotIndex].component;
     component->kindAndGroup = (slotIndex << 8) | kindAndGroup;
     return component;
 }
 
 /* Runs the per-frame update of every active component whose group allows it. */
 void x1_TWSYS_update(void) {
+    TComponentSlot *table = componentTable();
     TComponent *component;
     int slotIndex;
     unsigned int group;
     unsigned int kind;
 
-    component = tcomponent;
-    slotIndex = 0;
-    do {
+    for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
+        component = &table[slotIndex].component;
         group = (component->kindAndGroup >> 4) & 3;
         if (!(groupStatus[group] & TWSYS_GROUP_UPDATE_OFF)) {
             kind = component->kindAndGroup & TCOMP_KIND_MASK;
@@ -258,9 +203,7 @@ void x1_TWSYS_update(void) {
                 }
             }
         }
-        slotIndex += 1;
-        component++;
-    } while (slotIndex < TWSYS_SLOT_COUNT);
+    }
 }
 
 /*
@@ -268,14 +211,14 @@ void x1_TWSYS_update(void) {
  * and the font setup for its kind, then draws the event widgets.
  */
 void x1_TWSYS_draw(void) {
+    TComponentSlot *table = componentTable();
     TComponent *component;
     int slotIndex;
     unsigned int group;
     unsigned int kind;
 
-    component = tcomponent;
-    slotIndex = 0;
-    do {
+    for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
+        component = &table[slotIndex].component;
         group = (component->kindAndGroup >> 4) & 3;
         if (!(groupStatus[group] & TWSYS_GROUP_DRAW_OFF)) {
             if (component->flags & TCOMP_FLAG_ACTIVE) {
@@ -302,9 +245,7 @@ void x1_TWSYS_draw(void) {
                 }
             }
         }
-        slotIndex += 1;
-        component++;
-    } while (slotIndex < TWSYS_SLOT_COUNT);
+    }
     x1_EW_draw();
 }
 
@@ -372,23 +313,24 @@ int x1_PARSE_int(const char *text, int length, int radix) {
 
 /*
  * Writes value as decimal text (with a leading '-' when negative) into
- * destination, and returns a pointer past the last character written.
+ * destination, and returns a pointer past the last character written. The
+ * digits are produced two at a time from the tables of main/msg_init.c.
  */
 unsigned char *x1_STRING_int(unsigned char *destination, int value) {
     unsigned char buffer[16];
     unsigned char *x1_cursor;
-    unsigned int valueBits;
-    int magnitude;
-    int pair;
-    int radix;
+    unsigned int magnitude;
+    unsigned int pair;
+    unsigned int radix;
     int negative;
     int x1_start;
 
-    magnitude = value;
-    valueBits = (unsigned int)magnitude;
-    negative = valueBits >> 31;
+    /* The magnitude is unsigned so that the most negative value has one too. The original
+     * negated it as a signed number and then indexed the digit tables with a negative pair. */
+    magnitude = (unsigned int)value;
+    negative = magnitude >> 31;
     if (negative) {
-        magnitude = -magnitude;
+        magnitude = 0u - magnitude;
     }
     radix = 100;
     x1_cursor = &buffer[12];
@@ -417,7 +359,7 @@ unsigned char *x1_STRING_int(unsigned char *destination, int value) {
 
 /*
  * Converts an ASCII string to EUC-JP full-width letters and digits. Bytes below
- * the first multi-byte lead are dropped; two-byte characters are copied.
+ * the first multi-byte lead are dropped. Two-byte characters are copied.
  */
 void x1_STRING_h2zEUC(char *destination, const char *source) {
     int character;
@@ -443,7 +385,11 @@ void x1_STRING_h2zEUC(char *destination, const char *source) {
     *destination = 0;
 }
 
-/* Formats value into a local digit buffer in base 2^bitsPerDigit. The buffer is never read back. */
+/*
+ * Formats value into a local digit buffer in base 2^bitsPerDigit. The buffer is never read
+ * back. The shift is arithmetic, so a negative value never reaches zero: the original then
+ * wrote below the buffer without end. The port stops at the start of the buffer.
+ */
 void x1_STRING_toUInt(void *unused, int value, int bitsPerDigit) {
     char buffer[32];
     unsigned int digitMask;
@@ -454,7 +400,7 @@ void x1_STRING_toUInt(void *unused, int value, int bitsPerDigit) {
     do {
         buffer[--position] = x1_digits[value & digitMask];
         value >>= bitsPerDigit;
-    } while (value != 0);
+    } while (value != 0 && position > 0);
 }
 
 /*
@@ -472,8 +418,12 @@ void x1_TW_setPos(TComponent *component) {
     Vector4 *cameraPosition;
     WindowOwnerPrefix *owner;
     Vector4 *ownerPosition;
-    Vector4 *projected;
-    TransformParams *params = (TransformParams *)0x70001800;
+    /* The projected point and the transform's parameter block. The original kept both in
+     * the fast work memory. */
+    Vector4 projectedPoint;
+    TransformParams transform;
+    Vector4 *projected = &projectedPoint;
+    TransformParams *params = &transform;
     int halfWidth;
     int halfHeight;
     float screenShiftX;
@@ -485,7 +435,6 @@ void x1_TW_setPos(TComponent *component) {
     if (owner == 0 || !(component->flags & TCOMP_FLAG_FOLLOW_OWNER))
         return;
 
-    projected = (Vector4 *)0x70001680;
     ownerPosition = &owner->position;
     anchorPosition.x = ownerPosition->x;
     anchorPosition.y = ownerPosition->y + 1.6f;
@@ -499,7 +448,7 @@ void x1_TW_setPos(TComponent *component) {
     x1_xglStudioGetCamera(&cameras[0], 0);
     sourceCamera = cameras[0];
     params->local = &savedMatrix;
-    *(Matrix4Block *)params->world = *(Matrix4Block *)sourceCamera->viewMatrix;
+    memcpy(params->world, sourceCamera->viewMatrix, sizeof(params->world));
     params->screenOffset = sourceCamera->screenOffset;
     params->screenScale = sourceCamera->screenScale;
     x1_transformVector(projected, &vSample, 1, params);
@@ -507,9 +456,12 @@ void x1_TW_setPos(TComponent *component) {
     projected->x -= 2048.0f;
     projected->y = projected->y - 2048.0f;
 
-    /* Original VU0 operation: distance from the anchor to the camera.
-     * vf2/vf3 are local VU scratch state; the stored vector feeds length. */
-    Vu0SubVectorXYZ(&cameraDelta, &anchorPosition, cameraPosition);
+    /* Distance from the anchor to the camera: the difference of the three coordinates,
+     * with the anchor's fourth component kept. */
+    cameraDelta.x = anchorPosition.x - cameraPosition->x;
+    cameraDelta.y = anchorPosition.y - cameraPosition->y;
+    cameraDelta.z = anchorPosition.z - cameraPosition->z;
+    cameraDelta.w = anchorPosition.w;
     x1_xglVectorLength(&projected->z, &cameraDelta);
     if (projected->z > 2.5f)
         projected->z = 2.5f;
@@ -597,9 +549,13 @@ void x1_TWIN_init2(TComponent *window) {
     case TCOMP_KIND_TEXT_SCENE: x1_WIN_initScene(window); break;
     }
 
-    lineBuffer = window->lineData;
-    window->lineBufferPointers = (char **)lineBuffer;
-    lineBuffer += window->line_count * sizeof(*window->lineBufferPointers);
+    /* The script's setSize can ask for any count. More lines than the slot has room for
+     * ran into the next slot in the original. */
+    if (window->line_count > TWIN_LINE_COUNT_MAX) {
+        window->line_count = TWIN_LINE_COUNT_MAX;
+    }
+    window->lineBufferPointers = window->lineData;
+    lineBuffer = (char *)(window->lineData + window->line_count);
     for (lineIndex = 0; lineIndex < window->line_count; lineIndex++) {
         window->lineBufferPointers[lineIndex] = lineBuffer;
         *lineBuffer = 0;
@@ -619,12 +575,13 @@ void x1_TWIN_init2(TComponent *window) {
 
 /* Returns 1 when an active component is in a group that is not update-disabled, else 0. */
 int x1_WIN_checkActiveWindow(void) {
+    TComponentSlot *table = componentTable();
     TComponent *component;
     int slotIndex;
     unsigned int group;
 
-    component = tcomponent;
-    for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++, component++) {
+    for (slotIndex = 0; slotIndex < TWSYS_SLOT_COUNT; slotIndex++) {
+        component = &table[slotIndex].component;
         group = (component->kindAndGroup >> 4) & 3;
         if (groupStatus[group] & TWSYS_GROUP_UPDATE_OFF) {
             continue;
@@ -730,12 +687,12 @@ TComponent *x1_TWIN_create2(int index) {
 
 void x1_TWIN_dispose(TComponent *window) {
     window->flags &= ~(TCOMP_FLAG_ACTIVE | TCOMP_FLAG_OPEN);
-    x1_EW_dispose(window->ewHandle);
-    if (window->msgBuffer[0] != 0) {
-        x1_MBUF_dispose(window->msgBuffer[0]);
+    x1_EW_dispose(window->rootWidget);
+    if (window->messageBuffer[0] != 0) {
+        x1_MBUF_dispose(window->messageBuffer[0]);
     }
-    if (window->msgBuffer[1] != 0) {
-        x1_MBUF_dispose(window->msgBuffer[1]);
+    if (window->messageBuffer[1] != 0) {
+        x1_MBUF_dispose(window->messageBuffer[1]);
     }
 }
 
@@ -1022,8 +979,6 @@ void x1_TWIN_update2(TComponent *component) {
     }
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
 /* Font parameters installed before ordinary text and scene-window labels. */
 const char x1_twinFontParamControl[19] = "\r\002\016\002\003\030\030\030\017\000\000\200\014\200\200\200\031\003";
 
@@ -1188,12 +1143,10 @@ void x1_TWIN_drawScene2(TComponent *window) {
  * own storage, sets the default geometry and state, and builds its widget tree.
  */
 void x1_TMENU_init(TComponent *component) {
-    MsgBuffer *x1_MBUF_create(int byteSize, int messageCount);
     TMenu *menu;
     const char **x1_cursor;
     unsigned char **sourceWords;
     char **destinationWords;
-    void *slots;
     int count;
     unsigned char capacity;
     MsgBuffer *messageBuffer;
@@ -1206,9 +1159,7 @@ void x1_TMENU_init(TComponent *component) {
 
     menu = (TMenu *)component;
     capacity = TMENU_ITEM_CAPACITY;
-    slots = menu->itemStorage;
-    menu->itemTexts = slots;
-    slots = menu->queryLineStorage;
+    menu->itemTexts = menu->itemStorage;
     menu->closePolicy = 1;
     messageBuffer = x1_MBUF_create(0x80, TMENU_QUERY_LINES);
     menu->queryQueue.buffer = messageBuffer->x1_cursor;
@@ -1227,8 +1178,7 @@ void x1_TMENU_init(TComponent *component) {
         count -= 1;
     } while (count >= 0);
     /* Query lines use queryLineStorage, filled from the message buffer's entries below. */
-    menu->queryLines = slots;
-    slots = (char **)slots + TMENU_QUERY_LINES;
+    menu->queryLines = menu->queryLineStorage;
     menu->currentQueryLine = 0;
     count = 0;
     menu->queryCharacterOffset = 0;
@@ -1240,7 +1190,8 @@ void x1_TMENU_init(TComponent *component) {
         destinationWords[count] = (char *)sourceWords[count];
         count += 1;
     } while (count < TMENU_QUERY_LINES);
-    menu->nextQueryId = (char *)slots;
+    /* The text workspace starts right behind the query line pointers. */
+    menu->nextQueryId = menu->queryText;
     count = TMENU_ITEM_CAPACITY - 1;
     menu->flags = TCOMP_FLAG_ACTIVE | TCOMP_FLAG_RUN | TCOMP_FLAG_OPEN;
     menu->state = TCOMP_STATE_OPENING;
@@ -1340,20 +1291,20 @@ TComponent *x1_TMENU_create(int slotIndex) {
 
 void x1_TMENU_dispose(TMenu *menu) {
     menu->flags &= ~(TCOMP_FLAG_ACTIVE | TCOMP_FLAG_OPEN);
-    x1_EW_dispose(menu->ewHandle);
+    x1_EW_dispose(menu->rootWidget);
     if (menu->msgBuffer[0] != 0) {
-        x1_MBUF_dispose(&menu->msgBuffer[0]->active);
+        x1_MBUF_dispose(menu->msgBuffer[0]);
     }
     if (menu->msgBuffer[1] != 0) {
-        x1_MBUF_dispose(&menu->msgBuffer[1]->active);
+        x1_MBUF_dispose(menu->msgBuffer[1]);
     }
 }
 
 void x1_TMENU_addQuery(TMenu *menu, const char *text) {
-    int message[0x100];
+    unsigned char message[0x400];
 
-    x1_MSG_convert((unsigned char *)message, 0x400, text, -1);
-    x1_MSG_queuePush((int)&menu->queryQueue, message, 0x400, -1);
+    x1_MSG_convert(message, 0x400, text, -1);
+    x1_MSG_queuePush(&menu->queryQueue, message, 0x400, -1);
     if (menu->activeQueryId == 0) {
         menu->activeQueryId = menu->nextQueryId;
     }
@@ -1398,8 +1349,7 @@ void x1_TMENU_setItem(TMenu *menu, int itemIndex, const char *text) {
  * Converts text and adds each of its lines as a menu item, stored in the
  * menu's inline text area. Then recounts the items and resizes the menu.
  */
-void x1_TMENU_addItem(int menuHandle, const char *text) {
-    TMenu *menu = (TMenu *)menuHandle;
+void x1_TMENU_addItem(TMenu *menu, const char *text) {
     unsigned char output[0x400];
     char *outputCursor;
     const char *inputCursor;
@@ -1505,8 +1455,7 @@ void x1_TMENU_updateDefault(TComponent *component) {
         case TCOMP_STATE_CLOSING:
             menu->waitFrames = TCOMP_CLOSE_FRAMES;
             menu->flags = flags | TCOMP_FLAG_WAIT;
-            widget = (EwWidget *)menu->ewHandle;
-            widget->flags &= ~EW_FLAG_VISIBLE;
+            menu->rootWidget->flags &= ~EW_FLAG_VISIBLE;
             break;
         }
         return;
@@ -1632,9 +1581,9 @@ void x1_TMENU_updateDefault(TComponent *component) {
         widget->width = menu->width;
         widget->height = menu->height;
         if (menu->queryQueue.tail > 0) {
-            menu->queryCharacterOffset +=
-                x1_MSG_queuePop(&menu->queryQueue,
-                             (unsigned char *)menu->queryLines[menu->currentQueryLine] + menu->queryCharacterOffset, 1);
+            menu->queryCharacterOffset += x1_MSG_queuePop(
+                &menu->queryQueue,
+                (unsigned char *)menu->queryLines[menu->currentQueryLine] + menu->queryCharacterOffset, 1);
             code = menu->queryQueue.last;
             if (code >= MSG_CTRL_WAITKEY) {
                 switch (code) {
@@ -1765,7 +1714,6 @@ void x1_TMENU_drawDefault(TComponent *component) {
     /* Place the cursor on the selected item's line, below the query lines. */
     widget = menu->widgets[TMENU_WIDGET_CURSOR];
     widget->drawValue = EW_ORDER_TEXT;
-    /* Retain both floating zero-offset additions in the cursor layout. */
     x = (int)(menu->x + 20.0f + 0.0f + 0.0f);
     y = (int)((float)y + (menu->y + 16.0f - 6.0f + (float)queryHeight));
     widget->x = x;

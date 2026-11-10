@@ -4,9 +4,9 @@
 #include "main/open_close_main.h"
 
 /*
- * EMessageParam.flags. Low nibble is kept across eMessageMain's page starts;
+ * EMessageParam.flags. Low nibble is kept across eMessageMain's page starts.
  * TYPEWRITER reveals one glyph per frame, LINE_TIMING (set with it) restarts
- * the reveal counter on each line; PAGE_DONE is set once the whole page has
+ * the reveal counter on each line. PAGE_DONE is set once the whole page has
  * been output.
  */
 #define EMESSAGE_FLAG_HEADER 0x01

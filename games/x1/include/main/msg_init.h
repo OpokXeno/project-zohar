@@ -2,7 +2,9 @@
 #define INCLUDE_MAIN_MSG_INIT_H
 
 /* Message buffers: MSG_BUFFER_COUNT slots, each with a workspace of
- * MSG_BUFFER_WORKSPACE_SIZE bytes. */
+ * MSG_BUFFER_WORKSPACE_SIZE bytes. MBUF_create keeps its table of entry pointers at
+ * the start of the workspace, so the workspace follows a pointer in the record and
+ * is aligned for one. */
 #define MSG_BUFFER_COUNT 8
 #define MSG_BUFFER_WORKSPACE_SIZE 0x800
 
@@ -41,11 +43,27 @@ typedef struct MsgQueueInfo {
     short width;
 } MsgQueueInfo;
 
-void x1_MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *x1_cursor);
-MsgBuffer *x1_MBUF_create(int entry_size, int entry_count);
+struct TComponent;
 
 /* Functions and data used by other translation units. */
 void x1_MSG_init(void);
 unsigned int x1_MSG_convert(unsigned char *destination, int capacity, const char *text, int length);
+void x1_MSG_print2(struct TComponent *window, const char *text, int length);
+int x1_MSG_getSize(const unsigned char *message);
+void x1_MSG_queueGetInfo(MsgQueue *queue, MsgQueueInfo *info, unsigned char *x1_cursor);
+int x1_MSG_queuePush(MsgQueue *queue, const unsigned char *text, int capacity, int length);
+int x1_MSG_queuePop(MsgQueue *queue, unsigned char *destination, int limit);
+void x1_MSG_queueReset(MsgQueue *queue, unsigned int flags);
+int x1_MSG_copyln(char **destination, const char **source, int flags);
+
+void x1_MBUF_init(void);
+MsgBuffer *x1_MBUF_create(int entry_size, int entry_count);
+MsgBuffer *x1_MBUF_create2(void);
+void x1_MBUF_dispose(MsgBuffer *buffer);
+
+/* Digit tables of the number formatting in main/twsys_init.c. */
+extern char x1_digits[16];
+extern char x1_radixTenTenths[100];
+extern char x1_radixTenUnits[100];
 
 #endif /* INCLUDE_MAIN_MSG_INIT_H */

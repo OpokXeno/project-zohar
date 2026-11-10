@@ -10,15 +10,15 @@
 
 /* Widget kinds (EwWidget.type), as dispatched by EW_drawComoponent. The
    *_TEXT_PASS kinds are drawn in the second (text) pass of EW_draw instead of
-   the packet pass. */
+   the primitive pass. */
 enum {
-    EW_TYPE_PANEL = 0,          /* label_put: textured panel with a border */
+    EW_TYPE_PANEL = 0,          /* label_put: shaded panel with a border */
     EW_TYPE_FRAME = 1,          /* frame_put: nine-patch frame */
     EW_TYPE_CONTAINER = 4,      /* owns a children[] array */
     EW_TYPE_SPRITE = 5,         /* sprt_put */
-    EW_TYPE_CLIP = 6,           /* set_clip in the packet pass */
+    EW_TYPE_CLIP = 6,           /* set_clip in the primitive pass */
     EW_TYPE_LABEL = 7,          /* lines of text */
-    EW_TYPE_MASK = 8,           /* mask_put in the packet pass */
+    EW_TYPE_MASK = 8,           /* mask_put in the primitive pass */
     EW_TYPE_CLIP_TEXT_PASS = 9, /* set_clip in the text pass */
     EW_TYPE_MASK_TEXT_PASS = 10 /* mask_put in the text pass */
 };
@@ -28,7 +28,8 @@ enum {
 #define EW_ORDER_MASK 0x00FFFFF1
 #define EW_ORDER_TEXT 0x00FFFFFF
 
-/* Neutral colour scale of a label; other values print a second pass. */
+/* Neutral colour scale of a label. Any other value makes the label blend its text by the
+ * alpha that a mask widget left in the frame. */
 #define EW_COLOR_SCALE_NEUTRAL 128
 
 /* EwMaskState.blend bit: the gradient runs horizontally instead of vertically. */
@@ -46,48 +47,49 @@ enum {
 #define EW_FLAG_STATE_MASK 0xE000
 #define EW_FLAG_TOP_LEVEL_VISIBLE (EW_FLAG_ALLOCATED | EW_FLAG_VISIBLE)
 
+/*
+ * The widget records. Every kind starts with the same header (flags, type,
+ * position, order key, size) and continues with its own state. The original
+ * kept each widget in a slot of 0x28 bytes: 0x10 of header and 0x18 of state.
+ * A slot is a runtime record that holds pointers, so in the port it is the
+ * union EwSlot below and as large as its largest kind. The offsets in the
+ * comments are the original ones.
+ */
 typedef struct EwMaskState {
-    /* +0x00: low 32 bits of the GS ALPHA_1 register value mask_put
-       programs for this mask (main:0x0026c880 sends this word and the
-       next one as the 64-bit data of GS register 0x42/ALPHA_1). Bits
-       0-7 are the hardware A/B/C/D blend-source selectors; bit 0x100
-       additionally selects one of mask_put's two drawing variants (its
-       own test on this word, not a GS field). */
+    /* +0x00: the blend code of the mask in its low byte, four selectors of two
+       bits each as the font's control code 15 takes them (the original wrote
+       this word and the next one to the hardware as one blend setting). Bit
+       0x100 is not part of the code: it selects one of mask_put's two vertex
+       orders. */
     int blend;
-    /* +0x04: high 32 bits of the same ALPHA_1 value. Byte 0 (bits 32-39
-       of the 64-bit register) is the hardware FIX coefficient; mask_put
-       also reads bytes 1 and 2 back out of this word (lbu +0x05, +0x06)
-       as two 8-bit fill intensities of its own -- bits the GS ALPHA_1
-       register itself never reads. */
+    /* +0x04: byte 0 is the constant of the blend code. Bytes 1 and 2 are the
+       two fill intensities of the mask's gradient, which mask_put reads
+       back out of this word. */
     int fix;
 } EwMaskState;
 
 typedef struct EwContainerState {
-    /* +0x00: children[] slot count. Zeroed here; the container's owner
-       sets the real value right after EW_create returns (TWIN_create2
-       sets 8, TMENU_init sets 16, both immediately after creating a
-       type-4 widget, main:0x0025dc68/0x0025ed60) and EW_addComponent,
-       EW_drawContainer and EW_dispose all read it as the children[]
-       bound. */
+    /* +0x00: children[] slot count. Zeroed by EW_create. The container's owner
+       sets the real value right after EW_create returns (TWIN_create2 sets 8,
+       TMENU_init sets 16) and EW_addComponent, EW_drawContainer and
+       EW_dispose all read it as the children[] bound. */
     short childCapacity;
-    /* +0x04: caller-owned array of child widget-slot pointers, set by
-       the same owners and read by the same three functions. */
+    /* +0x04: caller-owned array of child widget pointers, set by the same
+       owners and read by the same three functions. */
     struct EwWidget **children;
-    /* +0x08/+0x0C: zeroed here; no code reachable from this allocation
-       (EW_create, EW_addComponent, EW_drawContainer, EW_dispose, this
-       TU's set_clip/label_put, and TWIN_create2/TMENU_init, the only
-       other callers found that build a type-4 container) reads either
-       word again for a container. The label widget type reads the same
-       slot bytes (EW_drawComoponent, slot+0x18/+0x1C) for its own data. */
+    /* +0x08/+0x0C: zeroed by EW_create and never read for a container. */
     int unusedByContainer[2];
 } EwContainerState;
 
 typedef struct EwContainerWidget {
     unsigned short flags;
     unsigned short type;
-    unsigned char unmodeled_04[0x0C];
+    short x;
+    short y;
+    int drawValue;
+    short width;
+    short height;
     EwContainerState x1_container;
-    unsigned char unmodeled_20[0x08];
 } EwContainerWidget;
 
 typedef struct EwMaskWidget {
@@ -99,7 +101,6 @@ typedef struct EwMaskWidget {
     short width;
     short height;
     EwMaskState mask;
-    unsigned char unmodeled_18[0x10];
 } EwMaskWidget;
 
 typedef struct EwLabelWidget {
@@ -111,12 +112,22 @@ typedef struct EwLabelWidget {
     short width;
     short height;
     unsigned char unmodeled_10[2];
+    /* +0x12: line pitch in pixels. EW_drawComoponent advances the y position
+       by it after each line. */
     short linePitch;
+    /* +0x14: number of lines, or negative to count up to the first null entry
+       of textLines[]. */
     short lineCount;
+    /* +0x16: index of the first line drawn. */
     short firstLine;
+    /* +0x18: colour scale. EW_drawComoponent compares it with 128 (the neutral
+       value) and prints the destination-alpha blend command when it differs. */
     int colorScale;
+    /* +0x1C: optional per-line widths used to centre each line. */
     unsigned short *lineWidths;
+    /* +0x20: font control string printed before the lines. */
     const unsigned char *textStyle;
+    /* +0x24: array of line strings. */
     char **textLines;
 } EwLabelWidget;
 
@@ -128,18 +139,14 @@ typedef struct EwWidget {
     int drawValue;
     short width;
     short height;
-    unsigned char unmodeled_10[0x18];
 } EwWidget;
 
 typedef struct EwSpriteState {
-    /* +0x00/+0x02: cleared/set by sprt_init; same "no reader in this TU"
-       evidence tier as EwFrameState's fields above. */
+    /* +0x00/+0x02: cleared/set by sprt_init and not read again. */
     short flags;
     signed char alpha;
-    /* +0x04/+0x06: texture cell coordinates. Not touched by sprt_init,
-       but written by EW_sprtSetCursorUV and read back by sprt_put with
-       lhu (main:0x0026bf80, 0x0026ca98), which fixes the width as
-       unsigned short. */
+    /* +0x04/+0x06: texture cell origin in pixels of the window texture,
+       written by EW_sprtSetCursorUV and read by sprt_put. */
     unsigned short u;
     unsigned short v;
 } EwSpriteState;
@@ -153,7 +160,43 @@ typedef struct EwSpriteWidget {
     short width;
     short height;
     EwSpriteState sprite;
-    unsigned char unmodeled_18[0x10];
 } EwSpriteWidget;
+
+typedef struct EwFrameState {
+    /* +0x00: cleared by frame_init and not read again. */
+    short flags;
+    /* +0x02: default alpha (0x80 is opaque). Not read again: frame_put draws
+       with a constant alpha of the same value. */
+    signed char alpha;
+} EwFrameState;
+
+typedef struct EwFrameWidget {
+    unsigned short flags;
+    unsigned short type;
+    short x;
+    short y;
+    int drawValue;
+    short width;
+    short height;
+    EwFrameState frame;
+} EwFrameWidget;
+
+/* One slot of the widget table. */
+typedef union EwSlot {
+    EwWidget widget;
+    EwContainerWidget x1_container;
+    EwMaskWidget mask;
+    EwLabelWidget label;
+    EwSpriteWidget sprite;
+    EwFrameWidget frame;
+} EwSlot;
+
+/* Functions used by other translation units. */
+void x1_EW_init(void);
+EwWidget *x1_EW_create(int index, int type);
+void x1_EW_dispose(EwContainerWidget *widget);
+int x1_EW_addComponent(EwContainerWidget *widget, int index, EwWidget *child);
+void x1_EW_sprtSetCursorUV(EwSpriteWidget *widget, int mode, int cell);
+void x1_EW_draw(void);
 
 #endif /* INCLUDE_MAIN_EW_SPRT_SET_CURSOR_UV_H */

@@ -4,7 +4,6 @@
 #include "main/tslider_create.h"
 
 /* Slider defaults (TSLIDER_create). */
-#define TSLIDER_VALUE_OFFSET 0x58
 #define TSLIDER_DEFAULT_DIGITS 4
 #define TSLIDER_DEFAULT_MAX 100
 #define TSLIDER_DEFAULT_WIDTH 0x60
@@ -25,13 +24,10 @@
  * byte after it are copied as a pair. */
 #define EUC_FIRST_JIS_LEAD 161
 
-typedef struct TsliderLiteralPool {
-    char close_command[24];
-    char script_root[28];
-    char trailing_empty_string[4];
-} TsliderLiteralPool;
-
-const TsliderLiteralPool x1_tsliderLiteralTable = {"/[waitkey(0);close()]", "host0:/home/xeno/script/", ""};
+/* What createItemGetWin prints behind its text: wait for the button, then close. The
+ * original kept this literal in a pool with the script folder of the development host,
+ * which nothing read. */
+static const char itemWindowCloseCommand[] = "/[waitkey(0);close()]";
 
 /* Creates a slider component in the requested slot and sets its default geometry,
  * value range and state. Returns 0 when no component could be created. */
@@ -40,7 +36,8 @@ TComponent *x1_TSLIDER_create(int requestedSlot) {
 
     window = x1_TWSYS_createComponent(requestedSlot, TCOMP_KIND_SLIDER);
     if (window != 0) {
-        window->valueOffset = TSLIDER_VALUE_OFFSET;
+        /* The place of the value in the record: 0x58 in the original. */
+        window->valueOffset = offsetof(TComponent, value);
         window->max_digits = TSLIDER_DEFAULT_DIGITS;
         window->max_value = TSLIDER_DEFAULT_MAX;
         window->flags = TCOMP_FLAG_ACTIVE | TCOMP_FLAG_RUN | TCOMP_FLAG_OPEN;
@@ -76,7 +73,7 @@ void x1_TSLIDER_init(TComponent *slider) {
 /* Advances the slider state machine once per frame: the open and close transitions
  * and the pad handling in the input state. */
 void x1_TSLIDER_updateDefault(TComponent *slider) {
-    /* Entering a state arms its wait; the state logic runs on a later frame. */
+    /* Entering a state arms its wait. The state logic runs on a later frame. */
     if ((slider->flags & TCOMP_FLAG_WAIT) == 0) {
         switch (slider->state) {
         case TCOMP_STATE_OPENING:
@@ -101,36 +98,36 @@ void x1_TSLIDER_updateDefault(TComponent *slider) {
         slider->flags &= ~TCOMP_FLAG_WAIT;
         break;
     case TCOMP_STATE_INPUT:
-        if (x1_PadData.pressed & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             slider->state = TCOMP_STATE_DONE;
             slider->flags &= ~TCOMP_FLAG_WAIT;
         }
-        if (x1_PadData.pressed & PAD_CROSS) {
+        if (x1_PadData[0].pressed & PAD_CROSS) {
             slider->state = TCOMP_STATE_DONE;
             slider->flags &= ~TCOMP_FLAG_WAIT;
             slider->value = TSLIDER_CANCELLED;
         }
         slider->waitFrames = (slider->waitFrames + 1) & 0xFF;
-        if (x1_PadData.repeat & PAD_LEFT) {
+        if (x1_PadData[0].repeated & PAD_LEFT) {
             slider->waitFrames = 0;
             slider->value -= TSLIDER_STEP_COARSE;
             if (slider->value < slider->min_value) {
                 slider->value = slider->min_value;
             }
-        } else if (x1_PadData.repeat & PAD_DOWN) {
+        } else if (x1_PadData[0].repeated & PAD_DOWN) {
             slider->waitFrames = 0;
             slider->value -= TSLIDER_STEP_FINE;
             if (slider->value < slider->min_value) {
                 slider->value = slider->min_value;
             }
         }
-        if (x1_PadData.repeat & PAD_RIGHT) {
+        if (x1_PadData[0].repeated & PAD_RIGHT) {
             slider->waitFrames = 0;
             slider->value += TSLIDER_STEP_COARSE;
             if (slider->max_value < slider->value) {
                 slider->value = slider->max_value;
             }
-        } else if (x1_PadData.repeat & PAD_UP) {
+        } else if (x1_PadData[0].repeated & PAD_UP) {
             slider->waitFrames = 0;
             slider->value += TSLIDER_STEP_FINE;
             if (slider->max_value < slider->value) {
@@ -156,9 +153,9 @@ void x1_TSLIDER_updateDefault(TComponent *slider) {
 
 /* Draws the current value as full-width digits, indented by the digit cells it does not use. */
 void x1_TSLIDER_drawDefault(TComponent *window) {
-    unsigned char x1_digits[0x10];
-    unsigned int fullWidthDigits[8];
-    long long textArg;
+    unsigned char digitText[0x10];
+    char fullWidthDigits[0x20];
+    FontPrintArgument textArguments[1];
     unsigned char *digitsEnd;
     int x;
     int y;
@@ -169,15 +166,16 @@ void x1_TSLIDER_drawDefault(TComponent *window) {
         x = (int)window->x;
         y = (int)window->y;
         brightness = (int)window->brightness;
-        digitsEnd = x1_STRING_int(x1_digits, window->value);
+        digitsEnd = x1_STRING_int(digitText, window->value);
         *digitsEnd = 0;
-        padding = (window->max_digits - (digitsEnd - x1_digits)) * FULLWIDTH_CHAR_WIDTH;
+        padding = (window->max_digits - (digitsEnd - digitText)) * FULLWIDTH_CHAR_WIDTH;
         if (padding < 0) {
             padding = 0;
         }
-        x1_STRING_h2zEUC(fullWidthDigits, x1_digits);
-        textArg = (int)fullWidthDigits;
-        x1_xglFontPrintf(x + padding + 0xA, y + 8, 0x01FFFFF0 - brightness, &textArg);
+        x1_STRING_h2zEUC(fullWidthDigits, (const char *)digitText);
+        /* The digits are the format of the print and it has no conversions. */
+        textArguments[0].text = fullWidthDigits;
+        x1_xglFontPrintf(x + padding + 0xA, y + 8, 0x01FFFFF0 - brightness, textArguments);
     }
 }
 
@@ -185,8 +183,8 @@ void x1_TSLIDER_drawDefault(TComponent *window) {
  * Appends the query texts to the menu's text block, one row per line, and records the
  * widest row. Items after an all-zero entry are added as menu items.
  */
-void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
-    unsigned char *out = menu->textEnd;
+void x1_TMENU_addQuery2(TMenu *menu, char **texts, int count) {
+    unsigned char *out = (unsigned char *)menu->nextQueryId;
     int i;
     int row;
     int lines;
@@ -198,8 +196,10 @@ void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
     unsigned char *lineStart;
     unsigned char *textBlockEnd;
 
-    if (menu->textStart == 0) {
-        menu->textStart = out;
+    size_t rowTableOffset;
+
+    if (menu->activeQueryId == 0) {
+        menu->activeQueryId = (char *)out;
     }
     firstItem = -1;
     lines = 0;
@@ -210,14 +210,14 @@ void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
         if (((src[0] << 16) | (src[1] << 8) | src[2]) == 0) {
             *out++ = 0;
             *out++ = 0;
-            menu->textEnd = out;
+            menu->nextQueryId = (char *)out;
             firstItem = i + 1;
             break;
         }
         for (;;) {
             current = *src++;
             if (current == 0) {
-                lineStart = menu->textEnd;
+                lineStart = (unsigned char *)menu->nextQueryId;
                 if (menu->rowWidth < out - lineStart) {
                     menu->rowWidth = out - lineStart;
                 }
@@ -226,7 +226,7 @@ void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
                     if (lastByte != '\n') {
                         *out++ = 0;
                         *out++ = 0;
-                        menu->textEnd = out;
+                        menu->nextQueryId = (char *)out;
                     } else {
                         out[-1] = 0;
                         *out++ = 0;
@@ -234,7 +234,7 @@ void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
                     }
                 } else if (lastByte != '\n') {
                     *out++ = '\n';
-                    menu->textEnd = out;
+                    menu->nextQueryId = (char *)out;
                 } else {
                     break;
                 }
@@ -259,12 +259,12 @@ void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
                     *out++ = current;
                 }
             } else if (current == '\n') {
-                int length = out - menu->textEnd;
+                int length = out - (unsigned char *)menu->nextQueryId;
                 if (menu->rowWidth < length) {
                     menu->rowWidth = length;
                 }
                 *out++ = current;
-                menu->textEnd = out;
+                menu->nextQueryId = (char *)out;
                 lines++;
             } else {
                 *out++ = current;
@@ -275,22 +275,26 @@ void x1_TMENU_addQuery2(MenuNativeQueryView *menu, char **texts, int count) {
         }
     }
     /* Size the window from the widest row, then place one row pointer per line. */
-    textBlockEnd = menu->textEnd;
+    textBlockEnd = (unsigned char *)menu->nextQueryId;
     textWidth = menu->rowWidth * HALFWIDTH_CHAR_WIDTH;
-    windowWidth = menu->textStart == 0 ? textWidth + 56 : textWidth + 136;
+    windowWidth = menu->activeQueryId == 0 ? textWidth + 56 : textWidth + 136;
     if (menu->width < windowWidth) {
         menu->width = windowWidth;
     }
-    menu->rows = (unsigned char **)(((uintptr_t)textBlockEnd + 3) >> 2 << 2);
-    menu->textEnd = (unsigned char *)(menu->rows + lines);
+    /* The row pointers follow the text in the menu's workspace, at the next place that is
+     * aligned for a pointer (a multiple of four bytes in the original). */
+    rowTableOffset = (size_t)(textBlockEnd - (unsigned char *)menu->queryText);
+    rowTableOffset = (rowTableOffset + sizeof(char *) - 1) / sizeof(char *) * sizeof(char *);
+    menu->queryLines = (char **)(menu->queryText + rowTableOffset);
+    menu->nextQueryId = (char *)(menu->queryLines + lines);
     for (row = 0; row < lines; row++) {
-        menu->rows[row] = menu->textEnd;
-        *menu->textEnd = 0;
-        menu->textEnd += menu->rowWidth + 32;
+        menu->queryLines[row] = menu->nextQueryId;
+        *menu->nextQueryId = 0;
+        menu->nextQueryId += menu->rowWidth + 32;
     }
-    menu->rowCount = lines;
-    menu->selectedRow = 0;
-    menu->scroll = 0;
+    menu->queryLineCount = lines;
+    menu->currentQueryLine = 0;
+    menu->queryCharacterOffset = 0;
     menu->height += lines * TMENU_LINE_HEIGHT + TMENU_LINE_HEIGHT;
     if (firstItem > 0) {
         for (i = firstItem; i < count; i++) {
@@ -307,8 +311,8 @@ void x1_TWIN_initCF(void *window) {
 }
 
 void x1_TWIN_initScene(TComponent *window) {
-    window->param = TWIN_SCENE_LAYOUT_OFFSET;
-    window->kind = TWIN_LINE_COUNT;
+    window->layout_offset = TWIN_SCENE_LAYOUT_OFFSET;
+    window->line_count = TWIN_LINE_COUNT;
     window->kindAndGroup = (window->kindAndGroup & TCOMP_SLOT_MASK) | TCOMP_KIND_TEXT_SCENE;
     x1_TWIN_init2(window);
     window->x = 0.0f;
@@ -323,10 +327,10 @@ void *x1_createItemGetWin(const char *text) {
 
     window = x1_TWIN_create2(-1);
     length = strlen(text);
-    window->kind = 2;
-    window->param = length + 2;
+    window->line_count = 2;
+    window->layout_offset = length + 2;
     x1_TWIN_initCF(window);
     x1_MSG_print2(window, text, length);
-    x1_MSG_print2(window, x1_tsliderLiteralTable.close_command, -1);
+    x1_MSG_print2(window, itemWindowCloseCommand, -1);
     return &window->state;
 }

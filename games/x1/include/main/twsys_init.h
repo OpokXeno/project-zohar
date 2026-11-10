@@ -6,7 +6,7 @@
 #include "main/xgl_font.h"
 #include "shared.h"
 
-/* Number of slots in the tcomponent table (0x5B0 bytes each). */
+/* Number of slots in the tcomponent table (0x5B0 bytes each in the original). */
 #define TWSYS_SLOT_COUNT 4
 
 /* TComponent.kindAndGroup: bits 0-3 kind, bits 4-5 group, bits 8+ slot index. */
@@ -26,7 +26,7 @@ enum {
 
 /* TComponent.flags bits. */
 #define TCOMP_FLAG_OPEN 0x01         /* open animation finished */
-#define TCOMP_FLAG_WAIT 0x02         /* a state is running; the next text pop waits */
+#define TCOMP_FLAG_WAIT 0x02         /* a state is running and the next text pop waits */
 #define TCOMP_FLAG_RUN 0x04          /* the running state's handler is armed */
 #define TCOMP_FLAG_ACTIVE 0x10       /* slot in use */
 #define TCOMP_FLAG_FOLLOW_OWNER 0x40 /* TW_setPos places it next to the owner */
@@ -66,6 +66,9 @@ enum {
 
 /* Text window geometry: the field-conversation (CF) and scene variants. */
 #define TWIN_LINE_COUNT 3
+/* The most lines whose pointers, buffers and caption fit a slot. The original had room for
+ * four and checked nothing: a larger count ran past the slot. */
+#define TWIN_LINE_COUNT_MAX 4
 #define TWIN_LINE_BUFFER_SIZE 0xC0    /* bytes reserved per text line */
 #define TWIN_CAPTION_BUFFER_SIZE 0x80 /* bytes reserved for the caption (textOutput) */
 #define TWIN_CF_LINE_PITCH 0x18
@@ -109,112 +112,171 @@ enum {
 #define TMENU_LINE_HEIGHT 24
 
 /*
- * One slot of the fixed-size `tcomponent` table TWSYS_createComponent hands
- * out (still assembler in this TU). Only the header fields every component
- * kind shares, evidenced from this allocation, are modeled:
- *  - +0x10 flags: TWIN_dispose/TMENU_dispose clear bits 0x11 on disposal;
- *    TWSYS_update tests bit 0x10 before dispatching the component's update.
- *  - +0x16 kindAndGroup: low nibble selects the update/draw handler
- *    (TMENU/TSLIDER/TWIN), bits 4-5 select the `groupStatus` slot.
- *  - +0x32 closeState: cleared with the flags when a slot is (re)claimed.
- *  - +0x54 ewHandle: TWIN_dispose passes it to EW_dispose (a window-kind
- *    slot's own layout; other kinds keep their own ewHandle elsewhere).
- *  - +0x9C/+0xA0 msgBuffer: TWIN_dispose passes each non-zero entry to
- *    MBUF_dispose.
- * The 0x5B0 stride between slots is TWSYS_init/TWSYS_update/TWSYS_draw's own
- * loop increment.
- */
-/*
- * The one record every slot kind shares. Its window-kind views are merged here:
- * the text window ("TWindow" in the comments, the former view of
- * src/main/twsys_init.c: the layout and line fields
- * from +0x9C on), the slider (TwinWindow2 and TwinWindow, src/main/tslider_create.h:
- * value/min/max at +0x58..+0x60, param/kind at +0x186/+0x187) and the scene
- * window header (scene_1.c's TComponent use: only class_ref at +0x00).
- * Bytes that two kinds read as different types or meanings are unions. The
- * menu kind (TMenu, src/main/twsys_init.c) keeps its own record: from +0x50
- * on its fields overlap the window kind's with other types (+0xD8 query
- * queue inside the window's widgets[], +0x100 widgets[16]).
+ * Inline storage of a slot, in pointer-sized units so that it is aligned for the pointer
+ * tables that both kinds keep at its start.
  *
- * Window prefix shared by the close-state store and TWIN_dispose (script.c
- * reads class_ref and state, which the table comment above does not name). */
+ * A text window lays out its line pointers, its line buffers (TWIN_LINE_BUFFER_SIZE each),
+ * its caption (TWIN_CAPTION_BUFFER_SIZE) and a scratch area in it: 0x428 bytes in the
+ * original, where a pointer took four bytes. A menu keeps the text of its items and of its
+ * query there, and TMENU_addQuery2 the row pointers and rows of a query: 0x40C bytes in the
+ * original. Both are sized here so that the larger pointers leave the same room for text.
+ */
+#define TWIN_LINE_DATA_SIZE 0x440
+#define TMENU_TEXT_SIZE 0x480
+
+/*
+ * One slot of the `tcomponent` table that TWSYS_createComponent hands out, as every kind
+ * but the menu reads it: the fields all kinds share, then those of the text window (the
+ * layout and line fields) and of the slider (value, limits, digits). The menu kind is TMenu
+ * below: it shares the fields up to ownerPosition and continues with its own.
+ *
+ * The record is a runtime structure with pointers. Its size and the place of its fields
+ * differ from the original, whose offsets the comments give for reference. One thing is
+ * fixed: the first word is the class word of a script object. A window or a menu is handed
+ * to scripts as a xeno/util/Window or xeno/util/Menu instance, so the table lies in the
+ * game's memory range (see x1_script_mem.h) and the word is a 32-bit reference.
+ */
 typedef struct TComponent {
     union {
-        DispatchTable *class_ref; /* +0x00 */
-        int class_word;           /* +0x00: the Window natives store the header word as an int */
+        zref class_ref; /* +0x00: the dispatch table of the script class, set by x1_JNI_bindRecord */
+        int class_word; /* +0x00: the same word as the Window natives store it */
     };
     unsigned char unmodeled_04[0x8];
-    unsigned short pixelWidth;   /* +0xc: TWindow width, TwinWindow2 width */
-    unsigned short pixelHeight;  /* +0xE: TWindow height, TwinWindow2 height */
-    unsigned int flags;          /* +0x10 */
-    unsigned short state;        /* +0x14 */
-    unsigned short kindAndGroup; /* +0x16: TwinWindow2 mode */
+    unsigned short pixelWidth;   /* +0xC: box width. Read as a signed halfword by TW_setPos and TWIN_popScene */
+    unsigned short pixelHeight;  /* +0xE: box height */
+    unsigned int flags;          /* +0x10: TCOMP_FLAG_ bits */
+    unsigned short state;        /* +0x14: TCOMP_STATE_ */
+    unsigned short kindAndGroup; /* +0x16: low nibble kind, bits 4-5 group, high byte slot index */
     unsigned char unmodeled_18[0x20 - 0x18];
     float x;          /* +0x20: screen location of every kind (TW_setPos, TMENU_create) */
     float y;          /* +0x24 */
-    float brightness; /* +0x28: TwinWindow2 */
+    float brightness; /* +0x28: slider, subtracted from the order key of its digits */
     unsigned char unmodeled_2c[0x30 - 0x2c];
-    short waitFrames;          /* +0x30: TWindow wait count, TwinWindow2 timer */
-    unsigned short closeState; /* +0x32 */
+    short waitFrames;          /* +0x30: timer of the current state */
+    unsigned short closeState; /* +0x32: result for the script: the waitkey value, 255 after closing */
     unsigned char unmodeled_34[0x40 - 0x34];
-    int valueOffset;        /* +0x40: TwinWindow2 */
+    int valueOffset;        /* +0x40: slider, the place of `value` in the record */
     Vector4 *ownerPosition; /* +0x44: TW_setPos's owner anchor */
     unsigned char unmodeled_48[0x50 - 0x48];
-    union {
-        unsigned short textVerticalOffset; /* +0x50: TWindow */
-        unsigned int options;              /* +0x50: TwinWindow2 */
-    };
-    union {
-        int ewHandle;                  /* +0x54: TWIN_dispose passes it to EW_dispose */
-        EwContainerWidget *rootWidget; /* +0x54: TWindow */
-        unsigned char max_digits;      /* +0x54: TwinWindow2 */
-    };
-    int value;     /* +0x58: TwinWindow2 */
-    int min_value; /* +0x5C: TwinWindow2 */
-    int max_value; /* +0x60: TwinWindow2 */
-    unsigned char unmodeled_64[0x9C - 0x64];
-    union {
-        MsgBuffer *messageBuffer[2]; /* +0x9C: TWindow */
-        int *msgBuffer[2];           /* +0x9C: TWIN_dispose passes each entry to MBUF_dispose */
-    };
-    short currentPage;                    /* +0xA4 */
-    short line_pitch;                     /* +0xA6 */
-    char *textOutput;                     /* +0xA8 */
-    MsgQueue queue;                       /* +0xAC */
+    /* The fields of the text window and of the slider. The original overlaid the two. */
+    unsigned short textVerticalOffset;    /* +0x50: text window, scroll offset of the label */
+    unsigned int options;                 /* +0x50: slider */
+    EwContainerWidget *rootWidget;        /* +0x54: text window, root of its widget tree */
+    unsigned char max_digits;             /* +0x54: slider */
+    int value;                            /* +0x58: slider */
+    int min_value;                        /* +0x5C: slider */
+    int max_value;                        /* +0x60: slider */
+    MsgBuffer *messageBuffer[2];          /* +0x9C: released by TWIN_dispose */
+    short currentPage;                    /* +0xA4: lines shown since the last clear */
+    short line_pitch;                     /* +0xA6: pixels between lines */
+    char *textOutput;                     /* +0xA8: the caption buffer */
+    MsgQueue queue;                       /* +0xAC: the pending text */
     unsigned int frameCounter;            /* +0xCC */
     EwWidget *widgets[TWIN_WIDGET_COUNT]; /* +0xD0 */
     unsigned int initializationWord0;     /* +0xF0 */
-    unsigned char unmodeled_f4[0x108 - 0xF4];
-    unsigned int initializationWord1; /* +0x108 */
-    unsigned char unmodeled_10c[0x120 - 0x10c];
-    int pendingMessage; /* +0x120 */
-    unsigned char unmodeled_124[0x14c - 0x124];
-    unsigned short lineWidths[24];     /* +0x14C */
-    char **lineBufferPointers;         /* +0x17C */
-    char *textScratchBuffer;           /* +0x180 */
-    unsigned char lineCharacterOffset; /* +0x184 */
-    unsigned char currentLineIndex;    /* +0x185 */
-    union {
-        unsigned char layout_offset; /* +0x186: TWindow */
-        signed char param;           /* +0x186: TwinWindow, TwinWindow2 */
-    };
-    union {
-        unsigned char line_count; /* +0x187: TWindow */
-        signed char kind;         /* +0x187: TwinWindow, TwinWindow2 */
-    };
-    char lineData[1]; /* +0x188; inline pointer and character buffers follow */
-    unsigned char unmodeled_189[0x18C - 0x189];
-    unsigned char unmodeled_18c[0x5B0 - 0x18C];
+    unsigned int initializationWord1;     /* +0x108 */
+    int pendingMessage;                   /* +0x120: the waitkey value */
+    unsigned short lineWidths[24];        /* +0x14C: pixel width of each line */
+    char **lineBufferPointers;            /* +0x17C: one pointer per line, in lineData */
+    char *textScratchBuffer;              /* +0x180: the rest of lineData behind the caption */
+    unsigned char lineCharacterOffset;    /* +0x184: write position in the current line */
+    unsigned char currentLineIndex;       /* +0x185 */
+    unsigned char layout_offset;          /* +0x186: set by the script's setSize, not read by the toolkit */
+    unsigned char line_count;             /* +0x187 */
+    char *lineData[TWIN_LINE_DATA_SIZE / sizeof(char *)]; /* +0x188: line pointers, then the buffers */
 } TComponent;
 
-void x1_TWSYS_draw(void);
+/*
+ * The menu kind of a slot, which TMENU_create returns as a TComponent. Its fields up to
+ * ownerPosition are those of TComponent at the same places (checked below), so that the
+ * code shared by all kinds reads a menu through TComponent.
+ */
+typedef struct TMenu {
+    union {
+        zref class_ref; /* +0x00 */
+        int class_word;
+    };
+    unsigned char unmodeled_04[0x8];
+    short width;                 /* +0x0C */
+    short height;                /* +0x0E */
+    unsigned int flags;          /* +0x10 */
+    unsigned short state;        /* +0x14 */
+    unsigned short kindAndGroup; /* +0x16 */
+    unsigned char unmodeled_18[0x20 - 0x18];
+    float x; /* +0x20 */
+    float y; /* +0x24 */
+    unsigned char unmodeled_28[0x30 - 0x28];
+    short waitFrames;          /* +0x30: signed opening and countdown frames */
+    unsigned short closeState; /* +0x32 */
+    unsigned char unmodeled_34[0x44 - 0x34];
+    Vector4 *ownerPosition; /* +0x44 */
+    unsigned char unmodeled_48[0x50 - 0x48];
+    unsigned int closePolicy;                     /* +0x50: bit 0 selects terminal state */
+    signed char selectedItem;                     /* +0x54 */
+    signed char selectionResult;                  /* +0x55: -1 for cancelled selection */
+    unsigned char itemCount;                      /* +0x56 */
+    unsigned char rowWidth;                       /* +0x57: TMENU_addQuery2, bytes of the widest query row */
+    short firstVisibleItem;                       /* +0x58 */
+    short visibleLineCount;                       /* +0x5A */
+    MsgBuffer *msgBuffer[2];                      /* +0x60: released by TMENU_dispose */
+    int requestedSelection;                       /* +0x68: opening flag 0x200 copies its low byte into selectedItem */
+    MsgQueue queryQueue;                          /* +0xD8: the query text, converted */
+    unsigned int frameCounter;                    /* +0xF8: cursor animation frame */
+    EwContainerWidget *rootWidget;                /* +0xFC: root of its widget tree */
+    EwWidget *widgets[TMENU_WIDGET_COUNT];        /* +0x100 */
+    unsigned char itemCapacity;                   /* +0x140 */
+    unsigned char queryLineCount;                 /* +0x141: lines of the query */
+    signed char currentQueryLine;                 /* +0x142: signed index read by text reveal */
+    signed char queryCharacterOffset;             /* +0x143: signed byte offset within a query line */
+    char **queryLines;                            /* +0x144 */
+    char *activeQueryId;                          /* +0x148: start of the active query text */
+    const char **itemTexts;                       /* +0x14C */
+    char *nextQueryId;                            /* +0x154: write position in queryText */
+    const char *itemStorage[TMENU_ITEM_CAPACITY]; /* +0x158 */
+    char *queryLineStorage[TMENU_QUERY_LINES];    /* +0x198 */
+    union {
+        char queryText[TMENU_TEXT_SIZE]; /* +0x1A4: inline string workspace */
+        char *queryTextAlignment;        /* TMENU_addQuery2 keeps row pointers in the workspace */
+    };
+} TMenu;
+
+#define TWSYS_SHARED_FIELD(component_field, menu_field)                                                                \
+    _Static_assert(offsetof(TComponent, component_field) == offsetof(TMenu, menu_field),                               \
+                   "TMenu shares " #component_field " with TComponent")
+TWSYS_SHARED_FIELD(class_ref, class_ref);
+TWSYS_SHARED_FIELD(pixelWidth, width);
+TWSYS_SHARED_FIELD(pixelHeight, height);
+TWSYS_SHARED_FIELD(flags, flags);
+TWSYS_SHARED_FIELD(state, state);
+TWSYS_SHARED_FIELD(kindAndGroup, kindAndGroup);
+TWSYS_SHARED_FIELD(x, x);
+TWSYS_SHARED_FIELD(y, y);
+TWSYS_SHARED_FIELD(waitFrames, waitFrames);
+TWSYS_SHARED_FIELD(closeState, closeState);
+TWSYS_SHARED_FIELD(ownerPosition, ownerPosition);
+#undef TWSYS_SHARED_FIELD
 
 /* Functions and data used by other translation units. */
-unsigned char *x1_STRING_int(unsigned char *destination, int value);
-int x1_WIN_checkActiveWindow(void);
 void x1_TWSYS_init(void);
-int x1_PARSE_int(const char *text, int length, int radix);
-TComponent *x1_TWIN_create2(int index);
+void x1_TWSYS_update(void);
+void x1_TWSYS_draw(void);
+void x1_TWSYS_setGRPStatus(int group, int status);
+unsigned char x1_TWSYS_getGRPStatus(int group);
 TComponent *x1_TWSYS_createComponent(int slotIndex, int kindAndGroup);
+int x1_WIN_checkActiveWindow(void);
+
+TComponent *x1_TWIN_create2(int index);
+void x1_TWIN_init2(TComponent *window);
+void x1_TWIN_dispose(TComponent *window);
+
+TComponent *x1_TMENU_create(int slotIndex);
+void x1_TMENU_dispose(TMenu *menu);
+void x1_TMENU_addQuery(TMenu *menu, const char *text);
+void x1_TMENU_setItem(TMenu *menu, int itemIndex, const char *text);
+void x1_TMENU_addItem(TMenu *menu, const char *text);
+
+unsigned char *x1_STRING_int(unsigned char *destination, int value);
+void x1_STRING_h2zEUC(char *destination, const char *source);
+int x1_PARSE_int(const char *text, int length, int radix);
 
 #endif /* INCLUDE_MAIN_TWSYS_INIT_H */

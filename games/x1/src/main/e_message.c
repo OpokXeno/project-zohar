@@ -29,7 +29,7 @@ typedef struct EMessageSprite {
     short width, height;
     unsigned char color[4];
     short sprite_id;
-    unsigned char unmodeled_12; /* Byte 18: not interpreted by this TU. */
+    unsigned char unmodeled_12; /* Byte 18: not interpreted by this file. */
     unsigned char colorize;
 } EMessageSprite;
 
@@ -395,7 +395,7 @@ void x1_eMessageDrawType01(EMessageParam *message) {
                     int next_sprite_count;
                     EMessageSprite *sprite = &msg_spr[msg_spr_count];
                     int icon = *text;
-                    /* Icon codes 0..3 index icon_ids; larger codes map to sprite ids by range. */
+                    /* Icon codes 0..3 index icon_ids. Larger codes map to sprite ids by range. */
                     if (icon < 4) {
                         sprite->sprite_id = icon_ids[(unsigned char)*text & 3];
                     } else if ((unsigned char)(*text - 4) < 23) {
@@ -488,8 +488,8 @@ void x1_eMessageDrawType01(EMessageParam *message) {
             waiting = 1;
         }
     }
-    x1_xglFontPrint(message->x + message->text_x_offset, message->y + message->text_y_offset - 1, message->draw_parameter,
-                 (char *)moji);
+    x1_xglFontPrint(message->x + message->text_x_offset, message->y + message->text_y_offset - 1,
+                    message->draw_parameter, (char *)moji);
     if (message->page_available != 0) {
         if (waiting != 0) {
             message->x1_cursor.x = message->x + (message->text_x_offset + x_offset) + 2;
@@ -506,13 +506,6 @@ void x1_eMessageDrawType01(EMessageParam *message) {
 /*
  * Advances the message state machine by one frame and draws the page when the
  * message is visible and has text.
- *
- * Every caller compiles as the original only with a void declaration (a
- * discarded int result changes their register allocation around the call),
- * while the original body does not tail-call eMessageDrawType01, as an int
- * definition falling off its end would compile. The address-taken parameter
- * reproduces that: GCC 2.96 makes no sibling call in a function using
- * ADDRESSOF.
  */
 void x1_eMessageMain(EMessageParam *message) {
     /* Each *_START case sets visibility and mode, then falls into its *_STEP case. */
@@ -573,9 +566,7 @@ void x1_eMessageMain(EMessageParam *message) {
     case E_MODE_END_STEP: break;
     }
     if (message->text != 0 && message->visible != 0) {
-        EMessageParam **drawn = &message;
-
-        x1_eMessageDrawType01(*drawn);
+        x1_eMessageDrawType01(message);
     }
 }
 
