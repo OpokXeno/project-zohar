@@ -40,3 +40,7 @@ third_party/_cache/
 *.zrec
 *.iso
 *.chd
+
+# Never tracked, wherever they sit.
+__pycache__/
+*.pyc
