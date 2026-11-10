@@ -221,6 +221,21 @@ void effect_script_references(const uint8_t *data, size_t size, std::vector<Effe
 uint64_t effect_lookup_key(const uint8_t *data, size_t size);
 std::string effect_lookup_name(uint64_t lookup_key);
 
+/* A model chunk (a .lex) or a texture set chunk (a .xtx) of an effect file. The game draws
+ * the model of a model particle from the chunk's data in place and gives it the set of
+ * another chunk as its texture set (sv_get_image_item.c, svAddModel and svDrawModel). */
+struct EffectModelChunk {
+    uint32_t kind = 0;        /* kEffectChunkModel or kEffectChunkTextures */
+    uint32_t offset = 0;      /* of the chunk header in the file */
+    uint32_t data_bytes = 0;  /* of the data behind the header */
+    std::string name;         /* the chunk's name, such as "de_wak01.lex" */
+};
+/* The model and texture set chunks of an effect file, in the order of the chunk walk. */
+void effect_model_chunks(const uint8_t *data, size_t size, std::vector<EffectModelChunk> &chunks);
+/* The pack path the run time knows a chunk of an effect file by:
+ * "effect:<16 hexadecimal digits of the file's lookup key>#<offset of the chunk header>". */
+std::string effect_chunk_path(uint64_t lookup_key, uint32_t offset);
+
 /* What became of the images of one effect file. */
 struct EffectTwinReport {
     uint64_t images = 0, palettes = 0;

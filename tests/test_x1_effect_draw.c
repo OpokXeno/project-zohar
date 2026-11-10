@@ -393,7 +393,13 @@ static void frame_step(Run *run, const int *capture_frames, int capture_count) {
     run->timelines |= scheduler_timelines();
     p = live_particles();
     c = count_picture(0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT);
-    if (p.live > 0) {
+    /* The test's actors have no model: particles that start at their joints are put at the
+     * fallback place 20 units above them (sefGetNullPosition), outside the picture. A frame
+     * whose particles are all there is counted as one without particles in view. */
+    if (p.live > 0 && p.low[1] > 19.0f) {
+        if (c.lit + c.darkened > 0)
+            run->frames_dark_lit++;
+    } else if (p.live > 0) {
         run->frames_alive++;
         if (c.lit + c.darkened > 0)
             run->frames_lit++;

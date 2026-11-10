@@ -57,6 +57,13 @@ void x1_nml_twin_register_member(const char *archive_path, int member, const cha
  * game copied from one place to the other. Nothing when from has no registration made by
  * the two functions above. */
 void x1_nml_twin_register_copy(const void *from, const void *to);
+/* The same for a model chunk (is_model set) or a texture set chunk of the effect file at
+ * file, whose header lies chunk_offset bytes into it and whose data is at data. The twin
+ * is the one of "twin:effect:<lookup key of the file>#<chunk_offset>" (x1_effect_file_key). */
+void x1_nml_twin_register_effect_chunk(const void *file, size_t chunk_offset, int is_model, const void *data);
+/* Removes the registration made by the functions above for data, and that of the set
+ * embedded in it. The twin is closed as in x1_nml_twin_release_block. */
+void x1_nml_twin_release_data(const void *data);
 /* Removes the registrations of the twins whose data lies in this memory block, before
  * the block is freed. The twins are closed after the next flush of the model library,
  * which may still draw models entered before. */

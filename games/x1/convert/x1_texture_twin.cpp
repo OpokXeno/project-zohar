@@ -671,6 +671,29 @@ std::string effect_lookup_name(uint64_t lookup_key) {
     return text;
 }
 
+void effect_model_chunks(const uint8_t *data, size_t size, std::vector<EffectModelChunk> &chunks) {
+    std::vector<EffectChunk> all;
+    size_t extent = 0;
+    chunks.clear();
+    if (!walk_effect_chunks(data, size, &all, extent))
+        return;
+    for (const EffectChunk &c : all) {
+        if (c.kind != kEffectChunkModel && c.kind != kEffectChunkTextures)
+            continue;
+        const uint8_t *h = data + c.offset;
+        EffectModelChunk m;
+        m.kind = c.kind;
+        m.offset = static_cast<uint32_t>(c.offset);
+        m.data_bytes = c.byte_size - static_cast<uint32_t>(kEffectChunkHeader);
+        m.name.assign(reinterpret_cast<const char *>(h + 0x14), strnlen(reinterpret_cast<const char *>(h + 0x14), 44));
+        chunks.push_back(std::move(m));
+    }
+}
+
+std::string effect_chunk_path(uint64_t lookup_key, uint32_t offset) {
+    return effect_lookup_name(lookup_key) + "#" + std::to_string(offset);
+}
+
 void effect_script_references(const uint8_t *data, size_t size, std::vector<EffectReference> &references) {
     std::vector<EffectChunk> chunks;
     size_t extent = 0;

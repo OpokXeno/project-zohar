@@ -334,13 +334,45 @@ bool read_entry(const ZpkPack *pack, uint64_t index, uint64_t limit, std::vector
 /* No battle stage file comes near this size. */
 const uint64_t kStageSizeLimit = 64u << 20;
 
-/* Reads an entry, or with member 0 or more that member of a battle stage file. */
+/* No effect file comes near this size. */
+const uint64_t kEffectSizeLimit = 16u << 20;
+
+/* A member at or above this value is the chunk of an effect file whose header starts at
+ * that offset. The file header takes the first 64 bytes, so no chunk starts below. */
+const int kEffectChunkMemberFirst = static_cast<int>(kEffectChunkHeader);
+
+/* Reads an entry, with member 0 to 2 that member of a battle stage file, with a larger
+ * member the data of the effect file chunk whose header is at that offset. */
 bool read_part(const ZpkPack *pack, uint64_t index, int member, uint64_t limit, std::vector<uint8_t> &data,
                std::string &error) {
-    if (!read_entry(pack, index, member < 0 ? limit : kStageSizeLimit, data, error))
+    const bool chunk = member >= kEffectChunkMemberFirst;
+    if (!read_entry(pack, index, member < 0 ? limit : chunk ? kEffectSizeLimit : kStageSizeLimit, data, error))
         return false;
     if (member < 0)
         return true;
+    if (chunk) {
+        const size_t at = static_cast<size_t>(member);
+        uint32_t byte_size = 0;
+        if (at > data.size() || data.size() - at < kEffectChunkHeader) {
+            error = "the chunk lies outside the effect file";
+            return false;
+        }
+        std::memcpy(&byte_size, data.data() + at, 4);
+        if (byte_size < kEffectChunkHeader || byte_size > data.size() - at || byte_size - kEffectChunkHeader > limit) {
+            error = "the chunk lies outside the effect file";
+            return false;
+        }
+        /* The data size of the header when it lies inside the chunk: the rest pads the
+         * chunk to 64 bytes. */
+        uint32_t storage_size = 0;
+        std::memcpy(&storage_size, data.data() + at + 4, 4);
+        size_t end = at + byte_size;
+        if (storage_size != 0 && storage_size <= byte_size - kEffectChunkHeader)
+            end = at + kEffectChunkHeader + storage_size;
+        data.erase(data.begin() + static_cast<std::ptrdiff_t>(end), data.end());
+        data.erase(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(at + kEffectChunkHeader));
+        return true;
+    }
     size_t offset = 0, length = 0;
     if (!stage_member_span(data.data(), data.size(), member, offset, length) || length > limit) {
         error = "the header of the stage file does not describe its members";
@@ -476,6 +508,11 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         int member = -1;
     };
     std::vector<SetFile> set_files;
+    struct EffectFile {
+        std::string path;
+        uint64_t index = 0, size = 0;
+    };
+    std::vector<EffectFile> effect_files;
     uint64_t model_bytes = 0;
     for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
         ZpkEntryInfo info;
@@ -502,6 +539,70 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             models.push_back(std::move(file));
             set_files.push_back({stage_member_path(path, kStageTextures), index, info.size, false, {}, kStageTextures});
             report.stage_files++;
+        } else if (ends_with(path, ".esd") || ends_with(path, ".esp")) {
+            effect_files.push_back({path, index, info.size});
+        }
+    }
+
+    /* The model and texture set chunks of the effect files. Files with the same bytes have
+     * the same lookup key, and the first in path order stands for them. A model is paired
+     * with the set chunk of its own name ("de_wak01.lex" and "de_wak01.xtx"). */
+    std::map<std::string, std::string> effect_pairs; /* model chunk path to set chunk path */
+    {
+        std::sort(effect_files.begin(), effect_files.end(),
+                  [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
+        std::vector<std::vector<EffectModelChunk>> chunks(effect_files.size());
+        std::vector<uint64_t> lookups(effect_files.size(), 0);
+        int scan = run_ordered(
+            effect_files.size(), threads, options.cancel,
+            [&](size_t i) {
+                std::vector<uint8_t> data;
+                std::string error;
+                if (!read_entry(pack, effect_files[i].index, kEffectSizeLimit, data, error) ||
+                    !is_effect_file(data.data(), data.size()))
+                    return;
+                effect_model_chunks(data.data(), data.size(), chunks[i]);
+                if (!chunks[i].empty())
+                    lookups[i] = effect_lookup_key(data.data(), data.size());
+            },
+            [&](size_t) { return static_cast<int>(Z_OK); });
+        if (scan != Z_OK) {
+            report.error = "interrupted";
+            return Z_ERROR_BUSY;
+        }
+        std::map<uint64_t, bool> seen;
+        for (size_t i = 0; i < effect_files.size(); i++) {
+            if (chunks[i].empty() || seen[lookups[i]])
+                continue;
+            seen[lookups[i]] = true;
+            std::map<std::string, std::string> set_by_stem;
+            for (const EffectModelChunk &c : chunks[i]) {
+                const std::string name = lower_text(c.name);
+                if (c.kind == kEffectChunkTextures && ends_with(name, ".xtx"))
+                    set_by_stem[name.substr(0, name.size() - 4)] = effect_chunk_path(lookups[i], c.offset);
+            }
+            for (const EffectModelChunk &c : chunks[i]) {
+                const std::string path = effect_chunk_path(lookups[i], c.offset);
+                const int member = static_cast<int>(c.offset);
+                if (c.kind == kEffectChunkTextures) {
+                    set_files.push_back({path, effect_files[i].index, c.data_bytes, false, {}, member});
+                    continue;
+                }
+                ModelFile file;
+                file.path = path;
+                file.index = effect_files[i].index;
+                file.size = c.data_bytes;
+                file.member = member;
+                model_bytes += c.data_bytes;
+                models.push_back(std::move(file));
+                const std::string name = lower_text(c.name);
+                if (ends_with(name, ".lex")) {
+                    auto found = set_by_stem.find(name.substr(0, name.size() - 4));
+                    if (found != set_by_stem.end())
+                        effect_pairs[path] = found->second;
+                }
+                report.effect_models++;
+            }
         }
     }
     if (models.empty() && set_files.empty()) {
@@ -612,6 +713,13 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         }
         report.models++;
         m.pairing = pair_model_with_set(m.path, m.has_embedded, set_paths);
+        if (m.pairing.kind == kPairingNone) {
+            auto effect = effect_pairs.find(m.path);
+            if (effect != effect_pairs.end() && set_paths.count(lower_text(effect->second)) != 0) {
+                m.pairing.kind = kPairingSameName;
+                m.pairing.set_path = effect->second;
+            }
+        }
         if (m.pairing.kind == kPairingEmbedded) {
             if (m.embedded_images) {
                 m.set_unit = set_unit(m.embedded_key, m.index, m.member, m.size, true, m.pairing.set_path);
@@ -1018,7 +1126,6 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
  * the image pairs they name in the two shared packs, the second builds the twins. */
 int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report,
                      std::map<std::string, bool> &written) {
-    const uint64_t kEffectSizeLimit = 16u << 20;
     unsigned threads = options.threads ? options.threads : std::thread::hardware_concurrency();
     threads = std::max(1u, std::min(threads, 64u));
     struct EffectFile {

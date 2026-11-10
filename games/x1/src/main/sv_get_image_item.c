@@ -31,6 +31,7 @@
 #include "x1_effect.h"
 #include "x1_effect_image.h"
 #include "x1_frame.h"
+#include "x1_nml.h"
 
 /* The image mapper: SV_TYPE_LIST_COUNT type lists of SV_ENTRY_COUNT entries. */
 #define SV_TYPE_LIST_COUNT 40
@@ -1455,6 +1456,9 @@ void x1_svImageListDestroy(SvTypeList *typeList) {
     for (index = 0; index < SV_ENTRY_COUNT; index++) {
         if (typeList->entries[index].used != 0) {
             typeList->entries[index].used = 0;
+            if (typeList->entries[index].resourceKind == SV_RES_MODEL) {
+                x1_nml_twin_release_data(typeList->entries[index].data);
+            }
         }
     }
     x1_effect_images_close(typeList->images);
@@ -1749,6 +1753,10 @@ static int svAddModel(SvTypeList *typeList, const X1EffectChunk *chunk) {
     entry->used = 1;
     entry->height = 0;
     entry->width = 0;
+    /* The scene renderer draws the model, and the set that a model particle names, from
+     * their twins. */
+    x1_nml_twin_register_effect_chunk(typeList->file, (size_t)((const char *)chunk - (const char *)typeList->file),
+                                      chunk->kind == X1_EFFECT_CHUNK_MODEL, entry->data);
     return index;
 }
 

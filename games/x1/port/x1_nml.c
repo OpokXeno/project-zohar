@@ -1,5 +1,6 @@
 /* Frame memory, pointer check and twin table of the model library. See x1_nml.h. */
 #include "x1_nml.h"
+#include "x1_effect_image.h"
 
 #include "x1_files.h"
 #include "x1_frame.h"
@@ -367,6 +368,40 @@ void x1_nml_twin_register_member(const char *archive_path, int member, const cha
         return;
     snprintf(path, sizeof(path), "%s#%d", archive, member);
     register_twin(path, is_model, data);
+}
+
+void x1_nml_twin_register_effect_chunk(const void *file, size_t chunk_offset, int is_model, const void *data) {
+    char path[64];
+
+    if (!file || !data)
+        return;
+    snprintf(path, sizeof(path), "effect:%016llx#%zu", (unsigned long long)x1_effect_file_key(file), chunk_offset);
+    register_twin(path, is_model != 0, data);
+}
+
+void x1_nml_twin_release_data(const void *data) {
+    const void *embedded = 0;
+    int i = 0;
+
+    if (!data)
+        return;
+    while (i < sFileTwinCount) {
+        if (sFileTwins[i].data == data) {
+            /* A model's own set was registered for its place inside the model (+0x6c). */
+            if (sFileTwins[i].kind == TWIN_MODEL) {
+                uint32_t set_offset;
+
+                memcpy(&set_offset, (const unsigned char *)data + 0x6c, sizeof(set_offset));
+                if (set_offset - 1u <= 0x7ffffeu)
+                    embedded = (const unsigned char *)data + set_offset;
+            }
+            release(i);
+        } else {
+            i++;
+        }
+    }
+    if (embedded)
+        x1_nml_twin_release_data(embedded);
 }
 
 void x1_nml_twin_register_copy(const void *from, const void *to) {

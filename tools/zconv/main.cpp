@@ -200,6 +200,8 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
                 n(report.archive_members), n(report.archive_models), n(report.archive_member_paths));
     std::printf("battle stages: %llu files, model and texture set as twin:<stage>#0 and #1\n",
                 n(report.stage_files));
+    std::printf("effect models: %llu model chunks of effect files as twin:effect:<lookup>#<chunk offset>\n",
+                n(report.effect_models));
     std::printf("materials: %llu with %llu texture windows: %llu resolved, %llu not covered by the paired set, %llu "
                 "of models without a set\n",
                 n(report.materials), n(report.windows), n(report.windows_resolved),

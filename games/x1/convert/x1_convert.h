@@ -196,6 +196,8 @@ struct RenderPackReport {
     uint64_t scene_archives = 0, archive_members = 0, archive_models = 0, archive_member_paths = 0;
     /* Battle stage files: those whose model and texture set were taken as members. */
     uint64_t stage_files = 0;
+    /* Model chunks of effect files (with distinct bytes) taken as models. */
+    uint64_t effect_models = 0;
     std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
     std::vector<std::string> unpaired;      /* models with textured materials and no set */
     std::vector<std::string> notes;         /* files that were skipped, each with its reason */
