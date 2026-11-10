@@ -19,9 +19,6 @@ static void note_once(int *noted, const char *what) {
     }
 }
 
-/* The debug switch for 60 frames per second (defined by the pause menu's enemy page). */
-X1_PENDING int x1_FLAG_FRAME_60;
-
 /* The model library's per-frame work. */
 X1_PENDING void x1_nmlModelConstruct(void) {}
 X1_PENDING void x1_nmlModelFlush(void) {

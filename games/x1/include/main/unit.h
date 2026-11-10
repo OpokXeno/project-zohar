@@ -10,14 +10,14 @@
  * above. +0x00 is seeded from
  * classJava_xeno_util_Vector4f->classPointer (lw a0,24(a1) / sw
  * a0,0(v1) at 0x003041b4/0x003041bc), the same dispatch table slot
- * ObjectHeader keeps at its own +0x00 (include/shared.h); z/y/x/w are
+ * ObjectHeader keeps at its own +0x00 (include/shared.h). The floats z/y/x/w are
  * then copied from the peer's scale_z/y/x/w floats
  * (0x003041b8..0x003041dc). The object is 0x18 bytes
- * (config/symbols/main.txt, build/data/unit.bss.o); its last 4 are never
+ * (config/symbols/main.txt, build/data/unit.bss.o). Its last 4 are never
  * read or written here.
  */
 typedef struct UnitScaleVector {
-    DispatchTable *class_ref; /* +0x00 */
+    zref class_ref;           /* +0x00: the class word, a script reference */
     float z;                  /* +0x04 */
     float y;                  /* +0x08 */
     float x;                  /* +0x0c */
@@ -33,7 +33,7 @@ typedef struct UnitActorAnimSlot {
 /* The original global actor table contains 64 records of 0xa70 bytes
  * (symbol-table size 0x29c00). These are this TU's storage view: the known
  * member extents come from the independent actor call sites documented in
- * src/main/act_2.h; unnamed spans remain byte storage. */
+ * src/main/act_2.h. Unnamed spans remain byte storage. */
 typedef struct UnitActorStorage {
     u32 flags;
     void (*update)(struct UnitActorStorage *x1_actor);

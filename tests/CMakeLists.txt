@@ -211,6 +211,13 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_collision COMMAND test_x1_collision)
     set_tests_properties(test_x1_collision PROPERTIES SKIP_RETURN_CODE 77)
 
+    # The script natives of characters, units and cameras through peer handles.
+    add_executable(test_x1_natives_actor test_x1_natives_actor.c)
+    target_link_libraries(test_x1_natives_actor PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_natives_actor PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_natives_actor COMMAND test_x1_natives_actor)
+    set_tests_properties(test_x1_natives_actor PROPERTIES SKIP_RETURN_CODE 77)
+
     # The game's resource system against the user's converted data.
     add_executable(test_x1_resource test_x1_resource.c)
     target_link_libraries(test_x1_resource PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)

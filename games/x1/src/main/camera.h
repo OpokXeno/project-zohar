@@ -13,7 +13,7 @@
  * One record of the CF-camera table CfCameraDefine (main:0x00362e80, 33 records
  * of 0xa0 bytes, defined by src/main/maptbl.c). The Java CF setters of this
  * unit address it by camera index, or by every record when the index is
- * negative. Only the members those setters touch are named; the rest of each
+ * negative. Only the members those setters touch are named. The rest of each
  * record is unmodeled storage.
  */
 #include "main/maptbl.h"
@@ -59,36 +59,46 @@ typedef struct JavaEnvironment JavaEnvironment;
  */
 typedef struct JavaFloatArray {
     /* +0x00: the object header word every VM reference carries (SceneObject in
-     * include/shared.h). No camera body reads it; what it points at is not
+     * include/shared.h). No camera body reads it. What it points at is not
      * recovered here, so it is a word of storage and not a named field. */
     unsigned int : 32;
-    unsigned int length;   /* +0x04: element count */
-    const float *elements; /* +0x08 */
+    unsigned int length; /* +0x04: element count */
+    zref elements;       /* +0x08: the floats, a reference into the script heap */
 } JavaFloatArray;
+
+_Static_assert(sizeof(JavaFloatArray) == 12, "bytecode lays an array header out in three words");
 
 /*
  * One entry of the engine's camera table `tcamera` (main:0x00465e10).
+ *
+ * In the port the record is not the xeno.Camera object any more. It holds real pointers
+ * and stays outside the range of script references, so Camera.create gives a small object
+ * that carries the camera's number (x1_script_camera_ref in x1_script_peers.h) and the
+ * natives of main/camera.c turn that object back into the record. The header word below is
+ * kept and written as before, and nothing reads it. The paragraphs that follow describe the
+ * original.
+ *
  * TCAMERA_get (0x00308618) returns `tcamera + index * 0x12c0` and
  * Java_xeno_Camera_create__I (0x002fb790) hands that same address to Java as
  * the xeno.Camera object, so the jobject a camera native receives *is* a
- * CameraWork; TCAMERA_update (0x00308fb0) walks the eight entries with the
+ * CameraWork. TCAMERA_update (0x00308fb0) walks the eight entries with the
  * same 0x12c0 stride.
  *
  * Four animation channels drive the studio camera this record commands, in
  * this order: translation, view (the look-at point, and the rotation angles
  * directly in CAMERA_MODE_ROTATE_SPLINE), roll and field of view.
  * `mode[c]` selects what feeds channel `c` and `frame[c]` is the frame that
- * channel has reached; TCAMERA_update reads mode[0..3] at +0x0c..+0x18 and
+ * channel has reached. TCAMERA_update reads mode[0..3] at +0x0c..+0x18 and
  * advances frame[0..3] at +0x1c..+0x28 (0x00309154, 0x00309224, 0x00309300,
  * 0x00309330 and 0x003091a0, 0x003092bc, 0x00309324, 0x00309350).
  * `mode` is an array in the original: TCAMERA_init (0x00309428) stores the
  * idle mode into the four words with one backwards indexed loop rather than
  * four stores. `frame` is grouped the same way because each channel handler
- * advances exactly the word at +0x1c + 4 * channel; that grouping is an
+ * advances exactly the word at +0x1c + 4 * channel. That grouping is an
  * inference from the parallel, not from an indexed access.
  *
  * The record is 0x12c0 bytes long. Its four channel payloads sit at +0x30,
- * +0x4d0, +0x970 and +0xe10 (stride 0x4a0); each is a CameraChannelPayload
+ * +0x4d0, +0x970 and +0xe10 (stride 0x4a0). Each is a CameraChannelPayload
  * whose bytes past the spline or constant body stay unmodeled, so the 0x4a0
  * stride is spelled out as unmodeled arrays rather than invented members. The
  * peer written at +0x12b0 by Java_xeno_Camera_start (0x002fbf1c) and the float
@@ -99,7 +109,7 @@ typedef struct JavaFloatArray {
  * Constant handlers read/write xyz +0, reference mode +0x10, position +0x14.
  * Spline handlers use CameraSpline at the same channel addresses. */
 typedef struct CameraConstantChannel {
-    Vector4 offset; /* TCAMERA_transCNS/viewCNS add it as one VU0 vector */
+    Vector4 offset; /* TCAMERA_transCNS/viewCNS add it as one vector */
     int reference_mode;
     Vector4 *reference_position;
 } CameraConstantChannel;
@@ -120,11 +130,11 @@ typedef union CameraChannelPayload {
 typedef struct CameraWork {
     /* +0x00: the object header word. Java_xeno_Camera_create__I (0x002fb7dc)
      * and STAGE_instance (0x0025aef8) both fill it from +0x18 of the loaded
-     * class record; no camera body reads it, so it is a word of storage. */
+     * class record. No camera body reads it, so it is a word of storage. */
     ObjectHeader object_header;
     /* +0x04: the studio camera this record commands, as
      * xglStudioGetCamera2(int camera_id) indexes them. Written by create from
-     * the Java argument (0x002fb7e4); camera_change (0x002fb598) compares it
+     * the Java argument (0x002fb7e4). The function camera_change (0x002fb598) compares it
      * against the same 0..7 range it passes to xglStudioGetCamera2. */
     int camera_id;
     /* +0x08: no body of this TU, of src/main/tcamera.c, of TCAMERA_init,
@@ -169,7 +179,7 @@ enum CameraChannel {
  * for the view channel) and TCAMERA_init's default.
  */
 enum CameraChannelMode {
-    CAMERA_MODE_IDLE = 0x10,          /* TCAMERA_init 0x0030944c; no handler */
+    CAMERA_MODE_IDLE = 0x10,          /* TCAMERA_init 0x0030944c. No handler */
     CAMERA_MODE_MOTION_PACK = 0x11,   /* TCAMERA_transMPack / viewMPack */
     CAMERA_MODE_SPLINE = 0x12,        /* TCAMERA_transSPL/viewSPL/rollSPL/fovSPL */
     CAMERA_MODE_ROTATE_SPLINE = 0x13, /* TCAMERA_rotateSPL, view channel only */
@@ -186,12 +196,12 @@ enum CameraChannelMode {
  * 0x002fb6c4/0x002fb6cc) because the spline's own keys are halfwords.
  */
 typedef struct CameraSplineRequest {
-    CameraWork *camera;            /* +0x00: the jobject */
-    const JavaFloatArray *samples; /* +0x04 */
-    unsigned int weight_mode;      /* +0x08: SPL_init's weight selector */
+    zref camera;              /* +0x00: the jobject, see x1_script_camera_id */
+    zref samples;             /* +0x04: a JavaFloatArray */
+    unsigned int weight_mode; /* +0x08: SPL_init's weight selector */
     /* +0x0c and +0x10: the two key slots. Only the low halfword of each is
      * read (lhu 0xc, lhu 0x10 at 0x002fb6c4/0x002fb6cc), because a spline key
-     * is a halfword; the high half of each four-byte argument slot is the
+     * is a halfword. The high half of each four-byte argument slot is the
      * width the block forces and is never read, so it is a bitfield of storage
      * and not a field. Reading the whole slot as an `unsigned int` instead
      * still compiles to the two `lhu`, but lets the scheduler hoist the second
@@ -208,7 +218,7 @@ typedef struct CameraSplineRequest {
  * CameraSplineRequest.camera occupies.
  */
 typedef struct CameraGetterArgs {
-    CameraWork *camera; /* +0x00: the jobject */
+    zref camera; /* +0x00: the jobject */
 } CameraGetterArgs;
 
 /*
@@ -225,19 +235,19 @@ typedef struct CameraCreateArgs {
  * CameraWork+0x12b0.
  */
 typedef struct CameraStartArgs {
-    CameraWork *camera; /* +0x00: the jobject */
-    int state;          /* +0x04 */
-    SceneObject peer;   /* +0x08 */
+    zref camera; /* +0x00: the jobject */
+    int state;   /* +0x04 */
+    zref peer;   /* +0x08: a Chr object or null */
 } CameraStartArgs;
 
 /*
  * Call block of Java_xeno_Camera_setActive__Z (0x002fb758): `this` and the
  * boolean argument. The boolean occupies a whole four-byte slot like every
  * other Java argument, but the body reads only its low byte (lbu 4($16) at
- * 0x002fb76c); the upper three bytes are never read.
+ * 0x002fb76c). The upper three bytes are never read.
  */
 typedef struct CameraSetActiveArgs {
-    CameraWork *camera;            /* +0x00: the jobject */
+    zref camera;                   /* +0x00: the jobject */
     unsigned char active;          /* +0x04: the boolean argument's low byte */
     unsigned char unmodeled_05[3]; /* +0x05: unread bytes of the same slot */
 } CameraSetActiveArgs;
@@ -248,17 +258,17 @@ typedef struct CameraSetActiveArgs {
  * farClip (include/shared.h) unchanged.
  */
 typedef struct CameraSetClipRangeArgs {
-    CameraWork *camera; /* +0x00: the jobject */
-    float nearClip;     /* +0x04 */
-    float farClip;      /* +0x08 */
+    zref camera;    /* +0x00: the jobject */
+    float nearClip; /* +0x04 */
+    float farClip;  /* +0x08 */
 } CameraSetClipRangeArgs;
 
 /*
  * Call block of Java_xeno_Camera_changeID__III (0x002fc7c8): `this` and the
  * three Java int arguments forwarded unchanged to GameCameraChangeID's own
- * first, second and third arguments (still asm, src/main/game_camera.c). That
+ * first, second and third arguments (src/main/game_camera.c). That
  * function only reads its first argument, storing it as the new camera id
- * (lhu/sh GameLoopState+0xc4 at main:0x00246bd0/0x00246c2c); it never loads
+ * (lhu/sh GameLoopState+0xc4 at main:0x00246bd0/0x00246c2c). It never loads
  * its second or third.
  */
 typedef struct CameraChangeIDArgs {
@@ -275,11 +285,11 @@ typedef struct CameraVector3 {
 } CameraVector3;
 
 extern void x1_SPL_init(CameraSpline *spline, unsigned int weight_mode, const float *samples, unsigned int sample_count,
-                     unsigned int component_count);
+                        unsigned int component_count);
 
 /*
  * CAMERA_transSPL (main:0x002fb900) and CAMERA_viewSPL (main:0x002fbb30) are
- * local to this file in the original, still asm here, and share
+ * local to this file in the original and share
  * CAMERA_rotateSPL's shape: `selection` picks the case, `request` is the
  * argument block and `environment` is loaded into no register the body
  * reads. Both also take a fourth argument neither body reads (their `lw`/`sw`

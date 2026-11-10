@@ -23,16 +23,15 @@
  * blocks. The earlier TU-local name for it here was `ChrContext`.
  *
  * The head below is complete from +0x00 to +0x40 except for three words and
- * one halfword that no instruction in any of the six EE images touches; those
- * are unnamed bit-fields, in the spelling JavaField above already uses, and
- * the search that concluded it is recorded in the job report. Everything past
+ * one halfword that no instruction of the original touches. Those are unnamed
+ * bit-fields, in the spelling JavaField above already uses. Everything past
  * +0x44 is the frame array `frames` points into and is not modelled.
  *
  *   +0x00             no instruction in the six images reads or writes it.
  *   +0x04 previous    JNI_createThread links the new thread behind
  *   +0x08 next        jthreadCurrent (sw v1,0x4(a1) / sw a1,0x8(v1) at
  *                     0x002f06e4/0x002f06e8, and sw zero,0x4(a1) for the
- *                     first one); JTHREAD_get (0x00305958), JTHREAD_cntl
+ *                     first one). JTHREAD_get (0x00305958), JTHREAD_cntl
  *                     (0x003058c8) and JTHREAD_info walk `next` from
  *                     jthreadTop.
  *   +0x0c kind        JNI_createThread's first argument (sb s2,0xC(a1) at
@@ -63,10 +62,10 @@
  *   +0x1c, +0x20      no instruction in the six images reads or writes them.
  *   +0x24 flags       the thread's state word. JTHREAD_waitFor clears 0x4 and
  *                     sets 0x2 when a wait is satisfied (0x00305838), and for
- *                     the two actor waits clears 0x1 as well (0x0030582c);
+ *                     the two actor waits clears 0x1 as well (0x0030582c).
  *                     JTHREAD_cntl runs only threads carrying 0x10
- *                     (0x003058e0); JTHREAD_default clears 0x10 unless 0x8 is
- *                     set (0x00305610); the interpreter takes the resume path
+ *                     (0x003058e0). JTHREAD_default clears 0x10 unless 0x8 is
+ *                     set (0x00305610). The interpreter takes the resume path
  *                     on 0x2 (virtualMachine 0x002f1fa0). JNI_createThread and
  *                     JNI_initThread zero it.
  *   +0x28 stack       the operand stack: JNI_createThread points it past the
@@ -81,13 +80,13 @@
  *   +0x34 wait_parameter
  *                     the wait's second operand: the frame count of a sleep
  *                     (JTHREAD_waitFor 0x00305764) or the motion number of a
- *                     motion wait (0x00305808); Java_xeno_vm_System_sleep and
+ *                     motion wait (0x00305808). Java_xeno_vm_System_sleep and
  *                     System_waitFor write it.
  *   +0x38 stack_offset
  *   +0x3a stack_limit the interpreter adds the method's local and stack counts
  *                     to stack_offset on entry and calls JNI_threadException
  *                     when the sum reaches stack_limit (virtualMachine
- *                     0x002f1fb4..0x002f201c); JNI_createThread sizes the
+ *                     0x002f1fb4..0x002f201c). JNI_createThread sizes the
  *                     allocation from its third argument and stores it in
  *                     stack_limit (0x002f06b0).
  *   +0x3c resume_frames
@@ -118,7 +117,7 @@
  * (0x0030ac34..0x0030ac54) and clears Actor.flags bit 1 when the entry's own
  * mask at +0x08 no longer intersects it (0x0030ac58). SEQ_scale sets the
  * `flags` bit of an axis when it starts it (0x003096bc) and clears the
- * `state_flags` bit when the axis reaches its target (0x003097e8); CHR_sclX/Y/Z
+ * `state_flags` bit when the axis reaches its target (0x003097e8). CHR_sclX/Y/Z
  * below request an axis by setting its `state_flags` bit (0x20 for x, 0x40 for
  * y, 0x80 for z).
  */
@@ -174,7 +173,7 @@ typedef union ChrScaleArgument {
 } ChrScaleArgument;
 
 typedef struct ChrScaleCall {
-    SceneObject object;
+    zref object;
     ChrScaleArgument first;
     ChrScaleArgument second;
     u8 wait;
@@ -183,11 +182,11 @@ typedef struct ChrScaleCall {
 /*
  * Call blocks of Java_xeno_Chr_move__* and Java_xeno_Chr_rot{X,Y,Z}__*: their
  * trampolines forward the pointer unread, and CHR_moveXZ/CHR_rotX/CHR_rotY/
- * CHR_rotZ (still asm here) read it with a different field type per mode
+ * CHR_rotZ read it with a different field type per mode
  * (CHR_moveXZ: object +0x0 in every mode; modes 0-1 then +0x4/+0x8/+0xC and
  * the wait byte +0x10, modes 2-3 +0x4/+0x8 and the wait byte +0xC;
- * 0x002fcf3c..0x002fd178), so it stays an incomplete type until those callees
- * are recovered.
+ * 0x002fcf3c..0x002fd178). main/chr.c defines the blocks. An object argument
+ * in a block is a script reference.
  */
 typedef struct ChrMoveCall ChrMoveCall;
 
@@ -195,8 +194,7 @@ typedef struct ChrRotCall ChrRotCall;
 
 /*
  * Call block of Java_xeno_Chr_mtn__*: their trampolines forward the pointer
- * unread to CHR_motion (still asm here, 0x002fe5f8..0x002fe804), so it stays
- * an incomplete type until that callee is recovered.
+ * unread to CHR_motion (0x002fe5f8..0x002fe804). main/chr.c defines the block.
  */
 typedef struct ChrMotionCall ChrMotionCall;
 
@@ -206,8 +204,8 @@ typedef struct ChrSpline {
 } ChrSpline;
 
 typedef struct ChrSplineCall {
-    SceneObject object;
-    struct ChrSpline *spline;
+    zref object;
+    zref spline; /* a xeno.util.Spline object, whose record is a ChrSpline */
     int frames;
     u8 wait;
 } ChrSplineCall;
@@ -215,15 +213,15 @@ typedef struct ChrSplineCall {
 /* Java_xeno_Chr_setMotionFlags__IZ call block: object +0, mask +4,
  * enabled byte +8 (original reads lw 4(a1), lbu 8(a1)). */
 typedef struct ChrMotionFlagsCall {
-    SceneObject object;
+    zref object;
     int mask;
     u8 enabled;
 } ChrMotionFlagsCall;
 
 /* Java_xeno_Chr_shadow_map_id__I reads its id as an unsigned halfword at
- * +4; its native object pointer is at +0. */
+ * +4. Its native object pointer is at +0. */
 typedef struct ChrShadowMapIdCall {
-    SceneObject object;
+    zref object;
     u16 id;
 } ChrShadowMapIdCall;
 
@@ -246,7 +244,7 @@ typedef struct ChrPointLightVector {
 /*
  * The engine's actor record, recovered head, defined here exactly as
  * src/main/near_dir.h (main/tu257) and src/main/set_motion.h (main/tu193)
- * define it; the full field-by-field evidence is in near_dir.h's copy and in
+ * define it. The full field-by-field evidence is in near_dir.h's copy and in
  * .work/analysis/layout-actor-family.md.
  *
  * This TU's `peer` is that record and not a separate object: CHR_sclX reads
@@ -262,7 +260,7 @@ typedef struct ChrPointLightVector {
  */
 /*
  * This TU's own Chr natives touch further Actor fields past the +0x70 head
- * above; the byte ranges the evidence does not reach stay unmodeled_XX gaps.
+ * above. The byte ranges the evidence does not reach stay unmodeled_XX gaps.
  *
  *   +0x90 shadow_kind        Java_xeno_Chr_setShadow__II's first byte
  *                            argument (sb v1,0x90(a1) at 0x002ffec4).
@@ -319,7 +317,7 @@ typedef struct ChrPointLightVector {
  *                        0x002ff18c/0x002ff190).
  *   +0x67c look_target   Java_xeno_Chr_look_char__Ljava_lang_Object_ stores
  *                        the other character's own peer pointer here
- *                        (sw a0,0x67c(v0) at 0x00300af4);
+ *                        (sw a0,0x67c(v0) at 0x00300af4).
  *                        Java_xeno_Chr_look_unit__Ljava_lang_Object_ stores
  *                        a xeno.Unit's own peer word the same way
  *                        (sw v0,0x67c(s0) at 0x00300b88). The two callers
@@ -338,11 +336,14 @@ typedef struct ChrPointLightVector {
  *
  *   +0x4dc translate_y   Java_xeno_Chr_setTranslate__ mirrors the position.y
  *                        it just wrote here too (swc1 $f1,0x4dc(s2) at
- *                        0x002feb98); no other evidenced reader in this TU.
+ *                        0x002feb98). No other evidenced reader in this TU.
  */
 
+/* The xeno.util.Vector4f object that getScale hands to bytecode. Bytecode reads its
+ * fields, so the record lies in the range of script references and has the layout of the
+ * original. */
 typedef struct ChrScaleVector {
-    DispatchTable *class_ref;
+    zref class_ref;
     float z;
     float y;
     float x;
@@ -350,10 +351,13 @@ typedef struct ChrScaleVector {
     unsigned char unmodeled_14[0x18 - 0x14];
 } ChrScaleVector;
 
+_Static_assert(sizeof(ChrScaleVector) == 0x18, "bytecode reads the vector's fields at fixed offsets");
+
+/* The result slot of a native: a word, or a script reference. An actor is returned as its
+ * peer handle (x1_script_actor_ref). */
 typedef union ChrResultValue {
     u32 word;
-    struct ChrScaleVector *vector;
-    Actor *x1_actor;
+    zref reference;
 } ChrResultValue;
 
 /*
@@ -366,7 +370,7 @@ typedef union ChrResultValue {
  *   +0x00 track     the spline track: SEQ_scaleSPL (0x00309538) loads the
  *                   spline from +0x1b8, samples it at `frame` (+0x1bc),
  *                   writes the three floats into Actor.scale and stops when
- *                   `last_frame` (+0x1be) is passed; Java_xeno_Chr_scale writes
+ *                   `last_frame` (+0x1be) is passed. Java_xeno_Chr_scale writes
  *                   the same spline and last frame in (sw a1,0x0(s1) and
  *                   sh v1,0x6(s1) at 0x002ff4a8/0x002ff4a0, s1 = entry+0x1b8)
  *                   beside the handler slot. SEQ_moveSPL reads the movement
@@ -382,12 +386,12 @@ typedef union ChrResultValue {
  *   +0x10 frames    the interpolation length in frames, per axis. CHR_sclX
  *                   writes the Java `sclX(int frames, float value, ...)`
  *                   argument here (sw v0,0x10(a1) at 0x002ff658) or -1 when
- *                   the caller gave a rate instead; SEQ_scale divides by it
+ *                   the caller gave a rate instead. SEQ_scale divides by it
  *                   and skips the axis when it is not positive (0x0030966c).
  *   +0x1c           the fourth word of that block. The rotation channel uses
  *                   its own copy as a per-axis bitmask (CHR_rotX clears bit 0
- *                   of +0xd4 at 0x002fd748, CHR_rotY bit 1, CHR_rotZ bit 2);
- *                   the scale channel's copy is untouched in the six images,
+ *                   of +0xd4 at 0x002fd748, CHR_rotY bit 1, CHR_rotZ bit 2).
+ *                   The scale channel's copy is untouched in the six images,
  *                   so it is left unnamed here.
  *   +0x20 start     the axis value SEQ_scale latches from Actor.scale when it
  *                   starts the axis (swc1 f3,0x0(t1), t1 = entry+0x1d8, at
@@ -411,7 +415,7 @@ typedef union ChrResultValue {
  * not the 4-byte union ChrScaleCall's `second` models.
  */
 typedef struct ChrVisibleCall {
-    SceneObject object;
+    zref object;
     int part;
     unsigned char visible;
 } ChrVisibleCall;
@@ -422,7 +426,7 @@ typedef struct ChrVisibleCall {
  * at 0x002ffec0/0x002ffec8), each in its own 4-byte argument slot.
  */
 typedef struct ChrShadowCall {
-    SceneObject object;
+    zref object;
     unsigned char kind;
     unsigned char unmodeled_5[3];
     unsigned char size;
@@ -436,7 +440,7 @@ typedef struct ChrShadowCall {
 typedef struct JavaStringValue {
     unsigned int : 32;
     unsigned int : 32;
-    int message_id;
+    zref message_id; /* the bytes of the string, see x1_JNI_getStringBytes */
 } JavaStringValue;
 
 /*
@@ -445,7 +449,7 @@ typedef struct JavaStringValue {
  */
 typedef struct JavaString {
     unsigned int : 32;
-    struct JavaStringValue *value;
+    zref value; /* a JavaStringValue */
 } JavaString;
 
 /*
@@ -454,8 +458,8 @@ typedef struct JavaString {
  * +0x4 (lw v1,4(s1) at 0x00300780/0x003007e8).
  */
 typedef struct ChrTalkCall {
-    SceneObject object;
-    struct JavaString *message;
+    zref object;
+    zref message; /* a java.lang.String */
 } ChrTalkCall;
 
 /*
@@ -465,19 +469,20 @@ typedef struct ChrTalkCall {
  * peer field offset as `object`.
  */
 /* The second argument is a Java object for the weapon and look natives, and
- * the peer Actor itself for Java_xeno_Chr_setPeer. */
+ * the peer itself for Java_xeno_Chr_setPeer: the peer handle of an actor, as
+ * Chr.childGetPeer and Toolkit.getPeer return it. */
 typedef struct ChrWeaponCall {
-    SceneObject object;
+    zref object;
     union {
-        SceneObject object;
-        Actor *peer;
+        zref object;
+        zref peer;
     } other;
 } ChrWeaponCall;
 
 /* Call block shape shared by every native below that reads only the object:
  * Java_xeno_Chr_getSignal__ and Java_xeno_Chr_getState__. */
 typedef struct ChrObjectCall {
-    SceneObject object;
+    zref object;
 } ChrObjectCall;
 
 /*
@@ -485,7 +490,7 @@ typedef struct ChrObjectCall {
  * byte at +0x4 (lbu v1,4(s1) at 0x002fe8c8), in its own 4-byte slot.
  */
 typedef struct ChrSignalCall {
-    SceneObject object;
+    zref object;
     u8 value;
 } ChrSignalCall;
 
@@ -496,7 +501,7 @@ typedef struct ChrSignalCall {
  * Java_xeno_Chr_dispRadar__Z.
  */
 typedef struct ChrBoolCall {
-    SceneObject object;
+    zref object;
     u8 flag;
 } ChrBoolCall;
 
@@ -507,7 +512,7 @@ typedef struct ChrBoolCall {
  * Java_xeno_Chr_setSymmetryY__I and Java_xeno_Chr_ignoreShape__I).
  */
 typedef struct ChrIntCall {
-    SceneObject object;
+    zref object;
     int value;
 } ChrIntCall;
 
@@ -517,7 +522,7 @@ typedef struct ChrIntCall {
  * 0x002ff2f0/0x002ff30c/0x002ff314).
  */
 typedef struct ChrVector3Call {
-    SceneObject object;
+    zref object;
     float x;
     float y;
     float z;
@@ -525,7 +530,7 @@ typedef struct ChrVector3Call {
 
 /* Point-light setters read an index word followed by three float components. */
 typedef struct ChrPointLightCall {
-    SceneObject object;
+    zref object;
     union {
         int integer;
         float floating;
@@ -545,8 +550,8 @@ typedef struct ChrPointLightCall {
 } ChrPointLightCall;
 
 typedef struct ChrParentCall {
-    SceneObject object;
-    SceneObject other;
+    zref object;
+    zref other;
     int joint;
     int type;
     int id;
@@ -559,7 +564,7 @@ typedef struct ChrParentCall {
  * 0x002ff014..0x002ff028).
  */
 typedef struct ChrArgsWordCall {
-    SceneObject object;
+    zref object;
     int offset;
     int value;
     int size;
@@ -569,24 +574,24 @@ typedef struct ChrArgsWordCall {
  * Call block of Java_xeno_Chr_setArgs__ILjava_lang_Object_I: object +0x0,
  * offset +0x4, the Object argument at +0x8 (lw s1,8(v0) at 0x002ff144),
  * read the same shape ChrScaleCall's `first`/`second` already model
- * (lw a1,8(s1) / lw a0,4(s1) at 0x002ff164/0x002ff16c); the int at +0xc it
+ * (lw a1,8(s1) / lw a0,4(s1) at 0x002ff164/0x002ff16c). The int at +0xc it
  * never reads.
  */
 typedef struct ChrArgsObjectCall {
-    SceneObject object;
+    zref object;
     int offset;
-    struct ChrScaleCall *source;
+    zref source; /* an object whose two words behind the class word are read */
     unsigned char unmodeled_0c[4];
 } ChrArgsObjectCall;
 
 /*
  * Call block of Java_xeno_Chr_getArgs__II: object +0x0, offset +0x4, the
  * byte count +0x8, in that order (lw s1,0(v0) / lw s2,4(v0) / lw s0,8(v0)
- * at 0x002ff0ac..0x002ff0b8); unlike ChrArgsWordCall above there is no value
+ * at 0x002ff0ac..0x002ff0b8). Unlike ChrArgsWordCall above there is no value
  * word to read.
  */
 typedef struct ChrArgsReadCall {
-    SceneObject object;
+    zref object;
     int offset;
     int size;
 } ChrArgsReadCall;
@@ -594,7 +599,7 @@ typedef struct ChrArgsReadCall {
 /*
  * The four-float Java value object Java_xeno_Chr_setFilterParam__aF's
  * array argument points to, reached through its own +0x8 pointer (lw
- * v1,8(a0) at 0x003003a8); the array header before that pointer is never
+ * v1,8(a0) at 0x003003a8). The array header before that pointer is never
  * read.
  */
 typedef struct ChrFilterParamValue {
@@ -603,14 +608,14 @@ typedef struct ChrFilterParamValue {
 
 typedef struct ChrFilterParamArray {
     unsigned char unmodeled_0[8];
-    struct ChrFilterParamValue *value; /* +0x8 */
+    zref value; /* +0x8: a ChrFilterParamValue */
 } ChrFilterParamArray;
 
 /* Call block of Java_xeno_Chr_setFilterParam__aF: object +0x0, the array
  * argument at +0x4 (lw a0,4(s1) at 0x003003a0). */
 typedef struct ChrFilterParamCall {
-    SceneObject object;
-    struct ChrFilterParamArray *array;
+    zref object;
+    zref array; /* a float[] */
 } ChrFilterParamCall;
 
 /*
@@ -619,10 +624,10 @@ typedef struct ChrFilterParamCall {
  * only the word at +0x4, which Java_xeno_Chr_getPlayer__ copies into a
  * character's own `peer` field (lw v0,-31100(v1) with v1=0x340000 at
  * 0x002fcd28, 0x340000-31100 = 0x338684).
+ *
+ * The word is the address of the actor that the player controls. main/chr.c declares
+ * the record with that member.
  */
-typedef unsigned int GameLoopStateWords[];
-
-extern GameLoopStateWords x1_GameLoopState;
 
 extern const char x1_chr_peer_string[];
 extern const char x1_chr_algorithm_string[];
@@ -634,7 +639,7 @@ extern const char x1_chrTranslateZKey[];
  * "rx"/"ry"/"rz", the rotation-field counterparts of the "px"/"py"/"pz"
  * strings above: Java_xeno_Chr_stop__ reads the peer's rotation into the
  * Java fields these name (lui/addiu at 0x002fe54c/0x002fe57c/0x002fe5ac),
- * and Java_xeno_Chr_getRotate__ (still asm here) uses the same three.
+ * and Java_xeno_Chr_getRotate__ uses the same three.
  */
 extern const char x1_chrRotateXKey[];
 

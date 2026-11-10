@@ -15,39 +15,39 @@ typedef unsigned char u8;
 typedef unsigned int u32;
 
 /*
- * The Java xeno.Unit native peer record is MapUnitRecord (include/main/exm_2.h);
- * the field evidence that used to sit here moved to the struct comment there.
+ * The Java xeno.Unit native peer record is MapUnitRecord (include/main/exm_2.h).
+ * The field evidence that used to sit here moved to the struct comment there.
  */
 
 /* Call block shapes: `object` is always the Java xeno.Unit instance the
  * native was invoked on, at +0x00 of every block below. */
 typedef struct UnitObjectCall {
-    u8 *object;
+    zref object;
 } UnitObjectCall;
 
 typedef struct UnitSignalCall {
-    u8 *object;
+    zref object;
     u8 value;
 } UnitSignalCall;
 
 typedef struct UnitBoolCall {
-    u8 *object;
+    zref object;
     u8 flag;
 } UnitBoolCall;
 
 typedef struct UnitIntCall {
-    u8 *object;
+    zref object;
     int value;
 } UnitIntCall;
 
 typedef struct UnitVisibleCall {
-    u8 *object;
+    zref object;
     int mode;
     u8 visible;
 } UnitVisibleCall;
 
 typedef struct UnitArgsGetCall {
-    u8 *object;
+    zref object;
     int offset;
     int size;
 } UnitArgsGetCall;
@@ -63,14 +63,14 @@ typedef struct UnitArgsSource {
 
 /*
  * setArgs__ILjava_lang_Object_I's call block. The native reads the object,
- * the Object argument at +0x8 and the byte count at +0xc; the word at +0x4
+ * the Object argument at +0x8 and the byte count at +0xc. The word at +0x4
  * it never reads.
  */
 typedef struct UnitArgsSetCall {
-    u8 *object;
+    zref object;
     unsigned char unmodeled_04[4];
-    UnitArgsSource *source; /* +0x8 */
-    int size;               /* +0xc */
+    zref source; /* +0x8: an object, read as a UnitArgsSource */
+    int size;    /* +0xc */
 } UnitArgsSetCall;
 
 /*
@@ -79,21 +79,21 @@ typedef struct UnitArgsSetCall {
  * s1,0(v0) / lw s2,4(v0) at 0x00303f2c..0x00303f40).
  */
 typedef struct UnitArgsWordCall {
-    u8 *object;
+    zref object;
     int offset;
     int value;
     int size;
 } UnitArgsWordCall;
 
 typedef struct UnitVector3Call {
-    u8 *object;
+    zref object;
     float x;
     float y;
     float z;
 } UnitVector3Call;
 
 typedef struct UnitAxisCall {
-    u8 *object;
+    zref object;
     float x;
     float y;
     float z;
@@ -108,8 +108,8 @@ typedef struct UnitPivotVector {
 } UnitPivotVector;
 
 typedef struct UnitPivotOutCall {
-    u8 *object;
-    UnitPivotVector *vector;
+    zref object;
+    zref vector; /* a xeno.util.Vector4f object, a UnitPivotVector */
 } UnitPivotOutCall;
 
 /*
@@ -127,8 +127,8 @@ typedef struct UnitAxisVector {
 } UnitAxisVector;
 
 typedef struct UnitAxisOutCall {
-    u8 *object;
-    UnitAxisVector *vector;
+    zref object;
+    zref vector; /* a xeno.util.Vector4f object, a UnitAxisVector */
 } UnitAxisOutCall;
 
 /*
@@ -140,7 +140,7 @@ typedef struct UnitAxisOutCall {
  */
 typedef union UnitResultValue {
     u32 word;
-    UnitScaleVector *object;
+    zref reference; /* a script reference, for getScale the shared Vector4f */
 } UnitResultValue;
 
 /*
@@ -152,13 +152,13 @@ typedef struct UnitGroupCall {
 } UnitGroupCall;
 
 typedef struct UnitShadowCall {
-    u8 *object;
+    zref object;
     int x;
     int y;
 } UnitShadowCall;
 
 typedef struct UnitFloatCall {
-    u8 *object;
+    zref object;
     float value;
 } UnitFloatCall;
 
@@ -168,15 +168,12 @@ typedef struct UnitArgsRow {
 
 /*
  * setArgs__IIIII stores four words per row at 16-byte strides from +0x1a0
- * of the unit's native peer.
+ * of the unit's native peer in the original, which is where the unit's
+ * argument bytes start (MapUnitRecord.args).
  */
-typedef struct UnitArgsPeer {
-    unsigned char unmodeled_00[0x1a0];
-    UnitArgsRow rows[1]; /* +0x1a0 */
-} UnitArgsPeer;
 
 typedef struct UnitArgsRowCall {
-    u8 *object;
+    zref object;
     int row;
     int word[4];
 } UnitArgsRowCall;
@@ -184,16 +181,19 @@ typedef struct UnitArgsRowCall {
 typedef struct UnitFloatArray {
     unsigned char unmodeled_00[4];
     unsigned int length; /* +0x4 */
-    float *data;         /* +0x8 */
+    zref data;           /* +0x8: the floats, a reference into the script heap */
 } UnitFloatArray;
 
 typedef struct UnitFilterParamCall {
-    u8 *object;
-    UnitFloatArray *values;
+    zref object;
+    zref values; /* a float[], a UnitFloatArray */
 } UnitFilterParamCall;
 
 extern UnitSequenceEntry x1_unitSequence[64];
-extern UnitScaleVector scale_0_007C0A58;
+
+/* The actor of a Chr that a unit hangs on: the joint of an accessory (main/act_2.c). */
+struct Actor;
+extern int x1_ACT_jointGetAccessories(struct Actor *x1_actor, unsigned int accessoryId);
 
 extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
 

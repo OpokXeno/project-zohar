@@ -393,3 +393,10 @@ include/main/e_message.h
 src/main/Undulate.c
 src/main/Undulate.h
 include/main/Undulate.h
+src/main/chr.c
+src/main/chr.h
+src/main/unit.c
+src/main/unit.h
+src/main/camera.c
+src/main/camera.h
+include/main/unit.h

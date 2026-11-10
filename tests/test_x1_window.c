@@ -77,7 +77,7 @@ static unsigned char pixels[ZR_GAME_WIDTH * ZR_GAME_HEIGHT * 4];
 static const int background[3] = {16, 48, 32};
 
 /* ---- Stand-ins for the parts of the game that are not ported or not linked ---- */
-signed char x1_FLAG_FRAME_60;
+extern signed char x1_FLAG_FRAME_60;
 XglPadRecord x1_PadData[2];
 void x1_sefDrawEffect3D(void) {}
 void x1_nmlModelFlush(void) {}
