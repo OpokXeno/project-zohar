@@ -41,8 +41,11 @@ int main(int argc, char **argv) {
             args.backend = value();
         else if (!std::strcmp(argv[i], "--frames"))
             args.frame_limit = std::atoi(value());
-        else if (!std::strcmp(argv[i], "--data-dir"))
-            zp_set_data_root(value());
+        else if (!std::strcmp(argv[i], "--data-dir")) {
+            args.data_dir = value();
+            zp_set_data_root(args.data_dir.c_str());
+        } else if (!std::strcmp(argv[i], "--launcher-frames"))
+            args.launcher_frames = std::atoi(value());
         else if (!std::strcmp(argv[i], "--overlay"))
             args.overlay = true;
         else if (!std::strcmp(argv[i], "--hidden"))

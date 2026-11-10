@@ -133,6 +133,10 @@ int zp_path(int which, char *out, size_t size);
  * null-terminated) and waits for it to end. */
 int zp_spawn_self(const char *const *argv, int *exit_code);
 
+/* Opens the system's file chooser for one existing file. The callback runs later, on the
+ * main thread during event handling, with the chosen path or null when the user cancelled. */
+void zp_open_file_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user);
+
 /* Shows a blocking message box, for errors before a window exists. */
 void zp_message_box(const char *title, const char *text, bool is_error);
 

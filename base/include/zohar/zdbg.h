@@ -16,6 +16,9 @@ ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu);
 void zdbg_overlay_destroy(ZdbgOverlay *o);
 /* Adds a panel. The draw function builds the panel's contents with the interface library. */
 void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *user), void *user);
+/* Makes the overlay show one panel that fills the window, without the menu bar and the
+ * built-in panels. The launcher's interface uses this. */
+void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user);
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible);
 bool zdbg_overlay_visible(const ZdbgOverlay *o);
 /* Hands an event to the overlay. Returns true when the overlay used it and the game must not. */

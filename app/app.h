@@ -8,12 +8,14 @@
 #include <vector>
 
 struct AppArgs {
-    std::string game;     /* id of the game to run, empty for the launcher */
-    std::string pack;     /* main pack to mount instead of the one in the data folder */
-    std::string backend;  /* graphics backend name, empty for the setting */
-    int frame_limit = 0;  /* stop after this many frames and check the run */
-    bool overlay = false; /* open with the debug overlay shown */
-    bool hidden = false;  /* do not show the window (automated runs) */
+    std::string game;        /* id of the game to run, empty for the launcher */
+    std::string pack;        /* main pack to mount instead of the one in the data folder */
+    std::string backend;     /* graphics backend name, empty for the setting */
+    int frame_limit = 0;     /* stop after this many frames and check the run */
+    bool overlay = false;    /* open with the debug overlay shown */
+    bool hidden = false;     /* do not show the window (automated runs) */
+    int launcher_frames = 0; /* show the launcher for this many frames, then check and quit */
+    std::string data_dir;    /* root of the user folders, empty for the system's */
 };
 
 /* The game modules linked into the program. */

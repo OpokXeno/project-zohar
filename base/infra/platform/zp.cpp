@@ -512,6 +512,24 @@ int zp_spawn_self(const char *const *argv, int *exit_code) {
     return Z_OK;
 }
 
+namespace {
+struct DialogRequest {
+    void (*chosen)(void *, const char *);
+    void *user;
+};
+void SDLCALL dialog_done(void *userdata, const char *const *files, int) {
+    DialogRequest *request = static_cast<DialogRequest *>(userdata);
+    request->chosen(request->user, (files && files[0]) ? files[0] : nullptr);
+    delete request;
+}
+} // namespace
+
+void zp_open_file_dialog(ZpWindow *w, const char *title, void (*chosen)(void *user, const char *path), void *user) {
+    (void)title;
+    SDL_ShowOpenFileDialog(dialog_done, new DialogRequest{chosen, user}, w ? w->window : nullptr, nullptr, 0, nullptr,
+                           false);
+}
+
 void zp_message_box(const char *title, const char *text, bool is_error) {
     SDL_ShowSimpleMessageBox(is_error ? SDL_MESSAGEBOX_ERROR : SDL_MESSAGEBOX_INFORMATION, title, text, nullptr);
 }

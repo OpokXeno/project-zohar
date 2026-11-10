@@ -33,6 +33,8 @@ struct ZdbgOverlay {
     ImGuiContext *context = nullptr;
     bool visible = false;
     std::vector<Panel> panels;
+    bool single = false;
+    Panel single_panel = {};
 
     std::vector<ZrGpuUiVertex> vertices;
     std::vector<uint32_t> indices;
@@ -200,6 +202,11 @@ void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *us
     o->panels.push_back({name, draw, user, false});
 }
 
+void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user) {
+    o->single = true;
+    o->single_panel = {title, draw, user, true};
+}
+
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible) {
     o->visible = visible;
 }
@@ -234,7 +241,16 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
 
-    if (ImGui::BeginMainMenuBar()) {
+    if (o->single) {
+        const ImGuiViewport *viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(viewport->WorkPos);
+        ImGui::SetNextWindowSize(viewport->WorkSize);
+        if (ImGui::Begin(o->single_panel.name.c_str(), nullptr,
+                         ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoCollapse |
+                             ImGuiWindowFlags_NoSavedSettings))
+            o->single_panel.draw(o->single_panel.user);
+        ImGui::End();
+    } else if (ImGui::BeginMainMenuBar()) {
         if (ImGui::BeginMenu("Panels")) {
             for (Panel &panel : o->panels)
                 ImGui::MenuItem(panel.name.c_str(), nullptr, &panel.open);
@@ -243,7 +259,7 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
         ImGui::EndMainMenuBar();
     }
     for (Panel &panel : o->panels) {
-        if (!panel.open)
+        if (o->single || !panel.open)
             continue;
         ImGui::SetNextWindowSize(ImVec2(520, 300), ImGuiCond_FirstUseEver);
         if (ImGui::Begin(panel.name.c_str(), &panel.open))
