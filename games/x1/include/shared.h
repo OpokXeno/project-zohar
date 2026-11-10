@@ -2,6 +2,7 @@
 #define INCLUDE_SHARED_H
 
 #include "x1_port.h"
+#include "zohar/zmem.h"
 
 typedef unsigned char u8;
 
@@ -19,23 +20,14 @@ typedef unsigned long long u64;
 typedef struct XglPacket XglPacket;
 
 /*
- * classJava_xeno_Chr/classJava_xeno_Unit/JavaField/lookupClassField are
- * already canonical in include/xeno/math/{types,functions}.h. They cannot
- * be reused via #include here: that header pulls in math's types.h, whose
- * generated content independently redefines struct StudioCamera/request/
- * topArg and enum TOP_REQ, already defined by include/xeno/core/types.h
- * (both domains harvested main-00201350/main-00244d20) -- a hard
- * redefinition conflict unrelated to this function. Declared verbatim
- * identical to the accepted math spelling instead (header_divergence:
- * cross-domain header generation conflict, not a differing local view).
+ * The handle lookupClassField returns for a field of a script class. It is the
+ * field's record in the class (struct SceneField below, the full layout): the
+ * natives read one member of it, the offset of an instance field inside its
+ * object (lw v1,16(v0) at 0x2f9438/0x2f94ac/... in the original). The cell at
+ * that offset has 4 bytes whatever the field's type, and a reference in it is
+ * a zref.
  */
-typedef struct JavaField {
-    unsigned int : 32; /* +0 */
-    unsigned int : 32; /* +4 */
-    unsigned int : 32; /* +8 */
-    unsigned int : 32; /* +12 */
-    int offset;        /* +16: read at 0x2f9438/0x2f94ac/... (lw v1,16(v0)) */
-} JavaField;
+typedef struct JavaField JavaField;
 
 /* JavaField.flags: the field's type is still a signature, not a resolved class. */
 #define JAVA_FIELD_UNRESOLVED 0x8000
@@ -257,44 +249,52 @@ typedef struct SceneStringStorage SceneStringStorage;
  * The word every heap object (instances, strings, arrays, class records)
  * starts with: the dispatch table of its class. newObject stores the class's
  * classPointer here; JNI_isInstanceOf, SCENE_start/SCENE_cleanup and the
- * script observers read the class back as header->classPointer->clazz.
+ * script observers read the class back through it.
+ *
+ * The word is visible to bytecode, so it is a 32-bit reference (zref) into the
+ * game's memory range and not a pointer. x1_objectClass
+ * (main/find_native_method.h) follows it with a check and gives the class.
  */
 typedef struct ObjectHeader {
-    DispatchTable *classPointer; /* +0x0 */
+    zref classPointer; /* +0x0: the DispatchTable of the object's class */
 } ObjectHeader;
 
 /*
- * The VM's own text record: a length and the bytes it counts.
+ * The text record of a java.lang.String: a length and the bytes it counts.
  *
- * SCENE_start reads both of them out of the storage a java.lang.String hands
- * it and passes them straight to loadConstString (lw 4 and lw 8 at
+ * SCENE_start reads both of them out of the record a java.lang.String refers
+ * to and passes them straight to loadConstString (lw 4 and lw 8 at
  * 0x0025a7f4/0x0025a7f8), whose second parameter is the byte count -1 stands
  * for elsewhere.  Word 0 is read by nothing and stays a byte range.
+ *
+ * Bytecode reads the record as a byte array, so its layout is the original
+ * one and the bytes are named by a reference. VMStringValue and
+ * VMStringObject (main/find_native_method.h) are the same two records as the
+ * machine declares them.
  */
 struct SceneStringStorage {
     unsigned char unmodeled_00[4]; /* +0x00 */
     int length;                    /* +0x04 */
-    const char *bytes;             /* +0x08 */
+    zref bytes;                    /* +0x08 */
 };
 
 /*
- * A java.lang.String instance: the object header, then the text record the
- * string's characters live in (lw 4 at 0x0025a7ec).
+ * The interned name key of classes, methods, fields and type descriptors
+ * (loadConstString): the key's 16-bit hash (ClassCacheEntry bucket index,
+ * lookupClassEntry) and the key's byte pointer, which DB_evtMonitor prints as
+ * "%s.%s" for a class name and a method name and SCENE_instance passes to
+ * getClassFromSignature for a field descriptor.
  *
- * The same object is the interned name key of classes, methods, fields and
- * type descriptors (loadConstString): +0x04 holds the key's 16-bit hash
- * (ClassCacheEntry bucket index, lookupClassEntry) and +0x08 the key's byte
- * pointer, which DB_evtMonitor prints as "%s.%s" for a class name and a
- * method name and SCENE_instance passes to getClassFromSignature for a field
- * descriptor. The two views read +0x04 as different types, so it is a union.
+ * The original used one type for this key and for a java.lang.String
+ * instance, whose word at +0x04 refers to its text record. The two are
+ * separate in the port: this type is the key, a record of the machine with
+ * real pointers (struct ConstString in main/string_utf_get_hash.h is its full
+ * layout), and a java.lang.String instance is a VMStringObject.
  */
 struct SceneString {
-    ObjectHeader header; /* +0x00 */
-    union {
-        struct SceneStringStorage *storage; /* +0x04: the VM's text record */
-        u16 hash;                           /* +0x04: the interned key's hash */
-    };
-    const char *bytes; /* +0x08: the interned key's name bytes */
+    void *unmodeled_00; /* the chain of the key's hash bucket */
+    u16 hash;           /* the interned key's hash */
+    const char *bytes;  /* the interned key's name bytes */
 };
 
 /* One 20-byte field entry of JavaClass.fields: static fields first. */
@@ -319,6 +319,18 @@ struct SceneField {
         int initial_value;
     } location; /* +16 */
 };
+
+/* The view of a field record that natives use, see the declaration of JavaField above. */
+struct JavaField {
+    unsigned char unmodeled_00[offsetof(struct SceneField, location)];
+    union {
+        void *unmodeled_address;
+        int offset; /* the byte offset of an instance field in its object */
+    };
+};
+
+_Static_assert(sizeof(struct JavaField) == sizeof(struct SceneField), "one record, two views");
+_Static_assert(offsetof(struct JavaField, offset) == offsetof(struct SceneField, location), "one record, two views");
 
 /*
  * One 32-byte method entry of JavaClass.methods (JVM class file method_info

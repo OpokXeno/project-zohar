@@ -7,33 +7,17 @@
 
 #include "main/Undulate.h"
 
-typedef struct EnemyWork EnemyWork;
+#include "main/act_1.h"
+#include "main/enemy_2.h"
 
-typedef struct CallJavaActorPrefix {
-    u32 flags;
-    void (*update)(struct CallJavaActorPrefix *x1_actor);
-    void (*draw)(struct CallJavaActorPrefix *x1_actor);
-    u32 quadword_alignment_gap;
-    Vector4 position;
-    Vector4 previous_position;
-    Vector4 velocity;
-    Vector4 acceleration;
-    Vector4 rotation;
-    Vector4 scale;
-    Vector4 global_position;
-    u8 number;
-    u8 unmodeled_81[0x124 - 0x81];
-    u32 locator_flags;
-} CallJavaActorPrefix;
+/* The game loop state as far as this file reads it, the controlled actor and the flags, is
+ * the view that the script files share (script.h). */
+#include "script.h"
 
-typedef struct CallJavaGameLoopStatePrefix {
-    u32 unmodeled_00;
-    CallJavaActorPrefix *active_actor;
-    u8 unmodeled_08[0x10 - 8];
-    u32 flags;
-    u8 unmodeled_14[0x2a030 - 0x14];
-} CallJavaGameLoopStatePrefix;
-
+/*
+ * The members of an entry of the enemy-work array `enepc` that the locator tests read. The
+ * entry holds no addresses, so its offsets are the original ones (0x38b0 bytes per entry).
+ */
 typedef struct CallJavaEnemyWork {
     float locator_distance;
     u8 unmodeled_04[2];
@@ -51,7 +35,8 @@ typedef struct CallJavaEnemyWork {
 } CallJavaEnemyWork;
 
 extern EnemyWork x1_enepc[16];
-extern CallJavaGameLoopStatePrefix x1_GameLoopState[];
+_Static_assert(sizeof(CallJavaEnemyWork) == 0x38b0, "one entry of the enemy-work array");
+extern ScriptGameLoopState x1_GameLoopState;
 
 extern float x1_LocaterAngle[16];
 

@@ -474,7 +474,7 @@ static int vmDivide(int left, int right, int *remainder) {
     slot = &locals->base[index];
 
 /* The slots an invoke passes: the callee's arguments on the operand stack, which also receive its result. */
-#define VM_INVOKE(first) x1_JNI_callMethod(thread, callee, (SceneObject *)&STACK(first), &STACK(first).i)
+#define VM_INVOKE(first) x1_JNI_callMethod(thread, callee, &STACK(first), &STACK(first))
 
 /*
  * Runs one Java method on the thread. Native methods are called directly.

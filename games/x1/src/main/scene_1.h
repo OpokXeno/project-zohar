@@ -26,10 +26,8 @@ extern const char x1_scene_window_class_name[];
 extern const char x1_scene_cleanup_name[];
 extern const char x1_scene_void_signature[];
 
-extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
-extern JavaClass *x1_getClassFromSignature(const char *signature, void *class_loader);
+#include "jni.h"
 
-extern JavaClass *x1_loadClass(SceneString *name, int initialize);
 extern void x1_TWIN_initScene(TComponent *window);
 
 /*
@@ -45,11 +43,5 @@ extern void x1_TWIN_initScene(TComponent *window);
  * hypothesis exists in evidence.
  */
 x1_s64 x1_SCENE_dispose(SceneObject scene_object);
-
-/* The observed third argument is either a loaded signature string or a cached type. */
-extern JavaMethod *x1_findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
-
-/* canon: config/header-canon.json chose src/core/main-0025a6d8/private.h over 1 other accepted spelling */
-extern void x1_JNI_initThread(SceneVm *vm);
 
 #endif /* SRC_MAIN_SCENE_1_H */

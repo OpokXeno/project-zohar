@@ -70,6 +70,11 @@ src/main/play.h
 src/main/pp_init.c
 src/main/scene_1.c
 src/main/scene_1.h
+src/main/stage_1.c
+src/main/stage_1.h
+src/main/call_java_method.c
+src/main/call_java_method.h
+src/main/script.c
 src/main/scene_2.c
 src/main/sm_initilize.c
 src/main/sound.c
@@ -77,7 +82,6 @@ src/main/spline.c
 src/main/spline.h
 src/main/ssd_2.c
 src/main/ssd_set.c
-src/main/thread_2.c
 src/main/thread_2.h
 src/main/transform_vector.c
 src/main/transform_vector.h
@@ -199,7 +203,6 @@ src/main/game_init_camera.c
 src/main/game_init_camera.h
 src/main/m_output_debug_string.c
 src/main/sef_print.c
-src/main/system.c
 src/main/system.h
 src/main/xheap.c
 src/main/xheap.h
@@ -209,7 +212,6 @@ src/ov12/rg_error.c
 src/ov12/xrg_sysinit.c
 src/ov12/xrg_sysinit.h
 src/ov12/xrg_v_log.c
-src/main/camera.c
 src/main/camera.h
 src/main/exm_1.c
 src/main/exm_1.h
@@ -361,3 +363,10 @@ include/main/res_get_path.h
 include/main/rsrc.h
 include/main/mdl.h
 include/main/get.h
+src/main/anm.c
+src/main/anm.h
+include/main/anm.h
+include/main/fcv2.h
+src/main/jc_face.c
+src/main/jc_face.h
+include/main/jc_face.h

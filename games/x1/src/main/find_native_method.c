@@ -404,7 +404,7 @@ int x1_processClass(JavaClass *clazz, int targetState) {
             }
         }
         clazz->interfaceCount = interfaceCount;
-        clazz->header.classPointer = x1_classClass->classPointer;
+        clazz->header.classPointer = x1_classClass != 0 ? zref_from_ptr(x1_classClass->classPointer) : 0;
         resolveInstanceField(clazz);
         resolveStaticField(clazz);
         if (!(clazz->accessFlags & JVM_ACC_INTERFACE)) {

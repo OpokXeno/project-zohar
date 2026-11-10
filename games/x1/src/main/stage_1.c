@@ -5,19 +5,6 @@
 #include "main/jni.h"
 #include "main/stage_1.h"
 
-/* Prefix of the CameraWork object: creation fills the object tag and camera id;
- * TCAMERA_update reads the four channel modes and frames. */
-typedef struct StageCameraPrefix {
-    DispatchTable *class_ref;
-    int camera_id;
-    unsigned int : 32;
-    int mode[4];
-    int frame[4];
-} StageCameraPrefix;
-
-#define STAGE_PEER_HALFWORDS 24
-#define STAGE_PEER_ID_INDEX 2
-
 const char x1_cameraClassName[12] = "xeno/Camera";
 
 const char x1_cameraInstanceName[8] = "cam0";
@@ -26,13 +13,32 @@ const char x1_initMethodName[8] = "init";
 
 const char x1_initMethodSignature[8] = "()V";
 
-/* Twenty-four halfwords occupy the stage peer block returned by STAGE_create. */
-static u16 defaultStage[STAGE_PEER_HALFWORDS];
+/*
+ * The stage peer block returned by STAGE_create. It was a static array of twenty-four
+ * halfwords. Scripts hold its reference in the "peer" field of the Stage object, so the port
+ * keeps it in the game's range and makes it on first use.
+ */
+static StagePeerRecord *defaultStage;
 
 /* Stores stage_id in the peer block's id halfword and returns that block. */
 void *x1_STAGE_create(u16 stage_id) {
-    defaultStage[STAGE_PEER_ID_INDEX] = stage_id;
+    if (defaultStage == 0 || !x1_script_ptr_ok(defaultStage, sizeof(StagePeerRecord))) {
+        defaultStage = x1_script_record_alloc(sizeof(StagePeerRecord), "x1 stage peer");
+        if (defaultStage == 0) {
+            return 0;
+        }
+    }
+    defaultStage->words[STAGE_PEER_ID_INDEX] = stage_id;
     return defaultStage;
+}
+
+/* Calls a method with the object as its receiver on the vm from the start. */
+static void callOnObject(SceneVm *vm, JavaMethod *method, SceneObject object) {
+    VMSlot arguments[1];
+
+    x1_slotSetPtr(&arguments[0], object);
+    x1_JNI_initThread(vm);
+    x1_JNI_callMethod(vm, method, arguments, 0);
 }
 
 /*
@@ -40,7 +46,6 @@ void *x1_STAGE_create(u16 stage_id) {
  * in its fields and runs their init methods, then runs the init method of the parent's class.
  */
 void x1_STAGE_instance(SceneVm *vm, SceneObject stage_object) {
-    SceneObject arguments[1];
     SceneObject parent_object;
     SceneObject primary_object;
     JavaClass *stage_class;
@@ -54,29 +59,31 @@ void x1_STAGE_instance(SceneVm *vm, SceneObject stage_object) {
 
     primary_object = stage_object;
     parent_object = stage_object;
-    stage_class = ((ObjectHeader *)primary_object)->classPointer->clazz;
-    if (stage_class->name != 0)
-        parent_object = primary_object;
+    /* The original read the class through the object's first word without a test. */
+    stage_class = x1_JNI_getObjectClass(primary_object);
+    if (stage_class == 0) {
+        return;
+    }
     /* Run the constructor, when the class declares one. */
     method = x1_findMethod(stage_class, x1_NAME_Constructor, x1_TYPE_Void);
     if (method != 0) {
-        arguments[0] = primary_object;
-        x1_JNI_initThread(vm);
-        x1_JNI_callMethod(vm, method, arguments, 0);
+        callOnObject(vm, method, primary_object);
     }
 
-    /* The camera field shares `field` with the walk below; its word four is
-     * the tagged location that resolveInstanceField set to an offset. */
+    /*
+     * The first event camera becomes a xeno/Camera instance by its class word and is stored
+     * in the stage's "cam0" field. The camera is an engine record: scripts can refer to it
+     * only when the camera array lies in the game's range, else the field stays null after a
+     * report.
+     */
     field = (SceneField *)x1_lookupClassField(x1_classJava_xeno_Stage, x1_loadConstString(x1_cameraInstanceName, -1), 0);
     if (field != 0) {
         camera_class = x1_loadClass(x1_loadConstString(x1_cameraClassName, -1), 0);
-        ((StageCameraPrefix *)x1_tcamera)->class_ref = camera_class->classPointer;
-        *(SceneObject *)(stage_object + field->location.offset) = x1_tcamera;
+        JNI_FIELD_REF(stage_object, field->location.offset) = x1_JNI_bindRecord(x1_tcamera, camera_class);
     }
 
     /* Walk the instance fields, resolving unresolved field types and creating a Chr object for each
      * Chr-typed field. */
-    stage_class = ((ObjectHeader *)stage_object)->classPointer->clazz;
     remaining = stage_class->fieldCount - stage_class->staticFieldCount;
     remaining--;
     field = stage_class->fields + stage_class->staticFieldCount;
@@ -95,27 +102,33 @@ void x1_STAGE_instance(SceneVm *vm, SceneObject stage_object) {
             method_name = x1_loadConstString(x1_initMethodName, -1);
             init_method = x1_findMethod(field->type.resolved, method_name, x1_loadConstString(x1_initMethodSignature, -1));
             if (init_method != 0) {
-                SceneObject *field_slot;
                 JavaClass *child_class;
 
                 child = x1_newObject(field->type.resolved);
-                arguments[0] = child;
-                x1_JNI_initThread(vm);
-                x1_JNI_callMethod(vm, init_method, arguments, 0);
-                field_slot = (SceneObject *)(parent_object + field->location.offset);
+                /* The original went on with a null object when the heap was full. */
+                if (child == 0) {
+                    continue;
+                }
+                callOnObject(vm, init_method, child);
                 child_class = field->type.resolved;
-                *field_slot = child;
+                JNI_FIELD_REF(parent_object, field->location.offset) = zref_from_ptr(child);
                 nested_remaining = child_class->fieldCount - child_class->staticFieldCount;
                 nested_remaining--;
                 nested = child_class->fields + child_class->staticFieldCount;
                 for (; nested_remaining >= 0; nested_remaining--, nested++) {
                     if (nested->flags & JAVA_FIELD_UNRESOLVED) {
-                        nested->type.resolved =
+                        /* The original stored a null class for a type that cannot be loaded
+                         * and cleared the flag. The port leaves such a field unresolved. */
+                        JavaClass *resolved =
                             x1_getClassFromSignature(nested->type.descriptor->bytes, stage_class->classLoader);
+
+                        if (resolved == 0)
+                            continue;
+                        nested->type.resolved = resolved;
                         nested->flags &= JAVA_FIELD_FLAGS_MASK;
                     }
                     if (nested->type.resolved == stage_class) {
-                        *(SceneObject *)(child + nested->location.offset) = parent_object;
+                        JNI_FIELD_REF(child, nested->location.offset) = zref_from_ptr(parent_object);
                     }
                 }
             }
@@ -123,12 +136,9 @@ void x1_STAGE_instance(SceneVm *vm, SceneObject stage_object) {
     }
 
     /* Run the init method of the parent object's class. */
-    stage_class = ((ObjectHeader *)parent_object)->classPointer->clazz;
     method_name = x1_loadConstString(x1_initMethodName, -1);
     method = x1_findMethod(stage_class, method_name, x1_loadConstString(x1_initMethodSignature, -1));
     if (method != 0) {
-        arguments[0] = stage_object;
-        x1_JNI_initThread(vm);
-        x1_JNI_callMethod(vm, method, arguments, 0);
+        callOnObject(vm, method, stage_object);
     }
 }

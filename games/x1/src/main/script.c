@@ -1,4 +1,6 @@
 #include "common.h"
+#include "script.h"
+#include "jni.h"
 #include "init_class_db.h"
 #include "string_utf_get_hash.h"
 #include "map_2.h"
@@ -25,6 +27,8 @@
 #include "main/map_2.h"
 #include "main/msg_init.h"
 #include "main/near_dir.h"
+#include "main/stage_1.h"
+#include "main/xgl_task.h"
 #include "main/nml_model_set.h"
 #include "main/party.h"
 #include "main/res_get_path.h"
@@ -33,6 +37,7 @@
 #include "main/string_utf_get_hash.h"
 #include "main/tcamera.h"
 #include "main/twsys_init.h"
+#include "main/tslider_create.h"
 #include "main/xgl_font.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_sound.h"
@@ -75,14 +80,16 @@ enum ScriptDebugMenuItem {
 #define VM_DEBUG_ITEM_MONITOR 4
 #define VM_DEBUG_MASK_MONITOR 0x10
 
-/* Scene system memory layout. */
-#define SCRIPT_JNI_HEAP_SIZE 0x40000       /* heap handed to JNI_initSystem */
-#define SCRIPT_EVT_FILE_BUFFER_SIZE 0x8000 /* system.evt and base.evt buffers */
-#define SCRIPT_CLASS_IMAGE_SIZE 0x2D000    /* class database image of one script */
-#define SCRIPT_DB0_MOTION_ADDR 0x05000000
-#define SCRIPT_DB0_PDB_ADDR 0x06100000
-#define SCRIPT_DB1_MOTION_ADDR 0x06500000
-#define SCRIPT_DB1_PDB_ADDR 0x06900000
+/*
+ * Scene system memory layout. The original carved the heap of the machine, two buffers of
+ * 0x8000 bytes for system.evt and base.evt and two class images of 0x2D000 bytes out of the
+ * work memory that SCRIPT_init was given, and its development loader read the motion pack
+ * and the event data of a script to four fixed addresses above 32 MiB. In the port every
+ * file image is its own allocation of the game's memory range, as large as the file, and the
+ * heap comes from the same range (x1_script_mem.h).
+ */
+#define SCRIPT_JNI_HEAP_SIZE 0x40000 /* the size the heap reports as its limit */
+#define SCRIPT_SECTOR_SIZE 2048      /* the file layer fills whole sectors */
 /* JNI class database slots. */
 #define JNI_CLASS_SLOT_SYSTEM 0
 #define JNI_CLASS_SLOT_BASE 1
@@ -125,32 +132,36 @@ enum ScriptDebugMenuItem {
 #define LIGHT_FILE_COUNT 100
 #define LIGHT_FILE_LAST 99
 
-/* PS2 sceOpen/sceLseek arguments. */
-#define SCE_WRONLY_CREAT_TRUNC 0x0602 /* SCE_WRONLY | SCE_CREAT | SCE_TRUNC */
-#define SCE_SEEK_SET 0
-#define SCE_SEEK_END 2
-
-/* GNU EE native TI storage type: one 16-byte store clears the debug menu storage. */
+/* One 16-byte store clears the debug menu storage. */
 typedef unsigned int Quadword __attribute__((mode(TI)));
 
 typedef void (*JSNativeMethod)(void);
 
+/* Longest name of a script's main class that a slot keeps. */
+#define SCRIPT_CLASS_NAME_MAX 96
+
 /* TU-local observer and CallMethod declarations. */
-/* One scriptDB element, indexed by currentScriptDB. The element is 0x1C bytes. */
+/*
+ * One scriptDB element, indexed by currentScriptDB (0x1C bytes in the original).
+ *
+ * The class image is an allocation of the game's range that this file makes for each load
+ * and releases when the next script is loaded into the slot. The motion pack and the event
+ * data are either such allocations too (owns_motion_data, owns_pdb) or files of the
+ * resource system.
+ */
 typedef struct ScriptDbEntry {
     void *class_image;  /* +0x0: class database image read from the script file */
     void *motion_data;  /* +0x4: extra-motion pack read next to the script file (.fpk) */
     void *pdb;          /* +0x8: event data used for resource lookup */
     const char *active; /* +0xC: first class name returned by JNI_searchClasses */
-    SceneVm *thread;    /* +0x10: opaque handle of the JNI-created VM thread */
+    JThread *thread;    /* +0x10: the JNI-created VM thread of the script's main object */
     int class_slot;     /* +0x14: class database slot the image is loaded into */
     int skip_count;     /* +0x18: class-name skip count JNI_searchClasses reported */
+    unsigned char owns_motion_data;
+    unsigned char owns_pdb;
+    /* The class name that active points at. The original pointed into the class image. */
+    char active_name[SCRIPT_CLASS_NAME_MAX];
 } ScriptDbEntry;
-
-typedef struct ScriptPdbFile {
-    u8 unmodeled_00[8];
-    int data;
-} ScriptPdbFile;
 
 typedef struct ScriptEventDebugState {
     int mode;
@@ -163,19 +174,16 @@ typedef union ScriptPathPrefix {
     unsigned long long words[2];
 } ScriptPathPrefix;
 
-typedef union ScriptPathBuffer {
-    char bytes[SCRIPT_PATH_MAX];
-    unsigned long long words[SCRIPT_PATH_MAX / 8];
-} ScriptPathBuffer;
-
 enum ScriptDebugWord { SCRIPT_DEBUG_MODE, SCRIPT_DEBUG_FLAGS, SCRIPT_DEBUG_SELECTION };
 
-extern const char debugBaseDirPath[];
+/* The directory of the development loader on the host machine. Its text is not recovered. */
+static const char debugBaseDirPath[] = "";
 extern const char x1_lightClassName[];
 extern const char x1_systemEvtPath[];
 extern const char x1_baseEvtPath[];
 extern const char x1_memoryUsageFormat[];
-extern unsigned char scriptSceneStartName[];
+/* The method that an event scene starts with. */
+static const char scriptSceneStartName[] = "play";
 extern const char x1_sceneStageClassPath[];
 extern char x1_fpkExtension[];
 extern char x1_arcExtension[];
@@ -203,32 +211,16 @@ extern const char x1_initOffText[24];
 extern const char x1_monitorOnText[24];
 extern const char x1_fileOnText[24];
 
-extern XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
-                                       XglTaskPrefix *entry);
-
-extern int x1_xglTaskRemove(XglTaskPrefix *task);
 extern void *x1_PLAY_getCurrent(void);
 extern void x1_PLAY_setupDefault(void *play);
-extern JavaClass *x1_loadClass(SceneString *name, int initialize);
-extern void x1_STAGE_instance(SceneVm *vm, SceneObject stage_object);
-extern JavaMethod *x1_findMethod(JavaClass *clazz, SceneString *name, void *signature_or_type);
-
-extern void x1_JNI_initThread(SceneVm *vm);
-extern void x1_JNI_catchException(void);
 extern void x1_actTalkAfter(SceneObject object);
-extern void x1_initVM(void);
 extern void x1_nmlModelSetFadeOut(int frames, int option);
 extern void x1_nmlModelSendSignalEventFinish(void);
 extern void x1_xglRenderClearColor(u32 color);
 extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 extern void x1_xglCameraClipRangeDefault(StudioCamera *camera);
 
-extern JThread *x1_JNI_createThread(int kind, int stack_words, int frame_words);
-
-extern void x1_JNI_pushFrame(void);
-extern void x1_JNI_loadNativeClass(void);
 void x1_createTalkTask(void *x1_actor, const char *method_name);
-extern void x1_TWIN_initCF(void *window);
 extern void x1_JS_init(int state, int class_capacity, int method_capacity);
 extern int x1_JS_loadClass(const char *class_name);
 extern void x1_JS_classSetup(int class_id, JSNativeMethod get_peer);
@@ -238,28 +230,22 @@ extern void x1_JS_classAddMethod(int class_id, const char *name, JSNativeMethod 
 extern void x1_JS_classLight_getPeer(void);
 extern void x1_JS_classLight_setColor(void);
 extern void x1_JS_classLight_setDirection2(void);
-extern ScriptPdbFile *x1_PDB_findFile(void *pdb, const char *path);
 
 int x1_loadScriptCD(ScriptDbEntry *entry, const char *path);
 
 int x1_loadScriptCD2(ScriptDbEntry *entry, const char *path);
 static int PauseSkipCheck(void);
-extern void x1_TWSYS_setGRPStatus(int group, int status);
 extern void x1_initCursor(void);
-extern void x1_DB_lightWrite(int descriptor);
 extern void x1_RSRC_init(int rc);
 extern char *x1_RSRC_loadFile2(int rc, const char *directory, const char *name);
 extern int *x1_RSRC_getItem(int rc, char *handle);
 extern void x1_JS_exec(char *begin, char *end);
 extern void x1_LoadMap2(int map_no, int entrance);
 static char *getStrIndex(char *string, unsigned int length, int ch);
-extern int sceOpen(const char *path, int flags, ...);
-extern int sceClose(int descriptor);
 extern unsigned char x1_xglFontLoad(int font_id, int flags);
 const char *x1_loadScript(ScriptDbEntry *entry, const char *path_base, const char *path);
 extern void x1_PartyTimePauseStart(void);
 extern void x1_xglRenderCopyDisp2Draw(void);
-extern u32 x1_xheap_info(u8 *heap_info);
 extern void x1_drawBox2(Matrix4 *matrix, int color);
 extern void x1_drawRect2(Matrix4 *matrix, int color);
 extern void x1_ACT_init(void);
@@ -269,13 +255,17 @@ extern void x1_GameDefocusSet(int a, int b, int c);
 extern void x1_initLight2(void);
 extern void x1_initLight3(void);
 extern int x1_updateLight(int mode);
-extern const char *x1_JNI_searchClasses(void *, const char *, int, int *);
 extern void *x1_RES_loadFile(int, int, const char *, int);
-extern int sceRead(int descriptor, void *buffer, unsigned int size);
-extern int sceLseek(int descriptor, int offset, int whence);
 extern void x1_DB_cmode(int mode);
-extern void x1_JNI_initSystem(void *heap_base, int heap_size);
-extern void x1_JNI_loadClassDB(int slot, void *x1_image);
+
+/*
+ * The table of the game's native methods (default_native of src/main/runtime.c), which
+ * resolveNativeMethod searched directly in the original. SCRIPT_init registers it with the
+ * machine. A file with natives of its own registers its table the same way, with one call
+ * of x1_registerNativeTable.
+ */
+extern VMNativeBinding x1_default_native[];
+
 const char x1_lightSetColorMethodName[] = "setColor";
 
 const char x1_lightSetDirection2MethodName[] = "setDirection2";
@@ -350,13 +340,16 @@ static int lightFileNum;
 
 static ScriptEventDebugState evtDebug;
 
-static unsigned char heapInfo[136];
+/* The totals of the heap's 32 categories, two words more as in the original record. */
+static int heapInfo[34];
 
 static int lightActFlags[4];
 
-/* Declared here, not at the top: moving it up changes the original code. */
-#include "script.h"
 #include "main/script.h"
+
+static void DB_light(ScriptMenuTask *task);
+void x1_DB_memory(ScriptMenuTask *task);
+void x1_XTK_setResourceID(int id);
 
 void x1_talkCancel(ScriptObserverTask *task);
 void x1_sceneObserver2(ScriptSceneTask *task);
@@ -376,14 +369,21 @@ static ScriptFileSelect *fileSelect;
 
 extern Actor x1_actor[ACTOR_COUNT];
 
-extern MenuNativeScriptView *x1_TMENU_create(int component_id);
-extern MenuNativeScriptView *x1_TSLIDER_create(int component_id);
-extern void x1_TMENU_addItem(MenuNativeScriptView *menu, const char *text);
 extern int x1_xglCdFileSelect(ScriptFileSelect *state);
-extern void x1_TWIN_dispose(TComponent *window);
 void x1_attrObserver(ScriptObserverTask *task);
 
 static u32 heapUsed;
+
+/*
+ * The count of machine resets. SCRIPT_reset empties the heap while observer tasks of the
+ * scene that asked for the jump are still in the scheduler, holding the addresses of a
+ * thread and of objects that are gone. The original left such a task running on whatever
+ * the heap held at those addresses afterwards. In the port an observer notes the count when
+ * it is made and removes itself when the count has moved on.
+ */
+static unsigned int scriptGeneration;
+
+#define SCRIPT_OBSERVER_STALE(task) ((task)->generation != scriptGeneration)
 
 static int lightSave;
 
@@ -402,9 +402,9 @@ static void initJS(int state) {
 void x1_SCRIPT_test(SceneObject argument, JavaMethod *method) {
     x1_JNI_initThread(x1_stageVM);
     if (method != 0) {
-        SceneObject arguments[1];
+        VMSlot arguments[1];
 
-        arguments[0] = argument;
+        x1_slotSetPtr(&arguments[0], argument);
         x1_JNI_callMethod(x1_stageVM, method, arguments, 0);
     }
 }
@@ -500,6 +500,110 @@ void x1_SCRIPT_frameLock2Battle(void) {
     s_nScriptFrameLockEntry = 1;
 }
 
+/* The reference of a file image for the class database and the volume accessors: 0 for no
+ * image and for one that lies outside the game's range. */
+static int imageRef(void *image) {
+    return image != 0 && x1_script_in_range(image) ? (int)zref_from_ptr(image) : 0;
+}
+
+/* The state of the one read that this file waits for. */
+static volatile int scriptReadState;
+
+enum { SCRIPT_READ_PENDING, SCRIPT_READ_DONE, SCRIPT_READ_FAILED };
+
+static void scriptReadCallback(int event, int value) {
+    (void)value;
+    if (event == CD_EVENT_DONE) {
+        scriptReadState = SCRIPT_READ_DONE;
+    } else if (event < 0) {
+        scriptReadState = SCRIPT_READ_FAILED;
+    }
+}
+
+/*
+ * Reads a whole file into a new image in the game's range and gives the image, or 0 when
+ * the file does not exist or cannot be read. *size receives the bytes read, in whole
+ * sectors, or the negative result of the file layer.
+ *
+ * The original read into a fixed buffer with the blocking read of the file layer. The port
+ * sizes the image by the file and hands the read to the file service thread: the request is
+ * queued behind a read that is under way, and the calling thread sleeps frame by frame
+ * until its read is done.
+ */
+static void *readFileImage(const char *path, int *size) {
+    int file_size = x1_xglCdGetFileSize(path);
+    int rounded;
+    int result;
+    void *image;
+
+    *size = -1;
+    if (file_size <= 0) {
+        return 0;
+    }
+    rounded = (file_size + SCRIPT_SECTOR_SIZE - 1) & -SCRIPT_SECTOR_SIZE;
+    image = x1_script_image_alloc(rounded, path);
+    if (image == 0) {
+        return 0;
+    }
+    scriptReadState = SCRIPT_READ_PENDING;
+    result = x1_xglCdReadFileCallback(path, image, 1, scriptReadCallback);
+    if (result < 0) {
+        x1_script_image_free(image);
+        *size = result;
+        return 0;
+    }
+    while (scriptReadState == SCRIPT_READ_PENDING) {
+        x1_xglSleep();
+        /* A read that was cancelled reports nothing more. */
+        if (scriptReadState == SCRIPT_READ_PENDING && x1_xglCdSync() == 0) {
+            scriptReadState = SCRIPT_READ_FAILED;
+        }
+    }
+    if (scriptReadState != SCRIPT_READ_DONE) {
+        x1_script_image_free(image);
+        *size = -2;
+        return 0;
+    }
+    *size = rounded;
+    return image;
+}
+
+/* Stores the name of the slot's main class, or none for a null name. The name is interned
+ * with a copy of its bytes when the class is loaded (loadConstString2), because this buffer
+ * is written again by the next load into the slot. */
+static void setActiveClass(ScriptDbEntry *entry, const char *name) {
+    if (name == 0 || strlen(name) >= SCRIPT_CLASS_NAME_MAX) {
+        entry->active = 0;
+        return;
+    }
+    strcpy(entry->active_name, name);
+    entry->active = entry->active_name;
+}
+
+/* Releases the files of a script slot. Nothing of the machine may refer to them any more:
+ * the heap mark of the slot's classes has been popped when a new script is loaded into it. */
+static void releaseScriptFiles(ScriptDbEntry *entry) {
+    if (entry->class_image != 0) {
+        if (x1_JNI_loadClassDB(entry->class_slot + VM_CLASS_DB_READ, 0) == imageRef(entry->class_image)) {
+            x1_JNI_loadClassDB(entry->class_slot, 0);
+        }
+        x1_script_image_free(entry->class_image);
+    }
+    if (entry->owns_motion_data) {
+        x1_script_image_free(entry->motion_data);
+    }
+    if (entry->owns_pdb) {
+        x1_script_image_free(entry->pdb);
+    }
+    entry->class_image = 0;
+    entry->motion_data = 0;
+    entry->pdb = 0;
+    entry->owns_motion_data = 0;
+    entry->owns_pdb = 0;
+    entry->active = 0;
+    entry->skip_count = 0;
+}
+
 /* Recreates the default, stage and event VMs and loads the native class. */
 void x1_SCRIPT_reset(void) {
     JThread **event_vm;
@@ -507,6 +611,7 @@ void x1_SCRIPT_reset(void) {
 
     event_vm = x1_evtVM;
     remaining_vms = 1;
+    scriptGeneration++;
     x1_initVM();
     x1_defaultVM = x1_JNI_createThread(0, SCRIPT_VM_STACK_WORDS, SCRIPT_DEFAULT_VM_FRAME_WORDS);
     x1_stageVM = x1_JNI_createThread(0, SCRIPT_VM_STACK_WORDS, SCRIPT_STAGE_VM_FRAME_WORDS);
@@ -516,56 +621,63 @@ void x1_SCRIPT_reset(void) {
         ++event_vm;
     } while (remaining_vms >= 0);
     x1_UseVMFlag = 0;
+    /* The heap is empty again, so the threads of both script slots are gone with it. The
+     * original left their addresses in the slots. */
+    scriptDB[0].thread = 0;
+    scriptDB[1].thread = 0;
     x1_JNI_pushFrame();
     x1_JNI_pushFrame();
     x1_JNI_loadNativeClass();
 }
 
+/* The two library volumes. They stay loaded for the whole session. */
+static void *systemImage;
+static void *baseImage;
+
 /*
- * Sets up the JNI heap, the two event file buffers and both script databases
- * in heap_base, creates the VMs and returns the address after the class images.
+ * Sets up the JNI heap, the two library volumes and both script databases, creates the VMs
+ * and loads the classes that natives need.
+ *
+ * The original took its memory from heap_base and returned the address after the class
+ * images. The port takes none of it, so it returns heap_base unchanged.
  */
 void *x1_SCRIPT_init(void *heap_base) {
-    unsigned char *x1_cursor = heap_base;
-    unsigned char *system_file_buffer;
-    unsigned char *base_file_buffer;
     JThread **event_thread = &x1_evtVM[0];
     ScriptDbEntry *entry = scriptDB;
     int remaining_vms = 1;
+    int size;
 
     evtDebug.flags = 0;
-    x1_cursor += SCRIPT_JNI_HEAP_SIZE;
-    system_file_buffer = x1_cursor;
-    x1_cursor += SCRIPT_EVT_FILE_BUFFER_SIZE;
-    base_file_buffer = x1_cursor;
-    x1_cursor += SCRIPT_EVT_FILE_BUFFER_SIZE;
-    entry->motion_data = (void *)SCRIPT_DB0_MOTION_ADDR;
-    entry->pdb = (void *)SCRIPT_DB0_PDB_ADDR;
+    scriptGeneration++;
+    /* A second call finds the files of the first one. */
+    releaseScriptFiles(&scriptDB[0]);
+    releaseScriptFiles(&scriptDB[1]);
+    x1_script_image_free(systemImage);
+    x1_script_image_free(baseImage);
+
+    entry->motion_data = 0;
+    entry->pdb = 0;
     entry->class_slot = JNI_CLASS_SLOT_SCRIPT0;
     entry->skip_count = 0;
-    entry->class_image = x1_cursor;
-    x1_cursor += SCRIPT_CLASS_IMAGE_SIZE;
+    entry->class_image = 0;
     entry->active = 0;
     entry->thread = 0;
     ++entry;
-    {
-        int *current_db = &currentScriptDB;
-        *current_db = 0;
-    }
+    currentScriptDB = 0;
     entry->active = 0;
     entry->thread = 0;
     entry->skip_count = 0;
-    entry->class_image = x1_cursor;
-    x1_cursor += SCRIPT_CLASS_IMAGE_SIZE;
-    entry->motion_data = (void *)SCRIPT_DB1_MOTION_ADDR;
-    entry->pdb = (void *)SCRIPT_DB1_PDB_ADDR;
+    entry->class_image = 0;
+    entry->motion_data = 0;
+    entry->pdb = 0;
     entry->class_slot = JNI_CLASS_SLOT_SCRIPT1;
 
-    x1_xglCdReadFile(x1_systemEvtPath, system_file_buffer, 0, 0);
-    x1_xglCdReadFile(x1_baseEvtPath, base_file_buffer, 0, 0);
-    x1_JNI_initSystem(heap_base, SCRIPT_JNI_HEAP_SIZE);
-    x1_JNI_loadClassDB(JNI_CLASS_SLOT_SYSTEM, system_file_buffer);
-    x1_JNI_loadClassDB(JNI_CLASS_SLOT_BASE, base_file_buffer);
+    systemImage = readFileImage(x1_systemEvtPath, &size);
+    baseImage = readFileImage(x1_baseEvtPath, &size);
+    x1_JNI_initSystem(0, SCRIPT_JNI_HEAP_SIZE);
+    x1_JNI_loadClassDB(JNI_CLASS_SLOT_SYSTEM, imageRef(systemImage));
+    x1_JNI_loadClassDB(JNI_CLASS_SLOT_BASE, imageRef(baseImage));
+    x1_registerNativeTable(x1_default_native);
     x1_initVM();
     x1_defaultVM = x1_JNI_createThread(0, SCRIPT_VM_STACK_WORDS, SCRIPT_DEFAULT_VM_FRAME_WORDS);
     x1_stageVM = x1_JNI_createThread(0, SCRIPT_VM_STACK_WORDS, SCRIPT_STAGE_VM_FRAME_WORDS);
@@ -578,7 +690,15 @@ void *x1_SCRIPT_init(void *heap_base) {
     x1_JNI_pushFrame();
     x1_JNI_pushFrame();
     x1_JNI_loadNativeClass();
-    return x1_cursor;
+    return heap_base;
+}
+
+/* The class of the main object of the current script, or 0 when the script has none. The
+ * original read the thread and its object without a test. */
+static SceneObject currentScriptObject(void) {
+    JThread *thread = scriptDB[currentScriptDB].thread;
+
+    return thread != 0 ? thread->object : 0;
 }
 
 /* Starts the actor's talk method when talk is not locked, the scene is active and the actor is a Chr. */
@@ -589,9 +709,7 @@ void x1_SCRIPT_execTalkto(void *x1_actor) {
     if (record->talk_method_name != 0 && entry->active != 0 && s_nScriptTalkLock == 0 &&
         x1_JNI_isInstanceOf(record->java_object, x1_classJava_xeno_Chr) != 0) {
         do {
-            JThread *thread = entry->thread;
-
-            if (!x1_JNI_isInstanceOf(thread->object, x1_classJava_xeno_Stage))
+            if (!x1_JNI_isInstanceOf(currentScriptObject(), x1_classJava_xeno_Stage))
                 break;
             x1_createTalkTask(x1_actor, record->talk_method_name);
         } while (0);
@@ -606,9 +724,7 @@ void x1_SCRIPT_execTouchto(void *x1_actor) {
     if (record->talk_method_name != 0 && entry->active != 0 && s_nScriptTalkLock == 0 &&
         x1_JNI_isInstanceOf(record->java_object, x1_classJava_xeno_Chr) != 0) {
         do {
-            JThread *thread = entry->thread;
-
-            if (!x1_JNI_isInstanceOf(thread->object, x1_classJava_xeno_Stage))
+            if (!x1_JNI_isInstanceOf(currentScriptObject(), x1_classJava_xeno_Stage))
                 break;
             x1_createTalkTask(x1_actor, record->touch_method_name);
         } while (0);
@@ -620,7 +736,6 @@ void x1_SCRIPT_execTouchto(void *x1_actor) {
  * (Enepc) signature when the class has it, else the (Enepc, Window) one with a new window.
  */
 void x1_createTalkTask(void *x1_actor, const char *method_name) {
-    JThread *thread;
     SceneObject receiver;
     JavaClass *scene_class;
     JavaMethod *method;
@@ -629,20 +744,24 @@ void x1_createTalkTask(void *x1_actor, const char *method_name) {
 
     if (x1_GameLoopState.flags & GAME_LOOP_FLAG_TALK_BLOCKED)
         return;
-    thread = scriptDB[currentScriptDB].thread;
-    receiver = thread->object;
-    scene_class = ((ObjectHeader *)receiver)->classPointer->clazz;
+    receiver = currentScriptObject();
+    scene_class = x1_JNI_getObjectClass(receiver);
+    if (scene_class == 0)
+        return;
     method = x1_findMethod(scene_class, x1_loadConstString(method_name, -1), x1_loadConstString(sig0_0, -1));
     if (method != 0) {
         scheduler = x1_GameLoopState.task_scheduler;
         task = (ScriptObserverTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))x1_talktoObserver,
                                                       scheduler != 0 ? scheduler->active_tail : 0);
-        if (task != 0) {
-            task->state_flags = 0;
-            task->owner = &x1_GameLoopState;
-            task->object = 0;
-        }
+        /* The original wrote into a null task when the pool was empty. */
+        if (task == 0)
+            return;
+        task->state_flags = 0;
+        task->owner = &x1_GameLoopState;
+        task->object = 0;
         task->argument2 = 0;
+        task->window = 0;
+        task->generation = scriptGeneration;
         task->method_signature = sig0_0;
     } else {
         TComponent *window;
@@ -653,18 +772,25 @@ void x1_createTalkTask(void *x1_actor, const char *method_name) {
         scheduler = x1_GameLoopState.task_scheduler;
         task = (ScriptObserverTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))x1_talktoObserver,
                                                       scheduler != 0 ? scheduler->active_tail : 0);
-        if (task != 0) {
-            task->state_flags = 0;
-            task->owner = &x1_GameLoopState;
-            task->object = 0;
-        }
+        if (task == 0)
+            return;
+        task->state_flags = 0;
+        task->owner = &x1_GameLoopState;
+        task->object = 0;
+        task->generation = scriptGeneration;
         task->method_signature = sig1_1;
+        /* The talk window becomes a xeno/util/Window instance by its class word. */
         window = x1_TWIN_create2(-1);
-        window->class_ref = x1_classJava_xeno_util_Window->classPointer;
+        if (window == 0) {
+            x1_xglTaskRemove(&task->task);
+            return;
+        }
+        x1_JNI_bindRecord(window, x1_classJava_xeno_util_Window);
         x1_TWIN_initCF(window);
         window->flags &= ~0x40;
         window->flags &= ~0x80;
-        task->argument2 = (int)window;
+        task->argument2 = 1;
+        task->window = window;
     }
     task->receiver = receiver;
     task->method_name = method_name;
@@ -687,8 +813,12 @@ void x1_talktoObserver(ScriptObserverTask *task) {
     void *object;
     JavaMethod *method;
     int script_flags;
-    SceneObject arguments[3];
+    VMSlot arguments[3];
 
+    if (SCRIPT_OBSERVER_STALE(task)) {
+        x1_xglTaskRemove(&task->task);
+        return;
+    }
     if (owner_flags & GAME_LOOP_FLAG_EVENT_SCENE) {
         x1_xglTaskRemove(&task->task);
         return;
@@ -700,12 +830,11 @@ void x1_talktoObserver(ScriptObserverTask *task) {
 
     receiver = task->receiver;
     {
-        ObjectHeader *header = (ObjectHeader *)receiver;
-        JavaClass *scene_class = header->classPointer->clazz;
+        JavaClass *scene_class = x1_JNI_getObjectClass(receiver);
         SceneString *name = x1_loadConstString(task->method_name, -1);
         SceneString *signature = x1_loadConstString(task->method_signature, -1);
 
-        task->method = x1_findMethod(scene_class, name, signature);
+        task->method = scene_class != 0 ? x1_findMethod(scene_class, name, signature) : 0;
     }
     if (task->method == 0) {
         x1_xglTaskRemove(&task->task);
@@ -724,10 +853,11 @@ void x1_talktoObserver(ScriptObserverTask *task) {
 
     /* The method is read from the task before the argument array is filled; the original keeps this order. */
     method = task->method;
-    arguments[0] = receiver;
-    arguments[1] = ((Actor *)object)->java_object;
+    memset(arguments, 0, sizeof(arguments));
+    x1_slotSetPtr(&arguments[0], receiver);
+    x1_slotSetRef(&arguments[1], x1_script_record_ref(((Actor *)object)->java_object, "the script object of an actor"));
     if (task->argument2 != 0)
-        arguments[2] = (SceneObject)task->argument2;
+        x1_slotSetRef(&arguments[2], x1_script_record_ref(task->window, "a talk window"));
     x1_JNI_callMethod(x1_stageVM, method, arguments, 0);
     if (x1_stageVM->flags & SCENE_THREAD_CALL_PENDING) {
         x1_XTK_setWindowOwner(0);
@@ -745,16 +875,20 @@ void x1_talkCancel(ScriptObserverTask *task) {
     ScriptGameLoopState *game_state;
 
     x1_actTalkAfter(task->object);
-    window = (TComponent *)task->argument2;
+    window = task->window;
     game_state = &x1_GameLoopState;
-    window->flags |= 0x80;
-    window->flags &= ~2;
+    /* The original set the window's flags before its test for a null window. */
+    if (window != 0) {
+        window->flags |= 0x80;
+        window->flags &= ~2;
+    }
     game_state->flags &= ~GAME_LOOP_FLAG_TALKING;
     game_state->flags &= ~GAME_LOOP_FLAG_PLAYER_LOCK;
     game_state->flags &= ~0x10000;
-    if (window != 0)
+    if (window != 0) {
         window->state = 2;
-    x1_TWIN_dispose(window);
+        x1_TWIN_dispose(window);
+    }
     x1_xglTaskRemove(&task->task);
 }
 
@@ -763,19 +897,19 @@ void x1_SCRIPT_execEntered(int attribute) {
     ScriptDbEntry *entry = &scriptDB[currentScriptDB];
 
     if (entry->active != 0) {
-        JThread *thread = entry->thread;
-        SceneObject object = thread->object;
+        SceneObject object = currentScriptObject();
 
         if (!(x1_GameLoopState.flags & GAME_LOOP_FLAG_ENTERED_RUNNING) && x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage)) {
             XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
             ScriptObserverTask *task = (ScriptObserverTask *)x1_xglTaskEntryNext(
                 scheduler, (int (*)(XglTaskPrefix *))x1_attrObserver, scheduler != 0 ? scheduler->active_tail : 0);
 
-            if (task != 0) {
-                task->owner = &x1_GameLoopState;
-                task->state_flags = 0;
-                task->object = 0;
-            }
+            /* The original wrote into a null task when the pool was empty. */
+            if (task == 0)
+                return;
+            task->owner = &x1_GameLoopState;
+            task->state_flags = 0;
+            task->generation = scriptGeneration;
             task->object = object;
             task->argument1 = attribute;
             x1_GameLoopState.flags |= GAME_LOOP_FLAG_ENTERED_PENDING;
@@ -788,8 +922,7 @@ void x1_CallMethod(const char *method_name) {
     ScriptDbEntry *entry = &scriptDB[currentScriptDB];
 
     if (entry->active != 0) {
-        JThread *thread = entry->thread;
-        SceneObject object = thread->object;
+        SceneObject object = currentScriptObject();
 
         if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage) != 0) {
             XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
@@ -797,11 +930,14 @@ void x1_CallMethod(const char *method_name) {
                 scheduler, (int (*)(XglTaskPrefix *))x1_funcObserver, scheduler != 0 ? scheduler->active_tail : 0);
             unsigned char started;
 
-            if (task != 0) {
-                task->owner = &x1_GameLoopState;
-                task->state_flags = 0;
-                task->object = 0;
-            }
+            /* The original wrote into a null task when the pool was empty. */
+            if (task == 0)
+                return;
+            task->owner = &x1_GameLoopState;
+            task->state_flags = 0;
+            task->generation = scriptGeneration;
+            task->argument1 = 0;
+            task->argument2 = 0;
             task->object = object;
             task->method_name = method_name;
             task->method_signature = call_method_signature_void;
@@ -818,8 +954,7 @@ void x1_CallMethod_I(const char *method_name, int argument1) {
     ScriptDbEntry *entry = &scriptDB[currentScriptDB];
 
     if (entry->active != 0) {
-        JThread *thread = entry->thread;
-        SceneObject object = thread->object;
+        SceneObject object = currentScriptObject();
 
         if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage) != 0) {
             XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
@@ -827,11 +962,14 @@ void x1_CallMethod_I(const char *method_name, int argument1) {
                 scheduler, (int (*)(XglTaskPrefix *))x1_funcObserver, scheduler != 0 ? scheduler->active_tail : 0);
             unsigned char started;
 
-            if (task != 0) {
-                task->owner = &x1_GameLoopState;
-                task->state_flags = 0;
-                task->object = 0;
-            }
+            /* The original wrote into a null task when the pool was empty. */
+            if (task == 0)
+                return;
+            task->owner = &x1_GameLoopState;
+            task->state_flags = 0;
+            task->generation = scriptGeneration;
+            task->argument1 = 0;
+            task->argument2 = 0;
             task->object = object;
             task->method_name = method_name;
             task->method_signature = call_method_signature_int;
@@ -849,8 +987,7 @@ void x1_CallMethod_II(const char *method_name, int argument1, int argument2) {
     ScriptDbEntry *entry = &scriptDB[currentScriptDB];
 
     if (entry->active != 0) {
-        JThread *thread = entry->thread;
-        SceneObject object = thread->object;
+        SceneObject object = currentScriptObject();
 
         if (x1_JNI_isInstanceOf(object, x1_classJava_xeno_Stage) != 0) {
             XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
@@ -858,11 +995,14 @@ void x1_CallMethod_II(const char *method_name, int argument1, int argument2) {
                 scheduler, (int (*)(XglTaskPrefix *))x1_funcObserver, scheduler != 0 ? scheduler->active_tail : 0);
             unsigned char started;
 
-            if (task != 0) {
-                task->owner = &x1_GameLoopState;
-                task->state_flags = 0;
-                task->object = 0;
-            }
+            /* The original wrote into a null task when the pool was empty. */
+            if (task == 0)
+                return;
+            task->owner = &x1_GameLoopState;
+            task->state_flags = 0;
+            task->generation = scriptGeneration;
+            task->argument1 = 0;
+            task->argument2 = 0;
             task->object = object;
             task->method_name = method_name;
             task->method_signature = call_method_signature_int_int;
@@ -889,6 +1029,10 @@ void x1_funcObserver(ScriptObserverTask *task) {
 
     x1_xglFontDebugPrintf(8, 24, x1_func_observer_debug_text);
 
+    if (SCRIPT_OBSERVER_STALE(task)) {
+        x1_xglTaskRemove(&task->task);
+        return;
+    }
     owner_flags = task->owner->flags;
     if (owner_flags & GAME_LOOP_FLAG_EVENT_SCENE)
         do {
@@ -916,20 +1060,19 @@ void x1_funcObserver(ScriptObserverTask *task) {
 
     /* The Stage object changed since CallMethod queued the task. */
     thread = entry->thread;
-    object = thread->object;
-    if (object != task->object)
+    object = thread != 0 ? thread->object : 0;
+    if (object != task->object || object == 0)
         do {
             x1_xglTaskRemove(&(task)->task);
             return;
         } while (0);
 
     {
-        ObjectHeader *header = (ObjectHeader *)task->object;
-        JavaClass *scene_class = header->classPointer->clazz;
+        JavaClass *scene_class = x1_JNI_getObjectClass(task->object);
         SceneString *name = x1_loadConstString(task->method_name, -1);
         SceneString *signature = x1_loadConstString(task->method_signature, -1);
-        JavaMethod *method = x1_findMethod(scene_class, name, signature);
-        SceneObject arguments[3];
+        JavaMethod *method = scene_class != 0 ? x1_findMethod(scene_class, name, signature) : 0;
+        VMSlot arguments[3];
 
         task->method = method;
         if (method == 0) {
@@ -938,9 +1081,9 @@ void x1_funcObserver(ScriptObserverTask *task) {
             return;
         }
 
-        arguments[0] = object;
-        arguments[1] = (SceneObject)task->argument1;
-        arguments[2] = (SceneObject)task->argument2;
+        x1_slotSetPtr(&arguments[0], object);
+        arguments[1].i = task->argument1;
+        arguments[2].i = task->argument2;
         x1_JNI_callMethod(x1_evtVM[vm_slot], method, arguments, 0);
         if (x1_evtVM[vm_slot]->flags & SCENE_THREAD_CALL_PENDING) {
             x1_JNI_catchException();
@@ -977,24 +1120,14 @@ int x1_SCRIPT_load2(const char *path) {
     return x1_loadScriptCD2(&scriptDB[(currentScriptDB + 1) & 1], path);
 }
 
-/* Sets the debug database addresses and loads the script at path into the inactive database. */
+/* Loads the script at path into the inactive database with the development loader. The
+ * original set the loader's fixed addresses for both databases first. */
 void x1_SCRIPT_load_DBG(const char *path) {
-    ScriptDbEntry *entry;
     ScriptDbEntry *nextEntry;
-    const char *base;
-    const char **path_slot;
 
     x1_xglFontLoad(0, 0);
-    path_slot = &debugBasePath;
-    entry = &scriptDB[0];
-    entry->motion_data = (void *)SCRIPT_DB0_MOTION_ADDR;
-    entry->pdb = (void *)SCRIPT_DB0_PDB_ADDR;
-    entry = scriptDB + 1;
-    entry->motion_data = (void *)SCRIPT_DB1_MOTION_ADDR;
-    entry->pdb = (void *)SCRIPT_DB1_PDB_ADDR;
     nextEntry = &scriptDB[(currentScriptDB + 1) & 1];
-    base = *path_slot;
-    x1_loadScript(nextEntry, base, path);
+    x1_loadScript(nextEntry, debugBasePath, path);
 }
 
 /* Returns the last occurrence of ch in the first length bytes of string, or 0. */
@@ -1014,7 +1147,12 @@ static char *getStrIndex(char *string, unsigned int length, int ch) {
 
 /* Replaces the text from the last '.' of path onward with ext. */
 static char *replacePathExt(char *path, const char *ext) {
-    return strcpy(getStrIndex(path, strlen(path), '.'), ext);
+    char *dot = getStrIndex(path, strlen(path), '.');
+
+    /* The original copied to a null address for a path without a dot. */
+    if (dot == 0)
+        dot = path + strlen(path);
+    return strcpy(dot, ext);
 }
 
 /* Observer task step that calls the stage's entered method with the task's attribute. */
@@ -1022,8 +1160,12 @@ void x1_attrObserver(ScriptObserverTask *task) {
     SceneObject object = task->object;
     JavaMethod *method;
     int vm_slot;
-    ScriptMethodArgument arguments[2];
+    VMSlot arguments[2];
 
+    if (SCRIPT_OBSERVER_STALE(task)) {
+        x1_xglTaskRemove(&task->task);
+        return;
+    }
     if ((task->state_flags & 1) == 0) {
         if (task->owner->flags & GAME_LOOP_FLAG_ENTERED_RUNNING) {
             x1_xglTaskRemove(&task->task);
@@ -1037,22 +1179,21 @@ void x1_attrObserver(ScriptObserverTask *task) {
         task->state_flags |= 1;
     }
     {
-        ObjectHeader *header = (ObjectHeader *)object;
-        JavaClass *scene_class = header->classPointer->clazz;
+        JavaClass *scene_class = x1_JNI_getObjectClass(object);
         SceneString *name = x1_loadConstString("entered", -1);
         SceneString *signature = x1_loadConstString("(I)V", -1);
 
-        method = x1_findMethod(scene_class, name, signature);
+        method = scene_class != 0 ? x1_findMethod(scene_class, name, signature) : 0;
     }
     if (method == 0) {
         task->owner->flags &= ~GAME_LOOP_FLAG_ENTERED_RUNNING;
         x1_xglTaskRemove(&task->task);
         return;
     }
-    arguments[0].reference = object;
+    x1_slotSetPtr(&arguments[0], object);
     vm_slot = task->vm_slot;
-    arguments[1].integer = task->argument1;
-    x1_JNI_callMethod(x1_evtVM[vm_slot], method, (SceneObject *)arguments, 0);
+    arguments[1].i = task->argument1;
+    x1_JNI_callMethod(x1_evtVM[vm_slot], method, arguments, 0);
     if (x1_evtVM[vm_slot]->flags & SCENE_THREAD_CALL_PENDING) {
         x1_JNI_catchException();
         task->owner->flags &= ~GAME_LOOP_FLAG_ENTERED_RUNNING;
@@ -1118,6 +1259,10 @@ void x1_sceneObserver2(ScriptSceneTask *task) {
     StudioCamera *camera;
     int camera_index;
 
+    if (SCRIPT_OBSERVER_STALE(task) || task->thread == 0) {
+        x1_xglTaskRemove(&task->task);
+        return;
+    }
     if (!(task->state_flags & 1)) {
         task->state_flags |= 1;
         task->fade_started = 0;
@@ -1203,6 +1348,10 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
     StudioCamera *camera;
     int camera_index;
 
+    if (SCRIPT_OBSERVER_STALE(task)) {
+        x1_xglTaskRemove(task_prefix);
+        return;
+    }
     if (!(task->state_flags & 1)) {
         SceneObject object;
 
@@ -1210,9 +1359,11 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
         task->fade_started = 0;
         task->elapsed_frames = 0;
         entry = &scriptDB[currentScriptDB];
-        object = x1_newObject(x1_loadClass(x1_loadConstString(entry->active, -1), 0));
+        object = x1_newObject(x1_loadClass(x1_loadConstString2(entry->active, -1), 0));
         thread = x1_JNI_createThread(2, 6, SCRIPT_STAGE_VM_FRAME_WORDS);
-        {
+        /* The original went on without a thread. A scene that cannot be built is treated as
+         * a scene that has ended. */
+        if (thread != 0) {
             SceneVm *instance_vm = x1_defaultVM;
 
             thread->object = object;
@@ -1220,10 +1371,17 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
             task->thread = entry->thread;
             x1_SCENE_instance(instance_vm, thread->object);
             x1_SCENE_start(x1_defaultVM, thread->object, 8, scriptSceneStartName);
+            if (object == 0)
+                thread->flags |= SCENE_THREAD_CALL_PENDING;
         }
     }
 
     thread = task->thread;
+    if (thread == 0) {
+        task->owner->flags &= ~GAME_LOOP_FLAG_EVENT_SCENE;
+        x1_xglTaskRemove(task_prefix);
+        return;
+    }
     if (thread->stack == 0)
         x1_xglTaskRemove(task_prefix);
     if (PauseSkipCheck() != 0 || s_nScriptEventFin != 0) {
@@ -1311,7 +1469,7 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
         entry = &scriptDB[(currentScriptDB + 1) & 1];
         entry->thread = 0;
     } else {
-        x1_JNI_loadClassDB(entry->class_slot, entry->class_image);
+        x1_JNI_loadClassDB(entry->class_slot, imageRef(entry->class_image));
         task->owner->flags &= ~GAME_LOOP_FLAG_EVENT_SCENE;
         entry = &scriptDB[(currentScriptDB + 1) & 1];
         x1_JNI_loadClassDB(entry->class_slot, 0);
@@ -1324,8 +1482,6 @@ void x1_sceneObserver(XglTaskPrefix *task_prefix) {
     x1_xglTaskRemove(task_prefix);
 }
 
-/* Declared here, not at the top: moving it up changes the original code. */
-extern void x1_TMENU_setItem(MenuNativeScriptView *menu, int index, const char *text);
 
 int x1_DB_lightSave(ScriptFileSelect *state);
 void x1_DB_evtMonitor(ScriptMenuTask *task);
@@ -1391,7 +1547,7 @@ static void DB_light(ScriptMenuTask *task) {
  * run and toggles the selected switch. Cancel closes the menu.
  */
 static void DB_vmSwitch(ScriptMenuTask *task) {
-    MenuNativeScriptView *menu = task->window;
+    TMenu *menu = task->window;
     int item;
     int on;
     int i;
@@ -1399,9 +1555,17 @@ static void DB_vmSwitch(ScriptMenuTask *task) {
     int item_bit;
 
     if (!(task->state_flags & 1)) {
-        menu = x1_TMENU_create(-1);
-        menu->options = 0;
-        menu->mode |= 0x10;
+        menu = (TMenu *)x1_TMENU_create(-1);
+        /* The original went on without a menu when the window table was full. */
+        if (menu == 0) {
+            task->owner->flags &= ~1;
+            task->owner->kind = task->owner->saved_kind;
+            x1_TWSYS_setGRPStatus(0, 0);
+            x1_xglTaskRemove(&task->task);
+            return;
+        }
+        menu->closePolicy = 0;
+        menu->kindAndGroup |= 0x10;
         for (i = 0, bit = 1; i < 8 && vmSwitchStr[i * 2] != 0; i++, bit = 1 << (i & 0x1f)) {
             on = (x1_vmDebugMask & bit) != 0;
             x1_TMENU_setItem(menu, -1, vmSwitchStr[i * 2 + on]);
@@ -1411,8 +1575,8 @@ static void DB_vmSwitch(ScriptMenuTask *task) {
     }
     if (menu->state != 0)
         return;
-    item = menu->selected_item;
-    if (menu->cancel_item < 0) {
+    item = menu->selectedItem;
+    if (menu->selectionResult < 0) {
         menu->state = 2;
         task->owner->flags &= ~1;
         task->owner->kind = task->owner->saved_kind;
@@ -1451,15 +1615,22 @@ static void DB_vmSwitch(ScriptMenuTask *task) {
  * entrance loads that map at it. Cancelling a slider ends the step.
  */
 static int DB_stageSelect(ScriptMenuTask *task) {
-    MenuNativeScriptView *slider;
+    TComponent *slider;
     const char *map_name;
     int value;
 
     if (!(task->state_flags & 1)) {
         task->state_flags |= 1;
         slider = x1_TSLIDER_create(-1);
+        /* The original went on without a slider when the window table was full. */
+        if (slider == 0) {
+            task->owner->flags &= ~1;
+            task->owner->kind = task->owner->saved_kind;
+            x1_TWSYS_setGRPStatus(0, 0);
+            return x1_xglTaskRemove(&task->task);
+        }
         slider->max_value = DEBUG_MAP_NO_MAX;
-        slider->mode |= 0x10;
+        slider->kindAndGroup |= 0x10;
         slider->x = DEBUG_SLIDER_X;
         slider->y = DEBUG_SLIDER_Y;
         slider->value = x1_MapGetNo();
@@ -1481,9 +1652,15 @@ static int DB_stageSelect(ScriptMenuTask *task) {
                 task->map_no = slider->value;
                 slider = x1_TSLIDER_create(-1);
                 task->window = slider;
+                if (slider == 0) {
+                    task->owner->flags &= ~1;
+                    task->owner->kind = task->owner->saved_kind;
+                    x1_TWSYS_setGRPStatus(0, 0);
+                    return x1_xglTaskRemove(&task->task);
+                }
                 slider->x = DEBUG_SLIDER_X;
                 slider->y = DEBUG_SLIDER_Y;
-                slider->mode |= 0x10;
+                slider->kindAndGroup |= 0x10;
                 break;
             }
             task->owner->flags &= ~1;
@@ -1506,6 +1683,8 @@ static int DB_stageSelect(ScriptMenuTask *task) {
             return x1_xglTaskRemove(&task->task);
         }
     }
+    /* The original left its result undefined on this path. The scheduler does not read it. */
+    return 0;
 }
 
 /* Debug memory display: draws the heap usage bar and label each frame. CROSS closes it. */
@@ -1569,10 +1748,8 @@ void x1_DB_memory(ScriptMenuTask *task) {
  * and SQUARE saves the current lights into it. Returns 1 when the dialog closes.
  */
 int x1_DB_lightSave(ScriptFileSelect *state) {
-    char path[512];
     int result;
     char *handle;
-    int file;
     XglPadRecord *pad = x1_PadData;
 
     result = x1_xglCdFileSelect(state);
@@ -1602,12 +1779,9 @@ int x1_DB_lightSave(ScriptFileSelect *state) {
     x1_DB_println("\xa2\xa3\xa5\xdc\xa5\xbf\xa5\xf3\xa1\xa7\xa5\xbb\xa1\xbc\xa5\xd6");
     x1_DB_println("lgt%02d.rc", lightFileNum);
     if (pad->pressed & PAD_SQUARE) {
-        sprintf(path, "%s%slgt%02d.rc", state->directory, state->file_path, lightFileNum);
-        file = sceOpen(path, SCE_WRONLY_CREAT_TRUNC);
-        if (file >= 0) {
-            x1_DB_lightWrite(file);
-            sceClose(file);
-        }
+        /* The development build wrote the lights into lgtNN.rc of the chosen directory on the
+         * development host (DB_lightWrite on an open file). Game code of the port has no file
+         * to write to, so nothing is saved here. The dialog closes as it did. */
         return 1;
     }
     return 0;
@@ -1651,6 +1825,8 @@ static int DB_scriptFileSelect(ScriptMenuTask *task) {
         x1_TWSYS_setGRPStatus(0, 0);
         return x1_xglTaskRemove(&task->task);
     }
+    /* The original left its result undefined on this path. The scheduler does not read it. */
+    return 0;
 }
 
 /* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
@@ -1684,6 +1860,8 @@ static int DB_wind(ScriptMenuTask *task) {
         x1_TWSYS_setGRPStatus(0, 0);
         return x1_xglTaskRemove(&task->task);
     }
+    /* The original left its result undefined on this path. The scheduler does not read it. */
+    return 0;
 }
 
 /*
@@ -1691,14 +1869,22 @@ static int DB_wind(ScriptMenuTask *task) {
  * queues its debug task or enters the cursor tool, then this task ends.
  */
 void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
-    MenuNativeScriptView *menu = task->window;
+    TMenu *menu = task->window;
     ScriptMenuTask *created;
 
     if (!(task->state_flags & 1)) {
         x1_TWSYS_setGRPStatus(0, 3);
-        menu = x1_TMENU_create(-1);
-        menu->options = 0;
-        menu->mode |= 0x10;
+        menu = (TMenu *)x1_TMENU_create(-1);
+        /* The original went on without a menu when the window table was full. */
+        if (menu == 0) {
+            task->owner->flags &= ~1;
+            task->owner->kind = task->owner->saved_kind;
+            x1_TWSYS_setGRPStatus(0, 0);
+            x1_xglTaskRemove(&task->task);
+            return;
+        }
+        menu->closePolicy = 0;
+        menu->kindAndGroup |= 0x10;
         x1_TMENU_addItem(menu, "ScriptExec\nBgChange\nVirtualM\nTool\nLight\nMemoryInfo\nWind");
         menu->flags &= ~0x40;
         task->window = menu;
@@ -1707,7 +1893,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
     if (menu->state != 0)
         return;
     menu->state = 2;
-    switch (menu->selected_item) {
+    switch (menu->selectedItem) {
     case DEBUG_MENU_SCRIPT_EXEC:
         do {
             XglTaskScheduler *scheduler = x1_GameLoopState.task_scheduler;
@@ -1792,7 +1978,7 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
         } while (0);
         break;
     default:
-        if (menu->cancel_item < 0) {
+        if (menu->selectionResult < 0) {
             task->owner->flags &= ~1;
             task->owner->kind = task->owner->saved_kind;
             x1_TWSYS_setGRPStatus(0, 0);
@@ -1815,17 +2001,20 @@ int x1_loadScriptCD(ScriptDbEntry *entry, const char *path) {
     int skip_count;
 
     x1_DebugMenuResourceSizeAdd = 0;
-    strcpy(full_path, x1_MAP_getPath());
-    strcat(full_path, path);
-    result = x1_xglCdReadFile(full_path, entry->class_image, 0, 1);
-    if (result < 0) {
+    snprintf(full_path, sizeof(full_path), "%s%s", x1_MAP_getPath(), path);
+    releaseScriptFiles(entry);
+    entry->class_image = readFileImage(full_path, &result);
+    if (entry->class_image == 0) {
         entry->skip_count = (skip_count = 0);
         entry->active = 0;
+        if (result >= 0)
+            result = -1;
     } else {
-        active = x1_JNI_searchClasses(entry->class_image, x1_sceneStageClassPath, 2, &skip_count);
+        active = x1_JNI_searchClasses(imageRef(entry->class_image), x1_sceneStageClassPath, 2, &skip_count);
         replacePathExt(full_path, x1_fpkExtension);
-        resource_read_size = x1_xglCdReadFile(full_path, entry->motion_data, 0, 1);
-        if (resource_read_size < 0) {
+        entry->motion_data = readFileImage(full_path, &resource_read_size);
+        entry->owns_motion_data = entry->motion_data != 0;
+        if (entry->motion_data == 0) {
             x1_ACT_initExMotion(0, 1, 0);
         } else {
             x1_DebugMenuResourceSizeAdd += resource_read_size;
@@ -1833,11 +2022,12 @@ int x1_loadScriptCD(ScriptDbEntry *entry, const char *path) {
         }
 
         replacePathExt(full_path, x1_arcExtension);
-        resource_read_size = x1_xglCdReadFile(full_path, entry->pdb, 0, 1);
-        if (resource_read_size >= 0)
+        entry->pdb = readFileImage(full_path, &resource_read_size);
+        entry->owns_pdb = entry->pdb != 0;
+        if (entry->pdb != 0)
             x1_DebugMenuResourceSizeAdd += resource_read_size;
         result = skip_count;
-        entry->active = active;
+        setActiveClass(entry, active);
         entry->skip_count = result;
     }
     return result;
@@ -1845,115 +2035,111 @@ int x1_loadScriptCD(ScriptDbEntry *entry, const char *path) {
 
 /*
  * Like loadScriptCD, but the motion pack and PDB are loaded from the mtnpack
- * path using the script's base name. Returns the PDB address, or the negative
- * read size when the class image cannot be read.
+ * path using the script's base name. Returns the negative read size when the
+ * class image cannot be read. The original returned the PDB's address
+ * otherwise, which no caller used: the port returns 1 with a PDB and 0 without.
  */
 int x1_loadScriptCD2(ScriptDbEntry *entry, const char *path) {
-    ScriptPathBuffer resource_path;
+    char resource_path[SCRIPT_PATH_MAX];
     const char *base_name;
     int read_size;
     int skip_count;
     const char *active;
 
     x1_DebugMenuResourceSizeAdd = 0;
-    strcpy(resource_path.bytes, path);
-    if ((read_size = x1_xglCdReadFile(resource_path.bytes, entry->class_image, 0, 1)) < 0) {
+    releaseScriptFiles(entry);
+    entry->class_image = readFileImage(path, &read_size);
+    if (entry->class_image == 0) {
         entry->skip_count = (skip_count = 0);
         entry->active = 0;
-        return read_size;
+        return read_size < 0 ? read_size : -1;
     }
-    active = x1_JNI_searchClasses(entry->class_image, x1_sceneStageClassPath, 2, &skip_count);
+    active = x1_JNI_searchClasses(imageRef(entry->class_image), x1_sceneStageClassPath, 2, &skip_count);
     base_name = strrchr(path, '\\');
     if (base_name == 0)
         base_name = strrchr(path, '/');
-    resource_path.words[0] = x1_mtnpackPathPrefix.words[0];
-    resource_path.bytes[8] = x1_mtnpackPathPrefix.bytes[8];
-    if (base_name != 0)
-        strcat(resource_path.bytes, base_name + 1);
-    replacePathExt(resource_path.bytes, x1_fpkExtension);
-    entry->motion_data = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path.bytes, 0);
+    snprintf(resource_path, sizeof(resource_path), "%s%s", x1_mtnpackPathPrefix.bytes,
+             base_name != 0 ? base_name + 1 : "");
+    replacePathExt(resource_path, x1_fpkExtension);
+    entry->motion_data = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path, 0);
     x1_ACT_initExMotion(0, 1, entry->motion_data);
-    replacePathExt(resource_path.bytes, x1_arcExtension);
-    entry->pdb = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path.bytes, 0);
-    entry->active = active;
+    replacePathExt(resource_path, x1_arcExtension);
+    entry->pdb = x1_RES_loadFile(RES_LOAD_ANY_BLOCK, RES_TYPE_FILE, resource_path, 0);
+    setActiveClass(entry, active);
     entry->skip_count = skip_count;
-    return (int)entry->pdb;
+    return entry->pdb != 0;
 }
 
 /*
- * Reads the class image of the script at path_base + path into the entry, then
- * its motion pack and PDB. Returns the class search result, or 0 when a file
- * cannot be opened or read.
+ * The loader of the development build: reads the class image of the script at
+ * path_base + path into the entry, then its motion pack and PDB. Returns the
+ * class search result, or 0 when the class image cannot be read.
+ *
+ * The original read the three files from the development host's file system into fixed
+ * addresses. The port reads them through the game's file layer like the other loaders. With
+ * a null path_base nothing is read and the entry's image is searched again.
  */
 const char *x1_loadScript(ScriptDbEntry *entry, const char *path_base, const char *path) {
-    struct ScriptImageHeaderBytes {
-        unsigned char bytes[12];
-    };
-    union ScriptClassImageHeader {
-        struct {
-            unsigned int unmodeled_00[2];
-            unsigned int image_size;
-        } fields;
-        struct ScriptImageHeaderBytes raw;
-    };
     char full_path[SCRIPT_PATH_MAX];
-    union ScriptClassImageHeader header_storage;
-    int fd;
-    int resource_fd;
     const char *result = 0;
-    int class_size;
+    int read_size;
     int skip_count;
 
     x1_DebugMenuResourceSizeAdd = 0;
     if (path_base != 0) {
-        strcpy(full_path, path_base);
-        strcat(full_path, path);
-        fd = sceOpen(full_path, SCE_RDONLY);
-        if (fd < 0)
+        snprintf(full_path, sizeof(full_path), "%s%s", path_base, path);
+        releaseScriptFiles(entry);
+        entry->class_image = readFileImage(full_path, &read_size);
+        if (entry->class_image == 0)
             return 0;
-        {
-            union ScriptClassImageHeader *header = &header_storage;
-
-            sceRead(fd, header, sizeof(*header));
-            {
-                union ScriptClassImageHeader *image_header = entry->class_image;
-                image_header->raw = header->raw;
-            }
-            class_size = (int)header->fields.image_size - sizeof(*header);
-            if (class_size !=
-                sceRead(fd, (unsigned char *)entry->class_image + sizeof(*header), (unsigned int)class_size))
-                return 0;
-        }
-        sceClose(fd);
         replacePathExt(full_path, x1_fpkExtension);
-        resource_fd = sceOpen(full_path, SCE_RDONLY);
-        if (resource_fd >= 0) {
-            int file_size = sceLseek(resource_fd, 0, SCE_SEEK_END);
-
-            sceLseek(resource_fd, 0, SCE_SEEK_SET);
-            sceRead(resource_fd, entry->motion_data, (unsigned int)file_size);
-            sceClose(resource_fd);
+        entry->motion_data = readFileImage(full_path, &read_size);
+        entry->owns_motion_data = entry->motion_data != 0;
+        if (entry->motion_data != 0) {
             x1_ACT_initExMotion(0, 1, entry->motion_data);
-            x1_DebugMenuResourceSizeAdd += file_size;
+            x1_DebugMenuResourceSizeAdd += read_size;
         } else {
             x1_ACT_initExMotion(0, 1, 0);
         }
         replacePathExt(full_path, x1_arcExtension);
-        resource_fd = sceOpen(full_path, SCE_RDONLY);
-        if (resource_fd >= 0) {
-            int file_size = sceLseek(resource_fd, 0, SCE_SEEK_END);
-
-            sceLseek(resource_fd, 0, SCE_SEEK_SET);
-            sceRead(resource_fd, entry->pdb, (unsigned int)file_size);
-            sceClose(resource_fd);
-            x1_DebugMenuResourceSizeAdd += file_size;
-        }
+        entry->pdb = readFileImage(full_path, &read_size);
+        entry->owns_pdb = entry->pdb != 0;
+        if (entry->pdb != 0)
+            x1_DebugMenuResourceSizeAdd += read_size;
     }
 
-    result = x1_JNI_searchClasses(entry->class_image, x1_sceneStageClassPath, 2, &skip_count);
-    entry->active = result;
+    result = x1_JNI_searchClasses(imageRef(entry->class_image), x1_sceneStageClassPath, 2, &skip_count);
+    setActiveClass(entry, result);
     entry->skip_count = skip_count;
-    return result;
+    return entry->active;
+}
+
+/*
+ * Prints a thread for the event monitor: the class of its object and its method, then its
+ * call frames from first_frame on with the bytecode offset and the method that each frame
+ * is calling, or the class and the method once more for a thread without frames.
+ */
+static void monitorPrintThread(JThread *thread, SceneObject object, int first_frame) {
+    JavaClass *debug_class = x1_script_ptr_ok(object, sizeof(ObjectHeader)) ? x1_objectClass(object) : 0;
+    JavaMethod *debug_method = thread->method;
+    const char *class_name = debug_class != 0 && debug_class->name != 0 ? debug_class->name->bytes : "?";
+
+    if ((thread->flags & SCENE_THREAD_HAS_METHOD) && debug_method != 0) {
+        x1_DB_println(x1_classMethodFormat, class_name, debug_method->name->bytes);
+        if (thread->frame_depth > 0) {
+            int frame_index;
+
+            for (frame_index = first_frame; frame_index < thread->frame_depth && frame_index < thread->frame_limit;
+                 ++frame_index) {
+                VMFrame *frame = &thread->frames[frame_index];
+
+                x1_DB_println(x1_evtFrameFormat, frame->pc,
+                              frame->callee != 0 && frame->callee->name != 0 ? frame->callee->name->bytes : "?");
+            }
+        } else {
+            x1_DB_println(x1_classMethodFormat, class_name, debug_method->name->bytes);
+        }
+    }
 }
 
 /*
@@ -1987,27 +2173,8 @@ void x1_DB_evtMonitor(ScriptMenuTask *task) {
     x1_DB_reset(0, 0);
     x1_DB_println(x1_evtMonitorLabel);
     thread = scriptDB[currentScriptDB].thread;
-    {
-        JThread *debug_thread = ((thread));
-        if (debug_thread != 0 && debug_thread->object != 0) {
-            {
-                JavaClass *debug_class = ((ObjectHeader *)((debug_thread->object)))->classPointer->clazz;
-                JavaMethod *debug_method = ((debug_thread))->method;
-                if ((((debug_thread))->flags & SCENE_THREAD_HAS_METHOD) && debug_method != 0) {
-                    x1_DB_println(x1_classMethodFormat, debug_class->name->bytes, debug_method->name->bytes);
-                    if (((debug_thread))->frame_depth > 0) {
-                        int frame_index;
-                        for (frame_index = (((0))); frame_index < ((debug_thread))->frame_depth; ++frame_index) {
-                            VMFrame *frame = &((debug_thread))->frames[frame_index];
-                            x1_DB_println(x1_evtFrameFormat, frame->pc, frame->callee->name->bytes);
-                        }
-                    } else {
-                        x1_DB_println(x1_classMethodFormat, debug_class->name->bytes, debug_method->name->bytes);
-                    }
-                }
-            };
-        }
-    };
+    if (thread != 0 && thread->object != 0)
+        monitorPrintThread(thread, thread->object, 0);
 
     /* Mode 0 lists actors; any other mode lists map units. */
     mode = debug->mode;
@@ -2050,22 +2217,7 @@ void x1_DB_evtMonitor(ScriptMenuTask *task) {
             if (thread != 0) {
                 object = thread->object;
                 if (object != 0) {
-                    {
-                        JavaClass *debug_class = ((ObjectHeader *)((object)))->classPointer->clazz;
-                        JavaMethod *debug_method = ((thread))->method;
-                        if ((((thread))->flags & SCENE_THREAD_HAS_METHOD) && debug_method != 0) {
-                            x1_DB_println(x1_classMethodFormat, debug_class->name->bytes, debug_method->name->bytes);
-                            if (((thread))->frame_depth > 0) {
-                                int frame_index;
-                                for (frame_index = ((mode)); frame_index < ((thread))->frame_depth; ++frame_index) {
-                                    VMFrame *frame = &((thread))->frames[frame_index];
-                                    x1_DB_println(x1_evtFrameFormat, frame->pc, frame->callee->name->bytes);
-                                }
-                            } else {
-                                x1_DB_println(x1_classMethodFormat, debug_class->name->bytes, debug_method->name->bytes);
-                            }
-                        }
-                    };
+                    monitorPrintThread(thread, object, mode);
                 }
             }
         }
@@ -2110,22 +2262,7 @@ void x1_DB_evtMonitor(ScriptMenuTask *task) {
             if (thread != 0) {
                 object = thread->object;
                 if (object != 0) {
-                    {
-                        JavaClass *debug_class = ((ObjectHeader *)((object)))->classPointer->clazz;
-                        JavaMethod *debug_method = ((thread))->method;
-                        if ((((thread))->flags & SCENE_THREAD_HAS_METHOD) && debug_method != 0) {
-                            x1_DB_println(x1_classMethodFormat, debug_class->name->bytes, debug_method->name->bytes);
-                            if (((thread))->frame_depth > 0) {
-                                int frame_index;
-                                for (frame_index = ((0)); frame_index < ((thread))->frame_depth; ++frame_index) {
-                                    VMFrame *frame = &((thread))->frames[frame_index];
-                                    x1_DB_println(x1_evtFrameFormat, frame->pc, frame->callee->name->bytes);
-                                }
-                            } else {
-                                x1_DB_println(x1_classMethodFormat, debug_class->name->bytes, debug_method->name->bytes);
-                            }
-                        }
-                    };
+                    monitorPrintThread(thread, object, 0);
                 }
             }
         }
@@ -2242,13 +2379,17 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
             x1_GameLoopState.main_actor = x1_actor;
             x1_JNI_pushFrame();
             x1_JNI_loadNativeClass();
-            x1_JNI_loadClassDB(entry->class_slot, entry->class_image);
-            object = x1_newObject(x1_loadClass(x1_loadConstString(entry->active, -1), 0));
+            x1_JNI_loadClassDB(entry->class_slot, imageRef(entry->class_image));
+            object = x1_newObject(x1_loadClass(x1_loadConstString2(entry->active, -1), 0));
             thread = x1_JNI_createThread(2, 6, SCRIPT_STAGE_VM_FRAME_WORDS);
-            *&thread->object = object;
             vm = x1_defaultVM;
             entry->thread = thread;
-            x1_STAGE_instance(vm, object);
+            /* The original went on without a thread or an object when the heap was full or
+             * the class was missing. */
+            if (thread != 0 && object != 0) {
+                thread->object = object;
+                x1_STAGE_instance(vm, object);
+            }
         }
         return entry;
     }
@@ -2305,7 +2446,7 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
     x1_MAP_initUnit();
     x1_JNI_pushFrame();
     x1_JNI_loadNativeClass();
-    x1_JNI_loadClassDB(entry->class_slot, entry->class_image);
+    x1_JNI_loadClassDB(entry->class_slot, imageRef(entry->class_image));
     scheduler = x1_GameLoopState.task_scheduler;
     task = (ScriptSceneTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))x1_sceneObserver,
                                                scheduler != 0 ? scheduler->active_tail : 0);
@@ -2313,6 +2454,7 @@ ScriptDbEntry *x1_SCRIPT_exec(void) {
         task->thread = 0;
         task->owner = &x1_GameLoopState;
         task->state_flags = 0;
+        task->generation = scriptGeneration;
     }
     return entry;
 }
@@ -2388,12 +2530,14 @@ ScriptDbEntry *x1_SCRIPT_exec2(void) {
             s_nScriptChangeTime = SCRIPT_SCENE_CHANGE_FRAMES;
             x1_JNI_pushFrame();
             x1_JNI_loadNativeClass();
-            x1_JNI_loadClassDB(entry->class_slot, entry->class_image);
-            object = x1_newObject(x1_loadClass(x1_loadConstString(entry->active, -1), 0));
+            x1_JNI_loadClassDB(entry->class_slot, imageRef(entry->class_image));
+            object = x1_newObject(x1_loadClass(x1_loadConstString2(entry->active, -1), 0));
             thread = x1_JNI_createThread(2, 6, SCRIPT_STAGE_VM_FRAME_WORDS);
-            thread->object = object;
             entry->thread = thread;
-            x1_STAGE_instance(x1_defaultVM, object);
+            if (thread != 0 && object != 0) {
+                thread->object = object;
+                x1_STAGE_instance(x1_defaultVM, object);
+            }
         }
         return entry;
     }
@@ -2414,23 +2558,33 @@ ScriptDbEntry *x1_SCRIPT_exec2(void) {
     x1_JNI_popFrame();
     x1_JNI_pushFrame();
     x1_JNI_loadNativeClass();
-    x1_JNI_loadClassDB(entry->class_slot, entry->class_image);
-    object = x1_newObject(x1_loadClass(x1_loadConstString(entry->active, -1), 0));
+    x1_JNI_loadClassDB(entry->class_slot, imageRef(entry->class_image));
+    object = x1_newObject(x1_loadClass(x1_loadConstString2(entry->active, -1), 0));
     thread = x1_JNI_createThread(2, 6, SCRIPT_STAGE_VM_FRAME_WORDS);
     callback = (int (*)(XglTaskPrefix *))x1_sceneObserver2;
     scheduler = x1_GameLoopState.task_scheduler;
-    thread->object = object;
     entry->thread = thread;
+    /* The original went on without a thread, an object or a task. A scene that cannot be
+     * built ends the event at once. */
+    if (thread == 0 || object == 0) {
+        x1_script_fault("event scene %s cannot be built", entry->active);
+        entry->thread = 0;
+        x1_GameLoopState.kind = GAME_MODE_FIELD;
+        x1_GameLoopState.flags &= ~GAME_LOOP_FLAG_EVENT_SCENE;
+        s_nScriptEventActive = 0;
+        return entry;
+    }
+    thread->object = object;
     task = (ScriptSceneTask *)x1_xglTaskEntryNext(scheduler, callback, scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->state_flags = 0;
         task->owner = &x1_GameLoopState;
-        task->thread = 0;
+        task->thread = thread;
+        task->generation = scriptGeneration;
     }
     vm = x1_defaultVM;
-    task->thread = thread;
     x1_SCENE_instance(vm, object);
-    x1_SCENE_start(x1_defaultVM, object, 8, "play");
+    x1_SCENE_start(x1_defaultVM, object, 8, scriptSceneStartName);
     return entry;
 }
 
@@ -2450,14 +2604,183 @@ void *x1_XTK_getWindowOwner(void) {
     return windowOwner;
 }
 
-/* Returns the data value of the file at path in the current script's PDB, or 0 when it is missing. */
-int x1_XTK_findFile(const char *path) {
-    ScriptPdbFile *file;
+/*
+ * The data of the file at path in the current script's PDB and its length, or 0 when it is
+ * missing or when the PDB does not lie in the game's range.
+ */
+void *x1_XTK_findFileData(const char *path, int *length) {
+    int volume = imageRef(scriptDB[currentScriptDB].pdb);
+    const PDBEntryRecord *file;
 
-    file = x1_PDB_findFile(scriptDB[currentScriptDB].pdb, path);
-    if (file != 0)
-        return file->data;
-    return 0;
+    if (length != 0)
+        *length = 0;
+    if (volume == 0)
+        return 0;
+    file = x1_PDB_findFile(volume, path);
+    if (file == 0)
+        return 0;
+    if (length != 0)
+        *length = file->data_length;
+    return x1_PDB_entryData(volume, file);
+}
+
+/*
+ * Returns the data of the file at path in the current script's PDB for a script, or 0 when
+ * it is missing. The original returned the address of the data, which the volume held in the
+ * file's record after its first use. A script gets the reference of the data.
+ */
+int x1_XTK_findFile(const char *path) {
+    return (int)zref_from_ptr(x1_XTK_findFileData(path, 0));
+}
+
+/*
+ * The host side of the machine for tools and tests.
+ */
+
+/* The hook that was set before the trace took the machine's native hook. */
+static VMNativeHook traceNextHook;
+static int traceHookSet;
+static unsigned int scriptFrameCount;
+
+/* Appends formatted text to an entry's argument text. */
+static void traceAppend(X1ScriptTraceEntry *entry, const char *format, ...) {
+    size_t used = strlen(entry->text);
+    va_list arguments;
+
+    if (used + 1 >= sizeof(entry->text))
+        return;
+    va_start(arguments, format);
+    vsnprintf(entry->text + used, sizeof(entry->text) - used, format, arguments);
+    va_end(arguments);
+}
+
+/* Appends one argument slot by its descriptor character: an object as its class name and
+ * reference, a String as its text. */
+static void traceArgument(X1ScriptTraceEntry *entry, const char *type, const VMSlot *slot) {
+    void *object;
+
+    switch (*type) {
+    case 'I':
+    case 'B':
+    case 'S':
+    case 'C': traceAppend(entry, "%d", slot->i); break;
+    case 'Z': traceAppend(entry, "%s", slot->b ? "true" : "false"); break;
+    case 'F': traceAppend(entry, "%g", (double)slot->f); break;
+    case 'J':
+    case 'D': traceAppend(entry, "0x%08x", (unsigned int)slot->i); break;
+    default:
+        if (x1_slotRef(slot) == 0) {
+            traceAppend(entry, "null");
+        } else if (x1_script_ref_check(x1_slotRef(slot), sizeof(ObjectHeader), &object) != X1_SCRIPT_REF_OK) {
+            traceAppend(entry, "bad reference 0x%08x", (unsigned int)x1_slotRef(slot));
+        } else if (strncmp(type, "Ljava/lang/String;", 18) == 0) {
+            /* Read without the reports of the guards: a trace must not add faults. */
+            VMStringObject *string = object;
+            void *value;
+            void *bytes;
+
+            if (x1_script_ref_check(string->value, sizeof(VMStringValue), &value) == X1_SCRIPT_REF_OK &&
+                ((VMStringValue *)value)->length >= 0 &&
+                (((VMStringValue *)value)->length == 0 ||
+                 x1_script_ref_check(((VMStringValue *)value)->bytes, ((VMStringValue *)value)->length, &bytes) ==
+                     X1_SCRIPT_REF_OK)) {
+                traceAppend(entry, "\"%.*s\"", ((VMStringValue *)value)->length,
+                            ((VMStringValue *)value)->length ? (const char *)bytes : "");
+            } else {
+                traceAppend(entry, "bad string 0x%08x", (unsigned int)x1_slotRef(slot));
+            }
+        } else {
+            JavaClass *clazz = x1_objectClass(object);
+
+            traceAppend(entry, "%s@%08x", clazz != 0 && clazz->name != 0 ? clazz->name->bytes : "?",
+                        (unsigned int)x1_slotRef(slot));
+        }
+        break;
+    }
+}
+
+/* The machine's native hook while the trace is in use: records the call and hands it on. */
+static int traceNativeHook(JThread *thread, JavaMethod *method, VMSlot *arguments, VMSlot *result, int bound) {
+    if (x1_script_trace_enabled()) {
+        X1ScriptTraceEntry *entry = x1_script_trace_add();
+        const char *descriptor = method->descriptor != 0 ? method->descriptor->bytes : "()";
+        const char *type = descriptor;
+        int slot = 0;
+        int count = method->parameterSize + ((method->accessFlags & JVM_ACC_STATIC) ? 0 : 1);
+
+        entry->thread = x1_script_in_range(thread) ? zref_from_ptr(thread) : 0;
+        entry->bound = bound;
+        x1_nativeMethodName(method, entry->binding, sizeof(entry->binding));
+        snprintf(entry->class_name, sizeof(entry->class_name), "%s",
+                 method->owner != 0 && method->owner->name != 0 ? method->owner->name->bytes : "?");
+        snprintf(entry->method_name, sizeof(entry->method_name), "%s", method->name != 0 ? method->name->bytes : "?");
+        snprintf(entry->descriptor, sizeof(entry->descriptor), "%s", descriptor);
+        entry->argument_count = count;
+        if (arguments != 0) {
+            for (slot = 0; slot < count && slot < X1_SCRIPT_TRACE_ARGUMENTS; slot++)
+                entry->arguments[slot] = arguments[slot].i;
+            slot = 0;
+            if (!(method->accessFlags & JVM_ACC_STATIC)) {
+                traceAppend(entry, "this=");
+                traceArgument(entry, "L", &arguments[slot++]);
+            }
+            if (*type == '(')
+                type++;
+            while (*type != 0 && *type != ')' && slot < count) {
+                if (slot != 0)
+                    traceAppend(entry, ", ");
+                traceArgument(entry, type, &arguments[slot]);
+                /* A long or a double takes two slots. */
+                slot += (*type == 'J' || *type == 'D') ? 2 : 1;
+                while (*type == '[')
+                    type++;
+                if (*type == 'L') {
+                    while (*type != 0 && *type != ';')
+                        type++;
+                }
+                if (*type != 0)
+                    type++;
+            }
+        }
+    }
+    return traceNextHook != 0 ? traceNextHook(thread, method, arguments, result, bound) : 0;
+}
+
+/*
+ * Turns the trace of native calls on or off. The first call puts the trace in front of the
+ * hook that was set for native calls. The entries are read with x1_script_trace_get.
+ */
+void x1_SCRIPT_traceNatives(int enabled) {
+    if (!traceHookSet) {
+        traceNextHook = x1_setNativeHook(traceNativeHook);
+        traceHookSet = 1;
+    }
+    x1_script_trace_enable(enabled);
+}
+
+/*
+ * The machine's part of a frame: runs the hook of every runnable script thread once
+ * (JTHREAD_cntl), then the function that a jump native left for the end of the walk. The
+ * game's mode functions call JTHREAD_cntl at this point of their frame. The observers of
+ * this file run later in the frame, from the task scheduler.
+ */
+void x1_SCRIPT_update(void) {
+    x1_script_trace_frame(++scriptFrameCount);
+    x1_JTHREAD_cntl();
+}
+
+/* What a tool or a test may see of a script slot. index 0 is the current one, 1 the other. */
+void x1_SCRIPT_getSlot(int index, X1ScriptSlotInfo *info) {
+    const ScriptDbEntry *entry = &scriptDB[(currentScriptDB + (index & 1)) & 1];
+
+    info->class_image = entry->class_image;
+    info->motion_data = entry->motion_data;
+    info->pdb = entry->pdb;
+    info->active = entry->active;
+    info->thread = entry->thread;
+    info->class_slot = entry->class_slot;
+    info->skip_count = entry->skip_count;
+    info->registered = x1_JNI_loadClassDB(entry->class_slot + VM_CLASS_DB_READ, 0);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the

@@ -6,13 +6,35 @@
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 /* The first piece of the script heap. The original heap had 256 KiB for records with
  * 4-byte pointers. The allocator adds pieces when this one is full. */
 #define SCRIPT_HEAP_FIRST_PIECE ((size_t)1 << 20)
 
+/* Handles for peers outside the range. The table of cells is one allocation of the range. */
+#define PEER_HANDLE_COUNT 1024
+#define PEER_HANDLE_TAG 0x52454550u /* marks a cell that is in use */
+
+typedef struct PeerCell {
+    zref class_word; /* always 0: a handle is an instance of no class */
+    uint32_t tag;
+} PeerCell;
+
+/* Addresses outside the range that were reported once by x1_script_record_ref. */
+#define REPORTED_RECORD_COUNT 64
+
 static ZmemScope *sScope;
 static ZmemLinear *sHeap;
+static PeerCell *sPeerCells;
+static void *sPeerRecords[PEER_HANDLE_COUNT];
+static const void *sReportedRecords[REPORTED_RECORD_COUNT];
+static int sReportedRecordCount;
+
+static int sTraceEnabled;
+static unsigned int sTraceTotal;
+static unsigned int sTraceFrame;
+static X1ScriptTraceEntry sTrace[X1_SCRIPT_TRACE_SIZE];
 static unsigned int sFaultCount;
 static char sLastFault[256];
 
@@ -27,6 +49,9 @@ void x1_script_mem_close(void) {
         zmem_scope_close(sScope);
         sScope = 0;
         sHeap = 0;
+        sPeerCells = 0;
+        memset(sPeerRecords, 0, sizeof(sPeerRecords));
+        sReportedRecordCount = 0;
     }
 }
 
@@ -118,4 +143,143 @@ void *x1_script_ref(zref reference, size_t size) {
     if (status != X1_SCRIPT_REF_OK)
         x1_script_fault("script reference 0x%08x %s", (unsigned int)reference, x1_script_ref_text(status));
     return pointer;
+}
+
+void *x1_script_record_alloc(size_t size, const char *tag) {
+    void *record = zmem_alloc(x1_script_scope(), size, 16, tag ? tag : "x1 script record");
+
+    if (record)
+        memset(record, 0, size);
+    return record;
+}
+
+zref x1_script_record_ref(const void *record, const char *what) {
+    if (record == 0)
+        return 0;
+    if (x1_script_in_range(record))
+        return zref_from_ptr(record);
+    for (int i = 0; i < sReportedRecordCount; i++) {
+        if (sReportedRecords[i] == record)
+            return 0;
+    }
+    if (sReportedRecordCount < REPORTED_RECORD_COUNT)
+        sReportedRecords[sReportedRecordCount++] = record;
+    x1_script_fault("%s lies outside the game range, so a script cannot refer to it",
+                    what ? what : "an engine record");
+    return 0;
+}
+
+static int peer_index(zref reference) {
+    const unsigned char *base = zmem_range_base();
+    const unsigned char *cells = (const unsigned char *)sPeerCells;
+    size_t offset;
+
+    if (!sPeerCells || !base)
+        return -1;
+    if (base + reference < cells)
+        return -1;
+    offset = (size_t)(base + reference - cells);
+    if (offset >= PEER_HANDLE_COUNT * sizeof(PeerCell) || offset % sizeof(PeerCell) != 0)
+        return -1;
+    return (int)(offset / sizeof(PeerCell));
+}
+
+zref x1_script_peer_register(void *record) {
+    int free_index = -1;
+
+    if (record == 0)
+        return 0;
+    if (!sPeerCells) {
+        sPeerCells = zmem_alloc(x1_script_scope(), PEER_HANDLE_COUNT * sizeof(PeerCell), 16, "x1 script peer handles");
+        if (!sPeerCells)
+            return 0;
+        memset(sPeerCells, 0, PEER_HANDLE_COUNT * sizeof(PeerCell));
+    }
+    for (int i = 0; i < PEER_HANDLE_COUNT; i++) {
+        if (sPeerRecords[i] == record)
+            return zref_from_ptr(&sPeerCells[i]);
+        if (sPeerRecords[i] == 0 && free_index < 0)
+            free_index = i;
+    }
+    if (free_index < 0) {
+        x1_script_fault("the table of %d peer handles is full", PEER_HANDLE_COUNT);
+        return 0;
+    }
+    sPeerRecords[free_index] = record;
+    sPeerCells[free_index].class_word = 0;
+    sPeerCells[free_index].tag = PEER_HANDLE_TAG;
+    return zref_from_ptr(&sPeerCells[free_index]);
+}
+
+void x1_script_peer_forget(void *record) {
+    if (record == 0 || !sPeerCells)
+        return;
+    for (int i = 0; i < PEER_HANDLE_COUNT; i++) {
+        if (sPeerRecords[i] == record) {
+            sPeerRecords[i] = 0;
+            sPeerCells[i].tag = 0;
+        }
+    }
+}
+
+void x1_script_peer_clear(void) {
+    if (!sPeerCells)
+        return;
+    memset(sPeerRecords, 0, sizeof(sPeerRecords));
+    memset(sPeerCells, 0, PEER_HANDLE_COUNT * sizeof(PeerCell));
+}
+
+void *x1_script_peer(zref reference) {
+    int index;
+
+    if (reference == 0)
+        return 0;
+    index = peer_index(reference);
+    if (index >= 0) {
+        if (sPeerRecords[index] == 0)
+            x1_script_fault("peer reference 0x%08x names a handle that was forgotten", (unsigned int)reference);
+        return sPeerRecords[index];
+    }
+    return x1_script_ref(reference, 1);
+}
+
+void x1_script_trace_enable(int enabled) {
+    sTraceEnabled = enabled != 0;
+}
+
+int x1_script_trace_enabled(void) {
+    return sTraceEnabled;
+}
+
+void x1_script_trace_clear(void) {
+    sTraceTotal = 0;
+    memset(sTrace, 0, sizeof(sTrace));
+}
+
+void x1_script_trace_frame(unsigned int frame) {
+    sTraceFrame = frame;
+}
+
+X1ScriptTraceEntry *x1_script_trace_add(void) {
+    X1ScriptTraceEntry *entry = &sTrace[sTraceTotal % X1_SCRIPT_TRACE_SIZE];
+
+    memset(entry, 0, sizeof(*entry));
+    entry->serial = sTraceTotal++;
+    entry->frame = sTraceFrame;
+    return entry;
+}
+
+unsigned int x1_script_trace_total(void) {
+    return sTraceTotal;
+}
+
+const X1ScriptTraceEntry *x1_script_trace_get(unsigned int serial) {
+    if (serial >= sTraceTotal || sTraceTotal - serial > X1_SCRIPT_TRACE_SIZE)
+        return 0;
+    return &sTrace[serial % X1_SCRIPT_TRACE_SIZE];
+}
+
+int x1_script_trace_format(const X1ScriptTraceEntry *entry, char *text, size_t size) {
+    return snprintf(text, size, "%s.%s(%s)%s", entry->class_name, entry->method_name, entry->text,
+                    entry->bound ? "" : " [no function]");
 }

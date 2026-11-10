@@ -16,5 +16,19 @@ void x1_JTHREAD_cntl(void);
 void x1_JTHREAD_default(JThreadHandle *thread);
 void x1_JTHREAD_defaultScene(JThreadHandle *thread);
 void x1_JTHREAD_defaultStage(JThreadHandle *thread);
+void x1_JTHREAD_init(void);
+void x1_JTHREAD_waitFor(JThread *thread);
+void x1_JTHREAD_info(void);
+
+/*
+ * Stops a script thread for good after a guard of the port caught a defect in what the
+ * thread was doing, with a report. The thread is left the way the interpreter's own guards
+ * leave it (JTHREAD_FLAG_FAULTED of main/init_vm.h): JTHREAD_cntl passes it over and every
+ * other thread goes on. JNI_initThread makes it usable again.
+ */
+void x1_JTHREAD_fault(JThread *thread, const char *format, ...) __attribute__((format(printf, 2, 3)));
+
+/* The number of threads in the list, and how many of them a guard has stopped. */
+int x1_JTHREAD_count(int *faulted);
 
 #endif /* INCLUDE_MAIN_JTHREAD_H */

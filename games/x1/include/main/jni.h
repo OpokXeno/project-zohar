@@ -34,15 +34,21 @@
  * The record does not end at +0x28; the members below are every span a unit
  * here reads, and nothing between them is recovered.
  */
-/* One four-byte VM operand-stack / local-variable slot. */
+/*
+ * One four-byte VM operand-stack / local-variable slot. An object reference in a slot is a
+ * zref: a 32-bit offset from the base of the game's memory range, 0 for null. x1_slotRef,
+ * x1_slotSetRef and x1_slotSetPtr (main/init_vm.h) read and write it.
+ */
 typedef union VMSlot {
     int i;
     float f;
-    void *ref;
+    zref ref;
     unsigned char b;
     short s;
     unsigned short c;
 } VMSlot;
+
+_Static_assert(sizeof(VMSlot) == 4, "bytecode and natives index slots of 4 bytes");
 
 /* A frame's local variables or operand stack: a window of thread->stack. */
 typedef struct VMSlots {
@@ -160,13 +166,35 @@ void x1_JNI_popFrame(void);
 
 /* Functions and data used by other translation units. */
 int x1_JNI_isInstanceOf(SceneObject object, JavaClass *target_class);
+
+/*
+ * Helpers of the port for C code that works with script objects. A script object is handled
+ * by its address in C (SceneObject) and by its reference in slots and fields.
+ */
+int x1_JNI_isInstanceOfRef(zref reference, JavaClass *target_class);
+/* The class of an object, or null after a report when the address carries no class word. */
+JavaClass *x1_JNI_getObjectClass(SceneObject object);
+/* The object of a reference, checked for size bytes. Null for null and for a bad reference. */
+SceneObject x1_JNI_objectFromRef(zref reference, unsigned int size);
+/* Writes the class word of a script class into an engine record of the game's range and
+ * gives the record's reference. A record outside the range is reported and gives 0. */
+zref x1_JNI_bindRecord(void *record, JavaClass *clazz);
+/* The text of a java.lang.String: its bytes (not always NUL-terminated) and their count. */
+const char *x1_JNI_getStringBytes(zref string, int *length);
+/* Copies the text into a C string of size bytes. Returns the length or -1. */
+int x1_JNI_getStringUTF(zref string, char *text, int size);
+/* A new java.lang.String in the script heap with a copy of the bytes (length -1: to the NUL). */
+SceneObject x1_JNI_newStringUTF(const char *bytes, int length);
 /*
  * Fourth argument is an optional VM-result output pointer.  The original
  * JNI_callMethod preserves incoming a3 (002f0580) and forwards it unchanged
  * (002f05fc) to virtualMachine, which stores one result word through it
  * (002f36a0/002f36a4/002f36ac: lw v1,0(v0); lw v0,64(sp); sw v1,0(v0)).
  * NULL requests no output.  It is not an integer result value.
+ *
+ * The arguments are slots: the receiver first for an instance method, as a
+ * reference (x1_slotSetPtr), then one slot per parameter slot of the method.
  */
-void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output);
+void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result);
 
 #endif /* INCLUDE_MAIN_JNI_H */

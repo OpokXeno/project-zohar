@@ -13,34 +13,23 @@
 #include "main/jni.h"
 
 /*
- * The allocation header of src/main/xheap.c's free-block heap
- * (main/tu225). This TU never reads or writes a block itself -- it only
- * forwards the heap base JNI_initSystem's own caller supplies -- so the
- * type stays the incomplete tag xheap.c defines, exactly as
- * src/main/unit.c forwards chr.h's JThread without completing it.
+ * The allocation header of src/main/xheap.c's heap. JNI_initSystem forwards the heap base
+ * its caller supplies, which the port does not use: the heap's memory comes from the game's
+ * range.
  */
 typedef struct xheap_block xheap_block;
 
-/*
- * One 16-byte entry of a PdbClassGroup: the byte range DataBuffer_init scans
- * for a class definition (main 0x002f0a90 lw $5/$6,8/0xc($16)).
- */
-typedef struct PdbClassEntry {
-    unsigned char unmodeled_00[8];
-    void *data; /* +0x8 */
-    int length; /* +0xC */
-} PdbClassEntry;
+/* The category of a script thread's heap block (xheap_info totals). */
+#define VM_HEAP_THREAD 8
 
-/*
- * A loaded PDB class-search group: entry_count many PdbClassEntry records
- * follow immediately after this header, at +0x8 (main 0x002f0a90
- * lhu $17,6($3) / addiu $16,$3,8).
- */
-typedef struct PdbClassGroup {
-    unsigned char unmodeled_00[6];
-    unsigned short entry_count; /* +0x6 */
-    PdbClassEntry entries[0];   /* +0x8 */
-} PdbClassGroup;
+/* The slots of a thread start this many slots behind its frames. */
+#define JTHREAD_SLOT_GAP 6
+
+/* Bytes between a buffer's position and its end, negative when the position is outside. */
+#define DATA_BUFFER_LEFT(buffer)                                                                                       \
+    ((buffer)->position >= (buffer)->base && (buffer)->position <= (buffer)->limit                                     \
+         ? (int)((buffer)->limit - (buffer)->position)                                                                 \
+         : -1)
 
 extern JavaClass *x1_classJava_xeno_util_Format;
 extern JavaClass *x1_classJava_xeno_vm_System;
@@ -79,19 +68,43 @@ extern const char x1_xenoMovieClassName[24];         /* "xeno/Movie" */
  */
 extern int x1_VMRegister[VM_REGISTER_COUNT];
 
-extern void x1_xheap_init(int keep_heap, xheap_block *heap, int size);
-extern void *x1_xheap_push(void);
-extern void *x1_xheap_pop(void);
-extern void x1_xheap_current_clear(void);
-extern void *x1_xmalloc(int size, int type);
-extern void x1_JTHREAD_waitFor(void);
-
-extern void x1_virtualMachine(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output);
+#include "main/xheap.h"
+#include "main/pdb.h"
+#include "main/jthread.h"
+#include "x1_script_mem.h"
 
 /*
- * Looks up the bounded set of PdbClassGroup entries registered for class_id.
- * Defined at main 0x002f5d10.
+ * The functions of src/main/jni.c. Files that are not ported yet declare some of them with
+ * types of their own, so the declarations live here and not in include/main/jni.h.
  */
-extern void x1_PDB_getEntry(int class_id, void **groups, int *group_count);
+void x1_JNI_initSystem(xheap_block *heap, int size);
+void x1_JNI_loadNativeClass(void);
+void x1_JNI_pushFrame(void);
+/* Reads or writes a class database slot. A value is the reference of a volume's image in the
+ * game's range, carried as int, or 0. */
+int x1_JNI_loadClassDB(int class_id, int value);
+void x1_JNI_catchException(void);
+/* A thread with frame_count call frames and slot_count slots, appended to the thread list.
+ * Null when the heap cannot give the memory. */
+JThread *x1_JNI_createThread(int kind, int frame_count, int slot_count);
+void x1_JNI_threadException(void);
+void x1_JNI_initThread(SceneVm *vm);
+/* class_id is the reference of a volume's image, carried as int. */
+const char *x1_JNI_searchClasses(int class_id, const char *names, int target, int *skip_count);
+void x1_JNI_loadClassLibrary(int class_id);
+int x1_JNI_getRegister(int register_index);
+
+extern void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result);
+
+/* The loader's entry points, see src/main/find_native_method.h. */
+JavaClass *x1_loadClass(SceneString *name, void *classLoader);
+void *x1_newArray(JavaClass *elementType, int length);
+JavaClass *x1_getClassFromSignature(const char *signature, void *classLoader);
+JavaMethod *x1_findMethod(JavaClass *class_obj, SceneString *name, SceneString *type);
+JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
+
+/* The 4-byte cell of an instance field, for a reference, an integer or a float. */
+#define JNI_FIELD_REF(object, offset) (*(zref *)((unsigned char *)(object) + (offset)))
+#define JNI_FIELD_INT(object, offset) (*(int *)((unsigned char *)(object) + (offset)))
 
 #endif /* SRC_MAIN_JNI_H */

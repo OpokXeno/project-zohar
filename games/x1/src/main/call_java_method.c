@@ -27,46 +27,15 @@ enum {
 #define EVENT_LOCATOR_DATA_INDEX 0x207
 #define EVENT_LOCATOR_HEADER_LIMIT 100
 
-typedef struct EventLocatorFunctionData {
-    unsigned char unmodeled_00[0x64];
-    u32 locator_flags;
-} EventLocatorFunctionData;
-
-typedef struct EventLocatorFunctionActor {
-    u32 flags;
-    void (*update)(struct EventLocatorFunctionActor *x1_actor);
-    void (*draw)(struct EventLocatorFunctionActor *x1_actor);
-    u32 quadword_alignment_gap;
-    Vector4 position;
-    Vector4 previous_position;
-    Vector4 velocity;
-    Vector4 acceleration;
-    Vector4 rotation;
-    Vector4 scale;
-    Vector4 global_position;
-    u8 number;
-    u8 unmodeled_81[0xc0 - 0x81];
-    EventLocatorFunctionData event_data;
-    u8 unmodeled_128[0x9e8 - 0x128];
-    float interaction_radius;
-} EventLocatorFunctionActor;
-
-typedef struct InsideActor {
-    u32 flags;
-    void (*update)(struct InsideActor *);
-    void (*draw)(struct InsideActor *);
-    u32 quadword_alignment_gap;
-    DoublewordAlignedVector4 position;
-    Vector4 previous_position;
-    Vector4 velocity;
-    Vector4 acceleration;
-    Vector4 rotation;
-    Vector4 scale;
-    unsigned char unmodeled_70[0x80 - 0x70];
-    unsigned char number;
-    unsigned char unmodeled_81[0x9e8 - 0x81];
-    float interaction_radius;
-} InsideActor;
+/*
+ * The actor that the locator tests work on is the Actor of main/act_1.h. This file reads its
+ * position, previous position and facing, its number, the locator flags of its script
+ * arguments and its interaction radius (body_radius). The handlers receive it under the
+ * name the original gave their parameter type.
+ */
+typedef Actor EventLocatorFunctionActor;
+typedef Actor InsideActor;
+typedef Actor CallJavaActorPrefix;
 
 void x1_CallMethod_II(const char *method_name, int event_type, int event_id);
 
@@ -89,7 +58,7 @@ void x1_Call_JavaMethod(void *x1_actor, int method_id) {
     (void)method_id;
     actor_record = x1_actor;
     enemy_work = &((CallJavaEnemyWork *)x1_enepc)[actor_record->number];
-    if (x1_GameLoopState->active_actor == actor_record) {
+    if (x1_GameLoopState.main_actor == actor_record) {
         x1_CallMethod_II("KickEvent", 100, x1_EventID);
     } else {
         x1_CallMethod_II("KickEvent", enemy_work->kick_event_type, x1_EventID);
@@ -117,7 +86,7 @@ void x1_EventCheck_Circle_Button(void *x1_actor, LayoutHeader *first, LayoutHead
 
 void x1_EventCheck_Square_Button_Center(EventLocatorFunctionActor *x1_actor, LayoutHeader *first, LayoutHeader *second) {
     if ((x1_PadData.half_2a & PAD_CIRCLE) &&
-        (x1_Check_InsideFan(&x1_actor->position, first, -1, x1_actor->rotation.y, 50.0f, 60.0f, x1_actor->interaction_radius) !=
+        (x1_Check_InsideFan(&x1_actor->position, first, -1, x1_actor->rotation.y, 50.0f, 60.0f, x1_actor->body_radius) !=
          0) &&
         (x1_Check_InsideID(x1_actor, first, second) != 0)) {
         x1_Call_JavaMethod(x1_actor, EVENT_LOCATOR_SQUARE_BUTTON_CENTER);
@@ -144,7 +113,7 @@ void x1_EventCheck_Square_Touch(void *x1_actor, LayoutHeader *first, LayoutHeade
 void x1_Check_Locater(EventLocatorFunctionActor *x1_actor) {
     EventLocatorFunctionActor *actor_record;
     CallJavaEnemyWork *enemy_work;
-    EventLocatorFunctionData *event_data;
+    ActorJavaArgs *event_data;
     LayoutHeader *first_header;
     LayoutHeader *second_header;
     short pair_index;
@@ -154,9 +123,9 @@ void x1_Check_Locater(EventLocatorFunctionActor *x1_actor) {
     second_header = 0;
     actor_record = x1_actor;
     enemy_work = &((CallJavaEnemyWork *)x1_enepc)[actor_record->number];
-    event_data = &actor_record->event_data;
+    event_data = &actor_record->args;
 
-    if ((x1_GameLoopState->flags & 0x400) != 0) {
+    if ((x1_GameLoopState.flags & 0x400) != 0) {
         return;
     }
     if ((x1_FLAG_FRAME_60 != 0) && ((x1_PadData.half_28 & PAD_L3) != 0)) {
@@ -282,7 +251,7 @@ int x1_Check_InsideID(void *actor_ptr, LayoutHeader *first, LayoutHeader *second
     __builtin_memcpy(&origin[0], &x1_actor->position, sizeof(origin[0]));
     /* Mode 10 moves the test origin along the actor's facing by an interpolated distance. */
     if (enemy->locator_mode == 10) {
-        float x1_start = x1_actor->interaction_radius;
+        float x1_start = x1_actor->body_radius;
         float interpolated = x1_start + (enemy->locator_distance - x1_start) *
                                          (float)(enemy->locator_current_frame - enemy->locator_start_frame) /
                                          (float)(enemy->locator_end_frame - enemy->locator_start_frame);

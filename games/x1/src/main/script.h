@@ -29,20 +29,11 @@
  * Neutral half_28/half_2a names: the 0x10C-vs-0x800 caller roles are not
  * proven, so no functional pad_input_* labels are claimed.
  */
-typedef struct {
-    u8 pad_00[0x10];
-    u32 flags;
-} GameLoopFlagsPrefix;
-
-/*
- * This common address view is used only for the proved pointer-sized access at
- * byte offset +8 and for addressed scalar accesses.  It is not a complete
- * GameLoopState layout or a claim about elements at offsets +0/+4.
- */
-typedef void *GameLoopStateAddressView[];
-
-/* Game-loop members used by this unit: task scheduler at +8, mode at +c,
- * and flags at +10. Remaining storage belongs to the game-loop owner. */
+/* Game-loop members used by the script files: the controlled actor at +4, the
+ * task scheduler at +8, mode at +c, and flags at +10 in the original. Remaining
+ * storage belongs to the game-loop owner. The record is not visible to scripts,
+ * so its addresses are real pointers and the members behind them move. jthread.c
+ * and call_java_method.c read the record through this view too. */
 typedef struct ScriptGameLoopState {
     unsigned char unmodeled_00[4];
     Actor *main_actor;
@@ -78,13 +69,6 @@ typedef struct ScriptRenderState {
     unsigned char unmodeled_24[0x58 - 0x24];
     unsigned char scene_disabled;
 } ScriptRenderState;
-
-/* JNI argument slots are references or integers according to the method
- * signature, matching the VM's four-byte reference/integer value slots. */
-typedef union ScriptMethodArgument {
-    int integer;
-    void *reference;
-} ScriptMethodArgument;
 
 typedef struct ScriptObserverTask ScriptObserverTask;
 
@@ -188,7 +172,10 @@ struct ScriptObserverTask {
     SceneObject receiver;              /* +0x18 */
     struct ScriptGameLoopState *owner; /* +0x1c */
     int argument1;                     /* +0x20 */
-    int argument2;                     /* +0x24: an int, or the struct TComponent * talk window */
+    /* +0x24: an int for CallMethod_II, or the talk window of createTalkTask. The original
+       kept the window's address in the same word. */
+    int argument2;
+    struct TComponent *window;
     u8 unmodeled_28[8];                /* +0x28 */
     const char *method_name;           /* +0x30 */
     const char *method_signature;      /* +0x34 */
@@ -196,40 +183,26 @@ struct ScriptObserverTask {
     u8 invocation_state;               /* +0x39: cleared before the initial call */
     u8 unmodeled_3a[2];                /* +0x3a */
     JavaMethod *method;                /* +0x3c */
+    /* The count of machine resets when the task was made, see SCRIPT_OBSERVER_STALE. */
+    unsigned int generation;
 };
+
+_Static_assert(sizeof(struct ScriptObserverTask) <= 0x80, "an observer has to fit a task slot");
 
 /* Task node of sceneObserver and sceneObserver2, which wait for a script
  * thread to finish and then fade the scene out and back in. */
 typedef struct ScriptSceneTask {
     XglTaskPrefix task; /* +0x00 */
     u32 state_flags;    /* +0x10: bit 0 set once the task has initialised itself */
-    SceneVm *thread;    /* +0x14: the JNI-created thread being watched */
+    JThread *thread;    /* +0x14: the JNI-created thread being watched */
     unsigned char unmodeled_18[4];
     struct ScriptGameLoopState *owner; /* +0x1c */
     int fade_started;                  /* +0x20: set once the fade-out has begun */
     int elapsed_frames;                /* +0x24: frames since the fade-out began */
+    unsigned int generation;           /* the count of machine resets when the task was made */
 } ScriptSceneTask;
 
-/* Partial view of MenuNative (src/main/menu_2.c): the debug-menu window that
- * TMENU_create/TSLIDER_create return. The two layouts overlap on fields with
- * other names, so it stays a separate view. */
-typedef struct MenuNativeScriptView {
-    unsigned char unmodeled_00[0x10];
-    unsigned int flags;   /* +0x10 */
-    unsigned short state; /* +0x14: 0 while open, 2 once the choice is made */
-    unsigned short mode;  /* +0x16 */
-    unsigned char unmodeled_18[8];
-    float x; /* +0x20 */
-    float y; /* +0x24 */
-    unsigned char unmodeled_28[0x50 - 0x28];
-    unsigned int options;      /* +0x50 */
-    signed char selected_item; /* +0x54 */
-    signed char cancel_item;   /* +0x55: negative when the menu was cancelled */
-    unsigned char unmodeled_56[2];
-    int value; /* +0x58 */
-    unsigned char unmodeled_5c[4];
-    int max_value; /* +0x60 */
-} MenuNativeScriptView;
+_Static_assert(sizeof(ScriptSceneTask) <= 0x80, "an observer has to fit a task slot");
 
 /* The file browser state xglCdFileSelect drives; 0x268 bytes in its owner
  * (src/main/set_path.c). */
@@ -246,7 +219,7 @@ typedef struct ScriptFileSelect {
 typedef struct ScriptMenuTask {
     XglTaskPrefix task; /* +0x00 */
     u32 state_flags;    /* +0x10: bit 0 set once the task has set itself up */
-    void *window;       /* +0x14 */
+    void *window;       /* +0x14: the menu, the slider or the file browser of the task */
     unsigned char unmodeled_18[4];
     struct ScriptGameLoopState *owner; /* +0x1c */
     int phase;                         /* +0x20 */
@@ -257,8 +230,24 @@ typedef struct ScriptMenuTask {
 /* Wind debug parameter block, shared with the engine's wind module; only its
  * address is taken in this unit. */
 
-static void DB_light(ScriptMenuTask *task);
-static void x1_DB_memory(ScriptMenuTask *task);
-void x1_XTK_setResourceID(int id);
+/*
+ * The entry points of src/main/script.c that the game loop and the jump natives call. Files
+ * that are not ported yet declare some of them with types of their own, so the declarations
+ * live here and not in include/main/script.h.
+ */
+extern JThread *x1_defaultVM;
+extern JThread *x1_stageVM;
+extern JThread *x1_evtVM[2];
+extern int x1_UseVMFlag;
+
+/* Starts the machine. The memory argument of the original is not used and comes back as it is. */
+void *x1_SCRIPT_init(void *heap_base);
+/* Empties the machine's heap and builds its fixed threads and library classes again. */
+void x1_SCRIPT_reset(void);
+int x1_SCRIPT_load(const char *path);
+void x1_SCRIPT_eventFinish(void);
+void x1_SCRIPT_execEntered(int attribute);
+void x1_SCRIPT_execTouchto(void *x1_actor);
+void x1_CallMethod_II(const char *method_name, int argument1, int argument2);
 
 #endif /* SRC_MAIN_SCRIPT_H */

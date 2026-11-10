@@ -4,7 +4,7 @@
 #include "jni.h"
 #include "main/data_buffer.h"
 
-static const char *checkClass(void *buffer, const char *name, int target);
+static const char *checkClass(void *buffer, const char *name, int target, int *class_name_length);
 static const char *getStrIndex(const char *name, int delimiter);
 extern int x1_DataBuffer_getPos(DataBuffer *buffer);
 extern void x1_DataBuffer_setPos(DataBuffer *buffer, int offset);
@@ -138,14 +138,145 @@ void x1_JNI_popFrame(void) {
     x1_xheap_current_clear();
 }
 
-/* Returns non-zero when object is an instance of target_class. */
+/*
+ * Returns non-zero when object is an instance of target_class. The object is the address of
+ * a script object or of an engine record that carries a class word. An address that has no
+ * class word of a loaded class is an instance of nothing.
+ */
 int x1_JNI_isInstanceOf(SceneObject object, JavaClass *target_class) {
     int result = 0;
 
-    if (object != 0) {
-        result = x1_instanceOf(((ObjectHeader *)object)->classPointer->clazz, target_class);
+    if (object != 0 && x1_script_ptr_ok(object, sizeof(ObjectHeader))) {
+        JavaClass *clazz = x1_objectClass(object);
+
+        if (clazz != 0) {
+            result = x1_instanceOf(clazz, target_class);
+        }
     }
     return result;
+}
+
+/* The same test for a reference out of a slot or a field. */
+int x1_JNI_isInstanceOfRef(zref reference, JavaClass *target_class) {
+    void *object;
+
+    if (x1_script_ref_check(reference, sizeof(ObjectHeader), &object) != X1_SCRIPT_REF_OK) {
+        return 0;
+    }
+    return x1_JNI_isInstanceOf(object, target_class);
+}
+
+/*
+ * The class of the object at this address, with a report when it has none. The callers of
+ * the original read the class through the object's first word without a test.
+ */
+JavaClass *x1_JNI_getObjectClass(SceneObject object) {
+    JavaClass *clazz = 0;
+
+    if (object != 0 && x1_script_ptr_ok(object, sizeof(ObjectHeader))) {
+        clazz = x1_objectClass(object);
+    }
+    if (clazz == 0) {
+        x1_script_fault("script object %p has no class", object);
+    }
+    return clazz;
+}
+
+/* The object that a slot or a field refers to, checked for size bytes. Null for a null
+ * reference, and null after a report for a bad one. */
+SceneObject x1_JNI_objectFromRef(zref reference, unsigned int size) {
+    if (reference == 0) {
+        return 0;
+    }
+    return x1_script_ref(reference, size);
+}
+
+/*
+ * Makes an engine record an instance of a script class, the way the original wrote the
+ * class's table address into the record's first word, and gives the record's reference for a
+ * slot or a field. The record has to lie in the game's range (x1_script_record_alloc): one
+ * that does not is reported and gives a null reference.
+ */
+zref x1_JNI_bindRecord(void *record, JavaClass *clazz) {
+    zref reference = x1_script_record_ref(record, clazz != 0 && clazz->name != 0 ? clazz->name->bytes : 0);
+
+    if (reference != 0 && clazz != 0) {
+        ((ObjectHeader *)record)->classPointer = zref_from_ptr(clazz->classPointer);
+    }
+    return reference;
+}
+
+/*
+ * The bytes and the length of a java.lang.String, through the guards. The bytes are not
+ * always followed by a NUL. Null after a report when a reference of the string is bad.
+ */
+const char *x1_JNI_getStringBytes(zref string, int *length) {
+    VMStringObject *object = x1_script_ref(string, sizeof(VMStringObject));
+    VMStringValue *value;
+
+    *length = 0;
+    if (object == 0) {
+        return 0;
+    }
+    value = x1_script_ref(object->value, sizeof(VMStringValue));
+    if (value == 0) {
+        return 0;
+    }
+    if (value->length < 0) {
+        x1_script_fault("script string 0x%08x has length %d", (unsigned int)string, value->length);
+        return 0;
+    }
+    if (value->length == 0) {
+        return "";
+    }
+    *length = value->length;
+    return x1_script_ref(value->bytes, (unsigned int)value->length);
+}
+
+/* Copies a java.lang.String into a C string of size bytes, cut when it does not fit. Returns
+ * the number of bytes copied, or -1 when the string cannot be read. */
+int x1_JNI_getStringUTF(zref string, char *text, int size) {
+    int length;
+    const char *bytes = x1_JNI_getStringBytes(string, &length);
+
+    if (size > 0) {
+        text[0] = 0;
+    }
+    if (bytes == 0 || size <= 0) {
+        return -1;
+    }
+    if (length > size - 1) {
+        length = size - 1;
+    }
+    memcpy(text, bytes, length);
+    text[length] = 0;
+    return length;
+}
+
+/* A new java.lang.String with a copy of length bytes (-1: up to the NUL) in the script heap.
+ * It lives until the heap mark below it is popped. */
+SceneObject x1_JNI_newStringUTF(const char *bytes, int length) {
+    VMStringObject *string;
+    VMStringValue *value;
+    char *copy;
+
+    if (bytes == 0 || x1_classString == 0) {
+        return 0;
+    }
+    if (length < 0) {
+        length = strlen(bytes);
+    }
+    value = x1_xmalloc(sizeof(VMStringValue), VM_HEAP_OBJECT);
+    copy = x1_xmalloc(length + 1, VM_HEAP_STRING);
+    string = x1_newObject(x1_classString);
+    if (value == 0 || copy == 0 || string == 0) {
+        return 0;
+    }
+    memcpy(copy, bytes, length);
+    value->length = length;
+    value->bytes = zref_from_ptr(copy);
+    string->value = zref_from_ptr(value);
+    return string;
 }
 
 /*
@@ -169,9 +300,13 @@ int x1_JNI_loadClassDB(int class_id, int value) {
     }
 
     if (class_id >= VM_CLASS_DB_READ) {
-        value = x1_classDB[class_id & VM_CLASS_DB_SLOT_MASK];
-    } else {
+        value = x1_classDB[class_id & VM_CLASS_DB_SLOT_MASK & (VM_CLASS_DB_SLOTS - 1)];
+    } else if (class_id < VM_CLASS_DB_SLOTS) {
         x1_classDB[class_id] = value;
+    } else {
+        /* The original wrote behind its table of eight slots here. */
+        x1_script_fault("class database: slot %d of %d", class_id, VM_CLASS_DB_SLOTS);
+        value = 0;
     }
 
     return value;
@@ -181,10 +316,16 @@ int x1_JNI_loadClassDB(int class_id, int value) {
  * Runs method on the thread unless the thread is still busy. A stale call
  * is reset first, and a call already in progress is waited for.
  */
-void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output) {
+void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result) {
     JThread *thread = vm;
-    u32 flags = thread->flags;
+    u32 flags;
 
+    /* The original went through a null thread here, for a thread that could not be made. */
+    if (thread == 0) {
+        x1_script_fault("call of a script method without a thread");
+        return;
+    }
+    flags = thread->flags;
     if (flags & JTHREAD_FLAG_STALE_CALL) {
         thread->frame_depth = 0;
         thread->stack_offset = 0;
@@ -192,41 +333,58 @@ void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, 
         flags = thread->flags;
     }
     if (flags & JTHREAD_FLAG_CALL_RUNNING) {
-        x1_JTHREAD_waitFor();
+        x1_JTHREAD_waitFor(thread);
         flags = thread->flags;
         if (flags & JTHREAD_FLAG_CALL_RUNNING)
             return;
     }
     if (flags & JTHREAD_FLAGS_BUSY)
         return;
-    x1_virtualMachine(vm, method, arguments, output);
+    x1_virtualMachine(vm, method, arguments, result);
 }
 
 void x1_JNI_catchException(void) {
     if (x1_jthreadResetFunc != 0) {
-        x1_jthreadResetFunc();
+        /* The function is taken out first, because it may reset the machine and with it this
+         * variable, and may set a new function for a later frame. */
+        void (*reset)(void) = x1_jthreadResetFunc;
+
         x1_jthreadResetFunc = 0;
+        reset();
     }
 }
 
-/* Allocates a thread with its frame array and VM stack, and appends it to the thread list. */
-JThread *x1_JNI_createThread(int kind, int stack_words, int frame_words) {
+/*
+ * Allocates a thread with its frame array and its slots as one heap block, and appends it to
+ * the thread list.
+ *
+ * The slots start six slots behind the frames. The original block did not count those six
+ * slots, so a thread whose stack was nearly full wrote behind its block. The port allocates
+ * them.
+ */
+JThread *x1_JNI_createThread(int kind, int frame_count, int slot_count) {
     JThread *thread;
     VMFrame *frames;
-    VMFrame *stack_end;
-    int frames_size = stack_words * sizeof(VMFrame);
 
-    thread = x1_xmalloc(frame_words * 4 + frames_size + sizeof(JThread), 8);
+    if (frame_count < 0 || slot_count < 0 || frame_count > 0x7FFF || slot_count > 0x7FFF) {
+        x1_script_fault("script thread with %d frames and %d slots", frame_count, slot_count);
+        return 0;
+    }
+    thread = x1_xmalloc(sizeof(JThread) + frame_count * sizeof(VMFrame) +
+                            (slot_count + JTHREAD_SLOT_GAP) * sizeof(VMSlot),
+                        VM_HEAP_THREAD);
+    if (thread == 0) {
+        return 0;
+    }
     thread->flags = 0;
-    thread->frame_limit = stack_words;
-    thread->stack_limit = frame_words;
+    thread->frame_limit = frame_count;
+    thread->stack_limit = slot_count;
     thread->kind = kind;
     thread->frame_depth = 0;
     frames = (VMFrame *)(thread + 1);
     thread->frames = frames;
     thread->stack_offset = 0;
-    stack_end = frames + stack_words;
-    thread->stack = (VMSlot *)stack_end + 6;
+    thread->stack = (VMSlot *)(frames + frame_count) + JTHREAD_SLOT_GAP;
     if (x1_jthreadTop == 0) {
         x1_jthreadTop = thread;
         x1_jthreadCurrent = thread;
@@ -245,6 +403,9 @@ void x1_JNI_threadException(void) {}
 void x1_JNI_initThread(SceneVm *vm) {
     JThread *thread = vm;
 
+    if (thread == 0) {
+        return;
+    }
     thread->resume_frames = 0;
     thread->flags = 0;
     thread->frame_depth = 0;
@@ -293,12 +454,20 @@ static int skipConstantPool(DataBuffer *buffer, int bound) {
     return tag;
 }
 
+/* True when the name_length bytes at the buffer's position lie inside the buffer. */
+static int nameInBuffer(DataBuffer *data, int name_length) {
+    return DATA_BUFFER_LEFT(data) >= name_length;
+}
+
 /*
  * Reads the class name from a class file. target 0 returns the name;
  * target 1 returns it only when it equals name; target 2 returns it only
  * when the superclass name equals name. Returns 0 otherwise.
+ *
+ * The name is the text of a constant of the class file, which the entry that follows it
+ * ends: it is not followed by a NUL. *class_name_length receives its length.
  */
-static const char *checkClass(void *buffer, const char *name, int target) {
+static const char *checkClass(void *buffer, const char *name, int target, int *class_name_length) {
     DataBuffer *data = buffer;
     int class_start;
     unsigned int index;
@@ -306,6 +475,7 @@ static const char *checkClass(void *buffer, const char *name, int target) {
     const char *class_name;
     int name_length;
 
+    *class_name_length = 0;
     if (x1_DataBuffer_getUIntAt(data) != JVM_CLASS_MAGIC)
         return 0;
     name_length = 0;
@@ -330,22 +500,27 @@ static const char *checkClass(void *buffer, const char *name, int target) {
             skipConstantPool(data, index);
             if (x1_DataBuffer_getUByteAt(data) == JVM_CONSTANT_UTF8) {
                 name_length = x1_DataBuffer_getUShortAt(data);
-                class_name = (const char *)data->position;
+                if (nameInBuffer(data, name_length)) {
+                    class_name = (const char *)data->position;
+                    *class_name_length = name_length;
+                }
             }
         }
     }
 
-    /* Class name lookup (targets 0 and 1). */
+    /* Class name lookup (targets 0 and 1). The original compared one byte less than the
+     * name has, and compared a class without a name through a null address. */
     if (target != 2) {
         if (target == 0)
             return class_name;
-        if (memcmp(class_name, name, name_length - 1) != 0)
+        if (class_name == 0 || name == 0 || (int)strnlen(name, name_length) < name_length - 1 ||
+            memcmp(class_name, name, name_length - 1) != 0)
             class_name = 0;
         return class_name;
     }
 
     /* Superclass name lookup (target 2). */
-    if (super_class != 0) {
+    if (super_class != 0 && name != 0) {
         x1_DataBuffer_setPos(data, class_start);
         skipConstantPool(data, super_class);
         if (x1_DataBuffer_getUByteAt(data) == JVM_CONSTANT_CLASS)
@@ -356,7 +531,12 @@ static const char *checkClass(void *buffer, const char *name, int target) {
         if (index != 0) {
             skipConstantPool(data, index);
             if (x1_DataBuffer_getUByteAt(data) == JVM_CONSTANT_UTF8) {
-                if (memcmp(data->position, name, x1_DataBuffer_getUShortAt(data) - 1) == 0)
+                int super_length = x1_DataBuffer_getUShortAt(data);
+
+                /* One byte less than the super class name has is compared, as in the original.
+                 * The candidate may end before that: it then does not match. */
+                if (nameInBuffer(data, super_length) && (int)strnlen(name, super_length) >= super_length - 1 &&
+                    memcmp(data->position, name, super_length - 1) == 0)
                     return class_name;
             }
         }
@@ -379,16 +559,21 @@ static const char *getStrIndex(const char *name, int delimiter) {
  * Searches the classes of class_id for the first name in the ':'-separated
  * list names that checkClass accepts for target. *skip_count receives the
  * number of names passed over before the match.
+ *
+ * class_id is the reference of a volume's image. The original returned the address of the
+ * class name inside the volume, where the bytes of the next constant follow it, and its
+ * callers interned it up to the first NUL they met. The port returns the interned name
+ * (loadConstString2 copies the bytes and ends them), so the result stays valid when the
+ * volume's image is released, until the heap mark below it is popped.
  */
 const char *x1_JNI_searchClasses(int class_id, const char *names, int target, int *skip_count) {
-    PdbClassGroup *group;
-    PdbClassEntry *entry;
+    const PDBGroup *group;
+    const PDBEntryRecord *entry;
     void *groups;
-    void *data;
     int group_count;
     int group_index;
-    int length;
     int remaining;
+    int name_length;
     DataBuffer buffer;
     const char *result;
     const char *current_name;
@@ -406,19 +591,21 @@ const char *x1_JNI_searchClasses(int class_id, const char *names, int target, in
                 entry = group->entries;
                 if (remaining > 0) {
                     do {
-                        data = entry->data;
-                        length = entry->length;
-                        entry++;
-                        x1_DataBuffer_init(&buffer, data, length, 1);
-                        result = checkClass(&buffer, current_name, target);
-                        if (result != 0) {
-                            return result;
+                        unsigned char *data = x1_PDB_entryData(class_id, entry);
+
+                        if (data != 0) {
+                            x1_DataBuffer_init(&buffer, data, entry->data_length, 1);
+                            result = checkClass(&buffer, current_name, target, &name_length);
+                            if (result != 0) {
+                                return x1_loadConstString2(result, name_length)->bytes;
+                            }
                         }
+                        entry++;
                         remaining--;
                     } while (remaining > 0);
                 }
                 group_index++;
-                group = (PdbClassGroup *)entry;
+                group = x1_PDB_nextGroup(group);
             } while (group_index < group_count);
         }
         current_name = getStrIndex(current_name, ':');
@@ -433,36 +620,40 @@ const char *x1_JNI_searchClasses(int class_id, const char *names, int target, in
     return result;
 }
 
-/* Loads every class found in the entries of class_id as a static class. */
+/*
+ * Loads every class found in the entries of class_id as a static class.
+ *
+ * The original never advanced to the next entry or the next group: it loaded the first class
+ * of the first group once per entry. No caller of it was found. The port walks the entries.
+ */
 void x1_JNI_loadClassLibrary(int class_id) {
     DataBuffer buffer;
     void *groups;
     int group_count;
     int group_index;
-    PdbClassGroup *group;
-    PdbClassEntry *entry;
+    const PDBGroup *group;
+    const PDBEntryRecord *entry;
     int entry_count;
     const char *class_name;
-    void *class_slot;
+    int name_length;
+    JavaClass *class_slot;
 
     x1_PDB_getEntry(class_id, &groups, &group_count);
-    group_index = 0;
-    if (group_count > 0) {
-        do {
-            group = groups;
-            entry_count = group->entry_count;
-            entry = group->entries;
-            if (entry_count > 0) {
-                do {
-                    x1_DataBuffer_init(&buffer, entry->data, entry->length, 1);
-                    class_name = checkClass(&buffer, 0, 0);
-                    if (class_name != 0)
-                        x1_loadStaticClass(&class_slot, class_name);
-                    entry_count--;
-                } while (entry_count > 0);
-            }
-            group_index++;
-        } while (group_index < group_count);
+    group = groups;
+    for (group_index = 0; group_index < group_count; group_index++) {
+        entry_count = group->entry_count;
+        entry = group->entries;
+        for (; entry_count > 0; entry_count--, entry++) {
+            unsigned char *data = x1_PDB_entryData(class_id, entry);
+
+            if (data == 0)
+                continue;
+            x1_DataBuffer_init(&buffer, data, entry->data_length, 1);
+            class_name = checkClass(&buffer, 0, 0, &name_length);
+            if (class_name != 0)
+                x1_loadStaticClass(&class_slot, x1_loadConstString2(class_name, name_length)->bytes);
+        }
+        group = x1_PDB_nextGroup(group);
     }
 }
 

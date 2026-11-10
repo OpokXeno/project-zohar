@@ -37,10 +37,8 @@ extern const char x1_objectClassName[];            /* "java/lang/Object" */
 extern const char x1_stringBufferClassName[];      /* "java/lang/StringBuffer" */
 extern const char x1_stringClassName[];            /* "java/lang/String" */
 
-/*
- * JNI_createThread is defined in src/main/jni.c. This file only stores its result into
- * initVMThread, so the thread is an opaque pointer here.
- */
-extern void *x1_JNI_createThread(int kind, int stack_words, int frame_words);
+/* JNI_createThread is defined in src/main/jni.c: a thread with frame_count call frames and
+ * slot_count slots. */
+extern JThread *x1_JNI_createThread(int kind, int frame_count, int slot_count);
 
 #endif /* SRC_MAIN_INIT_VM_H */

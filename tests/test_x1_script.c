@@ -109,10 +109,12 @@ void x1_xglStudioEntry(void *argument) {
 
 /* The thread functions of main/jni.c. The thread record, its frames and its slots are one
  * heap block, as in the game. The original block is six slots short, because the slots start
- * six slots behind the frames. The stand-in allocates those six slots too. */
+ * six slots behind the frames. The stand-in allocates those six slots too.
+ *
+ * The stand-ins are weak: when the build links main/jni.c, its functions take their place. */
 static int thread_exceptions;
 
-JThread *x1_JNI_createThread(int kind, int frame_count, int slot_count) {
+__attribute__((weak)) JThread *x1_JNI_createThread(int kind, int frame_count, int slot_count) {
     JThread *thread =
         x1_xmalloc(sizeof(JThread) + frame_count * sizeof(VMFrame) + (slot_count + 6) * sizeof(VMSlot), 8);
     VMFrame *frames = (VMFrame *)(thread + 1);
@@ -138,7 +140,7 @@ JThread *x1_JNI_createThread(int kind, int frame_count, int slot_count) {
     return thread;
 }
 
-void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, int *output) {
+__attribute__((weak)) void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlot *result) {
     JThread *thread = vm;
 
     if (thread->flags & JTHREAD_FLAG_STALE_CALL) {
@@ -148,14 +150,14 @@ void x1_JNI_callMethod(SceneVm *vm, JavaMethod *method, SceneObject *arguments, 
     }
     if (thread->flags & JTHREAD_FLAGS_BUSY)
         return;
-    x1_virtualMachine(vm, method, (VMSlot *)arguments, (VMSlot *)output);
+    x1_virtualMachine(vm, method, arguments, result);
 }
 
-void x1_JNI_threadException(void) {
+__attribute__((weak)) void x1_JNI_threadException(void) {
     thread_exceptions++;
 }
 
-void x1_JNI_initThread(SceneVm *vm) {
+__attribute__((weak)) void x1_JNI_initThread(SceneVm *vm) {
     JThread *thread = vm;
 
     thread->resume_frames = 0;
@@ -559,7 +561,7 @@ static void load_native_classes(void) {
 /* Calls a method on the fixed thread from the start, as C code of the game does. */
 static unsigned int call(JavaMethod *method, VMSlot *arguments, VMSlot *result) {
     x1_JNI_initThread(default_vm);
-    x1_JNI_callMethod(default_vm, method, (SceneObject *)arguments, (int *)result);
+    x1_JNI_callMethod(default_vm, method, arguments, result);
     return default_vm->flags;
 }
 
@@ -788,11 +790,11 @@ static void test_guards(void) {
     printf("guard: %s\n", x1_script_last_fault());
 
     /* A stopped thread stays stopped until a new call is started on it. */
-    x1_JNI_callMethod(default_vm, to_degrees, (SceneObject *)arguments, (int *)&result);
+    x1_JNI_callMethod(default_vm, to_degrees, arguments, &result);
     CHECK(default_vm->flags & JTHREAD_FLAG_FAULTED);
     default_vm->flags &= ~JTHREAD_FLAG_WAITING;
     default_vm->flags |= JTHREAD_FLAG_WOKEN;
-    x1_JNI_callMethod(default_vm, to_degrees, (SceneObject *)arguments, (int *)&result);
+    x1_JNI_callMethod(default_vm, to_degrees, arguments, &result);
     CHECK(default_vm->flags & JTHREAD_FLAG_FAULTED);
     CHECK(default_vm->flags & JTHREAD_FLAG_WAITING);
     CHECK_INT(x1_script_fault_count(), faults + 1);
@@ -831,7 +833,7 @@ static void test_guards(void) {
         JThread *small = x1_JNI_createThread(JTHREAD_KIND_SYSTEM, 2, 3);
 
         arguments[0].f = 1.0f;
-        x1_JNI_callMethod(small, to_degrees, (SceneObject *)arguments, (int *)&result);
+        x1_JNI_callMethod(small, to_degrees, arguments, &result);
         CHECK(small->flags & JTHREAD_FLAG_FAULTED);
         CHECK_INT(x1_script_fault_count(), faults + 6);
         CHECK(strstr(x1_script_last_fault(), "stack is full") != 0);

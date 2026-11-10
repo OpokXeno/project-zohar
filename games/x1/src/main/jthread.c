@@ -42,6 +42,51 @@ const char x1_jthreadPeerName[] = "peer";
 
 const char x1_jthreadDottedNameFormat[8] = "%s.%s";
 
+void x1_JTHREAD_fault(JThread *thread, const char *format, ...) {
+    char text[200];
+    va_list arguments;
+
+    va_start(arguments, format);
+    vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+    x1_script_fault("script thread %p: %s", (void *)thread, text);
+    if (thread != 0) {
+        thread->flags |= JTHREAD_FLAG_FAULTED | JTHREAD_FLAG_DONE | JTHREAD_FLAG_WAITING;
+        thread->flags &=
+            ~(JTHREAD_FLAG_WOKEN | JTHREAD_FLAG_CALL_RUNNING | JTHREAD_FLAG_RUNNABLE | JTHREAD_FLAG_FRAME_RETURNED);
+    }
+}
+
+/*
+ * The engine record behind the "peer" field of the script object that the thread belongs
+ * to, as library_class declares the field. The field holds a reference: of a record in the
+ * game's range or of a peer handle (x1_script_peer). Null after the thread was stopped,
+ * when the object has no such field or no peer. The original followed both without a test.
+ */
+static void *threadPeer(JThread *thread, JavaClass *library_class) {
+    JavaField *field = x1_lookupClassField(library_class, x1_loadConstString(x1_jthreadPeerName, -1), 0);
+    void *peer;
+
+    if (field == 0 || !x1_script_ptr_ok(thread->object, field->offset + 4)) {
+        x1_JTHREAD_fault(thread, "its object has no peer field");
+        return 0;
+    }
+    peer = x1_script_peer(JNI_FIELD_REF(thread->object, field->offset));
+    if (peer == 0) {
+        x1_JTHREAD_fault(thread, "its object has no peer");
+    }
+    return peer;
+}
+
+/* Runs the thread's method on the object with the object as the receiver. */
+static void callThreadMethod(JThread *thread, SceneObject object, VMSlot *result) {
+    VMSlot arguments[4];
+
+    memset(arguments, 0, sizeof(arguments));
+    x1_slotSetPtr(&arguments[0], object);
+    x1_JNI_callMethod(thread, thread->method, arguments, result);
+}
+
 /*
  * The Java runtime installs this as the thread's `entry` hook for a
  * xeno.Unit instance. It runs the pending method unless the Unit's native
@@ -50,25 +95,26 @@ const char x1_jthreadDottedNameFormat[8] = "%s.%s";
  */
 void x1_JTHREAD_defaultUnit(JThreadHandle *thread) {
     SceneObject object;
-    JavaField *field;
-    JThreadUnitPeer **peer_slot;
     JThreadUnitPeer *peer;
-    SceneObject arguments[1];
     unsigned int flags;
     unsigned int flags_after_call;
 
+    /* The original read the peer before this test, through a null object. */
     object = thread->object;
-    field = x1_lookupClassField(x1_classJava_xeno_Unit, x1_loadConstString(x1_jthreadPeerName, -1), 0);
-    peer_slot = (JThreadUnitPeer **)(object + field->offset);
-    peer = *peer_slot;
-    if (!(peer->flags & 0x2) && object != 0) {
+    if (object == 0) {
+        return;
+    }
+    peer = threadPeer(thread, x1_classJava_xeno_Unit);
+    if (peer == 0) {
+        return;
+    }
+    if (!(peer->flags & 0x2)) {
         flags = thread->flags;
         if (flags & JTHREAD_FLAG_RUNNABLE) {
             if (flags & JTHREAD_FLAG_WAITING) {
                 thread->flags = (flags & ~JTHREAD_FLAG_WAITING) | JTHREAD_FLAG_WOKEN;
             }
-            arguments[0] = object;
-            x1_JNI_callMethod(thread, thread->method, arguments, 0);
+            callThreadMethod(thread, object, 0);
             flags_after_call = thread->flags;
             if (flags_after_call & JTHREAD_FLAG_DONE) {
                 thread->flags = flags_after_call & ~JTHREAD_FLAG_RUNNABLE;
@@ -84,25 +130,25 @@ void x1_JTHREAD_defaultUnit(JThreadHandle *thread) {
  */
 void x1_JTHREAD_defaultChr(JThreadHandle *thread) {
     SceneObject object;
-    JavaField *field;
-    JThreadChrPeer **peer_slot;
     JThreadChrPeer *peer;
-    SceneObject arguments[1];
     unsigned int flags;
     unsigned int flags_after_call;
 
     object = thread->object;
-    field = x1_lookupClassField(x1_classJava_xeno_Chr, x1_loadConstString(x1_jthreadPeerName, -1), 0);
-    peer_slot = (JThreadChrPeer **)(object + field->offset);
-    peer = *peer_slot;
-    if (!(peer->flags & 0x2) && object != 0) {
+    if (object == 0) {
+        return;
+    }
+    peer = threadPeer(thread, x1_classJava_xeno_Chr);
+    if (peer == 0) {
+        return;
+    }
+    if (!(peer->flags & 0x2)) {
         flags = thread->flags;
         if (flags & JTHREAD_FLAG_RUNNABLE) {
             if (flags & JTHREAD_FLAG_WAITING) {
                 thread->flags = (flags & ~JTHREAD_FLAG_WAITING) | JTHREAD_FLAG_WOKEN;
             }
-            arguments[0] = object;
-            x1_JNI_callMethod(thread, thread->method, arguments, 0);
+            callThreadMethod(thread, object, 0);
             flags_after_call = thread->flags;
             if (flags_after_call & JTHREAD_FLAG_DONE) {
                 thread->flags = flags_after_call & ~JTHREAD_FLAG_RUNNABLE;
@@ -120,16 +166,14 @@ void x1_JTHREAD_defaultChr(JThreadHandle *thread) {
 void x1_JTHREAD_default(JThreadHandle *thread) {
     SceneObject object;
     JavaMethod *method;
-    SceneObject arguments[4];
     unsigned int flags;
-    int result;
+    VMSlot result;
 
     object = thread->object;
     if (object != 0) {
         method = thread->method;
         if (method != 0) {
-            arguments[0] = object;
-            x1_JNI_callMethod(thread, method, arguments, &result);
+            callThreadMethod(thread, object, &result);
             flags = thread->flags;
             if (flags & JTHREAD_FLAG_DONE) {
                 thread->flags = flags & ~JTHREAD_FLAG_RUNNABLE;
@@ -145,16 +189,14 @@ void x1_JTHREAD_default(JThreadHandle *thread) {
 void x1_JTHREAD_defaultScene(JThreadHandle *thread) {
     SceneObject object;
     JavaMethod *method;
-    SceneObject arguments[4];
     unsigned int flags;
-    int result;
+    VMSlot result;
 
     object = thread->object;
     if (object != 0) {
         method = thread->method;
         if (method != 0) {
-            arguments[0] = object;
-            x1_JNI_callMethod(thread, method, arguments, &result);
+            callThreadMethod(thread, object, &result);
             flags = thread->flags;
             if (flags & JTHREAD_FLAG_DONE) {
                 thread->flags = flags & ~JTHREAD_FLAG_RUNNABLE;
@@ -165,28 +207,34 @@ void x1_JTHREAD_defaultScene(JThreadHandle *thread) {
 
 /*
  * The Java runtime installs this as the thread's `entry` hook for a
- * xeno.Stage instance: when the object's own +0x2c "stage" reference and
- * the thread's method are both live, it prints "Class.method" through
- * xglFontDebugPrintf, then forwards the stage object to JNI_callMethod as
- * the call's own object argument.
+ * xeno.Stage instance: when the "stage" reference at +0x2c of the thread's
+ * object (the stage's peer record) and the thread's method are both live, it
+ * prints "Class.method" through xglFontDebugPrintf, then forwards the stage
+ * object to JNI_callMethod as the call's own object argument.
  */
 void x1_JTHREAD_defaultStage(JThreadHandle *thread) {
-    JThreadStageObject *object;
+    StagePeerRecord *peer;
     SceneObject stage_object;
     JavaClass *scene_class;
     JavaMethod *method;
-    SceneObject arguments[4];
-    int output;
+    VMSlot result;
 
-    object = thread->object;
-    stage_object = object->stage;
-    if (stage_object != 0) {
-        scene_class = ((ObjectHeader *)stage_object)->classPointer->clazz;
+    /* The original read the record without this test. */
+    peer = thread->object;
+    if (peer == 0) {
+        return;
+    }
+    if (peer->stage != 0) {
+        stage_object = x1_JNI_objectFromRef(peer->stage, sizeof(ObjectHeader));
+        scene_class = stage_object != 0 ? x1_JNI_getObjectClass(stage_object) : 0;
+        if (scene_class == 0) {
+            x1_JTHREAD_fault(thread, "the stage record refers to no stage object");
+            return;
+        }
         method = thread->method;
         if (method != 0) {
             x1_xglFontDebugPrintf(0, 8, x1_jthreadDottedNameFormat, scene_class->name->bytes, method->name->bytes);
-            arguments[0] = stage_object;
-            x1_JNI_callMethod(thread, method, arguments, &output);
+            callThreadMethod(thread, stage_object, &result);
         }
     }
 }
@@ -198,9 +246,20 @@ void x1_JTHREAD_init(void) {}
  * satisfied, it clears the call-running flag (0x4) or, for the actor and game
  * waits, the busy flags (0x5), and sets the woken flag (0x2). Unknown
  * wait_kind values do nothing.
+ *
+ * The targets are engine records and threads, kept as addresses by the native that started
+ * the wait. A wait without a target stops the thread with a report: the original read
+ * through the null address.
  */
 void x1_JTHREAD_waitFor(JThread *thread) {
-    switch (thread->wait_kind & JTHREAD_WAIT_KIND_MASK) {
+    int kind = thread->wait_kind & JTHREAD_WAIT_KIND_MASK;
+
+    if (kind != JTHREAD_WAIT_FRAMES && kind != JTHREAD_WAIT_GAME && kind >= JTHREAD_WAIT_THREAD &&
+        kind <= JTHREAD_WAIT_ACTOR_IDLE_2 && thread->wait_target.object == 0) {
+        x1_JTHREAD_fault(thread, "wait of kind %d without a target", kind);
+        return;
+    }
+    switch (kind) {
     case JTHREAD_WAIT_FRAMES:
         thread->wait_target.elapsed_frames = thread->wait_target.elapsed_frames + 1;
         if (thread->wait_target.elapsed_frames >= thread->wait_parameter) {
@@ -242,7 +301,7 @@ void x1_JTHREAD_waitFor(JThread *thread) {
         break;
 
     case JTHREAD_WAIT_GAME:
-        if (!(x1_GameLoopState[0x10 / sizeof(unsigned int)] & 0x800)) {
+        if (!(x1_GameLoopState.flags & 0x800)) {
             thread->flags = (thread->flags & ~JTHREAD_FLAGS_BUSY) | JTHREAD_FLAG_WOKEN;
         }
         break;
@@ -279,6 +338,10 @@ JThreadSymbol *x1_JTHREAD_getSymbol(JThreadSymbol *symbols, int id) {
  * Runs the reset hook of each runnable node with a nonzero kind. When
  * jthreadResetFunc is set, the walk stops early, then that function is called
  * once and cleared.
+ *
+ * A hook does not reset the machine itself: a jump native only sets jthreadResetFunc, and the
+ * function runs here after the walk, when no script call is on the C stack. A thread that a
+ * guard stopped has lost its runnable flag and is passed over, so the other threads go on.
  */
 void x1_JTHREAD_cntl(void) {
     JThread *node = x1_jthreadTop;
@@ -295,8 +358,11 @@ void x1_JTHREAD_cntl(void) {
         node = node->next;
     }
     if (x1_jthreadResetFunc != 0) {
-        x1_jthreadResetFunc();
+        /* Taken out first: the function resets the machine and may set a new one. */
+        void (*reset)(void) = x1_jthreadResetFunc;
+
         x1_jthreadResetFunc = 0;
+        reset();
     }
 }
 
@@ -316,6 +382,23 @@ JThread *x1_JTHREAD_get(SceneObject object) {
         } while (node != 0);
     }
     return 0;
+}
+
+int x1_JTHREAD_count(int *faulted) {
+    JThread *node;
+    int count = 0;
+    int stopped = 0;
+
+    for (node = x1_jthreadTop; node != 0; node = node->next) {
+        count++;
+        if (node->flags & JTHREAD_FLAG_FAULTED) {
+            stopped++;
+        }
+    }
+    if (faulted != 0) {
+        *faulted = stopped;
+    }
+    return count;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the

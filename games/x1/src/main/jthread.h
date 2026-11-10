@@ -35,24 +35,17 @@ typedef struct JThreadChrPeer {
 } JThreadChrPeer;
 
 /*
- * The Stage instance's own fixed layout, read directly by offset (unlike
- * Unit/Chr's peer, which goes through lookupClassField): +0x2c holds the
- * "stage" SceneObject this function debug-prints and forwards to
- * JNI_callMethod as its own object argument (lw at 0x003056b4; sw at
- * 0x00305708). Nothing else of it is read here.
+ * The thread of a stage belongs to the stage's peer record (STAGE_create), not to the
+ * script object: the record's word at +0x2c refers to the "stage" script object that
+ * JTHREAD_defaultStage debug-prints and passes to JNI_callMethod as the receiver (lw at
+ * 0x003056b4, sw at 0x00305708). The record is declared in main/stage_1.h.
  */
-typedef struct JThreadStageObject {
-    unsigned char unmodeled_00[0x2c];
-    SceneObject stage; /* +0x2c */
-} JThreadStageObject;
 
 /*
- * GameLoopState is a 0x2a030-byte global (main VA 0x00338680) whose declared
- * type is TU-local by canon (config/header-canon.json): this TU evidences
- * only the word at +0x10, which JTHREAD_waitFor tests bit 0x800 of (lw
- * v0,-31088(v1) with v1=0x340000 at 0x00305824, 0x340000-31088 = 0x338690).
+ * JTHREAD_waitFor tests bit 0x800 of the game loop's flags (the word at +0x10 of
+ * GameLoopState in the original). The record is declared in script.h.
  */
-typedef unsigned int GameLoopStateWords[];
+#include "script.h"
 
 /* The "peer" field-name string both functions below look up, byte-identical
    in the original binary. */
@@ -62,16 +55,9 @@ extern const char x1_jthreadPeerName[]; /* "peer" */
    in the original binary. */
 extern const char x1_jthreadDottedNameFormat[]; /* "%s.%s" */
 
-extern GameLoopStateWords x1_GameLoopState;
+extern ScriptGameLoopState x1_GameLoopState;
 
-/*
- * lookupClassField/loadConstString/JNI_callMethod are the runtime's
- * class-field lookup and JVM-call primitives, already recovered with this
- * exact signature in src/main/jni.c (JNI_callMethod) and restated verbatim
- * in several other TUs' own headers (e.g. src/main/scene_1.h); a TU-local
- * header cannot be included from another TU, so they are declared verbatim
- * again here.
- */
-extern JavaField *x1_lookupClassField(void *class_object, void *name, int flags);
+#include "jni.h"
+#include "main/stage_1.h"
 
 #endif /* SRC_MAIN_JTHREAD_H */
