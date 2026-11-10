@@ -1,0 +1,127 @@
+#include "zohar/zp.h"
+#include "zohar/zrt.h"
+#include "ztest.h"
+
+#include <cfenv>
+#include <cmath>
+#include <cstdio>
+#include <ctime>
+#include <vector>
+
+static std::vector<int> order;
+static const int kRounds = 10000;
+static int rounds_done[4];
+static float tiny_result[4];
+static int rounding_mode[4];
+
+static void body(int index) {
+    /* The float mode is set before the entry runs: tiny results flush to zero, rounding is toward zero. */
+    volatile float tiny = 1e-38f;
+    volatile float divisor = 1e10f;
+    tiny_result[index] = tiny / divisor;
+    volatile float one = 1.0f, three = 3.0f;
+    rounding_mode[index] = (one / three) * three < 1.0f; /* toward zero leaves the product below one */
+    for (int i = 0; i < kRounds; i++) {
+        if (order.size() < 64)
+            order.push_back(index);
+        rounds_done[index]++;
+        if (index == 3 && i == kRounds - 1)
+            zrt_coop_request_exit(42);
+        zrt_coop_yield();
+    }
+}
+static void entry0() {
+    body(0);
+}
+static void entry1() {
+    body(1);
+}
+static void entry2() {
+    body(2);
+}
+static void entry3() {
+    body(3);
+}
+
+static double cpu_seconds() {
+    return static_cast<double>(std::clock()) / CLOCKS_PER_SEC;
+}
+
+int main() {
+    zp_init("zohar-test");
+
+    /* ---- Four threads in the original order for 10,000 rotations each ---- */
+    void (*const entries[4])(void) = {entry0, entry1, entry2, entry3};
+    ZrtCoop *coop = zrt_coop_create(4, entries, nullptr);
+    ZTEST_CHECK_EQ(zrt_coop_current(), -1);
+    uint64_t wall_start = zp_time_ns();
+    double cpu_start = cpu_seconds();
+    int reason = zrt_coop_run(coop);
+    double cpu_used = cpu_seconds() - cpu_start;
+    double wall_used = static_cast<double>(zp_time_ns() - wall_start) / 1e9;
+    ZTEST_CHECK_EQ(reason, 42);
+    for (int i = 0; i < 4; i++) {
+        ZTEST_CHECK_EQ(rounds_done[i], kRounds);
+        ZTEST_CHECK(tiny_result[i] == 0.0f);
+        ZTEST_CHECK_EQ(rounding_mode[i], 1);
+    }
+    bool in_order = order.size() == 64;
+    for (size_t i = 0; i < order.size(); i++)
+        in_order = in_order && order[i] == static_cast<int>(i % 4);
+    ZTEST_CHECK(in_order);
+    ZTEST_CHECK(zrt_coop_rotations(coop) >= static_cast<uint64_t>(kRounds) * 4 - 1);
+    /* Exactly one thread runs at a time, the rest sleep: processor time stays near wall time
+     * instead of four times it. */
+    std::printf("coop: %.3f s wall, %.3f s processor\n", wall_used, cpu_used);
+    ZTEST_CHECK(cpu_used < wall_used * 2.0 + 0.05);
+
+    /* ---- Float to integer conversion with the console's rule ---- */
+    ZTEST_CHECK_EQ(zrt_float_to_int(1.9f), 1);
+    ZTEST_CHECK_EQ(zrt_float_to_int(-1.9f), -1);
+    ZTEST_CHECK_EQ(zrt_float_to_int(3e9f), INT32_MAX);
+    ZTEST_CHECK_EQ(zrt_float_to_int(-3e9f), INT32_MIN);
+    ZTEST_CHECK_EQ(zrt_float_to_int(std::nanf("")), INT32_MAX);
+    ZTEST_CHECK_EQ(zrt_float_to_int(-std::nanf("")), INT32_MIN);
+
+    /* ---- Frame clock ---- */
+    ZTEST_CHECK_EQ(zrt_clock_field_period_ns(), 16683333);
+    /* Deterministic mode never waits. */
+    zrt_clock_set_mode(ZRT_CLOCK_STEP);
+    uint64_t a = zp_time_ns();
+    int late = -1;
+    for (int i = 0; i < 1000; i++)
+        zrt_clock_wait_frame(2, &late);
+    ZTEST_CHECK(zp_time_ns() - a < 50000000);
+    ZTEST_CHECK_EQ(late, 0);
+
+    /* Timer mode: 30 frames of two fields take 30 * 2 * 16.683 ms, without spinning. */
+    zrt_clock_set_mode(ZRT_CLOCK_TIMER);
+    zrt_clock_wait_frame(2, &late);
+    a = zp_time_ns();
+    cpu_start = cpu_seconds();
+    for (int i = 0; i < 30; i++) {
+        zrt_clock_wait_frame(2, &late);
+        ZTEST_CHECK_EQ(late, 0);
+    }
+    double elapsed_ms = static_cast<double>(zp_time_ns() - a) / 1e6;
+    cpu_used = cpu_seconds() - cpu_start;
+    std::printf("clock: 30 frames in %.3f ms (expected 1001.000), %.3f s processor\n", elapsed_ms, cpu_used);
+    ZTEST_CHECK(std::fabs(elapsed_ms - 1001.0) < 2.0);
+    ZTEST_CHECK(cpu_used < 0.2);
+
+    /* A late frame: work that overruns by two and a half fields reports the extra fields and the clock stays on the field grid. */
+    a = zp_time_ns();
+    zp_sleep_until_ns(a + 16683333ull * 9 / 2); /* four and a half fields: two and a half over the two allowed */
+    zrt_clock_wait_frame(2, &late);
+    ZTEST_CHECK_EQ(late, 3);
+    double grid = static_cast<double>(zp_time_ns() - a) / 16683333.0;
+    ZTEST_CHECK(std::fabs(grid - std::round(grid)) < 0.1);
+    zrt_clock_wait_frame(2, &late);
+    ZTEST_CHECK_EQ(late, 0);
+
+    /* The period is a setting (50 fields per second data would use 20 ms). */
+    zrt_clock_set_field_period_ns(20000000);
+    ZTEST_CHECK_EQ(zrt_clock_field_period_ns(), 20000000);
+    zp_shutdown();
+    ZTEST_END();
+}

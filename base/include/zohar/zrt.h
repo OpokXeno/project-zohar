@@ -1,0 +1,68 @@
+/* Runtime: cooperative threads, the frame clock and the float mode of game code. */
+#ifndef ZOHAR_ZRT_H
+#define ZOHAR_ZRT_H
+
+#include "zohar/zbase.h"
+
+ZOHAR_EXTERN_C_BEGIN
+
+/* ---- Cooperative threads ----
+ * The game's system threads run one at a time and hand over at fixed points.
+ * Here they are operating system threads that pass a baton: exactly one runs,
+ * the others sleep in the kernel, so game code still needs no locks. */
+typedef struct ZrtCoop ZrtCoop;
+
+/* Creates the threads. They start when zrt_coop_run is called, thread 0 first.
+ * Every thread enters the float mode of game code before its entry runs. */
+ZrtCoop *zrt_coop_create(int count, void (*const entries[])(void), const size_t stack_sizes[]);
+/* Runs the threads and returns the exit reason once one of them asks to exit.
+ * The calling thread only waits. The other threads stay parked for the rest of the process. */
+int zrt_coop_run(ZrtCoop *c);
+/* Hands the baton to the next thread in order and returns when it comes back. */
+void zrt_coop_yield(void);
+/* Asks zrt_coop_run to return. Does not come back when called from a cooperative thread. */
+void zrt_coop_request_exit(int reason);
+/* Index of the calling cooperative thread, or -1 on any other thread. */
+int zrt_coop_current(void);
+/* Number of hand-overs so far. */
+uint64_t zrt_coop_rotations(const ZrtCoop *c);
+
+/* ---- Frame clock ----
+ * The clock decides when the next logic frame may start. A frame takes the
+ * number of display fields asked for, or more when the work was late. */
+typedef enum ZrtClockMode {
+    ZRT_CLOCK_TIMER = 0,   /* a high-resolution timer */
+    ZRT_CLOCK_DISPLAY = 1, /* locked to presentation */
+    ZRT_CLOCK_AUDIO = 2,   /* follows the audio device's sample count */
+    ZRT_CLOCK_STEP = 3     /* deterministic: every frame is on time and nothing waits */
+} ZrtClockMode;
+
+/* The field period in nanoseconds. The default is 1001/60000 s (59.94 fields per second). */
+void zrt_clock_set_field_period_ns(uint64_t period_ns);
+uint64_t zrt_clock_field_period_ns(void);
+void zrt_clock_set_mode(ZrtClockMode mode);
+ZrtClockMode zrt_clock_mode(void);
+/* The time source of the audio mode: nanoseconds of sound played since the stream started. */
+void zrt_clock_set_audio_source(uint64_t (*played_ns)(void *user), void *user);
+/* Blocks, without spinning, until the frame that began at the previous call has lasted
+ * fields_per_frame fields. When the work took longer, returns at once and stores in *late
+ * the number of extra fields that went by. */
+void zrt_clock_wait_frame(int fields_per_frame, int *late);
+/* Forgets the previous frame's start, after a pause or a long load. */
+void zrt_clock_restart(void);
+/* Logic frames counted since the start. */
+uint64_t zrt_clock_frame_count(void);
+
+/* ---- Float mode ----
+ * Game code runs with the console's float behavior where the processor can provide it:
+ * results rounded toward zero and tiny values flushed to zero. */
+void zrt_float_mode_enter(void);
+/* Debug: trap on invalid operations and divisions by zero in the calling thread. */
+void zrt_float_traps(int enabled);
+/* Float to integer conversion with the console's rule: toward zero, saturating, not-a-number gives the largest value of
+ * its sign bit. */
+int32_t zrt_float_to_int(float value);
+
+ZOHAR_EXTERN_C_END
+
+#endif

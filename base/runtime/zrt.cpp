@@ -1,0 +1,297 @@
+#include "zohar/zrt.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
+
+#include <atomic>
+#include <cfenv>
+#include <cmath>
+#include <condition_variable>
+#include <cstring>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#if defined(__x86_64__) || defined(_M_X64) || defined(__i386__)
+#include <immintrin.h>
+#define ZRT_X86 1
+#endif
+
+/* ---- Float mode ---- */
+
+void zrt_float_mode_enter(void) {
+#if defined(ZRT_X86)
+    /* Round toward zero, flush results to zero, treat tiny inputs as zero. */
+    unsigned int csr = _mm_getcsr();
+    csr |= 0x6000; /* rounding control: toward zero */
+    csr |= 0x8000; /* flush to zero */
+    csr |= 0x0040; /* denormals are zero */
+    _mm_setcsr(csr);
+#elif defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr));
+    fpcr |= (3ull << 22); /* rounding mode: toward zero */
+    fpcr |= (1ull << 24); /* flush to zero */
+    __asm__ __volatile__("msr fpcr, %0" : : "r"(fpcr));
+#else
+    std::fesetround(FE_TOWARDZERO);
+#endif
+}
+
+void zrt_float_traps(int enabled) {
+#if defined(ZRT_X86)
+    unsigned int csr = _mm_getcsr();
+    const unsigned int masks = 0x0080 | 0x0200; /* invalid operation, division by zero */
+    if (enabled)
+        csr &= ~masks;
+    else
+        csr |= masks;
+    csr &= ~0x3Fu; /* clear the sticky flags so an old one does not trap at once */
+    _mm_setcsr(csr);
+#else
+    (void)enabled;
+#endif
+}
+
+int32_t zrt_float_to_int(float value) {
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof(bits));
+    if (std::isnan(value))
+        return (bits & 0x80000000u) ? INT32_MIN : INT32_MAX;
+    if (value >= 2147483648.0f)
+        return INT32_MAX;
+    if (value <= -2147483648.0f)
+        return INT32_MIN;
+    return static_cast<int32_t>(value);
+}
+
+/* ---- Cooperative threads ---- */
+
+struct ZrtCoop {
+    std::mutex mutex;
+    std::condition_variable turn;
+    std::condition_variable finished;
+    int count = 0;
+    int baton = -1; /* index of the thread that may run, -1 before the start */
+    bool exit_requested = false;
+    int exit_reason = 0;
+    std::atomic<uint64_t> rotations{0};
+    std::vector<std::thread> threads;
+    std::vector<void (*)(void)> entries;
+};
+
+namespace {
+
+thread_local ZrtCoop *t_coop = nullptr;
+thread_local int t_index = -1;
+ZrtCoop *g_coop = nullptr;
+
+/* Parks the calling cooperative thread for the rest of the process. */
+[[noreturn]] void park_forever(std::unique_lock<std::mutex> &lock, ZrtCoop *c) {
+    for (;;)
+        c->turn.wait(lock, [] { return false; });
+}
+
+void thread_main(ZrtCoop *c, int index) {
+    t_coop = c;
+    t_index = index;
+    zrt_float_mode_enter();
+    {
+        std::unique_lock<std::mutex> lock(c->mutex);
+        c->turn.wait(lock, [&] { return c->baton == index || c->exit_requested; });
+        if (c->exit_requested)
+            park_forever(lock, c);
+    }
+    c->entries[static_cast<size_t>(index)]();
+    /* An entry that returns ends its thread's part: the baton moves on for good. */
+    std::unique_lock<std::mutex> lock(c->mutex);
+    c->baton = (index + 1) % c->count;
+    c->turn.notify_all();
+    park_forever(lock, c);
+}
+
+} // namespace
+
+ZrtCoop *zrt_coop_create(int count, void (*const entries[])(void), const size_t stack_sizes[]) {
+    /* The system's default stack is larger than any the original asked for. */
+    (void)stack_sizes;
+    ZrtCoop *c = new ZrtCoop();
+    c->count = count;
+    for (int i = 0; i < count; i++)
+        c->entries.push_back(entries[i]);
+    g_coop = c;
+    for (int i = 0; i < count; i++)
+        c->threads.emplace_back(thread_main, c, i);
+    return c;
+}
+
+int zrt_coop_run(ZrtCoop *c) {
+    std::unique_lock<std::mutex> lock(c->mutex);
+    c->baton = 0;
+    c->turn.notify_all();
+    c->finished.wait(lock, [&] { return c->exit_requested; });
+    int reason = c->exit_reason;
+    lock.unlock();
+    /* The game threads never unwind: a session ends with its process. */
+    for (std::thread &t : c->threads)
+        t.detach();
+    return reason;
+}
+
+void zrt_coop_yield(void) {
+    ZrtCoop *c = t_coop;
+    if (!c)
+        return;
+    std::unique_lock<std::mutex> lock(c->mutex);
+    if (c->exit_requested)
+        park_forever(lock, c);
+    c->baton = (t_index + 1) % c->count;
+    c->rotations.fetch_add(1, std::memory_order_relaxed);
+    c->turn.notify_all();
+    c->turn.wait(lock, [&] { return c->baton == t_index || c->exit_requested; });
+    if (c->exit_requested)
+        park_forever(lock, c);
+}
+
+void zrt_coop_request_exit(int reason) {
+    ZrtCoop *c = t_coop ? t_coop : g_coop;
+    if (!c)
+        return;
+    std::unique_lock<std::mutex> lock(c->mutex);
+    if (!c->exit_requested) {
+        c->exit_requested = true;
+        c->exit_reason = reason;
+    }
+    c->finished.notify_all();
+    if (t_coop)
+        park_forever(lock, c);
+}
+
+int zrt_coop_current(void) {
+    return t_index;
+}
+
+uint64_t zrt_coop_rotations(const ZrtCoop *c) {
+    return c->rotations.load();
+}
+
+/* ---- Frame clock ---- */
+
+namespace {
+
+struct Clock {
+    std::mutex mutex;
+    ZrtClockMode mode = ZRT_CLOCK_TIMER;
+    uint64_t field_ns = 1001000000000ull / 60000ull;
+    bool started = false;
+    uint64_t frame_start = 0; /* in the mode's own time base */
+    std::atomic<uint64_t> frames{0};
+    uint64_t (*audio_ns)(void *) = nullptr;
+    void *audio_user = nullptr;
+};
+
+Clock g_clock;
+
+} // namespace
+
+void zrt_clock_set_field_period_ns(uint64_t period_ns) {
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    if (period_ns > 0)
+        g_clock.field_ns = period_ns;
+}
+
+uint64_t zrt_clock_field_period_ns(void) {
+    return g_clock.field_ns;
+}
+
+void zrt_clock_set_mode(ZrtClockMode mode) {
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    if (g_clock.mode != mode) {
+        g_clock.mode = mode;
+        g_clock.started = false; /* the time base changes */
+    }
+}
+
+ZrtClockMode zrt_clock_mode(void) {
+    return g_clock.mode;
+}
+
+void zrt_clock_set_audio_source(uint64_t (*played_ns)(void *user), void *user) {
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    g_clock.audio_ns = played_ns;
+    g_clock.audio_user = user;
+    if (g_clock.mode == ZRT_CLOCK_AUDIO)
+        g_clock.started = false;
+}
+
+void zrt_clock_restart(void) {
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    g_clock.started = false;
+}
+
+uint64_t zrt_clock_frame_count(void) {
+    return g_clock.frames.load();
+}
+
+void zrt_clock_wait_frame(int fields_per_frame, int *late) {
+    if (late)
+        *late = 0;
+    if (fields_per_frame < 1)
+        fields_per_frame = 1;
+    g_clock.frames.fetch_add(1);
+
+    ZrtClockMode mode;
+    uint64_t field_ns, frame_start;
+    bool started;
+    uint64_t (*audio_ns)(void *);
+    void *audio_user;
+    {
+        std::lock_guard<std::mutex> lock(g_clock.mutex);
+        mode = g_clock.mode;
+        field_ns = g_clock.field_ns;
+        frame_start = g_clock.frame_start;
+        started = g_clock.started;
+        audio_ns = g_clock.audio_ns;
+        audio_user = g_clock.audio_user;
+    }
+    if (mode == ZRT_CLOCK_STEP)
+        return;
+    /* The display-locked mode waits on the timer until the presenter drives it. */
+    bool audio = mode == ZRT_CLOCK_AUDIO && audio_ns != nullptr;
+    auto now_in_base = [&]() -> uint64_t { return audio ? audio_ns(audio_user) : zp_time_ns(); };
+
+    uint64_t now = now_in_base();
+    uint64_t next_start;
+    if (!started) {
+        next_start = now;
+    } else {
+        uint64_t deadline = frame_start + static_cast<uint64_t>(fields_per_frame) * field_ns;
+        if (now <= deadline) {
+            if (audio) {
+                /* The audio position advances in device blocks, so wait in short timer sleeps. */
+                while (audio_ns(audio_user) < deadline) {
+                    uint64_t left = deadline - audio_ns(audio_user);
+                    zp_sleep_until_ns(zp_time_ns() + (left < 1000000 ? left : 1000000));
+                }
+            } else {
+                zp_sleep_until_ns(deadline);
+            }
+            next_start = deadline;
+        } else {
+            /* Late: the frame ends at the next field boundary after now. */
+            uint64_t over = now - deadline;
+            uint64_t extra = (over + field_ns - 1) / field_ns;
+            if (late)
+                *late = static_cast<int>(extra > 1000 ? 1000 : extra);
+            next_start = deadline + extra * field_ns;
+            /* After a long stall the clock starts over instead of catching up. */
+            if (extra > 30)
+                next_start = now;
+            else if (!audio)
+                zp_sleep_until_ns(next_start);
+        }
+    }
+    std::lock_guard<std::mutex> lock(g_clock.mutex);
+    g_clock.frame_start = next_start;
+    g_clock.started = true;
+}
