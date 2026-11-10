@@ -7,4 +7,4 @@ add_library(zohar_base STATIC
     services/disc/zd_compressed.cpp
 )
 target_include_directories(zohar_base PUBLIC include)
-target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd SDL3::SDL3)
+target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr SDL3::SDL3)

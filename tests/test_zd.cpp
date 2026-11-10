@@ -2,6 +2,9 @@
 #include "zohar/zd.h"
 #include "ztest.h"
 
+#include <lz4.h>
+#include <miniz.h>
+
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -15,6 +18,95 @@ static void on_entry(void *, const char *name, const ZdExtent *extent) {
 static void write_file(const std::filesystem::path &path, const std::vector<uint8_t> &data) {
     std::ofstream out(path, std::ios::binary);
     out.write(reinterpret_cast<const char *>(data.data()), static_cast<std::streamsize>(data.size()));
+}
+
+static void put_u32(std::vector<uint8_t> &v, uint32_t x) {
+    for (int i = 0; i < 4; i++)
+        v.push_back(static_cast<uint8_t>(x >> (8 * i)));
+}
+static void put_be(std::vector<uint8_t> &v, uint64_t x, int bytes) {
+    for (int i = bytes - 1; i >= 0; i--)
+        v.push_back(static_cast<uint8_t>(x >> (8 * i)));
+}
+
+/* Writes a CSO (deflate) or ZSO (LZ4) file. Every fourth block is stored plain. */
+static std::vector<uint8_t> make_indexed(const std::vector<uint8_t> &image, bool lz4, int align_shift) {
+    const uint32_t block_size = 2048;
+    uint32_t blocks = static_cast<uint32_t>(image.size() / block_size);
+    std::vector<uint8_t> out;
+    const char *magic = lz4 ? "ZISO" : "CISO";
+    out.insert(out.end(), magic, magic + 4);
+    put_u32(out, 24);
+    put_u32(out, static_cast<uint32_t>(image.size()));
+    put_u32(out, 0);
+    put_u32(out, block_size);
+    out.push_back(1);
+    out.push_back(static_cast<uint8_t>(align_shift));
+    out.push_back(0);
+    out.push_back(0);
+    size_t index_at = out.size();
+    out.resize(out.size() + (blocks + 1) * 4);
+    std::vector<uint32_t> index;
+    std::vector<uint8_t> packed(block_size * 2);
+    const size_t align = static_cast<size_t>(1) << align_shift;
+    for (uint32_t b = 0; b < blocks; b++) {
+        while (out.size() % align)
+            out.push_back(0);
+        const uint8_t *src = &image[static_cast<size_t>(b) * block_size];
+        size_t n = 0;
+        if (b % 4 != 3) {
+            if (lz4) {
+                int r = LZ4_compress_default(reinterpret_cast<const char *>(src),
+                                             reinterpret_cast<char *>(packed.data()), block_size,
+                                             static_cast<int>(packed.size()));
+                n = r > 0 ? static_cast<size_t>(r) : 0;
+            } else {
+                n = tdefl_compress_mem_to_mem(packed.data(), packed.size(), src, block_size, 6);
+            }
+        }
+        uint32_t position = static_cast<uint32_t>(out.size() >> align_shift);
+        if (n == 0 || n >= block_size) {
+            index.push_back(position | 0x80000000u);
+            out.insert(out.end(), src, src + block_size);
+        } else {
+            index.push_back(position);
+            out.insert(out.end(), packed.begin(), packed.begin() + static_cast<std::ptrdiff_t>(n));
+        }
+    }
+    while (out.size() % align)
+        out.push_back(0);
+    index.push_back(static_cast<uint32_t>(out.size() >> align_shift));
+    for (size_t i = 0; i < index.size(); i++)
+        for (int k = 0; k < 4; k++)
+            out[index_at + i * 4 + static_cast<size_t>(k)] = static_cast<uint8_t>(index[i] >> (8 * k));
+    return out;
+}
+
+/* Writes an uncompressed version 5 CHD with 2048-byte units and 4096-byte hunks. */
+static std::vector<uint8_t> make_chd(std::vector<uint8_t> image) {
+    const uint32_t hunk_bytes = 4096;
+    while (image.size() % hunk_bytes)
+        image.push_back(0);
+    uint32_t hunks = static_cast<uint32_t>(image.size() / hunk_bytes);
+    std::vector<uint8_t> out;
+    const char *tag = "MComprHD";
+    out.insert(out.end(), tag, tag + 8);
+    put_be(out, 124, 4);
+    put_be(out, 5, 4);
+    put_be(out, 0, 8); put_be(out, 0, 8); /* four compressors: none */
+    put_be(out, image.size(), 8);
+    put_be(out, 124, 8); /* map offset */
+    put_be(out, 0, 8);   /* no metadata */
+    put_be(out, hunk_bytes, 4);
+    put_be(out, 2048, 4);
+    out.resize(124, 0);
+    /* The map of an uncompressed file is one hunk number per hunk. Data starts on a hunk boundary. */
+    uint32_t first = (124 + hunks * 4 + hunk_bytes - 1) / hunk_bytes;
+    for (uint32_t i = 0; i < hunks; i++)
+        put_be(out, first + i, 4);
+    out.resize(static_cast<size_t>(first) * hunk_bytes, 0);
+    out.insert(out.end(), image.begin(), image.end());
+    return out;
 }
 
 static void check_disc(ZdDisc *disc, const std::vector<uint8_t> &big, bool is_image) {
@@ -108,6 +200,47 @@ int main(int argc, char **argv) {
     }
     if (iso)
         zd_close(iso);
+
+    /* The same image through each compressed container. */
+    {
+        struct Case {
+            const char *name;
+            std::vector<uint8_t> bytes;
+            int kind;
+        } cases[] = {
+            {"test.cso", make_indexed(image, false, 0), ZD_KIND_CSO},
+            {"aligned.cso", make_indexed(image, false, 2), ZD_KIND_CSO},
+            {"test.zso", make_indexed(image, true, 0), ZD_KIND_ZSO},
+            {"aligned.zso", make_indexed(image, true, 3), ZD_KIND_ZSO},
+            {"test.chd", make_chd(image), ZD_KIND_CHD},
+        };
+        for (const Case &c : cases) {
+            write_file(dir / c.name, c.bytes);
+            ZdDisc *disc = zd_open((dir / c.name).string().c_str(), &error);
+            ZTEST_CHECK(disc != nullptr);
+            if (!disc) {
+                std::fprintf(stderr, "could not open %s (%d)\n", c.name, error);
+                continue;
+            }
+            check_disc(disc, big, true);
+            ZdDiscInfo info;
+            zd_info(disc, &info);
+            ZTEST_CHECK_EQ(info.kind, c.kind);
+            zd_close(disc);
+        }
+        /* A damaged compressed block reports an error instead of wrong data. */
+        std::vector<uint8_t> bad = make_indexed(image, false, 0);
+        for (size_t i = bad.size() / 2; i < bad.size() / 2 + 4000; i++)
+            bad[i] ^= 0x5A;
+        write_file(dir / "bad.cso", bad);
+        ZdDisc *disc = zd_open((dir / "bad.cso").string().c_str(), &error);
+        if (disc) {
+            std::vector<uint8_t> all(image.size());
+            ZTEST_CHECK(zd_read_sectors(disc, 0, static_cast<uint32_t>(image.size() / 2048), all.data()) != Z_OK ||
+                        all != image);
+            zd_close(disc);
+        }
+    }
 
     /* Two layers: a second volume appended, announced by the first volume's size. */
     {

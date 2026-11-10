@@ -111,3 +111,30 @@ FetchContent_Declare(xxhash
 FetchContent_MakeAvailable(xxhash)
 add_library(zohar_xxhash STATIC "${xxhash_SOURCE_DIR}/xxhash.c")
 target_include_directories(zohar_xxhash PUBLIC "${xxhash_SOURCE_DIR}")
+
+# ---- LZ4 ------------------------------------------------------------------
+FetchContent_Declare(lz4
+    GIT_REPOSITORY https://github.com/lz4/lz4.git
+    GIT_TAG ebb370ca83af193212df4dcbadcc5d87bc0de2f0 # v1.10.0
+    SOURCE_SUBDIR _none_)
+FetchContent_MakeAvailable(lz4)
+add_library(zohar_lz4 STATIC "${lz4_SOURCE_DIR}/lib/lz4.c")
+target_include_directories(zohar_lz4 PUBLIC "${lz4_SOURCE_DIR}/lib")
+
+# ---- libchdr (with its bundled miniz and LZMA decoder) --------------------
+# Built from its sources here so it shares the project's zstd.
+FetchContent_Declare(libchdr
+    GIT_REPOSITORY https://github.com/rtissera/libchdr.git
+    GIT_TAG 93d8c239ff0d4e8d7722985992649fce12d2463b # v0.3.0
+    SOURCE_SUBDIR _none_)
+FetchContent_MakeAvailable(libchdr)
+set(WITH_LZMA_ASM OFF CACHE BOOL "" FORCE)
+set(MINIZ_DEFLATE_APIS ON CACHE BOOL "" FORCE)
+add_subdirectory("${libchdr_SOURCE_DIR}/deps/lzma-25.01" "${CMAKE_BINARY_DIR}/_deps/chdr-lzma" EXCLUDE_FROM_ALL)
+add_subdirectory("${libchdr_SOURCE_DIR}/deps/miniz-3.1.1" "${CMAKE_BINARY_DIR}/_deps/chdr-miniz" EXCLUDE_FROM_ALL)
+target_include_directories(miniz SYSTEM PUBLIC "${libchdr_SOURCE_DIR}/deps/miniz-3.1.1")
+file(GLOB _chdr_sources "${libchdr_SOURCE_DIR}/src/*.c")
+add_library(zohar_chdr STATIC ${_chdr_sources})
+target_include_directories(zohar_chdr PUBLIC "${libchdr_SOURCE_DIR}/include")
+target_compile_definitions(zohar_chdr PRIVATE CHDR_SYSTEM_ZSTD WANT_RAW_DATA_SECTOR=1 WANT_SUBCODE=1 VERIFY_BLOCK_CRC=1)
+target_link_libraries(zohar_chdr PRIVATE chdr-lzma zohar_zstd PUBLIC miniz)
