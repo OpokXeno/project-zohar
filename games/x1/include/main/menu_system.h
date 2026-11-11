@@ -2,13 +2,14 @@
 #define INCLUDE_MAIN_MENU_SYSTEM_H
 
 #include "shared.h"
+#include "main/save_block.h"
 
 /* SaveData bytes holding the system options. */
 enum {
-    SAVE_DATA_SOUND_OUTPUT = 0x28,
-    SAVE_DATA_VIBRATION = 0x3c,
-    SAVE_DATA_HDD = 0x40,
-    SAVE_DATA_CURSOR_MEMORY = 0x44
+    SAVE_DATA_SOUND_OUTPUT = X1_SAVE_OPTION_SOUND,
+    SAVE_DATA_VIBRATION = X1_SAVE_OPTION_VIBRATION,
+    SAVE_DATA_HDD = X1_SAVE_OPTION_HDD,
+    SAVE_DATA_CURSOR_MEMORY = X1_SAVE_OPTION_CURSOR
 };
 
 /* Functions and data used by other translation units. */

@@ -178,16 +178,6 @@ unsigned int x1_boot_session_ends(void) {
 X1_PENDING void x1_xglPacketInit(void) {}
 X1_PENDING void x1_xglMenuInitial(void) {}
 
-/*
- * What the set-up of a new session (TitleGameInit, then PartyDataInit of main/party.c)
- * needs from files that are not ported: for the linker alone, names that other functions
- * of main/party.c use. The values they hold are not a session's state yet.
- */
-X1_PENDING unsigned char x1__CountTime[8]; /* the play time clock, an XglClock */
-X1_PENDING int x1_MenuMaryIdChange(int id) {
-    X1_PENDING_CALLED();
-    return id;
-}
 
 /* ---- Texture set twins ---- */
 

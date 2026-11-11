@@ -9,11 +9,15 @@
 #include "main/xgl_pad.h"
 #include "main/act_2.h"
 #include "main/menu_1.h"
+#include "menu_1.h"
 #include "main/nml_model_set.h"
 #include "main/window_tex_load.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
 #include "x1_vec.h"
+#include "x1_field_screens.h"
+#include "x1_nml.h"
+#include "zohar/zr.h"
 
 /* Resource regions: the memory pool is cut into MENU_MODEL_REGION_COUNT
  * regions and resource requests queue in MENU_MODEL_REGION_COUNT records. */
@@ -66,100 +70,34 @@ typedef struct MenuModelScaleLimits {
     float value[2];
 } MenuModelScaleLimits;
 
-/* The two controller records are 0x68 bytes; the menu controls read +0x30. */
-typedef struct MenuModelPadRecord {
-    unsigned char unmodeled_00[0x30];
-    unsigned short buttons;
-    unsigned char unmodeled_32[0x36];
-} MenuModelPadRecord;
-
-/* The external unit-resource record fields consulted while naming a weapon motion. */
-typedef struct MenuModelUnitResourceData {
-    unsigned char unmodeled_00[0x5A];
-    signed char weaponCharacter[3]; /* +0x5A */
-    unsigned char unmodeled_5D[1];
-    short weaponResource[3]; /* +0x5E */
-} MenuModelUnitResourceData;
-
-typedef struct MenuModelWeapon {
-    unsigned char unmodeled_00[0x10];
-    unsigned char taskPhase; /* +0x10: cancellation and failed creation */
-    unsigned char active;    /* +0x11: task has opened its actor */
-    unsigned char unmodeled_12;
-    unsigned char extFuncFlag; /* +0x13: cleared on task startup */
-    unsigned char unmodeled_14[4];
-    unsigned short weaponId;      /* +0x18: MenuRWeaponCheck result */
-    unsigned short resourceId;    /* +0x1A: menu resource selected for this weapon */
-    unsigned char weaponIndex;    /* +0x1C */
-    unsigned char resourceLoaded; /* +0x1D */
-    short characterId;            /* +0x1E: sign-extended resource byte */
-    Actor *x1_actor; /* +0x20: returned by MenuModelWeaponActorGet; MenuModelWeaponOpen hands it to MenuModelDrawTypeSet */
-    unsigned char unmodeled_24[4];
-    /* +0x28: the weapon's menu resource; MenuModelWeaponDispose passes its address to ActorAndResourceDispose as the
-     * resource slot. */
-    struct MenuModelResourceAccess *resource;
-    unsigned char unmodeled_2C[4];
-    struct MenuModelUnit *unit; /* +0x30: owning menu unit */
-    unsigned char unmodeled_34[0xC];
-    void (*extFunc)(struct MenuModelWeapon *weapon, void *context); /* +0x40 */
-    void *extContext;                                               /* +0x44 */
-    int *result;                                                    /* +0x48: caller output handle */
-    unsigned char unmodeled_4C[4];                                  /* task allocation initialized by CreateInit */
-} MenuModelWeapon;
-
-typedef struct MenuModelWeaponLoadTask {
-    unsigned char unmodeled_00[0x18];
-    unsigned short resourceId;     /* +0x18 */
-    unsigned char unmodeled_1A[2]; /* +0x1A */
-    unsigned char weaponIndex;     /* +0x1C */
-    unsigned char resourceLoaded;  /* +0x1D */
-    signed char characterId;       /* +0x1E: copied into the signed UnitResourceData.weaponCharacter table */
-    unsigned char unmodeled_1F[0x11];
-    struct MenuModelUnit *unit; /* +0x30 */
-} MenuModelWeaponLoadTask;
-
-/*
- * The object bound to a menu model draw task. Only the actor at +0x20 is known.
- */
-typedef struct MenuModelDrawContext {
-    unsigned char unmodeled_00[0x20];
-    Actor *x1_actor; /* +0x20 */
-} MenuModelDrawContext;
-
 /*
  * +0x1: MenuModelSubWindowBreak sets this to -1 (0xFF) before calling
  * MenuModelSubWindowMainSub, which compares the byte as unsigned.
  */
-typedef struct MenuModelSubWindowAccess {
+struct MenuModelSubWindowAccess {
     unsigned char unmodeled_00[1];
-    unsigned char closeFlag; /* +0x1 */
-    unsigned char studioId;  /* +0x2 */
-    unsigned char mode;      /* +0x3 */
-    short x;                 /* +0x4 */
-    short y;                 /* +0x6 */
-    short width;             /* +0x8 */
-    short height;            /* +0xA */
-    StudioCamera *camera;    /* +0xC */
-} MenuModelSubWindowAccess;
+    unsigned char closeFlag;
+    unsigned char studioId;
+    unsigned char mode;
+    short x;
+    short y;
+    short width;
+    short height;
+    StudioCamera *camera;
+};
 
-typedef struct MenuModelMotionTarget {
-    unsigned char unmodeled_00[0x20];
-    Actor *x1_actor;
-} MenuModelMotionTarget;
-
-/* One 0x1C-byte memory region returned by MenuModelMemoryGet. */
-typedef struct MenuModelResourceAccess {
-    unsigned char status;      /* +0x0 */
-    unsigned char memoryType;  /* +0x1 */
-    unsigned short resourceId; /* +0x2 */
-    void *file[6];             /* +0x4 */
-} MenuModelResourceAccess;
+/* One memory region returned by MenuModelMemoryGet: the files of one model. */
+struct MenuModelResourceAccess {
+    unsigned char status;
+    unsigned char memoryType;
+    unsigned short resourceId;
+    void *file[6];
+};
 
 /*
- * Partial layout of the menu-model "memory" state buffer (main/tu165).
- * MenuModelMenuMotionCheck reads state; MenuModelMemoryInit sets base and
- * size; MenuModelMemorySet lays out the sixteen 0x1C-byte resource regions
- * at +0xC; MenuModelMemoryGet and MenuModelResourceCancel3 use them.
+ * The menu-model "memory" state buffer. MenuModelMenuMotionCheck reads state;
+ * MenuModelMemoryInit sets base and size; MenuModelMemorySet lays out the sixteen
+ * resource regions; MenuModelMemoryGet and MenuModelResourceCancel3 use them.
  */
 typedef struct MenuModelMemoryStateBuffer {
     int state;  /* +0x0: memory-state code; 10-12 or 20 support menu motion */
@@ -173,8 +111,10 @@ typedef struct MenuModelMemoryStateBuffer {
  */
 typedef struct MenuModelResourceRequestRecord {
     unsigned short resourceId;
-    unsigned int *result; /* Caller output word: receives an int failure code or a resource pointer by memcpy. */
-    void *loadParam;
+    /* The requester's slot: it receives the region, or MENU_MODEL_RESOURCE_FAILED where the
+     * original stored the word -1. */
+    MenuModelResourceAccess **result;
+    MenuModelUnit *loadParam; /* the weapon whose own motion is looked up, or null */
 } MenuModelResourceRequestRecord;
 
 typedef struct MenuModelResourceStateBuffer {
@@ -184,36 +124,96 @@ typedef struct MenuModelResourceStateBuffer {
     MenuModelResourceAccess *motionHandle;
 } MenuModelResourceStateBuffer;
 
-typedef struct MenuModelTaskWork {
-    unsigned char unmodeled_00[0x10];
-    signed char taskPhase;
-    unsigned char unmodeled_11[3];
-    struct MenuModelUnitResourceData *unitData;
-    unsigned short objectId;
-    unsigned short resourceId;
-    unsigned char weaponIndex;
-    unsigned char resourceLoaded;
-    short characterId;
-    Actor *x1_actor;
-    Actor *actor2;
-    void *resource;
-    void *resource2;
-    struct MenuModelTaskWork *owner;
-    struct MenuModelTaskWork *weapon[MENU_MODEL_WEAPON_COUNT];
-    void *extFunc;
-    void *extContext;
-    int *result;
-    struct MenuModelSubWindowAccess *subWindow;
-} MenuModelTaskWork;
+extern XglTaskScheduler *x1_MenuModelTask;
 
-typedef struct MenuModelZClearVertex {
-    unsigned int x;
-    unsigned int y;
-    unsigned int z;
-    unsigned int fog;
-} MenuModelZClearVertex;
+/* The task slot of a menu model: the scheduler links and the record it runs. */
+typedef struct MenuModelTask {
+    XglTaskPrefix task;
+    MenuModelUnit *record;
+} MenuModelTask;
 
-extern MenuModelPadRecord x1_PadData[2];
+_Static_assert(sizeof(MenuModelTask) <= 0x80, "a menu model task fits a task slot");
+
+/* The records of the menu model tasks. */
+static MenuModelUnit menuModelRecords[MENU_MODEL_TASK_COUNT];
+
+/* The value a request slot receives when no region of its memory type is free or the load
+ * is cancelled. The original stored the word -1, which its tasks tested as a negative
+ * address. */
+static MenuModelResourceAccess menuModelResourceFailed;
+#define MENU_MODEL_RESOURCE_FAILED (&menuModelResourceFailed)
+
+/* Whether a request slot holds a loaded region. */
+static int MenuModelResourceValid(const MenuModelResourceAccess *resource) {
+    return resource != 0 && resource != MENU_MODEL_RESOURCE_FAILED;
+}
+
+/* The record a task of the menu model scheduler runs. */
+static MenuModelUnit *MenuModelRecord(XglTaskPrefix *task) {
+    return ((MenuModelTask *)task)->record;
+}
+
+/* Takes a task from the scheduler and binds a free record to it. Returns the record, or 0. */
+static MenuModelUnit *MenuModelTaskEntry(int (*callback)(XglTaskPrefix *task)) {
+    XglTaskPrefix *task;
+    int i;
+
+    for (i = 0; i < MENU_MODEL_TASK_COUNT; i++) {
+        if (menuModelRecords[i].task == 0) {
+            break;
+        }
+    }
+    if (i == MENU_MODEL_TASK_COUNT) {
+        return 0;
+    }
+    task = x1_xglTaskEntryNext(x1_MenuModelTask, callback, x1_MenuModelTask != 0 ? x1_MenuModelTask->active_tail : 0);
+    if (task == 0) {
+        return 0;
+    }
+    ((MenuModelTask *)task)->record = &menuModelRecords[i];
+    menuModelRecords[i].task = task;
+    return &menuModelRecords[i];
+}
+
+/*
+ * The model files and texture sets of the load in progress. The scene renderer draws a
+ * model through the twin registered for the address of its file, so each of them gets its
+ * twin once the read has ended (MenuModelResourceMain); a cancelled load forgets them.
+ */
+#define MENU_MODEL_TWIN_FILES 4
+static struct {
+    char path[0x80];
+    const void *data;
+} menuModelTwins[MENU_MODEL_TWIN_FILES];
+static int menuModelTwinCount;
+
+extern void x1_MenuLoadFile(const char *name, void *buffer);
+
+/* Starts the read of one file of a resource with MenuLoadFile and keeps a model file or a
+ * texture set for its twin. */
+static void MenuModelLoadFile(const char *name, void *buffer) {
+    size_t length = strlen(name);
+
+    if (length > 4 && length < sizeof(menuModelTwins[0].path) && menuModelTwinCount < MENU_MODEL_TWIN_FILES &&
+        (strcmp(name + length - 4, ".lex") == 0 || strcmp(name + length - 4, ".xtx") == 0)) {
+        strcpy(menuModelTwins[menuModelTwinCount].path, name);
+        menuModelTwins[menuModelTwinCount].data = buffer;
+        menuModelTwinCount++;
+    }
+    x1_MenuLoadFile(name, buffer);
+}
+
+static void MenuModelTwinsRegister(void) {
+    int i;
+
+    for (i = 0; i < menuModelTwinCount; i++) {
+        x1_nml_twin_register_file(menuModelTwins[i].path, menuModelTwins[i].data);
+    }
+    menuModelTwinCount = 0;
+}
+
+/* The controllers: the menu controls read the held buttons of the direction set. */
+extern XglPadRecord x1_PadData[2];
 extern const MenuModelScaleLimits x1_minimumScaleTable[];
 extern const MenuModelScaleLimits x1_maximumScaleTable[];
 extern const char x1_navelRotationXFormat[16];
@@ -223,11 +223,11 @@ extern const char x1_navelScaleXFormat[16];
 
 void *x1_dataFpkAdrGet(void *packed_file);
 void x1_ACT_updateDefault(Actor *x1_actor);
-void x1_MenuModelResourceRequest(void *result, unsigned short resourceId, void *loadParam);
+void x1_MenuModelResourceRequest(MenuModelResourceAccess **result, unsigned short resourceId, MenuModelUnit *loadParam);
 void x1_MenuModelUnitActorSet(MenuModelUnit *unit);
 void x1_nmlModelUseSubWindow(unsigned int studioId, int enabled);
+void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 void x1_xglCameraSetWindow(StudioCamera *camera, int x, int y, int width, int height);
-extern char *x1_MenuFileNameGet(short resourceId, int fileType);
 extern void x1_MenuLoadFile(const char *name, void *buffer);
 
 /* With OV01 loaded, this import resolves to dataMotNameGetMenu. */
@@ -243,21 +243,17 @@ void x1_MenuModelResourceCancel3(MenuModelUnit *unit);
 static void MenuModelSubWindowMainSub(MenuModelUnit *unit);
 static void ActorAndResourceDispose(Actor **actorSlot, MenuModelResourceAccess **resourceSlot, int mode);
 
-/* Builds a task list of `capacity` 0x80-byte tasks at `pool` and returns the
- * first byte after them (0 when capacity is 0). */
-void *x1_xglTaskInitial(void *pool, int capacity, int flags);
 
 void x1_ACT_dispose(Actor *x1_actor);
-extern int x1_MenuRWeaponCheck(int weaponId, x1_s64 equipType);
 extern int x1_dataWidGet(int weaponId);
 void x1_ACT_setHand(Actor *x1_actor, int mask);
 void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
 void x1_xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source);
 static void CreateInit(MenuModelUnit *unit);
-void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelWeapon *weapon);
+void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelUnit *weapon);
 int x1_dataCidGet(int modelId);
-MenuModelUnitResourceData *x1_dataUnitOrgGet(int modelId);
+MenuUnitOrg *x1_dataUnitOrgGet(int modelId);
 
 static unsigned short guno_eid_tbl[29];
 
@@ -471,6 +467,7 @@ void x1_MenuModelResourceInit(void) {
     state->resource = 0;
     state->motionHandle = 0;
     state->resetWord = 0;
+    menuModelTwinCount = 0;
 }
 
 /* Returns 1 when the memory state supports the menu motion pack, otherwise 0. */
@@ -500,7 +497,7 @@ MenuModelResourceAccess *x1_MenuModelMenuMotionGet(void) {
  */
 void x1_MenuModelResourceCancel(void) {
     MenuModelResourceAccess *resource;
-    void *result;
+    MenuModelResourceAccess **result;
 
     if (x1_MenuLoadSync()) {
         x1_MenuLoadCancel();
@@ -510,10 +507,9 @@ void x1_MenuModelResourceCancel(void) {
         }
         result = x1_MenuModelResourceState.requests[0].result;
         x1_MenuModelResourceState.resource = 0;
+        menuModelTwinCount = 0;
         if (result != 0) {
-            int failure = -1;
-            unsigned int *outputWord = result;
-            __builtin_memcpy(outputWord, &failure, sizeof(failure));
+            *result = MENU_MODEL_RESOURCE_FAILED;
         }
         x1_MenuModelResourceState.requests[0].result = 0;
         x1_MenuModelResourceState.requests[0].resourceId = 0;
@@ -537,7 +533,7 @@ void x1_MenuModelResourceCancel3(MenuModelUnit *unit) {
     resourceIds[0] = unit->resourceId;
     resourceCount = 1;
     for (i = 0; i < 3; i++) {
-        MenuModelWeapon *weapon = unit->weapon[i];
+        MenuModelUnit *weapon = unit->weapon[i];
         if (weapon != 0) {
             resourceIds[resourceCount++] = weapon->resourceId;
         }
@@ -546,12 +542,10 @@ void x1_MenuModelResourceCancel3(MenuModelUnit *unit) {
         int resourceId = resourceIds[j];
         for (i = 1; i < 16; i++) {
             if (x1_MenuModelResourceState.requests[i].resourceId == resourceId) {
-                void *result = x1_MenuModelResourceState.requests[i].result;
+                MenuModelResourceAccess **result = x1_MenuModelResourceState.requests[i].result;
                 x1_MenuModelResourceState.requests[i].resourceId = 0;
                 if (result != 0) {
-                    int failure = -1;
-                    unsigned int *outputWord = result;
-                    __builtin_memcpy(outputWord, &failure, sizeof(failure));
+                    *result = MENU_MODEL_RESOURCE_FAILED;
                 }
                 x1_MenuModelResourceState.requests[i].result = 0;
                 x1_MenuModelResourceState.requests[i].loadParam = 0;
@@ -583,40 +577,40 @@ void x1_MenuModelResourceCancel2(MenuModelUnit *unit) {
  * For a weapon task, the weapon motion is loaded when its name is found.
  */
 void x1_MenuModelResourceLoad(int resourceId, MenuModelResourceAccess *buffers, int resourceMode,
-                           MenuModelWeaponLoadTask *weaponTask) {
+                           MenuModelUnit *weaponTask) {
     char fileName[0x80];
     unsigned int motionPackageOffset;
 
     if ((resourceId & MENU_MODEL_MOTION_ID_FLAG) != 0) {
-        x1_MenuLoadFile(x1_MenuFileNameGet(resourceId & 0x7FFFU, 3), buffers->file[3]);
+        MenuModelLoadFile(x1_MenuFileNameGet(resourceId & 0x7FFFU, 3), buffers->file[3]);
         return;
     }
 
     switch (resourceMode) {
     case 1:
-        x1_MenuLoadFile(x1_MenuFileNameGet((short)resourceId, 4), buffers->file[4]);
-        x1_MenuLoadFile(x1_MenuFileNameGet((short)resourceId, 5), buffers->file[5]);
+        MenuModelLoadFile(x1_MenuFileNameGet((short)resourceId, 4), buffers->file[4]);
+        MenuModelLoadFile(x1_MenuFileNameGet((short)resourceId, 5), buffers->file[5]);
         /* fall through */
     case 2:
         if (x1_MenuModelMenuMotionCheck() == 0) {
-            x1_MenuLoadFile(x1_MenuFileNameGet((short)resourceId, 3), buffers->file[3]);
+            MenuModelLoadFile(x1_MenuFileNameGet((short)resourceId, 3), buffers->file[3]);
         }
         break;
     case 3: break;
     default: return;
     }
-    x1_MenuLoadFile(x1_MenuFileNameGet((short)resourceId, 0), buffers->file[0]);
-    x1_MenuLoadFile(x1_MenuFileNameGet((short)resourceId, 1), buffers->file[1]);
-    x1_MenuLoadFile(x1_MenuFileNameGet((short)resourceId, 2), buffers->file[2]);
+    MenuModelLoadFile(x1_MenuFileNameGet((short)resourceId, 0), buffers->file[0]);
+    MenuModelLoadFile(x1_MenuFileNameGet((short)resourceId, 1), buffers->file[1]);
+    MenuModelLoadFile(x1_MenuFileNameGet((short)resourceId, 2), buffers->file[2]);
 
     motionPackageOffset = (unsigned int)resourceId - 0x3007U;
     if (motionPackageOffset < 4U) {
-        x1_MenuLoadFile(x1_wpMeqpMotionPath, buffers->file[3]);
+        MenuModelLoadFile(x1_wpMeqpMotionPath, buffers->file[3]);
     }
 
     {
         MenuModelUnit *unit;
-        MenuModelUnitResourceData *unitData;
+        MenuUnitOrg *unitData;
         unsigned int weaponIndex;
         signed char savedCharacter;
         short savedWeaponResource;
@@ -627,27 +621,27 @@ void x1_MenuModelResourceLoad(int resourceId, MenuModelResourceAccess *buffers, 
             return;
         }
         weaponIndex = weaponTask->weaponIndex;
-        if (weaponTask->resourceId <= 0x45) {
+        if (weaponTask->weaponId <= 0x45) {
             return;
         }
-        unit = weaponTask->unit;
+        unit = weaponTask->owner;
         if (unit == 0) {
             return;
         }
-        unitData = unit->unusedByCreateInit1;
+        unitData = unit->org;
         modelId = unit->modelId;
         if (unitData == 0) {
             return;
         }
-        savedCharacter = unitData->weaponCharacter[weaponIndex];
-        savedWeaponResource = unitData->weaponResource[weaponIndex];
-        unitData->weaponResource[weaponIndex] = weaponTask->resourceId;
-        unitData->weaponCharacter[weaponIndex] = weaponTask->characterId;
+        savedCharacter = unitData->weaponMount[weaponIndex];
+        savedWeaponResource = unitData->weapon[weaponIndex];
+        unitData->weapon[weaponIndex] = weaponTask->weaponId;
+        unitData->weaponMount[weaponIndex] = weaponTask->characterId;
         hasMotionName = X1_OVERLAY_CALL(1, x1_dataMotNameGetMenu)(fileName, modelId, weaponIndex);
-        unitData->weaponResource[weaponIndex] = savedWeaponResource;
-        unitData->weaponCharacter[weaponIndex] = savedCharacter;
+        unitData->weapon[weaponIndex] = savedWeaponResource;
+        unitData->weaponMount[weaponIndex] = savedCharacter;
         if ((hasMotionName != 0) && (fileName[0] != '\0')) {
-            x1_MenuLoadFile(fileName, buffers->file[3]);
+            MenuModelLoadFile(fileName, buffers->file[3]);
             weaponTask->resourceLoaded = 1;
             return;
         }
@@ -673,9 +667,10 @@ void x1_MenuModelResourceMain(void) {
     /* Completes the load in progress and hands its handle to the requester. */
     if (x1_MenuModelResourceState.resource != 0) {
         MenuModelResourceAccess *resource;
-        unsigned int *result;
+        MenuModelResourceAccess **result;
         unsigned short completedResourceId;
         x1_MenuModelResourceState.resource->status = 1;
+        MenuModelTwinsRegister();
         resource = x1_MenuModelResourceState.resource;
         completedResourceId = x1_MenuModelResourceState.requests[0].resourceId;
         resource->resourceId = completedResourceId;
@@ -684,7 +679,7 @@ void x1_MenuModelResourceMain(void) {
         }
         result = x1_MenuModelResourceState.requests[0].result;
         x1_MenuModelResourceState.requests[0].result = 0;
-        __builtin_memcpy(result, &resource, sizeof(resource));
+        *result = resource;
         x1_MenuModelResourceState.resource = 0;
     }
     /* Moves the first queued request into slot 0 when the slot is empty. */
@@ -713,13 +708,11 @@ void x1_MenuModelResourceMain(void) {
         activeState->resource = x1_MenuModelMemoryGet(resourceId, memoryTypes[resourceClass]);
     }
     if (x1_MenuModelResourceState.resource == 0) {
-        int failure = -1;
-        unsigned short *requestId = &x1_MenuModelResourceState.requests[0].resourceId;
-        unsigned int *result = x1_MenuModelResourceState.requests[0].result;
-        unsigned int **resultSlot = &x1_MenuModelResourceState.requests[0].result;
-        *requestId = 0;
-        __builtin_memcpy(result, &failure, sizeof(failure));
-        *resultSlot = 0;
+        MenuModelResourceAccess **result = x1_MenuModelResourceState.requests[0].result;
+
+        x1_MenuModelResourceState.requests[0].resourceId = 0;
+        *result = MENU_MODEL_RESOURCE_FAILED;
+        x1_MenuModelResourceState.requests[0].result = 0;
         x1_MenuModelResourceState.requests[0].loadParam = 0;
         return;
     }
@@ -732,7 +725,7 @@ void x1_MenuModelResourceMain(void) {
 }
 
 /* Queues a request in the first free slot after the active one; drops it when none is free. */
-void x1_MenuModelResourceRequest(void *result, unsigned short resourceId, void *loadParam) {
+void x1_MenuModelResourceRequest(MenuModelResourceAccess **result, unsigned short resourceId, MenuModelUnit *loadParam) {
     int i;
 
     for (i = 1; i < MENU_MODEL_REGION_COUNT; i++) {
@@ -843,7 +836,7 @@ void x1_MenuModelSubWindowSet(MenuModelUnit *unit, int studioId, int mode) {
 }
 
 void x1_MenuModelSubWindowinit(void) {
-    memset(x1_MenuModelSubWindow, 0, MENU_MODEL_SUBWINDOW_COUNT * 0x10U);
+    memset(x1_MenuModelSubWindow, 0, sizeof(x1_MenuModelSubWindow));
 }
 
 /*
@@ -869,7 +862,7 @@ static void ActorAndResourceDispose(Actor **actorSlot, MenuModelResourceAccess *
     }
     if (mode != 1) {
         resource = *resourceSlot;
-        if ((resource != 0) && ((int)resource > 0)) {
+        if (MenuModelResourceValid(resource)) {
             resource->status = 0;
             clearedResource = *resourceSlot;
             *resourceSlot = 0;
@@ -878,7 +871,7 @@ static void ActorAndResourceDispose(Actor **actorSlot, MenuModelResourceAccess *
     }
 }
 
-void x1_MenuModelWeaponDispose(MenuModelWeapon *weapon) {
+void x1_MenuModelWeaponDispose(MenuModelUnit *weapon) {
     if (weapon != 0) {
         ActorAndResourceDispose(&weapon->x1_actor, &weapon->resource, 2);
     }
@@ -887,7 +880,7 @@ void x1_MenuModelWeaponDispose(MenuModelWeapon *weapon) {
 /* Disposes a unit's weapons, then its body and face actors and their resources. */
 void x1_MenuModelUnitDispose(MenuModelUnit *unit) {
     MenuModelUnit *self;
-    MenuModelWeapon **weaponSlot;
+    MenuModelUnit **weaponSlot;
     int weaponIndex;
     Actor **actorSlot;
     MenuModelResourceAccess **resourceSlot;
@@ -979,8 +972,8 @@ void x1_MenuModelUnitActorSet(MenuModelUnit *unit) {
             signed char characterMotion[MENU_MODEL_CHARACTER_COUNT] = {6, 2, 0, 0, 9, 7, 8, 0, 0, 10, 11};
             motion = characterMotion[unit->modelId - 1];
             if (unit->modelId == 2 && x1_MenuModelMemoryState.state == MENU_MODEL_MEMORY_MAIN_MENU) {
-                if (unit->unusedByCreateInit1->weaponResource[1] != 0) {
-                    motion = unit->unusedByCreateInit1->weaponResource[1] - 17;
+                if (unit->org->weapon[1] != 0) {
+                    motion = unit->org->weapon[1] - 17;
                 }
             }
         }
@@ -1054,7 +1047,7 @@ void x1_MenuModelUnitActorSet(MenuModelUnit *unit) {
  * Creates the actor for a weapon, parents its arms to the unit's actor and
  * sets its motion for the weapon id.
  */
-void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelWeapon *weapon) {
+void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelUnit *weapon) {
     Actor *x1_actor;
     Actor *parent;
     MenuModelResourceAccess *resource;
@@ -1067,11 +1060,11 @@ void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelWeapon *weapon) {
     x1_actor = x1_ACT_create(-1, weapon->resourceId);
     weapon->x1_actor = x1_actor;
     if (unit->modelId == 7 && weapon->weaponIndex == 1) {
-        resource = weapon->unit->weapon[0]->resource;
+        resource = weapon->owner->weapon[0]->resource;
     } else {
         resource = weapon->resource;
     }
-    memset(&x1_actor->menu, 0, 0x70);
+    memset(&x1_actor->menu, 0, sizeof(x1_actor->menu));
     x1_actor->drawEnv.flags = 0;
     x1_actor->modelResource = resource->file[0];
     x1_actor->matrixResource = resource->file[1];
@@ -1125,7 +1118,7 @@ void x1_MenuModelControl(MenuModelUnit *unit) {
     unsigned short buttons;
 
     if (x1_actor->menu.enabled) {
-        buttons = x1_PadData[0].buttons;
+        buttons = x1_PadData[0].directions;
         if (buttons & PAD_UP)
             rotation->x -= 0.1f;
         if (buttons & PAD_DOWN)
@@ -1139,7 +1132,7 @@ void x1_MenuModelControl(MenuModelUnit *unit) {
             if (x1_actor->scale.x <= 0.25f)
                 scale->x = 0.25f;
         }
-        if (x1_PadData[0].buttons & PAD_R2) {
+        if (x1_PadData[0].directions & PAD_R2) {
             scale->x += 0.02f;
             if (x1_actor->scale.x >= 0.9799995f)
                 scale->x = 0.9799995f;
@@ -1160,18 +1153,18 @@ void x1_MenuModelControl2(MenuModelUnit *unit, int preset) {
     MenuModelScaleLimits maximum;
 
     if (x1_actor->menu.enabled) {
-        if ((x1_PadData[0].buttons & PAD_R2) || (x1_PadData[1].buttons & PAD_R2)) {
-            if ((x1_PadData[0].buttons & PAD_UP) || (x1_PadData[1].buttons & PAD_UP)) {
+        if ((x1_PadData[0].directions & PAD_R2) || (x1_PadData[1].directions & PAD_R2)) {
+            if ((x1_PadData[0].directions & PAD_UP) || (x1_PadData[1].directions & PAD_UP)) {
                 if (rotation->x >= -0.499999f)
                     rotation->x -= 0.1f;
             }
-            if ((x1_PadData[0].buttons & PAD_DOWN) || (x1_PadData[1].buttons & PAD_DOWN)) {
+            if ((x1_PadData[0].directions & PAD_DOWN) || (x1_PadData[1].directions & PAD_DOWN)) {
                 if (rotation->x <= 1.0f)
                     rotation->x += 0.1f;
             }
-            if ((x1_PadData[0].buttons & PAD_LEFT) || (x1_PadData[1].buttons & PAD_LEFT))
+            if ((x1_PadData[0].directions & PAD_LEFT) || (x1_PadData[1].directions & PAD_LEFT))
                 rotation->y -= 0.1f;
-            if ((x1_PadData[0].buttons & PAD_RIGHT) || (x1_PadData[1].buttons & PAD_RIGHT))
+            if ((x1_PadData[0].directions & PAD_RIGHT) || (x1_PadData[1].directions & PAD_RIGHT))
                 rotation->y += 0.1f;
             if (rotation->x > 3.1415927f)
                 rotation->x = rotation->x - 3.1415927f + -3.1415927f;
@@ -1181,14 +1174,14 @@ void x1_MenuModelControl2(MenuModelUnit *unit, int preset) {
                 rotation->y = rotation->y - 3.1415927f + -3.1415927f;
             else if (rotation->y < -3.1415927f)
                 rotation->y = rotation->y + 3.1415927f + 3.1415927f;
-        } else if ((x1_PadData[0].buttons & PAD_L2) || (x1_PadData[1].buttons & PAD_L2)) {
-            if ((x1_PadData[0].buttons & PAD_UP) || (x1_PadData[1].buttons & PAD_UP)) {
+        } else if ((x1_PadData[0].directions & PAD_L2) || (x1_PadData[1].directions & PAD_L2)) {
+            if ((x1_PadData[0].directions & PAD_UP) || (x1_PadData[1].directions & PAD_UP)) {
                 minimum = x1_minimumScaleTable[0];
                 scale->x -= 0.02f;
                 if (x1_actor->scale.x <= minimum.value[preset])
                     scale->x = minimum.value[preset];
             }
-            if ((x1_PadData[0].buttons & PAD_DOWN) || (x1_PadData[1].buttons & PAD_DOWN)) {
+            if ((x1_PadData[0].directions & PAD_DOWN) || (x1_PadData[1].directions & PAD_DOWN)) {
                 maximum = x1_maximumScaleTable[0];
                 scale->x += 0.02f;
                 if (x1_actor->scale.x >= maximum.value[preset])
@@ -1225,7 +1218,7 @@ void x1_MenuModelNavelMove(MenuModelUnit *unit) {
     x1_xglFontDebugPrintf(98, 56, x1_navelScaleXFormat, (double)x1_actor->scale.x);
 }
 
-void x1_MenuModelMotionSet(MenuModelMotionTarget *target, unsigned int dataId) {
+void x1_MenuModelMotionSet(MenuModelUnit *target, unsigned int dataId) {
     Actor *x1_actor;
 
     x1_actor = target->x1_actor;
@@ -1300,7 +1293,7 @@ static void MenuModelDrawTypeSet(Actor *x1_actor, int drawType) {
 /* Applies drawType to the weapon in weaponIndex, when it has an actor. */
 void x1_MenuModelWeaponOpen(MenuModelUnit *unit, int drawType, int weaponIndex) {
     Actor *x1_actor;
-    MenuModelWeapon *weapon;
+    MenuModelUnit *weapon;
 
     if (unit != 0) {
         weapon = unit->weapon[weaponIndex];
@@ -1323,7 +1316,7 @@ void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType) {
     }
 }
 
-void x1_MenuModelDrawTypeMain(MenuModelDrawContext *context) {
+void x1_MenuModelDrawTypeMain(MenuModelUnit *context) {
     Actor *x1_actor;
 
     x1_actor = context->x1_actor;
@@ -1335,19 +1328,19 @@ void x1_MenuModelDrawTypeMain(MenuModelDrawContext *context) {
 }
 
 /* Per-frame task of a weapon: waits for its resource, spawns its actor, then runs it until it ends. */
-static void tskMenuModelWeaponTaskMain(XglTaskPrefix *task) {
-    MenuModelWeapon *weapon;
+static int tskMenuModelWeaponTaskMain(XglTaskPrefix *task) {
+    MenuModelUnit *weapon;
     Actor *x1_actor;
     MenuModelUnit *unit;
-    void *resource;
+    MenuModelResourceAccess *resource;
 
-    weapon = (MenuModelWeapon *)task;
+    weapon = MenuModelRecord(task);
     x1_actor = weapon->x1_actor;
     resource = weapon->resource;
     if (x1_MenuModelFlag & MENU_MODEL_FLAG_BREAK) {
         weapon->taskPhase = MENU_MODEL_PHASE_END;
     }
-    unit = weapon->unit;
+    unit = weapon->owner;
     if (unit == 0) {
         weapon->taskPhase = MENU_MODEL_PHASE_END;
     } else if (unit->modelId == 7 && weapon->weaponIndex == 1) {
@@ -1365,7 +1358,7 @@ static void tskMenuModelWeaponTaskMain(XglTaskPrefix *task) {
         /* fall through */
     case MENU_MODEL_PHASE_WAIT_RESOURCE:
         if (resource != 0) {
-            if ((int)resource < 0) {
+            if (resource == MENU_MODEL_RESOURCE_FAILED) {
                 weapon->taskPhase = MENU_MODEL_PHASE_END;
             } else if (unit->x1_actor != 0 && unit->x1_actor->menu.transparency == 1.0f) {
                 weapon->taskPhase = MENU_MODEL_PHASE_SPAWN;
@@ -1374,47 +1367,49 @@ static void tskMenuModelWeaponTaskMain(XglTaskPrefix *task) {
         break;
     case MENU_MODEL_PHASE_SPAWN:
         x1_MenuModelWeaponActorSet(unit, weapon);
-        x1_MenuModelWeaponOpen(weapon->unit, MENU_MODEL_DRAW_FADE_IN, weapon->weaponIndex);
+        x1_MenuModelWeaponOpen(weapon->owner, MENU_MODEL_DRAW_FADE_IN, weapon->weaponIndex);
         weapon->taskPhase = MENU_MODEL_PHASE_RUN;
         weapon->active = 1;
         break;
     case MENU_MODEL_PHASE_RUN: break;
     case MENU_MODEL_PHASE_END:
-        x1_MenuModelResourceCancel3((MenuModelUnit *)weapon);
+        x1_MenuModelResourceCancel3(weapon);
         x1_MenuModelWeaponDispose(weapon);
         if (weapon->result != 0) {
             *weapon->result = 0;
         }
         x1_xglTaskWaitRemove(task);
-        CreateInit((MenuModelUnit *)weapon);
-        return;
+        CreateInit(weapon);
+        weapon->task = 0;
+        return 0;
     }
-    if (weapon->extFunc != 0) {
-        weapon->extFunc(weapon, weapon->extContext);
+    if (weapon->extFunc1 != 0) {
+        weapon->extFunc1(weapon, weapon->extFunc2);
     }
     if (x1_actor != 0) {
-        x1_MenuModelDrawTypeMain((MenuModelDrawContext *)weapon);
+        x1_MenuModelDrawTypeMain(weapon);
         if (weapon->resourceLoaded != 0) {
             x1_ACT_updateMotion(x1_actor);
         }
     }
+    return 0;
 }
 
 /*
  * Per-frame task of a unit: waits for its resource, spawns its actor, then
  * updates and draws it. END tears down the unit and its weapons.
  */
-static void tskMenuModelTaskMain(XglTaskPrefix *task) {
+static int tskMenuModelTaskMain(XglTaskPrefix *task) {
     MenuModelUnit *unit;
     Actor *x1_actor;
     ActorMenuControl *control;
-    MenuModelWeapon **weaponSlot;
+    MenuModelUnit **weaponSlot;
     DoublewordAlignedVector4 zero;
     int remainingWeapons;
     int terminatingPhase;
-    void *resource;
+    MenuModelResourceAccess *resource;
 
-    unit = (MenuModelUnit *)task;
+    unit = MenuModelRecord(task);
     x1_actor = unit->x1_actor;
     resource = unit->resource;
     if (x1_MenuModelFlag & MENU_MODEL_FLAG_BREAK) {
@@ -1427,7 +1422,7 @@ static void tskMenuModelTaskMain(XglTaskPrefix *task) {
         /* fall through */
     case MENU_MODEL_PHASE_WAIT_RESOURCE:
         if (resource != 0) {
-            if ((int)resource < 0) {
+            if (resource == MENU_MODEL_RESOURCE_FAILED) {
                 unit->taskPhase = MENU_MODEL_PHASE_END;
             } else {
                 unit->taskPhase = MENU_MODEL_PHASE_SPAWN;
@@ -1443,21 +1438,22 @@ static void tskMenuModelTaskMain(XglTaskPrefix *task) {
         x1_MenuModelSubWindowBreak(unit);
         x1_MenuModelResourceCancel3(unit);
         x1_MenuModelUnitDispose(unit);
-        if (unit->unusedByCreateInit4 != 0) {
-            *unit->unusedByCreateInit4 = 0;
+        if (unit->result != 0) {
+            *unit->result = 0;
         }
         terminatingPhase = -1;
         weaponSlot = unit->weapon;
         for (remainingWeapons = MENU_MODEL_WEAPON_COUNT - 1; remainingWeapons >= 0; remainingWeapons--) {
             if (*weaponSlot != 0) {
                 (*weaponSlot)->taskPhase = terminatingPhase;
-                tskMenuModelWeaponTaskMain((XglTaskPrefix *)*weaponSlot);
+                tskMenuModelWeaponTaskMain((*weaponSlot)->task);
             }
             weaponSlot++;
         }
         x1_xglTaskWaitRemove(task);
         CreateInit(unit);
-        return;
+        unit->task = 0;
+        return 0;
     }
     if (unit->extFunc1 != 0) {
         unit->extFunc1(unit, unit->extFunc2);
@@ -1484,7 +1480,7 @@ static void tskMenuModelTaskMain(XglTaskPrefix *task) {
         if (control->enabled != 0) {
             x1_MenuModelSubWindowMain(unit);
             x1_MenuModelNavelMove(unit);
-            x1_MenuModelDrawTypeMain((MenuModelDrawContext *)unit);
+            x1_MenuModelDrawTypeMain(unit);
         }
         x1_ACT_updateMotion(x1_actor);
         x1_ACT_modelDraw(x1_actor);
@@ -1494,6 +1490,7 @@ static void tskMenuModelTaskMain(XglTaskPrefix *task) {
             unit->active = 1;
         }
     }
+    return 0;
 }
 
 /* Cancels the unit's pending resource requests and moves it to its end phase. */
@@ -1512,16 +1509,17 @@ static void CreateInit(MenuModelUnit *unit) {
     unit->active = 0;
     unit->extFunc1 = 0;
     unit->extFunc2 = 0;
-    unit->unusedByCreateInit1 = 0;
+    unit->org = 0;
     unit->subWindow = 0;
     unit->x1_actor = 0;
     unit->resource = 0;
     unit->actor2 = 0;
     unit->resource2 = 0;
     unit->skipWeaponRegionCleanup = 0;
-    unit->unusedByCreateInit2[0] = 0;
-    unit->unusedByCreateInit2[1] = 0;
-    unit->unusedByCreateInit4 = 0;
+    unit->owner = 0;
+    unit->weaponIndex = 0;
+    unit->resourceLoaded = 0;
+    unit->result = 0;
     for (weaponIndex = MENU_MODEL_WEAPON_COUNT - 1; weaponIndex >= 0; weaponIndex--) {
         unit->weapon[weaponIndex] = 0;
     }
@@ -1531,39 +1529,39 @@ static void CreateInit(MenuModelUnit *unit) {
  * Creates the weapon task for weaponIndex from the unit's weapon data, replacing
  * an existing weapon whose object id changed. Returns the new task, or 0.
  */
-XglTaskPrefix *x1_MenuModelWeaponCreate(MenuModelTaskWork *unit, XglTaskPrefix **result, int weaponIndex) {
-    MenuModelTaskWork *weapon;
+MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, void **result, int weaponIndex) {
+    MenuModelUnit *weapon;
 
     if (unit == 0) {
         return 0;
     }
-    if (unit->unitData == 0) {
+    if (unit->org == 0) {
         return 0;
     }
     if ((unsigned int)weaponIndex >= MENU_MODEL_WEAPON_COUNT) {
         return 0;
     }
     if (unit->weapon[weaponIndex] != 0) {
-        MenuModelTaskWork *oldWeapon = unit->weapon[weaponIndex];
+        MenuModelUnit *oldWeapon = unit->weapon[weaponIndex];
 
-        if (oldWeapon->objectId == unit->unitData->weaponResource[weaponIndex]) {
+        if (oldWeapon->weaponId == unit->org->weapon[weaponIndex]) {
             return 0;
         }
-        x1_MenuModelResourceCancel2((MenuModelUnit *)(void *)oldWeapon);
-        x1_MenuModelWeaponDispose((MenuModelWeapon *)unit->weapon[weaponIndex]);
+        x1_MenuModelResourceCancel2(oldWeapon);
+        x1_MenuModelWeaponDispose(unit->weapon[weaponIndex]);
         unit->weapon[weaponIndex]->taskPhase = MENU_MODEL_PHASE_END;
         unit->weapon[weaponIndex] = 0;
-        if (unit->unitData->weaponResource[weaponIndex] == 0) {
+        if (unit->org->weapon[weaponIndex] == 0) {
             return 0;
         }
     } else {
-        if (unit->unitData->weaponResource[weaponIndex] == 0) {
+        if (unit->org->weapon[weaponIndex] == 0) {
             return 0;
         }
     }
 
     /* Resource 0x13 creates no weapon task; it only sets the unit's motion to 2. */
-    if (unit->unitData->weaponResource[weaponIndex] == 0x13) {
+    if (unit->org->weapon[weaponIndex] == 0x13) {
         Actor *x1_actor = unit->x1_actor;
 
         x1_ACT_setMotion(x1_actor, 2);
@@ -1571,18 +1569,17 @@ XglTaskPrefix *x1_MenuModelWeaponCreate(MenuModelTaskWork *unit, XglTaskPrefix *
         return 0;
     }
 
-    weapon = (MenuModelTaskWork *)x1_xglTaskEntryNext(x1_MenuModelTask, (int (*)(XglTaskPrefix *))tskMenuModelWeaponTaskMain,
-                                                   x1_MenuModelTask != 0 ? x1_MenuModelTask->active_tail : 0);
+    weapon = MenuModelTaskEntry(tskMenuModelWeaponTaskMain);
     if (weapon == 0) {
         return 0;
     }
 
-    CreateInit((MenuModelUnit *)weapon);
+    CreateInit(weapon);
     weapon->weaponIndex = weaponIndex;
-    weapon->characterId = unit->unitData->weaponCharacter[weaponIndex];
-    weapon->objectId = unit->unitData->weaponResource[weaponIndex];
-    weapon->objectId = x1_MenuRWeaponCheck(weapon->objectId, (unsigned short)weapon->characterId);
-    weapon->resourceId = X1_OVERLAY_CALL(1, x1_dataWidGet)(weapon->objectId);
+    weapon->characterId = unit->org->weaponMount[weaponIndex];
+    weapon->weaponId = unit->org->weapon[weaponIndex];
+    weapon->weaponId = x1_MenuRWeaponCheck(weapon->weaponId, (unsigned short)weapon->characterId);
+    weapon->resourceId = X1_OVERLAY_CALL(1, x1_dataWidGet)(weapon->weaponId);
     if ((weapon->resourceId & 0xFF) == 0) {
         weapon->taskPhase = MENU_MODEL_PHASE_END;
         return 0;
@@ -1591,23 +1588,23 @@ XglTaskPrefix *x1_MenuModelWeaponCreate(MenuModelTaskWork *unit, XglTaskPrefix *
     unit->weapon[weaponIndex] = weapon;
     weapon->owner = unit;
     if (result != 0) {
-        weapon->result = (int *)result;
-        *result = (XglTaskPrefix *)weapon;
+        weapon->result = result;
+        *result = weapon;
     }
 
     /* For unit 7, weapon 1 shares weapon 0's resource: weapon 0 creates it and this one returns. */
-    if (unit->objectId == 7 && weapon->weaponIndex == 1) {
-        return (XglTaskPrefix *)weapon;
+    if (unit->modelId == 7 && weapon->weaponIndex == 1) {
+        return weapon;
     }
     x1_MenuModelResourceRequest(&weapon->resource, weapon->resourceId, weapon);
-    if (unit->objectId == 7 && weapon->weaponIndex == 0) {
+    if (unit->modelId == 7 && weapon->weaponIndex == 0) {
         short savedWeaponResource;
-        savedWeaponResource = unit->unitData->weaponResource[1];
-        unit->unitData->weaponResource[1] = unit->unitData->weaponResource[0];
+        savedWeaponResource = unit->org->weapon[1];
+        unit->org->weapon[1] = unit->org->weapon[0];
         x1_MenuModelWeaponCreate(unit, result, 1);
-        unit->unitData->weaponResource[1] = savedWeaponResource;
+        unit->org->weapon[1] = savedWeaponResource;
     }
-    return (XglTaskPrefix *)weapon;
+    return weapon;
 }
 
 /*
@@ -1620,8 +1617,7 @@ void x1_MenuModelCreate(void **result, int modelId) {
 
     if (modelId == 0)
         return;
-    unit = (MenuModelUnit *)x1_xglTaskEntryNext(x1_MenuModelTask, (int (*)(XglTaskPrefix *))tskMenuModelTaskMain,
-                                             x1_MenuModelTask ? x1_MenuModelTask->active_tail : 0);
+    unit = MenuModelTaskEntry(tskMenuModelTaskMain);
     if (unit == 0)
         return;
     CreateInit(unit);
@@ -1648,9 +1644,9 @@ void x1_MenuModelCreate(void **result, int modelId) {
         break;
     }
     if (x1_MenuModelMemoryState.state >= MENU_MODEL_MEMORY_MAIN_MENU && modelId < 33)
-        unit->unusedByCreateInit1 = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(modelId);
+        unit->org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(modelId);
     if (result != 0) {
-        unit->unusedByCreateInit4 = result;
+        unit->result = result;
         *result = unit;
     }
     x1_MenuModelResourceRequest(&unit->resource, unit->resourceId, 0);
@@ -1666,7 +1662,7 @@ void x1_MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit 
 
 Actor *x1_MenuModelWeaponActorGet(MenuModelUnit *unit, int weaponIndex) {
     Actor *x1_actor;
-    MenuModelWeapon *weapon;
+    MenuModelUnit *weapon;
 
     x1_actor = 0;
     if (unit != 0) {
@@ -1694,59 +1690,48 @@ void x1_MenuModelAllBreak(void) {
 
 /* Aligns pool to 16 bytes, builds the menu task list in it and returns the first byte after it. */
 void *x1_MenuModelInit(void *pool) {
-    pool = (void *)(((uintptr_t)pool + 0xF) & ~(uintptr_t)0xF);
+    pool = (unsigned char *)pool + (-(uintptr_t)pool & 0xF);
+    memset(menuModelRecords, 0, sizeof(menuModelRecords));
     x1_MenuModelTask = pool;
     x1_MenuModelFlag = 0;
-    pool = x1_xglTaskInitial(pool, 32, 0);
+    pool = x1_xglTaskInitial(pool, MENU_MODEL_TASK_COUNT, 0);
     x1_MenuModelResourceInit();
     x1_MenuModelSubWindowinit();
     return pool;
 }
 
-/* VIF DIRECT header followed by a packed GIF TEST_2 and two XYZF vertices. */
-void x1_MenuModelDirectSendZClear(void) {
-    typedef union MenuModelZClearRecord {
-        struct {
-            unsigned long long dmaTag;
-            unsigned long long vifCommands;
-        } dmaVif;
-        struct {
-            unsigned long long tag;
-            unsigned long long registers;
-        } gif;
-        struct {
-            unsigned long long value;
-            unsigned long long registerAddress;
-        } registerWrite;
-        MenuModelZClearVertex vertex;
-    } MenuModelZClearRecord;
-    volatile MenuModelZClearRecord *record = (volatile MenuModelZClearRecord *)0x70000000;
-    unsigned long long vifCommands = 0x5100000411000000ULL;
-    unsigned long long gifTag = 0x3023400000008001ULL;
-    unsigned long long gifRegisters = 0x55E;
-    unsigned long long testValue = 0x32001;
-    unsigned long long *dmaTag;
-    volatile MenuModelZClearVertex *vertices;
+/*
+ * Draws the depth clear of the model pass. The original sent a TEST_2 write and one sprite
+ * over the whole picture, from (-0.5, -0.5) to (511.5, 479.5) of the drawing area: TEST_2
+ * 0x32001 turns the alpha test on with NEVER, lets a failing pixel write its depth only
+ * (AFAIL ZB_ONLY) and tests depth with ALWAYS, and both corners carry depth 0, so the
+ * sprite sets the depth of every pixel to the farthest value without touching the color.
+ */
+static void MenuModelZClearDraw(void *user) {
+    ZrFrame *frame = x1_screen_frame();
+    ZrState state;
+    Zr2dVertex corners[2];
 
-    record[2].registerWrite.registerAddress = 0x47;
-    record[0].dmaVif.vifCommands = vifCommands;
-    record[1].gif.tag = gifTag;
-    record[1].gif.registers = gifRegisters;
-    record[2].registerWrite.value = testValue;
-    /* The tag is ordinary staging memory until the direct-send call. */
-    dmaTag = (unsigned long long *)&record[0].dmaVif.dmaTag;
-    *dmaTag = 0;
-    record += 3;
-    vertices = &record[0].vertex;
-    vertices[0].x = 0x6FF8;
-    vertices[0].y = 0x71F8;
-    vertices[1].x = 0x8FF8;
-    vertices[1].y = 0x8DF8;
-    vertices[1].fog = 0;
-    vertices[0].z = 0;
-    vertices[0].fog = 0;
-    vertices[1].z = 0;
-    x1_nmlModelDirectSend(1, (unsigned char *)0x70000000, 5);
+    (void)user;
+    if (frame == 0) {
+        return;
+    }
+    zr_state_default(&state);
+    state.alpha_test = ZR_ATEST_NEVER;
+    state.alpha_fail = ZR_AFAIL_DEPTH_ONLY;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 1;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&corners[0], 0x6FF8, 0x71F8, 0, 0, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], 0x8FF8, 0x8DF8, 0, 0, 0.0f, 0.0f);
+    corners[0].fog = 0;
+    corners[1].fog = 0;
+    zr_2d_sprite(frame, corners);
+}
+
+/* Queues the depth clear as direct data of mode 1, where the original queued its packet. */
+void x1_MenuModelDirectSendZClear(void) {
+    x1_nmlModelDirectDraw(1, MenuModelZClearDraw, 0);
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the

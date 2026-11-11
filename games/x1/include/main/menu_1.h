@@ -2,6 +2,65 @@
 #define INCLUDE_MAIN_MENU_1_H
 
 /*
+ * The unit record of a character, a BIC soldier or an A.G.W.S. (orgData[id - 1] of
+ * main/sdv.c, 0x180 bytes, saved as it is in the save block). dataUnitOrgGet returns it
+ * and calcTotalParaMenu returns a recalculated copy in the same layout, with the
+ * equipment added into the parameters and hp and ep clamped to the new maxima. The
+ * layout comes from the save data, so every member has a fixed width.
+ */
+typedef struct MenuUnitOrg {
+    short maxHp;            /* +0x00 */
+    short maxEp;            /* +0x02 */
+    short attack;           /* +0x04: Str */
+    short phyDefense;       /* +0x06: Vit */
+    short magAttack;        /* +0x08: Eatk */
+    short magDefense;       /* +0x0A: Edef */
+    signed char hitStat;    /* +0x0C: Dex */
+    signed char evadeStat;  /* +0x0D: Eva */
+    signed char agility;    /* +0x0E: Agl */
+    unsigned char unmodeled_0f[0x14 - 0x0F];
+    signed char level;      /* +0x14 */
+    unsigned char unmodeled_15[0x1E - 0x15];
+    short weight;           /* +0x1E */
+    unsigned char unmodeled_20[0x34 - 0x20];
+    short hp;               /* +0x34 */
+    short ep;               /* +0x36 */
+    unsigned char unmodeled_38[0x54 - 0x38];
+    short agwsId;              /* +0x54: the A.G.W.S. this character pilots */
+    short engineId;            /* +0x56: the generator of an A.G.W.S. */
+    short frameId;             /* +0x58: the frame of an A.G.W.S. */
+    signed char weaponMount[3]; /* +0x5A: the mount code of each weapon */
+    unsigned char unmodeled_5d[1];
+    short weapon[3];            /* +0x5E */
+    short accessory[3];         /* +0x64 */
+    unsigned short bullet[3];   /* +0x6A: the ammunition of each weapon */
+    unsigned char unmodeled_70[0x82 - 0x70];
+    short techniqueId[6];  /* +0x82 */
+    short etherId[12];     /* +0x8E */
+    short skillId[3];      /* +0xA6 */
+    unsigned char unmodeled_ac[0x180 - 0xAC];
+} MenuUnitOrg;
+
+_Static_assert(sizeof(MenuUnitOrg) == 0x180, "a unit record is 0x180 bytes");
+
+/*
+ * The player record of a character (plChaData[id - 1], 0xA8 bytes): what it has earned.
+ * dataPlChaGet returns it.
+ */
+typedef struct MenuPlayerRecord {
+    int exp;          /* +0x00 */
+    int nextExp;      /* +0x04: experience still needed for the next level */
+    short waitOffset; /* +0x08 */
+    short waitCount;  /* +0x0A */
+    int points;       /* +0x0C: T.Pts */
+    int etherPoints;  /* +0x10: E.Pts */
+    int skillPoints;  /* +0x14: S.Pts */
+    unsigned char unmodeled_18[0xA8 - 0x18];
+} MenuPlayerRecord;
+
+_Static_assert(sizeof(MenuPlayerRecord) == 0xA8, "a player record is 0xA8 bytes");
+
+/*
  * MenuTextGet returns a pointer to a per-entry text record of three string
  * pointers. The leading word is the display name: the fallback record
  * dumm_msg_8 holds "None" there, MenuTextGet stores the event item name or

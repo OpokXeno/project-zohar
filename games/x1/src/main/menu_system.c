@@ -13,6 +13,9 @@
 #include "main/ssd_set.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
+#include "main/xgl_pad.h"
+#include "menu_1.h"
+
 
 /* Rows of the system-options list; also the index into MenuWork.options. */
 enum {
@@ -82,39 +85,19 @@ typedef struct MenuSystemWork {
     unsigned char options[MENU_SYSTEM_OPTION_COUNT];
 } MenuSystemWork;
 
-typedef struct MenuSystemPad {
-    unsigned char unmodeled_00[0x2a];
-    unsigned short pressed;
-    unsigned char unmodeled_2c[0x56 - 0x2c];
-    unsigned char vibrationReset;
-    unsigned char unmodeled_57[0xbe - 0x57];
-    unsigned char vibrationStatus;
-} MenuSystemPad;
-
 typedef struct MenuSystemInfoBlock {
     unsigned char state;
     unsigned char active;
     unsigned char unmodeled_02[2];
     int color;
     WindowDX window;
-    unsigned char unmodeled_19c[0x1a0 - 0x19c];
-    short cursorX;
-    short cursorY;
-    unsigned char unmodeled_1a4[4];
-    int visible;
-    char *message;
-    unsigned char unmodeled_1b0[0x350 - 0x1b0];
+    MenuInfoBar bar; /* the argument of the window's callback MenuInfoWindow */
     char text[128];
 } MenuSystemInfoBlock;
 
 typedef struct MenuSystemMessageTable {
-    char *messages[MENU_SYSTEM_OPTION_COUNT];
+    const char *messages[MENU_SYSTEM_OPTION_COUNT];
 } MenuSystemMessageTable;
-
-typedef union MenuSystemMessageStorage {
-    MenuSystemMessageTable table;
-    unsigned int words[8];
-} MenuSystemMessageStorage;
 
 typedef struct MenuSystemPanelBox {
     short x;
@@ -148,14 +131,6 @@ typedef struct MenuSystemWindow {
     unsigned char unmodeled_1c[0x194 - 0x1c];
 } MenuSystemWindow;
 
-typedef struct MenuSystemChoice {
-    unsigned char unmodeled_00[2];
-    short enabled;
-    int x1_cursor;
-    const char *choices;
-    const char *question;
-} MenuSystemChoice;
-
 typedef struct MenuSystemMenuBlock {
     unsigned char state;
     unsigned char unmodeled_01[3];
@@ -168,7 +143,7 @@ typedef struct MenuSystemMenuBlock {
     EMessageParam choiceLabel[MENU_SYSTEM_CHOICE_ROWS];
     ECursolMainData choiceCursor;
     WindowDX confirmWindow;
-    MenuSystemChoice confirm;
+    MenuSelectBar confirm; /* the argument of the confirm window's callback MenuSelectWindow */
 } MenuSystemMenuBlock;
 
 typedef const char *MenuSystemOptionNames[2];
@@ -179,7 +154,8 @@ extern unsigned char *x1_MainMenuWorkEnd;
 extern int x1_MenuHddCheck;
 
 extern MenuSystemWork x1_MenuWork;
-extern MenuSystemPad x1_PadData;
+/* The vibration option is the pending actuator byte of both pads. */
+extern XglPadRecord x1_PadData[2];
 extern MenuSystemInfoBlock *x1_MenuSystemInfo;
 extern MenuSystemPasBlock *x1_MenuSystemPas;
 extern const char x1_MenuSystemOptionHelpText[];
@@ -206,14 +182,22 @@ extern const char x1_MenuSystemMonoText[8];
 extern const char x1_MenuSystemOffText[8];
 extern const char x1_MenuSystemOnText[8];
 extern const char x1_MenuSystemYesNoText[8];
-extern void x1_subMenuSystemInit(int workEnd);
+extern void x1_subMenuSystemInit(unsigned char *workEnd);
 extern void x1_subMenuSystemMain(void);
-void x1_tyaDisplaySetting(int mode);
+void x1_tyaDisplaySetting(u8 *framebufferOrMode);
 extern void x1_MenuBibrationSet(unsigned char pad, unsigned char mode, unsigned char strength, unsigned char duration);
 
 extern void x1_MenuSystemMenuMain(void);
-const MenuSystemMessageStorage x1_messageTexts = {
-    .words = {0x004C9338, 0x004C9380, 0x004C93A8, 0x004C93D0, 0x004C93F8, 0x004C9428, 0x004C9460, 0}};
+/* The message bar's help text of each option row. */
+const MenuSystemMessageTable x1_messageTexts = {{
+    "Set all sound output during game to stereo or mono. \nDefault: Stereo",
+    "Remember cursor location.\nDefault: On",
+    "Set vibration On/Off.\nDefault: On",
+    "Set radar display On/Off.\nDefault: On",
+    "Adjust game display position on TV monitor.",
+    "Set data location.\nOn: Hard Disk Drive\nOff: DVD-ROM",
+    "Return to default settings.",
+}};
 
 const char x1_monitorSettingsText[24] = "Monitor Settings";
 
@@ -313,7 +297,7 @@ void x1_MenuSystemPasMain(void) {
  */
 void x1_MenuSystemInfoMain(void) {
     MenuSystemInfoBlock *info = x1_MenuSystemInfo;
-    MenuSystemMessageTable messageTable = x1_messageTexts.table;
+    MenuSystemMessageTable messageTable = x1_messageTexts;
     short targetY;
 
     if (info->state != MENU_SYSTEM_BLOCK_INIT) {
@@ -327,15 +311,15 @@ void x1_MenuSystemInfoMain(void) {
         info->window.width = 544;
         info->window.height = 78;
         info->window.style = info->color;
-        info->window.close_callback_arg = &info->cursorX;
-        info->cursorX = 0;
+        info->window.close_callback_arg = &info->bar;
+        info->bar.x = 0;
         info->window.close_callback = x1_MenuInfoWindow;
         info->window.state = WINDOWDX_STATE_OPEN;
-        info->cursorY = 0;
-        info->message = 0;
+        info->bar.y = 0;
+        info->bar.text = 0;
         x1_WindowDXMain(&info->window);
         info->window.state = WINDOWDX_STATE_READY;
-        info->visible = 1;
+        info->bar.inputLock = 1;
         info->active = (info->window.state == WINDOWDX_STATE_READY);
         memset(info->text, 0, sizeof(info->text));
         info->state = MENU_SYSTEM_BLOCK_RUN;
@@ -353,7 +337,7 @@ void x1_MenuSystemInfoMain(void) {
     default: targetY = 512; break;
     }
     x1_MoveSlide(&info->window.y, &targetY, 3.0f);
-    info->message = info->text;
+    info->bar.text = info->text;
     x1_WindowDXMain(&info->window);
 }
 
@@ -435,12 +419,12 @@ void x1_MenuSystemMenuMain(void) {
         menu->confirmWindow.width = 169;
         menu->confirmWindow.height = 102;
         menu->confirmWindow.tag_id = x1_selectionText;
-        menu->confirm.choices = msg03_4_0036DD30[1];
+        menu->confirm.text = msg03_4_0036DD30[1];
         menu->confirmWindow.close_callback = x1_MenuSelectWindow;
         menu->confirmWindow.close_callback_arg = &menu->confirm;
-        menu->confirm.question = msg03_4_0036DD30[0];
+        menu->confirm.heading = msg03_4_0036DD30[0];
         menu->confirm.x1_cursor = 0;
-        menu->confirmWindow.state = menu->confirm.enabled = 1;
+        menu->confirmWindow.state = menu->confirm.rows = 1;
         x1_WindowDXMain(confirmWindow);
         menu->confirmWindow.state = WINDOWDX_STATE_READY;
         menu->state = MENU_SYSTEM_BLOCK_RUN;
@@ -543,13 +527,13 @@ void x1_MenuSystemInitSet(void) {
     x1_SaveData[SAVE_DATA_CURSOR_MEMORY] = 0;
     x1_MenuWork.padMode = 0;
     x1_SaveData[SAVE_DATA_VIBRATION] = 0;
-    x1_PadData.vibrationReset = 0;
-    x1_PadData.vibrationStatus = 0;
+    x1_PadData[0].actuator_pending = 0;
+    x1_PadData[1].actuator_pending = 0;
     x1_MenuWork.radarMode = 0;
     x1_PartyRadarDispSet(1);
     party = x1_PartyDataGet();
     x1_MenuWork.displayMode = party->radar_disp ^ 1;
-    x1_tyaDisplaySetting(1);
+    x1_tyaDisplaySetting((u8 *)1);
     if (x1_MenuWork.hddMounted != 0) {
         x1_SaveData[SAVE_DATA_HDD] = 0;
         x1_xglHddActivate(1);
@@ -588,13 +572,13 @@ void x1_subMenuSystemMain(void) {
             x1_MenuWork.messageIndex = selection;
             if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD)
                 x1_MenuWork.messageIndex = selection + (selection - previousSelection);
-            if (x1_PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 __builtin_memcpy(optionStates, x1_optionStateTable, sizeof(optionStates));
                 if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_MONITOR) {
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     x1_MenuModelMemorySet(0);
                     x1_xglSleep();
-                    x1_tyaDisplaySetting((int)x1_MenuModelWorkTop);
+                    x1_tyaDisplaySetting(x1_MenuModelWorkTop);
                 } else if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD && x1_MenuWork.hddMounted == 0) {
                     x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 } else if (optionStates[x1_MenuWork.messageIndex] != 0) {
@@ -603,7 +587,7 @@ void x1_subMenuSystemMain(void) {
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 }
             }
-            if (x1_PadData.pressed & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_CLOSE;
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             }
@@ -616,7 +600,7 @@ void x1_subMenuSystemMain(void) {
             break;
         {
             x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 __builtin_memcpy(outputModes, x1_outputModeTable, sizeof(outputModes));
                 x1_SsdSetOutputMode(outputModes[x1_MenuWork.choiceIndex]);
                 x1_SaveData[SAVE_DATA_SOUND_OUTPUT] = outputModes[x1_MenuWork.choiceIndex];
@@ -625,7 +609,7 @@ void x1_subMenuSystemMain(void) {
                 x1_MenuWork.soundOutput = x1_SaveData[SAVE_DATA_SOUND_OUTPUT] ^ 1;
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            if (x1_PadData.pressed & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -639,7 +623,7 @@ void x1_subMenuSystemMain(void) {
             break;
         {
             x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 PartyDataPrefix *party;
                 __builtin_memcpy(displayModes, x1_displayModeTable, sizeof(displayModes));
                 x1_PartyRadarDispSet(displayModes[x1_MenuWork.choiceIndex]);
@@ -649,7 +633,7 @@ void x1_subMenuSystemMain(void) {
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            if (x1_PadData.pressed & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -663,11 +647,11 @@ void x1_subMenuSystemMain(void) {
             break;
         {
             x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 __builtin_memcpy(vibrationModes, x1_vibrationModeTable, sizeof(vibrationModes));
-                x1_PadData.vibrationReset = vibrationModes[x1_MenuWork.choiceIndex];
+                x1_PadData[0].actuator_pending = vibrationModes[x1_MenuWork.choiceIndex];
                 x1_SaveData[SAVE_DATA_VIBRATION] = vibrationModes[x1_MenuWork.choiceIndex];
-                x1_PadData.vibrationStatus = vibrationModes[x1_MenuWork.choiceIndex];
+                x1_PadData[1].actuator_pending = vibrationModes[x1_MenuWork.choiceIndex];
                 x1_MenuWork.radarMode = vibrationModes[x1_MenuWork.choiceIndex];
                 if (vibrationModes[x1_MenuWork.choiceIndex] == 0)
                     x1_MenuBibrationSet(0, 1, MENU_SYSTEM_VIBRATION_TEST_STRENGTH, MENU_SYSTEM_VIBRATION_TEST_DURATION);
@@ -675,7 +659,7 @@ void x1_subMenuSystemMain(void) {
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            if (x1_PadData.pressed & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -689,7 +673,7 @@ void x1_subMenuSystemMain(void) {
             break;
         {
             x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 __builtin_memcpy(padModes, x1_padModeTable, sizeof(padModes));
                 x1_SaveData[SAVE_DATA_CURSOR_MEMORY] = padModes[x1_MenuWork.choiceIndex];
                 x1_MenuWork.padMode = padModes[x1_MenuWork.choiceIndex];
@@ -697,7 +681,7 @@ void x1_subMenuSystemMain(void) {
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            if (x1_PadData.pressed & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -711,7 +695,7 @@ void x1_subMenuSystemMain(void) {
             break;
         {
             x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 if (x1_MenuWork.choiceIndex == 0) {
                     x1_MenuSystemInitSet();
                     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
@@ -723,7 +707,7 @@ void x1_subMenuSystemMain(void) {
                     x1_xglSoundEffectNormalID(SE_CANCEL, 0);
                 }
             }
-            if (x1_PadData.pressed & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -737,7 +721,7 @@ void x1_subMenuSystemMain(void) {
             break;
         {
             x1_MenuWork.choiceIndex = x1_MenuSelectMove(x1_MenuWork.choiceIndex, MENU_SYSTEM_CHOICE_COUNT, 0);
-            if (x1_PadData.pressed & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 __builtin_memcpy(hddModes, x1_hddModeTable, sizeof(hddModes));
                 x1_SaveData[SAVE_DATA_HDD] = hddModes[x1_MenuWork.choiceIndex] ^ 1;
                 x1_xglHddActivate(hddModes[x1_MenuWork.choiceIndex]);
@@ -746,7 +730,7 @@ void x1_subMenuSystemMain(void) {
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
-            if (x1_PadData.pressed & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
                 x1_MenuWork.inputDelay = MENU_SYSTEM_DELAY_CHOICE;
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -770,17 +754,17 @@ void x1_subMenuSystemMain(void) {
 
 /* Places the option blocks after workEnd, loads the saved option values and
  * checks for a mounted HDD. */
-void x1_subMenuSystemInit(int workEnd) {
+void x1_subMenuSystemInit(unsigned char *workEnd) {
     PartyDataPrefix *party;
-    void *x1_cursor = (void *)((workEnd + 127) & -128);
+    unsigned char *x1_cursor = workEnd + (-(uintptr_t)workEnd & 127);
 
-    x1_MenuSystemPas = x1_cursor;
+    x1_MenuSystemPas = (MenuSystemPasBlock *)x1_cursor;
     x1_cursor += sizeof(*x1_MenuSystemPas);
     x1_MenuSystemPas->state = MENU_SYSTEM_BLOCK_INIT;
-    x1_MenuSystemInfo = x1_cursor;
+    x1_MenuSystemInfo = (MenuSystemInfoBlock *)x1_cursor;
     x1_cursor += sizeof(*x1_MenuSystemInfo);
     x1_MenuSystemInfo->state = MENU_SYSTEM_BLOCK_INIT;
-    x1_MenuSystemMenu = x1_cursor;
+    x1_MenuSystemMenu = (MenuSystemMenuBlock *)x1_cursor;
     x1_cursor += sizeof(*x1_MenuSystemMenu);
     x1_MenuSystemMenu->state = MENU_SYSTEM_BLOCK_INIT;
     x1_MenuWork.nextState = MENU_SYSTEM_STATE_LIST;
@@ -808,7 +792,7 @@ void x1_MenuSystem(void) {
         /* Both completion paths share this do { } while (0) scope. */
         do {
         case MENU_SYSTEM_TASK_INIT:
-            x1_subMenuSystemInit((int)x1_MainMenuWorkEnd);
+            x1_subMenuSystemInit(x1_MainMenuWorkEnd);
             x1_MenuWork.menuState = MENU_SYSTEM_TASK_RUN;
             /* fall through */
         case MENU_SYSTEM_TASK_RUN:
@@ -824,7 +808,7 @@ void x1_MenuSystem(void) {
 
 void x1_MenuSystem2Init(void) {
     x1_endPrintInit();
-    x1_subMenuSystemInit((int)x1_MainMenuWorkEnd);
+    x1_subMenuSystemInit(x1_MainMenuWorkEnd);
 }
 
 /* Runs one frame of the options screen for a caller that polls it; returns

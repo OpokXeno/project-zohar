@@ -8,6 +8,8 @@
 #include "main/data.h"
 #include "main/res_get_path.h"
 #include "main/xgl_mc.h"
+#include "main/save_block.h"
+#include "ov01/data_unit_org_get.h"
 
 /* Event flags tested through xglFlagsGet. */
 #define MENU_FLAG_SHION_MWS 0x3FF
@@ -22,10 +24,6 @@
 #define MENU_EVENT_ITEM_SHION_MWS 10
 #define MENU_WEAPON_SHION_MWS 0x45
 
-/* SaveData offsets: the cursor-keep option byte (read by MenuCursorKeepCheck)
- * and the five shop discount levels, one per price rate class. */
-#define SAVE_MENU_CURSOR_KEEP 0x44
-#define SAVE_MENU_DISCOUNT_LEVELS 0x102DC
 
 /* mapex.bin: info texts, then item names at +0x3C0, then map names at +0x540. */
 #define MAPEX_ITEM_NAME_OFFSET 0x3C0
@@ -160,47 +158,6 @@ typedef struct MenuNumberDigits {
     const char *text[10];
 } MenuNumberDigits;
 
-typedef struct WeaponStatus WeaponStatus;
-
-/*
- * Weapon status record returned by dataWpnGet. MenuBulletCheck reads only the
- * flags halfword at +0x6, whose bit 0x100 marks a weapon that needs bullets.
- */
-struct WeaponStatus {
-    unsigned char unmodeled_00[6];
-    unsigned short flags;              /* +0x6: bit 0x100 - weapon needs bullets */
-    unsigned short characterEquipMask; /* +0x8 */
-    unsigned char unmodeled_0a[2];
-    short weaponClassMask; /* +0xc */
-};
-
-typedef struct BulletData BulletData;
-
-/*
- * Bullet/attachment record returned by dataAttGet, indexed by ammoId. Only the
- * owning weapon id at +0xC is read here.
- */
-struct BulletData {
-    unsigned char unmodeled_00[0xC];
-    short weaponId; /* +0xC: the weapon this ammunition belongs to */
-};
-
-/*
- * Per-character record returned by dataUnitOrgGet. Only the equipment and
- * skill fields read in this file are modeled.
- */
-typedef struct {
-    unsigned char unmodeled_00[0x54];
-    short agwsId; /* +0x54 */
-    unsigned char unmodeled_056[0x5a - 0x56];
-    signed char weaponMount[MENU_WEAPON_SLOT_COUNT]; /* +0x5a */
-    unsigned char unmodeled_05d[0x5e - 0x5d];
-    short weapon[MENU_WEAPON_SLOT_COUNT];         /* +0x5E */
-    short accessoryId[MENU_ACCESSORY_SLOT_COUNT]; /* +0x64 */
-    unsigned char unmodeled_06a[0x8e - 0x6a];
-    short etherId[MENU_ETHER_SLOT_COUNT]; /* +0x8e */
-    short skillId[MENU_SKILL_SLOT_COUNT]; /* +0xa6 */
-} UnitOrgWeapons;
 
 struct MenuScenarioRange {
     int scenario;
@@ -235,16 +192,6 @@ extern const unsigned char x1_blankText[1];
 extern const int x1_wpnMountIdTable[8];
 
 extern const int x1_boxPriceTable[MENU_EVENT_ITEM_SHOP_COUNT];
-extern const char x1_MenuDigit0Text[8];
-extern const char x1_MenuDigit1Text[8];
-extern const char x1_MenuDigit2Text[8];
-extern const char x1_MenuDigit3Text[8];
-extern const char x1_MenuDigit4Text[8];
-extern const char x1_MenuDigit5Text[8];
-extern const char x1_MenuDigit6Text[8];
-extern const char x1_MenuDigit7Text[8];
-extern const char x1_MenuDigit8Text[8];
-extern const char x1_MenuDigit9Text[8];
 extern const char x1_registeredReserveText[19];
 extern const char x1_registeredCombatantText[21];
 extern const char x1_combatantText[10];
@@ -318,7 +265,7 @@ extern const char x1_yamamotoMotPath[19];
 extern const char x1_motionPath[13];
 extern const char x1_menuAgwsName[9];
 extern const char x1_mtnMeqpName[9];
-extern const char x1_gunoMotionName[9];
+extern char x1_gunoMotionName[9];
 
 int x1_OptMntToPosEquip(int mountCode);
 
@@ -327,13 +274,16 @@ int x1_xglFlagsGet(int bitOffset, int bitCount);
 /* MenuLoadFile is declared in window_tex_load.h. */
 extern void x1_MenuLoadFile(const char *name, void *buffer);
 
-extern WeaponStatus *x1_dataWpnGet(int weaponId);
-extern BulletData *x1_dataAttGet(int ammoId);
+extern WpnRecord *x1_dataWpnGet(int weaponId);
+extern BattleBulletPriceRecord *x1_dataAttGet(int bulletId);
+extern BattleAccessoryPriceRecord *x1_dataAccGet(int accessoryId);
+extern BattleItemPriceRecord *x1_dataItmGet(int itemId);
 extern BattleFramePriceRecord *x1_dataFrmGet(int frameId);
 extern BattleEnginePriceRecord *x1_dataEngGet(int engineId);
-extern UnitOrgWeapons *x1_dataUnitOrgGet(int chrNo);
-extern BattleWeaponPriceRecord *x1_dataWpnGet(int weaponId);
+extern MenuUnitOrg *x1_dataUnitOrgGet(int chrNo);
 extern short x1_dataSpecLearnGet(int characterId, int specialId);
+extern int x1_dataEtherLearnGet(int cid, int techniqueId);
+extern int x1_dataSkillLearnGet(int cid, int skillId);
 extern MenuTextEntry *x1_dataEthNameGet(unsigned int itemId);
 extern MenuTextEntry *x1_dataItmNameGet(unsigned int itemId);
 extern MenuTextEntry *x1_dataSklNameGet(unsigned int itemId);
@@ -345,28 +295,19 @@ extern MenuTextEntry *x1_dataEngNameGet(unsigned int itemId);
 extern MenuTextEntry *x1_dataFrmNameGet(unsigned int itemId);
 extern char *x1_dataEvtItmNameGet(unsigned int itemId);
 const char *x1_MenuCharNameGet(unsigned int charId);
-/* dataUnitOrgGet's per-character record fields used by this TU are at
- * +0x5A, +0x5E, +0x64, and +0xA6. */
-extern BattleAccessoryPriceRecord *x1_dataAccGet(int accessoryId);
-
-extern BattleItemPriceRecord *x1_dataItmGet(int itemId);
-extern BattleBulletPriceRecord *x1_dataAttGet(int bulletId);
-extern BattleFramePriceRecord *x1_dataFrmGet(int frameId);
-extern BattleEnginePriceRecord *x1_dataEngGet(int engineId);
 static void MenuSortSubType00(unsigned int *first, unsigned int *second);
 static void MenuSortSubType01(unsigned int *first, unsigned int *second);
 static void MenuSortSubType02(int *first, int *second);
 static void MenuSortSubType03(int *first, int *second);
 static void MenuSortSubType04(int *first, int *second);
 static void MenuSortSubType05(int *first, int *second);
-extern struct MenuCharParameters *x1_calcTotalParaMenu(int charId, int *attack, int *defense);
+extern MenuUnitOrg *x1_calcTotalParaMenu(int charId, int *attack, int *defense);
 
 const struct MenuScenarioTable x1_scenarioRangeTable[1] = {
     {{{{500, 500, 500}, {400, 400, 399}, {399, 399, 300}, {197, 197, 100}, {56, 56, 1}}}, 0}};
 
-const MenuNumberDigits x1_numberDigitTexts = {{x1_MenuDigit0Text, x1_MenuDigit1Text, x1_MenuDigit2Text, x1_MenuDigit3Text,
-                                            x1_MenuDigit4Text, x1_MenuDigit5Text, x1_MenuDigit6Text, x1_MenuDigit7Text,
-                                            x1_MenuDigit8Text, x1_MenuDigit9Text}};
+/* The digit texts MenuNumberTextGet joins. The original kept them with the data of main/menu_item.c. */
+const MenuNumberDigits x1_numberDigitTexts = {{"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"}};
 
 const char x1_registeredReserveText[19] = "Registered Reserve";
 
@@ -419,7 +360,7 @@ static const char *f_ukn_name_16[] = {x1_ukunSName, x1_ukunBName};
 
 static const char *f_char_mot_17[3] = {x1_mtnMeqpName, x1_uknGName, x1_menuAgwsName};
 
-static char *f_mons_mot_18[] = {(char *)x1_gunoMotionName};
+static char *f_mons_mot_18[] = {x1_gunoMotionName};
 
 unsigned char x1_ParaDataChangeTbl[] = {6, 7, 0, 1, 2, 3, 4, 5};
 
@@ -479,7 +420,7 @@ int x1_MenuScenarioNoGet(void) {
 }
 
 int x1_MenuCursorKeepCheck(void) {
-    return x1_SaveData[SAVE_MENU_CURSOR_KEEP] == 0;
+    return x1_SaveData[X1_SAVE_OPTION_CURSOR] == 0;
 }
 
 /* Returns the mapex info text of a segment; segments 0 and 1 share the first string, each higher one skips one more
@@ -526,7 +467,7 @@ char *x1_MenuSegmentItemNameGet(int segment) {
  * from the CD, any other mode uses MenuLoadFile. Returns the end of the buffer.
  */
 unsigned char *x1_MenuMapExTextLoad(unsigned char *work, int mode) {
-    unsigned char *aligned = (unsigned char *)(((uintptr_t)work + 0xF) & ~(uintptr_t)0xF);
+    unsigned char *aligned = (unsigned char *)work + (-(uintptr_t)work & 0xF);
     unsigned char *next = aligned + MAPEX_BUFFER_SIZE;
 
     x1_map_ex_text = aligned;
@@ -560,7 +501,7 @@ const unsigned char *x1_MenuSaveMapNameGet(int mapId) {
  * from the CD, any other mode uses MenuLoadFile. Returns the end of the buffer.
  */
 void *x1_MenuSaveMapTextLoad(void *work, int mode) {
-    unsigned char *aligned = (unsigned char *)(((uintptr_t)work + 0xF) & ~(uintptr_t)0xF);
+    unsigned char *aligned = (unsigned char *)work + (-(uintptr_t)work & 0xF);
     unsigned char *next = aligned + SAVEMAP_BUFFER_SIZE;
 
     x1_save_map_text = (SaveMapNameEntry *)aligned;
@@ -582,7 +523,7 @@ int x1_MenuCharHpCheck(int charId) {
     int party[16];
     int index;
     int count;
-    struct MenuCharParameters *parameters;
+    MenuUnitOrg *parameters;
 
     if (charId == MENU_CHAR_NONE) {
         return 0;
@@ -618,7 +559,7 @@ int x1_MenuCharEpCheck(int charId) {
     int party[16];
     int index;
     int count;
-    struct MenuCharParameters *parameters;
+    MenuUnitOrg *parameters;
 
     if (charId == MENU_CHAR_NONE) {
         return 0;
@@ -1064,7 +1005,7 @@ int x1_MenuBoxMoneyGet(int index, int priceMode) {
         return 0;
     }
     if (priceMode == 0) {
-        const unsigned char *discountLevel = &x1_SaveData[SAVE_MENU_DISCOUNT_LEVELS];
+        const unsigned char *discountLevel = &x1_SaveData[X1_SAVE_DISCOUNT];
         for (rateIndex = 0; rateIndex < MENU_PRICE_RATE_COUNT; rateIndex++) {
             rate[rateIndex] = 1.0f - discountLevel[rateIndex] * 0.1f;
             if (rate[rateIndex] < 0.5f) {
@@ -1139,7 +1080,7 @@ const int x1_boxPriceTable[MENU_EVENT_ITEM_SHOP_COUNT] = {400, 100, 100};
 
 /* Returns the 1-based slot that holds skillId for the character, or 0 when none does. */
 int x1_MenuSkillEquipCheck(short charId, short skillId) {
-    UnitOrgWeapons *unitWeapons = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(charId);
+    MenuUnitOrg *unitWeapons = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(charId);
     int slot;
 
     for (slot = 0; slot < MENU_SKILL_SLOT_COUNT; slot++) {
@@ -1152,7 +1093,7 @@ int x1_MenuSkillEquipCheck(short charId, short skillId) {
 
 /* Sets skillId in the given slot, or in the first empty slot when slot is negative. */
 void x1_MenuSkillEquip(short charId, short skillId, int slot) {
-    UnitOrgWeapons *unitWeapons = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(charId);
+    MenuUnitOrg *unitWeapons = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(charId);
 
     if (slot >= 0) {
         unitWeapons->skillId[slot] = skillId;
@@ -1270,7 +1211,7 @@ int x1_OptMntToWpnPos(int mountCode) {
  * each pair from the weapon's mount mask.
  */
 int x1_WpnPosToOptMnt(int mountId, int weaponId) {
-    BattleWeaponPriceRecord *weapon = 0;
+    WpnRecord *weapon = 0;
     int result = 0;
 
     if (weaponId != 0) {
@@ -1331,7 +1272,7 @@ static int wpnInfoGet(int weaponType) {
 int x1_MenuWeaponEquipCheck(int charId, int weaponId) {
     unsigned short characterMask;
     int weaponClassMask;
-    WeaponStatus *weapon;
+    WpnRecord *weapon;
 
     if (charId == 0) {
         return 0;
@@ -1343,7 +1284,7 @@ int x1_MenuWeaponEquipCheck(int charId, int weaponId) {
     }
 
     weapon = x1_dataWpnGet(weaponId);
-    if ((weapon->weaponClassMask & weaponClassMask) == 0) {
+    if ((weapon->categoryMask & weaponClassMask) == 0) {
         return 0;
     }
     return (weapon->characterEquipMask & characterMask) != 0;
@@ -1355,8 +1296,8 @@ int x1_MenuWeaponEquipCheck(int charId, int weaponId) {
  * weapons block it. The weapon in replacementSlot is not counted.
  */
 int x1_MenuWeaponEquipPosCheck(int charId, int weaponId, int weaponPosition, int replacementSlot) {
-    UnitOrgWeapons *character;
-    BattleWeaponPriceRecord *weapon;
+    MenuUnitOrg *character;
+    WpnRecord *weapon;
     unsigned char occupiedPositions = 0;
     unsigned short blockedPositions = 0;
     int weight;
@@ -1501,7 +1442,7 @@ int x1_MenuWeaponEquipPosCheck(int charId, int weaponId, int weaponPosition, int
  */
 int x1_MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex) {
     unsigned short characterMask;
-    UnitOrgWeapons *characterWeapons;
+    MenuUnitOrg *characterWeapons;
     BattleAccessoryPriceRecord *accessory;
     unsigned short categoryToScan;
     int index;
@@ -1526,14 +1467,14 @@ int x1_MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex) {
         return 1;
     }
 
-    if (characterWeapons->accessoryId[slotIndex] != 0) {
-        BattleAccessoryPriceRecord *equipped = X1_OVERLAY_CALL(1, x1_dataAccGet)(characterWeapons->accessoryId[slotIndex]);
+    if (characterWeapons->accessory[slotIndex] != 0) {
+        BattleAccessoryPriceRecord *equipped = X1_OVERLAY_CALL(1, x1_dataAccGet)(characterWeapons->accessory[slotIndex]);
 
         if (equipped->category == accessory->category) {
             if (equipped->category != 2) {
                 return 1;
             }
-            if (characterWeapons->accessoryId[slotIndex] == accessoryId) {
+            if (characterWeapons->accessory[slotIndex] == accessoryId) {
                 return 1;
             }
         }
@@ -1543,13 +1484,13 @@ int x1_MenuAccessoryEquipCheck(int charId, int accessoryId, int slotIndex) {
 
     if (categoryToScan == 2) {
         for (index = 0; index < MENU_ACCESSORY_SLOT_COUNT; index++) {
-            if (characterWeapons->accessoryId[index] == accessoryId) {
+            if (characterWeapons->accessory[index] == accessoryId) {
                 return 0;
             }
         }
     } else if (accessory->category != 2) {
         for (index = 0; index < MENU_ACCESSORY_SLOT_COUNT; index++) {
-            short equippedId = characterWeapons->accessoryId[index];
+            short equippedId = characterWeapons->accessory[index];
 
             if (equippedId != 0) {
                 BattleAccessoryPriceRecord *equipped = X1_OVERLAY_CALL(1, x1_dataAccGet)(equippedId);
@@ -1626,7 +1567,7 @@ int x1_MenuAgwsPilotCheck(int agwsId) {
 
 /* Returns the summed wagl value of the character's equipped weapons, or 0 when chrNo is 0. */
 int x1_MenuAgwsWaglGet(int chrNo) {
-    UnitOrgWeapons *org;
+    MenuUnitOrg *org;
     short weaponId;
     int result;
     int total;
@@ -1803,9 +1744,9 @@ void x1_MenuSortSet(int bufferIndex, int categoryMask, int filter) {
     int partyCount;
     int *partyMember;
     int currentMember;
-    BattleWeaponPriceRecord *weapon;
+    WpnRecord *weapon;
     BattleAccessoryPriceRecord *accessory;
-    UnitOrgWeapons *character;
+    MenuUnitOrg *character;
     short selectedCharId;
     short *etherId;
     int currentEtherId;
@@ -2125,7 +2066,8 @@ const char x1_menuAgwsName[9] = "menuagws";
 
 const char x1_mtnMeqpName[9] = "mtn_meqp";
 
-const char x1_gunoMotionName[9] = "guno_000";
+/* MenuFileNameGet writes the monster number into the last three digits. */
+char x1_gunoMotionName[9] = "guno_000";
 
 /* Builds the file name for a resource kind and model or motion id in a shared buffer, and returns it. */
 char *x1_MenuFileNameGet(int id, unsigned int resourceKind) {

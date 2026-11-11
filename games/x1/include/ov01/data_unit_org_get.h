@@ -2,6 +2,7 @@
 #define INCLUDE_OV01_DATA_UNIT_ORG_GET_H
 
 #include "ov01/calc.h"
+#include "main/sdv.h"
 
 /* dataUnitInitGet selects 0x34-byte records. dataUnitInitSet copies maxHp and
  * maxEp to the unit's current HP and EP. MCamGetAtkRange and MCamGetDefRange
@@ -48,21 +49,22 @@ typedef struct TecRecord {
 _Static_assert(sizeof(TecRecord) == 0x18, "a technique record of the battle data is 0x18 bytes");
 
 typedef struct WpnRecord {
-    short attack; /* +0x00: base term of calcWpnAtkGet */
-    unsigned char unmodeled_02[4];
-    unsigned short flags; /* +0x06: bit 0x100 the weapon uses ammo (the shop's bullet panel) */
-    unsigned char unmodeled_08[2];
-    short motionType; /* +0x0A: 1 when the weapon slot loads its own technique motion */
-    unsigned char unmodeled_0c[3];
-    signed char apCost;     /* +0x0F */
-    unsigned char equipped; /* +0x10: calcAttWpnChk's check */
-    unsigned char unmodeled_11[1];
-    short wagl;  /* +0x12: the Wagl value the shop shows for an A.G.W.S. weapon */
-    short tecId; /* +0x14 */
+    short attack;                      /* +0x00: base term of calcWpnAtkGet */
+    BattleDataS32 price;               /* +0x02: the shop price (MenuBoxMoneyGet) */
+    unsigned short flags;              /* +0x06: bit 0x100 the weapon takes bullets (MenuBulletCheck, the shop's bullet panel) */
+    unsigned short characterEquipMask; /* +0x08: bit 0x8000 >> (character - 1) may equip it */
+    short motionType;                  /* +0x0A: 1 when the weapon slot loads its own technique motion */
+    unsigned short categoryMask;       /* +0x0C: 0x4000 a character weapon, 0x2000 an A.G.W.S. weapon */
+    unsigned char mountMask;           /* +0x0E: the A.G.W.S. mount positions it fits */
+    signed char apCost;                /* +0x0F */
+    unsigned char equipped;            /* +0x10: calcAttWpnChk's check */
+    unsigned char equipWeight;         /* +0x11: counts against an A.G.W.S.'s weight limit */
+    short wagl;                        /* +0x12: summed by MenuAgwsWaglGet, shown by the shop for an A.G.W.S. weapon */
+    short tecId;                       /* +0x14 */
     unsigned char unmodeled_16[2];
-    short dblAct; /* +0x18 */
-    short bullet; /* +0x1A: the default ammo the shop names */
-    short phyDefense; /* +0x1C */
+    short dblAct;                 /* +0x18 */
+    short bullet;                 /* +0x1A: the bullet a newly equipped weapon is loaded with, the one the shop names */
+    short phyDefense;             /* +0x1C */
     unsigned short physicalArmor; /* +0x1E: the P.Arm the shop shows for an A.G.W.S. weapon */
 } WpnRecord;
 

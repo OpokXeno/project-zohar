@@ -676,3 +676,12 @@ src/main/menu_ether.c
 src/main/menu_skill.c
 src/main/menu_skill.h
 src/main/menu_tec.c
+src/main/menu_1.c
+src/main/menu_1.h
+include/main/menu_1.h
+src/main/menu_para_pt_rate_get.c
+include/main/menu_para_pt_rate_get.h
+src/main/menu_system.c
+include/main/menu_system.h
+src/main/menu_model.c
+include/main/menu_model.h
