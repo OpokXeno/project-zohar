@@ -4247,13 +4247,7 @@ static float adjCurveRead(const float *curve, int index) {
     if (k == ADJ_CURVE_LAYOUT_COUNT || index < adjCurveLayout[k].count) {
         return curve[index];
     }
-    {
-        static int reported;
-        if (!reported) {
-            reported = 1;
-            ZDBG_ORIGINAL_BUG("unitCmdPosAdj: motion frame past the end of its step curve");
-        }
-    }
+    /* A read into the curves that follow gives the original's value: it is not reported. */
     for (; k < ADJ_CURVE_LAYOUT_COUNT; k++) {
         count = adjCurveLayout[k].count;
         if (index < count) {
@@ -4269,6 +4263,13 @@ static float adjCurveRead(const float *curve, int index) {
     }
     /* Past the last curve the original read the movement tables (character ids and curve
      * addresses) as floats. Those values have no meaning on this machine, so this gives zero. */
+    {
+        static int reported;
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("unitCmdPosAdj: motion frame past the end of the last step curve");
+        }
+    }
     return 0.0f;
 }
 

@@ -15,6 +15,7 @@
 #include "shared.h"
 #include "main/control_entry.h"
 #include "main/xgl_thread.h"
+#include "ov01/data_unit_org_get.h"
 #include "x1_boot.h"
 #include "x1_files.h"
 #include "x1_frame.h"
@@ -125,6 +126,42 @@ static int file_exists(const char *path) {
     if (probe)
         fclose(probe);
     return probe != 0;
+}
+
+/* ---- The battle's file areas ---- */
+
+extern void *x1_motAdrTbl[7];
+
+/* The original read a battle's models and motions to fixed addresses, seven model areas from
+ * 0x1000000 and seven motion areas right after them (mdlAdrTbl and motAdrTbl of
+ * data_unit_org_get.c). A motion pack larger than its area runs on into the next area there:
+ * boss_012's pack of 0x4A000 bytes in an enemy area of 0x32000 bytes, with the pack of the next
+ * enemy loaded over its last motions (battle 0.92). The areas must be one block with the
+ * original's offsets, so that such a pack lands where it landed on the console and stays
+ * inside game memory that belongs to the battle. */
+static void check_file_areas(void) {
+    static const unsigned int model_address[7] = {0x1000000, 0x1180000, 0x1300000, 0x1480000,
+                                                  0x1580000, 0x1680000, 0x1780000};
+    static const unsigned int motion_address[7] = {0x179E000, 0x17DE000, 0x181E000, 0x185E000,
+                                                   0x1890000, 0x18C2000, 0x18F4000};
+    unsigned char *first;
+    int i;
+
+    x1_dataFileInfoInit();
+    first = x1_dataBattleModelArea(0);
+    CHECK(first != 0);
+    if (first == 0)
+        return;
+    CHECK(zmem_block_base(first) == first);
+    CHECK(zmem_block_size(first) >= 0x1904000u - 0x1000000u);
+    for (i = 0; i < 7; i++) {
+        unsigned char *model = x1_dataBattleModelArea(i);
+        unsigned char *motion = x1_motAdrTbl[i];
+
+        CHECK(model == first + (model_address[i] - 0x1000000u));
+        CHECK(motion == first + (motion_address[i] - 0x1000000u));
+        CHECK(zmem_block_base(motion) == first);
+    }
 }
 
 /* ---- The argument ---- */
@@ -270,6 +307,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     check_definition(files);
+    check_file_areas();
 
     bank = za_bank_create(ZA_SOUND_MEMORY_SIZE, X1_SOUND_HW_VOICES);
     if (!bank || x1_sound_hw_start_with_bank(bank) != 0) {
@@ -313,6 +351,9 @@ int main(int argc, char **argv) {
     CHECK(count_text("{\"side\": 0, \"chara\": ") == 3);
     CHECK(strstr(report, "\"atk\": ") != 0);
     CHECK(battle_number("invariant") == 0);
+    /* The damage number's last step reads a stack word the original never shows (menu.c,
+     * objDmgNum): it is not a defect to report. */
+    CHECK(strstr(report, "objDmgNum") == 0);
     printf("%d failures\n", failures);
     return failures ? 1 : 0;
 }

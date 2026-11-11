@@ -3158,15 +3158,12 @@ void x1_objDmgNum(ObjectTask *task) {
 
     work = task->work;
     x1_sefGetNullPosition(&work->position, work->target->x1_actor, 15, 0);
-    /* On the last step (countdown 0) the original reads the stack word behind the table, which
-     * its data does not determine. The table comes to rest at 0 and the port gives 0 there. */
+    /* On the last step (countdown 0) the original reads ofs[30], the stack word at sp+0x78 of its
+     * 0xA0-byte frame (the table is copied to sp+0, the saved s0 is at sp+0x80). Nothing in the
+     * function writes that word: it holds what an earlier call left there. The value never shows:
+     * the same call frees the work block and removes the task, so objDmgNumDraw never reads it.
+     * The port stores 0, where the table comes to rest. */
     if (work->countdown <= 0 || work->countdown > 30) {
-        static int reported;
-
-        if (!reported) {
-            reported = 1;
-            ZDBG_ORIGINAL_BUG("objDmgNum: the last step reads the word behind the offset table");
-        }
         work->dy = 0;
     } else {
         work->dy = ofs[30 - work->countdown];

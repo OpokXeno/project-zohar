@@ -1251,10 +1251,11 @@ int x1_dataFileLoadNB(const char *filename, void *destination) {
  * of 0x100000 for the enemies, one of 0x1E000 for the third weapon of a
  * character), seven motion areas (0x40000, 0x32000 and one of 0x10000), three
  * areas for the status textures and one of 0x200000 for the battle stage.
- * Each is now a block of game memory with the size the original layout gave
- * it. The blocks are made on first use and kept for the rest of the run, so
- * their pointers are stored outside the data that a load of the overlay
- * resets.
+ * The model and motion areas are one block of game memory laid out as the
+ * original's addresses lay them out, the other areas a block each with the
+ * size the original layout gave it. The blocks are made on first use and
+ * kept for the rest of the run, so their pointers are stored outside the
+ * data that a load of the overlay resets.
  *
  * The first model area is also where the field keeps the player's model
  * files: the leader of the party is drawn from that copy (see dataLeaderChk
@@ -1305,12 +1306,29 @@ static BattleBuffers *dataBattleBuffers(void) {
     int i;
 
     if (battleBuffers.scope == 0) {
+        int region_size = 0;
+        u8 *area;
+
         battleBuffers.scope = zmem_scope_open(ZMEM_SESSION, "x1 battle files");
+        /* The model and motion areas follow each other in one region, model areas first,
+         * as the original's two address tables place them. A file larger than its area
+         * runs on into the next area as it did on the console: boss_012's motion pack
+         * (0x4A000 bytes) fills its enemy area of 0x32000 and the start of the next one,
+         * and a pack loaded there later replaces the boss's last motions. */
         for (i = 0; i < BATTLE_MODEL_AREAS; i++) {
-            battleBuffers.model[i] = dataBattleBufferAlloc(battleModelAreaSize[i], "battle model area");
+            region_size += battleModelAreaSize[i];
         }
         for (i = 0; i < BATTLE_MOTION_AREAS; i++) {
-            battleBuffers.motion[i] = dataBattleBufferAlloc(battleMotionAreaSize[i], "battle motion area");
+            region_size += battleMotionAreaSize[i];
+        }
+        area = dataBattleBufferAlloc(region_size, "battle model and motion areas");
+        for (i = 0; i < BATTLE_MODEL_AREAS; i++) {
+            battleBuffers.model[i] = area;
+            area = area != 0 ? area + battleModelAreaSize[i] : 0;
+        }
+        for (i = 0; i < BATTLE_MOTION_AREAS; i++) {
+            battleBuffers.motion[i] = area;
+            area = area != 0 ? area + battleMotionAreaSize[i] : 0;
         }
         for (i = 0; i < BATTLE_STAT_TEXTURE_AREAS; i++) {
             battleBuffers.statTexture[i] =

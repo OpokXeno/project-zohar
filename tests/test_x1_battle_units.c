@@ -416,8 +416,13 @@ int main(void) {
     /* Battle slots: an enemy id fills a free enemy slot from its tables, five at most. */
     x1_dataBattleInit();
     CHECK(x1_dataBattleModelArea(0) != 0 && x1_dataBattleModelArea(6) != 0 && x1_dataBattleModelArea(7) == 0);
-    CHECK(zmem_block_size(x1_dataBattleModelArea(0)) == 0x180000);
-    CHECK(zmem_block_size(x1_dataBattleModelArea(3)) == 0x100000);
+    /* The model and motion areas are one region laid out as the original's addresses
+     * 0x1000000 to 0x1904000: a model area of 0x180000 bytes for a party slot, 0x100000 for
+     * an enemy slot. */
+    CHECK(zmem_block_size(x1_dataBattleModelArea(0)) == 0x904000);
+    CHECK((unsigned char *)x1_dataBattleModelArea(1) - (unsigned char *)x1_dataBattleModelArea(0) == 0x180000);
+    CHECK((unsigned char *)x1_dataBattleModelArea(4) - (unsigned char *)x1_dataBattleModelArea(3) == 0x100000);
+    CHECK(zmem_block_base(x1_dataBattleModelArea(3)) == x1_dataBattleModelArea(0));
     CHECK(zmem_block_size(x1_dataMapLoadAdrGet(0)) == 0x200000);
     CHECK(x1_dataXtxFileAdrGet(2) != 0 && x1_dataXtxFileAdrGet(3) == 0);
     for (entry = 0; entry < 6; entry++) {
