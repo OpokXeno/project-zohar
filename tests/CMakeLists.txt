@@ -814,6 +814,14 @@ if(TARGET zohar_x1_main)
         set_tests_properties(test_x1_battle_entry PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 300
             ENVIRONMENT "SDL_AUDIODRIVER=dummy")
     endif()
+    # Enemy_Route's pause and threat marks past their rows reach the next members of the work
+    # record as on the console (no game data needed).
+    add_executable(test_x1_enemy_route_marks test_x1_enemy_route_marks.c)
+    target_link_libraries(test_x1_enemy_route_marks PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_enemy_route_marks PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_enemy_route_marks PRIVATE -Wl,--wrap=x1_Enemy_ActionReady -Wl,--wrap=x1_Get_Rnd
+        -Wl,--wrap=x1_GetBSplineLoopDummy -Wl,--wrap=x1_GetBSplineLoop)
+    add_test(NAME test_x1_enemy_route_marks COMMAND test_x1_enemy_route_marks)
 endif()
 
 # The render services on each graphics path of the machine.

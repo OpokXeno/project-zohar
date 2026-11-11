@@ -3,6 +3,8 @@
 #include "enemy_1.h"
 #include "zohar/zlog.h"
 
+#include <string.h>
+
 /* Floor attribute bits that select an entry of EfTab_* (footstep effects). */
 #define GROUND_EFFECT_COUNT 15
 #define GROUND_EFFECT_ATTR_MASK 0x8f00
@@ -506,52 +508,142 @@ void x1_Enemy_Chase(Actor *self) {
 }
 
 /*
- * The pause and threat marks are two rows of ENEMY_ROUTE_MARK_COUNT bytes, and the original
- * indexes a row with a cursor that runs up to the pause or threat interval of the enemy's
- * parameters, which can exceed the row. Row 0 then continues into row 1, and row 1 into the
- * two cursors that follow it in the work record (+0x64 to +0x67, little-endian halfwords), so
- * a long interval rewrites the cursors. These accessors give those bytes. Further on the
- * original reached encounter_side and the next members: the port reports that and reads 0.
+ * The pause and threat marks are two rows of ENEMY_ROUTE_MARK_COUNT bytes at +0x54 of the work
+ * record, and the original indexes a row with a cursor that runs up to the pause or threat
+ * interval of the enemy's parameters (up to 24 in the presets of the disc), which can exceed the
+ * row. The original's plain byte loads and stores then continue into the next members: row 0
+ * into row 1, row 1 into the two cursors (+0x64), encounter_side, encounter_value, stiff_flag
+ * (+0x68 to +0x6b), chase_frame_limit, chase_frame, map_index, mark, mark_timer (+0x6c to
+ * +0x77), the unmodelled bytes at +0x78 and the spline points from +0x80. The record keeps the
+ * original's layout there, so RouteMarkByte reaches the byte at that place through the member
+ * that holds it (multi-byte members little-endian, as on the console), and a long interval
+ * rewrites the enemy's cursors, encounter state, chase timers and collision layer as it does on
+ * the console.
  */
+#define ROUTE_MARK_SPLINE_OFFSET 44 /* spline_points at +0x80 */
+#define ROUTE_MARK_END_OFFSET (ROUTE_MARK_SPLINE_OFFSET + (int)sizeof(((EnemyWorkEntry *)0)->spline_coordinates))
+
 static int RouteMarkByteOffset(int row, int index) {
     static int reported;
     int offset = row * ENEMY_ROUTE_MARK_COUNT + index;
 
     if ((index < 0 || index >= ENEMY_ROUTE_MARK_COUNT) && !reported) {
         reported = 1;
-        ZDBG_ORIGINAL_BUG("Enemy_Route: a mark cursor beyond its row reaches the next row and the cursors");
+        ZDBG_ORIGINAL_BUG("Enemy_Route: a mark cursor beyond its row reaches the next members of the work record");
     }
     return offset;
 }
 
-static int RouteMarkGet(const EnemyWorkEntry *work, int row, int index) {
-    int offset = RouteMarkByteOffset(row, index);
-    int cursor_offset = offset - (int)sizeof(work->route_marks);
+/* Byte number byte (0 is the lowest) of a little-endian value, sign-extended as a byte load. */
+static int RouteMarkValueByte(unsigned int value, int byte) {
+    return (signed char)(value >> (8 * byte));
+}
 
-    if (offset < 0)
+static unsigned int RouteMarkValueWithByte(unsigned int value, int byte, int store) {
+    return (value & ~(0xFFu << (8 * byte))) | (((unsigned int)store & 0xFFu) << (8 * byte));
+}
+
+/* The halfword member that holds byte offset of the range +0x64 to +0x77, or null. */
+static short *RouteMarkHalfword(EnemyWorkEntry *work, int offset) {
+    switch (offset / 2) {
+    case 8: return &work->route_cursor[0];
+    case 9: return &work->route_cursor[1];
+    case 12: return &work->chase_frame_limit;
+    case 13: return &work->chase_frame;
+    case 16: return &work->mark;
+    case 17: return &work->mark_timer;
+    default: return 0;
+    }
+}
+
+/*
+ * The original's byte access at +0x54 + offset of the work record: reads the byte, or with
+ * write set stores store there first. Returns the byte as a signed byte load gives it.
+ */
+static int RouteMarkByte(EnemyWorkEntry *work, int offset, int write, int store) {
+    unsigned int value;
+    short *halfword;
+
+    if (offset < 0 || offset >= ROUTE_MARK_END_OFFSET) {
+        static int reported;
+
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("Enemy_Route: a mark cursor beyond the spline points of the work record");
+        }
         return 0;
-    if (cursor_offset < 0)
-        return work->route_marks[offset / ENEMY_ROUTE_MARK_COUNT][offset % ENEMY_ROUTE_MARK_COUNT];
-    if (cursor_offset < (int)sizeof(work->route_cursor))
-        return (signed char)((unsigned short)work->route_cursor[cursor_offset / 2] >> (8 * (cursor_offset % 2)));
-    return 0;
+    }
+    if (offset < 16) {
+        signed char *mark = &work->route_marks[offset / ENEMY_ROUTE_MARK_COUNT][offset % ENEMY_ROUTE_MARK_COUNT];
+
+        if (write)
+            *mark = (signed char)store;
+        return *mark;
+    }
+    halfword = RouteMarkHalfword(work, offset);
+    if (halfword) {
+        value = (unsigned short)*halfword;
+        if (write) {
+            value = RouteMarkValueWithByte(value, offset % 2, store);
+            *halfword = (short)value;
+        }
+        return RouteMarkValueByte(value, offset % 2);
+    }
+    switch (offset) {
+    case 20:
+        if (write)
+            work->encounter_side = (signed char)store;
+        return work->encounter_side;
+    case 21:
+        if (write)
+            work->encounter_value = (signed char)store;
+        return work->encounter_value;
+    case 22:
+        if (write)
+            work->stiff_flag = (unsigned char)store;
+        return (signed char)work->stiff_flag;
+    case 23:
+        if (write)
+            work->unmodeled_06b = (unsigned char)store;
+        return (signed char)work->unmodeled_06b;
+    default:
+        break;
+    }
+    if (offset < 32) {
+        value = (unsigned int)work->map_index;
+        if (write) {
+            value = RouteMarkValueWithByte(value, offset - 28, store);
+            work->map_index = (int)value;
+        }
+        return RouteMarkValueByte(value, offset - 28);
+    }
+    if (offset < ROUTE_MARK_SPLINE_OFFSET) {
+        unsigned char *member = &work->unmodeled_078[offset - 36];
+
+        if (write)
+            *member = (unsigned char)store;
+        return (signed char)*member;
+    }
+    {
+        int word = (offset - ROUTE_MARK_SPLINE_OFFSET) / 4;
+        int byte = (offset - ROUTE_MARK_SPLINE_OFFSET) % 4;
+        float *member = &work->spline_coordinates[word / 4][word % 4];
+
+        memcpy(&value, member, sizeof(value));
+        if (write) {
+            value = RouteMarkValueWithByte(value, byte, store);
+            memcpy(member, &value, sizeof(value));
+        }
+        return RouteMarkValueByte(value, byte);
+    }
+}
+
+int x1_Enemy_RouteMarkGet(EnemyWorkEntry *work, int row, int index) {
+    return RouteMarkByte(work, RouteMarkByteOffset(row, index), 0, 0);
 }
 
 static void RouteMarkSet(EnemyWorkEntry *work, int row, int index, int value) {
-    int offset = RouteMarkByteOffset(row, index);
-    int cursor_offset = offset - (int)sizeof(work->route_marks);
-
-    if (offset < 0)
-        return;
-    if (cursor_offset < 0) {
-        work->route_marks[offset / ENEMY_ROUTE_MARK_COUNT][offset % ENEMY_ROUTE_MARK_COUNT] = (signed char)value;
-    } else if (cursor_offset < (int)sizeof(work->route_cursor)) {
-        unsigned short cursor = (unsigned short)work->route_cursor[cursor_offset / 2];
-        int shift = 8 * (cursor_offset % 2);
-
-        cursor = (unsigned short)((cursor & ~(0xFFu << shift)) | (((unsigned int)value & 0xFFu) << shift));
-        work->route_cursor[cursor_offset / 2] = (short)cursor;
-    }
+    RouteMarkByte(work, RouteMarkByteOffset(row, index), 1, value);
 }
 
 /*
@@ -603,7 +695,7 @@ void x1_Enemy_Route(Actor *self) {
                 case 1: length = params->threat_interval; break;
                 }
                 work->route_cursor[i] = (work->route_cursor[i] + 1) % length;
-                if (RouteMarkGet(work, i, work->route_cursor[i]) == 1) {
+                if (x1_Enemy_RouteMarkGet(work, i, work->route_cursor[i]) == 1) {
                     switch (i) {
                     case 0: x1_Enemy_ActionReady(self, ENEMY_ACT_PAUSE); break;
                     case 1: x1_Enemy_ActionReady(self, ENEMY_ACT_THREAT); break;

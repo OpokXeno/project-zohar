@@ -436,5 +436,8 @@ extern DoublewordVector4 x1_EnemyTarget;
 extern void *x1_AdrsEnemyPreset;
 extern void *x1_AdrsEnemySquare;
 int x1_Get_EffectCode(int attr);
+/* The mark of row 0 (pause) or 1 (threat) at index as Enemy_Route reads it: an index beyond the
+ * row gives the byte that follows in the work record, as the original's byte load did. */
+int x1_Enemy_RouteMarkGet(EnemyWorkEntry *work, int row, int index);
 
 #endif /* INCLUDE_MAIN_ENEMY_1_H */

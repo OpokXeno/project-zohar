@@ -646,7 +646,8 @@ void x1_PauseMenuPageEnemy(void) {
                 short page = Page_0 - ENEMY_PAGE_PAUSE_EVENT;
                 y = printEnemyCounters(y, ENEMY_COUNTER_RANGE_FORMAT, enemy->route_cursor[page], count);
                 for (row = 0; row < count; ++row) {
-                    int status = enemy->route_marks[page][row];
+                    /* The rows are as long as the interval, past the 8 marks of the record. */
+                    int status = x1_Enemy_RouteMarkGet(&x1_enepc[selected->number], page, row);
                     const char *status_label = boolean_labels[status == 1];
                     x1_xglFontDebugPrintf(8, y, ENEMY_STATUS_ROW_FORMAT, row, status_label);
                     y += line_spacing;
