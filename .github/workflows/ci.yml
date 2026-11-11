@@ -33,11 +33,11 @@ jobs:
             libwayland-dev libxkbcommon-dev libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
             libxi-dev libxfixes-dev libxss-dev libxtst-dev libegl1-mesa-dev libgl1-mesa-dev \
             libgles2-mesa-dev libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev \
-            libudev-dev libdecor-0-dev mesa-utils libgl1-mesa-dri
+            libudev-dev libdecor-0-dev mesa-utils libgl1-mesa-dri nasm meson pkg-config
 
       - name: Install tools (macOS)
         if: runner.os == 'macOS'
-        run: brew install ninja llvm
+        run: brew install ninja llvm nasm meson pkgconf
 
       - name: Install tools (Windows)
         if: runner.os == 'Windows'
@@ -49,7 +49,13 @@ jobs:
           path: |
             third_party/_cache
             build/release/_deps
-          key: deps-${{ matrix.name }}-${{ hashFiles('cmake/Dependencies.cmake') }}
+          key: deps-${{ matrix.name }}-${{ hashFiles('cmake/Dependencies.cmake', 'tools/build/build_ffmpeg.sh') }}
+
+      - name: Build the movie decoding library
+        # The script needs a POSIX shell, make and nasm. Windows has no such build here yet,
+        # so its archive has no movie support.
+        if: runner.os != 'Windows'
+        run: sh tools/build/build_ffmpeg.sh
 
       - name: Configure
         run: cmake --preset release -DZOHAR_SYSTEM_SDL=OFF
@@ -63,6 +69,31 @@ jobs:
         run: ctest --test-dir build/release --output-on-failure
         env:
           SDL_VIDEODRIVER: dummy
+
+      - name: Release archive
+        run: cmake --build --preset release --target zohar_archive
+
+      - name: Legal check of the release archive
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          checked=0
+          for archive in build/release/package/zohar-*.tar.gz build/release/package/zohar-*.zip; do
+            [ -f "$archive" ] || continue
+            "$PY" tools/ci/legal_scan.py archive --repo . --text games/x1/text --list \
+              --forbid-path "$GITHUB_WORKSPACE" "$archive"
+            checked=$((checked + 1))
+          done
+          [ "$checked" -gt 0 ] || { echo "no release archive was written"; exit 1; }
+
+      - name: Upload the release archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: zohar-${{ matrix.name }}
+          path: |
+            build/release/package/zohar-*.tar.gz
+            build/release/package/zohar-*.zip
+          if-no-files-found: error
 
   format:
     name: formatting

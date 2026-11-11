@@ -29,8 +29,10 @@
     {
       "name": "release",
       "inherits": "base",
+      "displayName": "Optimised build of the release archive, with SDL built in from the pinned source",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release"
+        "CMAKE_BUILD_TYPE": "Release",
+        "ZOHAR_SYSTEM_SDL": "OFF"
       }
     },
     {

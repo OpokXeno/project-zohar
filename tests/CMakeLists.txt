@@ -106,6 +106,22 @@ if(Python3_FOUND)
     endif()
     add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
              --text ${PROJECT_SOURCE_DIR}/games/x1/text ${_zohar_programs})
+    if(TARGET zohar_archive)
+        # The release archive of this build (cmake/Package.cmake) passes the release checklist: only
+        # release files, no disc data, no names, no network imports, the license texts of every
+        # component of licenses/, libraries and run paths that work from the unpacked folder, and
+        # no folder of this machine in any file.
+        add_test(NAME package_archive COMMAND ${CMAKE_COMMAND} -DBUILD_DIR=${CMAKE_BINARY_DIR}
+                 -DOUT_DIR=${ZOHAR_PACKAGE_DIR} -DNAME=${ZOHAR_PACKAGE_NAME} -DFORMAT=${ZOHAR_PACKAGE_FORMAT}
+                 -DCOMPONENT=${ZOHAR_PACKAGE_COMPONENT} -DSTRIP=${ZOHAR_PACKAGE_STRIP}
+                 -P ${PROJECT_SOURCE_DIR}/cmake/PackageArchive.cmake)
+        set_tests_properties(package_archive PROPERTIES FIXTURES_SETUP release_archive)
+        add_test(NAME legal_scan_archive COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py archive
+                 --repo ${PROJECT_SOURCE_DIR} --text ${PROJECT_SOURCE_DIR}/games/x1/text
+                 --forbid-path ${CMAKE_BINARY_DIR} --forbid-path ${ZOHAR_DEP_CACHE}
+                 ${ZOHAR_PACKAGE_FILE})
+        set_tests_properties(legal_scan_archive PROPERTIES FIXTURES_REQUIRED release_archive)
+    endif()
     # Every string literal of the game code is decided, and no text of the tables ends inside a
     # font control code (the font would read the next text as the code's operands).
     add_test(NAME x1_text_pass_report COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/x1_text_pass.py report)

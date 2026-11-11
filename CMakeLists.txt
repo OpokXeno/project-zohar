@@ -33,6 +33,13 @@ elseif(NOT MSVC)
     add_link_options(-Wl,--gc-sections)
 endif()
 
+# Source file names that the code keeps as text (asserts, log lines) are written relative to
+# the source and build folders, so that no program names a folder of the build machine. Debug
+# information keeps its full paths: the release archive strips it.
+if(NOT MSVC)
+    add_compile_options("-fmacro-prefix-map=${CMAKE_SOURCE_DIR}/=" "-fmacro-prefix-map=${CMAKE_BINARY_DIR}/=")
+endif()
+
 if(ZOHAR_SANITIZE)
     # Address and undefined behaviour sanitizers at -O1 with frame pointers. Game code is
     # built with -fwrapv, so signed overflow is defined there and its check is left out.
@@ -60,6 +67,10 @@ add_subdirectory(base)
 add_subdirectory(games)
 add_subdirectory(app)
 add_subdirectory(tools)
+# The release archive needs the program, which a build without the game libraries does not make.
+if(TARGET zohar)
+    include(cmake/Package.cmake)
+endif()
 
 if(ZOHAR_BUILD_TESTS)
     enable_testing()

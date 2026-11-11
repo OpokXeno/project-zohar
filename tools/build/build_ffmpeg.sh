@@ -5,8 +5,14 @@
 # picked up by cmake/FFmpeg.cmake. Nothing under the GPL and nothing non-free is
 # enabled, and every network component is disabled.
 #
+# The libraries go into the release archive, so nothing of the build machine may stay
+# inside them: the configure line, which the libraries keep as a string, names a neutral
+# prefix, and the files are staged and moved into place. On macOS the libraries name
+# themselves by @rpath, so that the program finds them in its own folder.
+#
 # Needs: git, a C compiler, make, nasm, meson, ninja, pkg-config.
 # Usage: tools/build/build_ffmpeg.sh [jobs]
+# ZOHAR_DEP_CACHE in the environment names another download cache than third_party/_cache.
 set -eu
 
 FFMPEG_TAG=n9.0.2
@@ -17,7 +23,7 @@ DAV1D_COMMIT=54706fc6bc0cdecab7e9593974a4039cc038fca7
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 JOBS=${1:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
 PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
-CACHE="$ROOT/third_party/_cache"
+CACHE="${ZOHAR_DEP_CACHE:-$ROOT/third_party/_cache}"
 PREFIX="$CACHE/ffmpeg-$FFMPEG_TAG-$PLATFORM"
 WORK="$CACHE/ffmpeg-build-$PLATFORM"
 
@@ -46,10 +52,14 @@ ninja -C "$WORK/dav1d/build" -j "$JOBS" install >/dev/null
 echo "== FFmpeg $FFMPEG_TAG"
 fetch https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_TAG" "$FFMPEG_COMMIT" "$WORK/ffmpeg"
 cd "$WORK/ffmpeg"
+EXTRA=""
+if [ "$(uname -s)" = "Darwin" ]; then
+    EXTRA="--install-name-dir=@rpath"
+fi
 # The configure line. Components: the readers and decoders of the games' own
 # movies, and royalty-free modern ones for replacement movies.
 PKG_CONFIG_PATH="$WORK/deps/lib/pkgconfig" ./configure \
-    --prefix="$PREFIX" \
+    --prefix=/ffmpeg $EXTRA \
     --enable-shared --disable-static \
     --disable-everything \
     --disable-programs --disable-doc \
@@ -64,7 +74,9 @@ PKG_CONFIG_PATH="$WORK/deps/lib/pkgconfig" ./configure \
     --pkg-config-flags=--static \
     >"$WORK/configure.log"
 make -j "$JOBS" >"$WORK/make.log" 2>&1
-make install >/dev/null
+make install DESTDIR="$WORK/stage" >/dev/null
+mkdir -p "$PREFIX"
+mv "$WORK/stage/ffmpeg/"* "$PREFIX/"
 
 # The license texts travel with the libraries.
 mkdir -p "$PREFIX/licenses"

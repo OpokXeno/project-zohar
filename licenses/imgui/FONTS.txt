@@ -1,0 +1,7 @@
+Dear ImGui embeds two fonts in imgui_draw.cpp. Its docs/FONTS.md credits them:
+
+ProggyClean.ttf, by Tristan Grimmer. MIT License.
+https://github.com/bluescan/proggyfonts
+
+ProggyForever.ttf, by Disco Hello, Tristan Grimmer. MIT License.
+https://github.com/ocornut/proggyforever

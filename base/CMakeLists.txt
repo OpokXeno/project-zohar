@@ -50,6 +50,7 @@ target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash 
 if(ZOHAR_HAVE_FFMPEG)
     target_compile_definitions(zohar_base PRIVATE ZOHAR_HAVE_FFMPEG)
     target_link_libraries(zohar_base PUBLIC zohar_ffmpeg)
-    # Development builds find the libraries where the build script put them.
-    target_link_options(zohar_base PUBLIC "-Wl,-rpath,${ZOHAR_FFMPEG_LIBRARY_DIR}")
+    # Programs of the build tree find the libraries through the run path that CMake records
+    # for every shared library linked by its full path. The installed programs get the run
+    # path of the release archive instead (cmake/Package.cmake).
 endif()

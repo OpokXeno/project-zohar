@@ -1,0 +1,84 @@
+Project Zohar @PROJECT_VERSION@
+====================
+
+A native program that plays a role-playing game of a home console from the data
+of a disc that you own. This archive contains no game data. You convert your
+own disc once, and the program plays from the converted files.
+
+Supported disc: the game with the product code SLUS-20469 (the folder name in the
+program is x1). Disc images: .iso, .chd, .cso, .zso, or a folder with the files
+of the disc.
+
+
+1. Where your files live
+------------------------
+
+The program keeps your settings, saves and converted game data in one user
+folder:
+
+  Linux     ~/.local/share/zohar/        (or $XDG_DATA_HOME/zohar/)
+  Windows   %APPDATA%\zohar\
+  macOS     ~/Library/Application Support/zohar/
+
+Inside it:
+
+  data/x1/main.zpk      the game files converted from your disc
+  data/x1/render.zpk    pictures, fonts and models decoded for drawing
+  data/x1/saves/        your saves
+  config/settings.toml  your settings (only the values you changed)
+  cache/                files the program can make again
+
+Portable use: an empty file named portable.txt beside the program makes the
+program's own folder the user folder, so that everything stays in the folder
+of this archive. The option --data-dir FOLDER names any other folder for one
+run.
+
+
+2. Converting your disc
+-----------------------
+
+Run the converter from a terminal in the folder of this archive, with your disc
+image and the game folder inside the user folder. The converter does not make
+that folder: make it first (Linux and macOS: mkdir -p "<folder>", Windows:
+mkdir "<folder>").
+
+  Linux     ./zconv convert /path/to/your-disc.iso ~/.local/share/zohar/data/x1
+  Windows   zconv.exe convert C:\path\to\your-disc.iso "%APPDATA%\zohar\data\x1"
+  macOS     ./zconv convert /path/to/your-disc.iso "$HOME/Library/Application Support/zohar/data/x1"
+
+The converter checks that the disc is the supported one, writes main.zpk,
+verifies it by reading it back, and then writes render.zpk. It can be stopped:
+a second run continues where the first one ended.
+An unknown or modified disc is refused (zconv identify <disc> tells what it is).
+
+The launcher's "Add disc" screen also converts a disc. After it, run
+  zconv twins <user folder>/data/x1/main.zpk <user folder>/data/x1
+once, to write render.zpk beside main.zpk.
+
+Saves of a memory card image, a folder card or a .psu file can be copied into
+the program's slots with
+  zconv saves import <card image> --game x1 --data-dir <user folder>
+
+
+3. Starting
+-----------
+
+  Linux, macOS   ./zohar              opens the launcher
+                 ./zohar --game x1    starts the game at once
+  Windows        zohar.exe            (the same options)
+
+zohar --help lists every option. Settings can be changed in the launcher, in
+the game with F2 (or the gamepad's guide button), and in config/settings.toml.
+Every option starts at the original game's behaviour.
+
+
+4. Licenses
+-----------
+
+Project Zohar is under the MIT license (LICENSE.txt). The libraries it uses
+and their licenses are listed in licenses/README.md, with each license text in
+the folder of its component. The movie decoding library (FFmpeg) is under the
+GNU Lesser General Public License 2.1 or later and sits as separate shared
+libraries in lib/ (beside the program on Windows), where you may replace it
+with your own build. Where its source is and how it was built is written in
+licenses/ffmpeg/SOURCE.txt.

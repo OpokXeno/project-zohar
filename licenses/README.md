@@ -1,0 +1,40 @@
+# Third-party components
+
+Every component is pinned by version and hash in `cmake/Dependencies.cmake`,
+`cmake/FFmpeg.cmake` and `tools/build/build_ffmpeg.sh`. Each folder here holds
+the license and notice texts of one component, and the release archive carries
+these folders under `licenses/`. `tools/ci/legal_scan.py archive` checks that
+every folder is in the archive and that every shared library of the archive
+belongs to a component of this table.
+
+Nothing under the GPL is used. Where a component offers a choice of licenses,
+the choice is named. FFmpeg, under the LGPL, is a set of shared libraries
+beside the program.
+
+| Folder | Component | Version | License | Form in the release | Used by |
+| --- | --- | --- | --- | --- | --- |
+| `sdl` | SDL | 3.4.8 (release-3.4.8, d9d5536) | zlib. Its bundled HIDAPI under its BSD-style choice, the YUV converter under BSD-3-Clause, the math functions under the fdlibm notice | Static library from the pinned source (release preset). A build with a shared SDL from outside the system folders carries it in `lib/` | zohar, zconv |
+| `wgpu-native` | wgpu-native | v29.0.1.1 | MIT or Apache-2.0. It contains the Rust standard library and the packages listed in `CRATES.txt`, each under its own license | Static library, prebuilt binary fetched by SHA-256 | zohar, zconv |
+| `imgui` | Dear ImGui | v1.92.9b (f1cc2ae) | MIT. The embedded fonts ProggyClean and ProggyForever under MIT | Static library from the pinned source | zohar, zconv |
+| `zstd` | Zstandard | v1.5.7 (ac66b19) | BSD-3-Clause (the BSD choice of its BSD or GPL-2.0 dual license) | Static library from the pinned source | zohar, zconv |
+| `tomlc17` | tomlc17 | R261003 (8d3766d) | MIT | Static library from the pinned source | zohar, zconv |
+| `xxhash` | xxHash | v0.8.3 (e626a72) | BSD-2-Clause | Static library from the pinned source | zohar, zconv |
+| `lz4` | LZ4, the `lib` folder only | v1.10.0 (ebb370c) | BSD-2-Clause | Static library from the pinned source | zohar, zconv |
+| `libchdr` | libchdr with its bundled LZMA decoder (LZMA SDK 25.01), miniz 3.1.1 and dr_flac | v0.3.0 (93d8c23) | BSD-3-Clause. LZMA SDK public domain, miniz MIT, dr_flac public domain or MIT-0 | Static library from the pinned source | zohar, zconv |
+| `stb` | stb_image and stb_image_write | commit 4e9b368 | MIT or public domain | Compiled into the programs from the pinned source | zohar, zconv |
+| `ffmpeg` | FFmpeg: libavformat, libavcodec, libavutil, libswresample | n9.0.2 (946fcce) | LGPL-2.1-or-later | Shared libraries in `lib/` (beside the program on Windows), built by `tools/build/build_ffmpeg.sh`. `SOURCE.txt` names the source and the configure line | zohar, zconv |
+| `dav1d` | dav1d | 1.5.4 (54706fc) | BSD-2-Clause | Static, inside libavcodec | libavcodec |
+
+The C and C++ runtime libraries of the system (glibc and libstdc++ on Linux,
+the system libraries on macOS, the C runtime of Windows) are not part of the
+archive.
+
+The other tools of `tools/` (zimgcmp, zmodel, zpack, zscript, zspike, zview)
+and the tests use the same components. They are not in the release archive.
+
+## Algorithms written from a description
+
+The decoder of the LZARI compression in `base/services/save/zsv_lzari.cpp` and the encoder in
+`tests/lzari_encode.h` are code of this project. They follow the algorithm and constants of
+Haruhiko Okumura's LZARI.C of 1989, whose notice reads "Use, distribute, and modify this
+program freely".
