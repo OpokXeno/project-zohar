@@ -521,6 +521,16 @@ if(TARGET zohar_x1_main)
     add_executable(test_x1_vec test_x1_vec.c)
     target_link_libraries(test_x1_vec PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_vec COMMAND test_x1_vec)
+
+    # The robot, weapon and data side of the shooting game overlay on the user's real data.
+    add_executable(test_x1_shooting_robot test_x1_shooting_robot.c)
+    target_link_libraries(test_x1_shooting_robot PRIVATE zohar_x1_ov12 zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd
+        zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_shooting_robot PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main
+        ${PROJECT_SOURCE_DIR}/games/x1/src/ov12)
+    target_link_options(test_x1_shooting_robot PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_shooting_robot COMMAND test_x1_shooting_robot)
+    set_tests_properties(test_x1_shooting_robot PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The render services on each graphics path of the machine.

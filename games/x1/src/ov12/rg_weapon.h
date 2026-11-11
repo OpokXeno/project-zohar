@@ -5,6 +5,12 @@
 #ifndef SRC_OV12_RG_WEAPON_H
 #define SRC_OV12_RG_WEAPON_H
 
+/*
+ * The offsets and sizes in the comments of this header are those of the original's layout, where
+ * a pointer is 4 bytes. The records hold real pointers here, so they are larger, and nothing
+ * reads them through an offset: every allocation takes its size from sizeof.
+ */
+
 #include "ov12/rg_weapon.h"
 #include "ov12/rg_geom_ball.h"
 #include "ov12/rg_matrices_effector.h"
@@ -32,8 +38,7 @@ typedef struct RgWeaponAttach {
 struct RgWeapon {
     enum RgWeaponControl controlFlags; /* +0x00: RG_WEAPON_CONTROL_* */
     RgStatus *robot;                   /* +0x04: owner */
-    int id; /* +0x08: the shot geometry group pointer, int-typed (measured: a pointer member reorders _InitWeaponCommon)
-             */
+    struct RgGeomGroup *shotGeoms; /* +0x08: the geometry group the weapon's shots join */
     void *atkGeoms;                                                         /* +0x0c: copied from the creation info */
     int shotRequested;                                                      /* +0x10 */
     void (*dispose)(RgWeapon *weapon);                                      /* +0x14 */

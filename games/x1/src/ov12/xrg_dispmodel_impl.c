@@ -156,7 +156,7 @@ RgDispModel *x1_CreateXrgDispModelImpl(void *archive, const char *variant) {
     }
 
     if (pLexData != 0 && pXtxData != 0) {
-        pDisp = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), XRG_DISPMODEL_IMPL_SIZE, x1_dispModelImplSourcePath, 168);
+        pDisp = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(XrgDispModelImpl), x1_dispModelImplSourcePath, 168);
         if (pDisp == 0) {
             x1_assert_prog(x1_dispModelImplAssertDispNotNil, x1_dispModelImplSourcePath, 169);
         }

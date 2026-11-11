@@ -315,7 +315,7 @@ static void _InitStatus(RgRobotStatus *status) {
 static RgRobotStatus *_CreateStatue(void) {
     RgRobotStatus *status;
 
-    status = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), 0x60U, x1_robotSourcePath, 624);
+    status = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgRobotStatus), x1_robotSourcePath, 624);
     _InitStatus(status);
     return status;
 }
@@ -560,13 +560,13 @@ static int _AttackPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
     if (x1_RgMotionInfoGetActionInTime(motionInfo, 0, elapsedTime) != 0) {
         if (weapon != 0)
             x1_RgWeaponShot(weapon);
-        status->motionInfo = 0;
+        status->attackActive = 0;
         _StopHomingThread(body->homingThread);
     } else if (x1_XrgActorIsEndOfMotion(body->x1_actor)) {
         if (weapon != 0)
             x1_RgWeaponShotStop(weapon);
         _InitMovingStatus(status, body);
-    } else if (status->motionInfo != 0) {
+    } else if (status->attackActive != 0) {
         if (status->scratch4 != 0 && (controlFlag & RG_WEAPON_CONTROL_ADV) != 0) {
             _BodyAdvanceForAttack(body, deltaTime, 1.0f);
         }
@@ -896,11 +896,11 @@ static void _InitStatusHissatu(RgRobotStatus *status, RgBody *body) {
     status->passTimeMethod = _HissatuPassTime;
     status->exitMethod = _HissatuExit;
     status->scratch0 = 0;
-    status->scratchTimer = 0.0f;
-    status->scratch10 = 0;
-    status->scratch4 = 1;
-    status->eSide = 1;
-    status->scratch5 = 0;
+    status->currentAction = 0;
+    status->shotCounter = 0;
+    status->boosting = 1;
+    status->shotPending = 1;
+    status->effectStarted = 0;
     status->hissatuMotionInfo = motionInfo;
     _BodyPlayMotion(body, RG_MOT_HISSATU);
 }
@@ -926,13 +926,13 @@ static int _ExecCmdInShield(RgRobotStatus *status, RgBody *body, RgCmd *command)
         }
     }
     if (kind == RG_CMD_INVALID_ATTACK) {
-        weapon = *(void **)&status->scratchTimer;
+        weapon = status->shieldWeapon;
         if (weapon != 0) {
             x1_RgWeaponSubShotNum(weapon, command->scratch0);
         }
         status->scratch4 = 1;
         result |= 0x400;
-        x1_XrgCopyVector((float *)&status->dashMotionPlayed, command->vector);
+        x1_XrgCopyVector(status->shieldForce, command->vector);
         type = command->type;
     }
     if (type == RG_CMD_SHOT) {
@@ -964,7 +964,7 @@ static int _ShieldPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         weight = x1_RgGeomPointGetWeight(body->geometry);
         status->scratch4 = 0;
         action = x1_RgMotionInfoGetActionInTime(motionInfo, 3, RG_ROBOT_TIME_UNLIMITED);
-        x1_XrgScaleVector(force, (float *)&status->dashMotionPlayed, -weight * 7.0f / deltaTime);
+        x1_XrgScaleVector(force, status->shieldForce, -weight * 7.0f / deltaTime);
         x1_RgGeomPointAddForce(body->geometry, force);
         if (action != 0) {
             _BodyPlayMotion(body, action->shiftMotionNo);
@@ -972,7 +972,7 @@ static int _ShieldPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
     }
     /* Shield states: 0 waits for the start motion, 1 holds the shield up, 2 waits for the end motion. */
     {
-        state = *(unsigned int *)&status->scratch0;
+        state = (unsigned int)status->scratch0;
         switch (state) {
         case 0:
             if (x1_actor == 0) {
@@ -1042,11 +1042,11 @@ static void _InitShieldStatus(RgRobotStatus *status, RgBody *body, int motion, R
     status->exitMethod = _ShieldExit;
     x1_actor = body->x1_actor;
     status->shieldWeapon = shieldWeapon;
-    *(int *)&status->scratch1 = 1;
-    *(int *)&status->scratch2 = scratch2Arg;
-    *(RgMotionShotInfo **)&status->motionInfo = motionInfo;
-    *(int *)&status->scratch0 = 0;
-    *(int *)&status->scratch4 = 0;
+    status->scratch1 = 1;
+    status->scratch2 = scratch2Arg;
+    status->motionInfo = motionInfo;
+    status->scratch0 = 0;
+    status->scratch4 = 0;
     if (x1_actor != 0) {
         _BodyPlayMotion(body, motion);
     }
@@ -1098,9 +1098,9 @@ static int _TargettingPassTime(RgRobotStatus *status, RgBody *body, float deltaT
         body->flags |= RG_BODY_FLAG_FREE_TURN | RG_BODY_FLAG_NO_AUTO_HOMING;
         result = 8;
     }
-    if (elapsedTime < *(float *)&status->scratch2) {
+    if (elapsedTime < status->scratch2AsFloat) {
         if (status->scratch0 == 0) {
-            if (*(float *)&status->scratch2 - elapsedTime < 0.2f) {
+            if (status->scratch2AsFloat - elapsedTime < 0.2f) {
                 _BodyPlayMotion(body, RG_MOT_JUMP_END);
                 status->scratch0 = 1;
             }
@@ -1243,7 +1243,7 @@ static int _DashExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     result = _AllowDamageCmd(status, body, command);
     if (status->dashVRAllowed != 0) {
         if (command->type == RG_CMD_DASH_CONTINUE) {
-            x1_XrgCopyVector(vector, (float *)&status->scratch10);
+            x1_XrgCopyVector(vector, status->dashVector);
             if (_InitDashVRStatus(status, body, vector)) {
                 result |= 4;
             }
@@ -1288,7 +1288,7 @@ static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
         ret = 4;
         accel = spec->enginePower * spec->dashPower;
         x1_RgGeomPointSetMaxXYSpd(body->geometry, maxSpeed);
-        x1_RgRobSubAcceralate(body->geometry, (float *)&status->motionInfo, accel);
+        x1_RgRobSubAcceralate(body->geometry, status->dashVector, accel);
         if (status->dashMotionPlayed == 0) {
             _BodyPlayMotion(body, x1_RgRobSubGetAdvanceMot(body->geometry, 1));
             status->dashMotionPlayed = 1;
@@ -1306,7 +1306,7 @@ static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
             next = 1;
         }
         if (next == 2) {
-            x1_XrgCopyVector(tmpVector, (float *)&status->motionInfo);
+            x1_XrgCopyVector(tmpVector, status->dashVector);
             _InitDashVRStatus(status, body, tmpVector);
         } else if (next == 1) {
             status->scratch0 = next;
@@ -1325,7 +1325,7 @@ static int _DashPassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
             _InitMovingStatus(status, body);
         }
         break;
-    default: x1_RgError(x1_robotUnknownDashStatusFormat, x1_robotSourcePath, 0x7FE, ((int *)&status->scratch0)[0]); break;
+    default: x1_RgError(x1_robotUnknownDashStatusFormat, x1_robotSourcePath, 0x7FE, status->scratch0); break;
     }
     return ret;
 }
@@ -1372,7 +1372,7 @@ static int _InitDashStatus(RgRobotStatus *status, RgBody *body, RgVector directi
     status->exitMethod = _DashExit;
     status->scratch0 = 0;
     status->dashMotionPlayed = 0;
-    x1_XrgCopyVector((float *)&status->motionInfo, direction);
+    x1_XrgCopyVector(status->dashVector, direction);
     status->dashVRAllowed = 0;
     switch (spec->type) {
     case RG_DASH_MODE_NORMAL:
@@ -1443,7 +1443,7 @@ static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
 
     result = _AllowDamageCmdNotPetrify(status, body, command);
     type = command->type;
-    angle = ((float *)&status->scratch1)[0];
+    angle = status->scratch1AsFloat;
     if (type == RG_CMD_TARGETTING) {
         _InitTargettingStatus(status, body, 1);
         return result | 0x100;
@@ -1515,7 +1515,7 @@ static int _DashVRExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
     }
     step = diff / 0.2f;
     step = _ClampFloat(step, -RG_ROBOT_HOMING_TURN_SPEED, RG_ROBOT_HOMING_TURN_SPEED);
-    ((float *)&status->scratch2)[0] += step;
+    status->scratch2AsFloat += step;
     return result;
 }
 
@@ -1545,7 +1545,7 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
     status->scratchTimer = status->scratchTimer - deltaTime;
     switch ((unsigned int)status->scratch0) {
     case 0:
-        angle = status->scratch1AsFloat + ((float *)&status->scratch2)[0] * deltaTime;
+        angle = status->scratch1AsFloat + status->scratch2AsFloat * deltaTime;
         if (3.1415927f < angle) {
             angle -= 6.2831855f;
             while (3.1415927f < angle) {
@@ -1560,7 +1560,7 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
         }
         status->scratch1AsFloat = angle;
         x1_RgGeomRobotSetRotate(&geometry->geom, angle);
-        ((float *)&status->scratch2)[0] = ((float *)&status->scratch2)[0] * (deltaTime * 0.7f);
+        status->scratch2AsFloat = status->scratch2AsFloat * (deltaTime * 0.7f);
         x1_RgGeomPointGetVel(geometry, vel);
         vel[0] = sinf(status->scratch1AsFloat) * maxSpeed;
         vel[2] = cosf(status->scratch1AsFloat) * maxSpeed;
@@ -1602,7 +1602,7 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
             _InitMovingStatus(status, body);
         } else {
             x1___RgGeomPointGetPos(body->geometry, pos, x1_robotSourcePath, 0x920);
-            x1_XrgAddVector(pos, pos, (float *)&status->motionInfo);
+            x1_XrgAddVector(pos, pos, status->dashVector);
             x1_RgRobSubTargetting(body->geometry, pos, RG_ROBOT_HOMING_TURN_SPEED, deltaTime);
             body->flags |= RG_BODY_FLAG_FREE_TURN | RG_BODY_FLAG_NO_AUTO_HOMING;
         }
@@ -1612,7 +1612,7 @@ static int _DashVRPassTime(RgRobotStatus *status, RgBody *body, float deltaTime)
             _BodyPlayMotion(body, rollMotion);
         }
         break;
-    default: x1_RgError(x1_robotUnknownVrDashModeFormat, x1_robotSourcePath, 0x931, ((int *)&status->scratch0)[0]);
+    default: x1_RgError(x1_robotUnknownVrDashModeFormat, x1_robotSourcePath, 0x931, status->scratch0);
     }
     return ret;
 }
@@ -1645,15 +1645,16 @@ static int _InitDashVRStatus(RgRobotStatus *status, RgBody *body, RgVector direc
     status->execCmdMethod = _DashVRExecCmd;
     status->passTimeMethod = _DashVRPassTime;
     status->exitMethod = _DashVRExit;
-    *(int *)&status->scratch0 = 0;
+    status->scratch0 = 0;
     angle = atan2f(direction[0], direction[2]);
-    status->scratch2 = 0;
+    status->scratch2AsFloat = 0.0f;
     geometry = body->geometry;
     status->scratch1AsFloat = angle;
     rotate = x1_RgGeomRobotGetRotate(&geometry->geom);
-    ((float *)&status->motionInfo)[0] = sinf(rotate) * 50.0f;
-    status->scratch4 = 0;
-    ((float *)&status->motionInfo)[2] = cosf(rotate) * 50.0f;
+    /* The vector keeps the dash direction's second and fourth values when the dash status handed over. */
+    status->dashVector[0] = sinf(rotate) * 50.0f;
+    status->dashVector[1] = 0.0f;
+    status->dashVector[2] = cosf(rotate) * 50.0f;
     type = spec->type;
     switch (type) {
     case RG_DASH_MODE_NEO2: status->dashVRMode = 1; break;
@@ -1682,8 +1683,8 @@ static int _DamageExecCmd(RgRobotStatus *status, RgBody *body, RgCmd *command) {
         if (status->scratch1 != 0 && command->type == RG_CMD_DASH) {
             result = _ExecDashCmd(status, body, command);
         }
-        return result;
     }
+    return result;
 }
 
 static int _DamagePassTime(RgRobotStatus *status, RgBody *body, float deltaTime) {
@@ -2730,7 +2731,7 @@ static int _ExecWeakDamageCmd(RgRobotStatus *status, RgBody *body, RgCmd *comman
     }
     accum = body->weakHitAccum + command->scratch0;
     body->weakHitAccum = accum;
-    if (*(float *)&command->scratch1 <= accum) {
+    if (command->scratch1AsFloat <= accum) {
         _InitDamageStatus(status, body, command, accum, 1, 0.0f);
         body->weakHitWindow = 0.0f;
         body->weakHitAccum = 0.0f;
@@ -3161,7 +3162,7 @@ void x1_RgRobotTargetting(RgStatus *pRobot) {
     }
     command = _EntryCmdQueue(pRobot->cmdQueue, RG_CMD_TARGETTING);
     if (command != 0) {
-        command->param = (int)pRobot->body->target;
+        command->target = pRobot->body->target;
     }
 }
 
@@ -3216,7 +3217,7 @@ void x1_RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage
     if (command != 0) {
         command->scratch0 = damage;
         x1_XrgCopyVector(command->vector, direction);
-        *(float *)&command->scratch1 = threshold;
+        command->scratch1AsFloat = threshold;
         command->scratch2 = windowSeed;
         command->scratch3 = weakHitMotion;
         command->scratch4 = weakHitPower;
@@ -3253,7 +3254,7 @@ void x1_RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType) {
     }
 }
 
-void x1_RgRobotHitWeaponAttack(RgStatus *pRobot, int param) {
+void x1_RgRobotHitWeaponAttack(RgStatus *pRobot, struct RgWeapon *weapon) {
     RgCmd *command;
 
     if (pRobot == 0) {
@@ -3261,7 +3262,7 @@ void x1_RgRobotHitWeaponAttack(RgStatus *pRobot, int param) {
     }
     command = _EntryCmdQueue(pRobot->cmdQueue, RG_CMD_HIT_WEAPON_ATTACK);
     if (command != 0) {
-        command->param = param;
+        command->weapon = weapon;
     }
 }
 

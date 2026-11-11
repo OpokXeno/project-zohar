@@ -196,8 +196,7 @@ void x1_RgSimpleDBClear(RgSimpleDB *pDB) {
 }
 
 extern const char x1_simpleDbDumpHeaderFormat[];
-/* Bound to the assembler name simpleDbDumpEntryFormat, which is defined below. */
-extern const char rgSimpleDBDumpFormat[] __asm__("simpleDbDumpEntryFormat");
+extern const char x1_simpleDbDumpEntryFormat[];
 
 /* Logs the database header and each entry's index, name and data pointer. */
 void x1_RgSimpleDBDump(RgSimpleDB *pDB) {
@@ -208,7 +207,7 @@ void x1_RgSimpleDBDump(RgSimpleDB *pDB) {
     }
     x1_XrgLog(x1_simpleDbDumpHeaderFormat, x1_simpleDbSourcePath, 220, pDB);
     for (i = 0; i < pDB->m_nNumOfData; ++i) {
-        x1_XrgLog(rgSimpleDBDumpFormat, x1_simpleDbSourcePath, 222, i, pDB->m_apName[i], pDB->m_apData[i]);
+        x1_XrgLog(x1_simpleDbDumpEntryFormat, x1_simpleDbSourcePath, 222, i, pDB->m_apName[i], pDB->m_apData[i]);
     }
 }
 

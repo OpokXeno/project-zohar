@@ -8,8 +8,8 @@
 #include "shared.h"
 #include "ov12/rg_simple_db.h"
 
-/* Bytes of one pointer in the data and name arrays. */
-#define RG_SIMPLE_DB_ENTRY_STRIDE 4
+/* Bytes of one pointer in the data and name arrays (4 on the console). */
+#define RG_SIMPLE_DB_ENTRY_STRIDE ((int)sizeof(void *))
 
 /*
  * _EntryDB's assert message "pDB->m_nNumOfData < pDB->m_nDataCapa"

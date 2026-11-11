@@ -355,7 +355,7 @@ static void _InitConstraint(MatrixConstraint *constraint) {
 static MatrixConstraint *_CreateConstraint(void) {
     MatrixConstraint *constraint;
 
-    constraint = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), MATRIX_CONSTRAINT_ALLOC_BYTES, x1_matricesEffectorSourcePath, 352);
+    constraint = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(MatrixConstraint), x1_matricesEffectorSourcePath, 352);
     if (constraint == 0) {
         x1_assert_prog(x1_matricesEffectorAssertEffNotNil, x1_matricesEffectorSourcePath, 353);
     }
@@ -473,7 +473,7 @@ static void _InitCombine(MatrixCombine *combine) {
 MatrixCombine *x1_CreateRgMatEffCombine(void) {
     MatrixCombine *combine;
 
-    combine = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), MATRIX_COMBINE_ALLOC_BYTES, x1_matricesEffectorSourcePath, 475);
+    combine = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(MatrixCombine), x1_matricesEffectorSourcePath, 475);
     _InitCombine(combine);
     return combine;
 }

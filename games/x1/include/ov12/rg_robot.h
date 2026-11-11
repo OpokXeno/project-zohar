@@ -56,7 +56,7 @@ void x1_RgRobotGiveWeakDamage(RgStatus *pRobot, RgVector direction, float damage
                            float weakHitMotion, float weakHitPower);
 void x1_RgRobotHitByBody(RgStatus *pRobot, RgVector direction, RgVector position, float damage, float scale);
 void x1_RgRobotDropWeapon(RgStatus *pRobot, unsigned int eType);
-void x1_RgRobotHitWeaponAttack(RgStatus *pRobot, int param);
+void x1_RgRobotHitWeaponAttack(RgStatus *pRobot, struct RgWeapon *weapon);
 void x1_RgRobotInvalidAttack(RgStatus *pRobot, RgVector direction, float scale);
 void x1_RgRobotHitBG(RgStatus *pRobot, RgVector direction);
 void x1_RgRobotNearBG(RgStatus *pRobot, RgVector direction);

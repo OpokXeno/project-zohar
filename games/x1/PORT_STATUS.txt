@@ -589,3 +589,14 @@ src/main/menu_top_command_check.c
 src/main/menu_top_command_check.h
 include/main/menu_top_command_check.h
 src/main/tya_menu_bg_entry.c
+src/ov12/rg_heap.c
+src/ov12/rg_heap.h
+src/ov12/rg_robot.c
+src/ov12/rg_robot.h
+src/ov12/rg_robot_spec.c
+src/ov12/rg_robot_spec.h
+src/ov12/rg_simple_db.c
+src/ov12/rg_simple_db.h
+src/ov12/rg_text_info.c
+src/ov12/rg_weapon.c
+src/ov12/rg_weapon.h

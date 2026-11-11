@@ -144,7 +144,7 @@ static RgNormalShotEssence *_ReadNormal(RgReadText *pReader) {
     char szToken[0x80];
     RgNormalShotEssence *pEss;
 
-    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 147);
+    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgNormalShotEssence), x1_shotDbSourcePath, 147);
     if (pReader == 0) {
         x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 149);
     }
@@ -200,7 +200,7 @@ static RgHomingShotEssence *_ReadHoming(RgReadText *pReader) {
     char szToken[0x80];
     RgHomingShotEssence *pEss;
 
-    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 192);
+    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgHomingShotEssence), x1_shotDbSourcePath, 192);
     if (pReader == 0) {
         x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 194);
     }
@@ -225,7 +225,7 @@ static RgGrenadeEssence *_ReadGrenade(RgReadText *pReader) {
     char szToken[0x80];
     RgGrenadeEssence *grenade;
 
-    grenade = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_GRENADE_ESSENCE_SIZE, x1_shotDbSourcePath, 212);
+    grenade = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgGrenadeEssence), x1_shotDbSourcePath, 212);
     if (pReader == 0) {
         x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 214);
     }
@@ -263,7 +263,7 @@ static RgBeamEssence *_ReadBeam(RgReadText *pReader) {
     char szToken[0x80];
     RgBeamEssence *pEss;
 
-    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 241);
+    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgBeamEssence), x1_shotDbSourcePath, 241);
     if (pReader == 0) {
         x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 243);
     }
@@ -293,7 +293,7 @@ static RgFireEssence *_ReadFire(RgReadText *pReader) {
     char szToken[0x80];
     RgFireEssence *essence;
 
-    essence = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_SHOT_ESSENCE_SIZE, x1_shotDbSourcePath, 265);
+    essence = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgFireEssence), x1_shotDbSourcePath, 265);
     if (pReader == 0) {
         x1_assert_prog(x1_shotDbAssertNameNotNil, x1_shotDbSourcePath, 267);
     }

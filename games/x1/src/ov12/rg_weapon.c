@@ -18,6 +18,7 @@
 #include "ov12/rg_robot.h"
 #include "ov12/rg_shot.h"
 #include "ov12/create_rg.h"
+#include "x1_vec.h"
 
 /* Distance in front of the weapon at which a locked-on weapon aims its constraint. */
 #define RG_WEAPON_LOCKON_AIM_DISTANCE 100.0f
@@ -239,13 +240,13 @@ void x1__InitWeaponCommon(RgWeapon *weapon, RgWeaponEssence *base, RgWeaponCreat
     if (equipType >= RG_EQUIP_TYPE_NUM) {
         x1_assert_prog(x1_weaponAssertEquipTypeInRange, x1_weaponSourcePath, 329);
     }
-    weapon->id = info->id;
+    weapon->shotGeoms = info->shotGeoms;
     weapon->shotNum = base->capacity;
     weapon->shotRequested = 0;
     weapon->lockedOn = 0;
     weapon->targeting = 0;
     weapon->controlFlags = base->controlFlags;
-    weapon->robot = (RgStatus *)info->robot;
+    weapon->robot = info->robot;
     weapon->shotEssence = base->shotEssence;
     weapon->atkGeoms = info->atkGeoms;
     weapon->dispose = x1__CommonDispose;
@@ -519,7 +520,7 @@ void x1__InitWeaponShot(RgWeaponShotType *weapon, RgWeaponShotEssence *essence, 
     weapon->common.setFree = x1__ShotTypeFree;
     weapon->busyTime = essence->busyTime;
     weapon->cooldown = 0.0f;
-    x1__InitWeaponCommonEffector(&weapon->common, (RgStatus *)info->robot, info->equipType);
+    x1__InitWeaponCommonEffector(&weapon->common, info->robot, info->equipType);
 }
 
 RgWeapon *x1__CreateWeaponShotType(void *pEss, RgWeaponCreateInfo *pInfo) {
@@ -669,7 +670,7 @@ void x1__InitWeaponAttack(RgWeaponAttackType *weapon, RgWeaponAttackEssence *ess
     void *group;
 
     x1__InitWeaponCommon(&weapon->common, &essence->common, info);
-    *(void **)&weapon->followJoint = *(void **)&essence->followJoint;
+    weapon->followJoint = essence->followJoint;
     weapon->common.shotNum = 1.0f;
     weapon->common.passTime = x1__PassTimeAttackType;
     weapon->common.dispose = x1__DestructAttackType;
@@ -678,7 +679,7 @@ void x1__InitWeaponAttack(RgWeaponAttackType *weapon, RgWeaponAttackEssence *ess
     weapon->common.hitRobot = x1__HitRobotAttackType;
     weapon->common.hitBG = x1__HitBgAttackType;
     group = info->atkGeoms;
-    weapon->followExtra = (int)*(char **)&essence->followExtra;
+    weapon->followExtra = essence->followExtra;
     weapon->damage = essence->damage;
     weapon->followActor = weapon->common.x1_actor;
     weapon->active = 1;
@@ -741,8 +742,8 @@ void x1__InitWeaponUnArmedType(RgWeaponAttackType *weapon, RgWeaponUnArmedEssenc
     int charID;
 
     x1__InitWeaponAttack(weapon, essence, info);
-    weapon->followActor = x1_RgRobotGetActor((RgStatus *)info->robot);
-    charID = x1_RgRobotGetCharID((RgStatus *)info->robot);
+    weapon->followActor = x1_RgRobotGetActor(info->robot);
+    charID = x1_RgRobotGetCharID(info->robot);
     if (charID == 3) {
         if (info->equipType == RG_EQUIP_TYPE_LEFT) {
             weapon->followJoint = 2;
@@ -968,10 +969,10 @@ void x1__InitEnergyType(RgWeaponEnergyType *weapon, RgWeaponEnergyEssence *essen
     weapon->shotEnergy = essence->shotEnergy;
     weapon->upTemp = essence->upTemp;
     weapon->limitTemp = essence->limitTemp;
-    *(void **)&weapon->active = 0;
+    weapon->active = 0;
     weapon->downTemp = essence->downTemp;
-    *(void **)&weapon->shotPending = 0;
-    x1__InitWeaponCommonEffector(common, (RgStatus *)info->robot, info->equipType);
+    weapon->shotPending = 0;
+    x1__InitWeaponCommonEffector(common, info->robot, info->equipType);
 }
 
 RgWeapon *x1__CreateWeaponEnergyType(void *pEss, RgWeaponCreateInfo *pInfo) {
@@ -1373,19 +1374,8 @@ void x1__CheckLockOn(RgWeapon *weapon) {
         target = x1_RgRobotGetTarget(robot);
         if (target != 0) {
             x1___RgGeomPointGetPos(target, targetWorld, x1_weaponSourcePath, 1819);
-            __asm__ __volatile__("lqc2 $vf2, 0(%0)\n\t"
-                                 "lqc2 $vf3, 0(%1)\n\t"
-                                 "lqc2 $vf4, 16(%1)\n\t"
-                                 "lqc2 $vf5, 32(%1)\n\t"
-                                 "lqc2 $vf6, 48(%1)\n\t"
-                                 "vmulax.xyzw ACCxyzw, vf3xyzw, vf2x\n\t"
-                                 "vmadday.xyzw ACCxyzw, vf4xyzw, vf2y\n\t"
-                                 "vmaddaz.xyzw ACCxyzw, vf5xyzw, vf2z\n\t"
-                                 "vmaddw.xyzw vf2xyzw, vf6xyzw, vf2w\n\t"
-                                 "sqc2 $vf2, 0(%2)\n\t"
-                                 :
-                                 : "r"(targetWorld), "r"(invLocal), "r"(targetLocal)
-                                 : "memory");
+            /* The target in the robot's local space: the inverse matrix applied to (x, y, z, w). */
+            x1_vec_store(targetLocal, x1_vec_apply((const float(*)[4])invLocal, x1_vec_load(targetWorld)));
             angle = atan2f(targetLocal[0], targetLocal[2]) + XRG_PI;
             while (angle > XRG_PI) {
                 angle -= XRG_TWO_PI;
@@ -1542,7 +1532,7 @@ void x1__GetShotInfo(RgWeapon *weapon, RgShotRequest *info) {
         x1_assert_prog(x1_weaponAssertRobotNotNil, x1_weaponSourcePath, 0x7A5);
     }
     info->target = x1_RgRobotGetTarget(robot);
-    info->shotGroup = (struct RgGeomGroup *)weapon->id;
+    info->shotGroup = weapon->shotGeoms;
     info->posOwner = weapon;
     info->getPos = x1__GetDefShotPosDir;
     info->targetConfused = x1_RgRobotIsConfused(robot);

@@ -969,7 +969,7 @@ void x1__DupXenoActor(XrgActor *pDup, XrgActor *pActor) {
 XrgActor *x1_CreateXrgActor(XrgActorEssence *pEss) {
     XrgActor *pActor;
 
-    pActor = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), XRG_ACTOR_SIZE, x1_actorSourcePath, 957);
+    pActor = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(XrgActor), x1_actorSourcePath, 957);
     if (pActor == 0) {
         x1_assert_prog(x1_actorAssertTexts.actorNotNil, x1_actorSourcePath, 958);
     }
@@ -984,7 +984,7 @@ XrgActor *x1_CreateXrgActor(XrgActorEssence *pEss) {
 XrgActor *x1_DuplicateXrgActor(XrgActor *pActor, XrgActor *pNewParent) {
     XrgActor *pDup;
 
-    pDup = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), XRG_ACTOR_SIZE, x1_actorSourcePath, 968);
+    pDup = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(XrgActor), x1_actorSourcePath, 968);
     if (pDup == 0) {
         x1_assert_prog(x1_actorAssertDupNotNil, x1_actorSourcePath, 969);
     }

@@ -45,7 +45,7 @@ static void _InitRgGeomRobot(RgGeom *geom) {
 RgGeom *x1_CreateRgGeomRobot(void) {
     RgGeom *geom;
 
-    geom = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), 0xA0, x1_geomRobotSourcePath, 51);
+    geom = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgGeomRobot), x1_geomRobotSourcePath, 51);
     if (geom == 0) {
         x1_assert_prog(x1_geomRobotAssertGeomNotNil, x1_geomRobotSourcePath, 52);
     }

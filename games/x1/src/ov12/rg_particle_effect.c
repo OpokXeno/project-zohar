@@ -266,7 +266,7 @@ static void _DestructEffect(RgParticleEffect *effect) {
 RgParticleEffect *x1_CreateRgParticleEffect(RgParticleEffectEssence *essence, int essenceCount) {
     RgParticleEffect *effect;
 
-    effect = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_PARTICLE_EFFECT_SIZE, x1_particleEffectSourcePath, 322);
+    effect = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgParticleEffect), x1_particleEffectSourcePath, 322);
     if (effect == 0) {
         x1_assert_prog(x1_particleEffectAssertEffectNotNil, x1_particleEffectSourcePath, 323);
     }

@@ -73,7 +73,7 @@ void x1_RgTextInfoRead(struct RgReadText *pReadText, struct RgTextInfoEntry *pPa
         case RG_TEXT_INFO_INT_OFFSET:
             integer = x1_RgReadTextGetInt(pReadText);
             /* Each descriptor supplies an offset into its caller's data layout. */
-            *(int *)(pData + (unsigned int)pEntry->destination) = integer;
+            *(int *)(pData + pEntry->offset) = integer;
             break;
         case RG_TEXT_INFO_INT_ADDRESS:
             integer = x1_RgReadTextGetInt(pReadText);
@@ -81,43 +81,43 @@ void x1_RgTextInfoRead(struct RgReadText *pReadText, struct RgTextInfoEntry *pPa
             break;
         case RG_TEXT_INFO_FLOAT_OFFSET:
             real = x1_RgReadTextGetFloat(pReadText);
-            *(float *)(pData + (unsigned int)pEntry->destination) = real;
+            *(float *)(pData + pEntry->offset) = real;
             break;
         case RG_TEXT_INFO_FLOAT_ADDRESS:
             real = x1_RgReadTextGetFloat(pReadText);
             *(float *)pEntry->destination = real;
             break;
         case RG_TEXT_INFO_STRING_OFFSET:
-            x1_RgReadTextGetString(pReadText, pData + (unsigned int)pEntry->destination);
+            x1_RgReadTextGetString(pReadText, pData + pEntry->offset);
             break;
         case RG_TEXT_INFO_STRING_ADDRESS: x1_RgReadTextGetString(pReadText, (char *)pEntry->destination); break;
         case RG_TEXT_INFO_BOOL_OFFSET:
             integer = x1_RgReadTextGetBool(pReadText);
-            *(int *)(pData + (unsigned int)pEntry->destination) = integer;
+            *(int *)(pData + pEntry->offset) = integer;
             break;
         case RG_TEXT_INFO_BOOL_ADDRESS:
             integer = x1_RgReadTextGetBool(pReadText);
             *(int *)pEntry->destination = integer;
             break;
         case RG_TEXT_INFO_FLOAT_ARRAY_OFFSET:
-            if ((unsigned int)pEntry->auxiliary != 0) {
+            if (pEntry->count != 0) {
                 value_index = 0;
                 do {
                     real = x1_RgReadTextGetFloat(pReadText);
-                    offset_elements = (float *)(pData + (unsigned int)pEntry->destination);
-                    offset_count = (unsigned int)pEntry->auxiliary;
+                    offset_elements = (float *)(pData + pEntry->offset);
+                    offset_count = pEntry->count;
                     offset_elements[value_index] = real;
                     value_index++;
                 } while (value_index < offset_count);
             }
             break;
         case RG_TEXT_INFO_FLOAT_ARRAY_ADDRESS:
-            if ((unsigned int)pEntry->auxiliary != 0) {
+            if (pEntry->count != 0) {
                 value_index = 0;
                 do {
                     real = x1_RgReadTextGetFloat(pReadText);
                     address_elements = (float *)pEntry->destination;
-                    address_count = (unsigned int)pEntry->auxiliary;
+                    address_count = pEntry->count;
                     address_elements[value_index] = real;
                     value_index++;
                 } while (value_index < address_count);
@@ -128,8 +128,8 @@ void x1_RgTextInfoRead(struct RgReadText *pReadText, struct RgTextInfoEntry *pPa
             value_index = 0;
             x1_RgReadTextGetString(pReadText, pszString);
             while (strcmp(pszString, x1_textInfoEndMarkerString) != 0) {
-                if (pEntry->auxiliary != 0) {
-                    ((RgTextInfoParse)pEntry->auxiliary)(pData + (unsigned int)pEntry->destination, pszString,
+                if (pEntry->parse != 0) {
+                    pEntry->parse(pData + pEntry->offset, pszString,
                                                          value_index);
                 }
                 if (x1_RgReadTextIsEOF(pReadText) != 0) {
@@ -143,8 +143,8 @@ void x1_RgTextInfoRead(struct RgReadText *pReadText, struct RgTextInfoEntry *pPa
             value_index = 0;
             x1_RgReadTextGetString(pReadText, pszString);
             while (strcmp(pszString, x1_textInfoEndMarkerString) != 0) {
-                if (pEntry->auxiliary != 0) {
-                    ((RgTextInfoParse)pEntry->auxiliary)(pEntry->destination, pszString, value_index);
+                if (pEntry->parse != 0) {
+                    pEntry->parse(pEntry->destination, pszString, value_index);
                 }
                 if (x1_RgReadTextIsEOF(pReadText) != 0) {
                     break;

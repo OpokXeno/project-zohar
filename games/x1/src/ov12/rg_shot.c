@@ -19,11 +19,11 @@
 
 /* RgChar type of every shot, and the size of each kind of shot. */
 #define RG_SHOT_CHAR_TYPE 3
-#define RG_NORMAL_SHOT_SIZE 0x70
-#define RG_HOMING_SHOT_SIZE 0x90
-#define RG_GRENADE_SHOT_SIZE 0xD0
-#define RG_FIRE_SHOT_SIZE 0xE0
-#define RG_BEAM_SHOT_SIZE 0xD0
+#define RG_NORMAL_SHOT_SIZE sizeof(RgShot)
+#define RG_HOMING_SHOT_SIZE sizeof(RgHomingShot)
+#define RG_GRENADE_SHOT_SIZE sizeof(RgGrenadeShot)
+#define RG_FIRE_SHOT_SIZE sizeof(RgFireShot)
+#define RG_BEAM_SHOT_SIZE sizeof(RgBeamShot)
 
 const char x1_shotAssertShotNotNil[16] = "pShot != NIL";
 

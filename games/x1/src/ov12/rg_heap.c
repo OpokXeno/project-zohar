@@ -7,6 +7,7 @@
 #include "ov12/assert_prog.h"
 #include "ov12/xrg_v_log.h"
 #include "ov12/rg_error.h"
+#include "zohar/zmem.h"
 
 #define RG_HEAP_ARENA_SIZE 0x800
 
@@ -40,6 +41,8 @@ extern const unsigned char x1_heapMagicString[];
  * when pHeap is not NIL dumps that heap ("heap = %p top = %p size = %d")
  * through RgHeapDump_sub; InitRgHeap has no heap to dump yet and passes NIL.
  */
+extern const char x1_heapNoGameMemoryExpression[];
+
 static void _Error(const char *expression, const char *tag, RgHeap *pHeap, const char *source_file, int line);
 static struct RgHeapBlock *_SetHeapHead(void *pTop, u32 nBufSize);
 
@@ -66,6 +69,9 @@ const struct {
     char initPhase[8];
 } x1_heapErrorTexts = {"pHeap != NIL", "(HEAD_SIZE & 0xf) == 0", "init-1"};
 
+/* The port's heaps are blocks of game memory: reported when the memory of one is not there. */
+const char x1_heapNoGameMemoryExpression[40] = "no game memory for the heap";
+
 const char x1_heapAssertBufSizeAligned[24] = "(nBufSize & 0xf) == 0";
 
 const char x1_heapInitStageComment[8] = "init-2";
@@ -88,7 +94,7 @@ const char x1_heapDumpBlockHeaderFormat[24] = "------------ dump %p\n";
 
 const char x1_heapDumpBlockLinksFormat[16] = "pre %p next %p\n";
 
-const char x1_heapDumpBlockSizeMarkFormat[24] = "size %p mark %d\n";
+const char x1_heapDumpBlockSizeMarkFormat[24] = "size %x mark %d\n";
 
 const char x1_heapDumpBlockModuleFormat[24] = "module '%s' line %d\n";
 
@@ -203,15 +209,30 @@ static void _MergeBlocks(struct RgHeapBlock *pHead) {
     } while (pBlock != pHead);
 }
 
+/* Attaches a heap to a buffer lent by the caller: nBufSize bytes at pTop, 16-byte aligned. */
+static void _AttachHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
+    struct RgHeapBlock *pHead;
+
+    if (nBufSize & RG_HEAP_ALIGN_MASK) {
+        _Error(x1_heapAssertBufSizeAligned, x1_heapInitStageComment, 0, x1_heapSourcePath, 195);
+    }
+    memset(pTop, 0, nBufSize);
+    pHeap->top = pTop;
+    pHeap->size = nBufSize;
+    pHead = _SetHeapHead(pTop, nBufSize);
+    pHeap->pAlloc = 0;
+    pHeap->pHead = pHead;
+}
+
 /* Returns the normal heap, initializing it over its static arena on first use. */
 RgHeap *x1_InstanceOfRgHeap(void) {
     static int s_bInit1 = 0;
     static RgHeap s_inHeap;
-    static u8 s_aTmp[RG_HEAP_ARENA_SIZE];
+    static u8 s_aTmp[RG_HEAP_ARENA_SIZE] __attribute__((aligned(16)));
 
     if (s_bInit1 == 0) {
         s_bInit1 = 1;
-        x1_InitRgHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
+        _AttachHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
     }
     return &s_inHeap;
 }
@@ -220,11 +241,11 @@ RgHeap *x1_InstanceOfRgHeap(void) {
 RgHeap *x1_InstanceOfRgHeapData(void) {
     static int s_bInit2 = 0;
     static RgHeap s_inHeap;
-    static u8 s_aTmp[RG_HEAP_ARENA_SIZE];
+    static u8 s_aTmp[RG_HEAP_ARENA_SIZE] __attribute__((aligned(16)));
 
     if (s_bInit2 == 0) {
         s_bInit2 = 1;
-        x1_InitRgHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
+        _AttachHeap(&s_inHeap, s_aTmp, RG_HEAP_ARENA_SIZE);
     }
     return &s_inHeap;
 }
@@ -238,10 +259,15 @@ void x1_ClearRgHeap(RgHeap *pHeap) {
 
 /*
  * Attaches a heap to nBufSize bytes at pTop, zeroes them and makes them one free
- * block. nBufSize must be a multiple of 16.
+ * block. nBufSize must be a multiple of 16. The original passed the fixed address of
+ * its extended memory. Here the heap's bytes are a block of the game memory: pTop is
+ * used when it is the start of a game memory block of at least nBufSize bytes, and
+ * otherwise the heap takes a block of that size of its own. A block the heap took is
+ * given back when it is initialized again.
  */
 void x1_InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
-    struct RgHeapBlock *pHead;
+    static ZmemScope *s_scope = 0;
+    void *pOwned = 0;
 
     if (pHeap == 0) {
         x1_assert_prog(x1_heapErrorTexts.heapNotNil, x1_heapSourcePath, 193);
@@ -249,12 +275,21 @@ void x1_InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
     if (nBufSize & RG_HEAP_ALIGN_MASK) {
         _Error(x1_heapAssertBufSizeAligned, x1_heapInitStageComment, 0, x1_heapSourcePath, 195);
     }
-    memset(pTop, 0, nBufSize);
-    pHeap->top = pTop;
-    pHeap->size = nBufSize;
-    pHead = _SetHeapHead(pTop, nBufSize);
-    pHeap->pAlloc = 0;
-    pHeap->pHead = pHead;
+    if (pTop == 0 || zmem_block_base(pTop) != pTop || zmem_block_size(pTop) < nBufSize) {
+        if (s_scope == 0) {
+            s_scope = zmem_scope_open(ZMEM_OVERLAY, "x1 shooting heaps");
+        }
+        pOwned = s_scope != 0 ? zmem_alloc(s_scope, nBufSize, 16, "rg heap") : 0;
+        if (pOwned == 0) {
+            _Error(x1_heapNoGameMemoryExpression, x1_heapInitStageComment, 0, x1_heapSourcePath, 195);
+        }
+        pTop = pOwned;
+    }
+    if (pHeap->owned != 0 && pHeap->owned != pTop) {
+        zmem_free(pHeap->owned);
+    }
+    pHeap->owned = pOwned;
+    _AttachHeap(pHeap, pTop, nBufSize);
 }
 
 /*
@@ -284,7 +319,7 @@ void *x1_RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line
         x1_RgError(x1_heapAllocNoHeapFormat, x1_heapSourcePath, 223, source_file, line);
         return 0;
     }
-    nNeed = ((nSize + RG_HEAP_ALIGN_MASK) & ~RG_HEAP_ALIGN_MASK) + sizeof(struct RgHeapBlock);
+    nNeed = ((nSize + RG_HEAP_ALIGN_MASK) & ~RG_HEAP_ALIGN_MASK) + RG_HEAP_HEAD_SIZE;
 
     /* Find the smallest free block that still holds the request. */
     pBest = 0;
@@ -328,8 +363,10 @@ void *x1_RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line
     if (pNew != 0) {
         _InsertNext(pBest, pNew);
     }
+    /* The free list head moves on, and becomes empty when the last free block is taken: the
+     * "no heap for allocation" and "free into an exhausted heap" paths are for that state. */
     if (pBest == pHead) {
-        pHeap->pHead = pBest->next;
+        pHeap->pHead = (pBest->next == pBest) ? 0 : pBest->next;
     }
     _Unlink(pBest);
     _SetHeapHead(pBest, nBlockSize);
@@ -353,7 +390,14 @@ void *x1_RgHeapAlloc(RgHeap *pHeap, u32 nSize, const char *source_file, int line
         _InsertNext(pHeap->pAlloc, pBest);
     }
     pPtr = (void *)(pBest + 1);
-    if ((u32)pPtr & RG_HEAP_ALIGN_MASK) {
+    /*
+     * The data of a block starts out zero. The original's heap was cleared once when it was
+     * initialized and handed out reused blocks with their old contents, which several callers of
+     * the overlay (a shot's release callback, for one) read before they write. A cleared block
+     * gives every one of them the value a fresh heap gave.
+     */
+    memset(pPtr, 0, nBlockSize - RG_HEAP_HEAD_SIZE);
+    if (((u8 *)pPtr - (u8 *)pHeap->top) & RG_HEAP_ALIGN_MASK) {
         _Error(x1_heapAssertAllocAligned, x1_heapNotAlignedBlockComment, pHeap, x1_heapSourcePath, 304);
     }
     return pPtr;
@@ -490,7 +534,7 @@ void x1_RgHeapDumpBlock(RgHeap *pHeap, void *pPtr) {
     x1_XrgLog(x1_heapDumpBlockHeaderFormat, x1_heapSourcePath, 465, pPtr);
     if (x1_RgHeapIsInSelf(pHeap, pPtr)) {
         x1_XrgLog(x1_heapDumpBlockLinksFormat, x1_heapSourcePath, 467, pBlock->pre, pBlock->next);
-        x1_XrgLog(x1_heapDumpBlockSizeMarkFormat, x1_heapSourcePath, 468, (void *)pBlock->size, pBlock->mark);
+        x1_XrgLog(x1_heapDumpBlockSizeMarkFormat, x1_heapSourcePath, 468, pBlock->size, pBlock->mark);
         x1_XrgLog(x1_heapDumpBlockModuleFormat, x1_heapSourcePath, 469, pBlock->module, pBlock->line);
         return;
     }

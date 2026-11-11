@@ -880,7 +880,7 @@ static RgWeaponShieldEssence *_ReadShieldType(RgReadText *pReader) {
     if (pReader == 0) {
         x1_assert_prog(x1_weaponDbAssertReaderNotNil, x1_weaponDbSourcePath, 0x28C);
     }
-    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), 0x3B0, x1_weaponDbSourcePath, 0x28E);
+    pEss = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgWeaponShieldEssence), x1_weaponDbSourcePath, 0x28E);
     x1_InitRgWeaponShieldEssence(pEss);
     for (;;) {
         if (x1_RgReadTextIsEOF(pReader) == 0) {

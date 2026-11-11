@@ -228,7 +228,7 @@ RgMotionInfoDB *x1_InstanceOfRgMotionInfoDB(void) {
 
     db = x1_RgSingletonIDGet(RG_SINGLETON_MOTION_INFO_DB);
     if (db == 0) {
-        db = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_MOTION_INFO_DB_ALLOC_BYTES, x1_motionInfoDbSourcePath, 225);
+        db = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgMotionInfoDB), x1_motionInfoDbSourcePath, 225);
         _InitDB(db);
         x1_RgSingletonIDEntry(RG_SINGLETON_MOTION_INFO_DB, db, _WrapperDestruct);
     }

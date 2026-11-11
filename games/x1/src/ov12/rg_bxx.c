@@ -148,7 +148,7 @@ void x1_RgBxxSetData(RgBxx *pBxx, void *pData) {
     }
     if (pData != 0) {
         heap = x1_InstanceOfRgHeap();
-        pLink = x1_RgHeapAlloc(heap, 4, RG_BXX_SOURCE_FILE, 100);
+        pLink = x1_RgHeapAlloc(heap, sizeof(RgLinkData), RG_BXX_SOURCE_FILE, 100);
         pBxx->m_pLink = pLink;
         x1_InitRgLinkData(pLink, pData);
         if (x1_RgLinkDataNumOfData(pBxx->m_pLink) != RG_BXX_LINK_DATA_COUNT) {

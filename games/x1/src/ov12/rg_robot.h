@@ -5,6 +5,12 @@
 #ifndef SRC_OV12_RG_ROBOT_H
 #define SRC_OV12_RG_ROBOT_H
 
+/*
+ * The offsets and sizes in the comments of this header are those of the original's layout, where
+ * a pointer is 4 bytes. The records hold real pointers here, so they are larger, and nothing
+ * reads them through an offset: every allocation takes its size from sizeof.
+ */
+
 #include "shared.h"
 #include "ov12/rg_draw.h"
 #include "ov12/rg_equip_type.h"
@@ -225,7 +231,7 @@ struct RgRobotStatus {
         int scratch5;      /* +0x1c: seeded 0 by _InitStatusHissatu */
         int effectStarted; /* +0x1c: Hissatu's dash effect started */
     };
-    int dashMotionPlayed; /* +0x20; Shield copies a vector over +0x20..+0x2f */
+    int dashMotionPlayed; /* +0x20 */
     union {
         int dashVRMode;       /* +0x24 */
         float dashPhaseTimer; /* +0x24 */
@@ -234,7 +240,9 @@ struct RgRobotStatus {
     int dashLimited;                     /* +0x2c */
     int restoreDashTime;                 /* +0x30 */
     int dashVRAllowed;                   /* +0x34: set by _InitDashStatus */
-    unsigned char unmodeled_38[8];       /* +0x38 */
+    /* The original keeps these two vectors over the scratch words of the statuses that use them. */
+    RgVector dashVector;  /* Dash and DashVR: the dash direction, then the dash VR drift offset */
+    RgVector shieldForce; /* Shield: the direction of the last blocked attack */
     int type;                            /* +0x40 */
     float elapsedTime;                   /* +0x44 */
     RgStatusExecCmdFunc execCmdMethod;   /* +0x48 */
@@ -258,11 +266,15 @@ struct RgCmd {
     union {
         int param;        /* +0x00 */
         RgWeapon *weapon; /* +0x00: the Attack command's weapon handle */
+        RgGeomPoint *target; /* +0x00: the Targetting command's target */
         float rotate;     /* +0x00: the Rotate command's signed input */
         RgVector vector;  /* +0x00: the direction, velocity or position the command carries */
     };
     float scratch0;                  /* +0x10 */
-    int scratch1;                    /* +0x14 */
+    union {
+        int scratch1;          /* +0x14 */
+        float scratch1AsFloat; /* +0x14: the weak damage threshold */
+    };
     float scratch2;                  /* +0x18 */
     float scratch3;                  /* +0x1c */
     float scratch4;                  /* +0x20 */

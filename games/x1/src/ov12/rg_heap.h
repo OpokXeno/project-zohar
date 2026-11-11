@@ -8,8 +8,13 @@
 #include "shared.h"
 #include "ov12/rg_heap.h"
 
-/* Size of the header in front of every block; a block must be larger than it. */
-#define RG_HEAP_HEAD_SIZE 0x40
+/*
+ * Size of the header in front of every block; a block must be larger than it. The
+ * original's header is 0x40 bytes. Its links are real pointers here and are 8 bytes wide,
+ * so the header grows to the next multiple of 16 (0x50), which keeps every block's data
+ * 16-byte aligned as the original's assertion demands.
+ */
+#define RG_HEAP_HEAD_SIZE ((u32)sizeof(struct RgHeapBlock))
 #define RG_HEAP_ALIGN_MASK 0xFU
 /* The stamp length and the longest module name a block keeps (a terminator follows). */
 #define RG_HEAP_MAGIC_LENGTH 0xF
@@ -29,6 +34,8 @@ struct RgHeap {
     u32 size;
     struct RgHeapBlock *pHead;
     struct RgHeapBlock *pAlloc;
+    /* The game memory block this heap owns, null when the buffer was lent by the caller. */
+    void *owned;
 };
 
 /*
@@ -44,7 +51,8 @@ struct RgHeap {
  * evidenced by "module '%s' line %d\n". magic holds the 15-character
  * s_szMagicString stamp _SetMagicString/_IsCollectMagicString read and write
  * at block+0x30. Every byte from 0x00 to 0x3F is accounted for by these six
- * members (4+4+4+2+2+32+16 == 0x40).
+ * members (4+4+4+2+2+32+16 == 0x40 in the original, here 8+8+4+2+2+32+16 == 72
+ * rounded up to 80 by the alignment).
  */
 struct RgHeapBlock {
     struct RgHeapBlock *pre;
@@ -54,6 +62,6 @@ struct RgHeapBlock {
     u16 line;
     char module[32];
     char magic[16];
-};
+} __attribute__((aligned(16)));
 
 #endif /* SRC_OV12_RG_HEAP_H */

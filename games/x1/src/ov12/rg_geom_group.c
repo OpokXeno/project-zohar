@@ -303,20 +303,20 @@ RgGeomBall *x1_RgGeomGroupCreateBall(RgGeomGroup *pGroup, void *parent) {
 }
 
 /*
- * Creates a robot in the group and sets its parent.
- *
- * Unlike its siblings this creator has no return statement and ends in a tail
- * jump to RgGeomSetParent. Its caller _InitRgPlayer still passes the result
- * register to RgRobotSetGeom: RgGeomSetParent leaves that register untouched
- * unless its assert fires, so the caller receives the geometry
- * _CreateRobotWithGroup returned. The value is used, but the function never
- * returns it explicitly.
+ * Creates a robot in the group and sets its parent, and returns the geometry. The
+ * original's creator has no return statement and ends in a tail jump to RgGeomSetParent,
+ * which leaves the result register as _CreateRobotWithGroup set it. The caller
+ * (_InitRgPlayer) passes that register on, so the function returns the geometry here.
  */
-void x1_RgGeomGroupCreateRobot(RgGeomGroup *pGroup, void *parent) {
+RgGeomPoint *x1_RgGeomGroupCreateRobot(RgGeomGroup *pGroup, void *parent) {
+    RgGeom *geom;
+
     if (pGroup == 0) {
         x1_assert_prog(x1_geomGroupAssertGroupNotNil, x1_geomGroupSourcePath, 281);
     }
-    x1_RgGeomSetParent(_CreateRobotWithGroup(pGroup), parent);
+    geom = _CreateRobotWithGroup(pGroup);
+    x1_RgGeomSetParent(geom, parent);
+    return (RgGeomPoint *)geom;
 }
 
 /* Creates a polygon in the group, sets its parent and its collision data. */
