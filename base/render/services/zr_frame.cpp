@@ -689,7 +689,13 @@ void zr_state_default(ZrState *state) {
 }
 
 ZrContext *zr_context_create(const ZrContextDesc *desc) {
-    ZrGpuDevice *gpu = zr_gpu_create(desc->window, desc->window_width, desc->window_height, desc->backend);
+    ZrGpuDeviceDesc gpu_desc = {};
+    gpu_desc.native_window = desc->window;
+    gpu_desc.width = desc->window_width;
+    gpu_desc.height = desc->window_height;
+    gpu_desc.backend_preference = desc->backend;
+    gpu_desc.upload_guard = desc->upload_guard;
+    ZrGpuDevice *gpu = zr_gpu_create_desc(&gpu_desc);
     if (!gpu)
         return nullptr;
     ZrContext *c = new ZrContext();

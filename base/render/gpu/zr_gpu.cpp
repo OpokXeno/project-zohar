@@ -3,11 +3,14 @@
 
 #include "zohar/zlog.h"
 
+#include "zr_gpu_upload_guard.h"
+
 #include <webgpu/webgpu.h>
 #include <webgpu/wgpu.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -107,6 +110,8 @@ struct ZrGpuDevice {
     bool surface_configured = false;
     ZrGpuInfo info = {};
     std::atomic<uint64_t> errors{0};
+    ZrGpuUploadGuard *upload_guard = nullptr;
+    uint32_t upload_rate_mib_s = 0; /* measured at creation */
 
     /* The draw parameters are immediate data instead of blocks of a uniform buffer. */
     bool immediates = false;
@@ -880,6 +885,8 @@ void publish_stats(ZrGpuDevice *d) {
     d->stats.texture_bytes = d->live_texture_bytes;
     d->stats.buffer_bytes = d->vertex_stream.capacity + d->index_stream.capacity + d->uniform_capacity +
                             d->ui_vertex_capacity + d->ui_index_capacity;
+    d->stats.upload_rate_mib_s = d->upload_rate_mib_s;
+    d->stats.upload_guard_mib = static_cast<uint32_t>(zr_gpu_upload_guard_bytes(d->upload_guard) >> 20);
     {
         std::lock_guard<std::mutex> lock(last_stats.mutex);
         last_stats.stats = d->stats;
@@ -902,9 +909,55 @@ void flush_work(ZrGpuDevice *d) {
     submit(d, encoder);
 }
 
+/* Below this rate an upload is taken as written into mapped video memory instead of host
+ * memory. On the machine where the slow mode was found, uploads into host memory ran at 6 to
+ * 10 GiB/s and uploads into the mappable video memory heap at 14 MiB/s. */
+const uint32_t kSlowUploadMibPerSecond = ZR_GPU_SLOW_UPLOAD_MIB_S;
+
+/* Times one queue write of a few megabytes, the path that the vertex, index and parameter
+ * streams and the texture writes take, and returns its rate. A small write first places the
+ * library's upload block, so that the timed write measures the copy. The writes reach the
+ * device with the next submission and are never drawn. */
+uint32_t measure_upload_rate(ZrGpuDevice *d) {
+    const uint64_t bytes = 4 * 1024 * 1024;
+    std::vector<uint8_t> data(bytes, 0);
+    WGPUBuffer probe = make_buffer(d, bytes, WGPUBufferUsage_Vertex | WGPUBufferUsage_CopyDst);
+    wgpuQueueWriteBuffer(d->queue, probe, 0, data.data(), 64 * 1024);
+    const auto start = std::chrono::steady_clock::now();
+    wgpuQueueWriteBuffer(d->queue, probe, 0, data.data(), bytes);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    wgpuBufferRelease(probe);
+    const double rate = static_cast<double>(bytes) / (1024.0 * 1024.0) / std::max(seconds, 1e-9);
+    return static_cast<uint32_t>(std::min(rate, 4.0e9));
+}
+
+/* The mode of the upload guard: the caller's, and the environment's when it names one
+ * (ZOHAR_GPU_UPLOAD_GUARD=0 off, 1 hold at creation, 2 hold and keep taking). */
+int upload_guard_mode(const ZrGpuDeviceDesc *desc) {
+    const char *env = std::getenv("ZOHAR_GPU_UPLOAD_GUARD");
+    if (env && env[0] == '0')
+        return ZR_GPU_UPLOAD_GUARD_OFF;
+    if (env && env[0] == '1')
+        return ZR_GPU_UPLOAD_GUARD_AUTO;
+    if (env && env[0] == '2')
+        return ZR_GPU_UPLOAD_GUARD_KEEP;
+    return desc->upload_guard;
+}
+
 } // namespace
 
 ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
+    ZrGpuDeviceDesc desc = {};
+    desc.native_window = native_window;
+    desc.width = width;
+    desc.height = height;
+    desc.backend_preference = backend_preference;
+    return zr_gpu_create_desc(&desc);
+}
+
+ZrGpuDevice *zr_gpu_create_desc(const ZrGpuDeviceDesc *desc) {
+    const ZpNativeHandle *native_window = desc->native_window;
+    const int width = desc->width, height = desc->height, backend_preference = desc->backend_preference;
     ZrGpuDevice *d = new ZrGpuDevice();
     wgpuSetLogCallback(on_log, nullptr);
     wgpuSetLogLevel(WGPULogLevel_Warn);
@@ -1006,6 +1059,12 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
         default: break;
         }
         std::snprintf(d->info.backend, sizeof(d->info.backend), "%s", backend);
+        /* Before the device exists, so that none of its upload memory can be placed in the
+         * window the guard holds. Only the Vulkan backend places memory this way. */
+        const int guard_mode = upload_guard_mode(desc);
+        if (adapter_info.backendType == WGPUBackendType_Vulkan && guard_mode != ZR_GPU_UPLOAD_GUARD_OFF)
+            d->upload_guard = zr_gpu_upload_guard_acquire(adapter_info.vendorID, adapter_info.deviceID,
+                                                          guard_mode == ZR_GPU_UPLOAD_GUARD_KEEP);
         wgpuAdapterInfoFreeMembers(adapter_info);
     }
 
@@ -1043,11 +1102,21 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     }
     d->queue = wgpuDeviceGetQueue(d->device);
     create_shared_objects(d);
+    d->upload_rate_mib_s = measure_upload_rate(d);
+    if (d->upload_rate_mib_s < kSlowUploadMibPerSecond)
+        zlog_write(log_channel(), ZLOG_WARN,
+                   "uploads run at %u MiB/s, far below the rate of host memory: the graphics library has probably "
+                   "placed its upload memory in the small mappable window of video memory, where copies are slow "
+                   "(the upload guard %s)",
+                   d->upload_rate_mib_s,
+                   d->upload_guard ? "could not hold all of that window" : "is off or found no such window");
     d->surface_width = width;
     d->surface_height = height;
     configure_surface(d);
-    zlog_write(log_channel(), ZLOG_INFO, "adapter: %s (%s), largest texture %u, draw parameters %s", d->info.adapter,
-               d->info.backend, d->info.max_texture_size, d->immediates ? "as immediate data" : "in a uniform buffer");
+    zlog_write(log_channel(), ZLOG_INFO,
+               "adapter: %s (%s), largest texture %u, draw parameters %s, uploads at %u MiB/s", d->info.adapter,
+               d->info.backend, d->info.max_texture_size, d->immediates ? "as immediate data" : "in a uniform buffer",
+               d->upload_rate_mib_s);
     return d;
 }
 
@@ -1102,6 +1171,7 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         wgpuSurfaceRelease(d->surface);
     if (d->instance)
         wgpuInstanceRelease(d->instance);
+    zr_gpu_upload_guard_release(d->upload_guard);
     delete d;
 }
 

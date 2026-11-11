@@ -143,7 +143,24 @@ typedef struct ZrGpuInfo {
     uint32_t max_texture_size;
 } ZrGpuInfo;
 
+/* The upload guard: on Vulkan adapters with a small window of video memory that the processor
+ * can map, that window's free memory is held for the device's life so that the graphics
+ * library's upload memory is placed in host memory (copies into the window were measured far
+ * slower). KEEP also takes what other programs free in the window while the device lives,
+ * which closes the case of memory that becomes free after the start. The environment variable
+ * ZOHAR_GPU_UPLOAD_GUARD overrides the mode: 0 off, 1 hold at creation, 2 keep. */
+enum { ZR_GPU_UPLOAD_GUARD_AUTO = 0, ZR_GPU_UPLOAD_GUARD_OFF = 1, ZR_GPU_UPLOAD_GUARD_KEEP = 2 };
+
+typedef struct ZrGpuDeviceDesc {
+    const ZpNativeHandle *native_window; /* null for a headless device */
+    int width, height;
+    int backend_preference; /* ZR_GPU_BACKEND_ */
+    int upload_guard;       /* ZR_GPU_UPLOAD_GUARD_ */
+} ZrGpuDeviceDesc;
+
 /* Creates the device. With a native window the device can present. With null it is headless. */
+ZrGpuDevice *zr_gpu_create_desc(const ZrGpuDeviceDesc *desc);
+/* zr_gpu_create_desc with the other members at their defaults. */
 ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference);
 void zr_gpu_destroy(ZrGpuDevice *d);
 void zr_gpu_get_info(ZrGpuDevice *d, ZrGpuInfo *out);
@@ -207,7 +224,13 @@ typedef struct ZrGpuStats {
     uint32_t textures;                                 /* textures that exist at the present */
     uint64_t texture_bytes;                            /* their size */
     uint64_t buffer_bytes;                             /* size of the layer's own buffers */
+    /* Measured once at device creation: the rate of one upload of a few megabytes through the
+     * path the frames use, in MiB per second, and what the upload guard holds. */
+    uint32_t upload_rate_mib_s;
+    uint32_t upload_guard_mib;
 } ZrGpuStats;
+/* Below this upload rate the layer warns that its upload memory is not in host memory. */
+enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };
 /* The counters of the last present or flush of any device. Safe from any thread. */
 void zr_gpu_last_stats(ZrGpuStats *out);
 
