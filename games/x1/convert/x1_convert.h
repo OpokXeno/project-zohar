@@ -91,6 +91,9 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *                             (data\yamamoto\map\mapNNN.bin, see stage_member_span): #0 the
  *                             stage model, #1 its texture set. twin:<stage>#0#set would name
  *                             a set embedded in the model, which no retail stage has
+ *   twin:<background>#<n>     the same for entry n of a background container of the
+ *                             shooting game (data\nisimori\*.rbg, see link_entries): a .lex
+ *                             entry gets its model twin, an .xtx entry its set twin
  *   twin:effect:<16 digits>   the same for an effect file (.esd, .esp), by the lookup key of
  *                             its bytes (effect_lookup_key of x1_texture_twin.h). An effect
  *                             file with images gets a texture set twin keyed like a texture
@@ -165,6 +168,27 @@ bool card_chain_member_span(const uint8_t *data, size_t size, int member, size_t
 /* The number of sets of a chain. */
 int card_chain_member_count(const uint8_t *data, size_t size);
 
+/* The backgrounds of the shooting game (data\nisimori\*.rbg, src/ov12) are link containers
+ * (magic "NBGL", the layout of rg_linkdata.c): a header of 0x20 bytes with the offset of a
+ * table of 0x20-byte names at +4, the offset of a table of 32-bit entry offsets at +8, the
+ * version at +0x10 and the number of entries at +0x14. Version 1 stores no end offset: an
+ * entry ends where the next one in the file begins, the last one at the end of the file.
+ * The entries are .lex models and .xtx texture sets, and the game draws a model "NAME" with
+ * the entry "NAME.xtx", or with the first .xtx entry when there is none
+ * (xrg_dispmodel_impl.c). The converter treats entry k as member k of the file,
+ * "<path>#k", the same naming as the scene archives. A member number at or above
+ * kLinkMemberFirst names entry (number - kLinkMemberFirst). */
+const int kLinkMemberFirst = 1 << 27;
+/* Whether a pack path names a background container of the shooting game (any case). */
+bool is_link_model_file(const std::string &path);
+/* An entry of such a container. */
+struct LinkEntry {
+    std::string name;
+    size_t offset = 0, length = 0;
+};
+/* The entries of a container, false when its tables do not lie in the file. */
+bool link_entries(const uint8_t *data, size_t size, std::vector<LinkEntry> &entries);
+
 /* The texture set of a model, by the rules above. sets maps the lowercase path of every
  * texture set file to the path as the pack spells it. */
 struct ModelSetPairing {
@@ -223,6 +247,9 @@ struct RenderPackReport {
     /* Picture archives of the shooting game (.bxx, and those inside .npr): the archives read,
      * the texture sets with a twin and the pictures in them. */
     uint64_t bxx_archives = 0, bxx_set_twins = 0, bxx_images = 0;
+    /* Background containers of the shooting game (.rbg) and the models and texture sets
+     * taken from them as members. */
+    uint64_t link_files = 0, link_models = 0, link_sets = 0;
     std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
     std::vector<std::string> unpaired;      /* models with textured materials and no set */
     std::vector<std::string> notes;         /* files that were skipped, each with its reason */

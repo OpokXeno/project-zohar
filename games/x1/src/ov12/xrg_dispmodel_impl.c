@@ -18,7 +18,8 @@
 #define XRG_DISPMODEL_IMPL_ALPHA_BLEND 0x48
 #define XRG_DISPMODEL_IMPL_RENDER_LEVEL 2
 
-extern void x1_nmlModelEntry(const char *pLexData);
+/* As src/main/nml_model_set.h declares it: the model is the LEX entry of the container. */
+extern void x1_nmlModelEntry(NmlModel *model);
 
 /* The draw callback RgDrawReq queues: the studio being drawn gives the fog. */
 static void x1__Disp(void *pObject, RgDrawStudio *pStudio);
@@ -102,7 +103,7 @@ static void x1__Disp(void *pObject, RgDrawStudio *pStudio) {
     x1_nmlModelSetPlace((Matrix4 *)pDisp->local);
     x1_nmlModelSetTexture(pImpl->pXtxData);
     x1_nmlModelSetRenderLevel(XRG_DISPMODEL_IMPL_RENDER_LEVEL);
-    x1_nmlModelEntry(pImpl->pLexData);
+    x1_nmlModelEntry((NmlModel *)pImpl->pLexData);
 }
 
 static void _DispRgDispModelImpl(RgDispModel *pDisp) {

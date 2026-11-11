@@ -49,6 +49,10 @@ static int terminal_asked;
 static int terminal_running;
 static int scene_given;
 
+/* ---- A session that starts a minigame (Runtime.minigameExec) ---- */
+
+static int minigame_asked;
+
 /* The field place the terminal entry starts in when no scene is given: ST0210, the first
  * field of the game. */
 #define TERMINAL_FIELD "cf0210"
@@ -109,6 +113,13 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             start_scene_entrance = (int)entrance;
             zlog_write(log_channel(), ZLOG_INFO, "the session starts in the scene 0x%08x, entrance %d", event_id,
                        (int)entrance);
+        } else if (strncmp(arg, "minigame=", 9) == 0) {
+            if (strcmp(arg + 9, "12") == 0 || strcmp(arg + 9, "13") == 0 || strcmp(arg + 9, "14") == 0) {
+                minigame_asked = atoi(arg + 9);
+                zlog_write(log_channel(), ZLOG_INFO, "the session starts the minigame %d", minigame_asked);
+            } else {
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not minigame=12, 13 or 14, ignored", arg);
+            }
         } else if (strncmp(arg, "terminal=", 9) == 0) {
             if (strcmp(arg + 9, "1") == 0) {
                 terminal_asked = 1;
@@ -137,6 +148,13 @@ int x1_boot_take_start_scene(int *event_id, int *entrance) {
     *event_id = start_scene_event_id;
     *entrance = start_scene_entrance;
     return 1;
+}
+
+int x1_boot_take_minigame(void) {
+    int number = minigame_asked;
+
+    minigame_asked = 0;
+    return number;
 }
 
 int x1_boot_terminal_pending(void) {

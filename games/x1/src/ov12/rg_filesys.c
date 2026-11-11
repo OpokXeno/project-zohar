@@ -11,6 +11,7 @@
 #include "ov12/rg_error.h"
 #include "ov12/xrg_v_log.h"
 #include "ov12/rg_linkdata.h"
+#include "x1_xrg_models.h"
 #include "ov12/xrg_cdread.h"
 #include "ov12/xrg_filesys_mode.h"
 
@@ -318,6 +319,7 @@ RgFileSysData *x1_RgFileSysRead(RgFileSys *pSys, const char *pszName, const char
             return 0;
         }
         strncpy(pFile->name, pszName, FILE_NAME_LEN - 1);
+        x1_xrg_models_file_read(szPath, pFile->data);
         pFile->owner = pSys;
         pFile->mode = FILE_MODE_NORMAL;
         pFile->ref_count = 1;
@@ -360,6 +362,7 @@ RgFileSysData *x1_RgFileSysDup(RgFileSys *pSys, const char *pszName, const char 
         x1_assert_prog(x1_fileSysAssertDuplicateBufNotNil, x1_rg_filesys_source_file, 385);
     }
     memcpy(pDup->data, pOrg->data, pOrg->size);
+    x1_xrg_models_file_copied(pOrg->data, pDup->data);
     pDup->ref_count = 1;
     strcpy(pDup->name, pOrg->name);
     owner = pOrg->owner;

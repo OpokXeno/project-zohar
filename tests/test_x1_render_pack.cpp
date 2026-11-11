@@ -275,6 +275,101 @@ static std::vector<uint8_t> read_file(const std::string &path) {
     return std::vector<uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+/* A background container of the shooting game (NBGL, version 1): names, offsets, entries. */
+static std::vector<uint8_t> synthetic_link(const std::vector<std::pair<std::string, std::vector<uint8_t>>> &entries) {
+    const size_t count = entries.size();
+    const size_t table = 0x20 + 0x20 * count;
+    size_t at = (table + 4 * count + 15) & ~static_cast<size_t>(15);
+    std::vector<uint8_t> link(at, 0);
+    std::memcpy(link.data(), "NBGL", 4);
+    put32(link, 0x04, 0x20);
+    put32(link, 0x08, static_cast<uint32_t>(table));
+    put32(link, 0x10, 1);
+    put32(link, 0x14, static_cast<uint32_t>(count));
+    for (size_t i = 0; i < count; i++) {
+        std::memcpy(link.data() + 0x20 + 0x20 * i, entries[i].first.c_str(), entries[i].first.size());
+        put32(link, table + 4 * i, static_cast<uint32_t>(link.size()));
+        link.insert(link.end(), entries[i].second.begin(), entries[i].second.end());
+        /* Every entry is padded with zeros to 0x800 bytes. */
+        link.resize((link.size() + 0x7FF) & ~static_cast<size_t>(0x7FF), 0);
+    }
+    return link;
+}
+
+static void test_link_containers(const std::filesystem::path &dir) {
+    ZTEST_CHECK(x1::is_link_model_file("data\\nisimori\\town.rbg"));
+    ZTEST_CHECK(x1::is_link_model_file("DATA\\NISIMORI\\VS1.RBG"));
+    ZTEST_CHECK(!x1::is_link_model_file("data\\nisimori\\select.bxx"));
+    ZTEST_CHECK(!x1::is_link_model_file("data\\robo\\town.rbg"));
+
+    const x1::LexTex0 sheet_tex0 = {0, 2, x1::kPixelFormatT8, 7, 6, 1, 0, 32, 0, 0, 0, 1};
+    const x1::LexClamp body_clamp = {2, 2, 0, 63, 0, 31};
+    const std::vector<uint8_t> set_a = synthetic_sheet(3), set_c = synthetic_sheet(9);
+    const std::vector<uint8_t> model = synthetic_model({{"floor", sheet_tex0, body_clamp}});
+    /* "b.lex" has no set of its name: the game draws it with the first .xtx entry, "a.xtx". */
+    const std::vector<uint8_t> link =
+        synthetic_link({{"a.lex", model}, {"b.lex", model}, {"a.xtx", set_a}, {"c.xtx", set_c}});
+
+    std::vector<x1::LinkEntry> entries;
+    ZTEST_CHECK(x1::link_entries(link.data(), link.size(), entries));
+    ZTEST_CHECK_EQ(entries.size(), 4);
+    if (entries.size() == 4) {
+        ZTEST_CHECK(entries[0].name == "a.lex" && entries[3].name == "c.xtx");
+        ZTEST_CHECK(std::memcmp(link.data() + entries[2].offset, set_a.data(), set_a.size()) == 0);
+        ZTEST_CHECK(entries[2].length >= set_a.size() && entries[2].offset + entries[2].length == entries[3].offset);
+        ZTEST_CHECK_EQ(entries[3].offset + entries[3].length, link.size());
+    }
+    std::vector<uint8_t> broken = link;
+    put32(broken, 0x14, 1000); /* more names than the file holds */
+    ZTEST_CHECK(!x1::link_entries(broken.data(), broken.size(), entries));
+    broken = link;
+    put32(broken, 0x20 + 0x20 * 4, static_cast<uint32_t>(link.size())); /* an entry at the end of the file */
+    ZTEST_CHECK(!x1::link_entries(broken.data(), broken.size(), entries));
+
+    std::string main_path = (dir / "links.zpk").string();
+    ZpkWriter *w = zpk_writer_create(main_path.c_str(), ZPK_KIND_MAIN, nullptr, 3);
+    zpk_writer_add(w, "data\\nisimori\\town.rbg", link.data(), link.size(), 0, 0);
+    ZTEST_CHECK_EQ(zpk_writer_finish(w), Z_OK);
+    std::filesystem::create_directories(dir / "links");
+    x1::ConvertOptions options;
+    options.output_dir = (dir / "links").string();
+    x1::RenderPackReport r;
+    ZTEST_CHECK_EQ(x1::build_render_pack(main_path, options, r), Z_OK);
+    ZTEST_CHECK_EQ(r.link_files, 1);
+    ZTEST_CHECK_EQ(r.link_models, 2);
+    ZTEST_CHECK_EQ(r.link_sets, 2);
+    ZTEST_CHECK_EQ(r.models, 2);
+    ZTEST_CHECK_EQ(r.texture_set_twins, 2);
+    ZTEST_CHECK(r.uncovered.empty());
+    ZTEST_CHECK(r.notes.empty());
+
+    int error = 0;
+    ZpkPack *pack = zpk_open(r.pack_path.c_str(), &error);
+    ZTEST_CHECK(pack != nullptr);
+    if (!pack)
+        return;
+    std::vector<uint8_t> bytes;
+    uint8_t key[16], set_key[16];
+    /* The set entry is keyed by its bytes without the container's padding. */
+    x1::content_key(set_a.data(), set_a.size(), set_key);
+    ZTEST_CHECK(read_twin(pack, "data\\nisimori\\town.rbg#2", bytes, key));
+    ZTEST_CHECK(std::memcmp(key, set_key, 16) == 0);
+    ZTEST_CHECK(read_twin(pack, "data\\nisimori\\town.rbg#3", bytes, key));
+    /* Both models are bound to a.xtx: one by its name, one as the first set. */
+    const char *const models[] = {"data\\nisimori\\town.rbg#0", "data\\nisimori\\town.rbg#1"};
+    for (const char *path : models) {
+        ZTEST_CHECK(read_twin(pack, path, bytes, key));
+        x1::ModelTwin twin;
+        std::string why;
+        ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), twin, why));
+        bool bound = false;
+        for (const x1::ModelTwinBinding &b : twin.bindings)
+            bound |= std::memcmp(b.set_key, set_key, 16) == 0;
+        ZTEST_CHECK(bound);
+    }
+    zpk_close(pack);
+}
+
 /* Texture sets and models: pairing, windows, image indices. */
 static void test_sets_and_models(const std::filesystem::path &dir) {
     /* The pairing rules by name. */
@@ -867,6 +962,7 @@ int main(int argc, char **argv) {
     }
     test_sets_and_models(dir);
     test_stage_files(dir);
+    test_link_containers(dir);
     test_scene_archives(dir);
     std::filesystem::remove_all(dir);
     ZTEST_END();

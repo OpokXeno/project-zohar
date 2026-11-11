@@ -19,6 +19,7 @@
 #include "ov12/rg_select_robot.h"
 #include "ov12/xrg_actor.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_xrg_models.h"
 
 /* Completion codes of the xglCdReadFile callback. */
 #define CD_READ_COMPLETE 4
@@ -425,6 +426,7 @@ static void _ActivateAct(RgSelectRobot *pCont) {
     for (i = 0; i < ACTOR_RESOURCE_COUNT; i++) {
         ACTOR_RESOURCES(x1_actor)[i] = 0;
     }
+    x1_xrg_models_files_read(pCont->names[0], RG_SELECT_ROBOT_NAME_SIZE, pCont->buffers, pCont->nameCount);
     x1_actor->modelResource = modelResource;
     x1_actor->matrixResource = matrixResource;
     x1_actor->move = moveResource;
@@ -768,6 +770,7 @@ void x1__DestructSelRob(RgSelectRobot *pCont) {
     }
     _KillLoad();
     _DestructAct(pCont);
+    x1_xrg_models_range_freed(pCont->heapBuffer, SELECT_ROBOT_ARENA_SIZE);
     x1_RgHeapFree(x1_InstanceOfRgHeapData(), pCont->heapBuffer, x1_selectRobotSourcePath, 737);
     x1_ACT_init();
 }

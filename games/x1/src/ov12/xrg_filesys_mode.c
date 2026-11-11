@@ -7,6 +7,7 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_filesys_mode.h"
 #include "ov12/rg_error.h"
+#include "x1_xrg_models.h"
 
 #define MODE_STACK_DEPTH 8
 #define MODE_STACK_BOTTOM 1 /* slot 0 is the base mode and is never popped */
@@ -75,6 +76,8 @@ void x1_XrgFileSysFree(void *pBuf, const char *pszFile, int iLine) {
     if (pBuf == 0)
         x1_assert_prog(x1_fileSysModeAssertBufNotNil, x1_mode_source_file, 84);
 
+    /* The port's model twins of the bytes go with them (x1_xrg_models.h). */
+    x1_xrg_models_file_freed(pBuf);
     if (x1_RgHeapIsInSelf(x1_InstanceOfRgHeap(), pBuf))
         x1_RgHeapFree(x1_InstanceOfRgHeap(), pBuf, pszFile, iLine);
     else

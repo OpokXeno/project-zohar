@@ -672,6 +672,16 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_xgl_menu PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     target_link_options(test_x1_xgl_menu PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_xgl_menu COMMAND test_x1_xgl_menu)
+    # The shooting game's models: every robot, weapon and background model registers its twin
+    # when the game's file system reads it, with the counts of the file.
+    add_executable(test_x1_shooting_models test_x1_shooting_models.c)
+    target_link_libraries(test_x1_shooting_models PRIVATE zohar_x1_ov12 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd
+        zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_shooting_models PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main
+        ${PROJECT_SOURCE_DIR}/games/x1/src/ov12)
+    target_link_options(test_x1_shooting_models PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_xglRenderEntry)
+    add_test(NAME test_x1_shooting_models COMMAND test_x1_shooting_models)
+    set_tests_properties(test_x1_shooting_models PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT SDL_AUDIODRIVER=dummy)
 endif()
 
 # The render services on each graphics path of the machine.

@@ -48,6 +48,12 @@ char **x1_main_param_argv = 0;
 /* The scope that owns the work area for the whole session. */
 static ZmemScope *sWorkScope;
 
+/* The minigame entries (runtime.c declares them the same way). */
+extern void x1_ACT_init(void);
+extern void x1_RobotGameMain(void);
+extern void x1_CardGameRoot(void);
+extern void x1_TanakaTest(void);
+
 /*
  * Loads the boot sound banks, waits for the transfer of their waves to sound memory to
  * finish, shows the boot logo, then repeatedly runs the ov02 title screen. While the title
@@ -68,6 +74,7 @@ void x1_ControlEntry(void *argument) {
     const X1TitleDestination *destination;
     int startEvent, startEntrance;
     u16 newGameLeader;
+    int minigame;
 
     (void)argument;
     x1_xglSleep();
@@ -95,6 +102,26 @@ void x1_ControlEntry(void *argument) {
         destination = x1_title_destination(X1_TITLE_SELECT_GAME);
         x1_xglCdLoadOverlay(destination->overlay);
         destination->entry();
+        x1_boot_note_session_end();
+    } else if ((minigame = x1_boot_take_minigame()) != 0) {
+        /* What Runtime.minigameExec does, on the state of New Game. There is no field yet, so
+         * there is no field state to push (Game_Data_Push) and none to restore after. */
+        x1_TitleGameInit();
+        x1_ACT_init();
+        switch (minigame) {
+        case 12:
+            x1_xglCdLoadOverlay(12);
+            X1_OVERLAY_CALL(12, x1_RobotGameMain)();
+            break;
+        case 13:
+            x1_xglCdLoadOverlay(10);
+            X1_OVERLAY_CALL(10, x1_CardGameRoot)();
+            break;
+        case 14:
+            x1_xglCdLoadOverlay(11);
+            X1_OVERLAY_CALL(11, x1_TanakaTest)();
+            break;
+        }
         x1_boot_note_session_end();
     } else {
         x1_LogoFirst();

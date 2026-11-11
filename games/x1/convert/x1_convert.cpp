@@ -340,6 +340,9 @@ const uint64_t kEffectSizeLimit = 16u << 20;
 /* CARDGRAP.BIN, the largest card set chain, is 7 MB. */
 const uint64_t kCardChainSizeLimit = 16u << 20;
 
+/* souko.rbg, the largest background container of the shooting game, is 1.9 MB. */
+const uint64_t kLinkSizeLimit = 16u << 20;
+
 /* A member at or above this value is the chunk of an effect file whose header starts at
  * that offset. The file header takes the first 64 bytes, so no chunk starts below. */
 const int kEffectChunkMemberFirst = static_cast<int>(kEffectChunkHeader);
@@ -356,6 +359,28 @@ bool read_part(const ZpkPack *pack, uint64_t index, int member, uint64_t limit, 
             length > limit) {
             error = "the set lies outside the chain of the card file";
             return false;
+        }
+        data.erase(data.begin() + static_cast<std::ptrdiff_t>(offset + length), data.end());
+        data.erase(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(offset));
+        return true;
+    }
+    if (member >= kLinkMemberFirst) {
+        std::vector<LinkEntry> entries;
+        if (!read_entry(pack, index, kLinkSizeLimit, data, error))
+            return false;
+        const size_t k = static_cast<size_t>(member - kLinkMemberFirst);
+        if (!link_entries(data.data(), data.size(), entries) || k >= entries.size() || entries[k].length > limit) {
+            error = "the entry lies outside the background container";
+            return false;
+        }
+        size_t offset = entries[k].offset, length = entries[k].length;
+        /* A texture set is cut back to the size its header states: the container pads every
+         * entry with zeros to 0x800 bytes. */
+        if (length >= 16 && std::memcmp(data.data() + offset, "XTX", 4) == 0) {
+            uint32_t stated = 0;
+            std::memcpy(&stated, data.data() + offset + 4, 4);
+            if (stated >= 16 && stated <= length)
+                length = stated;
         }
         data.erase(data.begin() + static_cast<std::ptrdiff_t>(offset + length), data.end());
         data.erase(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(offset));
@@ -529,6 +554,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         uint64_t index = 0, size = 0;
     };
     std::vector<EffectFile> effect_files;
+    std::map<std::string, std::string> link_pairs; /* background model member to its set member */
     uint64_t model_bytes = 0;
     for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
         ZpkEntryInfo info;
@@ -571,6 +597,52 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             }
             report.card_chain_files += count > 0;
             report.card_chain_sets += static_cast<uint64_t>(count);
+        } else if (is_link_model_file(path)) {
+            /* The models and sets of a background container, by their places in it. A model
+             * "NAME.lex" is drawn with "NAME.xtx", or with the first .xtx entry when the
+             * container has none of that name (xrg_dispmodel_impl.c). */
+            std::vector<uint8_t> data;
+            std::vector<LinkEntry> entries;
+            std::string error;
+            if (!read_entry(pack, index, kLinkSizeLimit, data, error) ||
+                !link_entries(data.data(), data.size(), entries)) {
+                report.notes.push_back(path + ": not a background container");
+                continue;
+            }
+            std::string first_set;
+            std::map<std::string, std::string> set_by_name;
+            for (size_t k = 0; k < entries.size(); k++) {
+                const std::string name = entries[k].name;
+                if (!ends_with(lower_text(name), ".xtx"))
+                    continue;
+                const std::string member_path = path + "#" + std::to_string(k);
+                set_files.push_back(
+                    {member_path, index, entries[k].length, false, {}, kLinkMemberFirst + static_cast<int>(k)});
+                if (first_set.empty())
+                    first_set = member_path;
+                set_by_name.emplace(name.substr(0, name.size() - 4), member_path);
+                report.link_sets++;
+            }
+            for (size_t k = 0; k < entries.size(); k++) {
+                const std::string name = entries[k].name;
+                if (!ends_with(lower_text(name), ".lex"))
+                    continue;
+                ModelFile file;
+                file.path = path + "#" + std::to_string(k);
+                file.index = index;
+                file.size = entries[k].length;
+                file.member = kLinkMemberFirst + static_cast<int>(k);
+                model_bytes += file.size;
+                /* The game compares the names as they are spelled (strcmp). */
+                auto found = set_by_name.find(name.substr(0, name.size() - 4));
+                if (found != set_by_name.end())
+                    link_pairs[file.path] = found->second;
+                else if (!first_set.empty())
+                    link_pairs[file.path] = first_set;
+                models.push_back(std::move(file));
+                report.link_models++;
+            }
+            report.link_files++;
         }
     }
 
@@ -748,6 +820,11 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             if (effect != effect_pairs.end() && set_paths.count(lower_text(effect->second)) != 0) {
                 m.pairing.kind = kPairingSameName;
                 m.pairing.set_path = effect->second;
+            }
+            auto link = link_pairs.find(m.path);
+            if (link != link_pairs.end() && set_paths.count(lower_text(link->second)) != 0) {
+                m.pairing.kind = kPairingSameName;
+                m.pairing.set_path = link->second;
             }
         }
         if (m.pairing.kind == kPairingEmbedded) {
@@ -1843,6 +1920,49 @@ bool card_chain_member_span(const uint8_t *data, size_t size, int member, size_t
         at += static_cast<size_t>(set_size);
     }
     return false;
+}
+
+bool is_link_model_file(const std::string &path) {
+    const std::string lower = lower_text(path);
+    const std::string directory = "data\\nisimori\\";
+    return lower.compare(0, directory.size(), directory) == 0 && ends_with(lower, ".rbg");
+}
+
+bool link_entries(const uint8_t *data, size_t size, std::vector<LinkEntry> &entries) {
+    const size_t kHeader = 0x20, kName = 0x20;
+    entries.clear();
+    if (!data || size < kHeader)
+        return false;
+    auto word = [&](size_t at) {
+        return static_cast<uint64_t>(data[at]) | static_cast<uint64_t>(data[at + 1]) << 8 |
+               static_cast<uint64_t>(data[at + 2]) << 16 | static_cast<uint64_t>(data[at + 3]) << 24;
+    };
+    const uint64_t names = word(4), table = word(8), version = word(0x10), count = word(0x14);
+    const uint64_t offsets = version >= 2 ? count + 1 : count;
+    if (count == 0 || count > 4096 || names < kHeader || names + count * kName > size || table < kHeader ||
+        table + offsets * 4 > size)
+        return false;
+    std::vector<uint64_t> starts;
+    for (uint64_t i = 0; i < count; i++) {
+        const uint64_t at = word(static_cast<size_t>(table + i * 4));
+        if (at < table + offsets * 4 || at >= size)
+            return false;
+        starts.push_back(at);
+    }
+    std::vector<uint64_t> sorted = starts;
+    sorted.push_back(size);
+    std::sort(sorted.begin(), sorted.end());
+    for (uint64_t i = 0; i < count; i++) {
+        LinkEntry e;
+        const char *name = reinterpret_cast<const char *>(data + names + i * kName);
+        e.name.assign(name, strnlen(name, kName));
+        e.offset = static_cast<size_t>(starts[i]);
+        /* The entry ends where the next entry of the file begins. */
+        const uint64_t end = *std::upper_bound(sorted.begin(), sorted.end(), starts[i]);
+        e.length = static_cast<size_t>(end - starts[i]);
+        entries.push_back(std::move(e));
+    }
+    return true;
 }
 
 int card_chain_member_count(const uint8_t *data, size_t size) {

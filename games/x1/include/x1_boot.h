@@ -63,6 +63,10 @@ int x1_boot_scene_event_id(const char *text);
  * the menu when the terminal is closed, back to the field. The top menu's own lock of the
  * command (in the prologue and until the friend flag is set) is passed over. */
 
+/* The minigame the program was asked to start with --game-arg minigame=N (12 the shooting
+ * game, 13 the card game, 14 the minigame of overlay 11), once, or 0. */
+int x1_boot_take_minigame(void);
+
 /* True while the terminal was asked for and the field has not opened the menu for it yet. */
 int x1_boot_terminal_pending(void);
 /* True once, the first time the field asks, when the terminal was asked for. From then on
