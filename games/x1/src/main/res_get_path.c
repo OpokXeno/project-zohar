@@ -3455,11 +3455,18 @@ static void *res_load(int command, int callback, int resource_id, const char *re
         GameResourceEntry *entry = &x1_GameResource[command];
         unsigned char *block;
 
-        /* A slot behind the first free one has no place in the area. The original loaded
-         * such a resource to address 0. */
+        /* A slot behind the first free one has no place in the area. The resource scripts
+         * reach this when an earlier line of the script failed to load: cf0350, cf0380 and
+         * cf0410 load the motion guno_301, which is not on the disc, so the slot after it
+         * never gets an address and their map is not loaded. The original read the map to
+         * address 0, over the console's kernel area (and command_loadmot stored the foot-step
+         * number through the null result). Outside their own group these scenes are named
+         * only by ST0322.entered(0) and ST0411.entered(2), and the rooms that replaced them
+         * (cf0381, cf0382) carry scene archives. */
         if (entry->address == 0) {
-            zlog_write(log_channel(), ZLOG_ERROR, "resource slot %d lies behind the first free slot %d", command,
-                       resource_get_free());
+            ZDBG_ORIGINAL_BUG("RES_loadFile: a slot behind the first free one is loaded to address 0");
+            zlog_write(log_channel(), ZLOG_WARN, "resource slot %d lies behind the first free slot %d: not loaded",
+                       command, resource_get_free());
             return 0;
         }
         if (loader == 0)

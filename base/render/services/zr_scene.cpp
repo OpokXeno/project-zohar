@@ -635,7 +635,6 @@ enum {
     kReportProjection,
     kReportNoBones,
     kReportBadJoint,
-    kReportNoFaceNormals,
     kReportShapeLayout,
     kReportNoNormals,
     kReportNoView,
@@ -1062,7 +1061,13 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
  * normal from the last three positions after the joints, as the cross product of two edges
  * with the edge order swapped on every vertex. The swap is chosen so that the result points
  * the way the stored face normals of rigid blocks do: against (p1 - p0) x (p2 - p0) for an
- * even vertex of the strip and along it for an odd one. A triangle whose product is exactly
+ * even vertex of the strip and along it for an odd one. Measured over the blocks of a field
+ * scene, this rule gives the sign of the stored normal for every triangle.
+ *
+ * A rigid block without face normals takes the same rule. The original's program read the
+ * normal array at 3n + 1 of the batch buffer, which such a block does not upload, so its test
+ * used values that an earlier batch left there and had no rule of its own. The rule of the
+ * stored normals is what the block's face flag asks for. A triangle whose product is exactly
  * 0 counts as a back face (assumed). */
 void stage_face_test(const StageInput &in, uint32_t count, uint8_t *skip) {
     static const float kOrigin[4] = {0, 0, 0, 0};
@@ -1073,7 +1078,7 @@ void stage_face_test(const StageInput &in, uint32_t count, uint8_t *skip) {
     for (uint32_t i = 2; i < count; i++) {
         const float *p2 = in.positions + i * 4ull;
         float normal[3];
-        if (in.skinned) {
+        if (in.skinned || !in.face_normals) {
             const float *p0 = p2 - 8, *p1 = p2 - 4;
             float a[3] = {p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]};
             float b[3] = {p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]};
@@ -1226,19 +1231,6 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     if (sides > ZR_SIDES_BACK)
         sides = ZR_SIDES_BOTH;
     const bool face_skinned = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
-    /* The model library picks the face or back program from the block flags and the render
-     * status alone (nmlPacketAddExecProg), without looking at the block's arrays. The program
-     * then reads the triangle normals at 3n + 1 of the batch buffer, which a block without
-     * face normals does not upload: the test uses whatever an earlier batch left there, so
-     * which triangles the original drew is not known. Such blocks are drawn whole. */
-    if (sides != ZR_SIDES_BOTH && !face_skinned && !(arrays & ZR_ARRAY_FACE_NORMALS)) {
-        if (first_report(kReportNoFaceNormals, family))
-            zlog_write(log_channel(), ZLOG_WARN,
-                       "the face test of the %s family on a block without face normals ('%s' of '%s'): both "
-                       "sides are drawn",
-                       family_name(family), block.info.name, model->info.name);
-        sides = ZR_SIDES_BOTH;
-    }
     /* The shape blend runs when the strips ask for it. The target kind selects colors, with
      * one pair per vertex, or positions and normals, with two. */
     bool blend_colors = false, blend_shape = false;
@@ -1314,7 +1306,14 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     std::memcpy(in.reflection_window, extra ? extra->reflection_window : kWholeWindow, sizeof(in.reflection_window));
     in.reflection_rotation = extra ? extra->reflection_rotation : nullptr;
 
-    const BoundSet *bound = item.texture_set ? bound_set(model, item.texture_set) : nullptr;
+    /* The images of the set are looked up only when a strip of the block samples them: the
+     * texture of a textured pass, or the reflection. The drop shadow and the silhouette draw
+     * without a texture (their GIF tags turn it off) and the projected texture pass samples
+     * its own image, so the set they carry, whichever was current, is never read. */
+    const bool samples_texture = !(item.flags & ZR_ITEM_STATE_TEXTURE) && !untextured && !proreal;
+    const BoundSet *bound = item.texture_set && (samples_texture || variant == ZR_VARIANT_REFLECTION)
+                                ? bound_set(model, item.texture_set)
+                                : nullptr;
     uint32_t bad_joints = 0;
 
     /* The projected texture: the block's space to the projector's through the part. */
@@ -1345,7 +1344,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         /* The texture of the run. */
         in.u_scale = in.v_scale = 1.0f;
         in.u_offset = in.v_offset = 0.0f;
-        if (!(item.flags & ZR_ITEM_STATE_TEXTURE) && !untextured && !proreal) {
+        if (samples_texture) {
             const Window &w = material.texture;
             ZrImage *image = nullptr;
             uint32_t index = kNone;

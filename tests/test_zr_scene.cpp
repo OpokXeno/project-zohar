@@ -1675,11 +1675,20 @@ int main(int argc, char **argv) {
             draw_one(flat);
             ZTEST_CHECK(near(120, 120, 128, 128, 128, 1) && near(180, 180, 128, 128, 128, 1));
             ZTEST_CHECK_EQ(st.triangles_culled, 0);
-            /* A block without face normals is drawn whole. */
+            /* A rigid block without face normals takes its normals from its positions by
+             * the rule of the skinned strips below. Its one triangle is (100, 100), (100, 200),
+             * (200, 100) at z = 0, an even vertex: the normal (0, 0, 10000) points at the
+             * camera, so the triangle shows its back. */
             zr_draw_item_default(&it, fmodel, map_set, kPoint);
+            it.lights = &lights;
             it.sides = ZR_SIDES_BACK;
             draw_one(flat);
             ZTEST_CHECK(near(133, 133, 64, 64, 64, 1));
+            ZTEST_CHECK_EQ(st.triangles_culled, 0);
+            it.sides = ZR_SIDES_FRONT;
+            draw_one(flat);
+            ZTEST_CHECK(background(133, 133));
+            ZTEST_CHECK_EQ(st.triangles_culled, 1);
 
             /* A skinned strip has no stored normals. The normal of the triangle that vertex i
              * closes is taken from its own positions, the way the stored ones of rigid
