@@ -114,6 +114,33 @@ const char *x1_xglCdLookupName(void);
 #define CD_EVENT_NOT_FOUND (-1) /* never sent: a missing file shows in the return value */
 #define CD_EVENT_READ_ERROR (-2) /* value: the error code */
 
+/*
+ * The state of the debug file browser x1_xglCdFileSelect. The owner fills x, y, rows,
+ * directory, list, list_size and print and sets state to 0, which makes the next call read
+ * the list again. The browser reads the list from the file `.filelist` of directory, one
+ * entry per line, and fills path with the entry that Circle chooses.
+ */
+typedef struct CdFileSelect {
+    int x;
+    int y;
+    int rows;
+    int state;
+    char directory[0x100];
+    char *list;
+    unsigned int list_size;
+    void (*print)(int x, int y, const char *format, ...);
+    char path[0x100];
+    unsigned short entry_count;
+    short first_row;
+    short x1_cursor;
+    int list_index;
+    char *list_position;
+} CdFileSelect;
+
+/* Runs one frame of the browser. Returns 1 when Circle chose a file (its path relative to
+ * directory is in path), 2 when Cross closes the browser, 0 otherwise. */
+int x1_xglCdFileSelect(CdFileSelect *select);
+
 /* Functions and data used by other translation units. */
 void x1_xglCdPowerOffCB(void);
 void x1_xglCdInitial(void);

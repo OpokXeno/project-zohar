@@ -207,6 +207,7 @@ decl src/main/res_get_path.c:* ident
 decl src/main/maptbl.c:maptbl* ident
 decl src/main/face_point.c:s_aCullingMap ident
 decl src/main/hair_test.c:list ident
+object src/main/script.c:debugBaseDirPath ident
 decl src/main/srs.c:x1__load* ident
 decl src/main/msg_init.c:mfunc ident
 decl src/main/runtime.c:x1_default_native|x1_tiAlgName|x1_tiSymbol ident

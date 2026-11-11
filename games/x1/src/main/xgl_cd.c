@@ -96,23 +96,6 @@ typedef struct CdStreamFile {
     x1_s64 position;
 } CdStreamFile;
 
-typedef struct CdFileSelect {
-    int x;
-    int y;
-    int rows;
-    int state;
-    char directory[0x100];
-    char *list;
-    unsigned int list_size;
-    void (*print)(int x, int y, const char *format, ...);
-    char path[0x100];
-    unsigned short entry_count;
-    short first_row;
-    short x1_cursor;
-    int list_index;
-    char *list_position;
-} CdFileSelect;
-
 /* FileSelect reads the first pad record at +0x2a and +0x2c. */
 typedef struct CdSelectPad {
     unsigned char unmodeled_00[0x28];
@@ -962,15 +945,16 @@ void x1_xglCdStreamParamInit(CdStreamParam *param) {
  * Reloads the file list for the directory of select from its .filelist file.
  * Each newline in the file becomes a NUL terminator, so the list holds one
  * entry per string. The original read the file from the development host. Here it
- * is a file of the virtual file system, and the list stays empty without it.
+ * is a file of the virtual file system, named as the file layer names every file, and the
+ * list stays empty without it.
  */
 static void FileSelectListReload(CdFileSelect *select) {
     char path[CD_PATH_MAX];
     unsigned int index;
     char *list;
     char *line;
-    ZfsSystem *files = x1_files_system();
     ZfsFile *file;
+    int file_size;
     x1_s64 size;
     unsigned char character;
 
@@ -980,9 +964,9 @@ static void FileSelectListReload(CdFileSelect *select) {
     if (select->list_size == 0)
         return;
     snprintf(path, sizeof(path), "%s%s", select->directory, listname_7);
-    file = files != 0 ? zfs_open(files, path) : 0;
+    file = xglCdOpenFile(path, xglCdDummyCallback, &file_size);
     if (file != 0) {
-        size = zfs_size(file);
+        size = file_size;
         if (size > select->list_size - 1)
             size = select->list_size - 1;
         if (size > 0 && zfs_read(file, 0, select->list, size) != Z_OK)

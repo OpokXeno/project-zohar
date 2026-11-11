@@ -36,6 +36,8 @@
 #include "main/nml_model_set.h"
 #include "main/party.h"
 #include "main/res_get_path.h"
+#include "main/rsrc.h"
+#include "zohar/zlog.h"
 #include "main/scene_1.h"
 #include "main/sef_print.h"
 #include "main/string_utf_get_hash.h"
@@ -180,8 +182,10 @@ typedef union ScriptPathPrefix {
 
 enum ScriptDebugWord { SCRIPT_DEBUG_MODE, SCRIPT_DEBUG_FLAGS, SCRIPT_DEBUG_SELECTION };
 
-/* The directory of the development loader on the host machine. Its text is not recovered. */
-static const char debugBaseDirPath[] = "";
+/* The script folder of the development host, read by the development loader and listed by the
+ * ScriptExec file dialog. The original shared the text with the script slider tool
+ * (tsliderLiteralTable). The folder is not on the disc, so loads from it find nothing. */
+static const char debugBaseDirPath[] = "host0:/home/xeno/script/";
 extern const char x1_lightClassName[];
 extern const char x1_systemEvtPath[];
 extern const char x1_baseEvtPath[];
@@ -232,9 +236,6 @@ int x1_loadScriptCD(ScriptDbEntry *entry, const char *path);
 int x1_loadScriptCD2(ScriptDbEntry *entry, const char *path);
 static int PauseSkipCheck(void);
 extern void x1_initCursor(void);
-extern void x1_RSRC_init(int rc);
-extern char *x1_RSRC_loadFile2(int rc, const char *directory, const char *name);
-extern int *x1_RSRC_getItem(int rc, char *handle);
 extern void x1_LoadMap2(int map_no, int entrance);
 static char *getStrIndex(char *string, unsigned int length, int ch);
 extern unsigned char x1_xglFontLoad(int font_id, int flags);
@@ -325,7 +326,9 @@ static int resourceID;
 
 static ScriptDbEntry scriptDB[2];
 
-int x1_rcFile;
+/* The resource arena that the debug dialogs load .rc files into. The original never set it
+ * and ran RSRC_init and RSRC_loadFile2 on a manager at address 0. */
+RsrcManager *x1_rcFile;
 
 static int lightFileNum;
 
@@ -356,11 +359,16 @@ extern XglPadRecord x1_PadData[2];
 
 extern XglRenderState x1_sRender;
 
-static ScriptFileSelect *fileSelect;
+/*
+ * The file browser of the ScriptExec dialog and of the light editor's save dialog. The
+ * original declared only the pointer and nothing assigned it: the dialogs wrote and read
+ * through address 0, which the console tolerated. The port gives the pointer a browser record
+ * set up as the effect viewer sets up its own (set_path.c), listing the script folder of the
+ * development host, the folder that the .evt loads of the dialog read from.
+ */
+static CdFileSelect *fileSelect;
 
 extern Actor x1_actor[ACTOR_COUNT];
-
-extern int x1_xglCdFileSelect(ScriptFileSelect *state);
 int x1_attrObserver(XglTaskPrefix *prefix);
 
 static u32 heapUsed;
@@ -1488,7 +1496,63 @@ int x1_sceneObserver(XglTaskPrefix *task_prefix) {
 }
 
 
-int x1_DB_lightSave(ScriptFileSelect *state);
+/* The browser of the debug dialogs: the effect viewer's layout and a list of up to 64 KiB. */
+#define SCRIPT_FILE_SELECT_X 8
+#define SCRIPT_FILE_SELECT_Y 20
+#define SCRIPT_FILE_SELECT_ROWS 20
+#define SCRIPT_FILE_SELECT_LIST_SIZE 0x10000
+
+/* The resource arena of the .rc files that the debug dialogs run. */
+#define SCRIPT_RC_ARENA_SIZE 0x10000
+#define SCRIPT_RC_ARENA_ITEMS 8
+
+static CdFileSelect scriptFileSelect;
+static char scriptFileSelectList[SCRIPT_FILE_SELECT_LIST_SIZE];
+static _Alignas(16) char scriptRcArena[SCRIPT_RC_ARENA_SIZE];
+
+/* Returns the browser of the debug dialogs, set up on the first call. */
+static CdFileSelect *scriptFileSelectSetUp(void) {
+    if (fileSelect == 0) {
+        CdFileSelect *browser = &scriptFileSelect;
+
+        browser->x = SCRIPT_FILE_SELECT_X;
+        browser->y = SCRIPT_FILE_SELECT_Y;
+        browser->rows = SCRIPT_FILE_SELECT_ROWS;
+        browser->state = 0;
+        snprintf(browser->directory, sizeof(browser->directory), "%s", debugBasePath);
+        browser->list = scriptFileSelectList;
+        browser->list_size = sizeof(scriptFileSelectList);
+        browser->print = x1_xglFontDebugPrintf;
+        fileSelect = browser;
+        ZDBG_ORIGINAL_BUG("DB_scriptFileSelect, DB_light: the file browser pointer was never set, the dialog used address 0");
+    }
+    return fileSelect;
+}
+
+/*
+ * Loads directory + name as the only file of the .rc arena and runs it as script lines. The
+ * original went on with the address 0 when the file could not be read and ran whatever lay
+ * there. A file that is not there runs nothing here.
+ */
+static void runResourceScript(char *directory, char *name) {
+    char *handle;
+    RsrcItem *item;
+
+    if (x1_rcFile == 0) {
+        x1_rcFile = x1_RSRC_create(scriptRcArena, sizeof(scriptRcArena), SCRIPT_RC_ARENA_ITEMS);
+        ZDBG_ORIGINAL_BUG("DB_scriptFileSelect, DB_lightSave: the .rc resource arena was never set, RSRC_init ran on address 0");
+    }
+    x1_RSRC_init(x1_rcFile);
+    handle = x1_RSRC_loadFile2(x1_rcFile, directory, name);
+    item = x1_RSRC_getItem(x1_rcFile, handle);
+    if (handle == 0 || item == 0) {
+        ZDBG_ORIGINAL_BUG("DB_scriptFileSelect, DB_lightSave: the chosen .rc file was not read, JS_exec ran from address 0");
+        return;
+    }
+    x1_JS_exec(handle, handle + item->size);
+}
+
+int x1_DB_lightSave(CdFileSelect *state);
 int x1_DB_evtMonitor(XglTaskPrefix *prefix);
 
 /*
@@ -1525,7 +1589,7 @@ static int DB_light(XglTaskPrefix *prefix) {
     }
 
     if (lightSave != 0) {
-        int result = x1_DB_lightSave(fileSelect);
+        int result = x1_DB_lightSave(scriptFileSelectSetUp());
 
         lightSave = result != 0 ? 0 : lightSave;
         pad->pressed = 0;
@@ -1763,7 +1827,7 @@ int x1_DB_memory(XglTaskPrefix *prefix) {
  * Light file dialog: LEFT and RIGHT pick the lgtNN.rc number, CIRCLE loads it
  * and SQUARE saves the current lights into it. Returns 1 when the dialog closes.
  */
-int x1_DB_lightSave(ScriptFileSelect *state) {
+int x1_DB_lightSave(CdFileSelect *state) {
     int result;
     char *handle;
     XglPadRecord *pad = x1_PadData;
@@ -1772,9 +1836,7 @@ int x1_DB_lightSave(ScriptFileSelect *state) {
     switch (result) {
     case 0: break;
     case 1:
-        x1_RSRC_init(x1_rcFile);
-        handle = x1_RSRC_loadFile2(x1_rcFile, state->directory, state->file_path);
-        x1_JS_exec(handle, handle + *x1_RSRC_getItem(x1_rcFile, handle));
+        runResourceScript(state->directory, state->path);
         return 0;
     case 2: return 1;
     }
@@ -1810,28 +1872,27 @@ int x1_DB_lightSave(ScriptFileSelect *state) {
 static int DB_scriptFileSelect(XglTaskPrefix *prefix) {
     /* The task slot passes the task prefix, and the scheduler ignores the result. */
     ScriptMenuTask *task = (ScriptMenuTask *)prefix;
-    ScriptFileSelect *browser;
+    CdFileSelect *browser;
     char *extension;
-    char *handle;
 
     if (!(task->state_flags & 1)) {
-        fileSelect->selection = 0;
-        task->window = fileSelect;
+        CdFileSelect *opened = scriptFileSelectSetUp();
+
+        opened->state = 0;
+        task->window = opened;
         task->state_flags |= 1;
     }
     browser = task->window;
     switch (x1_xglCdFileSelect(browser)) {
     case 0: break;
     case 1:
-        extension = strrchr(browser->file_path, '.');
+        extension = strrchr(browser->path, '.');
         if (extension != 0) {
             if (strncmp(extension, ".evt", 4) == 0) {
-                x1_SCRIPT_load_DBG(browser->file_path);
+                x1_SCRIPT_load_DBG(browser->path);
                 x1_SCRIPT_exec();
             } else if (strncmp(extension, ".rc", 3) == 0) {
-                x1_RSRC_init(x1_rcFile);
-                handle = x1_RSRC_loadFile2(x1_rcFile, browser->directory, browser->file_path);
-                x1_JS_exec(handle, handle + *x1_RSRC_getItem(x1_rcFile, handle));
+                runResourceScript(browser->directory, browser->path);
                 task->owner->flags &= ~1;
                 task->owner->kind = task->owner->saved_kind;
             }

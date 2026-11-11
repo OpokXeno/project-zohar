@@ -193,6 +193,28 @@ B11 Over-reads and overflows bounded without an observable result
     - src/main/init_map_door.c, CheckDoorPos and the door link reader (a door link outside
       0 to 63: no door of the disc has one, the scripts set 0, -1 or a unit slot)
 
+B12 The script debug menu's file dialogs without a browser and a resource arena
+    Sites: src/main/script.c, DB_scriptFileSelect (ScriptExec), DB_light and DB_lightSave (the
+          light editor's save dialog), the file browser fileSelect and the .rc arena rcFile.
+    Original: nothing assigns the browser pointer fileSelect or the arena rcFile. ScriptExec's
+          first frame clears the browser's state through address 0 (a write to 0xC) and lets
+          xglCdFileSelect run on the record at address 0; a chosen .rc file is loaded with
+          RSRC_init and RSRC_loadFile2 on a manager at address 0, and when the file is not
+          read JS_exec runs from address 0. The development build listed and loaded from the
+          script folder of the development host, host0:/home/xeno/script/ (debugBasePath,
+          the text the script slider tool shares), which the disc does not have. The retail
+          game never reaches the menu.
+    Observable: with the debug menus option the port crashed on the first frame of ScriptExec
+          (and on the light editor's Triangle). On the console the dialog drew whatever lay in
+          low memory.
+    Port: the browser is a record of its own, set up as the effect viewer sets up its own
+          (position 8,20, 20 rows, a 64 KiB list, the debug font), listing the host script
+          folder through the file layer: the folder's .filelist is not in the packs, so the
+          list is empty, Circle chooses the empty name and nothing runs, Cross closes. A pack
+          or override that holds host0:\home\xeno\script\.filelist and the files fills the
+          list, and .evt and .rc files run as in the development build. The .rc files load
+          into an arena of 64 KiB; a file that is not read runs nothing. Each case reported.
+
 # ==============================================================================================
 # Class a: reproduced, no option
 # ==============================================================================================

@@ -934,6 +934,15 @@ if(TARGET zohar_x1_main)
         add_test(NAME test_x1_optional_fixes COMMAND test_x1_optional_fixes ${PROJECT_SOURCE_DIR}/out/x1/main.zpk)
         set_tests_properties(test_x1_optional_fixes PROPERTIES SKIP_RETURN_CODE 77)
     endif()
+
+    # The file dialogs of the script debug menu (script.c, DB_scriptFileSelect): an empty list
+    # and a list of one .rc file, on a test scheduler (no game data needed).
+    add_executable(test_x1_script_dialog test_x1_script_dialog.c)
+    target_link_libraries(test_x1_script_dialog PRIVATE zohar_x1_main zohar_x1_ov01 zohar_x1_main zohar_x1_ov02
+        zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_script_dialog PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_script_dialog PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_script_dialog COMMAND test_x1_script_dialog ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
 # The render services on each graphics path of the machine.

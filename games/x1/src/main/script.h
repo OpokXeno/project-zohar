@@ -156,17 +156,6 @@ typedef struct ScriptSceneTask {
 
 _Static_assert(sizeof(ScriptSceneTask) <= 0x80, "an observer has to fit a task slot");
 
-/* The file browser state xglCdFileSelect drives; 0x268 bytes in its owner
- * (src/main/set_path.c). */
-typedef struct ScriptFileSelect {
-    unsigned char unmodeled_00[0xc];
-    int selection;     /* +0xc: cleared when the browser opens */
-    char directory[1]; /* +0x10 */
-    unsigned char unmodeled_11[0x11c - 0x11];
-    char file_path[1]; /* +0x11c */
-    unsigned char unmodeled_11d[0x268 - 0x11d];
-} ScriptFileSelect;
-
 /* Task node of the debug menu tasks (SCRIPT_debugMenu and the DB_ tasks). */
 typedef struct ScriptMenuTask {
     XglTaskPrefix task; /* +0x00 */

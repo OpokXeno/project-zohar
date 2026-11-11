@@ -5,6 +5,7 @@
 #include "main/party.h"
 #include "main/sef.h"
 #include "main/srs.h"
+#include "main/xgl_cd.h"
 #include "main/xgl_2.h"
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
@@ -81,28 +82,6 @@ enum EffectViewerMode {
     EFFECT_VIEWER_TITLE = 4         /* ColliTestTitleLabel */
 };
 
-/*
- * The state of the file selector of the file layer. The record is xgl_cd.c's CdFileSelect,
- * which that file keeps to itself. It is repeated here member for member: x1_xglCdFileSelect
- * fills `path` with the chosen entry's path.
- */
-typedef struct CdFileSelect {
-    int x;
-    int y;
-    int rows;
-    int state;
-    char directory[0x100];
-    char *list;
-    unsigned int list_size;
-    void (*print)(int x, int y, const char *format, ...);
-    char path[0x100];
-    unsigned short entry_count;
-    short first_row;
-    short x1_cursor;
-    int list_index;
-    char *list_position;
-} CdFileSelect;
-
 extern s16 x1__sdrawFloor;
 extern const char x1_nowLoadingText[];
 extern const char x1_pressConfirmToStartText[];
@@ -142,7 +121,6 @@ extern void x1_sefSetupPlayer(int character_id, int weapon_id, int setup_value_2
 extern void x1_sefSetupEnemy(int character_id);
 extern void x1_sefHitEffect(void);
 extern short x1_srsEftNo2WeaponID(int effectNo);
-extern int x1_xglCdFileSelect(CdFileSelect *select);
 extern StudioLight *x1_xglStudioGetLight2(void);
 extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 extern void x1_MBattleExec(void);
