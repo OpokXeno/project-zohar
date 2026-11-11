@@ -806,7 +806,11 @@ void x1_GetBSplineLoopDummy(short frame, short count, short period, const Vector
     int index = (unsigned short)(period_index % count);
     int next = index + 1;
 
-    state->hit_limit = (int)(x1_Get_Distance(&points[index], &points[next % count]) / parameters->move_speed);
+    /* A move speed of 0 gives the console's largest float, and its conversion saturates to
+     * 0x7fffffff, which the short keeps as -1. IEEE's infinity converted to 0x80000000 here,
+     * kept as 0, which takes the branch below that holds the actor on the point. */
+    state->hit_limit =
+        x1_console_to_int(x1_console_div(x1_Get_Distance(&points[index], &points[next % count]), parameters->move_speed));
     if (phase >= state->hit_limit - 1) {
         state->spline_parameter = state->spline_parameter - state->spline_parameter % 128 + 128;
     } else {

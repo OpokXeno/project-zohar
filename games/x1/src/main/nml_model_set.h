@@ -260,6 +260,9 @@ int x1_nmlModelLastEntryCount(void);
  * near, and one group per block of the last entry list behind them. */
 void x1_nmlModelGroupSort(void);
 void x1_nmlModelGroupLastEntry(void);
+/* Replaces the alpha groups with count empty groups of the given distances, group i with
+ * first slot i, for tests of the sort. Returns the count set, at most the group limit. */
+int x1_nmlModelGroupSetDistances(const float *distances, int count);
 /* The back buffer record, by the index of the documentation (0 to 9). */
 int x1_nmlModelBackBufferWord(int index);
 const LayoutStore *x1_nmlModelInputLayout(void);

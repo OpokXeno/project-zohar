@@ -3,6 +3,7 @@
 #include "Undulate.h"
 #include "main/game_loop_state.h"
 #include "main/xgl_2.h"
+#include "x1_console_float.h"
 
 #include <float.h>
 
@@ -251,81 +252,29 @@ void x1_UnduParamInit(UnduParam *query) {
 }
 
 /*
- * The console's float unit has no infinity and no NaN. A float whose exponent field is all
- * ones is an ordinary number to it, 1.m times 2 to the 128th, an operation whose result
- * exceeds the range is clamped to the largest magnitude (all bits but the sign set), and a
- * division by zero gives that magnitude with the sign of the quotient. Some collision files
- * carry such patterns as plane normals: every triangle of the camera zone layer of
- * MC_UTK05.id (list 0x302) has the normal (0xffc00000, 0xffc00000, 0xffc00000), which the
- * console reads as -1.5 * 2^128 and the host as NaN. Vertical faces have a normal y of 0.
- */
-#define UNDU_CONSOLE_EXPONENT_MASK 0x7f800000u
-#define UNDU_CONSOLE_MANTISSA_MASK 0x007fffffu
-#define UNDU_CONSOLE_SIGN 0x80000000u
-#define UNDU_CONSOLE_MAX ((2.0 - 0x1p-23) * 0x1p128)
-
-/* 1 when the host and the console read the float differently: an exponent field of all ones. */
-static __inline__ int unduConsoleOnly(float value) {
-    return (unduSlopeBits(&value) & UNDU_CONSOLE_EXPONENT_MASK) == UNDU_CONSOLE_EXPONENT_MASK;
-}
-
-/* The value the console's float unit gives a float. Denormals are zero to it. */
-static double unduConsoleValue(float value) {
-    unsigned int bits = unduSlopeBits(&value);
-    double magnitude;
-
-    if ((bits & UNDU_CONSOLE_EXPONENT_MASK) == UNDU_CONSOLE_EXPONENT_MASK)
-        magnitude = (1.0 + (double)(bits & UNDU_CONSOLE_MANTISSA_MASK) * 0x1p-23) * 0x1p128;
-    else if ((bits & UNDU_CONSOLE_EXPONENT_MASK) == 0)
-        magnitude = 0.0;
-    else
-        return (double)value;
-    return (bits & UNDU_CONSOLE_SIGN) ? -magnitude : magnitude;
-}
-
-/* A result of the console's float unit: clamped to its largest magnitude. */
-static double unduConsoleClamp(double value) {
-    if (value > UNDU_CONSOLE_MAX)
-        return UNDU_CONSOLE_MAX;
-    if (value < -UNDU_CONSOLE_MAX)
-        return -UNDU_CONSOLE_MAX;
-    return value;
-}
-
-/*
+ * Some collision files carry float words that the host reads as NaN and the console as numbers
+ * (x1_console_float.h, rules R1 to R3): every triangle of the camera zone layer of MC_UTK05.id
+ * (list 0x302) has the normal (0xffc00000, 0xffc00000, 0xffc00000), which the console reads as
+ * -1.5 * 2^128. Vertical faces have a normal y of 0.
+ *
  * The height of a triangle's plane at (x, z): (planeOffset - nx * x - nz * z) / ny, the
  * expression of the three places of the original that compute it. For ordinary data it is
- * computed in floats in the original's order. When a normal component or the offset is a
- * pattern the console reads as a number, or ny is 0, it is computed as the console's unit
- * computes it, so the triangle gives a finite height there as it does on the console (with
- * NaN the height comparisons fail and the triangle is never a result). The steps are kept
- * in double precision there, so the last bit of such a height can differ from the console's
- * single-precision rounding. A result beyond the host's float range is clamped to FLT_MAX
- * with its sign (the console's largest magnitude is about twice FLT_MAX).
+ * computed in floats in the original's order. When a normal component or the offset is such a
+ * word, or ny is 0, it is computed as the console's unit computes it, in the console's whole
+ * range, so the triangle gives a finite height there as it does on the console (with NaN the
+ * height comparisons fail and the triangle is never a result). A result beyond the host's float
+ * range is FLT_MAX with its sign (the console's largest magnitude is about twice FLT_MAX).
  */
 static float unduPlaneHeight(const UnduTriangle *triangle, const UnduVertex *normal, float x, float z) {
     double numerator;
-    double divisor;
-    double height;
 
-    if (!unduConsoleOnly(normal->x) && !unduConsoleOnly(normal->y) && !unduConsoleOnly(normal->z) &&
-        !unduConsoleOnly(triangle->planeOffset) && normal->y != 0.0f)
+    if (!x1_console_is_wide(normal->x) && !x1_console_is_wide(normal->y) && !x1_console_is_wide(normal->z) &&
+        !x1_console_is_wide(triangle->planeOffset) && normal->y != 0.0f)
         return (triangle->planeOffset - normal->x * x - normal->z * z) / normal->y;
-    numerator = unduConsoleClamp(unduConsoleValue(triangle->planeOffset) -
-                                 unduConsoleClamp(unduConsoleValue(normal->x) * unduConsoleValue(x)));
-    numerator = unduConsoleClamp(numerator - unduConsoleClamp(unduConsoleValue(normal->z) * unduConsoleValue(z)));
-    divisor = unduConsoleValue(normal->y);
-    if (divisor == 0.0)
-        height = (__builtin_signbit(numerator) != 0) != ((unduSlopeBits(&normal->y) & UNDU_CONSOLE_SIGN) != 0)
-                     ? -UNDU_CONSOLE_MAX
-                     : UNDU_CONSOLE_MAX;
-    else
-        height = unduConsoleClamp(numerator / divisor);
-    if (height > FLT_MAX)
-        return FLT_MAX;
-    if (height < -FLT_MAX)
-        return -FLT_MAX;
-    return (float)height;
+    numerator = x1_console_wide_sub(x1_console_value(triangle->planeOffset),
+                                    x1_console_wide_mul(x1_console_value(normal->x), x1_console_value(x)));
+    numerator = x1_console_wide_sub(numerator, x1_console_wide_mul(x1_console_value(normal->z), x1_console_value(z)));
+    return x1_console_narrow(x1_console_wide_div(numerator, x1_console_value(normal->y)));
 }
 
 /*

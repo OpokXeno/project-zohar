@@ -1,46 +1,223 @@
 /*
- * Scalar float operations with the results of the console's floating-point unit, for the
- * game sites where an IEEE result differs in a way the game depends on (decision 014,
- * point 5). The console's unit has no infinity and no NaN: a division by zero gives the
- * largest finite magnitude with the sign of the quotient, also for 0 / 0, and a result beyond the
- * float range is clamped to the largest finite magnitude of its sign.
+ * Scalar float operations with the results of the console's floating-point unit and vector
+ * unit, for the game sites where an IEEE result differs in a way the game depends on (decision
+ * 014, point 5). Both units of the console share these rules.
+ *
+ * The rules, for a float word w with sign s, exponent field e and fraction f:
+ *
+ *   R1 Reading. Every word is a number. e = 255 is no infinity and no NaN: it reads as
+ *      (1 + f * 2^-23) * 2^128 with sign s, so the largest magnitude is 0x7fffffff,
+ *      (2 - 2^-23) * 2^128, about twice the host's FLT_MAX. e = 0 (a denormal) reads as zero
+ *      of sign s.
+ *   R2 Overflow. A result beyond the largest magnitude is that magnitude with its sign. A
+ *      result below the smallest normal magnitude is zero of its sign.
+ *   R3 Division by zero. x / 0 is the largest magnitude with the exclusive-or of the two
+ *      signs, also for 0 / 0.
+ *   R4 Square root. The square root takes the magnitude of its argument, so the root of a
+ *      negative number is the root of its absolute value.
+ *   R5 Conversion to an integer (cvt.w.s). Truncation toward zero. A value of 2^31 or more
+ *      gives 0x7fffffff, a value of -2^31 or less gives 0x80000000, and e = 255 counts as such
+ *      a value of its sign.
+ *   R6 Comparison. Two words compare as the numbers of R1, so a pattern IEEE calls NaN is
+ *      ordered like any other value and +0 equals -0. Every comparison has an answer.
+ *   R7 Rounding. Results are rounded toward zero. The game's threads run in that mode on the
+ *      host too (decision 014, point 2), so a plain host operation on ordinary values gives
+ *      the console's bits.
+ *
+ * Which rules are measured and which inferred: R1 and R2 are shown by game data, the camera
+ * zone normals of MC_UTK05.id (0xffc00000) give the zone and camera the console shows only
+ * when read by R1 and clamped by R2. R3 and R5 are the documented behaviour of the units,
+ * consistent with the results the game relies on (a one-key camera spline, a fade of zero
+ * frames, the saturating conversion of F2I in libraries/math.md). R4 and R7 are the documented
+ * behaviour of the units. R6 is inferred from R1: the units have no unordered result, and
+ * the original's sorts and searches end only if every comparison has one.
+ *
+ * What the host cannot hold: the console's largest magnitude does not fit a host float. The
+ * float functions below return the host's FLT_MAX with the sign there, and the double
+ * functions (x1_console_value and the x1_console_wide_ family) keep the whole console range
+ * for sites that compute with such numbers, rounding each step to single precision.
+ *
+ * Every float function gives the plain host result, bit for bit, when its operands are
+ * ordinary floats and the result is finite. The host's infinity, which only an overflow on
+ * the host makes, is read by R1 as 2^128 like the console would read the same word.
  */
 #ifndef X1_CONSOLE_FLOAT_H
 #define X1_CONSOLE_FLOAT_H
 
 #include <float.h>
 #include <math.h>
+#include <stdint.h>
 
-/* a / b. A zero divisor gives FLT_MAX with the exclusive-or of the two signs, and a quotient
- * beyond the float range is clamped to it. */
-static inline float x1_console_div(float a, float b) {
-    float quotient;
+#define X1_CONSOLE_SIGN 0x80000000u
+#define X1_CONSOLE_EXPONENT 0x7f800000u
+#define X1_CONSOLE_FRACTION 0x007fffffu
 
-    if (b == 0.0f) {
-        return (signbit(a) != signbit(b)) ? -FLT_MAX : FLT_MAX;
-    }
-    quotient = a / b;
-    if (quotient > FLT_MAX) {
-        return FLT_MAX;
-    }
-    if (quotient < -FLT_MAX) {
-        return -FLT_MAX;
-    }
-    return quotient;
+/* The largest magnitude of the console's units, the word 0x7fffffff. */
+#define X1_CONSOLE_MAX ((2.0 - 0x1p-23) * 0x1p128)
+
+/* The bits of a float word. */
+static inline uint32_t x1_console_bits(float value) {
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, 4);
+    return bits;
 }
 
-/* a * b. A product beyond the float range is clamped to FLT_MAX with its sign, so that a
- * product of zero and a clamped quotient stays zero. */
+/* 1 when the word's exponent field is all ones: the host reads an infinity or a NaN, the
+ * console a number (R1). */
+static inline int x1_console_is_wide(float value) {
+    return (x1_console_bits(value) & X1_CONSOLE_EXPONENT) == X1_CONSOLE_EXPONENT;
+}
+
+/* The number the console reads a word as (R1), exactly. */
+static inline double x1_console_value(float value) {
+    uint32_t bits = x1_console_bits(value);
+    double magnitude;
+
+    if ((bits & X1_CONSOLE_EXPONENT) == X1_CONSOLE_EXPONENT)
+        magnitude = (1.0 + (double)(bits & X1_CONSOLE_FRACTION) * 0x1p-23) * 0x1p128;
+    else if ((bits & X1_CONSOLE_EXPONENT) == 0)
+        magnitude = 0.0;
+    else
+        return (double)value;
+    return (bits & X1_CONSOLE_SIGN) ? -magnitude : magnitude;
+}
+
+/* A result in the console's range (R2), without rounding. */
+static inline double x1_console_clamp(double value) {
+    if (value > X1_CONSOLE_MAX)
+        return X1_CONSOLE_MAX;
+    if (value < -X1_CONSOLE_MAX)
+        return -X1_CONSOLE_MAX;
+    return value;
+}
+
+/* A result as the console's unit gives it: single precision in the current rounding mode,
+ * clamped (R2), and zero below the smallest normal magnitude. */
+static inline double x1_console_round(double value) {
+    double magnitude = fabs(value);
+    int exponent;
+    double fraction;
+
+    if (magnitude >= X1_CONSOLE_MAX)
+        return value < 0.0 ? -X1_CONSOLE_MAX : X1_CONSOLE_MAX;
+    if (magnitude < 0x1p-126)
+        return value < 0.0 ? -0.0 : 0.0;
+    fraction = frexp(value, &exponent);
+    return ldexp((double)(float)fraction, exponent);
+}
+
+/* A console number as a host float: beyond the host's range it is FLT_MAX with its sign. */
+static inline float x1_console_narrow(double value) {
+    if (value > FLT_MAX)
+        return FLT_MAX;
+    if (value < -FLT_MAX)
+        return -FLT_MAX;
+    if (fabs(value) < 0x1p-126)
+        return value < 0.0 ? -0.0f : 0.0f;
+    return (float)value;
+}
+
+/* The operations on console numbers held in doubles. */
+static inline double x1_console_wide_add(double a, double b) {
+    return x1_console_round(a + b);
+}
+
+static inline double x1_console_wide_sub(double a, double b) {
+    return x1_console_round(a - b);
+}
+
+static inline double x1_console_wide_mul(double a, double b) {
+    return x1_console_round(a * b);
+}
+
+/* R3: a zero divisor gives the largest magnitude with the exclusive-or of the signs. */
+static inline double x1_console_wide_div(double a, double b) {
+    if (b == 0.0)
+        return (signbit(a) != signbit(b)) ? -X1_CONSOLE_MAX : X1_CONSOLE_MAX;
+    return x1_console_round(a / b);
+}
+
+/* 1 when a host result of ordinary operands can be returned as it is. */
+static inline int x1_console_plain(float a, float b, float result) {
+    return !x1_console_is_wide(a) && !x1_console_is_wide(b) && !x1_console_is_wide(result);
+}
+
+static inline float x1_console_add(float a, float b) {
+    float sum = a + b;
+
+    if (x1_console_plain(a, b, sum))
+        return sum;
+    return x1_console_narrow(x1_console_wide_add(x1_console_value(a), x1_console_value(b)));
+}
+
+static inline float x1_console_sub(float a, float b) {
+    float difference = a - b;
+
+    if (x1_console_plain(a, b, difference))
+        return difference;
+    return x1_console_narrow(x1_console_wide_sub(x1_console_value(a), x1_console_value(b)));
+}
+
+/* a * b, clamped (R2), so that a product of zero and a clamped quotient stays zero. */
 static inline float x1_console_mul(float a, float b) {
     float product = a * b;
 
-    if (product > FLT_MAX) {
-        return FLT_MAX;
-    }
-    if (product < -FLT_MAX) {
-        return -FLT_MAX;
-    }
-    return product;
+    if (x1_console_plain(a, b, product))
+        return product;
+    return x1_console_narrow(x1_console_wide_mul(x1_console_value(a), x1_console_value(b)));
+}
+
+/* a / b. A zero divisor gives FLT_MAX with the exclusive-or of the two signs (R3), and a
+ * quotient beyond the float range is clamped to it. */
+static inline float x1_console_div(float a, float b) {
+    float quotient;
+
+    if (b == 0.0f && !x1_console_is_wide(b))
+        return (signbit(a) != signbit(b)) ? -FLT_MAX : FLT_MAX;
+    quotient = a / b;
+    if (x1_console_plain(a, b, quotient))
+        return quotient;
+    return x1_console_narrow(x1_console_wide_div(x1_console_value(a), x1_console_value(b)));
+}
+
+/* R4: the square root of the magnitude. */
+static inline float x1_console_sqrt(float value) {
+    if (x1_console_is_wide(value))
+        return x1_console_narrow(x1_console_round(sqrt(fabs(x1_console_value(value)))));
+    return __builtin_sqrtf(__builtin_fabsf(value));
+}
+
+/* R6: the order of a word as a signed integer key. Denormals and both zeros are 0. */
+static inline int64_t x1_console_order(float value) {
+    uint32_t bits = x1_console_bits(value);
+    int64_t magnitude = (bits & X1_CONSOLE_EXPONENT) == 0 ? 0 : (int64_t)(bits & ~X1_CONSOLE_SIGN);
+
+    return (bits & X1_CONSOLE_SIGN) ? -magnitude : magnitude;
+}
+
+static inline int x1_console_lt(float a, float b) {
+    return x1_console_order(a) < x1_console_order(b);
+}
+
+static inline int x1_console_le(float a, float b) {
+    return x1_console_order(a) <= x1_console_order(b);
+}
+
+static inline int x1_console_eq(float a, float b) {
+    return x1_console_order(a) == x1_console_order(b);
+}
+
+/* R5: the conversion of cvt.w.s, truncation toward zero, saturating. */
+static inline int32_t x1_console_to_int(float value) {
+    uint32_t bits = x1_console_bits(value);
+
+    if ((bits & X1_CONSOLE_EXPONENT) == X1_CONSOLE_EXPONENT)
+        return (bits & X1_CONSOLE_SIGN) ? INT32_MIN : INT32_MAX;
+    if (value >= 2147483648.0f)
+        return INT32_MAX;
+    if (value <= -2147483648.0f)
+        return INT32_MIN;
+    return (int32_t)value;
 }
 
 #endif /* X1_CONSOLE_FLOAT_H */

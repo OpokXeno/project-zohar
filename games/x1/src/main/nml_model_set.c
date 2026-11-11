@@ -3459,7 +3459,7 @@ static void AlphaGroupSortEntry(const Vector4 *position) {
     if (camera != 0) {
         distance = _VectorLengthSQ(&camera->position.vector, position);
     }
-    s_aAlphaGroup[s_nAlphaGroup].sortDistance = distance + s_fSortOffset;
+    s_aAlphaGroup[s_nAlphaGroup].sortDistance = x1_console_add(distance, s_fSortOffset);
 }
 
 /* Moves the saved last-entry blocks into the alpha block pool, one alpha group per block while the group limit allows.
@@ -3495,7 +3495,9 @@ static void AlphaGroupLastEntry(void) {
  * neighbouring pairs from the first group to the last, swaps the two whole
  * records of a pair when the second is not less than or equal to the first,
  * and repeats the walk until one makes no swap. Groups of equal distance
- * keep their entry order.
+ * keep their entry order. The comparison is the console's (x1_console_le), which
+ * orders every bit pattern: with the host's, a NaN distance made a pair that
+ * swapped on every walk, and the sort never ended.
  */
 static void AlphaGroupSort(void) {
     int count = s_nAlphaGroup;
@@ -3513,7 +3515,7 @@ static void AlphaGroupSort(void) {
             float first = group[0].sortDistance;
             float second = group[1].sortDistance;
 
-            if (!(second <= first)) {
+            if (!x1_console_le(second, first)) {
                 NmlBlockGroup saved = group[0];
 
                 group[0] = group[1];
@@ -5928,6 +5930,21 @@ int x1_nmlModelLastEntryCount(void) {
 
 void x1_nmlModelGroupSort(void) {
     AlphaGroupSort();
+}
+
+int x1_nmlModelGroupSetDistances(const float *distances, int count) {
+    int index;
+
+    if (count > NML_GROUP_LIMIT) {
+        count = NML_GROUP_LIMIT;
+    }
+    for (index = 0; index < count; index++) {
+        memset(&s_aAlphaGroup[index], 0, sizeof(s_aAlphaGroup[index]));
+        s_aAlphaGroup[index].firstBlock = (short)index;
+        s_aAlphaGroup[index].sortDistance = distances[index];
+    }
+    s_nAlphaGroup = count;
+    return count;
 }
 
 void x1_nmlModelGroupLastEntry(void) {

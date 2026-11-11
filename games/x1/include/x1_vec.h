@@ -30,6 +30,7 @@
 #include <stdint.h>
 
 #include "shared.h"
+#include "x1_console_float.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -278,13 +279,28 @@ static inline void x1_vec_mul_matrix(Matrix4 destination, const Matrix4 a, const
 }
 
 /* The square of the distance of x, y and z, summed as (x + z) + y: the order of the nml
- * library's helper. */
+ * library's helper. The coprocessor reads every word as a number and clamps each step
+ * (x1_console_float.h), so a position the host holds as an infinity or a NaN still gives a
+ * distance there, and the alpha sort that orders by it ends. For ordinary positions whose
+ * distance fits a float the result is the plain one. */
 static inline float x1_vec_distance_squared_xyz(Vector4 a, Vector4 b) {
     Vector4 d = x1_vec_sub_xyz(b, a);
     float x = d.x * d.x;
     float y = d.y * d.y;
     float z = d.z * d.z;
-    return x + z + y;
+    float sum = x + z + y;
+
+    if (!x1_console_is_wide(sum) && !x1_console_is_wide(a.x) && !x1_console_is_wide(a.y) &&
+        !x1_console_is_wide(a.z) && !x1_console_is_wide(b.x) && !x1_console_is_wide(b.y) && !x1_console_is_wide(b.z))
+        return sum;
+    {
+        double dx = x1_console_wide_sub(x1_console_value(b.x), x1_console_value(a.x));
+        double dy = x1_console_wide_sub(x1_console_value(b.y), x1_console_value(a.y));
+        double dz = x1_console_wide_sub(x1_console_value(b.z), x1_console_value(a.z));
+        double total = x1_console_wide_add(x1_console_wide_mul(dx, dx), x1_console_wide_mul(dz, dz));
+
+        return x1_console_narrow(x1_console_wide_add(total, x1_console_wide_mul(dy, dy)));
+    }
 }
 
 /*

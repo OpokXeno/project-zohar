@@ -5,6 +5,7 @@
 #include "main/xgl_dma.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
+#include "x1_console_float.h"
 #include "x1_vec.h"
 #include "zohar/zrt.h"
 
@@ -500,25 +501,28 @@ void x1_xglMatrixInverse(Matrix4 destination, Matrix4 source) {
     float translation1 = cofactor01 * x + cofactor11 * y + cofactor21 * z;
     float translation2 = cofactor02 * x + cofactor12 * y + cofactor22 * z;
 
-    /* Completes the determinant and takes its reciprocal. */
+    /* Completes the determinant and takes its reciprocal. The quotient and the products follow
+     * the console's float unit: a singular matrix (a model scaled to 0) has the determinant 0,
+     * whose reciprocal is the largest float, and its zero cofactors keep the inverse zero there,
+     * where IEEE gives infinity times 0, a NaN matrix. */
     inverse += source[0][2] * cofactor20;
-    inverse = 1.0f / inverse;
+    inverse = x1_console_div(1.0f, inverse);
     destination[0][3] = 0.0f;
     destination[1][3] = 0.0f;
     destination[2][3] = 0.0f;
-    inverseMatrix[0][0] = cofactor00 * inverse;
-    inverseMatrix[0][1] = cofactor01 * inverse;
-    inverseMatrix[0][2] = cofactor02 * inverse;
-    inverseMatrix[1][0] = cofactor10 * inverse;
-    inverseMatrix[1][1] = cofactor11 * inverse;
-    inverseMatrix[1][2] = cofactor12 * inverse;
-    inverseMatrix[2][0] = cofactor20 * inverse;
-    inverseMatrix[2][1] = cofactor21 * inverse;
-    inverseMatrix[2][2] = cofactor22 * inverse;
+    inverseMatrix[0][0] = x1_console_mul(cofactor00, inverse);
+    inverseMatrix[0][1] = x1_console_mul(cofactor01, inverse);
+    inverseMatrix[0][2] = x1_console_mul(cofactor02, inverse);
+    inverseMatrix[1][0] = x1_console_mul(cofactor10, inverse);
+    inverseMatrix[1][1] = x1_console_mul(cofactor11, inverse);
+    inverseMatrix[1][2] = x1_console_mul(cofactor12, inverse);
+    inverseMatrix[2][0] = x1_console_mul(cofactor20, inverse);
+    inverseMatrix[2][1] = x1_console_mul(cofactor21, inverse);
+    inverseMatrix[2][2] = x1_console_mul(cofactor22, inverse);
     inverse = -inverse;
-    inverseMatrix[3][0] = translation0 * inverse;
-    inverseMatrix[3][1] = translation1 * inverse;
-    inverseMatrix[3][2] = translation2 * inverse;
+    inverseMatrix[3][0] = x1_console_mul(translation0, inverse);
+    inverseMatrix[3][1] = x1_console_mul(translation1, inverse);
+    inverseMatrix[3][2] = x1_console_mul(translation2, inverse);
     destination[3][3] = 1.0f;
 
     /* Copies the 3x3 part of the inverse into destination. */

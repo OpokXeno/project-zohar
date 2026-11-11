@@ -4,6 +4,7 @@
 #include "find_native_method.h"
 #include "main/get_method_signature_class.h"
 #include "main/jni.h"
+#include "x1_console_float.h"
 #include "x1_script_mem.h"
 #include "zohar/zlog.h"
 
@@ -919,7 +920,7 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
 
-            left->f = left->f + right->f;
+            left->f = x1_console_add(left->f, right->f);
             stack->top--;
             break;
         }
@@ -935,7 +936,7 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
 
-            left->f = left->f - right->f;
+            left->f = x1_console_sub(left->f, right->f);
             stack->top--;
             break;
         }
@@ -951,7 +952,7 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
 
-            left->f = left->f * right->f;
+            left->f = x1_console_mul(left->f, right->f);
             stack->top--;
             break;
         }
@@ -965,10 +966,14 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             break;
         }
         case OP_FDIV: {
+            /* The original's machine divided with the console's float unit, as it added,
+             * subtracted, multiplied and compared: x / 0 is the largest float with the sign of
+             * the quotient (x1_console_float.h), never an infinity or a NaN that a later
+             * comparison or conversion of the script would read differently. */
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
 
-            left->f = left->f / right->f;
+            left->f = x1_console_div(left->f, right->f);
             stack->top--;
             break;
         }
@@ -1056,9 +1061,9 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
 
-            if (right->f < left->f) {
+            if (x1_console_lt(right->f, left->f)) {
                 left->i = 1;
-            } else if (left->f == right->f) {
+            } else if (x1_console_eq(left->f, right->f)) {
                 left->i = 0;
             } else {
                 left->i = -1;
@@ -1070,9 +1075,9 @@ void x1_virtualMachine(SceneVm *vm, JavaMethod *method, VMSlot *arguments, VMSlo
             VMSlot *right = &stack->base[stack->top];
             VMSlot *left = right - 1;
 
-            if (right->f < left->f) {
+            if (x1_console_lt(right->f, left->f)) {
                 left->i = 1;
-            } else if (left->f == right->f) {
+            } else if (x1_console_eq(left->f, right->f)) {
                 left->i = 0;
             } else {
                 left->i = -1;

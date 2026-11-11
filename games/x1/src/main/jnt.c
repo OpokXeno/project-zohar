@@ -8,6 +8,7 @@
 #include "main/align.h"
 #include "main/matrix_print.h"
 #include "quadword.h"
+#include "x1_console_float.h"
 #include "x1_vec.h"
 #include "main/game_loop_state.h"
 
@@ -932,7 +933,12 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                                        z_component * z_component;
                         __builtin_sqrtf(norm_squared);
                         z_component = two_link_axis.z;
-                        pivot_angle = -x1_xglAtan2(-z_component / radius, two_link_axis.y / radius);
+                        /* The five angles about the bone axis divide by the distance from it. A
+                         * target on the axis makes it 0: the console's quotients are the largest
+                         * floats with the signs of the zeros and the angle an odd multiple of an
+                         * eighth turn, IEEE's are NaN. */
+                        pivot_angle =
+                            -x1_xglAtan2(x1_console_div(-z_component, radius), x1_console_div(two_link_axis.y, radius));
                         x1_CUR_MATRIX_Set(basis);
                         x1_CUR_MATRIX_Rx4s((const int *)&pivot_angle);
                         x1_CUR_MATRIX_Sxyz4s(&work->chain_slots[1].scale);
@@ -1066,7 +1072,8 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                             chain_axis.x * chain_axis.x + chain_axis.y * chain_axis.y + z_component * z_component;
                         __builtin_sqrtf(norm_squared);
                         z_component = chain_axis.z;
-                        chain_slot->rotation.z = -x1_xglAtan2(-z_component / radius, chain_axis.y / radius);
+                        chain_slot->rotation.z =
+                            -x1_xglAtan2(x1_console_div(-z_component, radius), x1_console_div(chain_axis.y, radius));
                     }
                     for (index = 2; index < work->matrix_index - 1; index++) {
                         float *joint_length = &work->chain_slots[index + 1].translation.x;
@@ -1532,7 +1539,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                                work->transform_basis[2][2] * lane_z;
                     len = __builtin_sqrtf(axis_a.y * axis_a.y + axis_a.z * axis_a.z);
                     __builtin_sqrtf(axis_a.x * axis_a.x + axis_a.y * axis_a.y + axis_a.z * axis_a.z);
-                    angle = -x1_xglAtan2(-axis_a.z / len, axis_a.y / len);
+                    angle = -x1_xglAtan2(x1_console_div(-axis_a.z, len), x1_console_div(axis_a.y, len));
                     x1_CUR_MATRIX_Set(work->transform_basis);
                     x1_CUR_MATRIX_Rx4s((const int *)&angle);
                     x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);
@@ -1672,7 +1679,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                     direction_z = axis_c.y * axis_c.y + axis_c.z * axis_c.z;
                     len = __builtin_sqrtf(direction_z);
                     __builtin_sqrtf(axis_c.x * axis_c.x + axis_c.y * axis_c.y + axis_c.z * axis_c.z);
-                    slot->rotation.z = -x1_xglAtan2(-axis_c.z / len, axis_c.y / len);
+                    slot->rotation.z = -x1_xglAtan2(x1_console_div(-axis_c.z, len), x1_console_div(axis_c.y, len));
                 }
                 for (index = 2; index < work->matrix_index - 1; index++) {
                     float a_val;
@@ -2096,7 +2103,7 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
                     lane_z = axis_a.y * axis_a.y + axis_a.z * axis_a.z;
                     len = __builtin_sqrtf(lane_z);
                     __builtin_sqrtf(axis_a.x * axis_a.x + axis_a.y * axis_a.z + axis_a.z * axis_a.z);
-                    angle = -x1_xglAtan2(-axis_a.z / len, axis_a.y / len);
+                    angle = -x1_xglAtan2(x1_console_div(-axis_a.z, len), x1_console_div(axis_a.y, len));
                     x1_CUR_MATRIX_Set(work->transform_basis);
                     x1_CUR_MATRIX_Rx4s((const int *)&angle);
                     x1_CUR_MATRIX_Sxyz4s(&jntChainAt(work, 1)->scale);

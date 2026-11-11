@@ -9,6 +9,7 @@
 #include "ov12/rg_geom_point.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_console_float.h"
 #include "x1_vec.h"
 
 /* Assert message and source path for the assert_prog calls in this file. */
@@ -104,7 +105,9 @@ int x1_RgGeomBallCheckBall(RgGeomBall *ball1, RgGeomBall *ball2, RgGeomBallConta
         float offsetDot2 = startOffset[0] * motion2[0] + startOffset[1] * motion2[1] + startOffset[2] * motion2[2];
         float dot12 = motion1[0] * motion2[0] + motion1[1] * motion2[1] + motion1[2] * motion2[2];
         float numerator = offsetDot2 * dot12 - speedSq2 * offsetDot1;
-        s = numerator / (speedSq1 * speedSq2 - dot12 * dot12);
+        /* Two equal motions make both terms 0. The console's 0 / 0 is the largest float, so s
+         * clamps to 1 below, where IEEE's NaN passed both clamps and made the contact NaN. */
+        s = x1_console_div(numerator, speedSq1 * speedSq2 - dot12 * dot12);
         t = (s * dot12 + offsetDot2) / speedSq2;
         if (s < 0.0f) {
             s = 0.0f;

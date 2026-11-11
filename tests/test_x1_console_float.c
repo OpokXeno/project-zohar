@@ -5,16 +5,31 @@
  * before the site followed the console, and still gives the plain result where nothing
  * overflows.
  *
+ * The helpers of x1_console_float.h are checked against a table of special inputs and the
+ * rules written in that header.
+ *
  * The test needs no game data. */
 #include "shared.h"
+#include "main/act_1.h"
+#include "main/enemy_1.h"
+#include "enemy_1.h"
+#include "main/xgl_2.h"
+#include "nml_model_set.h"
 #include "ov01/calc.h"
+#include "ov12/rg_geom_ball.h"
+#include "x1_console_float.h"
+#include "x1_vec.h"
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
 
 #include <float.h>
 #include <math.h>
+#include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <sys/time.h>
 
 #undef printf
 
@@ -90,11 +105,240 @@ static void test_spline_one_frame(void) {
     CHECK(fabsf(out.x - 2.0f) < 1e-5f);
 }
 
+/* ---- The helpers against the rules of x1_console_float.h ---- */
+
+static float from_bits(uint32_t bits) {
+    float value;
+    memcpy(&value, &bits, 4);
+    return value;
+}
+
+static uint32_t to_bits(float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, 4);
+    return bits;
+}
+
+static void test_helper_rules(void) {
+    /* R1: the reading of special words. */
+    static const struct {
+        uint32_t word;
+        double value;
+    } readings[] = {
+        {0x7f800000u, 0x1p128},
+        {0xff800000u, -0x1p128},
+        {0x7fc00000u, 1.5 * 0x1p128},
+        {0xffc00000u, -1.5 * 0x1p128},
+        {0x7fffffffu, (2.0 - 0x1p-23) * 0x1p128},
+        {0x00000001u, 0.0},
+        {0x807fffffu, -0.0},
+        {0x3f800000u, 1.0},
+        {0x00800000u, 0x1p-126},
+    };
+    /* R5: conversions. */
+    static const struct {
+        uint32_t word;
+        int32_t value;
+    } conversions[] = {
+        {0x7f800000u, INT32_MAX}, {0xff800000u, INT32_MIN}, {0x7fc00000u, INT32_MAX}, {0xffc00000u, INT32_MIN},
+        {0x4f000000u, INT32_MAX}, {0xcf000000u, INT32_MIN}, {0x7f7fffffu, INT32_MAX}, {0xbfc00000u, -1},
+        {0x3fc00000u, 1},         {0x4effffffu, 2147483520},
+    };
+    static const float values[] = {1.0f, -3.25f, 0.1f, 1e30f, -7e-20f, 123456.789f, 0.0f, -0.0f};
+    size_t i;
+    size_t a;
+    size_t b;
+
+    for (i = 0; i < sizeof(readings) / sizeof(readings[0]); i++) {
+        double value = x1_console_value(from_bits(readings[i].word));
+        CHECK(value == readings[i].value && signbit(value) == signbit(readings[i].value));
+    }
+    CHECK(x1_console_is_wide(from_bits(0x7f800000u)) && x1_console_is_wide(from_bits(0xffc00000u)));
+    CHECK(!x1_console_is_wide(FLT_MAX) && !x1_console_is_wide(0.0f));
+    for (i = 0; i < sizeof(conversions) / sizeof(conversions[0]); i++)
+        CHECK(x1_console_to_int(from_bits(conversions[i].word)) == conversions[i].value);
+
+    /* R2: overflow clamps, also in the console's own range. */
+    CHECK(x1_console_mul(FLT_MAX, 2.0f) == FLT_MAX);
+    CHECK(x1_console_mul(-FLT_MAX, 2.0f) == -FLT_MAX);
+    CHECK(x1_console_add(FLT_MAX, FLT_MAX) == FLT_MAX);
+    CHECK(x1_console_sub(-FLT_MAX, FLT_MAX) == -FLT_MAX);
+    CHECK(x1_console_wide_mul(X1_CONSOLE_MAX, 2.0) == X1_CONSOLE_MAX);
+    CHECK(x1_console_round(0x1p-130) == 0.0);
+    /* A word the host calls NaN times 0 is 0, not NaN. */
+    CHECK(x1_console_mul(from_bits(0x7fc00000u), 0.0f) == 0.0f);
+    CHECK(x1_console_mul(from_bits(0xffc00000u), 0.5f) == -0x1.8p127f);
+    CHECK(x1_console_mul(from_bits(0xffc00000u), 2.0f) == -FLT_MAX);
+    CHECK(x1_console_sub(from_bits(0x7f800000u), from_bits(0x7f800000u)) == 0.0f);
+
+    /* R3: division by zero. */
+    CHECK(x1_console_div(1.0f, 0.0f) == FLT_MAX);
+    CHECK(x1_console_div(-1.0f, 0.0f) == -FLT_MAX);
+    CHECK(x1_console_div(1.0f, -0.0f) == -FLT_MAX);
+    CHECK(x1_console_div(0.0f, 0.0f) == FLT_MAX);
+    CHECK(x1_console_div(-0.0f, 0.0f) == -FLT_MAX);
+    CHECK(x1_console_div(-0.0f, -0.0f) == FLT_MAX);
+    CHECK(x1_console_wide_div(-X1_CONSOLE_MAX, -1.5 * 0x1p128) == x1_console_round((2.0 - 0x1p-23) / 1.5));
+    CHECK(x1_console_div(1e10f, -1e-30f) == -FLT_MAX);
+
+    /* R4: the square root of the magnitude. */
+    CHECK(x1_console_sqrt(-4.0f) == 2.0f);
+    CHECK(isfinite(x1_console_sqrt(from_bits(0xffc00000u))));
+
+    /* R6: every word compares, in the order of R1. */
+    CHECK(x1_console_lt(1.0f, from_bits(0x7fc00000u)));
+    CHECK(x1_console_lt(from_bits(0xffc00000u), -FLT_MAX));
+    CHECK(x1_console_lt(FLT_MAX, from_bits(0x7f800000u)));
+    CHECK(x1_console_eq(0.0f, -0.0f) && x1_console_le(-0.0f, 0.0f));
+    CHECK(x1_console_eq(from_bits(0x7fc00000u), from_bits(0x7fc00000u)));
+    CHECK(!x1_console_le(from_bits(0x7fc00000u), 1.0f));
+
+    /* Ordinary operands give the host's bits. */
+    for (a = 0; a < sizeof(values) / sizeof(values[0]); a++)
+        for (b = 0; b < sizeof(values) / sizeof(values[0]); b++) {
+            float x = values[a];
+            float y = values[b];
+            volatile float sum = x + y;
+            volatile float difference = x - y;
+            volatile float product = x * y;
+
+            CHECK(to_bits(x1_console_add(x, y)) == to_bits(sum));
+            CHECK(to_bits(x1_console_sub(x, y)) == to_bits(difference));
+            CHECK(to_bits(x1_console_mul(x, y)) == to_bits(product) || !isfinite(product));
+            if (y != 0.0f) {
+                volatile float quotient = x / y;
+                CHECK(to_bits(x1_console_div(x, y)) == to_bits(quotient) || !isfinite(quotient));
+            }
+            CHECK(x1_console_lt(x, y) == (x < y));
+            CHECK(x1_console_le(x, y) == (x <= y));
+            CHECK(x1_console_eq(x, y) == (x == y));
+        }
+}
+
+/* ---- main/nml_model_set.c and x1_vec.h: the alpha sort ends for any distance ---- */
+
+static void sort_timeout(int signal_number) {
+    (void)signal_number;
+    printf("FAILED: the alpha sort did not end (%d failures before it)\n", failures);
+    fflush(stdout);
+    _Exit(1);
+}
+
+static void test_alpha_sort(void) {
+    /* Far to near in the console's order: the NaN word (1.5 * 2^128), the infinity word
+     * (2^128), 3, 2, 1, then the negative NaN word. */
+    static const int expected[6] = {1, 5, 2, 4, 0, 3};
+    float distances[6] = {1.0f, 0.0f, 3.0f, 0.0f, 2.0f, 0.0f};
+    Vector4 camera = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vector4 point = {3.0f, 4.0f, 12.0f, 1.0f};
+    Vector4 lost = {0.0f, 0.0f, 0.0f, 1.0f};
+    struct itimerval timer;
+    NmlEntryGroupInfo info;
+    int i;
+
+    memset(&timer, 0, sizeof(timer));
+    distances[1] = from_bits(0x7fc00000u);
+    distances[3] = from_bits(0xffc00000u);
+    distances[5] = from_bits(0x7f800000u);
+    CHECK(x1_nmlModelGroupSetDistances(distances, 6) == 6);
+    signal(SIGALRM, sort_timeout);
+    timer.it_value.tv_sec = 10;
+    setitimer(ITIMER_REAL, &timer, 0);
+    x1_nmlModelGroupSort();
+    timer.it_value.tv_sec = 0;
+    setitimer(ITIMER_REAL, &timer, 0);
+    for (i = 0; i < 6; i++) {
+        CHECK(x1_nmlModelGroupInfo(1, i, &info) == 0);
+        CHECK(info.firstSlot == expected[i]);
+    }
+    x1_nmlModelGroupSetDistances(distances, 0);
+
+    /* The distance itself: a NaN or infinite position gives a clamped distance. */
+    CHECK(x1_vec_distance_squared_xyz(camera, point) == 169.0f);
+    lost.x = from_bits(0x7fc00000u);
+    CHECK(x1_vec_distance_squared_xyz(camera, lost) == FLT_MAX);
+    lost.x = from_bits(0x7f800000u);
+    lost.y = from_bits(0x7f800000u);
+    CHECK(x1_vec_distance_squared_xyz(lost, lost) == 0.0f);
+    point.x = 1e30f;
+    CHECK(x1_vec_distance_squared_xyz(camera, point) == FLT_MAX);
+}
+
+/* ---- main/xgl_2.c: the inverse of a matrix of scale 0 ---- */
+
+static void test_singular_inverse(void) {
+    Matrix4 source = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {1, 2, 3, 1}};
+    Matrix4 scaled = {{2, 0, 0, 0}, {0, 4, 0, 0}, {0, 0, 8, 0}, {2, 4, 8, 1}};
+    Matrix4 inverse;
+    int row;
+    int column;
+    int finite = 1;
+
+    x1_xglMatrixInverse(inverse, source);
+    for (row = 0; row < 4; row++)
+        for (column = 0; column < 4; column++)
+            finite &= isfinite(inverse[row][column]) != 0;
+    CHECK(finite);
+    CHECK(inverse[0][0] == 0.0f && inverse[1][1] == 0.0f && inverse[3][0] == 0.0f && inverse[3][3] == 1.0f);
+    /* An ordinary matrix: the plain inverse. */
+    x1_xglMatrixInverse(inverse, scaled);
+    CHECK(inverse[0][0] == 0.5f && inverse[1][1] == 0.25f && inverse[2][2] == 0.125f);
+    CHECK(inverse[3][0] == -1.0f && inverse[3][1] == -1.0f && inverse[3][2] == -1.0f);
+}
+
+/* ---- ov12/rg_geom_ball.c: two balls with the same motion ---- */
+
+static void test_parallel_balls(void) {
+    RgGeomBall first;
+    RgGeomBall second;
+    RgGeomBallContact contact;
+
+    memset(&first, 0, sizeof(first));
+    memset(&second, 0, sizeof(second));
+    memset(&contact, 0, sizeof(contact));
+    first.point.oldPosition[3] = first.point.position[3] = 1.0f;
+    second.point.oldPosition[3] = second.point.position[3] = 1.0f;
+    first.point.position[0] = 1.0f;
+    second.point.oldPosition[2] = 2.0f;
+    second.point.position[0] = 1.0f;
+    second.point.position[2] = 2.0f;
+    x1_RgGeomBallCheckBall(&first, &second, &contact);
+    /* The console's 0 / 0 makes s 1: the contact is at the end of both motions. */
+    CHECK(isfinite(contact.distance) && contact.distance == 2.0f);
+    CHECK(contact.position1[0] == 1.0f && contact.position2[0] == 1.0f && contact.position2[2] == 2.0f);
+}
+
+/* ---- main/get.c: a B-spline mover of speed 0 ---- */
+
+static void test_spline_speed_zero(void) {
+    static Vector4 points[4] = {{0, 0, 0, 1}, {4, 0, 0, 1}, {4, 0, 4, 1}, {0, 0, 4, 1}};
+    static Actor mover;
+    Vector4 out;
+
+    memset(&mover, 0, sizeof(mover));
+    mover.number = 0;
+    mover.enemy.move_speed = 0.0f;
+    x1_enepc[0].spline_parameter = 1;
+    x1_GetBSplineLoopDummy(1, 4, 128, points, &out, &mover);
+    /* 0x7fffffff kept in a short is -1, as on the console. IEEE's infinity gave 0. */
+    CHECK(x1_enepc[0].hit_limit == -1);
+    CHECK(isfinite(out.x) && isfinite(out.z));
+    mover.enemy.move_speed = 0.5f;
+    x1_GetBSplineLoopDummy(1, 4, 128, points, &out, &mover);
+    CHECK(x1_enepc[0].hit_limit == 8);
+}
+
 int main(void) {
     zrt_float_mode_enter();
     test_one_step();
     test_asin();
     test_spline_one_frame();
+    test_helper_rules();
+    test_singular_inverse();
+    test_parallel_balls();
+    test_spline_speed_zero();
+    /* Last: with the host's comparison it never ends, and its timer ends the test. */
+    test_alpha_sort();
     printf("%d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

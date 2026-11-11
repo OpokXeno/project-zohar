@@ -783,6 +783,11 @@ if(TARGET zohar_x1_main)
         "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_port>" zohar_x1_flags zohar_base zohar_stb)
     target_include_directories(test_x1_console_float PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
     add_test(NAME test_x1_console_float COMMAND test_x1_console_float)
+    # Float words of the user's pack that only the console reads as numbers, by file format.
+    add_executable(test_x1_float_data_scan test_x1_float_data_scan.c)
+    target_link_libraries(test_x1_float_data_scan PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_float_data_scan COMMAND test_x1_float_data_scan)
+    set_tests_properties(test_x1_float_data_scan PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
 endif()
 
 # The render services on each graphics path of the machine.
