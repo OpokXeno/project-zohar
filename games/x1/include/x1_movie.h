@@ -30,6 +30,14 @@ typedef struct X1MovieInfo {
  * every '/' counts as '\', and a name that begins with '\' is looked up without it. Returns
  * 0, or -1 when the file does not exist or is not a movie this build decodes. */
 int x1_movie_open(const void *work, const char *path, X1MovieInfo *info);
+/* The same for a picture stream whose bytes are in memory, which the decoder reads in
+ * place: they must stay valid and unchanged until the movie is closed. */
+int x1_movie_open_memory(const void *work, const void *data, int64_t size, X1MovieInfo *info);
+/* Closes every movie whose work record or bytes lie in the memory block of size bytes at
+ * block, before the block is freed. */
+void x1_movie_release_memory(const void *block, size_t size);
+/* Closes every movie opened from memory, before the memory of the resources goes. */
+void x1_movie_release_all_memory(void);
 /* Decodes the next picture into the record's image. threshold0 and threshold1 are the
  * transparency thresholds of the original's decoder: a pixel whose red, green and blue are
  * all below threshold0 becomes transparent black, one whose components are all below

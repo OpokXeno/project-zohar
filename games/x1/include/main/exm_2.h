@@ -267,7 +267,7 @@ typedef union Unit6003Coordinate {
  * from the movie work (src/main/unit6003.c). */
 typedef union Unit6003MovieSource {
     struct Unit6003ResourceHeader *resource;
-    struct XglMovieWorkXtxView *movie;
+    struct Unit6003Movie *movie;
 } Unit6003MovieSource;
 
 /* +0x1a0: the work area of kind 6003 (unit6003_update/unit6003_draw). */

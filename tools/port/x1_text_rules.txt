@@ -238,6 +238,7 @@ macro include/main/act_1.h:ACTOR_CLOCK_CONGRUENT debug
 macro include/main/twsys_init.h:TWSYS_SHARED_FIELD debug
 macro src/main/init_vm.c:VM_LOCAL debug
 macro src/ov01/snd.c:SND_*_FORMAT debug
+macro src/main/unit6003.c:UNIT6003_*_FORMAT|UNIT6003_*_MESSAGE debug
 macro src/main/pause_menu_page_enemy.h:* debug
 macro include/vu0_macro.h:X1_VU0_WORD_BITS|Vu0CallMicroResult debug
 # Font control sequences that precede a text: style and colour, no text of their own.

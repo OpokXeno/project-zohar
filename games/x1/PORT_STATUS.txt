@@ -659,3 +659,4 @@ include/main/tya_display_setting.h
 src/main/tch.c
 src/main/tch.h
 include/main/tch.h
+src/main/unit6003.c

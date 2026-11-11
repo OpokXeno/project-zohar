@@ -17,6 +17,9 @@ extern "C" {
 
 struct ZvMovie {
     ZfsFile *file = nullptr;
+    /* A movie opened from memory reads these bytes instead of a file. */
+    const uint8_t *memory = nullptr;
+    int64_t memory_size = 0;
     int64_t position = 0;
     AVIOContext *io = nullptr;
     AVFormatContext *format = nullptr;
@@ -37,13 +40,19 @@ int log_channel() {
     return channel;
 }
 
+int64_t source_size(const ZvMovie *m) {
+    return m->memory ? m->memory_size : zfs_size(m->file);
+}
+
 int read_callback(void *user, uint8_t *buffer, int size) {
     ZvMovie *m = static_cast<ZvMovie *>(user);
-    int64_t left = zfs_size(m->file) - m->position;
+    int64_t left = source_size(m) - m->position;
     if (left <= 0)
         return AVERROR_EOF;
     int n = static_cast<int>(std::min<int64_t>(size, left));
-    if (zfs_read(m->file, m->position, buffer, n) != Z_OK)
+    if (m->memory)
+        std::memcpy(buffer, m->memory + m->position, static_cast<size_t>(n));
+    else if (zfs_read(m->file, m->position, buffer, n) != Z_OK)
         return AVERROR(EIO);
     m->position += n;
     return n;
@@ -52,13 +61,13 @@ int read_callback(void *user, uint8_t *buffer, int size) {
 int64_t seek_callback(void *user, int64_t offset, int whence) {
     ZvMovie *m = static_cast<ZvMovie *>(user);
     if (whence == AVSEEK_SIZE)
-        return zfs_size(m->file);
+        return source_size(m);
     int64_t target = offset;
     if ((whence & 3) == SEEK_CUR)
         target = m->position + offset;
     else if ((whence & 3) == SEEK_END)
-        target = zfs_size(m->file) + offset;
-    if (target < 0 || target > zfs_size(m->file))
+        target = source_size(m) + offset;
+    if (target < 0 || target > source_size(m))
         return AVERROR(EINVAL);
     m->position = target;
     return target;
@@ -123,18 +132,22 @@ bool zv_available(void) {
     return true;
 }
 
-ZvMovie *zv_open(ZfsFile *file, const ZvOpenParams *params) {
-    if (!file)
-        return nullptr;
+namespace {
+
+/* Opens the decoder on the source that m names, a file or bytes in memory. Frees m and
+ * returns null when the source is not a movie this build reads. */
+ZvMovie *open_source(ZvMovie *m, const ZvOpenParams *params) {
     av_log_set_level(AV_LOG_ERROR);
-    ZvMovie *m = new ZvMovie();
-    m->file = file;
     m->loop = params && params->loop;
     int kind = params ? params->kind : ZV_KIND_AUTO;
     if (kind == ZV_KIND_AUTO) {
         uint8_t head[4] = {};
-        if (zfs_size(file) >= 4)
-            zfs_read(file, 0, head, 4);
+        if (source_size(m) >= 4) {
+            if (m->memory)
+                std::memcpy(head, m->memory, 4);
+            else
+                zfs_read(m->file, 0, head, 4);
+        }
         if (!std::memcmp(head, "ipum", 4))
             kind = ZV_KIND_IPU;
         else if (head[0] == 0 && head[1] == 0 && head[2] == 1 && head[3] == 0xBA)
@@ -177,6 +190,25 @@ ZvMovie *zv_open(ZfsFile *file, const ZvOpenParams *params) {
     m->frame = av_frame_alloc();
     m->packet = av_packet_alloc();
     return m;
+}
+
+} // namespace
+
+ZvMovie *zv_open(ZfsFile *file, const ZvOpenParams *params) {
+    if (!file)
+        return nullptr;
+    ZvMovie *m = new ZvMovie();
+    m->file = file;
+    return open_source(m, params);
+}
+
+ZvMovie *zv_open_memory(const void *data, int64_t size, const ZvOpenParams *params) {
+    if (!data || size <= 0)
+        return nullptr;
+    ZvMovie *m = new ZvMovie();
+    m->memory = static_cast<const uint8_t *>(data);
+    m->memory_size = size;
+    return open_source(m, params);
 }
 
 int zv_info(ZvMovie *m, int *width, int *height, int *rate_num, int *rate_den, int64_t *pictures) {
@@ -259,6 +291,10 @@ bool zv_available(void) {
 ZvMovie *zv_open(ZfsFile *file, const ZvOpenParams *) {
     if (file)
         zfs_close(file);
+    return nullptr;
+}
+
+ZvMovie *zv_open_memory(const void *, int64_t, const ZvOpenParams *) {
     return nullptr;
 }
 

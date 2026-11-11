@@ -852,9 +852,15 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                 if (!spec)
                     spec = find_texture_set_spec(name.c_str());
             std::vector<uint32_t> flags;
+            bool monitor_sheet = false;
+            for (const std::string &name : u.names)
+                if (!spec && !monitor_sheet)
+                    monitor_sheet = monitor_sheet_windows(source, name.c_str(), u.images);
             if (spec) {
                 u.rule = kTextureImageFromTable;
                 u.images.assign(spec->windows, spec->windows + spec->window_count);
+            } else if (monitor_sheet) {
+                u.rule = kTextureImageFromTable;
             } else {
                 u.rule = kTextureImageFromModel;
                 sort_texture_windows(u.candidates);

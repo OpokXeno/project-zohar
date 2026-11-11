@@ -483,6 +483,10 @@ void x1_nmlModelSetEffectWrite(int enabled);
 void x1_nmlModelConstruct(void);
 void x1_nmlModelSetGlobalFogDist(float fogNear, float fogFar, float fogMin, float fogMax);
 void x1_nmlModelDirectSendXtx(int modelId, void *data);
+/* The drawing state that the flush has reached, for a function queued with
+ * x1_nmlModelDirectDraw (struct ZrState of zohar/zr.h). */
+struct ZrState;
+void x1_nmlModelDirectState(struct ZrState *state);
 void x1_nmlModelSetGlobalPointLightReset(void);
 void x1_nmlModelSetFadeOutCancel(int frames);
 void x1_nmlModelSetMapLastInit(void);

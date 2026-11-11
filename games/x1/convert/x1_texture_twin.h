@@ -15,6 +15,8 @@
  *   1. A set listed in the table of x1_texture_twin.cpp gets exactly the windows of the
  *      table, in the table's order. These are sets drawn by ported 2D code, and each entry
  *      names the place in the game's code where its values come from.
+ *      The sheets of the monitor units get the windows of monitor_sheet_windows the same
+ *      way, by their path.
  *   2. A set that models are drawn with gets the distinct windows of the materials of those
  *      models (the main and the reflection window of every material), as far as the set's
  *      uploads cover them. They are stored sorted by base block, pixel format, buffer width,
@@ -146,6 +148,7 @@ struct TextureSetSpec {
 const TextureSetSpec *texture_set_specs(size_t &count);
 /* The entry of a game path, or null. */
 const TextureSetSpec *find_texture_set_spec(const char *path);
+
 
 /* A twin read back. The pointers reach into the twin's bytes. */
 struct TextureTwinImage {
@@ -285,6 +288,19 @@ class TextureSetSource {
     std::vector<EffectEntry> effect_entries_;
     uint8_t key_[16] = {};
 };
+
+/* The sheets of the monitor units, data\texture\fmNNNN.xtx (src/main/unit6003.c).
+ *
+ * Such a set is one upload of 256 by 256 32-bit pixels that the monitor reads as a sheet of
+ * 512 by 448 8-bit texels from the set's first block with a buffer width of 8, through one
+ * of 32 palettes that lie behind the sheet in the same upload: frame n of the monitor uses
+ * the palette at block 0x380 plus entry n of the unit's table clut_1 and the cell n of the
+ * sheet, whose size the scene script gives. The windows are one per palette that holds a
+ * color: the cell of the default size (128 by 112, four across) when the set has 12 or more
+ * such palettes, which is the default grid's count of frames, and the whole sheet otherwise
+ * (the scripts give those sheets one or a few large frames). False, with no windows, when
+ * path is not such a sheet or none of its palettes holds a color. */
+bool monitor_sheet_windows(const TextureSetSource &source, const char *path, std::vector<TextureWindow> &windows);
 
 /* Finds the embedded texture set of a model file: where it starts and how many bytes its
  * header, image table and images take, without the padding behind them. False when the

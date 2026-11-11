@@ -87,8 +87,9 @@ static void movie_set_size(XglMovieWork *info, int width, int height, int frame_
  * that the decoder refuses gives the same 1 as a wrong signature did. A replacement movie
  * in another container is accepted, with the frame count its container states.
  *
- * The video services open movies from files only. Stream data in memory is checked and
- * measured as before, but it gets no decoder, see xglMoviePlay.
+ * Stream data in memory (the small movies of the monitor units, which the resource system
+ * read whole) is checked and measured as before and gets a decoder that reads it in place,
+ * so it must stay where it is until the movie is closed.
  */
 int x1_xglMovieOpen(XglMovieWork *info, const char *path) {
     XglMovieSourceHeader *source;
@@ -114,8 +115,9 @@ int x1_xglMovieOpen(XglMovieWork *info, const char *path) {
         return 1;
     }
     movie_set_size(info, source->width, source->height, source->frameCount);
-    zlog_write(log_channel(), ZLOG_WARN, "a %dx%d movie in memory was opened, its pictures are not decoded yet",
-               info->width, info->height);
+    if (x1_movie_open_memory(info, source, info->sourceSize, &movie) != 0)
+        zlog_write(log_channel(), ZLOG_WARN, "a %dx%d movie in memory could not be opened, it shows no picture",
+                   info->width, info->height);
     return 0;
 }
 
@@ -143,37 +145,28 @@ int x1_xglMoviePlay(XglMovieWork *info) {
     unsigned char *destination;
     int result;
 
-    if (info->streamOpen) {
-        if (info->currentFrame >= info->frameCount && info->loop == 0)
-            return 1;
-        destination = 0;
-        if (info->transMode == MOVIE_TRANS_MEMORY)
-            destination = info->imageAddress[info->bufferIndex];
-        result = x1_movie_next(info, info->threshold0, info->threshold1, destination, 0);
-        if (result < -1)
-            return -1;
-        if (result == 1) {
-            if (info->transMode == MOVIE_TRANS_MEMORY)
-                info->bufferIndex ^= 1;
-            info->currentFrame++;
-        } else {
-            /* The file ended before the stated frame count. */
-            info->currentFrame = info->frameCount;
-        }
-    } else {
-        /* Stream data in memory: the frame counter runs, no picture is decoded. */
-        if (info->currentFrame < 0)
-            return -1;
+    if (info->currentFrame >= info->frameCount && info->loop == 0)
+        return 1;
+    destination = 0;
+    if (info->transMode == MOVIE_TRANS_MEMORY)
+        destination = info->imageAddress[info->bufferIndex];
+    result = x1_movie_next(info, info->threshold0, info->threshold1, destination, 0);
+    if (result < -1)
+        return -1;
+    if (result == 1) {
         if (info->transMode == MOVIE_TRANS_MEMORY)
             info->bufferIndex ^= 1;
         info->currentFrame++;
+    } else {
+        /* The file ended before the stated frame count. */
+        info->currentFrame = info->frameCount;
     }
     if (info->currentFrame >= info->frameCount) {
         if (info->loop == 0) {
             info->currentFrame = info->frameCount;
         } else {
             info->currentFrame = 0;
-            if (info->streamOpen && x1_movie_rewind(info) != 0)
+            if (x1_movie_rewind(info) != 0)
                 return -1;
         }
         return 1;

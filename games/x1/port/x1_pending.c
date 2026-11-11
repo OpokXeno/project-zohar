@@ -96,11 +96,6 @@ X1_PENDING void x1_EvtTools(void) {
 
 /* ---- The unit of map 6003 (main/unit6003.c) ---- */
 
-X1_PENDING void x1_unit6003_update(MapUnitRecord *unit) {
-    X1_PENDING_CALLED();
-    (void)unit;
-}
-
 /* The menus of the field, reached from the main menu of main/window_tex_load.c and from
  * main/menu_item.c, main/menu_agws_para_set.c, main/e_battle_win_open.c, main/e_message.c and
  * main/open_close_main.c. Getters of records answer null, names are empty. */

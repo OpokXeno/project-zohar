@@ -281,6 +281,14 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_map COMMAND test_x1_map)
     set_tests_properties(test_x1_map PROPERTIES SKIP_RETURN_CODE 77)
 
+    # The monitor unit (unit6003.c) playing a small movie of the user's pack on a real map.
+    add_executable(test_x1_monitor test_x1_monitor.c)
+    target_link_libraries(test_x1_monitor PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_monitor PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_monitor COMMAND test_x1_monitor)
+    target_link_options(test_x1_monitor PRIVATE -Wl,--allow-multiple-definition)
+    set_tests_properties(test_x1_monitor PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
     # The actor update callbacks and motion sequences with a real character.
     add_executable(test_x1_actor_update test_x1_actor_update.c)
     target_link_libraries(test_x1_actor_update PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)

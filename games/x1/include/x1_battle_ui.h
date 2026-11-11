@@ -36,6 +36,12 @@ ZrImage *x1_battle_ui_texture_at(const void *buffer, unsigned int base_block, un
                                  unsigned int pixel_format, unsigned int palette_block, int *left, int *top,
                                  int *width, int *height);
 
+/* The same for the set of the file at game_path, without a buffer: for drawing code that
+ * knows the file its texture set was read from (a monitor's sheet, main/unit6003.c). */
+ZrImage *x1_battle_ui_texture_of_path(const char *game_path, unsigned int base_block, unsigned int buffer_width,
+                                      unsigned int pixel_format, unsigned int palette_block, int *left, int *top,
+                                      int *width, int *height);
+
 /* Forgets every image and twin, for a render context that goes away. */
 void x1_battle_ui_release(void);
 

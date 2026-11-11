@@ -198,8 +198,14 @@ ZrImage *x1_battle_ui_texture(const void *buffer, unsigned int base_block, unsig
 ZrImage *x1_battle_ui_texture_at(const void *buffer, unsigned int base_block, unsigned int buffer_width,
                                  unsigned int pixel_format, unsigned int palette_block, int *left, int *top,
                                  int *width, int *height) {
+    return x1_battle_ui_texture_of_path(buffer ? x1_picture_set_path(buffer) : 0, base_block, buffer_width,
+                                        pixel_format, palette_block, left, top, width, height);
+}
+
+ZrImage *x1_battle_ui_texture_of_path(const char *path, unsigned int base_block, unsigned int buffer_width,
+                                      unsigned int pixel_format, unsigned int palette_block, int *left, int *top,
+                                      int *width, int *height) {
     const ZGameRunArgs *session = x1_frame_session();
-    const char *path = buffer ? x1_picture_set_path(buffer) : 0;
     UiSet *set;
     unsigned int i;
 

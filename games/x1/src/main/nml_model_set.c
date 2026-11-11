@@ -3299,6 +3299,21 @@ void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user) {
 }
 
 /*
+ * For a function queued with nmlModelDirectDraw: the state of the first
+ * drawing context as the flush has set it at this place of the order. The
+ * original's direct data set only the registers it named and drew with the
+ * others as they were, the depth buffer mask among them. The caller replaces
+ * what its data set. Outside the flush this is the reset state.
+ */
+void x1_nmlModelDirectState(ZrState *state) {
+    if (s_flush.frame == 0) {
+        zr_state_default(state);
+        return;
+    }
+    nml_state_of(state, &s_flush.context[0], 1);
+}
+
+/*
  * Appends a direct-data record for count quadwords of data to s_aDirect. Odd
  * modes copy the data into the frame's memory, even modes keep the pointer,
  * and the record's attribute is taken from mode.

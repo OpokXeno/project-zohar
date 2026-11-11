@@ -5,8 +5,10 @@
 #include "x1_xtx.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace x1 {
 
@@ -182,6 +184,50 @@ const TextureSetSpec *find_texture_set_spec(const char *path) {
         if (!std::strcmp(spec.path, path))
             return &spec;
     return nullptr;
+}
+
+bool monitor_sheet_windows(const TextureSetSource &source, const char *path, std::vector<TextureWindow> &windows) {
+    /* The palette of each frame, in blocks from the first palette (clut_1 of unit6003.c). */
+    static const uint8_t kFramePalettes[32] = {
+        0x00, 0x04, 0x10, 0x14, 0x20, 0x24, 0x30, 0x34, 0x40, 0x44, 0x50, 0x54, 0x60, 0x64, 0x70, 0x74,
+        0x08, 0x0c, 0x18, 0x1c, 0x28, 0x2c, 0x38, 0x3c, 0x48, 0x4c, 0x58, 0x5c, 0x68, 0x6c, 0x78, 0x7c,
+    };
+    const uint32_t kFirstPalette = 0x380, kBufferWidth = 8, kSheetWidth = 512, kSheetHeight = 448;
+    const uint32_t kCellWidth = 128, kCellHeight = 112, kCellsAcross = 4, kGridFrames = 12;
+    static const char kPrefix[] = "data\\texture\\fm";
+    windows.clear();
+    std::string name = path ? path : "";
+    for (char &c : name)
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (name.compare(0, sizeof(kPrefix) - 1, kPrefix) != 0 || name.size() < 4 ||
+        name.compare(name.size() - 4, 4, ".xtx") != 0)
+        return false;
+    std::vector<uint32_t> frames;
+    for (uint32_t frame = 0; frame < 32; frame++) {
+        const TextureWindow palette = {kFirstPalette + kFramePalettes[frame], 1, kPixelFormatCt32, kTextureTwinNoPalette,
+                                       0, 0, 16, 16};
+        uint8_t rgba[16 * 16 * 4];
+        if (!source.covers(palette) || !source.decode(palette, rgba))
+            continue;
+        bool colored = false;
+        for (uint8_t byte : rgba)
+            colored |= byte != 0;
+        if (colored)
+            frames.push_back(frame);
+    }
+    for (uint32_t frame : frames) {
+        TextureWindow w = {0, kBufferWidth, kPixelFormatT8, kFirstPalette + kFramePalettes[frame], 0, 0, kSheetWidth,
+                           kSheetHeight};
+        if (frames.size() >= kGridFrames) {
+            w.x = frame % kCellsAcross * kCellWidth;
+            w.y = frame / kCellsAcross * kCellHeight;
+            w.width = kCellWidth;
+            w.height = kCellHeight;
+        }
+        if (source.covers(w))
+            windows.push_back(w);
+    }
+    return !windows.empty();
 }
 
 bool texture_window_less(const TextureWindow &a, const TextureWindow &b) {

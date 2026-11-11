@@ -10,11 +10,13 @@
 #include "zohar/zrt.h"
 #include "zohar/zv.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-/* The game plays one movie at a time per player. The monitor units of a map add a few. */
-#define MOVIE_SLOTS 16
+/* The game plays one movie at a time per player. The monitor units of a map add one each,
+ * and a map has 64 units at most. */
+#define MOVIE_SLOTS (64 + 8)
 #define MOVIE_PATH_MAX 256
 #define MOVIE_SIGNATURE "ipum"
 
@@ -35,6 +37,9 @@ typedef struct Movie {
     int has_picture;      /* the image holds a decoded picture */
     unsigned char *alpha; /* the picture with the thresholds applied */
     char key[MOVIE_PATH_MAX];
+    /* A movie opened from memory: the caller's bytes, read in place. */
+    const void *memory;
+    int64_t memory_size;
 } Movie;
 
 static Movie movies[MOVIE_SLOTS];
@@ -68,13 +73,48 @@ static void close_decoder(Decoder *decoder) {
     decoder->stream = 0;
 }
 
+/* Fills info from an open decoder. head is the start of the movie's bytes. */
+static void decoder_info(const Decoder *decoder, const char head[4], X1MovieInfo *info) {
+    int64_t pictures = -1;
+
+    memset(info, 0, sizeof(*info));
+    if (decoder->stream != 0)
+        zv_pss_info(decoder->stream, &info->width, &info->height, 0, 0, &pictures);
+    else
+        zv_info(decoder->pictures, &info->width, &info->height, 0, 0, &pictures);
+    info->pictures = pictures < 0 || pictures > INT32_MAX ? -1 : (int)pictures;
+    info->is_stream = memcmp(head, MOVIE_SIGNATURE, 4) == 0;
+}
+
+/* Opens the movie in memory with the picture decoder. Returns 0 or -1. */
+static int open_memory_decoder(const void *data, int64_t size, Decoder *decoder, X1MovieInfo *info) {
+    ZvOpenParams params;
+    char head[4];
+
+    decoder->pictures = 0;
+    decoder->stream = 0;
+    memset(head, 0, sizeof(head));
+    if (size >= (int64_t)sizeof(head))
+        memcpy(head, data, sizeof(head));
+    memset(&params, 0, sizeof(params));
+    params.kind = ZV_KIND_AUTO;
+    decoder->pictures = zv_open_memory(data, size, &params);
+    if (decoder->pictures == 0) {
+        zlog_write(log_channel(), ZLOG_WARN, "a movie of %lld bytes in memory is not one this build decodes",
+                   (long long)size);
+        return -1;
+    }
+    if (info != 0)
+        decoder_info(decoder, head, info);
+    return 0;
+}
+
 /* Opens the file at key with the decoder of its kind. Returns 0 or -1. */
 static int open_decoder(const char *key, Decoder *decoder, X1MovieInfo *info) {
     ZfsSystem *files = x1_files_system();
     ZfsFile *file;
     ZvOpenParams params;
     char head[4];
-    int64_t pictures = -1;
 
     decoder->pictures = 0;
     decoder->stream = 0;
@@ -101,15 +141,8 @@ static int open_decoder(const char *key, Decoder *decoder, X1MovieInfo *info) {
         zlog_write(log_channel(), ZLOG_WARN, "%s is not a movie this build decodes", key);
         return -1;
     }
-    if (info != 0) {
-        memset(info, 0, sizeof(*info));
-        if (decoder->stream != 0)
-            zv_pss_info(decoder->stream, &info->width, &info->height, 0, 0, &pictures);
-        else
-            zv_info(decoder->pictures, &info->width, &info->height, 0, 0, &pictures);
-        info->pictures = pictures < 0 || pictures > INT32_MAX ? -1 : (int)pictures;
-        info->is_stream = memcmp(head, MOVIE_SIGNATURE, sizeof(head)) == 0;
-    }
+    if (info != 0)
+        decoder_info(decoder, head, info);
     return 0;
 }
 
@@ -272,6 +305,75 @@ int x1_movie_open(const void *work, const char *path, X1MovieInfo *info) {
     return 0;
 }
 
+/* Takes a free slot of the table for work, or returns null. */
+static Movie *take_slot(const void *work) {
+    int slot;
+
+    for (slot = 0; slot < MOVIE_SLOTS; slot++) {
+        if (movies[slot].work == 0) {
+            memset(&movies[slot], 0, sizeof(movies[slot]));
+            return &movies[slot];
+        }
+    }
+    (void)work;
+    return 0;
+}
+
+int x1_movie_open_memory(const void *work, const void *data, int64_t size, X1MovieInfo *info) {
+    Movie *movie;
+    X1MovieInfo local;
+
+    if (work == 0 || data == 0 || size <= 0)
+        return -1;
+    x1_movie_close(work);
+    movie = take_slot(work);
+    if (movie == 0) {
+        zlog_write(log_channel(), ZLOG_ERROR, "too many open movies, cannot open a movie in memory");
+        return -1;
+    }
+    if (open_memory_decoder(data, size, &movie->decoder, &local) != 0)
+        return -1;
+    movie->work = work;
+    movie->memory = data;
+    movie->memory_size = size;
+    snprintf(movie->key, sizeof(movie->key), "(%lld bytes in memory)", (long long)size);
+    if (local.width > 0 && local.height > 0 && fit_image(movie, local.width, local.height) != 0) {
+        zlog_write(log_channel(), ZLOG_ERROR, "no image for a movie in memory");
+        x1_movie_close(work);
+        return -1;
+    }
+    if (info != 0)
+        *info = local;
+    return 0;
+}
+
+void x1_movie_release_memory(const void *block, size_t size) {
+    const unsigned char *start = block;
+    int index;
+
+    if (block == 0 || size == 0)
+        return;
+    for (index = 0; index < MOVIE_SLOTS; index++) {
+        Movie *movie = &movies[index];
+        const unsigned char *key = movie->work;
+        const unsigned char *data = movie->memory;
+
+        if (key == 0)
+            continue;
+        if ((key >= start && key < start + size) || (data != 0 && data >= start && data < start + size))
+            x1_movie_close(movie->work);
+    }
+}
+
+void x1_movie_release_all_memory(void) {
+    int index;
+
+    for (index = 0; index < MOVIE_SLOTS; index++) {
+        if (movies[index].work != 0 && movies[index].memory != 0)
+            x1_movie_close(movies[index].work);
+    }
+}
+
 /* The alpha rule of the original's decoder, which marked dark pixels as transparent. */
 static const unsigned char *apply_thresholds(Movie *movie, const unsigned char *rgba, int threshold0, int threshold1) {
     size_t count = (size_t)movie->width * (size_t)movie->height;
@@ -330,9 +432,13 @@ int x1_movie_rewind(const void *work) {
 
     if (movie == 0)
         return -1;
-    /* A fresh decoder on the same file. The image and its picture stay. */
-    if (open_decoder(movie->key, &decoder, 0) != 0)
+    /* A fresh decoder on the same file or bytes. The image and its picture stay. */
+    if (movie->memory != 0) {
+        if (open_memory_decoder(movie->memory, movie->memory_size, &decoder, 0) != 0)
+            return -1;
+    } else if (open_decoder(movie->key, &decoder, 0) != 0) {
         return -1;
+    }
     close_decoder(&movie->decoder);
     movie->decoder = decoder;
     return 0;

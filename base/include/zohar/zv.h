@@ -29,6 +29,9 @@ typedef struct ZvOpenParams {
 bool zv_available(void);
 /* Takes the file: zv_close closes it. Returns null when the file is not a movie this build reads. */
 ZvMovie *zv_open(ZfsFile *file, const ZvOpenParams *params);
+/* The same for a movie whose bytes are in memory. The bytes are not copied: they must stay
+ * valid and unchanged until zv_close. */
+ZvMovie *zv_open_memory(const void *data, int64_t size, const ZvOpenParams *params);
 /* pictures is the count the container states, or -1 when it does not say. */
 int zv_info(ZvMovie *m, int *width, int *height, int *rate_num, int *rate_den, int64_t *pictures);
 /* 1: a picture was decoded. -1: the movie ended. A negative ZError below -1 on damage. */
