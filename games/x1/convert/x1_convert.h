@@ -83,7 +83,9 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *                             (data\scene\*.a), which the game reads by its place in the
  *                             archive: a model gets the key of its model twin, any other
  *                             member the key of the twin of its bytes when there is one (a
- *                             texture set file). twin:<archive>#<n>#set names the set
+ *                             texture set file, whose member is cut back to the length its
+ *                             header states: the archive pads every member with zeros to a
+ *                             64-byte boundary). twin:<archive>#<n>#set names the set
  *                             embedded in a model member
  *   twin:<stage>#<n>          the same for member n of a battle stage file
  *                             (data\yamamoto\map\mapNNN.bin, see stage_member_span): #0 the

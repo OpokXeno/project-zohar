@@ -999,11 +999,31 @@ bool scene_archive_members(const std::vector<uint8_t> &archive, std::vector<std:
     return true;
 }
 
+/* The length of the disc file that a member of a scene archive copies. An archive stores a
+ * raw file followed by 0 to 63 zero bytes up to the next 64-byte boundary, and the loader
+ * takes the padded length (next_arc_size). A texture set file states its own length at +4,
+ * so a texture set member is cut back to it when only zeros follow. Any other member is
+ * taken whole: a model's content key covers only what the model describes, and a packed
+ * member expands to the exact file. */
+size_t scene_member_file_size(const std::vector<uint8_t> &member) {
+    if (member.size() < 16 || std::memcmp(member.data(), "XTX\0", 4) != 0)
+        return member.size();
+    uint32_t stated;
+    std::memcpy(&stated, member.data() + 4, 4);
+    if (stated < 16 || stated >= member.size() || member.size() - stated > 63)
+        return member.size();
+    for (size_t at = stated; at < member.size(); at++)
+        if (member[at] != 0)
+            return member.size();
+    return stated;
+}
+
 /* Path entries for the files inside the scene archives. The resource loader takes a scene's
  * files from its archive by their place in it, so the run time knows a member by the path of
  * the archive and the member's index. A model member gets "twin:<archive>#<index>" with the
  * key of its model twin and "twin:<archive>#<index>#set" for its embedded set, any other
- * member "twin:<archive>#<index>" when its bytes have a twin (a texture set file). Members are
+ * member "twin:<archive>#<index>" when the bytes of the file it copies have a twin (a texture
+ * set file, keyed without the archive's padding, see scene_member_file_size). Members are
  * copies of files that have twins of their own, so no twin is built here. A model member
  * whose key has no twin is noted. */
 int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options,
@@ -1063,7 +1083,7 @@ int add_archive_member_paths(const ZpkPack *pack, ZpkWriter *writer, const Conve
                         set_key = twin_entry_name(k);
                     }
                 } else if (!m.empty()) {
-                    content_key(m.data(), m.size(), k);
+                    content_key(m.data(), scene_member_file_size(m), k);
                     key = twin_entry_name(k);
                 }
                 a.keys.push_back(key);

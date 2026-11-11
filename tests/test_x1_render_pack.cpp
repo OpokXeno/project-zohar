@@ -668,6 +668,80 @@ static void test_stage_files(const std::filesystem::path &dir) {
     zpk_close(pack);
 }
 
+/* A scene archive: the table of end offsets, then the members as they are, each padded with
+ * zeros to a 64-byte boundary. */
+static std::vector<uint8_t> synthetic_archive(const std::vector<const std::vector<uint8_t> *> &members) {
+    const size_t table = members.size() * 4;
+    const size_t base = (table + 0x40) & ~static_cast<size_t>(0x3F);
+    std::vector<uint8_t> archive(base, 0);
+    put32(archive, 0, static_cast<uint32_t>(table));
+    for (size_t n = 0; n < members.size(); n++) {
+        archive.insert(archive.end(), members[n]->begin(), members[n]->end());
+        archive.resize((archive.size() + 0x3F) & ~static_cast<size_t>(0x3F), 0);
+        put32(archive, 4 + n * 4, static_cast<uint32_t>(archive.size() - base));
+    }
+    return archive;
+}
+
+static void test_scene_archives(const std::filesystem::path &dir) {
+    const x1::LexTex0 tex0 = {0, 1, x1::kPixelFormatCt32, 3, 3, 1, 0, 0, 0, 0, 0, 1};
+    const x1::LexClamp clamp = {2, 2, 0, 7, 0, 7};
+    TestRect rect{8, 8, 1, 0, std::vector<uint32_t>(64, 0x80402010u)};
+    /* 336 bytes: the archive pads it with 48 zero bytes. */
+    const std::vector<uint8_t> set = synthetic_set({rect});
+    ZTEST_CHECK_EQ(set.size() % 64, 16);
+    const std::vector<uint8_t> model = synthetic_model({{"door", tex0, clamp}});
+    /* A set that is no disc file, and one followed by bytes other than zeros. */
+    rect.pixels.assign(64, 0x11223344u);
+    const std::vector<uint8_t> stranger = synthetic_set({rect});
+    std::vector<uint8_t> trailing = set;
+    trailing.push_back(1);
+    const std::vector<uint8_t> empty;
+    const std::vector<uint8_t> archive = synthetic_archive({&model, &set, &stranger, &trailing, &empty});
+
+    std::string main_path = (dir / "scenes.zpk").string();
+    ZpkWriter *w = zpk_writer_create(main_path.c_str(), ZPK_KIND_MAIN, nullptr, 3);
+    zpk_writer_add(w, "data\\m\\door.lex", model.data(), model.size(), 0, 0);
+    zpk_writer_add(w, "data\\m\\door.xtx", set.data(), set.size(), 0, 0);
+    zpk_writer_add(w, "data\\scene\\cf0001.a", archive.data(), archive.size(), 0, 0);
+    ZTEST_CHECK_EQ(zpk_writer_finish(w), Z_OK);
+    std::filesystem::create_directories(dir / "scenes");
+    x1::ConvertOptions options;
+    options.output_dir = (dir / "scenes").string();
+    x1::RenderPackReport r;
+    ZTEST_CHECK_EQ(x1::build_render_pack(main_path, options, r), Z_OK);
+    for (const std::string &note : r.notes)
+        fprintf(stderr, "note: %s\n", note.c_str());
+    ZTEST_CHECK(r.notes.empty());
+    ZTEST_CHECK_EQ(r.scene_archives, 1);
+    ZTEST_CHECK_EQ(r.archive_members, 5);
+    ZTEST_CHECK_EQ(r.archive_models, 1);
+    ZTEST_CHECK_EQ(r.archive_member_paths, 2); /* the model and its set */
+
+    int error = 0;
+    ZpkPack *pack = zpk_open(r.pack_path.c_str(), &error);
+    ZTEST_CHECK(pack != nullptr);
+    if (!pack)
+        return;
+    std::vector<uint8_t> bytes, other;
+    uint8_t key[16], other_key[16], set_key[16];
+    x1::content_key(set.data(), set.size(), set_key);
+    /* The padded copy of the set names the twin of the file. */
+    ZTEST_CHECK(read_twin(pack, "data\\scene\\cf0001.a#1", bytes, key));
+    ZTEST_CHECK(std::memcmp(key, set_key, 16) == 0);
+    ZTEST_CHECK(read_twin(pack, "data\\scene\\cf0001.a#0", bytes, key));
+    ZTEST_CHECK(read_twin(pack, "data\\m\\door.lex", other, other_key));
+    ZTEST_CHECK(std::memcmp(key, other_key, 16) == 0);
+    x1::ModelTwin model_view;
+    std::string why;
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), model_view, why));
+    ZTEST_CHECK(model_view.bindings.size() == 1 && std::memcmp(model_view.bindings[0].set_key, set_key, 16) == 0);
+    ZTEST_CHECK(!read_twin(pack, "data\\scene\\cf0001.a#2", bytes, key));
+    ZTEST_CHECK(!read_twin(pack, "data\\scene\\cf0001.a#3", bytes, key));
+    ZTEST_CHECK(!read_twin(pack, "data\\scene\\cf0001.a#4", bytes, key));
+    zpk_close(pack);
+}
+
 int main(int argc, char **argv) {
     std::filesystem::path dir = std::filesystem::path(argc > 1 ? argv[1] : ".") / "test_x1_render_pack_work";
     std::filesystem::remove_all(dir);
@@ -793,6 +867,7 @@ int main(int argc, char **argv) {
     }
     test_sets_and_models(dir);
     test_stage_files(dir);
+    test_scene_archives(dir);
     std::filesystem::remove_all(dir);
     ZTEST_END();
 }

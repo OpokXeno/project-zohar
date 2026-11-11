@@ -1226,6 +1226,11 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     if (sides > ZR_SIDES_BACK)
         sides = ZR_SIDES_BOTH;
     const bool face_skinned = family == ZR_FAMILY_ENV || family == ZR_FAMILY_ADD_ENV;
+    /* The model library picks the face or back program from the block flags and the render
+     * status alone (nmlPacketAddExecProg), without looking at the block's arrays. The program
+     * then reads the triangle normals at 3n + 1 of the batch buffer, which a block without
+     * face normals does not upload: the test uses whatever an earlier batch left there, so
+     * which triangles the original drew is not known. Such blocks are drawn whole. */
     if (sides != ZR_SIDES_BOTH && !face_skinned && !(arrays & ZR_ARRAY_FACE_NORMALS)) {
         if (first_report(kReportNoFaceNormals, family))
             zlog_write(log_channel(), ZLOG_WARN,
