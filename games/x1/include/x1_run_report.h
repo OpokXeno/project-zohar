@@ -50,8 +50,12 @@ enum {
     X1_BATTLE_EVENT_EFFECT = 4,     /* b: the effect number */
     X1_BATTLE_EVENT_MESSAGE = 5,    /* text: the message */
     X1_BATTLE_EVENT_SETTLEMENT = 6, /* the settlement screen starts */
+    X1_BATTLE_EVENT_OBJECT = 7,     /* a: the battle effect object type (MEfCreate's), b: the effect number */
 };
 void x1_run_report_battle_event(int event, int a, int b, const char *text);
+/* The types of the battle effect objects (X1_BATTLE_EVENT_OBJECT) created since the last
+ * call, one bit per type. For the effect probe (x1_boot.h). */
+unsigned int x1_run_report_battle_take_object_types(void);
 /* The battle's log: one line per rule the battle applied, with the frame, the character id of
  * the unit it concerns and three values. The section keeps the first lines of the battle. */
 enum {

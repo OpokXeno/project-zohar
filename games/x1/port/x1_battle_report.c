@@ -46,6 +46,14 @@ typedef struct BattleEffectNote {
     unsigned long count;
 } BattleEffectNote;
 
+/* The battle effect objects created by the effect scripts' MISSILE command, by type and effect. */
+typedef struct BattleObjectNote {
+    int type;
+    int effect;
+    unsigned long count;
+} BattleObjectNote;
+#define BATTLE_OBJECT_LIMIT 32
+
 /* The names of the log's lines by X1_BATTLE_NOTE_* (x1_run_report.h). */
 static const char *const battleNoteNames[] = {
     "", "turn", "cmd", "hit", "hp", "ap", "bp", "boost", "slot", "stat_set", "stat_reset", "gain", "item",
@@ -58,6 +66,7 @@ typedef struct BattleNote {
 } BattleNote;
 
 static unsigned long frames; /* rounds of the game's threads that the report counted */
+static unsigned int object_types; /* types of the battle effect objects created since the last take */
 static int active;
 
 static struct {
@@ -72,6 +81,9 @@ static struct {
     BattleEffectNote effects[BATTLE_EFFECT_LIMIT];
     int effect_count;
     unsigned long effects_started, effects_dropped;
+    BattleObjectNote objects[BATTLE_OBJECT_LIMIT];
+    int object_count;
+    unsigned long objects_created, objects_dropped;
     char texts[BATTLE_TEXT_LIMIT][BATTLE_TEXT_SIZE];
     int text_count;
     unsigned long messages;
@@ -173,6 +185,23 @@ void x1_run_report_battle_event(int event, int a, int b, const char *text) {
             battle.effects_dropped++;
         }
         break;
+    case X1_BATTLE_EVENT_OBJECT:
+        if (a >= 0 && a < 32)
+            object_types |= 1u << a;
+        battle.objects_created++;
+        for (i = 0; i < battle.object_count && (battle.objects[i].type != a || battle.objects[i].effect != b); i++) {
+        }
+        if (i < battle.object_count) {
+            battle.objects[i].count++;
+        } else if (battle.object_count < BATTLE_OBJECT_LIMIT) {
+            battle.objects[i].type = a;
+            battle.objects[i].effect = b;
+            battle.objects[i].count = 1;
+            battle.object_count++;
+        } else {
+            battle.objects_dropped++;
+        }
+        break;
     case X1_BATTLE_EVENT_MESSAGE:
         battle.messages++;
         if (!text)
@@ -272,6 +301,11 @@ void x1_battle_report_write(FILE *file, int map, int set) {
     for (i = 0; i < battle.effect_count; i++)
         fprintf(file, "%s{\"effect\": %d, \"count\": %lu}", i ? ", " : "", battle.effects[i].effect,
                 battle.effects[i].count);
+    fprintf(file, "],\n    \"objects_created\": %lu, \"objects_dropped\": %lu, \"objects\": [", battle.objects_created,
+            battle.objects_dropped);
+    for (i = 0; i < battle.object_count; i++)
+        fprintf(file, "%s{\"type\": %d, \"effect\": %d, \"count\": %lu}", i ? ", " : "", battle.objects[i].type,
+                battle.objects[i].effect, battle.objects[i].count);
     fprintf(file, "],\n    \"messages\": %lu, \"texts\": [", battle.messages);
     for (i = 0; i < battle.text_count; i++) {
         fprintf(file, "%s", i ? ", " : "");
@@ -293,4 +327,11 @@ void x1_battle_report_write(FILE *file, int map, int set) {
             "  },\n",
             battle.asserts_end[0] - battle.asserts_begin[0], battle.asserts_end[1] - battle.asserts_begin[1],
             battle.asserts_end[2] - battle.asserts_begin[2], battle.script_faults_end - battle.script_faults_begin);
+}
+
+unsigned int x1_run_report_battle_take_object_types(void) {
+    unsigned int types = object_types;
+
+    object_types = 0;
+    return types;
 }

@@ -297,6 +297,13 @@ static int read_battle(const char *text, X1BootBattle *battle) {
     return 1;
 }
 
+/* The effect probe's specification (effect=), empty when none was given. */
+static char effect_probe_spec[32768];
+
+const char *x1_boot_effect_probe_spec(void) {
+    return effect_probe_spec[0] != 0 ? effect_probe_spec : 0;
+}
+
 int x1_boot_battle_pending(void) {
     return battle_asked;
 }
@@ -434,6 +441,12 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             }
         } else if (strncmp(arg, "sound=", 6) == 0) {
             x1_boot_read_sound_probe(arg + 6);
+        } else if (strncmp(arg, "effect=", 7) == 0) {
+            if (arg[7] == 0 || strlen(arg + 7) >= sizeof(effect_probe_spec)) {
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is empty or too long, ignored", arg);
+                continue;
+            }
+            strcpy(effect_probe_spec, arg + 7);
         } else if (strncmp(arg, "end=", 4) == 0) {
             if (!read_end(arg + 4)) {
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not end=1[,stall=N,settle=N], ignored",

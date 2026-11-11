@@ -3,6 +3,7 @@
 #include "sc_wait_parse_script.h"
 #include "main/srs.h"
 #include "main/sv_get_image_item.h"
+#include "x1_run_report.h"
 
 #define MISSILE_END_FRAME 1024 /* entry frame that ends the command block */
 #define MISSILE_IMAGE_PAIR_COUNT 3
@@ -224,6 +225,8 @@ static int scWaitMissileScript(ScriptTaskWaitView *script) {
             spawn.position[3] = 1.0f;
             spawn.position[1] = entry->position_y * position_scale;
             spawn.position[2] = entry->position_z * position_scale;
+            /* The port's run report notes the object's type and effect. */
+            x1_run_report_battle_event(X1_BATTLE_EVENT_OBJECT, spawn.command_value, script->parameters.effect_no, 0);
             X1_OVERLAY_CALL(1, x1_MEfCreate)(&spawn);
             script->missile_record_index = ++record_index;
             spawned = 1;

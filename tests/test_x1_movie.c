@@ -258,6 +258,13 @@ void x1_sefDrawEffect3D(void) {}
 void x1_nmlModelFlush(void) {}
 void x1_nmlModelFlushClear(void) {}
 void x1_nmlModelConstruct(void) {}
+/* The model library's flush is not linked: a function queued for its direct list draws at
+ * once, where the flush of the frame would have drawn it. */
+void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user) {
+    (void)mode;
+    if (draw != 0)
+        draw(user);
+}
 int x1_nmlModelIsBackBufferRequest(void) {
     return 0;
 }

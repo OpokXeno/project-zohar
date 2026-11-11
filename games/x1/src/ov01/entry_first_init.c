@@ -16,6 +16,7 @@
 #include "ov01/calc.h"
 #include "ov01/cmd.h"
 #include "ov01/snd.h"
+#include "x1_boot.h"
 #include "x1_frame.h"
 #include "zohar/zr.h"
 
@@ -155,6 +156,8 @@ void x1_battleProc(void) {
             x1_objExec();
             x1_ACT_update();
             x1_sefExecEffect();
+            /* The port's effect probe (x1_boot.h), when the program asked for one. */
+            x1_effect_probe_frame();
         } else {
             x1_xglFontDebugPrintf(0x6C, 0, x1_entryFirstInitPAUSEText);
             x1_ACT_pauseUpdate();

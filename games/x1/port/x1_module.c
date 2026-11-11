@@ -5,6 +5,7 @@
 #include "x1_module.h"
 #include "x1_boot.h"
 #include "x1_debug_panels.h"
+#include "x1_debug_tools.h"
 #include "x1_files.h"
 #include "x1_frame.h"
 #include "x1_options.h"
@@ -40,6 +41,9 @@ static int run(const ZGameRunArgs *args) {
     int reason;
 
     session = args;
+    /* The setting first, so that the game argument debug= overrides it for this run. */
+    if (x1_debug_tools_read_option())
+        zlog_write(zlog_channel("x1"), ZLOG_INFO, "the debug option is on (game.x1.debug.menus)");
     x1_boot_read_arguments(args->argc, args->argv);
     x1_run_report_start(args->report_path);
     x1_files_set_system(args->files);
@@ -78,10 +82,13 @@ static const char argument_help[] =
     "                         New Game, as Runtime.minigameExec starts it: 12 the A.G.W.S. battle\n"
     "                         (overlay 12), 13 the card game (overlay 10), 14 the casino (overlay\n"
     "                         11). The title follows when it returns. scene= comes first\n"
-    "  debug=1                switch on the original's debug tools: the font's debug text, and in the\n"
+    "  debug=1|0              switch on the original's debug tools: the font's debug text, and in the\n"
     "                         field SELECT opens the debug menu (mode 8, L1 and R1 change its page,\n"
     "                         SELECT leaves) and R3 the script debug menu (Tool: the event tools,\n"
-    "                         Light: the light editor, Wind: the wind editor)\n"
+    "                         Light: the light editor, Wind: the wind editor). These are the\n"
+    "                         developers' tools of the original game and can break a play session.\n"
+    "                         The setting game.x1.debug.menus starts every session this way, and\n"
+    "                         debug=0 turns them off for one run\n"
     "  test=NAME|INDEX        run a test program of the developers in place of the first title\n"
     "                         screen: an entry of the original's table of test programs\n"
     "                         (EndouTest, YajimaTest, KarakamaTest, ... or the slot 0 to 20). The\n"
@@ -107,6 +114,18 @@ static const char argument_help[] =
     "                         invincible enemies and one-hit kills, 0 or 1 each), kit=1 (the items,\n"
     "                         ethers, skills and equipment the configuration screen gives). --report\n"
     "                         then has a battle section with a log of the rules the battle applied\n"
+    "  effect=LIST[,KEY=VALUE...]\n"
+    "                         with battle=, play battle effects inside that battle through the\n"
+    "                         game's own effect calls, as the original's effect viewer does, one\n"
+    "                         after another, with one log line per effect (x1.effect_probe: owner,\n"
+    "                         start and end frames, peaks, battle effect object types). LIST is\n"
+    "                         effect numbers joined by + (A-B for a range). A LIST that starts with\n"
+    "                         t names techniques instead: each acting unit that owns one takes it\n"
+    "                         as its action (motion, camera, effect, hit). Keys: wait=N (battle\n"
+    "                         frames before the first, 600), slot=N (most frames of an effect,\n"
+    "                         360), gap=N (20), from=party|enemy|auto (caster of an effect),\n"
+    "                         caster=N (character that takes every technique), hit=0|1, quit=1\n"
+    "                         (end the program after the last). An effect list queues no action\n"
     "  end=1[,stall=N,settle=N]\n"
     "                         with --report, end the program when the event of the scene ends and\n"
     "                         say how in the report's end section: a move to another scene, a\n"
@@ -150,6 +169,14 @@ static const ZiAction input_actions[] = {
 };
 
 const ZGameModule x1_game_module = {
-    "x1", "Episode I", discs, 1, "main.zpk", run, x1_options_register, argument_help,
-    input_actions, (int)(sizeof(input_actions) / sizeof(input_actions[0])),
+    "x1",
+    "Episode I",
+    discs,
+    1,
+    "main.zpk",
+    run,
+    x1_options_register,
+    argument_help,
+    input_actions,
+    (int)(sizeof(input_actions) / sizeof(input_actions[0])),
 };

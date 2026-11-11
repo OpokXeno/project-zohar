@@ -176,6 +176,40 @@ int x1_boot_battle_id(const char *text, int *think, int *set);
  * was asked for or it has started already. Returns 1 when a battle ran. */
 int x1_ControlBattleRun(void);
 
+/* ---- The effect probe (x1_effect_probe.c) ----
+ *
+ * The game argument effect=LIST[,KEY=VALUE...], given with battle=, plays battle effects one
+ * after another inside that battle through the game's own effect calls, the way the
+ * original's effect viewer (seffectDebugBattle of main/set_path.c) plays one: the effect file
+ * is loaded with sefLoadEffect, its owner's effect data with sefSetupPlayer or sefSetupEnemy
+ * when no unit of the battle owns it, and the effect is started with sefCreateEffect from a
+ * caster unit to a target unit as scenarioEffCall fills the request. The probe starts once the
+ * battle has run `wait` frames (the party then waits for its command), gives each effect at
+ * most `slot` frames and writes one log line per effect (channel x1.effect_probe): its owner,
+ * the frames it started and ended at, the most schedulers, particles and battle effect objects
+ * it held and the battle effect object types it created. LIST is effect numbers separated by
+ * '+', A-B for a range. Keys: wait=N (default 600), slot=N (most frames of an effect, default
+ * 360), gap=N (frames between two effects, default 20), from=party|enemy|auto (the caster,
+ * auto: an enemy for an effect an enemy owns), hit=0|1 (the request's hit word, 1 by default
+ * as the viewer gives it), quit=1 (end the program after the last). A LIST that starts with t
+ * (t12+40-45) holds technique ids instead: from the battle frame `wait` on, each acting unit
+ * that owns the effect of a technique of the list is given it as its action, which then plays
+ * through the battle's own scenario (motion, camera, effect, hit and damage); a party unit
+ * with no technique left ends its turn; caster=N gives every technique to the unit of
+ * character N instead. Run such a battle with switches=1.1.0.
+ * With an effect list no command is queued and no damage is applied. */
+const char *x1_boot_effect_probe_spec(void);
+/* Called by battleProc once per battle frame, after the effects have run. Does nothing when
+ * no probe was asked for. */
+void x1_effect_probe_frame(void);
+/* Called by the battle control when a unit is to choose its action. With a list of techniques
+ * (effect=tLIST) the probe gives the unit the first technique of the list whose effect it owns:
+ * returns 1 with the technique, the target and the weapon slot, 2 when the unit is to end its
+ * turn (a party unit with nothing to take), 0 when the unit acts as usual. */
+struct BattleUnit;
+int x1_effect_probe_command(struct BattleUnit *unit, int *technique, struct BattleUnit **target, int *slot);
+
+
 /* The control thread notes each end of a play session (Game returned to the title). */
 void x1_boot_note_session_end(void);
 unsigned int x1_boot_session_ends(void);

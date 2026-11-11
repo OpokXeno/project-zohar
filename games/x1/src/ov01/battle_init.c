@@ -486,6 +486,7 @@ void x1_battleCtrl(void) {
     int cmd[8];
     int ret;
     int st;
+    BattleUnit *probeTarget;
 
     if (x1_dataPadRead(1) & (PAD_L1 | PAD_L2)) {
         x1_battleCtrlHelp();
@@ -507,7 +508,18 @@ void x1_battleCtrl(void) {
             x1_manWorkGet()->unitTask = 0;
             break;
         }
-        if (x1_calcStatGet(pActUnit, 1, 0x4000) != 0 || x1_calcStatGet(pActUnit, 5, 0x1000) != 0) {
+        if ((ret = x1_effect_probe_command(pActUnit, &cmd[1], &probeTarget, &cmd[3])) != 0) {
+            /* The port's effect probe (x1_boot.h) gives the unit a technique (1) or ends its
+             * turn (2), the way the confused unit's turn queues its commands. */
+            if (ret == 1) {
+                cmd[0] = CMD_ATK;
+                cmd[2] = x1_unitRefGet(probeTarget);
+                x1_unitCmdListSet(pActUnit, cmd);
+            }
+            cmd[0] = CMD_END;
+            x1_unitCmdListSet(pActUnit, cmd);
+            ret = 0;
+        } else if (x1_calcStatGet(pActUnit, 1, 0x4000) != 0 || x1_calcStatGet(pActUnit, 5, 0x1000) != 0) {
             ret = x1_battleCtrlConfusion(pActUnit);
         } else if (x1_calcStatGet(pActUnit, 4, 0x40) != 0 && x1_rnd(100) < 50) {
             ret = x1_battleCtrlJunk(pActUnit);

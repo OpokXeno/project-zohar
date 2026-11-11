@@ -375,16 +375,20 @@ int x1_xglMpeg2Open(XglMovieInfo *info, const char *path) {
     return 0;
 }
 
+/* The model library's queue of drawing functions (nml_model_set.c). */
+void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
+
+/* The direct list mode of the movie sprite: copied data drawn with the third layer of the
+ * flush, as the original's nmlModelDirectSend(5, ...). */
+#define MPEG_SPRITE_DIRECT_MODE 5
+
 /*
  * Draws the picture as the original did: one sprite over the whole 512 by 448 picture,
  * textured with the movie picture through a linear filter, not blended, with the alpha test
- * "greater than 0" and the depth test "greater" at depth 0xF00000.
- *
- * The original queued the sprite in the model library's direct list (layer 5), which was
- * drawn in the render step of the frame. The sprite now goes into the frame at once, from
- * the calling thread.
+ * "greater than 0" and the depth test "greater" at depth 0xF00000. Called by the flush of
+ * the model library with the movie's work record.
  */
-static void mpeg2_draw(XglMovieInfo *info) {
+static void mpeg2_emit(void *user) {
     X1MovieSprite sprite;
 
     memset(&sprite, 0, sizeof(sprite));
@@ -400,7 +404,19 @@ static void mpeg2_draw(XglMovieInfo *info) {
     sprite.alpha_greater = 1;
     sprite.depth_greater = 1;
     sprite.linear = 1;
-    x1_movie_draw(info, &sprite);
+    /* A movie closed before the flush is no longer found and draws nothing. */
+    x1_movie_draw(user, &sprite);
+}
+
+/*
+ * The original queued the sprite in the model library's direct list (nmlModelDirectSend
+ * mode 5), which the render step drew after the frame's clear and the models of the
+ * frame. The port queues the drawing function in the same place. Drawn at once from the
+ * calling thread, the sprite came before the clear of a frame whose clear is on (the battle
+ * turns it on), which wiped the movies of the battle.
+ */
+static void mpeg2_draw(XglMovieInfo *info) {
+    x1_nmlModelDirectDraw(MPEG_SPRITE_DIRECT_MODE, mpeg2_emit, info);
 }
 
 /*

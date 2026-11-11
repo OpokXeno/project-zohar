@@ -43,7 +43,7 @@ typedef struct TecRecord {
     signed char kind;      /* +0x11: the timeline selector, TEC_KIND_FIXED_AP fixes the AP cost */
     unsigned short attr2;  /* +0x12: the key guide's & 0xE0 and & 0x1F names, calcCrit's attribute */
     short motionId;        /* +0x14 */
-    unsigned char unmodeled_16[2];
+    short effectNo;        /* +0x16: the effect scenarioEffCall starts (battle_init.c's TecFlagView) */
 } TecRecord;
 
 _Static_assert(sizeof(TecRecord) == 0x18, "a technique record of the battle data is 0x18 bytes");

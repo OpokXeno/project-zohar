@@ -135,3 +135,16 @@ int x1_MEfObjDestroy(void *object) {
     effect->head.exec2nd[1] = 0;
     return 1;
 }
+
+/* The port's count of the active objects of the pool, for the effect probe (x1_boot.h). */
+int x1_MEfObjActiveCount(void) {
+    int index;
+    int count = 0;
+
+    for (index = 0; index < MEFOBJ_COUNT; index++) {
+        if (mefObjBuff[index].head.flags & MEFOBJ_ACTIVE) {
+            count++;
+        }
+    }
+    return count;
+}

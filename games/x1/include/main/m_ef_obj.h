@@ -46,5 +46,7 @@ void x1_MEfObjExec1st(void);
 void x1_MEfObjExec2nd(void);
 void *x1_MEfObjCreate(void);
 int x1_MEfObjDestroy(void *object);
+/* The number of active objects of the pool (a port addition for the effect probe). */
+int x1_MEfObjActiveCount(void);
 
 #endif /* INCLUDE_MAIN_M_EF_OBJ_H */
