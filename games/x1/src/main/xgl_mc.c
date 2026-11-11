@@ -1016,14 +1016,14 @@ int x1_xglMcMain(void) {
         mw.state.phase = MC_PHASE_IDLE;
         break;
     }
-    /* The original gave the card status here even with requests still queued, and a caller that
-     * queued two requests could stop polling after the first one. It kept polling only because
-     * disc reads it waited for took longer. The port's reads are fast, so the status stays busy
-     * until the queue is empty: no request is left behind with a result pointer into a caller
-     * that has returned. */
-    if (queue_end != queue_top)
-        return MC_STATUS_BUSY_BOTH;
+    /* The status of the request that ended, even with requests still queued: the next call
+     * starts the next one. A save shows READY for one call between its SAVE and FREE_SPACE
+     * requests, which file.c's save step expects (its second substate). */
     return mw.state.status.combined;
+}
+
+int x1_xglMcQueued(void) {
+    return queue_end != queue_top;
 }
 
 /*

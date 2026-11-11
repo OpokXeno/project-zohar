@@ -678,6 +678,18 @@ uint8_t clamp_byte(float value) {
     return value >= 255.0f ? 255 : static_cast<uint8_t>(value);
 }
 
+/* A normal lane at least this large is the stand-in of a word the console reads as a number
+ * near 2^128: the converter writes such normals scaled by 2^-32, near 2^96 (x1_model_twin.cpp,
+ * wide_normals). Real normals have length 1. */
+constexpr float kWideNormalLane = 0x1p64f;
+
+/* A result as the console's vector unit keeps it: beyond the largest magnitude it is that
+ * magnitude with its sign (the host's FLT_MAX stands for it). */
+inline double console_clamp(double value) {
+    const double limit = 3.4028234663852886e38;
+    return value > limit ? limit : value < -limit ? -limit : value;
+}
+
 inline float dot3(const float *a, const float *b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
@@ -1007,24 +1019,66 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
             to_camera[0] *= scale;
             to_camera[1] *= scale;
             to_camera[2] *= scale;
-            float twice = 2.0f * dot3(n, to_camera);
-            float mirrored[3] = {twice * n[0] - to_camera[0], twice * n[1] - to_camera[1], twice * n[2] - to_camera[2]};
+            const bool wide = std::fabs(n[0]) >= kWideNormalLane || std::fabs(n[1]) >= kWideNormalLane ||
+                              std::fabs(n[2]) >= kWideNormalLane;
+            float mirrored[3];
             float power[3];
-            for (int k = 0; k < 3; k++) {
-                float d = dot3(mirrored, l.direction[k]);
-                d = d > 0.0f ? d : 0.0f;
-                for (int step = 0; step < in.squarings; step++)
-                    d *= d;
-                power[k] = d;
+            if (!wide) {
+                float twice = 2.0f * dot3(n, to_camera);
+                mirrored[0] = twice * n[0] - to_camera[0];
+                mirrored[1] = twice * n[1] - to_camera[1];
+                mirrored[2] = twice * n[2] - to_camera[2];
+                for (int k = 0; k < 3; k++) {
+                    float d = dot3(mirrored, l.direction[k]);
+                    d = d > 0.0f ? d : 0.0f;
+                    for (int step = 0; step < in.squarings; step++)
+                        d *= d;
+                    power[k] = d;
+                }
+                for (int k = 0; k < 3; k++)
+                    shine[k] = (power[0] * l.color[0][k] + power[1] * l.color[1][k] + power[2] * l.color[2][k]) *
+                               in.specular[k] * c[k];
+            } else {
+                /* A wide normal: the console's unit clamps every result at its largest
+                 * magnitude, so the mirrored direction is that magnitude with the sign of the
+                 * normal's lanes, each power is 0 or the largest value, and the highlight
+                 * saturates where its factors are not zero. The steps are taken in double
+                 * and clamped like the unit's, so no infinity or NaN reaches the colour. */
+                double twice = console_clamp(
+                    2.0 * (static_cast<double>(n[0]) * to_camera[0] + static_cast<double>(n[1]) * to_camera[1] +
+                           static_cast<double>(n[2]) * to_camera[2]));
+                for (int k = 0; k < 3; k++)
+                    mirrored[k] = static_cast<float>(console_clamp(twice * n[k] - to_camera[k]));
+                for (int k = 0; k < 3; k++) {
+                    double d = console_clamp(static_cast<double>(mirrored[0]) * l.direction[k][0] +
+                                             static_cast<double>(mirrored[1]) * l.direction[k][1] +
+                                             static_cast<double>(mirrored[2]) * l.direction[k][2]);
+                    d = d > 0.0 ? d : 0.0;
+                    for (int step = 0; step < in.squarings; step++)
+                        d = console_clamp(d * d);
+                    power[k] = static_cast<float>(d);
+                }
+                for (int k = 0; k < 3; k++) {
+                    double sum = console_clamp(static_cast<double>(power[0]) * l.color[0][k] +
+                                               static_cast<double>(power[1]) * l.color[1][k] +
+                                               static_cast<double>(power[2]) * l.color[2][k]);
+                    shine[k] = static_cast<float>(console_clamp(console_clamp(sum * in.specular[k]) * c[k]));
+                }
             }
-            for (int k = 0; k < 3; k++)
-                shine[k] = (power[0] * l.color[0][k] + power[1] * l.color[1][k] + power[2] * l.color[2][k]) *
-                           in.specular[k] * c[k];
             if (reflection_out) {
                 float turned[2] = {mirrored[0], mirrored[1]};
                 if (const float *r = in.reflection_rotation) {
-                    turned[0] = (mirrored[0] * r[0] + mirrored[1] * r[4]) + mirrored[2] * r[8];
-                    turned[1] = (mirrored[0] * r[1] + mirrored[1] * r[5]) + mirrored[2] * r[9];
+                    if (!wide) {
+                        turned[0] = (mirrored[0] * r[0] + mirrored[1] * r[4]) + mirrored[2] * r[8];
+                        turned[1] = (mirrored[0] * r[1] + mirrored[1] * r[5]) + mirrored[2] * r[9];
+                    } else {
+                        turned[0] = static_cast<float>(console_clamp(
+                            (static_cast<double>(mirrored[0]) * r[0] + static_cast<double>(mirrored[1]) * r[4]) +
+                            static_cast<double>(mirrored[2]) * r[8]));
+                        turned[1] = static_cast<float>(console_clamp(
+                            (static_cast<double>(mirrored[0]) * r[1] + static_cast<double>(mirrored[1]) * r[5]) +
+                            static_cast<double>(mirrored[2]) * r[9]));
+                    }
                 }
                 float u = in.reflection_window[0] + (turned[0] * 0.5f + 0.5f) * in.reflection_window[1];
                 float v = in.reflection_window[2] + (turned[1] * 0.5f + 0.5f) * in.reflection_window[3];

@@ -52,6 +52,9 @@ void zrt_clock_set_audio_source(uint64_t (*played_ns)(void *user), void *user);
  * fields_per_frame fields. When the work took longer, returns at once and stores in *late
  * the number of extra fields that went by. */
 void zrt_clock_wait_frame(int fields_per_frame, int *late);
+/* Lengthens the frame that the last wait ended by one field, the same way, without counting a
+ * logic frame: for a frame that must end on a field of a given parity. */
+void zrt_clock_wait_field(int *late);
 /* Forgets the previous frame's start, after a pause or a long load. */
 void zrt_clock_restart(void);
 /* Logic frames counted since the start. */

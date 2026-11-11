@@ -88,13 +88,17 @@ static int _BallVsBall(RgGeomCollisionPair *pArg) {
         weight1 = x1_RgGeomPointGetWeight(&ball1->point);
         bothStatus &= RG_GEOM_STATUS_PUSH_OUT;
         weight2 = x1_RgGeomPointGetWeight(&ball2->point);
-        /* Push both balls apart in proportion to their weights. */
+        /* Push both balls apart in proportion to their weights. A ball whose owner set no weight
+         * keeps the 0 of its allocation (see rg_geom_point.c), so two such balls give 0 / 0:
+         * the console's division gives the largest value, and each ball is pushed out by the
+         * penetration times it (a product that the game threads' rounding toward zero keeps
+         * finite). */
         if (bothStatus != 0) {
             totalWeight = weight1 + weight2;
-            x1_XrgScaleVector(shift, check.penetration, weight2 / totalWeight);
+            x1_XrgScaleVector(shift, check.penetration, x1_console_div(weight2, totalWeight));
             x1_XrgAddVector(newPosition, check.position1, shift);
             x1_RgGeomPointSetPos(&ball1->point, newPosition);
-            x1_XrgScaleVector(shift, check.penetration, weight1 / totalWeight);
+            x1_XrgScaleVector(shift, check.penetration, x1_console_div(weight1, totalWeight));
             x1_XrgSubVector(newPosition, check.position2, shift);
             x1_RgGeomPointSetPos(&ball2->point, newPosition);
         }

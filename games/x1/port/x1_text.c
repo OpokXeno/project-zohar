@@ -110,8 +110,10 @@ static void fill_cell(const X1TextCell *cell) {
     if (length > cell->size) {
         /* Too long: cut, and terminated, since nothing says the reader goes by the size. */
         fault();
-        zlog_write(channel(), ZLOG_ERROR, "text %d is %zu bytes long and its array holds %zu: it is cut", (int)cell->id,
-                   length, cell->size);
+        zlog_write(channel(), ZLOG_ERROR,
+                   "text %d of unit %s (key hash %016llx) is %zu bytes long and its array holds %zu: it is cut",
+                   (int)cell->id, x1_text_units[x1_text_keys[index].unit],
+                   (unsigned long long)x1_text_keys[index].hash, length, cell->size);
         length = cell->size - 1;
     }
     memcpy(cell->array, text, length);

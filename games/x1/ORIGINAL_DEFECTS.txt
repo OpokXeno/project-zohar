@@ -146,13 +146,18 @@ B9  One-frame camera and path splines
     Observable: one frame of a battle path or camera at that point.
     Port: the output keeps its value for that frame, reported.
 
-B10 The memory card status with requests queued
-    Site: src/main/xgl_mc.c, xglMcMain.
-    Original: gives the card's status even with requests still queued; a caller of two
-          requests could stop polling after the first and leave a result pointer behind.
-    Observable: on a save the save-done sound and the slot update come 2 frames later than on
-          the console (with an instant card).
-    Port: the status stays busy until the queue is empty.
+B10 Card results written after their caller returned
+    Sites: src/ov02/logo.c (the card check before the logos), src/ov02/title.c.
+    Original: xglMcMain gives each request's status when it ends, even with requests still
+          queued (a save's SAVE and FREE_SPACE, which file.c's save step expects). The card
+          check queues four requests and the title two, into the functions' own variables,
+          and both stop polling when the status is READY again. On the console the title kept
+          polling while its font was read from the disc; the card check's later requests
+          could end after the function returned and write their results into its old frame.
+    Observable: nothing; with the port's instant reads the title would read the second card's
+          directory before it arrived.
+    Port: xglMcMain gives the original's status; the two loops also wait for the queue
+          (x1_xglMcQueued), so every result arrives while its variable lives.
 
 B11 Over-reads and overflows bounded without an observable result
     Each is bounded or checked at its site. None changes what the game shows.
@@ -183,6 +188,8 @@ B11 Over-reads and overflows bounded without an observable result
     - src/main/Undulate.c, map_1.c (stale triangle, a map change without a map)
     - src/ov01/cmd.c (command 20's random % 0, opcodes 30 and 31, runaway command runs)
     - src/ov01/snd.c (bank mark past 3 entries)
+    - src/main/init_map_door.c, CheckDoorPos and the door link reader (a door link outside
+      0 to 63: no door of the disc has one, the scripts set 0, -1 or a unit slot)
 
 # ==============================================================================================
 # Class a: reproduced, no option
@@ -225,7 +232,10 @@ A5  Console float results at zero divisors and overflows
           (length 0), src/ov10/cgp.c (a hand of one card), src/main/game_camera.c (equal
           slopes), src/main/nml_model_set.c (fade of 0 frames, the alpha group sort),
           src/ov12/rg_geom_point.c, RgGeomPointPassTime (a shot ball of weight 0), src/main/jnt.c (IK radius 0),
-          src/main/init_vm.c (script float operations).
+          src/main/init_vm.c (script float operations), src/main/xgl_camera.c, xglCameraMove (the first
+          move of a camera after init: the wide window ratio is 0 / 0, the largest value, and
+          the wide lanes of the frustum are 0), src/ov12/rg_geom_collision.c, _BallVsBall (two pushed-out
+          balls of weight 0 share 0 / 0).
     Original: the console has no infinity and no NaN: x/0 gives the largest float with the
           sign, overflows clamp, conversions saturate.
     Observable: on the host the IEEE results would give NaN positions and two hangs (the
@@ -256,15 +266,38 @@ A8  The last piece of a movie's sound is not played
     Observable: up to about 75 ms at the end of each movie's sound are not heard.
     Port: the same rule on the sound read ahead from the file.
 
+A9  Scene archive tables past the 64-word copy
+    Site: src/main/res_get_path.c, arc_header_overrun (called by next_arc_size).
+    Original: the first next_arc_size of an archive copies its end offset table, N + 1 words,
+          into the 64-word array archeader (0x004DD3C0). Fifteen archives have more than 63
+          entries: cf0413.a (65), cf0010.a, cf1210.a, cf2070.a (67), cf0381.a, cf0382.a (68),
+          cf0411.a (70), cf0060.a (71), cf0419.a (72), cf1843.a (76), cf1842.a (78), cf1802.a
+          (79), cf1752.a, cf1753.a (83), cf1800.a (102). The copy runs on into
+          GameResourceWorkReloadTable (0x004DD4C0, words 64 to 95) and, for cf1800.a, 28 bytes
+          into the scene movie's record mi (0x004DD540), the head that holds the disc stream
+          record of a movie opened by path. The later reads of the table come back from the
+          same memory.
+    Observable: element 0 of the reload table is the flag of GameResourceWorkReload and takes
+          the low byte of word 64; every reader of the flag runs after GameResourceWorkAlloc
+          has set it again, so nothing shows.
+    Port: the words land in the reload table as on the console; the table is read from the
+          archive. The port's movie player has no disc stream record, so the 28 bytes of
+          cf1800.a have no place.
+
+A10 The battle's item drop list without a bound
+    Site: src/ov01/battle_init.c, monsGainSet, read by src/ov01/calc.c (the box items) and
+          src/ov01/entry_first_init.c (entryPhase80).
+    Original: the gain record (0x58 bytes at 0x00A57B90) lists the items the defeated monsters
+          left in grp[8] and item[8] with their count, and appends without a bound. A ninth
+          drop writes its group over item[0] and its id over the count, a tenth its id into
+          escapeFlag, which follows the record; the readers walk the count over the same words.
+    Observable: only in a battle with more than eight item drops: the items handed out.
+    Port: each word of the original's layout is the member that holds it (x1_monsGainWord);
+          from the eleventh drop on, words past escapeFlag (alignment and curMove) are not
+          modelled, reported.
+
 # ==============================================================================================
 # Open
 # ==============================================================================================
 #
-# - src/main/xgl_camera.c, xglCameraMove: the first call divides 0 by 0 and gives a NaN
-#   view matrix for one call on the host; the console's division gives finite values. To be
-#   brought under the console float rules (class a).
-# - src/ov12/rg_geom_collision.c, _BallVsBall: weight / totalWeight can be 0/0 (console division
-#   needed).
 # - Battle 40.2 on the console: an emulator check that the console also stops there.
-# - The 15 scene archives that overflow a 64-word header array: to be found by a session of the
-#   asan build.

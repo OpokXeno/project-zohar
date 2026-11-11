@@ -19,6 +19,12 @@ static int unitEnNum;
  * its index here plus one; the records are kept until the next unitInit, so
  * that a reference to a removed unit still names it, as the original's task
  * address did.
+ *
+ * A unit is a task of the battle's object pool (objEntry), and a task slot
+ * that is used again keeps its address, so a battle has at most one record
+ * per slot of the pool: the table holds them all and is never full. A slot
+ * used again for a new unit gives the same reference, as the original's task
+ * address did.
  */
 typedef struct UnitSideRecord {
     BattleUnit *unit;
@@ -27,6 +33,7 @@ typedef struct UnitSideRecord {
     int parkedArgument;
 } UnitSideRecord;
 
+/* At least the 50 task slots of the pool (OBJ_TASK_CAPACITY of obj.h). */
 #define UNIT_SIDE_RECORD_COUNT 64
 
 static UnitSideRecord unitSide[UNIT_SIDE_RECORD_COUNT];
@@ -40,8 +47,8 @@ void x1_unitInit(void) {
     unitSideCount = 0;
 }
 
-/* The side record of unit, made on first use. Returns 0 only when the battle
- * made more units than the table holds. */
+/* The side record of unit, made on first use. Returns 0 only for a null unit
+ * or for an address that is not a task of the pool, which no caller passes. */
 static UnitSideRecord *unitSideGet(BattleUnit *unit) {
     int i;
 

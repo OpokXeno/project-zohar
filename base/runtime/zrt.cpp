@@ -282,12 +282,17 @@ uint64_t zrt_clock_step_ns(void) {
     return g_clock.step_ns.load();
 }
 
-void zrt_clock_wait_frame(int fields_per_frame, int *late) {
+namespace {
+
+/* Waits until the frame that began at the previous wait has lasted the given fields. A new
+ * logic frame is counted only when count is set. */
+void clock_wait_fields(int fields_per_frame, int *late, bool count) {
     if (late)
         *late = 0;
     if (fields_per_frame < 1)
         fields_per_frame = 1;
-    g_clock.frames.fetch_add(1);
+    if (count)
+        g_clock.frames.fetch_add(1);
 
     ZrtClockMode mode;
     uint64_t field_ns, frame_start;
@@ -345,4 +350,14 @@ void zrt_clock_wait_frame(int fields_per_frame, int *late) {
     std::lock_guard<std::mutex> lock(g_clock.mutex);
     g_clock.frame_start = next_start;
     g_clock.started = true;
+}
+
+} // namespace
+
+void zrt_clock_wait_frame(int fields_per_frame, int *late) {
+    clock_wait_fields(fields_per_frame, late, true);
+}
+
+void zrt_clock_wait_field(int *late) {
+    clock_wait_fields(1, late, false);
 }

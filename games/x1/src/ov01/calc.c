@@ -3999,21 +3999,6 @@ typedef struct CalcResultEntry {
 extern const char x1_calcLvUPIDText[];    /* "Lv UP! (ID=%d) %d\n" */
 extern const char x1_calcAltLvUPIDText[]; /* "Alt Lv UP! (ID=%d) %d\n" */
 
-/* The battle's gain record monsGainPtrGet returns: the rewards, money and
- * the box items (grp/item pairs, num of them) to hand out. */
-typedef struct CalcMonsGain {
-    int exp;
-    int tp;
-    int ep;
-    int sp;
-    int money;
-    int grp[8];
-    int item[8];
-    int num;
-} CalcMonsGain;
-
-/* monsGainPtrGet returns battle_init.c's MonsGain, read here as CalcMonsGain. */
-extern struct MonsGain *x1_monsGainPtrGet(void);
 extern int x1_calcLvUp(int cid, int exp, char *res);
 extern int x1_dataBoxInc(int category, int id);
 extern int x1_dataMoneyBoxInc(int amount);
@@ -4033,7 +4018,7 @@ int x1_calcResult(int *results) {
     CalcFakeUnit fakeUnitPl;
     BattleUnit **units;
     int aliveCount;
-    CalcMonsGain *monsGain;
+    MonsGain *monsGain;
     int unitCount;
     int unitIdx;
     int inBattle;
@@ -4047,7 +4032,7 @@ int x1_calcResult(int *results) {
     signed char lvBefore;
     short hpBefore;
     short epBefore;
-    monsGain = (CalcMonsGain *)x1_monsGainPtrGet();
+    monsGain = x1_monsGainPtrGet();
     unitCount = x1_unitTblGet(0, &units);
     aliveCount = 0;
     for (unitIdx = 0; unitIdx < unitCount; unitIdx++) {
@@ -4056,8 +4041,9 @@ int x1_calcResult(int *results) {
         }
     }
 
+    /* Past eight drops the list's words are the ones behind it in the original's layout. */
     for (unitIdx = 0; unitIdx < monsGain->num; unitIdx++) {
-        x1_dataBoxInc(monsGain->grp[unitIdx], monsGain->item[unitIdx]);
+        x1_dataBoxInc(x1_monsGainWord(MONS_GAIN_GRP_WORD + unitIdx), x1_monsGainWord(MONS_GAIN_ITEM_WORD + unitIdx));
     }
 
     x1_dataMoneyBoxInc(monsGain->money);

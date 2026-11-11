@@ -373,7 +373,10 @@ void save(InputRuntime *rt) {
         rt->last_save = zcfg_save(rt->options->registry, rt->save_path.c_str());
 }
 
-/* The options of a profile to change, a model's registered and given its name first. */
+/* The options of a profile to change, a model's registered and given its name first. Every
+ * change of a profile is a setter call of the main thread, so a model registered here during
+ * play is registered on the main thread, as zcfg.h asks: the game threads only read options
+ * through pointers they already hold. */
 InputProfileOptions *editable(InputRuntime *rt, const std::string &id) {
     InputProfileOptions *p = register_profile(rt->options, id);
     if (!p)

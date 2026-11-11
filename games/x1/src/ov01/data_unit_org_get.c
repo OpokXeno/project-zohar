@@ -63,11 +63,18 @@ extern const char x1_unitOrgDataPlChaGetErrText[];
 extern PlCharacter x1_plChaData[];
 
 /* The record the original returned for id 0: the 0xA8 bytes in front of plChaData, which are the
- * last 0xA8 bytes of orgData[32]. dataUnitOrgGet stops at id 32 and dataPlUnitInit fills ids 1
- * to 32 only, so that record stays zero (the save copies it back as zero), and the port gives a
- * record of zeros. Writes through it stay in this record as they stayed in those bytes. It is
- * aligned like the table, since callers read it through their own views with word fields. */
-static _Alignas(16) PlCharacter plChaBeforeTable;
+ * last 0xA8 bytes of orgData[32] (orgData 0x00422940, 33 records of 0x180 bytes, plChaData
+ * 0x00425AC0). dataUnitOrgGet stops at id 32 and dataPlUnitInit fills ids 1 to 32 only, so those
+ * bytes stay zero unless written through this record, and the game state save keeps all 33
+ * records. The port gives the same bytes of its orgData. */
+_Static_assert(sizeof(PlCharacter) == 0xA8, "a character record is 0xA8 bytes");
+_Static_assert(UNIT_ORG_RECORD_SIZE >= sizeof(PlCharacter), "the record fits the tail of an org record");
+
+static PlCharacter *plChaBeforeTable(void) {
+    unsigned char *tail = (unsigned char *)&x1_orgData[UNIT_ORG_COUNT - 1] + UNIT_ORG_RECORD_SIZE - sizeof(PlCharacter);
+
+    return (PlCharacter *)(void *)tail;
+}
 
 /* Returns the character record for a one-based character id, or 0 after printing an error when the id is out of range.
  */
@@ -84,7 +91,7 @@ PlCharacter *x1_dataPlChaGet(int cid) {
             reported = 1;
             ZDBG_ORIGINAL_BUG("dataPlChaGet: id below the table reads the record in front of plChaData");
         }
-        return &plChaBeforeTable;
+        return plChaBeforeTable();
     }
     return &x1_plChaData[cid - 1];
 }

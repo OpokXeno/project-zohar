@@ -383,13 +383,17 @@ int x1_Title(void) {
     hddRequest.card = -1;
     mcResult[2] = x1_xglHddMcExist(&hddRequest);
     x1_xglFontLoad(1, 1);
+    /* The status is READY again after the first directory. The console kept polling while the
+     * font's disc read ran, and the port's reads end at once: the loop also waits for the
+     * queue, so the second card's directory is in mcResult[1] before it is read below and is
+     * not written after this function has returned. */
     do {
         /* xglMcMain returns both ports' status halfwords as one word. */
         portStatus = x1_xglMcMain();
         x1_xglSleep();
     } while (0 != x1_xglCdSync() || MC_STATUS_BUSY == MC_PORT_1(portStatus) ||
              MC_STATUS_ERROR == MC_PORT_1(portStatus) || MC_STATUS_BUSY == MC_PORT_2(portStatus) ||
-             MC_STATUS_ERROR == MC_PORT_2(portStatus));
+             MC_STATUS_ERROR == MC_PORT_2(portStatus) || x1_xglMcQueued());
     if (mcResult[0] > 0 || mcResult[1] > 0 || mcResult[2] > 0)
         flag = TITLE_CHOICE_CONTINUE;
     else

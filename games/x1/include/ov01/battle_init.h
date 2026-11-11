@@ -151,4 +151,30 @@ int x1_unitCmdListSet(BattleUnit *unit, int *command);
 int x1_keyCmdApGet(BattleUnit *unit, int command);
 void x1_decoEffCall(BattleUnit *unit, int type);
 
+/*
+ * The battle's gain record (monsGain, 0x58 bytes): the totals of the defeated monsters and
+ * the list of items they left, num of them. monsGainSet appends to the list without a bound
+ * and the readers walk num entries: the entries from the ninth on lie on the words behind
+ * grp and item in the original's data segment, which x1_monsGainWord gives.
+ */
+typedef struct MonsGain {
+    int exp;     /* +0x00 */
+    int tp;      /* +0x04 */
+    int ep;      /* +0x08 */
+    int sp;      /* +0x0C */
+    int money;   /* +0x10 */
+    int grp[8];  /* +0x14 */
+    int item[8]; /* +0x34 */
+    int num;     /* +0x54 */
+} MonsGain;
+
+/* The word index of grp[0] and item[0] in the record. */
+#define MONS_GAIN_GRP_WORD 5
+#define MONS_GAIN_ITEM_WORD 13
+
+MonsGain *x1_monsGainPtrGet(void);
+/* The word at index (4 bytes each) of the record, past its end as the original's layout
+ * holds it: word 22 is escapeFlag. Beyond the words the port models it gives 0. */
+int x1_monsGainWord(int index);
+
 #endif /* INCLUDE_OV01_BATTLE_INIT_H */

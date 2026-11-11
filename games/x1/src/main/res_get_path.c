@@ -1153,7 +1153,8 @@ static SceneTextBuffer scene_txt_buffer;
 
 /* Element 0 is the flag that a borrow of the free area did not fit. The original copied
  * the offset table of a scene archive into a 64-word array in front of this one, and the
- * table of a large archive ran over it. The archive's table is read in place here. */
+ * table of a large archive ran over it (arc_header_overrun). The archive's table is read in
+ * place here. */
 static u8 GameResourceWorkReloadTable[0x80];
 
 static u8 GameResourceWorkReloadLeader;
@@ -1637,6 +1638,47 @@ static int arc_entry(const u8 **source, int *stored) {
     return 1;
 }
 
+/* The words of the original's static copy of an archive table (archeader). */
+#define ARC_HEADER_WORDS 64
+
+/*
+ * The original's first next_arc_size of an archive copied its table, words 0 to N for N
+ * entries, into the 64-word array archeader. Fifteen archives of the disc have more than 63
+ * entries (cf1800.a 102), and the copy ran on into what follows archeader in the data
+ * segment: GameResourceWorkReloadTable (0x80 bytes, words 64 to 95) and the head of the scene
+ * movie's record mi (words 96 to 102 of cf1800.a, 28 bytes). Element 0 of the reload table is
+ * the flag of GameResourceWorkReload, which takes the low byte of the archive's word 64. Every
+ * reader of the flag runs after GameResourceWorkAlloc has set it again, so no scene of the
+ * disc shows a difference, but the words land where they landed on the console. The head of
+ * mi was the console's disc stream record of a movie opened by path, which xglMovieOpen
+ * fills; the port's player streams through the file layer and has no such record, so those
+ * words have no place. The later reads of the table come from the same memory and are taken
+ * from the archive here.
+ */
+static void arc_header_overrun(void) {
+    u32 count;
+    u32 index;
+    static int reported;
+
+    if (arc_bytes < 4)
+        return;
+    count = arc_word(0) >> 2;
+    if (count < ARC_HEADER_WORDS)
+        return;
+    if (!reported) {
+        reported = 1;
+        ZDBG_ORIGINAL_BUG("next_arc_size: a scene archive table of more than 63 entries runs past archeader");
+    }
+    for (index = ARC_HEADER_WORDS; index <= count && (size_t)index * 4 + 4 <= (size_t)arc_bytes; index++) {
+        u32 word = arc_word(index);
+        u32 offset = (index - ARC_HEADER_WORDS) * 4;
+
+        if (offset >= sizeof(GameResourceWorkReloadTable))
+            break;
+        memcpy(&GameResourceWorkReloadTable[offset], &word, sizeof(word));
+    }
+}
+
 /* The size that an entry of stored bytes has in memory: its own, or the expanded size of
  * a packed stream. -1 for a packed stream with a header that the expander refuses. */
 static int arc_entry_size(const u8 *source, int stored, int *packed) {
@@ -1667,6 +1709,8 @@ static int next_arc_size(void *address, size_t room) {
     int size;
     u32 count;
 
+    if (arcno == 0)
+        arc_header_overrun();
     if (!arc_entry(&source, &stored)) {
         zlog_write(log_channel(), ZLOG_ERROR, "entry %d of the scene archive does not lie in its %d bytes", arcno,
                    arc_bytes);

@@ -411,21 +411,12 @@ typedef struct MenuItemSelectWork {
     MenuItemSelectSprite sprite;
 } MenuItemSelectWork;
 
-/* The rows are 0x15c bytes apart with the flags at +4 (MenuItemSegmentMain
- * walks them from row + 0), so the number that ends each row has only 0x8c
- * bytes: the last four bytes of a full ENumberMainData (the second separator
- * sprite ID, unused by format 0) would overlap the next row. */
-typedef struct MenuItemSegmentNumber {
-    unsigned short x;
-    unsigned short y;
-    int work;
-    u8 unmodeled_08[6];
-    u8 format;
-    u8 digitCount;
-    u8 unmodeled_10[4];
-    int value;
-    u8 unmodeled_18[140 - 24];
-} MenuItemSegmentNumber;
+/* In the original the rows are 0x15c bytes apart, so the number that ends
+ * each row has only 0x8c bytes and the last four bytes of a full
+ * ENumberMainData (the second separator sprite id) lie on the next row. The
+ * number of a row is printed in format 0, which never touches them, so each
+ * row holds a whole ENumberMainData here and no access crosses into the next
+ * row (or is misaligned on the host). */
 
 typedef struct MenuItemSegmentRow {
     u8 pulse;
@@ -436,7 +427,7 @@ typedef struct MenuItemSegmentRow {
     u8 emphasis;
     signed char emphasisDirection;
     MenuItemIconSprite sprites[5];
-    MenuItemSegmentNumber number;
+    ENumberMainData number;
 } MenuItemSegmentRow;
 
 typedef struct MenuItemSegmentPoint {
@@ -1816,10 +1807,10 @@ void x1_MenuItemSegmentMain(void) {
         for (i = 0; i < MENU_SEGMENT_COUNT; i++) {
             int rowNumber = i + 1;
 
-            x1_eNumberSet((ENumberMainData *)&aligned->rows[i].number, 0);
+            x1_eNumberSet(&aligned->rows[i].number, 0);
             aligned->rows[i].number.format = 0;
             aligned->rows[i].number.value = rowNumber;
-            aligned->rows[i].number.digitCount = 2;
+            aligned->rows[i].number.x1_digits = 2;
             if (segment->rows[i].flags == MENU_SEGMENT_ROW_COMPLETE) {
                 x1_eSpriteSet(&segment->rows[i].sprites[0], MENU_SEGMENT_SPRITE_TILE_COMPLETE);
             } else {
@@ -2211,7 +2202,7 @@ void x1_MenuItemSegmentMain(void) {
         aligned->rows[i].number.x = segment->rows[i].sprites[0].x + 15;
         aligned->rows[i].number.work = segment->rows[i].sprites[0].style + 1;
         aligned->rows[i].number.y = segment->rows[i].sprites[0].y + 6;
-        x1_eNumberMain((ENumberMainData *)&aligned->rows[i].number);
+        x1_eNumberMain(&aligned->rows[i].number);
     }
 }
 

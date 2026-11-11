@@ -123,6 +123,17 @@ int main() {
     zrt_clock_wait_frame(2, &late);
     ZTEST_CHECK_EQ(late, 0);
 
+    /* A field wait lengthens the frame by one field and counts no frame. */
+    uint64_t frames_before = zrt_clock_frame_count();
+    a = zp_time_ns();
+    zrt_clock_wait_field(&late);
+    ZTEST_CHECK_EQ(late, 0);
+    ZTEST_CHECK_EQ(zrt_clock_frame_count(), frames_before);
+    elapsed_ms = static_cast<double>(zp_time_ns() - a) / 1e6;
+    ZTEST_CHECK(std::fabs(elapsed_ms - 16.683) < 2.0);
+    zrt_clock_wait_frame(2, &late);
+    ZTEST_CHECK_EQ(zrt_clock_frame_count(), frames_before + 1);
+
     /* The period is a setting (50 fields per second data would use 20 ms). */
     zrt_clock_set_field_period_ns(20000000);
     ZTEST_CHECK_EQ(zrt_clock_field_period_ns(), 20000000);

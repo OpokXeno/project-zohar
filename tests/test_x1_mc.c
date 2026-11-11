@@ -50,13 +50,14 @@ static int busy(void) {
            port_status[1] == MC_STATUS_ERROR;
 }
 
-/* Polls the way every caller does: once per frame until neither port is busy. Returns the frames taken. */
+/* Polls the way the title and the card check do: once per frame until neither port is busy and
+ * no request waits in the queue. Returns the frames taken. */
 static int wait_ready(void) {
     int frames = 0;
     do {
         frame();
         frames++;
-    } while (busy() && frames < 1000);
+    } while ((busy() || x1_xglMcQueued()) && frames < 1000);
     CHECK(frames < 1000);
     return frames;
 }
@@ -103,7 +104,15 @@ static void save_slot(int slot) {
     CHECK(save_result == 0 && free_space == 0);
     frame();
     CHECK(port_status[0] == MC_STATUS_BUSY);
-    frames = 1 + wait_ready();
+    /* As in the original, the status is READY when the save ends, with the free space request
+     * still queued: the save screen plays its sound there and finishes on the next READY. */
+    frames = 1;
+    do {
+        frame();
+        frames++;
+    } while (busy() && frames < 1000);
+    CHECK(port_status[0] == MC_STATUS_READY && x1_xglMcQueued() && save_result == 0 && free_space == 0);
+    frames += wait_ready();
     CHECK(port_status[0] == MC_STATUS_READY && save_result == 0 && free_space >= 165);
     printf("save slot %d: %d frames, result %d\n", slot, frames, save_result);
 }
@@ -167,7 +176,7 @@ int main(int argc, char **argv) {
     frame();
     CHECK(busy() && found[0] == 0xEE);
     frames = 1 + wait_ready();
-    /* Both requests are done when the status stops being busy. */
+    /* Both requests are done when the status stops being busy and the queue is empty. */
     CHECK(result[0] == 0 && result[1] < 0);
     CHECK(port_status[0] == MC_STATUS_READY && port_status[1] == MC_STATUS_NONE);
     for (i = 0; i <= MC_LATEST_SLOT_INDEX; i++)

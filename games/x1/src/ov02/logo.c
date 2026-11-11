@@ -111,12 +111,17 @@ static int mc_check(void) {
         x1_xglMcRequest(0, MC_REQUEST_DIRECTORY, &request, &free_space[0]);
         x1_xglMcRequest(1, MC_REQUEST_DIRECTORY, &request, &free_space[1]);
 
+        /* The status is READY again after the first of the four requests. On the console each
+         * request took tens of frames of card time, and the loop and the settle rotations below
+         * could end before the rest had written their results into this function's variables,
+         * which a later poll then wrote after it had returned. The port's card answers at once:
+         * the loop also waits for the queue, so every result arrives while this frame lives. */
         do {
             screen_state = device_check_sync();
             slot0 = MC_PORT_1(screen_state);
             slot1 = MC_PORT_2(screen_state);
         } while (slot0 == MC_STATUS_BUSY || slot0 == MC_STATUS_ERROR || slot1 == MC_STATUS_BUSY ||
-                 slot1 == MC_STATUS_ERROR);
+                 slot1 == MC_STATUS_ERROR || x1_xglMcQueued());
 
         for (i = LOGO_CARD_SETTLE_FRAMES - 1; i >= 0; i--) {
             screen_state = device_check_sync();

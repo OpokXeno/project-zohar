@@ -3,6 +3,7 @@
 #include "shared.h"
 #include "xgl_timer0.h"
 #include "zohar/zp.h"
+#include "zohar/zrt.h"
 
 /*
  * Timer 0 of the console was a 16-bit counter. xglTimer0Reset cleared it and wrote its
@@ -15,7 +16,9 @@
  *   3  the horizontal blanking signal of the display, about 15.734 kHz for the 59.94 Hz
  *      picture of 262.5 lines per field
  *
- * The port derives the count from the host's monotonic clock at the rate the mode selects.
+ * The port derives the count from the host's monotonic clock at the rate the mode selects,
+ * and in a step run from the time the step frames have lasted, so that a run gives the same
+ * counts every time (the count then moves once per frame).
  * The other mode bits (gate, clear on compare, interrupts) are not modelled, so the count
  * runs freely and wraps at 16 bits. No recovered code calls these two functions, so the
  * mode the game used and the readings it expected could not be confirmed. The rate of the
@@ -54,6 +57,13 @@ typedef struct ArxBitReader {
 static uint64_t timer_start_ns;
 static u32 timer_rate_hz;
 
+/* The time the counter follows: the step clock in a step run, the host clock otherwise. */
+static uint64_t timer_now_ns(void) {
+    if (zrt_clock_mode() == ZRT_CLOCK_STEP)
+        return zrt_clock_step_ns();
+    return zp_time_ns();
+}
+
 /* Clears the counter and starts it with `mode`. */
 void x1_xglTimer0Reset(int mode) {
     switch (mode & T0_MODE_CLOCK_MASK) {
@@ -62,7 +72,7 @@ void x1_xglTimer0Reset(int mode) {
     case 2: timer_rate_hz = T0_BUS_CLOCK_HZ / 256; break;
     default: timer_rate_hz = T0_HBLANK_HZ; break;
     }
-    timer_start_ns = zp_time_ns();
+    timer_start_ns = timer_now_ns();
 }
 
 /* Returns the 16-bit timer count. It is 0 until the timer is started. */
@@ -72,7 +82,7 @@ int x1_xglTimer0Get(void) {
 
     if (timer_rate_hz == 0)
         return 0;
-    elapsed = zp_time_ns() - timer_start_ns;
+    elapsed = timer_now_ns() - timer_start_ns;
     ticks = elapsed / NS_PER_SECOND * timer_rate_hz + elapsed % NS_PER_SECOND * timer_rate_hz / NS_PER_SECOND;
     return (int)(ticks & T0_COUNT_MASK);
 }

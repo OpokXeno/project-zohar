@@ -518,12 +518,19 @@ static void xglCameraViewTravel(StudioCamera *studio, Vector4 *offset) {
     float tangent;
     float nearClip;
 
+    /*
+     * The three quotients are divisions of the console's float unit. The wide window of the
+     * clip range is computed by the screen step from the projection of the move before, so on
+     * a camera's first move after init it is 0 by 0 and the wide ratio is 0 / 0: the console
+     * gives the largest value, not a NaN. Its multiplicand in the frustum below is the wide
+     * extent, which is then 0, so the wide lanes of the frustum are 0 for that move.
+     */
     tangent = tanf(travel->fov * 0.5f);
     extent.y = extent.x = tangent;
-    extent.w = extent.z = tangent * (screen->clipRange.w / screen->projection.y);
-    ratio.y = ratio.x = screen->projection.x / screen->projection.y;
+    extent.w = extent.z = tangent * x1_console_div(screen->clipRange.w, screen->projection.y);
+    ratio.y = ratio.x = x1_console_div(screen->projection.x, screen->projection.y);
     nearClip = screen->clipRange.x;
-    ratio.w = ratio.z = screen->clipRange.z / screen->clipRange.w;
+    ratio.w = ratio.z = x1_console_div(screen->clipRange.z, screen->clipRange.w);
     travel->frustum[3].x = nearClip;
     travel->frustum[3].w = travel->frustum[3].y = screen->clipRange.y;
     travel->frustum[3].z = nearClip;

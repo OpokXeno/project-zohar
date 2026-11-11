@@ -785,23 +785,6 @@ extern const char x1_entryFirstInitTpEpSpText[];
 extern const char x1_entryFirstInitGrpItemText[];
 extern int x1_entryPhase90(void);
 
-/*
- * The monster-gain record monsGainPtrGet returns (battle_init.c keeps its
- * own opaque MonsGain): the experience, money and TP/EP/SP totals, then the
- * per-monster group and item lists and their count.
- */
-typedef struct EntryMonsGain {
-    int exp;     /* +0x00 */
-    int tp;      /* +0x04 */
-    int ep;      /* +0x08 */
-    int sp;      /* +0x0C */
-    int money;   /* +0x10 */
-    int grp[8];  /* +0x14 */
-    int item[8]; /* +0x34 */
-    int num;     /* +0x54 */
-} EntryMonsGain;
-/* monsGainPtrGet returns battle_init's MonsGain block, read here as EntryMonsGain. */
-extern struct MonsGain *x1_monsGainPtrGet(void);
 
 /*
  * Prints the battle's gain totals and each monster's group and item, then
@@ -809,14 +792,15 @@ extern struct MonsGain *x1_monsGainPtrGet(void);
  */
 int x1_entryPhase80(void) {
     int i;
-    EntryMonsGain *gain;
+    MonsGain *gain;
 
     i = 0;
-    gain = (EntryMonsGain *)x1_monsGainPtrGet();
+    gain = x1_monsGainPtrGet();
     printf(x1_entryFirstInitExpMoneyText, gain->exp, gain->money);
     printf(x1_entryFirstInitTpEpSpText, gain->tp, gain->ep, gain->sp);
     for (; i < gain->num; i++) {
-        printf(x1_entryFirstInitGrpItemText, i, gain->grp[i], gain->item[i]);
+        printf(x1_entryFirstInitGrpItemText, i, x1_monsGainWord(MONS_GAIN_GRP_WORD + i),
+               x1_monsGainWord(MONS_GAIN_ITEM_WORD + i));
     }
     battleSeq = x1_entryPhase90;
     return 1;

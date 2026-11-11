@@ -5,6 +5,8 @@
 #include "ov01/actor.h"
 #include "shared.h"
 #include "battle_init.h"
+#include "ov01/battle_init.h"
+#include "zohar/zlog.h"
 #include "obj.h"
 #include "x1_picture.h"
 #include "x1_battle_ui.h"
@@ -1883,8 +1885,9 @@ int x1_battleExecDead(void) {
                             short charaId = x1_calcUPGet(table[i])->charaId;
                             if ((((charaId != 0x22) && (charaId != 0x24)) && (charaId != 0x99)) &&
                                 (((unsigned)(charaId - 0x6F)) >= 0x28)) {
-                                /* The defeated monster's id: the recovered call shows no argument, the
-                                 * function marks the id it is given. */
+                                /* The defeated monster's id: the original loads the id into the
+                                 * first argument register for the comparisons above and calls with
+                                 * it still there. */
                                 x1_UmnDataBaseMonsterSet(charaId);
                             }
                         }
@@ -4816,17 +4819,63 @@ int x1_dmgValPut(ScenarioStep *arg0, ScenarioDstEntry *arg1) {
     return 0;
 }
 
-/*
- * Battle monster-gain tallies. Only the total size is known (0x58 bytes,
- * cleared by monsGainInit).
- */
-typedef struct MonsGain {
-    unsigned char unmodeled_00[0x58];
-} MonsGain;
+/* Battle monster-gain tallies, cleared by monsGainInit. In the original's data segment the
+ * record is followed by escapeFlag. */
 static MonsGain monsGain;
+_Static_assert(sizeof(MonsGain) == 0x58, "the gain record is 0x58 bytes");
 
 MonsGain *x1_monsGainPtrGet(void) {
     return &monsGain;
+}
+
+/* The word of the original's layout at index of the record: 22 words of the record, then
+ * escapeFlag at +0x58. Behind it lie four bytes of alignment and curMove, which only a
+ * battle with more than ten item drops reaches: they are not modelled, and give 0. */
+static int *monsGainWordPtr(int index) {
+    if (index < 0)
+        return 0;
+    if (index < MONS_GAIN_GRP_WORD) {
+        int *totals[MONS_GAIN_GRP_WORD] = {&monsGain.exp, &monsGain.tp, &monsGain.ep, &monsGain.sp,
+                                           &monsGain.money};
+        return totals[index];
+    }
+    if (index < MONS_GAIN_ITEM_WORD)
+        return &monsGain.grp[index - MONS_GAIN_GRP_WORD];
+    if (index < MONS_GAIN_ITEM_WORD + 8)
+        return &monsGain.item[index - MONS_GAIN_ITEM_WORD];
+    if (index == MONS_GAIN_ITEM_WORD + 8)
+        return &monsGain.num;
+    if (index == MONS_GAIN_ITEM_WORD + 9)
+        return &escapeFlag;
+    return 0;
+}
+
+int x1_monsGainWord(int index) {
+    int *word = monsGainWordPtr(index);
+
+    return word != 0 ? *word : 0;
+}
+
+/* Stores the next item drop: its group at grp[num] and its id at item[num], each the word
+ * of the original's layout when num has passed 8 (the original has no bound). */
+static void monsGainDropAdd(int grp, int id) {
+    int cnt = monsGain.num;
+    int *grpWord = monsGainWordPtr(MONS_GAIN_GRP_WORD + cnt);
+    int *idWord;
+    static int reported;
+
+    if (cnt >= 8 && !reported) {
+        reported = 1;
+        ZDBG_ORIGINAL_BUG("monsGainSet: a ninth item drop runs past the record's lists");
+    }
+    if (grpWord != 0)
+        *grpWord = grp;
+    idWord = monsGainWordPtr(MONS_GAIN_ITEM_WORD + cnt);
+    if (idWord != 0)
+        *idWord = id;
+    if (grpWord == 0 || idWord == 0)
+        zlog_write(zlog_channel("x1"), ZLOG_WARN, "monsGainSet: drop %d lies past the words the port models", cnt);
+    monsGain.num = cnt + 1;
 }
 
 void x1_monsGainInit(void) {
@@ -4848,7 +4897,6 @@ void x1_monsGainSet(BattleUnit *unit) {
     BattleUnit *arg0 = unit;
     CalcUnitParam *up;
     unsigned char *rec;
-    unsigned char *mg;
     BattleUnit *p150;
     int sk_val;
     int x;
@@ -4857,31 +4905,25 @@ void x1_monsGainSet(BattleUnit *unit) {
     int id;
     int var_16;
     int t4;
-    int cnt;
-    int *cp;
-    unsigned char *g;
-    unsigned char *ar;
     up = x1_calcUPGet(arg0);
-    mg = (char *)up;
     p150 = up->lastAttacker;
     if (p150 != 0) {
         grp = 0;
-        mg = (unsigned char *)(&monsGain);
         rec = (unsigned char *)x1_dataGainGet(up->charaId);
         id = 0;
-        *((int *)(mg + 0x10)) = (*((int *)(mg + 0x10))) + (*((unsigned short *)(rec + 4)));
-        *((int *)(mg + 0x0)) = (*((int *)(mg + 0x0))) + (*((int *)rec));
+        monsGain.money += *((unsigned short *)(rec + 4));
+        monsGain.exp += *((int *)rec);
         if (x1_menuTimeGet() == 3) {
             x = x1_menuTimeXGet();
-            *((int *)(mg + 0x4)) = (*((int *)(mg + 0x4))) + (rec[6] * x);
-            *((int *)(mg + 0x8)) = (*((int *)(mg + 0x8))) + (rec[7] * x);
-            t4 = (*((int *)(mg + 0xC))) + (rec[8] * x);
-            *((int *)(mg + 0xC)) = t4;
-            printf(x1_battleInitPOINTUpEventTimerBXText, x, *((int *)(mg + 0x4)), *((int *)(mg + 0x8)), t4);
+            monsGain.tp += rec[6] * x;
+            monsGain.ep += rec[7] * x;
+            t4 = monsGain.sp + rec[8] * x;
+            monsGain.sp = t4;
+            printf(x1_battleInitPOINTUpEventTimerBXText, x, monsGain.tp, monsGain.ep, t4);
         } else {
-            *((int *)(mg + 0x4)) = (*((int *)(mg + 0x4))) + rec[6];
-            *((int *)(mg + 0x8)) = (*((int *)(mg + 0x8))) + rec[7];
-            *((int *)(mg + 0xC)) = (*((int *)(mg + 0xC))) + rec[8];
+            monsGain.tp += rec[6];
+            monsGain.ep += rec[7];
+            monsGain.sp += rec[8];
         }
         var_16 = rec[0xB], sk_val = x1_calcSkill(p150, 0x1000, 0x8000);
         var_3 = var_16 < 0x65;
@@ -4900,13 +4942,7 @@ void x1_monsGainSet(BattleUnit *unit) {
             id = rec[0x10];
         }
         if ((id != 0) && (x1_itemGrpChk(grp, id) != 0)) {
-            g = (unsigned char *)(&monsGain);
-            ar = g + 4;
-            *((int *)((ar + ((*((int *)(g + 0x54))) * 4)) + 0x10)) = grp;
-            cp = (int *)(g + 0x54);
-            cnt = *cp;
-            *((int *)((ar + (cnt * 4)) + 0x30)) = id;
-            *cp = cnt + 1;
+            monsGainDropAdd(grp, id);
         }
         x1_run_report_battle_note(X1_BATTLE_NOTE_GAIN, up->charaId, *((int *)rec), *((unsigned short *)(rec + 4)), id);
     }

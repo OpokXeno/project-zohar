@@ -2,7 +2,10 @@
  *
  * Keys are dotted names such as "video.vsync". A saved file holds only the
  * options whose value differs from the default. Options are registered at
- * start from one thread. Getters may be called from any thread. Setters,
+ * start from one thread, and later only from the main thread (the options of a
+ * gamepad model made while the program runs): the list of options is walked
+ * only on the main thread and an option never moves, so a pointer that another
+ * thread holds stays good. Getters may be called from any thread. Setters,
  * load and save are for the main thread. */
 #ifndef ZOHAR_ZCFG_H
 #define ZOHAR_ZCFG_H

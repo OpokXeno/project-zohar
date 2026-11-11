@@ -10,7 +10,9 @@
  * The second form packs every file below an override folder (a mod or a translation, see
  * tests/data/x1_translation_sample/README.txt) into one pack of the override kind, which the
  * program mounts like the folder. A file below the top folder "twin" is the path entry of a
- * twin: twin/data/font1.tex becomes the key twin:data\font1.tex. */
+ * twin: twin/data/font1.tex becomes the key twin:data\font1.tex. The twins are the only keys
+ * with a ':' that the program reads from an override, and every game path begins with the
+ * folder data, so no other top folder needs to map back. */
 #include "zohar/zfs.h"
 
 #include <algorithm>

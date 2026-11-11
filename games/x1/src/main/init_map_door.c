@@ -108,7 +108,9 @@ void x1_InitMapDoor(MapUnitRecord *door) {
         door->actionSub = DOOR_PHASE_CLOSED;
     }
     linked_index = params->linkUnit;
-    /* The original took any index but -1. */
+    /* The original took any index but -1. No door of the disc has another one: the scripts
+     * set the link to 0, to -1 (Unit_CreateUwamono) or to a unit slot (Uwamono.SetItem and
+     * SetSymbol through Unit.getSerial), so the test only keeps a damaged record in range. */
     if (linked_index >= 0 && linked_index < MAP_UNIT_COUNT) {
         UwamonoWork *linked_params = &x1_MapUnit[linked_index].uwamono;
         linked_params->doorOpenFrames = params->doorOpenFrames;
@@ -606,7 +608,9 @@ void x1_CheckDoorPos(MapUnitRecord *door, Vector4 *position) {
     signed char linked_index = door->uwamono.linkUnit;
     MapUnitRecord *target_unit;
 
-    /* The original took any index but -1. */
+    /* The original took any index but -1. No door of the disc has another one: the scripts
+     * set the link to 0, to -1 (Unit_CreateUwamono) or to a unit slot (Uwamono.SetItem and
+     * SetSymbol through Unit.getSerial), so the test only keeps a damaged record in range. */
     if (linked_index < 0 || linked_index >= MAP_UNIT_COUNT) {
         *position = door->doorPosition;
         return;

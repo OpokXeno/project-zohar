@@ -904,10 +904,29 @@ static void test_camera(void) {
     /* Move. The clip range of the window depends on the projection of the move before, so
      * the second move is the steady state. */
     x1_xglCameraMove(studio_camera);
-    first_move_is_number = camera->volume[0].viewMatrix[0][0] == camera->volume[0].viewMatrix[0][0];
+    /* The first move: the wide window is still 0 by 0, its ratio is the console's 0 / 0 (the
+     * largest value) and the wide lanes of the frustum are 0. Every value is a number. */
+    first_move_is_number = 1;
+    for (int row = 0; row < 4; row++) {
+        for (int lane = 0; lane < 4; lane++) {
+            if (!isfinite(camera->volume[0].viewMatrix[row][lane]))
+                first_move_is_number = 0;
+        }
+        if (!isfinite(camera->travel.frustum[row].x) || !isfinite(camera->travel.frustum[row].y))
+            first_move_is_number = 0;
+        CHECK(camera->travel.frustum[row].z == 0.0f && camera->travel.frustum[row].w == 0.0f);
+    }
+    for (int k = 0; k < 12; k++) {
+        for (int lane = 0; lane < 4; lane++) {
+            if (!isfinite(camera->volume[0].plane[k].element[lane]))
+                first_move_is_number = 0;
+        }
+    }
+    CHECK(first_move_is_number);
+    CHECK(camera->volume[0].viewMatrix[0][0] > 1e30f);
     x1_xglCameraMove(studio_camera);
     printf("camera: the view matrix after the first move %s\n",
-           first_move_is_number ? "holds numbers" : "holds values that are not numbers (0 / 0 in the window ratio)");
+           first_move_is_number ? "holds numbers" : "holds values that are not numbers");
 
     /* The screen: hand-computed from the set-up above.
      *   magnification 54 / (3 + 1) = 13.5, aspect = 12.272727 / 13.5

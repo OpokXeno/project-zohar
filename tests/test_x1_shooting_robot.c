@@ -27,6 +27,8 @@
 #include "main/xgl_studio.h"
 #include "ov12/rg_effect_env.h"
 #include "ov12/rg_equip_type.h"
+#include "ov12/rg_geom_ball.h"
+#include "ov12/rg_geom_collision.h"
 #include "ov12/rg_geom_point.h"
 #include "ov12/rg_motion_info_db.h"
 #include "ov12/rg_heap.h"
@@ -971,6 +973,38 @@ static void test_point_without_weight(void) {
     CHECK(point.velocity[0] == 3.0f && point.velocity[2] == -6.0f);
 }
 
+/* Two pushed-out balls whose weights stay zero: the share of each is the console's 0 / 0, the
+ * largest value, so each ball is pushed out by the penetration times it. The positions stay
+ * numbers (the host's division would give NaN). */
+static void test_balls_without_weight(void) {
+    RgGeomBall ball1;
+    RgGeomBall ball2;
+    RgGeomCollisionPair pair;
+    RgVector first = {0.0f, 0.0f, 0.0f, 1.0f};
+    RgVector second = {0.5f, 0.0f, 0.0f, 1.0f};
+
+    memset(&ball1, 0, sizeof(ball1));
+    memset(&ball2, 0, sizeof(ball2));
+    x1_InitRgGeomBall(&ball1, 1.0f, 1.0f);
+    x1_InitRgGeomBall(&ball2, 1.0f, 1.0f);
+    ball1.point.weight = 0.0f;
+    ball2.point.weight = 0.0f;
+    x1_RgGeomSetStatus(&ball1.point.geom, RG_GEOM_STATUS_ACTIVE | RG_GEOM_STATUS_PUSH_OUT);
+    x1_RgGeomSetStatus(&ball2.point.geom, RG_GEOM_STATUS_ACTIVE | RG_GEOM_STATUS_PUSH_OUT);
+    x1_RgGeomPointSetPos(&ball1.point, first);
+    x1_RgGeomPointSetPos(&ball2.point, second);
+    x1_InitRgGeomColiArg(&pair);
+    pair.pGeom1 = &ball1.point.geom;
+    pair.pGeom2 = &ball2.point.geom;
+    CHECK(x1_RgGeomCollisionJob(&pair) == 1);
+    for (int lane = 0; lane < 3; lane++) {
+        CHECK(isfinite(ball1.point.position[lane]) && isfinite(ball2.point.position[lane]));
+    }
+    /* The balls lie on the x axis: the push is along it and far apart. */
+    CHECK(fabsf(ball1.point.position[0] - ball2.point.position[0]) > 1e30f);
+    CHECK(ball1.point.position[1] == 0.0f && ball2.point.position[1] == 0.0f);
+}
+
 int main(void) {
     FILE *probe;
     RgHeap *code;
@@ -1003,6 +1037,7 @@ int main(void) {
 
     test_heap();
     test_point_without_weight();
+    test_balls_without_weight();
     /* The overlay's two heaps, the way XrgSystemInit starts them. */
     code = x1_InstanceOfRgHeap();
     data = x1_InstanceOfRgHeapData();
