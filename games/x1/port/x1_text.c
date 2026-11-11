@@ -98,11 +98,14 @@ static void fill_cell(const X1TextCell *cell) {
         cell->array[0] = 0;
         return;
     }
+    /* A text may fill its array to the last byte, without a terminator: the original has such
+     * arrays (char list[20] with a string of 20 characters) and reads them by their size. */
     size_t length = lengths[index];
-    if (length >= cell->size) {
+    if (length > cell->size) {
+        /* Too long: cut, and terminated, since nothing says the reader goes by the size. */
         fault();
         zlog_write(channel(), ZLOG_ERROR, "text %d is %zu bytes long and its array holds %zu: it is cut", (int)cell->id,
-                   length, cell->size - 1);
+                   length, cell->size);
         length = cell->size - 1;
     }
     memcpy(cell->array, text, length);

@@ -27,10 +27,13 @@ static const char *test_names[2] = {X1_TEXT_CELL(X1_TEXT_OV01_ETH_NAME_SPEED_BOO
                                     X1_TEXT_CELL(X1_TEXT_OV01_MENU_TEXT)};
 static char test_short[6] = X1_TEXT_ARRAY(X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT);
 static char test_pause[16] = X1_TEXT_ARRAY(X1_TEXT_MAIN_GAME_PAUSE_DISP_PAUSE_0);
+/* An array that its text fills to the last byte, without a terminator, as the original has. */
+static char test_exact[11] = X1_TEXT_ARRAY(X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT);
 static const X1TextCell x1_text_cells[] = {
     X1_TEXT_POINTER_CELL(test_names[0], X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT),
     X1_TEXT_POINTER_CELL(test_names[1], X1_TEXT_OV01_MENU_TEXT),
     X1_TEXT_ARRAY_CELL(test_short, X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT),
+    X1_TEXT_ARRAY_CELL(test_exact, X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT),
     X1_TEXT_ARRAY_CELL(test_pause, X1_TEXT_MAIN_GAME_PAUSE_DISP_PAUSE_0),
 };
 X1_TEXT_CELLS(x1_text_cells)
@@ -73,6 +76,7 @@ int main(int argc, char **argv) {
     CHECK(test_names[0] == x1_text(X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT));
     CHECK(strcmp(test_names[1], "Menu") == 0);
     CHECK(strcmp(test_short, "Speed") == 0);
+    CHECK(memcmp(test_exact, "Speed Boost", 11) == 0); /* exactly its size: whole, and no fault for it */
     CHECK(strcmp(test_pause, "\013\015\003\031\003PAUSE\031\002") == 0);
     /* An overlay load resets its data and fills its cells again. */
     test_names[1] = 0;
