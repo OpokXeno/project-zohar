@@ -17,12 +17,12 @@
 !/base/**
 !/cmake/
 !/cmake/**
-!/docs/
-!/docs/**
 !/engine/
 !/engine/**
 !/games/
 !/games/**
+!/licenses/
+!/licenses/**
 !/tests/
 !/tests/**
 !/third_party/
@@ -32,7 +32,7 @@
 
 # Never tracked
 plan/
-build/
+/build/
 out/
 third_party/_cache/
 *.zpk
