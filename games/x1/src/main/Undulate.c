@@ -278,6 +278,25 @@ static float unduPlaneHeight(const UnduTriangle *triangle, const UnduVertex *nor
 }
 
 /*
+ * The side of the point against the edge from first to second, seen from above:
+ * px * first.z + first.x * second.z + second.x * pz - px * second.z - first.x * pz - second.x * first.z,
+ * summed from left to right as the original does. A point on the edge gives a sum of terms
+ * that cancel, so the sign of the result depends on the adder, and it is computed with the
+ * console's adder (x1_console_float.h, rule R8): an entrance locator that lies on the shared
+ * edge of two triangles then belongs to the same triangle as on the console.
+ */
+static float unduEdge(const float *point, const UnduVertex *first, const UnduVertex *second) {
+    float sum;
+
+    sum = point[0] * first->z;
+    sum = x1_console_add_aligned(sum, first->x * second->z);
+    sum = x1_console_add_aligned(sum, second->x * point[2]);
+    sum = x1_console_sub_aligned(sum, point[0] * second->z);
+    sum = x1_console_sub_aligned(sum, first->x * point[2]);
+    return x1_console_sub_aligned(sum, second->x * first->z);
+}
+
+/*
  * Returns the height of the triangle at the hit point, or UNDU_NO_HEIGHT when the
  * point is outside the triangle or outside its vertex height range.
  */
@@ -299,12 +318,9 @@ static float UnduCheckSub(UnduWork *work, const UnduTriangle *triangle) {
     float py;
     float margin;
 
-    edgeAB = point[0] * vertexA->z + vertexA->x * vertexB->z + vertexB->x * point[2] - point[0] * vertexB->z -
-             vertexA->x * point[2] - vertexB->x * vertexA->z;
-    edgeBC = point[0] * vertexB->z + vertexB->x * vertexC->z + vertexC->x * point[2] - point[0] * vertexC->z -
-             vertexB->x * point[2] - vertexC->x * vertexB->z;
-    edgeCA = point[0] * vertexC->z + vertexC->x * vertexA->z + vertexA->x * point[2] - point[0] * vertexA->z -
-             vertexC->x * point[2] - vertexA->x * vertexC->z;
+    edgeAB = unduEdge(point, vertexA, vertexB);
+    edgeBC = unduEdge(point, vertexB, vertexC);
+    edgeCA = unduEdge(point, vertexC, vertexA);
     if (edgeAB <= 0.0f && edgeBC <= 0.0f && edgeCA <= 0.0f) {
         normal = (const UnduVertex *)(work->normalData + triangle->normalOffset);
         height = unduPlaneHeight(triangle, normal, point[0], point[2]);

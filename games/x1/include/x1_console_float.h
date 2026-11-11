@@ -23,6 +23,11 @@
  *   R7 Rounding. Results are rounded toward zero. The game's threads run in that mode on the
  *      host too, so a plain host operation on ordinary values gives
  *      the console's bits.
+ *   R8 Alignment. The adder keeps no guard bits: before an addition or a subtraction the
+ *      operand with the smaller exponent loses every bit below the last mantissa bit of the
+ *      other operand, then the sum is rounded toward zero (R7). Where the exact sum needs no
+ *      such bit the result is the IEEE one, so most sums agree. A sum of terms that cancel
+ *      can differ in its last bits and in its sign from the IEEE result.
  *
  * Which rules are measured and which inferred: R1 and R2 are shown by game data, the camera
  * zone normals of MC_UTK05.id (0xffc00000) give the zone and camera the console shows only
@@ -30,7 +35,12 @@
  * consistent with the results the game relies on (a one-key camera spline, a fade of zero
  * frames, the saturating conversion of F2I in libraries/math.md). R4 and R7 are the documented
  * behaviour of the units. R6 is inferred from R1: the units have no unordered result, and
- * the original's sorts and searches end only if every comparison has one.
+ * the original's sorts and searches end only if every comparison has one. R8 is shown by
+ * game data: at entrance 1 of field cf2120 the player stands on the shared edge of two camera
+ * zone triangles of MC_KUK12.id, and the console takes the zone's camera there. The edge test
+ * of UnduCheckSub gives exactly zero for one of the two triangles only when the adder keeps at
+ * most one guard bit, while IEEE sums give a small positive value for both and no zone. No
+ * guard bit is the model used here.
  *
  * What the host cannot hold: the console's largest magnitude does not fit a host float. The
  * float functions below return the host's FLT_MAX with the sign there, and the double
@@ -156,6 +166,40 @@ static inline float x1_console_sub(float a, float b) {
     if (x1_console_plain(a, b, difference))
         return difference;
     return x1_console_narrow(x1_console_wide_sub(x1_console_value(a), x1_console_value(b)));
+}
+
+/* R8: a with the bits below the last mantissa bit of b dropped, when a has the smaller exponent.
+ * A denormal reads as zero (R1). */
+static inline float x1_console_align(float a, float b) {
+    uint32_t bits_a = x1_console_bits(a);
+    uint32_t exponent_a = (bits_a & X1_CONSOLE_EXPONENT) >> 23;
+    uint32_t exponent_b = (x1_console_bits(b) & X1_CONSOLE_EXPONENT) >> 23;
+    uint32_t shift;
+
+    if (exponent_a == 0)
+        bits_a &= X1_CONSOLE_SIGN;
+    else if (exponent_a < exponent_b) {
+        shift = exponent_b - exponent_a;
+        if (shift > 23)
+            bits_a &= X1_CONSOLE_SIGN;
+        else
+            bits_a &= ~((1u << shift) - 1u);
+    }
+    __builtin_memcpy(&a, &bits_a, sizeof(a));
+    return a;
+}
+
+/* a + b by the console's adder (R8, R7). Words that read beyond the host's range (R1) take
+ * x1_console_add. */
+static inline float x1_console_add_aligned(float a, float b) {
+    if (x1_console_is_wide(a) || x1_console_is_wide(b))
+        return x1_console_add(a, b);
+    return x1_console_align(a, b) + x1_console_align(b, a);
+}
+
+/* a - b by the console's adder (R8, R7). */
+static inline float x1_console_sub_aligned(float a, float b) {
+    return x1_console_add_aligned(a, -b);
 }
 
 /* a * b, clamped (R2), so that a product of zero and a clamped quotient stays zero. */

@@ -328,8 +328,46 @@ static void test_spline_speed_zero(void) {
     CHECK(x1_enepc[0].hit_limit == 8);
 }
 
+/* ---- R8: the adder without guard bits, and the edge test of UnduCheckSub ---- */
+
+static void test_aligned_adder(void) {
+    /* Triangle 118 of the camera zone layer of MC_KUK12.id and the locator of entrance 1 of
+     * cf2120: the point (1, -7) lies on the edge from A to B. */
+    volatile float px = 1.0f, pz = -7.0f;
+    volatile float ax = 0.602551997f, az = -7.0f, bx = 1.76999998f, bz = -7.0f;
+    float plain;
+    float aligned;
+
+    plain = px * az + ax * bz + bx * pz - px * bz - ax * pz - bx * az;
+    aligned = x1_console_add_aligned(px * az, ax * bz);
+    aligned = x1_console_add_aligned(aligned, bx * pz);
+    aligned = x1_console_sub_aligned(aligned, px * bz);
+    aligned = x1_console_sub_aligned(aligned, ax * pz);
+    aligned = x1_console_sub_aligned(aligned, bx * az);
+    /* IEEE sums toward zero leave a positive rest and the point falls outside the triangle. */
+    CHECK(plain == 0x1p-20f);
+    CHECK(aligned == 0.0f);
+
+    /* The smaller operand loses the bits below the larger one's last mantissa bit. */
+    CHECK(x1_console_align(1.0f + 0x1p-23f, 2.0f) == 1.0f);
+    CHECK(x1_console_align(-(1.0f + 0x1p-23f), 2.0f) == -1.0f);
+    CHECK(x1_console_align(0x1p-30f, 1.0f) == 0.0f);
+    CHECK(x1_console_align(1.0f + 0x1p-23f, 1.5f) == 1.0f + 0x1p-23f);
+    CHECK(x1_console_add_aligned(1.0f, 0x1p-24f) == 1.0f);
+    CHECK(x1_console_add_aligned(1.0f, -0x1p-24f) == 1.0f);
+    /* IEEE toward zero: 1 - 2^-24 is below 1 and truncates to the float under 1. */
+    CHECK(1.0f - (volatile float)0x1p-24f == 1.0f - 0x1p-24f);
+    CHECK(x1_console_add_aligned(3.0f, 5.0f) == 8.0f);
+    {
+        volatile float largest = FLT_MAX;
+
+        CHECK(x1_console_add_aligned(largest, largest) == FLT_MAX);
+    }
+}
+
 int main(void) {
     zrt_float_mode_enter();
+    test_aligned_adder();
     test_one_step();
     test_asin();
     test_spline_one_frame();
