@@ -36,13 +36,39 @@
  * larger values nearer. The 2D interface takes the same depth and x and y relative to
  * the picture's top left corner.
  *
- * Kinds 3 and 4 are shadow volumes. They use the top bit of the picture's alpha, which
- * the render services call the mask: ACT_DrawShadowBegin sets it everywhere, the back
- * faces of a volume clear it where they lie in front of the scene, the front faces
- * darken the pixels where they lie in front of the scene and the mask is still set,
- * and the back faces then set it again. A pixel the front faces darkened keeps its
- * mask clear (the darkening wrote the shadow strength, below 128, as its alpha), so
- * the next volume does not darken it a second time.
+ * Kinds 3 and 4 are shadow volumes drawn on the picture's alpha byte. The render services
+ * keep its top bit as the mask and the rest in the picture's alpha. The original's
+ * registers, field by field:
+ *
+ * ACT_DrawShadowBegin: depth writes off for the whole pass (ZBUF ZMSK 1), then a sprite
+ * over the picture with the alpha test "never" failing to the frame only, the depth test
+ * "greater" at depth 0xF00000 and every bit but the alpha byte masked (FBMSK 0x00FFFFFF):
+ * it writes the alpha byte 0x80 where the scene is not nearer. ACT_DrawShadowEnd turns
+ * depth writes on again.
+ *
+ * Per volume segment, all without blending and with the depth test "greater":
+ * 1. Back quads, alpha test "never" failing to the frame only, every bit masked but the
+ *    alpha's top bit (FBMSK 0x7FFFFFFF), alpha 0: clears the top bit where the back of the
+ *    volume is in front of the scene.
+ * 2. A texture flush, then the front quads textured with the picture itself (TEX0: the
+ *    frame buffer, 512 by 512, the texture's alpha used, modulate, vertex color black with
+ *    the shadow strength A as alpha), blended (Cs - Cd) * A / 128 + Cd with Cs black, so
+ *    every channel becomes Cd * (128 - A) / 128, and nothing masked. The alpha test is
+ *    "equal" to A: the picture's alpha byte At under the pixel passes when
+ *    (At * A) >> 7 == A, which is At from 128 to 128 + 127 / A. Failing pixels keep
+ *    everything. A darkened pixel gets the alpha byte A.
+ * 3. The back quads again with alpha 0x80: sets the top bit where the back is in front.
+ *
+ * So the front faces darken where the scene lies inside the volume and the byte is still
+ * the 0x80 the begin wrote. A darkened pixel holds A, or A + 0x80 once a later segment's
+ * back quads set the top bit again, and both fail the test of any later segment whose
+ * strength times A is 128 or more: within one shadow pass a pixel is darkened once. The
+ * port tests the top bit with the mask and the rest with the picture's alpha, which a
+ * capture taken where the original flushed the texture gives to the front quads.
+ * Differences: a byte above 128 does not fit the picture's alpha, so after a darkening
+ * of strength above 128 the port can darken the pixel again where the original could not,
+ * and the original darkens a pixel again when both strengths multiply to less than 128
+ * (strengths below 12), the port does not.
  */
 
 /* The picture's top left corner in the drawing coordinates, with four fraction bits. */
@@ -50,6 +76,14 @@
 #define SHADOW_ORIGIN_Y ((2048 - ZR_GAME_HEIGHT / 2) * 16)
 /* The depth of the sprite that sets the mask: everything but the nearest depths. */
 #define SHADOW_MASK_SPRITE_DEPTH 0x00F00000u
+/* Where the front quads take the picture's texel: the original's texture origin in the
+ * drawing coordinates, half a pixel left of and 9/16 of a pixel above the picture's
+ * corner, so that each pixel reads its own texel. */
+#define SHADOW_TEXTURE_ORIGIN_X 0x6ff8
+#define SHADOW_TEXTURE_ORIGIN_Y 0x71f7
+/* The capture that stands for the picture the front quads read. The work slot is taken
+ * and used at once wherever it serves, as here. */
+#define SHADOW_CAPTURE_SLOT X1_FRAME_CAPTURE_SCREEN_WORK
 
 /* Footstep gaits (the FOOT_STEP_* sound ids are in shared.h). */
 #define FOOT_MOTION_WALK 1
@@ -317,9 +351,10 @@ static void shadow_volume_side(ZrFrame *frame, const ActDropShadowDraw *draw, in
     zr_2d_triangles(frame, triangles, count);
 }
 
-/* One volume segment: the back faces clear the mask where they are in front of the
- * scene, the front faces darken by the shadow strength where they are in front of the
- * scene and the mask is set, and the back faces set the mask again. */
+/* One volume segment (the passes described at the top of the file): the back faces clear
+ * the mask where they are in front of the scene, the front faces darken by the shadow
+ * strength where they are in front of the scene, the mask is set and the pixel's alpha is
+ * still the begin's 128, and the back faces set the mask again. */
 static void shadow_volume_draw(void *user) {
     const ActDropShadowDraw *draw = user;
     ZrFrame *frame = x1_frame_current();
@@ -333,14 +368,27 @@ static void shadow_volume_draw(void *user) {
     zr_2d_set_state(frame, &state);
     shadow_volume_side(frame, draw, 1, 0);
 
+    /* The texture flush: the front quads read the picture as it is now. The original's
+     * alpha test sees the whole byte. Here the mask test takes its top bit and the alpha
+     * test the rest, which the capture holds: 128 where nothing darkened the pixel. */
+    zr_target_capture(frame, SHADOW_CAPTURE_SLOT);
     zr_state_default(&state);
     state.blend = ZR_BLEND_FIXED;
     state.fixed_alpha = (u8)draw->alpha;
     state.depth_test = ZR_DEPTH_GREATER;
     state.depth_write = 0;
-    state.color_mask = ZR_WRITE_RGB;
+    state.alpha_test = ZR_ATEST_EQUAL;
+    state.alpha_ref = (u8)draw->alpha;
+    state.alpha_fail = ZR_AFAIL_KEEP;
+    state.color_mask = ZR_WRITE_ALL;
     state.mask_test = ZR_MASKTEST_WHERE_SET;
     state.mask_write = draw->alpha >= 128 ? ZR_MASK_SET : ZR_MASK_CLEAR;
+    state.texture.kind = ZR_TEXTURE_CAPTURE;
+    state.texture.slot = SHADOW_CAPTURE_SLOT;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
     zr_2d_set_state(frame, &state);
     shadow_volume_side(frame, draw, 2, (u32)draw->alpha << 24);
 
@@ -671,7 +719,14 @@ static void DrawDropShadowQueue(const ActDropShadowWorkspace *shadow) {
     for (quad = 0; quad < SHADOW_CIRCLE_QUAD_COUNT; quad++) {
         draw->status[quad] = shadow->status[quad];
         for (corner = 0; corner < 4; corner++) {
-            shadow_vertex(&draw->quads[quad][corner], shadow->quads[quad][corner], 0);
+            const ActScreenPoint *point = shadow->quads[quad][corner];
+            Zr2dVertex *vertex = &draw->quads[quad][corner];
+
+            shadow_vertex(vertex, point, 0);
+            /* The front quads' texture position: the point's own place in the picture,
+             * measured from the original's texture origin in sixteenths of a texel. */
+            vertex->s = x1_I2F(point->screen.x - SHADOW_TEXTURE_ORIGIN_X) / (float)(ZR_GAME_WIDTH * 16);
+            vertex->t = x1_I2F(point->screen.y - SHADOW_TEXTURE_ORIGIN_Y) / (float)(ZR_GAME_HEIGHT * 16);
         }
     }
     x1_nmlModelDirectDraw(1, shadow_volume_draw, draw);
