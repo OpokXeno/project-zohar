@@ -124,6 +124,7 @@ src/ov10/card_view_proc.h
 src/ov10/cgp.c
 src/ov10/cgp.h
 src/ov11/cajino_get.c
+src/ov11/mini_g.c
 src/ov11/tanaka_test.c
 src/ov12/assert_prog.c
 src/ov12/create_rg.c

@@ -148,6 +148,10 @@ struct TextureSetSpec {
 const TextureSetSpec *texture_set_specs(size_t &count);
 /* The entry of a game path, or null. */
 const TextureSetSpec *find_texture_set_spec(const char *path);
+/* The windows of a page of a design sketch of the Network Casino's data viewer
+ * (data\tanaka\NN_Y1.xtx to NN_W4.xtx, NN from 01 to 30), or null for another path. The 92
+ * pages share one entry, which is not part of the table. */
+const TextureSetSpec *casino_sketch_spec(const char *path);
 
 
 /* A twin read back. The pointers reach into the twin's bytes. */

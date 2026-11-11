@@ -7,6 +7,8 @@
 
 #include "shared.h"
 
+#include <stddef.h>
+
 /* Screen rectangle (x, y, width, height) passed to MakeSprite. */
 struct SpriteRect {
     int x;
@@ -15,39 +17,39 @@ struct SpriteRect {
     int h;
 };
 
-/* Texture descriptor read by MakeSprite (28 bytes, the casino's sprite
- * tables): the source rectangle in the texture, two GS buffer addresses and
- * the texture format. Both addresses are in GS 64-word blocks, relative to
- * block 0x3800: MakeSprite adds 0x3800 before placing them in TEX0. */
+/* Texture descriptor read by MakeSprite (the casino's sprite tables): the
+ * source rectangle in the texture, two places of the texture memory and the
+ * texture format. Both places are in blocks of 64 words, counted from the
+ * block the casino uploads its sets to (0x3800). */
 struct SpriteTex {
     int u;
     int v;
     int w;
     int h;
-    /* TBP0 (texture base) for format 1. The other formats ignore it and use
-     * block 0x3800 itself. */
+    /* The texture base for format 1. The other formats ignore it and read
+     * from the set's first block. */
     int texture_base;
-    /* CBP (CLUT base), placed at bit 37 of TEX0 for every format. */
+    /* The palette, for every format. */
     int clut_base;
-    /* Picks the rest of the TEX0 word. Decoded from MakeSprite's constants
-     * (if I have the GS register layout right): 1 = 4-bit 512x512 at
-     * texture_base, 2 = 8-bit 256x256, 3 = 4-bit 1024x1024, anything else =
-     * 8-bit 512x512. Formats 1 and 3 also double v. */
+    /* The texel format, buffer width and size of the texture (MakeSprite):
+     * 1 = 4-bit 512x512 with a buffer width of 1024 at texture_base,
+     * 2 = 8-bit 256x256 with a buffer width of 1024, 3 = 4-bit 1024x1024 with
+     * a buffer width of 1024, anything else = 8-bit 512x512 with a buffer
+     * width of 512. Formats 1 and 3 also double v. */
     int format;
 };
 
-/* Screen origin of the casino's sprites and boxes in GS primitive
- * coordinates (12.4 fixed point: 1792 and 1824 pixels), and the first GS
- * memory block (64 words each) of the casino's texture area, which the
- * SpriteTex buffer addresses are relative to. */
-#define CASINO_GS_ORIGIN_X 0x7000
-#define CASINO_GS_ORIGIN_Y 0x7200
-#define CASINO_GS_TEX_BLOCK 0x3800
+/* The texture formats of SpriteTex.format, by the texture word MakeSprite
+ * writes for each (the other values select CASINO_TEX_FORMAT_T8_512). */
+#define CASINO_TEX_FORMAT_T4_AT_BASE 1
+#define CASINO_TEX_FORMAT_T8_256 2
+#define CASINO_TEX_FORMAT_T4_1024 3
+#define CASINO_TEX_FORMAT_T8_512 0
 
-/* PRIM values the casino draws with: a textured, alpha-blended triangle
- * strip with fixed (FST) UVs, and the same untextured. */
-#define CASINO_PRIM_TEXTURED (GS_PRIM_TRISTRIP | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST)
-#define CASINO_PRIM_FLAT (GS_PRIM_TRISTRIP | GS_PRIM_ABE | GS_PRIM_FST)
+/* The depth of the casino's sprites and of its plain boxes, as their
+ * vertices carry it. */
+#define CASINO_SPRITE_DEPTH 0x80
+#define CASINO_BOX_DEPTH 1
 
 /* Slot reels: every reel strip has 21 pictures of 64 pixels, so a reel
  * position (Gwork.slot.reel_pos) wraps after 21 * 64 = 0x540. */
@@ -58,11 +60,10 @@ struct SpriteTex {
 /* The most coins the balance can hold; AddCoin banks the excess. */
 #define CASINO_COIN_MAX 9999999
 
-/* GS TEST_1 values passed to SetTest: alpha test GREATER than 0 (pixels
- * with alpha 0 are dropped), with the depth test on and set to GEQUAL or to
- * ALWAYS. */
-#define CASINO_TEST_DEPTH_GEQUAL 0x5000D
-#define CASINO_TEST_DEPTH_ALWAYS 0x3000D
+/* The tests of SetTest: the alpha test passes alpha greater than 0 (texels
+ * with alpha 0 are dropped) and the depth test is GEQUAL or ALWAYS. */
+#define CASINO_TEST_DEPTH_GEQUAL 0
+#define CASINO_TEST_DEPTH_ALWAYS 1
 
 /* Poker hand categories (the result of PoChk1..PoChk9 and of PoCardCheck,
  * PokerDealWork.hand_rank), in order of rank; 0 is no win. */
@@ -134,40 +135,8 @@ struct SpriteTex {
 #define CASINO_SE_SHOP_BOUGHT 21
 #define CASINO_SE_SHOP_REFUSED 22
 
-/* PadData's button words. xglPadRead (src/main/xgl_pad.c) stores four
- * halfwords from +0x28: the buttons held (+0x28), newly pressed (+0x2A),
- * newly pressed with auto-repeat (+0x2C: the newly pressed set, replaced by
- * the held buttons in xglPadSetRepeat's mask whenever the repeat timer
- * fires) and released (+0x2E). All four use the PAD_* bits of shared.h. */
-
-/* Bits of the four words read as one doubleword from +0x28. */
-#define PAD_WORDS_PRESSED(bits) ((u64)(bits) << 16)
-#define PAD_WORDS_REPEAT(bits) ((u64)(bits) << 32)
-
-/* PadData as the casino reads it. The shared PadPrefix stops at +0x36; this
- * TU also needs the auto-repeat word at +0x2C and the four analog stick
- * bytes at +0x64, so it uses a union with the canonical prefix, the same way
- * src/ov02/umn_guno_data_base_get.c widens it. */
-typedef union CasinoPadView {
-    PadPrefix canonical;
-    /* The four button words from +0x28 read as one doubleword; coin_main
-     * tests a pressed bit and a repeat bit together this way. */
-    struct {
-        unsigned char unmodeled_00[0x28];
-        u64 words;
-    } dword;
-    struct {
-        unsigned char unmodeled_00[0x2C];
-        u16 repeat;
-        unsigned char unmodeled_2e[0x36];
-        signed char stick[4];
-    } wide;
-} CasinoPadView;
-
-/* The poker "Play N coins" message and box width tables. The compiled form
- * copies each table onto the stack as a 16-byte aggregate before indexing
- * it, which is why each table is typed as a one-member array struct rather
- * than a bare array (a bare array cannot be copied by value in C). */
+/* The poker "Play N coins" message and box width tables, one entry per bet
+ * level. */
 typedef struct {
     const char *text[4];
 } PokerReadyMessageTable;
@@ -188,8 +157,7 @@ struct NgPanelPos {
     short y;
 };
 
-/* The four stake steps (1, 5, 10, 30) SlCoinEntry copies from the original
- * .rodata to its stack. */
+/* The four stake steps (1, 5, 10, 30) of SlCoinEntry, one per bet level. */
 struct StakeSteps {
     short step[4];
 };
@@ -361,7 +329,9 @@ enum CasinoGame {
 
 /* Game selector and per-game "initialised" flags used by MiniG_Main. */
 struct MiniGModeWork {
-    unsigned char unmodeled_000[0x4];
+    /* 0x00: InitWork clears this word with the three after it; nothing else
+     * in the TU reads or writes it, so its role is not modeled. */
+    int unknown_00;
     /* 0x04: the row (0..2) exchange_select's three-choice submenu stores.
      * Not sure what the three choices are. */
     int exchange_choice;
@@ -395,54 +365,55 @@ struct SlReelPanel {
     int size;
 };
 
-/* The casino's 0x250-byte local work block (Gwork in mini_g.c), shared by the
- * games; each game reads it through its own view. The word view reaches the
- * fields that are not modeled. */
+/* The casino's local work block (Gwork in mini_g.c, 0x250 bytes in the
+ * original), shared by the games: each game reads it through its own view,
+ * and the views overlap on purpose. The bet level the menu stores is the
+ * level the slot and poker read, and the slot's payout is the stake of the
+ * Nine Reel game. */
 union CasinoWork {
-    int words[148];
     struct PokerDealWork poker_deal;
     struct SlotWork slot;
     struct NineGameWork nine;
     struct MiniGModeWork modes;
     struct ViewerWork viewer;
 };
+_Static_assert(offsetof(struct MiniGModeWork, level) == offsetof(struct SlotWork, level), "the bet level");
+_Static_assert(offsetof(struct MiniGModeWork, level) == offsetof(struct PokerDealWork, level), "the bet level");
+_Static_assert(offsetof(struct SlotWork, payout) == offsetof(struct NineGameWork, payout), "the payout");
+_Static_assert(offsetof(struct NineGameWork, reel) == 0xC2 && offsetof(struct MiniGModeWork, initialized) == 0x240 &&
+                   offsetof(struct ViewerWork, sample) + sizeof(int) * 30 == 0x240,
+               "the original's offsets");
 
-/* Fixed EE RAM buffers the casino loads its assets into (CASINO.res and the
- * textures, in address order); the drawing code uploads each texture from
- * the same address. */
-#define CASINO_RES_BUFFER ((void *)0x01000000)
-#define SLOT_1_TEX_BUFFER ((void *)0x01008000)
-#define SLOT_2_TEX_BUFFER ((void *)0x01048800)
-#define BASE_TEX_BUFFER ((void *)0x01089000)
-#define SLOT_W1_TEX_BUFFER ((void *)0x010C9800)
-#define SLOT_HELP_TEX_BUFFER ((void *)0x0110A000)
-#define MENU_BG_TEX_BUFFER ((void *)0x0114A800)
-#define MENU_WINDOW_TEX_BUFFER ((void *)0x0118B000)
-#define COIN_EXCHANGE_TEX_BUFFER ((void *)0x011CB800)
-#define SHOP_EXCHANGE_TEX_BUFFER ((void *)0x0120C000)
-#define VW_DATAVIEWER_TEX_BUFFER ((void *)0x0124C800)
-#define POKER_SPADE_TEX_BUFFER ((void *)0x0128D000)
-#define POKER_CLOVER_TEX_BUFFER ((void *)0x012CD800)
-#define POKER_HEART_TEX_BUFFER ((void *)0x0130E000)
-#define POKER_DIA_TEX_BUFFER ((void *)0x0134E800)
-#define POKER_TABLE1_TEX_BUFFER ((void *)0x0138F000)
-#define POKER_TABLE2_TEX_BUFFER ((void *)0x013CF800)
-#define VW_SAM_TEX_BUFFER ((void *)0x01410000)
-#define VW_IMAGE_1_BUFFER ((void *)0x01491000)
-#define VW_IMAGE_2_BUFFER ((void *)0x014D1800)
-#define VW_IMAGE_3_BUFFER ((void *)0x01512000)
-#define VW_IMAGE_4_BUFFER ((void *)0x01552800)
-#define TEST_MODE_BASE_TEX_BUFFER ((void *)0x01593000)
+/* The buffers the casino reads its texture sets into (the original's fixed
+ * places of upper memory, in address order). The drawing code uploads the set
+ * of a buffer before it draws from it. */
+enum CasinoTextureBuffer {
+    SLOT_1_TEX_BUFFER,
+    SLOT_2_TEX_BUFFER,
+    BASE_TEX_BUFFER,
+    SLOT_W1_TEX_BUFFER,
+    SLOT_HELP_TEX_BUFFER,
+    MENU_BG_TEX_BUFFER,
+    MENU_WINDOW_TEX_BUFFER,
+    COIN_EXCHANGE_TEX_BUFFER,
+    SHOP_EXCHANGE_TEX_BUFFER,
+    VW_DATAVIEWER_TEX_BUFFER,
+    POKER_SPADE_TEX_BUFFER,
+    POKER_CLOVER_TEX_BUFFER,
+    POKER_HEART_TEX_BUFFER,
+    POKER_DIA_TEX_BUFFER,
+    POKER_TABLE1_TEX_BUFFER,
+    POKER_TABLE2_TEX_BUFFER,
+    VW_SAM_TEX_BUFFER,
+    VW_IMAGE_1_BUFFER,
+    VW_IMAGE_2_BUFFER,
+    VW_IMAGE_3_BUFFER,
+    VW_IMAGE_4_BUFFER,
+    TEST_MODE_BASE_TEX_BUFFER,
+    CASINO_TEX_BUFFER_COUNT
+};
 
-/* Buffers of MUSIC_CALL: the sequence (SMD) and wave (SWD) data of the
- * requested track, and the two files of the sound effect bank that it
- * loads first (read in this order). */
-#define CASINO_MUSIC_SMD_BUFFER ((void *)0x015A3000)
-#define CASINO_MUSIC_SWD_BUFFER ((void *)0x017A3000)
-#define CASINO_EFFECT_1_BUFFER ((void *)0x017A7000)
-#define CASINO_EFFECT_2_BUFFER ((void *)0x017B7000)
-
-/* The casino's part of the persistent save block (SaveData + 0x15190). */
+/* The casino's part of the persistent save block (X1_SAVE_MINIGAME_1). */
 struct CasinoSaveWork {
     /* One flag per shop prize: set when the prize has been bought
      * (shop_main), and for prizes 6..35 also the enable flag of the viewer's
@@ -452,7 +423,7 @@ struct CasinoSaveWork {
 };
 
 /* Casino settings, prizes and coin-purchase offers of the CASINO.res asset.
- * RES_* and ResData are original ELF symbols; the historical RES expansion
+ * RES_* and ResData are the original names; the historical RES expansion
  * is not attested. The member names describe the observed CASINO.res. */
 typedef struct CasinoPrize {
     int coin_cost;
@@ -476,5 +447,7 @@ typedef struct CasinoResourcePrefix {
     int sound_effect_id[256];
     int debug_mode;
 } CasinoResourcePrefix;
+_Static_assert(sizeof(CasinoResourcePrefix) == 7488, "CASINO.res as the disc has it");
+_Static_assert(sizeof(struct CasinoSaveWork) <= 256, "the casino's block of the save data");
 
 #endif /* SRC_OV11_MINI_G_PRIVATE_H */

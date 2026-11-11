@@ -928,6 +928,9 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             for (const std::string &name : u.names)
                 if (!spec)
                     spec = find_texture_set_spec(name.c_str());
+            for (const std::string &name : u.names)
+                if (!spec)
+                    spec = casino_sketch_spec(name.c_str());
             std::vector<uint32_t> flags;
             bool monitor_sheet = false;
             for (const std::string &name : u.names)

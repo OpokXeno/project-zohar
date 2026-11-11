@@ -137,7 +137,81 @@ const TextureWindow kBattleCursor[] = {
     {0x000, 16, kPixelFormatT8, 0x028, 0, 0, 128, 128},
 };
 
+/* The sets of the Network Casino, data\\tanaka (src/ov11/mini_g.c).
+ *
+ * Each set is uploaded to block 0x3800, where the casino draws from, so the window bases count
+ * from the set's first block. A sprite descriptor (SpriteTex) names a palette block (clut_base)
+ * and a format, which MakeSprite turns into the texture word: format 0 reads 512 by 512 8-bit
+ * texels with a buffer width of 8 from the first block, format 2 reads 256 by 256 8-bit texels
+ * with a buffer width of 16 and format 3 reads 1024 by 1024 4-bit texels with a buffer width
+ * of 16. Format 1 (4-bit at the descriptor's own base) is in the code but no descriptor uses
+ * it. The windows below are the pairs of a set and a palette that the drawing code reaches:
+ * which set is uploaded when a descriptor is drawn follows the order of the draw calls. */
+#define CASINO_T8(palette) {0, 8, kPixelFormatT8, palette, 0, 0, 512, 512}
+
+/* The menu background, the slot and Nine Reel backgrounds, the poker table and the two
+ * exchange screens: one picture each through the palette at block 1020. */
+const TextureWindow kCasinoBackground[] = {CASINO_T8(1020)};
+/* The parts of the slot machine (base.xtx): the reels through 188, the reel windows through
+ * 316, the large digits through 692, the spin and gets-down buttons through 436, the stop
+ * buttons, guide points and time bars through 564, the pay table, small digits and labels
+ * through 444, the pay lines, bonus bar and reel change panel through 180, the pay windows
+ * and lamps through 572 and the Nine Reel symbols through 308. The background of the test
+ * mode (BGTEST_Tex) is drawn from the same set through block 1136, which lies behind the set's
+ * upload: that window holds no colours (the mode is not reachable). */
+const TextureWindow kCasinoBase[] = {
+    CASINO_T8(180), CASINO_T8(188), CASINO_T8(308), CASINO_T8(316), CASINO_T8(436),
+    CASINO_T8(444), CASINO_T8(564), CASINO_T8(572), CASINO_T8(692), CASINO_T8(1136),
+};
+/* The menu window, its cursor, the level and exchange labels and the digits of the exchange
+ * screens (window.xtx): format 2 through block 564. */
+const TextureWindow kCasinoWindow[] = {
+    {0, 16, kPixelFormatT8, 564, 0, 0, 256, 256},
+};
+/* The prize banners of the slot machine (w1.xtx). */
+const TextureWindow kCasinoPrizeBanner[] = {CASINO_T8(64)};
+/* The help pages of the slot machine and of Nine Reel (help_all.xtx). */
+const TextureWindow kCasinoHelp[] = {CASINO_T8(508)};
+/* The poker parts (poker_2.xtx): the message window, dialogs, rate table and bonus panel
+ * through 1020, the dialog choices and card selectors through 988, the cursor through 1000,
+ * the result lamp through 756, the coin frames through 636, the digits through 1016 and the
+ * bonus markers and pointers through 1004. */
+const TextureWindow kCasinoPoker[] = {
+    CASINO_T8(636), CASINO_T8(756), CASINO_T8(988), CASINO_T8(1000), CASINO_T8(1004), CASINO_T8(1016), CASINO_T8(1020),
+};
+/* The cards of one suit (spade, clover, heart, dia): ranks 1 to 10 through 1016, the court
+ * cards through 1020 and the card back through 1004. */
+const TextureWindow kCasinoCards[] = {CASINO_T8(1004), CASINO_T8(1016), CASINO_T8(1020)};
+/* The data viewer's background and key help (dataviewer.xtx). */
+const TextureWindow kCasinoViewer[] = {CASINO_T8(1012)};
+/* The 30 sketch previews of the data viewer (sam.xtx): format 3 through block 2046. */
+const TextureWindow kCasinoSamples[] = {
+    {0, 16, kPixelFormatT4, 2046, 0, 0, 1024, 1024},
+};
+/* One page of a design sketch (NN_Y1.xtx to NN_W4.xtx, see casino_sketch_windows). */
+const TextureWindow kCasinoSketch[] = {CASINO_T8(896)};
+#undef CASINO_T8
+
+#define CASINO_SET(name, windows) {"data\\tanaka\\" name, windows, sizeof(windows) / sizeof(windows[0])}
+
 const TextureSetSpec kSpecs[] = {
+    CASINO_SET("BG.xtx", kCasinoBackground),
+    CASINO_SET("slot_1.xtx", kCasinoBackground),
+    CASINO_SET("slot_2.xtx", kCasinoBackground),
+    CASINO_SET("poker_1.xtx", kCasinoBackground),
+    CASINO_SET("exchange1.xtx", kCasinoBackground),
+    CASINO_SET("exchange2.xtx", kCasinoBackground),
+    CASINO_SET("base.xtx", kCasinoBase),
+    CASINO_SET("window.xtx", kCasinoWindow),
+    CASINO_SET("w1.xtx", kCasinoPrizeBanner),
+    CASINO_SET("help_all.xtx", kCasinoHelp),
+    CASINO_SET("poker_2.xtx", kCasinoPoker),
+    CASINO_SET("spade.xtx", kCasinoCards),
+    CASINO_SET("clover.xtx", kCasinoCards),
+    CASINO_SET("heart.xtx", kCasinoCards),
+    CASINO_SET("dia.xtx", kCasinoCards),
+    CASINO_SET("dataviewer.xtx", kCasinoViewer),
+    CASINO_SET("sam.xtx", kCasinoSamples),
     {"data\\yajima\\title_obj.xtx", kTitleObjects, sizeof(kTitleObjects) / sizeof(kTitleObjects[0])},
     {"data\\endou\\cfwin.xtx", kFieldWindow, sizeof(kFieldWindow) / sizeof(kFieldWindow[0])},
     {"data\\yajima\\cf_rader00.xtx", kRadar, sizeof(kRadar) / sizeof(kRadar[0])},
@@ -183,6 +257,25 @@ const TextureSetSpec *find_texture_set_spec(const char *path) {
     for (const TextureSetSpec &spec : kSpecs)
         if (!std::strcmp(spec.path, path))
             return &spec;
+    return nullptr;
+}
+
+const TextureSetSpec *casino_sketch_spec(const char *path) {
+    /* data\tanaka\NN_Y1.xtx, NN_Y2.xtx (a tall sketch) and NN_W1.xtx to NN_W4.xtx (a wide one),
+     * NN from 01 to 30 (VW_ViewModeInit). */
+    static const char kPrefix[] = "data\\tanaka\\";
+    static const TextureSetSpec kSketch = {"data\\tanaka\\NN_XX.xtx", kCasinoSketch,
+                                           sizeof(kCasinoSketch) / sizeof(kCasinoSketch[0])};
+    const size_t prefix = sizeof(kPrefix) - 1;
+    if (!path || std::strncmp(path, kPrefix, prefix) != 0 || std::strlen(path) != prefix + 9)
+        return nullptr;
+    const char *n = path + prefix;
+    const int number = (n[0] - '0') * 10 + (n[1] - '0');
+    if (!std::isdigit(static_cast<unsigned char>(n[0])) || !std::isdigit(static_cast<unsigned char>(n[1])) ||
+        number < 1 || number > 30 || n[2] != '_' || std::strcmp(n + 5, ".xtx") != 0)
+        return nullptr;
+    if ((n[3] == 'Y' && (n[4] == '1' || n[4] == '2')) || (n[3] == 'W' && n[4] >= '1' && n[4] <= '4'))
+        return &kSketch;
     return nullptr;
 }
 

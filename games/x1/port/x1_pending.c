@@ -106,13 +106,3 @@ X1_PENDING void x1_TanakaTest(void) {
     X1_PENDING_CALLED();
     NOTE("the test overlay 11 (TanakaTest)");
 }
-/* The minigame of overlay 11 (ov11/mini_g.c). Main reports that the game has ended, so that
- * its caller's loop returns. */
-X1_PENDING void x1_MiniG_Init(void) {
-    X1_PENDING_CALLED();
-    NOTE("the minigame of overlay 11 (MiniG_Init)");
-}
-X1_PENDING int x1_MiniG_Main(void) {
-    X1_PENDING_CALLED();
-    return 1;
-}

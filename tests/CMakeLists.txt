@@ -686,6 +686,18 @@ if(TARGET zohar_x1_main)
     target_link_options(test_x1_shooting_models PRIVATE -Wl,--allow-multiple-definition -Wl,--wrap=x1_xglRenderEntry)
     add_test(NAME test_x1_shooting_models COMMAND test_x1_shooting_models)
     set_tests_properties(test_x1_shooting_models PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT SDL_AUDIODRIVER=dummy)
+    # The Network Casino of overlay 11 (ov11/mini_g.c, compiled into the test to reach its work):
+    # CASINO.res, the poker and slot rules, and every screen run with the pad, with pictures.
+    add_executable(test_x1_minig test_x1_minig.c ${PROJECT_SOURCE_DIR}/games/x1/src/ov11/cajino_get.c)
+    target_link_libraries(test_x1_minig PRIVATE zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_minig PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main
+        ${PROJECT_SOURCE_DIR}/games/x1/src/ov11)
+    target_link_options(test_x1_minig PRIVATE -Wl,--allow-multiple-definition)
+    target_compile_definitions(test_x1_minig PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+    add_dependencies(test_x1_minig zohar_x1_project_pack)
+    add_test(NAME test_x1_minig COMMAND test_x1_minig)
+    set_tests_properties(test_x1_minig PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
 endif()
 
 # The render services on each graphics path of the machine.

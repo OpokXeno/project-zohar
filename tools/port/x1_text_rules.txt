@@ -537,3 +537,13 @@ decl src/main/tya.c:siPicNotice text
 object src/main/tya.c:siPicNotice text
 object src/ov12/rg_equip_type.c:x1_equipTypeWeaponName* text
 object src/ov12/rg_hissatu.c:x1_hissatuWeaponName* text
+
+# ---- The casino (ov11/mini_g.c)
+call x1_dprintf debug
+call CasinoTextureRead ident
+call CasinoFileRead ident
+call PoWindowMessage text
+decl src/ov11/mini_g.c:x1_pokerReadyTexts text
+object src/ov11/mini_g.c:x1_pokerPlay*CoinsText text
+decl src/ov11/mini_g.c:MUSICLIST_125 ident
+object src/ov11/mini_g.c:x1_casinoUmnModeText ident
