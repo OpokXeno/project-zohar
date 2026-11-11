@@ -943,6 +943,20 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_script_dialog PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
     target_link_options(test_x1_script_dialog PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_script_dialog COMMAND test_x1_script_dialog ${CMAKE_CURRENT_BINARY_DIR})
+
+    # The English labels of the original's developer tools: the lookup, the setting, every pair
+    # of the table against its original, the debug cursor's formatter, and the generator's check
+    # that the table is up to date with the sources and the overrides.
+    add_executable(test_x1_debug_text test_x1_debug_text.c)
+    foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+        if(TARGET zohar_x1_${_unit})
+            target_link_libraries(test_x1_debug_text PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+        endif()
+    endforeach()
+    target_link_libraries(test_x1_debug_text PRIVATE zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_debug_text PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/port)
+    add_test(NAME test_x1_debug_text COMMAND test_x1_debug_text)
+    add_test(NAME x1_debug_text_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/x1_debug_text_gen.py check)
 endif()
 
 # The render services on each graphics path of the machine.

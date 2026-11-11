@@ -8,6 +8,7 @@
 #include "x1_window.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
+#include "x1_debug_text.h"
 
 /*
  * The font module: the print queue, the control codes and the drawing of glyphs.
@@ -541,7 +542,7 @@ static void queue_number(unsigned int radix, unsigned int digits_minus_one, unsi
  * entries hold its arguments.
  */
 static void xglFontPrintSub(const FontPrintArgument *list) {
-    const char *text = list[0].text;
+    const char *text = x1_debug_text(list[0].text);
 
     list++;
     for (;;) {
@@ -598,7 +599,7 @@ static void xglFontPrintSub(const FontPrintArgument *list) {
                     queue_number(FONT_NUMERIC_FLOAT, 0xff, bits);
                 } break;
                 case 's': {
-                    const unsigned char *string = (const unsigned char *)list[0].text;
+                    const unsigned char *string = (const unsigned char *)x1_debug_text(list[0].text);
 
                     list++;
                     while (string != 0 && *string != 0) {
@@ -631,6 +632,7 @@ static void xglFontPrintSub(const FontPrintArgument *list) {
  * zero byte.
  */
 static void xglFontPrintDirectCore(const char *text) {
+    text = x1_debug_text(text);
     while (*text != 0) {
         unsigned char code = *text;
 
@@ -1948,7 +1950,7 @@ int x1_xglFontGetStringWidth2(const char *text, int delimiter) {
 }
 
 int x1_xglFontGetStringWidth(const char *text) {
-    return x1_xglFontGetStringWidth2(text, 0);
+    return x1_xglFontGetStringWidth2(x1_debug_text(text), 0);
 }
 
 /* The buffer the font file is loaded into. */

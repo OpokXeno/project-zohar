@@ -7,6 +7,7 @@
 #include "main/xgl_light.h"
 #include "camera.h"
 #include "main/xgl_pad.h"
+#include "x1_debug_text.h"
 
 /* The pad records of main/xgl_pad.c. */
 extern XglPadRecord x1_PadData[2];
@@ -163,7 +164,7 @@ void x1_DB_println(const char *format, ...) {
 
     if ((x1_xglFontGetFlags() & DB_FONT_FLAGS_ON) == DB_FONT_FLAGS_ON) {
         va_start(args, format);
-        vsprintf(buffer, format, args);
+        x1_debug_text_vsprintf(buffer, sizeof(buffer), format, args);
         va_end(args);
         if (dbMODE == 0) {
             x1_xglFontPrint(dbCX, dbCY, dbCZ, buffer);
@@ -181,7 +182,7 @@ int x1_DB_printf(const char *format, ...) {
         return 0;
     }
     va_start(args, format);
-    vsprintf(buffer, format, args);
+    x1_debug_text_vsprintf(buffer, sizeof(buffer), format, args);
     va_end(args);
     x1_xglFontPrint(dbCX, dbCY, dbCZ, buffer);
     dbCY += dbCH;

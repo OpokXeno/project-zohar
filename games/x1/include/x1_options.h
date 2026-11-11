@@ -24,6 +24,9 @@ typedef enum X1Option {
     /* The original's debug tools, as the game argument debug=1 opens them (bool,
      * x1_debug_tools.h). */
     X1_OPTION_DEBUG_MENUS,
+    /* English labels in the original's debug tools instead of the Japanese ones (bool,
+     * x1_debug_text.h). */
+    X1_OPTION_DEBUG_ENGLISH,
     X1_OPTION_COUNT
 } X1Option;
 

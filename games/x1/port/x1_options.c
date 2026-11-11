@@ -36,6 +36,12 @@ static const X1OptionSpec specs[X1_OPTION_COUNT] = {
      "developers' tools of the original game, and using them can break a play session. On: a "
      "session starts with them, as with the game argument debug=1 (debug=0 turns them off for one "
      "run). Off (default): as the retail game. Read when a session starts."},
+    {"game.x1.debug.english", "settings.game.x1.debug.english", 0, ZCFG_APPLY_NOW,
+     "The original's debug tools (the debug menu, the script debug menu with the event tools and "
+     "the light and wind editors, the pause debug pages and the test programs) print their labels "
+     "in Japanese. On: those labels are shown in English, with the same values in the same places. "
+     "It changes nothing else. Off (default): the original's Japanese labels. Takes effect at "
+     "once."},
 };
 
 static ZcfgOption *options[X1_OPTION_COUNT];

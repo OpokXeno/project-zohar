@@ -10,6 +10,7 @@
 #include "main/xgl_sound.h"
 #include "x1_script_mem.h"
 #include "x1_text.h"
+#include "x1_debug_text.h"
 
 /*
  * The font control strings TWSYS_draw emits before a component's own drawing
@@ -1319,6 +1320,7 @@ void x1_TMENU_setItem(TMenu *menu, int itemIndex, const char *text) {
     int lineWidth;
     unsigned char itemCapacity;
 
+    text = x1_debug_text(text);
     itemCapacity = menu->itemCapacity;
     if (itemIndex < 0) {
         for (candidateIndex = 0; candidateIndex < itemCapacity; candidateIndex++) {
@@ -1358,7 +1360,7 @@ void x1_TMENU_addItem(TMenu *menu, const char *text) {
     int slot;
     int moreLines;
 
-    x1_MSG_convert(output, 0x400, text, -1);
+    x1_MSG_convert(output, 0x400, x1_debug_text(text), -1);
     lineStart = menu->nextQueryId;
     itemCount = menu->itemCount;
     maximumWidth = menu->width;

@@ -2,6 +2,7 @@
 #include "main/e_message.h"
 #include "main/end_print.h"
 #include "main/xgl_font.h"
+#include "x1_debug_text.h"
 
 /* Message string bytes: 1..25 start a font command (xglFontGetSPcodeSize
  * gives its argument bytes), 30 is followed by an icon id, 31 ends a page
@@ -233,7 +234,7 @@ void x1_eMessageDrawType01(EMessageParam *message) {
     max_width = message->wrap_width_half * 2;
     width_high = max_width / 256;
     width_low = max_width % 256;
-    text = message->text;
+    text = x1_debug_text(message->text);
     incomplete = 0;
     font_style = EMESSAGE_FONT_WIDTH_PROPORTIONAL;
     x_offset = 0;
