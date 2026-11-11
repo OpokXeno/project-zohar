@@ -1,4 +1,4 @@
-/* The game's settings: optional fixes and raised limits (x1_options.h). */
+/* The game's settings: optional fixes, raised limits and the debug tools (x1_options.h). */
 #include "x1_options.h"
 
 #include <stddef.h>
@@ -29,6 +29,13 @@ static const X1OptionSpec specs[X1_OPTION_COUNT] = {
      "before the end of the first, so the last picture of the effect's first part shows with the "
      "end of its palette overwritten. On: each file keeps its own bytes and that picture has its "
      "own colours. Off (default): as on the console. Takes effect when the card game starts."},
+    {"game.x1.debug.menus", "settings.game.x1.debug.menus", 0, ZCFG_APPLY_RESTART,
+     "The original's debug tools, which the retail game had no way into: the font's debug text, "
+     "and in the field SELECT opens the debug menu (L1 and R1 change its page, SELECT leaves) and "
+     "R3 the script debug menu with the event tools and the light and wind editors. These are the "
+     "developers' tools of the original game, and using them can break a play session. On: a "
+     "session starts with them, as with the game argument debug=1 (debug=0 turns them off for one "
+     "run). Off (default): as the retail game. Read when a session starts."},
 };
 
 static ZcfgOption *options[X1_OPTION_COUNT];

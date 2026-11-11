@@ -23,6 +23,21 @@ endif()
 add_library(zohar_warnings INTERFACE)
 target_compile_options(zohar_warnings INTERFACE -Wall -Wextra -Werror -Wno-unused-parameter)
 
+# Code whose results the game state depends on rounds every multiply and every add on its own,
+# as the original's float unit did: no fused multiply-add. Compilers fuse by default on ARM64
+# (and with FMA enabled on x86-64), which would give results that differ from the original and
+# between the platforms. MSVC itself does not fuse under /fp:precise, its default, unless
+# /fp:contract is given. Linked by the game libraries, the port's code and the base's runtime
+# and script sources.
+add_library(zohar_fp_strict INTERFACE)
+if(MSVC AND CMAKE_C_COMPILER_ID MATCHES "Clang")
+    target_compile_options(zohar_fp_strict INTERFACE /clang:-ffp-contract=off)
+elseif(MSVC)
+    target_compile_options(zohar_fp_strict INTERFACE /fp:precise)
+else()
+    target_compile_options(zohar_fp_strict INTERFACE -ffp-contract=off)
+endif()
+
 # Unused code of the static libraries is dropped at link time. This also removes
 # the imports that such code would bring in (the Rust runtime inside the graphics
 # library carries network functions that nothing calls).

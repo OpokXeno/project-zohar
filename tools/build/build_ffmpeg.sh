@@ -10,7 +10,13 @@
 # prefix, and the files are staged and moved into place. On macOS the libraries name
 # themselves by @rpath, so that the program finds them in its own folder.
 #
-# Needs: git, a C compiler, make, nasm, meson, ninja, pkg-config.
+# On Windows the script runs in an MSYS2 shell of the CLANG64 (or UCRT64) environment, whose
+# compiler builds for the system's universal C runtime: FFmpeg's configure then targets
+# mingw32 and installs each library as bin/NAME-MAJOR.dll with the import libraries
+# lib/libNAME.dll.a and lib/NAME.lib. The folder is named windows-AMD64 (or windows-ARM64)
+# after CMake's names of the system and the processor, which cmake/FFmpeg.cmake looks for.
+#
+# Needs: git, a C compiler, make, nasm, meson, ninja, pkg-config (and on Windows diffutils).
 # Usage: tools/build/build_ffmpeg.sh [jobs]
 # ZOHAR_DEP_CACHE in the environment names another download cache than third_party/_cache.
 set -eu
@@ -22,7 +28,27 @@ DAV1D_COMMIT=54706fc6bc0cdecab7e9593974a4039cc038fca7
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 JOBS=${1:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
-PLATFORM="$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m)"
+SYSTEM=$(uname -s)
+case "$SYSTEM" in
+MINGW*|MSYS*|CLANG*|UCRT*)
+    # Windows, in an MSYS2 shell. CMake names the processor as the system does.
+    case "$(uname -m)" in
+    x86_64) PLATFORM=windows-AMD64 ;;
+    aarch64|arm64) PLATFORM=windows-ARM64 ;;
+    *) echo "error: no Windows build for the processor $(uname -m)" >&2; exit 1 ;;
+    esac
+    WINDOWS=1
+    # The environment's own compiler (clang in CLANG64, gcc in UCRT64), for dav1d and FFmpeg.
+    if [ -z "${CC:-}" ]; then
+        if command -v clang >/dev/null 2>&1; then CC=clang; else CC=gcc; fi
+    fi
+    export CC
+    ;;
+*)
+    PLATFORM="$(echo "$SYSTEM" | tr '[:upper:]' '[:lower:]')-$(uname -m)"
+    WINDOWS=0
+    ;;
+esac
 CACHE="${ZOHAR_DEP_CACHE:-$ROOT/third_party/_cache}"
 PREFIX="$CACHE/ffmpeg-$FFMPEG_TAG-$PLATFORM"
 WORK="$CACHE/ffmpeg-build-$PLATFORM"
@@ -53,8 +79,14 @@ echo "== FFmpeg $FFMPEG_TAG"
 fetch https://github.com/FFmpeg/FFmpeg.git "$FFMPEG_TAG" "$FFMPEG_COMMIT" "$WORK/ffmpeg"
 cd "$WORK/ffmpeg"
 EXTRA=""
-if [ "$(uname -s)" = "Darwin" ]; then
+if [ "$SYSTEM" = "Darwin" ]; then
     EXTRA="--install-name-dir=@rpath"
+fi
+if [ "$WINDOWS" = 1 ]; then
+    # configure does not know the CLANG64 shell's system name, so the target is named. The
+    # toolchain's POSIX threads stay off, so that its threading library never has to travel
+    # beside the libraries: the configuration is otherwise the one of the other systems.
+    EXTRA="--target-os=mingw32 --cc=$CC --disable-pthreads"
 fi
 # The configure line. Components: the readers and decoders of the games' own
 # movies, and royalty-free modern ones for replacement movies.

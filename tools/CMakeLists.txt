@@ -1,4 +1,8 @@
 # Command-line tools.
+
+# The movie decoding libraries beside the programs of this folder on Windows (cmake/FFmpeg.cmake).
+cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
+
 add_executable(zconv zconv/main.cpp zconv/saves.cpp zconv/glyphs.cpp)
 target_link_libraries(zconv PRIVATE zohar_base zohar_x1_convert zohar_x1_saves zohar_stb zohar_warnings)
 

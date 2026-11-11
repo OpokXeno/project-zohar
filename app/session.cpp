@@ -81,6 +81,10 @@ struct Session {
     InputRuntime *input = nullptr;
     SettingsView settings;                /* the in-game settings page */
     SettingsAutosave *autosave = nullptr; /* writes the settings file at each change */
+    /* video.pause_unfocused, followed in a session with a window that a person uses: never in
+     * a hidden or a deterministic run, whose windows have no focus to lose. */
+    ZcfgOption *pause_unfocused = nullptr;
+    bool unfocused = false; /* the window lost the focus and has not had it back */
 };
 
 /* Whether the guide button of a gamepad drives a control of the game in the profile in effect
@@ -265,51 +269,85 @@ uint64_t hash_game_memory(size_t bytes) {
     return hash;
 }
 
+/* One event of the platform layer. Returns false for the request to quit. */
+bool handle_event(Session *s, ZpEvent &event) {
+    if (event.type == ZP_EVENT_FOCUS_LOST)
+        s->unfocused = true;
+    if (event.type == ZP_EVENT_FOCUS_GAINED)
+        s->unfocused = false;
+    /* A capture of a new binding on the settings page takes the presses first. */
+    if (s->overlay && zdbg_overlay_page_open(s->overlay) && settings_view_route_event(&s->settings, &event))
+        return true;
+    if (event.type == ZP_EVENT_GAMEPAD_BUTTON && event.b == kPadGuide && s->overlay && !guide_bound(s, event.a)) {
+        if (event.c)
+            toggle_settings_page(s);
+        return true;
+    }
+    bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
+    if (event.type == ZP_EVENT_RESIZED)
+        zr_context_resize(s->render, event.a, event.b);
+    if (event.type == ZP_EVENT_KEY_DOWN && !event.b) {
+        if (event.a == kScancodeF11 && s->display) {
+            display_cycle_window_mode(s->display);
+            return true;
+        }
+        if (event.a == kScancodeF1 && s->overlay) {
+            zdbg_overlay_set_visible(s->overlay, !zdbg_overlay_visible(s->overlay));
+            return true;
+        }
+        if (event.a == kScancodeF2 && s->overlay) {
+            toggle_settings_page(s);
+            return true;
+        }
+    }
+    if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
+        char name[128] = "";
+        zp_gamepad_name(event.a, name, sizeof(name));
+        zlog_write(s->log, ZLOG_INFO, "gamepad connected: %s (device %d)", name, event.a);
+    }
+    if (event.type == ZP_EVENT_GAMEPAD_REMOVED)
+        zlog_write(s->log, ZLOG_INFO, "gamepad disconnected (device %d)", event.a);
+    /* Device changes always reach the input module. Presses do not while the overlay uses them. */
+    if (!used || event.type == ZP_EVENT_GAMEPAD_ADDED || event.type == ZP_EVENT_GAMEPAD_REMOVED ||
+        event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_FOCUS_LOST)
+        zi_handle_event(&event);
+    return event.type != ZP_EVENT_QUIT;
+}
+
+/* While the window has lost the focus and video.pause_unfocused is on, the game stops here, on
+ * the thread that runs it: no logic frame, no new picture, and the sound outputs paused. Events
+ * are still taken, a few times a second, so that the focus coming back, a quit or a change of
+ * the window reach the program. The frame clock then forgets the pause, as after a long load.
+ * Returns false when the program is asked to quit. */
+bool pause_while_unfocused(Session *s) {
+    if (!s->pause_unfocused || !s->unfocused || !zcfg_get_bool(s->pause_unfocused))
+        return true;
+    zlog_write(s->log, ZLOG_INFO, "the window lost the focus: the game pauses until it has it back");
+    za_dev_pause_outputs(true);
+    bool keep_running = true;
+    while (keep_running && s->unfocused && zcfg_get_bool(s->pause_unfocused)) {
+        zp_sleep_until_ns(zp_time_ns() + 50000000ull);
+        ZpEvent event;
+        while (zp_poll_event(&event))
+            keep_running = handle_event(s, event) && keep_running;
+        settings_autosave_flush(s->autosave);
+    }
+    za_dev_pause_outputs(false);
+    zrt_clock_restart();
+    s->last_turn_ns = 0;
+    zlog_write(s->log, ZLOG_INFO, "the game goes on");
+    return keep_running;
+}
+
 /* The main thread's turn, once per round of the game's threads. */
 bool service(void *user) {
     Session *s = static_cast<Session *>(user);
     bool keep_running = true;
     ZpEvent event;
-    while (zp_poll_event(&event)) {
-        /* A capture of a new binding on the settings page takes the presses first. */
-        if (s->overlay && zdbg_overlay_page_open(s->overlay) && settings_view_route_event(&s->settings, &event))
-            continue;
-        if (event.type == ZP_EVENT_GAMEPAD_BUTTON && event.b == kPadGuide && s->overlay && !guide_bound(s, event.a)) {
-            if (event.c)
-                toggle_settings_page(s);
-            continue;
-        }
-        bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
-        if (event.type == ZP_EVENT_QUIT)
-            keep_running = false;
-        if (event.type == ZP_EVENT_RESIZED)
-            zr_context_resize(s->render, event.a, event.b);
-        if (event.type == ZP_EVENT_KEY_DOWN && !event.b) {
-            if (event.a == kScancodeF11 && s->display) {
-                display_cycle_window_mode(s->display);
-                continue;
-            }
-            if (event.a == kScancodeF1 && s->overlay) {
-                zdbg_overlay_set_visible(s->overlay, !zdbg_overlay_visible(s->overlay));
-                continue;
-            }
-            if (event.a == kScancodeF2 && s->overlay) {
-                toggle_settings_page(s);
-                continue;
-            }
-        }
-        if (event.type == ZP_EVENT_GAMEPAD_ADDED) {
-            char name[128] = "";
-            zp_gamepad_name(event.a, name, sizeof(name));
-            zlog_write(s->log, ZLOG_INFO, "gamepad connected: %s (device %d)", name, event.a);
-        }
-        if (event.type == ZP_EVENT_GAMEPAD_REMOVED)
-            zlog_write(s->log, ZLOG_INFO, "gamepad disconnected (device %d)", event.a);
-        /* Device changes always reach the input module. Presses do not while the overlay uses them. */
-        if (!used || event.type == ZP_EVENT_GAMEPAD_ADDED || event.type == ZP_EVENT_GAMEPAD_REMOVED ||
-            event.type == ZP_EVENT_KEY_UP || event.type == ZP_EVENT_FOCUS_LOST)
-            zi_handle_event(&event);
-    }
+    while (zp_poll_event(&event))
+        keep_running = handle_event(s, event) && keep_running;
+    if (keep_running)
+        keep_running = pause_while_unfocused(s);
     if (s->overlay) {
         /* The overlay takes the input while it is open, and the game sees the pads at rest. */
         zi_set_blocked(s->no_input || zdbg_overlay_active(s->overlay));
@@ -525,6 +563,8 @@ int app_run_session(const AppArgs &args) {
      * display and keeps the clock and the sound of the step mode. */
     s.display =
         display_start(display_options, s.window, s.render, game->discs[0].field_rate_millihertz, args.step, s.log);
+    if (!args.hidden && !args.step)
+        s.pause_unfocused = display_options.pause_unfocused;
     /* From here on every change of a setting is written at once, so that a crash loses none. The
      * command line's settings are held for the run and do not reach the file (display.h). */
     s.autosave = settings_autosave_start(settings, settings_path);

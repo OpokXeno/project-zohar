@@ -53,7 +53,8 @@ const ZstrEntry kStrings[] = {
     {"launcher.about", "About"},
     {"launcher.about_text",
      "Project Zohar is free software under the MIT license. It contains no game data: the data comes from your own "
-     "disc. Third-party libraries and their licenses are listed in the folder third_party of the distribution."},
+     "disc. The third-party components and their license texts are in the folder licenses of the distribution, "
+     "listed in licenses/README.md."},
     {"launcher.quit", "Quit"},
     {"launcher.no_device", "No usable graphics device was found."},
 
@@ -146,6 +147,7 @@ const ZstrEntry kStrings[] = {
     {"settings.video.integer_aspect.label", "Integer scale proportions"},
     {"settings.video.filter.label", "Filter"},
     {"settings.video.line_blend.label", "Line blend"},
+    {"settings.video.pause_unfocused.label", "Pause in the background"},
     {"settings.ui.language.label", "Language"},
     {"settings.ui.font.label", "Font file"},
     {"settings.ui.font_size.label", "Font size"},

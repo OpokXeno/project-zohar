@@ -35,7 +35,7 @@
 "session.start.no_device" = "No se ha encontrado ningún dispositivo gráfico utilizable."
 "launcher.settings" = "Ajustes"
 "launcher.about" = "Acerca de"
-"launcher.about_text" = "Project Zohar es software libre bajo la licencia MIT. No contiene datos del juego: los datos salen de tu propio disco. Las bibliotecas de terceros y sus licencias se enumeran en la carpeta third_party de la distribución."
+"launcher.about_text" = "Project Zohar es software libre bajo la licencia MIT. No contiene datos del juego: los datos salen de tu propio disco. Los componentes de terceros y los textos de sus licencias están en la carpeta licenses de la distribución, enumerados en licenses/README.md."
 "launcher.quit" = "Salir"
 
 "launcher.saves" = "Partidas guardadas"
@@ -159,6 +159,8 @@
 "settings.video.line_blend.choice.game" = "juego"
 "settings.video.line_blend.choice.off" = "desactivada"
 "settings.video.line_blend.choice.on" = "activada"
+"settings.video.pause_unfocused.label" = "Pausa en segundo plano"
+"settings.video.pause_unfocused" = "Cuando la ventana del juego pierde el foco, el juego se detiene hasta que la ventana lo recupera: ningún fotograma del juego, ninguna imagen nueva y ningún sonido. Desmarcado: el juego sigue en segundo plano."
 
 # Las opciones de la interfaz.
 "settings.ui.language.label" = "Idioma"
@@ -315,3 +317,4 @@
 "input.source.dead_zone" = "{1}, zona muerta del {2} %"
 "settings.game.x1.limit.battle_file_areas" = "El original lee los modelos y los movimientos de una batalla en zonas de tamaño fijo, colocadas una detrás de otra: 1,5 MiB para el modelo de cada miembro del grupo, 1 MiB para el de cada enemigo, 256 KiB para los movimientos de un miembro del grupo y 200 KiB para los de un enemigo. Unos pocos archivos son mayores que su zona e invaden la siguiente, y el archivo que se carga allí después les sobrescribe el final. Algunas batallas no pueden continuar entonces, en la consola igual que aquí: la batalla 40.2 de la historia (campo 1211) se detiene antes del primer golpe porque los tiempos de movimiento del jefe quedan sobrescritos, y las batallas de prueba 0.5 y 0.92 se detienen o se cuelgan. Activado: cada zona tiene sitio para el archivo más grande de su clase que hay en el disco, y ningún archivo sobrescribe a otro. Desactivado (por defecto): los tamaños del original y lo que se deriva de ellos. Se aplica al reiniciar."
 "settings.game.x1.fix.card_attack_palette" = "El juego de cartas del original lee el segundo archivo del efecto de ataque directo 0x380 bytes antes del final del primero, de modo que la última imagen de la primera parte del efecto se muestra con el final de su paleta sobrescrito. Activado: cada archivo conserva sus propios bytes y esa imagen tiene sus propios colores. Desactivado (por defecto): como en la consola. Tiene efecto cuando empieza el juego de cartas."
+"settings.game.x1.debug.menus" = "Las herramientas de depuración del original, a las que el juego comercial no daba acceso: el texto de depuración de la fuente, y en el campo SELECT abre el menú de depuración (L1 y R1 cambian de página, SELECT sale) y R3 el menú de depuración de guiones con las herramientas de eventos y los editores de luces y de viento. Son las herramientas de los desarrolladores del juego original, y usarlas puede estropear una partida. Activado: una sesión empieza con ellas, como con el argumento de juego debug=1 (debug=0 las desactiva durante una ejecución). Desactivado (por defecto): como el juego comercial. Se lee al empezar una sesión."

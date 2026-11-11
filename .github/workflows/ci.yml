@@ -23,6 +23,11 @@ jobs:
           - name: macos-arm64
             os: macos-14
     steps:
+      - name: Keep line endings (Windows)
+        # The runner's git writes CRLF line endings by default, which the shell scripts cannot have.
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - name: Install tools (Linux)
@@ -43,6 +48,26 @@ jobs:
         if: runner.os == 'Windows'
         run: choco install ninja llvm -y
 
+      - name: Install the shell for the movie decoding library (Windows)
+        # MSYS2's CLANG64 environment: a POSIX shell, make and a clang that builds for the
+        # system's universal C runtime, with nasm, meson, ninja and pkg-config of the same
+        # environment. Its folders stay off the path of the other steps.
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          update: false
+          install: >-
+            git
+            make
+            diffutils
+          pacboy: >-
+            toolchain:p
+            nasm:p
+            meson:p
+            ninja:p
+            pkgconf:p
+
       - name: Cache fetched dependencies
         uses: actions/cache@v4
         with:
@@ -52,9 +77,14 @@ jobs:
           key: deps-${{ matrix.name }}-${{ hashFiles('cmake/Dependencies.cmake', 'tools/build/build_ffmpeg.sh') }}
 
       - name: Build the movie decoding library
-        # The script needs a POSIX shell, make and nasm. Windows has no such build here yet,
-        # so its archive has no movie support.
+        # The script needs a POSIX shell, make and nasm. It does nothing when the cache holds
+        # the build of this script already.
         if: runner.os != 'Windows'
+        run: sh tools/build/build_ffmpeg.sh
+
+      - name: Build the movie decoding library (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
         run: sh tools/build/build_ffmpeg.sh
 
       - name: Configure
@@ -80,7 +110,7 @@ jobs:
           checked=0
           for archive in build/release/package/zohar-*.tar.gz build/release/package/zohar-*.zip; do
             [ -f "$archive" ] || continue
-            "$PY" tools/ci/legal_scan.py archive --repo . --text games/x1/text --list \
+            "$PY" tools/ci/legal_scan.py archive --repo . --text games/x1/text --list --expect-movies \
               --forbid-path "$GITHUB_WORKSPACE" "$archive"
             checked=$((checked + 1))
           done

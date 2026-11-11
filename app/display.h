@@ -28,13 +28,14 @@ struct DisplayOptions {
     ZcfgOption *display_name = nullptr;         /* name of the display, found first when present */
     ZcfgOption *exclusive_resolution = nullptr; /* "desktop" or "WIDTHxHEIGHT" or "WIDTHxHEIGHT@HZ" */
     ZcfgOption *backend = nullptr;
-    ZcfgOption *vsync = nullptr;          /* ZR_VSYNC_ */
-    ZcfgOption *frame_limiter = nullptr;  /* bool */
-    ZcfgOption *field_rate = nullptr;     /* DISPLAY_RATE_ */
-    ZcfgOption *scale = nullptr;          /* ZR_SCALE_ FIT, INTEGER, STRETCH */
-    ZcfgOption *integer_aspect = nullptr; /* ZR_ASPECT_ */
-    ZcfgOption *filter = nullptr;         /* ZR_PRESENT_ */
-    ZcfgOption *line_blend = nullptr;     /* ZR_LINE_BLEND_ */
+    ZcfgOption *vsync = nullptr;           /* ZR_VSYNC_ */
+    ZcfgOption *frame_limiter = nullptr;   /* bool */
+    ZcfgOption *field_rate = nullptr;      /* DISPLAY_RATE_ */
+    ZcfgOption *scale = nullptr;           /* ZR_SCALE_ FIT, INTEGER, STRETCH */
+    ZcfgOption *integer_aspect = nullptr;  /* ZR_ASPECT_ */
+    ZcfgOption *filter = nullptr;          /* ZR_PRESENT_ */
+    ZcfgOption *line_blend = nullptr;      /* ZR_LINE_BLEND_ */
+    ZcfgOption *pause_unfocused = nullptr; /* bool, followed by the session (session.cpp) */
 };
 
 /* Registers the options in the registry (once per registry) and returns them. */

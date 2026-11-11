@@ -40,6 +40,7 @@ struct Stepped {
 struct Rate {
     std::mutex mutex;
     double ratio = 1.0;
+    bool paused = false; /* za_dev_pause_outputs */
     std::vector<ZaDevice *> devices;
 } g_rate;
 
@@ -124,9 +125,24 @@ ZaDevice *za_dev_open(ZaBank *bank) {
         if (g_rate.ratio != 1.0)
             SDL_SetAudioStreamFrequencyRatio(d->stream, static_cast<float>(g_rate.ratio));
         g_rate.devices.push_back(d);
+        if (g_rate.paused)
+            return d;
     }
     SDL_ResumeAudioStreamDevice(d->stream);
     return d;
+}
+
+void za_dev_pause_outputs(bool paused) {
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    if (g_rate.paused == paused)
+        return;
+    g_rate.paused = paused;
+    for (ZaDevice *d : g_rate.devices) {
+        if (paused)
+            SDL_PauseAudioStreamDevice(d->stream);
+        else
+            SDL_ResumeAudioStreamDevice(d->stream);
+    }
 }
 
 void za_dev_set_rate(double ratio) {
@@ -211,8 +227,8 @@ void za_dev_step_to(uint64_t time_ns) {
     for (ZaDevice *d : g_stepped.devices) {
         uint64_t elapsed = g_stepped.time_ns - d->opened_at_ns;
         /* Seconds and the remainder apart, so the product cannot overflow. */
-        uint64_t due = elapsed / 1000000000ull * ZA_DEV_SAMPLE_RATE +
-                       elapsed % 1000000000ull * ZA_DEV_SAMPLE_RATE / 1000000000ull;
+        uint64_t due =
+            elapsed / 1000000000ull * ZA_DEV_SAMPLE_RATE + elapsed % 1000000000ull * ZA_DEV_SAMPLE_RATE / 1000000000ull;
         if (due <= d->frames_due)
             continue;
         uint64_t count = due - d->frames_due;

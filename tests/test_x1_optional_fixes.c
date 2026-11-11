@@ -7,11 +7,15 @@
  * areas are made once per process, so the raised layout is checked in a second run of this
  * program (argument "raised"). game.x1.fix.card_attack_palette: the card game's overlapping
  * load of its attack effect is made by default and not with the option on.
+ * game.x1.debug.menus: the session's start leaves the original's debug tools off by default and
+ * switches them on with the option, and the game argument debug= overrides the option.
  *
  * Arguments: the main pack, then "raised" for the second run. Exit code 77 when the pack is
  * absent (the checks without game data have run). */
 #include "ov01/data_unit_org_get.h"
+#include "x1_boot.h"
 #include "x1_card_files.h"
+#include "x1_debug_tools.h"
 #include "x1_options.h"
 #include "zohar/zcfg.h"
 #include "zohar/zfs.h"
@@ -59,7 +63,8 @@ static void check_registry(void) {
         CHECK(o != 0);
         if (o == 0)
             continue;
-        CHECK(!strncmp(key, "game.x1.fix.", 12) || !strncmp(key, "game.x1.limit.", 14));
+        CHECK(!strncmp(key, "game.x1.fix.", 12) || !strncmp(key, "game.x1.limit.", 14) ||
+              !strncmp(key, "game.x1.debug.", 14));
         CHECK(zcfg_description(o) != 0 && strlen(zcfg_description(o)) > 40);
         CHECK(zcfg_description_key(o) != 0 && !strncmp(zcfg_description_key(o), "settings.", 9) &&
               !strcmp(zcfg_description_key(o) + 9, key));
@@ -71,6 +76,8 @@ static void check_registry(void) {
         CHECK(x1_option((X1Option)i) == 0);
     }
     CHECK(zcfg_apply(zcfg_find(registry, "game.x1.limit.battle_file_areas")) == ZCFG_APPLY_RESTART);
+    CHECK(zcfg_apply(zcfg_find(registry, "game.x1.debug.menus")) == ZCFG_APPLY_RESTART);
+    CHECK(strstr(zcfg_description(zcfg_find(registry, "game.x1.debug.menus")), "can break a play session") != 0);
     x1_options_register(0);
     zcfg_registry_destroy(registry);
 }
@@ -94,6 +101,45 @@ static void check_card_attack_palette(void) {
     CHECK(x1_card_atac_overlap() == 0);
     CHECK(o != 0 && zcfg_set_bool(o, false) == Z_OK);
     CHECK(x1_card_atac_overlap() == 1);
+    x1_options_register(0);
+    zcfg_registry_destroy(registry);
+}
+
+/* ---- game.x1.debug.menus ---- */
+
+/* The start of a session (x1_module.c) reads the option, then the game arguments. */
+static int session_debug_entry(int argc, const char *const *argv) {
+    x1_debug_tools_set_enabled(0);
+    x1_debug_tools_read_option();
+    x1_boot_read_arguments(argc, argv);
+    return x1_debug_tools_enabled();
+}
+
+static void check_debug_menus(void) {
+    static const char *const none[] = {"x1"};
+    static const char *const on[] = {"x1", "debug=1"};
+    static const char *const off[] = {"x1", "debug=0"};
+    ZcfgRegistry *registry = zcfg_registry_create();
+    ZcfgOption *o;
+
+    /* Without a registry and with the default the debug entry stays off, and the argument
+     * alone opens it. */
+    x1_options_register(0);
+    CHECK(session_debug_entry(1, none) == 0);
+    CHECK(session_debug_entry(2, on) == 1);
+    x1_options_register(registry);
+    o = zcfg_find(registry, "game.x1.debug.menus");
+    CHECK(o != 0 && zcfg_is_default(o) && !zcfg_get_bool(o));
+    CHECK(session_debug_entry(1, none) == 0);
+    /* The option on: every session starts with it, and debug=0 turns it off for one run. */
+    CHECK(o != 0 && zcfg_set_bool(o, true) == Z_OK);
+    CHECK(session_debug_entry(1, none) == 1);
+    CHECK(session_debug_entry(2, off) == 0);
+    CHECK(session_debug_entry(2, on) == 1);
+    if (o)
+        zcfg_reset(o);
+    CHECK(session_debug_entry(1, none) == 0);
+    x1_debug_tools_set_enabled(0);
     x1_options_register(0);
     zcfg_registry_destroy(registry);
 }
@@ -265,6 +311,7 @@ int main(int argc, char **argv) {
 
     check_registry();
     check_card_attack_palette();
+    check_debug_menus();
     check_sizes();
     check_block(0);
     {

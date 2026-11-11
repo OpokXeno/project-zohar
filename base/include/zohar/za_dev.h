@@ -33,6 +33,10 @@ uint64_t za_dev_clock_source(void *user);
  * picture and sound together. Applies to open devices and to those opened later. Stepped
  * devices are not affected. The ratio is limited to 0.5 to 2. */
 void za_dev_set_rate(double ratio);
+/* Pauses every system output, and those opened later, or lets them play again. A paused output
+ * hands nothing to the system and its played time stands still. Stepped devices are not
+ * affected. */
+void za_dev_pause_outputs(bool paused);
 
 /* ---- Stepped output, for deterministic runs ----
  * Chosen before za_dev_open, it makes the devices open no system output. Their banks are

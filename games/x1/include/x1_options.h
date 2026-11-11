@@ -1,5 +1,6 @@
-/* The game's settings: the optional fixes of the original's defects (game.x1.fix.*) and the
- * original's limits that can be raised (game.x1.limit.*).
+/* The game's settings: the optional fixes of the original's defects (game.x1.fix.*), the
+ * original's limits that can be raised (game.x1.limit.*) and the way into the original's debug
+ * tools (game.x1.debug.*).
  *
  * Every option defaults to the original's behaviour. The game's code reads an option at the
  * site of the defect or limit through x1_option. games/x1/ORIGINAL_DEFECTS.txt lists every
@@ -20,6 +21,9 @@ typedef enum X1Option {
     /* The card game's direct attack effect without the colours of atac_b.bin in its last
      * picture (bool). */
     X1_OPTION_FIX_CARD_ATTACK_PALETTE,
+    /* The original's debug tools, as the game argument debug=1 opens them (bool,
+     * x1_debug_tools.h). */
+    X1_OPTION_DEBUG_MENUS,
     X1_OPTION_COUNT
 } X1Option;
 

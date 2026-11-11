@@ -4,7 +4,7 @@
   legal_scan.py source [root]      scans the tracked source tree
   legal_scan.py binary [--text <folder>]... <file>...   scans built executables
   legal_scan.py archive [--repo <root>] [--text <folder>]... [--forbid-path <folder>]...
-                [--list] <archive or folder>   checks a release archive
+                [--list] [--expect-movies] <archive or folder>   checks a release archive
 
 The source scan fails on:
   - files that are disc data by their first bytes (packed game files, console
@@ -31,7 +31,10 @@ project data packs are exempt: they hold the game text tables), no network impor
 license texts of every component of the repository's licenses/ (with --repo, byte for
 byte), every shared library belongs to a listed component, every library a program needs is
 in the archive or part of the system, run paths are relative to the program, and no file
-names a folder of the build machine (--repo, --forbid-path).
+names a folder of the build machine (--repo, --forbid-path). With --expect-movies the
+archive must hold the movie decoding libraries (avformat, avcodec, avutil and swresample, in
+the system's naming: libavcodec.so.N, libavcodec.N.dylib or avcodec-N.dll) and a program
+must need each of them, as every release does.
 
 The words searched for are stored here in a shifted form so that this script
 does not trip its own scan and no such name sits in the repository in clear.
@@ -342,7 +345,16 @@ ZPK_KIND_PROJECT = 3
 LIBRARY_COMPONENTS = [
     (re.compile(r"^(lib)?(avcodec|avformat|avutil|swresample)\b"), "ffmpeg"),
     (re.compile(r"^(lib)?SDL3\b"), "sdl"),
+    (re.compile(r"^(vcruntime140|vcruntime140_1|msvcp140)\.dll$", re.IGNORECASE), "msvc-runtime"),
 ]
+# The movie decoding libraries of every release (--expect-movies).
+MOVIE_LIBRARIES = ("avformat", "avcodec", "avutil", "swresample")
+
+
+def movie_library(leaf, name):
+    """Whether the file name is a shared library of the movie decoding library name."""
+    return re.fullmatch(rf"lib{name}\.so(\.[0-9]+)*|lib{name}(\.[0-9]+)*\.dylib|{name}-[0-9]+\.dll", leaf,
+                        re.IGNORECASE) is not None
 # Libraries of the operating system that a program may need without the archive carrying them.
 SYSTEM_LIBRARIES = re.compile(
     r"^(libc\.so\.6|libm\.so\.6|libdl\.so\.2|libpthread\.so\.0|librt\.so\.1|libstdc\+\+\.so\.6|libgcc_s\.so\.1|"
@@ -552,7 +564,7 @@ def zpk_keys(data):
     return keys
 
 
-def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False):
+def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False, expect_movies=False):
     results = {}  # check -> list of problems
     checks = ["layout", "disc data", "development kit", "names", "emulator", "network", "licenses", "libraries",
               "run paths", "build paths", "game text"]
@@ -607,6 +619,7 @@ def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False):
 
         present = {rel.split("/")[-1] for rel, _ in files}
         libraries = {rel for rel, kind in kinds.items() if kind == "shared library"}
+        program_needs = set()  # the file names of the libraries that the programs need
         for rel, full in files:
             if os.path.islink(full):
                 # A link of a library to its full version: the file it names is checked itself.
@@ -678,6 +691,8 @@ def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False):
                 results["network"].append(f"{rel}: imports the network function '{name}'")
             for needed in info["needed"]:
                 leaf = re.split(r"[\\/]", needed)[-1]
+                if kinds[rel] == "program":
+                    program_needs.add(leaf)
                 if NETWORK_LIBRARIES.match(leaf):
                     results["network"].append(f"{rel}: needs the network library '{needed}'")
                 if leaf not in present and not SYSTEM_LIBRARIES.match(needed) and not SYSTEM_LIBRARIES.match(leaf):
@@ -738,6 +753,12 @@ def scan_archive(path, repo=None, text_folders=(), forbid=(), listing=False):
                 results["licenses"].append(f"{rel}: a shared library of no listed component")
             elif component not in components:
                 results["licenses"].append(f"{rel}: its component '{component}' has no license texts in the archive")
+        if expect_movies:
+            for name in MOVIE_LIBRARIES:
+                if not any(movie_library(rel.split("/")[-1], name) for rel in libraries):
+                    results["libraries"].append(f"the movie decoding library {name} is not in the archive")
+                if not any(movie_library(leaf, name) for leaf in program_needs):
+                    results["libraries"].append(f"no program needs the movie decoding library {name}")
     return report_archive(results, checks)
 
 
@@ -767,10 +788,13 @@ def main():
         return scan_binary(args, folders) if args else 2
     if len(sys.argv) >= 3 and sys.argv[1] == "archive":
         args = sys.argv[2:]
-        repo, folders, forbid, listing = None, [], [], False
+        repo, folders, forbid, listing, expect_movies = None, [], [], False, False
         while args and args[0].startswith("--"):
             if args[0] == "--list":
                 listing, args = True, args[1:]
+                continue
+            if args[0] == "--expect-movies":
+                expect_movies, args = True, args[1:]
                 continue
             if len(args) < 2:
                 break
@@ -788,7 +812,7 @@ def main():
             return 2
         if repo:
             forbid.append(os.path.abspath(repo))
-        return scan_archive(args[0], repo, folders, forbid, listing)
+        return scan_archive(args[0], repo, folders, forbid, listing, expect_movies)
     print(__doc__)
     return 2
 

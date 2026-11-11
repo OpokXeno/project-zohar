@@ -11,14 +11,44 @@ if(EXISTS "${_ffmpeg_dir}/.complete")
     foreach(_lib avformat avcodec swresample avutil)
         # Looked for again at every configure, so that another cache folder takes effect.
         unset(_ffmpeg_${_lib} CACHE)
-        find_library(_ffmpeg_${_lib} NAMES ${_lib} PATHS "${_ffmpeg_dir}/lib" "${_ffmpeg_dir}/bin" NO_DEFAULT_PATH REQUIRED)
+        # On Windows the program links the import library: NAME.lib, which FFmpeg's install
+        # puts in bin when the toolchain has a dlltool, else libNAME.dll.a in lib, which the
+        # linker takes as well.
+        find_library(_ffmpeg_${_lib} NAMES ${_lib} lib${_lib}.dll.a
+            PATHS "${_ffmpeg_dir}/lib" "${_ffmpeg_dir}/bin" NO_DEFAULT_PATH REQUIRED)
         target_link_libraries(zohar_ffmpeg INTERFACE "${_ffmpeg_${_lib}}")
     endforeach()
     set(ZOHAR_FFMPEG_LIBRARY_DIR "${_ffmpeg_dir}/lib")
     # Windows keeps the libraries themselves in bin, beside their import libraries' folder.
     set(ZOHAR_FFMPEG_RUNTIME_DIRS "${_ffmpeg_dir}/lib" "${_ffmpeg_dir}/bin")
+    if(WIN32)
+        # Windows finds a library beside the program or on the search path, and has no run
+        # path: the libraries are copied beside every program of the build tree that links
+        # them (zohar_ffmpeg_copy_dlls), and the archive puts them beside the program.
+        file(GLOB ZOHAR_FFMPEG_DLLS "${_ffmpeg_dir}/bin/*.dll")
+    endif()
     set(ZOHAR_HAVE_FFMPEG ON)
     message(STATUS "zohar: movie decoding library found in ${_ffmpeg_dir}")
 else()
     message(STATUS "zohar: movie decoding library not built (run tools/build/build_ffmpeg.sh). Movies are disabled in this build")
 endif()
+
+# On Windows, copies the movie decoding libraries beside every program of the calling folder
+# after each link of it, so that the program, the tools and the tests start from where they are
+# built. Elsewhere the run path that CMake records finds them, and this does nothing. A folder
+# that makes programs calls it once, deferred to the end of its list:
+#   cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
+function(zohar_ffmpeg_copy_dlls)
+    if(NOT (WIN32 AND ZOHAR_HAVE_FFMPEG AND ZOHAR_FFMPEG_DLLS))
+        return()
+    endif()
+    get_property(_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_target IN LISTS _targets)
+        get_target_property(_type ${_target} TYPE)
+        if(_type STREQUAL "EXECUTABLE")
+            add_custom_command(TARGET ${_target} POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_if_different ${ZOHAR_FFMPEG_DLLS} "$<TARGET_FILE_DIR:${_target}>"
+                VERBATIM)
+        endif()
+    endforeach()
+endfunction()

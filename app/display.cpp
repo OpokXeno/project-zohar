@@ -119,6 +119,11 @@ void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
         "The console's blend of its two display circuits, which shows each line mixed half and half with the line "
         "below to calm the flicker of the interlaced picture. game: as the game sets it, which is on in most scenes. "
         "off: never, the sharper picture of the game's drawing alone. on: always.");
+    now.description_key = "settings.video.pause_unfocused";
+    o->pause_unfocused =
+        describe(zcfg_register_bool(r, "video.pause_unfocused", true, &now),
+                 "When the game's window loses the focus, the game pauses until the window has it again: no game "
+                 "frame, no new picture and no sound. false: the game goes on in the background.");
 }
 
 bool display_parse_resolution(const char *text, int *width, int *height, int *refresh_millihertz) {

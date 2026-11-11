@@ -1,5 +1,9 @@
 # Program entry, launcher and game session. The program holds the game modules, whose code is
 # built with Clang only: another compiler builds the base and the tools without the program.
+
+# The movie decoding libraries beside the programs of this folder on Windows (cmake/FFmpeg.cmake).
+cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
+
 if(NOT TARGET zohar_x1_main)
     return()
 endif()

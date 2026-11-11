@@ -1,5 +1,9 @@
 # The user's converted game data for the tests that read it (main.zpk and render.zpk). A test
 # skips (exit code 77) when its pack is absent. tests/x1_test_data.h reads both definitions.
+
+# The movie decoding libraries beside the programs of this folder on Windows (cmake/FFmpeg.cmake).
+cmake_language(DEFER CALL zohar_ffmpeg_copy_dlls)
+
 set(ZOHAR_X1_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x1" CACHE PATH "Folder of the converted game data the tests read")
 add_compile_definitions(ZOHAR_X1_DATA_DIR="${ZOHAR_X1_DATA_DIR}"
                         ZOHAR_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/output")
@@ -116,9 +120,14 @@ if(Python3_FOUND)
                  -DCOMPONENT=${ZOHAR_PACKAGE_COMPONENT} -DSTRIP=${ZOHAR_PACKAGE_STRIP}
                  -P ${PROJECT_SOURCE_DIR}/cmake/PackageArchive.cmake)
         set_tests_properties(package_archive PROPERTIES FIXTURES_SETUP release_archive)
+        # A build with the movie decoding library must carry it, as every release does.
+        set(_archive_movies "")
+        if(ZOHAR_HAVE_FFMPEG)
+            set(_archive_movies --expect-movies)
+        endif()
         add_test(NAME legal_scan_archive COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py archive
                  --repo ${PROJECT_SOURCE_DIR} --text ${PROJECT_SOURCE_DIR}/games/x1/text
-                 --forbid-path ${CMAKE_BINARY_DIR} --forbid-path ${ZOHAR_DEP_CACHE}
+                 --forbid-path ${CMAKE_BINARY_DIR} --forbid-path ${ZOHAR_DEP_CACHE} ${_archive_movies}
                  ${ZOHAR_PACKAGE_FILE})
         set_tests_properties(legal_scan_archive PROPERTIES FIXTURES_REQUIRED release_archive)
     endif()
