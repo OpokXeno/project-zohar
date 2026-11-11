@@ -166,6 +166,8 @@ enum ModelTwinPairing : uint32_t {
     kPairingBody = 2,     /* a face model: the set of its body */
     kPairingEmbedded = 3, /* the set inside the model file */
     kPairingPrefix = 4,   /* the set whose name is the longest prefix of the model's name */
+    kPairingEffectRecord = 5, /* a model chunk of an effect file: a set chunk that an image
+                               * animation record or a missile block of a script pairs it with */
 };
 /* What became of a texture window when the twin was bound to its texture set. */
 enum ModelTextureStatus : uint32_t {

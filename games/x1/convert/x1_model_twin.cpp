@@ -2,6 +2,7 @@
 
 #include <xxhash.h>
 
+#include <cmath>
 #include <cstring>
 #include <map>
 
@@ -252,6 +253,73 @@ template <typename T> void append(std::vector<T> &to, const std::vector<T> &from
     to.insert(to.end(), from.begin(), from.end());
 }
 
+/* The scale of the stand-in for a normal that the host cannot hold, see wide_normals. */
+const int kWideNormalShift = -32;
+
+/* The number the console's units read a float word as (rule R1 of x1_console_float.h): an
+ * exponent field of all ones is no infinity and no NaN but (1 + f 2^-23) 2^128 with the sign,
+ * and a denormal is zero. */
+double console_value(float value) {
+    uint32_t bits;
+    std::memcpy(&bits, &value, 4);
+    const uint32_t exponent = bits & 0x7F800000u;
+    double magnitude;
+    if (exponent == 0x7F800000u)
+        magnitude = std::ldexp(1.0 + static_cast<double>(bits & 0x007FFFFFu) * 0x1p-23, 128);
+    else if (exponent == 0)
+        magnitude = 0.0;
+    else
+        return static_cast<double>(value);
+    return (bits & 0x80000000u) ? -magnitude : magnitude;
+}
+
+/* Replaces each normal of a vertex array (3 floats per vertex) that has a lane with an
+ * exponent field of all ones by a finite stand-in with the same light, and returns their
+ * number.
+ *
+ * The host reads such a lane as a NaN or an infinity, the console as a number near 2^128
+ * (R1). The retail data has them in the vertex normals of eve107.esd (38 vertices of the
+ * blocks vx_02_back_mod, vx_02_back, vx_02_eye1 and vx_02_eye of its models eve107c,
+ * eve107c02, eve107a02 and eve107a, all lanes 0xFFC00000, -1.5 2^128) and of mobj_106.lex
+ * (two vertices that close strips of one triangle of zero area), and the vertex programs
+ * read them. The light program of those blocks (LightTex)
+ * takes the dot product of the normal with each light direction with the unit's
+ * multiply-adds, clamps a negative result to 0 and weights the light colors with it (the
+ * scene renderer's stage_colors). Each product of a lane near 2^128 with a direction lane of
+ * at most 1 is below the largest magnitude, so a partial sum that overflows is clamped (R2)
+ * with its sign and the last product cannot turn it: the dot product has the sign of the
+ * exact one, and its magnitude is at least about 2^128 times the sum of the direction's
+ * lanes. A positive weight that large saturates every channel of the color whose light
+ * color, material color and vertex color are not zero (255), and a negative one leaves the
+ * ambient term, as for a normal that faces away. So the console's color of such a vertex
+ * depends on the light directions, through the sign of each dot product.
+ *
+ * The stand-in is the console's value of every lane times 2^-32 (a lane near 2^128 becomes
+ * a float near 2^96). Scaling by a power of two changes no rounding, so every dot product is
+ * the console's times 2^-32 where the console does not clamp, and has its sign where it
+ * does, and products near 2^99 do not overflow the host's light sums. The colors then match
+ * the console's whenever a positive dot product saturates on both, that is unless the
+ * direction's lanes cancel to within about 2^-80 without cancelling exactly. Their sum is a
+ * multiple of the unit in the last place of the smallest lane, so that needs a lane below
+ * about 2^-57. The same holds for the point light weights and the face test, which use the
+ * normal only through such dot products. The highlight programs square a reflection built
+ * from the normal and would overflow on the host: the only highlight block with such normals
+ * is the one of mobj_106, whose triangles cover no pixel. */
+uint32_t wide_normals(std::vector<float> &normals) {
+    uint32_t replaced = 0;
+    for (size_t i = 0; i + 3 <= normals.size(); i += 3) {
+        bool wide = false;
+        for (int k = 0; k < 3; k++)
+            wide |= !std::isfinite(normals[i + k]);
+        if (!wide)
+            continue;
+        for (int k = 0; k < 3; k++)
+            normals[i + k] = static_cast<float>(std::ldexp(console_value(normals[i + k]), kWideNormalShift));
+        replaced++;
+    }
+    return replaced;
+}
+
 } // namespace
 
 void model_content_key(const LexFile &file, const uint8_t *data, uint8_t key[16]) {
@@ -440,11 +508,14 @@ bool build_model_twin(const LexFile &file, const uint8_t *data, ModelTwin &twin,
             twin.runs.push_back({current, twin.vertex_count(), v.vertex_count});
             append(twin.positions, v.positions);
             append(twin.tex_t, v.tex_t);
-            append(twin.normals, v.normals);
+            std::vector<float> normals = v.normals, face_normals = v.face_normals;
+            wide_normals(normals);
+            wide_normals(face_normals);
+            append(twin.normals, normals);
             append(twin.colors_float, v.colors_float);
             append(twin.colors_byte, v.colors_byte);
             append(twin.normal_indices, v.normal_indices);
-            append(twin.face_normals, v.face_normals);
+            append(twin.face_normals, face_normals);
             append(twin.joint_indices, v.joint_indices);
             append(twin.joint_weights, v.weights);
             append(twin.morph, v.morph);

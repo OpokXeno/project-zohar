@@ -2,7 +2,8 @@
  * its main pack and found by content key and by game path. Then a main pack with synthetic
  * texture sets and models: the pairing of models with sets, the windows a set gets from its
  * models, the image indices in the model twins, a window that its set does not cover, an
- * embedded set and a set without a model. */
+ * embedded set and a set without a model. Then an effect file whose script pairs a model chunk
+ * with a set chunk of another name, and a normal whose words the host cannot read. */
 #include "x1_convert.h"
 #include "x1_font_twin.h"
 #include "x1_gsmem.h"
@@ -152,9 +153,11 @@ struct TestBlock {
 };
 
 /* A rigid model of one part whose blocks are one textured strip of three vertices each, with
- * an optional embedded texture set behind the blocks. */
+ * an optional embedded texture set behind the blocks. With wide_normal the normal of the first
+ * vertex has the words of eve107.esd, 0xFFC00000 in every lane. */
 static std::vector<uint8_t> synthetic_model(const std::vector<TestBlock> &blocks,
-                                            const std::vector<uint8_t> *embedded_set = nullptr) {
+                                            const std::vector<uint8_t> *embedded_set = nullptr,
+                                            bool wide_normal = false) {
     size_t matrix_start = (0xB0 + blocks.size() * 4 + 15) & ~size_t{15};
     std::vector<uint8_t> f(matrix_start + 2 * 64, 0);
     std::memcpy(f.data(), "lex", 4);
@@ -190,6 +193,9 @@ static std::vector<uint8_t> synthetic_model(const std::vector<TestBlock> &blocks
             word(v);
         floats(12, 1.0f);
         floats(12, 5.0f);
+        if (wide_normal)
+            for (size_t k = 0; k < 3; k++)
+                put32(stream, stream.size() - 48 + k * 4, 0xFFC00000u);
         word(0x6C000000u | 3u << 16 | 0x8000u | 7u); /* colors */
         floats(12, 9.0f);
         word(0x17000000); /* run the program */
@@ -371,6 +377,146 @@ static void test_link_containers(const std::filesystem::path &dir) {
 }
 
 /* Texture sets and models: pairing, windows, image indices. */
+/* An effect file: a file header, the chunks and an end chunk (formats/effects.md). */
+struct TestChunk {
+    uint32_t kind, id;
+    const char *name;
+    const std::vector<uint8_t> *data;
+};
+static std::vector<uint8_t> synthetic_effect(const std::vector<TestChunk> &chunks) {
+    std::vector<uint8_t> d(0x40, 0);
+    put16(d, 8, 1);
+    for (const TestChunk &c : chunks) {
+        size_t at = d.size(), bytes = 0x40 + (c.data->size() + 63) / 64 * 64;
+        d.resize(at + bytes, 0);
+        put32(d, at, static_cast<uint32_t>(bytes));
+        put32(d, at + 4, static_cast<uint32_t>(c.data->size()));
+        put16(d, at + 8, c.kind);
+        put16(d, at + 10, c.id);
+        std::memcpy(d.data() + at + 0x14, c.name, std::strlen(c.name));
+        std::memcpy(d.data() + at + 0x40, c.data->data(), c.data->size());
+    }
+    d.resize(d.size() + 0x40, 0);
+    put32(d, 0, static_cast<uint32_t>(d.size()));
+    return d;
+}
+
+/* A script table whose program starts one scheduler with one emitter whose image animation
+ * records name the given pairs of references (laid out as in test_x1_texture_twin.cpp). */
+static std::vector<uint8_t> synthetic_script(const std::vector<std::pair<uint16_t, uint16_t>> &records) {
+    std::vector<uint16_t> t = {3, 6, 0xFFFF, 8, 0xFFFF, 1, 0xFFFF, 0};
+    t.insert(t.end(), {60, 16, 54, 52, 0xFFFF, 4, 0, 0});
+    t.insert(t.end(), {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0, 26, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF});
+    t.insert(t.end(), {0, 30, 38, 0xFFFF, 1, 0, 0x400, 0x400, 0xFFFF, 0, 1, 0});
+    t.insert(t.end(), {44, 0xFFFF, 0, 0, 0, 0});
+    t.insert(t.end(), {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF, 54});
+    for (const auto &r : records)
+        t.insert(t.end(), {10, r.first, r.second, 0x00FF});
+    t.insert(t.end(), {0x400, 0, 0xFFFE});
+    std::vector<uint8_t> d(t.size() * 2);
+    for (size_t i = 0; i < t.size(); i++)
+        put16(d, i * 2, t[i]);
+    return d;
+}
+
+/* The model chunks of an effect file: the game draws a model particle with the set chunk that
+ * its image animation record names, whatever the names (etem45.esd draws swkake03.lex with
+ * swkake01.xtx). A model no script names keeps the set of its own name. A normal word that
+ * the host reads as a NaN becomes the console's number times 2^-32. */
+static void test_effect_models(const std::filesystem::path &dir) {
+    const x1::LexTex0 sheet_tex0 = {0, 2, x1::kPixelFormatT8, 7, 6, 1, 0, 32, 0, 0, 0, 1};
+    const x1::LexClamp body_clamp = {2, 2, 0, 63, 0, 31};
+    const std::vector<uint8_t> blade = synthetic_model({{"blade", sheet_tex0, body_clamp}}, nullptr, true);
+    const std::vector<uint8_t> lone = synthetic_model({{"lone", sheet_tex0, body_clamp}});
+    const std::vector<uint8_t> shared_set = synthetic_sheet(4), lone_set = synthetic_sheet(6);
+    /* The set of the blade's own name holds one 32-bit picture far from the blade's window. */
+    const std::vector<uint8_t> own_set = synthetic_set({TestRect{8, 8, 1, 200, std::vector<uint32_t>(64, 0x80FFFFFFu)}});
+    const std::vector<uint8_t> script = synthetic_script({{0x2001, 0x2003}});
+    const std::vector<uint8_t> file = synthetic_effect({{5, 0, "fx.esd", &script},
+                                                        {6, 1, "fx\\blade.lex", &blade},
+                                                        {6, 6, "fx\\lone.lex", &lone},
+                                                        {9, 2, "fx\\blade.xtx", &own_set},
+                                                        {9, 3, "fx\\shared.xtx", &shared_set},
+                                                        {9, 7, "fx\\lone.xtx", &lone_set}});
+    ZTEST_CHECK(x1::is_effect_file(file.data(), file.size()));
+
+    /* The references with the model, and the entries they find. */
+    std::vector<x1::EffectReference> references;
+    x1::effect_script_references(file.data(), file.size(), references);
+    ZTEST_CHECK(references.empty());
+    x1::effect_script_references(file.data(), file.size(), references, true);
+    ZTEST_CHECK(references.size() == 1 && references[0].image == 0x2001 && references[0].palette == 0x2003);
+    std::vector<x1::EffectChunkEntry> entries;
+    x1::effect_registered_chunks(file.data(), file.size(), entries);
+    ZTEST_CHECK_EQ(entries.size(), 6);
+    const x1::EffectChunkEntry *model = x1::effect_find_entry(entries, 0x2001);
+    const x1::EffectChunkEntry *set = x1::effect_find_entry(entries, 0x2003);
+    ZTEST_CHECK(model && model->kind == x1::kEffectChunkModel && set && set->kind == x1::kEffectChunkTextures);
+    ZTEST_CHECK(x1::effect_find_entry(entries, 0x2009) == nullptr);
+
+    std::string main_path = (dir / "effects.zpk").string();
+    ZpkWriter *w = zpk_writer_create(main_path.c_str(), ZPK_KIND_MAIN, nullptr, 3);
+    ZTEST_CHECK_EQ(zpk_writer_add(w, "data\\simajiri\\esd\\fx.esd", file.data(), file.size(), 0, 0), Z_OK);
+    ZTEST_CHECK_EQ(zpk_writer_finish(w), Z_OK);
+    std::filesystem::create_directories(dir / "effects");
+    x1::ConvertOptions options;
+    options.output_dir = (dir / "effects").string();
+    x1::RenderPackReport r;
+    ZTEST_CHECK_EQ(x1::build_render_pack(main_path, options, r), Z_OK);
+    for (const std::string &note : r.notes)
+        fprintf(stderr, "note: %s\n", note.c_str());
+    ZTEST_CHECK(r.notes.empty());
+    ZTEST_CHECK_EQ(r.effect_models, 2);
+    ZTEST_CHECK_EQ(r.effect_models_by_record, 1);
+    ZTEST_CHECK_EQ(r.effect_record_pairs, 1);
+    ZTEST_CHECK_EQ(r.effect_record_refused, 0);
+    ZTEST_CHECK_EQ(r.models_by_pairing[x1::kPairingEffectRecord], 1);
+    ZTEST_CHECK_EQ(r.models_by_pairing[x1::kPairingSameName], 1);
+    ZTEST_CHECK(r.unpaired.empty());
+    ZTEST_CHECK(r.uncovered.empty());
+    ZTEST_CHECK_EQ(r.windows, 2);
+    ZTEST_CHECK_EQ(r.windows_resolved, 2);
+
+    std::vector<x1::EffectModelChunk> chunks;
+    x1::effect_model_chunks(file.data(), file.size(), chunks);
+    const uint64_t lookup = x1::effect_lookup_key(file.data(), file.size());
+    ZTEST_CHECK_EQ(chunks.size(), 5);
+    if (chunks.size() != 5)
+        return;
+    int error = 0;
+    ZpkPack *pack = zpk_open(r.pack_path.c_str(), &error);
+    ZTEST_CHECK(pack != nullptr);
+    if (!pack)
+        return;
+    std::vector<uint8_t> bytes;
+    uint8_t key[16], shared_key[16], lone_key[16];
+    x1::content_key(shared_set.data(), shared_set.size(), shared_key);
+    x1::content_key(lone_set.data(), lone_set.size(), lone_key);
+    std::string why;
+    x1::ModelTwin twin;
+    ZTEST_CHECK(read_twin(pack, x1::effect_chunk_path(lookup, chunks[0].offset), bytes, key));
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), twin, why));
+    ZTEST_CHECK_EQ(twin.bindings.size(), 1);
+    if (twin.bindings.size() == 1 && twin.materials.size() == 1) {
+        ZTEST_CHECK(std::memcmp(twin.bindings[0].set_key, shared_key, 16) == 0);
+        ZTEST_CHECK_EQ(twin.bindings[0].pairing, x1::kPairingEffectRecord);
+        ZTEST_CHECK_EQ(twin.materials[0].texture.status, x1::kModelTextureResolved);
+    }
+    /* The wide normal: -1.5 2^128 in every lane on the console, -1.5 2^96 here. The others are
+     * as the file has them. */
+    ZTEST_CHECK_EQ(twin.normals.size(), 9);
+    if (twin.normals.size() == 9) {
+        for (int k = 0; k < 3; k++)
+            ZTEST_CHECK(twin.normals[k] == -0x1.8p96f);
+        ZTEST_CHECK(twin.normals[3] == 6.0f && twin.normals[8] == 7.5f);
+    }
+    ZTEST_CHECK(read_twin(pack, x1::effect_chunk_path(lookup, chunks[1].offset), bytes, key));
+    ZTEST_CHECK(x1::parse_model_twin(bytes.data(), bytes.size(), twin, why));
+    ZTEST_CHECK(twin.bindings.size() == 1 && std::memcmp(twin.bindings[0].set_key, lone_key, 16) == 0 &&
+                twin.bindings[0].pairing == x1::kPairingSameName);
+    zpk_close(pack);
+}
+
 static void test_sets_and_models(const std::filesystem::path &dir) {
     /* The pairing rules by name. */
     {
@@ -961,6 +1107,7 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(x1::build_render_pack((dir / "none.zpk").string(), options, r2) != Z_OK);
     }
     test_sets_and_models(dir);
+    test_effect_models(dir);
     test_stage_files(dir);
     test_link_containers(dir);
     test_scene_archives(dir);

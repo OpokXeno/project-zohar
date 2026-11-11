@@ -17,13 +17,21 @@
  * Then the test checks the formats whose readers follow the console for such words: the camera
  * zone normals of MC_UTK05.id are there, as the collision reader expects.
  *
- * Usage: test_x1_float_data_scan [pack] [--all] [--word XXXXXXXX] (--all lists every hit file,
- * --word every offset of one hit word).
+ * Last it walks the model twins of the render pack beside the main pack (x1_model_twin.h) and
+ * fails on an infinity or a NaN in any vertex array: positions, second texture coordinates,
+ * normals, float colors, face normals, joint weights and morph targets. The converter writes
+ * the words the console reads as numbers near 2^128 as finite stand-ins (x1_model_twin.cpp,
+ * wide_normals), so none may reach the renderer.
+ *
+ * Usage: test_x1_float_data_scan [pack] [--all] [--word XXXXXXXX] [--render render.zpk]
+ * (--all lists every hit file, --word every offset of one hit word, --render the render pack
+ * when it is not beside the main pack).
  * Exit code 77 means that the pack is not there and the test was skipped.
  */
 #include "main/xgl_timer0.h"
 #include "zohar/zfs.h"
 
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -165,6 +173,114 @@ static uint64_t scan(const unsigned char *bytes, size_t size, FormatStats *stats
     return hits;
 }
 
+/* The vertex arrays of a model twin of version 2 that hold floats: the section index and the
+ * floats per element (positions, second coordinates, normals, float colors, face normals,
+ * joint weights, morph targets). */
+static const struct {
+    int section;
+    int floats;
+    const char *name;
+} kTwinFloatArrays[] = {{4, 4, "positions"},    {5, 1, "second coordinates"}, {6, 3, "normals"},
+                        {7, 4, "float colors"}, {10, 3, "face normals"},     {12, 4, "joint weights"},
+                        {13, 4, "morph targets"}};
+#define TWIN_ARRAYS ((int)(sizeof(kTwinFloatArrays) / sizeof(kTwinFloatArrays[0])))
+#define TWIN_HEADER 0x108
+#define TWIN_SECTIONS_AT 0x88
+#define TWIN_SECTIONS 16
+
+/* The words of a model twin's vertex arrays that are an infinity or a NaN, by array. Returns
+ * -1 when the twin's sections lie outside its bytes. */
+static int64_t twin_nonfinite(const unsigned char *bytes, size_t size, uint64_t counts[TWIN_ARRAYS],
+                              uint64_t *words) {
+    int64_t total = 0;
+    int a;
+
+    if (size < TWIN_HEADER)
+        return -1;
+    for (a = 0; a < TWIN_ARRAYS; a++) {
+        uint32_t offset = word_at(bytes, (TWIN_SECTIONS_AT + 8 * (size_t)kTwinFloatArrays[a].section) / 4);
+        uint32_t count = word_at(bytes, (TWIN_SECTIONS_AT + 8 * (size_t)kTwinFloatArrays[a].section + 4) / 4);
+        uint64_t n = (uint64_t)count * (uint64_t)kTwinFloatArrays[a].floats;
+        uint64_t k;
+
+        if (count == 0)
+            continue;
+        if ((offset & 3) != 0 || offset > size || n > (size - offset) / 4)
+            return -1;
+        *words += n;
+        for (k = 0; k < n; k++) {
+            float value;
+
+            memcpy(&value, bytes + offset + k * 4, 4);
+            if (!isfinite(value)) {
+                counts[a]++;
+                total++;
+            }
+        }
+    }
+    return total;
+}
+
+/* Walks the model twins of a render pack. Returns the number of twins with a non-finite
+ * vertex value, or -1 when the pack cannot be opened. */
+static int64_t scan_twins(const char *path) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(path, &error);
+    uint64_t entries;
+    uint64_t index;
+    unsigned char *buffer = 0;
+    size_t capacity = 0;
+    uint64_t twins = 0;
+    uint64_t words = 0;
+    int64_t bad_twins = 0;
+    uint64_t counts[TWIN_ARRAYS] = {0};
+    int a;
+
+    if (pack == 0)
+        return -1;
+    entries = zpk_entry_count(pack);
+    for (index = 0; index < entries; index++) {
+        ZpkEntryInfo info;
+        int64_t found;
+
+        if (zpk_entry_info(pack, index, &info) != 0 || info.size < TWIN_HEADER)
+            continue;
+        if (info.size > capacity) {
+            free(buffer);
+            capacity = (size_t)info.size;
+            buffer = (unsigned char *)malloc(capacity);
+            if (buffer == 0) {
+                zpk_close(pack);
+                return -1;
+            }
+        }
+        if (zpk_read(pack, index, 0, buffer, 4) != 0 || memcmp(buffer, "ZMD1", 4) != 0 ||
+            zpk_read(pack, index, 0, buffer, (size_t)info.size) != 0)
+            continue;
+        twins++;
+        found = twin_nonfinite(buffer, (size_t)info.size, counts, &words);
+        if (found < 0) {
+            printf("twin %s: the sections lie outside its bytes\n", info.key);
+            bad_twins++;
+        } else if (found > 0) {
+            printf("twin %s: %lld non-finite words in its vertex arrays\n", info.key, (long long)found);
+            bad_twins++;
+        }
+    }
+    free(buffer);
+    zpk_close(pack);
+    printf("render pack %s: %llu model twins, %llu vertex array words\n", path, (unsigned long long)twins,
+           (unsigned long long)words);
+    for (a = 0; a < TWIN_ARRAYS; a++)
+        if (counts[a])
+            printf("  %s: %llu non-finite words\n", kTwinFloatArrays[a].name, (unsigned long long)counts[a]);
+    if (twins == 0) {
+        printf("render pack %s holds no model twin\n", path);
+        return 1;
+    }
+    return bad_twins;
+}
+
 /* Scans one file or chunk and records its hits under stats. */
 static uint64_t scan_entry(const char *key, FormatStats *stats, const unsigned char *bytes, size_t size, int list_all) {
     uint64_t first_offset = 0;
@@ -216,6 +332,9 @@ static uint64_t scan_effect(const char *key, FormatStats *stats, const unsigned 
 
 int main(int argc, char **argv) {
     const char *path = PACK_PATH;
+    const char *render_path = 0;
+    char render_beside[1024];
+    int64_t bad_twins;
     int list_all = 0;
     int error = 0;
     ZpkPack *pack;
@@ -233,7 +352,8 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--word") == 0 && i + 1 < argc) {
             list_word = (uint32_t)strtoul(argv[++i], 0, 16);
             list_word_set = 1;
-        }
+        } else if (strcmp(argv[i], "--render") == 0 && i + 1 < argc)
+            render_path = argv[++i];
         else
             path = argv[i];
     }
@@ -319,6 +439,29 @@ int main(int argc, char **argv) {
     printf("MC_UTK05.id: %s, %llu hits\n", utk05_found ? "found" : "missing", (unsigned long long)utk05_hits);
     if (!utk05_found || utk05_hits == 0) {
         printf("FAILED: the collision normals of MC_UTK05.id were not found\n");
+        return 1;
+    }
+
+    /* The model twins of the render pack beside the main pack. */
+    if (render_path == 0) {
+        const char *slash = strrchr(path, '/');
+        size_t folder = slash ? (size_t)(slash - path) + 1 : 0;
+
+        if (folder + sizeof("render.zpk") > sizeof(render_beside)) {
+            printf("FAILED: the path of the main pack is too long\n");
+            return 1;
+        }
+        memcpy(render_beside, path, folder);
+        memcpy(render_beside + folder, "render.zpk", sizeof("render.zpk"));
+        render_path = render_beside;
+    }
+    bad_twins = scan_twins(render_path);
+    if (bad_twins < 0) {
+        printf("FAILED: the render pack %s cannot be read\n", render_path);
+        return 1;
+    }
+    if (bad_twins > 0) {
+        printf("FAILED: %lld model twins carry an infinity or a NaN in a vertex array\n", (long long)bad_twins);
         return 1;
     }
     return 0;

@@ -197,6 +197,19 @@ static void test_effect_twin() {
     std::vector<x1::EffectPair> own;
     x1::effect_own_pairs(file.data(), file.size(), own);
     ZTEST_CHECK_EQ(own.size(), 4);
+    /* With the model references: the model and its set in record order. */
+    references.clear();
+    x1::effect_script_references(file.data(), file.size(), references, true);
+    ZTEST_CHECK_EQ(references.size(), 6);
+    if (references.size() == 6)
+        ZTEST_CHECK(references[4].image == 0x2205 && references[4].palette == 0x2206);
+    /* Every chunk takes an entry of the list, and a reference finds the first chunk of its id. */
+    std::vector<x1::EffectChunkEntry> registered;
+    x1::effect_registered_chunks(file.data(), file.size(), registered);
+    ZTEST_CHECK_EQ(registered.size(), chunks.size());
+    const x1::EffectChunkEntry *found = x1::effect_find_entry(registered, 0x0409);
+    ZTEST_CHECK(found && found->kind == x1::kEffectChunkImage && found->id == 9);
+    ZTEST_CHECK(x1::effect_find_entry(registered, 0x2205) == nullptr);
 
     /* The blocks, by the mapper's arithmetic in words: the 8-bit picture takes 0x1000 / 4,
      * the 4-bit one 0x200 / 4, the wide one twice 0x200 / 4 because its height is less than

@@ -647,16 +647,28 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
     }
 
     /* The model and texture set chunks of the effect files. Files with the same bytes have
-     * the same lookup key, and the first in path order stands for them. A model is paired
-     * with the set chunk of its own name ("de_wak01.lex" and "de_wak01.xtx"). */
-    std::map<std::string, std::string> effect_pairs; /* model chunk path to set chunk path */
+     * the same lookup key, and the first in path order stands for them.
+     *
+     * The game draws a model particle with the set chunk that the particle's image animation
+     * record (or the missile block) names beside the model: the record holds two references,
+     * resolved through the image mapper like every other (sef.c sefAnalyzeAnim, then
+     * x1_svDrawModel binds the second as the texture set). A model is paired with every set
+     * chunk the scripts of all files pair it with, the first found being binding 0. A model
+     * that no script names is paired with the set chunk of its own name ("de_wak01.lex" and
+     * "de_wak01.xtx"): the game never draws it, the pairing only gives its twin images. */
+    std::map<std::string, std::string> effect_pairs;                    /* model chunk path to set chunk path */
+    std::map<std::string, std::vector<std::string>> effect_record_sets; /* model chunk path to set chunk paths */
+    std::map<std::string, std::string> effect_names;                    /* chunk path to file and chunk name */
     {
         std::sort(effect_files.begin(), effect_files.end(),
                   [](const EffectFile &a, const EffectFile &b) { return a.path < b.path; });
-        std::vector<std::vector<EffectModelChunk>> chunks(effect_files.size());
-        std::vector<uint64_t> lookups(effect_files.size(), 0);
+        const size_t count = effect_files.size();
+        std::vector<std::vector<EffectModelChunk>> chunks(count);
+        std::vector<std::vector<EffectChunkEntry>> entries(count);
+        std::vector<std::vector<EffectReference>> references(count);
+        std::vector<uint64_t> lookups(count, 0);
         int scan = run_ordered(
-            effect_files.size(), threads, options.cancel,
+            count, threads, options.cancel,
             [&](size_t i) {
                 std::vector<uint8_t> data;
                 std::string error;
@@ -664,16 +676,71 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                     !is_effect_file(data.data(), data.size()))
                     return;
                 effect_model_chunks(data.data(), data.size(), chunks[i]);
-                if (!chunks[i].empty())
-                    lookups[i] = effect_lookup_key(data.data(), data.size());
+                effect_registered_chunks(data.data(), data.size(), entries[i]);
+                effect_script_references(data.data(), data.size(), references[i], true);
+                lookups[i] = effect_lookup_key(data.data(), data.size());
             },
             [&](size_t) { return static_cast<int>(Z_OK); });
         if (scan != Z_OK) {
             report.error = "interrupted";
             return Z_ERROR_BUSY;
         }
+        /* The files of the type lists 0 and 15, which the references with the bits 0x100 and
+         * 0x800 search whatever file their script is in. */
+        size_t common = count, field = count;
+        for (size_t i = 0; i < count; i++) {
+            const std::string lower = lower_text(effect_files[i].path);
+            if (ends_with(lower, "\\esp\\default.esp"))
+                common = i;
+            else if (ends_with(lower, "\\esp\\cf_def.esp"))
+                field = i;
+        }
         std::map<uint64_t, bool> seen;
-        for (size_t i = 0; i < effect_files.size(); i++) {
+        for (size_t i = 0; i < count; i++) {
+            if (lookups[i] == 0 || seen[lookups[i]])
+                continue;
+            seen[lookups[i]] = true;
+            for (const EffectModelChunk &c : chunks[i])
+                effect_names[effect_chunk_path(lookups[i], c.offset)] = effect_files[i].path + " " + c.name;
+        }
+        /* The file a reference searches. A reference without list bits searches the battle
+         * image, which is the effect's own file (as for the image pairs, x1_texture_twin.h). */
+        auto list_file = [&](size_t own, uint32_t reference) {
+            const EffectList list = effect_reference_list(reference);
+            return list == kEffectListCommon ? common : list == kEffectListField ? field : own;
+        };
+        seen.clear();
+        for (size_t i = 0; i < count; i++) {
+            if (lookups[i] == 0 || seen[lookups[i]])
+                continue;
+            seen[lookups[i]] = true;
+            for (const EffectReference &r : references[i]) {
+                const size_t model_file = list_file(i, r.image), set_file = list_file(i, r.palette);
+                if (model_file >= count || set_file >= count)
+                    continue;
+                const EffectChunkEntry *model = effect_find_entry(entries[model_file], r.image);
+                if (!model || model->kind != kEffectChunkModel)
+                    continue;
+                const std::string model_path = effect_chunk_path(lookups[model_file], model->offset);
+                const EffectChunkEntry *set = effect_find_entry(entries[set_file], r.palette);
+                if (!set || set->kind != kEffectChunkTextures) {
+                    char text[64];
+                    std::snprintf(text, sizeof(text), "references 0x%04x 0x%04x", r.image, r.palette);
+                    report.effect_record_refused++;
+                    report.notes.push_back(effect_files[i].path + ": a model particle (" + text +
+                                           ") whose second reference is no texture set chunk");
+                    continue;
+                }
+                const std::string set_path = effect_chunk_path(lookups[set_file], set->offset);
+                std::vector<std::string> &sets = effect_record_sets[model_path];
+                if (std::find(sets.begin(), sets.end(), set_path) == sets.end()) {
+                    sets.push_back(set_path);
+                    report.effect_record_pairs++;
+                }
+            }
+        }
+        seen.clear();
+        for (size_t i = 0; i < count; i++) {
             if (chunks[i].empty() || seen[lookups[i]])
                 continue;
             seen[lookups[i]] = true;
@@ -704,9 +771,15 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                         effect_pairs[path] = found->second;
                 }
                 report.effect_models++;
+                report.effect_models_by_record += effect_record_sets.count(path) != 0;
             }
         }
     }
+    /* An effect chunk's path with its file and the chunk's name, for the report. */
+    auto shown_path = [&](const std::string &path) {
+        auto found = effect_names.find(path);
+        return found == effect_names.end() ? path : path + " (" + found->second + ")";
+    };
     if (models.empty() && set_files.empty()) {
         size_t spec_count = 0;
         texture_set_specs(spec_count);
@@ -815,9 +888,16 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
         }
         report.models++;
         m.pairing = pair_model_with_set(m.path, m.has_embedded, set_paths);
+        auto record = effect_record_sets.find(m.path);
         if (m.pairing.kind == kPairingNone) {
             auto effect = effect_pairs.find(m.path);
-            if (effect != effect_pairs.end() && set_paths.count(lower_text(effect->second)) != 0) {
+            if (record != effect_record_sets.end()) {
+                for (const std::string &path : record->second)
+                    if (m.pairing.kind == kPairingNone && set_paths.count(lower_text(path)) != 0) {
+                        m.pairing.kind = kPairingEffectRecord;
+                        m.pairing.set_path = path;
+                    }
+            } else if (effect != effect_pairs.end() && set_paths.count(lower_text(effect->second)) != 0) {
                 m.pairing.kind = kPairingSameName;
                 m.pairing.set_path = effect->second;
             }
@@ -842,7 +922,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             if (m.windows.empty())
                 report.models_untextured++;
             else
-                report.unpaired.push_back(m.path);
+                report.unpaired.push_back(shown_path(m.path));
         } else {
             std::vector<TextureWindow> &to = sets[static_cast<size_t>(m.set_unit)].candidates;
             to.insert(to.end(), m.windows.begin(), m.windows.end());
@@ -864,6 +944,20 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             return !known;
         };
         bind(m.set_unit, m.pairing.kind);
+        /* A model chunk is also drawn with the other set chunks the scripts pair it with,
+         * unless it embeds a set: the model library then uploads that one and ignores the set
+         * of the particle (nml_model_set.c entry_bind_twins). */
+        if (record != effect_record_sets.end() && m.pairing.kind == kPairingEffectRecord) {
+            for (const std::string &path : record->second) {
+                if (set_paths.count(lower_text(path)) == 0)
+                    continue;
+                const int set_unit = set_by_path[path];
+                if (bind(set_unit, kPairingEffectRecord)) {
+                    std::vector<TextureWindow> &to = sets[static_cast<size_t>(set_unit)].candidates;
+                    to.insert(to.end(), m.windows.begin(), m.windows.end());
+                }
+            }
+        }
         /* A face is also drawn with the sets of the other costumes of its body. */
         if (m.pairing.kind != kPairingEmbedded) {
             for (const std::string &path : face_body_sets(m.path, set_paths)) {
@@ -1036,7 +1130,7 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                             bound.images[mi * 2 + k] != kModelTwinImageUnresolved)
                             continue;
                         UncoveredWindow report_window;
-                        report_window.model_path = models[b.file].path;
+                        report_window.model_path = shown_path(models[b.file].path);
                         report_window.set_path = set.names[0];
                         report_window.material = mi;
                         report_window.reflection = k == 1;

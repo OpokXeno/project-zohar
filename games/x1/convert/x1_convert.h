@@ -115,6 +115,13 @@ int verify_pack(const std::string &pack_path, const ConvertOptions &options, std
  *      model's name. In the retail data these are 24 card models that share a sheet
  *      ("cur2D_01.lex" with "cur2D.xtx") and four head models "<name>_h_face.lex" that are
  *      drawn with "<name>.xtx"
+ *   5. a model chunk of an effect file without an embedded set uses the set chunks that the
+ *      effect scripts pair it with: an image animation record or a missile block holds the
+ *      reference of the model and of its set, found through the image mapper's lists like
+ *      the image references (kPairingEffectRecord). The names need not agree: etem45.esd
+ *      draws swkake02.lex and swkake03.lex with swkake01.xtx, etjr03.esd draws etjr06's
+ *      moji02.lex with moji03.xtx. A model chunk that no script names keeps the set chunk of
+ *      its own name, as rule 2
  *
  * A face is a separate model that the game draws with the texture set of the body it is
  * attached to, and one face serves several costumes ("shion_h_face.lex" is drawn with
@@ -223,7 +230,7 @@ struct RenderPackReport {
     uint64_t texture_bytes = 0; /* of the texture set twins before compression */
     /* Models: files, twins, and how the files were paired with a set. */
     uint64_t models = 0, model_twins = 0, model_bytes = 0;
-    uint64_t models_by_pairing[5] = {}; /* by ModelTwinPairing */
+    uint64_t models_by_pairing[6] = {}; /* by ModelTwinPairing */
     uint64_t models_untextured = 0;     /* of those without a set: no textured material */
     uint64_t materials = 0, windows = 0, windows_resolved = 0, windows_unbound = 0;
     /* Effect files: files with a chunk list, their image and palette chunks, the twins and
@@ -242,8 +249,11 @@ struct RenderPackReport {
     uint64_t card_chain_sets = 0;
     /* Battle stage files: those whose model and texture set were taken as members. */
     uint64_t stage_files = 0;
-    /* Model chunks of effect files (with distinct bytes) taken as models. */
-    uint64_t effect_models = 0;
+    /* Model chunks of effect files (with distinct bytes) taken as models, those that a script
+     * pairs with a set chunk, the pairs found, and the model references of the scripts whose
+     * second reference finds no set chunk (each with a note). */
+    uint64_t effect_models = 0, effect_models_by_record = 0, effect_record_pairs = 0;
+    uint64_t effect_record_refused = 0;
     /* Picture archives of the shooting game (.bxx, and those inside .npr): the archives read,
      * the texture sets with a twin and the pictures in them. */
     uint64_t bxx_archives = 0, bxx_set_twins = 0, bxx_images = 0;

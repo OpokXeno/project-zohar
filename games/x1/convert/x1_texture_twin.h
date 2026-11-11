@@ -218,8 +218,21 @@ bool is_effect_file(const uint8_t *data, size_t size);
 /* The image references of every script table of the file, with the palette reference each
  * is paired with: the image animation records of the emitters that the schedulers of the
  * script program reach, the image pairs of its alter events and of its missile blocks.
- * References to models (bit 0x2000) and empty ones are left out. */
-void effect_script_references(const uint8_t *data, size_t size, std::vector<EffectReference> &references);
+ * Empty references are left out, and so are references to models (bit 0x2000) unless
+ * with_models is set. For a model the second reference is the texture set the particle
+ * binds (sef.c sefAnalyzeAnim, sv_get_image_item.c x1_svDrawModel). */
+void effect_script_references(const uint8_t *data, size_t size, std::vector<EffectReference> &references,
+                              bool with_models = false);
+
+/* A chunk of an effect file as the image mapper registers it: every chunk of the walk takes
+ * one entry of the type list, up to kEffectListEntries, and a reference finds the first
+ * entry whose chunk id equals its low byte (svGetImageListItemSub). */
+struct EffectChunkEntry {
+    uint32_t kind = 0, id = 0, offset = 0;
+};
+void effect_registered_chunks(const uint8_t *data, size_t size, std::vector<EffectChunkEntry> &entries);
+/* The entry a reference's low byte finds in a list, or null. */
+const EffectChunkEntry *effect_find_entry(const std::vector<EffectChunkEntry> &entries, uint32_t reference);
 
 /* The key the run time finds the twin of an effect file by when it has the file's bytes
  * and not its path: FNV-1a of 64 bits over the bytes from the start of the file to the end

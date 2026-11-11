@@ -698,10 +698,11 @@ std::string chunk_name(const uint8_t *header) {
 }
 
 /* The image references of one script table. */
-void script_table_references(const uint8_t *table, size_t words, std::vector<EffectReference> &out) {
+void script_table_references(const uint8_t *table, size_t words, std::vector<EffectReference> &out,
+                             bool with_models) {
     auto word = [&](size_t i) -> uint32_t { return i < words ? get_u16(table + i * 2) : 0xFFFFu; };
     auto add = [&](uint32_t image, uint32_t palette) {
-        if (image == 0 || image >= 0x8000u || (image & 0x2000u))
+        if (image == 0 || image >= 0x8000u || ((image & 0x2000u) && !with_models))
             return;
         out.push_back({static_cast<uint16_t>(image), static_cast<uint16_t>(palette)});
     };
@@ -848,7 +849,8 @@ std::string effect_chunk_path(uint64_t lookup_key, uint32_t offset) {
     return effect_lookup_name(lookup_key) + "#" + std::to_string(offset);
 }
 
-void effect_script_references(const uint8_t *data, size_t size, std::vector<EffectReference> &references) {
+void effect_script_references(const uint8_t *data, size_t size, std::vector<EffectReference> &references,
+                              bool with_models) {
     std::vector<EffectChunk> chunks;
     size_t extent = 0;
     walk_effect_chunks(data, size, &chunks, extent);
@@ -857,8 +859,31 @@ void effect_script_references(const uint8_t *data, size_t size, std::vector<Effe
         size_t start = c.kind == kEffectChunkScript ? kEffectChunkHeader : 3 * kEffectChunkHeader;
         if ((c.kind != kEffectChunkScript && c.kind != kEffectChunkEmbedded) || c.byte_size < start)
             continue;
-        script_table_references(data + c.offset + start, (c.byte_size - start) / 2, references);
+        script_table_references(data + c.offset + start, (c.byte_size - start) / 2, references, with_models);
     }
+}
+
+void effect_registered_chunks(const uint8_t *data, size_t size, std::vector<EffectChunkEntry> &entries) {
+    std::vector<EffectChunk> chunks;
+    size_t extent = 0;
+    entries.clear();
+    walk_effect_chunks(data, size, &chunks, extent);
+    for (const EffectChunk &c : chunks) {
+        if (entries.size() >= kEffectListEntries)
+            break;
+        EffectChunkEntry e;
+        e.kind = c.kind;
+        e.id = c.id;
+        e.offset = static_cast<uint32_t>(c.offset);
+        entries.push_back(e);
+    }
+}
+
+const EffectChunkEntry *effect_find_entry(const std::vector<EffectChunkEntry> &entries, uint32_t reference) {
+    for (const EffectChunkEntry &e : entries)
+        if (e.id == (reference & 0xFFu))
+            return &e;
+    return nullptr;
 }
 
 void effect_own_pairs(const uint8_t *data, size_t size, std::vector<EffectPair> &pairs) {
