@@ -19,9 +19,8 @@
 #include "main/xgl_sound.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "vu0_macro.h"
 #include "x1_effect.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #include <math.h>
 
@@ -478,15 +477,11 @@ void x1_sefMemZero(void *dest, int size) {
 
 /* Builds matrix from the translation, then applies the XYZ rotation of angles and the scale. */
 void x1_sefCalcRotTransSMatrix(Vector4 *angles, Vector4 *translation, Vector4 *scale, Matrix4 *matrix) {
-    x1_vu0_lqc2(1, translation);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_vmr32(X1_VU0_XYZW, 2, 0);
-    x1_vu0_vmr32(X1_VU0_XYZW, 3, 2);
-    x1_vu0_vmr32(X1_VU0_XYZW, 4, 3);
-    x1_vu0_sqc2(1, (*matrix)[3]);
-    x1_vu0_sqc2(2, (*matrix)[2]);
-    x1_vu0_sqc2(3, (*matrix)[1]);
-    x1_vu0_sqc2(4, (*matrix)[0]);
+    /* The identity with row 3 = (translation.xyz, 1). The translation is read first. */
+    Vector4 position = x1_vec_with_w(*translation, 1.0f);
+
+    x1_vec_identity(*matrix);
+    x1_vec_set_row(*matrix, 3, position);
     x1_MMathRotateMatrixXYZ(matrix, matrix, angles);
     x1_MMathScaleMatrix(matrix, matrix, scale);
 }
@@ -494,7 +489,7 @@ void x1_sefCalcRotTransSMatrix(Vector4 *angles, Vector4 *translation, Vector4 *s
 static void sefCalcInvView(Matrix4 *matrix) {
     StudioCamera *camera = x1_xglStudioGetActiveCamera();
 
-    Vu0UnitMatrix(matrix);
+    x1_vec_identity(*matrix);
     x1_MMathRotateMatrixYXZ(matrix, matrix, &camera->rotation.vector);
 }
 
@@ -656,27 +651,61 @@ static const SefKey5 *sefProgressKey5(const SefKey5 *keys, SefProgressCursor *st
 }
 
 /*
- * The four 16-bit words at the low end of a general register as four signed 32-bit words
- * in a vector register: the sign of each word (pcgth against zero), the two interleaved
- * (pextlh), then the move to the vector unit.
+ * The four 16-bit words of words (lowest first) as four signed 32-bit integers: the sign of
+ * each word (pcgth against zero) and the two interleaved (pextlh).
  */
-static void sefUnpackWords(int reg, uint64_t words) {
+static void sefUnpackWords(int32_t widened[4], uint64_t words) {
     x1_quadword zero = {0, 0};
     x1_quadword source = {words, 0};
     x1_quadword sign = x1_quadword_pcgth(zero, source);
+    x1_quadword interleaved = x1_quadword_pextlh(sign, source);
 
-    x1_vu0_qmtc2(reg, x1_quadword_pextlh(sign, source));
+    __builtin_memcpy(widened, &interleaved, 16);
+}
+
+/* Four integers as floats, without fraction bits. */
+static Vector4 sefIntsToFloats(const int32_t ints[4]) {
+    return x1_vec_make(x1_vec_from_fixed(ints[0], 0), x1_vec_from_fixed(ints[1], 0), x1_vec_from_fixed(ints[2], 0),
+                       x1_vec_from_fixed(ints[3], 0));
+}
+
+/*
+ * The interpolation of the key vectors: the four words of first and of second widened and
+ * converted to floats, then x, y and z = (second - first) * factor + first. Lane w is the
+ * float of the fourth word of second.
+ */
+static Vector4 sefLerpWords(uint64_t first, uint64_t second, float factor) {
+    int32_t first_ints[4];
+    int32_t second_ints[4];
+    Vector4 from;
+    Vector4 to;
+
+    sefUnpackWords(first_ints, first);
+    sefUnpackWords(second_ints, second);
+    from = sefIntsToFloats(first_ints);
+    to = sefIntsToFloats(second_ints);
+    to.x = (to.x - from.x) * factor + from.x;
+    to.y = (to.y - from.y) * factor + from.y;
+    to.z = (to.z - from.z) * factor + from.z;
+    return to;
+}
+
+/* Stores the four lanes of value at dest as integers, without fraction bits. */
+static void sefStoreFixed(void *dest, Vector4 value) {
+    int32_t ints[4] = {x1_vec_to_fixed(value.x, 0), x1_vec_to_fixed(value.y, 0), x1_vec_to_fixed(value.z, 0),
+                       x1_vec_to_fixed(value.w, 0)};
+
+    __builtin_memcpy(dest, ints, 16);
 }
 
 /* Converts the vector of the key at keys to floats and stores it at dest with w = 1, without interpolation. */
 static void sefLerpVectorA(const void *keys, Vector4 *dest) {
     /* The key's frame word is shifted out, so the three vector words and a zero remain. */
     uint64_t words = x1_doubleword_load(keys) >> 16;
+    int32_t ints[4];
 
-    x1_vu0_vmove(X1_VU0_W, 2, 0);
-    sefUnpackWords(1, words);
-    x1_vu0_vitof(X1_VU0_XYZ, 2, 1, 0);
-    x1_vu0_sqc2(2, dest);
+    sefUnpackWords(ints, words);
+    *dest = x1_vec_with_w(sefIntsToFloats(ints), 1.0f);
 }
 
 /* Interpolates the float vector at the cursor of state_data. Returns 0 once the keys end. */
@@ -699,15 +728,7 @@ int x1_sefLerpVector(const SefKey5 *keys, void *state_data) {
         float factor = (float)(state->x1_cursor.frame - start_frame) / (float)(end_frame - start_frame);
         const SefKey5 *next_key = key + 1;
 
-        x1_vu0_qmtc2_word(3, x1_float_bits(factor));
-        sefUnpackWords(1, x1_doubleword_load(key) >> 16);
-        sefUnpackWords(2, x1_doubleword_load(next_key) >> 16);
-        x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-        x1_vu0_vitof(X1_VU0_XYZW, 2, 2, 0);
-        x1_vu0_vsub(X1_VU0_XYZ, 2, 2, 1);
-        x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 3, X1_LANE_X);
-        x1_vu0_vadd(X1_VU0_XYZ, 2, 2, 1);
-        x1_vu0_sqc2(2, vector);
+        *vector = sefLerpWords(x1_doubleword_load(key) >> 16, x1_doubleword_load(next_key) >> 16, factor);
         vector->w = 1.0f;
     } else {
         sefLerpVectorA(key, vector);
@@ -721,7 +742,7 @@ static int sefLerpVectorSC(const SefKey5 *keys, SefProgressState *state) {
     float scale = effect_scale_literal_0_1;
 
     if (status != 0) {
-        Vu0SefScaleVectorXYZ(&state->vector.floats, &state->vector.floats, scale);
+        state->vector.floats = x1_vec_scale_xyz(state->vector.floats, scale);
     }
 
     return status;
@@ -758,16 +779,8 @@ void x1_sefLerpIVector(const SefKey5 *keys, SefProgressState *state) {
         factor = (float)(state->x1_cursor.frame - start_frame) / (float)(end_frame - start_frame);
         next_key = key + 1;
 
-        x1_vu0_qmtc2_word(3, x1_float_bits(factor));
-        sefUnpackWords(1, x1_doubleword_load(key->vector));
-        sefUnpackWords(2, x1_doubleword_load(next_key->vector));
-        x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-        x1_vu0_vitof(X1_VU0_XYZW, 2, 2, 0);
-        x1_vu0_vsub(X1_VU0_XYZ, 2, 2, 1);
-        x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 3, X1_LANE_X);
-        x1_vu0_vadd(X1_VU0_XYZ, 2, 2, 1);
-        x1_vu0_vftoi(X1_VU0_XYZW, 2, 2, 0);
-        x1_vu0_sqc2(2, vector);
+        sefStoreFixed(vector,
+                      sefLerpWords(x1_doubleword_load(key->vector), x1_doubleword_load(next_key->vector), factor));
         return;
     }
     x1_sefLerpIVectorA(key->vector, vector);
@@ -853,7 +866,7 @@ static void sefProgressInt(const SefKey3 *keys, SefIntegerProgressState *state) 
 
 /* Whether x, y or z of a vector has a bit set. A negative zero counts as set. */
 static inline int sefIsNonZeroVector(const Vector4 *vector) {
-    return (x1_float_bits(vector->x) | x1_float_bits(vector->y) | x1_float_bits(vector->z)) != 0;
+    return (x1_vec_float_bits(vector->x) | x1_vec_float_bits(vector->y) | x1_vec_float_bits(vector->z)) != 0;
 }
 
 /*
@@ -875,7 +888,7 @@ void x1_sefGetMotionNullMatrix(Matrix4 *matrix, Actor *x1_actor, int index) {
         x1_sefCalcRotTransSMatrix(&x1_actor->rotation, &x1_actor->position, &x1_actor->scale, matrix);
         return;
     }
-    Vu0UnitMatrix(matrix);
+    x1_vec_identity(*matrix);
 }
 
 /* Sets position to the translation of the actor's null joint index (accessory joint index + 8), or to y = 20 when the
@@ -927,7 +940,7 @@ void x1_sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
 
     memcpy(&offset, source, sizeof(offset));
     has_source = (short)sefIsNonZeroVector(&offset);
-    Vu0SetOrigin(position);
+    *position = x1_vec_origin();
     battle = &_battleData;
 
     if ((battle->flags & 2) != 0) {
@@ -990,7 +1003,7 @@ void x1_sefGetPoint(Vector4 *position, const unsigned char *source, int part) {
             QuadwordCopyT0(position, (*point_block)[3]);
         }
     } else {
-        Vu0SefAddVectorXYZ(position, position, &offset);
+        *position = x1_vec_add_xyz(*position, offset);
     }
 }
 
@@ -1010,14 +1023,22 @@ static void sefGetCirclePos(Vector4 *pos, float radius) {
     float x_unit;
     float z_unit;
 
-    Vu0Cos(x_unit, angle);
+    x_unit = x1_vec_cos(angle);
     pos->x = x_unit * radius;
 
-    Vu0Sin(z_unit, angle);
+    z_unit = x1_vec_sin(angle);
 
     pos->y = 0.0f;
     pos->w = 1.0f;
     pos->z = z_unit * radius;
+}
+
+/* The reciprocal of the length of x, y and z of v: the root, moved through a sum with zero,
+ * then one divided by it. */
+static float sefInverseLength(Vector4 v) {
+    float length = 0.0f + x1_vec_root(x1_vec_dot_xyz(v, v));
+
+    return x1_vec_quotient(1.0f, length);
 }
 
 /* Random point on a sphere of the given radius, built from three random components. */
@@ -1027,6 +1048,8 @@ static void sefGetSpherePos(Vector4 *position, float radius) {
     unsigned int seed_2;
     unsigned int seed_3;
     float component_center;
+    Vector4 centered;
+    Vector4 unit;
 
     component_center = 16384.0f;
     seed_1 = sefRandSeed * SEF_RAND_MULTIPLIER + SEF_RAND_INCREMENT;
@@ -1038,21 +1061,12 @@ static void sefGetSpherePos(Vector4 *position, float radius) {
     random_vector[2] = (seed_3 >> 16) & SEF_RAND_MASK;
     random_vector[3] = 0;
 
-    x1_vu0_lqc2(1, random_vector);
-    x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-    x1_vu0_qmtc2_word(2, x1_float_bits(component_center));
-    x1_vu0_vsub_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-    x1_vu0_vmul(X1_VU0_XYZ, 2, 1, 1);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 2, 2, X1_LANE_Y);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 2, 2, X1_LANE_Z);
-    x1_vu0_vsqrt(2, X1_LANE_X);
-    x1_vu0_vaddq(X1_VU0_X, 2, 0);
-    x1_vu0_vdiv(0, X1_LANE_W, 2, X1_LANE_X);
-    x1_vu0_vmove(X1_VU0_W, 2, 0);
-    x1_vu0_vmulq(X1_VU0_XYZ, 2, 1);
-    x1_vu0_qmtc2_word(1, x1_float_bits(radius));
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_sqc2(2, position);
+    /* The three components around the centre of their range, normalised, times the radius. */
+    centered = sefIntsToFloats(random_vector);
+    centered = x1_vec_make(centered.x - component_center, centered.y - component_center, centered.z - component_center,
+                           centered.w);
+    unit = x1_vec_with_w(x1_vec_scale_xyz(centered, sefInverseLength(centered)), 1.0f);
+    *position = x1_vec_scale_xyz(unit, radius);
 }
 
 /* Random point in the box spanned by extent, from the base upward, scaled by 0.1. */
@@ -1070,7 +1084,7 @@ void x1_sefGetCubePosBtm(Vector4 *pos, const int *extent) {
     float final_scale;
     float half_scale;
 
-    Vu0SefIntToFloatVector(&extent_vector, extent);
+    extent_vector = sefIntsToFloats(extent);
     random_vector.w = 0.0f;
     random_position = &random_vector;
 
@@ -1086,16 +1100,16 @@ void x1_sefGetCubePosBtm(Vector4 *pos, const int *extent) {
     random_vector.y = (float)random_y * random_scale;
     random_vector.z = (float)random_z * random_scale;
 
-    Vu0SefMulVectorXYZ(random_position, random_position, &extent_vector);
+    *random_position = x1_vec_mul_xyz(*random_position, extent_vector);
     extent_vector.y = 0.0f;
 
     half_scale = 0.5f;
-    Vu0SefScaleVectorXYZ(&extent_vector, &extent_vector, half_scale);
+    extent_vector = x1_vec_scale_xyz(extent_vector, half_scale);
 
-    Vu0SefSubVectorXYZ(random_position, random_position, &extent_vector);
+    *random_position = x1_vec_sub_xyz(*random_position, extent_vector);
 
     final_scale = 0.1f;
-    Vu0SefScaleVectorXYZ(pos, random_position, final_scale);
+    *pos = x1_vec_scale_xyz(*random_position, final_scale);
 }
 
 static void sefGetCubePosTop(Vector4 *pos, const int *extent) {
@@ -1117,7 +1131,7 @@ static void sefGetCubePos(Vector4 *pos, const int *extent) {
     float final_scale;
     float half_scale;
 
-    Vu0SefIntToFloatVector(&extent_vector, extent);
+    extent_vector = sefIntsToFloats(extent);
     random_vector.w = 0.0f;
 
     random_scale = 3.051851e-05f;
@@ -1132,15 +1146,15 @@ static void sefGetCubePos(Vector4 *pos, const int *extent) {
     random_vector.y = (float)random_y * random_scale;
     random_vector.z = (float)random_z * random_scale;
 
-    Vu0SefMulVectorXYZ(&random_vector, &random_vector, &extent_vector);
+    random_vector = x1_vec_mul_xyz(random_vector, extent_vector);
 
     half_scale = 0.5f;
-    Vu0SefScaleVectorXYZ(&extent_vector, &extent_vector, half_scale);
+    extent_vector = x1_vec_scale_xyz(extent_vector, half_scale);
 
-    Vu0SefSubVectorXYZ(&random_vector, &random_vector, &extent_vector);
+    random_vector = x1_vec_sub_xyz(random_vector, extent_vector);
 
     final_scale = 0.1f;
-    Vu0SefScaleVectorXYZ(pos, &random_vector, final_scale);
+    *pos = x1_vec_scale_xyz(random_vector, final_scale);
 }
 
 /*
@@ -1150,7 +1164,7 @@ static void sefGetCubePos(Vector4 *pos, const int *extent) {
  * traces an error.
  */
 static void sefGetOfsRange(Vector4 *position, const int *offsets, int index) {
-    Vu0SetOrigin(position);
+    *position = x1_vec_origin();
 
     if (index == 0) {
         float radius;
@@ -1186,7 +1200,7 @@ static void sefGetOfsRange(Vector4 *position, const int *offsets, int index) {
         Vector4 circle_position;
 
         sefGetCirclePos(&circle_position, (float)offsets[0] * x1_circlePosScale);
-        Vu0UnitMatrix(&rotation);
+        x1_vec_identity(rotation);
 
         if (offsets[1] != 0) {
             x1_MMathRotateMatrixX(&rotation, &rotation, (float)offsets[1] * x1_rotateXDegToRad);
@@ -1212,87 +1226,82 @@ static void sefGetOfsRange(Vector4 *position, const int *offsets, int index) {
     x1_tracePrint(x1_badRangeParamFormat, index);
 }
 
+/* a * s - b * t and a * s + b * t on all four lanes, each product rounded on its own. */
+static Vector4 sefMulSub(Vector4 a, float s, Vector4 b, float t) {
+    return x1_vec_make(a.x * s - b.x * t, a.y * s - b.y * t, a.z * s - b.z * t, a.w * s - b.w * t);
+}
+
+static Vector4 sefMulAdd(Vector4 a, float s, Vector4 b, float t) {
+    return x1_vec_make(a.x * s + b.x * t, a.y * s + b.y * t, a.z * s + b.z * t, a.w * s + b.w * t);
+}
+
 /*
  * Builds in dest the rotation that points along dir, from the yaw and pitch angles of
- * dir. The rows of the result stay in the vector registers 7, 8, 3 and 4, where
- * sefGetDirVector reads them.
+ * dir: the yaw turns the unit rows of x and z, the pitch then turns the unit row of y and
+ * the turned z row. Row 3 is the origin. The rows are computed whole from the unit rows, so
+ * their zero lanes are products with zero (signed zeros as the original gave them).
  */
 static void sefGetDirMatrix(Matrix4 *dest, Vector4 *dir) {
+    Vector4 source = *dir;
     Vector4 flipped;
-    Vector4 angle;
+    Vector4 angle = x1_vec_origin();
     float xz_length;
+    float pitch_cos;
+    float yaw_cos;
+    float pitch_sin;
+    float yaw_sin;
+    Vector4 unit_x = x1_vec_make(1.0f, 0.0f, 0.0f, 0.0f);
+    Vector4 unit_y = x1_vec_make(0.0f, 1.0f, 0.0f, 0.0f);
+    Vector4 unit_z = x1_vec_make(0.0f, 0.0f, 1.0f, 0.0f);
+    Vector4 row_x;
+    Vector4 turned_z;
 
-    x1_vu0_lqc2(1, dir);
-    x1_vu0_vsub(X1_VU0_XYZ, 2, 0, 1);
-    x1_vu0_vmul(X1_VU0_X | X1_VU0_Z, 4, 2, 2);
-    x1_vu0_sqc2(0, &angle);
-    x1_vu0_vadd_bc(X1_VU0_X, 3, 4, 4, X1_LANE_Z);
-    x1_vu0_vmove(X1_VU0_Y, 2, 1);
-    x1_vu0_vsqrt(3, X1_LANE_X);
-    x1_vu0_sqc2(2, &flipped);
+    /* x and z negated (subtracted from zero), y kept. Lane w of the original's vector was a
+     * register lane left by earlier code: nothing reads it, so the port keeps source.w. */
+    flipped = x1_vec_make(0.0f - source.x, source.y, 0.0f - source.z, source.w);
     angle.y = x1_srsAtan2(flipped.x, flipped.z);
-    x1_vu0_vaddq(X1_VU0_X, 1, 0);
-    xz_length = x1_bits_float(x1_vu0_qmfc2_word(1));
+    xz_length = 0.0f + x1_vec_root(flipped.x * flipped.x + flipped.z * flipped.z);
     angle.x = x1_srsAtan2(flipped.y, xz_length);
-    x1_vu0_lqc2(7, &angle);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_X, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_Y, 5, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_X);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_X, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vadd_bc(X1_VU0_X, 4, 0, 7, X1_LANE_Y);
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_Y, 6, 0, 1, X1_LANE_X);
-    x1_vu0_vmove(X1_VU0_XYZW, 4, 0);
-    x1_vu0_vmr32(X1_VU0_XYZW, 3, 4);
-    x1_vu0_vmr32(X1_VU0_XYZW, 2, 3);
-    x1_vu0_vmr32(X1_VU0_XYZW, 1, 2);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 1, 5, X1_LANE_Y);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 7, 3, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 1, 6, X1_LANE_Y);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 2, 5, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 8, 3, 6, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 5, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 3, 2, 6, X1_LANE_X);
-    x1_vu0_sqc2(7, (*dest)[0]);
-    x1_vu0_sqc2(8, (*dest)[1]);
-    x1_vu0_sqc2(3, (*dest)[2]);
-    x1_vu0_sqc2(4, (*dest)[3]);
+
+    pitch_cos = 0.0f + x1_vec_cos(0.0f + angle.x);
+    yaw_cos = 0.0f + x1_vec_cos(0.0f + angle.y);
+    pitch_sin = 0.0f + x1_vec_sin(0.0f + angle.x);
+    yaw_sin = 0.0f + x1_vec_sin(0.0f + angle.y);
+
+    row_x = sefMulSub(unit_x, yaw_cos, unit_z, yaw_sin);
+    turned_z = sefMulAdd(unit_z, yaw_cos, unit_x, yaw_sin);
+    x1_vec_set_row(*dest, 0, row_x);
+    x1_vec_set_row(*dest, 1, sefMulAdd(unit_y, pitch_cos, turned_z, pitch_sin));
+    x1_vec_set_row(*dest, 2, sefMulSub(turned_z, pitch_cos, unit_y, pitch_sin));
+    x1_vec_set_row(*dest, 3, x1_vec_origin());
 }
 
 /* Builds in dest the direction matrix for the vector source_a - source_b. */
 void x1_sefGetVecMatrix(Matrix4 *dest, Vector4 *source_a, Vector4 *source_b) {
     Vector4 dir;
 
-    Vu0SefSubVectorXYZ(&dir, source_a, source_b);
+    dir = x1_vec_sub_xyz(*source_a, *source_b);
     sefGetDirMatrix(dest, &dir);
 }
 
-/* Turns source by the matrix that sefGetDirMatrix left in the vector registers 7, 8, 3
- * and 4, with z negated first. */
-static void sefGetDirVector(void *dest, void *source) {
-    x1_vu0_lqc2(1, source);
-    x1_vu0_vsub(X1_VU0_Z, 1, 0, 1);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 7, 1, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 8, 1, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 3, 1, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 1, 4, 1, X1_LANE_W);
-    x1_vu0_sqc2(1, dest);
+/* Turns source by matrix, the direction matrix sefGetDirMatrix has just built, with z
+ * negated (subtracted from zero) first. The original kept the matrix rows in registers
+ * between the two functions. */
+static void sefGetDirVector(const Matrix4 *matrix, Vector4 *dest, const Vector4 *source) {
+    Vector4 v = *source;
+
+    v.z = 0.0f - v.z;
+    *dest = x1_vec_apply(*matrix, v);
 }
 
 static void sefGetStartPos(Vector4 *position, SefLineData *line) {
     sefGetOfsRange(position, line->startVolume.vector.ints, line->global.startVolume->shape);
-    Vu0SefAddVectorXYZ(position, &line->position, position);
+    *position = x1_vec_add_xyz(line->position, *position);
 }
 
 static void sefGetTargetPos(Vector4 *position, SefLineData *line) {
     sefGetOfsRange(position, line->targetVolume.vector.ints, line->global.targetVolume->shape);
-    Vu0SefAddVectorXYZ(position, &line->targetPosition, position);
+    *position = x1_vec_add_xyz(line->targetPosition, *position);
 }
 
 /* Writes the speed of the particle to position. mode picks the direction source. */
@@ -1307,7 +1316,7 @@ static void sefGetSpeed(Vector4 *position, SefParticle *particle, int mode, int 
     speed = particle->speedTrack.value + particle->randomSpeed;
     out = position;
     if (0.0f == speed) {
-        Vu0SetOrigin(out);
+        *out = x1_vec_origin();
         return;
     }
 
@@ -1319,13 +1328,13 @@ static void sefGetSpeed(Vector4 *position, SefParticle *particle, int mode, int 
 
     if (mode >= 5) {
         x1_sefGetVecMatrix(&particle->localMatrix, &particle->targetPosition, &particle->position);
-        sefGetDirVector(&vector, &vector);
+        sefGetDirVector(&particle->localMatrix, &vector, &vector);
     } else {
         if (mode == 4) {
             parent = sefParentParticle();
             if (parent != 0) {
                 sefGetDirMatrix(&particle->localMatrix, &parent->direction);
-                sefGetDirVector(&vector, &vector);
+                sefGetDirVector(&particle->localMatrix, &vector, &vector);
             }
         } else if (mode == 3) {
             speed = 10.0f * speed;
@@ -1337,11 +1346,8 @@ static void sefGetSpeed(Vector4 *position, SefParticle *particle, int mode, int 
     }
 
     /* The direction is kept as it is, the speed goes to the caller scaled. */
-    x1_vu0_lqc2(1, &vector);
-    x1_vu0_qmtc2_word(2, x1_float_bits(speed));
-    x1_vu0_sqc2(1, &particle->direction);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-    x1_vu0_sqc2(1, out);
+    particle->direction = vector;
+    *out = x1_vec_scale_xyz(vector, speed);
 }
 
 /*
@@ -1372,20 +1378,20 @@ void x1_sefMoveParticle(void *arg0, void *arg1, int arg2) {
 
     if (particle->collided == 0) {
         sefGetSpeed(&speed, particle, target, arg2);
-        Vu0SefAddVectorXYZ(&particle->position, &particle->position, &speed);
+        particle->position = x1_vec_add_xyz(particle->position, speed);
     }
     particle->drift.y = particle->drift.y - _gravity;
-    Vu0SefAddVectorXYZ(&particle->position, &particle->position, &particle->drift);
+    particle->position = x1_vec_add_xyz(particle->position, particle->drift);
     if (_colision != 0.0f) {
         if (particle->position.y <= _height) {
             float colision;
             if (particle->collided == 0) {
-                Vu0SefAddVectorXYZ(&particle->drift, &speed, &particle->drift);
+                particle->drift = x1_vec_add_xyz(speed, particle->drift);
             }
             particle->collided = 1;
             colision = _colision;
             particle->position.y = _height;
-            Vu0SefScaleVectorXYZ(&particle->drift, &particle->drift, colision);
+            particle->drift = x1_vec_scale_xyz(particle->drift, colision);
             if (particle->drift.y < 0.0f) {
                 particle->drift.y = -particle->drift.y;
             }
@@ -1424,16 +1430,16 @@ static void sefCalcLocalMatrix(SefParticle *record, int target, int previous_tar
     } else if (in_battle != 0 && (target & SEF_POINT_TARGET_BIT) != 0) {
         Vector4 direction;
 
-        Vu0SefAddVectorXYZ(&direction, &record->position, &_nowScheduler->position);
+        direction = x1_vec_add_xyz(record->position, _nowScheduler->position);
         x1_sefGetVecMatrix(&record->localMatrix, &battle->pointVector, &direction);
     } else if (target >= SEF_POINT_VECTOR) {
         x1_sefGetVecMatrix(&record->localMatrix, &battle->pointVector, &record->position);
     } else {
-        Vu0UnitMatrix(&record->localMatrix);
+        x1_vec_identity(record->localMatrix);
     }
 
     /* x and y are tested by their bits, z as a number. */
-    if ((x1_float_bits(record->rotationSum.x) | x1_float_bits(record->rotationSum.y)) != 0 ||
+    if ((x1_vec_float_bits(record->rotationSum.x) | x1_vec_float_bits(record->rotationSum.y)) != 0 ||
         record->rotationSum.z != 0.0f) {
         x1_MMathMulMatrix(&record->localMatrix, &record->localMatrix, &record->baseMatrix);
     }
@@ -1441,10 +1447,7 @@ static void sefCalcLocalMatrix(SefParticle *record, int target, int previous_tar
 
 /* Multiplies x, y and z of a vector by the factor from degrees to radians, in place. */
 static void sefDegreesToRadians(Vector4 *vector) {
-    x1_vu0_lqc2(2, vector);
-    x1_vu0_qmtc2_word(1, x1_float_bits(0.017453292f));
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_sqc2(2, vector);
+    *vector = x1_vec_scale_xyz(*vector, 0.017453292f);
 }
 
 /*
@@ -1459,7 +1462,7 @@ static void sefCalcRotChange(SefParticle *particle, int flags, int update) {
 
     sefDegreesToRadians(rotation);
 
-    Vu0SefAddVectorXYZ(&particle->rotationSum, &particle->randomRotation, rotation);
+    particle->rotationSum = x1_vec_add_xyz(particle->randomRotation, *rotation);
 
     if (update == 0) {
         return;
@@ -1515,6 +1518,8 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
     int component_result;
     int point_part;
     short reverse_direction;
+    Vector4 direction;
+    float inverse_length;
 
     (void)frame;
     update_parent = (_nowScheduler->flags & 0x800) != 0 && (line_data->line_flags & 0x400) == 0;
@@ -1554,8 +1559,8 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
                 }
                 if (line_data->sizeKeys != 0 && x1_sefLerpVector(line_data->sizeKeys, &particle->sizeTrack) &&
                     update_scaled_size) {
-                    Vu0SefScaleVectorXYZ(&particle->sizeTrack.vector.floats, &particle->sizeTrack.vector.floats,
-                                         x1_particleSizeScale);
+                    particle->sizeTrack.vector.floats =
+                        x1_vec_scale_xyz(particle->sizeTrack.vector.floats, x1_particleSizeScale);
                 }
                 x1_sefLerpFloat(speed_keys, &particle->speedTrack);
                 if (x1_sefLerpVector(direction_keys, &particle->directionTrack) && reverse_direction != 0) {
@@ -1572,36 +1577,26 @@ static int sefExecLineLocalData(SefLineData *line_data, unsigned short frame) {
 
                 _nowParentLocal = particle->parentHandle;
                 /* The scale is the scale track in 1/64 plus the random scale. The direction is
-                 * normalised around the image step, whose result the registers 21 and 22 and Q wait for. */
-                x1_vu0_lqc2(21, &particle->directionTrack.vector.floats);
-                x1_vu0_lqc2(1, particle->scaleTrack.vector.ints);
-                x1_vu0_lqc2(3, &particle->randomScale);
-                x1_vu0_vmul(X1_VU0_XYZ, 22, 21, 21);
-                x1_vu0_qmtc2_word(2, x1_float_bits(0.015625f));
-                x1_vu0_vadd_bc(X1_VU0_X, 22, 22, 22, X1_LANE_Y);
-                x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-                x1_vu0_vadd_bc(X1_VU0_X, 22, 22, 22, X1_LANE_Z);
-                x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-                x1_vu0_vsqrt(22, X1_LANE_X);
-                x1_vu0_vadd(X1_VU0_XYZ, 3, 1, 3);
-                x1_vu0_sqc2(3, &particle->scale);
-                x1_vu0_vaddq(X1_VU0_X, 22, 0);
-                x1_vu0_vdiv(0, X1_LANE_W, 22, X1_LANE_X);
-                x1_vu0_vmove(X1_VU0_W, 22, 0);
+                 * normalised with w = 1 and stored after the image step, as the original did. */
+                direction = particle->directionTrack.vector.floats;
+                inverse_length = sefInverseLength(direction);
+                particle->scale =
+                    x1_vec_add_xyz(particle->randomScale,
+                                   x1_vec_scale_xyz(sefIntsToFloats(particle->scaleTrack.vector.ints), 0.015625f));
                 /* The colour of the colour track, with the alpha of the alpha track in the fourth word. */
                 particle->color[0] = particle->colorTrack.vector.ints[0];
                 particle->color[1] = particle->colorTrack.vector.ints[1];
                 particle->color[2] = particle->colorTrack.vector.ints[2];
                 particle->color[3] = particle->alphaTrack.value;
                 sefAnimate(line_data, particle, particle->animTimer);
-                x1_vu0_vmulq(X1_VU0_XYZ, 22, 21);
-                x1_vu0_sqc2(22, &particle->directionTrack.vector.floats);
+                particle->directionTrack.vector.floats =
+                    x1_vec_with_w(x1_vec_scale_xyz(direction, inverse_length), 1.0f);
                 if (line_data->moveKeys != 0) {
                     x1_sefLerpInt(line_data->moveKeys, &particle->moveTrack);
                     component_result = particle->moveTrack.value;
                 }
                 if (update_parent) {
-                    Vu0SefAddVectorXYZ(&particle->position, &particle->position, &line_data->positionDelta);
+                    particle->position = x1_vec_add_xyz(particle->position, line_data->positionDelta);
                 }
                 x1_sefMoveParticle(particle, &line_data->global, component_result);
                 if (update_rotation) {
@@ -1779,20 +1774,17 @@ static void sefInitLineData(SefLineData *line_data, int start_time, int frame, c
     if (global->position->keys[1].end_frame == SEF_KEY_END_CONSTANT) {
         sefLerpVectorA(&global->position->keys[0], &line_data->positionTrack.vector.floats);
         vector_scale = x1_globalPositionScale;
-        Vu0SefScaleVectorXYZNI(&line_data->positionTrack.vector.floats, &line_data->positionTrack.vector.floats,
-                               vector_scale);
+        line_data->positionTrack.vector.floats = x1_vec_scale_xyz(line_data->positionTrack.vector.floats, vector_scale);
     }
     if (global->target->keys[1].end_frame == SEF_KEY_END_CONSTANT) {
         sefLerpVectorA(&global->target->keys[0], &line_data->targetTrack.vector.floats);
         vector_scale = x1_parentPositionScale;
-        Vu0SefScaleVectorXYZNI(&line_data->targetTrack.vector.floats, &line_data->targetTrack.vector.floats,
-                               vector_scale);
+        line_data->targetTrack.vector.floats = x1_vec_scale_xyz(line_data->targetTrack.vector.floats, vector_scale);
     }
     if (global->light != 0 && global->light->keys[1].end_frame == SEF_KEY_END_CONSTANT) {
         sefLerpVectorA(&global->light->keys[0], &line_data->lightTrack.vector.floats);
         vector_scale = x1_positionSourceScale;
-        Vu0SefScaleVectorXYZNI(&line_data->lightTrack.vector.floats, &line_data->lightTrack.vector.floats,
-                               vector_scale);
+        line_data->lightTrack.vector.floats = x1_vec_scale_xyz(line_data->lightTrack.vector.floats, vector_scale);
     }
 
     line_data->particleLife = line_table[0];
@@ -2025,13 +2017,10 @@ int x1_sefCreateParticle(SefLineData *data, int parentHandle) {
             jitter.y = sefRandf();
             jitter.z = sefRandf();
             jitter.w = 0.0f;
-            Vu0SefMulVectorXYZ(&jitter, &jitter, &spread);
-            Vu0SefScaleVectorXYZ(&spread, &spread, 0.5f);
-            Vu0SefSubVectorXYZ(&particle->randomRotation, &jitter, &spread);
-            x1_vu0_lqc2(2, &particle->randomRotation);
-            x1_vu0_qmtc2_word(1, x1_float_bits(x1_randomRotationDegToRad));
-            x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-            x1_vu0_sqc2(2, &particle->randomRotation);
+            jitter = x1_vec_mul_xyz(jitter, spread);
+            spread = x1_vec_scale_xyz(spread, 0.5f);
+            particle->randomRotation = x1_vec_sub_xyz(jitter, spread);
+            particle->randomRotation = x1_vec_scale_xyz(particle->randomRotation, x1_randomRotationDegToRad);
             battle = &_battleData;
             if (battle->attached != 0) {
                 QuadwordCopyMatrixT0(&particle->parentMatrix, &battle->parentMatrix);
@@ -2068,10 +2057,8 @@ int x1_sefCreateParticle(SefLineData *data, int parentHandle) {
         if (data->sizeKeys != 0 && data->sizeKeys[1].end_frame == 1024) {
             sefLerpVectorA(&data->sizeKeys[0], &particle->sizeTrack.vector.floats);
             if (direction_track->head[0] != 3) {
-                x1_vu0_lqc2(1, &particle->sizeTrack.vector.floats);
-                x1_vu0_qmtc2_word(2, x1_float_bits(PARTICLE_SIZE_SCALE));
-                x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-                x1_vu0_sqc2(1, &particle->sizeTrack.vector.floats);
+                particle->sizeTrack.vector.floats =
+                    x1_vec_scale_xyz(particle->sizeTrack.vector.floats, PARTICLE_SIZE_SCALE);
             }
         }
 
@@ -2085,7 +2072,7 @@ int x1_sefCreateParticle(SefLineData *data, int parentHandle) {
             }
             sefCalcRotChange(particle, angle, update);
         }
-        Vu0SefAddVectorXYZ(&particle->rotationSum, &particle->randomRotation, &particle->rotationTrack.vector.floats);
+        particle->rotationSum = x1_vec_add_xyz(particle->randomRotation, particle->rotationTrack.vector.floats);
 
         if (data->alphaKeys != 0) {
             particle->blend = (unsigned char)data->alphaKeys->head[0];
@@ -2178,7 +2165,7 @@ static int sefExecLineGlobalData(SefLineData *line_data, int frame) {
     QuadwordCopyT0(&initial_position, &line_data->position);
     if (!global_per_particle) {
         x1_sefGetPosition(&line_data->position, &line_data->positionTrack.vector.floats, position_code);
-        Vu0SefAddVectorXYZ(&line_data->position, &line_data->position, &line_data->originOffset);
+        line_data->position = x1_vec_add_xyz(line_data->position, line_data->originOffset);
     }
     if (!parent_per_particle) {
         x1_sefGetPosition(&line_data->targetPosition, &line_data->targetTrack.vector.floats, target_code);
@@ -2196,10 +2183,7 @@ static int sefExecLineGlobalData(SefLineData *line_data, int frame) {
                     if (global_per_particle) {
                         x1_sefGetPosition(&line_data->position, &line_data->positionTrack.vector.floats,
                                        position_code);
-                        x1_vu0_lqc2(1, &line_data->position);
-                        x1_vu0_lqc2(2, &line_data->originOffset);
-                        x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-                        x1_vu0_sqc2(1, &line_data->position);
+                        line_data->position = x1_vec_add_xyz(line_data->position, line_data->originOffset);
                     }
                     if (parent_per_particle) {
                         x1_sefGetPosition(&line_data->targetPosition, &line_data->targetTrack.vector.floats,
@@ -2222,7 +2206,7 @@ static int sefExecLineGlobalData(SefLineData *line_data, int frame) {
             }
         }
     }
-    Vu0SefSubVectorXYZ(&line_data->positionDelta, &line_data->position, &initial_position);
+    line_data->positionDelta = x1_vec_sub_xyz(line_data->position, initial_position);
     return 1;
 }
 
@@ -2786,8 +2770,8 @@ int x1_sefCreateScheduler2(unsigned short *record, void *parameters, void *posit
     scheduler->special.table = table;
     scheduler->special.events = special_events;
     x1_sdvSelectCamera(&scheduler->cameraChoice, table, camera_table);
-    x1_vu0_vmax_bc(X1_VU0_XYZW, 1, 0, 0, X1_LANE_W);
-    x1_vu0_sqc2(1, &scheduler->scale);
+    /* The lanes of (0, 0, 0, 1) raised to its lane w. */
+    scheduler->scale = x1_vec_make(1.0f, 1.0f, 1.0f, 1.0f);
     scheduler->display = 1;
     scheduler->effectSpeed = 3.0f;
     /* The script that runs now counts this scheduler. Without a script (an index of -1) the
@@ -2962,7 +2946,7 @@ void x1_sefGetParentMatrix(SchedulerState *scheduler, int index, Matrix4 *matrix
         }
     } else {
         /* Nothing to follow. */
-        Vu0UnitMatrix(matrix);
+        x1_vec_identity(*matrix);
         QuadwordCopyMatrixT0(&_battleData.parentMatrix, *matrix);
         _battleData.parentScale = 1.0f;
         return;
@@ -3044,13 +3028,13 @@ int x1_sefExecScheduler(void) {
             x1_sefCalcRotTransSMatrix(&scheduler->rotation, &scheduler->position, &scheduler->scale,
                                    &scheduler->localMatrix);
 
-            Vu0UnitMatrix(&battle->casterMatrix);
-            Vu0UnitMatrix(&battle->targetMatrix);
+            x1_vec_identity(battle->casterMatrix);
+            x1_vec_identity(battle->targetMatrix);
 
             if (running != 0) {
                 x1_sefGetParentMatrix(scheduler, 0, &scheduler->worldMatrix);
             } else {
-                Vu0UnitMatrix(&scheduler->worldMatrix);
+                x1_vec_identity(scheduler->worldMatrix);
                 if (scheduler->caster != 0) {
                     x1_sefCalcRotTransSMatrix(&scheduler->caster->rotation, &scheduler->caster->position,
                                            &scheduler->caster->scale, &battle->casterMatrix);
@@ -3220,7 +3204,7 @@ static void sefInitBattlePrm(void) {
     int count = 0;
     int i;
 
-    Vu0SetOrigin(&_battleActor->center);
+    _battleActor->center = x1_vec_origin();
     for (i = 0; i < _battleActor->count; i++) {
         record = &_battleActor->actors[i];
         x1_actor = record->x1_actor;
@@ -3229,7 +3213,7 @@ static void sefInitBattlePrm(void) {
         record->seSignal = 0;
         if (x1_actor != 0 && record->excluded == 0) {
             position = &x1_actor->position;
-            Vu0SefAddVectorXYZ(&_battleActor->center, &_battleActor->center, position);
+            _battleActor->center = x1_vec_add_xyz(_battleActor->center, *position);
             count++;
         }
     }
@@ -3246,13 +3230,13 @@ void x1_sefCaclAllTarget(Vector4 *target) {
     int count = 0;
     int i;
 
-    Vu0SetOrigin(target);
+    *target = x1_vec_origin();
     for (i = 0; i < _battleActor->count; i++) {
         record = &_battleActor->actors[i];
         x1_actor = record->x1_actor;
         if (x1_actor != 0 && record->excluded == 0) {
             position = &x1_actor->position;
-            Vu0SefAddVectorXYZ(target, target, position);
+            *target = x1_vec_add_xyz(*target, *position);
             count++;
         }
     }
@@ -3365,7 +3349,7 @@ static void sefAddLightActor(const Vector4 *position, const int *light) {
 
         memset(&actor_position, 0, sizeof(actor_position));
         x1_sefGetNullPosition(&actor_position, battle_actor->x1_actor, 0, 1);
-        Vu0SefSubVectorXYZ(&difference, position, &actor_position);
+        difference = x1_vec_sub_xyz(*position, actor_position);
         distance_squared = x1_MMathVectorDotProduct(&difference, &difference);
         if (!(distance_squared < range_squared)) {
             continue;
@@ -3376,7 +3360,7 @@ static void sefAddLightActor(const Vector4 *position, const int *light) {
         if (battle_actor->lightCount == 0) {
             /* The default light set: the seven light quadwords and the two matrices behind them. */
             memcpy(&battle_actor->x1_actor->light, x1__defLight, sizeof(x1__defLight));
-            Vu0SetOrigin(&battle_actor->light_accumulator);
+            battle_actor->light_accumulator = x1_vec_origin();
             x1_MMathNormalizeVector2(&battle_actor->light_direction, &difference);
             QuadwordCopyT0(&lights[6], &battle_actor->light_direction);
             battle_actor->x1_actor->flags |= SEF_ACTOR_LIGHT_FLAG;
@@ -3385,18 +3369,10 @@ static void sefAddLightActor(const Vector4 *position, const int *light) {
         }
 
         /* The colour times the weight is added to the actor's sum, and the sum to its fifth light quadword. */
-        x1_vu0_lqc2(1, light);
-        x1_vu0_lqc2(3, &battle_actor->light_accumulator);
-        x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-        x1_vu0_qmtc2_word(2, x1_float_bits(weight));
-        x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-        x1_vu0_vadd(X1_VU0_XYZ, 3, 1, 3);
-        x1_vu0_sqc2(3, &battle_actor->light_accumulator);
+        battle_actor->light_accumulator =
+            x1_vec_add_xyz(battle_actor->light_accumulator, x1_vec_scale_xyz(sefIntsToFloats(light), weight));
         battle_actor->x1_actor->flags |= SEF_ACTOR_LIGHT_FLAG;
-        x1_vu0_lqc2(1, &lights[5]);
-        x1_vu0_lqc2(2, &battle_actor->light_accumulator);
-        x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-        x1_vu0_sqc2(1, &lights[5]);
+        lights[5] = x1_vec_add_xyz(lights[5], battle_actor->light_accumulator);
         battle_actor->lightCount++;
     }
 }
@@ -3789,7 +3765,7 @@ void x1_sefCreateEffect(SefEffectRequest *request) {
         }
         script_request = &_battleData.request;
         *script_request = *request;
-        Vu0SetOrigin(&_battleData.startPosition);
+        _battleData.startPosition = x1_vec_origin();
         sefCnvDeathEffectNo(script_request);
         x1_scCreateScript((ScriptTaskParameters *)script_request);
     }
@@ -4091,21 +4067,17 @@ unsigned char *x1_sefGetParentLine(int line, int parent_local) {
 
 /* dest = float(scale_source) * scale + addend, for integer key vectors. */
 void x1_sefScaleIVectorAdd(void *dest, void *scale_source, void *addend, float scale) {
-    x1_vu0_lqc2(1, scale_source);
-    x1_vu0_lqc2(3, addend);
-    x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-    x1_vu0_qmtc2_word(2, x1_float_bits(scale));
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-    x1_vu0_vadd(X1_VU0_XYZ, 3, 1, 3);
-    x1_vu0_sqc2(3, dest);
+    int32_t ints[4];
+    Vector4 sum;
+
+    __builtin_memcpy(ints, scale_source, 16);
+    sum = x1_vec_load(addend);
+    x1_vec_store(dest, x1_vec_add_xyz(sum, x1_vec_scale_xyz(sefIntsToFloats(ints), scale)));
 }
 
 /* Converts the vector at src from degrees to radians and stores it at dst. */
 void x1_sefDeg2RadVector(Vector4 *dst, Vector4 *src) {
-    x1_vu0_lqc2(2, src);
-    x1_vu0_qmtc2_word(1, x1_float_bits(0.017453292f));
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_sqc2(2, dst);
+    *dst = x1_vec_scale_xyz(*src, 0.017453292f);
 }
 
 void x1_sefMergeMatrixPos(Matrix4 *dest, Matrix4 *matrix, Vector4 *position) {
@@ -4116,15 +4088,7 @@ void x1_sefMergeMatrixPos(Matrix4 *dest, Matrix4 *matrix, Vector4 *position) {
 void x1_sefLerpVectorB(void *first, Vector4 *dest, float factor) {
     void *second = (char *)first + 10;
 
-    x1_vu0_qmtc2_word(3, x1_float_bits(factor));
-    sefUnpackWords(1, x1_doubleword_load(first) >> 16);
-    sefUnpackWords(2, x1_doubleword_load(second) >> 16);
-    x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-    x1_vu0_vitof(X1_VU0_XYZW, 2, 2, 0);
-    x1_vu0_vsub(X1_VU0_XYZ, 2, 2, 1);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 3, X1_LANE_X);
-    x1_vu0_vadd(X1_VU0_XYZ, 2, 2, 1);
-    x1_vu0_sqc2(2, dest);
+    *dest = sefLerpWords(x1_doubleword_load(first) >> 16, x1_doubleword_load(second) >> 16, factor);
 }
 
 /* Like sefLerpVectorB, on the four words at first and the four words 10 bytes behind them, with the result stored
@@ -4132,16 +4096,7 @@ void x1_sefLerpVectorB(void *first, Vector4 *dest, float factor) {
 void x1_sefLerpIVectorB(void *first, Vector4 *dest, float factor) {
     void *second = (char *)first + 10;
 
-    x1_vu0_qmtc2_word(3, x1_float_bits(factor));
-    sefUnpackWords(1, x1_doubleword_load(first));
-    sefUnpackWords(2, x1_doubleword_load(second));
-    x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-    x1_vu0_vitof(X1_VU0_XYZW, 2, 2, 0);
-    x1_vu0_vsub(X1_VU0_XYZ, 2, 2, 1);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 3, X1_LANE_X);
-    x1_vu0_vadd(X1_VU0_XYZ, 2, 2, 1);
-    x1_vu0_vftoi(X1_VU0_XYZW, 2, 2, 0);
-    x1_vu0_sqc2(2, dest);
+    sefStoreFixed(dest, sefLerpWords(x1_doubleword_load(first), x1_doubleword_load(second), factor));
 }
 
 
