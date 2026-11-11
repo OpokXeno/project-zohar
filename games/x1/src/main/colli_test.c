@@ -5,7 +5,6 @@
 #include "main/xgl_font.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
-#include "x1_vecmath.h"
 
 typedef struct CollisionBoundsFrame {
     Vector4 bounds[2];
@@ -234,10 +233,7 @@ static int CheckBallBoxCollision(Vector4 *hit_position, const BallBoxCollisionAr
     }
     if (CheckInBox(line_start, &frame.bounds[0], &frame.bounds[1])) {
         if (hit_position) {
-            /* Copies all four lanes through vf31. The accumulator, Q, the integer
-             * registers and the flags are neither read nor modified. */
-            x1_vu0_lqc2(31, args->line_start);
-            x1_vu0_sqc2(31, hit_position);
+            *hit_position = *args->line_start;
         }
         return 1;
     }

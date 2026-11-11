@@ -3,7 +3,7 @@
 #include "main/xgl_2.h"
 #include "main/xgl_jpeg.h"
 #include "x1_picture.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 #include "zohar/zr.h"
 
 /*
@@ -1380,7 +1380,7 @@ static void ConvertYUV2RGB(int width, int height) {
                         sum = sum + work->colorMatrix[1][lane] * pixel->firstChroma;
                         sum = sum + work->colorMatrix[2][lane] * pixel->secondChroma;
                         sum = sum + work->colorMatrix[3][lane] * 1.0f;
-                        value = x1_vu0_float_to_fixed(sum, 0);
+                        value = x1_vec_to_fixed(sum, 0);
                         value = value > (int)imm1_4[16 + lane] ? value : (int)imm1_4[16 + lane];
                         value = value < (int)imm1_4[20 + lane] ? value : (int)imm1_4[20 + lane];
                         rgb[lane] = (u8)value;
@@ -1431,7 +1431,7 @@ static u8 *StartOfScan(u8 *segment, void *requestAddress) {
     }
     for (line = 0; line < 4; line++) {
         for (lane = 0; lane < 4; lane++) {
-            sw->colorMatrix[line][lane] = x1_bits_float(imm1_4[line * 4 + lane]);
+            sw->colorMatrix[line][lane] = x1_vec_bits_float(imm1_4[line * 4 + lane]);
         }
     }
 

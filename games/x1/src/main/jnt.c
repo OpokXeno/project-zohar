@@ -8,7 +8,7 @@
 #include "main/align.h"
 #include "main/matrix_print.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "main/game_loop_state.h"
 
 /*
@@ -885,7 +885,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                     float sine_magnitude;
                     Vector4 *upper_translation;
                     Vector4 *lower_translation;
-                    Vu0SubVector(&two_link_axis, &target, &work->chain_slots[0].translation);
+                    two_link_axis = x1_vec_sub(target, work->chain_slots[0].translation);
                     {
                         float x = two_link_axis.x;
                         float y = two_link_axis.y;
@@ -979,7 +979,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                     homogeneous = 1.0f;
                     JntCopyVector(&endpoint, (const Vector4 *)work->interpolation_root.elements[3]);
                     endpoint.w = homogeneous;
-                    Vu0SubVector(&two_link_axis, &target, &endpoint);
+                    two_link_axis = x1_vec_sub(target, endpoint);
                     {
                         float *output_y = &two_link_axis.y;
                         float *output_z = &two_link_axis.z;
@@ -1021,7 +1021,7 @@ JntStaticChannel *x1_JNT_constructMatrix(JntWork *work, JntStaticChannel *channe
                     x1_CUR_MATRIX_Txyz4s(translation);
                     x1_CUR_MATRIX_Get(work->matrix_buffer[work->chain_base_index + 2].elements);
                 } else {
-                    Vu0SubVector(&chain_axis, &target, &work->chain_slots[0].translation);
+                    chain_axis = x1_vec_sub(target, work->chain_slots[0].translation);
                     {
                         float x = chain_axis.x;
                         float y = chain_axis.y;
@@ -1495,7 +1495,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                 float lane_z;
 
                 /* sums_pair[1] minus slot 0's translation, as one vector subtract. */
-                Vu0SubVector(&axis_a, &sums_pair[1], &jntChainAt(work, 0)->translation);
+                x1_vec_store(&axis_a, x1_vec_sub(x1_vec_load(&sums_pair[1]), x1_vec_load(&jntChainAt(work, 0)->translation)));
                 lane_x = axis_a.x;
                 lane_y = axis_a.y;
                 lane_z = axis_a.z;
@@ -1586,7 +1586,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                     x1_CUR_MATRIX_Get(work->transform_basis);
                     x1_CUR_MATRIX_GetT(&mid_b);
                     /* sums_pair[1] minus mid_b (the translation just read back), as one vector subtract. */
-                    Vu0SubVector(&axis_a, &sums_pair[1], &mid_b);
+                    axis_a = x1_vec_sub(sums_pair[1], mid_b);
                     lane_x = axis_a.x;
                     lane_y = axis_a.y;
                     lane_z = axis_a.z;
@@ -1633,7 +1633,7 @@ JntStaticChannel *x1_JNT_getVal2(JntWork *work, JntStaticChannel *channel, float
                 float direction_z;
 
                 /* sums_pair[1] minus slot 0's translation, as one vector subtract. */
-                Vu0SubVector(cp, &sums_pair[1], &jntChainAt(work, 0)->translation);
+                x1_vec_store(cp, x1_vec_sub(x1_vec_load(&sums_pair[1]), x1_vec_load(&jntChainAt(work, 0)->translation)));
                 lane_x = axis_c.x;
                 lane_y = axis_c.y;
                 lane_z = axis_c.z;
@@ -2246,32 +2246,25 @@ JntStaticChannel *x1_JNT_getVal_HOGE2(JntWork *work, JntStaticChannel *channel, 
 /*
  * Blends the translation row of matrix toward other_matrix by blend. The
  * basis rows are kept from matrix, with their w lanes set to 1.
+ *
+ * The original computed the translation in a vector register that it wrote only on x, y and
+ * z and then stored whole, so lane w of the translation row received whatever that register
+ * last held. On every path that reaches here the last writer is a routine of the matrix
+ * stack run for the frame before the motion update (the camera's view volume, or the
+ * player's rotation about X), and the lane it left is lane w of the first row of an affine
+ * matrix: zero. That zero is stored explicitly. The original's zero carried the sign of that
+ * row's lane w (negative zero for some headings of the player), the port stores +0.
  */
 static void liner_interpolate(JntMatrix *matrix, const JntMatrix *other_matrix, float blend) {
-    /* The blend weight goes to the x lane of register 31. */
-    x1_vu0_qmtc2_word(31, x1_float_bits(blend));
+    Vector4 translation = x1_vec_row(matrix->elements, 3);
+    Vector4 other_translation = x1_vec_row(other_matrix->elements, 3);
+    Vector4 difference = x1_vec_sub_xyz(translation, other_translation);
+    Vector4 blended = x1_vec_add_xyz(x1_vec_scale_xyz(difference, blend), other_translation);
 
-    /* Keep the xyz of the basis rows and set their w lanes to 1. */
-    x1_vu0_lqc2(22, matrix->elements[3]);
-    x1_vu0_lqc2(23, other_matrix->elements[3]);
-    x1_vu0_lqc2(19, matrix->elements[0]);
-    x1_vu0_lqc2(20, matrix->elements[1]);
-    x1_vu0_lqc2(21, matrix->elements[2]);
-    x1_vu0_vsub(X1_VU0_XYZ, 24, 22, 23);
-    x1_vu0_vmove(X1_VU0_W, 19, 0);
-    x1_vu0_vmove(X1_VU0_W, 20, 0);
-    x1_vu0_vmove(X1_VU0_W, 21, 0);
-
-    /* Blend only the xyz lanes of the translation row. Its w lane is whatever register 24
-     * held before, as in the original. */
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 24, 24, 31, X1_LANE_X);
-    x1_vu0_vadd(X1_VU0_XYZ, 24, 24, 23);
-
-    /* Store the basis rows and the blended translation row. */
-    x1_vu0_sqc2(19, matrix->elements[0]);
-    x1_vu0_sqc2(20, matrix->elements[1]);
-    x1_vu0_sqc2(21, matrix->elements[2]);
-    x1_vu0_sqc2(24, matrix->elements[3]);
+    matrix->elements[0][3] = 1.0f;
+    matrix->elements[1][3] = 1.0f;
+    matrix->elements[2][3] = 1.0f;
+    x1_vec_set_row(matrix->elements, 3, x1_vec_with_w(blended, 0.0f));
 }
 
 static inline void jntCopyTranslation(float destination[3], const float translation[3]) {

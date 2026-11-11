@@ -16,7 +16,7 @@
 #include "main/pause_menu_page_uwamono.h"
 #include "main/vibration.h"
 #include "main/xgl_font.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 #define UWAMONO_SYMBOL_PHASE_STEP 0.05f
 #define WIND_POSITION_W 0.3f
@@ -3608,7 +3608,7 @@ void x1_CalcNearCrossPointCircle(const Vector4 *from, const Vector4 *to, Uwamono
     if (x1_CrossCheckMapUnitCircle(from, to, unit)) {
         delta = *from;
         delta.y = unit->position.vector.y;
-        Vu0SubVectorXYZ(&delta, &unit->position, from);
+        x1_vec_store(&delta, x1_vec_sub_xyz(x1_vec_load(&unit->position), x1_vec_load(from)));
         x1_xglVectorLength(&distance, &delta);
         x1_xglVectorNormal(&direction, &delta);
         distance -= unit->dimensions.x;
@@ -3687,10 +3687,10 @@ void x1_CheckNearPoint(const Vector4 *origin, const Vector4 *candA, const Vector
     float lenA;
     float lenB;
 
-    Vu0SubVectorXYZ(&delta, origin, candA);
+    delta = x1_vec_sub_xyz(*origin, *candA);
     x1_xglVectorLength(&lenA, &delta);
 
-    Vu0SubVectorXYZ(&delta, origin, candB);
+    delta = x1_vec_sub_xyz(*origin, *candB);
     x1_xglVectorLength(&lenB, &delta);
 
     if (lenA < lenB)

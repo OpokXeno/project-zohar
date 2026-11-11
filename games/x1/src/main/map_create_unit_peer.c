@@ -7,7 +7,7 @@
 #include "main/play.h"
 #include "main/align.h"
 #include "main/nml_model_set.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "x1_script_mem.h"
 
 #include <string.h>
@@ -794,7 +794,7 @@ void x1_MAP_updateUnitPartsSequence2(MapUnitRecord *unit) {
             x1_xglMatrixStackSave(inverse);
             x1_xglMatrixStackLoad(aligned);
             x1_xglMatrixStackMul(local);
-            Vu0SubVector(&delta, &sequence_entry->pivot_x, unit->matrix[3]);
+            x1_vec_store(&delta, x1_vec_sub(x1_vec_load(&sequence_entry->pivot_x), x1_vec_load(unit->matrix[3])));
             rot_x = unit->rotation.x;
             rot_y = unit->rotation.y;
             rz = unit->rotation.z;

@@ -7,6 +7,7 @@
 #include "main/sef_print.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
+#include "x1_vec.h"
 
 /* Interpolates one key field between key0 and key1; blend is the 8-bit fraction. */
 #define SDV_BLEND(dest, field)                                                                                         \
@@ -509,14 +510,8 @@ void x1_sdvExecAmbient(void) {
 
         parameter = (float)_sdvAmbFrame / divisor;
         /* Halve the RGB of both saved colors; the interpolation below moves toward these. */
-        x1_vu0_lqc2(1, &_sdvMapRgb);
-        x1_vu0_qmtc2_word(2, x1_float_bits(half));
-        x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-        x1_vu0_sqc2(1, &map_rgb);
-        x1_vu0_lqc2(1, &_sdvAmbient);
-        x1_vu0_qmtc2_word(2, x1_float_bits(half));
-        x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-        x1_vu0_sqc2(1, &ambient);
+        map_rgb = x1_vec_scale_xyz(_sdvMapRgb, half);
+        ambient = x1_vec_scale_xyz(_sdvAmbient, half);
         x1_MMathVectorInterpolation(&map_rgb, &_sdvMapRgb, &map_rgb, parameter);
         x1_MMathVectorInterpolation(&ambient, &_sdvAmbient, &ambient, parameter);
         x1_sdvSetAmbient(&map_rgb, &ambient);
@@ -716,10 +711,7 @@ static void sdvSetCameraParam(SdvCameraPoint *camera, int selection, const short
         camera->fixedCoord.y = y;
         if (selection == 5) {
             x1_sefGetPosition(&origin, 0, 5);
-            x1_vu0_lqc2(1, &camera->fixedCoord);
-            x1_vu0_lqc2(2, &origin);
-            x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-            x1_vu0_sqc2(1, &camera->fixedCoord);
+            camera->fixedCoord = x1_vec_add_xyz(camera->fixedCoord, origin);
         }
         return;
     }
@@ -906,9 +898,8 @@ static int sdvTransOffset(SdvScreenPoint *screen, const SdvScreenPoint *offset, 
     }
 
     scheduler = x1_sefGetNowScheduler();
-    x1_vu0_lqc2(1, offset);
-    x1_vu0_vitof(X1_VU0_XYZW, 1, 1, 0);
-    x1_vu0_sqc2(1, &local_offset);
+    local_offset = x1_vec_make(x1_vec_from_fixed(offset->x, 0), x1_vec_from_fixed(offset->y, 0),
+                               x1_vec_from_fixed(offset->z, 0), x1_vec_from_fixed(offset->w, 0));
     local_offset.w = 1.0f;
     local_offset.z *= 0.01f;
     x1_sefGetPosition(&position, &local_offset, part);
@@ -917,18 +908,11 @@ static int sdvTransOffset(SdvScreenPoint *screen, const SdvScreenPoint *offset, 
         x1_MMathApplyMatrix(&position, &local_matrix, &position);
     }
     /* A translation to the position: the rows of the unit matrix from the origin vector. */
-    x1_vu0_lqc2(1, &position);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_vmr32(X1_VU0_XYZW, 2, 0);
-    x1_vu0_vmr32(X1_VU0_XYZW, 3, 2);
-    x1_vu0_vmr32(X1_VU0_XYZW, 4, 3);
-    x1_vu0_sqc2(1, local_matrix[3]);
-    x1_vu0_sqc2(2, local_matrix[2]);
-    x1_vu0_sqc2(3, local_matrix[1]);
-    x1_vu0_sqc2(4, local_matrix[0]);
+    x1_vec_identity(local_matrix);
+    x1_vec_set_row(local_matrix, 3, x1_vec_with_w(position, 1.0f));
     camera = x1_xglStudioGetActiveCamera();
     x1_MMathMulMatrix(&view_matrix, &camera->viewMatrix, &local_matrix);
-    x1_vu0_sqc2(0, &position);
+    position = x1_vec_origin();
     if (x1_MMathRotTransPersClip(&projected.vector, camera, &view_matrix, &position) != 0)
         return 0;
     *screen = projected.point;
@@ -1374,7 +1358,7 @@ void x1_sdvExecAlter(SdvAlter *alter) {
             Actor *x1_actor = 0;
             Vector4 *slot = &alter->trail[i][alter->samples];
 
-            x1_vu0_sqc2(0, slot);
+            *slot = x1_vec_origin();
             if (selector == 529)
                 selector = x1_sefGetDmgNull();
             if (selector == 256 || selector == 512) {

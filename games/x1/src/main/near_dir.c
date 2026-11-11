@@ -13,7 +13,7 @@
 #include "main/xgl_pad.h"
 #include "main/xgl_2.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 /* Actor.flags bits this file handles. */
 #define ACTOR_FLAG_SEQUENCE_ACTIVE 0x2 /* the busy flag: cleared when no sequence channel runs */
@@ -371,7 +371,7 @@ void x1_SEQ_moveSPL(Actor *x1_actor) {
         Vector4 delta;
         float length;
 
-        Vu0SubVectorXYZ(&delta, &sample, &x1_actor->position);
+        delta = x1_vec_sub_xyz(sample, x1_actor->position);
 
         /* The original computes the distance and never reads it. */
         x1_xglVectorLength(&length, &delta);

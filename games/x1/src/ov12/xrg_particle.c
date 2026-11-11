@@ -12,7 +12,7 @@
 #include "ov12/xrg_rand_int.h"
 #include "main/nml_model_set.h"
 #include "ov12/xrg_bxx_ps2.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 /* The GS register _Disp resets; not in main/xgl_packet.h. */
 #define SCE_GS_PABE 0x49
@@ -125,6 +125,19 @@ static inline float *_ScaleFor(float *dst, float *tmp, float *src, float elapsed
     return dst;
 }
 
+/* dst += add on all four lanes. */
+static inline void _AddInto(float *dst, const float *add) {
+    x1_vec_store(dst, x1_vec_add(x1_vec_load(dst), x1_vec_load(add)));
+}
+
+/* The four lanes of v converted to fixed point with fraction_bits into the words of row. */
+static inline void _StoreFixed(XrgParticleRow *row, Vector4 v, int fraction_bits) {
+    row->word[0] = x1_vec_to_fixed(v.x, fraction_bits);
+    row->word[1] = x1_vec_to_fixed(v.y, fraction_bits);
+    row->word[2] = x1_vec_to_fixed(v.z, fraction_bits);
+    row->word[3] = x1_vec_to_fixed(v.w, fraction_bits);
+}
+
 /* Wraps an angle into [-pi, pi] by steps of 2*pi. */
 static inline float _WrapAngle(float angle) {
     while (XRG_PI < angle) {
@@ -172,26 +185,17 @@ static void _Calc(XrgParticle *particle, int count, float rate, float elapsed) {
             {
                 float *dst = _ScaleFor(e->velocity.vec, tmp, e->acceleration.vec, elapsed);
 
-                x1_vu0_lqc2(30, dst);
-                x1_vu0_lqc2(31, scratch);
-                x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
-                x1_vu0_sqc2(30, dst);
+                _AddInto(dst, scratch);
             }
             {
                 float *dst = _ScaleFor(e->position.vec, tmp, e->velocity.vec, elapsed);
 
-                x1_vu0_lqc2(30, dst);
-                x1_vu0_lqc2(31, scratch);
-                x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
-                x1_vu0_sqc2(30, dst);
+                _AddInto(dst, scratch);
             }
             {
                 float *dst = _ScaleFor(e->appearance.vec, tmp, e->appearanceRate.vec, elapsed);
 
-                x1_vu0_lqc2(30, dst);
-                x1_vu0_lqc2(31, scratch);
-                x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
-                x1_vu0_sqc2(30, dst);
+                _AddInto(dst, scratch);
             }
             _ClampState(e, zero, sizeMax, one);
             e++;
@@ -203,26 +207,17 @@ static void _Calc(XrgParticle *particle, int count, float rate, float elapsed) {
         {
             float *dst = _ScaleFor(e->velocity.vec, tmp, e->acceleration.vec, elapsed);
 
-            x1_vu0_lqc2(30, dst);
-            x1_vu0_lqc2(31, tmp);
-            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
-            x1_vu0_sqc2(30, dst);
+            _AddInto(dst, tmp);
         }
         {
             float *dst = _ScaleFor(e->position.vec, tmp, e->velocity.vec, elapsed);
 
-            x1_vu0_lqc2(30, dst);
-            x1_vu0_lqc2(31, tmp);
-            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
-            x1_vu0_sqc2(30, dst);
+            _AddInto(dst, tmp);
         }
         {
             float *dst = _ScaleFor(e->appearance.vec, tmp, e->appearanceRate.vec, elapsed);
 
-            x1_vu0_lqc2(30, dst);
-            x1_vu0_lqc2(31, tmp);
-            x1_vu0_vadd(X1_VU0_XYZW, 30, 30, 31);
-            x1_vu0_sqc2(30, dst);
+            _AddInto(dst, tmp);
         }
         _Damp(e->velocity.vec, factor);
         _ClampState(e, zero, sizeMax, one);
@@ -247,6 +242,10 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
     int ret;
     int mask;
     XrgParticleRow *pStore;
+    Matrix4 view;
+    Vector4 axisX;
+    Vector4 axisY;
+    float reciprocal;
 
     *(DoublewordAlignedVector4 *)&work[2] = (DoublewordAlignedVector4){128.0f, 128.0f, 128.0f, 128.0f};
     pView = s_pCurView_00A511F4;
@@ -260,15 +259,11 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
     sceVif1PkAddGsAD((XglPacket *)packet, SCE_GS_TEX0_1, (unsigned long long)tex0);
     _closeVifGif((XglPacket *)packet);
 
-    /* Load the view matrix (vf27-vf30) and the axis vectors (vf25, vf26). */
-    x1_vu0_lqc2(27, pView->viewMatrix);
-    x1_vu0_lqc2(28, x1_offset_const(pView->viewMatrix, 16));
-    x1_vu0_lqc2(29, x1_offset_const(pView->viewMatrix, 32));
-    x1_vu0_lqc2(30, x1_offset_const(pView->viewMatrix, 48));
-    x1_vu0_lqc2(25, pView->axisX);
-    x1_vu0_lqc2(26, pView->axisY);
-    x1_vu0_lqc2(31, pView->axisX);
-    x1_vu0_sqc2(31, &work[4]);
+    /* The view matrix and the axis vectors, kept for the whole call. */
+    __builtin_memcpy(view, pView->viewMatrix, sizeof(view));
+    axisX = x1_vec_load(pView->axisX);
+    axisY = x1_vec_load(pView->axisY);
+    x1_vec_store(&work[4], axisX);
     work[4].vec[0] *= 0.375f;
     work[4].vec[1] *= 0.375f;
     x1_XrgUnitVector(work[3].vec);
@@ -286,22 +281,19 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
             XrgParticleRow *pSprite = &work[12];
             XrgParticleRow *pConst = &work[2];
 
-            x1_vu0_ctc2_clip(0);
-            x1_vu0_lqc2(31, pPoints);
-            x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 31, X1_LANE_X);
-            x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 31, X1_LANE_Y);
-            x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 31, X1_LANE_Z);
-            x1_vu0_vmadd_bc(X1_VU0_XYZW, 31, 30, 0, X1_LANE_W);
-            x1_vu0_vclipw(31, 31);
-            x1_vu0_vdiv(0, X1_LANE_W, 31, X1_LANE_W);
-            x1_vu0_vmulq(X1_VU0_XYZW, 31, 31);
-            x1_vu0_vmula_bc(X1_VU0_XYZW, 26, 0, X1_LANE_W);
-            x1_vu0_vmadd(X1_VU0_XYZW, 31, 31, 25);
-            x1_vu0_vclear(X1_VU0_W, 31);
-            x1_vu0_sqc2(31, pScratch);
-            x1_vu0_vftoi(X1_VU0_XYZW, 20, 31, 4);
-            x1_vu0_sqc2(20, pStore);
-            mask = (int)(x1_vu0_cfc2_clip() & 0x3f);
+            {
+                /* The point through the view matrix, its clip judgement against its own w,
+                 * then the perspective division and axisY + p * axisX on all four lanes. */
+                Vector4 point = x1_vec_apply_point(view, x1_vec_load(pPoints));
+                Vector4 screen;
+
+                mask = (int)(x1_vec_clip_judgement(point, point.w) & 0x3f);
+                reciprocal = x1_vec_quotient(1.0f, point.w);
+                screen = x1_vec_add(axisY, x1_vec_mul(x1_vec_scale(point, reciprocal), axisX));
+                screen.w = 0.0f;
+                x1_vec_store(pScratch, screen);
+                _StoreFixed(pStore, screen, 4);
+            }
             /* The newest clip judgement rejects particles outside the view. */
             if (mask != 0) {
                 continue;
@@ -315,9 +307,7 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
                 Quadword corner;
 
                 work[3].vec[1] = work[3].vec[0] = pPoints->appearance.vec[0] * 0.5f;
-                x1_vu0_lqc2(11, pDir);
-                x1_vu0_vmulq(X1_VU0_XYZW, 11, 11);
-                x1_vu0_sqc2(11, pDir);
+                x1_vec_store(pDir, x1_vec_scale(x1_vec_load(pDir), reciprocal));
                 work[7].vec[0] = work[3].vec[0] * work[4].vec[0];
                 work[7].vec[1] = work[3].vec[1] * work[4].vec[1];
                 work[7].vec[2] = work[3].vec[2] * work[4].vec[2];
@@ -328,19 +318,13 @@ static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, X
                 if (pPoints->appearance.word[3] != 0) {
                     work[7].vec[1] *= cosf(pPoints->appearance.vec[3]);
                 }
-                x1_vu0_lqc2(11, pScale);
-                x1_vu0_vftoi(X1_VU0_XYZW, 11, 11, 4);
-                x1_vu0_sqc2(11, pScale);
+                _StoreFixed(pScale, x1_vec_load(pScale), 4);
                 ix = work[7].word[0];
                 if ((unsigned int)(ix - 1) >= XRG_PARTICLE_SPRITE_HALF_MAX) {
                     continue;
                 }
                 work[12].vec[0] = pPoints->appearance.vec[1];
-                x1_vu0_lqc2(10, pConst);
-                x1_vu0_lqc2(11, pSprite);
-                x1_vu0_vmul_bc(X1_VU0_XYZW, 10, 10, 11, X1_LANE_X);
-                x1_vu0_vftoi(X1_VU0_XYZW, 10, 10, 0);
-                x1_vu0_sqc2(10, pSprite);
+                _StoreFixed(pSprite, x1_vec_scale(x1_vec_load(pConst), pSprite->vec[0]), 0);
                 corner = work[5].quad;
                 work[8].quad = corner;
                 work[9].quad = corner;

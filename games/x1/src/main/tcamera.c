@@ -11,7 +11,7 @@
 #include "main/xgl_font.h"
 #include "main/fcv2.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 #define TCAMERA_ROTATION(camera) (&((TCamera *)(camera))->rotation)
 #define TCAMERA_TRANSLATION(camera) (&((TCamera *)(camera))->translation)
@@ -138,7 +138,7 @@ void x1_TCAMERA_transMPack(TCamera *camera, void *source, float frame) {
     interest[0] = x1_FCV_getPackValue(pack, frame) * positionScale;
     interest[1] = x1_FCV_getPackValue(pack, frame) * positionScale;
     interest[2] = x1_FCV_getPackValue(pack, frame) * positionScale;
-    Vu0SubVectorXYZ(&direction, translation, interest);
+    x1_vec_store(&direction, x1_vec_sub_xyz(x1_vec_load(translation), x1_vec_load(interest)));
     yaw = x1_xglAtan2(direction.x, direction.z);
     radiansPerDegree = 3.1415927f;
     rotation->y = yaw;
@@ -174,7 +174,7 @@ void x1_TCAMERA_transMPack2(TCamera *camera, void *source, float frame) {
     interest.vector.z = x1_FCV2_getPackValue(pack, frame);
     interest.vector.w = 1.0f;
     QuadwordCopy(&mpack_interest.storage, &interest.storage);
-    Vu0SubVectorXYZ(&direction, translation, &interest.vector);
+    direction = x1_vec_sub_xyz(*translation, interest.vector);
     rotation->y = x1_xglAtan2(direction.x, direction.z);
     rotation->x = -x1_xglAtan2(direction.y, direction.x * x1_xglSin(rotation->y) + direction.z * x1_xglCos(rotation->y));
     rotation->z = x1_FCV2_getPackValue(pack, frame);
@@ -223,7 +223,7 @@ void x1_TCAMERA_setView(TCamera *camera, float x, float y, float z) {
     home[0] = x;
     home[1] = y;
     home[2] = z;
-    Vu0SubVectorXYZ(&dir, translation, home);
+    x1_vec_store(&dir, x1_vec_sub_xyz(x1_vec_load(translation), x1_vec_load(home)));
     yaw = x1_xglAtan2(dir.x, dir.z);
     rotation->y = yaw;
     sine = x1_xglSin(yaw);
@@ -258,7 +258,7 @@ void x1_TCAMERA_viewSPL(TCamera *camera, void *spline, float frame) {
     float pitchDenominator;
 
     x1_SPL_getValueXYZ(point, spline, frame);
-    Vu0SubVectorXYZ(&direction, translation, point);
+    x1_vec_store(&direction, x1_vec_sub_xyz(x1_vec_load(translation), x1_vec_load(point)));
     yaw = x1_xglAtan2(direction.x, direction.z);
     rotation->y = yaw;
     sine = x1_xglSin(yaw);
@@ -285,7 +285,7 @@ void x1_TCAMERA_transCNS(TCamera *camera, Vector4 **reference_position, Vector4 
         point[1] = (*reference_position)[1].y;
         point[2] = (*reference_position)[1].z;
     }
-    Vu0AddVectorXYZ(translation, point, offset);
+    x1_vec_store(translation, x1_vec_add_xyz(x1_vec_load(point), x1_vec_load(offset)));
 }
 
 /* Turns the camera to look at a reference point plus offset, with the same mode choice as TCAMERA_transCNS. */
@@ -311,8 +311,8 @@ void x1_TCAMERA_viewCNS(TCamera *camera, Vector4 **reference_position, Vector4 *
         point[1] = (*reference_position)[1].y;
         point[2] = (*reference_position)[1].z;
     }
-    Vu0AddVectorXYZ(point, point, offset);
-    Vu0SubVectorXYZ(&direction, TCAMERA_TRANSLATION(camera), point);
+    x1_vec_store(point, x1_vec_add_xyz(x1_vec_load(point), x1_vec_load(offset)));
+    x1_vec_store(&direction, x1_vec_sub_xyz(x1_vec_load(TCAMERA_TRANSLATION(camera)), x1_vec_load(point)));
     yaw = x1_xglAtan2(direction.x, direction.z);
     rotation->y = yaw;
     sine = x1_xglSin(yaw);

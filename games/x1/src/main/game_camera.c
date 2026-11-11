@@ -11,7 +11,7 @@
 #include "main/xgl_2.h"
 #include "main/game_defocus.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 #define MoveHokanStateFlag (x1_GameLoopState.camera_flags)
 
@@ -394,7 +394,7 @@ static void MoveHokan(void *unused, const Vector4 *target, Vector4 *current, flo
         return;
     }
 
-    Vu0SubVector(&difference, current, target);
+    difference = x1_vec_sub(*current, *target);
 
     distance = __builtin_sqrtf(difference.x * difference.x + difference.y * difference.y + difference.z * difference.z);
 
@@ -518,14 +518,14 @@ static void CalcLookAt(struct CameraWork *work) {
     float distance;
     int steps;
 
-    Vu0SubVector(&work->look_at_delta, &work->look_at, &CamLookAtPos);
+    work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
     CamLookAt.attrMask = 3;
     x1_UnduCheck(&CamLookAtPos.x, &work->look_at_delta, &CamLookAt);
     if (CamLookAt.resultFlags & 3) {
         requestedLookAtHeight = work->look_at.y;
         CamLookAt.attrMask = 2;
         CamLookAtPos.y = requestedLookAtHeight;
-        Vu0SubVector(&work->look_at_delta, &work->look_at, &CamLookAtPos);
+        work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
         x1_UnduCheck(&CamLookAtPos.x, &work->look_at_delta, &CamLookAt);
     }
     if (CamLookAt.height == GROUND_HEIGHT_NONE) {
@@ -533,7 +533,7 @@ static void CalcLookAt(struct CameraWork *work) {
         CamLookAt.queryCursor = 0;
         CamLookAt.queryFlags = 0;
         x1_UnduCheck(&CamLookAtPos.x, 0, &CamLookAt);
-        Vu0SubVector(&work->look_at_delta, &work->look_at, &CamLookAtPos);
+        work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
         CamLookAt.attrMask = 3;
         x1_UnduCheck(&CamLookAtPos.x, &work->look_at_delta, &CamLookAt);
         if ((x1_GameLoopState.camera_mode == GAME_CAMERA_MODE_FLOOR_FOLLOW) || (CamLookAt.height < CamLookAtPos.y)) {
@@ -544,7 +544,7 @@ static void CalcLookAt(struct CameraWork *work) {
             CamLookAtPos.y = maximumLookAtHeight;
         }
         CamLookAt.attrMask = 2;
-        Vu0SubVector(&work->look_at_delta, &work->look_at, &CamLookAtPos);
+        work->look_at_delta = x1_vec_sub(work->look_at, CamLookAtPos);
         lookAtDeltaX = work->look_at_delta.x;
         lookAtDeltaZ = work->look_at_delta.z;
         distance = 2.0f * (float)sqrt((lookAtDeltaX * lookAtDeltaX) + (lookAtDeltaZ * lookAtDeltaZ));
@@ -572,7 +572,7 @@ static void CalcLookAt(struct CameraWork *work) {
 static void CalcCameraPos(struct CameraWork *work) {
     float height;
 
-    Vu0SubVector(&work->probe_delta, &work->position, &CamPosPos);
+    work->probe_delta = x1_vec_sub(work->position, CamPosPos);
     x1_UnduCheck(&CamPosPos.x, &work->probe_delta, &CamPos);
     height = CamPos.height;
     if (height != GROUND_HEIGHT_NONE && (CamPos.resultFlags & 3) == 0) {
@@ -586,7 +586,7 @@ static void CalcCameraPos(struct CameraWork *work) {
         CamPos.queryCursor = 0;
         CamPos.queryFlags = 0;
         x1_UnduCheck(&CamPosPos.x, 0, &CamPos);
-        Vu0SubVector(&work->position_delta, &work->position, &CamPosPos);
+        work->position_delta = x1_vec_sub(work->position, CamPosPos);
         if (-0.001f < work->position_delta.x && work->position_delta.x < 0.001f) {
             work->position_delta.x = work->position_delta.x * 100.0f;
         }
@@ -778,7 +778,7 @@ static void CameraType0(void) {
     }
     MoveHokan(work, &CamPosPos, &work->view->position, HokanNow.position_step,
               &HokanNow.position_remaining);
-    Vu0SubVectorXYZ(&work->look_at_delta, &work->view->look_at, &work->view->position);
+    work->look_at_delta = x1_vec_sub_xyz(work->view->look_at, work->view->position);
     work->view->rotation.y = x1_xglAtan2(work->look_at_delta.x, work->look_at_delta.z) + 3.1415927f;
     work->view->rotation.x = x1_xglAtan2(work->look_at_delta.y,
                                             __builtin_sqrtf(work->look_at_delta.x * work->look_at_delta.x +
@@ -854,7 +854,7 @@ static void CameraType1(void) {
         const Vector4 *view_look_at = &view->look_at;
         const Vector4 *view_position = &view->position;
 
-        Vu0SubVectorXYZ(look_at_delta, view_look_at, view_position);
+        x1_vec_store(look_at_delta, x1_vec_sub_xyz(x1_vec_load(view_look_at), x1_vec_load(view_position)));
     }
 
     work->view->rotation.y = x1_xglAtan2(work->look_at_delta.x, work->look_at_delta.z) + 3.1415927f;
@@ -942,7 +942,7 @@ static void CameraType4(void) {
         if (mode < CAMERA_PEDESTAL_ROTATION_FIXED) {
             MoveHokan(work, &work->look_at, &work->view->look_at, HokanNow.look_at_step,
                       &HokanNow.look_at_remaining);
-            Vu0SubVectorXYZ(&work->look_at_delta, &work->view->look_at, &work->view->position);
+            work->look_at_delta = x1_vec_sub_xyz(work->view->look_at, work->view->position);
             work->view->rotation.y =
                 x1_xglAtan2(work->look_at_delta.x, work->look_at_delta.z) + x1_cameraYawHalfTurn;
             horizontal = __builtin_sqrtf(work->look_at_delta.x * work->look_at_delta.x +
@@ -1070,7 +1070,7 @@ void x1_GameCamera(void) {
             x1_GameLoopState.camera_id = GAME_CAMERA_ID_DEFAULT;
         } else {
             if (CamPlayer.header != 0 && !(x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_NO_GROUND_PROBE)) {
-                Vu0SubVector(&work->look_at_delta, &work->target->position, &CamPlyPosOld);
+                work->look_at_delta = x1_vec_sub(work->target->position, CamPlyPosOld);
                 x1_UnduCheck(&CamPlyPosOld.x, &work->look_at_delta, &CamPlayer);
                 if (CamPlayer.height == GROUND_HEIGHT_NONE) {
                     QuadwordCopy(&CamPlyPosOld, &work->target->position);
@@ -1200,7 +1200,7 @@ void x1_GameCamera(void) {
             x1_xglMatrixStackRotY(work->target->target_angle);
             x1_xglMatrixStackTrans(work->translation);
             x1_xglMatrixStackSave(work->matrix);
-            Vu0SubVectorXYZ(work->translation, work->matrix[3], CfCameraOfsNow);
+            x1_vec_store(work->translation, x1_vec_sub_xyz(x1_vec_load(work->matrix[3]), x1_vec_load(CfCameraOfsNow)));
             x1_xglVectorScaleAddXYZ(work->definition->parameters.offset.first_value, (Vector4 *)CfCameraOfsNow,
                                  &work->translation_vector, (Vector4 *)CfCameraOfsNow);
         }
