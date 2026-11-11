@@ -534,7 +534,15 @@ static struct {
     /* The reflection of a ReflSpec program. */
     ZrHighlightParams highlight;
     ZrState highlightState;
+    ZrState reflectionState;
     int reflectionRotationType;
+    /* The pixel test packet that the ReflSpec programs kick before the reflection strip (VU1
+     * 0x3fa): the TEST value, the ALPHA value when the packet carries one (else the block's
+     * own stays), and whether the packet masks depth writes. */
+    u32 reflectionTest;
+    u64 reflectionBlend;
+    int reflectionBlendSet;
+    int reflectionDepthOff;
     /* What the texture area holds for the projected texture pass: enum NmlProjectedTexture. */
     int projectedTexture;
     ZrProjectionParams projection;
@@ -1011,6 +1019,11 @@ static void nml_pixel_blend(LayoutStore *layout, int kind, float alpha, float re
         s_nPixelTestType = kind;
         s_flush.context[0].test = test;
         s_flush.context[1].blend = ((u64)(alphaValue & 0xff) << 32) | NML_BLEND_FIXED_ADD;
+        /* The packet's test values: the depth test alone and the fixed alpha. */
+        s_flush.reflectionTest = NML_TEST_DEPTH_GEQUAL;
+        s_flush.reflectionBlend = s_flush.context[1].blend;
+        s_flush.reflectionBlendSet = 1;
+        s_flush.reflectionDepthOff = 0;
     }
 }
 
@@ -1078,6 +1091,11 @@ static void nml_emit_pixel_control(NmlModelBlock *block, LayoutStore *layout, in
                 s_nPixelTestType = 4;
                 s_flush.context[0].test = NML_TEST_DEPTH_GEQUAL;
                 s_flush.context[0].blend = NML_BLEND_FIXED_ADD;
+                /* The packet's test values: the depth test, and Cs * 0 + Cd. */
+                s_flush.reflectionTest = NML_TEST_DEPTH_GEQUAL;
+                s_flush.reflectionBlend = NML_BLEND_FIXED_ADD;
+                s_flush.reflectionBlendSet = 1;
+                s_flush.reflectionDepthOff = 0;
             }
         } else {
             nml_pixel_blend(layout, 5, alpha, reflectAlpha, reference, 0);
@@ -1088,9 +1106,18 @@ static void nml_emit_pixel_control(NmlModelBlock *block, LayoutStore *layout, in
             s_flush.context[0].test =
                 NML_TEST_ALPHA_ON | (5u << 1) | ((u32)(reference & 0xff) << 4) | NML_TEST_DEPTH_GEQUAL;
             s_nPixelTestType = 6;
+            /* The packet's test values: the depth test plus 1, an alpha test that never
+             * passes and keeps the pixel, and depth writes masked. */
+            s_flush.reflectionTest = NML_TEST_DEPTH_GEQUAL | NML_TEST_ALPHA_ON;
+            s_flush.reflectionBlendSet = 0;
+            s_flush.reflectionDepthOff = 1;
         }
     } else if (s_nPixelTestType != 7) {
         s_nPixelTestType = 7;
+        /* The packet's test values: the depth test, and depth writes masked. */
+        s_flush.reflectionTest = NML_TEST_DEPTH_GEQUAL;
+        s_flush.reflectionBlendSet = 0;
+        s_flush.reflectionDepthOff = 1;
         s_flush.context[0].test = NML_TEST_DEPTH_GEQUAL;
         s_flush.context[1].blend = ((u64)((int)(alpha * 128.0f) & 0xff) << 32) | NML_BLEND_FIXED_ADD;
     }
@@ -1433,6 +1460,12 @@ static int nml_program(const NmlModelBlock *block, const LayoutStore *layout, in
             *variant = ZR_VARIANT_SPECULAR_TWO_STRIPS;
         }
     }
+    /* The back tables of the rigid families (s_aUcodeBackAdr, s_aUcodeAddBackAdr) hold the
+     * plain lit program in every lit slot: their back faces have no highlight and no second
+     * strip. */
+    if (!skinned && (row == 2 || row == 5) && *variant > ZR_VARIANT_LIGHT) {
+        *variant = ZR_VARIANT_LIGHT;
+    }
     return 1;
 }
 
@@ -1550,6 +1583,23 @@ static void nml_draw_program(NmlModelBlock *block, LayoutStore *layout, int bloc
         s_flush.highlightState.fog = item.state.fog;
         s_flush.highlight.highlight_state = &s_flush.highlightState;
         s_flush.highlight.reflection_state = 0;
+        if (variant == ZR_VARIANT_REFLECTION) {
+            /* The reflection strip draws with the first context (its tag clears the context
+             * bit and sets the blend bit), under the test values of the pixel test packet:
+             * the ALPHA the block draws with unless the packet replaces it. */
+            NmlFlushContext reflection = s_flush.context[0];
+
+            reflection.test = s_flush.reflectionTest;
+            if (s_flush.reflectionBlendSet) {
+                reflection.blend = s_flush.reflectionBlend;
+            }
+            if (s_flush.reflectionDepthOff) {
+                reflection.depthOff = 1;
+            }
+            nml_state_of(&s_flush.reflectionState, &reflection, 1);
+            s_flush.reflectionState.fog = item.state.fog;
+            s_flush.highlight.reflection_state = &s_flush.reflectionState;
+        }
         if (s_flush.reflectionRotationType == 1) {
             memset(s_flush.highlight.reflection_rotation, 0, sizeof(s_flush.highlight.reflection_rotation));
             s_flush.highlight.reflection_rotation[0] = 1.0f;

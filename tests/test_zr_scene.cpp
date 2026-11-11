@@ -611,6 +611,7 @@ enum {
     kShape,      /* shape targets for positions and normals */
     kShapeColor, /* shape targets for colors */
     kOutside,    /* a triangle with a vertex outside the clip volume */
+    kSpecularDim, /* a highlight on vertex colors of 64 */
     kFeatureCount
 };
 
@@ -1336,6 +1337,10 @@ int main(int argc, char **argv) {
         fb[kOutside].name = "outside";
         fb[kOutside].vertices = corner(128);
         fb[kOutside].vertices[2].z = 2;
+        fb[kSpecularDim].name = "speculardim";
+        fb[kSpecularDim].variant = ZR_VARIANT_SPECULAR;
+        fb[kSpecularDim].material = 1;
+        fb[kSpecularDim].vertices = corner(64);
 
         std::vector<uint8_t> feature_twin = build_feature_twin(feature_key, fb, fm, feature_set_key);
         ZrModel *fmodel = zr_model_open_memory(ctx, feature_twin.data(), feature_twin.size());
@@ -1484,8 +1489,9 @@ int main(int argc, char **argv) {
         /* ---- Point lights ---- */
         {
             /* The pixel at the middle of the triangle shows the mean of its three vertex
-             * colors. Each vertex: the light adds color * max(0, n . offset) / |offset|^2 to
-             * the vertex color of 64, and the lit program multiplies by the ambient 0.5. */
+             * colors. Each vertex: the lit program multiplies the vertex color of 64 by the
+             * ambient 0.5, and the light adds color * max(0, n . offset) / |offset|^2 to the
+             * result. */
             ZrLightParams lights = {};
             lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 0.5f;
             lights.point_count = 1;
@@ -1500,13 +1506,13 @@ int main(int argc, char **argv) {
             for (const V3 &p : corners) {
                 V3 offset = light - p;
                 double d = std::fmax(0.0, dot({0, 0, 1}, offset)) / dot(offset, offset);
-                mean[0] += lane((64 + d * 8000) * 0.5) / 3;
-                mean[1] += lane((64 + d * 4000) * 0.5) / 3;
+                mean[0] += lane(64 * 0.5 + d * 8000) / 3;
+                mean[1] += lane(64 * 0.5 + d * 4000) / 3;
                 mean[2] += lane(64 * 0.5) / 3;
             }
             /* By hand for the first corner: offset (30, 30, 50), 50 / 4300 = 0.011628, so red
-             * is (64 + 93.02) * 0.5 = 78. */
-            ZTEST_CHECK(std::fabs(mean[0] - (78 + 56 + 56) / 3.0) < 0.01);
+             * is 32 + 93.02 = 125. The other two: 50 / 8300 = 0.006024, 32 + 48.19 = 80. */
+            ZTEST_CHECK(std::fabs(mean[0] - (125 + 80 + 80) / 3.0) < 0.01);
             zr_draw_item_default(&it, fmodel, map_set, kPoint);
             it.family = ZR_FAMILY_ADD;
             it.lights = &lights;
@@ -1524,8 +1530,8 @@ int main(int argc, char **argv) {
 
             /* A map block takes its normals from the table of 114 directions: index 113
              * points up the y axis, index 5 is the first ring's fifth entry (0.5, -0.866, 0),
-             * and 255 is no normal. The light is added to the vertex color, which the
-             * program multiplies by the multiply color. */
+             * and 255 is no normal. The program multiplies the vertex color by the multiply
+             * color (1 here) and adds the light. */
             lights.point_position[0][0] = 180;
             lights.point_position[0][1] = 160;
             lights.point_position[0][2] = 0;
@@ -1606,15 +1612,70 @@ int main(int argc, char **argv) {
             extra.highlight_state = &replace;
             draw_one(flat);
             ZTEST_CHECK(near(133, 133, alone[0], alone[1], alone[2], 2));
+            extra.highlight_state = nullptr;
+
+            /* The programs differ where the vertex color is not 128 and where the light is
+             * above 1. Vertex colors of 64, a light color of 2: the light is
+             * D = 2 * 1 + 0.1 = 2.1 per channel. Per vertex, with h the highlight of the
+             * light color 2 (H S of the programs):
+             *   highlight (PLAIN):   min(D 64, 255) + h 64
+             *   reflection (PLAIN):  min(D 64, 255) + h 128, the highlight on 128
+             *   highlight (ADD):     min(D, 1) 64 + h 64, the light clamped to 1 first
+             *   reflection (ADD):    min(D 64, 128) + min(h, 1) 128
+             * The material has no reflection window, so the reflection programs draw their
+             * first strip alone. */
+            lights.color[0][0] = lights.color[0][1] = lights.color[0][2] = 2.0f;
+            const double dim_diffuse = (1.0 * 2.0 * 1.0 + 0.1) * 64;
+            double spec_plain[3] = {0, 0, 0}, refl_plain[3] = {0, 0, 0}, spec_add[3] = {0, 0, 0},
+                   refl_add[3] = {0, 0, 0};
+            for (const V3 &p : corners) {
+                V3 to_camera = unit(camera - p);
+                V3 mirrored = normal * (2 * dot(normal, to_camera)) - to_camera;
+                double s = std::fmax(0.0, dot(mirrored, {0, 0, 1}));
+                s = s * s;
+                s = s * s;
+                for (int k = 0; k < 3; k++) {
+                    double h = s * 2.0 * specular[k] * 0.8;
+                    spec_plain[k] += lane(std::fmin(dim_diffuse, 255.0) + h * 64) / 3;
+                    refl_plain[k] += lane(std::fmin(dim_diffuse, 255.0) + h * 128) / 3;
+                    spec_add[k] += lane(64 + h * 64) / 3;
+                    refl_add[k] += lane(std::fmin(dim_diffuse, 128.0) + std::fmin(h, 1.0) * 128) / 3;
+                }
+            }
+            /* By hand for the red channel of the first corner: the mirror image is
+             * (-50, -50, 200) / 212.13, its z 0.9428 to the fourth power is 0.7901, so
+             * h = 0.7901 * 2 * 1 * 0.8 = 1.264. PLAIN: 134.4 + 80.9 = 215, and 134.4 + 161.8
+             * clamps to 255. ADD: 64 + 80.9 = 144, and 128 + 128 = 256 clamps to 255. */
+            ZTEST_CHECK(std::fabs(lane(std::fmin(dim_diffuse, 255.0) + 1.2641 * 64) - 215) < 0.5);
+            zr_draw_item_default(&it, fmodel, map_set, kSpecularDim);
+            it.lights = &lights;
+            it.highlight = &extra;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, spec_plain[0], spec_plain[1], spec_plain[2], 2));
+            it.variant = ZR_VARIANT_REFLECTION;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, refl_plain[0], refl_plain[1], refl_plain[2], 2));
+            ZTEST_CHECK_EQ(st.reflection_strips, 0);
+            it.family = ZR_FAMILY_ADD;
+            it.variant = ZR_VARIANT_SPECULAR;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, spec_add[0], spec_add[1], spec_add[2], 2));
+            it.variant = ZR_VARIANT_REFLECTION;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, refl_add[0], refl_add[1], refl_add[2], 2));
+            lights.color[0][0] = lights.color[0][1] = lights.color[0][2] = 0.5f;
         }
 
         /* ---- Reflections ---- */
         {
             /* From far above, the direction to the camera and its mirror image are both
-             * (0, 0, 1). x and y of the mirrored direction go from -1..1 to 0..1: 0.5. The
-             * window starts at u = 0.125 and is 0.5 wide, so u = 0.375, the green texel. */
+             * (0, 0, 1). The program takes the mirror image in the light directions: with the
+             * third light along z (and no light color) that is d = (0, 0, 1). x and y of the
+             * turned d go from -1..1 to 0..1: 0.5. The window starts at u = 0.125 and is 0.5
+             * wide, so u = 0.375, the green texel. */
             ZrLightParams lights = {};
             lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 0.25f;
+            lights.direction[2][2] = 1;
             lights.camera[0] = 133;
             lights.camera[1] = 133;
             lights.camera[2] = 1.0e6f;
@@ -1642,6 +1703,32 @@ int main(int argc, char **argv) {
             extra.reflection_rotation[8] = 1;
             draw_one(flat);
             ZTEST_CHECK(near(133, 133, 0, 0, 127, 2));
+            /* Without the rotation, the first light along z gives d = (1, 0, 0) and the blue
+             * texel too: the mirror image itself, (0, 0, 1), would give the green one. */
+            extra.reflection_rotation[8] = 0;
+            lights.direction[2][2] = 0;
+            lights.direction[0][2] = 1;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 0, 0, 127, 2));
+            /* The front face programs of the rigid ADD family turn the mirror image itself.
+             * Seen from far below, the triangle shows its front: the direction to the camera
+             * is (0, 0, -1), its mirror image about the normal (0, 0, 1) is (0, 0, -1), whose
+             * x of 0 gives the green texel, while d = (-1, 0, 0) of the other programs gives
+             * u = 0.125, the red texel. */
+            lights.camera[2] = -1.0e6f;
+            it.family = ZR_FAMILY_ADD;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 127, 0, 0, 2));
+            it.sides = ZR_SIDES_FRONT;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 0, 127, 0, 2));
+            ZTEST_CHECK_EQ(st.reflection_strips, 1);
+            it.sides = ZR_SIDES_BOTH;
+            it.family = ZR_FAMILY_PLAIN;
+            lights.camera[2] = 1.0e6f;
+            lights.direction[0][2] = 0;
+            lights.direction[2][2] = 1;
+            extra.reflection_rotation[8] = 1;
             /* The state of the second strip by default blends it by its alpha of 64 over the
              * lit strip, whose color is 128 * 0.25 = 32. */
             extra.reflection_state = nullptr;

@@ -10,8 +10,8 @@
  * with the UV scroll, the fog value from Q, and the color of the lighting variant with its
  * clamps. A triangle is dropped whole when one of its three vertices fails the clip test.
  *
- * Where the description of the programs leaves a detail open, the comment of the step says
- * what was assumed. */
+ * The arithmetic of each step is that of the original's programs, read from them. Where the
+ * port differs, the comment of the step says how. */
 #include "zohar/zr_scene.h"
 
 #include "zohar/zlog.h"
@@ -571,6 +571,7 @@ struct Scene {
     std::vector<float> blend;     /* blended shape values, 4 per value */
     std::vector<float> positions; /* x, y, z, s after the shape blend and the joints */
     std::vector<float> normals;   /* 3 per vertex after the same */
+    std::vector<float> point_normals; /* the same before they are brought to length 1 */
     std::vector<float> tex_t;
     std::vector<float> colors; /* blended vertex colors, 4 per vertex */
     std::vector<Zr2dVertex> strip, second;
@@ -678,18 +679,6 @@ uint8_t clamp_byte(float value) {
     return value >= 255.0f ? 255 : static_cast<uint8_t>(value);
 }
 
-/* A normal lane at least this large is the stand-in of a word the console reads as a number
- * near 2^128: the converter writes such normals scaled by 2^-32, near 2^96 (x1_model_twin.cpp,
- * wide_normals). Real normals have length 1. */
-constexpr float kWideNormalLane = 0x1p64f;
-
-/* A result as the console's vector unit keeps it: beyond the largest magnitude it is that
- * magnitude with its sign (the host's FLT_MAX stands for it). */
-inline double console_clamp(double value) {
-    const double limit = 3.4028234663852886e38;
-    return value > limit ? limit : value < -limit ? -limit : value;
-}
-
 inline float dot3(const float *a, const float *b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
@@ -726,6 +715,7 @@ struct StageInput {
     const float *positions;        /* x, y, z, s per vertex */
     const float *tex_t;            /* t per vertex */
     const float *normals;          /* 3 per vertex, or null */
+    const float *point_normals;    /* the normals the point lights see when they differ, or null */
     const uint8_t *normal_indices; /* 1 per vertex into the normal table, or null */
     const float *face_normals;     /* 3 per vertex, or null */
     const float *float_colors;     /* 4 per vertex, or null */
@@ -741,16 +731,18 @@ struct StageInput {
     float multiply_color[4];
     float material_color[4]; /* times the multiply color, lane w is the alpha */
     const ZrLightParams *lights;
-    /* The color program. */
+    /* The color program: the family, the variant and the sides choose it. */
+    uint32_t family;
     uint32_t variant;
-    bool point_lights;
+    bool point_lights; /* the programs of ADD and ADD_ENV */
     float alpha_limit; /* 128 in the lit programs, 110 in the silhouette */
     bool flat;         /* one color for every vertex */
     uint32_t flat_color;
     bool skinned; /* the face test takes its normals from the strip's own positions */
     uint32_t sides;
     /* Highlight and reflection. */
-    float specular[3]; /* the specular color times the highlight scale */
+    float specular[3];       /* the specular color times the highlight scale */
+    float specular_color[3]; /* the specular color alone */
     int squarings;     /* the highlight is squared this many times */
     bool normalize;
     float reflection_window[4];
@@ -764,14 +756,27 @@ struct StageInput {
     bool hard_step; /* the step instead of the light, see ZrProjectionParams */
 };
 
-/* The shape blend: every value mixes the two quadwords of its pair by the weight. The form
- * first + (second - first) * weight is assumed. With both targets equal, as in most of the
- * data, every form gives the same value. */
-void stage_shape_blend(const float *targets, uint32_t values, float weight, float *out) {
+/* The shape blend of the batch routines. The targets are pairs of quadwords, one pair per
+ * value. The weight (at most 1) is cut to a whole number i, which moves the reading i
+ * quadwords on, and its fraction f = weight - i mixes the quadword there and the next one:
+ * a (1 - f) + b f. A weight of 1 thus gives the second target of the pair (times 1, plus the
+ * next value's first target times 0, taken as 0 here, also past the end). The routine of the
+ * map layout (the vertex color programs of PLAIN and ADD) writes x, y and z and leaves lane
+ * w as the arrays had it: out holds those values on entry when lanes is 3. The other
+ * routines write all four lanes. */
+void stage_shape_blend(const float *targets, uint32_t values, float weight, int lanes, float *out) {
+    const float whole = static_cast<float>(static_cast<int32_t>(weight));
+    const float f = weight - whole;
+    const float rest = 1.0f - f;
+    const int64_t shift = static_cast<int64_t>(whole);
+    const int64_t quadwords = static_cast<int64_t>(values) * 2;
+    static const float kZero[4] = {0, 0, 0, 0};
     for (uint32_t j = 0; j < values; j++) {
-        const float *a = targets + j * 8ull, *b = a + 4;
-        for (int k = 0; k < 4; k++)
-            out[j * 4ull + k] = a[k] + (b[k] - a[k]) * weight;
+        const int64_t first = static_cast<int64_t>(j) * 2 + shift;
+        const float *a = first >= 0 && first < quadwords ? targets + first * 4 : kZero;
+        const float *b = first + 1 >= 0 && first + 1 < quadwords ? targets + (first + 1) * 4 : kZero;
+        for (int k = 0; k < lanes; k++)
+            out[j * 4ull + k] = a[k] * rest + b[k] * f;
     }
 }
 
@@ -923,39 +928,94 @@ inline void vertex_color(const StageInput &in, uint32_t i, float c[4]) {
 
 const ZrLightParams kNoLights = {{}, {}, {1.0f, 1.0f, 1.0f, 1.0f}, {}, 0, {}, {}};
 
-/* The color programs.
+/* The color programs of the model library, as its vertex programs compute them.
  *
- * Vertex color: the vertex color times the multiply color in all four lanes, each clamped
- * to 255.
+ * Terms, per vertex: c is the vertex color (128 for full intensity), n the normal, p the
+ * position, L0 to L2 the light directions and C0 to C2 their colors.
  *
- * Light: the dot product of the normal with each of the three light directions, negative
- * results taken as 0, weights the light colors. The sum times the material color plus the
- * ambient color, times the vertex color, is the color. The alpha is the material alpha
- * times the vertex alpha. Red, green and blue are clamped to 255 and the alpha to the
- * limit of the program.
+ *   D, the light: ((w0 C0 + w1 C1) + w2 C2) times the material color plus the ambient color,
+ *     with wk = max(0, n . Lk). Its alpha is the material alpha.
+ *   m, the mirrored direction: with t = camera - p and r its reciprocal length,
+ *     a = n (n . t) and m = (a r + a r) - t r. A zero t gives r as the largest number, and
+ *     every lane of m is then 0, which is what the code takes.
+ *   H, the highlight: (q0 C0 + q1 C1) + q2 C2, where qk = max(0, m . Lk) squared k + 1 times
+ *     (squarings), k being the material's exponent.
+ *   S, the specular color times the highlight scale.
+ *   P, the point lights of the families ADD and ADD_ENV: (u0 E0 + u1 E1) + u2 E2 with the
+ *     light colors Ek and uk = max(0, n . ok) times the reciprocal of ok . ok, where ok runs
+ *     from the vertex to light k. P adds to the color after the vertex color, on the scale of
+ *     the output (128 is full intensity at distance 1). Its alpha is 0.
  *
- * Highlight: the direction from the vertex to the camera is mirrored about the normal. Its
- * dot product with each light direction, negative results taken as 0, is squared k + 1
- * times and weights the light colors. The sum times the specular color and the highlight
- * scale, times the vertex color, is the highlight. The one-strip program adds it to the
- * color, the two-strip program writes it to highlight_out as the color of a second strip.
- * Assumed: the direction to the camera is brought to length 1 first, and the highlight strip
- * carries an alpha of 128.
+ * A color lane is clamped to 255 and the alpha to 128 (110 in the silhouette), then cut to a
+ * whole number. Where the programs clamp twice, the code does so too. The programs:
  *
- * Reflection: the mirrored direction, turned by the reflection rotation, gives the texture
- * coordinates of the second strip in reflection_out. Assumed: x and y of the turned vector
- * are moved from -1..1 to 0..1 and mapped onto the window, whose lanes are read as the start
- * and the extent of u, then of v. The windows of the files fit that reading: (0.125, 0.125,
- * 0.75, 0.25) and (0.875, 0.0625, 0, 0.125) are areas of 128 x 64 and 64 x 32 texels.
+ *   vertex color      c times the multiply color, plus P in the ADD family. All four lanes to 255.
+ *   light             D c, plus P in ADD and ADD_ENV.
+ *   highlight         min(D c, 255) + H S c. ADD_ENV adds P to the highlight first.
+ *                     ADD clamps D and its alpha to 1 before the vertex color, and adds P.
+ *   two strips        the first strip as the light program. The second strip is H S c with
+ *                     the vertex alpha, in a strip of its own.
+ *   reflection        min(D c, 255) + H S 128: the highlight takes 128 in place of the vertex
+ *                     color. ADD_ENV adds P to the highlight first. ADD clamps D c to 128
+ *                     and the highlight H S to 1 before it is times 128, and adds P.
  *
- * Point lights: each light adds its color times max(0, normal . offset) / |offset|^2, with
- * the offset from the vertex to the light. Assumed: the sum joins the vertex color before
- * the program multiplies it. Map blocks take the normal from the table by their index. */
+ * The rigid ADD family has programs of their own for the front faces and the back faces. Its
+ * back face programs light every lit variant without a highlight (the caller turns such runs
+ * into the light program). Its front face programs:
+ *   highlight         D c + P + min(H S, 1) 128.
+ *   two strips        the first strip as the light program, the second strip H times the
+ *                     specular color (without the scale) times 128, alpha 128.
+ *   reflection        the highlight of the front face program, and the reflection below.
+ * These programs leave the normal as the file has it. The other highlight programs, and the
+ * skinned programs, bring it to length 1 first when the block asks for it (in.normalize,
+ * done by the caller). In the rigid ADD highlight programs the point lights still see the
+ * normal as the file has it (point_normals).
+ *
+ * Reflection strip: the coordinates come from the mirrored direction expressed in the light
+ * directions, d = (m . L0, m . L1, m . L2), turned by the reflection rotation, e = R d, where
+ * the rows of R weight d's lanes: e = (R0 d.x + R1 d.y) + R2 d.z. The rigid ADD front face
+ * program turns m itself. x and y of e are moved from -1..1 to 0..1 and fitted into the window
+ * (start and extent of u, then of v): u = ((e.x + 1) 0.5) window1 + window0. The coordinates
+ * are written times the vertex's Q, so they are perspective correct, except in the rigid ADD
+ * front face program, which writes them with a Q of 1. The strip's color is the constant
+ * reflection_color in every vertex.
+ *
+ * The map blocks of the ADD family take the normal of their point lights from the table by
+ * their index. */
+enum ColorProgram : uint8_t { kProgramLight, kProgramHighlight, kProgramTwoStrips, kProgramReflection };
+
+inline float lane_min(float value, float limit) {
+    return value < limit ? value : limit;
+}
+
+/* P of the comment above, for a normal n at the position p. */
+void point_sum(const ZrLightParams &l, const float *n, const float *p, float out[3]) {
+    float weight[3] = {0.0f, 0.0f, 0.0f};
+    for (int k = 0; k < l.point_count && k < 3; k++) {
+        const float o[3] = {l.point_position[k][0] - p[0], l.point_position[k][1] - p[1],
+                            l.point_position[k][2] - p[2]};
+        float square = (o[0] * o[0] + o[1] * o[1]) + o[2] * o[2];
+        float d = (o[0] * n[0] + o[1] * n[1]) + o[2] * n[2];
+        d = d > 0.0f ? d : 0.0f;
+        /* A light at the vertex: d is 0, and so is the product with the largest number. */
+        weight[k] = square > 0.0f ? d * (1.0f / square) : 0.0f;
+    }
+    for (int k = 0; k < 3; k++)
+        out[k] = (weight[0] * l.point_color[0][k] + weight[1] * l.point_color[1][k]) + weight[2] * l.point_color[2][k];
+}
+
 void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2dVertex *out, uint32_t *highlight_out,
                   Zr2dVertex *reflection_out) {
     const ZrLightParams &l = in.lights ? *in.lights : kNoLights;
     const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
-    const bool highlight = in.variant >= ZR_VARIANT_SPECULAR && in.normals;
+    const ColorProgram program = !lit || !in.normals                              ? kProgramLight
+                                 : in.variant == ZR_VARIANT_SPECULAR             ? kProgramHighlight
+                                 : in.variant == ZR_VARIANT_SPECULAR_TWO_STRIPS  ? kProgramTwoStrips
+                                 : in.variant == ZR_VARIANT_REFLECTION           ? kProgramReflection
+                                                                                 : kProgramLight;
+    const bool add_rigid = in.family == ZR_FAMILY_ADD;
+    const bool add_skinned = in.family == ZR_FAMILY_ADD_ENV;
+    const bool front_programs = add_rigid && in.sides == ZR_SIDES_FRONT;
     const float *table =
         (in.point_lights || in.hard_step) && !in.normals && in.normal_indices ? normal_table() : nullptr;
     for (uint32_t i = 0; i < count; i++) {
@@ -969,41 +1029,30 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
         vertex_color(in, i, c);
         const float *n = in.normals ? in.normals + i * 3ull : nullptr;
         const float *p = in.positions + i * 4ull;
+        const float *table_normal =
+            table && in.normal_indices[i] < kNormalTableSize ? table + in.normal_indices[i] * 3ull : nullptr;
+        float points[3] = {0.0f, 0.0f, 0.0f};
         if (in.point_lights) {
-            const float *pn = n;
-            if (table && in.normal_indices[i] < kNormalTableSize)
-                pn = table + in.normal_indices[i] * 3ull;
-            if (pn) {
-                for (int k = 0; k < l.point_count && k < 3; k++) {
-                    float offset[3] = {l.point_position[k][0] - p[0], l.point_position[k][1] - p[1],
-                                       l.point_position[k][2] - p[2]};
-                    float square = dot3(offset, offset);
-                    float d = dot3(pn, offset);
-                    if (!(d > 0.0f) || !(square > 0.0f))
-                        continue;
-                    d /= square;
-                    c[0] += d * l.point_color[k][0];
-                    c[1] += d * l.point_color[k][1];
-                    c[2] += d * l.point_color[k][2];
-                }
-            }
+            const float *pn = in.point_normals ? in.point_normals + i * 3ull : n ? n : table_normal;
+            if (pn)
+                point_sum(l, pn, p, points);
         }
         if (in.hard_step) {
             /* The step of the projected texture: no color where the normal turns away from
              * the first light direction. A vertex without a normal keeps its color. */
-            const float *hn = n;
-            if (table && in.normal_indices[i] < kNormalTableSize)
-                hn = table + in.normal_indices[i] * 3ull;
+            const float *hn = n ? n : table_normal;
             if (hn && !(dot3(hn, l.direction[0]) > 0.0f))
                 c[0] = c[1] = c[2] = 0.0f;
         }
         if (!lit) {
-            out[i].rgba = color_byte(c[0] * in.multiply_color[0], 255.0f) |
-                          color_byte(c[1] * in.multiply_color[1], 255.0f) << 8 |
-                          color_byte(c[2] * in.multiply_color[2], 255.0f) << 16 |
+            out[i].rgba = color_byte(c[0] * in.multiply_color[0] + points[0], 255.0f) |
+                          color_byte(c[1] * in.multiply_color[1] + points[1], 255.0f) << 8 |
+                          color_byte(c[2] * in.multiply_color[2] + points[2], 255.0f) << 16 |
                           color_byte(c[3] * in.multiply_color[3], 255.0f) << 24;
             continue;
         }
+
+        /* D. */
         float weight[3] = {0.0f, 0.0f, 0.0f};
         if (n) {
             for (int k = 0; k < 3; k++) {
@@ -1011,98 +1060,113 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
                 weight[k] = d > 0.0f ? d : 0.0f;
             }
         }
-        float shine[3] = {0.0f, 0.0f, 0.0f};
-        if (highlight) {
-            float to_camera[3] = {l.camera[0] - p[0], l.camera[1] - p[1], l.camera[2] - p[2]};
-            float square = dot3(to_camera, to_camera);
-            float scale = square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
-            to_camera[0] *= scale;
-            to_camera[1] *= scale;
-            to_camera[2] *= scale;
-            const bool wide = std::fabs(n[0]) >= kWideNormalLane || std::fabs(n[1]) >= kWideNormalLane ||
-                              std::fabs(n[2]) >= kWideNormalLane;
-            float mirrored[3];
-            float power[3];
-            if (!wide) {
-                float twice = 2.0f * dot3(n, to_camera);
-                mirrored[0] = twice * n[0] - to_camera[0];
-                mirrored[1] = twice * n[1] - to_camera[1];
-                mirrored[2] = twice * n[2] - to_camera[2];
-                for (int k = 0; k < 3; k++) {
-                    float d = dot3(mirrored, l.direction[k]);
-                    d = d > 0.0f ? d : 0.0f;
-                    for (int step = 0; step < in.squarings; step++)
-                        d *= d;
-                    power[k] = d;
-                }
-                for (int k = 0; k < 3; k++)
-                    shine[k] = (power[0] * l.color[0][k] + power[1] * l.color[1][k] + power[2] * l.color[2][k]) *
-                               in.specular[k] * c[k];
-            } else {
-                /* A wide normal: the console's unit clamps every result at its largest
-                 * magnitude, so the mirrored direction is that magnitude with the sign of the
-                 * normal's lanes, each power is 0 or the largest value, and the highlight
-                 * saturates where its factors are not zero. The steps are taken in double
-                 * and clamped like the unit's, so no infinity or NaN reaches the colour. */
-                double twice = console_clamp(
-                    2.0 * (static_cast<double>(n[0]) * to_camera[0] + static_cast<double>(n[1]) * to_camera[1] +
-                           static_cast<double>(n[2]) * to_camera[2]));
-                for (int k = 0; k < 3; k++)
-                    mirrored[k] = static_cast<float>(console_clamp(twice * n[k] - to_camera[k]));
-                for (int k = 0; k < 3; k++) {
-                    double d = console_clamp(static_cast<double>(mirrored[0]) * l.direction[k][0] +
-                                             static_cast<double>(mirrored[1]) * l.direction[k][1] +
-                                             static_cast<double>(mirrored[2]) * l.direction[k][2]);
-                    d = d > 0.0 ? d : 0.0;
-                    for (int step = 0; step < in.squarings; step++)
-                        d = console_clamp(d * d);
-                    power[k] = static_cast<float>(d);
-                }
-                for (int k = 0; k < 3; k++) {
-                    double sum = console_clamp(static_cast<double>(power[0]) * l.color[0][k] +
-                                               static_cast<double>(power[1]) * l.color[1][k] +
-                                               static_cast<double>(power[2]) * l.color[2][k]);
-                    shine[k] = static_cast<float>(console_clamp(console_clamp(sum * in.specular[k]) * c[k]));
-                }
-            }
-            if (reflection_out) {
-                float turned[2] = {mirrored[0], mirrored[1]};
-                if (const float *r = in.reflection_rotation) {
-                    if (!wide) {
-                        turned[0] = (mirrored[0] * r[0] + mirrored[1] * r[4]) + mirrored[2] * r[8];
-                        turned[1] = (mirrored[0] * r[1] + mirrored[1] * r[5]) + mirrored[2] * r[9];
-                    } else {
-                        turned[0] = static_cast<float>(console_clamp(
-                            (static_cast<double>(mirrored[0]) * r[0] + static_cast<double>(mirrored[1]) * r[4]) +
-                            static_cast<double>(mirrored[2]) * r[8]));
-                        turned[1] = static_cast<float>(console_clamp(
-                            (static_cast<double>(mirrored[0]) * r[1] + static_cast<double>(mirrored[1]) * r[5]) +
-                            static_cast<double>(mirrored[2]) * r[9]));
-                    }
-                }
-                float u = in.reflection_window[0] + (turned[0] * 0.5f + 0.5f) * in.reflection_window[1];
-                float v = in.reflection_window[2] + (turned[1] * 0.5f + 0.5f) * in.reflection_window[3];
-                Zr2dVertex &second = reflection_out[i];
-                second = out[i];
-                second.s = u * in.reflection_u_scale + in.reflection_u_offset;
-                second.t = v * in.reflection_v_scale + in.reflection_v_offset;
-                second.rgba = in.reflection_color;
-            }
-        }
-        const bool separate = in.variant == ZR_VARIANT_SPECULAR_TWO_STRIPS && highlight_out;
-        uint32_t rgba = 0;
+        float diffuse[4];
         for (int k = 0; k < 3; k++) {
-            float sum = weight[0] * l.color[0][k] + weight[1] * l.color[1][k] + weight[2] * l.color[2][k];
-            float value = (sum * in.material_color[k] + l.ambient[k]) * c[k];
-            if (!separate)
-                value += shine[k];
-            rgba |= color_byte(value, 255.0f) << (k * 8);
+            float sum = (weight[0] * l.color[0][k] + weight[1] * l.color[1][k]) + weight[2] * l.color[2][k];
+            diffuse[k] = sum * in.material_color[k] + l.ambient[k];
         }
-        rgba |= color_byte(in.material_color[3] * c[3], in.alpha_limit) << 24;
-        out[i].rgba = rgba;
-        if (separate)
-            highlight_out[i] = color_byte(shine[0], 255.0f) | color_byte(shine[1], 255.0f) << 8 |
-                               color_byte(shine[2], 255.0f) << 16 | 0x80000000u;
+        diffuse[3] = in.material_color[3];
+
+        if (program == kProgramLight) {
+            uint32_t rgba = 0;
+            for (int k = 0; k < 3; k++)
+                rgba |= color_byte(points[k] + diffuse[k] * c[k], 255.0f) << (k * 8);
+            out[i].rgba = rgba | color_byte(diffuse[3] * c[3], in.alpha_limit) << 24;
+            continue;
+        }
+
+        /* m, d and H. A normal that the converter wrote wide (its stand-in of a word the console
+         * reads as a number near 2^128) overflows these products. color_byte turns a value that
+         * is not a number into its limit, so such a vertex saturates or stays dark. */
+        const float t[3] = {l.camera[0] - p[0], l.camera[1] - p[1], l.camera[2] - p[2]};
+        const float square = dot3(t, t);
+        const float r = square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
+        const float along = dot3(n, t);
+        float m[3];
+        for (int k = 0; k < 3; k++) {
+            float a = n[k] * along;
+            m[k] = (a * r + a * r) - t[k] * r;
+        }
+        float in_lights[3], power[3];
+        for (int k = 0; k < 3; k++) {
+            in_lights[k] = dot3(m, l.direction[k]);
+            float q = in_lights[k] > 0.0f ? in_lights[k] : 0.0f;
+            for (int step = 0; step < in.squarings; step++)
+                q *= q;
+            power[k] = q;
+        }
+        float shine[3];
+        for (int k = 0; k < 3; k++)
+            shine[k] = (power[0] * l.color[0][k] + power[1] * l.color[1][k]) + power[2] * l.color[2][k];
+
+        uint32_t rgba = 0;
+        float alpha = diffuse[3] * c[3];
+        if (front_programs) {
+            /* The rigid ADD front face programs. */
+            for (int k = 0; k < 3; k++) {
+                float lit_color = diffuse[k] * c[k];
+                float value = program == kProgramTwoStrips
+                                  ? points[k] + lit_color
+                                  : (points[k] + lane_min(shine[k] * in.specular[k], 1.0f) * 128.0f) + lit_color;
+                rgba |= color_byte(value, 255.0f) << (k * 8);
+            }
+            if (program == kProgramTwoStrips && highlight_out)
+                highlight_out[i] = color_byte(shine[0] * in.specular_color[0] * 128.0f, 255.0f) |
+                                   color_byte(shine[1] * in.specular_color[1] * 128.0f, 255.0f) << 8 |
+                                   color_byte(shine[2] * in.specular_color[2] * 128.0f, 255.0f) << 16 | 128u << 24;
+        } else if (add_rigid && program == kProgramHighlight) {
+            for (int k = 0; k < 3; k++) {
+                float value = (points[k] + shine[k] * in.specular[k] * c[k]) + lane_min(diffuse[k], 1.0f) * c[k];
+                rgba |= color_byte(value, 255.0f) << (k * 8);
+            }
+            alpha = lane_min(diffuse[3], 1.0f) * c[3];
+        } else if (add_rigid && program == kProgramReflection) {
+            for (int k = 0; k < 3; k++) {
+                float lit_color = lane_min(lane_min(diffuse[k] * c[k], 255.0f), 128.0f);
+                float value = (points[k] + lane_min(shine[k] * in.specular[k], 1.0f) * 128.0f) + lit_color;
+                rgba |= color_byte(value, 255.0f) << (k * 8);
+            }
+        } else if (program == kProgramTwoStrips) {
+            for (int k = 0; k < 3; k++)
+                rgba |= color_byte(points[k] + diffuse[k] * c[k], 255.0f) << (k * 8);
+            if (highlight_out) {
+                /* ADD multiplies the highlight by S and then by c, the others multiply c by S first. */
+                uint32_t second = color_byte(c[3], 128.0f) << 24;
+                for (int k = 0; k < 3; k++)
+                    second |= color_byte(add_rigid ? (shine[k] * in.specular[k]) * c[k] : shine[k] * (c[k] * in.specular[k]),
+                                         255.0f)
+                              << (k * 8);
+                highlight_out[i] = second;
+            }
+        } else {
+            /* The highlight and reflection programs of ENV, PLAIN and ADD_ENV. */
+            const bool reflection = program == kProgramReflection;
+            for (int k = 0; k < 3; k++) {
+                float lit_color = lane_min(diffuse[k] * c[k], 255.0f);
+                float highlight = shine[k] * in.specular[k] * (reflection ? 128.0f : c[k]);
+                float value = add_skinned ? (points[k] + highlight) + lit_color : lit_color + highlight;
+                rgba |= color_byte(value, 255.0f) << (k * 8);
+            }
+        }
+        out[i].rgba = rgba | color_byte(alpha, in.alpha_limit) << 24;
+
+        if (program == kProgramReflection && reflection_out) {
+            const float *e_from = front_programs ? m : in_lights;
+            float e[2] = {e_from[0], e_from[1]};
+            if (const float *R = in.reflection_rotation) {
+                e[0] = (R[0] * e_from[0] + R[4] * e_from[1]) + R[8] * e_from[2];
+                e[1] = (R[1] * e_from[0] + R[5] * e_from[1]) + R[9] * e_from[2];
+            }
+            float u = ((e[0] + 1.0f) * 0.5f) * in.reflection_window[1] + in.reflection_window[0];
+            float v = ((e[1] + 1.0f) * 0.5f) * in.reflection_window[3] + in.reflection_window[2];
+            Zr2dVertex &second = reflection_out[i];
+            second = out[i];
+            second.s = u * in.reflection_u_scale + in.reflection_u_offset;
+            second.t = v * in.reflection_v_scale + in.reflection_v_offset;
+            if (front_programs)
+                second.q = 1.0f;
+            second.rgba = in.reflection_color;
+        }
     }
 }
 
@@ -1121,8 +1185,9 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
  * A rigid block without face normals takes the same rule. The original's program read the
  * normal array at 3n + 1 of the batch buffer, which such a block does not upload, so its test
  * used values that an earlier batch left there and had no rule of its own. The rule of the
- * stored normals is what the block's face flag asks for. A triangle whose product is exactly
- * 0 counts as a back face (assumed). */
+ * stored normals is what the block's face flag asks for. The program sums the product as
+ * (x + z) + y and takes the sign flag of the sum: a product of exactly 0 is not negative and
+ * counts as a back face. */
 void stage_face_test(const StageInput &in, uint32_t count, uint8_t *skip) {
     static const float kOrigin[4] = {0, 0, 0, 0};
     const float *camera = in.lights ? in.lights->camera : kOrigin;
@@ -1144,7 +1209,8 @@ void stage_face_test(const StageInput &in, uint32_t count, uint8_t *skip) {
             std::memcpy(normal, in.face_normals + i * 3ull, sizeof(normal));
         }
         float to_camera[3] = {camera[0] - p2[0], camera[1] - p2[1], camera[2] - p2[2]};
-        bool front = dot3(normal, to_camera) < 0.0f;
+        float product = (normal[0] * to_camera[0] + normal[2] * to_camera[2]) + normal[1] * to_camera[1];
+        bool front = product < 0.0f;
         skip[i] = in.sides == ZR_SIDES_FRONT ? !front : front;
     }
 }
@@ -1301,6 +1367,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
     }
     const float shape_weight = item.shape_weight > 1.0f ? 1.0f : item.shape_weight;
+    const int shape_lanes =
+        variant == ZR_VARIANT_VERTEX_COLOR && (family == ZR_FAMILY_PLAIN || family == ZR_FAMILY_ADD) ? 3 : 4;
 
     StageInput in = {};
     in.view = &scene.view;
@@ -1315,19 +1383,27 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
     in.byte_colors_signed = (arrays & ZR_ARRAY_BYTE_COLORS_SIGNED) != 0;
     in.no_clip_test = silhouette;
     in.variant = variant;
-    in.point_lights = point_family && item.lights && item.lights->point_count > 0;
+    in.family = family;
+    in.point_lights = point_family;
     in.alpha_limit = silhouette ? 110.0f : 128.0f;
     in.skinned = face_skinned;
     in.sides = sides;
-    in.normalize = (item.flags & ZR_ITEM_NORMALIZE) && (skinned || variant >= ZR_VARIANT_SPECULAR);
+    /* The highlight programs and the skinned programs bring the normal to length 1 when the
+     * block asks for it, except the front face programs of the rigid ADD family. */
+    const bool add_front = family == ZR_FAMILY_ADD && sides == ZR_SIDES_FRONT;
+    in.normalize = (item.flags & ZR_ITEM_NORMALIZE) && (skinned || (variant >= ZR_VARIANT_SPECULAR && !add_front));
+    /* The rigid ADD highlight programs compute the point lights before that. */
+    const bool raw_point_normals = in.normalize && family == ZR_FAMILY_ADD;
     if (drop) {
         /* One flat color: lane w of the ambient color in all four lanes. */
         uint32_t lane = color_byte(item.lights ? item.lights->ambient[3] : 128.0f, 255.0f);
         in.flat = true;
         in.flat_color = lane | lane << 8 | lane << 16 | lane << 24;
     } else if (silhouette && block.info.joint_mode == 4) {
-        /* The silhouette program for up to four joints writes the alpha alone. Assumed: red,
-         * green and blue are 0. */
+        /* The silhouette program for up to four joints writes the alpha alone (110). Its red,
+         * green and blue are what the color register kept from the work before it, the last
+         * color of another program of the family or the multiply color of a material batch.
+         * Such leftovers of the unit are not kept here: they are written as 0. */
         in.flat = true;
         in.flat_color = 110u << 24;
     }
@@ -1348,8 +1424,9 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         state.scissor_enable = 1;
         std::memcpy(state.scissor, scene.view.scissor, sizeof(state.scissor));
     }
-    /* The silhouette and the drop shadow are drawn without a texture. For the drop shadow
-     * this is assumed from its one flat color. */
+    /* The silhouette and the drop shadow are drawn without a texture: the model library
+     * clears the texture bit of the block's GIF tag in the texture pass, and draws the drop
+     * pass with its standard tag with texturing off. */
     const bool untextured = silhouette || drop;
     if (untextured && !(item.flags & ZR_ITEM_STATE_TEXTURE))
         state.texture = ZrTextureRef{};
@@ -1430,8 +1507,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         for (int k = 0; k < 3; k++)
             in.material_color[k] = color[k] * item.multiply_color[k];
         in.material_color[3] = material.alpha_scale * item.transparency * item.multiply_color[3];
-        for (int k = 0; k < 3; k++)
+        for (int k = 0; k < 3; k++) {
+            in.specular_color[k] = material.specular[k];
             in.specular[k] = material.specular[k] * highlight_scale;
+        }
         /* The highlight is squared k + 1 times, with k the exponent of the material. */
         float exponent = material.specular_exponent;
         in.squarings = !(exponent > 0.0f) ? 1 : exponent > 15.0f ? 16 : static_cast<int>(exponent) + 1;
@@ -1464,11 +1543,22 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             stats.vertices_blended += n;
             if (blend_colors) {
                 scene.colors.resize(n * 4ull);
-                stage_shape_blend(targets, n, shape_weight, scene.colors.data());
+                for (uint32_t i = 0; i < n; i++)
+                    vertex_color(in, i, &scene.colors[i * 4ull]);
+                stage_shape_blend(targets, n, shape_weight, shape_lanes, scene.colors.data());
                 in.float_colors = scene.colors.data();
             } else {
                 scene.blend.resize(n * 8ull);
-                stage_shape_blend(targets, n * 2, shape_weight, scene.blend.data());
+                for (uint32_t i = 0; i < n; i++) {
+                    std::memcpy(&scene.blend[i * 4ull], in.positions + i * 4ull, 4 * sizeof(float));
+                    float *normal = &scene.blend[(n + i) * 4ull];
+                    if (in.normals)
+                        std::memcpy(normal, in.normals + i * 3ull, 3 * sizeof(float));
+                    else
+                        normal[0] = normal[1] = normal[2] = 0.0f;
+                    normal[3] = in.tex_t[i];
+                }
+                stage_shape_blend(targets, n * 2, shape_weight, shape_lanes, scene.blend.data());
                 in.positions = scene.blend.data();
                 const float *blended = scene.blend.data() + n * 4ull;
                 scene.tex_t.resize(n);
@@ -1502,6 +1592,11 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 in.normals = scene.normals.data();
             stats.vertices_skinned += n;
         }
+        in.point_normals = nullptr;
+        if (raw_point_normals && in.normals) {
+            scene.point_normals.assign(in.normals, in.normals + n * 3ull);
+            in.point_normals = scene.point_normals.data();
+        }
         if (in.normalize && in.normals) {
             if (in.normals != scene.normals.data()) {
                 scene.normals.assign(in.normals, in.normals + n * 3ull);
@@ -1530,8 +1625,15 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 in.reflection_u_offset = map[1];
                 in.reflection_v_scale = map[2];
                 in.reflection_v_offset = map[3];
+                /* The model library writes the alpha times 128 as a whole number, and the
+                 * rasteriser takes its low 8 bits. */
                 float alpha = extra ? extra->reflection_alpha : material.specular[3];
-                uint32_t lane = color_byte(alpha * 128.0f, 255.0f);
+                float scaled = alpha * 128.0f;
+                if (!(scaled > -2147483520.0f))
+                    scaled = -2147483520.0f;
+                if (scaled > 2147483520.0f)
+                    scaled = 2147483520.0f;
+                uint32_t lane = static_cast<uint32_t>(static_cast<int32_t>(scaled)) & 0xFFu;
                 in.reflection_color = lane | lane << 8 | lane << 16 | lane << 24;
                 reflect = true;
             } else {
