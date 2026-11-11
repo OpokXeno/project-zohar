@@ -22,6 +22,7 @@
 #include "ov01/calc.h"
 #include "ov01/data_unit_org_get.h"
 #include "zohar/zfs.h"
+#include "zohar/zlog.h"
 #include "zohar/zmem.h"
 #include "zohar/zrt.h"
 
@@ -304,6 +305,29 @@ int main(void) {
     CHECK(x1_dataWpnGet(0) == 0);
     CHECK(x1_dataGainGet(0) == 0);
     CHECK(game_prints == 3);
+    {
+        /* Weapons without a technique: the battle load tests the technique kind, which the
+         * original read through the null record (the byte 0 at address 0x11 of the console's
+         * kernel memory). The port gives 0 and reports the original's defect once. The A.G.W.S.
+         * weapon ids from 118 on lie past the 115 weapon records and read what follows them. */
+        uint64_t reports = zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG);
+        int without = 0;
+
+        for (entry = 1; entry <= 180; entry++) {
+            const unsigned char *weapon = file_bytes + 0x92A8 + 0x20 * (entry - 1);
+            int tecId = (int16_t)(weapon[0x14] | (weapon[0x15] << 8));
+
+            if (tecId <= 0) {
+                CHECK(x1_dataUnitFileTecKind(tecId) == 0);
+                without++;
+            } else if (tecId <= 871) {
+                CHECK(x1_dataUnitFileTecKind(tecId) ==
+                      (signed char)file_bytes[0x2618 + 0x18 * (tecId - 1) + 0x11]);
+            }
+        }
+        CHECK(without > 0);
+        CHECK(zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG) == reports + 1);
+    }
     /* Gain records are indexed by the enemy's unit id, 33 to 186. */
     for (id = 33; id <= 186; id++) {
         CHECK((unsigned char *)x1_dataGainGet(id) == loaded + 0xC6CC + 0x14 * (id - 33));

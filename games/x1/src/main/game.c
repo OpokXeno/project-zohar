@@ -1,5 +1,6 @@
 #include "common.h"
 #include "zohar/zmem.h"
+#include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "x1_boot.h"
 #include "x1_frame.h"
@@ -37,6 +38,7 @@
 #include "main/sef.h"
 #include "main/tcamera.h"
 #include "main/twsys_init.h"
+#include "main/tya_display_setting.h"
 #include "main/vibration.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_light.h"
@@ -269,7 +271,6 @@ extern void x1_Disp_Homing(void);
 extern void x1_xglCullingMapInit(void);
 extern void x1_sefDeleteEffectCf(SchedulerState *effect);
 extern void x1_PartyTimePauseStart(void);
-void x1_tyaDisplaySetting(u8 *framebuffer_or_mode);
 static Actor *checkTouch(Actor *player);
 const char x1_cfRegistSoundName[9] = "REGISTCF";
 
@@ -651,6 +652,36 @@ void x1_GameStateRestoreCameraLight(void) {
     *light = *saved_light;
 }
 
+/*
+ * GameStateSave without a controlled actor. The developers' shop test (ShopTest) opens
+ * the shop before any field ran, and the shop's MenuGameDataPush saves the controlled
+ * actor, which is still null. The original read the actor's fields through the null
+ * pointer, from the console's kernel memory at address 0, which holds fixed exception
+ * code (the same bytes in every capture): flags (+0x00) 0x3C1A8001, update (+0x04)
+ * 0xFF595938, position (+0x10) the words 0x3339007C 0x0359D021 0x8F5A5900 0x3C198001,
+ * rotation (+0x50) zero, state84 and inUseId (+0x84, +0x86) zero. The port saves the
+ * same values. The update word is no function of the game: the port saves null, and no
+ * code calls the saved update. The saved position reaches the save data only when the
+ * game state is written to a save, which the shop test does not do.
+ */
+static void GameStateSaveWithoutActor(void) {
+    static const u32 kernel_position_words[4] = {0x3339007Cu, 0x0359D021u, 0x8F5A5900u, 0x3C198001u};
+    static int reported;
+
+    if (!reported) {
+        reported = 1;
+        ZDBG_ORIGINAL_BUG("GameStateSave: no controlled actor, its fields are read through a null pointer");
+    }
+    x1_GameLoopState.saved_actor_flags = 0x3C1A8001u;
+    x1_GameLoopState.saved_actor_state84 = 0;
+    x1_GameLoopState.saved_actor_in_use_id = 0;
+    x1_GameLoopState.saved_actor_update = 0;
+    memcpy(&x1_GameLoopState.saved_actor_position, kernel_position_words, sizeof(kernel_position_words));
+    memset(&x1_GameLoopState.saved_actor_rotation, 0, sizeof(x1_GameLoopState.saved_actor_rotation));
+    x1_GameLoopState.saved_map_number = x1_GameLoopState.map_number;
+    x1_GameStateSaveCameraLight();
+}
+
 /* Saves the kind, the controlled actor's state and the map number into GameLoopState. */
 void x1_GameStateSave(void) {
     Actor *controlled_actor;
@@ -658,6 +689,10 @@ void x1_GameStateSave(void) {
     x1_GameLoopState.restoreKind = x1_GameLoopState.kind;
     x1_GameLoopState.restoreKindDetail = x1_GameLoopState.kindDetail;
     controlled_actor = x1_GameLoopState.controlled_actor;
+    if (controlled_actor == 0) {
+        GameStateSaveWithoutActor();
+        return;
+    }
     x1_GameLoopState.saved_actor_flags = controlled_actor->flags;
     x1_GameLoopState.saved_actor_state84 = controlled_actor->state84;
     x1_GameLoopState.saved_actor_in_use_id = controlled_actor->inUseId;
@@ -751,7 +786,7 @@ void x1_GamePopSaveDataUser(void) {
     x1_SsdSetOutputMode(x1_SaveData[SAVE_OPTION_SOUND_OUTPUT]);
     x1_PadData.vibrationReset = x1_SaveData[SAVE_OPTION_VIBRATION];
     x1_PadData.vibrationStatus = x1_SaveData[SAVE_OPTION_VIBRATION];
-    x1_tyaDisplaySetting(0);
+    x1_tyaDisplaySetting(TYA_DISPLAY_APPLY);
     x1_xglHddActivate(x1_SaveData[SAVE_OPTION_HDD] ^ 1);
 }
 

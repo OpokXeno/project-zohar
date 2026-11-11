@@ -16,6 +16,7 @@
 #include "main/xgl_2.h"
 #include "main/Undulate.h"
 #include "main/act_2.h"
+#include "main/db_light_write.h"
 #include "main/exm_2.h"
 #include "main/find_native_method.h"
 #include "main/fx_screen_mask.h"
@@ -245,9 +246,6 @@ extern void x1_drawRect2(Matrix4 *matrix, int color);
 extern void x1_ACT_init(void);
 extern void x1_nmlModelInit(void);
 void x1_sceneObserver(XglTaskPrefix *task_prefix);
-extern void x1_initLight2(void);
-extern void x1_initLight3(void);
-extern int x1_updateLight(int mode);
 extern void *x1_RES_loadFileName(int command, int callback, const char *name, int flags);
 extern void x1_DB_cmode(int mode);
 
@@ -1772,9 +1770,11 @@ int x1_DB_lightSave(ScriptFileSelect *state) {
     x1_DB_println("\xa2\xa3\xa5\xdc\xa5\xbf\xa5\xf3\xa1\xa7\xa5\xbb\xa1\xbc\xa5\xd6");
     x1_DB_println("lgt%02d.rc", lightFileNum);
     if (pad->pressed & PAD_SQUARE) {
-        /* The development build wrote the lights into lgtNN.rc of the chosen directory on the
-         * development host (DB_lightWrite on an open file). Game code of the port has no file
-         * to write to, so nothing is saved here. The dialog closes as it did. */
+        /* The development build opened lgtNN.rc of the chosen directory on the development
+         * host and wrote the lights into it with DB_lightWrite. Game code of the port has no
+         * file to write to: DB_lightWrite sends the same lines to the log, named by the file
+         * number. The dialog closes as it did. */
+        x1_DB_lightWrite(lightFileNum);
         return 1;
     }
     return 0;

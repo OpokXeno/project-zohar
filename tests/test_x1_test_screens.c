@@ -16,10 +16,13 @@
  * The test checks that every scene came back, that the screens drew something other than
  * the menu, and writes pictures to PICTURE_FOLDER for looking at.
  *
- * The load and save screens (L2, Down: MenuFileMain of main/file.c) are not run here: under
- * this test's sound set-up their first sound effect ends in a fault in the effect lookup of
- * audio/ssd/ssd_sec.c:173 (it walks past the table for an effect it does not find). The
- * program shows both screens from the EndouTest menu.
+ * The load and save screens (L2, Down: MenuFileMain of main/file.c) run last, after every
+ * other test program. The test programs move WorkEnd on and never move it back, so by then
+ * their loads lie past the end of the console's work area. They land in the span the port
+ * keeps behind the work area for that (main/control_entry.h), as they landed in the
+ * console's packet buffers, and no longer overwrite the sound driver's effect and wave
+ * lists, which made the effect lookup of audio/ssd/ssd_sec.c and the bank lookup of
+ * audio/ssd/ssd_wave.c fault.
  *
  * FileLoadTest is not run: data\endou\menu00.xtx is not on the retail disc and the test
  * then shows "NotFound" for good, as the original did.
@@ -125,6 +128,7 @@ static const Scene scenes[] = {
     {"yajima", RUN_SELECTION, YAJIMA},        {"absent_slot_0", RUN_SELECTION, X1_TITLE_SELECT_TEST + 0},
     {"party_pages", RUN_PARTY_PAGES, 0},      {"mail_pages", RUN_MAIL_PAGES, 0},
     {"uml", RUN_UML, 0},                      {"reload", RUN_RELOAD, 0},
+    {"endou_load", RUN_SELECTION, ENDOU},     {"endou_save", RUN_SELECTION, ENDOU},
 };
 #define SCENE_COUNT ((int)(sizeof(scenes) / sizeof(scenes[0])))
 
@@ -164,16 +168,24 @@ static const Step steps[] = {
     ENDOU_SCENE(7, B_RIGHT),
     {7, 40, ACT_HOLD, B_LEFT, 0},
     {7, 60, ACT_RELEASE, B_LEFT, 0},
-    /* ShopTest: Down moves to shop 2, and Cross leaves the test. Circle, which opens the shop
-     * menu, is not pressed: the shop saves the field's state (MenuGameDataPush), which reads
-     * the controlled actor, and there is none outside the field (main/game.c GameStateSave,
-     * a null actor in the port where the original read low memory). */
+    /* ShopTest: Down moves to shop 2, Circle opens its shop menu, Down three times and Circle
+     * choose Quit, and Cross leaves the test. The shop saves the field's state
+     * (MenuGameDataPush) with no controlled actor: the original read the actor's fields from
+     * low memory (main/game.c GameStateSave), and the port saves those values and reports the
+     * original's defect once. */
     {8, 12, ACT_MENU_PICTURE, 0, 0},
     {8, ENTER, ACT_PRESS, B_LEFT, 0},
     {8, 40, ACT_PRESS, B_DOWN, 0},
     {8, 60, ACT_PICTURE, 0, "endou_shop_records"},
-    {8, 70, ACT_PRESS, B_CROSS, 0},
-    {8, 110, ACT_EXIT, 0, 0},
+    {8, 70, ACT_PRESS, B_CIRCLE, 0},
+    {8, 330, ACT_PICTURE, 0, "endou_shop_menu"},
+    {8, 340, ACT_PRESS, B_DOWN, 0},
+    {8, 350, ACT_PRESS, B_DOWN, 0},
+    {8, 360, ACT_PRESS, B_DOWN, 0},
+    {8, 370, ACT_PRESS, B_CIRCLE, 0},
+    {8, 520, ACT_PICTURE, 0, "endou_shop_after_quit"},
+    {8, 530, ACT_PRESS, B_CROSS, 0},
+    {8, 570, ACT_EXIT, 0, 0},
     /* TextTest runs while Square is held. */
     {9, 12, ACT_MENU_PICTURE, 0, 0},
     {9, ENTER, ACT_HOLD, B_SQUARE, 0},
@@ -206,10 +218,14 @@ static const Step steps[] = {
     {10, 450, ACT_PRESS, B_CIRCLE, 0},
     {10, 520, ACT_PICTURE, 0, "yajima_memcard"},
     {10, 530, ACT_EXIT, 0, 0},
-    /* DATABASE is passed over here: its sound bank load (Umnmode) ends in a fault in the wave
-     * bank lookup of audio/ssd/ssd_wave.c:250 under this test's sound set-up. The program shows
-     * the keyword browser from the YajimaTest menu. */
+    /* DATABASE loads its sound bank (Umnmode). The test programs before it left WorkEnd past
+     * the end of the console's work area, and their loads land behind it, where the console
+     * had its packet buffers (main/control_entry.h WORK_AREA_OVERRUN_SIZE), not in the sound
+     * driver's lists. */
     {10, 570, ACT_PRESS, B_DOWN, 0},
+    {10, 580, ACT_PRESS, B_CIRCLE, 0},
+    {10, 680, ACT_PICTURE, 0, "yajima_database"},
+    {10, 690, ACT_EXIT, 0, 0},
     {10, 750, ACT_PRESS, B_DOWN, 0},
     {10, 760, ACT_PRESS, B_CIRCLE, 0},
     {10, 800, ACT_PRESS, B_DOWN, 0},
@@ -235,6 +251,23 @@ static const Step steps[] = {
     {14, 60, ACT_EXIT, 0, 0},
     {15, 40, ACT_PICTURE, 0, 0},
     {15, 60, ACT_EXIT, 0, 0},
+    /* The load and save screens (MenuFileMain) after all the test programs above: their
+     * sound effects play from the driver's lists, which the loads past the work area no
+     * longer reach. Cross backs out of the screen, then the exit chord leaves EndouTest. */
+    {16, 12, ACT_MENU_PICTURE, 0, 0},
+    {16, ENTER, ACT_PRESS, B_L2, 0},
+    {16, 150, ACT_PICTURE, 0, 0},
+    {16, 160, ACT_PRESS, B_CROSS, 0},
+    {16, 200, ACT_PRESS, B_CROSS, 0},
+    {16, 260, ACT_EXIT, 0, 0},
+    {16, 300, ACT_EXIT, 0, 0},
+    {17, 12, ACT_MENU_PICTURE, 0, 0},
+    {17, ENTER, ACT_PRESS, B_DOWN, 0},
+    {17, 150, ACT_PICTURE, 0, 0},
+    {17, 160, ACT_PRESS, B_CROSS, 0},
+    {17, 200, ACT_PRESS, B_CROSS, 0},
+    {17, 260, ACT_EXIT, 0, 0},
+    {17, 300, ACT_EXIT, 0, 0},
 };
 #define STEP_COUNT ((int)(sizeof(steps) / sizeof(steps[0])))
 
@@ -516,6 +549,8 @@ int main(int argc, char **argv) {
 
     CHECK(scenes_returned == SCENE_COUNT);
     CHECK(menu_kept);
+    /* The shop of ShopTest saved the field state without a controlled actor. */
+    CHECK(zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG) >= 1);
     /* Every picture but the one of TexturTest (which returns at once to the menu) shows a
      * screen other than the menu. */
     printf("%d of %d pictures differ from the EndouTest menu\n", pictures_differing, pictures_taken);

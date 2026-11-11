@@ -47,6 +47,19 @@ char **x1_main_param_argv = 0;
 
 /* The scope that owns the work area for the whole session. */
 static ZmemScope *sWorkScope;
+/* The end of the console's work area (0x00C00000), where its packet buffers began. */
+static u8 *sWorkLimit;
+
+/* Reports once when a program left WorkEnd past the end of the console's work area (see
+ * WORK_AREA_OVERRUN_SIZE). */
+static void workAreaCheck(void) {
+    static int reported;
+
+    if (!reported && sWorkLimit != 0 && x1_WorkEnd > sWorkLimit) {
+        reported = 1;
+        zdbg_assert_fail(ZDBG_KIND_LIMIT, __FILE__, __LINE__, "WorkEnd passed the end of the work area of the console");
+    }
+}
 
 /* The minigame entries (runtime.c declares them the same way). */
 extern void x1_ACT_init(void);
@@ -139,6 +152,7 @@ void x1_ControlEntry(void *argument) {
         }
         x1_xglCdLoadOverlay(destination->overlay);
         destination->entry();
+        workAreaCheck();
         x1_boot_note_session_end();
     }
 }
@@ -159,10 +173,12 @@ void x1_ControlEntry(void *argument) {
 void x1_InitializeSystem(void) {
     if (sWorkScope == 0) {
         sWorkScope = zmem_scope_open(ZMEM_SESSION, "x1 work area");
-        x1_WorkEnd = zmem_alloc(sWorkScope, WORK_AREA_SIZE, 64, "work area");
+        x1_WorkEnd = zmem_alloc(sWorkScope, WORK_AREA_SIZE + WORK_AREA_OVERRUN_SIZE, 64, "work area");
         if (x1_WorkEnd == 0) {
-            zlog_write(zlog_channel("x1"), ZLOG_ERROR, "no memory for the work area of %d bytes", WORK_AREA_SIZE);
+            zlog_write(zlog_channel("x1"), ZLOG_ERROR, "no memory for the work area of %d bytes",
+                       WORK_AREA_SIZE + WORK_AREA_OVERRUN_SIZE);
         }
+        sWorkLimit = x1_WorkEnd != 0 ? x1_WorkEnd + WORK_AREA_SIZE : 0;
     }
     x1_xglSoundInitial();
     x1_xglCdInitial();

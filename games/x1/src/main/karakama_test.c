@@ -133,7 +133,6 @@ extern void x1_xglRenderClearDepth(void);
 static void CfTest(void);
 extern void x1_SePacketTest(void);
 static void TexTest(void);
-extern void x1_xglFontDebugHex(int x, int y, unsigned int value, int digits);
 void x1_TexTrans(TextureTransferHeader *texture);
 extern void x1_InitCf(void);
 extern void x1_SetMapUnitTest(void);

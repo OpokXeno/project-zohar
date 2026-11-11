@@ -192,15 +192,12 @@ extern MenuTopFaceEx *x1_TopFaceExWin;
 extern unsigned char *x1_MainMenuWorkEnd;
 extern int x1_MenuScenarioNo;
 extern int x1_debug_flag;
-extern void *x1_MenuModelOut[];
 extern char x1_topMenuDebugLabel[];
 extern char x1_topMenuTitleText[];
 static unsigned char MenuTopCommand[10];
 static const char *text[12];
 static MenuTopCommandEntry command_0[11];
 
-extern void x1_MenuModelCreate(void **slot, int partyId);
-extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 extern int x1_PartyAttackerCheck(int partyId);
 extern XglClockPackedView *x1_PartyTimeUpDate(void);
 extern void x1_PartyTimeDispChange(XglClockPackedView *time);

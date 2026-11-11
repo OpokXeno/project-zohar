@@ -55,7 +55,6 @@ extern MenuWorkState x1_MenuWork;
 extern unsigned char x1_MenuKeepSelect[0x64];
 extern MenuBgColor x1_MenuBgRgba;
 extern XglTaskScheduler *x1_MenuBgTask;
-extern void *x1_MenuModelOut[4];
 extern int x1_UmnSimulationNo;
 extern int x1_MenuScenarioNo;
 extern unsigned char *x1_MenuModelWorkTop;
@@ -117,7 +116,7 @@ MenuWorkState x1_MenuWork = {0};
 /* Twelve consecutive five-byte saved menu-selection records. */
 unsigned char x1_MenuKeepSelect[0x64] = {0};
 
-void *x1_MenuModelOut[4] = {0};
+MenuModelUnit *x1_MenuModelOut[4] = {0};
 
 XglRenderFadeCallback x1_MenuCfTaiki[8] = {0, 0, 0, 0, 0, 0, 0, 0};
 
@@ -538,7 +537,7 @@ unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
 void x1_MainMenu(void) {
     MenuLightConfig lighting;
     void *light;
-    void **out;
+    MenuModelUnit **out;
     int index;
 
     x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);

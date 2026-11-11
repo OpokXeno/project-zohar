@@ -32,7 +32,6 @@
  * main/db_light_write.c and main/runtime.c).
  */
 StudioLight *x1_xglStudioGetLight2(void);
-void x1_MenuModelCreate(MenuModelUnit **result, int modelId);
 void x1_MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit *, void *), void *extFunc2);
 void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
 void x1_MenuModelSubWindowSet(MenuModelUnit *unit, int studioId, int mode);

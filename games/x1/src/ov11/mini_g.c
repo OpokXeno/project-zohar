@@ -4228,10 +4228,7 @@ static void shop_main(void) {
                 }
                 break;
             case 2:
-                /* The original called dataAccBoxInc and dataEvtBoxInc, whose last
-                 * statement passes on to dataBoxInc, and tested what that left as
-                 * the result. The port calls dataBoxInc for that result. */
-                if (x1_dataBoxInc(ITEM_CATEGORY_ACCESSORY, 100)) {
+                if (x1_dataAccBoxInc(100)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
@@ -4239,7 +4236,7 @@ static void shop_main(void) {
                 }
                 break;
             case 3:
-                if (x1_dataBoxInc(ITEM_CATEGORY_ACCESSORY, 109)) {
+                if (x1_dataAccBoxInc(109)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);
@@ -4279,7 +4276,7 @@ static void shop_main(void) {
             case 50:
                 box_id = prize + 2;
             event:
-                if (x1_dataBoxInc(ITEM_CATEGORY_EVENT, box_id)) {
+                if (x1_dataEvtBoxInc(box_id)) {
                     RES_SoundEffect(CASINO_SE_SHOP_BOUGHT);
                 } else {
                     RES_SoundEffect(CASINO_SE_SHOP_REFUSED);

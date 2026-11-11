@@ -9,6 +9,7 @@
 #include "ov10/card_disp.h"
 #include "ov10/card_enemy.h"
 #include "main/xgl_mc.h"
+#include "main/data.h"
 #include "main/save_block.h"
 #include "main/xgl_sound.h"
 #include "main/ssd_1.h"
@@ -748,8 +749,6 @@ void x1_CardMainItemGetSub(int *prizes, int round) {
     1 /* prizes[PRIZE_PROMO_CARD] value that awards Swim Suit Shion; others award Swim Suit MOMO. */
 
 /* main/data.c: the event item and accessory boxes. */
-extern void x1_dataEvtBoxInc(int event);
-extern void x1_dataAccBoxInc(int accessory);
 
 /*
  * Gives the player the prizes of a won game: the card packs, the promotional card

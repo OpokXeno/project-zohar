@@ -592,7 +592,6 @@ typedef struct MenuShopScreen {
 
 extern int x1_MenuScenarioNo;
 extern unsigned char x1_MenuKeepSelect[0x64];
-extern void *x1_MenuModelOut[4];
 extern AgwsParaDisplay x1_MenuAgwsPara;
 
 /* menu_1.c */
@@ -613,7 +612,6 @@ int x1_MenuEngineEquipCheck(int unitId, int engineId);
 /* menu_agws_para_set.c */
 void x1_MenuAgwsParaSet(int unitId, int mode);
 /* menu_model.c */
-void x1_MenuModelCreate(void **slot, int modelId);
 /* window_tex_load.c */
 int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 extern int x1_MenuLoadCount;
@@ -622,7 +620,6 @@ int x1_MenuSelectMove2(int selection, int count);
 void x1_eSpriteSet(ESprite *sprite, short spriteId);
 void x1_eSpriteMain(ESprite *sprite);
 /* xgl_font.c */
-void x1_xglFontDebugHex(int x, int y, unsigned int value, int digits);
 
 int x1_subMenuShopEquipCheck(int item, int category);
 int x1_MenuShopNoSaleCheck(int item);

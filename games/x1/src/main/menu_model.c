@@ -1529,7 +1529,7 @@ static void CreateInit(MenuModelUnit *unit) {
  * Creates the weapon task for weaponIndex from the unit's weapon data, replacing
  * an existing weapon whose object id changed. Returns the new task, or 0.
  */
-MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, void **result, int weaponIndex) {
+MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, MenuModelUnit **result, int weaponIndex) {
     MenuModelUnit *weapon;
 
     if (unit == 0) {
@@ -1612,7 +1612,7 @@ MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, void **result, int 
  * comes from the model id, the memory state or fixed tables. When result is
  * not null, *result receives the unit.
  */
-void x1_MenuModelCreate(void **result, int modelId) {
+void x1_MenuModelCreate(MenuModelUnit **result, int modelId) {
     MenuModelUnit *unit;
 
     if (modelId == 0)

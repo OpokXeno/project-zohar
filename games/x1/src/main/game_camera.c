@@ -12,6 +12,7 @@
 #include "main/game_defocus.h"
 #include "quadword.h"
 #include "x1_vec.h"
+#include "x1_console_float.h"
 
 #define MoveHokanStateFlag (x1_GameLoopState.camera_flags)
 
@@ -749,9 +750,13 @@ static void CameraType0(void) {
                 start_z = edge_start->z;
                 eye_slope = FloorSlope(goal_z - work->look_at.z, goal_x - work->look_at.x);
                 edge_slope = FloorSlope(edge_end->z - start_z, edge_end->x - start_x);
-                hit_x = ((edge_slope * start_x - start_z) - eye_slope * work->look_at.x + work->look_at.z) /
-                        (edge_slope - eye_slope);
-                hit_z = eye_slope * (hit_x - work->look_at.x) + work->look_at.z;
+                /* The console's float unit gives the largest float for a division by 0 and
+                 * clamps an overflowing product, where IEEE gives infinity and NaN: an edge
+                 * along z with the eye ray nearly along z gives both lines the same clamped
+                 * slope, and a camera straight above the look-at point a run of 0. */
+                hit_x = x1_console_div((edge_slope * start_x - start_z) - eye_slope * work->look_at.x + work->look_at.z,
+                                       edge_slope - eye_slope);
+                hit_z = x1_console_mul(eye_slope, hit_x - work->look_at.x) + work->look_at.z;
                 hit.x = hit_x;
                 hit.z = hit_z;
                 hit.y = edge_start->y +
@@ -762,12 +767,12 @@ static void CameraType0(void) {
                 run_x = work->look_at_delta.x - work->look_at.x;
                 run_z = work->look_at_delta.z - work->look_at.z;
                 reach = ray_length - 0.1f;
-                along = reach / __builtin_sqrtf(run_x * run_x + run_z * run_z);
-                CamPosPos.x = work->look_at.x + run_x * along;
+                along = x1_console_div(reach, __builtin_sqrtf(run_x * run_x + run_z * run_z));
+                CamPosPos.x = work->look_at.x + x1_console_mul(run_x, along);
                 hit.x = CamPosPos.x;
-                CamPosPos.y = work->look_at.y + (work->look_at_delta.y - work->look_at.y) * along;
+                CamPosPos.y = work->look_at.y + x1_console_mul(work->look_at_delta.y - work->look_at.y, along);
                 hit.y = CamPosPos.y;
-                CamPosPos.z = work->look_at.z + run_z * along;
+                CamPosPos.z = work->look_at.z + x1_console_mul(run_z, along);
                 hit.z = CamPosPos.z;
             }
         } else if (x1_GameLoopState.camera_flags & GAME_CAMERA_FLAG_SNAP) {

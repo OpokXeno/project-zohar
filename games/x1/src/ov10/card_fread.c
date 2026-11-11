@@ -10,6 +10,7 @@
 #include "main/xgl_font.h"
 #include "card_fread.h"
 #include "x1_text.h"
+#include "x1_console_float.h"
 
 /* The size the original read returned: the file size rounded up to whole CD sectors. */
 #define CARD_FILE_SECTOR_BYTES 2048
@@ -4613,7 +4614,9 @@ void x1_CGCPJunkDispSub(CardPlaySide *side, int selected) {
     int i;
 
     count = x1_CardPlayJunkCnt(side);
-    spacing = (win0pos[1][0] - win0pos[0][0]) / (float)(count - 1);
+    /* One card in the pile divides by 0: the console's largest float times the index 0 puts it
+     * on the first position, where IEEE gives infinity and then NaN. */
+    spacing = x1_console_div(win0pos[1][0] - win0pos[0][0], (float)(count - 1));
     x1_xglMatrixUnit(base);
     position[0] = 0.0f;
     position[1] = 0.0f;

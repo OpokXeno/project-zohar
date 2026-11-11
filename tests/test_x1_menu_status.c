@@ -318,7 +318,6 @@ static void menu_frame(unsigned short pressed, unsigned short direction) {
 /* The status page shows the character with a menu model: the unit is running with its actor
  * and its files. */
 static void check_model(void) {
-    extern void *x1_MenuModelOut[4];
     MenuModelUnit *unit = x1_MenuModelOut[0];
 
     CHECK(unit != 0);

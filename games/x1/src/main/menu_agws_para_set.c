@@ -8,6 +8,8 @@
 #include "main/party.h"
 #include "main/xgl_font.h"
 #include "main/menu_para_pt_rate_get.h"
+#include "main/data.h"
+#include "main/menu_model.h"
 #include "main/end_print.h"
 #include "x1_text.h"
 /* MenuWork.agws.state / pendingState values (high nibble = screen, low = step). */
@@ -155,7 +157,6 @@ extern unsigned char *x1_MainMenuWorkEnd;
 extern const char x1_equipPosFormat[];
 extern char x1_agwsTitleText[];
 extern char x1_paddedNumberFormat[];
-extern void *x1_MenuModelOut[4];
 extern AgwsInfoWork *x1_AgwsInfo;
 static const char *msg00_1_0036D988[];
 extern AgwsSelectWork *x1_AgwsSelect;
@@ -179,19 +180,10 @@ void x1_eSpriteSet(void *sprite, short spriteId);
 void x1_eSpriteMain(void *sprite);
 s32 x1_MenuMainAgwsCheck(s16);
 void x1_MenuModelAllBreak(void);
-void x1_MenuModelCreate(void **output, int character);
 void x1_MenuModelMemorySet(int);
 void x1_MenuModelMenuMotionLoad(void);
 s32 x1_MenuRWeaponCheck(s16, s32);
 void x1_MenuWorkEndCheck(u8 *end);
-int x1_dataAccBoxDec(int);
-void x1_dataAccBoxInc(int);
-s32 x1_dataBltBoxChk(s16);
-void x1_dataBltBoxDec(int);
-void x1_dataBltBoxInc(int);
-void x1_dataWpnBoxDec(int);
-void x1_dataWpnBoxInc(int);
-void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 extern int x1_MenuSelectMove(int selection, int count, int wrap);
 extern int x1_MenuCursorKeepCheck(void);
 void x1_AgwsNameMain(void);

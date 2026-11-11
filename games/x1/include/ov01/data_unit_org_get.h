@@ -124,6 +124,8 @@ void *x1_dataMapLoadAdrGet(int mapNo);
 void *x1_dataMapCameraAdrGet(int mapNo);
 void x1_dataUnitInitSet(BattleUnit *unit, int charaId);
 int x1_dataUnitFileLoad(BattleUnit *unit, int charaId);
+/* The kind of a weapon's technique, 0 (the byte the original read) for a weapon without one. */
+int x1_dataUnitFileTecKind(int tecId);
 void x1_dataUnitFileLoad2(BattleUnit *unit);
 void x1_dataLeaderReload(void);
 /* Returns 1 when the trigger is keyed at the current frame of the unit's motion, 2 when the

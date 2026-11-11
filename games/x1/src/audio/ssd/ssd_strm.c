@@ -1,8 +1,9 @@
 #include "ssd/ssd_strm.h"
 #include "ssd/ssd_pcm.h"
 #include "ssd/ssd_vag.h"
+#include "zohar/zlog.h"
 
-/* RssdIopStreamWork.mode */
+/* SsdStreamWork.mode */
 #define RSSD_STREAM_MODE_NONE 0
 #define RSSD_STREAM_MODE_PCM 1
 #define RSSD_STREAM_MODE_VAG_MONO 2
@@ -33,7 +34,9 @@ typedef struct StreamChannel {
     RingBuffer *ring;
 } StreamChannel;
 
-typedef struct RssdIopStreamWork {
+/* The streams the game feeds: the ring buffers between the game and the driver's stream
+ * callbacks, one for the PCM stream or one per VAG channel. */
+typedef struct SsdStreamWork {
     short initialized;
     unsigned char mode;
     unsigned char channel_count;
@@ -42,7 +45,7 @@ typedef struct RssdIopStreamWork {
     StreamChannel vag[SSD_EE_VAG_CHANNEL_MAX];
     /* Channels whose data ran out since the game last asked, one bit per channel. */
     int finished;
-} RssdIopStreamWork;
+} SsdStreamWork;
 
 /* Defined in ssd_vag.c with these parameters. */
 void x1_ssd_SsdSetVagStreamDataStereo(const void *source);
@@ -51,18 +54,36 @@ void x1_SsdEEVagStreamCallbackStereo(void *argument);
 void x1_SsdEEVagStreamCallbackMono(void *argument);
 void x1_SsdEEPcmStreamCallback(void *argument);
 
-RssdIopStreamWork x1_ssd_RssdStrWork;
+SsdStreamWork x1_ssd_RssdStrWork;
+
+/*
+ * The calls below check that the stream they act on is there. The original checked only that
+ * a stream was initialised: a call for the other kind of stream, for a channel the stream does
+ * not have, without data, or on a stream whose rings the allocator refused, read the rings
+ * through a null or stray pointer of the sound processor's memory. The port reports such a
+ * call once through the fault channel and does nothing.
+ */
+#define STREAM_GUARD(what)                                                                                             \
+    do {                                                                                                               \
+        static int reported;                                                                                           \
+                                                                                                                       \
+        if (!reported) {                                                                                               \
+            reported = 1;                                                                                              \
+            ZDBG_ORIGINAL_BUG(what);                                                                                   \
+        }                                                                                                              \
+    } while (0)
 
 /* Allocates a ring of capacity slots of blockSize bytes each. Returns 0 when memory is short. */
 static RingBuffer *InitRingBuffer(int blockSize, int capacity) {
-    RingBuffer *ring;
+    RingBuffer *ring = 0;
 
-    if (blockSize <= 0 || capacity <= 0)
-        return 0;
-    ring = x1_sound_hw_alloc(sizeof(RingBuffer));
+    /* The original asked for capacity * (blockSize + 8) + 16 bytes in one block: a ring without
+     * slots or with empty slots was made, a negative size was refused. */
+    if (blockSize >= 0 && capacity >= 0)
+        ring = x1_sound_hw_alloc(sizeof(RingBuffer));
     if (ring) {
-        ring->sizes = x1_sound_hw_alloc((unsigned int)capacity * sizeof(int));
-        ring->data = x1_sound_hw_alloc((unsigned int)capacity * (unsigned int)blockSize);
+        ring->sizes = x1_sound_hw_alloc(capacity > 0 ? (unsigned int)capacity * sizeof(int) : 1u);
+        ring->data = x1_sound_hw_alloc(capacity > 0 && blockSize > 0 ? (unsigned int)capacity * (unsigned int)blockSize : 1u);
     }
     if (!ring || !ring->sizes || !ring->data) {
         printf("Rssd lack of memory  ring buffer !\n");
@@ -152,12 +173,14 @@ static void InitStreamChannel(StreamChannel *channel, int chunk_size, int slots)
 
 /* Creates the PCM ring buffer and starts the driver's PCM stream, once. */
 void x1_SsdInitEEPcmStream(int chunk_size, int slots) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
 
     if (!work->initialized) {
         InitStreamChannel(&work->pcm, chunk_size, slots);
-        if (!work->pcm.ring)
+        if (!work->pcm.ring) {
+            STREAM_GUARD("SsdInitEEPcmStream: the stream starts without its ring buffer");
             return;
+        }
         work->initialized = 1;
         work->mode = RSSD_STREAM_MODE_PCM;
         work->chunk_size = chunk_size;
@@ -168,7 +191,7 @@ void x1_SsdInitEEPcmStream(int chunk_size, int slots) {
 
 /* Stops the PCM stream and frees its ring buffer. */
 void x1_SsdDisposeEEPcmStream(void) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
 
     if (work->initialized) {
         x1_ssd_SsdDisposePcmStream();
@@ -186,8 +209,12 @@ int x1_SsdSetEEPcmStreamData(const void *source, int size) {
     int chunk_size = x1_ssd_RssdStrWork.pcm.chunk_size;
     int count = 0;
 
-    if (!x1_ssd_RssdStrWork.initialized || x1_ssd_RssdStrWork.mode != RSSD_STREAM_MODE_PCM)
+    if (!x1_ssd_RssdStrWork.initialized)
         return 0;
+    if (x1_ssd_RssdStrWork.mode != RSSD_STREAM_MODE_PCM) {
+        STREAM_GUARD("SsdSetEEPcmStreamData: no PCM stream");
+        return 0;
+    }
     while (left > 0) {
         if (!InRingBuffer(x1_ssd_RssdStrWork.pcm.ring, data, chunk_size))
             break;
@@ -204,7 +231,10 @@ int x1_SsdSetEEPcmStreamData(const void *source, int size) {
 
 /* Returns the PCM stream status with the free ring slots from bit 8 up, or -1 when not initialized. */
 int x1_SsdGetEEPcmStreamStatus(void) {
-    if (!x1_ssd_RssdStrWork.initialized || x1_ssd_RssdStrWork.mode != RSSD_STREAM_MODE_PCM) {
+    if (!x1_ssd_RssdStrWork.initialized)
+        return -1;
+    if (x1_ssd_RssdStrWork.mode != RSSD_STREAM_MODE_PCM) {
+        STREAM_GUARD("SsdGetEEPcmStreamStatus: no PCM stream");
         return -1;
     }
     return x1_ssd_SsdGetPcmStreamStatus() |
@@ -237,12 +267,14 @@ void x1_SsdEEPcmStreamCallback(void *argument) {
 
 /* Creates the ring buffer of channel 0 and starts the stereo VAG stream, once. */
 void x1_SsdInitEEVagStreamStereo(int chunk_size, int slots) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
 
     if (!work->initialized) {
         InitStreamChannel(&work->vag[0], chunk_size, slots);
-        if (!work->vag[0].ring)
+        if (!work->vag[0].ring) {
+            STREAM_GUARD("SsdInitEEVagStreamStereo: the stream starts without its ring buffer");
             return;
+        }
         work->initialized = 1;
         work->channel_count = 1;
         work->mode = RSSD_STREAM_MODE_VAG_STEREO;
@@ -254,17 +286,19 @@ void x1_SsdInitEEVagStreamStereo(int chunk_size, int slots) {
 
 /* Creates one ring buffer per channel and starts the mono VAG stream, once. */
 void x1_SsdInitEEVagStreamMono(int chunk_size, int channels, int slots) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     int i;
 
     if (!work->initialized) {
         if (channels < 0 || channels > SSD_EE_VAG_CHANNEL_MAX) {
             printf("Ssd init vag stream  Error NumChannel=%d\n", channels);
+            STREAM_GUARD("SsdInitEEVagStreamMono: more channels than the stream has");
             return;
         }
         for (i = 0; i < channels; i++) {
             InitStreamChannel(&work->vag[i], chunk_size, slots);
             if (!work->vag[i].ring) {
+                STREAM_GUARD("SsdInitEEVagStreamMono: the stream starts without its ring buffers");
                 while (--i >= 0) {
                     DisposeRingBuffer(work->vag[i].ring);
                     work->vag[i].ring = 0;
@@ -283,10 +317,12 @@ void x1_SsdInitEEVagStreamMono(int chunk_size, int channels, int slots) {
 
 /* Stops the VAG stream and frees the ring buffers of its channels. */
 void x1_SsdDisposeEEVagStream(void) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     StreamChannel *channel = work->vag;
     int i;
 
+    if (work->initialized && work->mode == RSSD_STREAM_MODE_PCM)
+        STREAM_GUARD("SsdDisposeEEVagStream: no VAG stream");
     if (work->initialized && work->mode != RSSD_STREAM_MODE_PCM) {
         x1_ssd_SsdDisposeVagStream();
         for (i = 0; i < work->channel_count; i++) {
@@ -301,12 +337,16 @@ void x1_SsdDisposeEEVagStream(void) {
 
 /* Starts the VAG stream and clears the state of each channel. */
 void x1_SsdPlayEEVagStream(int volume, int ticks, int pitch) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     StreamChannel *channel;
     int i;
 
-    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM)
+    if (!work->initialized)
         return;
+    if (work->mode == RSSD_STREAM_MODE_PCM) {
+        STREAM_GUARD("SsdPlayEEVagStream: no VAG stream");
+        return;
+    }
     x1_ssd_SsdPlayVagStream(volume, ticks, pitch);
     channel = work->vag;
     for (i = 0; i < work->channel_count; i++) {
@@ -318,8 +358,12 @@ void x1_SsdPlayEEVagStream(int volume, int ticks, int pitch) {
 
 /* Stops the VAG stream over ticks. A stop at once also clears every ring buffer. */
 void x1_SsdStopEEVagStream(int ticks) {
-    if (!x1_ssd_RssdStrWork.initialized || x1_ssd_RssdStrWork.mode == RSSD_STREAM_MODE_PCM)
+    if (!x1_ssd_RssdStrWork.initialized)
         return;
+    if (x1_ssd_RssdStrWork.mode == RSSD_STREAM_MODE_PCM) {
+        STREAM_GUARD("SsdStopEEVagStream: no VAG stream");
+        return;
+    }
     x1_ssd_SsdStopVagStream(ticks);
     if (!ticks)
         x1_SsdEEClearRingBuffer(-1);
@@ -330,7 +374,7 @@ void x1_SsdStopEEVagStream(int ticks) {
  * interleaved data is split into two mono channels starting at channel_index.
  */
 int x1_SsdSetEEVagStreamDataStereo(int channel_index, const void *source, int size) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     int chunk_size = work->chunk_size;
     int pair_index;
     int count;
@@ -340,8 +384,12 @@ int x1_SsdSetEEVagStreamDataStereo(int channel_index, const void *source, int si
     const unsigned char *data;
     unsigned char *output;
 
-    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM || source == 0)
+    if (!work->initialized)
         return 0;
+    if (work->mode == RSSD_STREAM_MODE_PCM || source == 0) {
+        STREAM_GUARD("SsdSetEEVagStreamDataStereo: no VAG stream or no data");
+        return 0;
+    }
     if (work->mode == RSSD_STREAM_MODE_VAG_STEREO) {
         StreamChannel *channel = work->vag;
 
@@ -359,8 +407,10 @@ int x1_SsdSetEEVagStreamDataStereo(int channel_index, const void *source, int si
             channel->drain_count = RSSD_STREAM_DRAIN_COUNT;
         }
     } else {
-        if (channel_index < 0 || channel_index + 2 > work->channel_count)
+        if (channel_index < 0 || channel_index + 2 > work->channel_count) {
+            STREAM_GUARD("SsdSetEEVagStreamDataStereo: a channel pair the stream does not have");
             return 0;
+        }
         /* Each pass copies one channel's 1024-byte blocks out of the interleaved data. */
         for (pair_index = 0; pair_index < 2; pair_index++) {
             StreamChannel *channel = &work->vag[channel_index + pair_index];
@@ -396,13 +446,17 @@ int x1_SsdSetEEVagStreamDataStereo(int channel_index, const void *source, int si
 
 /* Returns the status of the stereo stream (channel 0), or -1 when not initialized. */
 int x1_SsdGetEEVagStreamStatusStereo(void) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     StreamChannel *channel;
     int status;
     RingBuffer *ring;
 
-    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM)
+    if (!work->initialized)
         return -1;
+    if (work->mode == RSSD_STREAM_MODE_PCM) {
+        STREAM_GUARD("SsdGetEEVagStreamStatusStereo: no VAG stream");
+        return -1;
+    }
     channel = work->vag;
     status = x1_SsdGetVagStreamStatus();
     ring = channel->ring;
@@ -417,7 +471,7 @@ int x1_SsdGetEEVagStreamStatusStereo(void) {
  * it reports the stream as finished. Runs inside the mix.
  */
 void x1_SsdEEVagStreamCallbackStereo(void *argument) {
-    RssdIopStreamWork *work = argument;
+    SsdStreamWork *work = argument;
     int size;
     unsigned char drain_count;
     void *data = OutRingBuffer(work->vag[0].ring, &size);
@@ -435,15 +489,18 @@ void x1_SsdEEVagStreamCallbackStereo(void *argument) {
 
 /* Queues as many chunks of mono data as the ring of the channel accepts. Returns 0. */
 int x1_SsdSetEEVagStreamDataMono(int channel_index, const void *source, int size) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     const unsigned char *data = source;
     int count = 0;
     int left = size;
     StreamChannel *channel;
 
-    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM || source == 0 || channel_index < 0 ||
-        channel_index >= work->channel_count)
+    if (!work->initialized)
         return 0;
+    if (work->mode == RSSD_STREAM_MODE_PCM || source == 0 || channel_index < 0 || channel_index >= work->channel_count) {
+        STREAM_GUARD("SsdSetEEVagStreamDataMono: no VAG stream, no data or a channel the stream does not have");
+        return 0;
+    }
     channel = &work->vag[channel_index];
     while (left > 0) {
         int length = work->chunk_size;
@@ -465,12 +522,16 @@ int x1_SsdSetEEVagStreamDataMono(int channel_index, const void *source, int size
 
 /* Returns the status of one channel and stores its pitch, volume and pan, or returns -1 when not initialized. */
 int x1_SsdGetEEVagStreamStatusMono(int channel, int *pitch, int *volume, int *pan) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     int status;
     RingBuffer *ring;
 
-    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM || channel < 0 || channel >= work->channel_count)
+    if (!work->initialized)
         return -1;
+    if (work->mode == RSSD_STREAM_MODE_PCM || channel < 0 || channel >= work->channel_count) {
+        STREAM_GUARD("SsdGetEEVagStreamStatusMono: no VAG stream or a channel the stream does not have");
+        return -1;
+    }
     status = x1_ssd_SsdGetVagStreamParam(channel, pitch, volume, pan);
     if (work->vag[channel].active)
         status |= SSD_EE_STREAM_STATUS_ACTIVE;
@@ -480,11 +541,15 @@ int x1_SsdGetEEVagStreamStatusMono(int channel, int *pitch, int *volume, int *pa
 
 /* Stores the status of every channel, up to capacity of them, and returns 0, or -1 when not initialized. */
 int x1_SsdGetEEVagStreamStatusAll(int *status_out, int capacity) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     int i;
 
-    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM)
+    if (!work->initialized)
         return -1;
+    if (work->mode == RSSD_STREAM_MODE_PCM) {
+        STREAM_GUARD("SsdGetEEVagStreamStatusAll: no VAG stream");
+        return -1;
+    }
     for (i = 0; i < work->channel_count && i < capacity; i++) {
         RingBuffer *ring = work->vag[i].ring;
         int status = x1_SsdGetVagStreamStatus();
@@ -499,12 +564,16 @@ int x1_SsdGetEEVagStreamStatusAll(int *status_out, int capacity) {
 
 /* Clears the ring buffer and state of one channel, or of all channels when index is negative. */
 void x1_SsdEEClearRingBuffer(int index) {
-    RssdIopStreamWork *work = &x1_ssd_RssdStrWork;
+    SsdStreamWork *work = &x1_ssd_RssdStrWork;
     int channels;
     StreamChannel *channel;
 
-    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM || index >= work->channel_count)
+    if (!work->initialized || work->mode == RSSD_STREAM_MODE_PCM || index >= work->channel_count) {
+        /* Without a stream and for all channels of none, the original did nothing either. */
+        if (work->initialized || index >= 0 || work->channel_count > 0)
+            STREAM_GUARD("SsdEEClearRingBuffer: no VAG stream or a channel the stream does not have");
         return;
+    }
     if (index >= 0) {
         channel = &work->vag[index];
         channels = 1;
@@ -521,7 +590,7 @@ void x1_SsdEEClearRingBuffer(int index) {
 
 /* Feeds the next block to each mono channel and notes the channels that finished as a bit mask. Runs inside the mix. */
 void x1_SsdEEVagStreamCallbackMono(void *argument) {
-    RssdIopStreamWork *work = argument;
+    SsdStreamWork *work = argument;
     StreamChannel *channel = work->vag;
     int size = 0;
     int i;

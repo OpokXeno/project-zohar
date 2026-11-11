@@ -15,6 +15,7 @@
 #include "ov10/card_deck_chk.h"
 #include "ov10/card_disp.h"
 #include "x1_card_files.h"
+#include "x1_console_float.h"
 #include "zohar/zlog.h"
 #include "x1_text.h"
 
@@ -3467,7 +3468,9 @@ s16 x1_CGPCMSub(CardGameWork *work) {
  * count cards. A pile is placed as a row of one card, whose gap count is -1.
  */
 static inline float CGPRowSpacing(float pos[][3], s32 count) {
-    return (pos[0][0] - pos[3][0]) / (count - 1);
+    /* A row of one card divides by 0: the console's largest float, times the slot index 0,
+     * puts the card on the first position, where IEEE gives infinity and then NaN. */
+    return x1_console_div(pos[0][0] - pos[3][0], (float)(count - 1));
 }
 
 /*
@@ -3708,8 +3711,9 @@ s32 x1_CGPCursorMove2(s32 side, CardGameWork *work) {
                         work->cursorIndex = 0;
                     }
                     /* the enemy's hand is laid out from the right: slot 0 is the last card */
-                    work->cursorPos[0] = x1_HandPos2P[0][0] - (x1_HandPos2P[0][0] - x1_HandPos2P[3][0]) / (handCnt - 1) *
-                                                               (handCnt - work->cursorIndex - 1);
+                    work->cursorPos[0] =
+                        x1_HandPos2P[0][0] - x1_console_div(x1_HandPos2P[0][0] - x1_HandPos2P[3][0], (float)(handCnt - 1)) *
+                                                 (handCnt - work->cursorIndex - 1);
                     work->cursorPos[1] = x1_HandPos2P[0][1];
                     work->cursorPos[2] = x1_HandPos2P[0][2];
                 }

@@ -33,10 +33,12 @@ int x1_dataBltBoxChk(int bullet_id);
 void x1_dataBltBoxInc(int bullet_id);
 void x1_dataBltBoxDec(int bullet_id);
 int x1_dataAccBoxChk(int accessory_id);
-void x1_dataAccBoxInc(int accessory_id);
+/* The two return dataBoxInc's result: the original's bodies end in a jump to dataBoxInc, and the
+ * casino's prize exchange tests the value that leaves. */
+int x1_dataAccBoxInc(int accessory_id);
 void x1_dataAccBoxDec(int accessory_id);
 int x1_dataEvtBoxChk(int event_id);
-void x1_dataEvtBoxInc(int event_id);
+int x1_dataEvtBoxInc(int event_id);
 void x1_dataEvtBoxDec(int event_id);
 int x1_dataBoxDec(int category, int id);
 int x1_dataMoneyBoxChk(void);

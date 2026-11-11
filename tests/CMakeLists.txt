@@ -771,6 +771,15 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_overlay_round_trip COMMAND test_x1_overlay_round_trip ${CMAKE_CURRENT_BINARY_DIR} 3)
     set_tests_properties(test_x1_overlay_round_trip PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 900
         ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+    # Game sites that follow the console's float unit where IEEE gives infinity or NaN.
+    add_executable(test_x1_console_float test_x1_console_float.c)
+    target_link_libraries(test_x1_console_float PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov01>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_main>" "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov02>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov10>" "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov11>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov12>" "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ssd>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_port>" zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_console_float PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    add_test(NAME test_x1_console_float COMMAND test_x1_console_float)
 endif()
 
 # The render services on each graphics path of the machine.

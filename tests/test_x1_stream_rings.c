@@ -12,6 +12,7 @@
  * the rings hand to the driver. The data is synthetic: the rings do not look into it. */
 #include "ssd/ssd_strm.h"
 #include "x1_sound_hw.h"
+#include "zohar/zlog.h"
 #include "zohar/zmem.h"
 
 #include <stdio.h>
@@ -290,14 +291,20 @@ static void run_mono(void) {
 
 static void run_pcm(void) {
     static unsigned char data[2 * 0x800];
+    uint64_t reports;
 
     fill_pattern(data, sizeof(data), 5);
     x1_SsdInitEEPcmStream(0x800, 3);
     CHECK_INT(init_bytes, 0x800);
     CHECK_INT(x1_SsdGetEEPcmStreamStatus(), status_word(3, 0));
     /* A guard of the port: the VAG entry points do nothing while the raw stream is open,
-     * where the original read a VAG ring that did not exist. */
+     * where the original read a VAG ring that did not exist. It reports through the fault
+     * channel, once. */
+    reports = zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG);
     CHECK_INT(x1_SsdGetEEVagStreamStatusStereo(), -1);
+    CHECK(zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG) == reports + 1);
+    CHECK_INT(x1_SsdGetEEVagStreamStatusStereo(), -1);
+    CHECK(zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG) == reports + 1);
     CHECK_INT(x1_SsdSetEEPcmStreamData(data, sizeof(data)), 2);
     CHECK_INT(x1_SsdSetEEPcmStreamData(data, sizeof(data)), 1);
     /* The raw stream's status word has no queued-data bit. */
@@ -315,6 +322,15 @@ static void run_pcm(void) {
     CHECK_INT(x1_SsdEETakeStreamFinished(), 1);
     x1_SsdDisposeEEPcmStream();
     CHECK_INT(x1_SsdGetEEPcmStreamStatus(), -1);
+
+    /* A ring of no slots: the original's allocator gave the 16-byte header and the stream
+     * started, with a ring that is always full. */
+    reports = zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG);
+    x1_SsdInitEEPcmStream(0x800, 0);
+    CHECK_INT(x1_SsdGetEEPcmStreamStatus(), status_word(0, 0));
+    CHECK_INT(x1_SsdSetEEPcmStreamData(data, sizeof(data)), 0);
+    CHECK(zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG) == reports);
+    x1_SsdDisposeEEPcmStream();
 }
 
 int main(void) {

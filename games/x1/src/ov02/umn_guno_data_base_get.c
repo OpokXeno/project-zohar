@@ -231,7 +231,6 @@ void x1_eSpriteMain(void *sprite);
 int x1_UmnDataBaseMonsterCheck(int id);
 int x1_UmnDataBaseAnalisisCheck(int id);
 signed char x1_MenuSelectMove(int x1_cursor, int entries, int mode);
-void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
 /*
  * Returns the database record for id, or the table base when id is outside

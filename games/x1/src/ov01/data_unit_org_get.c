@@ -1626,6 +1626,27 @@ extern int x1_dataUnitFileLoadMdl(BattleUnit *unit, int charaId, UnitFileInfo *f
 extern int x1_dataUnitFileLoadWep(BattleUnit *unit, int weaponId, int slot, UnitFileInfo *fileInfo);
 
 /*
+ * The technique kind dataUnitFileLoad and dataUnitFileLoad2Sub test for a weapon. Weapons
+ * without a technique (tecId 0, several A.G.W.S. weapons) get no record from dataTecGet, and
+ * the original read the kind through the null record: the byte at address 0x11 of the
+ * console's kernel memory, which is 0 in every capture (fixed kernel code lives there). So
+ * the original loaded such a weapon's model (0 is not 6) and gave it no motion of its own
+ * (0 is not 4). The port reports it once and gives the kind the value the original read.
+ */
+int x1_dataUnitFileTecKind(int tecId) {
+    static int reported;
+
+    if (tecId <= 0) {
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("dataUnitFileLoad: a weapon without a technique has no technique record");
+        }
+        return 0;
+    }
+    return x1_dataTecGet(tecId)->kind;
+}
+
+/*
  * Load a unit's model, its weapons (except kind-6 techniques' weapons), its
  * base motion and the motions of weapons that carry their own (motion type
  * 1 with a kind-4 technique, into motion slot weapon slot + 1).
@@ -1646,7 +1667,7 @@ int x1_dataUnitFileLoad(BattleUnit *unit, int charaId) {
     x1_dataUnitFileLoadMdl(unit, x1_unitCidGet(unit), file);
     for (i = 0; i < 3; i++) {
         weaponId = x1_calcUPGet(unit)->weaponId[i];
-        if (weaponId != 0 && x1_dataTecGet(x1_dataWpnGet(weaponId)->tecId)->kind != 6) {
+        if (weaponId != 0 && x1_dataUnitFileTecKind(x1_dataWpnGet(weaponId)->tecId) != 6) {
             x1_dataUnitFileLoadWep(unit, weaponId, i, file);
         }
     }
@@ -1654,7 +1675,7 @@ int x1_dataUnitFileLoad(BattleUnit *unit, int charaId) {
     for (i = 0; i < 3; i++) {
         weaponId = x1_calcUPGet(unit)->weaponId[i];
         if (weaponId != 0 && x1_dataWpnGet(weaponId)->motionType == 1 &&
-            x1_dataTecGet(x1_dataWpnGet(weaponId)->tecId)->kind == 4) {
+            x1_dataUnitFileTecKind(x1_dataWpnGet(weaponId)->tecId) == 4) {
             x1_dataUnitFileLoadMot(unit, x1_dataTecGet(x1_dataWpnGet(weaponId)->tecId)->motionId, i + 1, file);
         }
     }
@@ -2271,8 +2292,8 @@ void x1_dataUnitFileLoad2Sub(BattleUnit *unit) {
         wpnId = x1_calcUPGet(unit)->weaponId[i];
         x1_actor = unit->weapon[i & 3];
         if (wpnId != 0) {
-            tecKind = ((signed char *)x1_dataTecGet(*((short *)((unsigned char *)x1_dataWpnGet(wpnId) + 0x14))))[0x11];
-            if ((*((short *)((unsigned char *)x1_dataWpnGet(wpnId) + 0xA))) == 1) {
+            tecKind = x1_dataUnitFileTecKind(x1_dataWpnGet(wpnId)->tecId);
+            if (x1_dataWpnGet(wpnId)->motionType == 1) {
                 if (tecKind == 4) {
                     x1_dataMotAdrSet(mot, i + 1);
                 }

@@ -8,6 +8,7 @@
 #include "main/look_at_player.h"
 #include "main/act_2.h"
 #include "main/enemy_1.h"
+#include "zohar/zlog.h"
 #include "main/exm_2.h"
 #include "main/game_radar.h"
 #include "main/init_uwamono_sys.h"
@@ -685,6 +686,19 @@ void x1_GameCfPlayerLoadResource(int use_cache) {
         __builtin_strcpy(path, "data\\motion\\shion_curry.fpk");
     }
     playerBlockRead(path, block, PLAYER_FPK_OFFSET, PLAYER_RESOURCE_SIZE - PLAYER_FPK_OFFSET);
+    /* The developers' shop test (ShopTest) leaves the shop with no field and so no controlled
+     * actor. The original then set the motion, model wrapper and hand of a null actor: it
+     * wrote the actor's motion slot words into the console's kernel memory near address 0.
+     * The port reports it once and leaves the actor alone. */
+    if (player == 0) {
+        static int reported;
+
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("GameCfPlayerLoadResource: no controlled actor to give the player's motion");
+        }
+        return;
+    }
     x1_ACT_setMotion2(player, 0, 8);
     x1_ACT_setModelWrapper(player, 0);
     x1_ACT_setHumanHand(player, 0);

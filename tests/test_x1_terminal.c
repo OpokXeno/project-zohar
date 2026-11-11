@@ -93,7 +93,7 @@ unsigned char *x1_MenuMapExTextLoad(unsigned char *buffer, int number) {
 unsigned char *x1_MenuBackModelSet(unsigned char *buffer) {
     return buffer;
 }
-void x1_MenuModelCreate(void **result, int modelId) {
+void x1_MenuModelCreate(MenuModelUnit **result, int modelId) {
     MenuModelUnit *unit = &test_units[test_unit_count++ % 8];
 
     (void)modelId;

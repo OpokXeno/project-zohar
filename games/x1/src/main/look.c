@@ -2,6 +2,7 @@
 #include "look.h"
 #include "main/look.h"
 #include "quadword.h"
+#include "x1_vec.h"
 
 /* actor->look_mode: which point the head and eyes aim at. */
 enum LookMode {
@@ -48,10 +49,12 @@ static inline void look_copy_matrix(Matrix4 destination, Matrix4 source) {
 }
 
 /*
- * Returns the arc sine of value: pi/2 minus sqrt(1 - value) times a cubic in value.
+ * Returns the arc sine of value: pi/2 minus sqrt(1 - value) times a cubic in value. The
+ * console's square root takes the magnitude, so a value just above 1 (a matrix element rounded
+ * past it) gives a root near 0 and an angle near pi/2, where IEEE gives NaN.
  */
 float x1_xglAsin(float value) {
-    float root = __builtin_sqrtf(1.0f - value);
+    float root = x1_vec_root(1.0f - value);
     float result;
     float cubic = xglAsin_cubic;
     float quadratic = xglAsin_quadratic;

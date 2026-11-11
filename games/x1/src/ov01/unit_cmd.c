@@ -2513,7 +2513,8 @@ int x1_unitCmdJump(BattleUnit *unit, int cmdId, int flip, int faceFlag) {
         }
         len = x1_unitCmdLenGet(unit);
         if ((unsigned)(cmdId - 0xD) < 2U) {
-            unit->x1_actor->animation.slot.speed = (1.0f / (len / 10.0f)) * 0.033333335f;
+            /* A unit on its target has length 0: the console's 1 / 0 is the largest float. */
+            unit->x1_actor->animation.slot.speed = x1_console_mul(x1_console_div(1.0f, len / 10.0f), 0.033333335f);
         }
         if (len < f20) {
             f20 = len;
@@ -2728,7 +2729,8 @@ int x1_unitCmdFloat(BattleUnit *unit, int cmdId, int flip) {
             }
             x1_unitMotSet(unit, floatMotion);
             unit->x1_actor->animation.slot.flags &= ~8;
-            unit->x1_actor->animation.slot.speed = (1.0f / (x1_unitCmdLenGet(unit) / 10.0f)) * 0.033333335f;
+            unit->x1_actor->animation.slot.speed =
+                x1_console_mul(x1_console_div(1.0f, x1_unitCmdLenGet(unit) / 10.0f), 0.033333335f);
             x1_unitCmdVASet(unit, cmdId, 0);
             work->movePhase++;
         }

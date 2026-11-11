@@ -488,7 +488,6 @@ extern int x1_xglHddMcLoad(void *save);
 /* main/window_tex_load.c, main/menu_1.c and main/xgl_font.c, without a public declaration. */
 int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 void *x1_MenuSaveMapTextLoad(void *work, int mode);
-void x1_xglFontDebugHex(int x, int y, unsigned int value, int count);
 void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 
 static char *name_0_0036D628[3] = {

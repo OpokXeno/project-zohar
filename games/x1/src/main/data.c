@@ -105,8 +105,8 @@ int x1_dataAccBoxChk(int accessory_id) {
     return x1_dataBoxChk(ITEM_CATEGORY_ACCESSORY, accessory_id);
 }
 
-void x1_dataAccBoxInc(int accessory_id) {
-    x1_dataBoxInc(ITEM_CATEGORY_ACCESSORY, accessory_id);
+int x1_dataAccBoxInc(int accessory_id) {
+    return x1_dataBoxInc(ITEM_CATEGORY_ACCESSORY, accessory_id);
 }
 
 void x1_dataAccBoxDec(int accessory_id) {
@@ -117,8 +117,8 @@ int x1_dataEvtBoxChk(int event_id) {
     return x1_dataBoxChk(ITEM_CATEGORY_EVENT, event_id);
 }
 
-void x1_dataEvtBoxInc(int event_id) {
-    x1_dataBoxInc(ITEM_CATEGORY_EVENT, event_id);
+int x1_dataEvtBoxInc(int event_id) {
+    return x1_dataBoxInc(ITEM_CATEGORY_EVENT, event_id);
 }
 
 void x1_dataEvtBoxDec(int event_id) {

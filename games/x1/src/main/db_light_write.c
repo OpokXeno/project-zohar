@@ -312,7 +312,8 @@ static float *cameraTranslationAxis(int axis) {
  * descriptor, a file lgtNN.rc of the development host that DB_lightSave opened. The port
  * has no file the game may write to (the file layer reads the packs only, and the save
  * layer holds memory card blocks), so the lines go to the log, where a developer can copy
- * them into a script.
+ * them into a script. DB_lightSave passes the file number NN as the descriptor, which
+ * names the lines in the log.
  */
 void x1_DB_lightWrite(int descriptor) {
     char buffer[128];

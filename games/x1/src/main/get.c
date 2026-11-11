@@ -7,6 +7,7 @@
 #include "main/check.h"
 #include "main/outer_product.h"
 #include "main/xgl_font.h"
+#include "x1_console_float.h"
 
 /* UnduDataGetHeader selects by identifier unless this bit is set: then the low bits index the map's header table. */
 #define GET_UNDU_HEADER_BY_INDEX 0x8000
@@ -340,15 +341,20 @@ float x1_Get_WallSpace(int unused, const signed char *wall_flags, short count, f
     return (float)selected * (x1_wallAngleStep / count_as_float);
 }
 
-/* Writes a point length units from source toward destination in the xz plane. */
+/*
+ * Writes a point length units from source toward destination in the xz plane. An enemy that
+ * has reached its step limit stands on it: the distance is 0, the console's 1 / 0 is the
+ * largest float and its products with the zero steps are 0, so the step is 0. IEEE would give
+ * infinity and then NaN, which reached the enemy's position.
+ */
 void x1_Get_One_Step(float length, const Vector4 *source, const Vector4 *destination, Vector4 *output) {
     float x_step = destination->x - source->x;
     float z_step = destination->z - source->z;
-    float inverse_distance = 1.0f / x1_Get_Distance(source, destination);
+    float inverse_distance = x1_console_div(1.0f, x1_Get_Distance(source, destination));
 
-    output->x = x_step * inverse_distance * length;
+    output->x = x1_console_mul(x1_console_mul(x_step, inverse_distance), length);
     output->y = 0.0f;
-    output->z = z_step * inverse_distance * length;
+    output->z = x1_console_mul(x1_console_mul(z_step, inverse_distance), length);
     output->w = 1.0f;
 }
 

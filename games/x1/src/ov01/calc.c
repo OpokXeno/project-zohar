@@ -7,6 +7,7 @@
 #include "main/xgl_2.h"
 #include "ov01/battle_init.h"
 #include "calc.h"
+#include "zohar/zlog.h"
 
 /* calcCfEncount's own callees: calcPartyStat is defined below in this TU. */
 extern void x1_calcPartyStat(int, int);
@@ -4329,6 +4330,25 @@ void x1_calcHermiteSub(CalcSpline *spline, Vector4 *out, int idx, float t);
  * duration out takes the last point and 1 is returned; until then the
  * frame advances and 0 is returned.
  */
+/*
+ * A segment step of 0: a curve of one frame (a move of 0.4 to 0.8 units gives the battle's
+ * path a duration of 1). The original divided the frame 0 by it, the console's 0 / 0 is the
+ * largest float and its conversion the largest integer, and it read the point that index
+ * wraps to in 32-bit addresses, just before the curve's point table, for this one frame. The
+ * port reports it once and leaves out as it was for that frame.
+ */
+static int calcSplineStepZero(float step) {
+    static int reported;
+
+    if (step != 0.0f)
+        return 0;
+    if (!reported) {
+        reported = 1;
+        ZDBG_ORIGINAL_BUG("calcSpline: a curve of one frame has a segment step of 0");
+    }
+    return 1;
+}
+
 int x1_calcSpline(CalcSpline *spline, Vector4 *out, int mode) {
     float frame;
     float step;
@@ -4342,12 +4362,16 @@ int x1_calcSpline(CalcSpline *spline, Vector4 *out, int mode) {
     case 1:
         frame = spline->frame;
         step = (spline->duration - 1.0f) / (spline->count - 3);
+        if (calcSplineStepZero(step))
+            break;
         idx = frame / step;
         x1_calcSplineSub(spline, out, idx, 1.0f / step * (frame - idx * step));
         break;
     case 3:
         frame = spline->frame;
         step = (spline->duration - 1.0f) / (spline->count - 1);
+        if (calcSplineStepZero(step))
+            break;
         idx = frame / step;
         x1_calcHermiteSub(spline, out, idx, 1.0f / step * (frame - idx * step));
         break;
@@ -4355,6 +4379,8 @@ int x1_calcSpline(CalcSpline *spline, Vector4 *out, int mode) {
     default:
         frame = spline->frame;
         step = (spline->duration - 1.0f) / (spline->count - 1);
+        if (calcSplineStepZero(step))
+            break;
         idx = frame / step;
         x1_calcLinerSub(spline, out, idx, 1.0f / step * (frame - idx * step));
         break;

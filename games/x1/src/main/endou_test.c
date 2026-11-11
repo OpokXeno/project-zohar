@@ -511,7 +511,6 @@ extern void x1_xglRenderClearFrame(void);
 extern void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
 extern void x1_MenuModelControl(MenuModelUnit *unit);
 extern void x1_ACT_init(void);
-extern void x1_MenuModelCreate(void **model, int character_id);
 
 extern void x1_MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit *, void *), void *extFunc2);
 
@@ -526,7 +525,6 @@ void x1_ModelTest(void);
 void x1_TextTest(void);
 void x1_ShopTest(void);
 extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
-extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
 extern const char *x1_MenuCharNameGet(int characterId);
 extern void x1_entryFirstInit(void);
@@ -2290,7 +2288,7 @@ void x1_eModelTestMain(MenuModelUnit *unit, void *context) {
  * the exit chord is held.
  */
 void x1_eModelTest(void) {
-    void *model_id;
+    MenuModelUnit *model_id;
     u8 *scratch = endou_scratch();
 
     if (scratch == 0)

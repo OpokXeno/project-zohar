@@ -299,7 +299,6 @@ extern int x1_xglFontCheckProportional(unsigned char high, int low);
 extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 unsigned char x1_xglFontLoad(int font_index, int load_flags);
 int x1_xglFontGetKanjiClutUV(int code, int *clut);
-void x1_xglFontDebugHex(int x, int y, unsigned int value, int x1_digits);
 
 static const char fontTexture0Path[16] = "data\\font0.tex";
 

@@ -128,7 +128,6 @@ extern int x1_MenuScenarioNo;
 extern UmnGunoRecord *x1_UmnGunoDataBaseTop;
 extern XglTaskScheduler *x1_MenuTask_XMX;
 extern unsigned char *x1_MainMenuWorkEnd;
-extern void *x1_MenuModelOut[4];
 extern const UmnTextPageMap x1_menuTextPageTable;
 extern unsigned char x1_defaultCharacterBuffer[];
 
@@ -182,7 +181,6 @@ extern void x1_MenuSkill(void);
 extern void x1_MenuAgws(void);
 extern void x1_UmnInterface(void);
 extern void x1_MenuSystem(void);
-extern void x1_xglFontDebugHex(int, int, int, int);
 extern void x1_xglPadSetRepeat(int, unsigned short, int, int);
 extern void x1_xglCullingIgnoreOff(void);
 extern void x1_nmlModelSendMenuEnd(void);

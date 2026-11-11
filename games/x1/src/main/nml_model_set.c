@@ -15,6 +15,7 @@
 #include "x1_frame.h"
 #include "x1_nml.h"
 #include "x1_vec.h"
+#include "x1_console_float.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
 
@@ -2382,10 +2383,15 @@ static void fade_render(XglPacket *packet, FadeControl *control) {
         }
         if (frame >= 0) {
             if (control->cancelFrames == 0) {
+                /* A fade of 0 frames divides by 0: the console's quotient is the largest float
+                 * and its conversion to an integer saturates, so the level is clamped to its
+                 * end below. IEEE gives NaN for 0 / 0, which converts to the smallest integer. */
                 if (mode == 0) {
-                    control->level = (int)(((float)(frame - 5) / (float)control->duration) * 128.0f);
+                    control->level = x1_vec_to_fixed(
+                        x1_console_mul(x1_console_div((float)(frame - 5), (float)control->duration), 128.0f), 0);
                 } else {
-                    control->level = (int)(((float)frame / (float)control->duration) * 128.0f);
+                    control->level =
+                        x1_vec_to_fixed(x1_console_mul(x1_console_div((float)frame, (float)control->duration), 128.0f), 0);
                 }
                 if (mode == 0) {
                     control->level = NML_FADE_LEVEL_MAX - control->level;

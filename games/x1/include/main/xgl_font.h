@@ -143,6 +143,8 @@ extern void x1_xglFontPrint(int x, int y, int color, const char *text);
 extern void x1_xglFontPrintDirectOT(int ot, const char *text);
 extern void x1_xglFontPrintf(int x, int y, unsigned int color, void *arg);
 extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
+/* Prints the low digits of value as hexadecimal debug text (the digit count, 0 prints nothing). */
+void x1_xglFontDebugHex(int x, int y, unsigned int value, int digits);
 
 unsigned int x1_xglFontAscii2Euc(signed char character, signed char **text);
 

@@ -59,7 +59,7 @@ struct MenuModelUnit {
     MenuModelUnit *weapon[MENU_MODEL_WEAPON_COUNT]; /* a unit: one record per weapon slot */
     void (*extFunc1)(MenuModelUnit *unit, void *context); /* MenuModelExtFuncSet's second argument */
     void *extFunc2;                                       /* MenuModelExtFuncSet's third argument */
-    void **result;                       /* the caller's handle, cleared when the record ends */
+    MenuModelUnit **result;              /* the caller's handle, cleared when the record ends */
     MenuModelSubWindowAccess *subWindow; /* tested by MenuModelSubWindowMain/Break */
 };
 
@@ -72,7 +72,13 @@ void *x1_MenuModelInit(void *pool);
 
 /* Functions and data used by other translation units. */
 void x1_MenuModelUnitBreak(MenuModelUnit *unit);
-MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, void **result, int weaponIndex);
+/* Creates a unit task for modelId and requests its model. When result is not null, *result
+ * receives the unit and is cleared when the unit ends. */
+void x1_MenuModelCreate(MenuModelUnit **result, int modelId);
+/* The main menu's model handles, MenuModelCreate's result slots (defined in window_tex_load.c,
+ * cleared when the main menu opens). */
+extern MenuModelUnit *x1_MenuModelOut[4];
+MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, MenuModelUnit **result, int weaponIndex);
 void x1_MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit *, void *), void *extFunc2);
 void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
 void x1_MenuModelControl2(MenuModelUnit *unit, int preset);

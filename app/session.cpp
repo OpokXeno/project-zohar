@@ -29,6 +29,32 @@ const char *const kBackends[] = {"default", "vulkan", "opengl", "metal", "dx12"}
 const char *const kScaleModes[] = {"fit", "integer", "square-pixels"};
 const int kScancodeF1 = 58, kScancodeF11 = 68;
 
+/* The date of a deterministic run: 2001-01-01 12:00:00 (a Monday) when it starts, then moved
+ * on by what the frames have lasted, as a clock moves in real time. Games count play time and
+ * seed things from the date. */
+ZpDateTime step_date(uint64_t step_ns) {
+    const int64_t kDaysTo2001 = 11323; /* 1970-01-01 to 2001-01-01 */
+    int64_t seconds = 12 * 3600 + static_cast<int64_t>(step_ns / 1000000000ull);
+    int64_t days = kDaysTo2001 + seconds / 86400;
+    int64_t of_day = seconds % 86400;
+    /* Civil date from a day count since 1970-01-01, in the proleptic Gregorian calendar. */
+    int64_t z = days + 719468;
+    int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    int64_t day_of_era = z - era * 146097;
+    int64_t year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    int64_t day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    int64_t month_index = (5 * day_of_year + 2) / 153;
+    ZpDateTime date;
+    date.day = static_cast<int>(day_of_year - (153 * month_index + 2) / 5 + 1);
+    date.month = static_cast<int>(month_index < 10 ? month_index + 3 : month_index - 9);
+    date.year = static_cast<int>(year_of_era + era * 400 + (date.month <= 2 ? 1 : 0));
+    date.hour = static_cast<int>(of_day / 3600);
+    date.minute = static_cast<int>(of_day / 60 % 60);
+    date.second = static_cast<int>(of_day % 60);
+    date.weekday = static_cast<int>((4 + days) % 7); /* 1970-01-01 was a Thursday */
+    return date;
+}
+
 struct Session {
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
@@ -226,8 +252,12 @@ bool service(void *user) {
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
     }
     /* In a deterministic run the sound follows the frames: what they have lasted is mixed now. */
-    if (s->step)
+    if (s->step) {
         za_dev_step_to(zrt_clock_step_ns());
+        /* The date moves with the frames too. */
+        ZpDateTime date = step_date(zrt_clock_step_ns());
+        zp_wall_clock_fix(&date);
+    }
     /* Captures of the game target, for checking a run by its pictures. */
     if (!s->capture_path.empty())
         take_captures(s, zr_context_frames(s->render));
@@ -380,11 +410,11 @@ int app_run_session(const AppArgs &args) {
     zrt_clock_set_field_period_ns(1000000000000ull / static_cast<uint64_t>(game->discs[0].field_rate_millihertz));
     if (args.step) {
         /* Nothing in the run may depend on the wall clock: the frames step, the sound is mixed
-         * as they go by, and the date stands still. */
+         * as they go by, and the date moves with them (step_date). */
         zrt_clock_set_mode(ZRT_CLOCK_STEP);
         if (za_dev_set_stepped(true, args.audio_out.empty() ? nullptr : args.audio_out.c_str()) != Z_OK)
             zlog_write(s.log, ZLOG_WARN, "the sound file '%s' cannot be written", args.audio_out.c_str());
-        ZpDateTime date = {2001, 1, 1, 12, 0, 0, 1};
+        ZpDateTime date = step_date(0);
         zp_wall_clock_fix(&date);
         zlog_write(s.log, ZLOG_INFO, "deterministic run: the frame clock steps");
     } else if (!args.audio_out.empty()) {

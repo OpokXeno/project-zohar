@@ -151,72 +151,13 @@ typedef struct UmnMailPasWork {
     unsigned char unmodeled_2f0[0x3bc - 0x2f0];
     WindowDXRect box;
 } UmnMailPasWork;
-/*
- * The record MenuInfoWindow (main/menu_top_command_check.c) draws an info window from: its
- * window's close_callback_arg points at it. It is the MenuTopInfoPanel of that file, whose
- * definition is private to it (src/main/menu_top_command_check.h, which cannot be included
- * here because it declares MenuModelCreate for another view of the model unit). The same
- * members in the same order.
- */
-typedef struct UmnMailInfoScrollSprite {
-    short x;
-    short y;
-    int color;
-    unsigned char unmodeled_08[4];
-    unsigned char r;
-    unsigned char g;
-    unsigned char b;
-    unsigned char a;
-    short image;
-    unsigned char unmodeled_12[2];
-} UmnMailInfoScrollSprite;
-typedef struct UmnMailInfoBox {
-    short x;
-    short y;
-    int color;
-    short width;
-    short height;
-} UmnMailInfoBox;
-typedef struct UmnMailInfoVertex {
-    int x;
-    int y;
-    int color;
-    unsigned char unmodeled_0c[4];
-} UmnMailInfoVertex;
-typedef struct UmnMailInfoQuad {
-    unsigned char mode;
-    unsigned char flag;
-    short image;
-    unsigned char unmodeled_04[12];
-    UmnMailInfoVertex vertex[4];
-    unsigned char rgba[4][4];
-} UmnMailInfoQuad;
-typedef struct UmnMailInfoPanel {
-    short x;
-    short y;
-    signed char flag;
-    unsigned char page;
-    unsigned char lineCount;
-    unsigned char blink;
-    int inputLock;
-    const char *text;
-    EMessageParam message;
-    UmnMailInfoScrollSprite scroll;
-    UmnMailInfoBox box;
-    UmnMailInfoBox clip;
-    int texture;
-    unsigned char unmodeled_84[12];
-    UmnMailInfoQuad footer;
-    UmnMailInfoQuad header;
-    UmnMailInfoQuad border;
-} UmnMailInfoPanel;
 struct UmnMailInfoWork {
     unsigned char mode;
     unsigned char saved_mail_mode;
     unsigned char unmodeled_02[6];
     int color;
     WindowDX window;
-    UmnMailInfoPanel info;
+    MenuTopInfoPanel info; /* the record MenuInfoWindow draws the window from (close_callback_arg) */
     char text_buffer[UMN_MAIL_INFO_TEXT_SIZE];
 };
 struct UmnMailCaptionA {

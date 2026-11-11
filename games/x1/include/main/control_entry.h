@@ -6,6 +6,14 @@
 /* Size of the work area that WorkEnd hands out: the original's range from 0x00A80000 to the
  * first packet buffer at 0x00C00000. */
 #define WORK_AREA_SIZE 0x180000
+/* What followed the work area on the console: the two 2 MiB packet buffers (0x00C00000 to
+ * 0x01000000), memory that the drawing rewrote every frame and that held nothing lasting.
+ * The developers' test programs move WorkEnd on and never move it back, so a few of them
+ * run one after the other carry their loads past 0x00C00000, into that memory. The port
+ * gives the work area the same span behind it, which nothing else uses, so that such an
+ * overrun lands where it landed on the console instead of in the next block of the game
+ * memory (the sound driver's heap). */
+#define WORK_AREA_OVERRUN_SIZE 0x400000
 
 /* The bump pointer of the work area. Loaders read their data there and move it on, and
  * several readers use the memory behind it as scratch space without moving it. */

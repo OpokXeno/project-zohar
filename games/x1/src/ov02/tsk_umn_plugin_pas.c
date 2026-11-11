@@ -88,7 +88,6 @@ struct UmnPluginExWin {
 
 extern const char x1_pluginListPhaseDebugFormat[];
 static char msg00_1_00A10C48[5];
-extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
 static const char *msg00_0_00A10C40 = X1_TEXT_CELL(X1_TEXT_OV02_PLUGIN_TITLE_TEXT);
 unsigned char x1_plugin_folder[UMN_PLUGIN_SLOTS] = {0};

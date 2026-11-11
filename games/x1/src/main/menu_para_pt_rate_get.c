@@ -929,7 +929,6 @@ extern const char x1_paraUpBinPath[32];
 
 
 /* The three menu model handles, one per attacker slot. */
-extern void *x1_MenuModelOut[];
 
 extern const MenuCameraPair x1_singleCameraPositionTable;
 extern const MenuCameraPair x1_singleCameraRotationTable;
@@ -1007,7 +1006,6 @@ void x1_CharListMake_Para(void);
 /* dataWpnGet (ov01): the weapon record of one weapon id. */
 WpnRecord *x1_dataWpnGet(int weapon);
 
-void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
 XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
                                 XglTaskPrefix *entry);
@@ -1017,7 +1015,6 @@ void x1_MenuKeepSelectReset(void);
 int x1_MenuSelectMove(int x1_cursor, int count, int wrap);
 int x1_MenuCharLeaderMask(unsigned short chrNo);
 void x1_ChangeTopLevel(int level);
-void x1_MenuModelCreate(void **result, int modelId);
 /* Adds one level of the parameter and spends its cost (defined below). */
 void x1_MenuParaUp(int chrNo, int statIndex);
 
