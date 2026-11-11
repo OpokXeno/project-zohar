@@ -10,6 +10,7 @@
 #include "main/xgl_1.h"
 #include "main/xgl_dma.h"
 #include "x1_movie.h"
+#include "x1_run_report.h"
 #include "zohar/zr.h"
 
 static int mvFlags_00A43720 = 0;
@@ -142,6 +143,7 @@ int x1_MMvPlay2(MvPlayOptions *options) {
     x1_xglMovieInfoInit(mv);
     if (x1_xglMovieOpen(mv, st->filename) != 0) {
         x1_MOutputDebugStringWarn(x1_mvMMvPlayFailedToOpenText, st->filename);
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, 0, X1_BATTLE_SCRIPT_MOVIE, 1, 0);
         return 0;
     }
     if (mv->stripQwords > MV_DECODE_BUFFER_LIMIT) {
@@ -177,6 +179,7 @@ int x1_MMvPlay2(MvPlayOptions *options) {
     sprite->x1 = (x + st->options.frame_width) * 16 + MV_FRAME_ORIGIN_X - X1_MOVIE_ORIGIN_X;
     sprite->y1 = (y + st->options.frame_height) * 16 + MV_FRAME_ORIGIN_Y - X1_MOVIE_ORIGIN_Y;
     mvFlags_00A43720 |= MV_FLAG_PLAYING;
+    x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, 0, X1_BATTLE_SCRIPT_MOVIE, 1, 1);
     return 1;
 }
 

@@ -39,8 +39,10 @@ D1  Battle file areas of fixed size
           later overwrites its end. On the disc 14 enemy motion packs are larger than an enemy
           motion area (boss_016 0x6DC54, boss_012 0x49F90, boss_013 0x329DC, ...) and two enemy
           models (boss_021, boss_018) larger than an enemy model area.
-    Observable: battle 40.2 (a story battle of field 1211, boss_013 with boss_004): boss_004's
-          pack overwrites the end of boss_013's motion timing table, the boss's attack never
+    Observable: battle 40.2 (a set of the think file of field 1211, boss_013 with boss_004; no
+          scene script gives a field enemy that set, so the story does not start it, only the
+          battle test does): boss_004's pack overwrites the end of boss_013's motion timing
+          table, the boss's attack never
           reaches its hit frame, effect 2371 waits for ever and the battle stops at the first
           command window. Battle 0.92 (debug set of think000): boss_012's pack overlaid by
           guno_114's, a record of size 0 makes FCV2_readAttribute loop for ever: the game hangs.

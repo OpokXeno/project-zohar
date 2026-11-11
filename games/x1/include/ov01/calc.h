@@ -169,7 +169,11 @@ struct CalcUnitParam {
     short normalTechniqueId[CALC_NORMAL_TECHNIQUE_COUNT]; /* +0x76 */
     short slotTechniqueId[2];                             /* +0x82: calcSlotAChk's own pair, right
                                                            * after normalTechniqueId. */
-    unsigned char unmodeled_86[0x8E - 0x86];
+    /* +0x86: the techniques of the three-button commands 13 to 16 (Square Square Circle,
+     * Square Triangle Circle, Triangle Triangle Circle, Triangle Square Circle), which
+     * keyCmd2tid reads at 0x6C + command * 2; the commands 17 and 18 (Square Circle Circle,
+     * Triangle Circle Circle) read the first and the third (0x82 + 2 * 2 and 0x82 + 4 * 2). */
+    short comboTechniqueId[4];
     short etherId[12];     /* +0x8E: calcEthEnableChk's `lh $3,0xE($2)`
                             * from calcUPGet(unit) + 0x80 + 2 * slot,
                             * mirroring CalcCharParaData's etherId */

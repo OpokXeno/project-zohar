@@ -65,7 +65,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
 
     # Code written for the port: replacements for the console's runtime library.
     add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vec.c x1/port/x1_text.c x1/port/x1_bxx_pictures.c x1/port/x1_xrg_models.c x1/port/x1_card_files.c x1/port/x1_card_models.c x1/port/x1_module.c x1/port/x1_options.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_pending.c x1/port/x1_saves.c x1/port/x1_sound_hw.c x1/port/x1_movie.c x1/port/x1_picture.c x1/port/x1_font.c x1/port/x1_random.c x1/port/x1_boot.c x1/port/x1_script_mem.c x1/port/x1_resource.c x1/port/x1_window.c x1/port/x1_script_peers.c x1/port/x1_effect.c x1/port/x1_nml.c x1/port/x1_effect_image.c x1/port/x1_field_screens.c x1/port/x1_think_map.c x1/port/x1_battle_ui.c x1/port/x1_script_debug.c x1/port/x1_debug_panels.c x1/port/x1_run_report.c x1/port/x1_debug_tools.c x1/port/x1_sound_probe.c)
-    target_sources(zohar_x1_port PRIVATE x1/port/x1_battle_report.c)
+    target_sources(zohar_x1_port PRIVATE x1/port/x1_battle_report.c x1/port/x1_battle_pilot.c)
     target_sources(zohar_x1_port PRIVATE x1/port/x1_scene_report.c)
     target_sources(zohar_x1_port PRIVATE x1/port/x1_effect_probe.c)
     # The port's glue calls into the game's main unit and the other way round.

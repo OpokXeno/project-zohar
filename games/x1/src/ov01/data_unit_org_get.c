@@ -3067,6 +3067,11 @@ void x1_dataVPadModeSet(int mode) {
     padData = 0;
 }
 
+/* The port's battle pilot (x1_battle_pilot.h): whether the battle's scripts drive the pad. */
+int x1_dataVPadModeGet(void) {
+    return padMode;
+}
+
 #define VIRTUAL_PAD_BIT_COUNT 14
 
 static unsigned short padConvTbl[14];

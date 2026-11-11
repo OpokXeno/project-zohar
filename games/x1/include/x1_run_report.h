@@ -74,6 +74,20 @@ enum {
     X1_BATTLE_NOTE_ESCAPE,     /* the escape roll: chance, roll, success */
     X1_BATTLE_NOTE_LEVEL,      /* the settlement screen raises a level: level after, experience */
     X1_BATTLE_NOTE_UNIT,       /* a unit enters: maxHp, baseAtk, magAttack */
+    X1_BATTLE_NOTE_SCRIPT,     /* a think script is queued: X1_BATTLE_SCRIPT_* kind, offset, unit number */
+    X1_BATTLE_NOTE_RESULT,     /* calcResult: experience, money, drops of the battle (MonsGain) */
+    X1_BATTLE_NOTE_POINTS,     /* calcResult: Tech, Ether and Skill points of the battle (MonsGain) */
+    X1_BATTLE_NOTE_PILOT,      /* the battle pilot's choice for a party unit: X1_BATTLE_PILOT_* plan, id, target */
+};
+/* The kinds of think script of X1_BATTLE_NOTE_SCRIPT. */
+enum {
+    X1_BATTLE_SCRIPT_INIT = 1,       /* the monster set's start script */
+    X1_BATTLE_SCRIPT_TURN_START = 2, /* the monster set's turn start script */
+    X1_BATTLE_SCRIPT_TURN_END = 3,   /* the monster set's turn end script */
+    X1_BATTLE_SCRIPT_ATTACK = 4,     /* an enemy's attack script */
+    X1_BATTLE_SCRIPT_DAMAGE = 5,     /* an enemy's damage script */
+    X1_BATTLE_SCRIPT_CAMERA = 6,     /* a camera script */
+    X1_BATTLE_SCRIPT_MOVIE = 7,      /* a battle movie: offset 1 MMvPlay2, 2 MMv2Play; unit 1 started, 0 not opened */
 };
 void x1_run_report_battle_note(int kind, int chara, int a, int b, int c);
 /* The battle entry's battle starts: think file, monster set and the turn limit (0 for none).

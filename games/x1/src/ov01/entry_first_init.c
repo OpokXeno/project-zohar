@@ -18,6 +18,7 @@
 #include "ov01/snd.h"
 #include "x1_boot.h"
 #include "x1_frame.h"
+#include "x1_battle_pilot.h"
 #include "zohar/zr.h"
 
 /* The player side's party slots (unitTblGet(0, ...) and plUnitTblGet). */
@@ -148,6 +149,8 @@ void x1_battleProc(void) {
             x1_sndMuStop();
             break;
         }
+        /* The port's battle pilot chooses this frame's buttons (x1_battle_pilot.h). */
+        x1_battle_pilot_frame();
         if (x1_pauseProc() != 0) {
             if (battleSeq() == 0) {
                 goto end;

@@ -18,8 +18,28 @@ The game starts the battle the way the original's battle test does (see --game-a
 limit starts. The input is one recording for all battles, from frame 60 on one button held for
 5 frames at a fixed step, after a policy (--policy, see POLICIES). v1: every 20 frames Circle,
 Square, Circle, Triangle. v2 (default): every 10 frames Square, Triangle, Circle, Right (the
-next target, for an enemy the attacks cannot reach). The policy is deterministic: two sweeps of the same
-program give the same results.
+next target, for an enemy the attacks cannot reach). v3: the battle pilot of the program plays
+the party (battle key pilot=1: it reads the battle and presses the buttons a player would, with
+heals, revives, guards, attacks and Tech Attacks, see games/x1/include/x1_battle_pilot.h), with
+the configuration screen's items and ethers (kit=1) and the party raised to a level (level=N);
+the recording only presses Circle every 20 frames for the messages and the settlement screen.
+A v3 battle that is lost or reaches the turn limit is played again with the party 15 levels
+higher, up to --escalate times: the record says the level it took. The policy is
+deterministic: two sweeps of the same program give the same results.
+
+Story mode (--story): the battles the story can reach, read from the game's data and scripts:
+every scene file data\\scene\\cfNNNN.txt names its map (loadmap) and its script (script); the
+map's number (the map name tables of games/x1/src/main/maptbl.c) gives the think file
+(thinkMapTbl); the script's field enemies name their monster sets (xeno.Enepc.setGroup, the
+groups Check_Encount picks from) and their battle event flags (Enepc.setBatEvent, cfEvent).
+Each (think file, monster set) pair is one battle, with every scene and enemy that starts it,
+and the event flags the scripts give it (story.csv). Story battles are run with event=N. The
+party of a story battle is the one the story's scripts set last before the first scene that
+starts it (Runtime.setPartyData on the three attack slots, party ids 0 for an empty slot), in
+story order: the scene numbers, with the Woglinde scenes cf0010 to cf0199 after the Virtual
+Tutorial cf02NN; a developer jump scene cf90NN uses its own setting, or else the party and the
+place of the story's scenes that start the other battles of its think file. The level of the first
+start follows the story's progress (story_level).
 
 A run that outlives the time limit is stopped (hang), with a backtrace taken through gdb. A run
 that dies (crash) is run again under gdb for a backtrace. A run that could not create its
@@ -41,8 +61,9 @@ run the battle again with --redo). End of the battle: won, lost,
 escaped, turn_limit, running (still on at the frame limit), none.
 
 Usage:
-    x1_battle_sweep.py [--out DIR] [--ids 68.0,0.5 | --ids-file FILE | --think 68] [--redo]
+    x1_battle_sweep.py [--out DIR] [--ids 68.0,0.5 | --ids-file FILE | --think 68 | --story] [--redo]
                        [--jobs N] [--frames N] [--turns N] [--timeout S] [--report-only]
+                       [--policy v3 [--level N | --level story] [--escalate N]] [--set KEY=VALUE]
 """
 import argparse
 import collections
@@ -96,19 +117,31 @@ POLICIES = {
     # policy in the cycle: in a recording that cannot see the HP it cost more attacks than it
     # saved and was dropped.
     "v2": (10, (PAD_SQUARE, PAD_TRIANGLE, PAD_CIRCLE, PAD_RIGHT)),
+    # The battle pilot of the program plays the party (pilot=1). The recording only moves the
+    # messages and the settlement screen on: the pilot owns the pad while a command is asked for.
+    "v3": (20, (PAD_CIRCLE,)),
 }
+PILOT_POLICIES = ("v3",)
+# The party level at places of the story (story_key, level), for the first start of a story
+# battle: New Game level 1 at the Virtual Tutorial, then the levels at which the pilot won the
+# first battles of each part in a pass that started lower (8 to 23 around cf0680, 25 at cf1751).
+STORY_LEVELS = ((210, 1), (300, 3), (400, 10), (680, 20), (1800, 28), (3160, 45))
+LEVEL_STEP = 15  # levels added for each new start of a battle the pilot did not win
 POLICY_DEFAULT = "v2"
 RECORDING_RATE = 59940  # millihertz, as the recordings of the program say
 
 TABLE_FIELDS = ["id", "think", "set", "field_map", "stage", "enemies", "enemy_charas", "enemy_positions",
                 "init_script", "turn_start_script", "turn_end_script", "damage_scripts"]
+STORY_FIELDS = ["story_scenes", "story_event", "story_level", "story_party"]
 RESULT_FIELDS = [
     "outcome", "end", "reason", "seconds", "frames", "final_stage", "begin_frame", "first_turn_frame",
     "end_frame", "turns_party", "turns_enemies", "units_party", "units_enemies", "commands_party",
     "commands_enemies", "effects_started", "effects_distinct", "battle_messages", "settlement",
     "asserts_original_bug", "asserts_limit", "asserts_invariant", "script_faults", "stand_ins",
     "errors", "fault_messages", "crash_signal", "crash_site", "capture_mid", "capture_last",
+    "level", "attempts_levels", "scripts_fired", "movies", "result_check", "pilot_plans",
 ]
+SCRIPT_KINDS = {1: "init", 2: "turn_start", 3: "turn_end", 4: "attack", 5: "damage", 6: "camera", 7: "movie"}
 
 
 _scene_run_env = x1_sweep.run_env
@@ -252,6 +285,175 @@ def list_battles(args):
     return battles
 
 
+MAPTBL_SOURCE = os.path.join(ROOT, "games", "x1", "src", "main", "maptbl.c")
+MAP_NAME_SOURCES = [os.path.join(ROOT, "games", "x1", "src", "main", name) for name in ("map_1.c", "maptbl.c")]
+SCENE_KEY = re.compile(r"data\\scene\\(cf\d+)\.txt$")
+INT_PUSH = re.compile(r"^\s*\d+\s+(?:iconst_(m1|\d)|bipush\s+(-?\d+)|sipush\s+(-?\d+)|ldc\s+#\d+\s+int\s+(-?\d+))\s*$")
+ENEPC_CALL = re.compile(r"invoke\w+\s+#\d+ \S+\.(setGroup|setBatEvent)\((I*)\)")
+PARTY_CALL = "Runtime.setPartyData(II)"
+PARTY_SLOT_OFFSETS = (0, 4, 8)  # the party id of each attack slot in the words setPartyData writes
+
+
+def map_numbers():
+    """Map name to map number: the index in the name tables of maptbl.c, 100 numbers a group."""
+    strings = {}
+    folder = os.path.dirname(MAPTBL_SOURCE)
+    for name in sorted(os.listdir(folder)):
+        if name.endswith(".c"):
+            text = open(os.path.join(folder, name), encoding="latin-1").read()
+            for symbol, value in re.findall(r'const char (x1_\w+)\[\d*\]\s*=\s*"([^"]*)"', text):
+                strings.setdefault(symbol, value)
+    table = open(MAPTBL_SOURCE, encoding="latin-1").read()
+    arrays = {m.group(1): re.findall(r"\(char \*\)(x1_\w+)", m.group(2))
+              for m in re.finditer(r"static char \*(maptbl\d+)\[\d+\]\s*=\s*\{(.*?)\};", table, re.S)}
+    numbers = {}
+    for group, (array, count) in enumerate(re.findall(r"\{(maptbl\d+), (\d+)\}", table)):
+        for index, symbol in enumerate(arrays.get(array, [])[:int(count)]):
+            if strings.get(symbol) and strings[symbol] not in numbers:
+                numbers[strings[symbol]] = group * 100 + index
+    return numbers
+
+
+def int_push(line):
+    match = INT_PUSH.match(line)
+    if not match:
+        return None
+    if match.group(1) is not None:
+        return -1 if match.group(1) == "m1" else int(match.group(1))
+    return int(next(g for g in match.groups()[1:] if g is not None))
+
+
+def script_enemies(zscript, pack, script):
+    """The field enemies of a script: per enemy field, the monster sets of its setGroup calls and
+    the event flags of its setBatEvent calls, when they are constants. Also the party the
+    script sets last (the "party" key: three party ids, or None)."""
+    out = subprocess.run([zscript, "disasm", pack, "data\\scene\\" + script + ".evt"], capture_output=True,
+                         text=True, errors="replace").stdout.splitlines()
+    enemies = collections.defaultdict(lambda: {"sets": set(), "event": set()})
+    parties = []
+    for index, line in enumerate(out):
+        if PARTY_CALL in line and index >= 2:
+            where, value = int_push(out[index - 2]), int_push(out[index - 1])
+            if where is not None and value is not None and (where & 0xFFFF) in PARTY_SLOT_OFFSETS:
+                slot = PARTY_SLOT_OFFSETS.index(where & 0xFFFF)
+                if slot == 0:
+                    parties.append([None, None, None])
+                if parties:
+                    parties[-1][slot] = value
+    # A script that sets the party on several paths: the fullest party (the last of equals).
+    complete = [tuple(party) for party in parties if all(v is not None for v in party)]
+    enemies["party"] = max(reversed(complete), key=lambda party: sum(1 for v in party if v)) if complete else None
+    for index, line in enumerate(out):
+        match = ENEPC_CALL.search(line)
+        if not match:
+            continue
+        count = len(match.group(2))
+        values = [int_push(out[index - k]) for k in range(count, 0, -1)]
+        receiver = re.search(r"getfield\s+#\d+ \S+\.(\w+)", out[index - count - 1]) if index > count else None
+        enemy = receiver.group(1) if receiver else "?"
+        if match.group(1) == "setGroup":
+            enemies[enemy]["sets"].update(v for v in values if v is not None and v >= 0)
+        elif values[0] is not None:
+            enemies[enemy]["event"].add(values[0])
+    return enemies
+
+
+def story_battles(args, known):
+    """The battles the story reaches (see the module text), {id: {"scenes": [...], "event": N}}."""
+    zscript = os.path.join(os.path.dirname(args.zohar), "..", "tools", "zscript")
+    numbers = map_numbers()
+    think_map = {word: index for index, word in sorted(think_map_table().items(), reverse=True) if word}
+    keys = subprocess.run([zscript, "list", args.pack], capture_output=True, text=True).stdout.split()
+    scripts = {}
+    story = collections.OrderedDict()
+    args.party_setters = []
+    for key in sorted(k for k in keys if SCENE_KEY.match(k)):
+        scene = SCENE_KEY.match(key).group(1)
+        text = (read_entry(zscript, args.pack, key) or b"").decode("latin-1")
+        loadmap = re.search(r"^\s*\d+\s+loadmap\s+(\S+)", text, re.M)
+        script = re.search(r"^script\s+(\S+)", text, re.M)
+        if not loadmap or not script:
+            continue
+        if script.group(1) not in scripts:
+            scripts[script.group(1)] = script_enemies(zscript, args.pack, script.group(1))
+        found_party = scripts[script.group(1)].get("party")
+        if found_party:
+            args.party_setters.append((story_key(scene), scene, found_party))
+        think = think_map.get(numbers.get(loadmap.group(1), -1))
+        if think is None:
+            continue
+        for enemy, found in sorted(scripts[script.group(1)].items()):
+            if enemy == "party":
+                continue
+            for monster_set in sorted(found["sets"]):
+                battle_id = f"{think}.{monster_set}"
+                if battle_id not in known:
+                    continue
+                entry = story.setdefault(battle_id, {"scenes": [], "event": set()})
+                place = f"{scene}:{enemy}"
+                if place not in entry["scenes"]:
+                    entry["scenes"].append(place)
+                entry["event"].update(found["event"])
+    for entry in story.values():
+        # The low byte goes to cfEvent (Check_Encount); an enemy without setBatEvent leaves 0.
+        entry["event"] = max(entry["event"]) & 0xFF if entry["event"] else 0
+    return story
+
+
+def story_key(scene):
+    """The place of a scene in the story: its number, with the Woglinde scenes cf0010 to cf0199
+    after the Virtual Tutorial (cf0210 to cf0269) and before the Woglinde's Gnosis attack."""
+    number = int(scene[2:6])
+    return number if number >= 200 else 270 + number / 1000
+
+
+def story_party(battle_id, args):
+    """The party ids of the attack slots the story's scripts set last before the battle's first
+    scene, as A.B.C, or "" for the battle entry's own party."""
+    places = (args.story or {}).get(battle_id, {}).get("scenes", [])
+    scenes = sorted(place.split(":")[0] for place in places)
+    if not scenes:
+        return ""
+    first = min(scenes, key=story_key)
+    if first.startswith("cf90"):
+        own = [party for _, scene, party in args.party_setters if scene == first]
+        if own:
+            return ".".join(str(v) for v in own[0])
+        # A developer jump without its own setting: the party of the story's first scene that
+        # starts another battle of the same think file (the same map).
+        think = battle_id.split(".")[0]
+        same_map = [place.split(":")[0] for other, entry in (args.story or {}).items()
+                    if other.split(".")[0] == think for place in entry["scenes"]
+                    if not place.startswith("cf90")]
+        if not same_map:
+            return ""
+        first = min(same_map, key=story_key)
+    before = [(key, party) for key, scene, party in args.party_setters
+              if key <= story_key(first) and not scene.startswith("cf90")]
+    if not before:
+        return ""
+    return ".".join(str(v) for v in max(before)[1])
+
+
+def story_level(battle_id, story):
+    """The party level of the first start of a story battle: the story's progress, read from the
+    place of the first scene that starts it (story_key), between the points of STORY_LEVELS."""
+    places = [place.split(":")[0] for place in story.get(battle_id, {}).get("scenes", [])]
+    keys = [story_key(scene) for scene in places if not scene.startswith("cf90")]
+    if not keys:
+        # A developer jump: the story's place of the other battles of the same think file.
+        think = battle_id.split(".")[0]
+        keys = [story_key(place.split(":")[0]) for other, entry in story.items() if other.split(".")[0] == think
+                for place in entry["scenes"] if not place.startswith("cf90")]
+    if not keys:
+        return 1  # the developer jumps cf90NN start story bosses: no progress known
+    place = min(keys)
+    for (place0, level0), (place1, level1) in zip(STORY_LEVELS, STORY_LEVELS[1:]):
+        if place <= place1:
+            return max(1, round(level0 + (level1 - level0) * max(0, place - place0) / (place1 - place0)))
+    return STORY_LEVELS[-1][1]
+
+
 def write_recording(path, frames, policy=POLICY_DEFAULT):
     """The battle policy as an input recording (see the module text)."""
     step_frames, policy_buttons = POLICIES[policy]
@@ -305,16 +507,75 @@ def choose_captures(work, battle):
     return mid, last
 
 
+def battle_level(battle_def, args):
+    if args.policy not in PILOT_POLICIES:
+        return 0
+    if args.level == "story":
+        return story_level(battle_def["id"], args.story)
+    return int(args.level) if args.level else 0
+
+
 def run_battle(battle_def, args):
+    """One battle; under the pilot, again with a higher party level while it is not won, and
+    for a story party of fewer than three members once more with the last full party the
+    story's scripts set before (a player brings the members the story gave back)."""
+    level = battle_level(battle_def, args)
+    party = story_party(battle_def["id"], args) if args.story else ""
+    levels = []
+    while True:
+        record = run_battle_once(battle_def, args, level, party)
+        levels.append(f"{level}:{record['end']}" + (f"({party})" if party else ""))
+        if (args.policy not in PILOT_POLICIES or record["end"] not in ("lost", "turn_limit", "running") or
+                level >= 99 or record["outcome"] in ("crash", "hang", "no_device")):
+            break
+        if len(levels) > args.escalate:
+            full = story_full_party(battle_def["id"], args) if args.story else ""
+            if not full or full == party:
+                break
+            party = full  # the same level, the full party
+            continue
+        level = min(99, max(level, 1) + LEVEL_STEP)
+    record["level"] = level
+    record["attempts_levels"] = " ".join(levels)
+    return record
+
+
+def story_full_party(battle_id, args):
+    """The last party of three members the story's scripts set before the battle's first scene,
+    or "" when the battle's own party has three or none is known."""
+    own = story_party(battle_id, args)
+    if not own or own.count(".0") == 0 and not own.startswith("0."):
+        return ""
+    places = (args.story or {}).get(battle_id, {}).get("scenes", [])
+    keys = [story_key(p.split(":")[0]) for p in places if not p.startswith("cf90")]
+    if not keys:
+        return ""
+    full = [(key, party) for key, scene, party in args.party_setters
+            if key <= min(keys) and not scene.startswith("cf90") and all(v != 0 for v in party)]
+    return ".".join(str(v) for v in max(full)[1]) if full else ""
+
+
+def run_battle_once(battle_def, args, level, party=""):
     battle_id = battle_def["id"]
     work = os.path.join(args.out, "runs", battle_id)
+    game_arg = f"battle={battle_id},quit=1,turns={args.turns}"
+    if args.policy in PILOT_POLICIES:
+        game_arg += ",pilot=1,kit=1" + (f",level={level}" if level else "")
+        event = args.story.get(battle_id, {}).get("event", 0) if args.story else 0
+        if event:
+            game_arg += f",event={event}"
+        if party:
+            game_arg += f",party={party}"
     command = [args.zohar, "--game", "x1", "--pack", args.pack, "--data-dir", os.path.join(work, "data"),
                "--hidden", "--step", "--frames", str(args.frames), "--replay", args.recording,
-               "--game-arg", f"battle={battle_id},quit=1,turns={args.turns}",
+               "--game-arg", game_arg,
                "--report", os.path.join(work, "report.json"),
                "--capture", os.path.join(work, "f%05d.png"), "--capture-every", str(args.capture_every)]
+    for setting in args.set:
+        command += ["--set", setting]
     record = {"id": battle_id, "think": battle_def["think"], "set": battle_def["set"], "outcome": "ok",
-              "end": "none", "reason": "", "crash_signal": "", "crash_site": "", "backtrace": [], "attempts": 0}
+              "end": "none", "reason": "", "crash_signal": "", "crash_site": "", "backtrace": [], "attempts": 0,
+              "game_arg": game_arg}
     log_path = os.path.join(work, "log.txt")
     report = os.path.join(work, "report.json")
     # A start without a graphics device or with the slow upload mode is the machine's doing and
@@ -377,6 +638,8 @@ def run_battle(battle_def, args):
     record["report"] = data
     mid, last = choose_captures(work, battle)
     os.makedirs(os.path.join(args.out, "captures"), exist_ok=True)
+    if args.policy in PILOT_POLICIES:
+        record["event_captures"] = keep_event_captures(work, battle, args, battle_id)
     record["capture_mid"] = keep_picture(mid, os.path.join(args.out, "captures", battle_id + "_mid.jpg")) if mid else ""
     record["capture_last"] = (keep_picture(last, os.path.join(args.out, "captures", battle_id + "_last.jpg"))
                               if last else "")
@@ -411,6 +674,133 @@ def run_battle(battle_def, args):
                 handle.write("\nbacktrace:\n" + "\n".join(record["backtrace"]) + "\n")
     shutil.rmtree(work, ignore_errors=True)
     return record
+
+
+def battle_events(battle):
+    """The scripted events of a battle from its log: the first time each script of the monster
+    set and of the enemies' damage scripts was queued, and each movie. (frame, label) pairs."""
+    events, seen = [], set()
+    for frame, kind, chara, a, b, c in battle.get("log", []):
+        if kind != "script" or a in (4, 6):  # attack and camera scripts run every turn
+            continue
+        key = (a, b)
+        if a != 7 and key in seen:
+            continue
+        seen.add(key)
+        label = SCRIPT_KINDS.get(a, str(a)) + (f" {b}" if a != 7 else (" started" if c else " failed"))
+        events.append((frame, label))
+    return events
+
+
+def keep_event_captures(work, battle, args, battle_id):
+    """Pictures of the start, of each scripted event and of the end, and a sheet of them."""
+    shots = sorted((int(m.group(1)), os.path.join(work, name))
+                   for name in os.listdir(work) for m in [re.match(r"f(\d+)\.png$", name)] if m)
+    if not shots or not battle:
+        return []
+    wanted = [((battle.get("first_turn_frame") or battle.get("begin_frame") or 0), "start")]
+    wanted += battle_events(battle)[:22]
+    if battle.get("end_frame"):
+        wanted.append((battle["end_frame"], "end"))
+    wanted.append((shots[-1][0], "last"))
+    folder = os.path.join(args.out, "events", battle_id)
+    shutil.rmtree(folder, ignore_errors=True)  # the pictures of an earlier start of the battle
+    os.makedirs(folder)
+    kept = []
+    for frame, label in wanted:
+        # The capture after the event: its effect is on the screen by then.
+        after = [shot for shot in shots if shot[0] >= frame]
+        shot = after[0] if after else shots[-1]
+        target = os.path.join(folder, f"f{shot[0]:05d}.jpg")
+        if not os.path.exists(target):
+            keep_picture(shot[1], target)
+        kept.append((shot[0], label, target))
+    try:
+        from PIL import Image, ImageDraw
+        columns, cell_w, cell_h, label_h = 4, 256, 224, 14
+        rows = (len(kept) + columns - 1) // columns
+        sheet = Image.new("RGB", (columns * cell_w, rows * (cell_h + label_h)), (24, 24, 24))
+        draw = ImageDraw.Draw(sheet)
+        for index, (frame, label, path) in enumerate(kept):
+            x, y = (index % columns) * cell_w, (index // columns) * (cell_h + label_h)
+            if os.path.exists(path):
+                with Image.open(path) as picture:
+                    sheet.paste(picture.convert("RGB").resize((cell_w, cell_h)), (x, y + label_h))
+            draw.text((x + 2, y + 1), f"{frame} {label}"[:40], fill=(255, 255, 0))
+        sheet.save(os.path.join(args.out, "events", battle_id + "_sheet.jpg"), quality=80)
+    except ImportError:
+        pass
+    return [[frame, label] for frame, label, _ in kept]
+
+
+BATDAT_KEY = "data\\yamamoto\\batdat.bin"
+GAIN_TABLE = 0xC6CC - 33 * 0x14  # the gain section, indexed by the enemy's unit id from 33 on
+GAIN_RECORD = 0x14
+_batdat = {}
+
+
+def gain_record(args, chara):
+    """The gain record of an enemy unit read from batdat.bin of the pack (an independent read):
+    experience, money, T, E and S points, and the normal and rare drop items."""
+    if "data" not in _batdat:
+        zscript = os.path.join(os.path.dirname(args.zohar), "..", "tools", "zscript")
+        _batdat["data"] = read_entry(zscript, args.pack, BATDAT_KEY) or b""
+    data = _batdat["data"]
+    offset = GAIN_TABLE + chara * GAIN_RECORD
+    if chara < 33 or offset + GAIN_RECORD > len(data):
+        return None
+    exp, money, tp, ep, sp = struct.unpack_from("<iHBBB", data, offset)
+    return {"exp": exp, "money": money, "points": (tp, ep, sp), "items": (data[offset + 0x10], data[offset + 0x11])}
+
+
+def result_check(battle, args=None):
+    """The settlement values against the data. calcResult's MonsGain (the settlement screen's
+    experience, money, points and drops) must equal what the gain records of batdat.bin give for
+    the defeated enemies: the sums of experience and money, the sums of the points, each
+    multiplied by the Event Slot's multiplier when the slot showed 3 at the enemy's death
+    (monsGainSet), and at most one drop per enemy, its normal or rare item."""
+    log = battle.get("log", [])
+    results = [n for n in log if n[1] == "result"]
+    if not results:
+        return "no settlement" if battle.get("outcome") == "won" else ""
+    exp, money, drops = results[-1][3], results[-1][4], results[-1][5]
+    points = [n for n in log if n[1] == "points"]
+    problems = []
+    want = {"exp": 0, "money": 0, "points": [0, 0, 0], "drops": 0}
+    slot = (0, 1)
+    independent = args is not None
+    for note in log:
+        if note[1] == "slot":
+            slot = (note[3], note[4])
+        if note[1] != "gain":
+            continue
+        record = gain_record(args, note[2]) if independent else None
+        if record is None:
+            independent = False
+            want["exp"] += note[3]
+            want["money"] += note[4]
+        else:
+            want["exp"] += record["exp"]
+            want["money"] += record["money"]
+            factor = slot[1] if slot[0] == 3 else 1
+            for k in range(3):
+                want["points"][k] += record["points"][k] * factor
+            if note[5] and note[5] not in record["items"]:
+                problems.append(f"drop {note[5]} of {note[2]} not in its record")
+        want["drops"] += 1 if note[5] else 0
+    if exp != want["exp"]:
+        problems.append(f"exp {exp} != {want['exp']}")
+    if money != want["money"]:
+        problems.append(f"money {money} != {want['money']}")
+    if drops > want["drops"]:
+        problems.append(f"drops {drops} > {want['drops']}")
+    text = f"exp {exp} money {money} drops {drops}"
+    if independent and points:
+        got = list(points[-1][3:6])
+        text += " points " + "/".join(str(v) for v in got)
+        if got != want["points"]:
+            problems.append(f"points {got} != {want['points']}")
+    return ("ok " if not problems else "MISMATCH ") + text + (" (" + ", ".join(problems) + ")" if problems else "")
 
 
 # ---- Causes ----
@@ -452,6 +842,9 @@ def compact(counts):
     return " ".join(f"{name}:{count}" for name, count in sorted(counts.items(), key=lambda item: -item[1]))
 
 
+ARGS = None  # the options of the run, for the reads of the pack
+
+
 def result_row(record):
     data = record.get("report") or {}
     battle = data.get("battle") or {}
@@ -485,6 +878,16 @@ def result_row(record):
             "asserts_original_bug": battle["asserts"]["original_bug"], "asserts_limit": battle["asserts"]["limit"],
             "asserts_invariant": battle["asserts"]["invariant"], "script_faults": battle["script_faults"],
         })
+        scripts = collections.Counter(SCRIPT_KINDS.get(n[3], str(n[3])) for n in battle.get("log", [])
+                                      if n[1] == "script")
+        row["scripts_fired"] = compact(scripts)
+        row["movies"] = sum(1 for n in battle.get("log", []) if n[1] == "script" and n[3] == 7)
+        row["result_check"] = result_check(battle, ARGS)
+        plans = collections.Counter({1: "attack", 2: "ether", 3: "item", 4: "guard", 5: "give_up"}.get(n[3], "?")
+                                    for n in battle.get("log", []) if n[1] == "pilot")
+        row["pilot_plans"] = compact(plans)
+    row["level"] = record.get("level", "")
+    row["attempts_levels"] = record.get("attempts_levels", "")
     return row
 
 
@@ -493,22 +896,32 @@ def battle_key(battle_id):
     return int(think), int(monster_set)
 
 
+def story_columns(battle_id, args):
+    entry = (args.story or {}).get(battle_id)
+    if not entry:
+        return {}
+    return {"story_scenes": " ".join(entry["scenes"]), "story_event": entry["event"],
+            "story_level": story_level(battle_id, args.story), "story_party": story_party(battle_id, args)}
+
+
 def write_outputs(args, battles, records):
     by_id = {b["id"]: b for b in battles}
     ordered = sorted(records.values(), key=lambda r: battle_key(r["id"]))
     with open(os.path.join(args.out, "battles.csv"), "w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=TABLE_FIELDS + RESULT_FIELDS)
+        writer = csv.DictWriter(handle, fieldnames=TABLE_FIELDS + STORY_FIELDS + RESULT_FIELDS)
         writer.writeheader()
         for battle in battles:
             row = dict(battle)
+            row.update(story_columns(battle["id"], args))
             if battle["id"] in records:
                 row.update(result_row(records[battle["id"]]))
             writer.writerow(row)
     with open(os.path.join(args.out, "results.csv"), "w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=TABLE_FIELDS + RESULT_FIELDS)
+        writer = csv.DictWriter(handle, fieldnames=TABLE_FIELDS + STORY_FIELDS + RESULT_FIELDS)
         writer.writeheader()
         for record in ordered:
             row = dict(by_id.get(record["id"], {"id": record["id"]}))
+            row.update(story_columns(record["id"], args))
             row.update(result_row(record))
             writer.writerow(row)
 
@@ -617,7 +1030,13 @@ def main():
     parser.add_argument("--no-gdb", dest="gdb", action="store_false", help="no backtraces")
     parser.add_argument("--policy", default=POLICY_DEFAULT, choices=sorted(POLICIES), help="the input policy")
     parser.add_argument("--report-only", action="store_true", help="only rebuild the tables, summary and sheets")
+    parser.add_argument("--story", dest="story_mode", action="store_true", help="the battles the story reaches (see the module text)")
+    parser.add_argument("--level", default="", help="v3: the party level, a number or 'story' (the story's progress)")
+    parser.add_argument("--escalate", type=int, default=3, help="v3: new starts 15 levels higher for a battle not won")
+    parser.add_argument("--set", action="append", default=[], help="a program option for every run (KEY=VALUE)")
     args = parser.parse_args()
+    global ARGS
+    ARGS = args
     args.jobs = max(1, min(args.jobs, MAX_JOBS))
     args.out = os.path.abspath(args.out)
     args.pack = os.path.abspath(args.pack)
@@ -628,11 +1047,28 @@ def main():
     battles = list_battles(args)
     known = {b["id"]: b for b in battles}
     wanted = battles
+    args.story = {}
+    args.party_setters = []
+    if args.story_mode:
+        args.story = story_battles(args, known)
+        with open(os.path.join(args.out, "story.csv"), "w", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["id", "stage", "enemies", "scenes", "event", "level", "party", "init_script",
+                             "turn_start_script", "turn_end_script", "damage_scripts"])
+            for battle_id, entry in args.story.items():
+                battle = known[battle_id]
+                writer.writerow([battle_id, battle["stage"], battle["enemy_charas"], " ".join(entry["scenes"]),
+                                 entry["event"], story_level(battle_id, args.story), story_party(battle_id, args),
+                                 battle["init_script"],
+                                 battle["turn_start_script"], battle["turn_end_script"], battle["damage_scripts"]])
+        print(f"{len(args.story)} battles the story reaches (story.csv)", flush=True)
     ids = [i.strip() for i in args.ids.split(",") if i.strip()]
     if args.ids_file:
         with open(args.ids_file) as handle:
             ids += [line.strip() for line in handle if line.strip() and not line.startswith("#")]
     thinks = {int(t) for t in args.think.split(",") if t.strip()}
+    if args.story_mode and not ids and not thinks:
+        wanted = [b for b in battles if b["id"] in args.story]
     if ids or thinks:
         unknown = [i for i in ids if i not in known]
         if unknown:
@@ -648,6 +1084,12 @@ def main():
                     record = json.loads(line)
                     records[record["id"]] = record
     todo = [] if args.report_only else [b for b in wanted if args.redo or b["id"] not in records]
+    if args.story:
+        # Story battles in story order: the place of the first scene that starts each.
+        def first_place(battle):
+            places = [p.split(":")[0] for p in args.story.get(battle["id"], {}).get("scenes", [])]
+            return min((story_key(p) for p in places), default=99999)
+        todo.sort(key=lambda battle: (first_place(battle), battle_key(battle["id"])))
     print(f"{len(battles)} battle definitions in the pack, {len(wanted)} asked, {len(todo)} to run, "
           f"{args.jobs} at a time", flush=True)
 

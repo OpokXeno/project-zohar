@@ -152,7 +152,13 @@ int x1_boot_terminal_running(void);
  *   event=N    cfEvent, the battle's event flags (0x01 to 0x40), 0 by default
  *   party=A.B.C  the party ids of the three attack slots (PartyDataInit2's party by default)
  *   turns=N    end the program when N turns (of both sides) are done: when the next starts
- *   quit=1     end the program when the battle is over */
+ *   quit=1     end the program when the battle is over
+ *   switches=P.E.I, kit=1  the configuration screen's switches and gifts (control_entry.c)
+ *   level=N    the characters of the party's attack slots, and the pilots of A.G.W.S. among
+ *              them, raised to level N by the experience the settlement screen gives
+ *              (calcLvSet, calcLvUp: the parameters and specs of each level), then HP and EP
+ *              restored as a save point does (CharactorAllRecovery, AgwsAllRecovery)
+ *   pilot=1    the battle pilot plays the party (x1_battle_pilot.h) */
 typedef struct X1BootBattle {
     int think;    /* think file number, 0 to 99 */
     int set;      /* monster set of that file */
@@ -164,6 +170,8 @@ typedef struct X1BootBattle {
     int quit;     /* end the program at the end of the battle */
     int switches[3]; /* the configuration screen's PL MUTEKI, EN MUTEKI and PL ICHIGEKI rows */
     int kit;      /* 1: the items, ethers, skills and equipment the configuration screen gives */
+    int level;    /* 1 to 99: the party's characters raised to this level, 0 to keep them */
+    int pilot;    /* 1: the battle pilot plays the party (x1_battle_pilot.h) */
 } X1BootBattle;
 
 /* True while a battle was asked for and the field has not started it yet. */

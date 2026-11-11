@@ -14,6 +14,7 @@
 #include "main/xgl_thread.h"
 #include "ov02/title_game_init.h"
 #include "main/game.h"
+#include "x1_battle_pilot.h"
 #include "x1_boot.h"
 #include "x1_run_report.h"
 #include "zohar/zgame.h"
@@ -234,6 +235,21 @@ extern void x1_debugItemSet(void);
 extern void x1_debugEtherSet(void);
 extern void x1_debugSkillSet(void);
 extern int x1_debugEquSet(void);
+extern int x1_calcLvSet(int cid, int level);
+extern int x1_unitAgwsPilotGet(int agwsId);
+extern void x1_CharactorAllRecovery(void);
+extern void x1_AgwsAllRecovery(void);
+
+/* The character of attack slot slot raised to level (level=N): a character id (1 to 11) is the
+ * character itself, an A.G.W.S. is raised through its pilot. */
+static void battleLevelSet(PartyDataPrefix *party, int slot, int level) {
+    int chara = party->attack_slots[slot].party_id;
+
+    if (chara >= 0x11)
+        chara = X1_OVERLAY_CALL(1, x1_unitAgwsPilotGet)(chara);
+    if (chara >= 1 && chara < 0xC)
+        X1_OVERLAY_CALL(1, x1_calcLvSet)(chara, level);
+}
 
 /*
  * Starts the battle the program asked for (battle=THINK.SET), from the field, the way the
@@ -274,6 +290,15 @@ int x1_ControlBattleRun(void) {
         X1_OVERLAY_CALL(1, x1_debugSkillSet)();
         X1_OVERLAY_CALL(1, x1_debugEquSet)();
     }
+    if (battle.level > 0) {
+        /* The port's party level (level=N): the characters of the attack slots gain the levels
+         * by the settlement screen's level-up, then recover as at a save point. */
+        for (slot = 0; slot < 3; slot++)
+            battleLevelSet(party, slot, battle.level);
+        x1_CharactorAllRecovery();
+        x1_AgwsAllRecovery();
+    }
+    x1_battle_pilot_enable(battle.pilot);
     X1_OVERLAY_CALL(1, x1_dataThinkLoad)(battle.think);
     X1_OVERLAY_CALL(1, x1_thinkFileSet)(0, 0);
     x1_run_report_battle_begin(battle.think, battle.set, battle.turns);
@@ -281,6 +306,7 @@ int x1_ControlBattleRun(void) {
     x1_GameLoopState.kind = GAME_MODE_BATTLE;
     X1_OVERLAY_CALL(1, x1_battleProc)();
     x1_GameStateRestore();
+    x1_battle_pilot_enable(0);
     x1_run_report_battle_end(X1_OVERLAY_CALL(1, x1_battleRetCodeGet)());
     if (battle.quit)
         zrt_coop_request_exit(Z_EXIT_QUIT);

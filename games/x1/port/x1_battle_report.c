@@ -20,7 +20,7 @@
 #define BATTLE_TEXT_LIMIT 24
 #define BATTLE_TEXT_SIZE 240
 #define BATTLE_COMMAND_COUNT 49
-#define BATTLE_NOTE_LIMIT 1500
+#define BATTLE_NOTE_LIMIT 6000
 
 /* The commands of the battle units by unitCmdTbl's index (src/ov01/unit_cmd.c), named after
  * their handlers. Three handlers serve two indices: the second index carries its number. */
@@ -57,7 +57,7 @@ typedef struct BattleObjectNote {
 /* The names of the log's lines by X1_BATTLE_NOTE_* (x1_run_report.h). */
 static const char *const battleNoteNames[] = {
     "", "turn", "cmd", "hit", "hp", "ap", "bp", "boost", "slot", "stat_set", "stat_reset", "gain", "item",
-    "escape", "level", "unit",
+    "escape", "level", "unit", "script", "result", "points", "pilot",
 };
 
 typedef struct BattleNote {

@@ -545,6 +545,7 @@ int x1_thinkInitExec(void) {
     x1_thinkContextSet(context);
     if (script != 0) {
         printf(x1_cmdThinkInitText, script);
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, 0, X1_BATTLE_SCRIPT_INIT, script, 0);
         return x1_thinkExec(script);
     }
     return 1;
@@ -560,6 +561,8 @@ int x1_thinkTurnStartExec(BattleUnit *unit) {
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
         printf(x1_cmdThinkTurnStartText, script);
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, x1_calcUPGet(unit)->charaId, X1_BATTLE_SCRIPT_TURN_START,
+                                  script, x1_unitNoGet(unit));
         return x1_thinkExec(script);
     }
     return 1;
@@ -575,6 +578,8 @@ int x1_thinkTurnEndExec(BattleUnit *unit) {
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
         printf(x1_cmdThinkTurnEndText, script);
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, x1_calcUPGet(unit)->charaId, X1_BATTLE_SCRIPT_TURN_END,
+                                  script, x1_unitNoGet(unit));
         return x1_thinkExec(script);
     }
     return 1;
@@ -604,6 +609,8 @@ int x1_thinkUnitAtkExec(BattleUnit *unit) {
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
         printf(x1_cmdThinkAtkText, x1_unitNoGet(unit), script);
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, x1_calcUPGet(unit)->charaId, X1_BATTLE_SCRIPT_ATTACK,
+                                  script, x1_unitNoGet(unit));
         return x1_thinkExec(script);
     }
     return 1;
@@ -625,6 +632,8 @@ int x1_thinkUnitDmgExec(BattleUnit *unit, UnitDmgInfo *info) {
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE0, x1_unitLiveNumGet(0) & 0xFFFF);
         x1_thinkRegSet(THINK_REG_LIVE_NUM_SIDE1, x1_unitLiveNumGet(1) & 0xFFFF);
         printf(x1_cmdThinkDmgText, x1_unitNoGet(unit), script);
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, x1_calcUPGet(unit)->charaId, X1_BATTLE_SCRIPT_DAMAGE,
+                                  script, x1_unitNoGet(unit));
         return x1_thinkExec(script);
     }
     return 1;
@@ -650,6 +659,7 @@ int x1_camExec(short scriptOffset) {
     if (x1_cameraFlagGet() != 0) {
         memset(&proc, 0, sizeof(proc));
         proc.image = &camImage;
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, 0, X1_BATTLE_SCRIPT_CAMERA, scriptOffset, 0);
         proc.pc = scriptOffset;
         proc.context = pContext;
         proc.kind = 1;

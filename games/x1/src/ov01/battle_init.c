@@ -23,6 +23,7 @@
 #include "main/sef.h"
 #include "x1_text.h"
 #include "x1_run_report.h"
+#include "x1_battle_pilot.h"
 
 /* Defined here so the compiler emits its storage outside the inline asm
  * blocks of this TU. */
@@ -535,6 +536,8 @@ void x1_battleCtrl(void) {
         if (pActUnit->work->flags & 0x20) {
             ret = x1_battleCtrlThink(pActUnit);
         } else {
+            /* The port's battle pilot learns whose command is asked for (x1_battle_pilot.h). */
+            x1_battle_pilot_turn(pActUnit, x1_manWorkGet()->tgtSelect);
             ret = x1_battleCtrlMan(pActUnit, x1_manWorkGet());
         }
         if (ret == 0) {

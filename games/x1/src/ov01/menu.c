@@ -414,6 +414,14 @@ int x1_menuOpenChkBat(void) {
     return pMenuBat != 0;
 }
 
+/* The port's battle pilot (x1_battle_pilot.h): the highlighted line of the command menu (-1
+ * while it is closed) and the highlighted lines of the ether and item windows. */
+void x1_menuPilotView(int *batLine, int *ethLine, int *itmLine) {
+    *batLine = pMenuBat != 0 ? menuSel : -1;
+    *ethLine = ethWin.selection;
+    *itmLine = itmWin.selection;
+}
+
 /* obj.c (ov01/tu001): returns the address of the command entry the task's
  * work block currently selects. */
 void *x1_objCmdPtrGet(ObjectTask *task);

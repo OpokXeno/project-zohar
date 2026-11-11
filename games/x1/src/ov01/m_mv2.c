@@ -5,6 +5,7 @@
 #include "shared.h"
 #include "main/xgl_1.h"
 #include "main/xgl_render.h"
+#include "x1_run_report.h"
 
 static int mvFlags_00A43724 = 0;
 static XglMovieInfo mv2MpegContext;
@@ -119,10 +120,12 @@ int x1_MMv2Play(const char *filename) {
 
     if (x1_xglMpeg2Open(mpegContext, params->filename) != 0) {
         x1_MOutputDebugStringWarn("MMv2Play: Failed to open '%s'", params->filename);
+        x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, 0, X1_BATTLE_SCRIPT_MOVIE, 2, 0);
         return 0;
     }
 
     mvFlags_00A43724 |= MV2_FLAG_PLAYING;
+    x1_run_report_battle_note(X1_BATTLE_NOTE_SCRIPT, 0, X1_BATTLE_SCRIPT_MOVIE, 2, 1);
     return 1;
 }
 

@@ -4,11 +4,13 @@
  * It checks the reading of the argument and its keys, reads the battle definition 68.0 from its
  * think file (data\yamamoto\think\think068.bin: monster set 0 is three enemies of unit 75 on
  * stage 26), then runs that battle the way the program does: a New Game state in the town
- * cf2130, the battle started from the field, the battle policy of the battle sweep on the pad
- * (from round 60, a button every 20 rounds: Circle, Square, Circle, Triangle), and the end of the program
- * when the battle is over (quit=1). The run report's battle section must name the definition,
- * the stage of the set, the three party members and the three enemies, turns of both sides,
- * attacks, effects and an end of the battle.
+ * cf2130, the battle started from the field, the party at level 30 (level=30) played by the
+ * battle pilot (pilot=1, x1_battle_pilot.h; the pad of the battle sweep's first policy, from
+ * round 60 a button every 20 rounds: Circle, Square, Circle, Triangle, only moves the rest on),
+ * and the end of the program when the battle is over (quit=1). The run report's battle section
+ * must name the definition, the stage of the set, the three party members and the three
+ * enemies, turns of both sides, attacks, effects, the pilot's plans, a won battle and the
+ * settlement's experience and money of the enemies' gain records.
  *
  * The last picture is written to PICTURE_FOLDER for looking at. Exit code 77 means that the
  * packs or a graphics device are not there and the test was skipped. */
@@ -168,10 +170,12 @@ static void check_file_areas(void) {
 /* ---- The argument ---- */
 
 static void check_arguments(void) {
-    static const char *const full[] = {"x1", "battle=12.3,map=4,encount=1,event=0x40,party=1.2.3,turns=5,quit=1", 0};
+    static const char *const full[] = {"x1",
+                                       "battle=12.3,map=4,encount=1,event=0x40,party=1.2.3,turns=5,quit=1,level=30,pilot=1",
+                                       0};
     static const char *const partial[] = {"x1", "battle=0.99,party=4", 0};
     static const char *const bad[] = {"x1", "battle=100.0", "battle=3", "battle=3.1,size=2", "battle=3.1,party=1.2.3.4",
-                                      0};
+                                      "battle=3.1,level=0", "battle=3.1,level=100", "battle=3.1,pilot=2", 0};
     X1BootBattle battle;
     int think = -1, set = -1, event_id, entrance;
 
@@ -187,6 +191,7 @@ static void check_arguments(void) {
     CHECK(!x1_boot_battle_pending());
     CHECK(battle.think == 12 && battle.set == 3 && battle.map == 4 && battle.encount == 1 && battle.event == 0x40);
     CHECK(battle.party[0] == 1 && battle.party[1] == 2 && battle.party[2] == 3 && battle.turns == 5 && battle.quit == 1);
+    CHECK(battle.level == 30 && battle.pilot == 1);
     /* Without a scene the battle starts from the town cf2130. */
     CHECK(x1_boot_take_start_scene(&event_id, &entrance) && event_id == 2130 && entrance == 0);
 
@@ -194,10 +199,10 @@ static void check_arguments(void) {
     CHECK(x1_boot_take_battle(&battle));
     CHECK(battle.think == 0 && battle.set == 99 && battle.map == 1 && battle.encount == 0 && battle.event == 0);
     CHECK(battle.party[0] == 4 && battle.party[1] == -1 && battle.party[2] == -1 && battle.turns == 0 &&
-          battle.quit == 0);
+          battle.quit == 0 && battle.level == 0 && battle.pilot == 0);
     CHECK(x1_boot_take_start_scene(&event_id, &entrance));
 
-    x1_boot_read_arguments(5, bad);
+    x1_boot_read_arguments(8, bad);
     CHECK(!x1_boot_battle_pending());
     CHECK(!x1_boot_take_start_scene(&event_id, &entrance));
 }
@@ -272,7 +277,8 @@ static int count_text(const char *text) {
 }
 
 int main(int argc, char **argv) {
-    static const char *const game_arguments[] = {"x1", "battle=68.0,quit=1", 0};
+    /* The battle pilot plays the party, raised to level 30 by the settlement screen's level-up. */
+    static const char *const game_arguments[] = {"x1", "battle=68.0,quit=1,kit=1,level=30,pilot=1", 0};
     ZrContextDesc desc;
     ZGameRunArgs args;
     ZfsSystem *files;
@@ -345,7 +351,11 @@ int main(int argc, char **argv) {
     CHECK(strstr(report, "\"id\": \"68.0\"") != 0);
     CHECK(battle_number("map") == 26);
     CHECK(battle_number("ended") == 1);
-    CHECK(battle_number("result_code") >= 1 && battle_number("result_code") <= 3);
+    /* The pilot wins, and the settlement has the experience and money of the three enemies of
+     * unit 75 in the gain records of batdat.bin: 180 and 200 each. */
+    CHECK(battle_number("result_code") == 1);
+    CHECK(strstr(report, "\"result\", 0, 540, 600,") != 0);
+    CHECK(count_text("\"pilot\", ") >= 3);
     CHECK(battle_number("party") > 0 && battle_number("enemies") > 0);
     CHECK(battle_number("effects_started") > 0);
     CHECK(count_text("{\"side\": 1, \"chara\": 75,") == 3);

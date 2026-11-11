@@ -4047,6 +4047,8 @@ int x1_calcResult(int *results) {
     }
 
     x1_dataMoneyBoxInc(monsGain->money);
+    x1_run_report_battle_note(X1_BATTLE_NOTE_RESULT, 0, monsGain->exp, monsGain->money, monsGain->num);
+    x1_run_report_battle_note(X1_BATTLE_NOTE_POINTS, 0, monsGain->tp, monsGain->ep, monsGain->sp);
     /* Living units gain the rewards; an AGWS unit gains through its linked unit. */
     for (unitIdx = 0; unitIdx < unitCount; unitIdx++) {
         unit = units[unitIdx];
@@ -4283,6 +4285,53 @@ int x1_calcLvUp(int cid, int exp, char *res) {
     return 1;
 ret0:
     return 0;
+}
+
+/*
+ * The port's battle start with a party level (battle=...,level=N, x1_boot.h): raises the
+ * character to level by the experience the settlement screen would give, one level at a
+ * time: the experience left to the next level is added to the running total as
+ * calcResultSub adds a battle's share, and calcLvUp spends it, so the parameters grow and
+ * the specs are learned as in play. A character at or above level is left as it is.
+ * Returns the level reached.
+ */
+int x1_calcLvSet(int cid, int level) {
+    CalcPlCharaView *pl;
+    CalcCharParaData *org;
+    int learned[15];
+    int exp;
+
+    pl = calcPlChara(cid);
+    org = calcOrgPara(cid);
+    if (level > 99)
+        level = 99;
+    while (org->level < level) {
+        memset(learned, 0, sizeof(learned));
+        exp = pl->expToNext > 0 ? pl->expToNext : 1;
+        pl->exp += exp;
+        if (pl->exp > 9999999)
+            pl->exp = 9999999;
+        if (!x1_calcLvUp(cid, exp, (char *)learned))
+            break;
+    }
+    return org->level;
+}
+
+/*
+ * The port's battle pilot (x1_battle_pilot.h) reads what an item and an ether do from the
+ * records the rules read: the item's effect word (calcUseItem) and target flags, the ether's
+ * technique effect type (calcHit) and target attribute (calcEthEnableChk).
+ */
+int x1_calcPilotItemInfo(int itmId, int *trgFlags) {
+    *trgFlags = calcItmView(itmId)->trgFlags;
+    return ((CalcUseItemRecord *)x1_dataItmGet(itmId))->effectBits;
+}
+
+int x1_calcPilotEtherInfo(int etherId, int *attr) {
+    TecKindView *tec = calcTecView(calcEthStatus(etherId)->tecId);
+
+    *attr = tec->attr;
+    return tec->effectType;
 }
 
 /*
