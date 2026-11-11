@@ -364,10 +364,25 @@ typedef struct MapUnitRecord {
                     short symbol_kind; /* +0x1a0: map symbol kind */
                     short shop_id;     /* +0x1a2: shop the symbol opens (DrillResetFlag tests the same halfword) */
                 };
+                /* The elevator (tya_elevator_task.c). The scripts write the entry, the speed
+                 * and the target through Unit.setArgs at these offsets of args. */
+                struct {
+                    unsigned char elevator_map_index; /* +0x1a0: entry of the map's elevator table */
+                    unsigned char elevator_slot;      /* +0x1a1: slot of the floor height table */
+                    unsigned char unmodeled_1a2[2];
+                    float elevator_speed;  /* +0x1a4: height change per frame */
+                    float elevator_height; /* +0x1a8 */
+                    float elevator_target; /* +0x1ac */
+                    float elevator_step;   /* +0x1b0: signed speed while moving */
+                    /* +0x1b4 held the address of the map entry: elevator_map_entry below. */
+                };
             };
-            void *elevator_field; /* +0x1b8 */
+            void *elevator_field; /* +0x1b8: the script object's float height field */
             unsigned char unmodeled_1bc[4];
-            int elevator_state; /* +0x1c0 */
+            int elevator_state; /* +0x1c0: read as a byte by the elevator task */
+            /* The elevator's entry of the map's elevator table. The original kept its 32-bit
+             * address at +0x1b4, inside args. */
+            struct ElevatorMapEntry *elevator_map_entry;
             unsigned char unmodeled_1c4[0x1e8 - 0x1c4];
             int bgmTimer; /* +0x1e8: Uwamono BGM fade-out countdown */
             unsigned char unmodeled_1ec[0x220 - 0x1ec];
