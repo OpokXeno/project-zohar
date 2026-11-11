@@ -7,7 +7,12 @@
 #include "ov12/rg_colidata.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
+
+/* The 16 floats of an RgMatrix applied to a vector, all four lanes (the vector's w lane included). */
+static inline Vector4 rgApplyMatrix(const float *matrix, Vector4 vector) {
+    return x1_vec_apply((const float(*)[4])matrix, vector);
+}
 
 struct RgColiTriangle {
     RgVector m_vertices[3];
@@ -151,20 +156,10 @@ static int _CheckIntersectBall(RgColiData *pPoly, RgColiBall *pArg, RgColiBallRe
         pTriangle = &pPoly->m_pTriangles[i];
         pMatrix = pTriangle->m_planeMatrix;
         radius = pArg->m_radius;
-        x1_vu0_lqc2(31, pArg);
-        x1_vu0_sqc2(31, &ball);
+        x1_vec_store(&ball, x1_vec_load(pArg));
         ball.w = 1.0f;
         /* Signed distances from the ball centre to the triangle's four planes. */
-        x1_vu0_lqc2(2, &ball);
-        x1_vu0_lqc2(3, pTriangle->m_planeMatrix);
-        x1_vu0_lqc2(4, x1_offset_const(pTriangle->m_planeMatrix, 16));
-        x1_vu0_lqc2(5, x1_offset_const(pTriangle->m_planeMatrix, 32));
-        x1_vu0_lqc2(6, x1_offset_const(pTriangle->m_planeMatrix, 48));
-        x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
-        x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
-        x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
-        x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
-        x1_vu0_sqc2(2, &planeDistance);
+        x1_vec_store(&planeDistance, rgApplyMatrix(pTriangle->m_planeMatrix, x1_vec_load(&ball)));
         if (!(planeDistance.w < -radius || radius < planeDistance.w)) {
             status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
             if (planeDistance.x >= 0.0f && planeDistance.y >= 0.0f && planeDistance.z >= 0.0f) {
@@ -351,52 +346,22 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
         float *pVertex1 = pTriangle->m_vertices[1];
 
         /* Triangle edge vectors; the side tests below use them. */
-        x1_vu0_lqc2(30, pVertex1);
-        x1_vu0_lqc2(31, pTriangle->m_vertices[0]);
-        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
-        x1_vu0_sqc2(30, &edges[0]);
-        x1_vu0_lqc2(30, pTriangle->m_vertices[2]);
-        x1_vu0_lqc2(31, pVertex1);
-        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
-        x1_vu0_sqc2(30, &edges[1]);
-        x1_vu0_lqc2(30, pTriangle->m_vertices[0]);
-        x1_vu0_lqc2(31, pTriangle->m_vertices[2]);
-        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
-        x1_vu0_sqc2(30, &edges[2]);
+        x1_vec_store(&edges[0], x1_vec_sub(x1_vec_load(pVertex1), x1_vec_load(pTriangle->m_vertices[0])));
+        x1_vec_store(&edges[1], x1_vec_sub(x1_vec_load(pTriangle->m_vertices[2]), x1_vec_load(pVertex1)));
+        x1_vec_store(&edges[2], x1_vec_sub(x1_vec_load(pTriangle->m_vertices[0]), x1_vec_load(pTriangle->m_vertices[2])));
 
-        x1_vu0_lqc2(30, &edges[0]);
-        x1_vu0_lqc2(31, pVector);
-        x1_vu0_vopmula(X1_VU0_XYZ, 30, 31);
-        x1_vu0_vopmsub(X1_VU0_XYZ, 30, 31, 30);
-        x1_vu0_sqc2(30, &cross);
-        x1_vu0_lqc2(30, pSegment->m_start);
-        x1_vu0_lqc2(31, pTriangle->m_vertices[0]);
-        x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
-        x1_vu0_sqc2(30, &offset);
+        cross = x1_vec_cross_xyz(edges[0], x1_vec_load(pVector), edges[0].w);
+        x1_vec_store(&offset, x1_vec_sub(x1_vec_load(pSegment->m_start), x1_vec_load(pTriangle->m_vertices[0])));
         if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
             status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
         } else {
-            x1_vu0_lqc2(30, &edges[1]);
-            x1_vu0_lqc2(31, pVector);
-            x1_vu0_vopmula(X1_VU0_XYZ, 30, 31);
-            x1_vu0_vopmsub(X1_VU0_XYZ, 30, 31, 30);
-            x1_vu0_sqc2(30, &cross);
-            x1_vu0_lqc2(30, pSegment->m_start);
-            x1_vu0_lqc2(31, pVertex1);
-            x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
-            x1_vu0_sqc2(30, &offset);
+            cross = x1_vec_cross_xyz(edges[1], x1_vec_load(pVector), edges[1].w);
+            x1_vec_store(&offset, x1_vec_sub(x1_vec_load(pSegment->m_start), x1_vec_load(pVertex1)));
             if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
                 status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
             } else {
-                x1_vu0_lqc2(30, &edges[2]);
-                x1_vu0_lqc2(31, pVector);
-                x1_vu0_vopmula(X1_VU0_XYZ, 30, 31);
-                x1_vu0_vopmsub(X1_VU0_XYZ, 30, 31, 30);
-                x1_vu0_sqc2(30, &cross);
-                x1_vu0_lqc2(30, pSegment->m_start);
-                x1_vu0_lqc2(31, pTriangle->m_vertices[2]);
-                x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
-                x1_vu0_sqc2(30, &offset);
+                cross = x1_vec_cross_xyz(edges[2], x1_vec_load(pVector), edges[2].w);
+                x1_vec_store(&offset, x1_vec_sub(x1_vec_load(pSegment->m_start), x1_vec_load(pTriangle->m_vertices[2])));
                 if (offset.x * cross.x + offset.y * cross.y + offset.z * cross.z <= -RG_COLI_EPSILON) {
                     status = RG_COLI_MISS_OUTSIDE_TRIANGLE;
                 } else {
@@ -419,8 +384,7 @@ int x1_RgColiDataVsRay(RgColiData *pData, RgColiSegment *pSegment, RgColiSegment
             }
         }
         if (status >= 0) {
-            x1_vu0_lqc2(31, pPlane);
-            x1_vu0_sqc2(31, pResult);
+            x1_vec_store(pResult, x1_vec_load(pPlane));
             pResult->m_fraction = fraction;
             return 1;
         }

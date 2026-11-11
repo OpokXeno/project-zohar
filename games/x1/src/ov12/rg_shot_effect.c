@@ -8,7 +8,7 @@
 #include "ov12/xrg_rand_int.h"
 #include "ov12/rg_dispmodel.h"
 #include "ov12/xrg_paint2d.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 const char x1_shotEffectAssertEffNotNil[] = "pEff != NIL";
 
@@ -149,8 +149,7 @@ void x1_RgShotEffectSetTexLineModelColor(RgShotEffect *pEff, const XrgPaint2DRGB
     if (pEff == 0) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 177);
     }
-    x1_vu0_lqc2(31, color);
-    x1_vu0_sqc2(31, &pEff->texLineModelColor);
+    x1_vec_store(&pEff->texLineModelColor, x1_vec_load(color));
 }
 
 /*
@@ -165,14 +164,9 @@ void x1_RgShotEffectSetPos(RgShotEffect *pEff, RgVector startPos, RgVector endPo
     if (pEff == 0) {
         x1_assert_prog(x1_shotEffectAssertEffNotNil, x1_shotEffectSourcePath, 189);
     }
-    x1_vu0_lqc2(31, startPos);
-    x1_vu0_sqc2(31, pEff->startPos);
-    x1_vu0_lqc2(31, endPos);
-    x1_vu0_sqc2(31, pEff->endPos);
-    x1_vu0_lqc2(30, endPos);
-    x1_vu0_lqc2(31, startPos);
-    x1_vu0_vsub(X1_VU0_XYZW, 30, 30, 31);
-    x1_vu0_sqc2(30, direction);
+    x1_vec_store(pEff->startPos, x1_vec_load(startPos));
+    x1_vec_store(pEff->endPos, x1_vec_load(endPos));
+    x1_vec_store(direction, x1_vec_sub(x1_vec_load(endPos), x1_vec_load(startPos)));
     if (direction[0] * direction[0] + direction[1] * direction[1] + direction[2] * direction[2] < 0.005f) {
         x1_XrgSetVectorXYZ(direction, 1.0f, 0.0f, 0.0f);
     }
@@ -268,8 +262,7 @@ void x1_RgShotEffectDisp(RgShotEffect *pEff) {
         x1_XrgPaint2DAlpha(paint2D, 1);
         x1_XrgPaint2DUseTexture(paint2D, pEff->texLinePic);
         x1_InitXrgPaint2DLine3D(&line, 1, pEff->texLineModelHeight);
-        x1_vu0_lqc2(31, pEff->endPos);
-        x1_vu0_sqc2(31, line.x1_start);
+        x1_vec_store(line.x1_start, x1_vec_load(pEff->endPos));
         x1_XrgSubVector(diff, pEff->startPos, pEff->endPos);
         x1_XrgScaleVectorXYZ(diff, diff, pEff->texLineModelWidth);
         x1_XrgAddVector(line.end, line.x1_start, diff);

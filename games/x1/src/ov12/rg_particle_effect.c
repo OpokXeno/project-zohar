@@ -7,7 +7,12 @@
 #include "ov12/rg_particle_effect.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/rg_error.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
+
+/* The 16 floats of an RgMatrix applied to a vector, all four lanes (the vector's w lane included). */
+static inline Vector4 rgApplyMatrix(const float *matrix, Vector4 vector) {
+    return x1_vec_apply((const float(*)[4])matrix, vector);
+}
 
 /* The size of the block CreateRgParticleEffect allocates. */
 #define RG_PARTICLE_EFFECT_SIZE 0x470
@@ -145,16 +150,7 @@ static void _ShootParticles(RgParticleShot *shot, float deltaTime, int opening) 
             interval = shoot->interval;
             scale = x1_XrgRand(interval * 0.5f, interval);
             x1_XrgScaleVectorXYZ(dir, dir, scale);
-            x1_vu0_lqc2(2, dir);
-            x1_vu0_lqc2(3, matrix);
-            x1_vu0_lqc2(4, x1_offset_const(matrix, 16));
-            x1_vu0_lqc2(5, x1_offset_const(matrix, 32));
-            x1_vu0_lqc2(6, x1_offset_const(matrix, 48));
-            x1_vu0_vmula_bc(X1_VU0_XYZW, 3, 2, X1_LANE_X);
-            x1_vu0_vmadda_bc(X1_VU0_XYZW, 4, 2, X1_LANE_Y);
-            x1_vu0_vmadda_bc(X1_VU0_XYZW, 5, 2, X1_LANE_Z);
-            x1_vu0_vmadd_bc(X1_VU0_XYZW, 2, 6, 2, X1_LANE_W);
-            x1_vu0_sqc2(2, dir);
+            x1_vec_store(dir, rgApplyMatrix(matrix, x1_vec_load(dir)));
             x1_XrgAddVectorXYZ(dir, dir, inertia);
             x1_XrgClearVector(zero);
             x1_XrgCopyVector(appearance, shoot->appearance);
