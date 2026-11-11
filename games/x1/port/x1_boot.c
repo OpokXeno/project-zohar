@@ -5,6 +5,7 @@
 
 #include "x1_files.h"
 #include "x1_frame.h"
+#include "x1_run_report.h"
 #include "zohar/zlog.h"
 
 #include <stdlib.h>
@@ -37,6 +38,91 @@ const X1TitleDestination *x1_title_destination(int selection) {
     return &destinations[selection];
 }
 
+/* ---- A session that starts in a chosen scene ---- */
+
+static int start_scene_asked;
+static int start_scene_event_id;
+static int start_scene_entrance;
+static unsigned int session_ends;
+
+int x1_boot_scene_event_id(const char *text) {
+    char *end = 0;
+    long value;
+    int base = 0;
+
+    if (!text || !*text)
+        return -1;
+    if ((text[0] == 'c' || text[0] == 'C') && (text[1] == 'f' || text[1] == 'F'))
+        base = 0;
+    else if ((text[0] == 'e' || text[0] == 'E') && (text[1] == 'v' || text[1] == 'V'))
+        base = 0x10000000;
+    else {
+        value = strtol(text, &end, 0);
+        return (end != text && *end == 0 && value >= 0 && value <= 0x7FFFFFFFL) ? (int)value : -1;
+    }
+    /* The resource script's name holds the last four decimal digits of the id (RES_getScenePath). */
+    value = strtol(text + 2, &end, 10);
+    if (end == text + 2 || (*end != 0 && strcmp(end, ".txt") != 0) || value < 0 || value > 9999)
+        return -1;
+    return base + (int)value;
+}
+
+void x1_boot_read_arguments(int argc, const char *const *argv) {
+    int i;
+
+    for (i = 1; i < argc; i++) {
+        const char *arg = argv[i];
+
+        if (strncmp(arg, "scene=", 6) == 0) {
+            char id[64];
+            const char *comma = strchr(arg + 6, ',');
+            size_t length = comma ? (size_t)(comma - (arg + 6)) : strlen(arg + 6);
+            int event_id;
+            long entrance = 0;
+
+            if (length >= sizeof(id))
+                length = sizeof(id) - 1;
+            memcpy(id, arg + 6, length);
+            id[length] = 0;
+            event_id = x1_boot_scene_event_id(id);
+            if (comma) {
+                char *end = 0;
+                entrance = strtol(comma + 1, &end, 0);
+                if (end == comma + 1 || *end != 0 || entrance < 0 || entrance > 0x7FFF)
+                    entrance = -1;
+            }
+            if (event_id < 0 || entrance < 0) {
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not scene=ID[,ENTRANCE], ignored", arg);
+                continue;
+            }
+            start_scene_asked = 1;
+            start_scene_event_id = event_id;
+            start_scene_entrance = (int)entrance;
+            zlog_write(log_channel(), ZLOG_INFO, "the session starts in the scene 0x%08x, entrance %d", event_id,
+                       (int)entrance);
+        } else {
+            zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);
+        }
+    }
+}
+
+int x1_boot_take_start_scene(int *event_id, int *entrance) {
+    if (!start_scene_asked)
+        return 0;
+    start_scene_asked = 0;
+    *event_id = start_scene_event_id;
+    *entrance = start_scene_entrance;
+    return 1;
+}
+
+void x1_boot_note_session_end(void) {
+    session_ends++;
+}
+
+unsigned int x1_boot_session_ends(void) {
+    return session_ends;
+}
+
 /* ---- Stand-ins ----
  *
  * Weak definitions of functions whose files are not in the build yet. The real function
@@ -45,6 +131,7 @@ const X1TitleDestination *x1_title_destination(int selection) {
 /* The load screen (main/file.c). 0 is its answer for "nothing was loaded", with which the
  * title screen starts over. */
 X1_PENDING int x1_MenuFileMain(int mode) {
+    X1_PENDING_CALLED();
     (void)mode;
     zlog_write(log_channel(), ZLOG_WARN, "not ported: the load screen (MenuFileMain). Back to the title screen");
     return 0;
@@ -61,6 +148,7 @@ X1_PENDING void x1_xglMenuInitial(void) {}
  */
 X1_PENDING unsigned char x1__CountTime[8]; /* the play time clock, an XglClock */
 X1_PENDING int x1_MenuMaryIdChange(int id) {
+    X1_PENDING_CALLED();
     return id;
 }
 

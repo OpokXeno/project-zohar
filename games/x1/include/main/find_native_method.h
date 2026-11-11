@@ -144,6 +144,11 @@ void x1_clearNativeTables(void);
 typedef int (*VMNativeHook)(struct JThread *thread, JavaMethod *method, union VMSlot *arguments, union VMSlot *result,
                             int bound);
 VMNativeHook x1_setNativeHook(VMNativeHook hook);
+/* The native method whose function is running, the innermost one when a native calls script
+ * code that calls another. Null outside native calls. A native that runs a whole screen
+ * itself (a movie) stays the running one for the frames of that screen. For the reports of
+ * tools. */
+JavaMethod *x1_currentNativeMethod(void);
 
 /* The name that binds a native method to its function. Returns 0 when it does not fit. */
 int x1_nativeMethodName(JavaMethod *method, char *name, int size);

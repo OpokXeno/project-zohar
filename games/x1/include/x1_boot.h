@@ -28,6 +28,34 @@ typedef struct X1TitleDestination {
 /* The destination of a selection. Null for a value that is no selection. */
 const X1TitleDestination *x1_title_destination(int selection);
 
+/* ---- A session that starts in a chosen scene ----
+ *
+ * The game argument scene=ID[,ENTRANCE] (--game-arg) starts the play session in the scene ID
+ * instead of showing the logos and the title screen. ID is a scene resource script name,
+ * cfNNNN for a field place or evNNNN for a cutscene, or a number that is taken as the event
+ * id itself (0x100003E8 for ev1000). ENTRANCE is the entrance of a field place, as the second
+ * argument of Runtime.jumpCF gives it, 0 when it is left out.
+ *
+ * The control thread then does what the title screen's own entries do (TitleGameInit, the
+ * event id and a resume kind of 0) and calls Game, which jumps to the scene with the jump of
+ * the scripts (Runtime jump_sub). The state is that of a New Game (the game flags cleared,
+ * the party and the save record of PartyDataInit) with the party of the original's battle
+ * test paths (PartyDataInit2: Shion, chaos and KOS-MOS recruited and in the attack slots),
+ * with the leader of New Game kept (the battle test clears it). */
+
+/* Reads the game's arguments. Unknown keys and bad values are logged and ignored. */
+void x1_boot_read_arguments(int argc, const char *const *argv);
+/* True when a start scene was asked for and not used yet. The scene is then marked used: a
+ * session that returns to the title shows the title. */
+int x1_boot_take_start_scene(int *event_id, int *entrance);
+/* The event id of a scene resource script name (cfNNNN, evNNNN) or of a number. -1 when the
+ * text is neither. */
+int x1_boot_scene_event_id(const char *text);
+
+/* The control thread notes each end of a play session (Game returned to the title). */
+void x1_boot_note_session_end(void);
+unsigned int x1_boot_session_ends(void);
+
 /* ---- The pictures of a standalone texture set ----
  *
  * A texture set file holds uploads for the console's texture memory. The converter decodes

@@ -4,11 +4,13 @@
  * the studio thread and the control thread, in the original order. The parts of the game
  * that are not ported yet are stand-ins (x1_pending.c). */
 #include "x1_module.h"
+#include "x1_boot.h"
 #include "x1_debug_panels.h"
 #include "x1_files.h"
 #include "x1_frame.h"
 #include "x1_overlay.h"
 #include "x1_port.h"
+#include "x1_run_report.h"
 #include "x1_script_debug.h"
 #include "x1_text.h"
 #include "main/xgl_cd.h"
@@ -29,12 +31,17 @@ const ZGameRunArgs *x1_session(void) {
 /* The program's turn, once per round of the game's threads, on the thread that runs them. */
 void x1_session_main_turn(void *user) {
     (void)user;
+    x1_run_report_frame();
     if (session && session->service && !session->service(session->service_user))
         zrt_coop_request_exit(Z_EXIT_QUIT);
 }
 
 static int run(const ZGameRunArgs *args) {
+    int reason;
+
     session = args;
+    x1_boot_read_arguments(args->argc, args->argv);
+    x1_run_report_start(args->report_path);
     x1_files_set_system(args->files);
     /* The game text, before the overlays keep the initial values of their data. */
     x1_text_mount(args->files, X1_TEXT_LANGUAGE);
@@ -46,13 +53,27 @@ static int run(const ZGameRunArgs *args) {
 
     /* The game's own entry: system initialisation, then the thread module runs until the game asks to exit. */
     x1_main(args->argc, (char **)args->argv);
-    return x1_xglThreadExitReason();
+    reason = x1_xglThreadExitReason();
+    x1_run_report_write(reason);
+    return reason;
 }
 
 static const ZGameDiscSpec discs[] = {
     {"disc 1", "SLUS_204.69", "SLUS-20469", 59940},
 };
 
+static const char argument_help[] =
+    "  scene=ID[,ENTRANCE]    start the play session in a scene instead of the logos and the title.\n"
+    "                         ID is a scene resource script name, cfNNNN (a field place) or evNNNN\n"
+    "                         (a cutscene), or the event id as a number. ENTRANCE is the entrance of\n"
+    "                         a field place (the second argument of Runtime.jumpCF), 0 by default.\n"
+    "                         The game state is that of New Game (flags cleared) with the party of\n"
+    "                         the original's battle tests (PartyDataInit2)\n"
+    "  Example of a scene sweep run:\n"
+    "    zohar --game x1 --data-dir /tmp/run --hidden --step --no-input --frames 302\n"
+    "          --game-arg scene=cf0210 --report /tmp/run/report.json --capture /tmp/run/last.png\n"
+    "          --capture-frame 302\n";
+
 const ZGameModule x1_game_module = {
-    "x1", "Episode I", discs, 1, "main.zpk", run, 0,
+    "x1", "Episode I", discs, 1, "main.zpk", run, 0, argument_help,
 };

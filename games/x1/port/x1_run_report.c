@@ -1,0 +1,370 @@
+/* The report of an automated run, see x1_run_report.h. */
+#include "x1_run_report.h"
+
+#include "x1_boot.h"
+#include "x1_frame.h"
+#include "x1_script_debug.h"
+#include "x1_script_mem.h"
+#include "main/find_native_method.h"
+#include "main/game_loop_state.h"
+#include "main/init_vm.h"
+#include "main/jni.h"
+#include "main/script.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zr.h"
+#include "zohar/zr_gpu.h"
+#include "zohar/zr_scene.h"
+#include "zohar/zrt.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* ---- Stand-ins ---- */
+
+static X1PendingCall *pendingFirst;
+
+void x1_pending_called(X1PendingCall *call) {
+    const JavaMethod *native = x1_currentNativeMethod();
+
+    if (call->count++ == 0) {
+        call->next = pendingFirst;
+        pendingFirst = call;
+        call->last_slot = -1;
+    }
+    if (!native) {
+        call->last_native = 0;
+        return;
+    }
+    if (native != call->last_native) {
+        char name[96];
+        int slot;
+
+        if (!x1_nativeMethodName((JavaMethod *)native, name, sizeof(name)))
+            snprintf(name, sizeof(name), "?");
+        call->last_native = native;
+        call->last_slot = -1;
+        for (slot = 0; slot < 4; slot++) {
+            if (call->natives[slot][0] == 0) {
+                snprintf(call->natives[slot], sizeof(call->natives[slot]), "%s", name);
+                call->last_slot = slot;
+                break;
+            }
+            if (strcmp(call->natives[slot], name) == 0) {
+                call->last_slot = slot;
+                break;
+            }
+        }
+    }
+    if (call->last_slot >= 0)
+        call->native_counts[call->last_slot]++;
+}
+
+/* ---- The counters of a reported run ---- */
+
+#define MESSAGE_LIMIT 400
+#define MESSAGE_TEXT 240
+#define MISSING_LIMIT 256
+#define SCENE_LIMIT 16
+#define SCRIPT_LIMIT 16
+
+typedef struct Message {
+    char channel[24];
+    char text[MESSAGE_TEXT];
+    int level;
+    unsigned long count;
+} Message;
+
+typedef struct Missing {
+    char name[160];
+    unsigned long count;
+    const void *method;
+} Missing;
+
+typedef struct Visit {
+    int event_id;
+    unsigned long first_frame, frames;
+} Visit;
+
+static const char *reportPath;
+static Message messages[MESSAGE_LIMIT];
+static int messageCount;
+static unsigned long messagesDropped;
+static Missing missing[MISSING_LIMIT];
+static int missingCount;
+static unsigned long nativeCalls, nativeCallsMissing;
+static VMNativeHook nextHook;
+
+static unsigned long frames;
+static unsigned long framesByKind[9];
+static unsigned long framesRunnable, framesScene;
+static int maxRunnable, maxThreads;
+static int lastThreads, lastRunnable, lastFaulted;
+static unsigned long nativeCallsAtFrame[2]; /* calls up to the frame 100 frames before the last, and its frame */
+static Visit visits[SCENE_LIMIT];
+static int visitCount;
+static char scripts[SCRIPT_LIMIT][48];
+static int scriptCount;
+static unsigned long sceneEntryFrame;
+static int sceneEntered;
+
+static void log_sink(void *user, int channel, int level, const char *text) {
+    const char *name = zlog_channel_name(channel);
+    int i;
+
+    (void)user;
+    if (level < ZLOG_WARN && !strstr(text, "not ported"))
+        return;
+    for (i = 0; i < messageCount; i++) {
+        if (messages[i].level == level && strncmp(messages[i].text, text, MESSAGE_TEXT - 1) == 0 &&
+            strcmp(messages[i].channel, name) == 0) {
+            messages[i].count++;
+            return;
+        }
+    }
+    if (messageCount >= MESSAGE_LIMIT) {
+        messagesDropped++;
+        return;
+    }
+    snprintf(messages[messageCount].channel, sizeof(messages[0].channel), "%s", name);
+    snprintf(messages[messageCount].text, sizeof(messages[0].text), "%s", text);
+    messages[messageCount].level = level;
+    messages[messageCount].count = 1;
+    messageCount++;
+}
+
+static int native_hook(JThread *thread, JavaMethod *method, VMSlot *arguments, VMSlot *result, int bound) {
+    nativeCalls++;
+    if (!bound) {
+        int i;
+
+        nativeCallsMissing++;
+        for (i = 0; i < missingCount && missing[i].method != method; i++) {
+        }
+        if (i == missingCount) {
+            char name[160];
+            int j;
+
+            if (!x1_nativeMethodName(method, name, sizeof(name)))
+                snprintf(name, sizeof(name), "?");
+            /* A method of a script that was loaded again has a new record with the same name. */
+            for (j = 0; j < missingCount && strcmp(missing[j].name, name) != 0; j++) {
+            }
+            if (j == missingCount && missingCount < MISSING_LIMIT) {
+                snprintf(missing[j].name, sizeof(missing[j].name), "%s", name);
+                missingCount++;
+            }
+            if (j < missingCount) {
+                missing[j].method = method;
+                missing[j].count++;
+            }
+        } else {
+            missing[i].count++;
+        }
+    }
+    return nextHook ? nextHook(thread, method, arguments, result, bound) : 0;
+}
+
+void x1_run_report_start(const char *path) {
+    if (!path || reportPath)
+        return;
+    reportPath = path;
+    zlog_add_sink(log_sink, 0);
+    nextHook = x1_setNativeHook(native_hook);
+}
+
+static void note_script(const char *name) {
+    int i;
+
+    if (!name || !*name)
+        return;
+    for (i = 0; i < scriptCount; i++) {
+        if (strcmp(scripts[i], name) == 0)
+            return;
+    }
+    if (scriptCount < SCRIPT_LIMIT)
+        snprintf(scripts[scriptCount++], sizeof(scripts[0]), "%s", name);
+}
+
+void x1_run_report_frame(void) {
+    const JThread *thread;
+    X1ScriptSlotInfo slot;
+    int threads = 0, runnable = 0, faulted = 0;
+    int kind = x1_GameLoopState.kind;
+    int in_game = x1_GameLoopState.scheduler != 0;
+
+    if (!reportPath)
+        return;
+    frames++;
+    if (frames % 100 == 0) {
+        nativeCallsAtFrame[0] = nativeCalls;
+        nativeCallsAtFrame[1] = frames;
+    }
+    if (!in_game)
+        return;
+    if (!sceneEntered) {
+        sceneEntered = 1;
+        sceneEntryFrame = frames;
+    }
+    framesScene++;
+    if (kind >= 0 && kind < 9)
+        framesByKind[kind]++;
+    for (thread = x1_script_debug_first_thread(); thread != 0; thread = x1_script_debug_next_thread(thread)) {
+        threads++;
+        if (thread->flags & JTHREAD_FLAG_FAULTED)
+            faulted++;
+        else if ((thread->flags & JTHREAD_FLAG_RUNNABLE) && thread->kind != 0)
+            runnable++;
+    }
+    lastThreads = threads;
+    lastRunnable = runnable;
+    lastFaulted = faulted;
+    if (runnable > 0)
+        framesRunnable++;
+    if (runnable > maxRunnable)
+        maxRunnable = runnable;
+    if (threads > maxThreads)
+        maxThreads = threads;
+    if (visitCount == 0 || visits[visitCount - 1].event_id != x1_GameLoopState.current_event_id) {
+        if (visitCount < SCENE_LIMIT) {
+            visits[visitCount].event_id = x1_GameLoopState.current_event_id;
+            visits[visitCount].first_frame = frames;
+            visitCount++;
+        }
+    }
+    if (visitCount > 0 && visits[visitCount - 1].event_id == x1_GameLoopState.current_event_id)
+        visits[visitCount - 1].frames++;
+    x1_SCRIPT_getSlot(0, &slot);
+    note_script(slot.active);
+}
+
+/* ---- Writing ---- */
+
+static void put_string(FILE *file, const char *text) {
+    const unsigned char *c;
+
+    fputc('"', file);
+    for (c = (const unsigned char *)text; *c; c++) {
+        if (*c == '"' || *c == '\\')
+            fprintf(file, "\\%c", *c);
+        else if (*c < 0x20)
+            fprintf(file, "\\u%04x", *c);
+        else if (*c >= 0x80)
+            fprintf(file, "\\u%04x", *c); /* the bytes of the game's own encodings, one by one */
+        else
+            fputc(*c, file);
+    }
+    fputc('"', file);
+}
+
+static const char *level_text(int level) {
+    return level >= ZLOG_ERROR ? "error" : level == ZLOG_WARN ? "warn" : "info";
+}
+
+void x1_run_report_write(int exit_reason) {
+    const ZGameRunArgs *session = x1_frame_session();
+    ZrSceneStats stats;
+    X1ScriptSlotInfo slot;
+    const X1PendingCall *call;
+    FILE *file;
+    int i, first;
+    char temporary[1024];
+
+    if (!reportPath)
+        return;
+    snprintf(temporary, sizeof(temporary), "%s.part", reportPath);
+    file = fopen(temporary, "w");
+    if (!file) {
+        zlog_write(zlog_channel("x1"), ZLOG_WARN, "the report '%s' cannot be written", reportPath);
+        return;
+    }
+    memset(&stats, 0, sizeof(stats));
+    zr_scene_last_stats(&stats);
+    x1_SCRIPT_getSlot(0, &slot);
+
+    fprintf(file, "{\n  \"exit_reason\": %d,\n", exit_reason);
+    fprintf(file, "  \"frames\": %lu,\n  \"logic_frames\": %llu,\n  \"flips\": %u,\n", frames,
+            (unsigned long long)zrt_clock_frame_count(), (unsigned int)x1_frame_flips());
+    fprintf(file, "  \"gpu_errors\": %llu,\n",
+            session && session->render ? (unsigned long long)zr_gpu_error_count(zr_context_gpu(session->render)) : 0ull);
+    fprintf(file, "  \"scene_entered\": %d,\n  \"scene_entry_frame\": %lu,\n  \"frames_in_game\": %lu,\n", sceneEntered,
+            sceneEntryFrame, framesScene);
+    fprintf(file, "  \"session_ends\": %u,\n", x1_boot_session_ends());
+    fprintf(file, "  \"frames_by_mode\": [");
+    for (i = 0; i < 9; i++)
+        fprintf(file, "%s%lu", i ? ", " : "", framesByKind[i]);
+    fprintf(file, "],\n  \"final_mode\": %d,\n  \"final_event_id\": %d,\n", x1_GameLoopState.kind,
+            x1_GameLoopState.current_event_id);
+    fprintf(file, "  \"final_script\": ");
+    put_string(file, slot.active ? slot.active : "");
+    fprintf(file, ",\n  \"final_script_kind\": %d,\n", slot.active ? slot.skip_count : -1);
+    fprintf(file, "  \"scripts\": [");
+    for (i = 0; i < scriptCount; i++) {
+        fprintf(file, "%s", i ? ", " : "");
+        put_string(file, scripts[i]);
+    }
+    fprintf(file, "],\n  \"scenes\": [");
+    for (i = 0; i < visitCount; i++)
+        fprintf(file, "%s{\"event_id\": %d, \"first_frame\": %lu, \"frames\": %lu}", i ? ", " : "", visits[i].event_id,
+                visits[i].first_frame, visits[i].frames);
+    fprintf(file, "],\n");
+    fprintf(file,
+            "  \"threads\": {\"last\": %d, \"last_runnable\": %d, \"last_faulted\": %d, \"max\": %d, "
+            "\"max_runnable\": %d, \"frames_runnable\": %lu},\n",
+            lastThreads, lastRunnable, lastFaulted, maxThreads, maxRunnable, framesRunnable);
+    fprintf(file,
+            "  \"natives\": {\"calls\": %lu, \"calls_missing\": %lu, \"calls_last_100_frames\": %lu},\n",
+            nativeCalls, nativeCallsMissing, nativeCalls - nativeCallsAtFrame[0]);
+    fprintf(file, "  \"script_faults\": %u,\n", x1_script_fault_count());
+    fprintf(file, "  \"asserts\": {\"invariant\": %llu, \"limit\": %llu, \"original_bug\": %llu},\n",
+            (unsigned long long)zdbg_assert_count(ZDBG_KIND_INVARIANT),
+            (unsigned long long)zdbg_assert_count(ZDBG_KIND_LIMIT),
+            (unsigned long long)zdbg_assert_count(ZDBG_KIND_ORIGINAL_BUG));
+    fprintf(file,
+            "  \"draw\": {\"views\": %u, \"items\": %u, \"items_skipped\": %u, \"triangles_out\": %u, "
+            "\"untextured_runs\": %u, \"items_by_family\": [",
+            stats.views, stats.items, stats.items_skipped, stats.triangles_out, stats.untextured_runs);
+    for (i = 0; i < ZR_FAMILY_COUNT; i++)
+        fprintf(file, "%s%u", i ? ", " : "", stats.items_by_family[i]);
+    fprintf(file, "]},\n");
+
+    fprintf(file, "  \"missing_natives\": [");
+    for (i = 0; i < missingCount; i++) {
+        fprintf(file, "%s\n    {\"name\": ", i ? "," : "");
+        put_string(file, missing[i].name);
+        fprintf(file, ", \"calls\": %lu}", missing[i].count);
+    }
+    fprintf(file, "%s],\n", missingCount ? "\n  " : "");
+
+    fprintf(file, "  \"stand_ins\": [");
+    first = 1;
+    for (call = pendingFirst; call != 0; call = call->next) {
+        int slot_index;
+
+        fprintf(file, "%s\n    {\"name\": ", first ? "" : ",");
+        first = 0;
+        put_string(file, call->name);
+        fprintf(file, ", \"calls\": %lu, \"natives\": [", call->count);
+        for (slot_index = 0; slot_index < 4 && call->natives[slot_index][0]; slot_index++) {
+            fprintf(file, "%s{\"name\": ", slot_index ? ", " : "");
+            put_string(file, call->natives[slot_index]);
+            fprintf(file, ", \"calls\": %lu}", call->native_counts[slot_index]);
+        }
+        fprintf(file, "]}");
+    }
+    fprintf(file, "%s],\n", first ? "" : "\n  ");
+
+    fprintf(file, "  \"messages_dropped\": %lu,\n  \"messages\": [", messagesDropped);
+    for (i = 0; i < messageCount; i++) {
+        fprintf(file, "%s\n    {\"channel\": ", i ? "," : "");
+        put_string(file, messages[i].channel);
+        fprintf(file, ", \"level\": \"%s\", \"count\": %lu, \"text\": ", level_text(messages[i].level),
+                messages[i].count);
+        put_string(file, messages[i].text);
+        fprintf(file, "}");
+    }
+    fprintf(file, "%s]\n}\n", messageCount ? "\n  " : "");
+    if (fclose(file) != 0 || rename(temporary, reportPath) != 0)
+        zlog_write(zlog_channel("x1"), ZLOG_WARN, "the report '%s' cannot be written", reportPath);
+}

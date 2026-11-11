@@ -37,6 +37,7 @@ struct Session {
     int log = 0;
     uint64_t last_turn_ns = 0;
     bool step = false;
+    bool no_input = false; /* the pads stay at rest for the whole run */
     std::string capture_path;
     bool capture_window = false;          /* captures hold the window with the overlay */
     std::vector<uint64_t> capture_frames; /* the listed frames to capture, in order */
@@ -217,7 +218,7 @@ bool service(void *user) {
             zi_handle_event(&event);
     }
     if (s->overlay) {
-        zi_set_blocked(zdbg_overlay_visible(s->overlay));
+        zi_set_blocked(s->no_input || zdbg_overlay_visible(s->overlay));
         uint64_t now = zp_time_ns();
         if (s->last_turn_ns)
             zdbg_frame_stats_add(s->overlay, now - s->last_turn_ns, 0);
@@ -244,6 +245,7 @@ int app_run_session(const AppArgs &args) {
     }
     Session s;
     s.step = args.step;
+    s.no_input = args.no_input;
     s.capture_path = args.capture_path;
     s.capture_window = args.capture_window;
     for (int frame : args.capture_frames)
@@ -357,6 +359,7 @@ int app_run_session(const AppArgs &args) {
         zdbg_overlay_set_visible(s.overlay, args.overlay);
     }
     zi_init();
+    zi_set_blocked(args.no_input);
     if (!args.replay.empty()) {
         int result = zi_replay_start(args.replay.c_str());
         if (result != Z_OK) {
@@ -389,6 +392,14 @@ int app_run_session(const AppArgs &args) {
     run.service = service;
     run.service_user = &s;
     run.frame_limit = args.frame_limit;
+    /* The game's own arguments, after its id in the place of a program name. */
+    std::vector<const char *> game_argv;
+    game_argv.push_back(game->id);
+    for (const std::string &arg : args.game_args)
+        game_argv.push_back(arg.c_str());
+    run.argc = static_cast<int>(game_argv.size());
+    run.argv = game_argv.data();
+    run.report_path = args.report.empty() ? nullptr : args.report.c_str();
     int reason = game->run(&run);
     /* The run may end right after the frame that a capture asks for. */
     if (!s.capture_path.empty())

@@ -61,6 +61,12 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --capture-frames A,B   captures of the listed frames\n"
                      "  --state-hash           print at exit one line with the frame count, a hash of the last\n"
                      "                         picture and a hash of the game memory, to compare runs\n"
+                     "  --game-arg KEY=VALUE   an argument for the game itself, may be given several times (the\n"
+                     "                         arguments of each game are listed below)\n"
+                     "  --report FILE.json     at exit the game writes to FILE what the run met: fault and\n"
+                     "                         assertion reports, parts that are not ported yet and were reached,\n"
+                     "                         missing script natives, renderer notices, what the last frame drew\n"
+                     "  --no-input             the game sees the pads at rest for the whole run\n"
                      "  --help                 show this text\n"
                      "\n"
                      "Example of a fast check of a recording:\n"
@@ -122,8 +128,18 @@ int main(int argc, char **argv) {
             args.audio_out = value();
         else if (!std::strcmp(argv[i], "--state-hash"))
             args.state_hash = true;
+        else if (!std::strcmp(argv[i], "--game-arg"))
+            args.game_args.push_back(value());
+        else if (!std::strcmp(argv[i], "--report"))
+            args.report = value();
+        else if (!std::strcmp(argv[i], "--no-input"))
+            args.no_input = true;
         else if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
             std::fputs(kHelp, stdout);
+            for (const ZGameModule *game : app_games()) {
+                if (game->argument_help)
+                    std::printf("\nArguments of the game %s (--game-arg):\n%s", game->id, game->argument_help);
+            }
             return 0;
         } else
             std::fprintf(stderr, "unknown option '%s' is ignored, see --help\n", argv[i]);

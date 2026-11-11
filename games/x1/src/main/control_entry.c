@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/control_entry.h"
+#include "main/party.h"
 #include "main/ssd_1.h"
 #include "main/xgl_1.h"
 #include "main/xgl_cd.h"
@@ -11,6 +12,7 @@
 #include "main/xgl_render.h"
 #include "main/xgl_task.h"
 #include "main/xgl_thread.h"
+#include "ov02/title_game_init.h"
 #include "x1_boot.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
@@ -57,10 +59,16 @@ static ZmemScope *sWorkScope;
  * The original title returned the entry address in the low 24 bits and the overlay index in
  * the top byte of one word. The selection is now a value of X1TitleSelection, and
  * x1_title_destination gives the overlay and the entry.
+ *
+ * When the program asked for a start scene (x1_boot.h), the logos and the first title screen
+ * are passed over: the session is prepared the way the title's entries prepare it, with the
+ * scene's event id, and Game starts in it.
  */
 void x1_ControlEntry(void *argument) {
     int selection;
     const X1TitleDestination *destination;
+    int startEvent, startEntrance;
+    u16 newGameLeader;
 
     (void)argument;
     x1_xglSleep();
@@ -71,7 +79,27 @@ void x1_ControlEntry(void *argument) {
     }
     x1_xglRenderDispOn();
     x1_xglCdLoadOverlay(OVERLAY_TITLE);
-    x1_LogoFirst();
+    if (x1_boot_take_start_scene(&startEvent, &startEntrance)) {
+        /* What the title screen does for New Game, with the chosen scene, and the party of the
+         * original's battle test paths (PartyDataInit2: Shion, chaos and KOS-MOS in the attack
+         * slots), so that a scene that starts a battle has someone to fight with. The battle
+         * test clears the leader, which the field needs (the footstep table is indexed by it):
+         * the leader of New Game stays. Game passes the entrance to the jump through
+         * GameLoopState.entrance. */
+        x1_TitleGameInit();
+        newGameLeader = x1_PartyDataGet()->leader_battle_id;
+        x1_PartyDataInit2();
+        x1_PartyDataGet()->leader_battle_id = newGameLeader;
+        x1_GameLoopState.current_event_id = startEvent;
+        x1_GameLoopState.entrance = (short)startEntrance;
+        x1_GameLoopState.kindDetail = 0;
+        destination = x1_title_destination(X1_TITLE_SELECT_GAME);
+        x1_xglCdLoadOverlay(destination->overlay);
+        destination->entry();
+        x1_boot_note_session_end();
+    } else {
+        x1_LogoFirst();
+    }
 
     for (;;) {
         x1_xglCdLoadOverlay(OVERLAY_TITLE);
@@ -82,6 +110,7 @@ void x1_ControlEntry(void *argument) {
         }
         x1_xglCdLoadOverlay(destination->overlay);
         destination->entry();
+        x1_boot_note_session_end();
     }
 }
 

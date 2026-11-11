@@ -42,6 +42,9 @@ static int nativeSlotCount;
 
 static VMNativeHook nativeHook;
 
+/* The native whose function is running, for the reports of tools (x1_currentNativeMethod). */
+static JavaMethod *runningNative;
+
 /* Hashes of the names of the missing natives that were reported already. */
 static unsigned int reportedNatives[VM_NATIVE_REPORT_MAX];
 static int reportedNativeCount;
@@ -62,6 +65,10 @@ void x1_registerNativeTable(const VMNativeBinding *table) {
 
 void x1_clearNativeTables(void) {
     nativeTableCount = 0;
+}
+
+JavaMethod *x1_currentNativeMethod(void) {
+    return runningNative;
 }
 
 VMNativeHook x1_setNativeHook(VMNativeHook hook) {
@@ -253,7 +260,11 @@ void x1_callNativeMethod(struct JThread *thread, JavaMethod *method, union VMSlo
         return;
     }
     if (function != 0) {
+        JavaMethod *outer = runningNative;
+
+        runningNative = method;
         function(thread, arguments, result);
+        runningNative = outer;
         return;
     }
     reportMissingNative(method);

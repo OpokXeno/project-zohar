@@ -37,8 +37,13 @@ typedef struct ZGameRunArgs {
      * (--script-break). Null for none. */
     const char *debug_break;
     int frame_limit; /* for automated runs: stop after this many frames, 0 for none */
+    /* The game's own arguments (--game-arg): argv[0] is the game's id, then one KEY=VALUE
+     * per option, in the order given. */
     int argc;
     const char *const *argv;
+    /* For automated runs: a file where the game writes at exit what the run met (faults,
+     * missing parts, what was drawn), as one JSON object. Null for none. */
+    const char *report_path;
 } ZGameRunArgs;
 
 typedef struct ZGameModule {
@@ -49,6 +54,8 @@ typedef struct ZGameModule {
     const char *main_pack; /* file name of the main pack inside the game's data folder */
     int (*run)(const ZGameRunArgs *args);
     void (*register_options)(ZcfgRegistry *registry);
+    /* The lines of --help that describe the game's arguments (--game-arg), null for none. */
+    const char *argument_help;
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

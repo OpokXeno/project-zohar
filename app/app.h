@@ -29,6 +29,9 @@ struct AppArgs {
     std::string script_break;         /* the game's debugger stops at this script method */
     bool capture_window = false;      /* captures hold the window (with the overlay), not the game picture */
     bool state_hash = false;          /* print a hash of the observable state at exit */
+    std::vector<std::string> game_args; /* the game's own arguments, KEY=VALUE (--game-arg) */
+    std::string report;               /* the game writes what the run met to this file at exit */
+    bool no_input = false;            /* the game sees the pads at rest for the whole run */
 };
 
 /* The game modules linked into the program. */
