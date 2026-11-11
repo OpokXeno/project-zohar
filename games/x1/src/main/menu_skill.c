@@ -52,7 +52,7 @@ unsigned int x1_SkillCharSkillLvGet(int character_id) {
  */
 int x1_SkillCharPointPlus(int character_id, int point_delta) {
     int character_index = (unsigned short)character_id;
-    PlayerCharacter *character;
+    PlayerRecord *character;
     PartyDataPrefix *party;
     unsigned char *level_by_character;
     PartySkillPoints *points_to_next_level;
@@ -64,7 +64,7 @@ int x1_SkillCharPointPlus(int character_id, int point_delta) {
     if (character_index == 0 || character_index >= SKILL_CHARACTER_ID_END)
         return 0;
 
-    character = x1_dataPlChaGet(character_index);
+    character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(character_index);
     party = x1_PartyDataGet();
     character_points = character->skill_points - point_delta;
     if (character_points < 0)
@@ -75,8 +75,7 @@ int x1_SkillCharPointPlus(int character_id, int point_delta) {
     if (*level_by_character >= SKILL_LEVEL_MAX)
         return 1;
 
-    points_to_next_level =
-        (PartySkillPoints *)((unsigned int)(character_id - 1) * 8 + (unsigned int)party->next_level_points);
+    points_to_next_level = &party->next_level_points[character_id - 1];
     remaining_points = *points_to_next_level;
     remaining_points -= point_delta;
     if (remaining_points <= 0) {
@@ -220,9 +219,9 @@ void x1_MenuSkillInfoMain(void) {
     if (x1_MenuWork.flags & MENU_FLAG_ENTER)
         work->reasonShown = 0;
     if (work->reasonShown == 0) {
-        if (x1_PadData.pressed & PAD_CIRCLE)
+        if (x1_PadData[0].pressed & PAD_CIRCLE)
             work->reasonShown = 1;
-    } else if (x1_PadData.repeat != 0) {
+    } else if (x1_PadData[0].direction_repeated != 0) {
         work->reasonShown = 0;
     }
     /* Help text for the current menu state. */
@@ -247,10 +246,10 @@ void x1_MenuSkillInfoMain(void) {
             if (work->reasonShown == 0) {
                 x1_eMessageCpy(work->message, skillHelp[0]);
                 if (skill->prerequisite != 0)
-                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataSklNameGet)(skill->prerequisite)->name);
+                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataSklNameGet)(skill->prerequisite)[0]);
                 x1_eMessageCat(skillHelp[1]);
                 if (skill->prerequisite != 0)
-                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataSklNameGet)(skill->prerequisite)->auxiliary);
+                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataSklNameGet)(skill->prerequisite)[1]);
             } else if (x1_MenuWork.list_accessory != 0) {
                 if (X1_OVERLAY_CALL(1, x1_dataAccGet)(x1_MenuWork.list_accessory)->prerequisite == 0)
                     x1_eMessageCpy(work->message, learnHelp[1]);
@@ -265,7 +264,7 @@ void x1_MenuSkillInfoMain(void) {
 
             x1_eMessageCpy(work->message, skillHelp[0]);
             if (skill->prerequisite != 0)
-                x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataSklNameGet)(skill->prerequisite)->name);
+                x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataSklNameGet)(skill->prerequisite)[0]);
             x1_eMessageCat(skillHelp[2]);
         }
         break;
@@ -461,15 +460,15 @@ void x1_MenuSkillMenuMain(void) {
             self->window[i].close_callback_arg = &self->list[i];
             self->list[i].x1_cursor = 0;
             if (i != 1) {
-                self->list[i].hasPrompt = 0;
-                self->list[i].items = msg00_1_0036DD68[0];
+                self->list[i].rows = 0;
+                self->list[i].text = msg00_1_0036DD68[0];
             } else {
                 self->window[i].x = -182;
                 self->window[i].width = 169;
                 self->window[i].height = 102;
-                self->list[i].hasPrompt = 1;
-                self->list[i].items = msg01_2_0036DD70[0];
-                self->list[i].prompt = msg01_2_0036DD70[1];
+                self->list[i].rows = 1;
+                self->list[i].text = msg01_2_0036DD70[0];
+                self->list[i].heading = msg01_2_0036DD70[1];
             }
             self->window[i].state = WINDOWDX_STATE_OPEN;
             x1_WindowDXMain(&self->window[i]);
@@ -516,7 +515,7 @@ void x1_MenuSkillExMain(void) {
     short ribbonTarget[2];
     short messageTarget;
     int i;
-    SkillUnitOrg *unit;
+    UnitOrgRecord *unit;
     char *messageColor;
 
     switch (work->state) {
@@ -573,10 +572,10 @@ void x1_MenuSkillExMain(void) {
             work->number[i].x1_digits = 1;
             work->number[i].value = x1_SkillCharSkillLvGet(x1_MenuWork.characterNo);
         } else {
-            PlayerCharacter *character;
+            PlayerRecord *character;
 
             work->number[i].x1_digits = 4;
-            character = x1_dataPlChaGet(x1_MenuWork.characterNo);
+            character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
             work->number[i].value = character->skill_points;
         }
         x1_eNumberMain(&work->number[i]);
@@ -584,7 +583,7 @@ void x1_MenuSkillExMain(void) {
     /* Writes the colour escape bytes of this message string in place, although it is read-only data. */
     messageColor = (char *)msg00_3_0036DD78[2] + 1;
     unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
-    if (x1_MenuWork.list_select < 0 || unit->setSkill[0] + unit->setSkill[1] + unit->setSkill[2] == 0) {
+    if (x1_MenuWork.list_select < 0 || unit->skillId[0] + unit->skillId[1] + unit->skillId[2] == 0) {
         messageColor[2] = SKILL_TINT_DIM;
         messageColor[1] = SKILL_TINT_DIM;
         messageColor[0] = SKILL_TINT_DIM;
@@ -641,9 +640,9 @@ void x1_MenuSkillL1R1Main(void) {
         if (menuState == SKILL_COMMAND) {
             target[0] = 8;
             target[1] = 475;
-            if (x1_PadData.pressed & PAD_L1) {
+            if (x1_PadData[0].pressed & PAD_L1) {
                 self->slideOffset[0] = -SKILL_ARROW_KICK;
-            } else if (x1_PadData.pressed & PAD_R1) {
+            } else if (x1_PadData[0].pressed & PAD_R1) {
                 self->slideOffset[1] = SKILL_ARROW_KICK;
             }
         }
@@ -680,7 +679,7 @@ const char x1_skillSetListText[11] = "Set Skills";
  */
 void x1_MenuSkillSetListMain(void) {
     MenuSkillSetListWork *self = x1_MenuSkillSetList;
-    SkillUnitOrg *unit;
+    UnitOrgRecord *unit;
     short targetX;
     int i;
 
@@ -713,10 +712,10 @@ void x1_MenuSkillSetListMain(void) {
         x1_WindowDXMain(&self->window);
         unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
         for (i = 0; i < 3; i++) {
-            if (unit->setSkill[i] != 0) {
+            if (unit->skillId[i] != 0) {
                 self->message[i].x = self->window.x + 43;
                 self->message[i].y = self->window.y + i * SKILL_ROW_HEIGHT + 3;
-                self->message[i].text = x1_MenuTextGet(SKILL_TEXT_TYPE + (unsigned short)unit->setSkill[i])->name;
+                self->message[i].text = x1_MenuTextGet(SKILL_TEXT_TYPE + (unsigned short)unit->skillId[i])->name;
                 x1_eMessageMain(&self->message[i]);
             }
         }
@@ -786,9 +785,9 @@ void x1_MenuSkillCategoryMain(void) {
                 icon->sprite.color[1] = SKILL_TINT_BRIGHT;
                 icon->sprite.color[0] = SKILL_TINT_BRIGHT;
             }
-            if (x1_PadData.repeat & PAD_LEFT) {
+            if (x1_PadData[0].direction_repeated & PAD_LEFT) {
                 work->edgeDelta[0] = -SKILL_ARROW_KICK;
-            } else if (x1_PadData.repeat & PAD_RIGHT) {
+            } else if (x1_PadData[0].direction_repeated & PAD_RIGHT) {
                 work->edgeDelta[1] = SKILL_ARROW_KICK;
             }
             /* fall through */
@@ -890,7 +889,7 @@ static int MenuSkillListChange00(void) {
     int *sortRow = x1_MenuSortAddrGet(0);
     MenuListEntry *rows = x1_MenuListGet(0);
     WindowSPCursor *window = &x1_MenuSkillList->window;
-    PlayerCharacter *character = x1_dataPlChaGet(x1_MenuWork.characterNo);
+    PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
     int count;
     int i;
 
@@ -1115,32 +1114,32 @@ void x1_MenuSkill(void) {
         int id;
 
         heap = x1_MainMenuWorkEnd;
-        x1_SkillDataBuf = (MenuSkillData *)(((int)heap + (SKILL_ALIGN - 1)) & ~(SKILL_ALIGN - 1));
+        x1_SkillDataBuf = __builtin_align_up(heap, SKILL_ALIGN);
         x1_xglCdReadFile(x1_skillDataPath, x1_SkillDataBuf, 0, 1);
         heap = (unsigned char *)x1_SkillDataBuf + SKILL_DATA_SIZE;
         x1_MenuSkillPas = heap;
-        heap = (unsigned char *)x1_MenuSkillPas + SKILL_PAS_SIZE;
+        heap = x1_MenuSkillPas + 1;
         x1_MenuSkillPas->state = SKILL_BLOCK_INIT;
         x1_MenuSkillInfo = heap;
-        heap = (unsigned char *)x1_MenuSkillInfo + SKILL_INFO_SIZE;
+        heap = x1_MenuSkillInfo + 1;
         x1_MenuSkillInfo->state = SKILL_BLOCK_INIT;
         x1_MenuSkillStatus = heap;
-        heap = (unsigned char *)x1_MenuSkillStatus + SKILL_STATUS_SIZE;
+        heap = x1_MenuSkillStatus + 1;
         x1_MenuSkillStatus->state = SKILL_BLOCK_INIT;
         x1_MenuSkillMenu = heap;
-        heap = (unsigned char *)x1_MenuSkillMenu + SKILL_MENU_SIZE;
+        heap = x1_MenuSkillMenu + 1;
         x1_MenuSkillMenu->state = SKILL_BLOCK_INIT;
         x1_MenuSkillEx = heap;
-        heap = (unsigned char *)x1_MenuSkillEx + SKILL_EX_SIZE;
+        heap = x1_MenuSkillEx + 1;
         x1_MenuSkillEx->state = SKILL_BLOCK_INIT;
         x1_MenuSkillL1R1 = heap;
-        heap = (unsigned char *)x1_MenuSkillL1R1 + SKILL_L1R1_SIZE;
+        heap = x1_MenuSkillL1R1 + 1;
         x1_MenuSkillL1R1->state = SKILL_BLOCK_INIT;
         x1_MenuSkillSetList = heap;
-        heap = (unsigned char *)x1_MenuSkillSetList + SKILL_SET_LIST_SIZE;
+        heap = x1_MenuSkillSetList + 1;
         x1_MenuSkillSetList->state = SKILL_BLOCK_INIT;
         x1_MenuSkillCategory = heap;
-        heap = (unsigned char *)x1_MenuSkillCategory + SKILL_CATEGORY_SIZE;
+        heap = x1_MenuSkillCategory + 1;
         x1_MenuSkillCategory->state = SKILL_BLOCK_INIT;
         x1_MenuSkillList = heap;
         x1_MenuSkillList->state = SKILL_BLOCK_INIT;
@@ -1187,11 +1186,11 @@ void x1_MenuSkill(void) {
         if (x1_MenuWork.wait != 0) {
             break;
         }
-        if (x1_PadData.repeat & (PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT)) {
+        if (x1_PadData[0].direction_repeated & (PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT)) {
             if (x1_MenuWork.partyCount == 1) {
                 break;
             }
-            switch (x1_PadData.repeat) {
+            switch (x1_PadData[0].direction_repeated) {
             case PAD_UP: x1_MenuWork.partyCursor -= 2; break;
             case PAD_DOWN: x1_MenuWork.partyCursor += 2; break;
             case PAD_LEFT: x1_MenuWork.partyCursor -= 1; break;
@@ -1205,7 +1204,7 @@ void x1_MenuSkill(void) {
             }
             x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             x1_MenuWork.characterNo = MenuSkillParty[x1_MenuWork.partyCursor];
-        } else if (x1_PadData.pressed == PAD_CIRCLE) {
+        } else if (x1_PadData[0].pressed == PAD_CIRCLE) {
             if (x1_MenuMainCharCheck(x1_MenuWork.characterNo) != 0) {
                 x1_MenuWork.next_state = SKILL_COMMAND;
                 x1_MenuWork.wait = SKILL_WAIT_COMMAND;
@@ -1215,7 +1214,7 @@ void x1_MenuSkill(void) {
                 x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 x1_MenuWork.char_denied = 1;
             }
-        } else if (x1_PadData.pressed == PAD_CROSS) {
+        } else if (x1_PadData[0].pressed == PAD_CROSS) {
             x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             x1_MenuWork.next_state = SKILL_LEAVE;
         }
@@ -1226,7 +1225,7 @@ void x1_MenuSkill(void) {
         if (x1_MenuWork.wait != 0) {
             break;
         }
-        if (x1_PadData.pressed == PAD_L1) {
+        if (x1_PadData[0].pressed == PAD_L1) {
             int i;
 
             for (i = 0; i < x1_MenuWork.partyCount; i++) {
@@ -1243,7 +1242,7 @@ void x1_MenuSkill(void) {
             x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             x1_MenuKeepSelectReset();
         }
-        if (x1_PadData.pressed == PAD_R1) {
+        if (x1_PadData[0].pressed == PAD_R1) {
             int i;
 
             for (i = 0; i < x1_MenuWork.partyCount; i++) {
@@ -1261,7 +1260,7 @@ void x1_MenuSkill(void) {
             x1_MenuKeepSelectReset();
         }
         x1_MenuWork.commandCursor = x1_MenuSelectMove(x1_MenuWork.commandCursor, SKILL_COMMAND_COUNT, 0);
-        if (x1_PadData.pressed == PAD_CIRCLE) {
+        if (x1_PadData[0].pressed == PAD_CIRCLE) {
             unsigned char command_state[SKILL_COMMAND_COUNT] = {SKILL_LEARN, SKILL_EQUIP, SKILL_CHARACTER};
 
             x1_MenuWork.list_select = -1;
@@ -1275,7 +1274,7 @@ void x1_MenuSkill(void) {
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
             }
         }
-        if (x1_PadData.pressed == PAD_CROSS) {
+        if (x1_PadData[0].pressed == PAD_CROSS) {
             x1_MenuWork.next_state = SKILL_CHARACTER;
             x1_MenuWork.wait = SKILL_WAIT_OPEN;
             x1_MenuKeepSelectReset();
@@ -1290,12 +1289,12 @@ void x1_MenuSkill(void) {
             MenuSkillListChange00();
         }
         if (x1_MenuWork.wait == 0) {
-            x1_MenuWork.list_select = x1_WindowSPSelect(&x1_MenuSkillList->window, x1_PadData.repeat);
+            x1_MenuWork.list_select = x1_WindowSPSelect(&x1_MenuSkillList->window, x1_PadData[0].direction_repeated);
             if (x1_MenuWork.list_select >= 0) {
                 x1_WindowSPKeepSelect(&x1_MenuSkillList->window, &x1_MenuKeepSelect[x1_MenuWork.mode * SKILL_KEEP_SLOT_SIZE]);
                 x1_MenuWork.list_accessory = x1_MenuSortGet(0, x1_MenuWork.list_select);
             }
-            if (x1_PadData.repeat == PAD_LEFT) {
+            if (x1_PadData[0].direction_repeated == PAD_LEFT) {
                 if (x1_MenuWork.mode == 0) {
                     x1_MenuWork.mode = SKILL_LIST_TAB_COUNT - 1;
                 } else {
@@ -1305,7 +1304,7 @@ void x1_MenuSkill(void) {
                 x1_MenuWork.list_select = MenuSkillListChange00();
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
-            if (x1_PadData.repeat == PAD_RIGHT) {
+            if (x1_PadData[0].direction_repeated == PAD_RIGHT) {
                 if (x1_MenuWork.mode == SKILL_LIST_TAB_COUNT - 1) {
                     x1_MenuWork.mode = 0;
                 } else {
@@ -1315,10 +1314,10 @@ void x1_MenuSkill(void) {
                 x1_MenuWork.list_select = MenuSkillListChange00();
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
-            if (x1_PadData.pressed == PAD_CIRCLE && x1_MenuWork.list_select >= 0) {
+            if (x1_PadData[0].pressed == PAD_CIRCLE && x1_MenuWork.list_select >= 0) {
                 short accessory = x1_MenuSortGet(0, x1_MenuWork.list_select);
                 SkillRecord *data = X1_OVERLAY_CALL(1, x1_dataAccGet)(accessory);
-                PlayerCharacter *character = x1_dataPlChaGet(x1_MenuWork.characterNo);
+                PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
                 int cost = x1_SkillGetPtGet(accessory);
 
                 if (data->prerequisite != 0 && x1_SkillCharSkillLvGet(x1_MenuWork.characterNo) >= x1_SkillSetLvGet(accessory) &&
@@ -1331,7 +1330,7 @@ void x1_MenuSkill(void) {
                 }
                 x1_MenuWork.list_select = MenuSkillListChange00();
             }
-            if (x1_PadData.pressed == PAD_CROSS) {
+            if (x1_PadData[0].pressed == PAD_CROSS) {
                 x1_MenuWork.next_state = SKILL_COMMAND;
                 x1_MenuWork.wait = SKILL_WAIT_CHOICE;
                 if (x1_MenuCursorKeepCheck() == 0) {
@@ -1354,7 +1353,7 @@ void x1_MenuSkill(void) {
             break;
         }
         x1_MenuWork.itemCursor = x1_MenuSelectMove(x1_MenuWork.itemCursor, SKILL_CONFIRM_CHOICE_COUNT, 0);
-        if (x1_PadData.pressed == PAD_CIRCLE) {
+        if (x1_PadData[0].pressed == PAD_CIRCLE) {
             if (x1_MenuWork.itemCursor == 0) {
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 x1_MenuWork.next_state = SKILL_EXTRACT;
@@ -1363,7 +1362,7 @@ void x1_MenuSkill(void) {
                 x1_MenuWork.next_state = SKILL_LEARN;
             }
         }
-        if (x1_PadData.pressed == PAD_CROSS) {
+        if (x1_PadData[0].pressed == PAD_CROSS) {
             x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             x1_MenuWork.next_state = SKILL_LEARN;
         }
@@ -1380,7 +1379,7 @@ void x1_MenuSkill(void) {
             x1_SkillCharPointPlus(x1_MenuWork.characterNo, cost);
             x1_xglSoundEffectNormalID(SE_LEARN, 0);
         }
-        if (x1_MenuWork.wait == 0 && x1_PadData.pressed == PAD_CIRCLE) {
+        if (x1_MenuWork.wait == 0 && x1_PadData[0].pressed == PAD_CIRCLE) {
             x1_MenuWork.next_state = SKILL_LEARN;
         }
         break;
@@ -1394,11 +1393,11 @@ void x1_MenuSkill(void) {
         if (x1_MenuWork.wait != 0) {
             break;
         }
-        x1_MenuWork.list_select = x1_WindowSPSelect(&x1_MenuSkillList->window, x1_PadData.repeat);
+        x1_MenuWork.list_select = x1_WindowSPSelect(&x1_MenuSkillList->window, x1_PadData[0].direction_repeated);
         if (x1_MenuWork.list_select >= 0) {
             x1_WindowSPKeepSelect(&x1_MenuSkillList->window, &x1_MenuKeepSelect[KEEP_EQUIP * SKILL_KEEP_SLOT_SIZE]);
         }
-        if (x1_PadData.repeat == PAD_SQUARE && x1_MenuWork.list_select >= 0) {
+        if (x1_PadData[0].direction_repeated == PAD_SQUARE && x1_MenuWork.list_select >= 0) {
             int x1_start = x1_MenuWork.list_select + 1;
             int count = x1_MenuSortCheck(0);
             MenuListEntry *rows = x1_MenuListGet(0);
@@ -1414,7 +1413,7 @@ void x1_MenuSkill(void) {
             x1_WindowSPSelectJump(&x1_MenuSkillList->window, row);
             x1_xglSoundEffectNormalID(SE_DECIDE, 0);
         }
-        if (x1_PadData.pressed == PAD_CIRCLE && x1_MenuWork.list_select >= 0) {
+        if (x1_PadData[0].pressed == PAD_CIRCLE && x1_MenuWork.list_select >= 0) {
             short accessory = x1_MenuSortGet(0, x1_MenuWork.list_select);
             int slot = x1_MenuSkillEquipCheck(x1_MenuWork.characterNo, accessory);
 
@@ -1427,7 +1426,7 @@ void x1_MenuSkill(void) {
             }
             x1_MenuWork.list_select = MenuSkillListChange01();
         }
-        if (x1_PadData.pressed == PAD_CROSS) {
+        if (x1_PadData[0].pressed == PAD_CROSS) {
             x1_xglSoundEffectNormalID(SE_CANCEL, 0);
             x1_MenuWork.next_state = SKILL_COMMAND;
             x1_MenuWork.wait = SKILL_WAIT_CHOICE;

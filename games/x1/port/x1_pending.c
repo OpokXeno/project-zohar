@@ -337,13 +337,6 @@ X1_PENDING int x1_MenuPasLengthGet(const char *text) {
     return 0;
 }
 
-/* ---- Ether menu (main/menu_ether.c) ---- */
-
-X1_PENDING void x1_MenuEther(void) {
-    X1_PENDING_CALLED();
-    NOTE("the ether menu (MenuEther)");
-}
-
 /* ---- Models of the menus (main/menu_model.c) ---- */
 
 X1_PENDING void x1_MenuModelAllBreak(void) {
@@ -406,25 +399,11 @@ X1_PENDING int x1_MenuModelWeaponCreate(void *unit, int drawType, int weaponInde
     return 0;
 }
 
-/* ---- Skill menu (main/menu_skill.c) ---- */
-
-X1_PENDING void x1_MenuSkill(void) {
-    X1_PENDING_CALLED();
-    NOTE("the skill menu (MenuSkill)");
-}
-
 /* ---- System menu (main/menu_system.c) ---- */
 
 X1_PENDING void x1_MenuSystem(void) {
     X1_PENDING_CALLED();
     NOTE("the system menu (MenuSystem)");
-}
-
-/* ---- Tech menu (main/menu_tec.c) ---- */
-
-X1_PENDING void x1_MenuTec(void) {
-    X1_PENDING_CALLED();
-    NOTE("the tech menu (MenuTec)");
 }
 
 /* ---- Database menu (overlay 2: tsk_umn_object_task_main.c) ---- */

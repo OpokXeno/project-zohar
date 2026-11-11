@@ -70,10 +70,11 @@ _Static_assert(sizeof(WpnRecord) == 0x20, "a weapon record of the battle data is
 
 typedef struct EthRecord {
     unsigned char unmodeled_00[2];
-    unsigned short flags; /* +0x02: bit 0x2000 is tested by unitCmdEther */
-    unsigned char unmodeled_04[2];
-    short tecId; /* +0x06: the technique of the ether */
-    unsigned char unmodeled_08[4];
+    unsigned short flags; /* +0x02: bit 0x2000 is tested by unitCmdEther, 0x4000 forbids a transfer in the ether menu */
+    short capCost;        /* +0x04: the Wt the ether takes when it is set */
+    short tecId;          /* +0x06: the technique of the ether */
+    short pointCost;      /* +0x08: the E.Pts an evolution costs, half of it a transfer */
+    unsigned char unmodeled_0a[2];
 } EthRecord;
 
 _Static_assert(sizeof(EthRecord) == 0x0C, "an ether record of the battle data is 0x0C bytes");

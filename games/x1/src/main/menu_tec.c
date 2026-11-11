@@ -11,6 +11,8 @@
 #include "main/menu_para_pt_rate_get.h"
 #include "main/open_close_main.h"
 #include "main/xgl_dma.h"
+#include "main/chara_record.h"
+#include "ov01/data_unit_org_get.h"
 
 /* Sound effect ids (xglSoundEffectNormalID); see also SE_* in shared.h. */
 #define SE_EQUIP 12
@@ -72,12 +74,25 @@ enum MenuTecState {
 #define MENU_TEC_X_HIDDEN_RIGHT 528
 #define MENU_TEC_X_SHOWN 288
 
+/*
+ * The work of the help window's close callback MenuInfoWindow, which reads and
+ * writes it as a whole MenuTopInfoPanel. This is that record's layout: its
+ * prefix, then its pointer-free tail, so it has the real size on both targets
+ * (0x1B0 bytes on the console, 0x1C0 on the host). MenuTopInfoPanel lives in
+ * src/main/menu_top_command_check.h, which cannot be included here because it
+ * gives MenuWork another type. Publishing it in include/ is a follow-up.
+ */
 typedef struct MenuTecInfoDetail {
     short x;
     short y;
-    unsigned char unmodeled_04[4];
-    int visible;
-    char *message;
+    signed char flag;
+    unsigned char page;
+    unsigned char lineCount;
+    unsigned char blink;
+    int inputLock;
+    const char *message; /* the panel's text */
+    EMessageParam render;
+    unsigned char unmodeled_tail[0x15C];
 } MenuTecInfoDetail;
 
 typedef struct MenuTecInfoWork {
@@ -87,39 +102,19 @@ typedef struct MenuTecInfoWork {
     unsigned char showActionHelp;
     int color;
     WindowDX window;
-    unsigned char unmodeled_19c[4];
     MenuTecInfoDetail detail;
-    unsigned char unmodeled_1b0[0x350 - 0x1b0];
     char message[MENU_TEC_INFO_MESSAGE_SIZE];
 } MenuTecInfoWork;
 
 typedef struct MenuTecData {
-    unsigned char unmodeled_00[8];
+    unsigned char basePower[MENU_TEC_PER_CHARACTER]; /* the base power of each technique, not read by the menu */
     unsigned char levelPointIncrement[MENU_TEC_PER_CHARACTER];
     unsigned short levelPointBase[MENU_TEC_PER_CHARACTER];
     unsigned short speedPointCost[MENU_TEC_PER_CHARACTER];
     unsigned short waitPointCost[MENU_TEC_PER_CHARACTER];
 } MenuTecData;
 
-typedef struct MenuTecEquipRecord {
-    unsigned char unmodeled_00[0x82];
-    short techniqueId[MENU_TEC_SLOT_COUNT]; /* +0x82 */
-} MenuTecEquipRecord;
-
-typedef struct MenuTecCharTechnique {
-    short levelAdjustment;
-    short waitAdjustment;
-    short useCount;
-    short targetCount;
-    unsigned char unmodeled_08[4];
-} MenuTecCharTechnique;
-
-typedef struct MenuTecCharacter {
-    unsigned char unmodeled_00[0x0c];
-    int points;
-    unsigned char unmodeled_10[0x3c];
-    MenuTecCharTechnique technique[MENU_TEC_PER_CHARACTER];
-} MenuTecCharacter;
+_Static_assert(sizeof(MenuTecData) == 0x40, "a tecdata.bin record is 64 bytes");
 
 typedef struct MenuTecPasWork MenuTecPasWork;
 
@@ -167,30 +162,18 @@ struct MenuTecSetWinWork {
     ECursolMainData x1_cursor; /* +0x61C */
 };
 
-typedef struct x1_MenuTecList {
-    unsigned char unmodeled_00[0x02];
-    unsigned short hasPrompt; /* +0x02 */
-    int x1_cursor;               /* +0x04 */
-    const char *items;        /* +0x08 */
-    const char *prompt;       /* +0x0C */
-    unsigned char unmodeled_10[0x5F8 - 0x10];
-} MenuTecSelectList;
-
+/* The two selection windows. Each list is the work of the close callback
+ * MenuSelectWindow: rows 0 draws a command list, 1 a text line under a heading. */
 struct MenuTecMenuWork {
     unsigned char state; /* +0x000 */
     unsigned char unmodeled_01[3];
-    int color;                 /* +0x004 */
-    WindowDX window[2];        /* +0x008 */
-    MenuTecSelectList list[2]; /* +0x330 */
+    int color;                /* +0x004 */
+    WindowDX window[2];       /* +0x008 */
+    MenuTopMenuPanel list[2]; /* +0x330 */
 };
 
-typedef struct MenuTecL1R1Sprite {
-    unsigned char unmodeled_00[0x04];
-    short x;  /* +0x04 */
-    short y;  /* +0x06 */
-    int work; /* +0x08 */
-    unsigned char unmodeled_0c[0x28 - 0x0c];
-} MenuTecL1R1Sprite;
+/* The sprites of this menu are the shared sprite widget (eSpriteSet, eSpriteMain). */
+typedef ESprite MenuTecL1R1Sprite;
 
 struct MenuTecL1R1Work {
     unsigned char state; /* +0x00 */
@@ -228,8 +211,6 @@ typedef struct MenuTecExWork {
     unsigned char unmodeled_01[3];
     unsigned int drawOrder;
     MenuTecExRow row[1];
-    /* MenuTec's constructor advances 0x248 bytes past this allocation. */
-    unsigned char unmodeled_128[0x248 - 0x128];
 } MenuTecExWork;
 
 struct MenuStatusPanelWindow;
@@ -247,50 +228,17 @@ typedef struct MenuTecStatusHeader {
     int color;
 } MenuTecStatusHeader;
 
-typedef struct MenuTecStatusRecord {
-    signed char characterNo;
-    unsigned char unmodeled_01;
-    unsigned char unmodeled_02[2];
-    short offsetX;
-    short offsetY;
-    unsigned char unmodeled_08[0x834 - 8];
-} MenuTecStatusRecord;
-
-typedef struct MenuTecStatusWindow {
-    short x;
-    short y;
-    int color;
-    short width;
-    short height;
-    const char *title;
-    unsigned char state;
-    unsigned char ribbonInitialized;
-    unsigned char unmodeled_12[2];
-    void (*display)(WindowDX *, void *);
-    MenuTecStatusRecord *displayData;
-    unsigned char unmodeled_1c[0x188 - 0x1c];
-} MenuTecStatusWindow;
-
-typedef struct MenuTecStatusWindowEntry {
-    MenuTecStatusHeader header;
-    MenuTecStatusWindow window;
-} MenuTecStatusWindowEntry;
-
-typedef struct MenuTecStatusRecordEntry {
-    MenuTecStatusHeader header;
-    MenuTecStatusRecord record;
-} MenuTecStatusRecordEntry;
-
-typedef struct MenuTecStatusCursorEntry {
-    MenuTecStatusHeader header;
-    ECursolMainData x1_cursor;
-} MenuTecStatusCursorEntry;
-
+/*
+ * The status windows, one per roster member: the shared header, the windows,
+ * the panel each window's close callback MenuStatusDisp draws, and the cursors.
+ * In the original the windows follow the header directly, the panels follow the
+ * windows (0x840 bytes each) and the cursors follow the panels.
+ */
 typedef struct MenuTecStatusWork {
-    MenuTecStatusWindowEntry window[MENU_TEC_ROSTER_MAX];
-    MenuTecStatusRecordEntry detail[MENU_TEC_ROSTER_MAX];
-    MenuTecStatusCursorEntry x1_cursor[2];
-    MenuTecStatusHeader endHeader;
+    MenuTecStatusHeader header;
+    WindowDX window[MENU_TEC_ROSTER_MAX];
+    MenuStatusPanel detail[MENU_TEC_ROSTER_MAX];
+    ECursolMainData x1_cursor[2];
 } MenuTecStatusWork;
 
 typedef struct MenuTecList2Row {
@@ -386,10 +334,10 @@ extern const char x1_waitLevelA5Text[8];
 extern const char x1_waitLevelA1Text[8];
 extern const char x1_waitLevelA2Text[8];
 
-/* The limited and unlimited speed value strings used by msg02_9. */
-extern const char speedLimitedValue[];
+/* The SPEED value of the upgrade window: LW while the speed can still be raised, HI after. */
+static const char speedLimitedValue[] = "LW";
 
-extern const char speedUnlimitedValue[];
+static const char speedUnlimitedValue[] = "HI";
 
 void x1_WindowSPSet(WindowSPCursor *x1_cursor);
 void x1_WindowSPMain(WindowSPCursor *x1_cursor);
@@ -398,20 +346,22 @@ void *x1_MenuTecDataGet(int chrNo);
 TecInitEntry *x1_MenuTecSaveDataGet(int chrNo);
 int x1_MenuTecNextSpeedPointGet(int chrNo, int point);
 
-/* Returns the running character's MenuTecCharacter record; its points field is at +0x0C. */
-MenuTecCharacter *x1_dataPlChaGet(int chrNo);
+/* The player record of a character (ov01): T.Pts and the Tech Attack slots. */
+PlayerRecord *x1_dataPlChaGet(int chrNo);
 
 int x1_MenuTecTLevLimitCheck(int chrNo, int point);
 int x1_MenuTecNextTLevPointGet(int chrNo, int point);
-/*
- * Returns the running character's parameter record. Callers read only the six
- * equipped technique ids at +0x82 (MenuTecEquipRecord). The full record is
- * CharParaData in menu_para_pt_rate_get.c.
- */
-MenuTecEquipRecord *x1_dataUnitOrgGet(int chrNo);
+/* The unit record of a character (ov01): the six technique slots. */
+UnitOrgRecord *x1_dataUnitOrgGet(int chrNo);
 
-/* Returns the metadata record of a technique, or NULL with a diagnostic print for a non-positive index. */
-unsigned char *x1_dataTecGet(int tecBit);
+/* The battle record of a technique (ov01), or NULL with a diagnostic print for a non-positive id. */
+TecRecord *x1_dataTecGet(int tecId);
+
+/* Sets technique specialId in slot `slot` of the character's unit record (ov01 calc.c). */
+int x1_calcSpecEquipOrg(int charaId, int slot, int specialId);
+
+/* Nonzero when the cursor-keep option is on (menu_1.c). */
+int x1_MenuCursorKeepCheck(void);
 
 /* Maps a technique bit (45 to 98) to its index within its group of bits, or -1 outside the groups. */
 int x1_BitToTecNo(int bit);
@@ -427,7 +377,7 @@ int x1_MenuTecWaitLimitCheck(int chrNo, int point);
 int x1_MenuTecCharTLevUpCheck(void);
 int x1_MenuTecCharSpeedUpCheck(void);
 int x1_MenuTecCharWaitUpCheck(void);
-int x1_dataSpecLearnGet(int chrNo, int tecNo);
+short x1_dataSpecLearnGet(int chrNo, int tecNo);
 void *x1_MenuSortAddrGet(int list);
 int x1_MenuSortGet(int listIndex, int entryIndex);
 char *x1_MenuCharNameGet(int characterNo);
@@ -533,14 +483,14 @@ int x1_MenuTecTLevLimitCheck(int chrNo, int point) {
 void x1_MenuTecTLevUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xffff;
     TecInitEntry *saveData = x1_MenuTecSaveDataGet(maskedChrNo);
-    MenuTecCharacter *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
+    PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
 
     if (point >= 0) {
         int points = x1_MenuTecNextTLevPointGet(chrNo, point);
 
         saveData->level[point]++;
-        character->technique[point].levelAdjustment = saveData->level[point] * 3 - 3;
-        character->points -= points;
+        character->special[point].levelAdjustment = saveData->level[point] * 3 - 3;
+        character->tech_points -= points;
     }
 }
 
@@ -565,13 +515,13 @@ int x1_MenuTecSpeedLimitCheck(int chrNo, int point) {
 void x1_MenuTecSpeedUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xFFFF;
     TecInitEntry *saveData = x1_MenuTecSaveDataGet(maskedChrNo);
-    MenuTecCharacter *unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
+    PlayerRecord *unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
 
     if (point >= 0) {
         int points = x1_MenuTecNextSpeedPointGet(chrNo, point);
 
         saveData->speed[point] = 1;
-        unit->points -= points;
+        unit->tech_points -= points;
     }
 }
 
@@ -596,25 +546,25 @@ int x1_MenuTecWaitLimitCheck(int chrNo, int point) {
 void x1_MenuTecWaitUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xffff;
     TecInitEntry *saveData = x1_MenuTecSaveDataGet(chrNo);
-    MenuTecCharacter *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
+    PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
 
     if (point >= 0) {
         int points = x1_MenuTecNextWaitPointGet(chrNo, point);
 
         saveData->wait[point]--;
-        character->technique[point].waitAdjustment = saveData->wait[point];
-        character->points -= points;
+        character->special[point].waitAdjustment = saveData->wait[point];
+        character->tech_points -= points;
     }
 }
 
 int x1_MenuTecCharTLevUpCheck(void) {
-    MenuTecCharacter *characterData;
+    PlayerRecord *characterData;
     int nextPoint;
 
     if (x1_MenuTecTLevLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
         characterData = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
         nextPoint = x1_MenuTecNextTLevPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
-        if (characterData->points >= nextPoint)
+        if (characterData->tech_points >= nextPoint)
             return 1;
     }
 
@@ -622,26 +572,26 @@ int x1_MenuTecCharTLevUpCheck(void) {
 }
 
 int x1_MenuTecCharSpeedUpCheck(void) {
-    MenuTecCharacter *characterData;
+    PlayerRecord *characterData;
     int nextPoint;
 
     if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
         characterData = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
         nextPoint = x1_MenuTecNextSpeedPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
-        if (characterData->points >= nextPoint)
+        if (characterData->tech_points >= nextPoint)
             return 1;
     }
     return 0;
 }
 
 int x1_MenuTecCharWaitUpCheck(void) {
-    MenuTecCharacter *characterData;
+    PlayerRecord *characterData;
     int nextPoint;
 
     if (x1_MenuTecWaitLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
         characterData = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
         nextPoint = x1_MenuTecNextWaitPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
-        if (characterData->points >= nextPoint)
+        if (characterData->tech_points >= nextPoint)
             return 1;
     }
     return 0;
@@ -983,8 +933,8 @@ void x1_MenuTecMenuMain(void) {
         work->window[0].close_callback = x1_MenuSelectWindow;
         work->window[0].close_callback_arg = &work->list[0];
         work->list[0].x1_cursor = 0;
-        work->list[0].hasPrompt = 0;
-        work->list[0].items = msg00_1_0036DC78[0];
+        work->list[0].rows = 0;
+        work->list[0].text = msg00_1_0036DC78[0];
         work->window[0].state = 1;
         x1_WindowDXMain(&work->window[0]);
         work->window[0].state = 3;
@@ -998,9 +948,9 @@ void x1_MenuTecMenuMain(void) {
         work->window[1].close_callback = x1_MenuSelectWindow;
         work->window[1].close_callback_arg = &work->list[1];
         work->list[1].x1_cursor = 0;
-        work->list[1].hasPrompt = 1;
-        work->list[1].items = msg01_2_0036DC80[0];
-        work->list[1].prompt = msg01_2_0036DC80[1];
+        work->list[1].rows = 1;
+        work->list[1].text = msg01_2_0036DC80[0];
+        work->list[1].heading = msg01_2_0036DC80[1];
         work->window[1].state = 1;
         x1_WindowDXMain(&work->window[1]);
         work->window[1].state = 3;
@@ -1086,9 +1036,9 @@ void x1_MenuTecExMain(void) {
         case MENU_TEC_STATE_UPGRADE_ROW:
         case MENU_TEC_STATE_UPGRADE_CONFIRM:
         case MENU_TEC_STATE_UPGRADE_DONE: {
-            MenuTecCharacter *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+            PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
 
-            work->row[0].number.value = character->points;
+            work->row[0].number.value = character->tech_points;
             target[0] = 0;
             break;
         }
@@ -1185,44 +1135,44 @@ void x1_MenuTecStatusMain(void) {
     short targetDetail[8];
     int i;
 
-    switch (work->window[0].header.state) {
+    switch (work->header.state) {
     case MENU_TEC_WIDGET_INIT:
-        work->window[0].header.color = MENU_TEC_DRAW_KEY_STATUS;
+        work->header.color = MENU_TEC_DRAW_KEY_STATUS;
         for (i = 0; i < x1_MenuWork.rosterCount; i++) {
             short characterNo = MenuTecParty[i];
 
-            x1_WindowDXSet((WindowDX *)(void *)(&work->window[i].window));
-            work->window[i].window.x = (i & 1) * 816 - 272;
-            work->window[i].window.color = work->window[0].header.color;
-            work->window[i].window.y = i / 2 * 104 + 64;
-            work->window[i].window.width = 240;
-            work->window[i].window.height = 82;
-            work->window[i].window.ribbonInitialized = 1;
+            x1_WindowDXSet(&work->window[i]);
+            work->window[i].x = (i & 1) * 816 - 272;
+            work->window[i].style = work->header.color;
+            work->window[i].y = i / 2 * 104 + 64;
+            work->window[i].width = 240;
+            work->window[i].height = 82;
+            work->window[i].ribbon_initialized = 1;
             if (x1_PartyAttackerCheck(characterNo))
-                work->window[i].window.title = x1_MenuTagTextGet(MENU_TAG_COMBATANT);
+                work->window[i].tag_id = x1_MenuTagTextGet(MENU_TAG_COMBATANT);
             else
-                work->window[i].window.title = x1_MenuTagTextGet(MENU_TAG_RESERVE);
-            work->window[i].window.display = x1_MenuStatusDisp;
-            work->window[i].window.displayData = &work->detail[i].record;
-            work->detail[i].record.offsetX = 0;
-            work->detail[i].record.characterNo = characterNo;
-            work->detail[i].record.unmodeled_01 = 0;
-            work->detail[i].record.offsetY = 0;
-            work->window[i].window.state = 1;
-            x1_WindowDXMain((WindowDX *)(void *)(&work->window[i].window));
-            work->window[i].window.state = 3;
+                work->window[i].tag_id = x1_MenuTagTextGet(MENU_TAG_RESERVE);
+            work->window[i].close_callback = x1_MenuStatusDisp;
+            work->window[i].close_callback_arg = &work->detail[i];
+            work->detail[i].offsetX = 0;
+            work->detail[i].chrNo = characterNo;
+            work->detail[i].enabled = 0;
+            work->detail[i].offsetY = 0;
+            work->window[i].state = 1;
+            x1_WindowDXMain(&work->window[i]);
+            work->window[i].state = 3;
         }
         for (i = 0; i < 1; i++) {
-            x1_eCursolSet(&work->x1_cursor[i].x1_cursor, 0);
-            work->x1_cursor[i].x1_cursor.state = 0;
-            work->x1_cursor[i].x1_cursor.work = MENU_TEC_DRAW_KEY_TOP;
+            x1_eCursolSet(&work->x1_cursor[i], 0);
+            work->x1_cursor[i].state = 0;
+            work->x1_cursor[i].work = MENU_TEC_DRAW_KEY_TOP;
         }
-        work->window[0].header.mode = 0;
-        work->window[0].header.compact = 0;
-        work->window[0].header.transition = 0;
-        work->window[0].header.verticalFirst = 0;
-        work->window[0].header.previousCursor = x1_MenuWork.rosterCursor;
-        work->window[0].header.state = MENU_TEC_WIDGET_RUN;
+        work->header.mode = 0;
+        work->header.compact = 0;
+        work->header.transition = 0;
+        work->header.verticalFirst = 0;
+        work->header.previousCursor = x1_MenuWork.rosterCursor;
+        work->header.state = MENU_TEC_WIDGET_RUN;
         /* fallthrough */
     case MENU_TEC_WIDGET_RUN:
         /* Start from the default grid, then adjust the targets for the menu state. */
@@ -1236,15 +1186,15 @@ void x1_MenuTecStatusMain(void) {
         switch (x1_MenuWork.menu_state[3]) {
         case MENU_TEC_STATE_CHARACTER:
             if (x1_MenuWork.resetFlags & 1) {
-                work->window[0].header.mode = 1;
-                work->x1_cursor[0].x1_cursor.state = 0x20;
-                work->window[0].header.verticalFirst = 1;
-                if (work->window[0].header.compact & 1) {
+                work->header.mode = 1;
+                work->x1_cursor[0].state = 0x20;
+                work->header.verticalFirst = 1;
+                if (work->header.compact & 1) {
                     if (i != x1_MenuWork.rosterCursor) {
-                        work->window[i].window.y = 24;
-                        work->window[i].window.x = (i & 1) * 816 - 272;
+                        work->window[i].y = 24;
+                        work->window[i].x = (i & 1) * 816 - 272;
                     }
-                    work->window[0].header.compact &= ~1;
+                    work->header.compact &= ~1;
                 }
             }
             for (i = 0; i < x1_MenuWork.rosterCount; i++)
@@ -1259,23 +1209,23 @@ void x1_MenuTecStatusMain(void) {
         case MENU_TEC_STATE_UPGRADE_DONE:
             if (x1_MenuWork.resetFlags & 1) {
                 if (x1_MenuWork.menu_state[3] == MENU_TEC_STATE_MENU) {
-                    work->x1_cursor[0].x1_cursor.state = 0;
-                    work->window[0].header.previousCursor = x1_MenuWork.rosterCursor;
+                    work->x1_cursor[0].state = 0;
+                    work->header.previousCursor = x1_MenuWork.rosterCursor;
                 }
             }
-            if (work->window[0].header.previousCursor != x1_MenuWork.rosterCursor) {
-                work->window[x1_MenuWork.rosterCursor].window.x = 264;
-                work->window[x1_MenuWork.rosterCursor].window.y = 32;
-                work->window[0].header.previousCursor = x1_MenuWork.rosterCursor;
+            if (work->header.previousCursor != x1_MenuWork.rosterCursor) {
+                work->window[x1_MenuWork.rosterCursor].x = 264;
+                work->window[x1_MenuWork.rosterCursor].y = 32;
+                work->header.previousCursor = x1_MenuWork.rosterCursor;
             }
-            if (work->window[0].header.compact & 1) {
+            if (work->header.compact & 1) {
                 for (i = 0; i < x1_MenuWork.rosterCount; i++) {
                     if (i == x1_MenuWork.rosterCursor) {
                         targetX[i] = 264;
                         targetY[i] = 32;
                     } else {
                         targetX[i] = (i & 1) * 816 - 272;
-                        work->window[i].window.x = (i & 1) * 816 - 272;
+                        work->window[i].x = (i & 1) * 816 - 272;
                     }
                 }
             } else {
@@ -1285,41 +1235,41 @@ void x1_MenuTecStatusMain(void) {
                         targetY[i] = 32;
                     }
                 }
-                if (targetY[x1_MenuWork.rosterCursor] == work->window[x1_MenuWork.rosterCursor].window.y)
-                    work->window[0].header.compact |= 1;
+                if (targetY[x1_MenuWork.rosterCursor] == work->window[x1_MenuWork.rosterCursor].y)
+                    work->header.compact |= 1;
             }
-            work->window[0].header.mode = 0;
-            work->window[0].header.verticalFirst = 0;
+            work->header.mode = 0;
+            work->header.verticalFirst = 0;
             break;
         }
         /* Slide each window toward its target, horizontally or vertically first. */
         for (i = 0; i < x1_MenuWork.rosterCount; i++) {
-            if (!work->window[0].header.verticalFirst) {
-                x1_MoveSlide(&work->window[i].window.width, &targetWidth[i], 3.0f);
-                x1_MoveSlide(&work->window[i].window.height, &targetHeight[i], 3.0f);
-                x1_MoveSlide(&work->detail[i].record.offsetX, &targetDetail[i], 3.0f);
-                x1_MoveSlide(&work->window[i].window.x, &targetX[i], 3.0f);
-                if (work->window[i].window.x == targetX[i])
-                    x1_MoveSlide(&work->window[i].window.y, &targetY[i], 3.0f);
+            if (!work->header.verticalFirst) {
+                x1_MoveSlide(&work->window[i].width, &targetWidth[i], 3.0f);
+                x1_MoveSlide(&work->window[i].height, &targetHeight[i], 3.0f);
+                x1_MoveSlide(&work->detail[i].offsetX, &targetDetail[i], 3.0f);
+                x1_MoveSlide(&work->window[i].x, &targetX[i], 3.0f);
+                if (work->window[i].x == targetX[i])
+                    x1_MoveSlide(&work->window[i].y, &targetY[i], 3.0f);
             } else {
-                x1_MoveSlide(&work->window[i].window.y, &targetY[i], 3.0f);
-                if (work->window[i].window.y == targetY[i]) {
-                    x1_MoveSlide(&work->window[i].window.width, &targetWidth[i], 3.0f);
-                    x1_MoveSlide(&work->detail[i].record.offsetX, &targetDetail[i], 3.0f);
-                    x1_MoveSlide(&work->window[i].window.x, &targetX[i], 3.0f);
+                x1_MoveSlide(&work->window[i].y, &targetY[i], 3.0f);
+                if (work->window[i].y == targetY[i]) {
+                    x1_MoveSlide(&work->window[i].width, &targetWidth[i], 3.0f);
+                    x1_MoveSlide(&work->detail[i].offsetX, &targetDetail[i], 3.0f);
+                    x1_MoveSlide(&work->window[i].x, &targetX[i], 3.0f);
                 }
             }
             if (i == x1_MenuWork.rosterCursor)
-                work->window[i].window.color = 0x7f00;
+                work->window[i].style = 0x7f00;
             else
-                work->window[i].window.color = 0x7e00;
-            x1_WindowDXMain((WindowDX *)(void *)(&work->window[i].window));
+                work->window[i].style = 0x7e00;
+            x1_WindowDXMain(&work->window[i]);
         }
-        work->x1_cursor[0].x1_cursor.x = work->window[x1_MenuWork.rosterCursor].window.x + 3;
-        work->x1_cursor[0].x1_cursor.y =
-            work->window[x1_MenuWork.rosterCursor].window.y + work->window[x1_MenuWork.rosterCursor].window.height / 2 - 4;
-        work->x1_cursor[0].x1_cursor.work = MENU_TEC_DRAW_KEY_TOP;
-        x1_eCursolMain(&work->x1_cursor[0].x1_cursor);
+        work->x1_cursor[0].x = work->window[x1_MenuWork.rosterCursor].x + 3;
+        work->x1_cursor[0].y =
+            work->window[x1_MenuWork.rosterCursor].y + work->window[x1_MenuWork.rosterCursor].height / 2 - 4;
+        work->x1_cursor[0].work = MENU_TEC_DRAW_KEY_TOP;
+        x1_eCursolMain(&work->x1_cursor[0]);
         break;
     }
 }
@@ -1423,6 +1373,41 @@ void x1_MenuTecListMain(void) {
     }
 }
 
+/* Fills each row's equipment and technique names for the running character. */
+static void subMenuTecListChange(MenuTecList2Work *work) {
+    int i;
+    int j;
+    UnitOrgRecord *equipment = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
+
+    if (x1_MenuWork.characterNo == MENU_CHAR_JR) {
+        for (i = 0; i < 2; i++) {
+            for (j = 0; j < i * 2 + 2; j++) {
+                work->row[i].equipmentName[j].text = msg01_5[1];
+            }
+        }
+    } else {
+        MenuTecList2MessageIds messageIds = x1_list2MessageIdTable;
+
+        for (i = 0; i < 2; i++) {
+            for (j = 0; j < i * 2 + 2; j++) {
+                work->row[i].equipmentName[j].text = msg01_5[messageIds.id[j + i * 2]];
+            }
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        for (j = 0; j < i * 2 + 2; j++) {
+            short techniqueId = equipment->techniqueId[j + i * 2];
+
+            if (techniqueId) {
+                work->row[i].techniqueName[j].text =
+                    x1_MenuTextGet(MENU_ENTRY_ABILITY_BASE + (unsigned short)techniqueId)->name;
+            } else {
+                work->row[i].techniqueName[j].text = 0;
+            }
+        }
+    }
+}
+
 /*
  * Runs the two technique detail rows: builds them on first call and refreshes
  * their names for the current character.
@@ -1431,39 +1416,6 @@ void x1_MenuTecListMain2(void) {
     int i;
     int j;
     MenuTecList2Work *work = x1_MenuTecList2;
-
-    /* Fills each row's equipment and technique names for the running character. */
-    void subMenuTecListChange(void) {
-        MenuTecEquipRecord *equipment = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
-
-        if (x1_MenuWork.characterNo == MENU_CHAR_JR) {
-            for (i = 0; i < 2; i++) {
-                for (j = 0; j < i * 2 + 2; j++) {
-                    work->row[i].equipmentName[j].text = msg01_5[1];
-                }
-            }
-        } else {
-            MenuTecList2MessageIds messageIds = x1_list2MessageIdTable;
-
-            for (i = 0; i < 2; i++) {
-                for (j = 0; j < i * 2 + 2; j++) {
-                    work->row[i].equipmentName[j].text = msg01_5[messageIds.id[j + i * 2]];
-                }
-            }
-        }
-        for (i = 0; i < 2; i++) {
-            for (j = 0; j < i * 2 + 2; j++) {
-                short techniqueId = equipment->techniqueId[j + i * 2];
-
-                if (techniqueId) {
-                    work->row[i].techniqueName[j].text =
-                        x1_MenuTextGet(MENU_ENTRY_ABILITY_BASE + (unsigned short)techniqueId)->name;
-                } else {
-                    work->row[i].techniqueName[j].text = 0;
-                }
-            }
-        }
-    }
 
     MenuTecList2SpriteIds spriteIds;
     short targetX[8];
@@ -1559,18 +1511,18 @@ void x1_MenuTecListMain2(void) {
             targetX[1] = 0;
             targetX[0] = 0;
             work->x1_cursor.state = 0;
-            subMenuTecListChange();
+            subMenuTecListChange(work);
             break;
         case MENU_TEC_STATE_SET_SLOT:
             if (x1_MenuWork.resetFlags & 1)
                 x1_eCursolModeChange(&work->x1_cursor, 0x20);
             /* fallthrough */
         case MENU_TEC_STATE_SET_LIST: {
-            MenuTecCharacter *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+            PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
 
             if (x1_MenuWork.point >= 0) {
-                work->detailNumber[0].value = character->technique[x1_MenuWork.point].useCount;
-                work->detailNumber[1].value = character->technique[x1_MenuWork.point].targetCount;
+                work->detailNumber[0].value = character->special[x1_MenuWork.point].useCount;
+                work->detailNumber[1].value = character->special[x1_MenuWork.point].targetCount;
             } else {
                 work->detailNumber[0].value = -1;
                 work->detailNumber[1].value = -1;
@@ -1580,7 +1532,7 @@ void x1_MenuTecListMain2(void) {
             targetX[1] = 0;
             targetX[0] = 0;
             targetDetail = 0;
-            subMenuTecListChange();
+            subMenuTecListChange(work);
             break;
         }
         default: work->x1_cursor.state = 0; break;
@@ -1655,6 +1607,59 @@ void x1_MenuTecListMain2(void) {
     }
 }
 
+/* Fills the three rows from the technique under the cursor. */
+static void subListChange(MenuTecSetWinWork *work) {
+    int i;
+
+    work->row[0].number[0].value = x1_MenuTecSaveDataGet(x1_MenuWork.characterNo)->level[x1_MenuWork.point];
+    work->row[1].number[0].format = 10;
+    if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
+        work->row[1].number[0].text = msg02_9[0];
+    } else {
+        work->row[1].number[0].text = msg02_9[1];
+    }
+    work->row[2].number[0].format = 10;
+    work->row[2].number[0].text = msg03_10[x1_MenuTecSaveDataGet(x1_MenuWork.characterNo)->wait[x1_MenuWork.point]];
+    if (x1_MenuTecTLevLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
+        work->row[0].number[1].format = 0;
+        work->row[0].number[1].value = x1_MenuTecNextTLevPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
+    } else {
+        work->row[0].number[1].format = 9;
+    }
+    if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
+        work->row[1].number[1].format = 0;
+        work->row[1].number[1].value = x1_MenuTecNextSpeedPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
+    } else {
+        work->row[1].number[1].format = 9;
+    }
+    if (x1_MenuTecWaitLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
+        work->row[2].number[1].format = 0;
+        work->row[2].number[1].value = x1_MenuTecNextWaitPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
+    } else {
+        work->row[2].number[1].format = 9;
+    }
+    if (x1_MenuTecTLevLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0 && x1_MenuTecCharTLevUpCheck() != 0) {
+        work->row[0].label[1].render.text = msg01_8_0036DCB8[0];
+    } else {
+        work->row[0].label[1].render.text = 0;
+    }
+    if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0 && x1_MenuTecCharSpeedUpCheck() != 0) {
+        work->row[1].label[1].render.text = msg01_8_0036DCB8[0];
+    } else {
+        work->row[1].label[1].render.text = 0;
+    }
+    if (x1_MenuTecWaitLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0 && x1_MenuTecCharWaitUpCheck() != 0) {
+        work->row[2].label[1].render.text = msg01_8_0036DCB8[0];
+    } else {
+        work->row[2].label[1].render.text = 0;
+    }
+    for (i = 0; i < 3; i++) {
+        work->row[i].label[1].color[0] = 96;
+        work->row[i].label[1].color[2] = 96;
+        work->row[i].label[1].color[1] = 0x80;
+    }
+}
+
 /*
  * Runs the upgrade window for the selected technique: builds it on first call,
  * fills its level, speed and wait rows, and slides it in for the list states.
@@ -1664,57 +1669,6 @@ void x1_MenuTecSetWinMain(void) {
     int i;
     short slide;
     int j;
-
-    /* Fills the three rows from the technique under the cursor. */
-    void subListChange(void) {
-        work->row[0].number[0].value = x1_MenuTecSaveDataGet(x1_MenuWork.characterNo)->level[x1_MenuWork.point];
-        work->row[1].number[0].format = 10;
-        if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
-            work->row[1].number[0].value = (int)msg02_9[0];
-        } else {
-            work->row[1].number[0].value = (int)msg02_9[1];
-        }
-        work->row[2].number[0].format = 10;
-        work->row[2].number[0].value = (int)msg03_10[x1_MenuTecSaveDataGet(x1_MenuWork.characterNo)->wait[x1_MenuWork.point]];
-        if (x1_MenuTecTLevLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
-            work->row[0].number[1].format = 0;
-            work->row[0].number[1].value = x1_MenuTecNextTLevPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
-        } else {
-            work->row[0].number[1].format = 9;
-        }
-        if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
-            work->row[1].number[1].format = 0;
-            work->row[1].number[1].value = x1_MenuTecNextSpeedPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
-        } else {
-            work->row[1].number[1].format = 9;
-        }
-        if (x1_MenuTecWaitLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
-            work->row[2].number[1].format = 0;
-            work->row[2].number[1].value = x1_MenuTecNextWaitPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
-        } else {
-            work->row[2].number[1].format = 9;
-        }
-        if (x1_MenuTecTLevLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0 && x1_MenuTecCharTLevUpCheck() != 0) {
-            work->row[0].label[1].render.text = msg01_8_0036DCB8[0];
-        } else {
-            work->row[0].label[1].render.text = 0;
-        }
-        if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0 && x1_MenuTecCharSpeedUpCheck() != 0) {
-            work->row[1].label[1].render.text = msg01_8_0036DCB8[0];
-        } else {
-            work->row[1].label[1].render.text = 0;
-        }
-        if (x1_MenuTecWaitLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0 && x1_MenuTecCharWaitUpCheck() != 0) {
-            work->row[2].label[1].render.text = msg01_8_0036DCB8[0];
-        } else {
-            work->row[2].label[1].render.text = 0;
-        }
-        for (i = 0; i < 3; i++) {
-            work->row[i].label[1].color[0] = 96;
-            work->row[i].label[1].color[2] = 96;
-            work->row[i].label[1].color[1] = 0x80;
-        }
-    }
 
     switch (work->state) {
     case MENU_TEC_WIDGET_INIT:
@@ -1760,7 +1714,7 @@ void x1_MenuTecSetWinMain(void) {
                 work->window.y = 290;
                 work->window.width = 216;
             }
-            subListChange();
+            subListChange(work);
             slide = MENU_TEC_X_SHOWN;
             break;
         case MENU_TEC_STATE_UPGRADE_LIST:
@@ -1770,7 +1724,7 @@ void x1_MenuTecSetWinMain(void) {
                 work->window.y = 144;
                 work->window.width = 240;
             }
-            subListChange();
+            subListChange(work);
             slide = 264;
             break;
         case MENU_TEC_STATE_UPGRADE_ROW:
@@ -1779,7 +1733,7 @@ void x1_MenuTecSetWinMain(void) {
                 x1_eCursolModeChange(&work->x1_cursor, 32);
                 work->window.y = 144;
             }
-            subListChange();
+            subListChange(work);
             slide = 264;
             break;
         default: work->x1_cursor.state = 0; break;
@@ -1827,7 +1781,7 @@ void x1_MenuTecSortSet00(void) {
 
 int x1_MenuTecEquipCheck(int chrNo, int tecNo) {
     int maskedTecNo = tecNo & 0xFFFF;
-    MenuTecEquipRecord *equip = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo & 0xFFFF);
+    UnitOrgRecord *equip = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo & 0xFFFF);
     int count = 0;
     int i;
 
@@ -1839,9 +1793,9 @@ int x1_MenuTecEquipCheck(int chrNo, int tecNo) {
     return count;
 }
 
-/* Returns nonzero when either of the low two bits of the technique's metadata byte is set. */
+/* Returns nonzero when the technique has a far range: either of the low two bits of its attribute byte. */
 int x1_MenuTecTrgCheck(int tecBit) {
-    return (X1_OVERLAY_CALL(1, x1_dataTecGet)(tecBit & 0xFFFF)[0] & 3) != 0;
+    return (X1_OVERLAY_CALL(1, x1_dataTecGet)(tecBit & 0xFFFF)->attr & 3) != 0;
 }
 
 int x1_MenuTecTypeCheck(int chrNo, int bit) {
@@ -1962,43 +1916,45 @@ void x1_MenuTec(void) {
         MenuTecSetWinWork *setWin;
         MenuTecExWork *extra;
         MenuTecL1R1Work *shoulder;
+        /* The tech data keeps its file size. Each widget block after it is carved with the
+         * size of its host record, which differs from the original's on a 64-bit host. */
         heap = x1_MainMenuWorkEnd;
-        x1_MenuTecDataBuf = (void *)heap;
+        x1_MenuTecDataBuf = (MenuTecData *)heap;
         dataSize = x1_xglCdReadFile(x1_tecDataPath, heap, 0, 1);
-        heap = (unsigned char *)x1_MenuTecDataBuf + dataSize;
-        pas = (void *)heap;
+        heap = __builtin_align_up(heap + dataSize, 16);
+        pas = (MenuTecPasWork *)heap;
         x1_MenuTecPas = pas;
-        heap += 0x3b0;
+        heap += sizeof(*pas);
         pas->state = 0;
-        info = (void *)heap;
+        info = (MenuTecInfoWork *)heap;
         x1_MenuTecInfo = info;
-        heap += 0x3d0;
+        heap += sizeof(*info);
         info->state = 0;
-        status = (void *)heap;
+        status = (MenuTecStatusWork *)heap;
         x1_MenuTecStatus = status;
-        heap += 0x4ef4;
-        status->window[0].header.state = 0;
-        menu = (void *)heap;
+        heap += sizeof(*status);
+        status->header.state = 0;
+        menu = (MenuTecMenuWork *)heap;
         x1_MenuTecMenu = menu;
-        heap += 0xf20;
+        heap += sizeof(*menu);
         menu->state = 0;
-        list = (void *)heap;
+        list = (MenuTecListWork *)heap;
         x1_MenuTecList = list;
-        heap += 0x1740;
+        heap += sizeof(*list);
         list->state = 0;
-        list2 = (void *)heap;
+        list2 = (MenuTecList2Work *)heap;
         x1_MenuTecList2 = list2;
-        heap += 0x1210;
+        heap += sizeof(*list2);
         list2->state = 0;
-        setWin = (void *)heap;
+        setWin = (MenuTecSetWinWork *)heap;
         x1_MenuTecSetWin = setWin;
-        heap += 0x640;
+        heap += sizeof(*setWin);
         setWin->state = 0;
-        extra = (void *)heap;
+        extra = (MenuTecExWork *)heap;
         x1_MenuTecEx = extra;
-        heap += 0x248;
+        heap += sizeof(*extra);
         extra->state = 0;
-        shoulder = (void *)heap;
+        shoulder = (MenuTecL1R1Work *)heap;
         x1_MenuTecL1R1 = shoulder;
         shoulder->state = 0;
         x1_MenuWork.nextState = MENU_TEC_STATE_CHARACTER;
@@ -2181,7 +2137,7 @@ void x1_MenuTec(void) {
                         x1_MenuWork.resetFlags |= MENU_TEC_FLAG_SPEED_CONFLICT;
                     if ((x1_MenuWork.resetFlags & MENU_TEC_FLAG_TARGET_CONFLICT) == 0) {
                         if (validType == 1 || (x1_MenuWork.resetFlags & MENU_TEC_FLAG_SPEED_CONFLICT) == 0) {
-                            MenuTecEquipRecord *equip = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
+                            UnitOrgRecord *equip = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
                             int slot = x1_MenuWork.mode;
                             int technique = x1_MenuWork.tecBit;
                             selected = equip->techniqueId[slot];

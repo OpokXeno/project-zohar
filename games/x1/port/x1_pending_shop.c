@@ -37,12 +37,3 @@ X1_PENDING int x1_MenuEngineEquipCheck(int charId, int engineId) {
     (void)engineId;
     return 0;
 }
-X1_PENDING char *x1_MenuNumberTextGet(long long number, int digitsBeforeUnits, int leadingZeroes) {
-    static char empty[1];
-
-    X1_PENDING_CALLED();
-    (void)number;
-    (void)digitsBeforeUnits;
-    (void)leadingZeroes;
-    return empty;
-}

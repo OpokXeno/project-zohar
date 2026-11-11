@@ -1,19 +1,26 @@
 #include "common.h"
 #include "ether_tree.h"
-#include "main/xgl_dma.h"
-#include "ov01/data_unit_org_get.h"
+#include "main/xgl_pad.h"
+#include "main/chara_record.h"
 #include "main/end_print.h"
+#include "main/menu_ether.h"
 #define ETHER_TREE_NODE_Z 65535.0f
 
-/* Table counts and byte sizes of the arena carved by EtherTreeInit. */
+/*
+ * Table counts of the arena carved by EtherTreeInit. The original carved fixed byte
+ * sizes (system 0x80, objects 0x2300, lines 0x1900, line2 0x140, right panels 0x80,
+ * black fade 0x40). The records hold real pointers here, so each table is carved and
+ * cleared by the size of its records.
+ */
 #define ETHER_TREE_OBJECT_COUNT 80
+#define ETHER_TREE_LINE_COUNT 16
+#define ETHER_TREE_RIGHT_COUNT 2
 #define ETHER_TREE_LEARNED_BYTES 16
-#define ETHER_TREE_SYSTEM_SIZE 0x80
-#define ETHER_TREE_OBJECT_TABLE_SIZE 0x2300
-#define ETHER_TREE_LINE_TABLE_SIZE 0x1900
-#define ETHER_TREE_LINE2_TABLE_SIZE 0x140
-#define ETHER_TREE_RIGHT_TABLE_SIZE 0x80
-#define ETHER_TREE_BLACK_SIZE 0x40
+#define ETHER_TREE_ARENA_ALIGN 16
+#define ETHER_TREE_OBJECT_TABLE_SIZE (ETHER_TREE_OBJECT_COUNT * sizeof(EtherTreeObjectData))
+#define ETHER_TREE_LINE_TABLE_SIZE (ETHER_TREE_LINE_COUNT * sizeof(EtherTreeLineData))
+#define ETHER_TREE_LINE2_TABLE_SIZE sizeof(EtherTreeLine2Data)
+#define ETHER_TREE_RIGHT_TABLE_SIZE (ETHER_TREE_RIGHT_COUNT * sizeof(EtherTreeRightData))
 
 /* Object flag bits (EtherTreeObjectData.flags). */
 #define ETHER_TREE_OBJECT_CHILD 0x04
@@ -60,21 +67,6 @@ typedef struct EtherTreeLineDrawMethods {
     void (*byChildCount[4])(EtherTreeLineData *line);
 } EtherTreeLineDrawMethods;
 
-typedef struct EtherTreeGeometrySegment {
-    AlignedVector4 from;
-    unsigned char fromColor[4];
-    unsigned char unmodeled_14[12];
-    AlignedVector4 to;
-    unsigned char toColor[4];
-    unsigned char unmodeled_34[12];
-} EtherTreeGeometrySegment;
-
-typedef struct EtherTreeLineGeometry {
-    EtherTreeObjectData *object;
-    unsigned char unmodeled_04[12];
-    EtherTreeGeometrySegment segments[6];
-} EtherTreeLineGeometry;
-
 typedef struct EtherTreeCoordinates {
     float x;
     float y;
@@ -98,7 +90,9 @@ typedef struct EtherTreeNodeTransform {
  */
 typedef struct EtherTreeSystemData {
     unsigned char flags;
-    unsigned char unmodeled_01;
+    /* Bit 0 is set when the E.Pts action window or the evolution result opens and
+     * cleared when the Set page or the E.Pts list opens. Nothing reads it. */
+    unsigned char panelFlags;
     unsigned short firstDataIndex;
     unsigned char unmodeled_04[0x0c];
     EtherTreeCoordinates center;
@@ -206,11 +200,6 @@ typedef struct EtherTreeLine2Data {
     EtherTreeLine2Line line[3];
 } EtherTreeLine2Data;
 
-typedef struct EtherTreeCharacterRecord {
-    unsigned char unmodeled_00[0x28];
-    signed char learnedEther[16];
-} EtherTreeCharacterRecord;
-
 struct EtherTreeLine2Data;
 
 typedef struct EtherTreeMenuState {
@@ -230,10 +219,14 @@ typedef struct EtherTreeMenuState {
     int listSelect;
 } EtherTreeMenuState;
 
+/* The ether menu's view of MenuWork (menu_ether.c MenuEtherWork), as far as the tree reads it. */
+_Static_assert(sizeof(EtherTreeMenuState) <= 0x80, "the view stays inside the 0x80-byte MenuWork");
+
 extern const EtherTreeLineDrawMethods x1_lineDrawHandlers;
 extern EtherTreeMenuState x1_MenuWork;
+extern XglPadRecord x1_PadData[2];
 
-extern void x1_endSpriteSet(struct PrintSpriteInfo *sprite, int flags);
+extern void x1_endSpriteSet(void *sprite, int flags);
 extern EtherTreeObjectData *x1_EtherTreeObjectWorkGet(void);
 extern unsigned char *x1_MenuEtherDataGet(unsigned short skillId);
 
@@ -249,15 +242,16 @@ extern void x1_EtherTreeCursolDraw(void);
 extern void x1_EtherTreeRightDraw(void);
 extern void x1_EtherTreeBlackDraw(void);
 extern unsigned char *x1_WindowTexAddrGet(int index);
-extern EtherTreeCharacterRecord *x1_dataPlChaGet(int characterId);
+extern PlayerRecord *x1_dataPlChaGet(int characterId);
 extern int x1_MenuEtherSetCheck(unsigned short firstDataIndex, unsigned int objectId);
-extern int x1_dataEtherLearnGet(unsigned short firstDataIndex, unsigned int objectId);
+extern int x1_dataEtherLearnGet(int characterId, int etherId);
 extern signed char x1_MenuEtherTypeGet(int etherId);
 void x1_subPosSet3(void);
 void x1_subJoutoPosSet(void);
 void x1_subMoveSlide(float *position, float *target, float rate);
 extern int x1_subLine2_OpenType_1(EtherTreeLine2Data *record);
-extern void x1_dataEtherLearnSet(int characterId, int etherId);
+/* The third argument is the selector of dataEtherTecSet, which dataEtherLearnSet does not read. */
+extern void x1_dataEtherLearnSet(int characterId, int etherId, int selector);
 void x1_subRightDraw(EtherTreeRightData *record);
 void x1_EtherTreeLine2ModeChange(int mode);
 
@@ -644,7 +638,7 @@ void x1_EtherTreeTargetChange(int id, int mode) {
 }
 
 void x1_EtherTreeWorkClear(void) {
-    memset(x1_EtherTreeSystem, 0, ETHER_TREE_SYSTEM_SIZE);
+    memset(x1_EtherTreeSystem, 0, sizeof(*x1_EtherTreeSystem));
     memset(x1_EtherTreeObject, 0, ETHER_TREE_OBJECT_TABLE_SIZE);
     memset(x1_EtherTreeLine, 0, ETHER_TREE_LINE_TABLE_SIZE);
     memset(x1_EtherTreeLine2, 0, ETHER_TREE_LINE2_TABLE_SIZE);
@@ -658,7 +652,7 @@ void x1_EtherTreeWorkClear(void) {
  * character record are zero.
  */
 void x1_EtherTreeObjectSet(int firstDataIndex) {
-    EtherTreeCharacterRecord *etherData;
+    PlayerRecord *etherData;
     signed char *zeroRun;
     unsigned char *firstDataIds;
     int zeroCount;
@@ -1374,11 +1368,12 @@ void x1_subTreeLineDraw(EtherTreeLineData *line, const int *colorIndices) {
 }
 
 /* Draw handler for line type 0, which draws nothing. */
-void x1_subTreeLineDraw_type_0(void) {}
+void x1_subTreeLineDraw_type_0(EtherTreeLineData *line) {
+    (void)line;
+}
 
 /* Draw handler for a one-child line: object to its child, coloured by the child's active flag. */
-void x1_subTreeLineDraw_type_1(void *context) {
-    EtherTreeLineGeometry *line = context;
+void x1_subTreeLineDraw_type_1(EtherTreeLineData *line) {
     EtherTreeObjectData *object = line->object;
     EtherTreeObjectData *child = object->children[0];
     int colorIndex;
@@ -1386,7 +1381,7 @@ void x1_subTreeLineDraw_type_1(void *context) {
     line->segments[0].from = object->position;
     line->segments[0].to = child->position;
     colorIndex = (child->flags & 1) ? 2 : 1;
-    x1_subTreeLineDraw(context, &colorIndex);
+    x1_subTreeLineDraw(line, &colorIndex);
 }
 
 /*
@@ -1394,8 +1389,7 @@ void x1_subTreeLineDraw_type_1(void *context) {
  * then a vertical junction and a horizontal branch to each child. Colours follow
  * each child's active flag.
  */
-void x1_subTreeLineDraw_type_2(void *context) {
-    EtherTreeLineGeometry *line = context;
+void x1_subTreeLineDraw_type_2(EtherTreeLineData *line) {
     EtherTreeObjectData *object = line->object;
     int colorIndices[5];
     EtherTreeObjectData **colorChild;
@@ -1442,15 +1436,14 @@ void x1_subTreeLineDraw_type_2(void *context) {
         line->segments[verticalSegment + 1].from.x = junctionX;
         geometryChild++;
     }
-    x1_subTreeLineDraw(context, colorIndices);
+    x1_subTreeLineDraw(line, colorIndices);
 }
 
 /*
  * Draws the branching line for an object with three children: the stub and two
  * branches reach children 0 and 2, and a straight segment reaches child 1.
  */
-void x1_subTreeLineDraw_type_3(void *context) {
-    EtherTreeLineGeometry *line = context;
+void x1_subTreeLineDraw_type_3(EtherTreeLineData *line) {
     EtherTreeObjectData *object;
     int colorIndices[7];
     int childCount;
@@ -1503,7 +1496,7 @@ void x1_subTreeLineDraw_type_3(void *context) {
     junctionX = line->segments[0].to.x;
     line->segments[5].from = line->segments[5].to = middleChild->position;
     line->segments[5].from.x = junctionX;
-    x1_subTreeLineDraw(context, colorIndices);
+    x1_subTreeLineDraw(line, colorIndices);
 }
 
 /* Draws each line record that has an object, through the handler for its child count. */
@@ -1566,11 +1559,11 @@ void x1_EtherTreeDraw(void) {
  * Carves the tree's tables out of the arena at arenaBase, aligned to 16 bytes,
  * clears them and returns the first address past them.
  */
-unsigned char *x1_EtherTreeInit(int arenaBase) {
-    unsigned char *addr = (unsigned char *)((arenaBase + 0xf) & ~0xf);
+unsigned char *x1_EtherTreeInit(unsigned char *arenaBase) {
+    unsigned char *addr = __builtin_align_up(arenaBase, ETHER_TREE_ARENA_ALIGN);
 
     x1_EtherTreeSystem = (EtherTreeSystemData *)addr;
-    addr += ETHER_TREE_SYSTEM_SIZE;
+    addr += sizeof(EtherTreeSystemData);
     x1_EtherTreeObject = (EtherTreeObjectData *)addr;
     addr += ETHER_TREE_OBJECT_TABLE_SIZE;
     x1_EtherTreeLine = (EtherTreeLineData *)addr;
@@ -1580,7 +1573,7 @@ unsigned char *x1_EtherTreeInit(int arenaBase) {
     x1_EtherTreeRight = (EtherTreeRightData *)addr;
     addr += ETHER_TREE_RIGHT_TABLE_SIZE;
     x1_EtherTreeBlack = (EtherTreeBlackData *)addr;
-    addr += ETHER_TREE_BLACK_SIZE;
+    addr += sizeof(EtherTreeBlackData);
     x1_EtherTreeWorkClear();
     x1_EtherTreeBlackSet();
     return addr;
@@ -1597,7 +1590,7 @@ static int RoboEtherCheck(int etherIndex) {
  * animations and draws the tree.
  */
 void x1_EtherTreeMain(void) {
-    unsigned char *modeFlag = &x1_EtherTreeSystem->unmodeled_01;
+    unsigned char *modeFlag = &x1_EtherTreeSystem->panelFlags;
 
     switch (x1_MenuWork.state) {
     /* Equip opens the tree panels on enter; the ether list closes them. */
@@ -1635,7 +1628,7 @@ void x1_EtherTreeMain(void) {
                     x1_EtherTreeTargetChange(activeMenu->etherId, 0);
                 if (activeMenu->state == ETHER_TREE_STATE_EQUIP) {
                     x1_EtherTreeRightTargetChange(activeMenu->etherId, 0);
-                    if (x1_PadData.half_2a & PAD_CIRCLE)
+                    if (x1_PadData[0].pressed & PAD_CIRCLE)
                         x1_EtherTreeParaSet(x1_EtherTreeObjectGet(activeMenu->etherId));
                 }
             }
@@ -1694,11 +1687,11 @@ void x1_EtherTreeMain(void) {
     /* Calls func_A194E0, rebuilds the target character's tree, then clears the ether's bit in its learnedEther. */
     case ETHER_TREE_STATE_TRANSFER_CONFIRM:
         if (x1_MenuWork.flags & MENU_FLAG_ENTER) {
-            EtherTreeCharacterRecord *character;
+            PlayerRecord *character;
             int bitIndex;
             int byteIndex;
 
-            X1_OVERLAY_CALL(1, x1_dataEtherLearnSet)(x1_MenuWork.targetChrNo, x1_MenuWork.etherId);
+            X1_OVERLAY_CALL(1, x1_dataEtherLearnSet)(x1_MenuWork.targetChrNo, x1_MenuWork.etherId, 0);
             x1_EtherTreeObjectSet(x1_MenuWork.targetChrNo);
             character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.targetChrNo);
             bitIndex = x1_MenuWork.etherId - 1;
@@ -1739,5 +1732,4 @@ void x1_EtherTreeMain(void) {
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 const EtherTreeLineDrawMethods x1_lineDrawHandlers = {
-    {(void (*)(EtherTreeLineData *))x1_subTreeLineDraw_type_0, (void (*)(EtherTreeLineData *))x1_subTreeLineDraw_type_1,
-     (void (*)(EtherTreeLineData *))x1_subTreeLineDraw_type_2, (void (*)(EtherTreeLineData *))x1_subTreeLineDraw_type_3}};
+    {x1_subTreeLineDraw_type_0, x1_subTreeLineDraw_type_1, x1_subTreeLineDraw_type_2, x1_subTreeLineDraw_type_3}};

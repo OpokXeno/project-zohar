@@ -667,3 +667,12 @@ include/main/file.h
 src/main/menu_shop.c
 src/main/menu_shop.h
 include/main/menu_shop.h
+include/main/chara_record.h
+include/main/menu_ether.h
+include/main/menu_skill.h
+src/main/ether_tree.c
+src/main/ether_tree.h
+src/main/menu_ether.c
+src/main/menu_skill.c
+src/main/menu_skill.h
+src/main/menu_tec.c

@@ -15,22 +15,24 @@
 #include "main/menu_top_command_check.h"
 #include "main/open_close_main.h"
 #include "main/party.h"
+#include "main/chara_record.h"
+#include "main/xgl_pad.h"
 #include "main/window_tex_load.h"
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
+#include "ov01/data_eth_name_get.h"
 
 #define MENU_FLAG_DRAW 0x02
+/*
+ * The skill data block keeps the size the original reserves for skilldat.bin. The
+ * screen blocks after it were carved by fixed byte sizes in the original (pas 0x330,
+ * info 0x3D0, status 0x4EF4, menu 0xF20, ex 0x28C, L1R1 0x58, set list 0x2AC,
+ * category 0xDC). Their records hold real pointers here, so MenuSkill carves each by
+ * the size of its record.
+ */
 #define SKILL_DATA_SIZE 0x800
-#define SKILL_PAS_SIZE 0x330
-#define SKILL_INFO_SIZE 0x3D0
-#define SKILL_STATUS_SIZE 0x4EF4
-#define SKILL_MENU_SIZE 0xF20
-#define SKILL_EX_SIZE 0x28C
-#define SKILL_L1R1_SIZE 0x58
-#define SKILL_SET_LIST_SIZE 0x2AC
-#define SKILL_CATEGORY_SIZE 0xDC
 #define KEEP_EQUIP 4
 #define SE_LEARN 22
 #define SKILL_CHARACTER 0x10
@@ -111,56 +113,9 @@
 #define SKILL_BLOCK_RUN 2
 
 /*
- * The player character's persistent record, recovered head
- *
- * `dataPlChaGet` (ov01 0x00a19210) is the accessor: it multiplies the
- * character id by 0xa8 and indexes `plChaData` (main 0x00425ac0, witnessed
- * size 0xa80 = ten 0xa8-byte entries) from one entry below it, so id 1 is the
- * first entry. `dataPlUnitInit` (0x00a19988) memsets one whole 0xa8-byte entry
- * before filling it in (0x00a19ba8).
- *
- * The decisive witness for the names is the game's own debug page, the
- * character block of `debug_entry` (ov01 0x00a30420..0x00a30560), which reads
- * the entry `dataPlChaGet` just returned and prints each field through
- * `xglFontDebugPrintf` with its own caption in ov01 .rodata:
- *
- *   +0x00 exp            "\x0b EXP      = %8d"  D_00A50DF8, lw  0x00
- *   +0x04 next_exp       "\x0b NEXT EXP = %8d"  D_00A50E08, lw  0x04
- *   +0x08 wait_offset    "\x0b W OFS    = %4d"  D_00A50E18, lh  0x08
- *   +0x0a wait_count     "\x0b W CNT    = %4d"  D_00A50E28, lh  0x0a
- *   +0x0c tech_points    "\x0b TP       = %4d"  D_00A50E38, lw  0x0c
- *   +0x10 ether_points   "\x0b EP       = %4d"  D_00A50E48, lw  0x10
- *   +0x14 skill_points   "\x0b SP       = %4d"  D_00A50E58, lw  0x14
- *   +0x18 growth[0..3]   "\x0b GROW PARA=%4d %4d %4d %4d"  D_00A50E68,
- *   +0x20 growth[4..7]   "\x0b          =%4d %4d %4d %4d"  D_00A50E88,
- *                        lh 0x18/0x1a/0x1c/0x1e and lh 0x20/0x22/0x24/0x26
- *
- * `next_exp` and `growth` are corroborated by dataPlUnitInit, which seeds
- * +0x04 from the experience table at the character's starting level
- * (0x00a19c18) and writes the eight halfwords from +0x18 upwards out of the
- * parameter table in a loop (0x00a19c30..0x00a19c54). `tech_points`,
- * `ether_points` and `skill_points` are the three point pools the item code in
- * ov01 `calc.s` raises and caps at 9999 (0x00a11a28 raises SP, 0x00a11a78 EP,
- * 0x00a11ac8 TP), and `skill_points` is the pool SkillCharPointPlus below
- * spends.
- *
- * The type stops at +0x28. The entry is 0xa8 bytes and the rest of it is not
- * this TU's evidence: +0x28 is the learned-ether bitmap dataEtherLearnGet
- * indexes (0x00a195e0), +0x38 the learned-skill bitmap dataSkillLearnGet
- * indexes (0x00a19700), and dataPlUnitInit writes eight further halfwords
- * 0xc bytes apart from +0x4e to +0xa2 (0x00a19bc8). No member is invented to
- * reach the entry's size.
+ * The player record (PlayerRecord, include/main/chara_record.h) holds the S.Pts the
+ * screen spends (skill_points) and the learned-skill bitmap dataSkillLearnGet reads.
  */
-typedef struct PlayerCharacter {
-    int exp;           /* +0x00 */
-    int next_exp;      /* +0x04 */
-    short wait_offset; /* +0x08 */
-    short wait_count;  /* +0x0a */
-    int tech_points;   /* +0x0c */
-    int ether_points;  /* +0x10 */
-    int skill_points;  /* +0x14 */
-    short growth[8];   /* +0x18 */
-} PlayerCharacter;
 
 /*
  * The skill-data block starts with one byte per skill ID (the level getter
@@ -220,28 +175,6 @@ typedef struct MenuSkillWorkState {
     unsigned char unmodeled_54[0x80 - 0x54];
 } MenuSkillWorkState;
 
-/* Button state fields of the PadData record owned by xgl_pad. */
-typedef struct SkillPadData {
-    unsigned char unmodeled_00[0x2A];
-    unsigned short pressed;
-    unsigned char unmodeled_2c[0x34 - 0x2C];
-    unsigned short repeat;
-} SkillPadData;
-
-typedef struct SkillMenuList {
-    unsigned char unmodeled_00[0x02];
-    unsigned short hasPrompt; /* +0x02 */
-    int x1_cursor;               /* +0x04 */
-    const char *items;        /* +0x08 */
-    const char *prompt;       /* +0x0C */
-    unsigned char unmodeled_10[0x5F8 - 0x10];
-} SkillMenuList;
-
-typedef struct SkillUnitOrg {
-    unsigned char unmodeled_00[0xA6];
-    short setSkill[3]; /* +0xA6 */
-} SkillUnitOrg;
-
 typedef struct SkillRecord {
     unsigned char unmodeled_00[0x0E];
     unsigned short prerequisite; /* +0x0E */
@@ -271,8 +204,8 @@ typedef struct MenuSkillMenuWork {
     unsigned char unmodeled_01[0x02];
     unsigned char subState;                     /* +0x003 */
     int color;                                  /* +0x004 */
-    WindowDX window[SKILL_MENU_PANEL_COUNT];    /* +0x008 */
-    SkillMenuList list[SKILL_MENU_PANEL_COUNT]; /* +0x330 */
+    WindowDX window[SKILL_MENU_PANEL_COUNT];       /* +0x008 */
+    MenuTopMenuPanel list[SKILL_MENU_PANEL_COUNT]; /* +0x330: the work of MenuSelectWindow */
 } MenuSkillMenuWork;
 
 typedef struct SkillL1R1Sprite {
@@ -333,6 +266,14 @@ typedef struct MenuSkillCategoryWork {
     unsigned char unmodeled_0a[0x0C - 0x0A];
     int iconResetWork;                                  /* +0x0C */
     SkillCategoryIcon icons[SKILL_CATEGORY_ICON_COUNT]; /* +0x10 */
+    /*
+     * +0xD8: eSpriteSet stores a sprite's id 0x24 bytes into it (ESprite.spriteId),
+     * which for icons 0 to 3 is the flashLevel halfword of the next icon and is where
+     * eSpriteMain reads the sprite's uv. The last icon's id lands here, inside the
+     * 0xDC bytes the original carves for the block.
+     */
+    short lastSpriteId;
+    unsigned char unmodeled_da[2];
 } MenuSkillCategoryWork;
 
 typedef struct SkillCategoryIconIds {
@@ -372,12 +313,24 @@ typedef struct MenuStatusPanelWindow MenuStatusPanelWindow;
 
 typedef struct MenuTopInfoPanel MenuTopInfoPanel;
 
+/*
+ * The work of MenuInfoWindow, laid out as MenuTopInfoPanel (src/main/menu_top_command_check.h,
+ * which this file cannot include because its declarations of MenuWork and of the
+ * accessors differ): the members up to the message are real, the tail after it (the
+ * scroll sprite, two boxes, the texture and three quads) holds no pointer, so the view
+ * has the panel's size on every target (0x1B0 on the console).
+ */
 typedef struct MenuSkillInfoText {
     short x;
     short y;
-    unsigned char unmodeled_04[8];
+    signed char flag;
+    unsigned char page;
+    unsigned char lineCount;
+    unsigned char blink;
+    int inputLock;
     char *text;
-    unsigned char unmodeled_10[0x1B0 - 0x10];
+    EMessageParam message;
+    unsigned char unmodeled_tail[0x15C];
 } MenuSkillInfoText;
 
 typedef struct MenuSkillInfoWork {
@@ -395,19 +348,19 @@ typedef struct MenuSkillInfoWork {
 extern SkillPasWork *x1_MenuSkillPas;
 static const char *msg_0_0036DD58[3];
 extern MenuSkillWorkState x1_MenuWork;
-extern SkillPadData x1_PadData;
+extern XglPadRecord x1_PadData[2];
 extern MenuSkillStatusWork *x1_MenuSkillStatus;
 static short MenuSkillParty[SKILL_PARTY_MAX];
 extern MenuSkillMenuWork *x1_MenuSkillMenu;
 extern const char x1_skillMenuText[];
-extern const char *msg00_1_0036DD68[];
-extern const char *msg01_2_0036DD70[];
+static const char *msg00_1_0036DD68[1];
+static const char *msg01_2_0036DD70[2];
 extern MenuSkillL1R1Work *x1_MenuSkillL1R1;
 extern const SkillL1R1SpriteIdPair x1_skillL1R1SpriteTable[];
 extern const SkillL1R1SlideStep x1_skillL1R1SlideStep[];
 extern MenuSkillSetListWork *x1_MenuSkillSetList;
 extern const char x1_skillSetListText[];
-extern const char *msg00_4_0036DD88[];
+static const char *msg00_4_0036DD88[1];
 extern MenuSkillCategoryWork *x1_MenuSkillCategory;
 extern const SkillCategoryIconIds x1_skillCategoryIconTable;
 extern const SkillCategoryEdgeStep x1_skillCategoryEdgeStep[];
@@ -428,13 +381,13 @@ static short MenuSkillParty[SKILL_PARTY_MAX];
 
 unsigned int x1_SkillCharSkillLvGet(int character_id);
 int x1_SkillCharPointPlus(int character_id, int point_delta);
-extern PlayerCharacter *x1_dataPlChaGet(unsigned int character_id);
+extern PlayerRecord *x1_dataPlChaGet(int character_id);
 unsigned short x1_SkillNextLvGet(int level);
 void x1_eSpriteSet(void *sprite, short spriteId);
 void x1_eSpriteMain(void *sprite);
-extern SkillUnitOrg *x1_dataUnitOrgGet(int characterNo);
+extern UnitOrgRecord *x1_dataUnitOrgGet(int characterNo);
 extern SkillRecord *x1_dataAccGet(int id);
-extern int x1_dataSkillLearnGet(int characterNo, unsigned short skillId);
+extern int x1_dataSkillLearnGet(int characterNo, int skillId);
 char *x1_MenuTagTextGet(int kind);
 void x1_WindowSPSet(WindowSPCursor *window);
 void x1_WindowSPMain(WindowSPCursor *window);
@@ -461,6 +414,5 @@ void x1_MenuSkillEquip(int character_id, int accessory, int slot);
 void x1_WindowSPSelectJump(WindowSPCursor *window, int row);
 void x1_dataSkillLearnSet(int character_id, int skill_id);
 char *x1_MenuCharNameGet(int characterNo);
-MenuTextEntry *x1_dataSklNameGet(int skillId);
 
 #endif /* SRC_MAIN_MENU_SKILL_H */
