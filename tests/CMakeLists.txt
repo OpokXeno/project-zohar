@@ -545,6 +545,27 @@ if(TARGET zohar_x1_main)
         -Wl,--wrap=x1_xglSoundSequenceNormal2 -Wl,--wrap=x1_xglSoundEffectNormalID -Wl,--wrap=x1_xglSoundEffectParamID -Wl,--wrap=x1_bxx_picture_image)
     add_test(NAME test_x1_shooting_main COMMAND test_x1_shooting_main)
     set_tests_properties(test_x1_shooting_main PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
+    # The card game (overlay 10): deck check, the tutorial, the start of a match and its first turns.
+    if(TARGET zohar_x1_ov10)
+        add_executable(test_x1_card_game test_x1_card_game.c)
+        target_link_libraries(test_x1_card_game PRIVATE zohar_x1_ov10 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port
+            zohar_x1_flags zohar_base)
+        target_include_directories(test_x1_card_game PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+        add_test(NAME test_x1_card_game COMMAND test_x1_card_game)
+        set_tests_properties(test_x1_card_game PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT SDL_AUDIODRIVER=dummy)
+    endif()
+
+    # The card game's files, rules and View Cards screen (overlay 10) on the user's pack.
+    add_executable(test_x1_card_data test_x1_card_data.c)
+    target_link_libraries(test_x1_card_data PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov10>" zohar_x1_main
+        zohar_x1_ov01 zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_card_data PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main
+        ${PROJECT_SOURCE_DIR}/games/x1/src/ov10)
+    target_link_options(test_x1_card_data PRIVATE -Wl,--allow-multiple-definition
+        "LINKER:--undefined=x1_card_file_load" "LINKER:--undefined=x1_card_model_entry")
+    add_test(NAME test_x1_card_data COMMAND test_x1_card_data)
+    set_tests_properties(test_x1_card_data PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
 endif()
 
 # The render services on each graphics path of the machine.

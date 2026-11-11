@@ -8,10 +8,17 @@
 #include "ov10/card_disp.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_sound.h"
+#include "main/xgl_2.h"
+#include "main/nml_model_set.h"
+#include "x1_card_files.h"
 
-/* Tutorial viewer memory: layout files and textures are loaded back to back from here. */
-#define CARD_TUTORIAL_BUFFER ((char *)0x01a00000)
-#define CARD_TUTORIAL_ALIGN 16 /* every file starts on a 16-byte boundary */
+/*
+ * The original loaded the tutorial's files back to back from 0x01A00000, each on a 16-byte
+ * boundary, and read every page texture over the previous one behind them. Here each file is
+ * a card file of its own (x1_card_files.h), named under data\carddata like the others, and the
+ * previous page is released when the next one is read.
+ */
+#define CARD_TUTORIAL_FOLDER "tuto\\"
 #define CARD_TUTORIAL_PATH_SIZE 0x80
 #define CARD_TUTORIAL_SET_COUNT 2   /* layout/texture pairs loaded after the first file */
 #define CARD_TUTORIAL_TABLE_SIZE 64 /* tutoxtx_tbl entries; 47 are filled */
@@ -29,23 +36,16 @@ typedef struct {
     const char *name[CARD_TUTORIAL_SET_COUNT];
 } TutorialNameList;
 
-/* Translation vector {1.2f, -1.82f, 0.0f, 1.0f}, read by xglMatrixTrans as four floats. The original copies the 16
- * bytes from cardTutorialTranslationInit with two doubleword moves. A plain float[4] or struct of floats has only
- * 4-byte alignment and compiles to unaligned ldl/ldr/sdl/sdr pairs; the u64 member gives the aggregate the 8-byte
- * alignment that yields the doubleword copy. */
-typedef union CardTutorialTranslation {
+/* Translation vector {1.2f, -1.82f, 0.0f, 1.0f} of the frame, read by xglMatrixTrans as four floats. */
+typedef struct CardTutorialTranslation {
     float v[4];
-    u64 words[2];
 } CardTutorialTranslation;
 
 static int tutopage;
-static u32 tulex_tbl[CARD_TUTORIAL_SET_COUNT];
+static void *tulex_tbl[CARD_TUTORIAL_SET_COUNT];
 static void *tuxtx_tbl[CARD_TUTORIAL_SET_COUNT];
-static u32 lex;
+static void *lex;
 
-/* Declared void here, though main/nml_model_set.h returns int: with the int return the call
- * sites change, and CardTutorialProc keeps a different register for the lex table address. */
-extern void x1_nmlModelSetRenderLevel(int level);
 /* Declared here, defined at the end of the file. */
 extern const TutorialNameList x1_cardTutorialNameListInit;
 extern const char x1_cardTutorialFirstLexName[];
@@ -53,7 +53,7 @@ extern const char x1_cardTutorialLexExtension[];
 extern const CardTutorialTranslation x1_cardTutorialTranslationInit;
 extern const char x1_cardTutorialEndLog[];
 
-/* "data\carddata\tuto\" */
+/* "data\carddata\tuto\": the folder of the tutorial files (the port names them relative to data\carddata). */
 char x1_datapath[0x14] = "data\\carddata\\tuto\\";
 /* Declared here: the page names Tu_000..Tu_046, defined at the end of the file, which tutoxtx_tbl lists. */
 extern const char x1_cardTutorialNameTu046[];
@@ -117,16 +117,41 @@ static const char *tutoxtx_tbl[CARD_TUTORIAL_TABLE_SIZE] = {
 };
 const char x1_cardTutorialXtxExtension[8] = ".xtx";
 static void *tuxtx;
+static char tuxtx_name[CARD_TUTORIAL_PATH_SIZE];
+
+/*
+ * Reads one tutorial file and returns what xglCdReadFile returned in the original: the size
+ * rounded up to whole sectors, or -1 when the file cannot be read.
+ */
+static int CardTutorialRead(const char *name, void **data) {
+    int size;
+
+    *data = x1_card_file_load(name);
+    if (*data == 0) {
+        return -1;
+    }
+    size = x1_card_file_size(name);
+    return (size + 0x7FF) & ~0x7FF;
+}
 
 /* Reads the texture file of the tutorial page at tutorialIndex into tuxtx. Returns the xglCdReadFile result. */
 int x1_CardTutorialFileLoad(int tutorialIndex) {
     char path[CARD_TUTORIAL_PATH_SIZE];
+    void *page;
+    int result;
 
     memset(path, 0, sizeof(path));
-    strcpy(path, x1_datapath);
+    strcpy(path, CARD_TUTORIAL_FOLDER);
     strcat(path, tutoxtx_tbl[tutorialIndex]);
     strcat(path, x1_cardTutorialXtxExtension);
-    return x1_xglCdReadFile(path, tuxtx, 0, 1);
+    /* The page replaces the one read before it, as it overwrote it in the original. */
+    if (tuxtx_name[0] != 0 && strcmp(tuxtx_name, path) != 0) {
+        x1_card_file_drop(tuxtx_name);
+    }
+    result = CardTutorialRead(path, &page);
+    strcpy(tuxtx_name, path);
+    tuxtx = page;
+    return result;
 }
 
 /*
@@ -135,50 +160,33 @@ int x1_CardTutorialFileLoad(int tutorialIndex) {
  */
 void x1_CardTutorialInit(void) {
     char path[CARD_TUTORIAL_PATH_SIZE];
-    char *buffer;
-    int count;
     int i;
     TutorialNameList names;
 
-    buffer = CARD_TUTORIAL_BUFFER;
     tutopage = 0;
-    lex = (u32)buffer;
     names = x1_cardTutorialNameListInit;
 
     memset(path, 0, sizeof(path));
-    strcpy(path, x1_datapath);
+    strcpy(path, CARD_TUTORIAL_FOLDER);
     strcat(path, x1_cardTutorialFirstLexName);
-    count = x1_xglCdReadFile(path, CARD_TUTORIAL_BUFFER, 0, 1);
-    if (count > 0) {
-        buffer += count;
-        buffer = (char *)(((uintptr_t)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(uintptr_t)(CARD_TUTORIAL_ALIGN - 1u));
-    }
+    CardTutorialRead(path, &lex);
 
     for (i = 0; i < CARD_TUTORIAL_SET_COUNT && names.name[i] != 0; i++) {
         memset(path, 0, sizeof(path));
-        strcpy(path, x1_datapath);
+        strcpy(path, CARD_TUTORIAL_FOLDER);
         strcat(path, names.name[i]);
         strcat(path, x1_cardTutorialLexExtension);
-        tulex_tbl[i] = (u32)buffer;
-        count = x1_xglCdReadFile(path, buffer, 0, 1);
-        if (count > 0) {
-            buffer += count;
-            buffer = (char *)(((uintptr_t)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(uintptr_t)(CARD_TUTORIAL_ALIGN - 1u));
-        }
+        CardTutorialRead(path, &tulex_tbl[i]);
 
         memset(path, 0, sizeof(path));
-        strcpy(path, x1_datapath);
+        strcpy(path, CARD_TUTORIAL_FOLDER);
         strcat(path, names.name[i]);
         strcat(path, x1_cardTutorialXtxExtension);
-        tuxtx_tbl[i] = buffer;
-        count = x1_xglCdReadFile(path, buffer, 0, 1);
-        if (count > 0) {
-            buffer += count;
-            buffer = (char *)(((uintptr_t)buffer + CARD_TUTORIAL_ALIGN - 1) & ~(uintptr_t)(CARD_TUTORIAL_ALIGN - 1u));
-        }
+        CardTutorialRead(path, &tuxtx_tbl[i]);
     }
 
-    tuxtx = buffer;
+    tuxtx = 0;
+    tuxtx_name[0] = 0;
     x1_CardTutorialFileLoad(0);
 }
 
@@ -226,12 +234,16 @@ int x1_CardTutorialProc(CardGameWork *work) {
     x1_nmlModelSetTexture(tuxtx_tbl[0]);
     x1_nmlModelSetPlace(&placed);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(tulex_tbl[0]);
+    if (tulex_tbl[0] != 0) {
+        x1_nmlModelEntry(tulex_tbl[0]);
+    }
     x1_xglMatrixUnit(source);
     source[3][2] = -1.0f;
     x1_nmlModelSetPlace(&source);
     x1_nmlModelSetTexture(tuxtx);
-    x1_nmlModelEntry(lex);
+    if (lex != 0) {
+        x1_nmlModelEntry(lex);
+    }
     return 1;
 }
 
@@ -346,8 +358,8 @@ const CardTutorialTranslation x1_cardTutorialTranslationInit = {
 
 const char x1_cardTutorialEndLog[16] = "tutoend\n";
 
-static u32 lex;
+static void *lex;
 
-static u32 tulex_tbl[2];
+static void *tulex_tbl[2];
 
 static void *tuxtx_tbl[2];

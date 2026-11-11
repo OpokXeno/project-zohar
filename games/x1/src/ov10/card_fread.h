@@ -61,7 +61,7 @@
  * 0x00a11234). The slot loop runs while slot < 5 (`slti $2,$20,0x5`, 0x00a112e4).
  */
 #define CARD_GENERATION_COUNT 5
-#define CARD_GENERATION_TEXTURE ((const char *)0x01C91000)
+#define CARD_GENERATION_TEXTURE ((const char *)CARD_FILE("CardInfo0.bin")) /* original address 0x01C91000 */
 #define CARD_GENERATION_ICON_STEP 0.155f
 
 /*
@@ -100,8 +100,8 @@
 #define CARD_HAND_DEPTH_STEP 0.015f
 #define CARD_HAND_SCALE 0.4f
 #define CARD_HAND_SELECTED_SCALE 0.5f
-#define CARD_HAND_TEXTURE ((const char *)0x01DB5800)
-#define CARD_HAND_MODEL 0x01DA0000
+#define CARD_HAND_TEXTURE ((const char *)CARD_FILE("title\\window.bin")) /* original address 0x01DB5800 */
+#define CARD_HAND_MODEL CARD_FILE("title\\window1.lex") /* original address 0x01DA0000 */
 #define CARD_SINGLE_CARD_SPACING                                                                                       \
     0.5f /* a single card sits halfway across the window: edge distance * 0.5, 0x3F000000 (0x00a10d30, 0x00a11410,     \
             0x00a118f8, 0x00a11f78) */
@@ -137,12 +137,12 @@
 #define CARD_WINDOW_PILE_X -2.1f
 #define CARD_WINDOW_PILE_Y 0.66f
 #define CARD_WINDOW_PILE_SCALE_Y 0.6f
-#define CARD_JUNK_PILE_MODEL 0x01DAAC00
+#define CARD_JUNK_PILE_MODEL CARD_FILE("title\\window5.lex") /* original address 0x01DAAC00 */
 
 /* Frame texture and model shared by the hand, disposal, operation and hand-window cards (`lui` at 0x00a0edd8,
  * 0x00a0ede8, 0x00a0f3c4, 0x00a0f854). */
-#define CARD_FRAME_TEXTURE ((const char *)0x01717600)
-#define CARD_FRAME_MODEL 0x01716600
+#define CARD_FRAME_TEXTURE ((const char *)CARD_FILE("line.xtx")) /* original address 0x01717600 */
+#define CARD_FRAME_MODEL CARD_FILE("line4.lex") /* original address 0x01716600 */
 #define CARD_HALF_TURN 3.1415927f /* 0x40490FDB, e.g. 0x00a0ea74 */
 
 #define CARD_SLOT_STRIDE_HALFWORDS                                                                                     \
@@ -190,39 +190,39 @@
  * CardDispCard (asm 0x00a0a068) and CardDisp (asm 0x00a0a2f0).
  */
 #define CARD_DISP_ID_COUNT 0x94                          /* sltiu 0x94, 0x00a0a0a8 */
-#define CARD_MASTER_TABLE ((CardDefinition *)0x01000010) /* 0x00a0a0d8 */
-#define CARD_TEXTURE_BASE 0x0100C000                     /* 0x00a0a0e4 */
-#define CARD_TEXTURE_STRIDE 0x0000BAB0                   /* 0x00a0a0b0 */
+#define CARD_MASTER_TABLE ((CardDefinition *)x1_CardFileAt(CARD_DATA_FILE, 0x10)) /* 0x00a0a0d8, original address 0x01000010 */
+#define CARD_TEXTURE_FILE "CARDGRAP.BIN"  /* read to 0x0100C000 (0x00a0a0e4) */
+#define CARD_TEXTURE_STRIDE 0x0000BAB0 /* one texture set per card (0x00a0a0b0) */
 #define CARD_TEXTURE(cardId)                                                                                           \
-    ((const char *)(CARD_TEXTURE_BASE + (cardId) * CARD_TEXTURE_STRIDE)) /* texture of a card face */
+    ((const char *)x1_CardFileAt(CARD_TEXTURE_FILE, (cardId) * CARD_TEXTURE_STRIDE)) /* texture of a card face */
 #define CARD_DISP_ENABLED 0x01                          /* bit 0 of the flags: draw at all (`andi 0x1`, 0x00a0a350) */
 #define CARD_DISP_OVERLAY 0x02                          /* andi 0x2, 0x00a0a2a0 */
 #define CARD_DISP_LIGHT_MIDDLE 0x40                     /* andi 0x40, 0x00a0a0f8 */
 #define CARD_DISP_LIGHT_CN 0x80                         /* andi 0x80, 0x00a0a120 */
-#define CARD_MODEL_FRAME 0x016F8500                     /* 0x00a0a150 */
-#define CARD_MODEL_FACE 0x016F8100                      /* 0x00a0a200 */
-#define CARD_MODEL_DEFAULT 0x01701F80                   /* 0x00a0a1f4 */
-#define CARD_MODEL_KIND1 0x016F8900                     /* 0x00a0a230 */
-#define CARD_MODEL_KIND2 0x016FD440                     /* ori 0x00a0a240 */
-#define CARD_MODEL_OVERLAY 0x01706AC0                   /* 0x00a0a2bc */
-#define CARD_OVERLAY_TEXTURE ((const char *)0x016E0000) /* 0x00a0a250 */
+#define CARD_MODEL_FRAME CARD_FILE("cardgrap.lex") /* 0x00a0a150, original address 0x016F8500 */
+#define CARD_MODEL_FACE CARD_FILE("name.lex") /* 0x00a0a200, original address 0x016F8100 */
+#define CARD_MODEL_DEFAULT CARD_FILE("NewCard_S.lex") /* 0x00a0a1f4, original address 0x01701F80 */
+#define CARD_MODEL_KIND1 CARD_FILE("NewCard_B.lex") /* 0x00a0a230, original address 0x016F8900 */
+#define CARD_MODEL_KIND2 CARD_FILE("NewCard_E.lex") /* ori 0x00a0a240, original address 0x016FD440 */
+#define CARD_MODEL_OVERLAY CARD_FILE("card_kage.lex") /* 0x00a0a2bc, original address 0x01706AC0 */
+#define CARD_OVERLAY_TEXTURE ((const char *)CARD_FILE("NewCardBase.bin")) /* 0x00a0a250, original address 0x016E0000 */
 
 #define CARD_BACK_TEXTURE CARD_FRAME_TEXTURE /* lui 0x00a0a000 */
-#define CARD_BACK_MODEL 0x01713600           /* lui 0x00a0a010 */
+#define CARD_BACK_MODEL CARD_FILE("line1.lex") /* lui 0x00a0a010, original address 0x01713600 */
 
 /* Hit points are shown only when no flag above bit 4 is set (andi 0xFFE0, 0x00a09628). */
 #define CARD_FLAGS_NO_HIT_POINTS 0xFFE0
 
 /* Icon textures and model bases of CardDispLight. */
-#define CARD_ATTACK_TEXTURE ((const char *)0x01C94050) /* lui 0x00a09e08 */
-#define CARD_RARITY_TEXTURE ((const char *)0x01C9BB70) /* card_Rare.xtx (lui 0x00a09f1c) */
-#define CARD_DIGIT_MODEL 0x01C80000                    /* digit models 0..9 (lui 0x00a09674 as a float) */
-#define CARD_NEED_MODEL 0x01C85000                     /* requirement icons (float 0x4BE42800, lui 0x00a09c98) */
-#define CARD_ATTACK_MODEL 0x01C89400                   /* attack type icons (float 0x4BE44A00, lui 0x00a09e0c) */
-#define CARD_MODEL_RARITY_P 0x01C90730                 /* card_m_p.lex (lui 0x00a09ec8) */
-#define CARD_MODEL_RARITY_R 0x01C90220                 /* card_m_r.lex (lui 0x00a09ee4) */
-#define CARD_MODEL_RARITY_U 0x01C8FD10                 /* card_m_u.lex (lui 0x00a09ef4) */
-#define CARD_MODEL_RARITY_C 0x01C8F800                 /* card_m_c.lex, every other letter (lui 0x00a09ee0) */
+#define CARD_ATTACK_TEXTURE ((const char *)CARD_FILE("CardInfo1.bin")) /* lui 0x00a09e08, original address 0x01C94050 */
+#define CARD_RARITY_TEXTURE ((const char *)CARD_FILE("card_Rare.xtx")) /* card_Rare.xtx (lui 0x00a09f1c), original address 0x01C9BB70 */
+#define CARD_DIGIT_MODEL CARD_SMALL_LEX_O /* digit models 0..9 (lui 0x00a09674 as a float), original address 0x01C80000 */
+#define CARD_NEED_MODEL CARD_SMALL_LEX_FTYPE /* requirement icons (float 0x4BE42800, lui 0x00a09c98), original address 0x01C85000 */
+#define CARD_ATTACK_MODEL CARD_SMALL_LEX_ATYPE /* attack type icons (float 0x4BE44A00, lui 0x00a09e0c), original address 0x01C89400 */
+#define CARD_MODEL_RARITY_P CARD_FILE("card_m_p.lex") /* card_m_p.lex (lui 0x00a09ec8), original address 0x01C90730 */
+#define CARD_MODEL_RARITY_R CARD_FILE("card_m_r.lex") /* card_m_r.lex (lui 0x00a09ee4), original address 0x01C90220 */
+#define CARD_MODEL_RARITY_U CARD_FILE("card_m_u.lex") /* card_m_u.lex (lui 0x00a09ef4), original address 0x01C8FD10 */
+#define CARD_MODEL_RARITY_C CARD_FILE("card_m_c.lex") /* card_m_c.lex, every other letter (lui 0x00a09ee0), original address 0x01C8F800 */
 #define CARD_RARITY_P 0x50                             /* rarity letter 'P' (`addiu $2,$0,0x50`, 0x00a09ecc) */
 #define CARD_RARITY_R 0x52                             /* rarity letter 'R' (`addiu $2,$0,0x52`, 0x00a09ee8) */
 #define CARD_RARITY_U 0x55                             /* rarity letter 'U' (`addiu $2,$0,0x55`, 0x00a09ef8) */
@@ -238,8 +238,8 @@
 #define CARD_FACE_Z 0.005f        /* 0x3BA3D70A (0x00a0959c) */
 
 #define CARD_DISP_MARKER 0x04                           /* andi 0x4, 0x00a0aaf0 */
-#define CARD_UNOWNED_TEXTURE ((const char *)0x01C74000) /* lui 0x00a0a93c */
-#define CARD_UNOWNED_MODEL 0x01C73000                   /* lui 0x00a0a948 */
+#define CARD_UNOWNED_TEXTURE ((const char *)CARD_FILE("deckmake\\xg_ura_up.xtx")) /* lui 0x00a0a93c, original address 0x01C74000 */
+#define CARD_UNOWNED_MODEL CARD_FILE("deckmake\\xg_ura_up.lex") /* lui 0x00a0a948, original address 0x01C73000 */
 #define CARD_DISP_FACE_X                                                                                               \
     (-0.41599998f) /* face model offset of CardDisp, 0xBED4FDF3 (0x00a0a398); -0.416f encodes 0xBED4FDF4 */
 #define CARD_DISP_MARKER_Y (-1.2f)     /* selected marker offset, 0xBF99999A (0x00a0aafc) */
@@ -296,13 +296,13 @@
 #define CARD_CURSOR_ZONE_STRIDE 4     /* indices per zone in CursorTbl (`sll $2,$2,2`, 0x00a0d1e8) */
 
 #define CARD_BATTLE_ARRIVE_SOUND 0x2000F /* sound when a card lands (0x00a0db9c) */
-#define CARD_BATTLE_MARKER_TEXTURE ((const char *)0x01F70200)
-#define CARD_BATTLE_DIGIT_TEXTURE ((const char *)0x01C91000)
-#define CARD_BATTLE_FRAME_MODEL 0x01714600
+#define CARD_BATTLE_MARKER_TEXTURE ((const char *)CARD_FILE("game\\mat_fg.xtx")) /* original address 0x01F70200 */
+#define CARD_BATTLE_DIGIT_TEXTURE ((const char *)CARD_FILE("CardInfo0.bin")) /* original address 0x01C91000 */
+#define CARD_BATTLE_FRAME_MODEL CARD_FILE("line2.lex") /* original address 0x01714600 */
 #define CARD_BATTLE_SCALE 0.355f           /* card size in the slot, 0x3EB5C28F (0x00a0dacc) */
 #define CARD_BATTLE_STACK_SCALE 0.5070423f /* stacked card size, 0x3F01CD86 (0x00a0dadc) */
-#define CARD_BATTLE_PLATE_FRAME_MODEL 0x01E30000
-#define CARD_BATTLE_PLATE_MODEL 0x01E38000
+#define CARD_BATTLE_PLATE_FRAME_MODEL CARD_FILE("game\\mat_info.lex") /* original address 0x01E30000 */
+#define CARD_BATTLE_PLATE_MODEL CARD_FILE("game\\mat_hpatk.lex") /* original address 0x01E38000 */
 #define CARD_BATTLE_PLATE_X (-0.345f)   /* 0xBEB0A3D7 (0x00a0de64) */
 #define CARD_BATTLE_PLATE_Y 0.192f      /* 0x3E449BA6 (0x00a0de70) */
 #define CARD_BATTLE_ICON_Z 0.05f        /* 0x3D4CCCCD (0x00a0de4c) */
@@ -310,8 +310,8 @@
 #define CARD_BATTLE_ATTACK_X 0.131f     /* 0x3E0624DD (0x00a0df58) */
 #define CARD_BATTLE_ATTACK_Y (-0.0981f) /* 0xBDC8E8A7 (0x00a0df64) */
 #define CARD_BATTLE_ATTACK_SCALE 1.5f   /* 0x3FC00000 (0x00a0df50) */
-#define CARD_BATTLE_ATTACK_MODEL 0x01C89400
-#define CARD_BATTLE_ICON_TEXTURE ((const char *)0x01C94050)
+#define CARD_BATTLE_ATTACK_MODEL CARD_SMALL_LEX_ATYPE /* original address 0x01C89400 */
+#define CARD_BATTLE_ICON_TEXTURE ((const char *)CARD_FILE("CardInfo1.bin")) /* original address 0x01C94050 */
 #define CARD_BATTLE_POWER_MAX 99     /* `addiu $2,$0,99` (0x00a0e0c0) */
 #define CARD_BATTLE_POWER_SCALE 1.2f /* 0x3F99999A (0x00a0e0d4) */
 #define CARD_BATTLE_TENS_X 0.371f    /* 0x3EBDF3B6 (0x00a0e10c) */
@@ -320,8 +320,8 @@
 #define CARD_BATTLE_PIP_X (-0.15f)   /* 0xBE19999A (0x00a0e1f8) */
 #define CARD_BATTLE_PIP_Y (-0.2621f) /* 0xBE8631F9 (0x00a0e208) */
 #define CARD_BATTLE_PIP_STEP 0.14f   /* 0x3E0F5C29 (0x00a0e244) */
-#define CARD_BATTLE_PIP_ON_MODEL 0x01901000
-#define CARD_BATTLE_PIP_OFF_MODEL 0x01901400
+#define CARD_BATTLE_PIP_ON_MODEL CARD_FILE("game\\on.lex") /* original address 0x01901000 */
+#define CARD_BATTLE_PIP_OFF_MODEL CARD_FILE("game\\off.lex") /* original address 0x01901400 */
 #define CARD_BATTLE_EQUIP_X (-0.3589f) /* 0xBEB7C1BE (0x00a0e2f8) */
 #define CARD_BATTLE_EQUIP_Y (-0.1832f) /* 0xBE3B98C8 (0x00a0e304) */
 #define CARD_BATTLE_LIFE_SCALE 1.4f    /* 0x3FB33333 (0x00a0e2e4) */
@@ -330,10 +330,10 @@
 #define CARD_BATTLE_BAR_Y 0.274f       /* 0x3E8C49BA (0x00a0e564) */
 #define CARD_BATTLE_BAR_Z (-0.01f)     /* 0xBC23D70A (0x00a0e570) */
 #define CARD_BATTLE_BAR_FULL 10.0f     /* life shown at full bar width, 0x41200000 (0x00a0e550) */
-#define CARD_BATTLE_BAR_TEXTURE ((const char *)0x01985400)
-#define CARD_BATTLE_BAR_MODEL 0x01919800
-#define CARD_BATTLE_MARKER_MODEL_BIT0 0x01900000
-#define CARD_BATTLE_MARKER_MODEL_BIT1 0x01900800
+#define CARD_BATTLE_BAR_TEXTURE ((const char *)CARD_FILE("game\\HPbar.xtx")) /* original address 0x01985400 */
+#define CARD_BATTLE_BAR_MODEL CARD_FILE("game\\HPbar.lex") /* original address 0x01919800 */
+#define CARD_BATTLE_MARKER_MODEL_BIT0 CARD_FILE("game\\E_L.lex") /* original address 0x01900000 */
+#define CARD_BATTLE_MARKER_MODEL_BIT1 CARD_FILE("game\\down_L.lex") /* original address 0x01900800 */
 #define CARD_BATTLE_REFLECT_CARD 15 /* a card of this id gains a power per marked slot (0x00a0e070) */
 #define CARD_BATTLE_REFLECT_FLAG 8  /* CardDefinition.flags bit it counts (`andi $2,$2,8`, 0x00a0e0b0) */
 
@@ -343,8 +343,8 @@
  * (asm 0x00a0ef24 / 0x00a0efac and 0x00a0fe30 / 0x00a0feb4), both with CARD_PILE_COUNT_TEXTURE.
  */
 #define CARD_PILE_STACK_SIZE 10 /* `addiu $2,$0,10` before the div (0x00a0ee9c) */
-#define CARD_PILE_COUNT_MODEL 0x01C80000
-#define CARD_PILE_COUNT_TEXTURE ((const char *)0x01C91000)
+#define CARD_PILE_COUNT_MODEL CARD_SMALL_LEX_O /* original address 0x01C80000 */
+#define CARD_PILE_COUNT_TEXTURE ((const char *)CARD_FILE("CardInfo0.bin")) /* original address 0x01C91000 */
 #define CARD_PILE_COUNT_SCALE 1.4f  /* 0x3FB33333 (0x00a0eeac) */
 #define CARD_PILE_COUNT_Y (-1.876f) /* 0xBFF020C5 (0x00a0ef08) */
 #define CARD_PILE_COUNT_Z 0.01f     /* 0x3C23D70A (0x00a0eeb8) */
@@ -365,14 +365,13 @@
 #define CARD_DISPOSE_SCALE 0.175f                              /* card size in the slot, 0x3E333333 (0x00a0f240) */
 #define CARD_DISPOSE_STACK_SCALE 0.5070423f                    /* stacked card size, 0x3F01CD86 (0x00a0f254) */
 #define CARD_DISPOSE_DIGIT_Z 0.05f                             /* digit depth, 0x3D4CCCCD (0x00a0f554) */
-#define CARD_DISPOSE_MARKER_TEXTURE ((const char *)0x01F70200) /* flag markers (0x00a0f4a8, 0x00a0f4f8) */
-#define CARD_DISPOSE_MARKER_MODEL_BIT0 0x01900400
-#define CARD_DISPOSE_MARKER_MODEL_BIT1 0x01900C00
-
+#define CARD_DISPOSE_MARKER_TEXTURE ((const char *)CARD_FILE("game\\mat_fg.xtx")) /* flag markers (0x00a0f4a8, 0x00a0f4f8), original address 0x01F70200 */
+#define CARD_DISPOSE_MARKER_MODEL_BIT0 CARD_FILE("game\\E_S.lex") /* original address 0x01900400 */
+#define CARD_DISPOSE_MARKER_MODEL_BIT1 CARD_FILE("game\\down_s.lex") /* original address 0x01900C00 */
 #define CARD_OPERATION_SCALE 0.175f   /* card size, 0x3E333333 (0x00a0f6ec) */
 #define CARD_OPERATION_MARKER_Z 0.01f /* marker depth (0x00a0f894) */
-#define CARD_OPERATION_MARKER_TEXTURE ((const char *)0x01F70200)
-#define CARD_OPERATION_MARKER_MODEL 0x01900400
+#define CARD_OPERATION_MARKER_TEXTURE ((const char *)CARD_FILE("game\\mat_fg.xtx")) /* original address 0x01F70200 */
+#define CARD_OPERATION_MARKER_MODEL CARD_FILE("game\\E_S.lex") /* original address 0x01900400 */
 #define CARD_OPERATION_FLAG_MARKER 1 /* operationFlags bit (`andi $2,1`, 0x00a0f87c) */
 
 #define CARD_YAMA_COUNT_SCALE 1.7f                          /* digit scale of the deck count, 0x3FD9999A (0x00a0f9b4) */
@@ -380,32 +379,32 @@
 #define CARD_YAMA_COUNT_UNITS_X 0.547f                      /* 0x3F0C0831 (0x00a0fa80) */
 #define CARD_YAMA_COUNT_Y (-1.855f)                         /* 0xBFED70A4 (0x00a0fa0c) */
 #define CARD_YAMA_MARKER_Y (-1.81f)                         /* 0xBFE7AE14 (0x00a0fafc) */
-#define CARD_YAMA_MARKER_TEXTURE ((const char *)0x016E0000) /* (0x00a0fb3c) */
-#define CARD_YAMA_MARKER_MODEL 0x01911800                   /* (0x00a0fb44) */
-#define CARD_YAMA_MARKER_MODEL_ENEMY 0x01915800             /* (0x00a0fb5c) */
+#define CARD_YAMA_MARKER_TEXTURE ((const char *)CARD_FILE("NewCardBase.bin")) /* (0x00a0fb3c), original address 0x016E0000 */
+#define CARD_YAMA_MARKER_MODEL CARD_FILE("game\\NewYama1P.lex") /* (0x00a0fb44), original address 0x01911800 */
+#define CARD_YAMA_MARKER_MODEL_ENEMY CARD_FILE("game\\NewYama2P.lex") /* (0x00a0fb5c), original address 0x01915800 */
 #define CARD_YAMA_MARKER2_X (-0.484f)                       /* 0xBEF7CED9 (0x00a0fb60) */
 #define CARD_YAMA_MARKER2_Y (-1.851f)                       /* 0xBFECED91 (0x00a0fb70) */
-#define CARD_YAMA_MARKER2_TEXTURE ((const char *)0x01D80000) /* (0x00a0fb9c) */
-#define CARD_YAMA_MARKER2_MODEL 0x01D18000                   /* (0x00a0fba4) */
-#define CARD_YAMA_MARKER2_MODEL_ENEMY 0x01D1C000             /* ori 0x00a0fbbc */
+#define CARD_YAMA_MARKER2_TEXTURE ((const char *)CARD_FILE("game\\1p2p.xtx")) /* (0x00a0fb9c), original address 0x01D80000 */
+#define CARD_YAMA_MARKER2_MODEL CARD_FILE("game\\1p.lex") /* (0x00a0fba4), original address 0x01D18000 */
+#define CARD_YAMA_MARKER2_MODEL_ENEMY CARD_FILE("game\\2p.lex") /* ori 0x00a0fbbc, original address 0x01D1C000 */
 
 #define CARD_SUTE_COUNT_TENS_X 0.889f /* 0x3F639581 (0x00a0fe08) */
 #define CARD_SUTE_COUNT_UNITS_X 1.0f  /* units digit x offset */
-#define CARD_SUTE_MARKER_TEXTURE ((const char *)0x016E0000)
-#define CARD_SUTE_MARKER_MODEL 0x01901800
-
-#define CARD_CURSOR_FRAME_MODEL 0x01D00000                    /* own side (0x00a1031c) */
-#define CARD_CURSOR_FRAME_MODEL_ENEMY 0x01D02000              /* (0x00a10328) */
-#define CARD_CURSOR_MARK_MODEL_2 0x01D0C000                   /* CAMASub: model of mark code 2 */
-#define CARD_CURSOR_MARK_MODEL_3 0x01D10000                   /* mark code 3 */
-#define CARD_CURSOR_MARK_MODEL_4 0x01D12000                   /* mark code 4 */
-#define CARD_CURSOR_MARK_MODEL_DEFAULT 0x01D08000             /* every other mark code */
-#define CARD_CURSOR_MARKER_MODEL 0x01D18000                   /* (0x00a102d8) */
-#define CARD_CURSOR_MARKER_MODEL_ENEMY 0x01D1C000             /* (0x00a1032c) */
-#define CARD_CURSOR_MARKER_TEXTURE ((const char *)0x01D80000) /* (0x00a1047c) */
-#define CARD_CURSOR_FRAME_STRIDE                                                                                       \
-    0x510 /* bytes between two animation frames (built from shifts and an add: `sll 2` 0x00a10374, `sll 4` 0x00a10398) \
-           */
+#define CARD_SUTE_MARKER_TEXTURE ((const char *)CARD_FILE("NewCardBase.bin")) /* original address 0x016E0000 */
+#define CARD_SUTE_MARKER_MODEL CARD_FILE("game\\NewYama.lex") /* original address 0x01901800 */
+/* The cursor frames: six layouts per side, game\cur2D_11..16.lex read 0x510 bytes apart from 0x01D00000 for the own
+ * side (0x00a1031c) and game\cur2D_01..06.lex from 0x01D02000 for the other (0x00a10328). The original added the
+ * frame times 0x510 to the first one. */
+#define CARD_CURSOR_FRAME_MODEL 0
+#define CARD_CURSOR_FRAME_MODEL_ENEMY 1
+#define CARD_CURSOR_FRAME_COUNT 6
+#define CARD_CURSOR_MARK_MODEL_2 CARD_FILE("game\\Cur_WakuG.lex") /* CAMASub: model of mark code 2, original address 0x01D0C000 */
+#define CARD_CURSOR_MARK_MODEL_3 CARD_FILE("game\\Cur_WakuR.lex") /* mark code 3, original address 0x01D10000 */
+#define CARD_CURSOR_MARK_MODEL_4 CARD_FILE("game\\Cur_WakuW.lex") /* mark code 4, original address 0x01D12000 */
+#define CARD_CURSOR_MARK_MODEL_DEFAULT CARD_FILE("game\\Cur_WakuY.lex") /* every other mark code, original address 0x01D08000 */
+#define CARD_CURSOR_MARKER_MODEL CARD_FILE("game\\1p.lex") /* (0x00a102d8), original address 0x01D18000 */
+#define CARD_CURSOR_MARKER_MODEL_ENEMY CARD_FILE("game\\2p.lex") /* (0x00a1032c), original address 0x01D1C000 */
+#define CARD_CURSOR_MARKER_TEXTURE ((const char *)CARD_FILE("game\\1p2p.xtx")) /* (0x00a1047c), original address 0x01D80000 */
 #define CARD_CURSOR_ANIM_TICKS 24                /* animFrame counts 0..23 (sltiu 0x18, 0x00a10350) */
 #define CARD_CURSOR_ANIM_TICKS_PER_FRAME_SHIFT 2 /* four ticks per frame (srl 2, 0x00a10358) */
 #define CARD_CURSOR_SCALE 1.15f                  /* 0x3F933333 (0x00a10368) */
@@ -433,30 +432,29 @@
 #define CARD_HAND3_BASE_SCALE_Y 0.97f                          /* 0x3F7851EC, 0x00a113b4 */
 #define CARD_HAND3_SCALE 0.23f                                 /* 0x3E6B851F, 0x00a11474 */
 #define CARD_HAND3_SELECTED_SCALE 0.3f                         /* 0x3E99999A, 0x00a11480 */
-#define CARD_HAND3_SELECTED_TEXTURE ((const char *)0x01D60000) /* 0x00a116a0 */
-#define CARD_HAND3_SELECTED_MODEL 0x01D12000                   /* 0x00a116a4 */
-#define CARD_HAND3_BASE_TEXTURE ((const char *)0x019B0000)     /* 0x00a11788 */
-#define CARD_HAND3_BASE_MODEL 0x019AC000                       /* 0x00a1178c */
+#define CARD_HAND3_SELECTED_TEXTURE ((const char *)CARD_FILE("game\\Cur_Waku.xtx")) /* 0x00a116a0, original address 0x01D60000 */
+#define CARD_HAND3_SELECTED_MODEL CARD_FILE("game\\Cur_WakuW.lex") /* 0x00a116a4, original address 0x01D12000 */
+#define CARD_HAND3_BASE_TEXTURE ((const char *)CARD_FILE("game\\NewPop.xtx")) /* 0x00a11788, original address 0x019B0000 */
+#define CARD_HAND3_BASE_MODEL CARD_FILE("game\\NewPop2P.lex") /* 0x00a1178c, original address 0x019AC000 */
 
 #define CARD_HAND2_BASE_Y (-1.7f)                              /* 0xBFD9999A, 0x00a1187c */
 #define CARD_HAND2_BASE_Z 0.1f                                 /* 0x3DCCCCCD, 0x00a11888 */
 #define CARD_HAND2_BASE_SCALE_Y 0.97f                          /* 0x3F7851EC, 0x00a11898 */
 #define CARD_HAND2_SCALE 0.23f                                 /* 0x3E6B851F, 0x00a1195c */
 #define CARD_HAND2_SELECTED_SCALE 0.3f                         /* 0x3E99999A, 0x00a11968 */
-#define CARD_HAND2_SELECTED_TEXTURE ((const char *)0x01D60000) /* 0x00a11b8c */
-#define CARD_HAND2_SELECTED_MODEL 0x01D12000                   /* 0x00a11b90 */
+#define CARD_HAND2_SELECTED_TEXTURE ((const char *)CARD_FILE("game\\Cur_Waku.xtx")) /* 0x00a11b8c, original address 0x01D60000 */
+#define CARD_HAND2_SELECTED_MODEL CARD_FILE("game\\Cur_WakuW.lex") /* 0x00a11b90, original address 0x01D12000 */
 #define CARD_HAND2_PILE_SCALE 1.2f                             /* 0x3F99999A, 0x00a11c60 */
 #define CARD_HAND2_PILE_Y (-0.005f)                            /* 0xBBA3D70A, 0x00a11c70 */
 #define CARD_HAND2_TENS_X 1.116f                               /* 0x3F8ED917, 0x00a11cb8 */
 #define CARD_HAND2_UNITS_X 1.229f                              /* 0x3F9D4FDF, 0x00a11d24 */
-#define CARD_HAND2_BASE_TEXTURE ((const char *)0x019B0000)     /* 0x00a11db4 */
-#define CARD_HAND2_BASE_MODEL 0x019A8000                       /* 0x00a11db8 */
+#define CARD_HAND2_BASE_TEXTURE ((const char *)CARD_FILE("game\\NewPop.xtx")) /* 0x00a11db4, original address 0x019B0000 */
+#define CARD_HAND2_BASE_MODEL CARD_FILE("game\\NewPop1P.lex") /* 0x00a11db8, original address 0x019A8000 */
 
 #define CARD_YAMA_MARK_Y 0.369f
 #define CARD_YAMA_MARK_Z 0.3f
-#define CARD_YAMA_MODEL_BASE 0x01DA0000
-#define CARD_YAMA_MODEL_PILE 0x01DAAC00
-
+#define CARD_YAMA_MODEL_BASE CARD_FILE("title\\window1.lex") /* original address 0x01DA0000 */
+#define CARD_YAMA_MODEL_PILE CARD_FILE("title\\window5.lex") /* original address 0x01DAAC00 */
 #define CARD_YAMA_SELECTED_MODE 5
 #define CARD_YAMA_MARK_FLAG 0x10         /* flags bit: also draw the marker card (`andi $20,$20,0x10`, 0x00a12060) */
 #define CARD_WINDOW_SINGLE_X (-2.0f)     /* x offset of the pile card with a single card, 0xC0000000 (0x00a12224) */

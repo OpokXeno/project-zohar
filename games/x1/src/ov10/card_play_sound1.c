@@ -9,8 +9,11 @@
 #include "ov10/card_disp.h"
 #include "ov10/card_enemy.h"
 #include "main/xgl_mc.h"
+#include "main/save_block.h"
 #include "main/xgl_sound.h"
-#include "ssd/ssd_dma.h"
+#include "main/ssd_1.h"
+#include "main/xgl_cd.h"
+#include "zohar/zmem.h"
 
 /*
  * Card master file (card.dat): CardFread loads it to CARD_DATA_BUFFER.
@@ -41,12 +44,11 @@ static u8 IDdata[13];
 #define CARD_LIST_LEFT_X 12
 #define CARD_LIST_RIGHT_X 312
 
-/* Buffers the sound loaders and the temporary layout files stream through. */
-#define CARD_SCRATCH_BUFFER                                                                                            \
-    ((void *)0x01900000) /* sound banks and sequences, battle music, the deck editor's type1_B.lex */
-#define CARD_JINGLE_BUFFER ((void *)0x01C60000)  /* JINGLE1.SMD / JINGLE2.SMD */
-#define CARD_BACKGROUND_LEX ((void *)0x01E40000) /* <BGFileNameList entry>.lex */
-#define CARD_BACKGROUND_XTX ((void *)0x01FB0300) /* <BGFileNameList entry>.xtx */
+/*
+ * The card game's files are found by the name CardFread read them under (x1_card_file). The
+ * original read each one to a fixed address of upper memory and drew from there; the address
+ * is noted beside each name below.
+ */
 
 /* Slots of CardGameWork.models[] and the resource CardMainInit gives each (address of the model store). */
 enum CardModelSlot {
@@ -63,17 +65,10 @@ enum CardModelSlot {
 
 /* The title logo model. */
 #define CARD_TITLE_MODEL_SLOT 14
-#define CARD_TITLE_MODEL_ADDR ((void *)0x01DA0000)
-#define CARD_TITLE_TEXTURE_ADDR ((void *)0x01DB5800)
+#define CARD_TITLE_MODEL_ADDR CARD_FILE("title\\window1.lex") /* read to 0x01DA0000 */
+#define CARD_TITLE_TEXTURE_ADDR CARD_FILE("title\\window.bin") /* read to 0x01DB5800 */
 #define CARD_TITLE_MODEL_Y (-1.37f)
 #define CARD_TITLE_MODEL_Z 0.1f
-/* The title layout files: m_game.lex, m_card.lex and m_help.lex. */
-#define CARD_TITLE_LEX_BASE ((void *)0x01900000)
-#define CARD_TITLE_LEX_SIZE 0x1000 /* distance between the three layout files */
-/* title\m_game.xtx, title\m_card.xtx and title\m_help.xtx. */
-#define CARD_TITLE_XTX_GAME ((void *)0x01A10050)
-#define CARD_TITLE_XTX_CARD ((void *)0x01A200A0)
-#define CARD_TITLE_XTX_HELP ((void *)0x01A300E0)
 struct CardSoundPath {
     char name[34];
 };
@@ -105,31 +100,89 @@ extern char x1_BGFileNameList[6][16];
 extern char x1_cardLexExtension[];
 extern char x1_cardXtxExtension[];
 
+/*
+ * The sound files went through scratch buffers of upper memory (0x01900000 for the banks and
+ * sequences, 0x01C60000 for the jingles). The driver copies what it is sent, so here a file is
+ * read into a block of its own size that is freed once it was sent.
+ */
+#define CARD_SOUND_SECTOR_BYTES 2048
+
+/* A block for one sound file, in a scope of its own that CardSoundFree closes. */
+typedef struct CardSoundBlock {
+    ZmemScope *scope;
+    void *data;
+} CardSoundBlock;
+
+static void CardSoundAlloc(CardSoundBlock *block, int size) {
+    block->scope = 0;
+    block->data = 0;
+    if (size <= 0)
+        return;
+    block->scope = zmem_scope_open(ZMEM_SCREEN, "x1 card sound file");
+    if (block->scope != 0)
+        block->data = zmem_alloc(block->scope,
+                                 (size_t)(size + CARD_SOUND_SECTOR_BYTES - 1) / CARD_SOUND_SECTOR_BYTES *
+                                     CARD_SOUND_SECTOR_BYTES,
+                                 64, "card sound file");
+}
+
+static void CardSoundFree(CardSoundBlock *block) {
+    if (block->scope != 0)
+        zmem_scope_close(block->scope);
+    block->scope = 0;
+    block->data = 0;
+}
+
+/* Reads path into a new block. Returns the read result, negative when there is no file. */
+static int CardSoundRead(CardSoundBlock *block, const char *path, int notify) {
+    CardSoundAlloc(block, x1_xglCdGetFileSize(path));
+    if (block->data == 0)
+        return -1;
+    return x1_xglCdReadFile(path, block->data, 0, notify);
+}
+
+/* Loads the sound bank and the sequence of a battle, then starts the normal sequence. */
+static void CardPlayBattleSound(const char *swdPath, const char *smdPath) {
+    CardSoundBlock block;
+
+    if (CardSoundRead(&block, swdPath, 0) > 0) {
+        x1_xglSoundSendSwd(block.data, -1);
+        while (x1_SsdSpuDmaCompleted(0) != 0) {
+        }
+    }
+    CardSoundFree(&block);
+
+    if (CardSoundRead(&block, smdPath, 0) > 0)
+        x1_xglSoundSendSmd2(block.data, 0);
+    CardSoundFree(&block);
+
+    x1_xglSoundSequenceNormal2(0, 127);
+}
+
+/* Loads a jingle sequence, then starts the normal sequence. */
+static void CardPlayJingle(const char *smdPath) {
+    CardSoundBlock block;
+
+    if (CardSoundRead(&block, smdPath, 1) > 0)
+        x1_xglSoundSendSmd2(block.data, 0);
+    CardSoundFree(&block);
+
+    x1_xglSoundSequenceNormal2(0, 127);
+}
+
 /* Loads the battle 1 sound bank and sequence from the CD, then starts the normal sequence. */
 void x1_CardPlaySound1(void) {
     struct CardSoundPath swdFile = x1_cardBattle1SwdPath.path;
     struct CardSoundPath smdFile = x1_cardBattle1SmdPath.path;
 
-    if (x1_xglCdReadFile(swdFile.name, CARD_SCRATCH_BUFFER, 0, 0) > 0) {
-        x1_xglSoundSendSwd(CARD_SCRATCH_BUFFER, -1);
-        while (x1_SsdSpuDmaCompleted(0) != 0) {
-        }
-    }
-
-    if (x1_xglCdReadFile(smdFile.name, CARD_SCRATCH_BUFFER, 0, 0) > 0)
-        x1_xglSoundSendSmd2(CARD_SCRATCH_BUFFER, 0);
-
-    x1_xglSoundSequenceNormal2(0, 127);
+    CardPlayBattleSound(swdFile.name, smdFile.name);
 }
 
 /* Loads the first jingle sequence from the CD, then starts the normal sequence. */
 void x1_CardPlaySound3(void) {
     struct CardSoundPath smdFile = x1_cardJingle1SmdPath.path;
 
-    if (x1_xglCdReadFile(smdFile.name, CARD_JINGLE_BUFFER, 0, 1) > 0)
-        x1_xglSoundSendSmd2(CARD_JINGLE_BUFFER, 0);
-
-    x1_xglSoundSequenceNormal2(0, 127);
+    CardPlayJingle(smdFile.name);
 }
 
 /* Loads the battle 2 sound bank and sequence from the CD, then starts the normal sequence. */
@@ -137,26 +190,35 @@ void x1_CardPlaySound2(void) {
     struct CardSoundPath swdFile = x1_cardBattle2SwdPath.path;
     struct CardSoundPath smdFile = x1_cardBattle2SmdPath.path;
 
-    if (x1_xglCdReadFile(swdFile.name, CARD_SCRATCH_BUFFER, 0, 0) > 0) {
-        x1_xglSoundSendSwd(CARD_SCRATCH_BUFFER, -1);
-        while (x1_SsdSpuDmaCompleted(0) != 0) {
-        }
-    }
-
-    if (x1_xglCdReadFile(smdFile.name, CARD_SCRATCH_BUFFER, 0, 0) > 0)
-        x1_xglSoundSendSmd2(CARD_SCRATCH_BUFFER, 0);
-
-    x1_xglSoundSequenceNormal2(0, 127);
+    CardPlayBattleSound(swdFile.name, smdFile.name);
 }
 
 /* Loads the second jingle sequence from the CD, then starts the normal sequence. */
 void x1_CardPlaySound4(void) {
     struct CardSoundPath smdFile = x1_cardJingle2SmdPath.path;
 
-    if (x1_xglCdReadFile(smdFile.name, CARD_JINGLE_BUFFER, 0, 1) > 0)
-        x1_xglSoundSendSmd2(CARD_JINGLE_BUFFER, 0);
+    CardPlayJingle(smdFile.name);
+}
 
-    x1_xglSoundSequenceNormal2(0, 127);
+/*
+ * xglSoundLoadRequestSmd of name ("data\\sound\\smd\\<name>.SWD" and ".SMD") through a block that
+ * holds the larger of the two files, freed afterwards.
+ */
+static void CardLoadRequestSmd(const char *name) {
+    char path[64];
+    int swdSize;
+    int smdSize;
+    CardSoundBlock block;
+
+    snprintf(path, sizeof(path), "data\\sound\\smd\\%s.SWD", name);
+    swdSize = x1_xglCdGetFileSize(path);
+    snprintf(path, sizeof(path), "data\\sound\\smd\\%s.SMD", name);
+    smdSize = x1_xglCdGetFileSize(path);
+    CardSoundAlloc(&block, swdSize > smdSize ? swdSize : smdSize);
+    if (block.data == 0)
+        return;
+    x1_xglSoundLoadRequestSmd(name, block.data);
+    CardSoundFree(&block);
 }
 
 /*
@@ -166,11 +228,10 @@ void x1_CardPlaySound4(void) {
 CardDefinition *x1_CardDataLoad(u16 *cardCount) {
     char loadedId[CARD_DATA_TAG_LENGTH + 1];
     u8 *tag;
-    u32 expectedId;
     int i;
     int j;
 
-    if (x1_CardFread(CARD_DATA_BUFFER, "card.dat") < 0) {
+    if (x1_CardFread(0, "card.dat") < 0) {
         printf("Card Data File Not Found!!\n");
         return 0;
     }
@@ -179,14 +240,11 @@ CardDefinition *x1_CardDataLoad(u16 *cardCount) {
 
     for (i = 0, tag = CARD_DATA_TAG; i < CARD_DATA_TAG_LENGTH; i++)
         loadedId[i] = *tag++;
-    expectedId = (u32)IDdata;
     loadedId[i] = '\0';
 
-    /* The tag compare keeps the original's spelling, with the offset cast: the other
-     * spellings change the generated code. */
     tag = CARD_DATA_TAG;
     for (j = 0; j < CARD_DATA_TAG_LENGTH; j++) {
-        if (*tag++ != *(u8 *)(j + expectedId)) {
+        if (*tag++ != IDdata[j]) {
             printf("ID Not Mutch!!\n");
             return 0;
         }
@@ -197,12 +255,11 @@ CardDefinition *x1_CardDataLoad(u16 *cardCount) {
 
 extern char x1_cardGraphicFileName[];
 
-/* CARDGRAP.BIN (cardGraphicFileName) is read right behind the card master file buffer. */
-#define CARD_GRAPHIC_BUFFER ((void *)0x0100C000)
+/* CARDGRAP.BIN (cardGraphicFileName), which the original read right behind the card master file, to 0x0100C000. */
 
 /* Returns 1 when CardFread of the graphic file did not fail (returned a non-negative value). */
 u32 x1_CardGraphicLoad(CardDefinition *definitions, u16 cardCount) {
-    return (u32)~x1_CardFread(CARD_GRAPHIC_BUFFER, x1_cardGraphicFileName) >> 0x1F;
+    return (u32)~x1_CardFread(0, x1_cardGraphicFileName) >> 0x1F;
 }
 
 /*
@@ -235,29 +292,53 @@ void x1_CardTitleInit(CardGameWork *work) {
     work->models[CARD_TITLE_MODEL_SLOT].matrix[3][1] = CARD_TITLE_MODEL_Y;
     work->models[CARD_TITLE_MODEL_SLOT].matrix[3][2] = CARD_TITLE_MODEL_Z;
 
-    x1_CardFread(CARD_TITLE_LEX_BASE, "title\\m_game.lex");
-    x1_CardFread(CARD_TITLE_LEX_BASE + CARD_TITLE_LEX_SIZE, "title\\m_card.lex");
-    x1_CardFread(CARD_TITLE_LEX_BASE + 2 * CARD_TITLE_LEX_SIZE, "title\\m_help.lex");
-    x1_CardFread(CARD_TITLE_XTX_GAME, "title\\m_game.xtx");
-    x1_CardFread(CARD_TITLE_XTX_CARD, "title\\m_card.xtx");
-    x1_CardFread(CARD_TITLE_XTX_HELP, "title\\m_help.xtx");
+    x1_CardFread(0, "title\\m_game.lex");
+    x1_CardFread(0, "title\\m_card.lex");
+    x1_CardFread(0, "title\\m_help.lex");
+    x1_CardFread(0, "title\\m_game.xtx");
+    x1_CardFread(0, "title\\m_card.xtx");
+    x1_CardFread(0, "title\\m_help.xtx");
+    x1_TitleMdlLst[0] = CARD_FILE("title\\m_game.lex");
+    x1_TitleMdlLst[1] = CARD_FILE("title\\m_game.xtx");
+    x1_TitleMdlLst[2] = CARD_FILE("title\\m_card.lex");
+    x1_TitleMdlLst[3] = CARD_FILE("title\\m_card.xtx");
+    x1_TitleMdlLst[4] = CARD_FILE("title\\m_help.lex");
+    x1_TitleMdlLst[5] = CARD_FILE("title\\m_help.xtx");
 }
 
-/* Loads the background's layout and texture files, chosen by the save's background index. */
+/* The loaded background file of the save's background index with the extension (.lex or .xtx). */
+static void *CardBackgroundFile(CardGameWork *work, const char *extension) {
+    char filename[32];
+
+    strcpy(filename, x1_BGFileNameList[work->save->background]);
+    strcat(filename, extension);
+    return CARD_FILE(filename);
+}
+
+/*
+ * Loads the background's layout and texture files, chosen by the save's background index.
+ * The original read them over the old background at the same addresses, so the model slot
+ * kept pointing at it. Here each background is a file of its own and the slot is pointed at
+ * the new one.
+ */
 void x1_CMIBGInit(CardGameWork *work) {
     char filename[32];
 
     strcpy(filename, x1_BGFileNameList[work->save->background]);
     strcat(filename, x1_cardLexExtension);
-    x1_CardFread(CARD_BACKGROUND_LEX, filename);
+    x1_CardFread(0, filename);
 
     strcpy(filename, x1_BGFileNameList[work->save->background]);
     strcat(filename, x1_cardXtxExtension);
-    x1_CardFread(CARD_BACKGROUND_XTX, filename);
+    x1_CardFread(0, filename);
+
+    work->models[CARD_MODEL_BACKGROUND].model = CardBackgroundFile(work, x1_cardLexExtension);
+    work->models[CARD_MODEL_BACKGROUND].texture = CardBackgroundFile(work, x1_cardXtxExtension);
 }
 
 /* Save data block of the card game inside SaveData (the 0x300 bytes before the thumbnail). */
-#define CARD_SAVE_OFFSET 0x15090   /* Offset of the card save block in SaveData. */
+#define CARD_SAVE_OFFSET X1_SAVE_MINIGAME_0 /* Offset of the card save block in SaveData. */
+_Static_assert(sizeof(CardSaveData) <= X1_SAVE_MINIGAME_SIZE, "the card save block fits its part of the save");
 #define CARD_SAVE_INITIALIZED 0x01 /* CardSaveData.flags: the initial cards and decks were written. */
 #define CARD_DECK_EMPTY 0xFF       /* Value of an empty deck slot, stored into both deck arrays. */
 #define CARD_BACKGROUND_COUNT 6    /* BGFileNameList entries. */
@@ -274,85 +355,31 @@ enum CardCursorKind {
 
 /* Fixed load addresses of the resource files CardMainInit reads, in the order of their use.
  * Files at a constant distance from each other are written as base + n * size. */
-#define CARD_CURSOR_LEX_FIRST ((void *)0x01D00000)  /* game\cur2D_11.lex */
-#define CARD_CURSOR_LEX_SECOND ((void *)0x01D02000) /* game\cur2D_01.lex */
-#define CARD_FRAME_LEX_YELLOW ((void *)0x01D08000)  /* game\Cur_WakuY.lex */
-#define CARD_CURSOR_LEX_SIZE                                                                                           \
-    0x510 /* distance between the six frames of a cursor set (game\cur2D_11..16.lex, cur2D_01..06.lex) */
-#define CARD_BLACK_LEX ((void *)0x01D06000)       /* game\black.lex, drawn last by NewCMPGameModeExit */
-#define CARD_CURSOR_XTX ((void *)0x01D20000)      /* game\cur2D.xtx */
-#define CARD_FRAME_XTX ((void *)0x01D60000)       /* game\Cur_Waku.xtx */
-#define CARD_MENU_ITEM_LEX ((void *)0x0170B600)   /* title\menu1.lex: the item plates of the START menu */
-#define CARD_MENU_OPTION_LEX ((void *)0x0170D600) /* title\menu2.lex: the option row plates */
-#define CARD_MENU_TEXTURE ((void *)0x0170F600)    /* title\menu.bin: texture of both */
-#define CARD_TITLE_WINDOW_SIZE 0x2B00             /* distance between title\window1..8.lex and title\window.bin */
-#define CARD_SMALL_LEX_BASE                                                                                            \
-    ((void *)0x01C80000) /* o0..o9, s0..s9, Ftype_*, Btype_*, Atype_*, L0..L9, R0..R9 and field.lex: 0x400 bytes each, \
-                            in this order */
-#define CARD_SMALL_LEX_SIZE 0x400
-#define CARD_SMALL_LEX(n) (CARD_SMALL_LEX_BASE + (n) * CARD_SMALL_LEX_SIZE)
-#define CARD_LINE_LEX ((void *)0x01713600) /* line1..4.lex */
-#define CARD_LINE_LEX_SIZE 0x1000
-#define CARD_BATTLE_WINDOW_LEX                                                                                         \
-    ((void *)0x01930000) /* six battle window files, 0x1800 bytes each (CardLoadBattleWindows reads the same ones) */
-#define CARD_BATTLE_WINDOW_SIZE 0x1800
-#define CARD_BATTLE_WINDOW(n) (CARD_BATTLE_WINDOW_LEX + (n) * CARD_BATTLE_WINDOW_SIZE)
-#define CARD_BATTLE_WINDOW_TEXTURE CARD_BATTLE_WINDOW(5) /* deckmake\battlewin.bin, the sixth file */
-#define CARD_TITLE_LEX ((void *)0x01DE0000)              /* title\NewTitle.lex */
-#define CARD_TITLE_XTX ((void *)0x01EF0000)              /* title\NewTitle.xtx */
-#define CARD_VIEWER_LEX ((void *)0x01DF0400)             /* deckmake\viewer.lex */
-#define CARD_DECKLIST_LEX ((void *)0x01DF6000)           /* deckmake\decklist.lex */
-#define CARD_DECKMAKE_LEX ((void *)0x01E00000)           /* deckmake\deckmake.lex */
-#define CARD_DECK_GRA_BIN ((void *)0x01F30100)           /* deckmake\deck_gra.bin: texture of the three deck screens */
-#define CARD_MAT_FG_LEX ((void *)0x01E10000)             /* game\mat_fg.lex */
-#define CARD_MAT_FG_XTX ((void *)0x01F70200)             /* game\mat_fg.xtx */
-#define CARD_MAT_MOJI_LEX ((void *)0x01E20000)           /* game\mat_moji.lex */
-#define CARD_MAT_MOJI_J_LEX ((void *)0x01996000)         /* game\mat_mojiJ.lex */
-#define CARD_MAT_MOJI_J_XTX ((void *)0x0199A000)         /* game\mat_mojiJ.xtx */
-#define CARD_FRAME_LEX_GREEN ((void *)0x01D0C000)        /* game\Cur_WakuG.lex */
-#define CARD_FRAME_LEX_RED ((void *)0x01D10000)          /* game\Cur_WakuR.lex */
-#define CARD_FRAME_LEX_WHITE ((void *)0x01D12000)        /* game\Cur_WakuW.lex */
-#define CARD_WAKU6_LEX ((void *)0x01D14000)              /* game\waku6.lex */
-#define CARD_PLAYER1_LEX ((void *)0x01D18000)            /* game\1p.lex */
-#define CARD_PLAYER2_LEX ((void *)0x01D1C000)            /* game\2p.lex */
-#define CARD_PLAYER_NUMBER_XTX ((void *)0x01D80000)      /* game\1p2p.xtx */
-#define CARD_COMP_LEX ((void *)0x01DDF800)               /* deckmake\comp.lex */
-#define CARD_COMP_XTX ((void *)0x01DDFC00)               /* deckmake\comp.xtx */
-#define CARD_BASE_BIN ((void *)0x016E0000)               /* NewCardBase.bin */
-#define CARD_NAME_LEX ((void *)0x016F8100)               /* name.lex */
-#define CARD_CARDGRAP_LEX ((void *)0x016F8500)           /* cardgrap.lex */
-#define CARD_NEWCARD_B_LEX ((void *)0x016F8900)          /* NewCard_B.lex */
-#define CARD_NEWCARD_E_LEX ((void *)0x016FD440)          /* NewCard_E.lex */
-#define CARD_NEWCARD_S_LEX ((void *)0x01701F80)          /* NewCard_S.lex */
-#define CARD_KAGE_LEX ((void *)0x01706AC0)               /* card_kage.lex */
-#define CARD_LINE_XTX ((void *)0x01717600)               /* line.xtx */
-#define CARD_XG_URA_UP_LEX ((void *)0x01C73000)          /* deckmake\xg_ura_up.lex */
-#define CARD_XG_URA_UP_XTX ((void *)0x01C74000)          /* deckmake\xg_ura_up.xtx */
-#define CARD_MARK_C_LEX ((void *)0x01C8F800)             /* card_m_c.lex */
-#define CARD_MARK_U_LEX ((void *)0x01C8FD10)             /* card_m_u.lex */
-#define CARD_MARK_R_LEX ((void *)0x01C90220)             /* card_m_r.lex */
-#define CARD_MARK_P_LEX ((void *)0x01C90730)             /* card_m_p.lex */
-#define CARD_INFO0_BIN ((void *)0x01C91000)              /* CardInfo0.bin */
-#define CARD_INFO1_BIN ((void *)0x01C94050)              /* CardInfo1.bin */
-#define CARD_INFO2_BIN ((void *)0x01C990A0)              /* CardInfo2.bin */
-#define CARD_RARE_XTX ((void *)0x01C9BB70)               /* card_Rare.xtx */
-#define CARD_HELP1_LEX ((void *)0x01CA1000)              /* help\help1.lex */
-#define CARD_HELP2_LEX ((void *)0x01CA1C00)              /* help\help2.lex */
-#define CARD_HELP3_LEX ((void *)0x01CA2B00)              /* help\help3.lex */
-#define CARD_HELP_MENU1_LEX ((void *)0x01CA4000)         /* help\Hmenu1.lex */
-#define CARD_HELP_MENU2_LEX ((void *)0x01CA6000)         /* help\Hmenu2.lex */
-#define CARD_HELP1_XTX ((void *)0x01CB0000)              /* help\help1.xtx */
-#define CARD_HELP2_XTX ((void *)0x01CC0050)              /* help\help2.xtx */
-#define CARD_MAT_INFO_LEX ((void *)0x01E30000)           /* game\mat_info.lex */
-#define CARD_MAT_HPATK_LEX ((void *)0x01E38000)          /* game\mat_hpatk.lex */
+#define CARD_CURSOR_LEX_FIRST CARD_FILE("game\\cur2D_11.lex") /* game\cur2D_11.lex, read to 0x01D00000 */
+#define CARD_CURSOR_LEX_SECOND CARD_FILE("game\\cur2D_01.lex") /* game\cur2D_01.lex, read to 0x01D02000 */
+#define CARD_FRAME_LEX_YELLOW CARD_FILE("game\\Cur_WakuY.lex") /* game\Cur_WakuY.lex, read to 0x01D08000 */
+#define CARD_BLACK_LEX CARD_FILE("game\\black.lex") /* game\black.lex, drawn last by NewCMPGameModeExit, read to 0x01D06000 */
+#define CARD_CURSOR_XTX CARD_FILE("game\\cur2D.xtx") /* game\cur2D.xtx, read to 0x01D20000 */
+#define CARD_FRAME_XTX CARD_FILE("game\\Cur_Waku.xtx") /* game\Cur_Waku.xtx, read to 0x01D60000 */
+#define CARD_MENU_ITEM_LEX CARD_FILE("title\\menu1.lex") /* title\menu1.lex: the item plates of the START menu, read to 0x0170B600 */
+#define CARD_MENU_OPTION_LEX CARD_FILE("title\\menu2.lex") /* title\menu2.lex: the option row plates, read to 0x0170D600 */
+#define CARD_MENU_TEXTURE CARD_FILE("title\\menu.bin") /* title\menu.bin: texture of both, read to 0x0170F600 */
+/* The battle windows by their slot: the five layouts and the texture deckmake\battlewin.bin (slot 5). */
+static const char *CardBattleWindowName(int n);
+#define CARD_BATTLE_WINDOW(n) CARD_FILE(CardBattleWindowName(n))
+#define CARD_BATTLE_WINDOW_TEXTURE ((const char *)CARD_BATTLE_WINDOW(5)) /* the sixth file */
+#define CARD_TITLE_LEX CARD_FILE("title\\NewTitle.lex") /* title\NewTitle.lex, read to 0x01DE0000 */
+#define CARD_TITLE_XTX CARD_FILE("title\\NewTitle.xtx") /* title\NewTitle.xtx, read to 0x01EF0000 */
+#define CARD_VIEWER_LEX CARD_FILE("deckmake\\viewer.lex") /* deckmake\viewer.lex, read to 0x01DF0400 */
+#define CARD_DECKLIST_LEX CARD_FILE("deckmake\\decklist.lex") /* deckmake\decklist.lex, read to 0x01DF6000 */
+#define CARD_DECKMAKE_LEX CARD_FILE("deckmake\\deckmake.lex") /* deckmake\deckmake.lex, read to 0x01E00000 */
+#define CARD_DECK_GRA_BIN CARD_FILE("deckmake\\deck_gra.bin") /* deckmake\deck_gra.bin: texture of the three deck screens, read to 0x01F30100 */
+#define CARD_MAT_FG_LEX CARD_FILE("game\\mat_fg.lex") /* game\mat_fg.lex, read to 0x01E10000 */
+#define CARD_MAT_FG_XTX CARD_FILE("game\\mat_fg.xtx") /* game\mat_fg.xtx, read to 0x01F70200 */
+#define CARD_MAT_MOJI_LEX CARD_FILE("game\\mat_moji.lex") /* game\mat_moji.lex, read to 0x01E20000 */
+#define CARD_MAT_MOJI_J_LEX CARD_FILE("game\\mat_mojiJ.lex") /* game\mat_mojiJ.lex, read to 0x01996000 */
+#define CARD_MAT_MOJI_J_XTX CARD_FILE("game\\mat_mojiJ.xtx") /* game\mat_mojiJ.xtx, read to 0x0199A000 */
 
-/* The deck editor's type icon layouts: ten 0x400-byte files (type1_B, type1_E, type1_S, type2_0..type2_6) from the
- * start of the scratch buffer, and four textures (type1_B, type1_E, type1_S, type2_0) 0x10100 bytes apart. */
-#define CARD_TYPE_LEX_SIZE 0x400
-#define CARD_TYPE_LEX(n) (CARD_SCRATCH_BUFFER + (n) * CARD_TYPE_LEX_SIZE)
-#define CARD_TYPE_XTX_BASE ((void *)0x01908000)
-#define CARD_TYPE_XTX_SIZE 0x10100
-#define CARD_TYPE_XTX(n) (CARD_TYPE_XTX_BASE + (n) * CARD_TYPE_XTX_SIZE)
 
 extern u8 x1_CardInitialDataPack[CARD_DECK_SIZE];
 static float s_asIntensity[4][4];
@@ -451,165 +478,165 @@ int x1_CardMainInit(CardGameWork *work) {
         return 0;
     }
     /* Resource files, each read to its fixed address. */
-    x1_CardFread(CARD_CURSOR_LEX_FIRST, "game\\cur2D_11.lex");
-    x1_CardFread(CARD_CURSOR_LEX_FIRST + 1 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_12.lex");
-    x1_CardFread(CARD_CURSOR_LEX_FIRST + 2 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_13.lex");
-    x1_CardFread(CARD_CURSOR_LEX_FIRST + 3 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_14.lex");
-    x1_CardFread(CARD_CURSOR_LEX_FIRST + 4 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_15.lex");
-    x1_CardFread(CARD_CURSOR_LEX_FIRST + 5 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_16.lex");
-    x1_CardFread(CARD_CURSOR_LEX_SECOND, "game\\cur2D_01.lex");
-    x1_CardFread(CARD_CURSOR_LEX_SECOND + 1 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_02.lex");
-    x1_CardFread(CARD_CURSOR_LEX_SECOND + 2 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_03.lex");
-    x1_CardFread(CARD_CURSOR_LEX_SECOND + 3 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_04.lex");
-    x1_CardFread(CARD_CURSOR_LEX_SECOND + 4 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_05.lex");
-    x1_CardFread(CARD_CURSOR_LEX_SECOND + 5 * CARD_CURSOR_LEX_SIZE, "game\\cur2D_06.lex");
-    x1_CardFread(CARD_BLACK_LEX, "game\\black.lex");
-    x1_CardFread(CARD_FRAME_LEX_YELLOW, "game\\Cur_WakuY.lex");
-    x1_CardFread(CARD_FRAME_LEX_GREEN, "game\\Cur_WakuG.lex");
-    x1_CardFread(CARD_FRAME_LEX_RED, "game\\Cur_WakuR.lex");
-    x1_CardFread(CARD_FRAME_LEX_WHITE, "game\\Cur_WakuW.lex");
-    x1_CardFread(CARD_WAKU6_LEX, "game\\waku6.lex");
-    x1_CardFread(CARD_PLAYER1_LEX, "game\\1p.lex");
-    x1_CardFread(CARD_PLAYER2_LEX, "game\\2p.lex");
-    x1_CardFread(CARD_CURSOR_XTX, "game\\cur2D.xtx");
-    x1_CardFread(CARD_FRAME_XTX, "game\\Cur_Waku.xtx");
-    x1_CardFread(CARD_PLAYER_NUMBER_XTX, "game\\1p2p.xtx");
+    x1_CardFread(0, "game\\cur2D_11.lex");
+    x1_CardFread(0, "game\\cur2D_12.lex");
+    x1_CardFread(0, "game\\cur2D_13.lex");
+    x1_CardFread(0, "game\\cur2D_14.lex");
+    x1_CardFread(0, "game\\cur2D_15.lex");
+    x1_CardFread(0, "game\\cur2D_16.lex");
+    x1_CardFread(0, "game\\cur2D_01.lex");
+    x1_CardFread(0, "game\\cur2D_02.lex");
+    x1_CardFread(0, "game\\cur2D_03.lex");
+    x1_CardFread(0, "game\\cur2D_04.lex");
+    x1_CardFread(0, "game\\cur2D_05.lex");
+    x1_CardFread(0, "game\\cur2D_06.lex");
+    x1_CardFread(0, "game\\black.lex");
+    x1_CardFread(0, "game\\Cur_WakuY.lex");
+    x1_CardFread(0, "game\\Cur_WakuG.lex");
+    x1_CardFread(0, "game\\Cur_WakuR.lex");
+    x1_CardFread(0, "game\\Cur_WakuW.lex");
+    x1_CardFread(0, "game\\waku6.lex");
+    x1_CardFread(0, "game\\1p.lex");
+    x1_CardFread(0, "game\\2p.lex");
+    x1_CardFread(0, "game\\cur2D.xtx");
+    x1_CardFread(0, "game\\Cur_Waku.xtx");
+    x1_CardFread(0, "game\\1p2p.xtx");
     work->cursorLex[CARD_CURSOR_2D_11] = CARD_CURSOR_LEX_FIRST;
     work->cursorLex[CARD_CURSOR_2D_01] = CARD_CURSOR_LEX_SECOND;
     work->cursorLex[CARD_CURSOR_FRAME_YELLOW] = CARD_FRAME_LEX_YELLOW;
     work->cursorXtx[CARD_CURSOR_2D_11] = CARD_CURSOR_XTX;
     work->cursorXtx[CARD_CURSOR_2D_01] = CARD_CURSOR_XTX;
     work->cursorXtx[CARD_CURSOR_FRAME_YELLOW] = CARD_FRAME_XTX;
-    x1_CardFread(CARD_TITLE_MODEL_ADDR, "title\\window1.lex");
-    x1_CardFread(CARD_TITLE_MODEL_ADDR + 1 * CARD_TITLE_WINDOW_SIZE, "title\\window2.lex");
-    x1_CardFread(CARD_TITLE_MODEL_ADDR + 2 * CARD_TITLE_WINDOW_SIZE, "title\\window3.lex");
-    x1_CardFread(CARD_TITLE_MODEL_ADDR + 3 * CARD_TITLE_WINDOW_SIZE, "title\\window4.lex");
-    x1_CardFread(CARD_TITLE_MODEL_ADDR + 4 * CARD_TITLE_WINDOW_SIZE, "title\\window5.lex");
-    x1_CardFread(CARD_TITLE_MODEL_ADDR + 5 * CARD_TITLE_WINDOW_SIZE, "title\\window6.lex");
-    x1_CardFread(CARD_TITLE_MODEL_ADDR + 6 * CARD_TITLE_WINDOW_SIZE, "title\\window7.lex");
-    x1_CardFread(CARD_TITLE_MODEL_ADDR + 7 * CARD_TITLE_WINDOW_SIZE, "title\\window8.lex");
-    x1_CardFread(CARD_TITLE_TEXTURE_ADDR, "title\\window.bin");
-    x1_CardFread(CARD_COMP_LEX, "deckmake\\comp.lex");
-    x1_CardFread(CARD_COMP_XTX, "deckmake\\comp.xtx");
-    x1_CardFread(CARD_BASE_BIN, "NewCardBase.bin");
-    x1_CardFread(CARD_NAME_LEX, "name.lex");
-    x1_CardFread(CARD_CARDGRAP_LEX, "cardgrap.lex");
-    x1_CardFread(CARD_NEWCARD_B_LEX, "NewCard_B.lex");
-    x1_CardFread(CARD_NEWCARD_E_LEX, "NewCard_E.lex");
-    x1_CardFread(CARD_NEWCARD_S_LEX, "NewCard_S.lex");
-    x1_CardFread(CARD_KAGE_LEX, "card_kage.lex");
-    x1_CardFread(CARD_MENU_ITEM_LEX, "title\\menu1.lex");
-    x1_CardFread(CARD_MENU_OPTION_LEX, "title\\menu2.lex");
-    x1_CardFread(CARD_MENU_TEXTURE, "title\\menu.bin");
-    x1_CardFread(CARD_LINE_LEX, "line1.lex");
-    x1_CardFread(CARD_LINE_LEX + 1 * CARD_LINE_LEX_SIZE, "line2.lex");
-    x1_CardFread(CARD_LINE_LEX + 2 * CARD_LINE_LEX_SIZE, "line3.lex");
-    x1_CardFread(CARD_LINE_LEX + 3 * CARD_LINE_LEX_SIZE, "line4.lex");
-    x1_CardFread(CARD_LINE_XTX, "line.xtx");
-    x1_CardFread(CARD_XG_URA_UP_LEX, "deckmake\\xg_ura_up.lex");
-    x1_CardFread(CARD_XG_URA_UP_XTX, "deckmake\\xg_ura_up.xtx");
-    x1_CardFread(CARD_SMALL_LEX(0), "o0.lex");
-    x1_CardFread(CARD_SMALL_LEX(1), "o1.lex");
-    x1_CardFread(CARD_SMALL_LEX(2), "o2.lex");
-    x1_CardFread(CARD_SMALL_LEX(3), "o3.lex");
-    x1_CardFread(CARD_SMALL_LEX(4), "o4.lex");
-    x1_CardFread(CARD_SMALL_LEX(5), "o5.lex");
-    x1_CardFread(CARD_SMALL_LEX(6), "o6.lex");
-    x1_CardFread(CARD_SMALL_LEX(7), "o7.lex");
-    x1_CardFread(CARD_SMALL_LEX(8), "o8.lex");
-    x1_CardFread(CARD_SMALL_LEX(9), "o9.lex");
-    x1_CardFread(CARD_SMALL_LEX(10), "s0.lex");
-    x1_CardFread(CARD_SMALL_LEX(11), "s1.lex");
-    x1_CardFread(CARD_SMALL_LEX(12), "s2.lex");
-    x1_CardFread(CARD_SMALL_LEX(13), "s3.lex");
-    x1_CardFread(CARD_SMALL_LEX(14), "s4.lex");
-    x1_CardFread(CARD_SMALL_LEX(15), "s5.lex");
-    x1_CardFread(CARD_SMALL_LEX(16), "s6.lex");
-    x1_CardFread(CARD_SMALL_LEX(17), "s7.lex");
-    x1_CardFread(CARD_SMALL_LEX(18), "s8.lex");
-    x1_CardFread(CARD_SMALL_LEX(19), "s9.lex");
-    x1_CardFread(CARD_SMALL_LEX(20), "Ftype_1.lex");
-    x1_CardFread(CARD_SMALL_LEX(21), "Ftype_2.lex");
-    x1_CardFread(CARD_SMALL_LEX(22), "Ftype_3.lex");
-    x1_CardFread(CARD_SMALL_LEX(23), "Ftype_4.lex");
-    x1_CardFread(CARD_SMALL_LEX(24), "Ftype_5.lex");
-    x1_CardFread(CARD_SMALL_LEX(25), "Ftype_6.lex");
-    x1_CardFread(CARD_SMALL_LEX(26), "Ftype_Any1.lex");
-    x1_CardFread(CARD_SMALL_LEX(27), "Ftype_No1.lex");
-    x1_CardFread(CARD_SMALL_LEX(28), "Ftype_Which.lex");
-    x1_CardFread(CARD_SMALL_LEX(29), "Btype_1.lex");
-    x1_CardFread(CARD_SMALL_LEX(30), "Btype_2.lex");
-    x1_CardFread(CARD_SMALL_LEX(31), "Btype_3.lex");
-    x1_CardFread(CARD_SMALL_LEX(32), "Btype_4.lex");
-    x1_CardFread(CARD_SMALL_LEX(33), "Btype_5.lex");
-    x1_CardFread(CARD_SMALL_LEX(34), "Btype_6.lex");
-    x1_CardFread(CARD_SMALL_LEX(35), "Btype_7.lex");
-    x1_CardFread(CARD_SMALL_LEX(36), "Btype_8.lex");
-    x1_CardFread(CARD_SMALL_LEX(37), "Atype_1.lex");
-    x1_CardFread(CARD_SMALL_LEX(38), "Atype_2.lex");
-    x1_CardFread(CARD_SMALL_LEX(39), "Atype_3.lex");
-    x1_CardFread(CARD_SMALL_LEX(40), "Atype_4.lex");
-    x1_CardFread(CARD_SMALL_LEX(41), "L0.lex");
-    x1_CardFread(CARD_SMALL_LEX(42), "L1.lex");
-    x1_CardFread(CARD_SMALL_LEX(43), "L2.lex");
-    x1_CardFread(CARD_SMALL_LEX(44), "L3.lex");
-    x1_CardFread(CARD_SMALL_LEX(45), "L4.lex");
-    x1_CardFread(CARD_SMALL_LEX(46), "L5.lex");
-    x1_CardFread(CARD_SMALL_LEX(47), "L6.lex");
-    x1_CardFread(CARD_SMALL_LEX(48), "L7.lex");
-    x1_CardFread(CARD_SMALL_LEX(49), "L8.lex");
-    x1_CardFread(CARD_SMALL_LEX(50), "L9.lex");
-    x1_CardFread(CARD_SMALL_LEX(51), "R0.lex");
-    x1_CardFread(CARD_SMALL_LEX(52), "R1.lex");
-    x1_CardFread(CARD_SMALL_LEX(53), "R2.lex");
-    x1_CardFread(CARD_SMALL_LEX(54), "R3.lex");
-    x1_CardFread(CARD_SMALL_LEX(55), "R4.lex");
-    x1_CardFread(CARD_SMALL_LEX(56), "R5.lex");
-    x1_CardFread(CARD_SMALL_LEX(57), "R6.lex");
-    x1_CardFread(CARD_SMALL_LEX(58), "R7.lex");
-    x1_CardFread(CARD_SMALL_LEX(59), "R8.lex");
-    x1_CardFread(CARD_SMALL_LEX(60), "R9.lex");
-    x1_CardFread(CARD_SMALL_LEX(61), "game\\field.lex");
-    x1_CardFread(CARD_MARK_C_LEX, "card_m_c.lex");
-    x1_CardFread(CARD_MARK_U_LEX, "card_m_u.lex");
-    x1_CardFread(CARD_MARK_R_LEX, "card_m_r.lex");
-    x1_CardFread(CARD_MARK_P_LEX, "card_m_p.lex");
-    x1_CardFread(CARD_INFO0_BIN, "CardInfo0.bin");
-    x1_CardFread(CARD_INFO1_BIN, "CardInfo1.bin");
-    x1_CardFread(CARD_INFO2_BIN, "CardInfo2.bin");
-    x1_CardFread(CARD_RARE_XTX, "card_Rare.xtx");
-    x1_CardFread(CARD_HELP1_LEX, "help\\help1.lex");
-    x1_CardFread(CARD_HELP2_LEX, "help\\help2.lex");
-    x1_CardFread(CARD_HELP3_LEX, "help\\help3.lex");
-    x1_CardFread(CARD_HELP_MENU1_LEX, "help\\Hmenu1.lex");
-    x1_CardFread(CARD_HELP_MENU2_LEX, "help\\Hmenu2.lex");
-    x1_CardFread(CARD_HELP1_XTX, "help\\help1.xtx");
-    x1_CardFread(CARD_HELP2_XTX, "help\\help2.xtx");
-    x1_CardFread(CARD_BATTLE_WINDOW_LEX, x1_cardBattleWin1LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW_LEX + 1 * CARD_BATTLE_WINDOW_SIZE, x1_cardBattleWin2LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW_LEX + 2 * CARD_BATTLE_WINDOW_SIZE, x1_cardBattleWin3LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW_LEX + 3 * CARD_BATTLE_WINDOW_SIZE, x1_cardBattleWin4LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW_LEX + 4 * CARD_BATTLE_WINDOW_SIZE, x1_cardBattleWin5LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW_LEX + 5 * CARD_BATTLE_WINDOW_SIZE, x1_cardBattleWinBinName);
-    x1_CardFread(CARD_TITLE_LEX, "title\\NewTitle.lex");
-    x1_CardFread(CARD_VIEWER_LEX, "deckmake\\viewer.lex");
-    x1_CardFread(CARD_DECKLIST_LEX, "deckmake\\decklist.lex");
-    x1_CardFread(CARD_DECKMAKE_LEX, "deckmake\\deckmake.lex");
-    x1_CardFread(CARD_MAT_FG_LEX, "game\\mat_fg.lex");
-    x1_CardFread(CARD_MAT_MOJI_LEX, "game\\mat_moji.lex");
-    x1_CardFread(CARD_MAT_INFO_LEX, "game\\mat_info.lex");
-    x1_CardFread(CARD_MAT_HPATK_LEX, "game\\mat_hpatk.lex");
+    x1_CardFread(0, "title\\window1.lex");
+    x1_CardFread(0, "title\\window2.lex");
+    x1_CardFread(0, "title\\window3.lex");
+    x1_CardFread(0, "title\\window4.lex");
+    x1_CardFread(0, "title\\window5.lex");
+    x1_CardFread(0, "title\\window6.lex");
+    x1_CardFread(0, "title\\window7.lex");
+    x1_CardFread(0, "title\\window8.lex");
+    x1_CardFread(0, "title\\window.bin");
+    x1_CardFread(0, "deckmake\\comp.lex");
+    x1_CardFread(0, "deckmake\\comp.xtx");
+    x1_CardFread(0, "NewCardBase.bin");
+    x1_CardFread(0, "name.lex");
+    x1_CardFread(0, "cardgrap.lex");
+    x1_CardFread(0, "NewCard_B.lex");
+    x1_CardFread(0, "NewCard_E.lex");
+    x1_CardFread(0, "NewCard_S.lex");
+    x1_CardFread(0, "card_kage.lex");
+    x1_CardFread(0, "title\\menu1.lex");
+    x1_CardFread(0, "title\\menu2.lex");
+    x1_CardFread(0, "title\\menu.bin");
+    x1_CardFread(0, "line1.lex");
+    x1_CardFread(0, "line2.lex");
+    x1_CardFread(0, "line3.lex");
+    x1_CardFread(0, "line4.lex");
+    x1_CardFread(0, "line.xtx");
+    x1_CardFread(0, "deckmake\\xg_ura_up.lex");
+    x1_CardFread(0, "deckmake\\xg_ura_up.xtx");
+    x1_CardFread(0, "o0.lex");
+    x1_CardFread(0, "o1.lex");
+    x1_CardFread(0, "o2.lex");
+    x1_CardFread(0, "o3.lex");
+    x1_CardFread(0, "o4.lex");
+    x1_CardFread(0, "o5.lex");
+    x1_CardFread(0, "o6.lex");
+    x1_CardFread(0, "o7.lex");
+    x1_CardFread(0, "o8.lex");
+    x1_CardFread(0, "o9.lex");
+    x1_CardFread(0, "s0.lex");
+    x1_CardFread(0, "s1.lex");
+    x1_CardFread(0, "s2.lex");
+    x1_CardFread(0, "s3.lex");
+    x1_CardFread(0, "s4.lex");
+    x1_CardFread(0, "s5.lex");
+    x1_CardFread(0, "s6.lex");
+    x1_CardFread(0, "s7.lex");
+    x1_CardFread(0, "s8.lex");
+    x1_CardFread(0, "s9.lex");
+    x1_CardFread(0, "Ftype_1.lex");
+    x1_CardFread(0, "Ftype_2.lex");
+    x1_CardFread(0, "Ftype_3.lex");
+    x1_CardFread(0, "Ftype_4.lex");
+    x1_CardFread(0, "Ftype_5.lex");
+    x1_CardFread(0, "Ftype_6.lex");
+    x1_CardFread(0, "Ftype_Any1.lex");
+    x1_CardFread(0, "Ftype_No1.lex");
+    x1_CardFread(0, "Ftype_Which.lex");
+    x1_CardFread(0, "Btype_1.lex");
+    x1_CardFread(0, "Btype_2.lex");
+    x1_CardFread(0, "Btype_3.lex");
+    x1_CardFread(0, "Btype_4.lex");
+    x1_CardFread(0, "Btype_5.lex");
+    x1_CardFread(0, "Btype_6.lex");
+    x1_CardFread(0, "Btype_7.lex");
+    x1_CardFread(0, "Btype_8.lex");
+    x1_CardFread(0, "Atype_1.lex");
+    x1_CardFread(0, "Atype_2.lex");
+    x1_CardFread(0, "Atype_3.lex");
+    x1_CardFread(0, "Atype_4.lex");
+    x1_CardFread(0, "L0.lex");
+    x1_CardFread(0, "L1.lex");
+    x1_CardFread(0, "L2.lex");
+    x1_CardFread(0, "L3.lex");
+    x1_CardFread(0, "L4.lex");
+    x1_CardFread(0, "L5.lex");
+    x1_CardFread(0, "L6.lex");
+    x1_CardFread(0, "L7.lex");
+    x1_CardFread(0, "L8.lex");
+    x1_CardFread(0, "L9.lex");
+    x1_CardFread(0, "R0.lex");
+    x1_CardFread(0, "R1.lex");
+    x1_CardFread(0, "R2.lex");
+    x1_CardFread(0, "R3.lex");
+    x1_CardFread(0, "R4.lex");
+    x1_CardFread(0, "R5.lex");
+    x1_CardFread(0, "R6.lex");
+    x1_CardFread(0, "R7.lex");
+    x1_CardFread(0, "R8.lex");
+    x1_CardFread(0, "R9.lex");
+    x1_CardFread(0, "game\\field.lex");
+    x1_CardFread(0, "card_m_c.lex");
+    x1_CardFread(0, "card_m_u.lex");
+    x1_CardFread(0, "card_m_r.lex");
+    x1_CardFread(0, "card_m_p.lex");
+    x1_CardFread(0, "CardInfo0.bin");
+    x1_CardFread(0, "CardInfo1.bin");
+    x1_CardFread(0, "CardInfo2.bin");
+    x1_CardFread(0, "card_Rare.xtx");
+    x1_CardFread(0, "help\\help1.lex");
+    x1_CardFread(0, "help\\help2.lex");
+    x1_CardFread(0, "help\\help3.lex");
+    x1_CardFread(0, "help\\Hmenu1.lex");
+    x1_CardFread(0, "help\\Hmenu2.lex");
+    x1_CardFread(0, "help\\help1.xtx");
+    x1_CardFread(0, "help\\help2.xtx");
+    x1_CardFread(0, x1_cardBattleWin1LexName);
+    x1_CardFread(0, x1_cardBattleWin2LexName);
+    x1_CardFread(0, x1_cardBattleWin3LexName);
+    x1_CardFread(0, x1_cardBattleWin4LexName);
+    x1_CardFread(0, x1_cardBattleWin5LexName);
+    x1_CardFread(0, x1_cardBattleWinBinName);
+    x1_CardFread(0, "title\\NewTitle.lex");
+    x1_CardFread(0, "deckmake\\viewer.lex");
+    x1_CardFread(0, "deckmake\\decklist.lex");
+    x1_CardFread(0, "deckmake\\deckmake.lex");
+    x1_CardFread(0, "game\\mat_fg.lex");
+    x1_CardFread(0, "game\\mat_moji.lex");
+    x1_CardFread(0, "game\\mat_info.lex");
+    x1_CardFread(0, "game\\mat_hpatk.lex");
     strcpy(filename, x1_BGFileNameList[work->save->background]);
     strcat(filename, x1_cardLexExtension);
-    x1_CardFread(CARD_BACKGROUND_LEX, filename);
-    x1_CardFread(CARD_TITLE_XTX, "title\\NewTitle.xtx");
-    x1_CardFread(CARD_DECK_GRA_BIN, "deckmake\\deck_gra.bin");
-    x1_CardFread(CARD_MAT_MOJI_J_LEX, "game\\mat_mojiJ.lex");
-    x1_CardFread(CARD_MAT_MOJI_J_XTX, "game\\mat_mojiJ.xtx");
-    x1_CardFread(CARD_MAT_FG_XTX, "game\\mat_fg.xtx");
+    x1_CardFread(0, filename);
+    x1_CardFread(0, "title\\NewTitle.xtx");
+    x1_CardFread(0, "deckmake\\deck_gra.bin");
+    x1_CardFread(0, "game\\mat_mojiJ.lex");
+    x1_CardFread(0, "game\\mat_mojiJ.xtx");
+    x1_CardFread(0, "game\\mat_fg.xtx");
     strcpy(filename, x1_BGFileNameList[work->save->background]);
     strcat(filename, x1_cardXtxExtension);
-    x1_CardFread(CARD_BACKGROUND_XTX, filename);
+    x1_CardFread(0, filename);
     /* Model and texture addresses for the model slots. */
     work->models[CARD_MODEL_TITLE].model = CARD_TITLE_LEX;
     work->models[CARD_MODEL_TITLE].texture = CARD_TITLE_XTX;
@@ -634,8 +661,8 @@ int x1_CardMainInit(CardGameWork *work) {
     }
     work->models[CARD_MODEL_MAT_FG_2].model = CARD_MAT_FG_LEX;
     work->models[CARD_MODEL_MAT_FG_2].texture = CARD_MAT_FG_XTX;
-    work->models[CARD_MODEL_BACKGROUND].model = CARD_BACKGROUND_LEX;
-    work->models[CARD_MODEL_BACKGROUND].texture = CARD_BACKGROUND_XTX;
+    work->models[CARD_MODEL_BACKGROUND].model = CardBackgroundFile(work, x1_cardLexExtension);
+    work->models[CARD_MODEL_BACKGROUND].texture = CardBackgroundFile(work, x1_cardXtxExtension);
     for (i = 0; i < CARD_MODEL_COUNT; i++)
         x1_xglMatrixUnit(work->models[i].matrix);
     work->models[CARD_MODEL_TITLE].matrix[3][1] = 1.4728f;
@@ -654,17 +681,7 @@ int x1_CardMainInit(CardGameWork *work) {
     {
         float *cameraEye = &x1_xglStudioSelectGetActiveCamera(0)->position.vector.x;
 
-        /*
-         * sceVu0CopyVector shape: addiu/addiu, then lq/sq through $2. Plain C compiles this copy
-         * differently: Vector4 assignment gives two ldl/ldr/sdl/sdr pairs, a 16-byte-aligned
-         * struct or a long long union gives ld/sd pairs, and a 128-bit integer type gives lq/sq
-         * with sp-relative loads, the store moved past the following call and no addiu pair.
-         */
-        __asm__ __volatile__("lq $2, 0(%1)\n"
-                             "sq $2, 0(%0)\n"
-                             :
-                             : "r"(cameraEye), "r"(eyePosition)
-                             : "$2", "memory");
+        memcpy(cameraEye, eyePosition, sizeof(eyePosition));
     }
     /* Fade levels and light intensities. */
     x1_xglStudioGetLight(&light);
@@ -729,9 +746,8 @@ void x1_CardMainItemGetSub(int *prizes, int round) {
 #define PROMO_SELECT_SHION                                                                                             \
     1 /* prizes[PRIZE_PROMO_CARD] value that awards Swim Suit Shion; others award Swim Suit MOMO. */
 
-/* Declared here, not in main/data.h, which declares dataEvtBoxInc void: the loop counters of
- * CardMainAddItemSub are allocated differently when its result is not an int. */
-extern int x1_dataEvtBoxInc(int event);
+/* main/data.c: the event item and accessory boxes. */
+extern void x1_dataEvtBoxInc(int event);
 extern void x1_dataAccBoxInc(int accessory);
 
 /*
@@ -935,7 +951,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
     x1_xglMatrixScale(placement, placement, scale);
     x1_nmlModelSetPlace(&placement);
     x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-    x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+    x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
     x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, "\v\r\0\f\x18\x18\x18");
     if (work->command.exitMenuItem == 2) {
@@ -951,7 +967,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
     x1_xglMatrixScale(placement, placement, scale);
     x1_nmlModelSetPlace(&placement);
     x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-    x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+    x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
     x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, "\v\r\0\f\x18\x18\x18");
     if (work->command.exitMenuItem == 1) {
@@ -967,7 +983,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
     x1_xglMatrixScale(placement, placement, scale);
     x1_nmlModelSetPlace(&placement);
     x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-    x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+    x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
     x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, "\v\r\0\f\x18\x18\x18");
     if (work->command.exitMenuItem == 3) {
@@ -983,7 +999,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
     x1_xglMatrixScale(placement, placement, scale);
     x1_nmlModelSetPlace(&placement);
     x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-    x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+    x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
     if (work->command.exitMenuSub >= 0) {
         position[0] = 1.4374f;
@@ -1003,7 +1019,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         x1_xglMatrixScale(placement, placement, scale);
         x1_nmlModelSetPlace(&placement);
         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, x1_cardPlayerLabelFontCodes.text);
         if (work->command.exitMenuSub == EXIT_OPTION_AUTO_P2) {
@@ -1020,7 +1036,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         x1_xglMatrixScale(placement, placement, scale);
         x1_nmlModelSetPlace(&placement);
         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, x1_cardPlayerLabelFontCodes.text);
         if (work->command.exitMenuSub == EXIT_OPTION_HIDE_TURN) {
@@ -1037,7 +1053,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         x1_xglMatrixScale(placement, placement, scale);
         x1_nmlModelSetPlace(&placement);
         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, x1_cardPlayerLabelFontCodes.text);
         if (work->command.exitMenuSub == EXIT_OPTION_AUTO_SPIN) {
@@ -1054,7 +1070,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
         x1_xglMatrixScale(placement, placement, scale);
         x1_nmlModelSetPlace(&placement);
         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
     }
 
     /* Title plate behind the menu and the guide text line. */
@@ -1068,7 +1084,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
     x1_xglMatrixScale(matrix, matrix, scale);
     x1_nmlModelSetPlace(&matrix);
     x1_nmlModelSetTexture(CARD_TITLE_TEXTURE_ADDR);
-    x1_nmlModelEntryCard(CARD_TITLE_MODEL_ADDR);
+    x1_CardModelEntry(CARD_TITLE_MODEL_ADDR);
 
     x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, x1_cardMenuFooterFontCode);
     {
@@ -1087,7 +1103,7 @@ int x1_NewCMPGameModeExit(int player, CardGameWork *work, int round) {
     x1_xglMatrixUnit(matrix);
     x1_xglMatrixTrans(matrix, matrix, position);
     x1_nmlModelSetPlace(&matrix);
-    x1_nmlModelEntryCard(CARD_BLACK_LEX);
+    x1_CardModelEntry(CARD_BLACK_LEX);
 
     return result;
 }
@@ -1127,14 +1143,15 @@ enum CardWinResource {
     CARD_WIN_VICTORY_BIN /* game\victory.bin: the texture of the victory banners */
 };
 
-#define CARD_WIN_RESOURCE_BASE 0x01950000
-#define CARD_WIN_RESOURCE_SIZE 0x510
-#define CARD_WIN_RESOURCE(slot) ((slot) * CARD_WIN_RESOURCE_SIZE + CARD_WIN_RESOURCE_BASE)
-#define CARD_WIN_TEXTURE ((void *)CARD_WIN_RESOURCE(CARD_WIN_VICTORY_BIN))
-#define CARD_WIN_LOST_XTX                                                                                              \
-    ((void *)0x01960000)              /* Texture game\NewLost1.xtx; game\NewLost2.xtx follows 0x3680 bytes later. */
-#define CARD_WIN_LOST_XTX_SIZE 0x3680 /* Distance between the two lost textures. */
-#define CARD_WIN_ALT_TEXTURE(flip) (((flip) & 1) * CARD_WIN_LOST_XTX_SIZE + CARD_WIN_LOST_XTX)
+/* The files of the banner slots, which cgp.c reads 0x510 bytes apart from 0x01950000. */
+static const char *const CardWinResourceNames[] = {
+    "game\\victory1.lex", "game\\victory2.lex", "game\\victory3.lex", "game\\victory4.lex", "game\\victory5.lex",
+    "game\\victory6.lex", "game\\victory7.lex", "game\\NewLost1.lex", "game\\NewLost2.lex", "game\\victory.bin"};
+#define CARD_WIN_RESOURCE(slot) CARD_FILE(CardWinResourceNames[slot])
+#define CARD_WIN_TEXTURE ((const char *)CARD_WIN_RESOURCE(CARD_WIN_VICTORY_BIN))
+/* The two lost textures game\NewLost1.xtx and game\NewLost2.xtx (read to 0x01960000, 0x3680 bytes apart). */
+static const char *const CardWinLostTextureNames[2] = {"game\\NewLost1.xtx", "game\\NewLost2.xtx"};
+#define CARD_WIN_ALT_TEXTURE(flip) ((const char *)CARD_FILE(CardWinLostTextureNames[(flip) & 1]))
 
 #define CARD_WIN_ZOOM_RATE (4.0f / 9.0f)    /* Scale gained per timer tick. */
 #define CARD_WIN_SHRINK_RATE (1.0f / 18.0f) /* Shrink rate of step 42's second banner. */
@@ -1152,14 +1169,14 @@ enum CardWinResource {
     x1_nmlModelSetTexture(CARD_WIN_TEXTURE);                                                                              \
     x1_nmlModelSetToumei(1);                                                                                              \
     x1_nmlModelSetAlpha(CARD_WIN_ALPHA);                                                                                  \
-    x1_nmlModelEntry(model)
+    x1_card_model_entry(model)
 
 #define CARD_WIN_DRAW_ALT(model)                                                                                       \
     x1_nmlModelSetPlace(&place);                                                                                          \
     x1_nmlModelSetTexture(CARD_WIN_ALT_TEXTURE(timer));                                                                   \
     x1_nmlModelSetToumei(1);                                                                                              \
     x1_nmlModelSetAlpha(CARD_WIN_ALPHA);                                                                                  \
-    x1_nmlModelEntry(model)
+    x1_card_model_entry(model)
 
 /*
  * Game-over display of a card game, called once per frame by CardGameProc with the
@@ -1518,12 +1535,12 @@ static inline void CardHideModels(CardGameWork *work) {
 }
 
 static inline void CardLoadBattleWindows(void) {
-    x1_CardFread(CARD_BATTLE_WINDOW(0), x1_cardBattleWin1LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW(1), x1_cardBattleWin2LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW(2), x1_cardBattleWin3LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW(3), x1_cardBattleWin4LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW(4), x1_cardBattleWin5LexName);
-    x1_CardFread(CARD_BATTLE_WINDOW_TEXTURE, x1_cardBattleWinBinName);
+    x1_CardFread(0, x1_cardBattleWin1LexName);
+    x1_CardFread(0, x1_cardBattleWin2LexName);
+    x1_CardFread(0, x1_cardBattleWin3LexName);
+    x1_CardFread(0, x1_cardBattleWin4LexName);
+    x1_CardFread(0, x1_cardBattleWin5LexName);
+    x1_CardFread(0, x1_cardBattleWinBinName);
 }
 
 /* CardGameWork.faseStep of the screens that run steps in sequence (CardMainProc). */
@@ -1647,7 +1664,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
         case CARD_FASE_TITLE:
             x1_CardFadeOut(work);
             if (work->fadeOutTimer == 0) {
-                x1_xglSoundLoadRequestSmd("Umnmode", CARD_SCRATCH_BUFFER);
+                CardLoadRequestSmd("Umnmode");
                 work->fase = CARD_FASE_MENU;
                 x1_CardTitleInit(work);
                 work->fadeOutTimer = CARD_FADE_TICKS;
@@ -1795,7 +1812,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_xglMatrixTrans(placement, matrix, position);
                 x1_nmlModelSetPlace(&placement);
                 x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+                x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
                 x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, menuColor);
                 if (SubNo_2 >= 0)
@@ -1810,7 +1827,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_xglMatrixTrans(placement, matrix, position);
                 x1_nmlModelSetPlace(&placement);
                 x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+                x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
                 x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, menuColor);
                 if (SubNo_2 >= 0)
@@ -1825,7 +1842,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_xglMatrixTrans(placement, matrix, position);
                 x1_nmlModelSetPlace(&placement);
                 x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+                x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
                 x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, menuColor);
                 if (SubNo_2 >= 0)
@@ -1840,7 +1857,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_xglMatrixTrans(placement, matrix, position);
                 x1_nmlModelSetPlace(&placement);
                 x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                x1_nmlModelEntryCard(CARD_MENU_ITEM_LEX);
+                x1_CardModelEntry(CARD_MENU_ITEM_LEX);
 
                 if (SubNo_2 >= 0) {
                     CardFontCode8 itemColor = x1_cardPlayerLabelFontCodes;
@@ -1859,7 +1876,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 1) {
@@ -1872,7 +1889,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 2) {
@@ -1885,7 +1902,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 3) {
@@ -1898,7 +1915,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
                     } else if (MenuNo_1 == 1) {
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 0) {
@@ -1911,7 +1928,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 1) {
@@ -1924,7 +1941,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 2) {
@@ -1937,7 +1954,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
                     } else {
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 0) {
@@ -1950,7 +1967,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
 
                         x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, itemColor.text);
                         if (SubNo_2 == 1) {
@@ -1963,7 +1980,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                         x1_xglMatrixTrans(placement, matrix, position);
                         x1_nmlModelSetPlace(&placement);
                         x1_nmlModelSetTexture(CARD_MENU_TEXTURE);
-                        x1_nmlModelEntryCard(CARD_MENU_OPTION_LEX);
+                        x1_CardModelEntry(CARD_MENU_OPTION_LEX);
                     }
                 }
 
@@ -1975,7 +1992,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     x1_xglMatrixTrans(placement, matrix, position);
                     x1_nmlModelSetPlace(&placement);
                     x1_nmlModelSetTexture(texture);
-                    x1_nmlModelEntryCard(model);
+                    x1_CardModelEntry(model);
                 }
             }
             x1_xglFontPrint(0, 0, CARD_TEXT_COLOR, x1_cardMenuFooterFontCode);
@@ -2087,20 +2104,20 @@ s32 x1_CardMainProc(CardGameWork *work) {
                     for (i = 0; i < CARD_MODEL_COUNT; i++)
                         work->models[i].visible = 0;
                     work->models[CARD_MODEL_DECKLIST].visible = 1;
-                    x1_CardFread(CARD_TYPE_LEX(0), "deckmake\\type1_B.lex");
-                    x1_CardFread(CARD_TYPE_LEX(1), "deckmake\\type1_E.lex");
-                    x1_CardFread(CARD_TYPE_LEX(2), "deckmake\\type1_S.lex");
-                    x1_CardFread(CARD_TYPE_LEX(3), "deckmake\\type2_0.lex");
-                    x1_CardFread(CARD_TYPE_LEX(4), "deckmake\\type2_1.lex");
-                    x1_CardFread(CARD_TYPE_LEX(5), "deckmake\\type2_2.lex");
-                    x1_CardFread(CARD_TYPE_LEX(6), "deckmake\\type2_3.lex");
-                    x1_CardFread(CARD_TYPE_LEX(7), "deckmake\\type2_4.lex");
-                    x1_CardFread(CARD_TYPE_LEX(8), "deckmake\\type2_5.lex");
-                    x1_CardFread(CARD_TYPE_LEX(9), "deckmake\\type2_6.lex");
-                    x1_CardFread(CARD_TYPE_XTX(0), "deckmake\\type1_B.xtx");
-                    x1_CardFread(CARD_TYPE_XTX(1), "deckmake\\type1_E.xtx");
-                    x1_CardFread(CARD_TYPE_XTX(2), "deckmake\\type1_S.xtx");
-                    x1_CardFread(CARD_TYPE_XTX(3), "deckmake\\type2_0.xtx");
+                    x1_CardFread(0, "deckmake\\type1_B.lex");
+                    x1_CardFread(0, "deckmake\\type1_E.lex");
+                    x1_CardFread(0, "deckmake\\type1_S.lex");
+                    x1_CardFread(0, "deckmake\\type2_0.lex");
+                    x1_CardFread(0, "deckmake\\type2_1.lex");
+                    x1_CardFread(0, "deckmake\\type2_2.lex");
+                    x1_CardFread(0, "deckmake\\type2_3.lex");
+                    x1_CardFread(0, "deckmake\\type2_4.lex");
+                    x1_CardFread(0, "deckmake\\type2_5.lex");
+                    x1_CardFread(0, "deckmake\\type2_6.lex");
+                    x1_CardFread(0, "deckmake\\type1_B.xtx");
+                    x1_CardFread(0, "deckmake\\type1_E.xtx");
+                    x1_CardFread(0, "deckmake\\type1_S.xtx");
+                    x1_CardFread(0, "deckmake\\type2_0.xtx");
                     cld0.baseColor = CARD_LIST_BASE_COLOR;
                     cld0.cursorColor = CARD_LIST_CURSOR_COLOR;
                     cld0.x1_cursor = 0;
@@ -2441,35 +2458,35 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_xglMatrixTrans(matrix, placement, position);
                 x1_nmlModelSetTexture(CARD_BATTLE_WINDOW_TEXTURE);
                 x1_nmlModelSetPlace(&matrix);
-                x1_nmlModelEntryCard(CARD_BATTLE_WINDOW(0));
+                x1_CardModelEntry(CARD_BATTLE_WINDOW(0));
                 position[1] -= 0.55f;
                 x1_CMTSetFontColor(win12, 0);
                 x1_xglFontPrint(0x6E, 0x25, CARD_TEXT_COLOR, x1_EnemyDeckListStr[lst11[0]]);
                 x1_xglMatrixTrans(matrix, placement, position);
                 x1_nmlModelSetTexture(CARD_BATTLE_WINDOW_TEXTURE);
                 x1_nmlModelSetPlace(&matrix);
-                x1_nmlModelEntryCard(CARD_BATTLE_WINDOW(1));
+                x1_CardModelEntry(CARD_BATTLE_WINDOW(1));
                 position[1] -= 0.55f;
                 x1_CMTSetFontColor(win12, 1);
                 x1_xglFontPrint(0x6E, 0x5E, CARD_TEXT_COLOR, x1_EnemyDeckListStr[lst11[1]]);
                 x1_xglMatrixTrans(matrix, placement, position);
                 x1_nmlModelSetTexture(CARD_BATTLE_WINDOW_TEXTURE);
                 x1_nmlModelSetPlace(&matrix);
-                x1_nmlModelEntryCard(CARD_BATTLE_WINDOW(2));
+                x1_CardModelEntry(CARD_BATTLE_WINDOW(2));
                 position[1] -= 0.55f;
                 x1_CMTSetFontColor(win12, 2);
                 x1_xglFontPrint(0x6E, 0x97, CARD_TEXT_COLOR, x1_EnemyDeckListStr[lst11[2]]);
                 x1_xglMatrixTrans(matrix, placement, position);
                 x1_nmlModelSetTexture(CARD_BATTLE_WINDOW_TEXTURE);
                 x1_nmlModelSetPlace(&matrix);
-                x1_nmlModelEntryCard(CARD_BATTLE_WINDOW(3));
+                x1_CardModelEntry(CARD_BATTLE_WINDOW(3));
                 position[1] -= 0.55f;
                 x1_CMTSetFontColor(win12, 3);
                 x1_xglFontPrint(0x6E, 0xD2, CARD_TEXT_COLOR, x1_EnemyDeckListStr[lst11[3]]);
                 x1_xglMatrixTrans(matrix, placement, position);
                 x1_nmlModelSetTexture(CARD_BATTLE_WINDOW_TEXTURE);
                 x1_nmlModelSetPlace(&matrix);
-                x1_nmlModelEntryCard(CARD_BATTLE_WINDOW(4));
+                x1_CardModelEntry(CARD_BATTLE_WINDOW(4));
                 position[1] -= 0.55f;
                 x1_CMTSetFontColor(win12, 4);
                 x1_xglFontPrint(0x6E, 0x10D, CARD_TEXT_COLOR, x1_EnemyDeckListStr[lst11[4]]);
@@ -2801,7 +2818,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 x1_xglMatrixTrans(placement, placement, position);
                 x1_nmlModelSetTexture(CARD_BATTLE_WINDOW_TEXTURE);
                 x1_nmlModelSetPlace(&placement);
-                x1_nmlModelEntryCard(CARD_BATTLE_WINDOW(0));
+                x1_CardModelEntry(CARD_BATTLE_WINDOW(0));
                 x1_xglFontPrint(0, 0, 0, "\031\003");
                 x1_xglFontPrint(0x78, 0x25, CARD_TEXT_COLOR, x1_EnemyDeckListStr[lst14[0]]);
                 work->fadeOutTimer = CARD_FADE_TICKS;
@@ -2961,20 +2978,20 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 for (i = 0; i < CARD_MODEL_COUNT; i++)
                     work->models[i].visible = 0;
                 work->models[CARD_MODEL_DECKLIST].visible = 1;
-                x1_CardFread(CARD_TYPE_LEX(0), "deckmake\\type1_B.lex");
-                x1_CardFread(CARD_TYPE_LEX(1), "deckmake\\type1_E.lex");
-                x1_CardFread(CARD_TYPE_LEX(2), "deckmake\\type1_S.lex");
-                x1_CardFread(CARD_TYPE_LEX(3), "deckmake\\type2_0.lex");
-                x1_CardFread(CARD_TYPE_LEX(4), "deckmake\\type2_1.lex");
-                x1_CardFread(CARD_TYPE_LEX(5), "deckmake\\type2_2.lex");
-                x1_CardFread(CARD_TYPE_LEX(6), "deckmake\\type2_3.lex");
-                x1_CardFread(CARD_TYPE_LEX(7), "deckmake\\type2_4.lex");
-                x1_CardFread(CARD_TYPE_LEX(8), "deckmake\\type2_5.lex");
-                x1_CardFread(CARD_TYPE_LEX(9), "deckmake\\type2_6.lex");
-                x1_CardFread(CARD_TYPE_XTX(0), "deckmake\\type1_B.xtx");
-                x1_CardFread(CARD_TYPE_XTX(1), "deckmake\\type1_E.xtx");
-                x1_CardFread(CARD_TYPE_XTX(2), "deckmake\\type1_S.xtx");
-                x1_CardFread(CARD_TYPE_XTX(3), "deckmake\\type2_0.xtx");
+                x1_CardFread(0, "deckmake\\type1_B.lex");
+                x1_CardFread(0, "deckmake\\type1_E.lex");
+                x1_CardFread(0, "deckmake\\type1_S.lex");
+                x1_CardFread(0, "deckmake\\type2_0.lex");
+                x1_CardFread(0, "deckmake\\type2_1.lex");
+                x1_CardFread(0, "deckmake\\type2_2.lex");
+                x1_CardFread(0, "deckmake\\type2_3.lex");
+                x1_CardFread(0, "deckmake\\type2_4.lex");
+                x1_CardFread(0, "deckmake\\type2_5.lex");
+                x1_CardFread(0, "deckmake\\type2_6.lex");
+                x1_CardFread(0, "deckmake\\type1_B.xtx");
+                x1_CardFread(0, "deckmake\\type1_E.xtx");
+                x1_CardFread(0, "deckmake\\type1_S.xtx");
+                x1_CardFread(0, "deckmake\\type2_0.xtx");
                 cld0.baseColor = CARD_LIST_BASE_COLOR;
                 cld0.cursorColor = CARD_LIST_CURSOR_COLOR;
                 cld0.x1_cursor = 0;
@@ -3353,7 +3370,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
         x1_nmlModelSetTexture(work->models[CARD_MODEL_BACKGROUND].texture);
         x1_xglMatrixUnit(placement);
         x1_nmlModelSetPlace(&placement);
-        x1_nmlModelEntryCard(work->models[CARD_MODEL_BACKGROUND].model);
+        x1_CardModelEntry(work->models[CARD_MODEL_BACKGROUND].model);
     } else {
         for (i = 0; i < CARD_MODEL_COUNT; i++) {
             CardModelEntry *model = &work->models[i];
@@ -3390,7 +3407,7 @@ s32 x1_CardMainProc(CardGameWork *work) {
                 }
                 x1_nmlModelSetTexture(model->texture);
                 x1_nmlModelSetPlace(&work->models[i].matrix);
-                x1_nmlModelEntryCard(model->model);
+                x1_CardModelEntry(model->model);
             }
         }
     }
@@ -3443,12 +3460,8 @@ s32 x1_CardMainProc(CardGameWork *work) {
     {
         float *eye = &x1_xglStudioSelectGetActiveCamera(0)->position.vector.x;
 
-        /* sceVu0CopyVector: the original copies the quadword with lq/sq. */
-        __asm__ __volatile__("lq $2, 0(%1)\n"
-                             "sq $2, 0(%0)\n"
-                             :
-                             : "r"(eye), "r"(position)
-                             : "$2", "memory");
+        /* The original copied the eye position as one quadword. */
+        memcpy(eye, position, sizeof(position));
     }
     return 1;
 }
@@ -3561,16 +3574,8 @@ float x1_KKColor[4][4] = {
     {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f, 1.0f}, {1.0f, 1.0f, 1.0f, 1.0f}};
 
 char x1_BGFileNameList[6][16] = {"game\\BG1", "game\\BG2", "game\\BG3", "game\\BG4", "game\\BG5", "game\\BG6"};
-void *x1_TitleMdlLst[10] = {CARD_TITLE_LEX_BASE,
-                         CARD_TITLE_XTX_GAME,
-                         CARD_TITLE_LEX_BASE + CARD_TITLE_LEX_SIZE,
-                         CARD_TITLE_XTX_CARD,
-                         CARD_TITLE_LEX_BASE + 2 * CARD_TITLE_LEX_SIZE,
-                         CARD_TITLE_XTX_HELP,
-                         0,
-                         0,
-                         0,
-                         0};
+/* The models and textures of the three title items, set by CardTitleInit once their files are read. */
+void *x1_TitleMdlLst[10] = {0};
 
 static s16 MenuNo_1 = 0;
 static s16 SubNo_2 = -1;
@@ -3614,6 +3619,17 @@ char x1_cardBattleWin3LexName[24] = "deckmake\\battlewin3.lex";
 char x1_cardBattleWin4LexName[24] = "deckmake\\battlewin4.lex";
 char x1_cardBattleWin5LexName[24] = "deckmake\\battlewin5.lex";
 char x1_cardBattleWinBinName[24] = "deckmake\\battlewin.bin";
+
+static const char *CardBattleWindowName(int n) {
+    switch (n) {
+    case 0: return x1_cardBattleWin1LexName;
+    case 1: return x1_cardBattleWin2LexName;
+    case 2: return x1_cardBattleWin3LexName;
+    case 3: return x1_cardBattleWin4LexName;
+    case 4: return x1_cardBattleWin5LexName;
+    default: return x1_cardBattleWinBinName;
+    }
+}
 
 const CardFontCodeRecord x1_cardHelpFontCodes = {{"\x0c\x10\x10\x10"}, {0, 0, 0}};
 char x1_cardHelpLabel[8] = " Help";

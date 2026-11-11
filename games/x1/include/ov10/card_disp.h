@@ -3,6 +3,7 @@
 
 #include "shared.h"
 #include "ov10/cgp.h"
+#include "ov10/card_fread.h"
 
 /*
  * Help pages: page ids are the indices of CardTitleTxtLst (0x00a483e8, 59 entries) and of the
@@ -81,9 +82,8 @@ enum CardHelpPage {
  * Card number digits drawn by the help page counter (CardHelpProc) and the deck builder
  * (CardMakeDeckProc): ten models 0x400 apart, indexed by the digit, all with one texture.
  */
-#define CARD_DIGIT_MODEL_BASE 0x01C8A400
-#define CARD_DIGIT_MODEL_SHIFT 10
-#define CARD_DIGIT_TEXTURE ((const char *)0x01C990A0)
+#define CARD_DIGIT_MODEL(digit) x1_CardSmallLex(CARD_SMALL_LEX_L + (digit)) /* L0..L9, 0x01C8A400 + digit * 0x400 */
+#define CARD_DIGIT_TEXTURE ((const char *)CARD_FILE("CardInfo2.bin"))         /* 0x01C990A0 */
 
 /* Render level of every card model (NML_LEVEL_NO_SPECULAR in include/main/nml_model_set.h). */
 #define CARD_MODEL_RENDER_LEVEL 2

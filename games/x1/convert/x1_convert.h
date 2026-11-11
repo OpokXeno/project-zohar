@@ -148,6 +148,23 @@ bool stage_member_span(const uint8_t *data, size_t size, int member, size_t &off
 /* The pack path of a member: "<stage>#<member>". */
 std::string stage_member_path(const std::string &stage_path, int member);
 
+/* The .bin files of the card game (data\carddata\, src/ov10) are chains of texture sets:
+ * each set starts with "XTX" and holds its own size at +4, the next one follows it. Most hold
+ * one set, CARDGRAP.BIN the 148 card pictures and the effect strips one set per frame. The
+ * game picks a set by its place in the file and draws the card models with it, so the
+ * converter treats set k as member k of the file: "<path>#k". A member number at or above
+ * kCardChainMemberFirst names member (number - kCardChainMemberFirst) of such a file. */
+const char *const kCardDirectory = "data\\carddata\\";
+const int kCardChainMemberFirst = 1 << 28;
+/* Whether a pack path names a file of the card game (any case). */
+bool is_card_path(const std::string &path);
+/* Whether a pack path names a set chain of the card game: a .bin file of data\carddata\. */
+bool is_card_chain_file(const std::string &path);
+/* The span of set `member` of a chain, false when the chain has fewer sets. */
+bool card_chain_member_span(const uint8_t *data, size_t size, int member, size_t &offset, size_t &length);
+/* The number of sets of a chain. */
+int card_chain_member_count(const uint8_t *data, size_t size);
+
 /* The texture set of a model, by the rules above. sets maps the lowercase path of every
  * texture set file to the path as the pack spells it. */
 struct ModelSetPairing {
@@ -196,6 +213,9 @@ struct RenderPackReport {
     /* Scene archives: the archives read, their members, the model members among them and the
      * twin:<archive>#<index> entries written for them. */
     uint64_t scene_archives = 0, archive_members = 0, archive_models = 0, archive_member_paths = 0;
+    /* Card set chains and the sets taken from them as members. */
+    uint64_t card_chain_files = 0;
+    uint64_t card_chain_sets = 0;
     /* Battle stage files: those whose model and texture set were taken as members. */
     uint64_t stage_files = 0;
     /* Model chunks of effect files (with distinct bytes) taken as models. */

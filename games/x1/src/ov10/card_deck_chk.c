@@ -13,6 +13,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 #include "main/nml_model_set.h"
+#include "x1_card_files.h"
 
 /*
  * PadData halfwords used by the deck screens (the shared PAD_* bits): the on-screen prompts
@@ -107,25 +108,39 @@ enum {
 };
 
 /*
- * Deck-builder graphics, loaded by the caller (CardFread into fixed buffers):
- * the type filter icons type1_B/E/S, then the attribute icons type2_0..6 at
- * 0x400 intervals, and their textures. The digit models of the card number and
- * deck count are 0x400 apart, indexed by the digit (CARD_DIGIT_MODEL_BASE).
+ * Deck-builder graphics, loaded by the caller (ov10/card_play_sound1.c) and found by their names
+ * (x1_card_files.h): the type filter icons type1_B/E/S and the attribute icons type2_0..6 with
+ * their textures. The digits of the card number and the deck count are the layouts L0..L9 with the
+ * digit texture CardInfo2.bin (the original read the ten layouts 0x400 bytes apart).
  */
-#define CARD_MODEL_TYPE1_B 0x01900000
-#define CARD_MODEL_TYPE1_E 0x01900400
-#define CARD_MODEL_TYPE1_S 0x01900800
-#define CARD_MODEL_TYPE2_0 0x01900C00
-#define CARD_MODEL_TYPE2_1 0x01901000
-#define CARD_MODEL_TYPE2_2 0x01901400
-#define CARD_MODEL_TYPE2_3 0x01901800
-#define CARD_MODEL_TYPE2_4 0x01901C00
-#define CARD_MODEL_TYPE2_5 0x01902000
-#define CARD_MODEL_TYPE2_6 0x01902400
-#define CARD_TEXTURE_TYPE1_B ((const char *)0x01908000)
-#define CARD_TEXTURE_TYPE1_E ((const char *)0x01918100)
-#define CARD_TEXTURE_TYPE1_S ((const char *)0x01928200)
-#define CARD_TEXTURE_TYPE2_0 ((const char *)0x01938300)
+#define CARD_MODEL_TYPE1_B "deckmake\\type1_B.lex"
+#define CARD_MODEL_TYPE1_E "deckmake\\type1_E.lex"
+#define CARD_MODEL_TYPE1_S "deckmake\\type1_S.lex"
+#define CARD_MODEL_TYPE2_0 "deckmake\\type2_0.lex"
+#define CARD_MODEL_TYPE2_1 "deckmake\\type2_1.lex"
+#define CARD_MODEL_TYPE2_2 "deckmake\\type2_2.lex"
+#define CARD_MODEL_TYPE2_3 "deckmake\\type2_3.lex"
+#define CARD_MODEL_TYPE2_4 "deckmake\\type2_4.lex"
+#define CARD_MODEL_TYPE2_5 "deckmake\\type2_5.lex"
+#define CARD_MODEL_TYPE2_6 "deckmake\\type2_6.lex"
+#define CARD_TEXTURE_TYPE1_B x1_card_file("deckmake\\type1_B.xtx")
+#define CARD_TEXTURE_TYPE1_E x1_card_file("deckmake\\type1_E.xtx")
+#define CARD_TEXTURE_TYPE1_S x1_card_file("deckmake\\type1_S.xtx")
+#define CARD_TEXTURE_TYPE2_0 x1_card_file("deckmake\\type2_0.xtx")
+#define CARD_DECK_DIGIT_TEXTURE x1_card_file("CardInfo2.bin")
+#define CARD_DECK_DIGIT_MODEL(digit) CardDeckDigitLex[digit]
+
+static const char *const CardDeckDigitLex[10] = {"L0.lex", "L1.lex", "L2.lex", "L3.lex", "L4.lex",
+                                                 "L5.lex", "L6.lex", "L7.lex", "L8.lex", "L9.lex"};
+
+/* Enters a card model found by its file name. Nothing is drawn while the file is not loaded. */
+static void CardDeckEntry(const char *name) {
+    void *model = x1_card_file(name);
+
+    if (model != 0) {
+        CardDeckEntry(model);
+    }
+}
 
 char x1_ZenkakuListA[20] = "\xA1\xA1"
                         "1 2 3 4 5 6 7 8 9 ";
@@ -190,8 +205,8 @@ int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     int typeMask;
     int attr;
     const char *texture;
-    int entry;
-    int model;
+    const char *entry;
+    const char *model;
 
     ownedCount = work->ownedCount;
     work->helpTopic = CARD_HELP_PAGE_CREATING_DECKS;
@@ -463,7 +478,7 @@ int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     }
     x1_nmlModelSetTexture(texture);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(entry);
+    CardDeckEntry(entry);
 
     offset[1] = 1.047f;
     entry = CARD_MODEL_TYPE2_1;
@@ -473,9 +488,7 @@ int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     /*
      * Attribute masks CARD_ATTR_HUMAN, REALIAN, MECH, GNOSIS, CARD_ATTR_UNKNOWN and
      * CARD_ATTR_WEAPON select type2_1..type2_6; any other value shows type2_0. The texture
-     * assignments in the last two arms are never read: with a single assignment per arm the
-     * compiler turns the final test into a conditional move (the original branches), so both
-     * arms keep their second statement.
+     * assignments in the last two arms are never read (the original has them).
      */
     attr = AttriMaskLst[list->attrFilter];
     if (attr != CARD_ATTR_HUMAN) {
@@ -501,7 +514,7 @@ int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     }
     x1_nmlModelSetTexture(CARD_TEXTURE_TYPE2_0);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(entry);
+    CardDeckEntry(entry);
 
     if (ActiveCursol_0 != 0) {
         pCnow_1 = deck;
@@ -513,7 +526,7 @@ int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
         s16 id = sel->entries[sel->top + sel->x1_cursor].cardId;
         int flag;
 
-        /* The flag is materialised with a branch; `exiting == 0` inline changes the code. */
+        /* The card is drawn selected while no prompt is open. */
         if (exiting) {
             flag = 0;
         } else {
@@ -535,32 +548,32 @@ int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     x1_xglMatrixUnit(digitMatrix);
     x1_xglMatrixScale(digitMatrix, digitMatrix, scale);
     if (digit != 0) {
-        model = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
+        model = CARD_DECK_DIGIT_MODEL(digit);
         offset[0] = -0.895f;
         x1_xglMatrixTrans(matrix, digitMatrix, offset);
         x1_nmlModelSetPlace(&matrix);
-        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetTexture(CARD_DECK_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(model);
+        CardDeckEntry(model);
     }
     digit = total % 100 / 10;
     if (total / 100 != 0 || digit != 0) {
-        model = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
+        model = CARD_DECK_DIGIT_MODEL(digit);
         offset[0] = -0.748f;
         x1_xglMatrixTrans(matrix, digitMatrix, offset);
         x1_nmlModelSetPlace(&matrix);
-        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetTexture(CARD_DECK_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(model);
+        CardDeckEntry(model);
     }
     digit = total % 100 % 10;
-    model = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
+    model = CARD_DECK_DIGIT_MODEL(digit);
     offset[0] = -0.588f;
     x1_xglMatrixTrans(matrix, digitMatrix, offset);
     x1_nmlModelSetPlace(&matrix);
-    x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+    x1_nmlModelSetTexture(CARD_DECK_DIGIT_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(model);
+    CardDeckEntry(model);
 
     /* Deck count digits. */
     total = x1_CardGetDeckAllCnt(deck);
@@ -575,32 +588,32 @@ int x1_CardMakeDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     x1_xglMatrixUnit(countMatrix);
     x1_xglMatrixScale(countMatrix, countMatrix, scale);
     if (digit != 0) {
-        entry = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
+        entry = CARD_DECK_DIGIT_MODEL(digit);
         offset[0] = 1.948f;
         x1_xglMatrixTrans(matrix, countMatrix, offset);
         x1_nmlModelSetPlace(&matrix);
-        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetTexture(CARD_DECK_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(entry);
+        CardDeckEntry(entry);
     }
     digit = total % 100 / 10;
     if (total / 100 != 0 || digit != 0) {
-        entry = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
+        entry = CARD_DECK_DIGIT_MODEL(digit);
         offset[0] = 2.095f;
         x1_xglMatrixTrans(matrix, countMatrix, offset);
         x1_nmlModelSetPlace(&matrix);
-        x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+        x1_nmlModelSetTexture(CARD_DECK_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(entry);
+        CardDeckEntry(entry);
     }
     digit = total % 100 % 10;
-    entry = (digit << CARD_DIGIT_MODEL_SHIFT) + CARD_DIGIT_MODEL_BASE;
+    entry = CARD_DECK_DIGIT_MODEL(digit);
     offset[0] = 2.255f;
     x1_xglMatrixTrans(matrix, countMatrix, offset);
     x1_nmlModelSetPlace(&matrix);
-    x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
+    x1_nmlModelSetTexture(CARD_DECK_DIGIT_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(entry);
+    CardDeckEntry(entry);
 
     return result;
 }
@@ -621,7 +634,7 @@ int x1_CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     int pos;
     int entry;
     int prev;
-    CardSaveData *stored;
+    CardStoredDeck *stored;
     int slot;
     int pressed;
 
@@ -775,20 +788,18 @@ int x1_CardLoadDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
                     }
                 }
                 slot = list->top + (list->x1_cursor & CARD_CURSOR_INDEX_MASK);
-                /* Address of the stored deck slot: records are 42 bytes apart (slot * 32 + slot * 10);
-                 * work->save->decks[slot] computes it with a different instruction order. */
-                stored = (CardSaveData *)((slot << 5) + (unsigned int)work->save + slot * 10);
+                stored = &work->save->decks[slot];
                 prev = -1;
                 entry = -1;
                 for (pos = 0; pos < CARD_DECK_SIZE; pos++) {
-                    if (prev != stored->decks[0].cards[pos]) {
+                    if (prev != stored->cards[pos]) {
                         entry++;
-                        deck->entries[entry].cardId = stored->decks[0].cards[pos];
+                        deck->entries[entry].cardId = stored->cards[pos];
                         deck->entries[entry].count = 1;
                     } else {
                         deck->entries[entry].count++;
                     }
-                    prev = stored->decks[0].cards[pos];
+                    prev = stored->cards[pos];
                 }
                 deck->x1_cursor = CARD_PANE_INACTIVE;
                 deck->count = entry + 1;
@@ -840,7 +851,7 @@ int x1_CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
     int pos;
     int entry;
     int prev;
-    CardSaveData *stored;
+    CardStoredDeck *stored;
     int slot;
     int pressed;
 
@@ -943,20 +954,18 @@ int x1_CardSaveDeckProc(int exiting, CardListWindow *list, CardListWindow *deck,
                     }
                 }
                 slot = list->top + (list->x1_cursor & CARD_CURSOR_INDEX_MASK);
-                /* Address of the stored deck slot: records are 42 bytes apart (slot * 32 + slot * 10);
-                 * work->save->decks[slot] computes it with a different instruction order. */
-                stored = (CardSaveData *)((slot << 5) + (unsigned int)work->save + slot * 10);
+                stored = &work->save->decks[slot];
                 prev = -1;
                 entry = -1;
                 for (pos = 0; pos < CARD_DECK_SIZE; pos++) {
-                    if (prev != stored->decks[0].cards[pos]) {
+                    if (prev != stored->cards[pos]) {
                         entry++;
-                        deck->entries[entry].cardId = stored->decks[0].cards[pos];
+                        deck->entries[entry].cardId = stored->cards[pos];
                         deck->entries[entry].count = 1;
                     } else {
                         deck->entries[entry].count++;
                     }
-                    prev = stored->decks[0].cards[pos];
+                    prev = stored->cards[pos];
                 }
                 deck->x1_cursor = CARD_PANE_INACTIVE;
                 deck->count = entry + 1;

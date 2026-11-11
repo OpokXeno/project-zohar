@@ -135,7 +135,7 @@ void x1_CCC38ExecSub(int side, CardGameWork *work, CardPlaySide *owner, CardCurs
 /* Functions and data used by other translation units. */
 s32 x1_CardPlayCommandCondition(u16 side, u16 cardId, CardGameWork *work);
 s16 *x1_CPCSearchCommWk(u16 side, CardGameWork *work);
-void x1_CPCPSwapDSBATTLE(void *destination, void *source);
+void x1_CPCPSwapDSBATTLE(CardLayerStack *destination, CardLayerStack *source);
 s32 x1_CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, s16 target);
 void x1_CardPlayCommandBattleExecute(s16 side, s16 phase, CardGameWork *work);
 int x1_CardPlayCommandExecute(s16 phase, CardGameWork *work);

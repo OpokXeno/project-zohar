@@ -5,6 +5,7 @@
 #include "ov10/cgp.h"
 #include "ov10/card_id.h"
 #include "ov10/battle_area_check_enemy.h"
+#include "main/xgl_2.h"
 #include "ov10/ccu_038_exec_sub.h"
 #include "ccu_038_exec_sub.h"
 
@@ -773,14 +774,8 @@ s16 *x1_CPCSearchCommWk(u16 side, CardGameWork *work) {
 /*
  * Copies a battle or disposal slot's header fields (flags, moveFrames, power,
  * powerLimit) and, for each of its forty layers, life, powerPlus and card id.
- * The parameters are untyped: Confusion
- * passes the start of its slot-sized CardBoardSlot temporaries, and typing
- * them CardLayerStack * moves them by CardBoardSlot's 12-byte header
- * (measured: stack frame and every temporary address change).
  */
-void x1_CPCPSwapDSBATTLE(void *destination, void *source) {
-    CardLayerStackView *dst = destination;
-    CardLayerStackView *src = source;
+void x1_CPCPSwapDSBATTLE(CardLayerStack *dst, CardLayerStack *src) {
     int i;
 
     dst->flags = src->flags;
@@ -814,8 +809,8 @@ static inline int CardLowByteAiFlag(u8 flags, u8 mask) {
 s32 x1_CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operand, s16 target) {
     s16 *queued;
     CardCursorPosition position;
-    CardBoardSlot swapFirst;
-    CardBoardSlot swapSecond;
+    CardLayerStack swapFirst;
+    CardLayerStack swapSecond;
     float translation[4];
     float scale[4];
     float matrix[4][4];
@@ -2585,7 +2580,7 @@ s32 x1_CardPlayCommandPlay(u16 side, u16 command, CardGameWork *work, s16 operan
             x1_xglMatrixScale(matrix, matrix, scale);
             x1_nmlModelSetPlace(&matrix);
             x1_nmlModelSetTexture(CARD_PROMPT_TEXTURE);
-            x1_nmlModelEntryCard(CARD_PROMPT_MODEL);
+            x1_CardModelEntry(CARD_PROMPT_MODEL);
             if ((side != 0 && work->rotStageId == 0) || (side == 0 && work->rotStageId != 0)) {
                 x1_CGCPHandDispSub2(CardDefinitionsFor(work), otherSide, NowNo_26, 0);
             } else {
@@ -3362,20 +3357,9 @@ int x1_CardPlayCommandExecute(s16 phase, CardGameWork *work) {
     int i;
     s16 *own;
     s16 *foe;
-    int ownOffset;
-    int foeOffset;
 
     for (i = 0; i < CARD_QUEUE_SLOTS; i++) {
-        /* The phase words are addressed as bytes from work + 12: the player's queue
-         * entry i (commandQueue[0][i]) lies at base + 464 + 8 * i and the enemy's
-         * (commandQueue[1][i]) at base + 784 + 8 * i, both from one scaled index.
-         * The enemy address is formed after the first test. */
-        u8 *base = (u8 *)work + CARD_QUEUE_BASE_OFFSET;
-        ownOffset = i;
-        ownOffset <<= 3;
-        foeOffset = ownOffset + CARD_QUEUE_ENEMY_OFFSET;
-        ownOffset += CARD_QUEUE_PLAYER_OFFSET;
-        own = (s16 *)(base + ownOffset);
+        own = work->commandQueue[0][i];
         if (own[CARD_QUEUE_PHASE] == phase) {
             work->command.commandIndex = 1;
             if (x1_CardPlayCommandPlay(0, work->commandQueue[0][i][CARD_QUEUE_COMMAND], work,
@@ -3390,7 +3374,7 @@ int x1_CardPlayCommandExecute(s16 phase, CardGameWork *work) {
             }
             break;
         }
-        foe = (s16 *)(base + foeOffset);
+        foe = work->commandQueue[1][i];
         if (foe[CARD_QUEUE_PHASE] == phase) {
             work->command.commandIndex = 1;
             if (x1_CardPlayCommandPlay(1, work->commandQueue[1][i][CARD_QUEUE_COMMAND], work,

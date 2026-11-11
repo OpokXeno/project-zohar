@@ -220,7 +220,8 @@ typedef struct CardBoardSlot {
                                  * (0x00a21768) copies that slot's effect
                                  * position 0x1BC bytes forward into it */
         struct {
-            u8 unmodeled_000[8];
+            s16 answerTail[4]; /* +0x000: only battle[0]: entries 36..39 of the side's answer list
+                                * (CardPlaySide.answerCards, see x1_CardAnswerCard) */
             s16 playedCard; /* +0x008: only battle[0] (CardPlaySide+0x198) is
                              * read: the command card id the side is playing
                              * (`lh` at 0x00a3327c, CGPEnemyExecCommand);
@@ -285,6 +286,18 @@ typedef struct CardPlaySide {
     CardHandMoveRecord junkMove[40];      /* +0x264C: CardPlayDesertOperation 0x00a0c298 `swc1 0x2650($10)`;
                                            * ends at the 0x2AAC side stride (0x2F08 - 0x45C) */
 } CardPlaySide;
+
+/* Entries of a side's answer list: 36 in answerCards, the last four in battle[0].cmdView.answerTail. */
+#define CARD_ANSWER_COUNT 40
+#define CARD_ANSWER_FIRST_PART 36
+
+/* Entry index (0..39) of the side's answer list. The original addressed the list as hand.cards[160 + index]. */
+static inline s16 *x1_CardAnswerCard(CardPlaySide *side, int index) {
+    if (index < CARD_ANSWER_FIRST_PART) {
+        return &side->answerCards[index];
+    }
+    return &side->battle[0].cmdView.answerTail[index - CARD_ANSWER_FIRST_PART];
+}
 
 /* One side's controller snapshot for the command being played. */
 typedef struct CardCommandInput {
@@ -641,15 +654,25 @@ void x1_CGPDispErrorMessPlus(s32 side, u16 reason, s32 cardId);
 s32 x1_CGPCalcPowerPlus(CardGameWork *work, CardLayerStack *card, s32 power);
 void x1_CardPlayDisployment(u16 side, CardGameWork *work, CardPlaySide *ownSide, s32 index);
 
+/* The match: CardGameInit starts one, CardGameProc runs one frame of it (CardListWindow is in ov10/card_play_sound1.h). */
+struct CardListWindow;
+void x1_CardGameInit(CardGameWork *work);
+s32 x1_CardGameProc(s32 mode, struct CardListWindow *window, CardGameWork *work, s32 round);
+
 /* Main-module functions that no include/main header declares (or declares differently). */
 extern void x1_xglMatrixTrans(float destination[4][4], float source[4][4], const float position[4]);
 extern void x1_xglMatrixRotX(float destination[4][4], float source[4][4], float angle);
 extern void x1_xglMatrixRotZ(float destination[4][4], float source[4][4], float angle);
 extern void x1_xglSoundEffectParamDirect(int sound, int volume, int pan);
-extern void x1_nmlModelEntry(s32 model);
+/*
+ * The model library takes the model file in memory: void x1_nmlModelEntry(NmlModel *model) and
+ * void x1_nmlModelEntryCard(NmlModel *model) (main/nml_model_set.c). They stay unprototyped here
+ * until ov10/card_view_proc.c passes model pointers instead of addresses (lines 209, 219, 229,
+ * 595, 621); every caller must pass the model's data pointer.
+ */
+extern void x1_nmlModelEntry();
 extern void x1_nmlModelSetPlace(Matrix4 *place);
 extern void x1_nmlModelSetTexture(const char *texture);
-/* Unprototyped on purpose: OV10 passes pointers and integer addresses, some computed in float. */
 extern void x1_nmlModelEntryCard();
 
 extern float x1_Player1Color[4][4];

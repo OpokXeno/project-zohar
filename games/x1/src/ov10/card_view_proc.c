@@ -21,26 +21,27 @@
  * halfword with the low byte: every card passes. */
 #define CARD_LIST_FILTER_ALL 0xFFFF
 #define CARD_LIST_SCROLL_MARGIN 2 /* cursor rows kept between the cursor and the window edge */
+/* The files are found by the names they were read under (CardFread). The original drew them
+ * from the fixed addresses it had read them to, given after each name. */
 #define CARD_COMPLETE_MODEL                                                                                            \
-    ((void *)0x01ddf800) /* deckmake\comp.lex, shown when CardCntList is nonzero for every card */
-#define CARD_COMPLETE_TEXTURE ((void *)0x01ddfc00) /* deckmake\comp.xtx */
+    CARD_FILE("deckmake\\comp.lex") /* 0x01ddf800, shown when CardCntList is nonzero for every card */
+#define CARD_COMPLETE_TEXTURE ((const char *)CARD_FILE("deckmake\\comp.xtx")) /* 0x01ddfc00 */
 
 /* COPCardDispSub: the cards fanned out in the pack opening screens. */
-#define CARD_FAN_SELECTED_MODEL ((void *)0x01d12000)   /* game\Cur_WakuW.lex */
-#define CARD_FAN_SELECTED_TEXTURE ((void *)0x01d60000) /* game\Cur_Waku.xtx */
-#define CARD_FAN_BACKDROP_MODEL ((void *)0x01da5600)   /* title\window3.lex */
-#define CARD_FAN_BACKDROP_TEXTURE ((void *)0x01db5800) /* title\window.bin */
+#define CARD_FAN_SELECTED_MODEL CARD_FILE("game\\Cur_WakuW.lex")                    /* 0x01d12000 */
+#define CARD_FAN_SELECTED_TEXTURE ((const char *)CARD_FILE("game\\Cur_Waku.xtx"))   /* 0x01d60000 */
+#define CARD_FAN_BACKDROP_MODEL CARD_FILE("title\\window3.lex")                     /* 0x01da5600 */
+#define CARD_FAN_BACKDROP_TEXTURE ((const char *)CARD_FILE("title\\window.bin"))    /* 0x01db5800 */
 
-/* CardOpenProc loads these files into the card model arena (see cgp.c) and draws the pack models from the
- * same addresses. */
-#define CARD_PACK1_MODEL 0x01900000              /* deckmake\pack1.lex */
-#define CARD_PACK2_MODEL 0x01901000              /* deckmake\pack2.lex */
-#define CARD_PACK3_MODEL 0x01903000              /* deckmake\pack3.lex */
-#define CARD_PACK4_MODEL 0x01905000              /* deckmake\pack4.lex */
-#define CARD_CURSOR_L_MODEL ((void *)0x01908000) /* deckmake\cur_L.lex */
-#define CARD_CURSOR_R_MODEL ((void *)0x01908800) /* deckmake\cur_R.lex */
-#define CARD_PACK_TEXTURE ((void *)0x01A00000)   /* deckmake\pack.bin */
-#define CARD_CURSOR_TEXTURE ((void *)0x01A40050) /* deckmake\cur_LR.bin */
+/* CardOpenProc reads these files and draws the pack models from them. */
+#define CARD_PACK1_MODEL CARD_FILE("deckmake\\pack1.lex")                         /* 0x01900000 */
+#define CARD_PACK2_MODEL CARD_FILE("deckmake\\pack2.lex")                         /* 0x01901000 */
+#define CARD_PACK3_MODEL CARD_FILE("deckmake\\pack3.lex")                         /* 0x01903000 */
+#define CARD_PACK4_MODEL CARD_FILE("deckmake\\pack4.lex")                         /* 0x01905000 */
+#define CARD_CURSOR_L_MODEL CARD_FILE("deckmake\\cur_L.lex")                      /* 0x01908000 */
+#define CARD_CURSOR_R_MODEL CARD_FILE("deckmake\\cur_R.lex")                      /* 0x01908800 */
+#define CARD_PACK_TEXTURE ((const char *)CARD_FILE("deckmake\\pack.bin"))         /* 0x01A00000 */
+#define CARD_CURSOR_TEXTURE ((const char *)CARD_FILE("deckmake\\cur_LR.bin"))     /* 0x01A40050 */
 
 /* Pack kinds: CardExist holds one count per kind. The counts are read with dataEvtBoxChk and used up with dataEvtBoxDec
  * on the entries CARD_PACK_EVENT_BASE + kind. */
@@ -116,7 +117,7 @@ void x1_CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
     int digit;
     int i;
     int allCounted;
-    unsigned int digitModel;
+    void *digitModel;
 
     x1_xglFontDebugPrintf(84, 0, "View Cards");
     work->helpTopic = CARD_HELP_PAGE_VIEWING_CARDS;
@@ -201,32 +202,32 @@ void x1_CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
 
     if (digit != 0) {
         digitOffset[0] = 1.948f;
-        digitModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
+        digitModel = CARD_DIGIT_MODEL(digit);
         x1_xglMatrixTrans(digitMatrix, digitBase, digitOffset);
         x1_nmlModelSetPlace(&digitMatrix);
         x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(digitModel);
+        x1_CardModelEntry(digitModel);
     }
     digit = number % 100 / 10;
     if (number / 100 != 0 || digit != 0) {
         digitOffset[0] = 2.095f;
-        digitModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
+        digitModel = CARD_DIGIT_MODEL(digit);
         x1_xglMatrixTrans(digitMatrix, digitBase, digitOffset);
         x1_nmlModelSetPlace(&digitMatrix);
         x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(digitModel);
+        x1_CardModelEntry(digitModel);
     }
     digit = number % 100 % 10;
     allCounted = 1;
     digitOffset[0] = 2.255f;
-    digitModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
+    digitModel = CARD_DIGIT_MODEL(digit);
     x1_xglMatrixTrans(digitMatrix, digitBase, digitOffset);
     x1_nmlModelSetPlace(&digitMatrix);
     x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(digitModel);
+    x1_CardModelEntry(digitModel);
 
     x1_CardDisp(&cardMatrix, list->entries[list->top + list->x1_cursor].cardId,
              work->ownedCount[list->entries[list->top + list->x1_cursor].cardId] != 0, *exiting == 0);
@@ -248,7 +249,7 @@ void x1_CardViewProc(CardGameWork *work, CardListWindow *list, s16 *exiting) {
         x1_nmlModelSetPlace(&cardMatrix);
         x1_nmlModelSetTexture(CARD_COMPLETE_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(CARD_COMPLETE_MODEL);
+        x1_CardModelEntry(CARD_COMPLETE_MODEL);
     }
 }
 
@@ -286,7 +287,7 @@ void x1_COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *ca
                 x1_nmlModelSetLight(&x1_CCColor, &x1_asDir);
                 x1_nmlModelSetPlace(&transformed);
                 x1_nmlModelSetTexture(CARD_FAN_SELECTED_TEXTURE);
-                x1_nmlModelEntryCard(CARD_FAN_SELECTED_MODEL);
+                x1_CardModelEntry(CARD_FAN_SELECTED_MODEL);
             } else {
                 x1_CardDispCard(&transformed, cardIds[i], 1);
             }
@@ -316,7 +317,7 @@ void x1_COPCardDispSub(int showDetail, CardGameWork *work, Matrix4 base, s16 *ca
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_FAN_BACKDROP_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(CARD_FAN_BACKDROP_MODEL);
+    x1_CardModelEntry(CARD_FAN_BACKDROP_MODEL);
 }
 
 /*
@@ -402,7 +403,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
     float cardScale[4]; /* only ever stored: the original writes it too */
     int i;
     int j;
-    int packModel;
+    void *packModel;
     u8 packDigits[4];
     u8 x1_digits[5];
     int rareLeft;
@@ -486,14 +487,14 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
         work->models[CARD_MODEL_COUNT - 1].visible = 1;
         work->models[CARD_MODEL_COUNT - 2].visible = 1;
         work->faseStep += 1;
-        x1_CardFread((void *)CARD_PACK1_MODEL, "deckmake\\pack1.lex");
-        x1_CardFread((void *)CARD_PACK2_MODEL, "deckmake\\pack2.lex");
-        x1_CardFread((void *)CARD_PACK3_MODEL, "deckmake\\pack3.lex");
-        x1_CardFread((void *)CARD_PACK4_MODEL, "deckmake\\pack4.lex");
-        x1_CardFread(CARD_CURSOR_L_MODEL, "deckmake\\cur_L.lex");
-        x1_CardFread(CARD_CURSOR_R_MODEL, "deckmake\\cur_R.lex");
-        x1_CardFread(CARD_PACK_TEXTURE, "deckmake\\pack.bin");
-        x1_CardFread(CARD_CURSOR_TEXTURE, "deckmake\\cur_LR.bin");
+        x1_CardFread(0, "deckmake\\pack1.lex");
+        x1_CardFread(0, "deckmake\\pack2.lex");
+        x1_CardFread(0, "deckmake\\pack3.lex");
+        x1_CardFread(0, "deckmake\\pack4.lex");
+        x1_CardFread(0, "deckmake\\cur_L.lex");
+        x1_CardFread(0, "deckmake\\cur_R.lex");
+        x1_CardFread(0, "deckmake\\pack.bin");
+        x1_CardFread(0, "deckmake\\cur_LR.bin");
         for (i = 0; i < CARD_PACK_COUNT; i += 1) {
             CardExist[i] = x1_dataEvtBoxChk(i + CARD_PACK_EVENT_BASE);
         }
@@ -564,14 +565,14 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
             x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
             x1_nmlModelSetPlace(&placement);
             x1_nmlModelSetTexture(CARD_CURSOR_TEXTURE);
-            x1_nmlModelEntryCard(CARD_CURSOR_R_MODEL);
+            x1_CardModelEntry(CARD_CURSOR_R_MODEL);
             cardOffset[1] = 0.6271f;
             cardOffset[2] = 0.6271f;
             cardOffset[0] = -CARD_CURSOR_REST_X - (((float)CursorTimer * CARD_CURSOR_TRAVEL) / CARD_CURSOR_LAST_FRAME);
             x1_xglMatrixTrans(placement, cardMatrix, cardOffset);
             x1_nmlModelSetPlace(&placement);
             x1_nmlModelSetTexture(CARD_CURSOR_TEXTURE);
-            x1_nmlModelEntryCard(CARD_CURSOR_L_MODEL);
+            x1_CardModelEntry(CARD_CURSOR_L_MODEL);
         }
         if (work->command.input[0].pressed & PAD_CIRCLE) {
             x1_xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -592,7 +593,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
         x1_xglMatrixRotY(placement, placement, rotval);
         x1_nmlModelSetPlace(&placement);
         x1_nmlModelSetTexture(CARD_PACK_TEXTURE);
-        x1_nmlModelEntry(packModel);
+        x1_card_model_entry(packModel);
         break;
     case CARD_OPEN_STEP_OPENING:
         x1_CardFadeOut(work);
@@ -618,7 +619,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
         x1_xglMatrixRotY(placement, placement, rotval);
         x1_nmlModelSetPlace(&placement);
         x1_nmlModelSetTexture(CARD_PACK_TEXTURE);
-        x1_nmlModelEntryCard(packModel);
+        x1_CardModelEntry(packModel);
         break;
     case CARD_OPEN_STEP_DRAW:
         switch (Now) {

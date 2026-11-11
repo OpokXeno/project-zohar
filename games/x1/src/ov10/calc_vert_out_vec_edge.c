@@ -5,14 +5,17 @@
 #include "shared.h"
 #include "ov10/cgp.h"
 #include "ov10/card_play_sound1.h"
+#include "ov10/card_fread.h"
 #include "main/xgl_studio.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
 #include "main/xgl_light.h"
+#include "main/xgl_cd.h"
+#include "zohar/zmem.h"
 
 #define CARD_SOUND_EFFECT_BANK 2            /* effect bank the card game loads its sounds into */
 #define CARD_SOUND_EFFECT_BANK_COMMON 1     /* the other effect bank, unloaded together with the card game's own */
-#define CARD_SOUND_EFFECT_BUFFER 0x01B00000 /* load address of the card game's effect bank */
+#define CARD_SOUND_SECTOR_BYTES 2048        /* reads fill whole CD sectors */
 #define CARD_CLEAR_COLOR_ALPHA 0x80         /* alpha word of the clear colour yNewRenderInit sets */
 #define CARD_MODEL_RECORD_COUNT 10          /* entries of the model table s_aModel */
 
@@ -143,6 +146,38 @@ void x1_yNewRenderInit(void) {
     }
 }
 
+/*
+ * Loads the card game's effect bank. The original read the wave and effect files through a
+ * buffer at 0x01B00000. The sound driver copies what it is sent, so here they go through a
+ * block as large as the larger file, freed afterwards.
+ */
+static void CardLoadEffectBank(void) {
+    char path[64];
+    int swdSize;
+    int sedSize;
+    int size;
+    ZmemScope *scope;
+    void *buffer;
+
+    snprintf(path, sizeof(path), "data\\sound\\sed\\%s.SWD", x1_cardMinicardEffectGroup);
+    swdSize = x1_xglCdGetFileSize(path);
+    snprintf(path, sizeof(path), "data\\sound\\sed\\%s.SED", x1_cardMinicardEffectGroup);
+    sedSize = x1_xglCdGetFileSize(path);
+    size = swdSize > sedSize ? swdSize : sedSize;
+    if (size <= 0)
+        return;
+    scope = zmem_scope_open(ZMEM_SCREEN, "x1 card effect bank");
+    buffer = scope != 0 ? zmem_alloc(scope,
+                                     (size_t)(size + CARD_SOUND_SECTOR_BYTES - 1) / CARD_SOUND_SECTOR_BYTES *
+                                         CARD_SOUND_SECTOR_BYTES,
+                                     64, "card effect bank")
+                        : 0;
+    if (buffer != 0)
+        x1_xglSoundLoadEffect(x1_cardMinicardEffectGroup, buffer, CARD_SOUND_EFFECT_BANK);
+    if (scope != 0)
+        zmem_scope_close(scope);
+}
+
 /* Runs the card game: loads its effect bank, runs the main loop until it returns, then unloads the banks. */
 void x1_CardGameRoot(void) {
     x1_xglRenderClearFrame();
@@ -151,7 +186,7 @@ void x1_CardGameRoot(void) {
     s_nMode = 1;
     s_nDebMode = 0;
     x1_xglRenderGlobalFadeInit();
-    x1_xglSoundLoadEffect(x1_cardMinicardEffectGroup, (void *)CARD_SOUND_EFFECT_BUFFER, CARD_SOUND_EFFECT_BANK);
+    CardLoadEffectBank();
     if (x1_CardMainInit(&proc_0) < 0)
         printf(x1_cardInitErrorFormat);
 
@@ -161,6 +196,8 @@ void x1_CardGameRoot(void) {
     x1_xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK_COMMON);
     x1_xglSoundLoadEffect(0, 0, CARD_SOUND_EFFECT_BANK);
     x1_xglRenderGlobalFadeInit();
+    /* The card files lived in upper memory, which the field reloads afterwards. Here they are freed. */
+    x1_card_files_release();
 }
 
 void x1_YmineTest(void) {

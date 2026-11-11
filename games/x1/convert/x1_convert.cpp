@@ -337,6 +337,9 @@ const uint64_t kStageSizeLimit = 64u << 20;
 /* No effect file comes near this size. */
 const uint64_t kEffectSizeLimit = 16u << 20;
 
+/* CARDGRAP.BIN, the largest card set chain, is 7 MB. */
+const uint64_t kCardChainSizeLimit = 16u << 20;
+
 /* A member at or above this value is the chunk of an effect file whose header starts at
  * that offset. The file header takes the first 64 bytes, so no chunk starts below. */
 const int kEffectChunkMemberFirst = static_cast<int>(kEffectChunkHeader);
@@ -345,6 +348,19 @@ const int kEffectChunkMemberFirst = static_cast<int>(kEffectChunkHeader);
  * member the data of the effect file chunk whose header is at that offset. */
 bool read_part(const ZpkPack *pack, uint64_t index, int member, uint64_t limit, std::vector<uint8_t> &data,
                std::string &error) {
+    if (member >= kCardChainMemberFirst) {
+        size_t offset = 0, length = 0;
+        if (!read_entry(pack, index, kCardChainSizeLimit, data, error))
+            return false;
+        if (!card_chain_member_span(data.data(), data.size(), member - kCardChainMemberFirst, offset, length) ||
+            length > limit) {
+            error = "the set lies outside the chain of the card file";
+            return false;
+        }
+        data.erase(data.begin() + static_cast<std::ptrdiff_t>(offset + length), data.end());
+        data.erase(data.begin(), data.begin() + static_cast<std::ptrdiff_t>(offset));
+        return true;
+    }
     const bool chunk = member >= kEffectChunkMemberFirst;
     if (!read_entry(pack, index, member < 0 ? limit : chunk ? kEffectSizeLimit : kStageSizeLimit, data, error))
         return false;
@@ -541,6 +557,20 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
             report.stage_files++;
         } else if (ends_with(path, ".esd") || ends_with(path, ".esp")) {
             effect_files.push_back({path, index, info.size});
+        } else if (is_card_chain_file(path)) {
+            /* The sets of a card set chain, by their places in the file. */
+            std::vector<uint8_t> data;
+            std::string error;
+            if (!read_entry(pack, index, kCardChainSizeLimit, data, error))
+                continue;
+            const int count = card_chain_member_count(data.data(), data.size());
+            for (int k = 0; k < count; k++) {
+                size_t offset = 0, length = 0;
+                card_chain_member_span(data.data(), data.size(), k, offset, length);
+                set_files.push_back({path + "#" + std::to_string(k), index, length, false, {}, kCardChainMemberFirst + k});
+            }
+            report.card_chain_files += count > 0;
+            report.card_chain_sets += static_cast<uint64_t>(count);
         }
     }
 
@@ -766,6 +796,25 @@ int add_texture_and_model_twins(const ZpkPack *pack, ZpkWriter *writer, const Co
                     to.insert(to.end(), m.windows.begin(), m.windows.end());
                 }
             }
+        }
+    }
+
+    /* The card game draws most of its models with sets it picks at run time (the card face
+     * and the name plate with the picture of the card, the icons with the icon sheets, the
+     * frames with the frame sheet), whatever the rules above paired them with. Every set of
+     * the card game gets the windows of the card game's models that it covers as candidates. */
+    {
+        std::vector<TextureWindow> card_windows;
+        for (const ModelFile &m : models)
+            if (m.ok && is_card_path(m.path))
+                card_windows.insert(card_windows.end(), m.windows.begin(), m.windows.end());
+        sort_texture_windows(card_windows);
+        for (SetUnit &u : sets) {
+            bool card = false;
+            for (const std::string &name : u.names)
+                card |= is_card_path(name);
+            if (card)
+                u.candidates.insert(u.candidates.end(), card_windows.begin(), card_windows.end());
         }
     }
 
@@ -1759,6 +1808,43 @@ bool stage_member_span(const uint8_t *data, size_t size, int member, size_t &off
 
 std::string stage_member_path(const std::string &stage_path, int member) {
     return stage_path + "#" + std::to_string(member);
+}
+
+bool is_card_path(const std::string &path) {
+    const std::string lower = lower_text(path);
+    const std::string directory = kCardDirectory;
+    return lower.compare(0, directory.size(), directory) == 0;
+}
+
+bool is_card_chain_file(const std::string &path) {
+    return is_card_path(path) && ends_with(lower_text(path), ".bin");
+}
+
+bool card_chain_member_span(const uint8_t *data, size_t size, int member, size_t &offset, size_t &length) {
+    size_t at = 0;
+    for (int k = 0; data && member >= 0; k++) {
+        if (size - at < 16 || std::memcmp(data + at, "XTX", 4) != 0)
+            return false;
+        const uint64_t set_size = static_cast<uint64_t>(data[at + 4]) | static_cast<uint64_t>(data[at + 5]) << 8 |
+                                  static_cast<uint64_t>(data[at + 6]) << 16 | static_cast<uint64_t>(data[at + 7]) << 24;
+        if (set_size < 16 || set_size > size - at)
+            return false;
+        if (k == member) {
+            offset = at;
+            length = static_cast<size_t>(set_size);
+            return true;
+        }
+        at += static_cast<size_t>(set_size);
+    }
+    return false;
+}
+
+int card_chain_member_count(const uint8_t *data, size_t size) {
+    size_t offset = 0, length = 0;
+    int count = 0;
+    while (card_chain_member_span(data, size, count, offset, length))
+        count++;
+    return count;
 }
 
 ModelSetPairing pair_model_with_set(const std::string &model_path, bool has_embedded_set,

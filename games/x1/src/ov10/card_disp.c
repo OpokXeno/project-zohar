@@ -12,11 +12,8 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 
-/*
- * Declared void, not int as in main/nml_model_set.h: the int return changes the code
- * generated around the calls in CardHelpProc.
- */
-extern void x1_nmlModelSetRenderLevel(int level);
+/* main/nml_model_set.c: sets the render level of the next model and returns the old one. */
+extern int x1_nmlModelSetRenderLevel(int level);
 
 /*
  * 16-byte float vector the original copies with doubleword moves (ld/sd pairs): the u64 member gives
@@ -90,9 +87,9 @@ enum CardHelpResource {
 #define HELP_LIST_TEXT_LENGTH 24 /* characters printed per list row */
 #define HELP_TITLE_COLOR 12
 
-/* CardHelpFileLoad: the help files are read into one area, each file 16-byte aligned. */
-#define CARD_HELP_FILE_BUFFER 0x01720000
-#define CARD_HELP_FILE_ALIGN 16
+/* CardHelpFileLoad: the original read the help files into one area from 0x01720000, each file
+ * 16-byte aligned. */
+#define CARD_HELP_DIRECTORY "help\\"
 #define CARD_HELP_FILE_MAX 64   /* Entries in cardlex_tbl[] and cardxtx_tbl[]. */
 #define CARD_HELP_NAME_COUNT 35 /* 34 names plus the NULL terminator. */
 
@@ -120,14 +117,16 @@ enum CardHelpResource {
  * Card resource models and textures at fixed addresses, loaded by the caller. The frame
  * models and textures belong to the help menu panels (letters follow the address order).
  */
-#define CARD_HELP_STATUS_MODEL_BASE 0x01C8A800 /* page mark, indexed by PageStatusLst[3 * helpTopic] */
-#define CARD_HELP_FRAME_MODEL_A 0x01CA1000
-#define CARD_HELP_FRAME_MODEL_B 0x01CA1C00
-#define CARD_HELP_FRAME_MODEL_C 0x01CA2B00
-#define CARD_HELP_FRAME_MODEL_D 0x01CA4000
-#define CARD_HELP_FRAME_MODEL_E 0x01CA6000
-#define CARD_HELP_FRAME_TEXTURE_A ((const char *)0x01CB0000)
-#define CARD_HELP_FRAME_TEXTURE_B ((const char *)0x01CC0050)
+#define CARD_HELP_STATUS_MODEL(mark)                                                                                   \
+    x1_CardSmallLex(CARD_SMALL_LEX_L + 1 + (mark)) /* page mark, indexed by PageStatusLst[3 * helpTopic]: 0x01C8A800 \
+                                                      + mark * 0x400, L1.. */
+#define CARD_HELP_FRAME_MODEL_A CARD_FILE("help\\help1.lex")  /* 0x01CA1000 */
+#define CARD_HELP_FRAME_MODEL_B CARD_FILE("help\\help2.lex")  /* 0x01CA1C00 */
+#define CARD_HELP_FRAME_MODEL_C CARD_FILE("help\\help3.lex")  /* 0x01CA2B00 */
+#define CARD_HELP_FRAME_MODEL_D CARD_FILE("help\\Hmenu1.lex") /* 0x01CA4000 */
+#define CARD_HELP_FRAME_MODEL_E CARD_FILE("help\\Hmenu2.lex") /* 0x01CA6000 */
+#define CARD_HELP_FRAME_TEXTURE_A ((const char *)CARD_FILE("help\\help1.xtx")) /* 0x01CB0000 */
+#define CARD_HELP_FRAME_TEXTURE_B ((const char *)CARD_FILE("help\\help2.xtx")) /* 0x01CC0050 */
 
 #define CARD_HELP_CARD_REQUIREMENTS_A CARD_ID_LV_10_SHION /* First REQUIREMENTS page (its three H cards). */
 #define CARD_HELP_CARD_REQUIREMENTS_B CARD_ID_BUNNIE /* Second REQUIREMENTS page (the any-attribute requirement). */
@@ -182,7 +181,7 @@ const CardHelpFloat4 x1_cardDispOnceTranslation = {{1.397f, 0.179f, 0.0f, 1.0f}}
 const CardHelpFloat4 x1_cardDispCommTranslation = {{1.36f, 0.15f, 0.0f, 1.0f}};
 const CardHelpFloat4 x1_cardDispPhaseTranslation = {{1.36f, 0.15f, 0.0f, 1.0f}};
 const char *x1_cardxtx_tbl[64] = {0};
-u32 x1_cardlex_tbl[64] = {0};
+void *x1_cardlex_tbl[64] = {0};
 static int ChangeCnt = 0;
 
 /*
@@ -233,15 +232,12 @@ void x1_CHPMenuInitSub(CardListWindow *menu, CardListWindow *title) {
 
 /*
  * Loads the help-viewer resources. For every name in the NULL-terminated list it reads
- * "<dir><name>.lex" and then "<dir><name>.xtx" from the disc into consecutive 16-byte
- * aligned areas starting at 0x01720000, and records each start address in
- * cardlex_tbl[] / cardxtx_tbl[]. Same shape as CardTutorialInit (ov10/tu007).
- * Called from CardMainInit with no arguments. xglCdReadFile returns the byte count;
- * memset, strcpy and strcat results are not read. `dir` and `names` are initialised
- * automatics, copied from rodata on each call.
+ * "help\\<name>.lex" and then "help\\<name>.xtx" and records where each one is in cardlex_tbl[]
+ * / cardxtx_tbl[]. The original read them from the disc one after the other into consecutive
+ * 16-byte aligned areas starting at 0x01720000. Here each file is a card file of its own
+ * (CardFread), and an entry stays null when its file cannot be read. Called from CardMainInit.
  */
 void x1_CardHelpFileLoad(void) {
-    char dir[64] = "data\\carddata\\help\\";
     char path[128];
     const char *names[CARD_HELP_NAME_COUNT] = {
         "h_tittle", "h_ph1",    "h_ph2",       "h_text",    "h_event",    "h_battle1",  "h_battle2",
@@ -249,33 +245,14 @@ void x1_CardHelpFileLoad(void) {
         "help6",    "h_1P2P",   "h_base",      "h_battl",   "h_field",    "h_hand",     "h_hand2",
         "h_junk",   "h_lost",   "h_situation", "h_standby", "h_deckmake", "h_decklist", "h_Phase1",
         "h_Phase2", "h_Phase3", "h_Phase4",    "h_Phase5",  "h_Phase6",   "h_Phase7",   0};
-    u32 dest;
-    int size;
     int i;
 
-    dest = CARD_HELP_FILE_BUFFER;
     for (i = 0; i < CARD_HELP_FILE_MAX && names[i] != 0; i++) {
-        memset(path, 0, sizeof(path));
-        strcpy(path, dir);
-        strcat(path, names[i]);
-        strcat(path, ".lex");
-        x1_cardlex_tbl[i] = dest;
-        size = x1_xglCdReadFile(path, (void *)dest, 0, 1);
-        if (size > 0) {
-            dest += size;
-            dest = (dest + (CARD_HELP_FILE_ALIGN - 1)) & ~(CARD_HELP_FILE_ALIGN - 1);
-        }
+        snprintf(path, sizeof(path), "%s%s.lex", CARD_HELP_DIRECTORY, names[i]);
+        x1_cardlex_tbl[i] = x1_CardFread(0, path) > 0 ? CARD_FILE(path) : 0;
 
-        memset(path, 0, sizeof(path));
-        strcpy(path, dir);
-        strcat(path, names[i]);
-        strcat(path, ".xtx");
-        x1_cardxtx_tbl[i] = (const char *)dest;
-        size = x1_xglCdReadFile(path, (void *)dest, 0, 1);
-        if (size > 0) {
-            dest += size;
-            dest = (dest + (CARD_HELP_FILE_ALIGN - 1)) & ~(CARD_HELP_FILE_ALIGN - 1);
-        }
+        snprintf(path, sizeof(path), "%s%s.xtx", CARD_HELP_DIRECTORY, names[i]);
+        x1_cardxtx_tbl[i] = x1_CardFread(0, path) > 0 ? (const char *)CARD_FILE(path) : 0;
     }
 }
 
@@ -300,7 +277,7 @@ static void CHPMenuBackDispSub(Matrix4 matrix) {
     x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(CARD_HELP_FRAME_MODEL_C);
+    x1_CardModelEntry(CARD_HELP_FRAME_MODEL_C);
 
     position[0] = 1.4184f;
     position[2] = zero;
@@ -309,7 +286,7 @@ static void CHPMenuBackDispSub(Matrix4 matrix) {
     x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(CARD_HELP_FRAME_MODEL_A);
+    x1_CardModelEntry(CARD_HELP_FRAME_MODEL_A);
 
     position[0] = left;
     position[1] = -1.832f;
@@ -317,7 +294,7 @@ static void CHPMenuBackDispSub(Matrix4 matrix) {
     x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntryCard(CARD_HELP_FRAME_MODEL_D);
+    x1_CardModelEntry(CARD_HELP_FRAME_MODEL_D);
 }
 
 /*
@@ -551,7 +528,7 @@ void x1_CardDispCtr(Matrix4 matrix) {
     x1_xglMatrixTrans(transformed, matrix, translation.v);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_HELP5]);
-    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_HELP5]);
+    x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_HELP5]);
 }
 
 void x1_CardDispField(Matrix4 matrix, const float translation[4]) {
@@ -560,7 +537,7 @@ void x1_CardDispField(Matrix4 matrix, const float translation[4]) {
     x1_xglMatrixTrans(transformed, matrix, translation);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_FIELD]);
-    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_FIELD]);
+    x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_FIELD]);
 }
 
 void x1_CardDispDeckMake(Matrix4 matrix) {
@@ -574,7 +551,7 @@ void x1_CardDispDeckMake(Matrix4 matrix) {
     x1_xglMatrixScale(transformed, transformed, scale.v);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_DECKMAKE]);
-    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_DECKMAKE]);
+    x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_DECKMAKE]);
 }
 
 void x1_CardDispH1P2P(Matrix4 matrix, const float translation[4]) {
@@ -583,7 +560,7 @@ void x1_CardDispH1P2P(Matrix4 matrix, const float translation[4]) {
     x1_xglMatrixTrans(transformed, matrix, translation);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_H1P2P]);
-    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_H1P2P]);
+    x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_H1P2P]);
 }
 
 void x1_CardDispTurn(Matrix4 matrix) {
@@ -597,7 +574,7 @@ void x1_CardDispTurn(Matrix4 matrix) {
     x1_xglMatrixScale(transformed, transformed, scale.v);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_HELP6]);
-    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_HELP6]);
+    x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_HELP6]);
 }
 
 /* Draws one card of resource `kind` at translation and scale, lit with the pulse of ChangeCnt. */
@@ -614,7 +591,7 @@ void x1_CardDispFieldPointScale(Matrix4 matrix, const float translation[4], cons
     x1_nmlModelSetLight(&color, &x1_asDir);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
-    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
+    x1_card_model_entry(x1_cardlex_tbl[kind]);
 }
 
 /*
@@ -644,7 +621,7 @@ void x1_CardDispTejyun(Matrix4 matrix, int kind) {
     x1_xglMatrixScale(transformed, transformed, scale.v);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_FIELD]);
-    x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_FIELD]);
+    x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_FIELD]);
     x1_xglMatrixTrans(transformed, matrix, offset.v);
 
     /* Each phase case draws its extra point cards, then its column of phase cards. */
@@ -655,107 +632,107 @@ void x1_CardDispTejyun(Matrix4 matrix, int kind) {
         x1_nmlModelSetLight(&color, &x1_asDir);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE1]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE1]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE1]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE2]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         break;
     case CARD_HELP_RES_PHASE2:
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BATTL);
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_STANDBY);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE1]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE1]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE1]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetLight(&color, &x1_asDir);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE2]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         break;
     case CARD_HELP_RES_PHASE3:
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE2]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE2]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetLight(&color, &x1_asDir);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE4]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
         break;
     case CARD_HELP_RES_PHASE4:
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_STANDBY);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE3]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE3]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetLight(&color, &x1_asDir);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE4]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         break;
     case CARD_HELP_RES_PHASE5:
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND2);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE4]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE4]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetLight(&color, &x1_asDir);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE6]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
         break;
     case CARD_HELP_RES_PHASE6:
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_BATTL);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetLight(&color, &x1_asDir);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE6]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE7]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE7]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE7]);
         break;
     case CARD_HELP_RES_PHASE7:
         x1_CardDispFieldPointScale(matrix, translation.v, scale.v, CARD_HELP_RES_HAND);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE5]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE5]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE6]);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE6]);
         transformed[3][1] -= HELP_PHASE_ROW_STEP;
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(x1_cardxtx_tbl[CARD_HELP_RES_PHASE7]);
         x1_nmlModelSetLight(&color, &x1_asDir);
-        x1_nmlModelEntry(x1_cardlex_tbl[CARD_HELP_RES_PHASE7]);
+        x1_card_model_entry(x1_cardlex_tbl[CARD_HELP_RES_PHASE7]);
         break;
     }
 }
@@ -773,7 +750,7 @@ void x1_CardDispFieldPoint(Matrix4 matrix, const float translation[4], int kind)
     x1_nmlModelSetLight(&color, &x1_asDir);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
-    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
+    x1_card_model_entry(x1_cardlex_tbl[kind]);
 }
 
 /*
@@ -816,37 +793,37 @@ void x1_CardDispAttr(Matrix4 matrix) {
 
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE));
     transformed[3][1] += step;
 
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 2 * CARD_MODEL_STRIDE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE + 2 * CARD_MODEL_STRIDE));
     transformed[3][1] += step;
 
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE));
     transformed[3][1] += step;
 
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 1 * CARD_MODEL_STRIDE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE + 1 * CARD_MODEL_STRIDE));
     transformed[3][1] += step;
 
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 5 * CARD_MODEL_STRIDE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE + 5 * CARD_MODEL_STRIDE));
     transformed[3][1] += -0.57f;
 
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 4 * CARD_MODEL_STRIDE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE + 4 * CARD_MODEL_STRIDE));
 }
 
 void x1_CardDispNazo(Matrix4 matrix) {
@@ -858,7 +835,7 @@ void x1_CardDispNazo(Matrix4 matrix) {
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 7 * CARD_MODEL_STRIDE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE + 7 * CARD_MODEL_STRIDE));
 }
 
 void x1_CardDispGuno(Matrix4 matrix) {
@@ -870,7 +847,7 @@ void x1_CardDispGuno(Matrix4 matrix) {
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(CARD_ICON_TEXTURE);
     x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-    x1_nmlModelEntry(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE);
+    x1_card_model_entry(x1_CardSmallLex(CARD_ICON_MODEL_BASE + 3 * CARD_MODEL_STRIDE));
 }
 
 /*
@@ -903,7 +880,7 @@ void x1_CardDispComm(Matrix4 matrix, int kind) {
     x1_xglMatrixTrans(transformed, matrix, translation.v);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
-    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
+    x1_card_model_entry(x1_cardlex_tbl[kind]);
 }
 
 /* Draws one phase card at the phase translation, lit with the pulse of ChangeCnt. */
@@ -921,7 +898,7 @@ void x1_CardDispPhase(Matrix4 matrix, int kind) {
     x1_nmlModelSetLight(&color, &x1_asDir);
     x1_nmlModelSetPlace(&transformed);
     x1_nmlModelSetTexture(x1_cardxtx_tbl[kind]);
-    x1_nmlModelEntry(x1_cardlex_tbl[kind]);
+    x1_card_model_entry(x1_cardlex_tbl[kind]);
 }
 
 const CardHelpFloat4 x1_cardDispHelpCardTranslationA = {{1.397f, 0.215f, 0.0f, 1.0f}};
@@ -1065,7 +1042,7 @@ void x1_CardHelpProc(CardGameWork *work) {
     u16 pressed;
     u16 directions;
     int state;
-    int cardModel;
+    void *cardModel;
     int digit;
 
     x1_xglMatrixUnit(matrix);
@@ -1198,58 +1175,56 @@ void x1_CardHelpProc(CardGameWork *work) {
         scale[0] = scale[1] = 0.9f;
         scale[2] = scale[3] = 1.0f;
         translation[0] = 1.0064001f;
-        cardModel = CARD_HELP_STATUS_MODEL_BASE +
-                    (x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic] << CARD_DIGIT_MODEL_SHIFT);
+        cardModel = CARD_HELP_STATUS_MODEL(x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic]);
         x1_xglMatrixTrans(transformed, matrix, translation);
         x1_xglMatrixScale(transformed, transformed, scale);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(cardModel);
+        x1_CardModelEntry(cardModel);
 
         digit = (x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic + 1] + 1) / CARD_HELP_RADIX;
         if (digit != 0) {
             translation[0] = 1.3564f;
-            cardModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
+            cardModel = CARD_DIGIT_MODEL(digit);
             x1_xglMatrixTrans(transformed, matrix, translation);
             x1_xglMatrixScale(transformed, transformed, scale);
             x1_nmlModelSetPlace(&transformed);
             x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
             x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-            x1_nmlModelEntryCard(cardModel);
+            x1_CardModelEntry(cardModel);
         }
 
-        cardModel = CARD_DIGIT_MODEL_BASE +
-                    (((x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic + 1] + 1) % CARD_HELP_RADIX)
-                     << CARD_DIGIT_MODEL_SHIFT);
+        cardModel = CARD_DIGIT_MODEL((x1_PageStatusLst[CARD_HELP_STATUS_STRIDE * work->helpTopic + 1] + 1) %
+                                     CARD_HELP_RADIX);
         translation[0] = 1.4824001f;
         x1_xglMatrixTrans(transformed, matrix, translation);
         x1_xglMatrixScale(transformed, transformed, scale);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(cardModel);
+        x1_CardModelEntry(cardModel);
 
         digit = (work->helpTopic + 1) / CARD_HELP_RADIX;
         if (digit != 0) {
             translation[0] = 1.8304f;
-            cardModel = CARD_DIGIT_MODEL_BASE + (digit << CARD_DIGIT_MODEL_SHIFT);
+            cardModel = CARD_DIGIT_MODEL(digit);
             x1_xglMatrixTrans(transformed, matrix, translation);
             x1_xglMatrixScale(transformed, transformed, scale);
             x1_nmlModelSetPlace(&transformed);
             x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
             x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-            x1_nmlModelEntryCard(cardModel);
+            x1_CardModelEntry(cardModel);
         }
 
-        cardModel = CARD_DIGIT_MODEL_BASE + (((work->helpTopic + 1) % CARD_HELP_RADIX) << CARD_DIGIT_MODEL_SHIFT);
+        cardModel = CARD_DIGIT_MODEL((work->helpTopic + 1) % CARD_HELP_RADIX);
         translation[0] = 1.9564f;
         x1_xglMatrixTrans(transformed, matrix, translation);
         x1_xglMatrixScale(transformed, transformed, scale);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetTexture(CARD_DIGIT_TEXTURE);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(cardModel);
+        x1_CardModelEntry(cardModel);
 
         translation[0] = -1.4184f;
         translation[1] = translation[2] = 0.0f;
@@ -1259,7 +1234,7 @@ void x1_CardHelpProc(CardGameWork *work) {
         x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_A);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(cardModel);
+        x1_CardModelEntry(cardModel);
 
         translation[0] = 1.4184f;
         translation[1] = 1.832f;
@@ -1268,7 +1243,7 @@ void x1_CardHelpProc(CardGameWork *work) {
         x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(cardModel);
+        x1_CardModelEntry(cardModel);
 
         translation[0] = 1.4184f;
         translation[1] = -1.832f;
@@ -1277,7 +1252,7 @@ void x1_CardHelpProc(CardGameWork *work) {
         x1_nmlModelSetTexture(CARD_HELP_FRAME_TEXTURE_B);
         x1_nmlModelSetPlace(&transformed);
         x1_nmlModelSetRenderLevel(CARD_MODEL_RENDER_LEVEL);
-        x1_nmlModelEntryCard(cardModel);
+        x1_CardModelEntry(cardModel);
     } break;
     }
 }

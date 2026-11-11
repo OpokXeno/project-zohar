@@ -609,10 +609,6 @@ X1_PENDING void x1_debugThinkPrint(short cmd, short pc, short newPc) {
 
 /* ---- Minigames (overlay 10: calc_vert_out_vec_edge.c, overlay 11: tanaka_test.c, overlay 12: rg_main.c) ---- */
 
-X1_PENDING void x1_CardGameRoot(void) {
-    X1_PENDING_CALLED();
-    NOTE("the card game (CardGameRoot)");
-}
 X1_PENDING void x1_TanakaTest(void) {
     X1_PENDING_CALLED();
     NOTE("the test overlay 11 (TanakaTest)");

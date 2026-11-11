@@ -9,12 +9,65 @@
 
 /* Layout of the card data and of the owned-card counts. */
 #define CARD_OPERATION_SLOTS 4 /* operation cards a side counts (OperationPos1P has four positions) */
-#define CARD_DATA_BUFFER                                                                                               \
-    ((char *)0x01000000) /* card text data; a definition's nameOffset is relative to it (0x00a08ef4) */
-#define CARD_ICON_MODEL_BASE                                                                                           \
-    0x01C87400 /* icon bank: attribute icons H, R, M, G, U, W (indices 0..5, CardDisp, CardDispAttr), generation       \
-                  markers (CGCPGeneDispSub) and the equipment icon */
-#define CARD_MODEL_STRIDE 1024 /* models of one icon family are 0x400 apart */
+
+/*
+ * The card files. The original read every file of data\carddata to a fixed address of upper memory
+ * and drew from those addresses. Here each file has an allocation of its own and is found by the name
+ * the CardFread call gave it ("game\\mat_fg.xtx"). The four functions belong to the port module
+ * x1_card_files (games/x1/include/x1_card_files.h), declared here until it is part of the tree.
+ */
+void *x1_card_file_load(const char *name);
+void *x1_card_file(const char *name);
+int x1_card_file_size(const char *name);
+void x1_card_files_release(void);
+
+/* The byte at offset of the loaded card file name, null when the file is not loaded. */
+static inline void *x1_CardFileAt(const char *name, int offset) {
+    unsigned char *data = (unsigned char *)x1_card_file(name);
+
+    return data ? data + offset : 0;
+}
+#define CARD_FILE(name) x1_CardFileAt(name, 0)
+
+/* card.dat: the card table. The texts of a definition are found by offsets from the start of the
+ * file (nameOffset, captionOffset). */
+#define CARD_DATA_FILE "card.dat"
+#define CARD_DATA_BUFFER ((char *)CARD_FILE(CARD_DATA_FILE))
+
+/*
+ * The 62 small layouts CardMainInit reads one after the other, 0x400 bytes apart, from 0x01C80000:
+ * o0..o9, s0..s9, the nine Ftype_*, the eight Btype_*, the four Atype_*, L0..L9, R0..R9 and
+ * game\field.lex. The original found a model of a family by base + index * 0x400. Here the index in
+ * this order selects the file (x1_CardSmallLex).
+ */
+#define CARD_SMALL_LEX_COUNT 62
+#define CARD_SMALL_LEX_O 0      /* o0..o9: card digits (0x01C80000) */
+#define CARD_SMALL_LEX_S 10     /* s0..s9 (0x01C82800) */
+#define CARD_SMALL_LEX_FTYPE 20 /* requirement icons (0x01C85000) */
+#define CARD_SMALL_LEX_BTYPE 29 /* icon bank: attribute icons H, R, M, G, U, W (indices 0..5, CardDisp, CardDispAttr), \
+                                   generation markers (CGCPGeneDispSub) and the equipment icon (0x01C87400) */
+#define CARD_SMALL_LEX_ATYPE 37 /* attack type icons (0x01C89400) */
+#define CARD_SMALL_LEX_L 41     /* L0..L9: digits of the help pages and the deck builder (0x01C8A400) */
+#define CARD_SMALL_LEX_R 51     /* R0..R9 (0x01C8CC00) */
+#define CARD_SMALL_LEX_FIELD 61 /* game\field.lex (0x01C8F400) */
+#define CARD_ICON_MODEL_BASE CARD_SMALL_LEX_BTYPE
+#define CARD_MODEL_STRIDE 1 /* models of one icon family were 0x400 apart: one index apart here */
+extern const char *const x1_CardSmallLexNames[CARD_SMALL_LEX_COUNT];
+/* The small layout at index (see above), null outside the 62 or when it is not loaded. */
+extern void *x1_CardSmallLex(int index);
+
+/* The card models are entered with nmlModelEntryCard (main/nml_model_set.c). */
+struct NmlModel;
+extern void x1_nmlModelEntryCard(struct NmlModel *model);
+/* Enters a card model. A file that is not loaded gives a null model, which enters nothing: the
+ * original entered whatever bytes lay at the fixed address. */
+static inline void x1_CardModelEntry(void *model) {
+    if (model)
+        x1_nmlModelEntryCard((struct NmlModel *)model);
+}
+/* nmlModelEntry for a card model, null entering nothing (port/x1_card_models.c: ov10/cgp.h declares
+ * nmlModelEntry with an integer parameter). */
+extern void x1_card_model_entry(void *model);
 /*
  * CardDispLight light bits (the fourth argument): each bit applies the card light
  * (CCColor, asDir) to one part before its model is entered.
@@ -29,7 +82,7 @@
 #define CARD_LIGHT_RARITY 0x80     /* rarity mark (andi 0x80, 0x00a09f14) */
 #define CARD_LIGHT_ALL 0xFF        /* every part lit */
 
-#define CARD_ICON_TEXTURE ((const char *)0x01C91000) /* lui 0x00a096fc */
+#define CARD_ICON_TEXTURE ((const char *)CARD_FILE("CardInfo0.bin")) /* lui 0x00a096fc: 0x01C91000 */
 #define CARD_COUNT_BITS 2                            /* bits of one owned-copy count in CardSaveData.cardCounts */
 #define CARD_COUNT_MAX 3                             /* most copies of a card that are counted */
 #define CARD_COUNTS_PER_BYTE 4                       /* card ids packed in one cardCounts byte (8 / CARD_COUNT_BITS) */

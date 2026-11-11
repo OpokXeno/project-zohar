@@ -55,7 +55,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     endfunction()
 
     # Code written for the port: replacements for the console's runtime library.
-    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vec.c x1/port/x1_text.c x1/port/x1_bxx_pictures.c x1/port/x1_module.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_pending.c x1/port/x1_saves.c x1/port/x1_sound_hw.c x1/port/x1_movie.c x1/port/x1_picture.c x1/port/x1_font.c x1/port/x1_random.c x1/port/x1_boot.c x1/port/x1_script_mem.c x1/port/x1_resource.c x1/port/x1_window.c x1/port/x1_script_peers.c x1/port/x1_effect.c x1/port/x1_nml.c x1/port/x1_effect_image.c x1/port/x1_field_screens.c x1/port/x1_think_map.c x1/port/x1_battle_ui.c x1/port/x1_script_debug.c x1/port/x1_debug_panels.c x1/port/x1_run_report.c)
+    add_library(zohar_x1_port STATIC x1/port/x1_compat.c x1/port/x1_overlay.c x1/port/x1_vec.c x1/port/x1_text.c x1/port/x1_bxx_pictures.c x1/port/x1_card_files.c x1/port/x1_card_models.c x1/port/x1_module.c x1/port/x1_data.c x1/port/x1_files.c x1/port/x1_frame.c x1/port/x1_pending.c x1/port/x1_saves.c x1/port/x1_sound_hw.c x1/port/x1_movie.c x1/port/x1_picture.c x1/port/x1_font.c x1/port/x1_random.c x1/port/x1_boot.c x1/port/x1_script_mem.c x1/port/x1_resource.c x1/port/x1_window.c x1/port/x1_script_peers.c x1/port/x1_effect.c x1/port/x1_nml.c x1/port/x1_effect_image.c x1/port/x1_field_screens.c x1/port/x1_think_map.c x1/port/x1_battle_ui.c x1/port/x1_script_debug.c x1/port/x1_debug_panels.c x1/port/x1_run_report.c)
     # The port's glue calls into the game's main unit and the other way round.
     target_link_libraries(zohar_x1_port PUBLIC zohar_x1_main)
     target_include_directories(zohar_x1_port PUBLIC x1/include)
@@ -75,10 +75,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_link_libraries(zohar_x1_main PUBLIC zohar_x1_ov02)
     target_link_libraries(zohar_x1_ov02 PUBLIC zohar_x1_main zohar_x1_port)
     target_include_directories(zohar_x1_ov02 PRIVATE x1/src/main)
-    # The battle overlay is reached from the field (battleProc) and the shooting game from the
-    # minigame call. Each of these libraries is linked whole into the program so that no weak
+    # The battle overlay is reached from the field (battleProc), the card game and the shooting
+    # game from the minigame call and the menu. Each of these libraries is linked whole into the program so that no weak
     # stand-in of the port can take the place of one of its functions.
-    foreach(_overlay ov01 ov12)
+    foreach(_overlay ov01 ov10 ov12)
         if(TARGET zohar_x1_${_overlay})
             target_link_libraries(zohar_x1_${_overlay} PUBLIC zohar_x1_main zohar_x1_port)
             target_link_libraries(zohar_x1_main PUBLIC zohar_x1_${_overlay})

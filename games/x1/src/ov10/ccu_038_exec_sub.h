@@ -25,14 +25,10 @@
 
 /* Sounds the command cards play. */
 
-#define CARD_PROMPT_TEXTURE ((void *)0x01DB5800) /* texture and model of the discard prompt's backdrop */
-#define CARD_PROMPT_MODEL ((void *)0x01DAAC00)
+/* Texture and model of the discard prompt's backdrop (read to 0x01DB5800 and 0x01DAAC00). */
+#define CARD_PROMPT_TEXTURE ((const char *)CARD_FILE("title\\window.bin"))
+#define CARD_PROMPT_MODEL CARD_FILE("title\\window5.lex")
 #define CARD_DAMAGE_TIMER_FRAMES 25 /* frames the damage number of a hit card stays (CardBattleLayer.damageTimer) */
-
-/* Byte offsets CardPlayCommandExecute reaches the queue phase words by, from work + 12. */
-#define CARD_QUEUE_BASE_OFFSET 12    /* addiu a3,s1,12 at 0x00a198d4 */
-#define CARD_QUEUE_PLAYER_OFFSET 464 /* addiu v0,v0,464 at 0x00a198fc */
-#define CARD_QUEUE_ENEMY_OFFSET 784  /* addiu v1,v0,784 at 0x00a198f8 */
 
 /* Amounts of the command cards (cards.txt captions). */
 #define CARD_SUPPLY_SHIP_RECOVERY 5       /* "Your deck recovers five cards" */
@@ -50,9 +46,8 @@
 #define CARD_PHASE_BATTLE_SIDE1 (CARD_PHASE_BATTLE + CARD_PHASES_PER_SIDE)
 #define CARD_PHASE_ADJUST_SIDE1 (CARD_PHASE_ADJUST + CARD_PHASES_PER_SIDE)
 
-/* Declared here: ov10/cgp.c defines CGPCursorMove as void; CardPlayCommandPlay's call sites compile
- * with an int result (measured: the register allocation of the loops after each call changes). */
-extern s32 x1_CGPCursorMove(s32 flag, CardGameWork *work);
+/* ov10/cgp.c: moves the cursor of the side in control. */
+extern void x1_CGPCursorMove(s32 flag, CardGameWork *work);
 
 /* Takes the work area untyped and converts it here: reading the member through
  * the caller's own pointer changes loop strength reduction in two of
