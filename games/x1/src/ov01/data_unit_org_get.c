@@ -1527,6 +1527,23 @@ int x1_dataMotNameGetMenu(char *name, int orgId, int weaponSlot) {
         return 0;
     }
     tecId = x1_dataWpnGet(weaponId)->tecId;
+    /*
+     * Weapons without a technique (tecId 0, several A.G.W.S. weapons from 118 on) get no
+     * record from dataTecGet. The original read the motion id through the null record, the
+     * halfword at address 0x14 of the console's kernel memory (0xD021 in every capture), and
+     * then took a name pointer 49 KiB before motFile out of overlay code (0xE7A00000), which
+     * is not a readable address: the original faults there. The port reports it once and
+     * gives the weapon no motion name, which is also what a motion id of 0 gives.
+     */
+    if (tecId <= 0) {
+        static int reported;
+
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("dataMotNameGetMenu: a weapon without a technique has no motion record");
+        }
+        return 0;
+    }
     motionId = x1_dataTecGet(tecId)->motionId;
     if (motionId == 0) {
         return 0;

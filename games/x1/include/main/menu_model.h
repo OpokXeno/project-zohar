@@ -36,7 +36,9 @@ struct MenuModelUnit {
     XglTaskPrefix *task;     /* the scheduler slot that runs the record, null while it is free */
     unsigned char taskPhase; /* forced to -1 by MenuModelUnitBreak once its pending request is cancelled */
     unsigned char active;    /* set to 1 once the actor is open; UmnProcurator* return while it is zero */
-    unsigned char extFuncFlag; /* cleared whenever the ext functions below are (re)installed */
+    /* Cleared whenever the ext functions below are (re)installed. The installed function
+     * keeps its own state in it (MenuAgwsModelMain of menu_agws_para_set.c). */
+    unsigned char extFuncFlag;
     /* A unit: the unit record of the model (weapon ids and mount bytes for the weapon
      * motions, the character menu's parameters), null for a monster. */
     MenuUnitOrg *org;
@@ -70,5 +72,9 @@ void *x1_MenuModelInit(void *pool);
 
 /* Functions and data used by other translation units. */
 void x1_MenuModelUnitBreak(MenuModelUnit *unit);
+MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, void **result, int weaponIndex);
+void x1_MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit *, void *), void *extFunc2);
+void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
+void x1_MenuModelControl2(MenuModelUnit *unit, int preset);
 
 #endif /* INCLUDE_MAIN_MENU_MODEL_H */

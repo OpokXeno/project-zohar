@@ -3,7 +3,11 @@
 #include "main/party.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_hdd.h"
+#include "main/xgl_pad.h"
 #include "party.h"
+
+/* The two controller records (main/xgl_pad.c). */
+extern XglPadRecord x1_PadData[2];
 
 /*
  * Party state and the party helpers. PartyAllPartyGet and PartyReserveGet
@@ -61,7 +65,6 @@ void x1_PartyDataInit(void) {
     unsigned char *block0;
     unsigned char *block1;
     unsigned char *block2;
-    unsigned char *pad;
     unsigned char initial_skill_level;
     int record;
     int chr;
@@ -98,11 +101,9 @@ void x1_PartyDataInit(void) {
         x1_xglHddActivate(1);
         x1_SaveData[X1_SAVE_OPTION_HDD] = 0;
     }
-    /* The same PadData byte pair MenuSystemInitSet() and subMenuSystemMain()
-     * write; their meaning is not recovered, so the object is viewed as bytes. */
-    pad = (unsigned char *)&x1_PadData;
-    pad[0x56] = 0;
-    pad[0xBE] = 0;
+    /* The vibration of both pads is off, as MenuSystemInitSet() sets it. */
+    x1_PadData[0].actuator_pending = 0;
+    x1_PadData[1].actuator_pending = 0;
     x1_PartyRadarDispSet(1);
 
     /* The same member PartyDataInit2() clears. */

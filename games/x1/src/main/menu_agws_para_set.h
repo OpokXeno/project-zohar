@@ -1,4 +1,6 @@
 #include "main/e_battle_win_open.h"
+#include "main/menu_model.h"
+#include "main/menu_top_command_check.h"
 
 #ifndef MENU_AGWS_PARA_SET_H
 #define MENU_AGWS_PARA_SET_H
@@ -8,13 +10,6 @@ typedef struct AgwsTextName {
     const unsigned char *auxiliary;
 } AgwsTextName;
 
-typedef struct AgwsInfoContents {
-    short textOffset[2]; /* MenuInfoWindow adds these to the window x and y. */
-    unsigned char unmodeled_04[8];
-    char *text;
-    unsigned char unmodeled_10[0x1B0 - 0x10];
-} AgwsInfoContents;
-
 typedef struct AgwsInfoWork {
     unsigned char state;
     unsigned char unmodeled_01;
@@ -23,7 +18,7 @@ typedef struct AgwsInfoWork {
     int color;
     WindowDX window;
     unsigned char unmodeled_19c[4];
-    AgwsInfoContents contents;
+    MenuTopInfoPanel contents; /* the help text panel MenuInfoWindow draws */
     char text[256];
 } AgwsInfoWork;
 
@@ -316,45 +311,9 @@ typedef struct AgwsSwitchWork {
     AgwsSprite sprite[2];
 } AgwsSwitchWork;
 
-/*
- * Partial view of MenuModelUnit (include/main/menu_model.h): the agws unit.
- * Named unions with MenuModelUnit change this TU's .text (GCC 2.96 union
- * accesses), so the agws view stays separate.
- */
-typedef struct MenuModelUnitAgwsView {
-    unsigned char unmodeled_00[0x10];
-    signed char taskPhase;
-    unsigned char active;
-    unsigned char unmodeled_12[1];
-    unsigned char state;
-    struct AgwsModelOrg *org;
-    unsigned char unmodeled_18[0x20 - 0x18];
-    struct AgwsModelActor *x1_actor;
-} MenuModelUnitAgwsView;
-
 typedef struct AgwsSwitchSlideStep {
     signed char side[2];
 } AgwsSwitchSlideStep;
-
-typedef struct AgwsModelTransform {
-    unsigned char unmodeled_00[0x10];
-    Vector4 position;
-    Vector4 rotation;
-    unsigned char unmodeled_30[0x60 - 0x30];
-    float fade;
-} AgwsModelTransform;
-
-typedef struct AgwsModelActor {
-    unsigned char unmodeled_00[0xC0];
-    AgwsModelTransform transform;
-} AgwsModelActor;
-
-typedef struct AgwsModelOrg {
-    unsigned char unmodeled_00[0x5A];
-    signed char hand[3];
-    unsigned char unmodeled_5d[0x5E - 0x5D];
-    short weaponId[3];
-} AgwsModelOrg;
 
 typedef union AgwsModelPositions {
     Vector4 position[7];
@@ -439,44 +398,7 @@ int x1_MenuSortGet(int listIndex, int index);
 int x1_MenuPasLengthGet(const char *text);
 void x1_MenuPasWindow(WindowDX *window, void *arg);
 void x1_endPrintExtFunc(int color, int id, void *data);
-void x1_MenuModelUnitBreak(MenuModelUnitAgwsView *unit);
-void x1_MenuModelControl2(MenuModelUnitAgwsView *unit, int mode);
-void x1_MenuModelUnitOpen(MenuModelUnitAgwsView *unit, int drawType);
-int x1_MenuModelWeaponCreate(MenuModelUnitAgwsView *unit, int drawType, int weaponIndex);
 int x1_MenuEquipStealMaskCheck(void);
-
-typedef struct AgwsSelectContents {
-    unsigned char unmodeled_00[2];
-    unsigned short mode;
-    int selectedIndex;
-    const char *text;
-    const char *annotation;
-    unsigned char unmodeled_10[0x5F8 - 0x10];
-} AgwsSelectContents;
-
-typedef union AgwsSelectCallbackStorage {
-    void (*function)(void *window, void *contents);
-    unsigned char bytes[sizeof(void (*)(void *, void *))];
-} AgwsSelectCallbackStorage;
-
-typedef union AgwsSelectContextStorage {
-    struct AgwsSelectContents *contents;
-    unsigned char bytes[sizeof(struct AgwsSelectContents *)];
-} AgwsSelectContextStorage;
-
-typedef struct AgwsSelectWindow {
-    short x;
-    short y;
-    int color;
-    short width;
-    short height;
-    char *title;
-    signed char state;
-    unsigned char unmodeled_11[3];
-    AgwsSelectCallbackStorage callback;
-    AgwsSelectContextStorage callbackArg;
-    unsigned char unmodeled_1c[0x194 - 0x1C];
-} AgwsSelectWindow;
 
 typedef struct AgwsSelectWork {
     unsigned char state;
@@ -484,8 +406,8 @@ typedef struct AgwsSelectWork {
     signed char selectNo;
     unsigned char unmodeled_03;
     int color;
-    AgwsSelectWindow window[4];
-    AgwsSelectContents contents[4];
+    WindowDX window[4];
+    MenuTopMenuPanel contents[4]; /* the panels MenuSelectWindow draws, one per window */
 } AgwsSelectWork;
 
 extern AgwsSelectWork *x1_AgwsSelect;

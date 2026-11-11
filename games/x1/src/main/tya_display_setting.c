@@ -45,9 +45,6 @@ const char x1_displaySettingImagePath[24] = "data\\yajima\\mnt_set.jpg";
 
 const char x1_displayHalfwordFormat[20] = "%04x %04x\n%04x %04x";
 
-/* The address that stands for the reset mode (TYA_DISPLAY_RESET). */
-u8 x1_tyaDisplayResetMode[1];
-
 /* The identity of the decoded test picture for x1_picture_image. */
 static const char sPictureKey = 0;
 
@@ -118,10 +115,10 @@ static void DrawImage(ZrImage *image) {
 
 /*
  * Display adjustment. TYA_DISPLAY_APPLY applies the saved offsets, TYA_DISPLAY_RESET resets
- * them to zero, and a work buffer runs the adjust screen: the test picture is shown and the
- * pad moves the offsets until CIRCLE or CROSS is pressed.
+ * them to zero, and TYA_DISPLAY_ADJUST runs the adjust screen: the test picture is shown and
+ * the pad moves the offsets until CIRCLE or CROSS is pressed.
  */
-void x1_tyaDisplaySetting(u8 *framebuffer_or_mode) {
+void x1_tyaDisplaySetting(TyaDisplayMode mode) {
     short saved_x;
     short saved_y;
     ZrImage *image;
@@ -129,11 +126,11 @@ void x1_tyaDisplaySetting(u8 *framebuffer_or_mode) {
     saved_x = savedOffset(X1_SAVE_DISPLAY_X);
     saved_y = savedOffset(X1_SAVE_DISPLAY_Y);
 
-    if (framebuffer_or_mode == TYA_DISPLAY_APPLY) {
+    if (mode == TYA_DISPLAY_APPLY) {
         setDisplayPosition(saved_x, saved_y);
         return;
     }
-    if (framebuffer_or_mode == TYA_DISPLAY_RESET) {
+    if (mode == TYA_DISPLAY_RESET) {
         storeOffset(X1_SAVE_DISPLAY_X, 0);
         setDisplayPosition(0, 0);
         storeOffset(X1_SAVE_DISPLAY_Y, 0);

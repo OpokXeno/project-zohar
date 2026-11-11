@@ -201,27 +201,6 @@ typedef struct EtherInfoTransferHelp {
     const char *text[7];
 } EtherInfoTransferHelp;
 
-/*
- * The info window's text panel, which MenuInfoWindow (menu_top_command_check.c) draws as its
- * MenuTopInfoPanel. That record lives in a header of another unit whose other declarations
- * conflict with this file's, so this is a member-for-member copy of its head: position, flags,
- * the input lock and the text, then the message record. The rest of it holds only fixed-width
- * members (the scroll sprite of 0x14 bytes, two boxes of 0x0C, the texture word, 12 unused
- * bytes and three quads of 0x60) that this file never touches.
- */
-typedef struct EtherInfoMessage {
-    short x;
-    short y;
-    signed char flag;
-    unsigned char page;
-    unsigned char lineCount;
-    unsigned char blink;
-    int visible;
-    char *text;
-    EMessageParam message;
-    unsigned char unmodeled_scroll[0x14 + 2 * 0x0C + 4 + 12 + 3 * 0x60];
-} EtherInfoMessage;
-
 typedef struct EtherInfoWork {
     unsigned char state;
     unsigned char active;
@@ -230,7 +209,7 @@ typedef struct EtherInfoWork {
     int work;
     WindowDX window;
     unsigned char unmodeled_19c[4];
-    EtherInfoMessage message;
+    MenuTopInfoPanel message; /* the help text panel MenuInfoWindow draws */
     char text[256];
 } EtherInfoWork;
 
@@ -701,7 +680,7 @@ void x1_MenuEtherInfoMain(void) {
         screen->window.height = 54;
         screen->window.close_callback = (void (*)(struct WindowDX *, void *))x1_MenuInfoWindow;
         {
-            EtherInfoMessage *message = &screen->message;
+            MenuTopInfoPanel *message = &screen->message;
             message->x = 0;
             screen->window.close_callback_arg = message;
         }

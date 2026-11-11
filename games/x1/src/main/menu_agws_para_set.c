@@ -34,15 +34,6 @@
 #define AGWS_SE_PILOT_SET 0x12
 #define AGWS_SE_PILOT_REMOVE 0x13
 
-/* Work buffers carved from MainMenuWorkEnd by MenuAgws. */
-#define AGWS_PAS_WORK_SIZE 1904
-#define AGWS_INFO_WORK_SIZE 1104
-#define AGWS_SELECT_WORK_SIZE 7736
-#define AGWS_LIST_WORK_SIZE 0x5E10
-#define AGWS_STATUS_WORK_SIZE 0x71C
-#define AGWS_SWITCH_WORK_SIZE 0x1B8
-#define AGWS_FACE_WORK_SIZE 0x1C4
-
 #define AGWS_FIRST_UNIT_ID 0x11 /* PartyTakeAgwsCheck range start */
 #define AGWS_UNIT_ID_END 0x21
 #define AGWS_UNIT_MAX 0x10
@@ -189,7 +180,6 @@ void x1_eSpriteMain(void *sprite);
 s32 x1_MenuMainAgwsCheck(s16);
 void x1_MenuModelAllBreak(void);
 void x1_MenuModelCreate(void **output, int character);
-void x1_MenuModelExtFuncSet(void *, void (*)(MenuModelUnitAgwsView *), M2C_UNK);
 void x1_MenuModelMemorySet(int);
 void x1_MenuModelMenuMotionLoad(void);
 s32 x1_MenuRWeaponCheck(s16, s32);
@@ -528,10 +518,10 @@ void x1_AgwsInfoMain(void) {
         info->window.state = 0;
         info->window.close_callback = x1_MenuInfoWindow;
         info->window.close_callback_arg = &info->contents;
-        info->contents.textOffset[0] = 0;
+        info->contents.x = 0;
         info->window.style = info->color;
         info->window.state = WINDOWDX_STATE_OPEN;
-        info->contents.textOffset[1] = 0;
+        info->contents.y = 0;
         info->contents.text = 0;
         x1_WindowDXMain(&info->window);
         info->window.state = WINDOWDX_STATE_READY;
@@ -687,18 +677,18 @@ void x1_AgwsSelectMain(void) {
         select->color = 0x00FFFFF0;
         for (i = 0; i <= 3; i++) {
             const char **x1_menuText;
-            x1_WindowDXSet((WindowDX *)(&select->window[i]));
+            x1_WindowDXSet(&select->window[i]);
             x1_menuText = msg_7_0036D9F8;
-            select->window[i].color = select->color;
-            select->window[i].title = x1_menuWindowTitleText;
-            select->contents[i].selectedIndex = 0;
+            select->window[i].style = select->color;
+            select->window[i].tag_id = x1_menuWindowTitleText;
+            select->contents[i].x1_cursor = 0;
             select->contents[i].text = x1_menuText[1];
-            select->contents[i].mode = 0;
-            select->window[i].callback.function = (void (*)(void *, void *))x1_MenuSelectWindow;
-            select->window[i].callbackArg.contents = &select->contents[i];
+            select->contents[i].rows = 0;
+            select->window[i].close_callback = x1_MenuSelectWindow;
+            select->window[i].close_callback_arg = &select->contents[i];
         }
         select->contents[2].text = msg01_8_0036DA40[0];
-        select->window[3].title = x1_selectWindowTitleText;
+        select->window[3].tag_id = x1_selectWindowTitleText;
         select->contents[3].text = msg01_8_0036DA40[2];
         select->window[0].x = 544;
         select->window[0].y = 160;
@@ -716,11 +706,11 @@ void x1_AgwsSelectMain(void) {
         select->window[3].y = 128;
         select->window[3].width = 176;
         select->window[3].height = 112;
-        select->contents[3].mode = 1;
-        select->contents[3].annotation = msg01_8_0036DA40[1];
+        select->contents[3].rows = 1;
+        select->contents[3].heading = msg01_8_0036DA40[1];
         for (i = 0; i < 4; i++) {
             select->window[i].state = WINDOWDX_STATE_OPEN;
-            x1_WindowDXMain((WindowDX *)(&select->window[i]));
+            x1_WindowDXMain(&select->window[i]);
             select->window[i].state = WINDOWDX_STATE_READY;
         }
         select->visible = 1;
@@ -744,7 +734,7 @@ void x1_AgwsSelectMain(void) {
         switch (x1_MenuWork.agws.state) {
         case AGWS_STATE_COMMAND:
             targetX[0] = 272;
-            select->contents[0].selectedIndex = x1_MenuWork.agws.reserveCursor;
+            select->contents[0].x1_cursor = x1_MenuWork.agws.reserveCursor;
             break;
         case AGWS_STATE_WEAPON_MOUNT:
             mmsg_9[0] = x1_emptyMessageText[0];
@@ -757,13 +747,13 @@ void x1_AgwsSelectMain(void) {
             select->window[1].height = x1_MenuWork.agws.nameRow * 24 + 6;
             select->contents[1].text = mmsg_9;
             targetX[1] = 48;
-            select->contents[1].selectedIndex = x1_MenuWork.agws.selectedIndex;
+            select->contents[1].x1_cursor = x1_MenuWork.agws.selectedIndex;
             break;
         }
         for (i = 0; i < 4; i++) {
             x1_MoveSlide(&select->window[i].x, &targetX[i], 3.0f);
             x1_MoveSlide(&select->window[i].y, &targetY[i], 3.0f);
-            x1_WindowDXMain((WindowDX *)(&select->window[i]));
+            x1_WindowDXMain(&select->window[i]);
         }
         break;
     }
@@ -1811,12 +1801,12 @@ void x1_MenuAgwsCameraMove(void) {
 }
 
 /*
- * Per-frame update of one AGWS model unit: moves it toward its slot position,
+ * Per-frame update of one AGWS model unit: turns it toward its slot angle,
  * then runs its open, weapon-refresh and close states.
  */
-void x1_MenuAgwsModelMain(MenuModelUnitAgwsView *self) {
-    AgwsModelActor *x1_actor = self->x1_actor;
-    AgwsModelTransform *transform;
+void x1_MenuAgwsModelMain(MenuModelUnit *self, void *context) {
+    Actor *x1_actor = self->x1_actor;
+    ActorMenuControl *transform;
     int weaponIndex;
 
     if (x1_actor == 0) {
@@ -1828,36 +1818,38 @@ void x1_MenuAgwsModelMain(MenuModelUnitAgwsView *self) {
     if (self->active == 0) {
         return;
     }
-    transform = &x1_actor->transform;
+    transform = &x1_actor->menu;
     if (x1_MenuWork.agws.state == 0x22) {
         x1_MenuModelControl2(self, 1);
     } else {
-        AgwsModelPositions positions = x1_modelPositionTable;
-        DoublewordAlignedVector4 rotation = x1_modelUnitScaleVector;
-        Vector4 *position = &transform->position;
-        Vector4 *rotationOf = &transform->rotation;
-        Vector4 *from = &positions.position[0];
+        /* The table holds the angles that turn the selected weapon slot to the viewer, the
+         * scale goes back to one. */
+        AgwsModelPositions angles = x1_modelPositionTable;
+        DoublewordAlignedVector4 unitScale = x1_modelUnitScaleVector;
+        AlignedVector4 *rotation = &transform->rotation;
+        AlignedVector4 *scale = &transform->scale;
+        Vector4 *target = &angles.position[0];
 
         switch (x1_MenuWork.agws.state) {
         case AGWS_STATE_WEAPON_MOUNT:
         case AGWS_STATE_WEAPON_LIST:
         case AGWS_STATE_AMMO_LIST:
-            from = &positions.position[x1_MenuWork.agws.weaponSlot[x1_MenuWork.agws.selectedIndex]];
+            target = &angles.position[x1_MenuWork.agws.weaponSlot[x1_MenuWork.agws.selectedIndex]];
             break;
         }
-        position->x += (from->x - position->x) * 0.2f;
-        position->y += (from->y - position->y) * 0.2f;
-        position->z += (from->z - position->z) * 0.2f;
-        rotationOf->x += (rotation.x - rotationOf->x) * 0.2f;
-        rotationOf->y += (rotation.y - rotationOf->y) * 0.2f;
-        rotationOf->z += (rotation.z - rotationOf->z) * 0.2f;
+        rotation->x += (target->x - rotation->x) * 0.2f;
+        rotation->y += (target->y - rotation->y) * 0.2f;
+        rotation->z += (target->z - rotation->z) * 0.2f;
+        scale->x += (unitScale.x - scale->x) * 0.2f;
+        scale->y += (unitScale.y - scale->y) * 0.2f;
+        scale->z += (unitScale.z - scale->z) * 0.2f;
     }
     if (x1_MenuWork.agws.modelBreak != 0 || x1_MenuWork.agws.state == 0x10) {
-        self->state = 30;
+        self->extFuncFlag = 30;
         x1_MenuWork.agws.modelBreak = 0;
     }
     /* 0 opens the unit; 10 and 20 refresh a changed weapon; 30 and 31 close it. */
-    switch (self->state) {
+    switch (self->extFuncFlag) {
     case 0:
         x1_MenuModelUnitOpen(self, 2);
         if (x1_MenuEquipStealMaskCheck() == 0) {
@@ -1865,26 +1857,26 @@ void x1_MenuAgwsModelMain(MenuModelUnitAgwsView *self) {
                 x1_MenuModelWeaponCreate(self, 0, weaponIndex);
             }
         }
-        self->state = 10;
+        self->extFuncFlag = 10;
         break;
     case 10:
         if (x1_MenuWork.agws.weaponChange != 0) {
             if (x1_MenuWork.agws.weaponHand >= 0) {
                 if (x1_MenuWork.agws.weaponHand < 3) {
                     int hand = x1_MenuWork.agws.weaponHand;
-                    short keptWeaponId = self->org->weaponId[hand];
-                    signed char keptHand = self->org->hand[hand];
+                    short keptWeaponId = self->org->weapon[hand];
+                    signed char keptHand = self->org->weaponMount[hand];
 
                     /*
                      * Change 1 builds the model for the new weapon, then restores the stored
                      * weapon.
                      */
                     if (x1_MenuWork.agws.weaponChange == 1) {
-                        self->org->weaponId[hand] = x1_MenuWork.agws.weaponId;
-                        self->org->hand[hand] = x1_MenuWork.agws.weaponHandKind;
+                        self->org->weapon[hand] = x1_MenuWork.agws.weaponId;
+                        self->org->weaponMount[hand] = x1_MenuWork.agws.weaponHandKind;
                         x1_MenuModelWeaponCreate(self, 0, x1_MenuWork.agws.weaponHand);
-                        self->org->weaponId[hand] = keptWeaponId;
-                        self->org->hand[hand] = keptHand;
+                        self->org->weapon[hand] = keptWeaponId;
+                        self->org->weaponMount[hand] = keptHand;
                     } else {
                         x1_MenuModelWeaponCreate(self, 0, x1_MenuWork.agws.weaponHand);
                     }
@@ -1892,19 +1884,19 @@ void x1_MenuAgwsModelMain(MenuModelUnitAgwsView *self) {
                 }
             }
         }
-        self->state = 20;
+        self->extFuncFlag = 20;
         /* fallthrough */
     case 20:
         if (x1_MenuWork.agws.weaponChange != 0) {
-            self->state = 10;
+            self->extFuncFlag = 10;
         }
         break;
     case 30:
         x1_MenuModelUnitOpen(self, 1);
-        self->state = 31;
+        self->extFuncFlag = 31;
         /* fallthrough */
     case 31:
-        if (transform->fade == 0.0f) {
+        if (transform->transparency == 0.0f) {
             self->taskPhase = -1;
         }
         break;
@@ -1915,6 +1907,15 @@ void x1_MenuAgwsModelMain(MenuModelUnitAgwsView *self) {
  * Runs one frame of the equipment menu: the first frame carves the work
  * buffers, then pad input drives the state machine and the sub-screens update.
  */
+/* Takes size bytes aligned to align from the menu work at *cursor and moves *cursor past them. */
+static void *AgwsWorkCarve(void **cursor, size_t size, size_t align) {
+    unsigned char *base = *cursor;
+    unsigned char *record = base + ((align - (size_t)((uintptr_t)base % align)) % align);
+
+    *cursor = record + size;
+    return record;
+}
+
 void x1_MenuAgws(void) {
     int occupiedMount[3];
     unsigned char previousWeaponHand;
@@ -1959,47 +1960,36 @@ void x1_MenuAgws(void) {
         s32 var_17;
 
         windowIndex = AGWS_LIST_WINDOW_COUNT - 1;
+        /*
+         * The original carved the records at its own sizes (0x770, 0x450, 0x1E38, 0x5E10,
+         * 0x71C, 0x1B8 and 0x1C4 bytes). They hold pointers and are larger on this host, so
+         * each takes its real size, aligned for its type. Each starts idle.
+         */
         workCursor = x1_MainMenuWorkEnd;
-        pas = workCursor;
+        pas = AgwsWorkCarve(&workCursor, sizeof(AgwsPasWork), _Alignof(AgwsPasWork));
         x1_AgwsPas = pas;
-        blockBase = workCursor;
-        workCursor += AGWS_PAS_WORK_SIZE;
         pas->state = 0;
-        x1_AgwsInfo = workCursor;
-        blockBase = workCursor;
-        workCursor += AGWS_INFO_WORK_SIZE;
-        *blockBase = 0;
-        x1_AgwsSelect = workCursor;
-        blockBase = workCursor;
-        workCursor += AGWS_SELECT_WORK_SIZE;
-        *blockBase = 0;
-        x1_AgwsList = workCursor;
-        blockBase = workCursor;
-        workCursor += AGWS_LIST_WORK_SIZE;
-        *blockBase = 0;
+        x1_AgwsInfo = AgwsWorkCarve(&workCursor, sizeof(AgwsInfoWork), _Alignof(AgwsInfoWork));
+        x1_AgwsInfo->state = 0;
+        x1_AgwsSelect = AgwsWorkCarve(&workCursor, sizeof(AgwsSelectWork), _Alignof(AgwsSelectWork));
+        x1_AgwsSelect->state = 0;
+        x1_AgwsList = AgwsWorkCarve(&workCursor, sizeof(AgwsListWork), _Alignof(AgwsListWork));
+        x1_AgwsList->state = 0;
         do {
             AgwsWinSP[windowIndex] = &x1_AgwsList->window[windowIndex];
             windowIndex--;
         } while (windowIndex >= 0);
-        x1_AgwsStatus = workCursor;
-        blockBase = workCursor;
-        workCursor += AGWS_STATUS_WORK_SIZE;
+        x1_AgwsStatus = AgwsWorkCarve(&workCursor, sizeof(AgwsStatusWork), _Alignof(AgwsStatusWork));
+        x1_AgwsStatus->state = 0;
+        x1_AgwsWeapon2 = AgwsWorkCarve(&workCursor, sizeof(AgwsWeapon2Work), _Alignof(AgwsWeapon2Work));
+        blockBase = (unsigned char *)x1_AgwsWeapon2;
         *blockBase = 0;
-        x1_AgwsWeapon2 = workCursor;
-        blockBase = workCursor;
-        workCursor += sizeof(AgwsWeapon2Work);
-        *blockBase = 0;
-        x1_AgwsSwitch = workCursor;
-        blockBase = workCursor;
-        workCursor += AGWS_SWITCH_WORK_SIZE;
-        *blockBase = 0;
-        x1_AgwsFace = workCursor;
-        blockBase = workCursor;
-        workCursor += AGWS_FACE_WORK_SIZE;
-        *blockBase = 0;
-        x1_AgwsName = workCursor;
+        x1_AgwsSwitch = AgwsWorkCarve(&workCursor, sizeof(AgwsSwitchWork), _Alignof(AgwsSwitchWork));
+        x1_AgwsSwitch->state = 0;
+        x1_AgwsFace = AgwsWorkCarve(&workCursor, sizeof(AgwsFaceWork), _Alignof(AgwsFaceWork));
+        x1_AgwsFace->state = 0;
+        x1_AgwsName = AgwsWorkCarve(&workCursor, sizeof(AgwsNameWorkPrefix), _Alignof(AgwsNameWorkPrefix));
         name = x1_AgwsName;
-        workCursor += sizeof(AgwsNameWorkPrefix);
         name->state = 0;
         x1_MenuWorkEndCheck(workCursor);
         var_17 = 0;

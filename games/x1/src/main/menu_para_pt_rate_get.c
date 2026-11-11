@@ -404,7 +404,7 @@ typedef struct CharInfoWork {
      * it switches on window->state and hands info.text to eMessageSet. */
     WindowDX window;
     unsigned char unmodeled_19c[0x1A0 - 0x19C];
-    MenuInfoBar info;
+    MenuTopInfoPanel info;
     char message[0x100]; /* +0x350 */
 } CharInfoWork;
 
@@ -1018,10 +1018,6 @@ int x1_MenuSelectMove(int x1_cursor, int count, int wrap);
 int x1_MenuCharLeaderMask(unsigned short chrNo);
 void x1_ChangeTopLevel(int level);
 void x1_MenuModelCreate(void **result, int modelId);
-MenuModelUnit *x1_MenuModelWeaponCreate(MenuModelUnit *unit, void **result, int weaponIndex);
-void x1_MenuModelExtFuncSet(MenuModelUnit *unit, void (*extFunc1)(MenuModelUnit *, void *), void *extFunc2);
-void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
-void x1_MenuModelControl2(MenuModelUnit *unit, int preset);
 /* Adds one level of the parameter and spends its cost (defined below). */
 void x1_MenuParaUp(int chrNo, int statIndex);
 

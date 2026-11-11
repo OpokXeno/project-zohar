@@ -5,6 +5,7 @@
 #include "main/party.h"
 #include "main/e_number_main.h"
 #include "main/open_close_main.h"
+#include "main/e_message.h"
 
 typedef struct MenuStatusPanelWindow MenuStatusPanelWindow;
 
@@ -148,6 +149,75 @@ typedef struct MenuStatusPanel {
     MenuStatusLine divider;    /* +0x7AC */
     ERibbonMainData ribbon;    /* +0x7D0 */
 } MenuStatusPanel;
+
+/*
+ * The help bar panel, the argument of the window callback MenuInfoWindow: the help text in
+ * `text`, the rest its own drawing state. The callback writes the whole record, so every
+ * screen that opens a help bar reserves all of it.
+ */
+typedef struct MenuInfoScrollSprite {
+    short x;
+    short y;
+    int color;
+    unsigned char unmodeled_08[4];
+    unsigned char r;
+    unsigned char g;
+    unsigned char b;
+    unsigned char a;
+    short x1_image;
+    unsigned char unmodeled_12[2];
+} MenuInfoScrollSprite;
+
+typedef struct MenuInfoBox {
+    short x;
+    short y;
+    int color;
+    short width;
+    short height;
+} MenuInfoBox;
+
+typedef struct MenuInfoVertex {
+    int x;
+    int y;
+    int color;
+    unsigned char unmodeled_0c[4];
+} MenuInfoVertex;
+
+typedef struct MenuInfoColor {
+    unsigned char r;
+    unsigned char g;
+    unsigned char b;
+    unsigned char a;
+} MenuInfoColor;
+
+typedef struct MenuInfoQuad {
+    unsigned char mode;
+    unsigned char flag;
+    short x1_image;
+    unsigned char unmodeled_04[12];
+    MenuInfoVertex vertex[4];
+    MenuInfoColor rgba[4];
+} MenuInfoQuad;
+
+struct MenuTopInfoPanel {
+    short x;
+    short y;
+    signed char flag;
+    unsigned char page;
+    unsigned char lineCount;
+    unsigned char blink;
+    int inputLock;
+    const char *text;
+    EMessageParam message;
+    MenuInfoScrollSprite scroll;
+    MenuInfoBox box;
+    MenuInfoBox clip;
+    int texture;
+    unsigned char unmodeled_84[12];
+    MenuInfoQuad footer;
+    MenuInfoQuad header;
+    MenuInfoQuad border;
+};
 
 /* WindowDX close callbacks: WindowDXMain calls them as callback(window, arg)
  * with the window's close_callback_arg, a MenuTopMenuPanel, MenuTopInfoPanel

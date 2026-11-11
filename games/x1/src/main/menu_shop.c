@@ -353,68 +353,6 @@ CalcUnitParam *x1_dataUnitOrgGet(int unitId);
  * defence terms in attack[0], defense[0] and defense[1]. */
 CalcUnitParam *x1_calcTotalParaMenu(int unitId, int *attack, int *defense);
 
-/*
- * The panel of the description bar: the record MenuInfoWindow (menu_top_command_check.c)
- * draws, as src/main/menu_top_command_check.h defines it (MenuTopInfoPanel). That header
- * is local to its file, so the shop repeats the definition here.
- */
-typedef struct MenuShopInfoScroll {
-    short x;
-    short y;
-    int color;
-    unsigned char unmodeled_08[4];
-    unsigned char r;
-    unsigned char g;
-    unsigned char b;
-    unsigned char a;
-    short image;
-    unsigned char unmodeled_12[2];
-} MenuShopInfoScroll;
-
-typedef struct MenuShopInfoBox {
-    short x;
-    short y;
-    int color;
-    short width;
-    short height;
-} MenuShopInfoBox;
-
-typedef struct MenuShopInfoVertex {
-    int x;
-    int y;
-    int color;
-    unsigned char unmodeled_0c[4];
-} MenuShopInfoVertex;
-
-typedef struct MenuShopInfoQuad {
-    unsigned char mode;
-    unsigned char flag;
-    short image;
-    unsigned char unmodeled_04[12];
-    MenuShopInfoVertex vertex[4];
-    unsigned char rgba[4][4];
-} MenuShopInfoQuad;
-
-typedef struct MenuShopInfoPanel {
-    short x;
-    short y;
-    signed char flag;
-    unsigned char page;
-    unsigned char lineCount;
-    unsigned char blink;
-    int inputLock;
-    const char *text;
-    EMessageParam message;
-    MenuShopInfoScroll scroll;
-    MenuShopInfoBox box;
-    MenuShopInfoBox clip;
-    int texture;
-    unsigned char unmodeled_84[12];
-    MenuShopInfoQuad footer;
-    MenuShopInfoQuad header;
-    MenuShopInfoQuad border;
-} MenuShopInfoPanel;
-
 /* Help caption bar (MenuShopPas). */
 typedef struct MenuShopHelpWork {
     unsigned char unmodeled_00[4];
@@ -434,7 +372,7 @@ typedef struct MenuShopInfoWork {
     int unmodeled_04;
     int depth;
     WindowDX window;
-    MenuShopInfoPanel panel;
+    MenuTopInfoPanel panel; /* the description bar MenuInfoWindow draws */
     char message[SHOP_INFO_MESSAGE_SIZE];
 } MenuShopInfoWork;
 
@@ -676,8 +614,6 @@ int x1_MenuEngineEquipCheck(int unitId, int engineId);
 void x1_MenuAgwsParaSet(int unitId, int mode);
 /* menu_model.c */
 void x1_MenuModelCreate(void **slot, int modelId);
-void x1_MenuModelExtFuncSet(void *unit, void (*extFunc)(MenuModelUnit *unit), int argument);
-void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
 /* window_tex_load.c */
 int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 extern int x1_MenuLoadCount;
@@ -699,7 +635,7 @@ void x1_MenuShopParaSet2(int item, int mode);
 void x1_MenuShopInfoSet(void);
 void x1_MenuShopCore(void);
 void x1_MenuShopAgwsListChange(void);
-void x1_MenuShopModelDisp(MenuModelUnit *unit);
+void x1_MenuShopModelDisp(MenuModelUnit *unit, void *context);
 
 static void MenuShopPas(TskObject *task, void *data);
 static void MenuShopInfo(TskObject *task, void *data);
@@ -883,7 +819,7 @@ static void MenuShopTaskAdd(TskObjectWorker worker, void *data) {
  * MenuModelExtFuncSet). Runs the open, swap and fade-out steps selected by
  * extFuncFlag.
  */
-void x1_MenuShopModelDisp(MenuModelUnit *unit) {
+void x1_MenuShopModelDisp(MenuModelUnit *unit, void *context) {
     Actor *x1_actor = unit->x1_actor;
     ActorMenuControl *transform;
     int state;
@@ -1095,7 +1031,7 @@ static void MenuShopInfo(TskObject *task, void *data) {
     const char *const *makerNames = x1_menuShopMakerNames;
     short targetY;
     short targetH;
-    MenuShopInfoPanel *panel;
+    MenuTopInfoPanel *panel;
     CalcUnitParam *unit;
     short value;
 

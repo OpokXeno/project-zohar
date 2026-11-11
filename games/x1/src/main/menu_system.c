@@ -11,6 +11,7 @@
 #include "main/menu_model.h"
 #include "main/open_close_main.h"
 #include "main/ssd_set.h"
+#include "main/tya_display_setting.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_pad.h"
@@ -91,7 +92,7 @@ typedef struct MenuSystemInfoBlock {
     unsigned char unmodeled_02[2];
     int color;
     WindowDX window;
-    MenuInfoBar bar; /* the argument of the window's callback MenuInfoWindow */
+    MenuTopInfoPanel bar; /* the argument of the window's callback MenuInfoWindow */
     char text[128];
 } MenuSystemInfoBlock;
 
@@ -174,7 +175,6 @@ extern char x1_systemText[];
 extern char x1_messageDelayFormat[];
 extern void x1_subMenuSystemInit(unsigned char *workEnd);
 extern void x1_subMenuSystemMain(void);
-void x1_tyaDisplaySetting(u8 *framebufferOrMode);
 extern void x1_MenuBibrationSet(unsigned char pad, unsigned char mode, unsigned char strength, unsigned char duration);
 
 extern void x1_MenuSystemMenuMain(void);
@@ -512,7 +512,7 @@ void x1_MenuSystemInitSet(void) {
     x1_PartyRadarDispSet(1);
     party = x1_PartyDataGet();
     x1_MenuWork.displayMode = party->radar_disp ^ 1;
-    x1_tyaDisplaySetting((u8 *)1);
+    x1_tyaDisplaySetting(TYA_DISPLAY_RESET);
     if (x1_MenuWork.hddMounted != 0) {
         x1_SaveData[SAVE_DATA_HDD] = 0;
         x1_xglHddActivate(1);
@@ -557,7 +557,7 @@ void x1_subMenuSystemMain(void) {
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     x1_MenuModelMemorySet(0);
                     x1_xglSleep();
-                    x1_tyaDisplaySetting(x1_MenuModelWorkTop);
+                    x1_tyaDisplaySetting(TYA_DISPLAY_ADJUST);
                 } else if (x1_MenuWork.messageIndex == MENU_SYSTEM_OPTION_HDD && x1_MenuWork.hddMounted == 0) {
                     x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 } else if (optionStates[x1_MenuWork.messageIndex] != 0) {

@@ -311,28 +311,6 @@ typedef struct MenuSkillListWork {
 
 typedef struct MenuStatusPanelWindow MenuStatusPanelWindow;
 
-typedef struct MenuTopInfoPanel MenuTopInfoPanel;
-
-/*
- * The work of MenuInfoWindow, laid out as MenuTopInfoPanel (src/main/menu_top_command_check.h,
- * which this file cannot include because its declarations of MenuWork and of the
- * accessors differ): the members up to the message are real, the tail after it (the
- * scroll sprite, two boxes, the texture and three quads) holds no pointer, so the view
- * has the panel's size on every target (0x1B0 on the console).
- */
-typedef struct MenuSkillInfoText {
-    short x;
-    short y;
-    signed char flag;
-    unsigned char page;
-    unsigned char lineCount;
-    unsigned char blink;
-    int inputLock;
-    char *text;
-    EMessageParam message;
-    unsigned char unmodeled_tail[0x15C];
-} MenuSkillInfoText;
-
 typedef struct MenuSkillInfoWork {
     unsigned char state;
     unsigned char opened;
@@ -341,7 +319,7 @@ typedef struct MenuSkillInfoWork {
     int color;
     WindowDX window; /* +0x008 */
     unsigned char unmodeled_19c[4];
-    MenuSkillInfoText info; /* +0x1A0 */
+    MenuTopInfoPanel info; /* +0x1A0: the help text panel MenuInfoWindow draws */
     char message[128];
 } MenuSkillInfoWork;
 

@@ -75,27 +75,6 @@ enum MenuTecState {
 #define MENU_TEC_X_HIDDEN_RIGHT 528
 #define MENU_TEC_X_SHOWN 288
 
-/*
- * The work of the help window's close callback MenuInfoWindow, which reads and
- * writes it as a whole MenuTopInfoPanel. This is that record's layout: its
- * prefix, then its pointer-free tail, so it has the real size on both targets
- * (0x1B0 bytes on the console, 0x1C0 on the host). MenuTopInfoPanel lives in
- * src/main/menu_top_command_check.h, which cannot be included here because it
- * gives MenuWork another type. Publishing it in include/ is a follow-up.
- */
-typedef struct MenuTecInfoDetail {
-    short x;
-    short y;
-    signed char flag;
-    unsigned char page;
-    unsigned char lineCount;
-    unsigned char blink;
-    int inputLock;
-    const char *message; /* the panel's text */
-    EMessageParam render;
-    unsigned char unmodeled_tail[0x15C];
-} MenuTecInfoDetail;
-
 typedef struct MenuTecInfoWork {
     unsigned char state;
     signed char active;
@@ -103,7 +82,7 @@ typedef struct MenuTecInfoWork {
     unsigned char showActionHelp;
     int color;
     WindowDX window;
-    MenuTecInfoDetail detail;
+    MenuTopInfoPanel detail; /* the help text panel MenuInfoWindow draws */
     char message[MENU_TEC_INFO_MESSAGE_SIZE];
 } MenuTecInfoWork;
 
@@ -730,7 +709,7 @@ void x1_MenuTecInfoMain(void) {
         work->window.height = 54;
         work->window.close_callback_arg = &work->detail;
         work->window.close_callback = x1_MenuInfoWindow;
-        work->detail.message = 0;
+        work->detail.text = 0;
         work->window.state = 1;
         x1_WindowDXMain(&work->window);
         work->window.state = 3;
@@ -888,7 +867,7 @@ void x1_MenuTecInfoMain(void) {
             break;
         default: targetY = 512; break;
         }
-        work->detail.message = work->message;
+        work->detail.text = work->message;
         x1_MoveSlide(&work->window.y, &targetY, 3.0f);
         x1_WindowDXMain(&work->window);
         break;

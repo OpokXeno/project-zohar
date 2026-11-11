@@ -6,17 +6,18 @@
 /*
  * The screen position setting of the system menu.
  *
- * framebuffer_or_mode is TYA_DISPLAY_APPLY (null) to apply the saved position, TYA_DISPLAY_RESET
- * to put the position back to the middle, or a work buffer of the caller to run the adjust
- * screen. The original passed the integer 1 for the reset and used the buffer to decode the
- * test picture into. The port decodes the picture into memory of its own and only tells the
- * buffer from the two modes.
+ * The original took one pointer-sized argument that was either a mode or a work buffer: null
+ * applied the saved position, the integer 1 put the position back to the middle, and any
+ * other value was a buffer of the caller to decode the test picture into while the adjust
+ * screen ran. The port decodes the picture into memory of its own, so the argument is only
+ * the mode.
  */
-#define TYA_DISPLAY_APPLY ((u8 *)0)
-#define TYA_DISPLAY_RESET (&x1_tyaDisplayResetMode[0])
+typedef enum TyaDisplayMode {
+    TYA_DISPLAY_APPLY = 0,  /* apply the saved position (game.c after a load) */
+    TYA_DISPLAY_RESET = 1,  /* put the position back to the middle (the option defaults) */
+    TYA_DISPLAY_ADJUST = 2, /* run the adjust screen (the original passed its work buffer) */
+} TyaDisplayMode;
 
-extern u8 x1_tyaDisplayResetMode[1];
-
-void x1_tyaDisplaySetting(u8 *framebuffer_or_mode);
+void x1_tyaDisplaySetting(TyaDisplayMode mode);
 
 #endif /* INCLUDE_MAIN_TYA_DISPLAY_SETTING_H */

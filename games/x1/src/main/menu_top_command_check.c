@@ -410,6 +410,15 @@ void x1_TopFaceExWinMain(void) {
     }
 }
 
+/* Takes size bytes aligned to align from the menu work at *workEnd and moves *workEnd past them. */
+static void *MenuTopWorkCarve(unsigned char **workEnd, size_t size, size_t align) {
+    unsigned char *base = *workEnd;
+    unsigned char *record = base + ((align - (size_t)((uintptr_t)base % align)) % align);
+
+    *workEnd = record + size;
+    return record;
+}
+
 /*
  * Top menu state machine: sets up the windows and command locks on the first
  * call, runs command selection with its countdowns, then updates the windows.
@@ -421,23 +430,22 @@ void x1_TopMenu(void) {
 
     switch (initialWork->state) {
     case 0: {
+        /*
+         * The four window records are carved one after the other from the menu work and
+         * start idle. The original carved them at its own record sizes (0x1d84, 0x350 and
+         * 0x794 bytes). The records hold pointers and are larger on this host, so each one
+         * takes its real size, aligned for its type.
+         */
         unsigned char *workEnd = x1_MainMenuWorkEnd;
-        unsigned char *window;
 
-        x1_TopStatusWin = (void *)workEnd;
-        window = workEnd;
-        workEnd += 0x1d84;
-        window[0] = 0;
-        x1_TopInfo = (void *)workEnd;
-        window = workEnd;
-        workEnd += 0x350;
-        window[0] = 0;
-        x1_TopMenuWin = (void *)workEnd;
-        window = workEnd;
-        workEnd += 0x794;
-        window[4] = 0;
-        x1_TopFaceExWin = (void *)workEnd;
-        workEnd[0] = 0;
+        x1_TopStatusWin = MenuTopWorkCarve(&workEnd, sizeof(MenuTopStatusWin), _Alignof(MenuTopStatusWin));
+        x1_TopStatusWin->state = MENU_TOP_TASK_INIT;
+        x1_TopInfo = MenuTopWorkCarve(&workEnd, sizeof(MenuTopInfo), _Alignof(MenuTopInfo));
+        x1_TopInfo->state = MENU_TOP_TASK_INIT;
+        x1_TopMenuWin = MenuTopWorkCarve(&workEnd, sizeof(MenuTopMenuWin), _Alignof(MenuTopMenuWin));
+        x1_TopMenuWin->state = MENU_TOP_TASK_INIT;
+        x1_TopFaceExWin = MenuTopWorkCarve(&workEnd, sizeof(MenuTopFaceEx), _Alignof(MenuTopFaceEx));
+        x1_TopFaceExWin->state = MENU_TOP_TASK_INIT;
         /*
          * Build the command lock mask from the scenario, the AGWS roster and the UMN friend flag.
          */

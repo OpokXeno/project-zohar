@@ -534,17 +534,41 @@ static int count_color(int x0, int y0, int x1, int y1, int r, int g, int b) {
     return n;
 }
 
+/* The rows of column x between y0 and y1 that a line of channel c (0 red, 1 green, 2 blue)
+ * lights over the background, with the number of them at about half the way to 255 in
+ * *half. The print lines are antialiased like the original's (AA1): a line on a pixel
+ * boundary covers the two rows beside it at half intensity. */
+static int line_rows(int x, int y0, int y1, int c, int *half) {
+    int y, rows = 0;
+    *half = 0;
+    for (y = y0; y < y1; y++) {
+        int value = px_at(x, y)[c], back = bg_at(x, y)[c];
+        if (value > back + 24) {
+            int middle = (back + 255) / 2;
+            rows++;
+            if (value >= middle - 12 && value <= middle + 12)
+                (*half)++;
+        }
+    }
+    return rows;
+}
+
 static void check_primitives(void) {
     int n;
 
     step(scene_primitives);
     read_frame();
     write_picture("02-primitives.png");
-    /* The line: one row of red from x 20 to 120 at row 199 or 200. */
-    n = count_color(10, 195, 130, 205, 255, 0, 0);
-    printf("line: %d red pixels\n", n);
-    CHECK(n >= 98 && n <= 102);
-    CHECK(count_color(60, 199, 61, 201, 255, 0, 0) == 1);
+    /* The line: red from x 20 to 120 on the boundary above row 200, two rows at half
+     * intensity, and no full red pixel. */
+    {
+        int half;
+        n = line_rows(60, 195, 205, 0, &half);
+        printf("line: %d rows lit at column 60, %d at half intensity\n", n, half);
+        CHECK(n == 2 && half == 2);
+        CHECK(count_color(10, 195, 130, 205, 255, 0, 0) == 0);
+        CHECK(line_rows(15, 195, 205, 0, &half) == 0 && line_rows(125, 195, 205, 0, &half) == 0);
+    }
     /* The ribbon: a green rectangle from (20, 220) to (120, 260). */
     n = count_color(10, 210, 130, 270, 0, 255, 0);
     printf("ribbon: %d green pixels\n", n);
@@ -559,12 +583,21 @@ static void check_primitives(void) {
     CHECK(is_color(400, 300, 255, 255, 255, 12));
     CHECK(is_color(428, 300, 255, 255, 0, 40) && is_color(400, 272, 255, 255, 0, 40));
     CHECK(is_background(433, 300) && is_background(400, 333) && is_background(367, 300));
-    /* The raw line: magenta on row 300 (299 or 300) from 20 to 120. */
-    n = count_color(10, 296, 130, 304, 255, 0, 255);
-    printf("raw line: %d magenta pixels\n", n);
-    CHECK(n >= 98 && n <= 102);
+    /* The raw line: magenta from 20 to 120 on the boundary above row 300, antialiased like
+     * the line above. */
+    {
+        int half;
+        n = line_rows(60, 296, 304, 0, &half);
+        printf("raw line: %d rows lit at column 60, %d at half intensity\n", n, half);
+        CHECK(n == 2 && half == 2);
+        CHECK(count_color(10, 296, 130, 304, 255, 0, 255) == 0);
+    }
     /* The ether line: cyan from 300 to 450 at row 380 with a glow that fades. */
-    CHECK(is_color(375, 380, 0, 255, 255, 3) || is_color(375, 379, 0, 255, 255, 3));
+    {
+        /* Its center line is a print line too: the two rows beside it are lit. */
+        int half;
+        CHECK(line_rows(375, 376, 384, 1, &half) >= 2);
+    }
     {
         const unsigned char *glow = px_at(375, 383), *b = bg_at(375, 383);
         printf("ether glow at 3 rows: %d %d %d over %d %d %d\n", glow[0], glow[1], glow[2], b[0], b[1], b[2]);

@@ -11,7 +11,6 @@
 #include "main/ssd_set.h"
 #include "main/window_tex_load.h"
 #include "main/xgl_cd.h"
-#include "main/xgl_dma.h"
 
 /*
  * TU-local declarations of game/177_party (main#177): the private header of

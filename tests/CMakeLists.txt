@@ -741,6 +741,16 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_test_screens COMMAND test_x1_test_screens ${CMAKE_CURRENT_BINARY_DIR})
     set_tests_properties(test_x1_test_screens PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 600
         ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+    # The top menu's windows, the antialiased print lines and the display position setting.
+    add_executable(test_x1_menu_flows test_x1_menu_flows.c)
+    target_link_libraries(test_x1_menu_flows PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
+        zohar_base zohar_stb)
+    target_include_directories(test_x1_menu_flows PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_menu_flows PRIVATE -Wl,--allow-multiple-definition)
+    target_compile_definitions(test_x1_menu_flows PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+    add_dependencies(test_x1_menu_flows zohar_x1_project_pack)
+    add_test(NAME test_x1_menu_flows COMMAND test_x1_menu_flows)
+    set_tests_properties(test_x1_menu_flows PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
 endif()
 
 # The render services on each graphics path of the machine.

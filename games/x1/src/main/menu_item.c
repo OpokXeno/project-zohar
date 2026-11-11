@@ -186,14 +186,6 @@ enum MenuItemMode {
 #define MENU_SEGMENT_SPRITE_COMPLETE_GLOW 4868
 #define MENU_SEGMENT_SPRITE_MARK_LOCATION 4870
 
-typedef struct MenuItemInfoText {
-    unsigned short x;
-    unsigned short y;
-    unsigned char unmodeled_04[8];
-    const char *message;
-    unsigned char unmodeled_10[0x1B0 - 0x10];
-} MenuItemInfoText;
-
 typedef struct MenuItemInfoWork {
     unsigned char state;
     unsigned char unmodeled_01[2];
@@ -201,7 +193,7 @@ typedef struct MenuItemInfoWork {
     unsigned char unmodeled_04[4];
     int color;
     WindowDX window;
-    MenuItemInfoText text;
+    MenuTopInfoPanel text; /* the help text panel MenuInfoWindow draws */
     char buffer[128];
 } MenuItemInfoWork;
 
@@ -691,10 +683,17 @@ int x1_MenuItemUseCheck(s16 itemId) {
  * or out for the current menu mode, and slides each tab message to its target.
  */
 void x1_MenuItemPasMain(void) {
-    static const char *msg00[MENU_ITEM_PAS_MESSAGE_COUNT] = {
-        (const char *)0x004DAAB8, (const char *)0x004C4E70, (const char *)0x004C4E58,
-        (const char *)0x004C4E40, (const char *)0x004C4E30, (const char *)0x004C4E18,
-        (const char *)0x004C4E00, (const char *)0x004C4DF0, (const char *)0x004C4DE0,
+    /*
+     * The tab names. The recovered table held the original's addresses of these texts (the
+     * top menu's "Items", "Special Items" at the head of the info labels, then the category
+     * names of main/file.c, read from the original's memory).
+     */
+    static const int msg00[MENU_ITEM_PAS_MESSAGE_COUNT] = {
+        X1_TEXT_MAIN_TOP_MENU_ITEMS_TEXT,      X1_TEXT_MAIN_MENU_ITEM_INFO_LABELS_TEXT,
+        X1_TEXT_MAIN_CHARACTER_WEAPONS_TEXT,   X1_TEXT_MAIN_CHARACTER_ACCESSORIES_TEXT,
+        X1_TEXT_MAIN_CHARACTER_AMMO_TEXT,      X1_TEXT_MAIN_AGWS_WEAPONS_TEXT,
+        X1_TEXT_MAIN_AGWS_ACCESSORIES_TEXT,    X1_TEXT_MAIN_AGWS_AMMO_TEXT,
+        X1_TEXT_MAIN_SEGMENT_FILE_TEXT,
     };
     MenuItemPasWork *pas = x1_MenuItemPas;
     short tabTarget[MENU_ITEM_PAS_MESSAGE_COUNT];
@@ -718,7 +717,7 @@ void x1_MenuItemPasMain(void) {
         x1_WindowDXMain(&pas->window);
         pas->window.state = 3;
         for (i = 0; i < MENU_ITEM_PAS_MESSAGE_COUNT; i++) {
-            x1_eMessageSet(&pas->message[i], msg00[i]);
+            x1_eMessageSet(&pas->message[i], x1_text(msg00[i]));
             pas->message[i].mode = 32;
             pas->message[i].x = 288;
             pas->message[i].draw_parameter = pas->color + 2;
@@ -774,7 +773,6 @@ void x1_MenuItemInfoMain(void) {
     switch (info->state) {
     case MENU_ITEM_STATE_INIT: {
         signed char windowState;
-        unsigned short *textX;
 
         info->color = MENU_ITEM_DRAW_KEY;
         x1_WindowDXSet(&info->window);
@@ -786,11 +784,10 @@ void x1_MenuItemInfoMain(void) {
         info->window.close_callback = x1_MenuInfoWindow;
         windowState = 1;
         info->window.close_callback_arg = &info->text;
-        textX = info->window.close_callback_arg;
-        *textX = 0;
+        info->text.x = 0;
         info->window.state = windowState;
         info->text.y = 0;
-        info->text.message = 0;
+        info->text.text = 0;
         x1_WindowDXMain(&info->window);
         info->window.state = 3;
         info->help = 0;
@@ -853,7 +850,7 @@ void x1_MenuItemInfoMain(void) {
     default: targetY = MENU_ITEM_INFO_Y_IDLE; break;
     }
 
-    info->text.message = info->buffer;
+    info->text.text = info->buffer;
     x1_MoveSlide(&info->window.y, &targetY, MENU_ITEM_SLIDE_RATE);
     x1_MoveSlide(&info->window.height, &targetHeight, MENU_ITEM_SLIDE_RATE);
     x1_WindowDXMain(&info->window);

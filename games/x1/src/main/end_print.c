@@ -797,6 +797,128 @@ static void PrintPoint(FontDrawCursor *context, void *param) {
     print_rect(context->frame, x, y, x + 16, y + 16, point->depth & END_PRINT_DEPTH_MASK, PRINT_COLOR(point->color));
 }
 
+/*
+ * The end of an antialiased line: a position of the drawing space, its depth and its color.
+ */
+typedef struct PrintAaLineEnd {
+    int x;
+    int y;
+    unsigned int z;
+    const unsigned char *color;
+} PrintAaLineEnd;
+
+/* The color of the line at fraction t of its length, as the original's Gouraud shading gives it,
+ * with alpha replaced by the pixel coverage (0 to 1). */
+static uint32_t print_aa_color(const PrintAaLineEnd *a, const PrintAaLineEnd *b, float t, float coverage) {
+    int channel[3];
+    int alpha;
+    int i;
+
+    if (t < 0.0f) {
+        t = 0.0f;
+    } else if (t > 1.0f) {
+        t = 1.0f;
+    }
+    if (coverage < 0.0f) {
+        coverage = 0.0f;
+    } else if (coverage > 1.0f) {
+        coverage = 1.0f;
+    }
+    for (i = 0; i < 3; i++) {
+        channel[i] = (int)((float)a->color[i] + ((float)b->color[i] - (float)a->color[i]) * t + 0.5f);
+    }
+    alpha = (int)(coverage * 128.0f + 0.5f);
+    return x1_screen_rgba(channel[0], channel[1], channel[2], alpha);
+}
+
+/* The depth of the line at fraction t of its length. */
+static unsigned int print_aa_depth(const PrintAaLineEnd *a, const PrintAaLineEnd *b, float t) {
+    double depth = (double)a->z + ((double)b->z - (double)a->z) * (double)t;
+
+    return depth <= 0.0 ? 0u : (unsigned int)(depth + 0.5);
+}
+
+/*
+ * One line with the original's antialiasing. Every line primitive of the print commands sets
+ * the hardware's antialiasing bit (AA1): along the major axis each pixel whose sampling point
+ * lies in [start, end) is drawn, and across it the line covers the two pixels around its exact
+ * position, the nearer one with the larger share. The coverage takes the place of the source
+ * alpha in the blend (Cs - Cd) * As + Cd. A line on a pixel boundary, as the print lines with
+ * their half-pixel offset are, gives two rows or columns at half intensity.
+ *
+ * Pixel p of the drawing space is sampled at p * 16 and covers [p * 16 - 8, p * 16 + 8), as the
+ * point command draws it. The line is drawn as runs of pixels that share their pair of rows
+ * (or columns): one quad per row of the pair, with the coverage and the color interpolated
+ * along the run, which gives the coverage of each pixel at its sampling point.
+ */
+static void print_aa_line(ZrFrame *frame, const PrintAaLineEnd *a, const PrintAaLineEnd *b) {
+    /* major = 0: x is the major axis. The minor position is computed at each major pixel. */
+    int major = abs(b->y - a->y) > abs(b->x - a->x) ? 1 : 0;
+    int start = major ? a->y : a->x;
+    int end = major ? b->y : b->x;
+    int minorStart = major ? a->x : a->y;
+    int minorEnd = major ? b->x : b->y;
+    int low;
+    int high;
+    int first;
+    int last;
+    int p;
+
+    if (start == end) {
+        return;
+    }
+    low = start < end ? start : end;
+    high = start < end ? end : start;
+    /* The pixels whose sampling point p * 16 lies in [low, high). */
+    first = (low + 15) >> 4;
+    last = ((high + 15) >> 4) - 1;
+    p = first;
+    while (p <= last) {
+        double minorAt = minorStart + (double)(p * 16 - start) * (minorEnd - minorStart) / (double)(end - start);
+        int row = (int)floor(minorAt / 16.0);
+        int runEnd = p;
+        int k;
+
+        /* The run: the next pixels whose position falls in the same pair of rows. */
+        while (runEnd + 1 <= last) {
+            double next = minorStart + (double)((runEnd + 1) * 16 - start) * (minorEnd - minorStart) / (double)(end - start);
+
+            if ((int)floor(next / 16.0) != row) {
+                break;
+            }
+            runEnd++;
+        }
+        for (k = 0; k < 2; k++) {
+            Zr2dVertex quad[4];
+            int edge[2];
+            int side;
+
+            edge[0] = p * 16 - 8;
+            edge[1] = runEnd * 16 + 8;
+            for (side = 0; side < 2; side++) {
+                double minor = minorStart + (double)(edge[side] - start) * (minorEnd - minorStart) / (double)(end - start);
+                float fraction = (float)(minor / 16.0 - row);
+                float coverage = k == 0 ? 1.0f - fraction : fraction;
+                float t = (float)(edge[side] - start) / (float)(end - start);
+                uint32_t rgba = print_aa_color(a, b, t, coverage);
+                unsigned int z = print_aa_depth(a, b, t);
+                int across0 = (row + k) * 16 - 8;
+                int across1 = across0 + 16;
+
+                if (major) {
+                    x1_screen_vertex(&quad[side * 2], across0, edge[side], z, rgba, 0.0f, 0.0f);
+                    x1_screen_vertex(&quad[side * 2 + 1], across1, edge[side], z, rgba, 0.0f, 0.0f);
+                } else {
+                    x1_screen_vertex(&quad[side * 2], edge[side], across0, z, rgba, 0.0f, 0.0f);
+                    x1_screen_vertex(&quad[side * 2 + 1], edge[side], across1, z, rgba, 0.0f, 0.0f);
+                }
+            }
+            zr_2d_strip(frame, quad, 4);
+        }
+        p = runEnd + 1;
+    }
+}
+
 /* The points of a strip of PrintPointInfo points: up to the first whose depth is 0. */
 static int point_count(const PrintPointInfo *points) {
     int count = 0;
@@ -810,16 +932,18 @@ static int point_count(const PrintPointInfo *points) {
 /* A line strip from line through the last point before the first whose depth is 0. Every
  * point takes the first point's depth. */
 static void subPrintLine(FontDrawCursor *context, PrintPointInfo *line) {
-    Zr2dVertex pair[2];
+    PrintAaLineEnd ends[2];
     int count = point_count(line);
     int i;
 
     for (i = 0; i < count; i++) {
-        pair[0] = pair[1];
-        x1_screen_vertex(&pair[1], line[i].x * 16 + END_PRINT_SPACE_OFFSET_X, line[i].y * 16 + END_PRINT_SPACE_OFFSET_Y,
-                         line->depth & END_PRINT_DEPTH_MASK, PRINT_COLOR(line[i].color), 0.0f, 0.0f);
+        ends[0] = ends[1];
+        ends[1].x = line[i].x * 16 + END_PRINT_SPACE_OFFSET_X;
+        ends[1].y = line[i].y * 16 + END_PRINT_SPACE_OFFSET_Y;
+        ends[1].z = line->depth & END_PRINT_DEPTH_MASK;
+        ends[1].color = line[i].color;
         if (i > 0) {
-            zr_2d_lines(context->frame, pair, 2);
+            print_aa_line(context->frame, &ends[0], &ends[1]);
         }
     }
 }
@@ -843,15 +967,19 @@ static int line2_count(const PrintLinePoint *line, int by_z) {
 
 /* A line strip of points given in the drawing space. */
 static void line2_draw(ZrFrame *frame, const PrintLinePoint *line, int count) {
-    Zr2dVertex pair[2];
+    PrintAaLineEnd ends[2];
     int i;
 
     for (i = 0; i + 1 < count; i++) {
-        x1_screen_vertex(&pair[0], line[i].x, line[i].y, (unsigned int)line[i].z, PRINT_COLOR(line[i].color), 0.0f,
-                         0.0f);
-        x1_screen_vertex(&pair[1], line[i + 1].x, line[i + 1].y, (unsigned int)line[i + 1].z,
-                         PRINT_COLOR(line[i + 1].color), 0.0f, 0.0f);
-        zr_2d_lines(frame, pair, 2);
+        ends[0].x = line[i].x;
+        ends[0].y = line[i].y;
+        ends[0].z = (unsigned int)line[i].z;
+        ends[0].color = line[i].color;
+        ends[1].x = line[i + 1].x;
+        ends[1].y = line[i + 1].y;
+        ends[1].z = (unsigned int)line[i + 1].z;
+        ends[1].color = line[i + 1].color;
+        print_aa_line(frame, &ends[0], &ends[1]);
     }
 }
 

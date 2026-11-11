@@ -341,76 +341,11 @@ typedef struct FilePasWork {
     struct FilePassClip rect;
 } FilePasWork;
 
-/*
- * The message panel of the information window, which MenuInfoWindow
- * (main/menu_top_command_check.c) fills and draws: the record MenuTopInfoPanel of that file's
- * own header, member for member. The screen sets the position, the input lock and the text.
- */
-typedef struct FileInfoScrollSprite {
-    short x;
-    short y;
-    int color;
-    unsigned char unmodeled_08[4];
-    unsigned char r;
-    unsigned char g;
-    unsigned char b;
-    unsigned char a;
-    short x1_image;
-    unsigned char unmodeled_12[2];
-} FileInfoScrollSprite;
-
-typedef struct FileInfoBox {
-    short x;
-    short y;
-    int color;
-    short width;
-    short height;
-} FileInfoBox;
-
-typedef struct FileInfoQuad {
-    unsigned char mode;
-    unsigned char flag;
-    short x1_image;
-    unsigned char unmodeled_04[12];
-    struct {
-        int x;
-        int y;
-        int color;
-        unsigned char unmodeled_0c[4];
-    } vertex[4];
-    struct {
-        unsigned char r;
-        unsigned char g;
-        unsigned char b;
-        unsigned char a;
-    } rgba[4];
-} FileInfoQuad;
-
-struct FileInfoWindowData {
-    short x;
-    short y;
-    signed char flag;
-    unsigned char page;
-    unsigned char lineCount;
-    unsigned char blink;
-    int mode; /* MenuTopInfoPanel.inputLock */
-    const char *text;
-    EMessageParam message;
-    FileInfoScrollSprite scroll;
-    FileInfoBox box;
-    FileInfoBox clip;
-    int texture;
-    unsigned char unmodeled_84[12];
-    FileInfoQuad footer;
-    FileInfoQuad header;
-    FileInfoQuad border;
-};
-
 struct FileInfoContext {
     unsigned char unmodeled_00[4];
     int work;
     WindowDX window;
-    struct FileInfoWindowData contents;
+    MenuTopInfoPanel contents; /* the message panel MenuInfoWindow draws */
     char text[256];
 };
 
@@ -1269,7 +1204,7 @@ static void MenuFileInfo(TskObject *task, void *data) {
 
     switch (task->state) {
     case 0: {
-        struct FileInfoWindowData *contents;
+        MenuTopInfoPanel *contents;
 
         view->work = 0xfffff0;
         x1_WindowDXSet(&view->window);
@@ -1288,7 +1223,7 @@ static void MenuFileInfo(TskObject *task, void *data) {
         view->contents.text = 0;
         x1_WindowDXMain(&view->window);
         view->window.state = 3;
-        view->contents.mode = 1;
+        view->contents.inputLock = 1;
         memset(view->text, 0, sizeof(view->text));
         break;
     }
