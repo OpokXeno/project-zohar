@@ -58,7 +58,10 @@ struct RgBxxPic {
     int height;               /* +0x38 */
     unsigned int paletteBase; /* +0x3C */
     unsigned char unmodeled_040[0x58 - 0x40];
-    RgBxx *pOwner; /* +0x58 */
+    /* +0x58: zero in the file. RgBxxSetData fills it with the slot (from 1) of the owning archive
+     * in the table of owners, which RgBxxPicOwner reads. A pointer would not fit the record,
+     * whose size is that of the file's. */
+    unsigned int ownerSlot;
     unsigned char unmodeled_05C[0x60 - 0x5C];
 };
 
@@ -72,6 +75,10 @@ void x1_RgBxxSetData(RgBxx *pBxx, void *pData);
 int x1_RgBxxGetTexNum(RgBxx *pBxx);
 RgBxxPic *x1_RgBxxGetPic(RgBxx *pBxx, const char *pszName);
 RgBxxPic *x1_RgBxxGetPicID(RgBxx *pBxx, unsigned int id);
+/* The archive the picture belongs to. */
+RgBxx *x1_RgBxxPicOwner(RgBxxPic *pic);
+/* The archive the picture belongs to. */
+RgBxx *x1_RgBxxPicOwner(RgBxxPic *pic);
 int x1_RgBxxGetFindPic(RgBxx *pBxx, const char *pszName);
 
 #endif /* INCLUDE_OV12_RG_BXX_H */

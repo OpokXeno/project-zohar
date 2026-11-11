@@ -1291,6 +1291,212 @@ int add_effect_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOption
     return result;
 }
 
+/* ---- The picture archives of the shooting game ----
+ *
+ * A .bxx file (NBXX) is a link container of two entries: the table of its pictures and one
+ * texture set (an XTX file) whose uploads hold the pictures, 4-bit or 8-bit indices with the
+ * palettes parked in the same texture. A .npr file (NLNK, version 2) is a container of such
+ * archives. The picture table starts with a header of 0x30 bytes (the number of pictures at
+ * +4 and the texture's width in units of 64 pixels for the 4, 8, 16 and 24-bit formats at
+ * +0x10 to +0x1C) and has a record of 0x60 bytes for each picture: the bits per pixel at
+ * +0x24, the rectangle at +0x2C (x, y, width, height) and the palette's block at +0x3C.
+ * The texture is uploaded at the block 0x3800 of the original's texture memory, which is
+ * the set's own block 0, so a picture's window has base block 0 and the palette block of
+ * its record.
+ *
+ * The run time knows a set by its bytes, with a hash (x1_bxx_pictures.h) that this file
+ * repeats. An entry "twin:bxx:<16 hexadecimal digits>" of the render pack names the twin
+ * of the set. A set that several archives hold has the pictures of all of them. */
+
+const uint32_t kBxxHeaderSize = 0x30, kBxxPictureSize = 0x60, kBxxMaxPictures = 256;
+const uint64_t kBxxSizeLimit = 64u << 20;
+
+uint32_t bxx_u32(const uint8_t *p) {
+    return static_cast<uint32_t>(p[0]) | static_cast<uint32_t>(p[1]) << 8 | static_cast<uint32_t>(p[2]) << 16 |
+           static_cast<uint32_t>(p[3]) << 24;
+}
+
+/* The hash of the bytes of a texture set that names its twin: the file's size, then its
+ * 64-bit words with a rotation after each, then the bytes of the rest. Zero when the bytes
+ * are not a texture set. */
+uint64_t bxx_set_hash(const uint8_t *xtx, size_t available) {
+    if (available < 16 || xtx[0] != 'X' || xtx[1] != 'T' || xtx[2] != 'X' || xtx[3] != 0)
+        return 0;
+    const uint32_t size = bxx_u32(xtx + 4);
+    if (size < 16 || size > available || size > (16u << 20))
+        return 0;
+    uint64_t hash = 0xCBF29CE484222325ull;
+    hash = (hash ^ size) * 0x100000001B3ull;
+    uint32_t i = 0;
+    for (; i + 8 <= size; i += 8) {
+        const uint64_t word = static_cast<uint64_t>(bxx_u32(xtx + i)) | static_cast<uint64_t>(bxx_u32(xtx + i + 4)) << 32;
+        hash = (hash ^ word) * 0x100000001B3ull;
+        hash = (hash << 29) | (hash >> 35);
+    }
+    for (; i < size; i++)
+        hash = (hash ^ xtx[i]) * 0x100000001B3ull;
+    return hash;
+}
+
+/* The texture sets of the archives read so far, by hash. */
+struct BxxSet {
+    std::vector<uint8_t> xtx;
+    std::vector<TextureWindow> windows;
+    std::vector<std::string> names;
+};
+
+/* Adds the pictures of an NBXX container to the sets. */
+bool bxx_add_archive(const uint8_t *data, size_t size, const std::string &name, std::map<uint64_t, BxxSet> &sets,
+                     std::string &error) {
+    if (size < 0x28 || std::memcmp(data, "NBXX", 4) != 0) {
+        error = "not a picture archive";
+        return false;
+    }
+    const uint32_t offset_table = bxx_u32(data + 8), count = bxx_u32(data + 0x14);
+    if (count != 2 || offset_table > size || size - offset_table < 8) {
+        error = "a picture archive has two entries";
+        return false;
+    }
+    const uint32_t info_at = bxx_u32(data + offset_table), set_at = bxx_u32(data + offset_table + 4);
+    if (info_at > size || set_at > size || set_at < info_at || set_at - info_at < kBxxHeaderSize) {
+        error = "the entries of the archive are outside it";
+        return false;
+    }
+    const uint8_t *info = data + info_at;
+    const uint32_t pictures = bxx_u32(info + 4);
+    if (pictures > kBxxMaxPictures || kBxxHeaderSize + static_cast<uint64_t>(pictures) * kBxxPictureSize > set_at - info_at) {
+        error = "the picture table does not fit its entry";
+        return false;
+    }
+    const uint64_t hash = bxx_set_hash(data + set_at, size - set_at);
+    if (hash == 0) {
+        error = "the second entry is not a texture set";
+        return false;
+    }
+    BxxSet &set = sets[hash];
+    if (set.xtx.empty())
+        set.xtx.assign(data + set_at, data + set_at + bxx_u32(data + set_at + 4));
+    set.names.push_back(name);
+    const uint32_t widths[4] = {bxx_u32(info + 0x10), bxx_u32(info + 0x14), bxx_u32(info + 0x18), bxx_u32(info + 0x1C)};
+    for (uint32_t i = 0; i < pictures; i++) {
+        const uint8_t *record = info + kBxxHeaderSize + static_cast<size_t>(i) * kBxxPictureSize;
+        const uint32_t bits = bxx_u32(record + 0x24);
+        TextureWindow w;
+        w.base_block = 0;
+        w.x = bxx_u32(record + 0x2C);
+        w.y = bxx_u32(record + 0x30);
+        w.width = bxx_u32(record + 0x34);
+        w.height = bxx_u32(record + 0x38);
+        if (bits == 4) {
+            w.pixel_format = kPixelFormatT4;
+            w.buffer_width = widths[0];
+            w.palette_block = bxx_u32(record + 0x3C);
+        } else if (bits == 8) {
+            w.pixel_format = kPixelFormatT8;
+            w.buffer_width = widths[1];
+            w.palette_block = bxx_u32(record + 0x3C);
+        } else if (bits == 32) {
+            w.pixel_format = kPixelFormatCt32;
+            w.buffer_width = widths[3];
+            w.palette_block = kTextureTwinNoPalette;
+        } else {
+            continue; /* no picture of the game has another depth */
+        }
+        set.windows.push_back(w);
+    }
+    return true;
+}
+
+/* The twins of the picture archives: one per texture set, with the entry that names it. */
+int add_bxx_twins(const ZpkPack *pack, ZpkWriter *writer, const ConvertOptions &options, RenderPackReport &report,
+                  std::map<std::string, bool> &written) {
+    std::map<uint64_t, BxxSet> sets;
+    std::vector<std::pair<uint64_t, std::string>> files;
+    for (uint64_t index = 0, count = zpk_entry_count(pack); index < count; index++) {
+        ZpkEntryInfo info;
+        if (zpk_entry_info(pack, index, &info) != Z_OK || info.tag != 0)
+            continue;
+        const std::string path = info.key;
+        if (ends_with(path, ".bxx") || ends_with(path, ".npr"))
+            files.push_back({index, path});
+    }
+    for (const auto &file : files) {
+        if (options.cancel && options.cancel->load()) {
+            report.error = "interrupted";
+            return Z_ERROR_BUSY;
+        }
+        std::vector<uint8_t> data;
+        std::string error;
+        if (!read_entry(pack, file.first, kBxxSizeLimit, data, error)) {
+            report.notes.push_back(file.second + ": " + error);
+            continue;
+        }
+        if (ends_with(file.second, ".bxx")) {
+            report.bxx_archives++;
+            if (!bxx_add_archive(data.data(), data.size(), file.second, sets, error))
+                report.notes.push_back(file.second + ": " + error);
+            continue;
+        }
+        /* A prepared archive: version 2, an offset for each entry and one more for the end. */
+        if (data.size() < 0x20 || std::memcmp(data.data(), "NLNK", 4) != 0 || bxx_u32(data.data() + 0x10) != 2) {
+            report.notes.push_back(file.second + ": not a prepared archive of version 2");
+            continue;
+        }
+        const uint32_t names_at = bxx_u32(data.data() + 4), table_at = bxx_u32(data.data() + 8);
+        const uint32_t entries = bxx_u32(data.data() + 0x14);
+        if (table_at > data.size() || static_cast<uint64_t>(entries + 1) * 4 > data.size() - table_at ||
+            static_cast<uint64_t>(names_at) + static_cast<uint64_t>(entries) * 0x20 > data.size()) {
+            report.notes.push_back(file.second + ": the entry table is outside the file");
+            continue;
+        }
+        for (uint32_t e = 0; e < entries; e++) {
+            const uint32_t from = bxx_u32(data.data() + table_at + e * 4), to = bxx_u32(data.data() + table_at + e * 4 + 4);
+            const char *entry_name = reinterpret_cast<const char *>(data.data() + names_at + static_cast<size_t>(e) * 0x20);
+            const std::string name = file.second + "#" + std::string(entry_name, strnlen(entry_name, 0x20));
+            if (from > to || to > data.size()) {
+                report.notes.push_back(name + ": the entry lies outside the file");
+                continue;
+            }
+            report.bxx_archives++;
+            if (!bxx_add_archive(data.data() + from, to - from, name, sets, error))
+                report.notes.push_back(name + ": " + error);
+        }
+    }
+    int result = Z_OK;
+    for (auto &entry : sets) {
+        if (result != Z_OK)
+            break;
+        BxxSet &set = entry.second;
+        sort_texture_windows(set.windows);
+        std::vector<uint8_t> twin;
+        std::string error;
+        if (!build_texture_twin(set.xtx.data(), set.xtx.size(), set.windows.data(), set.windows.size(), twin, error)) {
+            report.notes.push_back(set.names[0] + ": " + error);
+            continue;
+        }
+        uint8_t key[16];
+        content_key(set.xtx.data(), set.xtx.size(), key);
+        const std::string name = twin_entry_name(key);
+        if (!written[name]) {
+            result = add_entry(writer, name, twin.data(), twin.size());
+            written[name] = true;
+            report.twins_written++;
+        }
+        if (result == Z_OK) {
+            char lookup[40];
+            std::snprintf(lookup, sizeof(lookup), "bxx:%016llx", static_cast<unsigned long long>(entry.first));
+            result = zpk_writer_add(writer, (kTwinPathPrefix + std::string(lookup)).c_str(), key, 16, 0, 0);
+            report.paths_written++;
+        }
+        report.bxx_set_twins++;
+        report.bxx_images += set.windows.size();
+        report.texture_bytes += twin.size();
+        if (result != Z_OK)
+            report.error = "cannot write the twin of " + set.names[0];
+    }
+    return result;
+}
+
 } // namespace
 
 int build_render_pack(const std::string &main_pack_path, const ConvertOptions &options, RenderPackReport &report) {
@@ -1377,6 +1583,8 @@ int build_render_pack(const std::string &main_pack_path, const ConvertOptions &o
         result = add_texture_and_model_twins(main_pack, writer, options, report, written);
     if (result == Z_OK)
         result = add_effect_twins(main_pack, writer, options, report, written);
+    if (result == Z_OK)
+        result = add_bxx_twins(main_pack, writer, options, report, written);
     if (result == Z_OK)
         result = add_archive_member_paths(main_pack, writer, options, report, written);
     zpk_close(main_pack);

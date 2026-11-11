@@ -1,0 +1,250 @@
+/* The pictures of the picture archives of the shooting game, see x1_bxx_pictures.h. */
+#include "x1_bxx_pictures.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "x1_files.h"
+#include "x1_frame.h"
+#include "zohar/zfs.h"
+#include "zohar/zlog.h"
+#include "zohar/zr_scene.h"
+
+/* The twin's layout, as games/x1/convert/x1_texture_twin.h documents it. */
+#define TWIN_MAGIC 0x3158545Au /* "ZTX1" */
+#define TWIN_VERSION 1u
+#define TWIN_HEADER_BYTES 32
+#define TWIN_RECORD_BYTES 48
+#define TWIN_KEY_BYTES 16
+
+/* The texture set file: "XTX" and a zero, then the size of the file. */
+#define SET_HEADER_BYTES 16
+#define SET_SIZE_LIMIT (16u * 1024u * 1024u)
+
+/* Sets that are open at the same time: the archives of one screen of the game and the
+ * ones of the next, with room for the effect and the interface pictures of a battle. */
+#define SET_SLOTS 40
+#define MISSING_SLOTS 64
+
+typedef struct Window {
+    unsigned int pixel_format, buffer_width, x, y, width, height, palette_block;
+} Window;
+
+typedef struct BxxSet {
+    uint64_t hash;
+    ZrContext *context;
+    ZrTextureSet *set;
+    unsigned int count;
+    Window *windows;
+} BxxSet;
+
+/* The hash of the set that a pointer led to in the frame that was last drawn: the pictures
+ * of a frame are many and the hash is as long as the set. */
+typedef struct HashMemo {
+    const void *xtx;
+    uint32_t frame;
+    uint64_t hash;
+} HashMemo;
+
+static BxxSet sets[SET_SLOTS];
+static HashMemo memo[8];
+static uint64_t missing[MISSING_SLOTS];
+static int missing_count;
+static int next_memo;
+
+static int log_channel(void) {
+    static int channel = -1;
+    if (channel < 0)
+        channel = zlog_channel("x1.bxx");
+    return channel;
+}
+
+static unsigned int get16(const unsigned char *p) {
+    return (unsigned int)p[0] | (unsigned int)p[1] << 8;
+}
+
+static unsigned int get32(const unsigned char *p) {
+    return get16(p) | get16(p + 2) << 16;
+}
+
+uint64_t x1_bxx_set_hash(const void *xtx) {
+    const unsigned char *bytes = xtx;
+    uint64_t hash = 0xCBF29CE484222325ull;
+    unsigned int size;
+    unsigned int i;
+
+    if (!bytes || bytes[0] != 'X' || bytes[1] != 'T' || bytes[2] != 'X' || bytes[3] != 0)
+        return 0;
+    size = get32(bytes + 4);
+    if (size < SET_HEADER_BYTES || size > SET_SIZE_LIMIT)
+        return 0;
+    hash = (hash ^ size) * 0x100000001B3ull;
+    for (i = 0; i + 8 <= size; i += 8) {
+        uint64_t word = (uint64_t)get32(bytes + i) | (uint64_t)get32(bytes + i + 4) << 32;
+
+        hash = (hash ^ word) * 0x100000001B3ull;
+        hash = (hash << 29) | (hash >> 35);
+    }
+    for (; i < size; i++)
+        hash = (hash ^ bytes[i]) * 0x100000001B3ull;
+    return hash;
+}
+
+static uint64_t memo_hash(const void *xtx) {
+    uint32_t frame = x1_frame_flips();
+    int i;
+
+    for (i = 0; i < 8; i++)
+        if (memo[i].xtx == xtx && memo[i].frame == frame)
+            return memo[i].hash;
+    memo[next_memo].xtx = xtx;
+    memo[next_memo].frame = frame;
+    memo[next_memo].hash = x1_bxx_set_hash(xtx);
+    i = next_memo;
+    next_memo = (next_memo + 1) & 7;
+    return memo[i].hash;
+}
+
+static void set_close(BxxSet *set) {
+    const ZGameRunArgs *session = x1_frame_session();
+
+    /* A set of a context that went away went with it. */
+    if (set->set && session && set->context == session->render)
+        zr_texture_set_close(set->set);
+    free(set->windows);
+    memset(set, 0, sizeof(*set));
+}
+
+static int set_open(BxxSet *set, uint64_t hash) {
+    const ZGameRunArgs *session = x1_frame_session();
+    char name[40];
+    unsigned char key[TWIN_KEY_BYTES];
+    ZfsFile *entry;
+    const void *twin = 0;
+    const unsigned char *bytes;
+    size_t twin_size = 0;
+    unsigned int count, i;
+    int ok;
+
+    if (!session || !session->render || !session->files)
+        return -1;
+    snprintf(name, sizeof(name), "twin:bxx:%016llx", (unsigned long long)hash);
+    entry = zfs_open(session->files, name);
+    if (!entry)
+        return -1;
+    ok = zfs_size(entry) == TWIN_KEY_BYTES && zfs_read(entry, 0, key, TWIN_KEY_BYTES) == 0;
+    zfs_close(entry);
+    if (!ok || zfs_twin_open(session->files, key, &twin, &twin_size) != 0)
+        return -1;
+    bytes = twin;
+    ok = twin_size >= TWIN_HEADER_BYTES && get32(bytes) == TWIN_MAGIC && get32(bytes + 4) == TWIN_VERSION;
+    count = ok ? get32(bytes + 28) : 0;
+    ok = ok && count <= (twin_size - TWIN_HEADER_BYTES) / TWIN_RECORD_BYTES;
+    if (ok) {
+        set->windows = calloc(count ? count : 1, sizeof(Window));
+        ok = set->windows != 0;
+    }
+    if (ok) {
+        for (i = 0; i < count; i++) {
+            const unsigned char *record = bytes + TWIN_HEADER_BYTES + (size_t)i * TWIN_RECORD_BYTES;
+            Window *window = &set->windows[i];
+
+            window->width = get16(record);
+            window->height = get16(record + 2);
+            window->buffer_width = get16(record + 36);
+            window->pixel_format = get16(record + 38);
+            window->x = get16(record + 40);
+            window->y = get16(record + 42);
+            window->palette_block = get32(record + 44);
+        }
+    }
+    zfs_twin_release(session->files, twin);
+    if (!ok) {
+        free(set->windows);
+        set->windows = 0;
+        return -1;
+    }
+    set->set = zr_texture_set_open(session->render, session->files, key);
+    if (!set->set || zr_texture_set_image_count(set->set) != count) {
+        if (set->set)
+            zr_texture_set_close(set->set);
+        free(set->windows);
+        memset(set, 0, sizeof(*set));
+        return -1;
+    }
+    set->context = session->render;
+    set->count = count;
+    set->hash = hash;
+    return 0;
+}
+
+static BxxSet *set_find(uint64_t hash) {
+    const ZGameRunArgs *session = x1_frame_session();
+    int i, free_slot = -1;
+
+    for (i = 0; i < SET_SLOTS; i++) {
+        if (sets[i].set && sets[i].hash == hash) {
+            if (session && sets[i].context == session->render)
+                return &sets[i];
+            set_close(&sets[i]);
+        }
+        if (!sets[i].set && free_slot < 0)
+            free_slot = i;
+    }
+    if (free_slot < 0) {
+        /* A full table means a new screen: the oldest goes. */
+        set_close(&sets[0]);
+        free_slot = 0;
+    }
+    if (set_open(&sets[free_slot], hash) != 0)
+        return 0;
+    return &sets[free_slot];
+}
+
+static void note_missing(uint64_t hash, const char *what) {
+    int i;
+
+    for (i = 0; i < missing_count; i++)
+        if (missing[i] == hash)
+            return;
+    if (missing_count < MISSING_SLOTS)
+        missing[missing_count++] = hash;
+    zlog_write(log_channel(), ZLOG_WARN, "not drawn: the render pack has no twin %s for the picture set %016llx", what,
+               (unsigned long long)hash);
+}
+
+ZrImage *x1_bxx_picture_image(const void *xtx, unsigned int pixel_format, unsigned int buffer_width, unsigned int x,
+                              unsigned int y, unsigned int width, unsigned int height, unsigned int palette_block) {
+    uint64_t hash = memo_hash(xtx);
+    BxxSet *set;
+    unsigned int i;
+
+    if (hash == 0)
+        return 0;
+    set = set_find(hash);
+    if (!set) {
+        note_missing(hash, "entry");
+        return 0;
+    }
+    for (i = 0; i < set->count; i++) {
+        const Window *window = &set->windows[i];
+
+        if (window->pixel_format == pixel_format && window->buffer_width == buffer_width && window->x == x &&
+            window->y == y && window->width == width && window->height == height &&
+            window->palette_block == palette_block)
+            return zr_texture_set_image(set->set, i);
+    }
+    note_missing(hash, "window");
+    return 0;
+}
+
+void x1_bxx_pictures_release(void) {
+    int i;
+
+    for (i = 0; i < SET_SLOTS; i++)
+        if (sets[i].set)
+            set_close(&sets[i]);
+    missing_count = 0;
+    memset(memo, 0, sizeof(memo));
+}

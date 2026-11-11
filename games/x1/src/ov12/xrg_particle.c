@@ -3,63 +3,55 @@
  */
 #include "common.h"
 #include "shared.h"
-#include "main/xgl_packet.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_heap.h"
 #include "ov12/rg_singleton_id.h"
 #include "ov12/rg_draw.h"
 #include "ov12/xrg_particle.h"
 #include "ov12/xrg_rand_int.h"
-#include "main/nml_model_set.h"
-#include "ov12/xrg_bxx_ps2.h"
+#include "ov12/xrg_bxx_pic.h"
+#include "x1_frame.h"
+#include "x1_nml.h"
 #include "x1_vec.h"
+#include "zohar/zr.h"
 
-/* The GS register _Disp resets; not in main/xgl_packet.h. */
-#define SCE_GS_PABE 0x49
+/* The model library queues a function that draws with the frame services where it sends direct data. */
+extern void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 
-/* Particles drawn per packet before it is sent. */
+/* Particles drawn per drawing function before it is queued. */
 #define XRG_PARTICLE_DISP_BATCH 32
 /* Particles whose projected depth reaches this are skipped. */
 #define XRG_PARTICLE_DEPTH_LIMIT 28000.0f
-/* Largest projected half-size, in 12.4 fixed point, a sprite may have. */
+/* Largest projected half-size, in sixteenths of a pixel, a sprite may have. */
 #define XRG_PARTICLE_SPRITE_HALF_MAX 2047u
 /* Upper bound of a particle's size (appearance.vec[0]). */
 #define XRG_PARTICLE_SIZE_MAX 100.0f
-/* The GS primitive coordinate range, 4096 pixels in 12.4 fixed point. */
-#define XRG_PARTICLE_GS_COORD_LIMIT 0x10000
-/* One sprite is a textured, alpha-blended triangle strip of eight vertices. */
-#define XRG_PARTICLE_SPRITE_PRIM (GS_PRIM_TRISTRIP | GS_PRIM_TME | GS_PRIM_ABE | GS_PRIM_FST)
-/* Its register list: RGBAQ, then (UV, XYZF2) four times. */
-#define XRG_PARTICLE_SPRITE_NREG 9
-#define XRG_PARTICLE_SPRITE_REGS 0x434343431ULL
-
+/* The range of the drawing space of the original's graphics chip, 4096 pixels in sixteenths. */
+#define XRG_PARTICLE_COORD_LIMIT 0x10000
 /*
- * _openVifGif and _openVifGifAD build the 128-bit GIF tag that sceVif1PkOpenGifTag
- * takes: bit 15 is EOP, bit 46 is PRE, bits 47..57 are PRIM, bits 60..63 are NREG, and
- * the high 64 bits hold the REGS descriptor. The union stores the two halves as 64-bit
- * fields and reads the 16 bytes back as one quadword.
+ * The drawing space has its origin 1792 pixels left of and 1824 pixels above the picture's
+ * top left corner. The 2D interface counts from the corner.
  */
-typedef union XrgParticleGifTag {
-    struct {
-        u64 lo;
-        u64 hi;
-    } part;
-    Quadword quad;
-} XrgParticleGifTag;
+#define XRG_PARTICLE_HOME_X 28672
+#define XRG_PARTICLE_HOME_Y 29184
+/* The constant of the blend that adds the sprite to the picture, 128 is 1.0. */
+#define XRG_PARTICLE_BLEND_FIXED 0x80
 
-static void _openVifGif(XglPacket *packet, unsigned int prim, unsigned int nreg, u64 regs) {
-    XrgParticleGifTag tag;
+/* The picture the particles of one request are cut from, as its image and texture ranges. */
+typedef struct XrgParticleSprite {
+    ZrImage *image;
+    float sLow;
+    float tLow;
+    float sHigh;
+    float tHigh;
+} XrgParticleSprite;
 
-    tag.part.lo = (1u << 15) | (1ULL << 46) | ((u64)prim << 47) | ((u64)nreg << 60);
-    tag.part.hi = regs;
-    sceVif1PkAlign(packet, 2, 3);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkOpenGifTag(packet, tag.quad);
-}
-
-/* Fixed GIF tag for the A+D path: EOP set, NREG 1 and REGS 0xE (the A+D register code). */
-const XrgParticleGifTag x1_particleGifTag = {.part = {0x1000000000008000ULL, 0x000000000000000EULL}};
+/* What a batch hands to the model library: the state and the sprites, four corners each. */
+typedef struct XrgParticleBatch {
+    ZrState state;
+    int count;
+    Zr2dVertex vertex[];
+} XrgParticleBatch;
 
 const char x1_particleAssertDriverNotNil[] = "pDrv != NIL";
 
@@ -76,22 +68,6 @@ const char x1_particleAssertPicNotNil[] = "pPic != NIL";
 const char x1_particleAssertPNotNil[] = "p != NIL";
 
 const char x1_particleAssertArrayNotNil[24] = "pArray != NIL";
-
-static void _openVifGifAD(XglPacket *packet) {
-    XrgParticleGifTag tag;
-
-    tag = x1_particleGifTag;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAlign(packet, 2, 3);
-    sceVif1PkOpenDirectCode(packet, 0);
-    sceVif1PkOpenGifTag(packet, tag.quad);
-}
-
-/* Closes the GIF tag and the direct-HL code section of the packet. */
-static void _closeVifGif(XglPacket *packet) {
-    sceVif1PkCloseGifTag(packet);
-    sceVif1PkCloseDirectHLCode(packet);
-}
 
 static void _InitDriver(XrgParticleDriver *driver) {
     if (driver == 0) {
@@ -227,143 +203,160 @@ static void _Calc(XrgParticle *particle, int count, float rate, float elapsed) {
 
 static RgDrawView *s_pCurView_00A511F4;
 
+/* The batch's drawing function, called by the model library's flush: every sprite as a strip. */
+static void _DrawBatch(void *user) {
+    const XrgParticleBatch *batch = user;
+    ZrFrame *frame = x1_frame_current();
+    int i;
+
+    zr_2d_set_state(frame, &batch->state);
+    for (i = 0; i < batch->count; i++) {
+        zr_2d_strip(frame, &batch->vertex[i * 4], 4);
+    }
+}
+
+/* Queues the sprites of a batch with the state of the request. */
+static void _SendBatch(const XrgParticleSprite *sprite, const Zr2dVertex *vertices, int count, int mode) {
+    XrgParticleBatch *batch;
+
+    batch = x1_nml_frame_alloc(sizeof(*batch) + (size_t)count * 4 * sizeof(vertices[0]));
+    if (batch == 0) {
+        return;
+    }
+    /* The sprites are added to the picture with a constant, written whatever the alpha test
+     * says (the original's test never passes and keeps the color on failure), where their
+     * depth is greater and without writing depth. */
+    zr_state_default(&batch->state);
+    batch->state.blend = ZR_BLEND_FIXED_ADD;
+    batch->state.fixed_alpha = XRG_PARTICLE_BLEND_FIXED;
+    batch->state.alpha_test = ZR_ATEST_NEVER;
+    batch->state.alpha_fail = ZR_AFAIL_COLOR_ONLY;
+    batch->state.depth_test = ZR_DEPTH_GREATER;
+    batch->state.depth_write = 0;
+    batch->state.texture.kind = ZR_TEXTURE_IMAGE;
+    batch->state.texture.image = sprite->image;
+    batch->state.texture_function = ZR_TFX_MODULATE;
+    batch->state.texture_alpha = 1;
+    batch->state.filter_linear = 0;
+    batch->state.clamp_u = 1;
+    batch->state.clamp_v = 1;
+    batch->count = count;
+    memcpy(batch->vertex, vertices, (size_t)count * 4 * sizeof(vertices[0]));
+    x1_nmlModelDirectDraw(mode, _DrawBatch, batch);
+}
+
+/* One corner of a sprite at a position of the drawing space. */
+static void _Corner(Zr2dVertex *vertex, int x, int y, int z, uint32_t rgba, float s, float t) {
+    memset(vertex, 0, sizeof(*vertex));
+    vertex->x = x - XRG_PARTICLE_HOME_X;
+    vertex->y = y - XRG_PARTICLE_HOME_Y;
+    vertex->z = (uint32_t)z & 0xFFFFFFu;
+    vertex->rgba = rgba;
+    vertex->s = s;
+    vertex->t = t;
+    vertex->q = 1.0f;
+    vertex->fog = 255;
+}
+
+static RgDrawView *s_pCurView_00A511F4;
+
 /*
- * Projects the particles and sends the visible ones as GS sprite packets. Particles
- * are handled in batches of XRG_PARTICLE_DISP_BATCH.
+ * Projects the particles and queues the visible ones as sprites of a textured, blended
+ * strip of four corners. Particles are handled in batches of XRG_PARTICLE_DISP_BATCH.
  */
-static void x1__Disp(XrgParticle *pPoints, unsigned int count, long long tex0, XrgParticleRow *rows) {
+static void x1__Disp(XrgParticle *pPoints, unsigned int count, const XrgParticleSprite *sprite) {
     float depthLimit = XRG_PARTICLE_DEPTH_LIMIT;
-    XrgParticleRow work[13];
-    unsigned char *packet = (unsigned char *)work;
-    RgDrawView *pView;
+    Zr2dVertex vertices[XRG_PARTICLE_DISP_BATCH * 4];
+    RgDrawView *pView = s_pCurView_00A511F4;
     unsigned int done;
     int n;
     int rem;
-    int ret;
-    int mask;
-    XrgParticleRow *pStore;
+    int sprites;
     Matrix4 view;
     Vector4 axisX;
     Vector4 axisY;
-    float reciprocal;
-
-    *(DoublewordAlignedVector4 *)&work[2] = (DoublewordAlignedVector4){128.0f, 128.0f, 128.0f, 128.0f};
-    pView = s_pCurView_00A511F4;
-    sceVif1PkInit((XglPacket *)packet, SCRATCHPAD_BASE);
-    _openVifGifAD((XglPacket *)packet);
-    sceVif1PkAddGsAD((XglPacket *)packet, SCE_GS_TEXFLUSH, 0);
-    sceVif1PkAddGsAD((XglPacket *)packet, SCE_GS_TEST_1, 0x73001ULL);
-    sceVif1PkAddGsAD((XglPacket *)packet, SCE_GS_CLAMP_1, 0x3fc003fc000ULL);
-    sceVif1PkAddGsAD((XglPacket *)packet, SCE_GS_PABE, 0);
-    sceVif1PkAddGsAD((XglPacket *)packet, SCE_GS_ALPHA_1, 0x8000000068ULL);
-    sceVif1PkAddGsAD((XglPacket *)packet, SCE_GS_TEX0_1, (unsigned long long)tex0);
-    _closeVifGif((XglPacket *)packet);
+    Vector4 scaledAxis;
 
     /* The view matrix and the axis vectors, kept for the whole call. */
     __builtin_memcpy(view, pView->viewMatrix, sizeof(view));
     axisX = x1_vec_load(pView->axisX);
     axisY = x1_vec_load(pView->axisY);
-    x1_vec_store(&work[4], axisX);
-    work[4].vec[0] *= 0.375f;
-    work[4].vec[1] *= 0.375f;
-    x1_XrgUnitVector(work[3].vec);
-    pStore = &work[5];
+    scaledAxis = axisX;
+    scaledAxis.x *= 0.375f;
+    scaledAxis.y *= 0.375f;
     for (done = 0; done < count; done += XRG_PARTICLE_DISP_BATCH) {
         n = XRG_PARTICLE_DISP_BATCH;
         rem = count - done;
         if (!(n < rem)) {
             n = rem;
         }
+        sprites = 0;
         for (; n-- > 0; pPoints++) {
-            XrgParticleRow *pDir = &work[3];
-            XrgParticleRow *pScratch = &work[6];
-            XrgParticleRow *pScale = &work[7];
-            XrgParticleRow *pSprite = &work[12];
-            XrgParticleRow *pConst = &work[2];
+            /* The point through the view matrix, its clip judgement against its own w, then
+             * the perspective division and axisY + p * axisX on all four lanes. */
+            Vector4 point = x1_vec_apply_point(view, x1_vec_load(pPoints->position.vec));
+            Vector4 screen;
+            Vector4 half;
+            Vector4 extent;
+            int center[4];
+            int size[2];
+            unsigned int mask = x1_vec_clip_judgement(point, point.w) & 0x3f;
+            float reciprocal = x1_vec_quotient(1.0f, point.w);
+            float intensity;
+            uint32_t channel;
+            uint32_t rgba;
+            int ix;
+            int iy;
+            int x0;
+            int x1;
 
-            {
-                /* The point through the view matrix, its clip judgement against its own w,
-                 * then the perspective division and axisY + p * axisX on all four lanes. */
-                Vector4 point = x1_vec_apply_point(view, x1_vec_load(pPoints));
-                Vector4 screen;
-
-                mask = (int)(x1_vec_clip_judgement(point, point.w) & 0x3f);
-                reciprocal = x1_vec_quotient(1.0f, point.w);
-                screen = x1_vec_add(axisY, x1_vec_mul(x1_vec_scale(point, reciprocal), axisX));
-                screen.w = 0.0f;
-                x1_vec_store(pScratch, screen);
-                _StoreFixed(pStore, screen, 4);
-            }
-            /* The newest clip judgement rejects particles outside the view. */
-            if (mask != 0) {
+            screen = x1_vec_add(axisY, x1_vec_mul(x1_vec_scale(point, reciprocal), axisX));
+            screen.w = 0.0f;
+            /* A particle outside the view, or at or beyond the depth limit, is skipped. */
+            if (mask != 0 || !(screen.z < depthLimit)) {
                 continue;
             }
-            /* Particles at or beyond the depth limit are skipped. */
-            if (work[6].vec[2] < depthLimit) {
-                int ix;
-                int iy;
-                int x0;
-                int x1;
-                Quadword corner;
+            center[0] = x1_vec_to_fixed(screen.x, 4);
+            center[1] = x1_vec_to_fixed(screen.y, 4);
+            center[2] = x1_vec_to_fixed(screen.z, 4);
+            center[3] = x1_vec_to_fixed(screen.w, 4);
+            /* The half size of the sprite on the screen: the particle's size, halved and
+             * divided by the depth, along the view's scaled axes. */
+            half = x1_vec_make(pPoints->appearance.vec[0] * 0.5f, pPoints->appearance.vec[0] * 0.5f, 0.0f, 1.0f);
+            half = x1_vec_scale(half, reciprocal);
+            extent = x1_vec_mul(half, scaledAxis);
+            if (pPoints->appearance.word[2] != 0) {
+                extent.x *= cosf(pPoints->appearance.vec[2]);
+            }
+            if (pPoints->appearance.word[3] != 0) {
+                extent.y *= cosf(pPoints->appearance.vec[3]);
+            }
+            size[0] = x1_vec_to_fixed(extent.x, 4);
+            size[1] = x1_vec_to_fixed(extent.y, 4);
+            ix = size[0];
+            if ((unsigned int)(ix - 1) >= XRG_PARTICLE_SPRITE_HALF_MAX) {
+                continue;
+            }
+            /* Every channel is the particle's intensity of 128. */
+            intensity = pPoints->appearance.vec[1];
+            channel = (uint32_t)x1_vec_to_fixed(128.0f * intensity, 0) & 0xFFu;
+            rgba = channel | channel << 8 | channel << 16 | channel << 24;
+            x0 = center[0] - ix;
+            x1 = center[0] + ix;
+            if (x0 > 0 && x1 < XRG_PARTICLE_COORD_LIMIT) {
+                Zr2dVertex *quad = &vertices[sprites * 4];
 
-                work[3].vec[1] = work[3].vec[0] = pPoints->appearance.vec[0] * 0.5f;
-                x1_vec_store(pDir, x1_vec_scale(x1_vec_load(pDir), reciprocal));
-                work[7].vec[0] = work[3].vec[0] * work[4].vec[0];
-                work[7].vec[1] = work[3].vec[1] * work[4].vec[1];
-                work[7].vec[2] = work[3].vec[2] * work[4].vec[2];
-                work[7].vec[3] = work[3].vec[3] * work[4].vec[3];
-                if (pPoints->appearance.word[2] != 0) {
-                    work[7].vec[0] *= cosf(pPoints->appearance.vec[2]);
-                }
-                if (pPoints->appearance.word[3] != 0) {
-                    work[7].vec[1] *= cosf(pPoints->appearance.vec[3]);
-                }
-                _StoreFixed(pScale, x1_vec_load(pScale), 4);
-                ix = work[7].word[0];
-                if ((unsigned int)(ix - 1) >= XRG_PARTICLE_SPRITE_HALF_MAX) {
-                    continue;
-                }
-                work[12].vec[0] = pPoints->appearance.vec[1];
-                _StoreFixed(pSprite, x1_vec_scale(x1_vec_load(pConst), pSprite->vec[0]), 0);
-                corner = work[5].quad;
-                work[8].quad = corner;
-                work[9].quad = corner;
-                x0 = work[8].word[0] - ix;
-                x1 = work[9].word[0] + ix;
-                work[10].quad = corner;
-                work[11].quad = corner;
-                work[8].word[0] = x0;
-                work[9].word[0] = x1;
-                if (x0 > 0) {
-                    x0 = XRG_PARTICLE_GS_COORD_LIMIT;
-                    if (x1 < x0) {
-                        iy = work[7].word[1];
-                        work[10].word[0] -= ix;
-                        work[8].word[1] -= iy;
-                        work[9].word[1] -= iy;
-                        work[11].word[0] += ix;
-                        work[10].word[1] += iy;
-                        work[11].word[1] += iy;
-                        _openVifGif((XglPacket *)packet, XRG_PARTICLE_SPRITE_PRIM, XRG_PARTICLE_SPRITE_NREG,
-                                    XRG_PARTICLE_SPRITE_REGS);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, work[12].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, rows[0].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, work[8].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, rows[1].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, work[9].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, rows[2].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, work[10].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, rows[3].quad);
-                        sceVif1PkAddGsPacked((XglPacket *)packet, work[11].quad);
-                        _closeVifGif((XglPacket *)packet);
-                    }
-                }
+                iy = size[1];
+                _Corner(&quad[0], x0, center[1] - iy, center[2], rgba, sprite->sLow, sprite->tLow);
+                _Corner(&quad[1], x1, center[1] - iy, center[2], rgba, sprite->sHigh, sprite->tLow);
+                _Corner(&quad[2], x0, center[1] + iy, center[2], rgba, sprite->sLow, sprite->tHigh);
+                _Corner(&quad[3], x1, center[1] + iy, center[2], rgba, sprite->sHigh, sprite->tHigh);
+                sprites++;
             }
         }
-        /* Send the batch when its packet holds data, then start a new packet. */
-        if ((ret = sceVif1PkSize((XglPacket *)packet)) != 0) {
-            x1_nmlModelDirectSend(pView->projectionMode, (void *)SCRATCHPAD_BASE, ret);
-            sceVif1PkInit((XglPacket *)packet, SCRATCHPAD_BASE);
+        /* Queue the batch when it holds sprites. */
+        if (sprites != 0) {
+            _SendBatch(sprite, vertices, sprites, pView->projectionMode);
         }
     }
 }
@@ -469,19 +462,14 @@ void x1_XrgParticleDriverPassTime(XrgParticleDriver *pDrv, float elapsed) {
 extern const char x1_particleAssertEnvNotNil[];
 extern const char x1_particleAssertViewNotNil[];
 
-/* Draw callback: sends each display request's texture and draws its particles through _Disp. */
+/* Draw callback: draws each display request's particles with the request's picture through _Disp. */
 void x1__DrawDriver(void *pObject, RgDrawStudio *pStudio) {
     XrgParticleDriver *driver = pObject;
     RgDrawView *pView;
-    RgBxx *pOwner = 0;
     XrgParticleDispReq *req;
     RgBxxPic *pic;
-    XrgParticleRow rows[4];
-    long long tex0;
+    XrgParticleSprite sprite;
     unsigned int i;
-    int dx;
-    int dy;
-    int py;
 
     if (driver == 0) {
         x1_assert_prog(x1_particleAssertDriverNotNil, x1_particleSourcePath, 459);
@@ -497,24 +485,16 @@ void x1__DrawDriver(void *pObject, RgDrawStudio *pStudio) {
     for (i = 0; i < driver->m_uReqDispNum; i++) {
         req = &driver->dispReq[i];
         pic = req->pPic;
-        if (pic->pOwner != pOwner) {
-            pOwner = pic->pOwner;
-            x1_nmlModelDirectSendXtx(pView->projectionMode, x1_RgBxxGetXtx(pOwner));
+        sprite.image = x1_XrgBxxPicImage(pic);
+        if (sprite.image == 0) {
+            continue;
         }
-        tex0 = x1_XrgBxxPs2Tex0(pic);
-        rows[0].quad = 0;
-        rows[0].word[0] = pic->x * 16 + 8;
-        rows[0].word[1] = pic->y * 16 + 8;
-        rows[1].quad = rows[0].quad;
-        rows[2].quad = rows[0].quad;
-        rows[3].quad = rows[0].quad;
-        dx = pic->width * 16 - 16;
-        dy = pic->height * 16 - 16;
-        rows[3].word[0] += dx;
-        rows[1].word[0] += dx;
-        rows[3].word[1] += dy;
-        rows[2].word[1] += dy;
-        x1__Disp(req->pPoints, req->count, tex0, rows);
+        /* The sprite takes the picture inset by half a texel on every side. */
+        sprite.sLow = 0.5f / (float)pic->width;
+        sprite.tLow = 0.5f / (float)pic->height;
+        sprite.sHigh = ((float)pic->width - 0.5f) / (float)pic->width;
+        sprite.tHigh = ((float)pic->height - 0.5f) / (float)pic->height;
+        x1__Disp(req->pPoints, req->count, &sprite);
     }
 }
 
@@ -551,11 +531,7 @@ XrgParticle *x1_CreateArrayOfXrgParticle(int count) {
     }
     pElement = pArray;
     for (i = 0; i < count; i++) {
-        pElement->position.quad = 0;
-        pElement->velocity.quad = 0;
-        pElement->acceleration.quad = 0;
-        pElement->appearance.quad = 0;
-        pElement->appearanceRate.quad = 0;
+        memset(pElement, 0, sizeof(*pElement));
         pElement->position.vec[3] = 1.0f;
         pElement++;
     }
@@ -568,8 +544,6 @@ void x1_DisposeArrayOfXrgParticle(XrgParticle *array) {
     }
     x1_RgHeapFree(x1_InstanceOfRgHeapData(), array, x1_particleSourcePath, 544);
 }
-
-static RgDrawView *s_pCurView_00A511F4 = 0;
 
 const char x1_particleAssertD128Size[] = "sizeof(D128) == 16";
 

@@ -600,3 +600,15 @@ src/ov12/rg_simple_db.h
 src/ov12/rg_text_info.c
 src/ov12/rg_weapon.c
 src/ov12/rg_weapon.h
+src/ov12/rg_main.c
+src/ov12/rg_main.h
+src/ov12/rg_select_agws.c
+src/ov12/rg_select_agws.h
+src/ov12/rg_select_robot.c
+src/ov12/rg_draw.c
+src/ov12/rg_camera.c
+src/ov12/xrg_paint2d.c
+src/ov12/xrg_particle.c
+src/ov12/xrg_sound.c
+src/ov12/xrg_sound.h
+src/ov12/xrg_bxx_pic.c

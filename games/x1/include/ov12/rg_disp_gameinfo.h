@@ -6,7 +6,7 @@
 #include "ov12/xrg_paint2d.h"
 
 /* The size RgHeapAlloc is called with (CreateRgDispGameInfo). */
-#define RG_DISP_GAME_INFO_SIZE 0x70
+#define RG_DISP_GAME_INFO_SIZE sizeof(RgDispGameInfo)
 
 /*
  * The lock-on style indicator drawn around the sub (target) robot for the

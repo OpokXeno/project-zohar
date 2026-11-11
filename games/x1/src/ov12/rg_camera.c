@@ -1,6 +1,8 @@
 /*
  * OV12 original TU 16: 0x00a10f20..0x00a129c8 (43 functions)
  */
+#include <stddef.h>
+
 #include "common.h"
 #include "shared.h"
 #include "ov12/assert_prog.h"
@@ -25,7 +27,6 @@
 /* Largest sideways drift per frame of the camera yaw (pi / 80). */
 #define RG_CAMERA_TURN_STEP 0.039269908f
 
-#define offsetof(type, member) ((unsigned int)&((type *)0)->member)
 
 extern const char x1_cameraDumpRollText[];
 extern const char x1_cameraDumpAdvanceText[];

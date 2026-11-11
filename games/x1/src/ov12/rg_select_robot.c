@@ -6,6 +6,7 @@
 #include "shared.h"
 #include "main/act_1.h"
 #include "main/act_2.h"
+#include "main/xgl_cd.h"
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
 #include "main/xgl_studio.h"
@@ -30,8 +31,8 @@
 #define SELECT_ROBOT_ARENA_SIZE 0xC00000U
 #define SELECT_ROBOT_REGION_SIZE 0xC0000
 
-/* Size of the weapon child records, which stop before heapBuffer. */
-#define SELECT_ROBOT_CHILD_SIZE 356
+/* Size of the weapon child records. */
+#define SELECT_ROBOT_CHILD_SIZE sizeof(RgSelectRobot)
 
 #define SELECT_ROBOT_NO_ACTOR (-1)
 
@@ -132,7 +133,7 @@ const char x1_selectRobotAssertContNotNil[16] = "pCont != NIL";
  * It counts the read when a requester (s_pWhoAreYou) is on file to receive it,
  * and logs a warning otherwise. Every other code is ignored.
  */
-static void _ReadCallback(int completionCode) {
+static void _ReadCallback(int completionCode, int value) {
     if (completionCode < CD_READ_ERROR_LIMIT) {
         return;
     }
@@ -205,7 +206,7 @@ static int _IsEndOfLoad(void) {
 static void _JobLoad(void) {
     if (s_uReqNum != 0 && s_uOkNum < s_uReqNum) {
         if (s_bLoading == 0 &&
-            x1_xglCdReadFile(s_aszData[s_uOkNum], s_apBuf[s_uOkNum], CD_READ_MODE_BUFFER, (int)_ReadCallback) >= 0) {
+            x1_xglCdReadFileCallback(s_aszData[s_uOkNum], s_apBuf[s_uOkNum], CD_READ_MODE_BUFFER, _ReadCallback) >= 0) {
             s_bLoading = 1;
         }
         return;

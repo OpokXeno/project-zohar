@@ -5,13 +5,18 @@
 #include "shared.h"
 #include "ov12/xrg_paint2d.h"
 #include "ov12/rg_draw.h"
+#include "ov12/rg_error.h"
 #include "ov12/rg_singleton_id.h"
 #include "ov12/xrg_rand_int.h"
-#include "main/xgl_packet.h"
-#include "x1_vec.h"
-#include "main/nml_model_set.h"
-#include "ov12/xrg_bxx_ps2.h"
+#include "ov12/xrg_bxx_pic.h"
 #include "ov12/rg_heap.h"
+#include "x1_frame.h"
+#include "x1_nml.h"
+#include "x1_vec.h"
+#include "zohar/zr.h"
+
+/* The model library queues a function that draws with the frame services where it sends direct data. */
+extern void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 
 /* Largest vertex coordinate _CalcRectangle lets the far corners reach. */
 #define XRG_PAINT2D_COORD_MAX 0x3FFF
@@ -25,8 +30,8 @@
 #define XRG_PAINT2D_ANCHOR_FULL 2
 
 /*
- * XrgPaint2DDrawReq.offsetMode: the low two bits pick how _CalcOffset derives
- * the screen position; the other bits are flags.
+ * XrgPaint2DOffsetSpec.mode: the low two bits pick how _CalcOffset derives
+ * the screen position and the other bits are flags.
  */
 #define XRG_PAINT2D_OFFSET_HOME 0     /* the screen home position */
 #define XRG_PAINT2D_OFFSET_2D 1       /* home plus a 2D offset */
@@ -34,16 +39,15 @@
 #define XRG_PAINT2D_OFFSET_3D_FORCE 3 /* 3D point clamped to a radius */
 #define XRG_PAINT2D_OFFSET_KIND_MASK 3
 #define XRG_PAINT2D_OFFSET_LINEAR 8      /* average with the explicit linear pair */
-#define XRG_PAINT2D_OFFSET_OVERRIDE 0x10 /* offsetResult.i.y is an override block */
+#define XRG_PAINT2D_OFFSET_OVERRIDE 0x10 /* the offset's result block is given */
 
 /* XrgPaint2DDrawReq.uvMode bits set by the explicit UV setters. */
 #define XRG_PAINT2D_UV_OFFSET 1
 #define XRG_PAINT2D_UV_SIZE 2
 
 /*
- * What a geometry callback returns and the draw callback receives (flags & 3
- * as the primitive): 0 nothing to draw, 1 a two-corner sprite, 2 a
- * four-corner strip, 6 (strip plus the depth-test bit) a projected line.
+ * What a geometry callback returns (flags & 3 as the primitive): 0 nothing to draw, 1 a
+ * two-corner sprite, 2 a four-corner strip, 6 (strip plus the depth-test bit) a projected line.
  */
 #define XRG_PAINT2D_GEOM_SPRITE 1
 #define XRG_PAINT2D_GEOM_QUAD 2
@@ -51,56 +55,50 @@
 #define XRG_PAINT2D_GEOM_DEPTH_TEST 4
 #define XRG_PAINT2D_GEOM_LINE (XRG_PAINT2D_GEOM_QUAD | XRG_PAINT2D_GEOM_DEPTH_TEST)
 
-/* The request ring holds at most this many requests. */
-#define XRG_PAINT2D_MAX_REQUESTS 255
-
-/* Packed GIF register descriptors of the vertex packets. */
-#define XRG_PAINT2D_REGS_COLOR_4_XYZ 0x44441
-#define XRG_PAINT2D_REGS_COLOR_2_UV_XYZ 0x43431
-#define XRG_PAINT2D_REGS_COLOR_4_UV_XYZ 0x434343431ULL
-
-/* GS TEST_1 values: depth test always passes, or only greater passes. */
-#define XRG_PAINT2D_TEST_ZALWAYS 0x31001
-#define XRG_PAINT2D_TEST_ZGREATER 0x71001
-
-#define XRG_PAINT2D_VIF_FLUSHA 0x13000000
 #define XRG_PAINT2D_COLOR_HALF 0x7F
 
-/*
- * The 128-bit VIF1 GIF tag sceVif1PkOpenGifTag takes in the single register
- * the original loads with one `lq`; no wide arithmetic is done on it: bit 15
- * is EOP, bit 46 is PRE, bits 47..57 are PRIM, bits 60..63 are NREG, and the
- * high 64 bits are the REGS descriptor. The union lets the two halves be
- * stored as ordinary 64-bit fields and the whole 16 bytes be read back as the
- * single register sceVif1PkOpenGifTag takes.
- */
-
-typedef union XrgPaint2DGifTag {
-    struct {
-        u64 lo;
-        u64 hi;
-    } part;
-    Quadword quad;
-} XrgPaint2DGifTag;
+/* The depth every rectangle is drawn at. */
+#define XRG_PAINT2D_RECT_DEPTH 0x40000
 
 /*
- * Partial view of main's DispEnv: the display bitfields at +0x18 (magh only
- * is read here).
+ * The drawing space of the graphics chip the original drew for has its origin 1792 pixels
+ * left of and 1824 pixels above the picture's top left corner (the centre of a space of
+ * 4096 pixels, less half the picture). The 2D interface counts from the corner.
  */
-extern struct XrgPaint2DDispEnvView {
-    u64 flags;
-    unsigned char unmodeled_08[0x10];
+#define XRG_PAINT2D_HOME_X 28672
+#define XRG_PAINT2D_HOME_Y 29184
+
+/* Dots of the video signal across the picture that the display's pixel width derives from. */
+#define XRG_PAINT2D_DISPLAY_DOTS 2560
+
+/* One point of the screen: fixed point sixteenths of pixels or the floats they come from. */
+typedef union ScreenPoint {
     struct {
-        unsigned int dx : 12;
-        unsigned int dy : 11;
-        unsigned int magh : 4;
-        unsigned int magv : 2;
-        unsigned int unmodeled_29 : 3;
-        unsigned int dw : 12;
-        unsigned int dh : 11;
-        unsigned int unmodeled_55 : 9;
-    } display;
-} x1_DispEnv;
+        int x;
+        int y;
+        int z;
+        int w;
+    } i;
+    struct {
+        float x;
+        float y;
+        float z;
+        float w;
+    } f;
+} ScreenPoint;
+
+/* One primitive of a flush: its state, and two corners (a sprite) or four (a strip). */
+typedef struct XrgPaint2DPrim {
+    ZrState state;
+    int count;
+    Zr2dVertex vertex[4];
+} XrgPaint2DPrim;
+
+/* What a flush hands to the model library: the primitives, drawn in order. */
+typedef struct XrgPaint2DBatch {
+    int count;
+    XrgPaint2DPrim prim[];
+} XrgPaint2DBatch;
 
 /* The current view and its screen metrics, set by _Paint2DFlush. */
 static RgDrawView *s_pCurView_00A51220;
@@ -118,137 +116,79 @@ extern const char x1_paint2dAssertPicNotNil[];
 
 static int _Geom2D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners);
 static int _Line3D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners);
-static void _DrawNoTex(XrgPaint2DDrawReq *req, XglPacket *packet, XrgPaint2DVertex *corners, int x1_primitive);
-static void _DrawWithTex(XrgPaint2DDrawReq *req, XglPacket *packet, XrgPaint2DVertex *corners, int x1_primitive);
 static void _InitReq(XrgPaint2DDrawReq *req);
 static void _Paint2DFlush(void *pObject, RgDrawStudio *pStudio);
 static void _Paint2DClearReq(void *pObject);
-
-static void _openVifGif(XglPacket *packet, u64 prim, unsigned int nreg, u64 regs) {
-    XrgPaint2DGifTag tag;
-
-    tag.part.lo = (1u << 15) | (1ULL << 46) | ((u64)prim << 47) | ((u64)nreg << 60);
-    tag.part.hi = regs;
-    sceVif1PkAlign(packet, 2, 3);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkOpenGifTag(packet, tag.quad);
-}
-
-/*
- * A fixed GIF tag: EOP set, NREG 1, REGS 0xE (the A+D address+data register
- * code), the constant _openVifGifAD passes to sceVif1PkOpenGifTag.
- */
-const XrgPaint2DGifTag x1_paint2dGifTag = {.part = {0x1000000000008000ULL, 0xE}};
 
 const char x1_paint2dSourcePath[24] = "../xrg_paint2d.euc.c";
 
 const char x1_paint2dAssertPaintNotNil[24] = "pPaint != NIL";
 
-static void _openVifGifAD(XglPacket *packet) {
-    XrgPaint2DGifTag tag;
-
-    tag = x1_paint2dGifTag;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAlign(packet, 2, 3);
-    sceVif1PkOpenDirectCode(packet, 0);
-    sceVif1PkOpenGifTag(packet, tag.quad);
-}
-
 /*
- * Closes the VIF1 direct/HL packet opened by the draw calls (_DrawNoTex,
- * _DrawWithTex, _Paint2DFlush). Both calls take the packet, and the caller
- * keeps its argument live across both rather than discarding it after the
- * first.
- */
-static void _closeVifGif(XglPacket *packet) {
-    sceVif1PkCloseGifTag(packet);
-    sceVif1PkCloseDirectHLCode(packet);
-}
-
-/*
- * Resets a draw request to the defaults: no-texture drawing, zeroed geometry
- * and offset fields, and half-intensity color.
+ * Resets a draw request to the defaults: no picture, geometry of a rectangle, zeroed
+ * rectangle and offset, half-intensity color and no blending.
  */
 static void _InitReq(XrgPaint2DDrawReq *req) {
+    memset(req, 0, sizeof(*req));
     req->geom = _Geom2D;
-    req->draw = _DrawNoTex;
-    req->rectQuad = 0;
-    req->rectScaleAngle.whole = 0;
-    req->lineWidth.whole = 0;
-    req->offsetAnchor.whole = 0;
-    req->offsetResult.whole = 0;
-    req->mode = 0;
     req->color[3] = XRG_PAINT2D_COLOR_HALF;
     req->color[2] = XRG_PAINT2D_COLOR_HALF;
     req->color[1] = XRG_PAINT2D_COLOR_HALF;
     req->color[0] = XRG_PAINT2D_COLOR_HALF;
-    req->alpha = 0;
-    req->tex0 = 0;
-    req->texture = 0;
-    req->offsetMode = 0;
-    req->uvMode = 0;
+    req->blend.equation = ZR_BLEND_NONE;
 }
 
+/* A request starts from the offset settings of the one queued before it. */
 static void _DeriveInfoReq(XrgPaint2DDrawReq *dst, XrgPaint2DDrawReq *src) {
-    dst->offsetMode = src->offsetMode;
-    dst->offsetAnchor = src->offsetAnchor;
-    dst->offsetResult = src->offsetResult;
+    dst->offset = src->offset;
 }
 
 /*
- * Fills the four corners of rect with the given color and priority. The far
- * corners are clamped to XRG_PAINT2D_COORD_MAX.
+ * Fills the four corners of a rectangle (x, y, width, height). The far corners are
+ * clamped to XRG_PAINT2D_COORD_MAX.
  */
-static void _CalcRectangle(XrgPaint2DVertex corners[4], const XrgIntRect *rect, int color, int prio) {
-    corners[0].x = rect->x;
-    corners[0].y = rect->y;
-    corners[1].x = rect->x + rect->width;
-    corners[1].y = rect->y;
-    corners[2].x = rect->x;
-    corners[2].y = rect->y + rect->height;
-    corners[3].x = rect->x + rect->width;
-    corners[3].y = rect->y + rect->height;
+static void _CalcRectangle(int corners[4][2], const int rect[4]) {
+    corners[0][0] = rect[0];
+    corners[0][1] = rect[1];
+    corners[1][0] = rect[0] + rect[2];
+    corners[1][1] = rect[1];
+    corners[2][0] = rect[0];
+    corners[2][1] = rect[1] + rect[3];
+    corners[3][0] = rect[0] + rect[2];
+    corners[3][1] = rect[1] + rect[3];
 
-    if (corners[2].x >= XRG_PAINT2D_COORD_MAX)
-        corners[2].x = XRG_PAINT2D_COORD_MAX;
-    if (corners[2].y >= XRG_PAINT2D_COORD_MAX)
-        corners[2].y = XRG_PAINT2D_COORD_MAX;
-    if (corners[3].x >= XRG_PAINT2D_COORD_MAX)
-        corners[3].x = XRG_PAINT2D_COORD_MAX;
-    if (corners[3].y >= XRG_PAINT2D_COORD_MAX)
-        corners[3].y = XRG_PAINT2D_COORD_MAX;
-
-    corners[3].color = color;
-    corners[2].color = color;
-    corners[1].color = color;
-    corners[0].color = color;
-    corners[3].prio = prio;
-    corners[2].prio = prio;
-    corners[1].prio = prio;
-    corners[0].prio = prio;
+    if (corners[2][0] >= XRG_PAINT2D_COORD_MAX)
+        corners[2][0] = XRG_PAINT2D_COORD_MAX;
+    if (corners[2][1] >= XRG_PAINT2D_COORD_MAX)
+        corners[2][1] = XRG_PAINT2D_COORD_MAX;
+    if (corners[3][0] >= XRG_PAINT2D_COORD_MAX)
+        corners[3][0] = XRG_PAINT2D_COORD_MAX;
+    if (corners[3][1] >= XRG_PAINT2D_COORD_MAX)
+        corners[3][1] = XRG_PAINT2D_COORD_MAX;
 }
 
 /*
- * _CalcUV expands one rectangle into the four vertices _CalcRectangle
- * builds, after applying up to two independent overrides from a second
- * rectangle-shaped argument: bit 0 of `mode` adds its x/y to the base
- * rectangle's x/y, bit 1 replaces the base's width/height with its own.
- * The base rectangle is copied with one 16-byte COP2 quadword load and store.
+ * The texel positions of the four corners of the part of the picture a request draws, in
+ * sixteenths of a texel: the picture's rectangle, after up to two explicit overrides. Bit 0
+ * of the request's uvMode adds the offset to the rectangle's corner, bit 1 replaces its
+ * extent with the explicit size.
  */
-static void _CalcUV(XrgPaint2DVertex corners[4], const XrgIntRect *base, int mode, const XrgIntRect *override) {
-    XrgIntRect rect;
+static void _CalcUV(int corners[4][2], const XrgPaint2DDrawReq *req) {
+    int rect[4];
 
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\tsqc2 vf31, 0(%1)" : : "r"(base), "r"(&rect) : "memory");
-    if (mode & 1) {
-        rect.x += override->x;
-        rect.y += override->y;
+    rect[0] = req->uLow;
+    rect[1] = req->vLow;
+    rect[2] = req->uHigh;
+    rect[3] = req->vHigh;
+    if (req->uvMode & XRG_PAINT2D_UV_OFFSET) {
+        rect[0] += req->uOffset;
+        rect[1] += req->vOffset;
     }
-    if (mode & 2) {
-        rect.width = override->width;
-        rect.height = override->height;
+    if (req->uvMode & XRG_PAINT2D_UV_SIZE) {
+        rect[2] = req->uSize;
+        rect[3] = req->vSize;
     }
-    _CalcRectangle(corners, &rect, 0, 0);
+    _CalcRectangle(corners, rect);
 }
 
 /*
@@ -264,23 +204,26 @@ static void _CurView(Matrix4 matrix, Vector4 *scale, Vector4 *offset) {
 /*
  * point through the view matrix as a point, judged against the clip volume and divided by
  * its w on all four lanes, then offset + result * scale. Returns the clip judgement.
+ * reciprocal receives the reciprocal of the point's w.
  */
-static uint32_t _ProjectPoint(Vector4 *screen, const Matrix4 matrix, Vector4 scale, Vector4 offset,
-                              const XrgPaint2DOffset *point) {
+static uint32_t _ProjectPoint(Vector4 *screen, float *reciprocal, const Matrix4 matrix, Vector4 scale, Vector4 offset,
+                              const float point[4]) {
     Vector4 projected = x1_vec_apply_point(matrix, x1_vec_load(point));
     uint32_t judgement = x1_vec_clip_judgement(projected, projected.w);
-    float reciprocal = x1_vec_quotient(1.0f, projected.w);
+    float quotient = x1_vec_quotient(1.0f, projected.w);
 
-    *screen = x1_vec_add(offset, x1_vec_mul(x1_vec_scale(projected, reciprocal), scale));
+    *screen = x1_vec_add(offset, x1_vec_mul(x1_vec_scale(projected, quotient), scale));
+    *reciprocal = quotient;
     return judgement;
 }
 
 /*
  * Projects point through the current view into screen. scaledAxisX receives
- * the view's X axis scaled by 0.375. Returns 1 when the point is not clipped.
- * screen receives x, y and z with 4 fraction bits and 0.
+ * the view's X axis scaled by 0.375 (x and y). reciprocal receives the reciprocal of the
+ * point's w. Returns 1 when the point is not clipped. screen receives x, y and z with 4
+ * fraction bits and 0.
  */
-static int _CalcPosOnScreen(XrgPaint2DOffset *screen, const XrgPaint2DOffset *point, XrgPaint2DOffset *scaledAxisX) {
+static int _CalcPosOnScreen(ScreenPoint *screen, const float point[4], ScreenPoint *scaledAxisX, float *reciprocal) {
     Matrix4 matrix;
     Vector4 scale;
     Vector4 offset;
@@ -291,7 +234,7 @@ static int _CalcPosOnScreen(XrgPaint2DOffset *screen, const XrgPaint2DOffset *po
     x1_vec_store(scaledAxisX, scale);
     scaledAxisX->f.x *= 0.375f;
     scaledAxisX->f.y *= 0.375f;
-    clip = x1_vec_clip_push(0, _ProjectPoint(&projected, matrix, scale, offset, point));
+    clip = x1_vec_clip_push(0, _ProjectPoint(&projected, reciprocal, matrix, scale, offset, point));
     screen->i.x = x1_vec_to_fixed(projected.x, 4);
     screen->i.y = x1_vec_to_fixed(projected.y, 4);
     screen->i.z = x1_vec_to_fixed(projected.z, 4);
@@ -303,72 +246,68 @@ static int _CalcPosOnScreen(XrgPaint2DOffset *screen, const XrgPaint2DOffset *po
  * Projects point through the current view into screen without the clip test. screen
  * receives x, y and z as floats and 0.
  */
-static void _CalcPosOnScreenFloat(XrgPaint2DOffset *screen, const XrgPaint2DOffset *point) {
+static void _CalcPosOnScreenFloat(ScreenPoint *screen, const float point[4]) {
     Matrix4 matrix;
     Vector4 scale;
     Vector4 offset;
     Vector4 projected;
+    float reciprocal;
 
     _CurView(matrix, &scale, &offset);
-    _ProjectPoint(&projected, matrix, scale, offset, point);
+    _ProjectPoint(&projected, &reciprocal, matrix, scale, offset, point);
     x1_vec_store(screen, x1_vec_with_w(projected, 0.0f));
 }
 
 /*
- * Computes the screen offset of a draw request into out, from anchor and
- * result, under the offset kind in mode. With the override bit set, result's
- * y field points to an override block that receives the offset. Returns 0
+ * Computes the screen offset of a draw request into out, from the request's offset
+ * settings. With the override flag set, the result block receives the offset. Returns 0
  * when a 3D point is clipped, 1 otherwise.
  */
-static int _CalcOffset(XrgPaint2DOffset *out, int mode, const XrgPaint2DOffset *anchor, XrgPaint2DOffset *result) {
-    XrgPaint2DOffset anchorCopy;
-    XrgPaint2DOffset resultCopy;
+static int _CalcOffset(ScreenPoint *out, const XrgPaint2DOffsetSpec *spec) {
+    int mode = spec->mode;
     XrgPaint2DOffsetOverride *override;
-    XrgPaint2DOffset screen;
-    XrgPaint2DOffset dir;
-    XrgPaint2DOffset scaledAxisX;
+    ScreenPoint screen;
+    ScreenPoint scaledAxisX;
+    RgVector dir;
+    float reciprocal;
     int flag;
     float length;
     float scale;
 
     flag = 1;
-    override = 0;
-    anchorCopy = *anchor;
-    resultCopy = *result;
-    result = &resultCopy;
-    override = (mode & XRG_PAINT2D_OFFSET_OVERRIDE) ? (XrgPaint2DOffsetOverride *)resultCopy.i.y : override;
+    override = (mode & XRG_PAINT2D_OFFSET_OVERRIDE) ? spec->result : 0;
     switch ((unsigned int)mode & XRG_PAINT2D_OFFSET_KIND_MASK) {
     case XRG_PAINT2D_OFFSET_HOME:
         out->i.x = s_anHomePos[0];
         out->i.y = s_anHomePos[1];
         break;
     case XRG_PAINT2D_OFFSET_2D:
-        out->i.x = s_anHomePos[0] + anchorCopy.i.x;
-        out->i.y = s_anHomePos[1] + anchorCopy.i.y;
+        out->i.x = s_anHomePos[0] + spec->anchorX;
+        out->i.y = s_anHomePos[1] + spec->anchorY;
         break;
     case XRG_PAINT2D_OFFSET_3D:
-        flag = _CalcPosOnScreen(&screen, &anchorCopy, &scaledAxisX);
+        flag = _CalcPosOnScreen(&screen, spec->anchor3D, &scaledAxisX, &reciprocal);
         out->i.x = screen.i.x;
         out->i.y = screen.i.y;
         break;
     case XRG_PAINT2D_OFFSET_3D_FORCE:
-        _CalcPosOnScreenFloat(&screen, &anchorCopy);
+        _CalcPosOnScreenFloat(&screen, spec->anchor3D);
         if (0.0f > screen.f.z) {
             screen.f.x = (s_aCurCenterPos[0] + s_aCurCenterPos[0]) - screen.f.x;
             screen.f.y = (s_aCurCenterPos[1] + s_aCurCenterPos[1]) - screen.f.y;
         }
-        x1_XrgSubVectorXYZ((float *)&dir, (float *)&screen, s_aCurCenterPos);
-        dir.i.z = 0;
-        dir.i.w = 0;
-        length = x1_XrgNormalizeVector((float *)&dir, (float *)&dir);
-        result->f.x = scale = result->f.x * s_aSizeRatio[0];
+        x1_XrgSubVectorXYZ(dir, &screen.f.x, s_aCurCenterPos);
+        dir[2] = 0.0f;
+        dir[3] = 0.0f;
+        length = x1_XrgNormalizeVector(dir, dir);
+        scale = spec->force * s_aSizeRatio[0];
         if (scale < length) {
-            dir.f.x = dir.f.x * scale;
-            dir.f.y = dir.f.y * scale;
-            dir.f.z = dir.f.z * scale;
-            dir.f.w = dir.f.w * scale;
-            screen.f.x = s_aCurCenterPos[0] + dir.f.x;
-            screen.f.y = s_aCurCenterPos[1] + dir.f.y;
+            dir[0] = dir[0] * scale;
+            dir[1] = dir[1] * scale;
+            dir[2] = dir[2] * scale;
+            dir[3] = dir[3] * scale;
+            screen.f.x = s_aCurCenterPos[0] + dir[0];
+            screen.f.y = s_aCurCenterPos[1] + dir[1];
             if (override) {
                 override->flag = flag;
             }
@@ -377,34 +316,26 @@ static int _CalcOffset(XrgPaint2DOffset *out, int mode, const XrgPaint2DOffset *
                 override->flag = 0;
             }
         }
-        __asm__ __volatile__("lqc2 vf11, 0(%0)\n\t"
-                             "vftoi4.xyzw vf11, vf11\n\t"
-                             "sqc2 vf11, 0(%0)"
-                             :
-                             : "r"(&screen)
-                             : "memory");
+        screen.i.x = x1_vec_to_fixed(screen.f.x, 4);
+        screen.i.y = x1_vec_to_fixed(screen.f.y, 4);
         out->i.x = screen.i.x;
         out->i.y = screen.i.y;
         if (override) {
-            __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                                 "sqc2 vf31, 0(%1)"
-                                 :
-                                 : "r"(&dir), "r"(&override->direction)
-                                 : "memory");
+            x1_XrgCopyVector(override->direction, dir);
         }
         break;
     default: x1_RgError(x1_paint2dUnknownOffsetModeFormat, x1_paint2dSourcePath, 385, mode);
     }
-    /* Records the offset relative to home; LINEAR averages it with the result pair. */
+    /* Records the offset relative to home. LINEAR averages it with the linear pair. */
     if (override) {
         override->dx = out->i.x - s_anHomePos[0];
         override->dy = out->i.y - s_anHomePos[1];
         if (mode & XRG_PAINT2D_OFFSET_LINEAR) {
             int nx;
 
-            nx = (result->i.z + override->dx) / 2;
+            nx = (spec->linearX + override->dx) / 2;
             override->cx = nx;
-            override->cy = (result->i.w + override->dy) / 2;
+            override->cy = (spec->linearY + override->dy) / 2;
 
             out->i.x = nx + s_anHomePos[0];
             out->i.y = override->cy + s_anHomePos[1];
@@ -423,117 +354,79 @@ static int _CalcOffset(XrgPaint2DOffset *out, int mode, const XrgPaint2DOffset *
  * is clipped.
  */
 static int _Geom2D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
-    struct {
-        float box[4];
-        XrgPaint2DOffset offset;
-        XrgPaint2DOffset quad[4];
-        RgMatrix matrix;
-    } w;
+    float box[4];
+    ScreenPoint offset;
+    Vector4 quad[4];
     int status;
     int mode;
     unsigned int bits;
     int i;
     float x1;
     float y1;
-    XrgPaint2DVertex *corner;
-    int color = 0x40000;
-    int prio = 0x7F;
 
     mode = req->mode;
     status = XRG_PAINT2D_GEOM_SPRITE;
-    if (!_CalcOffset(&w.offset, req->offsetMode, &req->offsetAnchor, &req->offsetResult)) {
+    if (!_CalcOffset(&offset, &req->offset)) {
         return 0;
     }
-    if ((mode & XRG_PAINT2D_MODE_PIC_SIZE) && req->tex0 != 0) {
-        w.box[2] = (float)req->uHigh;
-        w.box[3] = (float)req->vHigh;
+    if ((mode & XRG_PAINT2D_MODE_PIC_SIZE) && req->texture != 0) {
+        box[2] = (float)req->uHigh;
+        box[3] = (float)req->vHigh;
     } else {
-        w.box[2] = (float)(((XrgIntRect *)&req->rectQuad)->width << 4);
-        w.box[3] = (float)(((XrgIntRect *)&req->rectQuad)->height << 4);
+        box[2] = (float)(req->rect.width << 4);
+        box[3] = (float)(req->rect.height << 4);
     }
     if (mode & XRG_PAINT2D_MODE_SCALE) {
-        w.box[2] = w.box[2] * req->rectScaleAngle.scaleAngle.scale;
-        w.box[3] = w.box[3] * req->rectScaleAngle.scaleAngle.scale;
+        box[2] = box[2] * req->rect.scale;
+        box[3] = box[3] * req->rect.scale;
     }
-    w.box[0] = (float)(((XrgIntRect *)&req->rectQuad)->x << 4);
-    w.box[1] = (float)(((XrgIntRect *)&req->rectQuad)->y << 4);
+    box[0] = (float)(req->rect.x << 4);
+    box[1] = (float)(req->rect.y << 4);
     /* Applies each axis's anchor selector from the low four mode bits. */
     bits = mode;
     for (i = 0; i < 2; i++) {
         unsigned int action = bits & 3;
-        float edge = w.box[i];
+        float edge = box[i];
 
         bits = bits >> 2;
         switch (action) {
-        case XRG_PAINT2D_ANCHOR_CORNER: w.box[i] = edge; break;
-        case XRG_PAINT2D_ANCHOR_HALF: w.box[i] = edge - w.box[i + 2] * 0.5f; break;
-        case XRG_PAINT2D_ANCHOR_FULL: w.box[i] = edge - w.box[i + 2]; break;
+        case XRG_PAINT2D_ANCHOR_CORNER: box[i] = edge; break;
+        case XRG_PAINT2D_ANCHOR_HALF: box[i] = edge - box[i + 2] * 0.5f; break;
+        case XRG_PAINT2D_ANCHOR_FULL: box[i] = edge - box[i + 2]; break;
         default: x1_RgError(x1_paint2dUnknownGeomModeFormat, x1_paint2dSourcePath, 454, mode); break;
         }
     }
-    *(Quadword *)&w.quad[3] = 0;
-    *(Quadword *)&w.quad[2] = 0;
-    *(Quadword *)&w.quad[1] = 0;
-    *(Quadword *)&w.quad[0] = 0;
-    w.quad[2].f.x = w.box[0];
-    w.quad[1].f.y = w.box[1];
-    w.quad[0].f.x = w.box[0];
-    w.quad[0].f.y = w.box[1];
-    x1 = w.box[0] + w.box[2];
-    w.quad[1].f.x = x1;
-    w.quad[3].f.x = x1;
-    y1 = w.box[1] + w.box[3];
-    w.quad[2].f.y = y1;
-    w.quad[3].f.y = y1;
+    x1 = box[0] + box[2];
+    y1 = box[1] + box[3];
+    quad[0] = x1_vec_make(box[0], box[1], 0.0f, 0.0f);
+    quad[1] = x1_vec_make(x1, box[1], 0.0f, 0.0f);
+    quad[2] = x1_vec_make(box[0], y1, 0.0f, 0.0f);
+    quad[3] = x1_vec_make(x1, y1, 0.0f, 0.0f);
     if (mode & XRG_PAINT2D_MODE_ANGLE) {
-        x1_XrgUnitMatrix(w.matrix);
-        x1_XrgRotMatrixZ(w.matrix, w.matrix, req->rectScaleAngle.scaleAngle.angle);
+        RgMatrix matrix;
+
+        x1_XrgUnitMatrix(matrix);
+        x1_XrgRotMatrixZ(matrix, matrix, req->rect.angle);
         for (i = 0; i < 4; i++) {
-            __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                                 "lqc2 vf3, 0(%1)\n\t"
-                                 "lqc2 vf4, 16(%1)\n\t"
-                                 "lqc2 vf5, 32(%1)\n\t"
-                                 "lqc2 vf6, 48(%1)\n\t"
-                                 "vmulax.xyzw ACC, vf3, vf2x\n\t"
-                                 "vmadday.xyzw ACC, vf4, vf2y\n\t"
-                                 "vmaddaz.xyzw ACC, vf5, vf2z\n\t"
-                                 "vmaddw.xyzw vf2, vf6, vf2w\n\t"
-                                 "sqc2 vf2, 0(%0)"
-                                 :
-                                 : "r"(&w.quad[i].f.x), "r"(w.matrix)
-                                 : "memory");
+            quad[i] = x1_vec_apply((const float(*)[4])matrix, quad[i]);
         }
         status = XRG_PAINT2D_GEOM_QUAD;
     }
     if (mode & XRG_PAINT2D_MODE_JITTER) {
-        float scale = 12.272727f / (54.0f / (float)(x1_DispEnv.display.magh + 1));
+        /* The vertical axis is scaled by the pixel aspect of the original's video mode: its
+         * display circuit magnified the picture horizontally by the dots per pixel. */
+        int dotsPerPixel = (XRG_PAINT2D_DISPLAY_DOTS + ZR_GAME_WIDTH - 1) / ZR_GAME_WIDTH;
+        float scale = 12.272727f / (54.0f / (float)dotsPerPixel);
 
-        float *py = &w.quad[0].f.y;
-
-        for (i = 0; i < 4; i++, py += 4) {
-            *py = *py * scale;
+        for (i = 0; i < 4; i++) {
+            quad[i].y = quad[i].y * scale;
         }
     }
     for (i = 0; i < 4; i++) {
-        __asm__ __volatile__("lqc2 vf11, 0(%0)\n\t"
-                             "vftoi0.xyzw vf11, vf11\n\t"
-                             "sqc2 vf11, 0(%1)"
-                             :
-                             : "r"(&w.quad[i].f.x), "r"(&corners[i])
-                             : "memory");
+        corners[i].x = x1_vec_to_fixed(quad[i].x, 0) + offset.i.x;
+        corners[i].y = x1_vec_to_fixed(quad[i].y, 0) + offset.i.y;
+        corners[i].z = XRG_PAINT2D_RECT_DEPTH;
     }
-    for (i = 0; i < 4; i++) {
-        corners[i].x += w.offset.i.x;
-        corners[i].y += w.offset.i.y;
-    }
-    corners[3].color = color;
-    corners[2].color = color;
-    corners[1].color = color;
-    corners[0].color = color;
-    corners[3].prio = prio;
-    corners[2].prio = prio;
-    corners[1].prio = prio;
-    corners[0].prio = prio;
     return status;
 }
 
@@ -543,60 +436,28 @@ static int _Geom2D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
  * both endpoints are visible, 0 otherwise.
  */
 static int _Line3D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
-    XrgPaint2DOffset screen[2];
-    int flags[2];
-    unsigned int i;
-    XrgPaint2DOffset work[4];
-    XrgPaint2DOffset normal;
-    XrgPaint2DOffset delta;
-    XrgPaint2DOffset offset[2];
+    ScreenPoint screen[2];
+    ScreenPoint axis[2];
+    Vector4 extent[2];
+    RgVector delta;
+    RgVector normal;
+    ScreenPoint offset[2];
+    const float *point[2];
+    int visible[2];
     int idx[4];
-    XrgPaint2DOffset *point;
-    XrgPaint2DOffset *scr = screen;
-    XrgPaint2DOffset *dst;
-    XrgPaint2DOffset *quad;
-    XrgPaint2DOffset *out;
-    int dy0;
-    int dx0;
-    float halfWidth;
-    int *flag;
-    int off;
+    unsigned int i;
+    float reciprocal;
 
-    point = (XrgPaint2DOffset *)&req->rectQuad;
-    dst = quad = work + 2;
-    i = 0;
-    flag = flags;
-    off = 0;
+    point[0] = req->lineStart;
+    point[1] = req->lineEnd;
     for (i = 0; i < 2; i++) {
-        int visible;
-        visible = _CalcPosOnScreen(scr, point, (XrgPaint2DOffset *)((char *)work + off));
-
-        do {
-            dst->f.z = 0;
-        } while (0);
-        halfWidth = req->lineWidth.halfWidth;
-        *flag = visible;
-        dst->f.y = halfWidth;
-        dst->f.x = halfWidth;
-        __asm__ __volatile__("lqc2 vf11, 0(%0)\n\t"
-                             "vmulq.xyzw vf11, vf11, Q\n\t"
-                             "sqc2 vf11, 0(%0)"
-                             :
-                             : "r"(quad)
-                             : "memory");
-        quad->f.x = quad->f.x * quad[-2].f.x;
-        quad->f.y = quad->f.y * quad[-2].f.y;
-        quad->f.z = quad->f.z * quad[-2].f.z;
-        quad->f.w = quad->f.w * quad[-2].f.w;
-        scr++;
-        dst++;
-        quad++;
-        flag++;
-        point++;
-        off += 16;
+        visible[i] = _CalcPosOnScreen(&screen[i], point[i], &axis[i], &reciprocal);
+        /* The half width, scaled by the reciprocal of the point's w and then by the view's axis. */
+        extent[i] = x1_vec_scale(x1_vec_make(req->lineHalfWidth, req->lineHalfWidth, 0.0f, 0.0f), reciprocal);
+        extent[i] = x1_vec_mul(extent[i], x1_vec_load(&axis[i]));
     }
     /* Both endpoints are visible: offset each corner pair along the normal. */
-    if (flags[0] && flags[1]) {
+    if (visible[0] && visible[1]) {
         if (req->mode & 1) {
             for (i = 0; i < 4; i++) {
                 idx[i] = (i + 1) & 3;
@@ -606,175 +467,119 @@ static int _Line3D(XrgPaint2DDrawReq *req, XrgPaint2DVertex *corners) {
                 idx[i] = i;
             }
         }
-        ((Quadword *)&delta)[0] = 0;
-        delta.i.x = screen[0].i.x - screen[1].i.x;
-        delta.i.y = screen[0].i.y - screen[1].i.y;
-        __asm__ __volatile__("lqc2 vf11, 0(%0)\n\t"
-                             "vitof4.xyzw vf11, vf11\n\t"
-                             "sqc2 vf11, 0(%1)"
-                             :
-                             : "r"(&delta), "r"(&delta)
-                             : "memory");
-        normal.f.x = -delta.f.y;
-        normal.f.y = delta.f.x;
-        normal.i.z = 0;
-        x1_XrgNormalizeVector((float *)&normal, (float *)&normal);
-        for (i = 0, dst = work + 2, out = offset; i < 2; i++) {
-            float len;
+        delta[0] = x1_vec_from_fixed(screen[0].i.x - screen[1].i.x, 4);
+        delta[1] = x1_vec_from_fixed(screen[0].i.y - screen[1].i.y, 4);
+        delta[2] = 0.0f;
+        delta[3] = 0.0f;
+        normal[0] = -delta[1];
+        normal[1] = delta[0];
+        normal[2] = 0.0f;
+        normal[3] = 0.0f;
+        x1_XrgNormalizeVector(normal, normal);
+        for (i = 0; i < 2; i++) {
+            float len = x1_XrgLengthVector((float *)&extent[i]);
 
-            len = x1_XrgLengthVector((float *)dst);
-            out->f.x = normal.f.x * len;
-            out->f.y = normal.f.y * len;
-            out->f.z = normal.f.z * len;
-            out->f.w = normal.f.w * len;
-            __asm__ __volatile__("lqc2 vf11, 0(%0)\n\t"
-                                 "vftoi4.xyzw vf11, vf11\n\t"
-                                 "sqc2 vf11, 0(%0)"
-                                 :
-                                 : "r"(out)
-                                 : "memory");
-            out++;
-            dst++;
+            offset[i].i.x = x1_vec_to_fixed(normal[0] * len, 4);
+            offset[i].i.y = x1_vec_to_fixed(normal[1] * len, 4);
         }
-        __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                             "sqc2 vf31, 0(%1)"
-                             :
-                             : "r"(&screen[0]), "r"((idx[0] * 16 + (int)corners))
-                             : "memory");
-        __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                             "sqc2 vf31, 0(%1)"
-                             :
-                             : "r"(&screen[0]), "r"((idx[1] * 16 + (int)corners))
-                             : "memory");
-        __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                             "sqc2 vf31, 0(%1)"
-                             :
-                             : "r"(&screen[1]), "r"((idx[2] * 16 + (int)corners))
-                             : "memory");
-        __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                             "sqc2 vf31, 0(%1)"
-                             :
-                             : "r"(&screen[1]), "r"((idx[3] * 16 + (int)corners))
-                             : "memory");
-        dx0 = offset[0].i.x;
-        dy0 = offset[0].i.y;
-        {
-            int *x = (int *)(idx[0] * 16 + (uintptr_t)corners);
-            int *y = x + 1;
-            x[0] += dx0;
-            y[0] += dy0;
+        for (i = 0; i < 4; i++) {
+            const ScreenPoint *end = &screen[i / 2];
+
+            corners[idx[i]].x = end->i.x;
+            corners[idx[i]].y = end->i.y;
+            corners[idx[i]].z = end->i.z;
         }
-        {
-            int *x = (int *)(idx[1] * 16 + (uintptr_t)corners);
-            int *y = x + 1;
-            x[0] -= dx0;
-            y[0] -= dy0;
-        }
-        {
-            int *x = (int *)(idx[2] * 16 + (uintptr_t)corners);
-            int *y = x + 1;
-            x[0] += offset[1].i.x;
-            y[0] += offset[1].i.y;
-        }
-        {
-            int *x = (int *)(idx[3] * 16 + (uintptr_t)corners);
-            int *y = x + 1;
-            x[0] -= offset[1].i.x;
-            y[0] -= offset[1].i.y;
-        }
+        corners[idx[0]].x += offset[0].i.x;
+        corners[idx[0]].y += offset[0].i.y;
+        corners[idx[1]].x -= offset[0].i.x;
+        corners[idx[1]].y -= offset[0].i.y;
+        corners[idx[2]].x += offset[1].i.x;
+        corners[idx[2]].y += offset[1].i.y;
+        corners[idx[3]].x -= offset[1].i.x;
+        corners[idx[3]].y -= offset[1].i.y;
         return XRG_PAINT2D_GEOM_LINE;
     }
     return 0;
 }
 
-/*
- * Emits the four corners as one flat-color tristrip, preceded by an ALPHA_1
- * register write when req->alpha is set.
- */
-static void _DrawNoTex(XrgPaint2DDrawReq *req, XglPacket *packet, XrgPaint2DVertex *corners, int x1_primitive) {
-    Quadword color;
-    Quadword *vertices;
-    unsigned int prim;
+/* A vertex of the 2D interface at a position of the original's drawing space. */
+static void _Vertex(Zr2dVertex *vertex, const XrgPaint2DVertex *corner, uint32_t rgba, float s, float t) {
+    memset(vertex, 0, sizeof(*vertex));
+    vertex->x = corner->x - XRG_PAINT2D_HOME_X;
+    vertex->y = corner->y - XRG_PAINT2D_HOME_Y;
+    vertex->z = (uint32_t)corner->z & 0xFFFFFFu;
+    vertex->rgba = rgba;
+    vertex->s = s;
+    vertex->t = t;
+    vertex->q = 1.0f;
+    vertex->fog = 255;
+}
 
-    vertices = (Quadword *)corners;
-    prim = GS_PRIM_TRISTRIP;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "sqc2 vf31, 0(%1)"
-                         :
-                         : "r"(req->color), "r"(&color)
-                         : "memory");
-    if (req->alpha != 0) {
-        _openVifGifAD(packet);
-        sceVif1PkAddGsAD(packet, SCE_GS_ALPHA_1, req->alpha);
-        _closeVifGif(packet);
-        prim = GS_PRIM_TRISTRIP | GS_PRIM_ABE;
-    }
-    _openVifGif(packet, prim, 5, XRG_PAINT2D_REGS_COLOR_4_XYZ);
-    sceVif1PkAddGsPacked(packet, color);
-    sceVif1PkAddGsPacked(packet, vertices[0]);
-    sceVif1PkAddGsPacked(packet, vertices[1]);
-    sceVif1PkAddGsPacked(packet, vertices[2]);
-    sceVif1PkAddGsPacked(packet, vertices[3]);
-    _closeVifGif(packet);
+static uint32_t _Rgba(const XrgPaint2DDrawReq *req) {
+    return ((uint32_t)req->color[0] & 0xFFu) | ((uint32_t)req->color[1] & 0xFFu) << 8 |
+           ((uint32_t)req->color[2] & 0xFFu) << 16 | ((uint32_t)req->color[3] & 0xFFu) << 24;
 }
 
 /*
- * Emits a textured primitive: a sprite from two corners when primitive is
- * XRG_PAINT2D_GEOM_SPRITE, otherwise a tristrip of four. TEX0 and the optional
- * ALPHA_1 write go out first.
+ * The state every primitive of the paint is drawn with: the color written whatever the
+ * alpha test says (the original's test never passes and keeps the color on failure), no
+ * depth written, the depth test passing always or only for greater depth, and the blend
+ * of the request.
  */
-static void _DrawWithTex(XrgPaint2DDrawReq *req, XglPacket *packet, XrgPaint2DVertex *corners, int x1_primitive) {
-    struct {
-        Quadword color;
-        XrgPaint2DVertex uvs[4];
-    } frame;
-    Quadword *xyz;
-    int alphaFlag;
-    unsigned long long prim;
+static void _PrimState(ZrState *state, const XrgPaint2DDrawReq *req, int depthGreater) {
+    zr_state_default(state);
+    state->alpha_test = ZR_ATEST_NEVER;
+    state->alpha_fail = ZR_AFAIL_COLOR_ONLY;
+    state->depth_test = depthGreater ? ZR_DEPTH_GREATER : ZR_DEPTH_ALWAYS;
+    state->depth_write = 0;
+    state->blend = (uint8_t)req->blend.equation;
+    state->fixed_alpha = (uint8_t)req->blend.fixed;
+}
 
-    prim = GS_PRIM_TRISTRIP;
-    alphaFlag = 0;
-    _CalcUV(frame.uvs, (const XrgIntRect *)&req->uLow, req->uvMode, (const XrgIntRect *)&req->uOffset);
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "sqc2 vf31, 0(%1)"
-                         :
-                         : "r"(req->color), "r"(&frame.color)
-                         : "memory");
-    if (x1_primitive == XRG_PAINT2D_GEOM_SPRITE) {
-        prim = GS_PRIM_SPRITE;
+/*
+ * Makes the primitive of a request from its corners: a flat strip of the four corners
+ * without a picture, otherwise the picture's part as a sprite of two corners or as a strip.
+ * Returns 0 when the request has nothing to draw.
+ */
+static int _MakePrim(XrgPaint2DPrim *prim, const XrgPaint2DDrawReq *req, const XrgPaint2DVertex *corners,
+                     int primitive, int depthGreater) {
+    uint32_t rgba = _Rgba(req);
+    int uv[4][2];
+    int i;
+
+    _PrimState(&prim->state, req, depthGreater);
+    if (req->texture == 0) {
+        for (i = 0; i < 4; i++) {
+            _Vertex(&prim->vertex[i], &corners[i], rgba, 0.0f, 0.0f);
+        }
+        prim->count = 4;
+        return 1;
     }
-    if (req->alpha != 0) {
-        _openVifGifAD(packet);
-        sceVif1PkAddGsAD(packet, SCE_GS_ALPHA_1, req->alpha);
-        _closeVifGif(packet);
-        alphaFlag = 1;
+    if (req->picture.image == 0) {
+        return 0;
     }
-    xyz = (Quadword *)corners;
-    prim = prim | (alphaFlag << 6) | GS_PRIM_TME | GS_PRIM_FST;
-    _openVifGifAD(packet);
-    sceVif1PkAddGsAD(packet, SCE_GS_TEX0_1, req->tex0);
-    _closeVifGif(packet);
-    if (x1_primitive == XRG_PAINT2D_GEOM_SPRITE) {
-        _openVifGif(packet, prim, 5, XRG_PAINT2D_REGS_COLOR_2_UV_XYZ);
-        sceVif1PkAddGsPacked(packet, frame.color);
-        sceVif1PkAddGsPacked(packet, ((Quadword *)frame.uvs)[0]);
-        sceVif1PkAddGsPacked(packet, xyz[0]);
-        sceVif1PkAddGsPacked(packet, ((Quadword *)frame.uvs)[3]);
-        sceVif1PkAddGsPacked(packet, xyz[3]);
-        _closeVifGif(packet);
-        return;
+    prim->state.texture.kind = ZR_TEXTURE_IMAGE;
+    prim->state.texture.image = req->picture.image;
+    prim->state.texture_function = ZR_TFX_MODULATE;
+    prim->state.texture_alpha = 1;
+    prim->state.filter_linear = 0;
+    prim->state.clamp_u = 1;
+    prim->state.clamp_v = 1;
+    _CalcUV(uv, req);
+    for (i = 0; i < 4; i++) {
+        /* The corners' texel positions are in the texture of the picture's archive. */
+        float s = ((float)uv[i][0] / 16.0f - (float)req->picture.left) / (float)req->picture.width;
+        float t = ((float)uv[i][1] / 16.0f - (float)req->picture.top) / (float)req->picture.height;
+
+        _Vertex(&prim->vertex[i], &corners[i], rgba, s, t);
     }
-    _openVifGif(packet, prim, 9, XRG_PAINT2D_REGS_COLOR_4_UV_XYZ);
-    sceVif1PkAddGsPacked(packet, frame.color);
-    sceVif1PkAddGsPacked(packet, ((Quadword *)frame.uvs)[0]);
-    sceVif1PkAddGsPacked(packet, xyz[0]);
-    sceVif1PkAddGsPacked(packet, ((Quadword *)frame.uvs)[1]);
-    sceVif1PkAddGsPacked(packet, xyz[1]);
-    sceVif1PkAddGsPacked(packet, ((Quadword *)frame.uvs)[2]);
-    sceVif1PkAddGsPacked(packet, xyz[2]);
-    sceVif1PkAddGsPacked(packet, ((Quadword *)frame.uvs)[3]);
-    sceVif1PkAddGsPacked(packet, xyz[3]);
-    _closeVifGif(packet);
+    if (primitive == XRG_PAINT2D_GEOM_SPRITE) {
+        prim->vertex[1] = prim->vertex[3];
+        prim->count = 2;
+    } else {
+        prim->count = 4;
+    }
+    return 1;
 }
 
 /*
@@ -789,9 +594,9 @@ static void _InitPaint(XrgPaint2D *paint, const char *sourceFile, int line) {
     paint->line = line;
     paint->drawID = -2;
     paint->reqCount = 0;
-    paint->request = &paint->req;
+    paint->request = &paint->req[0];
     paint->prio = 3;
-    _InitReq(&paint->req);
+    _InitReq(&paint->req[0]);
 }
 
 static void _DestructPaint(XrgPaint2D *paint) {
@@ -803,7 +608,7 @@ static void _DestructPaint(XrgPaint2D *paint) {
 XrgPaint2D *x1_CreateXrgPaint2D_sub(const char *sourceFile, int line) {
     XrgPaint2D *paint;
 
-    paint = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), XRG_PAINT2D_SIZE, x1_paint2dSourcePath, 720);
+    paint = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(XrgPaint2D), x1_paint2dSourcePath, 720);
     _InitPaint(paint, sourceFile, line);
     return paint;
 }
@@ -847,13 +652,9 @@ void x1_XrgPaint2DSetDrawPrio(XrgPaint2D *paint, int prio) {
 }
 
 /*
- * The 2D anchor setters below store x through `req` but y through a fresh
- * paint->request load: the original reloads the request pointer after the
- * offsetMode store, the same reload XrgPaint2DOffset3DForce keeps.
- *
- * XRG_PAINT2D_SUBPIXEL_SHIFT converts whole pixels into the GS's 12.4
- * subpixel units (x << 4); XRG_PAINT2D_SCREEN_CENTER_X/Y are the centre of
- * the 512x448 screen (RgDrawView's own default screenRect) in pixels.
+ * XRG_PAINT2D_SUBPIXEL_SHIFT converts whole pixels into sixteenths of a pixel (x << 4).
+ * XRG_PAINT2D_SCREEN_CENTER_X/Y are the centre of the 512x448 screen (RgDrawView's own
+ * default screenRect) in pixels.
  */
 #define XRG_PAINT2D_SUBPIXEL_SHIFT 4
 #define XRG_PAINT2D_SCREEN_CENTER_X (512 / 2)
@@ -866,9 +667,9 @@ void x1_XrgPaint2DOffset2D(XrgPaint2D *paint, int x, int y) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 777);
     }
     req = paint->request;
-    req->offsetAnchor.i.x = x;
-    req->offsetMode = XRG_PAINT2D_OFFSET_2D;
-    paint->request->offsetAnchor.i.y = y;
+    req->offset.anchorX = x;
+    req->offset.mode = XRG_PAINT2D_OFFSET_2D;
+    req->offset.anchorY = y;
 }
 
 void x1_XrgPaint2DOffset2DDot(XrgPaint2D *paint, int x, int y) {
@@ -878,9 +679,9 @@ void x1_XrgPaint2DOffset2DDot(XrgPaint2D *paint, int x, int y) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 786);
     }
     req = paint->request;
-    req->offsetAnchor.i.x = x << XRG_PAINT2D_SUBPIXEL_SHIFT;
-    req->offsetMode = XRG_PAINT2D_OFFSET_2D;
-    paint->request->offsetAnchor.i.y = y << XRG_PAINT2D_SUBPIXEL_SHIFT;
+    req->offset.anchorX = x << XRG_PAINT2D_SUBPIXEL_SHIFT;
+    req->offset.mode = XRG_PAINT2D_OFFSET_2D;
+    req->offset.anchorY = y << XRG_PAINT2D_SUBPIXEL_SHIFT;
 }
 
 void x1_XrgPaint2DOffsetCenter(XrgPaint2D *paint) {
@@ -890,9 +691,9 @@ void x1_XrgPaint2DOffsetCenter(XrgPaint2D *paint) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 795);
     }
     req = paint->request;
-    req->offsetAnchor.i.x = XRG_PAINT2D_SCREEN_CENTER_X << XRG_PAINT2D_SUBPIXEL_SHIFT;
-    req->offsetMode = XRG_PAINT2D_OFFSET_2D;
-    paint->request->offsetAnchor.i.y = XRG_PAINT2D_SCREEN_CENTER_Y << XRG_PAINT2D_SUBPIXEL_SHIFT;
+    req->offset.anchorX = XRG_PAINT2D_SCREEN_CENTER_X << XRG_PAINT2D_SUBPIXEL_SHIFT;
+    req->offset.mode = XRG_PAINT2D_OFFSET_2D;
+    req->offset.anchorY = XRG_PAINT2D_SCREEN_CENTER_Y << XRG_PAINT2D_SUBPIXEL_SHIFT;
 }
 
 void x1_XrgPaint2DOffset3D(XrgPaint2D *paint, const RgVector anchor) {
@@ -902,16 +703,10 @@ void x1_XrgPaint2DOffset3D(XrgPaint2D *paint, const RgVector anchor) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 804);
     }
     req = paint->request;
-    req->offsetMode = XRG_PAINT2D_OFFSET_3D;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\tsqc2 vf31, 0(%1)" : : "r"(anchor), "r"(&req->offsetAnchor) : "memory");
+    req->offset.mode = XRG_PAINT2D_OFFSET_3D;
+    x1_XrgCopyVector(req->offset.anchor3D, (float *)anchor);
 }
 
-/*
- * XrgPaint2DOffset3DForce re-reads paint->request for the final
- * store instead of reusing `req`: the original reloads it into a second
- * register there rather than keeping the first one live across the COP2
- * transfer.
- */
 void x1_XrgPaint2DOffset3DForce(XrgPaint2D *paint, const RgVector anchor, float force) {
     XrgPaint2DDrawReq *req;
 
@@ -919,15 +714,14 @@ void x1_XrgPaint2DOffset3DForce(XrgPaint2D *paint, const RgVector anchor, float 
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 812);
     }
     req = paint->request;
-    req->offsetMode = XRG_PAINT2D_OFFSET_3D_FORCE;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\tsqc2 vf31, 0(%1)" : : "r"(anchor), "r"(&req->offsetAnchor) : "memory");
-    paint->request->offsetResult.f.x = force;
+    req->offset.mode = XRG_PAINT2D_OFFSET_3D_FORCE;
+    x1_XrgCopyVector(req->offset.anchor3D, (float *)anchor);
+    req->offset.force = force;
 }
 
 /*
- * XrgPaint2DOffsetResult stores an explicit offset-result override into the
- * bound paint's draw request and flags it as such (offsetMode bit 0x10,
- * XrgPaint2DDrawReq above).
+ * XrgPaint2DOffsetResult stores an explicit offset-result block into the
+ * bound paint's draw request and flags it as such.
  */
 void x1_XrgPaint2DOffsetResult(XrgPaint2D *paint, XrgPaint2DOffsetOverride *value) {
     XrgPaint2DDrawReq *req;
@@ -936,63 +730,71 @@ void x1_XrgPaint2DOffsetResult(XrgPaint2D *paint, XrgPaint2DOffsetOverride *valu
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 821);
     }
     req = paint->request;
-    req->offsetResult.i.y = (int)value;
-    req->offsetMode |= XRG_PAINT2D_OFFSET_OVERRIDE;
+    req->offset.result = value;
+    req->offset.mode |= XRG_PAINT2D_OFFSET_OVERRIDE;
 }
 
 void x1_XrgPaint2DOffsetLinear(XrgPaint2D *paint, int x, int y) {
     XrgPaint2DDrawReq *request;
 
     request = paint->request;
-    request->offsetResult.i.z = x;
-    request->offsetMode |= XRG_PAINT2D_OFFSET_LINEAR;
-    paint->request->offsetResult.i.w = y;
+    request->offset.linearX = x;
+    request->offset.mode |= XRG_PAINT2D_OFFSET_LINEAR;
+    request->offset.linearY = y;
 }
 
 void x1_XrgPaint2DColor(XrgPaint2D *paint, const XrgPaint2DRGBA *color) {
-    unsigned int *dst;
+    int *dst;
 
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 843);
     }
     dst = paint->request->color;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)" : : "r"(color) : "memory");
-    __asm__ __volatile__("sqc2 vf31, 0(%0)" : : "r"(dst) : "memory");
+    dst[0] = color->r;
+    dst[1] = color->g;
+    dst[2] = color->b;
+    dst[3] = color->a;
 }
 
 /*
- * XrgPaint2DAlpha selects one of six fixed GS ALPHA_1-shaped
- * 64-bit blend-equation values by its own mode argument; an out-of-range
- * mode leaves the request's alpha at the zero this function seeds before
- * the switch (the same value case 4 also selects).
+ * XrgPaint2DAlpha selects the blend of the request by its mode argument: 0 pastes the
+ * source over the destination by its alpha, 1 adds it with a constant of 0x80, 3 adds it
+ * scaled by its alpha, 2 subtracts it with a constant of 0x60, 5 subtracts it scaled by its
+ * alpha and 4 (like an out-of-range mode) draws without blending.
  */
 void x1_XrgPaint2DAlpha(XrgPaint2D *paint, unsigned int mode) {
-    long long alpha;
+    XrgPaint2DBlend blend = {ZR_BLEND_NONE, 0, 0};
 
-    alpha = 0;
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 852);
     }
     switch (mode) {
-    case 0: alpha = 0x44; break;
-    case 1: alpha = ((long long)0x80 << 32) | 0x68; break;
-    case 3: alpha = 0x48; break;
-    case 2: alpha = ((long long)0x60 << 32) | 0x62; break;
-    case 4: alpha = 0; break;
-    case 5: alpha = 0x42; break;
+    case 0: blend.equation = ZR_BLEND_NORMAL; break;
+    case 1:
+        blend.equation = ZR_BLEND_FIXED_ADD;
+        blend.fixed = 0x80;
+        break;
+    case 3: blend.equation = ZR_BLEND_ADD; break;
+    case 2:
+        blend.equation = ZR_BLEND_FIXED_SUBTRACT;
+        blend.fixed = 0x60;
+        break;
+    case 4: break;
+    case 5: blend.equation = ZR_BLEND_SUBTRACT; break;
     }
-    paint->request->alpha = alpha;
+    blend.enabled = blend.equation != ZR_BLEND_NONE;
+    paint->request->blend = blend;
 }
 
 const char x1_paint2dAssertPicNotNil[16] = "pPic != NIL";
 
 /*
- * Binds a texture to the current request: sets TEX0 and the UV rectangle from
- * the texture's position and size, in 1/16 units inset by half a texel.
+ * Binds a picture to the current request: takes its image and sets the part of the
+ * picture's texture to draw from its position and size, in sixteenths of a texel inset
+ * by half a texel.
  */
 void x1_XrgPaint2DUseTexture(XrgPaint2D *paint, RgBxxPic *texture) {
     XrgPaint2DDrawReq *req;
-    long long tex0;
 
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 887);
@@ -1001,11 +803,13 @@ void x1_XrgPaint2DUseTexture(XrgPaint2D *paint, RgBxxPic *texture) {
         x1_assert_prog(x1_paint2dAssertPicNotNil, x1_paint2dSourcePath, 888);
     }
     req = paint->request;
-    x1_RgBxxGetHeader(texture->pOwner);
-    tex0 = x1_XrgBxxPs2Tex0(texture);
+    x1_RgBxxGetHeader(x1_RgBxxPicOwner(texture));
     req->texture = texture;
-    req->tex0 = tex0;
-    req->draw = _DrawWithTex;
+    req->picture.image = x1_XrgBxxPicImage(texture);
+    req->picture.left = texture->x;
+    req->picture.top = texture->y;
+    req->picture.width = texture->width;
+    req->picture.height = texture->height;
     req->uLow = texture->x * 0x10 + 8;
     req->vLow = texture->y * 0x10 + 8;
     req->uHigh = texture->width * 0x10 - 8;
@@ -1013,30 +817,26 @@ void x1_XrgPaint2DUseTexture(XrgPaint2D *paint, RgBxxPic *texture) {
 }
 
 void x1_XrgPaint2DSetUVOffset(XrgPaint2D *paint, int uOffset, int vOffset) {
-    int scaledUOffset;
     XrgPaint2DDrawReq *req;
 
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 913);
     }
-    scaledUOffset = uOffset * 0x10;
     req = paint->request;
     req->vOffset = vOffset * 0x10;
-    req->uOffset = scaledUOffset;
+    req->uOffset = uOffset * 0x10;
     req->uvMode |= XRG_PAINT2D_UV_OFFSET;
 }
 
 void x1_XrgPaint2DSetUVSize(XrgPaint2D *paint, int width, int height) {
-    int uSize;
     XrgPaint2DDrawReq *req;
 
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 927);
     }
-    uSize = width * 0x10;
     req = paint->request;
     req->vSize = height * 0x10;
-    req->uSize = uSize;
+    req->uSize = width * 0x10;
     req->uvMode |= XRG_PAINT2D_UV_SIZE;
 }
 
@@ -1054,14 +854,25 @@ void x1_InitXrgPaint2DRect(XrgPaint2DRect *rectangle, int mode) {
     rectangle->angle = 0.0f;
 }
 
+/* Starts the next request from the defaults and the offset settings of the one queued. */
+static void _NextReq(XrgPaint2D *paint) {
+    XrgPaint2DDrawReq *old;
+    unsigned int count;
+
+    count = paint->reqCount + 1;
+    old = paint->request;
+    paint->reqCount = count;
+    paint->request = &paint->req[count];
+    _InitReq(paint->request);
+    _DeriveInfoReq(paint->request, old);
+}
+
 /*
  * Queues rect as the current request, then starts the next request from the
  * defaults and the queued request's offset settings.
  */
 void x1_XrgPaint2DDrawRect(XrgPaint2D *paint, XrgPaint2DRect *rect) {
     XrgPaint2DDrawReq *current;
-    XrgPaint2DDrawReq *old;
-    unsigned int count;
 
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 954);
@@ -1071,19 +882,8 @@ void x1_XrgPaint2DDrawRect(XrgPaint2D *paint, XrgPaint2DRect *rect) {
     }
     current = paint->request;
     current->mode = rect->mode;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "sqc2 vf31, 0(%1)"
-                         :
-                         : "r"(&rect->x), "r"(&current->rectQuad)
-                         : "memory");
-    current->rectScaleAngle.scaleAngle.angle = rect->angle;
-    current->rectScaleAngle.scaleAngle.scale = rect->scale;
-    count = paint->reqCount + 1;
-    old = paint->request;
-    paint->reqCount = count;
-    paint->request = &paint->req + count;
-    _InitReq(paint->request);
-    _DeriveInfoReq(paint->request, old);
+    current->rect = *rect;
+    _NextReq(paint);
 }
 
 void x1_XrgPaint2DDrawXYWH(XrgPaint2D *paint, int mode, int x, int y, int width, int height) {
@@ -1114,8 +914,6 @@ void x1_InitXrgPaint2DLine3D(XrgPaint2DLine3D *line, int flags, float width) {
  */
 void x1_XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line) {
     XrgPaint2DDrawReq *current;
-    XrgPaint2DDrawReq *old;
-    unsigned int count;
 
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 1004);
@@ -1126,51 +924,52 @@ void x1_XrgPaint2DDrawLine(XrgPaint2D *paint, XrgPaint2DLine3D *line) {
     current = paint->request;
     current->geom = _Line3D;
     current->mode = line->mode;
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "sqc2 vf31, 0(%1)"
-                         :
-                         : "r"(&line->x1_start), "r"(&current->rectQuad)
-                         : "memory");
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\t"
-                         "sqc2 vf31, 0(%1)"
-                         :
-                         : "r"(&line->end), "r"(&current->rectScaleAngle)
-                         : "memory");
-    current->lineWidth.halfWidth = line->width * 0.5f;
-    count = paint->reqCount + 1;
-    old = paint->request;
-    paint->reqCount = count;
-    paint->request = &paint->req + count;
-    _InitReq(paint->request);
-    _DeriveInfoReq(paint->request, old);
+    x1_XrgCopyVector(current->lineStart, line->x1_start);
+    x1_XrgCopyVector(current->lineEnd, line->end);
+    current->lineHalfWidth = line->width * 0.5f;
+    _NextReq(paint);
+}
+
+/* The batch's drawing function, called by the model library's flush: every primitive in order. */
+static void _DrawBatch(void *user) {
+    const XrgPaint2DBatch *batch = user;
+    ZrFrame *frame = x1_frame_current();
+    int i;
+
+    for (i = 0; i < batch->count; i++) {
+        const XrgPaint2DPrim *prim = &batch->prim[i];
+
+        zr_2d_set_state(frame, &prim->state);
+        if (prim->count == 2) {
+            zr_2d_sprite(frame, prim->vertex);
+        } else {
+            zr_2d_strip(frame, prim->vertex, 4);
+        }
+    }
 }
 
 /*
- * Draw callback for a queued paint: sets the view's scale and center, then
- * emits every request into VIF1 packets sent to the projection, starting a new
- * packet when the texture or a full buffer requires it.
+ * Draw callback for a queued paint: sets the view's scale and center, then turns every
+ * request into its primitive and queues them as one drawing function with the projection
+ * of the studio's view.
  */
 static void _Paint2DFlush(void *pObject, RgDrawStudio *pStudio) {
     XrgPaint2D *paint = pObject;
-    unsigned char packetBuffer[0x20];
-    XglPacket *packet;
+    XrgPaint2DBatch *batch;
     RgRect rect;
     XrgPaint2DVertex corners[4];
     int flags;
     int prevFlags;
+    int depthGreater;
     int prim;
     RgDrawView *view;
     XrgPaint2DDrawReq *req;
-    void *xtx;
-    void *prevXtx;
-    unsigned int size;
     unsigned int i;
     int rectX0;
     int rectY1;
     int rectX1;
 
     prevFlags = 0;
-    packet = (XglPacket *)packetBuffer;
     if (paint == 0) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 1042);
     }
@@ -1194,78 +993,33 @@ static void _Paint2DFlush(void *pObject, RgDrawStudio *pStudio) {
     s_aCurCenterPos[1] = 2048.0f + (float)(((rect.y0 + rectY1) >> 1) - 224);
     s_aSizeRatio[1] = (float)(rectY1 - rect.y0) / 448.0f;
 
-    /* Setup packet: texture flush, depth test always passing, clamp and alpha state. */
-    sceVif1PkInit(packet, SCRATCHPAD_BASE);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddCode(packet, XRG_PAINT2D_VIF_FLUSHA);
-    sceVif1PkAlign(packet, 2, 3);
-    _openVifGifAD(packet);
-    sceVif1PkAddGsAD(packet, SCE_GS_TEXFLUSH, 0);
-    sceVif1PkAddGsAD(packet, SCE_GS_TEST_1, XRG_PAINT2D_TEST_ZALWAYS);
-    sceVif1PkAddGsAD(packet, SCE_GS_CLAMP_1, (0x3FCULL << 32) | (0x3FULL << 16) | 0xC000);
-    sceVif1PkAddGsAD(packet, 0x49, 0);
-    sceVif1PkAddGsAD(packet, SCE_GS_ALPHA_1, 0x44);
-    _closeVifGif(packet);
-    size = sceVif1PkSize(packet);
-    if (size != 0) {
-        x1_nmlModelDirectSend(view->projectionMode, (void *)SCRATCHPAD_BASE, size);
+    batch = x1_nml_frame_alloc(sizeof(*batch) + (size_t)paint->reqCount * sizeof(batch->prim[0]));
+    if (batch == 0) {
+        return;
     }
-    sceVif1PkInit(packet, SCRATCHPAD_BASE);
-
-    prevXtx = 0;
-    i = 0;
-    if (paint->reqCount != 0) {
-        req = (XrgPaint2DDrawReq *)&paint->req;
-        do {
-            xtx = 0;
-            if (req->texture != 0) {
-                xtx = x1_RgBxxGetXtx(req->texture->pOwner);
+    batch->count = 0;
+    /* The depth test starts as "always passes" and changes when a primitive asks for the other. */
+    depthGreater = 0;
+    for (i = 0; i < paint->reqCount; i++) {
+        req = &paint->req[i];
+        /* The geometry callback picks the primitive and the depth test, and the draw follows it. */
+        if (req->geom == 0) {
+            continue;
+        }
+        flags = req->geom(req, corners);
+        if ((flags & XRG_PAINT2D_GEOM_DEPTH_TEST) != (prevFlags & XRG_PAINT2D_GEOM_DEPTH_TEST)) {
+            depthGreater = (flags & XRG_PAINT2D_GEOM_DEPTH_TEST) != 0;
+        }
+        prim = flags & XRG_PAINT2D_GEOM_PRIMITIVE_MASK;
+        if (prim != 0) {
+            if (_MakePrim(&batch->prim[batch->count], req, corners, prim, depthGreater)) {
+                batch->count++;
             }
-            if (xtx != prevXtx) {
-                size = sceVif1PkSize(packet);
-                if (size != 0) {
-                    x1_nmlModelDirectSend(view->projectionMode, (void *)SCRATCHPAD_BASE, size);
-                }
-                sceVif1PkInit(packet, SCRATCHPAD_BASE);
-                prevXtx = xtx;
-                if (xtx != 0) {
-                    x1_nmlModelDirectSendXtx(view->projectionMode, xtx);
-                    _openVifGifAD(packet);
-                    sceVif1PkAddGsAD(packet, SCE_GS_TEXFLUSH, 0);
-                    _closeVifGif(packet);
-                }
-            }
-            /* The geometry callback picks the primitive and depth test; the draw follows it. */
-            if (req->geom != 0) {
-                flags = ((int (*)(XrgPaint2DDrawReq *, XrgPaint2DVertex *))req->geom)(req, corners);
-                if ((flags & XRG_PAINT2D_GEOM_DEPTH_TEST) != (prevFlags & XRG_PAINT2D_GEOM_DEPTH_TEST)) {
-                    _openVifGifAD(packet);
-                    if ((flags & XRG_PAINT2D_GEOM_DEPTH_TEST) != 0) {
-                        sceVif1PkAddGsAD(packet, SCE_GS_TEST_1, XRG_PAINT2D_TEST_ZGREATER);
-                    } else {
-                        sceVif1PkAddGsAD(packet, SCE_GS_TEST_1, XRG_PAINT2D_TEST_ZALWAYS);
-                    }
-                    _closeVifGif(packet);
-                }
-                prim = flags & XRG_PAINT2D_GEOM_PRIMITIVE_MASK;
-                if (prim != 0 && req->draw != 0) {
-                    ((void (*)(XrgPaint2DDrawReq *, XglPacket *, XrgPaint2DVertex *, int))req->draw)(req, packet,
-                                                                                                     corners, prim);
-                    prevFlags = flags;
-                }
-            }
-            size = sceVif1PkSize(packet);
-            if (size >= 0x381) {
-                x1_nmlModelDirectSend(view->projectionMode, (void *)SCRATCHPAD_BASE, size);
-                sceVif1PkInit(packet, SCRATCHPAD_BASE);
-            }
-            i++;
-            req++;
-        } while (i < paint->reqCount);
+            prevFlags = flags;
+        }
     }
-    size = sceVif1PkSize(packet);
-    if (size != 0) {
-        x1_nmlModelDirectSend(view->projectionMode, (void *)SCRATCHPAD_BASE, size);
+    if (batch->count != 0) {
+        x1_nmlModelDirectDraw(view->projectionMode, _DrawBatch, batch);
     }
 }
 
@@ -1276,8 +1030,8 @@ static void _Paint2DClearReq(void *pObject) {
         x1_assert_prog(x1_paint2dAssertPaintNotNil, x1_paint2dSourcePath, 0x484);
     }
     paint->reqCount = 0;
-    paint->request = &paint->req;
-    _InitReq(&paint->req);
+    paint->request = &paint->req[0];
+    _InitReq(&paint->req[0]);
 }
 
 void x1_XrgPaint2DFlush(XrgPaint2D *paint) {
@@ -1287,7 +1041,7 @@ void x1_XrgPaint2DFlush(XrgPaint2D *paint) {
     x1_RgDrawReq(x1_InstanceOfRgDraw(), paint, _Paint2DFlush, _Paint2DClearReq, paint->prio, paint->drawID);
 }
 
-static int s_anHomePos[2] = {28672, 29184};
+static int s_anHomePos[2] = {XRG_PAINT2D_HOME_X, XRG_PAINT2D_HOME_Y};
 
 static float s_aSizeRatio[2] = {1.0f, 1.0f};
 

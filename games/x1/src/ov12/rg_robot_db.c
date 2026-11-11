@@ -16,7 +16,7 @@
 #define RG_ROBOT_DB_CAPACITY 0x20
 #define RG_ROBOT_DB_ENTRY_SIZE 0x10
 /* Bytes RgRobotDBRead allocates for each spec. */
-#define RG_ROBOT_SPEC_ALLOC_SIZE 0xB8
+#define RG_ROBOT_SPEC_ALLOC_SIZE sizeof(RgRobotSpec)
 
 extern const char x1_robotDbCharIdHasNoNameFormat[]; /* "char id (%d) has no char-name" */
 

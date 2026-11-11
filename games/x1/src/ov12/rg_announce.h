@@ -45,7 +45,7 @@ typedef void (*RgAnnounceDrawFunc)(RgAnnounce *pAnn);
  * write, through gameClearActive at +0xEC; nothing in this allocation's
  * evidence resolves the remaining +0xF0..+0x173.
  */
-#define RG_ANNOUNCE_SIZE 0x174
+#define RG_ANNOUNCE_SIZE sizeof(RgAnnounce)
 
 /*
  * RgAnnounceDispInit resets pAnn->dispY from pendingDispY to this constant

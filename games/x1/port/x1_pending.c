@@ -617,7 +617,3 @@ X1_PENDING void x1_TanakaTest(void) {
     X1_PENDING_CALLED();
     NOTE("the test overlay 11 (TanakaTest)");
 }
-X1_PENDING void x1_RobotGameMain(void) {
-    X1_PENDING_CALLED();
-    NOTE("the robot minigame (RobotGameMain)");
-}

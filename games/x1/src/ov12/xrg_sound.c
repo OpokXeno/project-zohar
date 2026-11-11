@@ -6,36 +6,13 @@
 #include "ov12/rg_heap.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_sound.h"
-#include "ssd/ssd_dma.h"
+#include "main/ssd_1.h"
 #include "xrg_sound.h"
 
-typedef struct {
-    u64 first;
-    u64 second;
-    u32 third;
-    u16 fourth;
-    u8 terminator;
-} SoundPathAlternatePrefix;
-
-typedef struct {
-    u64 first;
-    u64 second;
-} SoundPathStandardPrefix;
-
-typedef union {
-    char text[256];
-    SoundPathAlternatePrefix alternate;
-    SoundPathStandardPrefix standard;
-} SoundPath;
-
-const SoundPathAlternatePrefix x1_soundAlternateSequenceDirectory = {
-    0x6d61795c61746164ULL, 0x6e735c6f746f6d61ULL, 0x6d735c64u, 0x5c64u, 0x00u,
-};
+/* Where the sequence data lives: the directory of the A.G.W.S. battle sequences and the common one. */
+static const char soundAlternateSequenceDirectory[] = "data\\yamamoto\\snd\\smd\\";
+static const char soundStandardSequenceDirectory[] = "data\\sound\\smd\\";
 static const char soundWaveBankExtension[8] = ".SWD";
-const SoundPathStandardPrefix x1_soundStandardSequenceDirectory = {
-    0x756f735c61746164ULL,
-    0x5c646d735c646eULL,
-};
 static const char soundSequenceExtension[8] = ".SMD";
 static const char soundSourcePath[24] = "../xrg_sound.euc.c";
 static const char soundMiniBattleBankName[8] = "MINIBAT";
@@ -77,27 +54,17 @@ extern void x1_xglSoundLoadEffect(const char *bank_name, void *buffer, int mode)
  */
 static int _LoadSequence(const char *sequenceName, void *buffer, int useAlternatePath) {
     int readResult;
-    SoundPath path;
+    char path[256];
 
     if (sequenceName == 0 || buffer == 0) {
         x1_xglSoundSendSwd(0, -1);
         return x1_xglSoundSendSmd2(0, 0);
     }
 
-    if (useAlternatePath != 0) {
-        path.alternate.first = x1_soundAlternateSequenceDirectory.first;
-        path.alternate.second = x1_soundAlternateSequenceDirectory.second;
-        path.alternate.third = x1_soundAlternateSequenceDirectory.third;
-        path.alternate.fourth = x1_soundAlternateSequenceDirectory.fourth;
-        path.alternate.terminator = x1_soundAlternateSequenceDirectory.terminator;
-        strcat(strcat(path.text, sequenceName), soundWaveBankExtension);
-    } else {
-        path.standard.first = x1_soundStandardSequenceDirectory.first;
-        path.standard.second = x1_soundStandardSequenceDirectory.second;
-        strcat(strcat(path.text, sequenceName), soundWaveBankExtension);
-    }
+    strcpy(path, useAlternatePath != 0 ? soundAlternateSequenceDirectory : soundStandardSequenceDirectory);
+    strcat(strcat(path, sequenceName), soundWaveBankExtension);
 
-    readResult = x1_xglCdReadFile(path.text, buffer, 0, 0);
+    readResult = x1_xglCdReadFile(path, buffer, 0, 0);
 
     if (readResult > 0) {
         x1_xglSoundSendSwd(buffer, -1);
@@ -105,20 +72,10 @@ static int _LoadSequence(const char *sequenceName, void *buffer, int useAlternat
         }
     }
 
-    if (useAlternatePath != 0) {
-        path.alternate.first = x1_soundAlternateSequenceDirectory.first;
-        path.alternate.second = x1_soundAlternateSequenceDirectory.second;
-        path.alternate.third = x1_soundAlternateSequenceDirectory.third;
-        path.alternate.fourth = x1_soundAlternateSequenceDirectory.fourth;
-        path.alternate.terminator = x1_soundAlternateSequenceDirectory.terminator;
-        strcat(strcat(path.text, sequenceName), soundSequenceExtension);
-    } else {
-        path.standard.first = x1_soundStandardSequenceDirectory.first;
-        path.standard.second = x1_soundStandardSequenceDirectory.second;
-        strcat(strcat(path.text, sequenceName), soundSequenceExtension);
-    }
+    strcpy(path, useAlternatePath != 0 ? soundAlternateSequenceDirectory : soundStandardSequenceDirectory);
+    strcat(strcat(path, sequenceName), soundSequenceExtension);
 
-    readResult = x1_xglCdReadFile(path.text, buffer, 0, 0);
+    readResult = x1_xglCdReadFile(path, buffer, 0, 0);
 
     if (readResult > 0) {
         return x1_xglSoundSendSmd2(buffer, 0);

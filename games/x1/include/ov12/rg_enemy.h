@@ -68,7 +68,7 @@ typedef struct RgEnemyControl {
 } RgEnemyControl;
 
 /* The allocation size CreateRgEnemyControl requests for one RgEnemyControl. */
-#define RG_ENEMY_CONTROL_SIZE 0xB0
+#define RG_ENEMY_CONTROL_SIZE sizeof(RgEnemyControl)
 
 /* Functions and data used by other translation units. */
 RgEnemyControl *x1_CreateRgEnemyControl(RgStatus *pRobot, RgStatus *pEnemyRobot, int enemyType);

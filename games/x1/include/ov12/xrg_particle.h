@@ -4,9 +4,8 @@
 #include "shared.h"
 #include "ov12/rg_bxx.h"
 
-/* One 16-byte row, read as a quadword, four words or four floats. */
+/* One 16-byte row, read as four words or four floats. */
 typedef union XrgParticleRow {
-    Quadword quad;
     int word[4];
     RgVector vec;
 } XrgParticleRow;

@@ -4,6 +4,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_pad.h"
+#include "main/xgl_render.h"
 #include "ov12/assert_prog.h"
 #include "ov12/rg_actor_charid.h"
 #include "ov12/rg_announce.h"
@@ -19,6 +20,7 @@
 #include "ov12/rg_title.h"
 #include "ov12/rg_weapon_db.h"
 #include "ov12/xrg_pad.h"
+#include "ov12/xrg_bxx_pic.h"
 #include "ov12/xrg_paint2d.h"
 #include "ov12/xrg_rand_int.h"
 #include "ov12/xrg_sound.h"
@@ -53,26 +55,13 @@ enum {
 #define RG_BATTLE_STAGE_CLEAR_TIME 5.0f
 #define RG_BATTLE_GAME_CLEAR_TIME 60.0f
 
-/*
- * The pause banner's blend color, read by XrgPaint2DColor with one lqc2
- * quadword (src/ov12/xrg_paint2d.c); r/g/b/a in the GS's 0-0x80 scale, same
- * per-component layout as src/ov12/rg_title.c's XrgColor. Copying it here as
- * two 64-bit halves keeps the local copy 8-byte aligned for that quadword
- * read (a 4-member int record copies through ldl/ldr instead).
- */
-typedef union XrgColorQuad {
-    u64 halves[2];
-    XrgPaint2DRGBA rgba;
-} XrgColorQuad;
-
 extern const char x1_mainAssertStageDataNotNil[];
 extern const char x1_mainStageSerialOverEnemyFormat[];
-extern int x1_sRender[];
 extern const char x1_mainEmptyWeaponName[];
 
 static void _GetStageData(int stageId, RgBattleInit *data);
 static void _GetEnemyChar(RgBattleInitPlayer *names, int player);
-static int _GetHardEnemyChar(RgBattleInitPlayer *names, int player, unsigned int stage);
+static void _GetHardEnemyChar(RgBattleInitPlayer *names, int player, unsigned int stage);
 static int _OneBattle(RgBattleMgr *battle, RgBattleInit *init, RgGameInfo *info, int difficulty);
 static int _SelectOneChar(RgBattleInit *init, int player);
 static void _push(void);
@@ -272,7 +261,8 @@ static int _GetEnemyHardLevelBySerial(u32 serial) {
 
 static int abInit_3[2] = {0, 0};
 
-int x1_s_stack[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+/* The late drawing hooks of the render step, kept while the robot game runs. */
+static XglRenderFadeCallback x1_s_stack[8];
 
 /* Picks the enemy character for the player slot and writes its name and three weapon names. */
 static void _GetEnemyChar(RgBattleInitPlayer *names, int player) {
@@ -329,43 +319,43 @@ const char x1_mainWeaponNameBmp45Vx[] = "BMP45VX";
  * Fills the player slot with the hard-mode enemy of stage. Stages 9999 and 9998
  * select the special opponents; other stages use a normal enemy.
  */
-static int _GetHardEnemyChar(RgBattleInitPlayer *names, int player, unsigned int stage) {
+static void _GetHardEnemyChar(RgBattleInitPlayer *names, int player, unsigned int stage) {
     switch (stage) {
     case 0:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(2));
-        __builtin_memcpy(names[player].weapons.words[0], x1_mainWeaponNameSmg32Vx, 8);
-        __builtin_memcpy(names[player].weapons.words[1], x1_mainWeaponNameBa15Vx, 7);
-        __builtin_memcpy(names[player].weapons.words[2], x1_mainWeaponNameSmp53Ag, 8);
+        strcpy(names[player].weapons.names[0], x1_mainWeaponNameSmg32Vx);
+        strcpy(names[player].weapons.names[1], x1_mainWeaponNameBa15Vx);
+        strcpy(names[player].weapons.names[2], x1_mainWeaponNameSmp53Ag);
         break;
     case 1:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(3));
-        __builtin_memcpy(names[player].weapons.words[0], x1_mainWeaponNameDlc02Ag4, 9);
-        __builtin_memcpy(names[player].weapons.words[1], x1_mainWeaponNameUnarmed, 8);
-        __builtin_memcpy(names[player].weapons.words[2], x1_mainWeaponNameCb85Vx, 7);
+        strcpy(names[player].weapons.names[0], x1_mainWeaponNameDlc02Ag4);
+        strcpy(names[player].weapons.names[1], x1_mainWeaponNameUnarmed);
+        strcpy(names[player].weapons.names[2], x1_mainWeaponNameCb85Vx);
         break;
     case 2:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(1));
-        __builtin_memcpy(names[player].weapons.words[0], x1_mainWeaponNameHmpAg5, 8);
-        __builtin_memcpy(names[player].weapons.words[1], x1_mainWeaponNameHggAg5, 8);
-        __builtin_memcpy(names[player].weapons.words[2], x1_mainWeaponNameBmpAg5, 8);
+        strcpy(names[player].weapons.names[0], x1_mainWeaponNameHmpAg5);
+        strcpy(names[player].weapons.names[1], x1_mainWeaponNameHggAg5);
+        strcpy(names[player].weapons.names[2], x1_mainWeaponNameBmpAg5);
         break;
     case 3:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(4));
-        __builtin_memcpy(names[player].weapons.words[0], x1_mainWeaponNameHg75Vx, 7);
-        __builtin_memcpy(names[player].weapons.words[1], x1_mainWeaponNameHg75Vx, 7);
-        __builtin_memcpy(names[player].weapons.words[2], x1_mainWeaponNameEcm1Vx, 8);
+        strcpy(names[player].weapons.names[0], x1_mainWeaponNameHg75Vx);
+        strcpy(names[player].weapons.names[1], x1_mainWeaponNameHg75Vx);
+        strcpy(names[player].weapons.names[2], x1_mainWeaponNameEcm1Vx);
         break;
     case 9999:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(5));
-        __builtin_memcpy(names[player].weapons.words[0], x1_mainWeaponNameLg10Ag, 7);
-        __builtin_memcpy(names[player].weapons.words[1], x1_mainWeaponNameBsw13Ag, 8);
-        __builtin_memcpy(names[player].weapons.words[2], x1_mainWeaponNameAirdAg2, 9);
+        strcpy(names[player].weapons.names[0], x1_mainWeaponNameLg10Ag);
+        strcpy(names[player].weapons.names[1], x1_mainWeaponNameBsw13Ag);
+        strcpy(names[player].weapons.names[2], x1_mainWeaponNameAirdAg2);
         break;
     case 9998:
         strcpy(names[player].actorName, x1_RgActorCharIDToName(0));
-        __builtin_memcpy(names[player].weapons.words[0], x1_mainWeaponNameFlm64Ag, 8);
-        __builtin_memcpy(names[player].weapons.words[1], x1_mainWeaponNameLg24Vx, 7);
-        __builtin_memcpy(names[player].weapons.words[2], x1_mainWeaponNameBmp45Vx, 8);
+        strcpy(names[player].weapons.names[0], x1_mainWeaponNameFlm64Ag);
+        strcpy(names[player].weapons.names[1], x1_mainWeaponNameLg24Vx);
+        strcpy(names[player].weapons.names[2], x1_mainWeaponNameBmp45Vx);
         break;
     default: _GetEnemyChar(names, player); break;
     }
@@ -602,7 +592,7 @@ static void _DisposeBattleDatas(void) {
 }
 
 /* The pause banner's blend colour: r, g, b, a = 0x5A, 0x5A, 0x5A, 0x7F. */
-const XrgColorQuad x1_mainPauseColor = {{0x0000005A0000005AULL, 0x0000007F0000005AULL}};
+static const XrgPaint2DRGBA x1_mainPauseColor = {0x5A, 0x5A, 0x5A, 0x7F};
 
 const char x1_mainPauseText[] = "PAUSE";
 
@@ -610,17 +600,15 @@ const char x1_mainPauseText[] = "PAUSE";
 static void _DispPause(void) {
     XrgPaint2D *paint;
     RgFont *font;
-    XrgColorQuad color;
 
     paint = x1_InstanceOfXrgPaint2D();
     font = x1_RgBattleCommonDataDispWeaponFont(x1_InstanceOfRgBattleCommonData());
-    color = x1_mainPauseColor;
     if (font != 0 && paint != 0) {
         x1_XrgPaint2DAlpha(paint, 1);
-        x1_XrgPaint2DColor(paint, &color.rgba);
+        x1_XrgPaint2DColor(paint, &x1_mainPauseColor);
         x1_XrgPaint2DDrawXYWH(paint, 0, 0xE2, 0xCC, 0x3C, 0x1C);
         x1_XrgPaint2DAlpha(paint, 2);
-        x1_XrgPaint2DColor(paint, &color.rgba);
+        x1_XrgPaint2DColor(paint, &x1_mainPauseColor);
         x1_XrgPaint2DDrawXYWH(paint, 0, 0xE4, 0xCE, 0x38, 0x18);
         x1_RgFontStr(paint, font, x1_mainPauseText, 0xEC, 0xD2, 0);
     }
@@ -997,24 +985,22 @@ static void _Help(void) {
     x1_RgFileSysDisposePrepares(x1_InstanceOfRgFileSys());
 }
 
-/* Saves sRender words 9 to 16 into s_stack and clears them. */
+/* Saves the render step's late drawing hooks into s_stack and clears them. */
 static void _push(void) {
     int i;
-    int stateWord;
 
     for (i = 0; i < 8; i++) {
-        stateWord = x1_sRender[i + 9];
-        x1_sRender[i + 9] = 0;
-        x1_s_stack[i] = stateWord;
+        x1_s_stack[i] = x1_sRender.final_packet_callback[i];
+        x1_sRender.final_packet_callback[i] = 0;
     }
 }
 
-/* Restores sRender words 9 to 16 from s_stack. */
+/* Restores the render step's late drawing hooks from s_stack. */
 static void _pop(void) {
     int i;
 
     for (i = 0; i < 8; i++) {
-        x1_sRender[i + 9] = x1_s_stack[i];
+        x1_sRender.final_packet_callback[i] = x1_s_stack[i];
     }
 }
 
@@ -1053,6 +1039,8 @@ void x1_RobotGameMain(void) {
         x1_XrgSleep();
     }
     x1_DisposeXrgSoundSystem();
+    /* The pictures of the archives go with the game. */
+    x1_XrgBxxPicturesRelease();
     _pop();
 }
 

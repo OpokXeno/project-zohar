@@ -109,29 +109,13 @@ typedef struct SelWepPicIdx {
     int m_idx[3];
 } SelWepPicIdx;
 
-/* A 4-component color copied as two doublewords (ld/sd); its components are
- * only read by RgPicSetColor. */
-typedef union SelWepColor {
-    long long halves[2];
-    RgPicColor color;
-} SelWepColor;
-
-/*
- * Partial view of RgSelectAGWSData as doublewords (measured: a struct copy of
- * the 4-aligned record compiles to word copies or a call, the 8-aligned view
- * moves the block with doubleword loads and stores as the original does).
- */
-typedef struct RgSelectAGWSDataWords {
-    u64 word[sizeof(struct RgSelectAGWSData) / 8];
-} RgSelectAGWSDataWords;
-
 /* Messages, picture names and tables used by this TU. */
 static RgFontColor s_aRed_1[2];
 static RgFontColor s_aWhite_2[2];
 static RgSelCharPicEntry s_ainPics_3[6];
 extern const SelWepPicIdx x1_agwsSelectWepPicIndexTable;
-extern const SelWepColor x1_agwsSelectConflictColor;
-extern const SelWepColor x1_agwsSelectNormalColor;
+extern const RgPicColor x1_agwsSelectConflictColor;
+extern const RgPicColor x1_agwsSelectNormalColor;
 extern const char x1_agwsSelectAssertCharIdNotNop[];
 extern const char x1_agwsSelectAssertNameNotNil[];
 extern const char x1_agwsSelectAssertNameArrayNotNil[];
@@ -1156,14 +1140,7 @@ static void _SaveCharSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData)
     pData->availableCharacters = _GetSelectableSelectChar(&pSelDat->selChar);
 }
 
-/*
- * The result is declared int although no caller (_TransitToCharSelect and
- * _SaveToBaseData below) reads it: the original enters
- * _GetAllNameOnCursorSelType with jal and returns through this function's
- * own epilogue, instead of releasing the frame and jumping to it as a void
- * result would allow.
- */
-static int _SaveWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
+static void _SaveWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     SelType *pSelType;
     int charID;
     int nameIndex;
@@ -1195,12 +1172,7 @@ static void _LoadCharSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData)
     _SetSelectableSelectChar(&pSelDat->selChar, pData->availableCharacters);
 }
 
-/*
- * Declared int for the same reason as _SaveWepSelectData above: the original
- * enters _SetAllCursorByNameSelType with jal and returns through its own
- * epilogue instead of tail-jumping to it.
- */
-static int _LoadWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
+static void _LoadWepSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) {
     SelType *pSelType;
     int charID;
 
@@ -1225,7 +1197,7 @@ static void _GetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pResult
     if (pResult == 0) {
         x1_assert_prog(x1_agwsSelectAssertResultNotNil, x1_agwsSelectSourcePath, 1059);
     }
-    *(RgSelectAGWSDataWords *)pResult = *(RgSelectAGWSDataWords *)&pSelDat->base;
+    *pResult = pSelDat->base;
 }
 
 /*
@@ -1239,7 +1211,7 @@ static void _SetBaseSelectData(SelDat *pSelDat, struct RgSelectAGWSData *pData) 
     if (pData == 0) {
         x1_assert_prog(x1_agwsSelectAssertDataNotNil, x1_agwsSelectSourcePath, 1069);
     }
-    *(RgSelectAGWSDataWords *)&pSelDat->base = *(RgSelectAGWSDataWords *)pData;
+    pSelDat->base = *pData;
     _LoadCharSelectData(pSelDat, pData);
     _LoadWepSelectData(pSelDat, pData);
 }
@@ -1748,8 +1720,8 @@ static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat) {
         RgPic *pic;
         int equipType;
         SelType *pSelType = &pSelDat->selType;
-        const SelWepColor *pConfrictColor;
-        const SelWepColor *pNormalColor;
+        const RgPicColor *pConfrictColor;
+        const RgPicColor *pNormalColor;
 
         x1_cursor = _GetCursorSelType(pSelType);
         equipType = _GetTypeSelType(pSelType);
@@ -1763,17 +1735,17 @@ static void _SetWepSelPicList(RgPicList *pList, SelDat *pSelDat) {
         slot = 0;
         while (RG_EQUIP_TYPE_NUM > slot) {
             RgPic *loopPic;
-            SelWepColor colorA;
-            SelWepColor colorB;
+            RgPicColor colorA;
+            RgPicColor colorB;
 
             colorA = *pConfrictColor;
             colorB = *pNormalColor;
             loopPic = x1_RgPicListGetPic(pList, picIdx.m_idx[slot]);
             x1_RgPicSetDark(loopPic, 1);
             if (_GetConfrictSelType(pSelType, slot) != 0) {
-                x1_RgPicSetColor(loopPic, &colorA.color);
+                x1_RgPicSetColor(loopPic, &colorA);
             } else {
-                x1_RgPicSetColor(loopPic, &colorB.color);
+                x1_RgPicSetColor(loopPic, &colorB);
             }
             slot++;
         }
@@ -2335,9 +2307,9 @@ const char x1_agwsSelectDetermCancelText[8] = "Cancel";
 
 const SelWepPicIdx x1_agwsSelectWepPicIndexTable = {.m_idx = {0, 1, 2}};
 
-const SelWepColor x1_agwsSelectConflictColor = {.halves = {137438953600LL, 545460846624LL}};
+const RgPicColor x1_agwsSelectConflictColor = {0x80, 0x20, 0x20, 0x7F};
 
-const SelWepColor x1_agwsSelectNormalColor = {.halves = {549755814016LL, 545460846720LL}};
+const RgPicColor x1_agwsSelectNormalColor = {0x80, 0x80, 0x80, 0x7F};
 
 const char x1_agwsSelectAssertPaintNotNil[16] = "pPaint != NIL";
 

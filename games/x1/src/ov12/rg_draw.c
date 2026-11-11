@@ -4,7 +4,6 @@
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_studio.h"
-#include "main/xgl_packet.h"
 #include "ov12/rg_draw.h"
 #include "ov12/rg_singleton_id.h"
 #include "ov12/xrg_rand_int.h"
@@ -15,7 +14,10 @@
 #include "main/xgl_2.h"
 #include "main/nml_model_set.h"
 #include "ov12/rg_light.h"
+#include "x1_frame.h"
+#include "x1_nml.h"
 #include "x1_vec.h"
+#include "zohar/zr.h"
 
 /* Requests are drawn in priority order 0..RG_DRAW_PRIORITY_COUNT - 1. */
 #define RG_DRAW_PRIORITY_COUNT 7
@@ -38,17 +40,9 @@
 #define RG_DRAW_SPLIT_LEFT_RIGHT 0
 #define RG_DRAW_SPLIT_TOP_BOTTOM 1
 
-/* Sizes of the heap objects (RgDrawView, RgDrawStudio). */
-#define RG_DRAW_VIEW_SIZE 128
-#define RG_DRAW_STUDIO_SIZE 12
-
 /* StudioCamera.state value the views reset their camera to, and its field of view. */
 #define RG_DRAW_CAMERA_STATE 4
 #define RG_DRAW_CAMERA_FOV 0.698132f
-
-/* GS values _FadeShadow programs: depth test always passes, and the vertex packet. */
-#define RG_DRAW_TEST_ZALWAYS 0x31001
-#define RG_DRAW_REGS_COLOR_4_XYZ 0x44441
 
 /* RgDrawView.projectionMode / clippingMode of the left and right screens. */
 #define RG_DRAW_LEFT_PROJECTION_MODE 5
@@ -56,35 +50,9 @@
 #define RG_DRAW_RIGHT_PROJECTION_MODE 7
 #define RG_DRAW_RIGHT_CLIPPING_MODE 8
 
-/*
- * The 0x20-byte VIF1 packet object sceVif1PkInit fills on the stack. XglPacket
- * is 0x28 bytes; this view covers the 0x20 bytes that the _FadeShadow frame uses.
- */
-typedef struct XglPacketSdkView {
-    unsigned char opaque[0x20];
-} XglPacketSdkView;
-
-typedef union GifTag {
-    struct {
-        u64 lo;
-        u64 hi;
-    } part;
-    Quadword quad;
-} GifTag;
-
-/* The 64-byte block _FadeShadow copies from ov12:0x00a54c10: four GIF PACKED quadwords. */
-typedef struct GifTagBlock {
-    GifTag v[4];
-} GifTagBlock;
-
-/* One GIF PACKED-mode RGBAQ quadword: four 32-bit channel words. */
-typedef union RgDrawGifRgbaq {
-    int channels[4];
-    Quadword quad;
-} RgDrawGifRgbaq;
-
+/* The model library queues a function that draws with the frame services where it sends direct data. */
+extern void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
 extern void x1_xglCameraSetWindow(StudioCamera *camera, int x0, int y0, int x1, int y1);
-extern const GifTagBlock x1_drawFadeShadowVertexBlock;
 
 static void _InitRgDrawView(RgDrawView *pView, RgDrawStudio *pParentStudio);
 static void _InitRgDrawStudio(RgDrawStudio *pStudio, int screenIndex, RgFog *pFog);
@@ -97,12 +65,6 @@ static void _DoubleScreenStudio(RgDraw *pDraw);
 static int _GetSplitRect(int splitMode, int screenIndex, RgRect *pRect);
 static void _DrawMain(RgDraw *pDraw);
 static void x1__DrawReqTerminate(RgDraw *pDraw);
-/*
- * Fixed GIF tag at ov12:0x00a54ac0: EOP set, NREG 1, REGS 0xE (the A+D
- * address+data register code). _openVifGifAD passes it to sceVif1PkOpenGifTag.
- */
-const GifTag x1_drawDirectAdGifTag = {.part = {0x1000000000008000ULL, 0xE}};
-
 /* The assertion text, filename and error messages referenced by this TU. */
 const char x1_drawUnknownStudioIdError[32] = "not exist xeno studio ID (%d)";
 
@@ -131,33 +93,6 @@ const char x1_drawAssertRequestCountBelowCapacity[32] = "pDraw->m_uReqNum < REQ_
 const char x1_drawAssertObjectAndHandlerNotNil[40] = "pObject != NIL && pHandler != NIL";
 
 const char x1_drawUnknownDrawIdFormat[24] = "unknown draw id %d";
-
-/* Opens a direct VIF1 block whose GIF tag is built from prim, nreg and regs. */
-static void _openVifGif(XglPacket *packet, unsigned int prim, unsigned int nreg, u64 regs) {
-    GifTag tag;
-
-    tag.part.lo = (1u << 15) | (1ULL << 46) | ((u64)prim << 47) | ((u64)nreg << 60);
-    tag.part.hi = regs;
-    sceVif1PkAlign(packet, 2, 3);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    sceVif1PkOpenGifTag(packet, tag.quad);
-}
-
-static void _openVifGifAD(XglPacket *packet) {
-    GifTag tag;
-
-    tag = x1_drawDirectAdGifTag;
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAlign(packet, 2, 3);
-    sceVif1PkOpenDirectCode(packet, 0);
-    sceVif1PkOpenGifTag(packet, tag.quad);
-}
-
-static void _closeVifGif(XglPacket *pPacket) {
-    sceVif1PkCloseGifTag(pPacket);
-    sceVif1PkCloseDirectHLCode(pPacket);
-}
 
 /* Sets the ambient colour of the current studio light to white. */
 static void _SetGlobalLight(void) {
@@ -231,7 +166,7 @@ static RgDrawView *_CreateRgDrawView(RgDrawStudio *pParentStudio) {
     if (pParentStudio == 0) {
         x1_assert_prog(x1_drawAssertParentStudioNotNil, x1_drawSourcePath, 197);
     }
-    pView = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_DRAW_VIEW_SIZE, x1_drawSourcePath, 198);
+    pView = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgDrawView), x1_drawSourcePath, 198);
     _InitRgDrawView(pView, pParentStudio);
     return pView;
 }
@@ -270,7 +205,7 @@ static void _DestructRgDrawStudio(RgDrawStudio *pStudio) {
 static RgDrawStudio *_CreateRgDrawStudio(int screenIndex, RgFog *pFog) {
     RgDrawStudio *pStudio;
 
-    pStudio = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), RG_DRAW_STUDIO_SIZE, x1_drawSourcePath, 240);
+    pStudio = x1_RgHeapAlloc(x1_InstanceOfRgHeap(), sizeof(RgDrawStudio), x1_drawSourcePath, 240);
     _InitRgDrawStudio(pStudio, screenIndex, pFog);
     return pStudio;
 }
@@ -396,12 +331,12 @@ static void _SetScreenSplitMode(RgDraw *pDraw, int splitMode) {
     if (pDraw->m_FullScreenMode == 0) {
         if (_GetSplitRect(splitMode, 0, &rect) != 0) {
             pScreenRect0 = &pDraw->m_pStudios[0]->m_pView->screenRect;
-            x1_vec_store(pScreenRect0, x1_vec_load(&rect));
+            *pScreenRect0 = rect;
             x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(0), rect.x0, rect.y0, rect.x1, rect.y1);
         }
         if (_GetSplitRect(splitMode, 1, &rect) != 0) {
             pScreenRect1 = &pDraw->m_pStudios[1]->m_pView->screenRect;
-            x1_vec_store(pScreenRect1, x1_vec_load(&rect));
+            *pScreenRect1 = rect;
             x1_xglCameraSetWindow(x1_xglStudioSelectGetActiveCamera(1), rect.x0, rect.y0, rect.x1, rect.y1);
         }
     }
@@ -787,38 +722,63 @@ void x1_RgDrawReq(RgDraw *pDraw, void *pObject, void (*drawFunc)(void *pObject, 
     request->drawID = drawID;
 }
 
+/* The corners of the strip _FadeShadow draws, in sixteenths of a pixel of the drawing space. */
+#define RG_DRAW_FADE_SHADOW_EXTENT 0xFFF
+/* The depth the strip is drawn at. */
+#define RG_DRAW_FADE_SHADOW_DEPTH 0x40000
 /*
- * Sends the four-vertex tristrip of drawFadeShadowVertexBlock as a direct VIF1
- * packet, coloured with alpha, with the depth test set to always pass. mode is
- * passed to nmlModelDirectSend.
+ * The drawing space of the graphics chip the original drew for has its origin 1792 pixels
+ * left of and 1824 pixels above the picture's top left corner. The 2D interface counts from
+ * the corner.
+ */
+#define RG_DRAW_HOME_X 28672
+#define RG_DRAW_HOME_Y 29184
+
+/* What _FadeShadow hands to the model library: the color of the strip. */
+typedef struct RgDrawFadeShadow {
+    uint32_t rgba;
+} RgDrawFadeShadow;
+
+/* The drawing function of _FadeShadow: a four-corner strip blended over the picture by its alpha. */
+static void _DrawFadeShadow(void *user) {
+    const RgDrawFadeShadow *shadow = user;
+    ZrFrame *frame = x1_frame_current();
+    ZrState state;
+    Zr2dVertex vertices[4];
+    int i;
+
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.alpha_test = ZR_ATEST_NEVER;
+    state.alpha_fail = ZR_AFAIL_COLOR_ONLY;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 0;
+    zr_2d_set_state(frame, &state);
+    memset(vertices, 0, sizeof(vertices));
+    for (i = 0; i < 4; i++) {
+        vertices[i].x = ((i & 1) ? RG_DRAW_FADE_SHADOW_EXTENT : 0) - RG_DRAW_HOME_X;
+        vertices[i].y = ((i & 2) ? RG_DRAW_FADE_SHADOW_EXTENT : 0) - RG_DRAW_HOME_Y;
+        vertices[i].z = RG_DRAW_FADE_SHADOW_DEPTH;
+        vertices[i].rgba = shadow->rgba;
+        vertices[i].q = 1.0f;
+        vertices[i].fog = 255;
+    }
+    zr_2d_strip(frame, vertices, 4);
+}
+
+/*
+ * Queues the four-vertex strip, coloured with alpha, with the depth test set to always
+ * pass. mode is the direct-data mode of the model library.
  */
 static void _FadeShadow(int alpha, int mode) {
-    GifTagBlock vertices = x1_drawFadeShadowVertexBlock;
-    RgDrawGifRgbaq rgbaq;
-    XglPacketSdkView packet;
-    XglPacket *pPacket;
-    unsigned long long clampData;
+    RgDrawFadeShadow *shadow;
 
-    memset(&rgbaq, '\0', sizeof rgbaq);
-    rgbaq.channels[3] = alpha;
-    pPacket = (XglPacket *)&packet;
-    sceVif1PkInit(pPacket, (u32)SCRATCHPAD_BASE);
-    _openVifGifAD(pPacket);
-    sceVif1PkAddGsAD(pPacket, SCE_GS_TEXFLUSH, 0x0ULL);
-    sceVif1PkAddGsAD(pPacket, SCE_GS_TEST_1, RG_DRAW_TEST_ZALWAYS);
-    clampData = ((u64)0x3fcu << 32) | ((u64)0x3fu << 16) | 0xc000u;
-    sceVif1PkAddGsAD(pPacket, SCE_GS_CLAMP_1, clampData);
-    sceVif1PkAddGsAD(pPacket, 0x49, 0x0);
-    sceVif1PkAddGsAD(pPacket, SCE_GS_ALPHA_1, 0x44);
-    _closeVifGif(pPacket);
-    _openVifGif(pPacket, GS_PRIM_TRISTRIP, 5u, RG_DRAW_REGS_COLOR_4_XYZ);
-    sceVif1PkAddGsPacked(pPacket, rgbaq.quad);
-    sceVif1PkAddGsPacked(pPacket, vertices.v[0].quad);
-    sceVif1PkAddGsPacked(pPacket, vertices.v[1].quad);
-    sceVif1PkAddGsPacked(pPacket, vertices.v[2].quad);
-    sceVif1PkAddGsPacked(pPacket, vertices.v[3].quad);
-    _closeVifGif(pPacket);
-    x1_nmlModelDirectSend(mode, (const void *)SCRATCHPAD_BASE, sceVif1PkSize(pPacket));
+    shadow = x1_nml_frame_alloc(sizeof(*shadow));
+    if (shadow == 0) {
+        return;
+    }
+    shadow->rgba = (uint32_t)alpha << 24;
+    x1_nmlModelDirectDraw(mode, _DrawFadeShadow, shadow);
 }
 
 /* Calls the clear function of each queued request, then empties the queue. */
@@ -938,8 +898,3 @@ void x1_RgDrawFadeOut(RgDraw *pDraw) {
         x1_assert_prog(x1_drawAssertDrawNotNil, x1_drawSourcePath, 876);
     }
 }
-
-const GifTagBlock x1_drawFadeShadowVertexBlock = {{{{0x0000000000000000ULL, 0x0000007F00040000ULL}},
-                                                   {{0x0000000000000FFFULL, 0x0000007F00040000ULL}},
-                                                   {{0x00000FFF00000000ULL, 0x0000007F00040000ULL}},
-                                                   {{0x00000FFF00000FFFULL, 0x0000007F00040000ULL}}}};

@@ -13,6 +13,11 @@
 /* Size of one picture record (sizeof(RgBxxPic)). */
 #define RG_BXX_PIC_SIZE 0x60
 #define RG_BXX_LINK_DATA_COUNT 2
+/* Archives that are loaded at the same time. */
+#define RG_BXX_OWNER_MAX 64
+
+/* The table of owners RgBxxPic.ownerSlot refers to (slot 1 is entry 0). */
+static RgBxx *s_apOwner[RG_BXX_OWNER_MAX];
 
 static RgBxxHeader *_GetHeader(RgBxx *pBxx);
 static RgBxxPic *_GetPicTop(RgBxx *pBxx);
@@ -80,6 +85,15 @@ static void _DestructBxx(RgBxx *pBxx, const char *pszFile, int nLine) {
     if (pBxx->m_pLink != 0) {
         x1_RgHeapFree(x1_InstanceOfRgHeap(), pBxx->m_pLink, RG_BXX_SOURCE_FILE, 53);
     }
+    {
+        unsigned int slot;
+
+        for (slot = 0; slot < RG_BXX_OWNER_MAX; slot++) {
+            if (s_apOwner[slot] == pBxx) {
+                s_apOwner[slot] = 0;
+            }
+        }
+    }
     if (pBxx->m_pLoad != 0) {
         x1_DisposeRgFileSysData_sub(pBxx->m_pLoad, RG_BXX_SOURCE_FILE, 55);
     }
@@ -134,6 +148,7 @@ void x1_RgBxxSetData(RgBxx *pBxx, void *pData) {
     RgBxxPic *pic;
     unsigned int count;
     unsigned int picIndex;
+    unsigned int ownerSlot;
 
     if (pBxx == 0) {
         x1_assert_prog(RG_BXX_NOT_NULL, RG_BXX_SOURCE_FILE, 93);
@@ -157,10 +172,30 @@ void x1_RgBxxSetData(RgBxx *pBxx, void *pData) {
         count = x1_RgBxxGetTexNum(pBxx);
         pic = _GetPicTop(pBxx);
         picIndex = 0;
+        {
+            unsigned int slot;
+
+            /* The archive's slot in the table of owners: the one it has, else the first free. */
+            ownerSlot = RG_BXX_OWNER_MAX;
+            for (slot = 0; slot < RG_BXX_OWNER_MAX; slot++) {
+                if (s_apOwner[slot] == pBxx) {
+                    ownerSlot = slot;
+                    break;
+                }
+                if (s_apOwner[slot] == 0 && ownerSlot == RG_BXX_OWNER_MAX) {
+                    ownerSlot = slot;
+                }
+            }
+            if (ownerSlot == RG_BXX_OWNER_MAX) {
+                x1_RgError(RG_BXX_DATA_FORMAT_ERROR, RG_BXX_SOURCE_FILE, 103, 0);
+                ownerSlot = 0;
+            }
+            s_apOwner[ownerSlot] = pBxx;
+        }
         if (count != 0) {
             do {
                 picIndex++;
-                pic->pOwner = pBxx;
+                pic->ownerSlot = ownerSlot + 1;
                 pic++;
             } while (picIndex < count);
         }
@@ -190,6 +225,16 @@ static RgBxxPic *_GetPicTop(RgBxx *pBxx) {
     }
     header = _GetHeader(pBxx);
     return (RgBxxPic *)(header + 1);
+}
+
+/* The archive a picture record belongs to, or 0 for a record that no archive loaded. */
+RgBxx *x1_RgBxxPicOwner(RgBxxPic *pic) {
+    unsigned int slot = pic->ownerSlot;
+
+    if (slot == 0 || slot > RG_BXX_OWNER_MAX) {
+        return 0;
+    }
+    return s_apOwner[slot - 1];
 }
 
 RgBxxHeader *x1_RgBxxGetHeader(RgBxx *pBxx) {

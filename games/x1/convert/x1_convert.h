@@ -200,6 +200,9 @@ struct RenderPackReport {
     uint64_t stage_files = 0;
     /* Model chunks of effect files (with distinct bytes) taken as models. */
     uint64_t effect_models = 0;
+    /* Picture archives of the shooting game (.bxx, and those inside .npr): the archives read,
+     * the texture sets with a twin and the pictures in them. */
+    uint64_t bxx_archives = 0, bxx_set_twins = 0, bxx_images = 0;
     std::vector<UncoveredWindow> uncovered; /* windows the paired set does not cover */
     std::vector<std::string> unpaired;      /* models with textured materials and no set */
     std::vector<std::string> notes;         /* files that were skipped, each with its reason */
