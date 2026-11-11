@@ -11,6 +11,7 @@
 #include "ov01/gr_gp_init.h"
 #include "ov01/menu.h"
 #include "x1_battle_ui.h"
+#include "x1_run_report.h"
 #include "x1_boot.h"
 #include "x1_field_screens.h"
 #include "zohar/zlog.h"
@@ -2442,6 +2443,7 @@ void x1_menuTimeSet(int time) {
         eventTimerX = 2;
     }
 
+    x1_run_report_battle_note(X1_BATTLE_NOTE_SLOT, 0, eventTimer, eventTimerX, 0);
     ETRotDist = (float)eventTimer * 1.5707964f;
     if (ETRotDist > 6.2831855f) {
         ETRotDist -= 6.2831855f;

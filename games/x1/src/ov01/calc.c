@@ -318,6 +318,7 @@ int x1_calcEp(BattleUnit *unit, int delta);
 int x1_calcHpDmg(BattleUnit *src, BattleUnit *dst, int packedHit, int amount) {
     unsigned char mode = packedHit;
     int ret;
+    CalcUnitParam *noted;
 
     switch (mode) {
     case 1: ret = x1_calcHp(dst, -amount); break;
@@ -336,6 +337,9 @@ int x1_calcHpDmg(BattleUnit *src, BattleUnit *dst, int packedHit, int amount) {
         break;
     default: ret = 1; break;
     }
+    noted = x1_calcUPGet(dst);
+    x1_run_report_battle_note(X1_BATTLE_NOTE_HP, noted->charaId, mode, amount,
+                              mode == 3 || mode == 4 || mode == 9 || mode == 10 ? noted->currentEp : noted->currentHp);
     return ret;
 }
 
@@ -1246,6 +1250,7 @@ int x1_calcAp(BattleUnit *unit, int ap) {
     int current = x1_calcUPGet(unit)->dblActKind;
 
     if (ap < 0 && current < -ap) {
+        x1_run_report_battle_note(X1_BATTLE_NOTE_AP, x1_calcUPGet(unit)->charaId, ap, current, 0);
         return 0;
     }
     current += ap;
@@ -1253,6 +1258,7 @@ int x1_calcAp(BattleUnit *unit, int ap) {
         current = 6;
     }
     x1_calcUPGet(unit)->dblActKind = current;
+    x1_run_report_battle_note(X1_BATTLE_NOTE_AP, x1_calcUPGet(unit)->charaId, ap, current, 1);
     return 1;
 }
 
@@ -1320,6 +1326,7 @@ int x1_calcBp(BattleUnit *unit, int bp) {
     if (up->bcValue >= up->bcLimit) {
         up->bpGauge = 0;
     }
+    x1_run_report_battle_note(X1_BATTLE_NOTE_BP, up->charaId, bp, up->bpGauge, up->bcValue);
     return 1;
 }
 
@@ -1432,6 +1439,7 @@ int x1_calcBoost(BattleUnit *unit, int mode) {
     work = unit->work;
     work->flags |= 0x400;
     x1_actStockGet()[CALC_ACT_STOCK_COUNT + mode] = unit;
+    x1_run_report_battle_note(X1_BATTLE_NOTE_BOOST, x1_calcUPGet(unit)->charaId, mode, x1_calcUPGet(unit)->bcValue, 0);
     x1_decoEffCall(unit, 0x64);
     return x1_sndSysSePlay(9);
 }
@@ -1499,6 +1507,8 @@ void x1_calcTurnStart(BattleUnit *unit) {
 
     apForSelect = ap;
     x1_calcAp(unit, x1_calcStatGet(unit, 7, 0x20) ? apForSelect + 1 : ap);
+    x1_run_report_battle_note(X1_BATTLE_NOTE_TURN, x1_calcUPGet(unit)->charaId, x1_calcUPGet(unit)->dblActKind,
+                              x1_calcUPGet(unit)->currentHp, x1_calcUPGet(unit)->currentEp);
 
     x1_actor = unit->work;
     if (x1_actor->flags & 0x800) {
@@ -1620,6 +1630,7 @@ int x1_calcHitDmg(BattleUnit *user, TgtCmd *cmd, CalcHitInfo *hit) {
     if (!(user->work->flags & ACTOR_FLAG_ENEMY)) {
         if ((x1_cfEventGet() & 1) && (cmd->target->work->flags & ACTOR_FLAG_ENEMY)) {
             hit->damage = 0;
+            x1_run_report_battle_note(X1_BATTLE_NOTE_HIT, x1_calcUPGet(cmd->target)->charaId, hit->result, 0, 0);
             return 1;
         }
     }
@@ -1635,6 +1646,8 @@ int x1_calcHitDmg(BattleUnit *user, TgtCmd *cmd, CalcHitInfo *hit) {
             printf(x1_calcPLICHIGEKIText);
         }
     }
+    x1_run_report_battle_note(X1_BATTLE_NOTE_HIT, x1_calcUPGet(cmd->target)->charaId, hit->result, hit->damage,
+                              hit->ichigekiHit);
     return 1;
 }
 
@@ -3758,8 +3771,10 @@ int x1_calcStatSet(BattleUnit *unit, int category, int mask, int force) {
 
     up = x1_calcUPGet(unit);
     if (x1_calcStatSetChk(unit, category, mask, force) == 0) {
+        x1_run_report_battle_note(X1_BATTLE_NOTE_STAT_SET, up->charaId, category, mask, -1 - force);
         return 0;
     }
+    x1_run_report_battle_note(X1_BATTLE_NOTE_STAT_SET, up->charaId, category, mask, force);
     if (force == 0) {
         up->statActiveMask[category] |= mask;
         statIdx = x1_calcStatBit2Idx(mask);
@@ -3880,6 +3895,8 @@ void x1_calcStatReset(BattleUnit *unit, int category, int mask, int useAltMask) 
     int idx;
 
     up = x1_calcUPGet(unit);
+    if (up->statActiveMask[category] & mask)
+        x1_run_report_battle_note(X1_BATTLE_NOTE_STAT_RESET, up->charaId, category, mask, useAltMask);
     if (useAltMask == 0) {
         up->statActiveMask[category] &= ~mask;
         idx = x1_calcStatBit2Idx(mask);
@@ -4216,6 +4233,7 @@ int x1_calcLvUp(int cid, int exp, char *res) {
         table = x1_dataExpTblGet();
         memcpy(&expGain, table + org->level * 4, sizeof(expGain));
         pl->expToNext += expGain;
+        x1_run_report_battle_note(X1_BATTLE_NOTE_LEVEL, cid, org->level, exp, pl->expToNext);
         spec = (unsigned short *)x1_dataSpecTblGet(cid) + 1;
         for (i = 0; i < 8; i++, spec += 2) {
             id = spec[-1];

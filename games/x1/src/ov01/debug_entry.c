@@ -432,6 +432,14 @@ int x1_plIchigekiGet(void) {
     return plIchigeki;
 }
 
+/* The port's battle entry (battle=...,switches=P.E.I): what the configuration screen's PL MUTEKI,
+ * EN MUTEKI and PL ICHIGEKI rows set (configPlMuteki, configEnMuteki, configPlIchigeki). */
+void x1_debugBattleSwitchSet(int plMutekiFlag, int enMutekiFlag, int plIchigekiFlag) {
+    plMuteki = plMutekiFlag;
+    enMuteki = enMutekiFlag;
+    plIchigeki = plIchigekiFlag;
+}
+
 extern int x1_dataItmBoxInc(int id);
 
 void x1_debugItemSet(void) {

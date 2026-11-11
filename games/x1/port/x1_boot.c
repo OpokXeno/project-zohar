@@ -260,7 +260,20 @@ static int read_battle(const char *text, X1BootBattle *battle) {
             battle->turns = (int)value;
         else if (strcmp(field, "quit") == 0 && read_number(equals, 0, 1, &value))
             battle->quit = (int)value;
-        else if (strcmp(field, "party") == 0) {
+        else if (strcmp(field, "kit") == 0 && read_number(equals, 0, 1, &value))
+            battle->kit = (int)value;
+        else if (strcmp(field, "switches") == 0) {
+            /* P.E.I: invincible party, invincible enemies, one-hit kills (0 or 1 each). */
+            char *part = equals;
+            int slot;
+
+            for (slot = 0; slot < 3; slot++) {
+                if ((part[0] != '0' && part[0] != '1') || (slot < 2 ? part[1] != '.' : part[1] != 0))
+                    return 0;
+                battle->switches[slot] = part[0] - '0';
+                part += 2;
+            }
+        } else if (strcmp(field, "party") == 0) {
             /* The configuration screen's player rows take the party ids 0 to 31 (configPlayer). */
             char *part = equals;
             int slot;
@@ -363,7 +376,7 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             if (!read_battle(arg + 7, &battle_wanted)) {
                 zlog_write(log_channel(), ZLOG_WARN,
                            "the game argument '%s' is not battle=THINK.SET[,map=N,encount=N,event=N,party=A.B.C,"
-                           "turns=N,quit=1], ignored",
+                           "turns=N,quit=1,switches=P.E.I,kit=1], ignored",
                            arg);
                 continue;
             }

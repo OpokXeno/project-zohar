@@ -20,6 +20,7 @@
 #include "main/party.h"
 #include "main/sef.h"
 #include "x1_text.h"
+#include "x1_run_report.h"
 
 /* Defined here so the compiler emits its storage outside the inline asm
  * blocks of this TU. */
@@ -1512,6 +1513,7 @@ void x1_cmdListChange(BattleUnit *unit, int *command) {
 }
 
 extern void x1_dataItmBoxDec(int itemId);
+extern int x1_dataItmBoxChk(int itemId);
 int x1_keyCmd2tid(BattleUnit *unit, int command);
 int x1_keyCmd2wno(BattleUnit *unit, int key);
 
@@ -1556,6 +1558,8 @@ int x1_convKey2unit(BattleUnit *unit, int *command, ManWork *input, BattleUnit *
                     command[3] = itemId;
                 }
                 x1_dataItmBoxDec(input->selection);
+                x1_run_report_battle_note(X1_BATTLE_NOTE_ITEM, x1_calcUPGet(unit)->charaId, input->selection,
+                                          x1_dataItmBoxChk(input->selection), 1);
                 break;
             case KEY_CMD_GUARD: command[0] = CMD_GUARD; break;
             case KEY_CMD_AGWS:
@@ -1576,6 +1580,8 @@ int x1_convKey2unit(BattleUnit *unit, int *command, ManWork *input, BattleUnit *
                 }
                 x1_dataItmBoxDec(input->selection);
                 x1_dataItmBoxDec(input->selection);
+                x1_run_report_battle_note(X1_BATTLE_NOTE_ITEM, x1_calcUPGet(unit)->charaId, input->selection,
+                                          x1_dataItmBoxChk(input->selection), 2);
                 break;
             }
         }
@@ -4582,9 +4588,10 @@ extern int x1_calcWct(BattleUnit *unit);
 extern void x1_calcStatResetAll(BattleUnit *unit);
 extern void x1_calcStatResetCha(BattleUnit *unit);
 /*
- * The damage script's view of the hit (UnitDmgInfo of cmd.c): the attacker, then the
- * halfwords that followed the unit word in the original action record, the action type
- * (two halves) and the low half of the technique id, for registers 0x8015 to 0x8017.
+ * The damage script's view of the hit (UnitDmgInfo of cmd.c). The original hands
+ * thinkUnitDmgExec the action record itself (ScenarioBatExec): the unit word, then the low
+ * halves of the words at +4, +8 and +0xC, the action type, the technique id and the item,
+ * ether or weapon slot id, become registers 0x8015 to 0x8017.
  */
 typedef struct BattleDmgInfo {
     BattleUnit *attacker;
@@ -4678,8 +4685,8 @@ void x1_scenarioBatEnd(void) {
 
                     info.attacker = src->unit;
                     info.reg8015 = (unsigned short)src->type;
-                    info.reg8016 = (unsigned short)((unsigned int)src->type >> 16);
-                    info.reg8017 = (unsigned short)src->tecId;
+                    info.reg8016 = (unsigned short)src->tecId;
+                    info.reg8017 = (unsigned short)src->slotOrItemId;
                     x1_thinkUnitDmgExec(dst->unit, &info);
                 }
                 if (dmg != 0 && src->type == 1) {
@@ -4901,6 +4908,7 @@ void x1_monsGainSet(BattleUnit *unit) {
             *((int *)((ar + (cnt * 4)) + 0x30)) = id;
             *cp = cnt + 1;
         }
+        x1_run_report_battle_note(X1_BATTLE_NOTE_GAIN, up->charaId, *((int *)rec), *((unsigned short *)(rec + 4)), id);
     }
 }
 

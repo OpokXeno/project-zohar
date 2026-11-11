@@ -20,6 +20,7 @@
 #define BATTLE_TEXT_LIMIT 24
 #define BATTLE_TEXT_SIZE 240
 #define BATTLE_COMMAND_COUNT 49
+#define BATTLE_NOTE_LIMIT 1500
 
 /* The commands of the battle units by unitCmdTbl's index (src/ov01/unit_cmd.c), named after
  * their handlers. Three handlers serve two indices: the second index carries its number. */
@@ -45,6 +46,17 @@ typedef struct BattleEffectNote {
     unsigned long count;
 } BattleEffectNote;
 
+/* The names of the log's lines by X1_BATTLE_NOTE_* (x1_run_report.h). */
+static const char *const battleNoteNames[] = {
+    "", "turn", "cmd", "hit", "hp", "ap", "bp", "boost", "slot", "stat_set", "stat_reset", "gain", "item",
+    "escape", "level", "unit",
+};
+
+typedef struct BattleNote {
+    unsigned long frame;
+    int kind, chara, a, b, c;
+} BattleNote;
+
 static unsigned long frames; /* rounds of the game's threads that the report counted */
 static int active;
 
@@ -65,6 +77,9 @@ static struct {
     unsigned long messages;
     unsigned long long asserts_begin[3], asserts_end[3];
     unsigned int script_faults_begin, script_faults_end;
+    BattleNote notes[BATTLE_NOTE_LIMIT];
+    int note_count;
+    unsigned long notes_dropped;
 } battle;
 
 int x1_battle_report_active(void) {
@@ -177,6 +192,24 @@ void x1_run_report_battle_event(int event, int a, int b, const char *text) {
     }
 }
 
+void x1_run_report_battle_note(int kind, int chara, int a, int b, int c) {
+    BattleNote *note;
+
+    if (!active && !(battle.started && kind == X1_BATTLE_NOTE_LEVEL))
+        return; /* the settlement screen runs after the battle's end was reported */
+    if (battle.note_count >= BATTLE_NOTE_LIMIT) {
+        battle.notes_dropped++;
+        return;
+    }
+    note = &battle.notes[battle.note_count++];
+    note->frame = frames;
+    note->kind = kind;
+    note->chara = chara;
+    note->a = a;
+    note->b = b;
+    note->c = c;
+}
+
 /* A JSON string. The bytes of the game's own encodings are written one by one. */
 static void put_string(FILE *file, const char *text) {
     const unsigned char *c;
@@ -243,6 +276,16 @@ void x1_battle_report_write(FILE *file, int map, int set) {
     for (i = 0; i < battle.text_count; i++) {
         fprintf(file, "%s", i ? ", " : "");
         put_string(file, battle.texts[i]);
+    }
+    fprintf(file, "],\n    \"log_dropped\": %lu, \"log\": [", battle.notes_dropped);
+    for (i = 0; i < battle.note_count; i++) {
+        const BattleNote *note = &battle.notes[i];
+        int kind = note->kind > 0 && note->kind < (int)(sizeof(battleNoteNames) / sizeof(battleNoteNames[0]))
+                       ? note->kind
+                       : 0;
+
+        fprintf(file, "%s\n      [%lu, \"%s\", %d, %d, %d, %d]", i ? "," : "", note->frame, battleNoteNames[kind],
+                note->chara, note->a, note->b, note->c);
     }
     fprintf(file, "],\n");
     fprintf(file,

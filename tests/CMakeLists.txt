@@ -847,6 +847,13 @@ if(TARGET zohar_x1_main)
         set_tests_properties(test_x1_translation PROPERTIES SKIP_RETURN_CODE 77
             FIXTURES_REQUIRED x1_translation_sample)
     endif()
+    # The registers an enemy's damage script receives from scenarioBatEnd (no game data needed).
+    add_executable(test_x1_battle_dmgscript test_x1_battle_dmgscript.c)
+    target_link_libraries(test_x1_battle_dmgscript PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port
+        zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_battle_dmgscript PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    target_link_options(test_x1_battle_dmgscript PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_battle_dmgscript COMMAND test_x1_battle_dmgscript)
 endif()
 
 # The render services on each graphics path of the machine.

@@ -52,6 +52,26 @@ enum {
     X1_BATTLE_EVENT_SETTLEMENT = 6, /* the settlement screen starts */
 };
 void x1_run_report_battle_event(int event, int a, int b, const char *text);
+/* The battle's log: one line per rule the battle applied, with the frame, the character id of
+ * the unit it concerns and three values. The section keeps the first lines of the battle. */
+enum {
+    X1_BATTLE_NOTE_TURN = 1,   /* a unit's turn starts: AP, HP, EP after calcTurnStart */
+    X1_BATTLE_NOTE_CMD,        /* a command is handed to the unit: selector, argument, extra */
+    X1_BATTLE_NOTE_HIT,        /* calcHitDmg on the target: hit result, damage, ichigekiHit */
+    X1_BATTLE_NOTE_HP,         /* calcHpDmg on the target: hit mode, amount, HP (or EP) after */
+    X1_BATTLE_NOTE_AP,         /* calcAp: change, AP after, 1 when it was paid */
+    X1_BATTLE_NOTE_BP,         /* calcBp: points added, gauge after, boost count after */
+    X1_BATTLE_NOTE_BOOST,      /* calcBoost: mode, boost count after */
+    X1_BATTLE_NOTE_SLOT,       /* menuTimeSet: the Event Slot value, its point multiplier */
+    X1_BATTLE_NOTE_STAT_SET,   /* calcStatSet: category, mask, result */
+    X1_BATTLE_NOTE_STAT_RESET, /* calcStatReset: category, mask, alternative mask */
+    X1_BATTLE_NOTE_GAIN,       /* monsGainSet for a defeated enemy: experience, money, items noted */
+    X1_BATTLE_NOTE_ITEM,       /* an item leaves the inventory: item id, count after */
+    X1_BATTLE_NOTE_ESCAPE,     /* the escape roll: chance, roll, success */
+    X1_BATTLE_NOTE_LEVEL,      /* the settlement screen raises a level: level after, experience */
+    X1_BATTLE_NOTE_UNIT,       /* a unit enters: maxHp, baseAtk, magAttack */
+};
+void x1_run_report_battle_note(int kind, int chara, int a, int b, int c);
 /* The battle entry's battle starts: think file, monster set and the turn limit (0 for none).
  * When the turn after the limit starts the program is asked to end. */
 void x1_run_report_battle_begin(int think, int set, int turn_limit);

@@ -15,12 +15,11 @@ its own, hidden, in the deterministic step mode:
 
 The game starts the battle the way the original's battle test does (see --game-arg in
 `zohar --help`) and ends the program when the battle is over or when the turn after the turn
-limit starts. The input is one recording for all battles, the battle policy of the canonical
-route recording (Circle and Square in turn) with Triangle added: from frame 60 on, one button
-every 20 frames, held for 5 frames, in the order Circle, Square, Circle, Triangle. Square and
-Triangle are the two attacks of the command window (a target that the short attack of Square
-cannot reach takes the long one of Triangle), Circle completes Tech Attacks and advances the end
-of the battle and the settlement screen. Cross (the menu) is never pressed. The policy is deterministic: two sweeps of the same program give the same results.
+limit starts. The input is one recording for all battles, from frame 60 on one button held for
+5 frames at a fixed step, after a policy (--policy, see POLICIES). v1: every 20 frames Circle,
+Square, Circle, Triangle. v2 (default): every 10 frames Square, Triangle, Circle, Right (the
+next target, for an enemy the attacks cannot reach). The policy is deterministic: two sweeps of the same
+program give the same results.
 
 A run that outlives the time limit is stopped (hang), with a backtrace taken through gdb. A run
 that dies (crash) is run again under gdb for a backtrace. A run that could not create its
@@ -79,9 +78,25 @@ UPLOAD_RATE = re.compile(r"uploads at (\d+) MiB/s")
 
 # The pad bits of the recording (ZiPadState.buttons, the console's order).
 PAD_TRIANGLE, PAD_CIRCLE, PAD_SQUARE = 0x1000, 0x2000, 0x8000
-POLICY_START, POLICY_PERIOD, POLICY_PRESS = 60, 40, 5
-# One button every 20 frames, held for 5: Circle, Square, Circle, Triangle, then again.
-POLICY_BUTTONS = (PAD_CIRCLE, PAD_SQUARE, PAD_CIRCLE, PAD_TRIANGLE)
+PAD_RIGHT = 0x20
+POLICY_START, POLICY_PRESS = 60, 5
+# The input policies: (frames from one press to the next, the buttons in turn).
+POLICIES = {
+    # The first policy: one button every 20 frames, Circle, Square, Circle, Triangle.
+    "v1": (20, (PAD_CIRCLE, PAD_SQUARE, PAD_CIRCLE, PAD_TRIANGLE)),
+    # What scripted battles taught (RULES.md of the battle rules check, X1-M4-02): an attack the
+    # target is out of reach of is refused and the turn waits for another key (keyCmdChk,
+    # calcAtkChk: a target behind a living ally on a lower line takes only range class 2), so
+    # Right moves the target cursor to the next enemy (curTgtProc) before the attacks are tried
+    # again. Square and Triangle spend the 4 AP of a turn and an AP below 2 ends it (keyCmdGet),
+    # Circle after them completes a Tech Attack when 6 AP were carried over, and presses that
+    # land between turns are ignored, so a short step gives more actions per frame. A heal
+    # through the battle menu (Cross, then Ether, Medica, the target) was tried as a third
+    # policy in the cycle: in a recording that cannot see the HP it cost more attacks than it
+    # saved and was dropped.
+    "v2": (10, (PAD_SQUARE, PAD_TRIANGLE, PAD_CIRCLE, PAD_RIGHT)),
+}
+POLICY_DEFAULT = "v2"
 RECORDING_RATE = 59940  # millihertz, as the recordings of the program say
 
 TABLE_FIELDS = ["id", "think", "set", "field_map", "stage", "enemies", "enemy_charas", "enemy_positions",
@@ -236,8 +251,9 @@ def list_battles(args):
     return battles
 
 
-def write_recording(path, frames):
+def write_recording(path, frames, policy=POLICY_DEFAULT):
     """The battle policy as an input recording (see the module text)."""
+    step_frames, policy_buttons = POLICIES[policy]
     header = bytearray(84)
     struct.pack_into("<II", header, 0, 0x3143525A, 1)  # "ZRC1", version 1
     header[8:10] = b"x1"
@@ -246,9 +262,9 @@ def write_recording(path, frames):
     for frame in range(frames):
         buttons = 0
         if frame >= POLICY_START:
-            step, phase = divmod(frame - POLICY_START, POLICY_PERIOD // 2)
+            step, phase = divmod(frame - POLICY_START, step_frames)
             if phase < POLICY_PRESS:
-                buttons = POLICY_BUTTONS[step % len(POLICY_BUTTONS)]
+                buttons = policy_buttons[step % len(policy_buttons)]
         record = bytearray(34)
         struct.pack_into("<H", record, 0, buttons)  # port 1: buttons, sticks at rest, connected
         record[2:6] = b"\x80\x80\x80\x80"
@@ -598,6 +614,7 @@ def main():
     parser.add_argument("--capture-every", type=int, default=50, help="frames between captures of a run")
     parser.add_argument("--timeout", type=int, default=60, help="seconds before a run counts as a hang")
     parser.add_argument("--no-gdb", dest="gdb", action="store_false", help="no backtraces")
+    parser.add_argument("--policy", default=POLICY_DEFAULT, choices=sorted(POLICIES), help="the input policy")
     parser.add_argument("--report-only", action="store_true", help="only rebuild the tables, summary and sheets")
     args = parser.parse_args()
     args.jobs = max(1, min(args.jobs, MAX_JOBS))
@@ -605,7 +622,7 @@ def main():
     args.pack = os.path.abspath(args.pack)
     os.makedirs(os.path.join(args.out, "captures"), exist_ok=True)
     args.recording = os.path.join(args.out, "input.zrec")
-    write_recording(args.recording, args.frames + 1)
+    write_recording(args.recording, args.frames + 1, args.policy)
 
     battles = list_battles(args)
     known = {b["id"]: b for b in battles}

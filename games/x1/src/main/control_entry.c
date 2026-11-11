@@ -226,6 +226,11 @@ extern void x1_cfEventSet(u8 cfEvent);
 extern void x1_plUnitTblSet(int index, int partyId, int attackPosition);
 extern void x1_dataThinkLoad(int thinkNo);
 extern void x1_thinkFileSet(const void *file, int size);
+extern void x1_debugBattleSwitchSet(int plMuteki, int enMuteki, int plIchigeki);
+extern void x1_debugItemSet(void);
+extern void x1_debugEtherSet(void);
+extern void x1_debugSkillSet(void);
+extern int x1_debugEquSet(void);
 
 /*
  * Starts the battle the program asked for (battle=THINK.SET), from the field, the way the
@@ -257,6 +262,14 @@ int x1_ControlBattleRun(void) {
     for (slot = 0; slot < 3; slot++) {
         if (battle.party[slot] >= 0)
             X1_OVERLAY_CALL(1, x1_plUnitTblSet)(slot, battle.party[slot], party->attack_slots[slot].attack_position);
+    }
+    X1_OVERLAY_CALL(1, x1_debugBattleSwitchSet)(battle.switches[0], battle.switches[1], battle.switches[2]);
+    if (battle.kit) {
+        /* What the configuration screen gives on its way in. */
+        X1_OVERLAY_CALL(1, x1_debugItemSet)();
+        X1_OVERLAY_CALL(1, x1_debugEtherSet)();
+        X1_OVERLAY_CALL(1, x1_debugSkillSet)();
+        X1_OVERLAY_CALL(1, x1_debugEquSet)();
     }
     X1_OVERLAY_CALL(1, x1_dataThinkLoad)(battle.think);
     X1_OVERLAY_CALL(1, x1_thinkFileSet)(0, 0);

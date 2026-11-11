@@ -134,6 +134,8 @@ typedef struct X1BootBattle {
     int party[3]; /* party ids of the attack slots, -1 to keep a slot */
     int turns;    /* turn limit, 0 for none */
     int quit;     /* end the program at the end of the battle */
+    int switches[3]; /* the configuration screen's PL MUTEKI, EN MUTEKI and PL ICHIGEKI rows */
+    int kit;      /* 1: the items, ethers, skills and equipment the configuration screen gives */
 } X1BootBattle;
 
 /* True while a battle was asked for and the field has not started it yet. */
