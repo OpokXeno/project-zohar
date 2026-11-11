@@ -64,5 +64,9 @@ X1TextureSet *x1_picture_set(const void *buffer);
 const char *x1_picture_set_path(const void *buffer);
 /* Closes the set of buffer. */
 void x1_picture_set_release(const void *buffer);
+/* Closes the sets of every buffer from start to start + size, memory whose use ends. */
+void x1_picture_set_release_range(const void *start, size_t size);
+/* The number of sets open now (for tests). */
+int x1_picture_set_count(void);
 
 #endif

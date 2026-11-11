@@ -72,9 +72,15 @@ void x1_nml_twin_release_data(const void *data);
  * the block is freed. The twins are closed after the next flush of the model library,
  * which may still draw models entered before. */
 void x1_nml_twin_release_block(const void *block);
+/* The same for the registrations whose data lies from start to start + size: memory whose
+ * use ends, such as a block a screen borrowed. */
+void x1_nml_twin_release_range(const void *start, size_t size);
 /* The same for every registration of x1_nml_twin_register_file, except the resident ones. */
 void x1_nml_twin_release_all(void);
 /* Registrations made by x1_nml_twin_register_file that are alive. */
 int x1_nml_twin_file_count(void);
+/* The pack path of registration index (0 to x1_nml_twin_file_count() - 1) and in *data the
+ * game data it is registered for, null past the end (for tests and debug panels). */
+const char *x1_nml_twin_file_path(int index, const void **data);
 
 #endif

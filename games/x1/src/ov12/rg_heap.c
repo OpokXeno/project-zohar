@@ -7,6 +7,7 @@
 #include "ov12/assert_prog.h"
 #include "ov12/xrg_v_log.h"
 #include "ov12/rg_error.h"
+#include "x1_overlay.h"
 #include "zohar/zmem.h"
 
 #define RG_HEAP_ARENA_SIZE 0x800
@@ -262,11 +263,12 @@ void x1_ClearRgHeap(RgHeap *pHeap) {
  * block. nBufSize must be a multiple of 16. The original passed the fixed address of
  * its extended memory. Here the heap's bytes are a block of the game memory: pTop is
  * used when it is the start of a game memory block of at least nBufSize bytes, and
- * otherwise the heap takes a block of that size of its own. A block the heap took is
- * given back when it is initialized again.
+ * otherwise the heap takes a block of that size of the overlay's memory. A block the heap
+ * took is given back when it is initialized again, and the rest when the field is loaded back
+ * after the game (the heap records are cleared by the next load of the overlay).
  */
 void x1_InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
-    static ZmemScope *s_scope = 0;
+    ZmemScope *scope;
     void *pOwned = 0;
 
     if (pHeap == 0) {
@@ -276,10 +278,10 @@ void x1_InitRgHeap(RgHeap *pHeap, void *pTop, u32 nBufSize) {
         _Error(x1_heapAssertBufSizeAligned, x1_heapInitStageComment, 0, x1_heapSourcePath, 195);
     }
     if (pTop == 0 || zmem_block_base(pTop) != pTop || zmem_block_size(pTop) < nBufSize) {
-        if (s_scope == 0) {
-            s_scope = zmem_scope_open(ZMEM_OVERLAY, "x1 shooting heaps");
-        }
-        pOwned = s_scope != 0 ? zmem_alloc(s_scope, nBufSize, 16, "rg heap") : 0;
+        /* The memory of the overlay: it goes when the field is loaded back over the game,
+         * as the original's upper memory did (x1_overlay.h). */
+        scope = x1_overlay_scope(12);
+        pOwned = scope != 0 ? zmem_alloc(scope, nBufSize, 16, "rg heap") : 0;
         if (pOwned == 0) {
             _Error(x1_heapNoGameMemoryExpression, x1_heapInitStageComment, 0, x1_heapSourcePath, 195);
         }

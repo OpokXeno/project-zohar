@@ -38,4 +38,7 @@ ZrImage *x1_bxx_picture_image(const void *xtx, unsigned int pixel_format, unsign
 /* Destroys every image and closes every twin. */
 void x1_bxx_pictures_release(void);
 
+/* The number of sets open now (for tests). */
+int x1_bxx_pictures_open_count(void);
+
 #endif

@@ -5,6 +5,7 @@
 #include "main/file.h"
 #include "main/party.h"
 #include "x1_boot.h"
+#include "x1_nml.h"
 #include "x1_picture.h"
 
 #define GAME_LOOP_FLAG_UMN GAME_FLAG_UMN /* the menu is open */
@@ -664,6 +665,11 @@ void x1_MainMenu(void) {
     x1_xglTaskExecute(x1_MenuTask_XMX);
     x1_xglTaskExecute(x1_MenuTask);
     x1_MenuModelAllBreak();
+    /* The menu's block goes back to the field: the twins and texture sets registered for
+     * the models and pictures read into it (the menu models, the U.M.N.'s cube and
+     * textures) are taken back. The original's data there was simply overwritten. */
+    x1_nml_twin_release_range(x1_MenuModelWorkTop, MENU_WORK_SIZE);
+    x1_picture_set_release_range(x1_MenuModelWorkTop, MENU_WORK_SIZE);
     x1_xglPadSetRepeat(0, 0xf00c, 8, 1);
     x1_MenuCfTaikiPop();
     x1_MenuFontLoad(0, 0);

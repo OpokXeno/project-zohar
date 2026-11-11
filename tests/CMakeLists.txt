@@ -751,6 +751,26 @@ if(TARGET zohar_x1_main)
     add_dependencies(test_x1_menu_flows zohar_x1_project_pack)
     add_test(NAME test_x1_menu_flows COMMAND test_x1_menu_flows)
     set_tests_properties(test_x1_menu_flows PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+    # The overlay round trip: the terminal and the three minigames entered from a field scene by
+    # the game's own paths and left the way a player leaves them, with the field, memory, twin,
+    # sound and fault checks after each round (X1-M5-01, X1-M5-24). A full run is 100 rounds
+    # per entry: test_x1_overlay_round_trip <folder> 100.
+    add_executable(test_x1_overlay_round_trip test_x1_overlay_round_trip.c)
+    target_link_libraries(test_x1_overlay_round_trip PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov01>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_main>" "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov02>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov10>" "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov11>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov12>" "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ssd>"
+        "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_port>" zohar_x1_flags zohar_base zohar_stb)
+    target_include_directories(test_x1_overlay_round_trip PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_compile_definitions(test_x1_overlay_round_trip PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+    add_dependencies(test_x1_overlay_round_trip zohar_x1_project_pack)
+    # The test's session turn replaces the game's, the wrappers watch the entries.
+    target_link_options(test_x1_overlay_round_trip PRIVATE -Wl,--allow-multiple-definition
+        -Wl,--wrap=x1_SCRIPT_incCfTime -Wl,--wrap=x1_RobotGameMain -Wl,--wrap=x1_CardGameRoot
+        -Wl,--wrap=x1_TanakaTest -Wl,--wrap=x1_UmnMain -Wl,--wrap=x1_UmnMain2)
+    add_test(NAME test_x1_overlay_round_trip COMMAND test_x1_overlay_round_trip ${CMAKE_CURRENT_BINARY_DIR} 3)
+    set_tests_properties(test_x1_overlay_round_trip PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 900
+        ENVIRONMENT "SDL_AUDIODRIVER=dummy")
 endif()
 
 # The render services on each graphics path of the machine.

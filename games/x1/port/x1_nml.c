@@ -439,6 +439,22 @@ void x1_nml_twin_release_block(const void *block) {
     }
 }
 
+void x1_nml_twin_release_range(const void *start, size_t size) {
+    const unsigned char *low = start;
+    int i = 0;
+
+    if (!start)
+        return;
+    while (i < sFileTwinCount) {
+        const unsigned char *data = sFileTwins[i].data;
+
+        if (data >= low && (size_t)(data - low) < size)
+            release(i);
+        else
+            i++;
+    }
+}
+
 void x1_nml_twin_register_resident(const char *game_path, const void *data) {
     sRegisterResident = 1;
     x1_nml_twin_register_file(game_path, data);
@@ -458,4 +474,12 @@ void x1_nml_twin_release_all(void) {
 
 int x1_nml_twin_file_count(void) {
     return sFileTwinCount;
+}
+
+const char *x1_nml_twin_file_path(int index, const void **data) {
+    if (index < 0 || index >= sFileTwinCount)
+        return NULL;
+    if (data)
+        *data = sFileTwins[index].data;
+    return sFileTwins[index].path;
 }

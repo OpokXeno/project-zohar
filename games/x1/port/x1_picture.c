@@ -288,3 +288,28 @@ void x1_picture_set_release(const void *buffer) {
         memset(slot, 0, sizeof(*slot));
     }
 }
+
+void x1_picture_set_release_range(const void *start, size_t size) {
+    const unsigned char *low = start;
+    int i;
+
+    if (!start)
+        return;
+    for (i = 0; i < SET_SLOTS; i++) {
+        const unsigned char *buffer = sets[i].buffer;
+
+        if (sets[i].set && buffer >= low && (size_t)(buffer - low) < size) {
+            x1_texture_set_close(sets[i].set);
+            memset(&sets[i], 0, sizeof(sets[i]));
+        }
+    }
+}
+
+int x1_picture_set_count(void) {
+    int i, count = 0;
+
+    for (i = 0; i < SET_SLOTS; i++)
+        if (sets[i].set)
+            count++;
+    return count;
+}

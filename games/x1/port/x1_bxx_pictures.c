@@ -248,3 +248,12 @@ void x1_bxx_pictures_release(void) {
     missing_count = 0;
     memset(memo, 0, sizeof(memo));
 }
+
+int x1_bxx_pictures_open_count(void) {
+    int i, count = 0;
+
+    for (i = 0; i < SET_SLOTS; i++)
+        if (sets[i].set)
+            count++;
+    return count;
+}

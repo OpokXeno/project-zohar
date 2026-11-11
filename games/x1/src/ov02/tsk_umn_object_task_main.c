@@ -273,6 +273,7 @@ void x1_UmnMain(void) {
 void x1_UmnMain2(int menuId) {
     StudioLight *light;
     UmnLightTable lights;
+    unsigned char *arena;
 
     UmnFrameCopy(x1_sRender.width << 5, x1_sRender.height << 5);
     x1_xglSleep();
@@ -297,6 +298,7 @@ void x1_UmnMain2(int menuId) {
     x1_xglLightDirection(light, 2, &lights.direction[2].value);
 
     x1_UmnMemory = x1_GameResourceWorkAlloc(UMN_ARENA_SIZE);
+    arena = x1_UmnMemory;
     memset(x1_UmnMemory, 0, UMN_ARENA_SIZE);
 
     UmnInit();
@@ -340,6 +342,11 @@ void x1_UmnMain2(int menuId) {
     x1_xglTaskExecute(x1_task_xmx);
     x1_xglTaskExecute(x1_umn_task);
     x1_MenuModelAllBreak();
+    /* The borrowed block goes back to the field: the twins and texture sets registered for
+     * the cube, the textures and the models read into it are taken back (MainMenu does the
+     * same for the block of the menu). */
+    x1_nml_twin_release_range(arena, UMN_ARENA_SIZE);
+    x1_picture_set_release_range(arena, UMN_ARENA_SIZE);
     x1_xglSleep();
     x1_MenuCfTaikiPop();
     x1_MenuFontLoad(0, 0);
