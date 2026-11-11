@@ -585,3 +585,7 @@ src/main/seisan_count_init1.c
 src/main/seisan_count_init1.h
 src/main/e_number_main.c
 include/main/e_number_main.h
+src/main/menu_top_command_check.c
+src/main/menu_top_command_check.h
+include/main/menu_top_command_check.h
+src/main/tya_menu_bg_entry.c

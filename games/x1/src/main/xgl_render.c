@@ -262,7 +262,10 @@ static void xglRenderDispEnvInit(void) {
  * The scan line modes: mode 1 showed the same buffer through both circuits, one of them a
  * line higher, mixed half and half, to calm the flicker of the interlaced picture. The
  * port presents whole frames, so the mode changes nothing on screen. The settings are
- * still kept up to date because the defocus effect saves and restores them.
+ * still kept up to date because the defocus effect saves and restores them. The main
+ * circuit is the second one, placed a line above the first: a picture of the original taken
+ * from that circuit alone in the frame of the first starts at line 1 of the buffer and ends
+ * with an empty line, one line higher than the port's picture.
  */
 void x1_xglRenderDispEnvMove(void) {
     x1_DispEnv.dispfb1.field.fbp = x1_sRender.width;

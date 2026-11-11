@@ -31,7 +31,7 @@ typedef struct MenuStatusLabel {
     unsigned char g;
     unsigned char b;
     unsigned char a;
-    char *text;
+    const char *text;
 } MenuStatusLabel;
 
 typedef struct MenuStatusBox {

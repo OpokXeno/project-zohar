@@ -2,7 +2,16 @@
 #include "main/xgl_2.h"
 #include "main/nml_model_set.h"
 #include "main/xgl_camera.h"
+#include "main/xgl_studio.h"
 #include "main/xgl_task.h"
+#include "window_tex_load.h"
+#include "nml_model_set.h"
+#include "x1_frame.h"
+#include "x1_nml.h"
+
+#include <string.h>
+
+#include "zohar/zr.h"
 
 #define MENUBG_VERTICAL_OFFSET_SCALE (0.4f)
 
@@ -14,17 +23,35 @@
 
 /* The menu background is a strip of 16 tasks (one per row), each drawing a
  * wall of 4 shaded quads between 8 projected points; the shared work block
- * holds one random shade per pixel of the 512-entry palette. */
+ * holds one random shade per entry of a 512-entry colour table. */
 #define MENU_BG_TASK_COUNT 16
 #define MENU_BG_QUAD_COUNT 4
 #define MENU_BG_POINT_COUNT 8
 #define MENU_BG_COLOR_COUNT 512
 
-/* Quadword counts handed to nmlModelDirectSend. */
-#define MENU_BG_WORK_QWORDS 130 /* packet header words plus the palette */
-#define MENU_BG_PALETTE_ENV_QWORDS 11
-#define MENU_BG_ENTRY_ENV_QWORDS 7
-#define MENU_BG_QUAD_QWORDS 0xb
+/*
+ * The texture of the walls. The original sent the colour table to the graphics memory as a
+ * picture 64 colours wide and 8 high, with a row length of 512 pixels, and the walls read
+ * it as a texture of 8 by 8 texels of 32 bits: texel (x, y) is colours[y * 64 + x]. The
+ * texture repeats in both directions and is filtered when enlarged or reduced.
+ */
+#define MENU_BG_TEXTURE_SIZE 8
+#define MENU_BG_UPLOAD_WIDTH 64
+
+/* Texture positions of the walls, in sixteenths of a texel: a wall spans 63 texels across
+ * and 2 texels down, from its row's random start. */
+#define MENU_BG_TEXEL_UNIT 16.0f
+#define MENU_BG_TEXTURE_SPAN_S 1008
+#define MENU_BG_TEXTURE_SPAN_T 32
+#define MENU_BG_MIRROR_T_OFFSET 16
+
+/* A projected point outside the 16-bit drawing area or behind the camera drops the wall. */
+#define MENU_BG_SCREEN_CLIP_MASK 0xffff0000u
+/* Projected points are in the original's drawing space, where the picture starts at
+ * (2048 - 256, 2048 - 224), with 4 fraction bits. */
+#define MENU_BG_ORIGIN_X ((2048 - ZR_GAME_WIDTH / 2) * 16)
+#define MENU_BG_ORIGIN_Y ((2048 - ZR_GAME_HEIGHT / 2) * 16)
+#define MENU_BG_DEPTH_MASK 0xffffffu
 
 /* MenuBgTask.state */
 enum {
@@ -36,251 +63,230 @@ enum {
 
 #define MENU_BG_START_DELAY_MASK 7 /* random start delay, 0..7 frames */
 
-typedef struct MenuBgWork {
-    u64 initial_word;
-    u64 palette_packet;
-    u64 color_packet;
-    u64 trailing_word;
-    u32 colors[MENU_BG_COLOR_COUNT];
-    int camera_id;
-    u32 unmodeled_824;
-    u32 tasks_finished;
-    u8 red_intensity;
-    u8 green_intensity;
-    u8 blue_intensity;
-    u8 unmodeled_82f;
-    float rotation_x;
-    u32 unmodeled_834;
-    float rotation_z;
-    float camera_position_z;
-} MenuBgWork;
+/* The colour intensities of the work block, in MenuBgTaskParameters.initialization_values. */
+#define MENU_BG_RED 0
+#define MENU_BG_GREEN 1
+#define MENU_BG_BLUE 2
 
-typedef struct x1_MenuBgTask {
+/* One row task. The scheduler gives each task a slot of 0x80 bytes. */
+typedef struct MenuBgTask {
     XglTaskPrefix scheduler;
     u8 state;
     u8 index;
     u8 remaining_frames;
-    u8 unmodeled_13;
     u16 position_x;
     u16 position_y;
-    MenuBgWork *work;
-    u32 unmodeled_1c;
+    MenuBgTaskParameters *work;
     float horizontal_offset;
     float vertical_offset;
     float depth_offset;
-    u32 unmodeled_2c;
     float horizontal_scale;
-    u32 unmodeled_34;
     float mirrored_depth_offset;
-} x1_MenuBgTask;
+} MenuBgTask;
 
+_Static_assert(sizeof(MenuBgTask) <= 0x80, "a row task fits its scheduler slot");
+
+/* One quad of a wall: its colour scale and the indices of its four points in strip order. */
 typedef struct MenuBgQuad {
     u8 red_multiplier;
     u8 green_multiplier;
     u8 blue_multiplier;
     u8 alpha;
-    u8 vertex_0;
-    u8 vertex_1;
-    u8 vertex_2;
-    u8 vertex_3;
+    u8 vertex[4];
 } MenuBgQuad;
 
-typedef struct MenuBgTextureCoordinate {
-    u32 s;
-    u32 t;
-    u32 unmodeled_08;
-    u32 unmodeled_0c;
-} MenuBgTextureCoordinate;
+/* A point after xglRotTransPersN: x and y as integers with four fraction bits, the depth
+ * as an integer and 1 / w. */
+typedef union MenuBgProjectedPoint {
+    Vector4 vector;
+    struct {
+        int x;
+        int y;
+        int z;
+        float q;
+    } screen;
+} MenuBgProjectedPoint;
 
-typedef int MenuBgProjectedPoint[4];
+/* What the flush draws for one wall: four quads of four corners each. */
+typedef struct MenuBgWallDraw {
+    Zr2dVertex quads[MENU_BG_QUAD_COUNT][4];
+} MenuBgWallDraw;
 
-typedef struct MenuBgPacketVertex {
-    MenuBgTextureCoordinate texture;
-    MenuBgProjectedPoint projected;
-} MenuBgPacketVertex;
-
-typedef struct MenuBgDirectPacket {
-    u64 initial_word;
-    u64 vif_header;
-    u64 gif_tag;
-    u64 gif_registers;
-    u32 color_red;
-    u32 color_green;
-    u32 color_blue;
-    u32 color_alpha;
-    MenuBgPacketVertex vertices[4];
-} MenuBgDirectPacket;
-
-typedef struct MenuBgScratch {
-    Matrix4 saved_matrix;
-    u8 unmodeled_040[0xc0];
-    Vector4 points[MENU_BG_POINT_COUNT];
-    MenuBgProjectedPoint projected_points[MENU_BG_POINT_COUNT];
-    MenuBgDirectPacket packet;
-} MenuBgScratch;
-
-XglTaskPrefix *x1_xglTaskEntryNext(XglTaskScheduler *scheduler, int (*callback)(XglTaskPrefix *task),
-                                XglTaskPrefix *entry);
-
-extern void x1_xglRotTransPersN(MenuBgProjectedPoint *destination, Matrix4 *matrix, const Vector4 *points, int count,
-                             int cameraId);
+extern void x1_xglRotTransPersN(Vector4 *destination, Matrix4 matrix, const Vector4 *vertices, int count,
+                                int cameraId);
 
 static int task_menubg(XglTaskPrefix *task);
 static void task_menubg_sub(XglTaskPrefix *task, float scale);
 
-/* DMA/VIF header and GIF tag are stored little-endian on EE. These
- * initializer helpers express packet words, not opaque packet-byte blobs. */
-#define EE_U32_BYTES(value)                                                                                            \
-    (u8)((u32)(value)), (u8)((u32)(value) >> 8), (u8)((u32)(value) >> 16), (u8)((u32)(value) >> 24)
-
-#define EE_U64_BYTES(value) EE_U32_BYTES((u32)(value)), EE_U32_BYTES((u32)((u64)(value) >> 32))
-
-#define NML_DIRECT_HEADER(direct) EE_U64_BYTES(0), EE_U32_BYTES(0), EE_U32_BYTES(direct)
-
-#define GIF_TAG_WORDS(control_low, control_high, registers_low, registers_high)                                        \
-    EE_U32_BYTES(control_low), EE_U32_BYTES(control_high), EE_U32_BYTES(registers_low), EE_U32_BYTES(registers_high)
-
-#define GIF_AD_ENTRY(value, register_id) EE_U64_BYTES(value), EE_U32_BYTES(register_id), EE_U32_BYTES(0)
-
-#define NML_ZERO_QWORD EE_U64_BYTES(0), EE_U64_BYTES(0)
-
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-/* 11-qword palette transfer: DMA/VIF header, GIFtag, four A+D writes,
- * then five original zero qwords retained by the original transfer count. */
-static u8 TestEnv_2_0036AAA0[176];
-
-static u8 TestEnv_3_0036AB50[112];
+/* The texture of the walls and the colours it was last filled with. */
+static ZrImage *menu_bg_image;
+static u32 menu_bg_image_colors[MENU_BG_TEXTURE_SIZE * MENU_BG_TEXTURE_SIZE];
+static int menu_bg_image_filled;
 
 /*
- * Draws one wall of the menu background at the given scale. Nothing is sent when
+ * The flush's form of the colour table upload that the first row sent every frame: the
+ * texture of the walls is filled from the work block's colours when they changed.
+ */
+static void menu_bg_texture_upload(void *user) {
+    const MenuBgTaskParameters *work = user;
+    u32 colors[MENU_BG_TEXTURE_SIZE * MENU_BG_TEXTURE_SIZE];
+    int x;
+    int y;
+
+    for (y = 0; y < MENU_BG_TEXTURE_SIZE; y++) {
+        for (x = 0; x < MENU_BG_TEXTURE_SIZE; x++) {
+            colors[y * MENU_BG_TEXTURE_SIZE + x] = work->colors[y * MENU_BG_UPLOAD_WIDTH + x];
+        }
+    }
+    if (menu_bg_image == 0) {
+        menu_bg_image = zr_image_create(zr_frame_context(x1_frame_current()), MENU_BG_TEXTURE_SIZE,
+                                        MENU_BG_TEXTURE_SIZE);
+        if (menu_bg_image == 0) {
+            return;
+        }
+        menu_bg_image_filled = 0;
+    }
+    if (menu_bg_image_filled && memcmp(colors, menu_bg_image_colors, sizeof(colors)) == 0) {
+        return;
+    }
+    /* A colour word holds red in its low byte and alpha on the original scale in its top
+     * byte, the order the image takes. */
+    zr_image_update(menu_bg_image, colors);
+    memcpy(menu_bg_image_colors, colors, sizeof(colors));
+    menu_bg_image_filled = 1;
+}
+
+/*
+ * One wall as the original drew it after the settings of each row: the texture modulated
+ * by the quad's colour with the texture's alpha, filtered and repeated, no blending, the
+ * depth test "greater" and flat colour.
+ */
+static void menu_bg_wall_draw(void *user) {
+    const MenuBgWallDraw *draw = user;
+    ZrFrame *frame = x1_frame_current();
+    ZrState state;
+    int i;
+
+    if (menu_bg_image == 0) {
+        return;
+    }
+    zr_state_default(&state);
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.filter_linear = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = menu_bg_image;
+    zr_2d_set_state(frame, &state);
+    for (i = 0; i < MENU_BG_QUAD_COUNT; i++) {
+        zr_2d_strip(frame, draw->quads[i], 4);
+    }
+}
+
+/* A projected point as a corner of a wall quad, with its texture position in sixteenths of
+ * a texel. */
+static void menu_bg_vertex(Zr2dVertex *vertex, const MenuBgProjectedPoint *point, u32 rgba, int s, int t) {
+    vertex->x = point->screen.x - MENU_BG_ORIGIN_X;
+    vertex->y = point->screen.y - MENU_BG_ORIGIN_Y;
+    vertex->z = (u32)point->screen.z & MENU_BG_DEPTH_MASK;
+    vertex->rgba = rgba;
+    vertex->s = (float)s / (MENU_BG_TEXEL_UNIT * MENU_BG_TEXTURE_SIZE);
+    vertex->t = (float)t / (MENU_BG_TEXEL_UNIT * MENU_BG_TEXTURE_SIZE);
+    vertex->q = 1.0f;
+    vertex->fog = 255;
+}
+
+/*
+ * Draws one wall of the menu background at the given scale. Nothing is drawn when
  * a projected point is outside the screen range or has negative depth.
  */
 static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
-    static Vector4 model[MENU_BG_POINT_COUNT] = {
+    static const Vector4 model[MENU_BG_POINT_COUNT] = {
         {0.0f, 0.4f, -0.8f, 1.0f}, {7.0f, 0.4f, -0.8f, 1.0f}, {0.0f, 0.4f, 0.0f, 1.0f},   {7.0f, 0.4f, 0.0f, 1.0f},
         {0.0f, -0.4f, 0.0f, 1.0f}, {7.0f, -0.4f, 0.0f, 1.0f}, {0.0f, -0.4f, -0.8f, 1.0f}, {7.0f, -0.4f, -0.8f, 1.0f},
     };
-    static MenuBgQuad index[MENU_BG_QUAD_COUNT] = {
-        {0xb0, 0xb0, 0xb0, 0x80, 1, 3, 0, 2},
-        {0x80, 0x80, 0x80, 0x80, 3, 5, 2, 4},
-        {0x50, 0x50, 0x50, 0x80, 5, 7, 4, 6},
-        {0x40, 0x40, 0x40, 0x80, 0, 2, 6, 4},
+    static const MenuBgQuad index[MENU_BG_QUAD_COUNT] = {
+        {0xb0, 0xb0, 0xb0, 0x80, {1, 3, 0, 2}},
+        {0x80, 0x80, 0x80, 0x80, {3, 5, 2, 4}},
+        {0x50, 0x50, 0x50, 0x80, {5, 7, 4, 6}},
+        {0x40, 0x40, 0x40, 0x80, {0, 2, 6, 4}},
     };
-    x1_MenuBgTask *task = (x1_MenuBgTask *)task_prefix;
-    MenuBgScratch *scratch = (MenuBgScratch *)SCRATCHPAD_BASE;
-    MenuBgProjectedPoint *screen_points = scratch->projected_points;
+    MenuBgTask *task = (MenuBgTask *)task_prefix;
+    MenuBgTaskParameters *work = task->work;
+    Matrix4 saved_matrix;
+    Vector4 translation;
+    Vector4 points[MENU_BG_POINT_COUNT];
+    MenuBgProjectedPoint screen_points[MENU_BG_POINT_COUNT];
+    MenuBgWallDraw *draw;
     int i;
     int texture_x;
     int texture_right;
     int texture_y;
     int texture_bottom;
-    const u8 *quad_bytes;
-    float depth_adjustment;
-    float base_depth;
-    /* Zero is stored in the scratchpad x word and read back as the value scale is compared against. */
-    ((volatile MenuBgScratch *)SCRATCHPAD_BASE)->points[0].x = 0.0f;
-    scratch->points[0].y = task->vertical_offset;
-    depth_adjustment = ((volatile MenuBgScratch *)SCRATCHPAD_BASE)->points[0].x;
-    base_depth = task->depth_offset;
 
-    if (scale < depth_adjustment) {
-        scratch->points[0].z = base_depth + task->mirrored_depth_offset;
+    /* The wall's place: its row height, and a depth that differs for the mirrored wall. */
+    translation.x = 0.0f;
+    translation.y = task->vertical_offset;
+    if (scale < 0.0f) {
+        translation.z = task->depth_offset + task->mirrored_depth_offset;
     } else {
-        scratch->points[0].z = base_depth + depth_adjustment;
+        translation.z = task->depth_offset + 0.0f;
     }
-    scratch->points[0].w = 1.0f;
+    translation.w = 1.0f;
 
     x1_xglMatrixStackUnit();
-    x1_xglMatrixStackRotX(task->work->rotation_x);
-    x1_xglMatrixStackRotZ(task->work->rotation_z);
-    x1_xglMatrixStackTrans(&scratch->points[0].x);
-    x1_xglMatrixStackSave(scratch->saved_matrix);
+    x1_xglMatrixStackRotX(work->rotation_x);
+    x1_xglMatrixStackRotZ(work->rotation_z);
+    x1_xglMatrixStackTrans(&translation.x);
+    x1_xglMatrixStackSave(saved_matrix);
 
     /* Set the eight wall points from the model; points with x 0 take their x from horizontal_scale. */
     for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
         if (model[i].x == 0.0f) {
-            scratch->points[i].x = task->horizontal_offset + task->horizontal_scale * scale;
+            points[i].x = task->horizontal_offset + task->horizontal_scale * scale;
         } else {
-            scratch->points[i].x = (task->horizontal_offset + model[i].x) * scale;
+            points[i].x = (task->horizontal_offset + model[i].x) * scale;
         }
-        scratch->points[i].y = model[i].y;
-        scratch->points[i].z = model[i].z;
-        scratch->points[i].w = 1.0f;
+        points[i].y = model[i].y;
+        points[i].z = model[i].z;
+        points[i].w = 1.0f;
     }
 
-    x1_xglRotTransPersN(screen_points, &scratch->saved_matrix, scratch->points, MENU_BG_POINT_COUNT,
-                     task->work->camera_id);
+    x1_xglRotTransPersN(&screen_points[0].vector, saved_matrix, points, MENU_BG_POINT_COUNT, work->camera_id);
     for (i = 0; i < MENU_BG_POINT_COUNT; i++) {
-        int *screen_vertex = screen_points[i] + 2;
-
-        if (((u32)screen_vertex[-2] & 0xffff0000u) != 0 || ((u32)screen_vertex[-1] & 0xffff0000u) != 0 ||
-            screen_vertex[0] < 0) {
+        if (((u32)screen_points[i].screen.x & MENU_BG_SCREEN_CLIP_MASK) != 0 ||
+            ((u32)screen_points[i].screen.y & MENU_BG_SCREEN_CLIP_MASK) != 0 || screen_points[i].screen.z < 0) {
             return;
         }
     }
 
-    /* The byte cursor walks the interleaved color and vertex-index fields. */
-    quad_bytes = (const u8 *)index;
     texture_x = task->position_x;
     texture_y = task->position_y;
     if (scale < 0.0f) {
-        texture_y = (u16)(texture_y + 16);
+        texture_y = (u16)(texture_y + MENU_BG_MIRROR_T_OFFSET);
     }
-    texture_right = texture_x + 1008;
-    texture_bottom = texture_y + 32;
+    texture_right = texture_x + MENU_BG_TEXTURE_SPAN_S;
+    texture_bottom = texture_y + MENU_BG_TEXTURE_SPAN_T;
 
-    scratch->packet.initial_word = 0;
-    scratch->packet.vif_header = 0x5100000a00000000ULL;
-    scratch->packet.gif_tag = 0x908a400000008001ULL;
-    scratch->packet.gif_registers = 0x0000000535353531ULL;
-
-    /* One direct packet per quad: a colour from the quad bytes, then its four projected vertices. */
+    draw = x1_nml_frame_alloc(sizeof(*draw));
+    if (draw == 0) {
+        return;
+    }
+    /* Each quad: a colour from the row's intensities scaled by the quad, then its four
+     * projected corners with the corners of the texture span. */
     for (i = 0; i < MENU_BG_QUAD_COUNT; i++) {
-        MenuBgProjectedPoint *screen_vertex;
-        u8 alpha;
+        const MenuBgQuad *quad = &index[i];
+        u32 red = (work->initialization_values[MENU_BG_RED] * quad->red_multiplier) >> 7;
+        u32 green = (work->initialization_values[MENU_BG_GREEN] * quad->green_multiplier) >> 7;
+        u32 blue = (work->initialization_values[MENU_BG_BLUE] * quad->blue_multiplier) >> 7;
+        u32 rgba = (red & 0xffu) | (green & 0xffu) << 8 | (blue & 0xffu) << 16 | (u32)quad->alpha << 24;
 
-        scratch->packet.color_red = (task->work->red_intensity * quad_bytes[0]) >> 7;
-        scratch->packet.color_green = (task->work->green_intensity * quad_bytes[1]) >> 7;
-        scratch->packet.color_blue = (task->work->blue_intensity * quad_bytes[2]) >> 7;
-        alpha = quad_bytes[3];
-        quad_bytes += 4;
-
-        scratch->packet.color_alpha = alpha;
-        screen_vertex = screen_points + *quad_bytes++;
-        scratch->packet.vertices[0].texture.s = texture_x;
-        scratch->packet.vertices[0].texture.t = texture_y;
-        scratch->packet.vertices[0].projected[0] = (*screen_vertex)[0];
-        scratch->packet.vertices[0].projected[1] = (*screen_vertex)[1];
-        scratch->packet.vertices[0].projected[2] = (*screen_vertex)[2];
-        scratch->packet.vertices[0].projected[3] = 0;
-
-        screen_vertex = screen_points + *quad_bytes++;
-        scratch->packet.vertices[1].texture.s = texture_right;
-        scratch->packet.vertices[1].texture.t = texture_y;
-        scratch->packet.vertices[1].projected[0] = (*screen_vertex)[0];
-        scratch->packet.vertices[1].projected[1] = (*screen_vertex)[1];
-        scratch->packet.vertices[1].projected[2] = (*screen_vertex)[2];
-        scratch->packet.vertices[1].projected[3] = 0;
-
-        screen_vertex = screen_points + *quad_bytes++;
-        scratch->packet.vertices[2].texture.s = texture_x;
-        scratch->packet.vertices[2].texture.t = texture_bottom;
-        scratch->packet.vertices[2].projected[0] = (*screen_vertex)[0];
-        scratch->packet.vertices[2].projected[1] = (*screen_vertex)[1];
-        scratch->packet.vertices[2].projected[2] = (*screen_vertex)[2];
-        scratch->packet.vertices[2].projected[3] = 0;
-
-        screen_vertex = screen_points + *quad_bytes++;
-        scratch->packet.vertices[3].texture.s = texture_right;
-        scratch->packet.vertices[3].texture.t = texture_bottom;
-        scratch->packet.vertices[3].projected[0] = (*screen_vertex)[0];
-        scratch->packet.vertices[3].projected[1] = (*screen_vertex)[1];
-        scratch->packet.vertices[3].projected[2] = (*screen_vertex)[2];
-        scratch->packet.vertices[3].projected[3] = 0;
-
-        x1_nmlModelDirectSend(1, &scratch->packet, MENU_BG_QUAD_QWORDS);
+        menu_bg_vertex(&draw->quads[i][0], &screen_points[quad->vertex[0]], rgba, texture_x, texture_y);
+        menu_bg_vertex(&draw->quads[i][1], &screen_points[quad->vertex[1]], rgba, texture_right, texture_y);
+        menu_bg_vertex(&draw->quads[i][2], &screen_points[quad->vertex[2]], rgba, texture_x, texture_bottom);
+        menu_bg_vertex(&draw->quads[i][3], &screen_points[quad->vertex[3]], rgba, texture_right, texture_bottom);
     }
+    x1_nmlModelDirectDraw(1, menu_bg_wall_draw, draw);
 }
 
 /*
@@ -289,7 +295,7 @@ static void task_menubg_sub(XglTaskPrefix *task_prefix, float scale) {
  * work block while the task continues.
  */
 static int task_menubg(XglTaskPrefix *task_prefix) {
-    x1_MenuBgTask *task = (x1_MenuBgTask *)task_prefix;
+    MenuBgTask *task = (MenuBgTask *)task_prefix;
     int frame_delay;
 
     /* INIT picks the random offsets and start delay, DELAY waits, SHRINK decays horizontal_scale to zero. */
@@ -320,12 +326,11 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
         break;
     }
 
-    /* The first row also sends the palette and positions the camera. */
+    /* The first row also sends the colour table and positions the camera. */
     if (task->index == 0) {
         StudioCamera *camera;
 
-        x1_nmlModelDirectSend(2, TestEnv_2_0036AAA0, MENU_BG_PALETTE_ENV_QWORDS);
-        x1_nmlModelDirectSend(1, task->work, MENU_BG_WORK_QWORDS);
+        x1_nmlModelDirectDraw(1, menu_bg_texture_upload, task->work);
         camera = x1_xglStudioGetCamera2(task->work->camera_id);
         (&camera->position.vector)->x = 0.0f;
         (&camera->position.vector)->y = 0.0f;
@@ -338,30 +343,24 @@ static int task_menubg(XglTaskPrefix *task_prefix) {
         x1_xglCameraMove(camera);
     }
 
-    x1_nmlModelDirectSend(2, TestEnv_3_0036AB50, MENU_BG_ENTRY_ENV_QWORDS);
     task_menubg_sub(task_prefix, 1.0f);
     task_menubg_sub(task_prefix, -1.0f);
     if (task->work->tasks_finished == 0) {
-        return (int)task->work;
+        return 1;
     }
     return x1_xglTaskRemove(task_prefix);
 }
 
 /*
- * Starts the menu background: randomizes the palette colours in work and adds
- * the 16 row tasks to scheduler, each with its row index and a random vertical position.
+ * Starts the menu background: randomizes the colours in work and adds the 16 row tasks to
+ * scheduler, each with its row index and a random vertical texture position.
  */
-void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
+void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgTaskParameters *work) {
     int color_index;
     int task_index;
-    int (*task_callback)(XglTaskPrefix *task);
     u32 *color_cursor = work->colors;
 
     work->tasks_finished = 0;
-    work->initial_word = 0;
-    work->palette_packet = 0x5100008100000000ULL;
-    work->color_packet = 0x0800000000008080ULL;
-    work->trailing_word = 0;
     for (color_index = MENU_BG_COLOR_COUNT - 1; color_index >= 0; color_index--) {
         u32 shade = x1_xglSRand() & 0x30;
 
@@ -369,16 +368,15 @@ void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
         color_cursor++;
     }
 
-    task_callback = task_menubg;
     for (task_index = 0; task_index < MENU_BG_TASK_COUNT; task_index++) {
         XglTaskPrefix *entry = 0;
-        x1_MenuBgTask *task;
+        MenuBgTask *task;
         u32 randomized_y;
 
         if (scheduler != 0) {
             entry = scheduler->active_tail;
         }
-        task = (x1_MenuBgTask *)x1_xglTaskEntryNext(scheduler, task_callback, entry);
+        task = (MenuBgTask *)x1_xglTaskEntryNext(scheduler, task_menubg, entry);
         if (task != 0) {
             task->index = task_index;
             task->state = 0;
@@ -389,37 +387,3 @@ void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgWork *work) {
         }
     }
 }
-
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-static u8 TestEnv_2_0036AAA0[176] = {
-    NML_DIRECT_HEADER(0x51000005),
-    GIF_TAG_WORDS(0x8004, 0x10000000, 0x0000000e, 0),
-    GIF_AD_ENTRY(0x0008380000000000ULL, 0x50),
-    GIF_AD_ENTRY(0, 0x51),
-    GIF_AD_ENTRY(0x0000000800000040ULL, 0x52),
-    GIF_AD_ENTRY(0, 0x53),
-    NML_ZERO_QWORD,
-    NML_ZERO_QWORD,
-    NML_ZERO_QWORD,
-    NML_ZERO_QWORD,
-    NML_ZERO_QWORD,
-};
-
-/* 7-qword entry transfer: DMA/VIF header, GIFtag, and five A+D writes. */
-static u8 TestEnv_3_0036AB50[112] = {
-    NML_DIRECT_HEADER(0x51000006),
-    GIF_TAG_WORDS(0x8001, 0x50000000, 0x000eeeee, 0),
-    GIF_AD_ENTRY(0x0000000000070000ULL, 0x47),
-    GIF_AD_ENTRY(0x0000000000000060ULL, 0x14),
-    GIF_AD_ENTRY(0x20000004d8023800ULL, 0x06),
-    GIF_AD_ENTRY(0x0000000000000044ULL, 0x42),
-    GIF_AD_ENTRY(0, 0x08),
-};
-
-#undef NML_ZERO_QWORD
-#undef GIF_AD_ENTRY
-#undef GIF_TAG_WORDS
-#undef NML_DIRECT_HEADER
-#undef EE_U64_BYTES
-#undef EE_U32_BYTES

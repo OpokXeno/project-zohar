@@ -249,6 +249,7 @@ object src/main/e_battle_win_open.c:x1_informationTagText text
 object src/main/menu_agws_para_set.c:x1_pilotListTitleText|x1_menuWindowTitleText|x1_selectWindowTitleText|x1_menuText text
 object src/main/menu_item.c:x1_listNumText|x1_listNum3NumText text
 object src/main/seisan_count_init1.c:x1_combatantTitleText text
+object src/main/menu_top_command_check.c:x1_topMenu*Text text
 object src/ov01/menu.c:x1_menuStatusText|x1_menuEtherListText|x1_menuItemsListText|x1_menuEndText|x1_menuText text
 object src/ov01/battle_init.c:x1_battleInitChangedToText|x1_battleInitJpText2|x1_battleInitAquiredText text
 object src/ov01/battle_init.c:x1_battleInitENWinText|x1_battleInitDEADTIDText debug
@@ -318,6 +319,11 @@ where expr  method -> descriptor != 0 ? method -> descriptor -> bytes : ident
 string src/ov01/battle_init.c x1_specNusumuProc "Stole " text
 string src/ov01/battle_init.c x1_specNusumuProc "Couldn't steal anything!" text
 string src/main/find_native_method.c reportMissingNative "(a name that is too long)" debug
+string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Hp" text
+string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Ep" text
+string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Lv" text
+string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Nextlv" text
+string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Exp" text
 string src/audio/ssd/ssd_dbg.c x1_ssd_SsdCheckSpuMemory "Ssd spu memory check  Ver 1.0.1\n" debug
 string src/audio/ssd/ssd_dbg.c x1_ssd_SsdCheckSpuMemory "  Block %02d : Adrs=0x%06x-0x%06x   Size=0x%06x  %s" debug
 string src/audio/ssd/ssd_dbg.c x1_ssd_SsdCheckSpuMemory "  Bank=0x%04x" debug

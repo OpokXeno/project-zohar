@@ -222,15 +222,6 @@ typedef struct SeisanMoneyData {
     int itemCount;
 } SeisanMoneyData;
 
-typedef struct SeisanStatusProfile {
-    signed char mode;
-    unsigned char flags;
-    short characterNo;
-    short x;
-    short y;
-    unsigned char unmodeled_08[0x840 - 8];
-} SeisanStatusProfile;
-
 /* The 20-byte sprite record consumed by endSpriteSet/PrintSprite. */
 typedef struct SeisanStatusSprite {
     short x;
@@ -244,8 +235,8 @@ typedef struct SeisanStatusSprite {
     unsigned char row;
 } SeisanStatusSprite;
 
-/* MenuStatusDisp receives the window and this embedded 0x840-byte work
- * block. The prefix is initialized at +420 by tskSeisanStatus. */
+/* MenuStatusDisp receives the window and the embedded work block profile (0x840 bytes
+ * in the original), whose leading members tskSeisanStatus sets. */
 typedef struct SeisanStatusPanel {
     unsigned char state;
     unsigned char displayFlags;
@@ -257,7 +248,7 @@ typedef struct SeisanStatusPanel {
     unsigned short levelFlashTimer;
     int depth;
     WindowDX window;
-    SeisanStatusProfile profile;
+    MenuStatusPanel profile;
     ENumberMainData numbers[10];
     ETagFontMainData tags[4];
     EMessageParam learnedTitle;

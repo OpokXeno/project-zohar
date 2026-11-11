@@ -10,6 +10,7 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
+#include "x1_text.h"
 
 /* TopMenu states (MenuWork.state). */
 #define MENU_TOP_STATE_INIT 0
@@ -92,28 +93,9 @@ extern const float x1_pointerScaleRate;
 extern MenuModelTransform *x1_MenuVecMat;
 extern const float x1_menuBackModelFov;
 extern XglTaskScheduler *x1_MenuTask_XMX;
-extern const char *x1_MenuTairetuModelXtxAddr;
-extern int x1_MenuTairetuModelLexAddr;
-extern const char x1_TopMenuFormationDescriptionText[48];
-extern const char x1_TopMenuItemsDescriptionText[80];
-extern const char x1_TopMenuUmnDescriptionText[48];
-extern const char x1_TopMenuGameOptionsDescriptionText[32];
-extern const char x1_TopMenuCommandListText[88];
-extern const char x1_TopMenuEtherDescriptionText[64];
-extern const char x1_TopMenuSkillsDescriptionText[56];
-extern const char x1_TopMenuCharactersDescriptionText[72];
-extern const char x1_TopMenuTechDescriptionText[32];
-extern const char x1_TopMenuAgwsDescriptionText[56];
-extern const char x1_TopMenuSaveLoadDescriptionText[16];
+extern unsigned char *x1_MenuTairetuModelXtxAddr;
+extern unsigned char *x1_MenuTairetuModelLexAddr;
 
-/* Original objects of other TUs referenced by this TU's initialized DATA. */
-extern const char x1_TopMenuTechAttacksText[16];
-
-extern const char x1_TopMenuCharactersText[16];
-extern const char x1_TopMenuAgwsText[16];
-extern const char x1_TopMenuBattleFormationText[24];
-extern const char x1_TopMenuGameOptionsText[16];
-extern const char x1_TopMenuReserveText[24];
 
 char *x1_MenuTagTextGet(int index);
 int x1_MenuMaryIdChange(int id);
@@ -121,7 +103,7 @@ static void tskMenuTaiPointa(MenuPointaTask *task);
 void x1_xglLightIntensityAmbient(void *light, void *intensity);
 void x1_xglLightIntensityParallel(void *light, int index, void *intensity);
 void x1_xglLightDirection(void *light, int index, void *direction);
-void x1_nmlModelEntry(int model);
+void x1_nmlModelEntry(NmlModel *model);
 void x1_xglRotTransPersN(void *destination, Matrix4 *matrix, const Vector4 *points, int count, int cameraId);
 
 void x1_endPrintDirectLine(MenuModelLinePoint *line);
@@ -133,11 +115,7 @@ static const MenuLightingSources menuLightingDefaults = {
               .intensity = {{0.8f, 0.8f, 0.8f, 1.0f}, {0.8f, 0.8f, 0.8f, 1.0f}, {0.8f, 0.8f, 0.8f, 1.0f}},
               .direction = {{1.0f, 1.0f, 0.5f, 1.0f}, {-1.0f, 1.0f, 0.0f, 1.0f}, {0.0f, 1.0f, -1.0f, 1.0f}}}};
 
-static const char *text[12] = {
-    x1_TopMenuItemsDescriptionText,     x1_TopMenuEtherDescriptionText,      x1_TopMenuTechDescriptionText,
-    x1_TopMenuSkillsDescriptionText,    x1_TopMenuCharactersDescriptionText, x1_TopMenuAgwsDescriptionText,
-    x1_TopMenuFormationDescriptionText, x1_TopMenuUmnDescriptionText,        x1_TopMenuGameOptionsDescriptionText,
-    x1_TopMenuSaveLoadDescriptionText,  x1_TopMenuCommandListText,           x1_TopMenuCommandListText};
+static const char *text[12] = {X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_ITEMS_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_ETHER_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_TECH_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_SKILLS_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_CHARACTERS_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_AGWS_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_FORMATION_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_UMN_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_GAME_OPTIONS_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_SAVE_LOAD_DESCRIPTION_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_COMMAND_LIST_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_COMMAND_LIST_TEXT)};
 
 static unsigned short MenuTopCommandLock;
 
@@ -647,9 +625,9 @@ static void tskMenuTai(MenuTaiTask *task) {
         x1_xglLightDirection(&light, 2, sources.value.direction[2]);
         x1_xglLightCalcMatrix(&light);
         x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
-        x1_nmlModelSetTexture(x1_MenuTairetuModelXtxAddr);
+        x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelXtxAddr);
         x1_nmlModelSetPlace(&task->model->place);
-        x1_nmlModelEntry(x1_MenuTairetuModelLexAddr);
+        x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelLexAddr);
         x1_nmlModelFlush();
 
         /* Lay out the 24 grid points, 2 x 4 x 3, in model space. */
@@ -842,9 +820,9 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
             x1_xglLightDirection(&light, 2, sources.value.direction[2]);
             x1_xglLightCalcMatrix(&light);
             x1_nmlModelSetLight(&light.color_modifier_matrix, &light.normal_matrix);
-            x1_nmlModelSetTexture(x1_MenuTairetuModelPointerXtxAddr);
+            x1_nmlModelSetTexture((const char *)x1_MenuTairetuModelPointerXtxAddr);
             x1_nmlModelSetPlace(&task->pointer->place);
-            x1_nmlModelEntry((int)x1_MenuTairetuModelPointerLexAddr);
+            x1_nmlModelEntry((NmlModel *)x1_MenuTairetuModelPointerLexAddr);
             x1_nmlModelFlush();
         }
         break;
@@ -879,7 +857,7 @@ unsigned char *x1_MenuBackModelSet(unsigned char *allocationStart) {
     {
         MenuModelTransform **modelBaseSlot = &x1_MenuVecMat;
 
-        *modelBaseSlot = (MenuModelTransform *)(((unsigned int)allocationStart + 127) & ~127);
+        *modelBaseSlot = (MenuModelTransform *)__builtin_align_up(allocationStart, 128);
         allocationStart = (unsigned char *)(*modelBaseSlot + 16);
     }
 
@@ -1149,8 +1127,7 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
             }
             work->label[0].color = window->style + 15;
             work->label[0].y = top + 29;
-            /* Text: \x01Hp */
-            work->label[0].text = "\001Hp";
+            work->label[0].text = x1_text(X1_TEXT_MAIN_MENU_TOP_COMMAND_CHECK_HP);
             work->label[0].r = 112;
             work->label[0].g = 128;
             work->label[0].b = 128;
@@ -1198,8 +1175,7 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
             }
             work->label[1].color = window->style + 15;
             work->label[1].y = top + 45;
-            /* Text: \x01Ep */
-            work->label[1].text = "\001Ep";
+            work->label[1].text = x1_text(X1_TEXT_MAIN_MENU_TOP_COMMAND_CHECK_EP);
             work->label[1].r = 112;
             work->label[1].g = 128;
             work->label[1].b = 128;
@@ -1243,8 +1219,7 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
         work->label[2].color = window->style + 15;
         work->label[2].x = left + 205;
         work->label[2].y = top + 7;
-        /* Text: \x01Lv */
-        work->label[2].text = "\001Lv";
+        work->label[2].text = x1_text(X1_TEXT_MAIN_MENU_TOP_COMMAND_CHECK_LV);
         work->label[2].r = work->label[2].g = work->label[2].b = work->label[2].a = 128;
         x1_endPrintExtFunc(work->label[2].color, END_PRINT_CMD_TAG_FONT, &work->label[2]);
         x1_eNumberSet(&work->number[2], 0);
@@ -1265,8 +1240,7 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
             }
             work->label[3].color = window->style + 15;
             work->label[3].y = top + 63;
-            /* Text: \x01Nextlv */
-            work->label[3].text = "\001Nextlv";
+            work->label[3].text = x1_text(X1_TEXT_MAIN_MENU_TOP_COMMAND_CHECK_NEXTLV);
             work->label[3].r = 112;
             work->label[3].g = 128;
             work->label[3].b = 128;
@@ -1301,8 +1275,7 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
         }
         if (showStats) {
             work->label[5].y = top + 79;
-            /* Text: \x01Exp */
-            work->label[5].text = "\001Exp";
+            work->label[5].text = x1_text(X1_TEXT_MAIN_MENU_TOP_COMMAND_CHECK_EXP);
             work->label[5].color = window->style + 15;
             work->label[5].r = 112;
             work->label[5].g = 128;
@@ -1558,6 +1531,7 @@ int x1_MenuInfoWindow(WindowDX *window, void *arg) {
         x1_endPrintExtFunc(panel->clip.color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         break;
     }
+    return 0;
 }
 
 /*
@@ -1763,6 +1737,7 @@ int x1_MenuSelectWindow(WindowDX *window, void *arg) {
         }
         break;
     }
+    return 0;
 }
 
 void x1_MenuPasWindow(WindowDX *window, void *arg) {}
@@ -1790,21 +1765,7 @@ const float x1_menuBackModelFov = 0.078000001609325409f;
 
 char x1_topMenuEmptyText[8] = "";
 
-const char x1_topMenuUmnText[8] = "U.M.N.";
-
-const char x1_topMenuSkillsText[8] = "Skills";
-
-const char x1_topMenuEtherText[8] = "Ether";
-
-const char x1_topMenuItemsText[8] = "Items";
-
-char x1_topMenuTitleText[8] = "Menu";
-
-/* Text: \x01Money */
-const char x1_topMenuMoneyText[8] = "\001Money";
-
-/* Text: \x01Time */
-const char x1_topMenuTimeText[8] = "\001Time";
+char x1_topMenuTitleText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_TOP_MENU_TITLE_TEXT);
 
 char x1_topMenuDebugLabel[8] = "topmemu";
 
@@ -1818,19 +1779,53 @@ MenuTopMenuWin *x1_TopMenuWin = 0;
 
 MenuTopFaceEx *x1_TopFaceExWin = 0;
 
-static const char *msg_1_0036C360[3] = {x1_TopMenuReserveText, x1_topMenuTimeText, x1_topMenuMoneyText};
+static const char *msg_1_0036C360[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_RESERVE_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_TIME_TEXT),
+                                        X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_MONEY_TEXT)};
 
 static MenuTopCommandEntry command_0[11] = {
-    {.name = x1_topMenuItemsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_topMenuEtherText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_TopMenuTechAttacksText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_topMenuSkillsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_TopMenuCharactersText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_TopMenuAgwsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_TopMenuBattleFormationText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_topMenuUmnText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
-    {.name = x1_TopMenuGameOptionsText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_ITEMS_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_ETHER_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_TECH_ATTACKS_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_SKILLS_TEXT),
+     .unmodeled_04 = 0,
+     .locked = 0,
+     .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_CHARACTERS_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_AGWS_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_BATTLE_FORMATION_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_UMN_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
+    {.name = X1_TEXT_CELL(X1_TEXT_MAIN_TOP_MENU_GAME_OPTIONS_TEXT), .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
     {.name = x1_topMenuEmptyText, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}},
     {.name = 0, .unmodeled_04 = 0, .locked = 0, .unmodeled_09 = {0, 0, 0}}};
 
 static unsigned char MenuTopCommand[10] = {1, 2, 9, 10, 3, 4, 5, 6, 7, 12};
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(text[0], X1_TEXT_MAIN_TOP_MENU_ITEMS_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[1], X1_TEXT_MAIN_TOP_MENU_ETHER_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[2], X1_TEXT_MAIN_TOP_MENU_TECH_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[3], X1_TEXT_MAIN_TOP_MENU_SKILLS_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[4], X1_TEXT_MAIN_TOP_MENU_CHARACTERS_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[5], X1_TEXT_MAIN_TOP_MENU_AGWS_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[6], X1_TEXT_MAIN_TOP_MENU_FORMATION_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[7], X1_TEXT_MAIN_TOP_MENU_UMN_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[8], X1_TEXT_MAIN_TOP_MENU_GAME_OPTIONS_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[9], X1_TEXT_MAIN_TOP_MENU_SAVE_LOAD_DESCRIPTION_TEXT),
+    X1_TEXT_POINTER_CELL(text[10], X1_TEXT_MAIN_TOP_MENU_COMMAND_LIST_TEXT),
+    X1_TEXT_POINTER_CELL(text[11], X1_TEXT_MAIN_TOP_MENU_COMMAND_LIST_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_topMenuTitleText, X1_TEXT_MAIN_TOP_MENU_TITLE_TEXT),
+    X1_TEXT_POINTER_CELL(msg_1_0036C360[0], X1_TEXT_MAIN_TOP_MENU_RESERVE_TEXT),
+    X1_TEXT_POINTER_CELL(msg_1_0036C360[1], X1_TEXT_MAIN_TOP_MENU_TIME_TEXT),
+    X1_TEXT_POINTER_CELL(msg_1_0036C360[2], X1_TEXT_MAIN_TOP_MENU_MONEY_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[0].name, X1_TEXT_MAIN_TOP_MENU_ITEMS_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[1].name, X1_TEXT_MAIN_TOP_MENU_ETHER_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[2].name, X1_TEXT_MAIN_TOP_MENU_TECH_ATTACKS_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[3].name, X1_TEXT_MAIN_TOP_MENU_SKILLS_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[4].name, X1_TEXT_MAIN_TOP_MENU_CHARACTERS_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[5].name, X1_TEXT_MAIN_TOP_MENU_AGWS_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[6].name, X1_TEXT_MAIN_TOP_MENU_BATTLE_FORMATION_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[7].name, X1_TEXT_MAIN_TOP_MENU_UMN_TEXT),
+    X1_TEXT_POINTER_CELL(command_0[8].name, X1_TEXT_MAIN_TOP_MENU_GAME_OPTIONS_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

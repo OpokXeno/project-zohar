@@ -461,41 +461,6 @@ X1_PENDING int x1_MenuPasLengthGet(const char *text) {
     return 0;
 }
 
-/* ---- Top menu and its windows (main/menu_top_command_check.c) ---- */
-
-X1_PENDING unsigned char *x1_MenuBackModelSet(unsigned char *buffer) {
-    X1_PENDING_CALLED();
-    (void)buffer;
-    return 0;
-}
-X1_PENDING int x1_MenuInfoWindow(void *window, void *arg) {
-    X1_PENDING_CALLED();
-    (void)window;
-    (void)arg;
-    return 0;
-}
-X1_PENDING void x1_MenuPasWindow(struct WindowDX *window, void *arg) {
-    X1_PENDING_CALLED();
-    (void)window;
-    (void)arg;
-}
-X1_PENDING int x1_MenuSelectWindow(void *window, void *arg) {
-    X1_PENDING_CALLED();
-    (void)window;
-    (void)arg;
-    return 0;
-}
-X1_PENDING void x1_MenuStatusDisp(void *window, void *arg) {
-    X1_PENDING_CALLED();
-    (void)window;
-    (void)arg;
-    NOTE("the menu status window (MenuStatusDisp)");
-}
-X1_PENDING void x1_TopMenu(void) {
-    X1_PENDING_CALLED();
-    NOTE("the top menu (TopMenu)");
-}
-
 /* ---- Ether menu (main/menu_ether.c) ---- */
 
 X1_PENDING void x1_MenuEther(void) {
@@ -594,15 +559,6 @@ X1_PENDING void x1_MenuSystem(void) {
 X1_PENDING void x1_MenuTec(void) {
     X1_PENDING_CALLED();
     NOTE("the tech menu (MenuTec)");
-}
-
-/* ---- Menu background task (main/tya_menu_bg_entry.c) ---- */
-
-X1_PENDING void x1_tyaMenuBgEntry(void *scheduler, void *work) {
-    X1_PENDING_CALLED();
-    (void)scheduler;
-    (void)work;
-    NOTE("the menu background task (tyaMenuBgEntry)");
 }
 
 /* ---- Shops (main/menu_shop.c) ---- */

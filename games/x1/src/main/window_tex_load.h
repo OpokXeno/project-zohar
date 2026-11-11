@@ -31,11 +31,10 @@
 #define MENU_BG_CAMERA_POSITION_Z (7.0559511184692383f)
 
 
+/* The work block of the menu background (tya_menu_bg_entry.c): the colour table its
+ * texture is made from, the camera, the end request, the colour intensities of the walls
+ * and the camera placement, then the copy of the camera that MenuBgTaskBreak restores. */
 typedef struct {
-    u64 initial_word;
-    u64 palette_packet;
-    u64 color_packet;
-    u64 trailing_word;
     u32 colors[512];
     int camera_id;
     u32 unmodeled_824;

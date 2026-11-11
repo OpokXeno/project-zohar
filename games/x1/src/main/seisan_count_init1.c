@@ -573,15 +573,15 @@ static void tskSeisanStatus(TskObject *task, void *data) {
         panel->window.tag_id = x1_text(X1_TEXT_MAIN_COMBATANT_TITLE_TEXT);
         panel->window.close_callback = x1_MenuStatusDisp;
         panel->window.close_callback_arg = &panel->profile;
-        panel->profile.mode = -1;
-        panel->profile.x = 0;
-        panel->profile.y = 0;
+        panel->profile.chrNo = -1;
+        panel->profile.offsetX = 0;
+        panel->profile.offsetY = 0;
         {
             SeisanHissatuEntry *profileEntries = x1_SeisanResult->entries;
-            panel->profile.characterNo = profileEntries[panel->partySlot].characterNo;
+            panel->profile.guestChrNo = profileEntries[panel->partySlot].characterNo;
         }
         panel->window.state = 1;
-        panel->profile.flags = 0;
+        panel->profile.enabled = 0;
         x1_WindowDXMain(&panel->window);
         panel->window.state = 3;
         for (i = 0; i < 10; i++) {
@@ -645,7 +645,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
         case SEISAN_STATE_ETHERS: {
             if (SeisanLearnedCount(panel->partySlot) != 0) {
                 const char *learnedTitle = msg01_4_0036DAE8[0];
-                panel->profile.mode = -2;
+                panel->profile.chrNo = -2;
                 panel->displayFlags = 16;
                 panel->learnedTitle.text = learnedTitle;
                 for (i = 0; i < SeisanLearnedCount(panel->partySlot); i++) {
@@ -663,7 +663,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
         case SEISAN_STATE_ITEMS:
             panel->learnedTitle.text = msg01_4_0036DAE8[1];
             panel->displayFlags = 16;
-            panel->profile.mode = 0;
+            panel->profile.chrNo = 0;
             break;
         case SEISAN_STATE_HINT:
         case SEISAN_STATE_CLOSING: targetX = -512; break;

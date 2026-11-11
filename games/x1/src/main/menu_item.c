@@ -333,16 +333,18 @@ typedef struct MenuItemLineStartX {
     int x[5];
 } MenuItemLineStartX;
 
-typedef struct MenuItemStatusContext {
-    signed char characterId;
-    u8 mode;
-    short alternateId;
-    short x;
-    short y;
-    short initialControls[2];
-    u8 unmodeled_0c[12];
-    int firstTextStyle;
-    u8 unmodeled_1c[0x840 - 0x1C];
+/* The work of a status window's callback MenuStatusDisp: the leading members are the
+ * ones this file sets before the window opens, the panel is what the callback uses. */
+typedef union MenuItemStatusContext {
+    struct {
+        signed char characterId;
+        u8 mode;
+        short alternateId;
+        short x;
+        short y;
+        short initialControls[2];
+    };
+    MenuStatusPanel panel;
 } MenuItemStatusContext;
 
 typedef struct MenuItemPartyStatusWork {
