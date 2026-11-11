@@ -1,7 +1,7 @@
 /* The actors' shadows (main/act_3.c) and the model library's Gnosis and stealth filters
  * (main/nml_filter_set.c), drawn by the model library's flush on a graphics device.
  *
- * The scene of test_x1_nml_flush: the field map MC_VOK03 and KOS-MOS with her face model,
+ * The scene of test_x1_nml_flush: the field map MC_VOK03 and character 2 with its face model,
  * loaded through the game's resource system and entered as the map and actor draws enter
  * them, flushed into captured frames by the render thread's step. Then:
  *   - for each shadow kind 1 to 4, the shadow pass of the field (ACT_DrawShadowBegin,
@@ -10,7 +10,7 @@
  *     was elsewhere, and no pixel may get brighter
  *   - her body entered as ACT_filterStealth and ACT_filterGuno enter an actor, against the
  *     same entry without the filter: the picture may change only inside her silhouette
- * The frames are written to /tmp/claude-1000/shadow-check/ as PNG files for a look.
+ * The frames are written to the folder shadow-check of the test output as PNG files for a look.
  *
  * Exit code 77: the packs or a graphics device are missing. */
 #include "shared.h"
@@ -59,14 +59,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define MAIN_PACK X1_TEST_MAIN_PACK
 #ifndef RENDER_PACK
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
+#define RENDER_PACK X1_TEST_RENDER_PACK
 #endif
-#define PICTURE_FOLDER "/tmp/claude-1000/shadow-check"
+#define PICTURE_FOLDER X1_TEST_OUTPUT("shadow-check")
 #define AREA 0x01000000
 #define MAP_VOK03 18 /* group 0: VOK01 is map 16 */
 #define KOSMOS_ID 2
@@ -735,7 +736,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))

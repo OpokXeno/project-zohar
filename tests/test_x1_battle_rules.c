@@ -1,7 +1,7 @@
 /* The battle rules of ov01/calc.c and the unit commands of ov01/unit_cmd.c on the tutorial
  * battle's units, read from data\yamamoto\batdat.bin of the user's pack.
  *
- * The units are Shion (character 3, at her starting values from dataPlUnitInit) and enemy unit
+ * The units are character 3 (at its starting values from dataPlUnitInit) and enemy unit
  * 115, the first enemy of the tutorial battle: the stage ST9001 (cf9001.txt loads MC_VOK21, map
  * id 36, think file think001.bin) starts the battle with the field enemy's group 3, and monster
  * set 3 of think001.bin spawns units 115 (position 13), 116 and 117.
@@ -34,10 +34,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define FILE_PATH "data\\yamamoto\\batdat.bin"
 #define FILE_SIZE 0xE0D0
 
@@ -157,7 +158,7 @@ enum EventKind {
 typedef struct Event {
     int frame;
     int kind;
-    int unit; /* 0 Shion, 1 the enemy, -1 other */
+    int unit; /* 0 the party unit, 1 the enemy, -1 other */
     int value;
 } Event;
 
@@ -615,7 +616,7 @@ static void part1_rules(void) {
     CHECK_INT(x1_calcSkill(&shion_unit_r, 0x2000, 0x8000), 0);
     CHECK_INT(x1_calcSkill(&enemy_unit_r, 0x2000, 0x8000), 0);
 
-    /* 1. Normal attack: Shion's first normal technique (13, the square button) on the enemy, 200
+    /* 1. Normal attack: the party unit's first normal technique (13, the square button) on the enemy, 200
      * times in a row. The enemy's unit flags 0x1 and 0x2 forbid evasion and block, so the hit
      * rolls are drawn and every attack hits. */
     {
@@ -652,7 +653,7 @@ static void part1_rules(void) {
         CHECK(min_dmg >= 15 && max_dmg <= 27);
     }
 
-    /* 2. Guarded attack: the enemy's normal technique (266) on Shion. While Shion guards
+    /* 2. Guarded attack: the enemy's normal technique (266) on the party unit. While it guards
      * (ACTOR_FLAG_GUARD) calcHitRate answers "blocked" without drawing; the block takes 50% (20%
      * when the attribute carries bit 2), and a blocked hit cannot be critical. */
     {
@@ -711,7 +712,7 @@ static void part1_rules(void) {
         }
     }
 
-    /* 3. Technique: Shion's Tech Attack 60 (kind 2). Its power is the record's base plus Shion's
+    /* 3. Technique: the party unit's Tech Attack 60 (kind 2). Its power is the record's base plus the unit's
      * special-technique bonus (dataSpecDataGet +0x04). Boost points: 10 for kind 2. */
     {
         const unsigned char *spec = (const unsigned char *)x1_dataSpecDataGet(3, 60);
@@ -747,7 +748,7 @@ static void part1_rules(void) {
         CHECK_INT(enemy->bpGauge, 0);
     }
 
-    /* 4. Ether attack: Shion's triangle technique 14, whose doubleDamageKind 1 selects the ether
+    /* 4. Ether attack: the party unit's triangle technique 14, whose doubleDamageKind 1 selects the ether
      * formula. */
     {
         x1_xglRandSeedInit();
@@ -1179,7 +1180,7 @@ static void part2_commands(void) {
         printf("guard: GUARD at frame %d, motion 0x1B, guard stand 0x1D at frame %d, idle after %d frames\n",
                guard >= 0 ? events[guard].frame : -1, stand > 0 ? events[stand].frame : -1, n);
     }
-    /* The enemy's attack on the guarding Shion is blocked: hit word 0x201, reaction kind 0xB (DEF). */
+    /* The enemy's attack on the guarding party unit is blocked: hit word 0x201, reaction kind 0xB (DEF). */
     x1_xglRandSeedInit();
     queue(enemy_unit, 0xE, 266, x1_unitRefGet(party_unit), -1, 1);
     queue(enemy_unit, 0x1, 266, x1_unitRefGet(party_unit), -1, 1);
@@ -1208,7 +1209,7 @@ static void part2_commands(void) {
     CHECK_INT(find_event(start, EV_MOTION, 0, 0x1C), -1);
     CHECK(find_event(start, EV_MOTION, 0, 0x1D) >= 0);
     x1_unitCmdAtkEnd(enemy_unit);
-    /* Shion's next turn start queues MOT 0x1C to end the guard pose and clears the flag. */
+    /* The party unit's next turn start queues MOT 0x1C to end the guard pose and clears the flag. */
     shion->dblActKind = 0;
     start = event_count;
     x1_calcTurnStart(party_unit);

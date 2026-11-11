@@ -53,12 +53,13 @@
 
 #include <math.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/movie-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("movie-check")
 #define SHORT_MOVIE "data\\movie\\mpeg2\\1004_1.pss"
 #define SHORT_MOVIE_PICTURES 140
 #define LONG_MOVIE "data\\movie\\mpeg2\\prologue.pss"
@@ -115,7 +116,7 @@ static void write_wave(const char *name, const int16_t *stereo, int frames) {
     unsigned int rate = ZA_OUTPUT_RATE;
     FILE *out;
 
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     snprintf(path, sizeof(path), PICTURE_FOLDER "/%s", name);
     out = fopen(path, "wb");
     if (!out) {
@@ -241,7 +242,7 @@ static void write_picture(const char *name) {
 
     for (i = 0; i < ZR_GAME_WIDTH * ZR_GAME_HEIGHT; i++)
         memcpy(&rgb[i * 3], &pixels[i * 4], 3);
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     snprintf(path, sizeof(path), PICTURE_FOLDER "/%s.png", name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
         printf("picture: %s\n", path);
@@ -560,7 +561,8 @@ static void short_movie(void) {
     CHECK(stats.sample_rate == 48000 && sample_rate == 48000);
     CHECK(stats.sound_ended);
     CHECK(stats.sound_read == total);
-    CHECK(stats.sound_queued == total);
+    /* As on the console, the last piece of the sound (4 KiB or less) is not handed over. */
+    CHECK(stats.sound_queued == total - (total % 4096 != 0 ? total % 4096 : 4096));
     CHECK(x1_movie_open_count() == 0);
     /* The driver's stream is gone. */
     x1_SsdGetVagStreamStatusStereo();

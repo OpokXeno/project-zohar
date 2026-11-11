@@ -1,7 +1,7 @@
 /* The update hooks and the sequence handlers of the actors (main/near_dir.c) on a real
  * character, against the converted pack.
  *
- * The test makes the actor of character 2, KOS-MOS, the way Toolkit.getPeer and
+ * The test makes the actor of character 2, the way Toolkit.getPeer and
  * Toolkit.loadResource do (ACT_createChr, ACT_initMotion, ACT_loadMotion, ACT_loadResource)
  * and then fills the actor's entry of actSequence the way the Chr natives of main/chr.c do
  * for mtn, rotX/Y/Z, sclX/Y, move and start. Each frame is ACT_update and ACT_draw.
@@ -55,10 +55,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define AREA 0x01000000
 #define KOSMOS_ID 2
 #define FRAMES 60
@@ -329,7 +330,7 @@ STAND_IN unsigned short x1_xglSRand(void) {
     value = (unsigned short)(value * 31 + 7);
     return value;
 }
-/* The spline library is not ported: the stand-in reads a straight line through the
+/* The test does not link the spline library: the stand-in reads a straight line through the
  * points (x, y, z) = (frame, 2 frame, 3 frame) so that the spline handlers can be checked. */
 STAND_IN void x1_SPL_getValueXYZ(float *destination, void *spline, float frame) {
     (void)spline;

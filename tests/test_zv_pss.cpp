@@ -17,8 +17,9 @@
 #include <set>
 #include <string>
 #include <vector>
+#include "x1_test_data.h"
 
-#define DEFAULT_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define DEFAULT_PACK X1_TEST_MAIN_PACK
 
 namespace {
 

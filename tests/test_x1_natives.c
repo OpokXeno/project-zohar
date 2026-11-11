@@ -10,7 +10,7 @@
  * of the other classes (Chr, Unit, Camera, Runtime) are not bound: the machine reports them
  * once and gives zero.
  *
- * The engine functions behind the natives that are not ported (actors, map units, effects,
+ * The engine functions behind the natives that the test does not link (actors, map units, effects,
  * the model library, the window toolkit) are weak stand-ins here. Each records its name
  * and the native that reached it, so that the run of a real scene gives the list of what
  * the natives still wait for. A stand-in gives way to the real function when the game's
@@ -67,10 +67,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define OPENING_PATH "data\\scene\\SCE010OP.evt"
 #define SECOND_PATH "data\\scene\\SCE01001.evt"
 #define SECTOR 2048
@@ -158,7 +159,7 @@ static unsigned int standin_calls(const char *name) {
     return calls;
 }
 
-/* A function of a file that is not ported, with nothing to do here. */
+/* A function of a file this test does not link, with nothing to do here. */
 #define STANDIN(name)                                                                                                  \
     WEAK void name() {                                                                                                 \
         standin_hit(#name);                                                                                            \

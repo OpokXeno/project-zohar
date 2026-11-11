@@ -8,6 +8,7 @@
 #include "zsv_lzari.h"
 #include "ztest.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -615,8 +616,8 @@ void test_hostile(const fs::path &dir) {
         feed(mutated);
     }
     /* Random bytes behind a card superblock. */
-    std::vector<uint8_t> noise(image.begin(), image.begin() + 528);
-    noise.resize(image.size());
+    std::vector<uint8_t> noise(image.size());
+    std::copy(image.begin(), image.begin() + 528, noise.begin());
     for (size_t i = 528; i < noise.size(); i++)
         noise[i] = static_cast<uint8_t>(next_random());
     feed(noise);

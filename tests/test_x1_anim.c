@@ -38,13 +38,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
-/* A skeleton and a motion pack that carry the same skeleton name ("KOSMOS"), and a pair
- * whose names differ: the skeleton shion.jnt is named "SHION_3" and its field motions
- * "SHION", so the game samples that pair through the variant for unequal names. */
+#define PACK_PATH X1_TEST_MAIN_PACK
+/* A skeleton and a motion pack that carry the same skeleton name, and a pair whose names
+ * differ: the skeleton of OTHER_SKELETON_PATH carries a name with the suffix "_3" that its
+ * field motions lack, so the game samples that pair through the variant for unequal names. */
 #define MOTION_PATH "data\\motion\\kosmos_cf.fpk"
 #define SKELETON_PATH "data\\char\\pc\\kosmos.jnt"
 #define OTHER_MOTION_PATH "data\\motion\\shion_cf.fpk"

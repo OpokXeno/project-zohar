@@ -2,7 +2,7 @@
  * print commands (main/end_print.c) and the display position setting
  * (main/tya_display_setting.c) on the user's data and a graphics device.
  *
- * A new game's party is made as the game makes it, with Shion (3) and KOS-MOS (2) in the
+ * A new game's party is made as the game makes it, with character 3 and character 2 in the
  * attack line. Checked:
  *   - the top menu carves its four window records one after the other at their real sizes,
  *     and after the windows slide in all four run: the status windows, the help bar, the
@@ -48,12 +48,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/menu-flows-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("menu-flows-check")
 
 void x1_xglRenderDispOn(void);
 void x1_xglRenderClearFrame(void);
@@ -122,7 +123,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))

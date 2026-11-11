@@ -49,10 +49,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define AREA 0x01000000
 #define MAP_HEADER 0x60
 #define MAP_VOK21 36   /* group 0: araikabe, 13 TST, TEST, BTL01, then VOK01 at 16 with an empty slot for VOK17 */

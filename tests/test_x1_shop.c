@@ -2,8 +2,7 @@
  *
  * The shop is opened the way the field and the script native Runtime.enterShop open it,
  * with MenuShopMain(shop number), and played frame by frame with the buttons a player would
- * press. The field cannot reach a shop yet: shop terminals are shooting-system units, which
- * are not created in this port.
+ * press.
  *
  * Shop 6 of shopdata.bin is used: items, character weapons, accessories and ammo. Checked:
  *   - the stock: the buy list of each category holds the ids of the shop record, read from
@@ -20,9 +19,7 @@
  *     the first accessory slot of unit 3 for modes 0 and 1)
  * Pictures of each screen are written to PICTURE_FOLDER for a look.
  *
- * The list, box and price helpers of menu_1.c are not ported yet. This test carries weak
- * copies of the ones the shop calls, written after the original (src/main/menu_1.c); the
- * real ones replace them when menu_1.c joins the build.
+ * The list, box and price helpers are the game's own (src/main/menu_1.c).
  *
  * Exit code 77: the packs or a graphics device are missing. */
 #include "shared.h"
@@ -57,12 +54,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
+
+/* main/menu_1.c, which the game's public header main/menu_1.h does not declare. */
+int x1_MenuSortGet(int listIndex, int entryIndex);
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/shop-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("shop-check")
 #define SHOP_NUMBER 6
 #define SHOP_RECORD_SIZE 0x170
 #define MAX_FRAMES 900
@@ -133,179 +134,6 @@ void x1_GameCfPlayerLoadResource(int mode) {
     (void)mode;
 }
 
-/* ---- The helpers of menu_1.c the shop calls, after the original ---- */
-#define MENU1 __attribute__((weak))
-#define SORT_LISTS 4
-#define SORT_LENGTH 256
-
-static int sort[SORT_LISTS][SORT_LENGTH];
-static MenuListEntry lists[SORT_LISTS][SORT_LENGTH + 2];
-static const char no_data_text[] = "No data.";
-
-MENU1 void *x1_MenuSortAddrGet(int list) {
-    return sort[list];
-}
-MENU1 int x1_MenuSortGet(int list, int index) {
-    return sort[list][index];
-}
-MENU1 int x1_MenuSortCheck(int list) {
-    int count = 0;
-
-    while (sort[list][count] != 0)
-        count++;
-    return count;
-}
-/* The sell lists: the held entries of the item kinds in categoryMask, by id. Only the item
- * and event item kinds are kept by this copy; the equipment filters of the original are
- * not needed by the sale this test makes. */
-MENU1 void x1_MenuSortSet(int list, int categoryMask, int filter) {
-    int *entry = sort[list];
-    int id;
-
-    (void)filter;
-    if (categoryMask & MENU_SORT_ITEM)
-        for (id = 1; id < 255; id++)
-            if (x1_dataItmBoxChk(id) > 0)
-                *entry++ = (MENU_CATEGORY_ITEM << MENU_ENTRY_CATEGORY_SHIFT) + id;
-    if (categoryMask & MENU_SORT_EVENT_ITEM)
-        for (id = 1; id < 255; id++)
-            if (x1_dataEvtBoxChk(id) > 0)
-                *entry++ = (MENU_CATEGORY_EVENT_ITEM << MENU_ENTRY_CATEGORY_SHIFT) + id;
-    *entry = 0;
-}
-MENU1 MenuTextEntry *x1_MenuTextGet(int index) {
-    static MenuTextEntry entry;
-    static const char *const empty[2] = {"", ""};
-    const char **names = (const char **)empty;
-    int id = index & MENU_ENTRY_ID_MASK;
-
-    if (id != 0) {
-        switch ((unsigned int)index >> MENU_ENTRY_CATEGORY_SHIFT) {
-        case MENU_CATEGORY_ITEM: names = x1_dataItmNameGet(id); break;
-        case MENU_CATEGORY_WEAPON: names = x1_dataWepNameGet(id); break;
-        case MENU_CATEGORY_BULLET: names = x1_dataBltNameGet(id); break;
-        case MENU_CATEGORY_ACCESSORY: names = x1_dataAccNameGet(id); break;
-        case MENU_CATEGORY_FRAME: names = x1_dataFrmNameGet(id); break;
-        case MENU_CATEGORY_ENGINE: names = x1_dataEngNameGet(id); break;
-        }
-    }
-    entry.name = names[0];
-    entry.auxiliary = names[1];
-    entry.sortName = (const unsigned char *)names[0];
-    return &entry;
-}
-MENU1 int x1_MenuBoxChk(int index) {
-    int id = index & MENU_ENTRY_ID_MASK;
-
-    switch ((unsigned int)index >> MENU_ENTRY_CATEGORY_SHIFT) {
-    case MENU_CATEGORY_ITEM: return x1_dataItmBoxChk(id);
-    case MENU_CATEGORY_EVENT_ITEM: return x1_dataEvtBoxChk(id);
-    case MENU_CATEGORY_WEAPON: return x1_dataWpnBoxChk(id);
-    case MENU_CATEGORY_BULLET: return x1_dataBltBoxChk(id);
-    case MENU_CATEGORY_ACCESSORY: return x1_dataAccBoxChk(id);
-    }
-    return 0;
-}
-MENU1 int x1_MenuBoxInc(unsigned int index) {
-    int id = index & MENU_ENTRY_ID_MASK;
-
-    switch (index >> MENU_ENTRY_CATEGORY_SHIFT) {
-    case MENU_CATEGORY_ITEM: x1_dataItmBoxInc(id); break;
-    case MENU_CATEGORY_EVENT_ITEM: x1_dataEvtBoxInc(id); break;
-    case MENU_CATEGORY_WEAPON: x1_dataWpnBoxInc(id); break;
-    case MENU_CATEGORY_BULLET: x1_dataBltBoxInc(id); break;
-    case MENU_CATEGORY_ACCESSORY: x1_dataAccBoxInc(id); break;
-    case MENU_CATEGORY_AGWS: x1_PartyTakeAgwsOn(id); break;
-    }
-    return 0;
-}
-MENU1 int x1_MenuBoxDec(unsigned int index) {
-    int id = index & MENU_ENTRY_ID_MASK;
-
-    switch (index >> MENU_ENTRY_CATEGORY_SHIFT) {
-    case MENU_CATEGORY_ITEM: x1_dataItmBoxDec(id); break;
-    case MENU_CATEGORY_EVENT_ITEM: x1_dataEvtBoxDec(id); break;
-    case MENU_CATEGORY_WEAPON: x1_dataWpnBoxDec(id); break;
-    case MENU_CATEGORY_BULLET: x1_dataBltBoxDec(id); break;
-    case MENU_CATEGORY_ACCESSORY: x1_dataAccBoxDec(id); break;
-    }
-    return 0;
-}
-/* The base price of the record of the entry; mode 1 (selling) halves it. The discount
- * levels of the save block are zero in this test, so every buying rate is 1. */
-static int base_price(int index) {
-    int id = index & MENU_ENTRY_ID_MASK;
-
-    switch ((unsigned int)index >> MENU_ENTRY_CATEGORY_SHIFT) {
-    case MENU_CATEGORY_ITEM: return ((BattleItemPriceRecord *)x1_dataItmGet(id))->price.value;
-    case MENU_CATEGORY_WEAPON: return x1_batDatBuf.weapons[id - 1].price.value;
-    case MENU_CATEGORY_BULLET: return ((BattleBulletPriceRecord *)x1_dataAttGet(id))->price.value;
-    case MENU_CATEGORY_ACCESSORY: return ((BattleAccessoryPriceRecord *)x1_dataAccGet(id))->price.value;
-    case MENU_CATEGORY_FRAME: return ((BattleFramePriceRecord *)x1_dataFrmGet(id))->price.value;
-    case MENU_CATEGORY_ENGINE: return ((BattleEnginePriceRecord *)x1_dataEngGet(id))->price.value;
-    }
-    return 0;
-}
-MENU1 int x1_MenuBoxMoneyGet(int index, int priceMode) {
-    int price;
-
-    if ((index & MENU_ENTRY_ID_MASK) == 0)
-        return 0;
-    price = (int)(base_price(index) * 1.0f);
-    if (priceMode == 1)
-        price = (int)(price * 0.5f);
-    return price;
-}
-static void list_fill(MenuListEntry *entry, int index, int mode) {
-    entry->name = x1_MenuTextGet(index)->name;
-    entry->amount = mode == MENU_SORT_FILTER_SHOP ? x1_MenuBoxMoneyGet(index, 0) : x1_MenuBoxChk(index);
-    entry->flag = 0;
-}
-MENU1 MenuListEntry *x1_MenuListMake(int list, int mode) {
-    MenuListEntry *entry = lists[list];
-    int i;
-
-    for (i = 0; sort[list][i] != 0; i++)
-        list_fill(entry++, sort[list][i], mode);
-    entry->amount = -1;
-    entry->name = no_data_text;
-    entry->flag = 0;
-    entry[1].name = 0;
-    return lists[list];
-}
-MENU1 MenuListEntry *x1_MenuListGet(int list) {
-    return lists[list];
-}
-MENU1 unsigned short x1_MenuFaceEpidGet(int charId, int smallPortrait) {
-    static const unsigned short large[12] = {3328, 3073, 3072, 3840, 3585, 3329, 3584, 3328, 3328, 3841, 4096, 3840};
-    static const unsigned short small[16] = {1026, 1025, 1024, 1030, 1029, 1027, 1028, 1026,
-                                             1026, 1031, 1032, 1030, 1033, 1033, 1033, 1033};
-
-    if (charId == MENU_CHAR_KOSMOS)
-        return smallPortrait ? 0x401 : 0xC01;
-    if ((unsigned int)(charId - 1) < 12)
-        return smallPortrait ? small[charId - 1] : large[charId - 1];
-    return 0;
-}
-MENU1 int x1_MenuWeaponEquipCheck(int charId, int weaponId) {
-    const BattleWeaponPriceRecord *weapon;
-
-    if (charId == 0 || weaponId == 0)
-        return 0;
-    weapon = &x1_batDatBuf.weapons[weaponId - 1];
-    if ((weapon->categoryMask & MENU_EQUIP_CLASS_CHARACTER) == 0)
-        return 0;
-    return (weapon->characterEquipMask & (0x8000 >> (charId - 1))) != 0;
-}
-MENU1 char *x1_MenuNumberTextGet(long long number, int digits, int leadingZeroes) {
-    static char text[32];
-
-    (void)digits;
-    (void)leadingZeroes;
-    snprintf(text, sizeof(text), "%lld", number);
-    return text;
-}
-
 /* ---- What the shop plays and prints ---- */
 static int buzzers;
 
@@ -360,7 +188,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))

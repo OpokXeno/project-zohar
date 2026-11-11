@@ -23,12 +23,13 @@
 #include "stb_image_write.h"
 
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/font-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("font-check")
 #define PICTURE_PATH PICTURE_FOLDER "/test_x1_font.png"
 
 /* Reset, proportional and wide ASCII, effect mode 0: the style most of the game's texts start with. */
@@ -57,7 +58,7 @@ static unsigned char pixels[ZR_GAME_WIDTH * ZR_GAME_HEIGHT * 4];
 /* The clear color: red 16, green 32, blue 64. */
 static const int background[3] = {16, 32, 64};
 
-/* ---- Stand-ins for the parts of the game that are not ported or not linked ---- */
+/* ---- Stand-ins for the parts of the game this test does not link ---- */
 signed char x1_FLAG_FRAME_60;
 unsigned char x1_PadData[0x68];
 static int window_loads;
@@ -99,7 +100,7 @@ static void write_picture(const char *path) {
     int i;
     for (i = 0; i < ZR_GAME_WIDTH * ZR_GAME_HEIGHT; i++)
         memcpy(&rgb[i * 3], &pixels[i * 4], 3);
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
         printf("picture: %s\n", path);
 }

@@ -15,6 +15,7 @@
 #include "zohar/zr.h"
 #include "zohar/zrt.h"
 #include "zohar/zv.h"
+#include "x1_test_data.h"
 
 #undef printf
 
@@ -24,7 +25,7 @@ void x1_xglRenderClearDepth(void);
 #define LOGO_PATH "data\\namco.ipu"
 #define LOGO_PICTURES 121
 #define STREAM_PATH "data\\movie\\mpeg2\\prologue.pss"
-#define DEFAULT_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define DEFAULT_PACK X1_TEST_MAIN_PACK
 
 static int failures;
 #define CHECK(condition)                                                                                               \
@@ -251,7 +252,7 @@ static void stream_check(void) {
     zv_close(reference);
 }
 
-/* ---- Stand-ins for the parts of the game that are not ported ---- */
+/* ---- Stand-ins for the parts of the game this test does not link ---- */
 signed char x1_FLAG_FRAME_60;
 void x1_sefDrawEffect3D(void) {}
 void x1_nmlModelFlush(void) {}

@@ -11,7 +11,7 @@
  *     slot 1, saves to the first one after the confirmation and shows it in the list
  *   - the slot file: every field that docs/formats/x1-save-block.md lists for the save screen
  *     (version, checksum by the documented formula, save count, map, scenario rank, date,
- *     play time, party state, Shion's level byte, money, thumbnail) against the state saved,
+ *     play time, party state, character 3's level byte, money, thumbnail) against the state saved,
  *     and the JPEG thumbnail decodes to a picture of the screen that was shown
  *   - the state is changed (a new game again, other money, flags and party), the save is
  *     loaded through the screen, and the whole block is compared with the slot file, then the
@@ -55,17 +55,18 @@
 
 #include <stdlib.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
 int rmdir(const char *path);
 char *mkdtemp(char *path_template);
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define MAIN_PACK X1_TEST_MAIN_PACK
 #ifndef RENDER_PACK
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
+#define RENDER_PACK X1_TEST_RENDER_PACK
 #endif
-#define PICTURE_FOLDER "/tmp/claude-1000/saveload-check"
+#define PICTURE_FOLDER X1_TEST_OUTPUT("saveload-check")
 #define W ZR_GAME_WIDTH
 #define H ZR_GAME_HEIGHT
 
@@ -149,7 +150,7 @@ static void write_picture(const char *name) {
 
     for (i = 0; i < W * H; i++)
         memcpy(&rgb[i * 3], &pixels[i * 4], 3);
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     snprintf(path, sizeof(path), PICTURE_FOLDER "/%s", name);
     if (stbi_write_png(path, W, H, 3, rgb, W * 3))
         printf("picture: %s\n", path);
@@ -466,7 +467,7 @@ static void check_thumbnail(const unsigned char *jpeg) {
 
         for (i = 0; i < 128 * 112; i++)
             memcpy(&rgb[i * 3], &decoded[i * 4], 3);
-        mkdir(PICTURE_FOLDER, 0755);
+        x1_test_make_output(PICTURE_FOLDER);
         if (stbi_write_png(PICTURE_FOLDER "/12-saved-thumbnail.png", 128, 112, 3, rgb, 128 * 3))
             printf("picture: %s\n", PICTURE_FOLDER "/12-saved-thumbnail.png");
     }

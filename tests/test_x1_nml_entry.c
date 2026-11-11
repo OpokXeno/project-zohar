@@ -43,10 +43,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define MAP_PATH "data\\map\\MC_VOK03.lex"
 #define BODY_PATH "data\\char\\pc\\kosmos.lex"
 #define FACE_PATH "data\\char\\pc\\kosmos_face.lex"

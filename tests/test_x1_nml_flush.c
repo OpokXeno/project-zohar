@@ -1,6 +1,6 @@
 /* The flush of the model library against the converted data, on a graphics device.
  *
- * A field map (MC_VOK03) and KOS-MOS with her face model are loaded through the game's
+ * A field map (MC_VOK03) and character 2 with its face model are loaded through the game's
  * resource system, which registers the twins of the models and texture sets. They are
  * entered with nmlModelEntry as the map and actor draws enter them, with a camera of the
  * game's camera module and the lights of its light module, and the render thread's step
@@ -14,9 +14,9 @@
  *     all blocks of a ZWRITE model, never blocks with material bit 2) and then its color
  *     pass, both from the group's first slot downward
  *   - a block that is drawn on both sides in two programs gives two items of one block
- * The frames are written to /tmp/claude-1000/flush-check/ as PNG files for a look.
+ * The frames are written to the folder flush-check of the test output as PNG files for a look.
  *
- * KOS-MOS stands in the pose of the first frame of her first field motion
+ * Character 2 stands in the pose of the first frame of its first field motion
  * (data\motion\kosmos_cf.fpk), computed by the skeleton code and written into her model
  * as the actor draw does. Her face model follows her head joint rigidly: each of its skin
  * matrices is the body's skin matrix of the joint whose constant matrix equals the
@@ -67,14 +67,15 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define MAIN_PACK X1_TEST_MAIN_PACK
 #ifndef RENDER_PACK
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
+#define RENDER_PACK X1_TEST_RENDER_PACK
 #endif
-#define PICTURE_FOLDER "/tmp/claude-1000/flush-check"
+#define PICTURE_FOLDER X1_TEST_OUTPUT("flush-check")
 #define AREA 0x01000000
 #define MAP_VOK03 18 /* group 0: VOK01 is map 16 */
 #define KOSMOS_ID 2
@@ -749,7 +750,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
@@ -1258,7 +1259,7 @@ void x1_ControlEntry(void *argument) {
     printf("entrance 0 at (%.2f, %.2f, %.2f), yaw %.2f\n", entrance[0], entrance[1], entrance[2], entrance[3]);
     placement(character_place, entrance[3], entrance);
 
-    /* The camera of studio 0: in front of KOS-MOS (her model faces +z), aimed at her chest. */
+    /* The camera of studio 0: in front of character 2 (its model faces +z), aimed at its chest. */
     camera = x1_xglStudioSelectGetActiveCamera(0);
     CHECK(camera != 0);
     if (!camera) {
@@ -1288,7 +1289,7 @@ void x1_ControlEntry(void *argument) {
     write_picture("map.png");
     memcpy(map_pixels, pixels, sizeof(map_pixels));
 
-    /* KOS-MOS in front of the map. */
+    /* Character 2 in front of the map. */
     run_frame(1);
     check_items("map and character", 3);
     printf("map and character: %d pixels drawn\n", drawn_pixels(0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT));

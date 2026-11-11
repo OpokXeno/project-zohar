@@ -3,7 +3,7 @@
  *
  * A known picture stands for the field: blocks of 8 x 7 pixels, the size of a cell of the
  * encounter grid, each in its own color. The battle is entered through the game's own entry,
- * battleProc, whose sequencer runs every phase: the systems of the battle that are not ported
+ * battleProc, whose sequencer runs every phase: the systems of the battle this test does not link
  * are stand-ins here, the loading of the map takes LOAD_FRAMES frames and the battle itself
  * lasts until BATTLE_END_FRAME. A second known picture (diagonal stripes) stands for the
  * battle drawn by the model library.
@@ -37,12 +37,13 @@
 #include <math.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/transition-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("transition-check")
 #define W ZR_GAME_WIDTH
 #define H ZR_GAME_HEIGHT
 #define LOAD_FRAMES 90
@@ -79,7 +80,7 @@ static int battle_drawn;
 /* The frame the turn starts running back (entryPhase20) and the frame the effect ends. */
 static int unwind_frame = -1;
 
-/* ---- Stand-ins for the systems of the battle that are not ported or not wanted here ---- */
+/* ---- Stand-ins for the systems of the battle this test does not link or does not want ---- */
 
 /* The render step: no 3D effects, no models but the battle picture, no packet list. */
 void x1_sefDrawEffect3D(void) {}
@@ -301,7 +302,7 @@ static void write_picture(const char *name) {
     int i;
     for (i = 0; i < W * H; i++)
         memcpy(&rgb[i * 3], &pixels[i * 4], 3);
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     snprintf(path, sizeof(path), PICTURE_FOLDER "/%s", name);
     if (stbi_write_png(path, W, H, 3, rgb, W * 3))
         printf("picture: %s\n", path);

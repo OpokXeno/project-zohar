@@ -43,10 +43,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define DEFAULT_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define DEFAULT_PACK X1_TEST_MAIN_PACK
 #define AREA 0x01000000
 #define MOVIE_PATH "data\\movie\\small\\mvs0042.ipu"
 #define MOVIE_NUMBER 42

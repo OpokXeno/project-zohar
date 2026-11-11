@@ -2,8 +2,8 @@
  * main/menu_system.c, main/menu_model.c) on the user's data and a graphics device.
  *
  * A new game's party is made the way the game makes it: the battle data, the unit and
- * player records of dataPlUnitInit and the party state of PartyDataInit, with Shion (3)
- * and KOS-MOS (2) recruited and in the attack line as in the opening field. Checked:
+ * player records of dataPlUnitInit and the party state of PartyDataInit, with character 3
+ * and character 2 recruited and in the attack line as in the opening field. Checked:
  *   - the name and both face ids of every character id against the original's tables
  *     (char_name_6 and the four face tables of menu_1.c's data), and the character
  *     entries of MenuTextGet
@@ -14,7 +14,7 @@
  *     EP), and the cost of the next step from them
  *   - the number texts and the sort lists of the party
  *   - the character menu run for some frames with the pad as a player would hold it: it
- *     opens, shows the status page of Shion and of KOS-MOS and closes back to the top
+ *     opens, shows the status pages of characters 3 and 2 and closes back to the top
  *     level. Pictures of the pages go to PICTURE_FOLDER for a look.
  *
  * Exit code 77: the packs or a graphics device are missing. */
@@ -49,12 +49,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/menu-status-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("menu-status-check")
 
 void x1_xglRenderDispOn(void);
 void x1_xglRenderClearFrame(void);
@@ -154,7 +155,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
@@ -253,7 +254,7 @@ static void check_parameters(void) {
             CHECK(x1_MenuParaNextPointGet(p, i, 0) == expected_base[i] + expected_rate[i] * value / 99);
         }
     }
-    /* Shion's next HP step: 80 HP is 8 tens, 20 + 200 * 8 / 99 = 36; one step more: 9 tens, 38. */
+    /* Character 3's next HP step: 80 HP is 8 tens, 20 + 200 * 8 / 99 = 36; one step more: 9 tens, 38. */
     CHECK(x1_MenuParaNextPointGet(3, 0, 0) == 36);
     CHECK(x1_MenuParaNextPointGet(3, 0, 1) == 38);
 }
@@ -264,7 +265,7 @@ static void check_texts_and_lists(void) {
     CHECK(strcmp(x1_MenuNumberTextGet(7, 3, 1), "0007") == 0);
     CHECK(strcmp(x1_MenuNumberTextGet(0, -1, 0), "0") == 0);
     CHECK(strcmp(x1_MenuNumberTextGet(5, 3, 0), "5") == 0);
-    /* The character list of the party leaves out KOS-MOS and Ziggy. */
+    /* The character list of the party leaves out characters 2 and 5. */
     x1_MenuSortSet(0, MENU_SORT_CHARACTER, 1);
     CHECK(x1_MenuSortCheck(0) == 1);
     CHECK(x1_MenuSortGet(0, 0) == ((MENU_CATEGORY_CHARACTER << MENU_ENTRY_CATEGORY_SHIFT) | 3));

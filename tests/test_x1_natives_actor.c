@@ -16,9 +16,9 @@
  *     nothing
  *   - the opening chain SCE010OP -> SCE01001 for 300 frames with the trace on: the natives
  *     of the three classes run with their real bodies, and the test prints which of them
- *     ran and which functions of files that are not ported they reached
+ *     ran and which functions of files this test does not link they reached
  *
- * The files behind the natives are not ported: the actor system, the map units' sequences,
+ * The test does not link the files behind the natives: the actor system, the map units' sequences,
  * the spline evaluator. Their functions are weak stand-ins here that count their calls by
  * name. Toolkit.getPeer is a native of the test that does what the game's does as far as
  * the scripts of the opening need it: it takes a free actor or map unit, stores its handle
@@ -55,10 +55,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define OPENING_PATH "data\\scene\\SCE010OP.evt"
 #define SECOND_PATH "data\\scene\\SCE01001.evt"
 #define SECTOR 2048
@@ -102,9 +103,9 @@ static int checks;
         }                                                                                                              \
     } while (0)
 
-/* ---- Stand-ins for game symbols of files that are not ported ---- */
+/* ---- Stand-ins for game symbols of files this test does not link ---- */
 
-/* Functions of unported files that the natives of this test can reach. Each counts its
+/* Functions of files this test does not link that the natives of this test can reach. Each counts its
  * calls under its name, and the test prints the names that were reached. */
 #define REACHED_MAX 64
 static struct {
@@ -152,7 +153,7 @@ TARGET(x1_ACT_setMotion)
 TARGET(x1_ACT_setParent)
 TARGET(x1_ACT_jointGetAccessories)
 /* Update, draw and sequence handlers. The natives store their addresses in the records. The
- * actor and unit updates that would call them are not ported. */
+ * actor and unit updates that would call them are not linked. */
 TARGET(x1_ACT_updateDefault)
 TARGET(x1_ACT_updatePlayer)
 TARGET(x1_ACT_updateMPack)
@@ -349,7 +350,7 @@ STANDIN unsigned char x1_PadData[0x400];
 STANDIN unsigned char x1_sRender[0x400];
 STANDIN GameLoopState x1_GameLoopState;
 
-/* The records of unported files that the natives work on: the actors' sequence entries
+/* The records of files this test does not link that the natives work on: the actors' sequence entries
  * (main/near_dir.c) and the event cameras (main/act_2.c). The actors are defined by
  * main/unit.c, the map units and their sequence entries by main/exm_2.c. */
 STANDIN ActSequenceEntry x1_actSequence[ACTOR_COUNT];
@@ -358,7 +359,7 @@ extern Actor x1_actor[ACTOR_COUNT];
 extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 extern UnitSequenceEntry x1_unitSequence[MAP_UNIT_COUNT];
 
-/* Data of ported files whose objects would pull unported ones into this link. */
+/* Data of game files whose objects would pull files this test does not want into this link. */
 STANDIN struct {
     unsigned char *address;
     int size;
@@ -1314,7 +1315,7 @@ static void print_summary(unsigned int from, unsigned int *total, unsigned int *
     }
 }
 
-/* The handlers of unported files whose addresses the natives store in the records. */
+/* The handlers of files this test does not link whose addresses the natives store in the records. */
 #define HANDLER(name) {#name, (void (*)())name},
 static const struct {
     const char *name;

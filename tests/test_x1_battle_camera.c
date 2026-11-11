@@ -51,10 +51,11 @@ extern Actor x1_actor[ACTOR_COUNT];
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define MAIN_PACK X1_TEST_MAIN_PACK
 #define PI 3.14159265358979
 
 static int failures;
@@ -100,7 +101,7 @@ UnitInitData *x1_dataUnitInitGet(int entry) {
     return entry >= 0 && entry < 4 ? &units[entry] : 0;
 }
 
-/* The creators of the files that are not ported: they are not run here. */
+/* The creators of the files this test does not link: they are not run here. */
 #define CREATOR(name)                                                                                                  \
     __attribute__((weak)) int name(MEfObjRecord *self) {                                                               \
         (void)self;                                                                                                    \
@@ -616,7 +617,7 @@ static void test_effect_objects(void) {
     request.command_value = -1;
     CHECK(x1_MEfCreate(&request) == 0);
     CHECK(created_objects == 2);
-    /* A type of several objects with a creator that is not ported here (ECM02, four objects):
+    /* A type of several objects with a creator this test does not link (ECM02, four objects):
      * every object is taken and given back. */
     request.command_value = 8;
     CHECK(x1_MEfCreate(&request) == 1);

@@ -1,6 +1,6 @@
 /* The settlement screen after a battle (main/seisan_count_init1.c) on a graphics device.
  *
- * The screen is fed with the tutorial battle won: the party of Shion (3) and KOS-MOS (2),
+ * The screen is fed with the tutorial battle won: the party of character 3 and character 2,
  * both alive, against monster set 3 (enemies 115, 116 and 117). The gains are those of the
  * battle data's gain records of the three enemies (dataGainGet of ov01/data_unit_org_get.c:
  * experience, money and the three point kinds), added up the way monsGainSet adds them,
@@ -47,12 +47,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/battle-result-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("battle-result-check")
 #define MAX_FRAMES 1500
 
 void x1_xglRenderDispOn(void);
@@ -187,7 +188,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
@@ -205,7 +206,7 @@ static int lit_pixels(void) {
 }
 
 /* ---- The battle that was won ---- */
-static const int party[2] = {3, 2};       /* Shion, KOS-MOS */
+static const int party[2] = {3, 2};       /* characters 3 and 2 */
 static const int enemies[3] = {115, 116, 117}; /* monster set 3 */
 static BattleUnit units[2];
 static BattleWork works[2];

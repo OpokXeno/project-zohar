@@ -2,7 +2,7 @@
  * against the converted pack, with the real resource system, motion packs and skeleton code.
  *
  * The test creates the actor of a real character the way the game's creation code does:
- * ACT_create, ACT_initMotion, ACT_loadMotion and ACT_loadResource for character 2, KOS-MOS
+ * ACT_create, ACT_initMotion, ACT_loadMotion and ACT_loadResource for character 2
  * (data\char\pc\kosmos.lex, .xtx and .jnt, and the motion pack data\motion\kosmos_cf.fpk).
  * ACT_loadResource also creates the actor of her face and hangs it on her head joint.
  *
@@ -46,10 +46,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define AREA 0x01000000
 #define KOSMOS_ID 2
 #define FRAMES 60

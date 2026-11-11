@@ -1,6 +1,6 @@
 /* Battle sound of ov01/snd.c on the game's sound module and driver, against the user's pack.
  *
- * Two units of the tutorial battle: the party member KOS-MOS (character 2, sound files "km")
+ * Two units of the tutorial battle: the party member of character 2 (sound files "km")
  * and the tutorial enemy 115 (sound files "mons005"). Their registrations and their base
  * containers are loaded through snd.c's own entry points (dataSndSeRegLoad, then
  * dataSndSeRegLoad2 once the reads are done), and the banks inside the containers are checked
@@ -40,11 +40,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
-#define OUTPUT_DIR "/tmp/claude-1000/battle-sound-check"
+#define PACK_PATH X1_TEST_MAIN_PACK
+#define OUTPUT_DIR X1_TEST_OUTPUT("battle-sound-check")
 #define FRAME_FRAMES 480
 #define SECONDS 2
 #define GAME_FRAMES (SECONDS * ZA_OUTPUT_RATE / FRAME_FRAMES)
@@ -403,7 +404,7 @@ int main(void) {
     CHECK_INT(zmem_reserve((size_t)64 << 20), Z_OK);
     x1_files_set_system(files);
     x1_xglCdInitial();
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(OUTPUT_DIR, 0755);
 
     /* The sound start of the game on a voice bank of the test. */

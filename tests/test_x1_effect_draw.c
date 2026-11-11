@@ -3,7 +3,7 @@
  * (fx_screen_mask.c) run as the game runs them, with the game's render thread, whose step
  * reaches the effect draw from the model library's flush (nml_model_set.c).
  *
- * Field effects of the first scenes and a battle effect of Shion's pack are played over a
+ * Field effects of the first scenes and a battle effect of character 3's pack are played over a
  * dark background for their length. Each frame is read back from the game target:
  *   - pixels are drawn while the effect has live particles, and none after it has ended
  *   - an effect whose particles are all additive never darkens a pixel
@@ -49,12 +49,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/effect-draw-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("effect-draw-check")
 #define BACKGROUND 0x00282828u /* red, green and blue 0x28: dark, with room for the subtractive effects */
 #define BACKGROUND_LEVEL 0x28
 #define GREY 0x00808080u
@@ -92,7 +93,7 @@ static int checks;
         }                                                                                                              \
     } while (0)
 
-/* ---- Stand-ins for the battle overlay's camera and map color, which are not ported ---- */
+/* ---- Stand-ins for the battle overlay's camera and map color, which this test does not link ---- */
 #define STAND_IN __attribute__((weak))
 
 static int camera_sets;
@@ -180,7 +181,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
@@ -604,7 +605,7 @@ static void run_battle(void) {
     int played = 0;
 
     x1_sefInitEffectBattle();
-    int character = getenv("EFFECT_CHARACTER") ? atoi(getenv("EFFECT_CHARACTER")) : 3; /* Shion */
+    int character = getenv("EFFECT_CHARACTER") ? atoi(getenv("EFFECT_CHARACTER")) : 3;
 
     x1_sefSetupPlayer(character, 0, 0, 0);
     while (x1_sefCheckLoad())

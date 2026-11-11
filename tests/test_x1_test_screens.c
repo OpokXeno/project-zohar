@@ -54,12 +54,13 @@
 
 #include <stdlib.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/wave12/debugb/pictures"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("test-screens")
 
 /* The buttons of a gamepad by position, as the platform layer numbers them, and the axes
  * of the triggers (L2, R2). */
@@ -327,7 +328,7 @@ static void write_picture(const char *name) {
 
     for (i = 0; i < ZR_GAME_WIDTH * ZR_GAME_HEIGHT; i++)
         memcpy(&rgb[i * 3], &pixels[i * 4], 3);
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     snprintf(path, sizeof(path), PICTURE_FOLDER "/%s.png", name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
         printf("picture: %s\n", path);

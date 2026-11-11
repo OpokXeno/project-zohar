@@ -126,6 +126,12 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(zi_replay_start(path.c_str()), Z_OK);
     ZTEST_CHECK(zi_replay_active());
     ZTEST_CHECK_EQ(zi_replay_frames_left(), 300);
+    ZiReplayInfo info;
+    ZTEST_CHECK_EQ(zi_replay_info(&info), Z_OK);
+    ZTEST_CHECK_STR(info.game_id, "x1");
+    ZTEST_CHECK_EQ(info.rate_millihertz, 29970);
+    ZTEST_CHECK_STR(info.start_state, "new game");
+    ZTEST_CHECK_EQ(info.frames, 300);
     int mismatches = 0;
     for (int frame = 0; frame < 300; frame++) {
         event(ZP_EVENT_KEY_DOWN, 29); /* live input is ignored during a replay */
@@ -142,6 +148,18 @@ int main(int argc, char **argv) {
     zi_pad_poll(0, &s);
     ZTEST_CHECK(s.buttons & ZI_CROSS);
 
+    /* A recording cut inside its last frame record is refused. */
+    {
+        std::FILE *f = std::fopen(path.c_str(), "rb");
+        std::vector<char> whole(1 << 20);
+        whole.resize(std::fread(whole.data(), 1, whole.size(), f));
+        std::fclose(f);
+        f = std::fopen(path.c_str(), "wb");
+        std::fwrite(whole.data(), 1, whole.size() - 5, f);
+        std::fclose(f);
+        ZTEST_CHECK_EQ(zi_replay_start(path.c_str()), Z_ERROR_CORRUPT);
+        ZTEST_CHECK(!zi_replay_active());
+    }
     ZTEST_CHECK_EQ(zi_replay_start("/nonexistent/file.zrec"), Z_ERROR_NOT_FOUND);
     {
         std::FILE *f = std::fopen(path.c_str(), "wb");

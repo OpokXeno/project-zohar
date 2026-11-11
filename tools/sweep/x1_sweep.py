@@ -13,7 +13,7 @@ The game starts the play session in the scene the way a story jump reaches it (s
 outlives the time limit is stopped (hang), with a backtrace taken through gdb before it is
 killed. A run that dies (crash) is run again under gdb for a backtrace.
 
-Output folder (default /tmp/claude-1000/sweep/):
+Output folder (default: x1-sweep in the system temporary folder):
     results.jsonl      one record per scene, the source of everything else (restart point)
     results.csv        one row per scene
     summary.txt        the causes, sorted by how many scenes each one blocks
@@ -36,6 +36,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -420,7 +421,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--zohar", default=os.path.join(ROOT, "build", "dev", "app", "zohar"))
     parser.add_argument("--pack", default=os.path.join(ROOT, "out", "x1", "main.zpk"))
-    parser.add_argument("--out", default="/tmp/claude-1000/sweep/")
+    parser.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "x1-sweep"))
     parser.add_argument("--ids", default="", help="comma separated scene ids (cf0210,ev1010)")
     parser.add_argument("--ids-file", default="", help="a file with one scene id per line")
     parser.add_argument("--redo", action="store_true", help="run scenes that already have a record again")

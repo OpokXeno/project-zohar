@@ -47,11 +47,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define DEFAULT_RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define DEFAULT_RENDER_PACK X1_TEST_RENDER_PACK
 #define WORK_AREA_SIZE 0x1000000
 
 extern void x1_ACT_init(void);

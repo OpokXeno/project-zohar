@@ -35,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
@@ -46,7 +47,7 @@ int rmdir(const char *path);
 #define remove_folder rmdir
 #endif
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define MARKER 0xA5
 
 static int failures;
@@ -89,7 +90,7 @@ _Static_assert(sizeof(((struct {
               } *)0)->b) == 0x163B0,
                "the block");
 
-/* ---- Stand-ins for the functions of unported files that the modules call ---- */
+/* ---- Stand-ins for the functions of files this test does not link that the modules call ---- */
 /* The live copies of the inventory (main/sdv.c). */
 unsigned short x1_itmBox[255];
 unsigned short x1_wpnBox[255];

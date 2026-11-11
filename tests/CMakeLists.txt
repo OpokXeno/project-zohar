@@ -1,3 +1,9 @@
+# The user's converted game data for the tests that read it (main.zpk and render.zpk). A test
+# skips (exit code 77) when its pack is absent. tests/x1_test_data.h reads both definitions.
+set(ZOHAR_X1_DATA_DIR "${PROJECT_SOURCE_DIR}/out/x1" CACHE PATH "Folder of the converted game data the tests read")
+add_compile_definitions(ZOHAR_X1_DATA_DIR="${ZOHAR_X1_DATA_DIR}"
+                        ZOHAR_TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}/output")
+
 function(zohar_test name)
     add_executable(${name} ${ARGN})
     target_link_libraries(${name} PRIVATE zohar_base zohar_warnings)
@@ -51,14 +57,16 @@ target_link_libraries(test_zd PRIVATE zohar_lz4 miniz)
 add_executable(make_test_pack make_test_pack.cpp)
 target_link_libraries(make_test_pack PRIVATE zohar_base zohar_warnings)
 add_test(NAME app_smoke_pack COMMAND make_test_pack ${CMAKE_CURRENT_BINARY_DIR}/app_smoke.zpk)
-add_test(NAME app_smoke COMMAND zohar --game x1 --hidden --frames 10 --pack ${CMAKE_CURRENT_BINARY_DIR}/app_smoke.zpk
-         --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
-set_tests_properties(app_smoke PROPERTIES DEPENDS app_smoke_pack)
-# The Spanish interface file has a text for every key of the program with its game modules
-# linked, and no key the program lacks.
-add_test(NAME language_es_complete COMMAND zohar --check-language ${PROJECT_SOURCE_DIR}/app/lang/es.toml)
-set_tests_properties(app_smoke test_zp test_zrt test_zmem_starts PROPERTIES
-    ENVIRONMENT "SDL_VIDEODRIVER=dummy;LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/ci/lsan.supp:print_suppressions=0")
+set(_zohar_lsan "SDL_VIDEODRIVER=dummy;LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/ci/lsan.supp:print_suppressions=0")
+if(TARGET zohar)
+    add_test(NAME app_smoke COMMAND zohar --game x1 --hidden --frames 10 --pack ${CMAKE_CURRENT_BINARY_DIR}/app_smoke.zpk
+             --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
+    set_tests_properties(app_smoke PROPERTIES DEPENDS app_smoke_pack ENVIRONMENT "${_zohar_lsan}")
+    # The Spanish interface file has a text for every key of the program with its game modules
+    # linked, and no key the program lacks.
+    add_test(NAME language_es_complete COMMAND zohar --check-language ${PROJECT_SOURCE_DIR}/app/lang/es.toml)
+endif()
+set_tests_properties(test_zp test_zrt test_zmem_starts PROPERTIES ENVIRONMENT "${_zohar_lsan}")
 
 zohar_test(test_x1_archive test_x1_archive.cpp)
 target_link_libraries(test_x1_archive PRIVATE zohar_x1_convert)
@@ -91,10 +99,13 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_test(NAME check_includes COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_includes.py ${PROJECT_SOURCE_DIR})
     add_test(NAME legal_scan_source COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py source ${PROJECT_SOURCE_DIR})
-    # The programs hold no name and no string of the game text tables (decision 017).
+    # The programs hold no name and no string of the game text tables.
+    set(_zohar_programs $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
+    if(TARGET zohar)
+        list(PREPEND _zohar_programs $<TARGET_FILE:zohar>)
+    endif()
     add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
-             --text ${PROJECT_SOURCE_DIR}/games/x1/text
-             $<TARGET_FILE:zohar> $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
+             --text ${PROJECT_SOURCE_DIR}/games/x1/text ${_zohar_programs})
     # Every string literal of the game code is decided, and no text of the tables ends inside a
     # font control code (the font would read the next text as the code's operands).
     add_test(NAME x1_text_pass_report COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/x1_text_pass.py report)
@@ -116,7 +127,7 @@ target_link_libraries(test_x1_lex PRIVATE zohar_x1_convert zohar_xxhash)
 zohar_test(test_x1_convert test_x1_convert.cpp)
 target_link_libraries(test_x1_convert PRIVATE zohar_x1_convert)
 
-# Ported game code. Each test links the game's unit library with stand-ins for what is not ported yet.
+# Game code. Each test links the game's unit libraries it needs, with stand-ins for what it does not link.
 if(TARGET zohar_x1_main)
     add_executable(test_x1_thread test_x1_thread.c)
     target_link_libraries(test_x1_thread PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
@@ -489,6 +500,9 @@ if(TARGET zohar_x1_main)
         zohar_base zohar_stb)
     target_include_directories(test_x1_battle_menu PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
     target_link_options(test_x1_battle_menu PRIVATE -Wl,--allow-multiple-definition)
+    # The test cuts window textures out of the pack with the converter of the build.
+    target_compile_definitions(test_x1_battle_menu PRIVATE ZOHAR_ZCONV="$<TARGET_FILE:zconv>")
+    add_dependencies(test_x1_battle_menu zconv)
     add_test(NAME test_x1_battle_menu COMMAND test_x1_battle_menu)
     set_tests_properties(test_x1_battle_menu PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
     # The 2D print module of the menus and the settlement screen.
@@ -787,7 +801,7 @@ if(TARGET zohar_x1_main)
     set_tests_properties(test_x1_menu_flows PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
     # The overlay round trip: the terminal and the three minigames entered from a field scene by
     # the game's own paths and left the way a player leaves them, with the field, memory, twin,
-    # sound and fault checks after each round (X1-M5-01, X1-M5-24). A full run is 100 rounds
+    # sound and fault checks after each round. A full run is 100 rounds
     # per entry: test_x1_overlay_round_trip <folder> 100.
     add_executable(test_x1_overlay_round_trip test_x1_overlay_round_trip.c)
     target_link_libraries(test_x1_overlay_round_trip PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_ov01>"

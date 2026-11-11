@@ -5,9 +5,9 @@
  * The set-up follows tests/test_x1_natives.c: the game's cooperative threads with the real file
  * service thread, the script machine on the real volumes, and the real native table of
  * main/runtime.c (default_native), through which every native is called the way the interpreter
- * calls it, with argument slots built by the test. The functions of unported files that the natives
+ * calls it, with argument slots built by the test. The functions of files this test does not link that the natives
  * reach are recorders here. Each records its arguments and its order, and reports the native that
- * called it, so that the end of the run lists the natives that still wait for an unported target.
+ * called it, so that the end of the run lists the natives that still wait for a target this test does not link.
  *
  * What is checked:
  *   - the real volume SCE010OP, whose last call is Runtime.jumpEvent(1010). The test reads the jump
@@ -23,7 +23,7 @@
  *
  * Build with -Wl,--allow-multiple-definition and this object first on the link line: the recorders
  * give way to nothing, and the stand-ins of the natives test that the game's library now has are
- * replaced by the real ones. The functions of unported files that only the table of natives
+ * replaced by the real ones. The functions of files this test does not link that only the table of natives
  * names (the actors, units, cameras, effects and sound of other tasks) stay unresolved with
  * -Wl,--unresolved-symbols=ignore-in-object-files and are not called here. */
 #include "jni.h"
@@ -73,11 +73,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
 #define MARKER 0xA5
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define OPENING_PATH "data\\scene\\SCE010OP.evt"
 #define SECOND_PATH "data\\scene\\SCE01001.evt"
 #define SECTOR 2048
@@ -165,7 +166,7 @@ static unsigned int standin_calls(const char *name) {
     return calls;
 }
 
-/* A function of a file that is not ported, with nothing to do here. */
+/* A function of a file this test does not link, with nothing to do here. */
 #define STANDIN(name)                                                                                                  \
     WEAK void name() {                                                                                                 \
         standin_hit(#name);                                                                                            \
@@ -684,7 +685,7 @@ static void print_reports(const char *title) {
 
 
 /* ---- The game's state that the natives of Runtime read and write ---- */
-/* The party, inventory and mail functions of unported files that main/party.c and main/data.c call
+/* The party, inventory and mail functions of files this test does not link that main/party.c and main/data.c call
  * (the same stand-ins as tests/test_x1_save_block.c). */
 unsigned short x1_itmBox[255];
 unsigned short x1_wpnBox[255];
@@ -738,7 +739,7 @@ int x1_MapGetNo(void) {
     return map_number;
 }
 
-/* ---- Recorders: the functions of unported files that the natives reach ---- */
+/* ---- Recorders: the functions of files this test does not link that the natives reach ---- */
 /* Each records its arguments and a serial number, so that the order of the calls is visible, and
  * reports itself with the native that was running. */
 static struct {

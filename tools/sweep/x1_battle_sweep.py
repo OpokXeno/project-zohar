@@ -25,7 +25,7 @@ A run that outlives the time limit is stopped (hang), with a backtrace taken thr
 that dies (crash) is run again under gdb for a backtrace. A run that could not create its
 graphics device is started again.
 
-Output folder (default /tmp/claude-1000/battlesweep/):
+Output folder (default: x1-battlesweep in the system temporary folder):
     battles.csv          the table of all battle definitions, with the result of each
     results.jsonl        one record per battle, the source of everything else (restart point)
     results.csv          one row per battle that ran
@@ -56,6 +56,7 @@ import signal
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -84,7 +85,7 @@ POLICY_START, POLICY_PRESS = 60, 5
 POLICIES = {
     # The first policy: one button every 20 frames, Circle, Square, Circle, Triangle.
     "v1": (20, (PAD_CIRCLE, PAD_SQUARE, PAD_CIRCLE, PAD_TRIANGLE)),
-    # What scripted battles taught (RULES.md of the battle rules check, X1-M4-02): an attack the
+    # What scripted battles taught: an attack the
     # target is out of reach of is refused and the turn waits for another key (keyCmdChk,
     # calcAtkChk: a target behind a living ally on a lower line takes only range class 2), so
     # Right moves the target cursor to the next enemy (curTgtProc) before the attacks are tried
@@ -603,7 +604,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--zohar", default=os.path.join(ROOT, "build", "dev", "app", "zohar"))
     parser.add_argument("--pack", default=os.path.join(ROOT, "out", "x1", "main.zpk"))
-    parser.add_argument("--out", default="/tmp/claude-1000/battlesweep/")
+    parser.add_argument("--out", default=os.path.join(tempfile.gettempdir(), "x1-battlesweep"))
     parser.add_argument("--ids", default="", help="comma separated battle ids (68.0,0.5)")
     parser.add_argument("--ids-file", default="", help="a file with one battle id per line")
     parser.add_argument("--think", default="", help="comma separated think file numbers: all their battles")

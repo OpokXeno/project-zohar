@@ -48,7 +48,7 @@ static int failures;
         }                                                                                                              \
     } while (0)
 
-/* ---- Stand-ins for the parts of the game that are not ported ---- */
+/* ---- Stand-ins for the parts of the game this test does not link ---- */
 
 /* The render state: the screen size as two signed halfwords at +4 and +6. */
 struct {

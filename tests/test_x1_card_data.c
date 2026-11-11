@@ -6,7 +6,7 @@
  * minigame-data.md and game/minigames/xeno-card.md):
  *   - card.dat: the tag "CardData1.10", 148 cards, the kinds (82 battle, 38 event, 28
  *     situation cards) and the rarity letters (61 C, 32 U, 36 R, 19 P)
- *   - the fields of named cards: Lv 1 Shion (the first record), Swim Suit Shion, and the
+ *   - the fields of named cards: the first record, a swim suit card of character 3, and the
  *     names of cards 0x6E and 0x80 with their font escapes
  *   - the card pictures CARDGRAP.BIN: one texture set of 0xBAB0 bytes per card
  *   - the 62 small layouts, the help pages and the computer decks are loaded, and every file
@@ -57,12 +57,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/card-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("card-check")
 #define VIEW_FRAMES 90
 #define MENU_FRAMES 60
 
@@ -144,7 +145,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
@@ -197,7 +198,7 @@ static void check_card_data(void) {
     CHECK_INT(rarity['R'], 36);
     CHECK_INT(rarity['P'], 19);
 
-    /* The first record, Lv 1 Shion (documentation/formats/minigame-data.md). */
+    /* The first record, the first card (documentation/formats/minigame-data.md). */
     shion = &work.definitions[CARD_ID_LV_1_SHION];
     CHECK_INT(shion->kind, 1);
     CHECK_INT(shion->flags, 1);
@@ -354,7 +355,7 @@ static void check_rules(void) {
     CHECK_INT(side->disposal[1].battle.layers[0].life, 0);
     CHECK_INT(work.enemy.battle[0].battle.layers[0].life, 0);
 
-    /* The attack type rule reads the card table: Lv 1 Shion attacks ballistic (2). */
+    /* The attack type rule reads the card table: the first card attacks ballistic (2). */
     side->battle[0].battle.layers[0].life = 4;
     CHECK_INT(x1_CardChkAttackType(work.definitions, &side->battle[0].battle), 2);
 }

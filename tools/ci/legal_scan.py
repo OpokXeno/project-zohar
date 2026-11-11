@@ -10,11 +10,11 @@ The source scan fails on:
   - headers and call prefixes of the console's development kit
   - assembly source files
 It also reports the number of inline assembly statements. That number does not
-fail the scan: later milestones lower it to zero.
+fail the scan.
 
 The binary scan fails on title, publisher and character names inside the program, on
 imports of network functions and, with --text, on any string of the game text tables in
-the folder that the program holds as a whole string of its own (decision 017: the text
+the folder that the program holds as a whole string of its own (the text
 lives in the project data pack, not in the program). Strings shorter than six bytes or
 with fewer than three letters are not looked for, they match words of the code by chance.
 
@@ -62,6 +62,19 @@ ASSEMBLY_EXT = (".s", ".S", ".asm", ".vsm", ".dsm")
 INLINE_ASM = re.compile(r"\b(__asm__|__asm|asm)\b\s*(__volatile__|volatile)?\s*\(")
 TEXT_EXT = (".c", ".h", ".cpp", ".hpp", ".cc", ".inc", ".py", ".cmake", ".txt", ".md", ".json", ".yml", ".wgsl", ".toml")
 SKIP_DIRS = {".git", "build", "out", "plan", "_cache"}
+# Absolute paths of the machine that runs the scan do not belong in tracked files: its home
+# folder (the checkout usually lies below it), the checkout itself, and per-user temporary
+# folders (a name and a user number joined by a dash under /tmp). Paths of the original's
+# development host inside the game code are data and do not match.
+USER_TEMP_PATH = re.compile(r"/tmp/[A-Za-z_]+-[0-9]+\b")
+
+
+def machine_paths(root):
+    paths = {os.path.abspath(root)}
+    home = os.path.expanduser("~")
+    if home and home not in ("/", "~") and len(home.strip("/").split("/")) >= 2:
+        paths.add(home.rstrip("/") + "/")
+    return sorted(paths, key=len, reverse=True)
 
 
 def tracked_files(root):
@@ -98,6 +111,7 @@ def scan_source(root):
     inline_asm = 0
     backlog_sdk = 0
     ported = load_ported(root)
+    own_paths = machine_paths(root)
     for rel in tracked_files(root):
         path = os.path.join(root, rel)
         if not os.path.isfile(path):
@@ -127,6 +141,10 @@ def scan_source(root):
                 for header in SDK_HEADERS:
                     if header in line and "#include" in line:
                         problems.append(f"{rel}:{number}: development kit header '{header}'")
+                found = next((p for p in own_paths if p in line), None) or USER_TEMP_PATH.search(line)
+                if found:
+                    found = found if isinstance(found, str) else found.group(0)
+                    problems.append(f"{rel}:{number}: absolute path of the build machine '{found}'")
                 if rel.endswith((".c", ".h", ".cpp", ".hpp", ".inc")) and INLINE_ASM.search(line):
                     inline_asm += 1
     for problem in problems:

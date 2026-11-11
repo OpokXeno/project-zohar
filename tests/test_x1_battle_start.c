@@ -5,8 +5,8 @@
  * cf9001), whose resource script loads the field map MC_VOK21 (map id 36, think file
  * think001.bin through thinkMapTbl) and whose field enemy carries the monster sets 3, 3, 3,
  * 3 (Enepc.setGroup) and the battle flags 12 (Enepc.setBatEvent: 0x04 no A.G.W.S. and 0x08
- * boss battle). ST0210 sets the party before it: Shion (3) at attack position 1 and
- * KOS-MOS (2) at position 2 (Runtime.setPartyData). Monster set 3 of think001.bin names
+ * boss battle). ST0210 sets the party before it: character 3 at attack position 1 and
+ * character 2 at position 2 (Runtime.setPartyData). Monster set 3 of think001.bin names
  * stage 1 and the enemies 115 at position 13, 116 at 16 and 117 at 10.
  *
  * The test sets that state as the field would at the encounter (documentation/game/
@@ -16,7 +16,7 @@
  * other battle files are the ones of the overlay as they stand; the enemy's attack choice
  * (thinkUnitAtkExec) is a stand-in that ends the enemy's turn, so the units stand. With a
  * graphics device the render thread draws and one frame of the standing battle is written
- * to /tmp/claude-1000/battle-check/start.png.
+ * to start.png in the folder battle-check of the test output.
  *
  * Checks:
  *   - every file the battle reads exists in the pack and its read succeeds
@@ -60,12 +60,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/battle-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("battle-check")
 
 #define TUTORIAL_FIELD_MAP 36 /* MC_VOK21 */
 #define TUTORIAL_MONSTER_SET 3
@@ -117,7 +118,7 @@ static ZfsSystem *files;
 static ZrContext *context;
 static int have_device;
 
-/* ---- Stand-ins for files that are not ported or not in the libraries yet ---- */
+/* ---- Stand-ins for files this test does not link ---- */
 #define STAND_IN __attribute__((weak))
 
 /* Debug switches and traces of the battle debug screen (ov01/debug_entry.c). */
@@ -250,7 +251,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))

@@ -44,6 +44,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
@@ -60,7 +61,7 @@ int x1_sefIsFinishEffect(int effect_no);
 void *x1_sefGetLineAdr(int line_index);
 int x1_sefLerpVector(const SefKey5 *keys, void *state_data);
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define NAME_ENTRIES 3072
 #define NAME_BYTES 16
 #define MAX_FRAMES 300
@@ -1242,7 +1243,7 @@ static void test_battle(void) {
         free(regions[i].bytes);
     region_count = 1;
     table_count = 0;
-    x1_sefSetupPlayer(3, 0, 0, 0); /* Shion: the character's own pack */
+    x1_sefSetupPlayer(3, 0, 0, 0); /* character 3: the character's own pack */
     x1_sefSetupEnemy(34);          /* guno_001 */
     while (x1_sefCheckLoad())
         x1_xglSleep();

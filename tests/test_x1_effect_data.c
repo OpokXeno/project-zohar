@@ -39,6 +39,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
@@ -47,7 +48,7 @@ short x1_srsEftNo2WeaponID(int effectNo);
 short x1_srsGetBossWaitEftNo(int effectNo);
 void x1_sresLoadBattleData(SrsBattlePrm *battlePrm);
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define SECTOR 2048
 #define POOL_BYTES 0xD4800 /* the engine's effect buffer */
 #define POOL_UNITS (POOL_BYTES / SECTOR)
@@ -1425,7 +1426,7 @@ static void test_battle(void) {
     battle.weaponEffect[0][0] = (short)weapon;
     battle.weaponEffect[0][2] = 70; /* sud00 */
     battle.charReload[0] = 1;
-    battle.charNo[1] = 3; /* Shion: the character's own pack */
+    battle.charNo[1] = 3; /* character 3: the character's own pack */
     battle.charReload[1] = 1;
     battle.enemyNo[0] = 34; /* guno_001 */
     battle.enemyReload[0] = 1;

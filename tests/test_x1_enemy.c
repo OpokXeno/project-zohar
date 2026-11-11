@@ -17,7 +17,7 @@
  *     the chase after its 14 frames. A player outside the cone changes nothing.
  *
  * The script natives are the game's own (main/runtime.c and the others). Functions of
- * unported files come from the weak stand-ins of the game (x1_pending.c) or from the test.
+ * files this test does not link come from the weak stand-ins of the game (x1_pending.c) or from the test.
  *
  * Exit code 77 means that the pack is not there and the test was skipped. */
 #include "main/act_1.h"
@@ -55,10 +55,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define NEW_GAME_EVENT 0x100003E8 /* what the title stores for New Game: ev1000 */
 #define EVENT_BASE 0x10000000
 #define FRAME_LIMIT 6000

@@ -66,6 +66,24 @@ int main(int argc, char **argv) {
     zsv_slot_info(other, 98, &info);
     ZTEST_CHECK_EQ(info.state, ZSV_SLOT_CORRUPT);
     zsv_store_close(other);
+    /* A save of the same game for another data set (another release) is seen but not read, and
+     * a write to its slot keeps it as the backup. */
+    ZsvStore *release = zsv_store_open((dir / "saves").string().c_str(), "x1", "SLES-51040", 99);
+    zsv_slot_info(release, 98, &info);
+    ZTEST_CHECK_EQ(info.state, ZSV_SLOT_OTHER_DATA_SET);
+    ZTEST_CHECK_EQ(zsv_slot_read(release, 98, got.data(), kSize), Z_ERROR_UNSUPPORTED);
+    ZTEST_CHECK_EQ(zsv_slot_write(release, 98, a.data(), kSize), Z_OK);
+    ZTEST_CHECK_EQ(zsv_slot_read(release, 98, got.data(), kSize), Z_OK);
+    ZTEST_CHECK(got == a);
+    zsv_store_close(release);
+    zsv_slot_info(s, 98, &info);
+    ZTEST_CHECK_EQ(info.state, ZSV_SLOT_OTHER_DATA_SET);
+    std::filesystem::remove(dir / "saves" / "slot098.zsav");
+    zsv_slot_info(s, 98, &info);
+    ZTEST_CHECK_EQ(info.state, ZSV_SLOT_ABSENT); /* a missing file with a backup stays absent */
+    ZTEST_CHECK_EQ(zsv_slot_read(s, 98, got.data(), kSize), Z_ERROR_NOT_FOUND);
+    ZTEST_CHECK_EQ(zsv_slot_delete(s, 98), Z_OK);
+    ZTEST_CHECK_EQ(zsv_slot_write(s, 98, b.data(), kSize), Z_OK);
     ZTEST_CHECK_EQ(zsv_slot_delete(s, 98), Z_OK);
     ZTEST_CHECK_EQ(zsv_slot_delete(s, 98), Z_ERROR_NOT_FOUND);
     zsv_slot_info(s, 98, &info);

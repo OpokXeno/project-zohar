@@ -14,10 +14,11 @@
 #include "zohar/zfs.h"
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 /* Stands for an area of picture memory that holds the test picture. */
 #define TEST_AREA_BASE 0x3800
 
@@ -32,7 +33,7 @@ static int failures;
 
 static const char *output_folder;
 
-/* ---- Stand-ins for the parts of the game that are not ported ---- */
+/* ---- Stand-ins for the parts of the game this test does not link ---- */
 
 /* The console's float to integer conversion: truncation toward zero, saturating. */
 __attribute__((weak)) int x1_F2I(float value) {

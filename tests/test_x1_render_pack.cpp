@@ -13,6 +13,7 @@
 #include "zohar/zfs.h"
 #include "ztest.h"
 
+#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -1026,6 +1027,27 @@ int main(int argc, char **argv) {
     options.progress = nullptr;
     std::string verify_error;
     ZTEST_CHECK_EQ(x1::verify_pack(render.pack_path, options, verify_error), Z_OK);
+
+    /* A build stopped from its progress (the launcher's Stop) leaves no file that opens, and the
+     * next build starts again and finishes. */
+    {
+        std::filesystem::create_directories(dir / "stopped");
+        x1::ConvertOptions stop_options = options;
+        stop_options.output_dir = (dir / "stopped").string();
+        std::atomic<bool> cancel{false};
+        stop_options.cancel = &cancel;
+        stop_options.progress = [&](const x1::ConvertProgress &) { cancel.store(true); };
+        x1::RenderPackReport stopped;
+        ZTEST_CHECK_EQ(x1::build_render_pack(report.pack_path, stop_options, stopped), Z_ERROR_BUSY);
+        ZTEST_CHECK(!std::filesystem::exists(stopped.pack_path));
+        ZTEST_CHECK(zpk_open(stopped.pack_path.c_str(), &error) == nullptr);
+        cancel.store(false);
+        stop_options.progress = nullptr;
+        x1::RenderPackReport again;
+        ZTEST_CHECK_EQ(x1::build_render_pack(report.pack_path, stop_options, again), Z_OK);
+        ZTEST_CHECK_EQ(again.twins_written, 2);
+        ZTEST_CHECK_EQ(x1::verify_pack(again.pack_path, stop_options, verify_error), Z_OK);
+    }
 
     ZpkPack *pack = zpk_open(render.pack_path.c_str(), &error);
     ZTEST_CHECK(pack != nullptr);

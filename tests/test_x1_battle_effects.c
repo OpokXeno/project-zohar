@@ -4,7 +4,7 @@
  * effect scripts' MISSILE command fills: a caster and a target actor two metres apart, the
  * points of their raised origin, an offset, the target position, a model and its texture
  * set and the image pairs, taken from the effect files that the effect library loads for a
- * battle with Shion. The objects run with the real effect pool and image mapper over a dark
+ * battle with character 3. The objects run with the real effect pool and image mapper over a dark
  * background until they end. They run where the battle runs them: the effect library's
  * draw step of each frame (main/sv_get_image_item.c) updates and draws them. Each frame is
  * read back from the game target:
@@ -45,12 +45,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/battle-effects-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("battle-effects-check")
 #define BACKGROUND 0x00202020u
 #define BACKGROUND_LEVEL 0x20
 #define MAX_FRAMES 200
@@ -158,7 +159,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
@@ -449,7 +450,7 @@ void x1_ControlEntry(void *argument) {
     while (x1_sefCheckLoad())
         x1_xglSleep();
     x1_sefInitEffectBattle();
-    x1_sefSetupPlayer(3, 0, 0, 0); /* Shion */
+    x1_sefSetupPlayer(3, 0, 0, 0); /* character 3 */
     while (x1_sefCheckLoad())
         x1_xglSleep();
     {

@@ -29,11 +29,12 @@
 #include "x1_sound_hw.h"
 #include "zohar/zfs.h"
 #include "zohar/zmem.h"
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
-#define OUTPUT_PATH "/tmp/claude-1000/x1_boot_sound.wav"
+#define PACK_PATH X1_TEST_MAIN_PACK
+#define OUTPUT_PATH X1_TEST_OUTPUT("x1_boot_sound.wav")
 #define MUSIC_NAME "Umnmode"
 #define MUSIC_FILE "data\\sound\\smd\\Umnmode.SMD"
 #define STREAM_FILE "data\\yajima\\gameover.vds"
@@ -595,6 +596,7 @@ int main(void) {
     printf("\nboot: %u ticks, %d voices keyed on (mask 0x%012llx), magnitude %lld (effects alone %lld), two runs %s\n",
            first.ticks, voices, (unsigned long long)first.voices, first.magnitude, first.effect_magnitude,
            identical ? "identical" : "DIFFERENT");
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     if (first.samples != NULL && write_wave_file(OUTPUT_PATH, first.samples, TOTAL_FRAMES) == 0)
         printf("wrote %s\n", OUTPUT_PATH);
 

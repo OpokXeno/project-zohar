@@ -52,12 +52,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define OUTPUT_FOLDER "/tmp/claude-1000/scene-sound-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define OUTPUT_FOLDER X1_TEST_OUTPUT("scene-sound-check")
 #define STREAM_WAVE OUTPUT_FOLDER "/stream.wav"
 
 #define EVENT_BASE 0x10000000
@@ -105,7 +106,7 @@ static int checks;
         }                                                                                                              \
     } while (0)
 
-/* ---- Stand-ins for game symbols of files that are not ported ---- */
+/* ---- Stand-ins for game symbols of files this test does not link ---- */
 #define STAND_IN __attribute__((weak))
 
 /* main/end_print.c */
@@ -191,7 +192,7 @@ void *x1_SCRIPT_exec2(void) {
     return 0;
 }
 /* The think file of a map, which the battle overlay names from its table (ov01
- * data_unit_org_get.c, not ported: the stand-in of the build names none). A map loaded from
+ * data_unit_org_get.c, which this test does not link: its stand-in names none). A map loaded from
  * a scene archive takes its think file from the archive when it has one, so without the
  * name the later members of the archive go to the wrong resources. The archive of cf0210
  * holds think001.bin behind the files of its map MC_VOK21 (map 36). */
@@ -318,7 +319,7 @@ static void test_twins(void) {
     /* cf0210 starts with "reset": its files replace those of the event, from its archive. */
     x1_GameResourceLoad(FIELD_SCENE);
     check_table("cf0210 (archive cf0210.a)", &field_count);
-    CHECK(field_count.models >= 3); /* the map, Kos-Mos, the enemy and the face */
+    CHECK(field_count.models >= 3); /* the map, character 2, the enemy and the face */
     CHECK_INT(field_count.model_twins, field_count.models);
     CHECK_INT(field_count.set_twins, field_count.sets);
 }
@@ -520,7 +521,7 @@ static void test_voice_stream(ZaBank *bank) {
     CHECK(remaining_at_start - x1_SoundWork.stream.cd.remaining >= 54857 * STREAM_SECONDS);
     CHECK(peak > 1000);
     CHECK(rms > 50);
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(OUTPUT_FOLDER, 0755);
     if (write_wave_file(STREAM_WAVE, samples, FRAME_FRAMES * total) == 0)
         printf("wrote %s\n", STREAM_WAVE);

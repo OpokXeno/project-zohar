@@ -49,7 +49,7 @@ static int failures;
         }                                                                                                              \
     } while (0)
 
-/* ---- Stand-ins for the parts of the game that are not ported ---- */
+/* ---- Stand-ins for the parts of the game this test does not link ---- */
 
 const Vector4 x1_McMathUnitVector = {0.0f, 0.0f, 0.0f, 1.0f};
 const float x1_McMathUnitMatrix[4][4] = {

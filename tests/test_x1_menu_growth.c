@@ -3,7 +3,7 @@
  * page (main/menu_skill.c), with a new game's party on the user's data.
  *
  * The party is the one of New Game (PartyDataInit, the battle data's start records of
- * dataPlUnitInit) with Shion, chaos and KOS-MOS in the attack line (PartyDataInit2). Checked:
+ * dataPlUnitInit) with characters 3, 1 and 2 in the attack line (PartyDataInit2). Checked:
  *   - the ether tree of every character is built from etree.bin and walked: each node's
  *     children are the child ids of its etree.bin record, read here from the pack, the roots
  *     are the ones of the original's table, every ether of the tree has the evolution cost of
@@ -19,8 +19,8 @@
  *   - the three pages draw: pictures of them are written to PICTURE_FOLDER for a look
  * The pages are driven with the pad through their states as a player would.
  *
- * The menu's list and text layer (main/menu_1.c) is not in the build yet. This test has its
- * own definitions of the parts the three pages use, written after the original: the sort
+ * The test replaces the parts of the menu's list and text layer (main/menu_1.c) that the
+ * three pages use with its own definitions, written after the original: the sort
  * buffers for ethers, skills and accessories, the display lists and the names.
  *
  * Exit code 77: the packs or a graphics device are missing. */
@@ -58,12 +58,13 @@ typedef struct EtherTreeObjectData EtherTreeObjectData;
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/menub-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("menub-check")
 #define MAX_FRAMES 900
 
 #define CHR_CHAOS 1
@@ -335,7 +336,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
@@ -531,7 +532,7 @@ static void ether_page(void) {
     int quiet;
     int id;
 
-    /* The first learned ether of Shion with a child she does not know. */
+    /* The first learned ether of character 3 with a child the character does not know. */
     for (id = 1; id < ETHER_COUNT && etherId == 0; id++) {
         int i;
 
@@ -567,7 +568,7 @@ static void ether_page(void) {
             switch (state) {
             case 0x10:
                 if (!evolved)
-                    steer(frame, 0, 0); /* Shion, the first of the party */
+                    steer(frame, 0, 0); /* character 3, the first of the party */
                 else if (!(frame & 1))
                     held_pressed = PAD_CROSS;
                 break;
@@ -772,7 +773,7 @@ static void skill_page(void) {
     menu_open(LEVEL_SKILL);
     page_frame(x1_MenuSkill);
 
-    /* The first character accessory with a skill Shion can extract at skill level 1. */
+    /* The first character accessory with a skill character 3 can extract at skill level 1. */
     for (id = 1; id < 129 && accessory == 0; id++) {
         BattleAccessoryPriceRecord *record = ((BattleAccessoryPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(id));
 

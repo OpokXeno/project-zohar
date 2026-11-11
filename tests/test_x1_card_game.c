@@ -11,9 +11,7 @@
  *     phase 13 the turn counter advances (CGPNextTurnSub)
  *   - the board files CardGameInit reads are found again by their names, and the bytes of
  *     effect\atac_a.bin from 0x13000 on are those of effect\atac_b.bin (the original overlap)
- * Exit code 77 means that the pack is not there, or that the card rules of the files ported by
- * the other half of the overlay (card_fread.c, card_play_sound1.c) are not linked yet: their
- * stand-ins leave the card table empty. */
+ * Exit code 77 means that the pack is not there, or that the card table stayed empty. */
 #include "main/nml_model_set.h"
 #include "main/xgl_cd.h"
 #include "ov10/card_deck_chk.h"
@@ -32,10 +30,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define MAIN_PACK X1_TEST_MAIN_PACK
 #define MATCH_FRAMES 6000
 #define FIRST_TURNS 2 /* turns the scripted match must complete */
 
@@ -61,12 +60,6 @@ static int checks;
             printf("FAILED line %d: %s is %lld, expected %lld\n", __LINE__, #actual, actual_value, expected_value);    \
         }                                                                                                              \
     } while (0)
-
-/* Stand-in for the deal of card_fread.c while that file is not linked: the test stops before it. */
-__attribute__((weak)) void x1_CardPlayInitWork(CardPlaySide *side, s16 *deck) {
-    (void)side;
-    (void)deck;
-}
 
 /* The studio set-up CardGameRoot makes before CardMainInit (ov10/calc_vert_out_vec_edge.c). */
 void x1_yNewRenderInit(void);
@@ -216,9 +209,7 @@ int main(void) {
     x1_yNewRenderInit();
     x1_CardMainInit(&work);
     if (work.definitions == 0) {
-        printf("skipped: the card rules of card_play_sound1.c and card_fread.c are not linked (%d checks, %d "
-               "failures)\n",
-               checks, failures);
+        printf("skipped: the card table is empty (%d checks, %d failures)\n", checks, failures);
         return failures ? 1 : 77;
     }
     CHECK(work.cardCount >= 148);

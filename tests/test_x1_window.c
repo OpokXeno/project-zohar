@@ -38,16 +38,17 @@
 #include "stb_image_write.h"
 
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define MAIN_PACK X1_TEST_MAIN_PACK
 /* The render pack can be given on the compiler's command line, to try one that was written
  * somewhere else. */
 #ifndef RENDER_PACK
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
+#define RENDER_PACK X1_TEST_RENDER_PACK
 #endif
-#define PICTURE_FOLDER "/tmp/claude-1000/window-check"
+#define PICTURE_FOLDER X1_TEST_OUTPUT("window-check")
 
 void x1_xglRenderDispOn(void);
 void x1_xglRenderClearFrame(void);
@@ -76,7 +77,7 @@ static unsigned char pixels[ZR_GAME_WIDTH * ZR_GAME_HEIGHT * 4];
 /* The clear color: red 16, green 48, blue 32. */
 static const int background[3] = {16, 48, 32};
 
-/* ---- Stand-ins for the parts of the game that are not ported or not linked ---- */
+/* ---- Stand-ins for the parts of the game this test does not link ---- */
 extern signed char x1_FLAG_FRAME_60;
 XglPadRecord x1_PadData[2];
 void x1_sefDrawEffect3D(void) {}
@@ -150,7 +151,7 @@ static void write_picture(const char *name) {
     int i;
     for (i = 0; i < ZR_GAME_WIDTH * ZR_GAME_HEIGHT; i++)
         memcpy(&rgb[i * 3], &pixels[i * 4], 3);
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     snprintf(path, sizeof(path), PICTURE_FOLDER "/%s", name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
         printf("picture: %s\n", path);

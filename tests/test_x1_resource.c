@@ -32,11 +32,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK_PATH "/home/pc/project-zohar/out/x1/render.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
+#define RENDER_PACK_PATH X1_TEST_RENDER_PACK
 #define SECTOR 2048
 #define AREA 0x01000000
 #define MODEL_HEADER 16

@@ -2,7 +2,7 @@
  * party, the ATB window with its event ring and map, the key guide, the stock faces, the
  * command menu with its cursor moved by the pad, the target line and the action cursor.
  *
- * Two party members (Shion, unit 3, and KOS-MOS, unit 2) and one enemy (unit 33) get unit
+ * Two party members (units 3 and 2) and one enemy (unit 33) get unit
  * records filled from data\yamamoto\batdat.bin: the 0x34-byte unit record of each id is
  * copied to the head of the unit's parameter record, as dataUnitInitSet does, and the
  * technique, weapon and ether getters return the records of the file at the places the
@@ -54,13 +54,14 @@ void x1_objStdInit(ObjectTask *task);
 
 #include <stdlib.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define ZCONV "/home/pc/project-zohar/build/dev/tools/zconv"
-#define PICTURE_FOLDER "/tmp/claude-1000/battle-menu-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define ZCONV ZOHAR_ZCONV
+#define PICTURE_FOLDER X1_TEST_OUTPUT("battle-menu-check")
 #define WINDOW_FOLDER PICTURE_FOLDER "/windows"
 #define W ZR_GAME_WIDTH
 #define H ZR_GAME_HEIGHT
@@ -407,7 +408,7 @@ static ZrImage *substitute_window(const char *path, unsigned int base, unsigned 
         }
     if (substitute_count == 16)
         return 0;
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     mkdir(WINDOW_FOLDER, 0755);
     snprintf(file, sizeof(file), WINDOW_FOLDER "/%s-%03x-%03x.png", strstr(path, "stat.xtx") ? "stat" : "manu", base,
              palette);
@@ -506,7 +507,7 @@ static void write_picture(const char *name) {
     int i;
     for (i = 0; i < W * H; i++)
         memcpy(&rgb[i * 3], &pixels[i * 4], 3);
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     snprintf(path, sizeof(path), PICTURE_FOLDER "/%s", name);
     if (stbi_write_png(path, W, H, 3, rgb, W * 3))
         printf("picture: %s\n", path);
@@ -539,7 +540,7 @@ static void read_frame(void) {
     CHECK(zr_target_read(context, 0, 0, W, H, pixels) == 0);
 }
 
-/* The target's name and the action cursor over Shion, as battle_init.c draws them. */
+/* The target's name and the action cursor over unit 3, as battle_init.c draws them. */
 static void draw_target(void) {
     x1_monsNameDisp(0, ENEMY, 300, 120, 1);
     x1_menuActCurPut(0, cursorTask, SHION, 0);
@@ -747,7 +748,7 @@ int main(void) {
         printf("target line pixel: %d %d %d\n", p[0], p[1], p[2]);
         CHECK(p[0] == 0 && p[1] == 255 && p[2] == 128);
     }
-    /* The key guide of Shion at (8, 292): button icons and the frames of the help texts. */
+    /* The key guide of unit 3 at (8, 292): button icons and the frames of the help texts. */
     count = changed(8, 292, 8 + 24 + 0x56 + 4, 292 + 4 * 0x1C);
     printf("key guide: %d pixels\n", count);
     CHECK(count > 1000);
@@ -785,7 +786,7 @@ int main(void) {
     CHECK(x1_menuResultBat() == 2);
     x1_menuCloseBat();
 
-    /* The target: the enemy's name in its frame and the action cursor over Shion. */
+    /* The target: the enemy's name in its frame and the action cursor over unit 3. */
     step(draw_target);
     read_frame();
     write_picture("06-target.png");

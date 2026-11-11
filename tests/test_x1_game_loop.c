@@ -17,13 +17,12 @@
  * player ends at once, then the scene volume SCE010OP), Runtime.jumpEvent(1010), ev1010 with
  * SCE01001, then Runtime.jumpCF(210, 1) and on.
  *
- * The natives of main/runtime.c are not ported. The test registers a table of its own under
- * the name of the game's table (default_native) with the natives that carry the chain
+ * The test does not link the game's natives (main/runtime.c): it defines a table of its own
+ * under the name of the game's table (default_native), with the natives that carry the chain
  * forward: the two jumps, the frame wait and the thread natives, after the documented
- * behaviour of the originals. Every other native reports once and gives zero. Functions of
- * files that are not ported are weak stand-ins that count their calls. The order of the
- * passes of a frame is recorded through stand-ins and through wrappers of the ported
- * functions (the link wraps them with --wrap).
+ * behaviour of the originals. Every other native reports once and gives zero. The per-frame updates of other files are weak stand-ins that count their
+ * calls. The order of the passes of a frame is recorded through stand-ins and through
+ * wrappers of the game's functions (the link wraps them with --wrap).
  *
  * Exit code 77 means that the pack is not there and the test was skipped. */
 #include "main/game.h"
@@ -61,10 +60,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define NEW_GAME_EVENT 0x100003E8 /* what the title stores for New Game: ev1000 */
 #define EVENT_BASE 0x10000000
 #define FRAME_LIMIT 6000
@@ -106,7 +106,7 @@ static void pass(const char *name) {
         passes[pass_count++] = name;
 }
 
-/* ---- Stand-ins for functions of files that are not ported ---- */
+/* ---- Stand-ins that count their calls ---- */
 #define STANDIN_MAX 256
 static const char *standin_names[STANDIN_MAX];
 static int standin_counts[STANDIN_MAX];
@@ -134,7 +134,7 @@ static void note_standin(const char *name) {
         return 0;                                                                                                      \
     }
 
-/* Functions of files that are not ported. */
+/* Per-frame updates of other files, replaced by counters. */
 WEAK void x1_ACT_DrawShadow(struct Actor *x1_actor) {
     note_standin("x1_ACT_DrawShadow");
 }
@@ -450,7 +450,7 @@ WEAK void x1_UwamonoCommonFunc(struct MapUnitRecord *unit) {
     note_standin("x1_UwamonoCommonFunc");
 }
 
-/* Data of files that are not ported. */
+/* Data of files this test does not link. */
 WEAK void *x1_AdrsEnemy;
 WEAK void *x1_AdrsEnemyExclamation;
 WEAK void *x1_AdrsEnemyPreset;

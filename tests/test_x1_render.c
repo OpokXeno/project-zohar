@@ -51,7 +51,7 @@ static void sprite(int x0, int y0, int x1, int y1, unsigned int rgba) {
     zr_2d_sprite(frame, corners);
 }
 
-/* ---- Stand-ins for the parts of the game that are not ported ---- */
+/* ---- Stand-ins for the parts of the game this test does not link ---- */
 signed char x1_FLAG_FRAME_60;
 static int font_flushes, model_flushes, change_signals, pad_reads;
 void x1_sefDrawEffect3D(void) {}

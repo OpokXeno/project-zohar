@@ -42,10 +42,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define SYSTEM_PATH "data\\system.evt"
 #define BASE_PATH "data\\base.evt"
 #define OPENING_PATH "data\\scene\\SCE010OP.evt"

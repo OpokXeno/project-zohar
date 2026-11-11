@@ -50,17 +50,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define AREA 0x01000000
 #define FIRST_FIELD_SCENE 210 /* a field scene id has no event bit: data\\scene\\cf0210.txt */
 #define MAP_VOK21 36
 #define GAMEPAD_ID 9
 #define AXIS_LEFT_X 0
 #define AXIS_LEFT_Y 1
-#define PLAYER_CHARACTER 1 /* Shion */
+#define PLAYER_CHARACTER 1 /* the party leader of a new game */
 #define PLAYER_ID 1        /* GameInit: ACT_create(0, 1) */
 #define WALK_RATE 0.0008f
 #define PI 3.14159265f
@@ -326,7 +327,7 @@ STAND_IN void x1_Check_Locater(Actor *player) {
     locator_checks++;
 }
 
-/* The actor helpers of files that are not ported yet (main/game_radar.c, main/enemy_1.c,
+/* The actor helpers of files this test does not link (main/game_radar.c, main/enemy_1.c,
  * main/set_motion.c, main/init_uwamono_sys.c), with the behaviour the test relies on. */
 STAND_IN int x1_CheckActorExist(Actor *actor) {
     return actor->inUseId > 0 && !(actor->flags & 8);
@@ -514,7 +515,7 @@ static void test_player(void) {
 
     x1_GameResourceInit(0, AREA);
     memset(&x1_GameLoopState, 0, sizeof(x1_GameLoopState));
-    /* The party leader: character 1, Shion, at +0x100a4 of the save block. */
+    /* The party leader: character 1, at +0x100a4 of the save block. */
     x1_SaveData[0x100a4] = PLAYER_CHARACTER;
     x1_SaveData[0x100a5] = 0;
 

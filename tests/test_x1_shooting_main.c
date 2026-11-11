@@ -18,7 +18,7 @@
  *   - the engine reports no error (RgError and assert_prog are never called)
  *   - the pictures of the archives are found: the render pack has a twin for every picture
  *     the screens ask for
- * With a graphics device two pictures are written to /tmp/claude-1000/shooting-check/: the
+ * With a graphics device two pictures are written to the folder shooting-check of the test output: the
  * selection screen (select.png) and the stage (stage.png).
  *
  * The pack of the twins is the render pack beside the main pack, or the one named by the
@@ -51,12 +51,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define DEFAULT_RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/shooting-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define DEFAULT_RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("shooting-check")
 #define WORK_AREA_SIZE 0x1000000
 
 /* The selection screen's states (src/ov12/rg_select_agws.c). */
@@ -113,7 +114,7 @@ static ZfsSystem *files;
 static ZrContext *context;
 static int have_device;
 
-/* ---- Stand-ins for files that are not ported or not in the libraries yet ---- */
+/* ---- Stand-ins for files this test does not link ---- */
 #define STAND_IN __attribute__((weak))
 
 /* ---- The script and the state of the run ---- */
@@ -149,7 +150,7 @@ static void write_picture(const char *name) {
         rgb[i * 3 + 1] = pixels[i * 4 + 1];
         rgb[i * 3 + 2] = pixels[i * 4 + 2];
     }
-    mkdir("/tmp/claude-1000", 0755);
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     mkdir(PICTURE_FOLDER, 0755);
     snprintf(path, sizeof(path), "%s/%s", PICTURE_FOLDER, name);
     if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))

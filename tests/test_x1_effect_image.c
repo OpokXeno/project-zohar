@@ -35,12 +35,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
-#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
-#define PICTURE_FOLDER "/tmp/claude-1000/effect-check"
+#define MAIN_PACK X1_TEST_MAIN_PACK
+#define RENDER_PACK X1_TEST_RENDER_PACK
+#define PICTURE_FOLDER X1_TEST_OUTPUT("effect-check")
 #define PICTURE_PATH PICTURE_FOLDER "/test_x1_effect_image.png"
 
 /* Functions of sv_get_image_item.c that only its own header declares. */
@@ -525,7 +526,7 @@ static void check_drawing(ZrContext *context, const RefFile *file) {
     /* The picture is written opaque: the target's alpha is not part of what is shown. */
     for (i = 0; i < ZR_GAME_WIDTH * ZR_GAME_HEIGHT; i++)
         pixels[i * 4 + 3] = 255;
-    mkdir(PICTURE_FOLDER, 0755);
+    x1_test_make_output(PICTURE_FOLDER);
     stbi_write_png(PICTURE_PATH, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 4, pixels, ZR_GAME_WIDTH * 4);
 }
 

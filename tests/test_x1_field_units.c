@@ -57,10 +57,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define SCENE_EVENT 209 /* data\scene\cf0209.txt: a corridor with an item box and a door */
 #define DRILL_EVENT 0xA0 /* data\scene\cf0160.txt: the Driller Game */
 #define FRAME_LIMIT 2000

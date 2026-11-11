@@ -22,7 +22,7 @@
  *     command makes the weapon of that side fire.
  * Exit code 77 means that the pack is not there and the test was skipped.
  *
- * Game symbols of files that are not ported get weak stand-ins in the test. */
+ * Game symbols of files this test does not link get weak stand-ins in the test. */
 #include "main/act_1.h"
 #include "main/xgl_studio.h"
 #include "ov12/rg_effect_env.h"
@@ -59,10 +59,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define INFO_DIR "data\\nisimori\\"
 
 #define CODE_HEAP_BASE 0x01000000
@@ -868,7 +869,7 @@ static void test_robot(void) {
 }
 
 /* ---- Stand-ins for functions of the files of the second half of the overlay (drawing, particles,
- * sound objects), which are not ported yet. The robot and weapon code only hands them requests. ---- */
+ * sound objects), which this test does not link. The robot and weapon code only hands them requests. ---- */
 #define STAND_IN __attribute__((weak))
 
 /* The file layer reads the user's pack directly. */

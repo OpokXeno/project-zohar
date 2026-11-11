@@ -8,8 +8,9 @@
  * the order of the game's event mode: the script threads (SCRIPT_update, which is
  * JTHREAD_cntl), then the task scheduler with the observers, then the end of the frame.
  *
- * The natives of the game are not ported. The test registers a table of its own under the
- * name of the game's table (default_native), with the few natives that carry a script
+ * The test replaces the natives of the game: it defines a table of its own under the name
+ * of the game's table (default_native), which wins at link time, with the few natives that
+ * carry a script
  * forward: the jump, the frame wait, the wait for a thread and the thread natives. They
  * follow the documented behavior of the originals. Every other native reports once and
  * gives zero, and all of them appear in the trace.
@@ -53,10 +54,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define OPENING_PATH "data\\scene\\SCE010OP.evt"
 #define SECOND_PATH "data\\scene\\SCE01001.evt"
 #define MISSING_PATH "data\\scene\\NOSUCH00.evt"
@@ -92,7 +94,7 @@ static int checks;
         }                                                                                                              \
     } while (0)
 
-/* ---- Stand-ins for game symbols of files that are not ported ---- */
+/* ---- Stand-ins for game symbols of files this test does not link ---- */
 
 /* Functions that the paths of this test call and that have nothing to do here. Each counts
  * its calls, so that the test can see that the event path reached it. */

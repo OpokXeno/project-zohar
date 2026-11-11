@@ -36,10 +36,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define MAX_FORMATS 256
 #define ARX_MAGIC 0x585241u
 #define MAX_EXAMPLES 6

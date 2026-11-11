@@ -11,7 +11,7 @@
  * The file is disc-layout data read in place: the test checks that the getters point
  * into the loaded buffer at the documented places and that the buffer still holds the
  * file's bytes after every call. The unit records are compared field by field for all
- * 186 units, which include the party (chaos 1, KOS-MOS 2, Shion 3) and every enemy.
+ * 186 units, which include the party (characters 1, 2 and 3) and every enemy.
  * Exit code 77 means that the pack is not there and the test was skipped.
  *
  * The test links the one game file and the base library. Everything else the file
@@ -31,10 +31,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define FILE_PATH "data\\yamamoto\\batdat.bin"
 #define FILE_SIZE 0xE0D0
 
@@ -375,7 +376,7 @@ int main(void) {
     }
     CHECK(units_with_hp == 186 - 14); /* documented: fourteen records have a maxHp of 0 */
     {
-        /* The first record is chaos, with the values the documentation lists. */
+        /* The first record is character 1, with the values the documentation lists. */
         UnitInitData *chaos = x1_dataUnitInitGet(1);
         const unsigned char *bytes = (const unsigned char *)chaos;
 

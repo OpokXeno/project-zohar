@@ -15,13 +15,14 @@
 #include "x1_sound_hw.h"
 #include "zohar/zfs.h"
 #include "zohar/zmem.h"
+#include "x1_test_data.h"
 
 #undef printf
 
-#define PACK_PATH "/home/pc/project-zohar/out/x1/main.zpk"
+#define PACK_PATH X1_TEST_MAIN_PACK
 #define WAVE_BANK_KEY "data\\sound\\sed\\REGIST.SWD"
 #define EFFECT_KEY "data\\sound\\sed\\REGIST.SED"
-#define OUTPUT_PATH "/tmp/claude-1000/x1_effect1.wav"
+#define OUTPUT_PATH X1_TEST_OUTPUT("x1_effect1.wav")
 
 #define BLOCK_FRAMES 480
 #define SECONDS 2
@@ -639,6 +640,7 @@ int main(void) {
                    memcmp(first.samples, second.samples, TOTAL_FRAMES * 2 * sizeof(int16_t)) == 0
                ? "identical"
                : "DIFFERENT");
+    mkdir(ZOHAR_TEST_OUTPUT_DIR, 0755);
     if (first.samples != NULL && write_wave_file(OUTPUT_PATH, first.samples, TOTAL_FRAMES) == 0)
         printf("wrote %s\n", OUTPUT_PATH);
 
