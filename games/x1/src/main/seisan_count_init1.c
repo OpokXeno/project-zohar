@@ -1324,8 +1324,7 @@ void x1_SeisanInit(void) {
                 x1_SeisanWork->partySize++;
         }
     }
-    /* The original copied the last battle picture into the back buffer here. The settlement
-     * covers the whole screen with its ribbon every frame, so the port keeps no copy. */
+    /* Copies the last battle picture into the back buffer (main/end_print.c). */
     x1_endPrintDirectFrameCopy(0, x1_sRender.height << 5, x1_sRender.flip_base << 5);
     memset(&background, 0, sizeof(background));
     x1_endBackTexDraw(background);

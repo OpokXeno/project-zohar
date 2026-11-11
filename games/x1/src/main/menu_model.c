@@ -957,7 +957,14 @@ void x1_MenuModelUnitActorSet(MenuModelUnit *unit) {
             x1_actor->animPackTables[0] = motionResource != 0 ? motionResource->file[3] : resource->file[3];
         }
         break;
-    case 4: x1_actor->animPackTables[0] = X1_OVERLAY_CALL(1, x1_dataFpkAdrGet)(resource->file[3]); break;
+    case 4:
+        /* The original called dataFpkAdrGet of overlay 1 by its address. The umn (overlay 2)
+         * shows these models too: its overlay is smaller and ends below that address, so the
+         * call reached the function that the field's overlay 1 had left in overlay memory.
+         * The function only adds the offset in the file's header and needs no overlay data, so
+         * the port calls it whatever overlay is current. */
+        x1_actor->animPackTables[0] = x1_dataFpkAdrGet(resource->file[3]);
+        break;
     }
     motion = 0;
     resource->status |= 2;
@@ -1080,7 +1087,8 @@ void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelUnit *weapon) {
         x1_actor->animPackTables[0] = resource->file[3];
     } else if ((unsigned short)(unit->modelId - MENU_MODEL_AGWS_ID_BASE) < MENU_MODEL_AGWS_COUNT &&
                (unsigned short)(weapon->weaponId - 70) < 45) {
-        x1_actor->animPackTables[0] = X1_OVERLAY_CALL(1, x1_dataFpkAdrGet)(resource->file[3]);
+        /* dataFpkAdrGet whatever overlay is current, as in MenuModelUnitActorSet. */
+        x1_actor->animPackTables[0] = x1_dataFpkAdrGet(resource->file[3]);
     } else {
         x1_actor->animPackTables[0] = 0;
     }

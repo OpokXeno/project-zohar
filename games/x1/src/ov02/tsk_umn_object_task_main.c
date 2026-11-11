@@ -34,7 +34,6 @@
 #include "ov02/umn_guno_data_base_get.h"
 #include "ov02/umn_interface2.h"
 #include "ov02/umn_procurator.h"
-#include "x1_frame.h"
 #include "x1_nml.h"
 #include "x1_picture.h"
 #include "zohar/zr.h"
@@ -76,15 +75,11 @@ extern const UmnLightTable x1_objectLightTable;
  * another, given by their bases (the fields width, height and flip_base of sRender name the
  * three buffers). The umn copies the picture that was shown last into the draw buffer and
  * then into the flip buffer, which DrawUmnInterface2 fades out over the first frames. The
- * port's flip buffer is the capture slot X1_FRAME_CAPTURE_FLIP: a copy into it captures
- * the picture drawn so far. The other copies go to endPrintDirectFrameCopy as in the other
- * ported callers, without a packet.
+ * port's endPrintDirectFrameCopy captures the picture drawn so far for a copy into the flip
+ * buffer (main/end_print.c).
  */
 static void UmnFrameCopy(int source_base, int destination_base) {
-    if (destination_base == x1_sRender.flip_base << 5)
-        zr_target_capture(x1_frame_current(), X1_FRAME_CAPTURE_FLIP);
-    else
-        x1_endPrintDirectFrameCopy(0, source_base, destination_base);
+    x1_endPrintDirectFrameCopy(0, source_base, destination_base);
 }
 
 /*

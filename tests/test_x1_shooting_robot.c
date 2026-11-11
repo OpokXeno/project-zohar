@@ -952,6 +952,24 @@ STAND_IN XrgSound *x1_CreateXrgSound(int unused, int kind) {
 STAND_IN void x1_XrgSoundSetVolume(XrgSound *s, float v) { (void)s; (void)v; }
 STAND_IN void x1_XrgSoundRingStop(XrgSound *s, int id) { (void)s; (void)id; }
 
+/* A point whose weight stays zero (the ball of a shot: InitRgGeomPoint does not store the
+ * weight) moves by its velocity. The console's division by zero gives the largest float, which
+ * times the zero force stays zero: no NaN reaches the position (the shot's model matrix). */
+static void test_point_without_weight(void) {
+    RgGeomPoint point;
+    RgVector velocity = {3.0f, 0.0f, -6.0f, 0.0f};
+
+    memset(&point, 0, sizeof(point));
+    x1_InitRgGeomPoint(&point, 1.0f);
+    point.weight = 0.0f;
+    x1_RgGeomPointSetVel(&point, velocity);
+    x1_RgGeomPointPassTime(&point, 1.0f / 30.0f);
+    CHECK(fabsf(point.position[0] - 0.1f) < 1e-6f);
+    CHECK(point.position[1] == 0.0f);
+    CHECK(fabsf(point.position[2] + 0.2f) < 1e-6f);
+    CHECK(point.velocity[0] == 3.0f && point.velocity[2] == -6.0f);
+}
+
 int main(void) {
     FILE *probe;
     RgHeap *code;
@@ -983,6 +1001,7 @@ int main(void) {
     x1_files_set_system(files);
 
     test_heap();
+    test_point_without_weight();
     /* The overlay's two heaps, the way XrgSystemInit starts them. */
     code = x1_InstanceOfRgHeap();
     data = x1_InstanceOfRgHeapData();

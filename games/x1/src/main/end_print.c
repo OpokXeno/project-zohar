@@ -4,6 +4,7 @@
 #include "end_print.h"
 #include "main/xgl_jpeg.h"
 #include "main/xgl_packet.h"
+#include "main/xgl_render.h"
 #include "main/xgl_2.h"
 #include "x1_battle_ui.h"
 #include "x1_boot.h"
@@ -1671,19 +1672,31 @@ void x1_endPrintExtFunc(int order, int command, void *param) {
 }
 
 /*
- * The original copied one picture buffer to another (tagLow and tagHigh held their bases),
- * which the menus use to keep the screen in the back buffer. The port copies the picture
- * drawn so far into the capture slot that stands for the back buffer.
+ * The original copied one picture buffer to another (tagLow and tagHigh held their bases) with
+ * a packet that its callers took from xglPacketGetCurrent. The port has no packet: the callers
+ * pass a null one and the copy is made all the same.
+ *
+ * A copy into the draw buffer (tagHigh the base of sRender.height) has nothing to do here: every
+ * frame starts from the picture of the frame before. A copy into the flip buffer (tagHigh the
+ * base of sRender.flip_base) keeps the picture drawn so far for later: the back sprites of this
+ * module and endBackTexDraw (file.c) read it from the capture slot of the back buffer, the
+ * cross-fades of the title, the umn and the map change from the flip slot. Both slots stand for
+ * that one buffer of the original, so the copy fills both. Without it endBackTexDraw drew a
+ * stale picture (the title, when the umn was opened from the main menu after a load).
  */
 void x1_endPrintDirectFrameCopy(XglPacket *packet, int tagLow, int tagHigh) {
-    ZrFrame *frame = x1_screen_frame();
+    ZrFrame *frame;
 
+    (void)packet;
     (void)tagLow;
-    (void)tagHigh;
-    if (packet != NULL && frame != NULL) {
-        zr_target_capture(frame, END_PRINT_CAPTURE_BACK);
-        sBackInAux = 0;
-    }
+    if (tagHigh != x1_sRender.flip_base << 5)
+        return;
+    frame = x1_screen_frame();
+    if (frame == NULL)
+        return;
+    zr_target_capture(frame, END_PRINT_CAPTURE_BACK);
+    zr_target_capture(frame, X1_FRAME_CAPTURE_FLIP);
+    sBackInAux = 0;
 }
 
 /* A line strip of points given in the drawing space, drawn at once into the frame being

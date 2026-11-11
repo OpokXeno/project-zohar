@@ -1390,6 +1390,44 @@ def read_table(path):
     return entries
 
 
+# Operand bytes of the font's control codes 0 to 31 (spcode_0 of main/xgl_font.c). 255: the
+# length follows from the operands (8: one flag byte at least, 21: the count byte plus one).
+FONT_OPERANDS = (0, 1, 1, 1, 1, 1, 3, 0, 255, 0, 0, 0, 3, 1, 5, 3, 5, 6, 2, 2, 0, 255, 0, 7, 1, 1, 0, 1, 0, 0, 0, 0)
+
+
+def cut_control_code(data):
+    """The offset of a font control code whose operands run past the end of the text, or None.
+
+    In the original such a string sat in a zero filled array, so the font read zeros as the
+    missing operands. A text of the tables is followed by the next text instead, which the font
+    would then read as operands and draw."""
+    i = 0
+    while i < len(data):
+        code = data[i]
+        if code < 32:
+            size = FONT_OPERANDS[code]
+            if size == 255:
+                size = (data[i + 1] + 1) if code == 21 and i + 1 < len(data) else 1
+            if size and i + size >= len(data):
+                return i
+            i += size + 1
+        else:
+            i += 2 if code >= 0x80 else 1
+    return None
+
+
+def table_control_problems():
+    """Entries of the text tables that end inside a font control code."""
+    out = []
+    for unit in UNITS:
+        for key, value in read_table(os.path.join(TEXT_DIR, f"{unit}.{LANGUAGE}.txt")).items():
+            data = b"".join(decode_literal(p) for p in re.findall(r'"(?:\\.|[^"\\])*"', value))
+            offset = cut_control_code(data)
+            if offset is not None:
+                out.append((unit, key, offset))
+    return out
+
+
 # ---------------------------------------------------------------------------------------
 # Rewriting
 
@@ -1918,13 +1956,18 @@ def print_summary(tree):
     for lit, name in problems:
         print(f"name check: {lit.rel}:{lit.line} kept as {lit.cls} carries the name '{name}'")
     print(f"name check of the kept strings: {len(problems)} problem(s)")
+    cut = table_control_problems()
+    for unit, key, offset in cut:
+        print(f"control code check: {unit}.{key} ends inside the font control code at byte {offset}: keep it in"
+              " its zero filled array in the code (an ident rule)")
+    print(f"control code check of the text tables: {len(cut)} problem(s)")
     entries = sum(len(read_table(os.path.join(TEXT_DIR, f"{unit}.{LANGUAGE}.txt"))) for unit in UNITS)
     print(f"entries in the text tables before this run: {entries}")
     unused = [number for number in tree.rules.lines if number not in tree.rules.used]
     # On a tree where the pass ran, the rules of the text it moved have nothing left to decide.
     if unused and counts["text"]:
         print(f"rules that decided nothing (lines): {' '.join(map(str, unused))}")
-    return counts["undecided"] == 0 and not problems
+    return counts["undecided"] == 0 and not problems and not cut
 
 
 def list_literals(tree, want):
@@ -1952,7 +1995,8 @@ def main():
     if sys.argv[1] == "report":
         return 0 if ok else 1
     if not ok:
-        print("not applied: every literal must be decided and the kept strings must carry no name")
+        print("not applied: every literal must be decided, the kept strings must carry no name and no text may end"
+              " inside a font control code")
         return 1
     return apply(tree)
 

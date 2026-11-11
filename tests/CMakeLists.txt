@@ -68,6 +68,9 @@ if(Python3_FOUND)
     add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
              --text ${PROJECT_SOURCE_DIR}/games/x1/text
              $<TARGET_FILE:zohar> $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
+    # Every string literal of the game code is decided, and no text of the tables ends inside a
+    # font control code (the font would read the next text as the code's operands).
+    add_test(NAME x1_text_pass_report COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/x1_text_pass.py report)
 endif()
 
 zohar_test(test_x1_gsmem test_x1_gsmem.cpp)

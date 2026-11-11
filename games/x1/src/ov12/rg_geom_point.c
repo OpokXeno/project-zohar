@@ -8,6 +8,7 @@
 #include "ov12/rg_geom_point.h"
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_rand_int.h"
+#include "x1_console_float.h"
 #include "x1_vec.h"
 
 const char x1_rg_point_assert_expression[16] = "pPoint != NIL";
@@ -182,7 +183,18 @@ void x1_RgGeomPointPassTime(RgGeomPoint *pPoint, float deltaTime) {
     /* Copies position to oldPosition as a 16-byte copy before the position is integrated. */
     x1_vec_store(pPoint->oldPosition, x1_vec_load(pPoint->position));
 
-    x1_XrgScaleVector(delta, pPoint->force, deltaTime / pPoint->weight);
+    /* InitRgGeomPoint checks the weight but does not store it, so a point whose owner sets no
+     * weight (the ball of a shot) keeps the zero of its allocation. On the console the division
+     * gives the largest float instead of an infinity and the zero force times it stays zero; IEEE
+     * arithmetic would give NaN here and the shot's model matrix would become NaN. */
+    {
+        float scale = x1_console_div(deltaTime, pPoint->weight);
+
+        delta[0] = x1_console_mul(pPoint->force[0], scale);
+        delta[1] = x1_console_mul(pPoint->force[1], scale);
+        delta[2] = x1_console_mul(pPoint->force[2], scale);
+        delta[3] = x1_console_mul(pPoint->force[3], scale);
+    }
     x1_XrgAddVectorXYZ(pPoint->velocity, pPoint->velocity, delta);
 
     if (pPoint->velocity[0] * pPoint->velocity[0] + pPoint->velocity[2] * pPoint->velocity[2] >

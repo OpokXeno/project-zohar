@@ -257,7 +257,10 @@ static struct CoinCursorPos {
     short x;
     short y;
 } curpt_109[5];
+extern const char x1_coinExchangeTitleFontControl[];
+extern const char x1_coinExchangeAfterTitleFontControl[];
 extern const char x1_coinExchangeListFontControl[];
+extern const char x1_coinExchangeExitFontControl[];
 extern const char x1_coinExchangeAfterExitFontControl[];
 
 /* Shop. */
@@ -3915,15 +3918,15 @@ static void coin_main(void) {
     CasinoTextureTrans(COIN_EXCHANGE_TEX_BUFFER);
     SetDrawStatus(3, 0);
     MakeSprite(&BG_Tex, &BG_Rect);
-    x1_xglFontPrint(0, 0, 0xFF00, x1_text(X1_TEXT_OV11_COIN_EXCHANGE_TITLE_FONT_CONTROL));
+    x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeTitleFontControl);
     x1_xglFontPrint(0xD2, 0x20, 0xFF00, x1_text(X1_TEXT_OV11_COIN_EXCHANGE_BUY_COINS_TEXT));
-    x1_xglFontPrint(0, 0, 0xFF00, x1_text(X1_TEXT_OV11_COIN_EXCHANGE_AFTER_TITLE_FONT_CONTROL));
+    x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeAfterTitleFontControl);
     x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeListFontControl);
     x1_xglFontPrint(0x104, 0x40, 0xFF00, RES_Coin_Info(0));
     x1_xglFontPrint(0x104, 0x58, 0xFF00, RES_Coin_Info(1));
     x1_xglFontPrint(0x104, 0x70, 0xFF00, RES_Coin_Info(2));
     x1_xglFontPrint(0x104, 0x88, 0xFF00, RES_Coin_Info(3));
-    x1_xglFontPrint(0, 0, 0, x1_text(X1_TEXT_OV11_COIN_EXCHANGE_EXIT_FONT_CONTROL));
+    x1_xglFontPrint(0, 0, 0, x1_coinExchangeExitFontControl);
     x1_xglFontPrint(0x19A, 0xD0, 0xFF00, x1_text(X1_TEXT_OV11_COIN_EXCHANGE_EXIT_TEXT));
     x1_xglFontPrint(0, 0, 0xFF00, x1_coinExchangeAfterExitFontControl);
     /* Move the cursor over the five rows. */
@@ -5323,7 +5326,16 @@ const char x1_pokerRankSeparatorText[8] = "/";
 
 const char x1_pokerStraightDebugText[16] = "\245\271\245\310\245\354\241\274\245\310\n";
 
+/* Font control sequences of the coin exchange. They hold no text: effect mode 2, then a colour
+ * whose last bytes are the zeros that fill the eight-byte array (the font reads three colour
+ * bytes after code 0x0C), so they stay arrays of that size. */
+const char x1_coinExchangeTitleFontControl[8] = "\r\002\014d\301{";
+
+const char x1_coinExchangeAfterTitleFontControl[8] = "\r\002\014\377\200";
+
 const char x1_coinExchangeListFontControl[8] = "\025\002\004\001";
+
+const char x1_coinExchangeExitFontControl[8] = "\r\002\014\377";
 
 const char x1_coinExchangeAfterExitFontControl[8] = "\025\002\004";
 

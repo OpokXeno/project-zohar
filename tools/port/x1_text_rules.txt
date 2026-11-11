@@ -416,6 +416,10 @@ decl src/ov10/card_play_sound1.c:menuColor|cursorColor|x1_cardHelpFontCodes|x1_c
 object src/ov10/card_play_sound1.c:menuColor|cursorColor|x1_cardHelpFontCodes|x1_cardPlayerLabelFontCodes|x1_cardPlayerAutoLabel ident
 decl src/ov10/card_fread.c:colorCode ident
 object src/ov10/card_fread.c:colorCode ident
+# Colour codes whose last colour bytes are the zero fill of their eight-byte arrays: as text
+# they would end inside the code and the font would read the next text as its operands.
+object src/ov10/card_fread.c:x1_cardSelectedRowFontCode|x1_cardCopyCountFontCode ident
+object src/ov11/mini_g.c:x1_coinExchangeTitleFontControl|x1_coinExchangeAfterTitleFontControl|x1_coinExchangeExitFontControl ident
 # The card game's own messages, help pages, titles, captions and names.
 decl src/ov10/cgp.c:x1_PermMess*|OLMess*|x1_EM* text
 object src/ov10/cgp.c:x1_PermMess*|OLMess*|x1_EM* text

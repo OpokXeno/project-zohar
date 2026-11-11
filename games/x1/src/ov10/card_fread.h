@@ -515,9 +515,9 @@ extern char x1_DeckListStr[10][16];
  */
 extern const char x1_cardDeckHeaderFontCode[];   /* "\x0b\x19" (a 0x0D follows the NUL): CardDeckDisp header */
 extern const char x1_cardRowPrefixFontCode[];    /* "\x19\x03": row prefix printed at the origin */
-/* "\x0c@@": marker before the copy count */
-extern const char x1_cardCopyCountFormat[];      /* "%d": copy count format */
-                                                 /* "\x0c\x80": cursor marker of the selected row */
+extern const char x1_cardCopyCountFontCode[];   /* "\x0c@@": colour of the copy count */
+extern const char x1_cardCopyCountFormat[];     /* "%d": copy count format */
+extern const char x1_cardSelectedRowFontCode[]; /* "\x0c\x80": colour of the selected row */
 extern const char x1_cardOtherRowFontCode[];     /* "\x0b\r": marker of the other rows */
 extern const char x1_cardWindowFooterFontCode[]; /* "\x0b\x19": window footer */
 extern const char x1_cardWindowHeaderFontCode[]; /* "\x19\x03\r": window header */

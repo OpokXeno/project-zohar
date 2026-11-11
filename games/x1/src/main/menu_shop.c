@@ -3844,9 +3844,9 @@ void x1_MenuShopMain(int shopType) {
     int memberIndex;
     int unitCount;
 
-    /* The original copied the field picture into the other frame buffer here and back after
-     * the menu flag is set, so that the frozen field stays behind the shop. The renderer keeps
-     * the last frame itself, so the calls only mark the points. */
+    /* Copies the field picture into the draw buffer, which the renderer keeps by itself, and
+     * after the menu flag is set into the flip buffer (main/end_print.c), so that the frozen
+     * field stays behind the shop. */
     x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);
     x1_GameLoopState.flags |= GAME_FLAG_UMN;
     x1_xglSleep();
