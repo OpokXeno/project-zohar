@@ -44,6 +44,7 @@
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
 #include "act_1.h"
+#include "game_init_camera.h"
 #include "res_get_path.h"
 #include "x1_files.h"
 #include "x1_resource.h"
@@ -847,6 +848,40 @@ static void test_event_cameras(void) {
         CHECK_NEAR(test_cameras[0].position.vector.z, eye[2], 1e-6);
         CHECK_NEAR(test_cameras[0].rotation.vector.y, atan2f(dx, dz), 1e-5);
         CHECK_NEAR(test_cameras[0].rotation.vector.x, -atan2f(dy, hypotf(dx, dz)), 1e-5);
+    }
+    /* A translation spline of one key, as event scene ev2140 sets for camera 1 at about its
+     * frame 582: last_key is 0, so every easing curve divides by zero. On the console 1 / 0 is
+     * the largest float and frame 0 times it is 0, so the camera stands on the key. An IEEE
+     * infinity made the position NaN, and the alpha sort of the model flush never ended on
+     * the NaN distances. */
+    {
+        static const float key[4] = {0.0f, -2.97f, 1.05f, -0.86f};
+        CameraWork *work = &x1_tcamera[1];
+        int easing;
+        int frame;
+
+        for (easing = 0; easing < 4; easing++) {
+            x1_TCAMERA_init();
+            memset(&work->translate, 0, sizeof(work->translate));
+            work->mode[CAMERA_CHANNEL_TRANSLATE] = CAMERA_MODE_SPLINE;
+            work->frame[CAMERA_CHANNEL_TRANSLATE] = 0;
+            work->translate.spline.weight_mode = 2;
+            work->translate.spline.first_key = (short)easing;
+            work->translate.spline.last_key = 0;
+            work->translate.spline.sample_count = 1;
+            work->translate.spline.component_count = 3;
+            work->translate.spline.samples = key;
+            test_cameras[1].state = 0;
+            for (frame = 0; frame < 3; frame++) {
+                x1_TCAMERA_update();
+                CHECK_NEAR(test_cameras[1].position.vector.x, key[1], 0.0);
+                CHECK_NEAR(test_cameras[1].position.vector.y, key[2], 0.0);
+                CHECK_NEAR(test_cameras[1].position.vector.z, key[3], 0.0);
+            }
+            printf("one-key spline, easing %d: camera 1 at (%.4f, %.4f, %.4f)\n", easing,
+                   test_cameras[1].position.vector.x, test_cameras[1].position.vector.y,
+                   test_cameras[1].position.vector.z);
+        }
     }
     x1_TCAMERA_init();
     x1_ACT_init();

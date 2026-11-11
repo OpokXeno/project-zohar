@@ -2,6 +2,7 @@
 #include "shared.h"
 #include "spl.h"
 #include "main/spl.h"
+#include "x1_console_float.h"
 
 /* SplineState.first_key: low nibble is the key kind, high nibble how SPL_init2 weights the samples. */
 #define SPL_KEY_KIND_MASK 0x0f
@@ -94,7 +95,7 @@ static void setWeightTime(SplinePoint *points, int count, float duration) {
     int index = 0;
     int limit = count << 2;
     float weight = 0.0f;
-    float step = duration / (float)(count - 1);
+    float step = x1_console_div(duration, (float)(count - 1));
 
     while (index < limit) {
         index += 4;
@@ -352,28 +353,39 @@ void x1_SPL_getValueXYZ(float *destination, void *state, float frame) {
     cubic = &spline->coefficients[SPL_CUBIC_TERM];
     sample_count = spline->sample_count;
 
-    /* Ease frame with the curve selected by first_key (modes 0 to 3). */
+    /* Ease frame with the curve selected by first_key (modes 0 to 3). The products and the
+     * quotient follow the console's float unit: a spline of one key has last_key 0, the
+     * console's 1 / 0 is the largest float and frame 0 times it is 0, so the spline gives its
+     * first key. IEEE arithmetic would give infinity, then NaN for frame 0. */
     easing_mode = spline->first_key;
     switch (easing_mode) {
-    case 0:
-        weight = frame * (1.0f / (float)(short)spline->last_key);
-        frame = weight * weight * samples[end];
-        break;
-    case 1: {
-        float duration = samples[end];
-        weight = 1.0f - frame * (1.0f / (float)(short)spline->last_key);
-        frame = duration - weight * weight * duration;
+    case 0: {
+        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
+        weight = x1_console_mul(frame, inverse);
+        frame = x1_console_mul(x1_console_mul(weight, weight), samples[end]);
         break;
     }
-    case 2:
-        weight = frame * (1.0f / (float)(short)spline->last_key);
-        frame = weight * samples[end];
+    case 1: {
+        float duration = samples[end];
+        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
+        weight = 1.0f - x1_console_mul(frame, inverse);
+        frame = duration - x1_console_mul(x1_console_mul(weight, weight), duration);
         break;
+    }
+    case 2: {
+        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
+        weight = x1_console_mul(frame, inverse);
+        frame = x1_console_mul(weight, samples[end]);
+        break;
+    }
     case 3: {
-        float square = frame * frame;
-        float inverse = 1.0f / (float)(short)spline->last_key;
-        float inverse_square = inverse * inverse;
-        frame = samples[end] * (square * 3.0f * inverse_square - 2.0f * (square * frame * inverse_square) * inverse);
+        float square = x1_console_mul(frame, frame);
+        float inverse = x1_console_div(1.0f, (float)(short)spline->last_key);
+        float inverse_square = x1_console_mul(inverse, inverse);
+        float rise = x1_console_mul(x1_console_mul(square, 3.0f), inverse_square);
+        float fall = x1_console_mul(x1_console_mul(2.0f, x1_console_mul(x1_console_mul(square, frame), inverse_square)),
+                                    inverse);
+        frame = x1_console_mul(samples[end], rise - fall);
         break;
     }
     }

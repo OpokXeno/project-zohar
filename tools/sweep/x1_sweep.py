@@ -171,10 +171,21 @@ def blank_picture(path):
 
 NO_DEVICE_TRIES = 4
 
+# Scenes that the original game cannot enter either, with the reason. They are not run: each
+# would only use up the time limit.
+NOT_ENTERABLE = {
+    "cf0380": "cut content: the stage script's init loop has no increment and never ends, and its motion "
+              "file (guno_301) is not on the disc",
+}
+
 
 def run_scene(scene, args):
     """One scene. A run that found no graphics device says nothing about the scene (the machine
     refused the device at that moment), so it is run again, a few times."""
+    if scene in NOT_ENTERABLE:
+        return {"id": scene, "event_id": event_id(scene), "outcome": "not enterable",
+                "reason": NOT_ENTERABLE[scene], "crash_signal": "", "crash_site": "", "backtrace": [],
+                "seconds": 0.0, "log_tail": [], "report": None, "capture": "", "blank_picture": ""}
     for attempt in range(NO_DEVICE_TRIES):
         record = run_scene_once(scene, args)
         if not any("no graphics device" in line for line in record["log_tail"]):
@@ -346,7 +357,7 @@ def write_outputs(args, records, scenes_total):
         for cause in causes(record):
             by_cause[cause].append(record)
     lines = [f"Scene sweep of Episode I: {len(records)} of {scenes_total} scenes, {args.frames} frames each",
-             "outcomes: " + ", ".join(f"{k} {outcomes.get(k, 0)}" for k in ("ok", "fault", "crash", "hang")),
+             "outcomes: " + ", ".join(f"{k} {outcomes.get(k, 0)}" for k in ("ok", "fault", "crash", "hang", "not enterable")),
              f"script threads ran: {sum(1 for r in records if csv_row(r)['script_ran'] == 1)}, "
              f"blank last picture: {sum(1 for r in records if r['blank_picture'] == 1)}",
              "", "Causes, by the number of scenes each one blocks: [scenes that met it and did not end ok]",
@@ -384,7 +395,7 @@ def contact_sheets(args, records, per_sheet=20, columns=5):
     shutil.rmtree(folder, ignore_errors=True)
     os.makedirs(folder)
     cell_w, cell_h, label = 256, 224, 28
-    colours = {"ok": (40, 160, 60), "fault": (220, 170, 0), "crash": (210, 40, 40), "hang": (150, 60, 200)}
+    colours = {"ok": (40, 160, 60), "fault": (220, 170, 0), "crash": (210, 40, 40), "hang": (150, 60, 200), "not enterable": (110, 110, 110)}
     for sheet in range(0, len(records), per_sheet):
         chunk = records[sheet:sheet + per_sheet]
         rows = (len(chunk) + columns - 1) // columns
