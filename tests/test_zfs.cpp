@@ -78,6 +78,22 @@ int main(int argc, char **argv) {
     ZTEST_CHECK_EQ(info.size, movie.size());
     /* The compressible data really got smaller, the raw entry did not shrink the file below its size. */
     ZTEST_CHECK(std::filesystem::file_size(main_path) < small.size() + large.size() + movie.size() + twin.size());
+    /* A file read in small pieces gives the same bytes and expands each compressed chunk once. */
+    {
+        uint64_t index = static_cast<uint64_t>(zpk_find(pack, "data\\large.bin", 0));
+        std::vector<uint8_t> pieces(large.size());
+        ZpkCounters before = {}, after = {};
+        zpk_counters(&before);
+        for (size_t at = 0; at < large.size(); at += 4096)
+            ZTEST_CHECK_EQ(zpk_read(pack, index, at, &pieces[at], std::min<size_t>(4096, large.size() - at)), Z_OK);
+        zpk_counters(&after);
+        ZTEST_CHECK(pieces == large);
+        const uint64_t chunks = (large.size() + ZPK_CHUNK_SIZE - 1) / ZPK_CHUNK_SIZE;
+        ZTEST_CHECK_EQ(after.reads - before.reads, (large.size() + 4095) / 4096);
+        ZTEST_CHECK(after.chunks_expanded - before.chunks_expanded >= 1);
+        ZTEST_CHECK(after.chunks_expanded - before.chunks_expanded <= chunks);
+        ZTEST_CHECK(after.bytes_expanded - before.bytes_expanded <= chunks * ZPK_CHUNK_SIZE);
+    }
     zpk_close(pack);
 
     /* A duplicate key is refused. */

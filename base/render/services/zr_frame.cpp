@@ -2,6 +2,7 @@
 #include "zohar/zr.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
 #include "zohar/zp_pace.h"
 
 #include <algorithm>
@@ -754,7 +755,10 @@ ZrContext *zr_context_create(const ZrContextDesc *desc) {
                                         ZR_GPU_USAGE_SAMPLED | ZR_GPU_USAGE_COPY_DEST | ZR_GPU_USAGE_COPY_SOURCE);
     c->threaded = desc->threaded;
     if (c->threaded)
-        c->thread = std::thread([c] { c->run(); });
+        c->thread = std::thread([c] {
+            zp_thread_set_name("render");
+            c->run();
+        });
     return c;
 }
 

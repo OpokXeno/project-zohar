@@ -62,7 +62,10 @@ typedef struct ZGameModule {
     const ZiAction *input_actions;
     int input_action_count;
     /* Writes a short line of the game's own counters (tasks, memory) for the program's periodic
-     * statistics (--stats-every), on the main thread. Null for none. */
+     * statistics (--stats-every), on the main thread. Null for none. The text before a '|', when
+     * there is one, names the game's state (a mode, a scene): with the statistics on, the
+     * program asks for the line every frame and logs each change of that state with its time,
+     * which is how load and transition times are measured. */
     void (*stats_text)(char *buffer, int size);
 } ZGameModule;
 

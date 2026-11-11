@@ -38,6 +38,14 @@ void za_dev_set_rate(double ratio);
  * affected. */
 void za_dev_pause_outputs(bool paused);
 
+/* ---- Silent output, for hidden runs ----
+ * Chosen before the first za_dev_open, it makes the system outputs consume the mix at the real
+ * rate without playing it anywhere: the platform library's null output takes the place of the
+ * system's sound device, whatever the environment asks for. Timing is that of a played output
+ * (the device asks for sound in blocks, za_dev_played_ns follows what it took). No effect once a
+ * device is open. */
+void za_dev_set_silent(bool silent);
+
 /* ---- Stepped output, for deterministic runs ----
  * Chosen before za_dev_open, it makes the devices open no system output. Their banks are
  * mixed only by za_dev_step_to, so the sound and everything timed by it advance with the

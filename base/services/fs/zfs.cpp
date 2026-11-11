@@ -2,6 +2,7 @@
 #include "zohar/zfs.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
 
 #include <algorithm>
 #include <atomic>
@@ -128,7 +129,12 @@ ZfsSystem *zfs_create(int worker_threads) {
     if (worker_threads < 1)
         worker_threads = 1;
     for (int i = 0; i < worker_threads; i++)
-        fs->workers.emplace_back([fs] { fs->worker(); });
+        fs->workers.emplace_back([fs, i] {
+            char name[16];
+            std::snprintf(name, sizeof(name), "files-%d", i);
+            zp_thread_set_name(name);
+            fs->worker();
+        });
     return fs;
 }
 

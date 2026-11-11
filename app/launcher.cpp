@@ -466,7 +466,10 @@ void draw(void *user) {
                     c.stage.clear();
                 }
                 c.running.store(true);
-                c.thread = std::thread(convert_thread, l, game, std::move(disc));
+                c.thread = std::thread([l, game, disc = std::move(disc)]() mutable {
+                    zp_thread_set_name("convert");
+                    convert_thread(l, game, std::move(disc));
+                });
             };
             if (l->automatic && !l->automatic_started) {
                 std::string disc;
@@ -616,9 +619,27 @@ int app_run_launcher(const AppArgs &args) {
     ui_start(l.settings.ui, l.overlay, l.log);
 
     int automatic_status = Z_EXIT_QUIT;
+    /* The launcher draws when something can have changed: for the first second, after an event
+     * for a few frames that let the interface settle (hover, an opened list), and all the time
+     * while a conversion goes on. Otherwise it sleeps until an event comes, and draws twice a
+     * second for what moves with time alone. It never draws more often than 60 times a second,
+     * so a hidden window or a display that does not wait cannot make it spin. */
+    const uint64_t kIdleRedrawNs = 500000000ull, kShortestFrameNs = 1000000000ull / 60;
+    const int kSettleFrames = 6, kStartFrames = 60;
+    int settle = kStartFrames;
+    uint64_t last_draw_ns = 0;
     while (!l.quit) {
+        bool busy = l.automatic || l.conversion.running.load() || l.play_requested;
+        if (!busy && settle == 0)
+            zp_wait_event(kIdleRedrawNs);
+        if (last_draw_ns)
+            zp_sleep_until_ns(last_draw_ns + kShortestFrameNs);
+        last_draw_ns = zp_time_ns();
+        if (settle > 0)
+            settle--;
         ZpEvent event;
         while (zp_poll_event(&event)) {
+            settle = std::max(settle, kSettleFrames);
             /* A capture of a new binding takes the presses; everything else reaches both the
              * overlay and the input module, which follows the devices for the screen. */
             if (settings_view_route_event(&l.settings.view, &event))

@@ -78,6 +78,9 @@ struct Stream {
     WGPUBuffer buffer = nullptr;
     uint64_t capacity = 0; /* bytes */
     uint64_t used = 0;     /* bytes written since the last encode */
+    /* What the buffer holds from its start, as last written. A frame that draws what the frame
+     * before drew writes only the parts that differ (stream_write). */
+    std::vector<uint8_t> shadow;
 };
 
 /* The counters of the last present or flush, for the inspector on another thread. */
@@ -677,6 +680,36 @@ void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
     wgpuCommandEncoderRelease(encoder);
 }
 
+/* Writes bytes into a stream's buffer at an offset, leaving out the blocks that the buffer
+ * already holds unchanged. The queue's writes and submissions keep their order, so a block left
+ * out still holds, for every later draw, what the earlier write put there. A static scene then
+ * sends nothing over the bus for its unchanged geometry. */
+void write_changed(ZrGpuDevice *d, Stream &s, uint64_t offset, const uint8_t *data, uint64_t bytes) {
+    const uint64_t kBlock = 16 * 1024;
+    const uint64_t known = s.shadow.size(); /* bytes of the buffer whose content is known */
+    if (offset + bytes > known)
+        s.shadow.resize(offset + bytes);
+    uint8_t *shadow = s.shadow.data();
+    uint64_t dirty_from = UINT64_MAX; /* the start of the run of changed blocks, if one is open */
+    for (uint64_t at = 0; at < bytes; at += kBlock) {
+        const uint64_t n = std::min(kBlock, bytes - at);
+        const bool same = offset + at + n <= known && std::memcmp(shadow + offset + at, data + at, n) == 0;
+        if (same) {
+            d->stats.upload_skipped_bytes += n;
+            if (dirty_from != UINT64_MAX) {
+                wgpuQueueWriteBuffer(d->queue, s.buffer, offset + dirty_from, data + dirty_from, at - dirty_from);
+                dirty_from = UINT64_MAX;
+            }
+            continue;
+        }
+        std::memcpy(shadow + offset + at, data + at, n);
+        if (dirty_from == UINT64_MAX)
+            dirty_from = at;
+    }
+    if (dirty_from != UINT64_MAX)
+        wgpuQueueWriteBuffer(d->queue, s.buffer, offset + dirty_from, data + dirty_from, bytes - dirty_from);
+}
+
 /* Writes bytes at the end of a stream and returns their offset. A buffer that is too small is
  * replaced by a larger one that first receives what the stream holds, since recorded draws
  * still name it. */
@@ -699,9 +732,12 @@ uint64_t stream_write(ZrGpuDevice *d, Stream &s, WGPUBufferUsage usage, const vo
         }
         s.buffer = grown;
         s.capacity = size;
+        /* The new buffer received what the stream holds so far, nothing beyond. */
+        if (s.shadow.size() > offset)
+            s.shadow.resize(offset);
     }
     if (bytes > 0)
-        wgpuQueueWriteBuffer(d->queue, s.buffer, offset, data, bytes);
+        write_changed(d, s, offset, static_cast<const uint8_t *>(data), bytes);
     s.used = needed;
     return offset;
 }

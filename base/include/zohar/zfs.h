@@ -54,6 +54,15 @@ typedef struct ZpkEntryInfo {
 } ZpkEntryInfo;
 
 ZpkPack *zpk_open(const char *path, int *error);
+/* What the pack reads of the process have done so far, over every pack: reads, bytes delivered,
+ * compressed chunks expanded and the bytes they gave, and the time spent expanding. Safe from any
+ * thread. */
+typedef struct ZpkCounters {
+    uint64_t reads, bytes;
+    uint64_t chunks_expanded, bytes_expanded;
+    uint64_t expand_ns;
+} ZpkCounters;
+void zpk_counters(ZpkCounters *out);
 void zpk_close(ZpkPack *pack);
 uint32_t zpk_kind(const ZpkPack *pack);
 void zpk_identity(const ZpkPack *pack, uint8_t out[16]);

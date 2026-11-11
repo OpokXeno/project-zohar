@@ -44,6 +44,9 @@ struct Rate {
     std::vector<ZaDevice *> devices;
 } g_rate;
 
+/* za_dev_set_silent: the outputs open on the platform library's null device. */
+std::atomic<bool> g_silent{false};
+
 void put_u32(uint8_t *out, uint32_t v) {
     for (int i = 0; i < 4; i++)
         out[i] = static_cast<uint8_t>(v >> (8 * i));
@@ -104,6 +107,12 @@ ZaDevice *za_dev_open(ZaBank *bank) {
             return d;
         }
     }
+    if (!SDL_WasInit(SDL_INIT_AUDIO)) {
+        /* The null output is chosen above the environment, so that a hidden run never reaches
+         * the speakers. It takes the sound at the rate of a real device. */
+        if (g_silent.load())
+            SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    }
     if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         zlog_write(zlog_channel("audio"), ZLOG_WARN, "no audio system: %s", SDL_GetError());
         return nullptr;
@@ -130,6 +139,10 @@ ZaDevice *za_dev_open(ZaBank *bank) {
     }
     SDL_ResumeAudioStreamDevice(d->stream);
     return d;
+}
+
+void za_dev_set_silent(bool silent) {
+    g_silent.store(silent);
 }
 
 void za_dev_pause_outputs(bool paused) {

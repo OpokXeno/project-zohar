@@ -7,6 +7,8 @@
 #include <zstd.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -461,6 +463,7 @@ int zpk_writer_finish(ZpkWriter *w) {
 struct ZpkPack {
     const uint8_t *data = nullptr;
     uint64_t size = 0;
+    uint64_t generation = 0; /* a number no other pack of this process has had */
 #ifdef _WIN32
     HANDLE file = INVALID_HANDLE_VALUE;
     HANDLE mapping = nullptr;
@@ -532,6 +535,8 @@ ZpkPack *zpk_open(const char *path, int *error) {
     if (!error)
         error = &local;
     ZpkPack *pack = new ZpkPack();
+    static std::atomic<uint64_t> generations{0};
+    pack->generation = ++generations;
     auto fail = [&](int code) -> ZpkPack * {
         *error = code;
         zpk_close(pack);
@@ -625,16 +630,52 @@ int64_t zpk_find(const ZpkPack *pack, const char *key, uint32_t tag) {
     return common;
 }
 
+namespace {
+
+/* zpk_counters */
+std::atomic<uint64_t> g_reads{0}, g_read_bytes{0}, g_chunks_expanded{0}, g_bytes_expanded{0}, g_expand_ns{0};
+
+uint64_t steady_ns() {
+    return static_cast<uint64_t>(
+        std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now().time_since_epoch())
+            .count());
+}
+
+/* Counts one expanded chunk of the given size that began at the given time. */
+void count_expanded(uint64_t started_ns, size_t bytes) {
+    g_chunks_expanded.fetch_add(1, std::memory_order_relaxed);
+    g_bytes_expanded.fetch_add(bytes, std::memory_order_relaxed);
+    g_expand_ns.fetch_add(steady_ns() - started_ns, std::memory_order_relaxed);
+}
+
+} // namespace
+
+void zpk_counters(ZpkCounters *out) {
+    out->reads = g_reads.load(std::memory_order_relaxed);
+    out->bytes = g_read_bytes.load(std::memory_order_relaxed);
+    out->chunks_expanded = g_chunks_expanded.load(std::memory_order_relaxed);
+    out->bytes_expanded = g_bytes_expanded.load(std::memory_order_relaxed);
+    out->expand_ns = g_expand_ns.load(std::memory_order_relaxed);
+}
+
 int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, size_t size) {
     if (index >= pack->entry_count)
         return Z_ERROR_RANGE;
+    g_reads.fetch_add(1, std::memory_order_relaxed);
+    g_read_bytes.fetch_add(size, std::memory_order_relaxed);
     const uint8_t *r = pack->record(index);
     uint64_t entry_size = get_u64(r + 16);
     if (offset > entry_size || size > entry_size - offset)
         return Z_ERROR_RANGE;
     const uint8_t *chunks = &pack->index[get_u64(r + 24)];
     uint8_t *dst = static_cast<uint8_t *>(out);
-    std::vector<uint8_t> scratch;
+    /* The last chunk this thread expanded for a part of it. A file read in small pieces, as the
+     * game reads many of its files, then expands each chunk once instead of once per piece. */
+    struct LastChunk {
+        uint64_t generation = 0, file_offset = 0;
+        std::vector<uint8_t> data;
+    };
+    thread_local LastChunk last;
     while (size > 0) {
         uint64_t number = offset / ZPK_CHUNK_SIZE;
         size_t in_chunk = static_cast<size_t>(offset % ZPK_CHUNK_SIZE);
@@ -654,15 +695,25 @@ int zpk_read(const ZpkPack *pack, uint64_t index, uint64_t offset, void *out, si
                 return Z_ERROR_CORRUPT;
             std::memcpy(dst, src + in_chunk, n);
         } else if (in_chunk == 0 && n == chunk_size) {
+            uint64_t started = steady_ns();
             size_t got = ZSTD_decompress(dst, chunk_size, src, stored);
+            count_expanded(started, chunk_size);
             if (ZSTD_isError(got) || got != chunk_size)
                 return Z_ERROR_CORRUPT;
         } else {
-            scratch.resize(chunk_size);
-            size_t got = ZSTD_decompress(scratch.data(), chunk_size, src, stored);
-            if (ZSTD_isError(got) || got != chunk_size)
-                return Z_ERROR_CORRUPT;
-            std::memcpy(dst, scratch.data() + in_chunk, n);
+            if (last.generation != pack->generation || last.file_offset != file_offset ||
+                last.data.size() != chunk_size) {
+                last.generation = 0;
+                last.data.resize(chunk_size);
+                uint64_t started = steady_ns();
+                size_t got = ZSTD_decompress(last.data.data(), chunk_size, src, stored);
+                count_expanded(started, chunk_size);
+                if (ZSTD_isError(got) || got != chunk_size)
+                    return Z_ERROR_CORRUPT;
+                last.generation = pack->generation;
+                last.file_offset = file_offset;
+            }
+            std::memcpy(dst, last.data.data() + in_chunk, n);
         }
         dst += n;
         offset += n;

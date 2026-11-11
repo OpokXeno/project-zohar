@@ -3,6 +3,7 @@
 #include "zohar/zv.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zp.h"
 #include "zv_pss_reader.h"
 
 #include <cstring>
@@ -347,7 +348,10 @@ ZvPss *zv_pss_open(ZfsFile *file, const ZvOpenParams *params) {
         release(m);
         return nullptr;
     }
-    m->worker = std::thread(work, m);
+    m->worker = std::thread([m] {
+        zp_thread_set_name("movie");
+        work(m);
+    });
     bool usable;
     {
         std::unique_lock<std::mutex> lock(m->mutex);

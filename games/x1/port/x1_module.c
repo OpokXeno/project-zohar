@@ -65,8 +65,8 @@ static int run(const ZGameRunArgs *args) {
     return reason;
 }
 
-/* The game's counters for the program's statistics line: the game mode, the tasks of the field
- * loop's scheduler and the current scene. */
+/* The game's counters for the program's statistics line: the game mode and the current scene (the
+ * state, before the bar), then the tasks of the field loop's scheduler. */
 static void stats_text(char *buffer, int size) {
     int tasks = 0;
     const XglTaskPrefix *task;
@@ -75,8 +75,8 @@ static void stats_text(char *buffer, int size) {
         for (task = x1_GameLoopState.scheduler->active_head; task != 0 && tasks < 100000; task = task->next)
             tasks++;
     }
-    snprintf(buffer, (size_t)size, "mode=%u field-tasks=%d event=%d", (unsigned int)x1_GameLoopState.kind, tasks,
-             (int)x1_GameLoopState.current_event_id);
+    snprintf(buffer, (size_t)size, "mode=%u event=%d | field-tasks=%d", (unsigned int)x1_GameLoopState.kind,
+             (int)x1_GameLoopState.current_event_id, tasks);
 }
 
 static const ZGameDiscSpec discs[] = {

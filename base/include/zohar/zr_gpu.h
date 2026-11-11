@@ -243,6 +243,9 @@ typedef struct ZrGpuStats {
      * path the frames use, in MiB per second. */
     uint32_t upload_rate_mib_s;
     uint64_t texture_write_bytes; /* texture pixels uploaded */
+    /* Of vertex_bytes and index_bytes, the bytes not sent because the buffer already held them
+     * from the frame before. */
+    uint64_t upload_skipped_bytes;
 } ZrGpuStats;
 /* Below this upload rate the layer warns that its upload memory is not in host memory. */
 enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };

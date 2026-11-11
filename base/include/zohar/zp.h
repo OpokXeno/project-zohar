@@ -135,8 +135,14 @@ int zp_gamepad_model(int device, char *out, size_t size);
 
 /* Returns 1 and fills out when an event was waiting, 0 otherwise. */
 int zp_poll_event(ZpEvent *out);
+/* Sleeps until an event of the platform is waiting or the time has gone by, without taking the
+ * event (zp_poll_event takes it). Returns 1 when an event is waiting. */
+int zp_wait_event(uint64_t timeout_ns);
 
 uint64_t zp_time_ns(void); /* monotonic */
+/* Names the calling thread for the system's tools (process monitors, profilers, debuggers). At
+ * most 15 characters are kept. */
+void zp_thread_set_name(const char *name);
 /* Sleeps until the monotonic time t without spinning for more than the last fraction of a millisecond. */
 void zp_sleep_until_ns(uint64_t t);
 void zp_wall_clock(ZpDateTime *out);

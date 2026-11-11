@@ -14,6 +14,9 @@
 
 #if defined(__linux__)
 #include <unistd.h>
+#if defined(__linux__)
+#include <pthread.h>
+#endif
 #endif
 
 struct ZpWindow {
@@ -395,6 +398,11 @@ int zp_display_find(const char *name) {
     return found;
 }
 
+int zp_wait_event(uint64_t timeout_ns) {
+    uint64_t ms = (timeout_ns + 999999) / 1000000;
+    return SDL_WaitEventTimeout(nullptr, static_cast<Sint32>(ms > 0x7fffffff ? 0x7fffffff : ms)) ? 1 : 0;
+}
+
 int zp_poll_event(ZpEvent *out) {
     while (SDL_PollEvent(&g.last_event)) {
         const SDL_Event &e = g.last_event;
@@ -518,6 +526,16 @@ int zp_gamepad_model(int device, char *out, size_t size) {
 
 uint64_t zp_time_ns(void) {
     return SDL_GetTicksNS();
+}
+
+void zp_thread_set_name(const char *name) {
+#if defined(__linux__)
+    char kept[16];
+    std::snprintf(kept, sizeof(kept), "%s", name);
+    pthread_setname_np(pthread_self(), kept);
+#else
+    (void)name;
+#endif
 }
 
 void zp_sleep_until_ns(uint64_t t) {

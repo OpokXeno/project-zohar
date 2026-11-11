@@ -3,9 +3,11 @@
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cfenv>
 #include <cmath>
+#include <cstdio>
 #include <condition_variable>
 #include <cstring>
 #include <mutex>
@@ -115,6 +117,9 @@ ZrtCoop *g_coop = nullptr;
 void thread_main(ZrtCoop *c, int index) {
     t_coop = c;
     t_index = index;
+    char name[16];
+    std::snprintf(name, sizeof(name), "game-%d", index);
+    zp_thread_set_name(name);
     zrt_float_mode_enter();
     {
         std::unique_lock<std::mutex> lock(c->mutex);
@@ -237,6 +242,15 @@ struct Clock {
 
 Clock g_clock;
 
+/* The work time of the frames since zrt_clock_take_work_us last took it. */
+struct WorkTimes {
+    std::mutex mutex;
+    uint64_t wait_end_ns = 0; /* when the last wait returned, 0 before the first */
+    std::vector<uint32_t> us;
+} g_work;
+
+const size_t kWorkKept = 8192;
+
 } // namespace
 
 void zrt_clock_set_field_period_ns(uint64_t period_ns) {
@@ -287,6 +301,19 @@ namespace {
 /* Waits until the frame that began at the previous wait has lasted the given fields. A new
  * logic frame is counted only when count is set. */
 void clock_wait_fields(int fields_per_frame, int *late, bool count) {
+    if (count) {
+        uint64_t start = zp_time_ns();
+        std::lock_guard<std::mutex> lock(g_work.mutex);
+        if (g_work.wait_end_ns && g_work.us.size() < kWorkKept)
+            g_work.us.push_back(static_cast<uint32_t>(std::min<uint64_t>((start - g_work.wait_end_ns) / 1000, UINT32_MAX)));
+    }
+    struct WaitEnd {
+        ~WaitEnd() {
+            uint64_t end = zp_time_ns();
+            std::lock_guard<std::mutex> lock(g_work.mutex);
+            g_work.wait_end_ns = end;
+        }
+    } wait_end;
     if (late)
         *late = 0;
     if (fields_per_frame < 1)
@@ -353,6 +380,15 @@ void clock_wait_fields(int fields_per_frame, int *late, bool count) {
 }
 
 } // namespace
+
+int zrt_clock_take_work_us(uint32_t *out, int max) {
+    std::lock_guard<std::mutex> lock(g_work.mutex);
+    int n = static_cast<int>(std::min<size_t>(g_work.us.size(), max > 0 ? static_cast<size_t>(max) : 0));
+    if (n > 0)
+        std::memcpy(out, g_work.us.data(), static_cast<size_t>(n) * sizeof(uint32_t));
+    g_work.us.clear();
+    return n;
+}
 
 void zrt_clock_wait_frame(int fields_per_frame, int *late) {
     clock_wait_fields(fields_per_frame, late, true);

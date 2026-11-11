@@ -9,6 +9,7 @@
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
+#include "zohar/zfs.h"
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
@@ -24,6 +25,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <vector>
 
 #define STB_IMAGE_WRITE_STATIC
@@ -93,7 +95,23 @@ struct Session {
     uint64_t stats_start_ns = 0, stats_last_turn_ns = 0, stats_session_start_ns = 0;
     uint64_t stats_turns = 0, stats_turn_sum_ns = 0, stats_turn_max_ns = 0, stats_frames_start = 0;
     uint64_t stats_upload_bytes = 0, stats_draws = 0;
+    uint64_t stats_vertex_bytes = 0, stats_index_bytes = 0, stats_uniform_bytes = 0, stats_texture_bytes = 0;
+    uint64_t stats_cpu_start_ns = 0, stats_logic_start = 0, stats_skipped_bytes = 0;
+    uint64_t stats_scene_vertices = 0, stats_scene_triangles = 0, stats_scene_us = 0, stats_scene_strips = 0;
+    ZpkCounters stats_reads_start = {};
+    std::vector<uint32_t> stats_work_us; /* the work time of each logic frame of the period */
+    std::string stats_state;             /* the game's state as its statistics text names it */
+    bool first_picture_logged = false;
+    uint64_t session_start_ns = 0;
 };
+
+/* The processor time the process has used so far, every thread and the system's share. */
+uint64_t process_cpu_ns() {
+    std::timespec t = {};
+    if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t) != 0)
+        return 0;
+    return static_cast<uint64_t>(t.tv_sec) * 1000000000ull + static_cast<uint64_t>(t.tv_nsec);
+}
 
 /* The resident memory of the process in KiB, 0 where the system does not say. */
 uint64_t resident_kib() {
@@ -125,10 +143,41 @@ void stats_turn(Session *s) {
     if (!s->stats_period_ns)
         return;
     uint64_t now = zp_time_ns();
+    if (!s->first_picture_logged && zr_context_frames(s->render) > 0) {
+        s->first_picture_logged = true;
+        zlog_write(s->log, ZLOG_INFO, "stats: first game picture %.0f ms after the session started",
+                   static_cast<double>(now - s->session_start_ns) / 1e6);
+    }
+    /* Each change of the game's state, with the session time and the logic frame. */
+    if (s->game && s->game->stats_text) {
+        char text[256] = "";
+        s->game->stats_text(text, sizeof(text));
+        const char *bar = std::strchr(text, '|');
+        if (bar) {
+            std::string state(text, static_cast<size_t>(bar - text));
+            if (state != s->stats_state) {
+                s->stats_state = state;
+                zlog_write(s->log, ZLOG_INFO, "stats: state %s at %.3f s, frame %llu", state.c_str(),
+                           static_cast<double>(now - s->session_start_ns) / 1e9,
+                           static_cast<unsigned long long>(zrt_clock_frame_count()));
+            }
+        }
+    }
     if (!s->stats_start_ns) {
         s->stats_start_ns = s->stats_session_start_ns = s->stats_last_turn_ns = now;
         s->stats_frames_start = zr_context_frames(s->render);
+        s->stats_cpu_start_ns = process_cpu_ns();
+        s->stats_logic_start = zrt_clock_frame_count();
+        zpk_counters(&s->stats_reads_start);
+        uint32_t discard[64];
+        while (zrt_clock_take_work_us(discard, 64) == 64) {
+        }
         return;
+    }
+    {
+        uint32_t taken[256];
+        int n = zrt_clock_take_work_us(taken, 256);
+        s->stats_work_us.insert(s->stats_work_us.end(), taken, taken + n);
     }
     uint64_t interval = now - s->stats_last_turn_ns;
     s->stats_last_turn_ns = now;
@@ -137,7 +186,19 @@ void stats_turn(Session *s) {
     s->stats_turn_max_ns = std::max(s->stats_turn_max_ns, interval);
     ZrGpuStats gpu = {};
     zr_gpu_last_stats(&gpu);
-    s->stats_upload_bytes += gpu.vertex_bytes + gpu.index_bytes + gpu.uniform_bytes + gpu.texture_write_bytes;
+    s->stats_upload_bytes += gpu.vertex_bytes + gpu.index_bytes + gpu.uniform_bytes + gpu.texture_write_bytes -
+                             gpu.upload_skipped_bytes;
+    s->stats_skipped_bytes += gpu.upload_skipped_bytes;
+    ZrSceneStats scene = {};
+    zr_scene_last_stats(&scene);
+    s->stats_scene_vertices += scene.vertices_in;
+    s->stats_scene_triangles += scene.triangles_out;
+    s->stats_scene_us += scene.cpu_microseconds;
+    s->stats_scene_strips += scene.highlight_strips + scene.reflection_strips;
+    s->stats_vertex_bytes += gpu.vertex_bytes;
+    s->stats_index_bytes += gpu.index_bytes;
+    s->stats_uniform_bytes += gpu.uniform_bytes;
+    s->stats_texture_bytes += gpu.texture_write_bytes;
     s->stats_draws += gpu.draws;
     if (now - s->stats_start_ns < s->stats_period_ns)
         return;
@@ -149,19 +210,63 @@ void stats_turn(Session *s) {
     char game_text[256] = "";
     if (s->game && s->game->stats_text)
         s->game->stats_text(game_text, sizeof(game_text));
+    /* The work time of the logic frames: average, median, 99th percentile and longest. */
+    std::vector<uint32_t> &work = s->stats_work_us;
+    double work_avg = 0, work_p50 = 0, work_p99 = 0, work_max = 0;
+    if (!work.empty()) {
+        uint64_t sum = 0;
+        for (uint32_t w : work)
+            sum += w;
+        std::sort(work.begin(), work.end());
+        work_avg = static_cast<double>(sum) / static_cast<double>(work.size()) / 1000.0;
+        work_p50 = work[work.size() / 2] / 1000.0;
+        work_p99 = work[std::min(work.size() - 1, work.size() * 99 / 100)] / 1000.0;
+        work_max = work.back() / 1000.0;
+    }
+    uint64_t logic = zrt_clock_frame_count();
+    double logic_frames = static_cast<double>(std::max<uint64_t>(logic - s->stats_logic_start, 1));
+    uint64_t cpu = process_cpu_ns();
+    double cpu_share = static_cast<double>(cpu - s->stats_cpu_start_ns) / static_cast<double>(now - s->stats_start_ns);
+    ZpkCounters reads = {};
+    zpk_counters(&reads);
     zlog_write(s->log, ZLOG_INFO,
-               "stats: t=%.0fs turns=%llu pictures=%llu turn-ms avg=%.2f max=%.1f rss=%.1fMiB game-mem=%.1fMiB "
-               "draws/turn=%.0f upload-KiB/turn=%.1f textures=%u (%.1fMiB) %s",
+               "stats: t=%.0fs turns=%llu pictures=%llu logic=%llu turn-ms avg=%.2f max=%.1f "
+               "work-ms avg=%.2f p50=%.2f p99=%.2f max=%.1f cpu=%.0f%% cpu-ms/frame=%.2f rss=%.1fMiB game-mem=%.1fMiB "
+               "draws/turn=%.0f upload-KiB/turn=%.1f (vtx=%.1f idx=%.1f uni=%.1f tex=%.1f, unchanged and not sent=%.1f) "
+               "textures=%u (%.1fMiB) "
+               "gpu-buffers=%.1fMiB scene: vertices=%.0f triangles=%.0f second-strips=%.0f vertex-stage-ms=%.2f "
+               "reads=%llu read-KiB=%.0f expanded-KiB=%.0f expand-ms=%.1f %s",
                static_cast<double>(now - s->stats_session_start_ns) / 1e9,
                static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
+               static_cast<unsigned long long>(logic - s->stats_logic_start),
                static_cast<double>(s->stats_turn_sum_ns) / turns / 1e6, static_cast<double>(s->stats_turn_max_ns) / 1e6,
+               work_avg, work_p50, work_p99, work_max, cpu_share * 100.0,
+               static_cast<double>(cpu - s->stats_cpu_start_ns) / logic_frames / 1e6,
                static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) / 1048576.0,
                static_cast<double>(s->stats_draws) / turns, static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
-               gpu.textures, static_cast<double>(gpu.texture_bytes) / 1048576.0, game_text);
+               static_cast<double>(s->stats_vertex_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_index_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_uniform_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_texture_bytes) / turns / 1024.0,
+               static_cast<double>(s->stats_skipped_bytes) / turns / 1024.0, gpu.textures,
+               static_cast<double>(gpu.texture_bytes) / 1048576.0, static_cast<double>(gpu.buffer_bytes) / 1048576.0,
+               static_cast<double>(s->stats_scene_vertices) / turns, static_cast<double>(s->stats_scene_triangles) / turns,
+               static_cast<double>(s->stats_scene_strips) / turns, static_cast<double>(s->stats_scene_us) / turns / 1000.0,
+               static_cast<unsigned long long>(reads.reads - s->stats_reads_start.reads),
+               static_cast<double>(reads.bytes - s->stats_reads_start.bytes) / 1024.0,
+               static_cast<double>(reads.bytes_expanded - s->stats_reads_start.bytes_expanded) / 1024.0,
+               static_cast<double>(reads.expand_ns - s->stats_reads_start.expand_ns) / 1e6, game_text);
     s->stats_start_ns = now;
     s->stats_frames_start = frames;
     s->stats_turns = s->stats_turn_sum_ns = s->stats_turn_max_ns = 0;
     s->stats_upload_bytes = s->stats_draws = 0;
+    s->stats_vertex_bytes = s->stats_index_bytes = s->stats_uniform_bytes = s->stats_texture_bytes = 0;
+    s->stats_skipped_bytes = 0;
+    s->stats_scene_vertices = s->stats_scene_triangles = s->stats_scene_us = s->stats_scene_strips = 0;
+    s->stats_cpu_start_ns = cpu;
+    s->stats_logic_start = logic;
+    s->stats_reads_start = reads;
+    work.clear();
 }
 
 /* Whether the guide button of a gamepad drives a control of the game in the profile in effect
@@ -476,6 +581,7 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
     }
     Session s;
+    s.session_start_ns = zp_time_ns();
     s.step = args.step;
     s.no_input = args.no_input;
     s.capture_path = args.capture_path;
@@ -529,6 +635,8 @@ int app_run_session(const AppArgs &args) {
     ui_apply_language(zcfg_get_string(ui_options.language), s.log);
 
     /* The game's data. */
+    const uint64_t packs_start = zp_time_ns();
+    const uint64_t resident_before_packs = resident_kib();
     ZfsSystem *files = zfs_create(2);
     zfs_set_reads_complete_at_poll(files, args.step);
     std::string pack = args.pack.empty() ? app_pack_path(game) : args.pack;
@@ -556,6 +664,12 @@ int app_run_session(const AppArgs &args) {
 
     /* Mods and translations go above every pack (overrides.cpp). */
     overrides_mount(files, override_setting, args.overrides, s.log);
+    if (args.stats_every > 0)
+        zlog_write(s.log, ZLOG_INFO, "stats: the packs opened in %.1f ms, %.1f ms after the session started, resident "
+                   "memory %.1f MiB before and %.1f MiB after",
+                   static_cast<double>(zp_time_ns() - packs_start) / 1e6,
+                   static_cast<double>(zp_time_ns() - s.session_start_ns) / 1e6,
+                   static_cast<double>(resident_before_packs) / 1024.0, static_cast<double>(resident_kib()) / 1024.0);
 
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";
@@ -634,8 +748,12 @@ int app_run_session(const AppArgs &args) {
         ZpDateTime date = step_date(0);
         zp_wall_clock_fix(&date);
         zlog_write(s.log, ZLOG_INFO, "deterministic run: the frame clock steps");
-    } else if (!args.audio_out.empty()) {
-        zlog_write(s.log, ZLOG_WARN, "--audio-out needs --step, no sound file is written");
+    } else {
+        if (!args.audio_out.empty())
+            zlog_write(s.log, ZLOG_WARN, "--audio-out needs --step, no sound file is written");
+        /* A hidden run is automated: its sound is mixed at the real rate and played nowhere. */
+        if (args.hidden)
+            za_dev_set_silent(true);
     }
     /* The display options, followed from now on. A deterministic run does not wait for the
      * display and keeps the clock and the sound of the step mode. */
