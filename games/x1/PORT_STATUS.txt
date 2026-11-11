@@ -660,3 +660,7 @@ src/main/tch.c
 src/main/tch.h
 include/main/tch.h
 src/main/unit6003.c
+src/main/file.c
+src/main/file.h
+src/main/file.private.h
+include/main/file.h

@@ -25,8 +25,8 @@ typedef union {
 } FileChecksumData;
 
 /*
- * The file menu's work block: MenuFileMain takes 0x80 bytes, 0x80-aligned, from
- * the menu work area, clears them and stores the pointer in FileWork.
+ * The file menu's work block, 0x80 bytes: MenuFileMain clears it and stores its address in
+ * FileWork. The original took it from the menu work area.
  */
 typedef struct FileWorkBlock {
     unsigned char input_flags; /* bit 0 enables the explanatory text */

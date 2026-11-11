@@ -344,16 +344,6 @@ X1_PENDING void x1_MenuEther(void) {
     NOTE("the ether menu (MenuEther)");
 }
 
-/* ---- Load screen texts and background (main/file.c) ---- */
-
-X1_PENDING const char x1_MenuItemCancelText[1] = "";
-X1_PENDING const char x1_MenuItemInfoLabelsText[1] = "";
-X1_PENDING void x1_endBackTexDraw(unsigned char *color) {
-    X1_PENDING_CALLED();
-    (void)color;
-    NOTE("the menu background (endBackTexDraw)");
-}
-
 /* ---- Models of the menus (main/menu_model.c) ---- */
 
 X1_PENDING void x1_MenuModelAllBreak(void) {

@@ -174,15 +174,6 @@ unsigned int x1_boot_session_ends(void) {
  * Weak definitions of functions whose files are not in the build yet. The real function
  * replaces its stand-in at link time, and the stand-in is then deleted here. */
 
-/* The load screen (main/file.c). 0 is its answer for "nothing was loaded", with which the
- * title screen starts over. */
-X1_PENDING int x1_MenuFileMain(int mode) {
-    X1_PENDING_CALLED();
-    (void)mode;
-    zlog_write(log_channel(), ZLOG_WARN, "not ported: the load screen (MenuFileMain). Back to the title screen");
-    return 0;
-}
-
 /* Initialisations of the system library that the start-up calls in the original order. */
 X1_PENDING void x1_xglPacketInit(void) {}
 X1_PENDING void x1_xglMenuInitial(void) {}

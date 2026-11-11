@@ -14,12 +14,38 @@
 #include "main/map_1.h"
 #include "main/menu_para_pt_rate_get.h"
 #include "main/xgl_mc.h"
+#include "main/xgl_pad.h"
+#include "main/xgl_font.h"
+#include "main/xgl_sound.h"
+#include "main/xgl_task.h"
+#include "main/xgl_thread.h"
+#include "main/window_tex_load.h"
+#include "main/game_snap_shot.h"
+#include "tya_draw_gauge.h"
+#include "main/tya_draw_gauge.h"
+#include "x1_field_screens.h"
+#include "x1_frame.h"
+#include "zohar/zlog.h"
+#include "zohar/zr.h"
 
 /* FileWork->text_index / MenuFileMain's mode: what the menu was opened for. */
 #define FILE_MODE_SAVE 0
 #define FILE_MODE_LOAD 1
 
-/* The file menu's state machine (FileWork->state, set from FileWork->command). */
+/*
+ * The file menu's state machine (FileWork->state, set from FileWork->command).
+ *
+ * The port's card is the save store (main/xgl_mc.c): one formatted card in port 0 whose
+ * free space never runs out, and an empty port 1. A save of 165 KB fits in each of the 99
+ * slots, and the store does not change while the screen is open. So the screens of an
+ * unformatted card (CARD_UNFORMATTED to FORMAT_FAILED), of a card without room
+ * (NO_CARD_SPACE) and of a card taken out during the screen cannot be reached. The screens
+ * of the empty port 2 (the buzzer and "No Memory Card (PS2) in MEMORY CARD slot 2."), of a
+ * device without saves (NO_SAVE_DATA) and of a failed read or write of the store
+ * (ERROR_REQUEST_FAILED, ERROR_NO_CARD after a failed directory read, ERROR_CANNOT_ACCESS
+ * after a failed slot read) are reached as on the console. The hard disk states are reached
+ * through FileWork->use_hdd, which nothing sets, as in the original.
+ */
 enum FileMenuState {
     FILE_STATE_SELECT_DEVICE = 0x24, /* memory card 1, memory card 2 or Cancel */
     FILE_STATE_CHECK_DEVICE = 0x25,  /* free space and save directory */
@@ -65,6 +91,7 @@ enum FileSlotState {
 #define FILE_ENTRY_UNUSABLE 100 /* ... for FILE_SLOT_FULL */
 #define FILE_ENTRY_CORRUPT 101  /* ... for FILE_SLOT_CORRUPT */
 #define FILE_ENTRY_SNAPSHOT 102 /* the current game's snapshot */
+#define FILE_ENTRY_COUNT 103
 
 /* The map whose saves are counted in unit_map_count; the load list refuses
  * such saves. Map names are two 33-byte lines. */
@@ -82,23 +109,18 @@ enum FileSlotState {
 #define FILE_CARD_SAVE_KB 165
 #define FILE_HDD_SAVE_KB 225
 
-/* Thumbnails are 4 KB JPEGs; five decoder buffers hold the slots around
- * the cursor. */
-#define FILE_THUMBNAIL_SIZE 0x1000
+/* Thumbnails are 4 KB JPEGs of 128 by 112 pixels; five decoder buffers hold the slots
+ * around the cursor. */
+#define FILE_THUMBNAIL_SIZE X1_SAVE_THUMBNAIL_SIZE
 #define FILE_THUMBNAIL_QUALITY 30
-
-/* MenuFileMain stages its buffers from this fixed main-memory address on: the
- * card data image, the system block, the JPEG decoder slots and the object
- * table, each region starting 0x800-aligned. */
-#define FILE_STAGING_BASE 0x01000000
-#define FILE_STAGING_ALIGN 0x800
-#define FILE_CARD_DATA_BUF_SIZE 0x12000
-#define FILE_SYSTEM_BLOCK_SIZE 0x258
-#define FILE_JPEG_AREA_SIZE 0x46500
-#define FILE_OBJECT_AREA_SIZE 0x696a0
-#define FILE_EXIST_CHECK_SIZE 0x2000
+#define FILE_THUMBNAIL_WIDTH 128
+#define FILE_THUMBNAIL_HEIGHT 112
 #define FILE_JPEG_BUFFERS 5
-#define FILE_JPEG_SLOT_SIZE 0xe100
+
+/* The card data image (data\carddata.new, the icon files of a save folder) and the
+ * directory scan work. */
+#define FILE_CARD_DATA_BUF_SIZE 0x12000
+#define FILE_EXIST_CHECK_SIZE 0x2000
 
 /* Party members stored per save, and the face icons a panel shows. */
 #define FILE_PARTY_IDS_MAX 16
@@ -167,8 +189,9 @@ enum FilePanelState {
 #define FILE_INPUT_ENTER 1 /* the state was just entered */
 #define FILE_INPUT_SKIP 2  /* no pad input on the first frame */
 
-/* GameLoopState.runtime_flags: set while the file menu is up. */
-#define FILE_RUNTIME_FLAG_MENU_OPEN 0x04000000
+/* GameLoopState.flags: set while the file menu is up. The field stops its effects under
+ * the bit, as during the U.M.N. simulation. */
+#define FILE_RUNTIME_FLAG_MENU_OPEN GAME_FLAG_UMN
 
 /* FileObjectSystem.load_state: FileObjectAllLoad's progress. */
 enum FileLoadState {
@@ -207,37 +230,22 @@ enum FileLoadState {
 /* Gauge steps of the card's save-folder creation (FILE_STATE_SAVE_CREATE). */
 #define FILE_CREATE_STEPS 7
 
-typedef struct FileThumbnailRequest {
-    u32 source;
-    u32 destination;
-    u8 unmodeled_08[8];
-    u16 destination_x;
-    u16 destination_y;
-    u16 width;
-    u16 height;
-    u8 unmodeled_18[8];
-} FileThumbnailRequest;
+/* The back buffer drawn over the whole screen (endBackTexDraw): texels (0, 0) to (512, 448)
+ * on the sprite from (-0.5, -0.5) to (511.5, 447.5) of the screen, in the drawing space with
+ * 4 fraction bits. */
+#define FILE_BACK_X0 28664
+#define FILE_BACK_Y0 29176
+#define FILE_BACK_X1 0x8ff8
+#define FILE_BACK_Y1 0x8df8
 
-/* FileWork+0x09 is the signed current-slot byte used by the JPEG routines. */
-typedef struct FileWorkCurrentSlotView {
-    unsigned char unmodeled_00[0x09];
-    signed char current_slot;
-} FileWorkCurrentSlotView;
-
-/* Five decoder buffers are FILE_JPEG_SLOT_SIZE bytes apart; their signed object number is at offset 1. */
+/*
+ * A thumbnail decoder buffer: the object number whose thumbnail it holds (-1 for none) and
+ * the picture, RGBA, which the print module uploads and draws (END_PRINT_CMD_THUMBNAIL). The
+ * original kept a transfer tag before the picture, for the transfer to the texture area.
+ */
 typedef struct FileJpegDecodeSlotView {
-    unsigned char unmodeled_00;
     signed char number;
-    unsigned char unmodeled_02[0x80 - 0x02];
-    unsigned int dma_qwc;
-    unsigned int dma_address;
-    unsigned int vif_nop;
-    unsigned int vif_directhl;
-    unsigned int gif_tag_low;
-    unsigned int gif_tag_high;
-    unsigned int gif_regs_low;
-    unsigned int gif_regs_high;
-    unsigned char x1_image[FILE_JPEG_SLOT_SIZE - 0xa0];
+    unsigned char x1_image[FILE_THUMBNAIL_WIDTH * FILE_THUMBNAIL_HEIGHT * 4];
 } FileJpegDecodeSlotView;
 
 typedef struct FileObjectEntryView {
@@ -247,18 +255,19 @@ typedef struct FileObjectEntryView {
     signed char number;
     unsigned char unmodeled_1006;
     signed char chapter;
-    signed char leader;
+    signed char shion_level;
     unsigned char unmodeled_1009[3];
     int map_number;
     int party_ids[FILE_PARTY_IDS_MAX];
-    u64 play_time;
-    /* The packed time word is the first four bytes of the clock. */
+    u64 money;
+    /* The number field shows the clock through its first four bytes. */
     union {
         XglClock clock;
         unsigned int packed;
     } elapsed;
 } FileObjectEntryView;
 
+/* The rectangle of a scissor command: the print module's PrintRect. */
 struct FilePassClip {
     short x;
     short y;
@@ -267,24 +276,21 @@ struct FilePassClip {
     short height;
 };
 
-struct FileFaceSprite {
-    signed char state;
-    unsigned char unmodeled_01[3];
-    short x;
-    short y;
-    int color;
-    signed char channels[4];
-    unsigned char unmodeled_10[0x24 - 0x10];
-    short sprite_id;
-    unsigned char unmodeled_26[2];
-};
+/* A face icon: one record that eSpriteSet fills and eSpriteMain draws (main/e_number_main.c
+ * reads it through two views). */
+typedef union FileFaceSprite {
+    ESprite set;
+    ESpriteMainData draw;
+} FileFaceSprite;
 
+/* The record of the thumbnail command, the print module's PrintThumbnailInfo: position,
+ * depth, color and the picture. */
 struct FileThumbnailPacket {
     short x;
     short y;
     int color;
     signed char channels[4];
-    void *packet;
+    const void *x1_image;
 };
 
 struct FileThumbnailContext {
@@ -295,24 +301,20 @@ struct FileThumbnailContext {
     short x;
     short y;
     int color;
-    /* The window and the widgets drawn in it form one record at +0x0c. */
+    /* The window and the widgets drawn in it. */
     struct FileThumbnailBody {
         WindowDX window;
         ETagFontMainData labels[2];
-        unsigned char unmodeled_1d4[0x1f4 - 0x1d4];
         EMessageParam messages[2];
         ENumberMainData numbers[5];
-        unsigned char unmodeled_54c[0x62c - 0x54c];
-        struct FileFaceSprite faces[FILE_PARTY_FACES_MAX];
-        unsigned char unmodeled_71c[0x76c - 0x71c];
+        FileFaceSprite faces[FILE_PARTY_FACES_MAX];
     } body;
-    /* The slot tab above the panel, one record at +0x778. */
+    /* The slot tab above the panel. */
     struct FileThumbnailTab {
         ETagFontMainData label;
         ENumberMainData number;
         ERibbonMainData ribbon;
     } tab;
-    unsigned char unmodeled_898[0x908 - 0x898];
     struct FileThumbnailPacket thumbnail;
 };
 
@@ -335,25 +337,79 @@ typedef struct FilePasWork {
     int color;
     WindowDX window;
     EMessageParam messages[FILE_PAS_MESSAGES];
-    unsigned char unmodeled_338[0x3c0 - 0x338];
     struct FilePassClip rect;
 } FilePasWork;
+
+/*
+ * The message panel of the information window, which MenuInfoWindow
+ * (main/menu_top_command_check.c) fills and draws: the record MenuTopInfoPanel of that file's
+ * own header, member for member. The screen sets the position, the input lock and the text.
+ */
+typedef struct FileInfoScrollSprite {
+    short x;
+    short y;
+    int color;
+    unsigned char unmodeled_08[4];
+    unsigned char r;
+    unsigned char g;
+    unsigned char b;
+    unsigned char a;
+    short x1_image;
+    unsigned char unmodeled_12[2];
+} FileInfoScrollSprite;
+
+typedef struct FileInfoBox {
+    short x;
+    short y;
+    int color;
+    short width;
+    short height;
+} FileInfoBox;
+
+typedef struct FileInfoQuad {
+    unsigned char mode;
+    unsigned char flag;
+    short x1_image;
+    unsigned char unmodeled_04[12];
+    struct {
+        int x;
+        int y;
+        int color;
+        unsigned char unmodeled_0c[4];
+    } vertex[4];
+    struct {
+        unsigned char r;
+        unsigned char g;
+        unsigned char b;
+        unsigned char a;
+    } rgba[4];
+} FileInfoQuad;
 
 struct FileInfoWindowData {
     short x;
     short y;
-    unsigned char unmodeled_04[4];
-    int mode;
+    signed char flag;
+    unsigned char page;
+    unsigned char lineCount;
+    unsigned char blink;
+    int mode; /* MenuTopInfoPanel.inputLock */
     const char *text;
+    EMessageParam message;
+    FileInfoScrollSprite scroll;
+    FileInfoBox box;
+    FileInfoBox clip;
+    int texture;
+    unsigned char unmodeled_84[12];
+    FileInfoQuad footer;
+    FileInfoQuad header;
+    FileInfoQuad border;
 };
 
 struct FileInfoContext {
     unsigned char unmodeled_00[4];
     int work;
     WindowDX window;
-    unsigned char unmodeled_19c[0x1b0 - 0x19c];
     struct FileInfoWindowData contents;
-    unsigned char unmodeled_1c0[0x360 - 0x1c0];
     char text[256];
 };
 
@@ -405,40 +461,13 @@ struct FileProgressTexts {
     const char *text[4];
 };
 
-struct FileLoadGauge {
-    short x;
-    short y;
-    unsigned int vertex_attribute;
-    short width;
-    short height;
-    unsigned short current;
-    unsigned short maximum;
-    struct FileGaugeColor {
-        unsigned char red;
-        unsigned char green;
-        unsigned char blue;
-        unsigned char alpha;
-    } filled_color;
-    struct FileGaugeColor unfilled_color;
-};
-
-struct FileSelectItem {
-    const char *text;
-    unsigned char unmodeled_04[4];
-    signed char color_state;
-    unsigned char unmodeled_09[3];
-};
-
-struct FileSelectList {
-    unsigned char unmodeled_00[2];
-    unsigned short layout_mode;
-    int selected;
-    const char *title;
-    const char *confirmation_data;
-    struct FileSelectItem *items;
-    unsigned char unmodeled_14[0x5f8 - 0x14];
-};
-
+/*
+ * The selection windows: the device list (lists 0 and 1, with the entries) and the yes/no
+ * prompts (lists 2 and 3). Each list is the panel that MenuSelectWindow
+ * (main/menu_top_command_check.c) draws in its window: rows is the layout, x1_cursor the
+ * selected row, text and heading the lines of a prompt and commands the entries of a list.
+ * An entry's locked byte greys it out.
+ */
 struct FileSelectContext {
     unsigned char unmodeled_00[2];
     unsigned char initial_flags;
@@ -447,8 +476,8 @@ struct FileSelectContext {
     unsigned char animation_flags[4];
     short targets[4];
     WindowDX windows[4];
-    struct FileSelectList lists[4];
-    struct FileSelectItem entries[6];
+    MenuTopMenuPanel lists[4];
+    MenuTopCommandEntry entries[6];
 };
 
 struct FileSelectSource {
@@ -456,36 +485,27 @@ struct FileSelectSource {
     const char *title;
 };
 
-/*
- * PadData as MenuFile reads it: a TU-local view of the 0xd0-byte pad object
- * (src/main/input.c lists the other views). held/pressed keep the PadPrefix
- * names at +0x28/+0x2a; the panel cursor tests 0x1000/0x4000 in the +0x30
- * halfword, and mappedRepeat is the +0x34 halfword of PadPrefix.
- */
-typedef struct FileMenuPadData {
-    unsigned char unmodeled_00[0x28];
-    u16 half_28;
-    u16 half_2a;
-    u16 half_2c;
-    u16 half_2e;
-    u16 half_30;
-    u16 mappedPressed;
-    u16 mappedRepeat;
-} FileMenuPadData;
+/* The work areas of the screen's five tasks. The original placed them after the work block
+ * in the menu work area at fixed distances, which held the records of its own layout. */
+typedef struct FileTaskWork {
+    FilePasWork pas;
+    struct FileInfoContext info;
+    struct FileSelectContext select;
+    FileExplanation explanation;
+    struct FileDataContext data;
+} FileTaskWork;
 
-/* The card number as MenuFilePas and MenuFile read it for the panel target
-   and the create request: through a one-member union (alias set 0), so the
-   load is not ordered before the short stores that precede it. The field
-   itself stays an int: MenuFile's device-selection store must be an ordinary
-   int store, which kills the gcse load of FileWork (an alias-set-0 int union
-   store does not). */
-typedef union FileCardNumber {
-    int number;
-} FileCardNumber;
+char x1_MenuFileSlot1Text[8] = "slot 1";
+char x1_MenuFileSlot2Text[8] = "slot 2";
+char x1_MenuFileHardDiskDriveText[16] = "Hard Disk Drive";
+char x1_MenuFileFormatText[8] = "Format";
+char x1_MenuFileLoadText[8] = "Load";
+char x1_MenuFileSaveText[8] = "Save";
+char x1_MenuFileCancelText[8] = "Cancel.";
+char x1_MenuFileHardDiskDrivePath[24] = "/Hard Disk Drive";
+char x1_MenuFileMemoryCardSlot2Path[24] = "/MEMORY CARD slot 2";
+char x1_MenuFileMemoryCardSlot1Path[32] = "/MEMORY CARD slot 1";
 
-extern char x1_MenuFileSlot1Text[];
-extern char x1_MenuFileSlot2Text[];
-extern char x1_MenuFileHardDiskDriveText[];
 extern const struct FileDeviceTexts x1_fileDeviceTexts;
 extern const struct FileOperationTexts x1_fileOperationTexts;
 extern const struct FileSelectionTexts x1_fileSelectionTexts;
@@ -520,16 +540,9 @@ extern const char x1_cannotSaveText[];
 extern const char x1_cannotLoadText[];
 extern char x1_slotNumberText[];
 static char *msg00_5_0036D668[];
-extern FileMenuPadData x1_PadData;
 extern const char x1_shortNumberFormat[];
 extern const char x1_memoryCardMarkerText[];
 extern const char x1_wideNumberFormat[];
-extern char x1_MenuFileMemoryCardSlot2Path[24];
-extern char x1_MenuFileLoadText[8];
-extern char x1_MenuFileFormatText[8];
-extern char x1_MenuFileSaveText[8];
-extern char x1_MenuFileHardDiskDrivePath[24];
-extern char x1_MenuFileMemoryCardSlot1Path[32];
 extern const char x1_savingText[16];
 extern const char x1_formattingText[16];
 extern const char x1_loadingText[16];
@@ -554,36 +567,23 @@ extern const char x1_maxSaveFilesHddText[64];
 extern const char x1_maxSaveFilesExceededText[104];
 extern const char x1_maxFoldersExceededText[104];
 extern const char x1_notEnoughSpaceText[56];
-extern char x1_MenuFileCancelText[8];
 
-void x1_WindowSPSet(WindowSPCursor *x1_cursor);
-void x1_WindowSPMain(WindowSPCursor *x1_cursor);
-void x1_WindowSPSelectJump(WindowSPCursor *x1_cursor, int selection);
+/* The pads (main/xgl_pad.c): pressed is the buttons pressed this frame, directions the
+ * buttons and directions held, direction_repeated the held ones that repeat. */
+extern XglPadRecord x1_PadData[2];
+/* main/e_number_main.c defines these on the two views of a sprite record. */
+void x1_eSpriteSet(ESprite *sprite, short spriteId);
+void x1_eSpriteMain(ESpriteMainData *sprite);
 void x1_FileJpegDecode(int number);
-void x1_tyaDrawGauge(struct FileLoadGauge *progress);
-void x1_MenuCfTaikiPush(void);
-void x1_MenuCfTaikiPop(void);
-unsigned char *x1_MenuBgTaskInit(void *work, int mode);
-void *x1_xglTaskInitial(void *work, int entries, int mode);
-void x1_MenuBgTaskMain(void);
-void x1_MenuBgTaskBreak(void);
-void x1_MenuLoadInit(void);
-void x1_MenuFontLoad(int mode, int wait);
-void x1_WindowTexLoad(int mode, int resource);
-void *x1_MenuSaveMapTextLoad(void *work, int mode);
-void x1_MenuLoadFile(const unsigned char *name, void *destination);
-void x1_MenuWorkEndCheck(void *end);
-int x1_MenuLoadSync(void);
-int x1_GameSnapShotSaveThumbnail(int quality, void *destination);
-void x1_GameSnapShotCheck(void);
-void exit(int status);
-void *x1_MenuWorkEndGet(void);
+void x1_MenuLoadFile(const char *name, void *destination);
 void x1_MenuFile(void);
 void x1_FileThumbnailDisp(struct FileThumbnailContext *panel);
-extern int x1_xglHddMcLoad(struct HddLoadRequest *request);
-extern int x1_MenuSelectMove(int selection, int count, int wrap);
-extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
-extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
+extern int x1_xglHddMcLoad(void *save);
+/* main/window_tex_load.c, main/menu_1.c and main/xgl_font.c, without a public declaration. */
+int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
+void *x1_MenuSaveMapTextLoad(void *work, int mode);
+void x1_xglFontDebugHex(int x, int y, unsigned int value, int count);
+void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
 
 static char *name_0_0036D628[3] = {
     x1_MenuFileSlot1Text,
@@ -645,7 +645,21 @@ const char x1_itemsText[8] = "Items";
 
 const char x1_MenuItemCancelText[8] = "Cancel.";
 
-static struct FileLoadGauge gauge;
+static TyaGaugeArgs gauge;
+
+/*
+ * The screen's records. The original took the work block from the menu work area and put the
+ * buffers at a fixed address of main memory, the start of the field's player block, which
+ * GameCfPlayerLoadResource then loads again after a save. They are the port's own here.
+ */
+static FileWorkBlock fileWorkBlock;
+static FileTaskWork fileTaskWork;
+static unsigned char fileCardData[FILE_CARD_DATA_BUF_SIZE];
+static FileObjectSystem fileObjectSystem;
+static FileJpegDecodeSlotView fileJpegSlots[FILE_JPEG_BUFFERS];
+static FileObjectEntryView fileObjects[FILE_ENTRY_COUNT];
+static FileSaveRecord fileSaveRecord;
+static unsigned char fileExistCheck[FILE_EXIST_CHECK_SIZE];
 
 /* Bumps the save version and recomputes the checksum. */
 static void VersionUpDate(SaveDataHeader *save_data) {
@@ -655,10 +669,11 @@ static void VersionUpDate(SaveDataHeader *save_data) {
 
 /*
  * Converts a version 0 save record to version 1: copies the head and block
- * fields, clears the added ones and bumps the version.
+ * fields, clears the added ones and bumps the version. The record is built in static
+ * storage: it is as large as the save block.
  */
 static void VersionChange00To01(SaveDataVersions *save_data) {
-    SaveData01 new_data;
+    static SaveData01 new_data;
 
     new_data.added_40 = 0;
     new_data.head = save_data->version_00.head;
@@ -694,38 +709,86 @@ void x1_FileObjectDataClear(void) {
         x1_FileJpegDec[i].number = -1;
 }
 
-/* Decodes the JPEG at source into destination through xglJpegDecode. */
-void x1_FileThumbnailDecode(u32 source, u32 destination) {
-    FileThumbnailRequest request;
+/*
+ * Tells whether a thumbnail can be decoded into a decoder buffer: a JPEG of 128 by 112 pixels
+ * whose segments and end marker lie inside its FILE_THUMBNAIL_SIZE bytes. The decoder trusts
+ * its input and writes the picture's own size, so a damaged thumbnail of a save with a valid
+ * checksum would make it read past the thumbnail or write past the buffer. The original
+ * decoded every thumbnail. A save of the game always holds a valid one.
+ */
+static int FileThumbnailValid(const unsigned char *jpeg) {
+    int at = 2;
+    int length;
+    int i;
 
+    if (jpeg[0] != 0xff || jpeg[1] != 0xd8)
+        return 0;
+    while (at + 4 <= FILE_THUMBNAIL_SIZE) {
+        if (jpeg[at] != 0xff)
+            return 0;
+        length = (jpeg[at + 2] << 8) | jpeg[at + 3];
+        if (length < 2 || at + 2 + length > FILE_THUMBNAIL_SIZE)
+            return 0;
+        switch (jpeg[at + 1]) {
+        case 0xc0:
+            if (length < 7 || ((jpeg[at + 5] << 8) | jpeg[at + 6]) != FILE_THUMBNAIL_HEIGHT ||
+                ((jpeg[at + 7] << 8) | jpeg[at + 8]) != FILE_THUMBNAIL_WIDTH)
+                return 0;
+            break;
+        case 0xda:
+            for (i = at + 2 + length; i + 1 < FILE_THUMBNAIL_SIZE; i++) {
+                if (jpeg[i] == 0xff && jpeg[i + 1] == 0xd9)
+                    return 1;
+            }
+            return 0;
+        }
+        at += 2 + length;
+    }
+    return 0;
+}
+
+/* Decodes the JPEG at source into destination through xglJpegDecode, 32-bit pixels in rows of
+ * the picture's width. A thumbnail that cannot be decoded leaves the buffer black. */
+void x1_FileThumbnailDecode(unsigned char *source, unsigned char *destination) {
+    JpegDecodeControl request;
+
+    if (!FileThumbnailValid(source)) {
+        memset(destination, 0, FILE_THUMBNAIL_WIDTH * FILE_THUMBNAIL_HEIGHT * 4);
+        zlog_write(zlog_channel("x1"), ZLOG_WARN, "save screen: a save thumbnail is damaged and is not shown");
+        return;
+    }
     memset(&request, 0, sizeof(request));
     request.source = source;
     request.destination = destination;
-    request.destination_x = 0;
-    request.destination_y = 0;
-    request.width = 0;
-    request.height = 0;
+    request.originX = 0;
+    request.originY = 0;
+    request.imageLimits.width = 0;
+    request.imageLimits.height = 0;
     x1_xglJpegDecode(&request);
 }
 
 /*
  * Computes the checksum of a save record: a weighted sum of its bytes, taken
- * with the stored checksum field cleared.
+ * with the stored checksum field cleared. The original summed a copy of the record with the
+ * field cleared. The port sums the record and counts the field's bytes as zero, which gives
+ * the same sum without a second block on the stack.
  */
 void x1_FileCheckSumGet(FileChecksumData *source, long long *checksum) {
-    FileChecksumData local = *source;
-    byte *data = local.data;
+    const byte *data = source->data;
+    const size_t field = offsetof(FileChecksumData, fields.stored_checksum);
     unsigned int count = 0;
     int i = 0;
+    long long sum = 0;
 
-    local.fields.stored_checksum = 0;
-    *checksum = 0;
     do {
-        *checksum += (long long)*data * i + 0x7ca;
+        byte value = count >= field && count < field + sizeof(source->fields.stored_checksum) ? 0 : *data;
+
+        sum += (long long)value * i + 0x7ca;
         ++data;
         ++i;
         ++count;
     } while (count <= 0x163af);
+    *checksum = sum;
 }
 
 int x1_FileCheckSumCheck(FileChecksumData *data) {
@@ -746,7 +809,7 @@ void x1_FileObjectDataInput(int number, int state) {
     int *party_ids;
     PartyDataPrefix *party;
     short map_number;
-    u64 play_time;
+    u64 money;
     unsigned char *thumbnail;
 
     memset(entry, 0, sizeof(*entry));
@@ -764,12 +827,12 @@ void x1_FileObjectDataInput(int number, int state) {
         } else {
             party_ids = entry->party_ids;
             entry->chapter = x1_FileSaveData->chapter;
-            entry->leader = x1_FileSaveData->leader;
+            entry->shion_level = x1_FileSaveData->shion_level;
             map_number = x1_FileSaveData->map_number;
-            play_time = x1_FileSaveData->play_time;
+            money = x1_FileSaveData->money;
             entry->elapsed.clock = x1_FileSaveData->elapsed;
             entry->map_number = map_number;
-            entry->play_time = play_time;
+            entry->money = money;
             x1_PartyTimeDispChange(&entry->elapsed.clock);
             party = &x1_FileSaveData->party;
             memset(party_ids, 0, sizeof(entry->party_ids));
@@ -826,15 +889,7 @@ void x1_FileJpegDecode(int number) {
     slot = jpeg;
     for (i = 0; i < FILE_JPEG_BUFFERS; ++i) {
         if (slot->number < 0) {
-            x1_FileThumbnailDecode((u32)entry->thumbnail, (u32)slot->x1_image);
-            slot->dma_qwc = 0;
-            slot->dma_address = 0;
-            slot->vif_nop = 0;
-            slot->vif_directhl = 0x51000e01;
-            slot->gif_tag_low = 0x8e00;
-            slot->gif_tag_high = 0x08000000;
-            slot->gif_regs_low = 0;
-            slot->gif_regs_high = 0;
+            x1_FileThumbnailDecode(entry->thumbnail, slot->x1_image);
             entry->jpeg = slot;
             slot->number = number;
             return;
@@ -862,10 +917,7 @@ void x1_FileObjectJpegDecChange(int number) {
     int i;
 
     for (i = 0; i < FILE_JPEG_BUFFERS; ++i) {
-        /* The original adds the slot offset to the buffer address as integers
-         * (addu offset, base); pointer arithmetic swaps the addu operands. */
-        FileJpegDecodeSlotView *slot =
-            (FileJpegDecodeSlotView *)(i * sizeof(FileJpegDecodeSlotView) + (u32)x1_FileJpegDec);
+        FileJpegDecodeSlotView *slot = &x1_FileJpegDec[i];
 
         if (slot->number == number) {
             slot->number = -1;
@@ -881,15 +933,8 @@ void x1_FileObjectJpegDecChange(int number) {
  * runs and 0 once it has finished or failed.
  */
 int x1_FileObjectAllLoad(void) {
-    struct FileHddLoadRequest {
-        int slot;
-        FileSaveRecord *data;
-        int size;
-    } hdd_request;
-    McRequestArguments card_request;
-    int x1_xglHddMcLoadMount(void);
-    int x1_xglHddMcLoadCore(void *request);
-    int x1_xglHddMcUmount(void);
+    struct HddLoadRequest hdd_request;
+    McRequestArguments card_request = {0};
     int index;
     int loaded_count;
     int state;
@@ -909,14 +954,14 @@ int x1_FileObjectAllLoad(void) {
         gauge.height = FILE_GAUGE_HEIGHT;
         gauge.current = 0;
         gauge.maximum = 0;
-        gauge.filled_color.red = FILE_GAUGE_FILLED_RED;
-        gauge.filled_color.green = FILE_GAUGE_FILLED_GREEN;
-        gauge.filled_color.blue = FILE_GAUGE_FILLED_BLUE;
-        gauge.filled_color.alpha = FILE_GAUGE_ALPHA;
-        gauge.unfilled_color.red = FILE_GAUGE_UNFILLED;
-        gauge.unfilled_color.green = FILE_GAUGE_UNFILLED;
-        gauge.unfilled_color.blue = FILE_GAUGE_UNFILLED;
-        gauge.unfilled_color.alpha = FILE_GAUGE_ALPHA;
+        gauge.filled_color[0] = FILE_GAUGE_FILLED_RED;
+        gauge.filled_color[1] = FILE_GAUGE_FILLED_GREEN;
+        gauge.filled_color[2] = FILE_GAUGE_FILLED_BLUE;
+        gauge.filled_color[3] = FILE_GAUGE_ALPHA;
+        gauge.unfilled_color[0] = FILE_GAUGE_UNFILLED;
+        gauge.unfilled_color[1] = FILE_GAUGE_UNFILLED;
+        gauge.unfilled_color[2] = FILE_GAUGE_UNFILLED;
+        gauge.unfilled_color[3] = FILE_GAUGE_ALPHA;
         __builtin_memset(&initial_work->hdd_result, 0, sizeof(initial_work->hdd_result));
         for (; index < FILE_SLOT_COUNT; index++) {
             state = x1_FileObjectDataSystem->state[index];
@@ -975,7 +1020,7 @@ int x1_FileObjectAllLoad(void) {
     /* Starts the read of the slot at load_index. */
     case FILE_LOAD_REQUEST:
         if (x1_FileWork->use_hdd) {
-            hdd_request.slot = *load_index;
+            hdd_request.card = *load_index;
             hdd_request.data = x1_FileSaveData;
             hdd_request.size = sizeof(*x1_FileSaveData);
             memset(x1_FileSaveData, 0, sizeof(*x1_FileSaveData));
@@ -983,7 +1028,7 @@ int x1_FileObjectAllLoad(void) {
             *load_state = FILE_LOAD_RESULT;
         } else {
             card_request.slot = *load_index;
-            card_request.buffer = (int)x1_FileSaveData;
+            card_request.buffer = x1_FileSaveData;
             card_request.size = sizeof(*x1_FileSaveData);
             memset(x1_FileSaveData, 0, sizeof(*x1_FileSaveData));
             x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_LOAD, &card_request, &x1_FileWork->request_result);
@@ -1039,11 +1084,17 @@ int x1_FileObjectAllLoad(void) {
 /* Does nothing. */
 void x1_FileSinkiSaveDataPush(void) {}
 
+/* The save block as the record the screen reads and writes. */
+static FileSaveRecord *FileSaveBlock(void) {
+    return (FileSaveRecord *)x1_SaveData;
+}
+
 /*
  * Prepares the save buffer for writing: copies the snapshot thumbnail, sets
  * the map name, unit count, scenario rank and time, then the checksum.
  */
 void x1_FileSaveDataPush(void) {
+    FileSaveRecord *save = FileSaveBlock();
     long long checksum;
     const unsigned char *name;
     int scenario;
@@ -1053,13 +1104,13 @@ void x1_FileSaveDataPush(void) {
 
     x1_GamePushSaveDataUser();
     for (i = 0; i < FILE_THUMBNAIL_SIZE; ++i)
-        ((FileSaveOutput *)x1_SaveData)->thumbnail[i] = x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail[i];
-    map_no = x1_GameLoopState.map_no;
-    ((FileSaveOutput *)x1_SaveData)->map_no = map_no;
+        save->thumbnail[i] = x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail[i];
+    map_no = x1_GameLoopState.map_number;
+    save->map_number = map_no;
     name = x1_MenuSaveMapNameGet(map_no);
     x1_xglMcSetMapName(name, name + FILE_MAP_NAME_LINE_SIZE);
     if (map_no == FILE_UNIT_MAP_NO)
-        ((FileSaveOutput *)x1_SaveData)->unit_map_count++;
+        save->unit_map_count++;
     scenario = x1_MenuScenarioNoGet();
     if (scenario > FILE_SCENARIO_RANK3_ABOVE)
         rank = 3;
@@ -1067,13 +1118,13 @@ void x1_FileSaveDataPush(void) {
         rank = 2;
     else
         rank = 1;
-    ((FileSaveOutput *)x1_SaveData)->version = FILE_SAVE_VERSION;
-    ((FileSaveOutput *)x1_SaveData)->save_count++;
-    ((FileSaveOutput *)x1_SaveData)->scenario_rank = rank;
+    save->version = FILE_SAVE_VERSION;
+    save->save_count++;
+    save->chapter = rank;
     x1_PartyTimeUpDate();
-    x1_xglClockRead(&((FileSaveOutput *)x1_SaveData)->clock);
+    x1_xglClockRead(&save->date);
     x1_FileCheckSumGet((FileChecksumData *)x1_SaveData, &checksum);
-    ((FileSaveOutput *)x1_SaveData)->checksum = checksum;
+    save->checksum = checksum;
 }
 
 char *x1_FileSlotNameGet(int slot) {
@@ -1104,6 +1155,12 @@ void x1_tskTskMain(TskObject *task) {
     }
 
     worker(task, task->data);
+}
+
+/* The scheduler's callback of a file menu task. The task record starts with the scheduler's link prefix. */
+static int FileTaskCallback(XglTaskPrefix *task) {
+    x1_tskTskMain((TskObject *)task);
+    return 0;
 }
 
 /* Drives the top banner: slides in the action, card, HDD and format labels that the current FileWork->state uses, and
@@ -1186,7 +1243,7 @@ static void MenuFilePas(TskObject *task, void *data) {
             targets[x1_FileWork->text_index] = -(unsigned short)lengths[x1_FileWork->text_index];
             targets[FILE_PAS_FORMAT] = FILE_PAS_X_SHOWN;
             card_target = (unsigned short)lengths[FILE_PAS_FORMAT] + FILE_PAS_X_SHOWN;
-            targets[FILE_PAS_CARD + ((FileCardNumber *)&x1_FileWork->card_number)->number] = card_target;
+            targets[FILE_PAS_CARD + x1_FileWork->card_number] = card_target;
             break;
         default: slide_target = -352; break;
         }
@@ -1524,6 +1581,23 @@ static void MenuFileInfo(TskObject *task, void *data) {
     }
 }
 
+/* Greys out each card entry whose status is none, PS1 or PocketStation. The original nested
+ * this function in tskFileSelect. */
+static void ListColorChage(struct FileSelectContext *view) {
+    int i;
+
+    for (i = 0; i < 2; ++i) {
+        unsigned short *card_statuses = x1_FileWork->card.status;
+        int card_status = card_statuses[i];
+        switch (card_status) {
+        case MC_STATUS_NONE:
+        case MC_STATUS_PS1_CARD:
+        case MC_STATUS_POCKETSTATION: view->entries[i].locked = 1; break;
+        default: view->entries[i].locked = 0; break;
+        }
+    }
+}
+
 /*
  * Drives the four selection windows: builds them on the first frame, then
  * slides them to the targets of the current FileWork->state.
@@ -1532,33 +1606,19 @@ static void tskFileSelect(TskObject *task, void *data) {
     struct FileSelectContext *const view = data;
     int i;
 
-    /* Sets color_state to 1 for each card entry whose status is none, PS1 or PocketStation, and to 0 otherwise. */
-    void ListColorChage(void) {
-        for (i = 0; i < 2; ++i) {
-            unsigned short *card_statuses = x1_FileWork->card.status;
-            int card_status = card_statuses[i];
-            switch (card_status) {
-            case MC_STATUS_NONE:
-            case MC_STATUS_PS1_CARD:
-            case MC_STATUS_POCKETSTATION: view->entries[i].color_state = 1; break;
-            default: view->entries[i].color_state = 0; break;
-            }
-        }
-    }
-
     switch (task->state) {
     case 0: {
         struct FileSelectSource *confirmation;
 
         view->work = 0xfffff0;
-        view->entries[0].text = x1_memoryCardSlot1Text;
-        view->entries[1].text = x1_memoryCardSlot2Text;
+        view->entries[0].name = x1_memoryCardSlot1Text;
+        view->entries[1].name = x1_memoryCardSlot2Text;
         for (i = 0; i < 2; ++i)
-            view->entries[i].color_state = 0;
-        view->entries[i].text = x1_cancelText;
-        view->entries[i].color_state = 0;
-        view->entries[i + 1].text = 0;
-        ListColorChage();
+            view->entries[i].locked = 0;
+        view->entries[i].name = x1_cancelText;
+        view->entries[i].locked = 0;
+        view->entries[i + 1].name = 0;
+        ListColorChage(view);
         for (i = 0; i < 2; ++i) {
             x1_WindowDXSet(&view->windows[i]);
             view->windows[i].style = view->work;
@@ -1566,10 +1626,10 @@ static void tskFileSelect(TskObject *task, void *data) {
             view->windows[i].close_callback = x1_MenuSelectWindow;
             view->windows[i].width = 245;
             view->windows[i].height = 78;
-            view->lists[i].selected = 0;
-            view->lists[i].items = view->entries;
+            view->lists[i].x1_cursor = 0;
+            view->lists[i].commands = view->entries;
             view->windows[i].tag_id = x1_fileSelectText;
-            view->lists[i].layout_mode = 2;
+            view->lists[i].rows = 2;
         }
         view->windows[i].height = 102;
         confirmation = msg01_2_0036D650;
@@ -1580,11 +1640,11 @@ static void tskFileSelect(TskObject *task, void *data) {
             view->windows[i].close_callback = x1_MenuSelectWindow;
             view->windows[i].width = 207;
             view->windows[i].tag_id = x1_fileSelectText;
-            view->lists[i].title = confirmation->title;
+            view->lists[i].text = confirmation->title;
             view->windows[i].height = 102;
-            view->lists[i].selected = 0;
-            view->lists[i].confirmation_data = confirmation->message;
-            view->lists[i].layout_mode = 1;
+            view->lists[i].x1_cursor = 0;
+            view->lists[i].heading = confirmation->message;
+            view->lists[i].rows = 1;
         }
         for (i = 0; i < 4; ++i) {
             view->windows[i].x = FILE_SELECT_HIDDEN_X;
@@ -1610,8 +1670,8 @@ static void tskFileSelect(TskObject *task, void *data) {
                 view->windows[0].x = FILE_SLIDE_IN_X;
                 view->windows[0].y = 176;
             }
-            view->lists[0].selected = x1_FileWork->device_selection;
-            ListColorChage();
+            view->lists[0].x1_cursor = x1_FileWork->device_selection;
+            ListColorChage(view);
             /* fall through */
         case FILE_STATE_CHECK_DEVICE:
         case 38:
@@ -1624,7 +1684,7 @@ static void tskFileSelect(TskObject *task, void *data) {
                 view->windows[2].x = FILE_SLIDE_IN_X;
                 view->windows[2].y = 224;
             }
-            view->lists[2].selected = x1_FileWork->action_selection;
+            view->lists[2].x1_cursor = x1_FileWork->action_selection;
             targets[2] = 160;
             break;
         case FILE_STATE_FORMAT_CONFIRM:
@@ -1632,7 +1692,7 @@ static void tskFileSelect(TskObject *task, void *data) {
                 view->windows[2].x = FILE_SLIDE_IN_X;
                 view->windows[2].y = 160;
             }
-            view->lists[2].selected = x1_FileWork->action_selection;
+            view->lists[2].x1_cursor = x1_FileWork->action_selection;
             targets[2] = 160;
             break;
         case FILE_STATE_CANCEL_CONFIRM:
@@ -1640,7 +1700,7 @@ static void tskFileSelect(TskObject *task, void *data) {
                 view->windows[3].x = FILE_SLIDE_IN_X;
                 view->windows[3].y = 160;
             }
-            view->lists[3].selected = x1_FileWork->action_selection;
+            view->lists[3].x1_cursor = x1_FileWork->action_selection;
             targets[3] = 160;
             break;
         }
@@ -1713,14 +1773,10 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
     int party_count;
     FileObjectEntryView *entry;
     const unsigned char *map_name;
-    unsigned char *window_origin;
-    int ribbon_width;
-    int ribbon_height;
 
     switch (panel->state) {
         do {
         case 0:
-            window_origin = (unsigned char *)&panel->body.window;
             x1_WindowDXSet(&panel->body.window);
             panel->body.window.x = 576;
             panel->body.window.style = panel->color;
@@ -1744,40 +1800,19 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
                     panel->body.labels[i].work = panel->color + 2;
                 }
             }
-            {
-                int *layer = &panel->body.numbers[0].work;
-                ENumberMainData *number = panel->body.numbers;
-                for (i = 0; i < 5; ++i) {
-                    x1_eNumberSet(number++, 0);
-                    *layer = panel->color + 2;
-                    layer += sizeof(ENumberMainData) / sizeof(int);
-                }
+            for (i = 0; i < 5; ++i) {
+                x1_eNumberSet(&panel->body.numbers[i], 0);
+                panel->body.numbers[i].work = panel->color + 2;
             }
-            /* The tab's number and ribbon layers are reached from the window
-               origin by byte offsets: the original keeps the window pointer and
-               one offset register shared by the ribbon fields. */
-            {
-                int *label_layer = &panel->tab.label.work;
-                int *number_layer;
-                int ribbon_offset;
-                unsigned char *ribbon_fields;
-                int *ribbon_layer;
-                x1_eTagFontSet(&panel->tab.label, x1_slotNumberText);
-                *label_layer = panel->color + 2;
-                number_layer = (int *)(window_origin + ((unsigned char *)&panel->tab.number.work -
-                                                        (unsigned char *)&panel->body.window));
-                ribbon_width = 144;
-                ribbon_height = 110;
-                x1_eNumberSet(&panel->tab.number, 0);
-                *number_layer = panel->color + 2;
-                x1_eRibbonSet(&panel->tab.ribbon, 1);
-                ribbon_offset = (unsigned char *)&panel->tab.ribbon.work - (unsigned char *)&panel->body.window;
-                ribbon_fields = (unsigned char *)panel + ribbon_offset;
-                ribbon_layer = (int *)(window_origin + ribbon_offset);
-                *(short *)(ribbon_fields + 16) = ribbon_width;
-                *ribbon_layer = panel->color + 1;
-                *(short *)(ribbon_fields + 18) = ribbon_height;
-            }
+            /* The slot tab: the label "No.", the slot number and the ribbon under them. */
+            x1_eTagFontSet(&panel->tab.label, x1_slotNumberText);
+            panel->tab.label.work = panel->color + 2;
+            x1_eNumberSet(&panel->tab.number, 0);
+            panel->tab.number.work = panel->color + 2;
+            x1_eRibbonSet(&panel->tab.ribbon, 1);
+            panel->tab.ribbon.width = 144;
+            panel->tab.ribbon.work = panel->color + 1;
+            panel->tab.ribbon.height = 110;
             panel->state = 2;
             /* Fall through to the first display. */
         case 2:
@@ -1836,7 +1871,7 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
                 panel->body.numbers[0].format = 2;
             else
                 panel->body.numbers[0].format = 11;
-            panel->body.numbers[1].value = entry->play_time;
+            panel->body.numbers[1].value = entry->money;
             panel->body.numbers[1].x1_digits = 9;
             panel->body.numbers[1].format = 14;
             {
@@ -1852,9 +1887,9 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
             panel->body.numbers[2].value = entry->chapter;
             panel->body.numbers[2].format = 1;
             panel->body.numbers[3].x1_digits = 2;
-            panel->body.numbers[3].value = entry->leader;
+            panel->body.numbers[3].value = entry->shion_level;
             panel->body.numbers[3].format = 1;
-            /* i is 2 after the loop: the leader number follows the chapter. */
+            /* i is 2 after the loop: the level follows the chapter. */
             panel->body.numbers[i + 1].x = panel->body.window.x + 82;
             panel->body.numbers[i + 1].y = panel->body.window.y - 13;
             party_index = 0;
@@ -1865,18 +1900,17 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
                     break;
             }
             if (party_count > 0) {
-                struct FileFaceSprite *face = panel->body.faces;
+                FileFaceSprite *face = panel->body.faces;
                 int column_offset = 0;
                 int *member = entry->party_ids;
-                int *layer = &panel->body.faces[0].color;
                 party_index = party_count;
                 do {
-                    x1_eSpriteSet(face, (short)x1_MenuFaceEpidGet(*member++, 1));
-                    face->x = panel->body.window.x + column_offset * 4 + 196;
-                    *layer = panel->body.window.style + 2;
-                    face->y = panel->body.window.y + 58;
-                    x1_eSpriteMain(face++);
-                    layer += sizeof(struct FileFaceSprite) / sizeof(int);
+                    x1_eSpriteSet(&face->set, (short)x1_MenuFaceEpidGet(*member++, 1));
+                    face->set.x = panel->body.window.x + column_offset * 4 + 196;
+                    face->set.work = panel->body.window.style + 2;
+                    face->set.y = panel->body.window.y + 58;
+                    x1_eSpriteMain(&face->draw);
+                    face++;
                     column_offset += 5;
                     --party_index;
                 } while (party_index != 0);
@@ -1893,7 +1927,7 @@ void x1_FileThumbnailDisp(struct FileThumbnailContext *panel) {
             panel->tab.number.x = panel->tab.label.x + 30;
             panel->tab.number.y = panel->tab.label.y + 2;
             x1_eNumberMain(&panel->tab.number);
-            panel->thumbnail.packet = &entry->jpeg->dma_qwc;
+            panel->thumbnail.x1_image = entry->jpeg != 0 ? entry->jpeg->x1_image : 0;
             panel->thumbnail.x = panel->x + 16;
             panel->thumbnail.y = panel->y + 1;
             panel->thumbnail.color = panel->color + 2;
@@ -2181,7 +2215,7 @@ void x1_MenuFile(void) {
             break;
         } else {
             x1_FileWork->device_selection = x1_MenuSelectMove(x1_FileWork->device_selection, FILE_DEVICE_ROWS, 0);
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 selection = x1_FileWork->device_selection;
                 switch (selection) {
                 case 0:
@@ -2219,7 +2253,7 @@ void x1_MenuFile(void) {
                 default: break;
                 }
             }
-            if (x1_PadData.half_2a & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_FileWork->command = FILE_STATE_CLOSING;
                 x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                 if (x1_FileWork->text_index == FILE_MODE_LOAD) {
@@ -2240,7 +2274,7 @@ void x1_MenuFile(void) {
             } else {
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &x1_FileWork->available_blocks);
                 card_request.slot = -1;
-                card_request.buffer = (int)x1_FileExistCheckWork;
+                card_request.buffer = x1_FileExistCheckWork;
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_DIRECTORY, &card_request, &x1_FileWork->directory_result);
                 x1_FileWork->menu_substate = 0;
             }
@@ -2396,7 +2430,7 @@ void x1_MenuFile(void) {
             x1_FileWork->scroll_direction = 0;
             x1_FileWork->current_slot = x1_FileWork->selected_slot;
             x1_FileObjectDataClear();
-            x1_FileObjectDataSystem->unmodeled_00[1] = x1_FileWork->current_slot;
+            x1_FileObjectDataSystem->first_slot = x1_FileWork->current_slot;
         } else if (x1_FileWork->use_hdd) {
             int load_result = x1_FileObjectAllLoad();
             if (load_result == 0) {
@@ -2460,15 +2494,15 @@ void x1_MenuFile(void) {
                     x1_FileWork->menu_substate = 0;
                 } else {
                     if (x1_FileWork->menu_substate == 0) {
-                        u16 menu_input = x1_PadData.half_30;
+                        u16 menu_input = x1_PadData[0].directions;
 
                         if (menu_input & PAD_UP) {
-                            if (x1_FileWork->selected_panel == 0 || (x1_PadData.mappedRepeat & PAD_UP)) {
+                            if (x1_FileWork->selected_panel == 0 || (x1_PadData[0].direction_repeated & PAD_UP)) {
                                 action = PAD_UP;
                             }
                         } else if (menu_input & PAD_DOWN) {
                             if (x1_FileWork->selected_panel == FILE_PANELS_VISIBLE - 1 ||
-                                (x1_PadData.mappedRepeat & PAD_DOWN)) {
+                                (x1_PadData[0].direction_repeated & PAD_DOWN)) {
                                 action = PAD_DOWN;
                             }
                         } else {
@@ -2567,7 +2601,7 @@ void x1_MenuFile(void) {
         if (x1_FileWork->input_flags & FILE_INPUT_ENTER) {
             x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
         } else if (x1_FileWork->use_hdd) {
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 x1_FileWork->command = FILE_STATE_SLOT_LIST;
                 x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
                 x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
@@ -2577,7 +2611,7 @@ void x1_MenuFile(void) {
             card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
-                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
                     x1_FileWork->command = FILE_STATE_SLOT_LIST;
                     x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
                     x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
@@ -2607,7 +2641,7 @@ void x1_MenuFile(void) {
         } else if (x1_FileWork->use_hdd) {
             if (!(x1_FileWork->input_flags & FILE_INPUT_SKIP)) {
                 x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
                     if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
                         if (x1_FileWork->text_index != FILE_MODE_SAVE) {
                             x1_FileWork->command = FILE_STATE_LOAD_READ;
@@ -2624,7 +2658,7 @@ void x1_MenuFile(void) {
                         x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                     }
                 }
-                if (x1_PadData.half_2a & PAD_CROSS) {
+                if (x1_PadData[0].pressed & PAD_CROSS) {
                     x1_FileWork->command = FILE_STATE_SLOT_LIST;
                     x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
                     x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
@@ -2641,7 +2675,7 @@ void x1_MenuFile(void) {
             case MC_STATUS_READY:
                 if (!(x1_FileWork->input_flags & FILE_INPUT_SKIP)) {
                     x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-                    if (x1_PadData.half_2a & PAD_CIRCLE) {
+                    if (x1_PadData[0].pressed & PAD_CIRCLE) {
                         if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
                             if (x1_FileWork->text_index != FILE_MODE_SAVE) {
                                 x1_FileWork->command = FILE_STATE_LOAD_READ;
@@ -2658,7 +2692,7 @@ void x1_MenuFile(void) {
                             x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
                         }
                     }
-                    if (x1_PadData.half_2a & PAD_CROSS) {
+                    if (x1_PadData[0].pressed & PAD_CROSS) {
                         x1_FileWork->dispatch_delay = FILE_DELAY_SHORT;
                         x1_FileWork->command = FILE_STATE_SLOT_LIST;
                         x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
@@ -2681,7 +2715,7 @@ void x1_MenuFile(void) {
                 x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
             } else {
                 card_request.slot = x1_FileWork->selected_slot;
-                card_request.buffer = (int)x1_SaveData;
+                card_request.buffer = x1_SaveData;
                 card_request.size = MC_SAVE_DATA_SIZE;
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_SAVE, &card_request, &x1_FileWork->hdd_result);
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FREE_SPACE, 0, &x1_FileWork->available_blocks);
@@ -2699,7 +2733,7 @@ void x1_MenuFile(void) {
             } else {
                 x1_xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
                 x1_FileWork->available_blocks = x1_xglHddMcGetFree();
-                *x1_FileSaveData = *(FileSaveRecord *)x1_SaveData;
+                *x1_FileSaveData = *FileSaveBlock();
                 hdd_existing_slot = 0;
                 x1_FileObjectDataInput(x1_FileWork->selected_slot, FILE_SLOT_EXISTING);
                 x1_FileObjectDataSystem->state[x1_FileWork->selected_slot] = FILE_SLOT_EXISTING;
@@ -2732,7 +2766,7 @@ void x1_MenuFile(void) {
                 }
             } else if (x1_FileWork->menu_substate == 0) {
                 x1_xglSoundEffectNormalID(FILE_SE_SAVE_DONE, 0);
-                *x1_FileSaveData = *(FileSaveRecord *)x1_SaveData;
+                *x1_FileSaveData = *FileSaveBlock();
                 x1_FileObjectDataInput(x1_FileWork->selected_slot, FILE_SLOT_EXISTING);
                 x1_FileObjectDataSystem->state[x1_FileWork->selected_slot] = FILE_SLOT_EXISTING;
                 x1_FileObjectJpegDecChange(x1_FileWork->selected_slot);
@@ -2767,7 +2801,7 @@ void x1_MenuFile(void) {
                 x1_FileWork->menu_substate = FILE_WAIT_FRAMES;
             } else {
                 card_request.slot = x1_FileWork->selected_slot;
-                card_request.buffer = (int)x1_FileCardDataBuf;
+                card_request.buffer = x1_FileCardDataBuf;
                 x1_FileSaveDataPush();
                 gauge.x = 128;
                 gauge.y = FILE_GAUGE_Y;
@@ -2776,15 +2810,15 @@ void x1_MenuFile(void) {
                 gauge.height = FILE_GAUGE_HEIGHT;
                 gauge.current = 0;
                 gauge.maximum = FILE_CREATE_STEPS;
-                gauge.filled_color.red = FILE_GAUGE_FILLED_RED;
-                gauge.filled_color.green = FILE_GAUGE_FILLED_GREEN;
-                gauge.filled_color.blue = FILE_GAUGE_FILLED_BLUE;
-                gauge.filled_color.alpha = FILE_GAUGE_ALPHA;
-                gauge.unfilled_color.red = FILE_GAUGE_UNFILLED;
-                gauge.unfilled_color.green = FILE_GAUGE_UNFILLED;
-                gauge.unfilled_color.blue = FILE_GAUGE_UNFILLED;
-                gauge.unfilled_color.alpha = FILE_GAUGE_ALPHA;
-                x1_xglMcRequest(((FileCardNumber *)&x1_FileWork->card_number)->number, MC_REQUEST_CREATE, &card_request,
+                gauge.filled_color[0] = FILE_GAUGE_FILLED_RED;
+                gauge.filled_color[1] = FILE_GAUGE_FILLED_GREEN;
+                gauge.filled_color[2] = FILE_GAUGE_FILLED_BLUE;
+                gauge.filled_color[3] = FILE_GAUGE_ALPHA;
+                gauge.unfilled_color[0] = FILE_GAUGE_UNFILLED;
+                gauge.unfilled_color[1] = FILE_GAUGE_UNFILLED;
+                gauge.unfilled_color[2] = FILE_GAUGE_UNFILLED;
+                gauge.unfilled_color[3] = FILE_GAUGE_ALPHA;
+                x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_CREATE, &card_request,
                              &x1_FileWork->directory_result);
                 x1_tyaDrawGauge(&gauge);
                 break;
@@ -2852,7 +2886,7 @@ void x1_MenuFile(void) {
     }
     case FILE_STATE_SAVE_DONE: {
         if (x1_FileWork->use_hdd) {
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 x1_FileWork->command = FILE_STATE_SLOT_LIST;
                 x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                 x1_FileWork->menu_substate = FILE_WAIT_FRAMES;
@@ -2862,7 +2896,7 @@ void x1_MenuFile(void) {
             card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
-                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
                     x1_FileWork->command = FILE_STATE_SLOT_LIST;
                     x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                     x1_FileWork->menu_substate = FILE_WAIT_FRAMES;
@@ -2884,7 +2918,7 @@ void x1_MenuFile(void) {
                 x1_FileWork->dispatch_delay = FILE_DELAY_LONG;
             } else {
                 card_request.slot = x1_FileWork->selected_slot;
-                card_request.buffer = (int)x1_FileSaveData;
+                card_request.buffer = x1_FileSaveData;
                 card_request.size = MC_SAVE_DATA_SIZE;
                 memset(x1_FileSaveData, 0, MC_SAVE_DATA_SIZE);
                 x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_LOAD, &card_request, &x1_FileWork->directory_result);
@@ -2901,7 +2935,7 @@ void x1_MenuFile(void) {
                     x1_xglSoundEffectNormalID(FILE_SE_BUZZER, 0);
                     break;
                 }
-                *(FileSaveRecord *)x1_SaveData = *x1_FileSaveData;
+                *FileSaveBlock() = *x1_FileSaveData;
                 x1_FileVersionCheck((SaveDataHeader *)x1_SaveData);
                 x1_xglSoundEffectNormalID(FILE_SE_LOAD_DONE, 0);
                 x1_FileWork->command = FILE_STATE_LOAD_DONE;
@@ -2915,7 +2949,7 @@ void x1_MenuFile(void) {
                     }
                     break;
                 }
-                *(FileSaveRecord *)x1_SaveData = *x1_FileSaveData;
+                *FileSaveBlock() = *x1_FileSaveData;
                 x1_FileVersionCheck((SaveDataHeader *)x1_SaveData);
                 x1_xglSoundEffectNormalID(FILE_SE_LOAD_DONE, 0);
                 x1_FileWork->command = FILE_STATE_LOAD_DONE;
@@ -2925,7 +2959,7 @@ void x1_MenuFile(void) {
     }
     case FILE_STATE_LOAD_DONE: {
         if (x1_FileWork->use_hdd) {
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 x1_FileWork->command = FILE_STATE_CLOSING;
                 x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             }
@@ -2934,7 +2968,7 @@ void x1_MenuFile(void) {
             card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_READY:
-                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
                     x1_FileWork->command = FILE_STATE_CLOSING;
                     x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                 }
@@ -2951,7 +2985,7 @@ void x1_MenuFile(void) {
     }
     case FILE_STATE_CARD_UNFORMATTED: {
         if (x1_FileWork->use_hdd) {
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
                 x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             }
@@ -2960,7 +2994,7 @@ void x1_MenuFile(void) {
             card_status = card->status[x1_FileWork->card_number];
             switch (card_status) {
             case MC_STATUS_UNFORMATTED:
-                if (x1_PadData.half_2a & PAD_CIRCLE) {
+                if (x1_PadData[0].pressed & PAD_CIRCLE) {
                     x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
                     x1_FileWork->command = FILE_STATE_FORMAT_CONFIRM;
                 }
@@ -2987,7 +3021,7 @@ void x1_MenuFile(void) {
         switch (card_status) {
         case MC_STATUS_UNFORMATTED:
             x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
                     x1_xglMcRequest(x1_FileWork->card_number, MC_REQUEST_FORMAT, 0, &x1_FileWork->available_blocks);
                     x1_FileWork->command = FILE_STATE_FORMAT;
@@ -2996,7 +3030,7 @@ void x1_MenuFile(void) {
                 }
                 x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
             }
-            if (x1_PadData.half_2a & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
                 x1_xglSoundEffectNormalID(FILE_SE_CANCEL, 0);
             }
@@ -3032,7 +3066,7 @@ void x1_MenuFile(void) {
     }
     case FILE_STATE_FORMAT_DONE: {
         if (x1_FileWork->dispatch_delay == 0) {
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 x1_FileWork->command = FILE_STATE_CHECK_DEVICE;
                 x1_FileWork->hide_selection = 1;
             }
@@ -3057,7 +3091,7 @@ void x1_MenuFile(void) {
         if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (x1_PadData.half_2a & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
             x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
@@ -3073,7 +3107,7 @@ void x1_MenuFile(void) {
         if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (x1_PadData.half_2a & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
             x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
@@ -3086,7 +3120,7 @@ void x1_MenuFile(void) {
         }
         if (x1_FileWork->dispatch_delay == 0) {
             x1_FileWork->action_selection = x1_MenuSelectMove(x1_FileWork->action_selection, FILE_CONFIRM_ROWS, 0);
-            if (x1_PadData.half_2a & PAD_CIRCLE) {
+            if (x1_PadData[0].pressed & PAD_CIRCLE) {
                 if (x1_FileWork->action_selection == FILE_CHOICE_YES) {
                     x1_FileWork->result = 1;
                     x1_FileWork->command = FILE_STATE_CLOSING;
@@ -3102,7 +3136,7 @@ void x1_MenuFile(void) {
         if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (x1_PadData.half_2a & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             x1_FileWork->command = FILE_STATE_SELECT_DEVICE;
             x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
@@ -3111,7 +3145,7 @@ void x1_MenuFile(void) {
         if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (x1_PadData.half_2a & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
             x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
@@ -3120,7 +3154,7 @@ void x1_MenuFile(void) {
         if (x1_FileWork->dispatch_delay != 0) {
             break;
         }
-        if (x1_PadData.half_2a & PAD_CIRCLE) {
+        if (x1_PadData[0].pressed & PAD_CIRCLE) {
             x1_FileWork->command = FILE_STATE_CANCEL_CONFIRM;
             x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
         }
@@ -3166,54 +3200,74 @@ void x1_MenuFile(void) {
 }
 
 /*
- * Builds the packet that draws the back texture in color: four RGBA bytes, or
- * half intensity on every channel when color is (unsigned char *)-1.
+ * Copies the picture drawn so far into the back buffer, which the original did with
+ * endPrintDirectFrameCopy from the display buffer. In the port the back buffer is the capture
+ * slot of the print module (main/end_print.c) and every frame starts from the picture of the
+ * frame before, so the capture holds the last finished picture. endPrintDirectFrameCopy does
+ * the same, but only with a current packet, which the port's renderer no longer has.
+ */
+static void FileFrameCopy(void) {
+    ZrFrame *frame = x1_screen_frame();
+
+    if (frame != 0)
+        zr_target_capture(frame, X1_FRAME_CAPTURE_END_BACK);
+}
+
+/*
+ * Draws the back buffer over the whole screen in color: four RGBA bytes, or 0x80 on every
+ * channel, which leaves the picture as it is, when color is (unsigned char *)-1.
+ *
+ * The original added the draw to the current packet at once: a sprite from (-0.5, -0.5) to
+ * (511.5, 447.5) with texels (0, 0) to (512, 448) of the back buffer (TEX0: the flip base, 512
+ * wide, 32-bit, alpha from the texture, modulated), without blending, with the alpha test
+ * "never" keeping the frame buffer write (color and alpha are written, depth is not), the
+ * depth test "always" and the depth buffer masked, which it unmasked after the sprite.
  */
 void x1_endBackTexDraw(unsigned char *color) {
-    signed char rgba[4];
-    XglPacket *packet;
+    unsigned char rgba[4];
+    ZrFrame *frame;
+    ZrState state;
     int i;
-    FileBackTexturePacket *draw = (FileBackTexturePacket *)SCRATCHPAD_BASE;
 
-    packet = x1_xglPacketGetCurrent();
     if (color == (unsigned char *)-1) {
-        rgba[0] = rgba[1] = rgba[2] = rgba[3] = -128;
+        rgba[0] = rgba[1] = rgba[2] = rgba[3] = 0x80;
     } else {
         for (i = 0; i < 4; ++i)
             rgba[i] = color[i];
     }
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkOpenDirectHLCode(packet, 0);
-    draw->gif_tag = 0xa08b400000008001ULL;
-    draw->registers = 0xe53531eeeeULL;
-    draw->texture_flush = 0;
-    draw->texture_flush_register = 63;
-    draw->depth_buffer = 0x131000000ULL;
-    draw->depth_buffer_register = 78;
-    draw->texture = 0x2000000640000000ULL | (0x24020000 | (x1_sRender.draw_back_value << 5));
-    draw->texture_register = 6;
-    draw->pixel_test = 0x31001;
-    draw->pixel_test_register = 71;
-    draw->red = rgba[0];
-    draw->green = rgba[1];
-    draw->blue = rgba[2];
-    draw->alpha_color = rgba[3];
-    draw->u0 = 0;
-    draw->v0 = 0;
-    draw->uv0_zero = 0;
-    draw->x0 = 28664;
-    draw->y0 = 29176;
-    draw->z0_and_adc = 0;
-    draw->u1 = 8192;
-    draw->v1 = 7168;
-    draw->uv1_zero = 0;
-    draw->x1 = 0x8ff8;
-    draw->y1 = 0x8df8;
-    draw->z1_and_adc = 0;
-    draw->restored_depth_buffer = 0x31000000;
-    draw->restored_depth_buffer_register = 78;
-    sceVif1PkAddDirectDataN(packet, draw, 11);
-    sceVif1PkCloseDirectHLCode(packet);
+    frame = x1_screen_frame();
+    if (frame == 0)
+        return;
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NONE;
+    state.alpha_test = ZR_ATEST_ALWAYS;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 0;
+    state.mask_write = ZR_MASK_FROM_ALPHA;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    state.filter_linear = 0;
+    zr_fx_draw_capture(frame, X1_FRAME_CAPTURE_END_BACK, &state, 0, x1_screen_rgba(rgba[0], rgba[1], rgba[2], rgba[3]));
+}
+
+/*
+ * Takes the thumbnail of the current picture into the snapshot entry. The original encoded
+ * it straight into the entry's 0x1000 bytes and ended the program when it was larger. The
+ * port encodes into a buffer of its own and keeps an empty thumbnail then, which the slot
+ * list shows black.
+ */
+static void FileSnapShotTake(unsigned char *thumbnail) {
+    static unsigned char encoded[0x10000];
+    unsigned int size;
+
+    memset(thumbnail, 0, FILE_THUMBNAIL_SIZE);
+    size = x1_GameSnapShotSaveThumbnail(FILE_THUMBNAIL_QUALITY, encoded);
+    if (size > FILE_THUMBNAIL_SIZE || size > sizeof(encoded)) {
+        zlog_write(zlog_channel("x1"), ZLOG_ERROR, "save screen: the thumbnail takes %u bytes, more than %d",
+                   size, FILE_THUMBNAIL_SIZE);
+        return;
+    }
+    memcpy(thumbnail, encoded, size);
 }
 
 /*
@@ -3223,106 +3277,75 @@ void x1_endBackTexDraw(unsigned char *color) {
  * confirmation sets it to 1.
  */
 int x1_MenuFileMain(int menu_mode) {
-    extern void exit(int status) __attribute__((noreturn));
-    void *task_work;
-    int buffer_end;
+    unsigned char *task_work;
     XglTaskPrefix *entry;
     FileObjectEntryView *images;
+    int i;
 
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.copy_width << 5, x1_sRender.copy_height << 5);
-    x1_GameLoopState.runtime_flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
+    FileFrameCopy();
+    x1_GameLoopState.flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
     x1_xglSleep();
     x1_endPrintInit();
-    x1_GameLoopState.runtime_flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
+    x1_GameLoopState.flags |= FILE_RUNTIME_FLAG_MENU_OPEN;
     x1_MenuCfTaikiPush();
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.copy_height << 5, x1_sRender.draw_back_value << 5);
+    FileFrameCopy();
     x1_endBackTexDraw((unsigned char *)-1);
     x1_xglSleep();
 
-    /* The work area follows the main menu's work block, 0x80-aligned. */
-    x1_FileWork = (FileWorkBlock *)(((unsigned int)x1_MenuWorkEndGet() + 0x7f) & ~0x7f);
-    task_work = x1_FileWork + 1;
+    /* The work block, then the menu background task, the screen's scheduler and the map
+     * names in the menu work area. */
+    x1_FileWork = &fileWorkBlock;
     memset(x1_FileWork, 0, sizeof(*x1_FileWork));
-    task_work = x1_MenuBgTaskInit(task_work, 1);
+    task_work = x1_MenuBgTaskInit(x1_MenuWorkEndGet(), 1);
     x1_FileTask = (XglTaskScheduler *)task_work;
     task_work = x1_xglTaskInitial(task_work, 0x10, 0);
+    memset(&fileTaskWork, 0, sizeof(fileTaskWork));
 
-    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
-    x1_TskObjectSet((TskObject *)entry, MenuFilePas, task_work);
-    task_work += 0x3cc;
-    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
-    x1_TskObjectSet((TskObject *)entry, MenuFileInfo, task_work);
-    task_work += 0x460;
-    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
-    x1_TskObjectSet((TskObject *)entry, tskFileSelect, task_work);
-    task_work += 0x1e8c;
-    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
-    x1_TskObjectSet((TskObject *)entry, tskFileEx, task_work);
-    task_work += 0x50;
-    entry = x1_xglTaskEntryNext(x1_FileTask, (int (*)(XglTaskPrefix *))x1_tskTskMain, x1_FileTask ? x1_FileTask->active_tail : 0);
-    buffer_end = FILE_STAGING_BASE;
-    x1_TskObjectSet((TskObject *)entry, tskFileData, task_work);
+    entry = x1_xglTaskEntryNext(x1_FileTask, FileTaskCallback, x1_FileTask->active_tail);
+    x1_TskObjectSet((TskObject *)entry, MenuFilePas, &fileTaskWork.pas);
+    entry = x1_xglTaskEntryNext(x1_FileTask, FileTaskCallback, x1_FileTask->active_tail);
+    x1_TskObjectSet((TskObject *)entry, MenuFileInfo, &fileTaskWork.info);
+    entry = x1_xglTaskEntryNext(x1_FileTask, FileTaskCallback, x1_FileTask->active_tail);
+    x1_TskObjectSet((TskObject *)entry, tskFileSelect, &fileTaskWork.select);
+    entry = x1_xglTaskEntryNext(x1_FileTask, FileTaskCallback, x1_FileTask->active_tail);
+    x1_TskObjectSet((TskObject *)entry, tskFileEx, &fileTaskWork.explanation);
+    entry = x1_xglTaskEntryNext(x1_FileTask, FileTaskCallback, x1_FileTask->active_tail);
+    x1_TskObjectSet((TskObject *)entry, tskFileData, &fileTaskWork.data);
 
-    /* Staging buffers from FILE_STAGING_BASE: card data, system block, JPEG slots, object table. */
-    x1_FileCardDataBuf = (unsigned char *)buffer_end;
-    buffer_end += FILE_CARD_DATA_BUF_SIZE;
-    x1_FileObjectDataSystem = (FileObjectSystem *)buffer_end;
-    memset(x1_FileObjectDataSystem, 0, FILE_SYSTEM_BLOCK_SIZE);
-    task_work += 0x249c;
-    {
-        int card;
-
-        for (card = 0; card < 99; ++card)
-            x1_FileObjectDataSystem->card_status[card] = -1;
-    }
-
-    x1_FileJpegDec = (FileJpegDecodeSlotView *)(buffer_end + FILE_STAGING_ALIGN);
-    memset(x1_FileJpegDec, 0, FILE_JPEG_AREA_SIZE);
-    x1_FileObjectData = (struct FileObjectEntryView *)((buffer_end + FILE_STAGING_ALIGN + FILE_JPEG_AREA_SIZE +
-                                                     FILE_STAGING_ALIGN - 1) &
-                                                    ~(FILE_STAGING_ALIGN - 1));
-    memset(x1_FileObjectData, 0, FILE_OBJECT_AREA_SIZE);
-    buffer_end =
-        ((buffer_end + FILE_STAGING_ALIGN + FILE_JPEG_AREA_SIZE + FILE_STAGING_ALIGN - 1) & ~(FILE_STAGING_ALIGN - 1)) +
-        FILE_OBJECT_AREA_SIZE;
+    /* The buffers: card data, slot table, thumbnail decoders, entries, the read record and
+     * the directory scan work. */
+    x1_FileCardDataBuf = fileCardData;
+    x1_FileObjectDataSystem = &fileObjectSystem;
+    memset(x1_FileObjectDataSystem, 0, sizeof(*x1_FileObjectDataSystem));
+    for (i = 0; i < FILE_SLOT_COUNT; ++i)
+        x1_FileObjectDataSystem->card_status[i] = -1;
+    x1_FileJpegDec = fileJpegSlots;
+    memset(x1_FileJpegDec, 0, sizeof(fileJpegSlots));
+    x1_FileObjectData = fileObjects;
+    memset(x1_FileObjectData, 0, sizeof(fileObjects));
     images = x1_FileObjectData;
-    /* Sets chapter, leader and play time of placeholder entries 99 to 101 to -1. */
-    {
-        int i;
-
-        for (i = 0; i <= 2; ++i) {
-            FileObjectEntryView *leader_images;
-            FileObjectEntryView *next_images;
-
-            images[i + 99].chapter = -1;
-            leader_images = x1_FileObjectData;
-            leader_images[i + 99].leader = -1;
-            next_images = x1_FileObjectData;
-            next_images[i + 99].play_time = -1;
-            images = next_images;
-        }
+    /* Sets chapter, level and money of placeholder entries 99 to 101 to -1. */
+    for (i = 0; i <= 2; ++i) {
+        images[i + FILE_ENTRY_NEW_DATA].chapter = -1;
+        images[i + FILE_ENTRY_NEW_DATA].shion_level = -1;
+        images[i + FILE_ENTRY_NEW_DATA].money = -1;
     }
-    x1_FileSaveData = (FileSaveRecord *)((buffer_end + FILE_STAGING_ALIGN - 1) & ~(FILE_STAGING_ALIGN - 1));
-    x1_FileExistCheckWork = (void *)(((uintptr_t)x1_FileSaveData + 0x16baf) & ~(uintptr_t)0x7ff);
+    x1_FileSaveData = &fileSaveRecord;
+    x1_FileExistCheckWork = fileExistCheck;
     memset(x1_FileExistCheckWork, 0, FILE_EXIST_CHECK_SIZE);
-    if (menu_mode == 0) {
-        unsigned char *thumbnail = x1_FileObjectData[102].thumbnail;
-
-        memset(thumbnail, 0, sizeof(x1_FileObjectData[102].thumbnail));
-        if (x1_GameSnapShotSaveThumbnail(FILE_THUMBNAIL_QUALITY, x1_FileObjectData[102].thumbnail) > FILE_THUMBNAIL_SIZE)
-            exit(1);
-    }
+    if (menu_mode == 0)
+        FileSnapShotTake(x1_FileObjectData[FILE_ENTRY_SNAPSHOT].thumbnail);
     x1_MenuLoadInit();
     x1_MenuFontLoad(1, 1);
     x1_WindowTexLoad(0, 0x10001);
     x1_WindowTexLoad(0, 0x10002);
     task_work = x1_MenuSaveMapTextLoad(task_work, 1);
     if (menu_mode == 0)
-        x1_MenuLoadFile(x1_cardDataNewPath, x1_FileCardDataBuf);
-    x1_MenuLoadFile(x1_newDataThumbnailPath, x1_FileObjectData[99].thumbnail);
-    x1_MenuLoadFile(x1_unusedDataThumbnailPath, x1_FileObjectData[100].thumbnail);
-    x1_MenuLoadFile(x1_brokenDataThumbnailPath, x1_FileObjectData[101].thumbnail);
-    x1_MenuWorkEndCheck(task_work);
+        x1_MenuLoadFile((const char *)x1_cardDataNewPath, x1_FileCardDataBuf);
+    x1_MenuLoadFile((const char *)x1_newDataThumbnailPath, x1_FileObjectData[FILE_ENTRY_NEW_DATA].thumbnail);
+    x1_MenuLoadFile((const char *)x1_unusedDataThumbnailPath, x1_FileObjectData[FILE_ENTRY_UNUSABLE].thumbnail);
+    x1_MenuLoadFile((const char *)x1_brokenDataThumbnailPath, x1_FileObjectData[FILE_ENTRY_CORRUPT].thumbnail);
+    x1_MenuWorkEndCheck();
     if (menu_mode == 0)
         x1_xglSoundEffectNormalID(FILE_SE_DECIDE, 0);
     while (x1_MenuLoadSync() != 0) {
@@ -3351,7 +3374,7 @@ int x1_MenuFileMain(int menu_mode) {
     if (menu_mode == 0)
         x1_GameCfPlayerLoadResource(0);
     x1_MapChangeFadeSet();
-    x1_GameLoopState.runtime_flags &= ~FILE_RUNTIME_FLAG_MENU_OPEN;
+    x1_GameLoopState.flags &= ~FILE_RUNTIME_FLAG_MENU_OPEN;
     return x1_FileWork->result == 0;
 }
 
