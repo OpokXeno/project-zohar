@@ -2,7 +2,6 @@
 
 #include "za_reverb.h"
 
-#include <array>
 #include <cstring>
 #include <mutex>
 #include <new>
@@ -14,27 +13,48 @@ using za::clamp16;
 
 /* ---- Interpolation table ---- */
 
-/* PLACEHOLDER TABLE. The hardware interpolates with a 512-entry table of measured
- * values that resembles a Gaussian bell. This table has the same layout and use
- * but holds a cubic B-spline kernel, which is close in shape and can be computed
- * exactly with integers. A later task replaces the values with the measured ones.
+/* The interpolation table of the hardware family: 512 weights in units of 1/32768 that
+ * resemble a Gaussian bell. These are measured values of the sound chip, as published in the
+ * public hardware documentation of the family (the sound processor chapter of the "psx-spx"
+ * reference), not computed ones. The four weights used for one output sample sum to 0x7F7F
+ * to 0x7F81, slightly less than one, which the hardware does too.
  *
- * Layout: entry n is the weight, in units of 1/32768, of a sample at a distance of
- * (511.5 - n) / 256 sample periods from the play position. */
-constexpr std::array<int16_t, 512> make_interpolation_placeholder() {
-    std::array<int16_t, 512> table{};
-    for (int n = 0; n < 512; n++) {
-        const int64_t m = 1023 - 2 * n; /* the distance in units of 1/512 */
-        int64_t numerator = 0;          /* six times the kernel, in units of 1/512^3 */
-        if (m < 512)
-            numerator = 4 * 512 * 512 * 512 - 6 * m * m * 512 + 3 * m * m * m;
-        else
-            numerator = (1024 - m) * (1024 - m) * (1024 - m);
-        table[static_cast<size_t>(n)] = static_cast<int16_t>(numerator / (6 * 4096));
-    }
-    return table;
-}
-constexpr std::array<int16_t, 512> kInterpolationPlaceholder = make_interpolation_placeholder();
+ * Layout: entry n is the weight of a sample at a distance of (511.5 - n) / 256 sample periods
+ * from the play position. */
+const int16_t kInterpolation[512] = {
+    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,    -1,
+    0,     0,     0,     0,     0,     0,     0,     1,     1,     1,     1,     2,     2,     2,     3,     3,
+    3,     4,     4,     5,     5,     6,     7,     7,     8,     9,     9,     10,    11,    12,    13,    14,
+    15,    16,    17,    18,    19,    21,    22,    24,    25,    27,    28,    30,    32,    33,    35,    37,
+    39,    41,    44,    46,    48,    51,    53,    56,    58,    61,    64,    67,    70,    73,    77,    80,
+    84,    87,    91,    95,    99,    103,   107,   111,   116,   120,   125,   130,   135,   140,   145,   150,
+    156,   161,   167,   173,   179,   186,   192,   199,   205,   212,   219,   227,   234,   242,   250,   257,
+    266,   274,   283,   291,   300,   309,   319,   328,   338,   348,   358,   369,   379,   390,   401,   412,
+    424,   436,   448,   460,   473,   485,   498,   512,   525,   539,   553,   567,   582,   597,   612,   627,
+    643,   659,   675,   692,   708,   726,   743,   761,   779,   797,   816,   835,   854,   874,   894,   914,
+    935,   956,   977,   999,   1020,  1043,  1066,  1089,  1112,  1136,  1160,  1184,  1209,  1234,  1260,  1286,
+    1312,  1339,  1366,  1394,  1422,  1450,  1479,  1508,  1537,  1567,  1598,  1628,  1660,  1691,  1723,  1756,
+    1789,  1822,  1856,  1890,  1924,  1959,  1995,  2031,  2067,  2104,  2141,  2179,  2217,  2256,  2295,  2334,
+    2374,  2415,  2456,  2497,  2539,  2582,  2624,  2668,  2712,  2756,  2801,  2846,  2892,  2938,  2985,  3032,
+    3079,  3128,  3176,  3225,  3275,  3325,  3376,  3427,  3479,  3531,  3584,  3637,  3691,  3745,  3799,  3855,
+    3910,  3967,  4023,  4081,  4138,  4197,  4255,  4315,  4374,  4435,  4495,  4557,  4619,  4681,  4744,  4807,
+    4871,  4935,  5000,  5065,  5131,  5197,  5264,  5332,  5399,  5468,  5536,  5606,  5676,  5746,  5817,  5888,
+    5959,  6032,  6104,  6177,  6251,  6325,  6400,  6475,  6550,  6626,  6702,  6779,  6856,  6934,  7012,  7091,
+    7170,  7249,  7329,  7409,  7490,  7571,  7653,  7735,  7817,  7900,  7983,  8066,  8150,  8234,  8319,  8404,
+    8489,  8575,  8661,  8748,  8834,  8922,  9009,  9097,  9185,  9273,  9362,  9451,  9541,  9630,  9720,  9811,
+    9901,  9992,  10083, 10174, 10266, 10358, 10450, 10542, 10635, 10727, 10820, 10913, 11007, 11100, 11194, 11288,
+    11382, 11476, 11571, 11665, 11760, 11855, 11950, 12045, 12140, 12236, 12331, 12427, 12522, 12618, 12714, 12809,
+    12905, 13001, 13097, 13193, 13289, 13385, 13481, 13577, 13673, 13769, 13865, 13961, 14056, 14152, 14248, 14343,
+    14439, 14534, 14630, 14725, 14820, 14915, 15010, 15104, 15199, 15293, 15387, 15481, 15575, 15669, 15762, 15855,
+    15948, 16041, 16133, 16226, 16317, 16409, 16500, 16592, 16682, 16773, 16863, 16953, 17042, 17131, 17220, 17308,
+    17396, 17484, 17571, 17658, 17744, 17830, 17916, 18001, 18086, 18170, 18254, 18337, 18420, 18502, 18584, 18665,
+    18746, 18826, 18905, 18985, 19063, 19141, 19219, 19295, 19372, 19447, 19522, 19597, 19671, 19744, 19816, 19888,
+    19959, 20030, 20100, 20169, 20238, 20306, 20373, 20439, 20505, 20570, 20634, 20698, 20760, 20822, 20884, 20944,
+    21004, 21063, 21121, 21178, 21235, 21290, 21345, 21399, 21452, 21505, 21556, 21607, 21657, 21706, 21754, 21801,
+    21848, 21893, 21938, 21982, 22025, 22066, 22107, 22148, 22187, 22225, 22262, 22299, 22334, 22369, 22402, 22435,
+    22467, 22498, 22527, 22556, 22584, 22611, 22637, 22662, 22686, 22709, 22731, 22752, 22772, 22791, 22809, 22826,
+    22842, 22857, 22872, 22885, 22897, 22908, 22918, 22927, 22935, 22942, 22948, 22953, 22957, 22960, 22962, 22963,
+};
 
 /* ---- ADPCM ---- */
 
@@ -344,11 +364,13 @@ void envelope_frame(Voice &v) {
 int32_t interpolate(const ZaBank *b, const Voice &v) {
     if (b->interpolation == ZA_INTERPOLATION_NONE)
         return v.history[3];
-    const auto &g = kInterpolationPlaceholder;
+    /* Bits 4 to 11 of the play position choose the four weights. Each product is scaled
+     * before the sum, as the hardware does. */
+    const int16_t *g = kInterpolation;
     const uint32_t i = (v.fraction >> 4) & 255;
-    const int32_t sum =
-        g[255 - i] * v.history[0] + g[511 - i] * v.history[1] + g[256 + i] * v.history[2] + g[i] * v.history[3];
-    return clamp16(sum >> 15);
+    const int32_t sum = ((g[255 - i] * v.history[0]) >> 15) + ((g[511 - i] * v.history[1]) >> 15) +
+                        ((g[256 + i] * v.history[2]) >> 15) + ((g[i] * v.history[3]) >> 15);
+    return clamp16(sum);
 }
 
 void noise_frame(Core &c) {
@@ -388,8 +410,9 @@ void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
             int32_t step = v.pitch;
             if (n > 0 && (c.pitch_mod & bit))
                 step = (step * (previous_output + 0x8000)) >> 15;
+            /* The hardware replaces any step above 0x3FFF by 0x4000. */
             if (step > ZA_PITCH_MAX)
-                step = ZA_PITCH_MAX;
+                step = ZA_PITCH_MAX + 1;
 
             v.sample = (c.noise & bit) ? static_cast<int16_t>(c.noise_level) : interpolate(b, v);
             v.output = (v.sample * v.level) >> 15;

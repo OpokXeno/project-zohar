@@ -12,7 +12,8 @@
  *
  * Pitch is 4.12 fixed point. 0x1000 consumes exactly one source sample per output
  * frame, so a sample recorded at 48 kHz plays at its natural speed with 0x1000 and
- * a sample recorded at 44.1 kHz needs 0x0EB3. The largest step is 0x3FFF.
+ * a sample recorded at 44.1 kHz needs 0x0EB3. A step above 0x3FFF (a pitch word, or a step
+ * raised by pitch modulation) plays at 0x4000, as on the hardware.
  *
  * Mixing is pulled and deterministic: za_bank_render produces frames from the bank
  * state alone. The bank has no clock and starts no thread.
@@ -263,7 +264,7 @@ void za_pcm_stream_info(ZaBank *b, int stream, ZaPcmStreamInfo *out);
 /* ---- Mixing ---- */
 
 typedef enum ZaInterpolation {
-    ZA_INTERPOLATION_TABLE = 0, /* four-point interpolation through the 512-entry table */
+    ZA_INTERPOLATION_TABLE = 0, /* four-point interpolation through the hardware's 512-entry table */
     ZA_INTERPOLATION_NONE = 1   /* the most recent decoded sample, for tests and debugging */
 } ZaInterpolation;
 void za_bank_set_interpolation(ZaBank *b, int mode);

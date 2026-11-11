@@ -95,11 +95,21 @@ const Room kRooms[ZA_REVERB_TYPE_COUNT] = {
               0x011F, 0x0059, 0x01A0, 0x00E3, 0x0058, 0x0040, 0x0028, 0x0014, 0x8000, 0x8000}},
 };
 
-/* The reverb here runs at 24 kHz, the sets are written for 22.05 kHz. Lengths are
- * scaled by 24000 / 22050 = 160 / 147 so that a room keeps its length in time. */
+/* Positions are in units of 8 bytes, four 16-bit samples of the work buffer. The console of
+ * the original runs its reverb at 24 kHz (half of its 48 kHz output) on these same sets, which
+ * the family's older chip ran at 22.05 kHz: the sound driver sizes the work area for a room
+ * with these values (0x6FE0 bytes for Studio C), so the rooms are not stretched to keep the
+ * older chip's timing. */
 uint32_t samples_from_units(uint32_t units) {
-    return (units * 4u * 160u + 73u) / 147u;
+    return units * 4u;
 }
+
+/* The 39-tap half-band filter of the hardware's reverb resampling, in units of 1/32768, from
+ * the public hardware documentation of the family. Every other tap is zero except the centre.
+ * It brings the reverb input down to 24 kHz and, with its gain doubled, the output back up. */
+const int16_t kResampleTaps[39] = {-1,   0,    2,   0,     -10,  0,     35,    0,     -103, 0,     266, 0,    -616,
+                                   0,    1332, 0,   -2960, 0,    10246, 16384, 10246, 0,    -2960, 0,   1332, 0,
+                                   -616, 0,    266, 0,     -103, 0,     35,    0,     -10,  0,     2,   0,    -1};
 
 int32_t gain(uint16_t word) {
     return static_cast<int16_t>(word);
@@ -122,8 +132,13 @@ void Reverb::configure(int type, int delay, int feedback) {
     feedback_ = feedback;
     position_ = 0;
     odd_ = false;
-    held_in_[0] = held_in_[1] = 0;
-    older_out_[0] = older_out_[1] = newer_out_[0] = newer_out_[1] = 0;
+    input_count_ = output_count_ = 0;
+    for (int side = 0; side < 2; side++) {
+        for (int16_t &v : input_[side])
+            v = 0;
+        for (int16_t &v : output_[side])
+            v = 0;
+    }
     if (type == ZA_REVERB_OFF) {
         buffer_.clear();
         return;
@@ -147,7 +162,7 @@ void Reverb::configure(int type, int delay, int feedback) {
     if (feedback != 0)
         f[vWALL] = static_cast<uint16_t>(-(feedback << 8));
 
-    const uint32_t size = ((kRooms[type].work_bytes / 2u) * 160u + 146u) / 147u;
+    const uint32_t size = kRooms[type].work_bytes / 2u;
     buffer_.assign(size, 0);
 
     auto at = [&](Field field) { return samples_from_units(f[field]) % size; };
@@ -229,11 +244,28 @@ int32_t Reverb::side_step(const Side &s, int32_t in) {
 }
 
 void Reverb::step(int32_t in_left, int32_t in_right) {
-    older_out_[0] = newer_out_[0];
-    older_out_[1] = newer_out_[1];
-    newer_out_[0] = side_step(left_, in_left);
-    newer_out_[1] = side_step(right_, in_right);
+    const uint32_t at = output_count_ % kOutputHistory;
+    output_[0][at] = static_cast<int16_t>(clamp16(side_step(left_, in_left)));
+    output_[1][at] = static_cast<int16_t>(clamp16(side_step(right_, in_right)));
+    output_count_++;
     position_ = (position_ + 1) % static_cast<uint32_t>(buffer_.size());
+}
+
+/* The filtered input at the newest 48 kHz frame. */
+int32_t Reverb::downsample(int side) const {
+    int32_t sum = 0;
+    for (int k = 0; k < 39; k++)
+        sum += kResampleTaps[k] * input_[side][(input_count_ - 1u - static_cast<uint32_t>(k)) % kInputHistory];
+    return clamp16(sum >> 15);
+}
+
+/* The output half way between the 24 kHz results ten and nine steps back: the even taps of
+ * the filter over the latest twenty results, with the gain of the zero-stuffed upsampling. */
+int32_t Reverb::upsample_midpoint(int side) const {
+    int32_t sum = 0;
+    for (int j = 0; j < 20; j++)
+        sum += kResampleTaps[2 * j] * output_[side][(output_count_ - 1u - static_cast<uint32_t>(j)) % kOutputHistory];
+    return clamp16((sum * 2) >> 15);
 }
 
 void Reverb::frame(int32_t in_left, int32_t in_right, int32_t *out_left, int32_t *out_right) {
@@ -242,19 +274,20 @@ void Reverb::frame(int32_t in_left, int32_t in_right, int32_t *out_left, int32_t
         *out_right = 0;
         return;
     }
-    in_left = clamp16(in_left);
-    in_right = clamp16(in_right);
-    if (!odd_) {
-        /* First frame of a pair: hold the input, output the midpoint of the last two results. */
-        held_in_[0] = in_left;
-        held_in_[1] = in_right;
-        *out_left = (older_out_[0] + newer_out_[0]) >> 1;
-        *out_right = (older_out_[1] + newer_out_[1]) >> 1;
+    const uint32_t at = input_count_ % kInputHistory;
+    input_[0][at] = static_cast<int16_t>(clamp16(in_left));
+    input_[1][at] = static_cast<int16_t>(clamp16(in_right));
+    input_count_++;
+    if (odd_) {
+        /* Second frame of a pair: run the network on the filtered input, then output the
+         * point half way between the results ten and nine steps back. */
+        step(downsample(0), downsample(1));
+        *out_left = upsample_midpoint(0);
+        *out_right = upsample_midpoint(1);
     } else {
-        /* Second frame: output the newer result, then run the network on the pair's mean. */
-        *out_left = newer_out_[0];
-        *out_right = newer_out_[1];
-        step((held_in_[0] + in_left) >> 1, (held_in_[1] + in_right) >> 1);
+        /* First frame: the result nine steps back itself (the filter's centre tap). */
+        *out_left = output_[0][(output_count_ - 10u) % kOutputHistory];
+        *out_right = output_[1][(output_count_ - 10u) % kOutputHistory];
     }
     odd_ = !odd_;
 }

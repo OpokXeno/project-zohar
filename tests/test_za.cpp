@@ -353,9 +353,15 @@ void test_pitch() {
     ZTEST_CHECK_EQ(info_of(b, 1).sample_index, 0);
     ZTEST_CHECK_EQ(info_of(b, 2).block_address, 0x5010);
     ZTEST_CHECK_EQ(info_of(b, 2).sample_index, 14);
-    /* The pitch is limited to 0x3FFF. */
+    /* A pitch above 0x3FFF plays at 0x4000, four samples per frame, as on the hardware. */
     ZaVoiceParams p{};
     p.pitch = 0xFFFF;
+    za_voice_set(b, 0, &p, ZA_VOICE_PITCH);
+    za_voice_key(b, 1, 0);
+    render(b, 4);
+    ZTEST_CHECK_EQ(info_of(b, 0).sample_index, 16);
+    ZTEST_CHECK_EQ(info_of(b, 0).fraction, 0);
+    p.pitch = 0x3FFF;
     za_voice_set(b, 0, &p, ZA_VOICE_PITCH);
     za_voice_key(b, 1, 0);
     render(b, 4);
@@ -628,7 +634,26 @@ void test_volumes() {
 }
 
 void test_interpolation_table() {
-    /* With the table, a constant signal comes out at its own level once four samples are in. */
+    /* The hardware's table at position 0 of a constant 0x4000: the four weights are entries
+     * 0x0FF, 0x1FF, 0x100 and 0x000 (0x12C7, 0x59B3, 0x1307, -1), each product scaled
+     * on its own: 2403 + 11481 + 2435 - 1 = 16318. */
+    {
+        ZaBank *b = za_bank_create(4096, 1);
+        int codes[28];
+        constant_codes(codes, 4);
+        uint8_t block[16];
+        make_block(block, 0, 0, ZA_BLOCK_LOOP_START | ZA_BLOCK_END | ZA_BLOCK_REPEAT, codes);
+        za_bank_write(b, 0, block, 16);
+        set_voice(b, 0, 0, 0x1000, 0x3FFF, 0x3FFF);
+        za_voice_key(b, 1, 0);
+        render(b, 1);
+        ZTEST_CHECK_EQ(info_of(b, 0).sample, -1); /* entry 0x000 (-1) times the first sample, scaled down to -1 */
+        render(b, 10);
+        ZTEST_CHECK_EQ(info_of(b, 0).sample, 16318);
+        za_bank_destroy(b);
+    }
+    /* At any position a constant signal comes out at its level times the sum of the four
+     * weights, 0x7F7F to 0x7F81 of 0x8000 (about -0.03 dB). */
     ZaBank *b = za_bank_create(4096, 2);
     int codes[28];
     constant_codes(codes, 4);
@@ -646,7 +671,7 @@ void test_interpolation_table() {
         int error = std::abs(info_of(b, 0).sample - 0x4000);
         worst = error > worst ? error : worst;
     }
-    ZTEST_CHECK(worst <= 4);
+    ZTEST_CHECK(worst <= 0x4000 * 0x81 / 0x8000 + 4);
     za_bank_destroy(b);
 }
 
@@ -1136,6 +1161,11 @@ void test_reverb() {
         if (std::getenv("ZA_TEST_VERBOSE"))
             printf("first echo: delay 127 at frame %d, delay 30 at frame %d\n", first_far, first_near);
         ZTEST_CHECK(first_near < first_far);
+        /* The echo room's positions are taken as samples at 24 kHz: the comb reads what the
+         * reflection wrote 0x1FFF - 0x1005 = 0xFFA units of four samples earlier, 16360 steps
+         * of 24 kHz or 32720 output frames. The all-pass taps add 8 steps and the two passes
+         * of the resampling filter about 40 frames. The burst lasts 28 frames. */
+        ZTEST_CHECK(first_far >= 32720 && first_far <= 32720 + 16 + 60);
     }
 
     /* The depth scales the reverb output, and changing only the depth keeps the tail. */

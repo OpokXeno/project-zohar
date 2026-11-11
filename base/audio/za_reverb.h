@@ -12,7 +12,9 @@ inline int32_t clamp16(int32_t v) {
 }
 
 /* A network of four reflection filters, four comb taps and two all-pass filters
- * per side over one circular work buffer. It runs at half the output rate. */
+ * per side over one circular work buffer. It runs at half the output rate, 24 kHz, with the
+ * room's positions as they are in samples of that rate. Its input is brought down to 24 kHz
+ * and its output back up to 48 kHz through the hardware's 39-tap half-band filter. */
 class Reverb {
   public:
     /* Selects a room. Clears the work buffer when type, delay or feedback change. */
@@ -30,6 +32,8 @@ class Reverb {
         int32_t input_gain;
     };
     void step(int32_t in_left, int32_t in_right);
+    int32_t downsample(int side) const;
+    int32_t upsample_midpoint(int side) const;
     int32_t read(uint32_t offset) const;
     void write(uint32_t offset, int32_t value);
     int32_t side_step(const Side &s, int32_t in);
@@ -42,10 +46,13 @@ class Reverb {
     int32_t iir_ = 0, wall_ = 0, apf1_gain_ = 0, apf2_gain_ = 0;
     int32_t comb_gain_[4] = {0, 0, 0, 0};
     Side left_{}, right_{};
-    /* Rate conversion state. */
+    /* Rate conversion state: the latest inputs at 48 kHz and the latest results at 24 kHz,
+     * per side, in rings indexed by a running count. */
+    static const int kInputHistory = 64, kOutputHistory = 32;
     bool odd_ = false;
-    int32_t held_in_[2] = {0, 0};
-    int32_t older_out_[2] = {0, 0}, newer_out_[2] = {0, 0};
+    uint32_t input_count_ = 0, output_count_ = 0;
+    int16_t input_[2][kInputHistory] = {};
+    int16_t output_[2][kOutputHistory] = {};
 };
 
 } // namespace za
