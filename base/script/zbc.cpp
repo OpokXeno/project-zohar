@@ -13,10 +13,9 @@ struct Entry {
     bool implemented;
 };
 
-const Entry *entry_of(uint8_t opcode) {
-    static Entry table[256];
-    static bool ready = false;
-    if (!ready) {
+struct Table {
+    Entry entries[256] = {};
+    Table() {
         struct Row {
             int opcode;
             const char *name;
@@ -227,10 +226,15 @@ const Entry *entry_of(uint8_t opcode) {
             {0xc9, "jsr_w", ZBC_BRANCH4, true},
         };
         for (const Row &row : rows)
-            table[row.opcode] = Entry{row.name, row.operand, row.implemented};
-        ready = true;
+            entries[row.opcode] = Entry{row.name, row.operand, row.implemented};
     }
-    return table[opcode].name ? &table[opcode] : nullptr;
+};
+
+/* The table is built once, by the first call on any thread (a function's static object is
+ * initialised under the language's own lock), and only read after that. */
+const Entry *entry_of(uint8_t opcode) {
+    static const Table table;
+    return table.entries[opcode].name ? &table.entries[opcode] : nullptr;
 }
 
 /* Appends formatted text at the end of the used part and advances it. */
@@ -340,6 +344,8 @@ void zbc_decode(const uint8_t *code, uint32_t code_length, uint32_t pc, ZbcInstr
         if (base + 12 <= code_length) {
             int32_t low = static_cast<int32_t>(zbc_read_u32(code + base + 4));
             int32_t high = static_cast<int32_t>(zbc_read_u32(code + base + 8));
+            /* A method's code is shorter than 65536 bytes, so a switch with more entries is
+             * damaged data: its length stops after the header and its entries are not read. */
             if (high >= low && static_cast<uint64_t>(high) - static_cast<uint64_t>(low) < 65536)
                 d.length += static_cast<uint32_t>(high - low + 1) * 4;
         }
@@ -350,7 +356,7 @@ void zbc_decode(const uint8_t *code, uint32_t code_length, uint32_t pc, ZbcInstr
         d.length = base - pc + 8;
         if (base + 8 <= code_length) {
             uint32_t pairs = zbc_read_u32(code + base + 4);
-            if (pairs < 65536)
+            if (pairs < 65536) /* the same limit as a tableswitch */
                 d.length += pairs * 8;
         }
         break;

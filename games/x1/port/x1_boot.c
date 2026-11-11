@@ -1,5 +1,5 @@
-/* Start-up glue of the port, see x1_boot.h: the destinations of the title screen, stand-ins
- * for the parts of the start-up path that are not ported yet, and the pictures of
+/* Start-up glue of the port, see x1_boot.h: the destinations of the title screen, the game
+ * arguments of a session, the table of the developers' test programs, and the pictures of
  * standalone texture sets. */
 #include "x1_boot.h"
 #include "x1_debug_tools.h"

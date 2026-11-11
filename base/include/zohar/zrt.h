@@ -36,7 +36,7 @@ uint64_t zrt_coop_rotations(const ZrtCoop *c);
  * number of display fields asked for, or more when the work was late. */
 typedef enum ZrtClockMode {
     ZRT_CLOCK_TIMER = 0,   /* a high-resolution timer */
-    ZRT_CLOCK_DISPLAY = 1, /* locked to presentation */
+    ZRT_CLOCK_DISPLAY = 1, /* meant to follow presentation. Nothing drives it: it waits on the timer */
     ZRT_CLOCK_AUDIO = 2,   /* follows the audio device's sample count */
     ZRT_CLOCK_STEP = 3     /* deterministic: every frame is on time and nothing waits */
 } ZrtClockMode;
@@ -69,8 +69,6 @@ void zrt_float_mode_enter(void);
  * rounding (its double arithmetic). Returns a token for zrt_float_mode_resume. */
 uint32_t zrt_float_mode_suspend(void);
 void zrt_float_mode_resume(uint32_t token);
-/* Debug: trap on invalid operations and divisions by zero in the calling thread. */
-void zrt_float_traps(int enabled);
 /* Float to integer conversion with the console's rule: toward zero, saturating, not-a-number gives the largest value of
  * its sign bit. */
 int32_t zrt_float_to_int(float value);

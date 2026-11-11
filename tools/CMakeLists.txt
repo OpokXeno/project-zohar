@@ -29,7 +29,7 @@ target_link_libraries(zview PRIVATE zohar_base zohar_stb zohar_warnings)
 add_executable(zpack zpack/main.cpp)
 target_link_libraries(zpack PRIVATE zohar_base zohar_warnings)
 
-# The project data pack of Episode I beside the program: the game text tables (decision 017).
+# The project data pack of Episode I beside the program: the game text tables.
 # The session mounts it below the user's packs.
 if(TARGET zohar_x1_port)
     file(GLOB _x1_text_tables CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/games/x1/text/*.txt")

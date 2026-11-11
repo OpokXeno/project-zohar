@@ -1,23 +1,19 @@
 Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.
 Each file is compiled for the host with the compiler policy for game code.
 
-files: 374, without errors: 356
+files: 367, without errors: 367
   assembly                         0 errors in    0 files
-  pointer size                    86 errors in    9 files
-  static after extern              1 errors in    1 files
-  missing header                   7 errors in    7 files
-  undeclared name                 98 errors in    7 files
-  conflicting declaration          5 errors in    2 files
+  pointer size                     0 errors in    0 files
+  static after extern              0 errors in    0 files
+  missing header                   0 errors in    0 files
+  undeclared name                  0 errors in    0 files
+  conflicting declaration          0 errors in    0 files
   incompatible pointer             0 errors in    0 files
-  other                           10 errors in    3 files
+  other                            0 errors in    0 files
 
 development kit names that errors mention: 0
 
 Per file (errors by class: assembly, pointer size, static after extern, missing header, undeclared name, conflicting declaration, incompatible pointer, other):
-  src/audio/rssd/rssdfunc.c                                0     6     0     0    16     0     0     0
-  src/audio/rssd/rssdinit.c                                0     4     0     0    63     0     0     0
-  src/audio/rssd/rssdring.c                                0     5     0     0     2     0     0     0
-  src/audio/rssd/rssdstrm.c                                0     0     0     0    11     0     0     0
   src/audio/ssd/ssd_chan.c                                 0     0     0     0     0     0     0     0
   src/audio/ssd/ssd_data.c                                 0     0     0     0     0     0     0     0
   src/audio/ssd/ssd_dbg.c                                  0     0     0     0     0     0     0     0
@@ -63,7 +59,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/e_number_main.c                                 0     0     0     0     0     0     0     0
   src/main/effect.c                                        0     0     0     0     0     0     0     0
   src/main/end_print.c                                     0     0     0     0     0     0     0     0
-  src/main/endou_test.c                                    0    37     0     0     1     0     0     6
+  src/main/endou_test.c                                    0     0     0     0     0     0     0     0
   src/main/enemy_1.c                                       0     0     0     0     0     0     0     0
   src/main/enemy_2.c                                       0     0     0     0     0     0     0     0
   src/main/enemy_3.c                                       0     0     0     0     0     0     0     0
@@ -108,7 +104,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/js_class_light_get_peer.c                       0     0     0     0     0     0     0     0
   src/main/js_init.c                                       0     0     0     0     0     0     0     0
   src/main/jthread.c                                       0     0     0     0     0     0     0     0
-  src/main/karakama_test.c                                 0     5     0     0     0     1     0     0
+  src/main/karakama_test.c                                 0     0     0     0     0     0     0     0
   src/main/layout.c                                        0     0     0     0     0     0     0     0
   src/main/light.c                                         0     0     0     0     0     0     0     0
   src/main/log.c                                           0     0     0     0     0     0     0     0
@@ -143,7 +139,6 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/near_dir.c                                      0     0     0     0     0     0     0     0
   src/main/nml_filter_set.c                                0     0     0     0     0     0     0     0
   src/main/nml_model_set.c                                 0     0     0     0     0     0     0     0
-  src/main/nml_packet_add.c                                0    26     0     0     1     0     0     0
   src/main/open_close_main.c                               0     0     0     0     0     0     0     0
   src/main/outer_product.c                                 0     0     0     0     0     0     0     0
   src/main/party.c                                         0     0     0     0     0     0     0     0
@@ -213,9 +208,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/xgl_light.c                                     0     0     0     0     0     0     0     0
   src/main/xgl_mc.c                                        0     0     0     0     0     0     0     0
   src/main/xgl_menu.c                                      0     0     0     0     0     0     0     0
-  src/main/xgl_packet.c                                    0     1     0     0     0     0     0     0
   src/main/xgl_pad.c                                       0     0     0     0     0     0     0     0
-  src/main/xgl_prim_add.c                                  0     0     0     0     0     0     0     0
   src/main/xgl_render.c                                    0     0     0     0     0     0     0     0
   src/main/xgl_sound.c                                     0     0     0     0     0     0     0     0
   src/main/xgl_studio.c                                    0     0     0     0     0     0     0     0
@@ -223,7 +216,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/xgl_thread.c                                    0     0     0     0     0     0     0     0
   src/main/xgl_timer0.c                                    0     0     0     0     0     0     0     0
   src/main/xheap.c                                         0     0     0     0     0     0     0     0
-  src/main/yajima_test.c                                   0     1     0     0     0     0     0     0
+  src/main/yajima_test.c                                   0     0     0     0     0     0     0     0
   src/main/yosikawa_test.c                                 0     0     0     0     0     0     0     0
   src/main/ytachi_test.c                                   0     0     0     0     0     0     0     0
   src/ov01/battle_init.c                                   0     0     0     0     0     0     0     0
@@ -231,7 +224,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov01/cmd.c                                           0     0     0     0     0     0     0     0
   src/ov01/data_eth_name_get.c                             0     0     0     0     0     0     0     0
   src/ov01/data_unit_org_get.c                             0     0     0     0     0     0     0     0
-  src/ov01/debug_entry.c                                   0     1     1     0     4     0     0     2
+  src/ov01/debug_entry.c                                   0     0     0     0     0     0     0     0
   src/ov01/entry_first_init.c                              0     0     0     0     0     0     0     0
   src/ov01/gr_gp_init.c                                    0     0     0     0     0     0     0     0
   src/ov01/m_battle.c                                      0     0     0     0     0     0     0     0
@@ -264,19 +257,19 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov01/unit_cmd.c                                      0     0     0     0     0     0     0     0
   src/ov01/yamamoto_test.c                                 0     0     0     0     0     0     0     0
   src/ov02/boot_display.c                                  0     0     0     0     0     0     0     0
-  src/ov02/logo.c                                          0     0     0     1     0     0     0     0
+  src/ov02/logo.c                                          0     0     0     0     0     0     0     0
   src/ov02/task_umn_top_win.c                              0     0     0     0     0     0     0     0
-  src/ov02/title.c                                         0     0     0     1     0     0     0     0
+  src/ov02/title.c                                         0     0     0     0     0     0     0     0
   src/ov02/title_game_init.c                               0     0     0     0     0     0     0     0
-  src/ov02/title_hdd_install.c                             0     0     0     1     0     0     0     0
+  src/ov02/title_hdd_install.c                             0     0     0     0     0     0     0     0
   src/ov02/tsk_umn_mail_pas.c                              0     0     0     0     0     0     0     0
-  src/ov02/tsk_umn_object_task_main.c                      0     0     0     1     0     0     0     0
-  src/ov02/tsk_umn_plugin_pas.c                            0     0     0     1     0     0     0     0
-  src/ov02/tsk_umn_simulation_pas.c                        0     0     0     1     0     0     0     0
+  src/ov02/tsk_umn_object_task_main.c                      0     0     0     0     0     0     0     0
+  src/ov02/tsk_umn_plugin_pas.c                            0     0     0     0     0     0     0     0
+  src/ov02/tsk_umn_simulation_pas.c                        0     0     0     0     0     0     0     0
   src/ov02/tya_uml.c                                       0     0     0     0     0     0     0     0
   src/ov02/umn_event_text_symbol_check.c                   0     0     0     0     0     0     0     0
   src/ov02/umn_guno_data_base_get.c                        0     0     0     0     0     0     0     0
-  src/ov02/umn_interface2.c                                0     0     0     1     0     0     0     0
+  src/ov02/umn_interface2.c                                0     0     0     0     0     0     0     0
   src/ov02/umn_procurator.c                                0     0     0     0     0     0     0     0
   src/ov10/battle_area_check_enemy.c                       0     0     0     0     0     0     0     0
   src/ov10/calc_vert_out_vec_edge.c                        0     0     0     0     0     0     0     0
@@ -290,7 +283,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov10/ccu_038_exec_sub.c                              0     0     0     0     0     0     0     0
   src/ov10/cgp.c                                           0     0     0     0     0     0     0     0
   src/ov11/cajino_get.c                                    0     0     0     0     0     0     0     0
-  src/ov11/mini_g.c                                        0     0     0     0     0     4     0     2
+  src/ov11/mini_g.c                                        0     0     0     0     0     0     0     0
   src/ov11/tanaka_test.c                                   0     0     0     0     0     0     0     0
   src/ov12/assert_prog.c                                   0     0     0     0     0     0     0     0
   src/ov12/create_rg.c                                     0     0     0     0     0     0     0     0
@@ -389,43 +382,5 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/xrg_sysinit.c                                   0     0     0     0     0     0     0     0
   src/ov12/xrg_v_log.c                                     0     0     0     0     0     0     0     0
 
-External data declared but defined in no source file: 39
-  NewVu1AddEnvGsKick  (declared in src/main/nml_packet_add.c)
-  NewVu1AddEnvGsKickWide  (declared in src/main/nml_packet_add.c)
-  NewVu1AddGsKick  (declared in src/main/nml_packet_add.c)
-  NewVu1AddGsKickWide  (declared in src/main/nml_packet_add.c)
-  NewVu1DropGsKick  (declared in src/main/nml_packet_add.c)
-  NewVu1DropGsKickWide  (declared in src/main/nml_packet_add.c)
-  NewVu1EnvGsKick  (declared in src/main/nml_packet_add.c)
-  NewVu1EnvGsKickWide  (declared in src/main/nml_packet_add.c)
-  NewVu1GsKick  (declared in src/main/nml_packet_add.c)
-  NewVu1GsKickWide  (declared in src/main/nml_packet_add.c)
-  NewVu1ProGsKick  (declared in src/main/nml_packet_add.c)
-  NewVu1ProGsKickWide  (declared in src/main/nml_packet_add.c)
-  NewVu1TexEnvGsKick  (declared in src/main/nml_packet_add.c)
-  NewVu1TexEnvGsKickWide  (declared in src/main/nml_packet_add.c)
-  PacketDataNewVu1AddEnvMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketDataNewVu1AddMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketDataNewVu1DropMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketDataNewVu1EnvMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketDataNewVu1MicroCode  (declared in src/main/nml_packet_add.c)
-  PacketDataNewVu1ProMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketDataNewVu1TexEnvMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketSizeNewVu1AddEnvMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketSizeNewVu1AddMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketSizeNewVu1DropMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketSizeNewVu1EnvMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketSizeNewVu1MicroCode  (declared in src/main/nml_packet_add.c)
-  PacketSizeNewVu1ProMicroCode  (declared in src/main/nml_packet_add.c)
-  PacketSizeNewVu1TexEnvMicroCode  (declared in src/main/nml_packet_add.c)
-  _impure_ptr  (declared in src/ov11/mini_g.c)
-  etherPos  (declared in src/ov01/debug_entry.c)
-  ngReelStatusWork  (declared in src/ov11/mini_g.c)
-  skillPos  (declared in src/ov01/debug_entry.c)
-  slot  (declared in src/ov01/debug_entry.c)
-  slotPayoutAmount  (declared in src/ov11/mini_g.c)
-  slotReelPositionTable  (declared in src/ov11/mini_g.c)
-  slotTotalPay  (declared in src/ov11/mini_g.c)
-  specPos  (declared in src/ov01/debug_entry.c)
+External data declared but defined in no source file: 1
   x1_PadData  (declared in src/main/act_1.c)
-  x1_g_nGsEntry  (declared in src/main/nml_packet_add.c)

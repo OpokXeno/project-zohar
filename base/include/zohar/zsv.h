@@ -12,7 +12,10 @@ ZOHAR_EXTERN_C_BEGIN
 
 typedef struct ZsvStore ZsvStore;
 
-enum { ZSV_SLOT_ABSENT = 0, ZSV_SLOT_VALID = 1, ZSV_SLOT_CORRUPT = 2 };
+/* ZSV_SLOT_OTHER_DATA_SET: a whole slot file of the same game written for another data set
+ * (another disc release, whose save block may differ). It is not read. A write to the slot keeps
+ * it as the slot's backup. */
+enum { ZSV_SLOT_ABSENT = 0, ZSV_SLOT_VALID = 1, ZSV_SLOT_CORRUPT = 2, ZSV_SLOT_OTHER_DATA_SET = 3 };
 
 typedef struct ZsvSlotInfo {
     int state;           /* ZSV_SLOT_ */
@@ -22,12 +25,14 @@ typedef struct ZsvSlotInfo {
 } ZsvSlotInfo;
 
 /* Opens the store in a folder, which is created. game_id has at most 8 characters and
- * data_set_id at most 16. */
+ * data_set_id at most 16. Both are written into every slot file, and a slot file is read only
+ * when both match the store's. */
 ZsvStore *zsv_store_open(const char *folder, const char *game_id, const char *data_set_id, int slot_count);
 void zsv_store_close(ZsvStore *s);
 int zsv_slot_count(const ZsvStore *s);
 int zsv_slot_info(ZsvStore *s, int slot, ZsvSlotInfo *out);
-/* Reads the payload. size must be the payload's size. A damaged slot file falls back to its backup. */
+/* Reads the payload. size must be the payload's size. A damaged slot file falls back to its backup.
+ * Z_ERROR_UNSUPPORTED for a slot of another data set. */
 int zsv_slot_read(ZsvStore *s, int slot, void *block, uint32_t size);
 int zsv_slot_write(ZsvStore *s, int slot, const void *block, uint32_t size);
 int zsv_slot_delete(ZsvStore *s, int slot);

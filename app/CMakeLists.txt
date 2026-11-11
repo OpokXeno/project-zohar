@@ -1,4 +1,8 @@
-# Program entry, launcher and game session.
+# Program entry, launcher and game session. The program holds the game modules, whose code is
+# built with Clang only: another compiler builds the base and the tools without the program.
+if(NOT TARGET zohar_x1_main)
+    return()
+endif()
 add_executable(zohar main.cpp session.cpp launcher.cpp display.cpp input_options.cpp input_screen.cpp overrides.cpp
     settings_view.cpp ui_strings.cpp)
 target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_x1_saves zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)

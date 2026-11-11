@@ -24,13 +24,16 @@ namespace {
 namespace fs = std::filesystem;
 
 /* The two magic texts are kept one letter up, so that the console's name is not a string of
- * the program (the release's name scan, docs/legal). */
+ * the program (the release's name scan, docs/legal). The shift is read through a volatile
+ * object: otherwise an optimiser may compute the texts at build time and store them in clear. */
+volatile const char kMagicShift = 1;
 struct Magic {
     char text[32];
     size_t size;
     explicit Magic(const char *shifted) : text(), size(std::strlen(shifted)) {
+        const char shift = kMagicShift;
         for (size_t i = 0; i < size; i++)
-            text[i] = static_cast<char>(shifted[i] - 1);
+            text[i] = static_cast<char>(shifted[i] - shift);
     }
 };
 const Magic kCard("Tpoz!QT3!Nfnpsz!Dbse!Gpsnbu!");

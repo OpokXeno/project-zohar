@@ -88,6 +88,11 @@
       "configurePreset": "asan",
       "output": {
         "outputOnFailure": true
+      },
+      "environment": {
+        "ASAN_OPTIONS": "suppressions=${sourceDir}/tools/ci/asan.supp",
+        "UBSAN_OPTIONS": "suppressions=${sourceDir}/tools/ci/ubsan.supp:print_stacktrace=1",
+        "LSAN_OPTIONS": "suppressions=${sourceDir}/tools/ci/lsan.supp:print_suppressions=0"
       }
     },
     {

@@ -89,6 +89,7 @@ struct Launcher {
     int frames = 0; /* drawn so far */
 };
 
+/* The main pack opens: the files of the disc are converted. */
 bool data_ready(const ZGameModule *game, uint64_t *entries) {
     int error = 0;
     ZpkPack *pack = zpk_open(app_pack_path(game).c_str(), &error);
@@ -100,6 +101,27 @@ bool data_ready(const ZGameModule *game, uint64_t *entries) {
     return true;
 }
 
+std::string render_pack_path(const ZGameModule *game) {
+    std::string path = app_pack_path(game);
+    return path.substr(0, path.find_last_of("/\\") + 1) + "render.zpk";
+}
+
+/* The render pack beside the main pack opens as one. The builder writes the pack's header
+ * last and deletes the file when it is stopped, so a build that did not finish never opens. */
+bool render_ready(const ZGameModule *game) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(render_pack_path(game).c_str(), &error);
+    if (!pack)
+        return false;
+    bool ok = zpk_kind(pack) == ZPK_KIND_RENDER;
+    zpk_close(pack);
+    return ok;
+}
+
+/* Converts the disc into the main pack, checks it and builds the render pack from it. With
+ * an empty disc path only the render pack is built, from the main pack that is there. The
+ * render pack builder cannot continue an interrupted build: a stopped build leaves no file
+ * and the next one starts from the beginning. */
 void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path) {
     Conversion &c = l->conversion;
     std::string folder = app_pack_path(game);
@@ -109,19 +131,34 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
     std::string outcome, detail;
     bool ok = false;
     int error = 0;
-    ZdDisc *disc = zd_open(disc_path.c_str(), &error);
-    if (!disc) {
+    x1::ConvertOptions options;
+    options.output_dir = folder;
+    options.cancel = &c.cancel;
+    options.progress = [&](const x1::ConvertProgress &p) {
+        c.bytes_done.store(p.bytes_done);
+        c.bytes_total.store(p.bytes_total);
+        std::lock_guard<std::mutex> lock(c.mutex);
+        c.stage = p.stage;
+    };
+    auto render_phase = [&](const std::string &main_pack) {
+        x1::RenderPackReport render_report;
+        int result = x1::build_render_pack(main_pack, options, render_report);
+        if (result == Z_OK) {
+            ok = true;
+            outcome = "launcher.convert.ready";
+        } else if (result == Z_ERROR_BUSY) {
+            outcome = "launcher.convert.render_stopped";
+        } else {
+            outcome = "launcher.convert.render_failed";
+            detail = render_report.error;
+        }
+    };
+    ZdDisc *disc = disc_path.empty() ? nullptr : zd_open(disc_path.c_str(), &error);
+    if (disc_path.empty()) {
+        render_phase(app_pack_path(game));
+    } else if (!disc) {
         outcome = "launcher.convert.not_a_disc";
     } else {
-        x1::ConvertOptions options;
-        options.output_dir = folder;
-        options.cancel = &c.cancel;
-        options.progress = [&](const x1::ConvertProgress &p) {
-            c.bytes_done.store(p.bytes_done);
-            c.bytes_total.store(p.bytes_total);
-            std::lock_guard<std::mutex> lock(c.mutex);
-            c.stage = p.stage;
-        };
         x1::ConvertReport report;
         int result = x1::convert_main_pack(disc, options, report);
         zd_close(disc);
@@ -129,8 +166,7 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             std::string verify_error;
             result = x1::verify_pack(report.pack_path, options, verify_error);
             if (result == Z_OK) {
-                ok = true;
-                outcome = "launcher.convert.ready";
+                render_phase(report.pack_path);
             } else {
                 outcome = "launcher.convert.not_verified";
                 detail = verify_error;
@@ -242,6 +278,10 @@ void draw_saves(Launcher *l, const ZGameModule *game) {
         std::snprintf(number, sizeof(number), "%2d", static_cast<int>(slot));
         if (info.state == ZSV_SLOT_CORRUPT) {
             ImGui::TextUnformatted(ui_format("launcher.saves.slot_damaged", {number}).c_str());
+            continue;
+        }
+        if (info.state == ZSV_SLOT_OTHER_DATA_SET) {
+            ImGui::TextUnformatted(ui_format("launcher.saves.slot_other_data_set", {number}).c_str());
             continue;
         }
         ZsvCardTime t = zsv_card_time_from_unix(info.write_time);
@@ -373,7 +413,8 @@ void draw(void *user) {
         ImGui::PushID(game->id);
         ImGui::SeparatorText(game->label);
         uint64_t entries = 0;
-        bool ready = !c.running.load() && data_ready(game, &entries);
+        bool main_ready = !c.running.load() && data_ready(game, &entries);
+        bool ready = main_ready && render_ready(game);
         if (ready) {
             ImGui::TextUnformatted(ui_format("launcher.data_ready", {std::to_string(entries)}).c_str());
             if (ImGui::Button(ui_label("launcher.play", "play").c_str())) {
@@ -382,6 +423,8 @@ void draw(void *user) {
             }
             if (!std::strcmp(game->id, "x1"))
                 draw_saves(l, game);
+        } else if (main_ready) {
+            ImGui::TextWrapped("%s", ui_text("launcher.no_render_pack"));
         } else if (!c.running.load()) {
             ImGui::TextWrapped("%s", ui_format("launcher.no_data", {game->discs[0].data_set_id}).c_str());
         }
@@ -392,8 +435,11 @@ void draw(void *user) {
                 std::lock_guard<std::mutex> lock(c.mutex);
                 stage = c.stage;
             }
-            ImGui::TextUnformatted(
-                ui_text(stage == "verify" ? "launcher.convert.verifying" : "launcher.convert.reading"));
+            /* The render pack builder names its own stages (fonts, texture sets, models...). */
+            const char *stage_text = stage == "verify"                       ? "launcher.convert.verifying"
+                                     : stage.empty() || stage == "convert" ? "launcher.convert.reading"
+                                                                           : "launcher.convert.rendering";
+            ImGui::TextUnformatted(ui_text(stage_text));
             ImGui::ProgressBar(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total))
                                      : 0.0f);
             if (ImGui::Button(ui_label("launcher.convert.stop", "stop").c_str()))
@@ -404,16 +450,28 @@ void draw(void *user) {
             if (ImGui::Button(ui_label("launcher.browse", "browse").c_str()))
                 zp_open_file_dialog(l->window, ui_text("launcher.disc_dialog"), file_chosen, l);
             ImGui::BeginDisabled(l->disc_path[0] == '\0');
-            if (ImGui::Button(ui_label(ready ? "launcher.convert_again" : "launcher.convert", "convert").c_str())) {
+            auto start = [&](std::string disc) {
                 if (c.thread.joinable())
                     c.thread.join();
                 c.cancel.store(false);
                 c.bytes_done.store(0);
                 c.bytes_total.store(0);
+                {
+                    std::lock_guard<std::mutex> lock(c.mutex);
+                    c.stage.clear();
+                }
                 c.running.store(true);
-                c.thread = std::thread(convert_thread, l, game, std::string(l->disc_path));
-            }
+                c.thread = std::thread(convert_thread, l, game, std::move(disc));
+            };
+            if (ImGui::Button(ui_label(ready ? "launcher.convert_again" : "launcher.convert", "convert").c_str()))
+                start(l->disc_path);
             ImGui::EndDisabled();
+            /* The data read from the disc is there and only the render pack is missing. */
+            if (main_ready && !ready) {
+                ImGui::SameLine();
+                if (ImGui::Button(ui_label("launcher.build_render_pack", "render").c_str()))
+                    start(std::string());
+            }
             std::lock_guard<std::mutex> lock(c.mutex);
             if (!c.message.empty()) {
                 std::string text = ui_text(c.message.c_str());
@@ -557,7 +615,9 @@ int app_run_launcher(const AppArgs &args) {
         ZrFrame *frame = zr_frame_begin(l.render);
         zr_clear(frame, 1, 1, 0x00181410u);
         zr_frame_submit(frame); /* waits for the display, so the loop does not spin */
-        if (args.launcher_frames > 0 && ++l.frames >= args.launcher_frames) {
+        /* Counted in every run: the first frame applies --launcher-open once (draw_settings). */
+        ++l.frames;
+        if (args.launcher_frames > 0 && l.frames >= args.launcher_frames) {
             l.quit = true;
             if (!args.capture_path.empty())
                 capture_window(l.render, args.capture_path, l.log);

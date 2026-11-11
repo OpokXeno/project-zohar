@@ -416,7 +416,7 @@ int app_run_session(const AppArgs &args) {
     std::string render_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + "render.zpk";
     if (zfs_mount_pack(files, render_pack.c_str(), 0, nullptr) != Z_OK)
         zlog_write(s.log, ZLOG_WARN, "no render pack at %s: text and textures will be missing", render_pack.c_str());
-    /* The project data pack beside the program holds the game text tables (decision 017). It is
+    /* The project data pack beside the program holds the game text tables. It is
      * mounted below the game's packs, so that a file of the same path in a pack or folder above it
      * overrides the entries of a table it holds (x1_text.c). */
     char program_folder[1024];
@@ -477,12 +477,25 @@ int app_run_session(const AppArgs &args) {
     s.input = input;
     if (!args.replay.empty()) {
         int result = zi_replay_start(args.replay.c_str());
-        if (result != Z_OK) {
-            zlog_write(s.log, ZLOG_ERROR, "the input recording '%s' cannot be played (%d)", args.replay.c_str(),
-                       result);
+        ZiReplayInfo recorded = {};
+        if (result == Z_OK)
+            zi_replay_info(&recorded);
+        const char *why = result == Z_ERROR_NOT_FOUND     ? "the file cannot be opened"
+                          : result == Z_ERROR_FORMAT      ? "it is not an input recording"
+                          : result == Z_ERROR_UNSUPPORTED ? "it has a format version this program does not read"
+                          : result == Z_ERROR_CORRUPT     ? "it is cut or damaged: its last frame record is not whole"
+                          : result != Z_OK                ? "it cannot be read"
+                          : std::strcmp(recorded.game_id, game->id) != 0 ? "it was made with another game"
+                          : recorded.rate_millihertz != static_cast<uint32_t>(game->discs[0].field_rate_millihertz)
+                              ? "it was made at another field rate"
+                              : nullptr;
+        if (why) {
+            zlog_write(s.log, ZLOG_ERROR, "the input recording '%s' cannot be played: %s (game '%s' at %u mHz)",
+                       args.replay.c_str(), why, recorded.game_id, recorded.rate_millihertz);
             return Z_EXIT_ERROR;
         }
-        zlog_write(s.log, ZLOG_INFO, "playing the input recording '%s'", args.replay.c_str());
+        zlog_write(s.log, ZLOG_INFO, "playing the input recording '%s', %llu frames", args.replay.c_str(),
+                   static_cast<unsigned long long>(recorded.frames));
     }
     zrt_clock_set_field_period_ns(1000000000000ull / static_cast<uint64_t>(game->discs[0].field_rate_millihertz));
     if (args.step) {

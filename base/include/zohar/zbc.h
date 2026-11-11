@@ -42,7 +42,7 @@ typedef struct ZbcInstruction {
 } ZbcInstruction;
 
 /* Decodes the instruction at pc, which must lie inside the code. An instruction that passes the
- * end of the code is cut. */
+ * end of the code keeps its full length, and its operands are not read (they stay 0). */
 void zbc_decode(const uint8_t *code, uint32_t code_length, uint32_t pc, ZbcInstruction *out);
 
 /* Writes the text of a constant of the class's pool for the operand of an instruction. */

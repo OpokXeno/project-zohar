@@ -2,8 +2,9 @@
  *
  * A frame is built on a game thread and handed to the context, which executes it on the
  * render thread (or at once, in a context without a thread). States are given in the
- * original's terms and mapped to GPU states inside. Coordinates are those of the original
- * drawing space. */
+ * original's terms and mapped to GPU states inside. 2D coordinates are pixels of the
+ * ZR_GAME_WIDTH by ZR_GAME_HEIGHT picture, 0 at its top left: a caller that holds the
+ * original's drawing space coordinates subtracts the drawing origin first. */
 #ifndef ZOHAR_ZR_H
 #define ZOHAR_ZR_H
 
@@ -84,7 +85,7 @@ typedef struct ZrState {
 /* A state with the original's reset values: opaque, no tests, everything written. */
 void zr_state_default(ZrState *state);
 
-/* x and y have 4 fraction bits. z uses 24 bits, larger is nearer. rgba has red in the low
+/* x and y are picture pixels (0 at the top left) with 4 fraction bits. z uses 24 bits, larger is nearer. rgba has red in the low
  * byte and alpha on the original scale. s and t are normalised texture coordinates already
  * divided by q, as the device layer takes them. fog is 0 to 255, 255 for none. */
 typedef struct Zr2dVertex {

@@ -1,4 +1,4 @@
-/* The game text tables (decision 017): reader, accessor and table cells.
+/* The game text tables: reader, accessor and table cells.
  *
  * Table format. A table is the file text\<unit>.<language>.txt of the file system, one per
  * unit of the game (main, ov01, ov02, ov10, ov11, ov12, ssd). It is a text file of lines:

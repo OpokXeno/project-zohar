@@ -103,7 +103,7 @@ typedef struct XglMovieInfo {
     unsigned char audioOpen;  /* the sound driver's stereo stream was created for this movie */
     unsigned char audioEnded; /* the file has no more sound */
     unsigned char unmodeled_5f;
-    int audioPending; /* bytes of the next piece of sound that are read and wait for the driver */
+    int audioPending; /* bytes of sound read ahead that wait for the driver (two pieces at most) */
 } XglMovieInfo;
 
 _Static_assert(__builtin_offsetof(XglMovieInfo, mpeg.frameCount) == 0x38, "callers read the frame number at +0x38");

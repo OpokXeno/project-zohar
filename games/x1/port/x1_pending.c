@@ -1,61 +1,33 @@
-/* Stand-ins for game functions and data whose files are not ported yet.
+/* The last stand-ins of the game, and the handler of code that the disc does not hold.
  *
- * Each one is a weak definition: the real function replaces it at link time when its file
- * joins the build, and the stand-in is then deleted from this file. A stand-in does nothing
- * except, for drawing, sound and whole game modes, note once that it was reached. Data
- * stand-ins have the type and the initial contents of the original definition. The list is
- * the map of what the running session still lacks, grouped by the file that will replace it.
- *
- * A prototype comes from the game's public header where that header can be included here.
- * Where the original type is private to an unported file, the pointer is untyped.
- *
- * Every function stand-in starts with X1_PENDING_CALLED, which counts its calls for the report
- * of an automated run (x1_run_report.h) and changes nothing else. */
-#include "x1_frame.h"
+ * Every file of the game is in the build, and the program links every game library whole, so
+ * the two weak stand-ins below are never used by the program: they let a test that does not
+ * link an overlay call the test programs of x1_boot.c. Each starts with X1_PENDING_CALLED,
+ * which counts its calls for the report of an automated run (x1_run_report.h). */
 #include "x1_port.h"
 #include "x1_run_report.h"
 
-#include "main/act_1.h"
-#include "main/enemy_1.h"
-#include "main/enemy_2.h"
-#include "main/exm_2.h"
-#include "main/game_over.h"
-#include "main/game_pause_disp.h"
-#include "main/game_snap_shot.h"
-#include "main/init_drill.h"
-#include "main/init_uwamono_sys.h"
-#include "main/m_ef_obj.h"
-#include "main/menu_shop.h"
-#include "main/play.h"
-#include "main/sdv.h"
-#include "main/stage_2.h"
-#include "main/tya.h"
-#include "main/tya_display_setting.h"
-#include "main/xgl_light.h"
-
 #include "zohar/zlog.h"
-#include "zohar/zrt.h"
 
 #define X1_PENDING __attribute__((weak))
 
-static void note_once(int *noted, const char *what) {
-    if (!*noted) {
-        *noted = 1;
-        zlog_write(zlog_channel("x1"), ZLOG_INFO, "not ported yet: %s", what);
-    }
-}
-
-#define NOTE(what)                                                                                                     \
-    do {                                                                                                               \
-        static int noted;                                                                                              \
-        note_once(&noted, what);                                                                                       \
-    } while (0)
-
-/* ---- Minigames (overlay 10: calc_vert_out_vec_edge.c, overlay 11: tanaka_test.c, overlay 12: rg_main.c) ---- */
-
-/* The entry of overlay 11, for programs that do not link the overlay (tests of the main unit).
- * The program links every library whole, so the overlay's own entry wins there. */
+/* The entry of overlay 11 (ov11/tanaka_test.c), for tests that do not link the overlay. */
 X1_PENDING void x1_TanakaTest(void) {
     X1_PENDING_CALLED();
-    NOTE("the test overlay 11 (TanakaTest)");
+    zlog_write(zlog_channel("x1"), ZLOG_INFO, "the test overlay 11 (TanakaTest) is not linked");
+}
+
+/* The battle configuration screen of overlay 1 (ov01/debug_entry.c), which SimajiriTest and
+ * YamamotoTest open, for tests that do not link the overlay. */
+X1_PENDING void x1_debugBattleConfig(void) {
+    X1_PENDING_CALLED();
+    zlog_write(zlog_channel("x1.boot"), ZLOG_WARN, "debugBattleConfig: not present in this build");
+}
+
+/* YtachiTest calls an address of the development overlay 99, which the disc does not hold:
+ * no shipped overlay has code there, so the call has nothing to run in any build. This is the
+ * only definition. */
+void x1_overlay99_missing_entry(void) {
+    zlog_write(zlog_channel("x1.boot"), ZLOG_WARN,
+               "YtachiTest: the function at 0x00A0A5F0 of overlay 99 is not on the disc, nothing to call");
 }

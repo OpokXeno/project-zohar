@@ -191,10 +191,24 @@ int zi_capture_begin(const char *profile, uint64_t deadline_ns);
 int zi_capture_poll(uint64_t now_ns, ZiBinding *out);
 void zi_capture_cancel(void);
 
-/* Record and replay of the latched pad states, one record per logic frame. */
+/* Record and replay of the latched pad states, one record per logic frame. A recording starts
+ * with a header (its game, the field rate it was made at, the start state) followed by the
+ * records, each with the anchors marked in its frame. */
 int zi_record_start(const char *path, const char *game_id, uint32_t rate_millihertz, const char *start_state);
 int zi_record_stop(void);
+/* Z_ERROR_FORMAT for a file that is not a recording, Z_ERROR_UNSUPPORTED for another version,
+ * Z_ERROR_CORRUPT when the records do not end with the file (cut or damaged). */
 int zi_replay_start(const char *path);
+/* The header of the recording that the last zi_replay_start accepted, for the caller to check
+ * against the game it runs. */
+typedef struct ZiReplayInfo {
+    char game_id[9];          /* at most 8 characters */
+    uint32_t rate_millihertz; /* the field rate the recording was made at */
+    char start_state[65];
+    uint64_t frames; /* records in the file */
+} ZiReplayInfo;
+/* Z_ERROR_NOT_FOUND when no recording was accepted. */
+int zi_replay_info(ZiReplayInfo *out);
 int zi_replay_active(void);
 /* Frames latched since zi_init, and frames left in the replay. */
 uint64_t zi_frame_count(void);

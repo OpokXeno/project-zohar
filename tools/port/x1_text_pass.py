@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Moves the visible text of the ported game files into the text tables (decision 017).
+"""Moves the visible text of the ported game files into the text tables.
 
   x1_text_pass.py report        classifies every string literal and prints the summary
   x1_text_pass.py apply         rewrites the files and writes the text tables and identifiers

@@ -67,21 +67,6 @@ void zrt_float_mode_resume(uint32_t token) {
 #endif
 }
 
-void zrt_float_traps(int enabled) {
-#if defined(ZRT_X86)
-    unsigned int csr = _mm_getcsr();
-    const unsigned int masks = 0x0080 | 0x0200; /* invalid operation, division by zero */
-    if (enabled)
-        csr &= ~masks;
-    else
-        csr |= masks;
-    csr &= ~0x3Fu; /* clear the sticky flags so an old one does not trap at once */
-    _mm_setcsr(csr);
-#else
-    (void)enabled;
-#endif
-}
-
 int32_t zrt_float_to_int(float value) {
     uint32_t bits;
     std::memcpy(&bits, &value, sizeof(bits));
@@ -322,7 +307,7 @@ void zrt_clock_wait_frame(int fields_per_frame, int *late) {
         g_clock.step_ns.fetch_add(static_cast<uint64_t>(fields_per_frame) * field_ns);
         return;
     }
-    /* The display-locked mode waits on the timer until the presenter drives it. */
+    /* The display mode waits on the timer like the timer mode: no presenter reports to the clock. */
     bool audio = mode == ZRT_CLOCK_AUDIO && audio_ns != nullptr;
     auto now_in_base = [&]() -> uint64_t { return audio ? audio_ns(audio_user) : zp_time_ns(); };
 

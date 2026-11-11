@@ -183,6 +183,8 @@ struct State {
     std::vector<uint8_t> replay;
     size_t replay_pos = 0;
     bool replaying = false;
+    bool replay_info_valid = false;
+    ZiReplayInfo replay_info = {};
 };
 
 State g;
@@ -1114,9 +1116,35 @@ int zi_replay_start(const char *path) {
         return Z_ERROR_FORMAT;
     if (data[4] != kVersion || data[5] || data[6] || data[7])
         return Z_ERROR_UNSUPPORTED;
+    /* Every record with its anchors lies whole inside the file, and the last one ends with it. */
+    uint64_t frames = 0;
+    size_t pos = kHeaderSize;
+    while (pos + 34 <= data.size()) {
+        size_t anchors = static_cast<size_t>(data[pos + 32] | (data[pos + 33] << 8));
+        pos += 34 + anchors * 4;
+        frames++;
+    }
+    if (pos != data.size())
+        return Z_ERROR_CORRUPT;
+    ZiReplayInfo info = {};
+    std::memcpy(info.game_id, &data[8], 8);
+    info.rate_millihertz = static_cast<uint32_t>(data[16] | (data[17] << 8) | (data[18] << 16)) |
+                           (static_cast<uint32_t>(data[19]) << 24);
+    std::memcpy(info.start_state, &data[20], 64);
+    info.frames = frames;
+    g.replay_info = info;
+    g.replay_info_valid = true;
     g.replay.assign(data.begin() + static_cast<std::ptrdiff_t>(kHeaderSize), data.end());
     g.replay_pos = 0;
     g.replaying = g.replay.size() >= 34;
+    return Z_OK;
+}
+
+int zi_replay_info(ZiReplayInfo *out) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (!g.replay_info_valid)
+        return Z_ERROR_NOT_FOUND;
+    *out = g.replay_info;
     return Z_OK;
 }
 

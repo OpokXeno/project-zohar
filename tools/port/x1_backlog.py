@@ -52,7 +52,10 @@ def classify(message):
 
 
 def compile_file(rel):
-    command = ["clang"] + FLAGS + ["-I", os.path.join(ROOT, os.path.dirname(rel)), os.path.join(ROOT, rel)]
+    # As the build compiles them: a file sees its own folder, and an overlay's file also the
+    # private headers of the main unit (games/CMakeLists.txt).
+    command = ["clang"] + FLAGS + ["-I", os.path.join(ROOT, os.path.dirname(rel)),
+                                   "-I", os.path.join(ROOT, "src", "main"), os.path.join(ROOT, rel)]
     result = subprocess.run(command, capture_output=True, text=True)
     counts = {}
     samples = []

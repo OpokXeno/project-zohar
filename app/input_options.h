@@ -53,8 +53,9 @@ struct InputRuntime;
 InputRuntime *input_start(InputOptions *o, int log);
 /* Stops following. The runtime stays allocated: the registry's change callbacks keep its address. */
 void input_stop(InputRuntime *rt);
-/* When set, each operation below writes the settings file at once (the launcher). A session
- * writes its file at exit instead, after the command line overrides are taken back. */
+/* When set, each operation below writes the settings file at once. The program leaves it unset:
+ * the launcher and a session write the file through the settings autosave (settings_view.h),
+ * which follows every change of the registry. */
 void input_set_save_path(InputRuntime *rt, const std::string &path);
 /* The result of the last write: Z_OK, or the error, or Z_ERROR_NOT_FOUND before any. */
 int input_last_save(const InputRuntime *rt);

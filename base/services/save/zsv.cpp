@@ -42,7 +42,8 @@ struct ZsvStore {
         return folder / name;
     }
 
-    /* Loads and checks one file. Returns ZSV_SLOT_ state. */
+    /* Loads and checks one file. Returns ZSV_SLOT_ state: a whole file of this game with another
+     * data set id is ZSV_SLOT_OTHER_DATA_SET, and its payload is not handed out. */
     int load(const std::filesystem::path &file, std::vector<uint8_t> *payload, uint64_t *time) const {
         std::FILE *f = std::fopen(file.string().c_str(), "rb");
         if (!f)
@@ -57,7 +58,11 @@ struct ZsvStore {
                 if (std::fread(data.data(), 1, size, f) == size) {
                     XXH128_canonical_t hash;
                     XXH128_canonicalFromHash(&hash, XXH3_128bits(data.data(), size));
-                    if (std::memcmp(hash.digest, header + 44, 16) == 0) {
+                    if (std::memcmp(hash.digest, header + 44, 16) != 0) {
+                        /* damaged */
+                    } else if (std::memcmp(header + 16, data_set_id, 16) != 0) {
+                        state = ZSV_SLOT_OTHER_DATA_SET;
+                    } else {
                         state = ZSV_SLOT_VALID;
                         if (time)
                             *time = get_u32(header + 32) | (static_cast<uint64_t>(get_u32(header + 36)) << 32);
@@ -123,6 +128,10 @@ int zsv_slot_read(ZsvStore *s, int slot, void *block, uint32_t size) {
     int state = s->load(s->path(slot, ""), &payload, nullptr);
     if (state == ZSV_SLOT_ABSENT)
         return Z_ERROR_NOT_FOUND;
+    if (state == ZSV_SLOT_OTHER_DATA_SET) {
+        zlog_write(zlog_channel("save"), ZLOG_WARN, "slot %d holds a save of another data set, it is not read", slot);
+        return Z_ERROR_UNSUPPORTED;
+    }
     if (state == ZSV_SLOT_CORRUPT) {
         if (s->load(s->path(slot, ".bak"), &payload, nullptr) != ZSV_SLOT_VALID)
             return Z_ERROR_CORRUPT;
@@ -163,8 +172,10 @@ int zsv_slot_write(ZsvStore *s, int slot, const void *block, uint32_t size) {
         return Z_ERROR_IO;
     }
     std::error_code ec;
-    /* The current slot file, if it is good, becomes the backup. A damaged one does not replace a good backup. */
-    if (s->load(final_path, nullptr, nullptr) == ZSV_SLOT_VALID)
+    /* The current slot file, if it is good, becomes the backup, also when it belongs to another data
+     * set. A damaged one does not replace a good backup. */
+    int current = s->load(final_path, nullptr, nullptr);
+    if (current == ZSV_SLOT_VALID || current == ZSV_SLOT_OTHER_DATA_SET)
         std::filesystem::rename(final_path, backup, ec);
     std::filesystem::rename(temp, final_path, ec);
     return ec ? Z_ERROR_IO : Z_OK;

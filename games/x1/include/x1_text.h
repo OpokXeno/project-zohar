@@ -1,4 +1,4 @@
-/* The game text of the tables in games/x1/text (decision 017).
+/* The game text of the tables in games/x1/text.
  *
  * The visible strings that the original programs held are not in the program. They live in
  * one text table per unit, which the build puts into the project data pack beside the

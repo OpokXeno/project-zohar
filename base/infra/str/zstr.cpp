@@ -47,8 +47,8 @@ Store &store() {
     return *s;
 }
 
-/* The set of placeholders {1}..{9} of a text as bits, with -1 for a brace that is neither a
- * placeholder nor a doubled brace. */
+/* The set of placeholders {1}..{9} of a text as bits. A doubled brace is skipped, and any other
+ * brace is ordinary text, which zstr_format copies as it is. */
 int placeholders(const char *text) {
     int bits = 0;
     for (const char *c = text; *c; c++) {

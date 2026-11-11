@@ -21,7 +21,7 @@
  *   R6 Comparison. Two words compare as the numbers of R1, so a pattern IEEE calls NaN is
  *      ordered like any other value and +0 equals -0. Every comparison has an answer.
  *   R7 Rounding. Results are rounded toward zero. The game's threads run in that mode on the
- *      host too (decision 014, point 2), so a plain host operation on ordinary values gives
+ *      host too, so a plain host operation on ordinary values gives
  *      the console's bits.
  *
  * Which rules are measured and which inferred: R1 and R2 are shown by game data, the camera

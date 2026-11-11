@@ -27,7 +27,6 @@ typedef struct ZpPacer {
 
 /* Default lateness after which the schedule starts again: half a second at 60 per second. */
 #define ZP_PACER_STALL_PERIODS 30
-/* Default precise part of a wait: the operating system's sleep is trusted up to here. */
 
 /* Sets up a pacer with the period num / den nanoseconds (den 0 is taken as 1). The fraction is
  * reduced. The first event is released at once. */

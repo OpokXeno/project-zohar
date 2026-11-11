@@ -1,8 +1,7 @@
 /* The game module descriptor and the session entry of Episode I.
  *
  * A session runs the game's own thread module: the renderer thread, the file service thread,
- * the studio thread and the control thread, in the original order. The parts of the game
- * that are not ported yet are stand-ins (x1_pending.c). */
+ * the studio thread and the control thread, in the original order. */
 #include "x1_module.h"
 #include "x1_boot.h"
 #include "x1_debug_panels.h"
@@ -74,6 +73,10 @@ static const char argument_help[] =
     "                         starts as for scene= (in cf0210 when no scene is given), and the\n"
     "                         first time the field accepts Triangle it opens the main menu on its\n"
     "                         U.M.N. command. Closing the terminal leaves the menu, back to the field\n"
+    "  minigame=12|13|14      start a minigame in place of the logos and the title, on the state of\n"
+    "                         New Game, as Runtime.minigameExec starts it: 12 the A.G.W.S. battle\n"
+    "                         (overlay 12), 13 the card game (overlay 10), 14 the casino (overlay\n"
+    "                         11). The title follows when it returns. scene= comes first\n"
     "  debug=1                switch on the original's debug tools: the font's debug text, and in the\n"
     "                         field SELECT opens the debug menu (mode 8, L1 and R1 change its page,\n"
     "                         SELECT leaves) and R3 the script debug menu (Tool: the event tools,\n"

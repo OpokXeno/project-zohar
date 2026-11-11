@@ -192,6 +192,10 @@ int cmd_slots(const Options &o) {
             std::printf("  slot %2d  damaged\n", slot);
             continue;
         }
+        if (info.state == ZSV_SLOT_OTHER_DATA_SET) {
+            std::printf("  slot %2d  a save of another data set, not read\n", slot);
+            continue;
+        }
         std::time_t t = static_cast<std::time_t>(info.write_time);
         char when[32] = "";
         std::tm tm_utc;

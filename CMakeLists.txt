@@ -15,7 +15,8 @@ option(ZOHAR_BUILD_TESTS "Build the tests that need no game data" ON)
 option(ZOHAR_SANITIZE "Build with the address and undefined behavior sanitizers" OFF)
 
 if(NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
-    message(WARNING "Game modules are supported with Clang only. The base also builds with GCC.")
+    message(WARNING "The game code is built with Clang only. With ${CMAKE_C_COMPILER_ID} this build has the base, "
+                    "the converter, the tools and their tests, but not the game libraries and not the program.")
 endif()
 
 # Warnings for new code. Ported game code sets its own relaxed set.
@@ -37,7 +38,8 @@ if(ZOHAR_SANITIZE)
     # built with -fwrapv, so signed overflow is defined there and its check is left out.
     # Address reports may continue (ASAN_OPTIONS=halt_on_error=0) so that one session can
     # collect several of them. Reports from the prebuilt graphics library and the driver
-    # are suppressed by tools/sanitize/*.supp.
+    # are suppressed by tools/ci/asan.supp, ubsan.supp and lsan.supp, which the asan test
+    # preset passes to every test (CMakePresets.json).
     add_compile_options(-O1 -fsanitize=address,undefined -fno-sanitize=signed-integer-overflow
                         -fsanitize-recover=address -fsanitize-address-globals-dead-stripping
                         -fno-omit-frame-pointer)

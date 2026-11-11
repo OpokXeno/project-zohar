@@ -40,6 +40,15 @@ const ZstrEntry kStrings[] = {
     {"launcher.convert.not_verified", "The written data did not pass verification:"},
     {"launcher.convert.stopped", "Stopped. Starting again continues where it stopped."},
     {"launcher.convert.failed", "The conversion failed."},
+    {"launcher.convert.rendering", "Building the render pack"},
+    {"launcher.convert.render_stopped",
+     "Stopped while building the render pack. The data read from the disc is kept, and the render pack is "
+     "built again from the beginning."},
+    {"launcher.convert.render_failed", "The render pack could not be built:"},
+    {"launcher.no_render_pack",
+     "The data read from the disc is ready, but the render pack (pictures, fonts and models prepared for "
+     "drawing) is missing. Build it to play."},
+    {"launcher.build_render_pack", "Build the render pack"},
     {"launcher.settings", "Settings"},
     {"launcher.about", "About"},
     {"launcher.about_text",
@@ -52,6 +61,7 @@ const ZstrEntry kStrings[] = {
     {"launcher.saves.slot", "Slot {1}: written {2}"},
     {"launcher.saves.slot_backup", "Slot {1}: written {2} (from its backup)"},
     {"launcher.saves.slot_damaged", "Slot {1}: damaged"},
+    {"launcher.saves.slot_other_data_set", "Slot {1}: a save of another release of the game, not read"},
     {"launcher.saves.none", "No saves."},
     {"launcher.saves.refresh", "Update the list"},
     {"launcher.saves.import_title", "Import"},
