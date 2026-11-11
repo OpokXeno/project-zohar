@@ -289,26 +289,30 @@ int x1_dataSkillLearnGet(int cid, int skillId) {
 }
 
 /*
- * specTbl's tail is the character-id-indexed backup special-technique base
- * table dataBakpBaseGet reads.
+ * The base ids of the special techniques and of the backup techniques of each character.
+ *
+ * The original addressed both tables one word before their start (the last word of
+ * thinkMapTbl for the first, the last word of specTbl for the second), so that the character
+ * id, which starts at 1, indexes them directly. Character 0 read that preceding word, which is
+ * 0 in both cases. The tables keep their own bounds here and the functions take one off the id.
  */
-typedef struct SpecTable {
-    int specialBase[0x3C / sizeof(int)];
-    int bakpBase[1]; /* +0x3C, indexed dynamically */
-} SpecTable;
+#define BASE_TABLE_COUNT 16
 
-static SpecTable specTbl;
+static const int specTbl[BASE_TABLE_COUNT];
+static const int bakpTbl[BASE_TABLE_COUNT];
 
-/* The original reads the special-technique base at +0x18C of thinkMapTbl, past the table's
- * last map number: that word is the first one of specTbl, which follows it. The think map
- * itself lives in games/x1/port/x1_think_map.c with thinkMapGet, dataThinkNameGet and
- * dataThinkDataSet, which the main unit's field loader calls. */
 int x1_dataSpecBaseGet(int cid) {
-    return specTbl.specialBase[cid];
+    if (cid < 1 || cid > BASE_TABLE_COUNT) {
+        return 0;
+    }
+    return specTbl[cid - 1];
 }
 
 int x1_dataBakpBaseGet(int cid) {
-    return specTbl.bakpBase[cid];
+    if (cid < 1 || cid > BASE_TABLE_COUNT) {
+        return 0;
+    }
+    return bakpTbl[cid - 1];
 }
 
 void x1_dataSpecLearnSet(int cid, int specialId) {
@@ -3072,7 +3076,7 @@ static const char *agwsName[13] = {x1_unitOrgV1Text, x1_unitOrgV2Text, x1_unitOr
 
 static const char *agwsLRName[3] = {x1_unitOrgRText, x1_unitOrgLText, x1_unitOrgDText};
 
-static int bakpTbl[16] = {0, 0x2ed, 0, 0, 0x305, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+static const int bakpTbl[BASE_TABLE_COUNT] = {0, 0x2ed, 0, 0, 0x305, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 static const char *pcNameBase = x1_unitOrgDataYamamotoPcText;
 

@@ -14,11 +14,9 @@
 #define THINK_MAP_COUNT 100
 
 /* Map number to think file number: the index of the first entry equal to a map number is
- * the number of its file. The first 99 values are the words of the original's thinkMapTbl
- * as src/ov01/data_unit_org_get_data.inc records them. The search covers 100 entries, and
- * the 100th word it reads in the original is the first word of the following table specTbl,
- * 0x2D (the documentation of the map formats, "map think data"). Entry 0 is map 0, which
- * has no files, so a search for 0 always stops there. */
+ * the number of its file. The values are the 100 words of the original's thinkMapTbl: its
+ * initializer gives 99 and the table is 0x190 bytes, so the last word is 0. Entry 0 is map 0,
+ * which has no files, so a search for 0 always stops there. */
 static const int thinkMapTbl[THINK_MAP_COUNT] = {
     0x0000, 0x0024, 0x0026, 0x0027, 0x0028, 0x0029, 0x002F, 0x0030, 0x0032, 0x0036, 0x0039, 0x044C, 0x044D,
     0x044F, 0x0450, 0x0451, 0x0075, 0x0076, 0x0077, 0x007A, 0x007B, 0x05DE, 0x05DF, 0x05E0, 0x05E1, 0x05E4,
@@ -27,7 +25,7 @@ static const int thinkMapTbl[THINK_MAP_COUNT] = {
     0x0526, 0x0527, 0x0528, 0x0529, 0x052A, 0x0384, 0x0385, 0x0386, 0x0387, 0x0388, 0x0389, 0x038A, 0x038B,
     0x038C, 0x038D, 0x0390, 0x0324, 0x0329, 0x032B, 0x032C, 0x032D, 0x032E, 0x032F, 0x0579, 0x057B, 0x0580,
     0x0581, 0x0582, 0x0583, 0x0584, 0x0585, 0x0589, 0x058A, 0x058B, 0x058D, 0x058F, 0x0331, 0x0517, 0x0037,
-    0x0327, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x002D,
+    0x0327, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000,
 };
 
 static const char thinkNameBase[] = "data\\yamamoto\\think\\";
