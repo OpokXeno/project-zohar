@@ -160,6 +160,7 @@ void x1_MenuBibrationSet(unsigned char pad, unsigned char act, unsigned char spe
 void x1_MenuBibrationInit(void);
 void x1_UmnkosmosSpecialInit(void);
 unsigned char x1_xglFontLoad(int font_index, int load_flags);
+unsigned char x1_xglFontLoadCallback(int font_index, CdCompletionCallback *notify);
 extern void *x1_xglTaskInitial(void *pool, int capacity, int flags);
 extern StudioCamera *x1_xglStudioGetActiveCamera(void);
 extern void x1_tyaMenuBgEntry(XglTaskScheduler *scheduler, MenuBgTaskParameters *work);

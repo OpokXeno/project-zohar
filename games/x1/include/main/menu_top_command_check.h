@@ -232,4 +232,13 @@ void x1_MenuInfoWindow(WindowDX *window, void *arg);
 void x1_MenuPasWindow(WindowDX *window, void *arg);
 void x1_MenuStatusDisp(WindowDX *window, void *arg);
 
+/* The four pointer tasks of the formation cube (tskMenuTaiPointa), one per index 0 to 3. */
+typedef enum MenuPointaOutcome {
+    MENU_POINTA_REMOVED, /* the party word is 0 or 17 and more: the task removes itself */
+    MENU_POINTA_IDLE,    /* the task stays and never places or draws its pointer (index 3) */
+    MENU_POINTA_DRAWN    /* the task draws its pointer at its slot's formation position */
+} MenuPointaOutcome;
+unsigned short x1_MenuPointaGuardWord(const PartyDataPrefix *party, int index);
+MenuPointaOutcome x1_MenuPointaOutcome(const PartyDataPrefix *party, int index);
+
 #endif /* INCLUDE_MAIN_MENU_TOP_COMMAND_CHECK_H */

@@ -299,6 +299,7 @@ static void xglFontFlushCore(struct FontDrawCursor *x1_cursor, const unsigned ch
 extern int x1_xglFontCheckProportional(unsigned char high, int low);
 extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 unsigned char x1_xglFontLoad(int font_index, int load_flags);
+unsigned char x1_xglFontLoadCallback(int font_index, CdCompletionCallback *notify);
 int x1_xglFontGetKanjiClutUV(int code, int *clut);
 
 static const char fontTexture0Path[16] = "data\\font0.tex";
@@ -2003,6 +2004,25 @@ unsigned char x1_xglFontLoad(int font_index, int load_flags) {
     }
     path = font_index == 0 ? fontTexture0Path : fontTexture1Path;
     x1_xglCdReadFile(path, FS.font_image, read_mode, load_flags);
+    x1_font_twin_select(path);
+    return previous_font;
+}
+
+/*
+ * The original's xglFontLoad with a function in load_flags: the font is read asynchronously
+ * and the read reports to notify, as a caller that counts its reads passed it (MenuFontLoad's
+ * menuCallback). A null notify is the original's load_flags 0, the read that waits.
+ */
+unsigned char x1_xglFontLoadCallback(int font_index, CdCompletionCallback *notify) {
+    unsigned char previous_font;
+    const char *path;
+
+    if (notify == 0)
+        return x1_xglFontLoad(font_index, 0);
+    previous_font = FS.font_selection;
+    FS.font_selection = (unsigned char)font_index;
+    path = font_index == 0 ? fontTexture0Path : fontTexture1Path;
+    x1_xglCdReadFileCallback(path, FS.font_image, 1, notify);
     x1_font_twin_select(path);
     return previous_font;
 }

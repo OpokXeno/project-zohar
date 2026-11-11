@@ -959,6 +959,17 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_debug_text PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/port)
     add_test(NAME test_x1_debug_text COMMAND test_x1_debug_text)
     add_test(NAME x1_debug_text_check COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/x1_debug_text_gen.py check)
+
+    # The main menu's formation pointer tasks: the party word of each of the four, what each
+    # does for parties of one to three members and every reachable technique level, and the
+    # menu's load count with the asynchronous font read.
+    add_executable(test_x1_menu_pointa test_x1_menu_pointa.c)
+    target_link_libraries(test_x1_menu_pointa PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd
+        zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_menu_pointa PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main
+        ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
+    add_test(NAME test_x1_menu_pointa COMMAND test_x1_menu_pointa)
+    set_tests_properties(test_x1_menu_pointa PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The render services on each graphics path of the machine.

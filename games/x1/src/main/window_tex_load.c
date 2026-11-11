@@ -337,19 +337,21 @@ static void menuCallback(int event, int value) {
 
 /*
  * Loads font 1 when original_font is set and remembers its number; otherwise
- * loads the remembered font again. The original passed menuCallback for an
- * asynchronous load, so that MenuLoadSync waited for the font as well. The font module
- * takes a callback selector, not a function (see xgl_font.c), so an asynchronous load
- * goes without one and the menu does not wait for it. The glyphs are drawn from the font's
- * twin, which needs no wait.
+ * loads the remembered font again. An asynchronous load reports to menuCallback, so
+ * MenuLoadSync waits for the font and for the reads queued behind it: each read that
+ * ends starts the next one in the same turn of the read thread, and the count stays
+ * above zero until the queue is empty. The menu's loop draws the formation models only
+ * after that wait, so their files are complete before the first draw.
  */
 void x1_MenuFontLoad(int original_font, int asynchronous) {
-    int flags = asynchronous ? CD_NOTIFY_NONE : 0;
+    CdCompletionCallback *notify = 0;
 
+    if (asynchronous)
+        notify = menuCallback;
     if (original_font) {
-        original_font_no_1 = x1_xglFontLoad(1, flags);
+        original_font_no_1 = x1_xglFontLoadCallback(1, notify);
     } else {
-        x1_xglFontLoad(original_font_no_1, flags);
+        x1_xglFontLoadCallback(original_font_no_1, notify);
         return;
     }
 }

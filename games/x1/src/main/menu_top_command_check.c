@@ -137,20 +137,31 @@ static inline MenuStatusValuePair MenuStatusEncodeValue(short current, short max
     return value;
 }
 
-/* Index 3 reads past the three attack slots: the halfword at +0x3c, the first
- * halfword of the first technique record: its first two level bytes in the
- * console's little-endian order. */
-static inline unsigned short MenuPointaGuardWord(MenuPointaTask *task) {
-    PartyDataPrefix *party = x1_PartyDataGet();
-    if (task->index >= 3) {
+/* The word a pointer task takes as its party id. Index 3 reads past the three attack slots:
+ * the halfword at +0x3c is the first halfword of the first technique record, its first two
+ * level bytes in the console's little-endian order. */
+unsigned short x1_MenuPointaGuardWord(const PartyDataPrefix *party, int index) {
+    if (index >= 3) {
         static int reported;
         if (!reported) {
             reported = 1;
-            ZDBG_ORIGINAL_BUG("tskMenuTaiPointa: the fourth pointer reads the first technique record as a party id");
+            ZDBG_ORIGINAL_BUG(
+                "tskMenuTaiPointa: the fourth pointer reads two technique levels as a party id and draws nothing");
         }
         return (unsigned short)(party->tech_records[0].level[0] | party->tech_records[0].level[1] << 8);
     }
-    return party->attack_slots[task->index].party_id;
+    return party->attack_slots[index].party_id;
+}
+
+/* What the pointer task of index does with the party, by the original's two tests: a party
+ * word of 0 or of 17 and more removes the task, and slot 3, which has no formation position,
+ * keeps its task without placing or drawing its pointer. */
+MenuPointaOutcome x1_MenuPointaOutcome(const PartyDataPrefix *party, int index) {
+    unsigned short word = x1_MenuPointaGuardWord(party, index);
+
+    if (word == 0 || word >= 17)
+        return MENU_POINTA_REMOVED;
+    return index != 3 ? MENU_POINTA_DRAWN : MENU_POINTA_IDLE;
 }
 
 /* Returns nonzero when the top-level command is not locked. */
@@ -735,7 +746,8 @@ static int tskMenuTai(XglTaskPrefix *prefix) {
 
 /*
  * Task that places the formation pointer on its party slot and draws it while
- * command 0 is active. Slot 3 has no formation position, so its pointer stays off.
+ * command 0 is active. Slot 3 has no formation position, so its pointer stays off
+ * (x1_MenuPointaOutcome).
  * The task slot passes the task prefix and the scheduler ignores the result.
  */
 static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
@@ -747,7 +759,7 @@ static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
 
     __builtin_memcpy(positions.words, x1_menuFormationPositionTable.words, sizeof(positions.words));
 
-    if (x1_MenuWork.command == 12 || MenuPointaGuardWord(task) == 0 || MenuPointaGuardWord(task) >= 17) {
+    if (x1_MenuWork.command == 12 || x1_MenuPointaOutcome(x1_PartyDataGet(), task->index) == MENU_POINTA_REMOVED) {
         x1_xglTaskWaitRemove(&task->link);
         return 0;
     }
@@ -787,7 +799,7 @@ static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
         if (currentCommand == 0) {
             if (task->initialized == 0) {
                 /* Place the pointer on its slot's formation position. */
-                if (task->index != 3) {
+                if (x1_MenuPointaOutcome(x1_PartyDataGet(), task->index) == MENU_POINTA_DRAWN) {
                     PartyDataPrefix *party = x1_PartyDataGet();
 
                     pointer = task->pointer;

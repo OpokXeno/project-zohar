@@ -262,13 +262,12 @@ A1  Enemy route marks past their rows
 A2  Reads in front of menu and battle tables
     Sites: src/main/menu_1.c, MenuFaceEpidGet and MenuSortGet; src/main/menu_tec.c,
           subListChange (through tecSaveByteGet); src/main/menu_para_pt_rate_get.c,
-          CharWeaponMain (through charSetSlotWeaponGet); src/main/menu_top_command_check.c,
-          tskMenuTaiPointa (through MenuPointaGuardWord); src/ov01/data_unit_org_get.c,
+          CharWeaponMain (through charSetSlotWeaponGet); src/ov01/data_unit_org_get.c,
           dataUnitOrgGet and dataPlChaGet.
     Original: an index of -1 (or an id below the table) reads what lies in front of the table.
     Observable: the value read; each site gives the bytes that lay there in the original's
-          layout (the small face table, the tail of a file name buffer, a stack slot, the first
-          technique record), which are what the console shows.
+          layout (the small face table, the tail of a file name buffer, a stack slot), which
+          are what the console shows.
     Port: reproduced, reported once.
 
 A3  GameStateSave with no controlled actor
@@ -352,6 +351,19 @@ A10 The battle's item drop list without a bound
     Port: each word of the original's layout is the member that holds it (x1_monsGainWord);
           from the eleventh drop on, words past escapeFlag (alignment and curMove) are not
           modelled, reported.
+
+A11 The main menu's fourth formation pointer reads past the attack slots
+    Site: src/main/menu_top_command_check.c, tskMenuTaiPointa (through x1_MenuPointaGuardWord
+          and x1_MenuPointaOutcome), created four times by MenuBackModelSet.
+    Original: four pointer tasks for three attack slots. Each takes the party id of its slot
+          as its guard: 0 or 17 and more removes the task. The fourth reads the halfword
+          behind the three slots of PartyData, the first two level bytes of the first
+          technique record (levels 1 and 1 in a new game: 257). Any level a technique can
+          reach (1 to 50) gives at least 256 there, so the task removes itself; a guard that
+          passed would still keep the pointer off, since slot 3 has no formation position.
+    Observable: nothing; the console draws three pointers at most.
+    Port: the word is read from the technique record that holds it, and the task does what
+          that value makes it do. Reported once.
 
 # ==============================================================================================
 # Open
