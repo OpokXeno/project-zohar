@@ -9,6 +9,7 @@
 #include "x1_field_screens.h"
 #include "x1_window.h"
 #include "zohar/zlog.h"
+#include "x1_text.h"
 
 /* GameLoopState.debug_menu.fields.page is the pause mode: 0 shows the pause screen; once the
  * credit overlay has been drawn for two frames, 102 saves the snapshot and returns to 0. */
@@ -47,14 +48,14 @@
 #define PAUSE_COLOR_NEUTRAL 0x80
 
 /* In-band font commands precede the English pause captions. */
-static char pause_0[13] = "\013\015\003\031\003PAUSE\031\002";
+static char pause_0[13] = X1_TEXT_ARRAY(X1_TEXT_MAIN_GAME_PAUSE_DISP_PAUSE_0);
 
 /* JP: △  Button : Skip and proceed
  * EN: Triangle Button : Skip and proceed */
-static char msg1_1[44] = "\013\015\003\014 \200 \242\244\014\200\200\200\031\003 Button : Skip and proceed\031\002";
+static char msg1_1[44] = X1_TEXT_ARRAY(X1_TEXT_MAIN_GAME_PAUSE_DISP_MSG1_1);
 
 /* Text: {reset}{effect 3}{style 3}START Button : Cancel PAUSE{style 2} */
-static char msg2_2[35] = "\013\015\003\031\003START Button : Cancel PAUSE\031\002";
+static char msg2_2[35] = X1_TEXT_ARRAY(X1_TEXT_MAIN_GAME_PAUSE_DISP_MSG2_2);
 
 /*
  * Draws the shade into a frame. The original sent the fixed packet ShadowEnv: an untextured
@@ -201,3 +202,11 @@ void x1_GamePauseDispEvent(void) {
     x1_xglFontPrint(256 - x1_xglFontGetStringWidth(msg1_1) / 2, 256, PAUSE_TEXT_ORDER, msg1_1);
     x1_xglFontPrint(256 - x1_xglFontGetStringWidth(msg2_2) / 2, 288, PAUSE_TEXT_ORDER, msg2_2);
 }
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(pause_0, X1_TEXT_MAIN_GAME_PAUSE_DISP_PAUSE_0),
+    X1_TEXT_ARRAY_CELL(msg1_1, X1_TEXT_MAIN_GAME_PAUSE_DISP_MSG1_1),
+    X1_TEXT_ARRAY_CELL(msg2_2, X1_TEXT_MAIN_GAME_PAUSE_DISP_MSG2_2),
+};
+X1_TEXT_CELLS(x1_text_cells)

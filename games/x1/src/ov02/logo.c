@@ -20,6 +20,7 @@
 #include "ov02/ov02.h"
 #include "xgl_mc.h"
 #include "x1_movie.h"
+#include "x1_text.h"
 
 /* Position of the message the device checks print. */
 #define LOGO_MESSAGE_X 16
@@ -54,13 +55,6 @@
 #define MC_PORT_1(status) ((short)((status) & 0xffff))
 #define MC_PORT_2(status) ((short)(((unsigned int)(status) >> 16) & 0xffff))
 
-extern const char x1_memoryCardCapacityWarningText[];
-extern const char x1_memoryCardMissingText[];
-extern const char x1_memoryCardSlot1FullText[];
-extern const char x1_memoryCardSlot2FullText[];
-extern const char x1_memoryCardBothSlotsFullText[];
-extern const char x1_continueWithoutSavingPromptText[];
-extern const char x1_insertMemoryCardPromptText[];
 extern void x1_Logo(void);
 extern void x1_xglRenderClearDepth(void);
 extern const char x1_defaultFontModeText[];
@@ -130,10 +124,10 @@ static int mc_check(void) {
         slot0 = MC_PORT_1(screen_state);
         slot1 = MC_PORT_2(screen_state);
 
-        capacity_warning = x1_memoryCardCapacityWarningText;
+        capacity_warning = x1_text(X1_TEXT_OV02_MEMORY_CARD_CAPACITY_WARNING_TEXT);
         if (slot0 != MC_STATUS_READY && slot0 != MC_STATUS_UNFORMATTED && slot1 != MC_STATUS_READY &&
             slot1 != MC_STATUS_UNFORMATTED) {
-            warning = x1_memoryCardMissingText;
+            warning = x1_text(X1_TEXT_OV02_MEMORY_CARD_MISSING_TEXT);
         } else {
             warning_mask = 0;
             do {
@@ -157,9 +151,9 @@ static int mc_check(void) {
             } while (0);
             switch (warning_mask) {
             case 0: warning = 0; break;
-            case 1: warning = x1_memoryCardSlot1FullText; break;
-            case 2: warning = x1_memoryCardSlot2FullText; break;
-            case 3: warning = x1_memoryCardBothSlotsFullText; break;
+            case 1: warning = x1_text(X1_TEXT_OV02_MEMORY_CARD_SLOT1_FULL_TEXT); break;
+            case 2: warning = x1_text(X1_TEXT_OV02_MEMORY_CARD_SLOT2_FULL_TEXT); break;
+            case 3: warning = x1_text(X1_TEXT_OV02_MEMORY_CARD_BOTH_SLOTS_FULL_TEXT); break;
             default: break;
             }
         }
@@ -170,7 +164,7 @@ static int mc_check(void) {
             if (capacity_warning != 0) {
                 x1_xglFontPrintDirectOT(-1, capacity_warning);
             }
-            x1_xglFontPrintDirectOT(-1, x1_continueWithoutSavingPromptText);
+            x1_xglFontPrintDirectOT(-1, x1_text(X1_TEXT_OV02_CONTINUE_WITHOUT_SAVING_PROMPT_TEXT));
 
             if (x1_PadData.half_2a & PAD_CIRCLE) {
                 x1_xglSoundEffectNormalDirect(SE_DECIDE);
@@ -182,7 +176,8 @@ static int mc_check(void) {
                 x1_xglSoundEffectNormalDirect(SE_CANCEL);
                 do {
                     wait_state = device_check_sync();
-                    x1_xglFontPrint(LOGO_MESSAGE_X, LOGO_MESSAGE_Y, -1, x1_insertMemoryCardPromptText);
+                    x1_xglFontPrint(LOGO_MESSAGE_X, LOGO_MESSAGE_Y, -1,
+                                    x1_text(X1_TEXT_OV02_INSERT_MEMORY_CARD_PROMPT_TEXT));
                     if (x1_PadData.half_2a & PAD_CROSS) {
                         x1_xglSoundEffectNormalDirect(SE_DECIDE);
                         break;
@@ -309,25 +304,5 @@ void x1_Logo(void) {
         ipuplay(x1_msiLogoPath);
     }
 }
-
-const char x1_memoryCardCapacityWarningText[112] =
-    "\n\nThis game requires a Memory Card (PS2) with at least\n\n165KB of free space in order to save your progress.";
-
-const char x1_memoryCardMissingText[32] = "No Memory Card (PS2) detected.";
-
-const char x1_memoryCardSlot1FullText[72] = "Insufficient space on the Memory Card (PS2)\n\nin MEMORY CARD slot 1.";
-
-const char x1_memoryCardSlot2FullText[72] = "Insufficient space on the Memory Card (PS2)\n\nin MEMORY CARD slot 2.";
-
-const char x1_memoryCardBothSlotsFullText[80] =
-    "Insufficient space on the Memory Card (PS2)\n\nin MEMORY CARD slot 1 and slot 2.";
-
-const char x1_continueWithoutSavingPromptText[88] =
-    "\n\nDo you wish to continue without saving\?\n\n\014\200  \241\373\014\200\200\200 Button:YES / \014  "
-    "\200\241\337\014\200\200\200 Button:NO";
-
-const char x1_insertMemoryCardPromptText[128] =
-    "Please insert a Memory Card (PS2) with at least\n\n165KB available into MEMORY CARD slot 1 or slot 2.\n\n\n\n\014 "
-    " \200\241\337\014\200\200\200Button\241\247Cancel";
 
 const char x1_defaultFontModeText[8] = "\031";

@@ -1,0 +1,17 @@
+# Game text of Episode I: unit ov10, language en.
+# Each entry is an identifier, one space and the text as one or more C string literals
+# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
+# The file was made by tools/port/x1_text_pass.py from the recovered source. A file of the
+# same path in a pack or folder mounted above the project pack replaces it.
+
+# src/ov10/card_view_proc.c
+card_view_proc_finished_opening_cards "\x19\x03\r\0Finished opening cards?\0"
+card_view_proc_you_don_t_have_any "\v\x19\x03\r\0You don't have any card packs to open."
+card_view_proc_open "\x19\x03\r\0Open"
+card_view_proc_t78a756a5 "\x19\x03\r\0?"
+card_view_proc_okay "\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\x0C\x80@@" "\xA1\xFB \v\x19\x03\r\0Okay"
+card_view_proc_number_of_packs "\v\x19\x03\r\0Number of packs: "
+card_view_proc_open_2 "\x19\x03\r\0Open "
+card_view_proc_you_can_only_hold_up "\v\x19\x03\r\0You can only hold up to 3 identical cards."
+card_view_proc_cards_sold_at "\v\x19\x03\r\0 cards sold at "
+card_view_proc_g "\x19\x03G."

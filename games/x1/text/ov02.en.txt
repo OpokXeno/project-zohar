@@ -1,0 +1,14 @@
+# Game text of Episode I: unit ov02, language en.
+# Each entry is an identifier, one space and the text as one or more C string literals
+# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
+# The file was made by tools/port/x1_text_pass.py from the recovered source. A file of the
+# same path in a pack or folder mounted above the project pack replaces it.
+
+# src/ov02/logo.c
+memory_card_capacity_warning_text "\n\nThis game requires a Memory Card (PS2) with at least\n\n165KB of free space in order to save your progress."
+memory_card_missing_text "No Memory Card (PS2) detected."
+memory_card_slot1_full_text "Insufficient space on the Memory Card (PS2)\n\nin MEMORY CARD slot 1."
+memory_card_slot2_full_text "Insufficient space on the Memory Card (PS2)\n\nin MEMORY CARD slot 2."
+memory_card_both_slots_full_text "Insufficient space on the Memory Card (PS2)\n\nin MEMORY CARD slot 1 and slot 2."
+continue_without_saving_prompt_text "\n\nDo you wish to continue without saving\?\n\n\014\200  \241\373\014\200\200\200 Button:YES / \014  " "\200\241\337\014\200\200\200 Button:NO"
+insert_memory_card_prompt_text "Please insert a Memory Card (PS2) with at least\n\n165KB available into MEMORY CARD slot 1 or slot 2.\n\n\n\n\014 " " \200\241\337\014\200\200\200Button\241\247Cancel"

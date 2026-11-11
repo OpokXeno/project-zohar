@@ -11,6 +11,7 @@
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
 #include "main/game_loop_state.h"
+#include "x1_text.h"
 
 #define MENU_ITEM_SPECIAL_ID 36
 #define MENU_ITEM_USE_ALLOWED 0x8000
@@ -611,15 +612,7 @@ extern const char x1_debugItemLabel[];
 extern const char x1_listIndexFormat[];
 static const char *msg10_3[];
 static const char *msg00_2_0036D6A8[];
-extern const char x1_fhpText[];
 static const char *tag_msg_5[];
-extern const char x1_temporaryText[];
-extern const char x1_sortModeChoicesText[40];
-extern const char x1_sortText[8];
-extern const char x1_rareItemTagText[16];
-extern const char x1_locationTagText[16];
-
-extern const char x1_sortHeaderText[24];
 
 extern const char x1_MenuItemInfoLabelsText[];
 extern const char x1_MenuItemCancelText[];
@@ -655,13 +648,6 @@ extern const char *x1_MenuSegmentItemNameGet(int segment);
 extern const char *x1_MenuSegmentInfoTextGet(int segment);
 extern char *x1_dataEvtItmNameGet(int item);
 extern int x1_WindowTexAddrGet(int texture);
-/* Text: List{x 653}Num */
-const char x1_listNumText[16] = "List\x03\x8d"
-                             "Num";
-
-/* Text: List{x 665}Num{x 665}3Num */
-const char x1_listNum3NumText[32] = "List\x03\x99Num\x03\x99\x03"
-                                 "3Num";
 
 static short MenuItemParty[8];
 
@@ -1172,7 +1158,7 @@ void x1_MenuItemStatusAgwsMain(void) {
             x1_eMessageSet(&status->rows[i].name, x1_MenuCharNameGet(MenuItemAgws[i]));
             status->rows[i].name.mode = 32;
             status->rows[i].name.draw_parameter = status->rows[i].window.style + 2;
-            x1_eTagFontSet(&status->rows[i].hpLabel, x1_fhpText);
+            x1_eTagFontSet(&status->rows[i].hpLabel, x1_text(X1_TEXT_MAIN_FHP_TEXT));
             status->rows[i].hpLabel.work = status->color + 2;
             status->rows[i].hpLabel.color[0] = 112;
             x1_eNumberSet(&status->rows[i].hpNumber, 0);
@@ -1275,7 +1261,7 @@ void x1_MenuItemListMake00(void) {
     }
     work = x1_MenuItemList;
     work->window.draw_flags = 7;
-    work->window.title = x1_listNumText;
+    work->window.title = x1_text(X1_TEXT_MAIN_LIST_NUM_TEXT);
     x1_MenuItemList->window.columns = 1;
     x1_MenuItemList->window.rows = MENU_ITEM_LIST_ROWS;
     x1_MenuItemList->window.width = MENU_ITEM_LIST_WIDTH_ITEMS;
@@ -1316,7 +1302,7 @@ void x1_MenuItemListMake00_1(void) {
     }
     work = x1_MenuItemList;
     work->window.draw_flags = 7;
-    work->window.title = x1_listNumText;
+    work->window.title = x1_text(X1_TEXT_MAIN_LIST_NUM_TEXT);
     x1_MenuItemList->window.columns = 1;
     x1_MenuItemList->window.rows = MENU_ITEM_LIST_ROWS;
     x1_MenuItemList->window.width = MENU_ITEM_LIST_WIDTH_ITEMS;
@@ -1346,7 +1332,7 @@ void x1_MenuItemListMake01(int category) {
     x1_MenuListMake(0, 0);
     work = x1_MenuItemList;
     work->window.draw_flags = 7;
-    work->window.title = x1_listNum3NumText;
+    work->window.title = x1_text(X1_TEXT_MAIN_LIST_NUM3_NUM_TEXT);
     x1_MenuItemList->window.columns = 2;
     x1_MenuItemList->window.rows = MENU_ITEM_LIST_ROWS;
     x1_MenuItemList->window.width = MENU_ITEM_LIST_WIDTH_EQUIPMENT;
@@ -1367,7 +1353,7 @@ void x1_MenuItemListMake02(void) {
 
     list = x1_MenuItemList;
     list->window.draw_flags = 7;
-    list->window.title = x1_listNum3NumText;
+    list->window.title = x1_text(X1_TEXT_MAIN_LIST_NUM3_NUM_TEXT);
     x1_MenuItemList->window.columns = 2;
     x1_MenuItemList->window.rows = MENU_ITEM_LIST_ROWS;
     x1_MenuItemList->window.width = MENU_ITEM_LIST_WIDTH_EQUIPMENT;
@@ -1870,7 +1856,7 @@ void x1_MenuItemSegmentMain(void) {
                 x1_WindowDXMain(&segment->windows[i]);
                 segment->windows[i].state = 3;
                 x1_eSpriteSet(&segment->labels[i], labelSpriteIds[i]);
-                x1_eMessageSet(&segment->text[i], x1_temporaryText);
+                x1_eMessageSet(&segment->text[i], x1_text(X1_TEXT_MAIN_TEMPORARY_TEXT));
                 segment->text[i].mode = 32;
             }
         }
@@ -2661,19 +2647,14 @@ int x1_MenuItem(void) {
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
-static char msg00_1_0036D698[10] = "List\003\215Num";
+static char msg00_1_0036D698[10] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_ITEM_MSG00_1_0036_D698);
 
-static const char *msg00_2_0036D6A8[] = {x1_sortModeChoicesText};
+static const char *msg00_2_0036D6A8[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SORT_MODE_CHOICES_TEXT)};
 
-static const char *msg10_3[] = {x1_sortText};
+static const char *msg10_3[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SORT_TEXT)};
 
-static const char *tag_msg_5[] = {x1_locationTagText, x1_rareItemTagText};
-
-const char x1_sortModeChoicesText[40] = "Categorical\nNumerical\nAlphabetical\nBack";
-
-const char x1_rareItemTagText[16] = "Rare item";
-
-const char x1_locationTagText[16] = "Location";
+static const char *tag_msg_5[] = {X1_TEXT_CELL(X1_TEXT_MAIN_LOCATION_TAG_TEXT),
+                                  X1_TEXT_CELL(X1_TEXT_MAIN_RARE_ITEM_TAG_TEXT)};
 
 const float x1_menuItemPi = 3.1415927410125732f;
 
@@ -2682,14 +2663,6 @@ const float x1_iconAngleStep = 0.44879895448684692f;
 const unsigned char x1_emptyText[8] = "";
 
 const char x1_menuItemPeriodText[8] = ".";
-
-/* Text: \x01FHP */
-const char x1_fhpText[8] = "\001FHP";
-
-const char x1_sortText[8] = "Sort";
-
-/* Text: Temporary */
-const char x1_temporaryText[8] = "\262\276";
 
 const char x1_debugItemLabel[8] = "item";
 
@@ -2715,42 +2688,29 @@ MenuItemExWork *x1_MenuItemEx = 0;
 
 void *x1_MenuItemSegment = 0;
 
-const char x1_MenuDigit0Text[8] = "0";
-
-const char x1_MenuDigit1Text[8] = "1";
-
-const char x1_MenuDigit2Text[8] = "2";
-
-const char x1_MenuDigit3Text[8] = "3";
-
-const char x1_MenuDigit4Text[8] = "4";
-
-const char x1_MenuDigit5Text[8] = "5";
-
-const char x1_MenuDigit6Text[8] = "6";
-
-const char x1_MenuDigit7Text[8] = "7";
-
-const char x1_MenuDigit8Text[8] = "8";
-
-const char x1_MenuDigit9Text[8] = "9";
-
 /* MenuItemExMain writes the color bytes of this text at run time. */
-static char *msg00_4_0036D6B8[] = {(char *)x1_sortHeaderText};
+static char *msg00_4_0036D6B8[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SORT_HEADER_TEXT)};
 
 const MenuItemInfoLabels x1_infoLabels = {
     {x1_MenuItemInfoLabelsText + 16, x1_MenuItemInfoLabelsText + 40, x1_MenuItemInfoLabelsText + 56},
     x1_MenuItemInfoLabelsText + 80,
     x1_MenuItemCancelText};
 
-const char x1_itemCannotBeUsedHereText[32] = "This item cannot be used here.";
-
-const char x1_itemSavePointOnlyText[48] = "This item can only be used at save points.";
-
 const MenuItemSpriteIds x1_iconSpriteTable = {
     {0x0112, 0x0110, 0x0322, 0x0323, 0x0324, 0x0325, 0x0328, 0x0326, 0x0327, 0x0329}};
 
-/* Text: a control-code prefix, then Sort */
-const char x1_sortHeaderText[24] = "\014\200\200\200\036\002\241\247Sort";
+MenuItemInfoHelpLabels x1_infoHelpTable[1] = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_ITEM_CANNOT_BE_USED_HERE_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_ITEM_SAVE_POINT_ONLY_TEXT)}};
 
-MenuItemInfoHelpLabels x1_infoHelpTable[1] = {{x1_itemCannotBeUsedHereText, x1_itemSavePointOnlyText}};
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(msg00_1_0036D698, X1_TEXT_MAIN_MENU_ITEM_MSG00_1_0036_D698),
+    X1_TEXT_POINTER_CELL(msg00_2_0036D6A8[0], X1_TEXT_MAIN_SORT_MODE_CHOICES_TEXT),
+    X1_TEXT_POINTER_CELL(msg10_3[0], X1_TEXT_MAIN_SORT_TEXT),
+    X1_TEXT_POINTER_CELL(tag_msg_5[0], X1_TEXT_MAIN_LOCATION_TAG_TEXT),
+    X1_TEXT_POINTER_CELL(tag_msg_5[1], X1_TEXT_MAIN_RARE_ITEM_TAG_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_4_0036D6B8[0], X1_TEXT_MAIN_SORT_HEADER_TEXT),
+    X1_TEXT_POINTER_CELL(x1_infoHelpTable[0].unavailable, X1_TEXT_MAIN_ITEM_CANNOT_BE_USED_HERE_TEXT),
+    X1_TEXT_POINTER_CELL(x1_infoHelpTable[0].restricted, X1_TEXT_MAIN_ITEM_SAVE_POINT_ONLY_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

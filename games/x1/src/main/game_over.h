@@ -19,8 +19,6 @@
 #include "main/xgl_studio.h"
 
 extern const char x1_GameEndImagePath[];
-extern const char x1_GameEndQuestion[];
-extern const char x1_GameEndSaveQuestion[];
 extern const char x1_GameOverImagePath[];
 extern const char x1_GameOverStreamPath[];
 

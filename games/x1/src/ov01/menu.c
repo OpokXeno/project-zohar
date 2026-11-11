@@ -15,6 +15,7 @@
 #include "x1_field_screens.h"
 #include "x1_picture.h"
 #include "zohar/zr.h"
+#include "x1_text.h"
 
 /* The pad's direction bits: PAD_UP | PAD_RIGHT | PAD_DOWN | PAD_LEFT. */
 #define PAD_DPAD_MASK 0xF000
@@ -631,7 +632,6 @@ int x1_menuEtherNumChk(BattleUnit *unit) {
  * (0 when the line is disabled) at +0xA.
  */
 static MenuWinCommand ethBw[13];
-extern const char x1_menuEtherListText[];
 EthRecord *x1_dataEthGet(int id);
 int x1_calcTakeEpGet(BattleUnit *unit, int tecId);
 int x1_calcEthEnableChk(BattleUnit *unit, int id);
@@ -675,7 +675,7 @@ void x1_menuOpenEth(BattleUnit *unit) {
     ethWin.y = 0x6C;
     ethWin.color = 0xFFFFFD;
     ethWin.w = 0xF0;
-    ethWin.title = x1_menuEtherListText;
+    ethWin.title = x1_text(X1_TEXT_OV01_MENU_ETHER_LIST_TEXT);
     ethWin.commands = ethBw;
     ethWin.unk0C = 0;
     x1_eBattleWinOpen(&ethWin);
@@ -728,7 +728,6 @@ int x1_menuResultEth(int *ethId) {
  * dataItmBoxChk result) at +0x9 in place of the EP cost.
  */
 static MenuWinCommand itmBw[101];
-extern const char x1_menuItemsListText[];
 int x1_calcItmEnableChk(BattleUnit *unit, int id);
 
 /* Fills the item window's command list from the owned items and opens the window. */
@@ -770,7 +769,7 @@ void x1_menuOpenItm(BattleUnit *unit) {
     itmWin.y = 0x6C;
     itmWin.color = 0xFFFFFD;
     itmWin.w = 0xF0;
-    itmWin.title = x1_menuItemsListText;
+    itmWin.title = x1_text(X1_TEXT_OV01_MENU_ITEMS_LIST_TEXT);
     itmWin.commands = itmBw;
     itmWin.unk0C = 0;
     x1_eBattleWinOpen(&itmWin);
@@ -2714,7 +2713,6 @@ struct StatNameOpenParams {
 };
 void x1_eBattleWinOpen2(struct StatNameOpenParams *params);
 int x1_menuStatIconChk(int charaId, int iconSlot);
-const char x1_menuStatusText[8] = "Status";
 extern void x1_eBattleWinMain2(void);
 
 /* Opens the status-name window for the unit's icon while the battle menu is open. */
@@ -2733,7 +2731,7 @@ void x1_menuStatNamePut(ObjectTask *task) {
         params.flags = 0xFFFFFD;
         params.priority = 0x800000B0;
         params.target = *x1_dataStatNameGet(charaId, icon);
-        params.iconGraphic = x1_menuStatusText;
+        params.iconGraphic = x1_text(X1_TEXT_OV01_MENU_STATUS_TEXT);
         x1_eBattleWinOpen2(&params);
         x1_eBattleWinMain2();
     }
@@ -2934,8 +2932,6 @@ static const char *atr2Name[4];
 static const char *atr3Name[6];
 extern const char x1_menuJpText2[];
 extern const char x1_menuJpText3[];
-extern const char x1_menuEndText[];
-extern const char x1_menuText[];
 extern int x1_keyCmd2wno(BattleUnit *unit, int key);
 extern int x1_keyCmd2tid(BattleUnit *unit, int key);
 
@@ -2966,7 +2962,7 @@ void x1_menuKeyGuideHelp(GrPacket *packet, BattleUnit *task, int cmd, int x, int
     x1_menuGuideFrameDisp(packet, tx, y, 0x56, sel);
     x1_menuFontEnvMake(packet);
     tx += 2;
-    text = x1_menuEndText;
+    text = x1_text(X1_TEXT_OV01_MENU_END_TEXT);
     if (cmd != 0 && cmd != 0x1C) {
         tid = x1_keyCmd2tid(task, cmd);
         text = x1_menuJpText2;
@@ -3019,7 +3015,7 @@ void x1_menuKeyGuideHelp(GrPacket *packet, BattleUnit *task, int cmd, int x, int
             strcat(sp, atr3Name[i]);
         }
     } else if (cmd == 0x1C) {
-        text = x1_menuText;
+        text = x1_text(X1_TEXT_OV01_MENU_TEXT);
     }
     x1_menuFontPut(packet, tx + ((0x11 - strlen(text)) * 5), ty, text);
     x1_menuStatEnvMake(packet);
@@ -3531,18 +3527,6 @@ const signed char x1_menu0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrs
 const signed char x1_menuJpText4[40] = "\241\277\241\241\241\246\241\241\241\260\241\241\241\241\241\241\241\241\241\241"
                                     "\241\241\241\241\241\241\241\241\241\241\241\241";
 
-extern const char x1_menuNearText[8];
-extern const char x1_menuLineText[8];
-extern const char x1_menuAirText[8];
-extern const char x1_menuJpText[8];
-extern const char x1_menuHitText[8];
-extern const char x1_menuSlshText[8];
-extern const char x1_menuPrceText[8];
-extern const char x1_menuSprtText[8];
-extern const char x1_menuBeamText[8];
-extern const char x1_menuLtngText[8];
-extern const char x1_menuFireText[8];
-extern const char x1_menuIceText[8];
 
 static MenuBatCmdEntry chaTbl_00A3F038[5] = {{.iconRow = 0, .command = 1, .offsetX = 0, .offsetY = 0},
                                              {.iconRow = 1, .command = 2, .offsetX = 4, .offsetY = 28},
@@ -3657,17 +3641,17 @@ static UvTblEntry uvTbl[8] = {
     {.srcX = 24, .srcY = 216, .width = 24, .height = 24}, {.srcX = 48, .srcY = 216, .width = 24, .height = 24},
     {.srcX = 72, .srcY = 216, .width = 24, .height = 24}, {.srcX = 0, .srcY = 216, .width = 24, .height = 24}};
 
-static const char *atr1Name[3] = {x1_menuNearText, x1_menuLineText, x1_menuAirText};
+static const char *atr1Name[3] = {X1_TEXT_CELL(X1_TEXT_OV01_MENU_NEAR_TEXT), X1_TEXT_CELL(X1_TEXT_OV01_MENU_LINE_TEXT),
+                                  X1_TEXT_CELL(X1_TEXT_OV01_MENU_AIR_TEXT)};
 
-static const char *atr2Name[4] = {x1_menuHitText, x1_menuSlshText, x1_menuPrceText, x1_menuJpText};
+static const char *atr2Name[4] = {X1_TEXT_CELL(X1_TEXT_OV01_MENU_HIT_TEXT), X1_TEXT_CELL(X1_TEXT_OV01_MENU_SLSH_TEXT),
+                                  X1_TEXT_CELL(X1_TEXT_OV01_MENU_PRCE_TEXT), X1_TEXT_CELL(X1_TEXT_OV01_MENU_JP_TEXT)};
 
-static const char *atr3Name[6] = {x1_menuIceText, x1_menuFireText, x1_menuLtngText, x1_menuSprtText, x1_menuBeamText, x1_menuJpText};
+static const char *atr3Name[6] = {X1_TEXT_CELL(X1_TEXT_OV01_MENU_ICE_TEXT),  X1_TEXT_CELL(X1_TEXT_OV01_MENU_FIRE_TEXT),
+                                  X1_TEXT_CELL(X1_TEXT_OV01_MENU_LTNG_TEXT), X1_TEXT_CELL(X1_TEXT_OV01_MENU_SPRT_TEXT),
+                                  X1_TEXT_CELL(X1_TEXT_OV01_MENU_BEAM_TEXT), X1_TEXT_CELL(X1_TEXT_OV01_MENU_JP_TEXT)};
 
 const MenuRGBA x1_menuStartGray = {0x40, 0x40, 0x40, 0x80};
-
-const char x1_menuEtherListText[16] = "Ether List";
-
-const char x1_menuItemsListText[12] = "Items List";
 
 const enum MenuStatStartZ x1_menuStatStartZ = MENU_STAT_START_Z;
 
@@ -3699,37 +3683,9 @@ const GuideFrameCol x1_guideFrameCol = {.c = {{.r = 24, .g = 24, .b = 80, .a = 1
                                            {.r = 80, .g = 24, .b = 64, .a = 128},
                                            {.r = 24, .g = 80, .b = 24, .a = 128}}};
 
-const char x1_menuAirText[8] = "Air ";
-
-const char x1_menuLineText[8] = "Line";
-
-const char x1_menuNearText[8] = "Near";
-
-const char x1_menuJpText[8] = "----";
-
-const char x1_menuPrceText[8] = "Prce";
-
-const char x1_menuSlshText[8] = "Slsh";
-
-const char x1_menuHitText[8] = "Hit ";
-
-const char x1_menuBeamText[8] = "Beam";
-
-const char x1_menuSprtText[8] = "Sprt";
-
-const char x1_menuLtngText[8] = "Ltng";
-
-const char x1_menuFireText[8] = "Fire";
-
-const char x1_menuIceText[8] = "Ice ";
-
 const char x1_menuJpText2[8] = "";
 
 const char x1_menuJpText3[8] = "/";
-
-const char x1_menuEndText[8] = "End";
-
-const char x1_menuText[8] = "Menu";
 
 const DmgMsgUVTbl x1_dmgMsgUVTbl = {.e = {{.srcX = 132, .srcY = 209, .width = 43, .height = 14},
                                        {.srcX = 132, .srcY = 223, .width = 43, .height = 14},
@@ -3761,3 +3717,21 @@ static Vector4 cPoint[4];
 static MenuWinCommand ethBw[13];
 
 static MenuWinCommand itmBw[101];
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(atr1Name[0], X1_TEXT_OV01_MENU_NEAR_TEXT),
+    X1_TEXT_POINTER_CELL(atr1Name[1], X1_TEXT_OV01_MENU_LINE_TEXT),
+    X1_TEXT_POINTER_CELL(atr1Name[2], X1_TEXT_OV01_MENU_AIR_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[0], X1_TEXT_OV01_MENU_HIT_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[1], X1_TEXT_OV01_MENU_SLSH_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[2], X1_TEXT_OV01_MENU_PRCE_TEXT),
+    X1_TEXT_POINTER_CELL(atr2Name[3], X1_TEXT_OV01_MENU_JP_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[0], X1_TEXT_OV01_MENU_ICE_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[1], X1_TEXT_OV01_MENU_FIRE_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[2], X1_TEXT_OV01_MENU_LTNG_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[3], X1_TEXT_OV01_MENU_SPRT_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[4], X1_TEXT_OV01_MENU_BEAM_TEXT),
+    X1_TEXT_POINTER_CELL(atr3Name[5], X1_TEXT_OV01_MENU_JP_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

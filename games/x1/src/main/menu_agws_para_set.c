@@ -9,6 +9,7 @@
 #include "main/xgl_font.h"
 #include "main/menu_para_pt_rate_get.h"
 #include "main/end_print.h"
+#include "x1_text.h"
 /* MenuWork.agws.state / pendingState values (high nibble = screen, low = step). */
 #define AGWS_STATE_SELECT 0x10       /* pick the AGWS unit */
 #define AGWS_STATE_COMMAND 0x22      /* command list of the chosen unit */
@@ -166,8 +167,6 @@ extern char x1_paddedNumberFormat[];
 extern void *x1_MenuModelOut[4];
 extern AgwsInfoWork *x1_AgwsInfo;
 static const char *msg00_1_0036D988[];
-extern const char x1_menuAgwsParaSetPeriodText[];
-extern const char x1_commaText[];
 extern AgwsSelectWork *x1_AgwsSelect;
 extern char x1_menuWindowTitleText[];
 extern char x1_selectWindowTitleText[];
@@ -193,9 +192,7 @@ extern const char x1_MenuAgwsAndEquipAnotherText[27];
 extern const char x1_MenuAgwsRemoveWeaponFromText[20];
 extern const char x1_MenuAgwsAndEquipOnText[15];
 extern const char x1_MenuAgwsIsAssignedToText[17];
-extern const char x1_assignVerbText[8];
 extern const char x1_MenuAgwsAsPilotOfThisText[31];
-extern const char x1_removeVerbText[8];
 extern const char x1_MenuAgwsPilotChoicesText[26];
 extern const char x1_MenuAgwsEquipUnequipPilotText[20];
 extern const char x1_MenuAgwsArmSlotChoicesText[16];
@@ -245,27 +242,6 @@ void x1_AgwsWeapon2Main(void);
 int x1_OptMntToWpnPos(int mountCode);
 char *x1_MenuCharNameGet(unsigned int charId);
 
-/* Text: \x01FHP */
-const char x1_menuAgwsParaSetFhpText[8] = "\001FHP";
-
-/* Text: \x01DPOW */
-const char x1_dpowText[8] = "\001DPOW";
-
-/* Text: \x01PARM */
-const char x1_parmText[8] = "\001PARM";
-
-/* Text: \x01EARM */
-const char x1_earmText[8] = "\001EARM";
-
-/* Text: \x01AGL */
-const char x1_aglText[8] = "\001AGL";
-
-/* Text: \x01WAGL */
-const char x1_wagText[8] = "\001WAGL";
-
-/* Text: \x01Weight */
-const char x1_menuAgwsParaSetWeightText[8] = "\001Weight";
-
 static const char *msg00_0_0036D940[17] = {
     x1_MenuAgwsNameLabel,
     x1_MenuAgwsEquipCommandLabel,
@@ -287,7 +263,13 @@ static const char *msg00_0_0036D940[17] = {
 };
 
 static const char *msg_10[7] = {
-    x1_menuAgwsParaSetFhpText, x1_dpowText, x1_parmText, x1_earmText, x1_aglText, x1_wagText, x1_menuAgwsParaSetWeightText,
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_PARA_SET_FHP_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_DPOW_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_PARM_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_EARM_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_AGL_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_WAG_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_PARA_SET_WEIGHT_TEXT),
 };
 
 AgwsParaDisplay x1_MenuAgwsPara = {{0}};
@@ -340,7 +322,9 @@ static const char *msg03_4_0036D9B8[5] = {x1_MenuAgwsSeparatorText, x1_MenuAgwsW
 static const char *msg04_5[4] = {x1_MenuAgwsAndEquipAnotherText, x1_MenuAgwsRemoveWeaponFromText, x1_MenuAgwsAndEquipOnText,
                                  x1_MenuAgwsEquipWeaponOnText};
 
-static const char *msg05_6[5] = {x1_assignVerbText, x1_removeVerbText, x1_MenuAgwsIsAssignedToText, x1_menuAgwsParaSetPeriodText,
+static const char *msg05_6[5] = {X1_TEXT_CELL(X1_TEXT_MAIN_ASSIGN_VERB_TEXT),
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_REMOVE_VERB_TEXT), x1_MenuAgwsIsAssignedToText,
+                                 X1_TEXT_CELL(X1_TEXT_MAIN_MENU_AGWS_PARA_SET_PERIOD_TEXT),
                                  x1_MenuAgwsAsPilotOfThisText};
 
 static const char *msg_7_0036D9F8[17] = {0,
@@ -368,10 +352,6 @@ static unsigned short AgwsNo[16];
 static WindowSPCursor *AgwsWinSP[4];
 
 static char mmsg_9[128];
-
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
- * order. */
-const char x1_pilotListTitleText[24] = "Menu         Party";
 
 const AgwsCameraPreset x1_cameraSetPreset = {{
     {0.5f, 2.8f, 4.5f, 1.0f},
@@ -641,7 +621,7 @@ void x1_AgwsInfoMain(void) {
             } else if (position == selectedPosition) {
                 x1_eMessageCpy(info->text, msg04_5[1]);
                 x1_eMessageCat(msg02_3_0036D9A0[selectedPosition]);
-                x1_eMessageCat(x1_commaText);
+                x1_eMessageCat(x1_text(X1_TEXT_MAIN_COMMA_TEXT));
                 x1_eMessageCat(msg04_5[0]);
                 break;
             } else {
@@ -651,7 +631,7 @@ void x1_AgwsInfoMain(void) {
                 mountingMessage = msg02_3_0036D9A0[selectedPosition];
             }
             x1_eMessageCat(mountingMessage);
-            x1_eMessageCat(x1_menuAgwsParaSetPeriodText);
+            x1_eMessageCat(x1_text(X1_TEXT_MAIN_MENU_AGWS_PARA_SET_PERIOD_TEXT));
             break;
         }
         case AGWS_STATE_WEAPON_LIST:
@@ -939,7 +919,7 @@ void x1_MenuAgwsListMake_Pilot(void) {
     window->columns = 1;
     window->rows = 5;
     window->draw_flags = 3;
-    window->title = x1_pilotListTitleText;
+    window->title = x1_text(X1_TEXT_MAIN_PILOT_LIST_TITLE_TEXT);
     window->items = x1_MenuListGet(0);
     x1_WindowSPItemChange(window);
     x1_WindowSPSetSelect(window, &x1_MenuKeepSelect[40]);
@@ -2682,48 +2662,25 @@ void x1_MenuAgws(void) {
     x1_xglFontDebugPrintf(0x40, 0x78, x1_equipPosFormat, x1_MenuWork.agws.pilotId);
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_menuAgwsParaSetPeriodText[2] = ".";
-
 const char x1_equipPosFormat[16] = "equip_pos %4d";
-
-/* Text: \x01Clear Time */
-const char x1_SeisanClearTimeText[16] = "\001Clear Time";
-
-const char x1_SeisanNoItemsText[16] = "No items.";
-
-const char x1_SeisanItemAcquiredText[16] = "Item acquired!";
-
-const char x1_SeisanLevelUpText[16] = "Level up";
-
-const char x1_SeisanNewEtherText[16] = "New Ether!";
-
-const char x1_SeisanNewAttackText[16] = "New attack!";
-
-const char x1_removeVerbText[8] = "Remove ";
-
-const char x1_assignVerbText[8] = "Assign ";
-
-const char x1_commaText[8] = ",";
 
 const char x1_infoClearText[8] = "";
 
-char x1_leftAltText[8] = "L. Alt\n";
+char x1_leftAltText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_LEFT_ALT_TEXT);
 
-char x1_rightAltText[8] = "R. Alt\n";
+char x1_rightAltText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_RIGHT_ALT_TEXT);
 
-char x1_leftArmText[8] = "L. Arm\n";
+char x1_leftArmText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_LEFT_ARM_TEXT);
 
-char x1_rightArmText[8] = "R. Arm\n";
+char x1_rightArmText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_RIGHT_ARM_TEXT);
 
-char x1_menuAgwsParaSetYesNoText[8] = "Yes\nNo";
+char x1_menuAgwsParaSetYesNoText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_AGWS_PARA_SET_YES_NO_TEXT);
 
-char x1_okayQuestionText[8] = "Okay\?";
+char x1_okayQuestionText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_OKAY_QUESTION_TEXT);
 
-char x1_menuWindowTitleText[8] = "Menu";
+char x1_menuWindowTitleText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_MENU_WINDOW_TITLE_TEXT);
 
-char x1_selectWindowTitleText[8] = "Select";
+char x1_selectWindowTitleText[8] = X1_TEXT_ARRAY(X1_TEXT_MAIN_SELECT_WINDOW_TITLE_TEXT);
 
 const char x1_emptyMessageText[8] = "";
 
@@ -2742,33 +2699,27 @@ AgwsWeapon2Work *x1_AgwsWeapon2 = 0;
 
 AgwsNameWorkPrefix *x1_AgwsName = 0;
 
-const char x1_SeisanDigit9Text[8] = "9";
-
-const char x1_SeisanDigit8Text[8] = "8";
-
-const char x1_SeisanDigit7Text[8] = "7";
-
-const char x1_SeisanDigit6Text[8] = "6";
-
-const char x1_SeisanDigit5Text[8] = "5";
-
-const char x1_SeisanDigit4Text[8] = "4";
-
-const char x1_SeisanDigit3Text[8] = "3";
-
-const char x1_SeisanDigit2Text[8] = "2";
-
-const char x1_SeisanDigit1Text[8] = "1";
-
-const char x1_SeisanDigit0Text[8] = "0";
-
-/* Text: \x01Money */
-const char x1_SeisanMoneyText[8] = "\001Money";
-
-const char x1_SeisanPartyText[8] = "Party";
-
-const char x1_SeisanEndHintText[8] = " : End";
-
-const char x1_SeisanNextHintText[8] = " : Next";
-
 AgwsWeapon2MountRow x1_weapon2MountRowTable[1] = {{{0x031c, 0x031e, 0x031d}}};
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg_10[0], X1_TEXT_MAIN_MENU_AGWS_PARA_SET_FHP_TEXT),
+    X1_TEXT_POINTER_CELL(msg_10[1], X1_TEXT_MAIN_DPOW_TEXT),
+    X1_TEXT_POINTER_CELL(msg_10[2], X1_TEXT_MAIN_PARM_TEXT),
+    X1_TEXT_POINTER_CELL(msg_10[3], X1_TEXT_MAIN_EARM_TEXT),
+    X1_TEXT_POINTER_CELL(msg_10[4], X1_TEXT_MAIN_AGL_TEXT),
+    X1_TEXT_POINTER_CELL(msg_10[5], X1_TEXT_MAIN_WAG_TEXT),
+    X1_TEXT_POINTER_CELL(msg_10[6], X1_TEXT_MAIN_MENU_AGWS_PARA_SET_WEIGHT_TEXT),
+    X1_TEXT_POINTER_CELL(msg05_6[0], X1_TEXT_MAIN_ASSIGN_VERB_TEXT),
+    X1_TEXT_POINTER_CELL(msg05_6[1], X1_TEXT_MAIN_REMOVE_VERB_TEXT),
+    X1_TEXT_POINTER_CELL(msg05_6[3], X1_TEXT_MAIN_MENU_AGWS_PARA_SET_PERIOD_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_leftAltText, X1_TEXT_MAIN_LEFT_ALT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_rightAltText, X1_TEXT_MAIN_RIGHT_ALT_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_leftArmText, X1_TEXT_MAIN_LEFT_ARM_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_rightArmText, X1_TEXT_MAIN_RIGHT_ARM_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_menuAgwsParaSetYesNoText, X1_TEXT_MAIN_MENU_AGWS_PARA_SET_YES_NO_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_okayQuestionText, X1_TEXT_MAIN_OKAY_QUESTION_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_menuWindowTitleText, X1_TEXT_MAIN_MENU_WINDOW_TITLE_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_selectWindowTitleText, X1_TEXT_MAIN_SELECT_WINDOW_TITLE_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

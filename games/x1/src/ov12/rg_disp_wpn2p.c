@@ -13,6 +13,7 @@
 #include "ov12/rg_bxx.h"
 #include "ov12/rg_disp.h"
 #include "ov12/rg_font.h"
+#include "x1_text.h"
 
 #define RG_DISP_WPN2P_PAINT_PRIO 4
 
@@ -24,7 +25,6 @@ static void _InitRobInfo(RobInfo *pInfo);
 /* Defined here: the assert and file-name strings and the weapon-slot text rows. */
 const char x1_dispWpn2pAssertWeaponNotNil[] = "pWep != NIL";
 const char x1_dispWpn2pSourcePath[] = "../rg_disp_wpn2p.euc.c";
-const char x1_dispWpn2pUnarmedText[] = "UNARMED";
 const char x1_dispWpn2pAssertInfoNotNil[] = "pInfo != NIL";
 const char x1_dispWpn2pBarDashPictureName[] = "bar_dash.bmp";
 const char x1_dispWpn2pBoardSaPictureName[] = "board_sa.bmp";
@@ -106,7 +106,7 @@ static void _DispWep(WepInfo *pWep, XrgPaint2D *paint, RgBxxPic *weaponPic, RgFo
                 x1_RgFontStr(paint, bulletFont, buf, x + 0x40, anYPos_0[pWep->index], 0);
             }
         } else if (font != 0) {
-            x1_RgFontStr(paint, font, x1_dispWpn2pUnarmedText, x, anYPos_0[pWep->index], 0);
+            x1_RgFontStr(paint, font, x1_text(X1_TEXT_OV12_DISP_WPN2P_UNARMED_TEXT), x, anYPos_0[pWep->index], 0);
         }
     }
 }

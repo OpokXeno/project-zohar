@@ -3,6 +3,7 @@
 #include "main/e_battle_win_open.h"
 #include "e_battle_win_open.h"
 #include "main/end_print.h"
+#include "x1_text.h"
 
 /* Parameter words at +0, +4, +8, +0xc and +0x10, read by eBattleWinOpen4. */
 typedef struct BattleWinOpenParam4 {
@@ -56,32 +57,8 @@ typedef struct BattleWinOpenParams {
     const char *title;
 } BattleWinOpenParams;
 
-extern const char x1_analysisTagText[];
-extern const char x1_hpText[];
-extern const BattleWinConditionLabelTable x1_conditionLabelTable;
+extern BattleWinConditionLabelTable x1_conditionLabelTable;
 extern MenuListEntry *x1_BW_item;
-extern const char x1_informationTagText[];
-extern const char x1_weaknessPrefixText[16];
-extern const char x1_rareItemPrefixText[16];
-extern const char x1_itemPrefixText[8];
-extern const char x1_moneyText[8];
-extern const char x1_ePtsText[8];
-extern const char x1_expText[8];
-extern const char x1_tPtsText[8];
-extern const char x1_sPtsText[8];
-
-/* Data the original stores for this TU; no C code here reads it, and its type comes from the original bytes. */
-extern const char x1_conditionBText[8];
-
-extern const char x1_conditionSpText[8];
-extern const char x1_conditionLText[8];
-extern const char x1_conditionFText[8];
-extern const char x1_conditionIText[8];
-extern const char x1_conditionPrText[8];
-extern const char x1_conditionSlText[8];
-extern const char x1_conditionHtText[8];
-extern const char x1_conditionArText[8];
-extern const char x1_conditionCuText[8];
 
 extern int x1_MenuCursorKeepCheck(WindowSPKeepBuffer keep);
 const char **x1_dataItmNameGet(int id);
@@ -98,77 +75,25 @@ BattleWindow3 *x1_BW3 = 0;
 
 BattleWindow4 *x1_BW4 = 0;
 
-const char x1_MenuFileSlot2Text[8] = "slot 2";
-
-const char x1_MenuFileSlot1Text[8] = "slot 1";
-
 static const char *msg00_1_0036D600[3];
 
 static const char *msg01_2_0036D610[5];
 
 static const char text_0;
 
-static const char *msg00_1_0036D600[3] = {x1_weaknessPrefixText, x1_rareItemPrefixText, x1_itemPrefixText};
+static const char *msg00_1_0036D600[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_WEAKNESS_PREFIX_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_RARE_ITEM_PREFIX_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_ITEM_PREFIX_TEXT)};
 
-static const char *msg01_2_0036D610[5] = {x1_tPtsText, x1_ePtsText, x1_sPtsText, x1_expText, x1_moneyText};
+static const char *msg01_2_0036D610[5] = {X1_TEXT_CELL(X1_TEXT_MAIN_T_PTS_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_E_PTS_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_S_PTS_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_EXP_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_MONEY_TEXT)};
 
 static const char text_0 = 0;
 
-const char x1_itemPrefixText[8] = "Item: ";
-
-/* Text: \x01Money */
-const char x1_moneyText[8] = "\001Money";
-
-/* Text: \x01Exp */
-const char x1_expText[8] = "\001Exp";
-
-/* Text: \x01S.Pts */
-const char x1_sPtsText[8] = "\001S.Pts";
-
-/* Text: \x01E.Pts */
-const char x1_ePtsText[8] = "\001E.Pts";
-
-/* Text: \x01T.Pts */
-const char x1_tPtsText[8] = "\001T.Pts";
-
-/* Text: \x01Hp */
-const char x1_hpText[4] = "\001Hp";
-
 MenuListEntry *x1_BW_item = 0;
 
-const char x1_MenuFileFormatText[8] = "Format";
-
-const char x1_MenuFileLoadText[8] = "Load";
-
-const char x1_MenuFileSaveText[8] = "Save";
-
-const char x1_MenuFileCancelText[8] = "Cancel.";
-
-const char x1_conditionBText[8] = "B";
-
-const char x1_conditionSpText[8] = "Sp";
-
-const char x1_conditionLText[8] = "L";
-
-const char x1_conditionFText[8] = "F";
-
-const char x1_conditionIText[8] = "I";
-
-const char x1_conditionPrText[8] = "Pr";
-
-const char x1_conditionSlText[8] = "Sl";
-
-const char x1_conditionHtText[8] = "Ht";
-
-const char x1_conditionArText[8] = "Ar";
-
-const char x1_conditionCuText[8] = "Cu";
-
 static unsigned short msg03_3[3];
-
-/* Defined here, not with the data above: moving it before the functions that use it changes the original code or data
- * order. */
-const char x1_MenuFileHardDiskDriveText[16] = "Hard Disk Drive";
 
 /*
  * Copies the command list into the list menu and opens the command window and
@@ -232,7 +157,7 @@ void x1_eBattleWinOpen(BattleWinOpenParams *params) {
         information->window.style = params->style;
         information->window.width = 312;
         information->window.height = 64;
-        information->window.tag_id = x1_informationTagText;
+        information->window.tag_id = x1_text(X1_TEXT_MAIN_INFORMATION_TAG_TEXT);
         information->window.ribbon_initialized = 1;
     }
     x1_BW->window.state = WINDOWDX_STATE_OPEN;
@@ -386,7 +311,7 @@ void x1_eBattleWinOpen3(void *data) {
     {
         BattleWindow3 *window = (*analysis_window_slot);
         unsigned int x = (unsigned short)param->x;
-        const char *tag = x1_analysisTagText;
+        const char *tag = x1_text(X1_TEXT_MAIN_ANALYSIS_TAG_TEXT);
         unsigned int y = (unsigned short)param->y;
         int depth = param->style;
         unsigned int mode = *database_mode;
@@ -468,7 +393,7 @@ void x1_eBattleWinOpen3(void *data) {
         message_window->messages[2].draw_parameter = depth + 2;
         message_window->messages[2].x = x + 123;
     }
-    x1_eTagFontSet(&(*analysis_window_slot)->tag_font, x1_hpText);
+    x1_eTagFontSet(&(*analysis_window_slot)->tag_font, x1_text(X1_TEXT_MAIN_HP_TEXT));
     (*analysis_window_slot)->tag_font.x = (*analysis_window_slot)->window.x + 191;
     (*analysis_window_slot)->tag_font.y = (*analysis_window_slot)->window.y + 16;
     (*analysis_window_slot)->tag_font.work = (*analysis_window_slot)->window.style + 2;
@@ -1610,25 +1535,32 @@ void x1_WindowSPSetSelect(WindowSPCursor *list, unsigned char *keep) {
     list->current_row = keep[4];
 }
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
-const char x1_informationTagText[16] = "Information";
+BattleWinConditionLabelTable x1_conditionLabelTable = {
+    {X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_B_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_SP_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_L_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_F_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_I_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_PR_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_SL_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_HT_TEXT),
+     X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_AR_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_CONDITION_CU_TEXT)}};
 
-const char x1_rareItemPrefixText[16] = "Rare Item: ";
-
-const char x1_weaknessPrefixText[16] = "Weakness: ";
-
-const char x1_analysisTagText[16] = "Analysis";
-
-const char x1_MenuFileHardDiskDrivePath[24] = "/Hard Disk Drive";
-
-const char x1_MenuFileMemoryCardSlot2Path[24] = "/MEMORY CARD slot 2";
-
-const char x1_MenuFileMemoryCardSlot1Path[32] = "/MEMORY CARD slot 1";
-
-const BattleWinConditionLabelTable x1_conditionLabelTable = {
-    {(const unsigned short *)x1_conditionBText, (const unsigned short *)x1_conditionSpText,
-     (const unsigned short *)x1_conditionLText, (const unsigned short *)x1_conditionFText,
-     (const unsigned short *)x1_conditionIText, (const unsigned short *)x1_conditionPrText,
-     (const unsigned short *)x1_conditionSlText, (const unsigned short *)x1_conditionHtText,
-     (const unsigned short *)x1_conditionArText, (const unsigned short *)x1_conditionCuText}};
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg00_1_0036D600[0], X1_TEXT_MAIN_WEAKNESS_PREFIX_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036D600[1], X1_TEXT_MAIN_RARE_ITEM_PREFIX_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036D600[2], X1_TEXT_MAIN_ITEM_PREFIX_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D610[0], X1_TEXT_MAIN_T_PTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D610[1], X1_TEXT_MAIN_E_PTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D610[2], X1_TEXT_MAIN_S_PTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D610[3], X1_TEXT_MAIN_EXP_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_2_0036D610[4], X1_TEXT_MAIN_MONEY_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[0], X1_TEXT_MAIN_CONDITION_B_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[1], X1_TEXT_MAIN_CONDITION_SP_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[2], X1_TEXT_MAIN_CONDITION_L_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[3], X1_TEXT_MAIN_CONDITION_F_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[4], X1_TEXT_MAIN_CONDITION_I_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[5], X1_TEXT_MAIN_CONDITION_PR_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[6], X1_TEXT_MAIN_CONDITION_SL_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[7], X1_TEXT_MAIN_CONDITION_HT_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[8], X1_TEXT_MAIN_CONDITION_AR_TEXT),
+    X1_TEXT_POINTER_CELL(x1_conditionLabelTable.rows[9], X1_TEXT_MAIN_CONDITION_CU_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

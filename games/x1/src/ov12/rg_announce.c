@@ -10,6 +10,7 @@
 #include "ov12/rg_heap.h"
 #include "ov12/xrg_paint2d.h"
 #include "rg_announce.h"
+#include "x1_text.h"
 
 /*
  * The 16-byte fixed color the total line copies before drawing, as two
@@ -575,9 +576,6 @@ static void _damage_disp_title(RgAnnounce *pAnn, int x, int y) {
     _paint_uvwh(pAnn, RG_ANNOUNCE_TEX_TITLE_BAR, x, y, (const RgAnnounceUvRect *)&rect);
 }
 
-/* Format of the damage value. */
-const char x1_announceDamageFormat[] = "%d";
-
 /* Draws the damage, rounded down, at x, y, with its label. */
 static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage) {
     XrgPaint2D *paint;
@@ -588,7 +586,7 @@ static void _damage_disp(RgAnnounce *pAnn, int x, int y, float damage) {
     paint = pAnn->paint;
     font = x1_RgBattleCommonDataAnnounceFont(x1_InstanceOfRgBattleCommonData());
     damageValue = (unsigned int)floorf(damage);
-    sprintf(damageText, x1_announceDamageFormat, damageValue);
+    sprintf(damageText, x1_text(X1_TEXT_OV12_ANNOUNCE_DAMAGE_FORMAT), damageValue);
     x1_RgFontStr(paint, font, damageText, x + 0x11F, y, 1);
     _paint_add(pAnn, RG_ANNOUNCE_TEX_DAMAGE_LABEL, x, y - 0x10);
 }

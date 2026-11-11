@@ -8,6 +8,7 @@
 #include "ssd/ssd_seq.h"
 #include "ssd/ssd_vag.h"
 #include "ssd/ssd_voic.h"
+#include "x1_text.h"
 
 #define SSD_RANDOM_SEED 0x12345678
 #define SSD_REVERB_DEPTH 10240
@@ -27,7 +28,7 @@ typedef struct ModuleInfo {
     unsigned short version;
 } ModuleInfo;
 
-ModuleInfo x1_ssd_Module = {"PS2_SuzukiSoundDriver", 0x0205};
+ModuleInfo x1_ssd_Module = {X1_TEXT_CELL(X1_TEXT_SSD_SSD_MODULE_NAME_SUZUKISOUNDDRIVER), 0x0205};
 
 /* Entry point of the original module: prints the driver version. The original also registered
  * the driver's functions as a library for the remote module. They are ordinary functions here. */
@@ -276,3 +277,9 @@ void x1_SsdUnlinkProc(SsdProc *process) {
     }
     process->kind = 0;
 }
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(x1_ssd_Module.name, X1_TEXT_SSD_SSD_MODULE_NAME_SUZUKISOUNDDRIVER),
+};
+X1_TEXT_CELLS(x1_text_cells)

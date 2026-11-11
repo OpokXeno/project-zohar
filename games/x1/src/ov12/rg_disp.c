@@ -8,6 +8,7 @@
 #include "ov12/rg_geom_point.h"
 #include "ov12/xrg_rand_int.h"
 #include "x1_vec.h"
+#include "x1_text.h"
 
 #define RG_WPN_PIC_COUNT 36
 
@@ -22,12 +23,6 @@ typedef struct {
     unsigned int uvwh[4];
 } RgWpnPicEntry;
 
-/* Defined here: dispWpnDatSpeedFormat ("%d k"), after RgDispWpnDat_GetNameUVWH. */
-extern const char x1_dispWpnDatSpeedFormat[];
-
-const char x1_dispWpnDatRestNumFractionFormat[] = "%d/%d";
-const char x1_dispWpnDatRestNumPercentFormat[] = "%d%%";
-
 /* Writes the remaining shots of a weapon into buffer as a count, a fraction or a percentage, by its rest unit. */
 void x1_RgDispWpnDat_CreateRestNumStr(RgWeapon *weapon, char *buffer) {
     RgWeaponEssence *ess;
@@ -41,10 +36,10 @@ void x1_RgDispWpnDat_CreateRestNumStr(RgWeapon *weapon, char *buffer) {
     capacity = ess->capacity;
     switch (restUnit) {
     case RG_WEAPON_REST_UNIT_COUNT:
-        sprintf(buffer, x1_dispWpnDatRestNumFractionFormat, (int)shotNum, (int)capacity);
+        sprintf(buffer, x1_text(X1_TEXT_OV12_DISP_WPN_DAT_REST_NUM_FRACTION_FORMAT), (int)shotNum, (int)capacity);
         break;
     case RG_WEAPON_REST_UNIT_PERCENT:
-        sprintf(buffer, x1_dispWpnDatRestNumPercentFormat, (int)(shotNum / capacity * 100.0f));
+        sprintf(buffer, x1_text(X1_TEXT_OV12_DISP_WPN_DAT_REST_NUM_PERCENT_FORMAT), (int)(shotNum / capacity * 100.0f));
         break;
     case RG_WEAPON_REST_UNIT_NONE: *buffer = 0; break;
     }
@@ -78,8 +73,6 @@ int x1_RgDispWpnDat_GetNameUVWH(const char *name, u64 *uvwh) {
     return 0;
 }
 
-const char x1_dispWpnDatSpeedFormat[] = "%d k";
-
 /* Writes the horizontal speed of a robot into buffer, with a small random offset when it moves; empties buffer for a
  * null robot. */
 void x1_RgDispWpnDat_CreateSpeedStr(RgStatus *robot, char *buffer) {
@@ -96,5 +89,5 @@ void x1_RgDispWpnDat_CreateSpeedStr(RgStatus *robot, char *buffer) {
     if (speed > 0) {
         speed = speed + (x1_XrgRandInt() & 3) - 1;
     }
-    sprintf(buffer, x1_dispWpnDatSpeedFormat, speed);
+    sprintf(buffer, x1_text(X1_TEXT_OV12_DISP_WPN_DAT_SPEED_FORMAT), speed);
 }

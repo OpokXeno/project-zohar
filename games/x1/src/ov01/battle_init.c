@@ -19,6 +19,7 @@
 #include "main/game_loop_state.h"
 #include "main/party.h"
 #include "main/sef.h"
+#include "x1_text.h"
 
 /* Defined here so the compiler emits its storage outside the inline asm
  * blocks of this TU. */
@@ -648,7 +649,7 @@ typedef struct MsgText {
     char text[0x23];
 } MsgText;
 static MsgText msgWork;
-extern const MsgText x1_battleInitUnableToMoveMsg;
+extern MsgText x1_battleInitUnableToMoveMsg;
 void x1_battleMsg(const char *text);
 
 /* Shows the unable-to-move message and queues an end-of-turn command for the unit. */
@@ -2033,8 +2034,6 @@ int x1_stat1Proc(StatUnit *stat) {
 }
 
 extern const char x1_battleInitItemChangeText[];
-extern const char x1_battleInitChangedToText[];
-extern const char x1_battleInitJpText2[];
 
 /*
  * Second status pass over the side-2 units: applies the pending HP changes and
@@ -2098,9 +2097,9 @@ int x1_stat2Proc(void) {
                             if (b17 != 0) {
                                 name = (char *)x1_itemNameGet(b18, b17);
                                 if (name != 0) {
-                                    strcpy(msgWork.text, x1_battleInitChangedToText);
+                                    strcpy(msgWork.text, x1_text(X1_TEXT_OV01_BATTLE_INIT_CHANGED_TO_TEXT));
                                     strcat(msgWork.text, name);
-                                    strcat(msgWork.text, x1_battleInitJpText2);
+                                    strcat(msgWork.text, x1_text(X1_TEXT_OV01_BATTLE_INIT_JP_TEXT2));
                                     x1_battleMsg(msgWork.text);
                                     x1_dataBoxInc(b18, b17);
                                     goto block_27;
@@ -4052,8 +4051,6 @@ typedef struct InoriEnt {
 } InoriEnt;
 
 extern const char x1_battleInitInoriItemText[];
-extern const char x1_battleInitAquiredText[];
-extern const char x1_battleInitJpText2[];
 static InoriEnt inoriTbl[4];
 
 /*
@@ -4074,9 +4071,9 @@ void x1_specInoriProc(void) {
         }
     }
     printf(x1_battleInitInoriItemText, item);
-    strcpy(msgWork.text, x1_battleInitAquiredText);
+    strcpy(msgWork.text, x1_text(X1_TEXT_OV01_BATTLE_INIT_AQUIRED_TEXT));
     strcat(msgWork.text, *x1_dataItmNameGet(item));
-    strcat(msgWork.text, x1_battleInitJpText2);
+    strcat(msgWork.text, x1_text(X1_TEXT_OV01_BATTLE_INIT_JP_TEXT2));
     x1_battleMsg(msgWork.text);
     x1_dataBoxInc(0, item);
 }
@@ -4121,15 +4118,15 @@ int x1_specNusumuProc(ScenarioBatExec *arg0, BattleUnit **arg1) {
     if (id != 0) {
         name = x1_itemNameGet(grp, id);
         if (name != 0) {
-            strcpy(msgWork.text, "Stole ");
+            strcpy(msgWork.text, x1_text(X1_TEXT_OV01_BATTLE_INIT_STOLE));
             strcat(msgWork.text, name);
-            strcat(msgWork.text, x1_battleInitJpText2);
+            strcat(msgWork.text, x1_text(X1_TEXT_OV01_BATTLE_INIT_JP_TEXT2));
             x1_dataBoxInc(grp, id);
             return 1;
         }
         return 0;
     }
-    strcpy(msgWork.text, "Couldn't steal anything!");
+    strcpy(msgWork.text, x1_text(X1_TEXT_OV01_BATTLE_INIT_COULDN_T_STEAL_ANYTHING));
     return 0;
 }
 
@@ -5955,7 +5952,8 @@ const char x1_battleInitPLEscText[16] = "** PL Esc!\n";
 
 const char x1_battleInitENWinText[16] = "** EN Win!\n";
 
-const MsgText x1_battleInitUnableToMoveMsg = {.text = "Unable to move due to \"Power Loss\""};
+MsgText x1_battleInitUnableToMoveMsg = {
+    .text = X1_TEXT_ARRAY(X1_TEXT_OV01_BATTLE_INIT_UNABLE_TO_MOVE_MSG_UNABLE_TO_MOVE_DUE_TO)};
 
 const char x1_battleInitMakeMaxNumText[32] = "** Make Max=%d Num=%d **\n** ";
 
@@ -5979,10 +5977,6 @@ const char x1_battleInitStatDmgSAFEText[24] = "** Stat Dmg: SAFE\n";
 
 const char x1_battleInitItemChangeText[24] = "** item change=%d %d\n";
 
-const char x1_battleInitChangedToText[16] = "Changed to ";
-
-const char x1_battleInitJpText2[16] = "!";
-
 const char x1_battleInitPTGTNULLText[24] = "** pTGT NULL\n";
 
 const char x1_battleInitKeyBuffSetErrorText[32] = "** keyBuffSet: error\n";
@@ -5992,8 +5986,6 @@ const char x1_battleInitMotPackMotActText[32] = "** Mot Pack=%d mot=%d act=%d\n"
 const char x1_battleInitFLOWSPECText[24] = "** FLOW_SPEC %d\n";
 
 const char x1_battleInitInoriItemText[24] = "** Inori item=%d\n";
-
-const char x1_battleInitAquiredText[16] = "Aquired ";
 
 const char x1_battleInitScenarioBatExecDstErrText[40] = "** scenarioBatExecDst err: %d\n";
 
@@ -6066,3 +6058,10 @@ static int loadNum[1];
 static MsgText msgWork;
 
 static unsigned int jtypeIdx;
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(x1_battleInitUnableToMoveMsg.text,
+                       X1_TEXT_OV01_BATTLE_INIT_UNABLE_TO_MOVE_MSG_UNABLE_TO_MOVE_DUE_TO),
+};
+X1_TEXT_CELLS(x1_text_cells)

@@ -13,6 +13,7 @@
 #include "ov12/rg_bxx.h"
 #include "ov12/rg_disp.h"
 #include "ov12/rg_font.h"
+#include "x1_text.h"
 
 /* Screen layout of the HUD. */
 #define RG_DISP_WPN1P_BOARD_Y 0x160
@@ -146,7 +147,6 @@ typedef struct WepTextPositions {
     int xy[3][2];
 } WepTextPositions;
 const WepTextPositions x1_dispWpn1pTextPositionTable = {{{8, 365}, {452, 366}, {416, 401}}};
-const char x1_dispWpn1pUnarmedText[] = "UNARMED";
 
 /* Draws the remaining shot count and the weapon name of a slot, or UNARMED when it has no weapon. */
 static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint, RgFont *bulletFont, RgFont *weaponFont) {
@@ -173,7 +173,8 @@ static void _DispWepDisp(WepDisp *pWepDisp, XrgPaint2D *paint, RgFont *bulletFon
             }
         }
     } else if (weaponFont != 0) {
-        x1_RgFontStr(paint, weaponFont, x1_dispWpn1pUnarmedText, textPositions.xy[index][0], textPositions.xy[index][1], 0);
+        x1_RgFontStr(paint, weaponFont, x1_text(X1_TEXT_OV12_DISP_WPN1P_UNARMED_TEXT), textPositions.xy[index][0],
+                     textPositions.xy[index][1], 0);
     }
 }
 

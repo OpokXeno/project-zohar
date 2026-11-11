@@ -11,6 +11,7 @@
 #include "x1_frame.h"
 #include "x1_picture.h"
 #include "zohar/zmem.h"
+#include "x1_text.h"
 
 /* GameLoopState.current_event_id value that routes GameOver to the ending screen. */
 #define GAME_END_SCENE_ID 9998
@@ -60,17 +61,6 @@
 #define GAME_OVER_COLOR_NEUTRAL 0x80
 
 const char x1_GameEndImagePath[24] = "data\\yajima\\end.jpg";
-
-/* JP: Save clear data? /  /  ○  Button: Yes /  /  ×  Button: No
- * EN: Save clear data? / (O) Button: Yes / (X) Button: No */
-const char x1_GameEndSaveQuestion[0x48] = "\013\031\003\r\000Save clear data?\n\n\014\200  \241\373\013\031\003\r\000 "
-                                          "Button: Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000";
-
-/* JP: Are you sure you want to exit without saving? /  /  ○  Button: Yes /  /  ×  Button: No
- * EN: Are you sure you want to exit without saving? / (O) Button: Yes / (X) Button: No */
-const char x1_GameEndQuestion[0x68] =
-    "\013\031\003\r\000Are you sure you want to exit without saving?\n\n\014\200  \241\373\013\031\003\r\000 Button: "
-    "Yes\n\n\014  \200\241\337\013\031\003\r\000 Button: No\000\000\000\000";
 
 const char x1_GameOverImagePath[24] = "data\\yajima\\gameov.jpg";
 
@@ -260,7 +250,7 @@ static void GameEnd(void) {
     /* Save prompt: circle saves; cross asks to quit, and a second circle confirms it. */
     for (;;) {
         DrawImage(image);
-        x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_GameEndSaveQuestion);
+        x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_text(X1_TEXT_MAIN_GAME_END_SAVE_QUESTION));
         buttons = x1_PadData.half_2a;
         if (buttons & PAD_CIRCLE) {
             redraw_frame(image);
@@ -274,7 +264,7 @@ static void GameEnd(void) {
             do {
                 x1_xglSleep();
                 DrawImage(image);
-                x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_GameEndQuestion);
+                x1_xglFontPrint(PROMPT_TEXT_X, PROMPT_TEXT_Y, -1, x1_text(X1_TEXT_MAIN_GAME_END_QUESTION));
             } while (!(x1_PadData.half_2a & (PAD_CIRCLE | PAD_CROSS)));
             if (x1_PadData.half_2a & PAD_CIRCLE) {
                 x1_xglSoundEffectNormalDirect(GAME_OVER_SE_DECIDE);

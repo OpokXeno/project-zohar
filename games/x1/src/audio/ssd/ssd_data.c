@@ -1,4 +1,5 @@
 #include "ssd/ssd_data.h"
+#include "x1_text.h"
 
 /* Driver tables with no functions, shared by the initializer, effect volume, note and pitch code. */
 
@@ -306,5 +307,10 @@ short x1_SsdAllPitchTable[3072] = {
     0x3fea, 0x3fee, 0x3ff1, 0x3ff5, 0x3ff9, 0x3ffc,
 };
 
-char x1_SsdCopyright[] = "Digital Sound Element for PS2 Edition  SSD\n"
-                         "Copyright 1996-1999  Programmed by Hidenori Suzuki";
+char x1_SsdCopyright[94] = X1_TEXT_ARRAY(X1_TEXT_SSD_SSD_COPYRIGHT);
+
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_ARRAY_CELL(x1_SsdCopyright, X1_TEXT_SSD_SSD_COPYRIGHT),
+};
+X1_TEXT_CELLS(x1_text_cells)

@@ -1,0 +1,19 @@
+# Game text of Episode I: unit ov12, language en.
+# Each entry is an identifier, one space and the text as one or more C string literals
+# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
+# The file was made by tools/port/x1_text_pass.py from the recovered source. A file of the
+# same path in a pack or folder mounted above the project pack replaces it.
+
+# src/ov12/rg_announce.c
+announce_damage_format "%d"
+
+# src/ov12/rg_disp_wpn1p.c
+disp_wpn1p_unarmed_text "UNARMED"
+
+# src/ov12/rg_disp_wpn2p.c
+disp_wpn2p_unarmed_text "UNARMED"
+
+# src/ov12/rg_disp.c
+disp_wpn_dat_rest_num_fraction_format "%d/%d"
+disp_wpn_dat_rest_num_percent_format "%d%%"
+disp_wpn_dat_speed_format "%d k"

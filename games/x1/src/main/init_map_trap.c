@@ -458,26 +458,6 @@ int x1_GivesEnemyDamage(MapUnitRecordTrapView *unit) {
  * order. */
 char x1_trapBrokenMethodName[8] = "broken";
 
-const char x1_CreateEvtItemGetDigit9Text[8] = "9";
-
-const char x1_CreateEvtItemGetDigit8Text[8] = "8";
-
-const char x1_CreateEvtItemGetDigit7Text[8] = "7";
-
-const char x1_CreateEvtItemGetDigit6Text[8] = "6";
-
-const char x1_CreateEvtItemGetDigit5Text[8] = "5";
-
-const char x1_CreateEvtItemGetDigit4Text[8] = "4";
-
-const char x1_CreateEvtItemGetDigit3Text[8] = "3";
-
-const char x1_CreateEvtItemGetDigit2Text[8] = "2";
-
-const char x1_CreateEvtItemGetDigit1Text[8] = "1";
-
-const char x1_CreateEvtItemGetDigit0Text[8] = "0";
-
 const char x1_setTrapSizeFormat[16] = "SetTrapSize\n";
 
 const char x1_trapSizeXyzFormat[16] = "x=%f y=%f z=%f\n";

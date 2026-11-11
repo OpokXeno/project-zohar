@@ -6,6 +6,7 @@
 #include "main/xgl_studio.h"
 #include "main/xgl_render.h"
 #include "seisan_count_init1.h"
+#include "x1_text.h"
 
 /* SeisanWork->state values, one per settlement results page. */
 #define SEISAN_STATE_RESULTS 0x20 /* experience / level-up counters */
@@ -36,36 +37,7 @@ typedef union SeisanNumberCoordinates {
     unsigned int packed;
 } SeisanNumberCoordinates;
 
-/* Digit and label strings. Each is an eight-byte character item that the
- * msg_number table views as unsigned short data. These are declarations only. */
-extern const char x1_SeisanDigit0Text[8];
-
-extern const char x1_SeisanDigit1Text[8];
-extern const char x1_SeisanDigit2Text[8];
-extern const char x1_SeisanDigit3Text[8];
-extern const char x1_SeisanDigit4Text[8];
-extern const char x1_SeisanDigit5Text[8];
-extern const char x1_SeisanDigit6Text[8];
-extern const char x1_SeisanDigit7Text[8];
-extern const char x1_SeisanDigit8Text[8];
-extern const char x1_SeisanDigit9Text[8];
-extern const char x1_SeisanPartyText[8];
-extern const char x1_SeisanClearTimeText[16];
-extern const char x1_SeisanMoneyText[8];
-extern const char x1_SeisanNextHintText[8];
-extern const char x1_SeisanEndHintText[8];
-extern const char x1_SeisanItemAcquiredText[16];
-extern const char x1_SeisanNoItemsText[16];
-extern const char x1_SeisanLevelUpText[16];
-extern const char x1_SeisanNewAttackText[16];
-extern const char x1_SeisanNewEtherText[16];
-extern const char x1_seisanStartPointsText[7];
-extern const char x1_seisanEndPointsText[7];
-extern const char x1_seisanTotalPointsText[7];
-
 static void tskSeisanStatus(TskObject *task, void *data);
-
-const char x1_combatantTitleText[10] = "Combatant";
 
 const SeisanRibbonData x1_seisanRibbonTable = {{{0, 0, 0xFFFF, {0, 0, 0, 0x80}},
                                                   {0, 0x1C0, 0xFFFF, {0, 0, 0, 0x80}},
@@ -74,22 +46,28 @@ const SeisanRibbonData x1_seisanRibbonTable = {{{0, 0, 0xFFFF, {0, 0, 0, 0x80}},
                                                   {0, 0, 0, {0, 0, 0, 0}}}};
 
 static const unsigned short *msg_number[10] = {
-    (const unsigned short *)x1_SeisanDigit0Text, (const unsigned short *)x1_SeisanDigit1Text,
-    (const unsigned short *)x1_SeisanDigit2Text, (const unsigned short *)x1_SeisanDigit3Text,
-    (const unsigned short *)x1_SeisanDigit4Text, (const unsigned short *)x1_SeisanDigit5Text,
-    (const unsigned short *)x1_SeisanDigit6Text, (const unsigned short *)x1_SeisanDigit7Text,
-    (const unsigned short *)x1_SeisanDigit8Text, (const unsigned short *)x1_SeisanDigit9Text};
+    X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT0_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT1_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT2_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT3_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT4_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT5_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT6_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT7_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT8_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_DIGIT9_TEXT)};
 
-static const char *msg00_0_0036DAB8[3] = {x1_SeisanPartyText, x1_SeisanClearTimeText, x1_SeisanMoneyText};
+static const char *msg00_0_0036DAB8[3] = {X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_PARTY_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_CLEAR_TIME_TEXT),
+                                          X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_MONEY_TEXT)};
 
-static const char *msg00_1_0036DAC8[] = {x1_SeisanNextHintText, x1_SeisanEndHintText};
+static const char *msg00_1_0036DAC8[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_NEXT_HINT_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_END_HINT_TEXT)};
 
-static const char *msg00_2_0036DAD0[] = {x1_SeisanItemAcquiredText, x1_SeisanNoItemsText};
+static const char *msg00_2_0036DAD0[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_ITEM_ACQUIRED_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_NO_ITEMS_TEXT)};
 
-static const char *msg00_3_0036DAD8[4] = {x1_seisanTotalPointsText, x1_seisanEndPointsText, x1_seisanStartPointsText,
-                                          x1_SeisanLevelUpText};
+static const char *msg00_3_0036DAD8[4] = {
+    X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_TOTAL_POINTS_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_END_POINTS_TEXT),
+    X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_START_POINTS_TEXT), X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_LEVEL_UP_TEXT)};
 
-static const char *msg01_4_0036DAE8[] = {x1_SeisanNewAttackText, x1_SeisanNewEtherText};
+static const char *msg01_4_0036DAE8[] = {X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_NEW_ATTACK_TEXT),
+                                         X1_TEXT_CELL(X1_TEXT_MAIN_SEISAN_NEW_ETHER_TEXT)};
 
 static SeisanCountData SeisanCN;
 
@@ -592,7 +570,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
         panel->window.width = 480;
         panel->window.height = 99;
         panel->window.y = panel->partySlot * 116 + 88;
-        panel->window.tag_id = x1_combatantTitleText;
+        panel->window.tag_id = x1_text(X1_TEXT_MAIN_COMBATANT_TITLE_TEXT);
         panel->window.close_callback = x1_MenuStatusDisp;
         panel->window.close_callback_arg = &panel->profile;
         panel->profile.mode = -1;
@@ -1362,20 +1340,11 @@ void x1_SeisanInit(void) {
  * order. */
 /* JP: ・
  * EN: . */
-const SeisanLabelBytes x1_seisanOrdinalPrefixText[1] = {{"\241\241\241\246"}};
+SeisanLabelBytes x1_seisanOrdinalPrefixText[1] = {{X1_TEXT_ARRAY(X1_TEXT_MAIN_SEISAN_ORDINAL_PREFIX_TEXT)}};
 
 /* JP: ×
  * EN: X */
-const SeisanLabelBytes x1_seisanQuantityMarkText[1] = {{"\241\337\241\241"}};
-
-/* Text: \x01S.Pts */
-const char x1_seisanStartPointsText[7] = "\001S.Pts";
-
-/* Text: \x01E.Pts */
-const char x1_seisanEndPointsText[7] = "\001E.Pts";
-
-/* Text: \x01T.Pts */
-const char x1_seisanTotalPointsText[7] = "\001T.Pts";
+SeisanLabelBytes x1_seisanQuantityMarkText[1] = {{X1_TEXT_ARRAY(X1_TEXT_MAIN_SEISAN_QUANTITY_MARK_TEXT)}};
 
 const SeisanItemCategoryTable x1_seisanItemCategoryTable[1] = {{.entries = {1, 3, 4, 5}}};
 
@@ -1394,25 +1363,32 @@ SeisanItemEntry *x1_SeisanItemBox = 0;
 
 SeisanFadeData *x1_SeisanFade = 0;
 
-const char x1_MenuShopCardsText[6] = "Cards";
-
-const char x1_MenuShopItemsText[6] = "Items";
-
-const char x1_MenuShopSellText[5] = "Sell";
-
-const char x1_MenuShopBuyText[4] = "Buy";
-
-const char x1_MenuShopStoreText[5] = "Shop";
-
-const char x1_MenuShopQuitText[6] = "Quit.";
-
-const char x1_MenuShopSelectText[8] = "Select ";
-
-const char x1_MenuShopIsText[5] = " is ";
-
-const char x1_MenuShopGoldUnitText[3] = "G.";
-
-/* Text:  sold.\x1F */
-const char x1_MenuShopSoldText[8] = " sold.\037";
-
-const char x1_MenuShopPeriodText[3] = ".\n";
+/* TEXT: cells of the tables of this file that x1_text_mount fills. */
+static const X1TextCell x1_text_cells[] = {
+    X1_TEXT_POINTER_CELL(msg_number[0], X1_TEXT_MAIN_SEISAN_DIGIT0_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[1], X1_TEXT_MAIN_SEISAN_DIGIT1_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[2], X1_TEXT_MAIN_SEISAN_DIGIT2_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[3], X1_TEXT_MAIN_SEISAN_DIGIT3_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[4], X1_TEXT_MAIN_SEISAN_DIGIT4_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[5], X1_TEXT_MAIN_SEISAN_DIGIT5_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[6], X1_TEXT_MAIN_SEISAN_DIGIT6_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[7], X1_TEXT_MAIN_SEISAN_DIGIT7_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[8], X1_TEXT_MAIN_SEISAN_DIGIT8_TEXT),
+    X1_TEXT_POINTER_CELL(msg_number[9], X1_TEXT_MAIN_SEISAN_DIGIT9_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAB8[0], X1_TEXT_MAIN_SEISAN_PARTY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAB8[1], X1_TEXT_MAIN_SEISAN_CLEAR_TIME_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_0_0036DAB8[2], X1_TEXT_MAIN_SEISAN_MONEY_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DAC8[0], X1_TEXT_MAIN_SEISAN_NEXT_HINT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_1_0036DAC8[1], X1_TEXT_MAIN_SEISAN_END_HINT_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_2_0036DAD0[0], X1_TEXT_MAIN_SEISAN_ITEM_ACQUIRED_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_2_0036DAD0[1], X1_TEXT_MAIN_SEISAN_NO_ITEMS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_3_0036DAD8[0], X1_TEXT_MAIN_SEISAN_TOTAL_POINTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_3_0036DAD8[1], X1_TEXT_MAIN_SEISAN_END_POINTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_3_0036DAD8[2], X1_TEXT_MAIN_SEISAN_START_POINTS_TEXT),
+    X1_TEXT_POINTER_CELL(msg00_3_0036DAD8[3], X1_TEXT_MAIN_SEISAN_LEVEL_UP_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_4_0036DAE8[0], X1_TEXT_MAIN_SEISAN_NEW_ATTACK_TEXT),
+    X1_TEXT_POINTER_CELL(msg01_4_0036DAE8[1], X1_TEXT_MAIN_SEISAN_NEW_ETHER_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_seisanOrdinalPrefixText[0].bytes, X1_TEXT_MAIN_SEISAN_ORDINAL_PREFIX_TEXT),
+    X1_TEXT_ARRAY_CELL(x1_seisanQuantityMarkText[0].bytes, X1_TEXT_MAIN_SEISAN_QUANTITY_MARK_TEXT),
+};
+X1_TEXT_CELLS(x1_text_cells)

@@ -24,6 +24,7 @@
 #include "main/game_loop_state.h"
 #include "main/xgl_sound.h"
 #include "x1_movie.h"
+#include "x1_text.h"
 
 #define MOVIE_FLAG_SKIP_ALL 0x10000000
 #define PAD_BUTTON_SKIP PAD_TRIANGLE
@@ -87,13 +88,6 @@ static void caption_convert(char *text);
 const char x1_movieCaptionControl[] =
     /* Text: {effect 3}{style 3}{line height 13}{char width 8}{spacing 0,0} */
     "\015\003\031\003\025\002\001\015\025\002\002\010\025\003\003\000\000";
-
-const char x1_movieSeekErrorText[] =
-    /* JP: ○ Button: Replay △ Button: Skip
-     * EN: Circle Button: Replay Triangle Button: Skip */
-    "\013\015\003A seek error has occured.\n\n\n"
-    "\014\200  \241\373\014\200\200\200Button: Replay\n\n"
-    "\014 \200 \242\244\014\200\200\200Button: Skip";
 
 /* The scene movie. A width other than 0 means that a movie is open. */
 static XglMovieWork mi;
@@ -361,7 +355,7 @@ void x1_GameMpeg2Play(char *name, int mode) {
                         x1_xglRenderCopyDisp2Draw();
                         for (pass = 0; pass < 2; pass++) {
                             x1_xglFontPrint(MOVIE_SEEK_ERROR_X, MOVIE_SEEK_ERROR_Y, MOVIE_TEXT_WHITE,
-                                            x1_movieSeekErrorText);
+                                            x1_text(X1_TEXT_MAIN_MOVIE_SEEK_ERROR_TEXT));
                             x1_GamePauseDispBG();
                             x1_xglSleep();
                         }

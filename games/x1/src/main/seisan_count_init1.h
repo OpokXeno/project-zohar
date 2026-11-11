@@ -319,11 +319,10 @@ extern XglTaskScheduler *x1_SeisanTask;
 extern SeisanFadeData *x1_SeisanFade;
 extern SeisanItemEntry *x1_SeisanItemBox;
 static const unsigned short *msg_number[10];
-extern const SeisanLabelBytes x1_seisanOrdinalPrefixText[];
-extern const SeisanLabelBytes x1_seisanQuantityMarkText[];
+extern SeisanLabelBytes x1_seisanOrdinalPrefixText[];
+extern SeisanLabelBytes x1_seisanQuantityMarkText[];
 extern SeisanMoneyData *x1_SeisanMg;
 static const char *msg00_0_0036DAB8[3];
-extern const char x1_combatantTitleText[];
 static const char *msg00_3_0036DAD8[4];
 extern const SeisanItemCategoryTable x1_seisanItemCategoryTable[];
 

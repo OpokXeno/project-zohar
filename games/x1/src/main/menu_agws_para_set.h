@@ -410,7 +410,6 @@ extern AgwsSwitchWork *x1_AgwsSwitch;
 extern AgwsStatusWork *x1_AgwsStatus;
 extern AgwsPasWork *x1_AgwsPas;
 extern PadPrefix x1_PadData;
-extern const char x1_pilotListTitleText[];
 extern const AgwsCameraPreset x1_cameraSetPreset;
 extern const AgwsCameraTargets x1_cameraMoveTargets;
 extern const AgwsModelPositions x1_modelPositionTable;

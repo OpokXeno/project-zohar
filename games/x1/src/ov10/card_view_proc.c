@@ -14,6 +14,7 @@
 #include "main/xgl_2.h"
 #include "main/xgl_font.h"
 #include "main/nml_model_set.h"
+#include "x1_text.h"
 
 /* CardViewProc: the card list window and the digit models of the list position shown beside it. */
 /* CardMakeDispList masks the type byte with the high byte and the subtype
@@ -441,7 +442,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
     }
 
     if (*exiting != 0) {
-        x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Finished opening cards?\0");
+        x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_FINISHED_OPENING_CARDS));
         x1_xglFontPrint(224, 360, CARD_TEXT_COLOR, x1_ModeEndMess1);
         if (x1_PadData[0].half_2a & PAD_CIRCLE) {
             work->fadeOutTimer = CARD_FADE_TICKS;
@@ -517,7 +518,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
             }
         }
         if (Max == 0) {
-            x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, "\v\x19\x03\r\0You don't have any card packs to open.");
+            x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_YOU_DON_T_HAVE_ANY));
             if (x1_PadData[0].all & CARD_PAD_ANY_RESPONSE_WORD) {
                 work->fadeOutTimer = CARD_FADE_TICKS;
                 work->fadeOutStep = CARD_FADE_STEP;
@@ -533,13 +534,11 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
         cardOffset[0] = cardOffset[1] = cardOffset[2] = 0.0f;
         cardScale[0] = cardScale[1] = cardScale[2] = cardScale[3] = cardOffset[3] = 1.0f;
         x1_xglMatrixUnit(cardMatrix);
-        x1_xglFontPrint(10, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Open");
+        x1_xglFontPrint(10, 312, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_OPEN));
         x1_xglFontPrint(58, 312, CARD_TEXT_COLOR, x1_CardConvertNameLst[Now]);
-        x1_xglFontPrint(162, 312, CARD_TEXT_COLOR, "\x19\x03\r\0?");
-        x1_xglFontPrint(10, 384, CARD_TEXT_COLOR,
-                     "\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\x0C\x80@@"
-                     "\xA1\xFB \v\x19\x03\r\0Okay");
-        x1_xglFontPrint(10, 336, CARD_TEXT_COLOR, "\v\x19\x03\r\0Number of packs: ");
+        x1_xglFontPrint(162, 312, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_T78A756A5));
+        x1_xglFontPrint(10, 384, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_OKAY));
+        x1_xglFontPrint(10, 336, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_NUMBER_OF_PACKS));
         packDigits[0] = x1_ZenkakuListA[(CardExist[Now] / 10) * ZENKAKU_GLYPH_SIZE];
         packDigits[1] = x1_ZenkakuListA[(CardExist[Now] / 10) * ZENKAKU_GLYPH_SIZE + 1];
         packDigits[2] = x1_ZenkakuListB[(CardExist[Now] % 10) * ZENKAKU_GLYPH_SIZE];
@@ -600,12 +599,10 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
         if (work->fadeOutTimer == 0) {
             work->faseStep += 1;
         }
-        x1_xglFontPrint(10, 312, CARD_TEXT_COLOR, "\x19\x03\r\0Open ");
+        x1_xglFontPrint(10, 312, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_OPEN_2));
         x1_xglFontPrint(138, 312, CARD_TEXT_COLOR, x1_CardConvertNameLst[Now]);
-        x1_xglFontPrint(234, 312, CARD_TEXT_COLOR, "\x19\x03\r\0?");
-        x1_xglFontPrint(10, 384, CARD_TEXT_COLOR,
-                     "\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\xA1\x0C\x80@@"
-                     "\xA1\xFB \v\x19\x03\r\0Okay");
+        x1_xglFontPrint(234, 312, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_T78A756A5));
+        x1_xglFontPrint(10, 384, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_OKAY));
         x1_xglFontPrint(120, 288, CARD_TEXT_COLOR, "\v");
         rotval += CARD_PACK_OPEN_SPIN_STEP;
         cardOffset[1] = 0.6271f;
@@ -916,7 +913,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
     /* Reports the sold copies and their proceeds, then shows the kept cards. */
     case CARD_OPEN_STEP_SOLD:
         if (SelFlg != 0) {
-            x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, "\v\x19\x03\r\0You can only hold up to 3 identical cards.");
+            x1_xglFontPrint(24, 312, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_YOU_CAN_ONLY_HOLD_UP));
             /* SelFlg as two full-width digits, then the proceeds SelFlg * CARD_SELL_PRICE as up to three. */
             x1_digits[0] = x1_ZenkakuListA[(SelFlg / 10) * ZENKAKU_GLYPH_SIZE];
             x1_digits[1] = x1_ZenkakuListA[(SelFlg / 10) * ZENKAKU_GLYPH_SIZE + 1];
@@ -924,7 +921,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
             x1_digits[3] = x1_ZenkakuListB[(SelFlg % 10) * ZENKAKU_GLYPH_SIZE + 1];
             x1_digits[4] = 0;
             x1_xglFontPrint(24, 336, CARD_TEXT_COLOR, x1_digits);
-            x1_xglFontPrint(48, 336, CARD_TEXT_COLOR, "\v\x19\x03\r\0 cards sold at ");
+            x1_xglFontPrint(48, 336, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_CARDS_SOLD_AT));
             x1_digits[0] = x1_ZenkakuListA[(SelFlg / (100 / CARD_SELL_PRICE)) * ZENKAKU_GLYPH_SIZE];
             x1_digits[1] = x1_ZenkakuListA[(SelFlg / (100 / CARD_SELL_PRICE)) * ZENKAKU_GLYPH_SIZE + 1];
             x1_digits[2] = 0;
@@ -953,7 +950,7 @@ void x1_CardOpenProc(CardGameWork *work, s16 *exiting) {
                 x1_digits[2] = 0;
                 x1_xglFontPrint(176, 336, CARD_TEXT_COLOR, x1_digits);
             }
-            x1_xglFontPrint(192, 336, CARD_TEXT_COLOR, "\x19\x03G.");
+            x1_xglFontPrint(192, 336, CARD_TEXT_COLOR, x1_text(X1_TEXT_OV10_CARD_VIEW_PROC_G));
             if (work->command.input[0].all & CARD_PAD_ANY_RESPONSE_WORD) {
                 x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 if (CardCnt != 0) {

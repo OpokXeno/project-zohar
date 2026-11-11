@@ -9,6 +9,7 @@
 #include "twsys_init.h"
 #include "main/xgl_sound.h"
 #include "x1_script_mem.h"
+#include "x1_text.h"
 
 /*
  * The font control strings TWSYS_draw emits before a component's own drawing
@@ -52,7 +53,6 @@ typedef union EwLabelSlot {
 } EwLabelSlot;
 
 extern const char x1_twsysResetControl[];
-extern const char x1_twinFontParamControl[];
 extern const char x1_twinStyleControl[];
 extern const unsigned char x1_twinLabelStyleControl[];
 
@@ -979,9 +979,6 @@ void x1_TWIN_update2(TComponent *component) {
     }
 }
 
-/* Font parameters installed before ordinary text and scene-window labels. */
-const char x1_twinFontParamControl[19] = "\r\002\016\002\003\030\030\030\017\000\000\200\014\200\200\200\031\003";
-
 /* Text: {effect 3}{effect params}{blend}{color #808080}{char width 4}{spacing 0,0} */
 const unsigned char x1_twinLabelStyleControl[26] =
     "\r\003\016\002\002\030\030\030\017\000\000\200\014\200\200\200\025\002\002\004\025\003\003\000\000";
@@ -1066,7 +1063,7 @@ void x1_TWIN_draw2(TComponent *window) {
     }
     x = (int)(window->x + 16.0f);
     y = (int)(window->y + 16.0f);
-    x1_xglFontPrintDirectOT(EW_ORDER_FRAME, x1_twinFontParamControl);
+    x1_xglFontPrintDirectOT(EW_ORDER_FRAME, x1_text(X1_TEXT_MAIN_TWIN_FONT_PARAM_CONTROL));
     x1_xglFontPrint(x, y, EW_ORDER_FRAME, window->textOutput);
     x1_xglFontPrintDirectOT(EW_ORDER_FRAME, x1_twinStyleControl);
 }
