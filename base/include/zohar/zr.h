@@ -99,7 +99,7 @@ typedef struct ZrContextDesc {
     const ZpNativeHandle *window; /* null for a context that only renders to its targets */
     int window_width, window_height;
     int backend;      /* ZR_GPU_BACKEND_ */
-    int upload_guard; /* ZR_GPU_UPLOAD_GUARD_ (see zr_gpu.h), 0 is automatic */
+    int upload_guard; /* ZR_GPU_UPLOAD_GUARD_ (see zr_gpu.h), 0 is off */
     bool threaded;    /* execute frames on a render thread */
 } ZrContextDesc;
 

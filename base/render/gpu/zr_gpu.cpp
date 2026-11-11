@@ -932,13 +932,14 @@ uint32_t measure_upload_rate(ZrGpuDevice *d) {
 }
 
 /* The mode of the upload guard: the caller's, and the environment's when it names one
- * (ZOHAR_GPU_UPLOAD_GUARD=0 off, 1 hold at creation, 2 hold and keep taking). */
+ * (ZOHAR_GPU_UPLOAD_GUARD=0 off, 1 hold at creation, 2 hold and keep taking). Off by default,
+ * see zr_gpu.h. */
 int upload_guard_mode(const ZrGpuDeviceDesc *desc) {
     const char *env = std::getenv("ZOHAR_GPU_UPLOAD_GUARD");
     if (env && env[0] == '0')
         return ZR_GPU_UPLOAD_GUARD_OFF;
     if (env && env[0] == '1')
-        return ZR_GPU_UPLOAD_GUARD_AUTO;
+        return ZR_GPU_UPLOAD_GUARD_HOLD;
     if (env && env[0] == '2')
         return ZR_GPU_UPLOAD_GUARD_KEEP;
     return desc->upload_guard;
@@ -1109,7 +1110,8 @@ ZrGpuDevice *zr_gpu_create_desc(const ZrGpuDeviceDesc *desc) {
                    "placed its upload memory in the small mappable window of video memory, where copies are slow "
                    "(the upload guard %s)",
                    d->upload_rate_mib_s,
-                   d->upload_guard ? "could not hold all of that window" : "is off or found no such window");
+                   d->upload_guard ? "could not hold all of that window"
+                                    : "is off or found no such window: ZOHAR_GPU_UPLOAD_GUARD=1 turns it on");
     d->surface_width = width;
     d->surface_height = height;
     configure_surface(d);

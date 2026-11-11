@@ -239,7 +239,9 @@ int app_run_launcher(const AppArgs &args) {
     render_desc.window_height = h;
     l.render = zr_context_create(&render_desc);
     if (!l.render) {
-        zp_message_box("Project Zohar", "No usable graphics device was found.", true);
+        std::fprintf(stderr, "[error] launcher: No usable graphics device was found.\n");
+        if (!args.hidden)
+            zp_message_box("Project Zohar", "No usable graphics device was found.", true);
         return Z_EXIT_ERROR;
     }
     l.overlay = zdbg_overlay_create(l.window, zr_context_gpu(l.render));

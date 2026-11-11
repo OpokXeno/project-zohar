@@ -235,12 +235,21 @@ bool service(void *user) {
     return keep_running;
 }
 
+/* A failure that ends the session before it starts: always a line on the error stream, and a
+ * dialog for a person. A hidden run is an automated one, nobody is there to close a dialog and
+ * it would appear on the desktop of whoever is at the machine, so it gets the line only. */
+void report_start_failure(const AppArgs &args, const char *text) {
+    std::fprintf(stderr, "[error] session: %s\n", text);
+    if (!args.hidden)
+        zp_message_box("Project Zohar", text, true);
+}
+
 } // namespace
 
 int app_run_session(const AppArgs &args) {
     /* The game's address range comes first, before anything else takes address space. */
     if (zmem_reserve(ZMEM_DEFAULT_RANGE) != Z_OK) {
-        zp_message_box("Project Zohar", "The memory range for the game could not be reserved.", true);
+        report_start_failure(args, "The memory range for the game could not be reserved.");
         return Z_EXIT_ERROR;
     }
     Session s;
@@ -295,8 +304,7 @@ int app_run_session(const AppArgs &args) {
     int mounted = zfs_mount_pack(files, pack.c_str(), 0, nullptr);
     if (mounted != Z_OK) {
         zlog_write(s.log, ZLOG_ERROR, "the game data is missing or damaged: %s (%d)", pack.c_str(), mounted);
-        zp_message_box("Project Zohar", "The game data was not found. Add the game's disc in the launcher first.",
-                       true);
+        report_start_failure(args, "The game data was not found. Add the game's disc in the launcher first.");
         return Z_EXIT_ERROR;
     }
     zlog_write(s.log, ZLOG_INFO, "game %s, data %s", game->id, pack.c_str());
@@ -324,7 +332,7 @@ int app_run_session(const AppArgs &args) {
     desc.hidden = args.hidden;
     s.window = zp_window_create(&desc);
     if (!s.window) {
-        zp_message_box("Project Zohar", "The window could not be created.", true);
+        report_start_failure(args, "The window could not be created.");
         return Z_EXIT_ERROR;
     }
     int drawable_w = 0, drawable_h = 0;
@@ -344,7 +352,7 @@ int app_run_session(const AppArgs &args) {
         s.render = zr_context_create(&render_desc);
     }
     if (!s.render) {
-        zp_message_box("Project Zohar", "No usable graphics device was found.", true);
+        report_start_failure(args, "No usable graphics device was found.");
         return Z_EXIT_ERROR;
     }
     /* A deterministic run does not wait for the display either. */

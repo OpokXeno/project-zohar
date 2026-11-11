@@ -144,12 +144,15 @@ typedef struct ZrGpuInfo {
 } ZrGpuInfo;
 
 /* The upload guard: on Vulkan adapters with a small window of video memory that the processor
- * can map, that window's free memory is held for the device's life so that the graphics
+ * can map, HOLD takes that window's free memory for the device's life so that the graphics
  * library's upload memory is placed in host memory (copies into the window were measured far
  * slower). KEEP also takes what other programs free in the window while the device lives,
- * which closes the case of memory that becomes free after the start. The environment variable
- * ZOHAR_GPU_UPLOAD_GUARD overrides the mode: 0 off, 1 hold at creation, 2 keep. */
-enum { ZR_GPU_UPLOAD_GUARD_AUTO = 0, ZR_GPU_UPLOAD_GUARD_OFF = 1, ZR_GPU_UPLOAD_GUARD_KEEP = 2 };
+ * which closes the case of memory that becomes free after the start. It is OFF unless asked
+ * for: with the guard on, creating the library's device failed ("parent device is lost") in
+ * about one start out of five when six processes started together on the adapter where it
+ * was measured, and it never failed without it. The environment variable
+ * ZOHAR_GPU_UPLOAD_GUARD overrides the mode: 0 off, 1 hold, 2 keep. */
+enum { ZR_GPU_UPLOAD_GUARD_OFF = 0, ZR_GPU_UPLOAD_GUARD_HOLD = 1, ZR_GPU_UPLOAD_GUARD_KEEP = 2 };
 
 typedef struct ZrGpuDeviceDesc {
     const ZpNativeHandle *native_window; /* null for a headless device */

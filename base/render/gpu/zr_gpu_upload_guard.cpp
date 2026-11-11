@@ -24,8 +24,12 @@
  * slow mode this way, after another process released its part. In the keep mode
  * (ZR_GPU_UPLOAD_GUARD_KEEP, ZOHAR_GPU_UPLOAD_GUARD=2) a thread of the guard takes what becomes
  * free: it checks every 10 ms with one allocation attempt, which costs about a tenth of a
- * microsecond when the heap is full. That mode is not the default because it takes from other
- * programs the memory they release for as long as the game runs.
+ * microsecond when the heap is full.
+ *
+ * Why it is off unless asked for. With the guard on, the library's device creation failed with
+ * "parent device is lost" in 5 of 24 starts when six processes started together, and in none
+ * of 24 without it. The cause is not known. Until it is, the guard is a tool for a single
+ * game on a machine where the slow mode shows, not a default.
  *
  * The rule for the heaps it touches: a heap is held when a memory type on it is both device
  * local and host visible, the heap itself is device local, it is at most 1 GiB, and the adapter
