@@ -41,6 +41,15 @@ else()
 endif()
 set(_wgpu_zip "${ZOHAR_DEP_CACHE}/${_wgpu_asset}-${ZOHAR_WGPU_VERSION}.zip")
 set(_wgpu_dir "${ZOHAR_DEP_CACHE}/${_wgpu_asset}-${ZOHAR_WGPU_VERSION}")
+# A folder with include/webgpu and lib of a wgpu-native built elsewhere replaces the pinned
+# binary, for trying a version that has no release yet.
+set(ZOHAR_WGPU_ROOT "" CACHE PATH "Folder of a wgpu-native build to use instead of the pinned binary")
+if(ZOHAR_WGPU_ROOT)
+    if(NOT EXISTS "${ZOHAR_WGPU_ROOT}/include/webgpu/webgpu.h")
+        message(FATAL_ERROR "zohar: ZOHAR_WGPU_ROOT has no include/webgpu/webgpu.h: ${ZOHAR_WGPU_ROOT}")
+    endif()
+    set(_wgpu_dir "${ZOHAR_WGPU_ROOT}")
+endif()
 if(NOT EXISTS "${_wgpu_dir}/include/webgpu/webgpu.h")
     file(DOWNLOAD
         "https://github.com/gfx-rs/wgpu-native/releases/download/${ZOHAR_WGPU_VERSION}/${_wgpu_asset}.zip"
@@ -48,6 +57,11 @@ if(NOT EXISTS "${_wgpu_dir}/include/webgpu/webgpu.h")
     file(ARCHIVE_EXTRACT INPUT "${_wgpu_zip}" DESTINATION "${_wgpu_dir}")
 endif()
 add_library(zohar_wgpu STATIC IMPORTED GLOBAL)
+# Memory hints for the device (small allocator blocks) exist from the version after 29.0.1.1 on.
+file(STRINGS "${_wgpu_dir}/include/webgpu/wgpu.h" _wgpu_memory_hints REGEX "WGPUMemoryHints_MemoryUsage")
+if(_wgpu_memory_hints)
+    target_compile_definitions(zohar_wgpu INTERFACE ZOHAR_WGPU_HAS_MEMORY_HINTS)
+endif()
 if(WIN32)
     set_target_properties(zohar_wgpu PROPERTIES IMPORTED_LOCATION "${_wgpu_dir}/lib/wgpu_native.lib")
     target_link_libraries(zohar_wgpu INTERFACE ws2_32 userenv bcrypt ntdll d3dcompiler opengl32 propsys runtimeobject oleaut32 ole32)

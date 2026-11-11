@@ -3,8 +3,6 @@
 
 #include "zohar/zlog.h"
 
-#include "zr_gpu_upload_guard.h"
-
 #include <webgpu/webgpu.h>
 #include <webgpu/wgpu.h>
 
@@ -110,7 +108,6 @@ struct ZrGpuDevice {
     bool surface_configured = false;
     ZrGpuInfo info = {};
     std::atomic<uint64_t> errors{0};
-    ZrGpuUploadGuard *upload_guard = nullptr;
     uint32_t upload_rate_mib_s = 0; /* measured at creation */
 
     /* The draw parameters are immediate data instead of blocks of a uniform buffer. */
@@ -886,7 +883,6 @@ void publish_stats(ZrGpuDevice *d) {
     d->stats.buffer_bytes = d->vertex_stream.capacity + d->index_stream.capacity + d->uniform_capacity +
                             d->ui_vertex_capacity + d->ui_index_capacity;
     d->stats.upload_rate_mib_s = d->upload_rate_mib_s;
-    d->stats.upload_guard_mib = static_cast<uint32_t>(zr_gpu_upload_guard_bytes(d->upload_guard) >> 20);
     {
         std::lock_guard<std::mutex> lock(last_stats.mutex);
         last_stats.stats = d->stats;
@@ -931,34 +927,9 @@ uint32_t measure_upload_rate(ZrGpuDevice *d) {
     return static_cast<uint32_t>(std::min(rate, 4.0e9));
 }
 
-/* The mode of the upload guard: the caller's, and the environment's when it names one
- * (ZOHAR_GPU_UPLOAD_GUARD=0 off, 1 hold at creation, 2 hold and keep taking). Off by default,
- * see zr_gpu.h. */
-int upload_guard_mode(const ZrGpuDeviceDesc *desc) {
-    const char *env = std::getenv("ZOHAR_GPU_UPLOAD_GUARD");
-    if (env && env[0] == '0')
-        return ZR_GPU_UPLOAD_GUARD_OFF;
-    if (env && env[0] == '1')
-        return ZR_GPU_UPLOAD_GUARD_HOLD;
-    if (env && env[0] == '2')
-        return ZR_GPU_UPLOAD_GUARD_KEEP;
-    return desc->upload_guard;
-}
-
 } // namespace
 
 ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
-    ZrGpuDeviceDesc desc = {};
-    desc.native_window = native_window;
-    desc.width = width;
-    desc.height = height;
-    desc.backend_preference = backend_preference;
-    return zr_gpu_create_desc(&desc);
-}
-
-ZrGpuDevice *zr_gpu_create_desc(const ZrGpuDeviceDesc *desc) {
-    const ZpNativeHandle *native_window = desc->native_window;
-    const int width = desc->width, height = desc->height, backend_preference = desc->backend_preference;
     ZrGpuDevice *d = new ZrGpuDevice();
     wgpuSetLogCallback(on_log, nullptr);
     wgpuSetLogLevel(WGPULogLevel_Warn);
@@ -1060,12 +1031,6 @@ ZrGpuDevice *zr_gpu_create_desc(const ZrGpuDeviceDesc *desc) {
         default: break;
         }
         std::snprintf(d->info.backend, sizeof(d->info.backend), "%s", backend);
-        /* Before the device exists, so that none of its upload memory can be placed in the
-         * window the guard holds. Only the Vulkan backend places memory this way. */
-        const int guard_mode = upload_guard_mode(desc);
-        if (adapter_info.backendType == WGPUBackendType_Vulkan && guard_mode != ZR_GPU_UPLOAD_GUARD_OFF)
-            d->upload_guard = zr_gpu_upload_guard_acquire(adapter_info.vendorID, adapter_info.deviceID,
-                                                          guard_mode == ZR_GPU_UPLOAD_GUARD_KEEP);
         wgpuAdapterInfoFreeMembers(adapter_info);
     }
 
@@ -1094,6 +1059,31 @@ ZrGpuDevice *zr_gpu_create_desc(const ZrGpuDeviceDesc *desc) {
     device_callback.mode = WGPUCallbackMode_AllowSpontaneous;
     device_callback.callback = on_device;
     device_callback.userdata1 = &d->device;
+    /* Where the upload memory lands.
+     *
+     * The graphics library takes its upload memory, the staging behind every queue write, in
+     * blocks of 64 MiB from the memory type that is both device local and host visible when the
+     * adapter has one, and from host memory only when that type's heap has no room. On a
+     * discrete adapter without a resizable window into video memory, that heap is a window of
+     * a few hundred megabytes that all processes of the machine share. Measured on such an
+     * adapter (256 MiB window): the first two processes that place a block there copy into it
+     * at the rate of host memory, about 6 GiB/s, the third at 12 MiB/s for its whole life, and
+     * later ones get host memory. One game alone is in the first case.
+     *
+     * The cure is small blocks, which the library offers as memory hints from the version
+     * after 29.0.1.1 on: they are asked for when the header has them. Two other cures were
+     * tried and are not here. Holding the window's free memory from a device of our own made
+     * the creation of graphics devices fail in other processes. Creating the device again
+     * while a slow one still held its block gave a fast device only until the slow one was
+     * released: the library tries the window again for every new block.
+     *
+     * So the rate is measured and reported, and a slow start is named in the log. */
+#if defined(ZOHAR_WGPU_HAS_MEMORY_HINTS)
+    WGPUDeviceExtras device_extras = {};
+    device_extras.chain.sType = static_cast<WGPUSType>(WGPUSType_DeviceExtras);
+    device_extras.memoryHints = WGPUMemoryHints_MemoryUsage;
+    device_desc.nextInChain = &device_extras.chain;
+#endif
     wgpuAdapterRequestDevice(d->adapter, &device_desc, device_callback);
     if (!d->device)
         wgpuInstanceProcessEvents(d->instance);
@@ -1102,16 +1092,15 @@ ZrGpuDevice *zr_gpu_create_desc(const ZrGpuDeviceDesc *desc) {
         return nullptr;
     }
     d->queue = wgpuDeviceGetQueue(d->device);
-    create_shared_objects(d);
     d->upload_rate_mib_s = measure_upload_rate(d);
     if (d->upload_rate_mib_s < kSlowUploadMibPerSecond)
         zlog_write(log_channel(), ZLOG_WARN,
-                   "uploads run at %u MiB/s, far below the rate of host memory: the graphics library has probably "
-                   "placed its upload memory in the small mappable window of video memory, where copies are slow "
-                   "(the upload guard %s)",
-                   d->upload_rate_mib_s,
-                   d->upload_guard ? "could not hold all of that window"
-                                    : "is off or found no such window: ZOHAR_GPU_UPLOAD_GUARD=1 turns it on");
+                   "uploads run at %u MiB/s, far below the rate of host memory: the graphics library's upload "
+                   "memory landed badly in the mappable window of video memory, which other programs are using "
+                   "too. This run will be slow. Starting it again when fewer programs use the graphics card, or "
+                   "turning on the resizable window (Resizable BAR) in the firmware, avoids it",
+                   d->upload_rate_mib_s);
+    create_shared_objects(d);
     d->surface_width = width;
     d->surface_height = height;
     configure_surface(d);
@@ -1173,7 +1162,6 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         wgpuSurfaceRelease(d->surface);
     if (d->instance)
         wgpuInstanceRelease(d->instance);
-    zr_gpu_upload_guard_release(d->upload_guard);
     delete d;
 }
 

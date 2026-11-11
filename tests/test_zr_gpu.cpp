@@ -433,26 +433,13 @@ int main(int argc, char **argv) {
         ZTEST_CHECK(near(30, 40, 0, 255, 0));
     }
 
-    /* ---- The upload rate measured at creation reaches the counters, and the guard can be turned off ---- */
+    /* ---- The upload rate measured at creation reaches the counters ---- */
     {
         zr_gpu_flush(dev);
         ZrGpuStats stats;
         zr_gpu_last_stats(&stats);
         ZTEST_CHECK(stats.upload_rate_mib_s > 0);
-        std::printf("uploads at %u MiB/s, upload guard holds %u MiB\n", stats.upload_rate_mib_s,
-                    stats.upload_guard_mib);
-        ZrGpuDeviceDesc desc = {};
-        desc.backend_preference = preference;
-        desc.upload_guard = ZR_GPU_UPLOAD_GUARD_OFF;
-        ZrGpuDevice *plain = zr_gpu_create_desc(&desc);
-        ZTEST_CHECK(plain != nullptr);
-        if (plain) {
-            zr_gpu_flush(plain);
-            zr_gpu_last_stats(&stats);
-            ZTEST_CHECK_EQ(stats.upload_guard_mib, 0u);
-            ZTEST_CHECK(stats.upload_rate_mib_s > 0);
-            zr_gpu_destroy(plain);
-        }
+        std::printf("uploads at %u MiB/s\n", stats.upload_rate_mib_s);
     }
 
     ZTEST_CHECK_EQ(zr_gpu_error_count(dev), 0);

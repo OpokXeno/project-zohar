@@ -1812,9 +1812,8 @@ void zr_scene_inspector_panel(void *) {
                 static_cast<double>(gpu.uniform_bytes) / 1024.0, gpu.textures,
                 static_cast<double>(gpu.texture_bytes) / (1024.0 * 1024.0),
                 static_cast<double>(gpu.buffer_bytes) / (1024.0 * 1024.0));
-    ImGui::Text("upload rate at start: %u MiB/s%s; upload guard holds %u MiB", gpu.upload_rate_mib_s,
-                gpu.upload_rate_mib_s < ZR_GPU_SLOW_UPLOAD_MIB_S ? " (slow: upload memory in mapped video memory)" : "",
-                gpu.upload_guard_mib);
+    ImGui::Text("upload rate at start: %u MiB/s%s", gpu.upload_rate_mib_s,
+                gpu.upload_rate_mib_s < ZR_GPU_SLOW_UPLOAD_MIB_S ? " (slow: upload memory in mapped video memory)" : "");
     if (!ImGui::BeginTable("items", 11,
                            ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                ImGuiTableFlags_SizingFixedFit))
