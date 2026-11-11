@@ -212,7 +212,8 @@ struct MenuTopInfoPanel {
     MenuInfoScrollSprite scroll;
     MenuInfoBox box;
     MenuInfoBox clip;
-    int texture;
+    /* The window texture set FontTexChange reads (an address, a word on the console). */
+    unsigned char *texture;
     unsigned char unmodeled_84[12];
     MenuInfoQuad footer;
     MenuInfoQuad header;
@@ -222,11 +223,11 @@ struct MenuTopInfoPanel {
 /* WindowDX close callbacks: WindowDXMain calls them as callback(window, arg)
  * with the window's close_callback_arg, a MenuTopMenuPanel, MenuTopInfoPanel
  * or MenuStatusPanel according to the callback. MenuSelectWindow and
- * MenuInfoWindow are int functions that fall off their end (the original
- * does not tail-call endPrintExtFunc); the window stores them through a cast
- * to the void callback type. */
-int x1_MenuSelectWindow(WindowDX *window, void *arg);
-int x1_MenuInfoWindow(WindowDX *window, void *arg);
+ * MenuInfoWindow return int 0 in the original, a value the window discards.
+ * The port declares them with the void type of the callback slot they are
+ * called through. */
+void x1_MenuSelectWindow(WindowDX *window, void *arg);
+void x1_MenuInfoWindow(WindowDX *window, void *arg);
 /* MenuPasWindow (main/menu_top_command_check.c): an empty callback stub. */
 void x1_MenuPasWindow(WindowDX *window, void *arg);
 void x1_MenuStatusDisp(WindowDX *window, void *arg);

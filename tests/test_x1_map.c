@@ -1426,7 +1426,7 @@ static void test_units(void) {
         unit->flags = 2;
         sequence->flags = 0;
         sequence->state = 1;
-        sequence->transSequence = (void (*)(void *))x1_SEQ_moveUnitXZ;
+        sequence->transSequence = x1_SEQ_moveUnitXZ;
         channel->frames = 10;
         channel->target_x = 13.0f;
         channel->target_z = 4.0f;
@@ -1462,8 +1462,8 @@ static void test_units(void) {
         unit->scale.x = 1.0f;
         sequence->flags = 0;
         sequence->state = 4 | 0x20;
-        sequence->rotateSequence = (void (*)(void *))x1_SEQ_rotateUnit;
-        sequence->scaleSequence = (void (*)(void *))x1_SEQ_scaleUnit;
+        sequence->rotateSequence = x1_SEQ_rotateUnit;
+        sequence->scaleSequence = x1_SEQ_scaleUnit;
         turn->flags = 0;
         turn->frames[1] = 8;
         turn->target[1] = 0.8f;

@@ -68,6 +68,47 @@ static size_t span(const char *start, const char *stop) {
     return (start && stop && stop > start) ? (size_t)(stop - start) : 0;
 }
 
+/* A section holds many objects, and under the address sanitizer poisoned guards lie between
+ * them. The snapshot, the restore and the comparison work on the whole section and are meant
+ * to cross the guards, so these three copies are not checked by the sanitizer. Without it
+ * they are the plain library calls. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define X1_OVERLAY_ASAN 1
+#endif
+#endif
+
+#ifdef X1_OVERLAY_ASAN
+__attribute__((no_sanitize("address"))) static void section_copy(char *dst, const char *src, size_t size) {
+    volatile char *d = dst;
+    const volatile char *s = src;
+    for (size_t i = 0; i < size; i++)
+        d[i] = s[i];
+}
+
+__attribute__((no_sanitize("address"))) static void section_clear(char *dst, size_t size) {
+    volatile char *d = dst;
+    for (size_t i = 0; i < size; i++)
+        d[i] = 0;
+}
+
+__attribute__((no_sanitize("address"))) static char section_byte(const char *p) {
+    return *(const volatile char *)p;
+}
+#else
+static void section_copy(char *dst, const char *src, size_t size) {
+    memcpy(dst, src, size);
+}
+
+static void section_clear(char *dst, size_t size) {
+    memset(dst, 0, size);
+}
+
+static char section_byte(const char *p) {
+    return *p;
+}
+#endif
+
 void x1_overlay_init(void) {
     if (initialised)
         return;
@@ -76,7 +117,7 @@ void x1_overlay_init(void) {
         size_t size = span(o->data_start, o->data_stop);
         if (size != 0) {
             o->snapshot = malloc(size);
-            memcpy(o->snapshot, o->data_start, size);
+            section_copy(o->snapshot, o->data_start, size);
         }
     }
     current_overlay = 2;
@@ -101,10 +142,10 @@ void x1_overlay_load(int overlay) {
     }
     size_t data_size = span(o->data_start, o->data_stop);
     if (data_size != 0)
-        memcpy(o->data_start, o->snapshot, data_size);
+        section_copy(o->data_start, o->snapshot, data_size);
     size_t zero_size = span(o->zero_start, o->zero_stop);
     if (zero_size != 0)
-        memset(o->zero_start, 0, zero_size);
+        section_clear(o->zero_start, zero_size);
     /* The text cells of the overlay's tables are part of its initial values. */
     x1_text_fill_range(o->data_start, o->data_stop);
     x1_text_fill_range(o->zero_start, o->zero_stop);
@@ -114,9 +155,9 @@ void x1_overlay_load(int overlay) {
             o->loaded = malloc(data_size + zero_size);
         if (o->loaded) {
             if (data_size != 0)
-                memcpy(o->loaded, o->data_start, data_size);
+                section_copy(o->loaded, o->data_start, data_size);
             if (zero_size != 0)
-                memcpy(o->loaded + data_size, o->zero_start, zero_size);
+                section_copy(o->loaded + data_size, o->zero_start, zero_size);
         }
     }
     current_overlay = overlay;
@@ -138,7 +179,7 @@ long x1_overlay_changed_bytes(int overlay, unsigned long *first_offset) {
     data_size = span(o->data_start, o->data_stop);
     zero_size = span(o->zero_start, o->zero_stop);
     for (i = 0; i < data_size + zero_size; i++) {
-        char now = i < data_size ? o->data_start[i] : o->zero_start[i - data_size];
+        char now = section_byte(i < data_size ? o->data_start + i : o->zero_start + (i - data_size));
 
         if (now != o->loaded[i]) {
             if (changed == 0 && first_offset)

@@ -339,8 +339,8 @@ void x1_WindowSPSelectJump(WindowSPCursor *x1_cursor, int selection);
 /* The battle data records and the character records, reached through the overlay's accessors. */
 extern EthRecord *x1_dataEthGet(int id);
 extern TecRecord *x1_dataTecGet(int tecId);
-extern UnitOrgRecord *x1_dataUnitOrgGet(int id);
-extern PlayerRecord *x1_dataPlChaGet(int cid);
+extern void *x1_dataUnitOrgGet(int unitOrgId);
+extern struct PlCharacter *x1_dataPlChaGet(int cid);
 MenuListEntry *x1_MenuListGet(int listIndex);
 extern void x1_MenuListMake(int listIndex, int mode);
 extern int *x1_MenuSortAddrGet(int listIndex);
@@ -430,7 +430,7 @@ int x1_MenuEtherJoutoCheck(int etherId) {
 
 /* Returns 1 when the character has at least the ether's point cost, else 0. */
 int x1_MenuEtherCharPointCheck(unsigned short chrNo, unsigned short etherId) {
-    int etherPoints = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo)->ether_points;
+    int etherPoints = ((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo))->ether_points;
 
     if (etherPoints < X1_OVERLAY_CALL(1, x1_dataEthGet)(etherId)->pointCost) {
         return 0;
@@ -469,7 +469,7 @@ int x1_MenuEtherWhoCheck(int etherId) {
 
 /* Returns 1 when etherId is set in one of the character's ether slots. */
 int x1_MenuEtherSetCheck(unsigned short chrNo, unsigned short etherId) {
-    UnitOrgRecord *character = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+    UnitOrgRecord *character = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
     int i;
 
     for (i = 0; i < ETHER_SLOT_COUNT; i++) {
@@ -502,7 +502,7 @@ int x1_MenuEtherUseCheck(short etherId) {
 void x1_MenuEtherCapSet(void) {
     int chrNo;
     for (chrNo = 1; chrNo < 8; chrNo++) {
-        UnitOrgRecord *unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+        UnitOrgRecord *unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
         short *equippedEther = unit->etherId;
         int slot;
         unit->capUsed = 0;
@@ -782,7 +782,7 @@ void x1_MenuEtherInfoMain(void) {
         x1_eMessageCpy(text, actionHelp.text[x1_MenuWork.menuCursor]);
         if (screen->helpHeld == 1) {
             short cost = X1_OVERLAY_CALL(1, x1_dataEthGet)(x1_MenuWork.etherId)->pointCost;
-            int points = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo)->ether_points;
+            int points = ((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo))->ether_points;
             if (x1_MenuWork.menuCursor == ETHER_ACTION_TRANSFER) {
                 cost /= 2;
             }
@@ -1062,13 +1062,13 @@ void x1_MenuEtherExMain(void) {
         x1_eTagFontMain(&screen->rows[i].font);
         screen->rows[i].number.y = screen->rows[i].ribbon.y + 4;
         if (i == 0) {
-            PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
+            PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
             renderWork->rows[i].number.x = (renderWork->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 60;
             screen->rows[i].number.x1_digits = 4;
             renderWork->rows[i].number.format = 0;
             screen->rows[i].number.value = character->ether_points;
         } else {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+            unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
             renderWork->rows[i].number.x = (screen->rows[i].ribbon.x + renderWork->rows[i].ribbon.width) - 48;
             screen->rows[i].number.x1_digits = 2;
             screen->rows[i].number.format = 3;
@@ -1079,7 +1079,7 @@ void x1_MenuEtherExMain(void) {
 
     equippedSum = 0;
     messageColor = &msg01_4_0036DC30[0][1];
-    unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+    unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
     for (i = 0; i < ETHER_SLOT_COUNT; i++) {
         equippedSum += unit->etherId[i];
     }
@@ -2007,7 +2007,7 @@ void x1_MenuEtherListMake00(void) {
     MenuListEntry *rows = x1_MenuListGet(0);
     int *sortRow = x1_MenuSortAddrGet(0);
     int count = x1_MenuSortCheck(0);
-    UnitOrgRecord *unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+    UnitOrgRecord *unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
     int i;
 
     x1_MenuListMake(0, 0);
@@ -2036,7 +2036,7 @@ void x1_MenuEtherListMake01(void) {
     MenuListEntry *rows = x1_MenuListGet(0);
     int *sortRow = x1_MenuSortAddrGet(0);
     int count = x1_MenuSortCheck(0);
-    UnitOrgRecord *unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+    UnitOrgRecord *unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
 
     x1_MenuListMake(0, 0);
     for (i = 0; i < count; i++) {
@@ -2070,7 +2070,7 @@ void x1_MenuEtherListMake02(int listIndex) {
     MenuListEntry *rows = x1_MenuListGet(listIndex);
     int *sortRow = x1_MenuSortAddrGet(listIndex);
     int count = x1_MenuSortCheck(listIndex);
-    PlayerRecord *chr = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
+    PlayerRecord *chr = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
     int i;
 
     x1_MenuListMake(listIndex, 0);
@@ -2097,7 +2097,7 @@ void x1_MenuEtherListMake02(int listIndex) {
 void x1_MenuEtherListMake03(int listIndex) {
     MenuListEntry *rows = x1_MenuListGet(listIndex);
     int *sortRow = x1_MenuSortAddrGet(listIndex);
-    PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.targetChrNo);
+    PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.targetChrNo);
     int maskByte = (x1_MenuWork.etherId - 1) / 8;
     int count;
     int i;
@@ -2122,7 +2122,7 @@ void x1_MenuEtherListMake03(int listIndex) {
 int x1_MenuEtherEquip(void) {
     MenuListEntry *rows = x1_MenuListGet(0);
     int *sortRow = x1_MenuSortAddrGet(0);
-    UnitOrgRecord *unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+    UnitOrgRecord *unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
     int slot;
 
     if (x1_MenuWork.listSelect < 0) {
@@ -2396,7 +2396,7 @@ void x1_MenuEther(void) {
                     UnitOrgRecord *unit;
 
                     etherId = x1_MenuSortGet(0, x1_MenuWork.listSelect);
-                    unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+                    unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
                     if (X1_OVERLAY_CALL(1, x1_calcTakeEpGetMenu)(x1_MenuWork.chrNo, etherId) <= unit->ep) {
                         x1_MenuWork.nextState = ETHER_STATE_USE_TARGET;
                         x1_xglSoundEffectNormalID(SE_DECIDE, 0);
@@ -2471,7 +2471,7 @@ void x1_MenuEther(void) {
                     x1_xglSoundEffectNormalID(SE_BUZZER, 0);
                 }
             }
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
+            unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.chrNo);
             etherId = x1_MenuSortGet(0, x1_MenuWork.listSelect);
             if (unit->ep < X1_OVERLAY_CALL(1, x1_dataTecGet)(X1_OVERLAY_CALL(1, x1_dataEthGet)(etherId)->tecId)->epCost) {
                 x1_MenuWork.nextState = ETHER_STATE_USE_LIST;
@@ -2592,7 +2592,7 @@ void x1_MenuEther(void) {
         x1_MenuWork.menuCursor = x1_MenuSelectMove(x1_MenuWork.menuCursor, ETHER_ACTION_COUNT, 0);
         if (x1_PadData[0].pressed & PAD_CIRCLE) {
             short cost = X1_OVERLAY_CALL(1, x1_dataEthGet)(x1_MenuWork.etherId)->pointCost;
-            int points = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo)->ether_points;
+            int points = ((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo))->ether_points;
             int owner = x1_MenuEtherWhoCheck(x1_MenuWork.etherId);
 
             switch (x1_MenuWork.menuCursor) {
@@ -2660,7 +2660,7 @@ void x1_MenuEther(void) {
             if (X1_OVERLAY_CALL(1, x1_dataEtherLearnGet)(x1_MenuWork.chrNo, x1_MenuWork.slotEther) == 0) {
                 short cost = X1_OVERLAY_CALL(1, x1_dataEthGet)(x1_MenuWork.etherId)->pointCost;
 
-                if (X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo)->ether_points >= cost) {
+                if (((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo))->ether_points >= cost) {
                     x1_MenuWork.nextState = ETHER_STATE_EVOLVE_CONFIRM;
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                 }
@@ -2691,7 +2691,7 @@ void x1_MenuEther(void) {
                 PlayerRecord *character;
 
                 X1_OVERLAY_CALL(1, x1_dataEtherLearnSet)(x1_MenuWork.chrNo, x1_MenuEtherDataGet(x1_MenuWork.etherId)[x1_MenuWork.slotCursor], 0);
-                character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
+                character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
                 character->ether_points -= X1_OVERLAY_CALL(1, x1_dataEthGet)(x1_MenuWork.etherId)->pointCost;
                 x1_MenuSortSet(0, ETHER_SORT_KIND, x1_MenuWork.chrNo);
                 x1_MenuEtherListMake02(0);
@@ -2778,7 +2778,7 @@ void x1_MenuEther(void) {
                 int i;
 
                 X1_OVERLAY_CALL(1, x1_dataEtherLearnSet)(x1_MenuWork.targetChrNo, x1_MenuWork.etherId, 0);
-                character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
+                character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.chrNo);
                 character->ether_points -= X1_OVERLAY_CALL(1, x1_dataEthGet)(x1_MenuWork.etherId)->pointCost / 2;
                 rows = x1_MenuListGet(1);
                 count = x1_MenuSortCheck(1);

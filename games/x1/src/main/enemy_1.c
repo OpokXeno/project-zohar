@@ -1,6 +1,7 @@
 #include "common.h"
 #include "main/enemy_1.h"
 #include "enemy_1.h"
+#include "zohar/zlog.h"
 
 /* Floor attribute bits that select an entry of EfTab_* (footstep effects). */
 #define GROUND_EFFECT_COUNT 15
@@ -505,6 +506,55 @@ void x1_Enemy_Chase(Actor *self) {
 }
 
 /*
+ * The pause and threat marks are two rows of ENEMY_ROUTE_MARK_COUNT bytes, and the original
+ * indexes a row with a cursor that runs up to the pause or threat interval of the enemy's
+ * parameters, which can exceed the row. Row 0 then continues into row 1, and row 1 into the
+ * two cursors that follow it in the work record (+0x64 to +0x67, little-endian halfwords), so
+ * a long interval rewrites the cursors. These accessors give those bytes. Further on the
+ * original reached encounter_side and the next members: the port reports that and reads 0.
+ */
+static int RouteMarkByteOffset(int row, int index) {
+    static int reported;
+    int offset = row * ENEMY_ROUTE_MARK_COUNT + index;
+
+    if ((index < 0 || index >= ENEMY_ROUTE_MARK_COUNT) && !reported) {
+        reported = 1;
+        ZDBG_ORIGINAL_BUG("Enemy_Route: a mark cursor beyond its row reaches the next row and the cursors");
+    }
+    return offset;
+}
+
+static int RouteMarkGet(const EnemyWorkEntry *work, int row, int index) {
+    int offset = RouteMarkByteOffset(row, index);
+    int cursor_offset = offset - (int)sizeof(work->route_marks);
+
+    if (offset < 0)
+        return 0;
+    if (cursor_offset < 0)
+        return work->route_marks[offset / ENEMY_ROUTE_MARK_COUNT][offset % ENEMY_ROUTE_MARK_COUNT];
+    if (cursor_offset < (int)sizeof(work->route_cursor))
+        return (signed char)((unsigned short)work->route_cursor[cursor_offset / 2] >> (8 * (cursor_offset % 2)));
+    return 0;
+}
+
+static void RouteMarkSet(EnemyWorkEntry *work, int row, int index, int value) {
+    int offset = RouteMarkByteOffset(row, index);
+    int cursor_offset = offset - (int)sizeof(work->route_marks);
+
+    if (offset < 0)
+        return;
+    if (cursor_offset < 0) {
+        work->route_marks[offset / ENEMY_ROUTE_MARK_COUNT][offset % ENEMY_ROUTE_MARK_COUNT] = (signed char)value;
+    } else if (cursor_offset < (int)sizeof(work->route_cursor)) {
+        unsigned short cursor = (unsigned short)work->route_cursor[cursor_offset / 2];
+        int shift = 8 * (cursor_offset % 2);
+
+        cursor = (unsigned short)((cursor & ~(0xFFu << shift)) | (((unsigned int)value & 0xFFu) << shift));
+        work->route_cursor[cursor_offset / 2] = (short)cursor;
+    }
+}
+
+/*
  * Advances a route enemy along its spline: checks the pause and threat marks at
  * each route point, moves it, turns it at blocked walls and sets its walk or run motion.
  */
@@ -553,20 +603,27 @@ void x1_Enemy_Route(Actor *self) {
                 case 1: length = params->threat_interval; break;
                 }
                 work->route_cursor[i] = (work->route_cursor[i] + 1) % length;
-                if (work->route_marks[i][work->route_cursor[i]] == 1) {
+                if (RouteMarkGet(work, i, work->route_cursor[i]) == 1) {
                     switch (i) {
                     case 0: x1_Enemy_ActionReady(self, ENEMY_ACT_PAUSE); break;
                     case 1: x1_Enemy_ActionReady(self, ENEMY_ACT_THREAT); break;
                     }
-                    work->route_marks[0][work->route_cursor[i]] = work->route_marks[1][work->route_cursor[i]] = 0;
+                    /* The chained store of the original indexes both rows with the cursor
+                     * read once and writes row 1 first, then row 0. */
+                    {
+                        int cursor = work->route_cursor[i];
+
+                        RouteMarkSet(work, 1, cursor, 0);
+                        RouteMarkSet(work, 0, cursor, 0);
+                    }
                     return;
                 }
                 if (work->route_cursor[i] == 0) {
                     short mark;
 
                     for (mark = 0; mark < length; mark++)
-                        work->route_marks[i][mark] = 0;
-                    work->route_marks[i][x1_Get_Rnd(0, length - 1)] = 1;
+                        RouteMarkSet(work, i, mark, 0);
+                    RouteMarkSet(work, i, x1_Get_Rnd(0, length - 1), 1);
                 }
             }
         }
@@ -956,12 +1013,14 @@ void x1_ACT_updateEnemy(Actor *self) {
     work->applied_light_level = params->light_level;
     x1_GameIdLightSet(self, 0);
 
-    /* Starts or stops the effect for the floor attribute under the enemy. */
+    /* Starts or stops the effect for the floor attribute under the enemy. For a floor without an
+     * effect (-1) the original read the halfword before the code table, the high half of the last
+     * entry of EneTerritoryID, which is 0, so that test fails there. */
     if (self->inUseId != 16646 && self->inUseId != 20594) {
         effect_code = x1_Get_EffectCode(x1_Get_Attr(&self->position, 0, 0));
         if (work->action == ENEMY_ACT_CHASE || work->action == 3 || work->action == ENEMY_ACT_ROUTE ||
             work->action == 8 || work->action == ENEMY_ACT_TENTACLE || work->action == ENEMY_ACT_ESCAPE ||
-            work->action == ENEMY_ACT_ROUTE_CHASE || x1_EfTab_Code[effect_code] == 1) {
+            work->action == ENEMY_ACT_ROUTE_CHASE || (effect_code != -1 && x1_EfTab_Code[effect_code] == 1)) {
             if (effect_code != -1) {
                 SchedulerState *effect;
 

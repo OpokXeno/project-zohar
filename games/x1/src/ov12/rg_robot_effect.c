@@ -339,15 +339,12 @@ void x1_RgRobotEffectTermAll(RgRobotEffect *effect) {
 
 /* Restarts the jet effect with its particle data and stops it after stopTime. */
 void x1_RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime) {
-    /* Raw particle-essence lookup buffer: opaque to this TU, forwarded to
-     * _AddEffect / CreateRgParticleEffect (ov12/rg_particle_effect.c). */
-    int shotData[0x28];
-    /* Default table this TU fills when the jet has no configured
-     * particle data; entries are 0xB0 bytes (0x2C floats) apart and only the
-     * first float of each is set here. Not otherwise read by this TU. */
-    float shotDefaults[0x88];
+    /* One frame buffer of RG_EFFECT_ENV_PARTICLE_SLOTS essences (0x2C0 bytes), which the
+     * original's frame splits into the first 0xA0 bytes and the rest: the particle data
+     * lookup fills all four essences, and the loop below sets the resistance at +0xA0 of
+     * each essence in use. */
+    RgParticleEffectEssence shotData[4];
     RgRobotEffectItem *jet;
-    float *shotDefault;
     u32 shotCount;
     u32 i;
 
@@ -363,16 +360,14 @@ void x1_RgRobotEffectStartJet(RgRobotEffect *effect, float stopTime) {
         }
         i = 0;
         if (shotCount != 0) {
-            shotDefault = &shotDefaults[0];
             do {
+                shotData[i].resist = 2.5f;
                 i += 1;
-                *shotDefault = 2.5f;
-                shotDefault += sizeof(RgParticleEffectEssence) / sizeof(float);
             } while (i < shotCount);
         }
-        _AddEffect(jet, (RgParticleEffectEssence *)shotData, shotCount);
+        _AddEffect(jet, shotData, shotCount);
         _SetShootLocalGenEffect(jet, effect, _GetJetShootLocal);
-        _AddEffect(jet, (RgParticleEffectEssence *)shotData, shotCount);
+        _AddEffect(jet, shotData, shotCount);
         _SetShootLocalGenEffect(jet, effect, _GetJetShootLocal);
         _SetStopTimeEffect(jet, stopTime);
     }

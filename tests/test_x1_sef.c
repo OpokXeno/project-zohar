@@ -314,11 +314,11 @@ STAND_IN void x1_mapDispOn(int value) {
 STAND_IN void x1_mapDispOff(int value) {
     (void)value;
 }
-STAND_IN void x1_MCamGetCurrentCoord(int *position, int mode) {
-    (void)position;
+STAND_IN Vector4 *x1_MCamGetCurrentCoord(Vector4 *position, int mode) {
     (void)mode;
+    return position;
 }
-STAND_IN void x1_MCamSet(int mode, int *position) {
+STAND_IN void x1_MCamSet(unsigned int mode, struct MCamPointParams *position) {
     (void)mode;
     (void)position;
 }

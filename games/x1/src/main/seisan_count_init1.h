@@ -317,12 +317,14 @@ static const char *msg00_0_0036DAB8[3];
 static const char *msg00_3_0036DAD8[4];
 extern const SeisanItemCategoryTable x1_seisanItemCategoryTable[];
 
-void x1_tskTskMain2(TskObject *task);
+int x1_tskTskMain2(XglTaskPrefix *prefix);
 int x1_subSeisanHissatuCheck00(SeisanControlState *seisanWork);
 int x1_subSeisanHissatuCheck01(void);
 void x1_subSeisanMain(void);
-extern SeisanCharRecord *x1_dataPlChaGet(int chrNo);
-extern SeisanUnitRecord *x1_dataUnitOrgGet(int chrNo);
+/* The battle overlay's character and unit records, read here as SeisanCharRecord and
+ * SeisanUnitRecord. */
+extern struct PlCharacter *x1_dataPlChaGet(int chrNo);
+extern void *x1_dataUnitOrgGet(int chrNo);
 extern void x1_endPrintDirectRibbon(SeisanRibbonData *ribbon);
 
 void x1_SeisanFadeMain(void);
@@ -336,9 +338,10 @@ unsigned char *x1_dataExpTblGet(void);
 
 extern void x1_endSpriteSet(void *sprite, int flags);
 /* The battle's rewards for each living unit, written as SeisanResultData rows
- * (ov01/calc.c). Returns the number of living units. */
-extern int x1_calcResult(SeisanResultData *result);
-extern SeisanMoneyData *x1_monsGainPtrGet(void);
+ * (ov01/calc.c, which writes them as words). Returns the number of living units. */
+extern int x1_calcResult(int *results);
+/* The battle's money and item gains, read here as SeisanMoneyData. */
+extern struct MonsGain *x1_monsGainPtrGet(void);
 extern void x1_GameResourcePreLoad(int state);
 /* The window textures of the menus (main/window_tex_load.c). */
 extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);

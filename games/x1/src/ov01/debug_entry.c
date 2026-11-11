@@ -43,7 +43,8 @@ const char *x1_debugWpnGet(int wpnId) {
 
 extern int x1_frameCntGet(void);
 extern int x1_unitNoGet(BattleUnit *unit);
-extern DebugItemRecord *x1_dataItmGet(int index);
+/* dataItmGet returns data_unit_org_get.c's item record, read here as DebugItemRecord. */
+extern struct ItmRecord *x1_dataItmGet(int index);
 extern TecRecord *x1_dataTecGet(int tecId);
 
 extern const char x1_debugEntryAPTidParaText[];
@@ -136,7 +137,7 @@ void x1_debugCmdPrint(BattleUnit *unit, int cmd) {
             const TecRecord *tec = 0;
 
             if (cmdRec->mode == 3) {
-                item = x1_dataItmGet(para);
+                item = (const DebugItemRecord *)x1_dataItmGet(para);
             } else {
                 tec = x1_dataTecGet(tid);
             }
@@ -388,7 +389,8 @@ int x1_debugParaDisp(void) {
     return 1;
 }
 
-extern PlayerRecord *x1_dataPlChaGet(int cid);
+/* dataPlChaGet returns data_unit_org_get.c's character record, read here as PlayerRecord. */
+extern struct PlCharacter *x1_dataPlChaGet(int cid);
 extern const char x1_debugEntrySPECPARAText[];
 extern const char x1_debugEntryTidSpdPowAglUseKillText[];
 
@@ -406,7 +408,7 @@ int x1_debugSpecDisp(void) {
     for (i = 0; i < count; i++) {
         if (units[i] != 0 && !(units[i]->work->flags & ACTOR_FLAG_ENEMY)) {
             up = x1_calcUPGet(units[i]);
-            sp = debugSpecSlots(x1_dataPlChaGet(up->charaId));
+            sp = debugSpecSlots((PlayerRecord *)x1_dataPlChaGet(up->charaId));
             printf(debugEntryLVHPEPText, x1_unitNoGet(units[i]), x1_debugNameGet(up->charaId), up->level,
                    (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
             for (j = 0; j < 8; j++) {
@@ -490,7 +492,7 @@ extern void x1_plUnitTblSet(int slot, int player, int position);
 extern int x1_valLR(int *value, int min, int max, int step);
 
 /* The recalculated stat block of a character (CalcCharParaData of calc.c, whose head is the same block). */
-extern DebugUnitParams *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+extern struct CalcCharParaData *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
 extern void *x1_dataUnitOrgGet(int chrNo);
 
 extern XglPadRecord x1_PadData[2];
@@ -508,9 +510,11 @@ extern void x1_debugItemSet(void);
 extern void x1_debugEtherSet(void);
 extern void x1_debugSkillSet(void);
 extern int x1_debugEquSet(void);
-extern DebugNormInit *x1_dataNormInitGet(int chrNo);
-extern DebugEtherInit *x1_dataEtherInitGet(int chrNo);
-extern DebugGainRecord *x1_dataGainGet(int gainId);
+/* data_unit_org_get.c's initial records, read here as DebugNormInit and DebugEtherInit. */
+extern struct NormalInitRecord *x1_dataNormInitGet(int chrNo);
+extern struct EtherInitRecord *x1_dataEtherInitGet(int chrNo);
+/* dataGainGet returns data_unit_org_get.c's gain record, read here as DebugGainRecord. */
+extern struct GainRecord *x1_dataGainGet(int gainId);
 extern int x1_valUD(int *value, int min, int max, int step);
 static int configPos;
 static int equipPos;
@@ -692,8 +696,8 @@ void x1_debugBattleConfig(void) {
                 rec = debugUnitInitParams(x1_dataUnitInitGet(statId));
                 hp = rec->maxHp;
                 ep = rec->maxEp;
-                norm = x1_dataNormInitGet(statId)->id;
-                ether = x1_dataEtherInitGet(statId)->id;
+                norm = ((DebugNormInit *)x1_dataNormInitGet(statId))->id;
+                ether = ((DebugEtherInit *)x1_dataEtherInitGet(statId))->id;
             }
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySTATText2);
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryIDText2, x1_debugNameGet(statId));
@@ -773,7 +777,7 @@ void x1_debugBattleConfig(void) {
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryGAINText2);
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryIDText2, x1_debugNameGet(gainId));
             if (gainId >= 0x21) {
-                gain = x1_dataGainGet(gainId);
+                gain = (DebugGainRecord *)x1_dataGainGet(gainId);
                 x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryEXPText, gain->exp);
                 x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryMONEYText, gain->money);
                 x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryTPText, gain->tp);
@@ -785,7 +789,7 @@ void x1_debugBattleConfig(void) {
                 }
             } else {
                 if (gainId < 0x11) {
-                    grow = x1_dataPlChaGet(gainId);
+                    grow = (PlayerRecord *)x1_dataPlChaGet(gainId);
                     x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryEXPText2, grow->exp);
                     x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryNEXTEXPText, grow->next_exp);
                     x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWOFSText, grow->wait_offset);
@@ -972,7 +976,7 @@ int x1_configYadoya(int *pos) {
 
     if (x1_PadData[0].pressed & PAD_CIRCLE) {
         for (chrNo = 1; chrNo <= 0x20; chrNo++) {
-            total = x1_calcTotalParaMenu(chrNo, 0, 0);
+            total = (DebugUnitParams *)x1_calcTotalParaMenu(chrNo, 0, 0);
             rec = x1_dataUnitOrgGet(chrNo);
             rec->hp = total->maxHp;
             rec->ep = total->maxEp;

@@ -74,26 +74,28 @@ void x1_DISP_off(int countdown) {
 }
 
 /* Map-load task: performs the requested load (map, map with event script, or script only) once, then removes itself. */
-static void loader(MapLoadTask *task) {
+static int loader(XglTaskPrefix *prefix) {
+    /* The task slot passes the task prefix, and the scheduler ignores the result. */
+    MapLoadTask *task = (MapLoadTask *)prefix;
     char path[256];
     unsigned int runtime_flags = task->header.state->flags;
 
     if ((runtime_flags & 0x200u) == 0u) {
         x1_xglTaskRemove(&task->header.entry);
-        return;
+        return 0;
     }
     if ((runtime_flags & 0x400u) != 0u)
-        return;
+        return 0;
     if ((task->header.flags & 1u) != 0)
-        return;
+        return 0;
 
     task->header.flags |= 1u;
     if (task->request != MAP_LOAD_SCRIPT_ONLY) {
         if (task->request < MAP_LOAD_MAP_AND_EVENT) {
             if (task->request != MAP_LOAD_MAP_ONLY)
-                return;
+                return 0;
         } else if (task->request != MAP_LOAD_MAP_AND_EVENT) {
-            return;
+            return 0;
         }
         if (task->request != MAP_LOAD_MAP_ONLY) {
             x1_xglSleep();
@@ -115,6 +117,7 @@ static void loader(MapLoadTask *task) {
         x1_SCRIPT_exec();
         x1_xglTaskRemove(&task->header.entry);
     }
+    return 0;
 }
 
 /* Queues a load of map `map_id` together with its event script. */
@@ -125,7 +128,7 @@ void x1_LoadMap(int map_id) {
     x1_GameResourceReset(0);
     x1_ACT_init();
     scheduler = x1_GameLoopState.scheduler;
-    task = (MapLoadTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))loader,
+    task = (MapLoadTask *)x1_xglTaskEntryNext(scheduler, loader,
                                            scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &x1_GameLoopState;
@@ -147,7 +150,7 @@ void x1_LoadMap2(int map_id, int event_index) {
     x1_GameResourceReset(0);
     x1_ACT_init();
     scheduler = x1_GameLoopState.scheduler;
-    task = (MapLoadTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))loader,
+    task = (MapLoadTask *)x1_xglTaskEntryNext(scheduler, loader,
                                            scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &x1_GameLoopState;
@@ -167,7 +170,7 @@ void x1_LoadMapOnly(int map_id) {
     MapLoadTask *task;
 
     scheduler = x1_GameLoopState.scheduler;
-    task = (MapLoadTask *)x1_xglTaskEntryNext(scheduler, (int (*)(XglTaskPrefix *))loader,
+    task = (MapLoadTask *)x1_xglTaskEntryNext(scheduler, loader,
                                            scheduler != 0 ? scheduler->active_tail : 0);
     if (task != 0) {
         task->header.state = &x1_GameLoopState;

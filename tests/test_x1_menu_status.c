@@ -77,8 +77,9 @@ unsigned short x1_MenuParaPtRateGet(int chrNo, int statIndex);
 unsigned short x1_MenuParaPtBaseGet(int chrNo, int statIndex);
 unsigned short x1_MenuParaPtNowGet(int chrNo, int statIndex);
 int x1_MenuParaNextPointGet(int chrNo, int statIndex, int count);
-MenuUnitOrg *x1_dataUnitOrgGet(int chrNo);
-MenuUnitOrg *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+/* The definitions' own types: the test reads both records through its MenuUnitOrg view. */
+void *x1_dataUnitOrgGet(int chrNo);
+struct CalcCharParaData *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
 void *x1_xglTaskInitial(void *manager, int capacity, int flags);
 void x1_xglTaskExecute(XglTaskScheduler *scheduler);
 const char *x1_MenuCharNameGet(unsigned int charId);
@@ -223,7 +224,7 @@ static void check_parameters(void) {
         int attack[4];
         int defense[4];
         MenuUnitOrg *org = x1_dataUnitOrgGet(chr);
-        MenuUnitOrg *total = x1_calcTotalParaMenu(chr, attack, defense);
+        MenuUnitOrg *total = (MenuUnitOrg *)x1_calcTotalParaMenu(chr, attack, defense);
         short now[8] = {org->maxHp, org->maxEp, org->attack, org->phyDefense,
                         org->magAttack, org->magDefense, org->hitStat, org->evadeStat};
 
@@ -237,8 +238,8 @@ static void check_parameters(void) {
             CHECK(x1_MenuParaPtNowGet(chr, i) == (unsigned short)now[i]);
         CHECK(x1_MenuParaPtNowGet(chr, 8) == 0);
     }
-    CHECK(x1_dataUnitOrgGet(3)->maxHp == 80 && x1_dataUnitOrgGet(3)->maxEp == 14);
-    CHECK(x1_dataUnitOrgGet(2)->maxHp == 120 && x1_dataUnitOrgGet(2)->maxEp == 20);
+    CHECK(((MenuUnitOrg *)x1_dataUnitOrgGet(3))->maxHp == 80 && ((MenuUnitOrg *)x1_dataUnitOrgGet(3))->maxEp == 14);
+    CHECK(((MenuUnitOrg *)x1_dataUnitOrgGet(2))->maxHp == 120 && ((MenuUnitOrg *)x1_dataUnitOrgGet(2))->maxEp == 20);
 
     x1_ParaDataBuf = paraup;
     CHECK(x1_xglCdReadFile("data\\endou\\para\\paraup.bin", paraup, 0, 1) >= 0);

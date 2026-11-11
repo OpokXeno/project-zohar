@@ -489,7 +489,7 @@ typedef struct MenuItemSegmentWork {
     MenuItemIconSprite mapSprites[19];
     MenuItemSegmentRibbon ribbon;
     MenuItemSegmentOutline outlines[2];
-    int texture;
+    unsigned char *texture; /* the window texture set FontTexChange reads */
 } MenuItemSegmentWork;
 
 typedef struct MenuItemAgwsRow {
@@ -519,10 +519,12 @@ typedef struct MenuItemArena {
     u8 unmodeled_7ff4[0x8044 - 0x7FF4];
     MenuItemSelectWork select;
     u8 unmodeled_8f70[0x8FB4 - 0x8F70];
-    MenuItemExWork ex;
+    /* eMessageMain reads the message at +8 as an EMessageParam, which holds pointers. */
+    _Alignas(8) MenuItemExWork ex;
     u8 unmodeled_8fc8[0x9640 - 0x8FC8];
     MenuItemLineWork line;
-    MenuItemSegmentWork segment;
+    /* SegmentMain also reads this record through MenuItemSegmentAlignedWork (32-byte aligned). */
+    _Alignas(32) MenuItemSegmentWork segment;
 } MenuItemArena;
 
 typedef struct MenuItemCharacterPoints {
@@ -576,7 +578,7 @@ typedef struct MenuItemSegmentAlignedWork {
     MenuItemSegmentPoint unmodeled_1fe0[2];
     MenuItemSegmentPoint vertices[24];
     MenuItemSegmentOutline outlines[2];
-    int texture;
+    unsigned char *texture; /* the window texture set FontTexChange reads */
 } __attribute__((aligned(32))) MenuItemSegmentAlignedWork;
 
 extern MenuItemInfoLabels x1_infoLabels;
@@ -610,7 +612,7 @@ static const char *tag_msg_5[];
 
 extern char x1_MenuItemInfoLabelsText[];
 
-extern MenuItemUseData *x1_dataItmGet(s16 itemId);
+extern struct ItmRecord *x1_dataItmGet(int entry);
 extern int *x1_MenuSortAddrGet(int list);
 extern MenuListEntry *x1_MenuListGet(int list);
 extern void x1_MenuListMake(int list, int mode);
@@ -631,16 +633,16 @@ extern int x1_MenuSelectMove(int selection, int count, int wrap);
 extern int x1_MenuBoxDec(int itemId);
 extern int x1_MenuCharHpCheck(int character);
 extern int x1_MenuCharEpCheck(int character);
-extern MenuItemCharacterPoints *x1_dataPlChaGet(int character);
+extern struct PlCharacter *x1_dataPlChaGet(int cid);
 extern int x1_calcUseItemMenu(int character, int itemId);
 extern void x1_ChangeTopLevel(int level);
 extern const char *x1_MenuCharNameGet(int character);
-extern MenuItemHpParameters *x1_calcTotalParaMenu(int character, int *attack, int *defense);
+extern struct CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense);
 extern const char *x1_MenuSegmentMapNameGet(int segment);
 extern const char *x1_MenuSegmentItemNameGet(int segment);
 extern const char *x1_MenuSegmentInfoTextGet(int segment);
 extern char *x1_dataEvtItmNameGet(int item);
-extern int x1_WindowTexAddrGet(int texture);
+extern unsigned char *x1_WindowTexAddrGet(int texture);
 
 static short MenuItemParty[8];
 
@@ -661,7 +663,7 @@ int x1_MenuItemUseCheck(s16 itemId) {
     if (itemId == 0) {
         return MENU_ITEM_USE_UNUSABLE;
     }
-    item = X1_OVERLAY_CALL(1, x1_dataItmGet)(itemId);
+    item = (MenuItemUseData *)X1_OVERLAY_CALL(1, x1_dataItmGet)(itemId);
     if ((item->use_flags & MENU_ITEM_USE_ALLOWED) == 0) {
         return MENU_ITEM_USE_UNUSABLE;
     }
@@ -1194,7 +1196,7 @@ void x1_MenuItemStatusAgwsMain(void) {
     /* Each row's name, HP label and HP number follow its window. */
     i = 0;
     while (i < x1_MenuWork.agwsCount) {
-        MenuItemHpParameters *parameters = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuItemAgws[i], attack, defense);
+        MenuItemHpParameters *parameters = (MenuItemHpParameters *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuItemAgws[i], attack, defense);
 
         x1_MoveSlide(&status->rows[i].window.x, &targetX[i], MENU_ITEM_SLIDE_RATE);
         x1_WindowDXMain(&status->rows[i].window);
@@ -2225,10 +2227,13 @@ int x1_MenuItem(void) {
     int memberIndex;
 
     if (x1_MenuWork.mode == MENU_ITEM_MODE_INIT) {
-        MenuItemArena *arena = x1_MainMenuWorkEnd;
-        void *x1_cursor = x1_MainMenuWorkEnd;
-        /* Each widget is carved in turn, with the padding the original layout has after it. */
-        void *allocation;
+        /*
+         * The widgets lie one after another in the order and with the gaps of the original
+         * layout. Taking each from its member of the arena record gives it the alignment its
+         * 64-bit pointers need. MenuTairetuLoad already leaves the buffer start aligned, the
+         * round up only states the requirement.
+         */
+        MenuItemArena *arena = __builtin_align_up(x1_MainMenuWorkEnd, _Alignof(MenuItemArena));
         MenuItemPasWork *pas;
         MenuItemInfoWork *info;
         MenuItemPartyStatusWork *status;
@@ -2242,54 +2247,35 @@ int x1_MenuItem(void) {
         int remaining = 7;
         unsigned char *savedSelection;
 
-        allocation = x1_cursor;
-        pas = allocation;
+        pas = &arena->pas;
         x1_MenuItemPas = pas;
-        x1_cursor += sizeof(arena->pas) + sizeof(arena->unmodeled_0414);
         pas->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        info = allocation;
+        info = &arena->info;
         x1_MenuItemInfo = info;
-        x1_cursor += sizeof(arena->info);
         info->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        status = allocation;
+        status = &arena->status;
         x1_MenuItemStatus = status;
-        x1_cursor += sizeof(arena->status) + sizeof(arena->unmodeled_57a4);
         status->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        agws = allocation;
+        agws = &arena->agws;
         x1_MenuItemStatusAgws = agws;
-        x1_cursor += sizeof(arena->agws);
         agws->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        list = allocation;
+        list = &arena->list;
         x1_MenuItemList = list;
-        x1_cursor += sizeof(arena->list);
         list->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        icon = allocation;
+        icon = &arena->icon;
         x1_MenuItemIcon = icon;
-        x1_cursor += sizeof(arena->icon) + sizeof(arena->unmodeled_7ff4);
         icon->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        select = allocation;
+        select = &arena->select;
         x1_MenuItemSelect = select;
-        x1_cursor += sizeof(arena->select) + sizeof(arena->unmodeled_8f70);
         select->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        ex = allocation;
+        ex = &arena->ex;
         x1_MenuItemEx = ex;
-        x1_cursor += sizeof(arena->ex) + sizeof(arena->unmodeled_8fc8);
         ex->state = MENU_ITEM_STATE_INIT;
-        allocation = x1_cursor;
-        line = allocation;
+        line = &arena->line;
         x1_MenuItemLine = line;
-        x1_cursor += sizeof(arena->line);
         line->state = MENU_ITEM_STATE_INIT;
-        x1_MenuItemSegment = x1_cursor;
-        segment = x1_cursor;
-        x1_cursor += sizeof(arena->segment);
+        segment = &arena->segment;
+        x1_MenuItemSegment = segment;
         segment->state = MENU_ITEM_STATE_INIT;
         x1_MenuWorkEndCheck(segment + 1);
 
@@ -2496,7 +2482,7 @@ int x1_MenuItem(void) {
                     short itemId = itemKey;
 
                     x1_MenuWork.flags |= MENU_ITEM_FLAG_MODIFIED;
-                    item = X1_OVERLAY_CALL(1, x1_dataItmGet)(itemId);
+                    item = (MenuItemUseData *)X1_OVERLAY_CALL(1, x1_dataItmGet)(itemId);
                     if (itemId == MENU_ITEM_SPECIAL_ID) {
                         if (x1_MenuCharHpCheck(MENU_CHAR_WHOLE_PARTY) != 0 &&
                             x1_MenuCharEpCheck(MENU_CHAR_WHOLE_PARTY) != 0) {
@@ -2505,7 +2491,7 @@ int x1_MenuItem(void) {
                         }
                     } else {
                         unsigned short attributes;
-                        MenuItemCharacterPoints *points = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(MenuItemParty[x1_MenuWork.selectedParty]);
+                        MenuItemCharacterPoints *points = (MenuItemCharacterPoints *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(MenuItemParty[x1_MenuWork.selectedParty]);
 
                         attributes = item->attributes;
                         if (attributes & MENU_ITEM_ATTR_HEAL_HP) {

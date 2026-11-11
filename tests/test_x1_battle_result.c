@@ -64,8 +64,9 @@ void x1_SeisanInit(void);
 int x1_SeisanMain(void);
 void x1_SeisanDisp(void);
 void x1_monsGainInit(void);
-void *x1_monsGainPtrGet(void);
-unsigned char *x1_dataGainGet(int entry);
+/* The getters with their definitions' types: the test reads their records through its views. */
+struct MonsGain *x1_monsGainPtrGet(void);
+struct GainRecord *x1_dataGainGet(int entry);
 extern XglPadRecord x1_PadData[2];
 
 /* The first bytes of the settlement's control block (SeisanControlState of
@@ -84,7 +85,7 @@ typedef struct ResultCharacter {
     unsigned char unmodeled_08[4];
     int points[3];
 } ResultCharacter;
-ResultCharacter *x1_dataPlChaGet(int cid);
+struct PlCharacter *x1_dataPlChaGet(int cid);
 
 /* The gain record of the battle (monsGainPtrGet) as calcResult reads it. */
 typedef struct ResultGain {
@@ -221,12 +222,12 @@ static void win_battle(void) {
         works[i].up = &params[i];
         units[i].work = &works[i];
         CHECK(x1_unitTblSet(0, &units[i]) == 1);
-        before[i] = *x1_dataPlChaGet(party[i]);
+        before[i] = *(ResultCharacter *)x1_dataPlChaGet(party[i]);
     }
     x1_monsGainInit();
-    gain = x1_monsGainPtrGet();
+    gain = (ResultGain *)x1_monsGainPtrGet();
     for (i = 0; i < 3; i++) {
-        const unsigned char *record = x1_dataGainGet(enemies[i]);
+        const unsigned char *record = (const unsigned char *)x1_dataGainGet(enemies[i]);
         int exp;
 
         memcpy(&exp, record, sizeof(exp));
@@ -286,7 +287,7 @@ void x1_ControlEntry(void *argument) {
     /* The result rows: each living character's share of the fed gains, as calcResultSub
      * divides them, with the character records raised by it. */
     for (i = 0; i < 2; i++) {
-        const ResultCharacter *now = x1_dataPlChaGet(party[i]);
+        const ResultCharacter *now = (const ResultCharacter *)x1_dataPlChaGet(party[i]);
         printf("character %d: experience %d -> %d, points %d %d %d\n", party[i], before[i].experience,
                now->experience, now->points[0], now->points[1], now->points[2]);
     }
@@ -313,7 +314,7 @@ void x1_ControlEntry(void *argument) {
         if (counted_frame < 0 && frame > 40) {
             int done = 1;
             for (i = 0; i < 2; i++) {
-                const ResultCharacter *now = x1_dataPlChaGet(party[i]);
+                const ResultCharacter *now = (const ResultCharacter *)x1_dataPlChaGet(party[i]);
                 if (now->experience != before[i].experience + fed.exp / 2)
                     done = 0;
             }
@@ -338,7 +339,7 @@ void x1_ControlEntry(void *argument) {
     CHECK(!running);
     CHECK(counted_frame > 0);
     for (i = 0; i < 2; i++) {
-        const ResultCharacter *now = x1_dataPlChaGet(party[i]);
+        const ResultCharacter *now = (const ResultCharacter *)x1_dataPlChaGet(party[i]);
         CHECK(now->experience == before[i].experience + fed.exp / 2);
         CHECK(now->points[0] == before[i].points[0] + fed.points[0] / 2);
         CHECK(now->points[1] == before[i].points[1] + fed.points[1] / 2);

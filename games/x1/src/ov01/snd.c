@@ -444,13 +444,15 @@ typedef struct {
     unsigned char unmodeled_12[4];    /* +0x12 */
     short spid;                       /* +0x16 */
 } TecData;
-extern TecData *x1_dataTecGet(int tecId);
+/* dataTecGet and dataWpnGet return the records of data_unit_org_get.h, read here through
+ * the views TecData and SndWpnData. */
+extern TecRecord *x1_dataTecGet(int tecId);
 /* The weapon record of data_unit_org_get.c as far as this file reads it. */
 typedef struct {
     unsigned char unmodeled_00[0x14]; /* +0x00 */
     short tecId;                      /* +0x14: the weapon's technique */
 } SndWpnData;
-extern SndWpnData *x1_dataWpnGet(int index);
+extern WpnRecord *x1_dataWpnGet(int index);
 extern char *x1_sefGetEffectName(int effectNo);
 /* Defined below with the name tables. */
 static const char *plChaBaseSeName[16];
@@ -538,7 +540,7 @@ char *x1_dataSndSeNameGet(char *name, BattleUnit *unit, int seType) {
                 } else if (seType - SND_SE_TYPE_SLOT_FIRST < 3) {
                     wpn = up->weaponId[seType - SND_SE_TYPE_SLOT_FIRST];
                     if (wpn != 0) {
-                        sndNameSet(name, x1_sefGetEffectName(x1_dataTecGet(x1_dataWpnGet(wpn)->tecId)->spid));
+                        sndNameSet(name, x1_sefGetEffectName(((TecData *)x1_dataTecGet(((SndWpnData *)x1_dataWpnGet(wpn))->tecId))->spid));
                     }
                 }
             }
@@ -551,7 +553,7 @@ char *x1_dataSndSeNameGet(char *name, BattleUnit *unit, int seType) {
                 if (id != 0) {
                     /* The base name is written first and replaced at once, as in the original. */
                     sndNameSet(name, base);
-                    sndNameSet(name, x1_sefGetEffectName(x1_dataTecGet(id)->spid));
+                    sndNameSet(name, x1_sefGetEffectName(((TecData *)x1_dataTecGet(id))->spid));
                 }
             }
         }
@@ -1048,7 +1050,8 @@ typedef struct {
     unsigned char unmodeled_00[0x10]; /* +0x00 */
     short spid;                       /* +0x10 */
 } ItmData;
-extern ItmData *x1_dataItmGet(int itmId);
+/* dataItmGet returns data_unit_org_get.c's item record, read here as ItmData. */
+extern struct ItmRecord *x1_dataItmGet(int itmId);
 extern int x1_dataSpecBaseGet(int charaId);
 extern int x1_dataBakpBaseGet(int charaId);
 #define SND_SPID_NORMAL 3
@@ -1076,7 +1079,7 @@ int x1_sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId) {
     charaId = x1_calcUPGet(unit)->charaId;
     switch (mode) {
     case SND_SPID_MODE_TECHNIQUE:
-        category = x1_dataTecGet(tecId)->category;
+        category = ((TecData *)x1_dataTecGet(tecId))->category;
         switch (category) {
         case 6: spid = (tecId - x1_dataBakpBaseGet(charaId)) + SND_SPID_BREAK; break;
         case 2: spid = (tecId - x1_dataSpecBaseGet(charaId)) + SND_SPID_SPECIAL; break;
@@ -1086,8 +1089,8 @@ int x1_sndConvSpid(BattleUnit *unit, int mode, int tecId, int itmId) {
         }
         break;
     case SND_SPID_MODE_FIXED: spid = 2; break;
-    case SND_SPID_MODE_TECH_EVENT: spid = x1_dataTecGet(tecId)->spid + SND_SPID_EVENT; break;
-    case SND_SPID_MODE_ITEM_EVENT: spid = x1_dataItmGet(itmId)->spid + SND_SPID_EVENT; break;
+    case SND_SPID_MODE_TECH_EVENT: spid = ((TecData *)x1_dataTecGet(tecId))->spid + SND_SPID_EVENT; break;
+    case SND_SPID_MODE_ITEM_EVENT: spid = ((ItmData *)x1_dataItmGet(itmId))->spid + SND_SPID_EVENT; break;
     }
     return spid;
 }

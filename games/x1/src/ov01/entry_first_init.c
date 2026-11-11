@@ -42,8 +42,11 @@ typedef struct EntryPlUnit {
     unsigned char unmodeled_02[6];
 } EntryPlUnit;
 
-extern void x1_dataLeaderChk(void *table);
-extern void x1_dataEnemyMdlChk(void *table);
+/* data_unit_org_get.c reads the party table as halfwords and the monster set as its
+ * EnemyMdlEnt records. */
+struct EnemyMdlEnt;
+extern void x1_dataLeaderChk(short *table);
+extern void x1_dataEnemyMdlChk(struct EnemyMdlEnt *table);
 extern EntryPlUnit *x1_plUnitTblGet(void);
 extern ThinkMonsEntry *x1_thinkMonsTblGet(int monsSetNo);
 extern void x1_calcPara2Org(void);
@@ -164,6 +167,8 @@ void x1_battleProc(void) {
     }
 end:
     battleSeq = x1_entryPhase00;
+    /* The port's release of the battle's copy of the think data (see battleProcEnd). */
+    x1_thinkRelease();
     printf(x1_entryFirstInitBattleEndText);
 }
 
@@ -172,7 +177,7 @@ extern void x1_xglRenderClearOff(void);
 extern void x1_thinkSysInit(void);
 extern void x1_sefDestroyEffect(void);
 extern void x1_MBattleDestroy(void);
-extern void x1_MCamReleaseControl(void);
+extern int x1_MCamReleaseControl(void);
 extern void x1_JNT_offSmoothHair(void);
 extern void x1_xglCullingIgnoreOff(void);
 extern void x1_ACT_init(void);
@@ -203,9 +208,10 @@ void x1_battleProcEnd(void) {
         x1_xglSoundSendEffect(0, 0, i);
     }
     x1_xglSoundEffectStopBank(0);
-    /* The port's own release of what the battle allocated: the copy of the think data and the
-     * loaded sound files and banks. */
-    x1_thinkRelease();
+    /* The port's own release of what the battle allocated: the loaded sound files and banks.
+     * The copy of the think data is released when the battle loop ends (battleProc), since a
+     * message window a think program opened keeps drawing its text through the result
+     * screen, where the original's think buffer still held it. */
     x1_sndRelease();
 }
 
@@ -323,7 +329,7 @@ extern void x1_xglLightIntensityAmbient(StudioLight *light, Vector4 *ambient);
 void x1_cfSnap(void);
 extern void x1_eBattleWinInit(void);
 extern void x1_thinkInit(void);
-extern void x1_MCamTakeControl(void);
+extern int x1_MCamTakeControl(void);
 extern int x1_monsSetNoGet(void);
 extern int x1_thinkMonsTblNumGet(void);
 extern int x1_thinkNoGet(void);
@@ -403,8 +409,8 @@ int x1_entryPhase10(void) {
     int kind;
 
     x1_sRender.final_packet_callback[ENTRY_DEFOCUS_CALLBACK_SLOT] = 0;
-    x1_dataLeaderChk(x1_plUnitTblGet());
-    x1_dataEnemyMdlChk(x1_thinkMonsTblGet(x1_monsSetNoGet()));
+    x1_dataLeaderChk((short *)x1_plUnitTblGet());
+    x1_dataEnemyMdlChk((struct EnemyMdlEnt *)x1_thinkMonsTblGet(x1_monsSetNoGet()));
     loadNum = x1_dataCdSync();
     if (x1_lastBossBtlChk() != 0) {
         kind = 2;
@@ -559,7 +565,7 @@ int x1_entryPhase26(void) {
     return 1;
 }
 
-extern void x1_dataSndSeLoad(BattleUnit *unit, int seId);
+extern int x1_dataSndSeLoad(BattleUnit *unit, int seId);
 extern int x1_entryPhase31(void);
 
 static BattleUnit *pCvUnit;
@@ -794,7 +800,8 @@ typedef struct EntryMonsGain {
     int item[8]; /* +0x34 */
     int num;     /* +0x54 */
 } EntryMonsGain;
-extern EntryMonsGain *x1_monsGainPtrGet(void);
+/* monsGainPtrGet returns battle_init's MonsGain block, read here as EntryMonsGain. */
+extern struct MonsGain *x1_monsGainPtrGet(void);
 
 /*
  * Prints the battle's gain totals and each monster's group and item, then
@@ -805,7 +812,7 @@ int x1_entryPhase80(void) {
     EntryMonsGain *gain;
 
     i = 0;
-    gain = x1_monsGainPtrGet();
+    gain = (EntryMonsGain *)x1_monsGainPtrGet();
     printf(x1_entryFirstInitExpMoneyText, gain->exp, gain->money);
     printf(x1_entryFirstInitTpEpSpText, gain->tp, gain->ep, gain->sp);
     for (; i < gain->num; i++) {

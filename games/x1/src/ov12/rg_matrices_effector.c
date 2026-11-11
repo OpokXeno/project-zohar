@@ -44,7 +44,7 @@ static void _ManiGet(SkeMani *manipulator, RgMatrix matrix);
 static void _InitEffector(MatrixEffector *effector);
 static void _SingleEffectorJob(MatrixEffector *effector);
 static void _DoubleEffectorJob(MatrixEffector *effector);
-static void _ConstraintStartFunc(MatrixConstraint *constraint);
+static void _ConstraintStartFunc(MatrixEffector *effector);
 static void _InitConstraint(MatrixConstraint *constraint);
 
 const char x1_matricesEffectorSourcePath[] = "../rg_matrices_effector.euc.c";
@@ -270,7 +270,9 @@ static void _InitDoubleEffector(MatrixEffector *effector) {
  * clamped to [0, 1]. Builds the root and constrained frames from the three manipulators.
  * Identity frames are used while any manipulator is missing.
  */
-static void _ConstraintStartFunc(MatrixConstraint *constraint) {
+static void _ConstraintStartFunc(MatrixEffector *effector) {
+    /* The hook slot passes the effector, which begins the constraint record. */
+    MatrixConstraint *constraint = (MatrixConstraint *)effector;
     RgMatrix root_frame;
     RgMatrix top_frame;
     RgMatrix root_matrix;
@@ -324,7 +326,9 @@ static void _ConstraintFunc(MatrixConstraint *constraint, RgMatrix matrix) {
 }
 
 /* Frees the top, root and joint manipulators that the constraint holds. */
-static void _ConstraintDestructFunc(MatrixConstraint *constraint) {
+static void _ConstraintDestructFunc(MatrixEffector *effector) {
+    /* The hook slot passes the effector, which begins the constraint record. */
+    MatrixConstraint *constraint = (MatrixConstraint *)effector;
     if (constraint->top_manipulator != 0) {
         x1_RgHeapFree(x1_InstanceOfRgHeap(), constraint->top_manipulator, x1_matricesEffectorSourcePath, 326);
     }
@@ -342,9 +346,9 @@ static void _InitConstraint(MatrixConstraint *constraint) {
 
     effector = &constraint->effector;
     _InitSingleEffector(effector);
-    effector->x1_start = (void (*)(MatrixEffector *))_ConstraintStartFunc;
+    effector->x1_start = _ConstraintStartFunc;
     effector->apply = _ConstraintFunc;
-    effector->destruct = (void (*)(MatrixEffector *))_ConstraintDestructFunc;
+    effector->destruct = _ConstraintDestructFunc;
     constraint->root_manipulator = 0;
     constraint->joint_manipulator = 0;
     constraint->top_manipulator = 0;
@@ -393,7 +397,9 @@ static void _ConstraintSetPointTo(MatrixConstraint *constraint, RgVector input) 
  * Refreshes the root and top matrices and their inverses. The combine weight rises
  * while the effector is active and falls otherwise, clamped to [0, 1].
  */
-static void _CombineStartFunc(MatrixCombine *combine) {
+static void _CombineStartFunc(MatrixEffector *effector) {
+    /* The hook slot passes the effector, which begins the combine record. */
+    MatrixCombine *combine = (MatrixCombine *)effector;
     if (combine->root == 0)
         return;
     if (combine->top == 0)
@@ -448,7 +454,9 @@ static void _CombineFunc(MatrixCombine *combine, RgMatrix first, RgMatrix second
 }
 
 /* Frees the root and top manipulators that the combine holds. */
-static void _CombineDestructFunc(MatrixCombine *combine) {
+static void _CombineDestructFunc(MatrixEffector *effector) {
+    /* The hook slot passes the effector, which begins the combine record. */
+    MatrixCombine *combine = (MatrixCombine *)effector;
     if (combine->root != 0) {
         x1_RgHeapFree(x1_InstanceOfRgHeap(), combine->root, x1_matricesEffectorSourcePath, 453);
     }
@@ -463,10 +471,10 @@ static void _InitCombine(MatrixCombine *combine) {
         x1_assert_prog(x1_matricesEffectorAssertEffNotNil, x1_matricesEffectorSourcePath, 462);
     }
     _InitDoubleEffector(&combine->effector);
-    combine->effector.x1_start = (void (*)(MatrixEffector *))_CombineStartFunc;
+    combine->effector.x1_start = _CombineStartFunc;
     combine->effector.apply = _CombineFunc;
     combine->root = 0;
-    combine->effector.destruct = (void (*)(MatrixEffector *))_CombineDestructFunc;
+    combine->effector.destruct = _CombineDestructFunc;
     combine->top = 0;
 }
 

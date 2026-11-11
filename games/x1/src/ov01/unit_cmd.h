@@ -15,7 +15,7 @@
 /* CmdEntry (the queued-command record) and unitCmdSet live in the owner header. */
 #include "ov01/unit_cmd.h"
 
-extern int x1_dataCidGet(int chara_id);
+extern short x1_dataCidGet(unsigned int chara_id);
 
 /* Defined in src/main/act_1.c on its own Actor spelling of the actor. */
 extern void x1_ACT_dispose(Actor *x1_actor);
@@ -63,7 +63,7 @@ extern void x1_sefSetupEnemy(short charaId);
 /* Defined by ov01/tu005 data_unit_org_get.c: returns 0 or 1; charaId is the
  * dataUnitFileGet key. */
 extern int x1_dataUnitFileLoad(BattleUnit *unit, int charaId);
-extern void x1_dataSndSeRegLoad(BattleUnit *unit);
+extern int x1_dataSndSeRegLoad(BattleUnit *unit);
 
 /* Defined in src/ov01/data_unit_org_get.c, declared there the
  * same way; unitCmdReadWait waits on the first and then calls the second. */
@@ -196,8 +196,8 @@ extern int x1_unitTelOut(BattleUnit *unit);
 extern void x1_unitMotStandSet(BattleUnit *unit);
 
 /* Defined in src/ov01/data_unit_org_get.c; unitCmdDstSet reads the x and z
- * of the position it returns. */
-extern Vector4 *x1_dataPosTblGet(int index);
+ * of the position it returns, a Vector4. */
+extern void *x1_dataPosTblGet(int index);
 
 /* unitCmdDstSet's own sibling; forward-declared for the
  * call it makes before its own definition appears later in the file. */
@@ -223,7 +223,7 @@ typedef TgtCmd UnitActRequest;
 /* Defined in src/ov01/data_unit_org_get.c (ov01/tu005); the TU-local view
  * here only needs the pointer, whose bytes unitCmdAtk reads as unsigned
  * shorts. */
-extern void *x1_dataSpecDataGet(int cid, int specialId);
+extern struct PlSpecialSlot *x1_dataSpecDataGet(int cid, int specialId);
 
 extern void x1_unitCmdAtkSub(BattleUnit *unit, UnitActRequest *request);
 

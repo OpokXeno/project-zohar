@@ -1,0 +1,2 @@
+# Address sanitizer suppressions for reports whose every frame is inside the prebuilt
+# graphics library or the GPU driver, which are not instrumented. Never for project code.

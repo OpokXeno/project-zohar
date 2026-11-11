@@ -13,6 +13,7 @@
 #include "x1_battle_ui.h"
 #include "x1_boot.h"
 #include "x1_field_screens.h"
+#include "zohar/zlog.h"
 #include "x1_picture.h"
 #include "zohar/zr.h"
 #include "x1_text.h"
@@ -335,12 +336,24 @@ _Static_assert(offsetof(MenuBatWork, pos) == 0x90, "the movement block of an obj
 static int menuSel;
 static int menuSelCnt;
 void x1_menuBatObj(ObjectTask *task);
+
+/* The task scheduler calls its step with the task's prefix, which starts the object task, and
+ * ignores the result. These steps adapt the menu objects' functions to that slot. */
+struct XglTaskPrefix;
+#define MENU_OBJ_STEP(step, call)                                                                                      \
+    static int step(struct XglTaskPrefix *prefix) {                                                                    \
+        ObjectTask *task = (ObjectTask *)prefix;                                                                       \
+        (void)task;                                                                                                    \
+        call;                                                                                                          \
+        return 0;                                                                                                      \
+    }
+MENU_OBJ_STEP(menuBatObjStep, x1_menuBatObj(task))
 void x1_menuBatObjDraw(ObjectTask *task);
 int x1_sndSysSePlay(int soundId);
 static Vector4 cPoint[4];
 /* The spline that brings the lines of the command menu in (calc.c). */
 static CalcSpline sSp;
-extern ObjectTask *x1_objEntry2(void *argument, void (*callback)(ObjectTask *task));
+extern ObjectTask *x1_objEntry2(int (*schedulerCallback)(struct XglTaskPrefix *task), void (*callback)(ObjectTask *task));
 extern void x1_objStdInit(ObjectTask *task);
 
 /* Opens the battle command menu for unit. */
@@ -354,7 +367,7 @@ void x1_menuOpenBat(BattleUnit *unit) {
     menuResBat = 0;
     menuSel = 0;
     menuSelCnt = 0;
-    task = x1_objEntry2(x1_menuBatObj, x1_menuBatObjDraw);
+    task = x1_objEntry2(menuBatObjStep, x1_menuBatObjDraw);
     x1_objStdInit(task);
     pos = &((MenuBatWork *)task->work)->pos;
     pos->x = 8.0f;
@@ -965,6 +978,13 @@ void x1_menuStockObjDraw(ObjectTask *task);
 void x1_menuStatObj(ObjectTask *task);
 void x1_menuStatObjDraw(ObjectTask *task);
 void x1_menuStatPreObj(void);
+MENU_OBJ_STEP(menuStatPreObjStep, x1_menuStatPreObj())
+MENU_OBJ_STEP(menuATBObjStep, x1_menuATBObj(task))
+MENU_OBJ_STEP(menuKeyGuideObjStep, x1_menuKeyGuideObj())
+MENU_OBJ_STEP(menuBoostObjStep, x1_menuBoostObj(task))
+MENU_OBJ_STEP(menuCritObjStep, x1_menuCritObj(task))
+MENU_OBJ_STEP(menuStockObjStep, x1_menuStockObj(task))
+MENU_OBJ_STEP(menuStatObjStep, x1_menuStatObj(task))
 void x1_menuStatPreObjDraw(ObjectTask *task);
 extern void x1_menuTimeSet(int time);
 extern int x1_unitTblGet(int side, BattleUnit ***table);
@@ -1015,11 +1035,11 @@ void x1_menuStatDispCreate(void) {
     int offset;
     const enum MenuStatStartZ *startZ = &x1_menuStatStartZ;
 
-    pPreObj = x1_objEntry2(x1_menuStatPreObj, x1_menuStatPreObjDraw);
+    pPreObj = x1_objEntry2(menuStatPreObjStep, x1_menuStatPreObjDraw);
     x1_objStdInit(pPreObj);
 
     /* Fixed-position objects. */
-    pAtbObj = x1_objEntry2(x1_menuATBObj, x1_menuATBObjDraw);
+    pAtbObj = x1_objEntry2(menuATBObjStep, x1_menuATBObjDraw);
     x = 376.0f;
     x1_objStdInit(pAtbObj);
     transform = &((MenuObjWork *)pAtbObj->work)->transform;
@@ -1039,14 +1059,14 @@ void x1_menuStatDispCreate(void) {
     x1_menuTimeSet(x1_rnd(3));
     ETRot = ETRotDist;
 
-    pKeyGuideObj = x1_objEntry2(x1_menuKeyGuideObj, x1_menuKeyGuideObjDraw);
+    pKeyGuideObj = x1_objEntry2(menuKeyGuideObjStep, x1_menuKeyGuideObjDraw);
     x1_objStdInit(pKeyGuideObj);
     transform = &((MenuObjWork *)pKeyGuideObj->work)->transform;
     transform->position.x = 8.0f;
     transform->position.y = 0.0f;
     transform->position.z = 292.0f;
 
-    pBoostObj = x1_objEntry2(x1_menuBoostObj, x1_menuBoostObjDraw);
+    pBoostObj = x1_objEntry2(menuBoostObjStep, x1_menuBoostObjDraw);
     x1_objStdInit(pBoostObj);
     transform = &((MenuObjWork *)pBoostObj->work)->transform;
     transform->position.x = 260.0f;
@@ -1054,7 +1074,7 @@ void x1_menuStatDispCreate(void) {
     transform->position.z = 404.0f;
     ((MenuObjWork *)pBoostObj->work)->flags |= MENU_CRIT_HIDDEN;
 
-    pCritObj = x1_objEntry2(x1_menuCritObj, x1_menuCritObjDraw);
+    pCritObj = x1_objEntry2(menuCritObjStep, x1_menuCritObjDraw);
     x1_objStdInit(pCritObj);
     menuCritWorkGet(pCritObj)->count = -1;
     transform = &menuCritWorkGet(pCritObj)->transform;
@@ -1065,7 +1085,7 @@ void x1_menuStatDispCreate(void) {
 
     /* Stock faces; the fifth one starts hidden. */
     for (i = 0; i < 5; i++) {
-        task = x1_objEntry2(x1_menuStockObj, x1_menuStockObjDraw);
+        task = x1_objEntry2(menuStockObjStep, x1_menuStockObjDraw);
         x1_objStdInit(task);
         transform = &menuStockWorkGet(task)->transform;
         stockX = x1_stockPosTbl[i].x;
@@ -1090,7 +1110,7 @@ void x1_menuStatDispCreate(void) {
         if (unit == 0) {
             pStatObj[i] = 0;
         } else {
-            task = x1_objEntry2(x1_menuStatObj, x1_menuStatObjDraw);
+            task = x1_objEntry2(menuStatObjStep, x1_menuStatObjDraw);
             x = offset;
             x1_objStdInit(task);
             offset += 172;
@@ -2206,7 +2226,8 @@ void x1_faceUVGet(BattleUnit *unit, int *srcX, int *srcY) {
 }
 
 extern const MenuRGBA x1_menuGreenYellowRedColors[3];
-extern float *x1_dataPosTblGet(int index);
+/* The position table entries are four floats. */
+extern void *x1_dataPosTblGet(int index);
 
 /*
  * Draws the map markers of one unit list at (x, z). Index 0 uses one marker
@@ -2248,8 +2269,8 @@ void x1_menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x,
             c = 0;
         }
         if (index == 0) {
-            tmp = (int)(-x1_dataPosTblGet(id)[2] * 128.0f / 12.0f + 64.0f - 8.0f);
-            dy = (int)(x1_dataPosTblGet(id)[0] * 64.0f * 0.125f - 8.0f);
+            tmp = (int)(-((float *)x1_dataPosTblGet(id))[2] * 128.0f / 12.0f + 64.0f - 8.0f);
+            dy = (int)(((float *)x1_dataPosTblGet(id))[0] * 64.0f * 0.125f - 8.0f);
             py = z + dy;
             px = x + tmp;
             x1_menuStatSpriteRGB(packet, px, py, 0x10, 0x10, 0xC0, 0x3E, &col[c]);
@@ -2267,8 +2288,8 @@ void x1_menuMapItemDispSub(ObjectTask *task, GrPacket *packet, int index, int x,
             } else if (pos == 0x1F || pos == 0x21) {
                 sprite = 0x1D;
             }
-            tmp = (int)(-x1_dataPosTblGet(sprite)[2] * 128.0f / 14.0f + 64.0f - 8.0f);
-            dy = (int)(64.0f - x1_dataPosTblGet(pos)[0] * 64.0f * 0.0625f - 8.0f);
+            tmp = (int)(-((float *)x1_dataPosTblGet(sprite))[2] * 128.0f / 14.0f + 64.0f - 8.0f);
+            dy = (int)(64.0f - ((float *)x1_dataPosTblGet(pos))[0] * 64.0f * 0.0625f - 8.0f);
             py = z + dy;
             px = x + tmp;
             x1_menuStatSprite2RGB(packet, px, py, 0x10, 0x10, 0xC0, 0x4E, 0xD0, 0x3E, &col[c]);
@@ -3083,10 +3104,11 @@ void x1_menuKeyGuideVal(GrPacket *packet, BattleUnit *unit, int key, int x, int 
 
 /* obj.c (ov01/tu001): allocates a task from the free list and stores the
  * caller's callback into its ->exec slot. */
-extern ObjectTask *x1_objEntry2(void *argument, void (*callback)(ObjectTask *task));
+extern ObjectTask *x1_objEntry2(int (*schedulerCallback)(struct XglTaskPrefix *task), void (*callback)(ObjectTask *task));
 extern void x1_objStdInit(ObjectTask *task);
 
 void x1_objDmgNum(ObjectTask *task);
+MENU_OBJ_STEP(objDmgNumStep, x1_objDmgNum(task))
 void x1_objDmgNumDraw(ObjectTask *task);
 
 /* The work block of an objDmgNum/objDmgNumDraw task. Only the fields that
@@ -3109,7 +3131,7 @@ ObjectTask *x1_objDmgNumCreate(void *target, int value, int flags) {
     ObjectTask *task;
     DmgNumWork *work;
 
-    task = x1_objEntry2(x1_objDmgNum, x1_objDmgNumDraw);
+    task = x1_objEntry2(objDmgNumStep, x1_objDmgNumDraw);
     if (task != 0) {
         work = task->work;
         x1_objStdInit(task);
@@ -3136,7 +3158,19 @@ void x1_objDmgNum(ObjectTask *task) {
 
     work = task->work;
     x1_sefGetNullPosition(&work->position, work->target->x1_actor, 15, 0);
-    work->dy = ofs[30 - work->countdown];
+    /* On the last step (countdown 0) the original reads the stack word behind the table, which
+     * its data does not determine. The table comes to rest at 0 and the port gives 0 there. */
+    if (work->countdown <= 0 || work->countdown > 30) {
+        static int reported;
+
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("objDmgNum: the last step reads the word behind the offset table");
+        }
+        work->dy = 0;
+    } else {
+        work->dy = ofs[30 - work->countdown];
+    }
     if (work->countdown-- <= 0) {
         x1_objRemove(task);
     }

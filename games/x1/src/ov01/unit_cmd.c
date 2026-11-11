@@ -7,6 +7,7 @@
 #include "ov01/battle_init.h"
 #include "x1_console_float.h"
 #include "x1_run_report.h"
+#include "zohar/zlog.h"
 
 static BattleUnit *unitTbl[8];
 static int unitPlNum;
@@ -304,7 +305,7 @@ typedef struct UnitOrgAgws {
     short agwsId; /* +0x54 */
 } UnitOrgAgws;
 
-extern UnitOrgAgws *x1_dataUnitOrgGet(int charaId);
+extern void *x1_dataUnitOrgGet(int charaId);
 
 /*
  * The AGWS character ids (0x11 to 0x20) and the player character ids that
@@ -328,7 +329,7 @@ int x1_unitAgwsPilotGet(int agwsId) {
         return 0;
     }
     for (charaId = UNIT_PILOT_FIRST; charaId <= UNIT_PILOT_LAST; charaId++) {
-        if (x1_dataUnitOrgGet(charaId)->agwsId == agwsId) {
+        if (((UnitOrgAgws *)x1_dataUnitOrgGet(charaId))->agwsId == agwsId) {
             return charaId;
         }
     }
@@ -393,9 +394,9 @@ BattleUnit *x1_unitCreate(s16 *pl, int side, UnitTaskFunc func) {
     x1_ACT_initMotion(act);
     unit->x1_actor = act;
     /* Position from the placement table; the x sign follows the placement id. */
-    act->position.x = x1_dataPosTblGet(pl[1])->x;
-    act->position.y = x1_dataPosTblGet(pl[1])->y;
-    act->position.z = x1_dataPosTblGet(pl[1])->z;
+    act->position.x = ((Vector4 *)x1_dataPosTblGet(pl[1]))->x;
+    act->position.y = ((Vector4 *)x1_dataPosTblGet(pl[1]))->y;
+    act->position.z = ((Vector4 *)x1_dataPosTblGet(pl[1]))->z;
     act->rotation.z = zero;
     act->rotation.x = zero;
     act->rotation.y = up->defaultYaw;
@@ -794,7 +795,7 @@ int x1_unitCmdAtk(BattleUnit *unit) {
         x1_unitCmdAtkSub(unit, &request);
         x1_calcEp(unit, -x1_calcTakeEpGet(unit, request.tecId));
         x1_calcBp2Tid(unit, request.tecId);
-        spec = x1_dataSpecDataGet(x1_calcUPGet(unit)->charaId, request.tecId);
+        spec = (unsigned short *)x1_dataSpecDataGet(x1_calcUPGet(unit)->charaId, request.tecId);
         if (spec != 0) {
             spec[4] = spec[4] + 1;
         }
@@ -1230,7 +1231,7 @@ int x1_unitCmdAgws(BattleUnit *unit) {
 }
 
 /* Defined in src/ov01/data_unit_org_get.c. */
-extern void x1_dataFileInfoInitChg(BattleUnit *unit, s16 charaId);
+extern void x1_dataFileInfoInitChg(BattleUnit *unit, int charaId);
 
 /*
  * Replaces the unit with a new unit of another character, built from the
@@ -1683,8 +1684,8 @@ int x1_unitCmdTurn(BattleUnit *unit) {
             tgt->z = m->position.z;
         } else if (cmd->selector == 16) {
             idx = cmd->argument;
-            tgt->x = x1_dataPosTblGet(idx)->x;
-            tgt->z = x1_dataPosTblGet(idx)->z;
+            tgt->x = ((Vector4 *)x1_dataPosTblGet(idx))->x;
+            tgt->z = ((Vector4 *)x1_dataPosTblGet(idx))->z;
         } else {
             n = 0;
             idx = 0;
@@ -2286,6 +2287,8 @@ void x1_unitCmdDirAdj(BattleUnit *unit, int cmdId, int flip) {
  * position and then restored. The calcUPGet call before the curve read has an
  * unused result, as in the original.
  */
+static float adjCurveRead(const float *curve, int index);
+
 void x1_unitCmdPosAdj(BattleUnit *unit, int cmdId) {
     BattleWork *x1_actor;
     Actor *motionActor;
@@ -2340,9 +2343,9 @@ void x1_unitCmdPosAdj(BattleUnit *unit, int cmdId) {
         return;
     }
     x1_calcUPGet(unit);
-    offset = curve[frame];
+    offset = adjCurveRead(curve, frame);
     if (frame != 0) {
-        offset -= curve[frame - 1];
+        offset -= adjCurveRead(curve, frame - 1);
     }
     savedTarget = *target;
     length = x1_unitCmdLenGet(unit);
@@ -2828,8 +2831,8 @@ void x1_unitCmdDstSet(BattleUnit *unit, int cmdId, int mode) {
         BattleUnit *targetUnit = x1_actor->targetUnit;
 
         idx = x1_calcUPGet(targetUnit)->posId;
-        target->x = x1_dataPosTblGet(idx)->x;
-        target->z = x1_dataPosTblGet(idx)->z;
+        target->x = ((Vector4 *)x1_dataPosTblGet(idx))->x;
+        target->z = ((Vector4 *)x1_dataPosTblGet(idx))->z;
         if (cmdId != 0) {
             target->x -= x1_unitColiGet(unit, targetUnit);
         }
@@ -2838,8 +2841,8 @@ void x1_unitCmdDstSet(BattleUnit *unit, int cmdId, int mode) {
         }
     } else if (mode == 1) {
         idx = cmdEntry->argument;
-        target->x = x1_dataPosTblGet(idx)->x;
-        target->z = x1_dataPosTblGet(idx)->z;
+        target->x = ((Vector4 *)x1_dataPosTblGet(idx))->x;
+        target->z = ((Vector4 *)x1_dataPosTblGet(idx))->z;
         if (idx < 0) {
             target->x = -target->x;
         }
@@ -4187,6 +4190,87 @@ float x1_boss029B1[19] = {-0.01f, -0.02f, -0.03f, -0.04f, -0.05f, -0.06f, -0.06f
 float x1_boss029B5[29] = {0.25f, 0.41f, 0.55f, 0.68f, 0.71f, 0.86f, 0.92f, 0.97f, 1.01f, 1.04f,
                        1.06f, 1.07f, 1.07f, 1.07f, 1.07f, 1.07f, 1.06f, 1.06f, 1.06f, 1.07f,
                        1.07f, 1.07f, 1.07f, 1.06f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f};
+
+/* The step curves in the original's data order. Each one started on an 8-byte boundary, so a
+ * curve with an odd number of values was followed by one float of zero padding, and the
+ * movement tables came after the last one. */
+#define ADJ_CURVE(name) {x1_##name, (int)(sizeof(x1_##name) / sizeof(x1_##name[0]))}
+static const struct {
+    const float *values;
+    int count;
+} adjCurveLayout[] = {
+    ADJ_CURVE(chaosF1),   ADJ_CURVE(chaosF5),   ADJ_CURVE(chaosB1),   ADJ_CURVE(chaosB5),   ADJ_CURVE(kosmosF1),
+    ADJ_CURVE(kosmosF5),  ADJ_CURVE(kosmosB1),  ADJ_CURVE(kosmosB5),  ADJ_CURVE(shionF1),   ADJ_CURVE(shionF5),
+    ADJ_CURVE(shionB1),   ADJ_CURVE(shionB5),   ADJ_CURVE(ziggyF1),   ADJ_CURVE(ziggyF5),   ADJ_CURVE(ziggyB1),
+    ADJ_CURVE(ziggyB5),   ADJ_CURVE(momoF1),    ADJ_CURVE(momoF5),    ADJ_CURVE(momoB1),    ADJ_CURVE(momoB5),
+    ADJ_CURVE(jrF1),      ADJ_CURVE(jrF5),      ADJ_CURVE(jrB1),      ADJ_CURVE(jrB5),      ADJ_CURVE(virgilF1),
+    ADJ_CURVE(virgilF5),  ADJ_CURVE(virgilB1),  ADJ_CURVE(virgilB5),  ADJ_CURVE(vx01F1),    ADJ_CURVE(vx01F5),
+    ADJ_CURVE(vx01B1),    ADJ_CURVE(vx01B5),    ADJ_CURVE(vx02F1),    ADJ_CURVE(vx02F5),    ADJ_CURVE(vx02B1),
+    ADJ_CURVE(vx02B5),    ADJ_CURVE(vx03F1),    ADJ_CURVE(vx03F5),    ADJ_CURVE(vx03B1),    ADJ_CURVE(vx03B5),
+    ADJ_CURVE(vx06F1),    ADJ_CURVE(vx06F5),    ADJ_CURVE(vx06B1),    ADJ_CURVE(vx06B5),    ADJ_CURVE(ag04F1),
+    ADJ_CURVE(ag04F5),    ADJ_CURVE(ag04B1),    ADJ_CURVE(ag04B5),    ADJ_CURVE(fema005F1), ADJ_CURVE(fema005F5),
+    ADJ_CURVE(fema005B1), ADJ_CURVE(fema005B5), ADJ_CURVE(guno001F1), ADJ_CURVE(guno001F5), ADJ_CURVE(guno001B1),
+    ADJ_CURVE(guno001B5), ADJ_CURVE(guno004B1), ADJ_CURVE(guno004B5), ADJ_CURVE(guno005B1), ADJ_CURVE(guno005B5),
+    ADJ_CURVE(guno006B1), ADJ_CURVE(guno006B5), ADJ_CURVE(guno010B1), ADJ_CURVE(guno010B5), ADJ_CURVE(guno013F1),
+    ADJ_CURVE(guno013F5), ADJ_CURVE(guno013B1), ADJ_CURVE(guno013B5), ADJ_CURVE(guno015B1), ADJ_CURVE(guno015B5),
+    ADJ_CURVE(guno017F1), ADJ_CURVE(guno017F5), ADJ_CURVE(guno017B1), ADJ_CURVE(guno017B5), ADJ_CURVE(guno018F1),
+    ADJ_CURVE(guno018F5), ADJ_CURVE(guno018B1), ADJ_CURVE(guno018B5), ADJ_CURVE(guno025B1), ADJ_CURVE(guno025B5),
+    ADJ_CURVE(utma006F1), ADJ_CURVE(utma006F5), ADJ_CURVE(utma006B1), ADJ_CURVE(utma006B5), ADJ_CURVE(utma007B1),
+    ADJ_CURVE(utma007B5), ADJ_CURVE(utre002B1), ADJ_CURVE(utre002B5), ADJ_CURVE(utre003B1), ADJ_CURVE(utre003B5),
+    ADJ_CURVE(utre005B1), ADJ_CURVE(utre005B5), ADJ_CURVE(utro001B1), ADJ_CURVE(utro001B5), ADJ_CURVE(utro002F1),
+    ADJ_CURVE(utro002F5), ADJ_CURVE(utro002B1), ADJ_CURVE(utro002B5), ADJ_CURVE(utso006B1), ADJ_CURVE(utso006B5),
+    ADJ_CURVE(boss001B1), ADJ_CURVE(boss001B5), ADJ_CURVE(boss004F1), ADJ_CURVE(boss004F5), ADJ_CURVE(boss004B1),
+    ADJ_CURVE(boss004B5), ADJ_CURVE(boss007B1), ADJ_CURVE(boss007B5), ADJ_CURVE(boss012F1), ADJ_CURVE(boss012F5),
+    ADJ_CURVE(boss012B1), ADJ_CURVE(boss012B5), ADJ_CURVE(boss013B1), ADJ_CURVE(boss013B5), ADJ_CURVE(boss014F1),
+    ADJ_CURVE(boss014F5), ADJ_CURVE(boss014B1), ADJ_CURVE(boss014B5), ADJ_CURVE(boss016F1), ADJ_CURVE(boss016F5),
+    ADJ_CURVE(boss016B1), ADJ_CURVE(boss016B5), ADJ_CURVE(boss017F1), ADJ_CURVE(boss017F5), ADJ_CURVE(boss017B1),
+    ADJ_CURVE(boss017B5), ADJ_CURVE(boss019F1), ADJ_CURVE(boss019F5), ADJ_CURVE(boss019B1), ADJ_CURVE(boss019B5),
+    ADJ_CURVE(boss020F1), ADJ_CURVE(boss020F5), ADJ_CURVE(boss020B1), ADJ_CURVE(boss020B5), ADJ_CURVE(boss029F1),
+    ADJ_CURVE(boss029F5), ADJ_CURVE(boss029B1), ADJ_CURVE(boss029B5),
+};
+#undef ADJ_CURVE
+
+#define ADJ_CURVE_LAYOUT_COUNT ((int)(sizeof(adjCurveLayout) / sizeof(adjCurveLayout[0])))
+
+/* Value index of a step curve. The original indexed the curve with the motion frame without a
+ * bound, so a motion that runs longer than its curve read on into the padding and the curves
+ * that followed. This returns the value the original read there. */
+static float adjCurveRead(const float *curve, int index) {
+    int k;
+    int count;
+
+    for (k = 0; k < ADJ_CURVE_LAYOUT_COUNT; k++) {
+        if (adjCurveLayout[k].values == curve) {
+            break;
+        }
+    }
+    if (k == ADJ_CURVE_LAYOUT_COUNT || index < adjCurveLayout[k].count) {
+        return curve[index];
+    }
+    {
+        static int reported;
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("unitCmdPosAdj: motion frame past the end of its step curve");
+        }
+    }
+    for (; k < ADJ_CURVE_LAYOUT_COUNT; k++) {
+        count = adjCurveLayout[k].count;
+        if (index < count) {
+            return adjCurveLayout[k].values[index];
+        }
+        index -= count;
+        if (count & 1) {
+            if (index == 0) {
+                return 0.0f;
+            }
+            index--;
+        }
+    }
+    /* Past the last curve the original read the movement tables (character ids and curve
+     * addresses) as floats. Those values have no meaning on this machine, so this gives zero. */
+    return 0.0f;
+}
 
 UnitPosAdj x1_adjTblPl[8] = {{1, x1_chaosF1, x1_chaosF5, x1_chaosB1, x1_chaosB5},      {2, x1_kosmosF1, x1_kosmosF5, x1_kosmosB1, x1_kosmosB5},
                           {3, x1_shionF1, x1_shionF5, x1_shionB1, x1_shionB5},      {5, x1_ziggyF1, x1_ziggyF5, x1_ziggyB1, x1_ziggyB5},

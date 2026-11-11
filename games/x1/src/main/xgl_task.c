@@ -22,8 +22,9 @@ void *x1_xglTaskInitial(void *manager, int capacity, int flags) {
 
     afterPool = 0;
     scheduler = (XglTaskScheduler *)manager;
-    task = (XglTaskPrefix *)((char *)manager + sizeof(XglTaskScheduler));
     if (capacity != 0) {
+        /* The pool follows the scheduler. The start-up call passes no manager and no capacity. */
+        task = (XglTaskPrefix *)((char *)manager + sizeof(XglTaskScheduler));
         /* With flags set, the original also reset the console's graphics synthesizer here
          * (interlaced output, field mode). The session's renderer owns the display. */
         (void)flags;

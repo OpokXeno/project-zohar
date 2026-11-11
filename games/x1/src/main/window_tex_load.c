@@ -99,9 +99,10 @@ extern void x1_MenuModelDirectSendZClear(void);
  * flag below leaves in $a1, which the original compiler passed on for free
  * because the register already held it.
  */
-extern UnitOrgHpEp *x1_dataUnitOrgGet(int chrNo);
+extern void *x1_dataUnitOrgGet(int chrNo);
 
-extern UnitMaxHpEp *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+/* calcTotalParaMenu returns the overlay's parameter record, read here as UnitMaxHpEp. */
+extern struct CalcCharParaData *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
 extern void x1_UmnMain2(int menuId);
 extern void x1_UmnkosmosSpecialSet(void);
 extern void x1_endPrintDirectFrameCopy(XglPacket *packet, int width, int height);
@@ -729,7 +730,7 @@ void x1_CharactorAllRecovery(void) {
     chrNo = 1;
     do {
         org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
-        recalculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
+        recalculated = (UnitMaxHpEp *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
         hp = recalculated->maxHp;
         chrNo += 1;
         continueFlag = chrNo < 0xC;
@@ -751,7 +752,7 @@ void x1_AgwsAllRecovery(void) {
     chrNo = 0x11;
     do {
         org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
-        recalculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
+        recalculated = (UnitMaxHpEp *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, &attack[0], &defense[0]);
         hp = recalculated->maxHp;
         chrNo += 1;
         continueFlag = chrNo < 0x21;
@@ -813,8 +814,8 @@ void x1_UmnInterface(void) {
         int text_id;
 
         memset(record, 0, sizeof(*record));
-        unit_init = X1_OVERLAY_CALL(1, x1_dataUnitInitGet)(unit_id);
-        gain = X1_OVERLAY_CALL(1, x1_dataGainGet)(unit_id);
+        unit_init = (UmnUnitInitRecord *)X1_OVERLAY_CALL(1, x1_dataUnitInitGet)(unit_id);
+        gain = (UmnGainRecord *)X1_OVERLAY_CALL(1, x1_dataGainGet)(unit_id);
 
         strcpy(record->unit_name, *X1_OVERLAY_CALL(1, x1_dataEnemyNameGet)(unit_id));
         record->current_hp = unit_init->max_hp;

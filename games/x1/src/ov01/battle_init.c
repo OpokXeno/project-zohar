@@ -113,7 +113,11 @@ typedef struct KeyWpnData {
 
 /* Functions from other translation units, or defined later in this file,
  * that are called before their definition. */
-extern KeyWpnData *x1_dataWpnGet(int weaponId);
+/* dataWpnGet returns the WpnRecord of data_unit_org_get.h, read here through KeyWpnData. */
+extern struct WpnRecord *x1_dataWpnGet(int weaponId);
+static inline KeyWpnData *keyWpnData(int weaponId) {
+    return (KeyWpnData *)x1_dataWpnGet(weaponId);
+}
 extern void x1_actStockInit(void);
 extern int x1_actStockRemove(BattleUnit *unit, int *index);
 void x1_scenarioMtd(ScenarioBatExec *exec);
@@ -123,7 +127,8 @@ int x1_itemGrpChk(int group, int item);
 extern int x1_calcBackLineChk(BattleUnit *unit, int selector);
 extern int x1_eBattleWinMain3(void);
 extern void x1_eBattleWinClose3(void);
-extern unsigned char *x1_dataGainGet(int entry);
+/* dataGainGet returns data_unit_org_get.c's gain record, read here as bytes. */
+extern struct GainRecord *x1_dataGainGet(int entry);
 extern int x1_dataBoxInc(int group, int item);
 extern const char *x1_itemNameGet(int group, int index);
 extern int x1_sefIsHitActor(Actor *x1_actor);
@@ -595,7 +600,7 @@ int x1_battleCtrlConfusion(BattleUnit *unit) {
         do {
             no = x1_calcUPGet(unit)->weaponId[slot];
             if (no != 0) {
-                wpn = x1_dataWpnGet(no)->tecId;
+                wpn = keyWpnData(no)->tecId;
                 for (k = 0; k < cnt; k++) {
                     if (units[k] != 0 && !(units[k]->work->flags & ACTOR_FLAG_DEAD) && units[k] != unit &&
                         x1_calcAtkChk(unit, units[k], wpn) != 0) {
@@ -953,7 +958,11 @@ typedef struct EtherView {
     unsigned char unmodeled_00[6];
     short tecId; /* +6 */
 } EtherView;
-extern EtherView *x1_dataEthGet(int etherId);
+/* dataEthGet returns the EthRecord of data_unit_org_get.h, read here through EtherView. */
+extern struct EthRecord *x1_dataEthGet(int etherId);
+static inline EtherView *etherView(int etherId) {
+    return (EtherView *)x1_dataEthGet(etherId);
+}
 
 /*
  * dataTecGet's return, as far as this TU reads it: a byte at +0x00 whose
@@ -979,7 +988,11 @@ typedef struct TecFlagView {
                      * passed to sefIsFinishEffect */
 } TecFlagView;
 
-extern TecFlagView *x1_dataTecGet(int tecId);
+/* dataTecGet returns the TecRecord of data_unit_org_get.h, read here through TecFlagView. */
+extern struct TecRecord *x1_dataTecGet(int tecId);
+static inline TecFlagView *tecFlagView(int tecId) {
+    return (TecFlagView *)x1_dataTecGet(tecId);
+}
 
 /*
  * dataItmGet's return as far as scenarioCam reads it: the item's
@@ -992,7 +1005,11 @@ typedef struct ItmTrgView {
     short effectNo; /* +0x10: the item's effect, passed to sefIsFinishEffect */
 } ItmTrgView;
 
-extern ItmTrgView *x1_dataItmGet(int itmId);
+/* dataItmGet returns data_unit_org_get.c's item record, read here through ItmTrgView. */
+extern struct ItmRecord *x1_dataItmGet(int itmId);
+static inline ItmTrgView *itmTrgView(int itmId) {
+    return (ItmTrgView *)x1_dataItmGet(itmId);
+}
 
 extern void x1_camEventExec(CamEvent *event);
 /* The cursor state record of the enemy cursor object (its work slot). */
@@ -1253,7 +1270,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
             camEv.unit = pActUnit;
             camEv.target = tgt[0];
             x1_camEventExec(&camEv);
-            x1_curSelGrpSet(-1, x1_dataTecGet(x1_dataEthGet(work->selection)->tecId)->flags);
+            x1_curSelGrpSet(-1, tecFlagView(etherView(work->selection)->tecId)->flags);
             work->tgtSelect = MAN_SELECT_ETH_TARGET;
         } else if (pad & PAD_CROSS) {
             x1_menuCloseEth();
@@ -1261,7 +1278,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
         }
         break;
     case MAN_SELECT_ETH_TARGET:
-        trgFlags = x1_dataTecGet(x1_dataEthGet(work->selection)->tecId)->flags;
+        trgFlags = tecFlagView(etherView(work->selection)->tecId)->flags;
         tgt[0] = x1_tgtUnitGet();
         x1_curTgtProcInit(tgt, unit, trgFlags);
         if (x1_curTgtProc(tgt, trgFlags) != 0) {
@@ -1304,7 +1321,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
             camEv.unit = pActUnit;
             camEv.target = tgt[0];
             x1_camEventExec(&camEv);
-            x1_curSelGrpSet(-1, x1_dataItmGet(work->selection)->trgFlags);
+            x1_curSelGrpSet(-1, itmTrgView(work->selection)->trgFlags);
             work->tgtSelect = MAN_SELECT_ITM_TARGET;
         } else if ((pad & PAD_TRIANGLE) && selection != 0) {
             if (x1_calcDItemChk(unit, selection) != 0) {
@@ -1314,7 +1331,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
                 camEv.unit = pActUnit;
                 camEv.target = tgt[0];
                 x1_camEventExec(&camEv);
-                x1_curSelGrpSet(-1, x1_dataItmGet(work->selection)->trgFlags);
+                x1_curSelGrpSet(-1, itmTrgView(work->selection)->trgFlags);
                 work->tgtSelect = MAN_SELECT_ITM_TARGET_WIDE;
                 x1_sndSysSePlay(1);
             } else {
@@ -1327,7 +1344,7 @@ int x1_manInput(BattleUnit *unit, ManWork *work) {
         break;
     case MAN_SELECT_ITM_TARGET:
     case MAN_SELECT_ITM_TARGET_WIDE:
-        trgFlags = x1_dataItmGet(work->selection)->trgFlags;
+        trgFlags = itmTrgView(work->selection)->trgFlags;
         if (work->tgtSelect == MAN_SELECT_ITM_TARGET_WIDE) {
             trgFlags &= 0x7F;
             trgFlags |= 0x50;
@@ -1528,7 +1545,7 @@ int x1_convKey2unit(BattleUnit *unit, int *command, ManWork *input, BattleUnit *
                 command[0] = CMD_ETHER;
                 etherId = input->selection;
                 command[3] = etherId;
-                command[1] = x1_dataEthGet(etherId)->tecId;
+                command[1] = etherView(etherId)->tecId;
                 break;
             case KEY_CMD_ITEM:
                 command[2] = target;
@@ -1592,9 +1609,9 @@ int x1_unitCmdListSet(BattleUnit *unit, int *command) {
         record[3] = command[3];
         record[4] = kind;
         x1_cmdListSet(unit, record);
-        range = x1_dataTecGet(command[1])->flags & 3;
+        range = tecFlagView(command[1])->flags & 3;
         if (range != 0) {
-            if (x1_dataTecGet(command[1])->flags & 0x10) {
+            if (tecFlagView(command[1])->flags & 0x10) {
                 record[0] = 0x2C;
             } else {
                 record[0] = 0xF;
@@ -1607,7 +1624,7 @@ int x1_unitCmdListSet(BattleUnit *unit, int *command) {
             unit->work->flags |= 0x100;
         }
         unit->work->flags |= 0x200;
-        if (x1_dataTecGet(command[1])->kind == 2) {
+        if (tecFlagView(command[1])->kind == 2) {
             unit->work->flags |= 0x1000;
         }
     } else if (kind == 3) {
@@ -1817,7 +1834,8 @@ typedef struct PlSpecialUse {
     unsigned char unmodeled_02[0x0A - 0x02];
     unsigned short useCount; /* +0x0A */
 } PlSpecialUse;
-extern PlSpecialUse *x1_dataSpecDataGet(int id, int tid);
+/* dataSpecDataGet returns data_unit_org_get.c's special slot, read here as PlSpecialUse. */
+extern struct PlSpecialSlot *x1_dataSpecDataGet(int id, int tid);
 extern const char x1_battleInitDEADTIDText[];
 extern void x1_UmnDataBaseMonsterSet(int monster_id);
 extern int x1_menuTimeGet(void);
@@ -1882,7 +1900,7 @@ int x1_battleExecDead(void) {
                     linked = x1_calcUPGet(table[i])->lastAttacker;
                     if (linked != 0) {
                         short cid = x1_calcUPGet(linked)->charaId;
-                        PlSpecialUse *spec = x1_dataSpecDataGet(cid, x1_calcUPGet(table[i])->lastTecId);
+                        PlSpecialUse *spec = (PlSpecialUse *)x1_dataSpecDataGet(cid, x1_calcUPGet(table[i])->lastTecId);
                         if (spec != 0) {
                             if (x1_calcUPGet(table[i])->lastTecId != 0x61 || (x1_calcUPGet(table[i])->flags & 0x2000)) {
                                 spec->useCount++;
@@ -2270,7 +2288,7 @@ int x1_keyCmdApGet(BattleUnit *unit, int command) {
             if (command != KEY_CMD_ATTACK) {
                 slot = x1_keyCmd2wno(unit, command);
                 if (slot != -1) {
-                    result = x1_dataWpnGet(x1_calcUPGet(unit)->weaponId[slot])->apCost;
+                    result = keyWpnData(x1_calcUPGet(unit)->weaponId[slot])->apCost;
                 }
             } else {
                 result = 6;
@@ -2415,7 +2433,7 @@ int x1_keyCmd2tid(BattleUnit *unit, int command) {
             if (x1_calcUPGet(unit)->flags & 0x10) {
                 weaponId = x1_calcUPGet(unit)->weaponId[1];
                 if (weaponId != 0) {
-                    tid = x1_dataWpnGet(weaponId)->tecId;
+                    tid = keyWpnData(weaponId)->tecId;
                 }
             }
         } else if (command != 0) {
@@ -2427,11 +2445,11 @@ int x1_keyCmd2tid(BattleUnit *unit, int command) {
             weaponId = x1_calcUPGet(unit)->weaponId[slot];
             if (weaponId != 0) {
                 if (command == KEY_CMD_ATTACK && x1_calcDblActChk(unit)) {
-                    tid = x1_dataWpnGet(weaponId)->tecIdDblAct;
+                    tid = keyWpnData(weaponId)->tecIdDblAct;
                 } else if (command == 3 || command == 5 || command == 10) {
-                    tid = x1_dataWpnGet(weaponId)->tecIdMultiHit;
+                    tid = keyWpnData(weaponId)->tecIdMultiHit;
                 } else {
-                    tid = x1_dataWpnGet(weaponId)->tecId;
+                    tid = keyWpnData(weaponId)->tecId;
                 }
             }
         }
@@ -2580,7 +2598,7 @@ int x1_keyBuffChk(BattleUnit *unit, int *apCost) {
                 if (slot == -1) {
                     return KEY_CMD_CANCEL;
                 }
-                *apCost = x1_dataWpnGet(x1_calcUPGet(unit)->weaponId[slot])->apCost;
+                *apCost = keyWpnData(x1_calcUPGet(unit)->weaponId[slot])->apCost;
             } else {
                 *apCost = table[n].apCost;
             }
@@ -2916,21 +2934,21 @@ void x1_scenarioCam(ScenarioBatExec *exec, BattleUnit **targets) {
         camEv.type = 0x14;
         camEv.unit = exec->unit;
         camEv.target = *targets;
-        camEv.param = x1_dataItmGet(exec->slotOrItemId)->trgFlags;
+        camEv.param = itmTrgView(exec->slotOrItemId)->trgFlags;
         if (exec->tecId != 0) {
             camEv.param |= 0x10;
         }
         x1_camEventExec(&camEv);
         return;
     }
-    tecKind = x1_dataTecGet(exec->tecId)->kind;
+    tecKind = tecFlagView(exec->tecId)->kind;
     if (tecKind == 2 || tecKind == 6) {
         return;
     }
-    if (x1_dataTecGet(exec->tecId)->flags & 0x10) {
+    if (tecFlagView(exec->tecId)->flags & 0x10) {
         return;
     }
-    range = x1_dataTecGet(exec->tecId)->flags & 0x3;
+    range = tecFlagView(exec->tecId)->flags & 0x3;
     if (range == 0) {
         camEv.type = 2;
         camEv.unit = exec->unit;
@@ -3105,9 +3123,9 @@ void x1_scenarioBatExecPhase10(ScenarioStep *source, ScenarioDstEntry *dest) {
         x1_statEffOff(exec->unit);
         x1_scenarioCam(exec, &dest->unit);
         if (exec->type != 3) {
-            effectNo = x1_dataTecGet(exec->tecId)->effectNo;
+            effectNo = tecFlagView(exec->tecId)->effectNo;
         } else {
-            effectNo = x1_dataItmGet(exec->slotOrItemId)->effectNo;
+            effectNo = itmTrgView(exec->slotOrItemId)->effectNo;
         }
         x1_sefLoadEffect(effectNo, x1_calcUPGet(exec->unit)->charaId);
         seType = x1_sndConvSpid(exec->unit, exec->type, exec->tecId, exec->slotOrItemId);
@@ -3196,8 +3214,8 @@ void x1_scenarioBatExecPhase20(ScenarioStep *source, ScenarioDstEntry *dest) {
     if (state == 1) {
         switch (scenarioPtr.phaseTimer) {
         case 0:
-            temp_17 = x1_dataTecGet(arg0->tecId)->motionId;
-            temp_4_2 = x1_dataTecGet(arg0->tecId)->kind;
+            temp_17 = tecFlagView(arg0->tecId)->motionId;
+            temp_4_2 = tecFlagView(arg0->tecId)->kind;
             if (temp_17 != 0) {
                 if (temp_4_2 == 2) {
                     goto case2;
@@ -3222,7 +3240,7 @@ void x1_scenarioBatExecPhase20(ScenarioStep *source, ScenarioDstEntry *dest) {
             /* fallthrough */
         case 1:
             if (x1_scenarioBatDataSync(arg0) != 0) {
-                temp_4_2 = x1_dataTecGet(arg0->tecId)->kind;
+                temp_4_2 = tecFlagView(arg0->tecId)->kind;
                 if (temp_4_2 == 2) {
                     if (!(arg0->unit->x1_actor->animation.slot.flags & ACTOR_MOTION_HOLD_BIT)) {
                         return;
@@ -3326,8 +3344,8 @@ phase30:
 }
 
 extern int x1_sndConvSe(BattleUnit *unit, int type, int tecId);
-extern void x1_dataUnitFileLoadMotSp2(BattleUnit *unit, int a, int b, int c, int d);
-extern void x1_dataFileLoadWepSp2(BattleUnit *unit, int tecId);
+extern int x1_dataUnitFileLoadMotSp2(BattleUnit *unit, int a, int b, int c, int d);
+extern int x1_dataFileLoadWepSp2(BattleUnit *unit, int tecId);
 extern void x1_unitMotSetEx(void *unit, int motion, int flags);
 extern const char x1_battleInitMotPackMotActText[];
 extern int x1_scenarioEffCall(ScenarioBatExec *arg0p, ScenarioDstEntry *arg1p);
@@ -3360,11 +3378,11 @@ void x1_scenarioBatExecPhase30(ScenarioStep *source, ScenarioDstEntry *dest) {
         x1_unitMotSet(arg0->unit, 0x27);
         x1_unitWpnMotSet(arg0->unit, x1_dataDefWpnGet(arg0->unit), 0, 0x33);
     } else if (arg0->type == 1) {
-        temp_20 = x1_dataTecGet(arg0->tecId)->motionId;
-        temp_19 = x1_dataTecGet(arg0->tecId)->kind;
+        temp_20 = tecFlagView(arg0->tecId)->motionId;
+        temp_19 = tecFlagView(arg0->tecId)->kind;
         if (temp_20 == 0) {
             var_18 = 1;
-            temp_16 = x1_dataTecGet(arg0->tecId)->actMotion;
+            temp_16 = tecFlagView(arg0->tecId)->actMotion;
             x1_unitMotSet(arg0->unit, temp_16);
             if (arg0->tecId != 0x27) {
                 var_18 = arg0->slotOrItemId;
@@ -3378,7 +3396,7 @@ void x1_scenarioBatExecPhase30(ScenarioStep *source, ScenarioDstEntry *dest) {
                 }
                 x1_dataUnitFileLoadMotSp2(arg0->unit, temp_20, 4, var_18, temp_19);
                 x1_dataFileLoadWepSp2(arg0->unit, arg0->tecId);
-                var_16 = x1_dataTecGet(arg0->tecId)->actMotion;
+                var_16 = tecFlagView(arg0->tecId)->actMotion;
                 x1_unitMotSetEx(arg0->unit, var_16, 4);
                 if (temp_19 != 5) {
                     x1_unitWpnMotSet(arg0->unit, var_18, 1, var_16 + 2);
@@ -3394,7 +3412,7 @@ void x1_scenarioBatExecPhase30(ScenarioStep *source, ScenarioDstEntry *dest) {
                     x1_unitWpnMotSet(arg0->unit, 1, 1, var_18_3);
                 }
             } else {
-                var_16 = x1_dataTecGet(arg0->tecId)->actMotion;
+                var_16 = tecFlagView(arg0->tecId)->actMotion;
                 x1_unitMotSetEx(arg0->unit, var_16, arg0->slotOrItemId + 1);
                 x1_unitWpnMotSet(arg0->unit, arg0->slotOrItemId, 0, var_16 + 2);
             }
@@ -3428,7 +3446,7 @@ int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest);
 /* Defined by ov01/tu004 calc.c; takes the unit. */
 extern int x1_calcHitMotChk(BattleUnit *unit);
 /* Defined by ov01/tu005 data_unit_org_get.c. */
-extern void x1_dataFileLoadWepSpEnd(BattleUnit *unit, int tecId);
+extern int x1_dataFileLoadWepSpEnd(BattleUnit *unit, int tecId);
 
 /*
  * Install the next phase handler and run it within the same frame. The
@@ -3460,7 +3478,7 @@ void x1_scenarioBatExecPhase40(ScenarioStep *source, ScenarioDstEntry *dest) {
         if (scenarioPtr.phaseTimer >= 0) {
             done = 0;
             x1_scenarioMtd(exec);
-            if (exec->type == 3 || !(x1_dataTecGet(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
+            if (exec->type == 3 || !(tecFlagView(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
                 x1_scenarioBatExecMain(source);
             } else if (scenarioPtr.phaseTimer == 0) {
                 if ((exec->unit->x1_actor->animation.slot.flags & ACTOR_MOTION_HOLD_BIT) || x1_calcHitMotChk(exec->unit) ||
@@ -3523,9 +3541,9 @@ void x1_scenarioBatExecPhase50(ScenarioStep *source, ScenarioDstEntry *dest) {
     int effectNo;
 
     if (exec->type != 3) {
-        effectNo = x1_dataTecGet(exec->tecId)->effectNo;
+        effectNo = tecFlagView(exec->tecId)->effectNo;
     } else {
-        effectNo = x1_dataItmGet(exec->slotOrItemId)->effectNo;
+        effectNo = itmTrgView(exec->slotOrItemId)->effectNo;
     }
     if (x1_sefIsFinishEffect(effectNo)) {
         camEv.type = 1;
@@ -3577,7 +3595,7 @@ void x1_scenarioBatExecMain(ScenarioStep *rec) {
                         }
                         flag = 1;
                     }
-                    if (exec->type != 3 && d->hitIndex == x1_dataTecGet(exec->tecId)->hitCount - 1) {
+                    if (exec->type != 3 && d->hitIndex == tecFlagView(exec->tecId)->hitCount - 1) {
                         goto dmg;
                     }
                     if (exec->type == 3 && d->hitIndex == 0) {
@@ -3689,7 +3707,7 @@ int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
         }
         break;
     case 565:
-        done = x1_sefIsFinishEffect(x1_dataTecGet(565)->effectNo);
+        done = x1_sefIsFinishEffect(tecFlagView(565)->effectNo);
         if (done == 1 && x1_calcStatGet(dest->unit, 1, 0x100) == 0) {
             x1_specNusumuProc(exec, &dest->unit);
             x1_battleMsg(msgWork.text);
@@ -3712,13 +3730,13 @@ int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
     case 559: done = exec->unit->x1_actor->animation.slot.flags & ACTOR_MOTION_HOLD_BIT; break;
     case 576: done = x1_specSyoukanProc((ScenarioStep *)exec, dest, &jtypeIdx, 194); break;
     case 90:
-        if (x1_sefIsFinishEffect(x1_dataTecGet(90)->effectNo) && (exec->unit->x1_actor->animation.slot.flags & ACTOR_MOTION_HOLD_BIT)) {
+        if (x1_sefIsFinishEffect(tecFlagView(90)->effectNo) && (exec->unit->x1_actor->animation.slot.flags & ACTOR_MOTION_HOLD_BIT)) {
             done = 1;
             x1_battleMsg(msgWork.text);
         }
         break;
     case 593:
-        done = x1_sefIsFinishEffect(x1_dataTecGet(593)->effectNo);
+        done = x1_sefIsFinishEffect(tecFlagView(593)->effectNo);
         if (done == 1) {
             x1_specInoriProc();
         }
@@ -3727,7 +3745,7 @@ int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
     case 599: done = x1_specHensinProc(exec, dest, &jtypeIdx); break;
     case 601: done = x1_specSyoukanProc((ScenarioStep *)exec, dest, &jtypeIdx, 189); break;
     case 605:
-        done = x1_sefIsFinishEffect(x1_dataTecGet(605)->effectNo);
+        done = x1_sefIsFinishEffect(tecFlagView(605)->effectNo);
         if (done == 1) {
             x1_battleMsg(msgWork.text);
         }
@@ -3738,7 +3756,7 @@ int x1_flowSpecProc(ScenarioBatExec *exec, ScenarioDstEntry *dest) {
         done = x1_specSyoukanProc((ScenarioStep *)exec, dest, &jtypeIdx, summonId);
         break;
     case 666:
-    case 667: done = x1_sefIsFinishEffect(x1_dataTecGet(exec->tecId)->effectNo); break;
+    case 667: done = x1_sefIsFinishEffect(tecFlagView(exec->tecId)->effectNo); break;
     }
     return done;
 }
@@ -3797,7 +3815,7 @@ void x1_syoukan1Sub(ScenarioBatExec *args, ScenarioDstEntry *reserved, int repla
     cmd.extra = replacementCharaId;
     x1_unitCmdSet(args->unit, &cmd);
 
-    if (x1_dataTecGet(args->tecId)->flags & 0x10) {
+    if (tecFlagView(args->tecId)->flags & 0x10) {
         cmd.selector = CMD_TURNCENTER;
     } else {
         cmd.selector = CMD_TURNCHA;
@@ -4020,7 +4038,7 @@ void x1_specAnalyzeProc(BattleUnit *arg0) {
     SpecAnalyzeWin w;
     unsigned char *temp;
 
-    temp = x1_dataGainGet(x1_calcUPGet(arg0)->charaId);
+    temp = (unsigned char *)x1_dataGainGet(x1_calcUPGet(arg0)->charaId);
     x1_UmnDataBaseAnalisisSet(x1_calcUPGet(arg0)->charaId);
     w.x = 0x10;
     w.y = 0x6C;
@@ -4093,7 +4111,7 @@ int x1_specNusumuProc(ScenarioBatExec *arg0, BattleUnit **arg1) {
     unsigned char id;
     const char *name;
 
-    temp = x1_dataGainGet(x1_calcUPGet(*arg1)->charaId);
+    temp = (unsigned char *)x1_dataGainGet(x1_calcUPGet(*arg1)->charaId);
     check = 1;
     if (arg0->tecId != 0x5A) {
         check = x1_rnd(0x64) >= 0x33;
@@ -4288,13 +4306,13 @@ int x1_scenarioEffCall(ScenarioBatExec *arg0, ScenarioDstEntry *arg1) {
     memset(&p, 0, sizeof(p));
     if (arg0->type == 3) {
         cat = 0;
-        spid = x1_dataItmGet(arg0->slotOrItemId)->effectNo;
+        spid = itmTrgView(arg0->slotOrItemId)->effectNo;
         weapon = 0;
         atr = 0;
     } else {
-        spid = ((ScnEffTec *)x1_dataTecGet(arg0->tecId))->effectNo;
-        atr = x1_calcAtrChg(arg0->unit, ((ScnEffTec *)x1_dataTecGet(arg0->tecId))->attribute);
-        cat = x1_dataTecGet(arg0->tecId)->kind;
+        spid = ((ScnEffTec *)tecFlagView(arg0->tecId))->effectNo;
+        atr = x1_calcAtrChg(arg0->unit, ((ScnEffTec *)tecFlagView(arg0->tecId))->attribute);
+        cat = tecFlagView(arg0->tecId)->kind;
         if (arg0->slotOrItemId >= 0) {
             idx = 0;
             if (cat != 5) {
@@ -4379,7 +4397,7 @@ void x1_spWepDispOn(ScenarioBatExec *exec, int weapon) {
     Actor *weaponActor;
 
     if (exec->type == 1) {
-        tecKind = x1_dataTecGet(exec->tecId)->kind;
+        tecKind = tecFlagView(exec->tecId)->kind;
     } else {
         x1_spWepDispOnSub(exec->unit, weapon, 0);
         return;
@@ -4436,7 +4454,7 @@ void x1_spWepDispOff(ScenarioBatExec *exec, int weapon) {
     Actor *weaponActor;
 
     if (exec->type == 1) {
-        tecKind = x1_dataTecGet(exec->tecId)->kind;
+        tecKind = tecFlagView(exec->tecId)->kind;
     } else {
         x1_spWepDispOffSub(exec->unit, weapon, 0);
         return;
@@ -4541,14 +4559,14 @@ int x1_scenarioSrcEndChk(ScenarioBatExec *exec, ScenarioDstEntry *dest, int done
     int effectNo;
     unsigned int held;
 
-    if (exec->type != 3 && (x1_dataTecGet(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
+    if (exec->type != 3 && (tecFlagView(exec->tecId)->procFlags & TEC_PROC_FLOW_SPEC)) {
         return done;
     }
     if (exec->type == 2 || exec->type == 3) {
         if (exec->type != 3) {
-            effectNo = x1_dataTecGet(exec->tecId)->effectNo;
+            effectNo = tecFlagView(exec->tecId)->effectNo;
         } else {
-            effectNo = x1_dataItmGet(exec->slotOrItemId)->effectNo;
+            effectNo = itmTrgView(exec->slotOrItemId)->effectNo;
             if (exec->unit->x1_actor->animation.slot.flags & ACTOR_MOTION_HOLD_BIT) {
                 x1_unitMotStandSet(exec->unit);
             }
@@ -4688,7 +4706,7 @@ int x1_counterProc(ScenarioBatExec *arg0, BattleUnit **arg1) {
 
     hit = 0;
     unit = *arg1;
-    if (!(x1_dataTecGet(arg0->tecId)->flags & 0x80)) {
+    if (!(tecFlagView(arg0->tecId)->flags & 0x80)) {
         return 0;
     }
     if (!(unit->work->flags & ACTOR_FLAG_ENEMY)) {
@@ -5010,8 +5028,8 @@ void x1_statEffOff(BattleUnit *unit) {
 
 
 /* The enemy cursor's own task callbacks, both defined further down in this TU. */
-void x1_objCur(CursorObject *x1_cursor);
-void x1_objCurDraw(CursorObject *x1_cursor);
+int x1_objCur(XglTaskPrefix *prefix);
+void x1_objCurDraw(ObjectTask *task);
 
 /* curCmdSet selectors: 1 moves the cursor to a position, 2 to a unit; 3 is
  * accepted by objCur alongside 2. */
@@ -5037,7 +5055,7 @@ ObjectTask *x1_objEnCurCreate(float x, float y, float z) {
     Vector4 *position;
 
     /* The scheduler calls objCur with the task, objExec2 calls objCurDraw with it. */
-    task = x1_objEntry2((ObjectSchedulerCallback)x1_objCur, (ObjectTaskCallback)x1_objCurDraw);
+    task = x1_objEntry2(x1_objCur, x1_objCurDraw);
     state = task->work;
     x1_objStdInit(task);
     position = &state->transform.fields.position;
@@ -5067,7 +5085,9 @@ extern void x1_sefGetNullPosition(Vector4 *position, void *x1_actor, int part, i
  * snaps it to the unit's null position unless the cursor is hidden.
  * Either way the queued flag is cleared once the command is done.
  */
-void x1_objCur(CursorObject *x1_cursor) {
+int x1_objCur(XglTaskPrefix *prefix) {
+    /* The task slot passes the task prefix, and the scheduler ignores the result. */
+    CursorObject *x1_cursor = (CursorObject *)prefix;
     CursorCommandState *state = x1_cursor->state;
     CursorCommand *cmd = (CursorCommand *)x1_objCmdPtrGet((ObjectTask *)x1_cursor);
     Vector4 *position = &state->transform.fields.position;
@@ -5093,6 +5113,7 @@ void x1_objCur(CursorObject *x1_cursor) {
         }
         break;
     }
+    return 0;
 }
 
 extern void x1_objDispPlCur(void);
@@ -5103,7 +5124,9 @@ extern void x1_objDispEnCur(CursorObject *x1_cursor);
  * otherwise calls objDispEnCur for the enemy side (bit 0x40) or objDispPlCur
  * for the player side.
  */
-void x1_objCurDraw(CursorObject *x1_cursor) {
+void x1_objCurDraw(ObjectTask *task) {
+    /* The draw slot passes the object task, which is the cursor record. */
+    CursorObject *x1_cursor = (CursorObject *)task;
     CursorCommandState *state;
     unsigned int flags;
 
@@ -5232,7 +5255,7 @@ int x1_curGrpSel(CursorObject *x1_cursor, CursorSelectList *list, int nextMask, 
 }
 
 /* Defined in src/ov01/data_unit_org_get.c. */
-extern Vector4 *x1_dataPosTblGet(int index);
+extern void *x1_dataPosTblGet(int index);
 
 /*
  * Send the cursor to the selected entry: a unit's null position, raised by

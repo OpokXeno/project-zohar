@@ -9,13 +9,10 @@ extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 /*
  * Advances one elevator peer's state machine and copies its height into the
  * shared height table, its map entry and the Java height field.
- * field_offset is not used.
- *
  * The peer is a map unit record. The original read it through a view of its own with the
  * offsets of the console's record. The port uses the named members of MapUnitRecord.
  */
-void x1_tyaElevatorTask(void *peer_context, int field_offset) {
-    MapUnitRecord *peer = peer_context;
+void x1_tyaElevatorTask(MapUnitRecord *peer) {
     ElevatorMapScene *scene;
     ElevatorMapEntry *elevator_entries;
     float current_height;

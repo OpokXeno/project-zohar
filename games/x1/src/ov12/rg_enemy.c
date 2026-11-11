@@ -300,7 +300,9 @@ static inline float _GetCosine(RgVector first, RgVector second) {
  * enemy's position, speed and status, and applies them to the robot. Select opens the
  * debug think tool.
  */
-static void _JobEnemy(RgEnemyControl *pCtrl) {
+static void _JobEnemy(RgRobotControl *control) {
+    /* The job slot passes the control record, which begins the enemy control. */
+    RgEnemyControl *pCtrl = (RgEnemyControl *)control;
     RgVector position;
     RgVector enemyPosition;
     RgVector direction;
@@ -1022,7 +1024,7 @@ static void _InitEnemy(RgEnemyControl *pControl, RgStatus *pRobot, RgStatus *pEn
     }
 
     x1_InitRgRobotControlCommon(&pControl->base, pRobot);
-    pControl->base.jobMethod = (RgRobotControlJobFunc)_JobEnemy;
+    pControl->base.jobMethod = _JobEnemy;
     pControl->base.destructMethod = (RgRobotControlDestructFunc)_DestructEnemy;
     pControl->pEnemyRobot = pEnemyRobot;
     pControl->enemyType = enemyType;

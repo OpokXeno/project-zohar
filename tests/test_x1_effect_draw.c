@@ -128,11 +128,12 @@ STAND_IN void x1_MCamShake(unsigned int value0, unsigned int value1, unsigned in
     (void)value4;
 }
 static Vector4 map_multiplier = {1.0f, 1.0f, 1.0f, 1.0f};
-STAND_IN Vector4 *x1_mapMulGet(void) {
-    return &map_multiplier;
+/* The multiplier is held as the four floats of its union. */
+STAND_IN union MapMultiplier *x1_mapMulGet(void) {
+    return (union MapMultiplier *)&map_multiplier;
 }
-STAND_IN void x1_mapMulSet(const Vector4 *value) {
-    map_multiplier = *value;
+STAND_IN void x1_mapMulSet(const union MapMultiplier *value) {
+    map_multiplier = *(const Vector4 *)value;
 }
 
 /* Data and functions of files that the linked files name and this test never reaches. */

@@ -375,10 +375,10 @@ extern const AgwsModelPositions x1_modelPositionTable;
 extern const DoublewordAlignedVector4 x1_modelUnitScaleVector;
 extern AgwsSwitchSlideStep x1_switchSlideStepTable[];
 
-extern WeaponWaglData *x1_dataWpnGet(int weaponId);
+extern struct WpnRecord *x1_dataWpnGet(int entry);
 extern int x1_MenuRWeaponCheck2(int weaponId);
-extern AgwsUnitOrg *x1_dataUnitOrgGet(int chrNo);
-extern AgwsCharPara *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+extern void *x1_dataUnitOrgGet(int unitOrgId);
+extern struct CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense);
 int *x1_MenuSortAddrGet(int listIndex);
 MenuListEntry *x1_MenuListGet(int listIndex);
 void x1_MenuListMake(int listIndex, int sortType);

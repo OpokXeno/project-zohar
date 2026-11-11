@@ -121,23 +121,23 @@ STAND_IN void x1_endPrintExtFunc(int a, int b, int c) {
 }
 /* The menu files of the main menu, which this test does not run. */
 STAND_IN unsigned char UmnDataBaseStateData[64];
-STAND_IN void *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense) {
+STAND_IN struct CalcCharParaData *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense) {
     (void)chrNo, (void)attack, (void)defense;
     return 0;
 }
-STAND_IN void *x1_dataGainGet(int id) {
+STAND_IN struct GainRecord *x1_dataGainGet(int id) {
     (void)id;
     return 0;
 }
 STAND_IN void x1_dataSpecLearnSet(int kind, int item) {
     (void)kind, (void)item;
 }
-STAND_IN void *x1_dataUnitInitGet(int id) {
+STAND_IN struct UnitInitData *x1_dataUnitInitGet(int id) {
     (void)id;
     return 0;
 }
-STAND_IN void *x1_dataUnitOrgGet(int id, int flag) {
-    (void)id, (void)flag;
+STAND_IN void *x1_dataUnitOrgGet(int id) {
+    (void)id;
     return 0;
 }
 STAND_IN unsigned char *x1_MenuBackModelSet(unsigned char *work) {
@@ -209,7 +209,7 @@ int x1_MenuItem(void) {
     return 0;
 }
 void x1_MenuAgws(void) {}
-STAND_IN char **x1_dataEnemyNameGet(int id) {
+STAND_IN const char **x1_dataEnemyNameGet(int id) {
     (void)id;
     return 0;
 }

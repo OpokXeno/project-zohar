@@ -221,7 +221,8 @@ extern const char x1_navelRotationYFormat[16];
 extern const char x1_navelRotationZFormat[16];
 extern const char x1_navelScaleXFormat[16];
 
-void *x1_dataFpkAdrGet(void *packed_file);
+struct FpkHeader;
+void *x1_dataFpkAdrGet(struct FpkHeader *fpk);
 void x1_ACT_updateDefault(Actor *x1_actor);
 void x1_MenuModelResourceRequest(MenuModelResourceAccess **result, unsigned short resourceId, MenuModelUnit *loadParam);
 void x1_MenuModelUnitActorSet(MenuModelUnit *unit);
@@ -245,15 +246,15 @@ static void ActorAndResourceDispose(Actor **actorSlot, MenuModelResourceAccess *
 
 
 void x1_ACT_dispose(Actor *x1_actor);
-extern int x1_dataWidGet(int weaponId);
+extern short x1_dataWidGet(unsigned int wid);
 void x1_ACT_setHand(Actor *x1_actor, int mask);
 void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
 void x1_xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source);
 static void CreateInit(MenuModelUnit *unit);
 void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelUnit *weapon);
-int x1_dataCidGet(int modelId);
-MenuUnitOrg *x1_dataUnitOrgGet(int modelId);
+short x1_dataCidGet(unsigned int cid);
+void *x1_dataUnitOrgGet(int unitOrgId);
 
 static unsigned short guno_eid_tbl[29];
 
@@ -963,7 +964,7 @@ void x1_MenuModelUnitActorSet(MenuModelUnit *unit) {
          * call reached the function that the field's overlay 1 had left in overlay memory.
          * The function only adds the offset in the file's header and needs no overlay data, so
          * the port calls it whatever overlay is current. */
-        x1_actor->animPackTables[0] = x1_dataFpkAdrGet(resource->file[3]);
+        x1_actor->animPackTables[0] = x1_dataFpkAdrGet((struct FpkHeader *)resource->file[3]);
         break;
     }
     motion = 0;
@@ -1088,7 +1089,7 @@ void x1_MenuModelWeaponActorSet(MenuModelUnit *unit, MenuModelUnit *weapon) {
     } else if ((unsigned short)(unit->modelId - MENU_MODEL_AGWS_ID_BASE) < MENU_MODEL_AGWS_COUNT &&
                (unsigned short)(weapon->weaponId - 70) < 45) {
         /* dataFpkAdrGet whatever overlay is current, as in MenuModelUnitActorSet. */
-        x1_actor->animPackTables[0] = x1_dataFpkAdrGet(resource->file[3]);
+        x1_actor->animPackTables[0] = x1_dataFpkAdrGet((struct FpkHeader *)resource->file[3]);
     } else {
         x1_actor->animPackTables[0] = 0;
     }
@@ -1652,7 +1653,7 @@ void x1_MenuModelCreate(MenuModelUnit **result, int modelId) {
         break;
     }
     if (x1_MenuModelMemoryState.state >= MENU_MODEL_MEMORY_MAIN_MENU && modelId < 33)
-        unit->org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(modelId);
+        unit->org = (MenuUnitOrg *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(modelId);
     if (result != 0) {
         unit->result = result;
         *result = unit;

@@ -33,11 +33,27 @@ extern UnitOrgRecord x1_orgData[];
 
 static const char unitOrgDataUnitOrgGetErrText[32] = "** dataUnitOrgGet: err %d\n";
 
+/* The record the original returned for id 0: the 0x180 bytes in front of orgData, which held
+ * the tail of the script work area (_scriptWork) and the sdv handler and colour tables. Their
+ * contents at that moment depend on the script engine's state, so the port gives a record of
+ * zeros. Writes through it stay in this record as they stayed in those bytes. */
+static _Alignas(16) UnitOrgRecord unitOrgBeforeTable;
+
 /* Returns the org record for a one-based unit org id, or 0 after printing an error when the id is out of range. */
 void *x1_dataUnitOrgGet(int unitOrgId) {
     if (unitOrgId >= UNIT_ORG_COUNT) {
         printf(unitOrgDataUnitOrgGetErrText, unitOrgId);
         return 0;
+    }
+    /* The original has no lower bound: an empty party slot (id 0) reaches here from
+     * dataLeaderChk, and the character menu asks for character 0 on the frame it closes. */
+    if (unitOrgId < 1) {
+        static int reported;
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("dataUnitOrgGet: id below the table reads the record in front of orgData");
+        }
+        return &unitOrgBeforeTable;
     }
     return &x1_orgData[unitOrgId - 1];
 }
@@ -45,12 +61,29 @@ void *x1_dataUnitOrgGet(int unitOrgId) {
 extern const char x1_unitOrgDataPlChaGetErrText[];
 extern PlCharacter x1_plChaData[];
 
+/* The record the original returned for id 0: the 0xA8 bytes in front of plChaData, which are the
+ * last 0xA8 bytes of orgData[32]. dataUnitOrgGet stops at id 32 and dataPlUnitInit fills ids 1
+ * to 32 only, so that record stays zero (the save copies it back as zero), and the port gives a
+ * record of zeros. Writes through it stay in this record as they stayed in those bytes. It is
+ * aligned like the table, since callers read it through their own views with word fields. */
+static _Alignas(16) PlCharacter plChaBeforeTable;
+
 /* Returns the character record for a one-based character id, or 0 after printing an error when the id is out of range.
  */
 PlCharacter *x1_dataPlChaGet(int cid) {
     if (cid >= PL_CHARACTER_ID_END) {
         printf(x1_unitOrgDataPlChaGetErrText, cid);
         return 0;
+    }
+    /* The original has no lower bound: the ether, skill and character menus ask for character 0
+     * on their first frames, before MenuWork names a character. */
+    if (cid < 1) {
+        static int reported;
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("dataPlChaGet: id below the table reads the record in front of plChaData");
+        }
+        return &plChaBeforeTable;
     }
     return &x1_plChaData[cid - 1];
 }
@@ -523,7 +556,8 @@ void x1_dataPlUnitInit(void) {
                 ((short *)(cha + (i * 0xA8)))[(k * 6) + 0x27] = 2;
             }
 
-            exp = ((unsigned char *(*)(int))x1_dataExpTblGet)(id);
+            /* The original passes id to dataExpTblGet, which takes no argument. */
+            exp = x1_dataExpTblGet();
             chaRec = (PlChaRec *)x1_dataPlChaGet(id);
             expEntry = ((PlUnitRec *)(((unsigned char *)x1_orgData) + (i * UNIT_ORG_RECORD_SIZE)))->level * 4;
             memcpy(&nextExp, exp + expEntry, 4);
@@ -538,7 +572,8 @@ void x1_dataPlUnitInit(void) {
             }
 
             for (k = 0; k < 12; k++) {
-                ((void (*)(int, int))x1_dataEtherLearnSet)(i + 1, ((PlShortTbl *)x1_dataEtherInitGet(i + 1))->v[k]);
+                /* The original passes two arguments. dataEtherLearnSet does not read its third. */
+                x1_dataEtherLearnSet(i + 1, ((PlShortTbl *)x1_dataEtherInitGet(i + 1))->v[k], 0);
             }
 
             sb = (PlInitCopy12 *)(((unsigned char *)(&orgSpecialInit)) + (i * UNIT_ORG_RECORD_SIZE));
@@ -606,7 +641,8 @@ void x1_dataBattleInit(void) {
  * player slot, ids 33 to 186 fill a free enemy slot, and ids 187 to 194 copy a player
  * slot and clear its weapon ids. Prints an error and returns when no slot is free.
  */
-extern void x1_calcCopyParaMake(void *origin, unsigned char *table);
+struct CalcCharParaData;
+extern void x1_calcCopyParaMake(struct CalcCharParaData *origin, unsigned char *table);
 extern int x1_calcSkillInit(BattleUnit *unit);
 extern const char x1_unitOrgDataUnitInitSetErrText[32];
 extern const char x1_unitOrgDataUnitInitSetErrPLText[32];

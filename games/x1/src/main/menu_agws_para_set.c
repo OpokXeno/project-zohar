@@ -342,7 +342,7 @@ static short WaglGet(AgwsCharPara *para) {
     for (slot = 0; slot < 3; slot++) {
         weaponId = para->weapon[slot];
         if (weaponId != 0) {
-            total += X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuRWeaponCheck2(weaponId))->wagl;
+            total += ((WeaponWaglData *)X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuRWeaponCheck2(weaponId)))->wagl;
         }
     }
     return total;
@@ -375,7 +375,7 @@ void x1_MenuAgwsParaSet(int chrNo, int state) {
     if (chrNo != 0) {
         org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
         keptHp = org->hp;
-        para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
+        para = (AgwsCharPara *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
         ParaSet(para, &x1_MenuAgwsPara2, attack, defense);
         if (state == 0) {
             ParaSet(para, &x1_MenuAgwsPara, attack, defense);
@@ -2234,7 +2234,7 @@ void x1_MenuAgws(void) {
                             temp_16_5 = temp_3_4->ammoId[x1_MenuWork.agws.weaponHand];
                             temp_3_4->ammoId[x1_MenuWork.agws.weaponHand] = 0;
                             if ((x1_MenuBulletCheck(temp_18_2, -1) != 0) && (temp_16_5 != 0)) {
-                                if ((X1_OVERLAY_CALL(1, x1_dataWpnGet)(temp_18_2)->defaultAmmoId != temp_16_5) ||
+                                if ((((WeaponWaglData *)X1_OVERLAY_CALL(1, x1_dataWpnGet)(temp_18_2))->defaultAmmoId != temp_16_5) ||
                                     (x1_dataBltBoxChk(temp_16_5) == 0)) {
                                     x1_dataBltBoxInc(temp_16_5);
                                 }
@@ -2334,7 +2334,7 @@ void x1_MenuAgws(void) {
                     temp_2_3->weaponId[x1_MenuWork.agws.weaponHand] = x1_MenuWork.agws.weaponId;
                     temp_2_3->hand[x1_MenuWork.agws.weaponHand] = x1_MenuWork.agws.weaponHandKind;
                     if (temp_2_3->weaponId[x1_MenuWork.agws.weaponHand] != 0) {
-                        temp_2_3->ammoId[x1_MenuWork.agws.weaponHand] = X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuWork.agws.weaponId)->defaultAmmoId;
+                        temp_2_3->ammoId[x1_MenuWork.agws.weaponHand] = ((WeaponWaglData *)X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuWork.agws.weaponId))->defaultAmmoId;
                     } else {
                         temp_2_3->ammoId[x1_MenuWork.agws.weaponHand] = 0;
                     }
@@ -2359,14 +2359,14 @@ void x1_MenuAgws(void) {
                     temp_19_2 = temp_2_8->ammoId[x1_MenuWork.agws.weaponHand];
                     temp_2_8->weaponId[x1_MenuWork.agws.weaponHand] = x1_MenuRWeaponCheck(x1_MenuWork.agws.weaponId, temp_2_7);
                     temp_2_8->hand[x1_MenuWork.agws.weaponHand] = temp_2_7;
-                    temp_2_8->ammoId[x1_MenuWork.agws.weaponHand] = X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuWork.agws.weaponId)->defaultAmmoId;
+                    temp_2_8->ammoId[x1_MenuWork.agws.weaponHand] = ((WeaponWaglData *)X1_OVERLAY_CALL(1, x1_dataWpnGet)(x1_MenuWork.agws.weaponId))->defaultAmmoId;
                     if (temp_21_2 != 0) {
                         x1_dataWpnBoxInc(temp_21_2);
                     }
                     x1_dataWpnBoxDec(x1_MenuWork.agws.weaponId);
                     if (temp_19_2 != 0) {
                         if (x1_MenuBulletCheck(temp_21_2, -1) != 0) {
-                            if (X1_OVERLAY_CALL(1, x1_dataWpnGet)(temp_21_2)->defaultAmmoId == temp_19_2) {
+                            if (((WeaponWaglData *)X1_OVERLAY_CALL(1, x1_dataWpnGet)(temp_21_2))->defaultAmmoId == temp_19_2) {
                                 if (x1_dataBltBoxChk(temp_19_2) == 0) {
                                     x1_dataBltBoxInc(temp_19_2);
                                 }
@@ -2435,7 +2435,7 @@ void x1_MenuAgws(void) {
                     if (previousAmmo != 0) {
                         weapon = org->weaponId[x1_MenuWork.agws.weaponHand];
                         if (weapon != 0) {
-                            if (X1_OVERLAY_CALL(1, x1_dataWpnGet)(weapon)->defaultAmmoId != previousAmmo || x1_dataBltBoxChk(previousAmmo) == 0)
+                            if (((WeaponWaglData *)X1_OVERLAY_CALL(1, x1_dataWpnGet)(weapon))->defaultAmmoId != previousAmmo || x1_dataBltBoxChk(previousAmmo) == 0)
                                 x1_dataBltBoxInc(previousAmmo);
                         } else {
                             x1_dataBltBoxInc(previousAmmo);
@@ -2443,7 +2443,7 @@ void x1_MenuAgws(void) {
                     }
                     if (x1_MenuWork.agws.ammoId != 0) {
                         weapon = org->weaponId[x1_MenuWork.agws.weaponHand];
-                        if (weapon != 0 && X1_OVERLAY_CALL(1, x1_dataWpnGet)(weapon)->defaultAmmoId != x1_MenuWork.agws.ammoId)
+                        if (weapon != 0 && ((WeaponWaglData *)X1_OVERLAY_CALL(1, x1_dataWpnGet)(weapon))->defaultAmmoId != x1_MenuWork.agws.ammoId)
                             x1_dataBltBoxDec(x1_MenuWork.agws.ammoId);
                     }
                     x1_MenuWork.agws.pendingState = AGWS_STATE_EQUIP;

@@ -85,7 +85,8 @@ int x1_PartyAttackerSet(int slot_index, int party_id, int attack_position);
  * to a combined party of six, and returns how many were stored. */
 int x1_PartyReserveGet(int *reserve_ids);
 
-int x1_dataCidGet(int chara_id);
+/* The battle overlay's character id of a party id (ov01/data_unit_org_get.c). */
+short x1_dataCidGet(unsigned int chara_id);
 int x1_PartyCharNumGet(void);
 int x1_PartyAgwsNumGet(void);
 int x1_PartyAttackerCheck(int party_id);

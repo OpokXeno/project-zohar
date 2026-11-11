@@ -179,6 +179,26 @@ void take_captures(Session *s, uint64_t frames) {
     }
 }
 
+/* Under the address sanitizer the free memory of the range and the guards behind its blocks are
+ * poisoned. The hash reads every committed byte, so its copy is not checked there. */
+#if defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define APP_RANGE_COPY_UNCHECKED 1
+#endif
+#endif
+#ifdef APP_RANGE_COPY_UNCHECKED
+__attribute__((no_sanitize("address"))) void copy_range(void *dst, const uint8_t *src, size_t n) {
+    volatile uint8_t *d = static_cast<volatile uint8_t *>(dst);
+    const volatile uint8_t *s = src;
+    for (size_t i = 0; i < n; i++)
+        d[i] = s[i];
+}
+#else
+void copy_range(void *dst, const uint8_t *src, size_t n) {
+    std::memcpy(dst, src, n);
+}
+#endif
+
 /* A hash of the game memory in use that does not depend on where the process's memory lies.
  * Runtime structures in the range hold host pointers, and their values change from run to run
  * with address space randomisation. Every aligned 64-bit word that has the form of a user space
@@ -192,7 +212,7 @@ uint64_t hash_game_memory(size_t bytes) {
     std::vector<uint64_t> words(8192);
     for (size_t at = 0; at < bytes; at += words.size() * 8) {
         size_t n = std::min(words.size() * 8, bytes - at);
-        std::memcpy(words.data(), base + at, n);
+        copy_range(words.data(), base + at, n);
         for (size_t i = 0; i < n / 8; i++) {
             uint64_t w = words[i];
             if (w >= first && w < last)

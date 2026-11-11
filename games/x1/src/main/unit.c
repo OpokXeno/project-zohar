@@ -198,16 +198,16 @@ extern void x1_MAP_updateUnitMPack(MapUnitRecord *peer);
 extern void x1_MAP_updateUnitSequence(MapUnitRecord *peer);
 extern void x1_MAP_updateUnitPartsSequence(MapUnitRecord *peer);
 extern void x1_MAP_updateUnitPartsSequence2(MapUnitRecord *peer);
-extern void x1_SEQ_rotYCNSUnitChr(void *unit);
-extern void x1_SEQ_transCNSUnitChr(void *unit);
-extern void x1_SEQ_scaleUnit(void *unit);
-extern void x1_SEQ_rotateUnit(void *unit);
-extern void x1_SEQ_moveUnitXZ(void *unit);
-extern void x1_SEQ_moveUnitChr(void *unit);
-extern void x1_SEQ_motionUnit(void *unit);
-extern void x1_SEQ_moveUnitSPL(void *unit);
-extern void x1_SEQ_rotateUnitSPL(void *unit);
-extern void x1_SEQ_scaleUnitSPL(void *unit);
+extern void x1_SEQ_rotYCNSUnitChr(MapUnitRecord *unit);
+extern void x1_SEQ_transCNSUnitChr(MapUnitRecord *unit);
+extern void x1_SEQ_scaleUnit(MapUnitRecord *unit);
+extern void x1_SEQ_rotateUnit(MapUnitRecord *unit);
+extern void x1_SEQ_moveUnitXZ(MapUnitRecord *unit);
+extern void x1_SEQ_moveUnitChr(MapUnitRecord *unit);
+extern void x1_SEQ_motionUnit(MapUnitRecord *unit);
+extern void x1_SEQ_moveUnitSPL(MapUnitRecord *unit);
+extern void x1_SEQ_rotateUnitSPL(MapUnitRecord *unit);
+extern void x1_SEQ_scaleUnitSPL(MapUnitRecord *unit);
 
 const char x1_algorithmFieldName[10] = "algorithm";
 
@@ -1656,7 +1656,7 @@ void x1_Java_xeno_Unit_setArgs__III(JThread *thread, UnitArgsWordCall *arguments
         return;
     }
     if ((unsigned int)(size - 1) < 4U) {
-        copyArgs(peer->args + offset, (u8 *)&value, size);
+        copyArgs(peer->work_area + offset, (u8 *)&value, size);
     }
 }
 
@@ -1686,7 +1686,7 @@ void x1_Java_xeno_Unit_getArgs__II(JThread *thread, UnitArgsGetCall *arguments, 
     }
     check = (unsigned int)(size - 1);
     if (check < 4U) {
-        copyArgs((u8 *)&result, peer->args + offset, size);
+        copyArgs((u8 *)&result, peer->work_area + offset, size);
         *failure_result = (u32)result;
     }
 }
@@ -1718,7 +1718,7 @@ void x1_Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread, UnitArgsSe
         return;
     }
     if (size > 0) {
-        copyArgs(peer->args, source->data, size);
+        copyArgs(peer->work_area, source->data, size);
     }
 }
 
@@ -2039,7 +2039,7 @@ void x1_Java_xeno_Unit_initElevatorFunc__(JThread *thread, UnitObjectCall *argum
     peer->elevator_task = x1_tyaElevatorTask;
     peer->elevator_state = 0;
     peer->elevator_field = object + py_offset;
-    x1_tyaElevatorTask(peer, py_offset);
+    x1_tyaElevatorTask(peer);
 }
 
 void x1_Java_xeno_Unit_map_shadow__I(JThread *thread, UnitIntCall *arguments) {

@@ -557,7 +557,7 @@ STAND_IN int x1_eBattleWinPageCheck4(void) {
     pageCheckCalls++;
     return --messageFramesLeft <= 0;
 }
-STAND_IN void x1_mapMulSet(const Vector4 *value) {
+STAND_IN void x1_mapMulSet(const union MapMultiplier *value) {
     (void)value;
 }
 

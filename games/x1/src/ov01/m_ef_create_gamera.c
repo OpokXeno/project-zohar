@@ -123,6 +123,7 @@ static void makeHermiteParams(int segment, GameraWork *state) {
     const HermiteVector *point_prev;
     const HermiteVector *point_end;
     const HermiteVector *point_next;
+    HermiteVector past_last;
 
     if (segment == 0) {
         point_prev = &state->control_points[0];
@@ -130,10 +131,22 @@ static void makeHermiteParams(int segment, GameraWork *state) {
         point_prev = &state->control_points[segment - 1];
     }
 
-    point_end = &state->control_points[segment + 1];
-    point_next = &state->control_points[segment + 2];
+    /* The head's last travel frame asks for segment 3, which has no end point: the original
+     * read the four path angles that follow the control points as that point. Those tangents
+     * are never evaluated, the head stops travelling on that frame. */
+    if (segment + 1 >= GAMERA_PATH_POINTS) {
+        past_last.x = state->path_angle[0];
+        past_last.y = state->path_angle[1];
+        past_last.z = state->path_angle[2];
+        past_last.w = state->path_angle[3];
+        point_end = &past_last;
+    } else {
+        point_end = &state->control_points[segment + 1];
+    }
     if (segment >= 2) {
         point_next = point_end;
+    } else {
+        point_next = &state->control_points[segment + 2];
     }
 
     x1_MMathCalcHermitePrm(&state->tangent_start, &state->tangent_end, point_prev, &state->control_points[segment],

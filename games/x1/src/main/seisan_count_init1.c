@@ -108,7 +108,7 @@ void x1_SeisanCountInit1(void) {
 
     memset(&SeisanCN, 0, sizeof(SeisanCN));
     for (chrNo = 1; chrNo < SEISAN_CHARACTER_COUNT + 1; chrNo++) {
-        SeisanCN.nextExp[chrNo - 1] = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo)->nextExp;
+        SeisanCN.nextExp[chrNo - 1] = ((SeisanCharRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo))->nextExp;
     }
 }
 
@@ -136,7 +136,7 @@ void x1_SeisanCountInit2(void) {
         int characterNo = result[i].characterNo;
         if ((unsigned int)(characterNo - 1) < SEISAN_CHARACTER_COUNT) {
             SeisanUnitRecord *unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(characterNo);
-            SeisanCharRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterNo);
+            SeisanCharRecord *character = (SeisanCharRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterNo);
 
             SeisanCN.targets[i].level = unit->level;
             SeisanCN.targets[i].hp = unit->hp;
@@ -206,7 +206,7 @@ void x1_SeisanCountMain(int mode) {
             characterNo = entries[i].characterNo;
             if ((unsigned int)(characterNo - 1) < SEISAN_CHARACTER_COUNT) {
                 unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(characterNo);
-                character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterNo);
+                character = (SeisanCharRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterNo);
 
                 unit->hp = x1_SeisanNumberCount(unit->hp, SeisanCN.targets[i].hp, 1, &moving);
                 unit->ep = x1_SeisanNumberCount(unit->ep, SeisanCN.targets[i].ep, 1, &moving);
@@ -261,7 +261,7 @@ void x1_SeisanCountMain(int mode) {
                 unsigned short restoredHP;
                 unsigned short restoredEP;
                 unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(characterNo);
-                character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterNo);
+                character = (SeisanCharRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterNo);
 
                 restoredHP = SeisanCN.targets[i].hp;
                 restoredEP = SeisanCN.targets[i].ep;
@@ -290,32 +290,37 @@ void x1_TskObjectSet2(TskObject *task, TskObjectWorker worker, void *data) {
 
 /*
  * Runs the task worker and removes the task once the settlement state is
- * finished.
+ * finished. The task slot passes the task prefix (the start of the TskObject),
+ * and the scheduler ignores the result.
  */
-void x1_tskTskMain2(TskObject *task) {
+int x1_tskTskMain2(XglTaskPrefix *prefix) {
+    TskObject *task = (TskObject *)prefix;
     TskObjectWorker worker = task->worker;
 
     if (x1_SeisanWork->state == SEISAN_STATE_FINISHED) {
         x1_xglTaskWaitRemove(&task->base);
-        return;
+        return 0;
     }
 
     if (task->state != 0) {
         if (task->state != 2)
-            return;
+            return 0;
     } else {
         worker(task, task->data);
         task->state = 2;
     }
 
     worker(task, task->data);
+    return 0;
 }
 
 /*
  * Time-and-money panel task: state 0 builds its window, tags, numbers and
- * sprites; state 2 slides the panel in or out and redraws it.
+ * sprites; state 2 slides the panel in or out and redraws it. The worker slot
+ * passes the panel as its data pointer.
  */
-static void SeisanTimeEx(TskObject *task, SeisanTimePanel *panel) {
+static void SeisanTimeEx(TskObject *task, void *data) {
+    SeisanTimePanel *panel = data;
     XglClock elapsed;
     short targetY;
     int i;
@@ -612,7 +617,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
         panel->levelFlashTimer = 0;
         {
             SeisanHissatuEntry *levelEntries = x1_SeisanResult->entries;
-            panel->previousLevel = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(levelEntries[panel->partySlot].characterNo)->level;
+            panel->previousLevel = ((SeisanUnitRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(levelEntries[panel->partySlot].characterNo))->level;
         }
         break;
     case 2: {
@@ -630,7 +635,7 @@ static void tskSeisanStatus(TskObject *task, void *data) {
         {
             unsigned int partySlot = panel->partySlot;
             SeisanHissatuEntry *characterEntries = x1_SeisanResult->entries;
-            character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterEntries[partySlot].characterNo);
+            character = (SeisanCharRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(characterEntries[partySlot].characterNo);
         }
         if (panel->levelFlashTimer)
             panel->levelFlashTimer--;
@@ -1188,21 +1193,21 @@ void x1_SeisanInit(void) {
     x1_xglStudioGetCamera2(3)->active = 1;
     x1_SeisanTask = (void *)work;
     work = x1_xglTaskInitial(work, 16, 0);
-    object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, (int (*)(XglTaskPrefix *))x1_tskTskMain2,
+    object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, x1_tskTskMain2,
                                            x1_SeisanTask ? x1_SeisanTask->active_tail : 0);
-    x1_TskObjectSet2(object, (TskObjectWorker)SeisanTimeEx, work);
+    x1_TskObjectSet2(object, SeisanTimeEx, work);
     work += sizeof(SeisanTimePanel);
-    object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, (int (*)(XglTaskPrefix *))x1_tskTskMain2,
+    object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, x1_tskTskMain2,
                                            x1_SeisanTask ? x1_SeisanTask->active_tail : 0);
     x1_TskObjectSet2(object, tskSeisanButton, work);
     work += sizeof(SeisanButtonWork);
-    object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, (int (*)(XglTaskPrefix *))x1_tskTskMain2,
+    object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, x1_tskTskMain2,
                                            x1_SeisanTask ? x1_SeisanTask->active_tail : 0);
     x1_TskObjectSet2(object, tskSeisanItem, work);
     work += sizeof(SeisanItemPanel);
     for (partySlot = 0; partySlot < 3; partySlot++) {
         status = (void *)work;
-        object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, (int (*)(XglTaskPrefix *))x1_tskTskMain2,
+        object = (TskObject *)x1_xglTaskEntryNext(x1_SeisanTask, x1_tskTskMain2,
                                                x1_SeisanTask ? x1_SeisanTask->active_tail : 0);
         x1_TskObjectSet2(object, tskSeisanStatus, status);
         status->partySlot = partySlot;
@@ -1228,7 +1233,7 @@ void x1_SeisanInit(void) {
     {
         int snapshotCharacter;
         for (snapshotCharacter = 1; snapshotCharacter < 13; snapshotCharacter++) {
-            SeisanCharRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(snapshotCharacter);
+            SeisanCharRecord *character = (SeisanCharRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(snapshotCharacter);
             before[snapshotCharacter - 1].techPoints = character->techPoints;
             before[snapshotCharacter - 1].skillPoints = character->skillPoints;
             before[snapshotCharacter - 1].specialPoints = character->specialPoints;
@@ -1236,8 +1241,8 @@ void x1_SeisanInit(void) {
         }
     }
     oldMoney = x1_dataMoneyBoxChk();
-    X1_OVERLAY_CALL(1, x1_calcResult)(x1_SeisanResult);
-    x1_SeisanMg = X1_OVERLAY_CALL(1, x1_monsGainPtrGet)();
+    X1_OVERLAY_CALL(1, x1_calcResult)((int *)x1_SeisanResult);
+    x1_SeisanMg = (SeisanMoneyData *)X1_OVERLAY_CALL(1, x1_monsGainPtrGet)();
     /* Add each reward to the character's snapshot total, clamping at the caps. */
     for (i = 0; i < 3; i++) {
         int characterNo = SeisanRewardCharacter(i);

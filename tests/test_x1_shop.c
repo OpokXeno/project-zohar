@@ -78,11 +78,12 @@ extern XglPadRecord x1_PadData[2];
 extern struct {
     short value[7];
 } x1_MenuShopPara;
-BattleItemPriceRecord *x1_dataItmGet(int item);
-BattleAccessoryPriceRecord *x1_dataAccGet(int accessory);
-BattleBulletPriceRecord *x1_dataAttGet(int bullet);
-BattleFramePriceRecord *x1_dataFrmGet(int frame);
-BattleEnginePriceRecord *x1_dataEngGet(int engine);
+/* The getters with their definitions' types: the test reads the records through the price views. */
+struct ItmRecord *x1_dataItmGet(int item);
+struct AccRecord *x1_dataAccGet(int accessory);
+struct AttRecord *x1_dataAttGet(int bullet);
+struct FrmRecord *x1_dataFrmGet(int frame);
+struct EngRecord *x1_dataEngGet(int engine);
 
 static int failures;
 static int checks;
@@ -236,12 +237,12 @@ static int base_price(int index) {
     int id = index & MENU_ENTRY_ID_MASK;
 
     switch ((unsigned int)index >> MENU_ENTRY_CATEGORY_SHIFT) {
-    case MENU_CATEGORY_ITEM: return x1_dataItmGet(id)->price.value;
+    case MENU_CATEGORY_ITEM: return ((BattleItemPriceRecord *)x1_dataItmGet(id))->price.value;
     case MENU_CATEGORY_WEAPON: return x1_batDatBuf.weapons[id - 1].price.value;
-    case MENU_CATEGORY_BULLET: return x1_dataAttGet(id)->price.value;
-    case MENU_CATEGORY_ACCESSORY: return x1_dataAccGet(id)->price.value;
-    case MENU_CATEGORY_FRAME: return x1_dataFrmGet(id)->price.value;
-    case MENU_CATEGORY_ENGINE: return x1_dataEngGet(id)->price.value;
+    case MENU_CATEGORY_BULLET: return ((BattleBulletPriceRecord *)x1_dataAttGet(id))->price.value;
+    case MENU_CATEGORY_ACCESSORY: return ((BattleAccessoryPriceRecord *)x1_dataAccGet(id))->price.value;
+    case MENU_CATEGORY_FRAME: return ((BattleFramePriceRecord *)x1_dataFrmGet(id))->price.value;
+    case MENU_CATEGORY_ENGINE: return ((BattleEnginePriceRecord *)x1_dataEngGet(id))->price.value;
     }
     return 0;
 }
@@ -480,7 +481,7 @@ static void do_check(int check) {
     case CHECK_WEAPON_STOCK: check_stock(1); break;
     case CHECK_WEAPON_COMPARE: {
         int weapon = record[20];
-        const BattleAccessoryPriceRecord *accessory = x1_dataAccGet(weapon);
+        const BattleAccessoryPriceRecord *accessory = (const BattleAccessoryPriceRecord *)x1_dataAccGet(weapon);
         short shown[7];
 
         memcpy(shown, x1_MenuShopPara.value, sizeof(shown));
@@ -556,8 +557,8 @@ void x1_ControlEntry(void *argument) {
     for (i = 0; i < 97; i++)
         x1_dataItmBoxInc(2);
     money_start = x1_dataMoneyBoxChk();
-    med_kit_price = x1_dataItmGet(1)->price.value;
-    med_kit_s_price = x1_dataItmGet(2)->price.value;
+    med_kit_price = ((BattleItemPriceRecord *)x1_dataItmGet(1))->price.value;
+    med_kit_s_price = ((BattleItemPriceRecord *)x1_dataItmGet(2))->price.value;
     printf("shop %d, money %d, Med Kit %d, Med Kit S %d (97 held)\n", SHOP_NUMBER, money_start, med_kit_price,
            med_kit_s_price);
     CHECK(record[0] == 1 && record[1] == 2);

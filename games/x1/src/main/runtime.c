@@ -14,6 +14,7 @@
 #include "main/fx_screen_mask.h"
 #include "main/game.h"
 #include "main/game_defocus.h"
+#include "zohar/zlog.h"
 #include "main/game_movie.h"
 #include "main/jthread.h"
 #include "main/look_at_player.h"
@@ -2013,13 +2014,38 @@ void x1_Java_xeno_util_Runtime_setDefocusQuick__IIII(JThread *thread, VMSlot *ar
     x1_GameDefocusQuickSet(arguments[0].i, arguments[1].i, arguments[2].i, arguments[3].i);
 }
 
-/* Native for Runtime.setDefocus(int, int, int[]): the table's elements, or null when no table is given. */
+/*
+ * Native for Runtime.setDefocus(int, int, int[]): the table's elements, or null when no table is given.
+ * GameDefocusSet copies GAME_DEFOCUS_LAYER_PARAMETERS words from the table. The original passed
+ * the table's data, so a shorter table was read past its end into the next object of the script
+ * heap. The layer types read at most their first eight parameters. The port copies the table's
+ * own elements and gives 0 for the words behind it, and reports a table shorter than that.
+ */
 void x1_Java_xeno_util_Runtime_setDefocus__IIaI(JThread *thread, VMSlot *arguments, VMSlot *result) {
     VMArrayHeader *table = x1_JNI_objectFromRef(x1_slotRef(&arguments[2]), sizeof(VMArrayHeader));
+    int settings[GAME_DEFOCUS_LAYER_PARAMETERS];
     int *elements = 0;
 
     if (table != 0) {
-        elements = x1_script_ref(table->data, sizeof(int) * (table->length > 0 ? (unsigned int)table->length : 1u));
+        unsigned int length = table->length > 0 ? (unsigned int)table->length : 0u;
+        const int *data = x1_script_ref(table->data, sizeof(int) * (length > 0 ? length : 1u));
+
+        if (data != 0) {
+            unsigned int i;
+            static int reported;
+
+            for (i = 0; i < GAME_DEFOCUS_LAYER_PARAMETERS; i++)
+                settings[i] = i < length ? data[i] : 0;
+            if (length < GAME_DEFOCUS_LAYER_PARAMETERS && !reported) {
+                static char text[96];
+
+                reported = 1;
+                snprintf(text, sizeof(text), "Runtime.setDefocus: GameDefocusSet reads 16 words of a table of %u (type %d)",
+                         length, arguments[1].i);
+                ZDBG_ORIGINAL_BUG(text);
+            }
+            elements = settings;
+        }
     }
     x1_GameDefocusSet(arguments[0].i, arguments[1].i, elements);
 }

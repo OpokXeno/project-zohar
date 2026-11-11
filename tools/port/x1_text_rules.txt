@@ -325,6 +325,7 @@ where expr  method -> descriptor != 0 ? method -> descriptor -> bytes : ident
 string src/ov01/battle_init.c x1_specNusumuProc "Stole " text
 string src/ov01/battle_init.c x1_specNusumuProc "Couldn't steal anything!" text
 string src/main/find_native_method.c reportMissingNative "(a name that is too long)" debug
+string src/main/runtime.c x1_Java_xeno_util_Runtime_setDefocus__IIaI "Runtime.setDefocus: GameDefocusSet reads 16 words of a table of %u (type %d)" debug
 string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Hp" text
 string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Ep" text
 string src/main/menu_top_command_check.c x1_MenuStatusDisp "\001Lv" text

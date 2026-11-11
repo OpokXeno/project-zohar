@@ -102,7 +102,7 @@ static int checks;
     } while (0)
 
 /* Functions of the overlay and of the main unit without a public prototype. */
-Vector4 *x1_dataPosTblGet(int id);
+void *x1_dataPosTblGet(int id);
 void *x1_dataUnitOrgGet(int chrNo);
 void *x1_objWorkGet(void);
 void x1_battleProc(void);

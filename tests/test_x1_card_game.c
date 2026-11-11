@@ -14,6 +14,7 @@
  * Exit code 77 means that the pack is not there, or that the card rules of the files ported by
  * the other half of the overlay (card_fread.c, card_play_sound1.c) are not linked yet: their
  * stand-ins leave the card table empty. */
+#include "main/nml_model_set.h"
 #include "main/xgl_cd.h"
 #include "ov10/card_deck_chk.h"
 #include "ov10/card_fread.h"
@@ -277,7 +278,10 @@ int main(void) {
         work.command.input[1].held = 0;
         work.command.input[1].repeat = 0;
         x1_CardGameProc(0, &window, &work, 0);
-        x1_nml_frame_flip();
+        /* What the render step does after each frame: the model library's flush ends the
+         * frame's entries and flips its frame memory. Flipping the memory alone would leave
+         * the entries (the parent records among them) on records the flip later reuses. */
+        x1_nmlModelFlushClear();
 
         if (work.command.phase != last_phase || work.command.turn != last_turn) {
             phase_changes++;

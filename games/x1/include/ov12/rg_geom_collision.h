@@ -4,11 +4,14 @@
 #include "shared.h"
 #include "ov12/rg_geom.h"
 
+struct RgBgCollision;
+
 /*
- * A collision-response callback: called with the object it belongs to and the
- * contact point of the hit.
+ * A collision-response callback: called with the geometry it belongs to and the
+ * hit record (contact point, normal, other collider) the collision job filled.
+ * It holds the group handlers of RgGameColiArg, so it has their type.
  */
-typedef void (*RgGeomColiCallback)(void *object, RgVector contact);
+typedef void (*RgGeomColiCallback)(RgGeom *object, struct RgBgCollision *collision);
 
 /*
  * A pair of geometries to test, each with the callback to run when the other

@@ -2190,7 +2190,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
     Vector4 sway;
     Matrix inverse;
     Matrix relative;
-    ExGroundQuery ground;
+    UnduParam ground;
     ExCollisionRequest collision;
     Vector4 firstDirection;
     Vector4 secondDirection;
@@ -2351,7 +2351,7 @@ ExMotionChannel *x1_EXM_CalcExMotion(ExMotionJointWork *work, ExMotionChannel *c
                         response = owner->translate_y - owner->position.y + 0.07f;
                     } else {
                         x1_UnduParamInit(&ground);
-                        ground.attribute_mask = 0x800;
+                        ground.attrMask = 0x800;
                         response = x1_UnduCheck(&work->root_matrix.flat[12], 0, &ground) -
                                    work->root_matrix.flat[13] + 0.07f;
                     }

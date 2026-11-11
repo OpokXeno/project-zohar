@@ -195,10 +195,11 @@ extern void x1_TanakaTest(void);
 extern void x1_xglRenderClearDepth(void);
 extern void x1_nmlModelInit(void);
 extern void x1_dataSpecLearnSet(int category, int item);
-/* OV01's dataUnitInitGet and dataGainGet. */
-extern UmnUnitInitRecord *x1_dataUnitInitGet(int unit_id);
-extern UmnGainRecord *x1_dataGainGet(int unit_id);
-extern const char *const *x1_dataEnemyNameGet(int unit_id);
+/* OV01's dataUnitInitGet, dataGainGet and dataEnemyNameGet. They return the overlay's own
+ * records, which the menus read through the views above. */
+extern struct UnitInitData *x1_dataUnitInitGet(int unit_id);
+extern struct GainRecord *x1_dataGainGet(int unit_id);
+extern const char **x1_dataEnemyNameGet(int unit_id);
 extern void x1_UmnMain(void);
 
 #endif /* SRC_MAIN_WINDOW_TEX_LOAD_H */

@@ -21,6 +21,11 @@ const char x1_geomBallAssertBallNotNil[16] = "pBall != NIL";
 
 const char x1_geomBallSourcePath[24] = "../rg_geom_ball.euc.c";
 
+/* The geometry pass-time slot passes the geometry record, which begins the ball. */
+static void x1_RgGeomBallPassTimeMethod(void *geom, float deltaTime) {
+    x1_RgGeomBallPassTime(geom, deltaTime);
+}
+
 /* Initializes the point part, sets the ball geom type and pass-time method,
  * and stores the radius. */
 void x1_InitRgGeomBall(RgGeomBall *pBall, float radius, float weight) {
@@ -29,7 +34,7 @@ void x1_InitRgGeomBall(RgGeomBall *pBall, float radius, float weight) {
     }
     x1_InitRgGeomPoint(&pBall->point, weight);
     x1_RgGeomSetType(&pBall->point.geom, RG_GEOM_TYPE_BALL);
-    x1_RgGeomSetPassTimeMeshod(&pBall->point.geom, (RgGeomPassTimeMethod)x1_RgGeomBallPassTime);
+    x1_RgGeomSetPassTimeMeshod(&pBall->point.geom, x1_RgGeomBallPassTimeMethod);
     pBall->radius = radius;
 }
 

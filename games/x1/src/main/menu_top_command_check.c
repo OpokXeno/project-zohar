@@ -10,6 +10,7 @@
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
+#include "zohar/zlog.h"
 #include "x1_text.h"
 
 /* TopMenu states (MenuWork.state). */
@@ -99,7 +100,7 @@ extern unsigned char *x1_MenuTairetuModelLexAddr;
 
 char *x1_MenuTagTextGet(int index);
 int x1_MenuMaryIdChange(int id);
-static void tskMenuTaiPointa(MenuPointaTask *task);
+static int tskMenuTaiPointa(XglTaskPrefix *prefix);
 void x1_xglLightIntensityAmbient(void *light, void *intensity);
 void x1_xglLightIntensityParallel(void *light, int index, void *intensity);
 void x1_xglLightDirection(void *light, int index, void *direction);
@@ -107,7 +108,7 @@ void x1_nmlModelEntry(NmlModel *model);
 void x1_xglRotTransPersN(void *destination, Matrix4 *matrix, const Vector4 *points, int count, int cameraId);
 
 void x1_endPrintDirectLine(MenuModelLinePoint *line);
-int x1_WindowTexAddrGet(int index);
+unsigned char *x1_WindowTexAddrGet(int index);
 static const float pointerTargetRotationVector[4] = {1.57079637f, 0.0f, 0.0f, 1.0f};
 
 static const MenuLightingSources menuLightingDefaults = {
@@ -137,9 +138,18 @@ static inline MenuStatusValuePair MenuStatusEncodeValue(short current, short max
 }
 
 /* Index 3 reads past the three attack slots: the halfword at +0x3c, the first
- * halfword of the first technique record. */
+ * halfword of the first technique record: its first two level bytes in the
+ * console's little-endian order. */
 static inline unsigned short MenuPointaGuardWord(MenuPointaTask *task) {
     PartyDataPrefix *party = x1_PartyDataGet();
+    if (task->index >= 3) {
+        static int reported;
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("tskMenuTaiPointa: the fourth pointer reads the first technique record as a party id");
+        }
+        return (unsigned short)(party->tech_records[0].level[0] | party->tech_records[0].level[1] << 8);
+    }
     return party->attack_slots[task->index].party_id;
 }
 
@@ -533,8 +543,10 @@ void x1_TopMenu(void) {
 /*
  * Task that animates the formation model while command 0 is active and draws
  * its wireframe grid; it removes itself when command 12 is set.
+ * The task slot passes the task prefix and the scheduler ignores the result.
  */
-static void tskMenuTai(MenuTaiTask *task) {
+static int tskMenuTai(XglTaskPrefix *prefix) {
+    MenuTaiTask *task = (MenuTaiTask *)prefix;
     Vector4 targetRotation;
     StudioLight light;
     MenuLightingSources sources;
@@ -554,7 +566,7 @@ static void tskMenuTai(MenuTaiTask *task) {
 
     if (x1_MenuWork.command == 12) {
         x1_xglTaskWaitRemove(&task->link);
-        return;
+        return 0;
     }
     switch (task->state) {
     case MENU_TOP_TASK_INIT:
@@ -718,13 +730,16 @@ static void tskMenuTai(MenuTaiTask *task) {
         }
         break;
     }
+    return 0;
 }
 
 /*
  * Task that places the formation pointer on its party slot and draws it while
  * command 0 is active. Slot 3 has no formation position, so its pointer stays off.
+ * The task slot passes the task prefix and the scheduler ignores the result.
  */
-static void tskMenuTaiPointa(MenuPointaTask *task) {
+static int tskMenuTaiPointa(XglTaskPrefix *prefix) {
+    MenuPointaTask *task = (MenuPointaTask *)prefix;
     MenuFormationPositions positions;
     Vector4 targetScale;
     StudioLight light;
@@ -734,7 +749,7 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
 
     if (x1_MenuWork.command == 12 || MenuPointaGuardWord(task) == 0 || MenuPointaGuardWord(task) >= 17) {
         x1_xglTaskWaitRemove(&task->link);
-        return;
+        return 0;
     }
     switch (task->state) {
     case MENU_TOP_TASK_INIT: {
@@ -837,6 +852,7 @@ static void tskMenuTaiPointa(MenuPointaTask *task) {
     }
     default: break;
     }
+    return 0;
 }
 
 /*
@@ -872,7 +888,7 @@ unsigned char *x1_MenuBackModelSet(unsigned char *allocationStart) {
     /* One pointer task per slot 0 to 3. */
     pointaIndex = 0;
     do {
-        int (*pointaCallback)(XglTaskPrefix *) = (int (*)(XglTaskPrefix *))tskMenuTaiPointa;
+        int (*pointaCallback)(XglTaskPrefix *) = tskMenuTaiPointa;
         MenuPointaTask *task = (MenuPointaTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, pointaCallback,
                                                                   x1_MenuTask_XMX ? x1_MenuTask_XMX->active_tail : 0);
         if (task != 0) {
@@ -897,7 +913,7 @@ unsigned char *x1_MenuBackModelSet(unsigned char *allocationStart) {
             if (party->attack_slots[modelIndex].party_id >= 17) {
                 break;
             }
-            task = (MenuTaiTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, (int (*)(XglTaskPrefix *))tskMenuTai,
+            task = (MenuTaiTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, tskMenuTai,
                                                    x1_MenuTask_XMX ? x1_MenuTask_XMX->active_tail : 0);
             if (task != 0) {
                 MenuModelTransform *base;
@@ -944,8 +960,8 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
     } else {
         chrNo = work->chrNo;
     }
-    para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
-    exp = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
+    para = (MenuStatusPara *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
+    exp = (MenuStatusExp *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
 
     switch (window->state) {
     case WINDOWDX_STATE_OPEN:
@@ -1407,9 +1423,10 @@ void x1_MenuStatusDisp(WindowDX *window, void *arg) {
 /*
  * Info bar callback: on open it resets the text state; when ready it draws the
  * frame and the help text, with a scroll mark for multi-line text.
- * WindowDX discards this callback's return value.
+ * The original returns int (0), which WindowDX discards. The port gives it the type of
+ * the close callback slot it is stored in and called through.
  */
-int x1_MenuInfoWindow(WindowDX *window, void *arg) {
+void x1_MenuInfoWindow(WindowDX *window, void *arg) {
     MenuTopInfoPanel *panel = arg;
     const char *scan;
     int i;
@@ -1539,16 +1556,16 @@ int x1_MenuInfoWindow(WindowDX *window, void *arg) {
         x1_endPrintExtFunc(panel->clip.color, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_RESET, 0);
         break;
     }
-    return 0;
 }
 
 /*
  * Command window callback: on open it resets the marker and the row messages;
  * when ready it draws the command rows (dimmed when locked) or, for the
  * single-line layouts, the text under its heading.
- * WindowDX discards this callback's return value.
+ * The original returns int (0), which WindowDX discards. The port gives it the type of
+ * the close callback slot it is stored in and called through.
  */
-int x1_MenuSelectWindow(WindowDX *window, void *arg) {
+void x1_MenuSelectWindow(WindowDX *window, void *arg) {
     MenuTopMenuPanel *panel = arg;
     short rowShift;
     int i;
@@ -1745,7 +1762,6 @@ int x1_MenuSelectWindow(WindowDX *window, void *arg) {
         }
         break;
     }
-    return 0;
 }
 
 void x1_MenuPasWindow(WindowDX *window, void *arg) {}

@@ -65,7 +65,7 @@ int x1_SkillCharPointPlus(int character_id, int point_delta) {
     if (character_index == 0 || character_index >= SKILL_CHARACTER_ID_END)
         return 0;
 
-    character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(character_index);
+    character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(character_index);
     party = x1_PartyDataGet();
     character_points = character->skill_points - point_delta;
     if (character_points < 0)
@@ -245,7 +245,7 @@ void x1_MenuSkillInfoMain(void) {
         if (x1_MenuWork.list_select < 0) {
             x1_eMessageCpy(work->message, x1_skillEmptyText);
         } else if ((short)x1_MenuSortGet(0, x1_MenuWork.list_select) != 0) {
-            SkillRecord *skill = X1_OVERLAY_CALL(1, x1_dataAccGet)((short)x1_MenuSortGet(0, x1_MenuWork.list_select));
+            SkillRecord *skill = (SkillRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)((short)x1_MenuSortGet(0, x1_MenuWork.list_select));
 
             if (work->reasonShown == 0) {
                 x1_eMessageCpy(work->message, skillHelp[0]);
@@ -255,7 +255,7 @@ void x1_MenuSkillInfoMain(void) {
                 if (skill->prerequisite != 0)
                     x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataSklNameGet)(skill->prerequisite)[1]);
             } else if (x1_MenuWork.list_accessory != 0) {
-                if (X1_OVERLAY_CALL(1, x1_dataAccGet)(x1_MenuWork.list_accessory)->prerequisite == 0)
+                if (((SkillRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(x1_MenuWork.list_accessory))->prerequisite == 0)
                     x1_eMessageCpy(work->message, learnHelp[1]);
                 else if (X1_OVERLAY_CALL(1, x1_dataSkillLearnGet)(x1_MenuWork.characterNo, skill->prerequisite) != 0)
                     x1_eMessageCpy(work->message, learnHelp[0]);
@@ -264,7 +264,7 @@ void x1_MenuSkillInfoMain(void) {
         break;
     case SKILL_EXTRACT:
         if (x1_MenuWork.flags & MENU_FLAG_ENTER) {
-            SkillRecord *skill = X1_OVERLAY_CALL(1, x1_dataAccGet)((short)x1_MenuSortGet(0, x1_MenuWork.list_select));
+            SkillRecord *skill = (SkillRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)((short)x1_MenuSortGet(0, x1_MenuWork.list_select));
 
             x1_eMessageCpy(work->message, skillHelp[0]);
             if (skill->prerequisite != 0)
@@ -571,14 +571,14 @@ void x1_MenuSkillExMain(void) {
             PlayerRecord *character;
 
             work->number[i].x1_digits = 4;
-            character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+            character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
             work->number[i].value = character->skill_points;
         }
         x1_eNumberMain(&work->number[i]);
     }
     /* Writes the colour escape bytes of this message string in place, although it is read-only data. */
     messageColor = (char *)msg00_3_0036DD78[2] + 1;
-    unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
+    unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
     if (x1_MenuWork.list_select < 0 || unit->skillId[0] + unit->skillId[1] + unit->skillId[2] == 0) {
         messageColor[2] = SKILL_TINT_DIM;
         messageColor[1] = SKILL_TINT_DIM;
@@ -701,7 +701,7 @@ void x1_MenuSkillSetListMain(void) {
             targetX = 16;
         x1_MoveSlide(&self->window.x, &targetX, 3.0f);
         x1_WindowDXMain(&self->window);
-        unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
+        unit = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
         for (i = 0; i < 3; i++) {
             if (unit->skillId[i] != 0) {
                 self->message[i].x = self->window.x + 43;
@@ -878,7 +878,7 @@ static int MenuSkillListChange00(void) {
     int *sortRow = x1_MenuSortAddrGet(0);
     MenuListEntry *rows = x1_MenuListGet(0);
     WindowSPCursor *window = &x1_MenuSkillList->window;
-    PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+    PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
     int count;
     int i;
 
@@ -887,7 +887,7 @@ static int MenuSkillListChange00(void) {
     count = x1_MenuSortCheck(0);
     for (i = 0; i < count; i++) {
         short skillId = sortRow[i];
-        SkillRecord *record = X1_OVERLAY_CALL(1, x1_dataAccGet)(skillId);
+        SkillRecord *record = (SkillRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(skillId);
         int cost = x1_SkillGetPtGet(skillId);
         int characterLevel = x1_SkillCharSkillLvGet(x1_MenuWork.characterNo);
 
@@ -1100,31 +1100,32 @@ void x1_MenuSkill(void) {
         x1_SkillDataBuf = __builtin_align_up(heap, SKILL_ALIGN);
         x1_xglCdReadFile(x1_skillDataPath, x1_SkillDataBuf, 0, 1);
         heap = (unsigned char *)x1_SkillDataBuf + SKILL_DATA_SIZE;
-        x1_MenuSkillPas = heap;
+        /* Each block starts at the alignment its 64-bit pointers need. */
+        x1_MenuSkillPas = __builtin_align_up(heap, __alignof__(*x1_MenuSkillPas));
         heap = x1_MenuSkillPas + 1;
         x1_MenuSkillPas->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillInfo = heap;
+        x1_MenuSkillInfo = __builtin_align_up(heap, __alignof__(*x1_MenuSkillInfo));
         heap = x1_MenuSkillInfo + 1;
         x1_MenuSkillInfo->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillStatus = heap;
+        x1_MenuSkillStatus = __builtin_align_up(heap, __alignof__(*x1_MenuSkillStatus));
         heap = x1_MenuSkillStatus + 1;
         x1_MenuSkillStatus->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillMenu = heap;
+        x1_MenuSkillMenu = __builtin_align_up(heap, __alignof__(*x1_MenuSkillMenu));
         heap = x1_MenuSkillMenu + 1;
         x1_MenuSkillMenu->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillEx = heap;
+        x1_MenuSkillEx = __builtin_align_up(heap, __alignof__(*x1_MenuSkillEx));
         heap = x1_MenuSkillEx + 1;
         x1_MenuSkillEx->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillL1R1 = heap;
+        x1_MenuSkillL1R1 = __builtin_align_up(heap, __alignof__(*x1_MenuSkillL1R1));
         heap = x1_MenuSkillL1R1 + 1;
         x1_MenuSkillL1R1->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillSetList = heap;
+        x1_MenuSkillSetList = __builtin_align_up(heap, __alignof__(*x1_MenuSkillSetList));
         heap = x1_MenuSkillSetList + 1;
         x1_MenuSkillSetList->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillCategory = heap;
+        x1_MenuSkillCategory = __builtin_align_up(heap, __alignof__(*x1_MenuSkillCategory));
         heap = x1_MenuSkillCategory + 1;
         x1_MenuSkillCategory->state = SKILL_BLOCK_INIT;
-        x1_MenuSkillList = heap;
+        x1_MenuSkillList = __builtin_align_up(heap, __alignof__(*x1_MenuSkillList));
         x1_MenuSkillList->state = SKILL_BLOCK_INIT;
         x1_MenuWork.next_state = SKILL_CHARACTER;
         x1_MenuWork.wait = SKILL_WAIT_OPEN;
@@ -1299,8 +1300,8 @@ void x1_MenuSkill(void) {
             }
             if (x1_PadData[0].pressed == PAD_CIRCLE && x1_MenuWork.list_select >= 0) {
                 short accessory = x1_MenuSortGet(0, x1_MenuWork.list_select);
-                SkillRecord *data = X1_OVERLAY_CALL(1, x1_dataAccGet)(accessory);
-                PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+                SkillRecord *data = (SkillRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(accessory);
+                PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
                 int cost = x1_SkillGetPtGet(accessory);
 
                 if (data->prerequisite != 0 && x1_SkillCharSkillLvGet(x1_MenuWork.characterNo) >= x1_SkillSetLvGet(accessory) &&
@@ -1355,7 +1356,7 @@ void x1_MenuSkill(void) {
     case SKILL_EXTRACT:
         if (x1_MenuWork.flags & MENU_FLAG_ENTER) {
             short accessory = x1_MenuSortGet(0, x1_MenuWork.list_select);
-            SkillRecord *data = X1_OVERLAY_CALL(1, x1_dataAccGet)(accessory);
+            SkillRecord *data = (SkillRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(accessory);
             int cost = x1_SkillGetPtGet(accessory);
 
             X1_OVERLAY_CALL(1, x1_dataSkillLearnSet)(x1_MenuWork.characterNo, data->prerequisite);

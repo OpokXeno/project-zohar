@@ -2875,7 +2875,7 @@ static void XtxDecode(void) {
 static __attribute__((unused)) void Dummy(void) {
     x1_tyaCaptureStart(0, 0);
     x1_tyaCaptureEnd();
-    x1_tyaElevatorTask(0, 0);
+    x1_tyaElevatorTask(0);
     x1_tyaMenuBgEntry(0, 0);
     x1_tyaDisplaySetting(0);
     x1_tyaDrawGauge(0);

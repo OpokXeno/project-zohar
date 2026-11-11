@@ -78,7 +78,7 @@ int x1_xglSoundSendSwd(void *swd, int bank) {
     int returned;
 
     if (bank < 0) {
-        entry = x1_SoundWork.channels - 1 - bank;
+        entry = &x1_SoundWork.channels[-1 - bank];
         if (entry->sequence != SOUND_HANDLE_NONE) {
             x1_SsdStopSequence(entry->sequence);
             do {

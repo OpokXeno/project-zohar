@@ -180,24 +180,45 @@ void x1_dataBatDatLoad(void);
 static void *unit_init_get(int entry) {
     return x1_dataUnitInitGet(entry);
 }
-void *x1_dataTecGet(int entry);
-void *x1_dataNormInitGet(int entry);
-void *x1_dataSpecInitGet(int entry);
-void *x1_dataEtherInitGet(int entry);
-void *x1_dataWpnGet(int entry);
-void *x1_dataEthGet(int entry);
-void *x1_dataItmGet(int entry);
-void *x1_dataAttGet(int entry);
-void *x1_dataAccGet(int entry);
-void *x1_dataSklGet(int entry);
-void *x1_dataGainGet(int entry);
+/* The getters with their definitions' types (the records the test does not read stay incomplete). */
+TecRecord *x1_dataTecGet(int entry);
+struct NormalInitRecord *x1_dataNormInitGet(int entry);
+struct SpecialInitRecord *x1_dataSpecInitGet(int entry);
+struct EtherInitRecord *x1_dataEtherInitGet(int entry);
+WpnRecord *x1_dataWpnGet(int entry);
+EthRecord *x1_dataEthGet(int entry);
+struct ItmRecord *x1_dataItmGet(int entry);
+struct AttRecord *x1_dataAttGet(int entry);
+struct AccRecord *x1_dataAccGet(int entry);
+struct SklRecord *x1_dataSklGet(int entry);
+struct GainRecord *x1_dataGainGet(int entry);
 unsigned char *x1_dataExpTblGet(void);
-void *x1_dataParaTblGet(int entry);
-void *x1_dataSpecTblGet(int entry);
-void *x1_dataDefEquipGet(int entry);
-void *x1_dataFrmGet(int entry);
-void *x1_dataEngGet(int entry);
+struct ParameterRecord *x1_dataParaTblGet(int entry);
+struct SpecialTableRecord *x1_dataSpecTblGet(int entry);
+struct DefaultEquipmentRecord *x1_dataDefEquipGet(int entry);
+struct FrmRecord *x1_dataFrmGet(int entry);
+struct EngRecord *x1_dataEngGet(int entry);
 void *x1_dataUnitOrgGet(int id);
+/* The section table reads every getter as a byte address. */
+#define SECTION_GETTER(name)                                                                                           \
+    static void *name##_bytes(int entry) {                                                                             \
+        return name(entry);                                                                                            \
+    }
+SECTION_GETTER(x1_dataTecGet)
+SECTION_GETTER(x1_dataNormInitGet)
+SECTION_GETTER(x1_dataSpecInitGet)
+SECTION_GETTER(x1_dataEtherInitGet)
+SECTION_GETTER(x1_dataWpnGet)
+SECTION_GETTER(x1_dataEthGet)
+SECTION_GETTER(x1_dataItmGet)
+SECTION_GETTER(x1_dataAttGet)
+SECTION_GETTER(x1_dataAccGet)
+SECTION_GETTER(x1_dataSklGet)
+SECTION_GETTER(x1_dataParaTblGet)
+SECTION_GETTER(x1_dataSpecTblGet)
+SECTION_GETTER(x1_dataDefEquipGet)
+SECTION_GETTER(x1_dataFrmGet)
+SECTION_GETTER(x1_dataEngGet)
 void x1_dataPlUnitInit(void);
 void x1_dataBattleInit(void);
 void x1_dataUnitInitSet(BattleUnit *unit, int charaId);
@@ -228,23 +249,23 @@ typedef struct Section {
 
 static const Section sections[18] = {
     {"unitInit", 0x0050, 0x34, 186, unit_init_get},
-    {"technique", 0x2618, 0x18, 871, x1_dataTecGet},
-    {"normalInit", 0x77C0, 0x0C, 186, x1_dataNormInitGet},
-    {"specialInit", 0x8078, 0x0C, 16, x1_dataSpecInitGet},
-    {"etherInit", 0x8138, 0x18, 186, x1_dataEtherInitGet},
-    {"weapon", 0x92A8, 0x20, 115, x1_dataWpnGet},
-    {"eth", 0xA108, 0x0C, 178, x1_dataEthGet},
-    {"itm", 0xA960, 0x14, 72, x1_dataItmGet},
-    {"att", 0xAF00, 0x0E, 178, x1_dataAttGet},
-    {"accessory", 0xB8BC, 0x10, 180, x1_dataAccGet},
-    {"skill", 0xC3FC, 0x08, 90, x1_dataSklGet},
+    {"technique", 0x2618, 0x18, 871, x1_dataTecGet_bytes},
+    {"normalInit", 0x77C0, 0x0C, 186, x1_dataNormInitGet_bytes},
+    {"specialInit", 0x8078, 0x0C, 16, x1_dataSpecInitGet_bytes},
+    {"etherInit", 0x8138, 0x18, 186, x1_dataEtherInitGet_bytes},
+    {"weapon", 0x92A8, 0x20, 115, x1_dataWpnGet_bytes},
+    {"eth", 0xA108, 0x0C, 178, x1_dataEthGet_bytes},
+    {"itm", 0xA960, 0x14, 72, x1_dataItmGet_bytes},
+    {"att", 0xAF00, 0x0E, 178, x1_dataAttGet_bytes},
+    {"accessory", 0xB8BC, 0x10, 180, x1_dataAccGet_bytes},
+    {"skill", 0xC3FC, 0x08, 90, x1_dataSklGet_bytes},
     {"gain", 0xC6CC, 0x14, 154, 0},
     {"experience", 0xD2D4, 0x04, 99, 0},
-    {"parameter", 0xD460, 0x20, 16, x1_dataParaTblGet},
-    {"specialTable", 0xD660, 0x20, 16, x1_dataSpecTblGet},
-    {"defaultEquipment", 0xD860, 0x20, 32, x1_dataDefEquipGet},
-    {"frame", 0xDC60, 0x10, 41, x1_dataFrmGet},
-    {"eng", 0xDEF0, 0x0C, 40, x1_dataEngGet},
+    {"parameter", 0xD460, 0x20, 16, x1_dataParaTblGet_bytes},
+    {"specialTable", 0xD660, 0x20, 16, x1_dataSpecTblGet_bytes},
+    {"defaultEquipment", 0xD860, 0x20, 32, x1_dataDefEquipGet_bytes},
+    {"frame", 0xDC60, 0x10, 41, x1_dataFrmGet_bytes},
+    {"eng", 0xDEF0, 0x0C, 40, x1_dataEngGet_bytes},
 };
 
 int main(void) {

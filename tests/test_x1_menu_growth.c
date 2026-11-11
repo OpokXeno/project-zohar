@@ -104,13 +104,14 @@ typedef struct TreeSystemHead {
 } TreeSystemHead;
 extern TreeSystemHead *x1_EtherTreeSystem;
 
-PlayerRecord *x1_dataPlChaGet(int cid);
-UnitOrgRecord *x1_dataUnitOrgGet(int id);
+/* The definitions' own types: the test converts the results to its record views. */
+struct PlCharacter *x1_dataPlChaGet(int cid);
+void *x1_dataUnitOrgGet(int id);
 int x1_dataEtherLearnGet(int cid, int etherId);
 void x1_dataEtherLearnSet(int cid, int etherId, int selector);
 int x1_dataSkillLearnGet(int cid, int skillId);
 short x1_dataSpecLearnGet(int cid, int specialId);
-BattleAccessoryPriceRecord *x1_dataAccGet(int id);
+struct AccRecord *x1_dataAccGet(int id);
 EthRecord *x1_dataEthGet(int id);
 
 extern XglPadRecord x1_PadData[2];
@@ -187,7 +188,7 @@ void x1_MenuSortSet(int bufferIndex, int categoryMask, int filter) {
 
             if (x1_dataAccBoxChk(id) <= 0)
                 continue;
-            accessory = X1_OVERLAY_CALL(1, x1_dataAccGet)(id);
+            accessory = ((BattleAccessoryPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(id));
             if (requiresSkill != 0 && accessory->associatedId == 0)
                 continue;
             if ((category == 0 && accessory->category == 1) || (category == 1 && accessory->category == 0) ||
@@ -208,7 +209,7 @@ void x1_MenuSortSet(int bufferIndex, int categoryMask, int filter) {
                     *entry++ = (id & MENU_ENTRY_ID_MASK) + MENU_ENTRY_ETHER_BASE;
             }
         } else {
-            UnitOrgRecord *unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)((short)filter);
+            UnitOrgRecord *unit = ((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)((short)filter));
 
             for (id = 0; id < UNIT_ORG_ETHER_SLOTS && unit->etherId[id] != 0; id++)
                 *entry++ = (unit->etherId[id] & MENU_ENTRY_ID_MASK) + MENU_ENTRY_ETHER_BASE;
@@ -221,7 +222,13 @@ int *x1_MenuSortAddrGet(int listIndex) {
     return sort_buffer[listIndex];
 }
 
+/* A negative entry reads in front of the list as menu_1.c does: the end of the list before it,
+ * or below list 0 the tail of the file name buffer, which is zero here. */
 int x1_MenuSortGet(int listIndex, int entryIndex) {
+    if (entryIndex < 0) {
+        int flat = listIndex * LIST_CAPACITY + entryIndex;
+        return flat >= 0 ? sort_buffer[flat / LIST_CAPACITY][flat % LIST_CAPACITY] : 0;
+    }
     return sort_buffer[listIndex][entryIndex];
 }
 
@@ -465,7 +472,7 @@ static void check_ether_trees(void) {
 
     printf("ether trees:\n");
     for (chr = 1; chr <= 7; chr++) {
-        PlayerRecord saved = *X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chr);
+        PlayerRecord saved = *((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chr));
         const EtherTreeObjectData *root;
         int nodes = 0;
         int jouto = 0;
@@ -505,13 +512,13 @@ static void check_ether_trees(void) {
         CHECK(jouto == 1);
         CHECK(nodes <= 16); /* the line table holds 16 lines */
         printf("    %d ethers in the tree, %d transferred\n", nodes, jouto);
-        *X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chr) = saved;
+        *((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chr)) = saved;
     }
 }
 
 /* ---- The ether page: an evolution ---- */
 static void ether_page(void) {
-    PlayerRecord *shion = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(CHR_SHION);
+    PlayerRecord *shion = ((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(CHR_SHION));
     int etherId = 0;
     int childId = 0;
     int childSlot = 0;
@@ -638,7 +645,7 @@ static TecDataFileRecord tecdata(int chr, int point) {
 }
 
 static void tec_page(void) {
-    PlayerRecord *shion = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(CHR_SHION);
+    PlayerRecord *shion = ((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(CHR_SHION));
     TecInitEntry *save = x1_MenuTecSaveDataGet(CHR_SHION);
     TecInitEntry before;
     TecDataFileRecord costs;
@@ -746,7 +753,7 @@ static void tec_page(void) {
 
 /* ---- The skill page: an extraction ---- */
 static void skill_page(void) {
-    PlayerRecord *shion = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(CHR_SHION);
+    PlayerRecord *shion = ((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(CHR_SHION));
     PartyDataPrefix *party = x1_PartyDataGet();
     int accessory = 0;
     int skill = 0;
@@ -767,7 +774,7 @@ static void skill_page(void) {
 
     /* The first character accessory with a skill Shion can extract at skill level 1. */
     for (id = 1; id < 129 && accessory == 0; id++) {
-        BattleAccessoryPriceRecord *record = X1_OVERLAY_CALL(1, x1_dataAccGet)(id);
+        BattleAccessoryPriceRecord *record = ((BattleAccessoryPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(id));
 
         if (record->associatedId != 0 && record->category <= 2 && x1_SkillSetLvGet(id) <= 1 &&
             x1_SkillGetPtGet(id) > 0 && X1_OVERLAY_CALL(1, x1_dataSkillLearnGet)(CHR_SHION, record->associatedId) == 0) {
@@ -837,9 +844,9 @@ static void skill_page(void) {
                 break;
             case 0x40:
                 /* The Set page lists the extracted skill: set it, then leave. */
-                if (X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[0] != skill &&
-                    X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[1] != skill &&
-                    X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[2] != skill) {
+                if (((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[0] != skill &&
+                    ((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[1] != skill &&
+                    ((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[2] != skill) {
                     int i;
 
                     row = -1;
@@ -861,7 +868,7 @@ static void skill_page(void) {
             /* Leave the command list once the Set page was seen. */
             static int setSeen;
 
-            if (X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[0] == skill)
+            if (((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[0] == skill)
                 setSeen = 1;
             if (setSeen) {
                 held_direction = 0;
@@ -883,9 +890,9 @@ static void skill_page(void) {
         }
     }
     printf("  the page closed after %d frames, Shion's skills %d %d %d\n", frame,
-           X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[0],
-           X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[1],
-           X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[2]);
+           ((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[0],
+           ((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[1],
+           ((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[2]);
     CHECK(extracted);
     CHECK(x1_MenuWork.menu_state[1] == 0);
     CHECK(X1_OVERLAY_CALL(1, x1_dataSkillLearnGet)(CHR_SHION, skill) != 0);
@@ -898,7 +905,7 @@ static void skill_page(void) {
         CHECK(x1_SkillCharSkillLvGet(CHR_SHION) == 2);
         CHECK(party->next_level_points[CHR_SHION - 1] == x1_SkillNextLvGet(2) + (counterBefore - cost));
     }
-    CHECK(X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION)->skillId[0] == skill);
+    CHECK(((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(CHR_SHION))->skillId[0] == skill);
 }
 
 /* ---- The test ---- */
@@ -924,7 +931,7 @@ void x1_ControlEntry(void *argument) {
     x1_PartyDataInit2();
     load_pack_files();
     for (i = 1; i <= 3; i++) {
-        const PlayerRecord *player = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(i);
+        const PlayerRecord *player = ((PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(i));
         printf("character %d: T.Pts %d, E.Pts %d, S.Pts %d\n", i, player->tech_points, player->ether_points,
                player->skill_points);
     }

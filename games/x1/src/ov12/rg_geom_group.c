@@ -408,8 +408,8 @@ void x1_RgGeomGroupCollision(RgGameColiArg *pArg) {
         size1 = x1_RgVectorSize(list1);
         size2 = x1_RgVectorSize(list2);
         x1_InitRgGeomColiArg(&pair);
-        pair.callback1 = (RgGeomColiCallback)pArg->hitCallback1;
-        pair.callback2 = (RgGeomColiCallback)pArg->hitCallback2;
+        pair.callback1 = pArg->hitCallback1;
+        pair.callback2 = pArg->hitCallback2;
         for (i = 0; i < size2; i++) {
             for (j = 0; j < size1; j++) {
                 pair.pGeom1 = x1_RgVectorIndex(list1, j, x1_geomGroupSourcePath, 367);

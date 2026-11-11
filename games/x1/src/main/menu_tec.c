@@ -14,6 +14,7 @@
 #include "main/chara_record.h"
 #include "ov01/data_unit_org_get.h"
 #include "x1_text.h"
+#include "zohar/zlog.h"
 
 /* Sound effect ids (xglSoundEffectNormalID); see also SE_* in shared.h. */
 #define SE_EQUIP 12
@@ -290,12 +291,12 @@ TecInitEntry *x1_MenuTecSaveDataGet(int chrNo);
 int x1_MenuTecNextSpeedPointGet(int chrNo, int point);
 
 /* The player record of a character (ov01): T.Pts and the Tech Attack slots. */
-PlayerRecord *x1_dataPlChaGet(int chrNo);
+struct PlCharacter *x1_dataPlChaGet(int cid);
 
 int x1_MenuTecTLevLimitCheck(int chrNo, int point);
 int x1_MenuTecNextTLevPointGet(int chrNo, int point);
 /* The unit record of a character (ov01): the six technique slots. */
-UnitOrgRecord *x1_dataUnitOrgGet(int chrNo);
+void *x1_dataUnitOrgGet(int unitOrgId);
 
 /* The battle record of a technique (ov01), or NULL with a diagnostic print for a non-positive id. */
 TecRecord *x1_dataTecGet(int tecId);
@@ -439,7 +440,7 @@ int x1_MenuTecTLevLimitCheck(int chrNo, int point) {
 void x1_MenuTecTLevUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xffff;
     TecInitEntry *saveData = x1_MenuTecSaveDataGet(maskedChrNo);
-    PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
+    PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
 
     if (point >= 0) {
         int points = x1_MenuTecNextTLevPointGet(chrNo, point);
@@ -471,7 +472,7 @@ int x1_MenuTecSpeedLimitCheck(int chrNo, int point) {
 void x1_MenuTecSpeedUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xFFFF;
     TecInitEntry *saveData = x1_MenuTecSaveDataGet(maskedChrNo);
-    PlayerRecord *unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
+    PlayerRecord *unit = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
 
     if (point >= 0) {
         int points = x1_MenuTecNextSpeedPointGet(chrNo, point);
@@ -502,7 +503,7 @@ int x1_MenuTecWaitLimitCheck(int chrNo, int point) {
 void x1_MenuTecWaitUp(int chrNo, int point) {
     int maskedChrNo = chrNo & 0xffff;
     TecInitEntry *saveData = x1_MenuTecSaveDataGet(chrNo);
-    PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
+    PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(maskedChrNo);
 
     if (point >= 0) {
         int points = x1_MenuTecNextWaitPointGet(chrNo, point);
@@ -518,7 +519,7 @@ int x1_MenuTecCharTLevUpCheck(void) {
     int nextPoint;
 
     if (x1_MenuTecTLevLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
-        characterData = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+        characterData = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
         nextPoint = x1_MenuTecNextTLevPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
         if (characterData->tech_points >= nextPoint)
             return 1;
@@ -532,7 +533,7 @@ int x1_MenuTecCharSpeedUpCheck(void) {
     int nextPoint;
 
     if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
-        characterData = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+        characterData = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
         nextPoint = x1_MenuTecNextSpeedPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
         if (characterData->tech_points >= nextPoint)
             return 1;
@@ -545,7 +546,7 @@ int x1_MenuTecCharWaitUpCheck(void) {
     int nextPoint;
 
     if (x1_MenuTecWaitLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
-        characterData = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+        characterData = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
         nextPoint = x1_MenuTecNextWaitPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
         if (characterData->tech_points >= nextPoint)
             return 1;
@@ -996,7 +997,7 @@ void x1_MenuTecExMain(void) {
         case MENU_TEC_STATE_UPGRADE_ROW:
         case MENU_TEC_STATE_UPGRADE_CONFIRM:
         case MENU_TEC_STATE_UPGRADE_DONE: {
-            PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+            PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
 
             work->row[0].number.value = character->tech_points;
             target[0] = 0;
@@ -1337,7 +1338,7 @@ void x1_MenuTecListMain(void) {
 static void subMenuTecListChange(MenuTecList2Work *work) {
     int i;
     int j;
-    UnitOrgRecord *equipment = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
+    UnitOrgRecord *equipment = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
 
     if (x1_MenuWork.characterNo == MENU_CHAR_JR) {
         for (i = 0; i < 2; i++) {
@@ -1478,7 +1479,7 @@ void x1_MenuTecListMain2(void) {
                 x1_eCursolModeChange(&work->x1_cursor, 0x20);
             /* fallthrough */
         case MENU_TEC_STATE_SET_LIST: {
-            PlayerRecord *character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
+            PlayerRecord *character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.characterNo);
 
             if (x1_MenuWork.point >= 0) {
                 work->detailNumber[0].value = character->special[x1_MenuWork.point].useCount;
@@ -1567,11 +1568,35 @@ void x1_MenuTecListMain2(void) {
     }
 }
 
+/*
+ * A byte of a field of the character's technique record, at index point. The original indexes
+ * the field with MenuWork.point unchecked, and point is -1 when no technique is under the
+ * cursor (BitToTecNo of an empty list entry), so it reads the byte in front of the field: in
+ * front of level the last byte of the previous record, or in front of the first record the
+ * last byte of the third attack slot, and in front of wait the last speed byte. The party
+ * state keeps the original's layout, so that same byte is read from it here.
+ */
+static int tecSaveByteGet(int chrNo, size_t field, int point) {
+    if (point < 0) {
+        static int reported;
+        const unsigned char *party = (const unsigned char *)x1_PartyDataGet();
+        long offset = (long)offsetof(PartyDataPrefix, tech_records) +
+                      (long)((chrNo & 0xFFFF) - 1) * (long)sizeof(TecInitEntry) + (long)field + point;
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("subListChange: no technique under the cursor reads the byte in front of the field");
+        }
+        return offset >= 0 && offset < (long)sizeof(PartyDataPrefix) ? party[offset] : 0;
+    }
+    return ((const unsigned char *)x1_MenuTecSaveDataGet(chrNo))[field + (size_t)point];
+}
+
 /* Fills the three rows from the technique under the cursor. */
 static void subListChange(MenuTecSetWinWork *work) {
     int i;
 
-    work->row[0].number[0].value = x1_MenuTecSaveDataGet(x1_MenuWork.characterNo)->level[x1_MenuWork.point];
+    work->row[0].number[0].value =
+        tecSaveByteGet(x1_MenuWork.characterNo, offsetof(TecInitEntry, level), x1_MenuWork.point);
     work->row[1].number[0].format = 10;
     if (x1_MenuTecSpeedLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
         work->row[1].number[0].text = msg02_9[0];
@@ -1579,7 +1604,8 @@ static void subListChange(MenuTecSetWinWork *work) {
         work->row[1].number[0].text = msg02_9[1];
     }
     work->row[2].number[0].format = 10;
-    work->row[2].number[0].text = msg03_10[x1_MenuTecSaveDataGet(x1_MenuWork.characterNo)->wait[x1_MenuWork.point]];
+    work->row[2].number[0].text =
+        msg03_10[tecSaveByteGet(x1_MenuWork.characterNo, offsetof(TecInitEntry, wait), x1_MenuWork.point)];
     if (x1_MenuTecTLevLimitCheck(x1_MenuWork.characterNo, x1_MenuWork.point) != 0) {
         work->row[0].number[1].format = 0;
         work->row[0].number[1].value = x1_MenuTecNextTLevPointGet(x1_MenuWork.characterNo, x1_MenuWork.point);
@@ -1741,7 +1767,7 @@ void x1_MenuTecSortSet00(void) {
 
 int x1_MenuTecEquipCheck(int chrNo, int tecNo) {
     int maskedTecNo = tecNo & 0xFFFF;
-    UnitOrgRecord *equip = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo & 0xFFFF);
+    UnitOrgRecord *equip = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo & 0xFFFF);
     int count = 0;
     int i;
 
@@ -2067,7 +2093,7 @@ void x1_MenuTec(void) {
                 x1_MenuWork.nextState = MENU_TEC_STATE_MENU;
             }
         }
-        x1_MenuWork.tecBit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo)->techniqueId[x1_MenuWork.mode];
+        x1_MenuWork.tecBit = ((UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo))->techniqueId[x1_MenuWork.mode];
         x1_MenuWork.point = x1_BitToTecNo(x1_MenuWork.tecBit);
         break;
     case MENU_TEC_STATE_SET_LIST:
@@ -2097,7 +2123,7 @@ void x1_MenuTec(void) {
                         x1_MenuWork.resetFlags |= MENU_TEC_FLAG_SPEED_CONFLICT;
                     if ((x1_MenuWork.resetFlags & MENU_TEC_FLAG_TARGET_CONFLICT) == 0) {
                         if (validType == 1 || (x1_MenuWork.resetFlags & MENU_TEC_FLAG_SPEED_CONFLICT) == 0) {
-                            UnitOrgRecord *equip = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
+                            UnitOrgRecord *equip = (UnitOrgRecord *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.characterNo);
                             int slot = x1_MenuWork.mode;
                             int technique = x1_MenuWork.tecBit;
                             selected = equip->techniqueId[slot];

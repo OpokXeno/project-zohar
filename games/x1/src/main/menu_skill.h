@@ -355,12 +355,12 @@ static short MenuSkillParty[SKILL_PARTY_MAX];
 
 unsigned int x1_SkillCharSkillLvGet(int character_id);
 int x1_SkillCharPointPlus(int character_id, int point_delta);
-extern PlayerRecord *x1_dataPlChaGet(int character_id);
+extern struct PlCharacter *x1_dataPlChaGet(int cid);
 unsigned short x1_SkillNextLvGet(int level);
 void x1_eSpriteSet(void *sprite, short spriteId);
 void x1_eSpriteMain(void *sprite);
-extern UnitOrgRecord *x1_dataUnitOrgGet(int characterNo);
-extern SkillRecord *x1_dataAccGet(int id);
+extern void *x1_dataUnitOrgGet(int unitOrgId);
+extern struct AccRecord *x1_dataAccGet(int entry);
 extern int x1_dataSkillLearnGet(int characterNo, int skillId);
 char *x1_MenuTagTextGet(int kind);
 void x1_WindowSPSet(WindowSPCursor *window);

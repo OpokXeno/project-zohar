@@ -242,7 +242,8 @@ extern void x1_EtherTreeCursolDraw(void);
 extern void x1_EtherTreeRightDraw(void);
 extern void x1_EtherTreeBlackDraw(void);
 extern unsigned char *x1_WindowTexAddrGet(int index);
-extern PlayerRecord *x1_dataPlChaGet(int characterId);
+/* dataPlChaGet returns the overlay's character record, read here as PlayerRecord. */
+extern struct PlCharacter *x1_dataPlChaGet(int characterId);
 extern int x1_MenuEtherSetCheck(unsigned short firstDataIndex, unsigned int objectId);
 extern int x1_dataEtherLearnGet(int characterId, int etherId);
 extern signed char x1_MenuEtherTypeGet(int etherId);
@@ -662,7 +663,7 @@ void x1_EtherTreeObjectSet(int firstDataIndex) {
     memset(x1_EtherTreeLine, 0, ETHER_TREE_LINE_TABLE_SIZE);
     memset(x1_EtherTreeLine2, 0, ETHER_TREE_LINE2_TABLE_SIZE);
 
-    etherData = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(firstDataIndex);
+    etherData = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(firstDataIndex);
     zeroRun = etherData->learnedEther;
     zeroCount = 0;
     if (zeroRun[0] == 0) {
@@ -1693,7 +1694,7 @@ void x1_EtherTreeMain(void) {
 
             X1_OVERLAY_CALL(1, x1_dataEtherLearnSet)(x1_MenuWork.targetChrNo, x1_MenuWork.etherId, 0);
             x1_EtherTreeObjectSet(x1_MenuWork.targetChrNo);
-            character = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.targetChrNo);
+            character = (PlayerRecord *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.targetChrNo);
             bitIndex = x1_MenuWork.etherId - 1;
             byteIndex = bitIndex;
             if (bitIndex < 0)

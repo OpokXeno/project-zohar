@@ -120,7 +120,7 @@ unsigned char *x1_UmnMailDataGet(int box_id) {
 int x1_MenuMaryIdChange(int character_id) {
     return character_id;
 }
-int x1_dataCidGet(int party_id) {
+short x1_dataCidGet(unsigned int party_id) {
     return party_id;
 }
 /* The sound output and the hard disk: recorded. */

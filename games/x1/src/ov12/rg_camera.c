@@ -218,11 +218,16 @@ static int _IsActionDash(RgCamera *camera) {
     return _CheckBit(camera->actionFlags, RG_CAMERA_ACTION_DASH);
 }
 
-static void _IsActionTargetInScrn(RgCamera *camera) {
+/*
+ * The original is a void function stored in the int predicate table. Its last call is
+ * RgDrawViewIsPointInView and nothing touches $v0 after it, so the timer reads that
+ * call's result: whether the enemy is in view.
+ */
+static int _IsActionTargetInScrn(RgCamera *camera) {
     RgVector position;
 
     x1___RgGeomPointGetPos(camera->enemy, position, x1_cameraSourcePath, 220);
-    x1_RgDrawViewIsPointInView(x1_RgDrawStudioGetView(camera->studio), position, 0.0f);
+    return x1_RgDrawViewIsPointInView(x1_RgDrawStudioGetView(camera->studio), position, 0.0f);
 }
 
 static int _IsActionTrue(RgCamera *camera) {
@@ -795,7 +800,7 @@ const char x1_cameraDumpRollText[8] = "roll";
 
 static int (*s_apConditionTbl_0[RG_CAMERA_TIMER_COUNT])(RgCamera *) = {
     _IsActionRoll,          _IsActionAdvance,   _IsActionAttack,
-    _IsActionLockAndAttack, _IsActionDash,      (int (*)(RgCamera *))_IsActionTargetInScrn,
+    _IsActionLockAndAttack, _IsActionDash,      _IsActionTargetInScrn,
     _IsActionLockOn,        _IsActionSeeTarget, _IsActionTrue,
     _IsActionFalse};
 

@@ -371,7 +371,9 @@ void x1_CardNameConvert(unsigned char *text) {
  * first xglFontPrint).
  */
 void x1_CardDeckDisp(CardListWindow *deck, CardDefinition *definitions) {
-    char nameText[32];
+    /* 32 bytes in the original. A row of CARD_LIST_TEXT_LENGTH characters fills them and its
+     * terminator lands one byte behind, in the next stack slot. The extra byte holds it here. */
+    char nameText[32 + 1];
     char countText[16];
     s32 row = 0;
     s32 cardId;
@@ -2509,7 +2511,9 @@ void x1_CardPlayCursorMove(CardCursorControl *x1_cursor, CardPlaySide *side, u16
  * is cardWindowFooterFontCode.
  */
 void x1_CardListDisp(CardListWindow *list, CardGameWork *work) {
-    char nameText[32];
+    /* 32 bytes in the original. A row of CARD_LIST_TEXT_LENGTH characters fills them and its
+     * terminator lands one byte behind, in the next stack slot. The extra byte holds it here. */
+    char nameText[32 + 1];
     char countText[16];
     s32 row = 0;
     s32 cardId;

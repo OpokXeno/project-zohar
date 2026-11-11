@@ -2279,7 +2279,7 @@ int x1_cmdMapMulSet(ThinkProcess *proc) {
     mul.y = (float)cmdOperand(proc) * 0.01f;
     mul.z = (float)cmdOperand(proc) * 0.01f;
     mul.w = (float)cmdOperand(proc) * 0.01f;
-    x1_mapMulSet(&mul);
+    x1_mapMulSet((const union MapMultiplier *)&mul);
     return 0;
 }
 

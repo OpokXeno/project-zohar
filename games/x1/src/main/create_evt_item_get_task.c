@@ -12,6 +12,7 @@
 #include "main/outer_product.h"
 #include "main/xgl_flags.h"
 #include "main/xgl_sound.h"
+#include "ov01/data_eth_name_get.h"
 #include "main/game_loop_state.h"
 #include "main/res_get_path.h"
 #include "main/script.h"
@@ -64,10 +65,6 @@
 
 extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 const char *x1_GetItemName(int category, int item);
-extern MenuTextEntry *x1_dataItmNameGet(int item);
-extern MenuTextEntry *x1_dataWepNameGet(int item);
-extern MenuTextEntry *x1_dataBltNameGet(int item);
-extern MenuTextEntry *x1_dataAccNameGet(int item);
 extern void x1_sefDeleteEffectCf(SchedulerState *scheduler);
 extern void x1_nmlModelEntry(NmlModel *model);
 
@@ -260,25 +257,25 @@ const char *x1_GetItemName(int category, int item) {
     }
     switch (category) {
     case 0:
-        record = X1_OVERLAY_CALL(1, x1_dataItmNameGet)(item);
+        record = (MenuTextEntry *)X1_OVERLAY_CALL(1, x1_dataItmNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;
         return name;
     case 1:
-        record = X1_OVERLAY_CALL(1, x1_dataWepNameGet)(item);
+        record = (MenuTextEntry *)X1_OVERLAY_CALL(1, x1_dataWepNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;
         return name;
     case 2:
-        record = X1_OVERLAY_CALL(1, x1_dataBltNameGet)(item);
+        record = (MenuTextEntry *)X1_OVERLAY_CALL(1, x1_dataBltNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;
         return name;
     case 3:
-        record = X1_OVERLAY_CALL(1, x1_dataAccNameGet)(item);
+        record = (MenuTextEntry *)X1_OVERLAY_CALL(1, x1_dataAccNameGet)(item);
         name = deb;
         if (record != 0)
             return record->name;

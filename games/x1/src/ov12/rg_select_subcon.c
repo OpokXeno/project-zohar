@@ -92,7 +92,9 @@ static unsigned int _get_all_weapons(RgWeaponEssence **list, int characterID, in
     level = x1_XrgEventGetLevel();
     size = x1_RgWeaponDBGetSize(database);
     if (index < size) {
-        characterMask = 1 << characterID;
+        /* The selector starts with no character (-1). The console's shift takes the low five
+         * bits of the count, so that asks for bit 31 of the use mask. */
+        characterMask = (int)(1u << (characterID & 31));
         out = list;
         do {
             weapon = x1_RgWeaponDBGetIndex(database, index);
@@ -106,10 +108,10 @@ static unsigned int _get_all_weapons(RgWeaponEssence **list, int characterID, in
                     }
                 }
                 if (matches) {
+                    /* A call without a list only counts. */
                     if (list != 0) {
-                        *out = weapon;
+                        *out++ = weapon;
                     }
-                    out++;
                     count++;
                 }
             }

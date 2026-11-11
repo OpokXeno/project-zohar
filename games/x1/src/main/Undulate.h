@@ -11,10 +11,14 @@
 
 #include "main/Undulate.h"
 
+/* The 64-bit view of an attribute entry. The table lies in the collision file at 4-byte
+ * alignment, so the view asks for no more than that. */
+typedef unsigned long long UnduWallAttributeBits __attribute__((aligned(4)));
+
 /* An attribute table entry is 8 bytes, read as two words. */
 typedef union UnduWallAttributes {
     unsigned int words[2];
-    unsigned long long bits;
+    UnduWallAttributeBits bits;
 } UnduWallAttributes;
 
 typedef struct UnduVertex {
@@ -89,6 +93,7 @@ _Static_assert(sizeof(UnduColiTables) == 0x18, "collision type 0 layout");
 _Static_assert(sizeof(UnduColiHead) == 0x14, "collision head layout");
 _Static_assert(sizeof(UnduDataHeader) == 0x14, "collision mesh header layout");
 _Static_assert(sizeof(UnduWallAttributes) == 8, "collision attribute layout");
+_Static_assert(_Alignof(UnduWallAttributes) == 4, "collision attribute alignment");
 
 
 /*

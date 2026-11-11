@@ -23,6 +23,11 @@ const char x1_geomRobotAssertGeomNotNil[] = "pGeom != NIL";
 const char x1_geomRobotSourcePath[] = "../rg_geom_robot.euc.c";
 const char x1_geomRobotAssertRobotNotNil[] = "pRobot != NIL";
 
+/* The geometry pass-time slot passes the geometry record, which begins the robot geometry. */
+static void x1_RgGeomRobotPassTimeMethod(void *geom, float deltaTime) {
+    x1_RgGeomRobotPassTime(geom, deltaTime);
+}
+
 /* Sets up a robot geometry: its ball, type, status and rotation fields. */
 static void _InitRgGeomRobot(RgGeom *geom) {
     RgGeomRobot *robot = (RgGeomRobot *)geom;
@@ -38,7 +43,7 @@ static void _InitRgGeomRobot(RgGeom *geom) {
     robot->maxRotVel = RG_GEOM_NO_LIMIT;
     robot->rotForce = 0.0f;
     robot->rotResist = 0.0f;
-    x1_RgGeomSetPassTimeMeshod(geom, (RgGeomPassTimeMethod)x1_RgGeomRobotPassTime);
+    x1_RgGeomSetPassTimeMeshod(geom, x1_RgGeomRobotPassTimeMethod);
 }
 
 /* Allocates a robot geometry and initializes it. */

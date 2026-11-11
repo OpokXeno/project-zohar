@@ -712,7 +712,7 @@ unsigned char *x1_UmnMailDataGet(int box_id) {
 int x1_MenuMaryIdChange(int character_id) {
     return character_id;
 }
-int x1_dataCidGet(int party_id) {
+short x1_dataCidGet(unsigned int party_id) {
     return party_id;
 }
 void x1_SsdSetOutputMode(int mode) {
@@ -838,11 +838,15 @@ void x1_GameDefocusQuickSet(int a, int b, int c, int d) {
     rec[R_DefocusQuickSet].c = c;
     rec[R_DefocusQuickSet].d = d;
 }
+/* The settings GameDefocusSet received: it copies 16 words. */
+static int defocus_settings[16];
 void x1_GameDefocusSet(int mode, int strength, int *table) {
     record(R_DefocusSet, "x1_GameDefocusSet");
     rec[R_DefocusSet].a = mode;
     rec[R_DefocusSet].b = strength;
     rec[R_DefocusSet].pointer = table;
+    if (table)
+        memcpy(defocus_settings, table, sizeof(defocus_settings));
 }
 int x1_CreateEvtItemGetTask(int item, int count) {
     record(R_CreateEvtItemGetTask, "x1_CreateEvtItemGetTask");
@@ -1497,6 +1501,7 @@ static void test_registers_and_state(void) {
 static void test_screen_natives(void) {
     static VMArrayHeader *table;
     unsigned int before;
+    int i;
 
     reset_records();
     /* setDefocus passes the elements of the script's int array, or null without one. */
@@ -1506,13 +1511,18 @@ static void test_screen_natives(void) {
         return;
     table->length = 4;
     table->data = zref_from_ptr((unsigned char *)table + sizeof(VMArrayHeader));
+    for (i = 0; i < 4; i++)
+        ((int *)((unsigned char *)table + sizeof(VMArrayHeader)))[i] = 100 + i;
     set_int(0, 6);
     set_int(1, 7);
     set_ref(2, table);
     rt("setDefocus", "(II[I)");
     CHECK_INT(rec[R_DefocusSet].a, 6);
     CHECK_INT(rec[R_DefocusSet].b, 7);
-    CHECK(rec[R_DefocusSet].pointer == (unsigned char *)table + sizeof(VMArrayHeader));
+    /* The table's four elements, then 0 for the words the original read behind it. */
+    CHECK(rec[R_DefocusSet].pointer != 0);
+    for (i = 0; i < 16; i++)
+        CHECK_INT(defocus_settings[i], i < 4 ? 100 + i : 0);
     set_int(0, 8);
     set_int(1, 9);
     set_int(2, 0);

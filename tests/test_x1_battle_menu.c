@@ -124,15 +124,16 @@ static ManWork manWork;
  * real ones (the test is linked first with multiple definitions allowed) ---- */
 #define STAND_IN
 
-/* data_unit_org_get.c: the getters of batdat.bin return record id - 1 of their section. */
-STAND_IN void *x1_dataTecGet(int id) {
-    return id > 0 ? &batdat[BATDAT_TECHNIQUE + 0x18 * (id - 1)] : 0;
+/* data_unit_org_get.c: the getters of batdat.bin return record id - 1 of their section, with
+ * the definitions' types. */
+STAND_IN struct TecRecord *x1_dataTecGet(int id) {
+    return id > 0 ? (struct TecRecord *)&batdat[BATDAT_TECHNIQUE + 0x18 * (id - 1)] : 0;
 }
-STAND_IN void *x1_dataWpnGet(int id) {
-    return id > 0 ? &batdat[BATDAT_WEAPON + 0x20 * (id - 1)] : 0;
+STAND_IN struct WpnRecord *x1_dataWpnGet(int id) {
+    return id > 0 ? (struct WpnRecord *)&batdat[BATDAT_WEAPON + 0x20 * (id - 1)] : 0;
 }
-STAND_IN void *x1_dataEthGet(int id) {
-    return id > 0 ? &batdat[BATDAT_ETHER + 0x0C * (id - 1)] : 0;
+STAND_IN struct EthRecord *x1_dataEthGet(int id) {
+    return id > 0 ? (struct EthRecord *)&batdat[BATDAT_ETHER + 0x0C * (id - 1)] : 0;
 }
 /* The bases of the status sheets' windows and palettes in texture memory: the original's
  * xtxAdr table, which data_unit_org_get.c does not hold yet. */

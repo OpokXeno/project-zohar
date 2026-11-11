@@ -425,7 +425,7 @@ void x1_sdvInitAmbient(void) {
 /* Saves the current ambient and map colors, then resets the ambient fade. */
 void x1_sdvSaveAmbient(void) {
     StudioLight *light = x1_xglStudioGetLight2();
-    Vector4 *map_rgb = X1_OVERLAY_CALL(1, x1_mapMulGet)();
+    Vector4 *map_rgb = (Vector4 *)X1_OVERLAY_CALL(1, x1_mapMulGet)();
 
     /* The ambient intensity is the first vector of the light set. */
     QuadwordCopy(&_sdvAmbient, light);
@@ -465,7 +465,7 @@ void x1_sdvSetAmbient(const Vector4 *map_rgb, const Vector4 *ambient) {
 
     intensity.value = *ambient;
     x1_xglLightIntensityAmbient(x1_xglStudioGetLight2(), &intensity.quadword);
-    X1_OVERLAY_CALL(1, x1_mapMulSet)(map_rgb);
+    X1_OVERLAY_CALL(1, x1_mapMulSet)((const union MapMultiplier *)map_rgb);
 }
 
 void x1_sdvRestoreAmbient(void) {

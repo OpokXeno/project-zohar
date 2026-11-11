@@ -81,7 +81,12 @@ int main() {
     ZTEST_CHECK_EQ(freed_bytes, (100 + 5 * 37) + (100 + 6 * 37) + (100 + 7 * 37));
     void *reused = zmem_alloc(scene, 600, 0, "reused");
     ZTEST_CHECK(reused && all_zero(reused, 600));
+#ifndef ZTEST_ASAN
     ZTEST_CHECK(reused == scene_blocks[5]); /* the merged hole is the best fit and starts where block 5 was */
+#else
+    /* Under the sanitizer freed blocks wait in a quarantine and are not reused at once. */
+    ZTEST_CHECK(reused != scene_blocks[5]);
+#endif
 
     /* Freed memory is poisoned for the address sanitizer, live memory is not. */
 #ifdef ZTEST_ASAN
@@ -92,6 +97,14 @@ int main() {
         ZTEST_CHECK(__asan_address_is_poisoned(victim));
         freed_calls--;
         freed_bytes -= 256;
+        /* Only the bytes asked for are addressable: the rounding slack and the guard are not. */
+        uint8_t *odd = static_cast<uint8_t *>(zmem_alloc(scene, 21, 0, "odd"));
+        ZTEST_CHECK(!__asan_address_is_poisoned(odd + 20));
+        ZTEST_CHECK(__asan_address_is_poisoned(odd + 21));
+        ZTEST_CHECK(__asan_address_is_poisoned(odd + 47));
+        zmem_free(odd);
+        freed_calls--;
+        freed_bytes -= 21;
     }
 #endif
 
@@ -143,6 +156,12 @@ int main() {
     zmem_linear_reset(linear, mark);
     ZTEST_CHECK_EQ(zmem_linear_mark(linear), mark);
     ZTEST_CHECK(a[999] == 1);
+#ifdef ZTEST_ASAN
+    /* The unused part of a chunk and the gaps between allocations are poisoned. */
+    ZTEST_CHECK(!__asan_address_is_poisoned(a + 999));
+    ZTEST_CHECK(__asan_address_is_poisoned(a + 1000));
+    ZTEST_CHECK(__asan_address_is_poisoned(b));
+#endif
     uint8_t *again = static_cast<uint8_t *>(zmem_linear_alloc(linear, 3000, 64));
     ZTEST_CHECK(again == b && all_zero(again, 3000));
     zmem_linear_reset(linear, 0);

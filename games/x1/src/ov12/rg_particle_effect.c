@@ -540,7 +540,9 @@ void x1_RgParticleEffectDisp(RgParticleEffect *effect) {
     }
 }
 
-static void _DestructPtclChar(RgParticleChar *pChar) {
+static void _DestructPtclChar(RgChar *character) {
+    RgParticleChar *pChar = (RgParticleChar *)character;
+
     if (pChar == 0) {
         x1_assert_prog(x1_particleEffectAssertCharNotNil, x1_particleEffectSourcePath, 652);
     }
@@ -551,7 +553,9 @@ static void _DestructPtclChar(RgParticleChar *pChar) {
 }
 
 /* Advances the effect and frees the character unless the effect is still alive and active. */
-static void _PassTimePtclChar(RgParticleChar *pChar, float deltaTime) {
+static void _PassTimePtclChar(RgChar *character, float deltaTime) {
+    RgParticleChar *pChar = (RgParticleChar *)character;
+
     int alive;
 
     alive = 0;
@@ -572,7 +576,9 @@ static void _PassTimePtclChar(RgParticleChar *pChar, float deltaTime) {
 
 static void _InitPtclChar(RgParticleChar *pChar, RgParticleEffect *effect);
 
-static void _DispPtclChar(RgParticleChar *pChar) {
+static void _DispPtclChar(RgChar *character) {
+    RgParticleChar *pChar = (RgParticleChar *)character;
+
     if (pChar == 0) {
         x1_assert_prog(x1_particleEffectAssertCharNotNil, x1_particleEffectSourcePath, 677);
     }
@@ -585,9 +591,9 @@ static void _InitPtclChar(RgParticleChar *pChar, RgParticleEffect *effect) {
     if (pChar == 0) {
         x1_assert_prog(x1_particleEffectAssertCharNotNil, x1_particleEffectSourcePath, 687);
     }
-    x1_RgCharDestructMethod(&pChar->base, (RgCharDestructFunc)_DestructPtclChar);
-    x1_RgCharPassTimeMethod(&pChar->base, (RgCharPassTimeFunc)_PassTimePtclChar);
-    x1_RgCharDispMethod(&pChar->base, (RgCharDispFunc)_DispPtclChar);
+    x1_RgCharDestructMethod(&pChar->base, _DestructPtclChar);
+    x1_RgCharPassTimeMethod(&pChar->base, _PassTimePtclChar);
+    x1_RgCharDispMethod(&pChar->base, _DispPtclChar);
     pChar->effect = effect;
 }
 

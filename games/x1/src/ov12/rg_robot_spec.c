@@ -112,7 +112,9 @@ static void _ResetAnaAutoHoming(void) {
  * (index 0) opens the next m_aAutoHoming entry with its value in units of
  * pi, every further token ORs one flag keyword into that entry.
  */
-static void _AnaAutoHoming(RgRobotSpec *pSpec, char *pszString, int index) {
+static void _AnaAutoHoming(void *destination, char *pszString, int index) {
+    /* The parse slot passes the record the table describes, here the robot spec. */
+    RgRobotSpec *pSpec = destination;
     unsigned int nID;
 
     if (index == 0) {
@@ -225,7 +227,7 @@ void x1_RgRobotSpecReadFromText(RgRobotSpec *pSpec, struct RgReadText *pReader) 
                                          {.type = RG_TEXT_INFO_CALLBACK_ADDRESS,
                                           .pszName = x1_robotSpecAutoHomingKey,
                                           .destination = pSpec,
-                                          .parse = (RgTextInfoParse)_AnaAutoHoming},
+                                          .parse = _AnaAutoHoming},
                                          {.type = RG_TEXT_INFO_FLOAT_ADDRESS,
                                           .pszName = x1_robotSpecRotSpeedMaxKey,
                                           .destination = &rotSpdMax,

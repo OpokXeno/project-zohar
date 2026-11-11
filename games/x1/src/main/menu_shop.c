@@ -339,19 +339,19 @@ typedef struct MenuShopData {
 
 _Static_assert(sizeof(MenuShopData) == 0x170, "a shop record of shopdata.bin is 0x170 bytes");
 
-/* The records the shop reads through the battle data getters (include/main/sdv.h,
- * include/ov01/data_unit_org_get.h, include/ov01/calc.h). */
-BattleItemPriceRecord *x1_dataItmGet(int item);
-BattleBulletPriceRecord *x1_dataAttGet(int bullet);
-BattleAccessoryPriceRecord *x1_dataAccGet(int accessory);
-BattleFramePriceRecord *x1_dataFrmGet(int frame);
-BattleEnginePriceRecord *x1_dataEngGet(int engine);
+/* The battle data getters (ov01). The shop reads their records through its own views
+ * (include/main/sdv.h, include/ov01/data_unit_org_get.h, include/ov01/calc.h). */
+struct ItmRecord *x1_dataItmGet(int entry);
+struct AttRecord *x1_dataAttGet(int entry);
+struct AccRecord *x1_dataAccGet(int entry);
+struct FrmRecord *x1_dataFrmGet(int entry);
+struct EngRecord *x1_dataEngGet(int entry);
 WpnRecord *x1_dataWpnGet(int weapon);
 /* A unit's origin record: the first CALC_UNIT_RECORD_SIZE bytes of a CalcUnitParam. */
-CalcUnitParam *x1_dataUnitOrgGet(int unitId);
+void *x1_dataUnitOrgGet(int unitOrgId);
 /* A recalculated copy of the origin record of `unitId`, with the weapon attack and the two
  * defence terms in attack[0], defense[0] and defense[1]. */
-CalcUnitParam *x1_calcTotalParaMenu(int unitId, int *attack, int *defense);
+struct CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense);
 
 /* Help caption bar (MenuShopPas). */
 typedef struct MenuShopHelpWork {
@@ -1127,7 +1127,7 @@ static void MenuShopInfo(TskObject *task, void *data) {
     case SHOP_STATE_AGWS_BUY_UNIT:
     case SHOP_STATE_AGWS_BUY_CONFIRM:
         if (MenuShopWork->listIndex >= 0) {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
             x1_eMessageCpy(work->message, x1_MenuCharNameGet(MenuShopWork->unitId));
             x1_eMessageCat(exchangePrompts[1]);
             if (MenuShopWork->sort_mode_selector != 0) {
@@ -1460,7 +1460,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
     switch (MenuShopWork->category) {
     case SHOP_CAT_CHAR_WEAPON:
         for (party = 0; party < partyCount; party++) {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
             if (unit->weaponId[selectedSlot[partyIds[party] - 1]] == selectedItem)
@@ -1469,7 +1469,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
         break;
     case SHOP_CAT_CHAR_AMMO:
         for (party = 0; party < partyCount; party++) {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
             if (unit->attachmentId[selectedSlot[partyIds[party] - 1]] == selectedItem)
@@ -1478,7 +1478,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
         break;
     case SHOP_CAT_CHAR_ACCESSORY:
         for (party = 0; party < partyCount; party++) {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
             for (equipment = unit->accessoryId, remaining = 2; remaining >= 0; equipment++, remaining--) {
@@ -1489,7 +1489,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
         break;
     case SHOP_CAT_AGWS_WEAPON:
         for (party = 0; party < partyCount; party++) {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
             for (equipment = unit->weaponId, remaining = 2; remaining >= 0; equipment++, remaining--) {
@@ -1500,7 +1500,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
         break;
     case SHOP_CAT_AGWS_AMMO:
         for (party = 0; party < partyCount; party++) {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
             for (equipment = unit->attachmentId, remaining = 2; remaining >= 0; equipment++, remaining--) {
@@ -1511,7 +1511,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
         break;
     case SHOP_CAT_AGWS_ACCESSORY:
         for (party = 0; party < partyCount; party++) {
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
             for (equipment = unit->accessoryId, remaining = 2; remaining >= 0; equipment++, remaining--) {
@@ -1538,10 +1538,10 @@ int x1_MenuShopNoSaleCheck(int item) {
         return 0;
 
     switch (category) {
-    case ITEM_KIND_ITEM: flags = X1_OVERLAY_CALL(1, x1_dataItmGet)(itemId)->flags; break;
+    case ITEM_KIND_ITEM: flags = ((BattleItemPriceRecord *)X1_OVERLAY_CALL(1, x1_dataItmGet)(itemId))->flags; break;
     case ITEM_KIND_WEAPON: flags = X1_OVERLAY_CALL(1, x1_dataWpnGet)(itemId)->flags; break;
-    case ITEM_KIND_BULLET: flags = X1_OVERLAY_CALL(1, x1_dataAttGet)(itemId)->flags; break;
-    case ITEM_KIND_ACCESSORY: flags = X1_OVERLAY_CALL(1, x1_dataAccGet)(itemId)->flags; break;
+    case ITEM_KIND_BULLET: flags = ((BattleBulletPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAttGet)(itemId))->flags; break;
+    case ITEM_KIND_ACCESSORY: flags = ((BattleAccessoryPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(itemId))->flags; break;
     }
 
     if ((flags & SHOP_ITEM_FLAG_NO_SALE) != 0)
@@ -1972,7 +1972,7 @@ static void MenuShopEx(TskObject *task, void *data) {
                         case ITEM_KIND_BULLET:
                             usable = x1_MenuWeaponEquipCheck(
                                          (*shop)->partyIds[j],
-                                         X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId)->weaponId) != 0;
+                                         ((BattleBulletPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId))->weaponId) != 0;
                             break;
                         }
                     }
@@ -2008,7 +2008,7 @@ static void MenuShopEx(TskObject *task, void *data) {
                         case ITEM_KIND_BULLET:
                             usable = x1_MenuWeaponEquipCheck(
                                          (*shop)->unitIds[j],
-                                         X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId)->weaponId) != 0;
+                                         ((BattleBulletPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId))->weaponId) != 0;
                             break;
                         }
                     }
@@ -2640,7 +2640,7 @@ void x1_MenuShopParaSet2(int item, int mode) {
     /* The comparison is made on unit 3 with nothing equipped. The origin record and the
      * recalculated copy are the CALC_UNIT_RECORD_SIZE bytes of the original record, so only
      * those bytes are saved and copied. */
-    unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(3);
+    unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(3);
     memcpy(savedUnit, unit, CALC_UNIT_RECORD_SIZE);
     for (i = 0; i < 3; i++) {
         unit->weaponId[i] = unit->accessoryId[i] = unit->attachmentId[i] = 0;
@@ -2657,7 +2657,7 @@ void x1_MenuShopParaSet2(int item, int mode) {
     case 2: unit->attachmentId[0] = item; break;
     }
 
-    calculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(3, attack, defense);
+    calculated = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(3, attack, defense);
     calculated->baseAtk += (unsigned short)attack[0];
     calculated->phyDefense += (unsigned short)defense[0];
     calculated->magDefense += (unsigned short)defense[1];
@@ -2693,7 +2693,7 @@ void x1_MenuShopParaSet(unsigned int mode) {
     switch (mode) {
     case SHOP_PARA_FRAME:
         if (MenuShopWork->equipmentId != 0) {
-            frame = X1_OVERLAY_CALL(1, x1_dataFrmGet)(MenuShopWork->equipmentId);
+            frame = (BattleFramePriceRecord *)X1_OVERLAY_CALL(1, x1_dataFrmGet)(MenuShopWork->equipmentId);
             x1_MenuShopPara.value[0] = frame->frameHp;
             x1_MenuShopPara.value[2] = frame->physicalArmor;
             x1_MenuShopPara.value[3] = frame->etherArmor;
@@ -2702,13 +2702,13 @@ void x1_MenuShopParaSet(unsigned int mode) {
         break;
     case SHOP_PARA_ENGINE:
         if (MenuShopWork->equipmentId != 0) {
-            engine = X1_OVERLAY_CALL(1, x1_dataEngGet)(MenuShopWork->equipmentId);
+            engine = (BattleEnginePriceRecord *)X1_OVERLAY_CALL(1, x1_dataEngGet)(MenuShopWork->equipmentId);
             x1_MenuShopPara.value[1] = engine->drivePower;
         }
         break;
     case SHOP_PARA_RESTORE:
         if (MenuShopWork->unitId != 0) {
-            calculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuShopWork->unitId, attack, defense);
+            calculated = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuShopWork->unitId, attack, defense);
             x1_MenuAgwsParaSet(MenuShopWork->unitId, 0);
             for (i = 0; i < 6; i++) {
                 x1_MenuShopPara.value[i] = x1_MenuAgwsPara.value[i];
@@ -2719,7 +2719,7 @@ void x1_MenuShopParaSet(unsigned int mode) {
         break;
     case SHOP_PARA_FRAME_FIT:
     case SHOP_PARA_ENGINE_FIT:
-        unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
+        unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
         x1_MenuAgwsParaSet(MenuShopWork->unitId, 10);
         for (i = 0; i < 6; i++)
             x1_MenuShopPara.value[i] = x1_MenuAgwsPara.value[i];
@@ -2764,7 +2764,7 @@ void x1_MenuShopParaSet(unsigned int mode) {
         return;
     case SHOP_PARA_CHAR_AMMO:
         if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_BULLET)
-            x1_MenuShopPara.value[0] = X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId)->attack;
+            x1_MenuShopPara.value[0] = ((BattleBulletPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId))->attack;
         break;
     case SHOP_PARA_AGWS_WEAPON:
         if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_WEAPON) {
@@ -2776,14 +2776,14 @@ void x1_MenuShopParaSet(unsigned int mode) {
         break;
     case SHOP_PARA_AGWS_ACCESSORY:
         if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_ACCESSORY) {
-            accessory = X1_OVERLAY_CALL(1, x1_dataAccGet)(MenuShopWork->modelId);
+            accessory = (BattleAccessoryPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(MenuShopWork->modelId);
             x1_MenuShopPara.value[2] = accessory->phyDefense;
             x1_MenuShopPara.value[3] = accessory->magicDefense;
         }
         break;
     case SHOP_PARA_AGWS_AMMO:
         if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_BULLET)
-            x1_MenuShopPara.value[1] = X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId)->attack;
+            x1_MenuShopPara.value[1] = ((BattleBulletPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId))->attack;
         break;
     case SHOP_PARA_AGWS:
         if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_AGWS) {
@@ -3599,9 +3599,9 @@ void x1_MenuShopCore(void) {
             CalcUnitParam *unit;
             CalcUnitParam *para;
 
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitIds[MenuShopWork->unitSelection]);
-            para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuShopWork->unitIds[MenuShopWork->unitSelection],
-                                                            repairAttack, repairDefense);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitIds[MenuShopWork->unitSelection]);
+            para = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuShopWork->unitIds[MenuShopWork->unitSelection],
+                                                                             repairAttack, repairDefense);
             unit->currentHp = para->maxHp;
             x1_dataMoneyBoxDec(SHOP_RESTORE_COST);
             MenuShopWork->waitFrames = SHOP_WAIT_SHORT;
@@ -3714,7 +3714,7 @@ void x1_MenuShopCore(void) {
             MenuShopWork->nextState = SHOP_STATE_AGWS_BUY_LIST;
             x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
-        unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
+        unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
         if (MenuShopWork->sort_mode_selector != 0) {
             previousEquipmentId = unit->frameId;
             unit->frameId = MenuShopWork->equipmentId;
@@ -3760,7 +3760,7 @@ void x1_MenuShopCore(void) {
             CalcUnitParam *unit;
             int equipmentKey;
 
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
+            unit = (CalcUnitParam *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
             if (MenuShopWork->sort_mode_selector != 0) {
                 unit->frameId = MenuShopWork->equipmentId;
             } else {

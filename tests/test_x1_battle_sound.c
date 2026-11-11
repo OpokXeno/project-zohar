@@ -163,15 +163,15 @@ STAND_IN int x1_dataEtherLearnGet(int cid, int id) {
     (void)id;
     return 0;
 }
-STAND_IN void *x1_dataTecGet(int tecId) {
+STAND_IN TecRecord *x1_dataTecGet(int tecId) {
     (void)tecId;
     return 0;
 }
-STAND_IN void *x1_dataWpnGet(int index) {
+STAND_IN WpnRecord *x1_dataWpnGet(int index) {
     (void)index;
     return 0;
 }
-STAND_IN void *x1_dataItmGet(int index) {
+STAND_IN struct ItmRecord *x1_dataItmGet(int index) {
     (void)index;
     return 0;
 }

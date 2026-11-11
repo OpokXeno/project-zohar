@@ -20,6 +20,11 @@ float x1_RgGetGeomGravity(void) {
     return RG_GEOM_GRAVITY;
 }
 
+/* The geometry pass-time slot passes the geometry record, which begins the point. */
+static void x1_RgGeomPointPassTimeMethod(void *geom, float deltaTime) {
+    x1_RgGeomPointPassTime(geom, deltaTime);
+}
+
 /* Initializes a point geometry with the given weight, cleared vectors and no horizontal speed limit. */
 void x1_InitRgGeomPoint(RgGeomPoint *point, float weight) {
     if (point == 0) {
@@ -30,7 +35,7 @@ void x1_InitRgGeomPoint(RgGeomPoint *point, float weight) {
     }
     x1_RgGeomInit(&point->geom);
     x1_RgGeomSetType(&point->geom, RG_GEOM_TYPE_POINT);
-    x1_RgGeomSetPassTimeMeshod(&point->geom, (RgGeomPassTimeMethod)x1_RgGeomPointPassTime);
+    x1_RgGeomSetPassTimeMeshod(&point->geom, x1_RgGeomPointPassTimeMethod);
     x1_XrgClearVector(point->position);
     x1_XrgClearVector(point->velocity);
     x1_XrgClearVector(point->force);

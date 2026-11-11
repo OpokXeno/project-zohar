@@ -33,8 +33,22 @@ elseif(NOT MSVC)
 endif()
 
 if(ZOHAR_SANITIZE)
-    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
+    # Address and undefined behaviour sanitizers at -O1 with frame pointers. Game code is
+    # built with -fwrapv, so signed overflow is defined there and its check is left out.
+    # Address reports may continue (ASAN_OPTIONS=halt_on_error=0) so that one session can
+    # collect several of them. Reports from the prebuilt graphics library and the driver
+    # are suppressed by tools/sanitize/*.supp.
+    add_compile_options(-O1 -fsanitize=address,undefined -fno-sanitize=signed-integer-overflow
+                        -fsanitize-recover=address -fsanitize-address-globals-dead-stripping
+                        -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined)
+    # The address sanitizer keeps a global's metadata in a section linked to the global, and
+    # only lld drops both together when the global is unused. With the system linker every
+    # instrumented global stays and pulls in code the test programs do not link.
+    find_program(ZOHAR_LLD ld.lld)
+    if(ZOHAR_LLD AND NOT APPLE AND NOT MSVC)
+        add_link_options(-fuse-ld=lld)
+    endif()
 endif()
 
 include(cmake/Dependencies.cmake)

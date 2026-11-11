@@ -56,20 +56,20 @@ const char x1_shotAssertBgObjNotNil[16] = "pBgObj != NIL";
 extern const char x1_shotUnknownFireStatusFormat[24];
 
 static RgGeomBall *_CommonGetGeom(RgShot *shot);
-static void _ShotCommonPassTime(RgShot *shot, float deltaTime);
+static void _ShotCommonPassTime(RgChar *character, float deltaTime);
 static void _ShotCommonHitBg(RgShot *shot, struct RgBgObj *bgObject, RgVector position);
 static void _ShotCommonHitRobot(RgShot *shot, RgStatus *robot, RgVector position);
 static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup);
 static void _InitRgShotEssence(RgShotEssence *essence);
-static void _HomingPassTime(RgHomingShot *shot, float deltaTime);
+static void _HomingPassTime(RgChar *character, float deltaTime);
 static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence, RgShotRequest *info);
 static int _GrenadeEntryHistory(RgShot *shot, void *object);
-static void _GrenadeBomPassTime(RgShot *shot, float deltaTime);
+static void _GrenadeBomPassTime(RgChar *character, float deltaTime);
 static void _GrenadeSetBom(RgShot *shot);
 static void _GrenadeHitRobot(RgShot *shot, RgStatus *robot, RgVector position);
 static RgShot *_CreateGrenade(RgShotEssence *essence, RgShotRequest *info);
 static void _FireKill(RgShot *shot);
-static void _FirePassTime(RgShot *shot, float deltaTime);
+static void _FirePassTime(RgChar *character, float deltaTime);
 static void _InitFire(RgFireShot *fire, RgFireEssence *essence, RgShotRequest *info);
 static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence, RgShotRequest *info);
 
@@ -171,18 +171,24 @@ static void _ShotCommonPassTimeEffect(RgShot *shot, float deltaTime) {
     x1_RgShotEffectPassTime(shot->effect, deltaTime);
 }
 
-static void _ShotCommonPassTime(RgShot *shot, float deltaTime) {
+static void _ShotCommonPassTime(RgChar *character, float deltaTime) {
+    RgShot *shot = (RgShot *)character;
+
     _ShotCommonPassTimeGeom(shot, deltaTime);
     _ShotCommonPassTimeLife(shot, deltaTime);
     _ShotCommonPassTimeEffect(shot, deltaTime);
 }
 
-static void _ShotCommonDisp(RgShot *shot) {
+static void _ShotCommonDisp(RgChar *character) {
+    RgShot *shot = (RgShot *)character;
+
     x1_RgShotEffectDisp(shot->effect);
 }
 
 /* Frees the shot's geometry and effect and stops its hide sound. */
-static void _ShotCommonDestruct(RgShot *shot) {
+static void _ShotCommonDestruct(RgChar *character) {
+    RgShot *shot = (RgShot *)character;
+
     if (shot->geomTray != 0) {
         x1_RgGeomFree(&shot->geomTray->point.geom);
         shot->geomTray = 0;
@@ -214,9 +220,9 @@ static void _InitShotCommonSub(RgShot *shot, struct RgGeomGroup *shotGroup) {
         x1_assert_prog(x1_shotAssertShotGroupNotNil, x1_shotSourcePath, 242);
     }
     x1_RgCharControlMethod(&shot->base, _ShotCommonControl);
-    x1_RgCharDispMethod(&shot->base, (RgCharDispFunc)_ShotCommonDisp);
-    x1_RgCharDestructMethod(&shot->base, (RgCharDestructFunc)_ShotCommonDestruct);
-    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_ShotCommonPassTime);
+    x1_RgCharDispMethod(&shot->base, _ShotCommonDisp);
+    x1_RgCharDestructMethod(&shot->base, _ShotCommonDestruct);
+    x1_RgCharPassTimeMethod(&shot->base, _ShotCommonPassTime);
     shot->notifyHit = _ShotCommonHit;
     shot->hitRobot = _ShotCommonHitRobot;
     shot->hitBg = _ShotCommonHitBg;
@@ -321,7 +327,9 @@ void x1_InitRgNormalShotEssence(RgNormalShotEssence *essence) {
  * Advances a homing shot. When its delay has run out, it turns its velocity toward
  * the target, with a random offset when the target is confused.
  */
-static void _HomingPassTime(RgHomingShot *shot, float deltaTime) {
+static void _HomingPassTime(RgChar *character, float deltaTime) {
+    RgHomingShot *shot = (RgHomingShot *)character;
+
     RgVector targetPosition;
     RgVector ownPosition;
     RgVector ownVelocity;
@@ -332,7 +340,7 @@ static void _HomingPassTime(RgHomingShot *shot, float deltaTime) {
     if (shot == 0) {
         x1_assert_prog(x1_shotAssertShotNotNil, x1_shotSourcePath, 0x189);
     }
-    _ShotCommonPassTime(&shot->common, deltaTime);
+    _ShotCommonPassTime(&shot->common.base, deltaTime);
     delay = shot->delay - deltaTime;
     shot->delay = delay;
     if (delay < 0.0f) {
@@ -367,7 +375,7 @@ static void _InitHoming(RgHomingShot *shot, RgHomingShotEssence *essence, RgShot
     int randomTargeting;
 
     _InitShotCommon(&shot->common, &essence->common, info, essence->speed);
-    x1_RgCharPassTimeMethod(&shot->common.base, (RgCharPassTimeFunc)_HomingPassTime);
+    x1_RgCharPassTimeMethod(&shot->common.base, _HomingPassTime);
     turnRate = essence->turnRate;
     shot->turnRate = turnRate;
     target = info->target;
@@ -461,7 +469,9 @@ const char x1_shotDamageParticleEffectName[16] = "eff06.ptcl";
  * duration and its effect fades near the end. Once the duration has passed, it
  * sets the shot's life to zero.
  */
-static void _GrenadeBomPassTime(RgShot *shot, float deltaTime) {
+static void _GrenadeBomPassTime(RgChar *character, float deltaTime) {
+    RgShot *shot = (RgShot *)character;
+
     RgGrenadeShot *grenade;
     RgGeomBall *geom;
     float twiceElapsed;
@@ -478,7 +488,7 @@ static void _GrenadeBomPassTime(RgShot *shot, float deltaTime) {
         x1_assert_prog(x1_shotAssertBomNotNil, x1_shotSourcePath, 542);
     }
     geom = _CommonGetGeom(shot);
-    _ShotCommonPassTime(shot, deltaTime);
+    _ShotCommonPassTime(&shot->base, deltaTime);
     grenade->elapsedTime = grenade->elapsedTime + deltaTime;
     if (grenade->duration < grenade->elapsedTime) {
         x1_RgGeomResetStatus(&geom->point.geom, RG_GEOM_STATUS_ACTIVE);
@@ -599,7 +609,7 @@ static void _GrenadeSetBom(RgShot *shot) {
 
     grenade = (RgGrenadeShot *)shot;
     geomTray = shot->geomTray;
-    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_GrenadeBomPassTime);
+    x1_RgCharPassTimeMethod(&shot->base, _GrenadeBomPassTime);
     shot->notifyHit = _GrenadeBomHit;
     shot->life = RG_SHOT_LIFE_INFINITE;
     shot->expire = 0;
@@ -623,7 +633,9 @@ static void _GrenadeSetBom(RgShot *shot) {
  * Advances a homing grenade, and switches it to the bomb state once it is within
  * its proximity distance of the target.
  */
-static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime) {
+static void _GrenadeHomingPassTime(RgChar *character, float deltaTime) {
+    RgGrenadeShot *bom = (RgGrenadeShot *)character;
+
     RgVector targetPosition;
     RgVector diff;
     RgGeomPoint *target;
@@ -631,7 +643,7 @@ static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime) {
     if (bom == 0) {
         x1_assert_prog(x1_shotAssertBomNotNil, x1_shotSourcePath, 710);
     }
-    _HomingPassTime(&bom->common, deltaTime);
+    _HomingPassTime(&bom->common.common.base, deltaTime);
     if (bom->proximity > 0.0f) {
         target = bom->common.target;
         if (target != 0) {
@@ -651,7 +663,7 @@ static void _GrenadeHomingPassTime(RgGrenadeShot *bom, float deltaTime) {
  */
 static void _InitGrenade(RgGrenadeShot *shot, RgGrenadeEssence *essence, RgShotRequest *info) {
     _InitHoming(&shot->common, &essence->homing, info);
-    x1_RgCharPassTimeMethod(&shot->common.common.base, (RgCharPassTimeFunc)_GrenadeHomingPassTime);
+    x1_RgCharPassTimeMethod(&shot->common.common.base, _GrenadeHomingPassTime);
     shot->explosionRadius = essence->explosionRadius;
     shot->proximity = essence->proximity;
     shot->common.common.notifyHit = _GrenadeHomingHit;
@@ -714,7 +726,9 @@ static void _FireKill(RgShot *shot) {
  * Advances a fire shot through its start, burn and fade states, updating its origin
  * and tip. An unknown status raises an error.
  */
-static void _FirePassTime(RgShot *shot, float deltaTime) {
+static void _FirePassTime(RgChar *character, float deltaTime) {
+    RgShot *shot = (RgShot *)character;
+
     RgFireShot *fire;
     RgGeomBall *geom;
     RgVector position;
@@ -840,7 +854,7 @@ static void _InitFire(RgFireShot *fire, RgFireEssence *essence, RgShotRequest *i
     fire->alreadyHitRobot = 0;
     shot->damage = 0.0f;
     shot->life = RG_SHOT_LIFE_INFINITE;
-    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_FirePassTime);
+    x1_RgCharPassTimeMethod(&shot->base, _FirePassTime);
     fire->request.posOwner = info->posOwner;
     fire->request.getPos = info->getPos;
     fire->request.target = info->target;
@@ -880,7 +894,9 @@ void x1_InitRgFireEssence(RgFireEssence *essence) {
  * alive, and draws its geometry from origin to tip. A hit shortens the beam, and the
  * beam is freed once its length runs out.
  */
-static void _BeamPassTime(RgBeamShot *beam, float deltaTime) {
+static void _BeamPassTime(RgChar *character, float deltaTime) {
+    RgBeamShot *beam = (RgBeamShot *)character;
+
     RgVector movement;
     RgVector position;
     RgVector direction;
@@ -894,7 +910,7 @@ static void _BeamPassTime(RgBeamShot *beam, float deltaTime) {
     if (beam == 0) {
         x1_assert_prog(x1_shotAssertBeamNotNil, x1_shotSourcePath, 1034);
     }
-    _ShotCommonPassTime(&beam->common, deltaTime);
+    _ShotCommonPassTime(&beam->common.base, deltaTime);
     damage = beam->damageRate * deltaTime;
     remainingLifetime = beam->lifetime - deltaTime;
     moveAmount = beam->speed * deltaTime;
@@ -981,7 +997,7 @@ static void _InitBeam(RgBeamShot *beam, RgBeamEssence *essence, RgShotRequest *i
     beam->damageRate = damageRate;
     beam->lifetime = lifetime;
     shot->damage = 0.0f;
-    x1_RgCharPassTimeMethod(&shot->base, (RgCharPassTimeFunc)_BeamPassTime);
+    x1_RgCharPassTimeMethod(&shot->base, _BeamPassTime);
     beam->request.posOwner = info->posOwner;
     beam->request.getPos = info->getPos;
     beam->request.target = info->target;

@@ -18,6 +18,7 @@
 #include "main/open_close_main.h"
 #include "main/xgl_camera.h"
 #include "main/xgl_font.h"
+#include "zohar/zlog.h"
 #include "main/xgl_sound.h"
 #include "x1_text.h"
 
@@ -951,15 +952,15 @@ void x1_xglRotTransPersN(int *screen, Matrix4 *matrix, Vector4 *points, int coun
 void x1_endPrintDirectCircle(DirectCircle *circle);
 
 /* dataUnitOrgGet (ov01): the parameter record of one character. */
-CharParaData *x1_dataUnitOrgGet(int chrNo);
+void *x1_dataUnitOrgGet(int unitOrgId);
 
 /* calcTotalParaMenu (ov01): the recalculated parameter record of chrNo, and
  * its attack and defense words through the two pointers. */
-CharParaData *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+struct CalcCharParaData *x1_calcTotalParaMenu(int charaId, int *attack, int *defense);
 
 /* dataPlChaGet (ov01): the per-character point record of chrNo. See
  * src/main/menu_skill.h and src/main/menu_tec.c, which model the same record. */
-CharPointData *x1_dataPlChaGet(int chrNo);
+struct PlCharacter *x1_dataPlChaGet(int cid);
 int x1_MenuParaNextPointGet(int chrNo, int statIndex, int count);
 /* main/party.c: non-zero while the character fights in the active party. */
 int x1_PartyAttackerCheck(int chrNo);
@@ -975,7 +976,7 @@ void x1_WindowDXFlagChange(void *window, int flag);
 /* main/menu_tag.c: the caption string of one window kind. */
 
 
-BattleBulletPriceRecord *x1_dataAttGet(int ammoId);
+struct AttRecord *x1_dataAttGet(int entry);
 
 /*
  * MenuSortAddrGet and MenuSortCheck (main/menu_1.c) return the sort row of
@@ -987,7 +988,7 @@ BattleBulletPriceRecord *x1_dataAttGet(int ammoId);
 /* Whether the weapon takes the bullet row of the weapon window as well. */
 
 /* dataAccGet (ov01): the accessory record of one accessory id. */
-BattleAccessoryPriceRecord *x1_dataAccGet(int accessory);
+struct AccRecord *x1_dataAccGet(int entry);
 
 
 /* WindowSPSet and WindowSPMain (main/e_battle_win_open.c) take only the window
@@ -1146,7 +1147,7 @@ unsigned short x1_MenuParaPtBaseGet(int chrNo, int statIndex) {
  * any other index.
  */
 unsigned short x1_MenuParaPtNowGet(int chrNo, int statIndex) {
-    CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+    CharParaData *org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
 
     switch (statIndex) {
     case 2: return org->attack;
@@ -1221,8 +1222,8 @@ calculateCost:
  * party's current MenuParaUpMaxGet ceiling.
  */
 void x1_MenuParaUp(int chrNo, int statIndex) {
-    CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
-    CharPointData *unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
+    CharParaData *org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+    CharPointData *unit = (CharPointData *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
     int next = x1_MenuParaNextPointGet(chrNo, statIndex, 0);
 
     switch (statIndex) {
@@ -1258,7 +1259,7 @@ int x1_MenuParaUpCheck(int chrNo, int statIndex) {
     if (x1_MenuParaPtNowGet(chrNo, statIndex) >= x1_MenuParaUpMaxGet(statIndex)) {
         return -2;
     }
-    unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
+    unit = (CharPointData *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(chrNo);
     if (unit->points < x1_MenuParaNextPointGet(chrNo, statIndex, 0)) {
         return -1;
     }
@@ -1474,8 +1475,8 @@ int x1_MenuCharEquipCalcPointGet(int chrNo) {
     if (chrNo == 0) {
         return 0;
     }
-    org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
-    total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
+    org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+    total = (CharParaData *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
     switch (x1_MenuWork.character.paraIndex) {
     case 0:
         points = total->maxHp;
@@ -1608,7 +1609,7 @@ void x1_CharInfoMain(void) {
         work->state = CHAR_INFO_MAIN;
         /* fallthrough */
     case CHAR_INFO_MAIN:
-        para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, totals, totals);
+        para = (CharParaData *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, totals, totals);
         slideTarget = 386;
         switch (x1_MenuWork.character.state) {
         case CHAR_STATE_STATUS:
@@ -2070,7 +2071,7 @@ void x1_CharExMain(void) {
             ex->label[i].x = ex->ribbon[i].x + 48;
             ex->label[i].y = ex->ribbon[i].y + 4;
             x1_eTagFontMain(&ex->label[i]);
-            unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
+            unit = (CharPointData *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
             ex->number[i].x = ex->label[i].x + 8;
             ex->number[i].y = ex->ribbon[i].y + 4;
             ex->number[i].x1_digits = 4;
@@ -2326,7 +2327,7 @@ void x1_CharStatusMain(void) {
             int menuState;
             int mark;
 
-            total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, para, para);
+            total = (CharParaData *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, para, para);
             mark = 1;
             status->panel[x1_MenuWork.character.partyCursor].maxHp = total->maxHp + UpPara[0];
             status->panel[x1_MenuWork.character.partyCursor].maxEp = total->maxEp + UpPara[1];
@@ -2715,6 +2716,28 @@ void x1_CharParameterMain(void) {
 const WeaponIconTable x1_charWeaponIconTable = {{0x0307, 0x0308, 0x032C, 0, 0x0308, 0x0309, 0x030A}};
 
 /*
+ * The weapon of the shown character's set slot. The equipment window runs on the frames the
+ * character menu opens with, while MenuWork names character 0, and the original then reads
+ * setSlotTbl[-1]: the byte in front of it, the last entry of ParaDataChangeTbl, 5. Slot 5 of
+ * the three weapons is the third accessory, which follows them in the unit record.
+ */
+static short charSetSlotWeaponGet(const CharParaData *total, int chrNo) {
+    int slot;
+
+    if (chrNo < 1) {
+        static int reported;
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("CharWeaponMain: character 0 reads the set slot in front of setSlotTbl");
+        }
+        slot = x1_ParaDataChangeTbl[7];
+    } else {
+        slot = setSlotTbl[chrNo - 1];
+    }
+    return slot < 3 ? total->weapon[slot] : total->accessory[slot - 3];
+}
+
+/*
  * Draws the equipment screen's weapon window, with the weapon and bullet lines,
  * and its accessory window with three rows. State 0 builds both windows and the
  * cursor; state 2 moves them and places the lines of the shown character.
@@ -2768,7 +2791,7 @@ void x1_CharWeaponMain(void) {
         work->subState = 0;
         /* fallthrough */
     case 2:
-        total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, attack, attack);
+        total = (CharParaData *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(x1_MenuWork.character.chrNo, attack, attack);
         for (i = 0; i < 2; i++) {
             targetX[i] = -238;
             targetY[i] = i * 54 + 48;
@@ -2794,7 +2817,7 @@ void x1_CharWeaponMain(void) {
             targetY[x1_MenuWork.character.equipKind] = 48;
             break;
         }
-        weaponId = total->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
+        weaponId = charSetSlotWeaponGet(total, x1_MenuWork.character.chrNo);
         bulletFits = x1_MenuBulletCheck2(weaponId, x1_MenuWork.character.chrNo);
         x1_MoveSlide(&work->window[0].x, &targetX[0], 3.0f);
         x1_MoveSlide(&work->window[0].y, &targetY[0], 3.0f);
@@ -2843,7 +2866,7 @@ void x1_CharWeaponMain(void) {
                 if (total->accessory[i] != 0) {
                     AccessoryIconTable accessoryIcon = x1_charAccessoryIconTable[0];
 
-                    spriteId = accessoryIcon.icon[X1_OVERLAY_CALL(1, x1_dataAccGet)(total->accessory[i])->category];
+                    spriteId = accessoryIcon.icon[((BattleAccessoryPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAccGet)(total->accessory[i]))->category];
                 }
                 x1_eSpriteSet(&work->sprite[i + 2], spriteId);
                 work->sprite[i + 2].x = work->window[1].x + 19;
@@ -2895,7 +2918,7 @@ void x1_CharListMake_Gun(void) {
     x1_MenuListMake(0, 0);
     count = x1_MenuSortCheck(0);
     for (i = 0; i < count; i++) {
-        if (X1_OVERLAY_CALL(1, x1_dataAttGet)((unsigned short)sortRow[i])->weaponId != x1_MenuWork.character.weaponId) {
+        if (((BattleBulletPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAttGet)((unsigned short)sortRow[i]))->weaponId != x1_MenuWork.character.weaponId) {
             entries[i].flag = 1;
         } else {
             entries[i].flag = 0;
@@ -3208,7 +3231,7 @@ void x1_CharPointMain(void) {
         work->panel.sprite.y = work->panel.window.y + 28;
         x1_eSpriteMain(&work->panel.sprite);
 
-        record = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
+        record = (CharPointData *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
         points = record->points;
         work->panel.numberSlots[0].value = points;
         cost = x1_MenuWork.character.paraCost;
@@ -3815,15 +3838,17 @@ static int tskCharLineField(XglTaskPrefix *task) {
  * The spotlight task of the formation screen: it fades a circle in on the
  * formation slot of the chosen character, eases it toward that slot, and draws
  * it while visible.
+ * The task slot passes the task prefix and the scheduler ignores the result.
  */
-static void tskCharSpotLight(CharSpotLightTask *light) {
+static int tskCharSpotLight(XglTaskPrefix *prefix) {
+    CharSpotLightTask *light = (CharSpotLightTask *)prefix;
     SpotLightTable positions = x1_spotLightPositionTable;
     DirectCircle circle;
     int screen[4];
 
     if (x1_MenuWork.character.state == MENU_WORK_END || x1_MenuWork.character.partyMode == 0) {
         x1_xglTaskWaitRemove(&light->task);
-        return;
+        return 0;
     }
     switch (light->mode) {
     case SPOTLIGHT_START:
@@ -3893,6 +3918,7 @@ static void tskCharSpotLight(CharSpotLightTask *light) {
         circle.outerColor[3] = 0;
         x1_endPrintDirectCircle(&circle);
     }
+    return 0;
 }
 
 /*
@@ -3911,7 +3937,7 @@ void x1_MenuCharParaSet(int chrNo, int previewOnly) {
     int i;
 
     if (chrNo > 0) {
-        org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
+        org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(chrNo);
         keptHp = 0;
         keptEp = 0;
         if (chrNo >= 1 && chrNo <= 7) {
@@ -3922,7 +3948,7 @@ void x1_MenuCharParaSet(int chrNo, int previewOnly) {
                 keptEp = org->ep;
             }
         }
-        total = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
+        total = (CharParaData *)X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(chrNo, attack, defense);
         if (total != 0) {
             total->attack += attack[setSlotTbl[chrNo - 1]];
             total->phyDefense += defense[0];
@@ -4015,7 +4041,7 @@ void x1_MenuCharactor(int partyMode) {
             if (task != 0) {
                 task->mode = 0;
             }
-            task = (CharSpotLightTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, (int (*)(XglTaskPrefix *))tskCharSpotLight,
+            task = (CharSpotLightTask *)x1_xglTaskEntryNext(x1_MenuTask_XMX, tskCharSpotLight,
                                                          x1_MenuTask_XMX != 0 ? x1_MenuTask_XMX->active_tail : 0);
             if (task != 0) {
                 task->mode = 0;
@@ -4199,7 +4225,7 @@ void x1_MenuCharactor(int partyMode) {
             if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
+            org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
             if (x1_PadData[0].direction_repeated == PAD_UP) {
                 if (x1_MenuWork.character.equipKind == 0) {
                     if (x1_MenuWork.character.equipSlot == 0) {
@@ -4305,7 +4331,7 @@ void x1_MenuCharactor(int partyMode) {
                 break;
             }
             if (x1_PadData[0].pressed == PAD_CIRCLE && x1_MenuWork.character.listSelect >= 0) {
-                CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
+                CharParaData *org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
 
                 if (x1_MenuWork.character.equipKind == 0) {
                     if (x1_MenuWork.character.equipSlot == 0) {
@@ -4360,7 +4386,7 @@ void x1_MenuCharactor(int partyMode) {
             }
             selected = x1_WindowSPSelect(CharWinSP[0], x1_PadData[0].direction_repeated);
             if (x1_MenuWork.character.listSelect != selected) {
-                CharParaData *org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
+                CharParaData *org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
 
                 if (x1_MenuWork.character.equipKind == 0) {
                     int weaponSlot = setSlotTbl[x1_MenuWork.character.chrNo - 1];
@@ -4399,7 +4425,7 @@ void x1_MenuCharactor(int partyMode) {
                 x1_MenuCharParaSet(x1_MenuWork.character.chrNo, 0);
                 if (x1_MenuWork.character.equipKind == 0 && x1_MenuWork.character.equipSlot == 0) {
                     x1_MenuWork.character.weaponId =
-                        X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo)->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
+                        ((CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo))->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
                     x1_MenuWork.character.weaponChanged = 1;
                 }
                 x1_xglSoundEffectNormalID(SE_CANCEL, 0);
@@ -4445,7 +4471,7 @@ void x1_MenuCharactor(int partyMode) {
             x1_MenuWork.character.bulletFits = 0;
             x1_MenuWork.character.bulletId = 0;
             x1_MenuWork.character.weaponId =
-                X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo)->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
+                ((CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo))->weapon[setSlotTbl[x1_MenuWork.character.chrNo - 1]];
             x1_MenuWork.character.state = CHAR_STATE_BULLET_LIST_RUN;
         case CHAR_STATE_BULLET_LIST_RUN: {
             CharParaData *org;
@@ -4454,7 +4480,7 @@ void x1_MenuCharactor(int partyMode) {
             if (x1_MenuWork.character.wait != 0) {
                 break;
             }
-            org = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
+            org = (CharParaData *)X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(x1_MenuWork.character.chrNo);
             selected = x1_WindowSPSelect(CharWinSP[0], x1_PadData[0].direction_repeated);
             x1_WindowSPKeepSelect(&x1_CharList->weapon, &x1_MenuKeepSelect[KEEP_BULLET * 5]);
             if (x1_MenuWork.character.listSelect != selected) {
@@ -4462,7 +4488,7 @@ void x1_MenuCharactor(int partyMode) {
                 int fitsWeapon;
 
                 x1_MenuWork.character.bulletId = x1_MenuSortGet(0, selected);
-                bullet = X1_OVERLAY_CALL(1, x1_dataAttGet)(x1_MenuWork.character.bulletId);
+                bullet = (BattleBulletPriceRecord *)X1_OVERLAY_CALL(1, x1_dataAttGet)(x1_MenuWork.character.bulletId);
                 if (bullet != 0) {
                     fitsWeapon = bullet->weaponId;
                 } else {
@@ -4591,7 +4617,7 @@ void x1_MenuCharactor(int partyMode) {
                 }
             }
             if (x1_PadData[0].direction_repeated & PAD_UP) {
-                CharPointData *unit = X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
+                CharPointData *unit = (CharPointData *)X1_OVERLAY_CALL(1, x1_dataPlChaGet)(x1_MenuWork.character.chrNo);
                 int cost = x1_MenuWork.character.paraCost;
                 int next = UpPara[x1_MenuWork.character.paraIndex] + ParaPointTbl[x1_MenuWork.character.paraIndex] +
                            x1_MenuParaPtNowGet(x1_MenuWork.character.chrNo, x1_MenuWork.character.paraIndex);

@@ -1,0 +1,1 @@
+# Undefined behaviour sanitizer suppressions, for the same libraries only. Never for project code.

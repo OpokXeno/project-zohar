@@ -7,6 +7,7 @@
 #include "main/act_1.h"
 #include "shared.h"
 #include "main/matrix_print.h"
+#include "main/Undulate.h"
 
 /*
  * The actor record is Actor (main/act_1.h). EXM_InitMovedHair, EXM_OnMovedHair,
@@ -59,11 +60,6 @@ typedef struct ExHairParameters {
     unsigned char unmodeled_024[12];
 } ExHairParameters;
 
-typedef struct ExGroundQuery {
-    unsigned char unmodeled_00[8];
-    short attribute_mask;
-    unsigned char unmodeled_0a[0x40 - 10];
-} ExGroundQuery;
 
 static ExHairTypeSelection htypebuf[24];
 static void *collibuf[1];
@@ -118,8 +114,8 @@ static float JR_coatAdjust[3];
 
 void x1_xglMatrixMul(Matrix *destination, Matrix *first, Matrix *second);
 void x1_EXM_ResetWave(void);
-void x1_UnduParamInit(void *query);
-float x1_UnduCheck(const void *position, void *velocity, ExGroundQuery *query);
+void x1_UnduParamInit(UnduParam *query);
+float x1_UnduCheck(float *sample, void *output, UnduParam *query);
 
 static int EXM_CheckExCollision(ExMotionJointWork *work, const float position[3], const Matrix4 jointMatrix,
                                 ExCollisionRequest *request);

@@ -391,8 +391,8 @@ int x1_moveTbl[6][5] = {{2, 4, 5, -1, -1}, {1, 3, 4, 5, 6}, {2, 5, 6, -1, -1},
 /* dataUnitInitSet of data_unit_org_get.c keeps the parameter blocks in 0x180-byte slots, which
  * do not hold CalcUnitParam's pointer tail on a 64-bit build. This version keeps them in blocks
  * of sizeof(CalcUnitParam) and fills them the same way, through the same getters. */
-void *x1_dataNormInitGet(int entry);
-void *x1_dataEtherInitGet(int entry);
+struct NormalInitRecord *x1_dataNormInitGet(int entry);
+struct EtherInitRecord *x1_dataEtherInitGet(int entry);
 void *x1_dataUnitOrgGet(int id);
 void x1_calcCopyParaMake(void *origin, unsigned char *table);
 int x1_calcSkillInit(BattleUnit *unit);
@@ -464,7 +464,7 @@ STAND_IN unsigned char x1_PauseMenuFieldObjectLabel[0x100];
 void x1_dataBatDatLoad(void);
 void x1_dataPlUnitInit(void);
 void x1_xglCdInitial(void);
-void *x1_dataSpecDataGet(int cid, int specialId);
+struct PlSpecialSlot *x1_dataSpecDataGet(int cid, int specialId);
 int x1_calcHitRate(BattleUnit *unit, TgtCmd *cmd);
 int x1_calcSkill(BattleUnit *unit, int kind, int mask);
 int x1_calcBoostChk(BattleUnit *unit, int mode);
@@ -714,7 +714,7 @@ static void part1_rules(void) {
     /* 3. Technique: Shion's Tech Attack 60 (kind 2). Its power is the record's base plus Shion's
      * special-technique bonus (dataSpecDataGet +0x04). Boost points: 10 for kind 2. */
     {
-        const unsigned char *spec = x1_dataSpecDataGet(3, 60);
+        const unsigned char *spec = (const unsigned char *)x1_dataSpecDataGet(3, 60);
         int bonus = spec ? (int16_t)(spec[4] | spec[5] << 8) : 0;
         int agility = spec ? (int16_t)(spec[6] | spec[7] << 8) : 0;
 

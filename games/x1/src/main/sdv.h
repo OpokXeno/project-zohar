@@ -205,8 +205,10 @@ StudioLight *x1_xglStudioGetLight2(void);
 void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 /* game_defocus.c: the screen filters a special effect is shown with. */
 void x1_GameDefocusSet(int index, int type, const int *settings);
-/* The battle overlay: the color the map is multiplied with, and the battle camera. */
-Vector4 *x1_mapMulGet(void);
-void x1_mapMulSet(const Vector4 *value);
+/* The battle overlay: the color the map is multiplied with, and the battle camera. The
+ * overlay keeps the color as its own union of four floats, read here as a Vector4. */
+union MapMultiplier;
+union MapMultiplier *x1_mapMulGet(void);
+void x1_mapMulSet(const union MapMultiplier *value);
 
 #endif /* SRC_MAIN_SDV_H */

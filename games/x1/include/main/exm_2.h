@@ -68,6 +68,8 @@ typedef struct UnitMotionChannel {
  *                 name pool this TU's lookups read from names the first
  *                 three "rx"/"ry"/"rz".
  */
+struct MapUnitRecord;
+
 typedef struct UnitSequenceEntry {
     u32 flags; /* +0x00 */
     int state; /* +0x04 */
@@ -76,10 +78,11 @@ typedef struct UnitSequenceEntry {
     unsigned char unmodeled_10[0x14 - 0x10];
     JavaMethod *method; /* +0x14 */
     unsigned char unmodeled_18[0x24 - 0x18];
-    void (*transSequence)(void *unit);  /* +0x24 */
-    void (*rotateSequence)(void *unit); /* +0x28 */
-    void (*motionSequence)(void *unit); /* +0x2c */
-    void (*scaleSequence)(void *unit);  /* +0x30 */
+    /* The x1_SEQ_* steps of the unit, called with the unit record. */
+    void (*transSequence)(struct MapUnitRecord *unit);  /* +0x24 */
+    void (*rotateSequence)(struct MapUnitRecord *unit); /* +0x28 */
+    void (*motionSequence)(struct MapUnitRecord *unit); /* +0x2c */
+    void (*scaleSequence)(struct MapUnitRecord *unit);  /* +0x30 */
     unsigned char unmodeled_34[0x38 - 0x34];
     UnitTransSequence trans; /* +0x38 */
     unsigned char unmodeled_7c[0xb8 - 0x7c];
@@ -304,7 +307,7 @@ typedef struct MapUnitRecord {
     void (*draw)(struct MapUnitRecord *unit);   /* +0x08 */
     union {
         void (*typeUpdate)(struct MapUnitRecord *unit);      /* +0x0c */
-        void (*elevator_task)(void *peer, int field_offset); /* +0x0c */
+        void (*elevator_task)(struct MapUnitRecord *unit);   /* +0x0c */
     };
     Vector4 position; /* +0x10 */
     Vector4 rotation; /* +0x20 */
@@ -407,6 +410,9 @@ typedef struct MapUnitRecord {
             struct ElevatorMapEntry *elevator_map_entry;
             unsigned char unmodeled_1c4[0x220 - 0x1c4];
         };
+        /* +0x1a0: the area as the bytes that Unit.setArgs and Unit.getArgs address. The
+         * scripts reach past the first 0x18 bytes, into the fields of the views below. */
+        unsigned char work_area[0x220 - 0x1a0];
         Unit6003WorkArea unit6003; /* +0x1a0: kind 6003's work area */
         UwamonoWork uwamono;       /* +0x1a0: the map objects' work area (init_uwamono_sys.c) */
         DrillWork drill;           /* +0x1a0: the drill's work area (init_drill.c) */
