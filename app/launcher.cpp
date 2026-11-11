@@ -48,7 +48,7 @@ struct Conversion {
 };
 
 /* The saves screen: the port's save slots of the first game, import of the original's saves
- * from a card image, folder card or .psu file, export of a slot (x1_save_card.h). */
+ * from a card image, folder card, .psu or .max file, export of a slot (x1_save_card.h). */
 struct SavesScreen {
     bool loaded = false;
     std::vector<ZsvSlotInfo> slots;
@@ -191,6 +191,8 @@ void saves_import(SavesScreen &screen) {
         screen.message =
             ui_format("launcher.saves.imported", {std::to_string(report->imported), std::to_string(report->entry_count),
                                                   std::to_string(busy), std::to_string(bad)});
+        if (report->checksum < 0)
+            screen.message += std::string(" ") + ui_text("launcher.saves.checksum_mismatch");
     }
     saves_refresh(screen);
 }

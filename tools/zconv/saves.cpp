@@ -106,6 +106,8 @@ int cmd_list(const char *source) {
                     info.pages_unreadable);
     if (info.entries_skipped)
         std::printf("entries skipped: %u\n", info.entries_skipped);
+    if (info.checksum < 0)
+        std::printf("note: %s\n", info.message);
     for (int i = 0; i < zsv_card_folder_count(card); i++) {
         const ZsvCardFolder *folder = zsv_card_folder(card, i);
         int slot = x1_save_card_slot_of(folder->name);
@@ -124,9 +126,42 @@ int cmd_list(const char *source) {
     return 0;
 }
 
+/* A .max file has no file system to walk: the check reads it whole and compares its checksum. */
+int check_max(const char *path) {
+    ZsvCardReadInfo info;
+    int error = 0;
+    ZsvCard *card = zsv_card_read(path, &info, &error);
+    if (info.format != ZSV_CARD_MAX)
+        return -1;
+    if (!card) {
+        std::printf("problem: %s\n", info.message);
+        return 1;
+    }
+    const ZsvCardFolder *folder = zsv_card_folder(card, 0);
+    uint64_t bytes = 0;
+    for (int i = 0; i < folder->file_count; i++)
+        bytes += folder->files[i].size;
+    std::printf("folder %s, files %d, %llu bytes decoded\n", folder->name, folder->file_count,
+                static_cast<unsigned long long>(bytes));
+    if (info.entries_skipped)
+        std::printf("files with names a card cannot hold, skipped: %u\n", info.entries_skipped);
+    zsv_card_free(card);
+    if (info.checksum < 0) {
+        std::printf("problem: %s\n", info.message);
+        return 1;
+    }
+    std::printf("the checksum matches and the compressed body decodes whole\n");
+    return 0;
+}
+
 int cmd_check(const char *path) {
     ZsvCardCheckReport report;
     int result = zsv_card_check_image(path, &report);
+    if (result == Z_ERROR_FORMAT) {
+        int max = check_max(path);
+        if (max >= 0)
+            return max;
+    }
     if (result != Z_OK && result != Z_ERROR_CORRUPT) {
         std::fprintf(stderr, "zconv: '%s' is not a card image this tool reads (%s)\n", path, report.message);
         return 1;
@@ -187,6 +222,8 @@ int cmd_import(const Options &o) {
         return 1;
     }
     std::printf("%s: %s\n", o.positional[0], format_name(report->format));
+    if (report->checksum < 0)
+        std::printf("note: %s (each save block is checked by itself before it is imported)\n", report->message);
     if (report->pages_corrected || report->pages_unreadable)
         std::printf("pages repaired by the error correction: %u, beyond repair: %u\n", report->pages_corrected,
                     report->pages_unreadable);
@@ -261,16 +298,19 @@ int cmd_export(const Options &o) {
 } // namespace
 
 const char zconv_saves_usage[] =
-    "  zconv saves list <source>    list the save folders of a card image, a folder card or a .psu file\n"
-    "  zconv saves check <card image>  walk a card image: error correction codes, chains, clusters\n"
+    "  zconv saves list <source>    list the save folders of a card image, a folder card, a .psu or a .max file\n"
+    "  zconv saves check <card image or .max file>\n"
+    "                               walk a card image: error correction codes, chains, clusters. A .max\n"
+    "                               file is decoded whole and its checksum compared\n"
     "  zconv saves slots --game x1 --data-dir <dir>  list the port's save slots\n"
     "  zconv saves import <source> --game x1 --data-dir <dir> [--overwrite]\n"
-    "                               copy the game's saves of a card image, folder card or .psu file into\n"
-    "                               the slots of the same numbers\n"
+    "                               copy the game's saves of a card image, folder card, .psu or .max file\n"
+    "                               into the slots of the same numbers\n"
     "  zconv saves export <slot> <target> --game x1 --data-dir <dir> [--pack <main.zpk>]\n"
     "                               write a slot (0 to 98, the folder's number) as a .psu file, or into a\n"
     "                               card image (created when it does not exist). The icon files come from\n"
-    "                               the main pack, by default the one in the data folder\n"
+    "                               the main pack, by default the one in the data folder. A .max file is\n"
+    "                               read only, never written\n"
     "        <dir> is the root of the user folders, as the program's --data-dir\n";
 
 int zconv_saves(int argc, char **argv) {

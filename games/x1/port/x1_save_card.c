@@ -201,10 +201,10 @@ int x1_save_card_import(ZsvStore *store, const char *source, int overwrite, X1Sa
     report->format = info.format;
     report->pages_corrected = info.pages_corrected;
     report->pages_unreadable = info.pages_unreadable;
-    if (!card) {
-        snprintf(report->message, sizeof(report->message), "%s", info.message);
+    report->checksum = info.checksum;
+    snprintf(report->message, sizeof(report->message), "%s", info.message);
+    if (!card)
         return error;
-    }
     for (i = 0; i < zsv_card_folder_count(card); i++) {
         const ZsvCardFolder *folder = zsv_card_folder(card, i);
         const ZsvCardFile *data;

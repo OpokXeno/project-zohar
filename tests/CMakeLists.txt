@@ -34,6 +34,7 @@ zohar_test(test_input_options test_input_options.cpp ${PROJECT_SOURCE_DIR}/app/i
 target_include_directories(test_input_options PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zsv test_zsv.cpp)
 zohar_test(test_zsv_card test_zsv_card.cpp)
+target_include_directories(test_zsv_card PRIVATE ${PROJECT_SOURCE_DIR}/base/services/save)
 zohar_test(test_zv test_zv.cpp)
 set_tests_properties(test_zv PROPERTIES SKIP_RETURN_CODE 77)
 zohar_test(test_zv_pss test_zv_pss.cpp)

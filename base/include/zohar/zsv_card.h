@@ -2,7 +2,9 @@
  *
  * Every source reads into the same thing, a card: a list of save folders, each with named
  * files, their bytes and their times. The writers take one save folder and write it as a
- * .psu file or into a card image.
+ * .psu file or into a card image. A .max file (one save folder, compressed) is read, never
+ * written. It keeps no times: its folder and files get the file's modification time, or the
+ * time of the read for a source in memory.
  *
  * The card image is the console's memory card file system: a superblock in the first page,
  * clusters of pages, a two-level allocation table and directories of 512-byte entries. An
@@ -27,7 +29,7 @@ enum {
     ZSV_CARD_IMAGE_RAW = 2, /* card image of the pages alone */
     ZSV_CARD_FOLDER = 3,    /* a folder of the host that holds save folders, or one save folder */
     ZSV_CARD_PSU = 4,       /* one save folder in the .psu layout */
-    ZSV_CARD_MAX = 5        /* one save folder in the .max layout: recognised, not read */
+    ZSV_CARD_MAX = 5        /* one save folder in the compressed .max layout, read only */
 };
 
 /* Entry modes of the card file system. */
@@ -77,14 +79,17 @@ typedef struct ZsvCardReadInfo {
     uint32_t pages_corrected;  /* pages repaired by the error correction code */
     uint32_t pages_unreadable; /* pages with an error the code could not repair */
     uint32_t entries_skipped;  /* entries that were not save folders or could not be read */
+    int checksum;              /* .max: 1 when the stored CRC-32 matches the file, -1 when it does
+                                * not (the files are read anyway, with a note in message), 0 for
+                                * the other formats, which have none */
     char message[160];         /* why the read failed, or a note about what was skipped */
 } ZsvCardReadInfo;
 
-/* Reads a card image, a folder card, a .psu file or (to say that it is not supported) a .max
- * file, by its content. Returns the card, owned by the caller, or null with info->message
- * and *error set. info and error may be null. */
+/* Reads a card image, a folder card, a .psu file or a .max file, by its content. Returns the
+ * card, owned by the caller, or null with info->message and *error set. info and error may be
+ * null. A .max file whose decoded body would pass 64 MB is refused. */
 ZsvCard *zsv_card_read(const char *path, ZsvCardReadInfo *info, int *error);
-/* The same for a card image or a .psu file in memory. The bytes are copied. */
+/* The same for a card image, a .psu or a .max file in memory. The bytes are copied. */
 ZsvCard *zsv_card_read_memory(const void *data, size_t size, ZsvCardReadInfo *info, int *error);
 void zsv_card_free(ZsvCard *card);
 int zsv_card_folder_count(const ZsvCard *card);

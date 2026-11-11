@@ -1,11 +1,14 @@
-/* Saves of the original console: card images, folder cards and .psu files (zsv_card.h).
+/* Saves of the original console: card images, folder cards, .psu and .max files (zsv_card.h).
  *
  * Written from the public descriptions of the formats: the memory card file system (superblock,
  * pages and clusters, the indirect and direct allocation tables, directory entries and the
  * Hamming code of the spare area) and the single-save container layouts. */
 #include "zohar/zsv_card.h"
 
+#include "zsv_lzari.h"
+
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <chrono>
 #include <cstdarg>
@@ -44,6 +47,8 @@ const uint32_t kMaxRootEntries = 65536;
 const uint32_t kMaxFileSize = 64u << 20; /* larger than any card's free space */
 const uint64_t kMaxSourceSize = 2ull << 30;
 const uint32_t kPsuAlign = 1024;
+const size_t kMaxHeaderSize = 0x5C;
+const uint32_t kMaxBodyLimit = kMaxFileSize; /* the decoded files of one .max save together */
 
 /* ---- Little-endian fields ---- */
 
@@ -611,6 +616,124 @@ ZsvCard *read_psu(const uint8_t *data, size_t size, ZsvCardReadInfo *info, int *
     card->finish();
     if (info)
         info->entries_skipped = skipped;
+    return card;
+}
+
+/* ---- .max reader ----
+ *
+ * A header of 0x5C bytes: the magic text (12 bytes), a CRC-32 of the whole file taken with
+ * this field zero, the folder's name (32 bytes), the name the save shows in the browser (32
+ * bytes), the size of the compressed stream counting the 4 bytes that follow, the number of
+ * files and the size of the decoded body. The LZARI stream follows. Some files hold the decoded
+ * size in the compressed size field, and their stream runs to the end of the file. The body is
+ * the files one after the other, each a 4-byte size, a 32-byte name and its bytes, and after
+ * each file zeros up to 8 bytes before a multiple of 16. The container keeps no modes and no
+ * times: the folder and its files get the console's modes for a save and the time given. */
+
+uint32_t crc32_update(uint32_t crc, const uint8_t *data, size_t size) {
+    static const std::array<uint32_t, 256> table = [] {
+        std::array<uint32_t, 256> t{};
+        for (uint32_t i = 0; i < 256; i++) {
+            uint32_t c = i;
+            for (int k = 0; k < 8; k++)
+                c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+            t[i] = c;
+        }
+        return t;
+    }();
+    crc = ~crc;
+    for (size_t i = 0; i < size; i++)
+        crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+    return ~crc;
+}
+
+ZsvCard *read_max(const uint8_t *data, size_t size, const ZsvCardTime &stamp, ZsvCardReadInfo *info, int *error) {
+    *error = Z_ERROR_FORMAT;
+    if (size < kMaxHeaderSize) {
+        set_message(info, "the .max file ends inside its header");
+        return nullptr;
+    }
+    char name[33] = {};
+    std::memcpy(name, data + 0x10, 32);
+    const uint32_t stored_crc = get_u32(data + 0x0C);
+    const uint32_t packed = get_u32(data + 0x50);
+    const uint32_t count = get_u32(data + 0x54);
+    const uint32_t body_size = get_u32(data + 0x58);
+    if (!name_valid(name) || count == 0 || count > kMaxFolderEntries) {
+        set_message(info, "the .max header is not valid");
+        return nullptr;
+    }
+    if (body_size > kMaxBodyLimit || body_size < static_cast<uint64_t>(count) * 36) {
+        set_message(info, "the .max header gives a decoded size of %u bytes for %u files", body_size, count);
+        return nullptr;
+    }
+    size_t stream_size;
+    if (packed == body_size) {
+        stream_size = size - kMaxHeaderSize;
+    } else if (packed < 4 || packed - 4 > size - kMaxHeaderSize) {
+        set_message(info, "the .max file is shorter than its header says (%u compressed bytes)", packed);
+        return nullptr;
+    } else {
+        stream_size = packed - 4;
+    }
+    const uint8_t *stream = data + kMaxHeaderSize;
+    uint8_t zero[4] = {};
+    uint32_t crc = crc32_update(0, data, 0x0C);
+    crc = crc32_update(crc, zero, 4);
+    crc = crc32_update(crc, data + 0x10, kMaxHeaderSize - 0x10);
+    crc = crc32_update(crc, stream, stream_size);
+    if (info)
+        info->checksum = crc == stored_crc ? 1 : -1;
+
+    std::vector<uint8_t> body(body_size);
+    if (zsv_lzari::decode(stream, stream_size, body.data(), body.size()) != 0) {
+        set_message(info, "the compressed stream of the .max file is damaged or cut short");
+        *error = Z_ERROR_CORRUPT;
+        return nullptr;
+    }
+    ZsvCard::Folder folder;
+    copy_name(folder.pub.name, name);
+    folder.pub.mode = ZSV_CARD_MODE_SAVE_FOLDER;
+    folder.pub.created = folder.pub.modified = stamp;
+    size_t at = 0;
+    uint32_t skipped = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        if (body.size() - at < 36) {
+            set_message(info, "the decoded .max body ends inside the header of file %u", i);
+            return nullptr;
+        }
+        const uint32_t length = get_u32(body.data() + at);
+        char file_name[33] = {};
+        std::memcpy(file_name, body.data() + at + 4, 32);
+        at += 36;
+        if (length > body.size() - at) {
+            set_message(info, "file %u of the .max file does not fit in its body", i);
+            return nullptr;
+        }
+        if (name_valid(file_name)) {
+            ZsvCardFile file = {};
+            copy_name(file.name, file_name);
+            file.mode = ZSV_CARD_MODE_SAVE_FILE;
+            file.created = file.modified = stamp;
+            file.size = length;
+            folder.files.push_back(file);
+            folder.data.emplace_back(body.data() + at, body.data() + at + length);
+        } else {
+            skipped++;
+        }
+        at += length;
+        size_t padded = (at + 8 + 15) / 16 * 16 - 8;
+        at = std::min(padded, body.size());
+    }
+    ZsvCard *card = new ZsvCard();
+    card->folders.push_back(std::move(folder));
+    card->finish();
+    if (info) {
+        info->entries_skipped = skipped;
+        if (info->checksum < 0)
+            set_message(info, "the checksum of the .max file does not match its bytes");
+    }
+    *error = Z_OK;
     return card;
 }
 
@@ -1278,7 +1401,9 @@ int zsv_card_ecc_repair(uint8_t chunk[128], uint8_t code[3]) {
     return -1;
 }
 
-ZsvCard *zsv_card_read_memory(const void *data, size_t size, ZsvCardReadInfo *info, int *error) {
+namespace {
+
+ZsvCard *read_memory(const void *data, size_t size, const ZsvCardTime &stamp, ZsvCardReadInfo *info, int *error) {
     int local_error = Z_OK;
     if (!error)
         error = &local_error;
@@ -1317,9 +1442,7 @@ ZsvCard *zsv_card_read_memory(const void *data, size_t size, ZsvCardReadInfo *in
     if (size >= kMax.size && std::memcmp(bytes, kMax.text, kMax.size) == 0) {
         if (info)
             info->format = ZSV_CARD_MAX;
-        set_message(info, "a .max file: its compressed layout is not supported, convert it to .psu first");
-        *error = Z_ERROR_UNSUPPORTED;
-        return nullptr;
+        return read_max(bytes, size, stamp, info, error);
     }
     if (looks_like_psu(bytes, size)) {
         if (info)
@@ -1329,6 +1452,18 @@ ZsvCard *zsv_card_read_memory(const void *data, size_t size, ZsvCardReadInfo *in
     set_message(info, "not a card image, .psu or .max file");
     *error = Z_ERROR_FORMAT;
     return nullptr;
+}
+
+ZsvCardTime now_on_card() {
+    auto seconds =
+        std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    return zsv_card_time_from_unix(seconds > 0 ? static_cast<uint64_t>(seconds) : 0);
+}
+
+} // namespace
+
+ZsvCard *zsv_card_read_memory(const void *data, size_t size, ZsvCardReadInfo *info, int *error) {
+    return read_memory(data, size, now_on_card(), info, error);
 }
 
 ZsvCard *zsv_card_read(const char *path, ZsvCardReadInfo *info, int *error) {
@@ -1349,7 +1484,7 @@ ZsvCard *zsv_card_read(const char *path, ZsvCardReadInfo *info, int *error) {
         set_message(info, "cannot read the file");
         return nullptr;
     }
-    return zsv_card_read_memory(bytes.data(), bytes.size(), info, error);
+    return read_memory(bytes.data(), bytes.size(), time_of(path), info, error);
 }
 
 void zsv_card_free(ZsvCard *card) {

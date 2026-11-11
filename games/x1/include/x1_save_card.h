@@ -6,11 +6,11 @@
  * game's 0x163B0-byte record (main/save_block.h) and is the same bytes as the payload of the
  * port's slot of that number (x1_saves.h).
  *
- * Import reads any source zsv_card.h reads, takes every folder of this game and checks its
- * block as the save screen does before it lets a save load: the size, the version 3 and the
- * checksum. Export writes one slot as a .psu file or into a card image. The two icon files come
- * from the template data\carddata.new of the user's converted disc data, with the slot's number
- * written into the title as the game writes it. */
+ * Import reads any source zsv_card.h reads (card images, folder cards, .psu and .max files),
+ * takes every folder of this game and checks its block as the save screen does before it lets a
+ * save load: the size, the version 3 and the checksum. Export writes one slot as a .psu file or
+ * into a card image. The two icon files come from the template data\carddata.new of the user's
+ * converted disc data, with the slot's number written into the title as the game writes it. */
 #ifndef X1_SAVE_CARD_H
 #define X1_SAVE_CARD_H
 
@@ -53,7 +53,9 @@ typedef struct X1SaveImportReport {
     int entry_count;
     X1SaveImportEntry entries[X1_SAVE_CARD_SLOTS];
     uint32_t pages_corrected, pages_unreadable;
-    char message[160]; /* why the source could not be read */
+    int checksum;      /* a .max file: 1 when its CRC-32 matches, -1 when it does not (its saves are
+                        * imported anyway, each block passes its own check first), else 0 */
+    char message[160]; /* why the source could not be read, or a note of the reader about it */
 } X1SaveImportReport;
 
 /* The slot of a save folder name of this game, or -1. */
@@ -76,8 +78,8 @@ int x1_save_icons_load(const char *pack_path, X1SaveIcons *out);
 /* Opens the store the game uses, in x1/saves of the user's data folder (zp_path). The caller
  * closes it. */
 ZsvStore *x1_save_card_store_open(void);
-/* Imports every save of the game in a card image, a folder card or a .psu file into the slot of
- * the same number. A slot that holds a valid save is only replaced when overwrite is set. The
+/* Imports every save of the game in a card image, a folder card, a .psu or a .max file into the
+ * slot of the same number. A slot that holds a valid save is only replaced when overwrite is set. The
  * result is Z_OK when the source was read, whatever each folder's result. */
 int x1_save_card_import(ZsvStore *store, const char *source, int overwrite, X1SaveImportReport *report);
 /* Writes a slot as a .psu file (X1_SAVE_CARD_PSU) or into a card image (X1_SAVE_CARD_IMAGE, a

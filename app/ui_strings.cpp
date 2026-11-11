@@ -56,8 +56,11 @@ const ZstrEntry kStrings[] = {
     {"launcher.saves.refresh", "Update the list"},
     {"launcher.saves.import_title", "Import"},
     {"launcher.saves.import_help",
-     "Saves of the original game: a memory card image (with or without error correction), a folder card or a .psu "
-     "file. Each save goes to the slot of its number."},
+     "Saves of the original game: a memory card image (with or without error correction), a folder card, a .psu "
+     "file or a .max file. Each save goes to the slot of its number."},
+    {"launcher.saves.checksum_mismatch",
+     "The checksum of the .max file does not match its bytes. Its saves were read anyway, and each one was "
+     "imported only if it passed the game's own check."},
     {"launcher.saves.source", "Source"},
     {"launcher.saves.source_dialog", "Card image or save file"},
     {"launcher.saves.replace", "Replace saves in used slots"},

@@ -6,7 +6,10 @@
  *     files and the slot number in the icon title as the game writes them
  *   - an import that would replace a save only with overwrite, a folder of another game left
  *     alone, and a block with a wrong checksum refused
+ *   - a .max file made by the test's LZARI encoder from an exported save: the same block in the
+ *     slot as from the .psu, and a .max with a wrong CRC that still imports with a note
  * No game data is used. */
+#include "lzari_encode.h"
 #include "x1_save_card.h"
 #include "ztest.h"
 #include "zohar/zsv.h"
@@ -192,6 +195,63 @@ static void round_trip(const char *target, int format, int slot) {
     zsv_store_close(to);
 }
 
+/* A slot exported as .psu, its files wrapped into a .max as the save tools write it, imported
+ * into another store: the block arrives unchanged. */
+static void test_max_import(void) {
+    char psu[600], max[600];
+    ZsvStore *from = open_store("from");
+    ZsvStore *to = open_store("to");
+    ZsvCardReadInfo info;
+    ZsvCard *card;
+    int error = 0;
+    const int slot = 31;
+
+    path(psu, sizeof(psu), "for_max.psu");
+    path(max, sizeof(max), "slot.max");
+    remove(psu);
+    ZTEST_CHECK_EQ(zsv_slot_write(from, slot, block, BLOCK_SIZE), Z_OK);
+    ZTEST_CHECK_EQ(x1_save_card_export(from, slot, psu, X1_SAVE_CARD_PSU, &icons), Z_OK);
+    card = zsv_card_read(psu, &info, &error);
+    ZTEST_CHECK(card && zsv_card_folder_count(card) == 1);
+    if (card) {
+        const ZsvCardFolder *folder = zsv_card_folder(card, 0);
+        const char *names[3];
+        const uint8_t *data[3];
+        uint32_t sizes[3];
+        size_t size = 0;
+        uint8_t *bytes;
+        int i, pass;
+        for (i = 0; i < folder->file_count && i < 3; i++) {
+            names[i] = folder->files[i].name;
+            data[i] = folder->files[i].data;
+            sizes[i] = folder->files[i].size;
+        }
+        bytes = tlz_build_max(folder->name, "Saved game", folder->file_count, names, data, sizes, &size);
+        for (pass = 0; pass < 2; pass++) {
+            FILE *f = fopen(max, "wb");
+            if (pass == 1)
+                bytes[0x0C] ^= 0x5A; /* a wrong CRC */
+            if (f) {
+                fwrite(bytes, 1, size, f);
+                fclose(f);
+            }
+            ZTEST_CHECK_EQ(x1_save_card_import(to, max, 1, &report), Z_OK);
+            ZTEST_CHECK_EQ(report.format, ZSV_CARD_MAX);
+            ZTEST_CHECK_EQ(report.checksum, pass == 0 ? 1 : -1);
+            ZTEST_CHECK(pass == 0 ? report.message[0] == 0 : report.message[0] != 0);
+            ZTEST_CHECK(report.entry_count == 1 && report.imported == 1 && report.entries[0].slot == slot &&
+                        report.entries[0].result == Z_OK);
+            memset(loaded, 0, sizeof(loaded));
+            ZTEST_CHECK_EQ(zsv_slot_read(to, slot, loaded, BLOCK_SIZE), Z_OK);
+            ZTEST_CHECK(memcmp(loaded, block, BLOCK_SIZE) == 0);
+        }
+        free(bytes);
+    }
+    zsv_card_free(card);
+    zsv_store_close(from);
+    zsv_store_close(to);
+}
+
 static void test_card_with_others(void) {
     char file[600];
     ZsvStore *from = open_store("from");
@@ -272,8 +332,10 @@ int main(int argc, char **argv) {
     round_trip("slot.psu", X1_SAVE_CARD_PSU, 12);
     round_trip("slot.ps2", X1_SAVE_CARD_IMAGE, 98);
     test_card_with_others();
+    test_max_import();
     {
-        static const char *const made[] = {"slot.psu", "slot.ps2", "mixed.ps2", "nothing.bin"};
+        static const char *const made[] = {"slot.psu",    "slot.ps2",    "mixed.ps2",
+                                           "nothing.bin", "for_max.psu", "slot.max"};
         char file[600];
         size_t i;
         for (i = 0; i < sizeof(made) / sizeof(made[0]); i++) {
