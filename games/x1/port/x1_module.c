@@ -97,6 +97,37 @@ static const char argument_help[] =
     "          --game-arg scene=cf0210 --report /tmp/run/report.json --capture /tmp/run/last.png\n"
     "          --capture-frame 302\n";
 
+/* PORT: the controls the game reads through xglPadRead, the console pad's sixteen buttons (by
+ * their bit in the logical pad) and the two sticks, for the remapping screen and the settings
+ * file. Every one of them is read by the game, port 2 by the debug cameras. */
+static const ZiAction input_actions[] = {
+    {"cross", "Cross", 14},
+    {"circle", "Circle", 13},
+    {"square", "Square", 15},
+    {"triangle", "Triangle", 12},
+    {"up", "Up", 4},
+    {"down", "Down", 6},
+    {"left", "Left", 7},
+    {"right", "Right", 5},
+    {"l1", "L1", 10},
+    {"r1", "R1", 11},
+    {"l2", "L2", 8},
+    {"r2", "R2", 9},
+    {"l3", "L3 (left stick press)", 1},
+    {"r3", "R3 (right stick press)", 2},
+    {"start", "Start", 3},
+    {"select", "Select", 0},
+    {"left_stick_left", "Left stick left", ZI_CONTROL_LEFT_STICK_LEFT},
+    {"left_stick_right", "Left stick right", ZI_CONTROL_LEFT_STICK_RIGHT},
+    {"left_stick_up", "Left stick up", ZI_CONTROL_LEFT_STICK_UP},
+    {"left_stick_down", "Left stick down", ZI_CONTROL_LEFT_STICK_DOWN},
+    {"right_stick_left", "Right stick left", ZI_CONTROL_RIGHT_STICK_LEFT},
+    {"right_stick_right", "Right stick right", ZI_CONTROL_RIGHT_STICK_RIGHT},
+    {"right_stick_up", "Right stick up", ZI_CONTROL_RIGHT_STICK_UP},
+    {"right_stick_down", "Right stick down", ZI_CONTROL_RIGHT_STICK_DOWN},
+};
+
 const ZGameModule x1_game_module = {
     "x1", "Episode I", discs, 1, "main.zpk", run, 0, argument_help,
+    input_actions, (int)(sizeof(input_actions) / sizeof(input_actions[0])),
 };

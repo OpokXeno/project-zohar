@@ -452,6 +452,7 @@ int zp_poll_event(ZpEvent *out) {
                            static_cast<int>(e.gdevice.which), SDL_GetError());
             out->type = ZP_EVENT_GAMEPAD_ADDED;
             out->a = static_cast<int>(e.gdevice.which);
+            zp_gamepad_model(out->a, out->text, sizeof(out->text));
             return 1;
         case SDL_EVENT_GAMEPAD_REMOVED:
             if (SDL_Gamepad *pad = SDL_GetGamepadFromID(e.gdevice.which))
@@ -489,6 +490,29 @@ int zp_gamepad_name(int device, char *out, size_t size) {
     if (!name)
         return Z_ERROR_NOT_FOUND;
     std::snprintf(out, size, "%s", name);
+    return Z_OK;
+}
+
+int zp_gamepad_model(int device, char *out, size_t size) {
+    SDL_JoystickID id = static_cast<SDL_JoystickID>(device);
+    Uint16 vendor = SDL_GetGamepadVendorForID(id), product = SDL_GetGamepadProductForID(id);
+    if (vendor || product) {
+        std::snprintf(out, size, "pad-%04x-%04x", vendor, product);
+        return Z_OK;
+    }
+    SDL_GUID guid = SDL_GetGamepadGUIDForID(id);
+    char text[33] = "";
+    SDL_GUIDToString(guid, text, sizeof(text));
+    /* The GUID does not fit an event's text: its 64-bit FNV-1a hash stands for it. */
+    bool any = false;
+    uint64_t hash = 0xcbf29ce484222325ull;
+    for (const char *c = text; *c; c++) {
+        any |= *c != '0';
+        hash = (hash ^ static_cast<uint8_t>(*c)) * 0x100000001b3ull;
+    }
+    if (!any)
+        return Z_ERROR_NOT_FOUND;
+    std::snprintf(out, size, "pad-g%016llx", static_cast<unsigned long long>(hash));
     return Z_OK;
 }
 

@@ -10,6 +10,7 @@
 #include "zohar/zcfg.h"
 #include "zohar/zdbg.h"
 #include "zohar/zfs.h"
+#include "zohar/zi.h"
 #include "zohar/zr.h"
 
 ZOHAR_EXTERN_C_BEGIN
@@ -56,6 +57,10 @@ typedef struct ZGameModule {
     void (*register_options)(ZcfgRegistry *registry);
     /* The lines of --help that describe the game's arguments (--game-arg), null for none. */
     const char *argument_help;
+    /* The game's controls with the names and labels of its remapping screen and settings file,
+     * null for the console pad's table of the input module. */
+    const ZiAction *input_actions;
+    int input_action_count;
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

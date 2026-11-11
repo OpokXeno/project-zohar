@@ -416,6 +416,37 @@ int zcfg_load(ZcfgRegistry *r, const char *path) {
     return Z_OK;
 }
 
+namespace {
+
+void walk_keys(const toml_datum_t &table, const std::string &prefix, const char *wanted,
+               void (*key)(void *user, const char *key), void *user) {
+    for (int i = 0; i < table.u.tab.size; i++) {
+        std::string name = prefix.empty() ? table.u.tab.key[i] : prefix + "." + table.u.tab.key[i];
+        const toml_datum_t &value = table.u.tab.value[i];
+        if (value.type == TOML_TABLE)
+            walk_keys(value, name, wanted, key, user);
+        else if (name.compare(0, std::strlen(wanted), wanted) == 0)
+            key(user, name.c_str());
+    }
+}
+
+} // namespace
+
+int zcfg_file_keys(const char *path, const char *prefix, void (*key)(void *user, const char *key), void *user) {
+    FILE *f = std::fopen(path, "rb");
+    if (!f)
+        return Z_ERROR_NOT_FOUND;
+    toml_result_t result = toml_parse_file(f);
+    std::fclose(f);
+    if (!result.ok) {
+        toml_free(result);
+        return Z_ERROR_FORMAT;
+    }
+    walk_keys(result.toptab, "", prefix ? prefix : "", key, user);
+    toml_free(result);
+    return Z_OK;
+}
+
 int zcfg_save(ZcfgRegistry *r, const char *path) {
     /* Written to a neighbour file first so a failed write keeps the old settings. */
     std::string temp_path = std::string(path) + ".tmp";

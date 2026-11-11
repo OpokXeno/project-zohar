@@ -17,6 +17,11 @@ zohar_test(test_zmem test_zmem.cpp)
 zohar_test(test_zrt test_zrt.cpp)
 zohar_test(test_zmem_starts test_zmem_starts.cpp)
 zohar_test(test_zi test_zi.cpp)
+zohar_test(test_zi_bindings test_zi_bindings.cpp)
+# The program's input options and remapping operations, built from the program's own source.
+zohar_test(test_input_options test_input_options.cpp ${PROJECT_SOURCE_DIR}/app/input_options.cpp
+           ${PROJECT_SOURCE_DIR}/app/display.cpp)
+target_include_directories(test_input_options PRIVATE ${PROJECT_SOURCE_DIR}/app)
 zohar_test(test_zsv test_zsv.cpp)
 zohar_test(test_zsv_card test_zsv_card.cpp)
 zohar_test(test_zv test_zv.cpp)

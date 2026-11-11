@@ -76,6 +76,10 @@ void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);
  * a comment, with its choices, and is listed as a comment with its default when it has it. */
 int zcfg_load(ZcfgRegistry *r, const char *path);
 int zcfg_save(ZcfgRegistry *r, const char *path);
+/* Calls key for each key with a value in the file that begins with prefix, in file order, so that
+ * options whose keys come from data (a device model) can be registered before zcfg_load. Returns
+ * Z_ERROR_NOT_FOUND if the file is absent and Z_ERROR_FORMAT if it is not TOML. */
+int zcfg_file_keys(const char *path, const char *prefix, void (*key)(void *user, const char *key), void *user);
 
 ZOHAR_EXTERN_C_END
 

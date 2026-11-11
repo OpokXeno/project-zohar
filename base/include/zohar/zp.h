@@ -66,7 +66,7 @@ enum {
     ZP_EVENT_MOUSE_MOVE,      /* x, y in drawable pixels */
     ZP_EVENT_MOUSE_BUTTON,    /* a = button (1 left, 2 middle, 3 right), b = down flag */
     ZP_EVENT_MOUSE_WHEEL,     /* x, y = amounts */
-    ZP_EVENT_GAMEPAD_ADDED,   /* a = device id */
+    ZP_EVENT_GAMEPAD_ADDED,   /* a = device id, text = model (zp_gamepad_model) */
     ZP_EVENT_GAMEPAD_REMOVED, /* a = device id */
     ZP_EVENT_GAMEPAD_BUTTON,  /* a = device id, b = button, c = down flag */
     ZP_EVENT_GAMEPAD_AXIS     /* a = device id, b = axis, c = value -32768..32767 */
@@ -127,6 +127,11 @@ int zp_display_find(const char *name);
 /* Gamepads are opened as they appear. Motor strengths are 0 to 65535. */
 void zp_gamepad_rumble(int device, uint16_t low_frequency, uint16_t high_frequency, uint32_t duration_ms);
 int zp_gamepad_name(int device, char *out, size_t size);
+/* The model of a connected or just connected gamepad, the same for every pad of that model on
+ * every connection: "pad-VVVV-PPPP" from the platform library's USB vendor and product ids in
+ * hexadecimal, or "pad-g" and a 64-bit hash of the library's device GUID in hexadecimal when it
+ * has no such ids. At most 31 characters, which ZpEvent.text holds. */
+int zp_gamepad_model(int device, char *out, size_t size);
 
 /* Returns 1 and fills out when an event was waiting, 0 otherwise. */
 int zp_poll_event(ZpEvent *out);

@@ -67,7 +67,11 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --hidden               do not show the window\n"
                      "  --frames N             stop after N frames and check the run: the exit status is an\n"
                      "                         error when fewer frames ran or graphics errors were counted\n"
-                     "  --launcher-frames N    show the launcher for N frames, then check and quit\n"
+                     "  --launcher-frames N    show the launcher for N frames, then check and quit (with\n"
+                     "                         --capture FILE.png the window is written at the end)\n"
+                     "  --launcher-open LIST   launcher sections open at the start: display, input,\n"
+                     "                         input=PROFILE (keyboard, gamepad or a model) for the profile\n"
+                     "                         shown, capture=ACTION for a capture waiting for that action\n"
                      "  --replay FILE          play an input recording (.zrec) instead of the devices\n"
                      "  --step                 deterministic run: every frame is on time and nothing waits for\n"
                      "                         the wall clock, so a hidden run goes as fast as it can. The sound\n"
@@ -127,6 +131,8 @@ int main(int argc, char **argv) {
             zp_set_data_root(args.data_dir.c_str());
         } else if (!std::strcmp(argv[i], "--launcher-frames"))
             args.launcher_frames = std::atoi(value());
+        else if (!std::strcmp(argv[i], "--launcher-open"))
+            args.launcher_open = value();
         else if (!std::strcmp(argv[i], "--capture"))
             args.capture_path = value();
         else if (!std::strcmp(argv[i], "--capture-frame"))

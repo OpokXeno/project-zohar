@@ -40,7 +40,7 @@ int main(int argc, char **argv) {
     zi_frame_advance();
     zi_pad_poll(0, &s);
     ZTEST_CHECK_EQ(s.buttons, ZI_UP);
-    ZTEST_CHECK_EQ(s.sticks[2], 1);
+    ZTEST_CHECK_EQ(s.sticks[2], 0); /* the console's full range */
     event(ZP_EVENT_KEY_DOWN, 7); /* D as well: both directions cancel */
     zi_frame_advance();
     zi_pad_poll(0, &s);
@@ -65,7 +65,7 @@ int main(int argc, char **argv) {
     zi_pad_poll(0, &s);
     ZTEST_CHECK_EQ(s.buttons, ZI_CROSS | ZI_L2);
     ZTEST_CHECK_EQ(s.sticks[2], 255);
-    ZTEST_CHECK_EQ(s.sticks[1], 1);
+    ZTEST_CHECK_EQ(s.sticks[1], 0);
     zi_pad_poll(1, &s);
     ZTEST_CHECK(s.connected && s.buttons == ZI_START);
     event(ZP_EVENT_GAMEPAD_REMOVED, 78);
@@ -82,13 +82,14 @@ int main(int argc, char **argv) {
 
     /* Remapping: cross moves to another key. */
     ZiBinding bindings[128];
-    int count = zi_bind_get(0, bindings, 128);
-    ZTEST_CHECK(count > 40 && count <= 128);
+    ZiTuning tuning;
+    int count = zi_profile_get(ZI_PROFILE_KEYBOARD, bindings, 128, &tuning);
+    ZTEST_CHECK(count >= 24 && count <= 128);
     for (int i = 0; i < count; i++) {
         if (bindings[i].source == ZI_SOURCE_KEY && bindings[i].code == 29)
             bindings[i].code = 44; /* space */
     }
-    ZTEST_CHECK_EQ(zi_bind_set(0, bindings, count), Z_OK);
+    ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, bindings, count, &tuning), Z_OK);
     event(ZP_EVENT_GAMEPAD_BUTTON, 77, 0, 0);
     event(ZP_EVENT_GAMEPAD_AXIS, 77, 4, 0);
     event(ZP_EVENT_KEY_DOWN, 29);
@@ -99,8 +100,8 @@ int main(int argc, char **argv) {
     zi_frame_advance();
     zi_pad_poll(0, &s);
     ZTEST_CHECK(s.buttons & ZI_CROSS);
-    ZiBinding bad = {200, ZI_SOURCE_KEY, 1};
-    ZTEST_CHECK_EQ(zi_bind_set(0, &bad, 1), Z_ERROR_INVALID_ARGUMENT);
+    ZiBinding bad = {200, ZI_SOURCE_KEY, 1, 0, 0};
+    ZTEST_CHECK_EQ(zi_profile_set(ZI_PROFILE_KEYBOARD, &bad, 1, nullptr), Z_ERROR_INVALID_ARGUMENT);
 
     /* Record a scripted sequence, then replay it without any device input. */
     zi_init();

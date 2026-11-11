@@ -15,6 +15,7 @@ struct AppArgs {
     bool overlay = false;     /* open with the debug overlay shown */
     bool hidden = false;      /* do not show the window (automated runs) */
     int launcher_frames = 0;  /* show the launcher for this many frames, then check and quit */
+    std::string launcher_open; /* launcher sections open at the start, by name (--launcher-open) */
     /* Captures of the game target, PPM or PNG by the extension. A %d in the path (or %05d and
      * the like) becomes the frame number. */
     std::string capture_path;

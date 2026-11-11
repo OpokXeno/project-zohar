@@ -3,10 +3,14 @@
 #include "zohar/zlog.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <map>
 #include <mutex>
 #include <set>
+#include <string>
 #include <vector>
 
 namespace {
@@ -32,6 +36,7 @@ enum {
     KEY_1 = 30,
     KEY_3 = 32,
     KEY_RETURN = 40,
+    KEY_ESCAPE = 41,
     KEY_BACKSPACE = 42,
     KEY_RIGHT = 79,
     KEY_LEFT = 80,
@@ -64,10 +69,66 @@ enum {
 };
 
 const int kAxisCount = 6;
-const int kAxisButtonThreshold = 16384; /* half way, for a button bound to an axis */
-const uint32_t kMagic = 0x3143525Au;    /* "ZRC1" */
+const int kPadButtonCount = 26;
+const int kAxisFull = 32767;
+const int kCaptureTravel = 16384;    /* an axis pushed half way is a press for a capture */
+const uint32_t kMagic = 0x3143525Au; /* "ZRC1" */
 const uint32_t kVersion = 1;
 const size_t kHeaderSize = 4 + 4 + 8 + 4 + 64;
+const ZiTuning kDefaultTuning = {0, 50, 100};
+
+/* The console pad's controls, in the order a remapping screen lists them. */
+const ZiAction kConsoleActions[] = {
+    {"cross", "Cross", 14},
+    {"circle", "Circle", 13},
+    {"square", "Square", 15},
+    {"triangle", "Triangle", 12},
+    {"up", "Up", 4},
+    {"down", "Down", 6},
+    {"left", "Left", 7},
+    {"right", "Right", 5},
+    {"l1", "L1", 10},
+    {"r1", "R1", 11},
+    {"l2", "L2", 8},
+    {"r2", "R2", 9},
+    {"l3", "L3 (left stick press)", 1},
+    {"r3", "R3 (right stick press)", 2},
+    {"start", "Start", 3},
+    {"select", "Select", 0},
+    {"left_stick_left", "Left stick left", ZI_CONTROL_LEFT_STICK_LEFT},
+    {"left_stick_right", "Left stick right", ZI_CONTROL_LEFT_STICK_RIGHT},
+    {"left_stick_up", "Left stick up", ZI_CONTROL_LEFT_STICK_UP},
+    {"left_stick_down", "Left stick down", ZI_CONTROL_LEFT_STICK_DOWN},
+    {"right_stick_left", "Right stick left", ZI_CONTROL_RIGHT_STICK_LEFT},
+    {"right_stick_right", "Right stick right", ZI_CONTROL_RIGHT_STICK_RIGHT},
+    {"right_stick_up", "Right stick up", ZI_CONTROL_RIGHT_STICK_UP},
+    {"right_stick_down", "Right stick down", ZI_CONTROL_RIGHT_STICK_DOWN},
+};
+const int kConsoleActionCount = static_cast<int>(sizeof(kConsoleActions) / sizeof(kConsoleActions[0]));
+
+/* Names of the platform library's scancodes (USB usage ids) in the settings file. */
+struct KeyName {
+    uint16_t code;
+    const char *name;
+};
+const KeyName kKeyNames[] = {
+    {40, "Return"},      {41, "Escape"},       {42, "Backspace"},      {43, "Tab"},          {44, "Space"},
+    {45, "Minus"},       {46, "Equals"},       {47, "LeftBracket"},    {48, "RightBracket"}, {49, "Backslash"},
+    {51, "Semicolon"},   {52, "Apostrophe"},   {53, "Grave"},          {54, "Comma"},        {55, "Period"},
+    {56, "Slash"},       {57, "CapsLock"},     {70, "PrintScreen"},    {71, "ScrollLock"},   {72, "Pause"},
+    {73, "Insert"},      {74, "Home"},         {75, "PageUp"},         {76, "Delete"},       {77, "End"},
+    {78, "PageDown"},    {79, "Right"},        {80, "Left"},           {81, "Down"},         {82, "Up"},
+    {83, "NumLock"},     {84, "KeypadDivide"}, {85, "KeypadMultiply"}, {86, "KeypadMinus"},  {87, "KeypadPlus"},
+    {88, "KeypadEnter"}, {99, "KeypadPeriod"}, {224, "LeftCtrl"},      {225, "LeftShift"},   {226, "LeftAlt"},
+    {227, "LeftGui"},    {228, "RightCtrl"},   {229, "RightShift"},    {230, "RightAlt"},    {231, "RightGui"},
+};
+const char *const kPadButtonNames[kPadButtonCount] = {
+    "south",        "east",          "west",     "north",  "back",   "guide",   "start", "leftstick",    "rightstick",
+    "leftshoulder", "rightshoulder", "dpup",     "dpdown", "dpleft", "dpright", "misc1", "rightpaddle1", "leftpaddle1",
+    "rightpaddle2", "leftpaddle2",   "touchpad", "misc2",  "misc3",  "misc4",   "misc5", "misc6"};
+const char *const kAxisNames[kAxisCount] = {"leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger"};
+const char *const kMouseNames[6] = {nullptr, "left", "middle", "right", "x1", "x2"};
+const char *const kWheelNames[4] = {"wheelup", "wheeldown", "wheelleft", "wheelright"};
 
 int bit_index(int mask) {
     int index = 0;
@@ -78,19 +139,43 @@ int bit_index(int mask) {
     return index;
 }
 
-struct Port {
-    int device = -1; /* gamepad id, -1 for none */
+struct Profile {
     std::vector<ZiBinding> bindings;
-    std::set<uint16_t> pad_buttons;
+    ZiTuning tuning = kDefaultTuning;
+};
+
+struct Gamepad {
+    int device = -1;
+    std::string model;
+    int port = -1;
+    std::set<uint16_t> buttons;
     int axes[kAxisCount] = {};
+};
+
+struct Port {
+    std::string rule = "auto";
     uint8_t motors[2] = {};
     ZiPadState latched = {};
+};
+
+struct Capture {
+    int state = ZI_CAPTURE_IDLE;
+    std::string profile;
+    uint64_t deadline = 0;
+    ZiBinding found = {};
 };
 
 struct State {
     std::mutex mutex;
     Port ports[ZI_PORTS];
+    std::vector<Gamepad> pads; /* in the order they connected */
+    std::map<std::string, Profile> profiles;
+    const ZiAction *actions = kConsoleActions;
+    int action_count = kConsoleActionCount;
+    int keyboard_port = 0;
     std::set<uint16_t> keys, mouse_buttons;
+    int wheel[4] = {}; /* turns since the last latch */
+    Capture capture;
     bool blocked = false;
     uint64_t frames = 0;
     std::vector<uint32_t> anchors;
@@ -111,52 +196,152 @@ ZiPadState rest_state(bool connected) {
 }
 
 /* How far a source is pushed: 0 to 32767. */
-int source_amount(const Port &port, const ZiBinding &b) {
+int source_amount(const ZiBinding &b, const Gamepad *pad) {
     switch (b.source) {
-    case ZI_SOURCE_KEY: return g.keys.count(b.code) ? 32767 : 0;
-    case ZI_SOURCE_MOUSE_BUTTON: return g.mouse_buttons.count(b.code) ? 32767 : 0;
-    case ZI_SOURCE_PAD_BUTTON: return port.pad_buttons.count(b.code) ? 32767 : 0;
-    case ZI_SOURCE_PAD_AXIS_PLUS: return b.code < kAxisCount ? std::max(0, port.axes[b.code]) : 0;
-    case ZI_SOURCE_PAD_AXIS_MINUS: return b.code < kAxisCount ? std::min(32767, std::max(0, -port.axes[b.code])) : 0;
+    case ZI_SOURCE_KEY: return !pad && g.keys.count(b.code) ? kAxisFull : 0;
+    case ZI_SOURCE_MOUSE_BUTTON: return !pad && g.mouse_buttons.count(b.code) ? kAxisFull : 0;
+    case ZI_SOURCE_MOUSE_WHEEL: return !pad && b.code < 4 && g.wheel[b.code] > 0 ? kAxisFull : 0;
+    case ZI_SOURCE_PAD_BUTTON: return pad && pad->buttons.count(b.code) ? kAxisFull : 0;
+    case ZI_SOURCE_PAD_AXIS_PLUS: return pad && b.code < kAxisCount ? std::clamp(pad->axes[b.code], 0, kAxisFull) : 0;
+    case ZI_SOURCE_PAD_AXIS_MINUS: return pad && b.code < kAxisCount ? std::clamp(-pad->axes[b.code], 0, kAxisFull) : 0;
     default: return 0;
     }
 }
 
+const Profile &profile_of(const Gamepad *pad) {
+    auto it = g.profiles.find(pad ? pad->model : std::string(ZI_PROFILE_KEYBOARD));
+    if (it == g.profiles.end())
+        it = g.profiles.find(ZI_PROFILE_GAMEPAD);
+    return it->second;
+}
+
+/* Adds what a device's profile makes of its sources to the pressed buttons and the stick amounts. */
+void evaluate(const Gamepad *pad, uint16_t &buttons, int amount[ZI_CONTROL_COUNT]) {
+    const Profile &profile = profile_of(pad);
+    for (const ZiBinding &b : profile.bindings) {
+        int raw = source_amount(b, pad);
+        if (raw == 0 || b.control >= ZI_CONTROL_COUNT)
+            continue;
+        bool axis = b.source == ZI_SOURCE_PAD_AXIS_PLUS || b.source == ZI_SOURCE_PAD_AXIS_MINUS;
+        if (b.control < 16) {
+            int threshold = b.threshold ? b.threshold : profile.tuning.threshold;
+            if (!axis || raw * 100 >= threshold * kAxisFull)
+                buttons |= static_cast<uint16_t>(1u << b.control);
+            continue;
+        }
+        int value = raw; /* a digital source drives the stick fully */
+        if (axis) {
+            int dead_zone = b.dead_zone ? b.dead_zone : profile.tuning.dead_zone;
+            int dead = dead_zone * kAxisFull / 100;
+            value = raw <= dead ? 0 : (raw - dead) * kAxisFull / (kAxisFull - dead);
+            value = std::min(kAxisFull, value * profile.tuning.stick_sensitivity / 100);
+        }
+        amount[b.control] = std::max(amount[b.control], value);
+    }
+}
+
+/* A stick axis on the console's range: 0 fully one way, 128 at rest, 255 fully the other way. */
+uint8_t stick_byte(int negative, int positive) {
+    int v = std::clamp(positive - negative, -kAxisFull, kAxisFull);
+    return static_cast<uint8_t>((128 * 2 * kAxisFull + v * 255) / (2 * kAxisFull));
+}
+
 ZiPadState compute(int index) {
-    const Port &port = g.ports[index];
-    /* Port 1 always has the keyboard. Port 2 exists only with a device or bindings that are held. */
-    bool connected = index == 0 || port.device >= 0;
-    ZiPadState s = rest_state(connected);
+    bool keyboard = g.keyboard_port == index;
+    bool any_pad = false;
+    for (const Gamepad &pad : g.pads)
+        any_pad |= pad.port == index;
+    ZiPadState s = rest_state(keyboard || any_pad);
     if (g.blocked)
         return s;
     int amount[ZI_CONTROL_COUNT] = {};
-    for (const ZiBinding &b : port.bindings) {
-        if (b.control < ZI_CONTROL_COUNT)
-            amount[b.control] = std::max(amount[b.control], source_amount(port, b));
+    if (keyboard)
+        evaluate(nullptr, s.buttons, amount);
+    for (const Gamepad &pad : g.pads) {
+        if (pad.port == index)
+            evaluate(&pad, s.buttons, amount);
     }
-    for (int bit = 0; bit < 16; bit++) {
-        if (amount[bit] >= kAxisButtonThreshold)
-            s.buttons |= static_cast<uint16_t>(1u << bit);
-    }
-    auto axis = [&](int negative, int positive) {
-        int value = 128 + (amount[positive] - amount[negative]) * 127 / 32767;
-        return static_cast<uint8_t>(std::clamp(value, 0, 255));
-    };
-    s.sticks[0] = axis(ZI_CONTROL_RIGHT_STICK_LEFT, ZI_CONTROL_RIGHT_STICK_RIGHT);
-    s.sticks[1] = axis(ZI_CONTROL_RIGHT_STICK_UP, ZI_CONTROL_RIGHT_STICK_DOWN);
-    s.sticks[2] = axis(ZI_CONTROL_LEFT_STICK_LEFT, ZI_CONTROL_LEFT_STICK_RIGHT);
-    s.sticks[3] = axis(ZI_CONTROL_LEFT_STICK_UP, ZI_CONTROL_LEFT_STICK_DOWN);
-    if (amount[bit_index(ZI_L2)] > 0 || amount[bit_index(ZI_R2)] > 0 || port.device >= 0)
-        s.connected = 1;
+    s.sticks[0] = stick_byte(amount[ZI_CONTROL_RIGHT_STICK_LEFT], amount[ZI_CONTROL_RIGHT_STICK_RIGHT]);
+    s.sticks[1] = stick_byte(amount[ZI_CONTROL_RIGHT_STICK_UP], amount[ZI_CONTROL_RIGHT_STICK_DOWN]);
+    s.sticks[2] = stick_byte(amount[ZI_CONTROL_LEFT_STICK_LEFT], amount[ZI_CONTROL_LEFT_STICK_RIGHT]);
+    s.sticks[3] = stick_byte(amount[ZI_CONTROL_LEFT_STICK_UP], amount[ZI_CONTROL_LEFT_STICK_DOWN]);
     return s;
 }
 
-void apply_rumble(const Port &port) {
-    if (port.device < 0)
-        return;
-    /* The small motor is the high-frequency one. The effect is renewed while it lasts. */
-    zp_gamepad_rumble(port.device, static_cast<uint16_t>(port.motors[1] * 257),
-                      static_cast<uint16_t>(port.motors[0] * 257), port.motors[0] || port.motors[1] ? 1000 : 0);
+void apply_rumble(int index) {
+    const Port &port = g.ports[index];
+    for (const Gamepad &pad : g.pads) {
+        if (pad.port != index)
+            continue;
+        /* The small motor is the high-frequency one. The effect is renewed while it lasts. */
+        zp_gamepad_rumble(pad.device, static_cast<uint16_t>(port.motors[1] * 257),
+                          static_cast<uint16_t>(port.motors[0] * 257), port.motors[0] || port.motors[1] ? 1000 : 0);
+    }
+}
+
+/* Gives a gamepad without a pad the first pad whose rule names its model, else the first "auto" pad, that has no
+ * gamepad. */
+void place(Gamepad &pad) {
+    auto free_port = [&](int index) {
+        for (const Gamepad &other : g.pads) {
+            if (other.port == index)
+                return false;
+        }
+        return true;
+    };
+    for (int pass = 0; pass < 2 && pad.port < 0; pass++) {
+        for (int i = 0; i < ZI_PORTS; i++) {
+            const std::string &rule = g.ports[i].rule;
+            bool takes = pass == 0 ? (!pad.model.empty() && rule == pad.model) : rule == "auto";
+            if (takes && free_port(i)) {
+                pad.port = i;
+                break;
+            }
+        }
+    }
+}
+
+void place_unassigned() {
+    for (Gamepad &pad : g.pads) {
+        if (pad.port < 0)
+            place(pad);
+    }
+}
+
+Gamepad *find_pad(int device) {
+    for (Gamepad &pad : g.pads) {
+        if (pad.device == device)
+            return &pad;
+    }
+    return nullptr;
+}
+
+/* A capture takes a source of its profile's kind of device. */
+bool capture_takes(const Gamepad *pad) {
+    if (g.capture.state != ZI_CAPTURE_WAITING)
+        return false;
+    if (!pad)
+        return g.capture.profile == ZI_PROFILE_KEYBOARD;
+    return g.capture.profile == ZI_PROFILE_GAMEPAD || g.capture.profile == pad->model;
+}
+
+void capture_found(int source, int code) {
+    g.capture.found.source = static_cast<uint8_t>(source);
+    g.capture.found.code = static_cast<uint16_t>(code);
+    g.capture.state = ZI_CAPTURE_DONE;
+}
+
+void set_builtin_profiles() {
+    g.profiles.clear();
+    Profile keyboard, gamepad;
+    keyboard.bindings.resize(ZI_MAX_BINDINGS);
+    keyboard.bindings.resize(
+        static_cast<size_t>(zi_profile_defaults(true, keyboard.bindings.data(), ZI_MAX_BINDINGS, &keyboard.tuning)));
+    gamepad.bindings.resize(ZI_MAX_BINDINGS);
+    gamepad.bindings.resize(
+        static_cast<size_t>(zi_profile_defaults(false, gamepad.bindings.data(), ZI_MAX_BINDINGS, &gamepad.tuning)));
+    g.profiles[ZI_PROFILE_KEYBOARD] = keyboard;
+    g.profiles[ZI_PROFILE_GAMEPAD] = gamepad;
 }
 
 void pack_state(const ZiPadState &s, uint8_t out[16]) {
@@ -176,80 +361,322 @@ void unpack_state(const uint8_t in[16], ZiPadState &s) {
     s.kind = in[15];
 }
 
+/* ---- Text form ---- */
+
+void append(std::string &out, const char *text) {
+    out += text;
+}
+
+std::string source_text(const ZiBinding &b) {
+    char number[48];
+    std::string out;
+    switch (b.source) {
+    case ZI_SOURCE_KEY: {
+        out = "key:";
+        if (b.code >= 4 && b.code <= 29) {
+            out += static_cast<char>('A' + b.code - 4);
+            return out;
+        }
+        if (b.code >= 30 && b.code <= 39) {
+            out += static_cast<char>(b.code == 39 ? '0' : '1' + b.code - 30);
+            return out;
+        }
+        if (b.code >= 58 && b.code <= 69) {
+            std::snprintf(number, sizeof(number), "F%d", b.code - 57);
+            return out + number;
+        }
+        if (b.code >= 89 && b.code <= 98) {
+            std::snprintf(number, sizeof(number), "Keypad%d", b.code == 98 ? 0 : b.code - 88);
+            return out + number;
+        }
+        for (const KeyName &k : kKeyNames) {
+            if (k.code == b.code)
+                return out + k.name;
+        }
+        std::snprintf(number, sizeof(number), "%u", b.code);
+        return out + number;
+    }
+    case ZI_SOURCE_MOUSE_BUTTON:
+        if (b.code >= 1 && b.code <= 5)
+            return std::string("mouse:") + kMouseNames[b.code];
+        std::snprintf(number, sizeof(number), "mouse:%u", b.code);
+        return number;
+    case ZI_SOURCE_MOUSE_WHEEL: return std::string("mouse:") + (b.code < 4 ? kWheelNames[b.code] : "wheel?");
+    case ZI_SOURCE_PAD_BUTTON:
+        if (b.code < kPadButtonCount)
+            return std::string("pad:") + kPadButtonNames[b.code];
+        std::snprintf(number, sizeof(number), "pad:%u", b.code);
+        return number;
+    case ZI_SOURCE_PAD_AXIS_PLUS:
+    case ZI_SOURCE_PAD_AXIS_MINUS: {
+        out = "axis:";
+        if (b.code < kAxisCount)
+            out += kAxisNames[b.code];
+        else
+            out += std::to_string(b.code);
+        out += b.source == ZI_SOURCE_PAD_AXIS_PLUS ? "+" : "-";
+        if (b.threshold) {
+            std::snprintf(number, sizeof(number), "/threshold=%u", b.threshold);
+            append(out, number);
+        }
+        if (b.dead_zone) {
+            std::snprintf(number, sizeof(number), "/dead_zone=%u", b.dead_zone);
+            append(out, number);
+        }
+        return out;
+    }
+    default: return "?";
+    }
+}
+
+/* A whole decimal number from text, -1 when it is not one. */
+long parse_number(const std::string &text) {
+    if (text.empty() || text.size() > 6)
+        return -1;
+    for (char c : text) {
+        if (c < '0' || c > '9')
+            return -1;
+    }
+    return std::strtol(text.c_str(), nullptr, 10);
+}
+
+bool parse_source(const std::string &token, ZiBinding &b) {
+    size_t colon = token.find(':');
+    if (colon == std::string::npos)
+        return false;
+    std::string kind = token.substr(0, colon), name = token.substr(colon + 1);
+    b.threshold = b.dead_zone = 0;
+    if (kind == "key") {
+        b.source = ZI_SOURCE_KEY;
+        if (name.size() == 1 && name[0] >= 'A' && name[0] <= 'Z') {
+            b.code = static_cast<uint16_t>(4 + name[0] - 'A');
+            return true;
+        }
+        if (name.size() == 1 && name[0] >= '0' && name[0] <= '9') {
+            b.code = static_cast<uint16_t>(name[0] == '0' ? 39 : 30 + name[0] - '1');
+            return true;
+        }
+        if (name.size() >= 2 && name[0] == 'F') {
+            long n = parse_number(name.substr(1));
+            if (n >= 1 && n <= 12) {
+                b.code = static_cast<uint16_t>(57 + n);
+                return true;
+            }
+        }
+        if (name.size() == 7 && name.compare(0, 6, "Keypad") == 0 && name[6] >= '0' && name[6] <= '9') {
+            b.code = static_cast<uint16_t>(name[6] == '0' ? 98 : 88 + name[6] - '0');
+            return true;
+        }
+        for (const KeyName &k : kKeyNames) {
+            if (name == k.name) {
+                b.code = k.code;
+                return true;
+            }
+        }
+        long n = parse_number(name);
+        if (n > 0 && n < 512) {
+            b.code = static_cast<uint16_t>(n);
+            return true;
+        }
+        return false;
+    }
+    if (kind == "mouse") {
+        for (int i = 1; i <= 5; i++) {
+            if (name == kMouseNames[i]) {
+                b.source = ZI_SOURCE_MOUSE_BUTTON;
+                b.code = static_cast<uint16_t>(i);
+                return true;
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            if (name == kWheelNames[i]) {
+                b.source = ZI_SOURCE_MOUSE_WHEEL;
+                b.code = static_cast<uint16_t>(i);
+                return true;
+            }
+        }
+        long n = parse_number(name);
+        if (n >= 1 && n < 32) {
+            b.source = ZI_SOURCE_MOUSE_BUTTON;
+            b.code = static_cast<uint16_t>(n);
+            return true;
+        }
+        return false;
+    }
+    if (kind == "pad") {
+        b.source = ZI_SOURCE_PAD_BUTTON;
+        for (int i = 0; i < kPadButtonCount; i++) {
+            if (name == kPadButtonNames[i]) {
+                b.code = static_cast<uint16_t>(i);
+                return true;
+            }
+        }
+        long n = parse_number(name);
+        if (n >= 0 && n < 64) {
+            b.code = static_cast<uint16_t>(n);
+            return true;
+        }
+        return false;
+    }
+    if (kind == "axis") {
+        /* AXIS+ or AXIS-, then /threshold=N and /dead_zone=N in any order. */
+        size_t slash = name.find('/');
+        std::string axis = name.substr(0, slash);
+        if (axis.size() < 2 || (axis.back() != '+' && axis.back() != '-'))
+            return false;
+        b.source = axis.back() == '+' ? ZI_SOURCE_PAD_AXIS_PLUS : ZI_SOURCE_PAD_AXIS_MINUS;
+        axis.pop_back();
+        int code = -1;
+        for (int i = 0; i < kAxisCount; i++) {
+            if (axis == kAxisNames[i])
+                code = i;
+        }
+        if (code < 0)
+            return false;
+        b.code = static_cast<uint16_t>(code);
+        while (slash != std::string::npos) {
+            size_t next = name.find('/', slash + 1);
+            std::string option =
+                name.substr(slash + 1, next == std::string::npos ? std::string::npos : next - slash - 1);
+            size_t eq = option.find('=');
+            long value = eq == std::string::npos ? -1 : parse_number(option.substr(eq + 1));
+            std::string key = option.substr(0, eq);
+            if (key == "threshold" && value >= 1 && value <= 100)
+                b.threshold = static_cast<uint8_t>(value);
+            else if (key == "dead_zone" && value >= 1 && value <= 90)
+                b.dead_zone = static_cast<uint8_t>(value);
+            else
+                return false;
+            slash = next;
+        }
+        return true;
+    }
+    return false;
+}
+
+const ZiAction *action_named(const std::string &name) {
+    for (int i = 0; i < g.action_count; i++) {
+        if (name == g.actions[i].name)
+            return &g.actions[i];
+    }
+    for (const ZiAction &a : kConsoleActions) {
+        if (name == a.name)
+            return &a;
+    }
+    return nullptr;
+}
+
+const char *control_name(int control) {
+    for (int i = 0; i < g.action_count; i++) {
+        if (g.actions[i].control == control)
+            return g.actions[i].name;
+    }
+    for (const ZiAction &a : kConsoleActions) {
+        if (a.control == control)
+            return a.name;
+    }
+    return nullptr;
+}
+
+size_t copy_out(const std::string &text, char *out, size_t size) {
+    if (out && size > 0)
+        std::snprintf(out, size, "%s", text.c_str());
+    return text.size();
+}
+
+bool binding_valid(const ZiBinding &b, bool keyboard) {
+    if (b.control >= ZI_CONTROL_COUNT || b.threshold > 100 || b.dead_zone > 90)
+        return false;
+    switch (b.source) {
+    case ZI_SOURCE_KEY:
+    case ZI_SOURCE_MOUSE_BUTTON: return keyboard;
+    case ZI_SOURCE_MOUSE_WHEEL: return keyboard && b.code < 4;
+    case ZI_SOURCE_PAD_BUTTON: return !keyboard;
+    case ZI_SOURCE_PAD_AXIS_PLUS:
+    case ZI_SOURCE_PAD_AXIS_MINUS: return !keyboard && b.code < kAxisCount;
+    default: return false;
+    }
+}
+
 } // namespace
 
-void zi_bind_defaults(int port) {
-    if (port < 0 || port >= ZI_PORTS)
-        return;
-    std::lock_guard<std::mutex> lock(g.mutex);
-    std::vector<ZiBinding> &b = g.ports[port].bindings;
-    b.clear();
+int zi_profile_defaults(bool keyboard, ZiBinding *out, int max, ZiTuning *tuning) {
+    std::vector<ZiBinding> b;
     auto button = [&](int mask, int source, int code) {
-        b.push_back({static_cast<uint8_t>(bit_index(mask)), static_cast<uint8_t>(source), static_cast<uint16_t>(code)});
+        b.push_back(
+            {static_cast<uint8_t>(bit_index(mask)), static_cast<uint8_t>(source), static_cast<uint16_t>(code), 0, 0});
     };
     auto control = [&](int control_id, int source, int code) {
-        b.push_back({static_cast<uint8_t>(control_id), static_cast<uint8_t>(source), static_cast<uint16_t>(code)});
+        b.push_back(
+            {static_cast<uint8_t>(control_id), static_cast<uint8_t>(source), static_cast<uint16_t>(code), 0, 0});
     };
-    /* Gamepad: the layout by position. */
-    button(ZI_CROSS, ZI_SOURCE_PAD_BUTTON, PAD_SOUTH);
-    button(ZI_CIRCLE, ZI_SOURCE_PAD_BUTTON, PAD_EAST);
-    button(ZI_SQUARE, ZI_SOURCE_PAD_BUTTON, PAD_WEST);
-    button(ZI_TRIANGLE, ZI_SOURCE_PAD_BUTTON, PAD_NORTH);
-    button(ZI_SELECT, ZI_SOURCE_PAD_BUTTON, PAD_BACK);
-    button(ZI_START, ZI_SOURCE_PAD_BUTTON, PAD_START);
-    button(ZI_L3, ZI_SOURCE_PAD_BUTTON, PAD_LEFT_STICK);
-    button(ZI_R3, ZI_SOURCE_PAD_BUTTON, PAD_RIGHT_STICK);
-    button(ZI_L1, ZI_SOURCE_PAD_BUTTON, PAD_LEFT_SHOULDER);
-    button(ZI_R1, ZI_SOURCE_PAD_BUTTON, PAD_RIGHT_SHOULDER);
-    button(ZI_L2, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_TRIGGER);
-    button(ZI_R2, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_RIGHT_TRIGGER);
-    button(ZI_UP, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_UP);
-    button(ZI_DOWN, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_DOWN);
-    button(ZI_LEFT, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_LEFT);
-    button(ZI_RIGHT, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_RIGHT);
-    control(ZI_CONTROL_LEFT_STICK_LEFT, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_LEFT_X);
-    control(ZI_CONTROL_LEFT_STICK_RIGHT, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_X);
-    control(ZI_CONTROL_LEFT_STICK_UP, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_LEFT_Y);
-    control(ZI_CONTROL_LEFT_STICK_DOWN, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_Y);
-    control(ZI_CONTROL_RIGHT_STICK_LEFT, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_RIGHT_X);
-    control(ZI_CONTROL_RIGHT_STICK_RIGHT, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_RIGHT_X);
-    control(ZI_CONTROL_RIGHT_STICK_UP, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_RIGHT_Y);
-    control(ZI_CONTROL_RIGHT_STICK_DOWN, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_RIGHT_Y);
-    if (port != 0)
-        return;
-    /* Keyboard, on port 1 only: arrows for the direction buttons, four keys for the left stick. */
-    button(ZI_UP, ZI_SOURCE_KEY, KEY_UP);
-    button(ZI_DOWN, ZI_SOURCE_KEY, KEY_DOWN);
-    button(ZI_LEFT, ZI_SOURCE_KEY, KEY_LEFT);
-    button(ZI_RIGHT, ZI_SOURCE_KEY, KEY_RIGHT);
-    button(ZI_CROSS, ZI_SOURCE_KEY, KEY_Z);
-    button(ZI_CIRCLE, ZI_SOURCE_KEY, KEY_X);
-    button(ZI_SQUARE, ZI_SOURCE_KEY, KEY_C);
-    button(ZI_TRIANGLE, ZI_SOURCE_KEY, KEY_V);
-    button(ZI_START, ZI_SOURCE_KEY, KEY_RETURN);
-    button(ZI_SELECT, ZI_SOURCE_KEY, KEY_BACKSPACE);
-    button(ZI_L1, ZI_SOURCE_KEY, KEY_Q);
-    button(ZI_R1, ZI_SOURCE_KEY, KEY_E);
-    button(ZI_L2, ZI_SOURCE_KEY, KEY_1);
-    button(ZI_R2, ZI_SOURCE_KEY, KEY_3);
-    button(ZI_L3, ZI_SOURCE_KEY, KEY_R);
-    button(ZI_R3, ZI_SOURCE_KEY, KEY_F);
-    control(ZI_CONTROL_LEFT_STICK_LEFT, ZI_SOURCE_KEY, KEY_A);
-    control(ZI_CONTROL_LEFT_STICK_RIGHT, ZI_SOURCE_KEY, KEY_D);
-    control(ZI_CONTROL_LEFT_STICK_UP, ZI_SOURCE_KEY, KEY_W);
-    control(ZI_CONTROL_LEFT_STICK_DOWN, ZI_SOURCE_KEY, KEY_S);
-    control(ZI_CONTROL_RIGHT_STICK_LEFT, ZI_SOURCE_KEY, KEY_J);
-    control(ZI_CONTROL_RIGHT_STICK_RIGHT, ZI_SOURCE_KEY, KEY_L);
-    control(ZI_CONTROL_RIGHT_STICK_UP, ZI_SOURCE_KEY, KEY_I);
-    control(ZI_CONTROL_RIGHT_STICK_DOWN, ZI_SOURCE_KEY, KEY_K);
+    if (!keyboard) {
+        /* Gamepad: the layout by position, the console's cross where the platform's south button is. */
+        button(ZI_CROSS, ZI_SOURCE_PAD_BUTTON, PAD_SOUTH);
+        button(ZI_CIRCLE, ZI_SOURCE_PAD_BUTTON, PAD_EAST);
+        button(ZI_SQUARE, ZI_SOURCE_PAD_BUTTON, PAD_WEST);
+        button(ZI_TRIANGLE, ZI_SOURCE_PAD_BUTTON, PAD_NORTH);
+        button(ZI_SELECT, ZI_SOURCE_PAD_BUTTON, PAD_BACK);
+        button(ZI_START, ZI_SOURCE_PAD_BUTTON, PAD_START);
+        button(ZI_L3, ZI_SOURCE_PAD_BUTTON, PAD_LEFT_STICK);
+        button(ZI_R3, ZI_SOURCE_PAD_BUTTON, PAD_RIGHT_STICK);
+        button(ZI_L1, ZI_SOURCE_PAD_BUTTON, PAD_LEFT_SHOULDER);
+        button(ZI_R1, ZI_SOURCE_PAD_BUTTON, PAD_RIGHT_SHOULDER);
+        button(ZI_L2, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_TRIGGER);
+        button(ZI_R2, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_RIGHT_TRIGGER);
+        button(ZI_UP, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_UP);
+        button(ZI_DOWN, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_DOWN);
+        button(ZI_LEFT, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_LEFT);
+        button(ZI_RIGHT, ZI_SOURCE_PAD_BUTTON, PAD_DPAD_RIGHT);
+        control(ZI_CONTROL_LEFT_STICK_LEFT, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_LEFT_X);
+        control(ZI_CONTROL_LEFT_STICK_RIGHT, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_X);
+        control(ZI_CONTROL_LEFT_STICK_UP, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_LEFT_Y);
+        control(ZI_CONTROL_LEFT_STICK_DOWN, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_LEFT_Y);
+        control(ZI_CONTROL_RIGHT_STICK_LEFT, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_RIGHT_X);
+        control(ZI_CONTROL_RIGHT_STICK_RIGHT, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_RIGHT_X);
+        control(ZI_CONTROL_RIGHT_STICK_UP, ZI_SOURCE_PAD_AXIS_MINUS, AXIS_RIGHT_Y);
+        control(ZI_CONTROL_RIGHT_STICK_DOWN, ZI_SOURCE_PAD_AXIS_PLUS, AXIS_RIGHT_Y);
+    } else {
+        /* Keyboard: arrows for the direction buttons, the four face buttons side by side on the
+         * bottom row, four keys for each stick. The mouse is left for the launcher and overlay. */
+        button(ZI_UP, ZI_SOURCE_KEY, KEY_UP);
+        button(ZI_DOWN, ZI_SOURCE_KEY, KEY_DOWN);
+        button(ZI_LEFT, ZI_SOURCE_KEY, KEY_LEFT);
+        button(ZI_RIGHT, ZI_SOURCE_KEY, KEY_RIGHT);
+        button(ZI_CROSS, ZI_SOURCE_KEY, KEY_Z);
+        button(ZI_CIRCLE, ZI_SOURCE_KEY, KEY_X);
+        button(ZI_SQUARE, ZI_SOURCE_KEY, KEY_C);
+        button(ZI_TRIANGLE, ZI_SOURCE_KEY, KEY_V);
+        button(ZI_START, ZI_SOURCE_KEY, KEY_RETURN);
+        button(ZI_SELECT, ZI_SOURCE_KEY, KEY_BACKSPACE);
+        button(ZI_L1, ZI_SOURCE_KEY, KEY_Q);
+        button(ZI_R1, ZI_SOURCE_KEY, KEY_E);
+        button(ZI_L2, ZI_SOURCE_KEY, KEY_1);
+        button(ZI_R2, ZI_SOURCE_KEY, KEY_3);
+        button(ZI_L3, ZI_SOURCE_KEY, KEY_R);
+        button(ZI_R3, ZI_SOURCE_KEY, KEY_F);
+        control(ZI_CONTROL_LEFT_STICK_LEFT, ZI_SOURCE_KEY, KEY_A);
+        control(ZI_CONTROL_LEFT_STICK_RIGHT, ZI_SOURCE_KEY, KEY_D);
+        control(ZI_CONTROL_LEFT_STICK_UP, ZI_SOURCE_KEY, KEY_W);
+        control(ZI_CONTROL_LEFT_STICK_DOWN, ZI_SOURCE_KEY, KEY_S);
+        control(ZI_CONTROL_RIGHT_STICK_LEFT, ZI_SOURCE_KEY, KEY_J);
+        control(ZI_CONTROL_RIGHT_STICK_RIGHT, ZI_SOURCE_KEY, KEY_L);
+        control(ZI_CONTROL_RIGHT_STICK_UP, ZI_SOURCE_KEY, KEY_I);
+        control(ZI_CONTROL_RIGHT_STICK_DOWN, ZI_SOURCE_KEY, KEY_K);
+    }
+    if (tuning)
+        *tuning = kDefaultTuning;
+    for (int i = 0; out && i < max && i < static_cast<int>(b.size()); i++)
+        out[i] = b[static_cast<size_t>(i)];
+    return static_cast<int>(b.size());
 }
 
 void zi_init(void) {
     zi_shutdown();
-    for (int i = 0; i < ZI_PORTS; i++) {
-        zi_bind_defaults(i);
+    std::lock_guard<std::mutex> lock(g.mutex);
+    set_builtin_profiles();
+    for (int i = 0; i < ZI_PORTS; i++)
         g.ports[i].latched = rest_state(i == 0);
-    }
 }
 
 void zi_shutdown(void) {
@@ -257,8 +684,13 @@ void zi_shutdown(void) {
     std::lock_guard<std::mutex> lock(g.mutex);
     for (Port &port : g.ports)
         port = Port();
+    g.pads.clear();
+    set_builtin_profiles();
+    g.keyboard_port = 0;
     g.keys.clear();
     g.mouse_buttons.clear();
+    std::memset(g.wheel, 0, sizeof(g.wheel));
+    g.capture = Capture();
     g.blocked = false;
     g.frames = 0;
     g.anchors.clear();
@@ -269,56 +701,81 @@ void zi_shutdown(void) {
 
 void zi_handle_event(const ZpEvent *event) {
     std::lock_guard<std::mutex> lock(g.mutex);
-    auto port_of = [&](int device) -> Port * {
-        for (Port &port : g.ports) {
-            if (port.device == device)
-                return &port;
-        }
-        return nullptr;
-    };
     switch (event->type) {
-    case ZP_EVENT_KEY_DOWN: g.keys.insert(static_cast<uint16_t>(event->a)); break;
+    case ZP_EVENT_KEY_DOWN:
+        if (g.capture.state == ZI_CAPTURE_WAITING && event->a == KEY_ESCAPE)
+            g.capture.state = ZI_CAPTURE_CANCELLED;
+        else if (capture_takes(nullptr) && !event->b)
+            capture_found(ZI_SOURCE_KEY, event->a);
+        g.keys.insert(static_cast<uint16_t>(event->a));
+        break;
     case ZP_EVENT_KEY_UP: g.keys.erase(static_cast<uint16_t>(event->a)); break;
     case ZP_EVENT_MOUSE_BUTTON:
-        if (event->b)
+        if (event->b) {
+            if (capture_takes(nullptr))
+                capture_found(ZI_SOURCE_MOUSE_BUTTON, event->a);
             g.mouse_buttons.insert(static_cast<uint16_t>(event->a));
-        else
+        } else {
             g.mouse_buttons.erase(static_cast<uint16_t>(event->a));
+        }
         break;
+    case ZP_EVENT_MOUSE_WHEEL: {
+        /* The larger of the two directions is the turn. */
+        int code = -1;
+        if (event->y != 0.0f && std::abs(event->y) >= std::abs(event->x))
+            code = event->y > 0.0f ? ZI_WHEEL_UP : ZI_WHEEL_DOWN;
+        else if (event->x != 0.0f)
+            code = event->x > 0.0f ? ZI_WHEEL_RIGHT : ZI_WHEEL_LEFT;
+        if (code >= 0) {
+            g.wheel[code]++;
+            if (capture_takes(nullptr))
+                capture_found(ZI_SOURCE_MOUSE_WHEEL, code);
+        }
+        break;
+    }
     case ZP_EVENT_FOCUS_LOST:
         /* Keys released while another window has the focus never report it. */
         g.keys.clear();
         g.mouse_buttons.clear();
         break;
     case ZP_EVENT_GAMEPAD_ADDED:
-        if (!port_of(event->a)) {
-            for (Port &port : g.ports) {
-                if (port.device < 0) {
-                    port.device = event->a;
-                    break;
-                }
-            }
+        if (!find_pad(event->a)) {
+            Gamepad pad;
+            pad.device = event->a;
+            pad.model.assign(event->text, strnlen(event->text, sizeof(event->text)));
+            g.pads.push_back(pad);
+            place(g.pads.back());
         }
         break;
     case ZP_EVENT_GAMEPAD_REMOVED:
-        if (Port *port = port_of(event->a)) {
-            port->device = -1;
-            port->pad_buttons.clear();
-            std::memset(port->axes, 0, sizeof(port->axes));
-        }
+        g.pads.erase(
+            std::remove_if(g.pads.begin(), g.pads.end(), [&](const Gamepad &pad) { return pad.device == event->a; }),
+            g.pads.end());
+        place_unassigned();
         break;
     case ZP_EVENT_GAMEPAD_BUTTON:
-        if (Port *port = port_of(event->a)) {
-            if (event->c)
-                port->pad_buttons.insert(static_cast<uint16_t>(event->b));
-            else
-                port->pad_buttons.erase(static_cast<uint16_t>(event->b));
+        if (Gamepad *pad = find_pad(event->a)) {
+            if (event->c) {
+                if (capture_takes(pad))
+                    capture_found(ZI_SOURCE_PAD_BUTTON, event->b);
+                pad->buttons.insert(static_cast<uint16_t>(event->b));
+            } else {
+                pad->buttons.erase(static_cast<uint16_t>(event->b));
+            }
         }
         break;
     case ZP_EVENT_GAMEPAD_AXIS:
-        if (Port *port = port_of(event->a)) {
-            if (event->b >= 0 && event->b < kAxisCount)
-                port->axes[event->b] = event->c;
+        if (Gamepad *pad = find_pad(event->a)) {
+            if (event->b >= 0 && event->b < kAxisCount) {
+                int before = pad->axes[event->b], now = event->c;
+                if (capture_takes(pad)) {
+                    if (now >= kCaptureTravel && before < kCaptureTravel)
+                        capture_found(ZI_SOURCE_PAD_AXIS_PLUS, event->b);
+                    else if (now <= -kCaptureTravel && before > -kCaptureTravel)
+                        capture_found(ZI_SOURCE_PAD_AXIS_MINUS, event->b);
+                }
+                pad->axes[event->b] = now;
+            }
         }
         break;
     default: break;
@@ -347,10 +804,12 @@ void zi_frame_advance(void) {
                        static_cast<unsigned long long>(g.frames));
         }
         g.anchors.clear();
+        std::memset(g.wheel, 0, sizeof(g.wheel));
         return;
     }
     for (int i = 0; i < ZI_PORTS; i++)
         g.ports[i].latched = compute(i);
+    std::memset(g.wheel, 0, sizeof(g.wheel)); /* a wheel turn is a press for one frame */
     if (g.record) {
         uint8_t record[34];
         pack_state(g.ports[0].latched, record);
@@ -391,30 +850,220 @@ void zi_pad_rumble(int port, uint8_t small_motor, uint8_t large_motor) {
         return;
     p.motors[0] = small_motor;
     p.motors[1] = large_motor;
-    apply_rumble(p);
+    apply_rumble(port);
 }
 
-int zi_bind_get(int port, ZiBinding *out, int max) {
+void zi_set_actions(const ZiAction *actions, int count) {
     std::lock_guard<std::mutex> lock(g.mutex);
-    if (port < 0 || port >= ZI_PORTS)
-        return 0;
-    const std::vector<ZiBinding> &b = g.ports[port].bindings;
-    for (int i = 0; i < max && i < static_cast<int>(b.size()); i++)
+    g.actions = actions && count > 0 ? actions : kConsoleActions;
+    g.action_count = actions && count > 0 ? count : kConsoleActionCount;
+}
+
+const ZiAction *zi_actions(int *count) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (count)
+        *count = g.action_count;
+    return g.actions;
+}
+
+const ZiAction *zi_action_of_control(int control) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    for (int i = 0; i < g.action_count; i++) {
+        if (g.actions[i].control == control)
+            return &g.actions[i];
+    }
+    return nullptr;
+}
+
+int zi_profile_set(const char *id, const ZiBinding *bindings, int count, const ZiTuning *tuning) {
+    if (!id || !id[0] || count < 0 || count > ZI_MAX_BINDINGS || (count > 0 && !bindings))
+        return Z_ERROR_INVALID_ARGUMENT;
+    ZiTuning t = tuning ? *tuning : kDefaultTuning;
+    if (t.dead_zone > 90 || t.threshold < 1 || t.threshold > 100 || t.stick_sensitivity < 10 ||
+        t.stick_sensitivity > 400)
+        return Z_ERROR_RANGE;
+    bool keyboard = !std::strcmp(id, ZI_PROFILE_KEYBOARD);
+    for (int i = 0; i < count; i++) {
+        if (!binding_valid(bindings[i], keyboard))
+            return Z_ERROR_INVALID_ARGUMENT;
+    }
+    std::lock_guard<std::mutex> lock(g.mutex);
+    Profile &p = g.profiles[id];
+    p.bindings.assign(bindings, bindings + count);
+    p.tuning = t;
+    return Z_OK;
+}
+
+int zi_profile_get(const char *id, ZiBinding *out, int max, ZiTuning *tuning) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    auto it = id ? g.profiles.find(id) : g.profiles.end();
+    if (it == g.profiles.end())
+        return Z_ERROR_NOT_FOUND;
+    const std::vector<ZiBinding> &b = it->second.bindings;
+    for (int i = 0; out && i < max && i < static_cast<int>(b.size()); i++)
         out[i] = b[static_cast<size_t>(i)];
+    if (tuning)
+        *tuning = it->second.tuning;
     return static_cast<int>(b.size());
 }
 
-int zi_bind_set(int port, const ZiBinding *bindings, int count) {
-    std::lock_guard<std::mutex> lock(g.mutex);
-    if (port < 0 || port >= ZI_PORTS || count < 0)
+int zi_profile_remove(const char *id) {
+    if (!id || !std::strcmp(id, ZI_PROFILE_KEYBOARD) || !std::strcmp(id, ZI_PROFILE_GAMEPAD))
         return Z_ERROR_INVALID_ARGUMENT;
-    for (int i = 0; i < count; i++) {
-        if (bindings[i].control >= ZI_CONTROL_COUNT || bindings[i].source < ZI_SOURCE_KEY ||
-            bindings[i].source > ZI_SOURCE_PAD_AXIS_MINUS)
-            return Z_ERROR_INVALID_ARGUMENT;
+    std::lock_guard<std::mutex> lock(g.mutex);
+    return g.profiles.erase(id) ? Z_OK : Z_ERROR_NOT_FOUND;
+}
+
+size_t zi_bindings_format(const ZiBinding *bindings, int count, char *out, size_t size) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    /* The actions of the table in its order, then controls the table does not name. */
+    std::vector<int> order;
+    for (int i = 0; i < g.action_count; i++)
+        order.push_back(g.actions[i].control);
+    for (int c = 0; c < ZI_CONTROL_COUNT; c++) {
+        if (std::find(order.begin(), order.end(), c) == order.end())
+            order.push_back(c);
     }
-    g.ports[port].bindings.assign(bindings, bindings + count);
+    std::string text;
+    for (int control : order) {
+        std::string entry;
+        for (int i = 0; i < count; i++) {
+            if (bindings[i].control != control)
+                continue;
+            entry += entry.empty() ? "" : " ";
+            entry += source_text(bindings[i]);
+        }
+        const char *name = control_name(control);
+        if (entry.empty() || !name)
+            continue;
+        if (!text.empty())
+            text += "; ";
+        text += std::string(name) + "=" + entry;
+    }
+    return copy_out(text, out, size);
+}
+
+int zi_bindings_parse(const char *text, ZiBinding *out, int max, int *skipped) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    int written = 0, bad = 0;
+    std::string all = text ? text : "";
+    size_t at = 0;
+    while (at <= all.size()) {
+        size_t end = all.find(';', at);
+        std::string entry = all.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        at = end == std::string::npos ? all.size() + 1 : end + 1;
+        size_t first = entry.find_first_not_of(" \t");
+        if (first == std::string::npos)
+            continue;
+        size_t eq = entry.find('=');
+        std::string name = eq == std::string::npos ? entry : entry.substr(0, eq);
+        name.erase(0, name.find_first_not_of(" \t"));
+        name.erase(name.find_last_not_of(" \t") + 1);
+        const ZiAction *action = action_named(name);
+        if (!action || eq == std::string::npos) {
+            bad++;
+            continue;
+        }
+        std::string sources = entry.substr(eq + 1);
+        size_t s = 0;
+        while (s < sources.size()) {
+            size_t space = sources.find_first_of(" \t", s);
+            std::string token = sources.substr(s, space == std::string::npos ? std::string::npos : space - s);
+            s = space == std::string::npos ? sources.size() : space + 1;
+            if (token.empty())
+                continue;
+            ZiBinding b = {};
+            b.control = action->control;
+            if (!parse_source(token, b)) {
+                bad++;
+                continue;
+            }
+            if (written < max && out)
+                out[written] = b;
+            written += written < max ? 1 : 0;
+        }
+    }
+    if (skipped)
+        *skipped = bad;
+    return written;
+}
+
+size_t zi_source_format(const ZiBinding *binding, char *out, size_t size) {
+    return copy_out(source_text(*binding), out, size);
+}
+
+int zi_source_parse(const char *text, ZiBinding *out) {
+    ZiBinding b = *out;
+    if (!text || !parse_source(text, b))
+        return Z_ERROR_FORMAT;
+    *out = b;
     return Z_OK;
+}
+
+int zi_gamepad_list(ZiDeviceInfo *out, int max) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    for (int i = 0; out && i < max && i < static_cast<int>(g.pads.size()); i++) {
+        const Gamepad &pad = g.pads[static_cast<size_t>(i)];
+        out[i].device = pad.device;
+        out[i].port = pad.port;
+        std::snprintf(out[i].model, sizeof(out[i].model), "%s", pad.model.c_str());
+    }
+    return static_cast<int>(g.pads.size());
+}
+
+void zi_keyboard_set_port(int port) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.keyboard_port = port >= 0 && port < ZI_PORTS ? port : -1;
+}
+
+int zi_keyboard_port(void) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    return g.keyboard_port;
+}
+
+int zi_port_set_gamepad(int port, const char *rule) {
+    if (port < 0 || port >= ZI_PORTS || !rule || !rule[0])
+        return Z_ERROR_INVALID_ARGUMENT;
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (g.ports[port].rule == rule)
+        return Z_OK;
+    g.ports[port].rule = rule;
+    for (Gamepad &pad : g.pads)
+        pad.port = -1;
+    place_unassigned();
+    return Z_OK;
+}
+
+int zi_capture_begin(const char *profile, uint64_t deadline_ns) {
+    if (!profile || !profile[0])
+        return Z_ERROR_INVALID_ARGUMENT;
+    std::lock_guard<std::mutex> lock(g.mutex);
+    g.capture = Capture();
+    g.capture.state = ZI_CAPTURE_WAITING;
+    g.capture.profile = profile;
+    g.capture.deadline = deadline_ns;
+    return Z_OK;
+}
+
+int zi_capture_poll(uint64_t now_ns, ZiBinding *out) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    Capture &c = g.capture;
+    if (c.state == ZI_CAPTURE_WAITING && now_ns >= c.deadline)
+        c.state = ZI_CAPTURE_TIMED_OUT;
+    int state = c.state;
+    if (state == ZI_CAPTURE_DONE && out) {
+        out->source = c.found.source;
+        out->code = c.found.code;
+    }
+    if (state != ZI_CAPTURE_WAITING)
+        c = Capture();
+    return state;
+}
+
+void zi_capture_cancel(void) {
+    std::lock_guard<std::mutex> lock(g.mutex);
+    if (g.capture.state == ZI_CAPTURE_WAITING)
+        g.capture.state = ZI_CAPTURE_CANCELLED;
 }
 
 int zi_record_start(const char *path, const char *game_id, uint32_t rate_millihertz, const char *start_state) {

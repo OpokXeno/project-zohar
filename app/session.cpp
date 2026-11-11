@@ -1,6 +1,7 @@
 /* A game session: one run of a game in this process. */
 #include "app.h"
 #include "display.h"
+#include "input_options.h"
 
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
@@ -321,17 +322,21 @@ int app_run_session(const AppArgs &args) {
     if (zp_init("zohar") != Z_OK)
         return Z_EXIT_ERROR;
 
+    char folder[1024];
+    std::string settings_path;
+    if (zp_path(ZP_PATH_CONFIG, folder, sizeof(folder)) == Z_OK)
+        settings_path = std::string(folder) + "settings.toml";
     ZcfgRegistry *settings = zcfg_registry_create();
     DisplayOptions display_options;
     display_register_options(settings, &display_options);
+    /* The game's controls name the bindings in the file. */
+    zi_set_actions(game->input_actions, game->input_action_count);
+    InputOptions input_options;
+    input_register_options(settings, settings_path.c_str(), &input_options);
     if (game->register_options)
         game->register_options(settings);
-    char folder[1024];
-    std::string settings_path;
-    if (zp_path(ZP_PATH_CONFIG, folder, sizeof(folder)) == Z_OK) {
-        settings_path = std::string(folder) + "settings.toml";
+    if (!settings_path.empty())
         zcfg_load(settings, settings_path.c_str());
-    }
     /* Settings from the command line hold for this run and do not reach the file. */
     std::vector<std::string> overrides = args.settings;
     if (!args.backend.empty())
@@ -403,6 +408,9 @@ int app_run_session(const AppArgs &args) {
     }
     zi_init();
     zi_set_blocked(args.no_input);
+    /* The profiles and pad assignments, followed from now on. A replay replaces the devices
+     * whatever they are. */
+    InputRuntime *input = input_start(&input_options, s.log);
     if (!args.replay.empty()) {
         int result = zi_replay_start(args.replay.c_str());
         if (result != Z_OK) {
@@ -479,6 +487,7 @@ int app_run_session(const AppArgs &args) {
             status = Z_EXIT_ERROR;
     }
     display_stop(s.display);
+    input_stop(input);
     display_restore_overrides(&overridden);
     if (!settings_path.empty())
         zcfg_save(settings, settings_path.c_str());

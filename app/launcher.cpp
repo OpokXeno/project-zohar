@@ -2,12 +2,15 @@
  * starts a session in a new process. */
 #include "app.h"
 #include "display.h"
+#include "input_options.h"
+#include "input_screen.h"
 
 #include "x1_convert.h"
 #include "x1_save_card.h"
 #include "zohar/zcfg.h"
 #include "zohar/zd.h"
 #include "zohar/zdbg.h"
+#include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 #include "zohar/zr.h"
@@ -24,6 +27,10 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+
+#define STB_IMAGE_WRITE_STATIC
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
 
 namespace {
 
@@ -54,6 +61,9 @@ struct SavesScreen {
 struct SettingsScreen {
     ZcfgRegistry *registry = nullptr;
     DisplayOptions display;
+    InputOptions input;
+    InputRuntime *input_runtime = nullptr;
+    InputScreen input_screen;
     std::string path;
     std::string message;
 };
@@ -71,6 +81,7 @@ struct Launcher {
     int log = 0;
     SavesScreen saves;
     SettingsScreen settings;
+    int frames = 0; /* drawn so far */
 };
 
 bool data_ready(const ZGameModule *game, uint64_t *entries) {
@@ -261,19 +272,45 @@ void draw_saves(Launcher *l, const ZGameModule *game) {
         ImGui::TextWrapped("%s", screen.message.c_str());
 }
 
-void settings_open(SettingsScreen &screen) {
+void settings_open(SettingsScreen &screen, int log) {
+    char folder[1024];
+    if (zp_path(ZP_PATH_CONFIG, folder, sizeof(folder)) == Z_OK)
+        screen.path = std::string(folder) + "settings.toml";
     screen.registry = zcfg_registry_create();
     display_register_options(screen.registry, &screen.display);
+    /* The bindings are named by the controls of the first game. */
+    const ZGameModule *first = app_games().front();
+    zi_set_actions(first->input_actions, first->input_action_count);
+    input_register_options(screen.registry, screen.path.c_str(), &screen.input);
     /* Every game's options too, so that writing the file keeps them. */
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)
             game->register_options(screen.registry);
     }
-    char folder[1024];
-    if (zp_path(ZP_PATH_CONFIG, folder, sizeof(folder)) == Z_OK) {
-        screen.path = std::string(folder) + "settings.toml";
+    if (!screen.path.empty())
         zcfg_load(screen.registry, screen.path.c_str());
+    /* The input module runs in the launcher for the remapping screen: it knows the gamepads and
+     * captures new sources. Each change there is written to the file at once. */
+    screen.input_runtime = input_start(&screen.input, log);
+    input_set_save_path(screen.input_runtime, screen.path);
+}
+
+/* Words of --launcher-open: a section's name, or input=PROFILE for the profile to show first,
+ * or capture=ACTION for a capture of that action of that profile waiting from the start. */
+bool open_word(const std::string &list, const std::string &word, std::string *value) {
+    size_t at = 0;
+    while (at <= list.size()) {
+        size_t end = list.find(',', at);
+        std::string item = list.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        at = end == std::string::npos ? list.size() + 1 : end + 1;
+        size_t eq = item.find('=');
+        if (item.substr(0, eq) != word)
+            continue;
+        if (value)
+            *value = eq == std::string::npos ? "" : item.substr(eq + 1);
+        return true;
     }
+    return false;
 }
 
 /* One option as a widget, with its description below. Returns true when it was changed. */
@@ -325,10 +362,10 @@ bool option_widget(ZcfgOption *o) {
 
 void draw_settings(Launcher *l) {
     SettingsScreen &screen = l->settings;
+    if (open_word(l->args.launcher_open, "display", nullptr) && l->frames == 0)
+        ImGui::SetNextItemOpen(true);
     if (!ImGui::CollapsingHeader("Display settings"))
         return;
-    if (!screen.registry)
-        settings_open(screen);
     ImGui::TextWrapped("These take effect when a game starts. Each is described in the settings file too.");
     bool changed = false;
     for (int i = 0; i < zcfg_count(screen.registry); i++) {
@@ -353,6 +390,32 @@ void draw_settings(Launcher *l) {
             zcfg_save(screen.registry, screen.path.c_str()) == Z_OK ? "Saved." : "The settings file cannot be written.";
     if (!screen.message.empty())
         ImGui::TextUnformatted(screen.message.c_str());
+}
+
+void draw_input(Launcher *l) {
+    SettingsScreen &screen = l->settings;
+    if (l->frames == 0) {
+        std::string profile, action;
+        if (open_word(l->args.launcher_open, "input", &profile)) {
+            ImGui::SetNextItemOpen(true);
+            screen.input_screen.select = profile;
+        }
+        if (open_word(l->args.launcher_open, "capture", &action)) {
+            int count = 0;
+            const ZiAction *actions = zi_actions(&count);
+            for (int i = 0; i < count; i++) {
+                if (action == actions[i].name)
+                    input_capture_begin(screen.input_runtime, profile.empty() ? ZI_PROFILE_KEYBOARD : profile,
+                                        actions[i].control, true, zp_time_ns());
+            }
+        }
+    }
+    if (!ImGui::CollapsingHeader("Input"))
+        return;
+    /* Opened from the command line: brought to the top of the window once its place is known. */
+    if (l->frames == 1 && open_word(l->args.launcher_open, "input", nullptr))
+        ImGui::SetScrollHereY(0.0f);
+    input_screen_draw(&screen.input_screen, screen.input_runtime, zp_time_ns());
 }
 
 void draw(void *user) {
@@ -413,12 +476,26 @@ void draw(void *user) {
     }
     ImGui::Separator();
     draw_settings(l);
+    draw_input(l);
     ImGui::SeparatorText("About");
     ImGui::TextWrapped("Project Zohar is free software under the MIT license. It contains no game data: the data comes "
                        "from your own disc. Third-party libraries and their licenses are listed in the folder "
                        "third_party of the distribution.");
     if (ImGui::Button("Quit"))
         l->quit = true;
+}
+
+/* Writes what the window shows, as PNG, for checking the launcher by its picture. */
+void capture_window(ZrContext *render, const std::string &path, int log) {
+    int width = 0, height = 0;
+    std::vector<uint8_t> rgba;
+    if (zr_context_read_window(render, &width, &height, nullptr) == Z_OK && width > 0 && height > 0) {
+        rgba.resize(static_cast<size_t>(width) * height * 4);
+        if (zr_context_read_window(render, &width, &height, rgba.data()) != Z_OK)
+            rgba.clear();
+    }
+    if (rgba.empty() || !stbi_write_png(path.c_str(), width, height, 4, rgba.data(), width * 4))
+        zlog_write(log, ZLOG_WARN, "the capture '%s' could not be written", path.c_str());
 }
 
 int start_session(Launcher *l, const ZGameModule *game) {
@@ -483,6 +560,7 @@ int app_run_launcher(const AppArgs &args) {
     desc.height = 520;
     desc.mode = ZP_WINDOWED;
     desc.display = -1;
+    desc.hidden = args.hidden;
     l.window = zp_window_create(&desc);
     if (!l.window)
         return Z_EXIT_ERROR;
@@ -505,12 +583,18 @@ int app_run_launcher(const AppArgs &args) {
     l.overlay = zdbg_overlay_create(l.window, zr_context_gpu(l.render));
     zdbg_overlay_set_single_panel(l.overlay, "Project Zohar", draw, &l);
     zdbg_overlay_set_visible(l.overlay, true);
+    zi_init();
+    settings_open(l.settings, l.log);
 
-    int frames = 0;
     while (!l.quit) {
         ZpEvent event;
         while (zp_poll_event(&event)) {
+            /* A capture of a new binding takes the presses; everything else reaches both the
+             * overlay and the input module, which follows the devices for the screen. */
+            if (input_screen_route_event(&l.settings.input_screen, l.settings.input_runtime, &event))
+                continue;
             zdbg_overlay_event(l.overlay, &event);
+            zi_handle_event(&event);
             if (event.type == ZP_EVENT_QUIT)
                 l.quit = true;
             if (event.type == ZP_EVENT_RESIZED)
@@ -520,8 +604,11 @@ int app_run_launcher(const AppArgs &args) {
         ZrFrame *frame = zr_frame_begin(l.render);
         zr_clear(frame, 1, 1, 0x00181410u);
         zr_frame_submit(frame); /* waits for the display, so the loop does not spin */
-        if (args.launcher_frames > 0 && ++frames >= args.launcher_frames)
+        if (args.launcher_frames > 0 && ++l.frames >= args.launcher_frames) {
             l.quit = true;
+            if (!args.capture_path.empty())
+                capture_window(l.render, args.capture_path, l.log);
+        }
         if (l.play_requested && !l.conversion.running.load()) {
             l.play_requested = false;
             /* The launcher's window stays open behind the game and is used again when the session ends. */
@@ -534,6 +621,7 @@ int app_run_launcher(const AppArgs &args) {
     l.conversion.cancel.store(true);
     if (l.conversion.thread.joinable())
         l.conversion.thread.join();
+    input_stop(l.settings.input_runtime);
     zdbg_overlay_destroy(l.overlay);
     zr_context_destroy(l.render);
     zp_window_destroy(l.window);
