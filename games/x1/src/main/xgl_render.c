@@ -185,8 +185,8 @@ static void xglRenderSyncInit(void) {
 }
 
 /*
- * Waits until the frame has lasted two display fields (one when FLAG_FRAME_60 is set).
- * frame_delta is set when three or more fields went by.
+ * Waits until the frame has lasted two display fields (one when FLAG_FRAME_60 is set),
+ * ending on an even field. frame_delta is set when three or more fields went by.
  *
  * The original counted vertical syncs in an interrupt handler, xglRenderVSyncCallback, and
  * polled the counter here. The frame clock now does the waiting and reports the extra
@@ -210,6 +210,15 @@ static void xglRenderSyncMove(void) {
 
     zrt_clock_wait_frame(RENDER_VSYNC_PER_FRAME, &late);
     x1_VSyncCount += RENDER_VSYNC_PER_FRAME + late;
+    /* The original first waited for a sync that began an even field and
+     * then for the count, so every frame began on an even field: a frame that overran by one
+     * field lasted four fields, not three. A late frame that ended on an odd field waits one
+     * field more. This only happens in a real-time run (a step run is never late), and the
+     * clock counts that field as a frame of its own (zrt_clock_frame_count). */
+    while (late & 1) {
+        zrt_clock_wait_frame(1, &late);
+        x1_VSyncCount += 1 + late;
+    }
 
     if (x1_VSyncCount >= RENDER_VSYNC_LATE) {
         x1_sRender.frame_delta = 1;
