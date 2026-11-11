@@ -3,18 +3,23 @@
 #include "app.h"
 
 #include "x1_convert.h"
+#include "x1_save_card.h"
 #include "zohar/zd.h"
 #include "zohar/zdbg.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 #include "zohar/zr.h"
+#include "zohar/zsv.h"
+#include "zohar/zsv_card.h"
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -29,6 +34,19 @@ struct Conversion {
     bool succeeded = false;
 };
 
+/* The saves screen: the port's save slots of the first game, import of the original's saves
+ * from a card image, folder card or .psu file, export of a slot (x1_save_card.h). */
+struct SavesScreen {
+    bool loaded = false;
+    std::vector<ZsvSlotInfo> slots;
+    char source[1024] = "";
+    char target[1024] = "";
+    bool overwrite = false;
+    int export_slot = 0;
+    int export_format = 0; /* 0 .psu, 1 card image */
+    std::string message;
+};
+
 struct Launcher {
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
@@ -40,6 +58,7 @@ struct Launcher {
     const ZGameModule *play_game = nullptr;
     bool quit = false;
     int log = 0;
+    SavesScreen saves;
 };
 
 bool data_ready(const ZGameModule *game, uint64_t *entries) {
@@ -105,6 +124,131 @@ void file_chosen(void *user, const char *path) {
         std::snprintf(l->disc_path, sizeof(l->disc_path), "%s", path);
 }
 
+void saves_refresh(SavesScreen &screen) {
+    screen.loaded = true;
+    screen.slots.clear();
+    ZsvStore *store = x1_save_card_store_open();
+    if (!store) {
+        screen.message = "The save folder of the user's data cannot be opened.";
+        return;
+    }
+    for (int slot = 0; slot < zsv_slot_count(store); slot++) {
+        ZsvSlotInfo info = {};
+        zsv_slot_info(store, slot, &info);
+        screen.slots.push_back(info);
+    }
+    zsv_store_close(store);
+}
+
+void saves_import(SavesScreen &screen) {
+    ZsvStore *store = x1_save_card_store_open();
+    if (!store) {
+        screen.message = "The save folder of the user's data cannot be opened.";
+        return;
+    }
+    std::unique_ptr<X1SaveImportReport> report(new X1SaveImportReport());
+    int result = x1_save_card_import(store, screen.source, screen.overwrite ? 1 : 0, report.get());
+    zsv_store_close(store);
+    char text[512];
+    if (result != Z_OK) {
+        std::snprintf(text, sizeof(text), "The file cannot be read: %s", report->message);
+    } else {
+        int busy = 0, bad = 0;
+        for (int i = 0; i < report->entry_count; i++) {
+            busy += report->entries[i].result == Z_ERROR_BUSY;
+            bad += report->entries[i].result != Z_OK && report->entries[i].result != Z_ERROR_BUSY;
+        }
+        std::snprintf(text, sizeof(text),
+                      "Imported %d of %d saves of this game. %d slots already held a save (replace them with the "
+                      "option above), %d saves were damaged or not readable.",
+                      report->imported, report->entry_count, busy, bad);
+    }
+    screen.message = text;
+    saves_refresh(screen);
+}
+
+void saves_export(SavesScreen &screen, const ZGameModule *game) {
+    ZsvStore *store = x1_save_card_store_open();
+    if (!store) {
+        screen.message = "The save folder of the user's data cannot be opened.";
+        return;
+    }
+    std::unique_ptr<X1SaveIcons> icons(new X1SaveIcons());
+    int result = x1_save_icons_load(app_pack_path(game).c_str(), icons.get());
+    if (result != Z_OK) {
+        screen.message = "The icon files of a save come from the converted game data, which has none.";
+    } else {
+        result = x1_save_card_export(store, screen.export_slot, screen.target,
+                                     screen.export_format == 0 ? X1_SAVE_CARD_PSU : X1_SAVE_CARD_IMAGE, icons.get());
+        screen.message = result == Z_OK                ? "The save was written."
+                         : result == Z_ERROR_NOT_FOUND ? "The slot is empty."
+                         : result == Z_ERROR_RANGE     ? "The card image has no room for the save."
+                         : result == Z_ERROR_FORMAT    ? "The target is not a card image."
+                         : result == Z_ERROR_CORRUPT   ? "The slot or the card image is damaged."
+                                                       : "The file could not be written.";
+    }
+    zsv_store_close(store);
+}
+
+void saves_source_chosen(void *user, const char *path) {
+    SavesScreen *screen = static_cast<SavesScreen *>(user);
+    if (path)
+        std::snprintf(screen->source, sizeof(screen->source), "%s", path);
+}
+
+void draw_saves(Launcher *l, const ZGameModule *game) {
+    SavesScreen &screen = l->saves;
+    if (!ImGui::CollapsingHeader("Saves"))
+        return;
+    if (!screen.loaded)
+        saves_refresh(screen);
+    int used = 0;
+    for (size_t slot = 0; slot < screen.slots.size(); slot++) {
+        const ZsvSlotInfo &info = screen.slots[slot];
+        if (info.state == ZSV_SLOT_ABSENT)
+            continue;
+        used++;
+        if (info.state == ZSV_SLOT_CORRUPT) {
+            ImGui::Text("Slot %2d: damaged", static_cast<int>(slot));
+            continue;
+        }
+        ZsvCardTime t = zsv_card_time_from_unix(info.write_time);
+        ImGui::Text("Slot %2d: written %04u-%02u-%02u %02u:%02u%s", static_cast<int>(slot), t.year, t.month, t.day,
+                    t.hour, t.minute, info.from_backup ? " (from its backup)" : "");
+    }
+    if (used == 0)
+        ImGui::TextUnformatted("No saves.");
+    if (ImGui::Button("Update the list"))
+        saves_refresh(screen);
+
+    ImGui::SeparatorText("Import");
+    ImGui::TextWrapped("Saves of the original game: a memory card image (with or without error correction), a "
+                       "folder card or a .psu file. Each save goes to the slot of its number.");
+    ImGui::InputText("Source", screen.source, sizeof(screen.source));
+    ImGui::SameLine();
+    if (ImGui::Button("Browse##saves"))
+        zp_open_file_dialog(l->window, "Card image or save file", saves_source_chosen, &screen);
+    ImGui::Checkbox("Replace saves in used slots", &screen.overwrite);
+    ImGui::BeginDisabled(screen.source[0] == '\0');
+    if (ImGui::Button("Import"))
+        saves_import(screen);
+    ImGui::EndDisabled();
+
+    ImGui::SeparatorText("Export");
+    ImGui::InputInt("Slot", &screen.export_slot);
+    screen.export_slot = std::clamp(screen.export_slot, 0, X1_SAVE_CARD_SLOTS - 1);
+    ImGui::RadioButton(".psu file", &screen.export_format, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton("Card image (added to it, or a new 8 MB card)", &screen.export_format, 1);
+    ImGui::InputText("Target", screen.target, sizeof(screen.target));
+    ImGui::BeginDisabled(screen.target[0] == '\0');
+    if (ImGui::Button("Export"))
+        saves_export(screen, game);
+    ImGui::EndDisabled();
+    if (!screen.message.empty())
+        ImGui::TextWrapped("%s", screen.message.c_str());
+}
+
 void draw(void *user) {
     Launcher *l = static_cast<Launcher *>(user);
     Conversion &c = l->conversion;
@@ -119,6 +263,8 @@ void draw(void *user) {
                 l->play_requested = true;
                 l->play_game = game;
             }
+            if (!std::strcmp(game->id, "x1"))
+                draw_saves(l, game);
         } else if (!c.running.load()) {
             ImGui::TextWrapped(
                 "No data yet. Choose your own disc of this game (%s): an image file (iso, chd, cso, zso) "

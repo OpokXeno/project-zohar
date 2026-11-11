@@ -13,6 +13,7 @@ zohar_test(test_zrt test_zrt.cpp)
 zohar_test(test_zmem_starts test_zmem_starts.cpp)
 zohar_test(test_zi test_zi.cpp)
 zohar_test(test_zsv test_zsv.cpp)
+zohar_test(test_zsv_card test_zsv_card.cpp)
 zohar_test(test_zv test_zv.cpp)
 set_tests_properties(test_zv PROPERTIES SKIP_RETURN_CODE 77)
 zohar_test(test_zv_pss test_zv_pss.cpp)
@@ -620,6 +621,17 @@ if(TARGET zohar_x1_main)
     add_test(NAME test_x1_save_load COMMAND test_x1_save_load)
     set_tests_properties(test_x1_save_load PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
 
+    # A card image of the original game (X1_CARD_IMAGE): imported, then loaded through the load screen.
+    add_executable(test_x1_card_load test_x1_card_load.c)
+    target_link_libraries(test_x1_card_load PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port
+        zohar_x1_flags zohar_x1_saves zohar_base zohar_stb)
+    target_include_directories(test_x1_card_load PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_card_load PRIVATE -Wl,--allow-multiple-definition)
+    target_compile_definitions(test_x1_card_load PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+    add_dependencies(test_x1_card_load zohar_x1_project_pack)
+    add_test(NAME test_x1_card_load COMMAND test_x1_card_load)
+    set_tests_properties(test_x1_card_load PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+
     # The shop: its stock, a purchase, the stack limit, a sale and the comparison panel.
     add_executable(test_x1_shop test_x1_shop.c)
     target_link_libraries(test_x1_shop PRIVATE zohar_x1_ov01 zohar_x1_main zohar_x1_ov02 zohar_x1_ssd zohar_x1_port zohar_x1_flags
@@ -757,3 +769,7 @@ add_test(NAME test_zscript_disasm
     COMMAND ${CMAKE_COMMAND} -DZSCRIPT=$<TARGET_FILE:zscript> -DPACK=${PROJECT_SOURCE_DIR}/out/x1/main.zpk
             -DOUT=${CMAKE_CURRENT_BINARY_DIR} -P ${CMAKE_CURRENT_SOURCE_DIR}/check_zscript_disasm.cmake)
 set_tests_properties(test_zscript_disasm PROPERTIES SKIP_REGULAR_EXPRESSION "skipped")
+
+# The first game's saves on memory cards: import, export and the save screen's block check, on synthetic data.
+zohar_test(test_x1_save_card test_x1_save_card.c)
+target_link_libraries(test_x1_save_card PRIVATE zohar_x1_saves)

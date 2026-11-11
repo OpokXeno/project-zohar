@@ -6,6 +6,13 @@ target_include_directories(zohar_x1_convert PUBLIC x1/convert)
 find_package(Threads REQUIRED)
 target_link_libraries(zohar_x1_convert PUBLIC zohar_base PRIVATE zohar_warnings zohar_xxhash Threads::Threads)
 
+# The game's saves on the console's memory cards: import into the save slots and export from
+# them (x1/include/x1_save_card.h). New code, built with every compiler, used by the program and
+# by zconv.
+add_library(zohar_x1_saves STATIC x1/port/x1_save_card.c)
+target_include_directories(zohar_x1_saves PUBLIC x1/include)
+target_link_libraries(zohar_x1_saves PUBLIC zohar_base PRIVATE zohar_warnings)
+
 # ---- Episode I game code -------------------------------------------------
 # The copied tree is ported file by file. A file joins the build when it is
 # listed in x1/PORT_STATUS.txt. Game code is compiled with Clang only.

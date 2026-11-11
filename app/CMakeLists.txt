@@ -1,6 +1,6 @@
 # Program entry, launcher and game session.
 add_executable(zohar main.cpp session.cpp launcher.cpp)
-target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
+target_link_libraries(zohar PRIVATE zohar_x1_convert zohar_x1_saves zohar_base zohar_imgui zohar_stb zohar_xxhash zohar_warnings)
 # Every library of the game goes whole into the program. A weak stand-in of the port satisfies a
 # reference, so the linker would never take the object of a library that holds the real
 # function: with whole libraries the real function is always present and wins.
