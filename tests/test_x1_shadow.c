@@ -15,6 +15,16 @@
  * Exit code 77: the packs or a graphics device are missing. */
 #include "shared.h"
 #include "main/game_loop_state.h"
+#include "main/sef.h"
+#include "main/exm_2.h"
+#include "main/play.h"
+#include "ssd/ssd_wave.h"
+#include "ov01/m_cam.h"
+#include "ov01/m_ef_create.h"
+#include "ssd/ssd.h"
+#include "ssd/ssd_dma.h"
+#include "ssd/ssd_musc.h"
+#include "ssd/ssd_seq.h"
 #include "main/anm.h"
 #include "main/act_1.h"
 #include "main/act_3.h"
@@ -129,175 +139,543 @@ STAND_IN unsigned char x1_lineflg[0x10000] __attribute__((aligned(16)));
 STAND_IN unsigned char x1_printflg[0x10000] __attribute__((aligned(16)));
 
 /* Functions that the linked files name and this test never reaches. */
-#define NOT_REACHED(name)                                                                                              \
-    STAND_IN void name(void) {                                                                                         \
+#define NOT_REACHED_NOTE(name)                                                                                         \
+    do {                                                                                                               \
         printf("FAILED: the stand-in of %s was called\n", #name);                                                      \
         failures++;                                                                                                    \
-    }
-NOT_REACHED(x1_ACT_updateEnemy)
-NOT_REACHED(x1_actTalkAfter)
-NOT_REACHED(x1_CheckActorExist)
-NOT_REACHED(x1_drawBox2)
-NOT_REACHED(x1_drawRect2)
-NOT_REACHED(x1_Enemy_Command_Freeze)
-NOT_REACHED(x1_Enemy_Command_LookAt)
-NOT_REACHED(x1_Game)
-NOT_REACHED(x1_GameDefocusSet)
-NOT_REACHED(x1_GameDiskChange)
-NOT_REACHED(x1_GamePauseDispBG)
-NOT_REACHED(x1_GamePauseDispEvent)
+    } while (0)
+STAND_IN void x1_ACT_updateEnemy(Actor *self) {
+    NOT_REACHED_NOTE(x1_ACT_updateEnemy);
+}
+STAND_IN void x1_actTalkAfter(SceneObject object) {
+    NOT_REACHED_NOTE(x1_actTalkAfter);
+}
+STAND_IN int x1_CheckActorExist(Actor *x1_actor) {
+    NOT_REACHED_NOTE(x1_CheckActorExist);
+    return (int){0};
+}
+STAND_IN void x1_drawBox2(Matrix4 *matrix, int color_index) {
+    NOT_REACHED_NOTE(x1_drawBox2);
+}
+STAND_IN void x1_drawRect2(Matrix4 *matrix, int color_index) {
+    NOT_REACHED_NOTE(x1_drawRect2);
+}
+STAND_IN void x1_Enemy_Command_Freeze(Actor *target, int command) {
+    NOT_REACHED_NOTE(x1_Enemy_Command_Freeze);
+}
+STAND_IN int x1_Enemy_Command_LookAt(Actor *enemy_actor, int target) {
+    NOT_REACHED_NOTE(x1_Enemy_Command_LookAt);
+    return (int){0};
+}
+STAND_IN void x1_Game(void) {
+    NOT_REACHED_NOTE(x1_Game);
+}
+STAND_IN void x1_GameDefocusSet(int index, int type, const int *settings) {
+    NOT_REACHED_NOTE(x1_GameDefocusSet);
+}
+STAND_IN int x1_GameDiskChange(int disk_number) {
+    NOT_REACHED_NOTE(x1_GameDiskChange);
+    return (int){0};
+}
+STAND_IN void x1_GamePauseDispBG(void) {
+    NOT_REACHED_NOTE(x1_GamePauseDispBG);
+}
+STAND_IN void x1_GamePauseDispEvent(void) {
+    NOT_REACHED_NOTE(x1_GamePauseDispEvent);
+}
 STAND_IN int x1_Get_EffectCode(int attr) {
     (void)attr;
     printf("FAILED: the stand-in of x1_Get_EffectCode was called\n");
     failures++;
     return 0;
 }
-NOT_REACHED(x1_GetItemName)
-NOT_REACHED(x1_getScriptFlag)
-NOT_REACHED(x1_HexToStr)
-NOT_REACHED(x1_HitCheckMapUnit)
-NOT_REACHED(x1_HitCheckMapUnitPosSize)
-NOT_REACHED(x1_HitCheckMapUnitWithNyuru)
-NOT_REACHED(x1_InitCfSystem)
-NOT_REACHED(x1_initCursor)
-NOT_REACHED(x1_initLight2)
-NOT_REACHED(x1_initLight3)
-NOT_REACHED(x1_Intermission)
-NOT_REACHED(x1_LoadMap2)
-NOT_REACHED(x1_Logo)
-NOT_REACHED(x1_mapDispOff)
-NOT_REACHED(x1_mapDispOn)
-NOT_REACHED(x1_MCamGetCurrentCoord)
-NOT_REACHED(x1_MCamSet)
-NOT_REACHED(x1_MEfCreate)
-NOT_REACHED(x1_MMvIsPlaying)
-NOT_REACHED(x1_MMvPlay)
-NOT_REACHED(x1_nusumeGet)
-NOT_REACHED(x1_sdvClearSpecialWork)
-NOT_REACHED(x1_sdvDestroyAlters)
-NOT_REACHED(x1_sdvDrawSpecial)
-NOT_REACHED(x1_sdvExecAlters)
-NOT_REACHED(x1_sdvExecAmbient)
-NOT_REACHED(x1_sdvExecSpecial)
-NOT_REACHED(x1_sdvInitAlters)
-NOT_REACHED(x1_sdvInitAmbient)
-NOT_REACHED(x1_sdvInitSpecialWork)
-NOT_REACHED(x1_sdvScheduleAlter)
-NOT_REACHED(x1_sdvScheduleCamera)
-NOT_REACHED(x1_sdvScheduleSound)
-NOT_REACHED(x1_sdvSelectCamera)
-NOT_REACHED(x1_sdvSetAmbState)
-NOT_REACHED(x1_sdvSetAmbState2)
-NOT_REACHED(x1_ShootMapUnit)
-NOT_REACHED(x1_ssd_SsdAddEffectData)
-NOT_REACHED(x1_ssd_SsdAddSeqEffectData)
-NOT_REACHED(x1_ssd_SsdAddSequenceData)
-NOT_REACHED(x1_ssd_SsdAddWaveData)
-NOT_REACHED(x1_ssd_SsdCheckEffectData)
-NOT_REACHED(x1_ssd_SsdCheckPlayEffect)
-NOT_REACHED(x1_ssd_SsdCheckPlayEffectAll)
-NOT_REACHED(x1_ssd_SsdCheckPlayEffectFileID)
-NOT_REACHED(x1_ssd_SsdCheckSpuMemory)
-NOT_REACHED(x1_ssd_SsdCheckWaveData)
-NOT_REACHED(x1_ssd_SsdContinueOneEffect)
-NOT_REACHED(x1_ssd_SsdDisposeEffectData)
-NOT_REACHED(x1_ssd_SsdDisposeSampling)
-NOT_REACHED(x1_ssd_SsdDisposeSequence)
-NOT_REACHED(x1_ssd_SsdDisposeWaveBank)
-NOT_REACHED(x1_ssd_SsdFadeoutEffect)
-NOT_REACHED(x1_ssd_SsdFadeoutEffectFileID)
-NOT_REACHED(x1_ssd_SsdGetMemoryFreeSize)
-NOT_REACHED(x1_ssd_SsdGetSeqPlayStatus)
-NOT_REACHED(x1_ssd_SsdGetTimeCode)
-NOT_REACHED(x1_ssd_SsdInit)
-NOT_REACHED(x1_ssd_SsdInitSampling)
-NOT_REACHED(x1_ssd_SsdNextWaveData)
-NOT_REACHED(x1_ssd_SsdPauseSequence)
-NOT_REACHED(x1_ssd_SsdPlayEffectNormal)
-NOT_REACHED(x1_ssd_SsdPlayEffectParam)
-NOT_REACHED(x1_ssd_SsdPlayPcmStream)
-NOT_REACHED(x1_ssd_SsdPlaySampling)
-NOT_REACHED(x1_ssd_SsdPlaySequence)
-NOT_REACHED(x1_ssd_SsdPlayWaveNormal)
-NOT_REACHED(x1_ssd_SsdPlayWaveParam)
-NOT_REACHED(x1_ssd_SsdQuit)
-NOT_REACHED(x1_ssd_SsdResetSegmentAllocMode)
-NOT_REACHED(x1_ssd_SsdResume)
-NOT_REACHED(x1_ssd_SsdSetCDVolume)
-NOT_REACHED(x1_ssd_SsdSetEffectParam)
-NOT_REACHED(x1_ssd_SsdSetOutputMode)
-NOT_REACHED(x1_ssd_SsdSetPcmStreamVolume)
-NOT_REACHED(x1_ssd_SsdSetPlayEffectParam)
-NOT_REACHED(x1_ssd_SsdSetReverbParameter)
-NOT_REACHED(x1_ssd_SsdSetSampleDmaCallback)
-NOT_REACHED(x1_ssd_SsdSetSampleKeyoffCallback)
-NOT_REACHED(x1_ssd_SsdSetSamplingEffect)
-NOT_REACHED(x1_ssd_SsdSetSamplingParam)
-NOT_REACHED(x1_ssd_SsdSetSegmentAllocMode)
-NOT_REACHED(x1_ssd_SsdSetSeqMasterNote)
-NOT_REACHED(x1_ssd_SsdSetSeqMasterPanpot)
-NOT_REACHED(x1_ssd_SsdSetSeqMasterTempo)
-NOT_REACHED(x1_ssd_SsdSetSeqMasterVolume)
-NOT_REACHED(x1_ssd_SsdSetSeqMute)
-NOT_REACHED(x1_ssd_SsdSetSeqNoteFader)
-NOT_REACHED(x1_ssd_SsdSetSeqPanpotFader)
-NOT_REACHED(x1_ssd_SsdSetSeqPatchNumber)
-NOT_REACHED(x1_ssd_SsdSetSeqSignal)
-NOT_REACHED(x1_ssd_SsdSetSequenceOutputVolume)
-NOT_REACHED(x1_ssd_SsdSetSeqVolumeFader)
-NOT_REACHED(x1_ssd_SsdSetSpuVolume)
-NOT_REACHED(x1_ssd_SsdSetTrackPatchSet)
-NOT_REACHED(x1_ssd_SsdSetVagStreamPanpot)
-NOT_REACHED(x1_ssd_SsdSetVagStreamParam)
-NOT_REACHED(x1_ssd_SsdSetVagStreamPitch)
-NOT_REACHED(x1_ssd_SsdSetVagStreamVolume)
-NOT_REACHED(x1_ssd_SsdStartSequence)
-NOT_REACHED(x1_ssd_SsdStopAllEffect)
-NOT_REACHED(x1_ssd_SsdStopPcmStream)
-NOT_REACHED(x1_ssd_SsdStopSampling)
-NOT_REACHED(x1_ssd_SsdStopSequence)
-NOT_REACHED(x1_ssd_SsdStopWave)
-NOT_REACHED(x1_ssd_SsdSuspend)
-NOT_REACHED(x1_ssd_SsdTransferSampling)
-NOT_REACHED(x1_SsdDisposeEEPcmStream)
-NOT_REACHED(x1_SsdDisposeEEVagStream)
-NOT_REACHED(x1_SsdEEClearRingBuffer)
-NOT_REACHED(x1_SsdEETakeStreamFinished)
-NOT_REACHED(x1_SsdEnableReverbParam)
-NOT_REACHED(x1_SsdGetEEPcmStreamStatus)
-NOT_REACHED(x1_SsdGetEEVagStreamStatusAll)
-NOT_REACHED(x1_SsdGetEEVagStreamStatusMono)
-NOT_REACHED(x1_SsdGetEEVagStreamStatusStereo)
-NOT_REACHED(x1_SsdGetFuncErrorCode)
-NOT_REACHED(x1_SsdGetMemoryBlockCount)
-NOT_REACHED(x1_SsdGetWSPtrBank)
-NOT_REACHED(x1_SsdInitEEPcmStream)
-NOT_REACHED(x1_SsdInitEEVagStreamMono)
-NOT_REACHED(x1_SsdInitEEVagStreamStereo)
-NOT_REACHED(x1_SsdPlayEEVagStream)
-NOT_REACHED(x1_SsdResetFuncErrorCode)
-NOT_REACHED(x1_SsdReverbClearCompleted)
-NOT_REACHED(x1_SsdSetEEPcmStreamData)
-NOT_REACHED(x1_SsdSetEEVagStreamDataMono)
-NOT_REACHED(x1_SsdSetEEVagStreamDataStereo)
-NOT_REACHED(x1_SsdSetEffectOutputVolume)
-NOT_REACHED(x1_SsdSetWaveTransCallback)
-NOT_REACHED(x1_SsdStopEEVagStream)
-NOT_REACHED(x1_svAddImageMapper)
-NOT_REACHED(x1_svDeleteImageMapper)
-NOT_REACHED(x1_svDrawScheduler)
-NOT_REACHED(x1_svDrawScheduler2D)
-NOT_REACHED(x1_svDrawScheduler3D)
-NOT_REACHED(x1_svFileLoadScript)
-NOT_REACHED(x1_svGetImageListItem)
-NOT_REACHED(x1_svGetScript)
-NOT_REACHED(x1_svInitImageMapper)
-NOT_REACHED(x1_TCH_getInfo)
-NOT_REACHED(x1_unit6003_update)
-NOT_REACHED(x1_UnlockMapUnit)
-NOT_REACHED(x1_updateLight)
-NOT_REACHED(x1_updateWind)
-NOT_REACHED(x1_xglTaskRemove)
+STAND_IN const char * x1_GetItemName(int category, int id) {
+    NOT_REACHED_NOTE(x1_GetItemName);
+    return (const char *){0};
+}
+STAND_IN int x1_getScriptFlag(SceneObject object) {
+    NOT_REACHED_NOTE(x1_getScriptFlag);
+    return (int){0};
+}
+STAND_IN int x1_HexToStr(int value, char *result) {
+    NOT_REACHED_NOTE(x1_HexToStr);
+    return (int){0};
+}
+STAND_IN int x1_HitCheckMapUnit(struct Actor *x1_actor) {
+    NOT_REACHED_NOTE(x1_HitCheckMapUnit);
+    return (int){0};
+}
+STAND_IN int x1_HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
+    NOT_REACHED_NOTE(x1_HitCheckMapUnitPosSize);
+    return (int){0};
+}
+STAND_IN int x1_HitCheckMapUnitWithNyuru(struct Actor *x1_actor) {
+    NOT_REACHED_NOTE(x1_HitCheckMapUnitWithNyuru);
+    return (int){0};
+}
+STAND_IN void x1_InitCfSystem(void) {
+    NOT_REACHED_NOTE(x1_InitCfSystem);
+}
+STAND_IN void x1_initCursor(void) {
+    NOT_REACHED_NOTE(x1_initCursor);
+}
+STAND_IN void x1_initLight2(void) {
+    NOT_REACHED_NOTE(x1_initLight2);
+}
+STAND_IN void x1_initLight3(void) {
+    NOT_REACHED_NOTE(x1_initLight3);
+}
+STAND_IN void x1_Intermission(int chapter) {
+    NOT_REACHED_NOTE(x1_Intermission);
+}
+STAND_IN void x1_LoadMap2(int map_id, int event_index) {
+    NOT_REACHED_NOTE(x1_LoadMap2);
+}
+STAND_IN void x1_Logo(void) {
+    NOT_REACHED_NOTE(x1_Logo);
+}
+STAND_IN void x1_mapDispOff(int value) {
+    NOT_REACHED_NOTE(x1_mapDispOff);
+}
+STAND_IN void x1_mapDispOn(int value) {
+    NOT_REACHED_NOTE(x1_mapDispOn);
+}
+STAND_IN Vector4 * x1_MCamGetCurrentCoord(Vector4 *coord, int point) {
+    NOT_REACHED_NOTE(x1_MCamGetCurrentCoord);
+    return (Vector4 *){0};
+}
+STAND_IN void x1_MCamSet(unsigned int point, MCamPointParams *params) {
+    NOT_REACHED_NOTE(x1_MCamSet);
+}
+STAND_IN int x1_MEfCreate(MEfCreateParam *param) {
+    NOT_REACHED_NOTE(x1_MEfCreate);
+    return (int){0};
+}
+STAND_IN int x1_MMvIsPlaying(void) {
+    NOT_REACHED_NOTE(x1_MMvIsPlaying);
+    return (int){0};
+}
+STAND_IN int x1_MMvPlay(const char *filename) {
+    NOT_REACHED_NOTE(x1_MMvPlay);
+    return (int){0};
+}
+STAND_IN int x1_nusumeGet(void) {
+    NOT_REACHED_NOTE(x1_nusumeGet);
+    return (int){0};
+}
+STAND_IN void x1_sdvClearSpecialWork(void) {
+    NOT_REACHED_NOTE(x1_sdvClearSpecialWork);
+}
+STAND_IN void x1_sdvDestroyAlters(void) {
+    NOT_REACHED_NOTE(x1_sdvDestroyAlters);
+}
+STAND_IN void x1_sdvDrawSpecial(SefTimeline *special, SefSpecialWork *work) {
+    NOT_REACHED_NOTE(x1_sdvDrawSpecial);
+}
+STAND_IN void x1_sdvExecAlters(void) {
+    NOT_REACHED_NOTE(x1_sdvExecAlters);
+}
+STAND_IN void x1_sdvExecAmbient(void) {
+    NOT_REACHED_NOTE(x1_sdvExecAmbient);
+}
+STAND_IN void x1_sdvExecSpecial(SefTimeline *special, SefSpecialWork *work) {
+    NOT_REACHED_NOTE(x1_sdvExecSpecial);
+}
+STAND_IN void x1_sdvInitAlters(void) {
+    NOT_REACHED_NOTE(x1_sdvInitAlters);
+}
+STAND_IN void x1_sdvInitAmbient(void) {
+    NOT_REACHED_NOTE(x1_sdvInitAmbient);
+}
+STAND_IN void x1_sdvInitSpecialWork(void) {
+    NOT_REACHED_NOTE(x1_sdvInitSpecialWork);
+}
+STAND_IN void x1_sdvScheduleAlter(SefTimeline *alter, SefEffectRequest *request) {
+    NOT_REACHED_NOTE(x1_sdvScheduleAlter);
+}
+STAND_IN void x1_sdvScheduleCamera(SefCameraWork *camera) {
+    NOT_REACHED_NOTE(x1_sdvScheduleCamera);
+}
+STAND_IN void x1_sdvScheduleSound(SefTimeline *sound) {
+    NOT_REACHED_NOTE(x1_sdvScheduleSound);
+}
+STAND_IN int x1_sdvSelectCamera(SefCameraWork *choice, short *table, const unsigned short *cameraTable) {
+    NOT_REACHED_NOTE(x1_sdvSelectCamera);
+    return (int){0};
+}
+STAND_IN void x1_sdvSetAmbState(int state, int effect_no) {
+    NOT_REACHED_NOTE(x1_sdvSetAmbState);
+}
+STAND_IN void x1_sdvSetAmbState2(int state, int effect_no) {
+    NOT_REACHED_NOTE(x1_sdvSetAmbState2);
+}
+STAND_IN void x1_ShootMapUnit(void) {
+    NOT_REACHED_NOTE(x1_ShootMapUnit);
+}
+STAND_IN int x1_ssd_SsdAddEffectData(SsdEffectData *effect) {
+    NOT_REACHED_NOTE(x1_ssd_SsdAddEffectData);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdAddSeqEffectData(SsdMusicData *data) {
+    NOT_REACHED_NOTE(x1_ssd_SsdAddSeqEffectData);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdAddSequenceData(SsdMusicData *data) {
+    NOT_REACHED_NOTE(x1_ssd_SsdAddSequenceData);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdAddWaveData(void *data, int size, int spu_address) {
+    NOT_REACHED_NOTE(x1_ssd_SsdAddWaveData);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdCheckEffectData(int file_id) {
+    NOT_REACHED_NOTE(x1_ssd_SsdCheckEffectData);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdCheckPlayEffect(unsigned int effect_id, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdCheckPlayEffect);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdCheckPlayEffectAll(void) {
+    NOT_REACHED_NOTE(x1_ssd_SsdCheckPlayEffectAll);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdCheckPlayEffectFileID(int file_id) {
+    NOT_REACHED_NOTE(x1_ssd_SsdCheckPlayEffectFileID);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdCheckSpuMemory(int verbose) {
+    NOT_REACHED_NOTE(x1_ssd_SsdCheckSpuMemory);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdCheckWaveData(int bank) {
+    NOT_REACHED_NOTE(x1_ssd_SsdCheckWaveData);
+    return (int){0};
+}
+STAND_IN void x1_ssd_SsdContinueOneEffect(unsigned int effect_id, int duration, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdContinueOneEffect);
+}
+STAND_IN void x1_ssd_SsdDisposeEffectData(int file_id) {
+    NOT_REACHED_NOTE(x1_ssd_SsdDisposeEffectData);
+}
+STAND_IN void x1_ssd_SsdDisposeSampling(void) {
+    NOT_REACHED_NOTE(x1_ssd_SsdDisposeSampling);
+}
+STAND_IN int x1_ssd_SsdDisposeSequence(int sequence_id) {
+    NOT_REACHED_NOTE(x1_ssd_SsdDisposeSequence);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdDisposeWaveBank(unsigned short bank) {
+    NOT_REACHED_NOTE(x1_ssd_SsdDisposeWaveBank);
+    return (int){0};
+}
+STAND_IN void x1_ssd_SsdFadeoutEffect(unsigned int effect_id, int duration, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdFadeoutEffect);
+}
+STAND_IN void x1_ssd_SsdFadeoutEffectFileID(int file_id, int duration) {
+    NOT_REACHED_NOTE(x1_ssd_SsdFadeoutEffectFileID);
+}
+STAND_IN int x1_ssd_SsdGetMemoryFreeSize(void) {
+    NOT_REACHED_NOTE(x1_ssd_SsdGetMemoryFreeSize);
+    return (int){0};
+}
+STAND_IN int x1_ssd_SsdGetSeqPlayStatus(int sequence_id) {
+    NOT_REACHED_NOTE(x1_ssd_SsdGetSeqPlayStatus);
+    return (int){0};
+}
+STAND_IN void x1_ssd_SsdGetTimeCode(unsigned int ticks, SsdTimeCode *timeCode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdGetTimeCode);
+}
+STAND_IN void * x1_ssd_SsdInit(void *memory, unsigned int size, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdInit);
+    return (void *){0};
+}
+STAND_IN void x1_ssd_SsdInitSampling(int voice_count, unsigned int spu_address, unsigned int buffer_size) {
+    NOT_REACHED_NOTE(x1_ssd_SsdInitSampling);
+}
+STAND_IN int x1_ssd_SsdNextWaveData(void *data, int size) {
+    NOT_REACHED_NOTE(x1_ssd_SsdNextWaveData);
+    return (int){0};
+}
+STAND_IN void x1_ssd_SsdPauseSequence(int sequence_id, int fade) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPauseSequence);
+}
+STAND_IN void x1_ssd_SsdPlayEffectNormal(unsigned int effect, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPlayEffectNormal);
+}
+STAND_IN void x1_ssd_SsdPlayEffectParam(unsigned int effect_id, int volume, int pan, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPlayEffectParam);
+}
+STAND_IN void x1_ssd_SsdPlayPcmStream(int volume, int duration) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPlayPcmStream);
+}
+STAND_IN void x1_ssd_SsdPlaySampling(int channel, int pitch, int volume, int pan) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPlaySampling);
+}
+STAND_IN int x1_ssd_SsdPlaySequence(void *data, int volume, int fade) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPlaySequence);
+    return (int){0};
+}
+STAND_IN void x1_ssd_SsdPlayWaveNormal(unsigned int wave, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPlayWaveNormal);
+}
+STAND_IN void x1_ssd_SsdPlayWaveParam(unsigned int wave, int volume, int pan, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdPlayWaveParam);
+}
+STAND_IN void * x1_ssd_SsdQuit(void) {
+    NOT_REACHED_NOTE(x1_ssd_SsdQuit);
+    return (void *){0};
+}
+STAND_IN void x1_ssd_SsdResetSegmentAllocMode(unsigned int address) {
+    NOT_REACHED_NOTE(x1_ssd_SsdResetSegmentAllocMode);
+}
+STAND_IN void x1_ssd_SsdResume(void) {
+    NOT_REACHED_NOTE(x1_ssd_SsdResume);
+}
+STAND_IN void x1_ssd_SsdSetCDVolume(int volume, int frames) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetCDVolume);
+}
+STAND_IN int x1_ssd_SsdSetEffectParam(unsigned int effect_id, int volume, int pan, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetEffectParam);
+    return (int){0};
+}
+STAND_IN void x1_ssd_SsdSetOutputMode(int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetOutputMode);
+}
+STAND_IN void x1_ssd_SsdSetPcmStreamVolume(int volume, int duration) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetPcmStreamVolume);
+}
+STAND_IN void x1_ssd_SsdSetPlayEffectParam(unsigned int effect, int volume, int pan, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetPlayEffectParam);
+}
+STAND_IN int x1_ssd_SsdSetReverbParameter(int mode, int depth, int delay, int feedback) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetReverbParameter);
+    return (int){0};
+}
+STAND_IN void x1_ssd_SsdSetSampleDmaCallback(SsdDmaCallback callback) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSampleDmaCallback);
+}
+STAND_IN void x1_ssd_SsdSetSampleKeyoffCallback(void (*callback)(int result, int channel, int argument)) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSampleKeyoffCallback);
+}
+STAND_IN void x1_ssd_SsdSetSamplingEffect(int channel, int dry, int reverb) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSamplingEffect);
+}
+STAND_IN void x1_ssd_SsdSetSamplingParam(int channel, int pitch, int volume, int pan) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSamplingParam);
+}
+STAND_IN void x1_ssd_SsdSetSegmentAllocMode(unsigned int address, int size) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSegmentAllocMode);
+}
+STAND_IN void x1_ssd_SsdSetSeqMasterNote(int sequence_id, int note, int duration) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqMasterNote);
+}
+STAND_IN void x1_ssd_SsdSetSeqMasterPanpot(int sequence_id, int pan, int duration) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqMasterPanpot);
+}
+STAND_IN void x1_ssd_SsdSetSeqMasterTempo(int id, int bpm, int ticks) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqMasterTempo);
+}
+STAND_IN void x1_ssd_SsdSetSeqMasterVolume(int id, int volume, int ticks) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqMasterVolume);
+}
+STAND_IN void x1_ssd_SsdSetSeqMute(int sequence_id, int mute_mask) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqMute);
+}
+STAND_IN void x1_ssd_SsdSetSeqNoteFader(int id, int track, short fader) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqNoteFader);
+}
+STAND_IN void x1_ssd_SsdSetSeqPanpotFader(int id, int track, signed char fader) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqPanpotFader);
+}
+STAND_IN void x1_ssd_SsdSetSeqPatchNumber(int sequence_id, int patch_number) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqPatchNumber);
+}
+STAND_IN void x1_ssd_SsdSetSeqSignal(int sequence_id, int signal) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqSignal);
+}
+STAND_IN void x1_ssd_SsdSetSequenceOutputVolume(int volume, int unused) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSequenceOutputVolume);
+}
+STAND_IN void x1_ssd_SsdSetSeqVolumeFader(int sequence_id, int track_index, int volume) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSeqVolumeFader);
+}
+STAND_IN void x1_ssd_SsdSetSpuVolume(int volume, int frames) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetSpuVolume);
+}
+STAND_IN void x1_ssd_SsdSetTrackPatchSet(int id, const SsdTrackPatchSet *patches) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetTrackPatchSet);
+}
+STAND_IN void x1_ssd_SsdSetVagStreamPanpot(int channel, int pan) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetVagStreamPanpot);
+}
+STAND_IN void x1_ssd_SsdSetVagStreamParam(int channel, int pitch, int volume, int pan) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetVagStreamParam);
+}
+STAND_IN void x1_ssd_SsdSetVagStreamPitch(int channel, int pitch) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetVagStreamPitch);
+}
+STAND_IN void x1_ssd_SsdSetVagStreamVolume(int channel, int volume, int ticks) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSetVagStreamVolume);
+}
+STAND_IN void x1_ssd_SsdStartSequence(int sequence_id, int volume, int fade) {
+    NOT_REACHED_NOTE(x1_ssd_SsdStartSequence);
+}
+STAND_IN void x1_ssd_SsdStopAllEffect(void) {
+    NOT_REACHED_NOTE(x1_ssd_SsdStopAllEffect);
+}
+STAND_IN void x1_ssd_SsdStopPcmStream(int duration) {
+    NOT_REACHED_NOTE(x1_ssd_SsdStopPcmStream);
+}
+STAND_IN void x1_ssd_SsdStopSampling(int channel) {
+    NOT_REACHED_NOTE(x1_ssd_SsdStopSampling);
+}
+STAND_IN void x1_ssd_SsdStopSequence(int sequence_id) {
+    NOT_REACHED_NOTE(x1_ssd_SsdStopSequence);
+}
+STAND_IN void x1_ssd_SsdStopWave(int effect, int mode) {
+    NOT_REACHED_NOTE(x1_ssd_SsdStopWave);
+}
+STAND_IN void x1_ssd_SsdSuspend(void) {
+    NOT_REACHED_NOTE(x1_ssd_SsdSuspend);
+}
+STAND_IN void x1_ssd_SsdTransferSampling(int channel, const void *data, unsigned int size) {
+    NOT_REACHED_NOTE(x1_ssd_SsdTransferSampling);
+}
+STAND_IN void x1_SsdDisposeEEPcmStream(void) {
+    NOT_REACHED_NOTE(x1_SsdDisposeEEPcmStream);
+}
+STAND_IN void x1_SsdDisposeEEVagStream(void) {
+    NOT_REACHED_NOTE(x1_SsdDisposeEEVagStream);
+}
+STAND_IN void x1_SsdEEClearRingBuffer(int index) {
+    NOT_REACHED_NOTE(x1_SsdEEClearRingBuffer);
+}
+STAND_IN int x1_SsdEETakeStreamFinished(void) {
+    NOT_REACHED_NOTE(x1_SsdEETakeStreamFinished);
+    return (int){0};
+}
+STAND_IN void x1_SsdEnableReverbParam(int core) {
+    NOT_REACHED_NOTE(x1_SsdEnableReverbParam);
+}
+STAND_IN int x1_SsdGetEEPcmStreamStatus(void) {
+    NOT_REACHED_NOTE(x1_SsdGetEEPcmStreamStatus);
+    return (int){0};
+}
+STAND_IN int x1_SsdGetEEVagStreamStatusAll(int *status, int capacity) {
+    NOT_REACHED_NOTE(x1_SsdGetEEVagStreamStatusAll);
+    return (int){0};
+}
+STAND_IN int x1_SsdGetEEVagStreamStatusMono(int channel, int *pitch, int *volume, int *pan) {
+    NOT_REACHED_NOTE(x1_SsdGetEEVagStreamStatusMono);
+    return (int){0};
+}
+STAND_IN int x1_SsdGetEEVagStreamStatusStereo(void) {
+    NOT_REACHED_NOTE(x1_SsdGetEEVagStreamStatusStereo);
+    return (int){0};
+}
+STAND_IN int x1_SsdGetFuncErrorCode(void) {
+    NOT_REACHED_NOTE(x1_SsdGetFuncErrorCode);
+    return (int){0};
+}
+STAND_IN int x1_SsdGetMemoryBlockCount(void) {
+    NOT_REACHED_NOTE(x1_SsdGetMemoryBlockCount);
+    return (int){0};
+}
+STAND_IN SsdWaveBank * x1_SsdGetWSPtrBank(int bank) {
+    NOT_REACHED_NOTE(x1_SsdGetWSPtrBank);
+    return (SsdWaveBank *){0};
+}
+STAND_IN void x1_SsdInitEEPcmStream(int chunk_size, int slots) {
+    NOT_REACHED_NOTE(x1_SsdInitEEPcmStream);
+}
+STAND_IN void x1_SsdInitEEVagStreamMono(int chunk_size, int channels, int slots) {
+    NOT_REACHED_NOTE(x1_SsdInitEEVagStreamMono);
+}
+STAND_IN void x1_SsdInitEEVagStreamStereo(int chunk_size, int slots) {
+    NOT_REACHED_NOTE(x1_SsdInitEEVagStreamStereo);
+}
+STAND_IN void x1_SsdPlayEEVagStream(int volume, int ticks, int pitch) {
+    NOT_REACHED_NOTE(x1_SsdPlayEEVagStream);
+}
+STAND_IN void x1_SsdResetFuncErrorCode(void) {
+    NOT_REACHED_NOTE(x1_SsdResetFuncErrorCode);
+}
+STAND_IN int x1_SsdReverbClearCompleted(int core, int wait) {
+    NOT_REACHED_NOTE(x1_SsdReverbClearCompleted);
+    return (int){0};
+}
+STAND_IN int x1_SsdSetEEPcmStreamData(const void *data, int size) {
+    NOT_REACHED_NOTE(x1_SsdSetEEPcmStreamData);
+    return (int){0};
+}
+STAND_IN int x1_SsdSetEEVagStreamDataMono(int channel, const void *data, int size) {
+    NOT_REACHED_NOTE(x1_SsdSetEEVagStreamDataMono);
+    return (int){0};
+}
+STAND_IN int x1_SsdSetEEVagStreamDataStereo(int channel, const void *data, int size) {
+    NOT_REACHED_NOTE(x1_SsdSetEEVagStreamDataStereo);
+    return (int){0};
+}
+STAND_IN void x1_SsdSetEffectOutputVolume(int volume, int unused) {
+    NOT_REACHED_NOTE(x1_SsdSetEffectOutputVolume);
+}
+STAND_IN void x1_SsdSetWaveTransCallback(SsdWaveTransferCallback callback, void *argument) {
+    NOT_REACHED_NOTE(x1_SsdSetWaveTransCallback);
+}
+STAND_IN void x1_SsdStopEEVagStream(int ticks) {
+    NOT_REACHED_NOTE(x1_SsdStopEEVagStream);
+}
+STAND_IN void x1_svAddImageMapper(int type, int width, void *chunk, int height) {
+    NOT_REACHED_NOTE(x1_svAddImageMapper);
+}
+STAND_IN void x1_svDeleteImageMapper(int type) {
+    NOT_REACHED_NOTE(x1_svDeleteImageMapper);
+}
+STAND_IN void x1_svDrawScheduler(void) {
+    NOT_REACHED_NOTE(x1_svDrawScheduler);
+}
+STAND_IN void x1_svDrawScheduler2D(void) {
+    NOT_REACHED_NOTE(x1_svDrawScheduler2D);
+}
+STAND_IN void x1_svDrawScheduler3D(void) {
+    NOT_REACHED_NOTE(x1_svDrawScheduler3D);
+}
+STAND_IN int x1_svFileLoadScript(int cfId, int effectNo) {
+    NOT_REACHED_NOTE(x1_svFileLoadScript);
+    return (int){0};
+}
+STAND_IN void * x1_svGetImageListItem(int type, unsigned int flags) {
+    NOT_REACHED_NOTE(x1_svGetImageListItem);
+    return (void *){0};
+}
+STAND_IN SvTypeListEntry * x1_svGetScript(int effectId) {
+    NOT_REACHED_NOTE(x1_svGetScript);
+    return (SvTypeListEntry *){0};
+}
+STAND_IN void x1_svInitImageMapper(void) {
+    NOT_REACHED_NOTE(x1_svInitImageMapper);
+}
+STAND_IN PlayTCHCurveSet * x1_TCH_getInfo(void *time_chart, unsigned short key_index) {
+    NOT_REACHED_NOTE(x1_TCH_getInfo);
+    return (PlayTCHCurveSet *){0};
+}
+STAND_IN void x1_unit6003_update(MapUnitRecord *unit) {
+    NOT_REACHED_NOTE(x1_unit6003_update);
+}
+STAND_IN void x1_UnlockMapUnit(void) {
+    NOT_REACHED_NOTE(x1_UnlockMapUnit);
+}
+STAND_IN void x1_updateLight(int mode) {
+    NOT_REACHED_NOTE(x1_updateLight);
+}
+STAND_IN void x1_updateWind(EXM_WindState *wind) {
+    NOT_REACHED_NOTE(x1_updateWind);
+}
+STAND_IN int x1_xglTaskRemove(XglTaskPrefix *task) {
+    NOT_REACHED_NOTE(x1_xglTaskRemove);
+    return (int){0};
+}
 
 /* The battle overlay's table of think files: this map gets none. */
 STAND_IN int x1_dataThinkNameGet(char *path, int scene_id) {

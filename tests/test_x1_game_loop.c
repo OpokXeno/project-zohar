@@ -28,6 +28,14 @@
  * Exit code 77 means that the pack is not there and the test was skipped. */
 #include "main/game.h"
 #include "main/game_loop_state.h"
+#include "main/exm_2.h"
+#include "main/stage_2.h"
+#include "main/nml_model_set.h"
+#include "main/play.h"
+#include "main/sv_get_image_item.h"
+#include "main/tya_display_setting.h"
+#include "ov01/m_cam.h"
+#include "ov01/m_ef_create.h"
 #include "main/find_native_method.h"
 #include "main/init_vm.h"
 #include "main/jni.h"
@@ -127,45 +135,109 @@ static void note_standin(const char *name) {
     }
 
 /* Functions of files that are not ported. */
-STANDIN(x1_ACT_DrawShadow)
-STANDIN(x1_ACT_DrawShadowEnd)
-STANDIN(x1_ACT_updateEnemy)
-STANDIN(x1_battleProc)
-STANDIN(x1_battleRetCodeGet)
-STANDIN(x1_CheckActorExist)
-STANDIN(x1_ClearUwamonoEffect)
-STANDIN(x1_CreateUwamonoCommon)
+WEAK void x1_ACT_DrawShadow(struct Actor *x1_actor) {
+    note_standin("x1_ACT_DrawShadow");
+}
+WEAK void x1_ACT_DrawShadowEnd(void) {
+    note_standin("x1_ACT_DrawShadowEnd");
+}
+WEAK void x1_ACT_updateEnemy(Actor *self) {
+    note_standin("x1_ACT_updateEnemy");
+}
+WEAK void x1_battleProc(void) {
+    note_standin("x1_battleProc");
+}
+WEAK int x1_battleRetCodeGet(void) {
+    note_standin("x1_battleRetCodeGet");
+    return (int){0};
+}
+WEAK int x1_CheckActorExist(Actor *x1_actor) {
+    note_standin("x1_CheckActorExist");
+    return (int){0};
+}
+WEAK void x1_ClearUwamonoEffect(struct MapUnitRecord *unit) {
+    note_standin("x1_ClearUwamonoEffect");
+}
+WEAK void x1_CreateUwamonoCommon(struct MapUnitRecord *unit) {
+    note_standin("x1_CreateUwamonoCommon");
+}
 WEAK int x1_CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result) {
     note_standin("x1_CrossPointUwamono");
     return 0;
 }
-STANDIN(x1_dataThinkDataSet)
-STANDIN(x1_dataThinkNameGet)
-STANDIN(x1_DrawActiveCursol)
-STANDIN(x1_drawBox2)
-STANDIN(x1_drawRect2)
-STANDIN(x1_Enemy_Command_Freeze)
-STANDIN(x1_Enemy_Command_LookAt)
-STANDIN(x1_entryFirstInit)
-STANDIN(x1_EvtTools)
-STANDIN(x1_GameBgDrawType0)
-STANDIN(x1_GameBgDrawType1Entry)
-STANDIN(x1_GameBgDrawType2Entry)
-STANDIN(x1_GameCameraChangeID)
-STANDIN(x1_GameCameraReset)
+WEAK int x1_dataThinkDataSet(int thinkNo, const void *data) {
+    note_standin("x1_dataThinkDataSet");
+    return (int){0};
+}
+WEAK int x1_dataThinkNameGet(char *name, int thinkNo) {
+    note_standin("x1_dataThinkNameGet");
+    return (int){0};
+}
+WEAK void x1_DrawActiveCursol(struct MapUnitRecord *unit) {
+    note_standin("x1_DrawActiveCursol");
+}
+WEAK void x1_drawBox2(Matrix4 *matrix, int color_index) {
+    note_standin("x1_drawBox2");
+}
+WEAK void x1_drawRect2(Matrix4 *matrix, int color_index) {
+    note_standin("x1_drawRect2");
+}
+WEAK void x1_Enemy_Command_Freeze(Actor *target, int command) {
+    note_standin("x1_Enemy_Command_Freeze");
+}
+WEAK int x1_Enemy_Command_LookAt(Actor *enemy_actor, int target) {
+    note_standin("x1_Enemy_Command_LookAt");
+    return (int){0};
+}
+WEAK void x1_entryFirstInit(void) {
+    note_standin("x1_entryFirstInit");
+}
+WEAK void x1_EvtTools(void) {
+    note_standin("x1_EvtTools");
+}
+WEAK void x1_GameBgDrawType0(void) {
+    note_standin("x1_GameBgDrawType0");
+}
+WEAK void x1_GameBgDrawType1Entry(void) {
+    note_standin("x1_GameBgDrawType1Entry");
+}
+WEAK void x1_GameBgDrawType2Entry(int parameter, struct StageBackground *background) {
+    note_standin("x1_GameBgDrawType2Entry");
+}
+WEAK void x1_GameCameraChangeID(int id, int unused1, int unused2) {
+    note_standin("x1_GameCameraChangeID");
+}
+WEAK void x1_GameCameraReset(void) {
+    note_standin("x1_GameCameraReset");
+}
 WEAK void x1_GameCameraStateRestore(void) {
     note_standin("x1_GameCameraStateRestore");
 }
 WEAK void x1_GameCameraStateSave(void) {
     note_standin("x1_GameCameraStateSave");
 }
-STANDIN(x1_GameDebugMenu)
-STANDIN(x1_GameDefocusSet)
-STANDIN(x1_GameDiskChange)
-STANDIN(x1_GameOver)
-STANDIN(x1_GamePauseDispBG)
-STANDIN(x1_GamePauseDispEvent)
-STANDIN(x1_GameStateRestoreKoware)
+WEAK void x1_GameDebugMenu(void) {
+    note_standin("x1_GameDebugMenu");
+}
+WEAK void x1_GameDefocusSet(int index, int type, const int *settings) {
+    note_standin("x1_GameDefocusSet");
+}
+WEAK int x1_GameDiskChange(int disk_number) {
+    note_standin("x1_GameDiskChange");
+    return (int){0};
+}
+WEAK void x1_GameOver(void) {
+    note_standin("x1_GameOver");
+}
+WEAK void x1_GamePauseDispBG(void) {
+    note_standin("x1_GamePauseDispBG");
+}
+WEAK void x1_GamePauseDispEvent(void) {
+    note_standin("x1_GamePauseDispEvent");
+}
+WEAK void x1_GameStateRestoreKoware(void) {
+    note_standin("x1_GameStateRestoreKoware");
+}
 WEAK int x1_Get_ActorNumber(int target) {
     note_standin("x1_Get_ActorNumber");
     return 0;
@@ -174,73 +246,209 @@ WEAK int x1_Get_EffectCode(int attr) {
     note_standin("x1_Get_EffectCode");
     return 0;
 }
-STANDIN(x1_GetItemName)
-STANDIN(x1_HexToStr)
-STANDIN(x1_HitCheckMapUnit)
+WEAK const char * x1_GetItemName(int category, int id) {
+    note_standin("x1_GetItemName");
+    return (const char *){0};
+}
+WEAK int x1_HexToStr(int value, char *result) {
+    note_standin("x1_HexToStr");
+    return (int){0};
+}
+WEAK int x1_HitCheckMapUnit(struct Actor *x1_actor) {
+    note_standin("x1_HitCheckMapUnit");
+    return (int){0};
+}
 WEAK int x1_HitCheckMapUnitPos(const Vector4 *position) {
     note_standin("x1_HitCheckMapUnitPos");
     return 0;
 }
-STANDIN(x1_HitCheckMapUnitPosSize)
-STANDIN(x1_HitCheckMapUnitWithNyuru)
-STANDIN(x1_initCursor)
-STANDIN(x1_initLight2)
-STANDIN(x1_initLight3)
-STANDIN(x1_InitUwamonoSys)
-STANDIN(x1_Intermission)
-STANDIN(x1_MainMenu)
-STANDIN(x1_mapDispOff)
-STANDIN(x1_mapDispOn)
-STANDIN(x1_MCamGetCurrentCoord)
-STANDIN(x1_MCamSet)
-STANDIN(x1_MEfCreate)
+WEAK int x1_HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
+    note_standin("x1_HitCheckMapUnitPosSize");
+    return (int){0};
+}
+WEAK int x1_HitCheckMapUnitWithNyuru(struct Actor *x1_actor) {
+    note_standin("x1_HitCheckMapUnitWithNyuru");
+    return (int){0};
+}
+WEAK void x1_initCursor(void) {
+    note_standin("x1_initCursor");
+}
+WEAK void x1_initLight2(void) {
+    note_standin("x1_initLight2");
+}
+WEAK void x1_initLight3(void) {
+    note_standin("x1_initLight3");
+}
+WEAK void x1_InitUwamonoSys(void) {
+    note_standin("x1_InitUwamonoSys");
+}
+WEAK void x1_Intermission(int chapter) {
+    note_standin("x1_Intermission");
+}
+WEAK void x1_MainMenu(void) {
+    note_standin("x1_MainMenu");
+}
+WEAK void x1_mapDispOff(int value) {
+    note_standin("x1_mapDispOff");
+}
+WEAK void x1_mapDispOn(int value) {
+    note_standin("x1_mapDispOn");
+}
+WEAK Vector4 * x1_MCamGetCurrentCoord(Vector4 *coord, int point) {
+    note_standin("x1_MCamGetCurrentCoord");
+    return (Vector4 *){0};
+}
+WEAK void x1_MCamSet(unsigned int point, MCamPointParams *params) {
+    note_standin("x1_MCamSet");
+}
+WEAK int x1_MEfCreate(MEfCreateParam *param) {
+    note_standin("x1_MEfCreate");
+    return (int){0};
+}
 WEAK void x1_MenuShopMain(int shopType) {
     note_standin("x1_MenuShopMain");
 }
-STANDIN(x1_MMvIsPlaying)
-STANDIN(x1_MMvPlay)
-STANDIN(x1_nmlFilterStealthMake)
-STANDIN(x1_nusumeGet)
-STANDIN(x1_PauseMenu)
-STANDIN(x1_ResetShootSys)
-STANDIN(x1_sdvClearSpecialWork)
-STANDIN(x1_sdvDestroyAlters)
-STANDIN(x1_sdvDrawSpecial)
-STANDIN(x1_sdvExecAlters)
-STANDIN(x1_sdvExecAmbient)
-STANDIN(x1_sdvExecSpecial)
-STANDIN(x1_sdvInitAlters)
-STANDIN(x1_sdvInitAmbient)
-STANDIN(x1_sdvInitSpecialWork)
-STANDIN(x1_sdvScheduleAlter)
-STANDIN(x1_sdvScheduleCamera)
-STANDIN(x1_sdvScheduleSound)
-STANDIN(x1_sdvSelectCamera)
-STANDIN(x1_sdvSetAmbState)
-STANDIN(x1_sdvSetAmbState2)
-STANDIN(x1_SetContainerParam)
-STANDIN(x1_SetHideObject)
-STANDIN(x1_SetUwaWind)
-STANDIN(x1_ShootMapUnit)
-STANDIN(x1_svAddImageMapper)
-STANDIN(x1_svDeleteImageMapper)
-STANDIN(x1_svDrawScheduler)
-STANDIN(x1_svDrawScheduler2D)
-STANDIN(x1_svDrawScheduler3D)
-STANDIN(x1_svFileLoadScript)
-STANDIN(x1_svGetImageListItem)
-STANDIN(x1_svGetScript)
-STANDIN(x1_svInitImageMapper)
-STANDIN(x1_TCH_getInfo)
-STANDIN(x1_tyaDisplaySetting)
-STANDIN(x1_unit6003_update)
-STANDIN(x1_Unit_CreateUwamono)
-STANDIN(x1_UnlockMapUnit)
-STANDIN(x1_updateLight)
-STANDIN(x1_updateWind)
-STANDIN(x1_UwamonoBgmFadeOut)
-STANDIN(x1_UwamonoBrokenSe)
-STANDIN(x1_UwamonoCommonFunc)
+WEAK int x1_MMvIsPlaying(void) {
+    note_standin("x1_MMvIsPlaying");
+    return (int){0};
+}
+WEAK int x1_MMvPlay(const char *filename) {
+    note_standin("x1_MMvPlay");
+    return (int){0};
+}
+WEAK void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *model, float widthScale) {
+    note_standin("x1_nmlFilterStealthMake");
+}
+WEAK int x1_nusumeGet(void) {
+    note_standin("x1_nusumeGet");
+    return (int){0};
+}
+WEAK void x1_PauseMenu(void) {
+    note_standin("x1_PauseMenu");
+}
+WEAK void x1_ResetShootSys(void) {
+    note_standin("x1_ResetShootSys");
+}
+WEAK void x1_sdvClearSpecialWork(void) {
+    note_standin("x1_sdvClearSpecialWork");
+}
+WEAK void x1_sdvDestroyAlters(void) {
+    note_standin("x1_sdvDestroyAlters");
+}
+WEAK void x1_sdvDrawSpecial(SefTimeline *special, SefSpecialWork *work) {
+    note_standin("x1_sdvDrawSpecial");
+}
+WEAK void x1_sdvExecAlters(void) {
+    note_standin("x1_sdvExecAlters");
+}
+WEAK void x1_sdvExecAmbient(void) {
+    note_standin("x1_sdvExecAmbient");
+}
+WEAK void x1_sdvExecSpecial(SefTimeline *special, SefSpecialWork *work) {
+    note_standin("x1_sdvExecSpecial");
+}
+WEAK void x1_sdvInitAlters(void) {
+    note_standin("x1_sdvInitAlters");
+}
+WEAK void x1_sdvInitAmbient(void) {
+    note_standin("x1_sdvInitAmbient");
+}
+WEAK void x1_sdvInitSpecialWork(void) {
+    note_standin("x1_sdvInitSpecialWork");
+}
+WEAK void x1_sdvScheduleAlter(SefTimeline *alter, SefEffectRequest *request) {
+    note_standin("x1_sdvScheduleAlter");
+}
+WEAK void x1_sdvScheduleCamera(SefCameraWork *camera) {
+    note_standin("x1_sdvScheduleCamera");
+}
+WEAK void x1_sdvScheduleSound(SefTimeline *sound) {
+    note_standin("x1_sdvScheduleSound");
+}
+WEAK int x1_sdvSelectCamera(SefCameraWork *choice, short *table, const unsigned short *cameraTable) {
+    note_standin("x1_sdvSelectCamera");
+    return (int){0};
+}
+WEAK void x1_sdvSetAmbState(int state, int effect_no) {
+    note_standin("x1_sdvSetAmbState");
+}
+WEAK void x1_sdvSetAmbState2(int state, int effect_no) {
+    note_standin("x1_sdvSetAmbState2");
+}
+WEAK void x1_SetContainerParam(MapUnitRecord *unit) {
+    note_standin("x1_SetContainerParam");
+}
+WEAK void x1_SetHideObject(struct MapUnitRecord *created) {
+    note_standin("x1_SetHideObject");
+}
+WEAK void x1_SetUwaWind(struct MapUnitRecord *unit) {
+    note_standin("x1_SetUwaWind");
+}
+WEAK void x1_ShootMapUnit(void) {
+    note_standin("x1_ShootMapUnit");
+}
+WEAK void x1_svAddImageMapper(int type, int width, void *chunk, int height) {
+    note_standin("x1_svAddImageMapper");
+}
+WEAK void x1_svDeleteImageMapper(int type) {
+    note_standin("x1_svDeleteImageMapper");
+}
+WEAK void x1_svDrawScheduler(void) {
+    note_standin("x1_svDrawScheduler");
+}
+WEAK void x1_svDrawScheduler2D(void) {
+    note_standin("x1_svDrawScheduler2D");
+}
+WEAK void x1_svDrawScheduler3D(void) {
+    note_standin("x1_svDrawScheduler3D");
+}
+WEAK int x1_svFileLoadScript(int cfId, int effectNo) {
+    note_standin("x1_svFileLoadScript");
+    return (int){0};
+}
+WEAK void * x1_svGetImageListItem(int type, unsigned int flags) {
+    note_standin("x1_svGetImageListItem");
+    return (void *){0};
+}
+WEAK SvTypeListEntry * x1_svGetScript(int effectId) {
+    note_standin("x1_svGetScript");
+    return (SvTypeListEntry *){0};
+}
+WEAK void x1_svInitImageMapper(void) {
+    note_standin("x1_svInitImageMapper");
+}
+WEAK PlayTCHCurveSet * x1_TCH_getInfo(void *time_chart, unsigned short key_index) {
+    note_standin("x1_TCH_getInfo");
+    return (PlayTCHCurveSet *){0};
+}
+WEAK void x1_tyaDisplaySetting(TyaDisplayMode mode) {
+    note_standin("x1_tyaDisplaySetting");
+}
+WEAK void x1_unit6003_update(MapUnitRecord *unit) {
+    note_standin("x1_unit6003_update");
+}
+WEAK struct MapUnitRecord * x1_Unit_CreateUwamono(int index, int resourceId) {
+    note_standin("x1_Unit_CreateUwamono");
+    return (struct MapUnitRecord *){0};
+}
+WEAK void x1_UnlockMapUnit(void) {
+    note_standin("x1_UnlockMapUnit");
+}
+WEAK void x1_updateLight(int mode) {
+    note_standin("x1_updateLight");
+}
+WEAK void x1_updateWind(EXM_WindState *wind) {
+    note_standin("x1_updateWind");
+}
+WEAK void x1_UwamonoBgmFadeOut(void) {
+    note_standin("x1_UwamonoBgmFadeOut");
+}
+WEAK void x1_UwamonoBrokenSe(struct MapUnitRecord *unit) {
+    note_standin("x1_UwamonoBrokenSe");
+}
+WEAK void x1_UwamonoCommonFunc(struct MapUnitRecord *unit) {
+    note_standin("x1_UwamonoCommonFunc");
+}
 
 /* Data of files that are not ported. */
 WEAK void *x1_AdrsEnemy;

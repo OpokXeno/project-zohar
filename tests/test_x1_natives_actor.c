@@ -650,7 +650,7 @@ static bool on_assert(void *user, int kind, const char *file, int line, const ch
                                                                                                                     X(Chr_resetEnv__)                                                                                                                                                                                                                                                                                                                                                                                                                                                    \
                                                                                                                         X(Chr_ignoreShape__I)
 
-#define DECLARE_NATIVE(name) void x1_Java_xeno_##name();
+#define DECLARE_NATIVE(name) void x1_Java_xeno_##name(JThread *thread, VMSlot *arguments, VMSlot *result);
 ACTOR_NATIVES(DECLARE_NATIVE)
 
 typedef void (*Native)(JThread *thread, VMSlot *arguments, VMSlot *result);

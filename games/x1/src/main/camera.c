@@ -177,7 +177,10 @@ static Vector4 *cameraReferencePosition(zref reference) {
  * Rotation getters: return one axis of the studio camera rotation, converted
  * from radians to degrees.
  */
-void x1_Java_xeno_Camera_getRotateX__(JavaEnvironment *environment, CameraGetterArgs *arguments, float *result) {
+void x1_Java_xeno_Camera_getRotateX__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
+    float *result = (float *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -187,7 +190,10 @@ void x1_Java_xeno_Camera_getRotateX__(JavaEnvironment *environment, CameraGetter
     *result = x1_xglStudioGetCamera2(camera->camera_id)->rotation.vector.x / 3.1415927f * 180.0f;
 }
 
-void x1_Java_xeno_Camera_getRotateY__(JavaEnvironment *environment, CameraGetterArgs *arguments, float *result) {
+void x1_Java_xeno_Camera_getRotateY__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
+    float *result = (float *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -197,7 +203,10 @@ void x1_Java_xeno_Camera_getRotateY__(JavaEnvironment *environment, CameraGetter
     *result = x1_xglStudioGetCamera2(camera->camera_id)->rotation.vector.y / 3.1415927f * 180.0f;
 }
 
-void x1_Java_xeno_Camera_getRotateZ__(JavaEnvironment *environment, CameraGetterArgs *arguments, float *result) {
+void x1_Java_xeno_Camera_getRotateZ__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
+    float *result = (float *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -207,7 +216,10 @@ void x1_Java_xeno_Camera_getRotateZ__(JavaEnvironment *environment, CameraGetter
     *result = x1_xglStudioGetCamera2(camera->camera_id)->rotation.vector.z / 3.1415927f * 180.0f;
 }
 
-void x1_Java_xeno_Camera_getTranslateX__(JavaEnvironment *environment, CameraGetterArgs *arguments, float *result) {
+void x1_Java_xeno_Camera_getTranslateX__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
+    float *result = (float *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -217,7 +229,10 @@ void x1_Java_xeno_Camera_getTranslateX__(JavaEnvironment *environment, CameraGet
     *result = x1_xglStudioGetCamera2(camera->camera_id)->position.vector.x;
 }
 
-void x1_Java_xeno_Camera_getTranslateY__(JavaEnvironment *environment, CameraGetterArgs *arguments, float *result) {
+void x1_Java_xeno_Camera_getTranslateY__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
+    float *result = (float *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -227,7 +242,10 @@ void x1_Java_xeno_Camera_getTranslateY__(JavaEnvironment *environment, CameraGet
     *result = x1_xglStudioGetCamera2(camera->camera_id)->position.vector.y;
 }
 
-void x1_Java_xeno_Camera_getTranslateZ__(JavaEnvironment *environment, CameraGetterArgs *arguments, float *result) {
+void x1_Java_xeno_Camera_getTranslateZ__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
+    float *result = (float *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -238,7 +256,10 @@ void x1_Java_xeno_Camera_getTranslateZ__(JavaEnvironment *environment, CameraGet
 }
 
 /* Java native: starts a spline on the field-of-view channel from the float sample array. */
-void x1_Java_xeno_Camera_fovSPL__aFI(JavaEnvironment *environment, CameraSplineRequest *request, void *result) {
+void x1_Java_xeno_Camera_fovSPL__aFI(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *request = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CameraWork *camera = cameraWork(request->camera);
     unsigned int weight_mode = request->weight_mode;
     unsigned int sample_count;
@@ -272,7 +293,9 @@ static void camera_change(int camera_id) {
     }
 }
 
-void x1_Java_xeno_Camera_change__(JavaEnvironment *environment, CameraGetterArgs *arguments) {
+void x1_Java_xeno_Camera_change__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -318,18 +341,27 @@ static void CAMERA_rotateSPL(int selection, JavaEnvironment *environment, Camera
     }
 }
 
-void x1_Java_xeno_Camera_rotateSPL__aFI(JavaEnvironment *environment, CameraSplineRequest *arguments, void *result) {
+void x1_Java_xeno_Camera_rotateSPL__aFI(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *arguments = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     /* The VM supplies a result slot as the helper's fourth ABI argument, even
      * though CAMERA_rotateSPL does not read it. */
     CAMERA_rotateSPL(0, environment, arguments, result);
 }
 
-void x1_Java_xeno_Camera_rotateSPL__aFIII(JavaEnvironment *environment, CameraSplineRequest *arguments, void *result) {
+void x1_Java_xeno_Camera_rotateSPL__aFIII(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *arguments = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     /* Keep forwarding the VM's unused result slot in the original ABI slot. */
     CAMERA_rotateSPL(1, environment, arguments, result);
 }
 
-void x1_Java_xeno_Camera_setActive__Z(JavaEnvironment *environment, CameraSetActiveArgs *arguments, void *result) {
+void x1_Java_xeno_Camera_setActive__Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSetActiveArgs *arguments = (CameraSetActiveArgs *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -346,7 +378,10 @@ void x1_Java_xeno_Camera_setActive__Z(JavaEnvironment *environment, CameraSetAct
  * object of x1_script_peers.h, and a number outside the eight cameras gives null after a
  * report where the original indexed past the table.
  */
-void x1_Java_xeno_Camera_create__I(JavaEnvironment *environment, CameraCreateArgs *arguments, VMSlot *result) {
+void x1_Java_xeno_Camera_create__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraCreateArgs *arguments = (CameraCreateArgs *)x1_slots;
+    VMSlot *result = (VMSlot *)x1_slotResult;
     int camera_id = arguments->camera_id;
     CameraWork *camera;
     JavaClass *camera_class = x1_classJava_xeno_Camera;
@@ -370,8 +405,10 @@ void x1_Java_xeno_Camera_create__I(JavaEnvironment *environment, CameraCreateArg
  * Java native: sets a constant translation channel from x, y and z. A Chr or Unit
  * peer supplies the reference position from its actor.
  */
-void x1_Java_xeno_Camera_transCNS__Ljava_lang_Object_FFF(JavaEnvironment *environment, VMSlot *arguments,
-                                                         void *result) {
+void x1_Java_xeno_Camera_transCNS__Ljava_lang_Object_FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    VMSlot *arguments = (VMSlot *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CameraWork *camera;
     int camera_id;
     float value[3];
@@ -452,11 +489,17 @@ static void CAMERA_transSPL(int selection, JavaEnvironment *environment, CameraS
     }
 }
 
-void x1_Java_xeno_Camera_transSPL__aFI(JavaEnvironment *environment, CameraSplineRequest *request, void *result) {
+void x1_Java_xeno_Camera_transSPL__aFI(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *request = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CAMERA_transSPL(0, environment, request, result);
 }
 
-void x1_Java_xeno_Camera_transSPL__aFIII(JavaEnvironment *environment, CameraSplineRequest *request, void *result) {
+void x1_Java_xeno_Camera_transSPL__aFIII(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *request = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CAMERA_transSPL(1, environment, request, result);
 }
 
@@ -464,7 +507,10 @@ void x1_Java_xeno_Camera_transSPL__aFIII(JavaEnvironment *environment, CameraSpl
  * Java native: sets a constant view channel (look-at point) from x, y and z. A Chr
  * or Unit peer supplies the reference position from its actor.
  */
-void x1_Java_xeno_Camera_viewCNS__Ljava_lang_Object_FFF(JavaEnvironment *environment, VMSlot *arguments, void *result) {
+void x1_Java_xeno_Camera_viewCNS__Ljava_lang_Object_FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    VMSlot *arguments = (VMSlot *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CameraWork *camera;
     int camera_id;
     float value[3];
@@ -542,16 +588,25 @@ static void CAMERA_viewSPL(int selection, JavaEnvironment *environment, CameraSp
     }
 }
 
-void x1_Java_xeno_Camera_viewSPL__aFI(JavaEnvironment *environment, CameraSplineRequest *request, void *result) {
+void x1_Java_xeno_Camera_viewSPL__aFI(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *request = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CAMERA_viewSPL(0, environment, request, result);
 }
 
-void x1_Java_xeno_Camera_viewSPL__aFIII(JavaEnvironment *environment, CameraSplineRequest *request, void *result) {
+void x1_Java_xeno_Camera_viewSPL__aFIII(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *request = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CAMERA_viewSPL(1, environment, request, result);
 }
 
 /* Java native: starts a spline on the roll channel from the float sample array. */
-void x1_Java_xeno_Camera_rollSPL__aFI(JavaEnvironment *environment, CameraSplineRequest *request, void *result) {
+void x1_Java_xeno_Camera_rollSPL__aFI(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSplineRequest *request = (CameraSplineRequest *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CameraWork *camera = cameraWork(request->camera);
     unsigned int weight_mode = request->weight_mode;
     unsigned int sample_count;
@@ -569,7 +624,9 @@ void x1_Java_xeno_Camera_rollSPL__aFI(JavaEnvironment *environment, CameraSpline
     camera->roll.spline.first_key = -1;
 }
 
-void x1_Java_xeno_Camera_setRotate__FFF(JavaEnvironment *environment, VMSlot *arguments) {
+void x1_Java_xeno_Camera_setRotate__FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    VMSlot *arguments = (VMSlot *)x1_slots;
     CameraWork *camera = cameraWork(arguments[0].ref);
     StudioCamera *studio_camera;
 
@@ -590,7 +647,9 @@ void x1_Java_xeno_Camera_setRotate__FFF(JavaEnvironment *environment, VMSlot *ar
     }
 }
 
-void x1_Java_xeno_Camera_setRoll__F(JavaEnvironment *environment, VMSlot *arguments) {
+void x1_Java_xeno_Camera_setRoll__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    VMSlot *arguments = (VMSlot *)x1_slots;
     CameraWork *camera = cameraWork(arguments[0].ref);
     StudioCamera *studio_camera;
 
@@ -607,7 +666,9 @@ void x1_Java_xeno_Camera_setRoll__F(JavaEnvironment *environment, VMSlot *argume
     }
 }
 
-void x1_Java_xeno_Camera_setTranslate__FFF(JavaEnvironment *environment, VMSlot *arguments) {
+void x1_Java_xeno_Camera_setTranslate__FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    VMSlot *arguments = (VMSlot *)x1_slots;
     CameraWork *camera = cameraWork(arguments[0].ref);
     StudioCamera *studio_camera;
 
@@ -628,7 +689,9 @@ void x1_Java_xeno_Camera_setTranslate__FFF(JavaEnvironment *environment, VMSlot 
     }
 }
 
-void x1_Java_xeno_Camera_setFov__F(JavaEnvironment *environment, VMSlot *arguments) {
+void x1_Java_xeno_Camera_setFov__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    VMSlot *arguments = (VMSlot *)x1_slots;
     CameraWork *camera = cameraWork(arguments[0].ref);
     StudioCamera *studio_camera;
 
@@ -645,7 +708,10 @@ void x1_Java_xeno_Camera_setFov__F(JavaEnvironment *environment, VMSlot *argumen
     }
 }
 
-void x1_Java_xeno_Camera_getFov__(JavaEnvironment *environment, CameraGetterArgs *arguments, float *result) {
+void x1_Java_xeno_Camera_getFov__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraGetterArgs *arguments = (CameraGetterArgs *)x1_slots;
+    float *result = (float *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
 
     (void)environment;
@@ -655,7 +721,9 @@ void x1_Java_xeno_Camera_getFov__(JavaEnvironment *environment, CameraGetterArgs
     *result = x1_xglStudioGetCamera2(camera->camera_id)->fov / 3.1415927f * 180.0f;
 }
 
-void x1_Java_xeno_Camera_setView__FFF(JavaEnvironment *environment, VMSlot *arguments) {
+void x1_Java_xeno_Camera_setView__FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    VMSlot *arguments = (VMSlot *)x1_slots;
     CameraWork *camera = cameraWork(arguments[0].ref);
     StudioCamera *studio_camera;
 
@@ -680,8 +748,10 @@ void x1_Java_xeno_Camera_setView__FFF(JavaEnvironment *environment, VMSlot *argu
  * Java native: sets the studio camera state. In the peer state the Chr peer's
  * actor is stored in camera->peer, or NULL when no peer is given.
  */
-void x1_Java_xeno_Camera_start__ILjava_lang_Object_(JavaEnvironment *environment, CameraStartArgs *arguments,
-                                                    void *result) {
+void x1_Java_xeno_Camera_start__ILjava_lang_Object_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraStartArgs *arguments = (CameraStartArgs *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CameraFieldValue *field_value;
     CameraWork *camera = cameraWork(arguments->camera);
     int state = arguments->state;
@@ -716,7 +786,9 @@ void x1_Java_xeno_Camera_start__ILjava_lang_Object_(JavaEnvironment *environment
  * wrapped to one turn) and angle_w of one CF camera definition, or of all of them
  * when camera_index is negative.
  */
-void x1_Java_xeno_Camera_setCFAngle__IFFFF(JavaEnvironment *environment, CameraCFAngleArgs *arguments) {
+void x1_Java_xeno_Camera_setCFAngle__IFFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraCFAngleArgs *arguments = (CameraCFAngleArgs *)x1_slots;
     CfCameraDefinition *definition;
     float angles[4];
     float full_turn;
@@ -767,7 +839,9 @@ void x1_Java_xeno_Camera_setCFAngle__IFFFF(JavaEnvironment *environment, CameraC
 }
 
 /* Java native: as setCFAngle, and also stores the perspective converted to radians. */
-void x1_Java_xeno_Camera_setCFAnglePers__IFFFFF(JavaEnvironment *environment, CameraCFAnglePersArgs *arguments) {
+void x1_Java_xeno_Camera_setCFAnglePers__IFFFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraCFAnglePersArgs *arguments = (CameraCFAnglePersArgs *)x1_slots;
     CfCameraDefinition *definition;
     float angles[4];
     float perspective;
@@ -824,7 +898,9 @@ void x1_Java_xeno_Camera_setCFAnglePers__IFFFFF(JavaEnvironment *environment, Ca
  * Java native: sets the yaw and pitch interpolation frames of one CF camera
  * definition, or of all of them when camera_index is negative.
  */
-void x1_Java_xeno_Camera_setCFHokan__IFF(JavaEnvironment *environment, CameraCFHokanArgs *arguments) {
+void x1_Java_xeno_Camera_setCFHokan__IFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraCFHokanArgs *arguments = (CameraCFHokanArgs *)x1_slots;
     CfCameraDefinition *definition;
     float yaw_frames;
     float pitch_frames;
@@ -854,7 +930,9 @@ void x1_Java_xeno_Camera_setCFHokan__IFF(JavaEnvironment *environment, CameraCFH
  * Java native: sets the lock mode and lock position of one CF camera definition,
  * or of all of them when camera_index is negative.
  */
-void x1_Java_xeno_Camera_setCFLock__IIFFF(JavaEnvironment *environment, CameraCFLockArgs *arguments) {
+void x1_Java_xeno_Camera_setCFLock__IIFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraCFLockArgs *arguments = (CameraCFLockArgs *)x1_slots;
     CfCameraDefinition *definition;
     int lock_mode;
     float x;
@@ -932,14 +1010,19 @@ void x1_Java_xeno_Camera_setCFOffset__IFFFIFIF(JThread *thread, VMSlot *argument
 }
 
 /* Java native: sets the camera mode, flags it as changed and makes studio camera 0 active. */
-void x1_Java_xeno_Camera_setMode__I(JavaEnvironment *environment, CameraSetModeArgs *arguments) {
+void x1_Java_xeno_Camera_setMode__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSetModeArgs *arguments = (CameraSetModeArgs *)x1_slots;
     (void)environment;
     x1_GameLoopState.camera_mode = arguments->mode;
     x1_GameLoopState.camera_flags |= GAME_CAMERA_FLAG_MODE_CHANGED;
     camera_change(0);
 }
 
-void x1_Java_xeno_Camera_getMode__(JavaEnvironment *environment, void *arguments, int *result) {
+void x1_Java_xeno_Camera_getMode__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    void *arguments = (void *)x1_slots;
+    int *result = (int *)x1_slotResult;
     (void)environment;
     (void)arguments;
     *result = x1_GameLoopState.camera_mode;
@@ -949,7 +1032,9 @@ void x1_Java_xeno_Camera_getMode__(JavaEnvironment *environment, void *arguments
  * Java native: sets the pedestal parameters of one CF camera definition. A selector
  * whose low byte is 0xff applies to all of them. Its top nibble selects the mode.
  */
-void x1_Java_xeno_Camera_setCFPedestal__IFFFFFFFF(JavaEnvironment *environment, CameraCFPedestalArgs *arguments) {
+void x1_Java_xeno_Camera_setCFPedestal__IFFFFFFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraCFPedestalArgs *arguments = (CameraCFPedestalArgs *)x1_slots;
     CfCameraDefinition *definition;
     unsigned int selector = arguments->selector;
     int mode;
@@ -998,7 +1083,9 @@ void x1_Java_xeno_Camera_setCFPedestal__IFFFFFFFF(JavaEnvironment *environment, 
 }
 
 /* Java native: sets or clears the pedestal interpolation flag of one CF camera definition, or of all of them. */
-void x1_Java_xeno_Camera_setCFPedestalHokan__II(JavaEnvironment *environment, CameraCFPedestalHokanArgs *arguments) {
+void x1_Java_xeno_Camera_setCFPedestalHokan__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraCFPedestalHokanArgs *arguments = (CameraCFPedestalHokanArgs *)x1_slots;
     CfCameraDefinition *definition;
     int index;
     int last;
@@ -1024,7 +1111,9 @@ void x1_Java_xeno_Camera_setCFPedestalHokan__II(JavaEnvironment *environment, Ca
     }
 }
 
-void x1_Java_xeno_Camera_changeID__III(JavaEnvironment *environment, CameraChangeIDArgs *arguments) {
+void x1_Java_xeno_Camera_changeID__III(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraChangeIDArgs *arguments = (CameraChangeIDArgs *)x1_slots;
     (void)environment;
     x1_GameCameraChangeID(arguments->id, arguments->id2, arguments->id3);
 }
@@ -1089,8 +1178,10 @@ void x1_Java_xeno_Camera_resetFog__I(JThread *thread, VMSlot *arguments, VMSlot 
     }
 }
 
-void x1_Java_xeno_Camera_setClipRange__FF(JavaEnvironment *environment, CameraSetClipRangeArgs *arguments,
-                                          void *result) {
+void x1_Java_xeno_Camera_setClipRange__FF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    JavaEnvironment *environment = (JavaEnvironment *)thread;
+    CameraSetClipRangeArgs *arguments = (CameraSetClipRangeArgs *)x1_slots;
+    void *result = (void *)x1_slotResult;
     CameraWork *camera = cameraWork(arguments->camera);
     StudioCamera *studio_camera;
 

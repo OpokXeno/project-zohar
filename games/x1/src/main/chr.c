@@ -415,7 +415,8 @@ const char x1_chrIdKey[3] = "id";
  * game loop's record, which the original copied into the peer field. The port stores the
  * actor's peer handle.
  */
-void x1_Java_xeno_Chr_getPlayer__(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_getPlayer__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     SceneObject object;
 
@@ -432,7 +433,8 @@ void x1_Java_xeno_Chr_getPlayer__(JThread *thread, ChrScaleCall *arguments) {
  * is loaded, otherwise reuses the stored peer. The player becomes
  * GameLoopState[1].
  */
-void x1_Java_xeno_Chr_setPlayer__(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_setPlayer__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *field;
     Actor *player;
     Actor *created_actor;
@@ -582,24 +584,34 @@ static void CHR_moveXZ(int mode, JThread *thread, ChrMoveCall *arguments, u32 *f
     }
 }
 
-void x1_Java_xeno_Chr_move__IFFZ(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_move__IFFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMoveCall *arguments = (ChrMoveCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_moveXZ(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_move__FFFZ(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_move__FFFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMoveCall *arguments = (ChrMoveCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_moveXZ(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_move__ILjava_lang_Object_Z(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_move__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMoveCall *arguments = (ChrMoveCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_moveXZ(2, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_move__Ljava_lang_Object_FZ(JThread *thread, ChrMoveCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_move__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMoveCall *arguments = (ChrMoveCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_moveXZ(3, thread, arguments, failure_result);
 }
 
 /* Starts a spline move of the Chr's actor over frames. Waits when wait is set. */
-void x1_Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrSplineCall *arguments = (ChrSplineCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     ActSequenceEntry *entry;
@@ -652,7 +664,9 @@ void x1_Java_xeno_Chr_move__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall 
 }
 
 /* Starts a spline rotation of the Chr's actor on all rotation axes. Waits when wait is set. */
-void x1_Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotate__Lxeno_util_Spline_IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrSplineCall *arguments = (ChrSplineCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     ActSequenceEntry *entry;
@@ -1001,51 +1015,75 @@ static void CHR_rotZ(int mode, JThread *thread, void *call_block, u32 *failure_r
     }
 }
 
-void x1_Java_xeno_Chr_rotX__FFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotX__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotX(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotX__IFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotX__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotX(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotX__ILjava_lang_Object_Z(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotX__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotX(2, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotX__Ljava_lang_Object_FZ(JThread *thread, ChrRotRateFollowCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotX__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotRateFollowCall *arguments = (ChrRotRateFollowCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotX(3, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotY__FFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotY__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotY(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotY__IFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotY__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotY(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotY__ILjava_lang_Object_Z(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotY__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotY(2, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotY__Ljava_lang_Object_FZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotY__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotY(3, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotZ__FFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotZ__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotZ(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotZ__IFZ(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotZ__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotZ(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotZ__ILjava_lang_Object_Z(JThread *thread, ChrRotCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotZ__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotCall *arguments = (ChrRotCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotZ(2, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ(JThread *thread, ChrRotRateFollowCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrRotRateFollowCall *arguments = (ChrRotRateFollowCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_rotZ(3, thread, arguments, failure_result);
 }
 
@@ -1053,7 +1091,9 @@ void x1_Java_xeno_Chr_rotZ__Ljava_lang_Object_FZ(JThread *thread, ChrRotRateFoll
  * Selects the actor's update handler for the start mode. Mode 1 also binds
  * the named script method to the Chr's thread.
  */
-void x1_Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread, ChrStartCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrStartCall *arguments = (ChrStartCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     int mode;
     SceneObject object;
     JavaField *peer_field;
@@ -1139,7 +1179,9 @@ void x1_Java_xeno_Chr_start__ILjava_lang_Object_(JThread *thread, ChrStartCall *
  * Stops the Chr: clears the 0x10 flag of its thread and copies the actor's
  * position and rotation into the translate and rotate fields.
  */
-void x1_Java_xeno_Chr_stop__(JThread *thread, ChrObjectCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_stop__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *field;
     Actor *peer;
     JThread *chr_thread;
@@ -1249,15 +1291,21 @@ static void CHR_motion(int mode, JThread *thread, ChrMotionCall *arguments, u32 
     }
 }
 
-void x1_Java_xeno_Chr_mtn__IIIIIFZ(JThread *thread, ChrMotionCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_mtn__IIIIIFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMotionCall *arguments = (ChrMotionCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_motion(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_mtn__IIFZ(JThread *thread, ChrMotionCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_mtn__IIFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMotionCall *arguments = (ChrMotionCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_motion(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_signal__I(JThread *thread, ChrSignalCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_signal__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrSignalCall *arguments = (ChrSignalCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1275,7 +1323,9 @@ void x1_Java_xeno_Chr_signal__I(JThread *thread, ChrSignalCall *arguments, u32 *
     peer->signal = arguments->value;
 }
 
-void x1_Java_xeno_Chr_getSignal__(JThread *thread, ChrObjectCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_getSignal__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1293,7 +1343,8 @@ void x1_Java_xeno_Chr_getSignal__(JThread *thread, ChrObjectCall *arguments, u32
     *failure_result = peer->signal;
 }
 
-void x1_Java_xeno_Chr_setRotate__(JThread *thread, ChrObjectCall *arguments) {
+void x1_Java_xeno_Chr_setRotate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
     JavaField *field;
     Actor *peer;
     Vector4 *rotation;
@@ -1322,7 +1373,8 @@ void x1_Java_xeno_Chr_setRotate__(JThread *thread, ChrObjectCall *arguments) {
  * Copies the Chr's translate fields into the actor's position and sets status
  * bit 0x1000.
  */
-void x1_Java_xeno_Chr_setTranslate__(JThread *thread, ChrObjectCall *arguments) {
+void x1_Java_xeno_Chr_setTranslate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
     JavaField *field;
     Actor *peer;
     Vector4 *position;
@@ -1355,7 +1407,9 @@ void x1_Java_xeno_Chr_setTranslate__(JThread *thread, ChrObjectCall *arguments) 
     }
 }
 
-void x1_Java_xeno_Chr_getRotate__(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_getRotate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *field;
     Actor *peer;
     Vector4 *rotation;
@@ -1380,7 +1434,9 @@ void x1_Java_xeno_Chr_getRotate__(JThread *thread, ChrScaleCall *arguments, u32 
     *(float *)(object + field->offset) = rotation->z / 3.1415927f * 180.0f;
 }
 
-void x1_Java_xeno_Chr_getTranslate__(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_getTranslate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *field;
     Actor *peer;
     Vector4 *position;
@@ -1406,7 +1462,8 @@ void x1_Java_xeno_Chr_getTranslate__(JThread *thread, ChrScaleCall *arguments, u
     *(float *)(object + field->offset) = position->z;
 }
 
-void x1_Java_xeno_Chr_setVisible__Z(JThread *thread, ChrBoolCall *arguments) {
+void x1_Java_xeno_Chr_setVisible__Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrBoolCall *arguments = (ChrBoolCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1427,7 +1484,8 @@ void x1_Java_xeno_Chr_setVisible__Z(JThread *thread, ChrBoolCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Chr_setVisible__IZ(JThread *thread, ChrVisibleCall *arguments) {
+void x1_Java_xeno_Chr_setVisible__IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrVisibleCall *arguments = (ChrVisibleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1444,7 +1502,8 @@ void x1_Java_xeno_Chr_setVisible__IZ(JThread *thread, ChrVisibleCall *arguments)
     x1_ACT_setVisible(peer, arguments->part, arguments->visible);
 }
 
-void x1_Java_xeno_Chr_setCollision__Z(JThread *thread, ChrBoolCall *arguments) {
+void x1_Java_xeno_Chr_setCollision__Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrBoolCall *arguments = (ChrBoolCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1465,7 +1524,8 @@ void x1_Java_xeno_Chr_setCollision__Z(JThread *thread, ChrBoolCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Chr_setHand__I(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_setHand__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1504,7 +1564,8 @@ static void copyArgs(u8 *dst, u8 *src, int count) {
  * Copies size bytes of value into the actor's argument area at offset. Sizes
  * outside 1 to 4 write nothing.
  */
-void x1_Java_xeno_Chr_setArgs__III(JThread *thread, ChrArgsWordCall *arguments) {
+void x1_Java_xeno_Chr_setArgs__III(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrArgsWordCall *arguments = (ChrArgsWordCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     int value;
@@ -1533,7 +1594,9 @@ void x1_Java_xeno_Chr_setArgs__III(JThread *thread, ChrArgsWordCall *arguments) 
  * Reads size bytes (1 to 4) from the actor's argument area at offset into
  * *result. Other sizes leave *result unchanged.
  */
-void x1_Java_xeno_Chr_getArgs__II(JThread *thread, ChrArgsReadCall *arguments, int *result) {
+void x1_Java_xeno_Chr_getArgs__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrArgsReadCall *arguments = (ChrArgsReadCall *)x1_slots;
+    int *result = (int *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     int value;
@@ -1562,7 +1625,8 @@ void x1_Java_xeno_Chr_getArgs__II(JThread *thread, ChrArgsReadCall *arguments, i
  * Stores the source call's second and first integers as two words at offset
  * in the actor's argument area.
  */
-void x1_Java_xeno_Chr_setArgs__ILjava_lang_Object_I(JThread *thread, ChrArgsObjectCall *arguments) {
+void x1_Java_xeno_Chr_setArgs__ILjava_lang_Object_I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrArgsObjectCall *arguments = (ChrArgsObjectCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     const ChrScaleCall *source;
@@ -1592,7 +1656,9 @@ void x1_Java_xeno_Chr_setArgs__ILjava_lang_Object_I(JThread *thread, ChrArgsObje
     ((int *)((u8 *)&peer->args + offset))[1] = first;
 }
 
-void x1_Java_xeno_Chr_getSerial__(JThread *thread, ChrScaleCall *arguments, unsigned int *result) {
+void x1_Java_xeno_Chr_getSerial__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    unsigned int *result = (unsigned int *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1609,7 +1675,9 @@ void x1_Java_xeno_Chr_getSerial__(JThread *thread, ChrScaleCall *arguments, unsi
     result[0] = peer->number;
 }
 
-void x1_Java_xeno_Chr_getState__(JThread *thread, ChrObjectCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_getState__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     unsigned char slot;
@@ -1629,12 +1697,14 @@ void x1_Java_xeno_Chr_getState__(JThread *thread, ChrObjectCall *arguments, u32 
 }
 
 /* Resolves the peer field descriptor and discards it. No motion root is written. */
-void x1_Java_xeno_Chr_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread, ChrMotionRootCall *arguments,
-                                                     ChrResultValue *result) {
+void x1_Java_xeno_Chr_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMotionRootCall *arguments = (ChrMotionRootCall *)x1_slots;
+    ChrResultValue *result = (ChrResultValue *)x1_slotResult;
     CHR_RESOLVE_PEER_DESCRIPTOR();
 }
 
-void x1_Java_xeno_Chr_setScale__FFF(JThread *thread, ChrVector3Call *arguments) {
+void x1_Java_xeno_Chr_setScale__FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrVector3Call *arguments = (ChrVector3Call *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -1653,7 +1723,9 @@ void x1_Java_xeno_Chr_setScale__FFF(JThread *thread, ChrVector3Call *arguments) 
     peer->scale.z = arguments->z;
 }
 
-void x1_Java_xeno_Chr_getScale__(JThread *thread, ChrObjectCall *arguments, ChrResultValue *result) {
+void x1_Java_xeno_Chr_getScale__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
+    ChrResultValue *result = (ChrResultValue *)x1_slotResult;
     static void *scale_record;
     ChrScaleVector *scale;
     JavaField *peer_field;
@@ -1684,7 +1756,9 @@ void x1_Java_xeno_Chr_getScale__(JThread *thread, ChrObjectCall *arguments, ChrR
 }
 
 /* Starts a spline scale of the Chr's actor on all scale axes. Waits when wait is set. */
-void x1_Java_xeno_Chr_scale__Lxeno_util_Spline_IZ(JThread *thread, ChrSplineCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_scale__Lxeno_util_Spline_IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrSplineCall *arguments = (ChrSplineCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     ActSequenceEntry *entry;
@@ -1813,11 +1887,15 @@ static void CHR_sclX(int mode, JThread *thread, ChrScaleCall *arguments, u32 *fa
     }
 }
 
-void x1_Java_xeno_Chr_sclX__FFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_sclX__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_sclX(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_sclX__IFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_sclX__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_sclX(0, thread, arguments, failure_result);
 }
 
@@ -1895,11 +1973,15 @@ static void CHR_sclY(int mode, JThread *thread, ChrScaleCall *arguments, u32 *fa
     }
 }
 
-void x1_Java_xeno_Chr_sclY__FFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_sclY__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_sclY(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_sclY__IFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_sclY__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_sclY(0, thread, arguments, failure_result);
 }
 
@@ -1977,17 +2059,23 @@ static void CHR_sclZ(int mode, JThread *thread, ChrScaleCall *arguments, u32 *fa
     }
 }
 
-void x1_Java_xeno_Chr_sclZ__FFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_sclZ__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_sclZ(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_sclZ__IFZ(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_sclZ__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     CHR_sclZ(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Chr_rotCNS__ILjava_lang_Object_(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Chr_rotCNS__ILjava_lang_Object_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Chr_rotCNS__IFFF(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_rotCNS__IFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
 
@@ -1998,7 +2086,9 @@ void x1_Java_xeno_Chr_rotCNS__IFFF(JThread *thread, ChrScaleCall *arguments, u32
     }
 }
 
-void x1_Java_xeno_Chr_setRotCNSParam__IFFFFF(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_setRotCNSParam__IFFFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2009,7 +2099,9 @@ void x1_Java_xeno_Chr_setRotCNSParam__IFFFFF(JThread *thread, ChrScaleCall *argu
     }
 }
 
-void x1_Java_xeno_Chr_relax__II(JThread *thread, ChrScaleCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Chr_relax__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2020,7 +2112,9 @@ void x1_Java_xeno_Chr_relax__II(JThread *thread, ChrScaleCall *arguments, u32 *f
     }
 }
 
-void x1_Java_xeno_Chr_getFlags__(JThread *thread, ChrScaleCall *arguments, unsigned int *result) {
+void x1_Java_xeno_Chr_getFlags__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
+    unsigned int *result = (unsigned int *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2032,7 +2126,8 @@ void x1_Java_xeno_Chr_getFlags__(JThread *thread, ChrScaleCall *arguments, unsig
     result[0] = peer->flags;
 }
 
-void x1_Java_xeno_Chr_setFlags__I(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_setFlags__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2044,7 +2139,8 @@ void x1_Java_xeno_Chr_setFlags__I(JThread *thread, ChrScaleCall *arguments) {
     peer->flags = arguments->first.integer;
 }
 
-void x1_Java_xeno_Chr_setEdgeFall__I(JThread *thread, ChrIntCall *arguments) {
+void x1_Java_xeno_Chr_setEdgeFall__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2061,7 +2157,8 @@ void x1_Java_xeno_Chr_setEdgeFall__I(JThread *thread, ChrIntCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Chr_setShadow__II(JThread *thread, ChrShadowCall *arguments) {
+void x1_Java_xeno_Chr_setShadow__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrShadowCall *arguments = (ChrShadowCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2080,7 +2177,8 @@ void x1_Java_xeno_Chr_setShadow__II(JThread *thread, ChrShadowCall *arguments) {
  * the actor's inUseId and copies the shadow byte tokens into it up to the -1
  * terminator. Hits DEBUG_BREAK() when no entry is selected.
  */
-void x1_Java_xeno_Chr_setShadow__aB(JThread *thread, struct ChrShadowBytesCall *arguments) {
+void x1_Java_xeno_Chr_setShadow__aB(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    struct ChrShadowBytesCall *arguments = (struct ChrShadowBytesCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     struct ChrDropShadowEntry *entry;
@@ -2136,7 +2234,8 @@ void x1_Java_xeno_Chr_setShadow__aB(JThread *thread, struct ChrShadowBytesCall *
     destination[2] = (unsigned char)source[2];
 }
 
-void x1_Java_xeno_Chr_setID__I(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_setID__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2149,7 +2248,8 @@ void x1_Java_xeno_Chr_setID__I(JThread *thread, ChrScaleCall *arguments) {
     peer->status_flags |= 0x1000;
 }
 
-void x1_Java_xeno_Chr_setElevatorMode__I(JThread *thread, ChrIntCall *arguments) {
+void x1_Java_xeno_Chr_setElevatorMode__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
 
@@ -2170,7 +2270,8 @@ void x1_Java_xeno_Chr_setElevatorMode__I(JThread *thread, ChrIntCall *arguments)
  * Links the Chr's actor to the other Chr's actor: as a relation when the joint
  * has CHR_JOINT_RELATION set, otherwise as a parent.
  */
-void x1_Java_xeno_Chr_setParent__Lxeno_Chr_III(JThread *thread, ChrParentCall *arguments) {
+void x1_Java_xeno_Chr_setParent__Lxeno_Chr_III(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrParentCall *arguments = (ChrParentCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     Actor *other;
@@ -2202,7 +2303,8 @@ void x1_Java_xeno_Chr_setParent__Lxeno_Chr_III(JThread *thread, ChrParentCall *a
     }
 }
 
-void x1_Java_xeno_Chr_setMotionFlags__IZ(JThread *thread, ChrMotionFlagsCall *arguments) {
+void x1_Java_xeno_Chr_setMotionFlags__IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrMotionFlagsCall *arguments = (ChrMotionFlagsCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2229,7 +2331,9 @@ void x1_Java_xeno_Chr_setMotionFlags__IZ(JThread *thread, ChrMotionFlagsCall *ar
  * Sets the actor's draw filter for the selector and clears its point light
  * flag. result receives the word for the selector.
  */
-void x1_Java_xeno_Chr_setFilter__I(JThread *thread, ChrIntCall *arguments, ChrResultValue *result) {
+void x1_Java_xeno_Chr_setFilter__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
+    ChrResultValue *result = (ChrResultValue *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2266,7 +2370,8 @@ void x1_Java_xeno_Chr_setFilter__I(JThread *thread, ChrIntCall *arguments, ChrRe
     }
 }
 
-void x1_Java_xeno_Chr_setFilterParam__aF(JThread *thread, ChrFilterParamCall *arguments) {
+void x1_Java_xeno_Chr_setFilterParam__aF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrFilterParamCall *arguments = (ChrFilterParamCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     ChrFilterParamValue *value;
@@ -2293,7 +2398,8 @@ void x1_Java_xeno_Chr_setFilterParam__aF(JThread *thread, ChrFilterParamCall *ar
     peer->drawEnv.filter_param[2] = value->components[1];
 }
 
-void x1_Java_xeno_Chr_setClip__I(JThread *thread, ChrIntCall *arguments) {
+void x1_Java_xeno_Chr_setClip__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2314,7 +2420,8 @@ void x1_Java_xeno_Chr_setClip__I(JThread *thread, ChrIntCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Chr_setSymmetryY__I(JThread *thread, ChrIntCall *arguments) {
+void x1_Java_xeno_Chr_setSymmetryY__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2335,7 +2442,8 @@ void x1_Java_xeno_Chr_setSymmetryY__I(JThread *thread, ChrIntCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Chr_setSortOffset__F(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_setSortOffset__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2356,7 +2464,8 @@ void x1_Java_xeno_Chr_setSortOffset__F(JThread *thread, ChrScaleCall *arguments)
  * Sets the point light colour at the index and enables the point light.
  * Indices outside 0 to 2 do nothing.
  */
-void x1_Java_xeno_Chr_setPointLightCol__IFFF(JThread *thread, struct ChrPointLightCall *arguments) {
+void x1_Java_xeno_Chr_setPointLightCol__IFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    struct ChrPointLightCall *arguments = (struct ChrPointLightCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2390,7 +2499,8 @@ void x1_Java_xeno_Chr_setPointLightCol__IFFF(JThread *thread, struct ChrPointLig
  * Sets the point light position at the index and enables the point light.
  * Indices outside 0 to 2 do nothing.
  */
-void x1_Java_xeno_Chr_setPointLightPos__IFFF(JThread *thread, struct ChrPointLightCall *arguments) {
+void x1_Java_xeno_Chr_setPointLightPos__IFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    struct ChrPointLightCall *arguments = (struct ChrPointLightCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2422,7 +2532,8 @@ void x1_Java_xeno_Chr_setPointLightPos__IFFF(JThread *thread, struct ChrPointLig
 }
 
 /* Clears the point light colours and the point light draw flag. */
-void x1_Java_xeno_Chr_setPointLightReset__(JThread *thread, ChrObjectCall *arguments) {
+void x1_Java_xeno_Chr_setPointLightReset__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2443,7 +2554,8 @@ void x1_Java_xeno_Chr_setPointLightReset__(JThread *thread, ChrObjectCall *argum
     peer->drawEnv.flags &= ~CHR_DRAW_POINT_LIGHT;
 }
 
-void x1_Java_xeno_Chr_talkto__Ljava_lang_String_(JThread *thread, ChrTalkCall *arguments) {
+void x1_Java_xeno_Chr_talkto__Ljava_lang_String_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrTalkCall *arguments = (ChrTalkCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2462,7 +2574,8 @@ void x1_Java_xeno_Chr_talkto__Ljava_lang_String_(JThread *thread, ChrTalkCall *a
     peer->talk_method_name = chrStringBytes(arguments->message);
 }
 
-void x1_Java_xeno_Chr_touchto__Ljava_lang_String_(JThread *thread, ChrTalkCall *arguments) {
+void x1_Java_xeno_Chr_touchto__Ljava_lang_String_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrTalkCall *arguments = (ChrTalkCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2485,7 +2598,9 @@ void x1_Java_xeno_Chr_touchto__Ljava_lang_String_(JThread *thread, ChrTalkCall *
  * Finds the first child actor of kind 1 when the value is 0x1000000. The
  * result word is cleared to 0 first.
  */
-void x1_Java_xeno_Chr_childGetPeer__II(JThread *thread, ChrIntCall *arguments, ChrResultValue *result) {
+void x1_Java_xeno_Chr_childGetPeer__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
+    ChrResultValue *result = (ChrResultValue *)x1_slotResult;
     JavaField *peer_field;
     Actor *peer;
     Actor *child;
@@ -2520,7 +2635,8 @@ void x1_Java_xeno_Chr_childGetPeer__II(JThread *thread, ChrIntCall *arguments, C
  * Attaches the other Chr's actor as this Chr's peer and clears its sequence
  * state. Does nothing for a null peer.
  */
-void x1_Java_xeno_Chr_setPeer__Ljava_lang_Object_(JThread *thread, ChrWeaponCall *arguments) {
+void x1_Java_xeno_Chr_setPeer__Ljava_lang_Object_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrWeaponCall *arguments = (ChrWeaponCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SequenceState *sequence;
@@ -2555,7 +2671,8 @@ void x1_Java_xeno_Chr_setPeer__Ljava_lang_Object_(JThread *thread, ChrWeaponCall
     }
 }
 
-void x1_Java_xeno_Chr_dispRadar__Z(JThread *thread, ChrBoolCall *arguments) {
+void x1_Java_xeno_Chr_dispRadar__Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrBoolCall *arguments = (ChrBoolCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2576,7 +2693,8 @@ void x1_Java_xeno_Chr_dispRadar__Z(JThread *thread, ChrBoolCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Chr_look_camera__(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_look_camera__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2593,7 +2711,8 @@ void x1_Java_xeno_Chr_look_camera__(JThread *thread, ChrScaleCall *arguments) {
     peer->look_mode = CHR_LOOK_CAMERA;
 }
 
-void x1_Java_xeno_Chr_look_char__Ljava_lang_Object_(JThread *thread, ChrWeaponCall *arguments) {
+void x1_Java_xeno_Chr_look_char__Ljava_lang_Object_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrWeaponCall *arguments = (ChrWeaponCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     Actor *target;
@@ -2616,7 +2735,8 @@ void x1_Java_xeno_Chr_look_char__Ljava_lang_Object_(JThread *thread, ChrWeaponCa
     peer->look_target = target;
 }
 
-void x1_Java_xeno_Chr_look_unit__Ljava_lang_Object_(JThread *thread, ChrWeaponCall *arguments) {
+void x1_Java_xeno_Chr_look_unit__Ljava_lang_Object_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrWeaponCall *arguments = (ChrWeaponCall *)x1_slots;
     JavaField *peer_field;
     JavaField *unit_peer_field;
     Actor *peer;
@@ -2647,7 +2767,8 @@ void x1_Java_xeno_Chr_look_unit__Ljava_lang_Object_(JThread *thread, ChrWeaponCa
  * Sets the look mode to default and clears the look target, eye control and
  * look vectors. The look and eye speeds become 1.
  */
-void x1_Java_xeno_Chr_look_default__(JThread *thread, ChrObjectCall *arguments) {
+void x1_Java_xeno_Chr_look_default__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrObjectCall *arguments = (ChrObjectCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2674,7 +2795,8 @@ void x1_Java_xeno_Chr_look_default__(JThread *thread, ChrObjectCall *arguments) 
     peer->look_eye_speed = 1.0f;
 }
 
-void x1_Java_xeno_Chr_look_point__FFF(JThread *thread, ChrVmArgumentSlot *arguments) {
+void x1_Java_xeno_Chr_look_point__FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrVmArgumentSlot *arguments = (ChrVmArgumentSlot *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2700,7 +2822,8 @@ void x1_Java_xeno_Chr_look_point__FFF(JThread *thread, ChrVmArgumentSlot *argume
     peer->look_point[2] = z;
 }
 
-void x1_Java_xeno_Chr_look_eye_set__FF(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_look_eye_set__FF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2719,7 +2842,8 @@ void x1_Java_xeno_Chr_look_eye_set__FF(JThread *thread, ChrScaleCall *arguments)
     peer->look_eye_control = 14;
 }
 
-void x1_Java_xeno_Chr_look_eye_control__I(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_look_eye_control__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2736,7 +2860,8 @@ void x1_Java_xeno_Chr_look_eye_control__I(JThread *thread, ChrScaleCall *argumen
     peer->look_eye_control = arguments->first.integer;
 }
 
-void x1_Java_xeno_Chr_look_speed__F(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_look_speed__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2753,7 +2878,8 @@ void x1_Java_xeno_Chr_look_speed__F(JThread *thread, ChrScaleCall *arguments) {
     peer->look_speed = arguments->first.floating;
 }
 
-void x1_Java_xeno_Chr_look_eye_speed__F(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_look_eye_speed__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2770,7 +2896,8 @@ void x1_Java_xeno_Chr_look_eye_speed__F(JThread *thread, ChrScaleCall *arguments
     peer->look_eye_speed = arguments->first.floating;
 }
 
-void x1_Java_xeno_Chr_renderCommand__I(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_renderCommand__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2787,7 +2914,8 @@ void x1_Java_xeno_Chr_renderCommand__I(JThread *thread, ChrScaleCall *arguments)
     peer->drawEnv.renderLevel = arguments->first.integer;
 }
 
-void x1_Java_xeno_Chr_shadow_clip_scale__F(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_shadow_clip_scale__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2804,7 +2932,8 @@ void x1_Java_xeno_Chr_shadow_clip_scale__F(JThread *thread, ChrScaleCall *argume
     peer->shadowClipScale = arguments->first.floating;
 }
 
-void x1_Java_xeno_Chr_shadow_map_id__I(JThread *thread, ChrShadowMapIdCall *arguments) {
+void x1_Java_xeno_Chr_shadow_map_id__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrShadowMapIdCall *arguments = (ChrShadowMapIdCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2828,7 +2957,8 @@ void x1_Java_xeno_Chr_shadow_map_id__I(JThread *thread, ChrShadowMapIdCall *argu
     }
 }
 
-void x1_Java_xeno_Chr_shadow_map_reset__(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_shadow_map_reset__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2845,7 +2975,8 @@ void x1_Java_xeno_Chr_shadow_map_reset__(JThread *thread, ChrScaleCall *argument
     peer->mapShadowPartCount = 0;
 }
 
-void x1_Java_xeno_Chr_hairStop__II(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_hairStop__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2863,7 +2994,8 @@ void x1_Java_xeno_Chr_hairStop__II(JThread *thread, ChrScaleCall *arguments) {
     peer->holdFrames = arguments->second.integer;
 }
 
-void x1_Java_xeno_Chr_pixelAlpha__I(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_pixelAlpha__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2880,7 +3012,8 @@ void x1_Java_xeno_Chr_pixelAlpha__I(JThread *thread, ChrScaleCall *arguments) {
     peer->drawEnv.pixelAlpha = arguments->first.integer;
 }
 
-void x1_Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2903,7 +3036,8 @@ void x1_Java_xeno_Chr_pixelAlphaParts__II(JThread *thread, ChrScaleCall *argumen
     }
 }
 
-void x1_Java_xeno_Chr_pixelAlphaPartsReset__(JThread *thread, ChrScaleCall *arguments) {
+void x1_Java_xeno_Chr_pixelAlphaPartsReset__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrScaleCall *arguments = (ChrScaleCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2924,7 +3058,8 @@ void x1_Java_xeno_Chr_pixelAlphaPartsReset__(JThread *thread, ChrScaleCall *argu
  * Sets the motion-no-update state: 1 sets the actor flag, 2 sets the draw
  * flag, and 0 clears both.
  */
-void x1_Java_xeno_Chr_setMotNoUpdate__I(JThread *thread, ChrIntCall *arguments) {
+void x1_Java_xeno_Chr_setMotNoUpdate__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;
@@ -2955,7 +3090,8 @@ void x1_Java_xeno_Chr_setMotNoUpdate__I(JThread *thread, ChrIntCall *arguments) 
 }
 
 /* Attaches the other Chr's actor to this Chr as the right-hand weapon. */
-void x1_Java_xeno_Chr_setWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *arguments) {
+void x1_Java_xeno_Chr_setWeaponR__Lxeno_Chr_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrWeaponCall *arguments = (ChrWeaponCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     Actor *other_peer;
@@ -2978,7 +3114,8 @@ void x1_Java_xeno_Chr_setWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *arg
 }
 
 /* Detaches the other Chr's actor from this Chr's right-hand weapon. */
-void x1_Java_xeno_Chr_resetWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *arguments) {
+void x1_Java_xeno_Chr_resetWeaponR__Lxeno_Chr_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrWeaponCall *arguments = (ChrWeaponCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     Actor *other_peer;
@@ -3000,11 +3137,12 @@ void x1_Java_xeno_Chr_resetWeaponR__Lxeno_Chr_(JThread *thread, ChrWeaponCall *a
     x1_ACT_resetArms(peer, other_peer, CHR_ARMS_WEAPON_R);
 }
 
-void x1_Java_xeno_Chr_resetHand__(void) {}
+void x1_Java_xeno_Chr_resetHand__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Chr_resetEnv__(void) {}
+void x1_Java_xeno_Chr_resetEnv__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Chr_ignoreShape__I(JThread *thread, ChrIntCall *arguments) {
+void x1_Java_xeno_Chr_ignoreShape__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    ChrIntCall *arguments = (ChrIntCall *)x1_slots;
     JavaField *peer_field;
     Actor *peer;
     SceneObject object;

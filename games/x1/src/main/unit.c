@@ -312,7 +312,8 @@ static void UNIT_setUpdate(u8 *object, MapUnitRecord *unit) {
  * Native Unit.rotYCNS: starts a Y-rotation sequence on the unit's slot,
  * tracking the chr object and storing the int and three float arguments.
  */
-void x1_Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF(JThread *thread, UnitChrSequenceCall *arguments) {
+void x1_Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitChrSequenceCall *arguments = (UnitChrSequenceCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -352,7 +353,8 @@ void x1_Java_xeno_Unit_rotYCNS__Ljava_lang_Object_IFFF(JThread *thread, UnitChrS
  * Native Unit.transCNS: starts a translation sequence on the unit's slot,
  * tracking the chr object and storing the int and three float arguments.
  */
-void x1_Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF(JThread *thread, UnitChrSequenceCall *arguments) {
+void x1_Java_xeno_Unit_transCNS__Ljava_lang_Object_IFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitChrSequenceCall *arguments = (UnitChrSequenceCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -760,7 +762,8 @@ static void UNIT_rotZ(int mode, JThread *thread, void *arguments, u32 *failure_r
 }
 
 /* Native Unit.getRotate: copies the peer's rotation into the rotationX/Y/Z fields, in degrees. */
-void x1_Java_xeno_Unit_getRotate__(JThread *thread, UnitObjectCall *arguments) {
+void x1_Java_xeno_Unit_getRotate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
@@ -786,7 +789,9 @@ void x1_Java_xeno_Unit_getRotate__(JThread *thread, UnitObjectCall *arguments) {
 }
 
 /* Native Unit.getSignal: writes the peer's signal to the result, or 0 when the object is not a Unit. */
-void x1_Java_xeno_Unit_getSignal__(JThread *thread, UnitObjectCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_getSignal__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -805,7 +810,8 @@ void x1_Java_xeno_Unit_getSignal__(JThread *thread, UnitObjectCall *arguments, u
 }
 
 /* Native Unit.getTranslate: copies the peer's position into the positionX/Y/Z fields. */
-void x1_Java_xeno_Unit_getTranslate__(JThread *thread, UnitObjectCall *arguments) {
+void x1_Java_xeno_Unit_getTranslate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
@@ -830,13 +836,17 @@ void x1_Java_xeno_Unit_getTranslate__(JThread *thread, UnitObjectCall *arguments
     *(float *)(object + field->offset) = vector->z;
 }
 
-void x1_Java_xeno_Unit_invalidate__(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_invalidate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Unit_move__FFFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_move__FFFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_moveXZ(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_move__IFFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_move__IFFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_moveXZ(0, thread, arguments, failure_result);
 }
 
@@ -844,7 +854,9 @@ void x1_Java_xeno_Unit_move__IFFZ(JThread *thread, void *arguments, u32 *failure
  * Native Unit.move(Spline, int, boolean): starts a spline move on the
  * translation sequence and blocks when the wait flag is set.
  */
-void x1_Java_xeno_Unit_move__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_move__Lxeno_util_Spline_IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitSplineCall *arguments = (UnitSplineCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     MapUnitRecord *peer;
     UnitSequenceEntry *sequence;
@@ -898,7 +910,9 @@ void x1_Java_xeno_Unit_move__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineCal
  * Native Unit.rotate(Spline, int, boolean): starts a spline rotation on the
  * rotation sequence and blocks when the wait flag is set.
  */
-void x1_Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitSplineCall *arguments = (UnitSplineCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     MapUnitRecord *peer;
     UnitSequenceEntry *sequence;
@@ -948,9 +962,9 @@ void x1_Java_xeno_Unit_rotate__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineC
     }
 }
 
-void x1_Java_xeno_Unit_move__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_move__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Unit_move__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_move__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
 /*
  * Helper for Unit.mtn: mode 0 sets the motion, blend and speed. Mode 1 also
@@ -1016,55 +1030,73 @@ void x1_UNIT_motion(int mode, JThread *thread, void *arguments, u32 *failure_res
     }
 }
 
-void x1_Java_xeno_Unit_mtn__IIFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_mtn__IIFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     x1_UNIT_motion(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_mtn__IIIIIFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_mtn__IIIIIFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     x1_UNIT_motion(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_rotX__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_rotX__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_rotX(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_rotX__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_rotX__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_rotX(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_rotX__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_rotX__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Unit_rotX__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_rotX__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Unit_rotY__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_rotY__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_rotY(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_rotY__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_rotY__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_rotY(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_rotY__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_rotY__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Unit_rotY__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_rotY__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Unit_rotZ__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_rotZ__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_rotZ(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_rotZ__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_rotZ__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_rotZ(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_rotZ__ILjava_lang_Object_Z(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_rotZ__ILjava_lang_Object_Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
-void x1_Java_xeno_Unit_rotZ__Ljava_lang_Object_FZ(JThread *thread, void *arguments, u32 *failure_result) {}
+void x1_Java_xeno_Unit_rotZ__Ljava_lang_Object_FZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
 /*
  * Native Unit.scale: starts a spline scale on all three scale tracks and
  * blocks when the wait flag is set.
  */
-void x1_Java_xeno_Unit_scale__Lxeno_util_Spline_IZ(JThread *thread, UnitSplineCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_scale__Lxeno_util_Spline_IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitSplineCall *arguments = (UnitSplineCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     MapUnitRecord *peer;
     UnitSequenceEntry *sequence;
@@ -1179,11 +1211,15 @@ static void UNIT_sclX(int mode, JThread *thread, void *arguments, u32 *failure_r
     }
 }
 
-void x1_Java_xeno_Unit_sclX__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_sclX__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_sclX(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_sclX__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_sclX__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_sclX(0, thread, arguments, failure_result);
 }
 
@@ -1251,11 +1287,15 @@ static void UNIT_sclY(int mode, JThread *thread, void *arguments, u32 *failure_r
     }
 }
 
-void x1_Java_xeno_Unit_sclY__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_sclY__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_sclY(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_sclY__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_sclY__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_sclY(0, thread, arguments, failure_result);
 }
 
@@ -1323,15 +1363,20 @@ static void UNIT_sclZ(int mode, JThread *thread, void *arguments, u32 *failure_r
     }
 }
 
-void x1_Java_xeno_Unit_sclZ__FFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_sclZ__FFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_sclZ(1, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_sclZ__IFZ(JThread *thread, void *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_sclZ__IFZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    void *arguments = (void *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     UNIT_sclZ(0, thread, arguments, failure_result);
 }
 
-void x1_Java_xeno_Unit_setCollision__Z(JThread *thread, UnitBoolCall *arguments) {
+void x1_Java_xeno_Unit_setCollision__Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitBoolCall *arguments = (UnitBoolCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1356,7 +1401,8 @@ void x1_Java_xeno_Unit_setCollision__Z(JThread *thread, UnitBoolCall *arguments)
  * Native Unit.setRotate: stores the rotationX/Y/Z fields into the peer's
  * rotation, converting degrees to radians.
  */
-void x1_Java_xeno_Unit_setRotate__(JThread *thread, UnitObjectCall *arguments) {
+void x1_Java_xeno_Unit_setRotate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
@@ -1382,7 +1428,8 @@ void x1_Java_xeno_Unit_setRotate__(JThread *thread, UnitObjectCall *arguments) {
 }
 
 /* Native Unit.setTranslate: copies the positionX/Y/Z fields into the peer's position. */
-void x1_Java_xeno_Unit_setTranslate__(JThread *thread, UnitObjectCall *arguments) {
+void x1_Java_xeno_Unit_setTranslate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
@@ -1408,7 +1455,8 @@ void x1_Java_xeno_Unit_setTranslate__(JThread *thread, UnitObjectCall *arguments
 }
 
 /* Native Unit.setVisible(int, boolean): passes the mode and visibility flag to MDL_setVisible for the unit's model. */
-void x1_Java_xeno_Unit_setVisible__IZ(JThread *thread, UnitVisibleCall *arguments) {
+void x1_Java_xeno_Unit_setVisible__IZ(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitVisibleCall *arguments = (UnitVisibleCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1428,7 +1476,8 @@ void x1_Java_xeno_Unit_setVisible__IZ(JThread *thread, UnitVisibleCall *argument
     x1_MDL_setVisible((MdlHandle *)peer->modelBlock, arguments->mode, arguments->visible);
 }
 
-void x1_Java_xeno_Unit_setVisible__Z(JThread *thread, UnitBoolCall *arguments) {
+void x1_Java_xeno_Unit_setVisible__Z(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitBoolCall *arguments = (UnitBoolCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1449,7 +1498,9 @@ void x1_Java_xeno_Unit_setVisible__Z(JThread *thread, UnitBoolCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Unit_signal__I(JThread *thread, UnitSignalCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_signal__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitSignalCall *arguments = (UnitSignalCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1471,7 +1522,8 @@ void x1_Java_xeno_Unit_signal__I(JThread *thread, UnitSignalCall *arguments, u32
  * Native Unit.start(int, Object): sets the sequence mode. Mode 1 finds the
  * named method, attaches it to the unit's thread and clears the sequences.
  */
-void x1_Java_xeno_Unit_start__ILjava_lang_Object_(JThread *thread, UnitStartCall *arguments) {
+void x1_Java_xeno_Unit_start__ILjava_lang_Object_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitStartCall *arguments = (UnitStartCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     int mode;
@@ -1540,7 +1592,8 @@ void x1_Java_xeno_Unit_start__ILjava_lang_Object_(JThread *thread, UnitStartCall
  * Native Unit.stop: clears the suspended flag on the unit's thread and copies
  * the peer's position and rotation into the Java fields.
  */
-void x1_Java_xeno_Unit_stop__(JThread *thread, UnitObjectCall *arguments) {
+void x1_Java_xeno_Unit_stop__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
     JavaField *peer_field;
     JavaField *field;
     u8 *object;
@@ -1574,14 +1627,15 @@ void x1_Java_xeno_Unit_stop__(JThread *thread, UnitObjectCall *arguments) {
     *(float *)(object + field->offset) = peer->rotation.z;
 }
 
-void x1_Java_xeno_Unit_validate__(void) {}
+void x1_Java_xeno_Unit_validate__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {}
 
 /*
  * Native Unit.setParent(Object, int): sets the peer's parent to the chr's peer.
  * When the accessory flag is set, the joint index is resolved with
  * ACT_jointGetAccessories first.
  */
-void x1_Java_xeno_Unit_setParent__Ljava_lang_Object_I(JThread *thread, UnitParentCall *arguments) {
+void x1_Java_xeno_Unit_setParent__Ljava_lang_Object_I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitParentCall *arguments = (UnitParentCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     int flags;
@@ -1635,7 +1689,8 @@ static void copyArgs(u8 *dst, u8 *src, int count) {
  * Native Unit.setArgs(int, int, int): writes `value` into the peer's argument
  * bytes at `offset`, for sizes 1 to 4.
  */
-void x1_Java_xeno_Unit_setArgs__III(JThread *thread, UnitArgsWordCall *arguments) {
+void x1_Java_xeno_Unit_setArgs__III(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitArgsWordCall *arguments = (UnitArgsWordCall *)x1_slots;
     JavaField *peer_field;
     MapUnitRecord *peer;
     int value;
@@ -1664,7 +1719,9 @@ void x1_Java_xeno_Unit_setArgs__III(JThread *thread, UnitArgsWordCall *arguments
  * Native Unit.getArgs(int, int): returns `size` bytes (1 to 4) of the peer's
  * arguments at `offset`.
  */
-void x1_Java_xeno_Unit_getArgs__II(JThread *thread, UnitArgsGetCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_getArgs__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitArgsGetCall *arguments = (UnitArgsGetCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1695,7 +1752,8 @@ void x1_Java_xeno_Unit_getArgs__II(JThread *thread, UnitArgsGetCall *arguments, 
  * Native Unit.setArgs(int, Object, int): copies `size` bytes from the source
  * buffer into the peer's arguments.
  */
-void x1_Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread, UnitArgsSetCall *arguments) {
+void x1_Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitArgsSetCall *arguments = (UnitArgsSetCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1723,7 +1781,8 @@ void x1_Java_xeno_Unit_setArgs__ILjava_lang_Object_I(JThread *thread, UnitArgsSe
 }
 
 /* Native Unit.setArgs (row form): stores the four words into argument row `row` of the peer. */
-void x1_Java_xeno_Unit_setArgs__IIIII(JThread *thread, UnitArgsRowCall *arguments) {
+void x1_Java_xeno_Unit_setArgs__IIIII(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitArgsRowCall *arguments = (UnitArgsRowCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     int row;
@@ -1754,7 +1813,9 @@ void x1_Java_xeno_Unit_setArgs__IIIII(JThread *thread, UnitArgsRowCall *argument
 }
 
 /* Native Unit.getScale: returns the peer's scale as the one Vector4f that the native keeps. */
-void x1_Java_xeno_Unit_getScale__(JThread *thread, UnitObjectCall *arguments, UnitResultValue *result) {
+void x1_Java_xeno_Unit_getScale__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
+    UnitResultValue *result = (UnitResultValue *)x1_slotResult;
     static void *scale_record;
     UnitScaleVector *scale;
     JavaField *peer_field;
@@ -1784,7 +1845,8 @@ void x1_Java_xeno_Unit_getScale__(JThread *thread, UnitObjectCall *arguments, Un
     result->reference = x1_JNI_bindRecord(scale, x1_classJava_xeno_util_Vector4f);
 }
 
-void x1_Java_xeno_Unit_setScale__FFF(JThread *thread, UnitVector3Call *arguments) {
+void x1_Java_xeno_Unit_setScale__FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitVector3Call *arguments = (UnitVector3Call *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1803,7 +1865,9 @@ void x1_Java_xeno_Unit_setScale__FFF(JThread *thread, UnitVector3Call *arguments
     peer->scale.z = arguments->z;
 }
 
-void x1_Java_xeno_Unit_getSerial__(JThread *thread, UnitObjectCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_getSerial__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1820,7 +1884,8 @@ void x1_Java_xeno_Unit_getSerial__(JThread *thread, UnitObjectCall *arguments, u
     *failure_result = peer->slot;
 }
 
-void x1_Java_xeno_Unit_mtnSetMask__I(JThread *thread, UnitIntCall *arguments) {
+void x1_Java_xeno_Unit_mtnSetMask__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitIntCall *arguments = (UnitIntCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1844,7 +1909,8 @@ void x1_Java_xeno_Unit_mtnSetMask__I(JThread *thread, UnitIntCall *arguments) {
  * `type` into the vector, converting type 1 from radians to degrees.
  * Does nothing for a null vector.
  */
-void x1_Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread, UnitMotionRootCall *arguments) {
+void x1_Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitMotionRootCall *arguments = (UnitMotionRootCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1883,7 +1949,9 @@ void x1_Java_xeno_Unit_mtnGetRoot__ILxeno_util_Vector4f_(JThread *thread, UnitMo
     }
 }
 
-void x1_Java_xeno_Unit_getState__(JThread *thread, UnitObjectCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_getState__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1903,7 +1971,8 @@ void x1_Java_xeno_Unit_getState__(JThread *thread, UnitObjectCall *arguments, u3
 }
 
 /* Native Unit.getPivot: copies the sequence pivot into the vector when it is not null. */
-void x1_Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_(JThread *thread, UnitPivotOutCall *arguments) {
+void x1_Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitPivotOutCall *arguments = (UnitPivotOutCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1928,7 +1997,8 @@ void x1_Java_xeno_Unit_getPivot__Lxeno_util_Vector4f_(JThread *thread, UnitPivot
     }
 }
 
-void x1_Java_xeno_Unit_setPivot__FFF(JThread *thread, UnitVector3Call *arguments) {
+void x1_Java_xeno_Unit_setPivot__FFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitVector3Call *arguments = (UnitVector3Call *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1950,7 +2020,8 @@ void x1_Java_xeno_Unit_setPivot__FFF(JThread *thread, UnitVector3Call *arguments
 }
 
 /* Native Unit.getAxis: copies the sequence axis into the vector, with w set to 1, when it is not null. */
-void x1_Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_(JThread *thread, UnitAxisOutCall *arguments) {
+void x1_Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitAxisOutCall *arguments = (UnitAxisOutCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -1976,7 +2047,8 @@ void x1_Java_xeno_Unit_getAxis__Lxeno_util_Vector4f_(JThread *thread, UnitAxisOu
     }
 }
 
-void x1_Java_xeno_Unit_setAxis__FFFF(JThread *thread, UnitAxisCall *arguments) {
+void x1_Java_xeno_Unit_setAxis__FFFF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitAxisCall *arguments = (UnitAxisCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -2006,11 +2078,13 @@ static void unit_resume(int *flags) {
     *flags &= ~UNIT_FLAG_SUSPENDED;
 }
 
-void x1_Java_xeno_Unit_suspend__I(JThread *thread, UnitGroupCall *arguments) {
+void x1_Java_xeno_Unit_suspend__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitGroupCall *arguments = (UnitGroupCall *)x1_slots;
     x1_MAP_callUnitGroup(arguments->group, unit_suspend);
 }
 
-void x1_Java_xeno_Unit_resume__I(JThread *thread, UnitGroupCall *arguments) {
+void x1_Java_xeno_Unit_resume__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitGroupCall *arguments = (UnitGroupCall *)x1_slots;
     x1_MAP_callUnitGroup(arguments->group, unit_resume);
 }
 
@@ -2018,7 +2092,8 @@ void x1_Java_xeno_Unit_resume__I(JThread *thread, UnitGroupCall *arguments) {
  * Native Unit.initElevatorFunc: sets the peer's elevator task to tyaElevatorTask
  * and runs it once with the positionY field's offset.
  */
-void x1_Java_xeno_Unit_initElevatorFunc__(JThread *thread, UnitObjectCall *arguments) {
+void x1_Java_xeno_Unit_initElevatorFunc__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     JavaField *py_field;
@@ -2042,7 +2117,8 @@ void x1_Java_xeno_Unit_initElevatorFunc__(JThread *thread, UnitObjectCall *argum
     x1_tyaElevatorTask(peer);
 }
 
-void x1_Java_xeno_Unit_map_shadow__I(JThread *thread, UnitIntCall *arguments) {
+void x1_Java_xeno_Unit_map_shadow__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitIntCall *arguments = (UnitIntCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -2063,7 +2139,8 @@ void x1_Java_xeno_Unit_map_shadow__I(JThread *thread, UnitIntCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Unit_renderCommand__I(JThread *thread, UnitIntCall *arguments) {
+void x1_Java_xeno_Unit_renderCommand__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitIntCall *arguments = (UnitIntCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -2084,7 +2161,9 @@ void x1_Java_xeno_Unit_renderCommand__I(JThread *thread, UnitIntCall *arguments)
  * Native Unit.setFilter(int): the filter mode is 1 for value 2, 2 for value 3,
  * and 0 otherwise. Values 2 and 3 also set the result to 4.
  */
-void x1_Java_xeno_Unit_setFilter__I(JThread *thread, UnitIntCall *arguments, u32 *failure_result) {
+void x1_Java_xeno_Unit_setFilter__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitIntCall *arguments = (UnitIntCall *)x1_slots;
+    u32 *failure_result = (u32 *)x1_slotResult;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -2116,7 +2195,8 @@ void x1_Java_xeno_Unit_setFilter__I(JThread *thread, UnitIntCall *arguments, u32
 }
 
 /* Native Unit.setFilterParam(float[]): copies the array into the peer's filter parameters. */
-void x1_Java_xeno_Unit_setFilterParam__aF(JThread *thread, UnitFilterParamCall *arguments) {
+void x1_Java_xeno_Unit_setFilterParam__aF(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitFilterParamCall *arguments = (UnitFilterParamCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -2151,7 +2231,8 @@ void x1_Java_xeno_Unit_setFilterParam__aF(JThread *thread, UnitFilterParamCall *
         destination[i] = data[i];
 }
 
-void x1_Java_xeno_Unit_setShadow__II(JThread *thread, UnitShadowCall *arguments) {
+void x1_Java_xeno_Unit_setShadow__II(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitShadowCall *arguments = (UnitShadowCall *)x1_slots;
     JavaField *peer_field;
     MapUnitRecord *peer;
 
@@ -2164,7 +2245,8 @@ void x1_Java_xeno_Unit_setShadow__II(JThread *thread, UnitShadowCall *arguments)
     peer->shadow_y = arguments->y;
 }
 
-void x1_Java_xeno_Unit_shadow_clip_scale__F(JThread *thread, UnitFloatCall *arguments) {
+void x1_Java_xeno_Unit_shadow_clip_scale__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitFloatCall *arguments = (UnitFloatCall *)x1_slots;
     JavaField *peer_field;
     MapUnitRecord *peer;
 
@@ -2177,7 +2259,8 @@ void x1_Java_xeno_Unit_shadow_clip_scale__F(JThread *thread, UnitFloatCall *argu
 }
 
 /* Native Unit.shadow_map_id(int): appends the id to the peer's shadow map list, up to 8 entries. */
-void x1_Java_xeno_Unit_shadow_map_id__I(JThread *thread, UnitIntCall *arguments) {
+void x1_Java_xeno_Unit_shadow_map_id__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitIntCall *arguments = (UnitIntCall *)x1_slots;
     JavaField *peer_field;
     MapUnitRecord *peer;
 
@@ -2191,7 +2274,8 @@ void x1_Java_xeno_Unit_shadow_map_id__I(JThread *thread, UnitIntCall *arguments)
     }
 }
 
-void x1_Java_xeno_Unit_shadow_map_reset__(JThread *thread, UnitObjectCall *arguments) {
+void x1_Java_xeno_Unit_shadow_map_reset__(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitObjectCall *arguments = (UnitObjectCall *)x1_slots;
     JavaField *peer_field;
     MapUnitRecord *peer;
 
@@ -2203,7 +2287,8 @@ void x1_Java_xeno_Unit_shadow_map_reset__(JThread *thread, UnitObjectCall *argum
     peer->shadow_map_count = 0;
 }
 
-void x1_Java_xeno_Unit_setSortOffset__F(JThread *thread, UnitFloatCall *arguments) {
+void x1_Java_xeno_Unit_setSortOffset__F(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitFloatCall *arguments = (UnitFloatCall *)x1_slots;
     JavaField *peer_field;
     MapUnitRecord *peer;
 
@@ -2215,7 +2300,8 @@ void x1_Java_xeno_Unit_setSortOffset__F(JThread *thread, UnitFloatCall *argument
     peer->sort_offset = (int)arguments->value;
 }
 
-void x1_Java_xeno_Unit_setClip__I(JThread *thread, UnitIntCall *arguments) {
+void x1_Java_xeno_Unit_setClip__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitIntCall *arguments = (UnitIntCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;
@@ -2238,7 +2324,8 @@ void x1_Java_xeno_Unit_setClip__I(JThread *thread, UnitIntCall *arguments) {
     }
 }
 
-void x1_Java_xeno_Unit_setMonitorPrio__I(JThread *thread, UnitIntCall *arguments) {
+void x1_Java_xeno_Unit_setMonitorPrio__I(JThread *thread, VMSlot *x1_slots, VMSlot *x1_slotResult) {
+    UnitIntCall *arguments = (UnitIntCall *)x1_slots;
     JavaField *peer_field;
     u8 *object;
     MapUnitRecord *peer;

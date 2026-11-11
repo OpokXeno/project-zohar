@@ -24,6 +24,7 @@
 #include "main/game_loop_state.h"
 #include "main/act_1.h"
 #include "main/sc_get.h"
+#include "ov01/m_cam.h"
 #include "main/sef.h"
 #include "main/sm_initilize.h"
 #include "main/srs.h"
@@ -318,7 +319,7 @@ STAND_IN Vector4 *x1_MCamGetCurrentCoord(Vector4 *position, int mode) {
     (void)mode;
     return position;
 }
-STAND_IN void x1_MCamSet(unsigned int mode, struct MCamPointParams *position) {
+STAND_IN void x1_MCamSet(unsigned int mode, MCamPointParams *position) {
     (void)mode;
     (void)position;
 }

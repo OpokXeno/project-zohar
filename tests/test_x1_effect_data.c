@@ -24,6 +24,7 @@
  * with the port's chunk functions (x1_effect.h), which the test checks against its own
  * walk first. */
 #include "main/sc_get.h"
+#include "ov01/m_cam.h"
 #include "main/sm_initilize.h"
 #include "main/srs.h"
 #include "main/xgl_cd.h"
@@ -346,7 +347,7 @@ STAND_IN Vector4 *x1_MCamGetCurrentCoord(Vector4 *position, int mode) {
     (void)mode;
     return position;
 }
-STAND_IN void x1_MCamSet(unsigned int mode, struct MCamPointParams *position) {
+STAND_IN void x1_MCamSet(unsigned int mode, MCamPointParams *position) {
     (void)mode;
     (void)position;
     camera_sets++;
