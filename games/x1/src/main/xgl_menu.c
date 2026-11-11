@@ -4,10 +4,7 @@
 #include "xgl_menu.h"
 #include "main/xgl_2.h"
 #include "main/xgl_font.h"
-
-/* XglMenuEntry.type: what the entry draws. */
-#define XGL_MENU_TYPE_SPRITE 0
-#define XGL_MENU_TYPE_LIST 1
+#include "main/xgl_pad.h"
 
 /* XglMenuEntry.active for a list menu: the open animation grows each level's
  * row spacing, RUNNING takes input, CLOSE_LEVEL shrinks the top level back
@@ -17,21 +14,10 @@
 #define XGL_MENU_ACTIVE_CLOSE_LEVEL 3
 #define XGL_MENU_ACTIVE_CLOSE_ALL 4
 
-#define XGL_MENU_LEVEL_COUNT 8         /* row_offsets / items depth */
-#define XGL_MENU_NODE_WRAP 1           /* node->initial.flags: cursor wraps */
-#define XGL_MENU_SELECT_WRITE_BACK 1   /* entry->select_flags: write result at once */
-#define XGL_MENU_RESULT_LIMIT 0x100000 /* below: a result value; above: a node pointer */
+#define XGL_MENU_LEVEL_COUNT 8 /* row_offsets / items depth */
 
-/* Pad records keep the original 0x68-byte stride. */
-typedef struct MenuPadRecord {
-    unsigned char unmodeled_00[0x32];
-    unsigned short direction_pressed;
-    unsigned short direction_repeated;
-    unsigned char unmodeled_36[0x32];
-} MenuPadRecord;
-
-extern XglMenuEntry x1_menutbl[MENU_TABLE_COUNT];
-extern MenuPadRecord x1_PadData[2];
+/* Pad 0 drives the menus (port/x1_data.c). */
+extern XglPadRecord x1_PadData[2];
 
 static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context);
 
@@ -46,14 +32,10 @@ const char x1_dimTextFormat[8] = "\f000%s";
 /* Text: {reset}%s */
 const char x1_plainTextFormat[4] = "\v%s";
 
-const char x1_xglMenuPfs0Path[8] = "pfs0:";
-
-const char x1_xglMenuPfs1Path[8] = "pfs1:";
-
-const char x1_xglMenuHddPath[8] = "hdd:";
-
-/* Original four-byte object; its element type is unresolved. */
-unsigned char x1_ActiveMenuNo[4] = {0};
+/* A row that ends the menu with the result -1: drawn dimmed, skipped by the cursor. */
+static int xglMenuRowDisabled(const XglMenuRow *row) {
+    return row->next.node == 0 && row->next.result == -1;
+}
 
 /*
  * Opens a menu from `params` in `slot`, or in the first inactive slot when
@@ -117,7 +99,9 @@ int x1_xglMenuOpen(int slot, XglMenuParams *params) {
     return slot;
 }
 
+/* The sprite menu draws nothing: it closes at its first frame, as in the original. */
 static void xglMenuDrawType0(XglMenuEntry *entry, XglMenuDrawContext *context) {
+    (void)context;
     entry->active = 0;
 }
 
@@ -138,7 +122,7 @@ static void xglMenuDrawType1Sub(XglMenuEntry *entry, XglMenuDrawContext *context
         row = &node->rows[row_index];
         if (row_index == node->selected_item) {
             x1_xglFontDebugPrintf(context->x, context->y, x1_darkRedTextFormat, row->text);
-        } else if (row->next.node == (XglMenuNode *)-1) {
+        } else if (xglMenuRowDisabled(row)) {
             x1_xglFontDebugPrintf(context->x, context->y, x1_dimTextFormat, row->text);
         } else {
             x1_xglFontDebugPrintf(context->x, context->y, x1_plainTextFormat, row->text);
@@ -196,7 +180,7 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
                     }
                     break;
                 }
-            } while (node->rows[selected_item].next.result == -1);
+            } while (xglMenuRowDisabled(&node->rows[selected_item]));
             node->selected_item = selected_item;
         }
         if ((x1_PadData[0].direction_repeated & PAD_DOWN) != 0) {
@@ -210,12 +194,12 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
                     }
                     break;
                 }
-            } while (node->rows[selected_item].next.result == -1);
+            } while (xglMenuRowDisabled(&node->rows[selected_item]));
             node->selected_item = selected_item;
         }
-        /* Confirm: a small value is a result, anything larger is a sub-list node to open. */
+        /* Confirm: a row without a child node ends the menu with its result, a row with one opens it. */
         if ((x1_PadData[0].direction_pressed & PAD_CIRCLE) != 0) {
-            if (node->rows[node->selected_item].next.result < XGL_MENU_RESULT_LIMIT) {
+            if (node->rows[node->selected_item].next.node == 0) {
                 entry->result_value = node->rows[node->selected_item].next.result;
                 if ((entry->select_flags & XGL_MENU_SELECT_WRITE_BACK) != 0) {
                     if (entry->result_out != 0) {
@@ -285,22 +269,24 @@ static void xglMenuDrawType1(XglMenuEntry *entry, XglMenuDrawContext *context) {
     xglMenuDrawType1Sub(entry, context, 0);
 }
 
-/* Draws the active entries, last table entry first. */
+/* Advances and draws the active entries in table order. The pen lived in the scratchpad
+ * in the original: each list menu sets it before it draws. */
 void x1_xglMenuDraw(void) {
     XglMenuEntry *entry = x1_menutbl;
-    XglMenuDrawContext *context = EE_SCRATCHPAD_BASE;
+    XglMenuDrawContext context = {0};
     int i;
 
     for (i = MENU_TABLE_COUNT - 1; i >= 0; i--, entry++) {
         if (entry->active) {
             switch (entry->type) {
-            case XGL_MENU_TYPE_SPRITE: xglMenuDrawType0(entry, context); break;
-            case XGL_MENU_TYPE_LIST: xglMenuDrawType1(entry, context); break;
+            case XGL_MENU_TYPE_SPRITE: xglMenuDrawType0(entry, &context); break;
+            case XGL_MENU_TYPE_LIST: xglMenuDrawType1(entry, &context); break;
             }
         }
     }
 }
 
+/* Frees every slot of the menu table. */
 void x1_xglMenuInitial(void) {
     int i;
 

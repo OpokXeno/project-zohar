@@ -206,9 +206,6 @@ MODEL_STAND_IN(x1_nmlModelCalcClip)
 /* The renderer, as far as the map change fade reaches it. */
 STAND_IN XglRenderState x1_sRender;
 STAND_IN void x1_xglRenderDrawFlipPk(XglPacket *packet) {}
-STAND_IN XglPacket *x1_xglPacketGetCurrent(void) {
-    return 0;
-}
 
 /* The studio: one light and the studio cameras. */
 static StudioLight test_light;

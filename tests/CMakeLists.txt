@@ -666,6 +666,12 @@ if(TARGET zohar_x1_main)
         target_link_options(test_x1_stream_rings PRIVATE -Wl,--allow-multiple-definition)
         add_test(NAME test_x1_stream_rings COMMAND test_x1_stream_rings)
     endif()
+    # The system library's debug menus (xgl_menu.c): open, animate, pad input and close, with
+    # the debug font's print replaced by a recorder.
+    add_executable(test_x1_xgl_menu test_x1_xgl_menu.c)
+    target_link_libraries(test_x1_xgl_menu PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_link_options(test_x1_xgl_menu PRIVATE -Wl,--allow-multiple-definition)
+    add_test(NAME test_x1_xgl_menu COMMAND test_x1_xgl_menu)
 endif()
 
 # The render services on each graphics path of the machine.

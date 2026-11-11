@@ -11,8 +11,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define X1_PENDING __attribute__((weak))
-
 static int log_channel(void) {
     static int channel = -1;
     if (channel < 0)
@@ -168,16 +166,6 @@ void x1_boot_note_session_end(void) {
 unsigned int x1_boot_session_ends(void) {
     return session_ends;
 }
-
-/* ---- Stand-ins ----
- *
- * Weak definitions of functions whose files are not in the build yet. The real function
- * replaces its stand-in at link time, and the stand-in is then deleted here. */
-
-/* Initialisations of the system library that the start-up calls in the original order. */
-X1_PENDING void x1_xglPacketInit(void) {}
-X1_PENDING void x1_xglMenuInitial(void) {}
-
 
 /* ---- Texture set twins ---- */
 

@@ -9,7 +9,13 @@
 #include "main/xgl_menu.h"
 #include "main/xgl_font.h"
 
-#define EE_SCRATCHPAD_BASE ((XglMenuDrawContext *)0x70000000)
+/* The pen of the debug font while a list menu draws its rows. */
+typedef struct XglMenuDrawContext {
+    int x;
+    int y;
+} XglMenuDrawContext;
+
+/* The indent of a sub-list under the row that opened it, in pixels. */
 #define MENU_LIST_INDENT 8
 #define MENU_TABLE_COUNT 16
 

@@ -84,7 +84,6 @@ StudioCamera *x1_xglStudioGetCamera2(int index) {
 }
 
 int x1_g_aSubWindow[SUB_WINDOW_COUNT];
-const char x1_nmlEmptyName[4] = "";
 s32 cullingExistFlag[1];
 __attribute__((weak)) void x1_nmlModelSetMapLastEntry(void *map, int entry) {
     (void)map;

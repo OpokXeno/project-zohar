@@ -117,8 +117,6 @@ int x1_nmlModelSetGlobalFogReset(void);
 void x1_nmlModelSetFogCancel(void);
 void x1_nmlModelFlush(void);
 
-extern const char x1_nmlEmptyName[4];
-void x1_nmlPacketAddGsScissor(u64 scissor);
 
 int x1_CheckPointLine(const Vector4 *first, const Vector4 *second, const Vector4 *point);
 
@@ -214,7 +212,6 @@ extern unsigned char x1_SaveData[];
 extern void x1_xglMcSetMapName(const unsigned char *primary_euc_name, const unsigned char *secondary_euc_name);
 void x1_xglMcWriteMapName(char *buffer, int slot);
 
-extern XglPacket *x1_xglPacketGetCurrent(void);
 
 extern void x1_xglPrimAddGifTagDirect(XglPacket *packet, const void *data, int count);
 

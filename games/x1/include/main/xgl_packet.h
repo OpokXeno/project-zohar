@@ -3,12 +3,6 @@
 
 #include "shared.h"
 
-/* The image block filled by sceGsSetDefLoadImage and sent as five quadwords. */
-typedef struct XglLoadImage {
-    u64 giftag;
-    unsigned char unmodeled_08[0x58];
-} XglLoadImage;
-
 /*
  * The VIF1 direct-mode packet builder object. xglPacketInit constructs two
  * of them back to back inside asPacketSource, 0x28 bytes apart (main
@@ -65,14 +59,14 @@ struct XglPacket {
     u8 *x1_cursor;
 };
 
-/* The entry list starts at entryOffset and contains count records. */
-typedef struct XglTextureTransSet {
-    unsigned char unmodeled_00[8];
-    int count;
-    u32 entryOffset;
-} XglTextureTransSet;
-
-extern XglPacket *x1_xglPacketGetCurrent(void);
+/*
+ * The functions of the original's packet list (xgl_packet.c: xglPacketInit, xglPacketMove,
+ * xglPacketSend, xglPacketGetCurrent, xglPacketTextureTrans, xglPacketInterpolate) have no
+ * port. Drawing code adds to the frame of the render services (x1_frame.h), textures are
+ * resident images of the texture twins, and the scan line interpolation is part of the
+ * render step (xgl_render.c). The record above and the register names below stay for the
+ * files that still describe the original's packets.
+ */
 
 /* VIFcodes. */
 #define VIF_CODE_FLUSHE 0x11000000

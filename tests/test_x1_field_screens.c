@@ -97,10 +97,6 @@ int x1_nmlModelIsBackBufferRequest(void) {
 int x1_nmlModelSendPacketChangeSignal(void) {
     return 0;
 }
-void x1_xglPacketInterpolate(void) {}
-XglPacket *x1_xglPacketGetCurrent(void) {
-    return 0;
-}
 void x1_xglSendSePacket(void) {}
 void x1_xglPadRead(void) {}
 void x1_xglPadInitial(void) {}

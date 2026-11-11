@@ -70,10 +70,6 @@ int x1_nmlModelSendPacketChangeSignal(void) {
 void x1_xglFontFlush(void) {
     font_flushes++;
 }
-void x1_xglPacketInterpolate(void) {}
-XglPacket *x1_xglPacketGetCurrent(void) {
-    return 0;
-}
 void x1_xglSendSePacket(void) {}
 void x1_xglPadRead(void) {
     pad_reads++;
@@ -180,6 +176,33 @@ void x1_ControlEntry(void *argument) {
     read_target();
     CHECK(near(10, 10, 0, 0, 255));
     x1_xglRenderGlobalFadeSet(0.0f, 0.0f, 0.0f, 0.0f);
+
+    /* ---- Scan line interpolation of mode 2: the picture mixed half and half with itself
+     * one line higher. Pixel row k reads rows k + 1 (15/16) and k + 2 (1/16). ---- */
+    x1_xglRenderClearFrame();
+    x1_xglRenderClearColor(0x80000000u);
+    x1_ScanLineInterpolate = 2;
+    for (i = 0; i < 3; i++) {
+        sprite(100, 100, 200, 200, 0x80FFFFFFu);
+        x1_xglSleep();
+    }
+    read_target();
+    CHECK(near(150, 97, 0, 0, 0));
+    CHECK(near(150, 98, 8, 8, 8));
+    CHECK(near(150, 99, 128, 128, 128));
+    CHECK(near(150, 150, 255, 255, 255));
+    CHECK(near(150, 198, 247, 247, 247));
+    CHECK(near(150, 199, 128, 128, 128));
+    CHECK(near(150, 200, 0, 0, 0));
+    /* No blur across columns. */
+    CHECK(near(99, 150, 0, 0, 0));
+    CHECK(near(100, 150, 255, 255, 255));
+    CHECK(near(199, 150, 255, 255, 255));
+    CHECK(near(200, 150, 0, 0, 0));
+    x1_ScanLineInterpolate = 0;
+    x1_xglSleep();
+    read_target();
+    CHECK(near(150, 99, 0, 0, 0));
 
     /* ---- Pacing: no late frame on the deterministic clock ---- */
     CHECK(x1_sRender.frame_count == 0);

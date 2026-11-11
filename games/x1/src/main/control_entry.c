@@ -35,7 +35,6 @@ extern int x1_Title(void);
 extern void x1_xglSoundInitial(void);
 extern void x1_xglPadInitial(void);
 extern void x1_xglGeometryInit(void);
-extern void x1_xglPacketInit(void);
 
 /* Sound bank names ControlEntry loads before the boot logo: REGIST for effects, REGIST2 for the SWD. */
 char x1_soundEffectBankName[8] = "REGIST";
@@ -123,6 +122,9 @@ void x1_ControlEntry(void *argument) {
  * belong to the base library, and the sound driver is part of the program. It then set
  * WorkEnd to the fixed address where the work area began. The area is now a block of the
  * game memory with the original's size, owned by a scope that lasts for the session.
+ * Between the geometry and the renderer the original set up its two display list buffers
+ * (xglPacketInit). The port draws into the frame of the render services instead
+ * (x1_frame.h), which needs no set-up here.
  */
 void x1_InitializeSystem(void) {
     if (sWorkScope == 0) {
@@ -139,7 +141,6 @@ void x1_InitializeSystem(void) {
     x1_xglTaskInitial(0, 0, 0);
     x1_xglDmaInitial();
     x1_xglGeometryInit();
-    x1_xglPacketInit();
     x1_xglRenderInit();
     x1_xglFontInitial();
     x1_xglMovieInit();

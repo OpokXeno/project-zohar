@@ -42,7 +42,7 @@
 /* ScanLineInterpolate modes. */
 #define SCANLINE_INTERP_OFF 0
 #define SCANLINE_INTERP_CIRCUIT_BLEND 1 /* second display circuit shifted one line and blended */
-#define SCANLINE_INTERP_PACKET 2        /* interpolated by xglPacketInterpolate */
+#define SCANLINE_INTERP_PACKET 2        /* interpolated by xglRenderScanLineInterpolate */
 /* Weight of the blended circuit, 128 for one half. */
 #define RENDER_CIRCUIT_BLEND_ALPHA 0x80
 
@@ -99,7 +99,6 @@ extern void x1_xglSendSePacket(void);
 extern int x1_nmlModelSendPacketChangeSignal(void);
 extern void x1_sefDrawEffect3D(void);
 extern void x1_xglFontFlush(void);
-extern void x1_xglPacketInterpolate(void);
 
 static int s_nGblFadeInit = 0;
 
@@ -415,18 +414,18 @@ void x1_xglRenderInit(void) {
     x1_nmlModelConstruct();
 }
 
-/* Runs the final-packet callbacks unless the back buffer is requested. */
+/* Runs the final-packet callbacks unless the back buffer is requested. The original handed
+ * each one the current packet list. The callbacks draw into the frame being built
+ * (x1_frame_current) and get no packet. */
 static void xglRenderFinalPacket(void) {
-    XglPacket *packet;
     XglRenderFadeCallback function;
     int i;
 
-    packet = x1_xglPacketGetCurrent();
     if (x1_nmlModelIsBackBufferRequest() == 0) {
         for (i = 0; i < RENDER_FINAL_CALLBACK_COUNT; i++) {
             function = x1_sRender.final_packet_callback[i];
             if (function != 0) {
-                function(packet);
+                function(0);
             }
         }
     }
@@ -490,15 +489,14 @@ static void xglRenderScreenSprite(Zr2dVertex corners[2], u32 rgba, u32 z) {
  */
 static void xglRenderGlobalFade(void) {
     unsigned char alpha;
-    XglPacket *packet;
     ZrFrame *frame;
     ZrState state;
     Zr2dVertex corners[2];
 
     alpha = (unsigned int)s_nGblFade >> 24;
-    packet = x1_xglPacketGetCurrent();
+    /* Like the final-packet callbacks, the fade callback draws into the frame being built. */
     if (x1_sRender.fade_callback != 0) {
-        x1_sRender.fade_callback(packet);
+        x1_sRender.fade_callback(0);
     }
     if (alpha != 0 && s_nGblFadeInit != 0) {
         frame = x1_frame_current();
@@ -511,6 +509,63 @@ static void xglRenderGlobalFade(void) {
         xglRenderScreenSprite(corners, (u32)s_nGblFade & 0xFFFFFF, 0);
         zr_2d_sprite(frame, corners);
     }
+}
+
+/*
+ * Scan line interpolation of mode 2 (xglPacketInterpolate in the original): the picture as
+ * drawn so far is drawn over itself one line higher, mixed half and half, which softens
+ * the edges between lines. The original's register list, field by field:
+ *   - TEX0_1: the texture is the picture being drawn (displayBufferBase), 512 by 512
+ *     texels of 32 bits with alpha, modulated by the vertex colour 128 (unchanged)
+ *   - TEX1_1: bilinear filtering for magnification and minification
+ *   - CLAMP_1: region clamp to columns 0 to 511 and rows 0 to 447, the picture
+ *   - TEST_1: the alpha test never passes and a failing pixel writes the colour and alpha
+ *     but not the depth; the depth test always passes
+ *   - ALPHA_1: (Cs - Cd) * FIX + Cd with FIX 0x40, one half. The alpha written is the
+ *     texture's, and its top bit is the mask
+ *   - one sprite from (-0.5, -0.5625) to (511.5, 447.4375) in pixels, texture coordinates
+ *     u 0 to 512 and v 1 to 449 in texels
+ *   - TEXFLUSH: the texture cache flush has no counterpart
+ * The picture is copied into the work capture slot first (the original read the buffer it
+ * drew into, which the port's targets cannot do).
+ */
+#define RENDER_INTERP_WIDTH 512
+#define RENDER_INTERP_HEIGHT 448
+#define RENDER_INTERP_FIX 0x40
+#define RENDER_INTERP_NEUTRAL 0x80808080u
+
+static void xglRenderScanLineInterpolate(void) {
+    ZrFrame *frame;
+    ZrState state;
+    ZrFxRect rect;
+
+    frame = x1_frame_current();
+    if (frame == 0) {
+        return;
+    }
+    zr_target_capture(frame, X1_FRAME_CAPTURE_SCREEN_WORK);
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_FIXED;
+    state.fixed_alpha = RENDER_INTERP_FIX;
+    state.depth_test = ZR_DEPTH_ALWAYS;
+    state.depth_write = 0;
+    state.mask_write = ZR_MASK_FROM_ALPHA;
+    state.texture_alpha = 1;
+    state.filter_linear = 1;
+    state.clamp_u = 1;
+    state.clamp_v = 1;
+    /* Corners with four fraction bits: x from -0.5 to 511.5, y from -0.5625 to 447.4375. */
+    rect.x0 = -8;
+    rect.y0 = -9;
+    rect.x1 = RENDER_INTERP_WIDTH * 16 - 8;
+    rect.y1 = RENDER_INTERP_HEIGHT * 16 - 9;
+    rect.u0 = 0.0f;
+    rect.u1 = 1.0f;
+    rect.v0 = 1.0f / RENDER_INTERP_HEIGHT;
+    rect.v1 = (RENDER_INTERP_HEIGHT + 1.0f) / RENDER_INTERP_HEIGHT;
+    rect.rgba = RENDER_INTERP_NEUTRAL;
+    rect.z = 0;
+    zr_fx_draw_capture_rects(frame, X1_FRAME_CAPTURE_SCREEN_WORK, &state, &rect, 1);
 }
 
 void x1_xglRenderClearOn(void) {
@@ -578,7 +633,7 @@ static void xglRenderMove(void) {
         xglRenderGlobalFade();
     }
     if (x1_ScanLineInterpolate == SCANLINE_INTERP_PACKET && x1_sRender.scene_disabled == 0) {
-        x1_xglPacketInterpolate();
+        xglRenderScanLineInterpolate();
     }
     xglRenderSyncMove();
     x1_FrameCount++;

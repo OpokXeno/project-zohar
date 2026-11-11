@@ -5,29 +5,18 @@
 #include "main/ssd_init.h"
 #include "main/xgl_2.h"
 
-/* One stealth part: two joints, outline widths, end extensions and the
- * longitudinal stretch applied to each of the four cross-section rings. */
-struct NmlStealthDescriptor {
-    int firstJoint;
-    int secondJoint;
-    unsigned char unmodeled_08[4];
-    int sortClass;
-    float firstWidth;
-    float secondWidth;
-    float firstExtension;
-    float secondExtension;
-    float longitudinalStretch[4];
-};
+/*
+ * The functions of the original's model packet builder (nml_packet_add.c) have no port: the
+ * flush of nml_model_set.c draws each block through its nml_emit_ hooks into the scene
+ * renderer, and the filters of nml_filter_set.c draw with the 2D interface and the capture
+ * slots. The register names and values below stay because the flush decodes the original's
+ * register words with them.
+ */
 
 typedef union GsTag {
     u64 value;
     u32 words[2];
 } GsTag;
-
-/* RssdWork storage is defined by main/tu107; its layout is owned by main/tu110. */
-extern RssdWorkFlags x1_RssdWork;
-
-extern const char x1_nmlEmptyName[4];
 
 /* GIF tag words: EOP flag, one register per loop, register A+D. */
 #define NML_GIF_EOP 0x8000
@@ -141,16 +130,5 @@ enum NmlMicrocode {
     NML_UCODE_TEX_ENV = 6, /* NewVu1TexEnvGsKick */
     NML_UCODE_DROP = 7     /* NewVu1DropGsKick */
 };
-
-void x1_nmlPacketAddGsScissor(u64 scissor);
-
-/* Functions and data used by other translation units. */
-void x1_nmlPacketGsInit(void);
-void x1_nmlPacketAddGsFlush(void);
-void x1_nmlPacketAddGsFrame(int frame_base, int frame_mask);
-void x1_nmlPacketAddGsFlushWide(void);
-void x1_nmlPacketAddGsFrame1(int frame_base, int frame_mask);
-void *x1_nmlPacketSetAttributeData16N(const void *data, int count);
-void x1_nmlPacketSetCurrent(void);
 
 #endif /* INCLUDE_MAIN_NML_PACKET_ADD_H */

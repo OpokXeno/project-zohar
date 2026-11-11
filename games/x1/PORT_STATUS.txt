@@ -685,3 +685,6 @@ src/main/menu_system.c
 include/main/menu_system.h
 src/main/menu_model.c
 include/main/menu_model.h
+src/main/xgl_menu.c
+src/main/xgl_menu.h
+include/main/xgl_menu.h

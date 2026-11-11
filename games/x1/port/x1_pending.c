@@ -53,17 +53,6 @@ static void note_once(int *noted, const char *what) {
         note_once(&noted, what);                                                                                       \
     } while (0)
 
-/* ---- The packet list of the original renderer (main/xgl_packet.c) ---- */
-
-/* Callers that still ask for packet memory get none. */
-X1_PENDING XglPacket *x1_xglPacketGetCurrent(void) {
-    X1_PENDING_CALLED();
-    return 0;
-}
-X1_PENDING void x1_xglPacketInterpolate(void) {
-    X1_PENDING_CALLED();
-}
-
 /* ---- The field object test and its debug switches (main/karakama_test.c) ---- */
 
 X1_PENDING signed char x1_printflg;

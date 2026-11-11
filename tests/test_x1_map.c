@@ -311,9 +311,6 @@ STAND_IN void x1_xglRenderDrawFlipPk(XglPacket *packet) {
     (void)packet;
     flip_captures++;
 }
-STAND_IN XglPacket *x1_xglPacketGetCurrent(void) {
-    return 0;
-}
 
 /* The studio light that the map draw asks for. */
 static StudioLight test_light;
