@@ -12,6 +12,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -133,6 +134,9 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         assertion reports, stand-ins of the game that were reached,\n"
                      "                         missing script natives, renderer notices, what the last frame drew\n"
                      "  --no-input             the game sees the pads at rest for the whole run\n"
+                     "  --stats-every SECONDS  write a statistics line to the log every SECONDS of wall time:\n"
+                     "                         the time between frames, the resident and the game memory, the\n"
+                     "                         draws and uploads per frame and the game's own counters\n"
                      "  --set KEY=VALUE        a setting for this run only, not written to the settings file,\n"
                      "                         for example --set video.scale=integer. May be given several times\n"
                      "  --override PATH        mount a folder or pack over the game's data for this run: a file\n"
@@ -231,6 +235,8 @@ int main(int argc, char **argv) {
             args.report = value();
         else if (!std::strcmp(argv[i], "--no-input"))
             args.no_input = true;
+        else if (!std::strcmp(argv[i], "--stats-every"))
+            args.stats_every = std::max(0, std::atoi(value()));
         else if (!std::strcmp(argv[i], "--set"))
             args.settings.push_back(value());
         else if (!std::strcmp(argv[i], "--override"))

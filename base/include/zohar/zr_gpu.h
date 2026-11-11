@@ -242,6 +242,7 @@ typedef struct ZrGpuStats {
     /* Measured once at device creation: the rate of one upload of a few megabytes through the
      * path the frames use, in MiB per second. */
     uint32_t upload_rate_mib_s;
+    uint64_t texture_write_bytes; /* texture pixels uploaded */
 } ZrGpuStats;
 /* Below this upload rate the layer warns that its upload memory is not in host memory. */
 enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };

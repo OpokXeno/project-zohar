@@ -375,7 +375,9 @@ void x1_DebDispItemBox(void) {
  * its part or model number, then one line per detail for its kind.
  */
 void x1_DispDebugUwamono(void) {
-    int screen[3];
+    /* xglRotTransPers stores four words (x, y, z and 1/w). The original declared three and the
+     * store wrote the fourth into the next word of the stack frame; it has its place here. */
+    int screen[4];
     Vector4 offset;
     int i;
 

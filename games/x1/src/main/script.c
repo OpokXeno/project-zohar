@@ -1750,6 +1750,13 @@ static int DB_stageSelect(XglTaskPrefix *prefix) {
         x1_xglFontDebugPrintf(8, 32, "Entrance:");
         if (slider->state == SCRIPT_WINDOW_STATE_DONE) {
             value = slider->value;
+            /* The map slider runs to 2000 and many numbers name no map. The original loaded
+             * them anyway and the loader copied the map's name from address 0. A number
+             * without a name loads nothing here, as the slider showed no name for it. */
+            if (value >= 0 && x1_MapGetName(task->map_no) == 0) {
+                ZDBG_ORIGINAL_BUG("DB_stageSelect: a map number without a map");
+                value = -1;
+            }
             if (value >= 0) {
                 task->loaded_map = value;
                 x1_LoadMap2(task->map_no, value);
@@ -2045,7 +2052,10 @@ void x1_SCRIPT_debugMenu(ScriptMenuTask *task) {
             }
 
         } while (0);
-        created->owner->saved_kind = task->owner->saved_kind;
+        /* The original went on through a null task when the scheduler had no free slot, reading
+         * the owner from address 0x1C. Both owners are the field loop record. */
+        if (created != 0)
+            created->owner->saved_kind = task->owner->saved_kind;
         break;
     case DEBUG_MENU_WIND:
         do {

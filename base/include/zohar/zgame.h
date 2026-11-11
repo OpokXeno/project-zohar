@@ -61,6 +61,9 @@ typedef struct ZGameModule {
      * null for the console pad's table of the input module. */
     const ZiAction *input_actions;
     int input_action_count;
+    /* Writes a short line of the game's own counters (tasks, memory) for the program's periodic
+     * statistics (--stats-every), on the main thread. Null for none. */
+    void (*stats_text)(char *buffer, int size);
 } ZGameModule;
 
 ZOHAR_EXTERN_C_END

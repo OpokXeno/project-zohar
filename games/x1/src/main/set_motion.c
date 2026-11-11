@@ -3,6 +3,7 @@
 #include "main/game_loop_state.h"
 #include "main/enemy_1.h"
 #include "main/enemy_3.h"
+#include "zohar/zlog.h"
 #include "main/get.h"
 #include "main/Undulate.h"
 #include "main/act_1.h"
@@ -930,12 +931,26 @@ void x1_Refresh_Homing(struct Actor *x1_actor) {
  */
 void x1_Disp_Homing(void) {
     Actor *debug_actor = &x1_actor[x1_DebugActor];
-    EnemyWorkEntry *state = &x1_enepc[debug_actor->number];
+    EnemyWorkEntry *state;
     short nearest = -1;
     float nearest_distance;
     short d;
     short i;
     short k;
+
+    /* The enemy page of the debug menu can choose any of the 64 actors, and only the first 16
+     * have an enemy record. The original edited and drew the bytes behind the table for the
+     * others, every field frame. An actor without a record has no homing graph here. */
+    if (debug_actor->number >= ENEMY_COUNT) {
+        static int reported;
+
+        if (!reported) {
+            reported = 1;
+            ZDBG_ORIGINAL_BUG("Disp_Homing: the debug actor has no enemy record");
+        }
+        return;
+    }
+    state = &x1_enepc[debug_actor->number];
 
     if (x1_GameLoopState.controlled_actor->number != x1_DebugActor) {
         nearest_distance = HOMING_SEARCH_RANGE;

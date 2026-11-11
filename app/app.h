@@ -37,6 +37,7 @@ struct AppArgs {
     bool no_input = false;            /* the game sees the pads at rest for the whole run */
     std::vector<std::string> settings; /* KEY=VALUE settings for this run only (--set and the display options) */
     std::vector<std::string> overrides; /* folders and packs mounted over the game's data (--override) */
+    int stats_every = 0;              /* a statistics line in the log every this many seconds, 0 for none */
 };
 
 /* The game modules linked into the program. */

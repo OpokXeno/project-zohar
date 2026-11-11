@@ -8,9 +8,11 @@
  * then opens the script debug menu with R3, chooses Tool (game mode 7, the event tools of
  * main/db_light_write.c), changes the cursor mode with Circle and Up and leaves with START.
  * It opens the script debug menu again, chooses Light, edits the colour of the first light
- * with Right and leaves the editor with Cross. It checks the game mode, the pages and the
- * cursors, the light record of the studio, and the battle switches of overlay 1, which stay
- * off.
+ * with Right and leaves the editor with Cross. It opens ScriptExec (the file dialog of the
+ * developers' script folder, empty on the disc) and closes it with Cross, MemoryInfo and Wind
+ * and closes them with Cross (Wind on the second pad, which it reads), then asks the debug
+ * menu's Change leader row for a leader number without data, which the row refuses. It checks the game mode, the pages and the cursors, the
+ * light record of the studio, the leader, and the battle switches of overlay 1, which stay off.
  *
  * Pictures of the game target are written to PICTURE_FOLDER for looking at. Exit code 77
  * means that the packs or a graphics device are not there and the test was skipped. */
@@ -21,6 +23,7 @@
 #include "main/game_debug_menu.h"
 #include "main/game_loop_state.h"
 #include "main/karakama_test.h"
+#include "main/party.h"
 #include "main/twsys_init.h"
 #include "main/xgl_light.h"
 #include "main/xgl_mc.h"
@@ -68,6 +71,8 @@ enum {
     BUTTON_RIGHT = 14
 };
 #define GAMEPAD_ID 9
+/* The second controller: the wind editor reads its Cross from the second pad. */
+#define GAMEPAD_ID_2 10
 
 #define ROUND_LIMIT 8000
 
@@ -117,14 +122,18 @@ static void write_picture(const char *name) {
 }
 
 /* ---- The script, on the main thread's turn ---- */
-static void button(int which, int down) {
+static void button_of(int device, int which, int down) {
     ZpEvent e;
     memset(&e, 0, sizeof(e));
     e.type = ZP_EVENT_GAMEPAD_BUTTON;
-    e.a = GAMEPAD_ID;
+    e.a = device;
     e.b = which;
     e.c = down;
     zi_handle_event(&e);
+}
+
+static void button(int which, int down) {
+    button_of(GAMEPAD_ID, which, down);
 }
 
 #define BUTTON_KINDS 16
@@ -159,10 +168,29 @@ enum {
     STEP_TOOLS,       /* the event tools: the cursor mode, START */
     STEP_LIGHT_MENU,  /* R3, the script debug menu: Light */
     STEP_LIGHT,       /* the light editor: Right, Cross */
+    STEP_EXEC_MENU,   /* R3, the script debug menu: ScriptExec */
+    STEP_EXEC,        /* the file dialog: Down, Circle on the empty list, Cross */
+    STEP_MEMORY_MENU, /* R3: MemoryInfo, then Cross */
+    STEP_WIND_MENU,   /* R3: Wind, then Cross */
+    STEP_LEADER,      /* SELECT, the Change leader row: a number without data, Circle */
     STEP_DONE
 };
 static int step, since;
 static int seen_menu, seen_pages, seen_flag, seen_tools, seen_cursor_mode, seen_light;
+static int seen_exec, seen_memory, seen_wind, seen_leader;
+static unsigned short leader_before;
+static int tasks_before;
+
+/* The tasks of the field loop's scheduler: the dialogs of the script debug menu are tasks there. */
+static int field_tasks(void) {
+    int count = 0;
+
+    if (x1_GameLoopState.scheduler == 0)
+        return 0;
+    for (XglTaskPrefix *task = x1_GameLoopState.scheduler->active_head; task != 0; task = task->next)
+        count++;
+    return count;
+}
 static unsigned char credit_before;
 static float light_before;
 
@@ -299,8 +327,95 @@ static void script(void) {
         if (since == 90) {
             CHECK(x1_GameLoopState.kind == MODE_FIELD);
             write_picture("field_after");
+            enter(STEP_EXEC_MENU);
+        }
+        break;
+    case STEP_EXEC_MENU:
+        if (since == 30)
+            tasks_before = field_tasks();
+        if (since == 40)
+            press(BUTTON_R3);
+        if (choose_item(90, 0))
+            enter(STEP_EXEC);
+        break;
+    case STEP_EXEC:
+        /* The dialog is a task of the field loop while it is open. */
+        if (since == 30) {
+            seen_exec = field_tasks() == tasks_before + 1;
+            CHECK(seen_exec);
+            write_picture("script_exec");
+            press(BUTTON_DOWN);
+        }
+        if (since == 50)
+            press(BUTTON_CROSS);
+        if (since == 80) {
+            CHECK(field_tasks() == tasks_before);
+            CHECK(x1_GameLoopState.kind == MODE_FIELD);
+            enter(STEP_MEMORY_MENU);
+        }
+        break;
+    case STEP_MEMORY_MENU:
+        if (since == 40)
+            press(BUTTON_R3);
+        choose_item(90, 5);
+        if (since == 190) {
+            seen_memory = field_tasks() == tasks_before + 1;
+            CHECK(seen_memory);
+            press(BUTTON_CROSS);
+        }
+        if (since == 220) {
+            CHECK(field_tasks() == tasks_before);
+            enter(STEP_WIND_MENU);
+        }
+        break;
+    case STEP_WIND_MENU:
+        if (since == 40)
+            press(BUTTON_R3);
+        choose_item(90, 6);
+        if (since == 190)
+            CHECK(field_tasks() == tasks_before + 1);
+        if (since == 200)
+            button_of(GAMEPAD_ID_2, BUTTON_CROSS, 1);
+        if (since == 202)
+            button_of(GAMEPAD_ID_2, BUTTON_CROSS, 0);
+        if (since == 230) {
+            seen_wind = x1_GameLoopState.kind == MODE_FIELD && field_tasks() == tasks_before;
+            CHECK(seen_wind);
+            enter(STEP_LEADER);
+        }
+        break;
+    case STEP_LEADER:
+        /* SELECT is tapped until the debug menu is open, then its first page is chosen. */
+        if (x1_GameLoopState.kind != MODE_DEBUG_MENU && since < 400 && since % 40 == 20)
+            press(BUTTON_SELECT);
+        if (x1_GameLoopState.kind == MODE_DEBUG_MENU && since < 1000) {
+            if (since % 12 == 0 && x1_GameLoopState.debug_menu.fields.page != 0)
+                press(BUTTON_R1);
+            else if (since % 12 == 0 && x1_GameLoopState.debug_work.menu.cursor != 1)
+                press(BUTTON_UP);
+            else if (since % 12 == 0 && x1_GameLoopState.debug_work.menu.leader_battle_id < 7)
+                press(BUTTON_RIGHT);
+            else if (since % 12 == 0 && since < 1000) {
+                leader_before = x1_PartyDataGet()->leader_battle_id;
+                press(BUTTON_CIRCLE);
+                since = 1000;
+            }
+        }
+        if (since == 1030) {
+            seen_leader = x1_PartyDataGet()->leader_battle_id == leader_before && leader_before < 7;
+            CHECK(seen_leader);
+            write_picture("debug_menu_leader");
+            press(BUTTON_SELECT);
+        }
+        if (since == 1060) {
+            CHECK(x1_GameLoopState.kind == MODE_FIELD);
             enter(STEP_DONE);
             zrt_coop_request_exit(0);
+        }
+        if (since == 999) {
+            fprintf(stderr, "the leader row was not reached (kind %d)\n", x1_GameLoopState.kind);
+            failures++;
+            since = 1029;
         }
         break;
     default: break;
@@ -385,6 +500,8 @@ int main(int argc, char **argv) {
     added.type = ZP_EVENT_GAMEPAD_ADDED;
     added.a = GAMEPAD_ID;
     zi_handle_event(&added);
+    added.a = GAMEPAD_ID_2;
+    zi_handle_event(&added);
 
     memset(&args, 0, sizeof(args));
     args.render = context;
@@ -408,6 +525,7 @@ int main(int argc, char **argv) {
 
     CHECK(step == STEP_DONE);
     CHECK(seen_menu && seen_pages && seen_flag && seen_tools && seen_cursor_mode && seen_light);
+    CHECK(seen_exec && seen_memory && seen_wind && seen_leader);
     CHECK(x1_plMutekiGet() == 0 && x1_enMutekiGet() == 0 && x1_plIchigekiGet() == 0);
     printf("%d rounds, %u frames, %d errors in the log\n", rounds, x1_frame_flips(), log_errors);
     printf("%d failures\n", failures);

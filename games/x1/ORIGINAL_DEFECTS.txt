@@ -214,6 +214,39 @@ B12 The script debug menu's file dialogs without a browser and a resource arena
           or override that holds host0:\home\xeno\script\.filelist and the files fills the
           list, and .evt and .rc files run as in the development build. The .rc files load
           into an arena of 64 KiB; a file that is not read runs nothing. Each case reported.
+    The same menu: SCRIPT_debugMenu goes on through a null task when MemoryInfo finds the
+          scheduler full (a read at 0x1C); the port skips the write, whose two sides are the
+          same record.
+
+B13 Values of the field debug menu and the script debug menu that have no data
+    Sites: src/main/game_debug_menu.c, PauseMenuPage3 (Change leader) and PauseMenuPage2
+          (model number check); src/main/script.c, DB_stageSelect (BgChange);
+          src/main/pause_menu_page_enemy.c, PauseMenuPageEnemy; src/main/set_motion.c,
+          Disp_Homing; src/main/res_get_path.c, RES_loadFileSubMap with src/main/face_point.c,
+          xglCullingMapSet, and src/main/game.c, Game_Data_Push and Game_Data_Pop.
+    Original: the rows take values without a bound and use them as indexes. Change leader
+          stores any number (0 to 65535) and loads the leader's resources with it, which reads
+          the seven-entry table of the leaders' foot-step names and the model tables behind
+          their ends. The model number check runs to 255 and clears a flag of x1_actor[n] or
+          x1_MapUnit[n], tables of 64. BgChange accepts map numbers to 2000 and the map loader
+          copies the name of a number without a map from address 0. The enemy page and the
+          homing editor (Disp_Homing, run every field frame for the actor the enemy page chose)
+          read and edit enepc[n] by the actor's slot, a table of 16, for any of the 64 actors.
+          A map folder of the debug menu without the map (data\map\test\) leaves the map's model
+          address behind the map header, and the culling set-up and the battle's hidden parts
+          read it.
+    Observable: on the console, garbage on the debug pages and writes into the data behind the
+          tables; on the host, reads and writes outside the objects (the sanitizer stops
+          Disp_Homing on actor 62 and xglCullingMapSet after the test map folder).
+    Port: a leader number without an entry in the leaders' tables (7 or more) is refused and
+          the leader is kept; a model number past the table shows no unit; a map number without
+          a name loads nothing; an actor without an enemy record shows an empty record and has
+          no homing graph; a map without a model file has no model (no culling volumes, no
+          hidden parts). The rows behave as before for every value that has data. Reported.
+    Also src/main/pause_menu_page_uwamono.c, DispDebugUwamono (the object labels of the
+          object debug page and of KarakamaTest's CF test): xglRotTransPers stores four words
+          into an array of three, the fourth into the next word of the stack frame. The array
+          has four words here (no observable result).
 
 # ==============================================================================================
 # Class a: reproduced, no option

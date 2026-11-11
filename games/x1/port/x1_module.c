@@ -17,6 +17,9 @@
 #include "main/xgl_cd.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
+#include "main/game_loop_state.h"
+
+#include <stdio.h>
 
 #include "zohar/zlog.h"
 #include "zohar/zrt.h"
@@ -60,6 +63,20 @@ static int run(const ZGameRunArgs *args) {
     reason = x1_xglThreadExitReason();
     x1_run_report_write(reason);
     return reason;
+}
+
+/* The game's counters for the program's statistics line: the game mode, the tasks of the field
+ * loop's scheduler and the current scene. */
+static void stats_text(char *buffer, int size) {
+    int tasks = 0;
+    const XglTaskPrefix *task;
+
+    if (x1_GameLoopState.scheduler != 0) {
+        for (task = x1_GameLoopState.scheduler->active_head; task != 0 && tasks < 100000; task = task->next)
+            tasks++;
+    }
+    snprintf(buffer, (size_t)size, "mode=%u field-tasks=%d event=%d", (unsigned int)x1_GameLoopState.kind, tasks,
+             (int)x1_GameLoopState.current_event_id);
 }
 
 static const ZGameDiscSpec discs[] = {
@@ -182,4 +199,5 @@ const ZGameModule x1_game_module = {
     argument_help,
     input_actions,
     (int)(sizeof(input_actions) / sizeof(input_actions[0])),
+    stats_text,
 };

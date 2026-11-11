@@ -69,6 +69,8 @@ enum DebugFlagRow {
 #define SNAP_QUALITY_MAX 100
 /* Snapshot file names are "game<digit>000". */
 #define SNAPSHOT_NUMBER_COUNT 10
+/* Leader numbers with an entry in the leaders' tables (RES_GetLeaderSeName). */
+#define DEBUG_LEADER_ID_COUNT 7
 /* Selectable variants: debug map path sets, scene paths, scanline modes. */
 #define DEBUG_MAP_PATH_COUNT 3
 #define DEBUG_SCENE_PATH_COUNT 20

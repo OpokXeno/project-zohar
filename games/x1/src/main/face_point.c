@@ -852,6 +852,9 @@ void x1_xglCullingMapSet(const void *cullingMap) {
 
     s_inCulling.count = 0;
     s_inCulling.source = 0;
+    /* A map without a model file has no name record: no culling volumes. */
+    if (nameSource == 0)
+        return;
     if (strlen(nameSource->name_with_prefix) < 32) {
         strcpy(s_inCulling.name, &nameSource->name_with_prefix[1]);
     }

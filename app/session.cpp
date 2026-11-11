@@ -15,6 +15,7 @@
 #include "zohar/zp.h"
 #include "zohar/zstr.h"
 #include "zohar/zr.h"
+#include "zohar/zr_gpu.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
 
@@ -85,7 +86,83 @@ struct Session {
      * a hidden or a deterministic run, whose windows have no focus to lose. */
     ZcfgOption *pause_unfocused = nullptr;
     bool unfocused = false; /* the window lost the focus and has not had it back */
+    /* The periodic statistics line (--stats-every): its period, the game's own counters, and
+     * the sums of the current period. */
+    uint64_t stats_period_ns = 0;
+    const ZGameModule *game = nullptr;
+    uint64_t stats_start_ns = 0, stats_last_turn_ns = 0, stats_session_start_ns = 0;
+    uint64_t stats_turns = 0, stats_turn_sum_ns = 0, stats_turn_max_ns = 0, stats_frames_start = 0;
+    uint64_t stats_upload_bytes = 0, stats_draws = 0;
 };
+
+/* The resident memory of the process in KiB, 0 where the system does not say. */
+uint64_t resident_kib() {
+#ifdef __linux__
+    FILE *status = std::fopen("/proc/self/status", "r");
+    uint64_t kib = 0;
+    if (!status)
+        return 0;
+    char line[256];
+    while (std::fgets(line, sizeof(line), status)) {
+        unsigned long long value = 0;
+        if (std::sscanf(line, "VmRSS: %llu kB", &value) == 1) {
+            kib = value;
+            break;
+        }
+    }
+    std::fclose(status);
+    return kib;
+#else
+    return 0;
+#endif
+}
+
+/* Adds this turn to the statistics and writes one line per period of wall time: the turns and the
+ * pictures of the period, the average and the longest time between two turns, the resident memory,
+ * the game memory, the draws and the uploads per turn, the textures, and the game's own counters.
+ * The render counters are those of the last picture, sampled once per turn. */
+void stats_turn(Session *s) {
+    if (!s->stats_period_ns)
+        return;
+    uint64_t now = zp_time_ns();
+    if (!s->stats_start_ns) {
+        s->stats_start_ns = s->stats_session_start_ns = s->stats_last_turn_ns = now;
+        s->stats_frames_start = zr_context_frames(s->render);
+        return;
+    }
+    uint64_t interval = now - s->stats_last_turn_ns;
+    s->stats_last_turn_ns = now;
+    s->stats_turns++;
+    s->stats_turn_sum_ns += interval;
+    s->stats_turn_max_ns = std::max(s->stats_turn_max_ns, interval);
+    ZrGpuStats gpu = {};
+    zr_gpu_last_stats(&gpu);
+    s->stats_upload_bytes += gpu.vertex_bytes + gpu.index_bytes + gpu.uniform_bytes + gpu.texture_write_bytes;
+    s->stats_draws += gpu.draws;
+    if (now - s->stats_start_ns < s->stats_period_ns)
+        return;
+    uint64_t frames = zr_context_frames(s->render);
+    uint64_t pictures = frames - s->stats_frames_start;
+    double turns = static_cast<double>(std::max<uint64_t>(s->stats_turns, 1));
+    ZmemInfo memory = {};
+    zmem_info(&memory);
+    char game_text[256] = "";
+    if (s->game && s->game->stats_text)
+        s->game->stats_text(game_text, sizeof(game_text));
+    zlog_write(s->log, ZLOG_INFO,
+               "stats: t=%.0fs turns=%llu pictures=%llu turn-ms avg=%.2f max=%.1f rss=%.1fMiB game-mem=%.1fMiB "
+               "draws/turn=%.0f upload-KiB/turn=%.1f textures=%u (%.1fMiB) %s",
+               static_cast<double>(now - s->stats_session_start_ns) / 1e9,
+               static_cast<unsigned long long>(s->stats_turns), static_cast<unsigned long long>(pictures),
+               static_cast<double>(s->stats_turn_sum_ns) / turns / 1e6, static_cast<double>(s->stats_turn_max_ns) / 1e6,
+               static_cast<double>(resident_kib()) / 1024.0, static_cast<double>(memory.live_bytes) / 1048576.0,
+               static_cast<double>(s->stats_draws) / turns, static_cast<double>(s->stats_upload_bytes) / turns / 1024.0,
+               gpu.textures, static_cast<double>(gpu.texture_bytes) / 1048576.0, game_text);
+    s->stats_start_ns = now;
+    s->stats_frames_start = frames;
+    s->stats_turns = s->stats_turn_sum_ns = s->stats_turn_max_ns = 0;
+    s->stats_upload_bytes = s->stats_draws = 0;
+}
 
 /* Whether the guide button of a gamepad drives a control of the game in the profile in effect
  * for that gamepad: then it belongs to the game and does not open the settings page. */
@@ -357,6 +434,7 @@ bool service(void *user) {
         s->last_turn_ns = now;
         zr_context_set_overlay(s->render, zdbg_overlay_build(s->overlay));
     }
+    stats_turn(s);
     /* In a deterministic run the sound follows the frames: what they have lasted is mixed now. */
     if (s->step) {
         za_dev_step_to(zrt_clock_step_ns());
@@ -591,6 +669,8 @@ int app_run_session(const AppArgs &args) {
     run.argc = static_cast<int>(game_argv.size());
     run.argv = game_argv.data();
     run.report_path = args.report.empty() ? nullptr : args.report.c_str();
+    s.game = game;
+    s.stats_period_ns = static_cast<uint64_t>(args.stats_every) * 1000000000ull;
     int reason = game->run(&run);
     /* The run may end right after the frame that a capture asks for. */
     if (!s.capture_path.empty())

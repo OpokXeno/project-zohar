@@ -227,8 +227,14 @@ static inline int wrappedEnemyDebugPage(int page, int increment) {
  * and the frame-60 mode, then the page selected by Page_0 is printed.
  */
 void x1_PauseMenuPageEnemy(void) {
+    /* The record of an actor without an enemy record. */
+    static const EnemyWorkEntry noEnemy;
     const Actor *selected = &x1_actor[x1_DebugActor];
-    const EnemyWorkEntry *enemy = &x1_enepc[selected->number];
+    /* The page reads the enemy record by the actor's slot number, and only the first 16 actors
+     * have one. The original read behind the table for the others and printed what lay there,
+     * and its labels came from tables indexed by those bytes. The page shows an empty record
+     * for them. */
+    const EnemyWorkEntry *enemy = selected->number < ENEMY_COUNT ? &x1_enepc[selected->number] : &noEnemy;
     const EnemyParams *parameters = &selected->enemy;
     int line_spacing;
     short y;

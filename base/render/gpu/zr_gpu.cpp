@@ -1337,6 +1337,7 @@ void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int wid
     layout.bytesPerRow = static_cast<uint32_t>(width) * 4;
     layout.rowsPerImage = static_cast<uint32_t>(height);
     WGPUExtent3D size = {static_cast<uint32_t>(width), static_cast<uint32_t>(height), 1};
+    d->stats.texture_write_bytes += static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4;
     wgpuQueueWriteTexture(d->queue, &destination, pixels, static_cast<size_t>(width) * static_cast<size_t>(height) * 4,
                           &layout, &size);
 }

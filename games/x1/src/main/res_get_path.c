@@ -3016,8 +3016,11 @@ static int RES_loadFileSubMap(int scene_id) {
     map_name = x1_MapGetName(scene_id);
 
     file_size = map_fetch(map_name, x1_lexSuffix, at);
+    /* The original kept the address behind the header when the map had no model file (a map
+     * folder of the debug menu without the map), and the readers of the model read whatever lay
+     * there. The map has no model here, as it has no texture or id file. */
     if (state != 0)
-        state->lex_file = res_at(at);
+        state->lex_file = file_size > 0 ? res_at(at) : 0;
     if (file_size > 0) {
         at += round_16(file_size);
         logical += (int)round_16(file_size);

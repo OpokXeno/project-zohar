@@ -8,6 +8,7 @@
 #include "game_debug_menu.h"
 #include "main/game_debug_menu.h"
 
+#include "zohar/zlog.h"
 #include "zohar/zmem.h"
 
 char x1_hexIdFormat[];
@@ -207,6 +208,18 @@ static void PauseMenuPage2(void) {
             }
             kind = x1_GameLoopState.debug_work.menu.target.model_number_check & MODEL_CHECK_KIND_MASK;
             slot = x1_GameLoopState.debug_work.menu.target.model_number_check & MODEL_CHECK_INDEX_MASK;
+            /* The index goes to 255 and the tables have 64 entries. The original cleared the
+             * flag of a record behind the table; a number past the table shows nothing here. */
+            if ((kind == MODEL_CHECK_ACTOR && slot >= ACTOR_COUNT) ||
+                (kind == MODEL_CHECK_MAP_UNIT && slot >= MAP_UNIT_COUNT)) {
+                static int reported;
+
+                if (!reported) {
+                    reported = 1;
+                    ZDBG_ORIGINAL_BUG("debug flag page, model number check: a number past the actor or map unit table");
+                }
+                kind = 0;
+            }
             switch (kind) {
             case MODEL_CHECK_ACTOR: x1_actor[slot].flags &= ~ACTOR_CHECK_HIDDEN; break;
             case MODEL_CHECK_MAP_UNIT: x1_MapUnit[slot].flags &= ~MAP_UNIT_CHECK_HIDDEN; break;
@@ -492,6 +505,14 @@ static void PauseMenuPage3(void) {
             break;
         }
         case DEBUG_ROW_CHANGE_LEADER:
+            /* The row has no bound. The original stored any number and loaded the leader's
+             * resources with it, which indexes the table of the leaders' foot-step sound names
+             * (RES_GetLeaderSeName, seven entries) and reads past it. A number without an
+             * entry there names no leader: the row refuses it and keeps the leader. */
+            if (x1_GameLoopState.debug_work.menu.leader_battle_id >= DEBUG_LEADER_ID_COUNT) {
+                ZDBG_ORIGINAL_BUG("debug menu, Change leader: a leader number past the leaders' tables");
+                break;
+            }
             x1_PartyDataGet()->leader_battle_id = x1_GameLoopState.debug_work.menu.leader_battle_id;
             x1_GameCfPlayerLoadResource(0);
             break;

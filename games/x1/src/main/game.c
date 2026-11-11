@@ -467,9 +467,10 @@ void x1_Game_Data_Push(void) {
     for (index = 0; index < GAME_HIDDEN_PART_WORDS; index++) {
         x1_GameLoopState.hidden_parts[index] = 0;
     }
-    model = (NmlModel *)x1_GameLoopState.map->lex_file;
-    block_offsets = model->blockOffsets;
-    for (index = 0; index < model->blockCount; index++) {
+    /* A map without a model (a debug menu map change that found no file) hides no part. */
+    model = x1_GameLoopState.map != 0 ? (NmlModel *)x1_GameLoopState.map->lex_file : 0;
+    block_offsets = model != 0 ? model->blockOffsets : 0;
+    for (index = 0; model != 0 && index < model->blockCount; index++) {
         block = (NmlModelBlock *)((u8 *)model + block_offsets[index]);
         if ((block->flags & NML_BLOCK_FLAG_HIDDEN) != 0) {
             int part_index = block->partId;
@@ -553,8 +554,8 @@ void x1_Game_Data_Pop(void) {
             x1_ClearUwamonoEffect(map_unit);
         }
     }
-    model = (NmlModel *)x1_GameLoopState.map->lex_file;
-    for (index = 0; index < GAME_HIDDEN_PART_WORDS; index++) {
+    model = x1_GameLoopState.map != 0 ? (NmlModel *)x1_GameLoopState.map->lex_file : 0;
+    for (index = 0; model != 0 && index < GAME_HIDDEN_PART_WORDS; index++) {
         for (bit = 0; bit < GAME_HIDDEN_PART_BITS_PER_WORD; bit++) {
             /* Signed shift: the original uses SRAV before testing the bit. */
             if (((int)x1_GameLoopState.hidden_parts[index] >> bit) & 1)
