@@ -302,6 +302,16 @@ int app_run_session(const AppArgs &args) {
     std::string render_pack = pack.substr(0, pack.find_last_of("/\\") + 1) + "render.zpk";
     if (zfs_mount_pack(files, render_pack.c_str(), 0, nullptr) != Z_OK)
         zlog_write(s.log, ZLOG_WARN, "no render pack at %s: text and textures will be missing", render_pack.c_str());
+    /* The project data pack beside the program holds the game text tables (decision 017). It is
+     * mounted below the game's packs, so that a file of the same path in a pack or folder above it
+     * replaces a table. */
+    char program_folder[1024];
+    if (zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder)) == Z_OK) {
+        std::string project_pack = std::string(program_folder) + game->id + ".project.zpk";
+        if (zfs_mount_pack(files, project_pack.c_str(), -1, nullptr) != Z_OK)
+            zlog_write(s.log, ZLOG_WARN, "no project data pack at %s: the game text will be missing",
+                       project_pack.c_str());
+    }
 
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";

@@ -19,3 +19,22 @@ target_link_libraries(zscript PRIVATE zohar_base zohar_warnings)
 
 add_executable(zview zview/main.cpp)
 target_link_libraries(zview PRIVATE zohar_base zohar_stb zohar_warnings)
+
+add_executable(zpack zpack/main.cpp)
+target_link_libraries(zpack PRIVATE zohar_base zohar_warnings)
+
+# The project data pack of Episode I beside the program: the game text tables (decision 017).
+# The session mounts it below the user's packs.
+if(TARGET zohar_x1_port)
+    file(GLOB _x1_text_tables CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/games/x1/text/*.txt")
+    # Beside the program: the folder the program is built in (it sets no output folder of its own).
+    get_target_property(_zohar_folder zohar BINARY_DIR)
+    set(_x1_project_pack "${_zohar_folder}/x1.project.zpk")
+    add_custom_command(OUTPUT "${_x1_project_pack}"
+        COMMAND zpack "${_x1_project_pack}" "${PROJECT_SOURCE_DIR}/games/x1" ${_x1_text_tables}
+        DEPENDS zpack ${_x1_text_tables}
+        COMMENT "Writing the project data pack x1.project.zpk"
+        VERBATIM)
+    add_custom_target(zohar_x1_project_pack ALL DEPENDS "${_x1_project_pack}")
+    add_dependencies(zohar zohar_x1_project_pack)
+endif()

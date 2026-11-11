@@ -15,6 +15,7 @@
 #include "main/game_snap_shot.h"
 #include "main/xgl_jpeg.h"
 #include "main/game_pause_disp.h"
+#include "x1_text.h"
 #include "main/act_1.h"
 #include "main/game_radar.h"
 #include "main/save_block.h"
@@ -596,6 +597,11 @@ int main(void) {
     files = zfs_create(2);
     if (!files || zfs_mount_pack(files, MAIN_PACK, 0, 0) != 0 || zfs_mount_pack(files, RENDER_PACK, 0, 0) != 0) {
         printf("cannot mount the packs\n");
+        return 1;
+    }
+    /* The pause prompts are game text: the project data pack the build writes holds them. */
+    if (zfs_mount_pack(files, X1_PROJECT_PACK, -1, 0) != 0 || x1_text_mount(files, X1_TEXT_LANGUAGE) != 0) {
+        printf("cannot read the game text of %s\n", X1_PROJECT_PACK);
         return 1;
     }
     memset(&args, 0, sizeof(args));

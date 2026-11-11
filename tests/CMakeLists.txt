@@ -63,7 +63,9 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
     add_test(NAME check_includes COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/check_includes.py ${PROJECT_SOURCE_DIR})
     add_test(NAME legal_scan_source COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py source ${PROJECT_SOURCE_DIR})
+    # The programs hold no name and no string of the game text tables (decision 017).
     add_test(NAME legal_scan_binary COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/ci/legal_scan.py binary
+             --text ${PROJECT_SOURCE_DIR}/games/x1/text
              $<TARGET_FILE:zohar> $<TARGET_FILE:zconv> $<TARGET_FILE:zimgcmp>)
 endif()
 
@@ -85,6 +87,13 @@ if(TARGET zohar_x1_main)
     add_executable(test_x1_thread test_x1_thread.c)
     target_link_libraries(test_x1_thread PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_thread COMMAND test_x1_thread)
+
+    # The game text tables: the project data pack beside the program, a replaced table, cells.
+    add_executable(test_x1_text test_x1_text.c)
+    target_link_libraries(test_x1_text PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
+    add_dependencies(test_x1_text zohar_x1_project_pack)
+    get_target_property(_zohar_folder zohar BINARY_DIR)
+    add_test(NAME test_x1_text COMMAND test_x1_text ${_zohar_folder}/x1.project.zpk ${CMAKE_CURRENT_BINARY_DIR})
 
     add_executable(test_x1_pad test_x1_pad.c)
     target_link_libraries(test_x1_pad PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
@@ -382,6 +391,8 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_field_screens PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base zohar_stb)
     target_include_directories(test_x1_field_screens PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
     target_link_options(test_x1_field_screens PRIVATE -Wl,--allow-multiple-definition)
+    target_compile_definitions(test_x1_field_screens PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+    add_dependencies(test_x1_field_screens zohar_x1_project_pack)
     add_test(NAME test_x1_field_screens COMMAND test_x1_field_screens)
     set_tests_properties(test_x1_field_screens PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
 

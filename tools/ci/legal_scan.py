@@ -2,7 +2,7 @@
 """Legal scans of the repository and of built programs.
 
   legal_scan.py source [root]      scans the tracked source tree
-  legal_scan.py binary <file>...   scans built executables
+  legal_scan.py binary [--text <folder>]... <file>...   scans built executables
 
 The source scan fails on:
   - files that are disc data by their first bytes (packed game files, console
@@ -12,8 +12,11 @@ The source scan fails on:
 It also reports the number of inline assembly statements. That number does not
 fail the scan: later milestones lower it to zero.
 
-The binary scan fails on title or publisher names inside the program and on
-imports of network functions.
+The binary scan fails on title, publisher and character names inside the program, on
+imports of network functions and, with --text, on any string of the game text tables in
+the folder that the program holds as a whole string of its own (decision 017: the text
+lives in the project data pack, not in the program). Strings shorter than six bytes or
+with fewer than three letters are not looked for, they match words of the code by chance.
 
 The words searched for are stored here in a shifted form so that this script
 does not trip its own scan and no such name sits in the repository in clear.
@@ -29,7 +32,11 @@ def unshift(text):
 
 
 # Names that must not appear in a released program (stored shifted by one).
-DENY_NAMES = [unshift(w) for w in ("yfoptbhb", "obndp", "npopmjuitpgu", "npopmjui!tpgu", "tpoz!dpnqvufs")]
+DENY_NAMES = [unshift(w) for w in ("yfoptbhb", "obndp", "npopmjuitpgu", "npopmjui!tpgu", "tpoz!dpnqvufs", "lpt.npt")]
+# Short marks that must not appear either (stored shifted by one). A short name can occur by
+# chance in binary data, so it only counts as a word inside a run of printable characters.
+DENY_SHORT_NAMES = [unshift(w) for w in ("qt3", "qtuxp")]
+DENY_LONG_MARKS = [unshift(w) for w in ("qmbztubujpo",)]
 # Prefixes and headers of the development kit (stored shifted by one).
 SDK_CALL = re.compile(r"\b(" + "|".join(unshift(w) for w in ("tdf", "Tdf", "TDF`")) + r")[A-Z_][A-Za-z0-9_]*")
 SDK_HEADERS = [unshift(w) for w in (
@@ -130,11 +137,71 @@ def scan_source(root):
     return 1 if problems else 0
 
 
-def scan_binary(paths):
+C_ESCAPES = {"n": 10, "t": 9, "r": 13, "a": 7, "b": 8, "f": 12, "v": 11, "e": 27, "\\": 92, '"': 34, "'": 39, "?": 63}
+
+
+def decode_c_literal(body):
+    """The bytes of the inside of one C string literal."""
+    out = bytearray()
+    raw = body.encode("utf-8", errors="surrogateescape")
+    i = 0
+    while i < len(raw):
+        c = raw[i]
+        i += 1
+        if c != 0x5C:
+            out.append(c)
+            continue
+        n = chr(raw[i])
+        i += 1
+        if n == "x":
+            j = i
+            while j < len(raw) and chr(raw[j]) in "0123456789abcdefABCDEF":
+                j += 1
+            out.append(int(raw[i:j], 16) & 0xFF)
+            i = j
+        elif n in "01234567":
+            j = i
+            while j < len(raw) and j < i + 2 and chr(raw[j]) in "01234567":
+                j += 1
+            out.append(int(raw[i - 1:j], 8) & 0xFF)
+            i = j
+        else:
+            out.append(C_ESCAPES[n])
+    return bytes(out)
+
+
+def table_strings(folders):
+    """The strings of the text tables in the folders: (table, key, bytes)."""
+    for folder in folders:
+        for name in sorted(os.listdir(folder)):
+            if not name.endswith(".txt"):
+                continue
+            with open(os.path.join(folder, name), encoding="utf-8", errors="surrogateescape") as handle:
+                for line in handle:
+                    line = line.rstrip("\n")
+                    if not line.strip() or line.startswith("#"):
+                        continue
+                    key, _, value = line.partition(" ")
+                    pieces = re.findall(r'"((?:\\.|[^"\\])*)"', value)
+                    yield name, key, b"".join(decode_c_literal(p) for p in pieces)
+
+
+def scan_binary(paths, text_folders=()):
     problems = []
+    moved = {}
+    for table, key, data in table_strings(text_folders):
+        # A text with font control codes holds zero bytes: each run between them is a string.
+        for piece in data.split(b"\0"):
+            if len(piece) >= 6 and sum(1 for b in piece if b < 0x80 and chr(b).isalpha()) >= 3:
+                moved.setdefault(piece, f"{table}:{key}")
     for path in paths:
         with open(path, "rb") as handle:
             data = handle.read()
+        if moved:
+            strings = set(data.split(b"\0"))
+            for piece, where in sorted(moved.items(), key=lambda item: item[1]):
+                if piece in strings:
+                    problems.append(f"{path}: holds the text {where} of the text tables")
         lowered = data.lower()
         # Names as plain bytes and as 16-bit characters.
         for name in DENY_NAMES:
@@ -142,6 +209,15 @@ def scan_binary(paths):
             wide = name.encode("utf-16-le")
             if plain in lowered or wide in lowered:
                 problems.append(f"{path}: contains the name '{name}'")
+        for name in DENY_LONG_MARKS:
+            if name.encode() in lowered or name.encode("utf-16-le") in lowered:
+                problems.append(f"{path}: contains the name '{name}'")
+        for run in re.findall(rb"[\x20-\x7e]{6,}", lowered):
+            if run.startswith(b"_z"):
+                continue  # a mangled symbol name of the toolchain
+            for name in DENY_SHORT_NAMES:
+                if re.search(rb"(?<![a-z0-9])" + re.escape(name.encode()) + rb"(?![a-z0-9])", run):
+                    problems.append(f"{path}: contains the name '{name}' in the string {run[:60]!r}")
         imports = set()
         for tool in (["nm", "-D", "--undefined-only", path], ["nm", "--undefined-only", path]):
             try:
@@ -164,7 +240,12 @@ def main():
     if len(sys.argv) >= 2 and sys.argv[1] == "source":
         return scan_source(sys.argv[2] if len(sys.argv) > 2 else os.getcwd())
     if len(sys.argv) >= 3 and sys.argv[1] == "binary":
-        return scan_binary(sys.argv[2:])
+        args = sys.argv[2:]
+        folders = []
+        while len(args) >= 2 and args[0] == "--text":
+            folders.append(args[1])
+            args = args[2:]
+        return scan_binary(args, folders) if args else 2
     print(__doc__)
     return 2
 

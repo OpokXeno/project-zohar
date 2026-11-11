@@ -1,0 +1,329 @@
+# Classification of the string literals of the ported game files, read by x1_text_pass.py.
+#
+# Classes: text (visible text of the game, moves to the text tables), debug (diagnostics that go
+# to the log, stay in the code), ident (paths, resource, class and method names, format
+# directives, strings that the code compares or looks up, stay in the code).
+#
+# Rules, first match wins within a kind:
+#   call <function>[:<argument index>] <class>     a literal passed to the function
+#   content <function> /<regex>/ <class>         a literal passed to the function whose bytes match
+#   decl [<file glob>:]<name glob> <class>         a literal or a named string object in the
+#                                                  initializer of that object or table
+#   object [<file glob>:]<name glob> <class>       a named string object itself
+#   unused [<file glob>:]<name glob> <class>       a named string object that no code uses
+#   macro [<file glob>:]<name glob> <class>        a literal in the body of the macro
+#   where <place glob> <class>                     other places: sizeof, _Static_assert,
+#                                                  __attribute__, return, case, paren,
+#                                                  "assign <left side>", "expr <statement>"
+#   string <file> <function|object|macro|*> "<literal>" <class>
+#                                                  one literal, by its file, scope and bytes
+#
+# A file scope object that holds one string (const char name[] = "...") takes the class of
+# an object rule, or else the class of its uses: text when one use is text.
+# Globs may list alternatives with |.
+
+# ---- Calls whose strings are drawn on the screen: text
+# Font control sequences alone (style, size, colour bytes below 0x20) carry no text.
+content x1_xglFontPrint|x1_xglFontPrintDirectOT|x1_xglFontGetStringWidth /\A[\x00-\x1f]*\Z/ ident
+call x1_xglFontPrint text
+call x1_xglFontPrintDirectOT text
+call x1_xglFontGetStringWidth text
+call x1_eTagFontSet:1 text
+call x1_eMessageCat:0 text
+call x1_eMessageSet:1 text
+call x1_RgFontStr:2 text
+
+# ---- Diagnostics of the original and of the port: debug
+call printf debug
+call x1_printf debug
+call zlog_write debug
+call x1_assert_prog debug
+call _VecAssert debug
+call zdbg_assert_fail debug
+call ZDBG_ORIGINAL_BUG debug
+call x1_script_fault debug
+call vmFault debug
+call vmRef:5 debug
+call x1_JTHREAD_fault debug
+call reportMissing debug
+call failClassFile debug
+call traceAppend debug
+call traceArgument debug
+call x1_tracePrint debug
+call x1_MOutputDebugStringWarn debug
+call OBJ_DEBUG_PRINT debug
+call UNIT_ERROR_PRINT debug
+call x1_LOG debug
+call x1_XrgLog debug
+call x1_XrgLogSys debug
+call x1_XrgOut debug
+call x1_XrgVLog debug
+call x1_RgError debug
+call x1_RgWarn debug
+call x1_RgHeapDump_sub debug
+call x1_resource_limit_note debug
+call x1_script_peer_missing debug
+call nml_not_drawn debug
+# The original's developer screens: on-screen diagnostics and the debug menus.
+call x1_xglFontDebugPrintf debug
+call x1_DB_println debug
+call x1_DB_params debug
+call x1_TMENU_addItem debug
+# The source file and line arguments of the overlay 12 allocators and checks.
+call x1_RgHeapAlloc:2 debug
+call x1_RgHeapFree:2 debug
+call x1_CreateRgVector:1 debug
+call x1_DisposeRgVector:1 debug
+call x1_RgVectorIndex:2 debug
+call x1_RgVectorRemove:2 debug
+call x1_RgVectorFind_sub:2 debug
+call x1_CreateXrgPaint2D_sub:0 debug
+call x1_DisposeXrgPaint2D_sub:1 debug
+call x1_DisposeRgFileSysData_sub:1 debug
+call x1_DisposeRgBxx_sub:1 debug
+call x1_LoadRgBxx_sub:1 debug
+call x1_XrgFileSysAlloc:1 debug
+call x1_XrgFileSysFree:1 debug
+call x1___RgGeomPointGetPos:2 debug
+call x1___RgGeomPointGetOldPos:2 debug
+# Labels of memory blocks and records, for the diagnostics of the allocators.
+call x1_resource_alloc:1 debug
+call x1_script_record_alloc:1 debug
+call x1_script_record_ref:1 debug
+call x1_script_shared_record:2 debug
+call zmem_scope_open:1 debug
+call zmem_alloc:3 debug
+call dataBattleBufferAlloc:1 debug
+call sndBlockAlloc:1 debug
+
+# ---- Names that the code compares, looks up or opens: ident
+call strcasecmp ident
+call strcmp ident
+call strncmp ident
+call strstr ident
+call memcmp ident
+call sscanf ident
+call fopen ident
+call zlog_channel ident
+call x1_loadConstString ident
+call x1_loadStaticClass ident
+call initWrapperClass ident
+call x1_JS_loadClass ident
+call x1_JS_classAddMethod ident
+call x1_JNI_searchClasses ident
+call x1_CallMethod ident
+call x1_CallMethod_I ident
+call x1_CallMethod_II ident
+call x1_XTK_field ident
+call x1_XTK_peer ident
+call x1_XTK_setPeer ident
+call FIELD ident
+call runtimeStringArg ident
+call runtimeFlagFieldOk ident
+call x1_SCENE_start ident
+call x1_MSG_print2:1 ident
+call x1_STR_tokenGetNext ident
+call x1_xglCdReadFile ident
+call x1_CardFread ident
+call x1_texture_set_open ident
+call x1_picture_set_load ident
+call menuSheetUpload ident
+call LoadImage ident
+call readFileImage ident
+call ipuplay ident
+call fileLoad ident
+call snapshot_write ident
+call x1_xglSoundLoadEffect ident
+call x1_xglSoundLoadSwd ident
+call x1_xglSoundStreamOpenVagStereoParam ident
+call x1_svGetPrmFromName ident
+call x1_RgBxxGetPic ident
+call x1_LoadRgBxx_sub:0 ident
+call x1_RgFileSysRead ident
+call x1_CreateRgReadText ident
+call x1_RgReadTextFindParagraph ident
+call x1_CreateRgHitEffectPos ident
+call x1_CreateRgHitEffectPosDir ident
+call x1_RgShotEffectSetModel ident
+call x1_RgLinkDataMatchDataName ident
+call x1_RgLinkDataFindExt ident
+call x1_RgWeaponDBGetEssence ident
+call x1_XrgHostCreateOpen ident
+call x1_XrgHostReadOpen ident
+call x1__paint_set_tex_alpha ident
+call _IsSpecWep ident
+call _CreateBulletFont ident
+call _CreateTimeFont ident
+call _CreateDispWpnFont ident
+call _CreateAnnounceNumFont ident
+call dataPackName ident
+call dataTwinRegisterMember ident
+call x1_nml_twin_register_member ident
+call dataPathHasSuffix ident
+call map_fetch ident
+call replacePathExt ident
+call __builtin_memcpy ident
+# ---- String builders take any kind of string. Paths, extensions and bare formats are names.
+content sprintf|snprintf|strcpy|strcat|strncpy|__builtin_strcpy /\A(?:[%s.]*|[^ ]*[\\\/][^ ]*|\.[A-Za-z0-9]+|[A-Za-z0-9_]*\.[a-z]{2,4}|Java_|\?|\(\)|x1-snap-)\Z/ ident
+
+# ---- Other places
+where _Static_assert debug
+where sizeof ident
+where case ident
+# extern "C" of a header that C++ code includes.
+where expr extern ident
+
+# ---- Tables and objects
+# Names, help texts and labels of the battle and the menus.
+decl src/ov01/data_eth_name_get.c:*NameTbl text
+decl src/ov01/data_eth_name_get.c:ziggyName text
+decl src/ov01/data_eth_name_get.c:aa1|aa2|ab|ba|bb|ma|mb text
+decl src/ov01/menu.c:atr1Name|atr2Name|atr3Name text
+decl src/ov01/battle_init.c:x1_battleInitUnableToMoveMsg text
+decl src/main/e_battle_win_open.c:msg* text
+decl src/main/e_battle_win_open.c:tag text
+decl src/main/e_battle_win_open.c:x1_conditionLabelTable text
+decl src/main/menu_agws_para_set.c:msg* text
+decl src/main/menu_item.c:msg*|tag_msg_* text
+decl src/main/menu_item.c:x1_infoHelpTable text
+decl src/main/seisan_count_init1.c:msg* text
+decl src/main/seisan_count_init1.c:x1_seisanOrdinalPrefixText|x1_seisanQuantityMarkText text
+decl src/main/game_disk_change.c:tbl_4 text
+decl src/ov11/cajino_get.c:x1_ViewerText text
+# The single-byte font table that menu.c searches is a character map, not text.
+decl src/ov01/menu.c:font ident
+# Developer screens of the original: the enemy page of the pause menu, the resource
+# browser, the script monitor, the sound memory check.
+decl src/main/pause_menu_page_enemy.c:*_labels debug
+decl src/main/rsrc.c:*STR debug
+decl src/main/script.c:vmSwitchStr debug
+decl src/audio/ssd/ssd_dbg.c:x1_SsdSpuMemTypeTextTable debug
+decl src/main/init_vm.c:className|methodName debug
+decl src/ov12/rg_bxx.c:x1_bxxAssertMessageBlock debug
+decl src/ov12/xrg_sysinit.c:source_file debug
+# Resource, file, map, motion, sound and script names.
+decl src/main/res_get_path.c:* ident
+decl src/main/maptbl.c:maptbl* ident
+decl src/main/face_point.c:s_aCullingMap ident
+decl src/main/hair_test.c:list ident
+decl src/main/srs.c:x1__load* ident
+decl src/main/msg_init.c:mfunc ident
+decl src/main/runtime.c:x1_default_native|x1_tiAlgName|x1_tiSymbol ident
+decl src/main/sdv.c:x1_instructionCodeName ident
+decl src/main/rsrc.c:rsrcDefaultPath ident
+decl src/main/script.c:x1_mtnpackPathPrefix ident
+decl src/main/movie.c:name ident
+decl src/main/sound.c:base ident
+decl src/main/window_tex_load.c:* ident
+decl src/main/enemy_system_init.c:x1_enemyPresetPathPrefix ident
+decl src/main/game_snap_shot.c:snapname* ident
+decl src/main/ew_sprt_set_cursor_uv.c:tmp_0 ident
+decl src/ov01/data_unit_org_get.c:* ident
+decl src/ov01/data_unit_org_get_data.inc:* ident
+decl src/ov01/snd.c:* ident
+decl src/ov01/battle_init.c:mvFname ident
+decl src/ov01/map_disp.c:mapPartsName ident
+decl src/ov02/title.c:path ident
+decl src/ov12/rg_help.c:s_ainPicNameTbl|s_apszFileTbl ident
+decl src/ov12/rg_disp.c:s_aWepPicTbl_0 ident
+decl src/ov12/xrg_actor.c:s_aDatTbl_1 ident
+decl src/ov12/xrg_event.c:s_aWepTbl_0 ident
+# The driver's module name and its notice carry a console mark: they are data, not program.
+decl src/audio/ssd/ssd_init.c:x1_ssd_Module text
+
+# ---- Macros
+macro *_KEPT_DATA ident
+macro include/debug_break.h:DEBUG_BREAK debug
+macro include/main/act_1.h:ACTOR_CLOCK_CONGRUENT debug
+macro include/main/twsys_init.h:TWSYS_SHARED_FIELD debug
+macro src/main/init_vm.c:VM_LOCAL debug
+macro src/ov01/snd.c:SND_*_FORMAT debug
+macro src/main/pause_menu_page_enemy.h:* debug
+macro include/vu0_macro.h:X1_VU0_WORD_BITS|Vu0CallMicroResult debug
+# Font control sequences that precede a text: style and colour, no text of their own.
+macro src/main/twsys_init.c:TWSYS_DRAW_*_FONT ident
+macro src/ov11/cajino_get.c:VIEWER_*_COLOR ident
+
+# ---- Named string objects whose uses do not decide
+object src/main/e_battle_win_open.c:x1_informationTagText text
+object src/main/menu_agws_para_set.c:x1_pilotListTitleText|x1_menuWindowTitleText|x1_selectWindowTitleText|x1_menuText text
+object src/main/menu_item.c:x1_listNumText|x1_listNum3NumText text
+object src/main/seisan_count_init1.c:x1_combatantTitleText text
+object src/ov01/menu.c:x1_menuStatusText|x1_menuEtherListText|x1_menuItemsListText|x1_menuEndText|x1_menuText text
+object src/ov01/battle_init.c:x1_battleInitChangedToText|x1_battleInitJpText2|x1_battleInitAquiredText text
+object src/ov01/battle_init.c:x1_battleInitENWinText|x1_battleInitDEADTIDText debug
+object src/ov02/logo.c:x1_memoryCard*Text text
+object src/main/game_disk_change.c:mes* text
+object src/ov12/rg_announce.c:x1_announceDamageFormat text
+object src/ov12/rg_disp.c:x1_dispWpnDat*Format text
+# Not referenced by the ported code: menu and shop words of the original.
+object src/main/e_battle_win_open.c:x1_MenuFile* text
+object src/main/seisan_count_init1.c:x1_MenuShop* text
+object src/main/e_number_main.c:x1_TopMenu* text
+object src/main/init_map_trap.c:x1_CreateEvtItemGetDigit*Text text
+object src/main/menu_item.c:x1_MenuDigit*Text text
+# Debug output of the original.
+object src/main/script.c:x1_memoryUsageFormat|x1_unknownBaseName|x1_DBCursorMode*Label debug
+object src/main/xgl_cd.c:x1_fileSelect* debug
+object src/main/m_output_debug_string.c:x1_debugMessage*Format debug
+object src/main/sc_get.c:x1_registerDumpFormat debug
+object src/main/Undulate.c:x1_unduParamErrorMessage debug
+object src/main/game.c:str_0|str_1 debug
+object src/main/game_init_camera.c:x1_GameEndouTestTitleText debug
+object src/main/colli_test.c:x1_ColliTest* debug
+object src/ov12/xrg_actor.c:x1_actorSourcePath debug
+object src/ov12/rg_battle_init.c:x1_battleInitWeaponDumpFormat debug
+object src/ov12/rg_bxx.c:x1_bxxAssert*|x1_bxxSourcePath|x1_bxx*Format|x1_bxxNameParameterName debug
+# Names, formats of script values and digit tables.
+object src/ov12/rg_bxx.c:x1_bxxDataDirectory ident
+object src/ov12/rg_read_text.c:x1_readTextQuestionMarkString ident
+object src/ov12/rg_actor_charid.c:actorCharIdName* ident
+object src/ov12/rg_equip_type.c:x1_equipType*Text ident
+object src/main/js_class_light_get_peer.c:x1_jsClassLightGetPeerLightClassName ident
+object src/main/scene_1.c:x1_scene_constructor_format ident
+object src/main/script.c:sig* ident
+object src/main/find_native_method.c:x1_*ArrayDescriptorFormat ident
+object src/main/system.c:x1_systemFloatFormat ident
+object src/main/format.c:x1_integerFormat|x1_floatFormat ident
+object src/main/xgl_mc.c:base_0_00491770|n_1 ident
+object src/main/xgl_font.c:fontTexture*Path ident
+object src/main/xgl_sound.c:Sound*Path ident
+object src/main/map_1.c:x1_map*Path ident
+object src/main/game.c:x1_eobAlwaysMethodName ident
+object src/main/game_over.c:name_6 ident
+object src/main/twsys_init.c:x1_twinLabelStyleControl|x1_radixTen* ident
+object x1_digits ident
+object src/audio/ssd/ssd_data.c:x1_SsdCopyright text
+unused src/ov01/data_unit_org_get.c:* ident
+unused src/ov01/data_unit_org_get_data.inc:*ErrText|*EndText debug
+unused src/ov01/data_unit_org_get_data.inc:* ident
+
+# ---- Assignments and expressions in code
+where assign name ident
+where assign source ident
+where assign base ident
+where assign fallback_cursor ident
+where assign named_source ident
+where assign default_prefix ident
+where assign face_suffix ident
+where assign texture_source ident
+where assign [*] x1_cursor ident
+where assign list -> window . title text
+where assign position_format debug
+where assign if ( name == 0 ) name debug
+where expr && debug_class -> name != 0 ? debug_class -> name -> bytes : debug
+where expr  method -> descriptor != 0 ? method -> descriptor -> bytes : ident
+
+# ---- Single literals
+string src/ov01/battle_init.c x1_specNusumuProc "Stole " text
+string src/ov01/battle_init.c x1_specNusumuProc "Couldn't steal anything!" text
+string src/main/find_native_method.c reportMissingNative "(a name that is too long)" debug
+string src/audio/ssd/ssd_dbg.c x1_ssd_SsdCheckSpuMemory "Ssd spu memory check  Ver 1.0.1\n" debug
+string src/audio/ssd/ssd_dbg.c x1_ssd_SsdCheckSpuMemory "  Block %02d : Adrs=0x%06x-0x%06x   Size=0x%06x  %s" debug
+string src/audio/ssd/ssd_dbg.c x1_ssd_SsdCheckSpuMemory "  Bank=0x%04x" debug
+string src/audio/ssd/ssd_dbg.c x1_ssd_SsdCheckSpuMemory "  Spu free size=0x%06x  Ssd free size=0x%06x\n" debug
+# Two assertion texts that share one object, defined with an anonymous structure type.
+string src/ov12/xrg_actor.c * "pActor != NIL" debug
+string src/ov12/xrg_actor.c * "parent mat list nul (char %d)" debug
+string src/main/game_init_camera.c x1_DB_pathGetShortPath "%s...%s\n" debug
+string src/main/game_init_camera.c x1_DB_pathGetShortPath "%s\n" debug

@@ -1,5 +1,6 @@
 #include "x1_overlay.h"
 #include "x1_port.h"
+#include "x1_text.h"
 
 #include "zohar/zlog.h"
 
@@ -94,6 +95,9 @@ void x1_overlay_load(int overlay) {
     size_t zero_size = span(o->zero_start, o->zero_stop);
     if (zero_size != 0)
         memset(o->zero_start, 0, zero_size);
+    /* The text cells of the overlay's tables are part of its initial values. */
+    x1_text_fill_range(o->data_start, o->data_stop);
+    x1_text_fill_range(o->zero_start, o->zero_stop);
     current_overlay = overlay;
 }
 

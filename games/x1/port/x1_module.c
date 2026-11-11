@@ -10,6 +10,7 @@
 #include "x1_overlay.h"
 #include "x1_port.h"
 #include "x1_script_debug.h"
+#include "x1_text.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
@@ -35,6 +36,8 @@ void x1_session_main_turn(void *user) {
 static int run(const ZGameRunArgs *args) {
     session = args;
     x1_files_set_system(args->files);
+    /* The game text, before the overlays keep the initial values of their data. */
+    x1_text_mount(args->files, X1_TEXT_LANGUAGE);
     x1_overlay_init();
     if (args->overlay)
         x1_debug_panels_register(args->overlay);
