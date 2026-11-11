@@ -39,6 +39,7 @@
 #include "main/map_1.h"
 #include "main/maptbl.h"
 #include "main/Undulate.h"
+#include "Undulate.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_pad.h"
 #include "main/xgl_render.h"
@@ -534,10 +535,11 @@ static unsigned int file_word(const unsigned char *bytes) {
 static int map_slot = -1;
 
 /* Loads the scene, creates the player and puts it at the first entrance of the map. */
-static int field_setup(void) {
+static int field_setup(int scene, int map) {
     unsigned char *block;
     int i;
 
+    map_slot = -1;
     x1_GameResourceInit(0, AREA);
     memset(&x1_GameLoopState, 0, sizeof(x1_GameLoopState));
     x1_SaveData[0x100a4] = PLAYER_CHARACTER;
@@ -548,12 +550,12 @@ static int field_setup(void) {
     x1_GameLoopState.controlled_actor = player;
     x1_ACT_initMotion(player);
     x1_Player_System_Init(player);
-    x1_GameResourceLoad(FIRST_FIELD_SCENE);
+    x1_GameResourceLoad(scene);
     wait_reads();
     block = x1_GameCfPlayerBlock();
     CHECK(block != 0);
     for (i = 0; i < GAME_RESOURCE_COUNT; i++)
-        if (x1_GameResource[i].state == RES_TYPE_MAP && x1_GameResource[i].handle == MAP_VOK21)
+        if (x1_GameResource[i].state == RES_TYPE_MAP && (map < 0 || x1_GameResource[i].handle == map))
             map_slot = i;
     CHECK(map_slot >= 0);
     if (block == 0 || map_slot < 0)
@@ -603,7 +605,7 @@ static void test_field_camera(void) {
     float worst = 0.0f;
     float first_error;
 
-    if (!field_setup())
+    if (!field_setup(FIRST_FIELD_SCENE, MAP_VOK21))
         return;
 
     /* GameCameraReset: the defaults of every definition, mode 1, the callback, the snap flag. */
@@ -709,6 +711,100 @@ static void test_field_camera(void) {
     x1_GameCameraStateSave();
     CHECK(x1_GameLoopState.saved_camera_callback == x1_GameCamera);
     CHECK_NEAR(x1_GameLoopState.saved_camera_angles[3], x1_CfCameraDefine[0].angles.values[3], 0.0);
+
+    stick(0, 0);
+    x1_ACT_init();
+    x1_GameLoopState.controlled_actor = 0;
+    x1_UnduInit(0);
+}
+
+/* ---- Camera zones whose normals only the console reads as numbers ---- */
+
+/*
+ * Field scene 1050 uses the map MC_UTK05. Every triangle of its camera zone layer (list
+ * 0x302 of MC_UTK05.id) is flat at y 0 but carries the normal (0xffc00000, 0xffc00000,
+ * 0xffc00000) and a plane offset of 0 or the same pattern. The console's float unit has no
+ * NaN: it reads the pattern as -1.5 * 2^128, clamps the products, and the plane height at
+ * the player's start
+ * (-12.5, 0, -6) is -(2 - 2^-23) * 2^128 / (-1.5 * 2^128), about 4/3. So the zone under the
+ * player is found and selects camera 5 (attribute 0x20400000), whose camera floor lies over
+ * the room. With NaN heights no zone is ever found, the camera keeps index 0 and its floor 1,
+ * 12 units away behind a wall.
+ */
+#define UTK05_SCENE 1050
+#define UTK05_ZONE_LIST 0x302
+#define UTK05_START_CAMERA 5
+
+static void test_console_normal_zones(void) {
+    StudioCamera *camera = &test_cameras[0];
+    const Vector4 *look_at = camera_look_at(camera);
+    const UnduDataHeader *zones;
+    const UnduTriangle *first;
+    unsigned int normal_bits[3];
+    UnduParam query;
+    float sample[4];
+    float height;
+    int index;
+    int frames;
+
+    if (!field_setup(UTK05_SCENE, -1))
+        return;
+    zones = (const UnduDataHeader *)x1_UnduDataGetHeader(UTK05_ZONE_LIST, UNDU_HEADER_DIRECT);
+    CHECK(zones != 0);
+    if (zones == 0)
+        return;
+    /* The premise: the zone layer's normals have an exponent field of all ones. */
+    {
+        const unsigned char *file = (const unsigned char *)x1_GameLoopState.map->id_file;
+
+        first = (const UnduTriangle *)(file + zones->subList);
+        memcpy(normal_bits, file + zones->normalData + first->normalOffset, sizeof(normal_bits));
+        printf("MC_UTK05 zone layer: %d triangles, normal of the first %08x %08x %08x, offset %g\n",
+               zones->subCount, normal_bits[0], normal_bits[1], normal_bits[2], first->planeOffset);
+        CHECK_INT(normal_bits[0], 0xffc00000u);
+        CHECK_INT(normal_bits[1], 0xffc00000u);
+        CHECK_INT(normal_bits[2], 0xffc00000u);
+    }
+
+    /* The probe of GameCamera (attribute mask 0x810, height limit 1) at the start point. */
+    x1_UnduParamInit(&query);
+    query.header = (LayoutHeader *)zones;
+    query.attrMask = 0x810;
+    sample[0] = -12.5f;
+    sample[1] = 0.0f;
+    sample[2] = -6.0f;
+    sample[3] = 1.0f;
+    height = x1_UnduCheck(sample, 0, &query);
+    index = (int)((query.attribute >> 20) & 0x7f) + 1;
+    printf("zone probe at (-12.5, 0, -6): height %.7g, attribute %#llx, camera %d\n", height,
+           (unsigned long long)query.attribute, index);
+    CHECK(isfinite(height));
+    CHECK_NEAR(height, (2.0 - 0x1p-23) / 1.5, 1e-6);
+    CHECK_INT(query.attribute & 0x38000000u, 0x20000000u);
+    CHECK_INT(index, UTK05_START_CAMERA);
+
+    /* The camera of the first frame: zone 5, its camera floor, looking at the player. */
+    player->position.x = -12.5f;
+    player->position.y = 0.0f;
+    player->position.z = -6.0f;
+    x1_GameCameraReset();
+    x1_GameLoopState.flags |= GAME_FLAG_RESCAN_GROUND;
+    stick(0, 0);
+    field_frame();
+    x1_GameLoopState.flags &= ~GAME_FLAG_RESCAN_GROUND;
+    for (frames = 0; frames < 40; frames++)
+        field_frame();
+    printf("cf1050 start: player (%.4f, %.4f, %.4f), look-at (%.4f, %.4f, %.4f), camera (%.4f, %.4f, %.4f), "
+           "index %d, id %#x\n",
+           player->position.x, player->position.y, player->position.z, look_at->x, look_at->y, look_at->z,
+           camera->position.vector.x, camera->position.vector.y, camera->position.vector.z,
+           x1_GameLoopState.camera_index, x1_GameLoopState.camera_id);
+    CHECK_INT(x1_GameLoopState.camera_index, UTK05_START_CAMERA);
+    CHECK_INT(x1_GameLoopState.camera_id, UTK05_START_CAMERA);
+    /* Camera floor 5 spans x -12 to -5: the look-at point is held at its edge, half a unit
+     * from the player. Without the zone it was more than 12 units away. */
+    CHECK(look_at_error() < 1.0f);
+    CHECK(isfinite(camera->position.vector.x) && isfinite(camera->rotation.vector.x));
 
     stick(0, 0);
     x1_ACT_init();
@@ -891,6 +987,7 @@ void x1_ControlEntry(void *argument) {
     (void)argument;
     x1_overlay_load(1);
     test_field_camera();
+    test_console_normal_zones();
     test_event_cameras();
     x1_GameResourceInit(0, AREA);
     x1_resource_mem_close();
