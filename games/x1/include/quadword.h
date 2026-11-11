@@ -1,7 +1,176 @@
 #ifndef QUADWORD_H
 #define QUADWORD_H
 
-#include "x1_vecmath.h"
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+/* The 128-bit moves and shuffles of the console's main processor that the game code used
+ * through inline assembly, as plain functions on a pair of 64-bit halves, and the helpers
+ * that take an address operand. */
+
+/* A 128-bit value in little-endian order: lo holds bits 0 to 63. */
+typedef struct x1_quadword {
+    uint64_t lo;
+    uint64_t hi;
+} x1_quadword;
+
+/*
+ * An operand of a helper is an address. Most call sites pass a pointer of some type and a few
+ * pass an integer that holds an address, as the original code did. Both are accepted here.
+ * An address does not fit a 32-bit integer on the host, so each site of the integer form
+ * needs a change in the game code. Compiling with X1_QUADWORD_STRICT_ADDRESSES defined turns
+ * every such site into an error, which is the way to list them.
+ */
+static inline void *x1_address_from_pointer(const void *pointer) {
+    return (void *)(uintptr_t)pointer;
+}
+
+static inline void *x1_address_from_integer(uintptr_t address) {
+    return (void *)address;
+}
+
+#ifdef X1_QUADWORD_STRICT_ADDRESSES
+#define X1_ADDRESS(value) (value)
+#else
+/* The operand is named once in the expansion, so that the compiler reports a fault in it once. */
+#define X1_ADDRESS(value)                                                                                              \
+    __extension__({                                                                                                    \
+        __auto_type x1_address_value = (value);                                                                        \
+        _Generic(x1_address_value,                                                                                     \
+            char: x1_address_from_integer,                                                                             \
+            signed char: x1_address_from_integer,                                                                      \
+            unsigned char: x1_address_from_integer,                                                                    \
+            short: x1_address_from_integer,                                                                            \
+            unsigned short: x1_address_from_integer,                                                                   \
+            int: x1_address_from_integer,                                                                              \
+            unsigned int: x1_address_from_integer,                                                                     \
+            long: x1_address_from_integer,                                                                             \
+            unsigned long: x1_address_from_integer,                                                                    \
+            long long: x1_address_from_integer,                                                                        \
+            unsigned long long: x1_address_from_integer,                                                               \
+            default: x1_address_from_pointer)(x1_address_value);                                                       \
+    })
+#endif
+
+/* The bits of a float and back. */
+static inline uint32_t x1_float_bits(float value) {
+    uint32_t bits;
+    __builtin_memcpy(&bits, &value, 4);
+    return bits;
+}
+
+static inline float x1_bits_float(uint32_t bits) {
+    float value;
+    __builtin_memcpy(&value, &bits, 4);
+    return value;
+}
+
+/* ---- The 128-bit moves of the main processor ---- */
+
+/* lq: reads a quadword. */
+static inline x1_quadword x1_quadword_load(const void *address) {
+    x1_quadword value;
+    __builtin_memcpy(&value, address, 16);
+    return value;
+}
+
+/* sq: writes a quadword. */
+static inline void x1_quadword_store(void *address, x1_quadword value) {
+    __builtin_memcpy(address, &value, 16);
+}
+
+/*
+ * The word shuffles of the main processor. A quadword is four 32-bit words, word 0 the
+ * lowest. The operands are named as in the instruction: rd = op(rs, rt).
+ *
+ *   pextlw  rd = (rt.word0, rs.word0, rt.word1, rs.word1)
+ *   pextuw  rd = (rt.word2, rs.word2, rt.word3, rs.word3)
+ *   pcpyld  rd = (the low half of rt, the low half of rs)
+ *   pcpyud  rd = (the high half of rs, the high half of rt)
+ */
+static inline x1_quadword x1_quadword_pextlw(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = (rt.lo & 0xFFFFFFFFu) | (rs.lo << 32);
+    value.hi = (rt.lo >> 32) | (rs.lo & 0xFFFFFFFF00000000u);
+    return value;
+}
+
+static inline x1_quadword x1_quadword_pextuw(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = (rt.hi & 0xFFFFFFFFu) | (rs.hi << 32);
+    value.hi = (rt.hi >> 32) | (rs.hi & 0xFFFFFFFF00000000u);
+    return value;
+}
+
+static inline x1_quadword x1_quadword_pcpyld(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = rt.lo;
+    value.hi = rs.lo;
+    return value;
+}
+
+static inline x1_quadword x1_quadword_pcpyud(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = rs.hi;
+    value.hi = rt.hi;
+    return value;
+}
+
+/* ldl and ldr of one address: reads the 64 bits of a general register from memory that
+ * need not be aligned. */
+static inline uint64_t x1_doubleword_load(const void *address) {
+    uint64_t value;
+    __builtin_memcpy(&value, address, 8);
+    return value;
+}
+
+/*
+ * The halfword operations of the main processor. A quadword is eight 16-bit lanes, lane 0
+ * the lowest. The operands are named as in the instruction: rd = op(rs, rt).
+ *
+ *   pcgth   each lane of rd is all ones where the lane of rs is greater than the lane of
+ *           rt as signed numbers, and zero elsewhere
+ *   pextlh  rd = (rt.lane0, rs.lane0, rt.lane1, rs.lane1, rt.lane2, rs.lane2, rt.lane3,
+ *           rs.lane3): the low halves of rt and rs, lane by lane
+ *
+ * pcgth with rs zero gives the sign of each lane of rt, and pextlh of that sign and rt
+ * widens the four low lanes of rt to four signed 32-bit words.
+ */
+static inline x1_quadword x1_quadword_pcgth(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = 0;
+    value.hi = 0;
+    for (int lane = 0; lane < 4; lane++) {
+        int16_t left_low = (int16_t)(rs.lo >> (lane * 16));
+        int16_t right_low = (int16_t)(rt.lo >> (lane * 16));
+        int16_t left_high = (int16_t)(rs.hi >> (lane * 16));
+        int16_t right_high = (int16_t)(rt.hi >> (lane * 16));
+        if (left_low > right_low)
+            value.lo |= (uint64_t)0xFFFFu << (lane * 16);
+        if (left_high > right_high)
+            value.hi |= (uint64_t)0xFFFFu << (lane * 16);
+    }
+    return value;
+}
+static inline x1_quadword x1_quadword_pextlh(x1_quadword rs, x1_quadword rt) {
+    x1_quadword value;
+    value.lo = (rt.lo & 0xFFFFu) | ((rs.lo & 0xFFFFu) << 16) | (((rt.lo >> 16) & 0xFFFFu) << 32) |
+               (((rs.lo >> 16) & 0xFFFFu) << 48);
+    value.hi = ((rt.lo >> 32) & 0xFFFFu) | (((rs.lo >> 32) & 0xFFFFu) << 16) | (((rt.lo >> 48) & 0xFFFFu) << 32) |
+               (((rs.lo >> 48) & 0xFFFFu) << 48);
+    return value;
+}
+
+/* The address a number of bytes after another. */
+static inline const void *x1_offset_const(const void *address, size_t bytes) {
+    return (const unsigned char *)address + bytes;
+}
+
+static inline void *x1_offset(void *address, size_t bytes) {
+    return (unsigned char *)address + bytes;
+}
+
 
 /*
  * The original's quadword transfer macros: a 16-byte vector or a 64-byte four-row matrix

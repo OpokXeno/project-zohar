@@ -14,7 +14,7 @@
  *
  * Built by hand with the flags of the game code:
  *   tests/test_x1_mmath.c games/x1/src/main/m_math.c games/x1/src/main/xgl_2.c
- *   games/x1/port/x1_vecmath.c games/x1/port/x1_random.c games/x1/port/x1_compat.c
+ *   games/x1/port/x1_vec.c games/x1/port/x1_random.c games/x1/port/x1_compat.c
  * and the base libraries. */
 #include <float.h>
 #include <math.h>

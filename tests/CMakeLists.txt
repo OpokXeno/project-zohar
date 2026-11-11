@@ -506,14 +506,7 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_overlay PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_overlay COMMAND test_x1_overlay)
 
-    # The register helpers of the vector unit that unconverted code still uses. This test goes
-    # with x1_vecmath.c once the last of that code is converted to x1_vec.h.
-    add_executable(test_x1_vecmath test_x1_vecmath.c)
-    target_compile_definitions(test_x1_vecmath PRIVATE X1_VECMATH_TEST_NO_STUB)
-    target_link_libraries(test_x1_vecmath PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
-    add_test(NAME test_x1_vecmath COMMAND test_x1_vecmath)
-
-    # The plain vector and matrix arithmetic that replaces them.
+    # The plain vector and matrix arithmetic of the game's math.
     add_executable(test_x1_vec test_x1_vec.c)
     target_link_libraries(test_x1_vec PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_vec COMMAND test_x1_vec)

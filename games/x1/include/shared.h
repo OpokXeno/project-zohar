@@ -227,7 +227,7 @@ typedef struct StudioCamera {
     u8 unmodeled_1f0[0x280];
     Matrix4 viewMatrix;
     u8 unmodeled_4b0[0x40];
-    Matrix4 clipMatrices[2]; /* 0x4F0: the pair _ModelCalcClipInit loads into vf12..vf19 */
+    Matrix4 clipMatrices[2]; /* 0x4F0: the pair of clip matrices that the clip tests of face_point.c take */
     u8 unmodeled_570[0x80];
 } StudioCamera;
 
