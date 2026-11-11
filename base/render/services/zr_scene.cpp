@@ -18,6 +18,7 @@
 
 #include <atomic>
 #include <bit>
+#include <cfloat>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -683,6 +684,112 @@ inline float dot3(const float *a, const float *b) {
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
+/* Wide normals.
+ *
+ * A few retail blocks carry vertex normals whose lanes have an exponent field of all ones.
+ * The console's vector unit reads such a word as a number near 2^128 (no infinity, no NaN),
+ * the host cannot hold it, and the converter writes the console's value times 2^-32 in its
+ * place (x1_model_twin.cpp, wide_normals): a stand-in near 2^96. The unit's arithmetic has no
+ * infinity either. A result above its largest magnitude, (2 - 2^-23) 2^128, is that magnitude
+ * with the sign, a product with 0 is 0, and ERLENG (the reciprocal of the length) of a vector
+ * whose squares overflow gives the reciprocal of the square root of the largest magnitude,
+ * about 2^-64.5, so a "normalised" wide normal is still about 2^63.5 long. Every positive
+ * light term of such a normal saturates and every negative one is cut to 0.
+ *
+ * The host's floats overflow differently (to an infinity, then a NaN), so the color programs
+ * take every vertex whose normal has a lane of 2^32 or more through ConsoleNumber: the
+ * console's values in double precision, clamped to the unit's largest magnitude after each
+ * operation, in the order of the programs. The rounding of the unit (toward zero, 24 bits) is
+ * not kept on this path: of such a vertex only the saturation and the signs reach a color.
+ * No other normal of the retail data has a lane above 16, so the ordinary path is unchanged.
+ *
+ * A normal whose largest lane is 2^80 or more is a stand-in and its console value is its
+ * lanes times 2^32. A normal between 2^32 and 2^80 holds the console's value itself: that is
+ * what the normalisation below writes for a stand-in. Joints and the shape blend are linear
+ * and keep a stand-in a stand-in (only the unit's clamp of an overflowing sum is not made
+ * there); no block with joints or shape targets has wide normals. */
+constexpr float kWideLane = 0x1p32f;
+constexpr float kStandInLane = 0x1p80f;
+constexpr double kStandInScale = 0x1p32;
+constexpr double kConsoleLargest = 0x1.fffffep128;
+
+struct ConsoleNumber {
+    double value;
+};
+
+inline ConsoleNumber console_number(double value) {
+    return {value > kConsoleLargest ? kConsoleLargest : value < -kConsoleLargest ? -kConsoleLargest : value};
+}
+inline ConsoleNumber operator+(ConsoleNumber a, ConsoleNumber b) {
+    return console_number(a.value + b.value);
+}
+inline ConsoleNumber operator*(ConsoleNumber a, ConsoleNumber b) {
+    return console_number(a.value * b.value);
+}
+inline ConsoleNumber operator+(ConsoleNumber a, float b) {
+    return console_number(a.value + b);
+}
+inline ConsoleNumber operator+(float a, ConsoleNumber b) {
+    return console_number(a + b.value);
+}
+inline ConsoleNumber operator-(ConsoleNumber a, float b) {
+    return console_number(a.value - b);
+}
+inline ConsoleNumber operator*(ConsoleNumber a, float b) {
+    return console_number(a.value * b);
+}
+inline ConsoleNumber operator*(float a, ConsoleNumber b) {
+    return console_number(a * b.value);
+}
+inline bool operator>(ConsoleNumber a, float b) {
+    return a.value > b;
+}
+inline bool operator<(ConsoleNumber a, float b) {
+    return a.value < b;
+}
+
+/* The number type of each path, for the literals and the conversions of the programs. */
+template <typename F> F number(float value);
+template <> inline float number<float>(float value) {
+    return value;
+}
+template <> inline ConsoleNumber number<ConsoleNumber>(float value) {
+    return {value};
+}
+inline float host_float(float value) {
+    return value;
+}
+/* A coordinate written from a wide normal: the host's largest float where the console's is
+ * beyond it. */
+inline float host_float(ConsoleNumber value) {
+    return value.value > FLT_MAX ? FLT_MAX : value.value < -FLT_MAX ? -FLT_MAX : static_cast<float>(value.value);
+}
+
+/* True for a normal that takes the console's arithmetic. */
+inline bool wide_normal(const float *n) {
+    return std::fabs(n[0]) >= kWideLane || std::fabs(n[1]) >= kWideLane || std::fabs(n[2]) >= kWideLane;
+}
+
+/* The console's value of a wide normal. */
+inline void console_normal(const float *n, ConsoleNumber out[3]) {
+    const bool stand_in =
+        std::fabs(n[0]) >= kStandInLane || std::fabs(n[1]) >= kStandInLane || std::fabs(n[2]) >= kStandInLane;
+    const double scale = stand_in ? kStandInScale : 1.0;
+    for (int k = 0; k < 3; k++)
+        out[k] = console_number(static_cast<double>(n[k]) * scale);
+}
+
+template <typename A, typename B> inline A dot3(const A *a, const B *b) {
+    return (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2];
+}
+
+/* color_byte of a lane on the console path. */
+uint32_t color_byte(ConsoleNumber value, float limit) {
+    if (!(value < limit))
+        return color_byte(limit, limit);
+    return color_byte(value.value < -2147483520.0 ? -2147483520.0f : static_cast<float>(value.value), limit);
+}
+
 /* The table of 114 unit vectors that the normal indices of map blocks select: the pole that
  * points down, seven rings of 16 at -60, -45, -30, 0, 30, 45 and 60 degrees of elevation, and
  * the pole that points up. The original's table holds these values with three decimals. */
@@ -824,9 +931,25 @@ uint32_t stage_skin(const float *positions, const float *normals, const uint8_t 
     return bad;
 }
 
+/* The normalisation of the skinned and highlight programs: the normal times ERLENG of
+ * itself. A wide normal gets the console's result (see ConsoleNumber): its squares clamp to
+ * the largest magnitude, the reciprocal of its root is about 2^-64.5, and the normal written
+ * back holds the console's value, about 2^63.5 long. A zero normal stays zero on both (the
+ * reciprocal of 0 is the largest magnitude, times 0). */
 void stage_normalize(float *normals, uint32_t count) {
     for (uint32_t i = 0; i < count; i++) {
         float *n = normals + i * 3ull;
+        if (wide_normal(n)) {
+            ConsoleNumber c[3];
+            console_normal(n, c);
+            const ConsoleNumber square = dot3(c, c);
+            if (square.value > 0.0) {
+                const double scale = 1.0 / std::sqrt(square.value);
+                for (int k = 0; k < 3; k++)
+                    n[k] = host_float(c[k] * ConsoleNumber{scale});
+            }
+            continue;
+        }
         float square = dot3(n, n);
         if (square > 0.0f) {
             float scale = 1.0f / std::sqrt(square);
@@ -987,35 +1110,189 @@ enum ColorProgram : uint8_t { kProgramLight, kProgramHighlight, kProgramTwoStrip
 inline float lane_min(float value, float limit) {
     return value < limit ? value : limit;
 }
+inline ConsoleNumber lane_min(ConsoleNumber value, float limit) {
+    return value < limit ? value : ConsoleNumber{limit};
+}
 
 /* P of the comment above, for a normal n at the position p. */
-void point_sum(const ZrLightParams &l, const float *n, const float *p, float out[3]) {
-    float weight[3] = {0.0f, 0.0f, 0.0f};
+template <typename F> void point_sum(const ZrLightParams &l, const F *n, const float *p, F out[3]) {
+    F weight[3] = {number<F>(0.0f), number<F>(0.0f), number<F>(0.0f)};
     for (int k = 0; k < l.point_count && k < 3; k++) {
         const float o[3] = {l.point_position[k][0] - p[0], l.point_position[k][1] - p[1],
                             l.point_position[k][2] - p[2]};
         float square = (o[0] * o[0] + o[1] * o[1]) + o[2] * o[2];
-        float d = (o[0] * n[0] + o[1] * n[1]) + o[2] * n[2];
-        d = d > 0.0f ? d : 0.0f;
+        F d = (o[0] * n[0] + o[1] * n[1]) + o[2] * n[2];
+        d = d > 0.0f ? d : number<F>(0.0f);
         /* A light at the vertex: d is 0, and so is the product with the largest number. */
-        weight[k] = square > 0.0f ? d * (1.0f / square) : 0.0f;
+        weight[k] = square > 0.0f ? d * (1.0f / square) : number<F>(0.0f);
     }
     for (int k = 0; k < 3; k++)
         out[k] = (weight[0] * l.point_color[0][k] + weight[1] * l.point_color[1][k]) + weight[2] * l.point_color[2][k];
 }
 
+/* What stage_colors decides once per strip. */
+struct ColorSetup {
+    const ZrLightParams *lights;
+    bool lit;
+    ColorProgram program;
+    bool add_rigid, add_skinned, front_programs;
+};
+
+/* The programs for vertex i, with the normal n and the normal of the point lights pn (either
+ * may be null) in the number type F. c is the vertex color. */
+template <typename F>
+void vertex_program(const StageInput &in, const ColorSetup &s, uint32_t i, const F *n, const F *pn, float c[4],
+                    Zr2dVertex *out, uint32_t *highlight_out, Zr2dVertex *reflection_out) {
+    const ZrLightParams &l = *s.lights;
+    const ColorProgram program = s.program;
+    const bool add_rigid = s.add_rigid, add_skinned = s.add_skinned, front_programs = s.front_programs;
+    const float *p = in.positions + i * 4ull;
+    F points[3] = {number<F>(0.0f), number<F>(0.0f), number<F>(0.0f)};
+    if (in.point_lights && pn)
+        point_sum(l, pn, p, points);
+    if (in.hard_step) {
+        /* The step of the projected texture: no color where the normal turns away from
+         * the first light direction. A vertex without a normal keeps its color. */
+        if (n && !(dot3(n, l.direction[0]) > 0.0f))
+            c[0] = c[1] = c[2] = 0.0f;
+    }
+    if (!s.lit) {
+        out[i].rgba = color_byte(c[0] * in.multiply_color[0] + points[0], 255.0f) |
+                      color_byte(c[1] * in.multiply_color[1] + points[1], 255.0f) << 8 |
+                      color_byte(c[2] * in.multiply_color[2] + points[2], 255.0f) << 16 |
+                      color_byte(c[3] * in.multiply_color[3], 255.0f) << 24;
+        return;
+    }
+
+    /* D. */
+    F weight[3] = {number<F>(0.0f), number<F>(0.0f), number<F>(0.0f)};
+    if (n) {
+        for (int k = 0; k < 3; k++) {
+            F d = dot3(n, l.direction[k]);
+            weight[k] = d > 0.0f ? d : number<F>(0.0f);
+        }
+    }
+    F diffuse[4];
+    for (int k = 0; k < 3; k++) {
+        F sum = (weight[0] * l.color[0][k] + weight[1] * l.color[1][k]) + weight[2] * l.color[2][k];
+        diffuse[k] = sum * in.material_color[k] + l.ambient[k];
+    }
+    diffuse[3] = number<F>(in.material_color[3]);
+
+    if (program == kProgramLight) {
+        uint32_t rgba = 0;
+        for (int k = 0; k < 3; k++)
+            rgba |= color_byte(points[k] + diffuse[k] * c[k], 255.0f) << (k * 8);
+        out[i].rgba = rgba | color_byte(diffuse[3] * c[3], in.alpha_limit) << 24;
+        return;
+    }
+
+    /* m, d and H. */
+    const float t[3] = {l.camera[0] - p[0], l.camera[1] - p[1], l.camera[2] - p[2]};
+    const float square = dot3(t, t);
+    const float r = square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
+    const F along = dot3(n, t);
+    F m[3];
+    for (int k = 0; k < 3; k++) {
+        F a = n[k] * along;
+        m[k] = (a * r + a * r) - t[k] * r;
+    }
+    F in_lights[3], power[3];
+    for (int k = 0; k < 3; k++) {
+        in_lights[k] = dot3(m, l.direction[k]);
+        F q = in_lights[k] > 0.0f ? in_lights[k] : number<F>(0.0f);
+        for (int step = 0; step < in.squarings; step++)
+            q = q * q;
+        power[k] = q;
+    }
+    F shine[3];
+    for (int k = 0; k < 3; k++)
+        shine[k] = (power[0] * l.color[0][k] + power[1] * l.color[1][k]) + power[2] * l.color[2][k];
+
+    uint32_t rgba = 0;
+    F alpha = diffuse[3] * c[3];
+    if (front_programs) {
+        /* The rigid ADD front face programs. */
+        for (int k = 0; k < 3; k++) {
+            F lit_color = diffuse[k] * c[k];
+            F value = program == kProgramTwoStrips
+                          ? points[k] + lit_color
+                          : (points[k] + lane_min(shine[k] * in.specular[k], 1.0f) * 128.0f) + lit_color;
+            rgba |= color_byte(value, 255.0f) << (k * 8);
+        }
+        if (program == kProgramTwoStrips && highlight_out)
+            highlight_out[i] = color_byte(shine[0] * in.specular_color[0] * 128.0f, 255.0f) |
+                               color_byte(shine[1] * in.specular_color[1] * 128.0f, 255.0f) << 8 |
+                               color_byte(shine[2] * in.specular_color[2] * 128.0f, 255.0f) << 16 | 128u << 24;
+    } else if (add_rigid && program == kProgramHighlight) {
+        for (int k = 0; k < 3; k++) {
+            F value = (points[k] + shine[k] * in.specular[k] * c[k]) + lane_min(diffuse[k], 1.0f) * c[k];
+            rgba |= color_byte(value, 255.0f) << (k * 8);
+        }
+        alpha = lane_min(diffuse[3], 1.0f) * c[3];
+    } else if (add_rigid && program == kProgramReflection) {
+        for (int k = 0; k < 3; k++) {
+            F lit_color = lane_min(lane_min(diffuse[k] * c[k], 255.0f), 128.0f);
+            F value = (points[k] + lane_min(shine[k] * in.specular[k], 1.0f) * 128.0f) + lit_color;
+            rgba |= color_byte(value, 255.0f) << (k * 8);
+        }
+    } else if (program == kProgramTwoStrips) {
+        for (int k = 0; k < 3; k++)
+            rgba |= color_byte(points[k] + diffuse[k] * c[k], 255.0f) << (k * 8);
+        if (highlight_out) {
+            /* ADD multiplies the highlight by S and then by c, the others multiply c by S first. */
+            uint32_t second = color_byte(c[3], 128.0f) << 24;
+            for (int k = 0; k < 3; k++)
+                second |=
+                    color_byte(add_rigid ? (shine[k] * in.specular[k]) * c[k] : shine[k] * (c[k] * in.specular[k]),
+                               255.0f)
+                    << (k * 8);
+            highlight_out[i] = second;
+        }
+    } else {
+        /* The highlight and reflection programs of ENV, PLAIN and ADD_ENV. */
+        const bool reflection = program == kProgramReflection;
+        for (int k = 0; k < 3; k++) {
+            F lit_color = lane_min(diffuse[k] * c[k], 255.0f);
+            F highlight = shine[k] * in.specular[k] * (reflection ? 128.0f : c[k]);
+            F value = add_skinned ? (points[k] + highlight) + lit_color : lit_color + highlight;
+            rgba |= color_byte(value, 255.0f) << (k * 8);
+        }
+    }
+    out[i].rgba = rgba | color_byte(alpha, in.alpha_limit) << 24;
+
+    if (program == kProgramReflection && reflection_out) {
+        const F *e_from = front_programs ? m : in_lights;
+        F e[2] = {e_from[0], e_from[1]};
+        if (const float *R = in.reflection_rotation) {
+            e[0] = (R[0] * e_from[0] + R[4] * e_from[1]) + R[8] * e_from[2];
+            e[1] = (R[1] * e_from[0] + R[5] * e_from[1]) + R[9] * e_from[2];
+        }
+        F u = ((e[0] + 1.0f) * 0.5f) * in.reflection_window[1] + in.reflection_window[0];
+        F v = ((e[1] + 1.0f) * 0.5f) * in.reflection_window[3] + in.reflection_window[2];
+        Zr2dVertex &second = reflection_out[i];
+        second = out[i];
+        second.s = host_float(u * in.reflection_u_scale + in.reflection_u_offset);
+        second.t = host_float(v * in.reflection_v_scale + in.reflection_v_offset);
+        if (front_programs)
+            second.q = 1.0f;
+        second.rgba = in.reflection_color;
+    }
+}
+
 void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2dVertex *out, uint32_t *highlight_out,
                   Zr2dVertex *reflection_out) {
-    const ZrLightParams &l = in.lights ? *in.lights : kNoLights;
-    const bool lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
-    const ColorProgram program = !lit || !in.normals                              ? kProgramLight
-                                 : in.variant == ZR_VARIANT_SPECULAR             ? kProgramHighlight
-                                 : in.variant == ZR_VARIANT_SPECULAR_TWO_STRIPS  ? kProgramTwoStrips
-                                 : in.variant == ZR_VARIANT_REFLECTION           ? kProgramReflection
-                                                                                 : kProgramLight;
-    const bool add_rigid = in.family == ZR_FAMILY_ADD;
-    const bool add_skinned = in.family == ZR_FAMILY_ADD_ENV;
-    const bool front_programs = add_rigid && in.sides == ZR_SIDES_FRONT;
+    ColorSetup s;
+    s.lights = in.lights ? in.lights : &kNoLights;
+    s.lit = in.variant != ZR_VARIANT_VERTEX_COLOR;
+    s.program = !s.lit || !in.normals                              ? kProgramLight
+                : in.variant == ZR_VARIANT_SPECULAR                ? kProgramHighlight
+                : in.variant == ZR_VARIANT_SPECULAR_TWO_STRIPS     ? kProgramTwoStrips
+                : in.variant == ZR_VARIANT_REFLECTION              ? kProgramReflection
+                                                                   : kProgramLight;
+    s.add_rigid = in.family == ZR_FAMILY_ADD;
+    s.add_skinned = in.family == ZR_FAMILY_ADD_ENV;
+    s.front_programs = s.add_rigid && in.sides == ZR_SIDES_FRONT;
     const float *table =
         (in.point_lights || in.hard_step) && !in.normals && in.normal_indices ? normal_table() : nullptr;
     for (uint32_t i = 0; i < count; i++) {
@@ -1028,144 +1305,26 @@ void stage_colors(const StageInput &in, uint32_t count, const uint8_t *clip, Zr2
         float c[4];
         vertex_color(in, i, c);
         const float *n = in.normals ? in.normals + i * 3ull : nullptr;
-        const float *p = in.positions + i * 4ull;
         const float *table_normal =
             table && in.normal_indices[i] < kNormalTableSize ? table + in.normal_indices[i] * 3ull : nullptr;
-        float points[3] = {0.0f, 0.0f, 0.0f};
-        if (in.point_lights) {
-            const float *pn = in.point_normals ? in.point_normals + i * 3ull : n ? n : table_normal;
+        /* The normal of the point lights, and the one of the hard step. */
+        const float *pn = in.point_lights ? (in.point_normals ? in.point_normals + i * 3ull : n ? n : table_normal)
+                                          : nullptr;
+        const float *hn = n ? n : table_normal;
+        if ((n && wide_normal(n)) || (pn && wide_normal(pn))) {
+            ConsoleNumber wide_n[3], wide_pn[3];
+            if (n)
+                console_normal(n, wide_n);
             if (pn)
-                point_sum(l, pn, p, points);
-        }
-        if (in.hard_step) {
-            /* The step of the projected texture: no color where the normal turns away from
-             * the first light direction. A vertex without a normal keeps its color. */
-            const float *hn = n ? n : table_normal;
-            if (hn && !(dot3(hn, l.direction[0]) > 0.0f))
+                console_normal(pn, wide_pn);
+            if (!n && in.hard_step && hn && !(dot3(hn, s.lights->direction[0]) > 0.0f))
                 c[0] = c[1] = c[2] = 0.0f;
-        }
-        if (!lit) {
-            out[i].rgba = color_byte(c[0] * in.multiply_color[0] + points[0], 255.0f) |
-                          color_byte(c[1] * in.multiply_color[1] + points[1], 255.0f) << 8 |
-                          color_byte(c[2] * in.multiply_color[2] + points[2], 255.0f) << 16 |
-                          color_byte(c[3] * in.multiply_color[3], 255.0f) << 24;
-            continue;
-        }
-
-        /* D. */
-        float weight[3] = {0.0f, 0.0f, 0.0f};
-        if (n) {
-            for (int k = 0; k < 3; k++) {
-                float d = dot3(n, l.direction[k]);
-                weight[k] = d > 0.0f ? d : 0.0f;
-            }
-        }
-        float diffuse[4];
-        for (int k = 0; k < 3; k++) {
-            float sum = (weight[0] * l.color[0][k] + weight[1] * l.color[1][k]) + weight[2] * l.color[2][k];
-            diffuse[k] = sum * in.material_color[k] + l.ambient[k];
-        }
-        diffuse[3] = in.material_color[3];
-
-        if (program == kProgramLight) {
-            uint32_t rgba = 0;
-            for (int k = 0; k < 3; k++)
-                rgba |= color_byte(points[k] + diffuse[k] * c[k], 255.0f) << (k * 8);
-            out[i].rgba = rgba | color_byte(diffuse[3] * c[3], in.alpha_limit) << 24;
-            continue;
-        }
-
-        /* m, d and H. A normal that the converter wrote wide (its stand-in of a word the console
-         * reads as a number near 2^128) overflows these products. color_byte turns a value that
-         * is not a number into its limit, so such a vertex saturates or stays dark. */
-        const float t[3] = {l.camera[0] - p[0], l.camera[1] - p[1], l.camera[2] - p[2]};
-        const float square = dot3(t, t);
-        const float r = square > 0.0f ? 1.0f / std::sqrt(square) : 0.0f;
-        const float along = dot3(n, t);
-        float m[3];
-        for (int k = 0; k < 3; k++) {
-            float a = n[k] * along;
-            m[k] = (a * r + a * r) - t[k] * r;
-        }
-        float in_lights[3], power[3];
-        for (int k = 0; k < 3; k++) {
-            in_lights[k] = dot3(m, l.direction[k]);
-            float q = in_lights[k] > 0.0f ? in_lights[k] : 0.0f;
-            for (int step = 0; step < in.squarings; step++)
-                q *= q;
-            power[k] = q;
-        }
-        float shine[3];
-        for (int k = 0; k < 3; k++)
-            shine[k] = (power[0] * l.color[0][k] + power[1] * l.color[1][k]) + power[2] * l.color[2][k];
-
-        uint32_t rgba = 0;
-        float alpha = diffuse[3] * c[3];
-        if (front_programs) {
-            /* The rigid ADD front face programs. */
-            for (int k = 0; k < 3; k++) {
-                float lit_color = diffuse[k] * c[k];
-                float value = program == kProgramTwoStrips
-                                  ? points[k] + lit_color
-                                  : (points[k] + lane_min(shine[k] * in.specular[k], 1.0f) * 128.0f) + lit_color;
-                rgba |= color_byte(value, 255.0f) << (k * 8);
-            }
-            if (program == kProgramTwoStrips && highlight_out)
-                highlight_out[i] = color_byte(shine[0] * in.specular_color[0] * 128.0f, 255.0f) |
-                                   color_byte(shine[1] * in.specular_color[1] * 128.0f, 255.0f) << 8 |
-                                   color_byte(shine[2] * in.specular_color[2] * 128.0f, 255.0f) << 16 | 128u << 24;
-        } else if (add_rigid && program == kProgramHighlight) {
-            for (int k = 0; k < 3; k++) {
-                float value = (points[k] + shine[k] * in.specular[k] * c[k]) + lane_min(diffuse[k], 1.0f) * c[k];
-                rgba |= color_byte(value, 255.0f) << (k * 8);
-            }
-            alpha = lane_min(diffuse[3], 1.0f) * c[3];
-        } else if (add_rigid && program == kProgramReflection) {
-            for (int k = 0; k < 3; k++) {
-                float lit_color = lane_min(lane_min(diffuse[k] * c[k], 255.0f), 128.0f);
-                float value = (points[k] + lane_min(shine[k] * in.specular[k], 1.0f) * 128.0f) + lit_color;
-                rgba |= color_byte(value, 255.0f) << (k * 8);
-            }
-        } else if (program == kProgramTwoStrips) {
-            for (int k = 0; k < 3; k++)
-                rgba |= color_byte(points[k] + diffuse[k] * c[k], 255.0f) << (k * 8);
-            if (highlight_out) {
-                /* ADD multiplies the highlight by S and then by c, the others multiply c by S first. */
-                uint32_t second = color_byte(c[3], 128.0f) << 24;
-                for (int k = 0; k < 3; k++)
-                    second |= color_byte(add_rigid ? (shine[k] * in.specular[k]) * c[k] : shine[k] * (c[k] * in.specular[k]),
-                                         255.0f)
-                              << (k * 8);
-                highlight_out[i] = second;
-            }
+            vertex_program<ConsoleNumber>(in, s, i, n ? wide_n : nullptr, pn ? wide_pn : nullptr, c, out,
+                                          highlight_out, reflection_out);
         } else {
-            /* The highlight and reflection programs of ENV, PLAIN and ADD_ENV. */
-            const bool reflection = program == kProgramReflection;
-            for (int k = 0; k < 3; k++) {
-                float lit_color = lane_min(diffuse[k] * c[k], 255.0f);
-                float highlight = shine[k] * in.specular[k] * (reflection ? 128.0f : c[k]);
-                float value = add_skinned ? (points[k] + highlight) + lit_color : lit_color + highlight;
-                rgba |= color_byte(value, 255.0f) << (k * 8);
-            }
-        }
-        out[i].rgba = rgba | color_byte(alpha, in.alpha_limit) << 24;
-
-        if (program == kProgramReflection && reflection_out) {
-            const float *e_from = front_programs ? m : in_lights;
-            float e[2] = {e_from[0], e_from[1]};
-            if (const float *R = in.reflection_rotation) {
-                e[0] = (R[0] * e_from[0] + R[4] * e_from[1]) + R[8] * e_from[2];
-                e[1] = (R[1] * e_from[0] + R[5] * e_from[1]) + R[9] * e_from[2];
-            }
-            float u = ((e[0] + 1.0f) * 0.5f) * in.reflection_window[1] + in.reflection_window[0];
-            float v = ((e[1] + 1.0f) * 0.5f) * in.reflection_window[3] + in.reflection_window[2];
-            Zr2dVertex &second = reflection_out[i];
-            second = out[i];
-            second.s = u * in.reflection_u_scale + in.reflection_u_offset;
-            second.t = v * in.reflection_v_scale + in.reflection_v_offset;
-            if (front_programs)
-                second.q = 1.0f;
-            second.rgba = in.reflection_color;
+            if (!n && in.hard_step && hn && !(dot3(hn, s.lights->direction[0]) > 0.0f))
+                c[0] = c[1] = c[2] = 0.0f;
+            vertex_program<float>(in, s, i, n, pn, c, out, highlight_out, reflection_out);
         }
     }
 }

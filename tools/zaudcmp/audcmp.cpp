@@ -181,9 +181,16 @@ ChannelResult compare_channel(const std::vector<float> &ref, const std::vector<f
             r.spectrum_pass = false;
     }
 
-    /* Timing: mutual nearest onsets within the pairing distance. */
-    const std::vector<double> orf = onsets(ref, ref_begin, count, rate);
-    const std::vector<double> opt = onsets(port, port_begin, count, rate);
+    /* Timing: mutual nearest onsets within the pairing distance. A partner may be an onset or a
+     * candidate of the other recording. */
+    std::vector<double> orf, opt, ref_weak, port_weak;
+    onsets_with_candidates(ref, ref_begin, count, rate, t.onset_candidates, &orf, &ref_weak);
+    onsets_with_candidates(port, port_begin, count, rate, t.onset_candidates, &opt, &port_weak);
+    std::vector<double> ref_all = orf, port_all = opt;
+    ref_all.insert(ref_all.end(), ref_weak.begin(), ref_weak.end());
+    port_all.insert(port_all.end(), port_weak.begin(), port_weak.end());
+    std::sort(ref_all.begin(), ref_all.end());
+    std::sort(port_all.begin(), port_all.end());
     r.reference_onsets = static_cast<int>(orf.size());
     r.port_onsets = static_cast<int>(opt.size());
     auto nearest = [](const std::vector<double> &v, double x) {
@@ -200,11 +207,11 @@ ChannelResult compare_channel(const std::vector<float> &ref, const std::vector<f
         return best;
     };
     std::vector<double> offsets;
-    for (size_t i = 0; i < orf.size() && !opt.empty(); i++) {
-        const size_t j = nearest(opt, orf[i]);
-        if (nearest(orf, opt[j]) != i)
+    for (size_t i = 0; i < orf.size() && !port_all.empty(); i++) {
+        const size_t j = nearest(port_all, orf[i]);
+        if (ref_all[nearest(ref_all, port_all[j])] != orf[i])
             continue;
-        const double offset_ms = (opt[j] - orf[i]) * 1000.0;
+        const double offset_ms = (port_all[j] - orf[i]) * 1000.0;
         if (std::fabs(offset_ms) > t.onset_pair_ms)
             continue;
         offsets.push_back(std::fabs(offset_ms));
@@ -451,6 +458,13 @@ std::vector<Band> third_octave_levels(const std::vector<float> &x, size_t begin,
 }
 
 std::vector<double> onsets(const std::vector<float> &x, size_t begin, size_t count, int rate) {
+    std::vector<double> result;
+    onsets_with_candidates(x, begin, count, rate, true, &result, nullptr);
+    return result;
+}
+
+void onsets_with_candidates(const std::vector<float> &x, size_t begin, size_t count, int rate, bool hysteresis,
+                            std::vector<double> *onsets_out, std::vector<double> *candidates) {
     /* Log-magnitude spectral flux: 10 ms Hann frames every millisecond, compared with the frame
      * 5 ms before, positive changes only. */
     const size_t hop = static_cast<size_t>(rate / 1000);
@@ -492,34 +506,59 @@ std::vector<double> onsets(const std::vector<float> &x, size_t begin, size_t cou
     std::vector<double> sorted = flux;
     const double p99 = percentile(sorted, 0.99);
     const double delta = 0.1 * p99;
-    std::vector<double> result;
+    std::vector<double> result, weak;
     const size_t pre = 20, post = 20, mean_span = 50, gap = 30;
+    /* The candidates' share of the margin, and the rise a peak needs, as shares of delta. */
+    const double low_share = 0.5, min_rise = 0.25;
+    const size_t local_span = 3;
     size_t last = 0;
     bool any = false;
     for (size_t t = lag; t < frames; t++) {
         if (flux[t] <= 0 || level[t] < -50.0)
             continue;
-        bool peak = true;
-        for (size_t k = t > pre ? t - pre : 0; k <= std::min(frames - 1, t + post) && peak; k++) {
-            if (k != t && (flux[k] > flux[t] || (flux[k] == flux[t] && k < t)))
+        /* An onset is the largest flux within 20 ms on each side. A candidate needs only to be
+         * the largest within 3 ms: of two close peaks of one note, the one a few LSB lower in a
+         * recording is still found there. */
+        bool peak = true, local = true;
+        for (size_t k = t > pre ? t - pre : 0; k <= std::min(frames - 1, t + post) && local; k++) {
+            if (k != t && (flux[k] > flux[t] || (flux[k] == flux[t] && k < t))) {
                 peak = false;
+                local = local && (k + local_span < t || k > t + local_span);
+            }
         }
-        if (!peak)
+        if (!peak && !(hysteresis && local))
             continue;
         double mean = 0;
         size_t m = 0;
         for (size_t k = t > mean_span ? t - mean_span : 0; k <= std::min(frames - 1, t + mean_span); k++, m++)
             mean += flux[k];
         mean /= static_cast<double>(m);
-        if (flux[t] < mean + delta)
+        const double time = static_cast<double>(t * hop + frame / 2) / rate;
+        if (hysteresis) {
+            double lowest = flux[t];
+            for (size_t k = t > pre ? t - pre : 0; k < t; k++)
+                lowest = std::min(lowest, flux[k]);
+            if (flux[t] - lowest < min_rise * delta)
+                continue;
+        }
+        if (!peak || flux[t] < mean + delta) {
+            if (hysteresis && flux[t] >= mean + low_share * delta)
+                weak.push_back(time);
             continue;
-        if (any && t - last < gap)
+        }
+        if (any && t - last < gap) {
+            if (hysteresis)
+                weak.push_back(time);
             continue;
-        result.push_back(static_cast<double>(t * hop + frame / 2) / rate);
+        }
+        result.push_back(time);
         last = t;
         any = true;
     }
-    return result;
+    if (onsets_out)
+        *onsets_out = std::move(result);
+    if (candidates)
+        *candidates = std::move(weak);
 }
 
 bool compare(const Sound &reference, const Sound &port, const Thresholds &t, Result *out, std::string *error) {

@@ -61,6 +61,10 @@ UiLanguage ui_resolve_language(const char *setting, const char *system_languages
 /* Loads the language of the setting. Returns the code in use. */
 std::string ui_apply_language(const char *setting, int log);
 
+/* Loads the language that the settings file asks for, without the rest of the settings: for
+ * the texts of a failure that comes before the settings are read. Returns the code in use. */
+std::string ui_apply_language_from_settings(int log);
+
 /* Applies the language and the overlay's font now and follows their changes. overlay may be null.
  * The returned state stays allocated: the registry's change callbacks keep its address. */
 struct UiRuntime;

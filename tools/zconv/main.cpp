@@ -237,6 +237,14 @@ static int cmd_twins(const char *main_pack_path, const char *output, bool verbos
 }
 
 static int cmd_convert(const char *path, const char *output, bool allow_unknown) {
+    /* The output folder is made when it does not exist yet, with its parents. */
+    std::error_code made;
+    std::filesystem::create_directories(output, made);
+    if (made || !std::filesystem::is_directory(output)) {
+        std::fprintf(stderr, "zconv: cannot create the output folder '%s'%s%s\n", output, made ? ": " : "",
+                     made ? made.message().c_str() : " (a file of that name exists)");
+        return 1;
+    }
     ZdDisc *disc = open_disc(path);
     if (!disc)
         return 1;

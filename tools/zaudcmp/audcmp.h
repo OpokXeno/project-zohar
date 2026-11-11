@@ -13,6 +13,14 @@
  *             with the nearest port onset within 50 ms. Pass when every paired onset is within
  *             5 ms and at least 90% of the reference onsets have a partner. With no onset in
  *             the reference the measure passes when the port has none either.
+ *             The detector keeps the peaks that pass its threshold (onsets) and, as partners
+ *             only, the peaks that pass half of it or that the 30 ms gap after an onset left
+ *             out (candidates): a peak a few LSB below the threshold in one recording is then
+ *             still found where the other recording has it, instead of the next peak of the
+ *             note standing in for it 20 to 30 ms later. A peak must also rise above the lowest
+ *             flux of the 20 ms before it by a quarter of the threshold's margin. Pairs are
+ *             mutual nearest neighbours: a reference onset and the nearest port onset or
+ *             candidate, whose nearest reference onset or candidate is that onset.
  * Alignment comes first: the port recording is shifted by the lag that maximises the
  * cross-correlation of the two level envelopes (1 ms steps within a search window), refined to
  * the sample by the cross-correlation of the signals within 1 ms of that lag. All measures then
@@ -54,6 +62,7 @@ struct Thresholds {
     double onset_tolerance_ms = 5.0;
     double onset_pair_ms = 50.0; /* an onset farther than this from every port onset is unmatched */
     double onset_matched_share = 0.9;
+    bool onset_candidates = true; /* false: pairs of onsets alone, the detector before candidates */
     double align_search_ms = 2000.0; /* the port may start this much earlier or later */
 };
 
@@ -107,6 +116,11 @@ std::vector<Band> third_octave_levels(const std::vector<float> &x, size_t begin,
                                       double high_hz);
 /* Onset times in seconds from the start of x[begin, begin + count). */
 std::vector<double> onsets(const std::vector<float> &x, size_t begin, size_t count, int rate);
+/* The onsets and, in candidates (may be null), the weaker peaks kept as partners only, both in
+ * seconds and in order. With hysteresis false there are no candidates and no rise rule: the
+ * detector as it was before them. */
+void onsets_with_candidates(const std::vector<float> &x, size_t begin, size_t count, int rate, bool hysteresis,
+                            std::vector<double> *onsets_out, std::vector<double> *candidates);
 
 /* Text and JSON forms of a result. item names the test item, empty for none. */
 std::string format_text(const std::string &item, const Result &result, const Thresholds &thresholds);

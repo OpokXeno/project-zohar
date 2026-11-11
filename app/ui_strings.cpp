@@ -55,6 +55,13 @@ const ZstrEntry kStrings[] = {
      "Project Zohar is free software under the MIT license. It contains no game data: the data comes from your own "
      "disc. Third-party libraries and their licenses are listed in the folder third_party of the distribution."},
     {"launcher.quit", "Quit"},
+    {"launcher.no_device", "No usable graphics device was found."},
+
+    /* ---- Failures before a session starts ---- */
+    {"session.start.no_memory", "The memory range for the game could not be reserved."},
+    {"session.start.no_data", "The game data was not found. Add the game's disc in the launcher first."},
+    {"session.start.no_window", "The window could not be created."},
+    {"session.start.no_device", "No usable graphics device was found."},
 
     {"launcher.saves", "Saves"},
     {"launcher.saves.no_folder", "The save folder of the user's data cannot be opened."},
@@ -425,6 +432,19 @@ std::string ui_apply_language(const char *setting, int log) {
     }
     zlog_write(log, ZLOG_INFO, "interface language %s (%s)", language.code.c_str(), language.path.c_str());
     return language.code;
+}
+
+std::string ui_apply_language_from_settings(int log) {
+    ui_strings_register();
+    ZcfgRegistry *registry = zcfg_registry_create();
+    UiOptions options;
+    ui_register_options(registry, &options);
+    char folder[1024];
+    if (zp_path(ZP_PATH_CONFIG, folder, sizeof(folder)) == Z_OK)
+        zcfg_load(registry, (std::string(folder) + "settings.toml").c_str());
+    std::string code = ui_apply_language(zcfg_get_string(options.language), log);
+    zcfg_registry_destroy(registry);
+    return code;
 }
 
 struct UiRuntime {

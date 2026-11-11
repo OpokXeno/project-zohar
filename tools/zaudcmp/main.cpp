@@ -25,6 +25,8 @@ static int usage() {
                          "  --share <percent>      share of windows within it (default 95)\n"
                          "  --band <dB>            third-octave band tolerance (default 2)\n"
                          "  --onset <ms>           onset tolerance (default 5)\n"
+                         "  --onsets-only          pair onsets with onsets alone, without the weaker peaks\n"
+                         "                         kept as partners (the detector before them)\n"
                          "exit status: 0 pass, 1 fail, 2 bad input\n");
     return 2;
 }
@@ -98,6 +100,10 @@ int main(int argc, char **argv) {
     std::string item, json_path, report_path;
     double skip = 0, length = 0, port_skip = 0, port_length = 0;
     for (int i = 3; i < argc; i++) {
+        if (!std::strcmp(argv[i], "--onsets-only")) {
+            t.onset_candidates = false;
+            continue;
+        }
         if (i + 1 >= argc)
             return usage();
         const char *o = argv[i];

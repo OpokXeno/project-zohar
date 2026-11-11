@@ -13,6 +13,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 #include "zohar/zp.h"
+#include "zohar/zstr.h"
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
@@ -334,13 +335,18 @@ bool service(void *user) {
     return keep_running;
 }
 
-/* A failure that ends the session before it starts: always a line on the error stream, and a
- * dialog for a person. A hidden run is an automated one, nobody is there to close a dialog and
- * it would appear on the desktop of whoever is at the machine, so it gets the line only. */
-void report_start_failure(const AppArgs &args, const char *text) {
-    std::fprintf(stderr, "[error] session: %s\n", text);
-    if (!args.hidden)
-        zp_message_box("Project Zohar", text, true);
+/* A failure that ends the session before it starts: always a line on the error stream (in
+ * English, for the logs), and a dialog for a person in the interface language. A hidden run is
+ * an automated one, nobody is there to close a dialog and it would appear on the desktop of
+ * whoever is at the machine, so it gets the line only. The language is loaded from the settings
+ * here when the failure comes before the session read them. */
+void report_start_failure(const AppArgs &args, const char *key, bool language_loaded, int log) {
+    std::fprintf(stderr, "[error] session: %s\n", zstr_english(key));
+    if (args.hidden)
+        return;
+    if (!language_loaded)
+        ui_apply_language_from_settings(log);
+    zp_message_box("Project Zohar", ui_text(key), true);
 }
 
 } // namespace
@@ -348,7 +354,9 @@ void report_start_failure(const AppArgs &args, const char *text) {
 int app_run_session(const AppArgs &args) {
     /* The game's address range comes first, before anything else takes address space. */
     if (zmem_reserve(ZMEM_DEFAULT_RANGE) != Z_OK) {
-        report_start_failure(args, "The memory range for the game could not be reserved.");
+        if (!args.hidden)
+            zp_init("zohar");
+        report_start_failure(args, "session.start.no_memory", false, zlog_channel("session"));
         return Z_EXIT_ERROR;
     }
     Session s;
@@ -400,6 +408,9 @@ int app_run_session(const AppArgs &args) {
         overrides.push_back("video.backend=" + args.backend);
     DisplayOverrides overridden;
     display_apply_overrides(settings, overrides, &overridden, s.log);
+    /* The interface language now, so that every failure below has its text in it (ui_start
+     * follows its changes later). */
+    ui_apply_language(zcfg_get_string(ui_options.language), s.log);
 
     /* The game's data. */
     ZfsSystem *files = zfs_create(2);
@@ -408,7 +419,7 @@ int app_run_session(const AppArgs &args) {
     int mounted = zfs_mount_pack(files, pack.c_str(), 0, nullptr);
     if (mounted != Z_OK) {
         zlog_write(s.log, ZLOG_ERROR, "the game data is missing or damaged: %s (%d)", pack.c_str(), mounted);
-        report_start_failure(args, "The game data was not found. Add the game's disc in the launcher first.");
+        report_start_failure(args, "session.start.no_data", true, s.log);
         return Z_EXIT_ERROR;
     }
     zlog_write(s.log, ZLOG_INFO, "game %s, data %s", game->id, pack.c_str());
@@ -436,7 +447,7 @@ int app_run_session(const AppArgs &args) {
     desc.hidden = args.hidden;
     s.window = zp_window_create(&desc);
     if (!s.window) {
-        report_start_failure(args, "The window could not be created.");
+        report_start_failure(args, "session.start.no_window", true, s.log);
         return Z_EXIT_ERROR;
     }
     int drawable_w = 0, drawable_h = 0;
@@ -456,7 +467,7 @@ int app_run_session(const AppArgs &args) {
         s.render = zr_context_create(&render_desc);
     }
     if (!s.render) {
-        report_start_failure(args, "No usable graphics device was found.");
+        report_start_failure(args, "session.start.no_device", true, s.log);
         return Z_EXIT_ERROR;
     }
     if (has_surface) {

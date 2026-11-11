@@ -16,6 +16,7 @@
 #include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
+#include "zohar/zstr.h"
 #include "zohar/zr.h"
 #include "zohar/zsv.h"
 #include "zohar/zsv_card.h"
@@ -87,6 +88,10 @@ struct Launcher {
     SavesScreen saves;
     SettingsScreen settings;
     int frames = 0; /* drawn so far */
+    /* A conversion asked for on the command line (--launcher-open convert=DISC or render): the
+     * launcher starts it on its first frame and quits when it ends, with its outcome as the
+     * exit status. */
+    bool automatic = false, automatic_started = false;
 };
 
 /* The main pack opens: the files of the disc are converted. */
@@ -463,6 +468,16 @@ void draw(void *user) {
                 c.running.store(true);
                 c.thread = std::thread(convert_thread, l, game, std::move(disc));
             };
+            if (l->automatic && !l->automatic_started) {
+                std::string disc;
+                l->automatic_started = true;
+                if (open_word(l->args.launcher_open, "convert", &disc)) {
+                    std::snprintf(l->disc_path, sizeof(l->disc_path), "%s", disc.c_str());
+                    start(disc);
+                } else {
+                    start(std::string());
+                }
+            }
             if (ImGui::Button(ui_label(ready ? "launcher.convert_again" : "launcher.convert", "convert").c_str()))
                 start(l->disc_path);
             ImGui::EndDisabled();
@@ -552,8 +567,9 @@ int app_run_launcher(const AppArgs &args) {
     if (zp_init("zohar") != Z_OK)
         return Z_EXIT_ERROR;
 
+    l.automatic = open_word(args.launcher_open, "convert", nullptr) || open_word(args.launcher_open, "render", nullptr);
     /* An automated run has no one to press Play: it starts the first game that has data. */
-    if (args.launcher_frames == 0 && (args.frame_limit > 0 || args.hidden)) {
+    if (!l.automatic && args.launcher_frames == 0 && (args.frame_limit > 0 || args.hidden)) {
         for (const ZGameModule *game : app_games()) {
             if (!args.pack.empty() || data_ready(game, nullptr))
                 return start_session(&l, game) == Z_EXIT_ERROR ? Z_EXIT_ERROR : Z_EXIT_QUIT;
@@ -583,9 +599,11 @@ int app_run_launcher(const AppArgs &args) {
     render_desc.window_height = h;
     l.render = zr_context_create(&render_desc);
     if (!l.render) {
-        std::fprintf(stderr, "[error] launcher: No usable graphics device was found.\n");
-        if (!args.hidden)
-            zp_message_box("Project Zohar", "No usable graphics device was found.", true);
+        std::fprintf(stderr, "[error] launcher: %s\n", zstr_english("launcher.no_device"));
+        if (!args.hidden) {
+            ui_apply_language_from_settings(l.log);
+            zp_message_box("Project Zohar", ui_text("launcher.no_device"), true);
+        }
         return Z_EXIT_ERROR;
     }
     l.overlay = zdbg_overlay_create(l.window, zr_context_gpu(l.render));
@@ -597,6 +615,7 @@ int app_run_launcher(const AppArgs &args) {
     /* The interface language and the overlay's font, followed from now on. */
     ui_start(l.settings.ui, l.overlay, l.log);
 
+    int automatic_status = Z_EXIT_QUIT;
     while (!l.quit) {
         ZpEvent event;
         while (zp_poll_event(&event)) {
@@ -617,7 +636,17 @@ int app_run_launcher(const AppArgs &args) {
         zr_frame_submit(frame); /* waits for the display, so the loop does not spin */
         /* Counted in every run: the first frame applies --launcher-open once (draw_settings). */
         ++l.frames;
-        if (args.launcher_frames > 0 && l.frames >= args.launcher_frames) {
+        if (l.automatic && l.automatic_started && !l.conversion.running.load()) {
+            std::lock_guard<std::mutex> lock(l.conversion.mutex);
+            automatic_status = l.conversion.succeeded ? Z_EXIT_QUIT : Z_EXIT_ERROR;
+            zlog_write(l.log, l.conversion.succeeded ? ZLOG_INFO : ZLOG_ERROR, "conversion: %s%s%s",
+                       ui_text(l.conversion.message.c_str()), l.conversion.detail.empty() ? "" : " ",
+                       l.conversion.detail.c_str());
+            l.quit = true;
+            if (!args.capture_path.empty())
+                capture_window(l.render, args.capture_path, l.log);
+        }
+        if (!l.automatic && args.launcher_frames > 0 && l.frames >= args.launcher_frames) {
             l.quit = true;
             if (!args.capture_path.empty())
                 capture_window(l.render, args.capture_path, l.log);
@@ -628,7 +657,7 @@ int app_run_launcher(const AppArgs &args) {
             start_session(&l, l.play_game);
         }
     }
-    int status = Z_EXIT_QUIT;
+    int status = l.automatic ? automatic_status : Z_EXIT_QUIT;
     if (args.launcher_frames > 0 && zr_gpu_error_count(zr_context_gpu(l.render)) != 0)
         status = Z_EXIT_ERROR;
     l.conversion.cancel.store(true);

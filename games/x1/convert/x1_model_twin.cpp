@@ -301,10 +301,11 @@ double console_value(float value) {
  * the console's whenever a positive dot product saturates on both, that is unless the
  * direction's lanes cancel to within about 2^-80 without cancelling exactly. Their sum is a
  * multiple of the unit in the last place of the smallest lane, so that needs a lane below
- * about 2^-57. The same holds for the point light weights and the face test, which use the
- * normal only through such dot products. The highlight programs square a reflection built
- * from the normal and would overflow on the host: the only highlight block with such normals
- * is the one of mobj_106, whose triangles cover no pixel. */
+ * about 2^-57. The point lights (offsets with lanes far above 1, whose products with such a
+ * lane clamp one by one), the normalisation and the highlight programs (a reflection built
+ * from the normal, squared) need the console's clamps themselves: the scene renderer takes
+ * every vertex with such a normal through the console's arithmetic (zr_scene.cpp,
+ * ConsoleNumber) and reads the stand-in back as the console's value. */
 uint32_t wide_normals(std::vector<float> &normals) {
     uint32_t replaced = 0;
     for (size_t i = 0; i + 3 <= normals.size(); i += 3) {

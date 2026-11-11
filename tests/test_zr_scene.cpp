@@ -612,6 +612,7 @@ enum {
     kShapeColor, /* shape targets for colors */
     kOutside,    /* a triangle with a vertex outside the clip volume */
     kSpecularDim, /* a highlight on vertex colors of 64 */
+    kWide,        /* a highlight block whose normals the converter wrote wide */
     kFeatureCount
 };
 
@@ -1341,6 +1342,15 @@ int main(int argc, char **argv) {
         fb[kSpecularDim].variant = ZR_VARIANT_SPECULAR;
         fb[kSpecularDim].material = 1;
         fb[kSpecularDim].vertices = corner(64);
+        /* The stand-in of the converter for a normal whose lanes are all 0xFFC00000, the
+         * console's -1.5 2^128: that value times 2^-32. */
+        const float kStandIn = -1.5f * 0x1p96f;
+        fb[kWide].name = "wide";
+        fb[kWide].variant = ZR_VARIANT_SPECULAR;
+        fb[kWide].material = 1;
+        fb[kWide].vertices = corner(128);
+        for (TestVertex &v : fb[kWide].vertices)
+            v.normal[0] = v.normal[1] = v.normal[2] = kStandIn;
 
         std::vector<uint8_t> feature_twin = build_feature_twin(feature_key, fb, fm, feature_set_key);
         ZrModel *fmodel = zr_model_open_memory(ctx, feature_twin.data(), feature_twin.size());
@@ -1664,6 +1674,92 @@ int main(int argc, char **argv) {
             draw_one(flat);
             ZTEST_CHECK(near(133, 133, refl_add[0], refl_add[1], refl_add[2], 2));
             lights.color[0][0] = lights.color[0][1] = lights.color[0][2] = 0.5f;
+        }
+
+        /* ---- Wide normals ---- */
+        {
+            /* The console's normal is (-a, -a, -a) with a = 1.5 2^128. Its dot product with a
+             * direction has the sign of minus the sum of the direction's lanes and a magnitude
+             * near 2^128 that the unit clamps to its largest number, so every positive light
+             * term saturates and every product with 0 stays 0.
+             *
+             * Light 0 points to (0, 0, -1): n . L0 > 0, red color 0.5. Light 1 points to
+             * (0, 0, 1): n . L1 < 0, blue color 0.5. Ambient 0.1, vertex color 128.
+             *
+             * The light program: red saturates, green and blue keep the ambient, 0.1 * 128. */
+            ZrLightParams lights = {};
+            lights.direction[0][2] = -1;
+            lights.color[0][0] = 0.5f;
+            lights.direction[1][2] = 1;
+            lights.color[1][2] = 0.5f;
+            lights.ambient[0] = lights.ambient[1] = lights.ambient[2] = 0.1f;
+            lights.camera[0] = 150;
+            lights.camera[1] = 150;
+            lights.camera[2] = 200;
+            ZrHighlightParams extra = {};
+            extra.scale = 0.8f;
+            zr_draw_item_default(&it, fmodel, map_set, kWide);
+            it.lights = &lights;
+            it.highlight = &extra;
+            it.variant = ZR_VARIANT_LIGHT;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 255, 12, 12, 1));
+
+            /* The highlight program on the raw normal. With t = camera - p (positive lanes
+             * here), n . t is near -2^128 |t|, a = n (n . t) clamps to the largest number in
+             * every lane, and m = (a r + a r) - t r stays huge and positive in every lane. So
+             * m . L1 > 0 and m . L0 < 0: H = max(0, m . L1)^4 C1 saturates blue and is 0 in red
+             * and green (a product of the largest number with 0). The host's floats would make
+             * that product a NaN. Expected: red from the light, green the ambient, blue from
+             * the highlight. */
+            it.variant = ZR_VARIANT_SPECULAR;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 255, 12, 255, 1));
+            /* With the normalisation: the squares clamp, ERLENG gives about 2^-64.5 and the
+             * normal stays about 2^63.5 long, with the same signs. The same colors. Taking the
+             * host's arithmetic, the square overflows and the normal becomes 0 (ambient only). */
+            it.flags |= ZR_ITEM_NORMALIZE;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 255, 12, 255, 1));
+            /* Two strips with a state of its own for the second: H (c S) alone, the alpha of
+             * the vertex. */
+            it.variant = ZR_VARIANT_SPECULAR_TWO_STRIPS;
+            ZrState replace;
+            zr_state_default(&replace);
+            extra.highlight_state = &replace;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 0, 0, 255, 1));
+            extra.highlight_state = nullptr;
+            it.flags &= ~ZR_ITEM_NORMALIZE;
+
+            /* The rigid ADD family with a point light of green color 1. Its offsets o from
+             * the vertices have lanes far above 1, so each product o_k n_k clamps to the
+             * largest number with its sign, and so does every partial sum of
+             * (o0 n0 + o1 n1) + o2 n2. With the light at (-300, -300, -500) all three products
+             * are positive: the weight is the largest number times 1 / (o . o) and saturates
+             * green, added after the vertex color. */
+            lights.point_count = 1;
+            lights.point_position[0][0] = -300;
+            lights.point_position[0][1] = -300;
+            lights.point_position[0][2] = -500;
+            lights.point_color[0][1] = 1.0f;
+            it.family = ZR_FAMILY_ADD;
+            it.variant = ZR_VARIANT_LIGHT;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 255, 255, 12, 1));
+            /* At (300, 300, -500) the first two products are the negative largest number, the
+             * third the positive one: the sum is 0 and the light adds nothing, although the
+             * exact dot product, -a (o0 + o1 + o2), is positive for every vertex. */
+            lights.point_position[0][0] = 300;
+            lights.point_position[0][1] = 300;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 255, 12, 12, 1));
+            lights.point_position[0][0] = -300;
+            lights.point_position[0][1] = -300;
+            /* The ADD highlight program: D clamped to 1 times c, P, and H S c. */
+            it.variant = ZR_VARIANT_SPECULAR;
+            draw_one(flat);
+            ZTEST_CHECK(near(133, 133, 128, 255, 255, 1));
         }
 
         /* ---- Reflections ---- */
