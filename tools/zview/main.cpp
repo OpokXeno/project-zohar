@@ -28,6 +28,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
+#include "zohar/zrt.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
@@ -212,6 +213,8 @@ std::vector<char> joints_below(const Loaded &m, uint32_t joint, uint32_t root) {
 int main(int argc, char **argv) {
     if (argc < 5)
         return usage();
+    /* The scene renderer computes the vertices in the console's float mode, as the game does. */
+    zrt_float_mode_enter();
     const char *main_pack = argv[1], *render_pack = argv[2], *model_path = argv[3], *out_path = argv[4];
     float yaw = 30, pitch = 20, distance = 0, fov = 40;
     int only_block = -1;

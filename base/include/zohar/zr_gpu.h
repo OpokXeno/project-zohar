@@ -252,6 +252,52 @@ enum { ZR_GPU_SLOW_UPLOAD_MIB_S = 512 };
 /* The counters of the last present or flush of any device. Safe from any thread. */
 void zr_gpu_last_stats(ZrGpuStats *out);
 
+/* ---- Compute ----
+ * Work outside the drawing: compute shaders (WGSL) over storage buffers. The calls below are
+ * for tools and tests: a run waits until the device has finished it. */
+
+/* What the device offers for compute work, from the adapter's limits that the device was
+ * created with. */
+typedef struct ZrGpuComputeCaps {
+    bool compute;                          /* compute shaders with storage buffers can run */
+    bool timestamps;                       /* the device time of a compute pass can be measured */
+    uint32_t max_storage_buffers;          /* storage buffers one shader stage may bind */
+    uint64_t max_storage_binding_bytes;    /* bytes one storage buffer binding may span */
+    uint64_t max_buffer_bytes;             /* bytes of one buffer */
+    uint64_t max_uniform_binding_bytes;    /* bytes one uniform buffer binding may span */
+    uint32_t storage_offset_alignment;     /* alignment of a storage binding's offset */
+    uint32_t max_bind_groups;              /* bind groups of one pipeline */
+    uint32_t max_bindings_per_group;       /* bindings of one bind group */
+    uint32_t max_workgroup_size_x;         /* invocations along x of one workgroup */
+    uint32_t max_workgroup_invocations;    /* invocations of one workgroup */
+    uint32_t max_workgroups_per_dimension; /* workgroups of one dispatch along each axis */
+    uint32_t max_workgroup_storage_bytes;  /* workgroup memory of one workgroup */
+} ZrGpuComputeCaps;
+void zr_gpu_compute_caps(ZrGpuDevice *d, ZrGpuComputeCaps *out);
+
+typedef struct ZrGpuBuffer ZrGpuBuffer;
+typedef struct ZrGpuCompute ZrGpuCompute;
+/* A storage buffer of size bytes (a multiple of 4), zero at creation. Null when the device has
+ * no compute or the size exceeds its limits. */
+ZrGpuBuffer *zr_gpu_buffer_create(ZrGpuDevice *d, uint64_t size);
+void zr_gpu_buffer_destroy(ZrGpuDevice *d, ZrGpuBuffer *b);
+uint64_t zr_gpu_buffer_size(const ZrGpuBuffer *b);
+/* Writes bytes at an offset (both multiples of 4). The write lands before the next run. */
+void zr_gpu_buffer_write(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const void *data, uint64_t size);
+/* Runs the recorded work and reads bytes back (offset and size multiples of 4). Slow. */
+int zr_gpu_buffer_read(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size, void *out);
+/* A compute pipeline from WGSL source and the name of its entry point. Its storage buffers are
+ * the bindings 0, 1, ... of group 0, in the order the runs give them. Null when the source does
+ * not compile (the log has the reason). */
+ZrGpuCompute *zr_gpu_compute_create(ZrGpuDevice *d, const char *source, const char *entry);
+void zr_gpu_compute_destroy(ZrGpuDevice *d, ZrGpuCompute *c);
+/* Runs the recorded work, then one dispatch of groups_x * groups_y * groups_z workgroups over
+ * the buffers, and waits until the device has finished it. With device_ns not null and
+ * ZrGpuComputeCaps.timestamps set, writes the time the dispatch took on the device in
+ * nanoseconds (0 without timestamps). Z_OK, or an error when the work could not be submitted. */
+int zr_gpu_compute_run(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buffers, int buffer_count,
+                       uint32_t groups_x, uint32_t groups_y, uint32_t groups_z, uint64_t *device_ns);
+
 ZOHAR_EXTERN_C_END
 
 #endif

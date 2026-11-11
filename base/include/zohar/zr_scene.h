@@ -299,7 +299,8 @@ typedef struct ZrSceneStats {
 /* Starts a view. The parameters are copied. One view is open at a time per frame. */
 void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view);
 /* Draws items in the order given. The vertex stage runs inside the call, on the calling
- * thread, so everything the items point to only has to stay valid until it returns. */
+ * thread, so everything the items point to only has to stay valid until it returns. The
+ * thread must be in the float mode of zrt_float_mode_enter: the call asserts it. */
 void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count);
 void zr_scene_end_view(ZrFrame *f);
 /* The counters of the frame, for the render inspector. Call before the frame is submitted. */

@@ -160,6 +160,22 @@ struct ZrGpuDevice {
     bool in_pass = false;
     ZrGpuTexture *pass_color = nullptr;
     bool pass_has_depth = false;
+
+    /* Compute work: what the device offers, and the queries that time a dispatch. */
+    ZrGpuComputeCaps compute = {};
+    WGPUQuerySet timestamp_set = nullptr;
+    WGPUBuffer timestamp_resolve = nullptr, timestamp_read = nullptr;
+};
+
+struct ZrGpuBuffer {
+    WGPUBuffer buffer = nullptr;
+    uint64_t size = 0;
+};
+
+struct ZrGpuCompute {
+    WGPUShaderModule shader = nullptr;
+    WGPUComputePipeline pipeline = nullptr;
+    WGPUBindGroupLayout layout = nullptr;
 };
 
 namespace {
@@ -1003,6 +1019,61 @@ uint32_t measure_upload_rate(ZrGpuDevice *d) {
     return static_cast<uint32_t>(std::min(rate, 4.0e9));
 }
 
+/* The compute side of the limits the device is created with. A device without compute (the
+ * oldest OpenGL targets) reports no storage buffers or no workgroup invocations. */
+void read_compute_caps(const WGPULimits &l, bool timestamps, ZrGpuComputeCaps &out) {
+    auto u32 = [](uint32_t v) { return v == WGPU_LIMIT_U32_UNDEFINED ? 0u : v; };
+    auto u64 = [](uint64_t v) { return v == WGPU_LIMIT_U64_UNDEFINED ? 0ull : static_cast<unsigned long long>(v); };
+    out.max_storage_buffers = u32(l.maxStorageBuffersPerShaderStage);
+    out.max_storage_binding_bytes = u64(l.maxStorageBufferBindingSize);
+    out.max_buffer_bytes = u64(l.maxBufferSize);
+    out.max_uniform_binding_bytes = u64(l.maxUniformBufferBindingSize);
+    out.storage_offset_alignment = u32(l.minStorageBufferOffsetAlignment);
+    out.max_bind_groups = u32(l.maxBindGroups);
+    out.max_bindings_per_group = u32(l.maxBindingsPerBindGroup);
+    out.max_workgroup_size_x = u32(l.maxComputeWorkgroupSizeX);
+    out.max_workgroup_invocations = u32(l.maxComputeInvocationsPerWorkgroup);
+    out.max_workgroups_per_dimension = u32(l.maxComputeWorkgroupsPerDimension);
+    out.max_workgroup_storage_bytes = u32(l.maxComputeWorkgroupStorageSize);
+    out.compute = out.max_storage_buffers > 0 && out.max_workgroup_invocations > 0 &&
+                  out.max_workgroups_per_dimension > 0 && out.max_storage_binding_bytes > 0;
+    out.timestamps = out.compute && timestamps;
+}
+
+void on_scope(WGPUPopErrorScopeStatus status, WGPUErrorType type, WGPUStringView, void *user, void *) {
+    *static_cast<int *>(user) = status == WGPUPopErrorScopeStatus_Success && type == WGPUErrorType_NoError ? 1 : -1;
+}
+
+/* Builds a compute pipeline of one line. The limits can claim compute shaders that the library
+ * then fails to translate for the device (seen on an OpenGL driver), so the claim is tried
+ * once. The errors stay inside an error scope and do not count as errors of the device. */
+bool probe_compute(ZrGpuDevice *d) {
+    static const char kProbe[] = "@group(0) @binding(0) var<storage, read_write> word: array<u32>;\n"
+                                 "@compute @workgroup_size(1) fn probe() { word[0] = 1u; }\n";
+    wgpuDevicePushErrorScope(d->device, WGPUErrorFilter_Validation);
+    WGPUShaderModule module = make_shader(d, kProbe, "probe");
+    WGPUComputePipelineDescriptor desc = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
+    desc.compute.module = module;
+    desc.compute.entryPoint = sv("probe");
+    WGPUComputePipeline pipeline = module ? wgpuDeviceCreateComputePipeline(d->device, &desc) : nullptr;
+    WGPUBindGroupLayout layout = pipeline ? wgpuComputePipelineGetBindGroupLayout(pipeline, 0) : nullptr;
+    int result = 0;
+    WGPUPopErrorScopeCallbackInfo callback = WGPU_POP_ERROR_SCOPE_CALLBACK_INFO_INIT;
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.callback = on_scope;
+    callback.userdata1 = &result;
+    wgpuDevicePopErrorScope(d->device, callback);
+    for (int tries = 0; result == 0 && tries < 1000; tries++)
+        wgpuDevicePoll(d->device, true, nullptr);
+    if (layout)
+        wgpuBindGroupLayoutRelease(layout);
+    if (pipeline)
+        wgpuComputePipelineRelease(pipeline);
+    if (module)
+        wgpuShaderModuleRelease(module);
+    return result == 1 && pipeline && layout;
+}
+
 } // namespace
 
 ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int height, int backend_preference) {
@@ -1123,10 +1194,17 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     d->immediates = !(immediates && immediates[0] == '0') && wgpuAdapterHasFeature(d->adapter, immediates_feature) &&
                     limits.maxImmediateSize != WGPU_LIMIT_U32_UNDEFINED &&
                     limits.maxImmediateSize >= sizeof(DrawUniform);
-    if (d->immediates) {
-        device_desc.requiredFeatureCount = 1;
-        device_desc.requiredFeatures = &immediates_feature;
-    }
+    WGPUFeatureName features[2];
+    size_t feature_count = 0;
+    if (d->immediates)
+        features[feature_count++] = immediates_feature;
+    /* Timestamps measure the device time of compute work. Nothing in the drawing uses them. */
+    const bool timestamps = wgpuAdapterHasFeature(d->adapter, WGPUFeatureName_TimestampQuery);
+    if (timestamps)
+        features[feature_count++] = WGPUFeatureName_TimestampQuery;
+    device_desc.requiredFeatureCount = feature_count;
+    device_desc.requiredFeatures = features;
+    read_compute_caps(limits, timestamps, d->compute);
     device_desc.uncapturedErrorCallbackInfo.callback = on_error;
     device_desc.uncapturedErrorCallbackInfo.userdata1 = d;
     device_desc.deviceLostCallbackInfo.mode = WGPUCallbackMode_AllowSpontaneous;
@@ -1177,6 +1255,10 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
                    "turning on the resizable window (Resizable BAR) in the firmware, avoids it",
                    d->upload_rate_mib_s);
     create_shared_objects(d);
+    if (d->compute.compute && !probe_compute(d)) {
+        d->compute.compute = false;
+        d->compute.timestamps = false;
+    }
     d->surface_width = width;
     d->surface_height = height;
     configure_surface(d);
@@ -1184,6 +1266,25 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
                "adapter: %s (%s), largest texture %u, draw parameters %s, uploads at %u MiB/s", d->info.adapter,
                d->info.backend, d->info.max_texture_size, d->immediates ? "as immediate data" : "in a uniform buffer",
                d->upload_rate_mib_s);
+    const ZrGpuComputeCaps &c = d->compute;
+    if (c.compute)
+        zlog_write(log_channel(), ZLOG_INFO,
+                   "compute: yes, timestamps %s, %u storage buffers of up to %llu MiB per stage, buffers up to %llu "
+                   "MiB, uniform bindings up to %llu KiB, %u bind groups of %u bindings (0: not reported), "
+                   "workgroups of %u invocations (%u along x) with %u KiB of shared memory, %u per dispatch axis",
+                   c.timestamps ? "yes" : "no", c.max_storage_buffers,
+                   static_cast<unsigned long long>(c.max_storage_binding_bytes >> 20),
+                   static_cast<unsigned long long>(c.max_buffer_bytes >> 20),
+                   static_cast<unsigned long long>(c.max_uniform_binding_bytes >> 10), c.max_bind_groups,
+                   c.max_bindings_per_group, c.max_workgroup_invocations, c.max_workgroup_size_x,
+                   c.max_workgroup_storage_bytes >> 10, c.max_workgroups_per_dimension);
+    else
+        zlog_write(log_channel(), ZLOG_INFO,
+                   "compute: no (%u storage buffers per stage, %u invocations per workgroup%s)", c.max_storage_buffers,
+                   c.max_workgroup_invocations,
+                   c.max_storage_buffers > 0 && c.max_workgroup_invocations > 0
+                       ? ", but the graphics library cannot build a compute shader for this device"
+                       : "");
     return d;
 }
 
@@ -1231,6 +1332,14 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuShaderModuleRelease(d->draw_shader);
         if (d->present_shader)
             wgpuShaderModuleRelease(d->present_shader);
+        if (d->timestamp_set)
+            wgpuQuerySetRelease(d->timestamp_set);
+        for (WGPUBuffer buffer : {d->timestamp_resolve, d->timestamp_read}) {
+            if (buffer) {
+                wgpuBufferDestroy(buffer);
+                wgpuBufferRelease(buffer);
+            }
+        }
         if (d->surface && d->surface_configured)
             wgpuSurfaceUnconfigure(d->surface);
         wgpuQueueRelease(d->queue);
@@ -1765,4 +1874,184 @@ int zr_gpu_present_read(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPr
     wgpuTextureDestroy(texture);
     wgpuTextureRelease(texture);
     return result;
+}
+
+/* ---- Compute ---- */
+
+void zr_gpu_compute_caps(ZrGpuDevice *d, ZrGpuComputeCaps *out) {
+    *out = d->compute;
+}
+
+ZrGpuBuffer *zr_gpu_buffer_create(ZrGpuDevice *d, uint64_t size) {
+    if (!d->compute.compute || size == 0 || (size & 3) || size > d->compute.max_buffer_bytes)
+        return nullptr;
+    ZrGpuBuffer *b = new ZrGpuBuffer();
+    b->size = size;
+    b->buffer = make_buffer(d, size, WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc);
+    if (!b->buffer) {
+        delete b;
+        return nullptr;
+    }
+    return b;
+}
+
+void zr_gpu_buffer_destroy(ZrGpuDevice *, ZrGpuBuffer *b) {
+    if (!b)
+        return;
+    wgpuBufferDestroy(b->buffer);
+    wgpuBufferRelease(b->buffer);
+    delete b;
+}
+
+uint64_t zr_gpu_buffer_size(const ZrGpuBuffer *b) {
+    return b->size;
+}
+
+void zr_gpu_buffer_write(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, const void *data, uint64_t size) {
+    if (size == 0 || offset + size > b->size)
+        return;
+    wgpuQueueWriteBuffer(d->queue, b->buffer, offset, data, size);
+}
+
+namespace {
+
+/* Maps a buffer for reading after the work submitted so far and copies size bytes out. */
+int read_mapped(ZrGpuDevice *d, WGPUBuffer staging, uint64_t size, void *out) {
+    int mapped = 0;
+    WGPUBufferMapCallbackInfo callback = WGPU_BUFFER_MAP_CALLBACK_INFO_INIT;
+    callback.mode = WGPUCallbackMode_AllowSpontaneous;
+    callback.callback = on_map;
+    callback.userdata1 = &mapped;
+    wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, size, callback);
+    for (int tries = 0; mapped == 0 && tries < 10000; tries++)
+        wgpuDevicePoll(d->device, true, nullptr);
+    int result = Z_ERROR_IO;
+    if (mapped == 1) {
+        const void *data = wgpuBufferGetConstMappedRange(staging, 0, size);
+        if (data) {
+            std::memcpy(out, data, size);
+            result = Z_OK;
+        }
+        wgpuBufferUnmap(staging);
+    }
+    return result;
+}
+
+} // namespace
+
+int zr_gpu_buffer_read(ZrGpuDevice *d, ZrGpuBuffer *b, uint64_t offset, uint64_t size, void *out) {
+    if (size == 0 || (size & 3) || (offset & 3) || offset + size > b->size)
+        return Z_ERROR_RANGE;
+    end_open_pass(d);
+    WGPUBuffer staging = make_buffer(d, size, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    encode_commands(d, encoder);
+    wgpuCommandEncoderCopyBufferToBuffer(encoder, b->buffer, offset, staging, 0, size);
+    submit(d, encoder);
+    const int result = read_mapped(d, staging, size, out);
+    wgpuBufferDestroy(staging);
+    wgpuBufferRelease(staging);
+    return result;
+}
+
+ZrGpuCompute *zr_gpu_compute_create(ZrGpuDevice *d, const char *source, const char *entry) {
+    if (!d->compute.compute)
+        return nullptr;
+    const uint64_t errors = d->errors.load();
+    ZrGpuCompute *c = new ZrGpuCompute();
+    c->shader = make_shader(d, source, entry);
+    WGPUComputePipelineDescriptor desc = WGPU_COMPUTE_PIPELINE_DESCRIPTOR_INIT;
+    desc.label = sv(entry);
+    desc.compute.module = c->shader;
+    desc.compute.entryPoint = sv(entry);
+    if (c->shader)
+        c->pipeline = wgpuDeviceCreateComputePipeline(d->device, &desc);
+    if (c->pipeline)
+        c->layout = wgpuComputePipelineGetBindGroupLayout(c->pipeline, 0);
+    if (!c->pipeline || !c->layout || d->errors.load() != errors) {
+        zr_gpu_compute_destroy(d, c);
+        return nullptr;
+    }
+    return c;
+}
+
+void zr_gpu_compute_destroy(ZrGpuDevice *, ZrGpuCompute *c) {
+    if (!c)
+        return;
+    if (c->layout)
+        wgpuBindGroupLayoutRelease(c->layout);
+    if (c->pipeline)
+        wgpuComputePipelineRelease(c->pipeline);
+    if (c->shader)
+        wgpuShaderModuleRelease(c->shader);
+    delete c;
+}
+
+int zr_gpu_compute_run(ZrGpuDevice *d, ZrGpuCompute *c, ZrGpuBuffer *const *buffers, int buffer_count,
+                       uint32_t groups_x, uint32_t groups_y, uint32_t groups_z, uint64_t *device_ns) {
+    if (device_ns)
+        *device_ns = 0;
+    if (!c || buffer_count < 0 || static_cast<uint32_t>(buffer_count) > d->compute.max_storage_buffers)
+        return Z_ERROR_INVALID_ARGUMENT;
+    const uint64_t errors = d->errors.load();
+    std::vector<WGPUBindGroupEntry> entries(static_cast<size_t>(buffer_count));
+    for (int i = 0; i < buffer_count; i++) {
+        WGPUBindGroupEntry &e = entries[static_cast<size_t>(i)];
+        e = WGPU_BIND_GROUP_ENTRY_INIT;
+        e.binding = static_cast<uint32_t>(i);
+        e.buffer = buffers[i]->buffer;
+        e.offset = 0;
+        e.size = buffers[i]->size;
+    }
+    WGPUBindGroupDescriptor group_desc = WGPU_BIND_GROUP_DESCRIPTOR_INIT;
+    group_desc.layout = c->layout;
+    group_desc.entryCount = entries.size();
+    group_desc.entries = entries.data();
+    WGPUBindGroup group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+
+    const bool timed = device_ns && d->compute.timestamps;
+    if (timed && !d->timestamp_set) {
+        WGPUQuerySetDescriptor query_desc = WGPU_QUERY_SET_DESCRIPTOR_INIT;
+        query_desc.type = WGPUQueryType_Timestamp;
+        query_desc.count = 2;
+        d->timestamp_set = wgpuDeviceCreateQuerySet(d->device, &query_desc);
+        d->timestamp_resolve = make_buffer(d, 16, WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc);
+        d->timestamp_read = make_buffer(d, 16, WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+    }
+
+    end_open_pass(d);
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    encode_commands(d, encoder);
+    WGPUComputePassDescriptor pass_desc = WGPU_COMPUTE_PASS_DESCRIPTOR_INIT;
+    WGPUPassTimestampWrites writes = WGPU_PASS_TIMESTAMP_WRITES_INIT;
+    if (timed) {
+        writes.querySet = d->timestamp_set;
+        writes.beginningOfPassWriteIndex = 0;
+        writes.endOfPassWriteIndex = 1;
+        pass_desc.timestampWrites = &writes;
+    }
+    WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, &pass_desc);
+    wgpuComputePassEncoderSetPipeline(pass, c->pipeline);
+    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, nullptr);
+    wgpuComputePassEncoderDispatchWorkgroups(pass, groups_x, groups_y, groups_z);
+    wgpuComputePassEncoderEnd(pass);
+    wgpuComputePassEncoderRelease(pass);
+    if (timed) {
+        wgpuCommandEncoderResolveQuerySet(encoder, d->timestamp_set, 0, 2, d->timestamp_resolve, 0);
+        wgpuCommandEncoderCopyBufferToBuffer(encoder, d->timestamp_resolve, 0, d->timestamp_read, 0, 16);
+    }
+    submit(d, encoder);
+    wgpuBindGroupRelease(group);
+    int result = Z_OK;
+    if (timed) {
+        uint64_t ticks[2] = {};
+        result = read_mapped(d, d->timestamp_read, sizeof(ticks), ticks);
+        const double period = wgpuQueueGetTimestampPeriod(d->queue);
+        if (result == Z_OK && ticks[1] >= ticks[0])
+            *device_ns = static_cast<uint64_t>(static_cast<double>(ticks[1] - ticks[0]) * period);
+    } else {
+        const WGPUSubmissionIndex index = d->last_submission;
+        wgpuDevicePoll(d->device, true, &index);
+    }
+    return d->errors.load() != errors ? Z_ERROR_GENERIC : result;
 }

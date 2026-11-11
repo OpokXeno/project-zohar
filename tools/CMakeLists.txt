@@ -30,6 +30,12 @@ target_link_libraries(zscript PRIVATE zohar_base zohar_warnings)
 add_executable(zview zview/main.cpp)
 target_link_libraries(zview PRIVATE zohar_base zohar_stb zohar_warnings)
 
+# The cost of the vertex arithmetic on the processor and on the card (the integer float library
+# and the card's own floats), run by hand.
+add_executable(zvbench zvbench/main.cpp)
+target_include_directories(zvbench PRIVATE ${PROJECT_SOURCE_DIR}/base)
+target_link_libraries(zvbench PRIVATE zohar_base zohar_warnings zohar_fp_strict)
+
 add_executable(zpack zpack/main.cpp)
 target_link_libraries(zpack PRIVATE zohar_base zohar_warnings)
 

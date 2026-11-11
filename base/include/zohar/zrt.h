@@ -77,6 +77,10 @@ void zrt_float_mode_enter(void);
  * rounding (its double arithmetic). Returns a token for zrt_float_mode_resume. */
 uint32_t zrt_float_mode_suspend(void);
 void zrt_float_mode_resume(uint32_t token);
+/* True when the calling thread is in the float mode of zrt_float_mode_enter: rounding toward
+ * zero, and tiny results and inputs flushed to zero where the processor has those controls. A
+ * read of the control register: cheap enough for every call of a stage, not for every value. */
+bool zrt_float_mode_active(void);
 /* Float to integer conversion with the console's rule: toward zero, saturating, not-a-number gives the largest value of
  * its sign bit. */
 int32_t zrt_float_to_int(float value);

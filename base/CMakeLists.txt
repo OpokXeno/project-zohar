@@ -2,7 +2,7 @@
 
 # Shader sources are embedded as string constants.
 set(ZOHAR_SHADER_SOURCES)
-foreach(shader draw present)
+foreach(shader draw present soft_float)
     set(_in "${CMAKE_CURRENT_SOURCE_DIR}/render/gpu/shaders/${shader}.wgsl")
     set(_out "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader}.wgsl.cpp")
     add_custom_command(OUTPUT "${_out}"
@@ -45,12 +45,14 @@ add_library(zohar_base STATIC
 )
 target_include_directories(zohar_base PUBLIC include)
 # The runtime (the console's float conversions, the frame clock) and the script machine compute
-# what the game state reads: no fused multiply-add there (zohar_fp_strict). The rest of the base
-# computes only what is shown or heard (drawing, movie pictures, the mix of the output), or no
-# float values at all.
+# what the game state reads: no fused multiply-add there (zohar_fp_strict). The vertex stage of
+# the scene renderer is the reference that every platform must reproduce bit for bit, and the
+# game reads its pixels back: zr_scene.cpp computes the vertices and zr_frame.cpp converts them
+# for the device, so both are strict too. The rest of the base computes only what is shown or
+# heard (movie pictures, the mix of the output), or no float values at all.
 get_target_property(_fp_strict_options zohar_fp_strict INTERFACE_COMPILE_OPTIONS)
-set_source_files_properties(runtime/zrt.cpp runtime/zmem.cpp script/zbc.cpp
-    PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
+set_source_files_properties(runtime/zrt.cpp runtime/zmem.cpp script/zbc.cpp render/services/zr_scene.cpp
+    render/services/zr_frame.cpp PROPERTIES COMPILE_OPTIONS "${_fp_strict_options}")
 target_link_libraries(zohar_base PRIVATE zohar_warnings zohar_toml zohar_xxhash zohar_zstd zohar_lz4 zohar_chdr zohar_wgpu zohar_imgui SDL3::SDL3)
 
 # Movie decoding uses the separately built shared libraries when they are present.

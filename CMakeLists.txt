@@ -27,8 +27,8 @@ target_compile_options(zohar_warnings INTERFACE -Wall -Wextra -Werror -Wno-unuse
 # as the original's float unit did: no fused multiply-add. Compilers fuse by default on ARM64
 # (and with FMA enabled on x86-64), which would give results that differ from the original and
 # between the platforms. MSVC itself does not fuse under /fp:precise, its default, unless
-# /fp:contract is given. Linked by the game libraries, the port's code and the base's runtime
-# and script sources.
+# /fp:contract is given. Linked by the game libraries, the port's code and the base's runtime,
+# script and vertex stage sources.
 add_library(zohar_fp_strict INTERFACE)
 if(MSVC AND CMAKE_C_COMPILER_ID MATCHES "Clang")
     target_compile_options(zohar_fp_strict INTERFACE /clang:-ffp-contract=off)

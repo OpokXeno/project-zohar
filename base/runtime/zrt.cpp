@@ -69,6 +69,18 @@ void zrt_float_mode_resume(uint32_t token) {
 #endif
 }
 
+bool zrt_float_mode_active(void) {
+#if defined(ZRT_X86)
+    return (_mm_getcsr() & (0x6000u | 0x8000u | 0x0040u)) == (0x6000u | 0x8000u | 0x0040u);
+#elif defined(__aarch64__)
+    uint64_t fpcr;
+    __asm__ __volatile__("mrs %0, fpcr" : "=r"(fpcr));
+    return (fpcr & ((3ull << 22) | (1ull << 24))) == ((3ull << 22) | (1ull << 24));
+#else
+    return std::fegetround() == FE_TOWARDZERO;
+#endif
+}
+
 int32_t zrt_float_to_int(float value) {
     uint32_t bits;
     std::memcpy(&bits, &value, sizeof(bits));

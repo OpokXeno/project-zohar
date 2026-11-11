@@ -89,6 +89,18 @@ add_test(NAME test_zr_gpu_software_gl COMMAND test_zr_gpu ${CMAKE_CURRENT_BINARY
 set_tests_properties(test_zr_gpu_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu
     ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;__GLX_VENDOR_LIBRARY_NAME=mesa;__EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json")
 
+# The integer float library of the card. Its host twin against the processor's float operations,
+# and the library itself in a compute pass on the card: the ctest run takes a sample, the whole
+# run is made by hand (test_zr_soft_float_gpu DIR full, see the source).
+zohar_test(test_zr_soft_float test_zr_soft_float.cpp)
+target_include_directories(test_zr_soft_float PRIVATE ${PROJECT_SOURCE_DIR}/base)
+target_link_libraries(test_zr_soft_float PRIVATE zohar_fp_strict)
+add_executable(test_zr_soft_float_gpu test_zr_soft_float_gpu.cpp)
+target_link_libraries(test_zr_soft_float_gpu PRIVATE zohar_base zohar_warnings zohar_fp_strict)
+target_include_directories(test_zr_soft_float_gpu PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/base)
+add_test(NAME test_zr_soft_float_gpu COMMAND test_zr_soft_float_gpu ${CMAKE_CURRENT_BINARY_DIR} quick)
+set_tests_properties(test_zr_soft_float_gpu PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
+
 zohar_test(test_imgcmp test_imgcmp.cpp)
 target_link_libraries(test_imgcmp PRIVATE zohar_imgcmp)
 

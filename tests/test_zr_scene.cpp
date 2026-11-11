@@ -11,6 +11,7 @@
 #include "zohar/zlog.h"
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
+#include "zohar/zrt.h"
 #include "ztest.h"
 
 #include <cmath>
@@ -618,8 +619,18 @@ enum {
 
 } // namespace
 
+/* Counts the failed assertions of the check that the stage runs in the console's float mode. */
+static int g_float_mode_asserts = 0;
+static bool count_assert(void *, int kind, const char *, int, const char *text) {
+    if (kind == ZDBG_KIND_INVARIANT && std::strstr(text, "zrt_float_mode_active"))
+        g_float_mode_asserts++;
+    return true;
+}
+
 int main(int argc, char **argv) {
     zlog_add_console_sink();
+    /* The stage is defined in the console's float mode, as on the game thread. */
+    zrt_float_mode_enter();
     std::string backend = argc > 2 ? argv[2] : "default";
     ZrContextDesc desc = {};
     desc.backend = backend == "gl"       ? ZR_GPU_BACKEND_GL
@@ -2044,6 +2055,25 @@ int main(int argc, char **argv) {
 
         zr_model_close(fmodel);
         zr_texture_set_close(map_set);
+    }
+
+    /* ---- A caller outside the console's float mode is caught ---- */
+    {
+        zdbg_set_assert_handler(count_assert, nullptr);
+        ZrFrame *f = begin_frame();
+        zr_scene_begin_view(f, &view);
+        zr_draw_item_default(&item, model, set, kBlockTriangle);
+        zr_scene_draw(f, &item, 1);
+        ZTEST_CHECK_EQ(g_float_mode_asserts, 0);
+        const uint32_t token = zrt_float_mode_suspend();
+        ZTEST_CHECK(!zrt_float_mode_active());
+        zr_scene_draw(f, &item, 1);
+        zrt_float_mode_resume(token);
+        ZTEST_CHECK(zrt_float_mode_active());
+        ZTEST_CHECK_EQ(g_float_mode_asserts, 1);
+        zr_scene_end_view(f);
+        zr_frame_submit(f);
+        zdbg_set_assert_handler(nullptr, nullptr);
     }
 
     zr_model_close(model);

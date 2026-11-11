@@ -15,6 +15,7 @@
 #include "zohar/zr_scene.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zrt.h"
 
 #include <atomic>
 #include <bit>
@@ -2057,6 +2058,10 @@ void zr_scene_begin_view(ZrFrame *f, const ZrViewParams *view) {
 }
 
 void zr_scene_draw(ZrFrame *f, const ZrDrawItem *items, int count) {
+    /* The stage's results are defined in the console's float mode (rounding toward zero, tiny
+     * values flushed). Every other mode gives other vertices, so a caller outside it is a
+     * defect of the caller. One read of the control register per call, none per vertex. */
+    ZDBG_ASSERT(zrt_float_mode_active());
     Scene *scene = scene_of(f);
     if (!scene->view_open) {
         if (first_report(kReportNoView, 0))
