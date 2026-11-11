@@ -20,6 +20,8 @@ struct ZpWindow {
     SDL_Window *window = nullptr;
     int mode = ZP_WINDOWED;
     int windowed_width = 0, windowed_height = 0;
+    bool windowed_placed = false; /* windowed_x and windowed_y hold a place */
+    int windowed_x = 0, windowed_y = 0;
 };
 
 namespace {
@@ -70,6 +72,37 @@ int display_index_of(SDL_DisplayID id) {
     }
     SDL_free(ids);
     return index;
+}
+
+/* The display whose bounds hold the point, or 0 when none does. */
+SDL_DisplayID display_at_point(int x, int y) {
+    SDL_Point point = {x, y};
+    int count = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&count);
+    SDL_DisplayID found = 0;
+    for (int i = 0; ids && i < count && !found; i++) {
+        SDL_Rect bounds;
+        if (SDL_GetDisplayBounds(ids[i], &bounds) && SDL_PointInRect(&point, &bounds))
+            found = ids[i];
+    }
+    SDL_free(ids);
+    return found;
+}
+
+/* Keeps the place and size of a windowed window for the next return to the windowed mode. */
+void remember_windowed(ZpWindow *w) {
+    if (w->mode != ZP_WINDOWED)
+        return;
+    int x = 0, y = 0, width = 0, height = 0;
+    if (SDL_GetWindowPosition(w->window, &x, &y)) {
+        w->windowed_x = x;
+        w->windowed_y = y;
+        w->windowed_placed = true;
+    }
+    if (SDL_GetWindowSize(w->window, &width, &height) && width > 0 && height > 0) {
+        w->windowed_width = width;
+        w->windowed_height = height;
+    }
 }
 
 int copy_path(const std::string &path, char *out, size_t size) {
@@ -128,8 +161,13 @@ ZpWindow *zp_window_create(const ZpWindowDesc *desc) {
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, desc->width);
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, desc->height);
     SDL_DisplayID display = display_id_at(desc->display);
-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(display));
-    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+    /* A remembered place is used when its top left corner (and so the title bar) is on a
+     * display: a display that was unplugged since must not leave the window out of sight. */
+    bool placed = desc->positioned && desc->mode == ZP_WINDOWED && display_at_point(desc->x, desc->y) != 0;
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER,
+                          placed ? desc->x : static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)));
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER,
+                          placed ? desc->y : static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display)));
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, static_cast<Sint64>(flags));
     SDL_Window *window = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
@@ -141,6 +179,13 @@ ZpWindow *zp_window_create(const ZpWindowDesc *desc) {
     w->window = window;
     w->windowed_width = desc->width;
     w->windowed_height = desc->height;
+    remember_windowed(w);
+    /* A window that opens in a full screen mode goes to the remembered place when it leaves it. */
+    if (desc->positioned && display_at_point(desc->x, desc->y) != 0) {
+        w->windowed_x = desc->x;
+        w->windowed_y = desc->y;
+        w->windowed_placed = true;
+    }
     if (desc->mode != ZP_WINDOWED)
         zp_window_set_mode(w, desc->mode, desc->display, 0, 0, 0);
     return w;
@@ -157,6 +202,7 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
     SDL_DisplayID id = display >= 0 ? display_id_at(display) : SDL_GetDisplayForWindow(w->window);
     if (!id)
         id = SDL_GetPrimaryDisplay();
+    remember_windowed(w);
 
     if (mode == ZP_WINDOWED) {
         SDL_SetWindowFullscreen(w->window, false);
@@ -165,7 +211,12 @@ int zp_window_set_mode(ZpWindow *w, int mode, int display, int width, int height
             w->windowed_height = height;
         }
         SDL_SetWindowSize(w->window, w->windowed_width, w->windowed_height);
-        if (display >= 0)
+        /* Back to the remembered place, unless another display was asked for. */
+        bool placed = w->windowed_placed && display_at_point(w->windowed_x, w->windowed_y) != 0 &&
+                      (display < 0 || display_at_point(w->windowed_x, w->windowed_y) == id);
+        if (placed)
+            SDL_SetWindowPosition(w->window, w->windowed_x, w->windowed_y);
+        else if (display >= 0)
             SDL_SetWindowPosition(w->window, SDL_WINDOWPOS_CENTERED_DISPLAY(id), SDL_WINDOWPOS_CENTERED_DISPLAY(id));
         SDL_SyncWindow(w->window);
         w->mode = ZP_WINDOWED;
@@ -256,6 +307,18 @@ int zp_window_display(ZpWindow *w) {
     return display_index_of(SDL_GetDisplayForWindow(w->window));
 }
 
+void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height) {
+    remember_windowed(w);
+    if (x)
+        *x = w->windowed_x;
+    if (y)
+        *y = w->windowed_y;
+    if (width)
+        *width = w->windowed_width;
+    if (height)
+        *height = w->windowed_height;
+}
+
 void zp_window_set_title(ZpWindow *w, const char *title) {
     SDL_SetWindowTitle(w->window, title);
 }
@@ -315,6 +378,21 @@ int zp_display_modes(int display, ZpDisplayMode *out, int max) {
     }
     SDL_free(modes);
     return count;
+}
+
+int zp_display_find(const char *name) {
+    if (!name || !name[0])
+        return -1;
+    int count = 0;
+    SDL_DisplayID *ids = SDL_GetDisplays(&count);
+    int found = -1;
+    for (int i = 0; ids && i < count && found < 0; i++) {
+        const char *display_name = SDL_GetDisplayName(ids[i]);
+        if (display_name && !std::strcmp(display_name, name))
+            found = i;
+    }
+    SDL_free(ids);
+    return found;
 }
 
 int zp_poll_event(ZpEvent *out) {

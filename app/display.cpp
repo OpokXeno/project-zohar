@@ -1,0 +1,382 @@
+/* The display options and their application in a session. */
+#include "display.h"
+
+#include "zohar/za_dev.h"
+#include "zohar/zlog.h"
+#include "zohar/zrt.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+const char *const kDisplayBackends[5] = {"default", "vulkan", "opengl", "metal", "dx12"};
+
+namespace {
+
+const char *const kWindowModes[] = {"windowed", "borderless", "exclusive"};
+const char *const kVsyncModes[] = {"off", "on", "adaptive"};
+const char *const kFieldRates[] = {"console", "60"};
+const char *const kScaleModes[] = {"fit", "integer", "square-pixels", "stretch"};
+const char *const kIntegerAspects[] = {"4:3", "square", "640x448", "whole-pair"};
+const char *const kFilters[] = {"nearest", "linear", "sharp"};
+const char *const kLineBlends[] = {"game", "off", "on"};
+
+/* The rate of NTSC fields: 60000/1001 per second, a period of 1001/60 milliseconds. */
+const int kNtscMillihertz = 59940;
+
+ZcfgOption *describe(ZcfgOption *o, const char *text) {
+    zcfg_set_description(o, text);
+    return o;
+}
+
+} // namespace
+
+void display_register_options(ZcfgRegistry *r, DisplayOptions *o) {
+    ZcfgMeta now = {nullptr, ZCFG_APPLY_NOW};
+    ZcfgMeta restart = {nullptr, ZCFG_APPLY_RESTART};
+    now.description_key = "settings.video.window_mode";
+    o->window_mode = describe(
+        zcfg_register_enum(r, "video.window_mode", ZP_WINDOWED, kWindowModes, 3, &now),
+        "How the game's window is shown. windowed: a window of the size and at the place it had last. borderless: "
+        "the whole of the chosen display without a mode change. exclusive: the chosen display alone, in the mode of "
+        "video.exclusive_resolution, where the system offers it (Windows and X11); elsewhere borderless. F11 cycles "
+        "through them.");
+    now.description_key = "settings.video.window_width";
+    o->window_width = describe(zcfg_register_int(r, "video.window_width", 1280, 320, 16384, &now),
+                               "Width of the window in the windowed mode, in window units. Kept at exit.");
+    now.description_key = "settings.video.window_height";
+    o->window_height = describe(zcfg_register_int(r, "video.window_height", 960, 240, 16384, &now),
+                                "Height of the window in the windowed mode, in window units. Kept at exit.");
+    now.description_key = "settings.video.window_x";
+    o->window_x = describe(zcfg_register_int(r, "video.window_x", DISPLAY_CENTERED, -32768, 32767, &now),
+                           "Left edge of the window in the windowed mode, in desktop coordinates. Kept at exit. "
+                           "-32768 places the window at the centre of its display, as does a place on no display.");
+    now.description_key = "settings.video.window_y";
+    o->window_y = describe(zcfg_register_int(r, "video.window_y", DISPLAY_CENTERED, -32768, 32767, &now),
+                           "Top edge of the window in the windowed mode, as video.window_x.");
+    now.description_key = "settings.video.display";
+    o->display = describe(zcfg_register_int(r, "video.display", -1, -1, 63, &now),
+                          "The display for the full screen modes and for a new window, by its number in the "
+                          "system's list (0 is the first). -1 for the primary display.");
+    now.description_key = "settings.video.display_name";
+    o->display_name = describe(zcfg_register_string(r, "video.display_name", "", &now),
+                               "The name of the chosen display. When a display has this name it is used, whatever its "
+                               "number, so that the choice survives displays being added or removed.");
+    now.description_key = "settings.video.exclusive_resolution";
+    o->exclusive_resolution =
+        describe(zcfg_register_string(r, "video.exclusive_resolution", "desktop", &now),
+                 "The display mode of the exclusive mode: desktop, or WIDTHxHEIGHT, or WIDTHxHEIGHT@HERTZ such as "
+                 "1920x1080@59.94. The closest mode the display has is taken.");
+    restart.description_key = "settings.video.backend";
+    o->backend = describe(zcfg_register_enum(r, "video.backend", 0, kDisplayBackends, 5, &restart),
+                          "The graphics interface. default lets the graphics library choose. Read at start.");
+    now.description_key = "settings.video.vsync";
+    o->vsync = describe(
+        zcfg_register_enum(r, "video.vsync", ZR_VSYNC_ON, kVsyncModes, 3, &now),
+        "Waiting for the display's refresh before a new picture is shown. on: no tearing, as on the console. off: "
+        "shown at once, the picture may tear (falls back to a tear-free queue without waiting, then to on, where the "
+        "graphics driver lacks it). adaptive: waits, but shows a late picture at once (falls back to on). The game's "
+        "speed does not depend on this choice.");
+    now.description_key = "settings.video.frame_limiter";
+    o->frame_limiter = describe(
+        zcfg_register_bool(r, "video.frame_limiter", true, &now),
+        "At most one new picture per display field of the game, on a schedule against the clock that does not "
+        "drift, as the console could not show more. The game itself always runs at its own rate, paced by its frame "
+        "clock: this keeps the pictures evenly spaced when the display does not wait (vsync off, or a display much "
+        "faster than the game). false shows each picture as soon as it is drawn.");
+    now.description_key = "settings.video.field_rate";
+    o->field_rate = describe(
+        zcfg_register_enum(r, "video.field_rate", DISPLAY_RATE_CONSOLE, kFieldRates, 2, &now),
+        "The rate the game, its sound and its pictures run at. console: the console's NTSC rate of 59.94 fields "
+        "(29.97 game frames) per second, the original timing and pitch; on a 60 Hz display with vsync one picture is "
+        "shown a refresh longer about every 17 seconds. 60: exactly 60 fields (30 game frames) per second, evenly "
+        "paced on a 60 Hz display, with game and sound 0.1% faster (a pitch 1.7 cents higher, as on a 60 Hz "
+        "television). For data of another region it is the console's rate rounded to whole fields.");
+    now.description_key = "settings.video.scale";
+    o->scale = describe(zcfg_register_enum(r, "video.scale", ZR_SCALE_FIT, kScaleModes, 4, &now),
+                        "How the 512 x 448 picture, meant for a 4:3 display, fills the window. fit: the largest 4:3 "
+                        "picture, as a television showed it. integer: whole factors only, in the proportions of "
+                        "video.integer_aspect. square-pixels: integer with square pixels. stretch: the whole window. "
+                        "The rest of the window is black.");
+    now.description_key = "settings.video.integer_aspect";
+    o->integer_aspect = describe(
+        zcfg_register_enum(r, "video.integer_aspect", ZR_ASPECT_4_3, kIntegerAspects, 4, &now),
+        "Proportions of the integer scale. 4:3: a whole vertical factor and the width of a 4:3 picture (best with "
+        "the sharp filter). square: one whole factor both ways, square pixels, an 8:7 picture. 640x448: the picture "
+        "taken as 640 x 448 first, then one whole factor. whole-pair: whole factors in each direction nearest to "
+        "640 x 448 proportions, so every pixel is a block of whole size. A window too small for a factor of 1 gets "
+        "the fit picture.");
+    now.description_key = "settings.video.filter";
+    o->filter = describe(zcfg_register_enum(r, "video.filter", ZR_PRESENT_LINEAR, kFilters, 3, &now),
+                         "How the picture is resampled to its size in the window. linear: smooth, near the softness "
+                         "of a television. nearest: hard pixel blocks, uneven in width at factors that are not whole. "
+                         "sharp: enlarged by the largest whole factor as nearest does, then the rest of the way "
+                         "linearly, so pixels stay crisp without shimmer or blur.");
+    now.description_key = "settings.video.line_blend";
+    o->line_blend = describe(
+        zcfg_register_enum(r, "video.line_blend", ZR_LINE_BLEND_GAME, kLineBlends, 3, &now),
+        "The console's blend of its two display circuits, which shows each line mixed half and half with the line "
+        "below to calm the flicker of the interlaced picture. game: as the game sets it, which is on in most scenes. "
+        "off: never, the sharper picture of the game's drawing alone. on: always.");
+}
+
+bool display_parse_resolution(const char *text, int *width, int *height, int *refresh_millihertz) {
+    *width = *height = *refresh_millihertz = 0;
+    if (!text || !std::strcmp(text, "desktop") || !text[0])
+        return text != nullptr;
+    char *end = nullptr;
+    long w = std::strtol(text, &end, 10);
+    if (end == text || (*end != 'x' && *end != 'X'))
+        return false;
+    const char *rest = end + 1;
+    long h = std::strtol(rest, &end, 10);
+    if (end == rest || w < 1 || h < 1 || w > 16384 || h > 16384)
+        return false;
+    double hz = 0.0;
+    if (*end == '@') {
+        rest = end + 1;
+        hz = std::strtod(rest, &end);
+        if (end == rest || hz <= 0.0 || hz > 1000.0)
+            return false;
+    }
+    if (*end != '\0')
+        return false;
+    *width = static_cast<int>(w);
+    *height = static_cast<int>(h);
+    *refresh_millihertz = static_cast<int>(std::lround(hz * 1000.0));
+    return true;
+}
+
+void display_field_period(int field_rate_millihertz, int rate, uint64_t *num, uint64_t *den) {
+    if (field_rate_millihertz <= 0)
+        field_rate_millihertz = kNtscMillihertz;
+    if (rate == DISPLAY_RATE_WHOLE) {
+        uint64_t whole = static_cast<uint64_t>((field_rate_millihertz + 500) / 1000);
+        *num = 1000000000ull;
+        *den = whole > 0 ? whole : 1;
+    } else if (field_rate_millihertz == kNtscMillihertz) {
+        *num = 1001000000ull; /* 1001/60000 s = 1001000000/60 ns */
+        *den = 60;
+    } else {
+        *num = 1000000000000ull;
+        *den = static_cast<uint64_t>(field_rate_millihertz);
+    }
+}
+
+void display_window_desc(const DisplayOptions &o, ZpWindowDesc *desc) {
+    desc->width = zcfg_get_int(o.window_width);
+    desc->height = zcfg_get_int(o.window_height);
+    desc->mode = zcfg_get_int(o.window_mode);
+    int display = zp_display_find(zcfg_get_string(o.display_name));
+    desc->display = display >= 0 ? display : zcfg_get_int(o.display);
+    int x = zcfg_get_int(o.window_x), y = zcfg_get_int(o.window_y);
+    desc->positioned = x != DISPLAY_CENTERED && y != DISPLAY_CENTERED;
+    desc->x = desc->positioned ? x : 0;
+    desc->y = desc->positioned ? y : 0;
+}
+
+ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate_millihertz, bool step) {
+    ZrPresentOptions p = {};
+    p.scale_mode = zcfg_get_int(o.scale);
+    p.filter = zcfg_get_int(o.filter);
+    p.vsync = step ? ZR_VSYNC_OFF : zcfg_get_int(o.vsync);
+    p.integer_aspect = zcfg_get_int(o.integer_aspect);
+    p.line_blend = zcfg_get_int(o.line_blend);
+    if (!step && zcfg_get_bool(o.frame_limiter))
+        display_field_period(field_rate_millihertz, zcfg_get_int(o.field_rate), &p.limit_period_num,
+                             &p.limit_period_den);
+    return p;
+}
+
+int display_apply_overrides(ZcfgRegistry *r, const std::vector<std::string> &pairs, DisplayOverrides *out, int log) {
+    int failed = 0;
+    for (const std::string &pair : pairs) {
+        size_t eq = pair.find('=');
+        ZcfgOption *option = eq == std::string::npos ? nullptr : zcfg_find(r, pair.substr(0, eq).c_str());
+        if (!option) {
+            zlog_write(log, ZLOG_WARN, "no setting '%s'", pair.substr(0, eq).c_str());
+            failed++;
+            continue;
+        }
+        /* The value before, as text that zcfg_set_from_text takes back. */
+        std::string before;
+        switch (zcfg_type(option)) {
+        case ZCFG_BOOL: before = zcfg_get_bool(option) ? "true" : "false"; break;
+        case ZCFG_ENUM: before = zcfg_enum_name(option, zcfg_get_int(option)); break;
+        case ZCFG_STRING: before = zcfg_get_string(option); break;
+        case ZCFG_FLOAT: {
+            char text[64];
+            std::snprintf(text, sizeof(text), "%.9g", static_cast<double>(zcfg_get_float(option)));
+            before = text;
+            break;
+        }
+        default: before = std::to_string(zcfg_get_int(option)); break;
+        }
+        if (zcfg_set_from_text(option, pair.c_str() + eq + 1) != Z_OK) {
+            zlog_write(log, ZLOG_WARN, "the setting %s cannot take the value '%s'", zcfg_key(option),
+                       pair.c_str() + eq + 1);
+            failed++;
+            continue;
+        }
+        out->entries.push_back({option, before});
+    }
+    return failed;
+}
+
+void display_restore_overrides(DisplayOverrides *o) {
+    /* Backwards, so that an option given twice gets its value from before both. */
+    for (auto it = o->entries.rbegin(); it != o->entries.rend(); ++it)
+        zcfg_set_from_text(it->option, it->before.c_str());
+    o->entries.clear();
+}
+
+struct DisplayRuntime {
+    DisplayOptions options;
+    ZpWindow *window = nullptr;
+    ZrContext *render = nullptr;
+    int field_rate_millihertz = 0;
+    bool step = false;
+    int log = 0;
+    bool applying_window = false; /* the window mode is being set: its own change is not applied again */
+    bool stopped = false;
+};
+
+namespace {
+
+void apply_present(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped)
+        return;
+    ZrPresentOptions p = display_present_options(d->options, d->field_rate_millihertz, d->step);
+    zr_context_set_present(d->render, &p);
+}
+
+void apply_rate(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped)
+        return;
+    if (!d->step) {
+        /* The clock and the sound move together: the sound plays faster by the ratio of the
+         * console's period to the chosen one. */
+        uint64_t num = 0, den = 0, console_num = 0, console_den = 0;
+        int rate = zcfg_get_int(d->options.field_rate);
+        display_field_period(d->field_rate_millihertz, rate, &num, &den);
+        display_field_period(d->field_rate_millihertz, DISPLAY_RATE_CONSOLE, &console_num, &console_den);
+        zrt_clock_set_field_period_ns((num + den / 2) / den);
+        double ratio = (static_cast<double>(console_num) / static_cast<double>(console_den)) /
+                       (static_cast<double>(num) / static_cast<double>(den));
+        za_dev_set_rate(ratio);
+        zlog_write(d->log, ZLOG_INFO, "field rate %s: %.5f fields per second, sound at %.5f times",
+                   zcfg_enum_name(d->options.field_rate, rate),
+                   1e9 * static_cast<double>(den) / static_cast<double>(num), ratio);
+    }
+    apply_present(user); /* the limiter follows the field period */
+}
+
+void apply_window(void *user) {
+    DisplayRuntime *d = static_cast<DisplayRuntime *>(user);
+    if (d->stopped || d->applying_window)
+        return;
+    d->applying_window = true;
+    int width = 0, height = 0, refresh = 0;
+    const char *resolution = zcfg_get_string(d->options.exclusive_resolution);
+    if (!display_parse_resolution(resolution, &width, &height, &refresh))
+        zlog_write(d->log, ZLOG_WARN, "the exclusive resolution '%s' is not WIDTHxHEIGHT[@HZ], the desktop's is used",
+                   resolution);
+    int asked = zcfg_get_int(d->options.window_mode);
+    int display = zp_display_find(zcfg_get_string(d->options.display_name));
+    if (display < 0)
+        display = zcfg_get_int(d->options.display);
+    int set = zp_window_set_mode(d->window, asked, display, width, height, refresh);
+    if (set != asked)
+        zlog_write(d->log, ZLOG_INFO, "window mode asked %s, set %s", kWindowModes[asked], kWindowModes[set]);
+    else
+        zlog_write(d->log, ZLOG_INFO, "window mode %s", kWindowModes[set]);
+    /* The mode the system gave is what the file keeps: a refused exclusive mode stays borderless. */
+    zcfg_set_int(d->options.window_mode, set);
+    d->applying_window = false;
+}
+
+} // namespace
+
+DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrContext *render, int field_rate_millihertz,
+                              bool step, int log) {
+    DisplayRuntime *d = new DisplayRuntime();
+    d->options = o;
+    d->window = window;
+    d->render = render;
+    d->field_rate_millihertz = field_rate_millihertz;
+    d->step = step;
+    d->log = log;
+    for (ZcfgOption *option : {o.vsync, o.frame_limiter, o.scale, o.integer_aspect, o.filter, o.line_blend})
+        zcfg_on_change(option, apply_present, d);
+    zcfg_on_change(o.field_rate, apply_rate, d);
+    for (ZcfgOption *option : {o.window_mode, o.display, o.display_name, o.exclusive_resolution})
+        zcfg_on_change(option, apply_window, d);
+    apply_rate(d); /* and the present options */
+    return d;
+}
+
+void display_stop(DisplayRuntime *d) {
+    if (!d)
+        return;
+    int x = 0, y = 0, width = 0, height = 0;
+    zp_window_windowed_rect(d->window, &x, &y, &width, &height);
+    d->stopped = true;
+    if (width > 0 && height > 0) {
+        zcfg_set_int(d->options.window_width, width);
+        zcfg_set_int(d->options.window_height, height);
+    }
+    /* A place that the system did not report (Wayland gives none) stays as it was. */
+    if (x != 0 || y != 0) {
+        zcfg_set_int(d->options.window_x, x);
+        zcfg_set_int(d->options.window_y, y);
+    }
+    /* The registry keeps the callbacks, which see the stopped flag; the runtime stays allocated
+     * for them until the registry goes. */
+}
+
+void display_set_window_mode(DisplayRuntime *d, int mode) {
+    zcfg_set_int(d->options.window_mode, mode);
+}
+
+void display_set_display(DisplayRuntime *d, int index) {
+    ZpDisplayInfo displays[16];
+    int count = zp_display_list(displays, 16);
+    /* The name first, then the number: one change of the window for both. */
+    zcfg_set_string(d->options.display_name, index >= 0 && index < count && index < 16 ? displays[index].name : "");
+    zcfg_set_int(d->options.display, index);
+}
+
+void display_set_vsync(DisplayRuntime *d, int vsync) {
+    zcfg_set_int(d->options.vsync, vsync);
+}
+
+void display_set_frame_limiter(DisplayRuntime *d, bool enabled) {
+    zcfg_set_bool(d->options.frame_limiter, enabled);
+}
+
+void display_set_field_rate(DisplayRuntime *d, int rate) {
+    zcfg_set_int(d->options.field_rate, rate);
+}
+
+void display_set_scale(DisplayRuntime *d, int scale) {
+    zcfg_set_int(d->options.scale, scale);
+}
+
+void display_set_integer_aspect(DisplayRuntime *d, int aspect) {
+    zcfg_set_int(d->options.integer_aspect, aspect);
+}
+
+void display_set_filter(DisplayRuntime *d, int filter) {
+    zcfg_set_int(d->options.filter, filter);
+}
+
+void display_set_line_blend(DisplayRuntime *d, int mode) {
+    zcfg_set_int(d->options.line_blend, mode);
+}
+
+void display_cycle_window_mode(DisplayRuntime *d) {
+    display_set_window_mode(d, (zp_window_get_mode(d->window) + 1) % 3);
+}

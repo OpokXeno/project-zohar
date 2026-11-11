@@ -1,0 +1,95 @@
+/* The display options of the program: window, waiting for the display, frame limiter, field
+ * rate, scaling, filter and the line blend. They live in the settings registry under video.*,
+ * with descriptions that the saved file shows. A running session applies a change of any of
+ * them at once, whether it comes through the display_set_ functions or through the registry. */
+#ifndef ZOHAR_APP_DISPLAY_H
+#define ZOHAR_APP_DISPLAY_H
+
+#include "zohar/zcfg.h"
+#include "zohar/zp.h"
+#include "zohar/zr.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+/* The field rate the game is clocked at. */
+enum { DISPLAY_RATE_CONSOLE = 0, DISPLAY_RATE_WHOLE = 1 };
+/* The value of video.window_x and video.window_y for a window at the centre of its display. */
+enum { DISPLAY_CENTERED = -32768 };
+
+struct DisplayOptions {
+    ZcfgOption *window_mode = nullptr;  /* ZP_WINDOWED, ZP_BORDERLESS, ZP_EXCLUSIVE */
+    ZcfgOption *window_width = nullptr; /* windowed size, window units */
+    ZcfgOption *window_height = nullptr;
+    ZcfgOption *window_x = nullptr; /* windowed place, DISPLAY_CENTERED for the centre */
+    ZcfgOption *window_y = nullptr;
+    ZcfgOption *display = nullptr;              /* index, -1 for the primary display */
+    ZcfgOption *display_name = nullptr;         /* name of the display, found first when present */
+    ZcfgOption *exclusive_resolution = nullptr; /* "desktop" or "WIDTHxHEIGHT" or "WIDTHxHEIGHT@HZ" */
+    ZcfgOption *backend = nullptr;
+    ZcfgOption *vsync = nullptr;          /* ZR_VSYNC_ */
+    ZcfgOption *frame_limiter = nullptr;  /* bool */
+    ZcfgOption *field_rate = nullptr;     /* DISPLAY_RATE_ */
+    ZcfgOption *scale = nullptr;          /* ZR_SCALE_ FIT, INTEGER, STRETCH */
+    ZcfgOption *integer_aspect = nullptr; /* ZR_ASPECT_ */
+    ZcfgOption *filter = nullptr;         /* ZR_PRESENT_ */
+    ZcfgOption *line_blend = nullptr;     /* ZR_LINE_BLEND_ */
+};
+
+/* Registers the options in the registry (once per registry) and returns them. */
+void display_register_options(ZcfgRegistry *r, DisplayOptions *out);
+/* The names of the graphics backends in the order of ZR_GPU_BACKEND_. */
+extern const char *const kDisplayBackends[5];
+
+/* Parses video.exclusive_resolution: "desktop" (zeros) or "WxH" or "WxH@HZ" with HZ in hertz,
+ * fractions allowed. Returns false for anything else, with the outputs set to zeros. */
+bool display_parse_resolution(const char *text, int *width, int *height, int *refresh_millihertz);
+/* The field period for the game's field rate in millihertz and a DISPLAY_RATE_ choice, as the
+ * fraction num / den nanoseconds. The console's rate is the NTSC 60000/1001 fields per second
+ * for 59940 millihertz, the rate given for any other. The whole rate is the console's rounded
+ * to whole fields per second: 60 for NTSC. */
+void display_field_period(int field_rate_millihertz, int rate, uint64_t *num, uint64_t *den);
+/* The window's description from the options: size, place, mode and display. */
+void display_window_desc(const DisplayOptions &o, ZpWindowDesc *desc);
+/* The present options from the settings. step: a deterministic run, which waits for nothing. */
+ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate_millihertz, bool step);
+
+/* Command line overrides: KEY=VALUE pairs set after the settings file is read and taken back
+ * before it is written, so that a run's overrides do not stay in the file. */
+struct DisplayOverrides {
+    struct Entry {
+        ZcfgOption *option;
+        std::string before;
+    };
+    std::vector<Entry> entries;
+};
+/* Sets each KEY=VALUE. Returns the number that failed (unknown key or bad value), each logged. */
+int display_apply_overrides(ZcfgRegistry *r, const std::vector<std::string> &pairs, DisplayOverrides *out, int log);
+void display_restore_overrides(DisplayOverrides *o);
+
+/* A session's display: the window and the render context it drives. */
+struct DisplayRuntime;
+/* Applies the options to the window, the context, the frame clock and the sound, and follows
+ * their changes. field_rate_millihertz: the game's data. step: a deterministic run, whose clock,
+ * sound and presentation stay as the step mode sets them (the options are kept for the file). */
+DisplayRuntime *display_start(const DisplayOptions &o, ZpWindow *window, ZrContext *render, int field_rate_millihertz,
+                              bool step, int log);
+/* Writes the window's windowed size and place back to the options and stops applying changes.
+ * The runtime stays allocated: the registry's change callbacks keep its address. */
+void display_stop(DisplayRuntime *d);
+
+/* One function per option for the settings pages. Each sets the option and so applies it. */
+void display_set_window_mode(DisplayRuntime *d, int mode); /* ZP_ */
+void display_set_display(DisplayRuntime *d, int index);    /* index into zp_display_list, -1 primary */
+void display_set_vsync(DisplayRuntime *d, int vsync);      /* ZR_VSYNC_ */
+void display_set_frame_limiter(DisplayRuntime *d, bool enabled);
+void display_set_field_rate(DisplayRuntime *d, int rate);       /* DISPLAY_RATE_ */
+void display_set_scale(DisplayRuntime *d, int scale);           /* ZR_SCALE_ */
+void display_set_integer_aspect(DisplayRuntime *d, int aspect); /* ZR_ASPECT_ */
+void display_set_filter(DisplayRuntime *d, int filter);         /* ZR_PRESENT_ */
+void display_set_line_blend(DisplayRuntime *d, int mode);       /* ZR_LINE_BLEND_ */
+/* The next window mode: windowed, borderless, exclusive (the F11 key). */
+void display_cycle_window_mode(DisplayRuntime *d);
+
+#endif

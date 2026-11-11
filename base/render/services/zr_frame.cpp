@@ -2,6 +2,7 @@
 #include "zohar/zr.h"
 
 #include "zohar/zlog.h"
+#include "zohar/zp_pace.h"
 
 #include <algorithm>
 #include <atomic>
@@ -112,8 +113,9 @@ struct ZrFrame {
     ZrState state = {};
     std::vector<Variant> variants; /* what the current state expands to, per topology */
     int variants_topology = -1;
-    bool hold = false;     /* the hold switch as it was at submit */
-    bool aux_open = false; /* draws go to the auxiliary target */
+    bool hold = false;                       /* the hold switch as it was at submit */
+    int blend_lines = 0, blend_weight = 255; /* zr_frame_line_blend as it was at submit */
+    bool aux_open = false;                   /* draws go to the auxiliary target */
     int aux_width = 0, aux_height = 0;
     /* What the scene service keeps with the frame (zr_scene.h). */
     void *scene = nullptr;
@@ -137,10 +139,14 @@ struct ZrContext {
     int aux_current = -1; /* the auxiliary target of the last zr_target_aux_begin */
     bool first_frame = true;
     std::atomic<bool> hold{false};
+    std::atomic<int> line_blend{255};                    /* zr_frame_line_blend: lines << 8 | weight */
+    int shown_blend_lines = 0, shown_blend_weight = 255; /* of the frame on screen */
+    ZpPacer limiter = {};                                /* render side: the frame limiter */
+    uint64_t limiter_num = 0, limiter_den = 0;           /* its period as last set */
     std::atomic<uint64_t> frames{0};
 
     std::mutex options_mutex;
-    ZrPresentOptions present = {ZR_SCALE_FIT, true, true};
+    ZrPresentOptions present = {ZR_SCALE_FIT, ZR_PRESENT_LINEAR, ZR_VSYNC_ON, ZR_ASPECT_4_3, ZR_LINE_BLEND_GAME, 0, 0};
     bool present_dirty = true;
     std::vector<ZrGpuUiVertex> overlay_vertices;
     std::vector<uint32_t> overlay_indices;
@@ -168,31 +174,56 @@ struct ZrContext {
 namespace {
 
 void picture_rect(const ZrContext *c, const ZrPresentOptions &options, int *x, int *y, int *w, int *h) {
-    int ww = std::max(c->window_width, 1), wh = std::max(c->window_height, 1);
-    int pw, ph;
-    if (options.scale_mode == ZR_SCALE_SQUARE_PIXELS) {
-        int factor = std::max(1, std::min(ww / ZR_GAME_WIDTH, wh / ZR_GAME_HEIGHT));
-        pw = ZR_GAME_WIDTH * factor;
-        ph = ZR_GAME_HEIGHT * factor;
-    } else if (options.scale_mode == ZR_SCALE_INTEGER) {
-        /* The largest whole vertical factor whose 4:3 picture fits. */
-        int factor = std::max(1, wh / ZR_GAME_HEIGHT);
-        while (factor > 1 && ZR_GAME_HEIGHT * factor * 4 / 3 > ww)
-            factor--;
-        ph = ZR_GAME_HEIGHT * factor;
-        pw = ph * 4 / 3;
-    } else {
-        pw = ww;
-        ph = ww * 3 / 4;
-        if (ph > wh) {
-            ph = wh;
-            pw = wh * 4 / 3;
+    int r[4];
+    zr_present_rect(c->window_width, c->window_height, options.scale_mode, options.integer_aspect, r);
+    *x = r[0];
+    *y = r[1];
+    *w = r[2];
+    *h = r[3];
+}
+
+/* The present description for the options and the line blend of the frame on screen. */
+void present_desc(const ZrContext *c, const ZrPresentOptions &options, ZrGpuPresentDesc *desc) {
+    *desc = {};
+    desc->filter = options.filter;
+    picture_rect(c, options, &desc->dest_x, &desc->dest_y, &desc->dest_w, &desc->dest_h);
+    int lines = c->shown_blend_lines, weight = c->shown_blend_weight;
+    if (options.line_blend == ZR_LINE_BLEND_OFF) {
+        lines = 0;
+    } else if (options.line_blend == ZR_LINE_BLEND_ON) {
+        lines = 1;
+        weight = 128;
+    }
+    if (lines > 0 && weight < 255) {
+        desc->blend_lines = lines;
+        desc->blend_copy = static_cast<float>(255 - weight) / 255.0f;
+    }
+}
+
+/* Whole-factor pairs: the horizontal factor nearest, by ratio, to 640 x 448 proportions for
+ * each vertical factor from the largest down, the first that fits. Returns false when none does. */
+bool whole_pair(int ww, int wh, int *kx_out, int *ky_out) {
+    const double target = 640.0 / ZR_GAME_WIDTH;
+    for (int ky = wh / ZR_GAME_HEIGHT; ky >= 1; ky--) {
+        int best = 0;
+        double best_error = 0.0;
+        int low = static_cast<int>(std::floor(ky * target));
+        for (int kx = std::max(low, 1); kx <= low + 1; kx++) {
+            if (kx * ZR_GAME_WIDTH > ww)
+                continue;
+            double error = std::fabs(std::log(static_cast<double>(kx) / ky / target));
+            if (best == 0 || error < best_error) {
+                best = kx;
+                best_error = error;
+            }
+        }
+        if (best > 0) {
+            *kx_out = best;
+            *ky_out = ky;
+            return true;
         }
     }
-    *w = pw;
-    *h = ph;
-    *x = (ww - pw) / 2;
-    *y = (wh - ph) / 2;
+    return false;
 }
 
 /* Expands a state into the GPU draws that give the original's result. */
@@ -601,8 +632,11 @@ void ZrContext::execute(ZrFrame *frame) {
     }
     zr_gpu_pass_end(gpu);
     current_target = target_index;
-    if (!held)
+    if (!held) {
         shown_target = target_index;
+        shown_blend_lines = frame->blend_lines;
+        shown_blend_weight = frame->blend_weight;
+    }
 
     if (has_window) {
         ZrPresentOptions options;
@@ -612,7 +646,7 @@ void ZrContext::execute(ZrFrame *frame) {
             std::lock_guard<std::mutex> lock(options_mutex);
             options = present;
             if (present_dirty) {
-                zr_gpu_set_vsync(gpu, options.vsync);
+                zr_gpu_set_vsync_mode(gpu, options.vsync);
                 present_dirty = false;
             }
             use_overlay = overlay_set;
@@ -623,10 +657,23 @@ void ZrContext::execute(ZrFrame *frame) {
             overlay.commands = overlay_commands.data();
             overlay.command_count = static_cast<uint32_t>(overlay_commands.size());
         }
-        ZrGpuPresentDesc desc = {};
-        desc.filter = options.linear_filter ? ZR_PRESENT_LINEAR : ZR_PRESENT_NEAREST;
-        picture_rect(this, options, &desc.dest_x, &desc.dest_y, &desc.dest_w, &desc.dest_h);
+        ZrGpuPresentDesc desc;
+        present_desc(this, options, &desc);
         desc.ui = use_overlay ? &overlay : nullptr;
+        /* The frame limiter: at most one present per period of its schedule. */
+        if (options.limit_period_den != 0) {
+            if (options.limit_period_num != limiter_num || options.limit_period_den != limiter_den) {
+                if (limiter_den == 0)
+                    zp_pacer_init(&limiter, options.limit_period_num, options.limit_period_den);
+                else
+                    zp_pacer_set_period(&limiter, options.limit_period_num, options.limit_period_den);
+                limiter_num = options.limit_period_num;
+                limiter_den = options.limit_period_den;
+            }
+            zp_pacer_wait(&limiter);
+        } else {
+            limiter_num = limiter_den = 0;
+        }
         /* A held frame presents the picture shown before it again. */
         zr_gpu_present(gpu, targets[shown_target], &desc);
     } else {
@@ -805,9 +852,8 @@ int zr_context_read_window(ZrContext *c, int *width, int *height, void *rgba_out
         overlay.commands = c->overlay_commands.data();
         overlay.command_count = static_cast<uint32_t>(c->overlay_commands.size());
     }
-    ZrGpuPresentDesc desc = {};
-    desc.filter = options.linear_filter ? ZR_PRESENT_LINEAR : ZR_PRESENT_NEAREST;
-    picture_rect(c, options, &desc.dest_x, &desc.dest_y, &desc.dest_w, &desc.dest_h);
+    ZrGpuPresentDesc desc;
+    present_desc(c, options, &desc);
     desc.ui = use_overlay ? &overlay : nullptr;
     return zr_gpu_present_read(c->gpu, c->targets[c->shown_target], &desc, width, height, rgba_out);
 }
@@ -852,6 +898,9 @@ void zr_frame_submit(ZrFrame *frame) {
     ZrContext *c = frame->context;
     zr_target_aux_end(frame);
     frame->hold = c->hold.load();
+    int blend = c->line_blend.load();
+    frame->blend_lines = blend >> 8;
+    frame->blend_weight = blend & 0xff;
     {
         std::lock_guard<std::mutex> lock(c->ops_mutex);
         frame->image_ops = std::move(c->pending_ops);
@@ -878,6 +927,69 @@ void zr_context_finish(ZrContext *c) {
 
 void zr_frame_hold(ZrContext *c, int enabled) {
     c->hold.store(enabled != 0);
+}
+
+void zr_frame_line_blend(ZrContext *c, int lines, int weight) {
+    lines = std::clamp(lines, 0, ZR_GAME_HEIGHT - 1);
+    weight = std::clamp(weight, 0, 255);
+    c->line_blend.store(lines << 8 | weight);
+}
+
+void zr_present_rect(int window_width, int window_height, int scale_mode, int integer_aspect, int out[4]) {
+    const int ww = std::max(window_width, 1), wh = std::max(window_height, 1);
+    if (scale_mode == ZR_SCALE_SQUARE_PIXELS) {
+        scale_mode = ZR_SCALE_INTEGER;
+        integer_aspect = ZR_ASPECT_SQUARE;
+    }
+    int pw = 0, ph = 0;
+    if (scale_mode == ZR_SCALE_STRETCH) {
+        pw = ww;
+        ph = wh;
+    } else if (scale_mode == ZR_SCALE_INTEGER) {
+        int kx = 0, ky = 0;
+        switch (integer_aspect) {
+        case ZR_ASPECT_SQUARE:
+            kx = ky = std::min(ww / ZR_GAME_WIDTH, wh / ZR_GAME_HEIGHT);
+            pw = ZR_GAME_WIDTH * kx;
+            ph = ZR_GAME_HEIGHT * ky;
+            break;
+        case ZR_ASPECT_640_448:
+            kx = ky = std::min(ww / 640, wh / ZR_GAME_HEIGHT);
+            pw = 640 * kx;
+            ph = ZR_GAME_HEIGHT * ky;
+            break;
+        case ZR_ASPECT_WHOLE_PAIR:
+            if (whole_pair(ww, wh, &kx, &ky)) {
+                pw = ZR_GAME_WIDTH * kx;
+                ph = ZR_GAME_HEIGHT * ky;
+            }
+            break;
+        default:
+            /* The largest whole vertical factor whose 4:3 picture, rounded to whole pixels, fits. */
+            for (ky = wh / ZR_GAME_HEIGHT; ky >= 1; ky--) {
+                ph = ZR_GAME_HEIGHT * ky;
+                pw = (ph * 4 + 1) / 3;
+                if (pw <= ww)
+                    break;
+            }
+            kx = ky;
+            break;
+        }
+        if (kx < 1 || ky < 1)
+            scale_mode = ZR_SCALE_FIT; /* too small for one whole factor */
+    }
+    if (scale_mode != ZR_SCALE_STRETCH && scale_mode != ZR_SCALE_INTEGER) {
+        pw = ww;
+        ph = ww * 3 / 4;
+        if (ph > wh) {
+            ph = wh;
+            pw = wh * 4 / 3;
+        }
+    }
+    out[0] = (ww - pw) / 2;
+    out[1] = (wh - ph) / 2;
+    out[2] = pw;
+    out[3] = ph;
 }
 
 void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba) {

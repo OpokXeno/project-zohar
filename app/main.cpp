@@ -31,6 +31,26 @@ std::string app_pack_path(const ZGameModule *game) {
 
 namespace {
 
+/* The display options that have a switch of their own, by switch. */
+const char *display_option_key(const char *flag) {
+    static const char *const kFlags[][2] = {
+        {"--window-mode", "video.window_mode"},
+        {"--display", "video.display"},
+        {"--vsync", "video.vsync"},
+        {"--frame-limiter", "video.frame_limiter"},
+        {"--field-rate", "video.field_rate"},
+        {"--scale", "video.scale"},
+        {"--integer-aspect", "video.integer_aspect"},
+        {"--filter", "video.filter"},
+        {"--line-blend", "video.line_blend"},
+    };
+    for (const auto &entry : kFlags) {
+        if (!std::strcmp(flag, entry[0]))
+            return entry[1];
+    }
+    return nullptr;
+}
+
 const char kHelp[] = "Usage: zohar [options]\n"
                      "Without --game the launcher opens.\n"
                      "\n"
@@ -67,6 +87,20 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         assertion reports, parts that are not ported yet and were reached,\n"
                      "                         missing script natives, renderer notices, what the last frame drew\n"
                      "  --no-input             the game sees the pads at rest for the whole run\n"
+                     "  --set KEY=VALUE        a setting for this run only, not written to the settings file,\n"
+                     "                         for example --set video.scale=integer. May be given several times\n"
+                     "\n"
+                     "Display settings for this run only (the settings file describes each):\n"
+                     "  --window-mode M        windowed, borderless or exclusive (video.window_mode)\n"
+                     "  --window-size WxH      size of the window in the windowed mode\n"
+                     "  --display N            the display for full screen and new windows, -1 the primary\n"
+                     "  --vsync M              off, on or adaptive (video.vsync)\n"
+                     "  --frame-limiter B      true or false (video.frame_limiter)\n"
+                     "  --field-rate R         console (59.94 fields per second) or 60 (video.field_rate)\n"
+                     "  --scale M              fit, integer, square-pixels or stretch (video.scale)\n"
+                     "  --integer-aspect A     4:3, square, 640x448 or whole-pair (video.integer_aspect)\n"
+                     "  --filter F             nearest, linear or sharp (video.filter)\n"
+                     "  --line-blend M         game, off or on (video.line_blend)\n"
                      "  --help                 show this text\n"
                      "\n"
                      "Example of a fast check of a recording:\n"
@@ -134,6 +168,15 @@ int main(int argc, char **argv) {
             args.report = value();
         else if (!std::strcmp(argv[i], "--no-input"))
             args.no_input = true;
+        else if (!std::strcmp(argv[i], "--set"))
+            args.settings.push_back(value());
+        else if (!std::strcmp(argv[i], "--window-size")) {
+            std::string size = value();
+            size_t x = size.find_first_of("xX");
+            args.settings.push_back("video.window_width=" + size.substr(0, x));
+            args.settings.push_back("video.window_height=" + (x == std::string::npos ? "" : size.substr(x + 1)));
+        } else if (const char *key = display_option_key(argv[i]))
+            args.settings.push_back(std::string(key) + "=" + value());
         else if (!std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h")) {
             std::fputs(kHelp, stdout);
             for (const ZGameModule *game : app_games()) {

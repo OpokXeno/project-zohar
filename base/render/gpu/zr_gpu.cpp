@@ -36,6 +36,13 @@ struct DrawUniform {
     uint32_t flags[4];
 };
 
+/* The presentation pass's parameters (struct Blit of present.wgsl). */
+struct BlitUniform {
+    float source_size[4];
+    float dest[4];
+    float blend[4];
+};
+
 enum class CmdType { PassBegin, Draw, PassEnd, Copy };
 
 struct Cmd {
@@ -104,7 +111,8 @@ struct ZrGpuDevice {
     WGPUQueue queue = nullptr;
     WGPUTextureFormat surface_format = WGPUTextureFormat_Undefined;
     int surface_width = 0, surface_height = 0;
-    bool vsync = true;
+    int vsync = ZR_VSYNC_ON;
+    int present_mode = -1; /* ZR_GPU_PRESENT_ in use */
     bool surface_configured = false;
     ZrGpuInfo info = {};
     std::atomic<uint64_t> errors{0};
@@ -113,7 +121,8 @@ struct ZrGpuDevice {
     /* The draw parameters are immediate data instead of blocks of a uniform buffer. */
     bool immediates = false;
     WGPUShaderModule draw_shader = nullptr, present_shader = nullptr;
-    WGPUBindGroupLayout uniform_layout = nullptr, texture_layout = nullptr, ui_uniform_layout = nullptr;
+    WGPUBindGroupLayout uniform_layout = nullptr, texture_layout = nullptr, ui_uniform_layout = nullptr,
+                        blit_uniform_layout = nullptr;
     WGPUPipelineLayout draw_layout = nullptr, blit_layout = nullptr, ui_layout = nullptr;
     WGPUSampler samplers[kSamplerCount] = {};
     ZrGpuTexture *white = nullptr;
@@ -131,6 +140,8 @@ struct ZrGpuDevice {
     WGPUBuffer ui_vertex_buffer = nullptr, ui_index_buffer = nullptr, ui_uniform_buffer = nullptr;
     uint64_t ui_vertex_capacity = 0, ui_index_capacity = 0;
     WGPUBindGroup ui_uniform_group = nullptr;
+    WGPUBuffer blit_uniform_buffer = nullptr;
+    WGPUBindGroup blit_uniform_group = nullptr;
 
     std::vector<DrawUniform> uniforms;
     std::unordered_map<uint64_t, uint32_t> uniform_index; /* hash of a block to its index */
@@ -437,6 +448,25 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     return p;
 }
 
+int present_mode_of(WGPUPresentMode mode) {
+    switch (mode) {
+    case WGPUPresentMode_Fifo: return ZR_GPU_PRESENT_FIFO;
+    case WGPUPresentMode_FifoRelaxed: return ZR_GPU_PRESENT_FIFO_RELAXED;
+    case WGPUPresentMode_Mailbox: return ZR_GPU_PRESENT_MAILBOX;
+    case WGPUPresentMode_Immediate: return ZR_GPU_PRESENT_IMMEDIATE;
+    default: return -1;
+    }
+}
+
+WGPUPresentMode library_present_mode(int mode) {
+    switch (mode) {
+    case ZR_GPU_PRESENT_FIFO_RELAXED: return WGPUPresentMode_FifoRelaxed;
+    case ZR_GPU_PRESENT_MAILBOX: return WGPUPresentMode_Mailbox;
+    case ZR_GPU_PRESENT_IMMEDIATE: return WGPUPresentMode_Immediate;
+    default: return WGPUPresentMode_Fifo;
+    }
+}
+
 void configure_surface(ZrGpuDevice *d) {
     if (!d->surface || d->surface_width <= 0 || d->surface_height <= 0)
         return;
@@ -450,20 +480,19 @@ void configure_surface(ZrGpuDevice *d) {
             break;
         }
     }
-    WGPUPresentMode mode = WGPUPresentMode_Fifo;
-    if (!d->vsync) {
-        for (size_t i = 0; i < caps.presentModeCount; i++) {
-            if (caps.presentModes[i] == WGPUPresentMode_Immediate)
-                mode = WGPUPresentMode_Immediate;
-        }
-        if (mode == WGPUPresentMode_Fifo) {
-            for (size_t i = 0; i < caps.presentModeCount; i++) {
-                if (caps.presentModes[i] == WGPUPresentMode_Mailbox)
-                    mode = WGPUPresentMode_Mailbox;
-            }
-        }
+    int available[8];
+    int available_count = 0;
+    for (size_t i = 0; i < caps.presentModeCount && available_count < 8; i++) {
+        int m = present_mode_of(caps.presentModes[i]);
+        if (m >= 0)
+            available[available_count++] = m;
     }
     wgpuSurfaceCapabilitiesFreeMembers(caps);
+    int chosen = zr_gpu_present_mode_choose(d->vsync, available, available_count);
+    if (chosen != d->present_mode)
+        zlog_write(log_channel(), ZLOG_INFO, "present mode %s", zr_gpu_present_mode_name(chosen));
+    d->present_mode = chosen;
+    WGPUPresentMode mode = library_present_mode(chosen);
 
     bool format_changed = format != d->surface_format;
     d->surface_format = format;
@@ -566,6 +595,10 @@ void create_shared_objects(ZrGpuDevice *d) {
     uniform_entry.buffer.hasDynamicOffset = false;
     uniform_entry.buffer.minBindingSize = 16;
     d->ui_uniform_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
+    uniform_entry.binding = 1; /* beside the overlay's block at 0 in the same shader */
+    uniform_entry.visibility = WGPUShaderStage_Fragment;
+    uniform_entry.buffer.minBindingSize = sizeof(BlitUniform);
+    d->blit_uniform_layout = wgpuDeviceCreateBindGroupLayout(d->device, &layout_desc);
 
     WGPUBindGroupLayoutEntry texture_entries[2] = {WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT,
                                                    WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT};
@@ -591,8 +624,8 @@ void create_shared_objects(ZrGpuDevice *d) {
     }
     d->draw_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
     pl.immediateSize = 0;
-    WGPUBindGroupLayout blit_groups[1] = {d->texture_layout};
-    pl.bindGroupLayoutCount = 1;
+    WGPUBindGroupLayout blit_groups[2] = {d->texture_layout, d->blit_uniform_layout};
+    pl.bindGroupLayoutCount = 2;
     pl.bindGroupLayouts = blit_groups;
     d->blit_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
     WGPUBindGroupLayout ui_groups[2] = {d->texture_layout, d->ui_uniform_layout};
@@ -627,6 +660,13 @@ void create_shared_objects(ZrGpuDevice *d) {
     group_desc.entryCount = 1;
     group_desc.entries = &entry;
     d->ui_uniform_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
+
+    d->blit_uniform_buffer = make_buffer(d, sizeof(BlitUniform), WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
+    entry.binding = 1;
+    entry.buffer = d->blit_uniform_buffer;
+    entry.size = sizeof(BlitUniform);
+    group_desc.layout = d->blit_uniform_layout;
+    d->blit_uniform_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
 }
 
 void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
@@ -1126,8 +1166,9 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuRenderPipelineRelease(d->blit_pipeline);
         if (d->ui_pipeline)
             wgpuRenderPipelineRelease(d->ui_pipeline);
-        for (WGPUBuffer buffer : {d->vertex_stream.buffer, d->index_stream.buffer, d->uniform_buffer,
-                                  d->ui_vertex_buffer, d->ui_index_buffer, d->ui_uniform_buffer}) {
+        for (WGPUBuffer buffer :
+             {d->vertex_stream.buffer, d->index_stream.buffer, d->uniform_buffer, d->ui_vertex_buffer,
+              d->ui_index_buffer, d->ui_uniform_buffer, d->blit_uniform_buffer}) {
             if (buffer)
                 wgpuBufferRelease(buffer);
         }
@@ -1135,6 +1176,8 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             wgpuBindGroupRelease(d->uniform_group);
         if (d->ui_uniform_group)
             wgpuBindGroupRelease(d->ui_uniform_group);
+        if (d->blit_uniform_group)
+            wgpuBindGroupRelease(d->blit_uniform_group);
         for (WGPUSampler sampler : d->samplers) {
             if (sampler)
                 wgpuSamplerRelease(sampler);
@@ -1143,7 +1186,8 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
             if (layout)
                 wgpuPipelineLayoutRelease(layout);
         }
-        for (WGPUBindGroupLayout layout : {d->uniform_layout, d->texture_layout, d->ui_uniform_layout}) {
+        for (WGPUBindGroupLayout layout :
+             {d->uniform_layout, d->texture_layout, d->ui_uniform_layout, d->blit_uniform_layout}) {
             if (layout)
                 wgpuBindGroupLayoutRelease(layout);
         }
@@ -1182,10 +1226,49 @@ void zr_gpu_resize(ZrGpuDevice *d, int width, int height) {
 }
 
 void zr_gpu_set_vsync(ZrGpuDevice *d, bool enabled) {
-    if (d->vsync == enabled)
+    zr_gpu_set_vsync_mode(d, enabled ? ZR_VSYNC_ON : ZR_VSYNC_OFF);
+}
+
+void zr_gpu_set_vsync_mode(ZrGpuDevice *d, int vsync) {
+    if (d->vsync == vsync)
         return;
-    d->vsync = enabled;
+    d->vsync = vsync;
     configure_surface(d);
+}
+
+int zr_gpu_present_mode(ZrGpuDevice *d) {
+    return d->surface_configured ? d->present_mode : -1;
+}
+
+int zr_gpu_present_mode_choose(int vsync, const int *available, int count) {
+    static const int kOff[] = {ZR_GPU_PRESENT_IMMEDIATE, ZR_GPU_PRESENT_MAILBOX};
+    static const int kAdaptive[] = {ZR_GPU_PRESENT_FIFO_RELAXED};
+    const int *order = nullptr;
+    int order_count = 0;
+    if (vsync == ZR_VSYNC_OFF) {
+        order = kOff;
+        order_count = 2;
+    } else if (vsync == ZR_VSYNC_ADAPTIVE) {
+        order = kAdaptive;
+        order_count = 1;
+    }
+    for (int i = 0; i < order_count; i++) {
+        for (int j = 0; j < count; j++) {
+            if (available[j] == order[i])
+                return order[i];
+        }
+    }
+    return ZR_GPU_PRESENT_FIFO;
+}
+
+const char *zr_gpu_present_mode_name(int mode) {
+    switch (mode) {
+    case ZR_GPU_PRESENT_FIFO: return "fifo";
+    case ZR_GPU_PRESENT_FIFO_RELAXED: return "relaxed fifo";
+    case ZR_GPU_PRESENT_MAILBOX: return "mailbox";
+    case ZR_GPU_PRESENT_IMMEDIATE: return "immediate";
+    default: return "none";
+    }
 }
 
 ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage) {
@@ -1492,10 +1575,24 @@ void record_present(ZrGpuDevice *d, WGPUCommandEncoder encoder, WGPUTextureView 
             w = std::clamp(desc->dest_w, 1, d->surface_width - x);
             h = std::clamp(desc->dest_h, 1, d->surface_height - y);
         }
-        int sampler = ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V |
-                      ((desc && desc->filter == ZR_PRESENT_LINEAR) ? ZR_SAMPLER_LINEAR : 0);
+        const int filter = desc ? desc->filter : ZR_PRESENT_NEAREST;
+        int sampler = ZR_SAMPLER_CLAMP_U | ZR_SAMPLER_CLAMP_V | (filter != ZR_PRESENT_NEAREST ? ZR_SAMPLER_LINEAR : 0);
+        int source_w = 0, source_h = 0;
+        zr_gpu_texture_size(game_target, &source_w, &source_h);
+        BlitUniform blit = {};
+        blit.source_size[0] = static_cast<float>(source_w);
+        blit.source_size[1] = static_cast<float>(source_h);
+        blit.dest[0] = static_cast<float>(w);
+        blit.dest[1] = static_cast<float>(h);
+        blit.dest[2] = static_cast<float>(filter);
+        if (desc && desc->blend_lines > 0 && desc->blend_copy > 0.0f) {
+            blit.blend[0] = static_cast<float>(desc->blend_lines);
+            blit.blend[1] = std::min(desc->blend_copy, 1.0f);
+        }
+        wgpuQueueWriteBuffer(d->queue, d->blit_uniform_buffer, 0, &blit, sizeof(blit));
         wgpuRenderPassEncoderSetPipeline(pass, d->blit_pipeline);
         wgpuRenderPassEncoderSetBindGroup(pass, 0, texture_group(d, game_target, sampler), 0, nullptr);
+        wgpuRenderPassEncoderSetBindGroup(pass, 1, d->blit_uniform_group, 0, nullptr);
         wgpuRenderPassEncoderSetViewport(pass, static_cast<float>(x), static_cast<float>(y), static_cast<float>(w),
                                          static_cast<float>(h), 0.0f, 1.0f);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);

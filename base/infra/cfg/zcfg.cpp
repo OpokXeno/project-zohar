@@ -20,6 +20,7 @@ struct ZcfgOption {
     int type = ZCFG_BOOL;
     ZcfgMeta meta = {nullptr, ZCFG_APPLY_NOW};
     std::string description_key;
+    std::string description;
     /* Numbers are stored as one atomic so getters need no lock. */
     std::atomic<int> int_value{0};
     std::atomic<float> float_value{0.0f};
@@ -85,6 +86,45 @@ void write_string(FILE *f, const std::string &s) {
         }
     }
     std::fputc('"', f);
+}
+
+/* Writes the option's value, or its default, in TOML. */
+void write_value(FILE *f, const ZcfgOption *o, bool use_default) {
+    switch (o->type) {
+    case ZCFG_BOOL: std::fputs((use_default ? o->int_default : o->int_value.load()) ? "true" : "false", f); break;
+    case ZCFG_INT: std::fprintf(f, "%d", use_default ? o->int_default : o->int_value.load()); break;
+    case ZCFG_ENUM: write_string(f, o->enum_names[use_default ? o->int_default : o->int_value.load()]); break;
+    case ZCFG_STRING: write_string(f, use_default ? o->string_default : o->string_value); break;
+    case ZCFG_FLOAT: {
+        char text[64];
+        std::snprintf(text, sizeof(text), "%.9g",
+                      static_cast<double>(use_default ? o->float_default : o->float_value.load()));
+        if (!std::strpbrk(text, ".en")) /* TOML floats need a fraction or an exponent */
+            std::strcat(text, ".0");
+        std::fputs(text, f);
+        break;
+    }
+    }
+}
+
+/* Writes text as comment lines of at most about 96 columns, broken between words. */
+void write_comment(FILE *f, const std::string &text) {
+    const size_t width = 94;
+    size_t at = 0;
+    while (at < text.size()) {
+        size_t end = at + width;
+        if (end >= text.size()) {
+            end = text.size();
+        } else {
+            size_t space = text.rfind(' ', end);
+            if (space != std::string::npos && space > at)
+                end = space;
+        }
+        std::fprintf(f, "# %s\n", text.substr(at, end - at).c_str());
+        at = end;
+        while (at < text.size() && text[at] == ' ')
+            at++;
+    }
 }
 
 void apply_datum(ZcfgOption *o, const toml_datum_t &d) {
@@ -232,6 +272,12 @@ int zcfg_apply(const ZcfgOption *o) {
 const char *zcfg_description_key(const ZcfgOption *o) {
     return o->description_key.empty() ? nullptr : o->description_key.c_str();
 }
+void zcfg_set_description(ZcfgOption *o, const char *text) {
+    o->description = text ? text : "";
+}
+const char *zcfg_description(const ZcfgOption *o) {
+    return o->description.empty() ? nullptr : o->description.c_str();
+}
 
 bool zcfg_is_default(const ZcfgOption *o) {
     switch (o->type) {
@@ -376,25 +422,34 @@ int zcfg_save(ZcfgRegistry *r, const char *path) {
     FILE *f = std::fopen(temp_path.c_str(), "wb");
     if (!f)
         return Z_ERROR_IO;
+    bool blank = false; /* a described option was written last and wants a blank line after it */
     for (auto &o : r->options) {
-        if (zcfg_is_default(o.get()))
-            continue;
+        const bool is_default = zcfg_is_default(o.get());
+        if (o->description.empty()) {
+            if (is_default)
+                continue;
+            if (blank)
+                std::fputc('\n', f);
+            blank = false;
+        } else {
+            std::fputc('\n', f);
+            std::string text = o->description;
+            if (o->type == ZCFG_ENUM) {
+                text += " One of:";
+                for (int i = 0; i <= o->int_max; i++)
+                    text += std::string(i ? ", " : " ") + o->enum_names[i];
+                text += ".";
+            } else if (o->type == ZCFG_INT) {
+                text += " From " + std::to_string(o->int_min) + " to " + std::to_string(o->int_max) + ".";
+            }
+            write_comment(f, text);
+            blank = true;
+            if (is_default)
+                std::fputs("# ", f); /* listed with its default, which a later version may change */
+        }
         /* Dotted keys of bare segments are valid TOML as they are. */
         std::fprintf(f, "%s = ", o->key.c_str());
-        switch (o->type) {
-        case ZCFG_BOOL: std::fputs(zcfg_get_bool(o.get()) ? "true" : "false", f); break;
-        case ZCFG_INT: std::fprintf(f, "%d", zcfg_get_int(o.get())); break;
-        case ZCFG_ENUM: write_string(f, o->enum_names[zcfg_get_int(o.get())]); break;
-        case ZCFG_STRING: write_string(f, o->string_value); break;
-        case ZCFG_FLOAT: {
-            char text[64];
-            std::snprintf(text, sizeof(text), "%.9g", static_cast<double>(zcfg_get_float(o.get())));
-            if (!std::strpbrk(text, ".en")) /* TOML floats need a fraction or an exponent */
-                std::strcat(text, ".0");
-            std::fputs(text, f);
-            break;
-        }
-        }
+        write_value(f, o.get(), is_default);
         std::fputc('\n', f);
     }
     bool ok = std::ferror(f) == 0;

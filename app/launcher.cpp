@@ -1,9 +1,11 @@
 /* The launcher: lists the games of the program, converts a disc into a game's data and
  * starts a session in a new process. */
 #include "app.h"
+#include "display.h"
 
 #include "x1_convert.h"
 #include "x1_save_card.h"
+#include "zohar/zcfg.h"
 #include "zohar/zd.h"
 #include "zohar/zdbg.h"
 #include "zohar/zlog.h"
@@ -47,6 +49,15 @@ struct SavesScreen {
     std::string message;
 };
 
+/* The settings screen: the options of the settings file that the launcher shows, read when the
+ * screen first opens and written at each change. A session started later reads them. */
+struct SettingsScreen {
+    ZcfgRegistry *registry = nullptr;
+    DisplayOptions display;
+    std::string path;
+    std::string message;
+};
+
 struct Launcher {
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
@@ -59,6 +70,7 @@ struct Launcher {
     bool quit = false;
     int log = 0;
     SavesScreen saves;
+    SettingsScreen settings;
 };
 
 bool data_ready(const ZGameModule *game, uint64_t *entries) {
@@ -249,6 +261,100 @@ void draw_saves(Launcher *l, const ZGameModule *game) {
         ImGui::TextWrapped("%s", screen.message.c_str());
 }
 
+void settings_open(SettingsScreen &screen) {
+    screen.registry = zcfg_registry_create();
+    display_register_options(screen.registry, &screen.display);
+    /* Every game's options too, so that writing the file keeps them. */
+    for (const ZGameModule *game : app_games()) {
+        if (game->register_options)
+            game->register_options(screen.registry);
+    }
+    char folder[1024];
+    if (zp_path(ZP_PATH_CONFIG, folder, sizeof(folder)) == Z_OK) {
+        screen.path = std::string(folder) + "settings.toml";
+        zcfg_load(screen.registry, screen.path.c_str());
+    }
+}
+
+/* One option as a widget, with its description below. Returns true when it was changed. */
+bool option_widget(ZcfgOption *o) {
+    const char *key = zcfg_key(o);
+    bool changed = false;
+    switch (zcfg_type(o)) {
+    case ZCFG_BOOL: {
+        bool value = zcfg_get_bool(o);
+        if (ImGui::Checkbox(key, &value))
+            changed = zcfg_set_bool(o, value) == Z_OK;
+        break;
+    }
+    case ZCFG_ENUM: {
+        int value = zcfg_get_int(o);
+        if (ImGui::BeginCombo(key, zcfg_enum_name(o, value))) {
+            for (int i = 0; zcfg_enum_name(o, i); i++) {
+                if (ImGui::Selectable(zcfg_enum_name(o, i), i == value))
+                    changed = zcfg_set_int(o, i) == Z_OK;
+            }
+            ImGui::EndCombo();
+        }
+        break;
+    }
+    case ZCFG_INT: {
+        int value = zcfg_get_int(o);
+        if (ImGui::InputInt(key, &value, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue))
+            changed = zcfg_set_int(o, value) == Z_OK;
+        break;
+    }
+    case ZCFG_STRING: {
+        char text[256];
+        std::snprintf(text, sizeof(text), "%s", zcfg_get_string(o));
+        if (ImGui::InputText(key, text, sizeof(text), ImGuiInputTextFlags_EnterReturnsTrue))
+            changed = zcfg_set_string(o, text) == Z_OK;
+        break;
+    }
+    default: break;
+    }
+    if (const char *description = zcfg_description(o)) {
+        ImGui::Indent();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+        ImGui::TextWrapped("%s", description);
+        ImGui::PopStyleColor();
+        ImGui::Unindent();
+    }
+    return changed;
+}
+
+void draw_settings(Launcher *l) {
+    SettingsScreen &screen = l->settings;
+    if (!ImGui::CollapsingHeader("Display settings"))
+        return;
+    if (!screen.registry)
+        settings_open(screen);
+    ImGui::TextWrapped("These take effect when a game starts. Each is described in the settings file too.");
+    bool changed = false;
+    for (int i = 0; i < zcfg_count(screen.registry); i++) {
+        ZcfgOption *o = zcfg_at(screen.registry, i);
+        if (std::strncmp(zcfg_key(o), "video.", 6) != 0)
+            continue;
+        ImGui::PushID(i);
+        changed |= option_widget(o);
+        ImGui::PopID();
+    }
+    if (ImGui::Button("Back to the defaults")) {
+        for (int i = 0; i < zcfg_count(screen.registry); i++) {
+            ZcfgOption *o = zcfg_at(screen.registry, i);
+            if (!std::strncmp(zcfg_key(o), "video.", 6) && !zcfg_is_default(o)) {
+                zcfg_reset(o);
+                changed = true;
+            }
+        }
+    }
+    if (changed && !screen.path.empty())
+        screen.message =
+            zcfg_save(screen.registry, screen.path.c_str()) == Z_OK ? "Saved." : "The settings file cannot be written.";
+    if (!screen.message.empty())
+        ImGui::TextUnformatted(screen.message.c_str());
+}
+
 void draw(void *user) {
     Launcher *l = static_cast<Launcher *>(user);
     Conversion &c = l->conversion;
@@ -305,6 +411,8 @@ void draw(void *user) {
         }
         ImGui::PopID();
     }
+    ImGui::Separator();
+    draw_settings(l);
     ImGui::SeparatorText("About");
     ImGui::TextWrapped("Project Zohar is free software under the MIT license. It contains no game data: the data comes "
                        "from your own disc. Third-party libraries and their licenses are listed in the folder "
@@ -334,6 +442,10 @@ int start_session(Launcher *l, const ZGameModule *game) {
     if (!l->args.pack.empty()) {
         strings.push_back("--pack");
         strings.push_back(l->args.pack);
+    }
+    for (const std::string &setting : l->args.settings) {
+        strings.push_back("--set");
+        strings.push_back(setting);
     }
     std::vector<const char *> argv;
     for (const std::string &text : strings)

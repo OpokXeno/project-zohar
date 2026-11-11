@@ -45,6 +45,10 @@ const char *zcfg_key(const ZcfgOption *o);
 int zcfg_type(const ZcfgOption *o);
 int zcfg_apply(const ZcfgOption *o);
 const char *zcfg_description_key(const ZcfgOption *o);
+/* A description in plain words, written as a comment above the option in a saved file. The
+ * text is copied. Null removes it. */
+void zcfg_set_description(ZcfgOption *o, const char *text);
+const char *zcfg_description(const ZcfgOption *o); /* null when there is none */
 bool zcfg_is_default(const ZcfgOption *o);
 void zcfg_reset(ZcfgOption *o);
 void zcfg_range(const ZcfgOption *o, double *min, double *max);
@@ -67,7 +71,9 @@ int zcfg_set_from_text(ZcfgOption *o, const char *text);
 void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);
 
 /* Load keeps the defaults of absent keys, skips unknown keys and out-of-range
- * values with a warning, and returns Z_ERROR_NOT_FOUND if the file is absent. */
+ * values with a warning, and returns Z_ERROR_NOT_FOUND if the file is absent. Save writes
+ * the options whose value differs from the default. An option with a description gets it as
+ * a comment, with its choices, and is listed as a comment with its default when it has it. */
 int zcfg_load(ZcfgRegistry *r, const char *path);
 int zcfg_save(ZcfgRegistry *r, const char *path);
 

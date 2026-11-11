@@ -27,6 +27,13 @@ uint64_t za_dev_played_ns(ZaDevice *d);
 /* The same as a clock source for zrt_clock_set_audio_source (user is the device). */
 uint64_t za_dev_clock_source(void *user);
 
+/* Plays the sound of every system output faster by this ratio (1.0 for the recorded speed, 1.001
+ * for a 60 Hz console's 59.94 Hz game played at 60 Hz). Pitch and tempo move together. The
+ * time of za_dev_played_ns is the sound's own time, so the frame clock that follows it keeps
+ * picture and sound together. Applies to open devices and to those opened later. Stepped
+ * devices are not affected. The ratio is limited to 0.5 to 2. */
+void za_dev_set_rate(double ratio);
+
 /* ---- Stepped output, for deterministic runs ----
  * Chosen before za_dev_open, it makes the devices open no system output. Their banks are
  * mixed only by za_dev_step_to, so the sound and everything timed by it advance with the

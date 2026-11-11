@@ -19,6 +19,11 @@ typedef struct ZpWindowDesc {
     int mode;          /* ZP_WINDOWED, ZP_BORDERLESS or ZP_EXCLUSIVE */
     int display;       /* index into zp_display_list, -1 for the primary one */
     bool hidden;       /* create without showing, for tests and tools */
+    /* Place a windowed window at x, y in desktop coordinates instead of the centre of its
+     * display. Ignored when that place lies on no display, and on systems that do not let
+     * applications place windows (Wayland). */
+    bool positioned;
+    int x, y;
 } ZpWindowDesc;
 
 typedef struct ZpDisplayInfo {
@@ -105,6 +110,9 @@ int zp_window_get_mode(ZpWindow *w);
 void zp_window_get_drawable(ZpWindow *w, int *width, int *height, float *scale);
 int zp_window_native_handle(ZpWindow *w, ZpNativeHandle *out);
 int zp_window_display(ZpWindow *w); /* index into zp_display_list */
+/* The place and size the window has, or last had, in the windowed mode, in desktop coordinates
+ * and window units: what a later zp_window_create should get to open it there again. */
+void zp_window_windowed_rect(ZpWindow *w, int *x, int *y, int *width, int *height);
 void zp_window_set_title(ZpWindow *w, const char *title);
 void zp_window_show(ZpWindow *w);
 /* The platform library's own window object, for code that must hand it on (the debug overlay). */
@@ -113,6 +121,8 @@ void zp_window_text_input(ZpWindow *w, bool enabled);
 
 int zp_display_list(ZpDisplayInfo *out, int max); /* returns the number of displays */
 int zp_display_modes(int display, ZpDisplayMode *out, int max);
+/* The index of the display with this name, or -1 when none has it. */
+int zp_display_find(const char *name);
 
 /* Gamepads are opened as they appear. Motor strengths are 0 to 65535. */
 void zp_gamepad_rumble(int device, uint16_t low_frequency, uint16_t high_frequency, uint32_t duration_ms);

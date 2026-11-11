@@ -109,7 +109,29 @@ typedef struct ZrGpuClear {
     uint8_t mask;
 } ZrGpuClear;
 
-enum { ZR_PRESENT_NEAREST = 0, ZR_PRESENT_LINEAR = 1 };
+/* How the game target is resampled to the window. The sharp filter scales each direction by
+ * the largest whole factor that fits as nearest sampling would, then the rest linearly: pixel
+ * edges stay crisp without the uneven pixel widths of nearest sampling at other factors. */
+enum { ZR_PRESENT_NEAREST = 0, ZR_PRESENT_LINEAR = 1, ZR_PRESENT_SHARP = 2 };
+
+/* Waiting for the display. */
+enum {
+    ZR_VSYNC_OFF = 0,     /* present at once, the picture may tear */
+    ZR_VSYNC_ON = 1,      /* wait for the display's refresh */
+    ZR_VSYNC_ADAPTIVE = 2 /* wait for the refresh, but present at once when a refresh was missed */
+};
+/* Present modes of the graphics library. */
+enum {
+    ZR_GPU_PRESENT_FIFO = 0,         /* a queue released one picture per refresh: always available */
+    ZR_GPU_PRESENT_FIFO_RELAXED = 1, /* the same, a late picture is shown at once */
+    ZR_GPU_PRESENT_MAILBOX = 2,      /* the newest picture is shown at the next refresh, no tearing */
+    ZR_GPU_PRESENT_IMMEDIATE = 3     /* shown at once, may tear */
+};
+/* The present mode for a ZR_VSYNC_ choice among the available ones, in this order of preference:
+ * off: immediate, mailbox, fifo. adaptive: relaxed fifo, fifo. on: fifo. Fifo is the answer when
+ * nothing preferred is available. */
+int zr_gpu_present_mode_choose(int vsync, const int *available, int count);
+const char *zr_gpu_present_mode_name(int mode);
 
 /* An overlay drawn over the presented picture, in window pixels (the debug interface). */
 typedef struct ZrGpuUiVertex {
@@ -135,6 +157,11 @@ typedef struct ZrGpuPresentDesc {
     int filter;                         /* ZR_PRESENT_ */
     int dest_x, dest_y, dest_w, dest_h; /* rectangle of the window in pixels, 0 size = whole window */
     const ZrGpuUiList *ui;              /* may be null */
+    /* The picture is mixed with a copy of itself moved up by blend_lines rows of the game
+     * target, the copy with the share blend_copy (0 to 1). Below the copy's last row it adds
+     * black. 0 lines for the picture alone. */
+    int blend_lines;
+    float blend_copy;
 } ZrGpuPresentDesc;
 
 typedef struct ZrGpuInfo {
@@ -151,6 +178,11 @@ void zr_gpu_get_info(ZrGpuDevice *d, ZrGpuInfo *out);
 uint64_t zr_gpu_error_count(ZrGpuDevice *d);
 void zr_gpu_resize(ZrGpuDevice *d, int width, int height);
 void zr_gpu_set_vsync(ZrGpuDevice *d, bool enabled);
+/* Chooses the present mode for a ZR_VSYNC_ choice (zr_gpu_present_mode_choose) and sets up the
+ * window's surface again with it. The device stays. */
+void zr_gpu_set_vsync_mode(ZrGpuDevice *d, int vsync);
+/* The ZR_GPU_PRESENT_ mode in use, -1 without a window. */
+int zr_gpu_present_mode(ZrGpuDevice *d);
 
 ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int format, int usage);
 void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t);

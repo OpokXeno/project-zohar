@@ -1,5 +1,6 @@
 /* A game session: one run of a game in this process. */
 #include "app.h"
+#include "display.h"
 
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
@@ -24,9 +25,6 @@
 
 namespace {
 
-const char *const kWindowModes[] = {"windowed", "borderless", "exclusive"};
-const char *const kBackends[] = {"default", "vulkan", "opengl", "metal", "dx12"};
-const char *const kScaleModes[] = {"fit", "integer", "square-pixels"};
 const int kScancodeF1 = 58, kScancodeF11 = 68;
 
 /* The date of a deterministic run: 2001-01-01 12:00:00 (a Monday) when it starts, then moved
@@ -59,7 +57,7 @@ struct Session {
     ZpWindow *window = nullptr;
     ZrContext *render = nullptr;
     ZdbgOverlay *overlay = nullptr;
-    ZcfgOption *opt_mode = nullptr;
+    DisplayRuntime *display = nullptr;
     int log = 0;
     uint64_t last_turn_ns = 0;
     bool step = false;
@@ -239,11 +237,8 @@ bool service(void *user) {
         if (event.type == ZP_EVENT_RESIZED)
             zr_context_resize(s->render, event.a, event.b);
         if (event.type == ZP_EVENT_KEY_DOWN && !event.b) {
-            if (event.a == kScancodeF11) {
-                int mode = (zp_window_get_mode(s->window) + 1) % 3;
-                int set = zp_window_set_mode(s->window, mode, -1, 0, 0, 0);
-                zcfg_set_int(s->opt_mode, set);
-                zlog_write(s->log, ZLOG_INFO, "window mode asked %s, set %s", kWindowModes[mode], kWindowModes[set]);
+            if (event.a == kScancodeF11 && s->display) {
+                display_cycle_window_mode(s->display);
                 continue;
             }
             if (event.a == kScancodeF1 && s->overlay) {
@@ -327,15 +322,8 @@ int app_run_session(const AppArgs &args) {
         return Z_EXIT_ERROR;
 
     ZcfgRegistry *settings = zcfg_registry_create();
-    ZcfgMeta restart = {nullptr, ZCFG_APPLY_RESTART};
-    s.opt_mode = zcfg_register_enum(settings, "video.window_mode", ZP_WINDOWED, kWindowModes, 3, nullptr);
-    ZcfgOption *opt_width = zcfg_register_int(settings, "video.window_width", 1280, 320, 16384, nullptr);
-    ZcfgOption *opt_height = zcfg_register_int(settings, "video.window_height", 960, 240, 16384, nullptr);
-    ZcfgOption *opt_display = zcfg_register_int(settings, "video.display", -1, -1, 63, nullptr);
-    ZcfgOption *opt_backend = zcfg_register_enum(settings, "video.backend", 0, kBackends, 5, &restart);
-    ZcfgOption *opt_vsync = zcfg_register_bool(settings, "video.vsync", true, nullptr);
-    ZcfgOption *opt_filter = zcfg_register_bool(settings, "video.linear_filter", true, nullptr);
-    ZcfgOption *opt_scale = zcfg_register_enum(settings, "video.scale", ZR_SCALE_FIT, kScaleModes, 3, nullptr);
+    DisplayOptions display_options;
+    display_register_options(settings, &display_options);
     if (game->register_options)
         game->register_options(settings);
     char folder[1024];
@@ -344,8 +332,12 @@ int app_run_session(const AppArgs &args) {
         settings_path = std::string(folder) + "settings.toml";
         zcfg_load(settings, settings_path.c_str());
     }
-    if (!args.backend.empty() && zcfg_set_from_text(opt_backend, args.backend.c_str()) != Z_OK)
-        zlog_write(s.log, ZLOG_WARN, "unknown backend '%s'", args.backend.c_str());
+    /* Settings from the command line hold for this run and do not reach the file. */
+    std::vector<std::string> overrides = args.settings;
+    if (!args.backend.empty())
+        overrides.push_back("video.backend=" + args.backend);
+    DisplayOverrides overridden;
+    display_apply_overrides(settings, overrides, &overridden, s.log);
 
     /* The game's data. */
     ZfsSystem *files = zfs_create(2);
@@ -375,10 +367,7 @@ int app_run_session(const AppArgs &args) {
 
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";
-    desc.width = zcfg_get_int(opt_width);
-    desc.height = zcfg_get_int(opt_height);
-    desc.mode = zcfg_get_int(s.opt_mode);
-    desc.display = zcfg_get_int(opt_display);
+    display_window_desc(display_options, &desc);
     desc.hidden = args.hidden;
     s.window = zp_window_create(&desc);
     if (!s.window) {
@@ -393,11 +382,11 @@ int app_run_session(const AppArgs &args) {
     render_desc.window = has_surface ? &native : nullptr;
     render_desc.window_width = drawable_w;
     render_desc.window_height = drawable_h;
-    render_desc.backend = zcfg_get_int(opt_backend);
+    render_desc.backend = zcfg_get_int(display_options.backend);
     s.render = zr_context_create(&render_desc);
     if (!s.render && render_desc.backend != ZR_GPU_BACKEND_DEFAULT) {
         zlog_write(s.log, ZLOG_WARN, "backend '%s' is not available, using the default",
-                   kBackends[render_desc.backend]);
+                   kDisplayBackends[render_desc.backend]);
         render_desc.backend = ZR_GPU_BACKEND_DEFAULT;
         s.render = zr_context_create(&render_desc);
     }
@@ -405,10 +394,6 @@ int app_run_session(const AppArgs &args) {
         report_start_failure(args, "No usable graphics device was found.");
         return Z_EXIT_ERROR;
     }
-    /* A deterministic run does not wait for the display either. */
-    ZrPresentOptions present = {zcfg_get_int(opt_scale), zcfg_get_bool(opt_filter),
-                                zcfg_get_bool(opt_vsync) && !args.step};
-    zr_context_set_present(s.render, &present);
     if (has_surface) {
         s.overlay = zdbg_overlay_create(s.window, zr_context_gpu(s.render));
         zdbg_register_panel(s.overlay, "Scene", zr_scene_inspector_panel, nullptr);
@@ -440,6 +425,10 @@ int app_run_session(const AppArgs &args) {
     } else if (!args.audio_out.empty()) {
         zlog_write(s.log, ZLOG_WARN, "--audio-out needs --step, no sound file is written");
     }
+    /* The display options, followed from now on. A deterministic run does not wait for the
+     * display and keeps the clock and the sound of the step mode. */
+    s.display =
+        display_start(display_options, s.window, s.render, game->discs[0].field_rate_millihertz, args.step, s.log);
 
     ZGameRunArgs run = {};
     run.files = files;
@@ -489,6 +478,8 @@ int app_run_session(const AppArgs &args) {
         if (errors != 0 || frames < static_cast<uint64_t>(args.frame_limit))
             status = Z_EXIT_ERROR;
     }
+    display_stop(s.display);
+    display_restore_overrides(&overridden);
     if (!settings_path.empty())
         zcfg_save(settings, settings_path.c_str());
     return status;

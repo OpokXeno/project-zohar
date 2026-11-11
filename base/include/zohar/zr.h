@@ -102,17 +102,41 @@ typedef struct ZrContextDesc {
     bool threaded;    /* execute frames on a render thread */
 } ZrContextDesc;
 
-/* Presentation. */
+/* Presentation. The game target is 512 x 448 pixels meant for a 4:3 display, so its pixels are
+ * 7/6 times wider than tall. Space around the picture is black. */
 enum {
-    ZR_SCALE_FIT = 0,          /* the largest 4:3 picture that fits */
-    ZR_SCALE_INTEGER = 1,      /* whole vertical factor, width from 4:3 */
-    ZR_SCALE_SQUARE_PIXELS = 2 /* one whole factor in both directions (8:7) */
+    ZR_SCALE_FIT = 0,           /* the largest 4:3 picture that fits */
+    ZR_SCALE_INTEGER = 1,       /* whole factors only, in the proportions of integer_aspect */
+    ZR_SCALE_SQUARE_PIXELS = 2, /* ZR_SCALE_INTEGER with ZR_ASPECT_SQUARE */
+    ZR_SCALE_STRETCH = 3        /* the whole window */
+};
+/* Proportions of the integer scale. The largest picture that fits the window is taken, and a
+ * window too small for one whole factor gets the fit picture. */
+enum {
+    ZR_ASPECT_4_3 = 0,       /* whole vertical factor, the width that gives 4:3 */
+    ZR_ASPECT_SQUARE = 1,    /* one whole factor in both directions: square pixels, an 8:7 picture */
+    ZR_ASPECT_640_448 = 2,   /* the picture taken as 640 x 448 first, then one whole factor: 10:7 */
+    ZR_ASPECT_WHOLE_PAIR = 3 /* whole horizontal and vertical factors nearest to 640 x 448 proportions */
+};
+/* How the picture's own blend of two display lines is shown (zr_frame_line_blend). */
+enum {
+    ZR_LINE_BLEND_GAME = 0, /* as the game sets it */
+    ZR_LINE_BLEND_OFF = 1,  /* never */
+    ZR_LINE_BLEND_ON = 2    /* always, as the game's usual setting: one line, half and half */
 };
 typedef struct ZrPresentOptions {
-    int scale_mode;
-    bool linear_filter;
-    bool vsync;
+    int scale_mode;     /* ZR_SCALE_ */
+    int filter;         /* ZR_PRESENT_NEAREST, ZR_PRESENT_LINEAR or ZR_PRESENT_SHARP */
+    int vsync;          /* ZR_VSYNC_ */
+    int integer_aspect; /* ZR_ASPECT_, for ZR_SCALE_INTEGER */
+    int line_blend;     /* ZR_LINE_BLEND_ */
+    /* Frame limiter: presents are spaced by at least this period, num / den nanoseconds, on a
+     * schedule that does not drift (zp_pace.h). den 0 for no limit. */
+    uint64_t limit_period_num, limit_period_den;
 } ZrPresentOptions;
+/* The rectangle of a window of the given size that the picture takes: out gets x, y, width
+ * and height. For tests and the input mapping of tools. */
+void zr_present_rect(int window_width, int window_height, int scale_mode, int integer_aspect, int out[4]);
 
 ZrContext *zr_context_create(const ZrContextDesc *desc);
 void zr_context_destroy(ZrContext *c);
@@ -151,6 +175,12 @@ void zr_context_finish(ZrContext *c);
  * target, which zr_target_read and captures see, and the window gets the picture shown
  * before the hold again (with the current overlay). ZR_SOURCE_SHOWN reads that picture. */
 void zr_frame_hold(ZrContext *c, int enabled);
+/* The display mixes the picture with a copy of itself moved up by lines rows, the picture with
+ * the share weight / 255 and the copy with the rest, as a console blends two display circuits
+ * that read one picture a line apart. lines 0 or weight 255 for the picture alone. The setting
+ * is read when a frame is submitted, applies when that frame is shown and is subject to
+ * ZrPresentOptions.line_blend. Captures and zr_target_read never see it. */
+void zr_frame_line_blend(ZrContext *c, int lines, int weight);
 /* rgba: red in the low byte. The alpha byte goes to the target's alpha, its top bit to the mask. */
 void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba);
 

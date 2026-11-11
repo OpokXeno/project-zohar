@@ -36,6 +36,13 @@ struct Stepped {
     std::vector<ZaDevice *> devices;
 } g_stepped;
 
+/* The speed of the system outputs (za_dev_set_rate) and the devices it applies to. */
+struct Rate {
+    std::mutex mutex;
+    double ratio = 1.0;
+    std::vector<ZaDevice *> devices;
+} g_rate;
+
 void put_u32(uint8_t *out, uint32_t v) {
     for (int i = 0; i < 4; i++)
         out[i] = static_cast<uint8_t>(v >> (8 * i));
@@ -112,8 +119,22 @@ ZaDevice *za_dev_open(ZaBank *bank) {
         delete d;
         return nullptr;
     }
+    {
+        std::lock_guard<std::mutex> lock(g_rate.mutex);
+        if (g_rate.ratio != 1.0)
+            SDL_SetAudioStreamFrequencyRatio(d->stream, static_cast<float>(g_rate.ratio));
+        g_rate.devices.push_back(d);
+    }
     SDL_ResumeAudioStreamDevice(d->stream);
     return d;
+}
+
+void za_dev_set_rate(double ratio) {
+    ratio = std::clamp(ratio, 0.5, 2.0);
+    std::lock_guard<std::mutex> lock(g_rate.mutex);
+    g_rate.ratio = ratio;
+    for (ZaDevice *d : g_rate.devices)
+        SDL_SetAudioStreamFrequencyRatio(d->stream, static_cast<float>(ratio));
 }
 
 void za_dev_close(ZaDevice *d) {
@@ -127,6 +148,11 @@ void za_dev_close(ZaDevice *d) {
             std::fclose(d->wav);
         delete d;
         return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(g_rate.mutex);
+        auto &list = g_rate.devices;
+        list.erase(std::remove(list.begin(), list.end(), d), list.end());
     }
     SDL_DestroyAudioStream(d->stream);
     delete d;

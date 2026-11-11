@@ -19,9 +19,44 @@ fn vs_blit(@builtin(vertex_index) index: u32) -> BlitOut {
     return out;
 }
 
+struct Blit {
+    source_size: vec4f, // width, height of the game target
+    dest: vec4f,        // width, height of the picture in the window, filter (2 = sharp)
+    blend: vec4f,       // rows the mixed copy is moved up by, its share
+}
+@group(1) @binding(1) var<uniform> blit: Blit;
+
+// The point of the game target to sample, in its pixels, for a point of the picture. The sharp
+// filter samples the picture as if it were first scaled by the whole factor k with nearest
+// sampling and then the rest of the way linearly: inside each enlarged pixel the coordinate
+// stays on the pixel's centre, and only across the one-pixel seam between two enlarged pixels
+// it moves, so the linear sampler blends just there.
+fn source_point(uv: vec2f) -> vec2f {
+    let t = uv * blit.source_size.xy;
+    if (blit.dest.z < 1.5) {
+        return t;
+    }
+    let k = max(floor(blit.dest.xy / blit.source_size.xy), vec2f(1.0));
+    let p = t * k - 0.5;
+    let i0 = floor(p);
+    let a = floor((i0 + 0.5) / k);
+    let b = floor((i0 + 1.5) / k);
+    return a + 0.5 + select(vec2f(0.0), p - i0, b > a);
+}
+
 @fragment
 fn fs_blit(in: BlitOut) -> @location(0) vec4f {
-    return vec4f(textureSample(tex, samp, in.uv).rgb, 1.0);
+    let size = blit.source_size.xy;
+    let point = source_point(in.uv);
+    var color = textureSampleLevel(tex, samp, point / size, 0.0).rgb;
+    if (blit.blend.x > 0.0) {
+        // The copy moved up: this row shows the rows below it, and black past the last one.
+        let below = point + vec2f(0.0, blit.blend.x);
+        let inside = select(0.0, 1.0, below.y < size.y);
+        let copy = textureSampleLevel(tex, samp, below / size, 0.0).rgb * inside;
+        color = mix(color, copy, blit.blend.y);
+    }
+    return vec4f(color, 1.0);
 }
 
 struct Ui {

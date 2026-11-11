@@ -269,12 +269,32 @@ static void xglRenderDispEnvInit(void) {
  *
  * The scan line modes: mode 1 showed the same buffer through both circuits, one of them a
  * line higher, mixed half and half, to calm the flicker of the interlaced picture. The
- * port presents whole frames, so the mode changes nothing on screen. The settings are
- * still kept up to date because the defocus effect saves and restores them. The main
+ * presenter reproduces that mix from the settings (zr_frame_line_blend), subject to the
+ * player's choice: the port presents whole frames, so the mix only softens one-line detail
+ * as it did on the television. The settings are also kept up to date because the defocus
+ * effect saves and restores them. The main
  * circuit is the second one, placed a line above the first: a picture of the original taken
  * from that circuit alone in the frame of the first starts at line 1 of the buffer and ends
  * with an empty line, one line higher than the port's picture.
  */
+/*
+ * PORT: hands the mix of the two display circuits to the presenter. Circuit 1 lies over
+ * circuit 2 with the share alp / 255. When both show the picture of one buffer, circuit 2
+ * placed display1.dy - display2.dy lines higher shows each line the rows below it: the
+ * presenter's copy moved up by that many rows. Circuit 2 reading another buffer (the trail
+ * of defocus type 9, which sets alp to 255) is not a mix of the picture with itself.
+ */
+static void xglRenderDispBlendMove(void) {
+    int lines = 0;
+    int weight = 255;
+
+    if (x1_DispEnv.pmode.en1 && x1_DispEnv.pmode.en2 && x1_DispEnv.dispfb2.field.fbp == x1_DispEnv.dispfb1.field.fbp) {
+        lines = (int)x1_DispEnv.display1.field.dy - (int)x1_DispEnv.display2.field.dy;
+        weight = (int)x1_DispEnv.pmode.alp;
+    }
+    zr_frame_line_blend(x1_frame_session()->render, lines > 0 ? lines : 0, weight);
+}
+
 void x1_xglRenderDispEnvMove(void) {
     x1_DispEnv.dispfb1.field.fbp = x1_sRender.width;
     switch (x1_ScanLineInterpolate) {
@@ -293,6 +313,7 @@ void x1_xglRenderDispEnvMove(void) {
     /* Without a session there is no picture to hold (a run that has no graphics device). */
     if (x1_frame_session() != 0) {
         zr_frame_hold(x1_frame_session()->render, x1_DispEnv.pmode.en2 == 0);
+        xglRenderDispBlendMove();
     }
 }
 
