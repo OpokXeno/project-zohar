@@ -137,7 +137,7 @@ def gdb_backtrace(command, timeout, workdir):
     gdb = ["gdb", "-q", "-batch", "-ex", "set pagination off", "-ex", "handle SIGPIPE nostop noprint",
            "-ex", "run", "-ex", "bt 25", "--args"] + command
     try:
-        out = subprocess.run(gdb, capture_output=True, text=True, timeout=timeout, cwd=workdir,
+        out = subprocess.run(gdb, capture_output=True, text=True, errors="replace", timeout=timeout, cwd=workdir,
                              env=run_env(), start_new_session=True).stdout
     except subprocess.TimeoutExpired:
         return ["(gdb run timed out)"]
@@ -147,7 +147,7 @@ def gdb_backtrace(command, timeout, workdir):
 def gdb_attach_backtrace(pid):
     try:
         out = subprocess.run(["gdb", "-q", "-batch", "-p", str(pid), "-ex", "thread apply all bt 25"],
-                             capture_output=True, text=True, timeout=60).stdout
+                             capture_output=True, text=True, errors="replace", timeout=60).stdout
     except subprocess.TimeoutExpired:
         return []
     return [line for line in out.splitlines() if line.startswith(("#", "Thread "))]
@@ -169,7 +169,23 @@ def blank_picture(path):
         return ""
 
 
+NO_DEVICE_TRIES = 4
+
+
 def run_scene(scene, args):
+    """One scene. A run that found no graphics device says nothing about the scene (the machine
+    refused the device at that moment), so it is run again, a few times."""
+    for attempt in range(NO_DEVICE_TRIES):
+        record = run_scene_once(scene, args)
+        if not any("no graphics device" in line for line in record["log_tail"]):
+            break
+        record["crash_site"] = "no graphics device"
+        record["reason"] = f"no graphics device in {attempt + 1} tries"
+        time.sleep(1 + attempt)
+    return record
+
+
+def run_scene_once(scene, args):
     work = os.path.join(args.out, "runs", scene)
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)

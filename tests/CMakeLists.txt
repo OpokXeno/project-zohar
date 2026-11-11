@@ -657,6 +657,15 @@ if(TARGET zohar_x1_main)
     target_link_options(test_x1_menu_status PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_menu_status COMMAND test_x1_menu_status)
     set_tests_properties(test_x1_menu_status PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+
+    # The stream rings between the game and the driver's streams, against the values of the
+    # console's sound module. The driver's stream functions are replaced by recorders.
+    if(TARGET zohar_x1_ssd)
+        add_executable(test_x1_stream_rings test_x1_stream_rings.c)
+        target_link_libraries(test_x1_stream_rings PRIVATE zohar_x1_ssd zohar_x1_port zohar_x1_flags zohar_base)
+        target_link_options(test_x1_stream_rings PRIVATE -Wl,--allow-multiple-definition)
+        add_test(NAME test_x1_stream_rings COMMAND test_x1_stream_rings)
+    endif()
 endif()
 
 # The render services on each graphics path of the machine.

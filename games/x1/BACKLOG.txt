@@ -1,15 +1,15 @@
 Backlog of the copied Episode I code, written by tools/port/x1_backlog.py.
 Each file is compiled for the host with the compiler policy for game code.
 
-files: 374, without errors: 314
-  assembly                         7 errors in    2 files
-  pointer size                   390 errors in   48 files
-  static after extern              6 errors in    4 files
-  missing header                   2 errors in    2 files
-  undeclared name                130 errors in   19 files
-  conflicting declaration          7 errors in    3 files
-  incompatible pointer             5 errors in    1 files
-  other                           57 errors in   17 files
+files: 374, without errors: 356
+  assembly                         0 errors in    0 files
+  pointer size                    86 errors in    9 files
+  static after extern              1 errors in    1 files
+  missing header                   7 errors in    7 files
+  undeclared name                 98 errors in    7 files
+  conflicting declaration          5 errors in    2 files
+  incompatible pointer             0 errors in    0 files
+  other                           10 errors in    3 files
 
 development kit names that errors mention: 0
 
@@ -68,13 +68,13 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/enemy_2.c                                       0     0     0     0     0     0     0     0
   src/main/enemy_3.c                                       0     0     0     0     0     0     0     0
   src/main/enemy_system_init.c                             0     0     0     0     0     0     0     0
-  src/main/ether_tree.c                                    0     1     0     0     0     0     0     0
+  src/main/ether_tree.c                                    0     0     0     0     0     0     0     0
   src/main/ew_sprt_set_cursor_uv.c                         0     0     0     0     0     0     0     0
   src/main/exm_1.c                                         0     0     0     0     0     0     0     0
   src/main/exm_2.c                                         0     0     0     0     0     0     0     0
   src/main/face_point.c                                    0     0     0     0     0     0     0     0
   src/main/fcv2.c                                          0     0     0     0     0     0     0     0
-  src/main/file.c                                          0    15     1     0     4     0     0     1
+  src/main/file.c                                          0     0     0     0     0     0     0     0
   src/main/find_native_method.c                            0     0     0     0     0     0     0     0
   src/main/format.c                                        0     0     0     0     0     0     0     0
   src/main/fx_screen_mask.c                                0     0     0     0     0     0     0     0
@@ -96,10 +96,10 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/get_method_signature_class.c                    0     0     0     0     0     0     0     0
   src/main/hair_test.c                                     0     0     0     0     0     0     0     0
   src/main/init_class_db.c                                 0     0     0     0     0     0     0     0
-  src/main/init_drill.c                                    0     2     0     0     0     0     0     0
-  src/main/init_map_door.c                                 0     0     0     0     0     0     0    15
+  src/main/init_drill.c                                    0     0     0     0     0     0     0     0
+  src/main/init_map_door.c                                 0     0     0     0     0     0     0     0
   src/main/init_map_trap.c                                 0     0     0     0     0     0     0     0
-  src/main/init_uwamono_sys.c                              0     7     0     0     2     0     0     0
+  src/main/init_uwamono_sys.c                              0     0     0     0     0     0     0     0
   src/main/init_vm.c                                       0     0     0     0     0     0     0     0
   src/main/input.c                                         0     0     0     0     0     0     0     0
   src/main/jc_face.c                                       0     0     0     0     0     0     0     0
@@ -108,7 +108,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/js_class_light_get_peer.c                       0     0     0     0     0     0     0     0
   src/main/js_init.c                                       0     0     0     0     0     0     0     0
   src/main/jthread.c                                       0     0     0     0     0     0     0     0
-  src/main/karakama_test.c                                 0     5     0     0     0     0     0     0
+  src/main/karakama_test.c                                 0     5     0     0     0     1     0     0
   src/main/layout.c                                        0     0     0     0     0     0     0     0
   src/main/light.c                                         0     0     0     0     0     0     0     0
   src/main/log.c                                           0     0     0     0     0     0     0     0
@@ -125,18 +125,18 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/matrix_print.c                                  0     0     0     0     0     0     0     0
   src/main/matumoto_test.c                                 0     0     0     0     0     0     0     0
   src/main/mdl.c                                           0     0     0     0     0     0     0     0
-  src/main/menu_1.c                                        0     0     0     0     2     2     5     7
+  src/main/menu_1.c                                        0     0     0     0     0     0     0     0
   src/main/menu_2.c                                        0     0     0     0     0     0     0     0
   src/main/menu_agws_para_set.c                            0     0     0     0     0     0     0     0
-  src/main/menu_ether.c                                    0    21     0     0     0     0     0     0
+  src/main/menu_ether.c                                    0     0     0     0     0     0     0     0
   src/main/menu_item.c                                     0     0     0     0     0     0     0     0
-  src/main/menu_model.c                                    0     3     0     0     0     0     0     0
-  src/main/menu_para_pt_rate_get.c                         0     0     0     0     0     0     0     1
-  src/main/menu_shop.c                                     0     3     0     0     5     1     0     9
-  src/main/menu_skill.c                                    0     4     3     0     0     0     0     0
-  src/main/menu_system.c                                   0     4     0     0     0     0     0     0
-  src/main/menu_tec.c                                      0     0     0     0     7     0     0     2
-  src/main/menu_top_command_check.c                        0     3     0     0     0     0     0     2
+  src/main/menu_model.c                                    0     0     0     0     0     0     0     0
+  src/main/menu_para_pt_rate_get.c                         0     0     0     0     0     0     0     0
+  src/main/menu_shop.c                                     0     0     0     0     0     0     0     0
+  src/main/menu_skill.c                                    0     0     0     0     0     0     0     0
+  src/main/menu_system.c                                   0     0     0     0     0     0     0     0
+  src/main/menu_tec.c                                      0     0     0     0     0     0     0     0
+  src/main/menu_top_command_check.c                        0     0     0     0     0     0     0     0
   src/main/mot.c                                           0     0     0     0     0     0     0     0
   src/main/movie.c                                         0     0     0     0     0     0     0     0
   src/main/msg_init.c                                      0     0     0     0     0     0     0     0
@@ -166,7 +166,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/sef_print.c                                     0     0     0     0     0     0     0     0
   src/main/seisan_count_init1.c                            0     0     0     0     0     0     0     0
   src/main/set_motion.c                                    0     0     0     0     0     0     0     0
-  src/main/set_path.c                                      0     5     0     0     0     0     0     0
+  src/main/set_path.c                                      0     0     0     0     0     0     0     0
   src/main/sm_initilize.c                                  0     0     0     0     0     0     0     0
   src/main/sound.c                                         0     0     0     0     0     0     0     0
   src/main/spl.c                                           0     0     0     0     0     0     0     0
@@ -184,19 +184,19 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/main/sv_get_image_item.c                             0     0     0     0     0     0     0     0
   src/main/system.c                                        0     0     0     0     0     0     0     0
   src/main/tcamera.c                                       0     0     0     0     0     0     0     0
-  src/main/tch.c                                           0     2     0     0     0     0     0     0
+  src/main/tch.c                                           0     0     0     0     0     0     0     0
   src/main/thread_2.c                                      0     0     0     0     0     0     0     0
   src/main/toolkit.c                                       0     0     0     0     0     0     0     0
   src/main/transform_vector.c                              0     0     0     0     0     0     0     0
   src/main/tslider_create.c                                0     0     0     0     0     0     0     0
   src/main/twsys_init.c                                    0     0     0     0     0     0     0     0
-  src/main/tya.c                                           0     4     0     0     0     0     0     0
+  src/main/tya.c                                           0     0     0     0     0     0     0     0
   src/main/tya_display_setting.c                           0     0     0     0     0     0     0     0
   src/main/tya_draw_gauge.c                                0     0     0     0     0     0     0     0
   src/main/tya_elevator_task.c                             0     0     0     0     0     0     0     0
-  src/main/tya_menu_bg_entry.c                             0     1     0     0     0     0     0     0
+  src/main/tya_menu_bg_entry.c                             0     0     0     0     0     0     0     0
   src/main/unit.c                                          0     0     0     0     0     0     0     0
-  src/main/unit6003.c                                      0     3     0     0     0     0     0     0
+  src/main/unit6003.c                                      0     0     0     0     0     0     0     0
   src/main/vibration.c                                     0     0     0     0     0     0     0     0
   src/main/wind_test.c                                     0     0     0     0     0     0     0     0
   src/main/window.c                                        0     0     0     0     0     0     0     0
@@ -265,30 +265,30 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov01/yamamoto_test.c                                 0     0     0     0     0     0     0     0
   src/ov02/boot_display.c                                  0     0     0     0     0     0     0     0
   src/ov02/logo.c                                          0     0     0     1     0     0     0     0
-  src/ov02/task_umn_top_win.c                              0     1     0     0     0     0     0     0
+  src/ov02/task_umn_top_win.c                              0     0     0     0     0     0     0     0
   src/ov02/title.c                                         0     0     0     1     0     0     0     0
   src/ov02/title_game_init.c                               0     0     0     0     0     0     0     0
-  src/ov02/title_hdd_install.c                             0     4     0     0     3     0     0     0
-  src/ov02/tsk_umn_mail_pas.c                              0     7     0     0     1     0     0     1
-  src/ov02/tsk_umn_object_task_main.c                      0    28     0     0     0     0     0     1
-  src/ov02/tsk_umn_plugin_pas.c                            0     1     0     0     0     0     0     0
-  src/ov02/tsk_umn_simulation_pas.c                        0     3     0     0     0     0     0     0
-  src/ov02/tya_uml.c                                       0     9     1     0     0     0     0     2
-  src/ov02/umn_event_text_symbol_check.c                   0     6     0     0     0     0     0     0
-  src/ov02/umn_guno_data_base_get.c                        0     6     0     0     0     0     0     0
-  src/ov02/umn_interface2.c                                0     7     0     0     0     0     0     2
+  src/ov02/title_hdd_install.c                             0     0     0     1     0     0     0     0
+  src/ov02/tsk_umn_mail_pas.c                              0     0     0     0     0     0     0     0
+  src/ov02/tsk_umn_object_task_main.c                      0     0     0     1     0     0     0     0
+  src/ov02/tsk_umn_plugin_pas.c                            0     0     0     1     0     0     0     0
+  src/ov02/tsk_umn_simulation_pas.c                        0     0     0     1     0     0     0     0
+  src/ov02/tya_uml.c                                       0     0     0     0     0     0     0     0
+  src/ov02/umn_event_text_symbol_check.c                   0     0     0     0     0     0     0     0
+  src/ov02/umn_guno_data_base_get.c                        0     0     0     0     0     0     0     0
+  src/ov02/umn_interface2.c                                0     0     0     1     0     0     0     0
   src/ov02/umn_procurator.c                                0     0     0     0     0     0     0     0
   src/ov10/battle_area_check_enemy.c                       0     0     0     0     0     0     0     0
   src/ov10/calc_vert_out_vec_edge.c                        0     0     0     0     0     0     0     0
-  src/ov10/card_deck_chk.c                                 0     4     0     0     0     0     0     0
-  src/ov10/card_disp.c                                     0     3     0     0     0     0     0     0
+  src/ov10/card_deck_chk.c                                 0     0     0     0     0     0     0     0
+  src/ov10/card_disp.c                                     0     0     0     0     0     0     0     0
   src/ov10/card_enemy.c                                    0     0     0     0     0     0     0     0
-  src/ov10/card_fread.c                                    0     7     0     0     0     0     0     0
-  src/ov10/card_play_sound1.c                              2     2     0     0     2     0     0     0
-  src/ov10/card_tutorial.c                                 0     2     0     0     1     0     0     0
+  src/ov10/card_fread.c                                    0     0     0     0     0     0     0     0
+  src/ov10/card_play_sound1.c                              0     0     0     0     0     0     0     0
+  src/ov10/card_tutorial.c                                 0     0     0     0     0     0     0     0
   src/ov10/card_view_proc.c                                0     0     0     0     0     0     0     0
-  src/ov10/ccu_038_exec_sub.c                              0     0     0     0     2     0     0     0
-  src/ov10/cgp.c                                           5    39     0     0     0     0     0     0
+  src/ov10/ccu_038_exec_sub.c                              0     0     0     0     0     0     0     0
+  src/ov10/cgp.c                                           0     0     0     0     0     0     0     0
   src/ov11/cajino_get.c                                    0     0     0     0     0     0     0     0
   src/ov11/mini_g.c                                        0     0     0     0     0     4     0     2
   src/ov11/tanaka_test.c                                   0     0     0     0     0     0     0     0
@@ -305,7 +305,7 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/rg_bg_builder.c                                 0     0     0     0     0     0     0     0
   src/ov12/rg_bgobj.c                                      0     0     0     0     0     0     0     0
   src/ov12/rg_bxx.c                                        0     0     0     0     0     0     0     0
-  src/ov12/rg_camera.c                                     0    36     0     0     0     0     0     0
+  src/ov12/rg_camera.c                                     0     0     0     0     0     0     0     0
   src/ov12/rg_char.c                                       0     0     0     0     0     0     0     0
   src/ov12/rg_charmgr.c                                    0     0     0     0     0     0     0     0
   src/ov12/rg_colidata.c                                   0     0     0     0     0     0     0     0
@@ -339,26 +339,26 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/rg_geom_tray.c                                  0     0     0     0     0     0     0     0
   src/ov12/rg_get_frame_time.c                             0     0     0     0     0     0     0     0
   src/ov12/rg_handler.c                                    0     0     0     0     0     0     0     0
-  src/ov12/rg_heap.c                                       0     2     0     0     0     0     0     0
+  src/ov12/rg_heap.c                                       0     0     0     0     0     0     0     0
   src/ov12/rg_help.c                                       0     0     0     0     0     0     0     0
   src/ov12/rg_hissatu.c                                    0     0     0     0     0     0     0     0
   src/ov12/rg_light.c                                      0     0     0     0     0     0     0     0
   src/ov12/rg_linkdata.c                                   0     0     0     0     0     0     0     0
-  src/ov12/rg_main.c                                       0     0     0     0     0     0     0     1
+  src/ov12/rg_main.c                                       0     0     0     0     0     0     0     0
   src/ov12/rg_matrices_effector.c                          0     0     0     0     0     0     0     0
   src/ov12/rg_motion_info_db.c                             0     0     0     0     0     0     0     0
   src/ov12/rg_particle_effect.c                            0     0     0     0     0     0     0     0
   src/ov12/rg_piclist.c                                    0     0     0     0     0     0     0     0
   src/ov12/rg_player.c                                     0     0     0     0     0     0     0     0
   src/ov12/rg_read_text.c                                  0     0     0     0     0     0     0     0
-  src/ov12/rg_robot.c                                      0     1     0     0     0     0     0     1
+  src/ov12/rg_robot.c                                      0     0     0     0     0     0     0     0
   src/ov12/rg_robot_control.c                              0     0     0     0     0     0     0     0
   src/ov12/rg_robot_db.c                                   0     0     0     0     0     0     0     0
   src/ov12/rg_robot_effect.c                               0     0     0     0     0     0     0     0
-  src/ov12/rg_robot_spec.c                                 0    34     0     0     0     0     0     0
+  src/ov12/rg_robot_spec.c                                 0     0     0     0     0     0     0     0
   src/ov12/rg_robot_subcon.c                               0     0     0     0     0     0     0     0
-  src/ov12/rg_select_agws.c                                0     0     0     0     0     0     0     2
-  src/ov12/rg_select_robot.c                               0     1     0     0     0     0     0     0
+  src/ov12/rg_select_agws.c                                0     0     0     0     0     0     0     0
+  src/ov12/rg_select_robot.c                               0     0     0     0     0     0     0     0
   src/ov12/rg_select_subcon.c                              0     0     0     0     0     0     0     0
   src/ov12/rg_shot.c                                       0     0     0     0     0     0     0     0
   src/ov12/rg_shot_db.c                                    0     0     0     0     0     0     0     0
@@ -367,13 +367,13 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/rg_shotmot_control.c                            0     0     0     0     0     0     0     0
   src/ov12/rg_simple_db.c                                  0     0     0     0     0     0     0     0
   src/ov12/rg_singleton_id.c                               0     0     0     0     0     0     0     0
-  src/ov12/rg_text_info.c                                  0    10     0     0     0     0     0     0
+  src/ov12/rg_text_info.c                                  0     0     0     0     0     0     0     0
   src/ov12/rg_title.c                                      0     0     0     0     0     0     0     0
   src/ov12/rg_vector.c                                     0     0     0     0     0     0     0     0
-  src/ov12/rg_weapon.c                                     0     7     0     0     0     0     0     0
+  src/ov12/rg_weapon.c                                     0     0     0     0     0     0     0     0
   src/ov12/rg_weapon_db.c                                  0     0     0     0     0     0     0     0
   src/ov12/xrg_actor.c                                     0     0     0     0     0     0     0     0
-  src/ov12/xrg_bxx_ps2.c                                   0     0     0     0     0     0     0     0
+  src/ov12/xrg_bxx_pic.c                                   0     0     0     0     0     0     0     0
   src/ov12/xrg_cdread.c                                    0     0     0     0     0     0     0     0
   src/ov12/xrg_dispmodel_impl.c                            0     0     0     0     0     0     0     0
   src/ov12/xrg_event.c                                     0     0     0     0     0     0     0     0
@@ -382,14 +382,14 @@ Per file (errors by class: assembly, pointer size, static after extern, missing 
   src/ov12/xrg_hostfile.c                                  0     0     0     0     0     0     0     0
   src/ov12/xrg_main_font.c                                 0     0     0     0     0     0     0     0
   src/ov12/xrg_pad.c                                       0     0     0     0     0     0     0     0
-  src/ov12/xrg_paint2d.c                                   0     6     0     0     2     0     0     0
+  src/ov12/xrg_paint2d.c                                   0     0     0     0     0     0     0     0
   src/ov12/xrg_particle.c                                  0     0     0     0     0     0     0     0
   src/ov12/xrg_rand_int.c                                  0     0     0     0     0     0     0     0
-  src/ov12/xrg_sound.c                                     0     0     0     0     1     0     0     0
+  src/ov12/xrg_sound.c                                     0     0     0     0     0     0     0     0
   src/ov12/xrg_sysinit.c                                   0     0     0     0     0     0     0     0
   src/ov12/xrg_v_log.c                                     0     0     0     0     0     0     0     0
 
-External data declared but defined in no source file: 107
+External data declared but defined in no source file: 39
   NewVu1AddEnvGsKick  (declared in src/main/nml_packet_add.c)
   NewVu1AddEnvGsKickWide  (declared in src/main/nml_packet_add.c)
   NewVu1AddGsKick  (declared in src/main/nml_packet_add.c)
@@ -420,80 +420,12 @@ External data declared but defined in no source file: 107
   PacketSizeNewVu1TexEnvMicroCode  (declared in src/main/nml_packet_add.c)
   _impure_ptr  (declared in src/ov11/mini_g.c)
   etherPos  (declared in src/ov01/debug_entry.c)
-  menuShopBulletTailFirst  (declared in src/main/menu_shop.c)
-  menuShopBulletTailFourth  (declared in src/main/menu_shop.c)
-  menuShopBulletTailSecond  (declared in src/main/menu_shop.c)
-  menuShopBulletTailThird  (declared in src/main/menu_shop.c)
   ngReelStatusWork  (declared in src/ov11/mini_g.c)
-  rgSimpleDBDumpFormat  (declared in src/ov12/rg_simple_db.c)
   skillPos  (declared in src/ov01/debug_entry.c)
   slot  (declared in src/ov01/debug_entry.c)
   slotPayoutAmount  (declared in src/ov11/mini_g.c)
   slotReelPositionTable  (declared in src/ov11/mini_g.c)
   slotTotalPay  (declared in src/ov11/mini_g.c)
   specPos  (declared in src/ov01/debug_entry.c)
-  speedLimitedValue  (declared in src/main/menu_tec.c)
-  speedUnlimitedValue  (declared in src/main/menu_tec.c)
-  uwamonoUnusedFloat  (declared in src/main/init_uwamono_sys.c)
-  uwamonoUnusedFloatNext  (declared in src/main/init_uwamono_sys.c)
-  x1_CreateEvtItemGetDigit0Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit1Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit2Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit3Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit4Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit5Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit6Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit7Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit8Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_CreateEvtItemGetDigit9Text  (declared in src/main/create_evt_item_get_task.c)
-  x1_MenuDigit0Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit1Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit2Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit3Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit4Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit5Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit6Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit7Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit8Text  (declared in src/main/menu_1.c)
-  x1_MenuDigit9Text  (declared in src/main/menu_1.c)
-  x1_MenuFileCancelText  (declared in src/main/file.c)
-  x1_MenuFileFormatText  (declared in src/main/file.c)
-  x1_MenuFileHardDiskDrivePath  (declared in src/main/file.c)
-  x1_MenuFileHardDiskDriveText  (declared in src/main/file.c)
-  x1_MenuFileLoadText  (declared in src/main/file.c)
-  x1_MenuFileMemoryCardSlot1Path  (declared in src/main/file.c)
-  x1_MenuFileMemoryCardSlot2Path  (declared in src/main/file.c)
-  x1_MenuFileSaveText  (declared in src/main/file.c)
-  x1_MenuFileSlot1Text  (declared in src/main/file.c)
-  x1_MenuFileSlot2Text  (declared in src/main/file.c)
-  x1_MenuShopBuyText  (declared in src/main/menu_shop.c)
-  x1_MenuShopCardsText  (declared in src/main/menu_shop.c)
-  x1_MenuShopGoldUnitText  (declared in src/main/menu_shop.c)
-  x1_MenuShopIsText  (declared in src/main/menu_shop.c)
-  x1_MenuShopItemsText  (declared in src/main/menu_shop.c)
-  x1_MenuShopPeriodText  (declared in src/main/menu_shop.c)
-  x1_MenuShopQuitText  (declared in src/main/menu_shop.c)
-  x1_MenuShopSelectText  (declared in src/main/menu_shop.c)
-  x1_MenuShopSellText  (declared in src/main/menu_shop.c)
-  x1_MenuShopSoldText  (declared in src/main/menu_shop.c)
-  x1_MenuShopStoreText  (declared in src/main/menu_shop.c)
   x1_PadData  (declared in src/main/act_1.c)
-  x1_TopMenuAgwsDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuAgwsText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuBattleFormationText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuCharactersDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuCharactersText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuCommandListText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuEtherDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuFormationDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuGameOptionsDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuGameOptionsText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuItemsDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuReserveText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuSaveLoadDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuSkillsDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuTechAttacksText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuTechDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_TopMenuUmnDescriptionText  (declared in src/main/menu_top_command_check.c)
-  x1_dataAttGet  (declared in src/main/menu_shop.c)
   x1_g_nGsEntry  (declared in src/main/nml_packet_add.c)
