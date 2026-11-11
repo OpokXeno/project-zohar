@@ -513,7 +513,8 @@ if(TARGET zohar_x1_main)
     set_tests_properties(test_x1_battle_transition PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu)
     # The battle data getters against the pack's battle data file: the one game file, with the
     # test's stand-ins for everything it calls.
-    add_executable(test_x1_battle_units test_x1_battle_units.c ${PROJECT_SOURCE_DIR}/games/x1/src/ov01/data_unit_org_get.c)
+    add_executable(test_x1_battle_units test_x1_battle_units.c ${PROJECT_SOURCE_DIR}/games/x1/src/ov01/data_unit_org_get.c
+    ${PROJECT_SOURCE_DIR}/games/x1/port/x1_options.c)
     target_link_libraries(test_x1_battle_units PRIVATE zohar_x1_flags zohar_base)
     target_include_directories(test_x1_battle_units PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
     add_test(NAME test_x1_battle_units COMMAND test_x1_battle_units)
@@ -854,6 +855,20 @@ if(TARGET zohar_x1_main)
     target_include_directories(test_x1_battle_dmgscript PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main ${PROJECT_SOURCE_DIR}/games/x1/src/ov01)
     target_link_options(test_x1_battle_dmgscript PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_battle_dmgscript COMMAND test_x1_battle_dmgscript)
+
+    # The optional fixes and raised limits: both behaviours of each option, the battle's file
+    # areas against the sizes of the user's files.
+    if(TARGET zohar_x1_ov01)
+        add_executable(test_x1_optional_fixes test_x1_optional_fixes.c)
+        foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+            if(TARGET zohar_x1_${_unit})
+                target_link_libraries(test_x1_optional_fixes PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+            endif()
+        endforeach()
+        target_link_libraries(test_x1_optional_fixes PRIVATE zohar_x1_flags zohar_base zohar_stb)
+        add_test(NAME test_x1_optional_fixes COMMAND test_x1_optional_fixes ${PROJECT_SOURCE_DIR}/out/x1/main.zpk)
+        set_tests_properties(test_x1_optional_fixes PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
 endif()
 
 # The render services on each graphics path of the machine.

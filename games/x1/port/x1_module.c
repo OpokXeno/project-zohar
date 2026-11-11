@@ -8,6 +8,7 @@
 #include "x1_debug_panels.h"
 #include "x1_files.h"
 #include "x1_frame.h"
+#include "x1_options.h"
 #include "x1_overlay.h"
 #include "x1_port.h"
 #include "x1_run_report.h"
@@ -131,6 +132,6 @@ static const ZiAction input_actions[] = {
 };
 
 const ZGameModule x1_game_module = {
-    "x1", "Episode I", discs, 1, "main.zpk", run, 0, argument_help,
+    "x1", "Episode I", discs, 1, "main.zpk", run, x1_options_register, argument_help,
     input_actions, (int)(sizeof(input_actions) / sizeof(input_actions[0])),
 };

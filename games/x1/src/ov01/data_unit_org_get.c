@@ -12,6 +12,7 @@
 #include "main/xgl_cd.h"
 #include "quadword.h"
 #include "x1_nml.h"
+#include "x1_options.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
 
@@ -1255,7 +1256,10 @@ int x1_dataFileLoadNB(const char *filename, void *destination) {
  * original's addresses lay them out, the other areas a block each with the
  * size the original layout gave it. The blocks are made on first use and
  * kept for the rest of the run, so their pointers are stored outside the
- * data that a load of the overlay resets.
+ * data that a load of the overlay resets. With game.x1.limit.battle_file_areas
+ * on when the blocks are made, every area has room for the largest file of
+ * its kind, so that no file runs into the next area (battles 0.5, 0.92 and
+ * 40.2 stop on the original's sizes: games/x1/ORIGINAL_DEFECTS.txt D1).
  *
  * The first model area is also where the field keeps the player's model
  * files: the leader of the party is drawn from that copy (see dataLeaderChk
@@ -1278,6 +1282,7 @@ typedef struct BattleBuffers {
     void *motion[BATTLE_MOTION_AREAS];
     void *statTexture[BATTLE_STAT_TEXTURE_AREAS];
     void *map;
+    int raised; /* the areas have the sizes of game.x1.limit.battle_file_areas */
 } BattleBuffers;
 
 static BattleBuffers battleBuffers BATTLE_KEPT_DATA = {0};
@@ -1286,11 +1291,35 @@ static const int battleModelAreaSize[BATTLE_MODEL_AREAS] = {0x180000, 0x180000, 
                                                             0x100000, 0x100000, 0x1E000};
 static const int battleMotionAreaSize[BATTLE_MOTION_AREAS] = {0x40000, 0x40000, 0x40000, 0x32000,
                                                               0x32000, 0x32000, 0x10000};
+/* The sizes with game.x1.limit.battle_file_areas on: room for the largest file of each kind on
+ * the disc (boss_021's model of 0x192000 bytes, skj_shion4's of 0x151600, boss_016's motion
+ * pack of 0x6DC54) with its weapon files behind it. */
+static const int battleModelAreaSizeRaised[BATTLE_MODEL_AREAS] = {0x300000, 0x300000, 0x300000, 0x300000,
+                                                                  0x300000, 0x300000, 0x100000};
+static const int battleMotionAreaSizeRaised[BATTLE_MOTION_AREAS] = {0x100000, 0x100000, 0x100000, 0x100000,
+                                                                    0x100000, 0x100000, 0x100000};
 /* In the order of xtxFile: the status pictures, the menu pictures, the cursor. */
 static const int battleStatTextureAreaSize[BATTLE_STAT_TEXTURE_AREAS] = {0x8A800, 0xA000, 0x5800};
 
 void *x1_mdlAdrTbl[BATTLE_MODEL_AREAS];
 void *x1_motAdrTbl[BATTLE_MOTION_AREAS];
+
+/* The size of model area slot (motion 0) or motion area slot (motion 1), in the original's
+ * layout or in that of game.x1.limit.battle_file_areas (raised 1). */
+int x1_dataBattleAreaSize(int motion, int slot, int raised) {
+    if (slot < 0 || slot >= BATTLE_MODEL_AREAS) {
+        return 0;
+    }
+    if (motion) {
+        return raised ? battleMotionAreaSizeRaised[slot] : battleMotionAreaSize[slot];
+    }
+    return raised ? battleModelAreaSizeRaised[slot] : battleModelAreaSize[slot];
+}
+
+/* 1 when the battle's areas were made with the sizes of game.x1.limit.battle_file_areas. */
+int x1_dataBattleAreasRaised(void) {
+    return battleBuffers.raised;
+}
 
 static void *dataBattleBufferAlloc(int size, const char *tag) {
     void *block = zmem_alloc(battleBuffers.scope, (size_t)size, 64, tag);
@@ -1310,25 +1339,26 @@ static BattleBuffers *dataBattleBuffers(void) {
         u8 *area;
 
         battleBuffers.scope = zmem_scope_open(ZMEM_SESSION, "x1 battle files");
+        battleBuffers.raised = x1_option(X1_OPTION_LIMIT_BATTLE_FILE_AREAS);
         /* The model and motion areas follow each other in one region, model areas first,
          * as the original's two address tables place them. A file larger than its area
          * runs on into the next area as it did on the console: boss_012's motion pack
          * (0x4A000 bytes) fills its enemy area of 0x32000 and the start of the next one,
          * and a pack loaded there later replaces the boss's last motions. */
         for (i = 0; i < BATTLE_MODEL_AREAS; i++) {
-            region_size += battleModelAreaSize[i];
+            region_size += x1_dataBattleAreaSize(0, i, battleBuffers.raised);
         }
         for (i = 0; i < BATTLE_MOTION_AREAS; i++) {
-            region_size += battleMotionAreaSize[i];
+            region_size += x1_dataBattleAreaSize(1, i, battleBuffers.raised);
         }
         area = dataBattleBufferAlloc(region_size, "battle model and motion areas");
         for (i = 0; i < BATTLE_MODEL_AREAS; i++) {
             battleBuffers.model[i] = area;
-            area = area != 0 ? area + battleModelAreaSize[i] : 0;
+            area = area != 0 ? area + x1_dataBattleAreaSize(0, i, battleBuffers.raised) : 0;
         }
         for (i = 0; i < BATTLE_MOTION_AREAS; i++) {
             battleBuffers.motion[i] = area;
-            area = area != 0 ? area + battleMotionAreaSize[i] : 0;
+            area = area != 0 ? area + x1_dataBattleAreaSize(1, i, battleBuffers.raised) : 0;
         }
         for (i = 0; i < BATTLE_STAT_TEXTURE_AREAS; i++) {
             battleBuffers.statTexture[i] =
@@ -2009,7 +2039,8 @@ int x1_dataUnitFileLoadMot(BattleUnit *unit, int motionId, int slot, UnitFileInf
             pack = file->motion[slot].adr;
         } else {
             pack = file->motion[0].adr;
-            pack += (unit->work->flags & ACTOR_FLAG_ENEMY) == 0 ? 0x40000 : 0x32000;
+            pack += x1_dataBattleAreaSize(1, (unit->work->flags & ACTOR_FLAG_ENEMY) == 0 ? 0 : 3,
+                                          battleBuffers.raised);
             for (i = 1; i < 4; i++) {
                 if (file->motion[i].motionId != 0 && file->motion[i].adr != 0 &&
                     (char *)file->motion[i].adr < pack) {
@@ -2082,11 +2113,8 @@ int x1_dataUnitFileLoadWep(BattleUnit *unit, int weaponId, int slot, UnitFileInf
             file->wpn[2].part[0].id = 0x3000;
         } else {
             address = file->modelAdr;
-            if (!(unit->work->flags & ACTOR_FLAG_ENEMY)) {
-                address += 0x180000;
-            } else {
-                address += 0x100000;
-            }
+            address += x1_dataBattleAreaSize(0, (unit->work->flags & ACTOR_FLAG_ENEMY) == 0 ? 0 : 3,
+                                             battleBuffers.raised);
             for (i = 0; i < 3; i++) {
                 if (file->wpn[i].part[0].id != 0 && file->wpn[i].part[0].adr != 0 &&
                     (unsigned char *)file->wpn[i].part[0].adr < address) {

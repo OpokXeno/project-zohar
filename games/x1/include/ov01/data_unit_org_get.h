@@ -104,6 +104,11 @@ typedef struct WepSpEntry {
  * texture at 0xE6000.
  */
 void *x1_dataBattleModelArea(int slot);
+/* The size of model area slot (motion 0) or motion area slot (motion 1): the original's, or
+ * with raised 1 that of game.x1.limit.battle_file_areas. x1_dataBattleAreasRaised says which
+ * the areas were made with. */
+int x1_dataBattleAreaSize(int motion, int slot, int raised);
+int x1_dataBattleAreasRaised(void);
 /* The load address of status texture file `index` (0 status, 1 menu, 2 cursor). */
 void *x1_dataXtxFileAdrGet(int index);
 /* The block of texture memory of status texture window or palette index (0 to 0x12). */

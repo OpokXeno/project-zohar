@@ -25,7 +25,8 @@ void x1_card_file_drop(const char *name);
 void x1_card_files_release(void);
 
 /* Whether the card game reproduces the overlapping load of effect\atac_a.bin and
- * effect\atac_b.bin (an original bug, see cgp.c). On by default, as in the original. */
+ * effect\atac_b.bin (an original bug, see cgp.c). On by default, as in the original, and off
+ * when game.x1.fix.card_attack_palette is on or x1_card_set_atac_overlap(0) was called. */
 int x1_card_atac_overlap(void);
 void x1_card_set_atac_overlap(int enabled);
 

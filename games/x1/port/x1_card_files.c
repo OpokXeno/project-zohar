@@ -1,6 +1,7 @@
 /* The files of the card game. See x1_card_files.h. */
 #include "x1_card_files.h"
 #include "x1_nml.h"
+#include "x1_options.h"
 #include "main/xgl_cd.h"
 
 #include "zohar/zlog.h"
@@ -197,8 +198,9 @@ void x1_card_files_release(void) {
 
 static int sAtacOverlap = 1;
 
+/* game.x1.fix.card_attack_palette turns the overlap off. */
 int x1_card_atac_overlap(void) {
-    return sAtacOverlap;
+    return sAtacOverlap && !x1_option(X1_OPTION_FIX_CARD_ATTACK_PALETTE);
 }
 
 void x1_card_set_atac_overlap(int enabled) {
