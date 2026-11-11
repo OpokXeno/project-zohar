@@ -664,3 +664,6 @@ src/main/file.c
 src/main/file.h
 src/main/file.private.h
 include/main/file.h
+src/main/menu_shop.c
+src/main/menu_shop.h
+include/main/menu_shop.h

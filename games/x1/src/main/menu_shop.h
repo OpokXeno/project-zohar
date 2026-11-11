@@ -1,5 +1,5 @@
 /*
- * TU-local declarations of main/tu173 (src/main/menu_shop.c).
+ * Declarations local to src/main/menu_shop.c: the shop's control block.
  */
 
 #ifndef SRC_MAIN_MENU_SHOP_H
@@ -46,7 +46,5 @@ struct MenuShopWorkData {
     unsigned char unmodeled_5c[4];
     short partyIds[6];
 };
-
-static MenuShopWorkData *MenuShopWork;
 
 #endif /* SRC_MAIN_MENU_SHOP_H */

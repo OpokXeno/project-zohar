@@ -59,23 +59,26 @@ typedef struct BattleWeaponPriceRecord {
 
 typedef struct BattleItemPriceRecord {
     BattleDataS32 price;
-    unsigned char unmodeled_04[16];
+    unsigned short flags; /* +0x04: item class bits, 0x1000 cannot be sold */
+    unsigned char unmodeled_06[14];
 } BattleItemPriceRecord;
 
 typedef struct BattleBulletPriceRecord {
-    unsigned char unmodeled_00[6];
+    short attack; /* +0x00: used in place of the weapon's */
+    unsigned char unmodeled_02[4];
     BattleDataS32 price;
-    unsigned char unmodeled_0a[2];
+    unsigned short flags; /* +0x0A: item class bits, 0x1000 cannot be sold */
     short weaponId;
 } BattleBulletPriceRecord;
 
 typedef struct BattleAccessoryPriceRecord {
     BattleDataS32 price;
-    unsigned char unmodeled_04[2];
+    unsigned short flags; /* +0x04: item class bits, 0x1000 cannot be sold */
     unsigned short equipMask;
     unsigned char unmodeled_08[2];
     unsigned short category;
-    unsigned char unmodeled_0c[2];
+    unsigned char phyDefense;   /* +0x0C: physical defence, the P.Arm of an A.G.W.S. part */
+    unsigned char magicDefense; /* +0x0D: ether defence, the E.Arm of an A.G.W.S. part */
     unsigned short associatedId;
 } BattleAccessoryPriceRecord;
 
@@ -95,7 +98,8 @@ typedef struct BattleEnginePriceRecord {
     BattleDataS32 price;
     unsigned char unmodeled_04[2];
     unsigned short equipMask;
-    unsigned char unmodeled_08[4];
+    short drivePower; /* +0x08: Dpow */
+    unsigned char unmodeled_0a[2];
 } BattleEnginePriceRecord;
 
 typedef struct BattleParameterRecord {

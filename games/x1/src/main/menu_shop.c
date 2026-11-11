@@ -1,31 +1,38 @@
 #include "common.h"
-#include "main/menu_1.h"
-#include "main/menu_top_command_check.h"
-#include "main/xgl_render.h"
-#include "main/xgl_packet.h"
-#include "main/xgl_thread.h"
-#include "main/party.h"
-#include "main/game_snap_shot.h"
 #include "shared.h"
-#include "main/xgl_task.h"
-#include "menu_shop.h"
-
-/* Referenced original data recovered from this translation unit. */
-#include "main/xgl_studio.h"
-
-#include "main/e_battle_win_open.h"
-#include "main/open_close_main.h"
-#include "main/e_number_main.h"
-#include "main/xgl_sound.h"
 #include "main/data.h"
+#include "main/e_battle_win_open.h"
 #include "main/e_message.h"
+#include "main/e_number_main.h"
 #include "main/end_print.h"
+#include "main/file.h"
+#include "main/game.h"
+#include "main/game_loop_state.h"
+#include "main/game_snap_shot.h"
+#include "main/look_at_player.h"
+#include "main/menu_1.h"
 #include "main/menu_model.h"
+#include "main/menu_shop.h"
+#include "main/menu_top_command_check.h"
+#include "main/nml_model_set.h"
+#include "main/open_close_main.h"
+#include "main/party.h"
+#include "main/res_get_path.h"
+#include "main/sdv.h"
+#include "main/window_tex_load.h"
+#include "main/xgl_2.h"
 #include "main/xgl_camera.h"
+#include "main/xgl_cd.h"
 #include "main/xgl_dma.h"
 #include "main/xgl_font.h"
-
-#define NULL ((void *)0)
+#include "main/xgl_render.h"
+#include "main/xgl_sound.h"
+#include "main/xgl_studio.h"
+#include "main/xgl_task.h"
+#include "ov01/calc.h"
+#include "ov01/data_eth_name_get.h"
+#include "ov01/data_unit_org_get.h"
+#include "menu_shop.h"
 
 /* Shop state machine (MenuShopWorkData.state / nextState). */
 enum {
@@ -295,37 +302,20 @@ enum {
 /* MenuShopMain(shopType): the shop that only buys from the player. */
 #define SHOP_TYPE_SELL_ONLY 20
 
-/* MenuShopMain layout of the shop's work memory. */
+/* MenuShopMain: the buffer of shopdata.bin, the task count and the model memory. */
 #define SHOP_DATA_BUFFER_SIZE 8192
-#define SHOP_WORK_SIZE 128
 #define SHOP_TASK_COUNT 16
 #define SHOP_MODEL_MEMORY_SIZE 0x180000
-#define SHOP_PAS_SIZE 1516
-#define SHOP_INFO_SIZE 976
-#define SHOP_LIST_SIZE 5956
-#define SHOP_SELECT_SIZE 7928
-#define SHOP_EX_SIZE 1728
-#define SHOP_EX2_SIZE 480
-#define SHOP_EX02_SIZE 472
-#define SHOP_SEISAN_SIZE 1668
-#define SHOP_SEISAN02_SIZE 984
-#define SHOP_ICON_SIZE 508
-#define SHOP_PARAMETER_SIZE 1996
-#define SHOP_LINE_SIZE 80
-
-/* GameLoopState[4]: set while a menu screen is open. */
-#define GAME_LOOP_FLAG_MENU_OPEN 0x04000000
-
-/* Offsets of the equipped engine / frame ids in the unit record. */
-#define SHOP_UNIT_ENGINE_ID_OFFSET 86
-#define SHOP_UNIT_FRAME_ID_OFFSET 88
 
 /* Each list selection updates the item and its signed model key together. */
 #define MENU_SHOP_PREVIEW_ITEM(listIndex)                                                                              \
     {                                                                                                                  \
-        MenuShopWork->itemId = x1_MenuSortGet(0, (listIndex));                                                            \
+        MenuShopWork->itemId = x1_MenuSortGet(0, (listIndex));                                                         \
         MenuShopWork->modelId = (s16)MenuShopWork->itemId;                                                             \
     }
+
+/* The kind of record an item key names: its high halfword. */
+#define SHOP_ITEM_KIND(key) ((short)((unsigned int)(key) >> 16))
 
 /* One column of goods on sale: up to 20 ids, ending at the first 0, so a
  * zero first id means the column is empty. */
@@ -334,305 +324,187 @@ typedef struct ShopDataCategory {
 } ShopDataCategory;
 
 /* The A.G.W.S. units on sale, by unit id, 0 for an empty slot. */
-typedef union ShopDataTail {
+typedef struct ShopDataTail {
     unsigned short agwsSlots[4];
 } ShopDataTail;
 
-typedef struct MenuShopEx2Work {
-    unsigned char unmodeled_00[4];
-    int color;
-    WindowDX window;
-    EMessageParam message;
-} MenuShopEx2Work;
-
-typedef struct MenuShopWeapon {
-    unsigned short shopParameter1;
-    unsigned char unmodeled_02[4];
-    unsigned short flags;
-    unsigned char unmodeled_08[0x0A];
-    unsigned short wagl;
-    unsigned char unmodeled_14[6];
-    short bullet;
-    unsigned short shopParameter2;
-} MenuShopWeapon;
-
-/* One 0x170-byte record of shopdata.bin: nine 20-id columns (items, weapons,
- * accessories, ammo, A.G.W.S. weapons, accessories and ammo, frames and
- * generators) and the four A.G.W.S. unit ids. */
-typedef struct {
+/* One 0x170-byte record of shopdata.bin, read from the disc file in place: nine 20-id
+ * columns (items, weapons, accessories, ammo, A.G.W.S. weapons, accessories and ammo,
+ * frames and generators) and the four A.G.W.S. unit ids. */
+typedef struct MenuShopData {
     ShopDataCategory records[9];
     ShopDataTail tail;
 } MenuShopData;
 
-/* Referenced original data recovered from this translation unit. */
-struct MenuShopPasMessage {
-    unsigned char unmodeled_00;
-    unsigned char mode;
-    unsigned char unmodeled_02[2];
+_Static_assert(sizeof(MenuShopData) == 0x170, "a shop record of shopdata.bin is 0x170 bytes");
+
+/* The records the shop reads through the battle data getters (include/main/sdv.h,
+ * include/ov01/data_unit_org_get.h, include/ov01/calc.h). */
+BattleItemPriceRecord *x1_dataItmGet(int item);
+BattleBulletPriceRecord *x1_dataAttGet(int bullet);
+BattleAccessoryPriceRecord *x1_dataAccGet(int accessory);
+BattleFramePriceRecord *x1_dataFrmGet(int frame);
+BattleEnginePriceRecord *x1_dataEngGet(int engine);
+WpnRecord *x1_dataWpnGet(int weapon);
+/* A unit's origin record: the first CALC_UNIT_RECORD_SIZE bytes of a CalcUnitParam. */
+CalcUnitParam *x1_dataUnitOrgGet(int unitId);
+/* A recalculated copy of the origin record of `unitId`, with the weapon attack and the two
+ * defence terms in attack[0], defense[0] and defense[1]. */
+CalcUnitParam *x1_calcTotalParaMenu(int unitId, int *attack, int *defense);
+
+/*
+ * The panel of the description bar: the record MenuInfoWindow (menu_top_command_check.c)
+ * draws, as src/main/menu_top_command_check.h defines it (MenuTopInfoPanel). That header
+ * is local to its file, so the shop repeats the definition here.
+ */
+typedef struct MenuShopInfoScroll {
     short x;
     short y;
     int color;
-    unsigned char unmodeled_0c[0x0c];
-    const char *text;
-    unsigned char unmodeled_1c[0x28];
-};
+    unsigned char unmodeled_08[4];
+    unsigned char r;
+    unsigned char g;
+    unsigned char b;
+    unsigned char a;
+    short image;
+    unsigned char unmodeled_12[2];
+} MenuShopInfoScroll;
 
-struct MenuShopModelTransform {
-    unsigned char unmodeled_00[0x10];
-    Vector4 position;
-    Vector4 rotation;
-    unsigned char unmodeled_30[0x30];
-    float fade;
-};
-
-struct MenuShopModelActor {
-    unsigned char unmodeled_00[0xC0];
-    struct MenuShopModelTransform transform;
-};
-
-struct MenuShopModelUnit {
-    unsigned char unmodeled_00[0x10];
-    signed char taskPhase;
-    unsigned char active;
-    unsigned char unmodeled_12;
-    unsigned char state;
-    unsigned char unmodeled_14[0x0C];
-    struct MenuShopModelActor *x1_actor;
-};
-
-struct MenuShopModelCallbackData {
-    unsigned char unmodeled_00[0x10];
-    unsigned char state;
-    unsigned char unmodeled_11[0x0B];
-    int modelId;
-};
-
-/* Partial view: the A.G.W.S. item ids sit at +0x160; the bytes before them are unmodeled. */
-struct MenuShopAgwsListState {
-    unsigned char unmodeled_00[0x160];
-    unsigned short itemIds[4];
-};
-
-/* Partial unit record used by the shop's repair and equipment operations. */
-typedef struct MenuShopUnitData {
-    unsigned char unmodeled_00[0x34];
-    unsigned short hitPoints;
-    unsigned char unmodeled_36[0x20];
-    short engineId;
-    short frameId;
-    unsigned char unmodeled_5a[4];
-    short weaponIds[3];
-    short accessoryIds[3];
-    short attachmentIds[3];
-    unsigned char unmodeled_70[0x110];
-} MenuShopUnitData;
-
-struct MenuShopSortOption {
-    unsigned char type;
-    unsigned char unmodeled_01[3];
-    int order;
-};
-
-struct MenuShopSortOptionTable {
-    struct MenuShopSortOption entries[9];
-};
-
-typedef struct MenuShopLineContext {
-    unsigned char unmodeled_00[0x10];
-    unsigned char mode;
-} MenuShopLineContext;
-
-typedef struct MenuShopLineRow {
-    int text_id;
-    unsigned char style[4];
-    short position;
-    short target;
-} MenuShopLineRow;
-
-typedef struct MenuShopLineDisplay {
-    unsigned char unmodeled_00[3];
-    unsigned char phase;
-    int text_id;
-    short top_position;
-    MenuShopLineRow rows[5];
-    int unmodeled_48;
-} MenuShopLineDisplay;
-
-struct MenuShopRowCountTable {
-    unsigned char values[18];
-};
-
-typedef signed char s8;
-
-typedef int s32;
-
-typedef struct {
-    unsigned char bytes[8];
-} M2C_BLOCK8;
-
-typedef struct MenuShopSortEntry {
-    const short *itemIds;
-    unsigned int highWord;
-    int count;
-} MenuShopSortEntry;
-
-typedef struct MenuShopSortTable {
-    MenuShopSortEntry entries[11];
-} MenuShopSortTable;
-
-struct MenuShopEquipRecord {
-    unsigned char unmodeled_00[0x5e];
-    short itemIds[3][3];
-};
-
-struct MenuShopEquipScratch {
-    int partyIds[15];
-    int slotIndex[9];
-};
-
-typedef struct {
-    unsigned char bytes[4];
-} M2C_BLOCK4;
-
-typedef union {
-    struct {
-        M2C_BLOCK8 first;
-        M2C_BLOCK8 second;
-        M2C_BLOCK4 third;
-        u16 last;
-    } blocks;
-    s16 ids[11];
-} MenuShopIconIds;
-
-typedef long long s64;
-
-/* The calculator and unit snapshots each copy a complete 0x180-byte record.
- * Only the statistics used by the shop are modeled here. */
-typedef struct ShopCalculatedPara {
-    s16 maxHp;
-    s16 maxEp;
-    unsigned short attack;
-    unsigned short physicalDefense;
-    unsigned short displayStat2;
-    unsigned short magicDefense;
-    unsigned char byteStats[3];
-    unsigned char unmodeled_0f[0x25];
-    unsigned short currentHp;
-    unsigned char unmodeled_36[0x14A];
-} ShopCalculatedPara;
-
-/* MenuShopNoSaleCheck reads the halfword at +0x4. */
-typedef struct MenuShopAccessoryData {
-    unsigned char unmodeled_00[4];
-    unsigned short flags;
-    unsigned char unmodeled_06[6];
-    unsigned char shopParameter2;
-    unsigned char shopParameter3;
-} MenuShopAccessoryData;
-
-typedef struct MenuShopItemData {
-    unsigned char unmodeled_00[4];
-    unsigned short flags;
-} MenuShopItemData;
-
-typedef struct MenuShopAttackData {
-    unsigned char unmodeled_00[10];
-    unsigned short flags;
-} MenuShopAttackData;
-
-typedef struct MenuShopPasBounds {
-    short x1;
-    short y1;
-    int color;
-    short x2;
-    short y2;
-} MenuShopPasBounds;
-
-typedef struct MenuShopPasWindow {
-    WindowDX common;
-    unsigned char unmodeled_30[0x194 - 0x30];
-} MenuShopPasWindow;
-
-typedef struct MenuShopPasData {
-    unsigned char unmodeled_00[4];
+typedef struct MenuShopInfoBox {
     short x;
     short y;
     int color;
-    MenuShopPasWindow window;
-    EMessageParam messages[16];
-    MenuShopPasBounds bounds;
-} MenuShopPasData;
+    short width;
+    short height;
+} MenuShopInfoBox;
+
+typedef struct MenuShopInfoVertex {
+    int x;
+    int y;
+    int color;
+    unsigned char unmodeled_0c[4];
+} MenuShopInfoVertex;
+
+typedef struct MenuShopInfoQuad {
+    unsigned char mode;
+    unsigned char flag;
+    short image;
+    unsigned char unmodeled_04[12];
+    MenuShopInfoVertex vertex[4];
+    unsigned char rgba[4][4];
+} MenuShopInfoQuad;
 
 typedef struct MenuShopInfoPanel {
-    short textOffset[2];
-    unsigned char unmodeled_04[8];
+    short x;
+    short y;
+    signed char flag;
+    unsigned char page;
+    unsigned char lineCount;
+    unsigned char blink;
+    int inputLock;
     const char *text;
+    EMessageParam message;
+    MenuShopInfoScroll scroll;
+    MenuShopInfoBox box;
+    MenuShopInfoBox clip;
+    int texture;
+    unsigned char unmodeled_84[12];
+    MenuShopInfoQuad footer;
+    MenuShopInfoQuad header;
+    MenuShopInfoQuad border;
 } MenuShopInfoPanel;
 
+/* Help caption bar (MenuShopPas). */
+typedef struct MenuShopHelpWork {
+    unsigned char unmodeled_00[4];
+    short x;
+    short y;
+    int depth;
+    WindowDX window;
+    EMessageParam messages[SHOP_PAS_LABEL_COUNT];
+    WindowDXRect bounds; /* the scissor box of the captions */
+} MenuShopHelpWork;
+
+/* Description bar (MenuShopInfo). */
 typedef struct MenuShopInfoWork {
     unsigned char unmodeled_00[2];
     unsigned char flag;
     unsigned char unmodeled_03;
     int unmodeled_04;
-    int ticker;
+    int depth;
     WindowDX window;
     MenuShopInfoPanel panel;
-    unsigned char unmodeled_1b0[416];
     char message[SHOP_INFO_MESSAGE_SIZE];
 } MenuShopInfoWork;
 
-typedef struct MenuShopInfoT0 {
-    const char *p[4];
-} MenuShopInfoT0;
-
-typedef struct MenuShopInfoT16 {
-    const char *p[4];
-} MenuShopInfoT16;
-
-typedef struct MenuShopInfoT32 {
-    const char *p[3];
-} MenuShopInfoT32;
-
-typedef struct MenuShopInfoT48 {
-    const char *p[4];
-} MenuShopInfoT48;
-
-typedef struct MenuShopInfoT64 {
-    const char *p[3];
-} MenuShopInfoT64;
-
-typedef struct MenuShopInfoT80 {
-    const char *p[8];
-} MenuShopInfoT80;
-
-typedef struct MenuShopInfoT112 {
-    const char *p[2];
-} MenuShopInfoT112;
-
-struct MenuShopListDisplay {
+/* Item list window (MenuShopList). */
+typedef struct MenuShopListDisplay {
     unsigned char state;
     unsigned char active;
     unsigned char initialFlags[2];
     unsigned int category;
-    int color;
+    int depth;
     WindowSPCursor window;
-};
+} MenuShopListDisplay;
 
-struct MenuShopPortrait {
-    signed char state;
-    unsigned char unmodeled_01[3];
-    short x;
-    short y;
-    int style;
-    signed char red;
-    signed char green;
-    signed char blue;
-    signed char alpha;
-    unsigned char unmodeled_10[0x14];
-    short spriteId;
-};
+/* A command menu: the window, the panel MenuSelectWindow draws and its command list. */
+typedef struct MenuShopCommandPane {
+    WindowDX window;
+    MenuTopMenuPanel panel;
+    MenuTopCommandEntry commands[8];
+} MenuShopCommandPane;
 
-struct MenuShopUnitPanel {
+/* The yes / no popup. */
+typedef struct MenuShopChoicePane {
+    WindowDX window;
+    MenuTopMenuPanel panel;
+} MenuShopChoicePane;
+
+/* Command menus and the confirmation popup (MenuShopSelect). */
+typedef struct MenuShopSelectWork {
+    unsigned char unmodeled_00[3];
+    unsigned char popupFlags;
+    int depth;
+    MenuShopCommandPane menus[2];
+    MenuShopChoicePane choices[1];
+} MenuShopSelectWork;
+
+/* A ribbon with a label and a number (the stock, money and equipped headers). */
+typedef struct MenuShopExHeader {
+    ERibbonMainData ribbon;
+    ETagFontMainData label;
+    ENumberMainData number;
+} MenuShopExHeader;
+
+/* A ribbon with the portraits of the party or of the A.G.W.S. */
+typedef struct MenuShopExParty {
+    ERibbonMainData ribbon;
+    ETagFontMainData label;
+    ESprite sprites[7];
+} MenuShopExParty;
+
+/* Party and equipment panels beside the item list (MenuShopEx). */
+typedef struct MenuShopExDisplay {
+    unsigned char state;
+    unsigned char active;
+    unsigned char flags;
+    unsigned char slideFlags;
+    int depth;
+    MenuShopExHeader headers[2];
+    MenuShopExParty parties[2];
+    MenuShopExHeader equipment;
+} MenuShopExDisplay;
+
+/* Bullet panel of the A.G.W.S. weapons (MenuShopEx2). */
+typedef struct MenuShopEx2Work {
+    unsigned char unmodeled_00[4];
+    int depth;
+    WindowDX window;
+    EMessageParam message;
+} MenuShopEx2Work;
+
+/* A.G.W.S. target panel of the restore and buy steps (MenuShopEx02). */
+typedef struct MenuShopUnitPanel {
     unsigned char state;
     unsigned char active;
     unsigned char selectionFlags;
@@ -640,30 +512,51 @@ struct MenuShopUnitPanel {
     int depth;
     ERibbonMainData ribbon;
     ETagFontMainData label;
-    struct MenuShopPortrait portraits[7];
-    unsigned char unmodeled_1b0[4];
-    ECursolMainData x1_cursor;
-};
+    ESprite portraits[7];
+    ECursolMainData cursor;
+} MenuShopUnitPanel;
 
-struct MenuShopIconIds {
-    short ids[SHOP_ICON_COUNT];
-};
-
-struct MenuShopIconSprite {
-    signed char state;
-    unsigned char unmodeled_01[3];
-    short x;
-    short y;
+/*
+ * Quantity and money panel of a purchase or sale (MenuShopSeisan). Each divider is a
+ * line strip for END_PRINT_CMD_LINE: two points and a third whose zero depth ends the
+ * strip.
+ */
+typedef struct MenuShopSalePanel {
+    unsigned char state;
+    unsigned char active;
+    unsigned char flags;
+    unsigned char selectionFlags;
     int depth;
-    signed char red;
-    signed char green;
-    signed char blue;
-    unsigned char alpha;
-    unsigned char unmodeled_10[0x14];
-    short spriteId;
-};
+    WindowDX window;
+    ETagFontMainData labels[4];
+    ENumberMainData numbers[6];
+    ESprite sprites[2];
+    ERibbonPoint quantityDivider[3];
+    ERibbonPoint moneyDivider[3];
+    ERibbonMainData ribbon;
+} MenuShopSalePanel;
 
-struct MenuShopIconDisplay {
+/* Price popup of the FHP restoration and the A.G.W.S. purchase (MenuShopSeisan02). */
+typedef struct MenuShopSeisan02Work {
+    unsigned char state;
+    unsigned char flag;
+    unsigned char kind;
+    unsigned char unmodeled_03;
+    int depth;
+    WindowDX window;
+    ETagFontMainData tags[2];
+    ENumberMainData numbers[3];
+    ESprite sprite;
+    ERibbonPoint points[3]; /* a line strip; the zero depth of points[2] ends it */
+    unsigned char unmodeled_980[4];
+} MenuShopSeisan02Work;
+
+/* Category icon strip (MenuShopIcon): two frame sprites, then one icon per category. */
+typedef struct MenuShopIconIds {
+    short ids[SHOP_ICON_COUNT];
+} MenuShopIconIds;
+
+typedef struct MenuShopIconDisplay {
     signed char state;
     unsigned char unmodeled_01;
     unsigned char slide;
@@ -674,10 +567,11 @@ struct MenuShopIconDisplay {
     unsigned char unmodeled_11[3];
     int depth;
     float scale;
-    struct MenuShopIconSprite sprites[SHOP_ICON_COUNT];
-};
+    ESprite sprites[SHOP_ICON_COUNT];
+} MenuShopIconDisplay;
 
-struct MenuShopParameterDisplay {
+/* Stat panel of the selected item (MenuShopParameter). */
+typedef struct MenuShopParameterDisplay {
     unsigned char state;
     unsigned char active;
     unsigned char count;
@@ -686,284 +580,169 @@ struct MenuShopParameterDisplay {
     WindowDX window;
     ETagFontMainData labels[9];
     ENumberMainData numbers[9];
-};
+} MenuShopParameterDisplay;
 
-struct MenuShopParameterDigits8 {
-    unsigned char x1_digits[8];
-};
+typedef struct MenuShopParameterDigits8 {
+    unsigned char digits[8];
+} MenuShopParameterDigits8;
 
-struct MenuShopParameterDigits7 {
-    signed char x1_digits[7];
-};
+typedef struct MenuShopParameterDigits7 {
+    signed char digits[7];
+} MenuShopParameterDigits7;
 
-struct MenuShopExBullet {
-    unsigned char unmodeled_00[4];
-    int depth;
-    WindowDX window;
-    EMessageParam message;
-};
-
-struct MenuShopExHeader {
-    ERibbonMainData ribbon;
-    ETagFontMainData label;
-    ENumberMainData number;
-};
-
-struct MenuShopExPortrait {
-    signed char state;
-    unsigned char unmodeled_01[3];
-    short x;
-    short y;
-    int depth;
-    signed char red;
-    signed char green;
-    signed char blue;
-    signed char alpha;
-    unsigned char unmodeled_10[0x14];
-    short spriteId;
-};
-
-struct MenuShopExParty {
-    ERibbonMainData ribbon;
-    ETagFontMainData label;
-    struct MenuShopExPortrait sprites[7];
-    unsigned char unmodeled_1a8[4];
-};
-
-struct MenuShopExDisplay {
-    unsigned char state;
-    unsigned char active;
-    unsigned char flags;
-    unsigned char slideFlags;
-    int depth;
-    struct MenuShopExHeader headers[2];
-    struct MenuShopExParty parties[2];
-    struct MenuShopExHeader equipment;
-    struct MenuShopExBullet bullet;
-};
-
-struct MenuShopSelectConfirm {
-    WindowDX window;
-    MenuTopMenuPanel panel;
-};
-
-struct MenuShopSelectList {
-    WindowDX window;
-    MenuTopMenuPanel panel;
-    MenuTopCommandEntry commands[8];
-};
-
-struct MenuShopSelectDisplay {
-    unsigned char state;
-    unsigned char unmodeled_01[2];
-    unsigned char flags;
-    int depth;
-    struct MenuShopSelectList lists[2];
-    struct MenuShopSelectConfirm confirmation[2];
-};
-
-typedef struct MenuShopSeisan02Work {
-    unsigned char state;
-    unsigned char flag;
-    unsigned char kind;
-    unsigned char unmodeled_03;
-    int ticker;
-    WindowDX window;
-    ETagFontMainData tags[2];
-    ENumberMainData numbers[3];
-    ESprite sprite;
-    ERibbonPoint points[2];
-    unsigned char unmodeled_972[4];
-    int unmodeled_976;
-    unsigned char unmodeled_980[4];
-} MenuShopSeisan02Work;
-
-struct MenuShopSaleSprite {
-    signed char state;
-    unsigned char unmodeled_01[3];
-    short x;
-    short y;
-    int style;
-    unsigned char unmodeled_0c[0x18];
-    short spriteId;
-};
-
-struct MenuShopSaleVertex {
-    short x;
-    short y;
-    int depth;
-    signed char red;
-    signed char green;
-    signed char blue;
-    signed char alpha;
-};
-
-struct MenuShopSalePanel {
-    unsigned char state;
-    unsigned char active;
-    unsigned char flags;
-    unsigned char selectionFlags;
-    int depth;
-    WindowDX window;
-    ETagFontMainData labels[4];
-    ENumberMainData numbers[6];
-    struct MenuShopSaleSprite sprites[2];
-    struct MenuShopSaleVertex quantityDivider[2];
-    unsigned char unmodeled_5e4[4];
-    int quantityDividerState;
-    unsigned char unmodeled_5ec[4];
-    struct MenuShopSaleVertex moneyDivider[2];
-    unsigned char unmodeled_608[4];
-    int moneyDividerState;
-    unsigned char unmodeled_610[4];
-    ERibbonMainData ribbon;
-};
-
-typedef enum MenuShopListIndex { MENU_SHOP_LIST_NONE = -1 } MenuShopListIndex;
-
-/* Both panes hold the MenuTopMenuPanel that MenuSelectWindow reads. */
-typedef struct MenuShopCommandPane {
-    WindowDX window;
-    MenuTopMenuPanel panel;
-    MenuTopCommandEntry commands[8];
-} MenuShopCommandPane;
-
-typedef struct MenuShopChoicePane {
-    WindowDX window;
-    MenuTopMenuPanel panel;
-} MenuShopChoicePane;
-
-typedef struct MenuShopSelectWork {
+/* Category underline (MenuShopLine): a line strip whose sixth point (zero depth) ends it. */
+typedef struct MenuShopDividerWork {
     unsigned char unmodeled_00[3];
-    unsigned char popupFlags;
+    unsigned char alpha;
     int depth;
-    MenuShopCommandPane menus[2];
-    MenuShopChoicePane choices[1];
-} MenuShopSelectWork;
+    ERibbonPoint vertices[6];
+} MenuShopDividerWork;
 
+/* The model task keeps the model it shows after its task header. */
 typedef struct MenuShopModelTask {
     TskObject base;
     int modelId;
 } MenuShopModelTask;
 
-typedef struct MenuShopHelpWork {
-    unsigned char unmodeled_00[4];
-    short x;
-    short y;
-    int depth;
-    WindowDX window;
-    EMessageParam messages[16];
-    MenuShopPasBounds bounds;
-} MenuShopHelpWork;
-
-/* The display is seven halfwords; MenuAgwsPara uses the same layout. */
+/* The stat rows of the comparison panel; MenuAgwsPara (menu_agws_para_set.c) has the same
+ * seven halfwords. */
 typedef struct AgwsParaDisplay {
     short value[7];
 } AgwsParaDisplay;
 
-/* Partial equipment records: the four contiguous values are displayed by
- * frame selection, and the engine selection reads the first value at +8. */
-typedef struct MenuShopEquipmentValues {
-    unsigned char unmodeled_00[8];
-    unsigned short value[4];
-} MenuShopEquipmentValues;
+typedef struct MenuShopSortEntry {
+    const unsigned short *itemIds;
+    unsigned int highWord;
+    int count;
+} MenuShopSortEntry;
 
-typedef struct MenuShopEngineValue {
-    unsigned char unmodeled_00[8];
-    unsigned short value;
-} MenuShopEngineValue;
+typedef struct MenuShopSortTable {
+    MenuShopSortEntry entries[11];
+} MenuShopSortTable;
 
-/* PrintLine consumes x/y, depth and RGBA records until a zero depth. */
-typedef struct MenuShopDividerVertex {
-    short x;
-    short y;
-    int depth;
-    union {
-        unsigned char color[4];
-        struct {
-            unsigned char r;
-            unsigned char g;
-            unsigned char b;
-            unsigned char a;
-        } rgba;
-    };
-} MenuShopDividerVertex;
+typedef struct MenuShopSortOption {
+    unsigned char type;
+    unsigned char unmodeled_01[3];
+    int order;
+} MenuShopSortOption;
 
-typedef struct MenuShopDividerWork {
-    unsigned char unmodeled_00[3];
-    unsigned char alpha;
-    int depth;
-    MenuShopDividerVertex vertices[6];
-} MenuShopDividerWork;
+typedef struct MenuShopSortOptionTable {
+    MenuShopSortOption entries[9];
+} MenuShopSortOptionTable;
 
-typedef struct MenuShopSelection {
-    u8 mode;
-    u8 category;
-    s8 quantity;
-    u8 quantityAction;
-    u8 quantityLimit;
-} MenuShopSelection;
+typedef struct MenuShopRowCountTable {
+    unsigned char values[18];
+} MenuShopRowCountTable;
 
-typedef struct MenuShopItem {
-    int listIndex;
-    int itemId;
-    int modelId;
-} MenuShopItem;
+/* The shop's screen: the work records of its tasks, laid out one after the other in the
+ * menu work area as the original did. */
+typedef struct MenuShopScreen {
+    MenuShopHelpWork pas;
+    MenuShopInfoWork info;
+    MenuShopListDisplay list;
+    MenuShopSelectWork select;
+    MenuShopExDisplay ex;
+    MenuShopEx2Work ex2;
+    MenuShopUnitPanel ex02;
+    MenuShopSalePanel seisan;
+    MenuShopSeisan02Work seisan02;
+    MenuShopIconDisplay icon;
+    MenuShopParameterDisplay parameter;
+    MenuShopDividerWork line;
+} MenuShopScreen;
 
-typedef struct MenuShopAgws {
-    short unitId;
-    short equipmentId;
-    signed char equipmentStatus;
-    signed char unitCount;
-    signed char allPartyCount;
-    signed char unitSelection;
-    signed char sort_mode_selector;
-} MenuShopAgws;
-
-typedef struct MenuShopParty {
-    short unitIds[6];
-} MenuShopParty;
-
-extern const char x1_menuShopBulletTitleText[];
 extern int x1_MenuScenarioNo;
 extern unsigned char x1_MenuKeepSelect[0x64];
+extern void *x1_MenuModelOut[4];
+extern AgwsParaDisplay x1_MenuAgwsPara;
+
+/* menu_1.c */
+void *x1_MenuSortAddrGet(int list);
+int x1_MenuSortGet(int list, int index);
+MenuListEntry *x1_MenuListGet(int list);
+int x1_MenuSortCheck(int list);
+MenuListEntry *x1_MenuListMake(int list, int mode);
+int x1_MenuBoxInc(unsigned int item);
+int x1_MenuBoxDec(unsigned int item);
+int x1_MenuCharHpCheck(int unitId);
+int x1_MenuCursorKeepCheck(void);
+const char *x1_MenuCharNameGet(int unitId);
+char *x1_MenuNumberTextGet(long long number, int digits, int leadingZeroes);
+int x1_MenuWeaponEquipCheck(int unitId, int weaponId);
+int x1_MenuFrameEquipCheck(int unitId, int frameId);
+int x1_MenuEngineEquipCheck(int unitId, int engineId);
+/* menu_agws_para_set.c */
+void x1_MenuAgwsParaSet(int unitId, int mode);
+/* menu_model.c */
+void x1_MenuModelCreate(void **slot, int modelId);
+void x1_MenuModelExtFuncSet(void *unit, void (*extFunc)(MenuModelUnit *unit), int argument);
+void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
+/* window_tex_load.c */
+int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
+extern int x1_MenuLoadCount;
+int x1_MenuSelectMove2(int selection, int count);
+/* e_number_main.c */
+void x1_eSpriteSet(ESprite *sprite, short spriteId);
+void x1_eSpriteMain(ESprite *sprite);
+/* xgl_font.c */
+void x1_xglFontDebugHex(int x, int y, unsigned int value, int digits);
+
+int x1_subMenuShopEquipCheck(int item, int category);
+int x1_MenuShopNoSaleCheck(int item);
+void x1_MenuShopSortSet(int list, int type, int order, int option);
+int x1_MenuShopListChange00(int list);
+int x1_MenuShopListChange01(int list);
+void x1_MenuShopListColorChange(int list, int kind);
+void x1_MenuShopParaSet(unsigned int mode);
+void x1_MenuShopParaSet2(int item, int mode);
+void x1_MenuShopInfoSet(void);
+void x1_MenuShopCore(void);
+void x1_MenuShopAgwsListChange(void);
+void x1_MenuShopModelDisp(MenuModelUnit *unit);
+
+static void MenuShopPas(TskObject *task, void *data);
+static void MenuShopInfo(TskObject *task, void *data);
+static void MenuShopList(TskObject *task, void *data);
+static void MenuShopSelect(TskObject *task, void *data);
+static void MenuShopEx(TskObject *task, void *data);
+static void MenuShopEx2(TskObject *task, void *data);
+static void MenuShopEx02(TskObject *task, void *data);
+static void MenuShopSeisan(TskObject *task, void *data);
+static void MenuShopSeisan02(TskObject *task, void *data);
+static void MenuShopIcon(TskObject *task, void *data);
+static void MenuShopParameter(TskObject *task, void *data);
+static void MenuShopLine(TskObject *task, void *data);
+static void MenuShopModelMain(TskObject *task, void *data);
+
+extern const char x1_menuShopBulletTitleText[];
 extern const MenuShopSortTable x1_menuShopRecordSortTable;
 extern const char x1_menuShopDebugModeFormat[];
 extern const char x1_menuShopDebugCategoryFormat[];
 extern const char x1_menuShopDebugListFormat[];
 extern const char x1_menuShopDebugUnitSelectionFormat[];
-extern u8 menuShopBulletTailFirst[];
-extern u8 menuShopBulletTailSecond[];
-extern u8 menuShopBulletTailThird[];
-extern u8 menuShopBulletTailFourth[];
 extern const char *const x1_menuShopMainPromptTexts[4];
 extern const char *const x1_menuShopQuantityPromptTexts[4];
 extern const char *const x1_menuShopUnitCountPromptTexts[3];
 extern const char *const x1_menuShopFramePromptTexts[4];
 extern const char *const x1_menuShopPurchasedPromptTexts[3];
 extern const char *const x1_menuShopExchangePromptTexts[8];
-extern const char *x1_menuShopMakerNames[];
+extern const char *x1_menuShopMakerNames[2];
 extern const char x1_menuShopBlankText[];
 extern const char x1_menuShopPeriodText[];
 extern char x1_menuShopPeriodEndText[];
 extern const char x1_menuShopTargetTagText[];
-extern const struct MenuShopIconIds x1_menuShopIconSpriteTable;
+extern const MenuShopIconIds x1_menuShopIconSpriteTable;
 extern const float x1_menuShopIconScaleGrowStep;
 extern const float x1_menuShopIconScaleShrinkStep;
-extern const struct MenuShopParameterDigits8 x1_menuShopCharacterDigitsTable[];
-extern struct MenuShopParameterDigits7 x1_menuShopAgwsDigitsTable[];
-static const char *msg01_8_0036DBA0[];
+extern const MenuShopParameterDigits8 x1_menuShopCharacterDigitsTable[];
+extern MenuShopParameterDigits7 x1_menuShopAgwsDigitsTable[];
 extern const char x1_menuShopPayText[];
 extern const char x1_menuShopMenuTagText[];
 extern const char x1_menuShopSelectTagText[];
-extern const struct MenuShopSortOptionTable x1_menuShopSortOptionTable;
-extern const struct MenuShopRowCountTable x1_menuShopRowCountTable;
-static const char *msg00_4_0036DB60[];
+extern const MenuShopSortOptionTable x1_menuShopSortOptionTable;
+extern const MenuShopRowCountTable x1_menuShopRowCountTable;
 extern const DoublewordAlignedVector4 x1_menuShopModelCameraVector;
-extern void *x1_MenuModelOut[4];
-extern AgwsParaDisplay x1_MenuShopPara;
-extern AgwsParaDisplay x1_MenuShopPara2;
-extern AgwsParaDisplay x1_MenuAgwsPara;
+extern const char x1_menuShopDataPath[];
 extern const char x1_menuShopHyamsMakerText[];
 extern const char x1_menuShopVectorMakerText[];
 extern const char x1_menuShopAgwsWeaponsText[24];
@@ -1021,85 +800,13 @@ extern const char x1_menuShopBuyItemsText[16];
 extern const char x1_menuShopRestoreFhpDescriptionText[24];
 extern const char x1_menuShopBuyGeneratorDescriptionText[32];
 extern const char x1_menuShopBuyFrameDescriptionText[24];
-extern const char x1_MenuShopIsText[];
-extern const char x1_MenuShopGoldUnitText[];
-extern const char x1_MenuShopSoldText[];
-extern const char x1_MenuShopPeriodText[];
+extern const char x1_MenuShopIsText[5];
+extern const char x1_MenuShopGoldUnitText[3];
+extern const char x1_MenuShopSoldText[8];
+extern const char x1_MenuShopPeriodText[3];
 
-extern void *x1_MenuSortAddrGet(int list);
-extern int x1_MenuSortGet(int list, int index);
-extern MenuListEntry *x1_MenuListGet(int list);
-extern int x1_MenuSortCheck(int list);
-int x1_subMenuShopEquipCheck(int item, int category);
-int x1_MenuShopNoSaleCheck(int item);
-extern void x1_MoveSlide(short *current, short *target, float rate);
-extern MenuShopWeapon *x1_dataWpnGet(int item);
-extern const char **x1_dataBltNameGet(int bullet);
-extern MenuListEntry *x1_MenuListMake(int list, int mode);
-void x1_MenuShopSortSet(int list, int type, int order, int option);
-extern void x1_MenuModelUnitOpen(MenuModelUnit *unit, int drawType);
-void *x1_dataUnitOrgGet(int);
-extern int x1_MenuShopListChange00(int list);
-ShopCalculatedPara *x1_calcTotalParaMenu(int, int *, int *);
-void x1_MenuAgwsParaSet(int, int);
-s32 x1_MenuEngineEquipCheck(int, int);
-s32 x1_MenuFrameEquipCheck(s32, s32);
-extern MenuShopAccessoryData *x1_dataAccGet(int item);
-int x1_MenuBoxDec(unsigned int);
-int x1_MenuBoxInc(unsigned int);
-s32 x1_MenuCharHpCheck(s16);
-s32 x1_MenuCursorKeepCheck(void);
-int x1_MenuSelectMove(int, int, int);
-int x1_MenuSelectMove2(int, int, int);
-void x1_xglFontDebugHex(int, int, unsigned int, int);
-extern MenuShopWeapon *x1_dataWpnGet(int item);
-extern MenuShopAttackData *x1_dataAttGet(int item);
-extern MenuShopItemData *x1_dataItmGet(int item);
-void x1_WindowSPSet(WindowSPCursor *x1_cursor);
-void x1_WindowSPMain(WindowSPCursor *x1_cursor);
-void x1_WindowSPSelectJump(WindowSPCursor *x1_cursor, int selection);
-
-/* Kept after the typedefs and prototypes above that spell these names. */
-#define s8 signed char
-#define s32 int
-#define s64 long long
-
-extern MenuTextEntry *x1_dataEngNameGet(unsigned int itemId);
-extern MenuTextEntry *x1_dataFrmNameGet(unsigned int itemId);
-extern const char *x1_MenuCharNameGet(int unitId);
-extern const char *x1_MenuNumberTextGet(x1_s64 value, int x1_digits, int flag);
-extern void x1_eSpriteSet(void *sprite, short spriteId);
-extern void x1_eSpriteMain(void *sprite);
-static void MenuShopList(TskObject *task, void *data);
-static void MenuShopSelect(TskObject *task, void *data);
-static void MenuShopEx02(TskObject *task, void *data);
-static void MenuShopIcon(TskObject *task, void *data);
-static void MenuShopModelMain(TskObject *task, void *data);
-extern void x1_MenuModelCreate(void **slot, int partyId);
-extern void x1_MenuModelExtFuncSet(void *, void (*)(MenuModelUnit *), int);
-extern MenuShopEquipmentValues *x1_dataFrmGet(int item);
-extern MenuShopEngineValue *x1_dataEngGet(int item);
-extern unsigned short *x1_dataAttGet(int item);
-static void MenuShopParameter(TskObject *task, void *data);
-
-/* Referenced original data recovered from this translation unit. */
+/* The texts and tables of the shop. */
 const char x1_menuShopPriceListTitleText[40] = "List                   Price";
-
-static const char *msg00_9[7];
-
-static const char *msg01_10[6];
-
-static const char *msg00_6[3];
-
-static const char *msg01_7[4];
-
-static const char *msg00_1_0036DB30[8];
-
-static const char *msg01_2_0036DB50[4];
-
-static const char *msg00_5_0036DB68[5];
-
-static const char *msg00_0_0036DAF0[16];
 
 static const char *msg00_0_0036DAF0[16] = {x1_MenuShopStoreText,
                                            x1_MenuShopBuyText,
@@ -1118,8 +825,9 @@ static const char *msg00_0_0036DAF0[16] = {x1_MenuShopStoreText,
                                            x1_menuShopBuyFrameText,
                                            x1_menuShopBuyGeneratorText};
 
-static const char *msg00_1_0036DB30[8] = {x1_MenuShopBuyText,        x1_MenuShopSellText,     x1_menuShopAgwsTuningText,
-                                          x1_menuShopQuitText,       x1_menuShopBuyFrameText, x1_menuShopBuyGeneratorCommandText,
+static const char *msg00_1_0036DB30[8] = {x1_MenuShopBuyText,        x1_MenuShopSellText,
+                                          x1_menuShopAgwsTuningText, x1_menuShopQuitText,
+                                          x1_menuShopBuyFrameText,   x1_menuShopBuyGeneratorCommandText,
                                           x1_menuShopRestoreFhpText, x1_menuShopQuitText};
 
 static const char *msg01_2_0036DB50[4] = {x1_menuShopBuyItPromptText, x1_menuShopSellItPromptText,
@@ -1127,12 +835,13 @@ static const char *msg01_2_0036DB50[4] = {x1_menuShopBuyItPromptText, x1_menuSho
 
 static const char *msg00_4_0036DB60[] = {x1_menuShopPriceColumnText, x1_menuShopStockColumnText};
 
-static const char *msg00_5_0036DB68[5] = {x1_menuShopStockText, x1_menuShopMoneyText, x1_menuShopTargetText, x1_menuShopEquipText,
-                                          x1_menuShopPriceText};
+static const char *msg00_5_0036DB68[5] = {x1_menuShopStockText, x1_menuShopMoneyText, x1_menuShopTargetText,
+                                          x1_menuShopEquipText, x1_menuShopPriceText};
 
 static const char *msg00_6[3] = {x1_MenuShopBuyText, x1_MenuShopSellText, x1_menuShopPayText};
 
-static const char *msg01_7[4] = {x1_menuShopStockText, x1_menuShopTotalText, x1_menuShopMoneyText, x1_menuShopResultText};
+static const char *msg01_7[4] = {x1_menuShopStockText, x1_menuShopTotalText, x1_menuShopMoneyText,
+                                 x1_menuShopResultText};
 
 static const char *msg01_8_0036DBA0[] = {x1_menuShopMoneyText, x1_menuShopResultText};
 
@@ -1155,34 +864,6 @@ static WindowSPCursor *MenuShopWinSP;
 static XglTaskScheduler *MenuShopTask;
 
 static unsigned char *ShopDataBufTop;
-
-static inline MenuShopWorkData *MenuShopWorkRead(void) {
-    return *(MenuShopWorkData *const *)&MenuShopWork;
-}
-
-static inline WindowSPCursor *MenuShopWinSPRead(void) {
-    return *&MenuShopWinSP;
-}
-
-static inline void *MenuShopAlignBuffer(unsigned char *buffer, unsigned int alignment) {
-    unsigned int address = (unsigned int)buffer;
-
-    return (void *)((address + alignment - 1) & ~(alignment - 1));
-}
-
-static inline void MenuShopAppendPartyId(MenuShopWorkData *work, int *nextSlot, int **source) {
-    short *destination = &work->partyIds[*nextSlot];
-
-    ++*nextSlot;
-    *destination = (short)*(*source)++;
-}
-
-static inline void MenuShopAppendUnitId(MenuShopWorkData *work, int *nextSlot, int **source) {
-    short *destination = &work->unitIds[*nextSlot];
-
-    ++*nextSlot;
-    *destination = (short)*(*source)++;
-}
 
 /*
  * Clears the A.G.W.S. slots that PartyTakeAgwsCheck reports as taken, then
@@ -1220,23 +901,33 @@ static void TskObjectSet3(TskObject *task, TskObjectWorker worker, void *data) {
  * Task driver: runs the worker once when the task starts and then on every
  * frame. Removes the task once the shop reaches SHOP_STATE_END.
  */
-static void tskTskMain3(TskObject *task) {
+static int tskTskMain3(XglTaskPrefix *entry) {
+    TskObject *task = (TskObject *)entry;
     TskObjectWorker worker = task->worker;
 
     if (MenuShopWork->state == SHOP_STATE_END) {
         x1_xglTaskWaitRemove(&task->base);
-        return;
+        return 0;
     }
 
     if (task->state != 0) {
         if (task->state != 2)
-            return;
+            return 0;
     } else {
         worker(task, task->data);
         task->state = 2;
     }
 
     worker(task, task->data);
+    return 0;
+}
+
+/* Adds a UI task that runs `worker` on `data`. */
+static void MenuShopTaskAdd(TskObjectWorker worker, void *data) {
+    XglTaskPrefix *entry =
+        x1_xglTaskEntryNext(MenuShopTask, tskTskMain3, MenuShopTask != 0 ? MenuShopTask->active_tail : 0);
+
+    TskObjectSet3((TskObject *)entry, worker, data);
 }
 
 /*
@@ -1336,7 +1027,7 @@ static void MenuShopModelMain(TskObject *task, void *data) {
                 if (*modelId != MenuShopWork->modelId) {
                     MenuShopWork->modelPending = 1;
                     *modelId = MenuShopWork->modelId;
-                    work = MenuShopWorkRead();
+                    work = MenuShopWork;
                 }
                 if (work->modelId == 0)
                     break;
@@ -1424,11 +1115,11 @@ static void MenuShopPas(TskObject *task, void *data) {
         window = &work->window;
         x1_MoveSlide(&window->x, &windowX, SHOP_SLIDE_RATE);
         x1_WindowDXMain(window);
-        work->bounds.x1 = window->x + 3;
-        work->bounds.y1 = work->window.y + 3;
-        work->bounds.x2 = work->window.width - 6;
-        work->bounds.y2 = work->window.height - 6;
-        work->bounds.color = work->depth;
+        work->bounds.x = window->x + 3;
+        work->bounds.y = work->window.y + 3;
+        work->bounds.width = work->window.width - 6;
+        work->bounds.height = work->window.height - 6;
+        work->bounds.style = work->depth;
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_SCISSOR_SET, &work->bounds);
         target = messageX;
         for (i = 0; i < 16; i++, target++) {
@@ -1447,44 +1138,36 @@ static void MenuShopPas(TskObject *task, void *data) {
  */
 static void MenuShopInfo(TskObject *task, void *data) {
     MenuShopInfoWork *work = data;
-    MenuShopInfoT0 tab0;
-    MenuShopInfoT16 tab16;
-    MenuShopInfoT32 tab32;
-    MenuShopInfoT48 tab48;
-    MenuShopInfoT64 tab64;
-    MenuShopInfoT80 tab80;
-    MenuShopInfoT112 tab112;
+    const char *const *mainPrompts = x1_menuShopMainPromptTexts;
+    const char *const *quantityPrompts = x1_menuShopQuantityPromptTexts;
+    const char *const *countPrompts = x1_menuShopUnitCountPromptTexts;
+    const char *const *agwsPrompts = x1_menuShopFramePromptTexts;
+    const char *const *resultPrompts = x1_menuShopPurchasedPromptTexts;
+    const char *const *exchangePrompts = x1_menuShopExchangePromptTexts;
+    const char *const *makerNames = x1_menuShopMakerNames;
     short targetY;
     short targetH;
     MenuShopInfoPanel *panel;
-    unsigned char *unit;
+    CalcUnitParam *unit;
     short value;
-
-    tab0 = *(MenuShopInfoT0 *)x1_menuShopMainPromptTexts;
-    tab16 = *(MenuShopInfoT16 *)x1_menuShopQuantityPromptTexts;
-    tab32 = *(MenuShopInfoT32 *)x1_menuShopUnitCountPromptTexts;
-    tab48 = *(MenuShopInfoT48 *)x1_menuShopFramePromptTexts;
-    tab64 = *(MenuShopInfoT64 *)x1_menuShopPurchasedPromptTexts;
-    tab80 = *(MenuShopInfoT80 *)x1_menuShopExchangePromptTexts;
-    tab112 = *(MenuShopInfoT112 *)x1_menuShopMakerNames;
 
     switch (task->state) {
     case 0:
-        work->ticker = SHOP_DEPTH_TOP;
+        work->depth = SHOP_DEPTH_TOP;
         x1_WindowDXSet(&work->window);
         work->window.x = -16;
         work->window.y = SHOP_INFO_HIDDEN_Y;
         work->window.width = 544;
         work->window.height = SHOP_INFO_HEIGHT;
-        work->window.style = work->ticker;
+        work->window.style = work->depth;
         work->window.close_callback = x1_MenuInfoWindow;
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
         panel = &work->panel;
         work->window.close_callback_arg = panel;
         x1_WindowDXMain(&work->window);
         work->window.state = WINDOW_STATE_OPEN;
-        panel->textOffset[0] = 0;
-        work->panel.textOffset[1] = 0;
+        panel->x = 0;
+        work->panel.y = 0;
         work->panel.text = 0;
         work->flag = 0;
         work->unmodeled_04 = 0;
@@ -1498,24 +1181,24 @@ static void MenuShopInfo(TskObject *task, void *data) {
     targetY = SHOP_INFO_SHOWN_Y;
     targetH = SHOP_INFO_HEIGHT;
     switch (MenuShopWork->state) {
-    case SHOP_STATE_MODE_SELECT: x1_eMessageCpy(work->message, tab0.p[MenuShopWork->mode]); break;
+    case SHOP_STATE_MODE_SELECT: x1_eMessageCpy(work->message, mainPrompts[MenuShopWork->mode]); break;
     case SHOP_STATE_BUY_LIST:
     case SHOP_STATE_SELL_LIST:
         if (MenuShopWork->itemId == 0) {
             x1_eMessageCpy(work->message, x1_menuShopBlankText);
         } else if ((MenuShopWork->itemId >> 16) == ITEM_KIND_AGWS) {
             if (MenuShopWork->modelId >= SHOP_AGWS_HYAMS_FIRST_ID)
-                x1_eMessageCpy(work->message, tab112.p[0]);
+                x1_eMessageCpy(work->message, makerNames[0]);
             else
-                x1_eMessageCpy(work->message, tab112.p[1]);
+                x1_eMessageCpy(work->message, makerNames[1]);
         } else {
             x1_eMessageCpy(work->message, x1_MenuTextGet(MenuShopWork->itemId)->auxiliary);
         }
         break;
     case SHOP_STATE_QUANTITY:
         if (MenuShopWork->itemId != 0) {
-            x1_eMessageCpy(work->message, tab16.p[2]);
-            x1_eMessageCat(tab16.p[3]);
+            x1_eMessageCpy(work->message, quantityPrompts[2]);
+            x1_eMessageCat(quantityPrompts[3]);
         }
         break;
     case SHOP_STATE_CONFIRM:
@@ -1523,41 +1206,41 @@ static void MenuShopInfo(TskObject *task, void *data) {
             x1_s64 money;
 
             x1_eMessageCpy(work->message, x1_MenuNumberTextGet(MenuShopWork->quantity, 2, 0));
-            x1_eMessageCat(tab32.p[2]);
+            x1_eMessageCat(countPrompts[2]);
             x1_eMessageCat(x1_MenuTextGet(MenuShopWork->itemId)->name);
-            x1_eMessageCat(tab32.p[0]);
+            x1_eMessageCat(countPrompts[0]);
             switch (MenuShopWork->mode) {
             case SHOP_MODE_BUY: money = x1_MenuBoxMoneyGet(MenuShopWork->itemId, 0) * MenuShopWork->quantity; break;
             default: money = x1_MenuBoxMoneyGet(MenuShopWork->itemId, 1) * MenuShopWork->quantity; break;
             }
             x1_eMessageCat(x1_MenuNumberTextGet(money, 10, 0));
-            x1_eMessageCat(tab32.p[1]);
+            x1_eMessageCat(countPrompts[1]);
         }
         break;
     case SHOP_STATE_RESULT:
         if (MenuShopWork->itemId != 0) {
             x1_eMessageCpy(work->message, x1_MenuNumberTextGet(MenuShopWork->quantity, 2, 0));
-            x1_eMessageCat(tab64.p[0]);
+            x1_eMessageCat(resultPrompts[0]);
             x1_eMessageCat(x1_MenuTextGet(MenuShopWork->itemId)->name);
             x1_eMessageCat(x1_menuShopBlankText);
-            x1_eMessageCat(tab64.p[MenuShopWork->mode + 1]);
+            x1_eMessageCat(resultPrompts[MenuShopWork->mode + 1]);
         }
         break;
-    case SHOP_STATE_AGWS_MENU: x1_eMessageCpy(work->message, tab48.p[MenuShopWork->sortOption]); break;
+    case SHOP_STATE_AGWS_MENU: x1_eMessageCpy(work->message, agwsPrompts[MenuShopWork->sortOption]); break;
     case SHOP_STATE_RESTORE_UNIT:
     case SHOP_STATE_RESTORE_CONFIRM:
         x1_eMessageCpy(work->message, x1_MenuCharNameGet(MenuShopWork->unitId));
-        x1_eMessageCat(tab80.p[0]);
+        x1_eMessageCat(exchangePrompts[0]);
         break;
     case SHOP_STATE_RESTORE_DONE:
         x1_eMessageCpy(work->message, x1_MenuCharNameGet(MenuShopWork->unitId));
-        x1_eMessageCat(tab80.p[7]);
+        x1_eMessageCat(exchangePrompts[7]);
         break;
     case SHOP_STATE_AGWS_BUY_LIST:
         if (MenuShopWork->listIndex < 0 || MenuShopWork->equipmentId == 0) {
             x1_eMessageCpy(work->message, x1_menuShopBlankText);
         } else {
-            x1_eMessageCpy(work->message, X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(MenuShopWork->equipmentId)->auxiliary);
+            x1_eMessageCpy(work->message, X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(MenuShopWork->equipmentId)[1]);
         }
         break;
     case SHOP_STATE_AGWS_BUY_UNIT:
@@ -1565,23 +1248,23 @@ static void MenuShopInfo(TskObject *task, void *data) {
         if (MenuShopWork->listIndex >= 0) {
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
             x1_eMessageCpy(work->message, x1_MenuCharNameGet(MenuShopWork->unitId));
-            x1_eMessageCat(tab80.p[1]);
+            x1_eMessageCat(exchangePrompts[1]);
             if (MenuShopWork->sort_mode_selector != 0) {
-                value = *(short *)(unit + SHOP_UNIT_FRAME_ID_OFFSET);
+                value = unit->frameId;
                 if (value != 0)
-                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(value)->name);
-                x1_eMessageCat(tab80.p[2]);
-                x1_eMessageCat(tab80.p[3]);
+                    x1_eMessageCat(*X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(value));
+                x1_eMessageCat(exchangePrompts[2]);
+                x1_eMessageCat(exchangePrompts[3]);
                 if (MenuShopWork->equipmentId != 0)
-                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(MenuShopWork->equipmentId)->name);
+                    x1_eMessageCat(*X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(MenuShopWork->equipmentId));
             } else {
-                value = *(short *)(unit + SHOP_UNIT_ENGINE_ID_OFFSET);
+                value = unit->engineId;
                 if (value != 0)
-                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataEngNameGet)(value)->name);
-                x1_eMessageCat(tab80.p[2]);
-                x1_eMessageCat(tab80.p[3]);
+                    x1_eMessageCat(*X1_OVERLAY_CALL(1, x1_dataEngNameGet)(value));
+                x1_eMessageCat(exchangePrompts[2]);
+                x1_eMessageCat(exchangePrompts[3]);
                 if (MenuShopWork->equipmentId != 0)
-                    x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataEngNameGet)(MenuShopWork->equipmentId)->name);
+                    x1_eMessageCat(*X1_OVERLAY_CALL(1, x1_dataEngNameGet)(MenuShopWork->equipmentId));
             }
             x1_eMessageCat(x1_menuShopPeriodText);
         } else {
@@ -1591,15 +1274,15 @@ static void MenuShopInfo(TskObject *task, void *data) {
     case SHOP_STATE_AGWS_BUY_DONE:
         x1_eMessageCpy(work->message, x1_MenuCharNameGet(MenuShopWork->unitId));
         if (MenuShopWork->sort_mode_selector != 0) {
-            x1_eMessageCat(tab80.p[4]);
-            x1_eMessageCat(tab80.p[6]);
+            x1_eMessageCat(exchangePrompts[4]);
+            x1_eMessageCat(exchangePrompts[6]);
             if (MenuShopWork->equipmentId != 0)
-                x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(MenuShopWork->equipmentId)->name);
+                x1_eMessageCat(*X1_OVERLAY_CALL(1, x1_dataFrmNameGet)(MenuShopWork->equipmentId));
         } else {
-            x1_eMessageCat(tab80.p[5]);
-            x1_eMessageCat(tab80.p[6]);
+            x1_eMessageCat(exchangePrompts[5]);
+            x1_eMessageCat(exchangePrompts[6]);
             if (MenuShopWork->equipmentId != 0)
-                x1_eMessageCat(X1_OVERLAY_CALL(1, x1_dataEngNameGet)(MenuShopWork->equipmentId)->name);
+                x1_eMessageCat(*X1_OVERLAY_CALL(1, x1_dataEngNameGet)(MenuShopWork->equipmentId));
         }
         x1_eMessageCat(x1_menuShopPeriodEndText);
         break;
@@ -1616,32 +1299,28 @@ static void MenuShopInfo(TskObject *task, void *data) {
  * confirm). State 0 opens the panels; state 2 moves them to match the current
  * shop state.
  */
+/* Fills the command list of menu `menuIndex` and locks the commands the shop cannot offer. */
+static MenuTopCommandEntry *MenuShopSelectListMake(MenuShopSelectWork *work, int menuIndex) {
+    MenuShopCommandPane *pane = &work->menus[menuIndex];
+    int commandIndex;
+
+    memset(pane->commands, 0, sizeof(pane->commands));
+    for (commandIndex = 0; commandIndex < SHOP_MENU_COMMAND_COUNT; commandIndex++) {
+        pane->commands[commandIndex].name = msg00_1_0036DB30[menuIndex * SHOP_MENU_COMMAND_COUNT + commandIndex];
+        pane->commands[commandIndex].locked = 0;
+    }
+    pane->commands[commandIndex].name = 0;
+    if (menuIndex == SHOP_MENU_MAIN) {
+        if (MenuShopWork->noCategories != 0)
+            pane->commands[SHOP_MODE_BUY].locked = 1;
+        if (MenuShopWork->equipmentStatus == 0)
+            pane->commands[SHOP_MODE_TUNE_AGWS].locked = 1;
+    }
+    return pane->commands;
+}
+
 static void MenuShopSelect(TskObject *task, void *data) {
     MenuShopSelectWork *work = data;
-
-    MenuTopCommandEntry *ListMake(int menuIndex) {
-        MenuShopCommandPane *pane = (MenuShopCommandPane *)(menuIndex * sizeof(MenuShopCommandPane) + (int)work + 8);
-
-        memset(pane->commands, 0, sizeof(pane->commands));
-        {
-            int commandIndex;
-
-            for (commandIndex = 0; commandIndex < SHOP_MENU_COMMAND_COUNT; commandIndex++) {
-                work->menus[menuIndex].commands[commandIndex].name =
-                    msg00_1_0036DB30[menuIndex * SHOP_MENU_COMMAND_COUNT + commandIndex];
-                work->menus[menuIndex].commands[commandIndex].locked = 0;
-            }
-            work->menus[menuIndex].commands[commandIndex].name = 0;
-        }
-        if (menuIndex == SHOP_MENU_MAIN) {
-            if (MenuShopWork->noCategories != 0)
-                work->menus[menuIndex].commands[SHOP_MODE_BUY].locked = 1;
-            if (MenuShopWork->equipmentStatus == 0)
-                work->menus[menuIndex].commands[SHOP_MODE_TUNE_AGWS].locked = 1;
-        }
-        return work->menus[menuIndex].commands;
-    }
-
     int i;
 
     switch (task->state) {
@@ -1660,7 +1339,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
             work->menus[i].window.close_callback = x1_MenuSelectWindow;
             work->menus[i].window.tag_id = x1_menuShopMenuTagText;
             work->menus[i].panel.x1_cursor = 0;
-            work->menus[i].panel.commands = ListMake(i);
+            work->menus[i].panel.commands = MenuShopSelectListMake(work, i);
             work->menus[i].panel.rows = 2;
             work->menus[i].window.state = WINDOW_STATE_OPEN_REQUEST;
             x1_WindowDXMain(&work->menus[i].window);
@@ -1720,17 +1399,16 @@ static void MenuShopSelect(TskObject *task, void *data) {
             work->menus[SHOP_MENU_AGWS].panel.x1_cursor = shop->sortOption;
             break;
         case SHOP_STATE_CONFIRM: {
-            unsigned char *mode = &shop->mode;
             unsigned char updatePopup;
 
             updatePopup = shop->stateFlags & SHOP_FLAG_STATE_ENTERED;
 
             /* Heading and position of the confirm popup depend on the mode and category. */
             if (updatePopup) {
-                switch (*mode) {
+                switch (shop->mode) {
                 case SHOP_MODE_BUY:
                     work->choices[0].panel.heading = msg01_2_0036DB50[0];
-                    switch (mode[1]) {
+                    switch (shop->category) {
                     case SHOP_CAT_ITEM:
                         work->choices[0].window.x = SHOP_PANEL_HIDDEN_X;
                         work->choices[0].window.y = 256;
@@ -1755,7 +1433,7 @@ static void MenuShopSelect(TskObject *task, void *data) {
                     break;
                 default:
                     work->choices[0].panel.heading = msg01_2_0036DB50[1];
-                    switch (mode[1]) {
+                    switch (shop->category) {
                     case SHOP_CAT_ITEM:
                     case SHOP_CAT_CARD:
                         work->choices[0].window.x = SHOP_PANEL_HIDDEN_X;
@@ -1853,7 +1531,7 @@ void x1_MenuShopSortSet(int list, int type, int order, int option) {
         int i = 0;
 
         if (table.entries[type].count > 0) {
-            const short *itemIds = table.entries[type].itemIds;
+            const unsigned short *itemIds = table.entries[type].itemIds;
 
             do {
                 int itemId = *itemIds++;
@@ -1883,7 +1561,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
     int party;
     int remaining;
     short *equipment;
-    struct MenuShopEquipRecord *unit;
+    CalcUnitParam *unit;
 
     memset(selectedSlot, 0, sizeof(selectedSlot));
     selectedSlot[1] = 1;
@@ -1904,7 +1582,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
-            if (unit->itemIds[0][selectedSlot[partyIds[party] - 1]] == selectedItem)
+            if (unit->weaponId[selectedSlot[partyIds[party] - 1]] == selectedItem)
                 matches++;
         }
         break;
@@ -1913,7 +1591,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
-            if (unit->itemIds[2][selectedSlot[partyIds[party] - 1]] == selectedItem)
+            if (unit->attachmentId[selectedSlot[partyIds[party] - 1]] == selectedItem)
                 matches++;
         }
         break;
@@ -1922,7 +1600,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
-            for (equipment = unit->itemIds[1], remaining = 2; remaining >= 0; equipment++, remaining--) {
+            for (equipment = unit->accessoryId, remaining = 2; remaining >= 0; equipment++, remaining--) {
                 if (*equipment == selectedItem)
                     matches++;
             }
@@ -1933,7 +1611,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
-            for (equipment = unit->itemIds[0], remaining = 2; remaining >= 0; equipment++, remaining--) {
+            for (equipment = unit->weaponId, remaining = 2; remaining >= 0; equipment++, remaining--) {
                 if (*equipment == selectedItem)
                     matches++;
             }
@@ -1944,7 +1622,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
-            for (equipment = unit->itemIds[2], remaining = 2; remaining >= 0; equipment++, remaining--) {
+            for (equipment = unit->attachmentId, remaining = 2; remaining >= 0; equipment++, remaining--) {
                 if (*equipment == selectedItem)
                     matches++;
             }
@@ -1955,7 +1633,7 @@ int x1_subMenuShopEquipCheck(int item, int category) {
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(partyIds[party]);
             if (unit == NULL)
                 return 0;
-            for (equipment = unit->itemIds[1], remaining = 2; remaining >= 0; equipment++, remaining--) {
+            for (equipment = unit->accessoryId, remaining = 2; remaining >= 0; equipment++, remaining--) {
                 if (*equipment == selectedItem)
                     matches++;
             }
@@ -1980,8 +1658,8 @@ int x1_MenuShopNoSaleCheck(int item) {
 
     switch (category) {
     case ITEM_KIND_ITEM: flags = X1_OVERLAY_CALL(1, x1_dataItmGet)(itemId)->flags; break;
-    case ITEM_KIND_WEAPON: flags = x1_dataWpnGet(itemId)->flags; break;
-    case ITEM_KIND_BULLET: flags = x1_dataAttGet(itemId)->flags; break;
+    case ITEM_KIND_WEAPON: flags = X1_OVERLAY_CALL(1, x1_dataWpnGet)(itemId)->flags; break;
+    case ITEM_KIND_BULLET: flags = X1_OVERLAY_CALL(1, x1_dataAttGet)(itemId)->flags; break;
     case ITEM_KIND_ACCESSORY: flags = X1_OVERLAY_CALL(1, x1_dataAccGet)(itemId)->flags; break;
     }
 
@@ -2039,16 +1717,16 @@ int x1_MenuShopListChange00(int list) {
     } else {
         sortOptions = x1_menuShopSortOptionTable;
         x1_MenuSortSet(0, sortOptions.entries[MenuShopWork->category].type,
-                    sortOptions.entries[MenuShopWork->category].order);
+                       sortOptions.entries[MenuShopWork->category].order);
         x1_MenuListMake(0, 0);
         x1_MenuShopListColorChange(0, 0);
     }
     rowCounts = x1_menuShopRowCountTable;
-    shop = MenuShopWorkRead();
+    shop = MenuShopWork;
     columns = 1;
     drawFlags = 7;
     width = SHOP_LIST_WIDTH - shop->mode * 32;
-    window = MenuShopWinSPRead();
+    window = MenuShopWinSP;
     window->width = width;
     window->height = rowCounts.values[shop->category + shop->mode * SHOP_CAT_COUNT] * SHOP_LIST_ROW_HEIGHT + 6;
     window->rows = rowCounts.values[shop->category + shop->mode * SHOP_CAT_COUNT];
@@ -2111,7 +1789,7 @@ static void MenuShopList(TskObject *task, void *data) {
     case 0:
         work->window.x = SHOP_LIST_HIDDEN_X;
         work->window.y = SHOP_LIST_Y;
-        work->color = SHOP_DEPTH_LIST;
+        work->depth = SHOP_DEPTH_LIST;
         work->window.style = SHOP_DEPTH_LIST;
         work->window.draw_flags = 7;
         work->window.title = x1_menuShopBlankText;
@@ -2216,9 +1894,6 @@ static void MenuShopEx(TskObject *task, void *data) {
     short totalY[1];
     int i;
     int j;
-    extern unsigned short *X1_OVERLAY_CALL(1, x1_dataAttGet)(int item);
-    extern int x1_MenuWeaponEquipCheck(int unit, int item, int mode);
-    extern int x1_MenuAccessoryEquipCheck(int unit, int item, int mode);
 
     switch (task->state) {
     case 0:
@@ -2248,44 +1923,21 @@ static void MenuShopEx(TskObject *task, void *data) {
         }
         work->parties[0].ribbon.height = 0x30;
         for (j = 0; j < (*shop)->partyCount; j++) {
-            x1_eSpriteSet(&work->parties[0].sprites[j],
-                       x1_MenuFaceEpidGet(*(short *)((char *)(*shop)->partyIds + (j << 1)), 1));
-            work->parties[0].sprites[j].depth = work->depth + 2;
+            x1_eSpriteSet(&work->parties[0].sprites[j], x1_MenuFaceEpidGet((*shop)->partyIds[j], 1));
+            work->parties[0].sprites[j].work = work->depth + 2;
         }
         work->parties[1].ribbon.height = 0x60;
         for (j = 0; j < (*shop)->unitCount; j++) {
-            x1_eSpriteSet(&work->parties[1].sprites[j],
-                       x1_MenuFaceEpidGet(*(short *)((char *)(*shop)->unitIds + (j << 1)), 1));
-            work->parties[1].sprites[j].depth = work->depth + 2;
+            x1_eSpriteSet(&work->parties[1].sprites[j], x1_MenuFaceEpidGet((*shop)->unitIds[j], 1));
+            work->parties[1].sprites[j].work = work->depth + 2;
         }
         x1_eRibbonSet(&work->equipment.ribbon, 3);
-        {
-            const char **labels;
-            short width, height, left, top;
-            int style;
-
-            left = SHOP_PANEL_HIDDEN_X;
-            {
-                const char *head = *(const char **)(void *)&work->equipment.ribbon;
-
-                *(const char **)(void *)&work->equipment.ribbon = head;
-            }
-            style = ((union {
-                         int value;
-                         short half[2];
-                     } *)(void *)&work->depth)
-                        ->value;
-            labels = msg00_5_0036DB68;
-            top = 0x93;
-            height = 0x18;
-            width = SHOP_PANEL_WIDTH;
-            work->equipment.ribbon.x = left;
-            work->equipment.ribbon.width = width;
-            work->equipment.ribbon.work = style;
-            work->equipment.ribbon.height = height;
-            work->equipment.ribbon.y = top;
-            x1_eTagFontSet(&work->equipment.label, labels[3]);
-        }
+        work->equipment.ribbon.x = SHOP_PANEL_HIDDEN_X;
+        work->equipment.ribbon.width = SHOP_PANEL_WIDTH;
+        work->equipment.ribbon.work = work->depth;
+        work->equipment.ribbon.height = 0x18;
+        work->equipment.ribbon.y = 0x93;
+        x1_eTagFontSet(&work->equipment.label, msg00_5_0036DB68[3]);
         work->equipment.label.work = work->depth + 2;
         x1_eNumberSet(&work->equipment.number, 0);
         work->equipment.number.work = work->depth + 2;
@@ -2427,31 +2079,30 @@ static void MenuShopEx(TskObject *task, void *data) {
 
                     usable = 0;
                     if ((*shop)->modelId != 0) {
-                        switch (((short *)&(*shop)->itemId)[1]) {
+                        switch (SHOP_ITEM_KIND((*shop)->itemId)) {
                         case ITEM_KIND_WEAPON:
-                            if (x1_MenuWeaponEquipCheck(*(short *)((char *)(*shop)->partyIds + (j << 1)), (*shop)->modelId,
-                                                     0))
+                            if (x1_MenuWeaponEquipCheck((*shop)->partyIds[j], (*shop)->modelId))
                                 usable = 1;
                             break;
                         case ITEM_KIND_ACCESSORY:
-                            if (x1_MenuAccessoryEquipCheck(*(short *)((char *)(*shop)->partyIds + (j << 1)),
-                                                        (*shop)->modelId, -1))
+                            if (x1_MenuAccessoryEquipCheck((*shop)->partyIds[j], (*shop)->modelId, -1))
                                 usable = 1;
                             break;
                         case ITEM_KIND_BULLET:
-                            usable = x1_MenuWeaponEquipCheck(*(short *)((char *)(*shop)->partyIds + (j + j)),
-                                                          ((short *)X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId))[6], 0) != 0;
+                            usable = x1_MenuWeaponEquipCheck(
+                                         (*shop)->partyIds[j],
+                                         X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId)->weaponId) != 0;
                             break;
                         }
                     }
                     if (usable == 1) {
-                        work->parties[i].sprites[j].blue = SHOP_SPRITE_LIT;
-                        work->parties[i].sprites[j].green = SHOP_SPRITE_LIT;
-                        work->parties[i].sprites[j].red = SHOP_SPRITE_LIT;
+                        work->parties[i].sprites[j].color[2] = SHOP_SPRITE_LIT;
+                        work->parties[i].sprites[j].color[1] = SHOP_SPRITE_LIT;
+                        work->parties[i].sprites[j].color[0] = SHOP_SPRITE_LIT;
                     } else {
-                        work->parties[i].sprites[j].blue = SHOP_SPRITE_DIM;
-                        work->parties[i].sprites[j].green = SHOP_SPRITE_DIM;
-                        work->parties[i].sprites[j].red = SHOP_SPRITE_DIM;
+                        work->parties[i].sprites[j].color[2] = SHOP_SPRITE_DIM;
+                        work->parties[i].sprites[j].color[1] = SHOP_SPRITE_DIM;
+                        work->parties[i].sprites[j].color[0] = SHOP_SPRITE_DIM;
                     }
                     work->parties[i].sprites[j].x = work->parties[i].ribbon.x + (j % 4) * 20 + 0x40;
                     work->parties[i].sprites[j].y = work->parties[i].ribbon.y + (j / 4) * 24;
@@ -2462,37 +2113,35 @@ static void MenuShopEx(TskObject *task, void *data) {
                     int usable;
 
                     usable = 0;
-                    x1_eSpriteSet(&work->parties[i].sprites[j],
-                               x1_MenuFaceEpidGet(*(short *)((char *)(*shop)->unitIds + (j << 1)), 1));
+                    x1_eSpriteSet(&work->parties[i].sprites[j], x1_MenuFaceEpidGet((*shop)->unitIds[j], 1));
                     if ((*shop)->modelId != 0) {
-                        switch (((short *)&(*shop)->itemId)[1]) {
+                        switch (SHOP_ITEM_KIND((*shop)->itemId)) {
                         case ITEM_KIND_WEAPON:
-                            if (x1_MenuWeaponEquipCheck(*(short *)((char *)(*shop)->unitIds + (j << 1)), (*shop)->modelId,
-                                                     0))
+                            if (x1_MenuWeaponEquipCheck((*shop)->unitIds[j], (*shop)->modelId))
                                 usable = 1;
                             break;
                         case ITEM_KIND_ACCESSORY:
-                            if (x1_MenuAccessoryEquipCheck(*(short *)((char *)(*shop)->unitIds + (j << 1)),
-                                                        (*shop)->modelId, -1))
+                            if (x1_MenuAccessoryEquipCheck((*shop)->unitIds[j], (*shop)->modelId, -1))
                                 usable = 1;
                             break;
                         case ITEM_KIND_BULLET:
-                            usable = x1_MenuWeaponEquipCheck(*(short *)((char *)(*shop)->unitIds + (j << 1)),
-                                                          ((short *)X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId))[6], 0) != 0;
+                            usable = x1_MenuWeaponEquipCheck(
+                                         (*shop)->unitIds[j],
+                                         X1_OVERLAY_CALL(1, x1_dataAttGet)((*shop)->modelId)->weaponId) != 0;
                             break;
                         }
                     }
                     if (usable == 1) {
-                        work->parties[i].sprites[j].blue = SHOP_SPRITE_LIT;
-                        work->parties[i].sprites[j].green = SHOP_SPRITE_LIT;
-                        work->parties[i].sprites[j].red = SHOP_SPRITE_LIT;
+                        work->parties[i].sprites[j].color[2] = SHOP_SPRITE_LIT;
+                        work->parties[i].sprites[j].color[1] = SHOP_SPRITE_LIT;
+                        work->parties[i].sprites[j].color[0] = SHOP_SPRITE_LIT;
                     } else {
-                        work->parties[i].sprites[j].blue = SHOP_SPRITE_DIM;
-                        work->parties[i].sprites[j].green = SHOP_SPRITE_DIM;
-                        work->parties[i].sprites[j].red = SHOP_SPRITE_DIM;
+                        work->parties[i].sprites[j].color[2] = SHOP_SPRITE_DIM;
+                        work->parties[i].sprites[j].color[1] = SHOP_SPRITE_DIM;
+                        work->parties[i].sprites[j].color[0] = SHOP_SPRITE_DIM;
                     }
                     work->parties[i].sprites[j].x = work->parties[i].ribbon.x + (j & 1) * 64 + 0x40;
-                    work->parties[i].sprites[j].depth = work->parties[i].ribbon.work + 2;
+                    work->parties[i].sprites[j].work = work->parties[i].ribbon.work + 2;
                     work->parties[i].sprites[j].y = work->parties[i].ribbon.y + (j / 2) * 32;
                     x1_eSpriteMain(&work->parties[i].sprites[j]);
                 }
@@ -2502,7 +2151,7 @@ static void MenuShopEx(TskObject *task, void *data) {
             x1_eTagFontMain(&work->parties[i].label);
         }
         x1_MoveSlide(&work->equipment.ribbon.x, &totalX[0], SHOP_SLIDE_RATE);
-        if ((&work->equipment)[i].ribbon.x == totalX[i])
+        if (work->equipment.ribbon.x == totalX[0])
             x1_MoveSlide(&work->equipment.ribbon.y, &totalY[0], SHOP_SLIDE_RATE);
         x1_eRibbonMain(&work->equipment.ribbon);
         work->equipment.number.x = work->equipment.ribbon.x + 0x40;
@@ -2549,20 +2198,20 @@ static void MenuShopSeisan(TskObject *task, void *data) {
         }
         for (i = 0; i < 2; i++) {
             x1_eSpriteSet(&work->sprites[i], i + 0x705);
-            work->sprites[i].style = work->depth + 2;
+            work->sprites[i].work = work->depth + 2;
         }
         for (i = 0; i < 2; i++) {
             work->quantityDivider[i].red = work->quantityDivider[i].green = work->quantityDivider[i].blue = -0x60;
             work->quantityDivider[i].alpha = -0x80;
-            work->quantityDivider[i].depth = work->depth + 2;
+            work->quantityDivider[i].work = work->depth + 2;
         }
-        work->quantityDividerState = 0;
+        work->quantityDivider[2].work = 0;
         for (i = 0; i < 2; i++) {
             work->moneyDivider[i].red = work->moneyDivider[i].green = work->moneyDivider[i].blue = -0x60;
             work->moneyDivider[i].alpha = -0x80;
-            work->moneyDivider[i].depth = work->depth + 2;
+            work->moneyDivider[i].work = work->depth + 2;
         }
-        work->moneyDividerState = 0;
+        work->moneyDivider[2].work = 0;
         x1_eRibbonSet(&work->ribbon, 0);
         {
             int cellIndex;
@@ -2643,7 +2292,7 @@ static void MenuShopSeisan(TskObject *task, void *data) {
                 }
             }
             i = 0;
-            if (*(MenuShopListIndex *)&selection->listIndex >= 0) {
+            if (selection->listIndex >= 0) {
                 do {
                     work->numbers[i].x = (unsigned short)work->window.x + 0x47;
                     work->numbers[i].y = (unsigned short)work->window.y + ((i % 3) * 0x18 + (i / 3) * 0x4c) + 4;
@@ -2676,52 +2325,42 @@ static void MenuShopSeisan(TskObject *task, void *data) {
 static void MenuShopSeisan02(TskObject *task, void *data) {
     MenuShopSeisan02Work *work = data;
     int i;
-    unsigned char *spriteBase;
     short slideTarget48;
     short slideTargetBack;
     short slideTarget288;
     short slideTarget528;
-    const char **tagSlot;
-    int *spriteWork;
 
     switch (task->state) {
     case 0:
-        work->ticker = SHOP_DEPTH_TOP;
+        work->depth = SHOP_DEPTH_TOP;
         x1_WindowDXSet(&work->window);
         work->window.x = SHOP_PANEL_HIDDEN_X;
         work->window.y = 80;
-        work->window.style = work->ticker;
+        work->window.style = work->depth;
         work->window.width = 208;
         work->window.height = 80;
         work->window.tag_id = x1_menuShopPayText;
-        tagSlot = &work->window.tag_id;
         work->window.state = WINDOW_STATE_OPEN_REQUEST;
         x1_WindowDXMain(&work->window);
         work->window.state = WINDOW_STATE_OPEN;
         for (i = 0; i < 2; i++) {
             x1_eTagFontSet(&work->tags[i], msg01_8_0036DBA0[i]);
-            work->tags[i].work = work->ticker + 2;
+            work->tags[i].work = work->depth + 2;
         }
         for (i = 0; i < 3; i++) {
             x1_eNumberSet(&work->numbers[i], 0);
-            work->numbers[i].work = work->ticker + 2;
+            work->numbers[i].work = work->depth + 2;
         }
-        spriteWork = (int *)((unsigned char *)tagSlot + 896);
         x1_eSpriteSet(&work->sprite, 1798);
-        *spriteWork = work->ticker + 2;
+        work->sprite.work = work->depth + 2;
         for (i = 0; i < 2; i++) {
-            int off = 928 + 12 * i;
-            unsigned char *ent = (unsigned char *)work + off;
-            signed char *stateBase;
-
-            ent[30] = -96;
-            ent[29] = -96;
-            ent[28] = -96;
-            ent[31] = -128;
-            stateBase = &work->window.state;
-            *(int *)(stateBase + off) = work->ticker + 2;
+            work->points[i].red = -96;
+            work->points[i].green = -96;
+            work->points[i].blue = -96;
+            work->points[i].alpha = -128;
+            work->points[i].work = work->depth + 2;
         }
-        work->unmodeled_976 = 0;
+        work->points[2].work = 0;
         work->unmodeled_03 = 0;
         work->state = 0;
         break;
@@ -2790,9 +2429,8 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
             x1_eTagFontMain(&work->tags[i]);
         }
         i = 1;
-        spriteBase = (unsigned char *)work + 896;
-        *(short *)(spriteBase + 16) = work->window.x + 65;
-        *(short *)(spriteBase + 18) = work->window.y + 31;
+        work->sprite.x = work->window.x + 65;
+        work->sprite.y = work->window.y + 31;
         x1_eSpriteMain(&work->sprite);
         work->numbers[0].value = x1_dataMoneyBoxChk();
         if (work->kind == i) {
@@ -2818,7 +2456,7 @@ static void MenuShopSeisan02(TskObject *task, void *data) {
         work->points[1].x = work->window.x + 181;
         work->points[1].y = work->window.y + 51;
         work->points[0].y = work->window.y + 51;
-        x1_endPrintExtFunc(work->ticker, END_PRINT_CMD_LINE, &work->points[0]);
+        x1_endPrintExtFunc(work->depth, END_PRINT_CMD_LINE, &work->points[0]);
         break;
     }
 }
@@ -2849,11 +2487,11 @@ static void MenuShopEx02(TskObject *task, void *data) {
         for (i = 0; i < MenuShopWork->unitCount; i++) {
             unitIds = MenuShopWork->unitIds;
             x1_eSpriteSet(&work->portraits[i], x1_MenuFaceEpidGet(unitIds[i], 0));
-            work->portraits[i].style = work->depth + 2;
+            work->portraits[i].work = work->depth + 2;
         }
-        x1_eCursolSet(&work->x1_cursor, 0);
-        work->x1_cursor.work = work->depth + 4;
-        work->x1_cursor.state = 0;
+        x1_eCursolSet(&work->cursor, 0);
+        work->cursor.work = work->depth + 4;
+        work->cursor.state = 0;
         work->active = work->flags = work->selectionFlags = 0;
         work->state = 0;
         return;
@@ -2877,7 +2515,7 @@ static void MenuShopEx02(TskObject *task, void *data) {
             work->active = 1;
             if (work->state == SHOP_UNITS_RESTORE_OPEN) {
                 work->state = SHOP_UNITS_RESTORE_SHOWN;
-                work->x1_cursor.state = 0x20;
+                work->cursor.state = 0x20;
             } else {
                 work->state = SHOP_UNITS_BUY_SHOWN;
             }
@@ -2908,32 +2546,32 @@ static void MenuShopEx02(TskObject *task, void *data) {
                         canEquip = x1_MenuEngineEquipCheck(currentIds[i], MenuShopWork->equipmentId) != 0;
                     }
                     if (canEquip == 0) {
-                        work->portraits[i].blue = SHOP_SPRITE_DIM;
-                        work->portraits[i].green = SHOP_SPRITE_DIM;
-                        work->portraits[i].red = SHOP_SPRITE_DIM;
+                        work->portraits[i].color[2] = SHOP_SPRITE_DIM;
+                        work->portraits[i].color[1] = SHOP_SPRITE_DIM;
+                        work->portraits[i].color[0] = SHOP_SPRITE_DIM;
                     } else {
-                        work->portraits[i].blue = -0x80;
-                        work->portraits[i].green = -0x80;
-                        work->portraits[i].red = -0x80;
+                        work->portraits[i].color[2] = -0x80;
+                        work->portraits[i].color[1] = -0x80;
+                        work->portraits[i].color[0] = -0x80;
                     }
                 }
-                if (MenuShopWork->state == SHOP_STATE_AGWS_BUY_UNIT && work->x1_cursor.state == 0)
-                    work->x1_cursor.state = 0x20;
+                if (MenuShopWork->state == SHOP_STATE_AGWS_BUY_UNIT && work->cursor.state == 0)
+                    work->cursor.state = 0x20;
                 if (MenuShopWork->state == SHOP_STATE_AGWS_BUY_LIST)
-                    work->x1_cursor.state = 0;
+                    work->cursor.state = 0;
             } else {
                 for (i = 0; i < MenuShopWork->unitCount; i++) {
                     short *unitIds = MenuShopWork->unitIds;
                     x1_eSpriteSet(&work->portraits[i], x1_MenuFaceEpidGet(unitIds[i], 0));
                     unitIds = MenuShopWork->unitIds;
                     if (x1_MenuCharHpCheck(unitIds[i]) != 0) {
-                        work->portraits[i].blue = SHOP_SPRITE_DIM;
-                        work->portraits[i].green = SHOP_SPRITE_DIM;
-                        work->portraits[i].red = SHOP_SPRITE_DIM;
+                        work->portraits[i].color[2] = SHOP_SPRITE_DIM;
+                        work->portraits[i].color[1] = SHOP_SPRITE_DIM;
+                        work->portraits[i].color[0] = SHOP_SPRITE_DIM;
                     } else {
-                        work->portraits[i].blue = -0x80;
-                        work->portraits[i].green = -0x80;
-                        work->portraits[i].red = -0x80;
+                        work->portraits[i].color[2] = -0x80;
+                        work->portraits[i].color[1] = -0x80;
+                        work->portraits[i].color[0] = -0x80;
                     }
                 }
             }
@@ -2944,7 +2582,7 @@ static void MenuShopEx02(TskObject *task, void *data) {
             x1_MoveSlide(&work->ribbon.x, &closeX, SHOP_SLIDE_RATE);
             if (work->ribbon.x == closeX)
                 work->state = SHOP_UNITS_CLOSED;
-            work->x1_cursor.state = 0;
+            work->cursor.state = 0;
             break;
         }
         if (work->active != 0) {
@@ -2955,13 +2593,13 @@ static void MenuShopEx02(TskObject *task, void *data) {
             for (i = 0; i < MenuShopWork->unitCount; i++) {
                 work->portraits[i].x = work->ribbon.x + (i & 1) * 0x40 + 0x40;
                 work->portraits[i].y = work->ribbon.y + (i / 2) * 0x30;
-                work->portraits[i].style = work->depth + 2;
+                work->portraits[i].work = work->depth + 2;
                 x1_eSpriteMain(&work->portraits[i]);
             }
-            work->x1_cursor.x = work->ribbon.x + ((unsigned char)MenuShopWork->unitSelection & 1) * 0x40 + 0x40;
-            work->x1_cursor.y = work->ribbon.y + (MenuShopWork->unitSelection / 2) * 0x30 + 0x10;
-            work->x1_cursor.work = work->depth + 4;
-            x1_eCursolMain(&work->x1_cursor);
+            work->cursor.x = work->ribbon.x + ((unsigned char)MenuShopWork->unitSelection & 1) * 0x40 + 0x40;
+            work->cursor.y = work->ribbon.y + (MenuShopWork->unitSelection / 2) * 0x30 + 0x10;
+            work->cursor.work = work->depth + 4;
+            x1_eCursolMain(&work->cursor);
         }
         break;
     }
@@ -2981,7 +2619,7 @@ static void MenuShopIcon(TskObject *task, void *data) {
         work->depth = SHOP_DEPTH_TOP;
         for (i = 0; i < SHOP_ICON_COUNT; i++) {
             x1_eSpriteSet(&work->sprites[i], spriteIds.ids[i]);
-            work->sprites[i].depth = work->depth;
+            work->sprites[i].work = work->depth;
         }
     }
         {
@@ -2992,9 +2630,9 @@ static void MenuShopIcon(TskObject *task, void *data) {
         for (i = SHOP_ICON_CATEGORY_FIRST; i < SHOP_ICON_COUNT; i++) {
             work->sprites[i].y = 12;
             if (((MenuShopWork->categoryMask >> (i - SHOP_ICON_CATEGORY_FIRST)) & 1) == 0) {
-                work->sprites[i].blue = SHOP_SPRITE_DIM;
-                work->sprites[i].green = SHOP_SPRITE_DIM;
-                work->sprites[i].red = SHOP_SPRITE_DIM;
+                work->sprites[i].color[2] = SHOP_SPRITE_DIM;
+                work->sprites[i].color[1] = SHOP_SPRITE_DIM;
+                work->sprites[i].color[0] = SHOP_SPRITE_DIM;
             }
         }
         work->active = 1;
@@ -3011,9 +2649,9 @@ static void MenuShopIcon(TskObject *task, void *data) {
         case SHOP_STATE_MODE_SELECT:
             if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
                 for (i = SHOP_ICON_CATEGORY_FIRST; i < SHOP_ICON_COUNT; i++) {
-                    work->sprites[i].blue = -0x80;
-                    work->sprites[i].green = -0x80;
-                    work->sprites[i].red = -0x80;
+                    work->sprites[i].color[2] = -0x80;
+                    work->sprites[i].color[1] = -0x80;
+                    work->sprites[i].color[0] = -0x80;
                 }
             }
             if (work->slide != 0)
@@ -3029,13 +2667,13 @@ static void MenuShopIcon(TskObject *task, void *data) {
             if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
                 for (i = SHOP_ICON_CATEGORY_FIRST; i < SHOP_ICON_COUNT; i++) {
                     if (((MenuShopWork->categoryMask >> (i - SHOP_ICON_CATEGORY_FIRST)) & 1) == 0) {
-                        work->sprites[i].blue = SHOP_SPRITE_DIM;
-                        work->sprites[i].green = SHOP_SPRITE_DIM;
-                        work->sprites[i].red = SHOP_SPRITE_DIM;
+                        work->sprites[i].color[2] = SHOP_SPRITE_DIM;
+                        work->sprites[i].color[1] = SHOP_SPRITE_DIM;
+                        work->sprites[i].color[0] = SHOP_SPRITE_DIM;
                     } else {
-                        work->sprites[i].blue = -0x80;
-                        work->sprites[i].green = -0x80;
-                        work->sprites[i].red = -0x80;
+                        work->sprites[i].color[2] = -0x80;
+                        work->sprites[i].color[1] = -0x80;
+                        work->sprites[i].color[0] = -0x80;
                     }
                 }
             }
@@ -3083,7 +2721,7 @@ static void MenuShopIcon(TskObject *task, void *data) {
                 work->sprites[i].x = (int)((float)work->sprites[i].x + cosine * (float)-(work->slide * 2));
                 work->sprites[i].y = 14;
                 alpha = (128.0f - (float)work->slide * 0.0625f * 128.0f) * work->scale;
-                work->sprites[i].alpha = alpha;
+                work->sprites[i].color[3] = (signed char)(int)alpha;
             }
         }
         {
@@ -3095,7 +2733,7 @@ static void MenuShopIcon(TskObject *task, void *data) {
                           x1_xglCos((float)(i - SHOP_ICON_CATEGORY_FIRST) * 0.448798954f) * (float)-(work->slide * 2));
                 work->sprites[i].y = work->categoryLift[i - SHOP_ICON_CATEGORY_FIRST] + 12;
                 alpha = (128.0f - (float)work->slide * 0.0625f * 128.0f) * work->scale;
-                work->sprites[i].alpha = alpha;
+                work->sprites[i].color[3] = (signed char)(int)alpha;
             }
         }
         for (i = 0; i < SHOP_ICON_COUNT; i++)
@@ -3112,40 +2750,44 @@ static void MenuShopIcon(TskObject *task, void *data) {
 void x1_MenuShopParaSet2(int item, int mode) {
     int attack[4];
     int defense[4];
-    MenuShopUnitData savedUnit;
-    ShopCalculatedPara previous;
-    MenuShopUnitData *unit;
-    ShopCalculatedPara *calculated;
+    unsigned char savedUnit[CALC_UNIT_RECORD_SIZE];
+    CalcUnitParam previous;
+    CalcUnitParam *unit;
+    CalcUnitParam *calculated;
     int i;
 
+    /* The comparison is made on unit 3 with nothing equipped. The origin record and the
+     * recalculated copy are the CALC_UNIT_RECORD_SIZE bytes of the original record, so only
+     * those bytes are saved and copied. */
     unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(3);
-    savedUnit = *unit;
+    memcpy(savedUnit, unit, CALC_UNIT_RECORD_SIZE);
     for (i = 0; i < 3; i++) {
-        unit->weaponIds[i] = unit->accessoryIds[i] = unit->attachmentIds[i] = 0;
+        unit->weaponId[i] = unit->accessoryId[i] = unit->attachmentId[i] = 0;
     }
-    previous = *X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(3, attack, defense);
-    previous.attack += (unsigned short)attack[0];
-    previous.physicalDefense += (unsigned short)defense[0];
-    previous.magicDefense += (unsigned short)defense[1];
+    memcpy(&previous, X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(3, attack, defense), CALC_UNIT_RECORD_SIZE);
+    previous.baseAtk += (unsigned short)attack[0];
+    previous.phyDefense += (unsigned short)defense[0];
+    previous.magDefense += (unsigned short)defense[1];
 
+    /* Modes 0 (weapon) and 1 (accessory) both use the first accessory slot, as the original does. */
     switch (mode) {
-    case 0: unit->accessoryIds[0] = item; break;
-    case 1: unit->accessoryIds[0] = item; break;
-    case 2: unit->attachmentIds[0] = item; break;
+    case 0: unit->accessoryId[0] = item; break;
+    case 1: unit->accessoryId[0] = item; break;
+    case 2: unit->attachmentId[0] = item; break;
     }
 
     calculated = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(3, attack, defense);
-    calculated->attack += (unsigned short)attack[0];
-    calculated->physicalDefense += (unsigned short)defense[0];
-    calculated->magicDefense += (unsigned short)defense[1];
-    x1_MenuShopPara.value[0] = calculated->attack - previous.attack;
-    x1_MenuShopPara.value[1] = calculated->physicalDefense - previous.physicalDefense;
-    x1_MenuShopPara.value[2] = calculated->displayStat2 - previous.displayStat2;
-    x1_MenuShopPara.value[3] = calculated->magicDefense - previous.magicDefense;
-    x1_MenuShopPara.value[4] = (signed char)calculated->byteStats[0] - (signed char)previous.byteStats[0];
-    x1_MenuShopPara.value[5] = (signed char)calculated->byteStats[1] - (signed char)previous.byteStats[1];
-    x1_MenuShopPara.value[6] = (signed char)calculated->byteStats[2] - (signed char)previous.byteStats[2];
-    *unit = savedUnit;
+    calculated->baseAtk += (unsigned short)attack[0];
+    calculated->phyDefense += (unsigned short)defense[0];
+    calculated->magDefense += (unsigned short)defense[1];
+    x1_MenuShopPara.value[0] = (unsigned short)calculated->baseAtk - (unsigned short)previous.baseAtk;
+    x1_MenuShopPara.value[1] = (unsigned short)calculated->phyDefense - (unsigned short)previous.phyDefense;
+    x1_MenuShopPara.value[2] = (unsigned short)calculated->magAttack - (unsigned short)previous.magAttack;
+    x1_MenuShopPara.value[3] = (unsigned short)calculated->magDefense - (unsigned short)previous.magDefense;
+    x1_MenuShopPara.value[4] = calculated->hitStat - previous.hitStat;
+    x1_MenuShopPara.value[5] = calculated->evadeStat - previous.evadeStat;
+    x1_MenuShopPara.value[6] = calculated->agility - previous.agility;
+    memcpy(unit, savedUnit, CALC_UNIT_RECORD_SIZE);
 }
 
 /*
@@ -3155,13 +2797,13 @@ void x1_MenuShopParaSet2(int item, int mode) {
 void x1_MenuShopParaSet(unsigned int mode) {
     int attack[4];
     int defense[4];
-    MenuShopEquipmentValues *frame;
-    MenuShopEngineValue *engine;
-    ShopCalculatedPara *calculated;
-    MenuShopUnitData *unit;
+    BattleFramePriceRecord *frame;
+    BattleEnginePriceRecord *engine;
+    CalcUnitParam *calculated;
+    CalcUnitParam *unit;
     MenuShopWorkData *selection;
-    MenuShopWeapon *weapon;
-    MenuShopAccessoryData *accessory;
+    WpnRecord *weapon;
+    BattleAccessoryPriceRecord *accessory;
     short oldEquipment;
     int i;
 
@@ -3171,16 +2813,16 @@ void x1_MenuShopParaSet(unsigned int mode) {
     case SHOP_PARA_FRAME:
         if (MenuShopWork->equipmentId != 0) {
             frame = X1_OVERLAY_CALL(1, x1_dataFrmGet)(MenuShopWork->equipmentId);
-            x1_MenuShopPara.value[0] = frame->value[0];
-            x1_MenuShopPara.value[2] = frame->value[1];
-            x1_MenuShopPara.value[3] = frame->value[2];
-            x1_MenuShopPara.value[4] = frame->value[3];
+            x1_MenuShopPara.value[0] = frame->frameHp;
+            x1_MenuShopPara.value[2] = frame->physicalArmor;
+            x1_MenuShopPara.value[3] = frame->etherArmor;
+            x1_MenuShopPara.value[4] = frame->agility;
         }
         break;
     case SHOP_PARA_ENGINE:
         if (MenuShopWork->equipmentId != 0) {
             engine = X1_OVERLAY_CALL(1, x1_dataEngGet)(MenuShopWork->equipmentId);
-            x1_MenuShopPara.value[1] = engine->value;
+            x1_MenuShopPara.value[1] = engine->drivePower;
         }
         break;
     case SHOP_PARA_RESTORE:
@@ -3230,40 +2872,40 @@ void x1_MenuShopParaSet(unsigned int mode) {
             unit->engineId = oldEquipment;
         break;
     case SHOP_PARA_CHAR_WEAPON:
-        if ((short)(MenuShopWork->itemId >> 16) != ITEM_KIND_WEAPON)
+        if (SHOP_ITEM_KIND(MenuShopWork->itemId) != ITEM_KIND_WEAPON)
             return;
         x1_MenuShopParaSet2(MenuShopWork->modelId, 0);
         return;
     case SHOP_PARA_CHAR_ACCESSORY:
-        if ((short)(MenuShopWork->itemId >> 16) != ITEM_KIND_ACCESSORY)
+        if (SHOP_ITEM_KIND(MenuShopWork->itemId) != ITEM_KIND_ACCESSORY)
             return;
         x1_MenuShopParaSet2(MenuShopWork->modelId, 1);
         return;
     case SHOP_PARA_CHAR_AMMO:
-        if ((short)(MenuShopWork->itemId >> 16) == ITEM_KIND_BULLET)
-            x1_MenuShopPara.value[0] = *X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId);
+        if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_BULLET)
+            x1_MenuShopPara.value[0] = X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId)->attack;
         break;
     case SHOP_PARA_AGWS_WEAPON:
-        if ((short)(MenuShopWork->itemId >> 16) == ITEM_KIND_WEAPON) {
+        if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_WEAPON) {
             weapon = X1_OVERLAY_CALL(1, x1_dataWpnGet)(MenuShopWork->modelId);
-            x1_MenuShopPara.value[1] = weapon->shopParameter1;
-            x1_MenuShopPara.value[2] = weapon->shopParameter2;
+            x1_MenuShopPara.value[1] = weapon->attack;
+            x1_MenuShopPara.value[2] = weapon->physicalArmor;
             x1_MenuShopPara.value[5] = weapon->wagl;
         }
         break;
     case SHOP_PARA_AGWS_ACCESSORY:
-        if ((short)(MenuShopWork->itemId >> 16) == ITEM_KIND_ACCESSORY) {
+        if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_ACCESSORY) {
             accessory = X1_OVERLAY_CALL(1, x1_dataAccGet)(MenuShopWork->modelId);
-            x1_MenuShopPara.value[2] = accessory->shopParameter2;
-            x1_MenuShopPara.value[3] = accessory->shopParameter3;
+            x1_MenuShopPara.value[2] = accessory->phyDefense;
+            x1_MenuShopPara.value[3] = accessory->magicDefense;
         }
         break;
     case SHOP_PARA_AGWS_AMMO:
-        if ((short)(MenuShopWork->itemId >> 16) == ITEM_KIND_BULLET)
-            x1_MenuShopPara.value[1] = *X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId);
+        if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_BULLET)
+            x1_MenuShopPara.value[1] = X1_OVERLAY_CALL(1, x1_dataAttGet)(MenuShopWork->modelId)->attack;
         break;
     case SHOP_PARA_AGWS:
-        if ((short)(MenuShopWork->itemId >> 16) == ITEM_KIND_AGWS) {
+        if (SHOP_ITEM_KIND(MenuShopWork->itemId) == ITEM_KIND_AGWS) {
             x1_MenuAgwsParaSet(MenuShopWork->modelId, 0);
             for (i = 0; i < 6; i++)
                 x1_MenuShopPara.value[i] = x1_MenuAgwsPara.value[i];
@@ -3278,8 +2920,8 @@ void x1_MenuShopParaSet(unsigned int mode) {
  */
 static void MenuShopParameter(TskObject *task, void *data) {
     struct MenuShopParameterDisplay *work = data;
-    struct MenuShopParameterDigits8 characterDigits = x1_menuShopCharacterDigitsTable[0];
-    struct MenuShopParameterDigits7 agwsDigits = x1_menuShopAgwsDigitsTable[0];
+    MenuShopParameterDigits8 characterDigits = x1_menuShopCharacterDigitsTable[0];
+    MenuShopParameterDigits7 agwsDigits = x1_menuShopAgwsDigitsTable[0];
     short targetX;
     int i;
 
@@ -3329,7 +2971,7 @@ static void MenuShopParameter(TskObject *task, void *data) {
                     work->labels[i].render.text = msg00_9[i];
                 for (i = 0; i < work->count; i++) {
                     work->numbers[i].format = 5;
-                    work->numbers[i].x1_digits = characterDigits.x1_digits[i];
+                    work->numbers[i].x1_digits = characterDigits.digits[i];
                     work->numbers[i].colorModeSecond = 0;
                     work->numbers[i].firstOnly = 1;
                     work->numbers[i].value = x1_MenuShopPara.value[i];
@@ -3351,7 +2993,7 @@ static void MenuShopParameter(TskObject *task, void *data) {
                     work->labels[i].render.text = msg01_10[i];
                 for (i = 0; i < work->count; i++) {
                     work->numbers[i].format = 5;
-                    work->numbers[i].x1_digits = agwsDigits.x1_digits[i];
+                    work->numbers[i].x1_digits = agwsDigits.digits[i];
                     work->numbers[i].colorModeSecond = 0;
                     work->numbers[i].firstOnly = 1;
                     work->numbers[i].value = x1_MenuShopPara.value[i];
@@ -3381,7 +3023,7 @@ static void MenuShopParameter(TskObject *task, void *data) {
                 work->labels[i].render.text = msg01_10[i];
             for (i = 0; i < work->count; i++) {
                 work->numbers[i].format = 5;
-                work->numbers[i].x1_digits = agwsDigits.x1_digits[i];
+                work->numbers[i].x1_digits = agwsDigits.digits[i];
                 work->numbers[i].value =
                     (unsigned int)x1_MenuShopPara.value[i] + ((unsigned int)x1_MenuShopPara2.value[i] << 16);
                 work->numbers[i].colorModeSecond = 0;
@@ -3407,7 +3049,7 @@ static void MenuShopParameter(TskObject *task, void *data) {
             for (i = 0; i < work->count; i++) {
                 work->numbers[i].format = 5;
                 work->numbers[i].colorModeSecond = 0;
-                work->numbers[i].x1_digits = agwsDigits.x1_digits[i];
+                work->numbers[i].x1_digits = agwsDigits.digits[i];
                 work->numbers[i].firstOnly = 1;
                 work->numbers[i].value =
                     (unsigned int)x1_MenuShopPara.value[i] + ((unsigned int)x1_MenuShopPara2.value[i] << 16);
@@ -3458,14 +3100,14 @@ static void MenuShopParameter(TskObject *task, void *data) {
 static void MenuShopEx2(TskObject *task, void *data) {
     MenuShopEx2Work *work = data;
     short x;
-    MenuShopWeapon *weapon;
+    WpnRecord *weapon;
 
     switch (task->state) {
     case 0:
-        work->color = SHOP_DEPTH_PARAMETER;
+        work->depth = SHOP_DEPTH_PARAMETER;
         x1_WindowDXSet(&work->window);
         work->window.x = -0xB6;
-        work->window.style = work->color;
+        work->window.style = work->depth;
         work->window.y = 0x100;
         work->window.width = 0xA6;
         work->window.height = 0x1E;
@@ -3475,7 +3117,7 @@ static void MenuShopEx2(TskObject *task, void *data) {
         work->window.state = WINDOW_STATE_OPEN;
         x1_eMessageSet(&work->message, 0);
         work->message.mode = 0x20;
-        work->message.draw_parameter = work->color + 2;
+        work->message.draw_parameter = work->depth + 2;
         break;
 
     case 2:
@@ -3517,13 +3159,13 @@ static void MenuShopLine(TskObject *task, void *data) {
     case 0:
         work->depth = SHOP_DEPTH_TOP;
         for (i = 0; i < 5; i++) {
-            work->vertices[i].rgba.r = work->vertices[i].rgba.g = work->vertices[i].rgba.b = 96;
-            work->vertices[i].rgba.a = 128;
+            work->vertices[i].red = work->vertices[i].green = work->vertices[i].blue = 96;
+            work->vertices[i].alpha = (signed char)0x80;
             work->vertices[i].x = 0;
             work->vertices[i].y = 48;
-            work->vertices[i].depth = work->depth;
+            work->vertices[i].work = work->depth;
         }
-        work->vertices[5].depth = 0;
+        work->vertices[5].work = 0;
         break;
     case 2:
         verticalTarget[0] = 48;
@@ -3552,9 +3194,9 @@ static void MenuShopLine(TskObject *task, void *data) {
         target = targets;
         for (i = 1; i < 5; i++, target++) {
             x1_MoveSlide(&work->vertices[i].x, target, SHOP_SLIDE_RATE);
-            work->vertices[i].rgba.a = work->alpha;
+            work->vertices[i].alpha = work->alpha;
         }
-        work->vertices[0].rgba.a = work->alpha;
+        work->vertices[0].alpha = work->alpha;
         x1_MoveSlide(&work->vertices[2].y, verticalTarget, 8.0f);
         x1_endPrintExtFunc(work->depth, END_PRINT_CMD_LINE, work->vertices);
         break;
@@ -3617,20 +3259,41 @@ void x1_MenuShopInfoSet(void) {
     }
 }
 
-static inline MenuShopSelection *MenuShopSelectionGet(void) {
-    return (MenuShopSelection *)&MenuShopWork->mode;
+/* The bounds of the quantity a purchase may reach, and whether this press has played its
+ * cursor sound yet. */
+typedef struct MenuShopQuantityChange {
+    int maximumQuantity;
+    int calculatedTotal;
+    int playChangeSound;
+    int minimumQuantity;
+} MenuShopQuantityChange;
+
+/* Adds one to the quantity of a purchase while it stays within the limit and the money. */
+static void subMenuShopNumerInc(MenuShopQuantityChange *quantityState) {
+    int unitCost;
+
+    if (MenuShopWork->quantity < quantityState->maximumQuantity) {
+        unitCost = x1_MenuBoxMoneyGet(MenuShopWork->itemId, 0);
+        quantityState->calculatedTotal = unitCost * (MenuShopWork->quantity + 1);
+        if (MenuShopWork->availableMoney >= quantityState->calculatedTotal) {
+            MenuShopWork->quantity++;
+            if (quantityState->playChangeSound != 0) {
+                x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+                quantityState->playChangeSound = 0;
+            }
+        }
+    }
 }
 
-static inline MenuShopItem *MenuShopItemGet(void) {
-    return (MenuShopItem *)&MenuShopWork->listIndex;
-}
-
-static inline MenuShopAgws *MenuShopAgwsGet(void) {
-    return (MenuShopAgws *)&MenuShopWork->unitId;
-}
-
-static inline MenuShopParty *MenuShopPartyGet(void) {
-    return (MenuShopParty *)MenuShopWork->unitIds;
+/* Takes one from the quantity of a purchase down to the minimum. */
+static void subMenuShopNumerDec(MenuShopQuantityChange *quantityState) {
+    if (quantityState->minimumQuantity < MenuShopWork->quantity) {
+        MenuShopWork->quantity = MenuShopWork->quantity - 1;
+        if (quantityState->playChangeSound != 0) {
+            x1_xglSoundEffectNormalID(SE_CURSOR, 0);
+            quantityState->playChangeSound = 0;
+        }
+    }
 }
 
 /*
@@ -3712,9 +3375,9 @@ void x1_MenuShopCore(void) {
         }
         if (MenuShopWork->waitFrames == 0) {
             MenuShopWork->listIndex = x1_WindowSPSelect(MenuShopWinSP, x1_PadData.mappedRepeat);
-            x1_WindowSPKeepSelect(
-                MenuShopWinSP,
-                &x1_MenuKeepSelect[(MenuShopWork->category + MenuShopWork->mode * SHOP_CAT_COUNT) * MENU_KEEP_ENTRY_SIZE]);
+            x1_WindowSPKeepSelect(MenuShopWinSP,
+                                  &x1_MenuKeepSelect[(MenuShopWork->category + MenuShopWork->mode * SHOP_CAT_COUNT) *
+                                                     MENU_KEEP_ENTRY_SIZE]);
             if (MenuShopWork->listIndex >= 0) {
                 MenuShopWork->canEquip =
                     x1_subMenuShopEquipCheck(x1_MenuSortGet(0, MenuShopWork->listIndex), MenuShopWork->category);
@@ -3733,8 +3396,8 @@ void x1_MenuShopCore(void) {
                 int count;
 
                 previousCategory = MenuShopWork->category;
-                x1_WindowSPKeepSelectCheck(
-                    &x1_MenuKeepSelect[(previousCategory + MenuShopWork->mode * SHOP_CAT_COUNT) * MENU_KEEP_ENTRY_SIZE]);
+                x1_WindowSPKeepSelectCheck(&x1_MenuKeepSelect[(previousCategory + MenuShopWork->mode * SHOP_CAT_COUNT) *
+                                                              MENU_KEEP_ENTRY_SIZE]);
                 categoryStep = (x1_PadData.mappedRepeat & PAD_RIGHT) ? 1 : -1;
                 category = MenuShopWork->category;
                 for (count = 0; count < SHOP_CAT_COUNT; count += categoryStep) {
@@ -3754,8 +3417,8 @@ void x1_MenuShopCore(void) {
                     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
                     MenuShopWork->listIndex = x1_MenuShopListChange00(0);
                     if (MenuShopWork->listIndex >= 0) {
-                        MenuShopWork->canEquip =
-                            x1_subMenuShopEquipCheck(x1_MenuSortGet(0, MenuShopWork->listIndex), MenuShopWork->category);
+                        MenuShopWork->canEquip = x1_subMenuShopEquipCheck(x1_MenuSortGet(0, MenuShopWork->listIndex),
+                                                                          MenuShopWork->category);
                         MENU_SHOP_PREVIEW_ITEM(MenuShopWork->listIndex);
                     }
                     MenuShopWork->waitFrames = SHOP_WAIT_ENTER;
@@ -3795,39 +3458,8 @@ void x1_MenuShopCore(void) {
 
     /* Quantity: up and down step by one, left and right by a page. */
     case SHOP_STATE_QUANTITY: {
-        struct MenuShopQuantityChangeState {
-            int maximumQuantity;
-            int calculatedTotal;
-            int playChangeSound;
-            int minimumQuantity;
-        } quantityState;
+        MenuShopQuantityChange quantityState;
         int i;
-
-        void subMenuShopNumerInc(void) {
-            int unitCost;
-
-            if (MenuShopWork->quantity < quantityState.maximumQuantity) {
-                unitCost = x1_MenuBoxMoneyGet(MenuShopWork->itemId, 0);
-                quantityState.calculatedTotal = unitCost * (MenuShopWork->quantity + 1);
-                if (MenuShopWork->availableMoney >= quantityState.calculatedTotal) {
-                    MenuShopWork->quantity++;
-                    if (quantityState.playChangeSound != 0) {
-                        x1_xglSoundEffectNormalID(SE_CURSOR, 0);
-                        quantityState.playChangeSound = 0;
-                    }
-                }
-            }
-        }
-
-        void subMenuShopNumerDec(void) {
-            if (quantityState.minimumQuantity < MenuShopWork->quantity) {
-                MenuShopWork->quantity = MenuShopWork->quantity - 1;
-                if (quantityState.playChangeSound != 0) {
-                    x1_xglSoundEffectNormalID(SE_CURSOR, 0);
-                    quantityState.playChangeSound = 0;
-                }
-            }
-        }
 
         if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
             if (MenuShopWork->category == SHOP_CAT_AGWS) {
@@ -3846,45 +3478,45 @@ void x1_MenuShopCore(void) {
             quantityState.playChangeSound = 1;
             quantityState.calculatedTotal = 0;
             if (x1_PadData.mappedRepeat & PAD_DOWN) {
-                subMenuShopNumerDec();
+                subMenuShopNumerDec(&quantityState);
             }
             if (x1_PadData.mappedRepeat & PAD_UP) {
-                subMenuShopNumerInc();
+                subMenuShopNumerInc(&quantityState);
             }
             if (x1_PadData.mappedRepeat & PAD_RIGHT) {
                 for (i = 0; i < SHOP_QUANTITY_PAGE_STEP; i++) {
-                    subMenuShopNumerInc();
+                    subMenuShopNumerInc(&quantityState);
                 }
             }
             if (x1_PadData.mappedRepeat & PAD_LEFT) {
                 for (i = 0; i < SHOP_QUANTITY_PAGE_STEP; i++) {
-                    subMenuShopNumerDec();
+                    subMenuShopNumerDec(&quantityState);
                 }
             }
         } else {
             int minimumQuantity = 1;
             u8 quantityLimit;
 
-            quantityLimit = MenuShopSelectionGet()->quantityLimit;
-            if ((x1_PadData.mappedRepeat & PAD_DOWN) && MenuShopSelectionGet()->quantity != minimumQuantity) {
-                MenuShopSelectionGet()->quantity--;
+            quantityLimit = MenuShopWork->quantityLimit;
+            if ((x1_PadData.mappedRepeat & PAD_DOWN) && MenuShopWork->quantity != minimumQuantity) {
+                MenuShopWork->quantity--;
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
-            if ((x1_PadData.mappedRepeat & PAD_UP) && MenuShopSelectionGet()->quantity != quantityLimit) {
-                MenuShopSelectionGet()->quantity++;
+            if ((x1_PadData.mappedRepeat & PAD_UP) && MenuShopWork->quantity != quantityLimit) {
+                MenuShopWork->quantity++;
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
-            if ((x1_PadData.mappedRepeat & PAD_RIGHT) && MenuShopSelectionGet()->quantity != quantityLimit) {
-                MenuShopSelectionGet()->quantity += SHOP_QUANTITY_PAGE_STEP;
-                if (MenuShopSelectionGet()->quantity > quantityLimit) {
-                    MenuShopSelectionGet()->quantity = quantityLimit;
+            if ((x1_PadData.mappedRepeat & PAD_RIGHT) && MenuShopWork->quantity != quantityLimit) {
+                MenuShopWork->quantity += SHOP_QUANTITY_PAGE_STEP;
+                if (MenuShopWork->quantity > quantityLimit) {
+                    MenuShopWork->quantity = quantityLimit;
                 }
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
-            if ((x1_PadData.mappedRepeat & PAD_LEFT) && MenuShopSelectionGet()->quantity != minimumQuantity) {
-                MenuShopSelectionGet()->quantity -= SHOP_QUANTITY_PAGE_STEP;
-                if (MenuShopSelectionGet()->quantity < minimumQuantity) {
-                    MenuShopSelectionGet()->quantity = minimumQuantity;
+            if ((x1_PadData.mappedRepeat & PAD_LEFT) && MenuShopWork->quantity != minimumQuantity) {
+                MenuShopWork->quantity -= SHOP_QUANTITY_PAGE_STEP;
+                if (MenuShopWork->quantity < minimumQuantity) {
+                    MenuShopWork->quantity = minimumQuantity;
                 }
                 x1_xglSoundEffectNormalID(SE_CURSOR, 0);
             }
@@ -3914,36 +3546,36 @@ void x1_MenuShopCore(void) {
         }
         MenuShopWork->quantityAction = x1_MenuSelectMove(MenuShopWork->quantityAction, 2, 0);
         if (x1_PadData.half_2a & PAD_CIRCLE) {
-            if (MenuShopSelectionGet()->quantityAction == 0) {
+            if (MenuShopWork->quantityAction == 0) {
                 int i;
 
-                if (MenuShopSelectionGet()->mode == SHOP_MODE_BUY) {
-                    for (i = 0; i < MenuShopSelectionGet()->quantity; i++) {
+                if (MenuShopWork->mode == SHOP_MODE_BUY) {
+                    for (i = 0; i < MenuShopWork->quantity; i++) {
                         x1_MenuBoxInc(x1_MenuSortGet(0, MenuShopWork->listIndex));
                     }
                     x1_dataMoneyBoxDec(x1_MenuBoxMoneyGet(MenuShopWork->itemId, 0) * MenuShopWork->quantity);
                 } else {
-                    for (i = 0; i < MenuShopSelectionGet()->quantity; i++) {
+                    for (i = 0; i < MenuShopWork->quantity; i++) {
                         x1_MenuBoxDec(MenuShopWork->itemId);
                     }
                     x1_dataMoneyBoxInc(x1_MenuBoxMoneyGet(MenuShopWork->itemId, 1) * MenuShopWork->quantity);
                     MenuShopWork->stateFlags |= 0x10;
                 }
                 MenuShopWork->nextState = SHOP_STATE_RESULT;
-            } else if (MenuShopSelectionGet()->category == SHOP_CAT_AGWS) {
+            } else if (MenuShopWork->category == SHOP_CAT_AGWS) {
                 u8 listStates[2] = {SHOP_STATE_BUY_LIST, SHOP_STATE_SELL_LIST};
 
-                MenuShopWork->nextState = *(listStates + MenuShopSelectionGet()->mode);
+                MenuShopWork->nextState = *(listStates + MenuShopWork->mode);
             } else {
                 MenuShopWork->nextState = SHOP_STATE_QUANTITY;
             }
             x1_xglSoundEffectNormalID(SE_DECIDE, 0);
         }
         if (x1_PadData.half_2a & PAD_CROSS) {
-            if (MenuShopSelectionGet()->category == SHOP_CAT_AGWS) {
+            if (MenuShopWork->category == SHOP_CAT_AGWS) {
                 u8 listStates[2] = {SHOP_STATE_BUY_LIST, SHOP_STATE_SELL_LIST};
 
-                MenuShopWork->nextState = *(listStates + MenuShopSelectionGet()->mode);
+                MenuShopWork->nextState = *(listStates + MenuShopWork->mode);
             } else {
                 MenuShopWork->nextState = SHOP_STATE_QUANTITY;
             }
@@ -3959,7 +3591,7 @@ void x1_MenuShopCore(void) {
 
                 MenuShopWork->unitCount = x1_PartyAgwsGet(partyUnitIds);
                 for (i = 0; i < MenuShopWork->unitCount; i++) {
-                    MenuShopPartyGet()->unitIds[i] = partyUnitIds[i];
+                    MenuShopWork->unitIds[i] = partyUnitIds[i];
                 }
                 x1_MenuShopAgwsListChange();
             }
@@ -4038,9 +3670,8 @@ void x1_MenuShopCore(void) {
         if (MenuShopWork->waitFrames != 0) {
             break;
         }
-        MenuShopWork->unitSelection =
-            x1_MenuSelectMove2(MenuShopAgwsGet()->unitSelection, MenuShopAgwsGet()->unitCount, 0);
-        MenuShopAgwsGet()->unitId = MenuShopPartyGet()->unitIds[MenuShopAgwsGet()->unitSelection];
+        MenuShopWork->unitSelection = x1_MenuSelectMove2(MenuShopWork->unitSelection, MenuShopWork->unitCount);
+        MenuShopWork->unitId = MenuShopWork->unitIds[MenuShopWork->unitSelection];
         if (x1_PadData.mappedPressed == PAD_CIRCLE) {
             if (x1_dataMoneyBoxChk() >= SHOP_RESTORE_COST && x1_MenuCharHpCheck(MenuShopWork->unitId) == 0) {
                 MenuShopWork->nextState = SHOP_STATE_RESTORE_CONFIRM;
@@ -4086,12 +3717,13 @@ void x1_MenuShopCore(void) {
         if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
             int repairAttack[4];
             int repairDefense[4];
-            MenuShopUnitData *unit;
-            ShopCalculatedPara *para;
+            CalcUnitParam *unit;
+            CalcUnitParam *para;
 
-            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopPartyGet()->unitIds[MenuShopWork->unitSelection]);
-            para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuShopPartyGet()->unitIds[MenuShopWork->unitSelection], repairAttack, repairDefense);
-            unit->hitPoints = para->maxHp;
+            unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitIds[MenuShopWork->unitSelection]);
+            para = X1_OVERLAY_CALL(1, x1_calcTotalParaMenu)(MenuShopWork->unitIds[MenuShopWork->unitSelection],
+                                                            repairAttack, repairDefense);
+            unit->currentHp = para->maxHp;
             x1_dataMoneyBoxDec(SHOP_RESTORE_COST);
             MenuShopWork->waitFrames = SHOP_WAIT_SHORT;
         }
@@ -4121,11 +3753,11 @@ void x1_MenuShopCore(void) {
                 int unitId;
 
                 itemId = x1_MenuSortGet(0, MenuShopWork->listIndex);
-                MenuShopItemGet()->itemId = itemId;
-                MenuShopItemGet()->modelId = (s16)MenuShopItemGet()->itemId;
-                if (MenuShopItemGet()->listIndex >= 0) {
-                    MenuShopAgwsGet()->equipmentId = MenuShopItemGet()->modelId;
-                    MenuShopAgwsGet()->unitId = SHOP_AGWS_UNIT_FIRST;
+                MenuShopWork->itemId = itemId;
+                MenuShopWork->modelId = (s16)MenuShopWork->itemId;
+                if (MenuShopWork->listIndex >= 0) {
+                    MenuShopWork->equipmentId = MenuShopWork->modelId;
+                    MenuShopWork->unitId = SHOP_AGWS_UNIT_FIRST;
                     for (unitId = SHOP_AGWS_UNIT_FIRST; unitId < SHOP_AGWS_UNIT_END; unitId++) {
                         if (x1_MenuFrameEquipCheck(unitId, MenuShopWork->equipmentId) != 0) {
                             MenuShopWork->unitId = unitId;
@@ -4164,15 +3796,15 @@ void x1_MenuShopCore(void) {
                 int itemId;
 
                 itemId = x1_MenuSortGet(0, MenuShopWork->listIndex);
-                MenuShopItemGet()->itemId = itemId;
-                MenuShopItemGet()->modelId = (s16)MenuShopItemGet()->itemId;
-                MenuShopWork->equipmentId = MenuShopItemGet()->modelId;
+                MenuShopWork->itemId = itemId;
+                MenuShopWork->modelId = (s16)MenuShopWork->itemId;
+                MenuShopWork->equipmentId = MenuShopWork->modelId;
             }
         }
         break;
 
     case SHOP_STATE_AGWS_BUY_UNIT: {
-        MenuShopUnitData *unit;
+        CalcUnitParam *unit;
         int unitSelection;
         int canEquip;
         s16 previousEquipmentId;
@@ -4180,17 +3812,17 @@ void x1_MenuShopCore(void) {
         if (MenuShopWork->waitFrames != 0) {
             break;
         }
-        unitSelection = x1_MenuSelectMove2(MenuShopAgwsGet()->unitSelection, MenuShopAgwsGet()->unitCount, 0);
-        if (MenuShopAgwsGet()->unitSelection != unitSelection) {
-            x1_MenuAgwsParaSet(MenuShopAgwsGet()->unitId, 10);
+        unitSelection = x1_MenuSelectMove2(MenuShopWork->unitSelection, MenuShopWork->unitCount);
+        if (MenuShopWork->unitSelection != unitSelection) {
+            x1_MenuAgwsParaSet(MenuShopWork->unitId, 10);
         }
         MenuShopWork->unitSelection = unitSelection;
-        MenuShopAgwsGet()->unitId = MenuShopPartyGet()->unitIds[MenuShopAgwsGet()->unitSelection];
+        MenuShopWork->unitId = MenuShopWork->unitIds[MenuShopWork->unitSelection];
         if (x1_PadData.mappedPressed == PAD_CIRCLE) {
-            if (MenuShopAgwsGet()->sort_mode_selector != 0) {
-                canEquip = x1_MenuFrameEquipCheck(MenuShopAgwsGet()->unitId, MenuShopAgwsGet()->equipmentId);
+            if (MenuShopWork->sort_mode_selector != 0) {
+                canEquip = x1_MenuFrameEquipCheck(MenuShopWork->unitId, MenuShopWork->equipmentId);
             } else {
-                canEquip = x1_MenuEngineEquipCheck(MenuShopAgwsGet()->unitId, MenuShopAgwsGet()->equipmentId);
+                canEquip = x1_MenuEngineEquipCheck(MenuShopWork->unitId, MenuShopWork->equipmentId);
             }
             if (canEquip != 0) {
                 MenuShopWork->nextState = SHOP_STATE_AGWS_BUY_CONFIRM;
@@ -4204,12 +3836,12 @@ void x1_MenuShopCore(void) {
             x1_xglSoundEffectNormalID(SE_CANCEL, 0);
         }
         unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
-        if (MenuShopAgwsGet()->sort_mode_selector != 0) {
+        if (MenuShopWork->sort_mode_selector != 0) {
             previousEquipmentId = unit->frameId;
-            unit->frameId = MenuShopAgwsGet()->equipmentId;
+            unit->frameId = MenuShopWork->equipmentId;
         } else {
             previousEquipmentId = unit->engineId;
-            unit->engineId = MenuShopAgwsGet()->equipmentId;
+            unit->engineId = MenuShopWork->equipmentId;
         }
         x1_MenuAgwsParaSet(MenuShopWork->unitId, 1);
         if (MenuShopWork->sort_mode_selector != 0) {
@@ -4246,20 +3878,20 @@ void x1_MenuShopCore(void) {
 
     case SHOP_STATE_AGWS_BUY_DONE:
         if (MenuShopWork->stateFlags & SHOP_FLAG_STATE_ENTERED) {
-            MenuShopUnitData *unit;
+            CalcUnitParam *unit;
             int equipmentKey;
 
             unit = X1_OVERLAY_CALL(1, x1_dataUnitOrgGet)(MenuShopWork->unitId);
-            if (MenuShopAgwsGet()->sort_mode_selector != 0) {
-                unit->frameId = MenuShopAgwsGet()->equipmentId;
+            if (MenuShopWork->sort_mode_selector != 0) {
+                unit->frameId = MenuShopWork->equipmentId;
             } else {
-                unit->engineId = MenuShopAgwsGet()->equipmentId;
+                unit->engineId = MenuShopWork->equipmentId;
             }
             x1_MenuAgwsParaSet(MenuShopWork->unitId, 0);
-            if (MenuShopAgwsGet()->sort_mode_selector != 0) {
-                equipmentKey = (u16)MenuShopAgwsGet()->equipmentId + ITEM_KEY_FRAME;
+            if (MenuShopWork->sort_mode_selector != 0) {
+                equipmentKey = (u16)MenuShopWork->equipmentId + ITEM_KEY_FRAME;
             } else {
-                equipmentKey = (u16)MenuShopAgwsGet()->equipmentId + ITEM_KEY_ENGINE;
+                equipmentKey = (u16)MenuShopWork->equipmentId + ITEM_KEY_ENGINE;
             }
             x1_dataMoneyBoxDec(x1_MenuBoxMoneyGet(equipmentKey, 0));
             x1_MenuShopListColorChange(0, 2);
@@ -4295,6 +3927,32 @@ void x1_MenuShopCore(void) {
 }
 
 /*
+ * The read of shopdata.bin. The original read it with MenuLoadFile and waited for
+ * MenuLoadSync to fall to zero. That count only covers reads that have started, and the
+ * port's MenuFontLoad (window_tex_load.c) starts the font read without the menu's callback,
+ * so the reads queued behind it are not counted yet and the count can be zero before the
+ * table arrives. The shop counts its table's read through the menu's count as the original
+ * did and also waits for the end of that read.
+ */
+static int MenuShopDataLoaded;
+
+static void MenuShopDataLoadCallback(int event, int value) {
+    switch (event) {
+    case CD_EVENT_SIZE: ++x1_MenuLoadCount; break;
+    case CD_EVENT_DONE:
+        --x1_MenuLoadCount;
+        MenuShopDataLoaded = 1;
+        break;
+    case -1:
+    case -2:
+        x1_MenuLoadCount = event;
+        MenuShopDataLoaded = 1;
+        break;
+    }
+    (void)value;
+}
+
+/*
  * Runs the shop menu for `shopType` (1-based row of the shop data): sets up the
  * workspace and the UI tasks, loads the data, then runs MenuShopCore until the
  * shop reaches SHOP_STATE_END.
@@ -4303,122 +3961,51 @@ void x1_MenuShopMain(int shopType) {
     int partyIds[16];
     unsigned char *workspace;
     unsigned char *modelMemory;
+    MenuShopScreen *screen;
     int memberIndex;
     int unitCount;
 
-    extern unsigned int x1_GameLoopState[];
-    extern XglTaskScheduler *MenuShopTask;
-    extern unsigned char *ShopDataBufTop;
-    extern const char x1_menuShopDataPath[];
-    extern void *x1_MenuWorkEndGet(void);
-    extern unsigned char *x1_MenuBgTaskInit(unsigned char *work, int cameraId);
-    extern void *x1_xglTaskInitial(void *pool, int capacity, int flags);
-    extern void *x1_MenuModelInit(void *workStart);
-    extern unsigned char *x1_GameResourceWorkAlloc(int size);
-    extern void x1_MenuModelMemoryInit(void *base, int size);
-    extern void x1_MenuModelMemorySet(int count);
-    extern void x1_MenuModelMenuMotionLoad(void);
-    extern void x1_MenuWorkEndCheck(void *workEnd);
-    extern void x1_MenuLoadInit(void);
-    extern void x1_MenuLoadCancel(void);
-    extern int x1_MenuLoadSync(void);
-    extern void x1_MenuLoadFile(const char *name, void *buffer);
-    extern void x1_MenuBgTaskMain(void);
-    extern void x1_MenuBgTaskBreak(void);
-    extern void x1_MenuCfTaikiPush(void);
-    extern void x1_MenuCfTaikiPop(void);
-    extern void x1_MenuGameDataPush(void);
-    extern void x1_MenuGameDataPop(void);
-    extern void x1_endPrintInit(void);
-    extern void x1_endBackTexDraw(void *color);
-    extern void x1_MenuFontLoad(int font, int option);
-    extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
-    extern int x1_MenuEquipStealMaskCheck(void);
-    extern void x1_MenuModelMain(void);
-    extern void x1_MenuModelAllBreak(void);
-    extern void x1_nmlModelFlush(void);
-    extern void x1_GameResourceWorkReload(void);
-    extern void x1_GameCfPlayerLoadResource(int mode);
-    extern void x1_MenuShopCore(void);
-    extern void x1_endPrintExtFunc(int depth, int mode, void *vertices);
-    extern void x1_endPrintDirectFrameCopy(XglPacket * packet, int x, int y);
-    extern void x1_xglStudioChange(int mode);
-
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.width << 5, x1_sRender.height << 5);
-    x1_GameLoopState[4] |= GAME_LOOP_FLAG_MENU_OPEN;
+    /* The original copied the field picture into the other frame buffer here and back after
+     * the menu flag is set, so that the frozen field stays behind the shop. The renderer keeps
+     * the last frame itself, so the calls only mark the points. */
+    x1_endPrintDirectFrameCopy(0, x1_sRender.width << 5, x1_sRender.height << 5);
+    x1_GameLoopState.flags |= GAME_FLAG_UMN;
     x1_xglSleep();
     x1_endPrintInit();
-    x1_GameLoopState[4] |= GAME_LOOP_FLAG_MENU_OPEN;
+    x1_GameLoopState.flags |= GAME_FLAG_UMN;
     x1_MenuCfTaikiPush();
     x1_MenuGameDataPush();
     x1_xglStudioChange(0);
-    x1_endPrintDirectFrameCopy(x1_xglPacketGetCurrent(), x1_sRender.height << 5, x1_sRender.flip_base << 5);
+    x1_endPrintDirectFrameCopy(0, x1_sRender.height << 5, x1_sRender.flip_base << 5);
 
-    workspace = (unsigned char *)(((uintptr_t)x1_MenuWorkEndGet() + 127) & ~(uintptr_t)127);
+    /* The work area after the menu's: the shop table, the control block, the background
+     * tasks, the scheduler and the work record of each task, in the original's order. */
+    workspace = __builtin_align_up((unsigned char *)x1_MenuWorkEndGet(), 128);
     ShopDataBufTop = workspace;
-    {
-        MenuShopWorkData *initialWork = MenuShopAlignBuffer(workspace + SHOP_DATA_BUFFER_SIZE, 2048);
-        MenuShopWork = initialWork;
-        workspace = (unsigned char *)initialWork + SHOP_WORK_SIZE;
-        memset(initialWork, 0, SHOP_WORK_SIZE);
-    }
+    MenuShopWork = (MenuShopWorkData *)__builtin_align_up(workspace + SHOP_DATA_BUFFER_SIZE, 2048);
+    workspace = (unsigned char *)(MenuShopWork + 1);
+    memset(MenuShopWork, 0, sizeof(*MenuShopWork));
     workspace = x1_MenuBgTaskInit(workspace, 3);
     MenuShopTask = (XglTaskScheduler *)workspace;
     workspace = x1_xglTaskInitial(workspace, SHOP_TASK_COUNT, 0);
+    screen = __builtin_align_up((MenuShopScreen *)workspace, _Alignof(MenuShopScreen));
+    workspace = (unsigned char *)(screen + 1);
 
-    /* Create the UI tasks, each on its own slice of the workspace. */
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopPas, workspace);
-    workspace += SHOP_PAS_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopInfo, workspace);
-    workspace += SHOP_INFO_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopList, workspace);
-    MenuShopWinSP = (WindowSPCursor *)(workspace + 12);
-    workspace += SHOP_LIST_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopSelect, workspace);
-    workspace += SHOP_SELECT_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopEx, workspace);
-    workspace += SHOP_EX_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopEx2, workspace);
-    workspace += SHOP_EX2_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopEx02, workspace);
-    workspace += SHOP_EX02_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopSeisan, workspace);
-    workspace += SHOP_SEISAN_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopSeisan02, workspace);
-    workspace += SHOP_SEISAN02_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopIcon, workspace);
-    workspace += SHOP_ICON_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopParameter, workspace);
-    workspace += SHOP_PARAMETER_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopLine, workspace);
-    workspace += SHOP_LINE_SIZE;
-    TskObjectSet3((TskObject *)x1_xglTaskEntryNext(MenuShopTask, (int (*)(XglTaskPrefix *))tskTskMain3,
-                                                MenuShopTask != 0 ? MenuShopTask->active_tail : 0),
-                  MenuShopModelMain, 0);
+    /* Create the UI tasks, each on its own work record. */
+    MenuShopTaskAdd(MenuShopPas, &screen->pas);
+    MenuShopTaskAdd(MenuShopInfo, &screen->info);
+    MenuShopTaskAdd(MenuShopList, &screen->list);
+    MenuShopWinSP = &screen->list.window;
+    MenuShopTaskAdd(MenuShopSelect, &screen->select);
+    MenuShopTaskAdd(MenuShopEx, &screen->ex);
+    MenuShopTaskAdd(MenuShopEx2, &screen->ex2);
+    MenuShopTaskAdd(MenuShopEx02, &screen->ex02);
+    MenuShopTaskAdd(MenuShopSeisan, &screen->seisan);
+    MenuShopTaskAdd(MenuShopSeisan02, &screen->seisan02);
+    MenuShopTaskAdd(MenuShopIcon, &screen->icon);
+    MenuShopTaskAdd(MenuShopParameter, &screen->parameter);
+    MenuShopTaskAdd(MenuShopLine, &screen->line);
+    MenuShopTaskAdd(MenuShopModelMain, 0);
     workspace = x1_MenuModelInit(workspace);
 
     modelMemory = x1_GameResourceWorkAlloc(SHOP_MODEL_MEMORY_SIZE);
@@ -4426,22 +4013,23 @@ void x1_MenuShopMain(int shopType) {
     x1_MenuModelMemoryInit(modelMemory, SHOP_MODEL_MEMORY_SIZE);
     x1_MenuModelMemorySet(20);
     x1_MenuModelMenuMotionLoad();
-    x1_MenuWorkEndCheck(workspace);
+    x1_MenuWorkEndCheck();
     x1_MenuLoadInit();
-    x1_endBackTexDraw((void *)-1);
+    x1_endBackTexDraw((unsigned char *)-1);
     x1_xglSleep();
     x1_MenuFontLoad(1, 1);
     x1_WindowTexLoad(0, 0x10001);
     x1_WindowTexLoad(0, 0x10002);
-    x1_MenuLoadFile(x1_menuShopDataPath, ShopDataBufTop);
+    MenuShopDataLoaded = 0;
+    x1_xglCdReadFileCallback(x1_menuShopDataPath, ShopDataBufTop, 1, MenuShopDataLoadCallback);
     x1_xglSoundEffectNormalID(SE_DECIDE, 0);
 
-    while (x1_MenuLoadSync() != 0) {
+    while (x1_MenuLoadSync() != 0 || MenuShopDataLoaded == 0) {
         x1_MenuBgTaskMain();
         x1_xglSleep();
     }
 
-    ShopData = ((const MenuShopData *)ShopDataBufTop)[shopType - 1];
+    memcpy(&ShopData, ShopDataBufTop + (shopType - 1) * sizeof(MenuShopData), sizeof(MenuShopData));
     if (shopType == SHOP_TYPE_SELL_ONLY)
         MenuShopWork->noCategories = 1;
     if (shopType == 6 && x1_MenuEquipStealMaskCheck() == 1)
@@ -4450,27 +4038,12 @@ void x1_MenuShopMain(int shopType) {
     MenuShopWork->nextState = SHOP_STATE_MODE_SELECT;
     x1_MenuKeepSelectReset();
     MenuShopWork->partyCount = x1_PartyAllPartyGet(partyIds, 1);
-    {
-        MenuShopWorkData *partyWork = MenuShopWork;
-        memberIndex = 0;
-        if (partyWork->partyCount > 0) {
-            int *partySource = partyIds;
-            do {
-                MenuShopAppendPartyId(partyWork, &memberIndex, &partySource);
-            } while (memberIndex < partyWork->partyCount);
-        }
-    }
+    for (memberIndex = 0; memberIndex < MenuShopWork->partyCount; memberIndex++)
+        MenuShopWork->partyIds[memberIndex] = (short)partyIds[memberIndex];
     MenuShopWork->unitCount = x1_PartyAgwsGet(partyIds);
-    memberIndex = 0;
+    for (memberIndex = 0; memberIndex < MenuShopWork->unitCount; memberIndex++)
+        MenuShopWork->unitIds[memberIndex] = (short)partyIds[memberIndex];
     unitCount = MenuShopWork->unitCount;
-    if (unitCount > 0) {
-        MenuShopWorkData *unitWork = MenuShopWork;
-        int *unitSource = partyIds;
-        do {
-            MenuShopAppendUnitId(unitWork, &memberIndex, &unitSource);
-        } while (memberIndex < unitWork->unitCount);
-        unitCount = MenuShopWork->unitCount;
-    }
 
     if (unitCount != 0 && ShopData.records[SHOP_RECORD_FRAME].ids[0] != 0)
         MenuShopWork->equipmentStatus = 1;
@@ -4503,7 +4076,7 @@ void x1_MenuShopMain(int shopType) {
     x1_GameResourceWorkReload();
     x1_GameCfPlayerLoadResource(1);
     x1_MenuGameDataPop();
-    x1_GameLoopState[4] &= ~GAME_LOOP_FLAG_MENU_OPEN;
+    x1_GameLoopState.flags &= ~GAME_FLAG_UMN;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
@@ -4543,7 +4116,7 @@ const char x1_menuShopSellItemsWeaponsText[24] = "Sell items and weapons.";
 const char x1_menuShopTuneAgwsText[16] = "Tune A.G.W.S.";
 
 const char *const x1_menuShopMainPromptTexts[4] = {x1_menuShopBuyItemsWeaponsText, x1_menuShopSellItemsWeaponsText,
-                                                x1_menuShopTuneAgwsText, x1_MenuShopQuitText};
+                                                   x1_menuShopTuneAgwsText, x1_MenuShopQuitText};
 
 const char x1_menuShopBuyItemsText[16] = "Buy items.";
 
@@ -4552,8 +4125,8 @@ const char x1_menuShopSellItemsText[16] = "Sell items.";
 /* Text: quantity.\nPress \x1E\x01 to accept. */
 const char x1_menuShopQuantityPromptText[32] = "quantity.\nPress \036\001 to accept.";
 
-const char *const x1_menuShopQuantityPromptTexts[4] = {x1_menuShopBuyItemsText, x1_menuShopSellItemsText, x1_MenuShopSelectText,
-                                                    x1_menuShopQuantityPromptText};
+const char *const x1_menuShopQuantityPromptTexts[4] = {x1_menuShopBuyItemsText, x1_menuShopSellItemsText,
+                                                       x1_MenuShopSelectText, x1_menuShopQuantityPromptText};
 
 const char x1_menuShopUnitOfText[16] = " unit(s) of ";
 
@@ -4563,8 +4136,9 @@ const char x1_menuShopBuyGeneratorDescriptionText[32] = "Buy an A.G.W.S. Generat
 
 const char x1_menuShopRestoreFhpDescriptionText[24] = "Restore A.G.W.S. FHP.";
 
-const char *const x1_menuShopFramePromptTexts[4] = {x1_menuShopBuyFrameDescriptionText, x1_menuShopBuyGeneratorDescriptionText,
-                                                 x1_menuShopRestoreFhpDescriptionText, x1_MenuShopQuitText};
+const char *const x1_menuShopFramePromptTexts[4] = {x1_menuShopBuyFrameDescriptionText,
+                                                    x1_menuShopBuyGeneratorDescriptionText,
+                                                    x1_menuShopRestoreFhpDescriptionText, x1_MenuShopQuitText};
 
 /* Text:  purchased.\x1F */
 const char x1_menuShopPurchasedText[16] = " purchased.\037";
@@ -4594,7 +4168,7 @@ const char x1_menuShopSellItPromptText[16] = " Sell it\?";
 
 const char x1_menuShopBuyItPromptText[24] = " Buy it\?";
 
-const struct MenuShopSortOptionTable x1_menuShopSortOptionTable = {
+const MenuShopSortOptionTable x1_menuShopSortOptionTable = {
     .entries = {{.type = 1, .unmodeled_01 = {0, 0, 0}, .order = 0},
                 {.type = 4, .unmodeled_01 = {0, 0, 0}, .order = -1},
                 {.type = 16, .unmodeled_01 = {0, 0, 0}, .order = -1},
@@ -4605,7 +4179,7 @@ const struct MenuShopSortOptionTable x1_menuShopSortOptionTable = {
                 {.type = 2, .unmodeled_01 = {0, 0, 0}, .order = -1},
                 {.type = 2, .unmodeled_01 = {0, 0, 0}, .order = -1}}};
 
-const struct MenuShopRowCountTable x1_menuShopRowCountTable = {
+const MenuShopRowCountTable x1_menuShopRowCountTable = {
     .values = {11, 9, 9, 9, 6, 9, 9, 4, 3, 11, 7, 9, 9, 6, 9, 9, 4, 3}};
 
 /* Text: List{x 653}{x 524}Stock */
@@ -4701,37 +4275,64 @@ const char x1_menuShopDpowText[8] = "\001DPOW";
 /* Text: \x01FHP */
 const char x1_menuShopFhpText[8] = "\001FHP";
 
-const struct MenuShopParameterDigits8 x1_menuShopCharacterDigitsTable[1] = {{.x1_digits = {3, 3, 3, 3, 2, 2, 2, 3}}};
+const MenuShopParameterDigits8 x1_menuShopCharacterDigitsTable[1] = {{.digits = {3, 3, 3, 3, 2, 2, 2, 3}}};
 
-const char *const x1_menuShopUnitCountPromptTexts[3] = {x1_MenuShopIsText, x1_MenuShopGoldUnitText, x1_menuShopUnitOfText};
+const char *const x1_menuShopUnitCountPromptTexts[3] = {x1_MenuShopIsText, x1_MenuShopGoldUnitText,
+                                                        x1_menuShopUnitOfText};
 
-const char *const x1_menuShopPurchasedPromptTexts[3] = {x1_menuShopUnitOfText, x1_menuShopPurchasedText, x1_MenuShopSoldText};
+const char *const x1_menuShopPurchasedPromptTexts[3] = {x1_menuShopUnitOfText, x1_menuShopPurchasedText,
+                                                        x1_MenuShopSoldText};
 
-const char *const x1_menuShopExchangePromptTexts[8] = {x1_menuShopFhpFullyRestoredText, x1_menuShopEquippedWithText,
-                                                    x1_MenuShopPeriodText,           x1_menuShopExchangeWithText,
-                                                    x1_menuShopPossessiveFrameText,  x1_menuShopPossessiveGeneratorText,
-                                                    x1_menuShopExchangedWithText,    x1_menuShopFhpHasBeenRestoredText};
+const char *const x1_menuShopExchangePromptTexts[8] = {
+    x1_menuShopFhpFullyRestoredText, x1_menuShopEquippedWithText,      x1_MenuShopPeriodText,
+    x1_menuShopExchangeWithText,     x1_menuShopPossessiveFrameText,   x1_menuShopPossessiveGeneratorText,
+    x1_menuShopExchangedWithText,    x1_menuShopFhpHasBeenRestoredText};
 
-const MenuShopSortTable x1_menuShopRecordSortTable = {{{(const short *)&ShopData.records[0], 1, 20},
-                                                    {(const short *)&ShopData.records[1], 3, 20},
-                                                    {(const short *)&ShopData.records[2], 5, 20},
-                                                    {(const short *)&ShopData.records[3], 4, 20},
-                                                    {(const short *)&ShopData.records[4], 3, 20},
-                                                    {(const short *)&ShopData.records[5], 5, 20},
-                                                    {(const short *)&ShopData.records[6], 4, 20},
-                                                    {(const short *)&ShopData.tail, 7, 4},
-                                                    {0, 0, 0},
-                                                    {(const short *)&ShopData.records[7], 11, 20},
-                                                    {(const short *)&ShopData.records[8], 12, 20}}};
+const MenuShopSortTable x1_menuShopRecordSortTable = {{{ShopData.records[0].ids, 1, 20},
+                                                       {ShopData.records[1].ids, 3, 20},
+                                                       {ShopData.records[2].ids, 5, 20},
+                                                       {ShopData.records[3].ids, 4, 20},
+                                                       {ShopData.records[4].ids, 3, 20},
+                                                       {ShopData.records[5].ids, 5, 20},
+                                                       {ShopData.records[6].ids, 4, 20},
+                                                       {ShopData.tail.agwsSlots, 7, 4},
+                                                       {0, 0, 0},
+                                                       {ShopData.records[7].ids, 11, 20},
+                                                       {ShopData.records[8].ids, 12, 20}}};
 
-const struct MenuShopIconIds x1_menuShopIconSpriteTable = {
+const MenuShopIconIds x1_menuShopIconSpriteTable = {
     {0x0109, 0x010a, 0x0322, 0x0324, 0x0325, 0x0328, 0x0326, 0x0327, 0x0329, 0x032a, 0x0323}};
 
 /* Text: . \x1F */
 char x1_menuShopPeriodEndText[8] = ". \037";
 
-struct MenuShopParameterDigits7 x1_menuShopAgwsDigitsTable[1] = {{{4, 3, 3, 3, 2, 2, 3}}};
+MenuShopParameterDigits7 x1_menuShopAgwsDigitsTable[1] = {{{4, 3, 3, 3, 2, 2, 3}}};
 
 const char x1_menuShopHyamsMakerText[40] = "Hyams Heavy Industries - AG Series";
 
 const char x1_menuShopVectorMakerText[32] = "Vector Industries - VX Series";
+
+/* The original kept these texts of the shop in the settlement screen's object
+ * (seisan_count_init1.c), which no longer carries them; the shop is their only user. */
+const char x1_MenuShopCardsText[6] = "Cards";
+
+const char x1_MenuShopItemsText[6] = "Items";
+
+const char x1_MenuShopSellText[5] = "Sell";
+
+const char x1_MenuShopBuyText[4] = "Buy";
+
+const char x1_MenuShopStoreText[5] = "Shop";
+
+const char x1_MenuShopQuitText[6] = "Quit.";
+
+const char x1_MenuShopSelectText[8] = "Select ";
+
+const char x1_MenuShopIsText[5] = " is ";
+
+const char x1_MenuShopGoldUnitText[3] = "G.";
+
+/* Text:  sold.\x1F */
+const char x1_MenuShopSoldText[8] = " sold.\037";
+
+const char x1_MenuShopPeriodText[3] = ".\n";

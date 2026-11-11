@@ -49,18 +49,21 @@ _Static_assert(sizeof(TecRecord) == 0x18, "a technique record of the battle data
 
 typedef struct WpnRecord {
     short attack; /* +0x00: base term of calcWpnAtkGet */
-    unsigned char unmodeled_02[8];
+    unsigned char unmodeled_02[4];
+    unsigned short flags; /* +0x06: bit 0x100 the weapon uses ammo (the shop's bullet panel) */
+    unsigned char unmodeled_08[2];
     short motionType; /* +0x0A: 1 when the weapon slot loads its own technique motion */
     unsigned char unmodeled_0c[3];
     signed char apCost;     /* +0x0F */
     unsigned char equipped; /* +0x10: calcAttWpnChk's check */
-    unsigned char unmodeled_11[3];
+    unsigned char unmodeled_11[1];
+    short wagl;  /* +0x12: the Wagl value the shop shows for an A.G.W.S. weapon */
     short tecId; /* +0x14 */
     unsigned char unmodeled_16[2];
     short dblAct; /* +0x18 */
-    unsigned char unmodeled_1a[2];
+    short bullet; /* +0x1A: the default ammo the shop names */
     short phyDefense; /* +0x1C */
-    unsigned char unmodeled_1e[2];
+    unsigned short physicalArmor; /* +0x1E: the P.Arm the shop shows for an A.G.W.S. weapon */
 } WpnRecord;
 
 _Static_assert(sizeof(WpnRecord) == 0x20, "a weapon record of the battle data is 0x20 bytes");

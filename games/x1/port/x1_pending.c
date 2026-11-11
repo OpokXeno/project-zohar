@@ -427,14 +427,6 @@ X1_PENDING void x1_MenuTec(void) {
     NOTE("the tech menu (MenuTec)");
 }
 
-/* ---- Shops (main/menu_shop.c) ---- */
-
-X1_PENDING void x1_MenuShopMain(int shopType) {
-    X1_PENDING_CALLED();
-    (void)shopType;
-    NOTE("the shop (MenuShopMain)");
-}
-
 /* ---- Database menu (overlay 2: tsk_umn_object_task_main.c) ---- */
 
 /* ---- Battle debug switches and traces (overlay 1: debug_entry.c) ---- */

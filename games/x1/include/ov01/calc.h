@@ -158,7 +158,9 @@ struct CalcUnitParam {
                                 * which unitCmdMoveNext and unitCmdTurnSub restore */
     u32 linkedUnitWord;        /* +0x50: the original's linkedUnit pointer, kept in linkedUnit below */
     short baseCharaId;         /* +0x54: unit character id when flags&0x40 clear */
-    unsigned char unmodeled_56[0x5E - 0x56];
+    short engineId;            /* +0x56: an A.G.W.S.'s generator (the shop's Buy Generator) */
+    short frameId;             /* +0x58: an A.G.W.S.'s frame (the shop's Buy Frame) */
+    unsigned char unmodeled_5a[0x5E - 0x5A];
     short weaponId[3];                                    /* +0x5E: per-slot weapon ids */
     short accessoryId[3];                                 /* +0x64: calcMagDefGet's per-slot item ids */
     short attachmentId[3];                                /* +0x6A: calcWpnEnableChk's `lh $3,0x6A($3)`,
