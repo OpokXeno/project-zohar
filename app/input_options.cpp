@@ -3,13 +3,83 @@
 
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
+#include "zohar/zstr.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <set>
 
 namespace {
+
+/* The words of the labels below, by their keys (zstr.h). */
+const ZstrEntry kStrings[] = {
+    {"input.profile.keyboard", "Keyboard and mouse"},
+    {"input.profile.gamepad", "Any gamepad"},
+    {"input.profile.model", "{1} ({2})"},
+    {"input.source.key", "Key {1}"},
+    {"input.source.mouse.left", "Mouse left button"},
+    {"input.source.mouse.middle", "Mouse middle button"},
+    {"input.source.mouse.right", "Mouse right button"},
+    {"input.source.mouse.x1", "Mouse side button 1"},
+    {"input.source.mouse.x2", "Mouse side button 2"},
+    {"input.source.mouse_button", "Mouse button {1}"},
+    {"input.source.wheel.up", "Mouse wheel up"},
+    {"input.source.wheel.down", "Mouse wheel down"},
+    {"input.source.wheel.left", "Mouse wheel left"},
+    {"input.source.wheel.right", "Mouse wheel right"},
+    {"input.source.wheel", "Mouse wheel"},
+    {"input.source.pad.south", "Pad south button"},
+    {"input.source.pad.east", "Pad east button"},
+    {"input.source.pad.west", "Pad west button"},
+    {"input.source.pad.north", "Pad north button"},
+    {"input.source.pad.back", "Pad back button"},
+    {"input.source.pad.guide", "Pad guide button"},
+    {"input.source.pad.start", "Pad start button"},
+    {"input.source.pad.leftstick", "Pad left stick press"},
+    {"input.source.pad.rightstick", "Pad right stick press"},
+    {"input.source.pad.leftshoulder", "Pad left shoulder"},
+    {"input.source.pad.rightshoulder", "Pad right shoulder"},
+    {"input.source.pad.dpup", "Pad d-pad up"},
+    {"input.source.pad.dpdown", "Pad d-pad down"},
+    {"input.source.pad.dpleft", "Pad d-pad left"},
+    {"input.source.pad.dpright", "Pad d-pad right"},
+    {"input.source.pad.misc1", "Pad misc button"},
+    {"input.source.pad.rightpaddle1", "Pad right paddle 1"},
+    {"input.source.pad.leftpaddle1", "Pad left paddle 1"},
+    {"input.source.pad.rightpaddle2", "Pad right paddle 2"},
+    {"input.source.pad.leftpaddle2", "Pad left paddle 2"},
+    {"input.source.pad.touchpad", "Pad touchpad press"},
+    {"input.source.pad_button", "Pad button {1}"},
+    {"input.source.axis.leftx.minus", "Pad left stick left"},
+    {"input.source.axis.leftx.plus", "Pad left stick right"},
+    {"input.source.axis.lefty.minus", "Pad left stick up"},
+    {"input.source.axis.lefty.plus", "Pad left stick down"},
+    {"input.source.axis.rightx.minus", "Pad right stick left"},
+    {"input.source.axis.rightx.plus", "Pad right stick right"},
+    {"input.source.axis.righty.minus", "Pad right stick up"},
+    {"input.source.axis.righty.plus", "Pad right stick down"},
+    {"input.source.axis.lefttrigger.minus", "Pad left trigger (negative)"},
+    {"input.source.axis.lefttrigger.plus", "Pad left trigger"},
+    {"input.source.axis.righttrigger.minus", "Pad right trigger (negative)"},
+    {"input.source.axis.righttrigger.plus", "Pad right trigger"},
+    {"input.source.axis", "Pad axis {1}"},
+    {"input.source.threshold", "{1} past {2}%"},
+    {"input.source.dead_zone", "{1}, dead zone {2}%"},
+};
+
+/* A text of the table above, which is added on first use so that the labels work without the
+ * program's other strings (the unit test). */
+std::string text(const char *key, std::initializer_list<std::string> args = {}) {
+    input_register_strings();
+    std::vector<const char *> pointers;
+    for (const std::string &a : args)
+        pointers.push_back(a.c_str());
+    char out[512];
+    zstr_format(out, sizeof(out), key, pointers.data(), static_cast<int>(pointers.size()));
+    return out;
+}
 
 const char *const kKeyboardPads[] = {"pad1", "pad2", "none"};
 const char kProfilePrefix[] = "input.profile.";
@@ -383,11 +453,16 @@ std::vector<std::string> input_profile_ids(InputRuntime *rt) {
     return ids;
 }
 
+void input_register_strings() {
+    static std::once_flag once;
+    std::call_once(once, [] { zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0]))); });
+}
+
 std::string input_profile_label(InputRuntime *rt, const std::string &id) {
     if (id == ZI_PROFILE_KEYBOARD)
-        return "Keyboard and mouse";
+        return text("input.profile.keyboard");
     if (id == ZI_PROFILE_GAMEPAD)
-        return "Any gamepad";
+        return text("input.profile.gamepad");
     InputProfileOptions *p = find_profile(rt, id);
     std::string name = p && p->name ? zcfg_get_string(p->name) : "";
     if (name.empty()) {
@@ -399,7 +474,7 @@ std::string input_profile_label(InputRuntime *rt, const std::string &id) {
                 name = text;
         }
     }
-    return name.empty() ? id : name + " (" + id + ")";
+    return name.empty() ? id : text("input.profile.model", {name, id});
 }
 
 bool input_profile_is_own(InputRuntime *rt, const std::string &id) {
@@ -416,39 +491,40 @@ ZiTuning input_tuning(InputRuntime *rt, const std::string &id) {
 }
 
 std::string input_source_label(const ZiBinding &b) {
+    /* The names of the settings file (zi_source_format) make the keys. */
     static const char *const kButtons[] = {
-        "south button",   "east button",      "west button",       "north button",  "back button",    "guide button",
-        "start button",   "left stick press", "right stick press", "left shoulder", "right shoulder", "d-pad up",
-        "d-pad down",     "d-pad left",       "d-pad right",       "misc button",   "right paddle 1", "left paddle 1",
-        "right paddle 2", "left paddle 2",    "touchpad press"};
-    static const char *const kAxes[][2] = {
-        {"left stick left", "left stick right"},     {"left stick up", "left stick down"},
-        {"right stick left", "right stick right"},   {"right stick up", "right stick down"},
-        {"left trigger (negative)", "left trigger"}, {"right trigger (negative)", "right trigger"}};
-    static const char *const kMouse[] = {
-        "", "left button", "middle button", "right button", "side button 1", "side button 2"};
-    static const char *const kWheel[] = {"wheel up", "wheel down", "wheel left", "wheel right"};
-    char text[64];
+        "south",     "east",       "west",         "north",         "back",         "guide",       "start",
+        "leftstick", "rightstick", "leftshoulder", "rightshoulder", "dpup",         "dpdown",      "dpleft",
+        "dpright",   "misc1",      "rightpaddle1", "leftpaddle1",   "rightpaddle2", "leftpaddle2", "touchpad"};
+    static const char *const kAxes[] = {"leftx", "lefty", "rightx", "righty", "lefttrigger", "righttrigger"};
+    static const char *const kMouse[] = {"", "left", "middle", "right", "x1", "x2"};
+    static const char *const kWheel[] = {"up", "down", "left", "right"};
+    char name[64];
     std::string label;
     switch (b.source) {
-    case ZI_SOURCE_KEY: zi_source_format(&b, text, sizeof(text)); return std::string("Key ") + (text + 4);
+    case ZI_SOURCE_KEY: zi_source_format(&b, name, sizeof(name)); return text("input.source.key", {name + 4});
     case ZI_SOURCE_MOUSE_BUTTON:
         if (b.code >= 1 && b.code <= 5)
-            return std::string("Mouse ") + kMouse[b.code];
-        return "Mouse button " + std::to_string(b.code);
-    case ZI_SOURCE_MOUSE_WHEEL: return std::string("Mouse ") + (b.code < 4 ? kWheel[b.code] : "wheel");
+            return text(("input.source.mouse." + std::string(kMouse[b.code])).c_str());
+        return text("input.source.mouse_button", {std::to_string(b.code)});
+    case ZI_SOURCE_MOUSE_WHEEL:
+        if (b.code < 4)
+            return text(("input.source.wheel." + std::string(kWheel[b.code])).c_str());
+        return text("input.source.wheel");
     case ZI_SOURCE_PAD_BUTTON:
         if (b.code < sizeof(kButtons) / sizeof(kButtons[0]))
-            return std::string("Pad ") + kButtons[b.code];
-        return "Pad button " + std::to_string(b.code);
+            return text(("input.source.pad." + std::string(kButtons[b.code])).c_str());
+        return text("input.source.pad_button", {std::to_string(b.code)});
     case ZI_SOURCE_PAD_AXIS_PLUS:
     case ZI_SOURCE_PAD_AXIS_MINUS:
-        label = b.code < 6 ? std::string("Pad ") + kAxes[b.code][b.source == ZI_SOURCE_PAD_AXIS_PLUS]
-                           : "Pad axis " + std::to_string(b.code);
+        label = b.code < 6 ? text(("input.source.axis." + std::string(kAxes[b.code]) +
+                                   (b.source == ZI_SOURCE_PAD_AXIS_PLUS ? ".plus" : ".minus"))
+                                      .c_str())
+                           : text("input.source.axis", {std::to_string(b.code)});
         if (b.threshold)
-            label += " past " + std::to_string(b.threshold) + "%";
+            label = text("input.source.threshold", {label, std::to_string(b.threshold)});
         if (b.dead_zone)
-            label += ", dead zone " + std::to_string(b.dead_zone) + "%";
+            label = text("input.source.dead_zone", {label, std::to_string(b.dead_zone)});
         return label;
     default: return "?";
     }

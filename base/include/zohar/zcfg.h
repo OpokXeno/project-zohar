@@ -67,6 +67,13 @@ int zcfg_set_string(ZcfgOption *o, const char *value);
 /* Parses text according to the option's type. Enums accept a name or a number. */
 int zcfg_set_from_text(ZcfgOption *o, const char *text);
 
+/* Marks the option's present value as one for this run only (a command line setting): zcfg_save
+ * writes saved_text, the value from before, in its place, until the option's value is changed
+ * again, which ends the hold. saved_text is parsed as zcfg_set_from_text parses it. Returns
+ * Z_ERROR_FORMAT or Z_ERROR_RANGE, and holds nothing, for a text the option does not take. */
+int zcfg_hold_for_run(ZcfgOption *o, const char *saved_text);
+bool zcfg_held_for_run(const ZcfgOption *o);
+
 /* The callback runs after each change of value, on the thread that made it. */
 void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user);
 

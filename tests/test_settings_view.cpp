@@ -1,0 +1,262 @@
+/* The settings view's model and the program's interface strings: the widget of each kind of
+ * option, the groups, the save at each change, the run's command line settings that a save keeps
+ * out of the file, the language files (the shipped Spanish file is complete and switches the
+ * strings), and every key the program's sources look up has an English text. */
+#include "display.h"
+#include "input_options.h"
+#include "overrides.h"
+#include "settings_view.h"
+#include "ui_strings.h"
+
+#include "zohar/zcfg.h"
+#include "zohar/zi.h"
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
+#include "zohar/zstr.h"
+#include "ztest.h"
+
+#include <cstdio>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <regex>
+#include <sstream>
+#include <string>
+
+namespace {
+
+std::string read_file(const std::string &path) {
+    std::ifstream in(path, std::ios::binary);
+    std::stringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+
+bool contains(const std::string &text, const char *part) {
+    return text.find(part) != std::string::npos;
+}
+
+const SettingsGroup *find_group(const std::vector<SettingsGroup> &groups, const char *id) {
+    for (const SettingsGroup &g : groups) {
+        if (g.id == id)
+            return &g;
+    }
+    return nullptr;
+}
+
+/* The file also carries the texts of the options that a game module registers. This test links
+ * no game module, so those keys are unknown to it and are not counted: the program's own check
+ * (zohar --check-language) covers them with the game linked. */
+void count_problem(void *user, int, const char *key, int, const char *message) {
+    if (std::strncmp(key, "settings.game.", 14) == 0 && std::strncmp(key, "settings.game.test.", 19) != 0)
+        return;
+    ++*static_cast<int *>(user);
+    std::fprintf(stderr, "language file: %s: %s\n", key, message);
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    std::string build = argc > 1 ? argv[1] : ".";
+    std::string source = argc > 2 ? argv[2] : "..";
+    std::string root = build + "/test_settings_view_root/";
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+    std::filesystem::create_directories(root, ec);
+    zp_set_data_root(root.c_str());
+    int log = zlog_channel("test");
+
+    ui_strings_register();
+    ZcfgRegistry *r = zcfg_registry_create();
+    DisplayOptions display;
+    display_register_options(r, &display);
+    UiOptions ui;
+    ui_register_options(r, &ui);
+    InputOptions input;
+    input_register_options(r, nullptr, &input);
+    overrides_register_option(r);
+    /* Options of the kinds a game registers. */
+    ZcfgMeta now = {"settings.game.test.fix.a", ZCFG_APPLY_NEXT_SCENE};
+    ZcfgOption *game_bool = zcfg_register_bool(r, "game.test.fix.a", false, &now);
+    zcfg_set_description(game_bool, "A fix of the test game.");
+    ZcfgOption *game_float = zcfg_register_float(r, "game.test.limit.b", 1.0f, 0.0f, 4.0f, nullptr);
+    ZcfgOption *game_wide = zcfg_register_float(r, "game.test.limit.c", 0.0f, -1e6f, 1e6f, nullptr);
+    ZcfgOption *odd = zcfg_register_int(r, "zz.other", 5, 0, 10, nullptr);
+    ui_register_option_strings(r);
+
+    /* ---- Which widget for which option ---- */
+    ZTEST_CHECK_EQ(settings_widget_for(display.frame_limiter), SETTINGS_WIDGET_CHECKBOX);
+    ZTEST_CHECK_EQ(settings_widget_for(display.vsync), SETTINGS_WIDGET_COMBO);
+    ZTEST_CHECK_EQ(settings_widget_for(display.window_x), SETTINGS_WIDGET_INPUT_INT); /* -32768 to 32767 */
+    ZTEST_CHECK_EQ(settings_widget_for(ui.font_size), SETTINGS_WIDGET_SLIDER_INT);    /* 0 to 64 */
+    ZTEST_CHECK_EQ(settings_widget_for(display.display_name), SETTINGS_WIDGET_TEXT);
+    ZTEST_CHECK_EQ(settings_widget_for(display.display), SETTINGS_WIDGET_DISPLAY);
+    ZTEST_CHECK_EQ(settings_widget_for(ui.language), SETTINGS_WIDGET_LANGUAGE);
+    ZTEST_CHECK_EQ(settings_widget_for(ui.font), SETTINGS_WIDGET_TEXT);
+    ZTEST_CHECK_EQ(settings_widget_for(input.keyboard_pad), SETTINGS_WIDGET_REMAPPING);
+    ZTEST_CHECK_EQ(settings_widget_for(input.pad_gamepad[1]), SETTINGS_WIDGET_REMAPPING);
+    ZTEST_CHECK_EQ(settings_widget_for(game_bool), SETTINGS_WIDGET_CHECKBOX);
+    ZTEST_CHECK_EQ(settings_widget_for(game_float), SETTINGS_WIDGET_SLIDER_FLOAT);
+    ZTEST_CHECK_EQ(settings_widget_for(game_wide), SETTINGS_WIDGET_INPUT_FLOAT);
+    ZTEST_CHECK_EQ(settings_widget_for(odd), SETTINGS_WIDGET_SLIDER_INT);
+
+    /* ---- The groups: in order, every option in exactly one ---- */
+    std::vector<SettingsGroup> groups = settings_groups(r);
+    ZTEST_CHECK(groups.size() == 6);
+    if (groups.size() == 6) {
+        ZTEST_CHECK_STR(groups[0].id.c_str(), "video");
+        ZTEST_CHECK_STR(groups[1].id.c_str(), "ui");
+        ZTEST_CHECK_STR(groups[2].id.c_str(), "input");
+        ZTEST_CHECK_STR(groups[3].id.c_str(), "files");
+        ZTEST_CHECK_STR(groups[4].id.c_str(), "game.test");
+        ZTEST_CHECK_STR(groups[5].id.c_str(), "zz");
+        ZTEST_CHECK(groups[2].remapping && !groups[0].remapping);
+        ZTEST_CHECK_STR(groups[0].title.c_str(), "Display");
+        ZTEST_CHECK_STR(groups[4].title.c_str(), "Game options (test)");
+        ZTEST_CHECK_EQ(groups[4].options.size(), 3u); /* fix and limit of one game together */
+    }
+    size_t grouped = 0;
+    for (const SettingsGroup &g : groups)
+        grouped += g.options.size();
+    ZTEST_CHECK_EQ(grouped, static_cast<size_t>(zcfg_count(r)));
+
+    /* ---- Notes for what waits ---- */
+    ZTEST_CHECK_STR(settings_apply_note(display.backend, true), "settings.note.restart");
+    ZTEST_CHECK_STR(settings_apply_note(game_bool, true), "settings.note.next_scene");
+    ZTEST_CHECK(settings_apply_note(display.vsync, true) == nullptr);
+    ZTEST_CHECK(settings_apply_note(display.backend, false) == nullptr);
+
+    /* ---- Labels, descriptions and choices in English ---- */
+    ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "Wait for the display (vsync)");
+    ZTEST_CHECK_STR(ui_option_label(game_bool).c_str(), "game.test.fix.a"); /* no label: the key */
+    ZTEST_CHECK_STR(ui_option_description(game_bool).c_str(), "A fix of the test game.");
+    ZTEST_CHECK(ui_option_description(game_float).empty());
+    ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptive");
+    ZTEST_CHECK_STR(ui_option_text_key(game_float).c_str(), "settings.game.test.limit.b");
+
+    /* ---- Save at each change, at the next flush ---- */
+    char config[1024];
+    ZTEST_CHECK_EQ(zp_path(ZP_PATH_CONFIG, config, sizeof(config)), Z_OK);
+    std::string settings_path = std::string(config) + "settings.toml";
+    SettingsAutosave *autosave = settings_autosave_start(r, settings_path);
+    ZTEST_CHECK(!settings_autosave_flush(autosave)); /* nothing changed */
+    ZTEST_CHECK_EQ(settings_autosave_result(autosave), Z_ERROR_NOT_FOUND);
+    zcfg_set_int(display.vsync, ZR_VSYNC_OFF);
+    ZTEST_CHECK(settings_autosave_flush(autosave));
+    ZTEST_CHECK_EQ(settings_autosave_result(autosave), Z_OK);
+    ZTEST_CHECK(contains(read_file(settings_path), "\nvideo.vsync = \"off\"\n"));
+    ZTEST_CHECK(!settings_autosave_flush(autosave));
+    /* An option registered later (a new gamepad model's) is followed from the next flush. */
+    InputProfileOptions *model = input_profile_options(&input, "pad-1234-abcd");
+    ZTEST_CHECK(!settings_autosave_flush(autosave));
+    zcfg_set_int(model->dead_zone, 12);
+    ZTEST_CHECK(settings_autosave_flush(autosave));
+    ZTEST_CHECK(contains(read_file(settings_path), "input.profile.pad-1234-abcd.dead_zone = 12"));
+    ZTEST_CHECK_EQ(settings_autosave_writes(autosave), 2);
+
+    /* ---- The run's command line settings never reach a file written during the run ---- */
+    DisplayOverrides overridden;
+    ZTEST_CHECK_EQ(display_apply_overrides(r, {"video.scale=integer", "video.filter=sharp", "video.filter=nearest"},
+                                           &overridden, log),
+                   0);
+    ZTEST_CHECK(zcfg_held_for_run(display.scale) && zcfg_held_for_run(display.filter));
+    zcfg_set_bool(display.frame_limiter, false); /* some other change writes the file */
+    ZTEST_CHECK(settings_autosave_flush(autosave));
+    std::string text = read_file(settings_path);
+    ZTEST_CHECK(!contains(text, "\nvideo.scale = "));
+    ZTEST_CHECK(!contains(text, "\nvideo.filter = "));
+    ZTEST_CHECK(contains(text, "\nvideo.frame_limiter = false\n"));
+    /* A setting changed on the page during the run is the user's: saved, and kept at the end. */
+    zcfg_set_int(display.scale, ZR_SCALE_STRETCH);
+    ZTEST_CHECK(!zcfg_held_for_run(display.scale));
+    ZTEST_CHECK(settings_autosave_flush(autosave));
+    ZTEST_CHECK(contains(read_file(settings_path), "\nvideo.scale = \"stretch\"\n"));
+    display_restore_overrides(&overridden);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.scale), ZR_SCALE_STRETCH);
+    ZTEST_CHECK_EQ(zcfg_get_int(display.filter), ZR_PRESENT_LINEAR); /* from before both entries */
+    ZTEST_CHECK(!zcfg_held_for_run(display.filter));
+    ZTEST_CHECK_EQ(zcfg_hold_for_run(display.filter, "blurry"), Z_ERROR_FORMAT);
+    ZTEST_CHECK(!zcfg_held_for_run(display.filter));
+
+    /* ---- Languages: English, the files found, the system's choice ---- */
+    std::vector<UiLanguage> languages = ui_languages();
+    ZTEST_CHECK(!languages.empty() && languages[0].code == "en");
+    std::string lang_folder = std::string(config) + "lang/";
+    std::filesystem::create_directories(lang_folder, ec);
+    std::filesystem::copy_file(source + "/app/lang/es.toml", lang_folder + "es.toml",
+                               std::filesystem::copy_options::overwrite_existing, ec);
+    ZTEST_CHECK(!ec);
+    languages = ui_languages();
+    bool spanish = false;
+    for (const UiLanguage &l : languages)
+        spanish = spanish || (l.code == "es" && l.name == "Español");
+    ZTEST_CHECK(spanish);
+    ZTEST_CHECK_STR(ui_resolve_language("auto", "fr_FR,es_MX,en_US").code.c_str(), "es");
+    ZTEST_CHECK_STR(ui_resolve_language("auto", "fr_FR,de").code.c_str(), "en");
+    ZTEST_CHECK_STR(ui_resolve_language("auto", "").code.c_str(), "en");
+    ZTEST_CHECK_STR(ui_resolve_language("en", "es").code.c_str(), "en");
+    ZTEST_CHECK_STR(ui_resolve_language("es", "").code.c_str(), "es");
+    ZTEST_CHECK_STR(ui_resolve_language("../es", "").code.c_str(), "en"); /* not a code: no file */
+
+    /* ---- The Spanish file is complete for every key of the program's own options ---- */
+    zi_set_actions(nullptr, 0); /* the console pad's controls, which the game module's equal */
+    ui_register_option_strings(r);
+    /* The test's own options are not the program's: their keys are the only ones allowed to lack. */
+    int problems = 0;
+    zstr_check_file((source + "/app/lang/es.toml").c_str(), count_problem, &problems);
+    int test_keys = 0;
+    for (int i = 0; i < zstr_count(); i++) {
+        const char *key = zstr_key_at(i);
+        test_keys += std::strncmp(key, "settings.game.test.", 19) == 0;
+    }
+    ZTEST_CHECK_EQ(problems, test_keys);
+
+    /* ---- Switching the language changes the strings, a missing key stays English ---- */
+    ZcfgOption *language = ui.language;
+    UiRuntime *ui_runtime = ui_start(ui, nullptr, log);
+    (void)ui_runtime;
+    zcfg_set_string(language, "es");
+    ZTEST_CHECK_STR(zstr_language(), "es");
+    ZTEST_CHECK_STR(ui_text("launcher.play"), "Jugar");
+    ZTEST_CHECK_STR(ui_option_label(display.vsync).c_str(), "Esperar a la pantalla (vsync)");
+    ZTEST_CHECK_STR(ui_option_choice(display.vsync, ZR_VSYNC_ADAPTIVE).c_str(), "adaptativo");
+    ZTEST_CHECK(contains(ui_option_description(display.scale), "Cómo llena la ventana"));
+    ZTEST_CHECK_STR(ui_format("launcher.data_ready", {"12"}).c_str(), "Datos listos (12 archivos).");
+    ZTEST_CHECK_STR(input_profile_label(nullptr, ZI_PROFILE_KEYBOARD).c_str(), "Teclado y ratón");
+    ZTEST_CHECK_STR(ui_option_description(game_bool).c_str(), "A fix of the test game.");
+    groups = settings_groups(r);
+    ZTEST_CHECK(find_group(groups, "video") && find_group(groups, "video")->title == "Pantalla");
+    zcfg_set_string(language, "en");
+    ZTEST_CHECK_STR(ui_text("launcher.play"), "Play");
+    /* A language file of the user's with a damaged line: English stays. */
+    {
+        std::ofstream out(lang_folder + "xx.toml");
+        out << "\"launcher.play\" = \"broken\n";
+    }
+    zcfg_set_string(language, "xx");
+    ZTEST_CHECK_STR(zstr_language(), "en");
+    ZTEST_CHECK_STR(ui_text("launcher.play"), "Play");
+
+    /* ---- Every key the program's sources look up has an English text ---- */
+    const char *const sources[] = {"launcher.cpp", "session.cpp", "settings_view.cpp", "input_screen.cpp",
+                                   "input_options.cpp"};
+    std::regex lookup(R"re((?:ui_text|ui_format|ui_label|zstr_get|text)\(\s*"([a-z0-9_.]+)")re");
+    std::regex choice(R"re(\?\s*"((?:launcher|settings|input)\.[a-z0-9_.]+)"\s*:)re");
+    int looked_up = 0;
+    for (const char *file : sources) {
+        std::string code = read_file(source + "/app/" + file);
+        ZTEST_CHECK(!code.empty());
+        for (const std::regex &re : {lookup, choice}) {
+            for (auto it = std::sregex_iterator(code.begin(), code.end(), re); it != std::sregex_iterator(); ++it) {
+                std::string key = (*it)[1].str();
+                looked_up++;
+                if (!zstr_known(key.c_str())) {
+                    std::fprintf(stderr, "%s: the key '%s' has no English text\n", file, key.c_str());
+                    ZTEST_CHECK(zstr_known(key.c_str()));
+                }
+            }
+        }
+    }
+    ZTEST_CHECK(looked_up > 100);
+    ZTEST_END();
+}

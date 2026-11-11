@@ -28,6 +28,11 @@ struct ZcfgOption {
     float float_default = 0, float_min = 0, float_max = 0;
     std::string string_value, string_default;
     const char *const *enum_names = nullptr;
+    /* zcfg_hold_for_run: the value that the file gets while the present one is for this run only. */
+    bool held = false;
+    int held_int = 0;
+    float held_float = 0;
+    std::string held_string;
     struct Callback {
         void (*function)(void *);
         void *user;
@@ -35,6 +40,7 @@ struct ZcfgOption {
     std::vector<Callback> callbacks;
 
     void notify() {
+        held = false; /* a change of value ends a hold */
         for (const Callback &c : callbacks)
             c.function(c.user);
     }
@@ -88,17 +94,34 @@ void write_string(FILE *f, const std::string &s) {
     std::fputc('"', f);
 }
 
-/* Writes the option's value, or its default, in TOML. */
+/* The value that a saved file gets: the held one while a hold lasts. */
+int saved_int(const ZcfgOption *o) {
+    return o->held ? o->held_int : o->int_value.load();
+}
+float saved_float(const ZcfgOption *o) {
+    return o->held ? o->held_float : o->float_value.load();
+}
+const std::string &saved_string(const ZcfgOption *o) {
+    return o->held ? o->held_string : o->string_value;
+}
+bool saved_is_default(const ZcfgOption *o) {
+    switch (o->type) {
+    case ZCFG_STRING: return saved_string(o) == o->string_default;
+    case ZCFG_FLOAT: return saved_float(o) == o->float_default;
+    default: return saved_int(o) == o->int_default;
+    }
+}
+
+/* Writes the option's saved value, or its default, in TOML. */
 void write_value(FILE *f, const ZcfgOption *o, bool use_default) {
     switch (o->type) {
-    case ZCFG_BOOL: std::fputs((use_default ? o->int_default : o->int_value.load()) ? "true" : "false", f); break;
-    case ZCFG_INT: std::fprintf(f, "%d", use_default ? o->int_default : o->int_value.load()); break;
-    case ZCFG_ENUM: write_string(f, o->enum_names[use_default ? o->int_default : o->int_value.load()]); break;
-    case ZCFG_STRING: write_string(f, use_default ? o->string_default : o->string_value); break;
+    case ZCFG_BOOL: std::fputs((use_default ? o->int_default : saved_int(o)) ? "true" : "false", f); break;
+    case ZCFG_INT: std::fprintf(f, "%d", use_default ? o->int_default : saved_int(o)); break;
+    case ZCFG_ENUM: write_string(f, o->enum_names[use_default ? o->int_default : saved_int(o)]); break;
+    case ZCFG_STRING: write_string(f, use_default ? o->string_default : saved_string(o)); break;
     case ZCFG_FLOAT: {
         char text[64];
-        std::snprintf(text, sizeof(text), "%.9g",
-                      static_cast<double>(use_default ? o->float_default : o->float_value.load()));
+        std::snprintf(text, sizeof(text), "%.9g", static_cast<double>(use_default ? o->float_default : saved_float(o)));
         if (!std::strpbrk(text, ".en")) /* TOML floats need a fraction or an exponent */
             std::strcat(text, ".0");
         std::fputs(text, f);
@@ -396,6 +419,32 @@ int zcfg_set_from_text(ZcfgOption *o, const char *text) {
     return Z_ERROR_INVALID_ARGUMENT;
 }
 
+int zcfg_hold_for_run(ZcfgOption *o, const char *saved_text) {
+    /* The text is parsed by an option of the same kind that nobody follows. */
+    ZcfgOption scratch;
+    scratch.type = o->type;
+    scratch.int_min = o->int_min;
+    scratch.int_max = o->int_max;
+    scratch.float_min = o->float_min;
+    scratch.float_max = o->float_max;
+    scratch.enum_names = o->enum_names;
+    scratch.int_value.store(o->int_value.load());
+    scratch.float_value.store(o->float_value.load());
+    scratch.string_value = o->string_value;
+    int result = zcfg_set_from_text(&scratch, saved_text ? saved_text : "");
+    if (result != Z_OK)
+        return result;
+    o->held = true;
+    o->held_int = scratch.int_value.load();
+    o->held_float = scratch.float_value.load();
+    o->held_string = scratch.string_value;
+    return Z_OK;
+}
+
+bool zcfg_held_for_run(const ZcfgOption *o) {
+    return o->held;
+}
+
 void zcfg_on_change(ZcfgOption *o, void (*callback)(void *user), void *user) {
     o->callbacks.push_back({callback, user});
 }
@@ -455,7 +504,7 @@ int zcfg_save(ZcfgRegistry *r, const char *path) {
         return Z_ERROR_IO;
     bool blank = false; /* a described option was written last and wants a blank line after it */
     for (auto &o : r->options) {
-        const bool is_default = zcfg_is_default(o.get());
+        const bool is_default = saved_is_default(o.get());
         if (o->description.empty()) {
             if (is_default)
                 continue;

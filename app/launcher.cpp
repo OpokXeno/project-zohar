@@ -4,6 +4,9 @@
 #include "display.h"
 #include "input_options.h"
 #include "input_screen.h"
+#include "overrides.h"
+#include "settings_view.h"
+#include "ui_strings.h"
 
 #include "x1_convert.h"
 #include "x1_save_card.h"
@@ -39,7 +42,8 @@ struct Conversion {
     std::atomic<bool> running{false}, cancel{false};
     std::atomic<uint64_t> bytes_done{0}, bytes_total{0};
     std::mutex mutex;
-    std::string stage, message; /* message: the outcome of the last run */
+    std::string stage, message; /* message: the outcome of the last run, a key of the strings */
+    std::string detail;         /* the converter's own words for a failure, shown after it */
     bool succeeded = false;
 };
 
@@ -56,16 +60,17 @@ struct SavesScreen {
     std::string message;
 };
 
-/* The settings screen: the options of the settings file that the launcher shows, read when the
- * screen first opens and written at each change. A session started later reads them. */
+/* The settings screen: every option of the settings file, read when the launcher opens and
+ * written at each change. A session started later reads them. */
 struct SettingsScreen {
     ZcfgRegistry *registry = nullptr;
     DisplayOptions display;
     InputOptions input;
+    UiOptions ui;
     InputRuntime *input_runtime = nullptr;
-    InputScreen input_screen;
+    SettingsAutosave *autosave = nullptr;
+    SettingsView view;
     std::string path;
-    std::string message;
 };
 
 struct Launcher {
@@ -101,12 +106,12 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
     folder = folder.substr(0, folder.find_last_of("/\\"));
     std::error_code ec;
     std::filesystem::create_directories(folder, ec);
-    std::string outcome;
+    std::string outcome, detail;
     bool ok = false;
     int error = 0;
     ZdDisc *disc = zd_open(disc_path.c_str(), &error);
     if (!disc) {
-        outcome = "This file is not a disc image the program can read.";
+        outcome = "launcher.convert.not_a_disc";
     } else {
         x1::ConvertOptions options;
         options.output_dir = folder;
@@ -125,18 +130,21 @@ void convert_thread(Launcher *l, const ZGameModule *game, std::string disc_path)
             result = x1::verify_pack(report.pack_path, options, verify_error);
             if (result == Z_OK) {
                 ok = true;
-                outcome = "The game data is ready.";
+                outcome = "launcher.convert.ready";
             } else {
-                outcome = "The written data did not pass verification: " + verify_error;
+                outcome = "launcher.convert.not_verified";
+                detail = verify_error;
             }
         } else if (result == Z_ERROR_BUSY) {
-            outcome = "Stopped. Starting again continues where it stopped.";
+            outcome = "launcher.convert.stopped";
         } else {
-            outcome = report.error.empty() ? "The conversion failed." : report.error;
+            outcome = "launcher.convert.failed";
+            detail = report.error;
         }
     }
     std::lock_guard<std::mutex> lock(c.mutex);
     c.message = outcome;
+    c.detail = detail;
     c.succeeded = ok;
     c.running.store(false);
 }
@@ -152,7 +160,7 @@ void saves_refresh(SavesScreen &screen) {
     screen.slots.clear();
     ZsvStore *store = x1_save_card_store_open();
     if (!store) {
-        screen.message = "The save folder of the user's data cannot be opened.";
+        screen.message = ui_text("launcher.saves.no_folder");
         return;
     }
     for (int slot = 0; slot < zsv_slot_count(store); slot++) {
@@ -166,49 +174,46 @@ void saves_refresh(SavesScreen &screen) {
 void saves_import(SavesScreen &screen) {
     ZsvStore *store = x1_save_card_store_open();
     if (!store) {
-        screen.message = "The save folder of the user's data cannot be opened.";
+        screen.message = ui_text("launcher.saves.no_folder");
         return;
     }
     std::unique_ptr<X1SaveImportReport> report(new X1SaveImportReport());
     int result = x1_save_card_import(store, screen.source, screen.overwrite ? 1 : 0, report.get());
     zsv_store_close(store);
-    char text[512];
     if (result != Z_OK) {
-        std::snprintf(text, sizeof(text), "The file cannot be read: %s", report->message);
+        screen.message = ui_format("launcher.saves.import_unreadable", {report->message});
     } else {
         int busy = 0, bad = 0;
         for (int i = 0; i < report->entry_count; i++) {
             busy += report->entries[i].result == Z_ERROR_BUSY;
             bad += report->entries[i].result != Z_OK && report->entries[i].result != Z_ERROR_BUSY;
         }
-        std::snprintf(text, sizeof(text),
-                      "Imported %d of %d saves of this game. %d slots already held a save (replace them with the "
-                      "option above), %d saves were damaged or not readable.",
-                      report->imported, report->entry_count, busy, bad);
+        screen.message =
+            ui_format("launcher.saves.imported", {std::to_string(report->imported), std::to_string(report->entry_count),
+                                                  std::to_string(busy), std::to_string(bad)});
     }
-    screen.message = text;
     saves_refresh(screen);
 }
 
 void saves_export(SavesScreen &screen, const ZGameModule *game) {
     ZsvStore *store = x1_save_card_store_open();
     if (!store) {
-        screen.message = "The save folder of the user's data cannot be opened.";
+        screen.message = ui_text("launcher.saves.no_folder");
         return;
     }
     std::unique_ptr<X1SaveIcons> icons(new X1SaveIcons());
     int result = x1_save_icons_load(app_pack_path(game).c_str(), icons.get());
     if (result != Z_OK) {
-        screen.message = "The icon files of a save come from the converted game data, which has none.";
+        screen.message = ui_text("launcher.saves.no_icons");
     } else {
         result = x1_save_card_export(store, screen.export_slot, screen.target,
                                      screen.export_format == 0 ? X1_SAVE_CARD_PSU : X1_SAVE_CARD_IMAGE, icons.get());
-        screen.message = result == Z_OK                ? "The save was written."
-                         : result == Z_ERROR_NOT_FOUND ? "The slot is empty."
-                         : result == Z_ERROR_RANGE     ? "The card image has no room for the save."
-                         : result == Z_ERROR_FORMAT    ? "The target is not a card image."
-                         : result == Z_ERROR_CORRUPT   ? "The slot or the card image is damaged."
-                                                       : "The file could not be written.";
+        screen.message = ui_text(result == Z_OK                ? "launcher.saves.exported"
+                                 : result == Z_ERROR_NOT_FOUND ? "launcher.saves.slot_empty"
+                                 : result == Z_ERROR_RANGE     ? "launcher.saves.card_full"
+                                 : result == Z_ERROR_FORMAT    ? "launcher.saves.not_a_card"
+                                 : result == Z_ERROR_CORRUPT   ? "launcher.saves.damaged"
+                                                               : "launcher.saves.not_written");
     }
     zsv_store_close(store);
 }
@@ -221,7 +226,7 @@ void saves_source_chosen(void *user, const char *path) {
 
 void draw_saves(Launcher *l, const ZGameModule *game) {
     SavesScreen &screen = l->saves;
-    if (!ImGui::CollapsingHeader("Saves"))
+    if (!ImGui::CollapsingHeader(ui_label("launcher.saves", "saves").c_str()))
         return;
     if (!screen.loaded)
         saves_refresh(screen);
@@ -231,41 +236,44 @@ void draw_saves(Launcher *l, const ZGameModule *game) {
         if (info.state == ZSV_SLOT_ABSENT)
             continue;
         used++;
+        char number[8];
+        std::snprintf(number, sizeof(number), "%2d", static_cast<int>(slot));
         if (info.state == ZSV_SLOT_CORRUPT) {
-            ImGui::Text("Slot %2d: damaged", static_cast<int>(slot));
+            ImGui::TextUnformatted(ui_format("launcher.saves.slot_damaged", {number}).c_str());
             continue;
         }
         ZsvCardTime t = zsv_card_time_from_unix(info.write_time);
-        ImGui::Text("Slot %2d: written %04u-%02u-%02u %02u:%02u%s", static_cast<int>(slot), t.year, t.month, t.day,
-                    t.hour, t.minute, info.from_backup ? " (from its backup)" : "");
+        char when[32];
+        std::snprintf(when, sizeof(when), "%04u-%02u-%02u %02u:%02u", t.year, t.month, t.day, t.hour, t.minute);
+        ImGui::TextUnformatted(
+            ui_format(info.from_backup ? "launcher.saves.slot_backup" : "launcher.saves.slot", {number, when}).c_str());
     }
     if (used == 0)
-        ImGui::TextUnformatted("No saves.");
-    if (ImGui::Button("Update the list"))
+        ImGui::TextUnformatted(ui_text("launcher.saves.none"));
+    if (ImGui::Button(ui_label("launcher.saves.refresh", "refresh").c_str()))
         saves_refresh(screen);
 
-    ImGui::SeparatorText("Import");
-    ImGui::TextWrapped("Saves of the original game: a memory card image (with or without error correction), a "
-                       "folder card or a .psu file. Each save goes to the slot of its number.");
-    ImGui::InputText("Source", screen.source, sizeof(screen.source));
+    ImGui::SeparatorText(ui_text("launcher.saves.import_title"));
+    ImGui::TextWrapped("%s", ui_text("launcher.saves.import_help"));
+    ImGui::InputText(ui_label("launcher.saves.source", "source").c_str(), screen.source, sizeof(screen.source));
     ImGui::SameLine();
-    if (ImGui::Button("Browse##saves"))
-        zp_open_file_dialog(l->window, "Card image or save file", saves_source_chosen, &screen);
-    ImGui::Checkbox("Replace saves in used slots", &screen.overwrite);
+    if (ImGui::Button(ui_label("launcher.browse", "browse_saves").c_str()))
+        zp_open_file_dialog(l->window, ui_text("launcher.saves.source_dialog"), saves_source_chosen, &screen);
+    ImGui::Checkbox(ui_label("launcher.saves.replace", "replace").c_str(), &screen.overwrite);
     ImGui::BeginDisabled(screen.source[0] == '\0');
-    if (ImGui::Button("Import"))
+    if (ImGui::Button(ui_label("launcher.saves.import", "import").c_str()))
         saves_import(screen);
     ImGui::EndDisabled();
 
-    ImGui::SeparatorText("Export");
-    ImGui::InputInt("Slot", &screen.export_slot);
+    ImGui::SeparatorText(ui_text("launcher.saves.export_title"));
+    ImGui::InputInt(ui_label("launcher.saves.export_slot", "slot").c_str(), &screen.export_slot);
     screen.export_slot = std::clamp(screen.export_slot, 0, X1_SAVE_CARD_SLOTS - 1);
-    ImGui::RadioButton(".psu file", &screen.export_format, 0);
+    ImGui::RadioButton(ui_label("launcher.saves.format_psu", "psu").c_str(), &screen.export_format, 0);
     ImGui::SameLine();
-    ImGui::RadioButton("Card image (added to it, or a new 8 MB card)", &screen.export_format, 1);
-    ImGui::InputText("Target", screen.target, sizeof(screen.target));
+    ImGui::RadioButton(ui_label("launcher.saves.format_card", "card").c_str(), &screen.export_format, 1);
+    ImGui::InputText(ui_label("launcher.saves.target", "target").c_str(), screen.target, sizeof(screen.target));
     ImGui::BeginDisabled(screen.target[0] == '\0');
-    if (ImGui::Button("Export"))
+    if (ImGui::Button(ui_label("launcher.saves.export", "export").c_str()))
         saves_export(screen, game);
     ImGui::EndDisabled();
     if (!screen.message.empty())
@@ -278,11 +286,13 @@ void settings_open(SettingsScreen &screen, int log) {
         screen.path = std::string(folder) + "settings.toml";
     screen.registry = zcfg_registry_create();
     display_register_options(screen.registry, &screen.display);
+    ui_register_options(screen.registry, &screen.ui);
     /* The bindings are named by the controls of the first game. */
     const ZGameModule *first = app_games().front();
     zi_set_actions(first->input_actions, first->input_action_count);
     input_register_options(screen.registry, screen.path.c_str(), &screen.input);
-    /* Every game's options too, so that writing the file keeps them. */
+    overrides_register_option(screen.registry);
+    /* Every game's options too, so that the screen shows them and writing the file keeps them. */
     for (const ZGameModule *game : app_games()) {
         if (game->register_options)
             game->register_options(screen.registry);
@@ -290,9 +300,11 @@ void settings_open(SettingsScreen &screen, int log) {
     if (!screen.path.empty())
         zcfg_load(screen.registry, screen.path.c_str());
     /* The input module runs in the launcher for the remapping screen: it knows the gamepads and
-     * captures new sources. Each change there is written to the file at once. */
+     * captures new sources. */
     screen.input_runtime = input_start(&screen.input, log);
-    input_set_save_path(screen.input_runtime, screen.path);
+    /* Each change is written to the file at once, whichever part of the screen made it. */
+    screen.autosave = settings_autosave_start(screen.registry, screen.path);
+    settings_view_init(&screen.view, screen.registry, screen.input_runtime, screen.autosave, false);
 }
 
 /* Words of --launcher-open: a section's name, or input=PROFILE for the profile to show first,
@@ -313,93 +325,30 @@ bool open_word(const std::string &list, const std::string &word, std::string *va
     return false;
 }
 
-/* One option as a widget, with its description below. Returns true when it was changed. */
-bool option_widget(ZcfgOption *o) {
-    const char *key = zcfg_key(o);
-    bool changed = false;
-    switch (zcfg_type(o)) {
-    case ZCFG_BOOL: {
-        bool value = zcfg_get_bool(o);
-        if (ImGui::Checkbox(key, &value))
-            changed = zcfg_set_bool(o, value) == Z_OK;
-        break;
-    }
-    case ZCFG_ENUM: {
-        int value = zcfg_get_int(o);
-        if (ImGui::BeginCombo(key, zcfg_enum_name(o, value))) {
-            for (int i = 0; zcfg_enum_name(o, i); i++) {
-                if (ImGui::Selectable(zcfg_enum_name(o, i), i == value))
-                    changed = zcfg_set_int(o, i) == Z_OK;
-            }
-            ImGui::EndCombo();
-        }
-        break;
-    }
-    case ZCFG_INT: {
-        int value = zcfg_get_int(o);
-        if (ImGui::InputInt(key, &value, 1, 10, ImGuiInputTextFlags_EnterReturnsTrue))
-            changed = zcfg_set_int(o, value) == Z_OK;
-        break;
-    }
-    case ZCFG_STRING: {
-        char text[256];
-        std::snprintf(text, sizeof(text), "%s", zcfg_get_string(o));
-        if (ImGui::InputText(key, text, sizeof(text), ImGuiInputTextFlags_EnterReturnsTrue))
-            changed = zcfg_set_string(o, text) == Z_OK;
-        break;
-    }
-    default: break;
-    }
-    if (const char *description = zcfg_description(o)) {
-        ImGui::Indent();
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-        ImGui::TextWrapped("%s", description);
-        ImGui::PopStyleColor();
-        ImGui::Unindent();
-    }
-    return changed;
-}
-
+/* The settings: the same view as the in-game settings page, opened from the command line by the
+ * words of --launcher-open (display, input, or a group's id such as ui or files). */
 void draw_settings(Launcher *l) {
     SettingsScreen &screen = l->settings;
-    if (open_word(l->args.launcher_open, "display", nullptr) && l->frames == 0)
-        ImGui::SetNextItemOpen(true);
-    if (!ImGui::CollapsingHeader("Display settings"))
-        return;
-    ImGui::TextWrapped("These take effect when a game starts. Each is described in the settings file too.");
-    bool changed = false;
-    for (int i = 0; i < zcfg_count(screen.registry); i++) {
-        ZcfgOption *o = zcfg_at(screen.registry, i);
-        if (std::strncmp(zcfg_key(o), "video.", 6) != 0)
-            continue;
-        ImGui::PushID(i);
-        changed |= option_widget(o);
-        ImGui::PopID();
-    }
-    if (ImGui::Button("Back to the defaults")) {
-        for (int i = 0; i < zcfg_count(screen.registry); i++) {
-            ZcfgOption *o = zcfg_at(screen.registry, i);
-            if (!std::strncmp(zcfg_key(o), "video.", 6) && !zcfg_is_default(o)) {
-                zcfg_reset(o);
-                changed = true;
-            }
-        }
-    }
-    if (changed && !screen.path.empty())
-        screen.message =
-            zcfg_save(screen.registry, screen.path.c_str()) == Z_OK ? "Saved." : "The settings file cannot be written.";
-    if (!screen.message.empty())
-        ImGui::TextUnformatted(screen.message.c_str());
-}
-
-void draw_input(Launcher *l) {
-    SettingsScreen &screen = l->settings;
     if (l->frames == 0) {
-        std::string profile, action;
-        if (open_word(l->args.launcher_open, "input", &profile)) {
-            ImGui::SetNextItemOpen(true);
-            screen.input_screen.select = profile;
+        std::string open, profile, action;
+        if (open_word(l->args.launcher_open, "display", nullptr))
+            open += "video,";
+        for (const char *group : {"ui", "files", "video"}) {
+            if (open_word(l->args.launcher_open, group, nullptr))
+                open += std::string(group) + ",";
         }
+        for (const ZGameModule *game : app_games()) {
+            std::string id = std::string("game.") + game->id;
+            if (open_word(l->args.launcher_open, id, nullptr))
+                open += id + ",";
+        }
+        if (open_word(l->args.launcher_open, "input", &profile)) {
+            open += "input,";
+            screen.view.input_screen.select = profile;
+        }
+        if (!open.empty())
+            open.pop_back();
+        screen.view.open = open;
         if (open_word(l->args.launcher_open, "capture", &action)) {
             int count = 0;
             const ZiAction *actions = zi_actions(&count);
@@ -410,12 +359,9 @@ void draw_input(Launcher *l) {
             }
         }
     }
-    if (!ImGui::CollapsingHeader("Input"))
-        return;
-    /* Opened from the command line: brought to the top of the window once its place is known. */
-    if (l->frames == 1 && open_word(l->args.launcher_open, "input", nullptr))
-        ImGui::SetScrollHereY(0.0f);
-    input_screen_draw(&screen.input_screen, screen.input_runtime, zp_time_ns());
+    ImGui::SeparatorText(ui_text("launcher.settings"));
+    settings_view_draw(&screen.view, zp_time_ns());
+    settings_autosave_flush(screen.autosave);
 }
 
 void draw(void *user) {
@@ -427,18 +373,15 @@ void draw(void *user) {
         uint64_t entries = 0;
         bool ready = !c.running.load() && data_ready(game, &entries);
         if (ready) {
-            ImGui::Text("Data ready (%llu files).", static_cast<unsigned long long>(entries));
-            if (ImGui::Button("Play")) {
+            ImGui::TextUnformatted(ui_format("launcher.data_ready", {std::to_string(entries)}).c_str());
+            if (ImGui::Button(ui_label("launcher.play", "play").c_str())) {
                 l->play_requested = true;
                 l->play_game = game;
             }
             if (!std::strcmp(game->id, "x1"))
                 draw_saves(l, game);
         } else if (!c.running.load()) {
-            ImGui::TextWrapped(
-                "No data yet. Choose your own disc of this game (%s): an image file (iso, chd, cso, zso) "
-                "or a folder with the disc's files.",
-                game->discs[0].data_set_id);
+            ImGui::TextWrapped("%s", ui_format("launcher.no_data", {game->discs[0].data_set_id}).c_str());
         }
         if (c.running.load()) {
             uint64_t done = c.bytes_done.load(), total = c.bytes_total.load();
@@ -447,18 +390,19 @@ void draw(void *user) {
                 std::lock_guard<std::mutex> lock(c.mutex);
                 stage = c.stage;
             }
-            ImGui::Text("%s", stage == "verify" ? "Checking the written data" : "Reading the disc");
+            ImGui::TextUnformatted(
+                ui_text(stage == "verify" ? "launcher.convert.verifying" : "launcher.convert.reading"));
             ImGui::ProgressBar(total ? static_cast<float>(static_cast<double>(done) / static_cast<double>(total))
                                      : 0.0f);
-            if (ImGui::Button("Stop"))
+            if (ImGui::Button(ui_label("launcher.convert.stop", "stop").c_str()))
                 c.cancel.store(true);
         } else {
-            ImGui::InputText("Disc", l->disc_path, sizeof(l->disc_path));
+            ImGui::InputText(ui_label("launcher.disc", "disc").c_str(), l->disc_path, sizeof(l->disc_path));
             ImGui::SameLine();
-            if (ImGui::Button("Browse"))
-                zp_open_file_dialog(l->window, "Disc image", file_chosen, l);
+            if (ImGui::Button(ui_label("launcher.browse", "browse").c_str()))
+                zp_open_file_dialog(l->window, ui_text("launcher.disc_dialog"), file_chosen, l);
             ImGui::BeginDisabled(l->disc_path[0] == '\0');
-            if (ImGui::Button(ready ? "Convert again" : "Convert")) {
+            if (ImGui::Button(ui_label(ready ? "launcher.convert_again" : "launcher.convert", "convert").c_str())) {
                 if (c.thread.joinable())
                     c.thread.join();
                 c.cancel.store(false);
@@ -469,19 +413,19 @@ void draw(void *user) {
             }
             ImGui::EndDisabled();
             std::lock_guard<std::mutex> lock(c.mutex);
-            if (!c.message.empty())
-                ImGui::TextWrapped("%s", c.message.c_str());
+            if (!c.message.empty()) {
+                std::string text = ui_text(c.message.c_str());
+                if (!c.detail.empty())
+                    text += " " + c.detail;
+                ImGui::TextWrapped("%s", text.c_str());
+            }
         }
         ImGui::PopID();
     }
-    ImGui::Separator();
     draw_settings(l);
-    draw_input(l);
-    ImGui::SeparatorText("About");
-    ImGui::TextWrapped("Project Zohar is free software under the MIT license. It contains no game data: the data comes "
-                       "from your own disc. Third-party libraries and their licenses are listed in the folder "
-                       "third_party of the distribution.");
-    if (ImGui::Button("Quit"))
+    ImGui::SeparatorText(ui_text("launcher.about"));
+    ImGui::TextWrapped("%s", ui_text("launcher.about_text"));
+    if (ImGui::Button(ui_label("launcher.quit", "quit").c_str()))
         l->quit = true;
 }
 
@@ -588,14 +532,17 @@ int app_run_launcher(const AppArgs &args) {
     zdbg_overlay_set_single_panel(l.overlay, "Project Zohar", draw, &l);
     zdbg_overlay_set_visible(l.overlay, true);
     zi_init();
+    ui_strings_register();
     settings_open(l.settings, l.log);
+    /* The interface language and the overlay's font, followed from now on. */
+    ui_start(l.settings.ui, l.overlay, l.log);
 
     while (!l.quit) {
         ZpEvent event;
         while (zp_poll_event(&event)) {
             /* A capture of a new binding takes the presses; everything else reaches both the
              * overlay and the input module, which follows the devices for the screen. */
-            if (input_screen_route_event(&l.settings.input_screen, l.settings.input_runtime, &event))
+            if (settings_view_route_event(&l.settings.view, &event))
                 continue;
             zdbg_overlay_event(l.overlay, &event);
             zi_handle_event(&event);
@@ -625,6 +572,7 @@ int app_run_launcher(const AppArgs &args) {
     l.conversion.cancel.store(true);
     if (l.conversion.thread.joinable())
         l.conversion.thread.join();
+    settings_autosave_flush(l.settings.autosave);
     input_stop(l.settings.input_runtime);
     zdbg_overlay_destroy(l.overlay);
     zr_context_destroy(l.render);

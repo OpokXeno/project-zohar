@@ -61,6 +61,10 @@ int input_last_save(const InputRuntime *rt);
 
 /* ---- What the screen shows ---- */
 
+/* Adds the English texts of the labels below to the interface strings (zstr.h), once. The labels
+ * call it themselves. */
+void input_register_strings();
+
 /* The keyboard, the gamepad profile, then the models with options or connected now. */
 std::vector<std::string> input_profile_ids(InputRuntime *rt);
 /* "Keyboard and mouse", "Any gamepad", or the model's name with its id. */

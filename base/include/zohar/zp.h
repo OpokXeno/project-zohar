@@ -146,6 +146,10 @@ void zp_wall_clock_fix(const ZpDateTime *at);
 
 /* Writes the folder with a trailing separator, creating it if needed. */
 int zp_path(int which, char *out, size_t size);
+/* The languages the user prefers in the system's settings, best first, as ISO 639 codes with an
+ * optional region after an underscore ("es", "pt_BR"), separated by commas. Empty when the
+ * system names none. */
+int zp_preferred_languages(char *out, size_t size);
 
 /* Starts this executable again with the given arguments (argv[0] excluded,
  * null-terminated) and waits for it to end. */

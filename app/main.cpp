@@ -1,7 +1,14 @@
 /* Program entry: the launcher, or one game session when a game is named. */
 #include "app.h"
+#include "display.h"
+#include "input_options.h"
+#include "overrides.h"
+#include "ui_strings.h"
 
 #include "x1_module.h"
+#include "zohar/zcfg.h"
+#include "zohar/zdbg.h"
+#include "zohar/zi.h"
 #include "zohar/zlog.h"
 #include "zohar/zp.h"
 
@@ -30,6 +37,30 @@ std::string app_pack_path(const ZGameModule *game) {
 }
 
 namespace {
+
+/* Every interface string of the program, the descriptions of every game's options included, for
+ * --strings and --check-language. */
+void register_all_strings() {
+    ui_strings_register();
+    zdbg_register_strings();
+    input_register_strings();
+    ZcfgRegistry *r = zcfg_registry_create();
+    DisplayOptions display;
+    display_register_options(r, &display);
+    UiOptions ui;
+    ui_register_options(r, &ui);
+    InputOptions input;
+    input_register_options(r, nullptr, &input);
+    input_profile_options(&input, "pad-0000-0000"); /* a model's options, whose words every model shares */
+    overrides_register_option(r);
+    for (const ZGameModule *game : app_games()) {
+        if (game->register_options)
+            game->register_options(r);
+        zi_set_actions(game->input_actions, game->input_action_count);
+        ui_register_option_strings(r);
+    }
+    zcfg_registry_destroy(r); /* the strings were copied */
+}
 
 /* The display options that have a switch of their own, by switch. */
 const char *display_option_key(const char *flag) {
@@ -71,7 +102,15 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "                         --capture FILE.png the window is written at the end)\n"
                      "  --launcher-open LIST   launcher sections open at the start: display, input,\n"
                      "                         input=PROFILE (keyboard, gamepad or a model) for the profile\n"
-                     "                         shown, capture=ACTION for a capture waiting for that action\n"
+                     "                         shown, capture=ACTION for a capture waiting for that action,\n"
+                     "                         ui, files or game.ID for those groups of settings\n"
+                     "  --overlay-settings L   open the in-game settings page at the start (F2 or a gamepad's\n"
+                     "                         guide button opens and closes it), with the groups of the comma\n"
+                     "                         separated list L open: video, ui, input, files, game.ID, or -\n"
+                     "  --strings              print every interface string with its English text, as a language\n"
+                     "                         file to start a translation from, and quit\n"
+                     "  --check-language FILE  list the keys a language file lacks and those the program does\n"
+                     "                         not have, and the texts it cannot use, and quit (status 1 when any)\n"
                      "  --replay FILE          play an input recording (.zrec) instead of the devices\n"
                      "  --step                 deterministic run: every frame is on time and nothing waits for\n"
                      "                         the wall clock, so a hidden run goes as fast as it can. The sound\n"
@@ -137,7 +176,18 @@ int main(int argc, char **argv) {
             args.launcher_frames = std::atoi(value());
         else if (!std::strcmp(argv[i], "--launcher-open"))
             args.launcher_open = value();
-        else if (!std::strcmp(argv[i], "--capture"))
+        else if (!std::strcmp(argv[i], "--overlay-settings")) {
+            args.settings_page = true;
+            args.settings_groups = value();
+        } else if (!std::strcmp(argv[i], "--strings")) {
+            register_all_strings();
+            ui_print_template();
+            return 0;
+        } else if (!std::strcmp(argv[i], "--check-language")) {
+            const char *path = value();
+            register_all_strings();
+            return ui_check_language_file(path) == 0 ? 0 : 1;
+        } else if (!std::strcmp(argv[i], "--capture"))
             args.capture_path = value();
         else if (!std::strcmp(argv[i], "--capture-frame"))
             args.capture_frame = std::atoi(value());

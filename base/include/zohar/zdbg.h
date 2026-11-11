@@ -13,6 +13,9 @@ ZOHAR_EXTERN_C_BEGIN
 typedef struct ZdbgOverlay ZdbgOverlay;
 
 ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu);
+/* Adds the overlay's own interface strings (zstr.h), so that they can be listed without an
+ * overlay. zdbg_overlay_create does it too. */
+void zdbg_register_strings(void);
 void zdbg_overlay_destroy(ZdbgOverlay *o);
 /* Adds a panel. The draw function builds the panel's contents with the interface library. */
 void zdbg_register_panel(ZdbgOverlay *o, const char *name, void (*draw)(void *user), void *user);
@@ -23,8 +26,22 @@ void zdbg_overlay_set_single_panel(ZdbgOverlay *o, const char *title, void (*dra
  * not matter), arranged side by side so that a picture of the window shows all of them.
  * Every other panel is closed. Panels added later are matched as well. Returns the number of panels opened. */
 int zdbg_overlay_open_panels(ZdbgOverlay *o, const char *words);
+/* Shows or hides the debug panels and their menu bar. */
 void zdbg_overlay_set_visible(ZdbgOverlay *o, bool visible);
 bool zdbg_overlay_visible(const ZdbgOverlay *o);
+/* A page drawn in one window at the centre, opened and closed apart from the debug panels: the
+ * in-game settings page. title is a key of the interface strings (zstr.h) or a plain title.
+ * The menu bar of the debug panels gets an entry that opens it. */
+void zdbg_overlay_set_page(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user);
+void zdbg_overlay_set_page_open(ZdbgOverlay *o, bool open);
+bool zdbg_overlay_page_open(const ZdbgOverlay *o);
+/* Whether the overlay is drawn and takes input: the debug panels are shown or the page is open. */
+bool zdbg_overlay_active(const ZdbgOverlay *o);
+/* The overlay's font: a TrueType or OpenType file at a size in pixels (0 for the built-in
+ * size), or null or "" for the built-in font, which has the Latin letters of ISO 8859-1 only. A
+ * language in another script needs a font file that has its letters. It takes effect at the next
+ * build. Returns Z_ERROR_NOT_FOUND, and keeps the font in use, for a file that cannot be read. */
+int zdbg_overlay_set_font(ZdbgOverlay *o, const char *path, float size);
 /* Hands an event to the overlay. Returns true when the overlay used it and the game must not. */
 bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event);
 /* Builds this frame's overlay. The list stays valid until the next call. Null when hidden. */
@@ -52,8 +69,7 @@ bool zdbg_input_text(const char *label, char *text, size_t size);
 bool zdbg_selectable(const char *label, bool selected);
 /* A bar filled to fraction (0 to 1) with the text on it. width 0 fills the panel's width. */
 void zdbg_progress_bar(float fraction, float width, const char *text);
-void zdbg_plot_lines(const char *label, const float *values, int count, int offset, float min, float max,
-                     float height);
+void zdbg_plot_lines(const char *label, const float *values, int count, int offset, float min, float max, float height);
 void zdbg_push_id(int id);
 void zdbg_pop_id(void);
 /* A header that folds its contents. Returns true while open. */

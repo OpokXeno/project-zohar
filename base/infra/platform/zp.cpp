@@ -600,6 +600,24 @@ int zp_path(int which, char *out, size_t size) {
     return copy_path(path, out, size);
 }
 
+int zp_preferred_languages(char *out, size_t size) {
+    std::string list;
+    int count = 0;
+    if (SDL_Locale **locales = SDL_GetPreferredLocales(&count)) {
+        for (int i = 0; i < count && locales[i]; i++) {
+            if (!locales[i]->language)
+                continue;
+            if (!list.empty())
+                list += ',';
+            list += locales[i]->language;
+            if (locales[i]->country)
+                list += std::string("_") + locales[i]->country;
+        }
+        SDL_free(locales);
+    }
+    return copy_path(list, out, size);
+}
+
 int zp_spawn_self(const char *const *argv, int *exit_code) {
     const char *base = SDL_GetBasePath();
     if (!base)

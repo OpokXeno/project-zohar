@@ -55,8 +55,9 @@ void display_window_desc(const DisplayOptions &o, ZpWindowDesc *desc);
 /* The present options from the settings. step: a deterministic run, which waits for nothing. */
 ZrPresentOptions display_present_options(const DisplayOptions &o, int field_rate_millihertz, bool step);
 
-/* Command line overrides: KEY=VALUE pairs set after the settings file is read and taken back
- * before it is written, so that a run's overrides do not stay in the file. */
+/* Command line overrides: KEY=VALUE pairs set after the settings file is read and held for the
+ * run (zcfg_hold_for_run), so that a file written during the run or at its end keeps the values
+ * from before. An override that the settings page changes is the user's choice and stays. */
 struct DisplayOverrides {
     struct Entry {
         ZcfgOption *option;

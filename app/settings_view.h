@@ -1,0 +1,80 @@
+/* The settings view: every option of the registry, grouped by its namespace, each with its
+ * label, its description and a widget chosen by its type, choices and range. The launcher and the
+ * in-game settings page draw this same view, so that both show the same options. Custom widgets
+ * stand in where a type alone says too little: the remapping screen for the input options, the
+ * list of displays and the list of languages.
+ *
+ * A change goes through the registry, which the running parts follow (display.h, input_options.h,
+ * ui_strings.h), and the settings autosave writes it to the file at once. */
+#ifndef ZOHAR_APP_SETTINGS_VIEW_H
+#define ZOHAR_APP_SETTINGS_VIEW_H
+
+#include "input_screen.h"
+
+#include "zohar/zcfg.h"
+#include "zohar/zp.h"
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+/* The widget of an option. */
+enum SettingsWidget {
+    SETTINGS_WIDGET_CHECKBOX = 0, /* bool */
+    SETTINGS_WIDGET_COMBO,        /* enum: one of its choices */
+    SETTINGS_WIDGET_SLIDER_INT,   /* int with a range of at most kSettingsSliderSpan steps */
+    SETTINGS_WIDGET_INPUT_INT,    /* int with a wider range */
+    SETTINGS_WIDGET_SLIDER_FLOAT, /* float with a range of at most kSettingsSliderSpan */
+    SETTINGS_WIDGET_INPUT_FLOAT,  /* float with a wider range */
+    SETTINGS_WIDGET_TEXT,         /* string */
+    SETTINGS_WIDGET_LANGUAGE,     /* ui.language: the language files found */
+    SETTINGS_WIDGET_DISPLAY,      /* video.display: the displays connected */
+    SETTINGS_WIDGET_REMAPPING     /* input.*: edited by the remapping screen, not one by one */
+};
+const int kSettingsSliderSpan = 400;
+SettingsWidget settings_widget_for(const ZcfgOption *o);
+
+/* A group of options: one namespace, in the order the view shows them. */
+struct SettingsGroup {
+    std::string id;         /* "video", "ui", "input", "files", "game.x1", or the first part of a key */
+    std::string title;      /* in the chosen language */
+    bool remapping = false; /* drawn as the remapping screen */
+    std::vector<ZcfgOption *> options;
+};
+/* The groups of the registry: display, interface, input, files, each game's, then the rest. */
+std::vector<SettingsGroup> settings_groups(ZcfgRegistry *r);
+
+/* The key of the note shown with an option whose change waits: for the next start, or the next
+ * scene. Null for an option that applies at once. in_session: the view is the in-game page. */
+const char *settings_apply_note(const ZcfgOption *o, bool in_session);
+
+/* Writes the settings file whenever an option changes: changes are marked as they come and the
+ * file is written at the next flush. Options registered later are followed from the next flush. */
+struct SettingsAutosave;
+SettingsAutosave *settings_autosave_start(ZcfgRegistry *r, const std::string &path);
+/* Writes the file when something changed since the last write. Returns true when it wrote. */
+bool settings_autosave_flush(SettingsAutosave *a);
+/* Z_OK, the error of the last write, or Z_ERROR_NOT_FOUND before any. */
+int settings_autosave_result(const SettingsAutosave *a);
+int settings_autosave_writes(const SettingsAutosave *a);
+
+struct SettingsView {
+    ZcfgRegistry *registry = nullptr;
+    InputRuntime *input = nullptr; /* the remapping screen's, may be null */
+    InputScreen input_screen;
+    SettingsAutosave *autosave = nullptr; /* its result is shown, may be null */
+    bool in_session = false;
+    std::string open; /* group ids to open at the first draw, comma separated */
+    int draws = 0;
+    char search[128] = "";
+    std::vector<std::string> values_at_start; /* by option index, for the restart note */
+    int strings_for = -1;                     /* the option count whose strings were added */
+};
+void settings_view_init(SettingsView *v, ZcfgRegistry *r, InputRuntime *input, SettingsAutosave *autosave,
+                        bool in_session);
+/* Draws the view inside a window that the caller has begun. now_ns: zp_time_ns. */
+void settings_view_draw(SettingsView *v, uint64_t now_ns);
+/* Hands an event to the remapping screen's capture first (input_screen_route_event). */
+bool settings_view_route_event(SettingsView *v, const ZpEvent *event);
+
+#endif

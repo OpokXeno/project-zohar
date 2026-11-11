@@ -3,6 +3,8 @@
 #include "display.h"
 #include "input_options.h"
 #include "overrides.h"
+#include "settings_view.h"
+#include "ui_strings.h"
 
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
@@ -14,6 +16,8 @@
 #include "zohar/zr.h"
 #include "zohar/zr_scene.h"
 #include "zohar/zrt.h"
+
+#include <imgui.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -27,7 +31,10 @@
 
 namespace {
 
-const int kScancodeF1 = 58, kScancodeF11 = 68;
+const int kScancodeF1 = 58, kScancodeF2 = 59, kScancodeF11 = 68;
+/* The gamepad's guide (home) button, by the platform library's number. The console pad had no
+ * such button, so no control of the game is on it unless the user binds one there. */
+const int kPadGuide = 5;
 
 /* The date of a deterministic run: 2001-01-01 12:00:00 (a Monday) when it starts, then moved
  * on by what the frames have lasted, as a clock moves in real time. Games count play time and
@@ -70,7 +77,37 @@ struct Session {
     size_t capture_next = 0;              /* the first of them not written yet */
     uint64_t capture_every = 0;           /* one capture every this many frames, 0 for none */
     uint64_t capture_every_next = 0;      /* the next of those, 0 for none */
+    InputRuntime *input = nullptr;
+    SettingsView settings;                /* the in-game settings page */
+    SettingsAutosave *autosave = nullptr; /* writes the settings file at each change */
 };
+
+/* Whether the guide button of a gamepad drives a control of the game in the profile in effect
+ * for that gamepad: then it belongs to the game and does not open the settings page. */
+bool guide_bound(Session *s, int device) {
+    if (!s->input)
+        return false;
+    char model[32] = "";
+    std::string id = zp_gamepad_model(device, model, sizeof(model)) == Z_OK && model[0] ? model : ZI_PROFILE_GAMEPAD;
+    for (const ZiBinding &b : input_bindings(s->input, id)) {
+        if (b.source == ZI_SOURCE_PAD_BUTTON && b.code == kPadGuide)
+            return true;
+    }
+    return false;
+}
+
+void toggle_settings_page(Session *s) {
+    zdbg_overlay_set_page_open(s->overlay, !zdbg_overlay_page_open(s->overlay));
+}
+
+/* The in-game settings page: the launcher's settings view over the running game. */
+void draw_settings_page(void *user) {
+    Session *s = static_cast<Session *>(user);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
+    ImGui::TextWrapped("%s", ui_text("settings.page.hint"));
+    ImGui::PopStyleColor();
+    settings_view_draw(&s->settings, zp_time_ns());
+}
 
 /* The capture path with the frame number in place of a %d (with an optional zero-padded width). */
 std::string capture_name(const std::string &pattern, uint64_t frame) {
@@ -233,6 +270,14 @@ bool service(void *user) {
     bool keep_running = true;
     ZpEvent event;
     while (zp_poll_event(&event)) {
+        /* A capture of a new binding on the settings page takes the presses first. */
+        if (s->overlay && zdbg_overlay_page_open(s->overlay) && settings_view_route_event(&s->settings, &event))
+            continue;
+        if (event.type == ZP_EVENT_GAMEPAD_BUTTON && event.b == kPadGuide && s->overlay && !guide_bound(s, event.a)) {
+            if (event.c)
+                toggle_settings_page(s);
+            continue;
+        }
         bool used = s->overlay && zdbg_overlay_event(s->overlay, &event);
         if (event.type == ZP_EVENT_QUIT)
             keep_running = false;
@@ -245,6 +290,10 @@ bool service(void *user) {
             }
             if (event.a == kScancodeF1 && s->overlay) {
                 zdbg_overlay_set_visible(s->overlay, !zdbg_overlay_visible(s->overlay));
+                continue;
+            }
+            if (event.a == kScancodeF2 && s->overlay) {
+                toggle_settings_page(s);
                 continue;
             }
         }
@@ -261,7 +310,8 @@ bool service(void *user) {
             zi_handle_event(&event);
     }
     if (s->overlay) {
-        zi_set_blocked(s->no_input || zdbg_overlay_visible(s->overlay));
+        /* The overlay takes the input while it is open, and the game sees the pads at rest. */
+        zi_set_blocked(s->no_input || zdbg_overlay_active(s->overlay));
         uint64_t now = zp_time_ns();
         if (s->last_turn_ns)
             zdbg_frame_stats_add(s->overlay, now - s->last_turn_ns, 0);
@@ -278,6 +328,8 @@ bool service(void *user) {
     /* Captures of the game target, for checking a run by its pictures. */
     if (!s->capture_path.empty())
         take_captures(s, zr_context_frames(s->render));
+    /* A change of a setting, from the settings page or a key, reaches the file at once. */
+    settings_autosave_flush(s->autosave);
     zi_frame_advance();
     return keep_running;
 }
@@ -327,9 +379,12 @@ int app_run_session(const AppArgs &args) {
     std::string settings_path;
     if (zp_path(ZP_PATH_CONFIG, folder, sizeof(folder)) == Z_OK)
         settings_path = std::string(folder) + "settings.toml";
+    ui_strings_register();
     ZcfgRegistry *settings = zcfg_registry_create();
     DisplayOptions display_options;
     display_register_options(settings, &display_options);
+    UiOptions ui_options;
+    ui_register_options(settings, &ui_options);
     /* The game's controls name the bindings in the file. */
     zi_set_actions(game->input_actions, game->input_action_count);
     InputOptions input_options;
@@ -410,12 +465,16 @@ int app_run_session(const AppArgs &args) {
         if (!args.overlay_panels.empty())
             zdbg_overlay_open_panels(s.overlay, args.overlay_panels.c_str());
         zdbg_overlay_set_visible(s.overlay, args.overlay);
+        zdbg_overlay_set_page(s.overlay, "settings.page.title", draw_settings_page, &s);
     }
+    /* The interface language and the overlay's font, followed from now on. */
+    ui_start(ui_options, s.overlay, s.log);
     zi_init();
     zi_set_blocked(args.no_input);
     /* The profiles and pad assignments, followed from now on. A replay replaces the devices
      * whatever they are. */
     InputRuntime *input = input_start(&input_options, s.log);
+    s.input = input;
     if (!args.replay.empty()) {
         int result = zi_replay_start(args.replay.c_str());
         if (result != Z_OK) {
@@ -442,6 +501,14 @@ int app_run_session(const AppArgs &args) {
      * display and keeps the clock and the sound of the step mode. */
     s.display =
         display_start(display_options, s.window, s.render, game->discs[0].field_rate_millihertz, args.step, s.log);
+    /* From here on every change of a setting is written at once, so that a crash loses none. The
+     * command line's settings are held for the run and do not reach the file (display.h). */
+    s.autosave = settings_autosave_start(settings, settings_path);
+    settings_view_init(&s.settings, settings, input, s.autosave, true);
+    if (s.overlay && args.settings_page) {
+        s.settings.open = args.settings_groups;
+        zdbg_overlay_set_page_open(s.overlay, true);
+    }
 
     ZGameRunArgs run = {};
     run.files = files;

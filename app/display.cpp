@@ -221,13 +221,25 @@ int display_apply_overrides(ZcfgRegistry *r, const std::vector<std::string> &pai
         }
         out->entries.push_back({option, before});
     }
+    /* A file written during the run keeps the values from before, those of an option's first
+     * entry when it was given twice (zcfg_hold_for_run). */
+    for (size_t i = 0; i < out->entries.size(); i++) {
+        bool first = true;
+        for (size_t j = 0; j < i; j++)
+            first = first && out->entries[j].option != out->entries[i].option;
+        if (first)
+            zcfg_hold_for_run(out->entries[i].option, out->entries[i].before.c_str());
+    }
     return failed;
 }
 
 void display_restore_overrides(DisplayOverrides *o) {
-    /* Backwards, so that an option given twice gets its value from before both. */
-    for (auto it = o->entries.rbegin(); it != o->entries.rend(); ++it)
-        zcfg_set_from_text(it->option, it->before.c_str());
+    /* An option still held gets its value from before, that of its first entry. One that was
+     * changed during the run (in the settings page) keeps the change. */
+    for (size_t i = 0; i < o->entries.size(); i++) {
+        if (zcfg_held_for_run(o->entries[i].option))
+            zcfg_set_from_text(o->entries[i].option, o->entries[i].before.c_str());
+    }
     o->entries.clear();
 }
 

@@ -7,6 +7,16 @@ endfunction()
 
 zohar_test(test_zlog test_zlog.cpp)
 zohar_test(test_zcfg test_zcfg.cpp)
+zohar_test(test_zstr test_zstr.cpp)
+# The settings view of the launcher and the in-game page, and the program's interface strings,
+# built from the program's own source. It reads the shipped language files and the sources.
+add_executable(test_settings_view test_settings_view.cpp ${PROJECT_SOURCE_DIR}/app/settings_view.cpp
+               ${PROJECT_SOURCE_DIR}/app/ui_strings.cpp ${PROJECT_SOURCE_DIR}/app/input_screen.cpp
+               ${PROJECT_SOURCE_DIR}/app/input_options.cpp ${PROJECT_SOURCE_DIR}/app/display.cpp
+               ${PROJECT_SOURCE_DIR}/app/overrides.cpp)
+target_link_libraries(test_settings_view PRIVATE zohar_base zohar_imgui zohar_warnings)
+target_include_directories(test_settings_view PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/app)
+add_test(NAME test_settings_view COMMAND test_settings_view ${CMAKE_CURRENT_BINARY_DIR} ${PROJECT_SOURCE_DIR})
 zohar_test(test_zp test_zp.cpp)
 zohar_test(test_zp_pace test_zp_pace.cpp)
 zohar_test(test_zr_present test_zr_present.cpp)
@@ -43,6 +53,9 @@ add_test(NAME app_smoke_pack COMMAND make_test_pack ${CMAKE_CURRENT_BINARY_DIR}/
 add_test(NAME app_smoke COMMAND zohar --game x1 --hidden --frames 10 --pack ${CMAKE_CURRENT_BINARY_DIR}/app_smoke.zpk
          --data-dir ${CMAKE_CURRENT_BINARY_DIR}/app_smoke_root)
 set_tests_properties(app_smoke PROPERTIES DEPENDS app_smoke_pack)
+# The Spanish interface file has a text for every key of the program with its game modules
+# linked, and no key the program lacks.
+add_test(NAME language_es_complete COMMAND zohar --check-language ${PROJECT_SOURCE_DIR}/app/lang/es.toml)
 set_tests_properties(app_smoke test_zp test_zrt test_zmem_starts PROPERTIES
     ENVIRONMENT "SDL_VIDEODRIVER=dummy;LSAN_OPTIONS=suppressions=${PROJECT_SOURCE_DIR}/tools/ci/lsan.supp:print_suppressions=0")
 

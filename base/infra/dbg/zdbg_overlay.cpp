@@ -2,6 +2,7 @@
 
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
+#include "zohar/zstr.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -9,6 +10,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -17,6 +19,14 @@
 namespace {
 
 const int kHistory = 240;
+const float kBuiltInFontSize = 13.0f;
+
+/* The overlay's own words. The debug panels' contents are developer tools and stay English. */
+const ZstrEntry kStrings[] = {
+    {"overlay.menu.panels", "Panels"},
+    {"overlay.menu.settings", "Settings"},
+    {"overlay.menu.settings_open", "Open the settings page"},
+};
 const int kBuckets = 24; /* 2 ms each, the last one holds everything slower */
 
 struct Panel {
@@ -24,7 +34,7 @@ struct Panel {
     void (*draw)(void *);
     void *user;
     bool open;
-    int tile = -1;       /* position in the arrangement made by zdbg_overlay_open_panels */
+    int tile = -1; /* position in the arrangement made by zdbg_overlay_open_panels */
     int tile_count = 0;
 };
 
@@ -39,6 +49,13 @@ struct ZdbgOverlay {
     bool single = false;
     Panel single_panel = {};
     std::string open_words; /* the request of zdbg_overlay_open_panels, applied to later panels too */
+    Panel page = {};
+    bool has_page = false;
+    bool page_open = false;
+    bool page_focus = false; /* the page was just opened and takes the focus */
+    bool font_pending = false;
+    std::string font_path;
+    float font_size = 0;
 
     std::vector<ZrGpuUiVertex> vertices;
     std::vector<uint32_t> indices;
@@ -167,6 +184,10 @@ void draw_memory(void *) {
 
 } // namespace
 
+void zdbg_register_strings(void) {
+    zstr_add_table(kStrings, static_cast<int>(sizeof(kStrings) / sizeof(kStrings[0])));
+}
+
 ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
     ZdbgOverlay *o = new ZdbgOverlay();
     o->window = window;
@@ -180,6 +201,7 @@ ZdbgOverlay *zdbg_overlay_create(ZpWindow *window, ZrGpuDevice *gpu) {
     io.BackendRendererName = "zr_gpu";
     ImGui::StyleColorsDark();
     ImGui_ImplSDL3_InitForOther(static_cast<SDL_Window *>(zp_window_library_handle(window)));
+    zdbg_register_strings();
     zdbg_register_panel(o, "Frame statistics", draw_frame_stats, o);
     o->panels.back().open = true;
     zdbg_register_panel(o, "Memory", draw_memory, nullptr);
@@ -212,7 +234,7 @@ int zdbg_overlay_open_panels(ZdbgOverlay *o, const char *words) {
     o->open_words = words ? words : "";
     std::vector<std::string> list;
     std::string word;
-    for (const char *c = words ? words : ""; ; c++) {
+    for (const char *c = words ? words : "";; c++) {
         if (*c == ',' || *c == 0) {
             if (!word.empty())
                 list.push_back(word);
@@ -258,8 +280,41 @@ bool zdbg_overlay_visible(const ZdbgOverlay *o) {
     return o->visible;
 }
 
+void zdbg_overlay_set_page(ZdbgOverlay *o, const char *title, void (*draw)(void *user), void *user) {
+    o->page = {title ? title : "", draw, user, false};
+    o->has_page = draw != nullptr;
+}
+
+void zdbg_overlay_set_page_open(ZdbgOverlay *o, bool open) {
+    open = open && o->has_page;
+    o->page_focus = open && !o->page_open;
+    o->page_open = open;
+}
+
+bool zdbg_overlay_page_open(const ZdbgOverlay *o) {
+    return o->page_open;
+}
+
+bool zdbg_overlay_active(const ZdbgOverlay *o) {
+    return o->visible || o->page_open;
+}
+
+int zdbg_overlay_set_font(ZdbgOverlay *o, const char *path, float size) {
+    std::string file = path ? path : "";
+    if (!file.empty()) {
+        std::FILE *f = std::fopen(file.c_str(), "rb");
+        if (!f)
+            return Z_ERROR_NOT_FOUND;
+        std::fclose(f);
+    }
+    o->font_path = file;
+    o->font_size = size;
+    o->font_pending = true;
+    return Z_OK;
+}
+
 bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event) {
-    if (!o->visible || !event->native)
+    if (!zdbg_overlay_active(o) || !event->native)
         return false;
     ImGui::SetCurrentContext(o->context);
     ImGui_ImplSDL3_ProcessEvent(static_cast<const SDL_Event *>(event->native));
@@ -277,10 +332,55 @@ bool zdbg_overlay_event(ZdbgOverlay *o, const ZpEvent *event) {
     }
 }
 
+namespace {
+
+/* A font asked for by zdbg_overlay_set_font, loaded between frames. */
+void apply_font(ZdbgOverlay *o) {
+    o->font_pending = false;
+    ImGuiIO &io = ImGui::GetIO();
+    float size = o->font_size > 0 ? o->font_size : kBuiltInFontSize;
+    if (o->font_path.empty()) {
+        io.FontDefault = nullptr; /* the first font of the atlas, the built-in one */
+        return;
+    }
+    if (io.Fonts->Fonts.empty())
+        io.Fonts->AddFontDefault(); /* first, so that going back to it finds it */
+    ImFont *font = io.Fonts->AddFontFromFileTTF(o->font_path.c_str(), size);
+    if (font)
+        io.FontDefault = font;
+    else
+        zlog_write(zlog_channel("dbg"), ZLOG_WARN, "the font file '%s' cannot be read", o->font_path.c_str());
+}
+
+/* The settings page: a window at the centre that takes most of the picture. */
+void draw_page(ZdbgOverlay *o) {
+    const ImGuiViewport *viewport = ImGui::GetMainViewport();
+    ImVec2 size(std::min(viewport->WorkSize.x, std::max(640.0f, viewport->WorkSize.x * 0.8f)),
+                std::min(viewport->WorkSize.y, std::max(480.0f, viewport->WorkSize.y * 0.85f)));
+    ImGui::SetNextWindowPos(
+        ImVec2(viewport->WorkPos.x + viewport->WorkSize.x * 0.5f, viewport->WorkPos.y + viewport->WorkSize.y * 0.5f),
+        ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(size, ImGuiCond_Appearing);
+    if (o->page_focus)
+        ImGui::SetNextWindowFocus();
+    o->page_focus = false;
+    std::string title = std::string(zstr_get(o->page.name.c_str())) + "###zdbg_page";
+    bool open = true;
+    if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings))
+        o->page.draw(o->page.user);
+    ImGui::End();
+    if (!open)
+        o->page_open = false;
+}
+
+} // namespace
+
 const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
-    if (!o->visible)
+    if (!zdbg_overlay_active(o))
         return nullptr;
     ImGui::SetCurrentContext(o->context);
+    if (o->font_pending)
+        apply_font(o);
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
 
@@ -293,16 +393,23 @@ const ZrGpuUiList *zdbg_overlay_build(ZdbgOverlay *o) {
                              ImGuiWindowFlags_NoSavedSettings))
             o->single_panel.draw(o->single_panel.user);
         ImGui::End();
-    } else if (ImGui::BeginMainMenuBar()) {
-        if (ImGui::BeginMenu("Panels")) {
+    } else if (o->visible && ImGui::BeginMainMenuBar()) {
+        if (ImGui::BeginMenu((std::string(zstr_get("overlay.menu.panels")) + "###panels").c_str())) {
             for (Panel &panel : o->panels)
                 ImGui::MenuItem(panel.name.c_str(), nullptr, &panel.open);
             ImGui::EndMenu();
         }
+        if (o->has_page && ImGui::BeginMenu((std::string(zstr_get("overlay.menu.settings")) + "###settings").c_str())) {
+            if (ImGui::MenuItem(zstr_get("overlay.menu.settings_open"), nullptr, o->page_open))
+                zdbg_overlay_set_page_open(o, !o->page_open);
+            ImGui::EndMenu();
+        }
         ImGui::EndMainMenuBar();
     }
+    if (!o->single && o->page_open)
+        draw_page(o);
     for (Panel &panel : o->panels) {
-        if (o->single || !panel.open)
+        if (o->single || !panel.open || !o->visible)
             continue;
         if (panel.tile >= 0) {
             const ImGuiViewport *viewport = ImGui::GetMainViewport();
