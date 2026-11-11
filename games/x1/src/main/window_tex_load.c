@@ -499,34 +499,73 @@ void x1_MenuBgTaskBreak(void) {
  * Loads the tairetu model texture, pointer and lex files into consecutive
  * buffers starting at buffer. Returns the address after the loaded lex data.
  */
+/*
+ * The four files of the formation display: the scene renderer draws the floor cell
+ * (tai00.lex with tai00.xtx) and the member's marker (tai01.lex with tai01.xtx) through the
+ * twins registered for the places the files are read to. The twins are registered once no
+ * read is left (MenuTairetuTwinsRegister), because the registration reads the model, and the
+ * menu's load count can be zero while a read without the menu's callback is ahead of them.
+ */
+#define MENU_TAIRETU_FILES 4
+static struct {
+    MenuModelPath name;
+    const void *data;
+} menuTairetuFiles[MENU_TAIRETU_FILES];
+static int menuTairetuFileCount;
+
+/* Starts the read of one formation file and keeps its name and place for its twin. */
+static void MenuTairetuLoadFile(const MenuModelPath *filename, unsigned char *buffer) {
+    if (menuTairetuFileCount < MENU_TAIRETU_FILES) {
+        menuTairetuFiles[menuTairetuFileCount].name = *filename;
+        menuTairetuFiles[menuTairetuFileCount].data = buffer;
+        menuTairetuFileCount++;
+    }
+    x1_MenuLoadFile(filename->path, buffer);
+}
+
+/* Registers the twins of the formation files whose reads MenuTairetuLoad started, once
+ * every read has ended. */
+static void MenuTairetuTwinsRegister(void) {
+    int i;
+
+    if (menuTairetuFileCount == 0 || x1_xglCdSync() != 0) {
+        return;
+    }
+    for (i = 0; i < menuTairetuFileCount; i++) {
+        x1_nml_twin_register_file(menuTairetuFiles[i].name.path, menuTairetuFiles[i].data);
+    }
+    menuTairetuFileCount = 0;
+}
+
 unsigned char *x1_MenuTairetuLoad(unsigned char *buffer, int load_flags) {
     MenuModelPath filename;
     unsigned char *destination;
 
     (void)load_flags;
+    menuTairetuFileCount = 0;
     x1_MenuTairetuModelXtxAddr = __builtin_align_up(buffer, 128);
     filename = x1_tairetuTexturePath;
     filename.path[20] = '0';
     filename.path[22] = 'x';
     filename.path[23] = 't';
 
-    x1_MenuLoadFile(filename.path, x1_MenuTairetuModelXtxAddr);
+    MenuTairetuLoadFile(&filename, x1_MenuTairetuModelXtxAddr);
 
     destination = x1_MenuTairetuModelXtxAddr + 0x3000;
     filename.path[20] = '1';
     x1_MenuTairetuModelPointerXtxAddr = destination;
-    x1_MenuLoadFile(filename.path, destination);
+    MenuTairetuLoadFile(&filename, destination);
 
     destination = x1_MenuTairetuModelPointerXtxAddr + 0x800;
     filename.path[22] = 'l';
     filename.path[23] = 'e';
     x1_MenuTairetuModelPointerLexAddr = destination;
-    x1_MenuLoadFile(filename.path, destination);
+    MenuTairetuLoadFile(&filename, destination);
 
     destination = x1_MenuTairetuModelPointerLexAddr + 0x1000;
     filename.path[20] = '0';
     x1_MenuTairetuModelLexAddr = destination;
-    x1_MenuLoadFile(filename.path, destination);
+    MenuTairetuLoadFile(&filename, destination);
 
     return x1_MenuTairetuModelLexAddr + 0x800;
 }
@@ -599,6 +638,7 @@ void x1_MainMenu(void) {
         x1_MenuBgTaskMain();
         x1_xglSleep();
     }
+    MenuTairetuTwinsRegister();
     x1_MenuScenarioNo = x1_MenuScenarioNoGet();
     x1_MenuEquipStealMaskCheck();
     /* The port's terminal entry (--game-arg terminal=1, x1_boot.h) starts on the U.M.N. level,
@@ -646,6 +686,7 @@ void x1_MainMenu(void) {
             break;
         }
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
+        MenuTairetuTwinsRegister();
         x1_MenuBgTaskMain();
         x1_nmlModelFlush();
         x1_xglTaskExecute(x1_MenuTask_XMX);

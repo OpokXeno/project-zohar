@@ -808,8 +808,11 @@ typedef struct PrintAaLineEnd {
     const unsigned char *color;
 } PrintAaLineEnd;
 
-/* The color of the line at fraction t of its length, as the original's Gouraud shading gives it,
- * with alpha replaced by the pixel coverage (0 to 1). */
+/* The color of the line at fraction t of its length, as the original's Gouraud shading gives it
+ * (PRIM IIP), alpha included, with the alpha scaled by the pixel coverage (0 to 1) of the
+ * antialiasing (PRIM AA1). The points' alphas carry the fades the game gives its lines (the
+ * formation grid of the character menu fades each line toward its ends and in over 50 frames),
+ * and the shots of the original show those fades. */
 static uint32_t print_aa_color(const PrintAaLineEnd *a, const PrintAaLineEnd *b, float t, float coverage) {
     int channel[3];
     int alpha;
@@ -828,7 +831,7 @@ static uint32_t print_aa_color(const PrintAaLineEnd *a, const PrintAaLineEnd *b,
     for (i = 0; i < 3; i++) {
         channel[i] = (int)((float)a->color[i] + ((float)b->color[i] - (float)a->color[i]) * t + 0.5f);
     }
-    alpha = (int)(coverage * 128.0f + 0.5f);
+    alpha = (int)(((float)a->color[3] + ((float)b->color[3] - (float)a->color[3]) * t) * coverage + 0.5f);
     return x1_screen_rgba(channel[0], channel[1], channel[2], alpha);
 }
 

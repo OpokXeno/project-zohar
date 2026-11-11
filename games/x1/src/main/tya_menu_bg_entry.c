@@ -31,15 +31,16 @@
 
 /*
  * The texture of the walls. The original sent the colour table to the graphics memory as a
- * picture 64 colours wide and 8 high, with a row length of 512 pixels, and the walls read
- * it as a texture of 8 by 8 texels of 32 bits: texel (x, y) is colours[y * 64 + x]. The
- * texture repeats in both directions and is filtered when enlarged or reduced.
+ * picture 64 colours wide and 8 high, with a row length of 512 pixels (BITBLTBUF width 8,
+ * TRXREG 64 by 8), and the walls read the same place as a texture of 64 by 8 texels of 32
+ * bits (TEX0 row length 8, TW 6, TH 3): texel (x, y) is colours[y * 64 + x]. The texture
+ * repeats in both directions and is filtered when enlarged or reduced.
  */
-#define MENU_BG_TEXTURE_SIZE 8
-#define MENU_BG_UPLOAD_WIDTH 64
+#define MENU_BG_TEXTURE_WIDTH 64
+#define MENU_BG_TEXTURE_HEIGHT 8
 
 /* Texture positions of the walls, in sixteenths of a texel: a wall spans 63 texels across
- * and 2 texels down, from its row's random start. */
+ * its width and 2 texels along its length, from its row's random start. */
 #define MENU_BG_TEXEL_UNIT 16.0f
 #define MENU_BG_TEXTURE_SPAN_S 1008
 #define MENU_BG_TEXTURE_SPAN_T 32
@@ -120,7 +121,7 @@ static void task_menubg_sub(XglTaskPrefix *task, float scale);
 
 /* The texture of the walls and the colours it was last filled with. */
 static ZrImage *menu_bg_image;
-static u32 menu_bg_image_colors[MENU_BG_TEXTURE_SIZE * MENU_BG_TEXTURE_SIZE];
+static u32 menu_bg_image_colors[MENU_BG_TEXTURE_WIDTH * MENU_BG_TEXTURE_HEIGHT];
 static int menu_bg_image_filled;
 
 /*
@@ -129,37 +130,34 @@ static int menu_bg_image_filled;
  */
 static void menu_bg_texture_upload(void *user) {
     const MenuBgTaskParameters *work = user;
-    u32 colors[MENU_BG_TEXTURE_SIZE * MENU_BG_TEXTURE_SIZE];
-    int x;
-    int y;
+    const u32 *colors = work->colors;
 
-    for (y = 0; y < MENU_BG_TEXTURE_SIZE; y++) {
-        for (x = 0; x < MENU_BG_TEXTURE_SIZE; x++) {
-            colors[y * MENU_BG_TEXTURE_SIZE + x] = work->colors[y * MENU_BG_UPLOAD_WIDTH + x];
-        }
-    }
     if (menu_bg_image == 0) {
-        menu_bg_image = zr_image_create(zr_frame_context(x1_frame_current()), MENU_BG_TEXTURE_SIZE,
-                                        MENU_BG_TEXTURE_SIZE);
+        menu_bg_image = zr_image_create(zr_frame_context(x1_frame_current()), MENU_BG_TEXTURE_WIDTH,
+                                        MENU_BG_TEXTURE_HEIGHT);
         if (menu_bg_image == 0) {
             return;
         }
         menu_bg_image_filled = 0;
     }
-    if (menu_bg_image_filled && memcmp(colors, menu_bg_image_colors, sizeof(colors)) == 0) {
+    if (menu_bg_image_filled && memcmp(colors, menu_bg_image_colors, sizeof(menu_bg_image_colors)) == 0) {
         return;
     }
     /* A colour word holds red in its low byte and alpha on the original scale in its top
      * byte, the order the image takes. */
     zr_image_update(menu_bg_image, colors);
-    memcpy(menu_bg_image_colors, colors, sizeof(colors));
+    memcpy(menu_bg_image_colors, colors, sizeof(menu_bg_image_colors));
     menu_bg_image_filled = 1;
 }
 
 /*
  * One wall as the original drew it after the settings of each row: the texture modulated
- * by the quad's colour with the texture's alpha, filtered and repeated, no blending, the
- * depth test "greater" and flat colour.
+ * by the quad's colour with the texture's alpha (TEX0 TCC 1, TFX 0), filtered (TEX1 0x60)
+ * and repeated in both directions (CLAMP 0), no blending (PRIM ABE 0), the depth test
+ * "greater" without the alpha test (TEST 0x70000) and flat colour. The depth is written:
+ * the depth buffer setting in force is the one endBackTexDraw restored just before the
+ * walls (ZBUF 0x31000000, no write mask), so the nearest face of the overlapping walls
+ * stays whatever the order of drawing.
  */
 static void menu_bg_wall_draw(void *user) {
     const MenuBgWallDraw *draw = user;
@@ -172,9 +170,12 @@ static void menu_bg_wall_draw(void *user) {
     }
     zr_state_default(&state);
     state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 1;
     state.texture_function = ZR_TFX_MODULATE;
     state.texture_alpha = 1;
     state.filter_linear = 1;
+    state.clamp_u = 0;
+    state.clamp_v = 0;
     state.texture.kind = ZR_TEXTURE_IMAGE;
     state.texture.image = menu_bg_image;
     zr_2d_set_state(frame, &state);
@@ -190,8 +191,8 @@ static void menu_bg_vertex(Zr2dVertex *vertex, const MenuBgProjectedPoint *point
     vertex->y = point->screen.y - MENU_BG_ORIGIN_Y;
     vertex->z = (u32)point->screen.z & MENU_BG_DEPTH_MASK;
     vertex->rgba = rgba;
-    vertex->s = (float)s / (MENU_BG_TEXEL_UNIT * MENU_BG_TEXTURE_SIZE);
-    vertex->t = (float)t / (MENU_BG_TEXEL_UNIT * MENU_BG_TEXTURE_SIZE);
+    vertex->s = (float)s / (MENU_BG_TEXEL_UNIT * MENU_BG_TEXTURE_WIDTH);
+    vertex->t = (float)t / (MENU_BG_TEXEL_UNIT * MENU_BG_TEXTURE_HEIGHT);
     vertex->q = 1.0f;
     vertex->fog = 255;
 }
