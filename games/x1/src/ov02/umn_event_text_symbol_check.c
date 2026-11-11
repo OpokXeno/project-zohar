@@ -7,7 +7,10 @@
 #include "main/xgl_cd.h"
 #include "main/xgl_font.h"
 #include "ov02/ov02.h"
+#include "ov02/title_hdd_install.h"
 #include "ov02/umn_event_text_symbol_check.h"
+#include "main/window_tex_load.h"
+#include "main/data.h"
 
 /* Tags of the event text, UmnEventTextSymbol.value: the names are in eventTextTagTable. */
 #define UMN_EVENT_TAG_SPEECH 1     /* "speech": opens a block */
@@ -23,10 +26,6 @@
 /* UmnEventTextNumberGet bases. */
 #define UMN_EVENT_NUMBER_OCTAL 0
 #define UMN_EVENT_NUMBER_DECIMAL 1
-
-/* uet_text_buf layout: a 4-byte count header, then 8-byte speech records. */
-#define UMN_EVENT_TEXT_HEADER_SIZE 4
-#define UMN_EVENT_TEXT_RECORD_SIZE 8
 
 /* Mail ids listed in event_tbl and compulsion_down_load_tbl. */
 #define UMN_EVENT_MAIL_COUNT 18
@@ -46,7 +45,6 @@
 /* umn_text holds one 0x80-byte record for each of the first six plugins. */
 #define UMN_PLUGIN_TEXT_COUNT 6
 #define UMN_PLUGIN_TEXT_SIZE 0x80
-#define UMN_MAIL_HEADER_TABLE_SIZE 0x4800
 
 /*
  * event_end_mail (the two bytes 0x1D, 0x1E) is the one configured
@@ -58,15 +56,20 @@ typedef struct EventEndMail {
     signed char follow_mail_id;
 } EventEndMail;
 
-/* Record-count header of uet_text_buf; the speech records follow it. */
+/* Record-count header of uet_text_buf; the speech records follow it, and the message texts
+ * follow the records. */
 typedef struct UmnEventTextRecordBuf {
     short count;
     unsigned short cur;
-    UmnEventTextRecord records[1];
+    UmnEventTextRecord records[];
 } UmnEventTextRecordBuf;
 
-/* Mail-list file records consumed while UmnMailHeaderCreate builds the
- * runtime header table. */
+/*
+ * One record of data\umn\header.lst as read from the disc: a size word (the bytes after
+ * it), the mail id, the 96-byte header of the mail's UML page and then its first two text
+ * lines, the subject and the sender. Only the header fields UmnMailHeaderCreate reads are
+ * modeled. All fields have a fixed width: the record is the file's, read in place.
+ */
 typedef struct UmnMailListBody {
     unsigned char unmodeled_00[8];
     unsigned char reply_ids[3];
@@ -76,8 +79,9 @@ typedef struct UmnMailListBody {
     unsigned char unmodeled_0f;
     int cost;
     unsigned char unmodeled_14[0x4c];
-    unsigned char text[1];
+    unsigned char text[]; /* +0x60: the subject line, then the sender line */
 } UmnMailListBody;
+_Static_assert(sizeof(UmnMailListBody) == 0x60, "the page header of a header.lst record");
 
 typedef struct UmnMailList {
     int size;
@@ -107,13 +111,6 @@ extern const UmnEventTextCharTable x1_eventTextSpeakerTable;
 
 extern char *x1_eMessageNextWaitKeySearch(char *text);
 
-/*
- * Declared int, unlike main/data.h's void dataWpnBoxInc: the int declaration
- * is what UmnMailAttachSet's loop-bound compare needs.
- */
-extern int x1_dataItmBoxInc(int id);
-extern int x1_dataWpnBoxInc(int id);
-extern int x1_dataMoneyBoxInc(int amount);
 
 /* File names of the history tree and the mail header list. */
 const char x1_historyTreePath[] = "data\\endou\\umn\\histree.bin";
@@ -128,7 +125,7 @@ static unsigned char kosmos_special_tbl[4][4] = {
     {0x29, 0x37, 0x00, 0x00}, {0x42, 0x38, 0x00, 0x00}, {0x46, 0x39, 0x3a, 0x00}, {0x4a, 0x3b, 0x00, 0x00}};
 static signed char compulsion_down_load_tbl[UMN_COMPULSION_MAIL_COUNT] = {0x09, 0x11, 0x26, 0x27, 0x2d, 0x2e, 0x35,
                                                                           0x36, 0x37, 0x39, 0x3a, 0x44, 0x4d};
-int x1_UmnEventTextMakeWork = 0;
+unsigned char *x1_UmnEventTextMakeWork = 0;
 UmnEventTextRecordBuf *x1_uet_text_buf = 0;
 int x1_uet_flag = 0;
 unsigned char *x1_uet_file_end = 0;
@@ -293,7 +290,6 @@ int x1_UmnEventTextMake(int event_no) {
     unsigned char *scan;
     unsigned char *x1_cursor;
     unsigned char *write;
-    unsigned char *records;
     unsigned char *text;
     UmnEventTextRecordBuf *buf;
     UmnEventTextRecordBuf *head;
@@ -303,14 +299,13 @@ int x1_UmnEventTextMake(int event_no) {
     /* Picks the file for event_no and loads it into the aligned work area. */
     name[14] = '0' + event_no / 10;
     name[15] = '0' + event_no % 10;
-    aligned = (unsigned char *)((x1_UmnEventTextMakeWork + 0xF) & ~0xF);
+    aligned = __builtin_align_up(x1_UmnEventTextMakeWork, 16);
     size = x1_xglCdGetFileSize(name);
     if (size < 0) {
         return -1;
     }
     x1_xglCdReadFile(name, aligned, 0, 1);
     x1_cursor = aligned;
-    write = (unsigned char *)x1_uet_text_buf;
     buf = x1_uet_text_buf;
     x1_uet_file_end = aligned + size;
 
@@ -329,11 +324,11 @@ int x1_UmnEventTextMake(int event_no) {
         } while (scan < x1_uet_file_end);
     }
 
-    head = (UmnEventTextRecordBuf *)write;
+    head = buf;
     head->count = count;
     head->cur = 0;
-    records = (unsigned char *)head + UMN_EVENT_TEXT_HEADER_SIZE;
-    write = records + count * UMN_EVENT_TEXT_RECORD_SIZE;
+    /* The message texts are copied behind the records. */
+    write = (unsigned char *)&head->records[count];
 
     /* Second pass: fills one record per speech block as the tags are read. */
     index = 0;
@@ -441,12 +436,13 @@ int x1_UmnEventEndMailCheck(int mail_id) {
 }
 
 /*
- * work is the arena address UmnFirstLoad passes (UmnWorkEnd): the tree is
- * read into the next 0x800-aligned block and the address after it returned.
+ * work is the arena address UmnInit passes (UmnWorkEnd): the tree is read into the next
+ * 0x800-aligned block and the address after it returned. The file holds one 4-byte node of
+ * child mail ids for each mail id, read in place.
  */
-int x1_UmnHistoryTreeLoad(int work) {
-    int aligned = (work + UMN_HISTORY_TREE_SIZE - 1) & ~(UMN_HISTORY_TREE_SIZE - 1);
-    int next = aligned + UMN_HISTORY_TREE_SIZE;
+unsigned char *x1_UmnHistoryTreeLoad(unsigned char *work) {
+    unsigned char *aligned = __builtin_align_up(work, UMN_HISTORY_TREE_SIZE);
+    unsigned char *next = aligned + UMN_HISTORY_TREE_SIZE;
 
     x1_UmnHistoryTreeBuf = (UmnHistoryNode *)aligned;
     x1_xglCdReadFile(x1_historyTreePath, x1_UmnHistoryTreeBuf, 0, 0);
@@ -499,7 +495,7 @@ unsigned char *x1_UmnMailAttachGet(int box_id) {
 
 /* Applies the attachment of mail box_id: unlocks a plugin, or adds items, weapons or money. */
 void x1_UmnMailAttachSet(int box_id) {
-    UmnMailSaveData *state = &umnMailSaveData;
+    UmnMailSaveData *state = x1_UmnMailSaveData();
     unsigned char *attachment;
     int index;
     int scale;
@@ -558,9 +554,9 @@ UmnMailHeader *x1_UmnMailHeaderGet(int mail_id) {
  * Builds the mail header table in the work area from the mail list file and
  * returns the address after it.
  */
-int x1_UmnMailHeaderCreate(int work) {
-    int aligned = (work + 0xF) & ~0xF;
-    unsigned char *list = (unsigned char *)(aligned + UMN_MAIL_HEADER_TABLE_SIZE);
+unsigned char *x1_UmnMailHeaderCreate(unsigned char *work) {
+    unsigned char *aligned = x1_UmnWorkAlign(work);
+    unsigned char *list = aligned + sizeof(UmnMailHeader) * UMN_MAIL_COUNT;
     unsigned char *record = list;
     unsigned char *x1_cursor = list;
     UmnMailList *entry;
@@ -574,7 +570,7 @@ int x1_UmnMailHeaderCreate(int work) {
     int i;
 
     x1_UmnMailHeaderBuf = (UmnMailHeader *)aligned;
-    memset(x1_UmnMailHeaderBuf, 0, UMN_MAIL_HEADER_TABLE_SIZE);
+    memset(x1_UmnMailHeaderBuf, 0, sizeof(UmnMailHeader) * UMN_MAIL_COUNT);
     x1_xglCdReadFile(x1_mailHeaderListPath, list, 0, 0);
     /* Each record starts with a size and mail_id word, then the body, subject and sender text. */
     size = ((UmnMailList *)x1_cursor)->size;
@@ -597,7 +593,7 @@ int x1_UmnMailHeaderCreate(int work) {
             header->kosmos_items[slot - 1] = level;
         }
         header->cost = body->cost;
-        x1_cursor = x1_cursor + 96;
+        x1_cursor = body->text;
         subject = x1_cursor;
         while (*x1_cursor != 0) {
             if (*x1_cursor < 32) {
@@ -624,7 +620,9 @@ int x1_UmnMailHeaderCreate(int work) {
         x1_cursor = record;
         size = ((UmnMailList *)x1_cursor)->size;
     }
-    return aligned + UMN_MAIL_HEADER_TABLE_SIZE;
+    /* The list stays behind the table: the original returned the end of the table, and the
+     * next block (the history tree) is placed over the list once it was read. */
+    return aligned + sizeof(UmnMailHeader) * UMN_MAIL_COUNT;
 }
 
 /* One 0x80-byte plugin text record for the first six ids, falling back to
@@ -644,10 +642,10 @@ char *x1_UmnPluginTextGet(unsigned int plugin_id) {
  * Loads the umntxt file into the work area at work: from the CD when mode is 0,
  * otherwise through MenuLoadFile. Returns the address after it.
  */
-int x1_UmnTextLoad(int work, int mode) {
+unsigned char *x1_UmnTextLoad(unsigned char *work, int mode) {
     static char f_name[] = "data\\endou\\umn\\umntxt.bin";
-    int aligned = (work + 0xF) & ~0xF;
-    int next = aligned + UMN_TEXT_BLOCK_SIZE;
+    unsigned char *aligned = x1_UmnWorkAlign(work);
+    unsigned char *next = aligned + UMN_TEXT_BLOCK_SIZE;
 
     x1_umn_text = (char *)aligned;
     if (mode == 0) {
@@ -679,8 +677,8 @@ int x1_UmnMailCompulsionDownLoadCheck(int mail_id) {
 }
 
 /* Points the event text buffer at the work area at work and returns the address after it. */
-int x1_UmnEventTextInit(int work) {
-    int aligned = (work + 0xF) & ~0xF;
+unsigned char *x1_UmnEventTextInit(unsigned char *work) {
+    unsigned char *aligned = x1_UmnWorkAlign(work);
 
     x1_uet_text_buf = (UmnEventTextRecordBuf *)aligned;
     x1_uet_flag = 0;

@@ -1,11 +1,23 @@
 /*
  * OV02 original TU 4: 0x00a017f0..0x00a023a8 (5 functions)
+ * The hard disk install screen of the title, and the globals of the umn screens that share
+ * this object file.
+ *
+ * The original reached TitleHddInstall from the title screen: its third entry (install or
+ * uninstall, chosen by what xglHddMount reported about the disk) called
+ * TitleHddInstall(cursor) and then showed the title again (ov02/title.c, Title, case
+ * TITLE_CHOICE_HDD_INSTALL). The port has no hard disk: the hard disk layer (main/xgl_hdd.c)
+ * answers as a console without one, so xglHddMount reports no disk, the title never shows
+ * the entry and never calls this screen. The screen is kept as the original had it, on the
+ * port's services, for that same layer: a call takes the "no hard disk" paths.
  */
 #include "common.h"
 #include "shared.h"
-#include "main/xgl_packet.h"
+#include "main/xgl_render.h"
+#include "main/xgl_thread.h"
 #include "main/xgl_font.h"
 #include "main/xgl_hdd.h"
+#include "xgl_hdd.h"
 #include "main/xgl_jpeg.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_sound.h"
@@ -14,6 +26,8 @@
 #include "ov02/ov02.h"
 #include "ov02/title_hdd_install.h"
 #include "ov02/umn_interface2.h"
+#include "x1_picture.h"
+#include "zohar/zr.h"
 
 /* TitleHddInstall screens: the command the title passes for the state of the hard disk. */
 #define HDD_SCREEN_INSTALL 0
@@ -36,10 +50,11 @@
 #define HDD_PROGRESS_IMAGES 5
 #define HDD_PROGRESS_PERCENT_PER_IMAGE 20
 
-/* The decoded jpeg is sent in two halves of HDD_TEXTURE_QWC quadwords. */
-#define HDD_TEXTURE_QWC 0x7000
-#define HDD_TEXTURE_HALF_SIZE (HDD_TEXTURE_QWC * 16)
-#define HDD_TRANSFER_BUFFER_SIZE (HDD_TEXTURE_HALF_SIZE * 2)
+/* The decoded jpeg: one picture of the whole screen, 32 bits per pixel. The original sent
+ * it to the draw buffer in two halves of 0x7000 quadwords. */
+#define HDD_PICTURE_WIDTH 512
+#define HDD_PICTURE_HEIGHT 448
+#define HDD_TRANSFER_BUFFER_SIZE (HDD_PICTURE_WIDTH * HDD_PICTURE_HEIGHT * 4)
 
 struct HddInstallParams {
     u8 *image_data;
@@ -61,20 +76,8 @@ struct HddInstallGauge {
     unsigned char unfilled_color[4];
 };
 
-/* Request block read by xglJpegDecode: the same layout as the shared JpegDecodeRequest. */
-typedef struct {
-    u8 *source;
-    u8 *destination;
-    u8 unmodeled_08[0x18];
-} HddInstallJpegRequest;
+typedef JpegDecodeControl HddInstallJpegRequest;
 
-struct HddInstallRenderState {
-    u8 unmodeled_00[0x20];
-    u16 buffer_select;
-};
-
-extern struct HddInstallRenderState x1_sRender;
-extern int x1_xglHddInstall(int (*callback)(), int *status);
 extern void x1_tyaDrawGauge(struct HddInstallGauge *gauge);
 static unsigned char count_3;
 extern const char x1_installingText[];
@@ -110,57 +113,53 @@ extern const char x1_installAccessFailText[];
 extern const char x1_installCancelText[];
 extern const char x1_uninstallCancelText[];
 
+/* The offset of picture index of the install archive: the header starts with one 32-bit
+ * little-endian offset per picture. */
+static int hdd_archive_offset(const u8 *archive, int index) {
+    const u8 *word = archive + index * 4;
+
+    return (int)((u32)word[0] | (u32)word[1] << 8 | (u32)word[2] << 16 | (u32)word[3] << 24);
+}
+
 /* The installer keeps one transfer-buffer pointer in its own BSS. */
 static struct HddInstallParams *HddInstallParam;
 
 UmnWorkData x1_UmnWork = {0};
 
-/* DMA/VIF tags followed by the GS register data sent by HddInstallSync. */
-static u64 TestEnv_0_00A0FE10[12] = {
-    0, 0x5100000500000000ULL, 0x1000000000000004ULL, 14, 0, 0x50, 0, 0x51, 0x000001C000000200ULL, 0x52, 0, 0x53,
-};
-static u64 TransEnv_1_00A0FE70[4] = {
-    0,
-    0x5100000100000000ULL,
-    0x0800000000007000ULL,
-    0,
-};
-static u64 FlushEnv_2_00A0FE90[6] = {
-    0, 0x5100000200000000ULL, 0x1000000000008001ULL, 14, 0, 0x3F,
-};
-
-int x1_UmnWorkEnd = 0;
-int x1_UmnTexAddr = 0;
-int x1_UmnBgCubeXtx = 0;
-int x1_UmnBgCubeLex = 0;
+unsigned char *x1_UmnWorkEnd = 0;
+unsigned char *x1_UmnTexAddr = 0;
+unsigned char *x1_UmnBgCubeXtx = 0;
+unsigned char *x1_UmnBgCubeLex = 0;
 MenuModelUnit *x1_UmnModelUkn = 0;
 MenuModelUnit *x1_UmnModelSon = 0;
 XglTaskScheduler *x1_task_xmx = 0;
 XglTaskScheduler *x1_umn_task = 0;
-int x1_UmnMemory = 0;
-int x1_UmnWorkEndTop = 0;
+unsigned char *x1_UmnMemory = 0;
+unsigned char *x1_UmnWorkEndTop = 0;
 UmnInterface2State *x1_UmnInterface2 = 0;
 /* Font control bytes passed to the existing font-script renderer. */
 static const char installScreenFontText[8] = "\x0f\x44\x00\x80\x0d\x03";
 
 /*
- * Sends the VIF packet with the render state and both transfer-buffer halves, then
- * draws the screen font.
+ * Shows the decoded picture of the transfer buffer over the whole screen, ends the frame,
+ * then draws the screen font.
+ *
+ * The original sent an image transfer of the buffer into the draw buffer: BITBLTBUF with
+ * the draw buffer (DBP = sRender.draw_buffer_base << 5) 512 pixels wide in 32-bit pixels,
+ * TRXPOS 0, 0, TRXREG 512 by 448, TRXDIR from memory, the two halves of the picture, then
+ * TEXFLUSH. The port draws the picture as the image of the buffer with the state of a
+ * plain transfer, at the back of the frame.
  */
 static void HddInstallSync(void) {
-    XglPacket *packet;
     u8 *transfer_buffer;
+    ZrImage *image;
 
-    packet = x1_xglPacketGetCurrent();
     transfer_buffer = HddInstallParam->transfer_buffer;
-    TestEnv_0_00A0FE10[4] = ((u64)x1_sRender.buffer_select << 37) | ((u64)0x8000 << 36);
-    sceVif1PkCnt(packet, 0);
-    sceVif1PkAddDataN(packet, TestEnv_0_00A0FE10, 0x18);
-    sceVif1PkRef(packet, TransEnv_1_00A0FE70, 2, 0, 0, 0);
-    sceVif1PkRef(packet, transfer_buffer, HDD_TEXTURE_QWC, 0, 0x51007000, 0);
-    sceVif1PkRef(packet, TransEnv_1_00A0FE70, 2, 0, 0, 0);
-    sceVif1PkRef(packet, transfer_buffer + HDD_TEXTURE_HALF_SIZE, HDD_TEXTURE_QWC, 0, 0x51007000, 0);
-    sceVif1PkRef(packet, FlushEnv_2_00A0FE90, 3, 0, 0, 0);
+    image = x1_picture_image(transfer_buffer, HDD_PICTURE_WIDTH, HDD_PICTURE_HEIGHT);
+    if (image != 0) {
+        zr_image_update(image, transfer_buffer);
+        x1_picture_draw(image, 0, 0, HDD_PICTURE_WIDTH, HDD_PICTURE_HEIGHT, 0, 0);
+    }
     x1_xglSleep();
     x1_xglFontPrintDirectOT(-1, installScreenFontText);
 }
@@ -170,9 +169,10 @@ static void HddInstallSync(void) {
  * decodes the next progress image and handles the abort prompt. Returns nonzero to
  * stop the install.
  */
-static int HddInstallCB(int command, int offset, int *status) {
+static int HddInstallCB(int command, int offset, void *param) {
+    int *status = param;
     struct HddInstallGauge gauge;
-    u64 print_args[2];
+    FontPrintArgument print_args[2];
     HddInstallJpegRequest jpeg_request;
     int percent;
     int step;
@@ -215,20 +215,20 @@ static int HddInstallCB(int command, int offset, int *status) {
         gauge.unfilled_color[3] = 0x80;
         x1_tyaDrawGauge(&gauge);
         x1_xglFontPrint(HDD_MESSAGE_X, 80, -1, x1_installAbortButtonText);
-        print_args[0] = (u32)sztmp_5;
-        print_args[1] = (u32)anim_4[(count_3 >> 3) & 3];
+        print_args[0].text = sztmp_5;
+        print_args[1].integer = (u32)anim_4[(count_3 >> 3) & 3];
         x1_xglFontPrintf(152, 414, -1, print_args);
         count_3++;
-        print_args[0] = (u32)sztmp_6;
+        print_args[0].text = sztmp_6;
         percent = ((offset & 0xFFFF) * 100) / (offset >> 16);
-        print_args[1] = percent;
+        print_args[1].integer = percent;
         x1_xglFontPrintf(168, 400, -1, print_args);
-        step = print_args[1] / HDD_PROGRESS_PERCENT_PER_IMAGE;
+        step = (int)print_args[1].integer / HDD_PROGRESS_PERCENT_PER_IMAGE;
         if (step != HddInstallParam->step && step < HDD_PROGRESS_IMAGES) {
             base = HddInstallParam->image_data;
             memset(&jpeg_request, 0, sizeof(jpeg_request));
             HddInstallParam->step = step;
-            jpeg_request.source = base + ((int *)base)[step] + HDD_ARCHIVE_HEADER_SIZE;
+            jpeg_request.source = base + hdd_archive_offset(base, step) + HDD_ARCHIVE_HEADER_SIZE;
             jpeg_request.destination = HddInstallParam->transfer_buffer;
             x1_xglJpegDecode(&jpeg_request);
         }
@@ -469,12 +469,12 @@ void x1_TitleHddInstall(int command) {
     /* Read the archive into the free work area and place the transfer buffer after it. */
     buffer = x1_WorkEnd;
     size = x1_xglCdReadFile(x1_installArchivePath, buffer, 0, 1);
-    transfer_buffer = (u8 *)(((u32)buffer + size + 63) & ~63);
+    transfer_buffer = __builtin_align_up(buffer + size, 64);
     x1_WorkEnd = transfer_buffer + HDD_TRANSFER_BUFFER_SIZE;
     params.image_data = buffer;
     params.step = 0;
     params.transfer_buffer = transfer_buffer;
-    memset(&request, 0, 32);
+    memset(&request, 0, sizeof(request));
     request.source = buffer + HDD_ARCHIVE_HEADER_SIZE;
     request.destination = transfer_buffer;
     x1_xglJpegDecode(&request);
@@ -518,6 +518,7 @@ void x1_TitleHddInstall(int command) {
         break;
     }
     HddInstallSync();
+    x1_picture_release(transfer_buffer);
     x1_WorkEnd = saved_work_end;
 }
 

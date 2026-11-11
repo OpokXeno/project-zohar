@@ -1,5 +1,7 @@
 /*
  * OV02 original TU 12: 0x00a0c488..0x00a0de20 (19 functions)
+ * The UML page display of the U.M.N. (mail bodies and keyword pages) and the keyword
+ * browser of the database.
  */
 #include "common.h"
 #include "shared.h"
@@ -15,16 +17,23 @@
 #include "main/xgl_jpeg.h"
 #include "ov02/ov02.h"
 #include "ov02/tya_uml.h"
+#include "ov02/umn_event_text_symbol_check.h"
+#include "x1_picture.h"
+#include "x1_window.h"
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
+#include "zohar/zr.h"
 
-/* Work buffer tyaUmlDispInit hands to tyaUmlDispInit2: it is also the base of the 1 MiB file area. */
-#define TYA_UML_WORK_BUFFER 0x01000000
+/* The work area of the page loader: the page text and the decoded pictures from its start,
+ * the file being read at its end. */
 #define TYA_UML_FILE_AREA_SIZE 0x100000
 #define TYA_UML_SECTOR_SIZE 2048
 /* Bytes reserved below the text file for the filtered identifier table tbl. */
 #define TYA_UML_FILTERED_TABLE_SIZE 0x800
-#define TYA_UML_IMAGE_COUNT 8
 /* Bytes of the text header copied in front of the text stream. */
 #define TYA_UML_HEADER_SIZE 96
+/* Offset of the picture table in a page file. */
+#define TYA_UML_PICTURE_TABLE 32
 #define TYA_UML_ROW_HEIGHT 24
 /* Entries of the index bar disp_index prints. */
 #define TYA_UML_INDEX_COUNT 26
@@ -47,70 +56,55 @@
 /* Rows scrolled by one step of the text view. */
 #define TYA_UML_SCROLL_STEP 8
 
+/* Plugin bits that show the hidden text of a page: "@(" needs the first, "@<" both. */
+#define TYA_UML_PLUGIN_DISARM 0x10
+#define TYA_UML_PLUGIN_DISARM_SUPPORT 0x30
+
 /*
- * The parser cursor mark() and tail() read from: only the two columns they
- * use are evidenced, so the rest of the struct stays unmodeled.
+ * The texture memory the original uploaded each picture into before drawing it: 512 by 512
+ * texels (TEX0 TW = TH = 9). A picture that does not fit was never shown whole, and the
+ * port does not take one.
  */
-typedef struct TyaUmlParser {
-    u8 unmodeled_00[0x0A];
-    s16 column; /* 0x0A */
-    u8 unmodeled_0c[0x06];
-    s16 lineStartColumn; /* 0x12 */
-} TyaUmlParser;
-/*
- * The display line mark() and tail() write into: only the fields those two
- * functions touch are evidenced, so the rest of the struct stays unmodeled.
- */
-typedef struct TyaUmlDispLine {
-    u8 unmodeled_00[0x0A];
-    s16 column; /* 0x0A */
-    u8 unmodeled_0c[0x0E];
-    s16 baseColumn; /* 0x1A */
-    u8 unmodeled_1c[0x02];
-    s16 tailColumn; /* 0x1E: written by tail() */
-    u8 unmodeled_20[0x08];
-    u8 markCount; /* 0x28: number of entries stored in marks[] */
-    u8 unmodeled_29[0x03];
-    /*
-     * 0x2C: boundary columns stored by mark(); bounded by the separate
-     * halfword tyaUmlDatabaseMain writes at 0x50 of the same line.
-     */
-    s16 marks[18];
-} TyaUmlDispLine;
-/* The 32-byte request block xglJpegDecode reads: source and destination
- * pointers, the decoded size written back at +0x14/+0x16, and the flag byte
- * at +0x1b that tyaUmlDispLoad sets before the decode. */
-typedef struct TyaUmlJpegRequest {
-    u8 *source;
-    u8 *destination;
-    u8 unmodeled_08[0x0C];
-    s16 width;
-    s16 height;
-    u8 unmodeled_18[0x03];
-    u8 scanFlag;
-    u8 unmodeled_1c[0x04];
-} TyaUmlJpegRequest;
-/* One 8-byte entry of the texture table that starts 32 bytes into the file. */
+#define TYA_UML_PICTURE_MAX 512
+/* The decoder stores whole coded units: up to 15 rows more than the picture has. */
+#define TYA_UML_PICTURE_SLACK_ROWS 16
+/* The original texels were 16-bit (PSMCT16): five bits per channel, and the alpha bit 0,
+ * which TEXA turned into 0x80. */
+#define TYA_UML_TEXEL_CHANNEL_MASK 0xF8
+#define TYA_UML_TEXEL_ALPHA 0x80
+
+/* Ordering buckets after TyaUmlDispParam.color: the background, the pictures and the text. */
+#define TYA_UML_OT_BACKGROUND 1
+#define TYA_UML_OT_TEXT 15
+/* The depth values the original drew with use 24 bits. */
+#define TYA_UML_DEPTH_MASK 0xFFFFFF
+
+/* Pages whose text names its owner in a draw callback: see owner_handle. */
+#define TYA_UML_OWNER_COUNT 8
+
+/* One 8-byte entry of the picture table that starts 32 bytes into the file. */
 typedef struct TyaUmlTableEntry {
     u32 dataOffset;
     u16 originX;
     u16 originY;
 } TyaUmlTableEntry;
-/* The 16-byte VIF header written at the start of each texture packet. */
-typedef struct TyaUmlTextureHeader {
-    u32 dmaTag;
-    u32 vifWord;
-    u32 reserved08;
-    u32 reserved0c;
-} TyaUmlTextureHeader;
-/* The 96-byte header block copied from the file to the buffer. */
+/*
+ * The 96-byte header of a page, copied as it is to the start of the work area. Its bytes 4
+ * to 7 are read as the colour of the page background (red, green, blue, alpha): the filler
+ * "@@@@" in every real page, zeros for the keyword list, whose header is cleared.
+ */
 typedef struct TyaUmlHeader {
-    u8 unmodeled_00[0x60];
+    u8 magic[4];
+    u8 color[4];
+    u8 unmodeled_08[0x18];
+    TyaUmlTableEntry pictures[TYA_UML_IMAGE_COUNT];
 } TyaUmlHeader;
+_Static_assert(sizeof(TyaUmlHeader) == TYA_UML_HEADER_SIZE, "the header of a UML page");
 /*
  * One record of the text archive find_text walks: `size` counts the bytes
  * after the size word itself (the next record starts at size + 4), and a zero
- * size ends the archive. Only the fields find_text reads are evidenced.
+ * size ends the archive. The 96 bytes after the id are a copy of the page header,
+ * whose word at 0x0C holds the game flag that unlocks a keyword page.
  */
 typedef struct TyaUmlTextRecord {
     int size; /* 0x00 */
@@ -118,17 +112,11 @@ typedef struct TyaUmlTextRecord {
     u8 unmodeled_08[0x0C];
     u16 flag; /* 0x14: event flag that unlocks the text */
     u8 unmodeled_16[0x52];
-    u8 text[1]; /* 0x68 */
+    u8 text[]; /* 0x68 */
 } TyaUmlTextRecord;
 
-extern unsigned char x1_SaveData[];
 static char name_0[18];
 extern const unsigned char x1_tyaUmlEffectCodeTable[4];
-static u64 TestEnv_2[14];
-static u64 InitEnv_3[4];
-static int TestEnv_4[24];
-static int TestEnv_5[16];
-static int TestEnv_6[28];
 /* Defined in src/main/xgl_flags.c. */
 extern int x1_xglFlagsGet(int bit_offset, int bit_count);
 extern const char x1_tyaUmlDbHeaderPath[24];
@@ -144,20 +132,188 @@ static char msg_8[5];
 static void tyaUmlDispType3(TyaUmlDispParam *parameter);
 static void tyaUmlDispType3Sub0(FontDrawCursor *x1_cursor, void *argument);
 
-static u8 *buffer;
+/* The work area of the page loader (the original static buffer). */
+static u8 *umlWorkArea;
 static s16 base_tbl[0x140];
 
 static s16 *tbl;
 
-/* Font callback: stores the current column, relative to the line, as a boundary in marks[]. */
-static void mark(TyaUmlParser *parser, TyaUmlDispLine *line) {
-    line->marks[line->markCount] = line->baseColumn + (parser->column - (line->column - parser->lineStartColumn));
-    line->markCount++;
+/*
+ * The draw callbacks a page text names (control code 23) get a 32-bit argument, the owner
+ * of the text. The original wrote the address of the TyaUmlDispParam. The port writes the
+ * number of a slot of this table, which holds the parameters that loaded a page. A slot is
+ * taken again, oldest first, when all are in use.
+ */
+static TyaUmlDispParam *umlOwners[TYA_UML_OWNER_COUNT];
+static int umlOwnerNext;
+
+static unsigned int owner_handle(TyaUmlDispParam *parameter) {
+    int slot;
+
+    for (slot = 0; slot < TYA_UML_OWNER_COUNT; slot++) {
+        if (umlOwners[slot] == parameter)
+            return (unsigned int)slot;
+    }
+    slot = umlOwnerNext;
+    umlOwnerNext = (umlOwnerNext + 1) % TYA_UML_OWNER_COUNT;
+    umlOwners[slot] = parameter;
+    return (unsigned int)slot;
 }
 
-/* Font callback: stores the current column, relative to the line, as the line's tail column. */
-static void tail(TyaUmlParser *parser, TyaUmlDispLine *line) {
-    line->tailColumn = line->baseColumn + (parser->column - (line->column - parser->lineStartColumn));
+static TyaUmlDispParam *owner_get(unsigned int handle) {
+    return handle < TYA_UML_OWNER_COUNT ? umlOwners[handle] : 0;
+}
+
+static int log_channel(void) {
+    static int channel = -1;
+
+    if (channel < 0)
+        channel = zlog_channel("x1");
+    return channel;
+}
+
+/*
+ * The work area of tyaUmlDispInit. The original used the fixed address 0x01000000 of the
+ * console's memory, which nothing else claimed while a page screen ran. The port takes a
+ * block of game memory the first time a page is loaded without a work area of its own
+ * (tyaUmlDispInit2 gives the U.M.N. its arena, so the terminal never takes this one).
+ */
+static u8 *default_work_area(void) {
+    static ZmemScope *scope;
+    static u8 *area;
+
+    if (area == 0) {
+        if (scope == 0)
+            scope = zmem_scope_open(ZMEM_SESSION, "x1 uml pages");
+        area = scope != 0 ? zmem_alloc(scope, TYA_UML_FILE_AREA_SIZE, 64, "uml work area") : 0;
+        if (area == 0)
+            zlog_write(log_channel(), ZLOG_ERROR, "no memory for the work area of the UML pages");
+    }
+    return area;
+}
+
+/* The work area of the page loader. */
+static u8 *work_area(void) {
+    if (umlWorkArea == 0)
+        umlWorkArea = default_work_area();
+    return umlWorkArea;
+}
+
+/*
+ * Font callback at a "@*" code: stores where the code is, counted from the top of the text,
+ * as the next entry of marks. The cursor's y is in the original drawing space less the
+ * cursor's offset, and render_y is in the drawing space. The original wrote past marks when
+ * a page had more codes than its slots (no page has more than one): the port stops there.
+ */
+static void mark(FontDrawCursor *x1_cursor, unsigned int owner) {
+    TyaUmlDispParam *line = owner_get(owner);
+
+    if (line == 0 || line->mark_count >= TYA_UML_MARK_COUNT)
+        return;
+    line->marks[line->mark_count] =
+        line->clip_y + ((s16)x1_cursor->y - (line->render_y - (s16)x1_cursor->offset_y));
+    line->mark_count++;
+}
+
+/* Font callback at the end of the text: stores the height of the whole text in clip_height. */
+static void tail(FontDrawCursor *x1_cursor, unsigned int owner) {
+    TyaUmlDispParam *line = owner_get(owner);
+
+    if (line == 0)
+        return;
+    line->clip_height = line->clip_y + ((s16)x1_cursor->y - (line->render_y - (s16)x1_cursor->offset_y));
+}
+
+/* Writes control code 23 with a callback and its owner, high byte first. Returns the end. */
+static u8 *write_callback(u8 *out, FontExtCodeFunc function, unsigned int owner) {
+    unsigned int callback = (unsigned int)x1_xglFontRegisterExtFunc(function);
+
+    out[0] = OV02_FONT_OP_CALLBACK;
+    out[1] = callback >> 16;
+    out[2] = callback >> 8;
+    out[3] = callback;
+    out[4] = owner >> 24;
+    out[5] = owner >> 16;
+    out[6] = owner >> 8;
+    out[7] = owner;
+    return out + 8;
+}
+
+/* The size of a JPEG from its frame header, 0 when it has none. */
+static void jpeg_size(const u8 *data, int *width, int *height) {
+    const u8 *p = data + 2;
+    int guard;
+
+    *width = 0;
+    *height = 0;
+    if (data[0] != 0xFF || data[1] != 0xD8)
+        return;
+    for (guard = 0; guard < 64; guard++) {
+        int length;
+
+        if (p[0] != 0xFF)
+            return;
+        length = (p[2] << 8) | p[3];
+        if (p[1] >= 0xC0 && p[1] <= 0xC3) {
+            *height = (p[5] << 8) | p[6];
+            *width = (p[7] << 8) | p[8];
+            return;
+        }
+        if (p[1] == 0xD9 || p[1] == 0xDA)
+            return;
+        p += 2 + length;
+    }
+}
+
+/*
+ * Decodes the picture at data into the runtime image of slot. The original decoded it into
+ * 16-bit texels behind the text. The port decodes 32-bit pixels into a block of its own and
+ * keeps of each channel the five bits the 16-bit texel had, with the alpha the texture
+ * memory gave such a texel. Returns 0, or -1 when the picture was not taken.
+ */
+static int picture_load(TyaUmlImage *slot, u8 *data, ZmemScope *scope, int *width_out, int *height_out) {
+    JpegDecodeControl request;
+    ZrImage *image;
+    u8 *pixels;
+    int width;
+    int height;
+    int count;
+    int i;
+
+    jpeg_size(data, &width, &height);
+    *width_out = width;
+    *height_out = height;
+    if (width <= 0 || height <= 0 || width > TYA_UML_PICTURE_MAX || height > TYA_UML_PICTURE_MAX) {
+        zlog_write(log_channel(), ZLOG_WARN, "a picture of %s of %d by %d pixels is not shown", name_0, width,
+                   height);
+        return -1;
+    }
+    pixels = scope != 0 ? zmem_alloc(scope, (size_t)width * (height + TYA_UML_PICTURE_SLACK_ROWS) * 4, 64,
+                                     "uml picture")
+                        : 0;
+    if (pixels == 0)
+        return -1;
+    memset(&request, 0, sizeof(request));
+    request.source = data;
+    request.destination = pixels;
+    x1_xglJpegDecode(&request);
+    width = request.imageLimits.width;
+    height = request.imageLimits.height;
+    *width_out = width;
+    *height_out = height;
+    count = width * height;
+    for (i = 0; i < count; i++) {
+        pixels[i * 4 + 0] &= TYA_UML_TEXEL_CHANNEL_MASK;
+        pixels[i * 4 + 1] &= TYA_UML_TEXEL_CHANNEL_MASK;
+        pixels[i * 4 + 2] &= TYA_UML_TEXEL_CHANNEL_MASK;
+        pixels[i * 4 + 3] = TYA_UML_TEXEL_ALPHA;
+    }
+    image = x1_picture_image(slot, width, height);
+    if (image == 0)
+        return -1;
+    zr_image_update(image, pixels);
+    slot->picture = image;
+    return 0;
 }
 
 /*
@@ -166,16 +322,16 @@ static void tail(TyaUmlParser *parser, TyaUmlDispLine *line) {
  * decoded images of the texture table. Returns 0.
  */
 static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
-    TyaUmlJpegRequest request;
-    TyaUmlTableEntry *table;
-    TyaUmlTextureHeader *packet;
+    const TyaUmlTableEntry *table;
     unsigned short resource_id;
     unsigned int number;
-    u32 owner;
+    unsigned int owner;
+    unsigned short plugins;
+    ZmemScope *scope;
+    u8 *area;
     u8 *file;
     u8 *out;
     const u8 *x1_cursor;
-    u8 c;
     u8 code;
     u32 bold;
     u32 shake;
@@ -183,18 +339,17 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
     int size;
     int blockSize;
     int bytes;
-    int qwc;
     int i;
 
     {
         int slot;
 
         for (slot = TYA_UML_IMAGE_COUNT - 1; slot >= 0; slot--)
-            x1_image[slot].environment = 0;
+            x1_image[slot].picture = 0;
     }
 
     resource_id = parameter->resource_id;
-    parameter->render_pending = 0;
+    parameter->mark_count = 0;
     parameter->render_scrolling = 0;
 
     number = resource_id;
@@ -206,16 +361,20 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
     number /= 10;
     name_0[9] = '0' + number % 10;
 
-    out = buffer;
+    area = work_area();
+    if (area == 0)
+        return 0;
+    out = area;
     size = x1_xglCdGetFileSize(name_0);
     blockSize = (size + TYA_UML_SECTOR_SIZE - 1) & -TYA_UML_SECTOR_SIZE;
-    file = buffer - blockSize + TYA_UML_FILE_AREA_SIZE;
+    file = area - blockSize + TYA_UML_FILE_AREA_SIZE;
     x1_xglCdReadFile(name_0, file, 0, 1);
 
     *(TyaUmlHeader *)out = *(TyaUmlHeader *)file;
     out += TYA_UML_HEADER_SIZE;
     x1_cursor = file + TYA_UML_HEADER_SIZE;
-    owner = (u32)parameter;
+    owner = owner_handle(parameter);
+    plugins = x1_UmnMailSaveData()->plugin_unlock_flags;
     bold = 0;
     shake = 0;
 
@@ -237,33 +396,21 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
             code = *x1_cursor++;
             switch (code) {
             case '(':
-                if ((*(unsigned short *)(x1_SaveData + 0x102e2) & 0x10) == 0)
+                if ((plugins & TYA_UML_PLUGIN_DISARM) == 0)
                     shake = 1;
                 break;
             case ')': shake = 0; break;
             case '<':
-                if ((*(unsigned short *)(x1_SaveData + 0x102e2) & 0x30) != 0x30)
+                if ((plugins & TYA_UML_PLUGIN_DISARM_SUPPORT) != TYA_UML_PLUGIN_DISARM_SUPPORT)
                     bold = 1;
                 break;
             case '>': bold = 0; break;
-            case '*': {
-                u32 callback = (u32)mark;
-
-                out[0] = OV02_FONT_OP_CALLBACK;
-                out[1] = callback >> 16;
-                out[2] = callback >> 8;
-                out[3] = callback;
-                out[4] = owner >> 24;
-                out[5] = owner >> 16;
-                out[6] = owner >> 8;
-                out[7] = owner;
-                out += 8;
-                break;
-            }
+            case '*': out = write_callback(out, mark, owner); break;
             }
         } else if (shake != 0 || bold != 0) {
             int index;
 
+            /* A hidden character: a "W" overprinted with a random letter between two effect codes. */
             out[0] = OV02_FONT_OP_EFFECT_PACKET;
             out[1] = -125;
             out[2] = -125;
@@ -286,52 +433,47 @@ static int tyaUmlDispLoad(TyaUmlDispParam *parameter) {
     }
 
     /* End the text with a tail() callback. */
-    out[0] = OV02_FONT_OP_CALLBACK;
-    out[1] = (u32)tail >> 16;
-    out[2] = (u32)tail >> 8;
-    out[3] = (u32)tail;
-    out[4] = owner >> 24;
-    out[5] = owner >> 16;
-    out[6] = owner >> 8;
-    out[7] = owner;
-    out[8] = 0;
-    out = (u8 *)(((u32)out + 24) & -16);
+    out = write_callback(out, tail, owner);
+    out[0] = 0;
+    out = __builtin_align_up(out + 1, 16);
 
-    /* Decode each image of the texture table that has data. */
-    table = (TyaUmlTableEntry *)(file + 32);
+    /*
+     * Decode each picture of the table that has data. The original put a 16-byte transfer
+     * header and the 16-bit texels of each picture behind the text and moved on by the size
+     * of the texels from the header, so that the next header covered the last texels. The
+     * port keeps the pixels in the picture's image and the same space in the work area, so
+     * that bufferUsed is the original's.
+     */
+    table = ((const TyaUmlHeader *)file)->pictures;
+    scope = 0;
     for (i = 0; i < TYA_UML_IMAGE_COUNT; i++) {
         if (table[i].dataOffset != 0) {
-            memset(&request, 0, 32);
-            request.source = file + table[i].dataOffset;
-            request.destination = out + 16;
-            request.scanFlag = 1;
-            x1_xglJpegDecode(&request);
+            int width;
+            int height;
 
+            if (scope == 0)
+                scope = zmem_scope_open(ZMEM_SCREEN, "uml pictures");
+            if (picture_load(&x1_image[i], file + table[i].dataOffset, scope, &width, &height) != 0)
+                continue;
             x1_image[i].x = table[i].originX;
             x1_image[i].y = table[i].originY;
-            bytes = request.width * request.height * 2;
-            qwc = bytes / 16;
-
-            packet = (TyaUmlTextureHeader *)out;
-            packet->dmaTag = 0x8000 + qwc;
-            packet->vifWord = 0x08000000;
-            packet->reserved08 = 0;
-            packet->reserved0c = 0;
-            x1_image[i].environment = out;
+            bytes = width * height * 2;
             out += bytes;
-            out = (u8 *)(((u32)out + 15) & -16);
-            x1_image[i].width = request.width;
-            x1_image[i].height = request.height;
-            x1_image[i].count = qwc + 1;
+            out = __builtin_align_up(out, 16);
+            x1_image[i].width = width;
+            x1_image[i].height = height;
         }
     }
+    if (scope != 0)
+        zmem_scope_close(scope);
 
     parameter->loaded_resource_id = parameter->resource_id;
-    parameter->bufferUsed = out - buffer;
+    parameter->bufferUsed = out - area;
     return 0;
 }
 
-/* Font control stream drawn by xglFontPrint in tyaUmlDispType3. Its opcodes are not decoded. */
+/* Font control stream drawn by xglFontPrint in tyaUmlDispType3: no effect, line height 12,
+ * neutral colour, default width 4, proportional with wide ASCII, no wrap. */
 static const char tyaUmlType3FontText[24] = {
     0x0D, 0x00, 0x15, 0x02, 0x01, 0x0C, 0x0C, 0x80, 0x80, 0x80, 0x15, 0x02,
     0x02, 0x04, 0x19, 0x03, 0x15, 0x03, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -339,114 +481,135 @@ static const char tyaUmlType3FontText[24] = {
 /* Path of db_fileno.txt, which dbfileno_load parses into base_tbl. */
 const char x1_db_fileno_path[24] = "data\\umn\\db_fileno.txt";
 
-/*
- * Scratch packet of texture_trans's VIF direct data. Only element 8, the
- * width/height quadword written before each transfer, is set in code; the
- * other elements keep their initial values.
- */
-static u64 TestEnv_1_00A108B0[12] = {
-    0, 0x5100000500000000ULL, 0x1000000000000004ULL, 14, 0x0208380000000000ULL, 0x50, 0, 0x51, 0, 0x52, 0, 0x53,
-};
-
-/*
- * Adds one texture to the VIF packet: the texture's size goes into the scratch
- * packet, which is sent as direct data, followed by a reference to its pixels.
- */
-static void texture_trans(XglPacket **packet, TyaUmlImage *texture) {
-    long long dimensions;
-
-    /*
-     * Packs the masked width (low half, sign-extended) and height (high
-     * half) into the scratch packet's second quadword.
-     */
-    dimensions = (long long)(s16)(texture->width & 0xFFFE) | ((long long)texture->height << 32);
-    TestEnv_1_00A108B0[8] = dimensions;
-    sceVif1PkAddDirectDataN(*packet, TestEnv_1_00A108B0, 6);
-    sceVif1PkCloseDirectHLCode(*packet);
-    sceVif1PkRef(*packet, texture->environment, texture->count, 0, texture->count | 0x51000000, 0);
-    sceVif1PkCnt(*packet, 0);
-    sceVif1PkOpenDirectHLCode(*packet, 0);
+/* rgba of a vertex: red in the low byte. */
+static u32 uml_rgba(const u8 color[4]) {
+    return (u32)color[0] | ((u32)color[1] << 8) | ((u32)color[2] << 16) | ((u32)color[3] << 24);
 }
 
 /*
- * Font callback that adds the render rectangle to the packet: the first image
- * tiled over it, or only the rectangle and colour when there is no first image,
- * then the other image tiles that overlap it.
+ * The state of the page's sprites, decoded from the original's registers:
+ *   TEST_1 0x70000: no alpha test, no destination alpha test, depth test on with GREATER.
+ *   ALPHA_1 0x44: (Cs - Cd) * As + Cd, but no primitive enabled blending (PRIM ABE 0), so
+ *     the colour is written as it comes.
+ *   TEX0_1 0x664223800: the picture at the upload page, 16-bit texels, the texture's alpha
+ *     used (TCC 1), MODULATE. The page is the runtime image of the slot here.
+ *   TEX1_1 0: nearest sampling, no mipmaps. CLAMP_1 0: the texture repeats.
+ *   SCISSOR_1: the render rectangle, its right and bottom edges inclusive.
+ * The frame's alpha is the modulated alpha, the mask follows its top bit.
+ */
+static void uml_state(ZrState *state, const TyaUmlDispParam *parameter, ZrImage *image, unsigned int alpha) {
+    zr_state_default(state);
+    state->blend = ZR_BLEND_NONE;
+    state->depth_test = ZR_DEPTH_GREATER;
+    state->depth_write = 1;
+    state->alpha_test = ZR_ATEST_ALWAYS;
+    state->mask_write = alpha >= 0x80 ? ZR_MASK_SET : ZR_MASK_CLEAR;
+    state->filter_linear = 0;
+    state->clamp_u = 0;
+    state->clamp_v = 0;
+    state->scissor_enable = 1;
+    state->scissor[0] = parameter->render_x - OV02_GS_ORIGIN_X;
+    state->scissor[1] = parameter->render_y - OV02_GS_ORIGIN_Y;
+    state->scissor[2] = parameter->render_width;
+    state->scissor[3] = parameter->render_height;
+    if (image != 0) {
+        state->texture_function = ZR_TFX_MODULATE;
+        state->texture_alpha = 1;
+        state->texture.kind = ZR_TEXTURE_IMAGE;
+        state->texture.image = image;
+    } else {
+        state->texture.kind = ZR_TEXTURE_NONE;
+    }
+}
+
+/*
+ * One sprite between two corners in pixels of the original drawing space, with the whole
+ * texture across it (the original gave texel coordinates 0 to the picture's size).
+ */
+static void uml_sprite(ZrFrame *frame, int left, int top, int right, int bottom, u32 rgba, u32 depth) {
+    Zr2dVertex corners[2];
+
+    memset(corners, 0, sizeof(corners));
+    corners[0].x = (left - OV02_GS_ORIGIN_X) * 16;
+    corners[0].y = (top - OV02_GS_ORIGIN_Y) * 16;
+    corners[1].x = (right - OV02_GS_ORIGIN_X) * 16;
+    corners[1].y = (bottom - OV02_GS_ORIGIN_Y) * 16;
+    corners[0].s = 0.0f;
+    corners[0].t = 0.0f;
+    corners[1].s = 1.0f;
+    corners[1].t = 1.0f;
+    corners[0].rgba = corners[1].rgba = rgba;
+    corners[0].z = corners[1].z = depth & TYA_UML_DEPTH_MASK;
+    corners[0].q = corners[1].q = 1.0f;
+    corners[0].fog = corners[1].fog = 255;
+    zr_2d_sprite(frame, corners);
+}
+
+/*
+ * Font callback before the page text: limits the drawing to the render rectangle, fills it
+ * with the first picture tiled from the scroll position, or with the page colour when there
+ * is no first picture, then draws the other pictures that overlap it. The text that follows
+ * stays inside the rectangle until tyaUmlDispType3Sub1.
  */
 static void tyaUmlDispType3Sub0(FontDrawCursor *x1_cursor, void *argument) {
-    XglPacket **packet = &x1_cursor->packet;
     TyaUmlDispParam *parameter = argument;
     TyaUmlImage *first = &x1_image[0];
-    u8 *work = buffer;
+    const TyaUmlHeader *header = (const TyaUmlHeader *)work_area();
+    ZrFrame *frame = x1_cursor->frame;
     int rect_left = parameter->render_x - OV02_GS_ORIGIN_X;
     int rect_top = parameter->render_y - OV02_GS_ORIGIN_Y;
-    int rect_bottom = rect_top + parameter->render_height - 1;
-    int rect_right = rect_left + parameter->render_width - 1;
+    u32 depth = (u32)parameter->color;
+    ZrState state;
     int row;
     int column;
     int i;
     u16 height;
 
-    TestEnv_2[12] = (u64)rect_left | ((u64)rect_right << 16) | ((u64)rect_top << 32) | ((u64)rect_bottom << 48);
-    sceVif1PkAddDirectDataN(*packet, TestEnv_2, 7);
+    if (frame == 0 || header == 0)
+        return;
 
-    /* First image: tiled across the render rectangle. */
-    if (first->environment != 0) {
-        texture_trans(packet, first);
-        TestEnv_4[4] = work[4];
-        TestEnv_4[5] = work[5];
-        TestEnv_4[6] = work[6];
-        TestEnv_4[7] = work[7];
-        TestEnv_4[8] = 0;
-        TestEnv_4[9] = 0;
-        TestEnv_4[14] = (int)parameter->color;
-        TestEnv_4[16] = (s16)first->width << 4;
-        height = first->height;
-        TestEnv_4[17] = (s16)height << 4;
-        TestEnv_4[22] = TestEnv_4[14];
-        sceVif1PkAddDirectDataN(*packet, InitEnv_3, 2);
+    /* First image: tiled across the render rectangle, modulated by the page colour. */
+    if (first->picture != 0) {
+        u32 rgba = uml_rgba(header->color);
 
+        uml_state(&state, parameter, first->picture, header->color[3]);
+        zr_2d_set_state(frame, &state);
         height = first->height;
         row = -(parameter->clip_y % (s16)height);
         if (row < parameter->render_height) {
             do {
-                TestEnv_4[13] = (parameter->render_y + row) << 4;
-                TestEnv_4[21] = TestEnv_4[13] + ((s16)first->height << 4);
+                int top = parameter->render_y + row;
+
                 column = -(parameter->clip_x % (s16)first->width);
                 while (column < parameter->render_width) {
-                    int left = (parameter->render_x + column) << 4;
+                    int left = parameter->render_x + column;
 
-                    TestEnv_4[12] = left;
-                    TestEnv_4[20] = left + ((s16)first->width << 4);
-                    sceVif1PkAddDirectDataN(*packet, TestEnv_4, 6);
+                    uml_sprite(frame, left, top, left + (s16)first->width, top + (s16)first->height, rgba, depth);
                     column += (s16)first->width;
                 }
                 row += (s16)first->height;
             } while (row < parameter->render_height);
         }
     } else {
-        TestEnv_5[4] = work[4];
-        TestEnv_5[5] = work[5];
-        TestEnv_5[6] = work[6];
-        TestEnv_5[7] = work[7];
-        TestEnv_5[8] = parameter->render_x << 4;
-        TestEnv_5[9] = parameter->render_y << 4;
-        TestEnv_5[10] = (int)parameter->color;
-        TestEnv_5[12] = (parameter->render_x + parameter->render_width) << 4;
-        TestEnv_5[13] = (parameter->render_y + parameter->render_height) << 4;
-        TestEnv_5[14] = (int)parameter->color;
-        sceVif1PkAddDirectDataN(*packet, TestEnv_5, 4);
+        /* An untextured sprite of the page colour over the whole rectangle. */
+        uml_state(&state, parameter, 0, header->color[3]);
+        zr_2d_set_state(frame, &state);
+        uml_sprite(frame, parameter->render_x, parameter->render_y, parameter->render_x + parameter->render_width,
+                   parameter->render_y + parameter->render_height, uml_rgba(header->color), depth);
     }
 
-    /* Remaining image tiles that overlap the render rectangle. */
+    /* Remaining pictures that overlap the render rectangle, in their own colours, one step nearer. */
     for (i = 1; i < TYA_UML_IMAGE_COUNT; i++) {
+        static const u8 neutral[4] = {0x80, 0x80, 0x80, 0x80};
         TyaUmlImage *tile = &x1_image[i];
         int dx;
         int dy;
         int end_x;
         int end_y;
+        int left;
+        int top;
 
-        if (tile->environment == 0)
+        if (tile->picture == 0)
             continue;
         dx = tile->x - parameter->clip_x;
         dy = tile->y - parameter->clip_y;
@@ -455,35 +618,21 @@ static void tyaUmlDispType3Sub0(FontDrawCursor *x1_cursor, void *argument) {
         if (parameter->render_width < dx || end_x < 0 || parameter->render_height < dy || end_y < 0)
             continue;
 
-        texture_trans(packet, tile);
-        TestEnv_6[16] = (parameter->render_x - parameter->clip_x + tile->x) << 4;
-        TestEnv_6[17] = (parameter->render_y - parameter->clip_y + tile->y) << 4;
-        TestEnv_6[18] = parameter->color + 1;
-        TestEnv_6[20] = (s16)tile->width << 4;
-        TestEnv_6[21] = (s16)tile->height << 4;
-        TestEnv_6[24] = TestEnv_6[16] + TestEnv_6[20];
-        TestEnv_6[25] = TestEnv_6[17] + TestEnv_6[21];
-        TestEnv_6[26] = TestEnv_6[18];
-        sceVif1PkAddDirectDataN(*packet, TestEnv_6, 7);
+        uml_state(&state, parameter, tile->picture, neutral[3]);
+        zr_2d_set_state(frame, &state);
+        left = parameter->render_x - parameter->clip_x + tile->x;
+        top = parameter->render_y - parameter->clip_y + tile->y;
+        uml_sprite(frame, left, top, left + (s16)tile->width, top + (s16)tile->height, uml_rgba(neutral), depth + 1);
     }
 
     x1_xglFontReloadTexture(x1_cursor, 1);
+    x1_font_clip(x1_cursor, rect_left, rect_top, parameter->render_width, parameter->render_height);
 }
 
-/* Font callback that sends the frame size, minus one in each axis, as direct data. */
+/* Font callback after the page text: opens the clip to the whole frame again. */
 static void tyaUmlDispType3Sub1(FontDrawCursor *x1_cursor, void *argument) {
-    u64 packed_dimensions;
-    u64 *command_words;
-    s16 width = x1_sRender.reso.frame_width;
-    s16 height = x1_sRender.reso.frame_height;
-
-    packed_dimensions = ((u64)(width - 1) << 16) | ((u64)(height - 1) << 48);
-    command_words = x1_cursor->work.qwords;
-    command_words[0] = 0x1000000000008001ULL;
-    command_words[1] = 14;
-    command_words[2] = packed_dimensions;
-    command_words[3] = 64;
-    sceVif1PkAddDirectDataN(x1_cursor->packet, command_words, 2);
+    (void)argument;
+    x1_font_clip(x1_cursor, 0, 0, x1_sRender.reso.frame_width, x1_sRender.reso.frame_height);
 }
 
 /*
@@ -493,17 +642,20 @@ static void tyaUmlDispType3Sub1(FontDrawCursor *x1_cursor, void *argument) {
 static void tyaUmlDispType3(TyaUmlDispParam *parameter) {
     int render_x = parameter->render_x - OV02_GS_ORIGIN_X;
     int render_y = parameter->render_y - OV02_GS_ORIGIN_Y;
+    u8 *area = work_area();
     int x;
     int y;
 
-    parameter->render_pending = 0;
-    x1_xglFontPrintExtFunc((unsigned int)(parameter->color + 1), tyaUmlDispType3Sub0, parameter);
-    x1_xglFontPrint(0, 0, (int)(parameter->color + 15), tyaUmlType3FontText);
+    if (area == 0)
+        return;
+    parameter->mark_count = 0;
+    x1_xglFontPrintExtFunc((int)(parameter->color + TYA_UML_OT_BACKGROUND), tyaUmlDispType3Sub0, parameter);
+    x1_xglFontPrint(0, 0, (int)(parameter->color + TYA_UML_OT_TEXT), tyaUmlType3FontText);
 
     x = render_x - parameter->clip_x;
     y = render_y - parameter->clip_y;
-    x1_xglFontPrint(x, y, (int)(parameter->color + 15), buffer + TYA_UML_HEADER_SIZE);
-    x1_xglFontPrintExtFunc((unsigned int)(parameter->color + 1), tyaUmlDispType3Sub1, parameter);
+    x1_xglFontPrint(x, y, (int)(parameter->color + TYA_UML_OT_TEXT), (const char *)(area + TYA_UML_HEADER_SIZE));
+    x1_xglFontPrintExtFunc((int)(parameter->color + TYA_UML_OT_BACKGROUND), tyaUmlDispType3Sub1, parameter);
 }
 
 /*
@@ -512,11 +664,15 @@ static void tyaUmlDispType3(TyaUmlDispParam *parameter) {
  * parameter and 0 otherwise.
  */
 int x1_tyaUmlDispMain(TyaUmlDispParam *parameter) {
+    u8 *area;
+
     if (parameter == 0)
         return -1;
 
     if (parameter->resource_id < 0) {
-        memset(buffer, 0, 100);
+        area = work_area();
+        if (area != 0)
+            memset(area, 0, 100);
         memset(x1_image, 0, sizeof(x1_image));
         tyaUmlDispType3(parameter);
         return 0;
@@ -619,10 +775,14 @@ static int get_selectno(int n) {
 
 /* Parses db_fileno.txt into the base identifier table. */
 static void dbfileno_load(void) {
-    u8 *source = buffer;
+    u8 *source = work_area();
     s16 *destination = base_tbl;
     int length;
 
+    if (source == 0) {
+        *destination = TYA_UML_TABLE_END;
+        return;
+    }
     length = x1_xglCdGetFileSize(x1_db_fileno_path);
     x1_xglCdReadFile(x1_db_fileno_path, source, 0, 1);
     source[length] = 0;
@@ -669,11 +829,19 @@ static void dbheader_load(TyaUmlDatabase *database) {
     int found = 0;
 
     source = base_tbl;
-    out = buffer;
+    out = work_area();
     dbfileno_load();
+    if (out == 0) {
+        static s16 empty_table[1] = {TYA_UML_TABLE_END};
+
+        tbl = empty_table;
+        database->foundCount = 0;
+        database->lastEntry = -1;
+        return;
+    }
     size = x1_xglCdGetFileSize(x1_tyaUmlDbHeaderPath);
     blockSize = (size + TYA_UML_SECTOR_SIZE - 1) & -TYA_UML_SECTOR_SIZE;
-    file = buffer - blockSize + TYA_UML_FILE_AREA_SIZE;
+    file = out - blockSize + TYA_UML_FILE_AREA_SIZE;
     x1_xglCdReadFile(x1_tyaUmlDbHeaderPath, file, 0, 1);
     tbl = (s16 *)(file - TYA_UML_FILTERED_TABLE_SIZE);
     dest = tbl;
@@ -953,6 +1121,7 @@ int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database) {
 
 /* Sets a display parameter to no resource, full-screen render and clip rectangles, and the default colour. */
 int x1_tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode) {
+    (void)mode;
     parameter->resource_id = -1;
     parameter->render_x = 0;
     parameter->render_y = 0;
@@ -967,51 +1136,26 @@ int x1_tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode) {
     return 0;
 }
 
-TyaUmlImage x1_image[8] = {{0}};
+TyaUmlImage x1_image[TYA_UML_IMAGE_COUNT] = {{0}};
 
-/* Uses work_buffer for the loads and clears the image slots. */
+/* Uses work_buffer for the loads and clears the picture slots. A null work_buffer selects
+ * the loader's own work area. */
 void x1_tyaUmlDispInit2(u8 *work_buffer) {
     int i;
 
-    buffer = work_buffer;
+    umlWorkArea = work_buffer;
     for (i = TYA_UML_IMAGE_COUNT - 1; i >= 0; i--)
-        x1_image[i].environment = 0;
+        x1_image[i].picture = 0;
 }
 
+/* Uses the loader's own work area (the original's fixed area at 0x01000000). */
 void x1_tyaUmlDispInit(void) {
-    x1_tyaUmlDispInit2((u8 *)TYA_UML_WORK_BUFFER);
+    x1_tyaUmlDispInit2(0);
 }
 
 extern const char x1_umlIndexLetters[];
 
 static char name_0[18] = "data\\umn\\0000.uml";
-
-static u64 TestEnv_2[14] = {1152921504606879750ULL,
-                            14ULL,
-                            458752ULL,
-                            71ULL,
-                            68ULL,
-                            66ULL,
-                            27449767936ULL,
-                            6ULL,
-                            0ULL,
-                            20ULL,
-                            0ULL,
-                            8ULL,
-                            0ULL,
-                            64ULL};
-
-static u64 InitEnv_3[4] = {1152921504606879745ULL, 14ULL, 0ULL, 63ULL};
-
-static int TestEnv_4[24] = {32769, 1351303168, 341297,    0, 128,  128,  128, 128, 0,     0,     0,         0,
-                            31744, 31736,      268435456, 0, 2048, 2048, 0,   0,   33792, 33784, 268435456, 0};
-
-static int TestEnv_5[16] = {32769, 805519360, 1361,      0, 128,   128,   128,       128,
-                            31744, 31736,     268435456, 0, 33792, 33784, 268435456, 0};
-
-static int TestEnv_6[28] = {32769, 1619738624, 5460766, 0, 0,     0,     63,        0,     128,       128,
-                            128,   128,        0,       0, 0,     0,     31744,     31736, 268435456, 0,
-                            2048,  2048,       0,       0, 33792, 33784, 268435456, 0};
 
 static const char *idx_7 = x1_umlIndexLetters;
 

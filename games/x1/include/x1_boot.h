@@ -52,6 +52,28 @@ int x1_boot_take_start_scene(int *event_id, int *entrance);
  * text is neither. */
 int x1_boot_scene_event_id(const char *text);
 
+/* ---- A session that opens the U.M.N. terminal ----
+ *
+ * The game argument terminal=1 opens the U.M.N. terminal the way the game reaches it: the play
+ * session starts as for scene=ID (the scene given with it, or else cf0210, the first field),
+ * and the first time the field would open the main menu for Triangle (game.c, with all of its
+ * conditions: the player controls the leader, no script or window holds him) it opens it
+ * without the button. The main menu then enters its U.M.N. level at once, where the top
+ * menu's U.M.N. command leads (MainMenu, UmnInterface, then UmnMain of overlay 2), and leaves
+ * the menu when the terminal is closed, back to the field. The top menu's own lock of the
+ * command (in the prologue and until the friend flag is set) is passed over. */
+
+/* True while the terminal was asked for and the field has not opened the menu for it yet. */
+int x1_boot_terminal_pending(void);
+/* True once, the first time the field asks, when the terminal was asked for. From then on
+ * x1_boot_terminal_running is true. */
+int x1_boot_terminal_menu_due(void);
+/* The main menu ends the terminal entry when the terminal returns. */
+void x1_boot_terminal_set_running(int running);
+/* True while the main menu runs for the terminal entry: it then starts on its U.M.N. level and
+ * quits when the terminal returns. */
+int x1_boot_terminal_running(void);
+
 /* The control thread notes each end of a play session (Game returned to the title). */
 void x1_boot_note_session_end(void);
 unsigned int x1_boot_session_ends(void);

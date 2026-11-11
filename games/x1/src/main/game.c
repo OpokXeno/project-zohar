@@ -1,6 +1,7 @@
 #include "common.h"
 #include "zohar/zmem.h"
 #include "zohar/zr.h"
+#include "x1_boot.h"
 #include "x1_frame.h"
 #include "shared.h"
 #include "main/sdv.h"
@@ -1473,7 +1474,7 @@ int x1_GameModeCfMain(void) {
     x1_GameLoopState.flags &= ~GAME_FLAG_PAUSE;
     x1_SCRIPT_incCfTime();
     /* START pauses and TRIANGLE opens the main menu, when no talk, window or script blocks it. */
-    if (x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) {
+    if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending()) {
         const u64 *button_words;
         u64 held_buttons;
 
@@ -1501,7 +1502,8 @@ int x1_GameModeCfMain(void) {
                 x1_GameLoopState.debug_menu.storage = 0;
                 x1_PartyTimePauseStart();
                 return 0;
-            } else if (x1_PadData.pressed & PAD_TRIANGLE) {
+            } else if ((x1_PadData.pressed & PAD_TRIANGLE) || x1_boot_terminal_menu_due()) {
+                /* The port's terminal entry (x1_boot.h) opens the menu once without the button. */
                 x1_GameLoopState.status = GAME_STATUS_LOCK_LONG;
                 x1_GameStateSaveCameraLight();
                 x1_nmlModelSendMenuStart();

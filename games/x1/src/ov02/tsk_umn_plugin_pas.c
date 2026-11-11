@@ -9,10 +9,11 @@
 #include "main/end_print.h"
 #include "main/menu_1.h"
 #include "main/menu_top_command_check.h"
+/* The menu records of main/menu_top_command_check.c: MenuTopInfoPanel. */
+#include "menu_top_command_check.h"
 #include "main/xgl_dma.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
-#include "ov02/ov02.h"
 #include "ov02/title_hdd_install.h"
 #include "ov02/tsk_umn_object_task_main.h"
 #include "ov02/tsk_umn_plugin_pas.h"
@@ -22,6 +23,9 @@
 #define UMN_PLUGIN_SLOTS 16
 /* Plug-ins the list shows (ids below this have a description); the list array adds the "end" row and the terminator. */
 #define UMN_PLUGIN_LIST_MAX 6
+
+/* A plug-in text record of umntxt.bin: the name, then the description at this offset. */
+#define UMN_PLUGIN_DESCRIPTION_OFFSET 0x20
 
 /* tskUmnPluginList phases (UmnPluginListWork.phase). */
 enum {
@@ -39,7 +43,7 @@ struct UmnPluginInfoWork {
     unsigned char unmodeled_02[6];
     int color;
     WindowDX window;
-    UmnInfoPanel info;
+    MenuTopInfoPanel info; /* drawn by MenuInfoWindow as the window's callback */
 };
 
 struct UmnPluginPasWork {
@@ -49,8 +53,7 @@ struct UmnPluginPasWork {
     int color;
     WindowDX window;
     EMessageParam message;
-    unsigned char unmodeled_1e0[0x3bc - 0x1e0];
-    WindowDXRect caption_rect;
+    WindowDXRect caption_rect; /* the scissor rectangle of the caption */
 };
 
 struct UmnPluginListWork {
@@ -121,14 +124,11 @@ void x1_tskUmnPluginPas(UmnObjectTask *task, void *work_opaque) {
             x1_WindowDXMain(&work->window);
             work->window.state = WINDOWDX_STATE_READY;
             x1_eMessageSet(&work->message, msg00_0_00A10C40);
-            {
-                UmnWindowMessageView *label = (UmnWindowMessageView *)((unsigned char *)work + 0x190);
-                label->message.mode = label_font_size;
-                panel_color = work->color;
-                label->message.x = label_x;
-                label->message.y = label_y;
-                work->initialized = initial_state;
-            }
+            work->message.mode = label_font_size;
+            panel_color = work->color;
+            work->message.x = label_x;
+            work->message.y = label_y;
+            work->initialized = initial_state;
             work->message.draw_parameter = panel_color + 2;
             break;
         }
@@ -187,7 +187,7 @@ void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
             work->state = 0;
             x1_WindowDXSet(&work->window);
             work->window.x = -16;
-            ((volatile struct UmnPluginInfoWork *)work)->window.state = 0;
+            work->window.state = 0;
             work->window.y = 480;
             work->window.width = 544;
             work->window.height = 54;
@@ -197,7 +197,7 @@ void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
             work->info.x = 0;
             work->info.y = 0;
             work->info.text = 0;
-            ((volatile struct UmnPluginInfoWork *)work)->window.state = WINDOWDX_STATE_OPEN;
+            work->window.state = WINDOWDX_STATE_OPEN;
             x1_WindowDXMain(&work->window);
             work->window.state = WINDOWDX_STATE_READY;
             break;
@@ -213,7 +213,7 @@ void x1_tskUmnPluginInfo(UmnObjectTask *task, void *work_opaque) {
             }
             plugin_id = x1_UmnWork.entry;
             if (plugin_id < UMN_PLUGIN_LIST_MAX) {
-                work->info.text = x1_UmnPluginTextGet((signed char)plugin_id) + 0x20;
+                work->info.text = x1_UmnPluginTextGet((signed char)plugin_id) + UMN_PLUGIN_DESCRIPTION_OFFSET;
             } else {
                 work->info.text = pluginEmptyText;
             }
@@ -388,19 +388,21 @@ void x1_UmnPlugin(void) {
     case UMN_STEP_INIT: {
         unsigned short unlocked_plugins;
         int plugin_index;
-        unsigned char *task_work = (unsigned char *)x1_UmnWorkEnd;
+        unsigned char *task_work = x1_UmnWorkEnd;
         unsigned char *folder_cursor;
         UmnMailSaveData *save;
 
-        /* Creates the four object tasks in the work area after UmnWorkEnd. */
+        /* Creates the four object tasks with their work blocks one after the other from
+         * UmnWorkEnd, each on a 16-byte boundary. */
         x1_UmnObjectTaskCreate(x1_tskUmnPluginPas, task_work);
-        task_work += 968;
+        task_work = x1_UmnWorkAlign(task_work + sizeof(struct UmnPluginPasWork));
         x1_UmnObjectTaskCreate(x1_tskUmnPluginInfo, task_work);
         folder_cursor = x1_plugin_folder;
-        task_work += 848;
+        task_work = x1_UmnWorkAlign(task_work + sizeof(struct UmnPluginInfoWork));
         x1_UmnObjectTaskCreate(x1_tskUmnPluginList, task_work);
-        x1_UmnObjectTaskCreate(x1_tskUmnPluginExWin, task_work + 6340);
-        save = &umnMailSaveData;
+        task_work = x1_UmnWorkAlign(task_work + sizeof(struct UmnPluginListWork));
+        x1_UmnObjectTaskCreate(x1_tskUmnPluginExWin, task_work);
+        save = x1_UmnMailSaveData();
         x1_UmnWork.count = 0;
         x1_UmnWork.list_cursor = 0;
         memset(folder_cursor, 0, sizeof(x1_plugin_folder));

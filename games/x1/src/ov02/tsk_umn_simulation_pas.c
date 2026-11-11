@@ -9,11 +9,12 @@
 #include "main/end_print.h"
 #include "main/menu_1.h"
 #include "main/menu_top_command_check.h"
+/* The menu records of main/menu_top_command_check.c: MenuTopInfoPanel. */
+#include "menu_top_command_check.h"
 #include "main/party.h"
 #include "main/xgl_dma.h"
 #include "main/xgl_font.h"
 #include "main/xgl_sound.h"
-#include "ov02/ov02.h"
 #include "ov02/title_game_init.h"
 #include "ov02/title_hdd_install.h"
 #include "ov02/tsk_umn_object_task_main.h"
@@ -52,15 +53,19 @@ typedef struct UmnSlideTargets {
     short message;
 } UmnSlideTargets;
 
+/* The prefix of the information text, copied as 10 bytes. */
 typedef union UmnInfoName {
     unsigned long long align;
     char text[10];
 } UmnInfoName;
 
-typedef struct UmnInfoPos {
-    short x;
-    short y;
-} UmnInfoPos;
+/*
+ * The information line: "Simulate ", the simulation's name and ".". The original kept a
+ * 10-byte buffer at the end of the work block and the longest line (28 bytes with its end)
+ * ran on into the unused room before the next block. Here the buffer holds the longest
+ * line.
+ */
+#define UMN_SIM_INFO_TEXT_SIZE 32
 
 typedef struct UmnInfoWork {
     unsigned char mode;
@@ -69,18 +74,12 @@ typedef struct UmnInfoWork {
     unsigned char unmodeled_04[4];
     int color;
     WindowDX window;
-    UmnInfoPos pos;
-    unsigned char unmodeled_1a4[0x1ac - 0x1a4];
-    char *text;
-    unsigned char unmodeled_1b0[0x350 - 0x1b0];
-    UmnInfoName text_buf;
+    MenuTopInfoPanel info; /* drawn by MenuInfoWindow as the window's callback */
+    char text_buf[UMN_SIM_INFO_TEXT_SIZE];
 } UmnInfoWork;
 
 typedef struct UmnListBody {
-    union {
-        short slide[2];
-        int slide_word;
-    };
+    short slide[2]; /* x and y of the window */
     int color;
     WindowSPCursor window;
     MenuListEntry items[UMN_SIM_LIST_MAX + 2];
@@ -99,7 +98,6 @@ extern const char x1_simulationPeriodText[];
 extern const char x1_simulationInfoTitleText[];
 static const char *ListText[7];
 extern int x1_MenuScenarioNoGet(void);
-extern int x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
 
 static int UmnSimulationScriptNoTbl[] = {0x000300EF, 0x00040149, 0x00010333, 0x00010419,
                                          0x0001058B, 0x0001097D, 0x00010B35};
@@ -119,7 +117,6 @@ void x1_tskUmnSimulationPas(UmnObjectTask *task, void *data) {
     } else {
         switch (task->state) {
         case UMN_TASK_INIT: {
-            UmnWindowMessageView *view;
             int window_height = 32;
             unsigned char opening_state = 1;
             int message_x = 0x120;
@@ -136,10 +133,9 @@ void x1_tskUmnSimulationPas(UmnObjectTask *task, void *data) {
             x1_WindowDXMain(&work->window);
             work->window.state = simulation_state;
             x1_eMessageSet(&work->message, msg00_0_00A10888);
-            view = (UmnWindowMessageView *)((unsigned char *)work + 0x190);
-            view->message.mode = E_MODE_SHOW_START;
-            view->message.x = message_x;
-            view->message.y = message_y;
+            work->message.mode = E_MODE_SHOW_START;
+            work->message.x = message_x;
+            work->message.y = message_y;
             work->state = opening_state;
             work->message.draw_parameter = work->kind + 2;
             break;
@@ -200,10 +196,10 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
 
         switch (command) {
         case UMN_TASK_INIT: {
-            UmnInfoPos *pos;
+            MenuTopInfoPanel *pos;
 
             work->color = 0x00ff0000;
-            __builtin_memcpy(work->text_buf.text, x1_simulationEmptyText, 1);
+            __builtin_memcpy(work->text_buf, x1_simulationEmptyText, 1);
             work->opened = 0;
             work->mode = 0;
             x1_WindowDXSet(&work->window);
@@ -213,13 +209,13 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
             work->window.width = 544;
             work->window.height = 54;
             work->window.style = work->color;
-            pos = &work->pos;
+            pos = &work->info;
             work->window.close_callback = x1_MenuInfoWindow;
             work->window.close_callback_arg = pos;
             pos->x = 0;
             work->window.state = WINDOWDX_STATE_OPEN;
-            work->pos.y = 0;
-            work->text = 0;
+            work->info.y = 0;
+            work->info.text = 0;
             x1_WindowDXMain(&work->window);
             work->window.state = simulation_state;
             break;
@@ -242,9 +238,9 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
                 if (tab_state < UMN_STEP_ACTIVE + 1) {
                     if (tab_state >= UMN_STEP_OPEN) {
                         if (x1_UmnWork.simulation.list_index >= 0) {
-                            __builtin_memcpy(work->text_buf.text, x1_simulateInfoName.text, 10);
-                            strcat(work->text_buf.text, ListText[x1_UmnWork.simulation.list_index]);
-                            strcat(work->text_buf.text, x1_simulationPeriodText);
+                            __builtin_memcpy(work->text_buf, x1_simulateInfoName.text, sizeof(x1_simulateInfoName.text));
+                            strcat(work->text_buf, ListText[x1_UmnWork.simulation.list_index]);
+                            strcat(work->text_buf, x1_simulationPeriodText);
                         }
                     } else {
                         slide_target = 512;
@@ -253,7 +249,7 @@ void x1_tskUmnSimulationInfo(UmnObjectTask *task, void *data) {
                     slide_target = 512;
                 }
             }
-            work->text = work->text_buf.text;
+            work->info.text = work->text_buf;
             x1_MoveSlide(&work->window.y, &slide_target, 3.0f);
             x1_WindowDXMain(&work->window);
             break;
@@ -276,8 +272,6 @@ void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
         case UMN_TASK_INIT: {
             int i;
             MenuListEntry *terminator;
-            UmnListBody *body;
-            int offset;
 
             list->body.slide[0] = 528;
             list->body.slide[1] = 112;
@@ -296,9 +290,7 @@ void x1_tskUmnSimulationList(UmnObjectTask *task, void *data) {
             list->body.items[i].name = x1_simulationEmptyText;
             list->body.items[i].amount = 0;
             list->body.items[i].flag = 0;
-            offset = (i + 1) * sizeof(MenuListEntry);
-            body = &list->body;
-            terminator = (MenuListEntry *)((char *)body->items + offset);
+            terminator = &list->body.items[i + 1];
 
             list->body.window.x = list->body.slide[0];
             list->body.window.y = list->body.slide[1];
@@ -374,17 +366,15 @@ int x1_UmnSimulation(void) {
 
     switch (state) {
     case UMN_STEP_INIT: {
-        int task_offset = x1_UmnWorkEnd;
+        unsigned char *task_work = x1_UmnWorkAlign(x1_UmnWorkEnd);
         int scenario;
-        int list_offset;
 
-        task_offset = (task_offset + 15) & ~15;
-
-        x1_UmnObjectTaskCreate(x1_tskUmnSimulationPas, (void *)task_offset);
-        task_offset = (task_offset + 507) & ~15;
-        x1_UmnObjectTaskCreate(x1_tskUmnSimulationInfo, (void *)task_offset);
-        list_offset = (task_offset + 927) & ~15;
-        x1_UmnObjectTaskCreate(x1_tskUmnSimulationList, (void *)list_offset);
+        /* The three work blocks one after the other from UmnWorkEnd, each on a 16-byte boundary. */
+        x1_UmnObjectTaskCreate(x1_tskUmnSimulationPas, task_work);
+        task_work = x1_UmnWorkAlign(task_work + sizeof(UmnSimulationPasWork));
+        x1_UmnObjectTaskCreate(x1_tskUmnSimulationInfo, task_work);
+        task_work = x1_UmnWorkAlign(task_work + sizeof(UmnInfoWork));
+        x1_UmnObjectTaskCreate(x1_tskUmnSimulationList, task_work);
 
         scenario = x1_MenuScenarioNoGet();
         x1_UmnWork.simulation.list_count = 0;
@@ -450,7 +440,9 @@ int x1_UmnSimulation(void) {
         x1_UmnWork.wait--;
     }
     x1_xglFontDebugPrintf(32, 208, x1_simulationDebugLabel);
-    return x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
+    x1_xglFontDebugHex(0, 64, x1_UmnWork.tab_state, 2);
+    /* The original returned whatever xglFontDebugHex left in the result register. No caller reads it. */
+    return 0;
 }
 
 extern const char x1_simWoglindeName[16];

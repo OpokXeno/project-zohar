@@ -46,40 +46,27 @@
 #define UMN_TOP_PANEL_BLUE (-62)
 #define UMN_TOP_PANEL_ALPHA 84
 
-/* ESprite as this TU writes it: the colour bytes are named channels. */
-typedef struct UmnTopSprite {
-    signed char state;
-    u8 unmodeled_001[3];
-    short x;
-    short y;
-    int work;
-    signed char red;
-    signed char green;
-    signed char blue;
-    signed char alpha;
-    u8 unmodeled_010[0x14];
-    short spriteId;
-} UmnTopSprite;
-
-typedef struct UmnTopOption {
-    short x;
-    short y;
-    UmnTopSprite sprite;
-    ERibbonMainData ribbon;
-    float fade;
-} UmnTopOption;
-
+/*
+ * The window record of eWindowSet and eWindowMain (main/open_close_main.c, where it is
+ * private as EWindowMainData): the rectangle, its depth, colour and state, then the render
+ * descriptor and the open/close controller that only the toolkit touches. The record holds
+ * no address, so it has the original's 0x70 bytes.
+ */
 typedef struct UmnTopWindow {
     int x;
     int y;
-    int graphics;
+    int work; /* depth and ordering of the window's draws */
     int width;
     int height;
-    unsigned char unmodeled_14[4];
+    signed char color[4];
     unsigned char mode;
-    unsigned char unmodeled_19[0x57];
+    unsigned char flag;
+    unsigned char visible;
+    unsigned char toolkit_private[0x70 - 0x1B];
 } UmnTopWindow;
 
+/* One point of an END_PRINT_CMD_LINE strip (PrintPointInfo of main/end_print.c): the strip
+ * ends before the first point whose depth is 0. */
 typedef struct UmnTopVertex {
     short x;
     short y;
@@ -90,8 +77,6 @@ typedef struct UmnTopVertex {
     signed char alpha;
 } UmnTopVertex;
 
-/* Vertex strips for endPrintExtFunc: the vertex after the last drawn one
-   is the terminator (graphics == 0). */
 typedef struct UmnTopEntry {
     UmnTopVertex vertex[6];
 } UmnTopEntry;
@@ -100,15 +85,14 @@ typedef struct UmnTopQuad {
     UmnTopVertex vertex[3];
 } UmnTopQuad;
 
-typedef struct UmnTopBox {
-    unsigned char unmodeled_00;
-    unsigned char unmodeled_01;
-    short unmodeled_02;
-    unsigned char unmodeled_04[0x0c];
-    int box_16;
-    int box_20;
-    int box_24;
-} UmnTopBox;
+/* The textured quad of END_PRINT_CMD_SPRITE_QUAD (PrintSpriteQuad of main/end_print.c): a
+ * sprite of the UV tables placed by its first corner, with one colour per corner. */
+typedef struct UmnTopSpriteVertex {
+    int x;
+    int y;
+    int depth;
+    unsigned char unmodeled_0c[4];
+} UmnTopSpriteVertex;
 
 typedef struct UmnTopColor {
     unsigned char c0;
@@ -116,6 +100,27 @@ typedef struct UmnTopColor {
     unsigned char c2;
     unsigned char c3;
 } UmnTopColor;
+
+typedef struct UmnTopSpriteQuad {
+    unsigned char flags;         /* 1 gives every corner the neutral colour */
+    signed char coordinate_mode; /* 0: the first corner and the size of the UV entry */
+    unsigned short uv;           /* UV table (high byte) and entry (low byte) */
+    unsigned char unmodeled_04[12];
+    UmnTopSpriteVertex vertices[4];
+    UmnTopColor colors[4];
+} UmnTopSpriteQuad;
+
+/* Quad mode and the sprite of the bar behind the help text: entry 11 of the U.M.N. UV table. */
+#define UMN_TOP_QUAD_ORIGIN_SIZE 0
+#define UMN_TOP_BAR_SPRITE ((END_PRINT_UV_UMN << 8) | 11)
+
+typedef struct UmnTopOption {
+    short x;
+    short y;
+    ESprite sprite;
+    ERibbonMainData ribbon;
+    float fade;
+} UmnTopOption;
 
 typedef struct UmnTopWinWork {
     unsigned char state;
@@ -130,12 +135,9 @@ typedef struct UmnTopWinWork {
     EMessageParam top_message;
     EMessageParam bottom_message;
     ESprite group1[2];
-    int texture_addr;
+    unsigned char *texture_addr; /* the U.M.N. texture set, for END_PRINT_CMD_FONT_TEX_CHANGE */
     ESprite group2[4];
-    unsigned char unmodeled_45c[4];
-    UmnTopBox box;
-    unsigned char unmodeled_49c[0x34];
-    UmnTopColor bar_color[4];
+    UmnTopSpriteQuad bar;
     UmnTopQuad quad0;
     UmnTopQuad quad1;
     UmnTopEntry entry[5];
@@ -153,8 +155,10 @@ static const char *moji00_0[4];
 static const char *moji01_1[4];
 extern const char x1_menuCursorDebugFormat[];
 
-void x1_eWindowSet(void *window);
-void x1_eSpriteSet(ESprite *sprite, int texture);
+/* Declared here for the records of this file: main/open_close_main.c and main/e_number_main.c
+ * define them on their private views of the same records. */
+void x1_eWindowSet(UmnTopWindow *window);
+void x1_eSpriteSet(ESprite *sprite, short spriteId);
 void x1_eSpriteMain(ESprite *sprite);
 
 /*
@@ -197,7 +201,7 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
         work->visible = 0;
         x1_eWindowSet(&work->window);
         work->window.mode = E_MODE_SHOW_START;
-        work->window.graphics = work->graphics;
+        work->window.work = work->graphics;
         work->window.width = 576;
         work->window.height = 102;
         index = x1_UmnWork.option_ids[x1_UmnWork.menu_cursor] - 1;
@@ -217,7 +221,7 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
             work->option[k].ribbon.width = 102;
             work->option[k].ribbon.height = 128;
             if (x1_UmnWork.option_ids[k] != 0) {
-                x1_eSpriteSet((ESprite *)&work->option[k].sprite, icons.value[x1_UmnWork.option_ids[k] - 1]);
+                x1_eSpriteSet(&work->option[k].sprite, icons.value[x1_UmnWork.option_ids[k] - 1]);
             }
             work->option[k].x = 48;
             work->option[k].y =
@@ -240,16 +244,16 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
             work->group2[j].work = work->graphics + 8;
         }
 
-        work->box.unmodeled_01 = 0;
-        work->box.unmodeled_02 = 5131;
-        work->box.unmodeled_00 = 0;
+        work->bar.coordinate_mode = UMN_TOP_QUAD_ORIGIN_SIZE;
+        work->bar.uv = UMN_TOP_BAR_SPRITE;
+        work->bar.flags = 0;
         for (i = 0; i < 4; i++) {
-            work->bar_color[i].c0 = work->bar_color[i].c1 = work->bar_color[i].c2 = work->bar_color[i].c3 = -128;
+            work->bar.colors[i].c0 = work->bar.colors[i].c1 = work->bar.colors[i].c2 = work->bar.colors[i].c3 = -128;
         }
-        work->bar_color[1].c3 = 112;
-        work->bar_color[0].c3 = 112;
-        work->bar_color[3].c3 = 0;
-        work->bar_color[2].c3 = 0;
+        work->bar.colors[1].c3 = 112;
+        work->bar.colors[0].c3 = 112;
+        work->bar.colors[3].c3 = 0;
+        work->bar.colors[2].c3 = 0;
         work->state = 0;
         work->visible = 1;
         break;
@@ -355,10 +359,10 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
                             work->option[k].fade = 0.5f;
                         }
                     }
-                    work->option[k].sprite.red = (unsigned char)(work->option[k].fade * 128.0f);
-                    work->option[k].sprite.green = (unsigned char)(work->option[k].fade * 128.0f);
-                    work->option[k].sprite.blue = (unsigned char)(work->option[k].fade * 128.0f);
-                    x1_eSpriteMain((ESprite *)&work->option[k].sprite);
+                    work->option[k].sprite.color[0] = (unsigned char)(work->option[k].fade * 128.0f);
+                    work->option[k].sprite.color[1] = (unsigned char)(work->option[k].fade * 128.0f);
+                    work->option[k].sprite.color[2] = (unsigned char)(work->option[k].fade * 128.0f);
+                    x1_eSpriteMain(&work->option[k].sprite);
                 } else {
                     int px[5] = {work->option[k].x, work->option[k].x + 100, work->option[k].x + 100, work->option[k].x,
                                  work->option[k].x};
@@ -389,10 +393,10 @@ void x1_taskUmnTopWin(UmnObjectTask *task, void *data) {
             work->window.x = work->x - 96;
             work->window.y = work->y;
             x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_CHANGE, &work->texture_addr);
-            work->box.box_16 = 64;
-            work->box.box_20 = work->y + 7;
-            work->box.box_24 = work->graphics + 1;
-            x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE_QUAD, &work->box);
+            work->bar.vertices[0].x = 64;
+            work->bar.vertices[0].y = work->y + 7;
+            work->bar.vertices[0].depth = work->graphics + 1;
+            x1_endPrintExtFunc(0, END_PRINT_CMD_SPRITE_QUAD, &work->bar);
             x1_endPrintExtFunc(0, END_PRINT_CMD_FONT_TEX_RELOAD, 0);
             work->top_message.x = work->x + 108;
             work->top_message.y = work->y + 10;
@@ -424,8 +428,8 @@ void x1_UmnTopMenu(void) {
 
     switch (x1_UmnWork.tab_state) {
     case UMN_STEP_INIT:
-        x1_UmnObjectTaskCreate(x1_taskUmnTopWin, (void *)(((int)x1_UmnWorkEnd + 15) & -16));
-        save = &umnMailSaveData;
+        x1_UmnObjectTaskCreate(x1_taskUmnTopWin, x1_UmnWorkAlign(x1_UmnWorkEnd));
+        save = x1_UmnMailSaveData();
         slot = &x1_UmnWork.option_ids[UMN_TOP_OPTION_COUNT - 1];
         for (i = UMN_TOP_OPTION_COUNT - 1; i >= 0; i--) {
             *slot-- = 0;

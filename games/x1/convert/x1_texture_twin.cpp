@@ -73,6 +73,20 @@ const TextureWindow kMenuSheet2[] = {
     {0, 8, kPixelFormatCt32, kTextureTwinNoPalette, 0, 0, 512, 128},
 };
 
+/* data\\endou\\umn\\umn00.xtx, the sheet of the U.M.N. terminal (src/ov02), laid out like
+ * menu01.xtx: one upload of 512 by 128 32-bit pixels at block 0. The terminal makes it the
+ * window texture of its print commands (END_PRINT_CMD_FONT_TEX_CHANGE), which read it as
+ * 1024 by 256 8-bit texels through the palettes of the print module's cells. */
+const TextureWindow kUmnSheet[] = {
+    {0, 16, kPixelFormatT8, 0x378, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x37C, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x36C, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x368, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x38C, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x398, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x39C, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x3A8, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x3AC, 0, 0, 1024, 256}, {0, 16, kPixelFormatT8, 0x3B8, 0, 0, 1024, 256},
+    {0, 16, kPixelFormatT8, 0x3BC, 0, 0, 1024, 256},
+    {0, 8, kPixelFormatCt32, kTextureTwinNoPalette, 0, 0, 512, 128},
+};
+
 /* data\\yajima\\cf_rader00.xtx, the radar of the field (src/main/game_radar.c).
  *
  * The set is one upload of 128 by 128 pixels with 32 bits each and a buffer width of 8,
@@ -127,6 +141,7 @@ const TextureSetSpec kSpecs[] = {
     {"data\\yajima\\cf_rader00.xtx", kRadar, sizeof(kRadar) / sizeof(kRadar[0])},
     {"data\\endou\\menu01.xtx", kMenuSheet1, sizeof(kMenuSheet1) / sizeof(kMenuSheet1[0])},
     {"data\\endou\\menu02.xtx", kMenuSheet2, sizeof(kMenuSheet2) / sizeof(kMenuSheet2[0])},
+    {"data\\endou\\umn\\umn00.xtx", kUmnSheet, sizeof(kUmnSheet) / sizeof(kUmnSheet[0])},
     {"data\\yamamoto\\stat\\stat.xtx", kBattleStatus, sizeof(kBattleStatus) / sizeof(kBattleStatus[0])},
     {"data\\yamamoto\\stat\\manu.xtx", kBattleMenu, sizeof(kBattleMenu) / sizeof(kBattleMenu[0])},
     {"data\\yamamoto\\stat\\cur.xtx", kBattleCursor, sizeof(kBattleCursor) / sizeof(kBattleCursor[0])},

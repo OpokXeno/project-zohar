@@ -26,30 +26,6 @@
 #define OV02_FONT_OP_CALLBACK 23
 
 /*
- * Partial view of a screen task's work area at +0x190, twelve bytes before the
- * EMessageParam that follows its embedded WindowDX (measured: the three
- * message stores of tskUmnSimulationPas and tskUmnDataBasePas are addressed
- * from a base register at work + 0x190, which a plain &work->message does
- * not give).
- */
-typedef struct UmnWindowMessageView {
-    unsigned char unmodeled_00[0x0C];
-    EMessageParam message;
-} UmnWindowMessageView;
-
-/*
- * Partial view of the MenuTopInfoPanel (private to main/menu_top_command_check)
- * that a screen's info window hands to MenuInfoWindow as its callback argument:
- * the text origin and the text pointer the screen sets each frame.
- */
-typedef struct UmnInfoPanel {
-    short x;
-    short y;
-    unsigned char unmodeled_04[8];
-    const char *text;
-} UmnInfoPanel;
-
-/*
  * Functions of the main program that the OV02 translation units call and whose
  * main headers either do not declare them or declare them for another view of
  * the same record (the light set is a StudioLight here, a void pointer in
@@ -67,14 +43,6 @@ extern short x1_UmnKosmosSpecialBox[4];
 unsigned char x1_xglFontLoad(int font_index, int load_flags);
 /* Reads the window textures of a request. A null buffer selects the module's own. */
 int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
-void FlushCache(int mode);
-
-/* The VIF1 packet builders of the Sony SDK. */
-void sceVif1PkCnt(XglPacket *packet, int count);
-void sceVif1PkAddDataN(XglPacket *packet, const void *data, int count);
-void sceVif1PkOpenDirectHLCode(XglPacket *packet, int mode);
-void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
-void sceVif1PkCloseDirectHLCode(XglPacket *packet);
 void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
 void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
 void x1_xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source);

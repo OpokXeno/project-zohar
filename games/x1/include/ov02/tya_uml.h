@@ -5,25 +5,39 @@
 #include "main/e_battle_win_open.h"
 #include "main/menu_top_command_check.h"
 #include "main/open_close_main.h"
+#include "zohar/zr.h"
+
+/* Picture slots of a UML page: slot 0 is the background tile, 1 to 7 are placed pictures. */
+#define TYA_UML_IMAGE_COUNT 8
 
 /*
- * One 0x10-byte entry of the eight-slot texture table tyaUmlDispInit2
- * clears and texture_trans transfers through sceVif1PkRef: only the origin,
- * the two dimension fields, the environment pointer and the transfer count are
- * evidenced, so the rest of the record stays unmodeled.
+ * One picture of the loaded page. The original kept the decoded 16-bit pixels behind the
+ * text with a transfer header in front and uploaded them into texture memory before each
+ * draw. The port keeps the picture as a runtime image of the render services, owned by the
+ * slot (x1_picture.h, the slot's address is the key). A null picture is an empty slot.
  */
 typedef struct TyaUmlImage {
-    s16 x;             /* 0x00: copied from the texture table entry at +4 */
-    s16 y;             /* 0x02: copied from the texture table entry at +6 */
-    u16 width;         /* 0x04: masked to an even value before use */
-    s16 height;        /* 0x06 */
-    void *environment; /* 0x08: cleared by tyaUmlDispInit2 */
-    int count;         /* 0x0C: sceVif1PkRef's transfer count */
+    s16 x;           /* position in the page, from the picture table */
+    s16 y;
+    u16 width;       /* size of the decoded picture in pixels */
+    s16 height;
+    ZrImage *picture;
 } TyaUmlImage;
 
-/* The display parameters of a text screen, set by tyaUmlDispParamReset. */
+/* Line marks a page can record: the "@*" codes of its text (see TyaUmlDispParam.marks). */
+#define TYA_UML_MARK_COUNT 10
+
+/*
+ * The display parameters of a UML page view, set by tyaUmlDispParamReset. The render
+ * rectangle is in the coordinates of the original drawing space (the picture's origin at
+ * OV02_GS_ORIGIN_X, OV02_GS_ORIGIN_Y). clip_x and clip_y are the scroll position of the
+ * page inside it. The text's draw callbacks write back what the last draw measured: the
+ * height of the whole text in clip_height and the line positions of its "@*" codes in
+ * marks. color is the ordering bucket of the view's draws (the text, the windows and the
+ * cursors take color + 1 up to color + 15).
+ */
 typedef struct TyaUmlDispParam {
-    int resource_id;
+    int resource_id; /* 0x00: the page number, negative for none */
     u8 unmodeled_04[4];
     s16 render_x;
     s16 render_y;
@@ -33,26 +47,25 @@ typedef struct TyaUmlDispParam {
     s16 clip_x;
     s16 clip_y;
     s16 clip_width;
-    s16 clip_height;
-    int loaded_resource_id;
+    s16 clip_height;        /* 0x1E: set to the height of the text by its last draw */
+    int loaded_resource_id; /* 0x20: the page in the buffer */
     int bufferUsed;
-    u8 render_pending;
+    u8 mark_count;          /* 0x28: entries of marks the last draw stored */
     u8 render_scrolling;
+    s16 marks[TYA_UML_MARK_COUNT]; /* 0x2C: positions of the "@*" codes, from the top of the text */
 } TyaUmlDispParam;
 
 /*
- * The database view tyaUmlDatabaseMain drives: it starts with the display
- * parameters it hands to tyaUmlDispMain/tyaUmlDispType3/tyaUmlDispLoad, so
- * the record embeds a TyaUmlDispParam. Only the fields the database routines
- * read or write are modeled; the rest stays unmodeled.
+ * The keyword browser tyaUmlDatabaseMain drives: the display parameters of its list and
+ * page view, the window, menu panel and two scroll cursors of the screen that owns it, and
+ * the browser's own state.
  */
 typedef struct TyaUmlDatabase {
     TyaUmlDispParam display; /* 0x00 */
-    u8 unmodeled_30[0x10];
-    WindowDX *window;         /* 0x40 */
-    MenuTopMenuPanel *menu;   /* 0x44 */
-    ECursolMainData *cursorA; /* 0x48 */
-    ECursolMainData *cursorB; /* 0x4C */
+    WindowDX *window;
+    MenuTopMenuPanel *menu;
+    ECursolMainData *cursorA;
+    ECursolMainData *cursorB;
     s16 state;                /* 0x50: selects the step of tyaUmlDatabaseMain */
     s16 lastEntry;            /* 0x52: text lines read by dbheader_load, minus one */
     s16 listCursor;           /* 0x54 */
@@ -64,11 +77,13 @@ typedef struct TyaUmlDatabase {
 } TyaUmlDatabase;
 
 /* Functions and data used by other translation units. */
-extern TyaUmlImage x1_image[8];
+extern TyaUmlImage x1_image[TYA_UML_IMAGE_COUNT];
 int x1_tyaUmlDispMain(TyaUmlDispParam *parameter);
 int x1_tyaUmlDatabaseMain(TyaUmlDatabase *database);
 int x1_tyaUmlDispParamReset(TyaUmlDispParam *parameter, int mode);
+/* Gives the page loader its 1 MiB work area (the start of the U.M.N. arena). */
 void x1_tyaUmlDispInit2(u8 *work_buffer);
+/* The same with the loader's own work area. */
 void x1_tyaUmlDispInit(void);
 
 #endif /* INCLUDE_OV02_TYA_UML_H */

@@ -96,21 +96,29 @@ typedef struct UmnWorkData {
 } UmnWorkData;
 
 /*
- * The umn work arena: UmnMemory is its base and UmnWorkEnd the allocation
- * cursor, kept as addresses in int variables.
+ * The umn work arena. UmnMemory is its base while UmnInit places the fixed
+ * buffers, and afterwards the start of the menu model memory. UmnWorkEndTop is
+ * the start of the work area and UmnWorkEnd its allocation cursor: each screen
+ * places its task work from there.
  */
 /* Functions and data used by other translation units. */
 extern UmnWorkData x1_UmnWork;
-extern int x1_UmnWorkEnd;
-extern int x1_UmnTexAddr;
-extern int x1_UmnBgCubeXtx;
-extern int x1_UmnBgCubeLex;
+extern unsigned char *x1_UmnWorkEnd;
+extern unsigned char *x1_UmnTexAddr;
+extern unsigned char *x1_UmnBgCubeXtx;
+extern unsigned char *x1_UmnBgCubeLex;
 extern MenuModelUnit *x1_UmnModelUkn;
 extern MenuModelUnit *x1_UmnModelSon;
 extern XglTaskScheduler *x1_task_xmx;
 extern XglTaskScheduler *x1_umn_task;
-extern int x1_UmnMemory;
-extern int x1_UmnWorkEndTop;
+extern unsigned char *x1_UmnMemory;
+extern unsigned char *x1_UmnWorkEndTop;
+
+/* The next 16-byte boundary of the work area at or after work: every screen places its
+ * task work blocks on such a boundary. */
+static inline unsigned char *x1_UmnWorkAlign(unsigned char *work) {
+    return __builtin_align_up(work, 16);
+}
 
 void x1_TitleHddInstall(int command);
 

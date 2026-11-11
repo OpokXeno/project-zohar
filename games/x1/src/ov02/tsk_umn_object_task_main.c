@@ -14,7 +14,9 @@
 #include "main/party.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_light.h"
-#include "main/xgl_packet.h"
+#include "main/xgl_render.h"
+#include "main/ssd_1.h"
+#include "xgl_2.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_studio.h"
 #include "main/xgl_task.h"
@@ -32,9 +34,10 @@
 #include "ov02/umn_guno_data_base_get.h"
 #include "ov02/umn_interface2.h"
 #include "ov02/umn_procurator.h"
-
-/* Rows of UmnWork past the common prefix that UmnChangeTopLevel clears. */
-#define UMN_WORK_SECTION_ROWS 7
+#include "x1_frame.h"
+#include "x1_nml.h"
+#include "x1_picture.h"
+#include "zohar/zr.h"
 
 /*
  * The memory block UmnMain reserves (UmnMemory): MenuModel memory comes first;
@@ -56,36 +59,33 @@
 #define UMN_SEQUENCE_SLOT 4
 #define UMN_SEQUENCE_VOLUME 0x7F
 
-typedef unsigned int UmnWorkQuadword __attribute__((mode(TI)));
-
-/* UmnWork read as 16-byte rows: UmnChangeTopLevel clears rows 1..7 at once. */
-typedef struct UmnWorkRows {
-    unsigned char unmodeled_00[0x10];
-    UmnWorkQuadword section_state[UMN_WORK_SECTION_ROWS];
-} UmnWorkRows;
-
-typedef struct {
-    unsigned char unmodeled_00[0x10];
-    unsigned short width;
-    unsigned short height;
-    unsigned short height2;
-} UmnMainRenderSize;
-
 typedef struct UmnLightTable {
     XglLightVector ambient;
     XglLightVector parallel[3];
     XglLightVector direction[3];
 } UmnLightTable;
 
-extern UmnMainRenderSize x1_sRender;
 extern unsigned char *x1_MenuModelWorkTop;
 extern void x1_xglRenderClearDepth(void);
-extern int x1_SsdSpuDmaCompleted(int wait);
-extern void x1_xglFSrand(float seed);
 extern void x1_GameCFSoundMenuPurge(int flag);
 extern void x1_GameCFSoundMenuReload(void);
 extern const UmnLightTable x1_objectLightTable;
-extern int x1_UmnEventTextMakeWork;
+
+/*
+ * The frame copies of the original: endPrintDirectFrameCopy copied one picture buffer to
+ * another, given by their bases (the fields width, height and flip_base of sRender name the
+ * three buffers). The umn copies the picture that was shown last into the draw buffer and
+ * then into the flip buffer, which DrawUmnInterface2 fades out over the first frames. The
+ * port's flip buffer is the capture slot X1_FRAME_CAPTURE_FLIP: a copy into it captures
+ * the picture drawn so far. The other copies go to endPrintDirectFrameCopy as in the other
+ * ported callers, without a packet.
+ */
+static void UmnFrameCopy(int source_base, int destination_base) {
+    if (destination_base == x1_sRender.flip_base << 5)
+        zr_target_capture(x1_frame_current(), X1_FRAME_CAPTURE_FLIP);
+    else
+        x1_endPrintDirectFrameCopy(0, source_base, destination_base);
+}
 
 /*
  * Task callback for a UMN object task: runs its worker while the task is initializing
@@ -106,6 +106,7 @@ int x1_tskUmnObjectTaskMain(XglTaskPrefix *base) {
     case UMN_TASK_RUN: worker(task, task->data); break;
     case UMN_TASK_END: x1_xglTaskWaitRemove(base); break;
     }
+    return 0;
 }
 
 /* Adds an object task with the given worker and data to the UMN scheduler. */
@@ -124,12 +125,8 @@ void x1_UmnObjectTaskCreate(UmnObjectTaskWorker worker, void *data) {
 
 /* Clears the section state rows, then sets the top-level mode and resets the tab state. */
 void x1_UmnChangeTopLevel(int level) {
-    UmnWorkQuadword zero = 0;
-    int index = 0;
-    int remaining;
-
-    for (remaining = UMN_WORK_SECTION_ROWS - 1; remaining >= 0; remaining--)
-        ((UmnWorkRows *)&x1_UmnWork)->section_state[index++] = zero;
+    /* The original cleared the seven quadwords from +0x10 to the end of the record. */
+    memset(&x1_UmnWork.wait_or_moving, 0, sizeof(UmnWorkData) - offsetof(UmnWorkData, wait_or_moving));
 
     x1_UmnWork.mode = level;
     x1_UmnWork.tab_state = 0;
@@ -144,11 +141,19 @@ static const char umnTexturePath[32] = "data\\endou\\umn\\umn00.xtx";
 static const char umnModeWaveBankPath[32] = "data\\sound\\smd\\Umnmode.SWD";
 static const char umnModeSequencePath[32] = "data\\sound\\smd\\Umnmode.SMD";
 
+/*
+ * Reads the plugin texts into the work area and the cube and umn textures and the cube model
+ * into their fixed buffers. The model library draws the twins of the cube's files and the
+ * window toolkit the pictures of the umn texture set, which are registered for the buffers.
+ */
 static void UmnFirstLoad(void) {
     x1_UmnWorkEnd = x1_UmnTextLoad(x1_UmnWorkEnd, 0);
-    x1_xglCdReadFile(bgCubeTexturePath, (void *)x1_UmnBgCubeXtx, 0, 1);
-    x1_xglCdReadFile(bgCubeModelPath, (void *)x1_UmnBgCubeLex, 0, 1);
-    x1_xglCdReadFile(umnTexturePath, (void *)x1_UmnTexAddr, 0, 1);
+    x1_xglCdReadFile(bgCubeTexturePath, x1_UmnBgCubeXtx, 0, 1);
+    x1_nml_twin_register_file(bgCubeTexturePath, x1_UmnBgCubeXtx);
+    x1_xglCdReadFile(bgCubeModelPath, x1_UmnBgCubeLex, 0, 1);
+    x1_nml_twin_register_file(bgCubeModelPath, x1_UmnBgCubeLex);
+    x1_xglCdReadFile(umnTexturePath, x1_UmnTexAddr, 0, 1);
+    x1_picture_set_load(x1_UmnTexAddr, umnTexturePath);
 }
 
 /*
@@ -157,27 +162,27 @@ static void UmnFirstLoad(void) {
  * mail and history modules.
  */
 static void UmnInit(void) {
-    int buffer;
-    int base;
-    int next;
+    unsigned char *buffer;
+    unsigned char *base;
+    unsigned char *next;
 
     x1_endPrintInit();
     x1_GameCFSoundMenuPurge(1);
     x1_UmnSimulationNo = 0;
     x1_xglRenderClearDepth();
 
-    buffer = (x1_UmnMemory + 0xF) & ~0xF;
-    x1_xglCdReadFile(umnModeWaveBankPath, (void *)buffer, 0, 1);
-    x1_xglSoundSendSwd((void *)buffer, -5);
+    buffer = x1_UmnWorkAlign(x1_UmnMemory);
+    x1_xglCdReadFile(umnModeWaveBankPath, buffer, 0, 1);
+    x1_xglSoundSendSwd(buffer, -5);
     while (x1_SsdSpuDmaCompleted(0))
         ;
 
-    x1_xglCdReadFile(umnModeSequencePath, (void *)buffer, 0, 1);
-    x1_xglSoundSendSmd2((void *)buffer, UMN_SEQUENCE_SLOT);
+    x1_xglCdReadFile(umnModeSequencePath, buffer, 0, 1);
+    x1_xglSoundSendSmd2(buffer, UMN_SEQUENCE_SLOT);
     x1_xglSoundSequenceNormal2(UMN_SEQUENCE_SLOT, UMN_SEQUENCE_VOLUME);
     x1_xglFSrand(0.12345679f);
     x1_tyaUmlDispInit();
-    x1_tyaUmlDispInit2((unsigned char *)x1_UmnMemory);
+    x1_tyaUmlDispInit2(x1_UmnMemory);
 
     base = x1_UmnMemory;
     x1_UmnBgCubeXtx = base + UMN_CUBE_XTX_OFFSET;
@@ -187,13 +192,13 @@ static void UmnInit(void) {
     x1_UmnMemory = base + UMN_MEMORY_NEXT_OFFSET;
     x1_UmnWorkEnd = x1_UmnWorkEndTop;
     x1_umn_task = (XglTaskScheduler *)x1_UmnWorkEndTop;
-    x1_UmnWorkEnd = (int)x1_xglTaskInitial((void *)x1_UmnWorkEndTop, UMN_TASK_COUNT, 0);
+    x1_UmnWorkEnd = x1_xglTaskInitial(x1_UmnWorkEndTop, UMN_TASK_COUNT, 0);
 
     x1_task_xmx = (XglTaskScheduler *)x1_UmnWorkEnd;
-    x1_UmnWorkEnd = (int)x1_xglTaskInitial((void *)x1_UmnWorkEnd, UMN_TASK_COUNT, 0);
-    x1_UmnWorkEnd = (int)x1_UmnInterface2Init((void *)x1_UmnWorkEnd);
-    x1_UmnWorkEnd = (int)x1_UmnBgCubeInit((void *)x1_UmnWorkEnd);
-    x1_UmnWorkEnd = (int)x1_eBattleWinInit2((void *)x1_UmnWorkEnd);
+    x1_UmnWorkEnd = x1_xglTaskInitial(x1_UmnWorkEnd, UMN_TASK_COUNT, 0);
+    x1_UmnWorkEnd = x1_UmnInterface2Init(x1_UmnWorkEnd);
+    x1_UmnWorkEnd = x1_UmnBgCubeInit(x1_UmnWorkEnd);
+    x1_UmnWorkEnd = x1_eBattleWinInit2(x1_UmnWorkEnd);
     x1_UmnWorkEnd = x1_UmnMailHeaderCreate(x1_UmnWorkEnd);
     next = x1_UmnHistoryTreeLoad(x1_UmnWorkEnd);
 
@@ -206,21 +211,17 @@ static void UmnInit(void) {
  * tears the menu models down.
  */
 void x1_UmnMain(void) {
-    XglPacket *packet;
-
-    packet = x1_xglPacketGetCurrent();
-    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    UmnFrameCopy(x1_sRender.width << 5, x1_sRender.height << 5);
     x1_xglSleep();
 
-    packet = x1_xglPacketGetCurrent();
-    x1_endPrintDirectFrameCopy(packet, x1_sRender.height << 5, x1_sRender.height2 << 5);
+    UmnFrameCopy(x1_sRender.height << 5, x1_sRender.flip_base << 5);
 
-    x1_UmnMemory = (int)x1_MenuModelWorkTop;
-    memset((void *)x1_UmnMemory, 0, UMN_ARENA_SIZE);
+    x1_UmnMemory = x1_MenuModelWorkTop;
+    memset(x1_UmnMemory, 0, UMN_ARENA_SIZE);
 
     UmnInit();
     x1_MenuLoadInit();
-    x1_MenuModelMemoryInit((void *)x1_UmnMemory, UMN_MODEL_MEMORY_SIZE);
+    x1_MenuModelMemoryInit(x1_UmnMemory, UMN_MODEL_MEMORY_SIZE);
     x1_MenuModelMemorySet(0);
 
     x1_UmnModelUkn = 0;
@@ -256,8 +257,7 @@ void x1_UmnMain(void) {
     }
 
     /* Tear down: copy the last frame, run the remaining tasks and break every menu model. */
-    packet = x1_xglPacketGetCurrent();
-    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    UmnFrameCopy(x1_sRender.width << 5, x1_sRender.height << 5);
     x1_xglTaskExecute(x1_task_xmx);
     x1_xglTaskExecute(x1_umn_task);
     x1_MenuModelAllBreak();
@@ -271,15 +271,12 @@ void x1_UmnMain(void) {
  * then restores the game state.
  */
 void x1_UmnMain2(int menuId) {
-    XglPacket *packet;
     StudioLight *light;
     UmnLightTable lights;
 
-    packet = x1_xglPacketGetCurrent();
-    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    UmnFrameCopy(x1_sRender.width << 5, x1_sRender.height << 5);
     x1_xglSleep();
-    packet = x1_xglPacketGetCurrent();
-    x1_endPrintDirectFrameCopy(packet, x1_sRender.height << 5, x1_sRender.height2 << 5);
+    UmnFrameCopy(x1_sRender.height << 5, x1_sRender.flip_base << 5);
 
     /* Save the game state and enter UMN. */
     x1_GameLoopState.flags |= GAME_FLAG_UMN;
@@ -299,13 +296,13 @@ void x1_UmnMain2(int menuId) {
     x1_xglLightIntensityParallel(light, 2, &lights.parallel[2].quadword);
     x1_xglLightDirection(light, 2, &lights.direction[2].value);
 
-    x1_UmnMemory = (int)x1_GameResourceWorkAlloc(UMN_ARENA_SIZE);
-    memset((void *)x1_UmnMemory, 0, UMN_ARENA_SIZE);
+    x1_UmnMemory = x1_GameResourceWorkAlloc(UMN_ARENA_SIZE);
+    memset(x1_UmnMemory, 0, UMN_ARENA_SIZE);
 
     UmnInit();
     x1_MenuLoadInit();
-    x1_UmnWorkEnd = (int)x1_MenuModelInit((void *)x1_UmnWorkEnd);
-    x1_MenuModelMemoryInit((void *)x1_UmnMemory, UMN_MODEL_MEMORY_SIZE);
+    x1_UmnWorkEnd = x1_MenuModelInit(x1_UmnWorkEnd);
+    x1_MenuModelMemoryInit(x1_UmnMemory, UMN_MODEL_MEMORY_SIZE);
     x1_MenuModelMemorySet(0);
 
     x1_UmnModelUkn = 0;
@@ -339,8 +336,7 @@ void x1_UmnMain2(int menuId) {
 
     /* Leave UMN: restore the game state and reload its resources. */
     x1_MenuLoadCancel();
-    packet = x1_xglPacketGetCurrent();
-    x1_endPrintDirectFrameCopy(packet, x1_sRender.width << 5, x1_sRender.height << 5);
+    UmnFrameCopy(x1_sRender.width << 5, x1_sRender.height << 5);
     x1_xglTaskExecute(x1_task_xmx);
     x1_xglTaskExecute(x1_umn_task);
     x1_MenuModelAllBreak();

@@ -4,6 +4,7 @@
 #include "window_tex_load.h"
 #include "main/file.h"
 #include "main/party.h"
+#include "x1_boot.h"
 #include "x1_picture.h"
 
 #define GAME_LOOP_FLAG_UMN GAME_FLAG_UMN /* the menu is open */
@@ -599,6 +600,16 @@ void x1_MainMenu(void) {
     }
     x1_MenuScenarioNo = x1_MenuScenarioNoGet();
     x1_MenuEquipStealMaskCheck();
+    /* The port's terminal entry (--game-arg terminal=1, x1_boot.h) starts on the U.M.N. level,
+     * where the top menu's U.M.N. command leads. It first lets the menu's reads end, which
+     * the frames of the top menu give them before a player can choose the command. */
+    if (x1_boot_terminal_running()) {
+        while (x1_xglCdSync()) {
+            x1_MenuBgTaskMain();
+            x1_xglSleep();
+        }
+        x1_ChangeTopLevel(MENU_LEVEL_UMN);
+    }
     /* Menu loop: dispatch the current level until it becomes MENU_LEVEL_QUIT. */
     while (x1_MenuWork.menu_state[1] != MENU_LEVEL_QUIT) {
         x1_GameSnapShotCheck();
@@ -617,7 +628,13 @@ void x1_MainMenu(void) {
         case MENU_LEVEL_FORMATION: x1_MenuCharactor(1); break;
         case MENU_LEVEL_UMN:
             x1_UmnInterface();
-            x1_ChangeTopLevel(MENU_LEVEL_TOP);
+            /* The terminal entry leaves the menu with the terminal. */
+            if (x1_boot_terminal_running()) {
+                x1_boot_terminal_set_running(0);
+                x1_ChangeTopLevel(MENU_LEVEL_QUIT);
+            } else {
+                x1_ChangeTopLevel(MENU_LEVEL_TOP);
+            }
             break;
         case MENU_LEVEL_SYSTEM: x1_MenuSystem(); break;
         case MENU_LEVEL_EXIT_REQUEST: x1_ChangeTopLevel(MENU_LEVEL_QUIT); break;

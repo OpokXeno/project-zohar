@@ -45,6 +45,16 @@ static int start_scene_event_id;
 static int start_scene_entrance;
 static unsigned int session_ends;
 
+/* ---- A session that opens the U.M.N. terminal ---- */
+
+static int terminal_asked;
+static int terminal_running;
+static int scene_given;
+
+/* The field place the terminal entry starts in when no scene is given: ST0210, the first
+ * field of the game. */
+#define TERMINAL_FIELD "cf0210"
+
 int x1_boot_scene_event_id(const char *text) {
     char *end = 0;
     long value;
@@ -96,13 +106,29 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
                 continue;
             }
             start_scene_asked = 1;
+            scene_given = 1;
             start_scene_event_id = event_id;
             start_scene_entrance = (int)entrance;
             zlog_write(log_channel(), ZLOG_INFO, "the session starts in the scene 0x%08x, entrance %d", event_id,
                        (int)entrance);
+        } else if (strncmp(arg, "terminal=", 9) == 0) {
+            if (strcmp(arg + 9, "1") == 0) {
+                terminal_asked = 1;
+            } else if (strcmp(arg + 9, "0") != 0) {
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not terminal=1, ignored", arg);
+            }
         } else {
             zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);
         }
+    }
+    if (terminal_asked) {
+        if (!scene_given) {
+            start_scene_asked = 1;
+            start_scene_event_id = x1_boot_scene_event_id(TERMINAL_FIELD);
+            start_scene_entrance = 0;
+        }
+        zlog_write(log_channel(), ZLOG_INFO, "the session opens the U.M.N. terminal in the scene 0x%08x",
+                   start_scene_event_id);
     }
 }
 
@@ -113,6 +139,26 @@ int x1_boot_take_start_scene(int *event_id, int *entrance) {
     *event_id = start_scene_event_id;
     *entrance = start_scene_entrance;
     return 1;
+}
+
+int x1_boot_terminal_pending(void) {
+    return terminal_asked;
+}
+
+int x1_boot_terminal_menu_due(void) {
+    if (!terminal_asked)
+        return 0;
+    terminal_asked = 0;
+    terminal_running = 1;
+    return 1;
+}
+
+void x1_boot_terminal_set_running(int running) {
+    terminal_running = running != 0;
+}
+
+int x1_boot_terminal_running(void) {
+    return terminal_running;
 }
 
 void x1_boot_note_session_end(void) {
