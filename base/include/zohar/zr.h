@@ -158,6 +158,9 @@ void zr_2d_set_state(ZrFrame *f, const ZrState *state);
 /* A rectangle between two corners. It takes color, depth and fog from the second corner. */
 void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]);
 void zr_2d_triangles(ZrFrame *f, const Zr2dVertex *vertices, int count);
+/* Triangles whose corners are given by indices into vertices, three per triangle in drawing
+ * order. Draws what zr_2d_triangles draws with the indexed vertices one after another. */
+void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count);
 void zr_2d_strip(ZrFrame *f, const Zr2dVertex *vertices, int count);
 void zr_2d_fan(ZrFrame *f, const Zr2dVertex *vertices, int count);
 void zr_2d_lines(ZrFrame *f, const Zr2dVertex *vertices, int count); /* pairs */

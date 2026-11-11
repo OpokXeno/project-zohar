@@ -576,16 +576,19 @@ struct Scene {
     std::vector<Zr2dVertex> strip, second;
     std::vector<uint32_t> highlight; /* the color of the highlight strip per vertex */
     std::vector<uint8_t> clip, skip;
-    std::vector<Zr2dVertex> triangles;
+    std::vector<uint32_t> triangles; /* corners of the triangles of a strip, 3 per triangle */
 };
 
-/* The items of the last frame that was freed, for the inspector. */
+/* The items of the last frame that was freed, for the inspector, and the scenes of freed
+ * frames, kept with their work arrays for the next frames. */
 struct LastFrame {
     std::mutex mutex;
     std::vector<ZrSceneItemRecord> records;
     ZrSceneStats stats = {};
+    std::vector<Scene *> spare;
 };
 LastFrame last_frame;
+const size_t kSpareScenes = 2; /* a frame being drawn and one waiting */
 
 void destroy_scene(void *data) {
     Scene *scene = static_cast<Scene *>(data);
@@ -593,6 +596,10 @@ void destroy_scene(void *data) {
         std::lock_guard<std::mutex> lock(last_frame.mutex);
         last_frame.records.swap(scene->records);
         last_frame.stats = scene->stats;
+        if (last_frame.spare.size() < kSpareScenes) {
+            last_frame.spare.push_back(scene);
+            scene = nullptr;
+        }
     }
     delete scene;
 }
@@ -600,7 +607,23 @@ void destroy_scene(void *data) {
 Scene *scene_of(ZrFrame *f) {
     Scene *scene = static_cast<Scene *>(zr_frame_scene_slot(f));
     if (!scene) {
-        scene = new Scene();
+        {
+            std::lock_guard<std::mutex> lock(last_frame.mutex);
+            if (!last_frame.spare.empty()) {
+                scene = last_frame.spare.back();
+                last_frame.spare.pop_back();
+            }
+        }
+        if (scene) {
+            /* What a frame starts with. The work arrays keep their contents, which every run
+             * sizes and writes before it reads them. */
+            scene->view_open = false;
+            scene->view = ZrViewParams{};
+            scene->stats = ZrSceneStats{};
+            scene->records.clear();
+        } else {
+            scene = new Scene();
+        }
         zr_frame_set_scene_slot(f, scene, destroy_scene);
     }
     return scene;
@@ -1067,10 +1090,11 @@ void stage_face_test(const StageInput &in, uint32_t count, uint8_t *skip) {
     }
 }
 
-/* Walks a strip and appends the triangles that survive: a triangle is dropped when one of
- * its three vertices is outside the clip volume, or when the face test marked it. */
-void stage_assemble(const Zr2dVertex *strip, const uint8_t *clip, const uint8_t *skip, uint32_t count,
-                    std::vector<Zr2dVertex> &triangles, uint32_t &rejected, uint32_t &culled) {
+/* Walks a strip and appends the corners of the triangles that survive, as indices into the
+ * strip: a triangle is dropped when one of its three vertices is outside the clip volume, or
+ * when the face test marked it. */
+void stage_assemble(const uint8_t *clip, const uint8_t *skip, uint32_t count, std::vector<uint32_t> &triangles,
+                    uint32_t &rejected, uint32_t &culled) {
     for (uint32_t i = 2; i < count; i++) {
         if (clip[i] | clip[i - 1] | clip[i - 2]) {
             rejected++;
@@ -1080,9 +1104,9 @@ void stage_assemble(const Zr2dVertex *strip, const uint8_t *clip, const uint8_t 
             culled++;
             continue;
         }
-        triangles.push_back(strip[i - 2]);
-        triangles.push_back(strip[i - 1]);
-        triangles.push_back(strip[i]);
+        triangles.push_back(i - 2);
+        triangles.push_back(i - 1);
+        triangles.push_back(i);
     }
 }
 
@@ -1475,7 +1499,7 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
         }
         scene.triangles.clear();
         uint32_t rejected = 0, culled = 0;
-        stage_assemble(scene.strip.data(), scene.clip.data(), skip, n, scene.triangles, rejected, culled);
+        stage_assemble(scene.clip.data(), skip, n, scene.triangles, rejected, culled);
         stats.triangles_rejected += rejected;
         stats.triangles_culled += culled;
         stats.triangles_out += n - 2 - rejected - culled;
@@ -1484,7 +1508,8 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
             continue;
         record->drawn = 1;
         zr_2d_set_state(f, &state);
-        zr_2d_triangles(f, scene.triangles.data(), static_cast<int>(scene.triangles.size()));
+        zr_2d_indexed(f, scene.strip.data(), static_cast<int>(n), scene.triangles.data(),
+                      static_cast<int>(scene.triangles.size()));
         stats.draws++;
 
         /* The second strip goes over the first: the same vertices with the color of the
@@ -1508,10 +1533,10 @@ void draw_item(ZrFrame *f, Scene &scene, const ZrDrawItem &item) {
                 }
                 second_state.texture = ZrTextureRef{};
             }
-            scene.triangles.clear();
-            stage_assemble(scene.second.data(), scene.clip.data(), skip, n, scene.triangles, rejected, culled);
+            /* The clip and face tests are the same, so are the triangles. */
             zr_2d_set_state(f, &second_state);
-            zr_2d_triangles(f, scene.triangles.data(), static_cast<int>(scene.triangles.size()));
+            zr_2d_indexed(f, scene.second.data(), static_cast<int>(n), scene.triangles.data(),
+                          static_cast<int>(scene.triangles.size()));
             stats.draws++;
             if (reflect)
                 stats.reflection_strips++;
@@ -1770,6 +1795,18 @@ void zr_scene_inspector_panel(void *) {
     ImGui::Text("%u draws, %u highlight strips, %u reflection strips, %u strips without their image, stage %.3f ms",
                 stats.draws, stats.highlight_strips, stats.reflection_strips, stats.untextured_runs,
                 static_cast<double>(stats.cpu_microseconds) / 1000.0);
+    ZrGpuStats gpu;
+    zr_gpu_last_stats(&gpu);
+    ImGui::Text("device: %u draws of %u given, %u passes, %u pipeline, %u bind group and %u scissor changes, "
+                "%u parameter blocks",
+                gpu.draws, gpu.draws_recorded, gpu.passes, gpu.pipeline_sets, gpu.bind_group_sets, gpu.scissor_sets,
+                gpu.uniform_blocks);
+    ImGui::Text("uploaded: %.1f KiB of vertices, %.1f KiB of indices, %.1f KiB of parameters; %u textures of "
+                "%.1f MiB, buffers of %.1f MiB",
+                static_cast<double>(gpu.vertex_bytes) / 1024.0, static_cast<double>(gpu.index_bytes) / 1024.0,
+                static_cast<double>(gpu.uniform_bytes) / 1024.0, gpu.textures,
+                static_cast<double>(gpu.texture_bytes) / (1024.0 * 1024.0),
+                static_cast<double>(gpu.buffer_bytes) / (1024.0 * 1024.0));
     if (!ImGui::BeginTable("items", 11,
                            ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY |
                                ImGuiTableFlags_SizingFixedFit))

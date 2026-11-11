@@ -11,7 +11,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <map>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 extern const char zr_gpu_shader_draw[];
@@ -41,6 +45,7 @@ struct Cmd {
     ZrGpuTexture *texture = nullptr;
     int sampler = 0;
     uint32_t first = 0, count = 0, uniform = 0;
+    bool indexed = false; /* first and count address the index stream */
     bool scissor = false;
     int sx = 0, sy = 0, sw = 0, sh = 0;
     float blend_constant = 0;
@@ -57,6 +62,22 @@ int log_channel() {
     static const int channel = zlog_channel("gpu");
     return channel;
 }
+
+/* A buffer that the draws of one encode take their data from. Data is written to the queue
+ * as it is added, at the end of what the stream already holds, and the stream starts again
+ * at its beginning after each encode. */
+struct Stream {
+    WGPUBuffer buffer = nullptr;
+    uint64_t capacity = 0; /* bytes */
+    uint64_t used = 0;     /* bytes written since the last encode */
+};
+
+/* The counters of the last present or flush, for the inspector on another thread. */
+struct LastStats {
+    std::mutex mutex;
+    ZrGpuStats stats = {};
+};
+LastStats last_stats;
 
 } // namespace
 
@@ -87,24 +108,39 @@ struct ZrGpuDevice {
     ZrGpuInfo info = {};
     std::atomic<uint64_t> errors{0};
 
+    /* The draw parameters are immediate data instead of blocks of a uniform buffer. */
+    bool immediates = false;
     WGPUShaderModule draw_shader = nullptr, present_shader = nullptr;
     WGPUBindGroupLayout uniform_layout = nullptr, texture_layout = nullptr, ui_uniform_layout = nullptr;
     WGPUPipelineLayout draw_layout = nullptr, blit_layout = nullptr, ui_layout = nullptr;
     WGPUSampler samplers[kSamplerCount] = {};
     ZrGpuTexture *white = nullptr;
     std::map<uint64_t, ZrGpuPipeline *> pipelines;
+    /* The library's pipelines by the key of their mask class: states that differ only in the
+     * mask reference share one. */
+    std::map<uint64_t, WGPURenderPipeline> handles;
     WGPURenderPipeline blit_pipeline = nullptr, ui_pipeline = nullptr;
 
-    WGPUBuffer vertex_buffer = nullptr, uniform_buffer = nullptr;
-    uint64_t vertex_capacity = 0, uniform_capacity = 0;
+    Stream vertex_stream, index_stream;
+    std::vector<uint32_t> index_scratch; /* indices with their base vertex added */
+    WGPUBuffer uniform_buffer = nullptr;
+    uint64_t uniform_capacity = 0;
     WGPUBindGroup uniform_group = nullptr;
     WGPUBuffer ui_vertex_buffer = nullptr, ui_index_buffer = nullptr, ui_uniform_buffer = nullptr;
     uint64_t ui_vertex_capacity = 0, ui_index_capacity = 0;
     WGPUBindGroup ui_uniform_group = nullptr;
 
-    std::vector<ZrGpuVertex> vertices;
     std::vector<DrawUniform> uniforms;
+    std::unordered_map<uint64_t, uint32_t> uniform_index; /* hash of a block to its index */
+    std::vector<uint8_t> uniform_staging;                 /* the blocks at their stride */
     std::vector<Cmd> commands;
+    ZrGpuStats stats = {};
+    /* The last submission, and that of each frame that may still be running on the device. */
+    WGPUSubmissionIndex last_submission = 0;
+    bool submitted = false;
+    std::deque<WGPUSubmissionIndex> frames_in_flight;
+    uint32_t live_textures = 0;
+    uint64_t live_texture_bytes = 0;
     bool in_pass = false;
     ZrGpuTexture *pass_color = nullptr;
     bool pass_has_depth = false;
@@ -278,6 +314,23 @@ uint64_t pipeline_key(const ZrGpuPipelineDesc &desc) {
     return key;
 }
 
+/* The key of the library pipeline of a state. The mask test and write enter it as what the
+ * stencil unit does with them (test or not, keep, replace or invert the bit), since the
+ * reference value they also decide is set per draw. */
+uint64_t handle_key(const ZrGpuPipelineDesc &desc) {
+    ZrGpuPipelineDesc shared = desc;
+    int test = desc.mask_test % 3, write = desc.mask_write % 3;
+    if (test != ZR_MASK_TEST_OFF) {
+        bool writes_opposite = (test == ZR_MASK_TEST_SET && write == ZR_MASK_WRITE_CLEAR) ||
+                               (test == ZR_MASK_TEST_CLEAR && write == ZR_MASK_WRITE_SET);
+        shared.mask_test = ZR_MASK_TEST_SET;
+        shared.mask_write = writes_opposite ? ZR_MASK_WRITE_CLEAR : ZR_MASK_WRITE_KEEP;
+    } else {
+        shared.mask_write = write != ZR_MASK_WRITE_KEEP ? ZR_MASK_WRITE_SET : ZR_MASK_WRITE_KEEP;
+    }
+    return pipeline_key(shared);
+}
+
 ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     ZrGpuPipeline *p = new ZrGpuPipeline();
     p->desc = desc;
@@ -371,7 +424,14 @@ ZrGpuPipeline *create_pipeline(ZrGpuDevice *d, const ZrGpuPipelineDesc &desc) {
     pd.multisample.count = 1;
     pd.multisample.mask = 0xFFFFFFFFu;
     pd.fragment = &fragment;
-    p->pipeline = wgpuDeviceCreateRenderPipeline(d->device, &pd);
+    const uint64_t key = handle_key(desc);
+    auto it = d->handles.find(key);
+    if (it != d->handles.end()) {
+        p->pipeline = it->second;
+    } else {
+        p->pipeline = wgpuDeviceCreateRenderPipeline(d->device, &pd);
+        d->handles[key] = p->pipeline;
+    }
     return p;
 }
 
@@ -474,7 +534,20 @@ void configure_surface(ZrGpuDevice *d) {
 }
 
 void create_shared_objects(ZrGpuDevice *d) {
-    d->draw_shader = make_shader(d, zr_gpu_shader_draw, "draw");
+    if (d->immediates) {
+        /* The same program with its parameter block as immediate data and the texture in the
+         * first group. */
+        std::string source = zr_gpu_shader_draw;
+        auto replace = [&source](const char *from, const char *to) {
+            for (size_t at = source.find(from); at != std::string::npos; at = source.find(from, at + std::strlen(to)))
+                source.replace(at, std::strlen(from), to);
+        };
+        replace("@group(0) @binding(0) var<uniform> draw: Draw;", "var<immediate> draw: Draw;");
+        replace("@group(1)", "@group(0)");
+        d->draw_shader = make_shader(d, source.c_str(), "draw");
+    } else {
+        d->draw_shader = make_shader(d, zr_gpu_shader_draw, "draw");
+    }
     d->present_shader = make_shader(d, zr_gpu_shader_present, "present");
 
     WGPUBindGroupLayoutEntry uniform_entry = WGPU_BIND_GROUP_LAYOUT_ENTRY_INIT;
@@ -509,7 +582,13 @@ void create_shared_objects(ZrGpuDevice *d) {
     WGPUPipelineLayoutDescriptor pl = WGPU_PIPELINE_LAYOUT_DESCRIPTOR_INIT;
     pl.bindGroupLayoutCount = 2;
     pl.bindGroupLayouts = draw_groups;
+    if (d->immediates) {
+        pl.bindGroupLayoutCount = 1;
+        pl.bindGroupLayouts = &d->texture_layout;
+        pl.immediateSize = sizeof(DrawUniform);
+    }
     d->draw_layout = wgpuDeviceCreatePipelineLayout(d->device, &pl);
+    pl.immediateSize = 0;
     WGPUBindGroupLayout blit_groups[1] = {d->texture_layout};
     pl.bindGroupLayoutCount = 1;
     pl.bindGroupLayouts = blit_groups;
@@ -548,14 +627,80 @@ void create_shared_objects(ZrGpuDevice *d) {
     d->ui_uniform_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
 }
 
-/* Encodes every recorded command. */
-void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
-    if (!d->vertices.empty()) {
-        uint64_t bytes = d->vertices.size() * sizeof(ZrGpuVertex);
-        grow_buffer(d, &d->vertex_buffer, &d->vertex_capacity, bytes, WGPUBufferUsage_Vertex);
-        wgpuQueueWriteBuffer(d->queue, d->vertex_buffer, 0, d->vertices.data(), bytes);
+void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
+    WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
+    d->last_submission = wgpuQueueSubmitForIndex(d->queue, 1, &buffer);
+    d->submitted = true;
+    wgpuCommandBufferRelease(buffer);
+    wgpuCommandEncoderRelease(encoder);
+}
+
+/* Writes bytes at the end of a stream and returns their offset. A buffer that is too small is
+ * replaced by a larger one that first receives what the stream holds, since recorded draws
+ * still name it. */
+uint64_t stream_write(ZrGpuDevice *d, Stream &s, WGPUBufferUsage usage, const void *data, uint64_t bytes) {
+    const uint64_t offset = s.used;
+    const uint64_t needed = offset + bytes;
+    if (needed > s.capacity) {
+        uint64_t size = std::max<uint64_t>(s.capacity, 256 * 1024);
+        while (size < needed)
+            size *= 2;
+        WGPUBuffer grown = make_buffer(d, size, usage | WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc);
+        if (s.buffer) {
+            if (offset > 0) {
+                WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+                wgpuCommandEncoderCopyBufferToBuffer(encoder, s.buffer, 0, grown, 0, offset);
+                submit(d, encoder);
+            }
+            /* Submitted work may still read the old buffer: the library frees it after that. */
+            wgpuBufferRelease(s.buffer);
+        }
+        s.buffer = grown;
+        s.capacity = size;
     }
-    if (!d->uniforms.empty()) {
+    if (bytes > 0)
+        wgpuQueueWriteBuffer(d->queue, s.buffer, offset, data, bytes);
+    s.used = needed;
+    return offset;
+}
+
+/* A hash of a parameter block, which has no padding. */
+uint64_t uniform_hash(const DrawUniform &u) {
+    uint64_t words[sizeof(DrawUniform) / 8];
+    static_assert(sizeof(DrawUniform) % 8 == 0, "the block is hashed in words");
+    std::memcpy(words, &u, sizeof(words));
+    uint64_t h = 0x9E3779B97F4A7C15ull;
+    for (uint64_t w : words) {
+        h ^= w;
+        h *= 0xBF58476D1CE4E5B9ull;
+        h ^= h >> 31;
+    }
+    return h;
+}
+
+/* The index of a parameter block among the blocks of this encode, added when it is new. */
+uint32_t uniform_of(ZrGpuDevice *d, const DrawUniform &u) {
+    if (!d->uniforms.empty() && std::memcmp(&d->uniforms.back(), &u, sizeof(u)) == 0)
+        return static_cast<uint32_t>(d->uniforms.size() - 1);
+    const uint64_t h = uniform_hash(u);
+    auto it = d->uniform_index.find(h);
+    if (it != d->uniform_index.end() && std::memcmp(&d->uniforms[it->second], &u, sizeof(u)) == 0)
+        return it->second;
+    const uint32_t index = static_cast<uint32_t>(d->uniforms.size());
+    d->uniforms.push_back(u);
+    if (it == d->uniform_index.end())
+        d->uniform_index.emplace(h, index);
+    return index;
+}
+
+/* Encodes every recorded command. State that a draw would set again unchanged is left as it is. */
+void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
+    ZrGpuStats &stats = d->stats;
+    stats.vertex_bytes += d->vertex_stream.used;
+    stats.index_bytes += d->index_stream.used;
+    if (d->immediates) {
+        stats.uniform_blocks += static_cast<uint32_t>(d->uniforms.size());
+    } else if (!d->uniforms.empty()) {
         uint64_t bytes = d->uniforms.size() * kUniformStride;
         uint64_t before = d->uniform_capacity;
         grow_buffer(d, &d->uniform_buffer, &d->uniform_capacity, bytes, WGPUBufferUsage_Uniform);
@@ -572,15 +717,23 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             group_desc.entries = &entry;
             d->uniform_group = wgpuDeviceCreateBindGroup(d->device, &group_desc);
         }
-        std::vector<uint8_t> packed(bytes, 0);
+        d->uniform_staging.resize(bytes);
         for (size_t i = 0; i < d->uniforms.size(); i++)
-            std::memcpy(&packed[i * kUniformStride], &d->uniforms[i], sizeof(DrawUniform));
-        wgpuQueueWriteBuffer(d->queue, d->uniform_buffer, 0, packed.data(), bytes);
+            std::memcpy(&d->uniform_staging[i * kUniformStride], &d->uniforms[i], sizeof(DrawUniform));
+        wgpuQueueWriteBuffer(d->queue, d->uniform_buffer, 0, d->uniform_staging.data(), bytes);
+        stats.uniform_bytes += bytes;
+        stats.uniform_blocks += static_cast<uint32_t>(d->uniforms.size());
     }
 
     WGPURenderPassEncoder pass = nullptr;
-    ZrGpuPipeline *bound_pipeline = nullptr;
     int pass_width = 0, pass_height = 0;
+    /* What the pass has bound. A new pass starts with nothing known. */
+    WGPURenderPipeline bound_pipeline = nullptr;
+    uint32_t bound_stencil = 0, bound_uniform = 0;
+    float bound_constant = 0;
+    WGPUBindGroup bound_texture = nullptr;
+    int bound_scissor[4] = {};
+    bool stencil_known = false, constant_known = false, uniform_known = false, scissor_known = false;
     for (const Cmd &cmd : d->commands) {
         switch (cmd.type) {
         case CmdType::PassBegin: {
@@ -604,27 +757,55 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             rp.colorAttachments = &color;
             rp.depthStencilAttachment = cmd.depth ? &depth : nullptr;
             pass = wgpuCommandEncoderBeginRenderPass(encoder, &rp);
+            stats.passes++;
             pass_width = cmd.color->width;
             pass_height = cmd.color->height;
             bound_pipeline = nullptr;
-            if (d->vertex_buffer)
-                wgpuRenderPassEncoderSetVertexBuffer(pass, 0, d->vertex_buffer, 0, WGPU_WHOLE_SIZE);
+            bound_texture = nullptr;
+            stencil_known = constant_known = uniform_known = scissor_known = false;
+            if (d->vertex_stream.buffer)
+                wgpuRenderPassEncoderSetVertexBuffer(pass, 0, d->vertex_stream.buffer, 0, WGPU_WHOLE_SIZE);
+            if (d->index_stream.buffer)
+                wgpuRenderPassEncoderSetIndexBuffer(pass, d->index_stream.buffer, WGPUIndexFormat_Uint32, 0,
+                                                    WGPU_WHOLE_SIZE);
             break;
         }
         case CmdType::Draw: {
-            if (cmd.pipeline != bound_pipeline) {
+            if (cmd.pipeline->pipeline != bound_pipeline) {
                 wgpuRenderPassEncoderSetPipeline(pass, cmd.pipeline->pipeline);
-                wgpuRenderPassEncoderSetStencilReference(pass, cmd.pipeline->stencil_reference);
-                bound_pipeline = cmd.pipeline;
+                bound_pipeline = cmd.pipeline->pipeline;
+                stats.pipeline_sets++;
             }
-            if (cmd.pipeline->uses_constant) {
+            if (!stencil_known || bound_stencil != cmd.pipeline->stencil_reference) {
+                wgpuRenderPassEncoderSetStencilReference(pass, cmd.pipeline->stencil_reference);
+                bound_stencil = cmd.pipeline->stencil_reference;
+                stencil_known = true;
+            }
+            if (cmd.pipeline->uses_constant && (!constant_known || bound_constant != cmd.blend_constant)) {
                 WGPUColor constant = {cmd.blend_constant, cmd.blend_constant, cmd.blend_constant, cmd.blend_constant};
                 wgpuRenderPassEncoderSetBlendConstant(pass, &constant);
+                bound_constant = cmd.blend_constant;
+                constant_known = true;
             }
-            uint32_t offset = cmd.uniform * kUniformStride;
-            wgpuRenderPassEncoderSetBindGroup(pass, 0, d->uniform_group, 1, &offset);
+            if (!uniform_known || bound_uniform != cmd.uniform) {
+                if (d->immediates) {
+                    wgpuRenderPassEncoderSetImmediates(pass, 0, &d->uniforms[cmd.uniform], sizeof(DrawUniform));
+                    stats.uniform_bytes += sizeof(DrawUniform);
+                } else {
+                    uint32_t offset = cmd.uniform * kUniformStride;
+                    wgpuRenderPassEncoderSetBindGroup(pass, 0, d->uniform_group, 1, &offset);
+                    stats.bind_group_sets++;
+                }
+                bound_uniform = cmd.uniform;
+                uniform_known = true;
+            }
             ZrGpuTexture *texture = cmd.texture ? cmd.texture : d->white;
-            wgpuRenderPassEncoderSetBindGroup(pass, 1, texture_group(d, texture, cmd.sampler), 0, nullptr);
+            WGPUBindGroup group = texture_group(d, texture, cmd.sampler);
+            if (group != bound_texture) {
+                wgpuRenderPassEncoderSetBindGroup(pass, d->immediates ? 0 : 1, group, 0, nullptr);
+                bound_texture = group;
+                stats.bind_group_sets++;
+            }
             int sx = 0, sy = 0, sw = pass_width, sh = pass_height;
             if (cmd.scissor) {
                 sx = std::clamp(cmd.sx, 0, pass_width);
@@ -634,9 +815,22 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
             }
             if (sw <= 0 || sh <= 0)
                 break;
-            wgpuRenderPassEncoderSetScissorRect(pass, static_cast<uint32_t>(sx), static_cast<uint32_t>(sy),
-                                                static_cast<uint32_t>(sw), static_cast<uint32_t>(sh));
-            wgpuRenderPassEncoderDraw(pass, cmd.count, 1, cmd.first, 0);
+            if (!scissor_known || bound_scissor[0] != sx || bound_scissor[1] != sy || bound_scissor[2] != sw ||
+                bound_scissor[3] != sh) {
+                wgpuRenderPassEncoderSetScissorRect(pass, static_cast<uint32_t>(sx), static_cast<uint32_t>(sy),
+                                                    static_cast<uint32_t>(sw), static_cast<uint32_t>(sh));
+                bound_scissor[0] = sx;
+                bound_scissor[1] = sy;
+                bound_scissor[2] = sw;
+                bound_scissor[3] = sh;
+                scissor_known = true;
+                stats.scissor_sets++;
+            }
+            if (cmd.indexed)
+                wgpuRenderPassEncoderDrawIndexed(pass, cmd.count, 1, cmd.first, 0, 0);
+            else
+                wgpuRenderPassEncoderDraw(pass, cmd.count, 1, cmd.first, 0);
+            stats.draws++;
             break;
         }
         case CmdType::PassEnd:
@@ -656,20 +850,56 @@ void encode_commands(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
         }
     }
     d->commands.clear();
-    d->vertices.clear();
+    d->vertex_stream.used = 0;
+    d->index_stream.used = 0;
     d->uniforms.clear();
+    d->uniform_index.clear();
 }
 
-void submit(ZrGpuDevice *d, WGPUCommandEncoder encoder) {
-    WGPUCommandBuffer buffer = wgpuCommandEncoderFinish(encoder, nullptr);
-    wgpuQueueSubmit(d->queue, 1, &buffer);
-    wgpuCommandBufferRelease(buffer);
-    wgpuCommandEncoderRelease(encoder);
+/* Frames the device may work on while the next ones are recorded. */
+const size_t kFramesInFlight = 2;
+
+/* Ends a frame: waits until the device has finished the frame kFramesInFlight frames back.
+ * Without the wait, a caller that never reads back (a hidden run) could queue work faster than
+ * the device runs it, and the queued uploads would grow without bound. */
+void end_frame(ZrGpuDevice *d) {
+    if (!d->submitted)
+        return;
+    d->submitted = false;
+    d->frames_in_flight.push_back(d->last_submission);
+    while (d->frames_in_flight.size() > kFramesInFlight) {
+        WGPUSubmissionIndex index = d->frames_in_flight.front();
+        d->frames_in_flight.pop_front();
+        wgpuDevicePoll(d->device, true, &index);
+    }
+}
+
+/* Hands the counters gathered since the last time to the inspector. */
+void publish_stats(ZrGpuDevice *d) {
+    d->stats.textures = d->live_textures;
+    d->stats.texture_bytes = d->live_texture_bytes;
+    d->stats.buffer_bytes = d->vertex_stream.capacity + d->index_stream.capacity + d->uniform_capacity +
+                            d->ui_vertex_capacity + d->ui_index_capacity;
+    {
+        std::lock_guard<std::mutex> lock(last_stats.mutex);
+        last_stats.stats = d->stats;
+    }
+    d->stats = ZrGpuStats{};
 }
 
 void end_open_pass(ZrGpuDevice *d) {
     if (d->in_pass)
         zr_gpu_pass_end(d);
+}
+
+/* Runs the recorded work. */
+void flush_work(ZrGpuDevice *d) {
+    end_open_pass(d);
+    if (d->commands.empty())
+        return;
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
+    encode_commands(d, encoder);
+    submit(d, encoder);
 }
 
 } // namespace
@@ -785,6 +1015,17 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     d->info.max_texture_size = limits.maxTextureDimension2D;
     WGPUDeviceDescriptor device_desc = WGPU_DEVICE_DESCRIPTOR_INIT;
     device_desc.requiredLimits = &limits;
+    /* Draw parameters as immediate data spare a bind group change per draw. ZOHAR_GPU_IMMEDIATES=0
+     * keeps them in a uniform buffer, as on adapters without the feature. */
+    const WGPUFeatureName immediates_feature = static_cast<WGPUFeatureName>(WGPUNativeFeature_Immediates);
+    const char *immediates = std::getenv("ZOHAR_GPU_IMMEDIATES");
+    d->immediates = !(immediates && immediates[0] == '0') && wgpuAdapterHasFeature(d->adapter, immediates_feature) &&
+                    limits.maxImmediateSize != WGPU_LIMIT_U32_UNDEFINED &&
+                    limits.maxImmediateSize >= sizeof(DrawUniform);
+    if (d->immediates) {
+        device_desc.requiredFeatureCount = 1;
+        device_desc.requiredFeatures = &immediates_feature;
+    }
     device_desc.uncapturedErrorCallbackInfo.callback = on_error;
     device_desc.uncapturedErrorCallbackInfo.userdata1 = d;
     device_desc.deviceLostCallbackInfo.mode = WGPUCallbackMode_AllowSpontaneous;
@@ -805,8 +1046,8 @@ ZrGpuDevice *zr_gpu_create(const ZpNativeHandle *native_window, int width, int h
     d->surface_width = width;
     d->surface_height = height;
     configure_surface(d);
-    zlog_write(log_channel(), ZLOG_INFO, "adapter: %s (%s), largest texture %u", d->info.adapter, d->info.backend,
-               d->info.max_texture_size);
+    zlog_write(log_channel(), ZLOG_INFO, "adapter: %s (%s), largest texture %u, draw parameters %s", d->info.adapter,
+               d->info.backend, d->info.max_texture_size, d->immediates ? "as immediate data" : "in a uniform buffer");
     return d;
 }
 
@@ -815,18 +1056,18 @@ void zr_gpu_destroy(ZrGpuDevice *d) {
         return;
     if (d->device) {
         d->commands.clear();
-        for (auto &entry : d->pipelines) {
-            wgpuRenderPipelineRelease(entry.second->pipeline);
+        for (auto &entry : d->pipelines)
             delete entry.second;
-        }
+        for (auto &entry : d->handles)
+            wgpuRenderPipelineRelease(entry.second);
         if (d->white)
             zr_gpu_texture_destroy(d, d->white);
         if (d->blit_pipeline)
             wgpuRenderPipelineRelease(d->blit_pipeline);
         if (d->ui_pipeline)
             wgpuRenderPipelineRelease(d->ui_pipeline);
-        for (WGPUBuffer buffer :
-             {d->vertex_buffer, d->uniform_buffer, d->ui_vertex_buffer, d->ui_index_buffer, d->ui_uniform_buffer}) {
+        for (WGPUBuffer buffer : {d->vertex_stream.buffer, d->index_stream.buffer, d->uniform_buffer,
+                                  d->ui_vertex_buffer, d->ui_index_buffer, d->ui_uniform_buffer}) {
             if (buffer)
                 wgpuBufferRelease(buffer);
         }
@@ -913,6 +1154,8 @@ ZrGpuTexture *zr_gpu_texture_create(ZrGpuDevice *d, int width, int height, int f
     t->height = height;
     t->format = format;
     t->usage = usage;
+    d->live_textures++;
+    d->live_texture_bytes += static_cast<uint64_t>(width) * static_cast<uint64_t>(height) * 4;
     return t;
 }
 
@@ -922,7 +1165,7 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
     /* Recorded work may still name the texture. */
     if (!d->commands.empty()) {
         end_open_pass(d);
-        zr_gpu_flush(d);
+        flush_work(d);
     }
     for (WGPUBindGroup group : t->bind_groups) {
         if (group)
@@ -931,6 +1174,8 @@ void zr_gpu_texture_destroy(ZrGpuDevice *d, ZrGpuTexture *t) {
     wgpuTextureViewRelease(t->view);
     wgpuTextureDestroy(t->texture);
     wgpuTextureRelease(t->texture);
+    d->live_textures--;
+    d->live_texture_bytes -= static_cast<uint64_t>(t->width) * static_cast<uint64_t>(t->height) * 4;
     delete t;
 }
 
@@ -968,9 +1213,21 @@ int zr_gpu_pipeline_count(ZrGpuDevice *d) {
 }
 
 uint32_t zr_gpu_vertices(ZrGpuDevice *d, const ZrGpuVertex *vertices, uint32_t count) {
-    uint32_t first = static_cast<uint32_t>(d->vertices.size());
-    d->vertices.insert(d->vertices.end(), vertices, vertices + count);
-    return first;
+    uint64_t offset = stream_write(d, d->vertex_stream, WGPUBufferUsage_Vertex, vertices,
+                                   static_cast<uint64_t>(count) * sizeof(ZrGpuVertex));
+    return static_cast<uint32_t>(offset / sizeof(ZrGpuVertex));
+}
+
+uint32_t zr_gpu_indices(ZrGpuDevice *d, const uint32_t *indices, uint32_t count, uint32_t base_vertex) {
+    if (base_vertex != 0) {
+        d->index_scratch.resize(count);
+        for (uint32_t i = 0; i < count; i++)
+            d->index_scratch[i] = indices[i] + base_vertex;
+        indices = d->index_scratch.data();
+    }
+    uint64_t offset = stream_write(d, d->index_stream, WGPUBufferUsage_Index, indices,
+                                   static_cast<uint64_t>(count) * sizeof(uint32_t));
+    return static_cast<uint32_t>(offset / sizeof(uint32_t));
 }
 
 void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear) {
@@ -987,7 +1244,9 @@ void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_
     d->pass_has_depth = depth_mask != nullptr;
 }
 
-void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_vertex,
+namespace {
+
+void record_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, bool indexed, uint32_t first,
                  uint32_t count, const ZrGpuDrawParams *params) {
     if (!d->in_pass || count == 0)
         return;
@@ -1015,24 +1274,46 @@ void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sa
     u.flags[2] = params->alpha_test_invert;
     u.flags[3] = params->premultiply;
     u.fog_color[3] = params->fix / 128.0f;
-    /* Consecutive draws with the same parameters share one block. */
-    if (d->uniforms.empty() || std::memcmp(&d->uniforms.back(), &u, sizeof(u)) != 0)
-        d->uniforms.push_back(u);
+    d->stats.draws_recorded++;
     Cmd cmd;
     cmd.type = CmdType::Draw;
     cmd.pipeline = p;
     cmd.texture = texture;
     cmd.sampler = sampler;
-    cmd.first = first_vertex;
+    cmd.first = first;
     cmd.count = count;
-    cmd.uniform = static_cast<uint32_t>(d->uniforms.size() - 1);
+    cmd.indexed = indexed;
+    cmd.uniform = uniform_of(d, u);
     cmd.scissor = params->scissor_enable != 0;
     cmd.sx = params->scissor_x;
     cmd.sy = params->scissor_y;
     cmd.sw = params->scissor_w;
     cmd.sh = params->scissor_h;
     cmd.blend_constant = std::min(params->fix / 128.0f, 1.0f);
+    /* A draw that continues the one before it with the same state extends it. */
+    if (!d->commands.empty()) {
+        Cmd &last = d->commands.back();
+        if (last.type == CmdType::Draw && last.indexed == indexed && last.first + last.count == first &&
+            last.pipeline == p && last.texture == texture && last.sampler == sampler && last.uniform == cmd.uniform &&
+            last.scissor == cmd.scissor && last.blend_constant == cmd.blend_constant &&
+            (!cmd.scissor || (last.sx == cmd.sx && last.sy == cmd.sy && last.sw == cmd.sw && last.sh == cmd.sh))) {
+            last.count += count;
+            return;
+        }
+    }
     d->commands.push_back(cmd);
+}
+
+} // namespace
+
+void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_vertex,
+                 uint32_t count, const ZrGpuDrawParams *params) {
+    record_draw(d, p, texture, sampler, false, first_vertex, count, params);
+}
+
+void zr_gpu_draw_indexed(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_index,
+                         uint32_t count, const ZrGpuDrawParams *params) {
+    record_draw(d, p, texture, sampler, true, first_index, count, params);
 }
 
 void zr_gpu_pass_end(ZrGpuDevice *d) {
@@ -1055,12 +1336,14 @@ void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to) {
 }
 
 void zr_gpu_flush(ZrGpuDevice *d) {
-    end_open_pass(d);
-    if (d->commands.empty())
-        return;
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(d->device, nullptr);
-    encode_commands(d, encoder);
-    submit(d, encoder);
+    flush_work(d);
+    publish_stats(d);
+    end_frame(d);
+}
+
+void zr_gpu_last_stats(ZrGpuStats *out) {
+    std::lock_guard<std::mutex> lock(last_stats.mutex);
+    *out = last_stats.stats;
 }
 
 namespace {
@@ -1209,7 +1492,9 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
 
     record_present(d, encoder, view, game_target, desc);
     submit(d, encoder);
+    publish_stats(d);
     wgpuSurfacePresent(d->surface);
+    end_frame(d);
     wgpuTextureViewRelease(view);
     wgpuTextureRelease(frame.texture);
     return Z_OK;

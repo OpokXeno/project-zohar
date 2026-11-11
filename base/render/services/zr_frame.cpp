@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <condition_variable>
 #include <cstring>
 #include <deque>
@@ -27,6 +28,7 @@ struct Cmd {
     ZrTextureRef texture = {};
     int sampler = 0;
     uint32_t first = 0, count = 0;
+    bool indexed = false; /* first and count address the frame's indices */
     /* Capture */
     int slot = 0;
     /* AuxBegin */
@@ -47,6 +49,14 @@ struct ImageOp {
     ZrImage *image;
     std::vector<uint8_t> pixels;
 };
+
+/* The arrays of a frame, kept for the next frames when it is freed. */
+struct FrameArrays {
+    std::vector<ZrGpuVertex> vertices;
+    std::vector<uint32_t> indices; /* into vertices */
+    std::vector<Cmd> commands;
+};
+const size_t kSpareArrays = 2; /* a frame being drawn and one waiting */
 
 /* One GPU draw that a state expands to. */
 struct Variant {
@@ -88,11 +98,15 @@ struct ZrImage {
     ZrContext *context = nullptr;
     int width = 0, height = 0;
     ZrGpuTexture *texture = nullptr; /* owned by the render side */
+    /* The lowest alpha byte in the low byte and the highest in the next, over every update so
+     * far (0x00FF before the first), so that it holds whichever update a draw sees. */
+    std::atomic<uint32_t> alpha_range{0x00FFu};
 };
 
 struct ZrFrame {
     ZrContext *context = nullptr;
     std::vector<ZrGpuVertex> vertices;
+    std::vector<uint32_t> indices;
     std::vector<Cmd> commands;
     std::vector<ImageOp> image_ops;
     ZrState state = {};
@@ -135,6 +149,9 @@ struct ZrContext {
 
     std::mutex ops_mutex;
     std::vector<ImageOp> pending_ops; /* image work recorded since the last submitted frame */
+
+    std::mutex spare_mutex;
+    std::vector<FrameArrays> spare; /* arrays of freed frames, emptied, with their capacity */
 
     bool threaded = false;
     std::thread thread;
@@ -300,27 +317,111 @@ ZrGpuVertex convert(const Zr2dVertex &v) {
     return out;
 }
 
-void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
+/* A draw of a variant that discards every pixel changes nothing, which is known before it
+ * is drawn when the alpha of every pixel falls on one side of the alpha test. The alpha the
+ * fragment stage tests comes from the vertex alpha bytes between vertex_low and vertex_high
+ * and, with the texture's alpha taking part, from the alpha bytes of an image, combined by the
+ * texture function. A quarter of a step on each side covers the rounding of the
+ * interpolation and the sampling, so that only draws that cannot reach a pixel are dropped. */
+bool draws_nothing(const ZrState &state, const Variant &variant, int vertex_low, int vertex_high) {
+    const ZrGpuDrawParams &p = variant.params;
+    if (p.alpha_test == ZR_ATEST_ALWAYS || p.alpha_test == ZR_ATEST_EQUAL || p.alpha_test == ZR_ATEST_NOTEQUAL)
+        return false;
+    double low = vertex_low, high = vertex_high;
+    if (state.texture.kind != ZR_TEXTURE_NONE && p.tcc) {
+        if (state.texture.kind != ZR_TEXTURE_IMAGE || !state.texture.image)
+            return false; /* the alpha of a target is not known here */
+        uint32_t range = state.texture.image->alpha_range.load(std::memory_order_relaxed);
+        double texel_low = range & 0xFF, texel_high = (range >> 8) & 0xFF;
+        if (texel_low > texel_high)
+            return false; /* no pixels yet */
+        switch (p.tfx) {
+        case ZR_TFX_MODULATE:
+            low = texel_low * low / 128.0;
+            high = std::min(texel_high * high / 128.0, 255.0);
+            break;
+        case ZR_TFX_HIGHLIGHT:
+            low = std::min(texel_low + low, 255.0);
+            high = std::min(texel_high + high, 255.0);
+            break;
+        default:
+            low = texel_low;
+            high = texel_high;
+            break;
+        }
+    }
+    /* The test takes the alpha rounded to a whole number. */
+    const double whole_low = std::floor(low - 0.25 + 0.5), whole_high = std::floor(high + 0.25 + 0.5);
+    const double ref = p.alpha_ref;
+    bool all_pass = false, none_pass = false;
+    switch (p.alpha_test) {
+    case ZR_ATEST_NEVER: none_pass = true; break;
+    case ZR_ATEST_LESS:
+        all_pass = whole_high < ref;
+        none_pass = whole_low >= ref;
+        break;
+    case ZR_ATEST_LEQUAL:
+        all_pass = whole_high <= ref;
+        none_pass = whole_low > ref;
+        break;
+    case ZR_ATEST_GEQUAL:
+        all_pass = whole_low >= ref;
+        none_pass = whole_high < ref;
+        break;
+    case ZR_ATEST_GREATER:
+        all_pass = whole_low > ref;
+        none_pass = whole_high <= ref;
+        break;
+    default: return false;
+    }
+    /* A pixel is discarded when the test's result equals the invert flag. */
+    return p.alpha_test_invert ? all_pass : none_pass;
+}
+
+/* Adds the draws of the current state for vertices (or indices) first to first + count. The
+ * vertices drawn lie in vertex_first to vertex_first + vertex_count. */
+void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count, bool indexed, uint32_t vertex_first,
+          uint32_t vertex_count) {
     if (f->variants_topology != topology) {
         expand_state(f->state, topology, f->variants);
         f->variants_topology = topology;
     }
     int sampler = (f->state.filter_linear ? ZR_SAMPLER_LINEAR : 0) | (f->state.clamp_u ? ZR_SAMPLER_CLAMP_U : 0) |
                   (f->state.clamp_v ? ZR_SAMPLER_CLAMP_V : 0);
+    /* The variants that can draw something. */
+    const Variant *drawn[4];
+    size_t drawn_count = 0;
+    bool tested = false;
+    for (const Variant &variant : f->variants)
+        tested = tested || variant.params.alpha_test != ZR_ATEST_ALWAYS;
+    int vertex_low = 255, vertex_high = 0;
+    if (tested) {
+        const ZrGpuVertex *v = f->vertices.data() + vertex_first;
+        for (uint32_t i = 0; i < vertex_count; i++) {
+            vertex_low = std::min<int>(vertex_low, v[i].a);
+            vertex_high = std::max<int>(vertex_high, v[i].a);
+        }
+    }
     for (const Variant &variant : f->variants) {
+        if (drawn_count < 4 &&
+            !(tested && vertex_count > 0 && draws_nothing(f->state, variant, vertex_low, vertex_high)))
+            drawn[drawn_count++] = &variant;
+    }
+    for (size_t k = 0; k < drawn_count; k++) {
+        const Variant &variant = *drawn[k];
         /* A draw that continues the previous one with the same state extends it. */
-        if (f->variants.size() == 1 && !f->commands.empty()) {
+        if (drawn_count == 1 && !f->commands.empty()) {
             Cmd &last = f->commands.back();
-            if (last.type == CmdType::Draw && last.first + last.count == first && last.sampler == sampler &&
-                last.texture.kind == f->state.texture.kind && last.texture.slot == f->state.texture.slot &&
-                last.texture.image == f->state.texture.image &&
+            if (last.type == CmdType::Draw && last.indexed == indexed && last.first + last.count == first &&
+                last.sampler == sampler && last.texture.kind == f->state.texture.kind &&
+                last.texture.slot == f->state.texture.slot && last.texture.image == f->state.texture.image &&
                 std::memcmp(&last.desc, &variant.desc, sizeof(variant.desc)) == 0 &&
                 std::memcmp(&last.params, &variant.params, sizeof(variant.params)) == 0) {
                 last.count += count;
                 continue;
             }
         }
-        Cmd cmd;
+        Cmd &cmd = f->commands.emplace_back();
         cmd.type = CmdType::Draw;
         cmd.desc = variant.desc;
         cmd.params = variant.params;
@@ -328,8 +429,22 @@ void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
         cmd.sampler = sampler;
         cmd.first = first;
         cmd.count = count;
-        f->commands.push_back(cmd);
+        cmd.indexed = indexed;
     }
+}
+
+void emit(ZrFrame *f, int topology, uint32_t first, uint32_t count) {
+    emit(f, topology, first, count, false, first, count);
+}
+
+/* Appends converted vertices to the frame and returns where they start. */
+uint32_t add_vertices(ZrFrame *f, const Zr2dVertex *vertices, size_t count) {
+    const size_t first = f->vertices.size();
+    f->vertices.resize(first + count);
+    ZrGpuVertex *out = f->vertices.data() + first;
+    for (size_t i = 0; i < count; i++)
+        out[i] = convert(vertices[i]);
+    return static_cast<uint32_t>(first);
 }
 
 } // namespace
@@ -406,6 +521,12 @@ void ZrContext::execute(ZrFrame *frame) {
     uint32_t base = frame->vertices.empty()
                         ? 0
                         : zr_gpu_vertices(gpu, frame->vertices.data(), static_cast<uint32_t>(frame->vertices.size()));
+    uint32_t index_base = frame->indices.empty() ? 0
+                                                 : zr_gpu_indices(gpu, frame->indices.data(),
+                                                                  static_cast<uint32_t>(frame->indices.size()), base);
+    /* The pipeline of the last draw, for the next draw with the same description. */
+    const ZrGpuPipelineDesc *last_desc = nullptr;
+    ZrGpuPipeline *last_pipeline = nullptr;
     zr_gpu_pass_begin(gpu, target, depth, &clear);
     for (const Cmd &cmd : frame->commands) {
         switch (cmd.type) {
@@ -441,8 +562,15 @@ void ZrContext::execute(ZrFrame *frame) {
                 break; /* a target is not its own texture */
             ZrGpuDrawParams params = cmd.params;
             params.texture_is_target = cmd.texture.kind == ZR_TEXTURE_CAPTURE || cmd.texture.kind == ZR_TEXTURE_AUX;
-            zr_gpu_draw(gpu, zr_gpu_pipeline_get(gpu, &cmd.desc), texture, cmd.sampler, base + cmd.first, cmd.count,
-                        &params);
+            if (!last_desc || std::memcmp(last_desc, &cmd.desc, sizeof(cmd.desc)) != 0) {
+                last_pipeline = zr_gpu_pipeline_get(gpu, &cmd.desc);
+                last_desc = &cmd.desc;
+            }
+            if (cmd.indexed)
+                zr_gpu_draw_indexed(gpu, last_pipeline, texture, cmd.sampler, index_base + cmd.first, cmd.count,
+                                    &params);
+            else
+                zr_gpu_draw(gpu, last_pipeline, texture, cmd.sampler, base + cmd.first, cmd.count, &params);
             break;
         }
         case CmdType::Capture:
@@ -510,6 +638,19 @@ void ZrContext::execute(ZrFrame *frame) {
         delete image;
     }
     frames.fetch_add(1);
+    {
+        /* The frame's arrays serve a later frame, which then does not grow them again. */
+        std::lock_guard<std::mutex> lock(spare_mutex);
+        if (spare.size() < kSpareArrays) {
+            FrameArrays &arrays = spare.emplace_back();
+            arrays.vertices.swap(frame->vertices);
+            arrays.indices.swap(frame->indices);
+            arrays.commands.swap(frame->commands);
+            arrays.vertices.clear();
+            arrays.indices.clear();
+            arrays.commands.clear();
+        }
+    }
     delete frame;
 }
 
@@ -678,6 +819,16 @@ uint64_t zr_context_frames(ZrContext *c) {
 ZrFrame *zr_frame_begin(ZrContext *c) {
     ZrFrame *f = new ZrFrame();
     f->context = c;
+    {
+        std::lock_guard<std::mutex> lock(c->spare_mutex);
+        if (!c->spare.empty()) {
+            FrameArrays &arrays = c->spare.back();
+            f->vertices.swap(arrays.vertices);
+            f->indices.swap(arrays.indices);
+            f->commands.swap(arrays.commands);
+            c->spare.pop_back();
+        }
+    }
     zr_state_default(&f->state);
     return f;
 }
@@ -741,6 +892,9 @@ void zr_clear(ZrFrame *f, int color, int depth, uint32_t rgba) {
 }
 
 void zr_2d_set_state(ZrFrame *f, const ZrState *state) {
+    /* The draws of an unchanged state are known already. */
+    if (std::memcmp(&f->state, state, sizeof(*state)) == 0)
+        return;
     f->state = *state;
     f->variants_topology = -1;
 }
@@ -757,20 +911,37 @@ void zr_2d_sprite(ZrFrame *f, const Zr2dVertex corners[2]) {
     b.t = a.t;
     c.x = a.x;
     c.s = a.s;
-    uint32_t first = static_cast<uint32_t>(f->vertices.size());
-    for (const Zr2dVertex *v : {&a, &b, &c, &c, &b, &d})
-        f->vertices.push_back(convert(*v));
-    emit(f, ZR_TOPOLOGY_TRIANGLES, first, 6);
+    const Zr2dVertex quad[6] = {a, b, c, c, b, d};
+    emit(f, ZR_TOPOLOGY_TRIANGLES, add_vertices(f, quad, 6), 6);
 }
 
 void zr_2d_triangles(ZrFrame *f, const Zr2dVertex *vertices, int count) {
     count -= count % 3;
     if (count <= 0)
         return;
-    uint32_t first = static_cast<uint32_t>(f->vertices.size());
-    for (int i = 0; i < count; i++)
-        f->vertices.push_back(convert(vertices[i]));
-    emit(f, ZR_TOPOLOGY_TRIANGLES, first, static_cast<uint32_t>(count));
+    emit(f, ZR_TOPOLOGY_TRIANGLES, add_vertices(f, vertices, static_cast<size_t>(count)), static_cast<uint32_t>(count));
+}
+
+void zr_2d_indexed(ZrFrame *f, const Zr2dVertex *vertices, int vertex_count, const uint32_t *indices, int index_count) {
+    index_count -= index_count % 3;
+    if (index_count <= 0 || vertex_count <= 0)
+        return;
+    /* Only the vertices from the lowest index to the highest are taken. */
+    uint32_t low = indices[0], high = indices[0];
+    for (int i = 1; i < index_count; i++) {
+        low = std::min(low, indices[i]);
+        high = std::max(high, indices[i]);
+    }
+    if (high >= static_cast<uint32_t>(vertex_count))
+        return;
+    const uint32_t first_vertex = add_vertices(f, vertices + low, high - low + 1);
+    const size_t first = f->indices.size();
+    f->indices.resize(first + static_cast<size_t>(index_count));
+    uint32_t *out = f->indices.data() + first;
+    for (int i = 0; i < index_count; i++)
+        out[i] = indices[i] - low + first_vertex;
+    emit(f, ZR_TOPOLOGY_TRIANGLES, static_cast<uint32_t>(first), static_cast<uint32_t>(index_count), true, first_vertex,
+         high - low + 1);
 }
 
 void zr_2d_strip(ZrFrame *f, const Zr2dVertex *vertices, int count) {
@@ -941,7 +1112,17 @@ void zr_image_update(ZrImage *image, const void *rgba_pixels) {
     op.kind = ImageOp::Update;
     op.image = image;
     const uint8_t *bytes = static_cast<const uint8_t *>(rgba_pixels);
-    op.pixels.assign(bytes, bytes + static_cast<size_t>(image->width) * static_cast<size_t>(image->height) * 4);
+    const size_t size = static_cast<size_t>(image->width) * static_cast<size_t>(image->height) * 4;
+    op.pixels.assign(bytes, bytes + size);
+    uint32_t alpha_low = 255, alpha_high = 0;
+    for (size_t i = 3; i < size; i += 4) {
+        alpha_low = std::min<uint32_t>(alpha_low, bytes[i]);
+        alpha_high = std::max<uint32_t>(alpha_high, bytes[i]);
+    }
+    uint32_t range = image->alpha_range.load(std::memory_order_relaxed), widened;
+    do {
+        widened = std::min(range & 0xFF, alpha_low) | std::max((range >> 8) & 0xFF, alpha_high) << 8;
+    } while (!image->alpha_range.compare_exchange_weak(range, widened, std::memory_order_relaxed));
     std::lock_guard<std::mutex> lock(image->context->ops_mutex);
     image->context->pending_ops.push_back(std::move(op));
 }

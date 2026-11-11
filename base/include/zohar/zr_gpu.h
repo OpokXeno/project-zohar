@@ -162,17 +162,26 @@ void zr_gpu_texture_write(ZrGpuDevice *d, ZrGpuTexture *t, int x, int y, int wid
 ZrGpuPipeline *zr_gpu_pipeline_get(ZrGpuDevice *d, const ZrGpuPipelineDesc *desc);
 int zr_gpu_pipeline_count(ZrGpuDevice *d);
 
-/* Adds vertices to the frame's stream and returns the index of the first one. */
+/* Adds vertices to the frame's stream and returns the index of the first one. The vertices
+ * are copied before the call returns. */
 uint32_t zr_gpu_vertices(ZrGpuDevice *d, const ZrGpuVertex *vertices, uint32_t count);
+/* Adds vertex indices to the frame's index stream and returns the position of the first one.
+ * base_vertex is added to each index (the value zr_gpu_vertices returned). Copied like the
+ * vertices. */
+uint32_t zr_gpu_indices(ZrGpuDevice *d, const uint32_t *indices, uint32_t count, uint32_t base_vertex);
 
 void zr_gpu_pass_begin(ZrGpuDevice *d, ZrGpuTexture *color, ZrGpuTexture *depth_mask, const ZrGpuClear *clear);
 void zr_gpu_draw(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_vertex,
                  uint32_t count, const ZrGpuDrawParams *params);
+/* Like zr_gpu_draw with the vertices that count indices of the index stream name, from first_index on. */
+void zr_gpu_draw_indexed(ZrGpuDevice *d, ZrGpuPipeline *p, ZrGpuTexture *texture, int sampler, uint32_t first_index,
+                         uint32_t count, const ZrGpuDrawParams *params);
 void zr_gpu_pass_end(ZrGpuDevice *d);
 /* Copies a whole texture to another of the same size and format. Not allowed inside a pass. */
 void zr_gpu_copy(ZrGpuDevice *d, ZrGpuTexture *from, ZrGpuTexture *to);
 
-/* Runs the recorded work. */
+/* Runs the recorded work. This and zr_gpu_present end a frame: they wait until the device
+ * has finished the frame two frames back, so that queued work stays bounded. */
 void zr_gpu_flush(ZrGpuDevice *d);
 /* Runs the recorded work and reads RGBA pixels back. Slow: for captures and tests. */
 int zr_gpu_read(ZrGpuDevice *d, ZrGpuTexture *from, int x, int y, int width, int height, void *rgba_out);
@@ -184,6 +193,23 @@ int zr_gpu_present(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresent
  * captures. Z_ERROR_UNSUPPORTED without a window. */
 int zr_gpu_present_read(ZrGpuDevice *d, ZrGpuTexture *game_target, const ZrGpuPresentDesc *desc, int *width,
                         int *height, void *rgba_out);
+
+/* Counters of the work the layer encoded between two presents (or flushes), for the inspector. */
+typedef struct ZrGpuStats {
+    uint32_t draws_recorded;  /* draws given to the layer */
+    uint32_t draws;           /* draw calls encoded, after joining draws that continue each other */
+    uint32_t passes;          /* render passes */
+    uint32_t pipeline_sets;   /* pipeline changes */
+    uint32_t bind_group_sets; /* uniform and texture group changes */
+    uint32_t scissor_sets;    /* scissor rectangle changes */
+    uint32_t uniform_blocks;  /* distinct draw parameter blocks */
+    uint64_t vertex_bytes, index_bytes, uniform_bytes; /* uploaded */
+    uint32_t textures;                                 /* textures that exist at the present */
+    uint64_t texture_bytes;                            /* their size */
+    uint64_t buffer_bytes;                             /* size of the layer's own buffers */
+} ZrGpuStats;
+/* The counters of the last present or flush of any device. Safe from any thread. */
+void zr_gpu_last_stats(ZrGpuStats *out);
 
 ZOHAR_EXTERN_C_END
 
