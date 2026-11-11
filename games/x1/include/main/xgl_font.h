@@ -152,6 +152,10 @@ int x1_xglFontGetSPcodeSize(int code, const unsigned char *text);
 unsigned short x1_xglFontGetFlags(void);
 void x1_xglFontPrintDirect(const char *text);
 void x1_xglFontSetFlags(int flags);
+/* Switches the debug text (xglFontDebugPrintf, xglFontDebugHex) on or off. The retail build
+ * always has it off. The program's debug option (debug=1, x1_debug_tools.h) and the test=
+ * argument (x1_boot.h) switch it on. */
+void x1_xglFontDebugPrintEnable(int enable);
 unsigned int x1_xglFontGetProportionalSize(int code);
 extern int x1_xglFontGetStringWidth2(const char *text, int);
 void x1_xglFontFlush(void);

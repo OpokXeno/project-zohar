@@ -11,7 +11,7 @@
 #include "zohar/zr.h"
 
 /* What the title screen returns: the live destinations of the original. Its table of
- * entries for the developers' test programs, which nothing read, is not carried over. */
+ * entries for the developers' test programs follows below (X1_TITLE_SELECT_TEST). */
 typedef enum X1TitleSelection {
     X1_TITLE_SELECT_NONE = 0, /* stay on the title screen (the original's 0) */
     X1_TITLE_SELECT_GAME = 1, /* the play session Game, with overlay 1 resident */
@@ -27,6 +27,31 @@ typedef struct X1TitleDestination {
 
 /* The destination of a selection. Null for a value that is no selection. */
 const X1TitleDestination *x1_title_destination(int selection);
+
+/* ---- The developers' test programs ----
+ *
+ * Next to the title code the original kept a table of 21 more title results
+ * (title_dummy_table of ov02/title.c), each the overlay and the entry of a test program
+ * (EndouTest, YajimaTest, KarakamaTest and others). Nothing in the retail game read it: it
+ * was the item list of a developer title menu that was not shipped. The values here are
+ * those entries in the table's order: X1_TITLE_SELECT_TEST + index is a selection like the
+ * others, and the control thread loads its overlay, calls its entry and shows the title
+ * again when the test returns, as it did with the value the title returned. A slot whose
+ * program is not in this build (index 0, 15 and 20 are empty, 14 and 16 to 19 named code of
+ * overlays that were not on the disc) reports that when chosen.
+ *
+ * The game argument test=NAME or test=INDEX (NAME as in the table, EndouTest, or its index)
+ * makes the control thread take that selection once in place of what the title returns.
+ * It also switches the font's debug print on (as debug=1 does), since every test program
+ * writes its screen with it and the retail build silences it. Without the argument
+ * nothing changes. */
+#define X1_TITLE_SELECT_TEST 0x100
+#define X1_TITLE_TEST_COUNT 21
+
+/* True once when test= asked for a test program: *selection receives its title selection. */
+int x1_boot_take_test_selection(int *selection);
+/* The index of the table slot for a test name or number, -1 when there is none. */
+int x1_boot_test_index(const char *text);
 
 /* ---- A session that starts in a chosen scene ----
  *

@@ -1961,8 +1961,25 @@ unsigned short x1_xglFontGetFlags(void) {
     return FS.flags;
 }
 
+/* True when the program's debug option asks for the debug text (x1_xglFontDebugPrintEnable). */
+static int debugPrintAllowed;
+
+/* The retail build masks the debug print bit here, which silences every xglFontDebugPrintf
+ * and xglFontDebugHex of the game. While the program's debug option allows the debug text,
+ * the bit is kept and set, as in the developers' builds. */
 void x1_xglFontSetFlags(int flags) {
-    FS.flags = flags & (0xFFFF & ~FONT_STATE_DEBUG_PRINT);
+    if (debugPrintAllowed)
+        FS.flags = (flags & 0xFFFF) | FONT_STATE_DEBUG_PRINT;
+    else
+        FS.flags = flags & (0xFFFF & ~FONT_STATE_DEBUG_PRINT);
+}
+
+void x1_xglFontDebugPrintEnable(int enable) {
+    debugPrintAllowed = enable != 0;
+    if (debugPrintAllowed)
+        FS.flags |= FONT_STATE_DEBUG_PRINT;
+    else
+        FS.flags &= ~FONT_STATE_DEBUG_PRINT;
 }
 
 /*
@@ -2001,6 +2018,8 @@ void x1_xglFontInitial(void) {
     x1_WindowTexLoad(WindowImage, 0);
     buffer_reset();
     FS.flags = FONT_STATE_ENABLED | FONT_STATE_CLIP;
+    if (debugPrintAllowed)
+        FS.flags |= FONT_STATE_DEBUG_PRINT;
     FS.line_height = 8;
     FS.default_width = 4;
     FS.debug_mode = 0;

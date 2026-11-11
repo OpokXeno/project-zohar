@@ -31,10 +31,136 @@ static const X1TitleDestination destinations[X1_TITLE_SELECT_COUNT] = {
     [X1_TITLE_SELECT_LOGO] = {2, x1_Logo, "logo"},
 };
 
+/* ---- The developers' test programs ----
+ *
+ * title_dummy_table of the original, decoded: the top byte of each value is the overlay and
+ * the low 24 bits are the entry. Overlays 80 and 99 were development overlays that the disc
+ * does not hold. The two programs of overlay 99 whose code is in the main executable
+ * (YajimaTest, YtachiTest) run with the overlay that is loaded, because there is no overlay
+ * 99 to load. Slots without code keep their place and report when chosen. */
+/* The entries are weak references: a program that links only some of the game's libraries
+ * (the tests) does not pull the test programs in, and an entry that is not linked is null
+ * and reports that it is not present. The program links every library whole. */
+#define TEST_ENTRY __attribute__((weak))
+TEST_ENTRY void x1_YajimaTest(void);
+TEST_ENTRY void x1_YmineTest(void);
+TEST_ENTRY void x1_YtachiTest(void);
+TEST_ENTRY void x1_TanakaTest(void);
+TEST_ENTRY void x1_YamamotoTest(void);
+TEST_ENTRY void x1_EndouTest(void);
+TEST_ENTRY void x1_KarakamaTest(void);
+TEST_ENTRY void x1_MatumotoTest(void);
+TEST_ENTRY void x1_YosikawaTest(void);
+TEST_ENTRY void x1_ItaiTest(void);
+TEST_ENTRY void x1_SimajiriTest(void);
+TEST_ENTRY void x1_MatuzawaTest(void);
+TEST_ENTRY void x1_NisimoriTest(void);
+void x1_xglFontDebugPrintEnable(int enable);
+
+static void test_absent(void);
+
+/* The overlay that the title leaves loaded, for the entries of overlay 99. */
+#define TEST_OVERLAY_RESIDENT 2
+
+typedef struct TestProgram {
+    unsigned int original_value; /* the word of title_dummy_table */
+    X1TitleDestination destination;
+} TestProgram;
+
+static const TestProgram test_programs[X1_TITLE_TEST_COUNT] = {
+    {0x00000000, {2, test_absent, "test slot 0 (empty)"}},
+    {0x63257EC0, {TEST_OVERLAY_RESIDENT, x1_YajimaTest, "YajimaTest"}},
+    {0x0AA003F8, {10, x1_YmineTest, "YmineTest"}},
+    {0x6325A1C0, {TEST_OVERLAY_RESIDENT, x1_YtachiTest, "YtachiTest"}},
+    {0x0BA00070, {11, x1_TanakaTest, "TanakaTest"}},
+    {0x01A00000, {1, x1_YamamotoTest, "YamamotoTest"}},
+    {0x0226F4D8, {2, x1_EndouTest, "EndouTest"}},
+    {0x012BCE98, {1, x1_KarakamaTest, "KarakamaTest"}},
+    {0x012CB1A8, {1, x1_MatumotoTest, "MatumotoTest"}},
+    {0x012D9100, {1, x1_YosikawaTest, "YosikawaTest"}},
+    {0x012DC3F0, {1, x1_ItaiTest, "ItaiTest"}},
+    {0x012DD8F8, {1, x1_SimajiriTest, "SimajiriTest"}},
+    {0x01A31340, {1, x1_MatuzawaTest, "MatuzawaTest"}},
+    {0x0CA00000, {12, x1_NisimoriTest, "NisimoriTest"}},
+    {0x50A00000, {2, test_absent, "test slot 14 (overlay 80, not on the disc)"}},
+    {0x00000000, {2, test_absent, "test slot 15 (empty)"}},
+    {0x63A02090, {2, test_absent, "test slot 16 (overlay 99, not on the disc)"}},
+    {0x63A0E228, {2, test_absent, "test slot 17 (overlay 99, not on the disc)"}},
+    {0x63A0ABE8, {2, test_absent, "test slot 18 (overlay 99, not on the disc)"}},
+    {0x63A039A8, {2, test_absent, "test slot 19 (overlay 99, not on the disc)"}},
+    {0x00000000, {2, test_absent, "test slot 20 (empty)"}},
+};
+
+/* The slot test= asked for, -1 for none. The slot last given out, for test_absent. */
+static int test_asked = -1;
+static int test_chosen = -1;
+
+static void test_absent(void) {
+    const char *name = test_chosen >= 0 ? test_programs[test_chosen].destination.name : "test slot";
+
+    zlog_write(log_channel(), ZLOG_WARN, "%s: not present in this build (title value 0x%08x)", name,
+               test_chosen >= 0 ? test_programs[test_chosen].original_value : 0u);
+}
+
+int x1_boot_test_index(const char *text) {
+    char *end = 0;
+    long value;
+    int i;
+
+    if (!text || !*text)
+        return -1;
+    value = strtol(text, &end, 0);
+    if (end != text && *end == 0)
+        return value >= 0 && value < X1_TITLE_TEST_COUNT ? (int)value : -1;
+    for (i = 0; i < X1_TITLE_TEST_COUNT; i++) {
+        if (strcmp(text, test_programs[i].destination.name) == 0)
+            return i;
+    }
+    return -1;
+}
+
+int x1_boot_take_test_selection(int *selection) {
+    if (test_asked < 0)
+        return 0;
+    *selection = X1_TITLE_SELECT_TEST + test_asked;
+    test_asked = -1;
+    return 1;
+}
+
 const X1TitleDestination *x1_title_destination(int selection) {
+    if (selection >= X1_TITLE_SELECT_TEST && selection < X1_TITLE_SELECT_TEST + X1_TITLE_TEST_COUNT) {
+        static X1TitleDestination absent;
+
+        test_chosen = selection - X1_TITLE_SELECT_TEST;
+        if (test_programs[test_chosen].destination.entry == 0) {
+            absent = test_programs[test_chosen].destination;
+            absent.overlay = TEST_OVERLAY_RESIDENT;
+            absent.entry = test_absent;
+            return &absent;
+        }
+        return &test_programs[test_chosen].destination;
+    }
     if (selection < 0 || selection >= X1_TITLE_SELECT_COUNT)
         return 0;
     return &destinations[selection];
+}
+
+/* Reads test=NAME|INDEX. Returns 1 when the argument is test=. */
+static int read_test_argument(const char *arg) {
+    if (strncmp(arg, "test=", 5) == 0) {
+        int index = x1_boot_test_index(arg + 5);
+
+        if (index < 0) {
+            zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' names no test program, ignored", arg);
+            return 1;
+        }
+        test_asked = index;
+        x1_xglFontDebugPrintEnable(1);
+        zlog_write(log_channel(), ZLOG_INFO, "the title leads to the test program %s (slot %d), debug text on",
+                   test_programs[index].destination.name, index);
+        return 1;
+    }
+    return 0;
 }
 
 /* ---- A session that starts in a chosen scene ---- */
@@ -134,6 +260,7 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             } else {
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not debug=1, ignored", arg);
             }
+        } else if (read_test_argument(arg)) {
         } else {
             zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);
         }

@@ -560,3 +560,13 @@ decl src/ov01/debug_entry.c:* debug
 object src/ov01/debug_entry.c:* debug
 decl src/ov01/debug_entry_data.h:* debug
 object src/ov01/debug_entry_data.h:* debug
+# The developers' test programs: labels, formats and file names of test screens that only the
+# test= game argument reaches
+decl src/main/endou_test.c:* debug
+object src/main/endou_test.c:* debug
+decl src/main/yajima_test.c:* debug
+object src/main/yajima_test.c:* debug
+macro src/main/yajima_test.c:* debug
+macro src/main/endou_test.c:* debug
+call HddDeviceCall debug
+call x1_xglMcEasySave:0 ident

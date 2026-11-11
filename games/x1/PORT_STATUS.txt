@@ -700,3 +700,7 @@ include/main/karakama_test.h
 src/ov01/debug_entry.c
 src/ov01/debug_entry.h
 src/ov01/debug_entry_data.h
+src/main/endou_test.c
+src/main/endou_test.h
+src/main/yajima_test.c
+src/main/yajima_test.h

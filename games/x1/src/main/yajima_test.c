@@ -1,3 +1,31 @@
+/*
+ * YajimaTest: the developers' test menu of fonts, UML pages, the hard disk, the memory card,
+ * the keyword database, the movie player and the XTX decoder. The original reached it from
+ * the title through the table of test programs (x1_boot.h, test=YajimaTest).
+ *
+ * The port keeps every screen. Differences from the original:
+ * - The tests used the free console memory from 0x01000000 to the end of the 32 MB as
+ *   scratch. That is one session block of game memory of the same size here
+ *   (yajima_work), with the original's offsets inside it.
+ * - The hard disk test talked to the console's hard disk device. The port's hard disk layer
+ *   is that of a console without a connected disk (main/xgl_hdd.c), so the device answers
+ *   as such a console answered: the status query reports "not connected" and the test
+ *   returns at once with the original's message. The device operations behind its menu
+ *   (format, partitions, mount, folders, zone queries) have no counterpart: each reports
+ *   that through the log and returns the console's "no such device" error.
+ * - The XTX decoder read files from the developer's PC (host0:), uploaded them to the
+ *   console's texture memory and read the memory back to write BMP files there. Neither the
+ *   PC file system nor a readback of texture memory has a counterpart (the converter decodes
+ *   texture sets offline). The screen, its argument check and its messages are kept, and the
+ *   decoding of a named file reports that it has no counterpart.
+ * - FontTestSub wrote its kanji table to the developer's PC (host0:nisui.txt). Its input
+ *   files are not on the retail disc, so the original did nothing there, and neither does
+ *   the port. Were they present, the table is written to the log instead.
+ * - Primitives that the original sent as hand-built GS packets (the test lines of the third
+ *   font page, the rectangle of UmlDispTestSub and the font sheet of testfunc) are drawn with
+ *   the 2D interface through the model library's direct draws, field by field as the comments
+ *   decode them.
+ */
 #include "common.h"
 #include "shared.h"
 #include "yajima_test.h"
@@ -7,29 +35,40 @@
 #include "main/game_movie.h"
 #include "main/game_snap_shot.h"
 #include "main/nml_model_set.h"
+#include "main/save_block.h"
 #include "main/tya.h"
+#include "main/tya_display_setting.h"
+#include "tya_draw_gauge.h"
+#include "main/tya_draw_gauge.h"
+#include "window_tex_load.h"
+#include "main/tya_elevator_task.h"
 #include "main/xgl_2.h"
 #include "main/xgl_cd.h"
 #include "main/xgl_flags.h"
 #include "main/xgl_font.h"
 #include "main/xgl_hdd.h"
 #include "main/xgl_mc.h"
+#include "main/xgl_pad.h"
 #include "main/xgl_render.h"
 #include "main/xgl_thread.h"
+#include "ov02/tya_uml.h"
+#include "xgl_mc.h"
+#include "x1_field_screens.h"
+#include "x1_font.h"
+#include "x1_nml.h"
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
+#include "zohar/zr.h"
+
+#include <stdio.h>
+#include <string.h>
 
 #define hdd_mkdir_status_format fileLineFormat
-#define PAD_U64_AT(byte_offset) x1_PadData.doublewords[(byte_offset) / sizeof(u64)]
-#define PAD_U16_AT(byte_offset) x1_PadData.halfwords[(byte_offset) / sizeof(u16)]
-#define SCE_CST_ATTR 0x0002
-#define SCE_STAT_ATTRIBUTE_WORD 1
 
-/* Byte offsets inside PadData (XglPadRecord of pad 1; pad 2 is 0x68 further). */
-#define PAD_OFS_HELD 40
-#define PAD_OFS_PRESSED 42
-#define PAD_OFS_REPEATED 44
-#define PAD2_OFS_REPEATED 148
-#define PAD_OFS_HORIZONTAL_DEAD_ZONE 0x4E
-#define PAD_OFS_VERTICAL_DEAD_ZONE 0x4F
+/* The pad records: pad 1 drives the tests, the third font page reads the repeat of pad 2. */
+extern XglPadRecord x1_PadData[2];
+#define PAD1 (x1_PadData[0])
+#define PAD2 (x1_PadData[1])
 
 /* Stick dead zone the test menu sets on pad 1. */
 #define YAJIMA_PAD_DEAD_ZONE 0x40
@@ -39,28 +78,29 @@
 #define CLEAR_COLOR_MENU 0x80004000
 #define FONT_COLOR_WHITE 0xFFFFFF
 
-/* Free EE RAM the tests use as scratch (to the end of the 32 MB). */
-#define DEBUG_BUFFER_BASE 0x01000000
+/* The free console memory the tests used as scratch, from 0x01000000 to the end of the
+ * 32 MB, and the places of the buffers inside it. */
 #define DEBUG_BUFFER_SIZE 0x1000000
-#define DEBUG_FONT_TEXT_BUFFER 0x01000100
-#define DEBUG_UML_WINDOW_TEX_1 0x1100000
-#define DEBUG_UML_WINDOW_TEX_2 0x1200000
-#define MC_CARDDATA_BUFFER 0x01002000
+#define DEBUG_FONT_TEXT_OFFSET 0x100
+#define DEBUG_UML_WINDOW_TEX_1_OFFSET 0x100000
+#define DEBUG_UML_WINDOW_TEX_2_OFFSET 0x200000
+#define MC_CARDDATA_OFFSET 0x2000
 #define OVERLAY_OV02 2
 
-#define SCE_CREAT 0x200
-#define SCE_TRUNC 0x400
-#define SCE_DIR_MODE_RWX 0x1ff
+/* The error code of the console's file functions for a device that does not exist. */
+#define HDD_ERROR_NO_DEVICE (-19)
 
-/* sceDevctl commands for the hdd0 and pfs devices. */
+/* Device control commands for the hdd0 and pfs devices. */
 #define HDIOC_DEV9OFF 0x4806
 #define HDIOC_STATUS 0x4807
 #define PDIOC_ZONESZ 0x5001
 #define PDIOC_ZONEFREE 0x5002
 #define PDIOC_CLOSEALL 0x5003
-/* sceIoctl2 on a partition: add a sub-partition of the size string. */
+/* Control command of a partition: add a sub-partition of the size string. */
 #define HIOCADDSUB 0x6801
-/* Zone size sceFormat gives the pfs "__common" partition. */
+/* The answer of HDIOC_STATUS on a console without a connected hard disk. */
+#define HDD_STATUS_NOT_CONNECTED 3
+/* Zone size the format gives the pfs "__common" partition. */
 #define PFS_ZONE_SIZE 0x2000
 /* Zones left unwritten by the dummy fill. */
 #define HDD_DUMMY_RESERVED_ZONES 3
@@ -89,8 +129,9 @@
 /* Load/Save/Format/Unformat and, for the HDD, Load/Save. */
 #define MC_MENU_ITEM_COUNT 4
 #define MC_HDD_MENU_ITEM_COUNT 2
-#define SAVE_DATA_SIZE 0x163B0
-#define SCE_MC_ICON_SYS_SIZE 964
+#define SAVE_DATA_SIZE MC_SAVE_DATA_SIZE
+/* Size of the memory card icon record. */
+#define MC_ICON_SYS_SIZE 964
 #define MC_EASY_SAVE_DUMMY_SIZE 0x77D800
 #define MC_CREATE_PROGRESS_STEPS 14
 #define SAVE_FLAGS_COUNT 128
@@ -156,43 +197,6 @@ enum YajimaMenuAction {
 #define UML_FILE_FAST_STEP 100
 #define UML_SCROLL_STEP 8
 
-/* XTX decode: "#TEX" "UTL1" header magic as two little-endian words. */
-#define XTX_MAGIC_0 0x58455423
-#define XTX_MAGIC_1 0x314C5455
-#define XTX_LIST_BUFFER 0x01000000
-#define XTX_LIST_BUFFER_SIZE 0x10000
-#define XTX_IMAGE_BUFFER 0x01010000
-#define XTX_IMAGE_BUFFER_SIZE 0x400000
-#define XTX_IMAGE_HEADER_CLEAR_SIZE 256
-#define XTX_IMAGE_DATA_OFFSET 0x20
-#define XTX_BMP_BUFFER 0x01410000
-#define XTX_SCRATCH_BUFFER 0x01810000
-/* GS VRAM address the XTX textures are loaded to. */
-#define XTX_GS_VRAM_OFFSET 0xE0000
-#define XTX_GS_VRAM_BLOCK 0x3800
-
-/* BMP file written for each XTX entry: header field offsets from the file start. */
-#define BMP_OFS_FILE_SIZE 2
-#define BMP_OFS_RESERVED 6
-#define BMP_OFS_PIXEL_OFFSET 10
-#define BMP_OFS_INFO_HEADER 0x0E
-#define BMP_OFS_WIDTH 0x12
-#define BMP_OFS_HEIGHT 0x16
-#define BMP_OFS_COMPRESSION 0x1E
-#define BMP_OFS_IMAGE_SIZE 0x22
-#define BMP_OFS_X_PIXELS_PER_METER 0x26
-#define BMP_OFS_Y_PIXELS_PER_METER 0x2A
-#define BMP_OFS_COLORS_USED 0x2E
-#define BMP_OFS_COLORS_IMPORTANT 0x32
-#define BMP_OFS_PALETTE 0x36
-#define BMP_INFO_HEADER_SIZE 40
-#define BMP_HEADERS_SIZE 54
-
-/* Leaf rows encode the action ID in the menu next-node slot. */
-#define XGL_MENU_ACTION(id) ((XglMenuNode *)(id))
-
-#define SAVE_FLAGS (((SaveDataDebug *)x1_SaveData)->flags)
-
 /* JP: エンセフェロン
  * EN: Encephalon */
 #define MC_MAP_NAME_ENCEPHALON "\xA5\xA8\xA5\xF3\xA5\xBB\xA5\xD5\xA5\xA7\xA5\xED\xA5\xF3"
@@ -216,7 +220,6 @@ enum YajimaMenuAction {
 /* JP: アンフォーマット
  * EN: Unformat */
 #define MC_TEXT_UNFORMAT "\xA5\xA2\xA5\xF3\xA5\xD5\xA5\xA9\xA1\xBC\xA5\xDE\xA5\xC3\xA5\xC8"
-
 /* JP: ロード　ファイル確認中
  * EN: Load: Checking file */
 #define MC_TEXT_LOAD_CHECKING                                                                                          \
@@ -368,106 +371,33 @@ enum YajimaMenuAction {
  * EN: Save */
 #define MC_TEXT_SAVE "\xA5\xBB\xA1\xBC\xA5\xD6"
 
-typedef struct XtxHeader {
-    int magic[2]; /* +0x0 */
-    int image_count;
-    int table_offset;
-} XtxHeader;
-
-typedef struct XtxImageEntry {
-    unsigned int dimensions;
-    short height;
-    unsigned char unmodeled_06[2];
-    unsigned int vram_address;
-    unsigned char unmodeled_0c[4];
-    unsigned int data_offset;
-} XtxImageEntry;
-
-/*
- * Entry of TestEnv_34, a template of six 0x10-byte vertices. FontTestLine
- * sets only x and y of the last two entries (the line's endpoints); the
- * remaining bytes are not modeled.
- */
-typedef struct TestLineVertex {
-    int x;
-    int y;
-    unsigned char unmodeled_08[8];
-} TestLineVertex;
-
-/* Partial view of TyaUmlDispParam (src/main/tya_uml.c): the record is 0x3C
- * bytes here and UmlDatabaseParam embeds it, so it cannot take the owner size. */
-typedef struct TyaUmlDispParamTestView {
-    int file_number;
-    unsigned char unmodeled_04[4];
-    short x;
-    short y;
-    short width;
-    short height;
-    x1_s64 depth;
-    short scroll_x;
-    short scroll_y;
-    unsigned char unmodeled_1c[8];
-    int flags;
-    unsigned char scroll_enable;
-    unsigned char scrolling;
-    unsigned char unmodeled_2a[2];
-    short scroll_target;
-    unsigned char unmodeled_2e[0x12];
-} TyaUmlDispParamTestView;
-
-typedef struct UmlDatabaseParam {
-    TyaUmlDispParamTestView disp;
-    unsigned char *work[4];
-    short x1_cursor;
-    unsigned char unmodeled_52[6];
-    short total;
-    short index;
-} UmlDatabaseParam;
-
-typedef struct UmlDispVertex {
-    int x;
-    int y;
-    int z;
-    int w;
-} UmlDispVertex;
-
-typedef struct SaveDataDebug {
-    unsigned char unmodeled_00[0x74];
-    unsigned char flags[SAVE_FLAGS_COUNT];
-    unsigned char unmodeled_f4[0x102e2 - 0xf4];
-    unsigned short umn_flags;
-    unsigned char unmodeled_102e4[SAVE_DATA_SIZE - 0x102e4];
-} SaveDataDebug;
-
+/* One record of data\umn\header.lst as the file holds it: the size of the rest of the record,
+ * the page id, header bytes the test does not read, then the title text and the file name
+ * text, each ending with a zero. */
 typedef struct UmlHeaderRecord {
-    int size;
-    int id;
+    int32_t size;
+    int32_t id;
     unsigned char unmodeled_08[0x60];
     unsigned char text[1];
 } UmlHeaderRecord;
-
-typedef struct UmlDispRect {
-    unsigned char unmodeled_00[8];
-    short x;
-    short y;
-    short width;
-    short height;
-    x1_s64 depth;
-} UmlDispRect;
-
-/* Request records copied by the original memory-card and HDD queues. */
-typedef struct McRequestParam {
-    int file;
-    char *name;
-    void *data;
-    int size;
-} McRequestParam;
 
 typedef struct MemcardTestWork {
     int result;
     int check;
     int file;
 } MemcardTestWork;
+
+/* A line of the third font page, drawn by the model library's flush in the place of the
+ * original's direct data. */
+typedef struct FontTestLineRecord {
+    int x0, x1, y;
+} FontTestLineRecord;
+
+/* The rectangle of UmlDispTestSub. */
+typedef struct UmlDispRectRecord {
+    int x0, y0, x1, y1;
+    uint32_t z;
+} UmlDispRectRecord;
 
 /* Device name strings: "hdd0:" (hdd_device), "hdd:" (hdd_device_name) and "pfs:" (pfs_device_name). */
 static char hdd_device[];
@@ -527,20 +457,11 @@ static const char *name_47[];
  */
 static char fileLineFormat[];
 
-/*
- * PadData read through a raw view: the pad state is read as one doubleword at
- * +40 and halfwords at +42 and +44, which no field view of the shared header
- * covers.
- */
-extern PadDataRawView x1_PadData;
-
 extern const char x1_xtxListPathFormat[];
 extern const char x1_xtxReadFormat[];
 extern const char x1_xtxFilePathFormat[];
 extern const char x1_xtxTbwFormat[];
 extern const char x1_xtxEntryFormat[];
-static unsigned char TestEnv_0_0036A030[];
-static TestLineVertex TestEnv_34[];
 static const char zoneStatusFormat[];
 static const char chunkStepFormat[];
 static const char dummySaveFolderPath[];
@@ -686,26 +607,6 @@ extern const char x1_resource10B01AltName[8];
 extern const char x1_resource1001AltName[8];
 extern const char x1_resource10OpName[8];
 
-extern int sceFormat(char *device, const char *block_device, void *argument, int argument_size);
-
-extern int sceDevctl(const char *device, int command, const void *input, unsigned int input_size, void *output,
-                     unsigned int output_size);
-
-extern int sceOpen(const char *path, int flags, ...);
-extern int sceClose(int descriptor);
-
-extern int sceIoctl2(int handle, int command, const void *input, unsigned int input_size, void *output,
-                     unsigned int output_size);
-
-extern int sceMount(char *mount_point, const char *device, int flags, void *payload, unsigned int payload_length);
-
-extern int sceUmount(const char *path);
-extern int sceMkdir(const char *path, int mode);
-extern int sceChstat(const char *path, void *status, unsigned int properties);
-extern void x1_tyaMenuBgEntry(int, int);
-extern void x1_tyaElevatorTask(int);
-extern void x1_tyaDisplaySetting(int);
-extern void x1_tyaDrawGauge(int);
 static void HddTestFormat(void);
 static void HddTestShutdown(void);
 static void HddTestHddFull(void);
@@ -720,24 +621,11 @@ static void HddTestUnmountCommon(void);
 static int xtxdec_sleep(void);
 static int xtxdec_sub(char *filename);
 
-extern int sceRead(int descriptor, void *buffer, int bytes);
-extern int sceGsSyncPath(int mode, unsigned int timeout);
+void x1_nmlModelDirectDraw(int mode, void (*draw)(void *user), void *user);
+void x1_xglSoundLoadRequestSmd(const char *file_name, void *buffer);
+int x1_xglHddMcLoad(void *save);
+int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
 
-extern void sceGsSetDefLoadImage(void *x1_image, short address, short width, short psm, short x, short y, short w,
-                                 short h);
-
-extern int sceGsExecLoadImage(void *x1_image, void *source);
-
-extern int sceGsSetDefStoreImage(void *x1_image, short address, short width, short psm, short x, short y, short w,
-                                 short h);
-
-extern int sceGsExecStoreImage(void *x1_image, void *destination);
-extern void sceVif1PkAddDirectDataN(XglPacket *packet, const void *data, int count);
-
-extern int sceWrite(int descriptor, void *buffer, unsigned int size);
-extern void x1_xglRenderClearDepth(void);
-extern void x1_xglMenuOpen(int mode, YajimaMenuState *menu);
-extern void x1_xglMenuDraw(void);
 static void FontTest(void);
 static void UmlDispTest(void);
 static void MemcardTest(void);
@@ -746,25 +634,12 @@ static void XenoMovieCheck(void);
 static void HddTest(void);
 static void XtxDecode(void);
 static void FontTestSub(void);
-extern int x1_xglFontLoad(int font, int mode);
-extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
-extern void FlushCache(int mode);
+unsigned char x1_xglFontLoad(int font_index, int load_flags);
+/* xglFontDebugHex comes from window_tex_load.h, which declares its value as int. */
 static void FontTestP0(void);
 static void FontTestP1(void);
 static void FontTestP2(void);
-extern void x1_tyaUmlDispMain(TyaUmlDispParamTestView *param);
-extern void x1_xglCdLoadOverlay(int overlay);
-extern void x1_tyaUmlDispInit2(unsigned char *area);
-extern int x1_WindowTexLoad(unsigned char *buffer, unsigned int request);
-extern void x1_xglSoundLoadRequestSmd(const char *name, void *buffer);
-extern int x1_tyaUmlDispParamReset(TyaUmlDispParamTestView *param, int mode);
-extern int x1_tyaUmlDatabaseMain(UmlDatabaseParam *param);
-extern void x1_GameResourceInit(int, int);
-extern int x1_xglMcRequest(int port, int command, McRequestParam *param, int *result);
-extern int x1_xglMcEasySave(const char *path, const void *buffer, int size);
-
-extern int sceMcSync(int mode, int *command, int *result);
-extern int x1_xglHddMcLoad(struct HddLoadRequest *request);
+void x1_GameResourceInit(int unused_area, int size);
 const char x1_nisuiFontPath[24] = "data\\yajima\\nisui.euc";
 
 const char x1_scenarioTextPath[32] = "data\\yajima\\scenario.txt";
@@ -910,11 +785,9 @@ const char x1_port2Label[16] = "\245\335\241\274\245\310\243\262";
  * EN: Port 1 */
 const char x1_port1Label[16] = "\245\335\241\274\245\310\243\261";
 
-static YajimaMenuState m_54;
 
 static void (*func_51[YAJIMA_MENU_COUNT])(void);
 
-static XglMenuNode l1_53;
 
 static char test00_26[51];
 
@@ -996,19 +869,9 @@ static char test_24[31];
 
 static char test_25[26];
 
-static UmlDispVertex TestEnv_42[6];
 
 static char *name_43[MOVIE_NAME_COUNT];
 
-static unsigned char TestEnv_0_0036A030[0x90] = {
-    0x01, 0x80, 0x00, 0x00, 0x00, 0x40, 0x8B, 0x80, 0xEE, 0x1E, 0x53, 0x53, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x07, 0x00, 0x00, 0x00, 0x00, 0x00, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x44, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0xB8, 0x42, 0xA9, 0x06, 0x00,
-    0x07, 0x20, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00,
-    0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7A, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x8A, 0x00, 0x00, 0x00, 0x88, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00};
 
 /* JP: アルファ
  * EN: Alpha */
@@ -1112,12 +975,6 @@ static char test06_32[51] = "\031\002#60#61#62#63#64#65#66#67#68#69#6a#6b#6c#6d#
 /* Text: {style 2}#70#71#72#73#74#75#76#77#78#79#7a#7b#7c#7d#7e#7f###00 */
 static char test07_33[56] = "\031\002#70#71#72#73#74#75#76#77#78#79#7a#7b#7c#7d#7e#7f###00";
 
-static TestLineVertex TestEnv_34[6] = {{0, 0, {0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x00, 0x51}},
-                                       {32769, 1073823744, {0x1E, 0x55, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
-                                       {458752, 0, {0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00}},
-                                       {192, 128, {0x80, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00}},
-                                       {0, 0, {0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00}},
-                                       {0, 0, {0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00}}};
 
 /* Text: {style 3}Proportional font auto linefeed test\n */
 static char test0_37[40] = "\031\003Proportional font auto linefeed test\n";
@@ -1134,12 +991,6 @@ static char test3_40[36] = "\031\003@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_\n";
 /* Text: {style 3}`abcdefghijklmnopqrstuvwxyz{|}~\n */
 static char test4_41[35] = "\031\003`abcdefghijklmnopqrstuvwxyz{|}~\n";
 
-static UmlDispVertex TestEnv_42[6] __attribute__((aligned(16))) = {{.x = 32769, .y = 1342390272, .z = 348654, .w = 0},
-                                                                   {.x = 458752, .y = 0, .z = 71, .w = 0},
-                                                                   {.x = 68, .y = 0, .z = 66, .w = 0},
-                                                                   {.x = 0, .y = 0, .z = 0, .w = 0},
-                                                                   {.x = 0, .y = 0, .z = 0, .w = 0},
-                                                                   {.x = 0, .y = 0, .z = 0, .w = 0}};
 
 static char *name_43[MOVIE_NAME_COUNT] = {
     (char *)x1_prologueMovieName,   (char *)x1_resource10OpName,    (char *)x1_resource1001AltName, (char *)x1_resource10B01AltName,
@@ -1186,18 +1037,27 @@ static void (*func_51[YAJIMA_MENU_COUNT])(void) = {
     FontTest, UmlDispTest, HddTest, MemcardTest, DatabaseTest, XenoMovieCheck, XtxDecode,
 };
 
-static XglMenuRow i1_52[YAJIMA_MENU_COUNT] = {{x1_fontLabel, XGL_MENU_ACTION(YAJIMA_MENU_FONT)},
-                                              {x1_umlDispLabel, XGL_MENU_ACTION(YAJIMA_MENU_UMLDISP)},
-                                              {x1_hddLabel, XGL_MENU_ACTION(YAJIMA_MENU_HDD)},
-                                              {x1_memcardLabel, XGL_MENU_ACTION(YAJIMA_MENU_MEMCARD)},
-                                              {x1_databaseLabel, XGL_MENU_ACTION(YAJIMA_MENU_DATABASE)},
-                                              {x1_movieLabel, XGL_MENU_ACTION(YAJIMA_MENU_MOVIE)},
-                                              {x1_xtxDecodeLabel, XGL_MENU_ACTION(YAJIMA_MENU_XTXDECODE)}};
+/* Leaf rows carry the action number as their result. */
+static XglMenuRow i1_52[YAJIMA_MENU_COUNT] = {{x1_fontLabel, XGL_MENU_RESULT(YAJIMA_MENU_FONT)},
+                                              {x1_umlDispLabel, XGL_MENU_RESULT(YAJIMA_MENU_UMLDISP)},
+                                              {x1_hddLabel, XGL_MENU_RESULT(YAJIMA_MENU_HDD)},
+                                              {x1_memcardLabel, XGL_MENU_RESULT(YAJIMA_MENU_MEMCARD)},
+                                              {x1_databaseLabel, XGL_MENU_RESULT(YAJIMA_MENU_DATABASE)},
+                                              {x1_movieLabel, XGL_MENU_RESULT(YAJIMA_MENU_MOVIE)},
+                                              {x1_xtxDecodeLabel, XGL_MENU_RESULT(YAJIMA_MENU_XTXDECODE)}};
 
-static XglMenuNode l1_53 = {YAJIMA_MENU_COUNT, {255, 1, 8}, 0, {0, 0, 0}, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, i1_52};
+static XglMenuNode l1_53 = {YAJIMA_MENU_COUNT, {-1, XGL_MENU_NODE_WRAP, 8}, 0, {0, 0, 0}, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0}, i1_52};
 
-static YajimaMenuState m_54 = {
-    {0x01, 0x00, 0x00, 0x00, 0x08, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF}, &l1_53, 0};
+/* The list menu at (8, 16) with the default result -1. YajimaTest points result_out at its
+ * selection before each opening. */
+static XglMenuParams m_54 = {.type = XGL_MENU_TYPE_LIST,
+                             .select_flags = 0,
+                             .x = 8,
+                             .y = 16,
+                             .z = 0,
+                             .default_result = -1,
+                             .root = &l1_53,
+                             .result_out = 0};
 
 static int rate_2_004D9F60 = 128;
 
@@ -1455,23 +1315,95 @@ static char h_50[7];
 
 static unsigned char tbl_49[4];
 
-static void testfunc(XglPacket **packet) {
-    sceVif1PkAddDirectDataN(*packet, TestEnv_0_0036A030, 9);
+/* The scratch memory of the tests: the original's free console memory from 0x01000000 to the
+ * end of the 32 MB, a block of game memory of the same size that lasts for the session.
+ * Null when the game range has no room, which is logged. */
+static unsigned char *yajima_work(void) {
+    static ZmemScope *scope;
+    static unsigned char *area;
+
+    if (area == 0) {
+        if (scope == 0)
+            scope = zmem_scope_open(ZMEM_SESSION, "x1 yajima test");
+        area = scope != 0 ? zmem_alloc(scope, DEBUG_BUFFER_SIZE, 128, "yajima test scratch") : 0;
+        if (area == 0)
+            zlog_write(zlog_channel("x1"), ZLOG_ERROR, "no memory for the scratch area of YajimaTest");
+    }
+    return area;
+}
+
+/* The work flags of the U.M.N. in the save block (u16, X1_SAVE_UMN_FLAGS). */
+static unsigned short umn_flags_get(void) {
+    unsigned short value;
+
+    memcpy(&value, x1_SaveData + X1_SAVE_UMN_FLAGS, sizeof(value));
+    return value;
+}
+
+static void umn_flags_set(unsigned short value) {
+    memcpy(x1_SaveData + X1_SAVE_UMN_FLAGS, &value, sizeof(value));
+}
+
+/* The first SAVE_FLAGS_COUNT bytes of the game flags in the save block. */
+static unsigned char *save_flags(void) {
+    return x1_SaveData + X1_SAVE_FLAGS;
+}
+
+/*
+ * Draws the font sheet as testfunc's packet did: a sprite with texture coordinates in texels
+ * (PRIM 0x116), the depth test "greater" (TEST 0x70000) and the blend (Cs - Cd) As + Cd
+ * (ALPHA 0x44) without the blend bit of the primitive, so opaque. TEX0 0x20070006A942B820 read
+ * the kanji sheet of the font (texture block 0x3820, 4-bit texels with the palette at 0x3800,
+ * which xglFontReloadTexture uploads), and the sprite showed its texels (0, 0) to (256, 128)
+ * at (0x7A00, 0x8000) to (0x8A00, 0x8800) at the largest depth, with the color 0x80 in every
+ * channel. The port draws the first sheet of the font's twin over the same rectangle.
+ */
+static void testfunc_draw(void *user) {
+    ZrFrame *frame = x1_screen_frame();
+    Zr2dVertex corners[2];
+    ZrState state;
+    ZrImage *image;
+    int width;
+    int height;
+
+    (void)user;
+    image = x1_font_twin_image(0);
+    if (frame == 0 || image == 0 || x1_font_twin_sheets(&width, &height) <= 0)
+        return;
+    zr_state_default(&state);
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 1;
+    state.texture.kind = ZR_TEXTURE_IMAGE;
+    state.texture.image = image;
+    state.texture_function = ZR_TFX_MODULATE;
+    state.texture_alpha = 1;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&corners[0], 0x7A00, 0x8000, x1_screen_depth(0x40000000u), x1_screen_rgba(0x80, 0x80, 0x80, 0x80),
+                     0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], 0x8A00, 0x8800, x1_screen_depth(0x40000000u), x1_screen_rgba(0x80, 0x80, 0x80, 0x80),
+                     256.0f / (float)width, 128.0f / (float)height);
+    zr_2d_sprite(frame, corners);
+}
+
+/* Shows the font sheet. No code of the original calls it. */
+static __attribute__((unused)) void testfunc(void) {
+    x1_nmlModelDirectDraw(1, testfunc_draw, 0);
 }
 
 /* Adds the two-byte characters of the scenario text that the nisui font table lacks,
  * then writes the table to nisuiHostPath. */
 static void FontTestSub(void) {
-    unsigned char *table = (unsigned char *)DEBUG_BUFFER_BASE;
+    unsigned char *table = yajima_work();
     unsigned char *text;
     unsigned char *entry;
     unsigned char lead;
     unsigned char trail;
     int size;
-    int handle;
 
+    if (table == 0)
+        return;
     if (x1_xglCdReadFile(x1_nisuiFontPath, table, 0, 0) > 0) {
-        text = (unsigned char *)DEBUG_FONT_TEXT_BUFFER;
+        text = table + DEBUG_FONT_TEXT_OFFSET;
         size = x1_xglCdGetFileSize(x1_scenarioTextPath);
         x1_xglCdReadFile(x1_scenarioTextPath, text, 0, 0);
         text[size] = 0;
@@ -1497,9 +1429,9 @@ static void FontTestSub(void) {
         entry = table;
         while (*entry != 0)
             ++entry;
-        handle = sceOpen(x1_nisuiHostPath, SCE_WRONLY | SCE_TRUNC | SCE_CREAT);
-        sceWrite(handle, table, entry - table);
-        sceClose(handle);
+        /* The original wrote the table to the developer's PC, which has no counterpart. */
+        zlog_write(zlog_channel("x1"), ZLOG_INFO, "FontTestSub: %d bytes for %s (no PC file system, not written)",
+                   (int)(entry - table), x1_nisuiHostPath);
     }
 }
 
@@ -1509,13 +1441,13 @@ static void FontTestP0(void) {
     int offset;
     unsigned char *table;
 
-    if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+    if (PAD1.pressed & PAD_CIRCLE) {
         x1_xglFontLoad(0, 0);
     }
-    if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+    if (PAD1.pressed & PAD_CROSS) {
         x1_xglFontLoad(1, 0);
     }
-    if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
+    if (PAD1.pressed & PAD_TRIANGLE) {
         FontTestSub();
     }
     x1_xglFontDebugPrintf(16, 16, x1_smallCharacterTestText);
@@ -1532,7 +1464,8 @@ static void FontTestP0(void) {
     test_1[3] = rate_2_004D9F60;
     test_1[1] = 68;
     test_1[2] = 0;
-    FlushCache(0);
+    /* The original flushed the data cache here so that the text bytes reached memory before
+     * the font's transfer read them. */
     x1_xglFontDebugPrintf(16, 64, (char *)test_1);
     x1_xglFontDebugHex(0, 64, rate_2_004D9F60, 2);
     x1_xglFontDebugPrintf(48, 80, test_4);
@@ -1548,28 +1481,24 @@ static void FontTestP0(void) {
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 32;
-        FlushCache(0);
         x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy5_13;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 64;
-        FlushCache(0);
         x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy7_14;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 96;
-        FlushCache(0);
         x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     table = xy9_15;
     for (i = 0, offset = 2; i < table[0]; i++, offset += 2) {
         txt_11[1] = table[offset] + 32;
         txt_11[3] = table[offset + 1] + 128;
-        FlushCache(0);
         x1_xglFontPrint(0, 0, FONT_COLOR_WHITE, (char *)txt_11);
     }
     /* Bounce rate_8 between 2 and 127. */
@@ -1596,13 +1525,13 @@ static void FontTestP0(void) {
 
 /* Second font test page: the test strings test00_26 to test07_33. */
 static void FontTestP1(void) {
-    if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+    if (PAD1.pressed & PAD_CIRCLE) {
         x1_xglFontLoad(0, 0);
     }
-    if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+    if (PAD1.pressed & PAD_CROSS) {
         x1_xglFontLoad(1, 0);
     }
-    if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
+    if (PAD1.pressed & PAD_TRIANGLE) {
         FontTestSub();
     }
     x1_xglFontDebugPrintf(16, 16, test00_26);
@@ -1615,19 +1544,39 @@ static void FontTestP1(void) {
     x1_xglFontDebugPrintf(16, 100, test07_33);
 }
 
-/* Sends a horizontal line of TestEnv_34 from x0 to x0 + width * 16, on a row set by yIndex. */
+/*
+ * Draws one test line. The original's direct data (TestEnv_34) was a line strip of two
+ * vertices (PRIM 2, no blending), the depth test "greater" (TEST 0x70000), the color
+ * (192, 128, 128, 128) and both ends at the largest depth.
+ */
+static void FontTestLineDraw(void *user) {
+    const FontTestLineRecord *line = user;
+    ZrFrame *frame = x1_screen_frame();
+    Zr2dVertex ends[2];
+    ZrState state;
+    uint32_t rgba = x1_screen_rgba(192, 128, 128, 128);
+
+    if (frame == 0)
+        return;
+    zr_state_default(&state);
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 1;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&ends[0], line->x0, line->y, x1_screen_depth(0xFFFFFFFFu), rgba, 0.0f, 0.0f);
+    x1_screen_vertex(&ends[1], line->x1, line->y, x1_screen_depth(0xFFFFFFFFu), rgba, 0.0f, 0.0f);
+    zr_2d_lines(frame, ends, 2);
+}
+
+/* Sends a horizontal line from x0 to x0 + width * 16, on a row set by yIndex. */
 static void FontTestLine(int xIndex, int yIndex, int width) {
-    int x0;
-    int y;
-    int x1;
-    x0 = (xIndex * 0x10) + 0x6FF8;
-    y = (yIndex * 0x10) + 0x71F7;
-    x1 = x0 + (width * 0x10);
-    TestEnv_34[5].x = x1;
-    TestEnv_34[4].y = y;
-    TestEnv_34[5].y = y;
-    TestEnv_34[4].x = x0;
-    x1_nmlModelDirectSend(1, TestEnv_34, 6);
+    FontTestLineRecord *line = x1_nml_frame_alloc(sizeof(*line));
+
+    if (line == 0)
+        return;
+    line->x0 = (xIndex * 0x10) + 0x6FF8;
+    line->y = (yIndex * 0x10) + 0x71F7;
+    line->x1 = line->x0 + (width * 0x10);
+    x1_nmlModelDirectDraw(1, FontTestLineDraw, line);
 }
 
 /* Third font test page: left and right change width_35; test lines are drawn at that width and at each string's width.
@@ -1636,10 +1585,10 @@ static void FontTestP2(void) {
     int character;
 
     x1_xglFontDebugPrintf(8, 8, x1_fontTestWidthFormat, width_35);
-    if (PAD_U16_AT(PAD2_OFS_REPEATED) & PAD_RIGHT) {
+    if (PAD2.repeated & PAD_RIGHT) {
         width_35++;
     }
-    if (PAD_U16_AT(PAD2_OFS_REPEATED) & PAD_LEFT) {
+    if (PAD2.repeated & PAD_LEFT) {
         width_35--;
     }
     x1_xglFontPrint(64, 96, FONT_COLOR_WHITE, x1_fontTestEffectControl);
@@ -1658,7 +1607,7 @@ static void FontTestP2(void) {
     x1_xglFontPrint(64, 352, FONT_COLOR_WHITE, test4_41);
     FontTestLine(64, 352, x1_xglFontGetStringWidth(test4_41));
     x1_xglFontPrint(64, 96, FONT_COLOR_WHITE, x1_fontTestSpacingControl);
-    if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+    if (PAD1.pressed & PAD_CIRCLE) {
         for (character = 0; character < 64; character++) {
             printf(x1_characterSizeFormat, character, x1_xglFontGetProportionalSize(character));
         }
@@ -1670,11 +1619,11 @@ static void FontTest(void) {
     int page = 0;
 
     x1_GameSnapShotNumber(1);
-    while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
-        if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_RIGHT) {
+    while ((PAD1.button_state & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
+        if (PAD1.pressed & PAD_RIGHT) {
             ++page;
         }
-        if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_LEFT) {
+        if (PAD1.pressed & PAD_LEFT) {
             --page;
         }
         switch (page) {
@@ -1689,25 +1638,45 @@ static void FontTest(void) {
     }
 }
 
-/* Appends six vertices: a fixed one, then the two corners of rect at depth rect->depth - 1. */
-static void UmlDispTestSub(XglPacket **packet, UmlDispRect *rect) {
-    int x0 = rect->x * 0x10;
-    int y0 = rect->y * 0x10;
-    int x1 = (rect->x + rect->width) * 0x10;
-    int y1 = (rect->y + rect->height) * 0x10;
-    int z = rect->depth - 1;
+/*
+ * Draws the rectangle of UmlDispTestSub. The original's direct data (TestEnv_42) set the depth
+ * test "greater" (TEST 0x70000) and the blend (Cs - Cd) As + Cd (ALPHA 0x44), then gave the
+ * color (0, 0, 0x20, 0x80) and two corners, without a primitive of its own: it drew with the
+ * primitive the packet had before, a sprite for two corners. With the alpha 0x80 the blend
+ * gives the color itself, so the rectangle is opaque either way.
+ */
+static void UmlDispRectDraw(void *user) {
+    const UmlDispRectRecord *rect = user;
+    ZrFrame *frame = x1_screen_frame();
+    Zr2dVertex corners[2];
+    ZrState state;
+    uint32_t rgba = x1_screen_rgba(0, 0, 0x20, 0x80);
 
-    TestEnv_42[3].x = 0;
-    TestEnv_42[3].y = 0;
-    TestEnv_42[3].z = 0x20;
-    TestEnv_42[3].w = 0x80;
-    TestEnv_42[4].x = x0;
-    TestEnv_42[4].y = y0;
-    TestEnv_42[4].z = z;
-    TestEnv_42[5].x = x1;
-    TestEnv_42[5].y = y1;
-    TestEnv_42[5].z = z;
-    sceVif1PkAddDirectDataN(*packet, TestEnv_42, 6);
+    if (frame == 0)
+        return;
+    zr_state_default(&state);
+    state.blend = ZR_BLEND_NORMAL;
+    state.depth_test = ZR_DEPTH_GREATER;
+    state.depth_write = 1;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&corners[0], rect->x0, rect->y0, x1_screen_depth(rect->z), rgba, 0.0f, 0.0f);
+    x1_screen_vertex(&corners[1], rect->x1, rect->y1, x1_screen_depth(rect->z), rgba, 0.0f, 0.0f);
+    zr_2d_sprite(frame, corners);
+}
+
+/* Draws a dark blue rectangle over the render rectangle of a page view, one step in front of
+ * its depth. No code of the original calls it. */
+static __attribute__((unused)) void UmlDispTestSub(const TyaUmlDispParam *param) {
+    UmlDispRectRecord *rect = x1_nml_frame_alloc(sizeof(*rect));
+
+    if (rect == 0)
+        return;
+    rect->x0 = param->render_x * 0x10;
+    rect->y0 = param->render_y * 0x10;
+    rect->x1 = (param->render_x + param->render_width) * 0x10;
+    rect->y1 = (param->render_y + param->render_height) * 0x10;
+    rect->z = (uint32_t)(param->color - 1);
+    x1_nmlModelDirectDraw(1, UmlDispRectDraw, rect);
 }
 
 /*
@@ -1715,9 +1684,7 @@ static void UmlDispTestSub(XglPacket **packet, UmlDispRect *rect) {
  * records); circle opens the selected file's detail view, which scrolls and draws it.
  */
 static void UmlDispTest(void) {
-    TyaUmlDispParamTestView param;
-    SaveDataDebug *save;
-    SaveDataDebug *first;
+    TyaUmlDispParam param;
     int detail = 0;
     int number = 0;
     UmlHeaderRecord *record;
@@ -1727,26 +1694,27 @@ static void UmlDispTest(void) {
     unsigned char character;
     int delta;
     short step;
+    unsigned char *work = yajima_work();
 
+    if (work == 0)
+        return;
     x1_xglCdLoadOverlay(OVERLAY_OV02);
-    x1_tyaUmlDispInit2((unsigned char *)DEBUG_BUFFER_BASE);
+    x1_tyaUmlDispInit2(work);
     x1_xglFontLoad(1, 0);
-    first = (SaveDataDebug *)x1_SaveData;
-    first->umn_flags = 0;
+    umn_flags_set(0);
     x1_tyaUmlDispParamReset(&param, 0);
-    param.file_number = 0;
-    param.x = 1808;
-    param.y = 1856;
-    param.width = 480;
-    param.height = 400;
+    param.resource_id = 0;
+    param.render_x = 1808;
+    param.render_y = 1856;
+    param.render_width = 480;
+    param.render_height = 400;
     x1_xglSleep();
-    while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
-        save = (SaveDataDebug *)x1_SaveData;
+    while ((PAD1.button_state & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         x1_xglFontDebugPrintf(0, 0, x1_umlDispFormat, number);
         if (detail == 0) {
             /* File list: dump the header records on triangle, toggle flags on R1 and R2. */
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
-                record = (UmlHeaderRecord *)DEBUG_BUFFER_BASE;
+            if (PAD1.pressed & PAD_TRIANGLE) {
+                record = (UmlHeaderRecord *)work;
                 x1_xglCdReadFile(x1_umnHeaderPath, record, 0, 0);
                 size = record->size;
                 if (size != 0) {
@@ -1760,77 +1728,78 @@ static void UmlDispTest(void) {
                             text++;
                         }
                         printf(x1_umnRecordFormat, id, record->text, text + 1);
-                        record = (UmlHeaderRecord *)((char *)record + size + 4);
+                        record = (UmlHeaderRecord *)((unsigned char *)record + size + 4);
                         size = record->size;
                     } while (size != 0);
                 }
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_R1) {
-                save->umn_flags ^= UMN_FLAG_SHAKE_OFF;
+            if (PAD1.pressed & PAD_R1) {
+                umn_flags_set(umn_flags_get() ^ UMN_FLAG_SHAKE_OFF);
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_R2) {
-                save->umn_flags ^= 0x20;
+            if (PAD1.pressed & PAD_R2) {
+                umn_flags_set(umn_flags_get() ^ 0x20);
             }
-            x1_xglFontDebugPrintf(16, 40, x1_umlBitsFormat, (save->umn_flags >> 4) & 1, (save->umn_flags >> 5) & 1);
+            x1_xglFontDebugPrintf(16, 40, x1_umlBitsFormat, (umn_flags_get() >> 4) & 1, (umn_flags_get() >> 5) & 1);
             x1_xglFontDebugPrintf(16, 16, x1_fileSelectFormat, number);
             delta = 0;
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
+            if (PAD1.repeated & PAD_UP) {
                 delta = -1;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) {
+            if (PAD1.repeated & PAD_LEFT) {
                 delta = -1;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_DOWN) {
+            if (PAD1.repeated & PAD_DOWN) {
                 delta = 1;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_RIGHT) {
+            if (PAD1.repeated & PAD_RIGHT) {
                 delta = 1;
             }
-            if (PAD_U16_AT(PAD_OFS_HELD) & PAD_SQUARE) {
+            if (PAD1.buttons & PAD_SQUARE) {
                 delta *= UML_FILE_FAST_STEP;
             }
             number = (number + delta + UML_FILE_COUNT) % UML_FILE_COUNT;
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-                param.file_number = number;
+            if (PAD1.pressed & PAD_CIRCLE) {
+                param.resource_id = number;
                 detail = 1;
-                param.scroll_x = 0;
-                param.scroll_y = 0;
+                param.clip_x = 0;
+                param.clip_y = 0;
             }
         } else {
             /* Detail view: scroll with the pad, then draw the file. */
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
-                param.scroll_y -= UML_SCROLL_STEP;
+            if (PAD1.repeated & PAD_UP) {
+                param.clip_y -= UML_SCROLL_STEP;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_DOWN) {
-                param.scroll_y += UML_SCROLL_STEP;
+            if (PAD1.repeated & PAD_DOWN) {
+                param.clip_y += UML_SCROLL_STEP;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) {
-                param.scroll_x -= UML_SCROLL_STEP;
+            if (PAD1.repeated & PAD_LEFT) {
+                param.clip_x -= UML_SCROLL_STEP;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_RIGHT) {
-                param.scroll_x += UML_SCROLL_STEP;
+            if (PAD1.repeated & PAD_RIGHT) {
+                param.clip_x += UML_SCROLL_STEP;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 detail = 0;
             }
-            if (param.scroll_enable != 0) {
-                if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_SQUARE) {
-                    param.scrolling = 1;
+            /* Square scrolls smoothly to the first "@*" mark of the page, when it has one. */
+            if (param.mark_count != 0) {
+                if (PAD1.pressed & PAD_SQUARE) {
+                    param.render_scrolling = 1;
                 }
-                if (param.scrolling != 0) {
-                    step = param.scroll_target - param.scroll_y;
+                if (param.render_scrolling != 0) {
+                    step = param.marks[0] - param.clip_y;
                     if (step == 0) {
-                        param.scrolling = 0;
+                        param.render_scrolling = 0;
                     } else {
                         if ((unsigned short)step < 4) {
                             step = 4;
                         }
-                        param.scroll_y += step >> 2;
+                        param.clip_y += step >> 2;
                     }
                 }
             }
-            x1_xglFontDebugPrintf(0, 8, x1_scrollPositionFormat, param.scroll_x, param.scroll_y, param.file_number,
-                               param.flags);
+            x1_xglFontDebugPrintf(0, 8, x1_scrollPositionFormat, param.clip_x, param.clip_y, param.resource_id,
+                                  param.bufferUsed);
             x1_tyaUmlDispMain(&param);
         }
         x1_xglSleep();
@@ -1839,31 +1808,39 @@ static void UmlDispTest(void) {
 
 /* Database browser test: runs tyaUmlDatabaseMain until the exit combo is held or it returns nonzero. */
 static void DatabaseTest(void) {
-    unsigned char work0[416];
-    unsigned char work1[1536];
-    unsigned char work2[48];
-    unsigned char work3[48];
-    UmlDatabaseParam param;
+    WindowDX window;
+    MenuTopMenuPanel menu;
+    ECursolMainData cursor_a;
+    ECursolMainData cursor_b;
+    TyaUmlDatabase param;
     int flag;
+    unsigned char *work = yajima_work();
 
+    if (work == 0)
+        return;
+    memset(&window, 0, sizeof(window));
+    memset(&menu, 0, sizeof(menu));
+    memset(&cursor_a, 0, sizeof(cursor_a));
+    memset(&cursor_b, 0, sizeof(cursor_b));
+    memset(&param, 0, sizeof(param));
     x1_xglCdLoadOverlay(OVERLAY_OV02);
-    x1_tyaUmlDispInit2((unsigned char *)DEBUG_BUFFER_BASE);
-    x1_WindowTexLoad((unsigned char *)DEBUG_UML_WINDOW_TEX_1, 1);
-    x1_WindowTexLoad((unsigned char *)DEBUG_UML_WINDOW_TEX_2, 2);
+    x1_tyaUmlDispInit2(work);
+    x1_WindowTexLoad(work + DEBUG_UML_WINDOW_TEX_1_OFFSET, 1);
+    x1_WindowTexLoad(work + DEBUG_UML_WINDOW_TEX_2_OFFSET, 2);
     x1_xglFontLoad(1, 0);
     x1_xglFlagsInitial();
-    x1_tyaUmlDispParamReset(&param.disp, 0);
-    param.work[1] = work1;
-    param.work[2] = work2;
-    param.work[3] = work3;
-    param.disp.x = 1800;
-    param.disp.y = 1856;
-    param.disp.width = 496;
-    param.disp.height = 360;
-    param.work[0] = work0;
-    param.x1_cursor = 0;
+    x1_tyaUmlDispParamReset(&param.display, 0);
+    param.menu = &menu;
+    param.cursorA = &cursor_a;
+    param.cursorB = &cursor_b;
+    param.display.render_x = 1800;
+    param.display.render_y = 1856;
+    param.display.render_width = 496;
+    param.display.render_height = 360;
+    param.window = &window;
+    param.state = 0;
     for (flag = 0; flag < 500; flag++) {
-        if (PAD_U16_AT(PAD_OFS_HELD) & PAD_R1) {
+        if (PAD1.buttons & PAD_R1) {
             if (x1_xglSRand() & 1) {
                 x1_xglFlagsSet(flag, 1, 1);
             }
@@ -1871,14 +1848,14 @@ static void DatabaseTest(void) {
             x1_xglFlagsSet(flag, 1, 1);
         }
     }
-    x1_xglSoundLoadRequestSmd(x1_umnModeSoundName, (void *)DEBUG_BUFFER_BASE);
+    x1_xglSoundLoadRequestSmd(x1_umnModeSoundName, work);
     x1_xglSleep();
-    while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
+    while ((PAD1.button_state & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         x1_xglFontDebugPrintf(0, 0, x1_databaseLabel);
         if (x1_tyaUmlDatabaseMain(&param) != 0) {
             break;
         }
-        x1_xglFontDebugPrintf(80, 0, x1_databaseIndexFormat, param.index, param.total);
+        x1_xglFontDebugPrintf(80, 0, x1_databaseIndexFormat, param.fileIndex, param.foundCount);
         x1_endPrintExtFunc(0, END_PRINT_CMD_EXT_BASE + END_PRINT_EXT_FLUSH, 0);
         x1_xglSleep();
     }
@@ -1890,14 +1867,16 @@ static void XenoMovieCheck(void) {
     char path[256];
     int index = 0;
 
-    x1_GameResourceInit(DEBUG_BUFFER_BASE, DEBUG_BUFFER_SIZE);
+    /* The original gave the resource area the scratch memory at 0x01000000: the port's
+     * resource area has its own memory and takes only the size. */
+    x1_GameResourceInit(0, DEBUG_BUFFER_SIZE);
     x1_xglFontLoad(0, 0);
-    while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
+    while ((PAD1.button_state & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         x1_xglFontDebugPrintf(0, 0, x1_moviePlaybackHelpText, name_43[index]);
-        if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
+        if (PAD1.repeated & PAD_UP) {
             --index;
         }
-        if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_DOWN) {
+        if (PAD1.repeated & PAD_DOWN) {
             ++index;
         }
         if (index < 0) {
@@ -1906,17 +1885,17 @@ static void XenoMovieCheck(void) {
         if (index >= MOVIE_NAME_COUNT) {
             index = 0;
         }
-        if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+        if (PAD1.pressed & PAD_CIRCLE) {
             x1_xglRenderClearColor(CLEAR_COLOR_BLACK);
             do {
                 x1_xglSleep();
-            } while (!(PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE));
+            } while (!(PAD1.pressed & PAD_CIRCLE));
             sprintf(path, x1_movieFilePathFormat, name_43[index]);
             x1_GameMpeg2Play(path, 0);
             x1_xglRenderClearFrame();
             do {
                 x1_xglSleep();
-            } while (!(PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE));
+            } while (!(PAD1.pressed & PAD_CIRCLE));
             x1_xglRenderClearColor(CLEAR_COLOR_MENU);
         }
         x1_xglSleep();
@@ -1924,42 +1903,60 @@ static void XenoMovieCheck(void) {
     x1_xglFontLoad(1, 0);
 }
 
+/* ---- The hard disk device ----
+ *
+ * The console's device functions that the hard disk test called (device control, format,
+ * open, partition control, mount, unmount, folder creation, status change, write and close on
+ * the hdd0: and pfs: devices). The port has no hard disk (main/xgl_hdd.c answers as a console
+ * whose disk is not connected), so the status query gives that answer and every other
+ * operation reports that it has no counterpart and fails with "no such device". */
+
+static int HddDeviceStatus(void) {
+    return HDD_STATUS_NOT_CONNECTED;
+}
+
+static int HddDeviceCall(const char *operation, const char *target) {
+    zlog_write(zlog_channel("x1"), ZLOG_WARN,
+               "YajimaTest: %s of %s has no counterpart in the port (no hard disk device)", operation,
+               target != 0 ? target : "the device");
+    return HDD_ERROR_NO_DEVICE;
+}
+
 /* Formats the hdd device, then the pfs common partition. */
 static void HddTestFormat(void) {
-    int format_size;
     int status;
 
     printf(hdd_format_start_message);
-    status = sceFormat(hdd_device, 0, 0, 0);
+    status = HddDeviceCall("format", hdd_device);
     printf(hdd_format_result_format, status);
-    format_size = PFS_ZONE_SIZE;
-    status = sceFormat(pfs_device_name, hdd_common_device, &format_size, 4);
+    /* The original gave the pfs format the zone size PFS_ZONE_SIZE. */
+    status = HddDeviceCall("format", hdd_common_device);
     printf(hdd_pfs_format_result_format, status);
 }
 
 /* Closes all pfs partitions, then turns the HDD device off. */
 static void HddTestShutdown(void) {
     printf(hdd_shutdown_message);
-    sceDevctl(pfs_device_name, PDIOC_CLOSEALL, 0, 0, 0, 0);
-    sceDevctl(hdd_device_name, HDIOC_DEV9OFF, 0, 0, 0, 0);
+    HddDeviceCall("close all", pfs_device_name);
+    HddDeviceCall("power off", hdd_device_name);
 }
 
-/* Opens hdd_full_path and adds sub-partitions until sceIoctl2 reports an error. */
+/* Opens hdd_full_path and adds sub-partitions of hdd_partition_size until the device reports an error. */
 static void HddTestHddFull(void) {
     int handle;
     int status;
     int subcommand;
 
-    handle = sceOpen(hdd_full_path, SCE_RDWR | SCE_CREAT);
+    handle = HddDeviceCall("create", hdd_full_path);
     printf(hdd_create_partition_format, handle);
     for (subcommand = 0;; subcommand++) {
-        status = sceIoctl2(handle, HIOCADDSUB, hdd_partition_size, 3, 0, 0);
+        status = HddDeviceCall("add sub-partition", hdd_partition_size);
         printf(hdd_subcommand_format, subcommand, status);
         if (status < 0) {
             break;
         }
     }
-    status = sceClose(handle);
+    status = HddDeviceCall("close", hdd_full_path);
     printf(hdd_close_result_format, status);
 }
 
@@ -1967,7 +1964,7 @@ static void HddTestHddFull(void) {
 static void HddTestMountCommon(void) {
     int status;
 
-    status = sceMount(hdd_mount_point, hdd_common_device, 4, 0, 0);
+    status = HddDeviceCall("mount", hdd_common_device);
     printf(hdd_mount_result_format, status);
 }
 
@@ -1975,7 +1972,7 @@ static void HddTestMountCommon(void) {
 static void HddTestUnmountCommon(void) {
     int status;
 
-    status = sceUmount(hdd_mount_point);
+    status = HddDeviceCall("unmount", hdd_mount_point);
     printf(hdd_unmount_result_format, status);
 }
 
@@ -1984,10 +1981,10 @@ static void HddTestMakeYourSaves(void) {
     int zone_size;
     int zone_free;
 
-    zone_size = sceMkdir(hdd_your_saves_directory, SCE_DIR_MODE_RWX);
+    zone_size = HddDeviceCall("mkdir", hdd_your_saves_directory);
     printf(hdd_mkdir_result_format, zone_size);
-    zone_size = sceDevctl(hdd_mount_point, PDIOC_ZONESZ, 0, 0, 0, 0);
-    zone_free = sceDevctl(hdd_mount_point, PDIOC_ZONEFREE, 0, 0, 0, 0);
+    zone_size = HddDeviceCall("zone size", hdd_mount_point);
+    zone_free = HddDeviceCall("free zones", hdd_mount_point);
     printf(hdd_zone_size_format, zone_size);
     printf(hdd_zone_free_format, zone_free);
 }
@@ -1999,7 +1996,6 @@ static void HddTest1024Save(void) {
     int tens;
     int hundreds;
     int thousands;
-    SceStatRawWords directory_status;
 
     HddTestMountCommon();
     HddTestMakeYourSaves();
@@ -2011,7 +2007,7 @@ static void HddTest1024Save(void) {
         thousands = hundreds / 10;
         hdd_1024_directory_name[18] = (hundreds % 10) + '0';
         hdd_1024_directory_name[17] = (thousands % 10) + '0';
-        status = sceMkdir(hdd_1024_directory_name, SCE_DIR_MODE_RWX);
+        status = HddDeviceCall("mkdir", hdd_1024_directory_name);
         if ((folder_number++ & HDD_TEST_PRINT_INTERVAL_MASK) == 0) {
             printf(hdd_mkdir_status_format, hdd_1024_directory_name, status);
         }
@@ -2019,9 +2015,8 @@ static void HddTest1024Save(void) {
             printf(hdd_mkdir_status_format, hdd_1024_directory_name, status);
             break;
         }
-        /* Set only the 32-bit attribute word (byte 4); sceChstat copies the full 64-byte record. */
-        directory_status[SCE_STAT_ATTRIBUTE_WORD] = 0xc4a7;
-        status = sceChstat(hdd_1024_directory_name, directory_status, SCE_CST_ATTR);
+        /* The original set the attribute word of the folder's status record to 0xc4a7. */
+        status = HddDeviceCall("chstat", hdd_1024_directory_name);
         if (status < 0) {
             printf(hdd_chstat_failure_format, status);
             break;
@@ -2044,7 +2039,7 @@ static void HddTestDummyFolder(void) {
         hundreds = tens / 10;
         hdd_dummy_folder_name[7] = (tens % 10) + '0';
         hdd_dummy_folder_name[6] = (hundreds % 10) + '0';
-        mkdir_status = sceMkdir(hdd_dummy_folder_name, SCE_DIR_MODE_RWX);
+        mkdir_status = HddDeviceCall("mkdir", hdd_dummy_folder_name);
         printf(hdd_mkdir_status_format, hdd_dummy_folder_name, mkdir_status);
         if (mkdir_status < 0) {
             break;
@@ -2053,7 +2048,7 @@ static void HddTestDummyFolder(void) {
     HddTestUnmountCommon();
 }
 
-/* Fills the free zones of the mount point with a dummy file, written in chunks from the debug buffer. */
+/* Fills the free zones of the mount point with a dummy file, written in chunks from the scratch memory. */
 static void HddTestDummySave(void) {
     int zone_size;
     int chunk_size;
@@ -2066,14 +2061,14 @@ static void HddTestDummySave(void) {
     int close_status;
 
     HddTestMountCommon();
-    zone_size = sceDevctl(hdd_mount_point, PDIOC_ZONESZ, 0, 0, 0, 0);
-    remaining = sceDevctl(hdd_mount_point, PDIOC_ZONEFREE, 0, 0, 0, 0) - HDD_DUMMY_RESERVED_ZONES;
-    chunk_size = DEBUG_BUFFER_SIZE / zone_size;
+    zone_size = HddDeviceCall("zone size", hdd_mount_point);
+    remaining = HddDeviceCall("free zones", hdd_mount_point) - HDD_DUMMY_RESERVED_ZONES;
+    chunk_size = zone_size != 0 ? DEBUG_BUFFER_SIZE / zone_size : 0;
     printf(zoneStatusFormat, remaining, zone_size);
     printf(chunkStepFormat, chunk_size);
-    mkdir_status = sceMkdir(dummySaveFolderPath, SCE_DIR_MODE_RWX);
+    mkdir_status = HddDeviceCall("mkdir", dummySaveFolderPath);
     printf(mkdirStatusFormat, mkdir_status);
-    handle = sceOpen(dummySaveFilePath, SCE_WRONLY | SCE_TRUNC | SCE_CREAT, SCE_DIR_MODE_RWX);
+    handle = HddDeviceCall("create", dummySaveFilePath);
     printf(openHandleFormat, handle);
 
     counter = 0;
@@ -2088,7 +2083,8 @@ static void HddTestDummySave(void) {
             write_size = remaining * zone_size;
             remaining = 0;
         }
-        wrote = sceWrite(handle, (void *)DEBUG_BUFFER_BASE, write_size);
+        (void)write_size;
+        wrote = HddDeviceCall("write", dummySaveFilePath);
         printf(counterWroteFormat, counter, wrote);
         counter++;
         if (wrote < 0) {
@@ -2096,7 +2092,7 @@ static void HddTestDummySave(void) {
         }
     }
 
-    close_status = sceClose(handle);
+    close_status = HddDeviceCall("close", dummySaveFilePath);
     printf(hdd_close_result_format, close_status);
     HddTestUnmountCommon();
 }
@@ -2115,7 +2111,7 @@ static void HddTest(void) {
     int row;
     const char *use_title;
 
-    status = sceDevctl(hdd_device, HDIOC_STATUS, 0, 0, 0, 0);
+    status = HddDeviceStatus();
     printf(hdd_status_format, status);
     if ((unsigned int)status >= 2) {
         printf(hdd_status_error_format, status);
@@ -2127,14 +2123,14 @@ static void HddTest(void) {
     selection = 0;
     printf(hdd_free_format, x1_xglHddMcGetFree());
 
-    while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
+    while ((PAD1.button_state & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         int item;
 
         x1_xglFontDebugPrintf(0, 0, hdd_test_title);
-        if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_UP) {
+        if (PAD1.repeated & PAD_UP) {
             selection--;
         }
-        if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_DOWN) {
+        if (PAD1.repeated & PAD_DOWN) {
             selection++;
         }
         if (selection < 0) {
@@ -2143,7 +2139,7 @@ static void HddTest(void) {
         if (selection >= menu_count) {
             selection = 0;
         }
-        if ((PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) && hdd_test_menu[selection].action != 0) {
+        if ((PAD1.pressed & PAD_CIRCLE) && hdd_test_menu[selection].action != 0) {
             hdd_test_menu[selection].action();
         }
 
@@ -2177,13 +2173,14 @@ static const char *mt_GetPortName(int port) {
  */
 static void MemcardTest(void) {
     unsigned short port_status[2];
-    MemcardTestWork work;
-    McRequestParam list_request;
-    McRequestParam load_request;
-    McRequestParam check_request;
-    McRequestParam create_request;
+    unsigned int status_word;
+    MemcardTestWork work = {0, 0, 0};
+    McRequestArguments list_request;
+    McRequestArguments load_request;
+    McRequestArguments check_request;
+    McRequestArguments create_request;
     char progress[32];
-    McRequestParam save_request;
+    McRequestArguments save_request;
     struct HddExistRequest hdd_list_request;
     struct HddLoadRequest hdd_load_request;
     struct HddExistRequest hdd_check_request;
@@ -2191,8 +2188,9 @@ static void MemcardTest(void) {
     struct HddSaveRequest hdd_save_request;
     int sync_command;
     int sync_result;
-    struct HddTransferInfo *carddata = (struct HddTransferInfo *)MC_CARDDATA_BUFFER;
-    unsigned char *found = (unsigned char *)DEBUG_BUFFER_BASE;
+    unsigned char *scratch = yajima_work();
+    struct HddTransferInfo *carddata;
+    unsigned char *found;
     const char *name;
     char *bar;
     unsigned char *flags;
@@ -2208,20 +2206,37 @@ static void MemcardTest(void) {
     int done;
     int i;
 
+    if (scratch == 0)
+        return;
+    carddata = (struct HddTransferInfo *)(scratch + MC_CARDDATA_OFFSET);
+    found = scratch;
+    memset(&list_request, 0, sizeof(list_request));
+    memset(&load_request, 0, sizeof(load_request));
+    memset(&check_request, 0, sizeof(check_request));
+    memset(&create_request, 0, sizeof(create_request));
+    memset(&save_request, 0, sizeof(save_request));
+    memset(&hdd_list_request, 0, sizeof(hdd_list_request));
+    memset(&hdd_load_request, 0, sizeof(hdd_load_request));
+    memset(&hdd_check_request, 0, sizeof(hdd_check_request));
+    memset(&hdd_create_request, 0, sizeof(hdd_create_request));
+    memset(&hdd_save_request, 0, sizeof(hdd_save_request));
     port = -1;
     hdd = -99;
     state = MCTEST_STATE_INIT;
-    printf("carddata:%08x\n", carddata);
+    printf("carddata:%p\n", (void *)carddata);
     x1_xglCdReadFile("data\\carddata.new", carddata, 0, 0);
-    x1_xglMcSetMapName(MC_MAP_NAME_ENCEPHALON, MC_MAP_NAME_SIMULATOR);
-    printf("sizeof(sceMcIconSys):%d\n", SCE_MC_ICON_SYS_SIZE);
+    x1_xglMcSetMapName((const unsigned char *)MC_MAP_NAME_ENCEPHALON, (const unsigned char *)MC_MAP_NAME_SIMULATOR);
+    /* The original printed the size under the development kit's name of the icon record. */
+    printf("sizeof(McIconSys):%d\n", MC_ICON_SYS_SIZE);
     printf("sizeof(sSaveData):%d\n", SAVE_DATA_SIZE);
     printf("sizeof(carddata):%d\n", carddata->end - carddata->begin);
 
-    while ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
+    while ((PAD1.button_state & PAD_EXIT_COMBO) != PAD_EXIT_COMBO) {
         x1_xglFontDebugPrintf(0, 0, MC_TEXT_TITLE);
-        /* xglMcMain returns both ports' status halfwords as one word. */
-        *(unsigned int *)port_status = x1_xglMcMain();
+        /* xglMcMain returns both ports' status halfwords as one word, port 1 in the low half. */
+        status_word = (unsigned int)x1_xglMcMain();
+        port_status[0] = (unsigned short)(status_word & 0xFFFF);
+        port_status[1] = (unsigned short)(status_word >> 16);
         x1_xglFontDebugPrintf(64, 0, "%4x %4x", port_status[0], port_status[1]);
         /* A card port whose status is neither ready nor busy returns the test to INIT. */
         if (port >= 0 && port < MC_PORT_HDD) {
@@ -2262,10 +2277,10 @@ static void MemcardTest(void) {
             }
             if (port_status[0] == MC_PORT_READY || port_status[1] == MC_PORT_READY || hdd == 0) {
                 dir = 0;
-                if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_UP) {
+                if (PAD1.pressed & PAD_UP) {
                     dir = -1;
                 }
-                if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_DOWN) {
+                if (PAD1.pressed & PAD_DOWN) {
                     dir = 1;
                 }
                 if (dir != 0) {
@@ -2286,7 +2301,7 @@ static void MemcardTest(void) {
             } else {
                 work.result = -1;
             }
-            if (work.result != -1 && (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE)) {
+            if (work.result != -1 && (PAD1.pressed & PAD_CIRCLE)) {
                 if (work.result == MC_PORT_HDD) {
                     port = MC_PORT_HDD;
                     state = MCTEST_STATE_HDD_MENU_INIT;
@@ -2308,36 +2323,40 @@ static void MemcardTest(void) {
             x1_xglFontDebugPrintf(16, 64, MC_TEXT_SAVE);
             x1_xglFontDebugPrintf(16, 80, MC_TEXT_FORMAT);
             x1_xglFontDebugPrintf(16, 96, MC_TEXT_UNFORMAT);
-            menu_step = (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_UP) ? -1 : 0;
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_DOWN) {
+            menu_step = (PAD1.pressed & PAD_UP) ? -1 : 0;
+            if (PAD1.pressed & PAD_DOWN) {
                 menu_step = 1;
             }
             if (menu_step != 0) {
                 work.result = (work.result + menu_step + MC_MENU_ITEM_COUNT) % MC_MENU_ITEM_COUNT;
             }
             x1_xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 static unsigned char tbl_48[4] = {MCTEST_STATE_LOAD_LIST, MCTEST_STATE_SAVE_QUERY_FREE,
                                                   MCTEST_STATE_FORMAT_INIT, MCTEST_STATE_UNFORMAT_INIT};
 
-                if (PAD_U16_AT(PAD_OFS_HELD) & PAD_R1) {
+                if (PAD1.buttons & PAD_R1) {
                     state = MCTEST_STATE_INIT;
-                    sceMcSync(0, &sync_command, &sync_result);
+                    /* The original waited here for the card library's pending command and
+                     * printed its number and result. The port's card requests
+                     * complete inside xglMcMain, so none is pending: 0 and 0. */
+                    sync_command = 0;
+                    sync_result = 0;
                     printf("%d %d\n", sync_command, sync_result);
-                    x1_xglMcEasySave("/BISLPS-99999Dummy", (void *)DEBUG_BUFFER_BASE, MC_EASY_SAVE_DUMMY_SIZE);
+                    x1_xglMcEasySave("/BISLPS-99999Dummy", scratch, MC_EASY_SAVE_DUMMY_SIZE);
                 } else {
                     state = tbl_48[work.result];
                 }
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_INIT;
             }
             break;
 
         /* Load flow: list the card, pick a file, then read it into SaveData. */
         case MCTEST_STATE_LOAD_LIST:
-            list_request.file = -1;
-            list_request.data = found;
+            list_request.slot = -1;
+            list_request.buffer = found;
             x1_xglMcRequest(port, MC_REQ_EXIST, &list_request, &work.result);
             state = MCTEST_STATE_LOAD_CHECKING;
             break;
@@ -2355,7 +2374,7 @@ static void MemcardTest(void) {
 
         case MCTEST_STATE_LOAD_NO_FILE:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_LOAD_NO_FILE, work.file);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2363,10 +2382,10 @@ static void MemcardTest(void) {
         case MCTEST_STATE_LOAD_SELECT:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_LOAD);
             dir = 0;
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) {
+            if (PAD1.repeated & PAD_LEFT) {
                 dir = -1;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_RIGHT) {
+            if (PAD1.repeated & PAD_RIGHT) {
                 dir = 1;
             }
             if (dir != 0) {
@@ -2378,14 +2397,14 @@ static void MemcardTest(void) {
             } else {
                 x1_xglFontDebugPrintf(16, 64, MC_TEXT_FILE_PRESENT);
             }
-            if ((PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) && found[work.file] != 0) {
-                load_request.file = work.file;
-                load_request.data = x1_SaveData;
+            if ((PAD1.pressed & PAD_CIRCLE) && found[work.file] != 0) {
+                load_request.slot = work.file;
+                load_request.buffer = x1_SaveData;
                 load_request.size = SAVE_DATA_SIZE;
                 state = MCTEST_STATE_LOAD_READING;
                 x1_xglMcRequest(port, MC_REQ_LOAD, &load_request, &work.result);
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2414,20 +2433,20 @@ static void MemcardTest(void) {
 
         case MCTEST_STATE_SAVE_SELECT_FILE:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FREE, work.result);
-            save_file_step = (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) ? -1 : 0;
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_RIGHT) {
+            save_file_step = (PAD1.repeated & PAD_LEFT) ? -1 : 0;
+            if (PAD1.repeated & PAD_RIGHT) {
                 save_file_step = 1;
             }
             if (save_file_step != 0) {
                 work.file = (work.file + save_file_step + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
             x1_xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-                check_request.file = work.file;
+            if (PAD1.pressed & PAD_CIRCLE) {
+                check_request.slot = work.file;
                 x1_xglMcRequest(port, MC_REQ_EXIST, &check_request, &work.check);
                 state = MCTEST_STATE_SAVE_CHECKING_FILE;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2435,13 +2454,13 @@ static void MemcardTest(void) {
         case MCTEST_STATE_SAVE_CREATE_CONFIRM:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FREE, work.result);
             x1_xglFontDebugPrintf(16, 48, MC_TEXT_CREATE_CONFIRM);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
-                create_request.file = work.file;
-                create_request.data = carddata;
+            if (PAD1.pressed & PAD_CIRCLE) {
+                create_request.slot = work.file;
+                create_request.buffer = carddata;
                 x1_xglMcRequest(port, MC_REQ_CREATE, &create_request, &work.result);
                 state = MCTEST_STATE_SAVE_CREATING;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2449,7 +2468,7 @@ static void MemcardTest(void) {
         case MCTEST_STATE_SAVE_CREATING:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_CREATING);
             bar = progress;
-            for (done = 0; done < work.result; done++) {
+            for (done = 0; done < work.result && done < MC_CREATE_PROGRESS_STEPS; done++) {
                 *bar++ = '*';
             }
             for (; done < MC_CREATE_PROGRESS_STEPS; done++) {
@@ -2472,17 +2491,17 @@ static void MemcardTest(void) {
         case MCTEST_STATE_SAVE_OVERWRITE_CONFIRM:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_SAVE_FILE, work.file);
             x1_xglFontDebugPrintf(16, 48, MC_TEXT_OVERWRITE_CONFIRM);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 state = MCTEST_STATE_SAVE_START;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
 
         case MCTEST_STATE_SAVE_START:
-            save_request.file = work.file;
-            save_request.data = x1_SaveData;
+            save_request.slot = work.file;
+            save_request.buffer = x1_SaveData;
             save_request.size = SAVE_DATA_SIZE;
             state = MCTEST_STATE_SAVE_WRITING;
             x1_xglMcRequest(port, MC_REQ_SAVE, &save_request, &work.result);
@@ -2501,11 +2520,11 @@ static void MemcardTest(void) {
             /* fall through */
         case MCTEST_STATE_FORMAT_CONFIRM:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_FORMAT_CONFIRM);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 x1_xglMcRequest(port, MC_REQ_FORMAT, 0, &work.result);
                 state = MCTEST_STATE_FORMATTING;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2519,7 +2538,7 @@ static void MemcardTest(void) {
 
         case MCTEST_STATE_FORMAT_DONE:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_FORMAT_DONE);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2529,11 +2548,11 @@ static void MemcardTest(void) {
             /* fall through */
         case MCTEST_STATE_UNFORMAT_CONFIRM:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMAT_CONFIRM);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 x1_xglMcRequest(port, MC_REQ_UNFORMAT, 0, &work.result);
                 state = MCTEST_STATE_UNFORMATTING;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2547,7 +2566,7 @@ static void MemcardTest(void) {
 
         case MCTEST_STATE_UNFORMAT_DONE:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_UNFORMAT_DONE);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 state = MCTEST_STATE_MENU_INIT;
             }
             break;
@@ -2560,18 +2579,18 @@ static void MemcardTest(void) {
             x1_xglFontDebugPrintf(0, 32, "%s", mt_GetPortName(port));
             x1_xglFontDebugPrintf(16, 48, MC_TEXT_LOAD);
             x1_xglFontDebugPrintf(16, 64, MC_TEXT_SAVE);
-            hdd_menu_step = (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_UP) ? -1 : 0;
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_DOWN) {
+            hdd_menu_step = (PAD1.pressed & PAD_UP) ? -1 : 0;
+            if (PAD1.pressed & PAD_DOWN) {
                 hdd_menu_step = 1;
             }
             if (hdd_menu_step != 0) {
                 work.result = (work.result + hdd_menu_step + MC_HDD_MENU_ITEM_COUNT) % MC_HDD_MENU_ITEM_COUNT;
             }
             x1_xglFontDebugPrintf(8, work.result * 16 + 48, menu_cursor);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 state = tbl_49[work.result];
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_INIT;
             }
             break;
@@ -2589,7 +2608,7 @@ static void MemcardTest(void) {
 
         case MCTEST_STATE_HDD_LOAD_NO_FILE:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_LOAD_NO_FILE, work.file);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 state = MCTEST_STATE_HDD_MENU_INIT;
             }
             break;
@@ -2597,10 +2616,10 @@ static void MemcardTest(void) {
         case MCTEST_STATE_HDD_LOAD_SELECT:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_LOAD);
             dir = 0;
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_LEFT) {
+            if (PAD1.repeated & PAD_LEFT) {
                 dir = -1;
             }
-            if (PAD_U16_AT(PAD_OFS_REPEATED) & PAD_RIGHT) {
+            if (PAD1.repeated & PAD_RIGHT) {
                 dir = 1;
             }
             if (dir != 0) {
@@ -2612,7 +2631,7 @@ static void MemcardTest(void) {
             } else {
                 x1_xglFontDebugPrintf(16, 64, MC_TEXT_FILE_PRESENT);
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 if (found[work.file] != 0) {
                     hdd_load_request.card = work.file;
                     hdd_load_request.data = x1_SaveData;
@@ -2621,7 +2640,7 @@ static void MemcardTest(void) {
                     state = MCTEST_STATE_HDD_MENU_INIT;
                 }
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_HDD_MENU_INIT;
             }
             break;
@@ -2632,15 +2651,15 @@ static void MemcardTest(void) {
             /* fall through */
         case MCTEST_STATE_HDD_SAVE_SELECT_FILE:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
-            hdd_file_step = (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_LEFT) ? -1 : 0;
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_RIGHT) {
+            hdd_file_step = (PAD1.pressed & PAD_LEFT) ? -1 : 0;
+            if (PAD1.pressed & PAD_RIGHT) {
                 hdd_file_step = 1;
             }
             if (hdd_file_step != 0) {
                 work.file = (work.file + hdd_file_step + MC_SAVE_FILE_COUNT) % MC_SAVE_FILE_COUNT;
             }
             x1_xglFontDebugPrintf(16, 48, MC_TEXT_FILE_NUMBER, work.file);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 int exist;
 
                 hdd_check_request.card = work.file;
@@ -2651,7 +2670,7 @@ static void MemcardTest(void) {
                     state = MCTEST_STATE_HDD_MENU_INIT;
                 }
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_HDD_MENU_INIT;
             }
             break;
@@ -2659,14 +2678,14 @@ static void MemcardTest(void) {
         case MCTEST_STATE_HDD_SAVE_CREATE_CONFIRM:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
             x1_xglFontDebugPrintf(16, 48, MC_TEXT_CREATE_CONFIRM);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 hdd_create_request.status = work.file;
                 hdd_create_request.transfer.info = carddata;
                 hdd_create_request.dataSize = SAVE_DATA_SIZE;
                 printf("xglHddMcCreate():%d\n", x1_xglHddMcCreate(&hdd_create_request));
                 state = MCTEST_STATE_HDD_SAVE_WRITE;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_HDD_MENU_INIT;
             }
             break;
@@ -2674,10 +2693,10 @@ static void MemcardTest(void) {
         case MCTEST_STATE_HDD_SAVE_OVERWRITE_CONFIRM:
             x1_xglFontDebugPrintf(0, 32, MC_TEXT_HDD_SAVE_FREE, work.result);
             x1_xglFontDebugPrintf(16, 48, MC_TEXT_OVERWRITE_CONFIRM);
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+            if (PAD1.pressed & PAD_CIRCLE) {
                 state = MCTEST_STATE_HDD_SAVE_WRITE;
             }
-            if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CROSS) {
+            if (PAD1.pressed & PAD_CROSS) {
                 state = MCTEST_STATE_HDD_MENU_INIT;
             }
             break;
@@ -2692,19 +2711,18 @@ static void MemcardTest(void) {
         }
 
         /* Triangle fills the save flags with random bytes. */
-        if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_TRIANGLE) {
-            flags = SAVE_FLAGS;
+        if (PAD1.pressed & PAD_TRIANGLE) {
+            flags = save_flags();
             for (i = 0; i < SAVE_FLAGS_COUNT; i++) {
                 *flags++ = x1_xglSRand();
             }
         }
-        shown_flags = SAVE_FLAGS;
+        shown_flags = save_flags();
         x1_xglFontDebugPrintf(16, 128, "%2x %2x %2x %2x %2x %2x %2x %2x", shown_flags[0], shown_flags[1], shown_flags[2],
-                           shown_flags[3], shown_flags[4], shown_flags[5], shown_flags[6], shown_flags[7]);
+                              shown_flags[3], shown_flags[4], shown_flags[5], shown_flags[6], shown_flags[7]);
         x1_xglSleep();
     }
 }
-
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
  * same section. */
 const char x1_xtxListPathFormat[16] = "host0:%s.lst";
@@ -2734,7 +2752,7 @@ const char x1_fontLabel[8] = "FONT";
 static char selectText[8] = "SELECT";
 
 /* Returns the start of the line after the next newline, or 0 at the end of the text. */
-static char *xtxdec_nextline(char *text) {
+static __attribute__((unused)) char *xtxdec_nextline(char *text) {
     while (*text != '\n') {
         if ((unsigned char)*text == 0)
             return 0;
@@ -2746,7 +2764,7 @@ static char *xtxdec_nextline(char *text) {
 
 /* Parses the decimal number at text into *value (when value is not null), then returns the position after the next
  * comma. */
-static char *xtxdec_getdec(char *text, int *value) {
+static __attribute__((unused)) char *xtxdec_getdec(char *text, int *value) {
     int number = 0;
 
     while (*text == ' ' || *text == '\t') {
@@ -2766,7 +2784,7 @@ static char *xtxdec_getdec(char *text, int *value) {
 }
 
 /* Stores value as four little-endian bytes. */
-static void xtxdec_put4byte(LittleEndianWord *destination, int value) {
+static __attribute__((unused)) void xtxdec_put4byte(LittleEndianWord *destination, int value) {
     (*destination)[0] = value;
     (*destination)[1] = value >> 8;
     (*destination)[2] = value >> 16;
@@ -2774,197 +2792,32 @@ static void xtxdec_put4byte(LittleEndianWord *destination, int value) {
 }
 
 /*
- * Decodes the XTX image named by filename: loads its textures to the GS, then
- * writes each entry of the list file as a BMP file on host0. Returns -1 when the
- * list or image file is missing or malformed.
+ * Decoded the XTX image named by filename for the developers: read the list file
+ * host0:<name>.lst and the set host0:<name>.xtx from the developer's PC, uploaded the set's
+ * rectangles to the console's texture memory, read each entry of the list back from there
+ * (its palette and its rows) and wrote it as a BMP file to the PC. Returned -1 when the list
+ * or the set could not be read or was malformed.
+ *
+ * Neither the PC's file system nor a readback of the console's texture memory has a
+ * counterpart in the port: the converter decodes texture sets offline (zconv texturepng).
+ * The port gives the answer of a console without the PC connection: the open of the list
+ * fails, its report is printed as the original printed it, and the decode returns -1.
  */
 static int xtxdec_sub(char *filename) {
     char path[256];
-    unsigned char load_image[96];
-    unsigned char store_image[112];
-    int bits_per_pixel;
-    int left;
-    int top;
-    int width;
-    int height;
-    int origin_x;
-    int origin_y;
-    int palette_size;
-    int count;
-    int tbw;
-    int i;
-    int j;
-    int fd;
-    int read_size;
-    unsigned int dimensions;
-    int pixel_width;
-    char *line;
-    char *src_name;
-    char *dst;
-    unsigned char *out;
-    unsigned char *vram_dst;
-    XtxImageEntry *entry;
-    XtxHeader *header;
-    unsigned char *bmp;
-    unsigned char *palette;
-    int status;
 
-    tbw = 64;
-    bmp = (unsigned char *)XTX_BMP_BUFFER;
     sprintf(path, x1_xtxListPathFormat, filename);
-    memset((void *)XTX_LIST_BUFFER, 0, XTX_LIST_BUFFER_SIZE);
-    fd = sceOpen(path, SCE_RDONLY);
-    read_size = sceRead(fd, (void *)XTX_LIST_BUFFER, XTX_LIST_BUFFER_SIZE);
-    printf(x1_xtxReadFormat, fd, path, read_size);
-    sceClose(fd);
-    if (((XtxHeader *)XTX_LIST_BUFFER)->magic[0] != XTX_MAGIC_0 ||
-        ((XtxHeader *)XTX_LIST_BUFFER)->magic[1] != XTX_MAGIC_1)
-        return -1;
-    line = xtxdec_nextline((char *)XTX_LIST_BUFFER);
-    if (line == 0)
-        return -1;
-    line = xtxdec_nextline(line);
-    if (line == 0)
-        return -1;
-    sprintf(path, x1_xtxFilePathFormat, filename);
-    memset((void *)XTX_IMAGE_BUFFER, 0, XTX_IMAGE_HEADER_CLEAR_SIZE);
-    fd = sceOpen(path, SCE_RDONLY);
-    count = 0;
-    read_size = sceRead(fd, (void *)XTX_IMAGE_BUFFER, XTX_IMAGE_BUFFER_SIZE);
-    printf(x1_xtxReadFormat, fd, path, read_size);
-    sceClose(fd);
-    x1_xglSleep();
-    sceGsSyncPath(0, 0);
-    header = (XtxHeader *)XTX_IMAGE_BUFFER;
-    entry = (XtxImageEntry *)((char *)header + header->table_offset);
-    for (; count < header->image_count; count++) {
-        dimensions = entry->dimensions;
-        pixel_width = dimensions & 0xFFFF;
-        if (dimensions == pixel_width)
-            tbw = (pixel_width + 63) >> 6;
-        else
-            tbw = dimensions >> 16;
-        printf(x1_xtxTbwFormat, tbw, entry->vram_address);
-        sceGsSetDefLoadImage(load_image, (entry->vram_address + XTX_GS_VRAM_OFFSET) >> 6, tbw, SCE_GS_PSMCT32, 0, 0,
-                             pixel_width, entry->height);
-        FlushCache(0);
-        sceGsExecLoadImage(load_image, (void *)(XTX_IMAGE_BUFFER + XTX_IMAGE_DATA_OFFSET + entry->data_offset));
-        entry++;
-    }
-    /* One BMP file per list line. */
-    while (line != 0) {
-        dst = path;
-        for (src_name = h_50; *src_name != 0; src_name++)
-            *dst++ = *src_name;
-        if (*line != '"')
-            return -1;
-        line++;
-        dst = path + 6;
-        while (*line != '"') {
-            *dst++ = *line;
-            if (*line == '\\')
-                dst = path + 6;
-            line++;
-        }
-        *dst = 0;
-        out = (unsigned char *)(XTX_BMP_BUFFER + BMP_OFS_PALETTE);
-        status = 0;
-        line = xtxdec_getdec(line + 2, 0);
-        line = xtxdec_getdec(line, &bits_per_pixel);
-        line = xtxdec_getdec(line, 0);
-        line = xtxdec_getdec(line, &left);
-        line = xtxdec_getdec(line, &top);
-        line = xtxdec_getdec(line, &width);
-        line = xtxdec_getdec(line, &height);
-        line = xtxdec_getdec(line, 0);
-        line = xtxdec_getdec(line, &origin_x);
-        line = xtxdec_getdec(line, &origin_y);
-        printf(x1_xtxEntryFormat, path, bits_per_pixel, left, top, width, height, origin_x, origin_y);
-        /* Read the palette from VRAM: 16 entries at 4 bpp, 256 at 8 bpp. */
-        switch (bits_per_pixel) {
-        default: palette_size = 0; break;
-        case 4:
-            sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw, SCE_GS_PSMCT32, origin_x, origin_y, 8, 2);
-            FlushCache(0);
-            sceGsExecStoreImage(store_image, (void *)XTX_SCRATCH_BUFFER);
-            palette_size = 64;
-            break;
-        case 8:
-            vram_dst = (unsigned char *)XTX_SCRATCH_BUFFER;
-            for (i = 0; i < 16; i += 2) {
-                for (j = 0; j < 16; j += 8) {
-                    sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw, SCE_GS_PSMCT32, origin_x + j,
-                                          origin_y + i, 8, 2);
-                    FlushCache(0);
-                    sceGsExecStoreImage(store_image, vram_dst);
-                    vram_dst += 64;
-                }
-            }
-            palette_size = 1024;
-            break;
-        }
-        /* Reorder each palette entry into BMP byte order (B, G, R, 0). */
-        palette = (unsigned char *)XTX_SCRATCH_BUFFER;
-        for (i = 0; i < palette_size; i += 4) {
-            out[0] = palette[i + 2];
-            out[1] = palette[i + 1];
-            out[2] = palette[i];
-            out[3] = 0;
-            out += 4;
-        }
-        /* Copy the rows from the last to the first. */
-        for (i = height - 1; i >= 0; i--) {
-            j = 0;
-            switch (bits_per_pixel) {
-            case 4: break;
-            case 8:
-                sceGsSetDefStoreImage(store_image, XTX_GS_VRAM_BLOCK, tbw * 2, SCE_GS_PSMT8, left, top + i, width, 1);
-                j = width;
-                break;
-            case 16:
-            case 24:
-            case 32: break;
-            }
-            if (out != 0) {
-                FlushCache(0);
-                sceGsExecStoreImage(store_image, (void *)XTX_SCRATCH_BUFFER);
-                memcpy(out, (void *)XTX_SCRATCH_BUFFER, j);
-                out += j;
-            }
-        }
-        /* Fill the BMP headers; i is the total file size. */
-        i = out - bmp;
-        out = (unsigned char *)(XTX_BMP_BUFFER + BMP_OFS_INFO_HEADER);
-        vram_dst = (unsigned char *)XTX_BMP_BUFFER;
-        *vram_dst++ = 'B';
-        *vram_dst++ = 'M';
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_FILE_SIZE), i);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_RESERVED), 0);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_PIXEL_OFFSET), palette_size + BMP_HEADERS_SIZE);
-        xtxdec_put4byte((LittleEndianWord *)out, BMP_INFO_HEADER_SIZE);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_WIDTH), width);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_HEIGHT), height);
-        out[12] = 1;
-        out[13] = 0;
-        out[14] = bits_per_pixel;
-        out[15] = 0;
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_COMPRESSION), 0);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_IMAGE_SIZE), 0);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_X_PIXELS_PER_METER), 0);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_Y_PIXELS_PER_METER), 0);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_COLORS_USED), 0);
-        xtxdec_put4byte((LittleEndianWord *)(XTX_BMP_BUFFER + BMP_OFS_COLORS_IMPORTANT), 0);
-        fd = sceOpen(path, SCE_WRONLY | SCE_TRUNC | SCE_CREAT);
-        sceWrite(fd, (void *)XTX_BMP_BUFFER, i);
-        sceClose(fd);
-        line = xtxdec_nextline(line);
-    }
-    return status;
+    zlog_write(zlog_channel("x1"), ZLOG_WARN,
+               "XtxDecode: %s is a file of the developer's PC and the decoding read the console's texture memory "
+               "back: neither has a counterpart in the port",
+               path);
+    printf(x1_xtxReadFormat, HDD_ERROR_NO_DEVICE, path, HDD_ERROR_NO_DEVICE);
+    return -1;
 }
 
 /* Draws the XTX status line; returns 1 when the exit combo is held. */
 static int xtxdec_sleep(void) {
-    if ((PAD_U64_AT(PAD_OFS_HELD) & PAD_EXIT_COMBO) == PAD_EXIT_COMBO) {
+    if ((PAD1.button_state & PAD_EXIT_COMBO) == PAD_EXIT_COMBO) {
         return 1;
     }
     x1_xglFontDebugPrintf(0, 0, xtxDecodeText);
@@ -2976,7 +2829,7 @@ static int xtxdec_sleep(void) {
 static void xtxdec_error(int y, const char *message) {
     while (xtxdec_sleep() == 0) {
         x1_xglFontDebugPrintf(0, y, message);
-        if (PAD_U16_AT(PAD_OFS_PRESSED) & PAD_CIRCLE) {
+        if (PAD1.pressed & PAD_CIRCLE) {
             break;
         }
     }
@@ -3019,10 +2872,10 @@ static void XtxDecode(void) {
 }
 
 /* Calls a list of tya functions with zero arguments. */
-static void Dummy(void) {
+static __attribute__((unused)) void Dummy(void) {
     x1_tyaCaptureStart(0, 0);
     x1_tyaCaptureEnd();
-    x1_tyaElevatorTask(0);
+    x1_tyaElevatorTask(0, 0);
     x1_tyaMenuBgEntry(0, 0);
     x1_tyaDisplaySetting(0);
     x1_tyaDrawGauge(0);
@@ -3033,14 +2886,14 @@ void x1_YajimaTest(void) {
     int selection;
     XglClock clock;
 
-    x1_PadData.bytes[PAD_OFS_HORIZONTAL_DEAD_ZONE] = YAJIMA_PAD_DEAD_ZONE;
-    x1_PadData.bytes[PAD_OFS_VERTICAL_DEAD_ZONE] = YAJIMA_PAD_DEAD_ZONE;
+    PAD1.horizontal_dead_zone = YAJIMA_PAD_DEAD_ZONE;
+    PAD1.vertical_dead_zone = YAJIMA_PAD_DEAD_ZONE;
     x1_xglRenderClearFrame();
     x1_xglRenderClearColor(CLEAR_COLOR_MENU);
 
     for (;;) {
         x1_xglMenuInitial();
-        m_54.selection = &selection;
+        m_54.result_out = &selection;
         selection = 0;
         x1_xglMenuOpen(-1, &m_54);
         while (selection == 0) {

@@ -129,7 +129,10 @@ void x1_ControlEntry(void *argument) {
 
     for (;;) {
         x1_xglCdLoadOverlay(OVERLAY_TITLE);
-        selection = x1_Title();
+        /* A test program asked for with the game argument test= takes the place of what the
+         * title returns, once (x1_boot.h). */
+        if (!x1_boot_take_test_selection(&selection))
+            selection = x1_Title();
         destination = x1_title_destination(selection);
         if (destination == 0 || destination->entry == 0) {
             continue;
