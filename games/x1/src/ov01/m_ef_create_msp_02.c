@@ -8,8 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #include <math.h>
 
@@ -129,10 +128,7 @@ static void fnMSP02_PR000(void *self, void *workArea) {
     if (effect->frame < MSP02_FLIGHT_FRAMES) {
         QuadwordCopy(&effect->previousPosition, &effect->position);
         /* position.xyz += velocity.xyz, leaving position.w alone. */
-        x1_vu0_lqc2(1, &effect->position);
-        x1_vu0_lqc2(2, &effect->velocity);
-        x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-        x1_vu0_sqc2(1, &effect->position);
+        effect->position = x1_vec_add_xyz(effect->position, effect->velocity);
         QuadwordCopy(&effect->previousTarget, &effect->target);
 
         /* Every seventh frame the emitter picks a new swing. */
@@ -147,21 +143,19 @@ static void fnMSP02_PR000(void *self, void *workArea) {
         }
 
         x1_MMathRotateMatrixYX(&matrix, 0, &effect->rotation);
-        /* matrix[3] = position, keeping the W lane of vf0. */
-        x1_vu0_lqc2(1, &effect->position);
-        x1_vu0_vmove(X1_VU0_W, 1, 0);
-        x1_vu0_sqc2(1, matrix[3]);
+        /* matrix[3] = position with w = 1. */
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(effect->position, 1.0f));
 
         /* The swing offset in the rotated frame: cosine into x and sine into y, both scaled
          * by the spread. */
-        x1_vu0_sqc2(0, &work);
+        work = x1_vec_origin();
         {
             float cosine;
             float sine;
 
-            Vu0Cos(cosine, effect->angle);
+            cosine = x1_vec_cos(effect->angle);
             work.x = cosine * effect->spread;
-            Vu0Sin(sine, effect->angle);
+            sine = x1_vec_sin(effect->angle);
             work.y = sine * effect->spread;
         }
 
@@ -179,11 +173,8 @@ static void fnMSP02_PR000(void *self, void *workArea) {
         effect->turn.y = work.y;
 
         /* lead = (0, 0, 0, 1), work = tip - target (xyz). */
-        x1_vu0_sqc2(0, &lead);
-        x1_vu0_lqc2(1, &tip);
-        x1_vu0_lqc2(2, &effect->target);
-        x1_vu0_vsub(X1_VU0_XYZ, 1, 1, 2);
-        x1_vu0_sqc2(1, &work);
+        lead = x1_vec_origin();
+        work = x1_vec_sub_xyz(tip, effect->target);
 
         /* How far the target has to travel sideways to reach the new heading: the distance
          * left to cover, times the tangent of the angle still to be turned through on that
@@ -195,13 +186,8 @@ static void fnMSP02_PR000(void *self, void *workArea) {
 
         /* work = target + velocity (xyz), which becomes the translation the lead offset is
          * rotated about. */
-        x1_vu0_lqc2(1, &effect->target);
-        x1_vu0_lqc2(2, &effect->velocity);
-        x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-        x1_vu0_sqc2(1, &work);
-        x1_vu0_lqc2(1, &work);
-        x1_vu0_vmove(X1_VU0_W, 1, 0);
-        x1_vu0_sqc2(1, matrix[3]);
+        work = x1_vec_add_xyz(effect->target, effect->velocity);
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(work, 1.0f));
         x1_MMathApplyMatrix(&effect->target, &matrix, &lead);
     }
 
@@ -217,19 +203,17 @@ static void fnMSP02_PR000(void *self, void *workArea) {
     /* Clear the head slot. It is refilled below while the effect is young. */
     effect->active[0] = 0;
     for (point = 0; point < MSP02_TRAIL_POINTS; point++)
-        x1_vu0_sqc2(0, &effect->points[0][point]);
+        effect->points[0][point] = x1_vec_origin();
 
     if (effect->frame < MSP02_FLIGHT_FRAMES) {
         effect->active[0] = 1;
         for (point = 0; point < MSP02_TRAIL_POINTS; point++) {
             x1_MMathVectorInterpolation(&work, &effect->target, &effect->previousTarget, (float)point * 0.5f);
             x1_MMathRotateMatrixYX(&matrix, 0, &effect->rotation);
-            x1_vu0_lqc2(1, &work);
-            x1_vu0_vmove(X1_VU0_W, 1, 0);
-            x1_vu0_sqc2(1, matrix[3]);
+            x1_vec_set_row(matrix, 3, x1_vec_with_w(work, 1.0f));
 
             /* A small random spray around the interpolated trail point. */
-            x1_vu0_sqc2(0, &work);
+            work = x1_vec_origin();
             work.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             work.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
             x1_MMathApplyMatrix(&effect->points[0][point], &matrix, &work);
@@ -253,9 +237,7 @@ static void fnMSP02_DM000(void *self, void *workArea) {
 
         x1_MMathRotateMatrixYX(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vu0_lqc2(1, &effect->target);
-        x1_vu0_vmove(X1_VU0_W, 1, 0);
-        x1_vu0_sqc2(1, matrix[3]);
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(effect->target, 1.0f));
 
         x1_MEfDrawModel(&matrix, (NmlModel *)effect->request.primary_image_data,
                         (const char *)effect->request.secondary_image_data);

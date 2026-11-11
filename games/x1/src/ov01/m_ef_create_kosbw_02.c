@@ -9,8 +9,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 #include "ov01/m_ef_create_kosbw_02.h"
 
 #define KOSBW02_TRAIL_SLOTS 10
@@ -74,9 +73,7 @@ int x1_MEfCreate_KOSBW02(MEfObjRecord *self) {
     x1_MEfCalcAngle(&angle_vector, &state->target_point, &state->start_point);
     angle_vector.z = (float)(short)state->request.spawn_parameter * 0.017453292f;
     x1_MMathRotateMatrixYXZ(&state->matrix, 0, &angle_vector);
-    x1_vu0_lqc2(1, &state->midpoint);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_sqc2(1, state->matrix[3]);
+    x1_vec_set_row(state->matrix, 3, x1_vec_with_w(state->midpoint, 1.0f));
     state->angle = 0.0f;
     state->angle_step = 0.12566371f;
     QuadwordCopy(&state->position, &state->start_point);
@@ -113,10 +110,10 @@ static void fnKOSBW02_PR000(void *self, void *workArea) {
     (void)self;
     if (work->frame < KOSBW02_FLIGHT_FRAMES) {
         QuadwordCopy(&work->previous_position, &work->position);
-        x1_vu0_sqc2(0, &work_vector);
-        Vu0Sin(sine, work->angle);
+        work_vector = x1_vec_origin();
+        sine = x1_vec_sin(work->angle);
         work_vector.x = work->half_length * sine;
-        Vu0Cos(cosine, work->angle);
+        cosine = x1_vec_cos(work->angle);
         work_vector.z = work->half_length * cosine;
         x1_MMathApplyMatrix(&work->position, &work->matrix, &work_vector);
         work->angle = work->angle + work->angle_step;
@@ -133,17 +130,15 @@ static void fnKOSBW02_PR000(void *self, void *workArea) {
 
     work->active[0] = 0;
     for (point = 0; point < KOSBW02_TRAIL_POINTS; point++)
-        x1_vu0_sqc2(0, &work->points[0][point]);
+        work->points[0][point] = x1_vec_origin();
 
     if (work->frame < KOSBW02_FLIGHT_FRAMES) {
         work->active[0] = 1;
         for (point = 0; point < KOSBW02_TRAIL_POINTS; point++) {
             x1_MMathVectorInterpolation(&work_vector, &work->position, &work->previous_position, (float)point / 3.0f);
             x1_MMathRotateMatrixYX(&matrix, 0, &work->rotation);
-            x1_vu0_lqc2(1, &work_vector);
-            x1_vu0_vmove(X1_VU0_W, 1, 0);
-            x1_vu0_sqc2(1, matrix[3]);
-            x1_vu0_sqc2(0, &work_vector);
+            x1_vec_set_row(matrix, 3, x1_vec_with_w(work_vector, 1.0f));
+            work_vector = x1_vec_origin();
             work_vector.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             work_vector.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
             x1_MMathApplyMatrix(&work->points[0][point], &matrix, &work_vector);
@@ -160,9 +155,7 @@ static void fnKOSBW02_DM000(void *self, void *workArea) {
     (void)self;
     if (work->frame < KOSBW02_FLIGHT_FRAMES) {
         x1_MMathRotateMatrixYXZ(&matrix, 0, &work->rotation);
-        x1_vu0_lqc2(1, &work->position);
-        x1_vu0_vmove(X1_VU0_W, 1, 0);
-        x1_vu0_sqc2(1, matrix[3]);
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(work->position, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }

@@ -8,8 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 #include "m_ef_create_solb.h"
 
 #define SOLB_TRAIL_LENGTH 31
@@ -98,16 +97,12 @@ static void makePath(SolbState *state) {
 
     x1_MEfGetActorMatrix(&actorMatrix, state->request.spawn_context2, state->request.command_flag);
     x1_MMathApplyMatrix(&worldOrigin, &actorMatrix, (const Vector4 *)state->request.position);
-    x1_vu0_lqc2(1, &worldOrigin);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_sqc2(1, actorMatrix[3]);
+    x1_vec_set_row(actorMatrix, 3, x1_vec_with_w(worldOrigin, 1.0f));
 
     /* The rotation of the point's matrix alone: its translation row becomes the origin. */
     QuadwordCopyMatrix(&matrix, &actorMatrix);
-    x1_vu0_sqc2(0, &direction);
-    x1_vu0_lqc2(1, &direction);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_sqc2(1, matrix[3]);
+    direction = x1_vec_origin();
+    x1_vec_set_row(matrix, 3, direction);
 
     direction.x = 1.0f;
     x1_MMathApplyMatrix(&direction, &matrix, &direction);
@@ -125,10 +120,7 @@ static void makePath(SolbState *state) {
         x1_MMathApplyMatrix(&direction, &headingMatrix, &offset[i]);
         x1_MMathApplyMatrix(&direction, &pitchMatrix, &direction);
         x1_MMathApplyMatrix(&direction, &yawMatrix, &direction);
-        x1_vu0_lqc2(1, &direction);
-        x1_vu0_lqc2(2, &worldOrigin);
-        x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-        x1_vu0_sqc2(1, &state->control[i]);
+        x1_vec_store(&state->control[i], x1_vec_add_xyz(direction, worldOrigin));
         x1_MMathRotateMatrixY(&yawMatrix, &yawMatrix, sweepStep);
     }
 }
@@ -191,7 +183,7 @@ static void fnSOLB_PR000(void *self, void *workArea) {
     state->active[0] = 0;
     state->birth_age[0] = 0;
     head = &state->trail[0];
-    x1_vu0_sqc2(0, head);
+    x1_vec_store(head, x1_vec_origin());
 
     if (state->age < SOLB_TRAVEL_FRAMES) {
         state->active[0] = 1;
@@ -219,9 +211,7 @@ static void solbTrailMatrix(Matrix4 *matrix, SolbState *state, int i) {
 
     x1_MEfCalcAngle(&aim, point, &state->trail[i + 1]);
     x1_MMathRotateMatrixYXZ(matrix, 0, &aim);
-    x1_vu0_lqc2(1, point);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_sqc2(1, (*matrix)[3]);
+    x1_vec_set_row(*matrix, 3, x1_vec_with_w(x1_vec_load(point), 1.0f));
 }
 
 /* Projects a point of the trail into a vertex, counting down the points after one outside
@@ -272,7 +262,7 @@ static void fnSOLB_DP000(void *self, void *workArea) {
 
         clip = 0;
         drawn = 0;
-        Vu0SetOrigin(&lead);
+        lead = x1_vec_origin();
         for (i = 0; i < SOLB_TRAIL_DRAWN; i++) {
             MGsVertex *vertex = &vertices[drawn * 2];
 
@@ -329,20 +319,20 @@ static void fnSOLB_DP000(void *self, void *workArea) {
                 color[3] = alpha;
             }
             solbTrailMatrix(&matrix, state, j);
-            Vu0SetOrigin(&aim);
+            aim = x1_vec_origin();
             if (j != 0 && j < SOLB_TRAIL_DRAWN - 1) {
                 if (pass < SOLB_FIBER_COUNT) {
                     width = (float)j * 0.2094395f;
                     width = width + (float)pass * 1.0471975f;
-                    Vu0Cos(aim.x, width);
+                    aim.x = x1_vec_cos(width);
                     aim.x = aim.x * 0.1f;
-                    Vu0Sin(aim.y, width);
+                    aim.y = x1_vec_sin(width);
                     aim.y = aim.y * 0.1f;
                 } else {
                     width = x1_MMathMakeRandom2PI();
-                    Vu0Cos(aim.x, width);
+                    aim.x = x1_vec_cos(width);
                     aim.x = aim.x * 0.25f;
-                    Vu0Sin(aim.y, width);
+                    aim.y = x1_vec_sin(width);
                     aim.y = aim.y * 0.25f;
                 }
             }

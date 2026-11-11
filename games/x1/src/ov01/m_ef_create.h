@@ -35,7 +35,7 @@ int x1_MEfCreate_DORA(MEfObjRecord *self);
 #include "main/m_ef_obj.h"
 #include "main/xgl_2.h"
 #include "ov01/m_ef.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 /* The camera of the effect objects (main/m_ef_obj.c). */
 extern MEfObjCamParams x1_mefCamParams;

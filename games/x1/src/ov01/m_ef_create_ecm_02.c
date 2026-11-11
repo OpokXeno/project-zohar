@@ -8,7 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #define ECM02_HISTORY 21
 #define ECM02_TRAIL_DRAWN 20
@@ -88,7 +88,7 @@ static void makeCoord(Vector4 *destination, float radius, float angle, ECM02Work
     Vector4 local;
 
     /* Only z (0.0) and w (1.0) of the origin survive: x and y are written below. */
-    x1_vu0_sqc2(0, &local);
+    local = x1_vec_origin();
 
     local.x = radius * 0.454545468f + 0.5f;
     local.y = -radius;

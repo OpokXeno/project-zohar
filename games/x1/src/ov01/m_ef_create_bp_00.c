@@ -10,8 +10,7 @@
 #include "m_ef_create.h"
 #include "m_ef_create_bp_00.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #define BP00_HIT_FRAME 0x21
 #define BP00_LIFETIME 0x2D
@@ -23,31 +22,25 @@ static void fnBP00_PO000(void *self, void *workArea);
 
 /* destination.xyz = left.xyz + right.xyz, w is kept. */
 static void bp00AddVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
-    x1_vu0_lqc2(1, left);
-    x1_vu0_lqc2(2, right);
-    x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-    x1_vu0_sqc2(1, destination);
+    *destination = x1_vec_add_xyz(*left, *right);
 }
 
 /* destination.xyz = left.xyz - right.xyz, w is left's. */
 static void bp00SubVectorXYZ(Vector4 *destination, const Vector4 *left, const Vector4 *right) {
-    x1_vu0_lqc2(1, left);
-    x1_vu0_lqc2(2, right);
-    x1_vu0_vsub(X1_VU0_XYZ, 1, 1, 2);
-    x1_vu0_sqc2(1, destination);
+    *destination = x1_vec_sub_xyz(*left, *right);
 }
 
 static float bp00Cos(float angle) {
     float cosine;
 
-    Vu0Cos(cosine, angle);
+    cosine = x1_vec_cos(angle);
     return cosine;
 }
 
 static float bp00Sin(float angle) {
     float sine;
 
-    Vu0Sin(sine, angle);
+    sine = x1_vec_sin(angle);
     return sine;
 }
 
@@ -75,10 +68,7 @@ int x1_MEfCreate_BP00(MEfObjRecord *self) {
     x1_MMathCalcVectorMatrix(&direction, &actorMatrix);
     /* vectorOrigin[0].xyz = direction.xyz * -0.65, the first strand's per-frame step back
      * along the actor's facing. */
-    x1_vu0_lqc2(1, &direction);
-    x1_vu0_qmtc2_word(2, x1_float_bits(-0.65f));
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 1, 1, 2, X1_LANE_X);
-    x1_vu0_sqc2(1, &work->vectorOrigin[0]);
+    x1_vec_store(&work->vectorOrigin[0], x1_vec_scale_xyz(direction, -0.65f));
 
     self->head.exec1st[0] = fnBP00_PR000;
     self->head.exec2nd[0] = fnBP00_DP000;

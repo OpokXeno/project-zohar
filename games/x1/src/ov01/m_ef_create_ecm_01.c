@@ -9,8 +9,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #define ECM01_ACTIVE_FRAMES 60
 #define ECM01_HISTORY_COUNT 31
@@ -167,27 +166,21 @@ static void fnECM01_DP000(void *self, void *workArea) {
                 }
                 /* Build the segment's rotation, then place its two vertices on the arc. */
                 x1_MMathRotateMatrixYX(&matrix, 0, &work->angles);
-                x1_vu0_lqc2(1, &currentPosition);
-                x1_vu0_vmove(X1_VU0_W, 1, 0);
-                x1_vu0_sqc2(1, matrix[3]);
+                x1_vec_set_row(matrix, 3, x1_vec_with_w(currentPosition, 1.0f));
                 angle = work->initial_angle + work->angle_step * (float)(work->frame - segment);
-                Vu0SetOrigin(&point);
-                Vu0Sin(angle, angle);
+                point = x1_vec_origin();
+                angle = x1_vec_sin(angle);
                 point.y = radius * angle;
                 x1_MMathApplyMatrix(&point, &matrix, &point);
-                x1_vu0_lqc2(1, &point);
-                x1_vu0_vmove(X1_VU0_W, 1, 0);
-                x1_vu0_sqc2(1, matrix[3]);
-                x1_vu0_lqc2(1, matrix[3]);
-                x1_vu0_vmove(X1_VU0_W, 1, 0);
-                x1_vu0_sqc2(1, &point);
+                x1_vec_set_row(matrix, 3, x1_vec_with_w(point, 1.0f));
+                point = x1_vec_with_w(x1_vec_row(matrix, 3), 1.0f);
                 if (x1_MMathRotTransPersClip(&vertex[0], screen, view, &point)) {
                     clip = 2;
                 } else if (clip != 0) {
                     clip--;
                     x1_MGsMarkVertex(&vertex[0]);
                 }
-                Vu0SetOrigin(&point);
+                point = x1_vec_origin();
                 point.y = width;
                 x1_MMathApplyMatrix(&point, &matrix, &point);
                 if (x1_MMathRotTransPersClip(&vertex[1], screen, view, &point)) {
@@ -203,7 +196,7 @@ static void fnECM01_DP000(void *self, void *workArea) {
                 drawn++;
             }
             segment++;
-            Vu0SefAddVectorXYZ(&currentPosition, &currentPosition, &work->position_delta);
+            currentPosition = x1_vec_add_xyz(currentPosition, work->position_delta);
             radius += work->size_step;
         }
         if (drawn > 0) {

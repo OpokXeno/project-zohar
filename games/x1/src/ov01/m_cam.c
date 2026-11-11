@@ -7,8 +7,7 @@
 #include "ov01/m_cam.h"
 #include "main/act_1.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 extern void x1_MOutputDebugStringWarn(const char *format, ...);
 /* The message body after the ASCII prefix is encoded in EUC-JP. */
@@ -174,7 +173,7 @@ Vector4 *x1_MCamGetCurrentBaseCoord(Vector4 *baseCoord, int point) {
  * set to 1.0f. For other values the result is the constant (0, 0, 0, 1).
  */
 Vector4 *x1_MCamGetCurrentCoord(Vector4 *coord, int point) {
-    x1_vu0_sqc2(0, coord);
+    *coord = x1_vec_origin();
     switch (point) {
     case 0: QuadwordCopy(coord, &camParams.coord[0]); break;
     case 1: QuadwordCopy(coord, &camParams.coord[1]); break;
@@ -262,15 +261,15 @@ int x1_MCamTakeControl(void) {
     camParams.point[0].mode = MCAM_BASE_FIXED;
     camParams.point[0].fixedCoord = saved->position.vector;
     camParams.point[0].coordOffset.mode = MCAM_OFFSET_NONE;
-    Vu0Sin(sinY, saved->rotation.vector.y);
-    Vu0Cos(cosX, saved->rotation.vector.x);
+    sinY = x1_vec_sin(saved->rotation.vector.y);
+    cosX = x1_vec_cos(saved->rotation.vector.x);
     direction.x = -sinY * cosX;
-    Vu0Sin(sinX, saved->rotation.vector.x);
+    sinX = x1_vec_sin(saved->rotation.vector.x);
     direction.y = sinX;
-    Vu0Cos(cosY, saved->rotation.vector.y);
-    Vu0Cos(cosX2, saved->rotation.vector.x);
+    cosY = x1_vec_cos(saved->rotation.vector.y);
+    cosX2 = x1_vec_cos(saved->rotation.vector.x);
     direction.z = -cosY * cosX2;
-    Vu0SefAddVectorXYZ(&direction, &direction, &saved->position);
+    direction = x1_vec_add_xyz(direction, x1_vec_load(&saved->position));
     camFlags |= CAM_FLAG_ACTIVE;
     camParams.perspectiveStart = CAM_DEFAULT_PERSPECTIVE;
     camParams.point[1].fixedCoord = direction;
@@ -771,7 +770,7 @@ static float MCamMoveProc_CalcRatio(unsigned int mode, unsigned int elapsed, uns
     case MCAM_IP_SINE_IN_OUT: {
         float sine1;
         ratio = ratio * 3.14159265f + 4.712389f;
-        Vu0Sin(sine1, ratio);
+        sine1 = x1_vec_sin(ratio);
         ratio = (sine1 + 1.0f) * 0.5f;
         break;
     }
@@ -779,14 +778,14 @@ static float MCamMoveProc_CalcRatio(unsigned int mode, unsigned int elapsed, uns
     case MCAM_IP_SINE_IN: {
         float sine2;
         ratio = ratio * 1.57079633f + 4.712389f;
-        Vu0Sin(sine2, ratio);
+        sine2 = x1_vec_sin(ratio);
         ratio = sine2 + 1.0f;
         break;
     }
     case MCAM_IP_SINE_OUT: {
         float sine3;
         ratio = ratio * 1.57079633f;
-        Vu0Sin(sine3, ratio);
+        sine3 = x1_vec_sin(ratio);
         ratio = sine3;
         break;
     }
@@ -798,7 +797,7 @@ static float MCamMoveProc_CalcRatio(unsigned int mode, unsigned int elapsed, uns
 
 /* The current coordinate of a move: the path's point plus the target's drift. */
 static __inline__ void MCamAddDrift(MCamCoordMove *move, Vector4 *coord, Vector4 *drift) {
-    Vu0SefAddVectorXYZ(&move->currentCoord, coord, drift);
+    move->currentCoord = x1_vec_add_xyz(*coord, *drift);
 }
 
 /*
@@ -817,8 +816,8 @@ static int MCamMoveProc_Coord(MCamCoordMove *move) {
 
     ratio = MCamMoveProc_CalcRatio(move->mode, ++move->elapsed, move->duration);
     MCamCalcCoord(&coord, &move->target);
-    Vu0SefSubVectorXYZ(&difference, &coord, &move->endCoord);
-    Vu0SefScaleVectorXYZNI(&drift, &difference, ratio);
+    difference = x1_vec_sub_xyz(coord, move->endCoord);
+    drift = x1_vec_scale_xyz(difference, ratio);
     switch (move->path) {
     case 0:
         x1_MMathVectorInterpolation(&coord, &move->startCoord, &move->endCoord, ratio);

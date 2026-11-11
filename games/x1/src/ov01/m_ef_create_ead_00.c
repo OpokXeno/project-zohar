@@ -8,8 +8,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 #include "ov01/m_ef_create_ead_00.h"
 
 /*
@@ -67,10 +66,10 @@ static void fnEAD00_PR000(void *self, void *workArea) {
 
     (void)self;
     /* Both local points start at the origin with w 1. */
-    x1_vu0_sqc2(0, &first_point);
+    first_point = x1_vec_origin();
     first_point.x = -0.1f;
     first_point.z = -0.2f;
-    x1_vu0_sqc2(0, &second_point);
+    second_point = x1_vec_origin();
     second_point.x = -9.0f;
     second_point.z = 28.0f;
 
@@ -185,16 +184,9 @@ static void fnEAD00_DP000(void *self, void *workArea) {
                 x1_MMathRotateMatrixYXZ(&rotation, 0, &angles);
                 /* Store the position as the rotation's translation row, step the position by
                  * the displacement, then copy the translation to point. */
-                x1_vu0_lqc2(1, &position);
-                x1_vu0_vmove(X1_VU0_W, 1, 0);
-                x1_vu0_sqc2(1, rotation[3]);
-                x1_vu0_lqc2(1, &position);
-                x1_vu0_lqc2(2, displacement);
-                x1_vu0_vadd(X1_VU0_XYZ, 1, 1, 2);
-                x1_vu0_sqc2(1, &position);
-                x1_vu0_lqc2(1, rotation[3]);
-                x1_vu0_vmove(X1_VU0_W, 1, 0);
-                x1_vu0_sqc2(1, &point);
+                x1_vec_set_row(rotation, 3, x1_vec_with_w(position, 1.0f));
+                position = x1_vec_add_xyz(position, x1_vec_load(displacement));
+                point = x1_vec_with_w(x1_vec_row(rotation, 3), 1.0f);
 
                 if (x1_MMathRotTransPersClip(&vertex[0].point, screen, view, &point)) {
                     clip = 2;
@@ -202,7 +194,7 @@ static void fnEAD00_DP000(void *self, void *workArea) {
                     clip--;
                     x1_MGsMarkVertex(&vertex[0].point);
                 }
-                Vu0SetOrigin(&point);
+                point = x1_vec_origin();
                 point.x = width;
                 x1_MMathApplyMatrix(&point, &rotation, &point);
                 if (x1_MMathRotTransPersClip(&vertex[1].point, screen, view, &point)) {

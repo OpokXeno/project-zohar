@@ -9,8 +9,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 #include <math.h>
 
@@ -114,7 +113,7 @@ static void fnAMP02_PR000(void *self, void *workArea) {
     (void)self;
     if (work->frame < AMP02_FLIGHT_FRAMES) {
         QuadwordCopyT0(&work->previous_position, &work->position);
-        Vu0SefAddVectorXYZ(&work->position, &work->position, &work->velocity);
+        work->position = x1_vec_add_xyz(work->position, work->velocity);
         work->position.y += x1_MMathCalcLengthXZ(&work->velocity) * tanf(work->facing.x);
         work->facing.x += work->pitchStep;
     }
@@ -129,7 +128,7 @@ static void fnAMP02_PR000(void *self, void *workArea) {
 
     work->active[0] = 0;
     for (point = 0; point < AMP02_TRAIL_POINTS; point++)
-        x1_vu0_sqc2(0, &work->points[0][point]);
+        work->points[0][point] = x1_vec_origin();
 
     if (work->frame < AMP02_FLIGHT_FRAMES) {
         x1_MEfCalcAngle(&angles, &work->previous_position, &work->position);
@@ -137,10 +136,8 @@ static void fnAMP02_PR000(void *self, void *workArea) {
         for (point = 0; point < AMP02_TRAIL_POINTS; point++) {
             x1_MMathVectorInterpolation(&spray, &work->position, &work->previous_position, (float)point);
             x1_MMathRotateMatrixYX(&matrix, 0, &work->facing);
-            x1_vu0_lqc2(1, &spray);
-            x1_vu0_vmove(X1_VU0_W, 1, 0);
-            x1_vu0_sqc2(1, matrix[3]);
-            x1_vu0_sqc2(0, &spray);
+            x1_vec_set_row(matrix, 3, x1_vec_with_w(spray, 1.0f));
+            spray = x1_vec_origin();
             spray.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             spray.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
             x1_MMathApplyMatrix(&work->points[0][point], &matrix, &spray);
@@ -164,9 +161,7 @@ static void fnAMP02_DM000(void *self, void *workArea) {
         x1_MEfCalcAngle(&angles, &work->position, &work->previous_position);
         x1_MMathRotateMatrixYX(&matrix, 0, &angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vu0_lqc2(1, &work->position);
-        x1_vu0_vmove(X1_VU0_W, 1, 0);
-        x1_vu0_sqc2(1, matrix[3]);
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(work->position, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }

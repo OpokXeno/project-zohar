@@ -9,8 +9,7 @@
 #include "shared.h"
 #include "m_ef_create.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 /* Trail history length. */
 #define DORA_TRAIL_SLOTS 34
@@ -104,10 +103,10 @@ static void makePath(DoraWork *state) {
     }
     radius = x1_MMathMakeRandom() + 0.05f;
     for (point = 0; point < 4; point++) {
-        x1_vu0_sqc2(0, &offset);
-        Vu0Cos(cosine, angle);
+        offset = x1_vec_origin();
+        cosine = x1_vec_cos(angle);
         offset.x = cosine * rtbl_1_00A51830[point] * radius;
-        Vu0Sin(sine, angle);
+        sine = x1_vec_sin(angle);
         offset.y = sine * rtbl_1_00A51830[point] * radius;
         offset.z = disttbl_0_00A51820[point];
         x1_MMathApplyMatrix((Vector4 *)&state->control_points[point], &matrix, &offset);
@@ -169,7 +168,7 @@ static void fnDORA_PR000(void *self, void *workArea) {
     }
 
     state->trail_active[0] = 0;
-    x1_vu0_sqc2(0, &state->trail[0]);
+    state->trail[0] = x1_vec_origin();
 
     if (state->frame < DORA_TRAIL_FRAMES) {
         state->trail_active[0] = 1;
@@ -224,8 +223,8 @@ static void fnDORA_DP000(void *self, void *workArea) {
 
     /* One strip per axis and side. The side sets the offset across the trail. */
     for (axis = 0; axis < 2; axis++) {
-        Vu0SetOrigin(&offset[0]);
-        Vu0SetOrigin(&offset[1]);
+        offset[0] = x1_vec_origin();
+        offset[1] = x1_vec_origin();
         for (side = -1; side < 2; side += 2) {
             inner = (float)side * -0.025f;
             outer = (float)side * 0.3f;
@@ -248,9 +247,7 @@ static void fnDORA_DP000(void *self, void *workArea) {
                 angle.z = state->path_progress[state->trail_segment[slot]];
                 x1_MMathRotateMatrixYXZ(&matrix, 0, &angle);
                 /* Use the trail point as the translation of the strip matrix. */
-                x1_vu0_lqc2(1, &state->trail[slot]);
-                x1_vu0_vmove(X1_VU0_W, 1, 0);
-                x1_vu0_sqc2(1, matrix[3]);
+                x1_vec_set_row(matrix, 3, x1_vec_with_w(state->trail[slot], 1.0f));
                 x1_MMathApplyMatrix(&angle, &matrix, &offset[0]);
                 if (x1_MMathRotTransPersClip(&vertex[0], screen, view, &angle)) {
                     clip = 2;

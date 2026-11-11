@@ -9,8 +9,7 @@
 #include "m_ef_create.h"
 #include "m_ef_create_smp_01.h"
 #include "quadword.h"
-#include "vu0_macro.h"
-#include "x1_vecmath.h"
+#include "x1_vec.h"
 
 /* Smoke is emitted for as many frames as the model is drawn. */
 enum { SMP01_DRAW_FRAME_LIMIT = 15 };
@@ -82,7 +81,7 @@ static void updateSmoke(Smp01Work *work) {
 
     work->smokeActive[0] = 0;
     for (point = 0; point < SMP01_SMOKE_POINTS; point++) {
-        x1_vu0_sqc2(0, &work->smokePoints[0][point]);
+        work->smokePoints[0][point] = x1_vec_origin();
     }
 
     if (work->frame < SMP01_DRAW_FRAME_LIMIT) {
@@ -90,10 +89,8 @@ static void updateSmoke(Smp01Work *work) {
         for (point = 0; point < SMP01_SMOKE_POINTS; point++) {
             x1_MMathVectorInterpolation(&offset, &work->position, &work->previousPosition, (float)point / 3.0f);
             x1_MMathRotateMatrixYX(&matrix, 0, &work->angles);
-            x1_vu0_lqc2(1, &offset);
-            x1_vu0_vmove(X1_VU0_W, 1, 0);
-            x1_vu0_sqc2(1, matrix[3]);
-            x1_vu0_sqc2(0, &offset);
+            x1_vec_set_row(matrix, 3, x1_vec_with_w(offset, 1.0f));
+            offset = x1_vec_origin();
             offset.x = x1_MMathMakeRandom() * 0.06f - 0.03f;
             offset.y = x1_MMathMakeRandom() * 0.06f - 0.03f;
             x1_MMathApplyMatrix(&work->smokePoints[0][point], &matrix, &offset);
@@ -121,19 +118,17 @@ static void fnSMP01_PR000(void *self, void *workArea) {
     work->phaseCount = work->phaseCount - phase + 5;
 
     QuadwordCopy(&work->previousPosition, &work->position);
-    x1_vu0_sqc2(0, &offset);
+    offset = x1_vec_origin();
 
-    Vu0Sin(sine, work->phaseAngle);
+    sine = x1_vec_sin(work->phaseAngle);
     offset.x = (float)work->phase * 0.06f * sine;
 
-    Vu0Cos(cosine, work->phaseAngle);
+    cosine = x1_vec_cos(work->phaseAngle);
     offset.y = (float)work->phase * 0.06f * cosine;
     offset.z = (float)work->phaseCount * -0.02f;
 
     x1_MMathRotateMatrixYX(&matrix, 0, &work->angles);
-    x1_vu0_lqc2(1, &work->spawnPoint);
-    x1_vu0_vmove(X1_VU0_W, 1, 0);
-    x1_vu0_sqc2(1, matrix[3]);
+    x1_vec_set_row(matrix, 3, x1_vec_with_w(work->spawnPoint, 1.0f));
     x1_MMathApplyMatrix(&work->position, &matrix, &offset);
 
     if (work->phase >= 4) {
@@ -161,7 +156,7 @@ static void fnSMP01_PR010(void *self, void *workArea) {
 
         QuadwordCopy(&work->previousPosition, &work->position);
         phase = ((float)(work->phase + 1) / 10.0f) * 1.5707964f + 4.712389f;
-        Vu0Sin(phase, phase);
+        phase = x1_vec_sin(phase);
         x1_MMathVectorInterpolation(&work->position, &work->phaseStart, &work->targetPosition, phase + 1.0f);
         work->angles.z += 0.5235988f;
     }
@@ -179,9 +174,7 @@ static void fnSMP01_DM000(void *self, void *workArea) {
     if (work->frame < SMP01_DRAW_FRAME_LIMIT) {
         x1_MMathRotateMatrixYXZ(&matrix, 0, &work->angles);
         x1_MMathScaleMatrix(&matrix, &matrix, &scale);
-        x1_vu0_lqc2(1, &work->position);
-        x1_vu0_vmove(X1_VU0_W, 1, 0);
-        x1_vu0_sqc2(1, matrix[3]);
+        x1_vec_set_row(matrix, 3, x1_vec_with_w(work->position, 1.0f));
         x1_MEfDrawModel(&matrix, (NmlModel *)work->request.primary_image_data,
                         (const char *)work->request.secondary_image_data);
     }
