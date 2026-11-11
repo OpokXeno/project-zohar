@@ -5,7 +5,7 @@
 #include "main/xgl_render.h"
 #include "main/xgl_studio.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
 #include "zohar/zr.h"
@@ -179,18 +179,15 @@ static const NmlFilterStealthPart s_inStealthUnitDat = {
     .secondExtension = 0.0f,
     .longitudinalStretch = {1.0f, 0.94999998807907104f, 0.89999997615814209f, 0.60000002384185791f}};
 
-static void _CurSetMatrix(float matrix[4][4]) {
-    Vu0SetCurrentMatrix(matrix);
-}
-
-static void _CurSetViewScaleTrans(const float viewScale[4], const float viewTrans[4]) {
-    Vu0SetViewScaleTranslation(viewScale, viewTrans);
-}
-
-static int _CurRotTransPersClip(Vector4 *destination, const Vector4 *vector) {
+/* The screen point of vector through the camera's view matrix, screen scale and offset
+ * (x1_vec_project_clip): x and y with 4 fraction bits, z whole, w 0. Returns the clip flags. */
+static int _CurRotTransPersClip(Vector4 *destination, const StudioCamera *camera, const Vector4 *vector) {
+    int32_t screen[4];
     int clipFlags;
 
-    Vu0CurrentRotTransPersClip(clipFlags, destination, vector);
+    clipFlags =
+        x1_vec_project_clip(screen, camera->viewMatrix, camera->screenScale, camera->screenOffset, x1_vec_load(vector));
+    x1_vec_store(destination, x1_vec_load(screen));
     return clipFlags;
 }
 
@@ -448,7 +445,7 @@ static void _WeightToGlobalPlaceVec(Vector4 *destination, const float place[4][4
 static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
     float lengthSq;
 
-    Vu0DistanceSquaredXYZ(lengthSq, first, second);
+    lengthSq = x1_vec_distance_squared_xyz(x1_vec_load(first), x1_vec_load(second));
     return lengthSq;
 }
 
@@ -566,29 +563,27 @@ void x1_nmlFilterStealthMake(int partIndex, StudioCamera *camera, LayoutStore *m
         QuadwordCopy(&geometry->endpoints[1], &fallback);
     }
 
-    Vu0AddVectorXYZ(&center, firstEndpoint, &geometry->endpoints[1]);
+    x1_vec_store(&center, x1_vec_add_xyz(x1_vec_load(firstEndpoint), x1_vec_load(&geometry->endpoints[1])));
     x1_xglVectorScaleXYZ(&center, &center, 0.5f);
     geometry->sortClass = (float)descriptor->sortClass;
     firstEndpoint->w = _VectorLengthSQ(&camera->position.vector, &center);
     if (descriptor->firstExtension != 0.0f) {
-        Vu0SubVectorXYZ(&direction, &geometry->endpoints[1], firstEndpoint);
+        x1_vec_store(&direction, x1_vec_sub_xyz(x1_vec_load(&geometry->endpoints[1]), x1_vec_load(firstEndpoint)));
         x1_xglVectorNormal(&direction, &direction);
         firstEndpoint->x -= direction.x * descriptor->firstExtension;
         firstEndpoint->y -= direction.y * descriptor->firstExtension;
         firstEndpoint->z -= direction.z * descriptor->firstExtension;
     }
     if (descriptor->secondExtension != 0.0f) {
-        Vu0SubVectorXYZ(&direction, &geometry->endpoints[1], firstEndpoint);
+        x1_vec_store(&direction, x1_vec_sub_xyz(x1_vec_load(&geometry->endpoints[1]), x1_vec_load(firstEndpoint)));
         x1_xglVectorNormal(&direction, &direction);
         geometry->endpoints[1].x += direction.x * descriptor->secondExtension;
         geometry->endpoints[1].y += direction.y * descriptor->secondExtension;
         geometry->endpoints[1].z += direction.z * descriptor->secondExtension;
     }
 
-    _CurSetMatrix(camera->viewMatrix);
-    _CurSetViewScaleTrans(&camera->screenScale.x, &camera->screenOffset.x);
-    _CurRotTransPersClip(&geometry->xyz[0].vector, firstEndpoint);
-    _CurRotTransPersClip(&geometry->xyz[1].vector, &geometry->endpoints[1]);
+    _CurRotTransPersClip(&geometry->xyz[0].vector, camera, firstEndpoint);
+    _CurRotTransPersClip(&geometry->xyz[1].vector, camera, &geometry->endpoints[1]);
     direction.x = (float)geometry->xyz[1].x - (float)geometry->xyz[0].x;
     direction.y = (float)geometry->xyz[1].y - (float)geometry->xyz[0].y;
     direction.z = 0.0f;
@@ -982,10 +977,8 @@ int x1_nmlFilterSetVolumeCubeRender(Vector4 *minimum, Vector4 *maximum) {
     if (cameraPosition->vector.y < maximum->y)
         facingCamera[4] = 1;
 
-    _CurSetMatrix(camera->viewMatrix);
-    _CurSetViewScaleTrans(&camera->screenScale.x, &camera->screenOffset.x);
     for (iteration = 0; iteration < 8; iteration++) {
-        vertexClip[iteration] = _CurRotTransPersClip(&projected[iteration].vector, &corners[iteration]);
+        vertexClip[iteration] = _CurRotTransPersClip(&projected[iteration].vector, camera, &corners[iteration]);
     }
     for (iteration = 0; iteration < 6; iteration++) {
         const int *vertices = faces.vertices[iteration];

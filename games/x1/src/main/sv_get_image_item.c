@@ -13,9 +13,9 @@
  *
  * The particles of the effects are drawn through the 2D interface of the render services:
  * a sprite particle becomes a strip of two triangles in screen space, which the original
- * projected on the vector unit and wrote as hardware records. The projection keeps its
- * vector unit sequence on the emulated register file (x1_vecmath.h). Model particles go to
- * the model library as before.
+ * projected on the vector unit and wrote as hardware records. The projection is computed
+ * with the plain vector functions of x1_vec.h in the original's order of operations. Model
+ * particles go to the model library as before.
  */
 #include "common.h"
 #include "main/xgl_studio.h"
@@ -27,11 +27,11 @@
 #include "main/sef.h"
 #include "main/xgl_light.h"
 #include "quadword.h"
-#include "vu0_macro.h"
 #include "x1_effect.h"
 #include "x1_effect_image.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
+#include "x1_vec.h"
 
 /* The image mapper: SV_TYPE_LIST_COUNT type lists of SV_ENTRY_COUNT entries. */
 #define SV_TYPE_LIST_COUNT 40
@@ -167,10 +167,9 @@ void x1_svImageListDestroy(SvTypeList *typeList);
  * so its result is whatever sefClipViewVolumeA returns): both are declared
  * non-void here.
  */
-static int x1_sefClipViewVolumeA(void *scheduler);
+static int x1_sefClipViewVolumeA(void *scheduler, const Matrix4 clip[2]);
 int x1_sefClipViewVolume(void *scheduler, void *effect);
 
-static void sefInitClipViewVolume(void *view);
 static void x1_sefDrawSchedulerEffect(int schedulerIndex);
 
 /* Draws the alters whose group (+0x0E) equals layer. */
@@ -2208,105 +2207,112 @@ void x1_SGsAddGifUV(SGsPacket *packet, int u_coordinate, int v_coordinate) {
 
 /* ---- The drawing of particles ---- */
 
-static void sefInitClipViewVolume(void *view) {
-    Vu0SetClipMatrices(view);
+/*
+ * The state of the particle drawer. The original kept it in the registers of the vector
+ * unit between the calls: x1_sefDrawSchedulerEffect sets the camera's view matrix and screen
+ * scale and offset for one scheduler slot, and each particle list sets the inverse view and
+ * the rotation of its particles before it draws them.
+ */
+typedef struct SvParticleDrawer {
+    Matrix4 view;        /* the view matrix of the active camera */
+    Vector4 screenScale; /* screen position = screenOffset + projected position * screenScale */
+    Vector4 screenOffset;
+    Matrix4 inverseView; /* x1__invView: the frame of the sprites that face the camera */
+    Vector4 rotation[3]; /* the rotation rows the particles are placed with */
+} SvParticleDrawer;
+
+static SvParticleDrawer svDrawer;
+
+/* The camera of one scheduler slot. */
+static void svDrawerSetCamera(SvParticleDrawer *drawer, const StudioCamera *camera) {
+    x1_vec_copy_matrix(drawer->view, camera->viewMatrix);
+    drawer->screenScale = camera->screenScale;
+    drawer->screenOffset = camera->screenOffset;
 }
 
-/*
- * The clip test of a sphere: the point in x, y and z of `scheduler`, the radius in w. The
- * six planes are the rows of the two clip matrices that sefInitClipViewVolume loaded.
- * Returns 1 when the sphere is not inside one of the planes, 0 when it is inside all.
- */
-static int x1_sefClipViewVolumeA(void *scheduler) {
-    float radius;
+/* The inverse view and the rotation of the particles of one list. */
+static void svDrawerSetFrame(SvParticleDrawer *drawer, const Matrix4 inverseView, const float rotation[4][4]) {
+    int row;
+
+    x1_vec_copy_matrix(drawer->inverseView, inverseView);
+    for (row = 0; row < 3; row++) {
+        drawer->rotation[row] = x1_vec_load(rotation[row]);
+    }
+}
+
+/* True when the distance of the sphere to one of three planes, the lanes x, y and z of the
+ * plane matrix applied to its centre, is not below its radius. */
+static int svOutsidePlanes(const Matrix4 planes, Vector4 center, float radius) {
+    Vector4 distance = x1_vec_apply_point(planes, center);
+    float distances[3] = {distance.x, distance.y, distance.z};
     int plane;
 
-    x1_vu0_lqc2(20, scheduler);
-    x1_vu0_vadd_bc(X1_VU0_X, 2, 0, 20, X1_LANE_W);
-    radius = x1_vu0_vf[2][0];
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 16, 20, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 17, 20, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 18, 20, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 19, 0, X1_LANE_W);
     for (plane = 0; plane < 3; plane++) {
-        if (!(x1_vu0_vf[9][0] < radius)) {
+        if (!(distances[plane] < radius)) {
             return 1;
         }
-        x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
-    }
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 12, 20, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 13, 20, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 14, 20, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9, 15, 0, X1_LANE_W);
-    for (plane = 0; plane < 3; plane++) {
-        if (!(x1_vu0_vf[9][0] < radius)) {
-            return 1;
-        }
-        x1_vu0_vmr32(X1_VU0_XYZW, 9, 9);
     }
     return 0;
 }
 
 /*
- * Installs the clip matrices of the camera `effect`, then returns sefClipViewVolumeA's
- * result for `scheduler`.
+ * The clip test of a sphere: the point in x, y and z of `scheduler`, the radius in w. The
+ * six planes are the rows of the two clip matrices of the camera, those of the second
+ * first. Returns 1 when the sphere is not inside one of the planes, 0 when it is inside all.
  */
-int x1_sefClipViewVolume(void *scheduler, void *effect) {
-    sefInitClipViewVolume(((StudioCamera *)effect)->clipMatrices);
-    return x1_sefClipViewVolumeA(scheduler);
-}
+static int x1_sefClipViewVolumeA(void *scheduler, const Matrix4 clip[2]) {
+    Vector4 sphere = x1_vec_load(scheduler);
+    float radius = 0.0f + sphere.w;
 
-/* Four rows through a matrix: dest + i = m0 * (src + i).x + (m0 + 1) * y + (m0 + 2) * z +
- * translation * w, for i from 0 to 3. */
-static void svTransformRows(int dest, int m0, int translation, int src) {
-    int i;
-
-    for (i = 0; i < 4; i++) {
-        x1_vu0_vmula_bc(X1_VU0_XYZW, m0, src + i, X1_LANE_X);
-        x1_vu0_vmadda_bc(X1_VU0_XYZW, m0 + 1, src + i, X1_LANE_Y);
-        x1_vu0_vmadda_bc(X1_VU0_XYZW, m0 + 2, src + i, X1_LANE_Z);
-        x1_vu0_vmadd_bc(X1_VU0_XYZW, dest + i, translation, src + i, X1_LANE_W);
+    if (svOutsidePlanes(clip[1], sphere, radius)) {
+        return 1;
     }
-}
-
-/* Scales rows 9 to 12 by the four lanes of a register. */
-static void svScaleRows(int scale) {
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 9, 9, scale, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 10, 10, scale, X1_LANE_Y);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 11, 11, scale, X1_LANE_Z);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 12, 12, scale, X1_LANE_W);
-}
-
-/* Corner i (register 1 + i) through the projection in registers 27 to 30, into register 9 + i,
- * and its clip judgement. */
-static void svProjectCorner(int i) {
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 1 + i, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 1 + i, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 1 + i, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 9 + i, 30, 0, X1_LANE_W);
+    return svOutsidePlanes(clip[0], sphere, radius);
 }
 
 /*
- * The screen positions of the four projected corners in registers 9 to 12: screen offset
- * plus corner times screen scale, into registers 1 to 4, then converted to fixed point with
- * 4 fraction bits for x and y and none for z, with w cleared, into registers 9 to 12.
+ * Returns sefClipViewVolumeA's result for `scheduler` with the clip matrices of the camera
+ * `effect`.
  */
-static void svScreenCorners(void) {
-    int i;
+int x1_sefClipViewVolume(void *scheduler, void *effect) {
+    return x1_sefClipViewVolumeA(scheduler, ((StudioCamera *)effect)->clipMatrices);
+}
 
-    for (i = 0; i < 4; i++) {
-        x1_vu0_vmula_bc(X1_VU0_XYZW, 26, 0, X1_LANE_W);
-        x1_vu0_vmadd(X1_VU0_XYZW, 1 + i, 9 + i, 25);
+/* The rows of source through the drawer's rotation with translation as the fourth row:
+ * row i = rotation[0] * source[i].x + rotation[1] * y + rotation[2] * z + translation * w. */
+static void svPlaceRows(Matrix4 destination, const SvParticleDrawer *drawer, Vector4 translation,
+                        const Matrix4 source) {
+    Matrix4 placement;
+    int row;
+
+    for (row = 0; row < 3; row++) {
+        x1_vec_set_row(placement, row, drawer->rotation[row]);
     }
-    for (i = 0; i < 4; i++) {
-        x1_vu0_vftoi(X1_VU0_X | X1_VU0_Y, 9 + i, 1 + i, 4);
-    }
-    for (i = 0; i < 4; i++) {
-        x1_vu0_vftoi(X1_VU0_Z | X1_VU0_W, 9 + i, 1 + i, 0);
-    }
-    for (i = 0; i < 4; i++) {
-        x1_vu0_vclear(X1_VU0_W, 9 + i);
-    }
+    x1_vec_set_row(placement, 3, translation);
+    x1_vec_mul_matrix(destination, placement, source);
+}
+
+/* Scales the four rows by the four lanes of scale. */
+static void svScaleRows(Matrix4 rows, Vector4 scale) {
+    x1_vec_set_row(rows, 0, x1_vec_scale(x1_vec_row(rows, 0), scale.x));
+    x1_vec_set_row(rows, 1, x1_vec_scale(x1_vec_row(rows, 1), scale.y));
+    x1_vec_set_row(rows, 2, x1_vec_scale(x1_vec_row(rows, 2), scale.z));
+    x1_vec_set_row(rows, 3, x1_vec_scale(x1_vec_row(rows, 3), scale.w));
+}
+
+/*
+ * The screen position of a projected corner that was divided by its w: screen offset plus
+ * corner times screen scale, converted to fixed point with 4 fraction bits for x and y and
+ * none for z.
+ */
+static void svScreenCorner(int32_t screen[3], const SvParticleDrawer *drawer, Vector4 corner) {
+    float x = drawer->screenOffset.x + corner.x * drawer->screenScale.x;
+    float y = drawer->screenOffset.y + corner.y * drawer->screenScale.y;
+    float z = drawer->screenOffset.z + corner.z * drawer->screenScale.z;
+
+    screen[0] = x1_vec_to_fixed(x, 4);
+    screen[1] = x1_vec_to_fixed(y, 4);
+    screen[2] = x1_vec_to_fixed(z, 0);
 }
 
 static unsigned int svParticleColor(const SefParticle *particle) {
@@ -2328,15 +2334,13 @@ static void svBeginParticle(SGsPacket *packet, ZrImage *image, const SefParticle
     x1_SGsOpenGifPacket(packet, SV_PARTICLE_PRIM, 0, 0);
 }
 
-/* A vertex from the fixed point screen position in register reg. */
-static void svCornerVertex(Zr2dVertex *vertex, int reg, unsigned int rgba, const SvTexturePosition *texture, float q) {
-    int32_t words[3];
-    int32_t z;
+/* A vertex from a fixed point screen position (svScreenCorner). */
+static void svCornerVertex(Zr2dVertex *vertex, const int32_t screen[3], unsigned int rgba,
+                           const SvTexturePosition *texture, float q) {
+    int32_t z = screen[2];
 
-    memcpy(words, x1_vu0_vf[reg], sizeof(words));
-    z = words[2];
-    vertex->x = (words[0] & 0xFFFF) - SGS_ORIGIN_X;
-    vertex->y = (words[1] & 0xFFFF) - SGS_ORIGIN_Y;
+    vertex->x = (screen[0] & 0xFFFF) - SGS_ORIGIN_X;
+    vertex->y = (screen[1] & 0xFFFF) - SGS_ORIGIN_Y;
     vertex->z = z < 0 ? 0u : (z > 0xFFFFFF ? 0xFFFFFFu : (unsigned int)z);
     vertex->rgba = rgba;
     vertex->s = texture->s;
@@ -2414,8 +2418,8 @@ void x1_sefDrawParticle2D(SefParticle *particle, SGsPacket *packet, const SvText
     offsetY *= scaleY;
     halfWidth *= 100.0f;
     angle = particle->rotationSum.z;
-    Vu0Sin(sine, angle);
-    Vu0Cos(cosine, angle);
+    sine = x1_vec_sin(angle);
+    cosine = x1_vec_cos(angle);
 
     cornerX = offsetX - halfWidth;
     cornerY = offsetY - halfHeight;
@@ -2441,22 +2445,15 @@ void x1_sefDrawParticle2D(SefParticle *particle, SGsPacket *packet, const SvText
 }
 
 /*
- * The placement of a model particle: its orientation rows through the rotation in registers
- * 13 to 15 with its position as translation, each row scaled by a lane of its scale.
+ * The placement of a model particle: its orientation rows through the drawer's rotation
+ * with its position as translation, each row scaled by a lane of its scale.
  */
-static void svRotMatrixScale(Matrix4 *dst, const SefParticle *particle) {
-    int row;
+static void svRotMatrixScale(Matrix4 *dst, const SvParticleDrawer *drawer, const SefParticle *particle) {
+    Matrix4 rows;
 
-    x1_vu0_lqc2(8, &particle->position);
-    for (row = 0; row < 4; row++) {
-        x1_vu0_lqc2(1 + row, particle->localMatrix[row]);
-    }
-    x1_vu0_lqc2(5, &particle->scale);
-    svTransformRows(9, 13, 8, 1);
-    svScaleRows(5);
-    for (row = 0; row < 4; row++) {
-        x1_vu0_sqc2(9 + row, (*dst)[row]);
-    }
+    svPlaceRows(rows, drawer, x1_vec_load(&particle->position), particle->localMatrix);
+    svScaleRows(rows, x1_vec_load(&particle->scale));
+    x1_vec_copy_matrix(*dst, rows);
 }
 
 static inline unsigned long long svPackModelAlpha(unsigned char blendMode, int alphaValue) {
@@ -2489,11 +2486,10 @@ void x1_svDrawModel(SefParticle *item, void *place) {
     sourceLight = item->blend == 0 ? &x1__defMatLcMod : &x1__defMatLc;
     QuadwordCopyMatrixT0(&lightMatrix, sourceLight);
     /* The color as floats times 1/128 on x, y and z, and the alpha as a float on w. */
-    x1_vu0_qmtc2_word(1, x1_float_bits(0.0078125f));
-    x1_vu0_lqc2(2, item->color);
-    x1_vu0_vitof(X1_VU0_XYZW, 2, 2, 0);
-    x1_vu0_vmul_bc(X1_VU0_XYZ, 2, 2, 1, X1_LANE_X);
-    x1_vu0_sqc2(2, lightMatrix[3]);
+    lightMatrix[3][0] = x1_vec_from_fixed(item->color[0], 0) * 0.0078125f;
+    lightMatrix[3][1] = x1_vec_from_fixed(item->color[1], 0) * 0.0078125f;
+    lightMatrix[3][2] = x1_vec_from_fixed(item->color[2], 0) * 0.0078125f;
+    lightMatrix[3][3] = x1_vec_from_fixed(item->color[3], 0);
     x1_nmlModelSetLight(&lightMatrix, &x1__defMatLn);
     x1_nmlModelSetSpecularOff(1);
     if (item->anim.firstFlag & 1) {
@@ -2518,50 +2514,49 @@ void x1_svDrawModel(SefParticle *item, void *place) {
  */
 void x1_sefDrawParticle2(SefParticle *particle, const Vector4 *position, SGsPacket *packet,
                          SvParticleDrawContext *context) {
+    const SvParticleDrawer *drawer = &svDrawer;
     const Vector4 *plane = &particle->sizeTrack.vector.floats;
     const SvTexturePosition *textureCoordinates;
     float halfWidth = particle->anim.halfWidth;
     float halfHeight = particle->anim.halfHeight;
     float q[4];
+    Matrix4 rows;
+    Matrix4 projection;
+    Vector4 corners[4];
+    int32_t screen[4][3];
+    uint32_t clip;
     Zr2dVertex vertices[4];
     unsigned int rgba;
     ZrImage *image;
     int drawVariant;
     int i;
 
-    /* The render basis and viewport registers are live on entry. */
-    x1_vu0_lqc2(8, position);
-    x1_vu0_lqc2(31, context->scale);
-    for (i = 0; i < 4; i++) {
-        x1_vu0_lqc2(1 + i, particle->localMatrix[i]);
-    }
-    svTransformRows(9, 13, 8, 1);
-    svScaleRows(31);
-    /* Project the four transformed and scaled matrix rows. */
-    svTransformRows(27, 21, 24, 9);
+    /* The particle's orientation placed at its position and scaled, then through the view. */
+    svPlaceRows(rows, drawer, *position, particle->localMatrix);
+    svScaleRows(rows, *context->scale);
+    x1_vec_mul_matrix(projection, drawer->view, rows);
 
     drawVariant = context->drawVariant;
     if (drawVariant & 1) {
-        Vu0SefQuadCornersXY(halfWidth, halfHeight, plane);
+        x1_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 0, 1);
     } else if (drawVariant & 2) {
-        Vu0SefQuadCornersXZ(halfWidth, halfHeight, plane);
+        x1_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 0, 2);
     } else if (drawVariant & 4) {
-        Vu0SefQuadCornersYZ(halfWidth, halfHeight, plane);
+        x1_vec_quad_corners(corners, *plane, halfWidth, halfHeight, 1, 2);
     } else {
         return;
     }
 
     /* Project each corner, judge it against the clip volume and divide it by its w. */
-    x1_vu0_ctc2_clip(0);
+    clip = 0;
     for (i = 0; i < 4; i++) {
-        svProjectCorner(i);
-        x1_vu0_vclipw(9 + i, 9 + i);
-        x1_vu0_vdiv(0, X1_LANE_W, 9 + i, X1_LANE_W);
-        q[i] = x1_vu0_q;
-        x1_vu0_vmulq(X1_VU0_XYZ, 9 + i, 9 + i);
+        Vector4 projected = x1_vec_apply_point(projection, corners[i]);
+
+        clip = x1_vec_clip_push(clip, x1_vec_clip_judgement(projected, projected.w));
+        q[i] = x1_vec_quotient(1.0f, projected.w);
+        svScreenCorner(screen[i], drawer, x1_vec_scale_xyz(projected, q[i]));
     }
-    svScreenCorners();
-    if (x1_vu0_cfc2_clip() != 0) {
+    if (clip != 0) {
         return;
     }
     image = svParticleImage(particle);
@@ -2571,7 +2566,7 @@ void x1_sefDrawParticle2(SefParticle *particle, const Vector4 *position, SGsPack
     rgba = svParticleColor(particle);
     textureCoordinates = context->textureCoordinates;
     for (i = 0; i < 4; i++) {
-        svCornerVertex(&vertices[i], 9 + i, rgba, &textureCoordinates[i], q[i]);
+        svCornerVertex(&vertices[i], screen[i], rgba, &textureCoordinates[i], q[i]);
     }
     svBeginParticle(packet, image, particle);
     for (i = 0; i < 4; i++) {
@@ -2587,54 +2582,54 @@ void x1_sefDrawParticle2(SefParticle *particle, const Vector4 *position, SGsPack
  */
 void x1_sefDrawParticle(SefParticle *particle, const Vector4 *position, SGsPacket *packet,
                         SvParticleDrawContext *context) {
+    const SvParticleDrawer *drawer = &svDrawer;
     const SvTexturePosition *textureCoordinates;
     float angle = particle->rotationSum.z;
+    float cosine;
+    float sine;
+    Vector4 scale;
+    Vector4 first;
+    Vector4 second;
+    Matrix4 rows;
+    Matrix4 projection;
+    Vector4 corners[4];
+    Vector4 projected[4];
+    int32_t screen[4][3];
+    uint32_t clip;
+    float q;
     Zr2dVertex vertices[4];
     unsigned int rgba;
     ZrImage *image;
     int i;
 
     /* The rows of the inverse view through the rotation, with the position as translation. */
-    x1_vu0_lqc2(8, position);
-    svTransformRows(9, 13, 8, 16);
-    /* The cosine and the sine of the angle from the resident microprogram. */
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_COS);
-    x1_vu0_vadd_bc(X1_VU0_X, 7, 0, 1, X1_LANE_X);
-    x1_vu0_qmtc2_word(4, x1_float_bits(angle));
-    x1_vu0_micro_call(X1_VU0_MICRO_SIN);
-    x1_vu0_vadd_bc(X1_VU0_X, 8, 0, 1, X1_LANE_X);
-    x1_vu0_lqc2(1, context->scale);
+    svPlaceRows(rows, drawer, *position, drawer->inverseView);
     /* Turn the first two rows by the angle, scale the four rows and project them. */
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 9, 7, X1_LANE_X);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 5, 10, 8, X1_LANE_X);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 10, 7, X1_LANE_X);
-    x1_vu0_vmsub_bc(X1_VU0_XYZW, 6, 9, 8, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 11, 11, 1, X1_LANE_Z);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 12, 12, 1, X1_LANE_W);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 9, 5, 1, X1_LANE_X);
-    x1_vu0_vmul_bc(X1_VU0_XYZW, 10, 6, 1, X1_LANE_Y);
-    svTransformRows(27, 21, 24, 9);
+    cosine = 0.0f + x1_vec_cos(angle);
+    sine = 0.0f + x1_vec_sin(angle);
+    scale = *context->scale;
+    first = x1_vec_add(x1_vec_scale(x1_vec_row(rows, 0), cosine), x1_vec_scale(x1_vec_row(rows, 1), sine));
+    second = x1_vec_sub(x1_vec_scale(x1_vec_row(rows, 1), cosine), x1_vec_scale(x1_vec_row(rows, 0), sine));
+    x1_vec_set_row(rows, 0, x1_vec_scale(first, scale.x));
+    x1_vec_set_row(rows, 1, x1_vec_scale(second, scale.y));
+    x1_vec_set_row(rows, 2, x1_vec_scale(x1_vec_row(rows, 2), scale.z));
+    x1_vec_set_row(rows, 3, x1_vec_scale(x1_vec_row(rows, 3), scale.w));
+    x1_vec_mul_matrix(projection, drawer->view, rows);
 
-    Vu0SefQuadCornersXY(particle->anim.halfWidth, particle->anim.halfHeight, &particle->sizeTrack.vector.floats);
+    x1_vec_quad_corners(corners, particle->sizeTrack.vector.floats, particle->anim.halfWidth, particle->anim.halfHeight,
+                        0, 1);
 
     /* Project the corners and judge them. All four are divided by the w of the first. */
-    x1_vu0_ctc2_clip(0);
-    svProjectCorner(0);
-    svProjectCorner(1);
-    x1_vu0_vclipw(9, 9);
-    x1_vu0_vdiv(0, X1_LANE_W, 9, X1_LANE_W);
-    svProjectCorner(2);
-    x1_vu0_vclipw(10, 10);
-    svProjectCorner(3);
-    x1_vu0_vclipw(11, 11);
-    x1_vu0_vmulq(X1_VU0_XYZ, 9, 9);
-    x1_vu0_vmulq(X1_VU0_XYZ, 10, 10);
-    x1_vu0_vmulq(X1_VU0_XYZ, 11, 11);
-    x1_vu0_vclipw(12, 12);
-    x1_vu0_vmulq(X1_VU0_XYZ, 12, 12);
-    svScreenCorners();
-    if (x1_vu0_cfc2_clip() != 0) {
+    clip = 0;
+    for (i = 0; i < 4; i++) {
+        projected[i] = x1_vec_apply_point(projection, corners[i]);
+        clip = x1_vec_clip_push(clip, x1_vec_clip_judgement(projected[i], projected[i].w));
+    }
+    q = x1_vec_quotient(1.0f, projected[0].w);
+    for (i = 0; i < 4; i++) {
+        svScreenCorner(screen[i], drawer, x1_vec_scale_xyz(projected[i], q));
+    }
+    if (clip != 0) {
         return;
     }
     image = svParticleImage(particle);
@@ -2644,7 +2639,7 @@ void x1_sefDrawParticle(SefParticle *particle, const Vector4 *position, SGsPacke
     rgba = svParticleColor(particle);
     textureCoordinates = context->textureCoordinates;
     for (i = 0; i < 4; i++) {
-        svCornerVertex(&vertices[i], 9 + i, rgba, &textureCoordinates[i], 1.0f);
+        svCornerVertex(&vertices[i], screen[i], rgba, &textureCoordinates[i], 1.0f);
     }
     svBeginParticle(packet, image, particle);
     for (i = 0; i < 4; i++) {
@@ -2700,8 +2695,7 @@ void x1_sefDrawParticleList(SefLineData *effect) {
     }
     context.textureCoordinates = stqTbl_004CBEA0;
     context.drawVariant = svLineDrawVariant(effect);
-    Vu0SefSetInverseView(&x1__invView);
-    Vu0SefSetRotation(&_svUnitMatrix);
+    svDrawerSetFrame(&svDrawer, x1__invView, _svUnitMatrix);
     x1_SGsInitGifPacket(packet);
     available = SV_PARTICLE_BATCH;
     for (remaining = 0; remaining < SEF_LINE_PARTICLE_COUNT; remaining++) {
@@ -2718,7 +2712,7 @@ void x1_sefDrawParticleList(SefLineData *effect) {
         switch (drawMode) {
         case 2:
             if (item->anim.renderType == SV_RENDER_MODEL) {
-                svRotMatrixScale(&modelPlace, item);
+                svRotMatrixScale(&modelPlace, &svDrawer, item);
                 x1_svDrawModel(item, &modelPlace);
             }
             break;
@@ -2773,9 +2767,8 @@ void x1_sefDrawParticleListCf(SefLineData *effect, SvParticleListCfContext *cont
     drawPacket = &x1__packet;
     particles = x1_sevGetPtAllocator2(0);
     composePlace = (effect->line_flags & 0x400) != 0 || (scheduler->flags & 0x1000) != 0;
-    /* The draw helpers consume the persistent camera and unit-matrix register banks. */
-    Vu0SefSetInverseView(&x1__invView);
-    Vu0SefSetRotation(&_svUnitMatrix);
+    /* The particles of the list face the camera through the inverse view, unrotated. */
+    svDrawerSetFrame(&svDrawer, x1__invView, _svUnitMatrix);
     x1_SGsInitGifPacket(drawPacket);
     available = SV_PARTICLE_BATCH;
     position.w = 1.0f;
@@ -2807,7 +2800,7 @@ void x1_sefDrawParticleListCf(SefLineData *effect, SvParticleListCfContext *cont
         default:
             if (item->color[3] != 0 && item->anim.renderType == SV_RENDER_SPRITE) {
                 x1_MMathApplyMatrix(&position, context->draw.place, &item->position);
-                Vu0SefScaleVectorXYZNI(&scaledScale, &item->scale, context->draw.scaleMultiplier);
+                scaledScale = x1_vec_scale_xyz(x1_vec_load(&item->scale), context->draw.scaleMultiplier);
                 if (context->draw.drawVariant == 0) {
                     x1_sefDrawParticle(item, &position, drawPacket, &context->draw);
                 } else {
@@ -2837,17 +2830,13 @@ static void x1_sefDrawSchedulerEffect(int schedulerIndex) {
     int drawMode = _draw3D;
     int groupIndex;
     int effectIndex;
-    int row;
 
     if (scheduler->inUse == 0 || scheduler->display == 0) {
         return;
     }
 
     camera = x1_xglStudioGetActiveCamera();
-    for (row = 0; row < 4; row++) {
-        x1_vu0_lqc2(21 + row, camera->viewMatrix[row]);
-    }
-    Vu0SetViewScaleTranslation(&camera->screenScale, &camera->screenOffset);
+    svDrawerSetCamera(&svDrawer, camera);
 
     battleData->flags = scheduler->flags;
     battleData->attached = scheduler->flags & 2;

@@ -8,7 +8,7 @@
 #include "ov12/rg_singleton_id.h"
 #include "ov12/xrg_rand_int.h"
 #include "main/xgl_packet.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 #include "main/nml_model_set.h"
 #include "ov12/xrg_bxx_ps2.h"
 #include "ov12/rg_heap.h"
@@ -252,73 +252,66 @@ static void _CalcUV(XrgPaint2DVertex corners[4], const XrgIntRect *base, int mod
 }
 
 /*
- * Projects point through the current view into screen. scaledAxisX receives
- * the view's X axis scaled by 0.375. Returns 1 when the point is not clipped.
+ * The view of a projection: the current view's matrix, screen scale (axisX) and screen
+ * offset (axisY).
  */
-static int _CalcPosOnScreen(XrgPaint2DOffset *screen, const XrgPaint2DOffset *point, XrgPaint2DOffset *scaledAxisX) {
-    int clip;
-
-    Vu0SetCurrentMatrix(s_pCurView_00A51220->viewMatrix);
-    Vu0SetViewScaleTranslation(s_pCurView_00A51220->axisX, s_pCurView_00A51220->axisY);
-    __asm__ __volatile__("lqc2 vf31, 0(%0)\n\tsqc2 vf31, 0(%1)"
-                         :
-                         : "r"(s_pCurView_00A51220->axisX), "r"(scaledAxisX)
-                         : "memory");
-    scaledAxisX->f.x *= 0.375f;
-    scaledAxisX->f.y *= 0.375f;
-    __asm__ __volatile__("ctc2 $0, $vi18\n"
-                         "lqc2 vf31, 0(%2)\n"
-                         "vmulax.xyzw ACC, vf27, vf31x\n"
-                         "vmadday.xyzw ACC, vf28, vf31y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n"
-                         "nop\n"
-                         "nop\n"
-                         "nop\n"
-                         "vclipw.xyz vf31, vf31w\n"
-                         "vdiv Q, vf0w, vf31w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf31, vf31, Q\n"
-                         "vmulaw.xyzw ACC, vf26, vf0w\n"
-                         "vmadd.xyzw vf31, vf31, vf25\n"
-                         "vftoi4.xyzw vf20, vf31\n"
-                         "vsub.w vf20, vf20, vf20\n"
-                         "sqc2 vf20, 0(%1)\n"
-                         "cfc2 $2, $vi18\n"
-                         "nop\n"
-                         "andi $2, $2, 0x3f\n"
-                         "move %0, $2\n"
-                         : "=r"(clip)
-                         : "r"(screen), "r"(point)
-                         : "$2", "memory");
-    return clip == 0;
+static void _CurView(Matrix4 matrix, Vector4 *scale, Vector4 *offset) {
+    __builtin_memcpy(matrix, s_pCurView_00A51220->viewMatrix, sizeof(Matrix4));
+    *scale = x1_vec_load(s_pCurView_00A51220->axisX);
+    *offset = x1_vec_load(s_pCurView_00A51220->axisY);
 }
 
 /*
- * Projects point through the current view into screen without the clip test.
+ * point through the view matrix as a point, judged against the clip volume and divided by
+ * its w on all four lanes, then offset + result * scale. Returns the clip judgement.
+ */
+static uint32_t _ProjectPoint(Vector4 *screen, const Matrix4 matrix, Vector4 scale, Vector4 offset,
+                              const XrgPaint2DOffset *point) {
+    Vector4 projected = x1_vec_apply_point(matrix, x1_vec_load(point));
+    uint32_t judgement = x1_vec_clip_judgement(projected, projected.w);
+    float reciprocal = x1_vec_quotient(1.0f, projected.w);
+
+    *screen = x1_vec_add(offset, x1_vec_mul(x1_vec_scale(projected, reciprocal), scale));
+    return judgement;
+}
+
+/*
+ * Projects point through the current view into screen. scaledAxisX receives
+ * the view's X axis scaled by 0.375. Returns 1 when the point is not clipped.
+ * screen receives x, y and z with 4 fraction bits and 0.
+ */
+static int _CalcPosOnScreen(XrgPaint2DOffset *screen, const XrgPaint2DOffset *point, XrgPaint2DOffset *scaledAxisX) {
+    Matrix4 matrix;
+    Vector4 scale;
+    Vector4 offset;
+    Vector4 projected;
+    uint32_t clip;
+
+    _CurView(matrix, &scale, &offset);
+    x1_vec_store(scaledAxisX, scale);
+    scaledAxisX->f.x *= 0.375f;
+    scaledAxisX->f.y *= 0.375f;
+    clip = x1_vec_clip_push(0, _ProjectPoint(&projected, matrix, scale, offset, point));
+    screen->i.x = x1_vec_to_fixed(projected.x, 4);
+    screen->i.y = x1_vec_to_fixed(projected.y, 4);
+    screen->i.z = x1_vec_to_fixed(projected.z, 4);
+    screen->i.w = 0;
+    return (clip & 0x3f) == 0;
+}
+
+/*
+ * Projects point through the current view into screen without the clip test. screen
+ * receives x, y and z as floats and 0.
  */
 static void _CalcPosOnScreenFloat(XrgPaint2DOffset *screen, const XrgPaint2DOffset *point) {
-    Vu0SetCurrentMatrix(s_pCurView_00A51220->viewMatrix);
-    Vu0SetViewScaleTranslation(s_pCurView_00A51220->axisX, s_pCurView_00A51220->axisY);
-    __asm__ __volatile__("lqc2 vf31, 0(%1)\n"
-                         "vmulax.xyzw ACC, vf27, vf31x\n"
-                         "vmadday.xyzw ACC, vf28, vf31y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n"
-                         "nop\n"
-                         "nop\n"
-                         "nop\n"
-                         "vclipw.xyz vf31, vf31w\n"
-                         "vdiv Q, vf0w, vf31w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf31, vf31, Q\n"
-                         "vmulaw.xyzw ACC, vf26, vf0w\n"
-                         "vmadd.xyzw vf31, vf31, vf25\n"
-                         "vsub.w vf31, vf31, vf31\n"
-                         "sqc2 vf31, 0(%0)\n"
-                         :
-                         : "r"(screen), "r"(point)
-                         : "$2", "memory");
+    Matrix4 matrix;
+    Vector4 scale;
+    Vector4 offset;
+    Vector4 projected;
+
+    _CurView(matrix, &scale, &offset);
+    _ProjectPoint(&projected, matrix, scale, offset, point);
+    x1_vec_store(screen, x1_vec_with_w(projected, 0.0f));
 }
 
 /*

@@ -6,7 +6,7 @@
 #include "main/xgl_packet.h"
 #include "main/ssd_init.h"
 #include "quadword.h"
-#include "vu0_macro.h"
+#include "x1_vec.h"
 
 /* VIF command MSCAL: start the VU1 microprogram at immediate * 8. */
 #define VIF_CODE_MSCAL 0x14000000
@@ -568,148 +568,100 @@ static inline void nmlPartsSetNormalTranslation(NmlPartsScratchMatrix *normal, c
     }
 }
 
+/*
+ * The current matrix and the screen scale and offset of the _Cur functions below. The
+ * original kept them in registers of the vector unit. Each user sets them before it reads
+ * them, in the same function.
+ */
+static Matrix4 s_curMatrix;
+static Vector4 s_curViewScale;
+static Vector4 s_curViewTrans;
+
 static void _CurMatrixSet(Matrix4 matrix) {
-    Vu0SetCurrentMatrix(matrix);
+    x1_vec_copy_matrix(s_curMatrix, matrix);
 }
 
 static void _CurMatrixGet(Matrix4 matrix) {
-    Vu0GetCurrentMatrix(matrix);
+    x1_vec_copy_matrix(matrix, s_curMatrix);
 }
 
-/* Combines `matrix` with the current VU0 matrix (vf27-vf30) and keeps the product as the current matrix. */
+/* Combines `matrix` with the current matrix and keeps the product as the current matrix:
+ * row i = the current matrix applied to row i of `matrix`. */
 static void _CurMatrixMul(Matrix4 matrix) {
-    __asm__ __volatile__("lqc2 vf2, 0(%0)\n\t"
-                         "lqc2 vf3, 16(%0)\n\t"
-                         "lqc2 vf4, 32(%0)\n\t"
-                         "lqc2 vf5, 48(%0)\n\t"
-                         "vmulax.xyzw ACC, vf27, vf2x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf2y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf2z\n\t"
-                         "vmaddw.xyzw vf2, vf30, vf2w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf3x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf3y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf3z\n\t"
-                         "vmaddw.xyzw vf3, vf30, vf3w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf4x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf4y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf4z\n\t"
-                         "vmaddw.xyzw vf4, vf30, vf4w\n\t"
-                         "vmulax.xyzw ACC, vf27, vf5x\n\t"
-                         "vmadday.xyzw ACC, vf28, vf5y\n\t"
-                         "vmaddaz.xyzw ACC, vf29, vf5z\n\t"
-                         "vmaddw.xyzw vf30, vf30, vf5w\n\t"
-                         "vmulw.xyzw vf27, vf2, vf0w\n\t"
-                         "vmulw.xyzw vf28, vf3, vf0w\n\t"
-                         "vmulw.xyzw vf29, vf4, vf0w"
-                         :
-                         : "r"(matrix)
-                         : "memory");
+    x1_vec_mul_matrix(s_curMatrix, s_curMatrix, matrix);
 }
 
 static void _CurApplyMatrix(Vector4 *destination, const Vector4 *source) {
-    Vu0ApplyCurrentMatrix(destination, source);
-}
-
-/* Transforms the 3x3 part of `source` by the current VU0 matrix and writes the normalized result to `destination`. */
-static void _CurMatrixMul33norm(Vector4 *destination, Matrix4 source) {
-    __asm__ __volatile__("lqc2 vf20, 0(%0)\n\t"
-                         "lqc2 vf21, 16(%0)\n\t"
-                         "lqc2 vf22, 32(%0)\n\t"
-                         "vmulax.xyz ACC, vf27, vf20x\n\t"
-                         "vmadday.xyz ACC, vf28, vf20y\n\t"
-                         "vmaddz.xyz vf20, vf29, vf20z\n\t"
-                         "vmulax.xyz ACC, vf27, vf21x\n\t"
-                         "vmadday.xyz ACC, vf28, vf21y\n\t"
-                         "vmaddz.xyz vf21, vf29, vf21z\n\t"
-                         "vmulax.xyz ACC, vf27, vf22x\n\t"
-                         "vmadday.xyz ACC, vf28, vf22y\n\t"
-                         "vmaddz.xyz vf22, vf29, vf22z\n\t"
-                         "vaddz.x vf25, vf0, vf20z\n\t"
-                         "vaddy.x vf24, vf0, vf20y\n\t"
-                         "vaddx.x vf23, vf0, vf20x\n\t"
-                         "vaddz.y vf25, vf0, vf21z\n\t"
-                         "vaddy.y vf24, vf0, vf21y\n\t"
-                         "vaddx.y vf23, vf0, vf21x\n\t"
-                         "vaddz.z vf25, vf0, vf22z\n\t"
-                         "vaddy.z vf24, vf0, vf22y\n\t"
-                         "vaddx.z vf23, vf0, vf22x\n\t"
-                         "vmula.xyz ACC, vf23, vf23\n\t"
-                         "vmadda.xyz ACC, vf24, vf24\n\t"
-                         "vmadd.xyz vf10, vf25, vf25\n\t"
-                         "vrsqrt Q, vf0w, vf10x\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.x vf23, vf23, Q\n\t"
-                         "vmulq.x vf24, vf24, Q\n\t"
-                         "vmulq.x vf25, vf25, Q\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vrsqrt Q, vf0w, vf10y\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.y vf23, vf23, Q\n\t"
-                         "vmulq.y vf24, vf24, Q\n\t"
-                         "vmulq.y vf25, vf25, Q\n\t"
-                         "vnop\n\t"
-                         "vnop\n\t"
-                         "vrsqrt Q, vf0w, vf10z\n\t"
-                         "vwaitq\n\t"
-                         "vmulq.z vf23, vf23, Q\n\t"
-                         "vmulq.z vf24, vf24, Q\n\t"
-                         "vmulq.z vf25, vf25, Q\n\t"
-                         "sqc2 vf23, 0(%1)\n\t"
-                         "sqc2 vf24, 16(%1)\n\t"
-                         "sqc2 vf25, 32(%1)"
-                         :
-                         : "r"(source), "r"(destination)
-                         : "memory");
-}
-
-static void _CurSetViewScaleTrans(const Vector4 *view_scale, const Vector4 *view_translation) {
-    Vu0SetViewScaleTranslation(view_scale, view_translation);
+    *destination = x1_vec_apply_point(s_curMatrix, x1_vec_load(source));
 }
 
 /*
- * Transforms `position` by the current VU0 matrix and divides by w. Writes the screen
- * position to `projectedPosition` and the scaled `coordinates` to `perspectiveCoordinates`,
- * then returns the clip flags (low six bits).
+ * Transforms the 3x3 part of `source` by the current matrix, normalizes the three
+ * transformed rows and writes them transposed: destination[j] lane i is lane j of the
+ * normalized row i. Lane w of the three destination rows is not written (the original
+ * stored what its registers held there, which the only caller overwrites).
+ */
+static void _CurMatrixMul33norm(Vector4 *destination, Matrix4 source) {
+    Vector4 rows[3];
+    float columns[3][3];
+    float lengths[3];
+    int row;
+    int lane;
+
+    for (row = 0; row < 3; row++) {
+        rows[row] = x1_vec_apply3(s_curMatrix, x1_vec_row(source, row));
+    }
+    for (row = 0; row < 3; row++) {
+        float lanes[3] = {rows[row].x, rows[row].y, rows[row].z};
+
+        for (lane = 0; lane < 3; lane++) {
+            columns[lane][row] = 0.0f + lanes[lane];
+        }
+    }
+    for (row = 0; row < 3; row++) {
+        lengths[row] =
+            columns[0][row] * columns[0][row] + columns[1][row] * columns[1][row] + columns[2][row] * columns[2][row];
+    }
+    for (row = 0; row < 3; row++) {
+        float reciprocal = x1_vec_quotient_root(1.0f, lengths[row]);
+
+        for (lane = 0; lane < 3; lane++) {
+            columns[lane][row] *= reciprocal;
+        }
+    }
+    for (lane = 0; lane < 3; lane++) {
+        destination[lane].x = columns[lane][0];
+        destination[lane].y = columns[lane][1];
+        destination[lane].z = columns[lane][2];
+    }
+}
+
+static void _CurSetViewScaleTrans(const Vector4 *view_scale, const Vector4 *view_translation) {
+    s_curViewScale = x1_vec_load(view_scale);
+    s_curViewTrans = x1_vec_load(view_translation);
+}
+
+/*
+ * Transforms `position` by the current matrix and divides by w. Writes the screen
+ * position to `projectedPosition` (x1_vec_project_clip) and the `coordinates` times 1/w
+ * to `perspectiveCoordinates`, then returns the clip flags (low six bits).
  */
 static int _CurRotTransPersClip(Vector4 *projectedPosition, Vector4 *perspectiveCoordinates, const Vector4 *position,
                                 const Vector4 *coordinates) {
+    Vector4 point = x1_vec_load(position);
+    Vector4 texture = x1_vec_load(coordinates);
+    float reciprocal = x1_vec_quotient(1.0f, x1_vec_apply_point(s_curMatrix, point).w);
+    int32_t screen[4];
     int clipFlags;
 
-    __asm__ __volatile__("ctc2 $0, $vi18\n"
-                         "lqc2 vf31, 0(%3)\n"
-                         "lqc2 vf20, 0(%4)\n"
-                         "vmulax.xyzw ACC, vf27, vf31x\n"
-                         "vmadday.xyzw ACC, vf28, vf31y\n"
-                         "vmaddaz.xyzw ACC, vf29, vf31z\n"
-                         "vmaddw.xyzw vf31, vf30, vf0w\n"
-                         "vnop\n"
-                         "vnop\n"
-                         "vnop\n"
-                         "vclipw.xyz vf31, vf31w\n"
-                         "vdiv Q, vf0w, vf31w\n"
-                         "vwaitq\n"
-                         "vmulq.xyzw vf31, vf31, Q\n"
-                         "vmulq.xyzw vf20, vf20, Q\n"
-                         "vmulaw.xyzw ACC, vf26, vf0w\n"
-                         "vmadd.xyzw vf31, vf31, vf25\n"
-                         "vftoi4.xyw vf23, vf31\n"
-                         "vftoi0.z vf23, vf31\n"
-                         "vsub.w vf23, vf23, vf23\n"
-                         "sqc2 vf23, 0(%1)\n"
-                         "sqc2 vf20, 0(%2)\n"
-                         "cfc2 $2, $vi18\n"
-                         "nop\n"
-                         "andi $2, $2, 0x3f\n"
-                         "move %0, $2\n"
-                         : "=r"(clipFlags)
-                         : "r"(projectedPosition), "r"(perspectiveCoordinates), "r"(position), "r"(coordinates)
-                         : "$2", "memory");
+    clipFlags = x1_vec_project_clip(screen, s_curMatrix, s_curViewScale, s_curViewTrans, point);
+    x1_vec_store(projectedPosition, x1_vec_load(screen));
+    x1_vec_store(perspectiveCoordinates, x1_vec_scale(texture, reciprocal));
     return clipFlags;
 }
 
 static void _CurSetMatrix(Matrix4 matrix) {
-    Vu0SetCurrentMatrix(matrix);
+    _CurMatrixSet(matrix);
 }
 
 /*

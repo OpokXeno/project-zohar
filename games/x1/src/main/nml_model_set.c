@@ -12,9 +12,9 @@
 #include "main/xgl_light.h"
 #include "main/script.h"
 #include "quadword.h"
-#include "vu0_macro.h"
 #include "x1_frame.h"
 #include "x1_nml.h"
+#include "x1_vec.h"
 #include "zohar/zlog.h"
 #include "zohar/zr_scene.h"
 
@@ -1940,105 +1940,53 @@ static void nml_emit_fade_sprite(XglPacket *packet, const int color[3], int leve
 static float _VectorLengthSQ(const Vector4 *first, const Vector4 *second) {
     float lengthSq;
 
-    Vu0DistanceSquaredXYZ(lengthSq, first, second);
+    lengthSq = x1_vec_distance_squared_xyz(x1_vec_load(first), x1_vec_load(second));
     return lengthSq;
 }
 
-static void _CurSetMatrix(float matrix[4][4]) {
-    Vu0SetCurrentMatrix(matrix);
-}
-
-static void _CurSetViewScaleTrans(const float viewScale[4], const float viewTrans[4]) {
-    Vu0SetViewScaleTranslation(viewScale, viewTrans);
-}
-
-static int _CurRotTransPersClip(int *destination, const Vector4 *vector) {
-    int clipFlags;
-
-    Vu0CurrentRotTransPersClip(clipFlags, destination, vector);
-    return clipFlags;
+/* The screen point of vector through the camera's view matrix, screen scale and offset
+ * (x1_vec_project_clip), and its clip flags. */
+static int _CurRotTransPersClip(int *destination, const StudioCamera *camera, const Vector4 *vector) {
+    return x1_vec_project_clip(destination, camera->viewMatrix, camera->screenScale, camera->screenOffset,
+                               x1_vec_load(vector));
 }
 
 /*
- * Transforms a position by the current matrix and stores the fog value of the
- * result in lane w of the destination: fog z plus fog w times 1/w, clamped
- * between fog x and fog y. The other lanes receive the transformed position.
+ * Transforms a position by matrix and stores the fog value of the result in lane w of the
+ * destination: fog z plus fog w times 1/w, clamped between fog x and fog y. The other lanes
+ * receive the transformed position.
  */
-static void _CurRotTransPersFog(Vector4 *destination, const Vector4 *vector, const Vector4 *fog) {
-    x1_vu0_lqc2(31, vector);
-    x1_vu0_lqc2(4, fog);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 31, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 31, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 31, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 31, 30, 0, X1_LANE_W);
-    x1_vu0_vdiv(0, X1_LANE_W, 31, X1_LANE_W);
-    x1_vu0_vmul_bc(X1_VU0_W, 1, 0, 4, X1_LANE_Z);
-    x1_vu0_vmula(X1_VU0_W, 1, 0);
-    x1_vu0_vmaddq(X1_VU0_W, 31, 4);
-    x1_vu0_vmax_bc(X1_VU0_W, 31, 31, 4, X1_LANE_X);
-    x1_vu0_vmini_bc(X1_VU0_W, 31, 31, 4, X1_LANE_Y);
-    x1_vu0_sqc2(31, destination);
+static void _CurRotTransPersFog(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector, const Vector4 *fog) {
+    Vector4 fogPara = x1_vec_load(fog);
+    Vector4 transformed = x1_vec_apply_point(matrix, x1_vec_load(vector));
+    float reciprocal = x1_vec_quotient(1.0f, transformed.w);
+    float level = fogPara.z + fogPara.w * reciprocal;
+
+    level = x1_vec_max(level, fogPara.x);
+    level = x1_vec_min(level, fogPara.y);
+    *destination = x1_vec_with_w(transformed, level);
 }
 
-static void _CurApplyMatrix(Vector4 *destination, const Vector4 *vector) {
-    Vu0ApplyCurrentMatrix(destination, vector);
+static void _CurApplyMatrix(Vector4 *destination, const Matrix4 matrix, const Vector4 *vector) {
+    *destination = x1_vec_apply_point(matrix, x1_vec_load(vector));
 }
 
 /*
  * The centre of a skinned model in the model's space. weights is the constant
- * matrix of a skin joint and matrix its skin matrix. The three rows of the
- * constant matrix are transposed, the joint's rest position is taken through
- * the transposed rotation and negated, and that point is transformed by the
- * skin matrix: the destination receives where the joint's origin is now.
+ * matrix of a skin joint and matrix its skin matrix. The joint's rest position
+ * (row 3 of weights) is taken through the transposed rotation (rows 0 to 2) and
+ * negated, and that point is transformed by the skin matrix: the destination
+ * receives where the joint's origin is now.
  */
 static void _WeightToGlobalVec(Vector4 *destination, Matrix4 matrix, Matrix4 weights) {
-    x1_quadword row0 = x1_quadword_load(&weights[0]);
-    x1_quadword row1 = x1_quadword_load(&weights[1]);
-    x1_quadword row2 = x1_quadword_load(&weights[2]);
-    x1_quadword zero;
-    x1_quadword low01;
-    x1_quadword high01;
-    x1_quadword low2z;
-    x1_quadword high2z;
+    Vector4 rest = x1_vec_load(weights[3]);
+    float local[3];
+    int row;
 
-    x1_vu0_lqc2(3, &weights[3]);
-    zero = x1_vu0_qmfc2(0);
-    low01 = x1_quadword_pextlw(row1, row0);
-    high01 = x1_quadword_pextuw(row1, row0);
-    low2z = x1_quadword_pextlw(zero, row2);
-    high2z = x1_quadword_pextuw(zero, row2);
-    row0 = x1_quadword_pcpyld(low2z, low01);
-    row1 = x1_quadword_pcpyud(low01, low2z);
-    row2 = x1_quadword_pcpyld(high2z, high01);
-    x1_vu0_qmtc2(5, row0);
-    x1_vu0_qmtc2(6, row1);
-    x1_vu0_qmtc2(7, row2);
-    x1_vu0_vmula_bc(X1_VU0_XYZ, 5, 3, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZ, 6, 3, X1_LANE_Y);
-    x1_vu0_vmadd_bc(X1_VU0_XYZ, 2, 7, 3, X1_LANE_Z);
-    x1_vu0_vmove(X1_VU0_W, 2, 0);
-    x1_vu0_lqc2(27, &matrix[0]);
-    x1_vu0_lqc2(28, &matrix[1]);
-    x1_vu0_lqc2(29, &matrix[2]);
-    x1_vu0_lqc2(30, &matrix[3]);
-    x1_vu0_vsub(X1_VU0_XYZ, 2, 0, 2);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 5, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 5, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 5, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 5, 30, 5, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 6, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 6, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 6, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 3, 30, 6, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 7, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 7, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 7, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 4, 30, 7, X1_LANE_W);
-    x1_vu0_vmula_bc(X1_VU0_XYZW, 27, 2, X1_LANE_X);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 28, 2, X1_LANE_Y);
-    x1_vu0_vmadda_bc(X1_VU0_XYZW, 29, 2, X1_LANE_Z);
-    x1_vu0_vmadd_bc(X1_VU0_XYZW, 30, 30, 2, X1_LANE_W);
-    x1_vu0_sqc2(30, destination);
+    for (row = 0; row < 3; row++) {
+        local[row] = weights[row][0] * rest.x + weights[row][1] * rest.y + weights[row][2] * rest.z;
+    }
+    *destination = x1_vec_apply_point(matrix, x1_vec_make(0.0f - local[0], 0.0f - local[1], 0.0f - local[2], 1.0f));
 }
 
 /* Resets a LayoutStore to its default state: identity place matrices, default slot values and zeroed point colors. */
@@ -2655,7 +2603,8 @@ int x1_nmlModelAskNonLinearCamera(void) {
             if (length >= 1.0f) {
                 s_nMainCameraWarp = 2;
             } else {
-                Vu0SubVectorXYZ(&angleDelta, &s_inMainCameraAng, &camera->rotation);
+                x1_vec_store(&angleDelta,
+                             x1_vec_sub_xyz(x1_vec_load(&s_inMainCameraAng), x1_vec_load(&camera->rotation)));
                 angleY = __builtin_fabsf(angleDelta.y);
                 if (x1_nonLinearCameraMinAngleY < angleY && angleY < x1_nonLinearCameraMaxAngleY) {
                     s_nMainCameraWarp = 2;
@@ -2835,7 +2784,8 @@ void x1_nmlModelSetProreal(NmlProRealState *input) {
     x1_xglMatrixScale(scaledTransform, input->fields.matrix_000, &scale.x);
     x1_xglVectorMulMat(&input->fields.transformOrigin, scaledTransform, &transformOrigin);
 
-    Vu0SubVectorXYZ(&input->fields.unmodeled_160, &input->fields.transformOrigin, &scaledTransform[3]);
+    x1_vec_store(&input->fields.unmodeled_160,
+                 x1_vec_sub_xyz(x1_vec_load(&input->fields.transformOrigin), x1_vec_load(&scaledTransform[3])));
 
     x1_xglMatrixInverse(input->fields.inverseTransform, scaledTransform);
     x1_xglVectorNormal(&input->fields.unmodeled_160, &input->fields.unmodeled_160);
@@ -3141,8 +3091,7 @@ unsigned int x1_nmlModelGetFogPara(const Vector4 *position) {
     }
     camera = x1_xglStudioSelectGetActiveCamera(x1_s_inLayout.fields.window);
     if (camera != 0) {
-        _CurSetMatrix(camera->viewMatrix);
-        _CurRotTransPersFog(&projected, position, fog);
+        _CurRotTransPersFog(&projected, camera->viewMatrix, position, fog);
         result = (unsigned int)projected.w;
     }
     return result;
@@ -3161,8 +3110,7 @@ unsigned int x1_nmlModelGetFogParaStudio(const Vector4 *position, int studio) {
     }
     camera = x1_xglStudioSelectGetActiveCamera(studio);
     if (camera != 0) {
-        _CurSetMatrix(camera->viewMatrix);
-        _CurRotTransPersFog(&projected, position, fog);
+        _CurRotTransPersFog(&projected, camera->viewMatrix, position, fog);
         result = (unsigned int)projected.w;
     }
     return result;
@@ -3765,10 +3713,8 @@ static void nmlModelStealthEntry(NmlModel *model, StudioCamera *camera) {
     int index;
     int swapped;
 
-    _CurSetMatrix(camera->viewMatrix);
-    _CurSetViewScaleTrans((const float *)&camera->screenScale, (const float *)&camera->screenOffset);
     samplePosition = &x1_s_inLayout.fields.center.v;
-    _CurRotTransPersClip(projected, samplePosition);
+    _CurRotTransPersClip(projected, camera, samplePosition);
     depth = ((float)projected[2] * x1_stealthDepthScale) / tanf(camera->fov * 0.5f);
 
     if (model->sampleCount != 0) {
@@ -3831,11 +3777,11 @@ static void nmlModelCalcSample(NmlModel *model, NmlParentBuf *parent) {
             QuadwordCopy(currentPosition, parentPosition);
         }
     } else {
-        Vu0AddVectorXYZ(&x1_s_inLayout.fields.center, &x1_s_inLayout.fields.center, &model->entryTranslation);
+        x1_vec_store(&x1_s_inLayout.fields.center,
+                     x1_vec_add_xyz(x1_vec_load(&x1_s_inLayout.fields.center), x1_vec_load(&model->entryTranslation)));
     }
 
-    _CurSetMatrix((f32(*)[4]) & x1_s_inLayout.fields.place);
-    _CurApplyMatrix(&x1_s_inLayout.fields.center.v, &x1_s_inLayout.fields.center.v);
+    _CurApplyMatrix(&x1_s_inLayout.fields.center.v, x1_s_inLayout.fields.place, &x1_s_inLayout.fields.center.v);
     x1_s_inLayout.fields.center.v.w = model->entryTranslation.w;
     x1_s_inLayout.fields.circleScale = model->entryTranslation.w;
     if (parent != 0) {
@@ -3849,8 +3795,7 @@ static void nmlModelCalcSample(NmlModel *model, NmlParentBuf *parent) {
 
         _WeightToGlobalVec(&sample, (float (*)[4])(modelBytes + model->skinMatrixOffset + sampleOffset),
                            (float (*)[4])(modelBytes + model->jointMatrixOffset + sampleOffset));
-        _CurSetMatrix((f32(*)[4]) & x1_s_inLayout.fields.place);
-        _CurApplyMatrix(&sample, &sample);
+        _CurApplyMatrix(&sample, x1_s_inLayout.fields.place, &sample);
         if (sample.y < 0.0f) {
             x1_s_inLayout.fields.circleScale = model->entryTranslation.w * 0.25f;
         }
@@ -3924,9 +3869,7 @@ static float deapth_for_studio(int studio, Vector4 *position, float scale) {
     if (camera == 0) {
         return depth;
     }
-    _CurSetMatrix(camera->viewMatrix);
-    _CurSetViewScaleTrans((const float *)&camera->screenScale, (const float *)&camera->screenOffset);
-    _CurRotTransPersClip(projected, position);
+    _CurRotTransPersClip(projected, camera, position);
     depth = ((float)projected[2] * factor) / tanf(camera->fov * 0.5f);
     return depth;
 }
@@ -4100,7 +4043,8 @@ static void nmlModelCalcEntryProjectCircle(NmlModel *model) {
     cameraTranslation.w = one;
     projectionAngles.z = 0.0f;
     projectionAngles.y = 0.0f;
-    Vu0AddVectorXYZ(&cameraTranslation, &cameraTranslation, &s_inProReal[0].fields.unmodeled_190[0].v);
+    x1_vec_store(&cameraTranslation, x1_vec_add_xyz(x1_vec_load(&cameraTranslation),
+                                                    x1_vec_load(&s_inProReal[0].fields.unmodeled_190[0].v)));
 
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&cameraTranslation.x);
@@ -4238,7 +4182,8 @@ static void nmlModelCalcEntryProjectMap(NmlModel *model, StudioCamera *camera) {
 
     x1_xglVectorNormal(&surfaceDir, &surfaceDir);
     x1_xglVectorScale(&surfaceDir, &surfaceDir, 3.0f);
-    Vu0AddVectorXYZ(&surfaceDir, &surfaceDir, &s_inProReal[0].fields.unmodeled_190[0].v);
+    x1_vec_store(&surfaceDir,
+                 x1_vec_add_xyz(x1_vec_load(&surfaceDir), x1_vec_load(&s_inProReal[0].fields.unmodeled_190[0].v)));
 
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&surfaceDir.x);
@@ -4799,9 +4744,9 @@ static void entry_simple(NmlModel *model, int card) {
         x1_s_inLayout.fields.modelIndex = s_nModel;
         s_fSortOffset = s_fSortOffsetEntry;
         x1_s_inLayout.fields.model = model;
-        Vu0AddVectorXYZ(&x1_s_inLayout.fields.center, &x1_s_inLayout.fields.center, &model->entryTranslation);
-        _CurSetMatrix(x1_s_inLayout.fields.place);
-        _CurApplyMatrix(&x1_s_inLayout.fields.center.v, &x1_s_inLayout.fields.center.v);
+        x1_vec_store(&x1_s_inLayout.fields.center,
+                     x1_vec_add_xyz(x1_vec_load(&x1_s_inLayout.fields.center), x1_vec_load(&model->entryTranslation)));
+        _CurApplyMatrix(&x1_s_inLayout.fields.center.v, x1_s_inLayout.fields.place, &x1_s_inLayout.fields.center.v);
         x1_s_inLayout.fields.center.v.w = model->entryTranslation.w;
         x1_s_inLayout.fields.textureTransparency = 1.0f;
         x1_s_inLayout.fields.defaultBlockAlpha = 0.0f;
@@ -4924,7 +4869,8 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
                 bound->x < model->fields.proreal->bounds_min.x || bound->z < model->fields.proreal->bounds_min.z) {
                 continue;
             }
-            Vu0SubVectorXYZ(&pointA, &model->fields.proreal->reference_point, bound);
+            x1_vec_store(&pointA,
+                         x1_vec_sub_xyz(x1_vec_load(&model->fields.proreal->reference_point), x1_vec_load(bound)));
             if (pointA.x * model->fields.proreal->plane_normal_x + pointA.z * model->fields.proreal->plane_normal_z <
                 0.0f) {
                 continue;
@@ -4970,8 +4916,10 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
                     Vector4 *maxCorner = &pointB;
                     float *matrixRow = layout->fields.weightedMatrices[entry->block.matrixIndices[0] - 1].matrix[3];
 
-                    Vu0AddVectorXYZ(&pointA, &entry->bounds.boxMinOffset, matrixRow);
-                    Vu0AddVectorXYZ(maxCorner, &entry->bounds.boxMaxOffset, matrixRow);
+                    x1_vec_store(&pointA,
+                                 x1_vec_add_xyz(x1_vec_load(&entry->bounds.boxMinOffset), x1_vec_load(matrixRow)));
+                    x1_vec_store(maxCorner,
+                                 x1_vec_add_xyz(x1_vec_load(&entry->bounds.boxMaxOffset), x1_vec_load(matrixRow)));
                     if (model->fields.proreal->bounds_max.x < pointA.x ||
                         pointA.y > model->fields.proreal->bounds_max.y ||
                         pointA.z > model->fields.proreal->bounds_max.z ||
@@ -4981,8 +4929,10 @@ static int nmlModelRenderProreal(LayoutStore *model, int frame) {
                         continue;
                     }
                 } else {
-                    Vu0AddVectorXYZ(worldMin, &layout->fields.model->boxMinOffset, &layout->fields.place[3]);
-                    Vu0AddVectorXYZ(worldMax, &layout->fields.model->boxMaxOffset, &layout->fields.place[3]);
+                    x1_vec_store(worldMin, x1_vec_add_xyz(x1_vec_load(&layout->fields.model->boxMinOffset),
+                                                          x1_vec_load(&layout->fields.place[3])));
+                    x1_vec_store(worldMax, x1_vec_add_xyz(x1_vec_load(&layout->fields.model->boxMaxOffset),
+                                                          x1_vec_load(&layout->fields.place[3])));
                     if (model->fields.proreal->bounds_max.x < pointC.x ||
                         pointC.y > model->fields.proreal->bounds_max.y ||
                         pointC.z > model->fields.proreal->bounds_max.z ||
