@@ -29,6 +29,12 @@ struct Result {
 Result compare(const uint8_t *a, const uint8_t *b, int width, int height, int channels, const uint8_t *mask,
                const Thresholds &thresholds, std::vector<uint8_t> *diff_rgb);
 
+/* Moves a picture against the reference: out pixel (x, y) is the source pixel (x + dx, y + dy), so a
+ * picture drawn dy lines lower than the reference lines up with it. valid receives width * height
+ * bytes, 0 where the source pixel lies outside the picture (those pixels are left out like a mask). */
+void align(const uint8_t *src, int width, int height, int channels, int dx, int dy, std::vector<uint8_t> &out,
+           std::vector<uint8_t> &valid);
+
 } // namespace imgcmp
 
 #endif

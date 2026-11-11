@@ -84,4 +84,27 @@ Result compare(const uint8_t *a, const uint8_t *b, int width, int height, int ch
     return result;
 }
 
+void align(const uint8_t *src, int width, int height, int channels, int dx, int dy, std::vector<uint8_t> &out,
+           std::vector<uint8_t> &valid) {
+    const size_t count = static_cast<size_t>(width) * static_cast<size_t>(height);
+    out.assign(count * static_cast<size_t>(channels), 0);
+    valid.assign(count, 0);
+    for (int y = 0; y < height; y++) {
+        const int sy = y + dy;
+        if (sy < 0 || sy >= height)
+            continue;
+        for (int x = 0; x < width; x++) {
+            const int sx = x + dx;
+            if (sx < 0 || sx >= width)
+                continue;
+            const size_t at = static_cast<size_t>(y) * static_cast<size_t>(width) + static_cast<size_t>(x);
+            const size_t from = static_cast<size_t>(sy) * static_cast<size_t>(width) + static_cast<size_t>(sx);
+            for (int c = 0; c < channels; c++)
+                out[at * static_cast<size_t>(channels) + static_cast<size_t>(c)] =
+                    src[from * static_cast<size_t>(channels) + static_cast<size_t>(c)];
+            valid[at] = 255;
+        }
+    }
+}
+
 } // namespace imgcmp

@@ -98,6 +98,9 @@ if(Python3_FOUND)
     # Every string literal of the game code is decided, and no text of the tables ends inside a
     # font control code (the font would read the next text as the code's operands).
     add_test(NAME x1_text_pass_report COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/port/x1_text_pass.py report)
+    # The reference capture suite's runner, with pictures and a stand-in program made by the test.
+    add_test(NAME suite_runner COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_suite_runner.py
+             $<TARGET_FILE:zimgcmp>)
 endif()
 
 zohar_test(test_x1_gsmem test_x1_gsmem.cpp)

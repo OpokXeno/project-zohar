@@ -78,5 +78,24 @@ int main() {
     r = imgcmp::compare(a.data(), b.data(), W, H, 3, mask.data(), t, nullptr);
     ZTEST_CHECK(r.pass);
     ZTEST_CHECK_EQ(r.compared_pixels, W * H - 400);
+
+    /* A picture drawn one line lower than the reference: moved by (0, 1) it matches, and the last
+     * line of the reference, which has no partner, is left out. */
+    b.assign(a.size(), 0);
+    for (int y = 1; y < H; y++)
+        for (int x = 0; x < W * 3; x++)
+            b[(y * W) * 3 + x] = a[((y - 1) * W) * 3 + x];
+    r = imgcmp::compare(b.data(), a.data(), W, H, 3, nullptr, t, nullptr);
+    ZTEST_CHECK(!r.pass);
+    std::vector<uint8_t> moved, valid;
+    imgcmp::align(b.data(), W, H, 3, 0, 1, moved, valid);
+    ZTEST_CHECK(valid[(H - 1) * W] == 0 && valid[(H - 2) * W + 5] == 255);
+    r = imgcmp::compare(moved.data(), a.data(), W, H, 3, valid.data(), t, nullptr);
+    ZTEST_CHECK(r.pass && r.differing_pixels == 0);
+    ZTEST_CHECK_EQ(r.compared_pixels, W * (H - 1));
+    /* A sideways move leaves out the columns at the edge it uncovers. */
+    imgcmp::align(a.data(), W, H, 3, -2, 0, moved, valid);
+    ZTEST_CHECK(valid[0] == 0 && valid[1] == 0 && valid[2] == 255);
+    ZTEST_CHECK(moved[2 * 3] == a[0]);
     ZTEST_END();
 }
