@@ -401,6 +401,10 @@ void x1_GameRadarInit(void) {
     x1_GameLoopState.frame_hook = frame_hook;
 }
 
+/* The scene's start ends the capture tool (Runtime.CaptureEnd), which puts back the frame
+ * hook it found before a capture: none. No capture runs here, so the test's hook stays. */
+void x1_tyaCaptureEnd(void) {}
+
 /* ---- The test ---- */
 static int reports[3];
 

@@ -69,15 +69,7 @@ X1_PENDING void x1_xglPacketInterpolate(void) {
 X1_PENDING short x1_Times;
 X1_PENDING short x1_NowTester;
 /* A drill part of the map does nothing and stops its update. */
-X1_PENDING void x1_InitDrill(MapUnitRecord *unit) {
-    X1_PENDING_CALLED();
-    unit->update = 0;
-}
 /* A container keeps the size and the effect of the breakable trap. */
-X1_PENDING void x1_SetContainerParam(MapUnitRecord *unit) {
-    X1_PENDING_CALLED();
-    (void)unit;
-}
 
 /* ---- The field object test and its debug switches (main/karakama_test.c) ---- */
 
@@ -100,36 +92,7 @@ X1_PENDING void x1_EvtTools(void) {
 
 /* ---- Screen captures and display settings (main/tya.c, main/tya_display_setting.c) ---- */
 
-X1_PENDING void x1_tyaCaptureStart(const char *name, int mode) {
-    X1_PENDING_CALLED();
-    (void)name;
-    (void)mode;
-    NOTE("the screen capture (tyaCaptureStart)");
-}
-X1_PENDING void x1_tyaCaptureEnd(void) {
-    X1_PENDING_CALLED();
-}
-X1_PENDING void x1_tyaDisplaySetting(u8 *framebuffer_or_mode) {
-    X1_PENDING_CALLED();
-    (void)framebuffer_or_mode;
-    NOTE("the display settings (tyaDisplaySetting)");
-}
-
 /* ---- Time charts (main/tch.c) ---- */
-
-X1_PENDING int x1_TCH_getInfoID(void *chart, const char *name, int length) {
-    X1_PENDING_CALLED();
-    (void)chart;
-    (void)name;
-    (void)length;
-    return 0;
-}
-X1_PENDING PlayTCHCurveSet *x1_TCH_getInfo(void *timeChart, int index) {
-    X1_PENDING_CALLED();
-    (void)timeChart;
-    (void)index;
-    return 0;
-}
 
 /* ---- The unit of map 6003 (main/unit6003.c) ---- */
 
@@ -488,16 +451,6 @@ X1_PENDING void x1_MenuShopMain(int shopType) {
 }
 
 /* ---- Database menu (overlay 2: tsk_umn_object_task_main.c) ---- */
-
-X1_PENDING void x1_UmnMain(void) {
-    X1_PENDING_CALLED();
-    NOTE("the database menu (UmnMain)");
-}
-X1_PENDING void x1_UmnMain2(int menuId) {
-    X1_PENDING_CALLED();
-    (void)menuId;
-    NOTE("the database menu (UmnMain2)");
-}
 
 /* ---- Battle debug switches and traces (overlay 1: debug_entry.c) ---- */
 

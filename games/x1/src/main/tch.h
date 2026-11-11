@@ -8,30 +8,28 @@
 #include "shared.h"
 
 /*
- * One variable-length record of a TimeChart's index: the string identifier
- * TCH_getInfoID compares against, followed by wordCount * 4 bytes of trailing
- * data (pointerOffsets). Records are packed back to back starting at
- * TimeChart.records, so the next one starts just past that trailing data:
- * &entry->pointerOffsets[entry->wordCount].
+ * One variable-length record of a time chart, as the file stores it: the number of curves,
+ * the offset of the record's name from the start of the chart, and the offset of each curve
+ * from the start of the chart. Records follow each other, so the next one starts just past
+ * the curve offsets: &entry->pointerOffsets[entry->wordCount].
  */
 typedef struct TchEntry {
-    u16 wordCount; /* +0x00: size of this record's trailing data, in 4-byte words */
+    u16 wordCount; /* +0x00: number of curve offsets that follow */
     unsigned char unmodeled_02[2];
-    union {
-        const char *name; /* +0x04: identifier TCH_getInfoID's caller looks up, once getInfoAddr() has fixed it up */
-        u32 nameOffset;   /* +0x04: before that fixup, the offset of the identifier from the chart's address */
-    };
-    u32 pointerOffsets[1]; /* +0x08: relocatable addresses in the trailing data */
+    u32 nameOffset;        /* +0x04: offset of the record's name from the chart */
+    u32 pointerOffsets[1]; /* +0x08: offsets of the record's FCV2 curves from the chart */
 } TchEntry;
 
 /*
- * A relocatable time-chart resource. Its pointer is stored at PlayControl
- * +0x08 (src/main/play.h, "whose layout belongs to tch.c"); this TU is that
- * owner. Only the members TCH_getInfoID (this TU) touches are named here.
+ * A time chart resource (TCH). Its pointer is stored at PlayControl +0x08 (src/main/play.h).
+ * The original relocated the offsets of the records into addresses in place and marked the
+ * chart in `relocated`. The port leaves the offsets as they are: names are reached by adding
+ * the chart's address, and the records with curve pointers live in a side table of tch.c.
+ * `relocated` now marks that the side table of these bytes is built.
  */
 typedef struct TimeChart {
     unsigned char unmodeled_00[3];
-    signed char relocated; /* +0x03: zero until getInfoAddr() has fixed up the resource's own pointers */
+    signed char relocated; /* +0x03: zero until the records have been read */
     u16 recordCount;       /* +0x04 */
     unsigned char unmodeled_06[0x1a];
     TchEntry records[1]; /* +0x20 */

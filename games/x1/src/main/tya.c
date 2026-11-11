@@ -1,133 +1,75 @@
 #include "common.h"
 #include "shared.h"
-#include "main/exm_2.h"
 #include "main/act_1.h"
-#include "main/tya.h"
 #include "main/act_2.h"
-#include "main/control_entry.h"
+#include "main/act_3.h"
+#include "main/exm_2.h"
+#include "main/game_loop_state.h"
 #include "main/map_2.h"
-#include "main/xgl_2.h"
+#include "main/tya.h"
 #include "main/xgl_font.h"
+#include "near_dir.h"
+#include "x1_picture.h"
+#include "zohar/zlog.h"
+#include "zohar/zp.h"
 
 /*
- * The engine's actor record (`actor`, 64-entry array at main 0x0043c1e0,
- * 0xa70-byte stride). tyaCaptureShadow only reads +0x00 flags (bits 0x8 and
- * 0x20) and +0x86, the in-use id ACT_create writes and ACT_update skips a
- * slot on when it is zero; the offsets between them are not evidenced by
- * this file and stay unmodeled.
+ * The capture tool of the developers (Runtime.CaptureStart and Runtime.CaptureEnd). It writes
+ * every finished frame to a numbered file: the whole picture as a 24-bit BMP, or, for a
+ * layer, only one actor or one map unit as a run-length coded SiPic picture with an alpha
+ * channel, for the movie and menu artwork tools.
+ *
+ * The original read the frame back from the picture buffer one row at a time into a small
+ * work area and wrote the files to the development host (host0:/home/xeno/capture/). The
+ * port reads the finished frame of the render services (x1_picture_read) and writes the
+ * files to the user's data folder, with the path below the capture folder flattened into
+ * the file name. The render services do not give the depth of a frame: the SiPic alpha is
+ * computed as for pixels where nothing was drawn, and no Z file is written.
  */
-/* MapUnit[] entries are MapUnitRecord (include/main/exm_2.h); tyaCaptureUnit
- * reads its +0xA4 serial and tyaCaptureUnit2 its parent_peer owner. */
 
-#define SCRATCHPAD ((u8 *)0x70000000)
-#define SPR_COLOR ((u32 *)0x70000070)
-#define SPR_DEPTH ((u32 *)0x70000870)
-#define SPR_RLE ((u8 *)0x70001070)
 #define RGB_MASK 0xFFFFFF
 #define ALPHA_MASK 0xFF000000
 
-/* The GS CSR is a 64-bit MMIO status register. Capture waits for its
- * FINISH bit, so each iteration must read the hardware again. */
-#define GS_CSR_ADDRESS 0x12001000
-
 #define CAPTURE_WIDTH 512
 #define CAPTURE_HEIGHT 448
+/* The picture buffer the original read: any base other than a registered area. */
+#define CAPTURE_PICTURE_BASE 0
 
-/* Scratchpad layout of one captured row: colour pixels at +0x70, depth pixels
- * at +0x870, the run-length encoded output from +0x1070; the depth word
- * converted for the Z file lives at +0x16B0. */
-#define SPR_DEPTH_OFFSET 0x870
-#define SPR_RLE_OFFSET 0x1070
-#define CAPTURE_DEPTH_RESULT_OFFSET 0x16B0
-
-/* sceOpen flags: write only, create, truncate. */
-#define TYA_OPEN_WRITE_NEW 0x602
-
-/* GS store-image parameters: framebuffer width in 64-pixel units (512 px)
- * and the pixel formats read back. */
-#define TYA_BUFFER_WIDTH 8
-#define TYA_PSM_CT32 0
-#define TYA_PSM_CT24 1
-#define TYA_PSM_Z32 0x30
-
-/* Run-length coding of the SiPic rows: a literal block holds up to MAX_RUN
- * values behind a count byte; a run of up to MAX_RUN values is one byte
- * (length + MAX_RUN - 1), longer runs are LONG_RUN_TAG plus a 16-bit length. */
+/* Run-length coding of the SiPic rows: a literal block holds up to MAX_RUN values behind a
+ * count byte. A run of up to MAX_RUN values is one byte (length + MAX_RUN - 1), longer runs
+ * are LONG_RUN_TAG plus a 16-bit length. */
 #define TYA_RLE_MAX_RUN 128
 #define TYA_RLE_LONG_RUN_TAG 0x80
+/* The largest coded row: the colour and the alpha of every pixel as literals with their
+ * count bytes. */
+#define TYA_RLE_ROW_BYTES (CAPTURE_WIDTH * 4 + 2 * (CAPTURE_WIDTH / TYA_RLE_MAX_RUN + 1))
 
-/* tyaCaptureMain commands (the capture-task protocol of GameLoopState). */
+/* tyaCaptureMain commands: GAME_HOOK_* of the frame hook, and START and END. */
 #define TYA_CAPTURE_START 0
 #define TYA_CAPTURE_END 1
-#define TYA_CAPTURE_FRAME 5
+#define TYA_CAPTURE_FRAME 5 /* GAME_HOOK_FRAME_END: the frame is finished */
 
-/* tyaCaptureStart mode: low bits select the layer, bit 15 asks for a depth
- * picture. Layers 0x200+n draw actor n, 0x300+n map unit n. */
+/* tyaCaptureStart mode: low bits select the layer, bit 15 asks for no depth picture. Layers
+ * 0x200+n draw actor n, 0x300+n map unit n. */
 #define TYA_CAPTURE_LAYER_MASK 0x7FFF
 #define TYA_CAPTURE_ZPIC_FLAG 0x8000
 #define TYA_LAYER_ACTOR_BASE 0x200
 #define TYA_LAYER_MAP_UNIT_BASE 0x300
 
-#define GS_CSR_FINISH 0x10
+/* GameLoopState.flags bits of the capture: the layer clear, the colour key of the alpha
+ * and the effects switch. */
+#define TYA_GAME_FLAG_LAYER 0x1000000
+#define TYA_GAME_FLAG_ALPHA_KEY 0x2000000
+#define TYA_GAME_FLAG_NO_EFFECTS 0x4000000
 
-/* Partial view of GsDispEnv; xgl_render.c's own GsDispEnv definition keeps its GS register types local to that file. */
-typedef struct {
-    u8 unmodeled_00[0x38];
-    u64 buffer_select;
-} GsDispEnvBufferView;
+#define TYA_ACTOR_HIDDEN 0x8   /* Actor.flags: inactive */
+#define TYA_ACTOR_SHADOW 0x20  /* Actor.flags: casts a shadow */
 
-typedef struct {
-    u8 unmodeled_00[8];
-    u16 depth_base_page;
-    u8 unmodeled_0a[0x12 - 0x0A];
-    u16 framebuffer_base_page[2];
-} TyaFramebufferState;
+typedef void (*TyaCaptureCallback)(int command);
 
-typedef int (*TyaCaptureCallback)(int);
-
-typedef struct TyaGameLoop {
-    u8 unmodeled_00[0x10];
-    u32 flags;
-    u8 unmodeled_14[0x30 - 0x14];
-    void (*hook[4])(void);
-    int (*captureTask)(int);
-} TyaGameLoop;
-
-/* Capture transfers reuse 0x16C0 scratchpad bytes. Save and restore that
- * whole block in WorkEnd around the GS image/depth reads. */
-enum { CAPTURE_SCRATCHPAD_SIZE = 0x16C0 };
-
-typedef struct {
-    u8 unmodeled_00[CAPTURE_DEPTH_RESULT_OFFSET];
-    float depth_result;
-} TyaScratchpadDepthResult;
-
-typedef struct {
-    int v;
-} TyaAlpha;
-
-extern GsDispEnvBufferView x1_DispEnv;
-extern TyaFramebufferState x1_sRender;
 extern Actor x1_actor[ACTOR_COUNT];
 extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
-extern TyaGameLoop x1_GameLoopState;
-/* Defined in src/main/act_3.c (main/tu265). */
-void x1_ACT_DrawShadowBegin(void);
 
-void x1_ACT_DrawShadow(Actor *unit);
-void x1_ACT_DrawShadowEnd(void);
-
-int sceGsSyncPath(int mode, int timeout);
-
-int sceOpen(const char *path, int flags, ...);
-int sceClose(int fd);
-int sceWrite(int fd, const void *buffer, int size);
-
-int sceGsSetDefStoreImage(void *x1_image, short sbp, short sbw, short spsm, short x, short y, short w, short h);
-
-int sceGsExecStoreImage(void *x1_image, void *destination);
-void *x1_GameResourceGetFreeAddr(void);
-void x1_ACT_filterGuno(Actor *unit);
 static u8 BmpHeader[0x36] = {
     'B',  'M',  0x36, 0x80, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x36, 0x00, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00,
     0x00, 0x02, 0x00, 0x00, 0xC0, 0x01, 0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80,
@@ -143,22 +85,19 @@ static u8 SiPicHeader[0x70] = {
     0xC0, 0x3F, 0x80, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x01, 0x08, 0x02, 0xE0, 0x00, 0x08, 0x02, 0x10,
 };
 
+static char head[] = "host0:/home/xeno/capture/";
+
 static char outpath[256];
 
-/* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
- * same section. */
 static char *pnum;
 
 static char *pext;
 
 static TyaCaptureCallback cascade;
 
-static void *TmpBuffer;
-
-/* The scene's active capture layer: compared against a per-array base
- * (0x200 for the actor array here, 0x300 for MapUnit below) plus the slot
- * index, so only the one actor or map unit the current capture pass wants
- * is drawn. */
+/* The scene's active capture layer: compared against a per-array base (0x200 for the actor
+ * array, 0x300 for MapUnit) plus the slot index, so only the one actor or map unit the
+ * current capture pass wants is drawn. */
 static u16 layer;
 
 static u16 zpicf;
@@ -167,305 +106,234 @@ static int alpha;
 
 static int transparency;
 
-/* Returns the framebuffer base page of the display buffer that DispEnv selects. */
-static int getfbp(void) {
-    long long shifted_mode;
-    int selector;
+/*
+ * Opens the file of a capture path for writing. The part of the path below the capture
+ * folder becomes the name of a file in the user's data folder, with '/' turned into '-'.
+ * Returns null when the file cannot be opened.
+ */
+static FILE *openCaptureFile(const char *path) {
+    char host[1024];
+    size_t length;
+    size_t prefix = sizeof(head) - 1;
+    const char *name = path;
+    FILE *file;
 
-    shifted_mode = (long long)(x1_DispEnv.buffer_select << 7);
-    selector = shifted_mode >> 32;
-    if ((selector & 3) == 1) {
-        return x1_sRender.framebuffer_base_page[1] << 5;
+    if (strncmp(path, head, prefix) == 0) {
+        name = path + prefix;
     }
-    return x1_sRender.framebuffer_base_page[0] << 5;
+    if (zp_path(ZP_PATH_USER_DATA, host, sizeof(host)) != 0 ||
+        strlen(host) + sizeof("x1-capture-") + strlen(name) > sizeof(host)) {
+        zlog_write(zlog_channel("x1"), ZLOG_ERROR, "capture: the user data folder is not available");
+        return 0;
+    }
+    strcat(host, "x1-capture-");
+    length = strlen(host);
+    for (; *name != '\0'; name++) {
+        host[length++] = *name == '/' ? '-' : *name;
+    }
+    host[length] = '\0';
+    file = fopen(host, "wb");
+    if (file == 0) {
+        zlog_write(zlog_channel("x1"), ZLOG_ERROR, "capture: cannot write %s", host);
+    }
+    return file;
+}
+
+/* Reads row y of the finished frame as RGBA pixels. Returns 0, or -1 when there is no frame. */
+static int readRow(int y, u32 row[CAPTURE_WIDTH]) {
+    u8 rgba[CAPTURE_WIDTH * 4];
+    int x;
+
+    if (x1_picture_read(CAPTURE_PICTURE_BASE, 0, y, CAPTURE_WIDTH, 1, rgba) != 0) {
+        return -1;
+    }
+    /* The 32-bit pixel of the picture buffer: red in the low byte, alpha in the high byte. */
+    for (x = 0; x < CAPTURE_WIDTH; x++) {
+        row[x] = (u32)rgba[x * 4] | (u32)rgba[x * 4 + 1] << 8 | (u32)rgba[x * 4 + 2] << 16 | (u32)rgba[x * 4 + 3] << 24;
+    }
+    return 0;
 }
 
 /*
- * Writes the scratchpad frame buffer to a 24-bit BMP file at path, converting
+ * Writes the finished frame to a 24-bit BMP file at path, from the bottom row up, converting
  * each row through pixels. Returns 0 on success and 1 if the file cannot be opened.
  */
 int x1_tyaBmpOutput(char *path, u8 *pixels) {
-    int fd;
+    FILE *file;
+    u32 row[CAPTURE_WIDTH];
     int y;
     int x;
-    int fbp;
     u8 *dst;
-    u8 *src;
-    x1_u64 x1_image; /* 64-bit holder of the scratchpad GS image address */
 
-    sceGsSyncPath(0, 0);
-    fd = sceOpen(path, TYA_OPEN_WRITE_NEW);
-    if (fd < 0) {
+    file = openCaptureFile(path);
+    if (file == 0) {
         return 1;
     }
-    sceWrite(fd, BmpHeader, sizeof(BmpHeader));
-    __builtin_memcpy(x1_WorkEnd, SCRATCHPAD, CAPTURE_SCRATCHPAD_SIZE);
-    fbp = getfbp();
-    x1_image = 0x70000070;
+    fwrite(BmpHeader, 1, sizeof(BmpHeader), file);
     dst = pixels;
     for (y = 0; y < CAPTURE_HEIGHT; y++) {
-        sceGsSetDefStoreImage(SCRATCHPAD, fbp, TYA_BUFFER_WIDTH, TYA_PSM_CT24, 0, CAPTURE_HEIGHT - 1 - y, CAPTURE_WIDTH,
-                              1);
-        sceGsExecStoreImage(SCRATCHPAD, (void *)(u32)x1_image);
-        src = (u8 *)(u32)x1_image;
+        if (readRow(CAPTURE_HEIGHT - 1 - y, row) != 0) {
+            memset(row, 0, sizeof(row));
+        }
         for (x = 0; x < CAPTURE_WIDTH; x++) {
-            dst[0] = src[2];
-            dst[1] = src[1];
-            dst[2] = src[0];
-            src += 3;
+            dst[0] = (u8)(row[x] >> 16);
+            dst[1] = (u8)(row[x] >> 8);
+            dst[2] = (u8)row[x];
             dst += 3;
         }
     }
     dst[1] = 1;
     dst[0] = 0;
     dst += 2;
-    sceWrite(fd, pixels, dst - pixels);
-    sceClose(fd);
-    __builtin_memcpy(SCRATCHPAD, x1_WorkEnd, CAPTURE_SCRATCHPAD_SIZE);
+    fwrite(pixels, 1, (size_t)(dst - pixels), file);
+    fclose(file);
     return 0;
 }
 
+/* Run-length codes count values of row, each read through value(), into out. Returns the end. */
+static u8 *codeRun(u8 *out, const u32 *p, const u32 *end, u32 mask, int bytes) {
+    u8 *header = 0;
+    int count = 0;
+    int length;
+    u32 run;
+
+    while (p < end) {
+        if (end - p >= 3 && (p[0] & mask) == (p[1] & mask)) {
+            if (count != 0) {
+                *header = count - 1;
+                count = 0;
+            }
+            run = p[0] & mask;
+            length = 0;
+            while (p < end && (*p & mask) == run) {
+                p++;
+                length++;
+            }
+            if (length > TYA_RLE_MAX_RUN) {
+                out[0] = TYA_RLE_LONG_RUN_TAG;
+                out[1] = length >> 8;
+                out[2] = length;
+                out += 3;
+            } else {
+                *out = length + (TYA_RLE_MAX_RUN - 1);
+                out++;
+            }
+            if (bytes == 3) {
+                out[0] = (u8)run;
+                out[1] = (u8)(run >> 8);
+                out[2] = (u8)(run >> 16);
+                out += 3;
+            } else {
+                *out = (u8)(run >> 24);
+                out++;
+            }
+        } else {
+            if (count == TYA_RLE_MAX_RUN) {
+                *header = TYA_RLE_MAX_RUN - 1;
+                count = 0;
+            }
+            if (count == 0) {
+                *out = 0;
+                header = out;
+                out++;
+            }
+            count++;
+            if (bytes == 3) {
+                out[0] = (u8)*p;
+                out[1] = (u8)(*p >> 8);
+                out[2] = (u8)(*p >> 16);
+                out += 3;
+            } else {
+                *out = (u8)(*p >> 24);
+                out++;
+            }
+            p++;
+        }
+    }
+    if (count != 0) {
+        *header = count - 1;
+    }
+    return out;
+}
+
 /*
- * Writes the scratchpad frame buffer to a SiPic file at path. Depth values go
- * to the Z file at zpath when zpath is not empty. Returns 0 on success and 1
- * if path cannot be opened.
+ * Writes the finished frame to a SiPic file at path: for each row the run-length coded
+ * colours, then the run-length coded alpha bytes. The original wrote the depth of each pixel
+ * to the Z file at zpath when zpath was not empty. Returns 0 on success and 1 if path cannot
+ * be opened.
  */
 int x1_tyaSiPicOutput(char *path, char *zpath, u8 *pixels) {
-    u8 zbuffer[2048];
-    u32 color;
-    u32 alphaRun;
-    int fd;
-    int zfd;
+    u32 row[CAPTURE_WIDTH];
+    u8 coded[TYA_RLE_ROW_BYTES];
+    FILE *file;
     int y;
-    int i;
-    int count;
-    int length;
-    int fbp;
-    u32 zmin;
-    u32 zmax;
-    u32 z;
-    u32 *p;
-    x1_u64 x1_image;
-    u32 *end;
-    u32 *rowLimit;
-    u32 *zp;
-    u32 *pixel;
-    u32 *depth;
     int n;
     u8 *out;
-    u8 *header;
     u8 *dst;
-    u8 *zout;
-    u8 *spr;
-    u8 *colorBytes;
-    TyaScratchpadDepthResult *depth_result;
 
-    spr = SCRATCHPAD;
-    depth_result = (TyaScratchpadDepthResult *)spr;
-    zmin = 0xFFFFFF;
-    zmax = 0;
-    sceGsSyncPath(0, 0);
-    fd = sceOpen(path, TYA_OPEN_WRITE_NEW);
-    if (fd < 0) {
+    file = openCaptureFile(path);
+    if (file == 0) {
         return 1;
     }
-    zfd = (zpath != 0 && *zpath != '\0') ? sceOpen(zpath, TYA_OPEN_WRITE_NEW) : 0;
-    sceWrite(fd, SiPicHeader, sizeof(SiPicHeader));
-    __builtin_memcpy(x1_WorkEnd, spr, CAPTURE_SCRATCHPAD_SIZE);
-    fbp = getfbp();
+    if (zpath != 0 && *zpath != '\0') {
+        zlog_write(zlog_channel("x1"), ZLOG_WARN, "capture: %s is not written, the depth of a frame cannot be read",
+                   zpath);
+    }
+    fwrite(SiPicHeader, 1, sizeof(SiPicHeader), file);
     dst = pixels;
-    x1_image = 0x70000070;
     for (y = 0; y < CAPTURE_HEIGHT; y++) {
-        sceGsSetDefStoreImage(spr, fbp, TYA_BUFFER_WIDTH, TYA_PSM_CT32, 0, y, CAPTURE_WIDTH, 1);
-        sceGsExecStoreImage(spr, (void *)(u32)x1_image);
-        sceGsSetDefStoreImage(spr, x1_sRender.depth_base_page << 5, TYA_BUFFER_WIDTH, TYA_PSM_Z32, 0, y, CAPTURE_WIDTH, 1);
-        end = (u32 *)(spr + SPR_DEPTH_OFFSET);
-        sceGsExecStoreImage(spr, end);
-        out = SPR_RLE;
-
-        /* Run-length encode the colour row into SPR_RLE. */
-        header = 0;
-        count = 0;
-        rowLimit = SPR_DEPTH;
-        p = (u32 *)(u32)x1_image;
-        if (p < rowLimit)
-            do {
-                if (end - p >= 3 && (p[0] & RGB_MASK) == (p[1] & RGB_MASK)) {
-                    if (count != 0) {
-                        *header = count - 1;
-                        count = 0;
-                    }
-                    color = p[0] & RGB_MASK;
-                    length = 0;
-                    while (p < end && (*p & RGB_MASK) == color) {
-                        p++;
-                        length++;
-                    }
-                    if (length > TYA_RLE_MAX_RUN) {
-                        out[0] = TYA_RLE_LONG_RUN_TAG;
-                        out[1] = length >> 8;
-                        out[2] = length;
-                        out += 3;
-                    } else {
-                        *out = length + (TYA_RLE_MAX_RUN - 1);
-                        out++;
-                    }
-                    colorBytes = (u8 *)&color;
-                    out[0] = colorBytes[0];
-                    out[1] = colorBytes[1];
-                    out[2] = colorBytes[2];
-                    out += 3;
-                } else {
-                    if (count == TYA_RLE_MAX_RUN) {
-                        *header = TYA_RLE_MAX_RUN - 1;
-                        count = 0;
-                    }
-                    if (count == 0) {
-                        *out = 0;
-                        header = out;
-                        out++;
-                    }
-                    count++;
-                    out[0] = ((u8 *)p)[0];
-                    out[1] = ((u8 *)p)[1];
-                    out[2] = ((u8 *)p)[2];
-                    p++;
-                    out += 3;
-                }
-            } while (p < end);
-        if (count != 0) {
-            *header = count - 1;
+        if (readRow(y, row) != 0) {
+            memset(row, 0, sizeof(row));
         }
 
-        /* Compute the output alpha byte of each pixel from its alpha, the depth row and the capture alpha. */
-        for (pixel = SPR_COLOR, depth = SPR_DEPTH, n = 0; n < CAPTURE_WIDTH; n++, pixel++, depth++) {
+        /* Run-length encode the colour row. */
+        out = codeRun(coded, row, row + CAPTURE_WIDTH, RGB_MASK, 3);
+
+        /* Compute the output alpha byte of each pixel from its alpha and the capture alpha. The
+         * depth of every pixel counts as 0, nothing drawn (see the top of the file). */
+        for (n = 0; n < CAPTURE_WIDTH; n++) {
+            u32 pixel = row[n];
+            u32 pixel_alpha = pixel >> 24;
+            int open = pixel_alpha < 0x80 && (!(x1_GameLoopState.flags & TYA_GAME_FLAG_ALPHA_KEY) || (pixel & RGB_MASK) == 0);
             u32 value;
 
             if (alpha != 0) {
-                if (((char *)pixel)[3] >= 0 && (!(x1_GameLoopState.flags & 0x2000000) || (*pixel & RGB_MASK) == 0) &&
-                    (*depth & RGB_MASK) == 0) {
-                    value = (-1 - ((u8 *)pixel)[3] * 2) & 0xFF;
-                } else {
-                    value = (255 - transparency * 2) & 0xFF;
-                }
+                value = open ? (u32)(-1 - (int)pixel_alpha * 2) & 0xFF : (u32)(255 - transparency * 2) & 0xFF;
             } else {
-                if (!(((char *)pixel)[3] >= 0 && (!(x1_GameLoopState.flags & 0x2000000) || (*pixel & RGB_MASK) == 0) &&
-                      (*depth & RGB_MASK) == 0)) {
-                    value = 0;
-                } else {
-                    value = (-1 - ((u8 *)pixel)[3] * 2) & 0xFF;
-                }
+                value = open ? (u32)(-1 - (int)pixel_alpha * 2) & 0xFF : 0;
             }
-            ((u8 *)pixel)[3] = ~value;
+            row[n] = (pixel & RGB_MASK) | (u32)(~value & 0xFF) << 24;
         }
 
         /* Run-length encode the alpha bytes of the same row. */
-        p = SPR_COLOR;
-        header = 0;
-        count = 0;
-        for (; p < end;) {
-            if (end - p >= 3 && (p[0] & ALPHA_MASK) == (p[1] & ALPHA_MASK)) {
-                if (count != 0) {
-                    *header = count - 1;
-                    count = 0;
-                }
-                alphaRun = p[0] & ALPHA_MASK;
-                length = 0;
-                while (p < end && (*p & ALPHA_MASK) == alphaRun) {
-                    p++;
-                    length++;
-                }
-                if (length > TYA_RLE_MAX_RUN) {
-                    out[0] = TYA_RLE_LONG_RUN_TAG;
-                    out[1] = length >> 8;
-                    out[2] = length;
-                    out += 3;
-                } else {
-                    *out = length + (TYA_RLE_MAX_RUN - 1);
-                    out++;
-                }
-                *out = alphaRun >> 24;
-                out++;
-            } else {
-                if (count == TYA_RLE_MAX_RUN) {
-                    *header = TYA_RLE_MAX_RUN - 1;
-                    count = 0;
-                }
-                if (count == 0) {
-                    *out = 0;
-                    header = out;
-                    out++;
-                }
-                count++;
-                *out = ((u8 *)p)[3];
-                p++;
-                out++;
-            }
-        }
-        if (count != 0) {
-            *header = count - 1;
-        }
+        out = codeRun(out, row, row + CAPTURE_WIDTH, ALPHA_MASK, 1);
 
-        memcpy(dst, SPR_RLE, out - spr - SPR_RLE_OFFSET);
-        dst = dst + (out - spr) - SPR_RLE_OFFSET;
-
-        /* Convert the depth row for the Z file, tracking the smallest and largest depth that is neither 0 nor RGB_MASK.
-         */
-        if (zfd != 0) {
-            zp = SPR_DEPTH;
-            zout = zbuffer;
-            for (i = 0; i < CAPTURE_WIDTH; i++) {
-                z = RGB_MASK - (*zp++ & RGB_MASK);
-                if (z != 0 && z != RGB_MASK) {
-                    if (z < zmin) {
-                        zmin = z;
-                    }
-                    if (zmax < z) {
-                        zmax = z;
-                    }
-                }
-                depth_result->depth_result = x1_I2F(z);
-                zout[0] = spr[CAPTURE_DEPTH_RESULT_OFFSET + 3];
-                zout[1] = spr[CAPTURE_DEPTH_RESULT_OFFSET + 2];
-                zout[2] = spr[CAPTURE_DEPTH_RESULT_OFFSET + 1];
-                zout[3] = spr[CAPTURE_DEPTH_RESULT_OFFSET];
-                zout += 4;
-            }
-            sceWrite(zfd, zbuffer, sizeof(zbuffer));
-        }
+        memcpy(dst, coded, (size_t)(out - coded));
+        dst += out - coded;
     }
-    sceWrite(fd, pixels, dst - pixels);
-    if (zfd != 0) {
-        printf("zmm:%06x-%06x\n", zmin, zmax);
-    }
-    sceClose(fd);
-    if (zfd != 0) {
-        sceClose(zfd);
-    }
-    __builtin_memcpy(spr, x1_WorkEnd, CAPTURE_SCRATCHPAD_SIZE);
+    fwrite(pixels, 1, (size_t)(dst - pixels), file);
+    fclose(file);
     return 0;
 }
 
 /*
- * Capture task hook. START installs it, FRAME writes one picture (BMP for
- * layer 0, SiPic otherwise) and advances the frame number in the file name,
- * END removes it. Every command is passed on to the previous capture task.
+ * Capture task hook. START installs it, FRAME writes one picture (BMP for layer 0, SiPic
+ * otherwise) and advances the frame number in the file name, END removes it. Every command
+ * is passed on to the previous capture task.
  */
-static int tyaCaptureMain(int command) {
+static void tyaCaptureMain(int command) {
     static unsigned char flag;
     TyaCaptureCallback *savedCapture = &cascade;
     char buffer[256];
     char *src;
     char *dst;
-    int i;
-    long long shifted_mode;
-    int selector;
+    u8 *output;
 
     switch (command) {
     case TYA_CAPTURE_START:
-        if (x1_GameLoopState.captureTask != tyaCaptureMain) {
-            *savedCapture = x1_GameLoopState.captureTask;
-            x1_GameLoopState.captureTask = tyaCaptureMain;
+        if (x1_GameLoopState.frame_hook != tyaCaptureMain) {
+            *savedCapture = x1_GameLoopState.frame_hook;
+            x1_GameLoopState.frame_hook = tyaCaptureMain;
         }
         flag = 1;
         break;
@@ -474,35 +342,32 @@ static int tyaCaptureMain(int command) {
             flag = 1;
             break;
         }
-        shifted_mode = (long long)(x1_DispEnv.buffer_select << 7);
-        selector = shifted_mode >> 32;
-        /* Wait for the GS to finish drawing before the frame buffer is read back. */
-        if ((selector & 3) == 1) {
-            while (!(*(volatile u64 *)GS_CSR_ADDRESS & GS_CSR_FINISH)) {
-                for (i = 0; i < 0x100000; i++) {
-                }
-            }
-        }
-        if (layer == 0) {
-            printf(" bmp:%s\n", outpath);
-            x1_tyaBmpOutput(outpath, TmpBuffer);
-        } else {
-            printf(" pic:%s\n", outpath);
-            if (zpicf == 0) {
-                dst = buffer;
-                for (src = outpath; src < pext; src++) {
-                    *dst++ = *src;
-                }
-                dst[0] = 'z';
-                dst[1] = 'p';
-                dst[2] = 'i';
-                dst[3] = 'c';
-                dst[4] = '\0';
-                printf("zpic:%s\n", buffer);
+        /* The original waited for the drawing to finish here. The finished frame is read.
+         * The output buffer was the free resource memory: the largest picture of a frame. */
+        output = malloc((size_t)CAPTURE_HEIGHT * (TYA_RLE_ROW_BYTES > CAPTURE_WIDTH * 3 ? TYA_RLE_ROW_BYTES : CAPTURE_WIDTH * 3) + 2);
+        if (output != 0) {
+            if (layer == 0) {
+                printf(" bmp:%s\n", outpath);
+                x1_tyaBmpOutput(outpath, output);
             } else {
-                buffer[0] = '\0';
+                printf(" pic:%s\n", outpath);
+                if (zpicf == 0) {
+                    dst = buffer;
+                    for (src = outpath; src < pext; src++) {
+                        *dst++ = *src;
+                    }
+                    dst[0] = 'z';
+                    dst[1] = 'p';
+                    dst[2] = 'i';
+                    dst[3] = 'c';
+                    dst[4] = '\0';
+                    printf("zpic:%s\n", buffer);
+                } else {
+                    buffer[0] = '\0';
+                }
+                x1_tyaSiPicOutput(outpath, buffer, output);
             }
-            x1_tyaSiPicOutput(outpath, buffer, TmpBuffer);
+            free(output);
         }
         /* Advance the four-digit frame number in the file name. */
         if (pnum[3] == '9') {
@@ -525,21 +390,18 @@ static int tyaCaptureMain(int command) {
         if (flag != 2) {
             break;
         }
+        /* fall through */
     case TYA_CAPTURE_END:
-        x1_GameLoopState.hook[1] = 0;
-        x1_GameLoopState.hook[0] = 0;
-        x1_GameLoopState.hook[2] = 0;
-        x1_GameLoopState.captureTask = *savedCapture;
+        x1_GameLoopState.actor_draw_callback = 0;
+        x1_GameLoopState.map_draw_callback = 0;
+        x1_GameLoopState.shadow_draw_callback = 0;
+        x1_GameLoopState.frame_hook = *savedCapture;
         break;
-    case 2:
-    case 3:
-    case 4:
     default: break;
     }
     if (*savedCapture != 0) {
         (*savedCapture)(command);
     }
-    return 0;
 }
 
 static void tyaCaptureNull(void) {}
@@ -547,12 +409,10 @@ static void tyaCaptureNull(void) {}
 /* Draws the actors selected by the current layer, taking the capture alpha from each actor's draw environment. */
 static void tyaCaptureActor(void) {
     int i;
-    int *alpha_value;
     Actor *unit;
 
-    alpha_value = &alpha;
     for (i = 0, unit = x1_actor; i < ACTOR_COUNT; i++, unit++) {
-        if (unit->inUseId == 0 || (unit->flags & 8)) {
+        if (unit->inUseId == 0 || (unit->flags & TYA_ACTOR_HIDDEN)) {
             continue;
         }
         if (layer != i + TYA_LAYER_ACTOR_BASE) {
@@ -561,16 +421,16 @@ static void tyaCaptureActor(void) {
             }
         }
         if (unit->draw == x1_ACT_filterGuno) {
-            *alpha_value = 1;
+            alpha = 1;
             transparency = x1_F2I(unit->drawEnv.fogDistance[0] * 128.0f);
         } else {
             ActorDrawEnv *env = &unit->drawEnv;
 
             if (env->flags & 1) {
-                *alpha_value = env->alpha;
+                alpha = (int)env->alpha;
                 transparency = x1_F2I(env->transparency);
             } else {
-                *alpha_value = 0;
+                alpha = 0;
             }
         }
         x1_ACT_modelDraw(unit);
@@ -586,7 +446,8 @@ static void tyaCaptureShadow(void) {
     i = 0;
     x1_ACT_DrawShadowBegin();
     for (; i < ACTOR_COUNT; i++, unit++) {
-        if (unit->inUseId != 0 && !(unit->flags & 8) && layer == i + TYA_LAYER_ACTOR_BASE && (unit->flags & 0x20)) {
+        if (unit->inUseId != 0 && !(unit->flags & TYA_ACTOR_HIDDEN) && layer == i + TYA_LAYER_ACTOR_BASE &&
+            (unit->flags & TYA_ACTOR_SHADOW)) {
             x1_ACT_DrawShadow(unit);
         }
     }
@@ -605,8 +466,9 @@ static void tyaCaptureUnit(void) {
 }
 
 /*
- * Draws the map units whose parent_peer is the first active actor that matches
- * the current layer. With no such actor, the comparison is against (Actor *)-1.
+ * Draws the map units whose parent_peer is the first active actor that matches the current
+ * layer. The original compared against the address -1 when no actor matched, which no unit
+ * has: then no unit is drawn.
  */
 static void tyaCaptureUnit2(void) {
     int i;
@@ -614,12 +476,15 @@ static void tyaCaptureUnit2(void) {
     Actor *selected;
     MapUnitRecord *mapUnit;
 
-    selected = (Actor *)-1;
+    selected = 0;
     for (i = 0, unit = x1_actor; i < ACTOR_COUNT; i++, unit++) {
-        if (unit->inUseId != 0 && !(unit->flags & 8) && layer == i + TYA_LAYER_ACTOR_BASE) {
+        if (unit->inUseId != 0 && !(unit->flags & TYA_ACTOR_HIDDEN) && layer == i + TYA_LAYER_ACTOR_BASE) {
             selected = unit;
             break;
         }
+    }
+    if (selected == 0) {
+        return;
     }
     for (i = MAP_UNIT_COUNT - 1, mapUnit = x1_MapUnit; i >= 0; i--, mapUnit++) {
         if (mapUnit->serial >= 0 && mapUnit->parent_peer == selected) {
@@ -629,30 +494,29 @@ static void tyaCaptureUnit2(void) {
 }
 
 /*
- * Starts a capture of the layer in the low bits of mode. The output name is
- * built under host0:/home/xeno/capture/ from name. Layer 0 writes BMP frames,
- * other layers write SiPic frames.
+ * Starts a capture of the layer in the low bits of mode. The output name is built under
+ * host0:/home/xeno/capture/ from name. Layer 0 writes BMP frames, other layers write SiPic
+ * frames.
  */
 void x1_tyaCaptureStart(const char *name, int mode) {
-    static char head[] = "host0:/home/xeno/capture/";
     char *dst;
+    char *limit = outpath + sizeof(outpath) - 12;
     const char *src;
 
-    TmpBuffer = x1_GameResourceGetFreeAddr();
-    printf("CaptureBuffer:%08x\n", TmpBuffer);
     layer = mode & TYA_CAPTURE_LAYER_MASK;
     zpicf = mode & TYA_CAPTURE_ZPIC_FLAG;
     alpha = 0;
-    /* Build outpath as capture directory, name directory, layer prefix, frame number and extension. */
+    /* Build outpath as capture directory, name directory, layer prefix, frame number and
+     * extension. The original had no limit on the name. */
     dst = outpath;
     for (src = head; *src != '\0'; src++) {
         *dst++ = *src;
     }
-    src = name;
+    src = name != 0 ? name : "";
     if (*src == '/') {
         src++;
     }
-    for (; *src != '\0'; src++) {
+    for (; *src != '\0' && dst < limit; src++) {
         *dst++ = *src;
     }
     if (dst[-1] != '/') {
@@ -685,44 +549,34 @@ void x1_tyaCaptureStart(const char *name, int mode) {
     }
     dst[3] = '\0';
     tyaCaptureMain(TYA_CAPTURE_START);
-    x1_GameLoopState.hook[0] = tyaCaptureNull;
-    x1_GameLoopState.hook[1] = tyaCaptureNull;
-    x1_GameLoopState.hook[2] = tyaCaptureNull;
-    x1_GameLoopState.hook[3] = tyaCaptureNull;
-    x1_GameLoopState.flags |= 0x4000000;
+    x1_GameLoopState.map_draw_callback = tyaCaptureNull;
+    x1_GameLoopState.actor_draw_callback = tyaCaptureNull;
+    x1_GameLoopState.shadow_draw_callback = tyaCaptureNull;
+    x1_GameLoopState.unit_draw_callback = tyaCaptureNull;
+    x1_GameLoopState.flags |= TYA_GAME_FLAG_NO_EFFECTS;
     x1_xglFontSetFlags(x1_xglFontGetFlags() & 0xFFFC);
     if ((layer >> 8) != 0) {
-        x1_GameLoopState.flags |= 0x1000000;
+        x1_GameLoopState.flags |= TYA_GAME_FLAG_LAYER;
     }
     switch (layer >> 8) {
     case 0:
-        x1_GameLoopState.hook[0] = 0;
-        x1_GameLoopState.hook[1] = 0;
-        x1_GameLoopState.hook[2] = 0;
-        x1_GameLoopState.hook[3] = 0;
-        x1_GameLoopState.flags &= ~0x4000000;
+        x1_GameLoopState.map_draw_callback = 0;
+        x1_GameLoopState.actor_draw_callback = 0;
+        x1_GameLoopState.shadow_draw_callback = 0;
+        x1_GameLoopState.unit_draw_callback = 0;
+        x1_GameLoopState.flags &= ~TYA_GAME_FLAG_NO_EFFECTS;
         x1_xglFontSetFlags(x1_xglFontGetFlags() | 1);
         return;
-    case 1: x1_GameLoopState.hook[0] = 0; break;
+    case 1: x1_GameLoopState.map_draw_callback = 0; break;
     case 2:
-        x1_GameLoopState.hook[1] = tyaCaptureActor;
-        x1_GameLoopState.hook[2] = tyaCaptureShadow;
-        x1_GameLoopState.hook[3] = tyaCaptureUnit2;
+        x1_GameLoopState.actor_draw_callback = tyaCaptureActor;
+        x1_GameLoopState.shadow_draw_callback = tyaCaptureShadow;
+        x1_GameLoopState.unit_draw_callback = tyaCaptureUnit2;
         break;
-    case 3: x1_GameLoopState.hook[3] = tyaCaptureUnit; break;
-    case 4:
-    case 5:
-    case 6:
-    case 7:
-    case 9:
-    case 10:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15: break;
-    case 8: x1_GameLoopState.flags &= ~0x4000000; break;
+    case 3: x1_GameLoopState.unit_draw_callback = tyaCaptureUnit; break;
+    case 8: x1_GameLoopState.flags &= ~TYA_GAME_FLAG_NO_EFFECTS; break;
     case 0x10: x1_xglFontSetFlags(x1_xglFontGetFlags() | 1); break;
+    default: break;
     }
 }
 
@@ -730,5 +584,5 @@ void x1_tyaCaptureStart(const char *name, int mode) {
 void x1_tyaCaptureEnd(void) {
     tyaCaptureMain(TYA_CAPTURE_END);
     x1_xglFontSetFlags(x1_xglFontGetFlags() | 3);
-    x1_GameLoopState.flags &= 0xFAFFFFFF;
+    x1_GameLoopState.flags &= ~(TYA_GAME_FLAG_LAYER | TYA_GAME_FLAG_NO_EFFECTS);
 }

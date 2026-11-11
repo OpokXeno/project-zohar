@@ -588,6 +588,16 @@ if(TARGET zohar_x1_main)
     add_dependencies(test_x1_map_objects zohar_x1_project_pack)
     add_test(NAME test_x1_map_objects COMMAND test_x1_map_objects)
     set_tests_properties(test_x1_map_objects PROPERTIES SKIP_RETURN_CODE 77)
+
+    # The field units: the time chart of the disc, a door and the item-get window in cf0209,
+    # and the drill of the Driller Game on its map.
+    add_executable(test_x1_field_units test_x1_field_units.c)
+    target_link_libraries(test_x1_field_units PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_field_units PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_field_units PRIVATE -Wl,--allow-multiple-definition)
+    add_dependencies(test_x1_field_units zohar_x1_project_pack)
+    add_test(NAME test_x1_field_units COMMAND test_x1_field_units)
+    set_tests_properties(test_x1_field_units PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The render services on each graphics path of the machine.

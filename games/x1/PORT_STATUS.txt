@@ -648,3 +648,14 @@ src/main/create_evt_item_get_task.c
 src/main/create_evt_item_get_task.h
 src/main/init_map_door.c
 src/main/init_map_door.h
+src/main/init_drill.c
+include/main/init_drill.h
+src/main/set_path.c
+src/main/tya.c
+include/main/tya.h
+src/main/tya_display_setting.c
+src/main/tya_display_setting.h
+include/main/tya_display_setting.h
+src/main/tch.c
+src/main/tch.h
+include/main/tch.h

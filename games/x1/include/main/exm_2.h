@@ -178,6 +178,57 @@ _Static_assert(offsetof(UwamonoWork, doorOpenFrames) == 0x08 && offsetof(Uwamono
                    offsetof(UwamonoWork, loopSound) == 0x48,
                "the byte offsets that Unit.setArgs writes");
 
+/*
+ * The work area of the drill of the Driller Game (init_drill.c) at MapUnitRecord +0x1a0.
+ * The map script sets up, starts, reads and stops the drill by writing and reading these
+ * members with Unit.setArgs and Unit.getArgs at their byte offsets, so the record keeps the
+ * original's layout. The original kept the address of the head effect at +0x4c: that word
+ * is not used here and the effect is MapUnitRecord.drill_head_effect.
+ */
+typedef struct DrillWork {
+    short type; /* +0x00: UWAMONO_TYPE_DRILL */
+    unsigned char unmodeled_02[2];
+    signed char hit;            /* +0x04: 1 starts a run from power off */
+    signed char startState;     /* +0x05: cleared at power off */
+    signed char containerCount; /* +0x06: containers placed by a set-up */
+    signed char containerSetup; /* +0x07: non-zero places the containers when the drill starts */
+    short cameraPreset;         /* +0x08: camera preset 0, 1 or 2 */
+    signed char clearRequest;   /* +0x0a: removes the containers */
+    signed char resetRequest;   /* +0x0b: a new set-up of the containers */
+    float xSpeed;               /* +0x0c */
+    float fallSpeed;            /* +0x10 */
+    float zSpeed;               /* +0x14 */
+    float xReturnSpeed;         /* +0x18 */
+    float riseSpeed;            /* +0x1c */
+    float zReturnSpeed;         /* +0x20 */
+    float hitRadius;            /* +0x24: radius of the drill's tip in the hit checks */
+    float initialCameraAngle;   /* +0x28: the camera's field of view when the drill started */
+    signed char returnLimit;    /* +0x2c: drops of a run, -1 for no limit */
+    unsigned char runState;     /* +0x2d */
+    signed char kind;           /* +0x2e: 0 limits the camera's pitch */
+    unsigned char unmodeled_2f[3];
+    signed char command;   /* +0x32: DRILL_COMMAND_END or DRILL_COMMAND_STOP */
+    signed char hitCount;  /* +0x33: containers hit in the run */
+    int partIndexA;        /* +0x34: map part that follows the drill along Z */
+    int partIndexB;        /* +0x38: map part that follows the drill along X and Z */
+    int returnCount;       /* +0x3c: drops made in the run */
+    int frameCount;        /* +0x40: frames of the run */
+    unsigned char unmodeled_44[8];
+    unsigned char unmodeled_4c[4]; /* +0x4c: the original's head effect address */
+    int partIndexC; /* +0x50: map part that copies the drill's matrix, -1 for none */
+    int partIndexD; /* +0x54: map part that copies the drill's matrix, -1 for none */
+    int flags;      /* +0x58: DRILL_FLAG_* */
+    int frameLimit; /* +0x5c: the time limit in frames */
+    unsigned char unmodeled_60[0x80 - 0x60];
+} DrillWork;
+
+_Static_assert(sizeof(DrillWork) == 0x80, "the drill work area spans +0x1a0 to +0x220");
+_Static_assert(offsetof(DrillWork, cameraPreset) == 0x08 && offsetof(DrillWork, initialCameraAngle) == 0x28 &&
+                   offsetof(DrillWork, command) == 0x32 && offsetof(DrillWork, partIndexA) == 0x34 &&
+                   offsetof(DrillWork, frameCount) == 0x40 && offsetof(DrillWork, partIndexC) == 0x50 &&
+                   offsetof(DrillWork, frameLimit) == 0x5c,
+               "the byte offsets that Unit.setArgs writes");
+
 struct SchedulerState;
 
 /*
@@ -358,6 +409,7 @@ typedef struct MapUnitRecord {
         };
         Unit6003WorkArea unit6003; /* +0x1a0: kind 6003's work area */
         UwamonoWork uwamono;       /* +0x1a0: the map objects' work area (init_uwamono_sys.c) */
+        DrillWork drill;           /* +0x1a0: the drill's work area (init_drill.c) */
     };
     /* +0x220: MAP_initUnit resets it to (0, 0, 0, 1). A falling map object keeps its
      * vertical speed in the second word (CheckUwamonoHeight). */
@@ -368,9 +420,23 @@ typedef struct MapUnitRecord {
             float fall_velocity; /* +0x224 */
             float unmodeled_228[2];
         };
+        /* The drill keeps the camera angles of the view before a drop here. */
+        struct {
+            float drill_camera_yaw;   /* +0x220 */
+            float drill_camera_pitch; /* +0x224 */
+            float unmodeled_drill_228[2];
+        };
     };
-    /* +0x230: the matrix of the item box model's lid part, inside the loaded model. */
-    Matrix4 *part_matrix;
+    union {
+        /* +0x230: the matrix of the item box model's lid part, inside the loaded model. */
+        Matrix4 *part_matrix;
+        /* +0x230: the drill's effects. The effect of the Z move is the original's word at
+         * +0x230, the head effect was kept at +0x1ec inside the work area. */
+        struct {
+            struct SchedulerState *drill_z_effect;
+            struct SchedulerState *drill_head_effect;
+        };
+    };
     /* The same word is the shadow's X (shadow views) or the texture-map mode
      * (MAP_drawUnitAt's nmlModelSetTexMap switch). */
     union {
