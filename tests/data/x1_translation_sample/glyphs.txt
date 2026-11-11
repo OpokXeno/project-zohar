@@ -1,0 +1,31 @@
+# Glyph patch of the translation sample (zconv glyphs). Made by the project: a test glyph, a box
+# with a cross, on the escape #b0, a cell that the game's font leaves empty. Text writes it as
+# #b0 (see README.txt, "Fonts").
+font data\font1.tex
+
+glyph escape b0
+width auto
+|                    |
+|                    |
+|                    |
+|                    |
+|                    |
+|   ##############   |
+|   #+          +#   |
+|   #++        ++#   |
+|   # ++      ++ #   |
+|   #  ++    ++  #   |
+|   #   ++  ++   #   |
+|   #    +##+    #   |
+|   #     ##     #   |
+|   #    +##+    #   |
+|   #   ++  ++   #   |
+|   #  ++    ++  #   |
+|   # ++      ++ #   |
+|   #++        ++#   |
+|   #+          +#   |
+|   ##############   |
+|                    |
+|                    |
+|                    |
+|                    |

@@ -2,6 +2,7 @@
 #include "app.h"
 #include "display.h"
 #include "input_options.h"
+#include "overrides.h"
 
 #include "zohar/za_dev.h"
 #include "zohar/zcfg.h"
@@ -335,6 +336,7 @@ int app_run_session(const AppArgs &args) {
     input_register_options(settings, settings_path.c_str(), &input_options);
     if (game->register_options)
         game->register_options(settings);
+    ZcfgOption *override_setting = overrides_register_option(settings);
     if (!settings_path.empty())
         zcfg_load(settings, settings_path.c_str());
     /* Settings from the command line hold for this run and do not reach the file. */
@@ -361,7 +363,7 @@ int app_run_session(const AppArgs &args) {
         zlog_write(s.log, ZLOG_WARN, "no render pack at %s: text and textures will be missing", render_pack.c_str());
     /* The project data pack beside the program holds the game text tables (decision 017). It is
      * mounted below the game's packs, so that a file of the same path in a pack or folder above it
-     * replaces a table. */
+     * overrides the entries of a table it holds (x1_text.c). */
     char program_folder[1024];
     if (zp_path(ZP_PATH_EXECUTABLE, program_folder, sizeof(program_folder)) == Z_OK) {
         std::string project_pack = std::string(program_folder) + game->id + ".project.zpk";
@@ -369,6 +371,9 @@ int app_run_session(const AppArgs &args) {
             zlog_write(s.log, ZLOG_WARN, "no project data pack at %s: the game text will be missing",
                        project_pack.c_str());
     }
+
+    /* Mods and translations go above every pack (overrides.cpp). */
+    overrides_mount(files, override_setting, args.overrides, s.log);
 
     ZpWindowDesc desc = {};
     desc.title = "Project Zohar";

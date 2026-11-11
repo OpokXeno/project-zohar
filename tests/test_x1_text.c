@@ -1,5 +1,5 @@
 /* The game text tables (games/x1/port/x1_text.c): the project data pack that the build writes,
- * the table format, a table that a folder mounted above the pack replaces, the conversion
+ * the table format, a table that a folder mounted above the pack overrides entry by entry, the conversion
  * check, missing identifiers and table cells. Needs no game data.
  *
  *   test_x1_text <x1.project.zpk> <scratch folder> */
@@ -88,7 +88,7 @@ int main(int argc, char **argv) {
     /* An identifier out of range gives the empty string. */
     CHECK(strcmp(x1_text((X1TextId)(X1_TEXT_COUNT + 5)), "") == 0);
 
-    /* A folder mounted above the pack replaces a table as a whole. */
+    /* A folder mounted above the pack overrides a table entry by entry. */
     char folder[1024], text_folder[1100], table[1200];
     snprintf(folder, sizeof(folder), "%s/text_override", argv[2]);
     snprintf(text_folder, sizeof(text_folder), "%s/text", folder);
@@ -112,17 +112,36 @@ int main(int argc, char **argv) {
     CHECK(strcmp(x1_text(X1_TEXT_OV01_MENU_TEXT), "Men\303\274 \"\\\t") == 0);
     CHECK(strcmp(test_names[0], "Fast Boost!") == 0);
     CHECK(strcmp(test_short, "Fast ") == 0);
-    /* The refused format and the entries the replaced table lacks give the empty string. */
-    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_SELF_INCREASE_SPEED50_FORMAT), "") == 0);
-    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_KNUCKLE_TEXT), "") == 0);
-    CHECK(missing > 0);
+    /* The refused format and the entries the override lacks keep the strings of the pack. */
+    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_SELF_INCREASE_SPEED50_FORMAT), "Self\nIncrease Speed 50%") == 0);
+    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_KNUCKLE_TEXT), "Knuckle") == 0);
+    CHECK(missing == 0);
     /* The other units still come from the pack. */
     CHECK(strcmp(x1_text(X1_TEXT_MAIN_GAME_PAUSE_DISP_PAUSE_0), "\013\015\003\031\003PAUSE\031\002") == 0);
-    /* A missing identifier logs its fault once. */
-    faults = x1_text_fault_count();
-    x1_text(X1_TEXT_OV01_ETH_NAME_KNUCKLE_TEXT);
-    CHECK(x1_text_fault_count() == faults);
 
+    /* A second override above the first wins where both have an entry. A key repeated inside one
+     * file is a fault, the same key in two files is not. */
+    char folder2[1100], text_folder2[1200], table2[1300];
+    snprintf(folder2, sizeof(folder2), "%s/text_override2", argv[2]);
+    snprintf(text_folder2, sizeof(text_folder2), "%s/text", folder2);
+    snprintf(table2, sizeof(table2), "%s/ov01.en.txt", text_folder2);
+    mkdir(folder2, 0755);
+    mkdir(text_folder2, 0755);
+    write_file(table2, "menu_text \"Second\"\n"
+                       "eth_name_knuckle_text \"Fist\"\n"
+                       "eth_name_knuckle_text \"Fist again\"\n");
+    CHECK(zfs_mount_folder(fs, folder2, 2, ZFS_FOLDER_SLASHES) == Z_OK);
+    faults = x1_text_fault_count();
+    CHECK(x1_text_mount(fs, "en") == 0);
+    CHECK(x1_text_fault_count() == faults + 2 + 1 + 1); /* the first override's two, test_short, the repeat */
+    CHECK(strcmp(x1_text(X1_TEXT_OV01_MENU_TEXT), "Second") == 0);
+    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_KNUCKLE_TEXT), "Fist again") == 0);
+    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_SPEED_BOOST_TEXT), "Fast Boost!") == 0);
+    CHECK(strcmp(x1_text(X1_TEXT_OV01_ETH_NAME_FIRECRACKER_TEXT), "Firecracker") == 0);
+
+    remove(table2);
+    remove(text_folder2);
+    remove(folder2);
     remove(table);
     remove(text_folder);
     remove(folder);

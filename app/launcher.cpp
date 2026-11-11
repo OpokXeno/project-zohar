@@ -524,6 +524,10 @@ int start_session(Launcher *l, const ZGameModule *game) {
         strings.push_back("--set");
         strings.push_back(setting);
     }
+    for (const std::string &path : l->args.overrides) {
+        strings.push_back("--override");
+        strings.push_back(path);
+    }
     std::vector<const char *> argv;
     for (const std::string &text : strings)
         argv.push_back(text.c_str());

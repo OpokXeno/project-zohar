@@ -197,6 +197,47 @@ int main(int argc, char **argv) {
         ZTEST_CHECK_EQ(error, Z_ERROR_UNSUPPORTED);
     }
 
+    /* ---- Override mounts and layers ---- */
+    {
+        std::filesystem::create_directories(dir / "mod" / "data");
+        std::filesystem::create_directories(dir / "mod" / "twin" / "data");
+        std::vector<uint8_t> modded = pattern(900, 9), twin_entry = pattern(16, 10);
+        write_file(dir / "mod" / "data" / "small.bin", modded);
+        write_file(dir / "mod" / "twin" / "data" / "font.tex", twin_entry);
+        ZfsSystem *layered = zfs_create(1);
+        ZTEST_CHECK_EQ(zfs_mount_pack(layered, main_path.c_str(), 0, nullptr), Z_OK);
+        ZfsOverrideInfo info = {};
+        ZTEST_CHECK_EQ(zfs_mount_override(layered, over_path.c_str(), ZFS_OVERRIDE_PRIORITY, &info), Z_OK);
+        ZTEST_CHECK(!info.folder && info.entry_count == 1);
+        ZTEST_CHECK_EQ(zfs_mount_override(layered, (dir / "mod").string().c_str(), ZFS_OVERRIDE_PRIORITY + 1, &info),
+                       Z_OK);
+        ZTEST_CHECK(info.folder && info.entry_count == 2);
+        /* A missing path and a damaged pack mount nothing. */
+        ZTEST_CHECK_EQ(zfs_mount_override(layered, (dir / "absent").string().c_str(), ZFS_OVERRIDE_PRIORITY + 2, &info),
+                       Z_ERROR_NOT_FOUND);
+        ZTEST_CHECK_EQ(
+            zfs_mount_override(layered, (dir / "damaged.zpk").string().c_str(), ZFS_OVERRIDE_PRIORITY + 3, &info),
+            Z_ERROR_CORRUPT);
+        /* The later override wins, the one below it and the game's pack stay reachable by layer. */
+        ZTEST_CHECK(read_all(layered, "data\\small.bin") == modded);
+        ZTEST_CHECK(read_all(layered, "data\\large.bin") == large);
+        ZTEST_CHECK(read_all(layered, "twin:data\\font.tex") == twin_entry);
+        const std::vector<uint8_t> *expected[] = {&modded, &small_override, &small};
+        for (int depth = 0; depth < 3; depth++) {
+            ZfsFile *layer = zfs_open_layer(layered, "data\\small.bin", depth);
+            ZTEST_CHECK(layer != nullptr);
+            if (!layer)
+                continue;
+            std::vector<uint8_t> got(static_cast<size_t>(zfs_size(layer)));
+            ZTEST_CHECK_EQ(zfs_read(layer, 0, got.data(), zfs_size(layer)), Z_OK);
+            ZTEST_CHECK(got == *expected[depth]);
+            zfs_close(layer);
+        }
+        ZTEST_CHECK(zfs_open_layer(layered, "data\\small.bin", 3) == nullptr);
+        ZTEST_CHECK(zfs_open_layer(layered, "data\\large.bin", 1) == nullptr);
+        zfs_destroy(layered);
+    }
+
     std::filesystem::remove_all(dir);
     ZTEST_END();
 }

@@ -1,0 +1,5 @@
+# Text table override of the translation sample: unit ov01 (the battle), language en.
+# It holds only the entries it changes. Every other entry keeps the string of the table below
+# it (the project's games/x1/text/ov01.en.txt). The test text replaces the name of the first
+# battle command of the tutorial battle.
+eth_name_knuckle_text "Test Punch"

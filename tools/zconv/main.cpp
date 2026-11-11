@@ -5,6 +5,7 @@
 #include "x1_gsmem.h"
 #include "x1_model_twin.h"
 #include "x1_texture_twin.h"
+#include "glyphs.h"
 #include "saves.h"
 #include "x1_xtx.h"
 #include "zohar/zd.h"
@@ -779,8 +780,8 @@ static int usage() {
                  "                               write the image of every material of a model as a picture\n"
                  "  zconv twins <main.zpk> <folder> [--verbose] [--threads <n>]\n"
                  "                               rebuild the render pack from a main pack\n"
-                 "%s",
-                 zconv_saves_usage);
+                 "%s%s",
+                 zconv_glyphs_usage, zconv_saves_usage);
     return 2;
 }
 
@@ -788,6 +789,10 @@ int main(int argc, char **argv) {
     zlog_add_console_sink();
     if (argc >= 3 && !std::strcmp(argv[1], "saves")) {
         int status = zconv_saves(argc, argv);
+        return status >= 0 ? status : usage();
+    }
+    if (argc >= 3 && (!std::strcmp(argv[1], "glyphs") || !std::strcmp(argv[1], "glyphcells"))) {
+        int status = zconv_glyphs(argc, argv);
         return status >= 0 ? status : usage();
     }
     if (argc >= 3 && !std::strcmp(argv[1], "info"))

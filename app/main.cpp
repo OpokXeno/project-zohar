@@ -93,6 +93,10 @@ const char kHelp[] = "Usage: zohar [options]\n"
                      "  --no-input             the game sees the pads at rest for the whole run\n"
                      "  --set KEY=VALUE        a setting for this run only, not written to the settings file,\n"
                      "                         for example --set video.scale=integer. May be given several times\n"
+                     "  --override PATH        mount a folder or pack over the game's data for this run: a file\n"
+                     "                         in it replaces the game file of the same path (mods and\n"
+                     "                         translations). May be given several times, the last one wins, and\n"
+                     "                         comes above those of the setting files.overrides\n"
                      "\n"
                      "Display settings for this run only (the settings file describes each):\n"
                      "  --window-mode M        windowed, borderless or exclusive (video.window_mode)\n"
@@ -176,6 +180,8 @@ int main(int argc, char **argv) {
             args.no_input = true;
         else if (!std::strcmp(argv[i], "--set"))
             args.settings.push_back(value());
+        else if (!std::strcmp(argv[i], "--override"))
+            args.overrides.push_back(value());
         else if (!std::strcmp(argv[i], "--window-size")) {
             std::string size = value();
             size_t x = size.find_first_of("xX");

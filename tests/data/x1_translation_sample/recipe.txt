@@ -1,0 +1,16 @@
+# Recipe of the translation sample (tools/translation/x1_override.py).
+#
+# The sample holds only what the project made: a text table override, one new dialogue line and
+# a glyph patch. The files of the game it changes (a script volume, a font) are made from the
+# user's own converted data when the override is built, so the override folder that results
+# holds game data and stays on the user's machine.
+
+# Files copied into the override as they are: the text table override.
+copy override
+
+# The dialogue line of the tutorial field (ST0210) in which the tutorial explains how a battle
+# starts: class ST0210, string literal 49, whose bytes have the FNV-1a hash 942c7c26.
+script data\scene\ST0210.evt ST0210 49 942c7c26 "TRANSLATION SAMPLE: an override replaced this line. Test glyph: #b0 #b0 #b0"
+
+# The test glyph, on the escape #b0 of the field and battle font.
+glyphs glyphs.txt

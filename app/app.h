@@ -34,6 +34,7 @@ struct AppArgs {
     std::string report;               /* the game writes what the run met to this file at exit */
     bool no_input = false;            /* the game sees the pads at rest for the whole run */
     std::vector<std::string> settings; /* KEY=VALUE settings for this run only (--set and the display options) */
+    std::vector<std::string> overrides; /* folders and packs mounted over the game's data (--override) */
 };
 
 /* The game modules linked into the program. */

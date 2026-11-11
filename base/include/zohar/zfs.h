@@ -70,7 +70,12 @@ typedef struct ZfsSystem ZfsSystem;
 typedef struct ZfsFile ZfsFile;
 typedef struct ZfsJob ZfsJob;
 
-enum { ZFS_FOLDER_SLASHES = 1u << 0 /* keys use '\\', files on disk use the system separator */ };
+enum {
+    ZFS_FOLDER_SLASHES = 1u << 0, /* keys use '\\', files on disk use the system separator */
+    /* A ':' of a key is a separator on disk too, so that a key such as twin:data\font1.tex is
+     * the file twin/data/font1.tex, a name every file system accepts. */
+    ZFS_FOLDER_COLON_FOLDERS = 1u << 1
+};
 
 ZfsSystem *zfs_create(int worker_threads);
 void zfs_destroy(ZfsSystem *fs);
@@ -82,7 +87,29 @@ void zfs_set_disc(ZfsSystem *fs, uint32_t disc_tag);
  * (the poll waits for it), so the number of polls a read takes does not depend on the disk. */
 void zfs_set_reads_complete_at_poll(ZfsSystem *fs, bool enabled);
 
+/* Override mounts (mods and translations).
+ *
+ * An override is a folder or a pack that is mounted above the game's packs: a file it holds
+ * replaces the file of the same game path, and every other path resolves as before. A folder
+ * holds the game paths as files below it, with '\' and ':' of a key as folder separators
+ * (ZFS_FOLDER_SLASHES | ZFS_FOLDER_COLON_FOLDERS), so the key data\scene\ST0210.evt is the
+ * file data/scene/ST0210.evt of the folder. A pack may be of any kind. The file system only
+ * reads an override, it never writes into it. */
+enum { ZFS_OVERRIDE_PRIORITY = 100 }; /* the first override; each later one is one higher */
+typedef struct ZfsOverrideInfo {
+    bool folder;          /* a folder, else a pack */
+    uint64_t entry_count; /* the entries of a pack, the files below a folder */
+} ZfsOverrideInfo;
+/* Mounts a folder or a pack at priority. Returns Z_OK, Z_ERROR_NOT_FOUND when the path does not
+ * exist, or the pack's error (Z_ERROR_FORMAT, Z_ERROR_CORRUPT ...) for a pack that cannot be
+ * opened, in which case nothing is mounted. info may be null. */
+int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrideInfo *info);
+
 ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path); /* null if absent */
+/* Like zfs_open, but the match depth mounts down: 0 is the file zfs_open gives, 1 the file that
+ * one replaces, and so on. Null when fewer mounts hold the path. For readers that merge the
+ * layers of a file, such as the game's text tables. */
+ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth);
 int64_t zfs_size(ZfsFile *file);
 uint32_t zfs_flags(ZfsFile *file); /* ZPK_ENTRY_ flags, 0 for a loose file */
 int zfs_read(ZfsFile *file, int64_t offset, void *out, int64_t size);

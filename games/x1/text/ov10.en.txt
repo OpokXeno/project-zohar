@@ -2,7 +2,7 @@
 # Each entry is an identifier, one space and the text as one or more C string literals
 # (the escapes of C, adjacent literals joined). A line that starts with # is a comment.
 # The file was made by tools/port/x1_text_pass.py from the recovered source. A file of the
-# same path in a pack or folder mounted above the project pack replaces it.
+# same path in a pack or folder mounted above the project pack replaces its entries one by one.
 
 # src/ov10/card_view_proc.c
 card_view_proc_finished_opening_cards "\x19\x03\r\0Finished opening cards?\0"

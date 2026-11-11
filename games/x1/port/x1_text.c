@@ -19,7 +19,11 @@
  * so that a replaced table cannot make a format read arguments that are not there.
  *
  * The tables come from the project data pack, which the session mounts below the user's
- * packs. A file of the same path in a pack or folder mounted above it replaces a table. */
+ * packs. A file of the same path in a pack or folder mounted above it (an override, such as a
+ * translation) is read over the table below it: each entry it has replaces the entry of the
+ * same key, and every entry it lacks keeps the string of the table below. A table may thus
+ * hold only the entries it changes. Up to MAX_LAYERS files of one path are read, the lowest
+ * first. */
 #define X1_TEXT_KEYS
 #include "x1_text.h"
 
@@ -31,12 +35,14 @@
 
 #define UNIT_COUNT ((int)(sizeof(x1_text_units) / sizeof(x1_text_units[0])))
 #define MAX_CELL_LISTS 256
+#define MAX_LAYERS 8
 
 static const char *slots[X1_TEXT_COUNT + 1];
 static size_t lengths[X1_TEXT_COUNT + 1]; /* without the final zero: a string may hold zero bytes */
 static unsigned char reported[X1_TEXT_COUNT + 1];
-static unsigned char seen[X1_TEXT_COUNT + 1];
-static char *storage[sizeof(x1_text_units) / sizeof(x1_text_units[0])];
+static unsigned int seen[X1_TEXT_COUNT + 1]; /* the stamp of the file that last gave the entry */
+static unsigned int file_stamp;
+static char *storage[sizeof(x1_text_units) / sizeof(x1_text_units[0])][MAX_LAYERS];
 static const X1TextCellList *cell_lists[MAX_CELL_LISTS];
 static int cell_list_count;
 static int faults;
@@ -279,19 +285,9 @@ static void conversions_of(const char *text, size_t length, char *out, size_t si
     out[n] = 0;
 }
 
-static void read_table(ZfsSystem *fs, int unit, const char *language) {
-    int used_by_program = 0;
-    for (int i = 0; i < X1_TEXT_COUNT && !used_by_program; i++)
-        used_by_program = x1_text_keys[i].unit == unit;
-    if (!used_by_program)
-        return; /* the program reads no text of this unit */
-    char path[64];
-    snprintf(path, sizeof(path), "text\\%s.%s.txt", x1_text_units[unit], language);
-    ZfsFile *file = zfs_open(fs, path);
-    if (!file) {
-        zlog_write(channel(), ZLOG_WARN, "no text table %s", path);
-        return;
-    }
+/* Reads one file of a table over what the files below it gave. Returns the number of entries
+ * it gave, or -1 when it cannot be read. */
+static int read_table_file(ZfsFile *file, const char *path, int unit, char **storage_slot) {
     int64_t size = zfs_size(file);
     char *source = malloc((size_t)size + 1);
     char *text = malloc((size_t)size + 1);
@@ -300,14 +296,13 @@ static void read_table(ZfsSystem *fs, int unit, const char *language) {
         fault();
         free(source);
         free(text);
-        zfs_close(file);
-        return;
+        return -1;
     }
-    zfs_close(file);
-    free(storage[unit]);
-    storage[unit] = text;
+    free(*storage_slot);
+    *storage_slot = text;
+    file_stamp++;
     size_t used = 0;
-    int line = 0;
+    int line = 0, given = 0;
     for (const char *p = source, *end = source + size; p < end; line++) {
         const char *eol = memchr(p, '\n', (size_t)(end - p));
         if (!eol)
@@ -339,16 +334,56 @@ static void read_table(ZfsSystem *fs, int unit, const char *language) {
                        path, line + 1, found, x1_text_keys[id].conversions);
             continue;
         }
-        if (seen[id]) {
+        if (seen[id] == file_stamp) {
             fault();
             zlog_write(channel(), ZLOG_ERROR, "%s line %d repeats a key", path, line + 1);
         }
-        seen[id] = 1;
+        seen[id] = file_stamp;
         slots[id] = string;
         lengths[id] = (size_t)length;
         used += (size_t)length + 1;
+        given++;
     }
     free(source);
+    return given;
+}
+
+static void read_table(ZfsSystem *fs, int unit, const char *language) {
+    int used_by_program = 0;
+    for (int i = 0; i < X1_TEXT_COUNT && !used_by_program; i++)
+        used_by_program = x1_text_keys[i].unit == unit;
+    if (!used_by_program)
+        return; /* the program reads no text of this unit */
+    char path[64];
+    snprintf(path, sizeof(path), "text\\%s.%s.txt", x1_text_units[unit], language);
+    /* The files of the path, the one zfs_open gives first. They are read the lowest first, so
+     * that a file mounted higher wins entry by entry. */
+    ZfsFile *files[MAX_LAYERS];
+    int count = 0;
+    while (count < MAX_LAYERS && (files[count] = zfs_open_layer(fs, path, count)) != 0)
+        count++;
+    if (count == MAX_LAYERS) {
+        ZfsFile *extra = zfs_open_layer(fs, path, MAX_LAYERS);
+        if (extra) {
+            zlog_write(channel(), ZLOG_WARN, "more than %d files of %s are mounted: the lowest are not read",
+                       MAX_LAYERS, path);
+            zfs_close(extra);
+        }
+    }
+    if (count == 0)
+        zlog_write(channel(), ZLOG_WARN, "no text table %s", path);
+    for (int layer = count - 1; layer >= 0; layer--) {
+        int given = read_table_file(files[layer], path, unit, &storage[unit][layer]);
+        zfs_close(files[layer]);
+        if (layer < count - 1 && given >= 0)
+            zlog_write(channel(), ZLOG_INFO, "%s: %d entries from an override (layer %d of %d)", path, given,
+                       count - layer, count);
+    }
+    /* Strings of files that are no longer mounted are not referenced any more. */
+    for (int layer = count; layer < MAX_LAYERS; layer++) {
+        free(storage[unit][layer]);
+        storage[unit][layer] = 0;
+    }
 }
 
 int x1_text_mount(ZfsSystem *fs, const char *language) {

@@ -1,5 +1,5 @@
 # Command-line tools.
-add_executable(zconv zconv/main.cpp zconv/saves.cpp)
+add_executable(zconv zconv/main.cpp zconv/saves.cpp zconv/glyphs.cpp)
 target_link_libraries(zconv PRIVATE zohar_base zohar_x1_convert zohar_x1_saves zohar_stb zohar_warnings)
 
 add_library(zohar_imgcmp STATIC zimgcmp/compare.cpp)

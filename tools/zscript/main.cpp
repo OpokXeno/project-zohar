@@ -5,6 +5,13 @@
  *   zscript disasm <main.zpk> <key> [class [method]] a listing of the bytecode
  *   zscript jumps  <main.zpk> [start volume]         jump calls per volume and the chain from
  *                                                    the opening script
+ *   zscript strings <source> <key> [class]           the string literals of a volume, numbered
+ *   zscript replace <source> <key> <class> <number> <text> <out.evt> [--expect <hash>]
+ *                                                    a copy of the volume with one literal replaced
+ *   zscript relayout <main.zpk>                      checks that every volume rewrites byte for byte
+ *
+ * <source> is a pack, or a volume file (then <key> only names it in messages). "strings" and
+ * "replace" are the tools of a translation: see tests/data/x1_translation_sample/README.txt.
  *
  * A script volume (".evt") is an FL00 container of Java class files of version 45.3. The
  * container is little-endian, the class files are big-endian. The constant texts of the
@@ -17,6 +24,7 @@
 #include "zohar/zfs.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
@@ -201,6 +209,7 @@ enum : uint8_t {
 };
 
 struct Constant {
+    size_t offset = 0; /* of the tag byte, inside the class file */
     uint8_t tag = 0;
     uint16_t a = 0, b = 0; /* the indices of the entry */
     uint32_t value = 0;    /* Integer and Float bits */
@@ -224,6 +233,7 @@ struct ClassFile {
     uint16_t access = 0, this_index = 0, super_index = 0;
     std::vector<uint16_t> interfaces;
     std::vector<Member> fields, methods;
+    size_t pool_end = 0; /* the offset of the access flags, right after the constant pool */
 
     bool stub() const { return constants.empty(); }
     const std::string &utf8(uint16_t index) const {
@@ -289,6 +299,7 @@ bool parse_class(const uint8_t *bytes, size_t size, ClassFile &cls, std::string 
     cls.constants.resize(count);
     for (uint16_t i = 1; i < count && !r.failed; i++) {
         Constant &c = cls.constants[i];
+        c.offset = r.at;
         c.tag = r.u1();
         switch (c.tag) {
         case TAG_UTF8: {
@@ -329,6 +340,7 @@ bool parse_class(const uint8_t *bytes, size_t size, ClassFile &cls, std::string 
         default: error = "unknown constant tag " + std::to_string(c.tag); return false;
         }
     }
+    cls.pool_end = r.at;
     cls.access = r.u2();
     cls.this_index = r.u2();
     cls.super_index = r.u2();
@@ -361,13 +373,21 @@ struct LoadedVolume {
     std::vector<ClassFile> classes; /* one per entry, in entry order */
 };
 
+bool parse_loaded_volume(LoadedVolume &out);
+
 bool load_volume(const Pack &pack, const std::string &key, LoadedVolume &out) {
-    std::string error;
     out.key = key;
     if (!pack.read(key, out.volume.data)) {
         std::fprintf(stderr, "zscript: %s is not in the pack\n", key.c_str());
         return false;
     }
+    return parse_loaded_volume(out);
+}
+
+/* Parses the volume and the classes of out.volume.data. */
+bool parse_loaded_volume(LoadedVolume &out) {
+    std::string error;
+    const std::string &key = out.key;
     if (!parse_volume(out.volume, error)) {
         std::fprintf(stderr, "zscript: %s: %s\n", key.c_str(), error.c_str());
         return false;
@@ -1085,12 +1105,331 @@ int command_cat(const Pack &pack, const char *key) {
     return std::fwrite(bytes.data(), 1, bytes.size(), stdout) == bytes.size() ? 0 : 1;
 }
 
+/* ---- Strings of a volume, for translations ---- */
+
+/* FNV-1a over 32 bits of a literal's bytes: the guard of "replace --expect", so that a recipe
+ * made for one version of the data does not replace a literal it was not meant for. */
+uint32_t literal_hash(const std::string &text) {
+    Digest d;
+    d.add(text);
+    return d.value;
+}
+
+/* A literal written as the text tables write theirs: printable ASCII as it is, every other
+ * byte as an octal escape of three digits, which no following digit can extend. */
+std::string escaped(const std::string &text) {
+    std::string out;
+    for (unsigned char c : text) {
+        if (c == '\n')
+            out += "\\n";
+        else if (c == '\t')
+            out += "\\t";
+        else if (c == '"' || c == '\\') {
+            out += '\\';
+            out += static_cast<char>(c);
+        } else if (c < 0x20 || c >= 0x7f) {
+            char buffer[8];
+            std::snprintf(buffer, sizeof(buffer), "\\%03o", c);
+            out += buffer;
+        } else {
+            out += static_cast<char>(c);
+        }
+    }
+    return out;
+}
+
+/* The reverse of escaped, and the C escapes of the text tables (\n \t \r \\ \" \' \? \xhh \ooo).
+ * Surrounding double quotes are taken off. False for a malformed escape. */
+bool unescaped(const std::string &in, std::string &out) {
+    std::string text = in;
+    if (text.size() >= 2 && text.front() == '"' && text.back() == '"')
+        text = text.substr(1, text.size() - 2);
+    out.clear();
+    for (size_t i = 0; i < text.size(); i++) {
+        char c = text[i];
+        if (c != '\\') {
+            out += c;
+            continue;
+        }
+        if (++i >= text.size())
+            return false;
+        c = text[i];
+        switch (c) {
+        case 'n': out += '\n'; break;
+        case 't': out += '\t'; break;
+        case 'r': out += '\r'; break;
+        case '\\':
+        case '"':
+        case '\'':
+        case '?': out += c; break;
+        case 'x': {
+            int value = 0, digits = 0;
+            while (i + 1 < text.size() && std::isxdigit(static_cast<unsigned char>(text[i + 1])) && digits < 2) {
+                char d = text[++i];
+                value = value * 16 + (d <= '9' ? d - '0' : (d | 0x20) - 'a' + 10);
+                digits++;
+            }
+            if (!digits)
+                return false;
+            out += static_cast<char>(value);
+            break;
+        }
+        default:
+            if (c >= '0' && c <= '7') {
+                int value = c - '0';
+                for (int k = 0; k < 2 && i + 1 < text.size() && text[i + 1] >= '0' && text[i + 1] <= '7'; k++)
+                    value = value * 8 + (text[++i] - '0');
+                out += static_cast<char>(value & 0xFF);
+                break;
+            }
+            return false;
+        }
+    }
+    return true;
+}
+
+/* A volume from a pack, or from a file when source is not a pack. */
+bool load_source(const char *source, const std::string &key, LoadedVolume &out) {
+    int error = 0;
+    ZpkPack *pack = zpk_open(source, &error);
+    if (pack) {
+        Pack holder;
+        holder.pack = pack;
+        return load_volume(holder, key, out);
+    }
+    std::FILE *f = std::fopen(source, "rb");
+    if (!f) {
+        std::fprintf(stderr, "zscript: %s is neither a pack nor a file\n", source);
+        return false;
+    }
+    out.key = key;
+    out.volume.data.clear();
+    uint8_t buffer[65536];
+    size_t n;
+    while ((n = std::fread(buffer, 1, sizeof(buffer), f)) > 0)
+        out.volume.data.insert(out.volume.data.end(), buffer, buffer + n);
+    std::fclose(f);
+    return parse_loaded_volume(out);
+}
+
+int command_strings(const char *source, const std::string &key, const char *class_filter) {
+    LoadedVolume v;
+    if (!load_source(source, key, v))
+        return 1;
+    std::printf("# string literals of %s: class, number, hash of the bytes, text\n", key.c_str());
+    for (const ClassFile &cls : v.classes) {
+        if (cls.stub() || (class_filter && cls.name() != class_filter))
+            continue;
+        for (size_t i = 1; i < cls.constants.size(); i++) {
+            if (cls.constants[i].tag != TAG_STRING)
+                continue;
+            const std::string &text = cls.utf8(cls.constants[i].a);
+            std::printf("%s %zu %08x \"%s\"\n", cls.name().c_str(), i, literal_hash(text), escaped(text).c_str());
+        }
+    }
+    return 0;
+}
+
+void put_le32(std::vector<uint8_t> &d, size_t at, uint32_t value) {
+    for (int k = 0; k < 4; k++)
+        d[at + static_cast<size_t>(k)] = static_cast<uint8_t>(value >> (8 * k));
+}
+size_t align4(size_t value) {
+    return (value + 3) & ~static_cast<size_t>(3);
+}
+
+/* Writes the volume again with new entry data, in the layout the volumes have: the record
+ * table, the data of the entries in record order each on a 4-byte boundary, the name table on
+ * a 4-byte boundary, and the total size in the header. False with a reason when the volume
+ * does not have that layout. */
+bool relayout(const Volume &volume, const std::vector<std::vector<uint8_t>> &data, std::vector<uint8_t> &out,
+              std::string &error) {
+    const std::vector<uint8_t> &d = volume.data;
+    size_t table_end = 12 + 8 * static_cast<size_t>(volume.group_count) + 16 * volume.entries.size();
+    size_t at = table_end, names = SIZE_MAX;
+    for (const VolumeEntry &entry : volume.entries) {
+        if (entry.offset != (entry.length ? align4(at) : entry.offset)) {
+            error = "the data of the entries is not in record order";
+            return false;
+        }
+        at = entry.offset + entry.length;
+    }
+    /* The names: every name offset of the record table, the smallest is the table's start. */
+    size_t record = 12;
+    for (uint32_t g = 0; g < volume.group_count; g++) {
+        names = std::min<size_t>(names, le32(d.data() + record));
+        uint32_t count = le16(d.data() + record + 6);
+        record += 8;
+        for (uint32_t e = 0; e < count; e++, record += 16)
+            names = std::min<size_t>(names, le32(d.data() + record));
+    }
+    if (names == SIZE_MAX || names != align4(at) || names > d.size()) {
+        error = "the name table does not follow the data";
+        return false;
+    }
+    out.assign(d.begin(), d.begin() + static_cast<std::ptrdiff_t>(table_end));
+    std::vector<size_t> offsets;
+    for (size_t i = 0; i < volume.entries.size(); i++) {
+        if (!data[i].empty())
+            out.resize(align4(out.size()), 0);
+        offsets.push_back(out.size());
+        out.insert(out.end(), data[i].begin(), data[i].end());
+    }
+    out.resize(align4(out.size()), 0);
+    const int64_t shift = static_cast<int64_t>(out.size()) - static_cast<int64_t>(names);
+    out.insert(out.end(), d.begin() + static_cast<std::ptrdiff_t>(names), d.end());
+    record = 12;
+    size_t index = 0;
+    for (uint32_t g = 0; g < volume.group_count; g++) {
+        put_le32(out, record, static_cast<uint32_t>(le32(d.data() + record) + shift));
+        uint32_t count = le16(d.data() + record + 6);
+        record += 8;
+        for (uint32_t e = 0; e < count; e++, record += 16, index++) {
+            put_le32(out, record, static_cast<uint32_t>(le32(d.data() + record) + shift));
+            put_le32(out, record + 8, static_cast<uint32_t>(offsets[index]));
+            put_le32(out, record + 12, static_cast<uint32_t>(data[index].size()));
+        }
+    }
+    put_le32(out, 8, static_cast<uint32_t>(out.size()));
+    return true;
+}
+
+std::vector<std::vector<uint8_t>> entry_data(const Volume &volume) {
+    std::vector<std::vector<uint8_t>> data;
+    for (const VolumeEntry &entry : volume.entries)
+        data.emplace_back(volume.data.begin() + entry.offset, volume.data.begin() + entry.offset + entry.length);
+    return data;
+}
+
+/* The scene volumes had class images of this size on the console. The port loads a volume of
+ * any size, but a translation that stays below it also fits the original's memory plan. */
+const size_t kOriginalClassImage = 0x2D000;
+
+int command_replace(const char *source, const std::string &key, const std::string &class_name, const char *number,
+                    const char *text_argument, const char *out_path, const char *expect) {
+    LoadedVolume v;
+    if (!load_source(source, key, v))
+        return 1;
+    std::string text;
+    if (!unescaped(text_argument, text)) {
+        std::fprintf(stderr, "zscript: the new text has a malformed escape\n");
+        return 1;
+    }
+    if (text.empty() || text.find('\0') != std::string::npos || text.size() + 1 > 0xFFFF) {
+        /* The game takes a literal of length 1 (only the NUL) for a null string, and a zero byte
+         * would end the text early. */
+        std::fprintf(stderr, "zscript: the new text must have 1 to 65534 bytes and no zero byte\n");
+        return 1;
+    }
+    char *end = nullptr;
+    unsigned long index = std::strtoul(number, &end, 10);
+    size_t which = SIZE_MAX;
+    for (size_t i = 0; i < v.classes.size(); i++)
+        if (!v.classes[i].stub() && v.classes[i].name() == class_name)
+            which = i;
+    if (which == SIZE_MAX) {
+        std::fprintf(stderr, "zscript: %s has no class %s\n", key.c_str(), class_name.c_str());
+        return 1;
+    }
+    const ClassFile &cls = v.classes[which];
+    if (!end || *end || index == 0 || index >= cls.constants.size() || cls.constants[index].tag != TAG_STRING) {
+        std::fprintf(stderr, "zscript: constant %s of %s is not a string literal (see zscript strings)\n", number,
+                     class_name.c_str());
+        return 1;
+    }
+    const std::string &old_text = cls.utf8(cls.constants[index].a);
+    if (expect) {
+        unsigned long wanted = std::strtoul(expect, nullptr, 16);
+        if (literal_hash(old_text) != wanted) {
+            std::fprintf(stderr, "zscript: literal %lu of %s has the hash %08x, not %s: another version of the data?\n",
+                         index, class_name.c_str(), literal_hash(old_text), expect);
+            return 1;
+        }
+    }
+    if (cls.constants.size() >= 0xFFFF) {
+        std::fprintf(stderr, "zscript: the constant pool of %s is full\n", class_name.c_str());
+        return 1;
+    }
+    /* The literal gets a text constant of its own at the end of the pool, and its string
+     * constant points there. The old text stays where it is, since a name or another literal may
+     * share it. Nothing in a class file refers to a byte position of the pool, so the rest of
+     * the class only moves. */
+    const uint8_t *bytes = cls.bytes;
+    std::vector<uint8_t> changed(bytes, bytes + cls.size);
+    const uint16_t new_index = static_cast<uint16_t>(cls.constants.size());
+    changed[8] = static_cast<uint8_t>((new_index + 1) >> 8);
+    changed[9] = static_cast<uint8_t>(new_index + 1);
+    size_t pointer = cls.constants[index].offset + 1;
+    changed[pointer] = static_cast<uint8_t>(new_index >> 8);
+    changed[pointer + 1] = static_cast<uint8_t>(new_index);
+    std::vector<uint8_t> constant = {TAG_UTF8, static_cast<uint8_t>((text.size() + 1) >> 8),
+                                     static_cast<uint8_t>(text.size() + 1)};
+    constant.insert(constant.end(), text.begin(), text.end());
+    constant.push_back(0);
+    changed.insert(changed.begin() + static_cast<std::ptrdiff_t>(cls.pool_end), constant.begin(), constant.end());
+
+    std::vector<std::vector<uint8_t>> data = entry_data(v.volume);
+    data[which] = changed;
+    std::vector<uint8_t> out;
+    std::string error;
+    if (!relayout(v.volume, data, out, error)) {
+        std::fprintf(stderr, "zscript: %s cannot be rewritten: %s\n", key.c_str(), error.c_str());
+        return 1;
+    }
+    /* Read the copy back: the literal must have the new text and nothing else may differ. */
+    LoadedVolume check;
+    check.key = out_path;
+    check.volume.data = out;
+    if (!parse_loaded_volume(check) || check.classes.size() != v.classes.size() ||
+        check.classes[which].utf8(check.classes[which].constants[index].a) != text) {
+        std::fprintf(stderr, "zscript: the rewritten volume does not read back\n");
+        return 1;
+    }
+    std::FILE *f = std::fopen(out_path, "wb");
+    if (!f || std::fwrite(out.data(), 1, out.size(), f) != out.size()) {
+        std::fprintf(stderr, "zscript: cannot write %s\n", out_path);
+        if (f)
+            std::fclose(f);
+        return 1;
+    }
+    std::fclose(f);
+    std::printf("%s: literal %lu of %s replaced, %zu bytes (was %zu)\n", out_path, index, class_name.c_str(),
+                out.size(), v.volume.data.size());
+    if (out.size() > kOriginalClassImage)
+        std::printf("note: the volume is larger than the original's class image of %zu bytes\n", kOriginalClassImage);
+    return 0;
+}
+
+int command_relayout(const Pack &pack) {
+    int checked = 0, failed = 0;
+    for (const std::string &key : pack.keys()) {
+        if (key.size() < 4 || key.compare(key.size() - 4, 4, ".evt") != 0)
+            continue;
+        LoadedVolume v;
+        std::vector<uint8_t> out;
+        std::string error;
+        if (!load_volume(pack, key, v) || !relayout(v.volume, entry_data(v.volume), out, error) ||
+            out != v.volume.data) {
+            std::fprintf(stderr, "zscript: %s does not rewrite byte for byte %s\n", key.c_str(), error.c_str());
+            failed++;
+        }
+        checked++;
+    }
+    std::printf("relayout: %d volumes, %d differ\n", checked, failed);
+    return failed ? 1 : 0;
+}
+
 int usage() {
     std::fprintf(stderr, "usage: zscript list   <main.zpk> [text]\n"
                          "       zscript cat    <main.zpk> <key>   (the entry's bytes to standard output)\n"
                          "       zscript info   <main.zpk> <key>\n"
                          "       zscript disasm <main.zpk> <key> [class [method]]\n"
                          "       zscript jumps  <main.zpk> [start volume]\n"
+                         "       zscript strings <source> <key> [class]\n"
+                         "       zscript replace <source> <key> <class> <number> <text> <out.evt> [--expect <hash>]\n"
+                         "       zscript relayout <main.zpk>\n"
+                         "<source> is a pack or a volume file. <text> takes the escapes of the text tables\n"
+                         "(\\n, \\ooo, \\xhh). See tests/data/x1_translation_sample/README.txt.\n"
                          "A key is a game path with backslashes, such as data\\system.evt.\n");
     return 2;
 }
@@ -1101,6 +1440,10 @@ int main(int argc, char **argv) {
     if (argc < 3)
         return usage();
     std::string command = argv[1];
+    if (command == "strings" && argc > 3)
+        return command_strings(argv[2], argv[3], argc > 4 ? argv[4] : nullptr);
+    if (command == "replace" && (argc == 8 || (argc == 10 && !std::strcmp(argv[8], "--expect"))))
+        return command_replace(argv[2], argv[3], argv[4], argv[5], argv[6], argv[7], argc == 10 ? argv[9] : nullptr);
     Pack pack;
     if (!pack.open(argv[2]))
         return 1;
@@ -1114,5 +1457,7 @@ int main(int argc, char **argv) {
         return command_cat(pack, argv[3]);
     if (command == "jumps")
         return command_jumps(pack, argc > 3 ? argv[3] : nullptr);
+    if (command == "relayout")
+        return command_relayout(pack);
     return usage();
 }

@@ -827,6 +827,26 @@ if(TARGET zohar_x1_main)
     target_link_options(test_x1_enemy_route_marks PRIVATE -Wl,--wrap=x1_Enemy_ActionReady -Wl,--wrap=x1_Get_Rnd
         -Wl,--wrap=x1_GetBSplineLoopDummy -Wl,--wrap=x1_GetBSplineLoop)
     add_test(NAME test_x1_enemy_route_marks COMMAND test_x1_enemy_route_marks)
+
+    # The translation sample: its recipe builds an override folder and pack from the user's
+    # data into the build folder, and the test mounts them over the game's packs.
+    if(Python3_FOUND)
+        set(_x1_sample "${CMAKE_CURRENT_SOURCE_DIR}/data/x1_translation_sample")
+        set(_x1_sample_out "${CMAKE_CURRENT_BINARY_DIR}/x1_translation_sample")
+        add_test(NAME x1_translation_sample_build
+            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/translation/x1_override.py ${_x1_sample}/recipe.txt
+                    --pack ${PROJECT_SOURCE_DIR}/out/x1/main.zpk --out ${_x1_sample_out} --zpk ${_x1_sample_out}.zpk
+                    --tools $<TARGET_FILE_DIR:zscript> --clean)
+        set_tests_properties(x1_translation_sample_build PROPERTIES SKIP_RETURN_CODE 77
+            FIXTURES_SETUP x1_translation_sample)
+        add_executable(test_x1_translation test_x1_translation.c)
+        target_link_libraries(test_x1_translation PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+        add_dependencies(test_x1_translation zohar_x1_project_pack zscript zconv zpack)
+        add_test(NAME test_x1_translation COMMAND test_x1_translation ${_zohar_folder}/x1.project.zpk
+                 ${_x1_sample_out} ${_x1_sample_out}.zpk ${_x1_sample})
+        set_tests_properties(test_x1_translation PROPERTIES SKIP_RETURN_CODE 77
+            FIXTURES_REQUIRED x1_translation_sample)
+    endif()
 endif()
 
 # The render services on each graphics path of the machine.

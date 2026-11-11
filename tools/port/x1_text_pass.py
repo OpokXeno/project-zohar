@@ -1468,7 +1468,7 @@ class Table:
                "# Each entry is an identifier, one space and the text as one or more C string literals",
                "# (the escapes of C, adjacent literals joined). A line that starts with # is a comment.",
                "# The file was made by tools/port/x1_text_pass.py from the recovered source. A file of the",
-               "# same path in a pack or folder mounted above the project pack replaces it.", ""]
+               "# same path in a pack or folder mounted above the project pack replaces its entries one by one.", ""]
         origin = None
         for key, (spelling, where) in self.entries.items():
             if where != origin and where:

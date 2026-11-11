@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -175,16 +176,63 @@ int zfs_mount_folder(ZfsSystem *fs, const char *folder, int priority, uint32_t f
     return Z_OK;
 }
 
+int zfs_mount_override(ZfsSystem *fs, const char *path, int priority, ZfsOverrideInfo *info) {
+    namespace stdfs = std::filesystem;
+    std::error_code ec;
+    const stdfs::path where(path);
+    stdfs::file_status status = stdfs::status(where, ec);
+    if (ec || !stdfs::exists(status))
+        return Z_ERROR_NOT_FOUND;
+    ZfsOverrideInfo found = {};
+    if (stdfs::is_directory(status)) {
+        found.folder = true;
+        for (stdfs::recursive_directory_iterator it(where, ec), end; !ec && it != end; it.increment(ec))
+            found.entry_count += it->is_regular_file(ec) ? 1 : 0;
+        int result = zfs_mount_folder(fs, path, priority, ZFS_FOLDER_SLASHES | ZFS_FOLDER_COLON_FOLDERS);
+        if (result == Z_OK && info)
+            *info = found;
+        return result;
+    }
+    /* Every entry is checked against its content hash before the pack is mounted, so a damaged
+     * override is refused whole instead of failing a read of the game later. */
+    int result = Z_OK;
+    ZpkPack *pack = zpk_open(path, &result);
+    if (!pack)
+        return result;
+    found.entry_count = zpk_entry_count(pack);
+    for (uint64_t i = 0; i < found.entry_count && result == Z_OK; i++)
+        result = zpk_verify_entry(pack, i);
+    if (result != Z_OK) {
+        zpk_close(pack);
+        return result;
+    }
+    Mount m;
+    m.priority = priority;
+    m.order = fs->next_order++;
+    m.pack = pack;
+    fs->mounts.push_back(m);
+    fs->sort_mounts();
+    if (info)
+        *info = found;
+    return Z_OK;
+}
+
 void zfs_set_disc(ZfsSystem *fs, uint32_t disc_tag) {
     fs->disc_tag.store(disc_tag);
 }
 
 ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path) {
+    return zfs_open_layer(fs, game_path, 0);
+}
+
+ZfsFile *zfs_open_layer(ZfsSystem *fs, const char *game_path, int depth) {
     uint32_t tag = fs->disc_tag.load();
     for (const Mount &m : fs->mounts) {
         if (m.pack) {
             int64_t index = zpk_find(m.pack, game_path, tag);
             if (index < 0)
+                continue;
+            if (depth-- > 0)
                 continue;
             ZpkEntryInfo info;
             zpk_entry_info(m.pack, static_cast<uint64_t>(index), &info);
@@ -200,11 +248,19 @@ ZfsFile *zfs_open(ZfsSystem *fs, const char *game_path) {
         if (std::strstr(game_path, ".."))
             continue;
         std::string path = m.folder;
-        for (const char *p = game_path; *p; p++)
-            path += (*p == '\\' && (m.flags & ZFS_FOLDER_SLASHES)) ? '/' : *p;
+        for (const char *p = game_path; *p; p++) {
+            if ((*p == '\\' && (m.flags & ZFS_FOLDER_SLASHES)) || (*p == ':' && (m.flags & ZFS_FOLDER_COLON_FOLDERS)))
+                path += '/';
+            else
+                path += *p;
+        }
         std::FILE *f = std::fopen(path.c_str(), "rb");
         if (!f)
             continue;
+        if (depth-- > 0) {
+            std::fclose(f);
+            continue;
+        }
         ZfsFile *file = new ZfsFile();
         file->fs = fs;
         file->loose = f;
