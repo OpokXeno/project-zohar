@@ -394,6 +394,8 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             } else {
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not debug=1, ignored", arg);
             }
+        } else if (strncmp(arg, "sound=", 6) == 0) {
+            x1_boot_read_sound_probe(arg + 6);
         } else if (read_test_argument(arg)) {
         } else {
             zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);

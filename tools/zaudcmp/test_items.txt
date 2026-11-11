@@ -1,0 +1,45 @@
+Audio comparison: the test items
+================================
+
+zaudcmp compares a reference recording of the original game with the port's recording of the
+same test item (audcmp.h has the measures and thresholds). The list of items is user data and
+stays outside the repository: out/x1/audio/items.tsv beside the user's packs, with the port's
+recordings in out/x1/audio/port/ and their manifest. This file describes what the list holds.
+
+Columns of the list, separated by tabs:
+  item       a short name, also the name of the recording (<item>.wav)
+  category   one of the categories below
+  frames     the length of the port's step run in logic frames (30 per second)
+  arguments  the game arguments of the port's run, separated by spaces
+  what       a description
+
+Categories
+  effect.system    effects of the resident system bank (menus, cursor, windows), including
+                   effects whose tracks switch to the second boot bank
+  effect.field     effects of the common field bank, a map environment bank (looped
+                   ambience), an NPC bank and an enemy bank
+  effect.minigame  effects of a minigame bank
+  effect.battle    effects from the battle containers: movement, voice, enemy and special
+                   effect banks
+  effect.timing    one effect replayed at a fixed frame interval, for the onset measure
+  music.battle     the battle music pieces, 30 seconds each
+  music.jingle     a jingle on the battle music's wave bank
+  music.umn        the terminal music with its own wave bank
+  music.env        sequences on a map environment bank: an arranged piece, pieces of long
+                   recorded samples and a plain ambience sequence (tempo changes at its start)
+  stream.stereo    cutscene streams of two channels
+  stream.mono      a field stream of one channel (centre pan)
+  movie            the sound track of program stream movies
+
+How the port plays an item
+  The game argument sound=SPEC (x1_boot.h) plays one sound alone through the game's own sound
+  calls in place of the logos and the title. A step run records it:
+    zohar --game x1 --pack <main.zpk> --data-dir <empty folder> --hidden --step \
+          --frames <frames> --audio-out <item>.wav --game-arg <arguments>
+  Two runs of the same item give byte-identical files.
+
+How a recording is compared
+    zaudcmp <reference.wav> <item>.wav --item <item> --json <item>.json
+  The exit status is 0 for a pass, 1 for a fail and 2 when the files cannot be compared.
+  zaudcmp stats <file.wav> prints the length, peak and RMS level, clipped samples and the span
+  above -50 dB of one recording.

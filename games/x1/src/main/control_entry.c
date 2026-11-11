@@ -140,6 +140,9 @@ void x1_ControlEntry(void *argument) {
             break;
         }
         x1_boot_note_session_end();
+    } else if (x1_boot_take_sound_probe()) {
+        /* The port's sound probe (x1_boot.h): one sound alone, for the comparison of the mixer. */
+        x1_sound_probe_run();
     } else {
         x1_LogoFirst();
     }

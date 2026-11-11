@@ -92,6 +92,29 @@ int x1_boot_scene_event_id(const char *text);
  * game, 13 the card game, 14 the minigame of overlay 11), once, or 0. */
 int x1_boot_take_minigame(void);
 
+/* ---- The sound probe (x1_sound_probe.c) ----
+ *
+ * The game argument sound=SPEC plays one sound in isolation through the game's own sound
+ * calls, in place of the logos and the title, and then holds the frame loop until the run
+ * ends with --frames. It exists for the comparison of the mixer with reference recordings
+ * (a step run with --audio-out records it alone). SPEC is one of:
+ *   effect,BANK,INDEX[,REPEAT]   effect INDEX of data\sound\sed\BANK (REGIST is the resident
+ *                                system bank), replayed every REPEAT frames when given
+ *   battle,FILE,PAIR,INDEX[,REPEAT]  effect INDEX of pair PAIR of the battle container
+ *                                data\yamamoto\snd\sed\FILE.bin
+ *   music,PATH[,swd=PATH][,env=BANK][,volume=N]  the sequence PATH.SMD with the wave bank
+ *                                PATH.SWD (or the one swd= names), an environment bank in
+ *                                effect slot 3, at volume N (0 to 127, default 127)
+ *   stream,ID                    the stream of Sound.streamPlay(ID) at 48 kHz
+ *   movie,NAME                   data\movie\mpeg2\NAME.pss with its sound
+ * Paths are game paths without the extension, and forward slashes stand for backslashes. */
+/* Reads SPEC. Returns 0 and logs when it is not understood. */
+int x1_boot_read_sound_probe(const char *spec);
+/* True when sound= was given. */
+int x1_boot_take_sound_probe(void);
+/* Runs the probe. Does not return. */
+void x1_sound_probe_run(void);
+
 /* True while the terminal was asked for and the field has not opened the menu for it yet. */
 int x1_boot_terminal_pending(void);
 /* True once, the first time the field asks, when the terminal was asked for. From then on

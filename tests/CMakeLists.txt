@@ -78,6 +78,9 @@ set_tests_properties(test_zr_gpu_software_gl PROPERTIES SKIP_RETURN_CODE 77 LABE
 zohar_test(test_imgcmp test_imgcmp.cpp)
 target_link_libraries(test_imgcmp PRIVATE zohar_imgcmp)
 
+zohar_test(test_audcmp test_audcmp.cpp)
+target_link_libraries(test_audcmp PRIVATE zohar_audcmp)
+
 # Public headers compile as C17 and fixed layouts hold.
 add_executable(test_layout test_layout.c)
 target_link_libraries(test_layout PRIVATE zohar_base zohar_warnings)
