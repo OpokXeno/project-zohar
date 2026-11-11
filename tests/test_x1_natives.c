@@ -2255,7 +2255,7 @@ static void test_effect(void) {
     set_ref(1, unit_object);
     call("xeno/Effect", "setCaster", "(Lxeno/Unit;)V");
     CHECK(effect_record->casterUnit == unit_record);
-    CHECK(x1_script_peer((zref)unit_record->effectCf[0]) == effect_record);
+    CHECK(unit_record->effectCf[0] == effect_record);
     set_ref(0, effect_object);
     set_ref(1, unit_object);
     call("xeno/Effect", "setTarget", "(Lxeno/Unit;)V");

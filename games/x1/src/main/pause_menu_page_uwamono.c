@@ -1,6 +1,7 @@
 #include "common.h"
 #include "shared.h"
 #include "main/pause_menu_page_uwamono.h"
+#include "main/exm_2.h"
 #include "main/init_uwamono_sys.h"
 #include "main/karakama_test.h"
 #include "main/xgl_2.h"
@@ -59,14 +60,6 @@ enum {
 #define UWAMONO_SCREEN_ORIGIN_X 0x700
 #define UWAMONO_SCREEN_ORIGIN_Y 0x720
 
-typedef struct ItemBoxEntry {
-    signed char category;
-    unsigned char index;
-    signed char count;
-    signed char chance;
-    int money;
-} ItemBoxEntry;
-
 /* Corner arrays: the original copies their elements with aligned doublewords
  * (ld/sd). AlignedVector4 array elements are copied with ldl/ldr under this
  * compiler (gcc 2.96 drops the typedef's aligned(8) on array elements, also for
@@ -78,33 +71,6 @@ typedef struct UwamonoPadEntry {
     u16 repeat;
     unsigned char unmodeled_2e[0x68 - 0x2e];
 } UwamonoPadEntry;
-
-typedef struct UwamonoInfo {
-    short kind;
-    short item;
-    unsigned char unmodeled_04[6];
-    signed char bounds_shown;
-    unsigned char unmodeled_0b[0x22];
-    signed char shape;
-    unsigned char unmodeled_2e[0x16];
-    u32 state_flags;
-    int sound;
-} UwamonoInfo;
-
-typedef struct UwamonoDebugUnit {
-    u32 flags;
-    unsigned char unmodeled_04[0x0c];
-    AlignedVector4 position;
-    unsigned char unmodeled_20[0x60];
-    float (*matrix)[4];
-    unsigned char unmodeled_84[0x20];
-    short serial;
-    unsigned char unmodeled_a6[0x0a];
-    AlignedVector4 size;
-    unsigned char unmodeled_c0[0xe0];
-    UwamonoInfo info;
-    unsigned char unmodeled_1ec[0x300 - 0x1ec];
-} UwamonoDebugUnit;
 
 enum {
     UWAMONO_DOOR = 1,
@@ -118,9 +84,7 @@ enum {
 
 /* PadData's +0x28/+0x2a/+0x2c fields match the local input view in input.c. */
 extern UwamonoPadEntry x1_PadData[2];
-extern char x1_EvtItemTbl[EVENT_ITEM_COUNT * EVENT_ITEM_ENTRY_SIZE];
-extern ItemBoxEntry x1_ItemBoxTbl[ITEM_BOX_COUNT];
-extern UwamonoDebugUnit x1_MapUnit[MAP_UNIT_COUNT];
+extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 extern const char x1_PauseMenuFieldObjectLabel[];
 char x1_pauseMenuPageUwamonoCursorMarkerText[];
 const char x1_eventItemNameFormat[];
@@ -420,8 +384,8 @@ void x1_DispDebugUwamono(void) {
     offset.w = 1.0f;
     offset.z = 0.0f;
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
-        UwamonoDebugUnit *unit = &x1_MapUnit[i];
-        UwamonoInfo *info = &unit->info;
+        MapUnitRecord *unit = &x1_MapUnit[i];
+        UwamonoWork *info = &unit->uwamono;
         int screen_col;
         int x;
         int y;
@@ -432,11 +396,11 @@ void x1_DispDebugUwamono(void) {
 
         if (!(unit->flags & UWAMONO_UNIT_LOADED))
             continue;
-        if (unit->matrix == 0)
+        if (unit->basis == 0)
             continue;
         if (unit->serial == -1)
             continue;
-        x1_xglRotTransPers(screen, unit->matrix, &offset, 0);
+        x1_xglRotTransPers(screen, unit->basis, &offset, 0);
         if (screen[0] <= UWAMONO_SCREEN_X_MIN || screen[0] >= UWAMONO_SCREEN_X_MAX)
             continue;
         if (screen[1] < UWAMONO_SCREEN_Y_MIN)
@@ -460,7 +424,7 @@ void x1_DispDebugUwamono(void) {
             x1_xglFontDebugPrintf(x, y, "\015\000\245\342\245\307\245\3530x%4x", unit->serial);
         }
         /* Kind-specific detail lines, each 12 below the previous one (y + 12, y + 24, ...). */
-        switch (info->kind) {
+        switch (info->type) {
         case UWAMONO_DOOR:
             /* JP: ドア
              * EN: Door */
@@ -470,7 +434,7 @@ void x1_DispDebugUwamono(void) {
             /* JP: 壊れ物
              * EN: Breakable object */
             x1_xglFontDebugPrintf(x, y + 12, "\015\000\262\365\244\354\312\252");
-            if (info->state_flags & UWAMONO_SELF_BREAK)
+            if (info->aimMask & UWAMONO_SELF_BREAK)
                 /* JP: 自壊 ○
                  * EN: Self-destruction: Yes */
                 x1_xglFontDebugPrintf(x, y + 24, "\015\000\274\253\262\365 \241\373");
@@ -478,7 +442,7 @@ void x1_DispDebugUwamono(void) {
                 /* JP: 自壊 ×
                  * EN: Self-destruction: No */
                 x1_xglFontDebugPrintf(x, y + 24, "\015\000\274\253\262\365 \241\337");
-            if (info->state_flags & UWAMONO_ENEMY_BREAK)
+            if (info->aimMask & UWAMONO_ENEMY_BREAK)
                 /* JP: 敵壊 ○
                  * EN: Enemy destruction: Yes */
                 x1_xglFontDebugPrintf(x, y + 36, "\015\000\305\250\262\365 \241\373");
@@ -495,14 +459,14 @@ void x1_DispDebugUwamono(void) {
             } else if (unit->serial == MAP_UNIT_SOUND) {
                 /* JP: 音 0x%8x
                  * EN: Sound 0x%8x */
-                x1_xglFontDebugPrintf(x, y + 12, "\015\000\262\273 0x%8x", info->sound);
+                x1_xglFontDebugPrintf(x, y + 12, "\015\000\262\273 0x%8x", info->loopSound);
                 break;
             } else {
                 /* JP: トラップ
                  * EN: Trap */
                 x1_xglFontDebugPrintf(x, y + 12, "\015\000\245\310\245\351\245\303\245\327");
             }
-            if (info->state_flags & UWAMONO_SELF_BREAK)
+            if (info->aimMask & UWAMONO_SELF_BREAK)
                 /* JP: 自壊 ○
                  * EN: Self-destruction: Yes */
                 x1_xglFontDebugPrintf(x, y + 24, "\015\000\274\253\262\365 \241\373");
@@ -510,7 +474,7 @@ void x1_DispDebugUwamono(void) {
                 /* JP: 自壊 ×
                  * EN: Self-destruction: No */
                 x1_xglFontDebugPrintf(x, y + 24, "\015\000\274\253\262\365 \241\337");
-            if (info->state_flags & UWAMONO_ENEMY_BREAK)
+            if (info->aimMask & UWAMONO_ENEMY_BREAK)
                 /* JP: 敵壊 ○
                  * EN: Enemy destruction: Yes */
                 x1_xglFontDebugPrintf(x, y + 36, "\015\000\305\250\262\365 \241\373");
@@ -522,7 +486,7 @@ void x1_DispDebugUwamono(void) {
         case UWAMONO_TREASURE:
             x1_xglFontDebugPrintf(x, y + 12, x1_treasureChestText);
             {
-                int item = info->item;
+                int item = (short)info->itemNo;
 
                 money = x1_ItemBoxTbl[item].money;
                 count = x1_ItemBoxTbl[item].count;
@@ -543,7 +507,7 @@ void x1_DispDebugUwamono(void) {
              * EN: Item */
             x1_xglFontDebugPrintf(x, y + 12, "\015\000\245\242\245\244\245\306\245\340");
             {
-                int item = info->item;
+                int item = (short)info->itemNo;
 
                 money = x1_ItemBoxTbl[item].money;
                 count = x1_ItemBoxTbl[item].count;
@@ -570,10 +534,10 @@ void x1_DispDebugUwamono(void) {
             x1_xglFontDebugPrintf(x, y + 12, "\015\000\245\267\245\347\245\303\245\327");
             break;
         }
-        if (unit->serial != MAP_UNIT_SOUND && info->sound > 0)
+        if (unit->serial != MAP_UNIT_SOUND && info->loopSound > 0)
             /* JP: 音 0x%8x
              * EN: Sound 0x%8x */
-            x1_xglFontDebugPrintf(x, y + 48, "\015\000\262\273 0x%8x", info->sound);
+            x1_xglFontDebugPrintf(x, y + 48, "\015\000\262\273 0x%8x", info->loopSound);
     }
 }
 
@@ -602,8 +566,8 @@ void x1_DispCollUwamono(void) {
     position_w = COLL_POSITION_W;
     corner_w = COLL_CORNER_W;
     for (i = 0; i < MAP_UNIT_COUNT; i++) {
-        UwamonoInfo *info = &x1_MapUnit[i].info;
-        UwamonoDebugUnit *unit;
+        UwamonoWork *info = &x1_MapUnit[i].uwamono;
+        MapUnitRecord *unit;
         float (*rotation)[4];
 
         if (x1_MapUnit[i].serial == -1)
@@ -615,10 +579,10 @@ void x1_DispCollUwamono(void) {
         if (x1_MapUnit[i].serial == MAP_UNIT_SOUND) {
             unit = &x1_MapUnit[i];
             position = unit->position;
-            if (info->bounds_shown == 0) {
+            if (info->boundsShown == 0) {
                 position.w = position_w;
             } else {
-                rotation = unit->matrix;
+                rotation = unit->basis;
                 bottom[0].vector.x = position.x - rotation[0][0];
                 bottom[0].vector.y = position.y - rotation[0][1];
                 bottom[0].vector.z = position.z - rotation[0][2];
@@ -631,9 +595,9 @@ void x1_DispCollUwamono(void) {
         } else if (info->shape != 0 && (x1_MapUnit[i].flags & UWAMONO_UNIT_LOADED)) {
             /* Other loaded units: a box shape computes four bottom and four top corners, a circle calls DispPillar. */
             unit = &x1_MapUnit[i];
-            rotation = unit->matrix;
+            rotation = unit->basis;
             position = unit->position;
-            size = unit->size;
+            size = unit->dimensions;
             if (info->shape == UWAMONO_SHAPE_BOX) {
                 bottom[0].vector.x = position.x + (size.x * rotation[0][0] + size.z * rotation[2][0]);
                 bottom[0].vector.y = position.y;
@@ -660,9 +624,9 @@ void x1_DispCollUwamono(void) {
                 top[2].vector.y += size.y;
                 top[3].vector.y += size.y;
             } else if (info->shape == UWAMONO_SHAPE_CIRCLE) {
-                x1_DispPillar(&unit->position, &unit->size, colors);
+                x1_DispPillar(&unit->position, &unit->dimensions, colors);
             }
-            if (info->sound > 0) {
+            if (info->loopSound > 0) {
                 unit = &x1_MapUnit[i];
                 position = unit->position;
                 position.w = position_w;

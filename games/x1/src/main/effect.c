@@ -232,9 +232,7 @@ void x1_Java_xeno_Effect_setTarget__Lxeno_Chr_(JThread *thread, VMSlot *argument
 
 /*
  * Native Effect.setCaster(Unit): sets the peer's casterUnit and records the effect in the
- * unit's first effect word. The shared record of the unit declares that word as an integer,
- * so it gets the effect's reference (x1_script_peer_ref), which x1_script_peer turns back
- * into the effect.
+ * unit's first effect word.
  */
 void x1_Java_xeno_Effect_setCaster__Lxeno_Unit_(JThread *thread, VMSlot *arguments, VMSlot *result) {
     SceneObject object;
@@ -245,7 +243,7 @@ void x1_Java_xeno_Effect_setCaster__Lxeno_Unit_(JThread *thread, VMSlot *argumen
         unit_peer = unitPeer(&arguments[1]);
         if (unit_peer != 0) {
             peer->casterUnit = unit_peer;
-            unit_peer->effectCf[0] = (int)x1_script_peer_ref(peer);
+            unit_peer->effectCf[0] = peer;
         }
     }
 }

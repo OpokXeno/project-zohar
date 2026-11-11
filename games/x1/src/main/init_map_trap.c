@@ -11,8 +11,7 @@
 #include "main/xgl_2.h"
 #include "main/xgl_sound.h"
 #include "main/game_loop_state.h"
-
-typedef struct MapUnitRecordTrapView MapUnitRecordTrapView;
+#include "main/script.h"
 
 /* Trap unit ids (trapId). Ids 0x7001..0x7004 are the four trap kinds that
  * index uwares_tbl/xtxres_tbl and TrapKind_t, 0x7014 starts the containers. */
@@ -56,44 +55,6 @@ typedef struct {
     DoublewordAlignedVector4 sphere;
 } TrapCollisionRecord;
 
-struct SchedulerState;
-
-typedef struct {
-    unsigned char unmodeled_00[0xa9a];
-    unsigned char trap_active;
-} TrapLinkedObject;
-
-/* Kept as a view: uwaresId/linkedObject sit on canonical union members
- * (model/effectCf). Only the trap work area at +0x1a0 is canonical (exm_2.h).
- * The unit's vectors are only 8-aligned and copied as two doublewords. */
-struct MapUnitRecordTrapView {
-    unsigned int flags;
-    void (*update)(MapUnitRecordTrapView *);
-    unsigned char unmodeled_08[0x08];
-    DoublewordAlignedVector4 position;
-    DoublewordAlignedVector4 effectOrientation;
-    unsigned char unmodeled_30[0x10];
-    float matrix[4][4];
-    float (*matrixRef)[4];
-    unsigned char unmodeled_84[0x1c];
-    unsigned char trapSerial;
-    unsigned char unmodeled_a1;
-    unsigned char trapState;
-    unsigned char unmodeled_a3;
-    s16 trapId;
-    unsigned char unmodeled_a6[2];
-    s16 trapTimer;
-    unsigned char unmodeled_aa[6];
-    DoublewordAlignedVector4 dimensions;
-    unsigned char unmodeled_c0[0x20];
-    int uwaresId;
-    int xtxresId;
-    TrapLinkedObject *linkedObject;
-    unsigned char unmodeled_ec[4];
-    unsigned char unmodeled_f0[0xb0];
-    TrapDamageProperties trap;
-};
-
 typedef struct {
     signed char windState;
     unsigned char unmodeled_01[0x0f];
@@ -102,14 +63,6 @@ typedef struct {
     int effectId;
     unsigned char unmodeled_28[8];
 } TrapKindEntry;
-
-typedef struct {
-    signed char shape;
-    unsigned char unmodeled_01[0x0f];
-    DoublewordAlignedVector4 dimensions;
-    signed char target;
-    unsigned char unmodeled_21[0x0f];
-} KowareKindEntry;
 
 extern Actor x1_actor[ACTOR_COUNT];
 extern EnemyWorkEntry x1_enepc[ENEMY_COUNT];
@@ -120,30 +73,21 @@ extern const char x1_actSlotFormat[16];
 extern const char x1_actSealFormat[16];
 extern const char x1_unitTrapDeleteFormat[0x28];
 extern char x1_trapBrokenMethodName[];
-extern KowareKindEntry x1_KowareKind_t[KOWARE_KIND_COUNT];
-extern int x1_uwares_tbl[UWAMONO_RESIDENT_COUNT];
-extern int x1_xtxres_tbl[UWAMONO_RESIDENT_COUNT];
 extern const char x1_setTrapSizeFormat[16];
 extern const char x1_trapSizeXyzFormat[16];
 extern const char x1_createTrapPosFormat[0x30];
 
-
-extern void x1_DrawActiveCursol(MapUnitRecordTrapView *unit);
-extern void x1_UwamonoCommonFunc(MapUnitRecordTrapView *unit);
-extern void x1_ClearUwamonoEffect(MapUnitRecordTrapView *unit);
-extern void x1_SetUwaWind(MapUnitRecordTrapView *unit);
-extern void x1_UwamonoBrokenSe(MapUnitRecordTrapView *unit);
-extern void x1_CallMethod_I(const char *method_name, int argument1);
-extern void x1_CreateUwamonoCommon(MapUnitRecordTrapView *unit);
-extern void x1_SetContainerParam(MapUnitRecordTrapView *unit);
-void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit);
-int x1_GivesEnemyDamage(MapUnitRecordTrapView *unit);
+/* Defined in init_drill.c: the parameters of a Driller Game container. */
+extern void x1_SetContainerParam(MapUnitRecord *unit);
+extern void x1_sefDeleteEffectCf(SchedulerState *scheduler);
+void x1_MAP_updateUnitTrap(MapUnitRecord *unit);
+int x1_GivesEnemyDamage(MapUnitRecord *unit);
 
 /*
  * Initializes a trap unit: takes its flags, dimensions and effect from TrapKind_t (or the
  * container and breakable paths), applies the size overrides and builds its transform.
  */
-void x1_InitMapTrap(MapUnitRecordTrapView *unit) {
+void x1_InitMapTrap(MapUnitRecord *unit) {
     static TrapKindEntry TrapKind_t[5] = {{.windState = 2,
                                            .unmodeled_01 = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
                                            .dimensions = {0.25f, 1.0f, 0.25f, 0.0f},
@@ -175,92 +119,95 @@ void x1_InitMapTrap(MapUnitRecordTrapView *unit) {
                                            .effectId = 601,
                                            .unmodeled_28 = {0, 0, 0, 0, 0, 0, 0, 0}}};
 
-    TrapDamageProperties *trap = &unit->trap;
+    UwamonoWork *trap = &unit->uwamono;
     int index;
-    int xtxres;
-    int uwares;
+    void *xtxres;
+    void *uwares;
 
     unit->update = x1_MAP_updateUnitTrap;
-    if ((u16)(unit->trapId - TRAP_ID_KIND_FIRST) < TRAP_ID_KIND_COUNT) {
-        index = unit->trapId - TRAP_ID_KIND_FIRST;
+    if ((u16)(unit->serial - TRAP_ID_KIND_FIRST) < TRAP_ID_KIND_COUNT) {
+        index = unit->serial - TRAP_ID_KIND_FIRST;
         uwares = x1_uwares_tbl[index];
         xtxres = x1_xtxres_tbl[index];
-        unit->uwaresId = uwares;
-        unit->xtxresId = xtxres;
-        if (trap->windState == -1) {
-            trap->windState = TrapKind_t[index].windState;
+        unit->model = uwares;
+        unit->resourceStatus = xtxres;
+        if (trap->shape == -1) {
+            trap->shape = TrapKind_t[index].windState;
         }
         unit->flags |= TrapKind_t[index].flags;
         unit->dimensions = TrapKind_t[index].dimensions;
         trap->damageRadius = 3.0f;
-        if (trap->target == -1) {
-            trap->target = 0;
+        if (trap->material == -1) {
+            trap->material = 0;
         }
-        if (trap->effectId == -1) {
-            trap->effectId = TrapKind_t[index].effectId;
+        if (trap->effectNo == -1) {
+            trap->effectNo = TrapKind_t[index].effectId;
         }
-    } else if ((u16)(unit->trapId - TRAP_ID_CONTAINER_FIRST) < TRAP_ID_CONTAINER_COUNT) {
+    } else if ((u16)(unit->serial - TRAP_ID_CONTAINER_FIRST) < TRAP_ID_CONTAINER_COUNT) {
         x1_SetContainerParam(unit);
     } else {
         unit->flags |= TrapKind_t[TRAP_KIND_BREAKABLE].flags;
         unit->dimensions = TrapKind_t[TRAP_KIND_BREAKABLE].dimensions;
         trap->damageRadius = 3.0f;
-        if (trap->kindIndex != -1) {
-            if (trap->windState == -1) {
-                trap->windState = x1_KowareKind_t[trap->kindIndex].shape;
+        /* The original read the kind tables at any kind, also at -1 and beyond the five
+         * entries of TrapKind_t, where it took whatever data followed. The port reads only
+         * inside the tables and leaves the value for the defaults below otherwise. */
+        if (trap->kind >= 0 && trap->kind < KOWARE_KIND_COUNT) {
+            if (trap->shape == -1) {
+                trap->shape = x1_KowareKind_t[trap->kind].shape;
             } else {
-                trap->windState = TrapKind_t[TRAP_KIND_BREAKABLE].windState;
+                trap->shape = TrapKind_t[TRAP_KIND_BREAKABLE].windState;
             }
-            unit->dimensions = x1_KowareKind_t[trap->kindIndex].dimensions;
-            if (trap->effectId == -1) {
-                trap->effectId = TrapKind_t[trap->kindIndex].effectId;
+            unit->dimensions = x1_KowareKind_t[trap->kind].dimensions;
+            if (trap->effectNo == -1 && trap->kind <= TRAP_KIND_BREAKABLE) {
+                trap->effectNo = TrapKind_t[trap->kind].effectId;
             }
-        } else if (trap->windState == -1) {
-            trap->windState = TrapKind_t[TRAP_KIND_BREAKABLE].windState;
+        } else if (trap->shape == -1) {
+            trap->shape = TrapKind_t[TRAP_KIND_BREAKABLE].windState;
         }
-        if (trap->target == -1) {
-            trap->target = x1_KowareKind_t[trap->kindIndex].target;
+        if (trap->material == -1 && trap->kind >= 0 && trap->kind < KOWARE_KIND_COUNT) {
+            trap->material = x1_KowareKind_t[trap->kind].material;
         }
-        if (trap->effectId == -1) {
-            trap->effectId = TrapKind_t[TRAP_KIND_BREAKABLE].effectId;
+        if (trap->effectNo == -1) {
+            trap->effectNo = TrapKind_t[TRAP_KIND_BREAKABLE].effectId;
         }
     }
-    if (trap->sizeX > 0.0f) {
-        unit->dimensions.x = trap->sizeX * 0.5f;
-        unit->dimensions.y = trap->sizeY;
-        unit->dimensions.z = trap->sizeZ * 0.5f;
+    if (trap->size[0] > 0.0f) {
+        unit->dimensions.x = trap->size[0] * 0.5f;
+        unit->dimensions.y = trap->size[1];
+        unit->dimensions.z = trap->size[2] * 0.5f;
         if (x1_printflg) {
             printf(x1_setTrapSizeFormat);
-            printf(x1_trapSizeXyzFormat, trap->sizeX, trap->sizeY, trap->sizeZ);
+            printf(x1_trapSizeXyzFormat, trap->size[0], trap->size[1], trap->size[2]);
         }
     }
-    unit->dimensions.x += trap->offsetX * 0.5f;
-    unit->dimensions.y += trap->offsetY;
-    unit->dimensions.z += trap->offsetZ * 0.5f;
-    if (trap->activeFlags == -1) {
-        trap->activeFlags = 1;
+    unit->dimensions.x += trap->sizeOffset[0] * 0.5f;
+    unit->dimensions.y += trap->sizeOffset[1];
+    unit->dimensions.z += trap->sizeOffset[2] * 0.5f;
+    if (trap->aimMask == -1) {
+        trap->aimMask = 1;
     }
-    if (unit->trapId == TRAP_ID_BASE) {
+    if (unit->serial == TRAP_ID_BASE) {
         unit->flags |= 4;
-        trap->activeFlags = 0;
+        trap->aimMask = 0;
     }
-    if (unit->trapId == TRAP_ID_NO_EFFECT) {
+    if (unit->serial == TRAP_ID_NO_EFFECT) {
         unit->flags |= 4;
-        trap->activeFlags = 0;
-        trap->windState = 0;
+        trap->aimMask = 0;
+        trap->shape = 0;
     }
     x1_CreateUwamonoCommon(unit);
     x1_xglMatrixStackUnit();
     x1_xglMatrixStackTrans(&unit->position.x);
-    x1_xglMatrixStackRotX(unit->effectOrientation.x);
-    x1_xglMatrixStackRotY(unit->effectOrientation.y);
-    x1_xglMatrixStackRotZ(unit->effectOrientation.z);
+    x1_xglMatrixStackRotX(unit->rotation.x);
+    x1_xglMatrixStackRotY(unit->rotation.y);
+    x1_xglMatrixStackRotZ(unit->rotation.z);
     x1_xglMatrixStackSave(unit->matrix);
-    unit->matrixRef = unit->matrix;
+    unit->basis = unit->matrix;
     x1_SetHideObject(unit);
     if (x1_printflg) {
         printf(x1_createTrapPosFormat, unit->position.x, unit->position.y, unit->position.z,
-               unit->effectOrientation.y / 3.1415927f * 180.0f);
+               unit->rotation.y / 3.1415927f * 180.0f);
     }
 }
 
@@ -268,46 +215,47 @@ void x1_InitMapTrap(MapUnitRecordTrapView *unit) {
  * Per-frame update of a trap unit: follows its linked object, plays the trigger and break
  * sound and effect, and ends the wind after TRAP_END_FRAMES.
  */
-void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
-    TrapDamageProperties *trap = &unit->trap;
+void x1_MAP_updateUnitTrap(MapUnitRecord *unit) {
+    UwamonoWork *trap = &unit->uwamono;
 
-    if (trap->activeFlags != 0) {
+    if (trap->aimMask != 0) {
         x1_DrawActiveCursol(unit);
     }
     x1_UwamonoCommonFunc(unit);
-    /* State 0 waits for trap->state: 1 fires the trap, 2 breaks it. */
-    switch (unit->trapState) {
+    /* State 0 waits for trap->signal: 1 fires the trap, 2 breaks it. */
+    switch (unit->actionSub) {
     case 0: {
-        if (unit->linkedObject != 0 && !(unit->flags & TRAP_FLAG_BREAKABLE)) {
-            if (trap->activeFlags & 1u) {
-                unit->linkedObject->trap_active = 1;
+        /* The trap's own effect (Effect.setCaster) shows while the trap can be aimed at. */
+        if (unit->effectCf[0] != 0 && !(unit->flags & TRAP_FLAG_BREAKABLE)) {
+            if (trap->aimMask & 1u) {
+                unit->effectCf[0]->display = 1;
             } else {
-                unit->linkedObject->trap_active = 0;
+                unit->effectCf[0]->display = 0;
             }
         }
 
-        if (trap->state == 1) {
+        if (trap->signal == 1) {
             unsigned int flags;
 
-            if (unit->trapId == TRAP_ID_NO_EFFECT) {
+            if (unit->serial == TRAP_ID_NO_EFFECT) {
                 unit->update = 0;
-                unit->trapId = -1;
+                unit->serial = -1;
                 x1_ClearUwamonoEffect(unit);
                 return;
             }
 
-            unit->trapState = 3;
+            unit->actionSub = 3;
             flags = unit->flags;
             if (flags & TRAP_FLAG_ELECTRIC) {
-                x1_xglSoundEffectNormalID(TRAP_SE_ELECTRIC, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_ELECTRIC, unit->slot + 1);
             } else if (flags & TRAP_FLAG_EXPLOSION) {
-                x1_xglSoundEffectNormalID(TRAP_SE_EXPLOSION, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_EXPLOSION, unit->slot + 1);
             } else if (flags & TRAP_FLAG_FALL) {
-                x1_xglSoundEffectNormalID(TRAP_SE_FALL, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_FALL, unit->slot + 1);
             } else if (flags & TRAP_FLAG_SLOT) {
-                x1_xglSoundEffectNormalID(TRAP_SE_FALL, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_FALL, unit->slot + 1);
             } else if (unit->flags & TRAP_FLAG_SEAL) {
-                x1_xglSoundEffectNormalID(TRAP_SE_SEAL, unit->trapSerial + 1);
+                x1_xglSoundEffectNormalID(TRAP_SE_SEAL, unit->slot + 1);
             } else if (unit->flags & TRAP_FLAG_BREAKABLE) {
                 x1_UwamonoBrokenSe(unit);
             }
@@ -317,51 +265,51 @@ void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
             } else {
                 x1_Vibration_Set_Strong(0xff, 0x20, 0x5a);
             }
-            x1_sefCreateEffectCf(trap->effectId, &unit->position, &unit->effectOrientation);
+            x1_sefCreateEffectCf(trap->effectNo, &unit->position, &unit->rotation);
             unit->flags |= 0x00020004;
             x1_ClearUwamonoEffect(unit);
             x1_SetUwaWind(unit);
-            if (trap->methodId != -1) {
-                x1_CallMethod_I(x1_trapBrokenMethodName, trap->methodId);
+            if (trap->methodArg != -1) {
+                x1_CallMethod_I(x1_trapBrokenMethodName, trap->methodArg);
             }
         }
-        if (trap->state == 2) {
-            if (unit->trapId == TRAP_ID_NO_EFFECT) {
+        if (trap->signal == 2) {
+            if (unit->serial == TRAP_ID_NO_EFFECT) {
                 unit->update = 0;
-                unit->trapId = -1;
+                unit->serial = -1;
                 x1_ClearUwamonoEffect(unit);
                 return;
             }
-            unit->trapState = 1;
+            unit->actionSub = 1;
             x1_UwamonoBrokenSe(unit);
-            x1_sefCreateEffectCf(TRAP_EFFECT_BREAK, &unit->position, &unit->effectOrientation);
+            x1_sefCreateEffectCf(TRAP_EFFECT_BREAK, &unit->position, &unit->rotation);
             unit->flags |= 0x00020004u;
             x1_ClearUwamonoEffect(unit);
             x1_SetUwaWind(unit);
-            if (trap->methodId != -1) {
+            if (trap->methodArg != -1) {
                 x1_GameLoopState.event_sub_id = 0;
-                x1_CallMethod_I(x1_trapBrokenMethodName, trap->methodId);
+                x1_CallMethod_I(x1_trapBrokenMethodName, trap->methodArg);
             }
             x1_Vibration_Set_Strong(0xff, 0x20, 0x1e);
         }
         break;
     }
 
-    /* State 3: the wind runs until the timer passes trap->activeDuration. */
+    /* State 3: the wind runs until the timer passes trap->frameLimit. */
     case 3: {
-        unit->trapTimer = unit->trapTimer + 1;
-        if (unit->trapTimer >= TRAP_END_FRAMES) {
-            trap->windState = 0;
+        unit->sequenceNo = unit->sequenceNo + 1;
+        if (unit->sequenceNo >= TRAP_END_FRAMES) {
+            trap->shape = 0;
             x1_EXM_ClearWindStruct();
         }
-        if (unit->trapTimer < trap->activeDuration) {
+        if (unit->sequenceNo < trap->frameLimit) {
             x1_GivesEnemyDamage(unit);
-        } else if (unit->trapTimer > trap->activeDuration) {
+        } else if (unit->sequenceNo > trap->frameLimit) {
             if (x1_printflg != 0) {
-                printf(x1_unitTrapDeleteFormat, unit->trapId, unit->trapSerial);
+                printf(x1_unitTrapDeleteFormat, unit->serial, unit->slot);
             }
             unit->update = 0;
-            unit->trapId = -1;
+            unit->serial = -1;
             x1_EXM_ClearWindStruct();
         }
         break;
@@ -371,14 +319,14 @@ void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
     case 1: {
         s16 elapsed;
 
-        elapsed = unit->trapTimer = unit->trapTimer + 1;
+        elapsed = unit->sequenceNo = unit->sequenceNo + 1;
         if (elapsed >= TRAP_END_FRAMES) {
-            trap->windState = 0;
+            trap->shape = 0;
             if (x1_printflg != 0) {
-                printf(x1_unitTrapDeleteFormat, unit->trapId, unit->trapSerial);
+                printf(x1_unitTrapDeleteFormat, unit->serial, unit->slot);
             }
             unit->update = 0;
-            unit->trapId = -1;
+            unit->serial = -1;
             x1_EXM_ClearWindStruct();
         }
         break;
@@ -387,12 +335,12 @@ void x1_MAP_updateUnitTrap(MapUnitRecordTrapView *unit) {
 }
 
 /* Applies the trap's damage to each actor inside its radius and sets the hit and damage-kind flags. Returns 0. */
-int x1_GivesEnemyDamage(MapUnitRecordTrapView *unit) {
+int x1_GivesEnemyDamage(MapUnitRecord *unit) {
     /* Fills collisionRecord when collision display is enabled; the record is not read later in this function. */
     TrapCollisionRecord collisionRecord;
     int actorIndex;
     Actor *target;
-    TrapDamageProperties *trap = &unit->trap;
+    UwamonoWork *trap = &unit->uwamono;
 
     if (unit->flags & TRAP_FLAG_BREAKABLE) {
         return 0;

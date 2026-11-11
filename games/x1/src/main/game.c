@@ -179,18 +179,7 @@ typedef struct GameUserSave {
     u64 user_longs[2];
 } GameUserSave;
 
-/*
- * The members of a map unit (MapUnitRecord, main/exm_2.h) that the item box test reads and
- * that the record does not name yet: the half extents of the box, x in radius (+0xB0) and z
- * in the word at +0xB8, and the open signal in byte 4 of the kind's work area (+0x1A4).
- */
-static float GameUnitExtentZ(const MapUnitRecord *unit) {
-    float value;
 
-    memcpy(&value, unit->unmodeled_b4 + 4, sizeof(value));
-    return value;
-}
-#define GAME_UNIT_ITEM_BOX_HIT(unit) ((unit)->args[4])
 
 typedef struct GameClearEnvironment {
     u8 unmodeled_00[0x20];
@@ -968,7 +957,7 @@ int x1_checkItemBoxDir(Actor *x1_actor, MapUnitRecord *unit) {
 
     position = unit->position;
     extent_x = unit->radius;
-    extent_z = GameUnitExtentZ(unit);
+    extent_z = unit->depth;
     orientation = unit->basis;
     x1_start.x = position.x - (extent_x * orientation[0][0] + extent_z * orientation[2][0]);
     x1_start.y = position.y;
@@ -1006,7 +995,7 @@ static MapUnitRecord *checkItemBox(Actor *x1_actor) {
             delta_x = unit->position.x - origin.x;
             delta_z = unit->position.z - origin.z;
             extent_x = unit->radius;
-            extent_z = GameUnitExtentZ(unit);
+            extent_z = unit->depth;
             distance = delta_x * delta_x + delta_z * delta_z;
             if (extent_z < extent_x) {
                 origin.w = extent_x * extent_x;
@@ -1768,7 +1757,7 @@ void x1_checkTalkPoint(void) {
         } else {
             unit = checkItemBox(x1_GameLoopState.controlled_actor);
             if (unit != 0) {
-                GAME_UNIT_ITEM_BOX_HIT(unit) = 1;
+                unit->uwamono.signal = 1;
             }
         }
     }

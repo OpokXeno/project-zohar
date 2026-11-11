@@ -68,84 +68,23 @@ X1_PENDING void x1_xglPacketInterpolate(void) {
 
 X1_PENDING short x1_Times;
 X1_PENDING short x1_NowTester;
+/* A drill part of the map does nothing and stops its update. */
+X1_PENDING void x1_InitDrill(MapUnitRecord *unit) {
+    X1_PENDING_CALLED();
+    unit->update = 0;
+}
+/* A container keeps the size and the effect of the breakable trap. */
+X1_PENDING void x1_SetContainerParam(MapUnitRecord *unit) {
+    X1_PENDING_CALLED();
+    (void)unit;
+}
 
-/* ---- Map units that can be shot or broken (main/init_uwamono_sys.c) ---- */
+/* ---- The field object test and its debug switches (main/karakama_test.c) ---- */
 
-X1_PENDING void x1_InitUwamonoSys(void) {
-    X1_PENDING_CALLED();
-}
-X1_PENDING void x1_ResetShootSys(void) {
-    X1_PENDING_CALLED();
-}
-X1_PENDING void x1_ShootMapUnit(void) {
-    X1_PENDING_CALLED();
-}
-X1_PENDING void x1_UnlockMapUnit(void) {
-    X1_PENDING_CALLED();
-}
-X1_PENDING void x1_GameStateRestoreKoware(void) {
-    X1_PENDING_CALLED();
-}
-X1_PENDING void x1_UwamonoBgmFadeOut(void) {
-    X1_PENDING_CALLED();
-    NOTE("the fade out of the shooting units' music (UwamonoBgmFadeOut)");
-}
-X1_PENDING void x1_ClearUwamonoEffect(void *unit) {
-    X1_PENDING_CALLED();
-    (void)unit;
-}
-X1_PENDING MapUnitRecord *x1_Unit_CreateUwamono(int index, int resourceId) {
-    X1_PENDING_CALLED();
-    (void)index;
-    (void)resourceId;
-    return 0;
-}
-/* -1 is the answer of the hit tests for "no unit is hit": 0 would name unit 0 and block every
- * move. */
-X1_PENDING int x1_HitCheckMapUnit(void *x1_actor) {
-    X1_PENDING_CALLED();
-    (void)x1_actor;
-    return -1;
-}
-X1_PENDING int x1_HitCheckMapUnitPos(const Vector4 *position) {
-    X1_PENDING_CALLED();
-    (void)position;
-    return -1;
-}
-X1_PENDING int x1_HitCheckMapUnitPosSize(const Vector4 *position, float radius) {
-    X1_PENDING_CALLED();
-    (void)position;
-    (void)radius;
-    return -1;
-}
-X1_PENDING int x1_CrossCheckMapUnit(Vector4 *from, Vector4 *to) {
-    X1_PENDING_CALLED();
-    (void)from;
-    (void)to;
-    return -1;
-}
-X1_PENDING int x1_CheckBrokenMapUnit(MapUnitRecord *unit) {
-    X1_PENDING_CALLED();
-    (void)unit;
-    return 0;
-}
-X1_PENDING void x1_SendBrokenSignal(MapUnitRecord *unit) {
-    X1_PENDING_CALLED();
-    (void)unit;
-}
-X1_PENDING int x1_HitCheckMapUnitWithNyuru(void *x1_actor) {
-    X1_PENDING_CALLED();
-    (void)x1_actor;
-    return 0;
-}
-X1_PENDING int x1_CrossPointUwamono(const Vector4 *position, const Vector4 *previous, float radius, Vector4 *result) {
-    X1_PENDING_CALLED();
-    (void)position;
-    (void)previous;
-    (void)radius;
-    (void)result;
-    return 0;
-}
+X1_PENDING signed char x1_printflg;
+X1_PENDING signed char x1_collflg;
+X1_PENDING signed char x1_dispflg;
+X1_PENDING signed char x1_lineflg;
 
 /* ---- Debug menu and event tools (main/game_debug_menu.c, main/db_light_write.c) ---- */
 
@@ -197,27 +136,6 @@ X1_PENDING PlayTCHCurveSet *x1_TCH_getInfo(void *timeChart, int index) {
 X1_PENDING void x1_unit6003_update(MapUnitRecord *unit) {
     X1_PENDING_CALLED();
     (void)unit;
-}
-
-/* ---- Item pick-ups (main/create_evt_item_get_task.c) ---- */
-
-X1_PENDING const char *x1_GetItemName(int category, int item) {
-    X1_PENDING_CALLED();
-    (void)category;
-    (void)item;
-    return "";
-}
-X1_PENDING char *x1_dataEvtItmNameGet(int item) {
-    X1_PENDING_CALLED();
-    (void)item;
-    return "";
-}
-X1_PENDING int x1_CreateEvtItemGetTask(int item, int count) {
-    X1_PENDING_CALLED();
-    (void)item;
-    (void)count;
-    NOTE("the item pick-up window (CreateEvtItemGetTask)");
-    return 0;
 }
 
 /* The menus of the field, reached from the main menu of main/window_tex_load.c and from

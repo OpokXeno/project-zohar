@@ -48,6 +48,10 @@ void *x1_nml_twin_get(const void *game_data);
  * context, register nothing. The registration belongs to the memory block that holds the
  * data. */
 void x1_nml_twin_register_file(const char *game_path, const void *data);
+/* The same for data that lives for the whole session, such as the resident models of the
+ * map objects: x1_nml_twin_release_all keeps its registration, the functions that release
+ * a block or the data itself remove it. */
+void x1_nml_twin_register_resident(const char *game_path, const void *data);
 /* The same for member `member` (from 0) of the scene archive at archive_path, which the
  * resource loader copied to data in place of the file at game_path. The twin is the one of
  * "twin:<archive path>#<member>". game_path only tells the kind of the file by its suffix
@@ -68,7 +72,7 @@ void x1_nml_twin_release_data(const void *data);
  * the block is freed. The twins are closed after the next flush of the model library,
  * which may still draw models entered before. */
 void x1_nml_twin_release_block(const void *block);
-/* The same for every registration of x1_nml_twin_register_file. */
+/* The same for every registration of x1_nml_twin_register_file, except the resident ones. */
 void x1_nml_twin_release_all(void);
 /* Registrations made by x1_nml_twin_register_file that are alive. */
 int x1_nml_twin_file_count(void);

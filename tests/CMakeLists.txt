@@ -580,6 +580,14 @@ if(TARGET zohar_x1_main)
         add_test(NAME test_x1_terminal COMMAND test_x1_terminal ${CMAKE_CURRENT_BINARY_DIR})
         set_tests_properties(test_x1_terminal PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 300)
     endif()
+    # The map objects of a field scene, created by its script: item box, door, hit checks, opening the box.
+    add_executable(test_x1_map_objects test_x1_map_objects.c)
+    target_link_libraries(test_x1_map_objects PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
+    target_include_directories(test_x1_map_objects PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+    target_link_options(test_x1_map_objects PRIVATE -Wl,--allow-multiple-definition)
+    add_dependencies(test_x1_map_objects zohar_x1_project_pack)
+    add_test(NAME test_x1_map_objects COMMAND test_x1_map_objects)
+    set_tests_properties(test_x1_map_objects PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 # The render services on each graphics path of the machine.

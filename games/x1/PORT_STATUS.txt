@@ -422,7 +422,6 @@ src/main/chr.h
 src/main/unit.c
 src/main/unit.h
 src/main/camera.c
-src/main/camera.h
 include/main/unit.h
 src/main/srs.c
 src/main/srs.h
@@ -643,3 +642,9 @@ src/ov10/card_play_sound1.c
 src/ov10/card_play_sound1.h
 src/ov10/ccu_038_exec_sub.c
 src/ov10/ccu_038_exec_sub.h
+src/main/init_uwamono_sys.c
+include/main/init_uwamono_sys.h
+src/main/create_evt_item_get_task.c
+src/main/create_evt_item_get_task.h
+src/main/init_map_door.c
+src/main/init_map_door.h

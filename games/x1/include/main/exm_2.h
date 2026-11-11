@@ -119,105 +119,66 @@ typedef struct DrillContainerInfo {
     unsigned char unmodeled_48[0x118];
 } DrillContainerInfo;
 
-typedef struct ItemUnitInfo {
-    unsigned char unmodeled_00[2];
-    unsigned short itemNo;
-    signed char signal;
-    signed char unitNo;
-    unsigned char unmodeled_06[0x27];
-    signed char rsrcIndex;
-    unsigned char unmodeled_2e[2];
-    short item_get_method;
-    unsigned char unmodeled_32[2];
-    int seId;
-    unsigned char unmodeled_38[0xc];
-    int clearedWord;
-} ItemUnitInfo;
-
-typedef struct UwamonoInitSymbolState {
-    unsigned char unmodeled_00[0x2d];
-    signed char state; /* +0x2d */
-    unsigned char unmodeled_2e[0x16];
-    int timer; /* +0x44 */
-} UwamonoInitSymbolState;
-
-typedef struct UwamonoCreatedState {
-    short mapType;       /* +0x00 */
-    short initialUnitId; /* +0x02 */
-    unsigned char unmodeled_04;
-    signed char signal;
-    unsigned char unmodeled_06[0x1e];
-    float height;
-    unsigned char unmodeled_28[4];
-    signed char state;
-    signed char initialState;
-    signed char heightCheckFlag;
-    signed char unmodeled_2f;
-    short initialPartId; /* +0x30 */
-    signed char target;
-    unsigned char unmodeled_33;
-    int initialValue34;
-    int initialValue38;
-    unsigned char unmodeled_3c[4];
-    int initialValue40;
-    int timer;
-    int initialValue48;
-    unsigned char unmodeled_4c[0x34];
-} UwamonoCreatedState;
-
-typedef struct UwamonoMapUnitState {
-    unsigned char unmodeled_00[2];
-    short kindIndex;
-    signed char signal; /* +0x04 */
-    signed char hideObjectIndex;
-    unsigned char unmodeled_06[6];
-    float baseSizeX;
-    float baseSizeY;
-    float baseSizeZ;
-    float sizeOffsetX;
-    float sizeOffsetY;
-    float sizeOffsetZ;
-    unsigned char unmodeled_24[8];
-    signed char enemyIndex;
-    signed char state; /* +0x2d */
-    unsigned char unmodeled_2e[2];
-    short initialPartId; /* +0x30 */
-    signed char target;  /* +0x32 */
-    unsigned char unmodeled_33[9];
-    int frameLimit; /* +0x3c */
-    union {
-        int effectResourceId;
-        int kindParameter;
-    };         /* +0x40 */
-    int timer; /* +0x44 */
-} UwamonoMapUnitState;
-
 /*
- * The 0x48-byte trap work area at MapUnitRecord +0x1a0 (init_map_trap.c's
- * MapUnitRecordTrapView.trap). Field offsets are relative to that area.
+ * The work area of the map objects (uwamono) at MapUnitRecord +0x1a0: every kind that
+ * Unit_CreateUwamono creates (init_uwamono_sys.c) keeps its state here, the breakables,
+ * traps (init_map_trap.c), item boxes and item symbols (create_evt_item_get_task.c) and
+ * the save, shop, event and return symbols. The scripts write the members with
+ * Unit.setArgs at these byte offsets of the work area, so the record keeps the
+ * original's layout: fixed-width members only, asserted below. Unit_CreateUwamono sets
+ * the members that a script may leave out to -1.
  */
-typedef struct TrapDamageProperties {
-    unsigned char unmodeled_00[2];
-    s16 kindIndex;
-    signed char state;
-    unsigned char unmodeled_05[7];
-    float sizeX;
-    float sizeY;
-    float sizeZ;
-    float offsetX;
-    float offsetY;
-    float offsetZ;
-    float damageRadius;
-    unsigned char unmodeled_28[5];
-    signed char windState;
-    unsigned char unmodeled_2e[2];
-    s16 methodId;
-    signed char target;
-    unsigned char unmodeled_33[9];
-    int activeDuration;
-    int effectId;
-    unsigned int activeFlags;
-} TrapDamageProperties;
+typedef struct UwamonoWork {
+    short type; /* +0x00: UWAMONO_TYPE_*, the kind a symbol is (game.c reads it as symbol_kind) */
+    union {
+        short kind;           /* +0x02: entry of KowareKind_t for a breakable */
+        unsigned short itemNo; /* +0x02: row of ItemBoxTbl for an item box or item symbol */
+    };
+    signed char signal;   /* +0x04: the trigger. 1 shot or opened, 2 broken by an enemy, 1 opens an event door */
+    signed char linkUnit; /* +0x05: a hidden unit linked to this one, the unit an item box opens, a door's partner */
+    signed char doorMotion; /* +0x06: how a door moves (init_map_door.c DOOR_MOTION_*) */
+    signed char doorType;   /* +0x07: when a door opens (DOOR_TYPE_*) */
+    short doorOpenFrames;   /* +0x08: frames a door takes to open */
+    signed char boundsShown; /* +0x0a: the debug page draws a sound emitter's line (DispCollUwamono) */
+    unsigned char unmodeled_0b;
+    float size[3];         /* +0x0c: the collision size, the kind's size when not positive */
+    float sizeOffset[3];   /* +0x18: added to the collision size */
+    union {
+        float damageRadius;    /* +0x24: the reach of a trap's damage */
+        float triggerDistance; /* +0x24: the distance at which a door reacts to the player */
+    };
+    union {
+        struct {
+            unsigned char unmodeled_28[2];
+            signed char projectSound; /* +0x2a: the loop sound sits at the point of the direction line nearest the player */
+            unsigned char unmodeled_2b;
+        };
+        float travelDistance; /* +0x28: how far a sliding door moves */
+    };
+    signed char hideActor;      /* +0x2c: an enemy actor hidden in this object, -1 for none */
+    signed char shape;          /* +0x2d: UWAMONO_SHAPE_* of the collision, 0 for none */
+    signed char fall;           /* +0x2e: the object falls to the ground (CheckUwamonoHeight) */
+    signed char useHeightTable; /* +0x2f: the ground query takes the floor heights of the height table */
+    short methodArg;            /* +0x30: argument of the script method broken or itemget, -1 for none */
+    signed char material;       /* +0x32: the material of the break sound, 0 to 2 */
+    unsigned char unmodeled_33;
+    int soundId;    /* +0x34: the break or open sound (-1 for the material's sound), a door's moving sound */
+    int closeSound; /* +0x38: a door's closing sound, -1 for none */
+    int frameLimit; /* +0x3c: frames a broken object or a firing trap lasts */
+    int effectNo;   /* +0x40: the effect played when the object breaks */
+    int aimMask;    /* +0x44: bit 0 the player can aim at it, bit 1 an enemy breaks it, -1 for neither */
+    int loopSound;  /* +0x48: the sound the object plays in a loop, negative for none */
+    unsigned char unmodeled_4c[0x80 - 0x4c];
+} UwamonoWork;
+
+_Static_assert(sizeof(UwamonoWork) == 0x80, "the uwamono work area spans +0x1a0 to +0x220");
+_Static_assert(offsetof(UwamonoWork, doorOpenFrames) == 0x08 && offsetof(UwamonoWork, travelDistance) == 0x28 &&
+                   offsetof(UwamonoWork, damageRadius) == 0x24 && offsetof(UwamonoWork, shape) == 0x2d &&
+                   offsetof(UwamonoWork, methodArg) == 0x30 && offsetof(UwamonoWork, aimMask) == 0x44 &&
+                   offsetof(UwamonoWork, loopSound) == 0x48,
+               "the byte offsets that Unit.setArgs writes");
+
+struct SchedulerState;
 
 /*
  * One entry of the game-wide MapUnit[] array (0x300 bytes apart;
@@ -309,7 +270,7 @@ typedef struct MapUnitRecord {
         signed char actionNo; /* +0xa1: Uwamono kinds' action number */
     };
     unsigned char actionSub; /* +0xa2: kind state; unit6003_update switches on it (lbu) */
-    unsigned char unmodeled_a3;
+    unsigned char hide_link; /* +0xa3: the unit a hidden map object follows (SetHideObject) */
     union {
         short serial;    /* +0xa4: unit id, -1 for a free slot */
         short partIndex; /* +0xa4: matrix slot MAP_updateUnitPartsSequence saves into */
@@ -318,9 +279,21 @@ typedef struct MapUnitRecord {
     short sequenceNo;       /* +0xa8 */
     short sequenceSub;      /* +0xaa */
     unsigned char unmodeled_ac[4];
-    float radius; /* +0xb0 */
-    unsigned char unmodeled_b4[0xc0 - 0xb4];
-    Vector4 doorPosition; /* +0xc0: position of the door view */
+    /* +0xb0: the collision size of a map object: the radius of a circle or the half width
+     * of a box, the height, and the half depth of a box. */
+    union {
+        Vector4 dimensions;
+        struct {
+            float radius; /* +0xb0 */
+            float height; /* +0xb4 */
+            float depth;  /* +0xb8 */
+            float unmodeled_bc;
+        };
+    };
+    union {
+        Vector4 doorPosition;  /* +0xc0: position of the door view */
+        Vector4 savedPosition; /* +0xc0: the item box's lid translation, a special symbol's resting place */
+    };
     void *sequence;       /* +0xd0: the unit's UnitSequenceEntry, when it has one */
     union {
         void *resourceModel;       /* +0xd4: parts-matrix update runs only while NULL */
@@ -332,15 +305,12 @@ typedef struct MapUnitRecord {
             void *model;                /* +0xe0 */
             const char *resourceStatus; /* +0xe4: texture address MAP_drawUnitAt passes to nmlModelSetTexture */
         };
-        struct {
-            int uwaresId; /* +0xe0: Uwamono model resource address (uwares_tbl entry) */
-            int xtxresId; /* +0xe4: Uwamono texture resource address (xtxres_tbl entry) */
-        };
-        int modelEntry;                     /* +0xe0: nmlModelEntry index MAP_drawUnitAt reads from the same word */
-        unsigned int modelResourceWords[2]; /* MAP_initUnit clears both words in one loop */
+        void *modelResourceWords[2]; /* MAP_initUnit clears both words in one loop */
     };
-    int effectCf[3]; /* +0xe8: sefCreateEffectCf handles, zeroed by MAP_createUnit */
-    unsigned char unmodeled_f4[4];
+    /* +0xe8: effects that belong to the unit, zeroed by MAP_createUnit. A map object keeps
+     * its glow or trap effect in the first and its aim cursors in the second and third. */
+    struct SchedulerState *effectCf[3];
+    int item_owner; /* +0xf4: the unit whose parts an item unit blinks (MAP_updateUnitItem) */
     union {
         unsigned int parent_flags; /* +0xf8 */
         int parentMatrixIndex;     /* +0xf8: parts-matrix slot read by MAP_drawUnitAt */
@@ -353,9 +323,10 @@ typedef struct MapUnitRecord {
     short motion_mask; /* +0x118 */
     unsigned char unmodeled_11a[0x170 - 0x11a];
     Vector4 motion_root[3]; /* +0x170: root motion of the native peer */
-    /* +0x1a0..+0x220: the work area of the unit's kind. Map symbols use the
-     * generic args bytes; trap units (init_map_trap.c) use TrapDamageProperties,
-     * kind 6003 (unit6003.c) uses Unit6003WorkArea. The elevator fields share the area's tail in both views. */
+    /* +0x1a0..+0x220: the work area of the unit's kind. Unit.setArgs writes the args
+     * bytes at the original's offsets. The map objects (init_uwamono_sys.c) use
+     * UwamonoWork, which keeps those offsets, kind 6003 (unit6003.c) uses
+     * Unit6003WorkArea. The elevator fields share the area's tail in both views. */
     union {
         struct {
             union {
@@ -383,17 +354,23 @@ typedef struct MapUnitRecord {
             /* The elevator's entry of the map's elevator table. The original kept its 32-bit
              * address at +0x1b4, inside args. */
             struct ElevatorMapEntry *elevator_map_entry;
-            unsigned char unmodeled_1c4[0x1e8 - 0x1c4];
-            int bgmTimer; /* +0x1e8: Uwamono BGM fade-out countdown */
-            unsigned char unmodeled_1ec[0x220 - 0x1ec];
+            unsigned char unmodeled_1c4[0x220 - 0x1c4];
         };
-        TrapDamageProperties trap;     /* +0x1a0: trap kind's work area */
-        Unit6003WorkArea unit6003;     /* +0x1a0: kind 6003's work area */
-        UwamonoCreatedState uwamono;   /* +0x1a0: Uwamono kinds' work area (init_uwamono_sys.c) */
-        UwamonoInitSymbolState symbol; /* +0x1a0: save/shop/event/return symbols' state */
+        Unit6003WorkArea unit6003; /* +0x1a0: kind 6003's work area */
+        UwamonoWork uwamono;       /* +0x1a0: the map objects' work area (init_uwamono_sys.c) */
     };
-    float modelPosition[4]; /* +0x220: MAP_initUnit resets it to (0, 0, 0, 1) */
-    unsigned char unmodeled_230[4];
+    /* +0x220: MAP_initUnit resets it to (0, 0, 0, 1). A falling map object keeps its
+     * vertical speed in the second word (CheckUwamonoHeight). */
+    union {
+        float modelPosition[4];
+        struct {
+            float unmodeled_220;
+            float fall_velocity; /* +0x224 */
+            float unmodeled_228[2];
+        };
+    };
+    /* +0x230: the matrix of the item box model's lid part, inside the loaded model. */
+    Matrix4 *part_matrix;
     /* The same word is the shadow's X (shadow views) or the texture-map mode
      * (MAP_drawUnitAt's nmlModelSetTexMap switch). */
     union {

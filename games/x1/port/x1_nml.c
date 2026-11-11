@@ -176,12 +176,15 @@ typedef struct FileTwin {
     const void *block; /* the memory block that holds it */
     void *twin;
     int kind;
+    int resident;   /* data of the whole session (x1_nml_twin_register_resident) */
     char path[288]; /* the pack path the twin was opened from, without "twin:" */
 } FileTwin;
 
 static FileTwin *sFileTwins;
 static int sFileTwinCount;
 static int sFileTwinCapacity;
+/* Set while x1_nml_twin_register_resident registers. */
+static int sRegisterResident;
 
 /* Twins taken out of the table, closed at the next frame flip. */
 static FileTwin *sReleased;
@@ -251,7 +254,7 @@ static void add(const void *data, void *twin, int kind, const char *path) {
         }
     }
     if (grow(&sFileTwins, &sFileTwinCapacity, sFileTwinCount + 1) != 0 || x1_nml_twin_set(data, twin) != 0) {
-        FileTwin lost = {data, 0, twin, kind, ""};
+        FileTwin lost = {data, 0, twin, kind, 0, ""};
 
         zlog_write(twin_log_channel(), ZLOG_ERROR, "the twin table is full");
         close_twin(&lost);
@@ -261,6 +264,7 @@ static void add(const void *data, void *twin, int kind, const char *path) {
     sFileTwins[sFileTwinCount].block = zmem_block_base(data);
     sFileTwins[sFileTwinCount].twin = twin;
     sFileTwins[sFileTwinCount].kind = kind;
+    sFileTwins[sFileTwinCount].resident = sRegisterResident;
     snprintf(sFileTwins[sFileTwinCount].path, sizeof(sFileTwins[sFileTwinCount].path), "%s", path);
     sFileTwinCount++;
 }
@@ -435,9 +439,21 @@ void x1_nml_twin_release_block(const void *block) {
     }
 }
 
+void x1_nml_twin_register_resident(const char *game_path, const void *data) {
+    sRegisterResident = 1;
+    x1_nml_twin_register_file(game_path, data);
+    sRegisterResident = 0;
+}
+
 void x1_nml_twin_release_all(void) {
-    while (sFileTwinCount > 0)
-        release(sFileTwinCount - 1);
+    int i = 0;
+
+    while (i < sFileTwinCount) {
+        if (!sFileTwins[i].resident)
+            release(i);
+        else
+            i++;
+    }
 }
 
 int x1_nml_twin_file_count(void) {

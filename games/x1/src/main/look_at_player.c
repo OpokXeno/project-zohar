@@ -99,7 +99,7 @@ void x1_sefDeleteEffectCf(void *effect);
 int x1_Ladder_Main(Actor *player_actor);
 int x1_SCRIPT_getCfTime(void);
 void x1_Enemy_FindByEar(Actor *player_actor, const Vector4 *position);
-void x1_HitCheckMapUnitWithNyuru(Actor *player_actor);
+int x1_HitCheckMapUnitWithNyuru(Actor *player_actor);
 static short HitCheckActor(Actor *player_actor);
 static int NyuruActor(Actor *player_actor, Actor *other);
 float x1_UnduCheck(float *sample, void *output, UnduParam *query);

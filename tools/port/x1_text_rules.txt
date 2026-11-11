@@ -333,3 +333,8 @@ string src/ov12/xrg_actor.c * "pActor != NIL" debug
 string src/ov12/xrg_actor.c * "parent mat list nul (char %d)" debug
 string src/main/game_init_camera.c x1_DB_pathGetShortPath "%s...%s\n" debug
 string src/main/game_init_camera.c x1_DB_pathGetShortPath "%s\n" debug
+
+# ---- The map objects (main/init_uwamono_sys.c, main/create_evt_item_get_task.c)
+decl src/main/init_uwamono_sys.c:paths ident
+object src/main/create_evt_item_get_task.c:x1_obtained*Format|x1_evt_item_format_* text
+decl src/main/create_evt_item_get_task.c:deb debug
