@@ -2,6 +2,7 @@
  * OV01 original TU 12: 0x00a2c9b8..0x00a2c9f8 (4 functions)
  */
 #include "common.h"
+#include "x1_run_report.h"
 
 extern void x1_SeisanInit(void);
 /*
@@ -11,6 +12,7 @@ extern void x1_SeisanInit(void);
 extern int x1_SeisanMain(void);
 
 void x1_resultProcInit(void) {
+    x1_run_report_battle_event(X1_BATTLE_EVENT_SETTLEMENT, 0, 0, 0);
     x1_SeisanInit();
 }
 

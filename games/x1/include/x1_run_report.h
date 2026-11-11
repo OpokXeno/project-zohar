@@ -10,6 +10,8 @@
 #ifndef X1_RUN_REPORT_H
 #define X1_RUN_REPORT_H
 
+#include <stdio.h>
+
 /* One stand-in of x1_pending.c. The record is a static of the stand-in. */
 typedef struct X1PendingCall {
     const char *name;
@@ -20,6 +22,7 @@ typedef struct X1PendingCall {
     unsigned long native_counts[4];
     const void *last_native; /* the method of the last call, so that a name is built once per change */
     int last_slot;
+    unsigned long battle_count; /* calls while the battle entry's battle ran */
 } X1PendingCall;
 
 /* Counts a call of the stand-in that owns the record. */
@@ -31,6 +34,35 @@ void x1_pending_called(X1PendingCall *call);
         static X1PendingCall pending_call_ = {__func__};                                                               \
         x1_pending_called(&pending_call_);                                                                             \
     } while (0)
+
+/* ---- The battle section ----
+ *
+ * A battle that the port's battle entry starts (battle=, x1_boot.h) gets a section of its own:
+ * the units created on each side, the turns each side took, the commands handed to the units by
+ * kind, the effects started, the battle messages, the result and whether the settlement screen
+ * was reached, and the faults, assertion reports and stand-ins that the battle met. The battle
+ * code reports what happens through x1_run_report_battle_event. The counters run in every
+ * session, the section is written when the battle was started by the battle entry. */
+enum {
+    X1_BATTLE_EVENT_UNIT = 1,       /* a: side (0 party, 1 enemies), b: character id */
+    X1_BATTLE_EVENT_TURN = 2,       /* a: side */
+    X1_BATTLE_EVENT_COMMAND = 3,    /* a: side, b: the command (unitCmdTbl's index) */
+    X1_BATTLE_EVENT_EFFECT = 4,     /* b: the effect number */
+    X1_BATTLE_EVENT_MESSAGE = 5,    /* text: the message */
+    X1_BATTLE_EVENT_SETTLEMENT = 6, /* the settlement screen starts */
+};
+void x1_run_report_battle_event(int event, int a, int b, const char *text);
+/* The battle entry's battle starts: think file, monster set and the turn limit (0 for none).
+ * When the turn after the limit starts the program is asked to end. */
+void x1_run_report_battle_begin(int think, int set, int turn_limit);
+/* The battle is over: what battleRetCodeGet gives (1 won, 2 lost, 3 escaped). */
+void x1_run_report_battle_end(int result);
+/* For the report itself (x1_battle_report.c): true while the battle entry's battle runs, the
+ * count of a round of the game's threads, and the section written into file with the stage and
+ * the monster set that the battle used. */
+int x1_battle_report_active(void);
+void x1_battle_report_frame(void);
+void x1_battle_report_write(FILE *file, int map, int set);
 
 /* Starts the counters that need a log sink and a native hook. path is where
  * x1_run_report_write writes. Null does nothing. */

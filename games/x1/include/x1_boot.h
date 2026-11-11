@@ -103,6 +103,49 @@ void x1_boot_terminal_set_running(int running);
  * quits when the terminal returns. */
 int x1_boot_terminal_running(void);
 
+/* ---- A session that starts a battle ----
+ *
+ * The game argument battle=THINK.SET[,KEY=VALUE...] starts one battle definition of the game:
+ * the monster set SET of the think file data\yamamoto\think\thinkTHINK.bin (both decimal, the
+ * think file is the file number, not the field map). A battle definition is such a pair: the
+ * monster set names the enemies of its spawn list with their positions and AI scripts, the
+ * battle stage and the scripts of the set, the think file holds the AI code they run.
+ *
+ * The play session starts as for scene=ID (the scene given with it, or else cf2130, a town
+ * where the player has control at once). The first time the field accepts the menu buttons (the conditions of game.c that the
+ * terminal entry uses) the battle starts the way the original's battle test starts one: what the
+ * battle configuration screen leaves set when it starts a battle (debugBattleConfig of
+ * ov01/debug_entry.c: think number, monster set, stage, cfEncount, cfEvent and the party slots,
+ * then dataThinkLoad), then the Run battle row of the field's debug menu (GameDebugMenu: the
+ * light game state saved, the battle mode, battleProc, the state restored). Keys:
+ *   map=N      the stage when the monster set names none (its mapNo 0), 1 by default as after
+ *              entryFirstInit
+ *   encount=N  cfEncount, how the field enemy was touched (0x01, 0x02, 0x04), 0 by default
+ *   event=N    cfEvent, the battle's event flags (0x01 to 0x40), 0 by default
+ *   party=A.B.C  the party ids of the three attack slots (PartyDataInit2's party by default)
+ *   turns=N    end the program when N turns (of both sides) are done: when the next starts
+ *   quit=1     end the program when the battle is over */
+typedef struct X1BootBattle {
+    int think;    /* think file number, 0 to 99 */
+    int set;      /* monster set of that file */
+    int map;      /* stage for a set without one */
+    int encount;  /* cfEncount */
+    int event;    /* cfEvent */
+    int party[3]; /* party ids of the attack slots, -1 to keep a slot */
+    int turns;    /* turn limit, 0 for none */
+    int quit;     /* end the program at the end of the battle */
+} X1BootBattle;
+
+/* True while a battle was asked for and the field has not started it yet. */
+int x1_boot_battle_pending(void);
+/* True once, the first time the field asks, when a battle was asked for: *battle receives it. */
+int x1_boot_take_battle(X1BootBattle *battle);
+/* Reads THINK.SET into think and set. 0 when the text is not such a pair. */
+int x1_boot_battle_id(const char *text, int *think, int *set);
+/* Starts the battle that was asked for, from the field (control_entry.c). Nothing when none
+ * was asked for or it has started already. Returns 1 when a battle ran. */
+int x1_ControlBattleRun(void);
+
 /* The control thread notes each end of a play session (Game returned to the title). */
 void x1_boot_note_session_end(void);
 unsigned int x1_boot_session_ends(void);

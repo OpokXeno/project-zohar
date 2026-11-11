@@ -1,0 +1,318 @@
+/* The program's battle entry (--game-arg battle=THINK.SET) against the user's converted data, on
+ * the game's own threads with the real render step and file service thread.
+ *
+ * It checks the reading of the argument and its keys, reads the battle definition 68.0 from its
+ * think file (data\yamamoto\think\think068.bin: monster set 0 is three enemies of unit 75 on
+ * stage 26), then runs that battle the way the program does: a New Game state in the town
+ * cf2130, the battle started from the field, the battle policy of the battle sweep on the pad
+ * (from round 60, a button every 20 rounds: Circle, Square, Circle, Triangle), and the end of the program
+ * when the battle is over (quit=1). The run report's battle section must name the definition,
+ * the stage of the set, the three party members and the three enemies, turns of both sides,
+ * attacks, effects and an end of the battle.
+ *
+ * The last picture is written to PICTURE_FOLDER for looking at. Exit code 77 means that the
+ * packs or a graphics device are not there and the test was skipped. */
+#include "shared.h"
+#include "main/control_entry.h"
+#include "main/xgl_thread.h"
+#include "x1_boot.h"
+#include "x1_files.h"
+#include "x1_frame.h"
+#include "x1_overlay.h"
+#include "x1_run_report.h"
+#include "x1_sound_hw.h"
+#include "x1_text.h"
+#include "zohar/zfs.h"
+#include "zohar/zi.h"
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
+#include "zohar/zr.h"
+#include "zohar/zrt.h"
+
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#define STB_IMAGE_WRITE_STATIC
+#include "stb_image_write.h"
+
+#include <stdlib.h>
+#include <sys/stat.h>
+
+#undef printf
+
+#define MAIN_PACK "/home/pc/project-zohar/out/x1/main.zpk"
+#define RENDER_PACK "/home/pc/project-zohar/out/x1/render.zpk"
+#define PICTURE_FOLDER "/tmp/claude-1000/battle-entry-check"
+
+/* The buttons of a gamepad by position, as the platform layer numbers them. */
+enum { BUTTON_SOUTH = 0, BUTTON_EAST = 1, BUTTON_WEST = 2, BUTTON_NORTH = 3 };
+#define BUTTON_CIRCLE BUTTON_EAST
+#define BUTTON_SQUARE BUTTON_WEST
+#define BUTTON_TRIANGLE BUTTON_NORTH
+#define GAMEPAD_ID 9
+
+#define ROUND_LIMIT 6000
+#define POLICY_START 60
+#define POLICY_STEP 20
+#define POLICY_PRESS 5
+
+static int failures;
+#define CHECK(condition)                                                                                               \
+    do {                                                                                                               \
+        if (!(condition)) {                                                                                            \
+            failures++;                                                                                                \
+            fprintf(stderr, "%s:%d: check failed: %s\n", __FILE__, __LINE__, #condition);                              \
+        }                                                                                                              \
+    } while (0)
+
+static ZrContext *context;
+static int rounds;
+
+static void write_picture(const char *name) {
+    static unsigned char pixels[ZR_GAME_WIDTH * ZR_GAME_HEIGHT * 4];
+    static unsigned char rgb[ZR_GAME_WIDTH * ZR_GAME_HEIGHT * 3];
+    char path[256];
+    int i;
+
+    if (zr_target_read(context, 0, 0, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, pixels) != 0)
+        return;
+    for (i = 0; i < ZR_GAME_WIDTH * ZR_GAME_HEIGHT; i++)
+        memcpy(&rgb[i * 3], &pixels[i * 4], 3);
+    mkdir(PICTURE_FOLDER, 0755);
+    snprintf(path, sizeof(path), PICTURE_FOLDER "/%s.png", name);
+    if (stbi_write_png(path, ZR_GAME_WIDTH, ZR_GAME_HEIGHT, 3, rgb, ZR_GAME_WIDTH * 3))
+        printf("picture: %s\n", path);
+}
+
+static void button(int which, int down) {
+    ZpEvent e;
+
+    memset(&e, 0, sizeof(e));
+    e.type = ZP_EVENT_GAMEPAD_BUTTON;
+    e.a = GAMEPAD_ID;
+    e.b = which;
+    e.c = down;
+    zi_handle_event(&e);
+}
+
+/* The battle sweep's policy, by rounds of the game's threads: from round 60, one button every 20
+ * rounds, held for 5: Circle, Square, Circle, Triangle, then again. */
+void x1_session_main_turn(void *user) {
+    static const int policy[4] = {BUTTON_CIRCLE, BUTTON_SQUARE, BUTTON_CIRCLE, BUTTON_TRIANGLE};
+    int step, phase;
+
+    (void)user;
+    rounds++;
+    x1_run_report_frame();
+    if (rounds >= POLICY_START) {
+        step = (rounds - POLICY_START) / POLICY_STEP;
+        phase = (rounds - POLICY_START) % POLICY_STEP;
+        if (phase == 0)
+            button(policy[step % 4], 1);
+        else if (phase == POLICY_PRESS)
+            button(policy[step % 4], 0);
+    }
+    if (rounds % 300 == 0)
+        write_picture("battle");
+    zi_frame_advance();
+    if (rounds >= ROUND_LIMIT) {
+        fprintf(stderr, "the battle did not end in %d rounds\n", ROUND_LIMIT);
+        failures++;
+        zrt_coop_request_exit(1);
+    }
+}
+
+static int file_exists(const char *path) {
+    FILE *probe = fopen(path, "rb");
+    if (probe)
+        fclose(probe);
+    return probe != 0;
+}
+
+/* ---- The argument ---- */
+
+static void check_arguments(void) {
+    static const char *const full[] = {"x1", "battle=12.3,map=4,encount=1,event=0x40,party=1.2.3,turns=5,quit=1", 0};
+    static const char *const partial[] = {"x1", "battle=0.99,party=4", 0};
+    static const char *const bad[] = {"x1", "battle=100.0", "battle=3", "battle=3.1,size=2", "battle=3.1,party=1.2.3.4",
+                                      0};
+    X1BootBattle battle;
+    int think = -1, set = -1, event_id, entrance;
+
+    CHECK(x1_boot_battle_id("68.0", &think, &set) && think == 68 && set == 0);
+    CHECK(!x1_boot_battle_id("68", &think, &set));
+    CHECK(!x1_boot_battle_id("68.", &think, &set));
+    CHECK(!x1_boot_battle_id("100.1", &think, &set));
+    CHECK(!x1_boot_battle_id("-1.1", &think, &set));
+
+    x1_boot_read_arguments(2, full);
+    CHECK(x1_boot_battle_pending());
+    CHECK(x1_boot_take_battle(&battle));
+    CHECK(!x1_boot_battle_pending());
+    CHECK(battle.think == 12 && battle.set == 3 && battle.map == 4 && battle.encount == 1 && battle.event == 0x40);
+    CHECK(battle.party[0] == 1 && battle.party[1] == 2 && battle.party[2] == 3 && battle.turns == 5 && battle.quit == 1);
+    /* Without a scene the battle starts from the town cf2130. */
+    CHECK(x1_boot_take_start_scene(&event_id, &entrance) && event_id == 2130 && entrance == 0);
+
+    x1_boot_read_arguments(2, partial);
+    CHECK(x1_boot_take_battle(&battle));
+    CHECK(battle.think == 0 && battle.set == 99 && battle.map == 1 && battle.encount == 0 && battle.event == 0);
+    CHECK(battle.party[0] == 4 && battle.party[1] == -1 && battle.party[2] == -1 && battle.turns == 0 &&
+          battle.quit == 0);
+    CHECK(x1_boot_take_start_scene(&event_id, &entrance));
+
+    x1_boot_read_arguments(5, bad);
+    CHECK(!x1_boot_battle_pending());
+    CHECK(!x1_boot_take_start_scene(&event_id, &entrance));
+}
+
+/* ---- The definition 68.0 in its think file ---- */
+
+static int s16_at(const unsigned char *data, int64_t size, int offset) {
+    offset &= ~1;
+    if (offset < 0 || offset + 2 > size)
+        return 0;
+    return (short)(data[offset] | data[offset + 1] << 8);
+}
+
+static void check_definition(ZfsSystem *files) {
+    static unsigned char data[0x4000];
+    ZfsFile *file = zfs_open(files, "data\\yamamoto\\think\\think068.bin");
+    int64_t size;
+    int top, spawn, slot;
+
+    CHECK(file != 0);
+    if (!file)
+        return;
+    size = zfs_size(file);
+    CHECK(size > 0 && size <= (int64_t)sizeof(data) && zfs_read(file, 0, data, size) == Z_OK);
+    zfs_close(file);
+    top = s16_at(data, size, 0);
+    spawn = s16_at(data, size, top);
+    CHECK(top == 2 && s16_at(data, size, top + 2) == 26);
+    for (slot = 0; slot < 3; slot++)
+        CHECK(s16_at(data, size, spawn + slot * 8) == 75);
+    CHECK(s16_at(data, size, spawn + 3 * 8) == 0);
+}
+
+/* ---- The report ---- */
+
+static char report[1 << 20];
+
+static int read_report(const char *path) {
+    FILE *file = fopen(path, "rb");
+    size_t length;
+
+    if (!file)
+        return 0;
+    length = fread(report, 1, sizeof(report) - 1, file);
+    fclose(file);
+    report[length] = 0;
+    return length > 0;
+}
+
+/* The number after "key": inside the battle section, -1 when it is not there. */
+static long battle_number(const char *key) {
+    const char *section = strstr(report, "\"battle\": {");
+    char pattern[64];
+    const char *at;
+
+    if (!section)
+        return -1;
+    snprintf(pattern, sizeof(pattern), "\"%s\": ", key);
+    at = strstr(section, pattern);
+    return at ? strtol(at + strlen(pattern), 0, 10) : -1;
+}
+
+static int count_text(const char *text) {
+    const char *at = report;
+    int count = 0;
+
+    while ((at = strstr(at, text)) != 0) {
+        count++;
+        at += strlen(text);
+    }
+    return count;
+}
+
+int main(int argc, char **argv) {
+    static const char *const game_arguments[] = {"x1", "battle=68.0,quit=1", 0};
+    ZrContextDesc desc;
+    ZGameRunArgs args;
+    ZfsSystem *files;
+    ZaBank *bank;
+    ZpEvent added;
+    char report_path[1024];
+
+    zlog_add_console_sink();
+    if (!file_exists(MAIN_PACK) || !file_exists(RENDER_PACK)) {
+        printf("skipped: %s or %s does not exist\n", MAIN_PACK, RENDER_PACK);
+        return 77;
+    }
+    check_arguments();
+
+    memset(&desc, 0, sizeof(desc));
+    context = zr_context_create(&desc);
+    if (!context) {
+        printf("no graphics device, skipped\n");
+        return 77;
+    }
+    zrt_float_mode_enter();
+    if (zmem_reserve(ZMEM_DEFAULT_RANGE) != Z_OK) {
+        printf("cannot reserve the game memory\n");
+        return 1;
+    }
+    files = zfs_create(2);
+    if (!files || zfs_mount_pack(files, MAIN_PACK, 0, 0) != 0 || zfs_mount_pack(files, RENDER_PACK, 0, 0) != 0) {
+        printf("cannot mount the packs\n");
+        return 1;
+    }
+    if (zfs_mount_pack(files, X1_PROJECT_PACK, -1, 0) != 0 || x1_text_mount(files, X1_TEXT_LANGUAGE) != 0) {
+        printf("cannot read the game text of %s\n", X1_PROJECT_PACK);
+        return 1;
+    }
+    check_definition(files);
+
+    bank = za_bank_create(ZA_SOUND_MEMORY_SIZE, X1_SOUND_HW_VOICES);
+    if (!bank || x1_sound_hw_start_with_bank(bank) != 0) {
+        printf("cannot start the sound hardware layer\n");
+        return 1;
+    }
+    zi_init();
+    memset(&added, 0, sizeof(added));
+    added.type = ZP_EVENT_GAMEPAD_ADDED;
+    added.a = GAMEPAD_ID;
+    zi_handle_event(&added);
+
+    memset(&args, 0, sizeof(args));
+    args.render = context;
+    args.files = files;
+    x1_frame_session_set(&args);
+    x1_files_set_system(files);
+    x1_overlay_init();
+    zrt_clock_set_mode(ZRT_CLOCK_STEP);
+    snprintf(report_path, sizeof(report_path), "%s/test_x1_battle_entry.json", argc > 1 ? argv[1] : ".");
+    x1_run_report_start(report_path);
+
+    x1_boot_read_arguments(2, game_arguments);
+    x1_main(2, (char **)game_arguments);
+    write_picture("battle_end");
+    x1_run_report_write(x1_xglThreadExitReason());
+
+    CHECK(read_report(report_path));
+    printf("battle: think %ld set %ld stage %ld, turns %ld / %ld, frames %ld to %ld, result %ld, effects %ld, "
+           "%d rounds\n",
+           battle_number("think"), battle_number("set"), battle_number("map"), battle_number("party"),
+           battle_number("enemies"), battle_number("begin_frame"), battle_number("end_frame"),
+           battle_number("result_code"), battle_number("effects_started"), rounds);
+    CHECK(strstr(report, "\"id\": \"68.0\"") != 0);
+    CHECK(battle_number("map") == 26);
+    CHECK(battle_number("ended") == 1);
+    CHECK(battle_number("result_code") >= 1 && battle_number("result_code") <= 3);
+    CHECK(battle_number("party") > 0 && battle_number("enemies") > 0);
+    CHECK(battle_number("effects_started") > 0);
+    CHECK(count_text("{\"side\": 1, \"chara\": 75,") == 3);
+    CHECK(count_text("{\"side\": 0, \"chara\": ") == 3);
+    CHECK(strstr(report, "\"atk\": ") != 0);
+    CHECK(battle_number("invariant") == 0);
+    printf("%d failures\n", failures);
+    return failures ? 1 : 0;
+}

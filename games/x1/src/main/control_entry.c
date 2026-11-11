@@ -13,9 +13,13 @@
 #include "main/xgl_task.h"
 #include "main/xgl_thread.h"
 #include "ov02/title_game_init.h"
+#include "main/game.h"
 #include "x1_boot.h"
+#include "x1_run_report.h"
+#include "zohar/zgame.h"
 #include "zohar/zlog.h"
 #include "zohar/zmem.h"
+#include "zohar/zrt.h"
 
 /* Overlay index of the boot logo / title screen (ov02). */
 #define OVERLAY_TITLE 2
@@ -209,3 +213,60 @@ int x1_main(int argc, char **argv) {
 }
 
 const char x1_soundRegist2Path[16] = "sed\\REGIST2";
+
+/* ---- The battle entry of the port (x1_boot.h) ---- */
+
+extern void x1_battleProc(void);
+extern int x1_battleRetCodeGet(void);
+extern void x1_thinkNoSet(int no);
+extern void x1_monsSetNoSet(int monsSetNo);
+extern void x1_mapNoSet(int mapNo);
+extern void x1_cfEncountSet(u8 cfEncount);
+extern void x1_cfEventSet(u8 cfEvent);
+extern void x1_plUnitTblSet(int index, int partyId, int attackPosition);
+extern void x1_dataThinkLoad(int thinkNo);
+extern void x1_thinkFileSet(const void *file, int size);
+
+/*
+ * Starts the battle the program asked for (battle=THINK.SET), from the field, the way the
+ * original's battle test starts one.
+ *
+ * The settings are what the battle configuration screen (debugBattleConfig) leaves when it
+ * starts a battle: its rows set the think number, the monster set, the stage, cfEncount, cfEvent
+ * and the attack slots of the party (configThink, configMonsSet, configMap, configCFEncount,
+ * configCFEvent, configPlayer), and on its way out it loads the think file of the chosen number
+ * (dataThinkLoad). The battle itself is the Run battle row of the field's debug menu
+ * (GameDebugMenu): the light game state is saved, the mode is the battle mode while battleProc
+ * runs, then the state is restored. The battle reads the whole think buffer, as the original
+ * does after dataThinkLoad: the size of the field's own file, which MapReset noted, no longer
+ * applies.
+ */
+int x1_ControlBattleRun(void) {
+    X1BootBattle battle;
+    PartyDataPrefix *party;
+    int slot;
+
+    if (!x1_boot_take_battle(&battle))
+        return 0;
+    X1_OVERLAY_CALL(1, x1_thinkNoSet)(battle.think);
+    X1_OVERLAY_CALL(1, x1_monsSetNoSet)(battle.set);
+    X1_OVERLAY_CALL(1, x1_mapNoSet)(battle.map);
+    X1_OVERLAY_CALL(1, x1_cfEncountSet)((u8)battle.encount);
+    X1_OVERLAY_CALL(1, x1_cfEventSet)((u8)battle.event);
+    party = x1_PartyDataGet();
+    for (slot = 0; slot < 3; slot++) {
+        if (battle.party[slot] >= 0)
+            X1_OVERLAY_CALL(1, x1_plUnitTblSet)(slot, battle.party[slot], party->attack_slots[slot].attack_position);
+    }
+    X1_OVERLAY_CALL(1, x1_dataThinkLoad)(battle.think);
+    X1_OVERLAY_CALL(1, x1_thinkFileSet)(0, 0);
+    x1_run_report_battle_begin(battle.think, battle.set, battle.turns);
+    x1_GameStateSave();
+    x1_GameLoopState.kind = GAME_MODE_BATTLE;
+    X1_OVERLAY_CALL(1, x1_battleProc)();
+    x1_GameStateRestore();
+    x1_run_report_battle_end(X1_OVERLAY_CALL(1, x1_battleRetCodeGet)());
+    if (battle.quit)
+        zrt_coop_request_exit(Z_EXIT_QUIT);
+    return 1;
+}

@@ -788,6 +788,27 @@ if(TARGET zohar_x1_main)
     target_link_libraries(test_x1_float_data_scan PRIVATE zohar_x1_main zohar_x1_port zohar_x1_flags zohar_base)
     add_test(NAME test_x1_float_data_scan COMMAND test_x1_float_data_scan)
     set_tests_properties(test_x1_float_data_scan PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    # The battle entry (--game-arg battle=THINK.SET): the argument, a battle definition read from
+    # its think file, and the battle 68.0 run from the field to its end with the battle sweep's pad
+    # policy, checked through the run report's battle section. Every game library is linked whole,
+    # as in the program, so that no weak stand-in of the port's library hides a real function.
+    if(TARGET zohar_x1_ov01)
+        add_executable(test_x1_battle_entry test_x1_battle_entry.c)
+        foreach(_unit port main ssd ov01 ov02 ov10 ov11 ov12)
+            if(TARGET zohar_x1_${_unit})
+                target_link_libraries(test_x1_battle_entry PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,zohar_x1_${_unit}>")
+            endif()
+        endforeach()
+        target_link_libraries(test_x1_battle_entry PRIVATE zohar_x1_flags zohar_base zohar_stb)
+        target_include_directories(test_x1_battle_entry PRIVATE ${PROJECT_SOURCE_DIR}/games/x1/src/main)
+        target_compile_definitions(test_x1_battle_entry PRIVATE X1_PROJECT_PACK="${_zohar_folder}/x1.project.zpk")
+        add_dependencies(test_x1_battle_entry zohar_x1_project_pack)
+        # The test's x1_session_main_turn drives the pad from the main thread's turn.
+        target_link_options(test_x1_battle_entry PRIVATE -Wl,--allow-multiple-definition)
+        add_test(NAME test_x1_battle_entry COMMAND test_x1_battle_entry ${CMAKE_CURRENT_BINARY_DIR})
+        set_tests_properties(test_x1_battle_entry PROPERTIES SKIP_RETURN_CODE 77 LABELS gpu TIMEOUT 300
+            ENVIRONMENT "SDL_AUDIODRIVER=dummy")
+    endif()
 endif()
 
 # The render services on each graphics path of the machine.

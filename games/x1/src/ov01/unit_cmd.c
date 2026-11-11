@@ -6,6 +6,7 @@
 #include "unit_cmd.h"
 #include "ov01/battle_init.h"
 #include "x1_console_float.h"
+#include "x1_run_report.h"
 
 static BattleUnit *unitTbl[8];
 static int unitPlNum;
@@ -260,6 +261,7 @@ BattleUnit *x1_unitPlCreate(s16 *pl) {
 
     unit = x1_unitCreate(pl, 0, x1_unitPlFunc);
     if (unit != 0) {
+        x1_run_report_battle_event(X1_BATTLE_EVENT_UNIT, 0, pl[0], 0);
         x1_unitTblSet(0, unit);
         x1_unitLoad(unit, pl[0]);
     }
@@ -285,6 +287,7 @@ BattleUnit *x1_unitEnCreate(s16 *pl) {
 
     unit = x1_unitCreate(pl, 1, x1_unitEnFunc);
     if (unit != 0) {
+        x1_run_report_battle_event(X1_BATTLE_EVENT_UNIT, 1, pl[0], 0);
         x1_unitTblSet(1, unit);
         x1_unitLoad(unit, *pl);
     }
@@ -728,6 +731,7 @@ void x1_unitCmdSet(BattleUnit *unit, CmdEntry *cmd) {
     CmdEntry *entry;
 
     x1_actor = unit->work;
+    x1_run_report_battle_event(X1_BATTLE_EVENT_COMMAND, (x1_actor->flags & ACTOR_FLAG_ENEMY) != 0, cmd->selector, 0);
     entry = x1_objCmdPush((ObjectTask *)unit);
     x1_actor->runFrameCounter = 0;
     x1_actor->moveState = 0;

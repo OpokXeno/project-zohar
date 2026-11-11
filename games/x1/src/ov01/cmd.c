@@ -13,6 +13,7 @@
 #include "common.h"
 #include "shared.h"
 #include "cmd.h"
+#include "x1_run_report.h"
 #include "zohar/zmem.h"
 
 #include <string.h>
@@ -1163,6 +1164,7 @@ void x1_battleMsgPut(int x, int y, const char *text, int frames) {
     BattleMsgOpen2Params params;
     MessageTask *task = (MessageTask *)x1_objEntryPure(msgObjTask);
 
+    x1_run_report_battle_event(X1_BATTLE_EVENT_MESSAGE, 0, 0, text);
     if (task != 0) {
         task->remaining_frames = frames;
     }
@@ -1194,6 +1196,7 @@ void x1_battleMsgPut2(int x, int y, const char *text) {
     BattleMsgOpen4Params params;
     MessageTask *task = (MessageTask *)x1_objEntryPure(msgObj2Task);
 
+    x1_run_report_battle_event(X1_BATTLE_EVENT_MESSAGE, 0, 0, text);
     params.x = x;
     params.y = y;
     params.style = BATTLE_MSG_STYLE;

@@ -1076,8 +1076,18 @@ int command_list(const Pack &pack, const char *text) {
     return 0;
 }
 
+int command_cat(const Pack &pack, const char *key) {
+    std::vector<uint8_t> bytes;
+    if (!pack.read(key, bytes)) {
+        std::fprintf(stderr, "zscript: no entry %s\n", key);
+        return 1;
+    }
+    return std::fwrite(bytes.data(), 1, bytes.size(), stdout) == bytes.size() ? 0 : 1;
+}
+
 int usage() {
     std::fprintf(stderr, "usage: zscript list   <main.zpk> [text]\n"
+                         "       zscript cat    <main.zpk> <key>   (the entry's bytes to standard output)\n"
                          "       zscript info   <main.zpk> <key>\n"
                          "       zscript disasm <main.zpk> <key> [class [method]]\n"
                          "       zscript jumps  <main.zpk> [start volume]\n"
@@ -1100,6 +1110,8 @@ int main(int argc, char **argv) {
         return command_info(pack, argv[3]);
     if (command == "disasm" && argc > 3)
         return command_disasm(pack, argv[3], argc > 4 ? argv[4] : nullptr, argc > 5 ? argv[5] : nullptr);
+    if (command == "cat" && argc > 3)
+        return command_cat(pack, argv[3]);
     if (command == "jumps")
         return command_jumps(pack, argc > 3 ? argv[3] : nullptr);
     return usage();

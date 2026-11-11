@@ -8,6 +8,7 @@
 #include "ov01/battle_init.h"
 #include "calc.h"
 #include "zohar/zlog.h"
+#include "x1_run_report.h"
 
 /* calcCfEncount's own callees: calcPartyStat is defined below in this TU. */
 extern void x1_calcPartyStat(int, int);
@@ -1461,6 +1462,7 @@ void x1_calcTurnStart(BattleUnit *unit) {
     BattleWork *work = unit->work;
     BattleWork *x1_actor;
 
+    x1_run_report_battle_event(X1_BATTLE_EVENT_TURN, (work->flags & ACTOR_FLAG_ENEMY) != 0, 0, 0);
     if (x1_calcStatGet(unit, 2, 0x10) != 0 || x1_calcStatGet(unit, 6, 0x1000) != 0) {
         ap = 6;
     }

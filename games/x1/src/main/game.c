@@ -1503,7 +1503,7 @@ int x1_GameModeCfMain(void) {
         return 0;
     }
     /* START pauses and TRIANGLE opens the main menu, when no talk, window or script blocks it. */
-    if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending()) {
+    if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending() || x1_boot_battle_pending()) {
         const u64 *button_words;
         u64 held_buttons;
 
@@ -1521,6 +1521,10 @@ int x1_GameModeCfMain(void) {
             !(x1_GameLoopState.flags & GAME_FLAG_ENTERED_SCRIPT) && x1_GameLoopState.controlled_actor != 0 &&
             (encounter_enemy = &x1_enepc[x1_GameLoopState.controlled_actor->number])->encount_lock == 0 && x1_xglCdSync() == 0 &&
             x1_SCRIPT_talkIgnoreGet() == 0 && x1_GameLoopState.status == 0) {
+            if (x1_ControlBattleRun()) {
+                /* The port's battle entry (x1_boot.h) starts its battle once, here. */
+                return 0;
+            }
             if (x1_PadData.pressed & PAD_START) {
                 x1_GameLoopState.status = GAME_STATUS_LOCK_SHORT;
                 x1_xglSoundEffectNormalDirect(GAME_SE_PAUSE);

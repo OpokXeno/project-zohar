@@ -20,6 +20,7 @@
 #include "main/xgl_studio.h"
 #include "quadword.h"
 #include "x1_effect.h"
+#include "x1_run_report.h"
 #include "x1_vec.h"
 
 #include <math.h>
@@ -3760,6 +3761,7 @@ void x1_sefCreateEffect(SefEffectRequest *request) {
     SefEffectRequest *script_request;
 
     if (request->effect_no > 0) {
+        x1_run_report_battle_event(X1_BATTLE_EVENT_EFFECT, 0, request->effect_no, 0);
         if (request->effect_no == 55) {
             request->special = 1;
         }
@@ -3783,6 +3785,7 @@ SchedulerState *x1_sefCreateEffect2(SefEffectRequest *request) {
                                     sefCnvWaitEffectNo(script_request), request->effect_no <= 0)) {
         return 0;
     }
+    x1_run_report_battle_event(X1_BATTLE_EVENT_EFFECT, 0, script_request->effect_no, 0);
     script_data = x1_scAnalyzeScriptCf(script_request->effect_no, &script_index);
     if (script_data == 0) {
         return 0;

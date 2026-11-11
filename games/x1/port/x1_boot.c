@@ -184,6 +184,118 @@ static int minigame_asked;
  * field of the game. */
 #define TERMINAL_FIELD "cf0210"
 
+/* ---- A session that starts a battle ---- */
+
+static int battle_asked;
+static X1BootBattle battle_wanted;
+
+/* The field place a battle starts from when no scene is given: ST2130, a town of the Kukai
+ * Foundation (map MC_KUK13) where the player has control from the first frame of a New Game
+ * state. The first field ST0210 opens with a dialogue that holds the field until it is read. */
+#define BATTLE_FIELD "cf2130"
+
+/* The battle configuration screen's ranges: think number and monster set 0 to 99 (configThink,
+ * configMonsSet), stage 0 to 99 (configMap). cfEncount and cfEvent are bytes of the encounter
+ * record. */
+#define BATTLE_NUMBER_MAX 99
+
+static int read_number(const char *text, long low, long high, long *value) {
+    char *end = 0;
+
+    *value = strtol(text, &end, 0);
+    return end != text && *end == 0 && *value >= low && *value <= high;
+}
+
+int x1_boot_battle_id(const char *text, int *think, int *set) {
+    char *end = 0;
+    long a, b;
+
+    if (!text || *text < '0' || *text > '9')
+        return 0;
+    a = strtol(text, &end, 10);
+    if (*end != '.' || end[1] < '0' || end[1] > '9')
+        return 0;
+    b = strtol(end + 1, &end, 10);
+    if (*end != 0 || a > BATTLE_NUMBER_MAX || b > BATTLE_NUMBER_MAX)
+        return 0;
+    *think = (int)a;
+    *set = (int)b;
+    return 1;
+}
+
+/* Reads THINK.SET[,KEY=VALUE...]. Returns 0 for a text that is not that. */
+static int read_battle(const char *text, X1BootBattle *battle) {
+    char copy[256];
+    char *field, *next;
+    long value;
+
+    if (strlen(text) >= sizeof(copy))
+        return 0;
+    strcpy(copy, text);
+    memset(battle, 0, sizeof(*battle));
+    battle->map = 1;
+    battle->party[0] = battle->party[1] = battle->party[2] = -1;
+    next = strchr(copy, ',');
+    if (next)
+        *next++ = 0;
+    if (!x1_boot_battle_id(copy, &battle->think, &battle->set))
+        return 0;
+    for (field = next; field; field = next) {
+        char *equals;
+
+        next = strchr(field, ',');
+        if (next)
+            *next++ = 0;
+        equals = strchr(field, '=');
+        if (!equals)
+            return 0;
+        *equals++ = 0;
+        if (strcmp(field, "map") == 0 && read_number(equals, 0, BATTLE_NUMBER_MAX, &value))
+            battle->map = (int)value;
+        else if (strcmp(field, "encount") == 0 && read_number(equals, 0, 0xFF, &value))
+            battle->encount = (int)value;
+        else if (strcmp(field, "event") == 0 && read_number(equals, 0, 0xFF, &value))
+            battle->event = (int)value;
+        else if (strcmp(field, "turns") == 0 && read_number(equals, 0, 100000, &value))
+            battle->turns = (int)value;
+        else if (strcmp(field, "quit") == 0 && read_number(equals, 0, 1, &value))
+            battle->quit = (int)value;
+        else if (strcmp(field, "party") == 0) {
+            /* The configuration screen's player rows take the party ids 0 to 31 (configPlayer). */
+            char *part = equals;
+            int slot;
+
+            for (slot = 0; slot < 3; slot++) {
+                char *end = 0;
+
+                value = strtol(part, &end, 10);
+                if (end == part || value < 0 || value > 31 || (*end != 0 && *end != '.'))
+                    return 0;
+                battle->party[slot] = (int)value;
+                if (*end == 0)
+                    break;
+                part = end + 1;
+            }
+            if (slot == 3)
+                return 0;
+        } else
+            return 0;
+    }
+    return 1;
+}
+
+int x1_boot_battle_pending(void) {
+    return battle_asked;
+}
+
+int x1_boot_take_battle(X1BootBattle *battle) {
+    if (!battle_asked)
+        return 0;
+    battle_asked = 0;
+    *battle = battle_wanted;
+    return 1;
+}
+
 int x1_boot_scene_event_id(const char *text) {
     char *end = 0;
     long value;
@@ -247,6 +359,15 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             } else {
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not minigame=12, 13 or 14, ignored", arg);
             }
+        } else if (strncmp(arg, "battle=", 7) == 0) {
+            if (!read_battle(arg + 7, &battle_wanted)) {
+                zlog_write(log_channel(), ZLOG_WARN,
+                           "the game argument '%s' is not battle=THINK.SET[,map=N,encount=N,event=N,party=A.B.C,"
+                           "turns=N,quit=1], ignored",
+                           arg);
+                continue;
+            }
+            battle_asked = 1;
         } else if (strncmp(arg, "terminal=", 9) == 0) {
             if (strcmp(arg + 9, "1") == 0) {
                 terminal_asked = 1;
@@ -265,12 +386,15 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);
         }
     }
+    if ((terminal_asked || battle_asked) && !scene_given) {
+        start_scene_asked = 1;
+        start_scene_event_id = x1_boot_scene_event_id(battle_asked ? BATTLE_FIELD : TERMINAL_FIELD);
+        start_scene_entrance = 0;
+    }
+    if (battle_asked)
+        zlog_write(log_channel(), ZLOG_INFO, "the session starts the battle %d.%d from the scene 0x%08x",
+                   battle_wanted.think, battle_wanted.set, start_scene_event_id);
     if (terminal_asked) {
-        if (!scene_given) {
-            start_scene_asked = 1;
-            start_scene_event_id = x1_boot_scene_event_id(TERMINAL_FIELD);
-            start_scene_entrance = 0;
-        }
         zlog_write(log_channel(), ZLOG_INFO, "the session opens the U.M.N. terminal in the scene 0x%08x",
                    start_scene_event_id);
     }

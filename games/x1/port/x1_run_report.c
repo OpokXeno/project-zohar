@@ -33,6 +33,8 @@ void x1_pending_called(X1PendingCall *call) {
         pendingFirst = call;
         call->last_slot = -1;
     }
+    if (x1_battle_report_active())
+        call->battle_count++;
     if (!native) {
         call->last_native = 0;
         return;
@@ -74,6 +76,7 @@ typedef struct Message {
     char text[MESSAGE_TEXT];
     int level;
     unsigned long count;
+    unsigned long battle_count; /* while the battle entry's battle ran */
 } Message;
 
 typedef struct Missing {
@@ -120,6 +123,8 @@ static void log_sink(void *user, int channel, int level, const char *text) {
         if (messages[i].level == level && strncmp(messages[i].text, text, MESSAGE_TEXT - 1) == 0 &&
             strcmp(messages[i].channel, name) == 0) {
             messages[i].count++;
+            if (x1_battle_report_active())
+                messages[i].battle_count++;
             return;
         }
     }
@@ -131,6 +136,7 @@ static void log_sink(void *user, int channel, int level, const char *text) {
     snprintf(messages[messageCount].text, sizeof(messages[0].text), "%s", text);
     messages[messageCount].level = level;
     messages[messageCount].count = 1;
+    messages[messageCount].battle_count = x1_battle_report_active() ? 1 : 0;
     messageCount++;
 }
 
@@ -197,6 +203,7 @@ void x1_run_report_frame(void) {
     if (!reportPath)
         return;
     frames++;
+    x1_battle_report_frame();
     if (frames % 100 == 0) {
         nativeCallsAtFrame[0] = nativeCalls;
         nativeCallsAtFrame[1] = frames;
@@ -329,6 +336,8 @@ void x1_run_report_write(int exit_reason) {
         fprintf(file, "%s%u", i ? ", " : "", stats.items_by_family[i]);
     fprintf(file, "]},\n");
 
+    x1_battle_report_write(file, x1_GameLoopState.encount.map_number, x1_GameLoopState.encount.monster_set_number);
+
     fprintf(file, "  \"missing_natives\": [");
     for (i = 0; i < missingCount; i++) {
         fprintf(file, "%s\n    {\"name\": ", i ? "," : "");
@@ -345,7 +354,8 @@ void x1_run_report_write(int exit_reason) {
         fprintf(file, "%s\n    {\"name\": ", first ? "" : ",");
         first = 0;
         put_string(file, call->name);
-        fprintf(file, ", \"calls\": %lu, \"natives\": [", call->count);
+        fprintf(file, ", \"calls\": %lu, \"battle_calls\": %lu, \"natives\": [", call->count,
+                call->battle_count);
         for (slot_index = 0; slot_index < 4 && call->natives[slot_index][0]; slot_index++) {
             fprintf(file, "%s{\"name\": ", slot_index ? ", " : "");
             put_string(file, call->natives[slot_index]);
@@ -359,8 +369,8 @@ void x1_run_report_write(int exit_reason) {
     for (i = 0; i < messageCount; i++) {
         fprintf(file, "%s\n    {\"channel\": ", i ? "," : "");
         put_string(file, messages[i].channel);
-        fprintf(file, ", \"level\": \"%s\", \"count\": %lu, \"text\": ", level_text(messages[i].level),
-                messages[i].count);
+        fprintf(file, ", \"level\": \"%s\", \"count\": %lu, \"battle_count\": %lu, \"text\": ",
+                level_text(messages[i].level), messages[i].count, messages[i].battle_count);
         put_string(file, messages[i].text);
         fprintf(file, "}");
     }
