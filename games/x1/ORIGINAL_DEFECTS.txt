@@ -251,5 +251,5 @@ A7  Text and arrays filled to the last byte
 #   brought under the console float rules (class a).
 # - src/ov12/rg_geom_collision.c:93 weight / totalWeight can be 0/0 (console division needed).
 # - Battle 40.2 on the console: an emulator check that the console also stops there.
-# - The 15 scene archives that overflow a 64-word header array (decision 014): to be found by
+# - The 15 scene archives that overflow a 64-word header array: to be found by
 #   a sanitizer session (X1-M6-03).
