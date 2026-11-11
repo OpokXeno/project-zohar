@@ -16,11 +16,9 @@
 #include "x1_run_report.h"
 
 #include "main/act_1.h"
-#include "main/db_light_write.h"
 #include "main/enemy_1.h"
 #include "main/enemy_2.h"
 #include "main/exm_2.h"
-#include "main/game_debug_menu.h"
 #include "main/game_over.h"
 #include "main/game_pause_disp.h"
 #include "main/game_snap_shot.h"
@@ -52,51 +50,6 @@ static void note_once(int *noted, const char *what) {
         static int noted;                                                                                              \
         note_once(&noted, what);                                                                                       \
     } while (0)
-
-/* ---- The field object test and its debug switches (main/karakama_test.c) ---- */
-
-X1_PENDING signed char x1_printflg;
-X1_PENDING signed char x1_collflg;
-X1_PENDING signed char x1_dispflg;
-X1_PENDING signed char x1_lineflg;
-
-/* ---- Debug menu and event tools (main/game_debug_menu.c, main/db_light_write.c) ---- */
-
-X1_PENDING int x1_DebugMenuResourceSizeAdd;
-X1_PENDING void x1_GameDebugMenu(void) {
-    X1_PENDING_CALLED();
-    NOTE("the debug menu (GameDebugMenu)");
-}
-X1_PENDING void x1_EvtTools(void) {
-    X1_PENDING_CALLED();
-    NOTE("the event tools (EvtTools)");
-}
-
-/* ---- Battle debug switches and traces (overlay 1: debug_entry.c) ---- */
-
-X1_PENDING int x1_plMutekiGet(void) {
-    X1_PENDING_CALLED();
-    return 0;
-}
-X1_PENDING int x1_enMutekiGet(void) {
-    X1_PENDING_CALLED();
-    return 0;
-}
-X1_PENDING int x1_plIchigekiGet(void) {
-    X1_PENDING_CALLED();
-    return 0;
-}
-X1_PENDING void x1_debugCmdPrint(void *unit, int selector) {
-    X1_PENDING_CALLED();
-    (void)unit;
-    (void)selector;
-}
-X1_PENDING void x1_debugThinkPrint(short cmd, short pc, short newPc) {
-    X1_PENDING_CALLED();
-    (void)cmd;
-    (void)pc;
-    (void)newPc;
-}
 
 /* ---- Minigames (overlay 10: calc_vert_out_vec_edge.c, overlay 11: tanaka_test.c, overlay 12: rg_main.c) ---- */
 

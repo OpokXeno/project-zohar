@@ -1,12 +1,20 @@
 /*
- * OV01 original TU 14: 0x00a2e4b0..0x00a31340 (64 functions)
+ * The battle configuration screen, the battle cheats and the battle trace printers (overlay 1).
  */
 #include "common.h"
 #include "shared.h"
 #include "ov01/battle_init.h"
+#include "ov01/actor.h"
 #include "main/act_1.h"
+#include "main/chara_record.h"
+#include "main/data.h"
+#include "main/xgl_font.h"
+#include "main/xgl_pad.h"
+#include "main/xgl_thread.h"
 #include "ov01/calc.h"
+#include "ov01/data_unit_org_get.h"
 #include "ov01/unit_cmd.h"
+#include "debug_entry.h"
 #include "debug_entry_data.h"
 
 /*
@@ -34,8 +42,9 @@ const char *x1_debugWpnGet(int wpnId) {
 }
 
 extern int x1_frameCntGet(void);
-extern unsigned char *x1_dataItmGet(int index);
-extern int x1_dataTecGet(int tecId);
+extern int x1_unitNoGet(BattleUnit *unit);
+extern DebugItemRecord *x1_dataItmGet(int index);
+extern TecRecord *x1_dataTecGet(int tecId);
 
 extern const char x1_debugEntryAPTidParaText[];
 extern const char x1_debugEntryAPText[];
@@ -119,13 +128,23 @@ void x1_debugCmdPrint(BattleUnit *unit, int cmd) {
                x1_calcUPGet(unit)->dblActKind, cmdStrTbl[cmd]);
         break;
     case 14:
-        if (cmdRec->mode == 3) {
-            flag = x1_dataItmGet(para)[8];
-        } else {
-            flag = *(unsigned char *)x1_dataTecGet(tid);
+        /* The original read the records and the target through whatever the lookups gave. A
+         * lookup that finds no record (an id of 0) or no target unit gives a null here, and the
+         * line then shows no side flag and the error name for the target. */
+        {
+            const DebugItemRecord *item = 0;
+            const TecRecord *tec = 0;
+
+            if (cmdRec->mode == 3) {
+                item = x1_dataItmGet(para);
+            } else {
+                tec = x1_dataTecGet(tid);
+            }
+            flag = item != 0 ? item->target : tec != 0 ? tec->attr : 0;
         }
         printf(x1_debugEntryAPTidTgtText, x1_frameCntGet(), x1_unitNoGet(unit), x1_debugNameGet(x1_calcUPGet(unit)->charaId),
-               x1_calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid, x1_unitNoGet(tgt), x1_debugNameGet(x1_calcUPGet(tgt)->charaId),
+               x1_calcUPGet(unit)->dblActKind, cmdStrTbl[cmd], tid, x1_unitNoGet(tgt),
+               tgt != 0 ? x1_debugNameGet(x1_calcUPGet(tgt)->charaId) : err,
                (flag & 0x10) ? x1_debugEntryALLText : x1_debugEntryJpText);
         break;
     case 43:
@@ -177,7 +196,7 @@ char *x1_debugThinkRegName(int reg_code) {
 }
 
 extern short x1_thinkRegNo(short pc);
-extern short x1_thinkRegGet(unsigned short regIndex);
+extern short x1_thinkRegGet(int regIndex);
 extern short x1_cmdNum(short pc);
 static const char *thinkStrTbl[99];
 static const char *thinkExpTbl[6];
@@ -193,7 +212,7 @@ extern const char x1_debugEntryJpText7[];
 extern const char x1_debugEntryJpText8[];
 
 /* Prints one think command at pc, selected by cmd, with its register and operand values. */
-void x1_debugThinkPrint(int cmd, short pc, short jmp) {
+void x1_debugThinkPrint(short cmd, short pc, short jmp) {
     int regCode, a, b, c;
     char *name;
 
@@ -299,7 +318,6 @@ extern const char x1_debugEntryJpText10[];
 int x1_debugStatDisp(void) {
     BattleUnit **units;
     CalcUnitParam *up;
-    unsigned char *base;
     unsigned char *p;
     int count;
     int i;
@@ -311,7 +329,6 @@ int x1_debugStatDisp(void) {
     for (i = 0; i < count; i++) {
         if (units[i] != 0) {
             up = x1_calcUPGet(units[i]);
-            base = (unsigned char *)up + 0xC;
             printf(debugEntryLVHPEPText, x1_unitNoGet(units[i]), x1_debugNameGet(up->charaId), up->level,
                    (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
             printf(x1_debugEntrySTText);
@@ -331,7 +348,7 @@ int x1_debugStatDisp(void) {
             printf(x1_debugEntryJpText8);
             printf(x1_debugEntrySTTText);
             for (j = 0; j < 8; j++) {
-                p = base + j * 16 + 0xC0;
+                p = up->statTurnCount[j];
                 for (k = 0; k < 16; k++) {
                     if (*p != 0) {
                         printf(x1_debugEntryJpText10, *p);
@@ -371,16 +388,7 @@ int x1_debugParaDisp(void) {
     return 1;
 }
 
-typedef struct DebugSpecSlot {
-    short id;
-    short spd;
-    short pow;
-    short agl;
-    short use;
-    short kill;
-} DebugSpecSlot;
-
-extern char *x1_dataPlChaGet(int cid);
+extern PlayerRecord *x1_dataPlChaGet(int cid);
 extern const char x1_debugEntrySPECPARAText[];
 extern const char x1_debugEntryTidSpdPowAglUseKillText[];
 
@@ -388,7 +396,7 @@ extern const char x1_debugEntryTidSpdPowAglUseKillText[];
 int x1_debugSpecDisp(void) {
     BattleUnit **units;
     CalcUnitParam *up;
-    DebugSpecSlot *sp;
+    const DebugSpecSlot *sp;
     int count;
     int i;
     int j;
@@ -396,9 +404,9 @@ int x1_debugSpecDisp(void) {
     count = x1_unitTblGet(2, &units);
     printf(x1_debugEntrySPECPARAText);
     for (i = 0; i < count; i++) {
-        if (units[i] != 0 && !(units[i]->work->flags & 0x40)) {
+        if (units[i] != 0 && !(units[i]->work->flags & ACTOR_FLAG_ENEMY)) {
             up = x1_calcUPGet(units[i]);
-            sp = (DebugSpecSlot *)(x1_dataPlChaGet(up->charaId) + 0x48);
+            sp = debugSpecSlots(x1_dataPlChaGet(up->charaId));
             printf(debugEntryLVHPEPText, x1_unitNoGet(units[i]), x1_debugNameGet(up->charaId), up->level,
                    (short)up->currentHp, up->maxHp, (short)up->currentEp, up->maxEp);
             for (j = 0; j < 8; j++) {
@@ -477,107 +485,18 @@ int x1_debugEquSet(void) {
     return x1_calcAttEquipOrg(DEBUG_EQU_TEST_CHARA, 1, 1);
 }
 
-/*
- * plUnitTblGet returns the base of the party roster. configPlayer cycles the
- * player field (+0x00) over 0..0x1F and configPlPos cycles the position
- * field (+0x02) over 1..9. plUnitTblSet writes both fields back for one slot.
- */
-typedef struct DebugPartyUnit {
-    short player;   /* +0x00 */
-    short position; /* +0x02 */
-    unsigned char unmodeled_04[4];
-} DebugPartyUnit;
-
 extern DebugPartyUnit *x1_plUnitTblGet(void);
 extern void x1_plUnitTblSet(int slot, int player, int position);
 extern int x1_valLR(int *value, int min, int max, int step);
 
-/*
- * dataUnitOrgGet returns character chrNo's original stat record;
- * calcTotalParaMenu returns a recalculated copy of the same record. The
- * equip screens below index its agws/engine/frame/accessory/attachment/
- * special/ether/skill ids by the character calcXxxEquipOrg is told to refit.
- */
-typedef struct UnitOrgData {
-    short maxHp;            /* +0x00 */
-    short maxEp;            /* +0x02 */
-    short str;              /* +0x04 */
-    short vit;              /* +0x06 */
-    short eatk;             /* +0x08 */
-    short edef;             /* +0x0A */
-    signed char hit;        /* +0x0C */
-    signed char eva;        /* +0x0D */
-    signed char agility;    /* +0x0E */
-    signed char moveKindId; /* +0x0F */
-    short atkRange;         /* +0x10 */
-    short defRange;         /* +0x12 */
-    signed char level;      /* +0x14 */
-    signed char size;       /* +0x15 */
-    signed char cRate;      /* +0x16 */
-    signed char ecap;       /* +0x17 */
-    unsigned short weak;    /* +0x18 */
-    unsigned short spec;    /* +0x1A */
-    unsigned short flags;   /* +0x1C */
-    short weight;           /* +0x1E */
-    signed char bRate;      /* +0x20 */
-    signed char bNum;       /* +0x21 */
-    unsigned char unmodeled_22[0x24 - 0x22];
-    unsigned short protect[8]; /* +0x24 */
-    short hp;                  /* +0x34 */
-    short ep;                  /* +0x36 */
-    short charaId;             /* +0x38 */
-    unsigned char unmodeled_3a[0x54 - 0x3A];
-    short agwsId;                 /* +0x54 */
-    short engineId;               /* +0x56 */
-    short frameId;                /* +0x58 */
-    signed char weaponVariant[3]; /* +0x5A */
-    unsigned char unmodeled_5d;
-    short weaponId[3];   /* +0x5E */
-    short accessory[3];  /* +0x64 */
-    short attachment[3]; /* +0x6A */
-    unsigned char unmodeled_70[0x76 - 0x70];
-    short norm[6];    /* +0x76 */
-    short special[6]; /* +0x82 */
-    short ether[12];  /* +0x8E */
-    short skill[3];   /* +0xA6 */
-} UnitOrgData;
+/* The recalculated stat block of a character (CalcCharParaData of calc.c, whose head is the same block). */
+extern DebugUnitParams *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
+extern void *x1_dataUnitOrgGet(int chrNo);
 
-extern UnitOrgData *x1_calcTotalParaMenu(int chrNo, int *attack, int *defense);
-extern UnitOrgData *x1_dataUnitOrgGet(int chrNo);
-
-extern PadPrefix x1_PadData;
-/*
- * Gain record returned by dataGainGet: experience, money, the TP/EP/SP values
- * and the layer, group and item counts.
- */
-typedef struct DebugGainRecord {
-    int exp;              /* +0x00: "EXP   =%8d" */
-    unsigned short money; /* +0x04: "MONEY =%8d" */
-    unsigned char tp;     /* +0x06: "TP    =%4d" */
-    unsigned char ep;     /* +0x07: "EP    =%4d" */
-    unsigned char sp;     /* +0x08: "SP    =%4d" */
-    unsigned char unmodeled_09;
-    unsigned char layer[3]; /* +0x0A: "LAY =%3d" */
-    unsigned char group[3]; /* +0x0D: "GRP =%3d" */
-    unsigned char item[3];  /* +0x10: "ITEM =%3d" */
-} DebugGainRecord;
-
-typedef struct DebugGrowRecord {
-    int exp;            /* +0x00: "EXP      =%8d" */
-    int nextExp;        /* +0x04: "NEXT EXP =%8d" */
-    short weaponOffset; /* +0x08: "W OFS    =%4d" */
-    short weaponCount;  /* +0x0A: "W CNT    =%4d" */
-    int tp;             /* +0x0C: "TP       =%4d" */
-    int ep;             /* +0x10: "EP       =%4d" */
-    int sp;             /* +0x14: "SP       =%4d" */
-    short grow[8];      /* +0x18: "GROW PARA=%4d %4d %4d %4d" x2 */
-} DebugGrowRecord;
-
-extern void x1_xglFontDebugPrintf(int x, int y, const char *format, ...);
-extern void x1_xglSleep(void);
+extern XglPadRecord x1_PadData[2];
 extern void x1_dataThinkLoad(int thinkNo);
-extern int x1_cfEncountGet(void);
-extern int x1_cfEventGet(void);
+extern u8 x1_cfEncountGet(void);
+extern u8 x1_cfEventGet(void);
 extern int x1_mapNoGet(void);
 extern int x1_monsSetNoGet(void);
 extern int x1_thinkNoGet(void);
@@ -589,16 +508,14 @@ extern void x1_debugItemSet(void);
 extern void x1_debugEtherSet(void);
 extern void x1_debugSkillSet(void);
 extern int x1_debugEquSet(void);
-extern UnitOrgData *x1_dataUnitInitGet(int chrNo);
-extern short *x1_dataNormInitGet(int chrNo);
-extern short *x1_dataEtherInitGet(int chrNo);
+extern DebugNormInit *x1_dataNormInitGet(int chrNo);
+extern DebugEtherInit *x1_dataEtherInitGet(int chrNo);
 extern DebugGainRecord *x1_dataGainGet(int gainId);
-extern char *x1_dataPlChaGet(int cid);
 extern int x1_valUD(int *value, int min, int max, int step);
 static int configPos;
 static int equipPos;
 static int (*configCmdTbl[21])(int *);
-extern int (*equipCmdTbl[])();
+static int (*equipCmdTbl[19])(void);
 static const char *posName[10];
 static const char *szName[5];
 
@@ -687,9 +604,10 @@ extern const char x1_debugEntryJpText15[];
  */
 void x1_debugBattleConfig(void) {
     DebugPartyUnit *party;
-    UnitOrgData *rec;
+    const DebugUnitParams *rec;
+    DebugUnitOrgRecord *org;
     DebugGainRecord *gain;
-    DebugGrowRecord *grow;
+    PlayerRecord *grow;
     short *norm;
     short *ether;
     int cmdCount;
@@ -726,21 +644,7 @@ void x1_debugBattleConfig(void) {
             row = 0;
             x = 12;
             x1_valUD(&configPos, 0, lastCmd, 1);
-            {
-                int cursorY = h * (configPos + 1) + x;
-                float word = *(float *)party;
-
-                *(float *)party = word;
-                x1_xglFontDebugPrintf(12, cursorY, x1_debugEntryJpText11);
-            }
-            {
-                union {
-                    int i;
-                    float f;
-                } *view = (void *)configCmdTbl;
-                float f = view->f;
-                view->f = f;
-            }
+            x1_xglFontDebugPrintf(12, h * (configPos + 1) + x, x1_debugEntryJpText11);
             pos = &configPos;
             cmdResult = configCmdTbl[*pos](pos);
             pos = 0;
@@ -766,11 +670,11 @@ void x1_debugBattleConfig(void) {
             x1_xglFontDebugPrintf(12, h * row++ + x, x1_debugEntryEQUIPText, x1_debugNameGet(equipId));
             x1_xglFontDebugPrintf(12, h * row++ + x, x1_debugEntryGAINText, x1_debugNameGet(gainId));
             x1_xglFontDebugPrintf(12, h * row++ + x, x1_debugEntryYADOYAText);
-            if (cmdResult == 1 && (x1_PadData.half_2a & PAD_CIRCLE)) {
+            if (cmdResult == 1 && (x1_PadData[0].pressed & PAD_CIRCLE)) {
                 goto done;
             }
             pos = 0;
-            if (x1_PadData.half_2a & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 goto done;
             }
         } else if (configSeq == 1) {
@@ -778,17 +682,18 @@ void x1_debugBattleConfig(void) {
             row = 0;
             x1_valLR(&statId, 1, DEBUG_CHARA_ID_MAX, 1);
             if (statId < 0x21) {
-                rec = x1_dataUnitOrgGet(statId);
-                hp = rec->hp;
-                ep = rec->ep;
-                norm = rec->norm;
-                ether = rec->ether;
+                org = x1_dataUnitOrgGet(statId);
+                rec = &org->params;
+                hp = org->hp;
+                ep = org->ep;
+                norm = org->norm;
+                ether = org->ether;
             } else {
-                rec = x1_dataUnitInitGet(statId);
+                rec = debugUnitInitParams(x1_dataUnitInitGet(statId));
                 hp = rec->maxHp;
                 ep = rec->maxEp;
-                norm = x1_dataNormInitGet(statId);
-                ether = x1_dataEtherInitGet(statId);
+                norm = x1_dataNormInitGet(statId)->id;
+                ether = x1_dataEtherInitGet(statId)->id;
             }
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySTATText2);
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryIDText2, x1_debugNameGet(statId));
@@ -816,7 +721,7 @@ void x1_debugBattleConfig(void) {
                                rec->protect[2], rec->protect[3]);
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryJpText14, rec->protect[4], rec->protect[5],
                                rec->protect[6], rec->protect[7]);
-            if (x1_PadData.half_2a & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 configSeq = 0;
             }
         } else if (configSeq == 2) {
@@ -831,34 +736,34 @@ void x1_debugBattleConfig(void) {
             column = w;
             x1_xglFontDebugPrintf(column * equipPosX + 12, h * (equipPos + 1) + 12, x1_debugEntryJpText11);
             equipCmdTbl[equipPos]();
-            rec = x1_dataUnitOrgGet(equipId);
+            org = x1_dataUnitOrgGet(equipId);
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryEQUIPText2);
             x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryIDText2, x1_debugNameGet(equipId));
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryAGWSText, x1_debugNameGet(rec->agwsId));
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryENGINEText, rec->engineId);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryFRAMEText, rec->frameId);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWPN0WIDText, rec->weaponVariant[0],
-                               x1_debugWpnGet(rec->weaponId[0]));
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWPN1WIDText, rec->weaponVariant[1],
-                               x1_debugWpnGet(rec->weaponId[1]));
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWPN2WIDText, rec->weaponVariant[2],
-                               x1_debugWpnGet(rec->weaponId[2]));
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryATT0Text, rec->attachment[0]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryATT1Text, rec->attachment[1]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryATT2Text, rec->attachment[2]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryACC0Text, rec->accessory[0]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryACC1Text, rec->accessory[1]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryACC2Text, rec->accessory[2]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySPECText, rec->special[0], rec->special[1],
-                               rec->special[2], rec->special[3], rec->special[4], rec->special[5]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryETH0Text, rec->ether[0], rec->ether[1], rec->ether[2],
-                               rec->ether[3]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryETH4Text, rec->ether[4], rec->ether[5], rec->ether[6],
-                               rec->ether[7]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryETH8Text, rec->ether[8], rec->ether[9], rec->ether[10],
-                               rec->ether[11]);
-            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySKILLText, rec->skill[0], rec->skill[1], rec->skill[2]);
-            if (x1_PadData.half_2a & PAD_CROSS) {
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryAGWSText, x1_debugNameGet(org->agwsId));
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryENGINEText, org->engineId);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryFRAMEText, org->frameId);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWPN0WIDText, org->weaponVariant[0],
+                               x1_debugWpnGet(org->weaponId[0]));
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWPN1WIDText, org->weaponVariant[1],
+                               x1_debugWpnGet(org->weaponId[1]));
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWPN2WIDText, org->weaponVariant[2],
+                               x1_debugWpnGet(org->weaponId[2]));
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryATT0Text, org->attachment[0]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryATT1Text, org->attachment[1]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryATT2Text, org->attachment[2]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryACC0Text, org->accessory[0]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryACC1Text, org->accessory[1]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryACC2Text, org->accessory[2]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySPECText, org->special[0], org->special[1],
+                               org->special[2], org->special[3], org->special[4], org->special[5]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryETH0Text, org->ether[0], org->ether[1], org->ether[2],
+                               org->ether[3]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryETH4Text, org->ether[4], org->ether[5], org->ether[6],
+                               org->ether[7]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryETH8Text, org->ether[8], org->ether[9], org->ether[10],
+                               org->ether[11]);
+            x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySKILLText, org->skill[0], org->skill[1], org->skill[2]);
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 configSeq = 0;
             }
         } else if (configSeq == 3) {
@@ -880,21 +785,21 @@ void x1_debugBattleConfig(void) {
                 }
             } else {
                 if (gainId < 0x11) {
-                    grow = (DebugGrowRecord *)x1_dataPlChaGet(gainId);
+                    grow = x1_dataPlChaGet(gainId);
                     x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryEXPText2, grow->exp);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryNEXTEXPText, grow->nextExp);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWOFSText, grow->weaponOffset);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWCNTText, grow->weaponCount);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryTPText2, grow->tp);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryEPText2, grow->ep);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySPText2, grow->sp);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryGROWPARAText, grow->grow[0], grow->grow[1],
-                                       grow->grow[2], grow->grow[3]);
-                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryJpText15, grow->grow[4], grow->grow[5],
-                                       grow->grow[6], grow->grow[7]);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryNEXTEXPText, grow->next_exp);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWOFSText, grow->wait_offset);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryWCNTText, grow->wait_count);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryTPText2, grow->tech_points);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryEPText2, grow->ether_points);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntrySPText2, grow->skill_points);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryGROWPARAText, grow->growth[0],
+                                       grow->growth[1], grow->growth[2], grow->growth[3]);
+                    x1_xglFontDebugPrintf(12, h * row++ + 12, x1_debugEntryJpText15, grow->growth[4],
+                                       grow->growth[5], grow->growth[6], grow->growth[7]);
                 }
             }
-            if (x1_PadData.half_2a & PAD_CROSS) {
+            if (x1_PadData[0].pressed & PAD_CROSS) {
                 configSeq = 0;
             }
         }
@@ -987,20 +892,16 @@ int x1_configCamera(int *pos) {
 }
 
 int x1_configStat(int *pos) {
-    extern PadPrefix x1_PadData;
-
     x1_valLR(&statId, 1, DEBUG_CHARA_ID_MAX, 1);
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         configSeq = 1;
     }
     return 0;
 }
 
-extern PadPrefix x1_PadData;
-
 int x1_configEqu(int *pos) {
     x1_valLR(&equipId, 1, 0x20, 1);
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         configSeq = 2;
         equipPosX = 0;
     }
@@ -1008,10 +909,8 @@ int x1_configEqu(int *pos) {
 }
 
 int x1_configGain(int *pos) {
-    extern PadPrefix x1_PadData;
-
     x1_valLR(&gainId, 1, DEBUG_CHARA_ID_MAX, 1);
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         configSeq = 3;
         equipPosX = 0;
     }
@@ -1045,14 +944,14 @@ int x1_configPlIchigeki(int *pos) {
     return 0;
 }
 
-extern void x1_cfEncountSet(int cfEncount);
+extern void x1_cfEncountSet(u8 cfEncount);
 int x1_configCFEncount(int *pos) {
     x1_valLR(&cfEncount, 0, 0xFFFF, 1);
     x1_cfEncountSet(cfEncount);
     return 0;
 }
 
-extern void x1_cfEventSet(int cfEvent);
+extern void x1_cfEventSet(u8 cfEvent);
 int x1_configCFEvent(int *pos) {
     x1_valLR(&cfEvent, 0, 0xFFFF, 1);
     x1_cfEventSet(cfEvent);
@@ -1068,10 +967,10 @@ int x1_configThink(int *pos) {
 
 int x1_configYadoya(int *pos) {
     int chrNo;
-    UnitOrgData *total;
-    UnitOrgData *rec;
+    DebugUnitParams *total;
+    DebugUnitOrgRecord *rec;
 
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         for (chrNo = 1; chrNo <= 0x20; chrNo++) {
             total = x1_calcTotalParaMenu(chrNo, 0, 0);
             rec = x1_dataUnitOrgGet(chrNo);
@@ -1083,22 +982,12 @@ int x1_configYadoya(int *pos) {
 }
 
 /*
- * PadData+0x2C, the button word; the shared PadPrefix leaves it unmodeled,
- * so the selectors read it through this view of the same object. Bits as
- * src/main/game_debug_menu.h.
- */
-typedef struct DebugPadView {
-    unsigned char unmodeled_00[0x2C];
-    unsigned short buttons; /* +0x2C */
-} DebugPadView;
-
-/*
  * Debug menu up/down adjuster: steps *value by step, wrapping at both ends.
  * Returns nonzero when *value changed.
  */
 int x1_valUD(int *value, int min, int max, int step) {
     int old = *value;
-    unsigned short buttons = ((DebugPadView *)&x1_PadData)->buttons;
+    unsigned short buttons = x1_PadData[0].repeated;
 
     if (buttons & PAD_DOWN) {
         *value += step;
@@ -1122,24 +1011,24 @@ int x1_valUD(int *value, int min, int max, int step) {
 int x1_valLR(int *value, int min, int max, int step) {
     int old = *value;
 
-    if (((DebugPadView *)&x1_PadData)->buttons & PAD_R1) {
+    if (x1_PadData[0].repeated & PAD_R1) {
         *value += step * 10;
         if (*value > max) {
             *value = min;
         }
     }
-    if (((DebugPadView *)&x1_PadData)->buttons & PAD_L1) {
+    if (x1_PadData[0].repeated & PAD_L1) {
         *value -= step * 10;
         if (*value < min) {
             *value = max;
         }
     }
-    if (((DebugPadView *)&x1_PadData)->buttons & PAD_RIGHT) {
+    if (x1_PadData[0].repeated & PAD_RIGHT) {
         *value += step;
         if (*value > max) {
             *value = min;
         }
-    } else if (((DebugPadView *)&x1_PadData)->buttons & PAD_LEFT) {
+    } else if (x1_PadData[0].repeated & PAD_LEFT) {
         *value -= step;
         if (*value < min) {
             *value = max;
@@ -1154,7 +1043,7 @@ int x1_equipChar(void) {
 }
 
 int x1_equipAgws(void) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int agwsId;
 
     unit = x1_dataUnitOrgGet(equipId);
@@ -1167,7 +1056,7 @@ int x1_equipAgws(void) {
 extern int x1_calcEngineEquipOrg(int charaId, int engineId);
 
 int x1_equipEngine(void) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int engineId;
 
     unit = x1_dataUnitOrgGet(equipId);
@@ -1180,7 +1069,7 @@ int x1_equipEngine(void) {
 extern int x1_calcFrameEquipOrg(int charaId, int frameId);
 
 int x1_equipFrame(void) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int frameId;
 
     unit = x1_dataUnitOrgGet(equipId);
@@ -1207,7 +1096,7 @@ int x1_equipWpn2(void) {
 }
 
 int x1_equipWpn(int slot) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int weapon_id;
     int weapon_variant;
 
@@ -1220,7 +1109,7 @@ int x1_equipWpn(int slot) {
         x1_valLR(&weapon_id, 0, 0x73, 1);
     }
     x1_calcWpnEquipOrg(unit->charaId, slot, weapon_id, weapon_variant);
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         equipPosX = (equipPosX != 0) ? 0 : 9;
     }
     return 0;
@@ -1243,7 +1132,7 @@ int x1_equipAtt2(void) {
 }
 
 int x1_equipAtt(int slot) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int attId;
 
     unit = x1_dataUnitOrgGet(equipId);
@@ -1272,7 +1161,7 @@ int x1_equipAcc2(void) {
 extern int x1_calcAccEquipOrg(int charaId, int slot, int accId);
 
 int x1_equipAcc(int slot) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int accId;
 
     unit = x1_dataUnitOrgGet(equipId);
@@ -1283,22 +1172,20 @@ int x1_equipAcc(int slot) {
 }
 
 extern int x1_calcSpecEquipOrg(int charaId, int slot, int specId);
-extern int slot;       /* shared debug cursor for the spec/ether/skill equip screens */
-extern int specPos[6]; /* screen cursor column per spec slot */
 
 /*
  * Edits the special-action id of the spec slot selected by slot. Circle moves
  * to the next slot.
  */
 int x1_equipSpec(void) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int specId;
 
     unit = x1_dataUnitOrgGet(equipId);
     specId = unit->special[slot];
     x1_valLR(&specId, 0, 0x74, 1);
     x1_calcSpecEquipOrg(unit->charaId, slot, specId);
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         slot += 1;
         if (slot >= 6) {
             slot = 0;
@@ -1322,21 +1209,20 @@ int x1_equipEther2(void) {
     return x1_equipEther(8, 0xB);
 }
 
-extern int etherPos[4]; /* screen cursor column per ether sub-slot */
 
 /*
  * Edits the ether id of the slot selected by slot within firstSlot..lastSlot.
  * Circle moves to the next slot, wrapping back to firstSlot after lastSlot.
  */
 int x1_equipEther(int firstSlot, int lastSlot) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int etherId;
 
     unit = x1_dataUnitOrgGet(equipId);
     etherId = unit->ether[slot + firstSlot];
     x1_valLR(&etherId, 0, 0xB3, 1);
     x1_calcEtherEquipOrg(unit->charaId, slot + firstSlot, etherId);
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         slot += 1;
         if ((lastSlot - firstSlot) < slot) {
             slot = 0;
@@ -1347,21 +1233,20 @@ int x1_equipEther(int firstSlot, int lastSlot) {
 }
 
 extern int x1_calcSkillEquipOrg(int charaId, int slot, int skillId);
-extern int skillPos[3]; /* screen cursor column per skill slot */
 
 /*
  * Edits the skill id of the skill slot selected by slot. Circle moves to the
  * next of the three slots.
  */
 int x1_equipSkill(void) {
-    UnitOrgData *unit;
+    DebugUnitOrgRecord *unit;
     int skillId;
 
     unit = x1_dataUnitOrgGet(equipId);
     skillId = unit->skill[slot];
     x1_valLR(&skillId, 0, 0x5B, 1);
     x1_calcSkillEquipOrg(unit->charaId, slot, skillId);
-    if (x1_PadData.half_2a & PAD_CIRCLE) {
+    if (x1_PadData[0].pressed & PAD_CIRCLE) {
         slot += 1;
         if (slot >= 3) {
             slot = 0;
@@ -1643,7 +1528,7 @@ static int (*configCmdTbl[21])(int *) = {
     x1_configPlPos1,    x1_configPlPos2,  x1_configPlPos3,  x1_configCamera, x1_configPlMuteki, x1_configEnMuteki, x1_configPlIchigeki,
     x1_configCFEncount, x1_configCFEvent, x1_configStat,    x1_configEqu,    x1_configGain,     x1_configYadoya,   0};
 
-static int (*equipCmdTbl[19])() = {x1_equipChar,   x1_equipAgws,   x1_equipEngine, x1_equipFrame, x1_equipWpn0, x1_equipWpn1, x1_equipWpn2,
+static int (*equipCmdTbl[19])(void) = {x1_equipChar,   x1_equipAgws,   x1_equipEngine, x1_equipFrame, x1_equipWpn0, x1_equipWpn1, x1_equipWpn2,
                                    x1_equipAtt0,   x1_equipAtt1,   x1_equipAtt2,   x1_equipAcc0,  x1_equipAcc1, x1_equipAcc2, x1_equipSpec,
                                    x1_equipEther0, x1_equipEther1, x1_equipEther2, x1_equipSkill, 0};
 

@@ -110,14 +110,14 @@ static int slot = 0;
 static int plMuteki = 0;
 static int enMuteki = 0;
 static int plIchigeki = 0;
-int specPos[6] = {0, 9, 12, 15, 18, 21};
-int etherPos[4] = {0, 10, 14, 18};
-int skillPos[3] = {0, 10, 14};
+static int specPos[6] = {0, 9, 12, 15, 18, 21};
+static int etherPos[4] = {0, 10, 14, 18};
+static int skillPos[3] = {0, 10, 14};
 static char str_0[0x10];
-static int monsSet;   /* retail local anchor at 0x00A5AA50; int get/set callers */
-static int mapNo;     /* retail local anchor at 0x00A5AA54; int get/set callers */
-static int cfEncount; /* retail local anchor at 0x00A5AA58; int get/set callers */
-static int cfEvent;   /* retail local anchor at 0x00A5AA5C; int get/set callers */
+static int monsSet;   /* the battle configuration's copy of the battle setting */
+static int mapNo;     /* the battle configuration's copy of the battle setting */
+static int cfEncount; /* the battle configuration's copy of the battle setting */
+static int cfEvent;   /* the battle configuration's copy of the battle setting */
 static int debugThinkNo;
 
 static const char debugEntryRText[8] = "@R%02d";

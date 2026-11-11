@@ -8,11 +8,20 @@
 #include "shared.h"
 #include "main/act_1.h"
 #include "main/db_light_write.h"
+#include "main/exm_2.h"
+#include "main/get.h"
 #include "main/jthread.h"
 #include "main/map_2.h"
 #include "main/play.h"
 #include "main/tcamera.h"
+#include "main/xgl_pad.h"
 
+/*
+ * What PAD_getKey (main/game_init_camera.c, PADKeyResult there) fills: the button words of
+ * one pad masked, and eight bytes it clears. The cursor and light editors read the stick
+ * values from those bytes, so in the original they always read 0 and the stick moves
+ * nothing (kept).
+ */
 struct CursorPadKeyResult {
     u16 held;
     u16 pressed;
@@ -22,11 +31,9 @@ struct CursorPadKeyResult {
 };
 
 extern Actor x1_actor[ACTOR_COUNT];
-static int mode_004DC5A8;
+extern XglPadRecord x1_PadData[2];
 
-void x1_VW_getCursor(HomogeneousVector *destination);
-
-/* The studio-camera table accessor is defined in main/tu104. */
+void x1_PAD_getKey(struct CursorPadKeyResult *result, int port, unsigned int mask);
 extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
 
 /*
@@ -36,10 +43,10 @@ extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
  */
 float x1_ball2point(const Vector4 *cursor_position, const Vector4 *actor_position, float radius);
 
-void x1_VW_setCursor(const Vector4 *position);
-void x1_VW_setCursorFunc(CursorCallback callback, void *argument);
 void x1_MAP_serach(void);
 void x1_changeCameraMode(void);
 void x1_drawAxis(Matrix4 matrix, float scale);
 void x1_updateCursor(int mode);
+void x1_updateWind(EXM_WindState *wind);
+
 #endif /* SRC_MAIN_DB_LIGHT_WRITE_H */

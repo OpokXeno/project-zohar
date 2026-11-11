@@ -2,6 +2,7 @@
  * for the parts of the start-up path that are not ported yet, and the pictures of
  * standalone texture sets. */
 #include "x1_boot.h"
+#include "x1_debug_tools.h"
 
 #include "x1_files.h"
 #include "x1_frame.h"
@@ -125,6 +126,13 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
                 terminal_asked = 1;
             } else if (strcmp(arg + 9, "0") != 0) {
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not terminal=1, ignored", arg);
+            }
+        } else if (strncmp(arg, "debug=", 6) == 0) {
+            if (strcmp(arg + 6, "1") == 0 || strcmp(arg + 6, "0") == 0) {
+                x1_debug_tools_set_enabled(arg[6] == '1');
+                zlog_write(log_channel(), ZLOG_INFO, "the debug option is %s", arg[6] == '1' ? "on" : "off");
+            } else {
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not debug=1, ignored", arg);
             }
         } else {
             zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);

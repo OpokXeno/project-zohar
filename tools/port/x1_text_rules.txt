@@ -547,3 +547,16 @@ decl src/ov11/mini_g.c:x1_pokerReadyTexts text
 object src/ov11/mini_g.c:x1_pokerPlay*CoinsText text
 decl src/ov11/mini_g.c:MUSICLIST_125 ident
 object src/ov11/mini_g.c:x1_casinoUmnModeText ident
+
+# ---- The original's debug tools (debug menu, event tools and light editor, field object test,
+# battle debug traces): their labels and formats are diagnostics, shown only with the debug option
+decl src/main/game_debug_menu.c:* debug
+object src/main/game_debug_menu.c:* debug
+decl src/main/db_light_write.c:* debug
+object src/main/db_light_write.c:* debug
+decl src/main/karakama_test.c:* debug
+object src/main/karakama_test.c:* debug
+decl src/ov01/debug_entry.c:* debug
+object src/ov01/debug_entry.c:* debug
+decl src/ov01/debug_entry_data.h:* debug
+object src/ov01/debug_entry_data.h:* debug

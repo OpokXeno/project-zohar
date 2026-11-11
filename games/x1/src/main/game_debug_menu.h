@@ -10,6 +10,12 @@
 #include "main/exm_2.h"
 #include "main/Undulate.h"
 #include "main/game.h"
+#include "main/game_loop_state.h"
+#include "main/party.h"
+#include "main/xgl_pad.h"
+#include "main/xgl_task.h"
+#include "script.h"
+#include "x1_debug_tools.h"
 #include "main/game_debug_menu.h"
 #include "main/game_disk_change.h"
 #include "main/game_snap_shot.h"
@@ -73,8 +79,6 @@ enum DebugFlagRow {
 #define MAP_COUNT 2000
 #define SCRIPT_ID_EVENT_BASE 0x10000000
 
-/* GameResource: 128 resource blocks of 16 bytes (address, size, handle,
- * state); the page-3 usage line walks address and size. */
 
 #define CF_CAMERA_SWITCH 0x02
 #define RUNTIME_MODEL_NUMBER_TAG 0x4
@@ -90,88 +94,10 @@ enum DebugFlagRow {
 #define MODEL_CHECK_KIND_FLIP 0x100
 #define DEBUG_FLAG_COUNT 7
 
-/* PadData through +0x2e: the PadPrefix halfwords plus the two this TU's
- * pages also read. */
-typedef struct {
-    u8 pad_00[0x28];
-    u16 half_28;
-    u16 half_2a;
-    u16 half_2c;
-    u16 half_2e;
-} PadDebugView;
-
-/* The unit GameLoopState points at (+0x04); page 3 resets and replaces its
- * position from the map's layout header. */
-typedef struct {
-    unsigned char unmodeled_00[0x10];
-    float x;
-    float y;
-    float z;
-    unsigned char unmodeled_1c[0x54 - 0x1c];
-    float angle;
-    unsigned char unmodeled_58[0x9e4 - 0x58];
-    float layoutAngle;
-} DebugPlayerUnit;
-
-/* GameDebugMenu selects six pages and resets debugPageInitialized when
- * cycling pages. Pages 2 and 3 keep their private state in the same bytes
- * of GameLoopState (+0x29f72 and +0x29f80), each with its own access
- * widths and signedness; the other GameLoopState bytes are not accessed by
- * this TU beyond the named members. The page-3 rows are listed in
- * tbl_1_00367A70. */
-typedef struct {
-    unsigned char unmodeled_00[0x04];
-    DebugPlayerUnit *player;
-    unsigned char unmodeled_08[0x0c - 0x08];
-    short mode;
-    unsigned char unmodeled_0e[0x10 - 0x0e];
-    int runtimeFlags;
-    unsigned char unmodeled_14[0x18 - 0x14];
-    int scriptId;
-    unsigned char unmodeled_1c[0x50 - 0x1c];
-    unsigned short currentMapId;
-    unsigned char unmodeled_52[0xc1 - 0x52];
-    unsigned char cfCameraFlags;
-    unsigned char unmodeled_c2[0xd0 - 0xc2];
-    signed char snapQuality;
-    unsigned char unmodeled_d1[0x29f50 - 0xd1];
-    unsigned char debugPage;
-    unsigned char debugPageInitialized;
-    unsigned char unmodeled_29f52[0x29f71 - 0x29f52];
-    signed char debugCursor;
-    union {
-        unsigned short modelNumberCheck;
-        short mapChangeId;
-    } target;
-    unsigned short leaderBattleId;
-    unsigned char unmodeled_29f76[0x29f80 - 0x29f76];
-    union {
-        unsigned int actorFlag8Clear[2];
-        struct {
-            unsigned short cfId;
-            unsigned short eventId;
-        } scriptJump;
-    } scratch;
-    unsigned char unmodeled_29f88[0x29f90 - 0x29f88];
-    unsigned int mapUnitFlag4Clear[2];
-} DebugMenuPageState;
-
-/* SaveData (include/umbrella/public.h) up to the leader's battle id
- * (+0x100a4); the TU reads only that halfword. */
-typedef struct {
-    unsigned char unmodeled_00[0x100a4];
-    unsigned short leaderBattleId;
-} DebugSavedParty;
-
-typedef struct {
-    u32 address;
-    int size;
-    unsigned char unmodeled_08[0x10 - 0x08];
-} DebugResourceSlot;
-
-extern PadDebugView x1_PadData;
+/* The pad records of main/xgl_pad.c. The pages read the held, pressed, repeated and
+ * released button words of the first pad. */
+extern XglPadRecord x1_PadData[2];
 extern Actor x1_actor[ACTOR_COUNT];
-extern DebugMenuPageState x1_GameLoopState;
 static const char *tbl_1_00367A70[];
 extern const char x1_debugMenuHeaderLabel[];
 extern char x1_memoryUsedGlyph[];
@@ -183,7 +109,7 @@ extern const char x1_playerPositionLabel[];
 extern char x1_mapChangeIdNameFormat[];
 extern char x1_debugPathFormat[];
 extern char x1_scriptJumpIdFormat[];
-extern DebugResourceSlot x1_GameResource[GAME_RESOURCE_COUNT];
+extern GameResourceEntry x1_GameResource[GAME_RESOURCE_COUNT];
 extern unsigned char x1_ScenePath;
 extern MapUnitRecord x1_MapUnit[MAP_UNIT_COUNT];
 extern const char x1_debugFlagsHeaderLabel[];

@@ -689,3 +689,14 @@ include/main/menu_model.h
 src/main/xgl_menu.c
 src/main/xgl_menu.h
 include/main/xgl_menu.h
+src/main/game_debug_menu.c
+src/main/game_debug_menu.h
+include/main/game_debug_menu.h
+src/main/db_light_write.c
+src/main/db_light_write.h
+include/main/db_light_write.h
+src/main/karakama_test.c
+include/main/karakama_test.h
+src/ov01/debug_entry.c
+src/ov01/debug_entry.h
+src/ov01/debug_entry_data.h

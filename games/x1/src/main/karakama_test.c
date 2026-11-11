@@ -1,3 +1,14 @@
+/*
+ * KarakamaTest, the test program of the field programmer (karakama), and the debug switches of
+ * the field object page (printflg, collflg, dispflg, lineflg).
+ *
+ * The original reached KarakamaTest only through the developers' title table. The test shows
+ * a menu with three tests: CfTest (a field scene with a test actor and test map units),
+ * TexTest (a texture shown in four pixel formats) and SePacketTest (sound effects played by
+ * number). The port keeps the menu and the three tests with the original's buttons. What the
+ * port changes is named at each place: TexTest's texture upload and sprite were hardware
+ * transfers that the port has no equivalent of, and its texture file is not on the disc.
+ */
 #include "common.h"
 #include "shared.h"
 #include "main/xgl_sound.h"
@@ -5,12 +16,14 @@
 #include "main/control_entry.h"
 #include "main/xgl_cd.h"
 #include "main/res_get_path.h"
-#include "main/xgl_packet.h"
 #include "main/act_1.h"
+#include "main/act_3.h"
 #include "main/karakama_test.h"
 #include "main/act_2.h"
+#include "main/enemy_system_init.h"
 #include "main/game.h"
 #include "main/game_camera.h"
+#include "main/game_loop_state.h"
 #include "main/init_uwamono_sys.h"
 #include "main/look_at_player.h"
 #include "main/map_1.h"
@@ -21,17 +34,28 @@
 #include "main/xgl_2.h"
 #include "main/xgl_font.h"
 #include "main/xgl_light.h"
+#include "main/xgl_pad.h"
 #include "main/xgl_render.h"
+#include "main/xgl_thread.h"
+#include "xgl_render.h"
 
-/* Held SELECT in the low half and pressed START in the high half of the pad
- * snapshot (PadData +0x28) leave a test screen. */
-#define KARAKAMA_EXIT_BUTTONS 0x8000100ULL
+/* The camera code's own view of a studio camera, with its travel values (main/xgl_camera.c). */
+typedef struct XglCamera XglCamera;
+typedef struct XglCameraScreen XglCameraScreen;
+#include "xgl_camera.h"
+
+#include "x1_field_screens.h"
+
+#include "zohar/zlog.h"
+#include "zohar/zmem.h"
+#include "zohar/zr.h"
 
 /* Scene id the CF test stores in the game loop flags. */
 #define KARAKAMA_CF_SCENE_ID 770
 #define KARAKAMA_CF_MAP_NO 19
 
-/* sizeof() values printed by the entry screen, in the order of the formats. */
+/* sizeof() values the entry screen prints: the sizes of the original's records, printed as the
+ * original printed them (the port's records have other sizes). */
 #define KARAKAMA_SAVE_DATA_SIZE 0x163B0
 #define KARAKAMA_ACTOR_SIZE 0xA70
 #define KARAKAMA_MAP_UNIT_SIZE 0x300
@@ -41,160 +65,31 @@
 /* Actor flag set by InitCf. */
 #define KARAKAMA_ACTOR_FLAG_TEST 0x10000
 
-/* Sound test defaults: volume 0..127, pan centred at 64; the effect id
- * carries the bank in its high halfword. */
+/* Sound test defaults: volume 0..127, pan centred at 64. The effect id carries the bank in its
+ * high halfword. */
 #define KARAKAMA_SE_VOLUME_DEFAULT 127
 #define KARAKAMA_SE_PAN_CENTER 64
 #define KARAKAMA_SE_BANK_STEP 0x10000
-#define KARAKAMA_SE_TEST_BUFFER_ADDRESS 0x1000000
 
-/* Scratchpad primitive packet: header at the base, vertex array after it. */
-#define KARAKAMA_PRIM_VERTICES_OFFSET 0x40
+/* Sound driver commands of the test: play with volume, pan and pitch, and play at a volume. */
+#define KARAKAMA_SE_COMMAND_PLAY_PARAM 124
+#define KARAKAMA_SE_COMMAND_PLAY_VOLUME 126
 
-/* Texture base (TBP0) and the CLUT base the offset is added to. */
-#define KARAKAMA_TEX_BASE_PAGE 0x3800
-
-/* TexTest modes: GS pixel format of the displayed texture. */
+/* TexTest modes: the pixel format the texture is shown in. */
 enum { TEXTEST_MODE_CLUT4, TEXTEST_MODE_CLUT8, TEXTEST_MODE_CT16, TEXTEST_MODE_CT32 };
 
-/* DMA channel 2 (GIF) and the qword sizes of the two test packets. */
-#define DMA_CHANNEL_GIF 2
-#define TEXTEST_SPRITE_QWORDS 9
-#define TEXTEST_ENV_QWORDS 5
-
-typedef struct CfCamera {
-    u32 active;
-    union {
-        u32 state;
-        int state_i;
-    };
-    u8 unmodeled_08[0xCC];
-    float position_y;
-    u8 unmodeled_d8[0x2C];
-    float distance;
-    u8 unmodeled_108[8];
-    float target_x;
-    float target_y;
-    float target_z;
-} CfCamera;
-
-typedef struct CfClearEnvironment {
-    u8 unmodeled_00[32];
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-} CfClearEnvironment;
-
-typedef struct CfGameLoopState {
-    u32 unmodeled_00;
-    Actor *current_actor;
-    u8 unmodeled_08[4];
-    u16 kind;
-    u16 kindDetail;
-    u32 flags;
-    u32 base_flags;
-    u8 unmodeled_18[0x28 - 0x18];
-    void (*camera_callback)(void);
-    void (*clear_callback)(void);
-    void (*map_draw_callback)();
-    void (*actor_draw_callback)();
-    u8 unmodeled_38[8];
-    void (*frame_hook)(int stage);
-    u8 unmodeled_44[0x50 - 0x44];
-    u16 map_number;
-    u8 unmodeled_52[2];
-    void *model;
-    u8 unmodeled_58[0xC0 - 0x58];
-    signed char unmodeled_c0;
-    u8 unmodeled_c1[0x2A030 - 0xC1];
-} CfGameLoopState;
-
+/* The header of the test texture file (disc layout): its size in pixels, then the pixels. */
 typedef struct TextureTransferHeader {
     u8 unmodeled_00[16];
-    int width;
-    int height;
+    int width;  /* +0x10 */
+    int height; /* +0x14 */
     u8 unmodeled_18[40];
-    u8 payload[1];
+    u8 payload[]; /* +0x40 */
 } TextureTransferHeader;
 
-/* PadData is read as a 64-bit snapshot at +0x28, or as halfwords at +0x2a and +0x2c. */
-typedef struct SePacketPad {
-    u8 unmodeled_00[0x28];
-    union {
-        u64 snapshot;
-        struct {
-            u16 held;
-            u16 pressed;
-            u16 repeat;
-            u16 unmodeled_2e;
-        } buttons;
-    } input;
-} SePacketPad;
+/* The pad of port 1 (x1_PadData[0] of main/xgl_pad.c). */
+extern XglPadRecord x1_PadData[2];
 
-typedef struct ScratchpadPrimitiveVertex {
-    int x;
-    int y;
-    int z;
-    int w;
-} ScratchpadPrimitiveVertex;
-
-typedef struct ScratchpadPrimitiveBuffer {
-    void *next;
-    void *end;
-    signed char vertex_count;
-    signed char stride;
-    u8 unmodeled_0a[0x16];
-    ScratchpadPrimitiveVertex *vertices;
-    u8 unmodeled_24[4];
-    void *colors;
-} ScratchpadPrimitiveBuffer;
-
-typedef struct GifAdEntry {
-    u64 value;
-    u64 register_address;
-} GifAdEntry;
-
-typedef struct TexTestPacket {
-    u64 gif_control;
-    u64 register_descriptors;
-    GifAdEntry registers[4];
-} TexTestPacket;
-
-typedef struct GifPackedColor {
-    u32 red;
-    u32 green;
-    u32 blue;
-    u32 alpha;
-} GifPackedColor;
-
-typedef struct GifPackedTexCoord {
-    int u;
-    int v;
-    int unmodeled_08[2];
-} GifPackedTexCoord;
-
-typedef struct GifPackedVertex {
-    int x;
-    int y;
-    int z;
-    int unmodeled_0c;
-} GifPackedVertex;
-
-typedef struct TexTestSprite {
-    u64 gif_control;
-    u64 register_descriptors;
-    GifAdEntry alpha;
-    GifAdEntry clamp;
-    GifAdEntry tex0;
-    GifPackedColor color;
-    GifPackedTexCoord uv0;
-    GifPackedVertex xyz0;
-    GifPackedTexCoord uv1;
-    GifPackedVertex xyz1;
-} TexTestSprite;
-
-extern SePacketPad x1_PadData;
 const char x1_saveDataSizeFormat[];
 const char x1_actorSizeFormat[];
 const char x1_mapUnitSizeFormat[];
@@ -221,9 +116,7 @@ const char x1_soundPitchVolumePanFormat[];
 const char x1_karakamaText[];
 
 const char x1_envVokEffectName[];
-extern CfClearEnvironment x1_ClearEnv;
 extern int x1_FrameCount;
-extern CfGameLoopState x1_GameLoopState;
 const char x1_chaHitTexturePath[];
 const char x1_texDataNotFoundFormat[];
 const char x1_setMapUnitTestFormat[];
@@ -234,77 +127,70 @@ extern const char x1_mapUndulationFormat[];
 extern const char x1_actorPositionFormat[];
 extern const char x1_nameFormat[];
 
-extern void x1_xglSoundLoadEffect(const char *name, int address, int bank);
-extern void x1_xglMakeSePacket(int command, int handle, int volume, ...);
+extern void x1_xglSoundLoadEffect(const char *file_name, void *buffer, int bank);
+extern void x1_xglMakeSePacket(int command, ...);
 extern void x1_xglRenderClearDepth(void);
 static void CfTest(void);
 extern void x1_SePacketTest(void);
 static void TexTest(void);
-extern void x1_xglPrimAddGouraudStripN(void *buffer, int count);
-extern void x1_xglCdSetCallback(int callback);
-extern void x1_GameResourceInit(int resource_bytes, int work_bytes);
-extern void x1_ACT_init(void);
-extern void x1_ACT_DrawShadowInit(void);
-extern void x1_Enemy_SystemInit(void);
-extern void FlushCache(int mode);
-extern void x1_xglDmaDirectNormal(u32 channel, u32 address, u32 count);
-extern int sceGsSyncPath(int mode, int timeout);
-extern void x1_xglFontDebugHex(int x, int y, int value, int x1_digits);
-extern void x1_TexTrans(TextureTransferHeader *texture);
-extern void x1_CreateUwamono(int unit_id, float x, float y, float z, float rotation_y);
+extern void x1_xglFontDebugHex(int x, int y, unsigned int value, int digits);
+void x1_TexTrans(TextureTransferHeader *texture);
 extern void x1_InitCf(void);
 extern void x1_SetMapUnitTest(void);
 extern void x1_PrimTest(void);
-extern void x1_xglStudioGetCamera(CfCamera **camera_out, int camera_index);
-extern double fptodp(float value);
+extern void x1_xglStudioGetCamera(StudioCamera **camera_out, int camera_index);
+extern void x1_GameDrawSync(void);
+extern void x1_MSG_init(void);
+extern void x1_TWSYS_init(void);
+extern void x1_MAP_initUnit(void);
+extern void x1_MAP_updateUnit(void);
+extern CdCompletionCallback *x1_xglCdSetCallback(CdCompletionCallback *callback);
+extern void x1_GameResourceInit(int unused_area, int size);
 
-static u64 rgba_0;
+/* The colours of PrimTest's strip: red, then green (rgba_0 of the original, one byte per
+ * channel). */
+static const u8 primTestColors[2][4] = {{0xFF, 0x00, 0x00, 0x00}, {0x00, 0xFF, 0x00, 0x00}};
 
 signed char x1_printflg;
 
 signed char x1_collflg;
 
-static TexTestPacket TestEnv_2_0036DE40;
-
-static TexTestSprite TestEnv_1_0036DDB0;
-
-static TexTestPacket TestEnv_2_0036DE40 = {
-    0x4000000000008001ULL,
-    0x000000000000EEEEULL,
-    {{0x0004380000000000ULL, 0x50}, {0, 0x51}, {0x0000010000000100ULL, 0x52}, {0, 0x53}}};
-
-static TexTestSprite TestEnv_1_0036DDB0 = {0x80AB400000008001ULL,
-                                           0x0000000053531EEEULL,
-                                           {0x44, 0x42},
-                                           {0x3FDFF0, 0x08},
-                                           {0, 0x06},
-                                           {0x80, 0x80, 0x80, 0x80},
-                                           {0, 0, {0, 0}},
-                                           {0x6FF8, 0x71F8, 0x40000000, 0},
-                                           {0x1000, 0x1000, {0, 0}},
-                                           {0x8FF8, 0x8DF8, 0x40000000, 0}};
-
 static Actor *tActor;
+
+/* The exit chord of the test screens: SELECT held and START pressed. The original tested
+ * both in one 64-bit read of the pad's button words. */
+static int KarakamaExitHeld(void) {
+    const XglPadRecord *pad = &x1_PadData[0];
+
+    return (pad->buttons & PAD_SELECT) != 0 && (pad->pressed & PAD_START) != 0;
+}
+
+/* Sets the clear colour of the frame (ClearEnv) to black with the given alpha. */
+static void KarakamaClearBlack(unsigned int alpha) {
+    x1_ClearEnv.value.color_r = 0;
+    x1_ClearEnv.value.color_g = 0;
+    x1_ClearEnv.value.color_b = 0;
+    x1_ClearEnv.value.color_a = alpha;
+}
 
 /*
  * Shows the test menu until exit: circle, triangle and square run their tests,
  * and cross or the exit button combination leaves the screen.
  */
 void x1_KarakamaTest(void) {
-    SePacketPad *pad;
-    u64 exit_buttons = KARAKAMA_EXIT_BUTTONS;
+    XglPadRecord *pad;
 
     x1_xglRenderClearFrame();
-    x1_ClearEnv.alpha = 255;
-    x1_ClearEnv.red = 0;
-    x1_ClearEnv.green = 0;
-    x1_ClearEnv.blue = 0;
+    x1_ClearEnv.value.color_a = 255;
+    x1_ClearEnv.value.color_r = 0;
+    x1_ClearEnv.value.color_g = 0;
+    x1_ClearEnv.value.color_b = 0;
     printf(x1_saveDataSizeFormat, KARAKAMA_SAVE_DATA_SIZE);
     printf(x1_actorSizeFormat, KARAKAMA_ACTOR_SIZE);
     printf(x1_mapUnitSizeFormat, KARAKAMA_MAP_UNIT_SIZE);
     printf(x1_enepcSizeFormat, KARAKAMA_ENEPC_SIZE);
     printf(x1_sefSchedulerSizeFormat, KARAKAMA_SEF_SCHEDULER_SIZE);
-    pad = &x1_PadData;
+    pad = &x1_PadData[0];
 
     for (;;) {
         x1_xglSleep();
@@ -314,28 +200,23 @@ void x1_KarakamaTest(void) {
         x1_xglFontDebugPrintf(0, 48, x1_sePacketTestText);
         x1_xglFontDebugPrintf(0, 64, x1_returnText);
 
-        if ((pad->input.snapshot & exit_buttons) != exit_buttons) {
-            if (pad->input.buttons.pressed & PAD_CIRCLE) {
-                CfTest();
-            }
-            if (pad->input.buttons.pressed & PAD_TRIANGLE) {
-                TexTest();
-            }
-            if (pad->input.buttons.pressed & PAD_SQUARE) {
-                x1_SePacketTest();
-            }
-            if ((pad->input.buttons.pressed & PAD_CROSS) == 0) {
-                x1_xglRenderClearFrame();
-                x1_ClearEnv.red = 0;
-                x1_ClearEnv.green = 0;
-                x1_ClearEnv.blue = 0;
-                x1_ClearEnv.alpha = 0;
-            } else {
-                break;
-            }
-        } else {
+        if (KarakamaExitHeld()) {
             break;
         }
+        if (pad->pressed & PAD_CIRCLE) {
+            CfTest();
+        }
+        if (pad->pressed & PAD_TRIANGLE) {
+            TexTest();
+        }
+        if (pad->pressed & PAD_SQUARE) {
+            x1_SePacketTest();
+        }
+        if (pad->pressed & PAD_CROSS) {
+            break;
+        }
+        x1_xglRenderClearFrame();
+        KarakamaClearBlack(0);
     }
     x1_xglRenderClearDepth();
 }
@@ -345,11 +226,12 @@ void x1_KarakamaTest(void) {
  * and its camera with the pad until the exit buttons are held.
  */
 static void CfTest(void) {
-    CfCamera *const camera;
-    CfCamera *camera_after;
-    Actor *x1_actor;
+    StudioCamera *studio;
+    XglCamera *camera;
+    StudioCamera *camera_after;
+    Actor *actor;
     Actor *position_actor;
-    CfCamera *view;
+    XglCamera *view;
     u32 bits;
     u32 acc;
     int i;
@@ -357,15 +239,16 @@ static void CfTest(void) {
     int scene_id;
     int map;
     int map_no;
-    CfGameLoopState *game;
+    GameLoopState *game;
 
     /* Initialize the scene, then set up the camera and game loop state. */
     x1_InitCf();
     printf(x1_initCfCompleteFormat);
-    x1_xglStudioGetCamera((CfCamera **)&camera, 0);
+    x1_xglStudioGetCamera(&studio, 0);
+    camera = (XglCamera *)studio;
     camera->state = 3;
-    camera->position_y = 5.0f;
-    camera->distance = 5.0f;
+    camera->travel.position.y = 5.0f;
+    camera->travel.chase_distance = 5.0f;
     x1_GameCameraReset();
     game = &x1_GameLoopState;
     scene_id = KARAKAMA_CF_SCENE_ID;
@@ -375,7 +258,7 @@ static void CfTest(void) {
         game->flags = 1;
     }
     if (scene_id == KARAKAMA_CF_SCENE_ID) {
-        game->unmodeled_c0 = 1;
+        game->camera_mode = 1;
     }
     game->camera_callback = x1_GameCamera;
     game->map_draw_callback = 0;
@@ -388,7 +271,7 @@ static void CfTest(void) {
     game->camera_callback = x1_GameCamera;
     camera->state = 4;
     game->kindDetail = 0;
-    game->model = 0;
+    game->map = 0;
     game->frame_hook = 0;
     game->kind = 0;
     x1_MapNo = KARAKAMA_CF_MAP_NO;
@@ -396,47 +279,47 @@ static void CfTest(void) {
     x1_MapChange(KARAKAMA_CF_MAP_NO);
     x1_SetMapUnitTest();
     printf(x1_initCompleteFormat);
-    while ((x1_PadData.input.snapshot & KARAKAMA_EXIT_BUTTONS) != KARAKAMA_EXIT_BUTTONS) {
-        held = x1_PadData.input.buttons.held;
-        x1_actor = tActor;
+    while (!KarakamaExitHeld()) {
+        held = x1_PadData[0].buttons;
+        actor = tActor;
         /* Move the actor: left/right change x, triangle/cross y, up/down z. */
         if (held & PAD_LEFT) {
-            x1_actor->position.x -= 0.1f;
+            actor->position.x -= 0.1f;
         }
         if (held & PAD_RIGHT) {
-            x1_actor->position.x += 0.1f;
+            actor->position.x += 0.1f;
         }
         if (held & PAD_TRIANGLE) {
-            x1_actor->position.y += 0.1f;
+            actor->position.y += 0.1f;
         }
         if (held & PAD_CROSS) {
-            x1_actor->position.y -= 0.1f;
+            actor->position.y -= 0.1f;
         }
         if (held & PAD_UP) {
-            x1_actor->position.z -= 0.1f;
+            actor->position.z -= 0.1f;
         }
         if (held & PAD_DOWN) {
-            x1_actor->position.z += 0.1f;
+            actor->position.z += 0.1f;
         }
         /* Aim the camera at the actor; triangle/cross change the distance, L2/R2 the height. */
         view = camera;
-        view->target_x = x1_actor->position.x;
-        view->target_y = x1_actor->position.y + 1.0f;
-        view->target_z = x1_actor->position.z;
+        view->travel.chase_reference.x = actor->position.x;
+        view->travel.chase_reference.y = actor->position.y + 1.0f;
+        view->travel.chase_reference.z = actor->position.z;
         if (held & PAD_TRIANGLE) {
-            view->distance -= 0.1f;
+            view->travel.chase_distance -= 0.1f;
         }
         if (held & PAD_CROSS) {
-            view->distance += 0.1f;
+            view->travel.chase_distance += 0.1f;
         }
         if (held & PAD_L2) {
-            view->position_y += 0.1f;
+            view->travel.position.y += 0.1f;
         }
         if (held & PAD_R2) {
-            view->position_y -= 0.1f;
+            view->travel.position.y -= 0.1f;
         }
         x1_GameCfPlayerMove();
-        if (x1_PadData.input.buttons.held & PAD_CIRCLE) {
+        if (x1_PadData[0].buttons & PAD_CIRCLE) {
             /* JP: アイテム
              * EN: Item */
             char name[12] = "\xA5\xA2\xA5\xA4\xA5\xC6\xA5\xE0";
@@ -466,10 +349,10 @@ static void CfTest(void) {
         }
         /* Draw the map number, undulation height and actor position. */
         map_no = x1_MapNo;
-        x1_xglFontDebugPrintf(8, 8, x1_mapUndulationFormat, map_no, fptodp(tActor->translate_y));
+        x1_xglFontDebugPrintf(8, 8, x1_mapUndulationFormat, map_no, (double)tActor->translate_y);
         position_actor = tActor;
-        x1_xglFontDebugPrintf(8, 176, x1_actorPositionFormat, fptodp(position_actor->position.x),
-                           fptodp(position_actor->position.y), fptodp(position_actor->position.z));
+        x1_xglFontDebugPrintf(8, 176, x1_actorPositionFormat, (double)position_actor->position.x,
+                              (double)position_actor->position.y, (double)position_actor->position.z);
         /* Run the camera callback once the camera is in state 4. */
         x1_xglStudioGetCamera(&camera_after, 0);
         if (camera_after->state == 4 && x1_GameLoopState.camera_callback != 0) {
@@ -486,6 +369,10 @@ static void CfTest(void) {
 /*
  * Plays test sounds from the loaded effect banks; the pad picks the sound id,
  * pitch, volume and pan. Returns at once when the exit buttons are held.
+ *
+ * The original read the three banks into fixed memory at 16 MiB. The port reads them to the
+ * end of the work area (WorkEnd), as the start-up's own bank load does. The driver keeps its
+ * own copy of a bank once it is sent, so the three loads may share the buffer as they did.
  */
 void x1_SePacketTest(void) {
     int sound_id = 0;
@@ -496,33 +383,50 @@ void x1_SePacketTest(void) {
     u16 repeat;
     u16 held;
     int lower_volume;
+    void *buffer = x1_WorkEnd;
 
-    printf(x1_bufferAddressFormat, KARAKAMA_SE_TEST_BUFFER_ADDRESS);
-    x1_xglSoundLoadEffect(x1_registCfEffectName, KARAKAMA_SE_TEST_BUFFER_ADDRESS, 1);
-    x1_xglSoundLoadEffect(x1_soVok05EffectName, KARAKAMA_SE_TEST_BUFFER_ADDRESS, 2);
-    x1_xglSoundLoadEffect(x1_envVokEffectName, KARAKAMA_SE_TEST_BUFFER_ADDRESS, 3);
-    if ((x1_PadData.input.snapshot & KARAKAMA_EXIT_BUTTONS) == KARAKAMA_EXIT_BUTTONS) {
+    printf(x1_bufferAddressFormat, (unsigned int)zref_from_ptr(buffer));
+    x1_xglSoundLoadEffect(x1_registCfEffectName, buffer, 1);
+    x1_xglSoundLoadEffect(x1_soVok05EffectName, buffer, 2);
+    x1_xglSoundLoadEffect(x1_envVokEffectName, buffer, 3);
+    if (KarakamaExitHeld()) {
         return;
     }
 
     do {
+        int bank;
+
         x1_xglFontDebugPrintf(0, 0, x1_soundPacketTestText);
         x1_xglFontDebugPrintf(0, 16, x1_soundIdFormat, sound_id);
         x1_xglFontDebugPrintf(0, 32, x1_soundPitchVolumePanFormat, pitch, volume, pan);
-        /* Circle plays with the volume and pan; cross plays at volume 500. */
-        pressed = x1_PadData.input.buttons.pressed;
-        if (pressed & PAD_CIRCLE) {
-            x1_xglMakeSePacket(124, (x1_SoundWork.effect_banks[sound_id >> 16].handle << 16) + (sound_id & 0xffff), volume,
-                            pan, pitch);
-        }
-        pressed = x1_PadData.input.buttons.pressed;
-        if (pressed & PAD_CROSS) {
-            x1_xglMakeSePacket(126, (x1_SoundWork.effect_banks[sound_id >> 16].handle << 16) + (sound_id & 0xffff), 500,
-                            pitch);
+        /* Circle plays with the volume and pan; cross plays at volume 500. The bank is the high
+         * halfword of the id. Square lowers it below 0 and Triangle raises it past the last
+         * bank: the original then read the handle from outside the bank table. The port plays
+         * nothing for such an id. */
+        bank = sound_id >> 16;
+        pressed = x1_PadData[0].pressed;
+        if ((pressed & (PAD_CIRCLE | PAD_CROSS)) && (bank < 0 || bank >= SOUND_EFFECT_BANKS)) {
+            static int reported;
+
+            if (!reported) {
+                reported = 1;
+                zlog_write(zlog_channel("x1"), ZLOG_WARN, "SePacketTest: bank %d is outside the bank table", bank);
+            }
+        } else {
+            if (pressed & PAD_CIRCLE) {
+                x1_xglMakeSePacket(KARAKAMA_SE_COMMAND_PLAY_PARAM,
+                                   (x1_SoundWork.effect_banks[bank].handle << 16) + (sound_id & 0xffff), volume, pan,
+                                   pitch);
+            }
+            pressed = x1_PadData[0].pressed;
+            if (pressed & PAD_CROSS) {
+                x1_xglMakeSePacket(KARAKAMA_SE_COMMAND_PLAY_VOLUME,
+                                   (x1_SoundWork.effect_banks[bank].handle << 16) + (sound_id & 0xffff), 500, pitch);
+            }
         }
         /* Left/right and up/down step the id and pitch on repeat; triangle and square step the bank. */
-        pressed = x1_PadData.input.buttons.pressed;
-        repeat = x1_PadData.input.buttons.repeat;
+        pressed = x1_PadData[0].pressed;
+        repeat = x1_PadData[0].repeated;
         if (repeat & PAD_RIGHT) {
             sound_id++;
         }
@@ -542,7 +446,7 @@ void x1_SePacketTest(void) {
             sound_id -= KARAKAMA_SE_BANK_STEP;
         }
         /* R1 raises the volume, R2 lowers it; L1 raises the pan and L2 lowers it. */
-        held = x1_PadData.input.buttons.held;
+        held = x1_PadData[0].buttons;
         lower_volume = held & PAD_R2;
         if (held & PAD_R1) {
             volume++;
@@ -555,38 +459,48 @@ void x1_SePacketTest(void) {
             volume--;
         }
         x1_xglSleep();
-    } while ((x1_PadData.input.snapshot & KARAKAMA_EXIT_BUTTONS) != KARAKAMA_EXIT_BUTTONS);
+    } while (!KarakamaExitHeld());
 }
 
-/* Draws a three-vertex Gouraud strip from scratchpad vertices, animated by FrameCount. */
+/*
+ * Draws a three-vertex Gouraud triangle strip, animated by FrameCount: the first vertex at the
+ * top left corner of the picture in red, the second FrameCount pixels down and right of it in
+ * green.
+ *
+ * The original passed its scratchpad to xglPrimAddGouraudStripN with the output buffer on the
+ * third vertex, so the strip's own tag words were written over that vertex before it was read.
+ * The third vertex therefore took the tag's words: x 0x8003 and y 0x4000 of the drawing space
+ * (picture pixel 256 and -800), depth 0x51. Its colour was read from the bytes after the two
+ * colours of rgba_0 (the zero bytes of printflg and collflg in the original data), so it is
+ * black with alpha 0. The port draws that triangle. The strip had antialiasing set (bit 7 of
+ * the primitive through the stride byte), which the render services do not have, and no
+ * blending. It was a direct packet drawn with the field's depth test, here greater or equal.
+ */
 void x1_PrimTest(void) {
-    ScratchpadPrimitiveVertex *vertices =
-        (ScratchpadPrimitiveVertex *)(SCRATCHPAD_BASE + KARAKAMA_PRIM_VERTICES_OFFSET);
-    ScratchpadPrimitiveBuffer *packet = (ScratchpadPrimitiveBuffer *)SCRATCHPAD_BASE;
+    ZrFrame *frame = x1_screen_frame();
+    ZrState state;
+    Zr2dVertex vertices[3];
     float frame_position;
-    float second_frame_position;
 
-    vertices[0].x = 0x7000;
-    vertices[0].y = 0x7200;
-    vertices[0].z = -1;
-    vertices[0].w = 0;
+    if (frame == 0) {
+        return;
+    }
     frame_position = x1_I2F(x1_FrameCount & 0xFFF) * 16.0f;
-    vertices[1].z = -1;
-    vertices[1].w = 0;
-    vertices[1].x = (int)(frame_position + 28672.0f);
-    vertices[1].y = (int)(frame_position + 29184.0f);
-    second_frame_position = x1_I2F(x1_FrameCount & 0xFFF) * 16.0f;
-    vertices[2].z = -1;
-    packet->end = &vertices[2];
-    vertices[2].w = 0;
-    packet->vertices = vertices;
-    vertices[2].x = (int)(second_frame_position - 28672.0f);
-    vertices[2].y = (int)(second_frame_position - 29184.0f);
-    packet->vertex_count = 2;
-    packet->next = 0;
-    packet->stride = 16;
-    packet->colors = &rgba_0;
-    x1_xglPrimAddGouraudStripN(packet, 3);
+    zr_state_default(&state);
+    state.depth_test = ZR_DEPTH_GEQUAL;
+    state.depth_write = 1;
+    zr_2d_set_state(frame, &state);
+    x1_screen_vertex(&vertices[0], 0x7000, 0x7200, x1_screen_depth(0xFFFFFFFFu),
+                     x1_screen_rgba(primTestColors[0][0], primTestColors[0][1], primTestColors[0][2],
+                                    primTestColors[0][3]),
+                     0.0f, 0.0f);
+    x1_screen_vertex(&vertices[1], (int)(frame_position + 28672.0f), (int)(frame_position + 29184.0f),
+                     x1_screen_depth(0xFFFFFFFFu),
+                     x1_screen_rgba(primTestColors[1][0], primTestColors[1][1], primTestColors[1][2],
+                                    primTestColors[1][3]),
+                     0.0f, 0.0f);
+    x1_screen_vertex(&vertices[2], 0x8003, 0x4000, x1_screen_depth(0x51), x1_screen_rgba(0, 0, 0, 0), 0.0f, 0.0f);
+    zr_2d_strip(frame, vertices, 3);
 }
 
 /* Creates the fixed set of test map units. */
@@ -594,18 +508,18 @@ void x1_SetMapUnitTest(void) {
     float row_x;
 
     printf(x1_setMapUnitTestFormat);
-    x1_CreateUwamono(0x7101, 10.0f, 0.0f, -14.0f, 0.0f);
+    x1_CreateUwamono(10.0f, 0.0f, -14.0f, 0.0f, 0x7101);
     row_x = 8.22f;
-    x1_CreateUwamono(0x7102, row_x, -1.0f, 38.41f, 0.0f);
-    x1_CreateUwamono(0x7103, row_x, -1.0f, 44.47f, 0.0f);
-    x1_CreateUwamono(0x7104, 6.97f, -1.0f, 53.46f, 0.0f);
-    x1_CreateUwamono(0x7101, 0.19f, -1.0f, 45.12f, 0.0f);
-    x1_CreateUwamono(0x7102, 11.0f, -0.34f, 67.74f, 0.0f);
-    x1_CreateUwamono(0x7001, -12.0f, 2.0f, 18.0f, 0.0f);
-    x1_CreateUwamono(0x7104, -12.0f, 4.0f, 18.0f, 0.0f);
-    x1_CreateUwamono(0x7103, -12.0f, 6.0f, 18.0f, 0.0f);
-    x1_CreateUwamono(0x7102, -12.0f, 8.0f, 18.0f, 0.0f);
-    x1_CreateUwamono(0x7101, -12.0f, 10.0f, 18.0f, 0.0f);
+    x1_CreateUwamono(row_x, -1.0f, 38.41f, 0.0f, 0x7102);
+    x1_CreateUwamono(row_x, -1.0f, 44.47f, 0.0f, 0x7103);
+    x1_CreateUwamono(6.97f, -1.0f, 53.46f, 0.0f, 0x7104);
+    x1_CreateUwamono(0.19f, -1.0f, 45.12f, 0.0f, 0x7101);
+    x1_CreateUwamono(11.0f, -0.34f, 67.74f, 0.0f, 0x7102);
+    x1_CreateUwamono(-12.0f, 2.0f, 18.0f, 0.0f, 0x7001);
+    x1_CreateUwamono(-12.0f, 4.0f, 18.0f, 0.0f, 0x7104);
+    x1_CreateUwamono(-12.0f, 6.0f, 18.0f, 0.0f, 0x7103);
+    x1_CreateUwamono(-12.0f, 8.0f, 18.0f, 0.0f, 0x7102);
+    x1_CreateUwamono(-12.0f, 10.0f, 18.0f, 0.0f, 0x7101);
 }
 
 /*
@@ -618,10 +532,7 @@ void x1_InitCf(void) {
     x1_xglStudioGetLight(&light);
     x1_xglLightSetDefault(light);
     x1_xglRenderClearFrame();
-    x1_ClearEnv.red = 0;
-    x1_ClearEnv.green = 0;
-    x1_ClearEnv.blue = 0;
-    x1_ClearEnv.alpha = 0;
+    KarakamaClearBlack(0);
     x1_xglCdInitial();
     x1_xglCdReset();
     x1_xglCdSetCallback(0);
@@ -640,15 +551,25 @@ void x1_InitCf(void) {
     x1_ACT_loadMotion(tActor, 1, 1);
     x1_ACT_loadResource(tActor, 1);
     x1_ACT_setMotion(tActor, 2);
-    x1_GameLoopState.current_actor = tActor;
+    x1_GameLoopState.controlled_actor = tActor;
     tActor->position.x = -14.0f;
     tActor->position.z = 18.0f;
     tActor->flags |= KARAKAMA_ACTOR_FLAG_TEST;
 }
 
 /*
- * Shows the test texture on a sprite and lets the pad cycle its GS pixel format,
- * CLUT offset, flip and scroll until exit. Returns when the file cannot be read.
+ * Shows the test texture data\karakama\cha_hit.xtx and lets the pad cycle the pixel format it
+ * is read in, the palette offset, the size and the scroll until exit. Returns when the file
+ * cannot be read.
+ *
+ * The file is not on the disc (the formats documentation lists it with the files the code
+ * names and the disc lacks), so with the user's data the test prints "tex data not found" and
+ * returns, as the original did. When the file can be read, the port runs the loop with its
+ * buttons and its hex lines, and draws no sprite: the original moved the raw file into
+ * texture memory and drew a sprite that read those bytes as 4-bit, 8-bit, 16-bit or 32-bit
+ * pixels with a palette taken from the same memory at the palette offset. That reading of
+ * texture memory has no equivalent in the render services, and the file has no twin in the
+ * render pack.
  */
 static void TexTest(void) {
     int height;
@@ -656,7 +577,6 @@ static void TexTest(void) {
     TextureTransferHeader *texture;
     int status;
     int width;
-    int tw;
     int mode = 1;
     int flip = 0;
     int clut_offset = 64;
@@ -666,12 +586,9 @@ static void TexTest(void) {
     u16 repeat;
 
     /* Load the texture past WorkEnd, 16-byte aligned; WorkEnd is restored on exit. */
-    texture = (TextureTransferHeader *)(((u32)x1_WorkEnd + 15) & ~15U);
+    texture = (TextureTransferHeader *)__builtin_align_up(x1_WorkEnd, 16);
     x1_xglRenderClearFrame();
-    x1_ClearEnv.red = 0;
-    x1_ClearEnv.green = 0;
-    x1_ClearEnv.blue = 0;
-    x1_ClearEnv.alpha = 0;
+    KarakamaClearBlack(0);
     status = x1_xglCdReadFile(x1_chaHitTexturePath, texture, 0, 0);
     if (status < 0) {
         printf(x1_texDataNotFoundFormat, status);
@@ -680,12 +597,12 @@ static void TexTest(void) {
 
     width = texture->width;
     height = texture->height;
-    while ((x1_PadData.input.snapshot & KARAKAMA_EXIT_BUTTONS) != KARAKAMA_EXIT_BUTTONS) {
-        pressed = x1_PadData.input.buttons.pressed;
+    while (!KarakamaExitHeld()) {
+        pressed = x1_PadData[0].pressed;
         if (pressed & PAD_CIRCLE) {
             mode = (mode + 1) & 3;
         }
-        repeat = x1_PadData.input.buttons.repeat;
+        repeat = x1_PadData[0].repeated;
         if (repeat & PAD_R1) {
             clut_offset += 4;
         }
@@ -713,60 +630,8 @@ static void TexTest(void) {
         if (pressed & PAD_SELECT) {
             flip ^= 1;
         }
-        /* Upload the texture, then select the GS texture format for mode. */
-        sceGsSyncPath(0, 0);
         x1_TexTrans(texture);
         clut_offset &= 0x3FF;
-        /* tw ends as the exponent of the smallest power of two not below width. */
-        for (tw = 0; (1 << tw) < width; tw++) {
-        }
-        switch (mode) {
-        case TEXTEST_MODE_CLUT4:
-            TestEnv_1_0036DDB0.tex0.value =
-                (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64 * 2) << GS_TEX0_TBW_SHIFT) |
-                ((u64)SCE_GS_PSMT4 << GS_TEX0_PSM_SHIFT) | ((u64)(tw + 1) << GS_TEX0_TW_SHIFT) |
-                ((u64)9 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
-                ((u64)(clut_offset + KARAKAMA_TEX_BASE_PAGE) << GS_TEX0_CBP_SHIFT) | ((u64)1 << GS_TEX0_CLD_SHIFT);
-            break;
-        case TEXTEST_MODE_CLUT8:
-            TestEnv_1_0036DDB0.tex0.value =
-                (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64 * 2) << GS_TEX0_TBW_SHIFT) |
-                ((u64)SCE_GS_PSMT8 << GS_TEX0_PSM_SHIFT) | ((u64)(tw + 1) << GS_TEX0_TW_SHIFT) |
-                ((u64)9 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
-                ((u64)(clut_offset + KARAKAMA_TEX_BASE_PAGE) << GS_TEX0_CBP_SHIFT) | ((u64)1 << GS_TEX0_CLD_SHIFT);
-            break;
-        case TEXTEST_MODE_CT16:
-            TestEnv_1_0036DDB0.tex0.value = (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64) << GS_TEX0_TBW_SHIFT) |
-                                            ((u64)SCE_GS_PSMCT16 << GS_TEX0_PSM_SHIFT) | ((u64)tw << GS_TEX0_TW_SHIFT) |
-                                            ((u64)8 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
-                                            ((u64)1 << GS_TEX0_CLD_SHIFT);
-            break;
-        case TEXTEST_MODE_CT32:
-            TestEnv_1_0036DDB0.tex0.value = (u64)KARAKAMA_TEX_BASE_PAGE | ((u64)(width / 64) << GS_TEX0_TBW_SHIFT) |
-                                            ((u64)SCE_GS_PSMCT32 << GS_TEX0_PSM_SHIFT) | ((u64)tw << GS_TEX0_TW_SHIFT) |
-                                            ((u64)8 << GS_TEX0_TH_SHIFT) | ((u64)1 << GS_TEX0_TCC_SHIFT) |
-                                            ((u64)1 << GS_TEX0_CLD_SHIFT);
-            break;
-        }
-        /* Set the sprite texture coordinates from the scroll; flip picks the other size. */
-        if (flip == 0) {
-            TestEnv_1_0036DDB0.uv1.u = scroll_x * 16 + 4096;
-            TestEnv_1_0036DDB0.uv1.v = scroll_y * 16 + 4096;
-            TestEnv_1_0036DDB0.uv0.u = scroll_x * 16;
-            TestEnv_1_0036DDB0.uv0.v = scroll_y * 16;
-        } else {
-            TestEnv_1_0036DDB0.uv1.u = scroll_x * 16 + 1024;
-            TestEnv_1_0036DDB0.uv1.v = scroll_y * 16 + 1024;
-            TestEnv_1_0036DDB0.uv0.u = scroll_x * 16;
-            TestEnv_1_0036DDB0.uv0.v = scroll_y * 16;
-        }
-        TestEnv_1_0036DDB0.xyz0.x = 0x7600;
-        TestEnv_1_0036DDB0.xyz1.x = 0x8600;
-        TestEnv_1_0036DDB0.xyz0.y = 0x7800;
-        TestEnv_1_0036DDB0.xyz1.y = 0x8800;
-        /* Draw the sprite, then show the state in hex. */
-        FlushCache(0);
-        x1_xglDmaDirectNormal(DMA_CHANNEL_GIF, (u32)&TestEnv_1_0036DDB0, TEXTEST_SPRITE_QWORDS);
         x1_xglFontDebugHex(0, 16, width, 3);
         x1_xglFontDebugHex(24, 16, height, 3);
         x1_xglFontDebugHex(0, 24, mode, 1);
@@ -775,31 +640,17 @@ static void TexTest(void) {
         x1_xglFontDebugHex(0, 48, scroll_y, 3);
         x1_xglSleep();
     }
+    (void)flip;
     x1_WorkEnd = saved_work_end;
 }
 
 /*
- * Uploads a texture through GIF DMA: first a setup packet with its size and block
- * width, then the pixel payload.
+ * The original sent the texture to texture memory: an image transfer of width by height
+ * pixels at a fixed place, then the pixels. The port has no texture memory to fill (see
+ * TexTest), so the call keeps its place and does nothing.
  */
 void x1_TexTrans(TextureTransferHeader *texture) {
-    int width_in_blocks;
-    int width;
-    int height;
-
-    width = texture->width;
-    height = texture->height;
-    width_in_blocks = width;
-    if (width < 0) {
-        width_in_blocks += 63;
-    }
-    TestEnv_2_0036DE40.registers[2].value = (u64)width | ((u64)height << 32);
-    TestEnv_2_0036DE40.registers[0].value =
-        ((u64)(width_in_blocks >> 6) << GS_BITBLTBUF_DBW_SHIFT) | ((u64)0xE000 << 30);
-    FlushCache(0);
-    x1_xglDmaDirectNormal(DMA_CHANNEL_GIF, (u32)&TestEnv_2_0036DE40, TEXTEST_ENV_QWORDS);
-    width *= height;
-    x1_xglDmaDirectNormal(DMA_CHANNEL_GIF, (u32)texture->payload, width / 4 + 1);
+    (void)texture;
 }
 
 /* Defined here, not with the data above: in the original object it follows data that the functions above emit into the
@@ -852,8 +703,6 @@ const char x1_soundPitchVolumePanFormat[] = "\x0BID=%8x vol=%3d pan=%3d\n";
 const char x1_karakamaText[] = "\x0B\xC5\xE2\xB3\xF9";
 
 const char x1_envVokEffectName[] = "ENV_VOK";
-
-static u64 rgba_0 = 0x0000FF00000000FFULL;
 
 signed char x1_printflg = 0;
 

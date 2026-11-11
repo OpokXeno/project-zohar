@@ -216,6 +216,7 @@ extern void x1_nmlModelSetPartsVisible(NmlModel *model, int part, int visible);
 extern void x1_TWSYS_update(void);
 extern void x1_ACT_pauseUpdate(void);
 extern void x1_GameDebugMenu(void);
+extern int x1_GameDebugEntry(void);
 int x1_GameModeDebugMenu(void);
 extern void x1_After_Talk(SceneObject object);
 void x1_GameStateRestoreCameraLight(void);
@@ -1462,6 +1463,10 @@ int x1_GameModeCfMain(void) {
 
     x1_GameLoopState.flags &= ~GAME_FLAG_PAUSE;
     x1_SCRIPT_incCfTime();
+    /* The port's debug option opens the debug menus here (main/game_debug_menu.c). */
+    if (x1_GameDebugEntry()) {
+        return 0;
+    }
     /* START pauses and TRIANGLE opens the main menu, when no talk, window or script blocks it. */
     if ((x1_PadData.pressed & (PAD_START | PAD_TRIANGLE)) || x1_boot_terminal_pending()) {
         const u64 *button_words;

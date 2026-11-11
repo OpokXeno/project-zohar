@@ -1,124 +1,41 @@
+/*
+ * The event tools of the script debug menu: the 3D cursor and its camera modes (EvtTools,
+ * game mode 7), the debug primitives they draw, the map part browser, the light editor and
+ * the wind editor (DB_light and DB_wind of main/script.c), and the cursor access of the
+ * visualizer (VW_*).
+ *
+ * The debug primitives of the original built a list of drawing commands in the scratchpad
+ * and appended it to the current packet list: line strips, line pairs and a triangle strip
+ * with one color per vertex and no blending. Here each primitive goes to the 2D interface of
+ * the frame being built at the moment it is drawn, with the same vertices in the original's
+ * drawing space (4 fraction bits) and the same colors. Their depth test is the one of the
+ * model library's list (greater or equal, depth written). The work areas are locals.
+ *
+ * Text goes through xglFontDebugPrintf, which shows only while the font's debug print is
+ * switched on (the debug option of the port, see x1_debug_tools.h).
+ */
 #include "common.h"
 #include "shared.h"
-#include "main/get.h"
 #include "db_light_write.h"
 #include "main/db_light_write.h"
+#include "main/game_loop_state.h"
+#include "main/nml_model_set.h"
 #include "main/xgl_studio.h"
 #include "main/xgl_2.h"
+#include "main/xgl_light.h"
 #include "main/Undulate.h"
-#include "main/exm_2.h"
 #include "main/matrix_print.h"
 #include "main/transform_vector.h"
 #include "main/xgl_font.h"
-#include "main/xgl_prim_add.h"
+#include "camera.h"
+#include "xgl_render.h"
 #include "quadword.h"
+#include "x1_field_screens.h"
 
-/* Layout views of game structures used by the debug functions below. */
-typedef struct {
-    unsigned char unmodeled_00[0x50];
-    unsigned int matrix_data_offset;
-} MapPartListView;
+#include "zohar/zlog.h"
 
-typedef struct {
-    unsigned char unmodeled_00[4];
-    MapPartListView *parts;
-} MapStageModelView;
-
-typedef struct {
-    unsigned char unmodeled_00[0x54];
-    MapStageModelView *model;
-    unsigned char unmodeled_58[0x28];
-    Vector4 stage_color;
-} MapGameLoopStateView;
-
-/* One controller of PadData (two 0x68-byte entries). held, pressed and repeat
-   are the halfwords at +0x28, +0x2a and +0x2c that src/main/input.c reads. */
-typedef struct DbLightWritePad {
-    unsigned char unmodeled_00[0x28];
-    unsigned short held;
-    unsigned short pressed;
-    unsigned short repeat;
-    unsigned char unmodeled_2e[0x66 - 0x2e];
-    signed char stick_x;
-    signed char stick_y;
-} DbLightWritePad;
-
-/* Clear-environment colour words (the GS clear block's color_r/g/b at 0x20). */
-typedef struct {
-    unsigned char unmodeled_00[0x20];
-    unsigned int color_r;
-    unsigned int color_g;
-    unsigned int color_b;
-} ClearEnvColorView;
-
-typedef struct {
-    unsigned char unmodeled_00[0x0C];
-    int mode0;
-    int mode1;
-    unsigned char unmodeled_14[0x1C];
-    float translation[4];
-    int unmodeled_40;
-    void *translation_constraint;
-    unsigned char unmodeled_48[0x488];
-    int view_offset[3];
-    int unmodeled_4dc;
-    int view_mode;
-    void *view_constraint;
-} CameraChannelRecord;
-
-typedef struct WindRecord {
-    signed char mode;
-    unsigned char unmodeled_01[0x0F];
-    float x;
-    float y;
-    float z;
-    float w;
-    float offset_a;
-    float offset_b;
-} WindRecord;
-
-typedef struct WindMarker {
-    DoublewordVector4 from; /* copied whole from camera->chasePosition (a DoublewordVector4 in shared.h): ld/sd needs
-                               the union-to-union copy */
-    Vector4 to;
-    int color[4];
-} WindMarker;
-
-typedef struct CursorCameraRecordView {
-    unsigned char unmodeled_00[0x0C];
-    int mode[4];
-    unsigned char unmodeled_1c[0x4D0 - 0x1C];
-    Vector4 view_offset;
-    int view_mode;
-    HomogeneousVector *view_constraint;
-} CursorCameraRecordView;
-
-typedef struct UpdateLightKeys {
-    unsigned short buttons;
-    unsigned short pressed;
-    unsigned char unmodeled_04[6];
-    signed char stick_x;
-    signed char stick_y;
-} UpdateLightKeys;
-
-/* Both scratchpad layouts start with the GIF packet the debug primitives
-   build: one quadword (four words) per row, row 0 the GIFtag
-   (count, primitive, registers, 0), then colour/position row pairs. */
-typedef struct {
-    unsigned int packet[0x40][4];
-    TransformParams transform;
-    unsigned char unmodeled_4a4[0x4e0 - 0x4a4];
-    Vector4 positions[5];
-} DebugRectScratch;
-
-typedef struct {
-    unsigned int packet[0x40][4];
-    TransformParams transform;
-    unsigned char unmodeled_4a4[0x4b0 - 0x4a4];
-    Vector4 input[2];
-    unsigned char unmodeled_4d0[0x10];
-    Vector4 output[2];
-} DebugLineScratch;
+#include <math.h>
+#include <stdio.h>
 
 typedef struct DebugCursorColour {
     unsigned char red;
@@ -127,23 +44,21 @@ typedef struct DebugCursorColour {
     unsigned char alpha;
 } DebugCursorColour;
 
-/* One colour of the light table: read as a float[4] row by the light editor
-   and as the Vector4 that the light helpers take. */
+/* One colour of the light table: read as a float[4] row by the light editor, as the
+ * Vector4 that the light helpers take and as the quadword the light setters take. */
 typedef union LightColour {
     RgVector components;
     Vector4 vector;
+    XglLightVector light;
 } LightColour;
 
-extern MapGameLoopStateView x1_GameLoopState;
-extern DbLightWritePad x1_PadData[2];
+extern CameraWork x1_tcamera[8];
 extern const char x1_matrixRowFormat[];
 extern const char x1_partsIndexFormat[];
 extern const char x1_lightSetColorFormat[];
 extern const char x1_lightSetDirection2Format[];
 extern const char x1_stageSetColorFormat[];
-extern ClearEnvColorView x1_ClearEnv;
 extern const float x1_cursorDirectionLength;
-extern CameraChannelRecord x1_tcamera;
 extern const float x1_cursorPlaneRotateDecrement;
 extern const float x1_cursorPlaneRotateIncrement;
 extern const char x1_mapHeightFormat[];
@@ -188,28 +103,21 @@ extern const char x1_DBCursorModeYzLabel[8];
 extern const char x1_DBCursorModeXyLabel[8];
 extern const char x1_DBCursorModeFcvLabel[8];
 
-extern void x1_nmlModelSetPartsVisible(MapPartListView *parts, int part_index, int visible);
-
-extern void x1_xglLightIntensityParallel(void *light, int index, const Vector4 *intensity);
-
-extern void x1_xglLightIntensityAmbient(void *light, const Vector4 *intensity);
-
-extern void x1_xglLightDirection(void *light, unsigned int index, const Vector4 *direction);
-
-extern int sceWrite(int descriptor, const void *buffer, int size);
-extern double fptodp(float value);
-extern StudioCamera *x1_xglStudioGetActiveCamera(void);
-
+void x1_nmlModelSetPartsVisible(NmlModel *model, int partId, int visible);
+void x1_xglLightIntensityParallel(StudioLight *lightSet, unsigned int index, const XglLightQuadword *intensity);
+void x1_xglLightIntensityAmbient(StudioLight *lightSet, const XglLightQuadword *intensity);
+void x1_xglLightDirection(StudioLight *lightSet, unsigned int index, const Vector4 *source);
+void x1_xglMatrixMul(Matrix *destination, Matrix *left, Matrix *right);
 extern void x1_ACT_updateSequence(Actor *x1_actor);
 void x1_updateCursorModePlane(void);
-extern void x1_PAD_getKey(struct CursorPadKeyResult *result, int port, int mask);
 void x1_drawVector4(const Vector3 *vector, Matrix4 *matrix, int color_index);
 void x1_drawCircle2(Matrix4 *matrix, float radius, int color_index);
+void x1_drawVector2(const Vector3 *vector, Matrix4 *matrix, int color_index);
 void x1_updateCursorMode0(void);
 void x1_updateCursorMode2(void);
+Actor *x1_prevActor(int startIndex);
+Actor *x1_nextActor(int startIndex);
 
-extern void x1_xglMatrixMul(Matrix4 destination, Matrix4 left, Matrix4 right);
-extern float dptofp(double value);
 static int visible_0;
 
 static Vector4 lightDir[6];
@@ -224,7 +132,7 @@ static int dispy_2;
 
 static int csr_1;
 
-static unsigned char col[56];
+static const DebugCursorColour col[14];
 
 static Vector4 vRect[4];
 
@@ -283,14 +191,21 @@ float x1_lightSpeedTbl[4] = {0.004999999888241291f, 0.0099999997764825821f, 0.01
 static const char *cursorModeName[5] = {x1_DBCursorModeFreeLabel, x1_DBCursorModeYzLabel, x1_DBCursorModeXzLabel,
                                         x1_DBCursorModeXyLabel, x1_DBCursorModeFcvLabel};
 
-static unsigned char col[56] = {192, 192, 192, 128, 192, 0,   0,   128, 192, 192, 192, 128, 0,   192,
-                                0,   128, 192, 192, 192, 128, 0,   0,   192, 128, 192, 192, 192, 128,
-                                192, 192, 0,   128, 192, 192, 192, 128, 0,   192, 192, 128, 192, 192,
-                                192, 128, 192, 0,   192, 128, 16,  16,  16,  128, 192, 192, 192, 128};
+/*
+ * The colours of the debug primitives, in pairs: a line from the origin (drawVector2,
+ * drawVector4) takes both colours of pair n, the other shapes the second colour of pair n.
+ * The original kept them as 56 bytes and indexed them by byte.
+ */
+static const DebugCursorColour col[14] = {
+    {192, 192, 192, 128}, {192, 0, 0, 128},     {192, 192, 192, 128}, {0, 192, 0, 128},
+    {192, 192, 192, 128}, {0, 0, 192, 128},     {192, 192, 192, 128}, {192, 192, 0, 128},
+    {192, 192, 192, 128}, {0, 192, 192, 128},   {192, 192, 192, 128}, {192, 0, 192, 128},
+    {16, 16, 16, 128},    {192, 192, 192, 128}};
 
 static LightColour lightCol[6] = {{{0.6f, 0.6f, 0.6f, 1.0f}}, {{0.6f, 0.6f, 0.6f, 1.0f}}, {{0.6f, 0.6f, 0.6f, 1.0f}},
                                   {{0.2f, 0.2f, 0.2f, 1.0f}}, {{0.0f, 0.0f, 0.0f, 1.0f}}, {{1.0f, 1.0f, 1.0f, 1.0f}}};
 
+/* Whether the game keeps running under the event tools (1) or stays frozen (0). */
 static int mode_004DC5A8;
 
 CursorState x1_cursor;
@@ -305,324 +220,228 @@ int x1_cursorMode;
 
 static int lightIndex;
 
+/* ---- The debug primitives ---- */
+
+/* The kinds of primitive the original's command lists asked for. */
+enum DebugPrimKind { DEBUG_PRIM_LINES, DEBUG_PRIM_LINE_STRIP, DEBUG_PRIM_TRIANGLE_STRIP };
+
+#define DEBUG_PRIM_MAX_VERTICES 17
+
+/* The original's depth for the shapes that should stay in front: its largest value. */
+#define DEBUG_DEPTH_FRONT 0xFFFFFFFFu
+
+/* One vertex of a debug primitive: a position of the drawing space in pixels (2048 is the
+ * centre of the picture), a depth of the original and a colour. */
+static void debugVertex(Zr2dVertex *vertex, float x, float y, uint32_t z, const DebugCursorColour *colour) {
+    x1_screen_vertex(vertex, (int)(x * 16.0f), (int)(y * 16.0f), x1_screen_depth(z),
+                     x1_screen_rgba(colour->red, colour->green, colour->blue, colour->alpha), 0.0f, 0.0f);
+}
+
+/* Draws the vertices as the given kind of primitive on the frame being built. */
+static void debugPrimDraw(enum DebugPrimKind kind, const Zr2dVertex *vertices, int count) {
+    ZrFrame *frame = x1_screen_frame();
+    ZrState state;
+    Zr2dVertex pairs[2 * (DEBUG_PRIM_MAX_VERTICES - 1)];
+    int i;
+
+    if (frame == 0 || count < 2) {
+        return;
+    }
+    zr_state_default(&state);
+    state.depth_test = ZR_DEPTH_GEQUAL;
+    state.depth_write = 1;
+    zr_2d_set_state(frame, &state);
+    switch (kind) {
+    case DEBUG_PRIM_LINES: zr_2d_lines(frame, vertices, count & ~1); break;
+    case DEBUG_PRIM_LINE_STRIP:
+        for (i = 0; i + 1 < count; i++) {
+            pairs[i * 2] = vertices[i];
+            pairs[i * 2 + 1] = vertices[i + 1];
+        }
+        zr_2d_lines(frame, pairs, (count - 1) * 2);
+        break;
+    case DEBUG_PRIM_TRIANGLE_STRIP: zr_2d_strip(frame, vertices, count); break;
+    }
+}
+
+/* Fills the transform of a shape drawn in screen space: the world matrix is the unit
+ * matrix of the matrix stack, y grows downwards, and the camera's screen offset. */
+static void debugScreenTransform(TransformParams *transform, Matrix4 *matrix) {
+    StudioCamera *camera;
+
+    x1_xglStudioGetCamera(&camera, 0);
+    x1_xglMatrixStackUnit();
+    x1_xglMatrixStackSave(transform->world);
+    transform->screenOffset = camera->screenOffset;
+    transform->screenScale.x = 1.0f;
+    transform->screenScale.y = -1.0f;
+    transform->screenScale.z = 1.0f;
+    transform->screenScale.w = 1.0f;
+    transform->local = matrix;
+}
+
+/* Fills the transform of a shape drawn in the scene with the view of `camera`. */
+static void debugCameraTransform(TransformParams *transform, const StudioCamera *camera, Matrix4 *matrix) {
+    transform->screenOffset = camera->screenOffset;
+    __builtin_memcpy(transform->world, camera->viewMatrix, sizeof(Matrix4));
+    transform->screenScale = camera->screenScale;
+    transform->local = matrix;
+}
+
+/* True when a transformed point lies inside the range the grid, the axes and the tags are
+ * drawn in (a square of 1024 around the centre, in front of the camera). */
+static int debugPointVisible(const Vector4 *position) {
+    return !(position->x > 2560.0f || position->x < 1536.0f || position->y > 2560.0f || position->y < 1536.0f ||
+             position->z < 0.0f);
+}
+
+/* One component of the translation of camera 0 of the camera table, 0 to 2 for x to z. */
+static float *cameraTranslationAxis(int axis) {
+    Vector4 *offset = &x1_tcamera[0].translate.constant.offset;
+
+    switch (axis) {
+    case 0: return &offset->x;
+    case 1: return &offset->y;
+    default: return &offset->z;
+    }
+}
+
 /*
- * Writes the light setup to descriptor as script lines: the ambient colour, the
- * colour and direction of lights 1 to 3, and the stage colour.
+ * Writes the light setup as script lines: the ambient colour, the colour and direction of
+ * lights 1 to 3, and the stage colour. The original wrote them to the file
+ * descriptor, a file lgtNN.rc of the development host that DB_lightSave opened. The port
+ * has no file the game may write to (the file layer reads the packs only, and the save
+ * layer holds memory card blocks), so the lines go to the log, where a developer can copy
+ * them into a script.
  */
 void x1_DB_lightWrite(int descriptor) {
     char buffer[128];
     StudioLight *light;
     int lightNumber;
     int lightIndex;
+    int channel = zlog_channel("x1");
 
     x1_xglStudioGetLight(&light);
-    sceWrite(descriptor, buffer,
-             sprintf(buffer, x1_lightSetColorFormat, 0, light->ambient_color.x, light->ambient_color.y,
-                     light->ambient_color.z));
+    sprintf(buffer, x1_lightSetColorFormat, 0, light->ambient_color.x, light->ambient_color.y, light->ambient_color.z);
+    zlog_write(channel, ZLOG_INFO, "light file %d: %s", descriptor, buffer);
 
-    lightIndex = 0;
-    do {
+    for (lightIndex = 0; lightIndex < 3; lightIndex = lightNumber) {
         lightNumber = lightIndex + 1;
-        sceWrite(descriptor, buffer,
-                 sprintf(buffer, x1_lightSetColorFormat, lightNumber, light->lights[lightIndex].color_row[0],
-                         light->lights[lightIndex].color_row[1], light->lights[lightIndex].color_row[2]));
-        sceWrite(descriptor, buffer,
-                 sprintf(buffer, x1_lightSetDirection2Format, lightNumber, light->lights[lightIndex].direction_row[0],
-                         light->lights[lightIndex].direction_row[1], light->lights[lightIndex].direction_row[2]));
-        lightIndex = lightNumber;
-    } while (lightIndex < 3);
-
-    {
-        const char *stage_format = x1_stageSetColorFormat;
-        double stage_red;
-        double stage_green;
-        double stage_blue;
-
-        stage_red = fptodp(x1_GameLoopState.stage_color.x);
-        stage_green = fptodp(x1_GameLoopState.stage_color.y);
-        stage_blue = fptodp(x1_GameLoopState.stage_color.z);
-        sceWrite(descriptor, buffer, sprintf(buffer, stage_format, stage_red, stage_green, stage_blue));
+        sprintf(buffer, x1_lightSetColorFormat, lightNumber, light->lights[lightIndex].color_row[0],
+                light->lights[lightIndex].color_row[1], light->lights[lightIndex].color_row[2]);
+        zlog_write(channel, ZLOG_INFO, "light file %d: %s", descriptor, buffer);
+        sprintf(buffer, x1_lightSetDirection2Format, lightNumber, light->lights[lightIndex].direction_row[0],
+                light->lights[lightIndex].direction_row[1], light->lights[lightIndex].direction_row[2]);
+        zlog_write(channel, ZLOG_INFO, "light file %d: %s", descriptor, buffer);
     }
+
+    sprintf(buffer, x1_stageSetColorFormat, (double)x1_GameLoopState.map_color.x, (double)x1_GameLoopState.map_color.y,
+            (double)x1_GameLoopState.map_color.z);
+    zlog_write(channel, ZLOG_INFO, "light file %d: %s", descriptor, buffer);
 }
 
-/*
- * Draws the unit rectangle vRect transformed by matrix, in the colour from the
- * col table selected by color_index, as a GIF packet in the scratchpad.
- */
+/* Draws the unit rectangle vRect transformed by matrix as a filled strip, in the second
+ * colour of pair color_index. */
 void x1_drawRect2(Matrix4 *matrix, int color_index) {
-    StudioCamera *camera;
-    DebugRectScratch *scratch = (DebugRectScratch *)SCRATCHPAD_BASE;
-    Vector4 *position;
-    unsigned int *write;
-    const unsigned char *red;
-    const unsigned char *green;
-    const unsigned char *blue;
-    const unsigned char *alpha;
-    float pixel_scale;
+    TransformParams transform;
+    Vector4 positions[4];
+    Zr2dVertex vertices[4];
+    int i;
 
-    color_index *= 2;
-    x1_xglStudioGetCamera(&camera, 0);
-    x1_xglMatrixStackUnit();
-    x1_xglMatrixStackSave(scratch->transform.world);
-    scratch->transform.screenOffset = camera->screenOffset;
-    scratch->transform.screenScale.x = 1.0f;
-    scratch->transform.screenScale.y = -1.0f;
-    scratch->transform.screenScale.z = 1.0f;
-    scratch->transform.screenScale.w = 1.0f;
-    scratch->transform.local = matrix;
-    color_index = color_index * 4 + 4;
-    x1_transformVector(scratch->positions, vRect, 4, &scratch->transform);
-    write = scratch->packet[0];
-    write[0] = 0x8004;
-    write[1] = 0x20064000;
-    write[2] = 0xffffff51;
-    write[3] = 0;
-    write += 4;
-    position = scratch->positions;
-    red = &col[color_index];
-    green = &col[1] + color_index;
-    blue = &col[2] + color_index;
-    alpha = &col[3] + color_index;
-    pixel_scale = 16.0f;
-    {
-        int vertex_index = 0;
-
-        for (; vertex_index < 4; vertex_index++, position++) {
-            write[0] = *red;
-            write[1] = *green;
-            write[2] = *blue;
-            write[3] = *alpha;
-            write += 4;
-            write[0] = (unsigned int)(position->x * pixel_scale);
-            write[1] = (unsigned int)(position->y * pixel_scale);
-            write[2] = ~0U;
-            write[3] = 0;
-            write += 4;
-        }
+    debugScreenTransform(&transform, matrix);
+    x1_transformVector(positions, vRect, 4, &transform);
+    for (i = 0; i < 4; i++) {
+        debugVertex(&vertices[i], positions[i].x, positions[i].y, DEBUG_DEPTH_FRONT, &col[color_index * 2 + 1]);
     }
-    x1_xglPrimAddGifTagDirect(0, scratch, 9);
+    debugPrimDraw(DEBUG_PRIM_TRIANGLE_STRIP, vertices, 4);
 }
 
-/* Draws the box vBox transformed by matrix, in the colour from the col table at color_index. */
+/* Draws the box vBox transformed by matrix as a closed line, in the second colour of pair color_index. */
 void x1_drawBox2(Matrix4 *matrix, int color_index) {
-    StudioCamera *camera;
-    DebugRectScratch *scratch = (DebugRectScratch *)SCRATCHPAD_BASE;
-    int vertex_count = 5;
-    Vector4 *position;
-    unsigned int (*write)[4];
-    const unsigned char *red;
-    const unsigned char *green;
-    const unsigned char *blue;
-    const unsigned char *alpha;
-    int vertex_index;
+    TransformParams transform;
+    Vector4 positions[5];
+    Zr2dVertex vertices[5];
+    int i;
 
-    color_index *= 2;
-    x1_xglStudioGetCamera(&camera, 0);
-    x1_xglMatrixStackUnit();
-    x1_xglMatrixStackSave(scratch->transform.world);
-    scratch->transform.screenOffset = camera->screenOffset;
-    scratch->transform.screenScale.x = 1.0f;
-    scratch->transform.screenScale.y = -1.0f;
-    scratch->transform.screenScale.z = 1.0f;
-    scratch->transform.screenScale.w = 1.0f;
-    scratch->transform.local = matrix;
-    color_index = color_index * 4 + 4;
-    x1_transformVector(scratch->positions, vBox, vertex_count, &scratch->transform);
-    write = scratch->packet;
-    (*write)[0] = 0x8000 | vertex_count;
-    (*write)[1] = 0x20054000;
-    (*write)[2] = 0xffffff51;
-    (*write)[3] = 0;
-    write++;
-    position = scratch->positions;
-    red = &col[color_index];
-    green = &col[1] + color_index;
-    blue = &col[2] + color_index;
-    alpha = &col[3] + color_index;
-    for (vertex_index = 0; vertex_index < vertex_count; vertex_index++, position++) {
-        (*write)[0] = *red;
-        (*write)[1] = *green;
-        (*write)[2] = *blue;
-        (*write)[3] = *alpha;
-        write++;
-        (*write)[0] = (unsigned int)(position->x * 16.0f);
-        (*write)[1] = (unsigned int)(position->y * 16.0f);
-        (*write)[2] = ~0U;
-        (*write)[3] = 0;
-        write++;
+    debugScreenTransform(&transform, matrix);
+    x1_transformVector(positions, vBox, 5, &transform);
+    for (i = 0; i < 5; i++) {
+        debugVertex(&vertices[i], positions[i].x, positions[i].y, DEBUG_DEPTH_FRONT, &col[color_index * 2 + 1]);
     }
-    x1_xglPrimAddGifTagDirect(0, scratch, vertex_count * 2 + 1);
+    debugPrimDraw(DEBUG_PRIM_LINE_STRIP, vertices, 5);
 }
 
 /*
  * Draws a circle of the given radius around the origin of matrix, as a closed
- * line loop of 16 segments in the colour selected by color_index.
+ * line loop of 16 segments in the second colour of pair color_index.
  */
 void x1_drawCircle2(Matrix4 *matrix, float radius, int color_index) {
-    int segment;
-    int colour;
-    const unsigned char *alpha;
-    const unsigned char *blue;
-    const unsigned char *green;
-    const unsigned char *red_column;
-    const unsigned char *green_column;
-    const unsigned char *blue_column;
-    const unsigned char *alpha_column;
-    const unsigned char *red;
-    StudioCamera *camera;
-    DebugLineScratch *scratch = (DebugLineScratch *)SCRATCHPAD_BASE;
-    unsigned int *write;
+    TransformParams transform;
+    Vector4 input;
+    Vector4 centre;
+    Zr2dVertex vertices[17];
     float angle;
-    float scale;
+    int segment;
 
-    color_index *= 2;
-    x1_xglStudioGetCamera(&camera, 0);
-    x1_xglMatrixStackUnit();
-    x1_xglMatrixStackSave(scratch->transform.world);
-    scratch->transform.screenOffset = camera->screenOffset;
-    scratch->transform.screenScale.x = 1.0f;
-    scratch->transform.screenScale.y = -1.0f;
-    scratch->transform.screenScale.z = 1.0f;
-    scratch->transform.screenScale.w = 1.0f;
-    scratch->transform.local = matrix;
-    scratch->input[0].x = 0.0f;
-    scratch->input[0].y = 0.0f;
-    scratch->input[0].z = 0.0f;
-    scratch->input[0].w = 1.0f;
-    x1_transformVector(scratch->output, scratch->input, 1, &scratch->transform);
-    colour = color_index * 4 + 4;
+    debugScreenTransform(&transform, matrix);
+    input.x = 0.0f;
+    input.y = 0.0f;
+    input.z = 0.0f;
+    input.w = 1.0f;
+    x1_transformVector(&centre, &input, 1, &transform);
     angle = 0.0f;
-    scale = 16.0f;
-    write = scratch->packet[0];
-    scratch->packet[0][0] = 0x8011;
-    scratch->packet[0][1] = 0x20054000;
-    scratch->packet[0][2] = 0xffffff51;
-    scratch->packet[0][3] = 0;
-    write += 4;
-    red_column = &col[0];
-    green_column = &col[1];
-    blue_column = &col[2];
-    alpha_column = &col[3];
-    green = green_column + colour;
-    blue = blue_column + colour;
-    alpha = alpha_column + colour;
-    red = red_column + colour;
     for (segment = 0; segment < 17; segment++) {
-        write[0] = *red;
-        write[1] = *green;
-        write[2] = *blue;
-        write[3] = *alpha;
-        write += 4;
-        write[0] = (unsigned int)((scratch->output[0].x + x1_xglSin(angle) * radius) * scale);
-        write[1] = (unsigned int)((scratch->output[0].y + x1_xglCos(angle) * radius) * scale);
+        debugVertex(&vertices[segment], centre.x + x1_xglSin(angle) * radius, centre.y + x1_xglCos(angle) * radius,
+                    DEBUG_DEPTH_FRONT, &col[color_index * 2 + 1]);
         angle += 0.39269908f;
-        write[2] = 0xffffffffU;
-        write[3] = 0;
-        write += 4;
     }
-    x1_xglPrimAddGifTagDirect(0, scratch, 35);
-}
-
-/* Draws a line from the origin to vector, transformed by matrix, in the colour selected by color_index. */
-void x1_drawVector2(const Vector3 *vector, Matrix4 *matrix, int color_index) {
-    StudioCamera *camera;
-    DebugLineScratch *scratch = (DebugLineScratch *)SCRATCHPAD_BASE;
-    Vector4 *position;
-    unsigned int (*write)[4];
-    int vertex_index;
-
-    color_index *= 2;
-    x1_xglStudioGetCamera(&camera, 0);
-    x1_xglMatrixStackUnit();
-    x1_xglMatrixStackSave(scratch->transform.world);
-    scratch->transform.screenOffset = camera->screenOffset;
-    scratch->transform.screenScale.x = 1.0f;
-    scratch->transform.screenScale.y = -1.0f;
-    scratch->transform.screenScale.z = 1.0f;
-    scratch->transform.screenScale.w = 1.0f;
-    scratch->input[0].w = 1.0f;
-    scratch->input[0].x = 0.0f;
-    scratch->input[0].y = 0.0f;
-    scratch->input[0].z = 0.0f;
-    scratch->transform.local = matrix;
-    scratch->input[1].x = vector->x;
-    scratch->input[1].y = vector->y;
-    scratch->input[1].z = vector->z;
-    scratch->input[1].w = 1.0f;
-    x1_transformVector(scratch->output, scratch->input, 2, &scratch->transform);
-    write = scratch->packet;
-    (*write)[0] = 0x8002;
-    (*write)[1] = 0x2004c000;
-    (*write)[2] = 0xffffff51;
-    (*write)[3] = 0;
-    write++;
-    position = scratch->output;
-    for (vertex_index = 0; vertex_index < 2; vertex_index++, position++, color_index++) {
-        (*write)[0] = col[color_index * 4];
-        (*write)[1] = col[color_index * 4 + 1];
-        (*write)[2] = col[color_index * 4 + 2];
-        (*write)[3] = col[color_index * 4 + 3];
-        write++;
-        (*write)[0] = (unsigned int)(position->x * 16.0f);
-        (*write)[1] = (unsigned int)(position->y * 16.0f);
-        (*write)[2] = (unsigned int)(4294967296.0f - position->z);
-        (*write)[3] = 0;
-        write++;
-    }
-    x1_xglPrimAddGifTagDirect(0, scratch, 5);
+    debugPrimDraw(DEBUG_PRIM_LINE_STRIP, vertices, 17);
 }
 
 /*
- * Draws the same line as drawVector2, with the view taken from camera slot 0 and
- * the scratch area the caller supplies.
+ * Draws a line from the origin to vector through transform, in the two colours of pair
+ * color_index. The original gave the line the depth 2^32 minus the transformed depth, which
+ * is beyond the depth range, so the line is drawn at the front.
  */
-void x1_drawVector4S(const Vector3 *vector, Matrix4 *matrix, int color_index, DebugLineScratch *scratch) {
-    StudioCamera *camera;
-    StudioCamera *camera_slot;
-    StudioCamera **slot_ptr = &camera_slot;
-    unsigned int (*write)[4];
-    const unsigned char *colour;
-    Vector4 *position;
-    int vertex_index;
+static void drawVectorWith(const Vector3 *vector, TransformParams *transform, int color_index) {
+    Vector4 input[2];
+    Vector4 output[2];
+    Zr2dVertex vertices[2];
+    int i;
 
-    color_index *= 2;
-    x1_xglStudioGetCamera(&camera_slot, 0);
-    camera = *slot_ptr;
-    scratch->transform.local = matrix;
-    *(Matrix4Block *)scratch->transform.world = *(Matrix4Block *)camera->viewMatrix;
-    scratch->transform.screenOffset = camera->screenOffset;
-    scratch->transform.screenScale = camera->screenScale;
-    scratch->input[0].w = 1.0f;
-    scratch->input[0].x = 0.0f;
-    scratch->input[0].y = 0.0f;
-    scratch->input[0].z = 0.0f;
-    scratch->input[1].x = vector->x;
-    scratch->input[1].y = vector->y;
-    scratch->input[1].z = vector->z;
-    scratch->input[1].w = 1.0f;
-    position = scratch->output;
-    x1_transformVector(position, scratch->input, 2, &scratch->transform);
-    colour = &col[color_index * 4];
-    write = scratch->packet;
-    (*write)[0] = 0x8002;
-    (*write)[1] = 0x2004c000;
-    (*write)[2] = 0xffffff51;
-    (*write)[3] = 0;
-    write++;
-    for (vertex_index = 0; vertex_index < 2; vertex_index++, position++) {
-        (*write)[0] = colour[0];
-        (*write)[1] = colour[1];
-        (*write)[2] = colour[2];
-        (*write)[3] = colour[3];
-        colour += 4;
-        write++;
-        (*write)[0] = (unsigned int)(position->x * 16.0f);
-        (*write)[1] = (unsigned int)(position->y * 16.0f);
-        (*write)[2] = (unsigned int)(4294967296.0f - position->z);
-        (*write)[3] = 0;
-        write++;
+    input[0].x = 0.0f;
+    input[0].y = 0.0f;
+    input[0].z = 0.0f;
+    input[0].w = 1.0f;
+    input[1].x = vector->x;
+    input[1].y = vector->y;
+    input[1].z = vector->z;
+    input[1].w = 1.0f;
+    x1_transformVector(output, input, 2, transform);
+    for (i = 0; i < 2; i++) {
+        debugVertex(&vertices[i], output[i].x, output[i].y, DEBUG_DEPTH_FRONT, &col[color_index * 2 + i]);
     }
-    x1_xglPrimAddGifTagDirect(0, scratch, 5);
+    debugPrimDraw(DEBUG_PRIM_LINES, vertices, 2);
+}
+
+/* Draws a line from the origin to vector, transformed by matrix in screen space. */
+void x1_drawVector2(const Vector3 *vector, Matrix4 *matrix, int color_index) {
+    TransformParams transform;
+
+    debugScreenTransform(&transform, matrix);
+    drawVectorWith(vector, &transform, color_index);
+}
+
+/* Draws the same line as drawVector2, with the view of camera slot 0. The original passed
+ * the address of its work area, which the port does not need. */
+void x1_drawVector4S(const Vector3 *vector, Matrix4 *matrix, int color_index, void *work) {
+    TransformParams transform;
+    StudioCamera *camera;
+
+    (void)work;
+    x1_xglStudioGetCamera(&camera, 0);
+    debugCameraTransform(&transform, camera, matrix);
+    drawVectorWith(vector, &transform, color_index);
 }
 
 /*
@@ -632,21 +451,14 @@ void x1_drawVector4S(const Vector3 *vector, Matrix4 *matrix, int color_index, De
 void x1_drawGrid(Matrix4 matrix, float scale) {
     Vector4 scale_vector;
     Matrix4 local_matrix;
-    Matrix4 *local_matrix_pointer;
     StudioCamera *camera;
-    StudioCamera *source_camera;
-    TransformParams *params = (TransformParams *)(SCRATCHPAD_BASE + 0x400);
-    Vector4 *position;
-    unsigned int (*write)[4];
+    TransformParams transform;
+    Vector4 positions[5];
+    Zr2dVertex vertices[5];
     int vertex_index;
 
     x1_xglStudioGetCamera(&camera, 0);
-    source_camera = camera;
-    params->screenOffset = source_camera->screenOffset;
-    __builtin_memcpy(params->world, source_camera->viewMatrix, sizeof(Matrix4));
-    params->screenScale = source_camera->screenScale;
-    local_matrix_pointer = &local_matrix;
-    __builtin_memcpy(&params->local, &local_matrix_pointer, sizeof(local_matrix_pointer));
+    debugCameraTransform(&transform, camera, &local_matrix);
     scale_vector.x = scale;
     scale_vector.y = scale;
     scale_vector.z = scale;
@@ -654,39 +466,16 @@ void x1_drawGrid(Matrix4 matrix, float scale) {
     x1_xglMatrixStackLoad(matrix);
     x1_xglMatrixStackScale(&scale_vector.x);
     x1_xglMatrixStackSave(local_matrix);
-    x1_transformVector((Vector4 *)(SCRATCHPAD_BASE + 0x4e0), vGridXZ, 5, params);
-    position = (Vector4 *)(SCRATCHPAD_BASE + 0x4e0);
-    for (vertex_index = 0; vertex_index < 5; vertex_index++, position++) {
-        if (position->x > 2560.0f)
-            return;
-        if (position->x < 1536.0f)
-            return;
-        if (position->y > 2560.0f)
-            return;
-        if (position->y < 1536.0f)
-            return;
-        if (position->z < 0.0f)
+    x1_transformVector(positions, vGridXZ, 5, &transform);
+    for (vertex_index = 0; vertex_index < 5; vertex_index++) {
+        if (!debugPointVisible(&positions[vertex_index]))
             return;
     }
-    position = (Vector4 *)(SCRATCHPAD_BASE + 0x4e0);
-    write = (unsigned int (*)[4])(SCRATCHPAD_BASE + 0x10);
-    ((unsigned int *)SCRATCHPAD_BASE)[0] = 0x8005;
-    ((unsigned int *)SCRATCHPAD_BASE)[1] = 0x20054000;
-    ((unsigned int *)SCRATCHPAD_BASE)[2] = 0xffffff51;
-    ((unsigned int *)SCRATCHPAD_BASE)[3] = 0;
-    for (vertex_index = 0; vertex_index < 5; vertex_index++, position++) {
-        (*write)[0] = x1_cCursor[0].red;
-        (*write)[1] = x1_cCursor[0].green;
-        (*write)[2] = x1_cCursor[0].blue;
-        (*write)[3] = x1_cCursor[0].alpha;
-        write++;
-        (*write)[0] = (unsigned int)(position->x * 16.0f);
-        (*write)[1] = (unsigned int)(position->y * 16.0f);
-        (*write)[2] = (unsigned int)position->z;
-        (*write)[3] = 0;
-        write++;
+    for (vertex_index = 0; vertex_index < 5; vertex_index++) {
+        debugVertex(&vertices[vertex_index], positions[vertex_index].x, positions[vertex_index].y,
+                    (uint32_t)positions[vertex_index].z, &x1_cCursor[0]);
     }
-    x1_xglPrimAddGifTagDirect(0, (const void *)SCRATCHPAD_BASE, 11);
+    debugPrimDraw(DEBUG_PRIM_LINE_STRIP, vertices, 5);
 }
 
 /* Returns the first active studio camera among the first eight, or 0 when none is active. */
@@ -708,23 +497,22 @@ static StudioCamera *getCurrentCamera(void) {
 /*
  * Draws the axis markers vCursor around matrix, scaled by scale, using the
  * current camera. Draws nothing when the first point is outside the visible range.
+ * The original read the first active camera without testing for none: the port draws
+ * nothing then.
  */
 void x1_drawAxis(Matrix4 matrix, float scale) {
     Vector4 scale_vector;
     Matrix4 local_matrix;
-    Matrix4 *local_matrix_pointer;
     StudioCamera *camera;
-    TransformParams *params = (TransformParams *)(SCRATCHPAD_BASE + 0x400);
-    Vector4 *position;
-    unsigned int (*write)[4];
+    TransformParams transform;
+    Vector4 positions[6];
+    Zr2dVertex vertices[6];
     int vertex_index;
 
     camera = getCurrentCamera();
-    params->screenOffset = camera->screenOffset;
-    __builtin_memcpy(params->world, camera->viewMatrix, sizeof(Matrix4));
-    params->screenScale = camera->screenScale;
-    local_matrix_pointer = &local_matrix;
-    __builtin_memcpy(&params->local, &local_matrix_pointer, sizeof(local_matrix_pointer));
+    if (camera == 0)
+        return;
+    debugCameraTransform(&transform, camera, &local_matrix);
     scale_vector.x = scale;
     scale_vector.y = scale;
     scale_vector.z = scale;
@@ -732,208 +520,94 @@ void x1_drawAxis(Matrix4 matrix, float scale) {
     x1_xglMatrixStackLoad(matrix);
     x1_xglMatrixStackScale(&scale_vector.x);
     x1_xglMatrixStackSave(local_matrix);
-    x1_transformVector((Vector4 *)(SCRATCHPAD_BASE + 0x4e0), vCursor, 6, params);
-    position = (Vector4 *)(SCRATCHPAD_BASE + 0x4e0);
-    if (position->x > 2560.0f)
+    x1_transformVector(positions, vCursor, 6, &transform);
+    if (!debugPointVisible(&positions[0]))
         return;
-    if (position->x < 1536.0f)
-        return;
-    if (position->y > 2560.0f)
-        return;
-    if (position->y < 1536.0f)
-        return;
-    if (position->z < 0.0f)
-        return;
-    ((unsigned int *)SCRATCHPAD_BASE)[0] = 0x8006;
-    ((unsigned int *)SCRATCHPAD_BASE)[1] = 0x2004c000;
-    ((unsigned int *)SCRATCHPAD_BASE)[2] = 0xffffff51;
-    ((unsigned int *)SCRATCHPAD_BASE)[3] = 0;
-    write = (unsigned int (*)[4])(SCRATCHPAD_BASE + 0x10);
-    for (vertex_index = 0; vertex_index < 6; vertex_index++, position++) {
-        (*write)[0] = x1_cCursor[vertex_index].red;
-        (*write)[1] = x1_cCursor[vertex_index].green;
-        (*write)[2] = x1_cCursor[vertex_index].blue;
-        (*write)[3] = x1_cCursor[vertex_index].alpha;
-        write++;
-        (*write)[0] = (unsigned int)(position->x * 16.0f);
-        (*write)[1] = (unsigned int)(position->y * 16.0f);
-        (*write)[2] = 0x7fffffff;
-        (*write)[3] = 0;
-        write++;
+    /* The original's depth 0x7FFFFFFF is beyond the depth range: the axes are in front. */
+    for (vertex_index = 0; vertex_index < 6; vertex_index++) {
+        debugVertex(&vertices[vertex_index], positions[vertex_index].x, positions[vertex_index].y, 0x7FFFFFFFu,
+                    &x1_cCursor[vertex_index]);
     }
-    x1_xglPrimAddGifTagDirect(0, (const void *)SCRATCHPAD_BASE, 13);
+    debugPrimDraw(DEBUG_PRIM_LINES, vertices, 6);
 }
 
 /*
  * Draws a circle around position, turned to face the camera, in the colour from
- * color_index. The radius is the absolute x offset from 2048 of the transformed point (position->w, 0, 0).
+ * color_index. The radius is the absolute x offset from 2048 of the transformed point
+ * (position->w, 0, 0). Like the original, it leaves matrix multiplied by the camera's
+ * rotation.
  */
 void x1_drawCircle3(const Vector4 *position, Matrix4 *matrix, int color_index) {
-    StudioCamera *camera_slot;
-    StudioCamera **camera = &camera_slot;
+    StudioCamera *camera;
     Matrix rotation;
-    unsigned int *write;
-    const unsigned char *red;
-    const unsigned char *green;
-    const unsigned char *blue;
-    const unsigned char *alpha;
-    const unsigned char *red_column;
-    const unsigned char *green_column;
-    const unsigned char *blue_column;
-    const unsigned char *alpha_column;
-    double magnitude;
-    double zero;
-    float offset_x;
-    Vector4 *centre;
+    Matrix product;
+    TransformParams transform;
+    Vector4 input;
+    Vector4 centre;
+    Vector4 edge;
+    Zr2dVertex vertices[17];
     float radius;
     float angle;
     int segment;
-    int colour;
 
-    color_index *= 2;
-    x1_xglStudioGetCamera(camera, 0);
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->transform.screenOffset = (*camera)->screenOffset;
-    *(Matrix4Block *)((DebugLineScratch *)SCRATCHPAD_BASE)->transform.world = *(Matrix4Block *)(*camera)->viewMatrix;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->transform.screenScale = (*camera)->screenScale;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->transform.local = matrix;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].x = position->x;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].y = position->y;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].z = position->z;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].w = 1.0f;
-    x1_transformVector(((DebugLineScratch *)SCRATCHPAD_BASE)->output, ((DebugLineScratch *)SCRATCHPAD_BASE)->input, 1,
-                    &((DebugLineScratch *)SCRATCHPAD_BASE)->transform);
+    x1_xglStudioGetCamera(&camera, 0);
+    debugCameraTransform(&transform, camera, matrix);
+    input.x = position->x;
+    input.y = position->y;
+    input.z = position->z;
+    input.w = 1.0f;
+    x1_transformVector(&centre, &input, 1, &transform);
     /* Build the camera rotation (translation cleared, transposed) and apply it to matrix. */
-    QuadwordCopyMatrix(&rotation, (*camera)->cameraToWorldMatrix);
+    QuadwordCopyMatrix(&rotation, camera->cameraToWorldMatrix);
     rotation.elements[12] = 0.0f;
     rotation.elements[13] = 0.0f;
     rotation.elements[14] = 0.0f;
-    x1_MATRIX_transpose3((float (*)[4])rotation.elements);
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->transform.local = (Matrix4 *)rotation.elements;
-    x1_xglMatrixMul(*matrix, (float (*)[4])rotation.elements, *matrix);
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].x = position->w;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].y = 0.0f;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].z = 0.0f;
-    ((DebugLineScratch *)SCRATCHPAD_BASE)->input[0].w = 1.0f;
-    write = (unsigned int *)SCRATCHPAD_BASE;
-    zero = 0.0;
-    x1_transformVector(&((DebugLineScratch *)SCRATCHPAD_BASE)->output[1], ((DebugLineScratch *)SCRATCHPAD_BASE)->input, 1,
-                    &((DebugLineScratch *)SCRATCHPAD_BASE)->transform);
-    write[0] = 0x8011;
-    write[1] = 0x20054000;
-    write[2] = 0xffffff51;
-    write[3] = 0;
-    write += 4;
-    magnitude = fptodp(((Vector4 *)(SCRATCHPAD_BASE + 0x4f0))->x - 2048.0f);
-    if (magnitude < zero)
-        magnitude = zero - magnitude;
-    radius = dptofp(magnitude);
-    colour = color_index * 4 + 4;
-    red_column = &col[0];
-    green_column = &col[1];
-    blue_column = &col[2];
-    alpha_column = &col[3];
-    green = green_column + colour;
-    blue = blue_column + colour;
-    alpha = alpha_column + colour;
-    red = red_column + colour;
-    centre = (Vector4 *)(SCRATCHPAD_BASE + 0x4e0);
+    x1_MATRIX_transpose3(rotation.rows);
+    transform.local = &rotation.rows;
+    __builtin_memcpy(product.rows, *matrix, sizeof(Matrix4));
+    x1_xglMatrixMul(&product, &rotation, &product);
+    __builtin_memcpy(*matrix, product.rows, sizeof(Matrix4));
+    input.x = position->w;
+    input.y = 0.0f;
+    input.z = 0.0f;
+    input.w = 1.0f;
+    x1_transformVector(&edge, &input, 1, &transform);
+    radius = fabsf(edge.x - 2048.0f);
     angle = 0.0f;
-    for (segment = 16; segment >= 0; segment--) {
-        write[0] = *red;
-        write[1] = *green;
-        write[2] = *blue;
-        write[3] = *alpha;
-        write += 4;
-        write[0] = (centre->x + x1_xglSin(angle) * radius) * 16.0f;
-        write[1] = (centre->y + x1_xglCos(angle) * radius) * 16.0f;
+    for (segment = 0; segment < 17; segment++) {
+        debugVertex(&vertices[segment], centre.x + x1_xglSin(angle) * radius, centre.y + x1_xglCos(angle) * radius,
+                    DEBUG_DEPTH_FRONT, &col[color_index * 2 + 1]);
         angle += 0.39269908f;
-        write[2] = 0xffffffffU;
-        write[3] = 0;
-        write += 4;
     }
-    x1_xglPrimAddGifTagDirect(0, (const void *)SCRATCHPAD_BASE, 35);
+    debugPrimDraw(DEBUG_PRIM_LINE_STRIP, vertices, 17);
 }
 
 /* Prints label at the screen position of position, when that position is inside the visible range. */
 void x1_drawTags(const Vector3 *position, Matrix4 *matrix, const char *label) {
-    Vector4 *output;
     StudioCamera *camera;
-    StudioCamera *camera_slot;
-    DebugLineScratch *scratch = (DebugLineScratch *)SCRATCHPAD_BASE;
+    TransformParams transform;
+    Vector4 input;
+    Vector4 output;
 
-    x1_xglStudioGetCamera(&camera_slot, 0);
-    camera = camera_slot;
-    scratch->transform.screenOffset = camera->screenOffset;
-    *(Matrix4Block *)scratch->transform.world = *(Matrix4Block *)camera->viewMatrix;
-    scratch->transform.screenScale = camera->screenScale;
-    scratch->input[0].x = position->x;
-    scratch->input[0].y = position->y;
-    scratch->input[0].z = position->z;
-    scratch->input[0].w = 1.0f;
-    scratch->transform.local = matrix;
-    output = scratch->output;
-    x1_transformVector(output, scratch->input, 1, &scratch->transform);
-    if (output->x > 2560.0f)
+    x1_xglStudioGetCamera(&camera, 0);
+    debugCameraTransform(&transform, camera, matrix);
+    input.x = position->x;
+    input.y = position->y;
+    input.z = position->z;
+    input.w = 1.0f;
+    x1_transformVector(&output, &input, 1, &transform);
+    if (!debugPointVisible(&output))
         return;
-    if (output->x < 1536.0f)
-        return;
-    if (output->y > 2560.0f)
-        return;
-    if (output->y < 1536.0f)
-        return;
-    if (output->z < 0.0f)
-        return;
-    x1_xglFontDebugPrintf((int)((output->x - 2048.0f + 256.0f) * 0.5f), (int)((output->y - 2048.0f + 224.0f) * 0.5f),
-                       label);
+    x1_xglFontDebugPrintf((int)((output.x - 2048.0f + 256.0f) * 0.5f), (int)((output.y - 2048.0f + 224.0f) * 0.5f),
+                          label);
 }
 
 /* Draws a line from the origin to vector, transformed by matrix, with the active camera's view. */
 void x1_drawVector4(const Vector3 *vector, Matrix4 *matrix, int color_index) {
-    StudioCamera *camera;
-    DebugLineScratch *scratch = (DebugLineScratch *)SCRATCHPAD_BASE;
-    Vector4 *position;
-    unsigned int (*write)[4];
-    int vertex_index;
-    const unsigned char *colour;
+    TransformParams transform;
 
-    color_index *= 2;
-    camera = x1_xglStudioGetActiveCamera();
-    *(Matrix4Block *)scratch->transform.world = *(Matrix4Block *)camera->viewMatrix;
-    scratch->transform.screenOffset = camera->screenOffset;
-    scratch->transform.screenScale = camera->screenScale;
-    scratch->input[0].w = 1.0f;
-    scratch->input[0].x = 0.0f;
-    scratch->input[0].y = 0.0f;
-    scratch->input[0].z = 0.0f;
-    scratch->transform.local = matrix;
-    scratch->input[1].x = vector->x;
-    scratch->input[1].y = vector->y;
-    scratch->input[1].z = vector->z;
-    scratch->input[1].w = 1.0f;
-    x1_transformVector(scratch->output, scratch->input, 2, &scratch->transform);
-    position = scratch->output;
-    write = scratch->packet;
-    (*write)[0] = 0x8002;
-    (*write)[1] = 0x2004c000;
-    (*write)[2] = 0xffffff51;
-    (*write)[3] = 0;
-    write++;
-    colour = &col[color_index * 4];
-    for (vertex_index = 0; vertex_index < 2; vertex_index++) {
-        (*write)[0] = colour[0];
-        (*write)[1] = colour[1];
-        (*write)[2] = colour[2];
-        (*write)[3] = colour[3];
-        colour += 4;
-        write++;
-        (*write)[0] = (unsigned int)(position->x * 16.0f);
-        (*write)[1] = (unsigned int)(position->y * 16.0f);
-        (*write)[2] = (unsigned int)(4294967296.0f - position->z);
-        (*write)[3] = 0;
-        position++;
-        write++;
-    }
-    x1_xglPrimAddGifTagDirect(0, scratch, 5);
+    debugCameraTransform(&transform, x1_xglStudioGetActiveCamera(), matrix);
+    drawVectorWith(vector, &transform, color_index);
 }
 
 /* Returns the distance between the two positions when it is below radius, otherwise -1. */
@@ -951,7 +625,7 @@ float x1_ball2point(const Vector4 *cursor_position, const Vector4 *actor_positio
 }
 
 /* Returns the first actor in use and not flagged 8 at or below startIndex, or 0. */
-void *x1_prevActor(int startIndex) {
+Actor *x1_prevActor(int startIndex) {
     int i;
 
     for (i = startIndex; i >= 0; i--) {
@@ -984,7 +658,7 @@ Actor *x1_nextActor(int startIndex) {
 void x1_updateCursorMode1(void) {
     const struct CursorPadKeyResult *keys = &keyData;
     StudioCamera *camera;
-    HomogeneousVector *cursor_position;
+    Vector4 *cursor_position;
     Vector4 direction;
     Vector4 transformed;
     Matrix4 camera_matrix;
@@ -995,13 +669,13 @@ void x1_updateCursorMode1(void) {
     cursor_position = &x1_cursor.position;
     if (keys->pressed & PAD_R2) {
         CursorState *cursor_base = &x1_cursor;
-        cursor_base->submode++;
-        if (cursor_base->submode >= 3)
-            cursor_base->submode = 0;
+        cursor_base->follow++;
+        if (cursor_base->follow >= 3)
+            cursor_base->follow = 0;
     }
 
     direction_length = 0.0f;
-    submode = x1_cursor.submode;
+    submode = x1_cursor.follow;
     switch (submode) {
     case 0:
         direction.x = (float)keys->flags[0];
@@ -1044,11 +718,11 @@ void x1_updateCursorMode1(void) {
  * attaches an actor within 0.5 units of the cursor, or releases the attached one.
  */
 void x1_updateCursorMode2(void) {
-    DbLightWritePad *pad;
+    XglPadRecord *pad;
     unsigned short keys;
     CursorState *state;
     StudioCamera *camera;
-    HomogeneousVector *cursor_position;
+    Vector4 *cursor_position;
     Actor *selected_actor;
     Actor *candidate;
     Vector4 *actor_position;
@@ -1087,7 +761,7 @@ void x1_updateCursorMode2(void) {
 
     if (x1_cursor.attached_actor != 0) {
         if (x1_cursor.attach_state == 0) {
-            keys = pad->held;
+            keys = pad->buttons;
             actor_position = &x1_cursor.attached_actor->rotation;
             if (keys & PAD_UP) {
                 x1_cursor.attach_offset.y += 1.0f / 30.0f;
@@ -1139,7 +813,7 @@ void x1_updateCursorMode2(void) {
                 continue;
             }
             actor_position = &selected_actor->position;
-            if (threshold <= x1_ball2point((const Vector4 *)cursor_position, actor_position, 0.5f)) {
+            if (threshold <= x1_ball2point(cursor_position, actor_position, 0.5f)) {
                 x1_cursor.attached_actor = selected_actor;
             }
         }
@@ -1164,7 +838,7 @@ void x1_updateCursorModePlane(void) {
     float height;
     const char *height_format;
     const char *missing_format;
-    HomogeneousVector *position;
+    Vector4 *position;
 
     keys = &keyData;
     x1_xglStudioGetCamera(&camera, 0);
@@ -1187,7 +861,7 @@ void x1_updateCursorModePlane(void) {
         x1_xglVectorLength(&length, &stick);
         length *= cursorSpeed[x1_cursor.step];
         x1_xglVectorNormal(&direction, &direction);
-        switch (x1_cursor.flag_04) {
+        switch (x1_cursor.follow) {
         case 0:
             position->x += direction.x * length;
             position->y += direction.y * length;
@@ -1209,7 +883,7 @@ void x1_updateCursorModePlane(void) {
                 (&active_camera->position.vector)->y += direction.y * length;
                 (&active_camera->position.vector)->z += direction.z * length;
             } else {
-                x1_tcamera.translation[x1_cursor.mode - 1] += direction.y * length;
+                *cameraTranslationAxis(x1_cursor.mode - 1) += direction.y * length;
             }
             break;
         }
@@ -1231,7 +905,7 @@ void x1_updateCursorModePlane(void) {
         x1_xglVectorLength(&length, &stick);
         length *= cursorSpeed[x1_cursor.step];
         x1_xglVectorNormal(&direction, &direction);
-        switch (x1_cursor.flag_04) {
+        switch (x1_cursor.follow) {
         case 0:
             position->x += direction.x * length;
             position->y += direction.y * length;
@@ -1253,7 +927,7 @@ void x1_updateCursorModePlane(void) {
                 (&active_camera->position.vector)->y += direction.y * length;
                 (&active_camera->position.vector)->z += direction.z * length;
             } else {
-                x1_tcamera.translation[x1_cursor.mode - 1] += direction.y * length;
+                *cameraTranslationAxis(x1_cursor.mode - 1) += direction.y * length;
             }
             break;
         }
@@ -1278,13 +952,13 @@ void x1_updateCursorModePlane(void) {
         if (height != GROUND_HEIGHT_NONE) {
             height_format = x1_mapHeightFormat;
             position->y = height;
-            x1_xglFontDebugPrintf(4, 0xC4, height_format, fptodp(height));
+            x1_xglFontDebugPrintf(4, 0xC4, height_format, (double)(height));
         } else {
             missing_format = x1_mapHoleHeightText;
-            x1_xglFontDebugPrintf(4, 0xC4, missing_format, fptodp(height));
+            x1_xglFontDebugPrintf(4, 0xC4, missing_format, (double)(height));
         }
-        if (x1_cursor.flag_34 != 0) {
-            position->y -= x1_cursor.offset_44;
+        if (x1_cursor.attached_actor != 0) {
+            position->y -= x1_cursor.attach_offset.y;
         }
     }
 }
@@ -1305,7 +979,7 @@ void x1_updateCursorMode0(void) {
     float height;
     const char *height_format;
     const char *missing_format;
-    HomogeneousVector *position;
+    Vector4 *position;
 
     keys = &keyData;
     x1_xglStudioGetCamera(&camera, 0);
@@ -1328,7 +1002,7 @@ void x1_updateCursorMode0(void) {
         x1_xglVectorLength(&length, &stick);
         length *= cursorSpeed[x1_cursor.step];
         x1_xglVectorNormal(&direction, &direction);
-        switch (x1_cursor.flag_04) {
+        switch (x1_cursor.follow) {
         case 0:
             position->x += direction.x * length;
             position->y += direction.y * length;
@@ -1350,7 +1024,7 @@ void x1_updateCursorMode0(void) {
                 (&active_camera->position.vector)->y += direction.y * length;
                 (&active_camera->position.vector)->z += direction.z * length;
             } else {
-                x1_tcamera.translation[x1_cursor.mode - 1] += direction.y * length;
+                *cameraTranslationAxis(x1_cursor.mode - 1) += direction.y * length;
             }
             break;
         }
@@ -1372,7 +1046,7 @@ void x1_updateCursorMode0(void) {
         x1_xglVectorLength(&length, &stick);
         length *= cursorSpeed[x1_cursor.step];
         x1_xglVectorNormal(&direction, &direction);
-        switch (x1_cursor.flag_04) {
+        switch (x1_cursor.follow) {
         case 0:
             position->x += direction.x * length;
             position->y += direction.y * length;
@@ -1400,7 +1074,7 @@ void x1_updateCursorMode0(void) {
                 (&active_camera->position.vector)->y += direction.y * length;
                 (&active_camera->position.vector)->z += direction.z * length;
             } else {
-                x1_tcamera.translation[x1_cursor.mode - 1] += direction.y * length;
+                *cameraTranslationAxis(x1_cursor.mode - 1) += direction.y * length;
             }
             break;
         }
@@ -1425,13 +1099,13 @@ void x1_updateCursorMode0(void) {
         if (height != GROUND_HEIGHT_NONE) {
             height_format = x1_mapHeightFormat;
             position->y = height;
-            x1_xglFontDebugPrintf(4, 0xC4, height_format, fptodp(height));
+            x1_xglFontDebugPrintf(4, 0xC4, height_format, (double)(height));
         } else {
             missing_format = x1_mapHoleHeightText;
-            x1_xglFontDebugPrintf(4, 0xC4, missing_format, fptodp(height));
+            x1_xglFontDebugPrintf(4, 0xC4, missing_format, (double)(height));
         }
-        if (x1_cursor.flag_34 != 0) {
-            position->y -= x1_cursor.offset_44;
+        if (x1_cursor.attached_actor != 0) {
+            position->y -= x1_cursor.attach_offset.y;
         }
     }
 }
@@ -1460,50 +1134,50 @@ void x1_changeCameraMode(void) {
     }
     mode = state->mode;
     (&camera->rotation.vector)->z = 0.0f;
-    state->flag_04 = 0;
+    state->follow = 0;
     if (mode != 4) {
-        x1_tcamera.mode1 = 20;
-        x1_tcamera.view_mode = 1;
-        x1_tcamera.view_constraint = &state->position;
-        x1_tcamera.view_offset[1] = 0;
-        x1_tcamera.view_offset[2] = 0;
-        x1_tcamera.view_offset[0] = 0;
+        x1_tcamera[0].mode[CAMERA_CHANNEL_VIEW] = CAMERA_MODE_CONSTANT;
+        x1_tcamera[0].view.constant.reference_mode = 1;
+        x1_tcamera[0].view.constant.reference_position = &state->position;
+        x1_tcamera[0].view.constant.offset.y = 0.0f;
+        x1_tcamera[0].view.constant.offset.z = 0.0f;
+        x1_tcamera[0].view.constant.offset.x = 0.0f;
     }
     switch (mode) {
     case 0:
-        x1_cursor.flag_04 = 2;
-        x1_tcamera.mode0 = 16;
+        x1_cursor.follow = 2;
+        x1_tcamera[0].mode[CAMERA_CHANNEL_TRANSLATE] = CAMERA_MODE_IDLE;
         break;
     case 2: {
         float translationDistance = distance;
-        x1_tcamera.mode0 = 20;
-        x1_tcamera.unmodeled_40 = 1;
-        x1_tcamera.translation_constraint = &x1_cursor.position;
-        x1_tcamera.translation[1] = translationDistance;
-        x1_tcamera.translation[2] = 0.0f;
-        x1_tcamera.translation[0] = 0.0f;
+        x1_tcamera[0].mode[CAMERA_CHANNEL_TRANSLATE] = CAMERA_MODE_CONSTANT;
+        x1_tcamera[0].translate.constant.reference_mode = 1;
+        x1_tcamera[0].translate.constant.reference_position = &x1_cursor.position;
+        x1_tcamera[0].translate.constant.offset.y = translationDistance;
+        x1_tcamera[0].translate.constant.offset.z = 0.0f;
+        x1_tcamera[0].translate.constant.offset.x = 0.0f;
         break;
     }
     case 3:
-        x1_tcamera.mode0 = 20;
-        x1_tcamera.translation_constraint = &x1_cursor.position;
-        x1_tcamera.translation[2] = -distance;
-        x1_tcamera.translation[0] = 0.0f;
-        x1_tcamera.translation[1] = 0.0f;
-        x1_tcamera.unmodeled_40 = 1;
+        x1_tcamera[0].mode[CAMERA_CHANNEL_TRANSLATE] = CAMERA_MODE_CONSTANT;
+        x1_tcamera[0].translate.constant.reference_position = &x1_cursor.position;
+        x1_tcamera[0].translate.constant.offset.z = -distance;
+        x1_tcamera[0].translate.constant.offset.x = 0.0f;
+        x1_tcamera[0].translate.constant.offset.y = 0.0f;
+        x1_tcamera[0].translate.constant.reference_mode = 1;
         break;
     case 1:
-        x1_tcamera.mode0 = 20;
-        x1_tcamera.translation_constraint = &x1_cursor.position;
-        x1_tcamera.translation[0] = -distance;
-        x1_tcamera.translation[1] = 0.0f;
-        x1_tcamera.translation[2] = 0.0f;
-        x1_tcamera.unmodeled_40 = 1;
+        x1_tcamera[0].mode[CAMERA_CHANNEL_TRANSLATE] = CAMERA_MODE_CONSTANT;
+        x1_tcamera[0].translate.constant.reference_position = &x1_cursor.position;
+        x1_tcamera[0].translate.constant.offset.x = -distance;
+        x1_tcamera[0].translate.constant.offset.y = 0.0f;
+        x1_tcamera[0].translate.constant.offset.z = 0.0f;
+        x1_tcamera[0].translate.constant.reference_mode = 1;
         /* fall through */
     case 4:
         if (x1_cursor.callback != 0) {
-            x1_tcamera.mode0 = 16;
-            x1_tcamera.mode1 = 16;
+            x1_tcamera[0].mode[CAMERA_CHANNEL_TRANSLATE] = CAMERA_MODE_IDLE;
+            x1_tcamera[0].mode[CAMERA_CHANNEL_VIEW] = CAMERA_MODE_IDLE;
         } else {
             x1_cursor.mode = 0;
             x1_changeCameraMode();
@@ -1515,14 +1189,14 @@ void x1_changeCameraMode(void) {
 /*
  * Reads the pad for tool mode 0 to 3 and updates the cursor. Circle or Square
  * with Up and Down cycles the cursor mode; otherwise Up and Down change the step.
- * L3 zeroes the cursor, R3 resets the camera, and R1 and R2 cycle flag_04.
+ * L3 zeroes the cursor, R3 resets the camera, and R1 and R2 cycle the camera follow mode.
  */
 void x1_updateCursor(int mode) {
     struct CursorPadKeyResult *keys;
     int plane;
     int selected;
     StudioCamera *camera;
-    HomogeneousVector *position;
+    Vector4 *position;
     Vector4 *camera_position;
     StudioCamera *reset_camera;
     char text[0x100];
@@ -1592,18 +1266,18 @@ void x1_updateCursor(int mode) {
         (&reset_camera->position.vector)->x = 0.0f;
     }
     if (keys->pressed & PAD_R1) {
-        x1_cursor.flag_04 -= 1;
+        x1_cursor.follow -= 1;
     }
     if (keys->pressed & PAD_R2) {
-        x1_cursor.flag_04 += 1;
+        x1_cursor.follow += 1;
     }
-    plane = x1_cursor.flag_04;
+    plane = x1_cursor.follow;
     if (plane < 0) {
-        x1_cursor.flag_04 = 2;
+        x1_cursor.follow = 2;
         plane = 2;
     }
     if (!(plane < 3)) {
-        x1_cursor.flag_04 = 0;
+        x1_cursor.follow = 0;
     }
     if (x1_cursor.mode != 4) {
         switch (x1_cursor.mode) {
@@ -1616,11 +1290,11 @@ void x1_updateCursor(int mode) {
         if (toolFlags == 0) {
             camera_position = &camera->position.vector;
             position_format = x1_cursorPositionFormat;
-            sprintf(text, position_format, fptodp(position->x), fptodp(position->y), fptodp(position->z));
+            sprintf(text, position_format, (double)(position->x), (double)(position->y), (double)(position->z));
             x1_xglFontDebugPrintf(0xAA, 0xAA, text);
             camera_format = x1_cameraPositionFormat;
-            sprintf(text, camera_format, fptodp(camera_position->x), fptodp(camera_position->y),
-                    fptodp(camera_position->z));
+            sprintf(text, camera_format, (double)(camera_position->x), (double)(camera_position->y),
+                    (double)(camera_position->z));
             x1_xglFontDebugPrintf(0xAA, 0xC6, text);
         }
     } else {
@@ -1633,13 +1307,13 @@ void x1_updateCursor(int mode) {
         selected = x1_cursor.mode;
     }
     if (toolFlags == 0) {
-        x1_xglFontDebugPrintf(4, 0xB4, x1_cursorModeSpeedFormat, cursorModeName[selected], x1_cursor.flag_04, x1_cursor.step + 1);
+        x1_xglFontDebugPrintf(4, 0xB4, x1_cursorModeSpeedFormat, cursorModeName[selected], x1_cursor.follow, x1_cursor.step + 1);
     }
 }
 
 void x1_drawCursor(void) {
     Matrix4 matrix;
-    HomogeneousVector *position;
+    Vector4 *position;
 
     position = &x1_cursor.position;
     position->w = 1.0f;
@@ -1657,7 +1331,7 @@ void x1_initCursor(void) {
     int camera_index;
     StudioCamera *camera;
     StudioCamera *current;
-    HomogeneousVector *cursor_position;
+    Vector4 *cursor_position;
     CursorState *state;
 
     for (camera_index = 0; camera_index < 8; camera_index++) {
@@ -1672,40 +1346,33 @@ void x1_initCursor(void) {
     }
 
     cursor_position = &x1_cursor.position;
-    x1_tcamera.mode1 = 20;
-    x1_tcamera.view_constraint = cursor_position;
+    x1_tcamera[0].mode[CAMERA_CHANNEL_VIEW] = CAMERA_MODE_CONSTANT;
+    x1_tcamera[0].view.constant.reference_position = cursor_position;
     state = &x1_cursor;
-    x1_tcamera.view_offset[0] = 0;
-    x1_tcamera.view_offset[1] = 0;
-    x1_tcamera.view_offset[2] = 0;
-    x1_tcamera.view_mode = 1;
+    x1_tcamera[0].view.constant.offset.x = 0.0f;
+    x1_tcamera[0].view.constant.offset.y = 0.0f;
+    x1_tcamera[0].view.constant.offset.z = 0.0f;
+    x1_tcamera[0].view.constant.reference_mode = 1;
     state->step = 3;
     x1_cursorMode = -1;
     state->position.x = 0.0f;
     state->position.y = 0.0f;
     state->position.z = 0.0f;
     state->mode = CURSOR_MODE_0;
-    state->submode = 2;
+    state->follow = 2;
     x1_changeCameraMode();
 }
 
 /* Prints a 4x4 matrix as four text rows starting at (x, y), 8 pixels apart. */
-static void printM(int x, int y, const float *matrix) {
+static void printM(int x, int y, const Matrix4 matrix) {
     char buffer[256];
-    const float *rowEnd;
-    int rowIndex;
+    int row;
 
-    rowEnd = matrix + 3;
-    rowIndex = 0;
-    do {
-        rowIndex++;
-        sprintf(buffer, x1_matrixRowFormat, rowEnd[-3], rowEnd[-2], rowEnd[-1], rowEnd[0]);
+    for (row = 0; row < 4; row++) {
+        sprintf(buffer, x1_matrixRowFormat, matrix[row][0], matrix[row][1], matrix[row][2], matrix[row][3]);
         x1_xglFontDebugPrintf(x, y, buffer);
-        if (rowIndex > 3)
-            break;
-        rowEnd += 4;
         y += 8;
-    } while (1);
+    }
 }
 
 /*
@@ -1713,39 +1380,41 @@ static void printM(int x, int y, const float *matrix) {
  * which is shown with its matrix; the selected part's visibility toggles every 16 calls.
  */
 void x1_MAP_serach(void) {
-    MapStageModelView *model;
-    MapPartListView *parts;
-    DbLightWritePad *mapPad;
-    unsigned char *matrix_base;
-    void *matrix_data;
+    SubMapLoadState *map;
+    NmlModel *model;
+    XglPadRecord *mapPad;
+    const Matrix4 *matrices;
     char buffer[256];
 
-    model = x1_GameLoopState.model;
+    map = x1_GameLoopState.map;
     mapPad = &x1_PadData[1];
     visible_0++;
-    if (model != 0) {
-        parts = model->parts;
-        if (parts != 0) {
-            matrix_base = (unsigned char *)parts + parts->matrix_data_offset;
-            if (mapPad->repeat & PAD_DOWN) {
-                x1_nmlModelSetPartsVisible(parts, partsIndex, 1);
+    if (map != 0) {
+        model = map->lex_file;
+        if (model != 0) {
+            matrices = nmlModelDataAt(model, model->weightedMatrixOffset);
+            if (mapPad->repeated & PAD_DOWN) {
+                x1_nmlModelSetPartsVisible(model, partsIndex, 1);
                 visible_0 = 0;
                 partsIndex--;
             }
 
-            if (mapPad->repeat & PAD_UP) {
-                x1_nmlModelSetPartsVisible(model->parts, partsIndex, 1);
+            if (mapPad->repeated & PAD_UP) {
+                x1_nmlModelSetPartsVisible(model, partsIndex, 1);
                 visible_0 = 0;
                 partsIndex++;
             }
 
             if (partsIndex < 0)
                 partsIndex = 0;
-            matrix_data = matrix_base + partsIndex * sizeof(Matrix4);
-            printM(0x20, 0x40, matrix_data);
+            /* The original printed the matrix at any index Up reached, past the last part too,
+             * and so read beyond the model's matrices. The port prints it only for a part of
+             * the model. */
+            if (partsIndex < model->partCount)
+                printM(0x20, 0x40, matrices[partsIndex]);
             sprintf(buffer, x1_partsIndexFormat, partsIndex);
             x1_xglFontDebugPrintf(8, 0x20, buffer);
-            x1_nmlModelSetPartsVisible(model->parts, partsIndex, (visible_0 >> 4) & 1);
+            x1_nmlModelSetPartsVisible(model, partsIndex, (visible_0 >> 4) & 1);
         }
     }
 }
@@ -1755,7 +1424,7 @@ void x1_MAP_serach(void) {
  * the game update runs too. The cursor is then updated and drawn.
  */
 void x1_EvtTools(void) {
-    if ((x1_PadData[0].pressed & PAD_TRIANGLE) && (x1_PadData[0].held & PAD_SELECT)) {
+    if ((x1_PadData[0].pressed & PAD_TRIANGLE) && (x1_PadData[0].buttons & PAD_SELECT)) {
         mode_004DC5A8 = (mode_004DC5A8 + 1) & 1;
     }
     x1_MAP_serach();
@@ -1809,9 +1478,9 @@ void x1_initLight3(void) {
         i = filled;
     } while (filled < 3);
     slot = &lightCol[4].vector;
-    slot->x = (float)x1_ClearEnv.color_r / 255.0f;
-    slot->y = (float)x1_ClearEnv.color_g / 255.0f;
-    slot->z = (float)x1_ClearEnv.color_b / 255.0f;
+    slot->x = (float)x1_ClearEnv.value.color_r / 255.0f;
+    slot->y = (float)x1_ClearEnv.value.color_g / 255.0f;
+    slot->z = (float)x1_ClearEnv.value.color_b / 255.0f;
     slot->w = (slot->x + slot->y + slot->z) / 3.0f;
     slot = &lightCol[5].vector;
     slot->w = (slot->x + slot->y + slot->z) / 3.0f;
@@ -1870,9 +1539,9 @@ void x1_initLight2(void) {
     }
 
     destination = &lightCol[4].vector;
-    destination->x = (float)x1_ClearEnv.color_r / 255.0f;
-    destination->y = (float)x1_ClearEnv.color_g / 255.0f;
-    destination->z = (float)x1_ClearEnv.color_b / 255.0f;
+    destination->x = (float)x1_ClearEnv.value.color_r / 255.0f;
+    destination->y = (float)x1_ClearEnv.value.color_g / 255.0f;
+    destination->z = (float)x1_ClearEnv.value.color_b / 255.0f;
     destination->w = (destination->x + destination->y + destination->z) / 3.0f;
 
     destination = &lightCol[5].vector;
@@ -1922,11 +1591,11 @@ void x1_initLight(void) {
         if (source->z < 0.0f)
             direction.z = -direction.z;
 
-        x1_xglLightIntensityParallel(light, lightIndex, &lightCol[lightIndex].vector);
+        x1_xglLightIntensityParallel(light, lightIndex, &lightCol[lightIndex].light.quadword);
         x1_xglLightDirection(light, lightIndex, &direction);
     } while (++lightIndex < 3);
 
-    x1_xglLightIntensityAmbient(light, &lightCol[3].vector);
+    x1_xglLightIntensityAmbient(light, &lightCol[3].light.quadword);
 }
 
 /*
@@ -1947,6 +1616,8 @@ void x1_updateLight(int mode) {
     Vector4 translation;
     char text[256];
     Vector3 flat;
+    Vector3 shown;
+    XglLightVector intensity;
     char dumpText[128];
     float stickLength;
     StudioLight *light;
@@ -2109,7 +1780,10 @@ void x1_updateLight(int mode) {
     cameraMatrix[2][1] = 0.0f;
     cameraMatrix[2][2] = 1.0f;
     cameraMatrix[2][3] = 0.0f;
-    x1_drawVector4((const Vector3 *)&direction, &cameraMatrix, 0);
+    shown.x = direction.x;
+    shown.y = direction.y;
+    shown.z = direction.z;
+    x1_drawVector4(&shown, &cameraMatrix, 0);
 
     stick.x = lightCol[lightIndex].components[0];
     stick.y = lightCol[lightIndex].components[1];
@@ -2121,22 +1795,24 @@ void x1_updateLight(int mode) {
     case 1:
     case 2:
         x1_xglStudioGetLight(&light);
-        x1_xglLightIntensityParallel(light, lightIndex, &stick);
+        intensity.value = stick;
+        x1_xglLightIntensityParallel(light, lightIndex, &intensity.quadword);
         x1_xglLightDirection(light, lightIndex, &direction);
         break;
     case 3:
         x1_xglStudioGetLight(&light);
-        x1_xglLightIntensityAmbient(light, &stick);
+        intensity.value = stick;
+        x1_xglLightIntensityAmbient(light, &intensity.quadword);
         break;
     case 4:
-        x1_ClearEnv.color_r = (unsigned int)(stick.x * 255.0f);
-        x1_ClearEnv.color_g = (unsigned int)(stick.y * 255.0f);
-        x1_ClearEnv.color_b = (unsigned int)(stick.z * 255.0f);
+        x1_ClearEnv.value.color_r = (unsigned int)(stick.x * 255.0f);
+        x1_ClearEnv.value.color_g = (unsigned int)(stick.y * 255.0f);
+        x1_ClearEnv.value.color_b = (unsigned int)(stick.z * 255.0f);
         break;
     case 5:
-        x1_GameLoopState.stage_color.x = lightCol[5].components[0];
-        x1_GameLoopState.stage_color.y = lightCol[5].components[1];
-        x1_GameLoopState.stage_color.z = lightCol[5].components[2];
+        x1_GameLoopState.map_color.x = lightCol[5].components[0];
+        x1_GameLoopState.map_color.y = lightCol[5].components[1];
+        x1_GameLoopState.map_color.z = lightCol[5].components[2];
         break;
     }
 
@@ -2232,7 +1908,7 @@ void x1_updateLight(int mode) {
 
     /* Formats the light setup into dumpText; the text is not output here. */
     if (keys->pressed & PAD_SELECT) {
-        MapGameLoopStateView *state;
+        GameLoopState *state;
 
         i = 0;
         x1_xglStudioGetLight(&dumpLight);
@@ -2244,7 +1920,7 @@ void x1_updateLight(int mode) {
                     dumpLight->lights[i].color_row[1], dumpLight->lights[i].color_row[2]);
             sprintf(dumpText, x1_lightSetDirection2Format, i + 1, dumpLight->lights[i].direction_row[0],
                     dumpLight->lights[i].direction_row[1], dumpLight->lights[i].direction_row[2]);
-            sprintf(dumpText, x1_stageSetColorFormat, state->stage_color.x, state->stage_color.y, state->stage_color.z);
+            sprintf(dumpText, x1_stageSetColorFormat, state->map_color.x, state->map_color.y, state->map_color.z);
         } while (++i < 3);
     }
 }
@@ -2255,12 +1931,11 @@ void x1_updateLight(int mode) {
  * and the pad stick moves the wind's x and z. Triangle resets the wind and keeps
  * its mode. The settings text is drawn every call.
  */
-void x1_updateWind(WindRecord *wind) {
+void x1_updateWind(EXM_WindState *wind) {
     StudioCamera *camera;
-    DbLightWritePad *pad;
+    XglPadRecord *pad;
     char text[256];
     char text_line[256];
-    WindMarker marker;
     char text_wide[128];
     char *wide_text;
     unsigned short buttons;
@@ -2278,7 +1953,7 @@ void x1_updateWind(WindRecord *wind) {
 
     pad = &x1_PadData[1];
     camera = x1_xglStudioGetActiveCamera();
-    buttons = pad->repeat;
+    buttons = pad->repeated;
     if (buttons & PAD_UP) {
         selection = csr_1;
         selection += 4;
@@ -2296,67 +1971,67 @@ void x1_updateWind(WindRecord *wind) {
         wind->mode = csr_1;
         selection = csr_1;
     }
-    stick = pad->held;
+    stick = pad->buttons;
     buttons = stick;
     step = (buttons & PAD_SQUARE) ? 0.001f : 0.01f;
 
     if (selection == 3) {
         if (buttons & PAD_LEFT) {
-            wind->offset_a -= step;
+            wind->shake_power -= step;
         }
         if (buttons & PAD_RIGHT) {
-            wind->offset_a += step;
+            wind->shake_power += step;
         }
     }
     if (selection == 4) {
         float offset_clamp;
 
         if (buttons & PAD_LEFT) {
-            wind->offset_b -= step;
+            wind->shake_time -= step;
         }
         if (buttons & PAD_RIGHT) {
-            wind->offset_b += step;
+            wind->shake_time += step;
         }
-        offset_clamp = wind->offset_b;
+        offset_clamp = wind->shake_time;
         if (offset_clamp > (3.14159265f * 2.0f)) {
-            wind->offset_b = (3.14159265f * 2.0f);
+            wind->shake_time = (3.14159265f * 2.0f);
             offset_clamp = (3.14159265f * 2.0f);
         }
         if (offset_clamp < (-3.14159265f * 2.0f)) {
-            wind->offset_b = (-3.14159265f * 2.0f);
+            wind->shake_time = (-3.14159265f * 2.0f);
         }
     }
     if (buttons & 0x4) {
-        wind->w = wind->w + step * 0.1f;
+        wind->direction.w = wind->direction.w + step * 0.1f;
     }
     if (buttons & 0x1) {
-        wind->w -= step * 0.1f;
+        wind->direction.w -= step * 0.1f;
     }
     if (wind->mode == 1) {
         step *= 0.1f;
     }
     if (buttons & 0x8) {
-        wind->y += step * 5.0f;
+        wind->direction.y += step * 5.0f;
     }
     if (buttons & 0x2) {
-        wind->y -= step * 5.0f;
+        wind->direction.y -= step * 5.0f;
     }
 
     angle = camera->angleVelocity.y;
     cos_angle = x1_xglCos(angle);
     sin_angle = x1_xglSin(angle);
 
-    stick_x = (float)pad->stick_x * step * 0.1f;
-    stick_y = (float)pad->stick_y * step * 0.1f;
-    wind->x = wind->x + (cos_angle * stick_x - sin_angle * stick_y);
-    wind->z = wind->z + (cos_angle * stick_y + sin_angle * stick_x);
+    stick_x = (float)pad->axis[2] * step * 0.1f;
+    stick_y = (float)pad->axis[3] * step * 0.1f;
+    wind->direction.x = wind->direction.x + (cos_angle * stick_x - sin_angle * stick_y);
+    wind->direction.z = wind->direction.z + (cos_angle * stick_y + sin_angle * stick_x);
 
     if (pad->pressed & PAD_TRIANGLE) {
         mode = wind->mode;
         x1_EXM_ResetWind();
         wind->mode = mode;
         if (mode == 1) {
-            wind->w = 1.0f;
+            wind->direction.w = 1.0f;
         }
     }
 
@@ -2380,37 +2055,27 @@ void x1_updateWind(WindRecord *wind) {
     }
     x1_xglFontDebugPrintf(150, dispy_2 + 36, x1_windShakeText);
     format1 = x1_windPowerFormat;
-    sprintf(text, format1, fptodp(wind->offset_a));
+    sprintf(text, format1, (double)(wind->shake_power));
     x1_xglFontDebugPrintf(162, dispy_2 + 48, text);
     format2 = x1_windSpeedFormat;
-    sprintf(text, format2, fptodp(wind->offset_b));
+    sprintf(text, format2, (double)(wind->shake_time));
     x1_xglFontDebugPrintf(162, dispy_2 + 60, text);
     x1_xglFontDebugPrintf(170, dispy_2 + 72, x1_windVectorText);
     format3 = x1_windXFormat;
     line = text_line;
-    sprintf(line, format3, fptodp(wind->x));
+    sprintf(line, format3, (double)(wind->direction.x));
     x1_xglFontDebugPrintf(182, dispy_2 + 80, line);
     format4 = x1_windYFormat;
-    sprintf(line, format4, fptodp(wind->y));
+    sprintf(line, format4, (double)(wind->direction.y));
     x1_xglFontDebugPrintf(182, dispy_2 + 88, line);
     format5 = x1_windZFormat;
-    sprintf(line, format5, fptodp(wind->z));
+    sprintf(line, format5, (double)(wind->direction.z));
     x1_xglFontDebugPrintf(182, dispy_2 + 96, line);
     format6 = x1_windWFormat;
-    sprintf(line, format6, fptodp(wind->w));
+    sprintf(line, format6, (double)(wind->direction.w));
     x1_xglFontDebugPrintf(182, dispy_2 + 104, line);
-    /* Fills the marker for directional winds; this function does not draw it. */
-    if (wind->mode == 1) {
-        marker.from = camera->chasePosition;
-        marker.color[0] = 255;
-        marker.color[1] = 60;
-        marker.color[2] = 60;
-        marker.color[3] = 255;
-        marker.to.x = marker.from.vector.x + wind->x;
-        marker.to.y = marker.from.vector.y + wind->y;
-        marker.to.z = marker.from.vector.z + wind->z;
-        marker.from.vector.w = 0.05f;
-    }
+    /* The original filled a marker for a directional wind here (from the camera's chase
+     * position along the wind) and neither drew nor kept it. It has no effect and is left out. */
     if (csr_1 < 3) {
         x1_xglFontDebugPrintf(150, dispy_2 + csr_1 * 12, x1_cursorMarkerText);
     } else {
@@ -2420,15 +2085,15 @@ void x1_updateWind(WindRecord *wind) {
     if (pad->pressed & PAD_SELECT) {
         wide_text = text_wide;
         format7 = x1_windShakeCommandFormat;
-        sprintf(wide_text, format7, fptodp(wind->offset_a), fptodp(wind->offset_b));
+        sprintf(wide_text, format7, (double)(wind->shake_power), (double)(wind->shake_time));
         switch (wind->mode) {
         case 1:
             format8 = x1_directionalWindCommandFormat;
-            sprintf(wide_text, format8, fptodp(wind->x), fptodp(wind->y), fptodp(wind->z), fptodp(wind->w));
+            sprintf(wide_text, format8, (double)(wind->direction.x), (double)(wind->direction.y), (double)(wind->direction.z), (double)(wind->direction.w));
             break;
         case 2:
             format9 = x1_pointWindCommandFormat;
-            sprintf(wide_text, format9, fptodp(wind->x), fptodp(wind->y), fptodp(wind->z), fptodp(wind->w));
+            sprintf(wide_text, format9, (double)(wind->direction.x), (double)(wind->direction.y), (double)(wind->direction.z), (double)(wind->direction.w));
             break;
         case 0:
             format10 = x1_stopWindCommandFormat;
