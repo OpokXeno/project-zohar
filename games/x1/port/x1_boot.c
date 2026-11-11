@@ -379,6 +379,7 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             size_t length = comma ? (size_t)(comma - (arg + 6)) : strlen(arg + 6);
             int event_id;
             long entrance = 0;
+            int entrance_valid = 1;
 
             if (length >= sizeof(id))
                 length = sizeof(id) - 1;
@@ -388,10 +389,11 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             if (comma) {
                 char *end = 0;
                 entrance = strtol(comma + 1, &end, 0);
-                if (end == comma + 1 || *end != 0 || entrance < 0 || entrance > 0x7FFF)
-                    entrance = -1;
+                /* -1 is the entrance the original's debug menu passes with "Run CF". */
+                if (end == comma + 1 || *end != 0 || entrance < -1 || entrance > 0x7FFF)
+                    entrance_valid = 0;
             }
-            if (event_id < 0 || entrance < 0) {
+            if (event_id < 0 || !entrance_valid) {
                 zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not scene=ID[,ENTRANCE], ignored", arg);
                 continue;
             }

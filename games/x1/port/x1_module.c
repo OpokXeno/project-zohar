@@ -67,6 +67,7 @@ static const char argument_help[] =
     "                         ID is a scene resource script name, cfNNNN (a field place) or evNNNN\n"
     "                         (a cutscene), or the event id as a number. ENTRANCE is the entrance of\n"
     "                         a field place (the second argument of Runtime.jumpCF), 0 by default.\n"
+    "                         -1 keeps the stored entrance, as the original's debug menu does.\n"
     "                         The game state is that of New Game (flags cleared) with the party of\n"
     "                         the original's battle tests (PartyDataInit2)\n"
     "  terminal=1             open the U.M.N. terminal (mail, database, EVS, plug-ins). The session\n"
