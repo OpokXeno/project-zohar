@@ -12,6 +12,7 @@
 #include "main/xgl_cd.h"
 #include "main/xgl_sound.h"
 #include "main/xgl_thread.h"
+#include "x1_sound_hw.h"
 #include "zohar/zlog.h"
 
 #include <stdio.h>
@@ -39,7 +40,25 @@ int x1_xglSoundSendSed(void *sed, int bank);
  * fall on the frame of a load. */
 #define PROBE_START_DELAY 2
 
-typedef enum ProbeKind { PROBE_NONE, PROBE_EFFECT, PROBE_BATTLE_EFFECT, PROBE_MUSIC, PROBE_STREAM, PROBE_MOVIE } ProbeKind;
+/* The sweep: frames each effect is given by default, and the most frames the probe waits for
+ * the voices of the previous effect to fall silent before it starts the next one. */
+#define PROBE_SWEEP_FRAMES 45
+#define PROBE_SWEEP_SETTLE_FRAMES 90
+#define PROBE_SWEEP_RELEASE_FRAMES 8
+
+typedef enum ProbeKind {
+    PROBE_NONE,
+    PROBE_EFFECT,
+    PROBE_BATTLE_EFFECT,
+    PROBE_MUSIC,
+    PROBE_STREAM,
+    PROBE_MOVIE,
+    PROBE_SWEEP_EFFECT,
+    PROBE_SWEEP_BATTLE
+} ProbeKind;
+
+/* The bank or container names of a sweep, separated by '+'. */
+static char sweep_names[65536];
 
 static struct {
     ProbeKind kind;
@@ -51,6 +70,7 @@ static struct {
     int nth;               /* effect: with @N, the Nth playable effect of the bank instead of id */
     int volume;            /* music volume, 0 to 127 */
     int repeat;            /* effect: replay every this many frames, 0 for once */
+    int frames;            /* sweep: frames each effect is given */
 } probe;
 
 static int log_channel(void) {
@@ -142,6 +162,15 @@ int x1_boot_read_sound_probe(const char *spec) {
                        probe.volume <= SOUND_VOLUME_MAX))
                 probe.kind = PROBE_NONE;
         }
+    } else if (n >= 3 && l[0] == 5 && memcmp(f[0], "sweep", 5) == 0) {
+        if (l[1] == 6 && memcmp(f[1], "effect", 6) == 0)
+            probe.kind = PROBE_SWEEP_EFFECT;
+        else if (l[1] == 6 && memcmp(f[1], "battle", 6) == 0)
+            probe.kind = PROBE_SWEEP_BATTLE;
+        copy_path(sweep_names, sizeof(sweep_names), f[2], l[2]);
+        probe.frames = PROBE_SWEEP_FRAMES;
+        if (l[2] == 0 || (n >= 4 && (!field_number(f[3], l[3], &probe.frames) || probe.frames == 0)))
+            probe.kind = PROBE_NONE;
     } else if (n == 2 && l[0] == 6 && memcmp(f[0], "stream", 6) == 0) {
         probe.kind = PROBE_STREAM;
         if (!field_number(f[1], l[1], &probe.id))
@@ -153,7 +182,8 @@ int x1_boot_read_sound_probe(const char *spec) {
     if (probe.kind == PROBE_NONE) {
         zlog_write(log_channel(), ZLOG_WARN,
                    "the game argument 'sound=%s' is not sound=effect,BANK,INDEX[,REPEAT] | battle,FILE,PAIR,INDEX[,REPEAT] "
-                   "| music,PATH[,swd=PATH][,env=BANK][,volume=N] | stream,ID | movie,PATH, ignored",
+                   "| music,PATH[,swd=PATH][,env=BANK][,volume=N] | stream,ID | movie,PATH "
+                   "| sweep,effect|battle,NAME+NAME...[,FRAMES], ignored",
                    spec);
         return 0;
     }
@@ -328,6 +358,199 @@ static void movie_run(void) {
     zlog_write(log_channel(), ZLOG_INFO, "sound probe: the movie '%s' ended", path);
 }
 
+/* ---- The sweep ----
+ *
+ * Plays every effect of a list of banks or battle containers one after another, each alone for
+ * a fixed number of frames, and logs one line per effect: the voices the driver keyed on and how
+ * many of them had a volume, the frames in which a voice was active and in which one was heard
+ * (an envelope level, a volume and a sample all different from 0 in the same frame; a voice that
+ * starts and ends within one frame is not seen there), the largest output sample, and the
+ * entry's bytes, from which the cause of a silent effect can be read. */
+
+typedef struct SweepResult {
+    int keyed;      /* frames in which a voice was active */
+    int heard;      /* frames in which an active voice had level, volume and sample */
+    int max_level;  /* largest envelope level */
+    int max_volume; /* largest absolute voice volume */
+    int peak;       /* largest absolute output sample */
+    int key_ons;    /* voices keyed on */
+    int key_ons_with_volume; /* of those, voices whose volume was not 0 at the key-on */
+} SweepResult;
+
+/* Scans the voices once. Returns the number of active voices. */
+static int sweep_scan(SweepResult *r) {
+    ZaBank *bank = x1_sound_hw_bank();
+    int active = 0;
+    int heard = 0;
+    int v;
+
+    for (v = 0; v < X1_SOUND_HW_VOICES; v++) {
+        ZaVoiceInfo info;
+        int volume;
+
+        za_voice_info(bank, v, &info);
+        if (!info.active)
+            continue;
+        active++;
+        volume = abs(info.volume_left) > abs(info.volume_right) ? abs(info.volume_left) : abs(info.volume_right);
+        if (r != 0) {
+            if (info.envelope > r->max_level)
+                r->max_level = info.envelope;
+            if (volume > r->max_volume)
+                r->max_volume = volume;
+            if (info.envelope != 0 && volume != 0 && info.sample != 0)
+                heard = 1;
+        }
+    }
+    if (r != 0) {
+        r->keyed += active != 0;
+        r->heard += heard;
+    }
+    return active;
+}
+
+/* Plays effect index of the bank in slot and logs the result. sed is the bank's SED. */
+static void sweep_one(const char *name, int pair, int slot, const u8 *sed, int size, int index) {
+    const int offset = sed[0x34 + index * 2] | (sed[0x35 + index * 2] << 8);
+    const int entry_size = sed[offset + 6] | (sed[offset + 7] << 8);
+    SweepResult r;
+    unsigned int key_ons;
+    unsigned int key_ons_with_volume;
+    unsigned int all;
+    unsigned int with_volume;
+    char bytes[3 * 96 + 1];
+    int left = 0;
+    int right = 0;
+    int frame;
+    int k;
+
+    x1_xglSoundEffectStopBank(slot);
+    for (frame = 0; frame < PROBE_SWEEP_SETTLE_FRAMES && sweep_scan(0) != 0; frame++)
+        x1_xglSleep();
+    /* The driver frees a voice some ticks after its envelope reached 0. A track whose voice is
+     * still held cannot key on, so the next effect waits for that too. */
+    sleep_frames(PROBE_SWEEP_RELEASE_FRAMES);
+    memset(&r, 0, sizeof(r));
+    za_bank_take_peak(x1_sound_hw_bank(), &left, &right);
+    x1_sound_hw_key_on_counts(&key_ons, &key_ons_with_volume);
+    x1_xglSoundEffectNormalID((slot << 16) | index, 0);
+    for (frame = 0; frame < probe.frames; frame++) {
+        x1_xglSleep();
+        sweep_scan(&r);
+    }
+    za_bank_take_peak(x1_sound_hw_bank(), &left, &right);
+    r.peak = left > right ? left : right;
+    x1_sound_hw_key_on_counts(&all, &with_volume);
+    r.key_ons = (int)(all - key_ons);
+    r.key_ons_with_volume = (int)(with_volume - key_ons_with_volume);
+    bytes[0] = 0;
+    for (k = 0; k < entry_size && k < 96 && offset + k < size; k++)
+        snprintf(bytes + k * 3, sizeof(bytes) - (size_t)k * 3, "%02x ", sed[offset + k]);
+    zlog_write(log_channel(), ZLOG_INFO,
+               "sweep %s %d %d flags=%02x volume=%d tracks=%d key_ons=%d with_volume=%d keyed=%d heard=%d level=%d "
+               "voice_volume=%d peak=%d entry=%s",
+               name, pair, index, sed[offset], sed[offset + 1], sed[offset + 3], r.key_ons, r.key_ons_with_volume, r.keyed,
+               r.heard, r.max_level, r.max_volume, r.peak, bytes);
+}
+
+/* Every playable entry of one SED in slot. */
+static void sweep_bank(const char *name, int pair, int slot, const u8 *sed, int size) {
+    int count;
+    int i;
+
+    if (size < 0x34 || memcmp(sed, "seds", 4) != 0) {
+        zlog_write(log_channel(), ZLOG_WARN, "sweep %s %d: no effect data", name, pair);
+        return;
+    }
+    if (x1_SoundWork.effect_banks[slot].handle == SOUND_HANDLE_NONE) {
+        zlog_write(log_channel(), ZLOG_WARN, "sweep %s %d: the bank did not load", name, pair);
+        return;
+    }
+    count = sed[0x1A] | (sed[0x1B] << 8);
+    for (i = 1; i < count && 0x34 + i * 2 + 1 < size; i++) {
+        const int offset = sed[0x34 + i * 2] | (sed[0x35 + i * 2] << 8);
+
+        if (offset != 0 && offset + 8 <= size && sed[offset + 3] != 0)
+            sweep_one(name, pair, slot, sed, size, i);
+    }
+}
+
+/* The SED of a loose bank, kept apart from the work area that the loads use. */
+static u8 sweep_sed[0x10000];
+
+static void sweep_run(void) {
+    char *name = sweep_names;
+
+    while (name != 0 && *name != 0) {
+        char *next = strchr(name, '+');
+        char path[256];
+
+        if (next != 0)
+            *next++ = 0;
+        if (probe.kind == PROBE_SWEEP_EFFECT) {
+            int slot = 0;
+            int size;
+
+            x1_SsdSetSegmentAllocMode(0x70000, 0x10000);
+            snprintf(path, sizeof(path), "data\\sound\\sed\\%s.SED", name);
+            if (strcmp(name, "REGIST") == 0) {
+            } else if (x1_xglCdReadFile(path, x1_WorkEnd, 0, 0) > 0) {
+                slot = PROBE_EFFECT_SLOT;
+                x1_xglSoundLoadEffect(name, x1_WorkEnd, slot);
+            } else {
+                /* A bank stored with lower-case extensions (Minislot, which the casino minigame
+                 * reads by its exact name): its SWD and SED sent as the minigame sends them. */
+                slot = PROBE_EFFECT_SLOT;
+                snprintf(path, sizeof(path), "data\\sound\\sed\\%s.swd", name);
+                if (x1_xglCdReadFile(path, x1_WorkEnd, 0, 0) > 0) {
+                    x1_xglSoundSendSwd(x1_WorkEnd, slot);
+                    while (x1_SsdSpuDmaCompleted(0) != 0) {
+                    }
+                }
+                snprintf(path, sizeof(path), "data\\sound\\sed\\%s.sed", name);
+                if (x1_xglCdReadFile(path, x1_WorkEnd, 0, 0) > 0)
+                    x1_xglSoundSendSed(x1_WorkEnd, slot);
+            }
+            size = x1_xglCdReadFile(path, x1_WorkEnd, 0, 0);
+            if (size > 0 && size <= (int)sizeof(sweep_sed)) {
+                memcpy(sweep_sed, x1_WorkEnd, (size_t)size);
+                sleep_frames(PROBE_START_DELAY);
+                sweep_bank(name, 0, slot, sweep_sed, size);
+            } else {
+                zlog_write(log_channel(), ZLOG_WARN, "sweep %s: the effect file cannot be read", name);
+            }
+        } else {
+            const u32 *header = (const u32 *)x1_WorkEnd;
+            int size;
+            u32 count;
+            u32 pair;
+
+            snprintf(path, sizeof(path), "data\\yamamoto\\snd\\sed\\%s.bin", name);
+            size = read_file(path, x1_WorkEnd);
+            count = size > 8 ? header[0] / 2 : 0;
+            for (pair = 0; pair < count; pair++) {
+                const u32 sed_at = header[2 + pair * 2];
+                const u32 swd_at = header[2 + pair * 2 + 1];
+
+                /* Reread: a load of the previous pair may have used the work area. */
+                read_file(path, x1_WorkEnd);
+                if (swd_at >= (u32)size || sed_at >= swd_at || swd_at - sed_at > sizeof(sweep_sed))
+                    continue;
+                memcpy(sweep_sed, x1_WorkEnd + sed_at, swd_at - sed_at);
+                x1_SsdSetSegmentAllocMode(0xA8000, 0x10000);
+                x1_xglSoundSendSwd(x1_WorkEnd + swd_at, PROBE_EFFECT_SLOT);
+                while (x1_SsdSpuDmaCompleted(0) != 0) {
+                }
+                x1_xglSoundSendSed(sweep_sed, PROBE_EFFECT_SLOT);
+                sleep_frames(PROBE_START_DELAY);
+                sweep_bank(name, (int)pair, PROBE_EFFECT_SLOT, sweep_sed, (int)(swd_at - sed_at));
+            }
+        }
+        name = next;
+    }
+    zlog_write(log_channel(), ZLOG_INFO, "sweep: done");
+}
+
 void x1_sound_probe_run(void) {
     int effect = -1;
     int frame = 0;
@@ -338,6 +561,8 @@ void x1_sound_probe_run(void) {
     case PROBE_MUSIC: music_start(); break;
     case PROBE_STREAM: stream_start(); break;
     case PROBE_MOVIE: movie_run(); break;
+    case PROBE_SWEEP_EFFECT:
+    case PROBE_SWEEP_BATTLE: sweep_run(); break;
     default: break;
     }
     if (effect >= 0)

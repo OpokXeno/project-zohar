@@ -107,6 +107,11 @@ int x1_boot_take_minigame(void);
  *                                effect slot 3, at volume N (0 to 127, default 127)
  *   stream,ID                    the stream of Sound.streamPlay(ID) at 48 kHz
  *   movie,NAME                   data\movie\mpeg2\NAME.pss with its sound
+ *   sweep,effect|battle,NAME+NAME...[,FRAMES]  every playable effect of the named banks of
+ *                                data\sound\sed (effect) or containers of data\yamamoto\snd\sed
+ *                                (battle, all pairs) one after another, each alone for FRAMES
+ *                                frames (default 45), with one log line per effect: key-ons,
+ *                                key-ons with a volume, frames heard, output peak, entry bytes
  * Paths are game paths without the extension, and forward slashes stand for backslashes. */
 /* Reads SPEC. Returns 0 and logs when it is not understood. */
 int x1_boot_read_sound_probe(const char *spec);

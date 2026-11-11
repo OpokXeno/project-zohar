@@ -158,7 +158,6 @@ struct Voice {
     bool active = false;
     uint32_t address = 0; /* the block being played */
     uint32_t loop = 0;
-    bool loop_set_by_hand = false;
     uint8_t flags = 0; /* flag byte of the block being played */
     int16_t block[ZA_BLOCK_SAMPLES] = {};
     int sample_index = 0;
@@ -182,6 +181,7 @@ struct Core {
     uint16_t noise_level = 1;
     za::Reverb reverb;
     int32_t depth[2] = {0, 0};
+    int32_t input_volume[2] = {0, 0}; /* external input volume, a plain signed 16-bit value */
 };
 
 struct AddressSlot {
@@ -248,7 +248,9 @@ void load_block(ZaBank *b, Voice &v) {
             b->pending_slots |= 1u << s;
     }
     v.flags = bytes[1];
-    if ((v.flags & ZA_BLOCK_LOOP_START) && !v.loop_set_by_hand)
+    /* A block with the loop start flag copies its address into the loop address whenever the
+     * voice reaches it, also over an address written by hand before. */
+    if (v.flags & ZA_BLOCK_LOOP_START)
         v.loop = v.address;
     decode_block(bytes, v.block, &v.previous1, &v.previous2);
 }
@@ -266,7 +268,6 @@ void key_on(ZaBank *b, int index) {
     v.active = true;
     v.address = v.start;
     v.loop = v.start % static_cast<uint32_t>(b->memory.size());
-    v.loop_set_by_hand = false;
     v.previous1 = v.previous2 = 0;
     v.history[0] = v.history[1] = v.history[2] = 0;
     v.fraction = 0;
@@ -388,11 +389,25 @@ void noise_frame(Core &c) {
 
 /* Mixes one output frame. stream_in holds one stereo frame per stream. */
 void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
-    int32_t total[2] = {0, 0};
+    /* The output of the core mixed last: core 0's is core 1's external input, core 1's is the
+     * output of the bank. */
+    int32_t core_out[2] = {0, 0};
     for (int ci = 0; ci < ZA_CORES; ci++) {
         Core &c = b->cores[ci];
         noise_frame(c);
         int32_t dry[2] = {0, 0}, wet[2] = {0, 0};
+        if (ci > 0) {
+            for (int side = 0; side < 2; side++)
+                dry[side] += (core_out[side] * c.input_volume[side]) >> 15;
+        }
+        if (ci == ZA_CORES - 1) {
+            for (int st = 0; st < ZA_PCM_STREAMS; st++) {
+                const Stream &stream = b->streams[st];
+                for (int side = 0; side < 2; side++)
+                    dry[side] += static_cast<int32_t>(
+                        (static_cast<int64_t>(stream_in[st * 2 + side]) * stream.volume[side]) >> 15);
+            }
+        }
         int32_t previous_output = 0;
         for (int n = 0; n < ZA_VOICES_PER_CORE; n++) {
             const int index = ci * ZA_VOICES_PER_CORE + n;
@@ -443,16 +458,11 @@ void mix_frame(ZaBank *b, const int16_t *stream_in, int16_t *out) {
         for (int side = 0; side < 2; side++) {
             c.master[side].frame();
             const int32_t sum = clamp16(clamp16(dry[side]) + ((reverb_out[side] * c.depth[side]) >> 15));
-            total[side] += (sum * c.master[side].level) >> 15;
+            core_out[side] = clamp16((sum * c.master[side].level) >> 15);
         }
     }
-    for (int s = 0; s < ZA_PCM_STREAMS; s++) {
-        const Stream &st = b->streams[s];
-        total[0] += static_cast<int32_t>((static_cast<int64_t>(stream_in[s * 2]) * st.volume[0]) >> 15);
-        total[1] += static_cast<int32_t>((static_cast<int64_t>(stream_in[s * 2 + 1]) * st.volume[1]) >> 15);
-    }
-    out[0] = static_cast<int16_t>(clamp16(total[0]));
-    out[1] = static_cast<int16_t>(clamp16(total[1]));
+    out[0] = static_cast<int16_t>(core_out[0]);
+    out[1] = static_cast<int16_t>(core_out[1]);
 
     /* Address callbacks of this frame. A callback may change its own slot. A block
      * entered by a key on inside a callback is reported after the next frame. */
@@ -515,6 +525,7 @@ ZaBank *za_bank_create(uint32_t sound_memory_size, int voice_count) {
         c.master[0].set(0x3FFF);
         c.master[1].set(0x3FFF);
     }
+    b->cores[1].input_volume[0] = b->cores[1].input_volume[1] = 0x7FFF;
     return b;
 }
 
@@ -565,10 +576,8 @@ void za_voice_set(ZaBank *b, int voice, const ZaVoiceParams *params, uint32_t di
     Voice &v = b->voices[voice];
     if (dirty_mask & ZA_VOICE_SAMPLE_START)
         v.start = params->sample_start;
-    if (dirty_mask & ZA_VOICE_LOOP_START) {
+    if (dirty_mask & ZA_VOICE_LOOP_START)
         v.loop = params->loop_start % static_cast<uint32_t>(b->memory.size());
-        v.loop_set_by_hand = true;
-    }
     if (dirty_mask & ZA_VOICE_PITCH)
         v.pitch = params->pitch;
     if (dirty_mask & ZA_VOICE_VOLUME_LEFT)
@@ -664,6 +673,14 @@ void za_core_volume(ZaBank *b, int core, int16_t left, int16_t right) {
     Guard guard(b->mutex);
     b->cores[core].master[0].set(static_cast<uint16_t>(left));
     b->cores[core].master[1].set(static_cast<uint16_t>(right));
+}
+
+void za_core_input_volume(ZaBank *b, int core, int16_t left, int16_t right) {
+    if (!valid_core(b, core))
+        return;
+    Guard guard(b->mutex);
+    b->cores[core].input_volume[0] = left;
+    b->cores[core].input_volume[1] = right;
 }
 
 void za_core_noise_clock(ZaBank *b, int core, int clock) {

@@ -6,6 +6,16 @@
  * Output is 48 kHz stereo, 16 bit, saturated. Up to 48 voices in two cores of 24.
  * Voice v belongs to core v / 24 and has bit v % 24 in that core's switch masks.
  *
+ * Signal path, as on the hardware: the output of core 0 is the external input of core 1,
+ * and the output of core 1 is the output of the bank. Each core sums its dry voices and,
+ * for core 1, its external input scaled by the core's input volume and the PCM streams
+ * scaled by their volumes, saturates the sum to 16 bits, adds its reverb output scaled by
+ * the reverb depth (the reverb takes only the core's own voices that send to it), saturates
+ * again and applies its master volume. The output of each core is a 16-bit signal. A voice
+ * of core 0 therefore passes the master volume of core 0, the input volume of core 1 and
+ * the master volume of core 1. Neither the external input nor the streams feed core 1's
+ * reverb.
+ *
  * Sample data is 4-bit ADPCM in 16-byte blocks of 28 samples, read from a sound
  * memory image owned by the bank. Addresses are byte offsets into that image and
  * wrap at its size.
@@ -118,9 +128,11 @@ typedef struct ZaVoiceParams {
 #define ZA_VOICE_ALL 0x7Fu
 
 /* Sets the fields named in dirty_mask. The sample start is used at the next key on.
- * Key on sets the loop address to the sample start. A loop start written after key
- * on replaces it and stays until the next key on: loop start flags in the data are
- * then ignored. Thread safety: any thread. */
+ * The loop address follows the hardware's documented rule: key on sets it to the sample
+ * start, a block with ZA_BLOCK_LOOP_START sets it to that block's address when the voice
+ * reaches the block, and a loop start written here sets it at once. Whichever came last
+ * is used at the next block with ZA_BLOCK_END, so a block with the loop start flag that
+ * the voice reaches after a written loop start replaces it. Thread safety: any thread. */
 void za_voice_set(ZaBank *b, int voice, const ZaVoiceParams *params, uint32_t dirty_mask);
 
 /* Bit v of each mask is voice v. Key on restarts a voice at its sample start with
@@ -175,6 +187,11 @@ void za_voice_info(ZaBank *b, int voice, ZaVoiceInfo *out);
 void za_core_switches(ZaBank *b, int core, uint32_t noise, uint32_t pitch_mod, uint32_t reverb_send, uint32_t dry);
 /* Master volume words of one core. They scale the core's direct mix and its reverb output. */
 void za_core_volume(ZaBank *b, int core, int16_t left, int16_t right);
+/* The volume of a core's external input, a plain signed 16-bit value (0x7FFF passes the
+ * signal with a loss of one part in 32768, negative values invert). Core 1's external
+ * input is the output of core 0. Nothing is connected to core 0's. A new bank has 0x7FFF
+ * on core 1 and 0 on core 0, the values the sound library leaves after its start-up. */
+void za_core_input_volume(ZaBank *b, int core, int16_t left, int16_t right);
 /* The noise clock, 0 to 0x3F: bits 2 to 5 shift, bits 0 to 1 step. Higher is faster. */
 void za_core_noise_clock(ZaBank *b, int core, int clock);
 
@@ -233,9 +250,10 @@ void za_bank_set_tick(ZaBank *b, int frames_per_tick, void (*tick)(void *user), 
 
 /* ---- PCM streams ---- */
 
-/* Two stereo 16-bit inputs at 48 kHz, mixed after the cores and not affected by
- * the master volumes or the reverb. A stream is fed by pushing frames into its
- * ring buffer or by a pull callback. When a stream has no data it is silent. */
+/* Two stereo 16-bit inputs at 48 kHz, the sound data input of core 1: mixed into core
+ * 1's dry sum with their volumes, so core 1's master volume applies to them, and not sent
+ * to its reverb. A stream is fed by pushing frames into its ring buffer or by a pull
+ * callback. When a stream has no data it is silent. */
 
 /* Appends frames to the ring buffer. Returns the number of frames taken, which is
  * less than frames when the buffer is full. Thread safety: any thread. */

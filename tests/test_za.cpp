@@ -95,6 +95,13 @@ int mix_scale(int sample, int envelope, int volume, int master) {
     return (v * master) >> 15;
 }
 
+/* The output of core 0 after core 1: its external input volume (plain, 0x7FFF by default) and
+ * its master volume level (0x7FFE for the default word 0x3FFF). */
+int through_core1(int core0_output, int input = 0x7FFF, int master1 = 0x7FFE) {
+    const int v = (core0_output * input) >> 15;
+    return (v * master1) >> 15;
+}
+
 /* ---- Tests ---- */
 
 void test_create_and_memory() {
@@ -307,12 +314,50 @@ void test_loop_flags() {
         ZTEST_CHECK_EQ(info_of(b, 0).block_address, 0x810);
         ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x810);
 
+        /* A loop start written before the voice reaches a block with the loop start flag is
+         * replaced by that block's address, as the hardware copies the address of every such
+         * block it meets. */
         za_voice_key(b, 1, 0);
         ZaVoiceParams p{};
         p.loop_start = 0x820;
         za_voice_set(b, 0, &p, ZA_VOICE_LOOP_START);
-        render(b, 84);
+        ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x820);
+        render(b, 28);
+        ZTEST_CHECK_EQ(info_of(b, 0).block_address, 0x810);
+        ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x810);
+        render(b, 56);
+        ZTEST_CHECK_EQ(info_of(b, 0).block_address, 0x810);
+
+        /* Written after the last block with the flag, the loop start is used at the end block. */
+        za_voice_key(b, 1, 0);
+        render(b, 30);
+        ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x810);
+        za_voice_set(b, 0, &p, ZA_VOICE_LOOP_START);
+        render(b, 54);
         ZTEST_CHECK_EQ(info_of(b, 0).block_address, 0x820);
+        ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x820);
+
+        /* Key on sets the loop address back to the sample start. A one-shot sample without a
+         * flagged block then loops to its start, and a block with the flag reached later
+         * (here the loop target itself) keeps setting it. */
+        make_block(block, 0, 0, 0, codes);
+        za_bank_write(b, 0x810, block, 16);
+        za_voice_key(b, 1, 0);
+        ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x800);
+        render(b, 84);
+        ZTEST_CHECK_EQ(info_of(b, 0).block_address, 0x800);
+        make_block(block, 0, 0, ZA_BLOCK_LOOP_START, codes);
+        za_bank_write(b, 0x900, block, 16);
+        make_block(block, 0, 0, ZA_BLOCK_END | ZA_BLOCK_REPEAT, codes);
+        za_bank_write(b, 0x910, block, 16);
+        za_voice_key(b, 1, 0);
+        p.loop_start = 0x900;
+        za_voice_set(b, 0, &p, ZA_VOICE_LOOP_START);
+        render(b, 84);
+        ZTEST_CHECK_EQ(info_of(b, 0).block_address, 0x900);
+        ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x900);
+        render(b, 28 * 4);
+        ZTEST_CHECK_EQ(info_of(b, 0).loop_address, 0x900);
         za_bank_destroy(b);
     }
 }
@@ -537,7 +582,7 @@ void test_volumes() {
     for (int level : levels) {
         ZTEST_CHECK_EQ(za_voice_envelope(b, 0), level);
         za_bank_render(b, out, 1);
-        ZTEST_CHECK_EQ(out[0], mix_scale(0x4000, level, 0x7FFE, 0x7FFE));
+        ZTEST_CHECK_EQ(out[0], through_core1(mix_scale(0x4000, level, 0x7FFE, 0x7FFE)));
         ZTEST_CHECK_EQ(out[1], 0);
     }
     /* Left only, right only, both, half, inverted. */
@@ -557,8 +602,8 @@ void test_volumes() {
         za_bank_render(b, out, 1);
         ZTEST_CHECK_EQ(info_of(b, 0).volume_left, c.level_left);
         ZTEST_CHECK_EQ(info_of(b, 0).volume_right, c.level_right);
-        ZTEST_CHECK_EQ(out[0], mix_scale(0x4000, 0x7FFF, c.level_left, 0x7FFE));
-        ZTEST_CHECK_EQ(out[1], mix_scale(0x4000, 0x7FFF, c.level_right, 0x7FFE));
+        ZTEST_CHECK_EQ(out[0], through_core1(mix_scale(0x4000, 0x7FFF, c.level_left, 0x7FFE)));
+        ZTEST_CHECK_EQ(out[1], through_core1(mix_scale(0x4000, 0x7FFF, c.level_right, 0x7FFE)));
     }
     ZTEST_CHECK_EQ(mix_scale(0x4000, 0x7FFF, 0x4000, 0x7FFE), 8190);
 
@@ -566,8 +611,8 @@ void test_volumes() {
     set_voice(b, 0, 0, 0x1000, 0x3FFF, 0x3FFF);
     za_core_volume(b, 0, 0x2000, 0x0800);
     za_bank_render(b, out, 1);
-    ZTEST_CHECK_EQ(out[0], mix_scale(0x4000, 0x7FFF, 0x7FFE, 0x4000));
-    ZTEST_CHECK_EQ(out[1], mix_scale(0x4000, 0x7FFF, 0x7FFE, 0x1000));
+    ZTEST_CHECK_EQ(out[0], through_core1(mix_scale(0x4000, 0x7FFF, 0x7FFE, 0x4000)));
+    ZTEST_CHECK_EQ(out[1], through_core1(mix_scale(0x4000, 0x7FFF, 0x7FFE, 0x1000)));
     za_core_volume(b, 0, 0, 0);
     za_bank_render(b, out, 1);
     ZTEST_CHECK_EQ(out[0], 0);
@@ -601,7 +646,7 @@ void test_volumes() {
     ZTEST_CHECK_EQ(out[0], 0);
     ZTEST_CHECK(out[1] != 0);
 
-    /* The second core mixes into the same output. */
+    /* The second core's voices pass its master volume only. */
     set_voice(b, 0, 0, 0x1000, 0, 0);
     set_voice(b, 24, 0, 0x1000, 0x3FFF, 0x1000);
     za_voice_key(b, 1ull << 24, 0);
@@ -613,8 +658,11 @@ void test_volumes() {
     za_bank_render(b, out, 1);
     ZTEST_CHECK_EQ(out[0], 0);
 
-    /* The sum of many loud voices saturates instead of wrapping: first inside one
-     * core, before its master volume, then in the sum of the cores. */
+    /* The sum of many loud voices saturates instead of wrapping: inside core 0 before its
+     * master volume, then inside core 1, where core 0's output joins core 1's voices, before
+     * core 1's master volume. With core 1's master at 0 nothing of core 0 is heard either. */
+    za_voice_key(b, 0, 1ull << 24);
+    render(b, 10);
     for (int v = 0; v < 8; v++) {
         set_voice(b, v, 0, 0x1000, 0x3FFF, 0x6000);
         set_voice(b, 24 + v, 0, 0x1000, 0x3FFF, 0x6000);
@@ -622,14 +670,17 @@ void test_volumes() {
     za_voice_key(b, 0xFF, 0);
     render(b, 4);
     za_bank_render(b, out, 1);
-    ZTEST_CHECK_EQ(out[0], (32767 * 0x7FFE) >> 15);
-    ZTEST_CHECK_EQ(out[1], (-32768 * 0x7FFE) >> 15);
+    ZTEST_CHECK_EQ(out[0], 0);
+    ZTEST_CHECK_EQ(out[1], 0);
     za_core_volume(b, 1, 0x3FFF, 0x3FFF);
+    za_bank_render(b, out, 1);
+    ZTEST_CHECK_EQ(out[0], through_core1((32767 * 0x7FFE) >> 15));
+    ZTEST_CHECK_EQ(out[1], through_core1((-32768 * 0x7FFE) >> 15));
     za_voice_key(b, 0xFFull << 24, 0);
     render(b, 4);
     za_bank_render(b, out, 1);
-    ZTEST_CHECK_EQ(out[0], 32767);
-    ZTEST_CHECK_EQ(out[1], -32768);
+    ZTEST_CHECK_EQ(out[0], (32767 * 0x7FFE) >> 15);
+    ZTEST_CHECK_EQ(out[1], (-32768 * 0x7FFE) >> 15);
     za_bank_destroy(b);
 }
 
@@ -791,6 +842,105 @@ void test_address_callback() {
     za_bank_destroy(b);
 }
 
+/* The signal path: core 0's output is core 1's external input. */
+void test_core_routing() {
+    ZaBank *b = new_bank();
+    int codes[28];
+    constant_codes(codes, 4); /* 0x4000 */
+    uint8_t block[16];
+    make_block(block, 0, 0, ZA_BLOCK_LOOP_START | ZA_BLOCK_END | ZA_BLOCK_REPEAT, codes);
+    za_bank_write(b, 0, block, 16);
+    int16_t out[2];
+    const int full = 0x7FFF; /* envelope after the attack */
+
+    /* One voice on core 0 and one on core 1, each alone. */
+    set_voice(b, 0, 0, 0x1000, 0x3FFF, 0x3FFF);
+    set_voice(b, 24, 0, 0x1000, 0x3FFF, 0x3FFF);
+    za_voice_key(b, 1, 0);
+    render(b, 4);
+    za_bank_render(b, out, 1);
+    const int core0_alone = through_core1(mix_scale(0x4000, full, 0x7FFE, 0x7FFE));
+    ZTEST_CHECK_EQ(out[0], core0_alone);
+    ZTEST_CHECK_EQ(core0_alone, 16379); /* 0x4000 through four volumes of about one */
+
+    /* Core 1's master volume scales core 0's voices too: a master of half on both cores
+     * gives core 0's voices a quarter, core 1's voices a half. */
+    za_core_volume(b, 0, 0x2000, 0x2000);
+    za_core_volume(b, 1, 0x2000, 0x2000);
+    za_bank_render(b, out, 1);
+    ZTEST_CHECK_EQ(out[0], through_core1(mix_scale(0x4000, full, 0x7FFE, 0x4000), 0x7FFF, 0x4000));
+    ZTEST_CHECK_EQ(out[0], 4095);
+    za_voice_key(b, 0, 1);
+    render(b, 200);
+    za_voice_key(b, 1ull << 24, 0);
+    render(b, 4);
+    za_bank_render(b, out, 1);
+    ZTEST_CHECK_EQ(out[0], mix_scale(0x4000, full, 0x7FFE, 0x4000));
+    ZTEST_CHECK_EQ(out[0], 8191);
+
+    /* Core 1's input volume scales core 0's output only, and inverts it when negative, as the
+     * driver's surround mode does on the right side. */
+    za_core_volume(b, 0, 0x3FFF, 0x3FFF);
+    za_core_volume(b, 1, 0x3FFF, 0x3FFF);
+    za_voice_key(b, 0, 1ull << 24);
+    render(b, 200);
+    za_voice_key(b, 1, 0);
+    render(b, 4);
+    za_core_input_volume(b, 1, 0x4000, -0x7FFF);
+    za_bank_render(b, out, 1);
+    ZTEST_CHECK_EQ(out[0], through_core1(mix_scale(0x4000, full, 0x7FFE, 0x7FFE), 0x4000));
+    ZTEST_CHECK_EQ(out[1], through_core1(mix_scale(0x4000, full, 0x7FFE, 0x7FFE), -0x7FFF));
+    ZTEST_CHECK(out[1] < 0);
+    za_core_input_volume(b, 1, 0, 0);
+    za_bank_render(b, out, 1);
+    ZTEST_CHECK_EQ(out[0], 0);
+    /* Core 0's own input volume has nothing connected to it. */
+    za_core_input_volume(b, 0, 0x7FFF, 0x7FFF);
+    za_core_input_volume(b, 1, 0x7FFF, 0x7FFF);
+    za_bank_render(b, out, 1);
+    ZTEST_CHECK_EQ(out[0], core0_alone);
+
+    /* A master fade on both cores: core 0's voices fall with the square of the fade. */
+    za_core_volume(b, 0, 0x1000, 0x1000); /* level 0x2000, a quarter */
+    za_core_volume(b, 1, 0x1000, 0x1000);
+    za_bank_render(b, out, 1);
+    ZTEST_CHECK_EQ(out[0], through_core1(mix_scale(0x4000, full, 0x7FFE, 0x2000), 0x7FFF, 0x2000));
+    ZTEST_CHECK_EQ(out[0], 1023); /* -24.1 dB against 16379, a quarter is -12.0 dB */
+    za_core_volume(b, 0, 0x3FFF, 0x3FFF);
+    za_core_volume(b, 1, 0x3FFF, 0x3FFF);
+
+    /* Core 0's reverb returns into core 0's output, so it reaches the output through core 1's
+     * input, and core 1's reverb does not take core 0's output: with core 1's reverb on and
+     * core 0's off, a voice of core 0 that sends to the reverb is heard dry only. */
+    ZaReverbParams r{};
+    r.type = ZA_REVERB_ECHO;
+    r.depth_left = r.depth_right = 0x7FFF;
+    za_reverb_set(b, 1, &r);
+    za_reverb_enable(b, 1, true);
+    za_core_switches(b, 0, 0, 0, 1, 1);
+    std::vector<int16_t> tail;
+    za_voice_key(b, 0, 1);
+    render(b, 8, &tail);
+    tail.clear();
+    render(b, 48000, &tail);
+    bool silent = true;
+    for (int16_t v : tail)
+        silent = silent && v == 0;
+    ZTEST_CHECK(silent);
+    /* The same voice on core 1 does feed core 1's reverb: its echo is heard after the voice ends. */
+    za_core_switches(b, 1, 0, 0, 1, 1);
+    za_voice_key(b, 1ull << 24, 0);
+    render(b, 8);
+    za_voice_key(b, 0, 1ull << 24);
+    tail.clear();
+    render(b, 48000, &tail);
+    int peak = 0;
+    for (size_t i = 2000; i < tail.size(); i++)
+        peak = std::max(peak, std::abs(static_cast<int>(tail[i])));
+    ZTEST_CHECK(peak > 100);
+    za_bank_destroy(b);
+}
+
 int pull_calls = 0;
 int pull_constant(void *user, int16_t *out, int frames) {
     pull_calls++;
@@ -811,13 +961,18 @@ void test_pcm_streams() {
         ramp[static_cast<size_t>(i) * 2] = static_cast<int16_t>(i * 100);
         ramp[static_cast<size_t>(i) * 2 + 1] = static_cast<int16_t>(-i * 300);
     }
-    /* Unity volume passes the samples unchanged. */
+    /* The streams enter core 1 and pass its master volume (level 0x7FFE for the default word):
+     * a unity stream volume passes the samples with core 1's master applied only. */
+    auto master1 = [](int x) { return (x * 0x7FFE) >> 15; };
     ZTEST_CHECK_EQ(za_pcm_stream_write(b, 0, ramp.data(), 100), 100);
     ZTEST_CHECK_EQ(za_pcm_stream_queued(b, 0), 100);
     std::vector<int16_t> out;
     render(b, 120, &out);
     ZTEST_CHECK_EQ(za_pcm_stream_queued(b, 0), 0);
-    ZTEST_CHECK(std::memcmp(out.data(), ramp.data(), 200 * sizeof(int16_t)) == 0);
+    int mismatches = 0;
+    for (size_t i = 0; i < 200; i++)
+        mismatches += out[i] != master1(ramp[i]);
+    ZTEST_CHECK_EQ(mismatches, 0);
     bool silent = true;
     for (size_t i = 200; i < 240; i++)
         silent = silent && out[i] == 0;
@@ -828,23 +983,29 @@ void test_pcm_streams() {
     za_pcm_stream_write(b, 0, ramp.data(), 100);
     out.clear();
     render(b, 100, &out);
-    int mismatches = 0;
+    mismatches = 0;
     for (int i = 0; i < 100; i++) {
-        if (out[static_cast<size_t>(i) * 2] != i * 50)
+        if (out[static_cast<size_t>(i) * 2] != master1(i * 50))
             mismatches++;
-        if (out[static_cast<size_t>(i) * 2 + 1] != (-i * 300 * -0x2000) >> 15)
+        if (out[static_cast<size_t>(i) * 2 + 1] != master1((-i * 300 * -0x2000) >> 15))
             mismatches++;
     }
     ZTEST_CHECK_EQ(mismatches, 0);
 
-    /* The master volume of the cores does not touch the streams. */
+    /* Core 0's master volume does not touch the streams, core 1's does. */
     za_core_volume(b, 0, 0, 0);
-    za_core_volume(b, 1, 0, 0);
     za_pcm_stream_set_volume(b, 0, ZA_PCM_VOLUME_UNITY, ZA_PCM_VOLUME_UNITY);
     za_pcm_stream_write(b, 0, ramp.data() + 20, 1);
     out.clear();
     render(b, 1, &out);
-    ZTEST_CHECK_EQ(out[0], 1000);
+    ZTEST_CHECK_EQ(out[0], master1(1000));
+    za_core_volume(b, 1, 0x2000, 0);
+    za_pcm_stream_write(b, 0, ramp.data() + 20, 1);
+    out.clear();
+    render(b, 1, &out);
+    ZTEST_CHECK_EQ(out[0], 500);
+    ZTEST_CHECK_EQ(out[1], 0);
+    za_core_volume(b, 1, 0x3FFF, 0x3FFF);
 
     /* The second stream by pull callback, mixed with the first. */
     int available = 150;
@@ -858,8 +1019,8 @@ void test_pcm_streams() {
     ZTEST_CHECK_EQ(available, 0);
     mismatches = 0;
     for (int i = 0; i < 200; i++) {
-        int left = (i < 100 ? i * 100 : 0) + (i < 150 ? 500 : 0);
-        int right = (i < 100 ? -i * 300 : 0) + (i < 150 ? -1000 : 0);
+        int left = master1((i < 100 ? i * 100 : 0) + (i < 150 ? 500 : 0));
+        int right = master1((i < 100 ? -i * 300 : 0) + (i < 150 ? -1000 : 0));
         if (out[static_cast<size_t>(i) * 2] != left || out[static_cast<size_t>(i) * 2 + 1] != right)
             mismatches++;
     }
@@ -1246,6 +1407,7 @@ int main() {
     test_interpolation_table();
     test_key();
     test_address_callback();
+    test_core_routing();
     test_pcm_streams();
     test_tick();
     test_noise_and_pitch_modulation();

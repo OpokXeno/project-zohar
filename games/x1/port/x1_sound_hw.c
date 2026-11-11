@@ -44,6 +44,11 @@ typedef struct SoundHw {
     int block_bytes;
     int block_position; /* byte offset of the block being played */
     int block_frame;    /* frame inside that block, 0 to 255 */
+
+    /* Key-ons since the start, for the sound probe: all of them, and those of voices whose
+     * volume words were not both 0. */
+    unsigned int key_ons;
+    unsigned int key_ons_with_volume;
 } SoundHw;
 
 static SoundHw hw;
@@ -219,18 +224,31 @@ static uint64_t core_mask(int core, unsigned int mask) {
     return (uint64_t)(mask & 0xffffff) << (core * X1_SOUND_HW_CORE_VOICES);
 }
 
-/* Voices keyed on since the start, for the run report. */
-static unsigned long keyed_voices;
-
 void x1_sound_hw_key_on(int core, unsigned int mask) {
-    if (core_valid(core)) {
-        keyed_voices += (unsigned long)__builtin_popcount(mask & 0xFFFFFFu);
-        za_voice_key(hw.bank, core_mask(core, mask), 0);
+    int n;
+
+    if (!core_valid(core))
+        return;
+    for (n = 0; n < X1_SOUND_HW_CORE_VOICES; n++) {
+        ZaVoiceInfo info;
+
+        if (!(mask & (1u << n)))
+            continue;
+        za_voice_info(hw.bank, core * X1_SOUND_HW_CORE_VOICES + n, &info);
+        hw.key_ons++;
+        if (info.volume_left != 0 || info.volume_right != 0)
+            hw.key_ons_with_volume++;
     }
+    za_voice_key(hw.bank, core_mask(core, mask), 0);
+}
+
+void x1_sound_hw_key_on_counts(unsigned int *all, unsigned int *with_volume) {
+    *all = hw.key_ons;
+    *with_volume = hw.key_ons_with_volume;
 }
 
 unsigned long x1_sound_hw_keyed_voices(void) {
-    return keyed_voices;
+    return hw.key_ons;
 }
 
 void x1_sound_hw_key_off(int core, unsigned int mask) {
@@ -273,6 +291,11 @@ void x1_sound_hw_dry(int core, unsigned int mask) {
 void x1_sound_hw_master_volume(int core, int left, int right) {
     if (core_valid(core))
         za_core_volume(hw.bank, core, (int16_t)left, (int16_t)right);
+}
+
+void x1_sound_hw_input_volume(int core, int left, int right) {
+    if (core_valid(core))
+        za_core_input_volume(hw.bank, core, (int16_t)left, (int16_t)right);
 }
 
 /* ---- Reverb ---- */

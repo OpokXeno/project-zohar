@@ -28,6 +28,8 @@
  *   reverb send and dry masks     for the reverb send and for the dry mix. The driver always
  *                                 writes the same value to both, so one mask of each is kept.
  *   master volume of a core       za_core_volume. A volume word, 0x3FFF is full scale.
+ *   external input volume         za_core_input_volume. A plain signed 16-bit volume. Core 1's
+ *   of a core                     external input is the output of core 0.
  *   reverb attributes of a core   za_reverb_set: room type 0 to 9, depth left and right
  *                                 (0x7FFF full, negative inverts), delay and feedback.
  *   reverb enable of a core       za_reverb_enable.
@@ -37,10 +39,11 @@
  *                                 the second core's address register).
  *
  * Registers of the original that have no counterpart and are accepted without effect: the
- * digital output mode, the mixer routing bits of a core, the volume of the first core's
- * output into the second core, the end address of a reverb work area (the bank owns the
- * work buffers of its reverbs) and the clearing of that work area (the bank clears it when
- * the room type changes).
+ * digital output mode, the end address of a reverb work area (the bank owns the work
+ * buffers of its reverbs) and the clearing of that work area (the bank clears it when the
+ * room type changes). The mixer routing bits of a core have no counterpart either: the
+ * bank's routing is fixed to the one the driver leaves at start-up (core 0's output into
+ * core 1's direct mix only, the block input into core 1's direct mix only).
  *
  * Threads. The bank has one recursive mutex. The tick, the address handler and the block
  * handler run on the thread that renders the bank, with the mutex held. A caller on another
@@ -98,12 +101,16 @@ int x1_sound_hw_voice_level(int voice);
 void x1_sound_hw_key_on(int core, unsigned int mask);
 /* How many voices were keyed on since the start (the run report counts the sounds started). */
 unsigned long x1_sound_hw_keyed_voices(void);
+/* Key-ons since the start: all of them, and those of voices whose volume was not 0 at the key-on.
+ * For the sound probe. */
+void x1_sound_hw_key_on_counts(unsigned int *all, unsigned int *with_volume);
 void x1_sound_hw_key_off(int core, unsigned int mask);
 void x1_sound_hw_pitch_modulation(int core, unsigned int mask);
 void x1_sound_hw_noise(int core, unsigned int mask);
 void x1_sound_hw_reverb_send(int core, unsigned int mask);
 void x1_sound_hw_dry(int core, unsigned int mask);
 void x1_sound_hw_master_volume(int core, int left, int right);
+void x1_sound_hw_input_volume(int core, int left, int right);
 
 /* ---- Reverb ---- */
 

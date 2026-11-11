@@ -23,7 +23,9 @@ void x1_SsdInitOutputControl(void) {
     x1_SsdSetAudioAttenuator(128);
     x1_SsdSetCDMixingReverb(0, 1);
     /* The original also set the digital output mode and cleared two routing bits of each core's
-     * mixer here. The voice bank has neither. */
+     * mixer here (bits 4 and 5 of MMIX: after them neither core 1's external input, the output
+     * of core 0, nor the block input reaches a reverb). The voice bank has no output mode and
+     * its routing is fixed to the state these writes leave. */
 }
 
 /* Switches to the output mode (stereo or surround), then refreshes the reverb depths, voice volumes and core 1 output
@@ -44,14 +46,8 @@ void x1_ssd_SsdSetOutputMode(int mode) {
         left = SSD_SPU_VOLUME_MAX;
         right = -SSD_SPU_VOLUME_MAX;
     }
-    /*
-     * The original wrote left and right as the volume of the first core's output inside the
-     * second core, which inverted one side of it in surround mode. The voice bank mixes both
-     * cores directly, so the values are computed and not used. The game never selects
-     * surround mode.
-     */
-    (void)left;
-    (void)right;
+    /* The volume of core 0's output inside core 1, which inverts one side of it in surround mode. */
+    x1_sound_hw_input_volume(1, left, right);
 }
 
 /* Sets the master volume: applied at once when frames is 0, otherwise faded over frames. */
