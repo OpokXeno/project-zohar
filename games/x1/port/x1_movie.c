@@ -2,6 +2,7 @@
 #include "x1_movie.h"
 #include "x1_files.h"
 #include "x1_frame.h"
+#include "x1_run_report.h"
 #include "x1_sound_hw.h"
 
 #include "zohar/zfs.h"
@@ -271,9 +272,12 @@ int x1_movie_open(const void *work, const char *path, X1MovieInfo *info) {
                 movie->key[index] = '\\';
         }
     }
-    if (open_decoder(movie->key, &movie->decoder, &local) != 0)
+    if (open_decoder(movie->key, &movie->decoder, &local) != 0) {
+        x1_run_report_movie(movie->key, X1_RUN_MOVIE_FAILED);
         return -1;
+    }
     movie->work = work;
+    x1_run_report_movie(movie->key, X1_RUN_MOVIE_OPENED);
     if (movie->decoder.stream != 0) {
         ZvPssAudioInfo sound;
 
@@ -449,6 +453,7 @@ void x1_movie_close(const void *work) {
 
     if (movie == 0)
         return;
+    x1_run_report_movie(movie->key, X1_RUN_MOVIE_CLOSED);
     x1_movie_clock_follow_sound(work, 0);
     if (stream_state.work == work)
         stream_state.work = 0;
@@ -496,6 +501,10 @@ ZrImage *x1_movie_image(const void *work) {
     Movie *movie = find(work);
 
     return movie != 0 ? movie->image : 0;
+}
+
+int x1_movie_stream_open(void) {
+    return stream_state.work != 0;
 }
 
 int x1_movie_open_count(void) {

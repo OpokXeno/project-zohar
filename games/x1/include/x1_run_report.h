@@ -84,6 +84,71 @@ int x1_battle_report_active(void);
 void x1_battle_report_frame(void);
 void x1_battle_report_write(FILE *file, int map, int set);
 
+/* ---- The scene section ----
+ *
+ * What the scripts of the session did: the text windows and choice menus they opened (the
+ * natives Window.create and Menu.create), the texts they printed, the last native called,
+ * the movies opened (by the movie module, with the frames they were open), the effect
+ * schedulers started and the sound voices keyed on. */
+enum {
+    X1_RUN_MOVIE_OPENED = 1,
+    X1_RUN_MOVIE_FAILED = 2, /* the file is missing or cannot be decoded */
+    X1_RUN_MOVIE_CLOSED = 3,
+};
+void x1_run_report_movie(const char *name, int event);
+
+/* ---- The end of the scene's event (game argument end=1) ----
+ *
+ * With end=1 the program ends when the event that the session started in is over, and the
+ * report says how it ended (its "end" section):
+ *   jump       a script asked for a move to another scene (Runtime.jumpCF, jumpEvent,
+ *              evsExit) or the scene changed: the target scene and entrance
+ *   battle     a script started a battle (Runtime.execBattle: stage and monster set) or a
+ *              field enemy did (the encounter record): the battle is not played
+ *   minigame   a script started a minigame (Runtime.minigameExec)
+ *   control    the field gave the player control: the conditions under which game.c lets
+ *              Start and Triangle open the pause screen and the menu hold, after the first
+ *              settle frames of the session
+ *   game_over  the game over flag was set (a lost battle, the scene ids 9998 and 9999)
+ *   title      the play session returned to the title
+ *   stall      for stall frames no script native was called and no full-screen movie
+ *              played: the scripts wait for something that does not come
+ *   frames     none of these before the frame limit (--frames)
+ * Keys: stall=N (frames, 1800 by default), settle=N (frames, 60 by default). The section is
+ * written only by a run with --report. */
+void x1_run_report_end_setup(int stall_frames, int settle_frames);
+/* True when end=1 was given. */
+int x1_run_report_end_asked(void);
+/* The field calls it when it would let the player open the menu (game.c). With end=1 and
+ * after the settle frames the run ends there and it does not return. Returns 0 otherwise. */
+int x1_run_report_field_control(void);
+
+/* For the report itself. The end state and the movie notes live in x1_scene_report.c, which
+ * depends on the base library only, so that the field and the movie module that call it do
+ * not bring the whole report into the tests that link a part of the game. */
+enum {
+    X1_SCENE_END_NONE,
+    X1_SCENE_END_JUMP,         /* a: the target event id, b: the entrance */
+    X1_SCENE_END_BATTLE,       /* a: the stage, b: the monster set (Runtime.execBattle) */
+    X1_SCENE_END_FIELD_BATTLE, /* a: the stage, b: the monster set (the encounter record) */
+    X1_SCENE_END_MINIGAME,     /* a: the minigame number */
+    X1_SCENE_END_CONTROL,
+    X1_SCENE_END_GAME_OVER,
+    X1_SCENE_END_TITLE,
+    X1_SCENE_END_STALL,
+};
+/* The report runs (x1_run_report_start was called). */
+void x1_scene_report_enable(void);
+/* Once per round of the game's threads, in_game while the play session runs. */
+void x1_scene_report_frame(int in_game);
+/* Ends the run for reason. The first reason counts. On a thread of the game the call does not
+ * return: the thread is parked until the program ends. */
+void x1_scene_report_end(int reason, int a, int b);
+unsigned long x1_scene_report_stall_frames(void);
+/* The "end" member and the "movies" member of the report. */
+void x1_scene_report_write_end(FILE *file, unsigned long frames);
+void x1_scene_report_write_movies(FILE *file, unsigned long frames);
+
 /* Starts the counters that need a log sink and a native hook. path is where
  * x1_run_report_write writes. Null does nothing. */
 void x1_run_report_start(const char *path);

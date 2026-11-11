@@ -890,6 +890,12 @@ if(TARGET zohar_x1_main)
     target_link_options(test_x1_battle_dmgscript PRIVATE -Wl,--allow-multiple-definition)
     add_test(NAME test_x1_battle_dmgscript COMMAND test_x1_battle_dmgscript)
 
+    # The end of a scene's event for automated runs (end=1): the settle frames, the first end
+    # that counts and the report's end and movie members (no game data needed).
+    add_executable(test_x1_scene_report test_x1_scene_report.c)
+    target_link_libraries(test_x1_scene_report PRIVATE zohar_x1_port zohar_x1_flags zohar_base)
+    add_test(NAME test_x1_scene_report COMMAND test_x1_scene_report)
+
     # The optional fixes and raised limits: both behaviours of each option, the battle's file
     # areas against the sizes of the user's files.
     if(TARGET zohar_x1_ov01)

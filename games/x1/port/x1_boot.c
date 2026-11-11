@@ -331,6 +331,42 @@ int x1_boot_scene_event_id(const char *text) {
     return base + (int)value;
 }
 
+/* Reads 1[,stall=N,settle=N] of end= (x1_run_report.h). Returns 0 for a text that is not that. */
+static int read_end(const char *text) {
+    char copy[96];
+    char *field, *next;
+    long value, stall = 0, settle = -1;
+
+    if (strlen(text) >= sizeof(copy))
+        return 0;
+    strcpy(copy, text);
+    next = strchr(copy, ',');
+    if (next)
+        *next++ = 0;
+    if (strcmp(copy, "1") != 0)
+        return strcmp(copy, "0") == 0 && next == 0;
+    for (field = next; field; field = next) {
+        char *equals;
+
+        next = strchr(field, ',');
+        if (next)
+            *next++ = 0;
+        equals = strchr(field, '=');
+        if (!equals)
+            return 0;
+        *equals++ = 0;
+        if (strcmp(field, "stall") == 0 && read_number(equals, 1, 10000000, &value))
+            stall = value;
+        else if (strcmp(field, "settle") == 0 && read_number(equals, 0, 100000, &value))
+            settle = value;
+        else
+            return 0;
+    }
+    x1_run_report_end_setup((int)stall, (int)settle);
+    zlog_write(log_channel(), ZLOG_INFO, "the program ends when the scene's event ends");
+    return 1;
+}
+
 void x1_boot_read_arguments(int argc, const char *const *argv) {
     int i;
 
@@ -396,6 +432,12 @@ void x1_boot_read_arguments(int argc, const char *const *argv) {
             }
         } else if (strncmp(arg, "sound=", 6) == 0) {
             x1_boot_read_sound_probe(arg + 6);
+        } else if (strncmp(arg, "end=", 4) == 0) {
+            if (!read_end(arg + 4)) {
+                zlog_write(log_channel(), ZLOG_WARN, "the game argument '%s' is not end=1[,stall=N,settle=N], ignored",
+                           arg);
+                continue;
+            }
         } else if (read_test_argument(arg)) {
         } else {
             zlog_write(log_channel(), ZLOG_WARN, "unknown game argument '%s' is ignored", arg);

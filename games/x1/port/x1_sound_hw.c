@@ -219,9 +219,18 @@ static uint64_t core_mask(int core, unsigned int mask) {
     return (uint64_t)(mask & 0xffffff) << (core * X1_SOUND_HW_CORE_VOICES);
 }
 
+/* Voices keyed on since the start, for the run report. */
+static unsigned long keyed_voices;
+
 void x1_sound_hw_key_on(int core, unsigned int mask) {
-    if (core_valid(core))
+    if (core_valid(core)) {
+        keyed_voices += (unsigned long)__builtin_popcount(mask & 0xFFFFFFu);
         za_voice_key(hw.bank, core_mask(core, mask), 0);
+    }
+}
+
+unsigned long x1_sound_hw_keyed_voices(void) {
+    return keyed_voices;
 }
 
 void x1_sound_hw_key_off(int core, unsigned int mask) {

@@ -57,6 +57,9 @@ void x1_movie_close(const void *work);
 ZrImage *x1_movie_image(const void *work);
 /* Movies open at the moment. */
 int x1_movie_open_count(void);
+/* True while a program stream movie (a movie with its own sound, the scenes' full-screen
+ * movies) is open. */
+int x1_movie_stream_open(void);
 
 /* ---- The sound of a program stream movie ----
  *

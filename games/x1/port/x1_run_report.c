@@ -2,13 +2,18 @@
 #include "x1_run_report.h"
 
 #include "x1_boot.h"
+#include "x1_effect.h"
 #include "x1_frame.h"
+#include "x1_movie.h"
+#include "x1_sound_hw.h"
 #include "x1_script_debug.h"
 #include "x1_script_mem.h"
 #include "main/find_native_method.h"
+#include "main/game.h"
 #include "main/game_loop_state.h"
 #include "main/init_vm.h"
 #include "main/jni.h"
+#include "main/runtime.h"
 #include "main/script.h"
 
 #include "zohar/zlog.h"
@@ -112,6 +117,19 @@ static int scriptCount;
 static unsigned long sceneEntryFrame;
 static int sceneEntered;
 
+/* ---- The scene section and the end of the event ---- */
+
+#define NATIVE_NAME 96
+
+static unsigned long windowsCreated, windowPrints, menusCreated;
+static char lastNative[NATIVE_NAME];
+static unsigned long lastNativeFrame;
+/* The last frame the scene did something: a native call, or a full-screen movie playing (a
+ * scene's resource script plays its movies one after the other before it starts a script). */
+static unsigned long lastBusyFrame;
+static unsigned long effectsStarted;
+static int effectSchedulers, effectSchedulersMax;
+
 static void log_sink(void *user, int channel, int level, const char *text) {
     const char *name = zlog_channel_name(channel);
     int i;
@@ -140,8 +158,70 @@ static void log_sink(void *user, int channel, int level, const char *text) {
     messageCount++;
 }
 
+/* What a script native means for the scene section and the end of the event. Returns 1 when
+ * the native must not run (the run ends at it). */
+static int note_native(JavaMethod *method, const VMSlot *arguments) {
+    char name[NATIVE_NAME];
+
+    if (!x1_nativeMethodName(method, name, sizeof(name)))
+        snprintf(name, sizeof(name), "?");
+    memcpy(lastNative, name, sizeof(lastNative));
+    lastNativeFrame = lastBusyFrame = frames;
+    if (strncmp(name, "Java_xeno_util_Window_create_", 29) == 0)
+        windowsCreated++;
+    else if (strncmp(name, "Java_xeno_util_Window_print_", 28) == 0)
+        windowPrints++;
+    else if (strncmp(name, "Java_xeno_util_Menu_create_", 27) == 0)
+        menusCreated++;
+    else if (x1_run_report_end_asked() && strncmp(name, "Java_xeno_util_Runtime_execBattle_", 34) == 0) {
+        x1_scene_report_end(X1_SCENE_END_BATTLE, arguments[0].i, arguments[1].i);
+        return 1;
+    } else if (x1_run_report_end_asked() && strncmp(name, "Java_xeno_util_Runtime_minigameExec_", 36) == 0) {
+        x1_scene_report_end(X1_SCENE_END_MINIGAME, arguments[0].i, 0);
+        return 1;
+    }
+    return 0;
+}
+
+/* The end conditions that the state of the game shows, once per frame. */
+static void check_end(void) {
+    int destination, entrance;
+
+    if (!x1_run_report_end_asked())
+        return;
+    if (x1_boot_session_ends() > 0) {
+        x1_scene_report_end(X1_SCENE_END_TITLE, 0, 0);
+        return;
+    }
+    if (!sceneEntered)
+        return;
+    if (x1_GameLoopState.flags & GAME_FLAG_GAME_OVER) {
+        x1_scene_report_end(X1_SCENE_END_GAME_OVER, 0, 0);
+        return;
+    }
+    if (x1_RuntimeJumpPending(&destination, &entrance)) {
+        x1_scene_report_end(X1_SCENE_END_JUMP, destination & ~0xF0000, entrance);
+        return;
+    }
+    if (visitCount > 1) {
+        x1_scene_report_end(X1_SCENE_END_JUMP, visits[visitCount - 1].event_id, x1_GameLoopState.entrance);
+        return;
+    }
+    if (x1_GameLoopState.kind == GAME_MODE_CF_MAIN && x1_GameLoopState.event_sub_id != 0) {
+        x1_scene_report_end(X1_SCENE_END_FIELD_BATTLE, x1_GameLoopState.encount.map_number,
+                            x1_GameLoopState.encount.monster_set_number);
+        return;
+    }
+    if (x1_movie_stream_open())
+        lastBusyFrame = frames;
+    if (frames - lastBusyFrame >= x1_scene_report_stall_frames())
+        x1_scene_report_end(X1_SCENE_END_STALL, 0, 0);
+}
+
 static int native_hook(JThread *thread, JavaMethod *method, VMSlot *arguments, VMSlot *result, int bound) {
     nativeCalls++;
+    if (note_native(method, arguments))
+        return 1;
     if (!bound) {
         int i;
 
@@ -176,6 +256,7 @@ void x1_run_report_start(const char *path) {
     if (!path || reportPath)
         return;
     reportPath = path;
+    x1_scene_report_enable();
     zlog_add_sink(log_sink, 0);
     nextHook = x1_setNativeHook(native_hook);
 }
@@ -208,8 +289,11 @@ void x1_run_report_frame(void) {
         nativeCallsAtFrame[0] = nativeCalls;
         nativeCallsAtFrame[1] = frames;
     }
-    if (!in_game)
+    x1_scene_report_frame(in_game);
+    if (!in_game) {
+        check_end();
         return;
+    }
     if (!sceneEntered) {
         sceneEntered = 1;
         sceneEntryFrame = frames;
@@ -244,6 +328,17 @@ void x1_run_report_frame(void) {
         visits[visitCount - 1].frames++;
     x1_SCRIPT_getSlot(0, &slot);
     note_script(slot.active);
+    {
+        X1EffectCounts effects;
+
+        x1_sefGetCounts(&effects);
+        if (effects.schedulers > effectSchedulers)
+            effectsStarted += (unsigned long)(effects.schedulers - effectSchedulers);
+        effectSchedulers = effects.schedulers;
+        if (effectSchedulers > effectSchedulersMax)
+            effectSchedulersMax = effectSchedulers;
+    }
+    check_end();
 }
 
 /* ---- Writing ---- */
@@ -337,6 +432,17 @@ void x1_run_report_write(int exit_reason) {
     fprintf(file, "]},\n");
 
     x1_battle_report_write(file, x1_GameLoopState.encount.map_number, x1_GameLoopState.encount.monster_set_number);
+
+    x1_scene_report_write_end(file, frames);
+    fprintf(file,
+            "  \"scene\": {\"windows\": %lu, \"prints\": %lu, \"menus\": %lu, \"effects_started\": %lu, "
+            "\"effect_schedulers_max\": %d, \"voices_keyed\": %lu, \"last_native_frame\": %lu, \"last_native\": ",
+            windowsCreated, windowPrints, menusCreated, effectsStarted, effectSchedulersMax, x1_sound_hw_keyed_voices(),
+            lastNativeFrame);
+    put_string(file, lastNative);
+    fprintf(file, ", ");
+    x1_scene_report_write_movies(file, frames);
+    fprintf(file, "},\n");
 
     fprintf(file, "  \"missing_natives\": [");
     for (i = 0; i < missingCount; i++) {

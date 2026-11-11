@@ -96,6 +96,8 @@ int x1_sound_hw_voice_level(int voice);
 /* ---- Cores, 0 and 1. Bit n of a mask is voice n of the core ---- */
 
 void x1_sound_hw_key_on(int core, unsigned int mask);
+/* How many voices were keyed on since the start (the run report counts the sounds started). */
+unsigned long x1_sound_hw_keyed_voices(void);
 void x1_sound_hw_key_off(int core, unsigned int mask);
 void x1_sound_hw_pitch_modulation(int core, unsigned int mask);
 void x1_sound_hw_noise(int core, unsigned int mask);
